@@ -96,8 +96,9 @@ export function BtwPromptField({
       </div>
 
       <p className="text-[10px] leading-snug font-bold text-muted-foreground">
-        Lưu trên máy và gửi cùng mỗi request /btw. Áp dụng cho cuộc trò chuyện
-        mới; chat đã có câu trả lời giữ prompt cũ.
+        Lưu trên máy và gửi cùng mỗi request /btw trong panel; popup dùng
+        prompt nhanh cố định. Áp dụng cho cuộc trò chuyện mới; chat đã có câu
+        trả lời giữ prompt cũ.
       </p>
     </div>
   );

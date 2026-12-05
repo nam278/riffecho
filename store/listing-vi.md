@@ -26,7 +26,7 @@ Panel luyện chạy trong side panel Chrome hoặc dock thẳng bên phải vid
 • Xem: phát liên tục như YouTube, highlight câu đang phát, tự cuộn transcript và bấm câu để tua.
 • Nghe chép: nghe một câu, gõ lại, chấm word-level diff với gợi ý từ gần đúng; bài gõ chỉ nằm trong phiên.
 • Phụ đề song ngữ EN–VI ngay dưới player hoặc trong player khi bật **Phụ đề trong video**, tự hiện khi fullscreen.
-• Tra từ: bôi đen hoặc click đúp trong transcript, trong thanh phụ đề, trong popup hoặc trên bất kỳ trang web nào. Từ đơn có phiên âm, definition, ví dụ và phát âm trên máy.
+• Tra từ: bôi đen hoặc click đúp trong transcript, trong thanh phụ đề hoặc trên bất kỳ trang web nào; trong popup chỉ cần gõ từ/cụm vào ô tra nhanh. Từ đơn có phiên âm, definition, ví dụ và phát âm trên máy.
 • /btw hỏi AI: hỏi nối tiếp theo video trong panel, hoặc hỏi nhanh trong popup mà không cần mở side panel. Popup không gửi bối cảnh video; chat theo video nằm trong panel.
 
 Cá nhân hoá
@@ -56,8 +56,8 @@ Tiếng Việt (locale mặc định/primary). Bản tiếng Anh là locale ph�
 
 ## Liên kết
 
-- Trang chủ: <https://github.com/nam278/riff>
-- Hỗ trợ: <https://github.com/nam278/riff/issues>
+- Trang chủ: <https://github.com/nam278/riffecho>
+- Hỗ trợ: <https://github.com/nam278/riffecho/issues>
 - Chính sách riêng tư: <https://nam278.github.io/riff/store/privacy-policy.html>
 
 ## Hình ảnh

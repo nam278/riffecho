@@ -16,9 +16,9 @@ pnpm zip
 node -e "console.log(require('./.output/chrome-mv3/manifest.json').version)"
 ```
 
-Expected: typecheck passes, all tests pass, build succeeds, manifest `1.28.0`,
-and `.output/riff-1.28.0-chrome.zip` exists. Do not upload a zip built from a
-dirty tree.
+Expected: typecheck passes, **935 tests / 48 files** pass, build succeeds,
+manifest `1.28.0`, and `.output/riff-1.28.0-chrome.zip` exists. Do not upload a
+zip built from a dirty tree.
 
 ## 1. Create the store item
 
@@ -39,8 +39,8 @@ Use `store/listing-vi.md` as the **default/primary** locale. Add
 | Short description | `Luyện nói tiếng Anh với video YouTube: riff ngắn, phụ đề song ngữ, nghe chép, tra từ và hỏi AI.` |
 | Category | Education |
 | Language | Vietnamese (default/primary) + English locale |
-| Homepage | <https://github.com/nam278/riff> |
-| Support | <https://github.com/nam278/riff/issues> |
+| Homepage | <https://github.com/nam278/riffecho> |
+| Support | <https://github.com/nam278/riffecho/issues> |
 | Privacy policy | <https://nam278.github.io/riff/store/privacy-policy.html> |
 
 Upload graphics:
@@ -116,7 +116,7 @@ https://nam278.github.io/riff/store/privacy-policy.html
 
 `store/privacy-policy.html` is the source. If the URL returns 404 after a
 change, wait for the Pages build to finish. The Markdown fallback is
-<https://github.com/nam278/riff/blob/main/store/privacy-policy.md>.
+<https://github.com/nam278/riffecho/blob/main/store/privacy-policy.md>.
 
 ## 7. After publishing
 

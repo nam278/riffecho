@@ -24,7 +24,7 @@ For product truth maintenance, use the `maintain-product-truth-skill`.
 **Matt Pocock's skills (`mattpocock/skills`) are this repo's workflow.** Superpowers is not used here.
 
 - **Skills and slash commands:** skill bodies live in `.agents/skills`. OpenCode discovers that path directly; Claude Code reads the `.claude/skills` symlinks. The `/grill-me`, `/grill-with-docs`, `/to-spec`, `/to-tickets`, `/implement`, `/implement-spec`, `/tdd`, and `/code-review` entry points exist in both harnesses: Claude Code maps the skills to slash commands, OpenCode uses the thin `.opencode/commands/*.md` wrappers, which load the same skill by ID. Never fork a skill body into a wrapper.
-- **Issues, specs and tickets live in GitHub Issues of [`nam278/riff`](https://github.com/nam278/riff)**; code, branches and PRs stay in the same repo. **Use the `gh` CLI for every GitHub operation** — `gh issue`, `gh pr`, `gh api`, `gh auth setup-git` — never paste tokens into the repo or chat. `gh` infers the repo inside the checkout, but pass `--repo nam278/riff` to any command that may run outside it.
+- **Issues, specs and tickets live in GitHub Issues of [`nam278/riffecho`](https://github.com/nam278/riffecho)**; code, branches and PRs stay in the same repo. **Use the `gh` CLI for every GitHub operation** — `gh issue`, `gh pr`, `gh api`, `gh auth setup-git` — never paste tokens into the repo or chat. `gh` infers the repo inside the checkout, but pass `--repo nam278/riffecho` to any command that may run outside it.
 - **Start from the tracker** when the task has an issue: read it before touching code.
 - **New, large work:** settle intent (`/grill-me` or `/grill-with-docs`; product truth → `maintain-product-truth-skill` when available), then `/to-spec` (issue) → `/to-tickets` → spec run. **One ticket:** `/implement`. **Small, clear work without an issue:** do it directly; the controller's brief stands in for the ticket. The review table below says what each of these gets.
 - **Gates:** the **ticket gate** is non-mutating typecheck + the focused tests for the touched area; the **full lane** is typecheck + all tests + production build. Commands below. Run a gate after the ticket, not after every edit.
@@ -57,7 +57,7 @@ Rules:
 - **Named-agent dispatch:** use `riff-dev` for implementation and `task-reviewer` for every review. Do not substitute generic workers or general-purpose reviewers.
 - **Model/thinking inheritance:** dev and reviewer inherit the parent session's model and thinking unless the agent definition or the user explicitly overrides. Do not silently pick a cheaper or stronger model.
 - **Context = fresh everywhere**, so a dispatch is self-contained and points at context (ticket/spec, branch, commits) instead of retyping it.
-- **Implementer dispatch contract:** the ticket number (`gh issue view <N> --repo nam278/riff`) or the approved brief, the branch, the recorded `BASE` commit, which gate to run, and the report path. Missing fields → `NEEDS_CONTEXT`.
+- **Implementer dispatch contract:** the ticket number (`gh issue view <N> --repo nam278/riffecho`) or the approved brief, the branch, the recorded `BASE` commit, which gate to run, and the report path. Missing fields → `NEEDS_CONTEXT`.
 - **Reviewer dispatch contract:** the ticket or spec, the diff range (`BASE..HEAD`; `MERGE_BASE..HEAD` with `MERGE_BASE = git merge-base main HEAD` for the end of a branch; `REVIEWED_TIP..HEAD` plus earlier findings for a scoped re-review), the controller's gate evidence, the reviewer `cwd`, and from `/code-review` the standards sources plus the smell baseline. Review Focus lines are optional. The implementer's self-review never counts.
 - **Bounds:** implementer ~30 minutes, ticket review ~15, each end-of-branch seat ~30, enforced with controls the harness exposes (never invented `timeoutMs`/`toolBudget` fields). A slow child is a workflow incident, not evidence against the code.
 
@@ -209,8 +209,8 @@ pnpm exec vitest run tests/lib/youtube.test.ts  # focused ticket-gate test
 pnpm run build         # production build → .output/chrome-mv3
 pnpm dlx shadcn@latest add <component>       # add a shadcn (Base UI) component
 gh auth setup-git      # git credential helper for github.com (once)
-gh pr create --repo nam278/riff --base main --head <branch>
-gh pr merge <n> --repo nam278/riff --merge
+gh pr create --repo nam278/riffecho --base main --head <branch>
+gh pr merge <n> --repo nam278/riffecho --merge
 ```
 
 Load `.output/chrome-mv3` via `chrome://extensions` → Developer mode → Load unpacked. Requires Chrome/Edge 114+ (side panel API).
@@ -219,7 +219,7 @@ Load `.output/chrome-mv3` via `chrome://extensions` → Developer mode → Load 
 
 ### Issue tracker
 
-Issues and specs live in GitHub Issues of this repo (`nam278/riff`); code and PRs stay here too. See [`docs/agents/issue-tracker.md`](docs/agents/issue-tracker.md).
+Issues and specs live in GitHub Issues of this repo (`nam278/riffecho`); code and PRs stay here too. See [`docs/agents/issue-tracker.md`](docs/agents/issue-tracker.md).
 
 ### Triage labels
 

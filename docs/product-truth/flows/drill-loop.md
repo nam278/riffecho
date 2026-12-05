@@ -167,7 +167,7 @@ Side panel ghi `progress:<videoId>` vào `chrome.storage.local`, debounce 500ms,
 
 ### 1.8. Tra từ/cụm từ
 
-**Cài đặt → Tra từ & cụm từ** bật/tắt và chọn trigger. Mặc định cả bôi đen và click đúp đều bật; cả hai có thể bật cùng lúc. **Tra từ trên mọi trang** mặc định bật: content script riêng dựng card trong Shadow DOM trên bất kỳ trang web nào, bỏ qua input/contenteditable.
+**Cài đặt → Thiết lập chung** bật/tắt và chọn trigger. Mặc định cả bôi đen và click đúp đều bật; cả hai có thể bật cùng lúc. **Tra từ trên mọi trang** mặc định bật: content script riêng dựng card trong Shadow DOM trên bất kỳ trang web nào, bỏ qua input/contenteditable. Popup chỉ tra từ ô nhập nhanh, không bật selection/click đúp.
 
 - Bôi đen text tiếng Anh trong câu hoặc trên trang (selection phải bắt đầu trong vùng chữ EN với panel) → card neo dưới/trên vùng chọn. `lookupAutoOpen` bật thì mở ngay; tắt thì hiện nút **Tra** nhỏ.
 - Từ đơn: nghĩa VI + phiên âm/audio + definition/ví dụ. Cụm từ: nghĩa VI. Nguồn definition: `dictionaryapi.dev`; gloss VI: AI tường minh → `auto` + Ưu tiên AI → on-device `available` → hint; cache session.

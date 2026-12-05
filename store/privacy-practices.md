@@ -22,7 +22,7 @@ same learning experience, not separate purposes.
 | `web_accessible_resources` (`sidepanel.html`, YouTube only) | Lets the in-page host load RiffEcho's own panel document as a cross-origin iframe on `youtube.com`. | Exposes only `sidepanel.html` to YouTube; the page cannot read the iframe (extension origin) or extension storage. The host is a closed shadow root and mounts only after **Hiện trên trang**. No new host permissions or outbound paths. |
 | `https://www.youtube.com/*` | Reads the current video's captions/player clock, shows the read-only subtitle strip, and runs page-wide lookup on YouTube. | Does not read or modify the page outside RiffEcho's own UI and the selected text. |
 | `https://api.dictionaryapi.dev/*` | Fetches English definitions for text the learner explicitly selects for lookup. | No request unless lookup runs. |
-| `https://opencode.ai/*` | Optional AI translation, AI lookup gloss, panel `/btw` chat and popup `/btw` quick chat using the learner's own OpenCode Go key. | Does not run unless the learner enables AI, adds a key, and chooses the AI source/Ưu tiên AI or chat. |
+| `https://opencode.ai/*` | Optional AI translation, AI lookup gloss, panel `/btw` chat and popup `/btw` quick chat using the learner's own OpenCode Go key. | Does not send user text or the API key unless the learner enables AI, adds a key, and chooses the AI source/Ưu tiên AI or sends a chat message. Opening the AI-enabled popup may load the provider's public model list; that request carries no user text or key. |
 | `optional_host_permissions` (`https://*/*`, `http://localhost/*`, `http://127.0.0.1/*`) | Lets the learner use a custom OpenAI-compatible endpoint for AI translation, lookup gloss and `/btw`. RiffEcho requests only the saved endpoint's origin when the learner presses **Lưu endpoint**. | No origin is granted without an explicit prompt; no request goes to any host the learner did not configure. |
 | Content script on `<all_urls>` | Page-wide lookup: lets the learner look up a selected word on any site, not only in the transcript. | Only reacts to a text selection while the feature is enabled; ignores gestures inside RiffEcho's subtitle strip; does not read or change page content otherwise. |
 
@@ -72,7 +72,7 @@ data, not code; RiffEcho never evaluates remote code.
 
 `store/privacy-policy.html` is the public page; `store/privacy-policy.md` is
 the source. The Markdown fallback is
-<https://github.com/nam278/riff/blob/main/store/privacy-policy.md>.
+<https://github.com/nam278/riffecho/blob/main/store/privacy-policy.md>.
 
 ## Reviewer instructions
 

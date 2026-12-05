@@ -26,7 +26,7 @@ What RiffEcho does
 • Watch: play continuously like YouTube, highlight the current sentence, auto-scroll the transcript and click a sentence to seek.
 • Dictation: hear one sentence, type it, and get a word-level diff with near-miss hints; the typed answer stays in the session.
 • Bilingual EN–VI subtitles under the player, or inside the player with **Phụ đề trong video**, including fullscreen.
-• Lookup: select or double-click text in the transcript, subtitle strip, popup or any website. Single words include phonetics, definitions, examples and on-device pronunciation.
+• Lookup: select or double-click text in the transcript, subtitle strip or any website; in the popup, type the word or phrase into the quick lookup field. Single words include phonetics, definitions, examples and on-device pronunciation.
 • /btw AI chat: continue a conversation about the current video in the panel, or ask a quick question in the popup without opening the side panel. The popup sends no video context; per-video chat lives in the panel.
 
 Make it yours
@@ -56,8 +56,8 @@ English (secondary locale). Vietnamese is the default/primary locale.
 
 ## Links
 
-- Homepage: <https://github.com/nam278/riff>
-- Support: <https://github.com/nam278/riff/issues>
+- Homepage: <https://github.com/nam278/riffecho>
+- Support: <https://github.com/nam278/riffecho/issues>
 - Privacy policy: <https://nam278.github.io/riff/store/privacy-policy.html>
 
 ## Graphics

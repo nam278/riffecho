@@ -26,7 +26,7 @@ Read `AGENTS.md` and `docs/product-truth/projects/riff/design-spec.md` before co
 
 ## Ticket intake
 
-- Read the dispatched ticket before touching code: `gh issue view <N> --repo nam278/riff`. For small unticketed work, the controller's approved brief is the ticket.
+- Read the dispatched ticket before touching code: `gh issue view <N> --repo nam278/riffecho`. For small unticketed work, the controller's approved brief is the ticket.
 - A valid dispatch carries the ticket number or brief, the branch, the recorded `BASE` commit, which gate to run (ticket gate or full lane), and the report path. If any field is missing, reply `NEEDS_CONTEXT` naming the missing fields instead of proceeding.
 - Work only in the assigned checkout; one writer per checkout, never two writers on one checkout. Do not create a worktree unless the dispatch explicitly says so.
 

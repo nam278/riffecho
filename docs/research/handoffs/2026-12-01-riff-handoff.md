@@ -3,7 +3,7 @@
 > **Lịch sử.** File này là bản bàn giao của phiên 2026-12-01, viết trước khi chuyển sang workflow Matt Pocock. Đọc `AGENTS.md` và `docs/README.md` để biết trạng thái hiện tại. Giữ file để truy nguyên.
 
 **Ngày:** 2026-12-01
-**Repo:** https://github.com/nam278/riff (public, branch `main`)
+**Repo:** https://github.com/nam278/riffecho (public, branch `main`)
 **Trạng thái:** setup + spec xong. **Chưa có một dòng code sản phẩm nào.**
 
 ---

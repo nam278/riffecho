@@ -125,7 +125,7 @@ change; continued use after an update means you accept the revised policy.
 
 ## Contact
 
-Questions: <https://github.com/nam278/riff/issues>
+Questions: <https://github.com/nam278/riffecho/issues>
 
 ## Chrome Web Store Limited Use
 

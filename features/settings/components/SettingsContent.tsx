@@ -17,10 +17,10 @@ import {
 } from '@/lib/theme';
 
 import type { SettingsSectionsProps } from '../settings-types';
-import { SETTINGS_TABS } from '../tabs';
+import { SETTINGS_TABS, type SettingsTab } from '../tabs';
 
 export type SettingsContentProps = SettingsSectionsProps & {
-  tab: string;
+  tab: SettingsTab;
   visitedTabs: ReadonlySet<string>;
   onSelectTab: (value: string) => void;
 };
