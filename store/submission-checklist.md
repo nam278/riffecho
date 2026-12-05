@@ -41,7 +41,7 @@ Use `store/listing-vi.md` as the **default/primary** locale. Add
 | Language | Vietnamese (default/primary) + English locale |
 | Homepage | <https://github.com/nam278/riffecho> |
 | Support | <https://github.com/nam278/riffecho/issues> |
-| Privacy policy | <https://nam278.github.io/riff/store/privacy-policy.html> |
+| Privacy policy | <https://nam278.github.io/riffecho/store/privacy-policy.html> |
 
 Upload graphics:
 
@@ -111,7 +111,7 @@ Use `store/privacy-practices.md` for the exact wording.
 GitHub Pages is enabled for this repo. Use:
 
 ```text
-https://nam278.github.io/riff/store/privacy-policy.html
+https://nam278.github.io/riffecho/store/privacy-policy.html
 ```
 
 `store/privacy-policy.html` is the source. If the URL returns 404 after a

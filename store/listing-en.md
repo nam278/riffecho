@@ -58,7 +58,7 @@ English (secondary locale). Vietnamese is the default/primary locale.
 
 - Homepage: <https://github.com/nam278/riffecho>
 - Support: <https://github.com/nam278/riffecho/issues>
-- Privacy policy: <https://nam278.github.io/riff/store/privacy-policy.html>
+- Privacy policy: <https://nam278.github.io/riffecho/store/privacy-policy.html>
 
 ## Graphics
 

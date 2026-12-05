@@ -58,7 +58,7 @@ Tiếng Việt (locale mặc định/primary). Bản tiếng Anh là locale ph�
 
 - Trang chủ: <https://github.com/nam278/riffecho>
 - Hỗ trợ: <https://github.com/nam278/riffecho/issues>
-- Chính sách riêng tư: <https://nam278.github.io/riff/store/privacy-policy.html>
+- Chính sách riêng tư: <https://nam278.github.io/riffecho/store/privacy-policy.html>
 
 ## Hình ảnh
 

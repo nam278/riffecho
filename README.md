@@ -79,7 +79,7 @@ pnpm run compile
 Bộ package để submit lên Chrome Web Store nằm trong [`store/`](store/) — xem [`store/README.md`](store/README.md) để biết thứ tự upload.
 
 - **Listing:** [`store/listing-vi.md`](store/listing-vi.md) (mặc định/primary) và [`store/listing-en.md`](store/listing-en.md) (locale phụ).
-- **Privacy policy:** [`store/privacy-policy.md`](store/privacy-policy.md); bản public: <https://nam278.github.io/riff/store/privacy-policy.html>.
+- **Privacy policy:** [`store/privacy-policy.md`](store/privacy-policy.md); bản public: <https://nam278.github.io/riffecho/store/privacy-policy.html>.
 - **Privacy practices + quyền:** [`store/privacy-practices.md`](store/privacy-practices.md).
 - **Checklist submit:** [`store/submission-checklist.md`](store/submission-checklist.md).
 - **Assets:** 5 screenshot 1280×800 dùng UI thật với skin Sổ tay, promo tile 440×280 và icon 128×128 trong [`store/assets/`](store/assets/); template/tái tạo nằm trong [`store/assets/source/`](store/assets/source/).

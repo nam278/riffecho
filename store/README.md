@@ -9,7 +9,7 @@ Everything needed to submit **RiffEcho 1.28.0** to the Chrome Web Store.
 | `privacy-practices.md` | Single purpose, permission justifications, data-usage answers, reviewer test path |
 | `submission-checklist.md` | Step-by-step dashboard checklist, preflight commands, optional Pages/API notes |
 | `privacy-policy.md` | Privacy policy source |
-| `privacy-policy.html` | Public page: <https://nam278.github.io/riff/store/privacy-policy.html> |
+| `privacy-policy.html` | Public page: <https://nam278.github.io/riffecho/store/privacy-policy.html> |
 | `assets/screenshot-hero.png` | 1280×800 — YouTube page, in-page panel and bilingual subtitles |
 | `assets/screenshot-popup.png` | 1280×800 — toolbar popup lookup and /btw chat |
 | `assets/screenshot-drill.png` | 1280×800 — repeat-after drill and three-step card |
@@ -32,5 +32,5 @@ Everything needed to submit **RiffEcho 1.28.0** to the Chrome Web Store.
 - Do not upload the `.output` folder or the raw profile. The only package to
   upload is `.output/riff-1.28.0-chrome.zip`.
 - The privacy policy is live at
-  <https://nam278.github.io/riff/store/privacy-policy.html> (GitHub Pages from
+  <https://nam278.github.io/riffecho/store/privacy-policy.html> (GitHub Pages from
   `main`). Keep that URL in the listing.

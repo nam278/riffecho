@@ -68,7 +68,7 @@ data, not code; RiffEcho never evaluates remote code.
 
 ## Privacy policy URL
 
-<https://nam278.github.io/riff/store/privacy-policy.html>
+<https://nam278.github.io/riffecho/store/privacy-policy.html>
 
 `store/privacy-policy.html` is the public page; `store/privacy-policy.md` is
 the source. The Markdown fallback is
