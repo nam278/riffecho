@@ -60,7 +60,8 @@ screenshots cover the core flow.
 
 ## 3. Privacy practices
 
-Use `store/privacy-practices.md` for the exact wording.
+Use the plain-text blocks in `store/privacy-practices.md`; do not paste its
+Markdown tables into the 1,000-character dashboard fields.
 
 - **Single purpose:** practising English with YouTube videos (repeat-after,
   watch, dictation, bilingual subtitles, lookup and quick AI chat).

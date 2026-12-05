@@ -1,78 +1,130 @@
 # Chrome Web Store — RiffEcho privacy practices answers
 
-Use these answers in **Developer Dashboard → Privacy practices**. Keep them in
-sync with `store/privacy-policy.md` and the code.
+Use these answers in **Developer Dashboard → Privacy practices**. Paste the text
+inside each block as **plain text**; do not paste Markdown tables into the
+1,000-character fields. They match `store/privacy-policy.md` and the 1.28.0
+manifest/code.
 
 ## Single purpose
 
-RiffEcho helps people practise English with YouTube videos: it turns captions
-into short speaking riffs, supports repeat-after, watch and dictation practice,
-shows a bilingual subtitle strip, looks up selected words, and offers optional
-AI translation and /btw chat. The subtitle style controls, page-wide lookup,
-the compact toolbar popup (settings plus quick lookup/chat) and the optional
-in-page panel (the same learning UI docked beside the video) are part of that
-same learning experience, not separate purposes.
+```text
+RiffEcho helps people practise English with YouTube videos: it turns captions into short speaking riffs, supports repeat-after, watch and dictation practice, shows a bilingual subtitle strip, looks up selected words, and offers optional AI translation and /btw chat. Subtitle styling, page-wide lookup, the compact toolbar popup (settings plus quick lookup/chat) and the optional in-page panel (the same learning UI docked beside the video) are part of that same learning experience, not separate purposes.
+```
 
 ## Permission justifications
 
-| Permission / host | Why RiffEcho needs it | What it never does |
-|---|---|---|
-| `storage` | Saves settings, saved videos, progress, riff status, loop marks, transcript cache, the optional BYOK key and the custom AI Base URL in `chrome.storage.local`. | No cloud sync, no RiffEcho account, no remote copy. |
-| `sidePanel` | RiffEcho's full learning UI runs in Chrome's side panel or, on a YouTube watch page, in the **in-page panel** docked beside the video; the toolbar action opens a Settings popup whose **Mở side panel** and **Hiện trên trang** buttons open the chosen surface. The popup also offers quick lookup and /btw chat without video context. | No new host permission or outbound path; the in-page panel is the extension's own iframe. |
-| `web_accessible_resources` (`sidepanel.html`, YouTube only) | Lets the in-page host load RiffEcho's own panel document as a cross-origin iframe on `youtube.com`. | Exposes only `sidepanel.html` to YouTube; the page cannot read the iframe (extension origin) or extension storage. The host is a closed shadow root and mounts only after **Hiện trên trang**. No new host permissions or outbound paths. |
-| `https://www.youtube.com/*` | Reads the current video's captions/player clock, shows the read-only subtitle strip, and runs page-wide lookup on YouTube. | Does not read or modify the page outside RiffEcho's own UI and the selected text. |
-| `https://api.dictionaryapi.dev/*` | Fetches English definitions for text the learner explicitly selects for lookup. | No request unless lookup runs. |
-| `https://opencode.ai/*` | Optional AI translation, AI lookup gloss, panel `/btw` chat and popup `/btw` quick chat using the learner's own OpenCode Go key. | Does not send user text or the API key unless the learner enables AI, adds a key, and chooses the AI source/Ưu tiên AI or sends a chat message. Opening the AI-enabled popup may load the provider's public model list; that request carries no user text or key. |
-| `optional_host_permissions` (`https://*/*`, `http://localhost/*`, `http://127.0.0.1/*`) | Lets the learner use a custom OpenAI-compatible endpoint for AI translation, lookup gloss and `/btw`. RiffEcho requests only the saved endpoint's origin when the learner presses **Lưu endpoint**. | No origin is granted without an explicit prompt; no request goes to any host the learner did not configure. |
-| Content script on `<all_urls>` | Page-wide lookup: lets the learner look up a selected word on any site, not only in the transcript. | Only reacts to a text selection while the feature is enabled; ignores gestures inside RiffEcho's subtitle strip; does not read or change page content otherwise. |
+### `storage`
+
+```text
+Saves settings, saved videos, progress, riff status, loop marks, transcript cache, the optional BYOK API key and the custom AI Base URL in chrome.storage.local. No cloud sync, no RiffEcho account, no remote copy.
+```
+
+### `sidePanel`
+
+```text
+RiffEcho's full learning UI runs in Chrome's side panel or, on a YouTube watch page, in the in-page panel docked beside the video. The toolbar action opens a Settings popup whose "Mở side panel" and "Hiện trên trang" buttons open the chosen surface. The popup also offers quick lookup and /btw chat without video context. The in-page panel is RiffEcho's own cross-origin iframe inside a closed shadow root; it mounts only after the learner chooses "Hiện trên trang" and adds no host permission or outbound path.
+```
+
+### Host permission justification
+
+Paste this as plain text. It is **956/1,000 characters**.
+
+```text
+youtube.com — reads the current video's captions, player state and metadata to build riffs and the read-only subtitle strip; hosts the optional in-page panel (RiffEcho's own sidepanel.html iframe); supports page-wide lookup on YouTube.
+
+dictionaryapi.dev — fetches English definitions and phonetics only for text the learner explicitly looks up. No request unless lookup runs.
+
+opencode.ai — optional AI translation, lookup gloss and /btw chat with the learner's OpenCode Go key. No user text or key is sent until the learner enables the feature and sends a request.
+
+optional_host_permissions (https://*/*, localhost, 127.0.0.1) — only for a custom OpenAI-compatible endpoint. RiffEcho requests the saved endpoint's origin when the learner presses "Lưu endpoint"; no other origin is requested.
+
+Content script on <all_urls> — page-wide lookup only reacts to a text selection while the feature is enabled; it does not read or change page content otherwise.
+```
 
 RiffEcho requests no `tabs`, `webRequest`, `cookies`, `history`, `bookmarks`,
 `downloads` or remote-code permissions.
 
-## Data handled
-
-Select every category that applies in the dashboard. RiffEcho's handling:
-
-| Category | Applies? | Detail |
-|---|---|---|
-| Personally identifiable information | No | No name, email, address, phone or account. |
-| Health information | No | — |
-| Financial and payment information | No | RiffEcho is free; no payments. |
-| Authentication information | **Yes** | Optional OpenCode Go API key, and an optional key for the custom endpoint. Stored locally, sent only to the configured provider origin, never logged or sent to RiffEcho. |
-| Personal communications | **Yes** | Optional `/btw` questions and, in the panel, the video context the learner chooses. The popup variant sends the question and its in-popup history only, with no video context. Sent to the configured AI provider only while chat is used; kept in panel or popup memory at most 12 turns; never persisted. |
-| Location | No | — |
-| Web history | No | RiffEcho stores the current/saved YouTube video and progress, not general browsing history. |
-| User activity | **Yes** | Practice progress, riff status, loop marks and saved videos, stored locally in Chrome storage. Not transmitted. |
-| Website content | **Yes** | YouTube captions/transcript, the current sentence, the preceding sentence as AI context, up to 3 upcoming sentences prefetched in one batch for panel and page-subtitle AI translation, text the learner selects for lookup, and (panel `/btw` only) the chosen video context. Processed locally; sent only to the service the learner chose for that feature. |
-
-### Data use certifications
-
-- RiffEcho does **not** sell or rent user data.
-- RiffEcho does **not** use or transfer user data for advertising, profiling, or
-  creditworthiness/lending.
-- RiffEcho does **not** use analytics or telemetry.
-- RiffEcho does **not** allow humans to read user data, except when the user asks
-  for support and shares it, or when required for security/legal compliance.
-- Data is transferred to third parties only to provide the feature the learner
-  requested: YouTube (captions/player), `dictionaryapi.dev` (definitions), and
-  the configured AI provider (OpenCode Go, or the custom OpenAI-compatible
-  endpoint the learner saved) for optional AI translation, lookup gloss and
-  `/btw` (panel or popup). Each has its own privacy policy.
-- RiffEcho complies with the Chrome Web Store User Data Policy, including the
-  Limited Use requirements.
-
 ## Remote code
 
-**No.** All JavaScript is bundled in the extension package. AI responses are
-data, not code; RiffEcho never evaluates remote code.
+Select **No**.
+
+```text
+No. All JavaScript is bundled in the extension package. AI responses are data, not code; RiffEcho never evaluates remote code.
+```
+
+## Data usage
+
+Select **Yes — the extension collects user data**, then tick exactly these
+categories:
+
+### Authentication information — Yes
+
+```text
+Optional OpenCode Go API key and optional key for a custom OpenAI-compatible endpoint. Stored locally, sent only to the configured provider origin, never logged or sent to RiffEcho.
+```
+
+### Personal communications — Yes
+
+```text
+Optional /btw questions and, in the panel, the video context the learner chooses. The popup variant sends only the question and its in-popup history. Kept in memory at most 12 turns; never persisted.
+```
+
+### User activity — Yes
+
+```text
+Practice progress, riff status, loop marks and saved videos stored locally in Chrome storage. Not transmitted.
+```
+
+### Website content — Yes
+
+```text
+YouTube captions/transcript, the current sentence, the preceding sentence as AI context, up to 3 upcoming sentences for prefetched AI translation, text selected for lookup, and (panel /btw only) the chosen video context. Sent only to the service the learner chose for that feature.
+```
+
+Leave these **unticked**:
+
+- Personally identifiable information
+- Health information
+- Financial and payment information
+- Location
+- Web history
+
+## Data use certifications
+
+Tick all three:
+
+- RiffEcho does **not** sell or rent user data, or transfer it to third parties
+  outside approved use cases.
+- RiffEcho does **not** use or transfer user data for purposes unrelated to its
+  single purpose.
+- RiffEcho does **not** use or transfer user data to determine creditworthiness
+  or for lending purposes.
+
+RiffEcho also uses no analytics or telemetry, and allows no humans to read user
+data except for support the learner asks for or security/legal compliance.
+
+Data reaches third parties only to provide the feature the learner requested:
+YouTube (captions/player), `dictionaryapi.dev` (definitions), and the configured
+AI provider (OpenCode Go, or the custom OpenAI-compatible endpoint the learner
+saved) for optional AI translation, lookup gloss and `/btw` (panel or popup).
+Each has its own privacy policy.
 
 ## Privacy policy URL
 
-<https://nam278.github.io/riffecho/store/privacy-policy.html>
+```text
+https://nam278.github.io/riffecho/store/privacy-policy.html
+```
 
-`store/privacy-policy.html` is the public page; `store/privacy-policy.md` is
-the source. The Markdown fallback is
+`store/privacy-policy.html` is the public page; `store/privacy-policy.md` is the
+source. The Markdown fallback is
 <https://github.com/nam278/riffecho/blob/main/store/privacy-policy.md>.
+
+## Support and homepage URLs
+
+```text
+Support: https://github.com/nam278/riffecho/issues
+Homepage: https://github.com/nam278/riffecho
+```
 
 ## Reviewer instructions
 
@@ -93,7 +145,7 @@ the source. The Markdown fallback is
 4. AI translation and `/btw` chat (panel or popup) require a configured
    provider: a reviewer OpenCode Go API key, or any OpenAI-compatible endpoint
    (Base URL + Model ID, key optional); they are not needed to verify the core
-   learning features. The popup /btw variant never attaches video context.
+   learning features. The popup `/btw` variant never attaches video context.
    On-device translation inside the in-page panel is available when the browser
    supports the Translator API.
 5. No account, login, payment or invite code is required. The default visual

@@ -6,7 +6,7 @@ Everything needed to submit **RiffEcho 1.28.0** to the Chrome Web Store.
 |---|---|
 | `listing-vi.md` | **Default/primary** (Vietnamese) store listing copy |
 | `listing-en.md` | Secondary English locale |
-| `privacy-practices.md` | Single purpose, permission justifications, data-usage answers, reviewer test path |
+| `privacy-practices.md` | Copy-ready single purpose, permission justifications, data-usage answers and reviewer test path (plain text for the dashboard) |
 | `submission-checklist.md` | Step-by-step dashboard checklist, preflight commands, optional Pages/API notes |
 | `privacy-policy.md` | Privacy policy source |
 | `privacy-policy.html` | Public page: <https://nam278.github.io/riffecho/store/privacy-policy.html> |
