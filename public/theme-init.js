@@ -16,7 +16,7 @@
     // Blocked storage: fall back to the OS preference.
   }
 
-  var style = 'comic';
+  var style = 'notebook';
   try {
     var storedStyle = window.localStorage.getItem('riff-theme-style');
     if (storedStyle === 'minimal') {
@@ -32,7 +32,7 @@
       style = storedStyle;
     }
   } catch (error) {
-    // Blocked storage: fall back to the comic skin.
+    // Blocked storage: fall back to the notebook skin.
   }
 
   var prefersDark = false;

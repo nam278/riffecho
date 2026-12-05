@@ -8,9 +8,10 @@ export default defineConfig({
     plugins: [tailwindcss()],
   }),
   manifest: {
-    name: 'Riff',
+    name: 'RiffEcho — Luyện nói tiếng Anh cho người Việt',
+    short_name: 'RiffEcho',
     description:
-      'Practice English with short YouTube riffs — repeat-after, bilingual transcript, and watch mode.',
+      'Luyện nói tiếng Anh với video YouTube: riff ngắn, phụ đề song ngữ, nghe chép, tra từ và hỏi AI.',
     permissions: ['storage', 'sidePanel'],
     host_permissions: [
       'https://www.youtube.com/*',
@@ -26,7 +27,7 @@ export default defineConfig({
       'http://127.0.0.1/*',
     ],
     action: {
-      default_title: 'Open Riff',
+      default_title: 'Mở RiffEcho',
     },
     // The in-page host embeds the existing side panel app from a YouTube
     // content script. Keep the exposure scoped to YouTube (the host itself

@@ -6,6 +6,7 @@ import {
   BTW_SYSTEM_PROMPT,
   BTW_SYSTEM_PROMPT_MAX_LENGTH,
   BTW_TRANSCRIPT_MAX_CHARS,
+  POPUP_BTW_SYSTEM_PROMPT,
   buildBtwContextBlock,
   buildBtwMessages,
   btwFailureCopy,
@@ -264,5 +265,22 @@ describe('/btw failure copy', () => {
     expect(btwFailureCopy('not-configured')).toContain('Cài đặt');
     expect(btwFailureCopy('not-configured')).toContain('API key');
     expect(btwFailureCopy('network')).toContain('mạng');
+  });
+});
+
+describe('popup quick chat prompt', () => {
+  it('has no video context and pins Vietnamese or English', () => {
+    expect(POPUP_BTW_SYSTEM_PROMPT).toContain('tiếng Việt hoặc tiếng Anh');
+    expect(POPUP_BTW_SYSTEM_PROMPT).toContain('không bịa');
+    expect(POPUP_BTW_SYSTEM_PROMPT).not.toContain('bối cảnh video');
+    expect(
+      buildBtwMessages({
+        question: 'Hello là gì?',
+        systemPrompt: POPUP_BTW_SYSTEM_PROMPT,
+      }),
+    ).toEqual([
+      { role: 'system', content: POPUP_BTW_SYSTEM_PROMPT },
+      { role: 'user', content: 'Hello là gì?' },
+    ]);
   });
 });

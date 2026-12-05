@@ -45,6 +45,21 @@ export const SIDE_PANEL_UNSUPPORTED =
   'Cần Chrome 116 trở lên để mở side panel từ popup.';
 export const SIDE_PANEL_FAILED = 'Không mở được side panel. Thử lại.';
 
+/** Quick-chat copy; the popup never attaches video context. */
+export const POPUP_BTW_DESCRIPTION =
+  'Hỏi nhanh, không kèm video. Chat chỉ nằm trong phiên popup.';
+export const POPUP_BTW_EMPTY_HINT =
+  'Hỏi bất cứ điều gì về tiếng Anh hoặc câu hỏi nhanh. Chat chỉ nằm trong phiên popup.';
+export const POPUP_BTW_PLACEHOLDER = 'Hỏi nhanh…';
+
+/** The lookup/chat input appears while at least one of them is enabled. */
+export function popupLookupInputVisible(
+  lookupEnabled: boolean,
+  btwEnabled: boolean,
+): boolean {
+  return lookupEnabled || btwEnabled;
+}
+
 /**
  * `Hiện trên trang` is only usable on a YouTube `/watch` tab. A non-YouTube
  * tab usually hides its URL without the `tabs` permission, which lands on the

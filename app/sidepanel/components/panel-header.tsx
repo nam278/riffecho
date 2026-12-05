@@ -52,7 +52,7 @@ export function PanelHeader({ panel }: PanelHeaderProps) {
     <header className="shrink-0 px-3 pt-2.5">
       <div className="mb-2 flex items-end justify-between gap-2">
         <div className="flex items-end gap-2">
-          <h1 className="comic-title text-3xl leading-none">RIFF!</h1>
+          <h1 className="comic-title text-2xl leading-none">RIFF ECHO!</h1>
           <span className="comic-shadow-sm mb-0.5 flex items-center gap-1 rounded-full border-2 border-foreground bg-secondary px-2 py-0.5 text-[11px] font-black tracking-[0.12em] uppercase">
             <ModeIcon aria-hidden="true" className="size-3" />
             {modeCapabilities.badge}

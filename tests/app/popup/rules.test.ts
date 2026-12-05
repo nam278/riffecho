@@ -17,6 +17,7 @@ import {
   inPageOpenErrorCopy,
   planInPageOpen,
   planSidePanelOpen,
+  popupLookupInputVisible,
 } from '@/app/popup/rules';
 
 const WATCH = 'https://www.youtube.com/watch?v=aaaaaaaaaaa';
@@ -145,5 +146,13 @@ describe('in-page open result', () => {
     expect(SIDE_PANEL_UNSUPPORTED).toContain('116');
     expect(SIDE_PANEL_FAILED).toContain('side panel');
     expect(SURFACE_WRITE_FAILED).toContain('lưu');
+  });
+});
+
+describe('popupLookupInputVisible', () => {
+  it('shows the input while lookup or quick chat is enabled', () => {
+    expect(popupLookupInputVisible(true, false)).toBe(true);
+    expect(popupLookupInputVisible(false, true)).toBe(true);
+    expect(popupLookupInputVisible(false, false)).toBe(false);
   });
 });

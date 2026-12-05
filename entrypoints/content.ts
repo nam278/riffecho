@@ -671,7 +671,7 @@ function handlePlayFailure(error: unknown, generation: number): void {
     return;
   }
 
-  console.warn('Riff: video.play() failed', error);
+  console.warn('RiffEcho: video.play() failed', error);
   stopLoop('user');
 }
 

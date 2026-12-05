@@ -290,7 +290,7 @@ export function pickInPagePanelSettings(
         ? clampInPagePanelWidth(width)
         : DEFAULT_IN_PAGE_PANEL_WIDTH,
     theme: isThemeMode(theme) ? theme : 'system',
-    themeStyle: isThemeStyle(themeStyle) ? themeStyle : 'comic',
+    themeStyle: isThemeStyle(themeStyle) ? themeStyle : 'notebook',
   };
 }
 

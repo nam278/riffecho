@@ -224,6 +224,7 @@ function aiConfigOf(value: unknown): string | null {
 
 export function usePopupTranslationReadiness(
   input: PopupTranslationReadinessPrefs,
+  active: boolean,
 ): PopupTranslationStatus | null {
   const [snapshot, setSnapshot] = useState<PopupTranslationStatus | null>(() =>
     input.enabled ? checkingPopupTranslationStatus(input.source) : null,
@@ -270,6 +271,11 @@ export function usePopupTranslationReadiness(
   useEffect(() => {
     if (!input.enabled) {
       setSnapshot(null);
+      return;
+    }
+    // The popup must stay video-free until the learner opens the Dịch tab;
+    // lookup and quick `/btw` never read the player or caption track.
+    if (!active) {
       return;
     }
 
@@ -336,6 +342,7 @@ export function usePopupTranslationReadiness(
       cancelled = true;
     };
   }, [
+    active,
     input.enabled,
     input.source,
     input.preferVietnameseCaptions,

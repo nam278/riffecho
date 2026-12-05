@@ -114,7 +114,7 @@ describe('settings slice', () => {
       surface: 'side',
       width: DEFAULT_IN_PAGE_PANEL_WIDTH,
       theme: 'system',
-      themeStyle: 'comic',
+      themeStyle: 'notebook',
     });
     expect(
       pickInPagePanelSettings({
@@ -127,7 +127,7 @@ describe('settings slice', () => {
       surface: 'side',
       width: DEFAULT_IN_PAGE_PANEL_WIDTH,
       theme: 'system',
-      themeStyle: 'comic',
+      themeStyle: 'notebook',
     });
   });
 
@@ -154,7 +154,7 @@ describe('settings slice', () => {
       surface: 'in-page',
       width: IN_PAGE_PANEL_WIDTH_MIN,
       theme: 'system',
-      themeStyle: 'comic',
+      themeStyle: 'notebook',
     });
     expect(
       pickInPagePanelSettings({
@@ -165,7 +165,7 @@ describe('settings slice', () => {
       surface: 'in-page',
       width: IN_PAGE_PANEL_WIDTH_MAX,
       theme: 'system',
-      themeStyle: 'comic',
+      themeStyle: 'notebook',
     });
   });
 

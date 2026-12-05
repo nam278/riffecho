@@ -1,4 +1,4 @@
-# Chrome Web Store submission checklist — Riff 1.17.0
+# Chrome Web Store submission checklist — RiffEcho 1.28.0
 
 The developer account already exists. The `store/` package is merged to `main`,
 and the privacy-policy URL is live.
@@ -16,42 +16,42 @@ pnpm zip
 node -e "console.log(require('./.output/chrome-mv3/manifest.json').version)"
 ```
 
-Expected: typecheck passes, 683 tests pass, build succeeds, manifest `1.17.0`,
-and `.output/riff-1.17.0-chrome.zip` exists. Do not upload a zip built from a
-dirty tree.
+Expected: typecheck passes, **935 tests / 48 files** pass, build succeeds,
+manifest `1.28.0`, and `.output/riff-1.28.0-chrome.zip` exists. Do not upload a
+zip built from a dirty tree.
 
 ## 1. Create the store item
 
 1. Open <https://chrome.google.com/webstore/devconsole>.
-2. **New item** → upload `.output/riff-1.17.0-chrome.zip`.
+2. **New item** → upload `.output/riff-1.28.0-chrome.zip`.
 3. Copy the **item ID** from the dashboard; keep the tab open.
 4. If prompted, accept the developer agreement and complete any account/2FA
    checks (already done).
 
 ## 2. Store listing
 
-Use `store/listing-en.md` as the default locale. Add `store/listing-vi.md` as a
-Vietnamese locale.
+Use `store/listing-vi.md` as the **default/primary** locale. Add
+`store/listing-en.md` as a secondary English locale.
 
 | Field | Value |
 |---|---|
-| Name | `Riff — YouTube speaking drills` |
-| Short description | `Turn YouTube videos into short speaking drills with bilingual subtitles, dictation, and word lookup.` |
+| Name | `RiffEcho — Luyện nói tiếng Anh cho người Việt` |
+| Short description | `Luyện nói tiếng Anh với video YouTube: riff ngắn, phụ đề song ngữ, nghe chép, tra từ và hỏi AI.` |
 | Category | Education |
-| Language | English (default) + Vietnamese locale |
-| Homepage | <https://github.com/nam278/riff> |
-| Support | <https://github.com/nam278/riff/issues> |
-| Privacy policy | <https://nam278.github.io/riff/store/privacy-policy.html> |
+| Language | Vietnamese (default/primary) + English locale |
+| Homepage | <https://github.com/nam278/riffecho> |
+| Support | <https://github.com/nam278/riffecho/issues> |
+| Privacy policy | <https://nam278.github.io/riffecho/store/privacy-policy.html> |
 
 Upload graphics:
 
 - Icon 128×128: `public/icon/128.png`
-- Screenshots 1280×800, in order:
+- Screenshots 1280×800, in order (CWS accepts at most five):
   1. `store/assets/screenshot-hero.png`
-  2. `store/assets/screenshot-drill.png`
-  3. `store/assets/screenshot-dictation.png`
-  4. `store/assets/screenshot-style.png`
-  5. `store/assets/screenshot-lookup.png`
+  2. `store/assets/screenshot-popup.png`
+  3. `store/assets/screenshot-drill.png`
+  4. `store/assets/screenshot-dictation.png`
+  5. `store/assets/screenshot-style.png`
 - Small promo tile 440×280: `store/assets/promo-440x280.png` (optional but
   recommended)
 
@@ -63,10 +63,10 @@ screenshots cover the core flow.
 Use `store/privacy-practices.md` for the exact wording.
 
 - **Single purpose:** practising English with YouTube videos (repeat-after,
-  watch, dictation, bilingual subtitles, lookup).
+  watch, dictation, bilingual subtitles, lookup and quick AI chat).
 - **Permission justifications:** `storage`, `sidePanel`, YouTube,
-  `dictionaryapi.dev`, `opencode.ai`, and the `<all_urls>` content
-  script. Explain that page-wide lookup is opt-out and only reads selected text.
+  `dictionaryapi.dev`, `opencode.ai`, and the `<all_urls>` content script.
+  Explain that page-wide lookup is opt-out and only reads selected text.
 - **Data usage:** check **Authentication information**, **Personal
   communications**, **User activity**, and **Website content**. Do not check
   PII, health, financial, location, or web history.
@@ -93,28 +93,30 @@ Use `store/privacy-practices.md` for the exact wording.
 ### Reviewer test path (also in `store/privacy-practices.md`)
 
 1. Install, open <https://www.youtube.com/watch?v=H14bBuluwB8> (TED talk with
-   English captions), click the Riff toolbar icon, then **Mở side panel** in
-   the Settings popup.
+   English captions), click the RiffEcho toolbar icon, then **Mở side panel**
+   or **Hiện trên trang** in the popup.
 2. Try **Xem**, **Luyện** and **Nghe chép**. Recording uses the extension's own
    mic-permission page and never leaves the device.
-3. Select a word in the transcript or the subtitle row to open lookup. It is on
-   by default and can be disabled in **Cài đặt → Tra từ**.
-4. AI translation and `/btw` need a configured provider (a reviewer-supplied
-   OpenCode Go key, or any OpenAI-compatible endpoint with Base URL + Model ID);
-   they are optional for the core test.
-5. No account, login, payment or invite code.
+3. Select a word in the transcript or the subtitle row to open lookup. Lookup
+   is on by default and can be disabled in **Cài đặt → Thiết lập chung**.
+4. The popup has the same four tabs; its lookup field works without a video.
+   `/btw` quick chat is optional and needs a configured provider.
+5. AI translation and `/btw` (panel or popup) need a configured provider (a
+   reviewer-supplied OpenCode Go key, or any OpenAI-compatible endpoint with
+   Base URL + Model ID); plan them as optional, not required for the core test.
+6. No account, login, payment or invite code.
 
 ## 6. Privacy policy URL (live)
 
 GitHub Pages is enabled for this repo. Use:
 
 ```text
-https://nam278.github.io/riff/store/privacy-policy.html
+https://nam278.github.io/riffecho/store/privacy-policy.html
 ```
 
 `store/privacy-policy.html` is the source. If the URL returns 404 after a
 change, wait for the Pages build to finish. The Markdown fallback is
-<https://github.com/nam278/riff/blob/main/store/privacy-policy.md>.
+<https://github.com/nam278/riffecho/blob/main/store/privacy-policy.md>.
 
 ## 7. After publishing
 

@@ -26,7 +26,7 @@ const COPY: Record<EmptyStateKind, { title: string; description: string; retry: 
   'no-youtube-tab': {
     title: 'Mở một video YouTube',
     description:
-      'Riff chỉ chạy trên tab youtube.com đang phát video. Mở video rồi quay lại panel này.',
+      'RiffEcho chỉ chạy trên tab youtube.com đang phát video. Mở video rồi quay lại panel này.',
     retry: true,
   },
   'no-video': {
@@ -68,7 +68,7 @@ export function EmptyState({ kind, detail, onRetry }: EmptyStateProps) {
       {kind === 'no-youtube-tab' || kind === 'no-video' ? (
         <ol className="mt-3 space-y-1 text-sm font-bold">
           <li>1. Mở youtube.com và chọn một video tiếng Anh.</li>
-          <li>2. Bấm icon Riff để mở panel này.</li>
+          <li>2. Bấm icon RiffEcho để mở panel này.</li>
           <li>3. Chọn một câu, nghe lặp, rồi nói lại.</li>
         </ol>
       ) : null}

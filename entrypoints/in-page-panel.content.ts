@@ -230,7 +230,7 @@ export default defineContentScript({
 
       const brand = document.createElement('span');
       brand.className = 'brand';
-      brand.textContent = 'Riff';
+      brand.textContent = 'RiffEcho';
 
       const closeButton = document.createElement('button');
       closeButton.type = 'button';
@@ -245,7 +245,7 @@ export default defineContentScript({
       // default; without `translator` here `Translator.availability()`
       // silently reports `unavailable` and on-device translation looks broken.
       iframe.allow = 'microphone; translator';
-      iframe.title = 'Riff — panel luyện';
+      iframe.title = 'RiffEcho — panel luyện';
 
       const handle = document.createElement('div');
       handle.className = 'handle';

@@ -1,7 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 
+import {
+  DEFAULT_SETTINGS_TAB,
+  isSettingsTab,
+  type SettingsTab,
+} from '../tabs';
+
 export type SettingsTabsController = {
-  tab: string;
+  tab: SettingsTab;
   visitedTabs: ReadonlySet<string>;
   selectTab: (value: string) => void;
 };
@@ -12,19 +18,22 @@ export type SettingsTabsController = {
  * model ID survives switching tabs while the surface is open.
  */
 export function useSettingsTabs(active: boolean): SettingsTabsController {
-  const [tab, setTab] = useState('appearance');
+  const [tab, setTab] = useState<SettingsTab>(DEFAULT_SETTINGS_TAB);
   const [visitedTabs, setVisitedTabs] = useState<ReadonlySet<string>>(
-    () => new Set(['appearance']),
+    () => new Set([DEFAULT_SETTINGS_TAB]),
   );
 
   const selectTab = useCallback((value: string) => {
+    if (!isSettingsTab(value)) {
+      return;
+    }
     setTab(value);
     setVisitedTabs((previous) =>
       previous.has(value) ? previous : new Set(previous).add(value),
     );
   }, []);
 
-  // At the narrowest width the six-tab strip scrolls sideways. Keep the
+  // At the narrowest width the tab strip can scroll sideways. Keep the
   // active tab in view even when the surface is resized while open.
   useEffect(() => {
     if (!active) {
