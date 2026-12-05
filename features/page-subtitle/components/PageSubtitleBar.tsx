@@ -107,7 +107,7 @@ export function PageSubtitleBar({
       data-theme-style={settings.themeStyle}
       style={styleVariables}
     >
-      <section aria-label="Phụ đề Riff" className="riff-page-subtitle__bar">
+      <section aria-label="Phụ đề RiffEcho" className="riff-page-subtitle__bar">
         <p
           className="riff-page-subtitle__en"
           data-lookup-scope=""

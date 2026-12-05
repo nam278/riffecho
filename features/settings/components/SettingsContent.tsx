@@ -17,6 +17,7 @@ import {
 } from '@/lib/theme';
 
 import type { SettingsSectionsProps } from '../settings-types';
+import { SETTINGS_TABS } from '../tabs';
 
 export type SettingsContentProps = SettingsSectionsProps & {
   tab: string;
@@ -25,7 +26,7 @@ export type SettingsContentProps = SettingsSectionsProps & {
 };
 
 /**
- * The six settings tabs, without the dialog shell. The sidebar dialog and the
+ * The four settings tabs, without the dialog shell. The sidebar dialog and the
  * toolbar popup render the same component so their controls never drift.
  */
 export function SettingsContent({
@@ -64,48 +65,18 @@ export function SettingsContent({
         className="comic-shadow-sm flex h-auto! min-h-8 w-full min-w-0 justify-start overflow-x-auto overscroll-x-contain rounded-lg border-2 border-foreground bg-muted/60 p-0.5 [scrollbar-width:thin]"
         id="settings-tabs"
       >
-        <TabsTrigger
-          className="h-6 min-w-fit flex-1 rounded-md px-1 text-[11px] font-black"
-          value="appearance"
-        >
-          Giao diện
-        </TabsTrigger>
-        <TabsTrigger
-          className="h-6 min-w-fit flex-1 rounded-md px-1 text-[11px] font-black"
-          value="study"
-        >
-          Học
-        </TabsTrigger>
-        <TabsTrigger
-          className="h-6 min-w-fit flex-1 rounded-md px-1 text-[11px] font-black"
-          value="subtitle"
-        >
-          Phụ đề
-        </TabsTrigger>
-        <TabsTrigger
-          className="h-6 min-w-fit flex-1 rounded-md px-1 text-[11px] font-black"
-          value="ai"
-        >
-          AI
-        </TabsTrigger>
-        <TabsTrigger
-          className="h-6 min-w-fit flex-1 rounded-md px-1 text-[11px] font-black"
-          value="translation"
-        >
-          Dịch
-        </TabsTrigger>
-        <TabsTrigger
-          className="h-6 min-w-fit flex-1 rounded-md px-1 text-[11px] font-black"
-          value="lookup"
-        >
-          Tra từ
-        </TabsTrigger>
+        {SETTINGS_TABS.map((settingsTab) => (
+          <TabsTrigger
+            className="h-6 min-w-fit flex-1 rounded-md px-1 text-[11px] font-black"
+            key={settingsTab.value}
+            value={settingsTab.value}
+          >
+            {settingsTab.label}
+          </TabsTrigger>
+        ))}
       </TabsList>
 
-      <TabsContent
-        className="min-h-0 overflow-y-auto pr-0.5"
-        value="appearance"
-      >
+      <TabsContent className="min-h-0 overflow-y-auto pr-0.5" value="general">
         <div className="flex flex-col gap-2.5">
           <div className="flex flex-col gap-1.5">
             <span className="text-[11px] font-black tracking-[0.08em] text-muted-foreground uppercase">
@@ -159,104 +130,18 @@ export function SettingsContent({
               ))}
             </ToggleGroup>
           </div>
-        </div>
-      </TabsContent>
 
-      <TabsContent className="min-h-0 overflow-y-auto pr-0.5" value="study">
-        <div className="flex flex-col gap-2.5">
+          <Separator />
+
           <PreferenceToggle
             checked={autoScroll}
             hint="Ở Xem, danh sách tự cuộn theo câu đang phát."
             label="Tự cuộn transcript"
             onChange={onAutoScrollChange}
           />
-        </div>
-      </TabsContent>
 
-      <TabsContent
-        className="min-h-0 overflow-y-auto pr-0.5"
-        value="subtitle"
-      >
-        <PageSubtitleSettings
-          onPageSubtitleChange={onPageSubtitleChange}
-          onPageSubtitleInVideoChange={onPageSubtitleInVideoChange}
-          onStyleChange={onPageSubtitleStyleChange}
-          pageSubtitle={pageSubtitle}
-          pageSubtitleInVideo={pageSubtitleInVideo}
-          style={pageSubtitleStyle}
-          theme={resolvedTheme}
-        />
-      </TabsContent>
-
-      <TabsContent
-        className="min-h-0 overflow-y-auto pr-0.5"
-        keepMounted={visitedTabs.has('ai')}
-        value="ai"
-      >
-        <div className="flex flex-col gap-2.5">
-          <PreferenceToggle
-            checked={btw.enabled}
-            hint="Gõ /btw trong ô tra từ để hỏi AI nối tiếp theo video. Chỉ gửi câu hỏi và ngữ cảnh bạn chọn; chat chỉ trong phiên panel, không lưu lịch sử."
-            label="Bật /btw hỏi AI"
-            onChange={btw.setEnabled}
-          />
-          <BtwPromptField
-            onChange={btw.setSystemPrompt}
-            onReset={btw.resetSystemPrompt}
-            value={btw.systemPrompt}
-          />
           <Separator />
-          <AiSettingsSection onClearCache={onClearAiCache} />
-        </div>
-      </TabsContent>
 
-      <TabsContent
-        className="min-h-0 overflow-y-auto pr-0.5"
-        value="translation"
-      >
-        <div className="flex flex-col gap-2.5">
-          <PreferenceToggle
-            checked={translation.enabled}
-            hint="On-device và YouTube không gửi text ra ngoài. Nguồn AI gửi câu đang chọn, câu trước đó làm ngữ cảnh, các câu đang thấy và tối đa 3 câu kế tiếp trong panel hoặc trên thanh phụ đề tới nhà cung cấp AI đã chọn. Tự động chỉ gửi text tới AI khi bật Ưu tiên AI trong Tự động."
-            label="Bật bản dịch EN–VI"
-            onChange={translation.setEnabled}
-          />
-          {translation.enabled ? (
-            <TranslationBar
-              action={translation.action}
-              hint={translation.hint}
-              label={translation.label}
-              onDownload={translation.download}
-              onRetry={translation.retry}
-              onSourceChange={translation.setSource}
-              progress={translation.progress}
-              source={translation.source}
-              status={translation.status}
-            />
-          ) : null}
-          {translation.enabled &&
-          (translation.source === 'auto' ||
-            translation.source === 'youtube') ? (
-            <PreferenceToggle
-              checked={translation.preferVietnameseCaptions}
-              hint="Nếu video có track phụ đề tiếng Việt, dùng track đó trước; không có hoặc tải lỗi mới chuyển bước tiếp theo. Với Tự động, đây là bước đầu tiên trước AI."
-              label="Ưu tiên phụ đề VI có sẵn"
-              onChange={translation.setPreferVietnameseCaptions}
-            />
-          ) : null}
-          {translation.enabled && translation.source === 'auto' ? (
-            <PreferenceToggle
-              checked={translation.preferAiOverOnDevice}
-              hint="Thứ tự khi bật: phụ đề VI có sẵn → AI → YouTube tự dịch → on-device. AI chỉ chạy khi đã có key và có thể tốn token; lỗi AI sẽ fallback kèm hint, không fallback âm thầm."
-              label="Ưu tiên AI trong Tự động"
-              onChange={translation.setPreferAiOverOnDevice}
-            />
-          ) : null}
-        </div>
-      </TabsContent>
-
-      <TabsContent className="min-h-0 overflow-y-auto pr-0.5" value="lookup">
-        <div className="flex flex-col gap-2.5">
           <PreferenceToggle
             checked={lookup.enabled}
             hint="Bôi đen hoặc click đúp một từ trong transcript để tra nghĩa."
@@ -315,6 +200,88 @@ export function SettingsContent({
               </p>
             </>
           ) : null}
+        </div>
+      </TabsContent>
+
+      <TabsContent
+        className="min-h-0 overflow-y-auto pr-0.5"
+        value="translation"
+      >
+        <div className="flex flex-col gap-2.5">
+          <PreferenceToggle
+            checked={translation.enabled}
+            hint="On-device và YouTube không gửi text ra ngoài. Nguồn AI gửi câu đang chọn, câu trước đó làm ngữ cảnh, các câu đang thấy và tối đa 3 câu kế tiếp trong panel hoặc trên thanh phụ đề tới nhà cung cấp AI đã chọn. Tự động chỉ gửi text tới AI khi bật Ưu tiên AI trong Tự động."
+            label="Bật bản dịch EN–VI"
+            onChange={translation.setEnabled}
+          />
+          {translation.enabled ? (
+            <TranslationBar
+              action={translation.action}
+              hint={translation.hint}
+              label={translation.label}
+              onDownload={translation.download}
+              onRetry={translation.retry}
+              onSourceChange={translation.setSource}
+              progress={translation.progress}
+              source={translation.source}
+              status={translation.status}
+            />
+          ) : null}
+          {translation.enabled &&
+          (translation.source === 'auto' ||
+            translation.source === 'youtube') ? (
+            <PreferenceToggle
+              checked={translation.preferVietnameseCaptions}
+              hint="Nếu video có track phụ đề tiếng Việt, dùng track đó trước; không có hoặc tải lỗi mới chuyển bước tiếp theo. Với Tự động, đây là bước đầu tiên trước AI."
+              label="Ưu tiên phụ đề VI có sẵn"
+              onChange={translation.setPreferVietnameseCaptions}
+            />
+          ) : null}
+          {translation.enabled && translation.source === 'auto' ? (
+            <PreferenceToggle
+              checked={translation.preferAiOverOnDevice}
+              hint="Thứ tự khi bật: phụ đề VI có sẵn → AI → YouTube tự dịch → on-device. AI chỉ chạy khi đã có key và có thể tốn token; lỗi AI sẽ fallback kèm hint, không fallback âm thầm."
+              label="Ưu tiên AI trong Tự động"
+              onChange={translation.setPreferAiOverOnDevice}
+            />
+          ) : null}
+        </div>
+      </TabsContent>
+
+      <TabsContent
+        className="min-h-0 overflow-y-auto pr-0.5"
+        value="subtitle"
+      >
+        <PageSubtitleSettings
+          onPageSubtitleChange={onPageSubtitleChange}
+          onPageSubtitleInVideoChange={onPageSubtitleInVideoChange}
+          onStyleChange={onPageSubtitleStyleChange}
+          pageSubtitle={pageSubtitle}
+          pageSubtitleInVideo={pageSubtitleInVideo}
+          style={pageSubtitleStyle}
+          theme={resolvedTheme}
+        />
+      </TabsContent>
+
+      <TabsContent
+        className="min-h-0 overflow-y-auto pr-0.5"
+        keepMounted={visitedTabs.has('ai')}
+        value="ai"
+      >
+        <div className="flex flex-col gap-2.5">
+          <PreferenceToggle
+            checked={btw.enabled}
+            hint="Gõ /btw trong ô tra từ để hỏi AI nối tiếp theo video (panel) hoặc hỏi nhanh (popup). Chỉ gửi câu hỏi và ngữ cảnh bạn chọn; chat chỉ trong phiên panel/popup, không lưu lịch sử."
+            label="Bật /btw hỏi AI"
+            onChange={btw.setEnabled}
+          />
+          <BtwPromptField
+            onChange={btw.setSystemPrompt}
+            onReset={btw.resetSystemPrompt}
+            value={btw.systemPrompt}
+          />
+          <Separator />
+          <AiSettingsSection onClearCache={onClearAiCache} />
         </div>
       </TabsContent>
     </Tabs>

@@ -145,7 +145,7 @@ export function openMicSettings(): void {
   }
   const failed = () => {
     toast.error(
-      'Không mở được cài đặt micro — mở chrome://settings/content/siteDetails và chọn Cho phép cho Riff.',
+      'Không mở được cài đặt micro — mở chrome://settings/content/siteDetails và chọn Cho phép cho RiffEcho.',
     );
   };
   try {

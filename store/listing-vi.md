@@ -1,42 +1,49 @@
-# Riff — Chrome Web Store listing (Tiếng Việt)
+# RiffEcho — Chrome Web Store listing (Tiếng Việt)
 
-Dùng file này cho locale **Tiếng Việt** trong Chrome Web Store Developer
-Dashboard. Bản mặc định tiếng Anh nằm ở `store/listing-en.md`.
+Đây là listing **mặc định/primary** của extension. Bản tiếng Anh là locale phụ
+trong `store/listing-en.md`.
 
 ## Tên
 
-Riff — Luyện nói với YouTube
+RiffEcho — Luyện nói tiếng Anh cho người Việt
 
-## Mô tả ngắn (85 / 132 ký tự)
+## Mô tả ngắn (95 / 132 ký tự)
 
-Biến video YouTube thành bài luyện nói ngắn với phụ đề song ngữ, nghe chép và tra từ.
+Luyện nói tiếng Anh với video YouTube: riff ngắn, phụ đề song ngữ, nghe chép, tra từ và hỏi AI.
 
 ## Mô tả chi tiết
 
 ```text
-Riff biến bất kỳ video YouTube nào có phụ đề tiếng Anh thành một bài luyện nói.
+RiffEcho biến video YouTube có phụ đề tiếng Anh thành những bài luyện nói ngắn, ngay trên trang bạn đang xem.
 
-Xem video với thanh phụ đề song ngữ ngay dưới player, hoặc mở panel đầy đủ trong side panel Chrome. Trên trang watch của YouTube, click icon Riff rồi chọn **Hiện trên trang** để dock chính panel đó bên cạnh video: kéo cạnh trái để đổi bề rộng và đóng khi xong. Popup Cài đặt nhanh vẫn có đủ mọi thứ, kèm **Mở side panel**:
+Mở video, chọn một câu, nghe mẫu một lượt rồi nói lại và so với giọng gốc. Hoặc chuyển sang Xem để phát liên tục với transcript highlight và bấm câu để tua. Nghe chép thì nghe từng câu, gõ lại và xem ngay chỗ đúng/sai theo từng từ.
 
-• Luyện (repeat-after) — phát một riff 4–12 giây, ghi âm giọng bạn, rồi so với bản gốc.
-• Xem (watch) — phát liên tục, highlight transcript và bấm câu để tua.
-• Nghe chép (dictation) — nghe từng câu và kiểm tra bài gõ với diff theo từng từ.
+Panel luyện chạy trong side panel Chrome hoặc dock thẳng bên phải video YouTube bằng nút **Hiện trên trang**. Popup nhỏ gọn mở bằng icon trên thanh công cụ để tra từ và hỏi AI nhanh, kèm hai nút **Mở side panel** / **Hiện trên trang**.
 
-Tuỳ chỉnh phụ đề
+Điều RiffEcho làm được
 
-• Năm phông chữ, độ đậm 300–900, nghiêng, màu, cỡ chữ, đổ bóng và nền.
-• Chỉnh riêng tiếng Anh và tiếng Việt, dùng chung một style cho mọi video.
-• Đọc thanh phụ đề dưới player, hoặc bật phụ đề trong player để hiện cả khi fullscreen.
-• Tra từ ngay trong video mà không cần rời trang.
+• Luyện nhắc lại (repeat-after): phát một riff 4–12 giây, ghi âm giọng bạn, nghe lại và so với bản gốc.
+• Xem: phát liên tục như YouTube, highlight câu đang phát, tự cuộn transcript và bấm câu để tua.
+• Nghe chép: nghe một câu, gõ lại, chấm word-level diff với gợi ý từ gần đúng; bài gõ chỉ nằm trong phiên.
+• Phụ đề song ngữ EN–VI ngay dưới player hoặc trong player khi bật **Phụ đề trong video**, tự hiện khi fullscreen.
+• Tra từ: bôi đen hoặc click đúp trong transcript, trong thanh phụ đề, trong popup hoặc trên bất kỳ trang web nào. Từ đơn có phiên âm, definition, ví dụ và phát âm trên máy.
+• /btw hỏi AI: hỏi nối tiếp theo video trong panel, hoặc hỏi nhanh trong popup mà không cần mở side panel. Popup không gửi bối cảnh video; chat theo video nằm trong panel.
 
-Ưu tiên dữ liệu trên máy
+Cá nhân hoá
 
-• Không tài khoản Riff, không server Riff, không analytics, không quảng cáo.
+• Năm kiểu giao diện: Sổ tay (mặc định), Comic, Phòng thu, Tạp chí, Băng từ; kèm Sáng/Tối/Hệ thống.
+• Phụ đề chỉnh riêng cho EN và VI: font, độ đậm, nghiêng, màu, cỡ chữ, kiểu viền và nền dùng chung.
+• Bốn tab Cài đặt gọn gàng: Thiết lập chung, Dịch, Phụ đề, AI — dùng chung cho panel và popup.
+• Bản dịch EN–VI chọn Tự động, On-device, YouTube hoặc AI. Tự động ưu tiên phụ đề VI có sẵn, rồi YouTube, rồi on-device; có thể bật **Ưu tiên AI trong Tự động**.
+
+Riêng tư và miễn phí
+
+• Không tài khoản RiffEcho, không server RiffEcho, không analytics, không quảng cáo.
 • Settings, video đã lưu, tiến độ và transcript nằm trong Chrome local storage.
-• Panel in-page là iframe extension của Riff trên youtube.com; trang không đọc được nội dung panel.
-• Chỉ có ba đường gửi text ra ngoài: tra từ, dịch AI và /btw. AI dùng key OpenCode Go hoặc endpoint OpenAI-compatible bạn tự cấu hình, và chỉ gửi khi bạn chọn.
+• Panel trong trang là iframe extension cross-origin trên youtube.com; trang không đọc được nội dung panel hay storage.
+• Chỉ ba đường gửi text ra ngoài, đều opt-in: tra từ (dictionaryapi.dev; nghĩa VI chạy on-device hoặc qua AI khi bạn chọn), dịch AI và /btw. AI dùng key OpenCode Go của bạn hoặc endpoint OpenAI-compatible bạn tự cấu hình; API key lưu trên máy, không sync, không log.
 
-Riff miễn phí, mã nguồn mở (MIT), chạy trên Chrome 114+ tại youtube.com. Cần video có phụ đề tiếng Anh; video không có phụ đề vẫn luyện được thủ công bằng điểm A/B.
+RiffEcho miễn phí, mã nguồn mở (MIT), chạy trên Chrome 114+ tại youtube.com. Cần video có phụ đề tiếng Anh; video không có phụ đề vẫn luyện được thủ công bằng điểm A/B.
 ```
 
 ## Danh mục
@@ -45,7 +52,7 @@ Giáo dục (Education)
 
 ## Ngôn ngữ
 
-Tiếng Việt (locale bổ sung). Bản mặc định: tiếng Anh.
+Tiếng Việt (locale mặc định/primary). Bản tiếng Anh là locale phụ.
 
 ## Liên kết
 
@@ -55,14 +62,16 @@ Tiếng Việt (locale bổ sung). Bản mặc định: tiếng Anh.
 
 ## Hình ảnh
 
-Thứ tự upload:
+Thứ tự upload (tối đa 5 screenshot 1280×800):
 
-1. `store/assets/screenshot-hero.png` — YouTube + side panel + phụ đề song ngữ
-2. `store/assets/screenshot-drill.png` — luyện repeat-after và ghi âm
-3. `store/assets/screenshot-dictation.png` — Nghe chép và diff từng từ
-4. `store/assets/screenshot-style.png` — Cài đặt → Phụ đề
-5. `store/assets/screenshot-lookup.png` — tra từ trong ngữ cảnh
+1. `store/assets/screenshot-hero.png` — YouTube + panel trong trang + phụ đề song ngữ
+2. `store/assets/screenshot-popup.png` — popup tra từ và /btw hỏi AI
+3. `store/assets/screenshot-drill.png` — Luyện nhắc lại và card ba bước
+4. `store/assets/screenshot-dictation.png` — Nghe chép và diff từng từ
+5. `store/assets/screenshot-style.png` — Cài đặt → Phụ đề
 
 Icon: `public/icon/128.png` (128×128).
 
 Promo tile: `store/assets/promo-440x280.png`.
+
+Nguồn/template để dựng lại bộ ảnh: `store/assets/source/`.

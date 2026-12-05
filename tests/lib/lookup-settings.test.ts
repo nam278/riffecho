@@ -20,7 +20,7 @@ const SETTINGS: PageLookupSettings = {
   lookupAutoOpen: true,
   lookupPage: true,
   theme: 'system',
-  themeStyle: 'comic',
+  themeStyle: 'notebook',
   translationEnabled: false,
   translationSource: 'auto',
   preferAiOverOnDevice: false,

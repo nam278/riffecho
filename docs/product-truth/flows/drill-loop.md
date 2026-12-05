@@ -1,11 +1,11 @@
 ---
-title: Riff Drill Flow
+title: RiffEcho Drill Flow
 status: current
 last_updated: 2026-12-03
 document_type: flow
 ---
 
-# Riff Drill Flow
+# RiffEcho Drill Flow
 
 Luồng drill end-to-end của v1.19: từ video YouTube đến một lượt so giọng. **Luyện** dạy **Nhắc lại (repeat-after)**: riff phát **một lượt**, người học bấm Phát lại khi cần; một **Guided drill card** sticky dẫn ba bước **Nghe mẫu → Nói lại → So sánh**, và Đạt/Luyện lại chỉ mở sau khi nghe active take. **Xem** phát video liên tục như YouTube, highlight câu đang phát và bấm câu để tua. Thanh **phụ đề trên trang** (v1.12) mặc định là row full-width dưới player; bật **Phụ đề trong video** (v1.17) để đưa nó vào player như caption YouTube, tự chạy kể cả khi panel đóng; chỉ đọc, không điều khiển, tra từ được trong thanh. Style EN/VI + nền chỉnh trong **Cài đặt → Phụ đề**, áp cho cả hai surface. Bản dịch EN–VI là tuỳ chọn, mặc định tắt; nguồn AI là BYOK opt-in. Nói đuổi để sau.
 
@@ -61,7 +61,7 @@ sequenceDiagram
 
 ### 1.1. Mở panel
 
-Người dùng mở video YouTube và bấm icon Riff. Panel global resolve tab đang active; nếu tab không phải YouTube hoặc chưa có `<video>` thì hiện EmptyState.
+Người dùng mở video YouTube và bấm icon RiffEcho. Panel global resolve tab đang active; nếu tab không phải YouTube hoặc chưa có `<video>` thì hiện EmptyState.
 
 Side panel gửi `GET_VIDEO_STATE`; content script trả `tabId`, `videoId`, `currentTime`, `duration`, `paused`, `hasVideo`, `isLive`, `isAd`, `tabVisible`.
 
@@ -159,7 +159,7 @@ Side panel ghi `progress:<videoId>` vào `chrome.storage.local`, debounce 500ms,
 
 - Video chạy liên tục bằng control của YouTube; panel poll `GET_VIDEO_STATE` thích ứng: 1s khi đang phát và tab hiển thị, 2s khi pause, 5s khi tab YouTube hoặc panel ẩn.
 - `playingSegmentId(segments, currentTime)` highlight câu đang phát; ở khoảng lặng giữ câu vừa đi qua.
-- Khi câu đang phát đổi, danh sách tự cuộn mượt để neo hàng ở giữa viewport; nếu hàng đã ở giữa thì không cuộn. Toggle **Tự cuộn** ở **Cài đặt → Học**, mặc định bật, lưu `Settings.autoScroll`; tắt thì danh sách đứng yên.
+- Khi câu đang phát đổi, danh sách tự cuộn mượt để neo hàng ở giữa viewport; nếu hàng đã ở giữa thì không cuộn. Toggle **Tự cuộn** ở **Cài đặt → Thiết lập chung**, mặc định bật, lưu `Settings.autoScroll`; tắt thì danh sách đứng yên.
 - Bấm một câu → chọn câu + lưu progress, gửi `SEEK_TO { timeMs: startMs, play: true }`; content script dừng loop cũ (nếu còn), tua và phát. Không dùng `PLAY_RIFF`.
 - Ẩn Guided drill card, Ghi âm, Đạt/Luyện lại, A/B/A, manual A/B và take review; danh sách + thanh dịch vẫn hiện.
 - Không transcript → notice “Xem cần phụ đề”, gợi ý chuyển Luyện để dùng A/B.

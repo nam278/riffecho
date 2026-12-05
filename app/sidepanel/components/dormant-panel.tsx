@@ -25,7 +25,7 @@ export function DormantPanel({
       data-skin-surface=""
     >
       <header className="shrink-0 px-3 pt-2.5">
-        <h1 className="comic-title text-3xl leading-none">RIFF!</h1>
+        <h1 className="comic-title text-2xl leading-none">RIFF ECHO!</h1>
       </header>
 
       <main className="flex min-h-0 flex-1 flex-col items-center justify-center gap-4 px-6 pb-10 text-center">

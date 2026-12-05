@@ -76,7 +76,7 @@ function MicPermissionPage() {
     setSettingsError('');
     const fail = () => {
       setSettingsError(
-        'Không mở được cài đặt tự động. Mở chrome://settings/content/siteDetails rồi chọn Cho phép cho Riff.',
+        'Không mở được cài đặt tự động. Mở chrome://settings/content/siteDetails rồi chọn Cho phép cho RiffEcho.',
       );
     };
     if (typeof chrome === 'undefined' || !chrome.runtime?.id || !chrome.tabs?.create) {
@@ -188,16 +188,16 @@ function MicPermissionPage() {
             Ghi giọng để nghe lại
           </CardTitle>
           <p className="text-sm font-bold leading-snug">
-            Riff ghi giọng bạn để nghe lại; bản ghi chỉ nằm trên máy, không gửi đi.
+            RiffEcho ghi giọng bạn để nghe lại; bản ghi chỉ nằm trên máy, không gửi đi.
           </p>
         </CardHeader>
         <CardContent className="space-y-3">
           <p className="text-sm text-muted-foreground">
-            Chrome sẽ hỏi quyền micro một lần cho extension Riff. Cấp quyền
-            xong, tab này tự đóng và Riff thu ngay — không cần bấm lại.
+            Chrome sẽ hỏi quyền micro một lần cho extension RiffEcho. Cấp quyền
+            xong, tab này tự đóng và RiffEcho thu ngay — không cần bấm lại.
           </p>
           <p className="rounded-lg border-2 border-foreground bg-muted/50 px-2 py-1.5 text-[11px] font-bold">
-            Riff tắt khử vọng, khử ồn và tự tăng âm lượng để nghe đúng giọng
+            RiffEcho tắt khử vọng, khử ồn và tự tăng âm lượng để nghe đúng giọng
             thật của bạn.
           </p>
           <p className="text-[11px] font-bold text-muted-foreground">
@@ -206,7 +206,7 @@ function MicPermissionPage() {
           </p>
 
           <Button
-            aria-label="Cho phép Riff dùng micro"
+            aria-label="Cho phép RiffEcho dùng micro"
             className="h-11 w-full text-xs font-black tracking-[0.1em] uppercase"
             disabled={status === 'requesting' || status === 'granted'}
             onClick={() => {
@@ -229,7 +229,7 @@ function MicPermissionPage() {
           <ShieldCheck aria-hidden="true" />
           <AlertTitle className="text-sm font-black">Đã cấp quyền micro</AlertTitle>
           <AlertDescription className="text-sm">
-            {detail ? `${detail}. ` : ''}Tab sẽ đóng và Riff thu ngay.
+            {detail ? `${detail}. ` : ''}Tab sẽ đóng và RiffEcho thu ngay.
           </AlertDescription>
         </Alert>
       ) : null}
@@ -246,7 +246,7 @@ function MicPermissionPage() {
           <AlertDescription className="space-y-2 text-sm">
             <p>
               Mở Cài đặt trang, chọn Cho phép ở mục Micro, rồi quay lại panel và
-              bấm Nói lại. Riff sẽ không hỏi lại liên tục.
+              bấm Nói lại. RiffEcho sẽ không hỏi lại liên tục.
             </p>
             <Button
               className="h-9 w-full text-[11px] font-black tracking-[0.08em] uppercase"

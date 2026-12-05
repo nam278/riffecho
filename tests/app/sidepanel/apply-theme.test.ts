@@ -70,9 +70,9 @@ describe('theme guards and labels', () => {
 
   it('guards the visual skins and labels them', () => {
     expect(THEME_STYLE_ORDER).toEqual([
+      'notebook',
       'comic',
       'studio',
-      'notebook',
       'editorial',
       'cassette',
     ]);

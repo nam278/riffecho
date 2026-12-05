@@ -1,11 +1,11 @@
 ---
-title: Riff Roadmap
+title: RiffEcho Roadmap
 status: current
-last_updated: 2026-12-03
+last_updated: 2026-12-06
 document_type: roadmap
 ---
 
-# Riff Roadmap
+# RiffEcho Roadmap
 
 ## 1. V1 — Nhắc lại (repeat-after)
 
@@ -141,6 +141,13 @@ Mục tiêu: cài unpacked là drill được một riff trên video YouTube wat
 - Preview thanh dưới theo theme Sáng/Tối của Cài đặt, khởi tạo theo placement hiện tại; style ghi debounce ~150ms, flush khi đóng Cài đặt, panel ẩn (`pagehide`/`visibilitychange`) hoặc unmount, click thắng lần đọc index chậm; reset không đổi master/placement; Bangers chỉ có weight 400 thật (hint).
 - Thanh tab cuộn ngang ở panel ~280px và giữ tab active trong tầm nhìn; không thêm permission, outbound text hay storage per-video. Version `1.17.0`.
 
+
+## 12.3. V1.26–V1.28 — Lookup gọn, provider tự cấu hình, RiffEcho
+
+- **V1.26 (issue #93):** lookup chỉ còn host `dictionaryapi.dev` cho definition/phát âm; nghĩa VI chạy on-device khi gói sẵn có, hoặc qua provider AI theo nguồn dịch hiệu lực; cache page/panel/popup theo chữ ký AI; không tải gói từ lookup và không gọi AI ngầm.
+- **V1.27 (issue #94, version 1.27.0):** thêm preset AI **manual** OpenAI-compatible — Base URL + Model ID, API key tuỳ chọn, optional host permission theo từng origin (HTTPS, hoặc HTTP trên localhost/127.0.0.1), không catalog/usage/effort; cache bản dịch key thêm `baseUrl`; đổi endpoint thì xoá key cũ.
+- **V1.28 (issue #95, version 1.28.0):** rebrand sản phẩm thành **RiffEcho**; gộp Cài đặt còn **bốn tab** Thiết lập chung → Dịch → Phụ đề → AI (Giao diện + Học + Tra từ vào Thiết lập chung), mặc định tab Thiết lập chung; **Sổ tay** thành skin mặc định và đứng đầu danh sách; popup có thêm ô tra từ nhanh + `/btw` chat không context (chỉ câu hỏi + lịch sử, prompt cố định, bộ nhớ popup); icon mới là chữ R viết tay trên giấy Sổ tay; store assets/listing/privacy/README làm lại theo tiếng Việt-first. Cài đặt Dịch chỉ probe readiness khi tab đó được mở; mở popup/lookup/chat không đọc player/caption.
+
 ## 13. Nền tảng sau v1.12
 
 - **AI lookup:** tra từ/cụm theo ngữ cảnh bằng provider BYOK; vẫn giữ dictionary cho phiên âm/definition, AI thay phần nghĩa VI khi bật.
@@ -168,5 +175,5 @@ Mục tiêu: cài unpacked là drill được một riff trên video YouTube wat
 - Tải video hoặc tách audio khỏi YouTube.
 - Dịch sang ngôn ngữ đích khác tiếng Việt.
 - Chia sẻ giữa người dùng.
-- Backend Riff hoặc tài khoản; API key chỉ dành cho provider AI BYOK opt-in, không có key cho nguồn miễn phí.
+- Backend RiffEcho hoặc tài khoản; API key chỉ dành cho provider AI BYOK opt-in, không có key cho nguồn miễn phí.
 - Live stream.

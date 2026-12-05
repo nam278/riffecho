@@ -1,8 +1,12 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { sendRouteMessage } from '@/app/sidepanel/messaging';
 import { useBtwPreference } from '@/features/ai/hooks/useBtwPreference';
+import { useAiConfig } from '@/features/ai/hooks/useAiConfig';
+import { usePopupBtwChat } from '@/features/ai/hooks/usePopupBtwChat';
+import { createPanelLookup } from '@/features/lookup/panel-lookup';
 import { useLookupPreference } from '@/features/lookup/hooks/useLookupPreference';
+import { useTextLookup } from '@/features/lookup/hooks/useTextLookup';
 import { usePageSubtitlePreference } from '@/features/page-subtitle/hooks/usePageSubtitlePreference';
 import { usePageSubtitleStylePreference } from '@/features/page-subtitle/hooks/usePageSubtitleStylePreference';
 import { useThemePreference } from '@/features/settings/hooks/useThemePreference';
@@ -29,6 +33,7 @@ import {
   inPageOpenErrorCopy,
   planInPageOpen,
   planSidePanelOpen,
+  popupLookupInputVisible,
   type PopupActiveTab,
 } from './rules';
 
@@ -45,9 +50,51 @@ export function usePopupController() {
   const pageSubtitle = usePageSubtitlePreference();
   const pageSubtitleStyle = usePageSubtitleStylePreference(true);
   const translation = useTranslationPreference();
-  const translationReadiness = usePopupTranslationReadiness(translation);
-  const lookup = useLookupPreference();
+  const translationReadiness = usePopupTranslationReadiness(
+    translation,
+    tabs.tab === 'translation',
+  );
+  const lookupPreference = useLookupPreference();
   const btw = useBtwPreference();
+  const aiConfig = useAiConfig({
+    enabled:
+      btw.enabled ||
+      (lookupPreference.enabled &&
+        translation.enabled &&
+        (translation.source === 'ai' ||
+          (translation.source === 'auto' &&
+            translation.preferAiOverOnDevice))),
+  });
+  const lookup = useTextLookup({
+    enabled: lookupPreference.enabled,
+    selection: false,
+    doubleClick: false,
+    autoOpen: lookupPreference.autoOpen,
+    videoId: null,
+    scope: 'page',
+    lookup: useMemo(
+      () =>
+        createPanelLookup(
+          {
+            translationEnabled: translation.enabled,
+            translationSource: translation.source,
+            preferAiOverOnDevice: translation.preferAiOverOnDevice,
+          },
+          aiConfig,
+        ),
+      [
+        aiConfig,
+        translation.enabled,
+        translation.preferAiOverOnDevice,
+        translation.source,
+      ],
+    ),
+  });
+  const popupBtw = usePopupBtwChat({ ai: aiConfig });
+  const showLookupInput = popupLookupInputVisible(
+    lookupPreference.enabled,
+    btw.enabled,
+  );
   const [activeTab, setActiveTab] = useState<PopupActiveTab | null>(null);
   const [tabChecked, setTabChecked] = useState(false);
   const [surfaceError, setSurfaceError] = useState<string | null>(null);
@@ -189,7 +236,7 @@ export function usePopupController() {
     pageSubtitleStyle: pageSubtitleStyle.style,
     onPageSubtitleStyleChange: pageSubtitleStyle.setStyle,
     translation: popupTranslationSettings(translation, translationReadiness),
-    lookup,
+    lookup: lookupPreference,
     btw,
     onClearAiCache: clearAiCache,
   };
@@ -197,6 +244,10 @@ export function usePopupController() {
   return {
     tabs,
     sections,
+    aiConfig,
+    lookup,
+    popupBtw,
+    showLookupInput,
     inPageGate,
     openSidePanel,
     openInPage,

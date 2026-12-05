@@ -572,7 +572,7 @@ describe('index migration', () => {
     const storage = createRiffStorage(area);
     const index = await storage.getIndex();
 
-    expect(index.settings.themeStyle).toBe('comic');
+    expect(index.settings.themeStyle).toBe('notebook');
     expect(index.settings.lookupPage).toBe(true);
     expect(index.settings).toEqual({ ...DEFAULT_SETTINGS, uiLang: 'en' });
   });

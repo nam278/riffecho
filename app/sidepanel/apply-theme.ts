@@ -46,9 +46,9 @@ export function readCachedThemeStyle(): ThemeStyle {
     if (value === 'minimal') {
       return 'studio';
     }
-    return isThemeStyle(value) ? value : 'comic';
+    return isThemeStyle(value) ? value : 'notebook';
   } catch {
-    return 'comic';
+    return 'notebook';
   }
 }
 
@@ -64,7 +64,7 @@ export function applyDomTheme(
   mode: ThemeMode,
   prefersDark: boolean,
   root: ThemeRootLike = document.documentElement,
-  style: ThemeStyle = 'comic',
+  style: ThemeStyle = 'notebook',
 ): void {
   const resolved = resolveTheme(mode, prefersDark);
   root.classList.toggle('dark', resolved === 'dark');

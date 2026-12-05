@@ -1,0 +1,621 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <title>RiffEcho store screens</title>
+    <style>
+      @font-face {
+        font-family: 'Nunito';
+        src: url('fonts/nunito-latin.woff2') format('woff2');
+        font-weight: 200 1000;
+        font-style: normal;
+        font-display: block;
+      }
+      @font-face {
+        font-family: 'Nunito';
+        src: url('fonts/nunito-vietnamese.woff2') format('woff2');
+        font-weight: 200 1000;
+        font-style: normal;
+        font-display: block;
+      }
+
+      :root {
+        --paper: #f7efda;
+        --paper-deep: #efe3c6;
+        --card: #fffdf5;
+        --ink: #1b1a17;
+        --ink-soft: #5b5343;
+        --blue: #2f5d8a;
+        --yellow: #f2c94c;
+        --red: #d6422b;
+        --rule: rgba(47, 93, 138, 0.13);
+        --hard-shadow: rgba(27, 26, 23, 0.13);
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        width: 1280px;
+        height: 800px;
+        overflow: hidden;
+      }
+
+      body {
+        color: var(--ink);
+        font-family: 'Nunito', system-ui, sans-serif;
+      }
+
+      .board {
+        position: relative;
+        width: 1280px;
+        height: 800px;
+        overflow: hidden;
+        background-color: var(--paper);
+        background-image:
+          radial-gradient(
+            circle at 12% -8%,
+            rgba(255, 255, 255, 0.68),
+            transparent 46%
+          ),
+          repeating-linear-gradient(
+            180deg,
+            transparent 0 31px,
+            var(--rule) 31px 32px
+          );
+      }
+
+      .margin-rule {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        left: 37px;
+        width: 1.5px;
+        background: rgba(214, 66, 43, 0.35);
+      }
+
+      .top {
+        position: absolute;
+        top: 25px;
+        left: 52px;
+        right: 52px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+
+      .brand img {
+        width: 38px;
+        height: 38px;
+        border-radius: 8px;
+        box-shadow: 0 2px 0 var(--hard-shadow);
+      }
+
+      .wordmark {
+        display: inline-block;
+        padding: 0 7px 2px;
+        transform: rotate(-0.7deg);
+        font-family: Georgia, 'Times New Roman', serif;
+        font-size: 30px;
+        font-weight: 700;
+        line-height: 1;
+        letter-spacing: -0.6px;
+        background-image: linear-gradient(
+          180deg,
+          transparent 60%,
+          rgba(242, 201, 76, 0.94) 60%,
+          rgba(242, 201, 76, 0.94) 93%,
+          transparent 93%
+        );
+      }
+
+      .index {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        color: #6c6250;
+        font-size: 11px;
+        font-weight: 800;
+        letter-spacing: 0.22em;
+        text-transform: uppercase;
+      }
+
+      .index::before {
+        content: '';
+        width: 7px;
+        height: 7px;
+        border-radius: 999px;
+        background: var(--red);
+      }
+
+      .caption {
+        position: absolute;
+        top: 78px;
+        left: 52px;
+        width: 1130px;
+        font-family: Georgia, 'Times New Roman', serif;
+        font-size: 43px;
+        font-weight: 700;
+        line-height: 1.08;
+        letter-spacing: -1.1px;
+      }
+
+      .caption .hl {
+        padding: 0 5px;
+        background-image: linear-gradient(
+          180deg,
+          transparent 52%,
+          rgba(242, 201, 76, 0.92) 52%,
+          rgba(242, 201, 76, 0.92) 93%,
+          transparent 93%
+        );
+      }
+
+      .sub {
+        position: absolute;
+        top: 140px;
+        left: 54px;
+        color: var(--ink-soft);
+        font-size: 17px;
+        font-weight: 600;
+        letter-spacing: 0.01em;
+      }
+
+      .frame {
+        position: absolute;
+        top: 188px;
+        left: 48px;
+        width: 1184px;
+        height: 584px;
+        overflow: hidden;
+        border: 3px solid var(--ink);
+        border-radius: 5px;
+        background: var(--paper-deep);
+        box-shadow: 9px 9px 0 var(--hard-shadow);
+      }
+
+      .frame > img.yt {
+        display: block;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+      }
+
+      .frame.pos-top > img.yt {
+        object-position: top center;
+      }
+
+      .frame.pos-center > img.yt {
+        object-position: center center;
+      }
+
+      .frame.pos-bottom > img.yt {
+        object-position: bottom center;
+      }
+
+      /* Two popup states pinned on the same notebook page. */
+      .popup-page {
+        background-color: #efe3c6;
+        background-image:
+          linear-gradient(
+            to right,
+            transparent 0 23px,
+            rgba(214, 66, 43, 0.25) 23px 24px,
+            transparent 24px
+          ),
+          repeating-linear-gradient(
+            180deg,
+            transparent 0 23px,
+            rgba(27, 26, 23, 0.07) 23px 24px
+          );
+      }
+
+      .popup-row {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 58px;
+      }
+
+      .pop {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 9px;
+      }
+
+      .pop:nth-child(1) {
+        transform: rotate(-1.4deg);
+      }
+
+      .pop:nth-child(2) {
+        transform: rotate(1.1deg);
+      }
+
+      .pop-label {
+        display: inline-block;
+        padding: 0 7px 2px;
+        font-family: Georgia, 'Times New Roman', serif;
+        font-size: 19px;
+        font-weight: 700;
+        line-height: 1;
+        background-image: linear-gradient(
+          180deg,
+          transparent 55%,
+          rgba(242, 201, 76, 0.94) 55%,
+          rgba(242, 201, 76, 0.94) 94%,
+          transparent 94%
+        );
+      }
+
+      .pop-card {
+        width: 336px;
+        height: 512px;
+        overflow: hidden;
+        border: 2px solid var(--ink);
+        border-radius: 5px;
+        background: #fffdf8;
+        box-shadow: 6px 6px 0 rgba(27, 26, 23, 0.16);
+      }
+
+      .pop-card.chat {
+        width: 389px;
+      }
+
+      .pop-card img {
+        display: block;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+      }
+
+      /* 440 × 280 small promo tile */
+      html.promo,
+      html.promo body,
+      body.promo-body {
+        width: 440px;
+        height: 280px;
+      }
+
+      .promo {
+        position: relative;
+        width: 440px;
+        height: 280px;
+        overflow: hidden;
+        background-color: var(--paper);
+        background-image:
+          radial-gradient(
+            circle at 14% -10%,
+            rgba(255, 255, 255, 0.64),
+            transparent 52%
+          ),
+          repeating-linear-gradient(
+            180deg,
+            transparent 0 23px,
+            var(--rule) 23px 24px
+          );
+      }
+
+      .promo .margin-rule {
+        left: 20px;
+      }
+
+      .promo-top {
+        position: absolute;
+        top: 20px;
+        left: 32px;
+        display: flex;
+        align-items: center;
+        gap: 9px;
+      }
+
+      .promo-top img {
+        width: 34px;
+        height: 34px;
+        border-radius: 7px;
+        box-shadow: 0 2px 0 var(--hard-shadow);
+      }
+
+      .promo-top .wordmark {
+        font-size: 22px;
+        letter-spacing: -0.4px;
+      }
+
+      .promo-headline {
+        position: absolute;
+        top: 92px;
+        left: 32px;
+        width: 226px;
+        margin: 0;
+        font-family: Georgia, 'Times New Roman', serif;
+        font-size: 22px;
+        font-weight: 700;
+        line-height: 1.1;
+        letter-spacing: -0.6px;
+      }
+
+      .promo-headline .hl {
+        padding: 0 4px;
+        background-image: linear-gradient(
+          180deg,
+          transparent 54%,
+          rgba(242, 201, 76, 0.94) 54%,
+          rgba(242, 201, 76, 0.94) 94%,
+          transparent 94%
+        );
+      }
+
+      .promo-sub {
+        position: absolute;
+        top: 149px;
+        left: 33px;
+        width: 205px;
+        color: var(--ink-soft);
+        font-size: 12px;
+        font-weight: 700;
+        line-height: 1.35;
+      }
+
+      .chips {
+        position: absolute;
+        bottom: 24px;
+        left: 33px;
+        display: flex;
+        gap: 7px;
+        flex-wrap: wrap;
+        width: 238px;
+      }
+
+      .chip {
+        padding: 4px 7px 3px;
+        border: 1.5px solid var(--ink);
+        border-radius: 3px;
+        background: #fff8e4;
+        box-shadow: 2px 2px 0 rgba(27, 26, 23, 0.12);
+        font-size: 9px;
+        font-weight: 900;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        white-space: nowrap;
+      }
+
+      .mini {
+        position: absolute;
+        top: 52px;
+        right: 20px;
+        width: 168px;
+        padding: 11px 12px 12px;
+        transform: rotate(2.4deg);
+        border: 2px solid var(--ink);
+        border-radius: 4px;
+        background: #fffdf5;
+        box-shadow: 5px 5px 0 rgba(27, 26, 23, 0.15);
+      }
+
+      .mini::before {
+        content: '';
+        position: absolute;
+        top: -11px;
+        left: 48px;
+        width: 68px;
+        height: 20px;
+        transform: rotate(-3deg);
+        background: rgba(242, 201, 76, 0.72);
+        border: 1px solid rgba(27, 26, 23, 0.12);
+      }
+
+      .mini-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 7px;
+      }
+
+      .mini-kicker {
+        color: var(--blue);
+        font-size: 8px;
+        font-weight: 900;
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+      }
+
+      .play {
+        position: relative;
+        width: 20px;
+        height: 20px;
+        border: 1.5px solid var(--ink);
+        border-radius: 999px;
+        background: var(--yellow);
+      }
+
+      .play::after {
+        content: '';
+        position: absolute;
+        top: 5px;
+        left: 7px;
+        border-top: 4px solid transparent;
+        border-bottom: 4px solid transparent;
+        border-left: 6px solid var(--ink);
+      }
+
+      .mini-en {
+        margin: 0;
+        font-family: Georgia, 'Times New Roman', serif;
+        font-size: 13.5px;
+        font-weight: 700;
+        line-height: 1.25;
+      }
+
+      .mini-en .hl {
+        padding: 0 2px;
+        background: rgba(242, 201, 76, 0.72);
+      }
+
+      .mini-vi {
+        margin: 6px 0 0;
+        color: var(--ink-soft);
+        font-size: 10.5px;
+        font-weight: 600;
+        line-height: 1.3;
+      }
+
+      .mini-rule {
+        height: 1px;
+        margin: 8px 0 6px;
+        background: rgba(27, 26, 23, 0.18);
+      }
+
+      .mini-foot {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        color: var(--ink-soft);
+        font-size: 8px;
+        font-weight: 900;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+      }
+
+      .mini-foot .dot {
+        width: 5px;
+        height: 5px;
+        border-radius: 999px;
+        background: var(--red);
+      }
+    </style>
+  </head>
+  <body class="board">
+    <div class="margin-rule"></div>
+    <header class="top">
+      <div class="brand">
+        <img src="icon.svg" alt="" />
+        <span class="wordmark">RIFF ECHO!</span>
+      </div>
+      <div class="index" id="index">01 / 05</div>
+    </header>
+    <h1 class="caption" id="caption"></h1>
+    <p class="sub" id="sub"></p>
+    <div class="frame" id="frame"></div>
+
+    <script>
+      const params = new URLSearchParams(location.search);
+      const shot = params.get('shot') || 'hero';
+
+      const shots = {
+        hero: {
+          index: '01 / 05',
+          caption: 'Học tiếng Anh <span class="hl">ngay trên video</span> bạn đang xem',
+          sub: 'Panel trong trang, phụ đề song ngữ và tra từ — không rời YouTube.',
+          image: 'captures/yt-watch.png',
+          position: 'pos-top',
+        },
+        popup: {
+          index: '02 / 05',
+          caption: 'Tra từ và <span class="hl">hỏi AI</span> ngay trong popup',
+          sub: 'Nghĩa VI, phiên âm và /btw hỏi nhanh — không cần mở side panel.',
+          popup: true,
+        },
+        drill: {
+          index: '03 / 05',
+          caption: '<span class="hl">Luyện nói</span> theo từng câu',
+          sub: 'Nghe mẫu một lượt, nói lại, rồi so bản ghi với giọng gốc.',
+          image: 'captures/yt-drill.png',
+          position: 'pos-bottom',
+        },
+        dictation: {
+          index: '04 / 05',
+          caption: 'Nghe chép và <span class="hl">thấy ngay chỗ sai</span>',
+          sub: 'Chấm từng từ, gợi ý từ gần đúng; bài gõ chỉ nằm trong phiên.',
+          image: 'captures/yt-dictation.png',
+          position: 'pos-bottom',
+        },
+        settings: {
+          index: '05 / 05',
+          caption: 'Phụ đề <span class="hl">theo ý bạn</span>',
+          sub: 'Sổ tay là kiểu mặc định. Chỉnh font, màu, cỡ và viền cho EN/VI.',
+          image: 'captures/yt-settings-subtitle.png',
+          position: 'pos-center',
+        },
+      };
+
+      function renderScreen(spec) {
+        document.getElementById('index').textContent = spec.index;
+        document.getElementById('caption').innerHTML = spec.caption;
+        document.getElementById('sub').textContent = spec.sub;
+
+        const frame = document.getElementById('frame');
+        if (spec.popup) {
+          frame.classList.add('popup-page');
+          frame.innerHTML = `
+            <div class="popup-row">
+              <div class="pop">
+                <span class="pop-label">Tra từ</span>
+                <div class="pop-card"><img src="captures/popup-lookup.png" alt="" /></div>
+              </div>
+              <div class="pop">
+                <span class="pop-label">Hỏi AI</span>
+                <div class="pop-card chat"><img src="captures/popup-chat-drawer.png" alt="" /></div>
+              </div>
+            </div>`;
+          return;
+        }
+
+        frame.classList.add(spec.position);
+        frame.innerHTML = `<img class="yt" src="${spec.image}" alt="" />`;
+      }
+
+      function renderPromo() {
+        document.body.classList.add('promo-body');
+        document.body.classList.remove('board');
+        document.body.style.width = '440px';
+        document.body.style.height = '280px';
+        document.body.innerHTML = `
+          <div class="promo">
+            <div class="margin-rule"></div>
+            <div class="promo-top">
+              <img src="icon.svg" alt="" />
+              <span class="wordmark">RIFF ECHO!</span>
+            </div>
+            <h1 class="promo-headline">Luyện nói tiếng Anh<br /><span class="hl">từ video YouTube</span></h1>
+            <p class="promo-sub">Riff ngắn, phụ đề song ngữ, nghe chép, tra từ và hỏi AI.</p>
+            <div class="chips">
+              <span class="chip">Phụ đề EN–VI</span>
+              <span class="chip">Nghe chép</span>
+              <span class="chip">Tra từ</span>
+            </div>
+            <div class="mini">
+              <div class="mini-head">
+                <span class="mini-kicker">Riff · 0:04</span>
+                <span class="play"></span>
+              </div>
+              <p class="mini-en">Grit is passion and <span class="hl">perseverance</span>.</p>
+              <p class="mini-vi">Grit là đam mê và kiên trì.</p>
+              <div class="mini-rule"></div>
+              <div class="mini-foot"><span>EN · VI</span><span class="dot"></span><span>Repeat</span></div>
+            </div>
+          </div>`;
+      }
+
+      if (params.get('shot') === 'promo') {
+        renderPromo();
+      } else {
+        renderScreen(shots[shot] || shots.hero);
+      }
+
+      document.fonts.ready.then(() => {
+        document.body.dataset.ready = 'true';
+      });
+    </script>
+  </body>
+</html>

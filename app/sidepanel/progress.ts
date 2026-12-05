@@ -34,7 +34,7 @@ function notifyStorageError(error: unknown): void {
     toast.error('Bộ nhớ extension đầy — chưa lưu được tiến độ. Hãy xoá bớt video đã lưu.');
     return;
   }
-  console.warn('Riff storage error', error);
+  console.warn('RiffEcho storage error', error);
 }
 
 export type ProgressLoad =

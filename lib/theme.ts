@@ -13,9 +13,9 @@ export type ResolvedTheme = 'light' | 'dark';
 
 export const THEME_ORDER = ['system', 'light', 'dark'] as const;
 export const THEME_STYLE_ORDER = [
+  'notebook',
   'comic',
   'studio',
-  'notebook',
   'editorial',
   'cassette',
 ] as const;

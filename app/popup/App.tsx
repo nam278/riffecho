@@ -2,8 +2,16 @@ import { PanelRight, PanelTopOpen } from 'lucide-react';
 
 import { Toaster } from '@/components/ui/sonner';
 import { Button } from '@/components/ui/button';
+import { BtwDialog } from '@/features/ai/components/BtwDialog';
+import { LookupStack } from '@/features/lookup/components/LookupStack';
+import { PanelLookupInput } from '@/features/lookup/components/PanelLookupInput';
 import { SettingsContent } from '@/features/settings/components/SettingsContent';
 
+import {
+  POPUP_BTW_DESCRIPTION,
+  POPUP_BTW_EMPTY_HINT,
+  POPUP_BTW_PLACEHOLDER,
+} from './rules';
 import { usePopupController } from './use-popup-controller';
 
 export default function App() {
@@ -17,7 +25,7 @@ export default function App() {
     >
       <header className="shrink-0 border-b-2 border-foreground px-3 py-2.5">
         <div className="flex items-center justify-between gap-2">
-          <h1 className="comic-title shrink-0 text-2xl leading-none">RIFF!</h1>
+          <h1 className="comic-title shrink-0 text-2xl leading-none">RIFF ECHO!</h1>
 
           <div className="flex shrink-0 items-center gap-1.5">
             <Button
@@ -61,6 +69,15 @@ export default function App() {
         ) : null}
       </header>
 
+      {popup.showLookupInput ? (
+        <PanelLookupInput
+          btwEnabled={popup.sections.btw.enabled}
+          lookupEnabled={popup.sections.lookup.enabled}
+          onBtw={popup.popupBtw.openWith}
+          onSubmit={popup.lookup.submitRoot}
+        />
+      ) : null}
+
       <main className="flex min-h-0 flex-1 flex-col px-3 py-2.5">
         <SettingsContent
           {...sections}
@@ -69,6 +86,36 @@ export default function App() {
           visitedTabs={tabs.visitedTabs}
         />
       </main>
+
+      <LookupStack
+        cards={popup.lookup.cards}
+        onClose={popup.lookup.close}
+        onOpen={popup.lookup.open}
+        onRetry={popup.lookup.retry}
+        onSubmitQuery={popup.lookup.replaceQuery}
+      />
+
+      <BtwDialog
+        canRiff={false}
+        canVideo={false}
+        conversation={popup.popupBtw.conversation}
+        description={POPUP_BTW_DESCRIPTION}
+        emptyHint={POPUP_BTW_EMPTY_HINT}
+        footerNote={`Chỉ gửi câu hỏi + lịch sử tới ${popup.aiConfig.providerLabel}. Chat chỉ trong phiên popup, không lưu lịch sử.`}
+        onContextChange={() => {
+          // Quick popup chat never attaches video context.
+        }}
+        onDraftChange={popup.popupBtw.setDraft}
+        onNewChat={popup.popupBtw.newChat}
+        onOpenChange={popup.popupBtw.setOpen}
+        onSend={popup.popupBtw.send}
+        onStop={popup.popupBtw.stop}
+        open={popup.popupBtw.open}
+        placeholder={POPUP_BTW_PLACEHOLDER}
+        providerLabel={popup.aiConfig.providerLabel}
+        showContext={false}
+      />
+
       <Toaster position="top-center" />
     </div>
   );

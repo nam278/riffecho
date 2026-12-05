@@ -198,7 +198,7 @@ export const DEFAULT_SETTINGS: Settings = {
   gapMode: 'normal',
   uiLang: 'vi',
   theme: 'system',
-  themeStyle: 'comic',
+  themeStyle: 'notebook',
   translationEnabled: false,
   translationSource: DEFAULT_TRANSLATION_SOURCE,
   preferVietnameseCaptions: true,
@@ -502,7 +502,7 @@ const settingsSchema = z
       (value) => (value === 'minimal' ? 'studio' : value),
       z
         .enum(['comic', 'studio', 'notebook', 'editorial', 'cassette'])
-        .default('comic'),
+        .default('notebook'),
     ),
     // Optional so indexes written before v1.2 default translation off/auto.
     translationEnabled: z.boolean().default(false),

@@ -1,34 +1,36 @@
-# Riff store package
+# RiffEcho store package
 
-Everything needed to submit Riff 1.17.0 to the Chrome Web Store.
+Everything needed to submit **RiffEcho 1.28.0** to the Chrome Web Store.
 
 | File | Use |
 |---|---|
-| `listing-en.md` | Default (English) store listing copy |
-| `listing-vi.md` | Vietnamese locale copy |
+| `listing-vi.md` | **Default/primary** (Vietnamese) store listing copy |
+| `listing-en.md` | Secondary English locale |
 | `privacy-practices.md` | Single purpose, permission justifications, data-usage answers, reviewer test path |
 | `submission-checklist.md` | Step-by-step dashboard checklist, preflight commands, optional Pages/API notes |
 | `privacy-policy.md` | Privacy policy source |
 | `privacy-policy.html` | Public page: <https://nam278.github.io/riff/store/privacy-policy.html> |
-| `assets/screenshot-hero.png` | 1280×800 — YouTube page, side panel and bilingual row |
-| `assets/screenshot-drill.png` | 1280×800 — repeat-after drill and recorder |
+| `assets/screenshot-hero.png` | 1280×800 — YouTube page, in-page panel and bilingual subtitles |
+| `assets/screenshot-popup.png` | 1280×800 — toolbar popup lookup and /btw chat |
+| `assets/screenshot-drill.png` | 1280×800 — repeat-after drill and three-step card |
 | `assets/screenshot-dictation.png` | 1280×800 — Nghe chép dictation and word-level diff |
-| `assets/screenshot-style.png` | 1280×800 — subtitle style controls |
-| `assets/screenshot-lookup.png` | 1280×800 — in-context lookup |
+| `assets/screenshot-style.png` | 1280×800 — Settings → Phụ đề |
 | `assets/promo-440x280.png` | 440×280 small promo tile |
 | `assets/icon-128.png` | Store icon copy (source: `public/icon/128.png`) |
+| `assets/source/` | HTML template, Playwright renderer, raw captures and fonts to rebuild the graphics |
 
 ## Notes
 
-- Screenshots were captured from the production build (`1.17.0`) at 1280×800
-  with a fresh Chrome profile, a stable captions fixture and a real TED talk.
-  They show the default under-player row, the watch, drill and dictation
-  panels, the Settings → Phụ đề style tab and the lookup card. No personal account data is
-  visible.
-- The promo tile and screenshots use the same cream/ink/red/yellow palette and
-  the bundled Bangers/Nunito fonts.
+- Screenshots were captured from the production build (`1.28.0`) at 1280×800
+  with a fresh Chrome profile, the default **Sổ tay** skin, a stable captions
+  fixture and the TED talk `H14bBuluwB8`. They show the in-page panel, the
+  popup lookup/chat, the drill card, the dictation diff and Settings → Phụ đề.
+  No personal account data is visible.
+- The template and captures live in `assets/source/`; rerun
+  `node store/assets/source/render-store-assets.mjs` after replacing captures.
+  The five screenshots and the promo tile are rendered from that template.
 - Do not upload the `.output` folder or the raw profile. The only package to
-  upload is `.output/riff-1.17.0-chrome.zip`.
+  upload is `.output/riff-1.28.0-chrome.zip`.
 - The privacy policy is live at
   <https://nam278.github.io/riff/store/privacy-policy.html> (GitHub Pages from
   `main`). Keep that URL in the listing.

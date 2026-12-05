@@ -50,6 +50,12 @@ export type BtwDialogProps = {
   onSend: () => void;
   onStop: () => void;
   onNewChat: () => void;
+  /** Chat without video context (toolbar popup). */
+  showContext?: boolean;
+  description?: string;
+  emptyHint?: string;
+  placeholder?: string;
+  footerNote?: string;
 };
 
 const CONTEXT_LABELS: Record<BtwContext, string> = {
@@ -106,17 +112,19 @@ function BtwHeader({
   Description,
   locked,
   onNewChat,
+  description,
 }: {
   Title: ElementType;
   Description: ElementType;
   locked: boolean;
   onNewChat: () => void;
+  description: string;
 }) {
   return (
     <div className="flex items-start justify-between gap-2 text-left">
       <div className="flex flex-col gap-2">
         <Title className="comic-title text-2xl">Hỏi AI</Title>
-        <Description className="text-sm">{BTW_DESCRIPTION}</Description>
+        <Description className="text-sm">{description}</Description>
       </div>
       {locked ? <NewChatButton onClick={onNewChat} /> : null}
     </div>
@@ -140,6 +148,11 @@ export function BtwDialog({
   onSend,
   onStop,
   onNewChat,
+  showContext = true,
+  description = BTW_DESCRIPTION,
+  emptyHint = 'Hỏi nối tiếp về video hoặc câu đang học. Chat chỉ nằm trong phiên panel.',
+  placeholder,
+  footerNote,
 }: BtwDialogProps) {
   const narrow = useNarrowPanel();
   const loading = conversation.status === 'loading';
@@ -220,8 +233,7 @@ export function BtwDialog({
               className="size-4 text-muted-foreground"
             />
             <p className="text-xs font-bold text-muted-foreground">
-              Hỏi nối tiếp về video hoặc câu đang học. Chat chỉ nằm trong phiên
-              panel.
+              {emptyHint}
             </p>
           </div>
         ) : null}
@@ -264,14 +276,14 @@ export function BtwDialog({
         {liveText}
       </p>
 
-      {conversation.locked ? (
+      {showContext && conversation.locked ? (
         <div className="flex items-center gap-2 rounded-md border-2 border-foreground/20 bg-muted/40 px-2 py-1.5">
           <span className="text-[11px] font-bold text-muted-foreground">
             Ngữ cảnh: {CONTEXT_LABELS[conversation.context]} · đã khoá cho cuộc
             chat này
           </span>
         </div>
-      ) : (
+      ) : showContext ? (
         <div className="flex flex-col gap-1.5">
           <span className="text-[11px] font-black tracking-[0.08em] text-muted-foreground uppercase">
             Ngữ cảnh
@@ -313,7 +325,7 @@ export function BtwDialog({
             {CONTEXT_HINTS[selectedContext]}
           </p>
         </div>
-      )}
+      ) : null}
 
       <div className="flex items-end gap-1.5">
         <Textarea
@@ -325,9 +337,10 @@ export function BtwDialog({
           onChange={(event) => onDraftChange(event.target.value)}
           onKeyDown={handleKeyDown}
           placeholder={
-            conversation.messages.length === 0
+            placeholder ??
+            (conversation.messages.length === 0
               ? 'Hỏi về video hoặc câu đang học…'
-              : 'Hỏi tiếp…'
+              : 'Hỏi tiếp…')
           }
           ref={inputRef}
           spellCheck={false}
@@ -357,8 +370,8 @@ export function BtwDialog({
       </div>
 
       <p className="text-[10px] leading-snug font-bold text-muted-foreground">
-        Chỉ gửi câu hỏi + ngữ cảnh đã chọn tới {providerLabel}. Chat chỉ trong
-        phiên panel · giữ {BTW_HISTORY_MAX_MESSAGES / 2} lượt gần nhất.
+        {footerNote ??
+          `Chỉ gửi câu hỏi + ngữ cảnh đã chọn tới ${providerLabel}. Chat chỉ trong phiên panel · giữ ${BTW_HISTORY_MAX_MESSAGES / 2} lượt gần nhất.`}
       </p>
     </>
   );
@@ -385,6 +398,7 @@ export function BtwDialog({
             <BtwHeader
               Description={DrawerDescription}
               Title={DrawerTitle}
+              description={description}
               locked={conversation.locked}
               onNewChat={onNewChat}
             />
@@ -405,6 +419,7 @@ export function BtwDialog({
           <BtwHeader
             Description={DialogDescription}
             Title={DialogTitle}
+            description={description}
             locked={conversation.locked}
             onNewChat={onNewChat}
           />
