@@ -251,9 +251,6 @@ describe('aiSettingsView', () => {
 describe('liveTranscriptionSettingsView', () => {
   it('follows a Gemini main provider when selected', () => {
     expect(liveTranscriptionSettingsView(liveInput())).toEqual({
-      providerId: 'selected',
-      providerLabel: 'Google Gemini',
-      supportsLive: true,
       modelId: 'gemini-3.5-transcribe-live',
       modelEnabled: true,
       hint: 'Nghe trực tiếp bằng Google Gemini.',
@@ -266,9 +263,6 @@ describe('liveTranscriptionSettingsView', () => {
     );
 
     expect(view).toMatchObject({
-      providerId: 'selected',
-      providerLabel: 'OpenCode Go',
-      supportsLive: false,
       modelEnabled: false,
     });
     expect(view.hint).toContain('OpenCode Go không có nghe trực tiếp');
@@ -281,9 +275,6 @@ describe('liveTranscriptionSettingsView', () => {
     );
 
     expect(view).toMatchObject({
-      providerId: 'gemini',
-      providerLabel: 'Google Gemini',
-      supportsLive: true,
       modelEnabled: true,
       hint: 'Nghe trực tiếp bằng Google Gemini.',
     });
@@ -298,9 +289,26 @@ describe('liveTranscriptionSettingsView', () => {
       }),
     );
 
-    expect(view.supportsLive).toBe(true);
+    expect(view.modelEnabled).toBe(true);
     expect(view.hint).toContain('chưa có API key');
     expect(view.hint).toContain('Provider AI');
+    expect(view.hint).toContain('chọn Google Gemini');
+  });
+
+  it('points at the key field when live and main resolve to the same provider', () => {
+    for (const aiLiveProvider of ['selected', 'gemini'] as const) {
+      const view = liveTranscriptionSettingsView(
+        liveInput({
+          aiProvider: 'gemini',
+          aiLiveProvider,
+          liveKeyConfigured: false,
+        }),
+      );
+
+      expect(view.modelEnabled).toBe(true);
+      expect(view.hint).toContain('nhập key Google Gemini ở trên');
+      expect(view.hint).not.toContain('chọn Google Gemini ở Provider AI');
+    }
   });
 
   it('treats an unknown provider as selected and a stale model as the default', () => {
@@ -313,11 +321,10 @@ describe('liveTranscriptionSettingsView', () => {
     );
 
     expect(view).toMatchObject({
-      providerId: 'selected',
-      providerLabel: 'OpenCode Go',
-      supportsLive: false,
+      modelEnabled: false,
       modelId: 'gemini-3.5-transcribe-live',
     });
+    expect(view.hint).toContain('OpenCode Go không có nghe trực tiếp');
   });
 });
 

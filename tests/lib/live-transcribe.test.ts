@@ -212,6 +212,38 @@ describe('WebSocket message builders', () => {
     });
   });
 
+  it('builds the first frame with the model returned by the token', () => {
+    expect(
+      buildLiveTranscribeSetupMessage(LIVE_TRANSCRIBE_MODEL_ID),
+    ).toEqual({
+      setup: {
+        model: LIVE_TRANSCRIBE_MODEL,
+        generationConfig: { responseModalities: ['TEXT'] },
+        inputAudioTranscription: { languageCodes: ['en-US'] },
+      },
+    });
+  });
+
+  it('normalizes an unknown setup model to the documented default', () => {
+    expect(buildLiveTranscribeSetupMessage('retired-live-model')).toEqual({
+      setup: {
+        model: LIVE_TRANSCRIBE_MODEL,
+        generationConfig: { responseModalities: ['TEXT'] },
+        inputAudioTranscription: { languageCodes: ['en-US'] },
+      },
+    });
+  });
+
+  it('keeps the token lock and the first frame on the same resolved model', () => {
+    const modelId = resolveLiveTranscriptionModel('retired-live-model');
+    const token = buildLiveTranscribeTokenRequest(NOW, modelId);
+    const setup = buildLiveTranscribeSetupMessage(modelId);
+
+    expect(
+      (token.body.bidiGenerateContentSetup as Record<string, unknown>).model,
+    ).toBe((setup.setup as Record<string, unknown>).model);
+  });
+
   it('builds a base64 PCM realtime input at 16 kHz', () => {
     const pcm = new Uint8Array([0, 0, 1, 0]);
 
@@ -332,9 +364,13 @@ describe('runtime token message guards', () => {
       true,
     );
     expect(isLiveTranscribeTokenRequest({ type: 'LOOKUP_TTS' })).toBe(false);
-    expect(isLiveTranscribeTokenResponse({ ok: true, token: 'abc' })).toBe(
-      true,
-    );
+    expect(
+      isLiveTranscribeTokenResponse({
+        ok: true,
+        token: 'abc',
+        modelId: 'gemini-3.5-transcribe-live',
+      }),
+    ).toBe(true);
     expect(
       isLiveTranscribeTokenResponse({ ok: false, reason: 'key-missing' }),
     ).toBe(true);
@@ -348,9 +384,30 @@ describe('runtime token message guards', () => {
 
   it('rejects malformed token responses', () => {
     expect(isLiveTranscribeTokenResponse({ ok: true })).toBe(false);
-    expect(isLiveTranscribeTokenResponse({ ok: true, token: '  ' })).toBe(
+    expect(
+      isLiveTranscribeTokenResponse({
+        ok: true,
+        token: '  ',
+        modelId: 'gemini-3.5-transcribe-live',
+      }),
+    ).toBe(false);
+    expect(isLiveTranscribeTokenResponse({ ok: true, token: 'abc' })).toBe(
       false,
     );
+    expect(
+      isLiveTranscribeTokenResponse({
+        ok: true,
+        token: 'abc',
+        modelId: 'retired-live-model',
+      }),
+    ).toBe(false);
+    expect(
+      isLiveTranscribeTokenResponse({
+        ok: true,
+        token: 'abc',
+        modelId: ' models/gemini-3.5-transcribe-live ',
+      }),
+    ).toBe(false);
     expect(isLiveTranscribeTokenResponse({ ok: false, reason: 'empty' })).toBe(
       false,
     );

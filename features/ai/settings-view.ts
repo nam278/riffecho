@@ -10,14 +10,13 @@ import {
   pickDefaultEffort,
   pickDefaultModel,
   providerSupportsLiveTranscription,
+  resolveAiProvider,
   type AiModel,
 } from '@/lib/ai';
 import {
   resolveLiveTranscriptionModel,
   resolveLiveTranscriptionProvider,
-  resolveLiveTranscriptionProviderId,
   type LiveTranscribeModelId,
-  type LiveTranscribeProviderId,
 } from '@/lib/live-transcribe';
 
 export type AiSelection = {
@@ -81,12 +80,6 @@ export type LiveTranscriptionSettingsInput = {
 };
 
 export type LiveTranscriptionSettingsView = {
-  /** Canonical saved choice; unknown values resolve to `selected`. */
-  providerId: LiveTranscribeProviderId;
-  /** Effective provider label for the hint. */
-  providerLabel: string;
-  /** The effective provider can stream microphone audio. */
-  supportsLive: boolean;
   /** Stored model resolved to a documented live model. */
   modelId: LiveTranscribeModelId;
   /** Capability gate for the model select; never a provider id. */
@@ -107,17 +100,19 @@ export function liveTranscriptionSettingsView(
   const provider = resolveLiveTranscriptionProvider(input);
   const supportsLive = providerSupportsLiveTranscription(provider);
   const modelId = resolveLiveTranscriptionModel(input.aiLiveModel);
+  // Equality is for copy only: the key field lives under the main provider, so
+  // "select Gemini there" is a no-op when live and main are already the same.
+  const sameProvider = provider.id === resolveAiProvider(input).id;
 
   const hint = !supportsLive
     ? `${provider.label} không có nghe trực tiếp; chọn Google Gemini ở Provider nghe trực tiếp để dùng.`
     : !input.liveKeyConfigured
-      ? `${provider.label} chưa có API key; chọn Google Gemini ở Provider AI một lần để thêm key.`
+      ? sameProvider
+        ? `${provider.label} chưa có API key; nhập key Google Gemini ở trên.`
+        : `${provider.label} chưa có API key; chọn Google Gemini ở Provider AI một lần để thêm key.`
       : `Nghe trực tiếp bằng ${provider.label}.`;
 
   return {
-    providerId: resolveLiveTranscriptionProviderId(input.aiLiveProvider),
-    providerLabel: provider.label,
-    supportsLive,
     modelId,
     modelEnabled: supportsLive,
     hint,

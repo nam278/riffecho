@@ -3,7 +3,8 @@
  *
  * The panel asks the background for a short-lived Gemini token; it never reads
  * the AI key. The audio itself streams directly from this page to Gemini over
- * the constrained WebSocket, so only the token travels over runtime messaging.
+ * the constrained WebSocket, so only the token and its resolved model id travel
+ * over runtime messaging.
  */
 
 import {

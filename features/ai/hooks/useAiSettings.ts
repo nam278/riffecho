@@ -113,6 +113,63 @@ function persist(patch: Partial<Settings>): void {
   })();
 }
 
+type KeyPresenceState = {
+  configured: boolean;
+  readFailed: boolean;
+};
+
+type KeyPresence = KeyPresenceState & {
+  /** Apply a save/delete/usage result without waiting for a new read. */
+  update: (patch: Partial<KeyPresenceState>) => void;
+};
+
+/**
+ * Read one provider's key presence. `enabled` is false before settings load
+ * and for an unsupported live provider; the last known value is kept while
+ * disabled. A failed read is never presented as a configured key, so the UI
+ * cannot claim a key exists when storage could not be read.
+ */
+function useAiKeyPresence(
+  providerId: string,
+  enabled: boolean,
+): KeyPresence {
+  const [state, setState] = useState<KeyPresenceState>({
+    configured: false,
+    readFailed: false,
+  });
+
+  const update = useCallback((patch: Partial<KeyPresenceState>) => {
+    setState((current) => ({ ...current, ...patch }));
+  }, []);
+
+  useEffect(() => {
+    if (!enabled) {
+      return;
+    }
+    let cancelled = false;
+    update({ readFailed: false });
+
+    void (async () => {
+      try {
+        const key = await getRiffStorage().getAiKey(providerId);
+        if (!cancelled) {
+          update({ configured: key !== null, readFailed: false });
+        }
+      } catch {
+        if (!cancelled) {
+          update({ configured: false, readFailed: true });
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [enabled, providerId, update]);
+
+  return { ...state, update };
+}
+
 export function useAiSettings(): AiSettingsController {
   const [providerId, setProviderId] = useState(DEFAULT_AI_PROVIDER_ID);
   const [modelId, setModelId] = useState(DEFAULT_AI_MODEL_ID);
@@ -124,14 +181,11 @@ export function useAiSettings(): AiSettingsController {
     useState<LiveTranscribeProviderId>(DEFAULT_LIVE_TRANSCRIBE_PROVIDER_ID);
   const [liveModelId, setLiveModelId] =
     useState<string>(LIVE_TRANSCRIBE_MODEL_ID);
-  const [liveKeyConfigured, setLiveKeyConfigured] = useState(false);
   const [manualBaseUrl, setManualBaseUrl] = useState('');
   const [manualSaveBusy, setManualSaveBusy] = useState(false);
   const [manualSaveError, setManualSaveError] =
     useState<ManualEndpointSaveError | null>(null);
   const [settingsLoaded, setSettingsLoaded] = useState(false);
-  const [keyConfigured, setKeyConfigured] = useState(false);
-  const [keyReadFailed, setKeyReadFailed] = useState(false);
   const [models, setModels] = useState<AiModel[]>([]);
   const [modelsStatus, setModelsStatus] = useState<LoadStatus>('idle');
   const [modelsError, setModelsError] = useState<AiFailureKind | null>(null);
@@ -162,6 +216,11 @@ export function useAiSettings(): AiSettingsController {
   );
   const liveProviderSupports =
     providerSupportsLiveTranscription(liveProvider);
+  const keyPresence = useAiKeyPresence(provider.id, settingsLoaded);
+  const liveKeyPresence = useAiKeyPresence(
+    liveProvider.id,
+    settingsLoaded && liveProviderSupports,
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -205,60 +264,6 @@ export function useAiSettings(): AiSettingsController {
       cancelled = true;
     };
   }, []);
-
-  // Load the per-provider key outside React state; only its presence is kept.
-  useEffect(() => {
-    if (!settingsLoaded) {
-      return;
-    }
-    let cancelled = false;
-    setKeyReadFailed(false);
-
-    void (async () => {
-      let key: string | null = null;
-      let failed = false;
-      try {
-        key = await getRiffStorage().getAiKey(provider.id);
-      } catch {
-        failed = true;
-      }
-      if (cancelled) {
-        return;
-      }
-      setKeyConfigured(key !== null);
-      setKeyReadFailed(failed);
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [provider.id, settingsLoaded]);
-
-  // The live choice may resolve to a provider other than the main one; only
-  // its key presence is needed for the Settings hint. Unsupported providers
-  // are never read.
-  useEffect(() => {
-    if (!settingsLoaded || !liveProviderSupports) {
-      return;
-    }
-    let cancelled = false;
-
-    void (async () => {
-      let key: string | null = null;
-      try {
-        key = await getRiffStorage().getAiKey(liveProvider.id);
-      } catch {
-        key = null;
-      }
-      if (!cancelled) {
-        setLiveKeyConfigured(key !== null);
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [liveProvider.id, liveProviderSupports, settingsLoaded]);
 
   useEffect(() => {
     if (isManual) {
@@ -359,7 +364,7 @@ export function useAiSettings(): AiSettingsController {
           return;
         }
         if (key === null) {
-          setKeyConfigured(false);
+          keyPresence.update({ configured: false });
           setUsage(null);
           setUsageStatus('ready');
           setUsageError('not-configured');
@@ -387,16 +392,16 @@ export function useAiSettings(): AiSettingsController {
         clearTimeout(timeout);
       }
     })();
-  }, [provider]);
+  }, [keyPresence.update, provider]);
 
   useEffect(() => {
-    if (isManual || !settingsLoaded || !keyConfigured || usageStatus !== 'idle') {
+    if (isManual || !settingsLoaded || !keyPresence.configured || usageStatus !== 'idle') {
       return;
     }
     refreshUsage();
   }, [
     isManual,
-    keyConfigured,
+    keyPresence.configured,
     refreshUsage,
     settingsLoaded,
     usageStatus,
@@ -413,8 +418,7 @@ export function useAiSettings(): AiSettingsController {
     setModels([]);
     setModelsStatus('idle');
     setModelsError(null);
-    setKeyConfigured(false);
-    setKeyReadFailed(false);
+    keyPresence.update({ configured: false, readFailed: false });
     setUsage(null);
     setUsageStatus('idle');
     setUsageError(null);
@@ -423,7 +427,7 @@ export function useAiSettings(): AiSettingsController {
       aiModel: '',
       aiEffort: '',
     });
-  }, []);
+  }, [keyPresence.update]);
 
   const chooseModel = useCallback(
     (nextModelId: string) => {
@@ -516,7 +520,7 @@ export function useAiSettings(): AiSettingsController {
           aiManualBaseUrl: normalized.endpoint.baseUrl,
         });
         if (changed) {
-          setKeyConfigured(false);
+          keyPresence.update({ configured: false });
         }
         setManualBaseUrl(normalized.endpoint.baseUrl);
         return { ok: true, baseUrl: normalized.endpoint.baseUrl };
@@ -527,7 +531,7 @@ export function useAiSettings(): AiSettingsController {
         setManualSaveBusy(false);
       }
     },
-    [],
+    [keyPresence.update],
   );
 
   const refreshModels = useCallback(() => {
@@ -541,29 +545,32 @@ export function useAiSettings(): AiSettingsController {
         return;
       }
       await getRiffStorage().setAiKey(provider.id, value);
-      setKeyConfigured(true);
-      setKeyReadFailed(false);
+      keyPresence.update({ configured: true, readFailed: false });
       if (liveProvider.id === provider.id) {
-        setLiveKeyConfigured(true);
+        liveKeyPresence.update({ configured: true, readFailed: false });
       }
       setUsage(null);
       setUsageStatus('idle');
       setUsageError(null);
     },
-    [liveProvider.id, provider.id],
+    [keyPresence.update, liveKeyPresence.update, liveProvider.id, provider.id],
   );
 
   const deleteKey = useCallback(async () => {
     await getRiffStorage().setAiKey(provider.id, null);
-    setKeyConfigured(false);
-    setKeyReadFailed(false);
+    keyPresence.update({ configured: false, readFailed: false });
     if (liveProvider.id === provider.id) {
-      setLiveKeyConfigured(false);
+      liveKeyPresence.update({ configured: false, readFailed: false });
     }
     setUsage(null);
     setUsageStatus('idle');
     setUsageError(null);
-  }, [liveProvider.id, provider.id]);
+  }, [
+    keyPresence.update,
+    liveKeyPresence.update,
+    liveProvider.id,
+    provider.id,
+  ]);
 
   const selectedModel = useMemo(() => {
     if (modelId.trim().length === 0) {
@@ -597,9 +604,9 @@ export function useAiSettings(): AiSettingsController {
     ttsModel,
     liveProviderId,
     liveModelId,
-    liveKeyConfigured,
-    keyConfigured,
-    keyReadFailed,
+    liveKeyConfigured: liveKeyPresence.configured,
+    keyConfigured: keyPresence.configured,
+    keyReadFailed: keyPresence.readFailed,
     models,
     modelOptions,
     selectedModel,

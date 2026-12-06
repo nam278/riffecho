@@ -66,7 +66,11 @@ describe('background live transcription token seam', () => {
 
     await expect(
       mintLiveTranscribeToken({ storage, fetchImpl: fetchMock, now: NOW }),
-    ).resolves.toEqual({ ok: true, token: 'authenticationTokens/live' });
+    ).resolves.toEqual({
+      ok: true,
+      token: 'authenticationTokens/live',
+      modelId: 'gemini-3.5-transcribe-live',
+    });
 
     expect(storage.getAiKey).toHaveBeenCalledWith('gemini');
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -99,6 +103,7 @@ describe('background live transcription token seam', () => {
     ).resolves.toEqual({
       ok: true,
       token: 'authenticationTokens/abc123',
+      modelId: 'gemini-3.5-transcribe-live',
     });
 
     const init = fetchMock.mock.calls[0]?.[1];
@@ -123,6 +128,7 @@ describe('background live transcription token seam', () => {
     ).resolves.toEqual({
       ok: true,
       token: 'authenticationTokens/abc123',
+      modelId: 'gemini-3.5-transcribe-live',
     });
     expect(storage.getAiKey).toHaveBeenCalledWith('gemini');
   });
@@ -138,6 +144,7 @@ describe('background live transcription token seam', () => {
     ).resolves.toEqual({
       ok: true,
       token: 'authenticationTokens/abc123',
+      modelId: 'gemini-3.5-transcribe-live',
     });
 
     expect(fetchMock).toHaveBeenCalledTimes(1);

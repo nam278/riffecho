@@ -31,6 +31,7 @@ import {
   liveTranscribeSocketUrl,
   parseLiveServerMessage,
   type LiveServerEvent,
+  type LiveTranscribeModelId,
 } from '@/lib/live-transcribe';
 
 import {
@@ -79,7 +80,7 @@ export type UseLiveTranscriptOptions = {
 };
 
 const ERROR_KEY_MISSING =
-  'Chưa có API key Google Gemini cho nghe trực tiếp. Chọn Google Gemini ở Provider AI một lần để thêm key; bản ghi vẫn nằm trên máy.';
+  'Chưa có API key Google Gemini cho nghe trực tiếp. Nhập key trong Cài đặt → AI (chọn Google Gemini ở Provider AI nếu chưa chọn); bản ghi vẫn nằm trên máy.';
 const ERROR_FAILED =
   'Không kết nối được nghe trực tiếp; bản ghi vẫn nằm trên máy.';
 
@@ -419,6 +420,7 @@ function openSocket(
   runtime: LiveRuntime,
   session: LiveSession,
   token: string,
+  modelId: LiveTranscribeModelId,
 ): void {
   let ws: WebSocket;
   try {
@@ -433,7 +435,7 @@ function openSocket(
     if (!isCurrent(runtime, session)) {
       return;
     }
-    if (!sendJson(session, buildLiveTranscribeSetupMessage())) {
+    if (!sendJson(session, buildLiveTranscribeSetupMessage(modelId))) {
       failSession(runtime, session, ERROR_FAILED);
       return;
     }
@@ -547,7 +549,7 @@ async function beginSession(
     return;
   }
 
-  openSocket(runtime, session, response.token);
+  openSocket(runtime, session, response.token, response.modelId);
 }
 
 export function useLiveTranscript({

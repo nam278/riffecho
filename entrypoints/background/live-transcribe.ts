@@ -99,7 +99,7 @@ export async function mintLiveTranscribeToken(
     const token = parseLiveTranscribeToken(payload);
     return token === null
       ? { ok: false, reason: 'failed' }
-      : { ok: true, token };
+      : { ok: true, token, modelId };
   } catch {
     // Timeouts, HTTP errors, network failures and a malformed response all map
     // to one short fallback; the local recording is never involved.

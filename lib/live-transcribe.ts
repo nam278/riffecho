@@ -23,7 +23,7 @@ import {
 import type { AiProvider } from './ai/types';
 import { bytesToBase64 } from './base64';
 
-/** Dedicated transcription model, fixed for the v1.30 core ticket. */
+/** Dedicated transcription model; the default and only v1.30 catalog entry. */
 export const LIVE_TRANSCRIBE_MODEL_ID = 'gemini-3.5-transcribe-live';
 export const LIVE_TRANSCRIBE_MODEL = `models/${LIVE_TRANSCRIBE_MODEL_ID}`;
 
@@ -157,12 +157,22 @@ export type LiveTranscribeTokenFailureReason =
   | 'key-missing'
   | 'failed';
 
+/**
+ * Provisioning result. `modelId` is the model locked into the token, so the
+ * panel's first frame matches it even if Settings changed during the request.
+ */
 export type LiveTranscribeTokenResponse =
-  | { ok: true; token: string }
+  | { ok: true; token: string; modelId: LiveTranscribeModelId }
   | { ok: false; reason: LiveTranscribeTokenFailureReason };
 
 const TOKEN_FAILURE_REASONS: ReadonlySet<LiveTranscribeTokenFailureReason> =
   new Set(['unsupported', 'key-missing', 'failed']);
+
+function isLiveTranscribeModelId(
+  value: unknown,
+): value is LiveTranscribeModelId {
+  return typeof value === 'string' && LIVE_MODEL_IDS.has(value);
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -191,7 +201,11 @@ export function isLiveTranscribeTokenResponse(
     return false;
   }
   if (value.ok === true) {
-    return typeof value.token === 'string' && value.token.trim().length > 0;
+    return (
+      typeof value.token === 'string' &&
+      value.token.trim().length > 0 &&
+      isLiveTranscribeModelId(value.modelId)
+    );
   }
   return (
     value.ok === false &&
@@ -243,14 +257,17 @@ export function liveTranscribeSocketUrl(token: string): string {
 }
 
 /**
- * The constrained endpoint already holds this setup from the token, but the
- * client still sends it as its first frame. v1.30 has one documented live
- * model, so this setup and the token lock cannot diverge.
+ * The constrained endpoint already holds the token's locked setup, but the
+ * client still sends it as its first frame. The panel passes the `modelId`
+ * returned with the token, so the frame matches what was minted even if
+ * Settings changed while the token request was in flight.
  */
-export function buildLiveTranscribeSetupMessage(): {
+export function buildLiveTranscribeSetupMessage(
+  modelId: string = LIVE_TRANSCRIBE_MODEL_ID,
+): {
   setup: Record<string, unknown>;
 } {
-  return { setup: liveSetup() };
+  return { setup: liveSetup(modelId) };
 }
 
 export type LiveAudioMessage = {
