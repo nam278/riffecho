@@ -51,8 +51,80 @@ describe('background live transcription token seam', () => {
 
     await expect(
       mintLiveTranscribeToken({ storage, fetchImpl: fetchMock, now: NOW }),
-    ).resolves.toEqual({ ok: false, reason: 'not-configured' });
+    ).resolves.toEqual({ ok: false, reason: 'key-missing' });
+    expect(storage.getAiKey).toHaveBeenCalledWith('gemini');
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('mints with Gemini when live pins it while the main provider is unsupported', async () => {
+    const storage = createStorage(
+      settings({ aiProvider: 'opencode-go', aiLiveProvider: 'gemini' }),
+    );
+    const fetchMock = vi.fn<AiFetch>(async () =>
+      jsonResponse({ name: 'authenticationTokens/live' }),
+    );
+
+    await expect(
+      mintLiveTranscribeToken({ storage, fetchImpl: fetchMock, now: NOW }),
+    ).resolves.toEqual({ ok: true, token: 'authenticationTokens/live' });
+
+    expect(storage.getAiKey).toHaveBeenCalledWith('gemini');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports the missing Gemini key for explicit live Gemini without a main Gemini provider', async () => {
+    const storage = createStorage(
+      settings({ aiProvider: 'opencode-go', aiLiveProvider: 'gemini' }),
+      null,
+    );
+    const fetchMock = vi.fn<AiFetch>();
+
+    await expect(
+      mintLiveTranscribeToken({ storage, fetchImpl: fetchMock, now: NOW }),
+    ).resolves.toEqual({ ok: false, reason: 'key-missing' });
+    expect(storage.getAiKey).toHaveBeenCalledWith('gemini');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('falls back to the documented live model for a stale stored id', async () => {
+    const storage = createStorage(
+      settings({ aiLiveModel: 'retired-live-model' }),
+    );
+    const fetchMock = vi.fn<AiFetch>(async () =>
+      jsonResponse({ name: 'authenticationTokens/abc123' }),
+    );
+
+    await expect(
+      mintLiveTranscribeToken({ storage, fetchImpl: fetchMock, now: NOW }),
+    ).resolves.toEqual({
+      ok: true,
+      token: 'authenticationTokens/abc123',
+    });
+
+    const init = fetchMock.mock.calls[0]?.[1];
+    const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+    expect(body).toMatchObject({
+      bidiGenerateContentSetup: {
+        model: 'models/gemini-3.5-transcribe-live',
+      },
+    });
+  });
+
+  it('treats an unknown live provider as following the main provider', async () => {
+    const storage = createStorage(
+      settings({ aiProvider: 'gemini', aiLiveProvider: 'future-live' }),
+    );
+    const fetchMock = vi.fn<AiFetch>(async () =>
+      jsonResponse({ name: 'authenticationTokens/abc123' }),
+    );
+
+    await expect(
+      mintLiveTranscribeToken({ storage, fetchImpl: fetchMock, now: NOW }),
+    ).resolves.toEqual({
+      ok: true,
+      token: 'authenticationTokens/abc123',
+    });
+    expect(storage.getAiKey).toHaveBeenCalledWith('gemini');
   });
 
   it('mints a token with the key only in the request header', async () => {

@@ -1,10 +1,11 @@
 /**
  * Selected AI provider capabilities for UI gates (v1.30).
  *
- * Luyện live transcription and lookup pronunciation need provider
- * capabilities, never a provider id. This stays separate from `useAiConfig`:
- * entering Luyện must not fetch an OpenCode catalog just to learn that live
- * text is unavailable.
+ * Luyện live transcription follows the persisted live provider choice
+ * (`selected` = the main provider), while lookup pronunciation follows the
+ * main provider. Both need capabilities, never a provider id. This stays
+ * separate from `useAiConfig`: entering Luyện must not fetch an OpenCode
+ * catalog just to learn that live text is unavailable.
  */
 
 import { useEffect, useState } from 'react';
@@ -16,6 +17,7 @@ import {
   resolveAiProvider,
   type AiProvider,
 } from '@/lib/ai';
+import { resolveLiveTranscriptionProvider } from '@/lib/live-transcribe';
 import { getRiffStorage, INDEX_KEY } from '@/lib/storage';
 
 export type AiProviderPreference = {
@@ -28,7 +30,14 @@ export type AiProviderPreference = {
   supportsTts: boolean;
 };
 
-function providerFromIndexValue(value: unknown): AiProvider | null {
+type ProviderPreference = {
+  main: AiProvider;
+  live: AiProvider;
+};
+
+function preferenceFromIndexValue(
+  value: unknown,
+): ProviderPreference | null {
   if (value === null || typeof value !== 'object') {
     return null;
   }
@@ -41,14 +50,30 @@ function providerFromIndexValue(value: unknown): AiProvider | null {
     return null;
   }
   const manual = (settings as { aiManualBaseUrl?: unknown }).aiManualBaseUrl;
-  return resolveAiProvider({
-    aiProvider,
-    aiManualBaseUrl: typeof manual === 'string' ? manual : undefined,
-  });
+  const aiManualBaseUrl = typeof manual === 'string' ? manual : undefined;
+  const live = (settings as { aiLiveProvider?: unknown }).aiLiveProvider;
+  return {
+    main: resolveAiProvider({ aiProvider, aiManualBaseUrl }),
+    live: resolveLiveTranscriptionProvider({
+      aiProvider,
+      aiManualBaseUrl,
+      aiLiveProvider: typeof live === 'string' ? live : undefined,
+    }),
+  };
+}
+
+function defaultPreference(): ProviderPreference {
+  return {
+    main: DEFAULT_AI_PROVIDER,
+    live: resolveLiveTranscriptionProvider({
+      aiProvider: DEFAULT_AI_PROVIDER.id,
+    }),
+  };
 }
 
 export function useAiProviderPreference(): AiProviderPreference {
-  const [provider, setProvider] = useState<AiProvider>(DEFAULT_AI_PROVIDER);
+  const [preference, setPreference] =
+    useState<ProviderPreference>(defaultPreference);
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
@@ -58,7 +83,7 @@ export function useAiProviderPreference(): AiProviderPreference {
       .getIndex()
       .then((index) => {
         if (!cancelled) {
-          setProvider(resolveAiProvider(index.settings));
+          setPreference(preferenceFromIndexValue(index) ?? defaultPreference());
           setReady(true);
         }
       })
@@ -84,9 +109,9 @@ export function useAiProviderPreference(): AiProviderPreference {
       if (areaName !== 'local') {
         return;
       }
-      const next = providerFromIndexValue(changes[INDEX_KEY]?.newValue);
+      const next = preferenceFromIndexValue(changes[INDEX_KEY]?.newValue);
       if (next !== null) {
-        setProvider(next);
+        setPreference(next);
       }
     };
     chrome.storage.onChanged.addListener(listener);
@@ -99,8 +124,10 @@ export function useAiProviderPreference(): AiProviderPreference {
 
   return {
     ready,
-    providerId: provider.id,
-    supportsLiveTranscription: providerSupportsLiveTranscription(provider),
-    supportsTts: providerSupportsTts(provider),
+    providerId: preference.main.id,
+    supportsLiveTranscription: providerSupportsLiveTranscription(
+      preference.live,
+    ),
+    supportsTts: providerSupportsTts(preference.main),
   };
 }

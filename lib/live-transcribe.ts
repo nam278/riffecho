@@ -15,11 +15,107 @@
  * `serverContent.inputTranscription`, `error` and `goAway`.
  */
 
+import {
+  GEMINI_PROVIDER,
+  resolveAiProvider,
+  type AiProviderSettings,
+} from './ai/providers';
+import type { AiProvider } from './ai/types';
 import { bytesToBase64 } from './base64';
 
 /** Dedicated transcription model, fixed for the v1.30 core ticket. */
 export const LIVE_TRANSCRIBE_MODEL_ID = 'gemini-3.5-transcribe-live';
 export const LIVE_TRANSCRIBE_MODEL = `models/${LIVE_TRANSCRIBE_MODEL_ID}`;
+
+export type LiveTranscribeModelOption = {
+  id: string;
+  label: string;
+  hint: string;
+};
+
+/**
+ * Documented live transcription models (v1.30). Only the dedicated
+ * transcription model exists; the catalog already shapes the persisted
+ * selection so a second model is data, not a fork.
+ */
+export const LIVE_TRANSCRIBE_MODELS = [
+  {
+    id: LIVE_TRANSCRIBE_MODEL_ID,
+    label: 'Gemini 3.5 Transcribe Live',
+    hint: 'Mặc định',
+  },
+] as const satisfies readonly LiveTranscribeModelOption[];
+
+export type LiveTranscribeModelId =
+  (typeof LIVE_TRANSCRIBE_MODELS)[number]['id'];
+
+const LIVE_MODEL_IDS: ReadonlySet<string> = new Set(
+  LIVE_TRANSCRIBE_MODELS.map((model) => model.id),
+);
+
+/** Stored model -> a documented live model; empty/unknown uses the default. */
+export function resolveLiveTranscriptionModel(
+  value: string | null | undefined,
+): LiveTranscribeModelId {
+  const id = typeof value === 'string' ? value.trim() : '';
+  return LIVE_MODEL_IDS.has(id)
+    ? (id as LiveTranscribeModelId)
+    : LIVE_TRANSCRIBE_MODEL_ID;
+}
+
+export type LiveTranscribeProviderOption = {
+  id: 'selected' | 'gemini';
+  label: string;
+};
+
+/**
+ * Persisted live provider choices: follow the main AI provider or pin
+ * Google Gemini. v1.30 has one capable provider; the choice makes the audio
+ * path explicit and future providers additive.
+ */
+export const LIVE_TRANSCRIBE_PROVIDERS = [
+  { id: 'selected', label: 'Theo provider AI' },
+  { id: 'gemini', label: 'Google Gemini' },
+] as const satisfies readonly LiveTranscribeProviderOption[];
+
+export type LiveTranscribeProviderId =
+  (typeof LIVE_TRANSCRIBE_PROVIDERS)[number]['id'];
+
+/** New profiles follow the main AI provider. */
+export const DEFAULT_LIVE_TRANSCRIBE_PROVIDER_ID: LiveTranscribeProviderId =
+  'selected';
+
+const LIVE_PROVIDER_IDS: ReadonlySet<string> = new Set(
+  LIVE_TRANSCRIBE_PROVIDERS.map((provider) => provider.id),
+);
+
+/** Stored choice -> a documented option; empty/unknown follows the main provider. */
+export function resolveLiveTranscriptionProviderId(
+  value: string | null | undefined,
+): LiveTranscribeProviderId {
+  const id = typeof value === 'string' ? value.trim() : '';
+  return LIVE_PROVIDER_IDS.has(id)
+    ? (id as LiveTranscribeProviderId)
+    : DEFAULT_LIVE_TRANSCRIBE_PROVIDER_ID;
+}
+
+export type LiveTranscribeProviderSettings = AiProviderSettings & {
+  aiLiveProvider?: string | null;
+};
+
+/**
+ * Resolve the live transcription provider. `selected` follows
+ * `resolveAiProvider(settings)`; `gemini` pins the Gemini preset; unknown or
+ * empty values behave like `selected`.
+ */
+export function resolveLiveTranscriptionProvider(
+  settings: LiveTranscribeProviderSettings,
+): AiProvider {
+  if (resolveLiveTranscriptionProviderId(settings.aiLiveProvider) === 'gemini') {
+    return GEMINI_PROVIDER;
+  }
+  return resolveAiProvider(settings);
+}
 
 export const LIVE_TRANSCRIBE_TOKEN_URL =
   'https://generativelanguage.googleapis.com/v1beta/auth_tokens';
@@ -42,9 +138,11 @@ export const LIVE_TRANSCRIBE_TOKEN_TTL_MS = 30 * 60 * 1000;
 export const LIVE_TRANSCRIBE_SESSION_TTL_MS = 60 * 1000;
 
 /** Fresh plain objects so callers can never mutate a shared lock. */
-function liveSetup(): Record<string, unknown> {
+function liveSetup(
+  modelId: string = LIVE_TRANSCRIBE_MODEL_ID,
+): Record<string, unknown> {
   return {
-    model: LIVE_TRANSCRIBE_MODEL,
+    model: `models/${resolveLiveTranscriptionModel(modelId)}`,
     generationConfig: { responseModalities: ['TEXT'] },
     inputAudioTranscription: {
       languageCodes: [LIVE_TRANSCRIBE_LANGUAGE_CODE],
@@ -56,7 +154,7 @@ export type LiveTranscribeTokenRequest = { type: 'LIVE_TRANSCRIBE_TOKEN' };
 
 export type LiveTranscribeTokenFailureReason =
   | 'unsupported'
-  | 'not-configured'
+  | 'key-missing'
   | 'failed';
 
 export type LiveTranscribeTokenResponse =
@@ -64,7 +162,7 @@ export type LiveTranscribeTokenResponse =
   | { ok: false; reason: LiveTranscribeTokenFailureReason };
 
 const TOKEN_FAILURE_REASONS: ReadonlySet<LiveTranscribeTokenFailureReason> =
-  new Set(['unsupported', 'not-configured', 'failed']);
+  new Set(['unsupported', 'key-missing', 'failed']);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -116,6 +214,7 @@ function isoAfter(now: Date, durationMs: number): string {
  */
 export function buildLiveTranscribeTokenRequest(
   now: Date = new Date(),
+  modelId: string = LIVE_TRANSCRIBE_MODEL_ID,
 ): { url: string; body: Record<string, unknown> } {
   return {
     url: LIVE_TRANSCRIBE_TOKEN_URL,
@@ -126,7 +225,7 @@ export function buildLiveTranscribeTokenRequest(
         now,
         LIVE_TRANSCRIBE_SESSION_TTL_MS,
       ),
-      bidiGenerateContentSetup: liveSetup(),
+      bidiGenerateContentSetup: liveSetup(modelId),
     },
   };
 }
@@ -145,8 +244,8 @@ export function liveTranscribeSocketUrl(token: string): string {
 
 /**
  * The constrained endpoint already holds this setup from the token, but the
- * client still sends it as its first frame. Keeping one builder means the
- * setup can never drift from the token lock.
+ * client still sends it as its first frame. v1.30 has one documented live
+ * model, so this setup and the token lock cannot diverge.
  */
 export function buildLiveTranscribeSetupMessage(): {
   setup: Record<string, unknown>;

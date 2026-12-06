@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest';
 
 import { bytesToBase64 } from '@/lib/base64';
 import {
+  DEFAULT_LIVE_TRANSCRIBE_PROVIDER_ID,
   LIVE_TRANSCRIBE_MODEL,
   LIVE_TRANSCRIBE_MODEL_ID,
+  LIVE_TRANSCRIBE_MODELS,
+  LIVE_TRANSCRIBE_PROVIDERS,
   LIVE_TRANSCRIBE_SAMPLE_RATE,
   LIVE_TRANSCRIBE_TOKEN_URL,
   LIVE_TRANSCRIBE_WS_URL,
@@ -19,6 +22,9 @@ import {
   liveTranscriptText,
   parseLiveServerMessage,
   parseLiveTranscribeToken,
+  resolveLiveTranscriptionModel,
+  resolveLiveTranscriptionProvider,
+  resolveLiveTranscriptionProviderId,
 } from '@/lib/live-transcribe';
 
 const NOW = new Date('2026-12-06T10:00:00.000Z');
@@ -42,6 +48,93 @@ describe('live transcription constants', () => {
   });
 });
 
+describe('live provider and model catalogs', () => {
+  it('offers follow-main and Gemini as the live provider choices', () => {
+    expect(
+      LIVE_TRANSCRIBE_PROVIDERS.map(({ id, label }) => ({ id, label })),
+    ).toEqual([
+      { id: 'selected', label: 'Theo provider AI' },
+      { id: 'gemini', label: 'Google Gemini' },
+    ]);
+    expect(DEFAULT_LIVE_TRANSCRIBE_PROVIDER_ID).toBe('selected');
+  });
+
+  it('offers the single documented live model with its default label', () => {
+    expect(
+      LIVE_TRANSCRIBE_MODELS.map(({ id, label }) => ({ id, label })),
+    ).toEqual([
+      {
+        id: 'gemini-3.5-transcribe-live',
+        label: 'Gemini 3.5 Transcribe Live',
+      },
+    ]);
+    expect(LIVE_TRANSCRIBE_MODELS[0]?.hint).toContain('Mặc định');
+  });
+
+  it('resolves selected to the main provider', () => {
+    expect(
+      resolveLiveTranscriptionProvider({
+        aiProvider: 'gemini',
+        aiLiveProvider: 'selected',
+      }).id,
+    ).toBe('gemini');
+    expect(
+      resolveLiveTranscriptionProvider({
+        aiProvider: 'opencode-go',
+        aiLiveProvider: 'selected',
+      }).id,
+    ).toBe('opencode-go');
+    expect(
+      resolveLiveTranscriptionProvider({
+        aiProvider: 'manual',
+        aiManualBaseUrl: 'https://localhost:8080/v1',
+        aiLiveProvider: 'selected',
+      }),
+    ).toMatchObject({
+      id: 'manual',
+      chatBaseUrl: 'https://localhost:8080/v1',
+    });
+  });
+
+  it('pins Gemini when the live provider is Gemini', () => {
+    expect(
+      resolveLiveTranscriptionProvider({
+        aiProvider: 'opencode-go',
+        aiLiveProvider: 'gemini',
+      }),
+    ).toMatchObject({ id: 'gemini', label: 'Google Gemini' });
+  });
+
+  it('treats an empty or unknown provider as selected', () => {
+    for (const value of ['', '   ', 'future-live-provider', undefined]) {
+      expect(
+        resolveLiveTranscriptionProvider({
+          aiProvider: 'opencode-go',
+          aiLiveProvider: value,
+        }).id,
+      ).toBe('opencode-go');
+      expect(resolveLiveTranscriptionProviderId(value)).toBe('selected');
+    }
+  });
+
+  it('resolves unknown or empty live models to the documented default', () => {
+    for (const value of [
+      '',
+      '   ',
+      'retired-live-model',
+      undefined,
+      null,
+    ]) {
+      expect(resolveLiveTranscriptionModel(value)).toBe(
+        'gemini-3.5-transcribe-live',
+      );
+    }
+    expect(resolveLiveTranscriptionModel(' gemini-3.5-transcribe-live ')).toBe(
+      'gemini-3.5-transcribe-live',
+    );
+  });
+});
+
 describe('buildLiveTranscribeTokenRequest', () => {
   it('locks the token to the transcription model and English audio', () => {
     const request = buildLiveTranscribeTokenRequest(NOW);
@@ -57,6 +150,28 @@ describe('buildLiveTranscribeTokenRequest', () => {
         inputAudioTranscription: { languageCodes: ['en-US'] },
       },
     });
+  });
+
+  it('locks the token to the resolved live model', () => {
+    const request = buildLiveTranscribeTokenRequest(
+      NOW,
+      LIVE_TRANSCRIBE_MODEL_ID,
+    );
+
+    expect(
+      (request.body.bidiGenerateContentSetup as Record<string, unknown>).model,
+    ).toBe(LIVE_TRANSCRIBE_MODEL);
+  });
+
+  it('falls back to the documented live model for a stale id', () => {
+    const request = buildLiveTranscribeTokenRequest(
+      NOW,
+      'retired-live-model',
+    );
+
+    expect(
+      (request.body.bidiGenerateContentSetup as Record<string, unknown>).model,
+    ).toBe(LIVE_TRANSCRIBE_MODEL);
   });
 
   it('never carries a key or learner content in the provisioning body', () => {
@@ -221,7 +336,7 @@ describe('runtime token message guards', () => {
       true,
     );
     expect(
-      isLiveTranscribeTokenResponse({ ok: false, reason: 'not-configured' }),
+      isLiveTranscribeTokenResponse({ ok: false, reason: 'key-missing' }),
     ).toBe(true);
     expect(
       isLiveTranscribeTokenResponse({ ok: false, reason: 'unsupported' }),
@@ -239,6 +354,9 @@ describe('runtime token message guards', () => {
     expect(isLiveTranscribeTokenResponse({ ok: false, reason: 'empty' })).toBe(
       false,
     );
+    expect(
+      isLiveTranscribeTokenResponse({ ok: false, reason: 'not-configured' }),
+    ).toBe(false);
     expect(isLiveTranscribeTokenResponse(null)).toBe(false);
   });
 });

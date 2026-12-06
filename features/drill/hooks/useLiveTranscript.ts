@@ -78,8 +78,8 @@ export type UseLiveTranscriptOptions = {
   enabled: boolean;
 };
 
-const ERROR_NOT_CONFIGURED =
-  'Chưa có API key Google Gemini cho nghe trực tiếp; bản ghi vẫn nằm trên máy.';
+const ERROR_KEY_MISSING =
+  'Chưa có API key Google Gemini cho nghe trực tiếp. Chọn Google Gemini ở Provider AI một lần để thêm key; bản ghi vẫn nằm trên máy.';
 const ERROR_FAILED =
   'Không kết nối được nghe trực tiếp; bản ghi vẫn nằm trên máy.';
 
@@ -538,8 +538,8 @@ async function beginSession(
     failSession(
       runtime,
       session,
-      response.reason === 'not-configured'
-        ? ERROR_NOT_CONFIGURED
+      response.reason === 'key-missing'
+        ? ERROR_KEY_MISSING
         : response.reason === 'unsupported'
           ? LIVE_TRANSCRIPT_UNSUPPORTED_COPY
           : ERROR_FAILED,

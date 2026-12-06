@@ -13,12 +13,13 @@ import { AI_REQUEST_TIMEOUT_MS } from '@/features/ai/constants';
 import {
   providerSupportsLiveTranscription,
   requestAiJson,
-  resolveAiProvider,
   type AiFetch,
 } from '@/lib/ai';
 import {
   buildLiveTranscribeTokenRequest,
   parseLiveTranscribeToken,
+  resolveLiveTranscriptionModel,
+  resolveLiveTranscriptionProvider,
   type LiveTranscribeTokenResponse,
 } from '@/lib/live-transcribe';
 import {
@@ -52,22 +53,28 @@ export async function mintLiveTranscribeToken(
     return { ok: false, reason: 'failed' };
   }
 
-  const provider = resolveAiProvider(settings);
+  const provider = resolveLiveTranscriptionProvider(settings);
   if (!providerSupportsLiveTranscription(provider)) {
     return { ok: false, reason: 'unsupported' };
   }
 
   let apiKey: string | null;
   try {
+    // The live choice may differ from the main provider; only the resolved
+    // provider's existing key is read, so there is no second key store.
     apiKey = await storage.getAiKey(provider.id);
   } catch {
     return { ok: false, reason: 'failed' };
   }
   if (provider.requiresKey && apiKey === null) {
-    return { ok: false, reason: 'not-configured' };
+    return { ok: false, reason: 'key-missing' };
   }
 
-  const request = buildLiveTranscribeTokenRequest(deps.now ?? new Date());
+  const modelId = resolveLiveTranscriptionModel(settings.aiLiveModel);
+  const request = buildLiveTranscribeTokenRequest(
+    deps.now ?? new Date(),
+    modelId,
+  );
   const controller = new AbortController();
   const timeout = setTimeout(
     () => controller.abort(),

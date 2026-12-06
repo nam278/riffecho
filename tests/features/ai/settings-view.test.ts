@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 
 import {
   aiSettingsView,
+  liveTranscriptionSettingsView,
   resolveAiSelection,
   ttsModelOptions,
+  type LiveTranscriptionSettingsInput,
 } from '@/features/ai/settings-view';
 import type { AiModel } from '@/lib/ai';
 
@@ -25,6 +27,18 @@ const MODELS = [
   model({ id: 'deepseek-v4-pro', name: 'DeepSeek V4 Pro', efforts: ['high', 'max'] }),
   model({ id: 'plain-model', name: 'Plain', efforts: [] }),
 ];
+
+function liveInput(
+  overrides: Partial<LiveTranscriptionSettingsInput> = {},
+): LiveTranscriptionSettingsInput {
+  return {
+    aiProvider: 'gemini',
+    aiLiveProvider: 'selected',
+    aiLiveModel: 'gemini-3.5-transcribe-live',
+    liveKeyConfigured: true,
+    ...overrides,
+  };
+}
 
 describe('resolveAiSelection', () => {
   it('picks the default model and effort when none is saved', () => {
@@ -129,6 +143,10 @@ describe('aiSettingsView', () => {
         modelsStatus: 'ready',
         modelCount: 0,
         effortCount: 0,
+        live: liveInput({
+          aiProvider: 'manual',
+          aiLiveProvider: 'selected',
+        }),
       }),
     ).toEqual({
       showCatalog: false,
@@ -136,6 +154,11 @@ describe('aiSettingsView', () => {
       showUsage: false,
       showEffort: false,
       showTts: false,
+      showLive: true,
+      liveModelEnabled: false,
+      liveModelId: 'gemini-3.5-transcribe-live',
+      liveHint:
+        'Tự cấu hình (OpenAI-compatible) không có nghe trực tiếp; chọn Google Gemini ở Provider nghe trực tiếp để dùng.',
     });
   });
 
@@ -148,6 +171,7 @@ describe('aiSettingsView', () => {
         modelsStatus: 'ready',
         modelCount: 3,
         effortCount: 4,
+        live: liveInput({ aiProvider: 'opencode-go' }),
       }),
     ).toEqual({
       showCatalog: true,
@@ -155,6 +179,11 @@ describe('aiSettingsView', () => {
       showUsage: true,
       showEffort: true,
       showTts: false,
+      showLive: true,
+      liveModelEnabled: false,
+      liveModelId: 'gemini-3.5-transcribe-live',
+      liveHint:
+        'OpenCode Go không có nghe trực tiếp; chọn Google Gemini ở Provider nghe trực tiếp để dùng.',
     });
   });
 
@@ -167,6 +196,7 @@ describe('aiSettingsView', () => {
         modelsStatus: 'ready',
         modelCount: 3,
         effortCount: 3,
+        live: liveInput(),
       }),
     ).toEqual({
       showCatalog: true,
@@ -174,6 +204,10 @@ describe('aiSettingsView', () => {
       showUsage: false,
       showEffort: true,
       showTts: true,
+      showLive: true,
+      liveModelEnabled: true,
+      liveModelId: 'gemini-3.5-transcribe-live',
+      liveHint: 'Nghe trực tiếp bằng Google Gemini.',
     });
   });
 
@@ -184,6 +218,7 @@ describe('aiSettingsView', () => {
       modelsStatus: 'ready' as const,
       modelCount: 3,
       effortCount: 3,
+      live: liveInput(),
     };
     expect(aiSettingsView({ ...base, supportsTts: true }).showTts).toBe(true);
     expect(aiSettingsView({ ...base, supportsTts: false }).showTts).toBe(false);
@@ -206,9 +241,126 @@ describe('aiSettingsView', () => {
           modelsStatus,
           modelCount: 0,
           effortCount: 0,
+          live: liveInput(),
         }),
       ).toMatchObject({ showModelIdInput: true, showCatalog: true });
     }
+  });
+});
+
+describe('liveTranscriptionSettingsView', () => {
+  it('follows a Gemini main provider when selected', () => {
+    expect(liveTranscriptionSettingsView(liveInput())).toEqual({
+      providerId: 'selected',
+      providerLabel: 'Google Gemini',
+      supportsLive: true,
+      modelId: 'gemini-3.5-transcribe-live',
+      modelEnabled: true,
+      hint: 'Nghe trực tiếp bằng Google Gemini.',
+    });
+  });
+
+  it('marks selected live unavailable for an unsupported main provider', () => {
+    const view = liveTranscriptionSettingsView(
+      liveInput({ aiProvider: 'opencode-go' }),
+    );
+
+    expect(view).toMatchObject({
+      providerId: 'selected',
+      providerLabel: 'OpenCode Go',
+      supportsLive: false,
+      modelEnabled: false,
+    });
+    expect(view.hint).toContain('OpenCode Go không có nghe trực tiếp');
+    expect(view.hint).toContain('Google Gemini');
+  });
+
+  it('pins Gemini even when the main provider cannot listen', () => {
+    const view = liveTranscriptionSettingsView(
+      liveInput({ aiProvider: 'opencode-go', aiLiveProvider: 'gemini' }),
+    );
+
+    expect(view).toMatchObject({
+      providerId: 'gemini',
+      providerLabel: 'Google Gemini',
+      supportsLive: true,
+      modelEnabled: true,
+      hint: 'Nghe trực tiếp bằng Google Gemini.',
+    });
+  });
+
+  it('asks for the Gemini key through the main provider list', () => {
+    const view = liveTranscriptionSettingsView(
+      liveInput({
+        aiProvider: 'opencode-go',
+        aiLiveProvider: 'gemini',
+        liveKeyConfigured: false,
+      }),
+    );
+
+    expect(view.supportsLive).toBe(true);
+    expect(view.hint).toContain('chưa có API key');
+    expect(view.hint).toContain('Provider AI');
+  });
+
+  it('treats an unknown provider as selected and a stale model as the default', () => {
+    const view = liveTranscriptionSettingsView(
+      liveInput({
+        aiProvider: 'opencode-go',
+        aiLiveProvider: 'future-live',
+        aiLiveModel: 'retired-live-model',
+      }),
+    );
+
+    expect(view).toMatchObject({
+      providerId: 'selected',
+      providerLabel: 'OpenCode Go',
+      supportsLive: false,
+      modelId: 'gemini-3.5-transcribe-live',
+    });
+  });
+});
+
+describe('aiSettingsView live flags', () => {
+  const base = {
+    isManual: false,
+    hasUsage: false,
+    supportsTts: false,
+    modelsStatus: 'ready' as const,
+    modelCount: 3,
+    effortCount: 3,
+  };
+
+  it('shows the live controls disabled when selected follows an unsupported provider', () => {
+    const view = aiSettingsView({
+      ...base,
+      live: liveInput({ aiProvider: 'opencode-go' }),
+    });
+
+    expect(view.showLive).toBe(true);
+    expect(view.liveModelEnabled).toBe(false);
+  });
+
+  it('keeps the live controls enabled when Gemini is pinned', () => {
+    const view = aiSettingsView({
+      ...base,
+      live: liveInput({
+        aiProvider: 'opencode-go',
+        aiLiveProvider: 'gemini',
+      }),
+    });
+
+    expect(view.showLive).toBe(true);
+    expect(view.liveModelEnabled).toBe(true);
+  });
+
+  it('resolves a stale live model in the settings flags', () => {
+    const view = aiSettingsView({
+      ...base,
+      live: liveInput({ aiLiveModel: 'retired-live-model' }),
+    });
+
+    expect(view.liveModelId).toBe('gemini-3.5-transcribe-live');
   });
 });
 

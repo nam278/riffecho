@@ -39,6 +39,10 @@ import {
   PANEL_SURFACES,
   type PanelSurface,
 } from './in-page-panel';
+import {
+  DEFAULT_LIVE_TRANSCRIBE_PROVIDER_ID,
+  LIVE_TRANSCRIBE_MODEL_ID,
+} from './live-transcribe';
 import type { Segment, TranscriptFormat, TranscriptTrackKind } from './messages';
 import { PRACTICE_MODES, type PracticeMode } from './modes';
 import {
@@ -166,6 +170,10 @@ export type Settings = {
   aiTtsVoice: string;
   /** v1.30 native TTS model; unknown values resolve to Flash-Lite at use. */
   aiTtsModel: string;
+  /** v1.30 live Luyện transcription provider; `selected` follows `aiProvider`. */
+  aiLiveProvider: string;
+  /** v1.30 live transcription model; unknown values resolve at use. */
+  aiLiveModel: string;
   /** v1.3 usage mode; v1.10 adds `dictation`. */
   practiceMode: PracticeMode;
   /** v1.3 watch mode follows the playing riff; can be turned off in the panel. */
@@ -220,6 +228,8 @@ export const DEFAULT_SETTINGS: Settings = {
   aiTtsEnabled: false,
   aiTtsVoice: DEFAULT_GEMINI_TTS_VOICE,
   aiTtsModel: GEMINI_TTS_MODEL_ID,
+  aiLiveProvider: DEFAULT_LIVE_TRANSCRIBE_PROVIDER_ID,
+  aiLiveModel: LIVE_TRANSCRIBE_MODEL_ID,
   practiceMode: 'watch',
   autoScroll: true,
   pageSubtitle: true,
@@ -541,6 +551,10 @@ const settingsSchema = z
     aiTtsVoice: z.string().default(DEFAULT_GEMINI_TTS_VOICE),
     // Same for the TTS model: unknown values resolve to Flash-Lite at use.
     aiTtsModel: z.string().default(GEMINI_TTS_MODEL_ID),
+    // Optional so indexes written before v1.30 follow the main provider.
+    aiLiveProvider: z.string().default(DEFAULT_LIVE_TRANSCRIBE_PROVIDER_ID),
+    // Same pattern: unknown live model ids survive and resolve at use.
+    aiLiveModel: z.string().default(LIVE_TRANSCRIBE_MODEL_ID),
     // Optional so indexes written before v1.3 default to watch mode.
     practiceMode: z.enum(PRACTICE_MODES).default('watch'),
     // Optional so indexes written before watch auto-scroll existed keep it on.

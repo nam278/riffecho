@@ -1341,6 +1341,86 @@ describe('index migration', () => {
     );
   });
 
+  it('defaults the live transcription provider and model for older indexes', async () => {
+    const area = createMemoryArea();
+    const legacySettings: Record<string, unknown> = {
+      ...DEFAULT_SETTINGS,
+      uiLang: 'en',
+    };
+    delete legacySettings.aiLiveProvider;
+    delete legacySettings.aiLiveModel;
+    area.data.set(INDEX_KEY, {
+      version: 1,
+      videoIds: [],
+      settings: legacySettings,
+    });
+
+    const index = await createRiffStorage(area).getIndex();
+
+    expect(index.settings.aiLiveProvider).toBe('selected');
+    expect(index.settings.aiLiveModel).toBe('gemini-3.5-transcribe-live');
+    expect(index.settings).toEqual({ ...DEFAULT_SETTINGS, uiLang: 'en' });
+  });
+
+  it('persists the live transcription provider and model', async () => {
+    const area = createMemoryArea();
+    const storage = createRiffStorage(area);
+
+    await storage.updateSettings({
+      aiLiveProvider: 'gemini',
+      aiLiveModel: 'gemini-3.5-transcribe-live',
+    });
+
+    const settings = (await storage.getIndex()).settings;
+    expect(settings.aiLiveProvider).toBe('gemini');
+    expect(settings.aiLiveModel).toBe('gemini-3.5-transcribe-live');
+
+    const reloaded = createRiffStorage(area);
+    const reloadedSettings = (await reloaded.getIndex()).settings;
+    expect(reloadedSettings.aiLiveProvider).toBe('gemini');
+    expect(reloadedSettings.aiLiveModel).toBe('gemini-3.5-transcribe-live');
+  });
+
+  it('accepts unknown live provider/model values so resolvers can default them', async () => {
+    const area = createMemoryArea();
+    area.data.set(INDEX_KEY, {
+      version: 1,
+      videoIds: [],
+      settings: {
+        ...DEFAULT_SETTINGS,
+        aiLiveProvider: 'future-live-provider',
+        aiLiveModel: 'future-live-model',
+      },
+    });
+
+    const index = await createRiffStorage(area).getIndex();
+
+    expect(index.settings.aiLiveProvider).toBe('future-live-provider');
+    expect(index.settings.aiLiveModel).toBe('future-live-model');
+  });
+
+  it('rejects invalid live provider/model updates and keeps the saved values', async () => {
+    const area = createMemoryArea();
+    const storage = createRiffStorage(area);
+    await storage.updateSettings({
+      aiLiveProvider: 'gemini',
+      aiLiveModel: 'gemini-3.5-transcribe-live',
+    });
+
+    for (const invalid of [42, null, {}]) {
+      await expect(
+        storage.updateSettings({ aiLiveProvider: invalid as never }),
+      ).rejects.toBeInstanceOf(StorageValidationError);
+      await expect(
+        storage.updateSettings({ aiLiveModel: invalid as never }),
+      ).rejects.toBeInstanceOf(StorageValidationError);
+    }
+
+    const settings = (await storage.getIndex()).settings;
+    expect(settings.aiLiveProvider).toBe('gemini');
+    expect(settings.aiLiveModel).toBe('gemini-3.5-transcribe-live');
+  });
+
   it('resets a corrupt index safely when there are no videos', async () => {
     const area = createMemoryArea();
     area.data.set(INDEX_KEY, 'not-an-index');
