@@ -36,7 +36,13 @@ export function usePanelController(options: { inPageFrame: boolean }) {
     translationPreference,
     view,
   } = state;
-  const { aba, drill: drillState, handleSelectRiff, recorder } = drill;
+  const {
+    aba,
+    clearLiveTranscript,
+    drill: drillState,
+    handleSelectRiff,
+    recorder,
+  } = drill;
 
   const handleModeChange = (next: PracticeMode) => {
     if (next === mode) {
@@ -55,6 +61,7 @@ export function usePanelController(options: { inPageFrame: boolean }) {
     // A mode switch is a context change: drop any armed/recording take, stop
     // A/B/A audio and reset the drill, but never seek the video.
     aba.cancel();
+    clearLiveTranscript();
     recorder.reset();
     drillState.cancel();
     lookup.closeAll();

@@ -18,8 +18,9 @@ import type {
   AiUsageSnapshot,
 } from './types';
 import { AiError } from './types';
+import { staticAiModel } from './providers';
 
-const JSON_HEADERS = { Accept: 'application/json' } as const;
+export const JSON_HEADERS = { Accept: 'application/json' } as const;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -111,9 +112,10 @@ async function readJson(response: Response): Promise<unknown> {
 
 /**
  * Shared transport rules: network failures become `network`, provider statuses
- * keep their mapping, and aborts stay caller control flow.
+ * keep their mapping, and aborts stay caller control flow. Exported so a
+ * provider-specific transport (native Gemini TTS) keeps the same mapping.
  */
-async function requestJson(
+export async function requestAiJson(
   fetchImpl: AiFetch,
   url: string,
   init: RequestInit,
@@ -350,15 +352,9 @@ export function parseAiUsageSnapshot(payload: unknown): AiUsageSnapshot {
 
 /** Convert a curated provider catalog into the shared `AiModel` shape. */
 function staticModelsFor(provider: AiProvider): AiModel[] {
-  return (provider.staticModels ?? []).map((model) => ({
-    id: model.id,
-    name: model.name,
-    providerId: provider.id,
-    efforts: [...model.efforts],
-    baseUrl: provider.chatBaseUrl,
-    inputPrice: model.inputPrice ?? null,
-    outputPrice: model.outputPrice ?? null,
-  }));
+  return (provider.staticModels ?? []).map((model) =>
+    staticAiModel(provider, model),
+  );
 }
 
 export async function listModels(
@@ -369,7 +365,7 @@ export async function listModels(
   if (provider.staticModels !== undefined) {
     return staticModelsFor(provider);
   }
-  const payload = await requestJson(
+  const payload = await requestAiJson(
     fetchImpl,
     provider.modelsUrl,
     { headers: JSON_HEADERS },
@@ -407,7 +403,7 @@ export async function complete(
         : createAiSessionId();
   }
 
-  const payload = await requestJson(
+  const payload = await requestAiJson(
     fetchImpl,
     url,
     {
@@ -445,7 +441,7 @@ export async function getUsage(
     throw new AiError('not-configured', 'API key is not configured');
   }
 
-  const payload = await requestJson(
+  const payload = await requestAiJson(
     fetchImpl,
     usageUrl,
     {

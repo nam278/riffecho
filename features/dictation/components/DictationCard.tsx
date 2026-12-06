@@ -14,16 +14,15 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Textarea } from '@/components/ui/textarea';
 import { Toggle } from '@/components/ui/toggle';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { WordDiff } from '@/components/WordDiff';
 import {
   DICTATION_RATES,
   dictationWordCount,
   isDictationRate,
   type DictationEntry,
   type DictationRate,
-  type DictationWordKind,
 } from '@/lib/dictation';
 import { formatTime } from '@/lib/format';
-import { cn } from '@/lib/utils';
 
 type DictationCardProps = {
   currentIndex: number;
@@ -59,14 +58,6 @@ type DictationCardProps = {
   onPrevious: () => void;
   onNext: () => void;
   onSkip: () => void;
-};
-
-const WORD_CLASS: Record<DictationWordKind, string> = {
-  correct: 'text-foreground',
-  near: 'rounded-sm bg-secondary px-0.5 text-secondary-foreground underline decoration-2 decoration-dotted underline-offset-4',
-  missing:
-    'text-destructive underline decoration-destructive/60 decoration-2 underline-offset-4',
-  wrong: 'text-destructive',
 };
 
 /**
@@ -328,22 +319,7 @@ export function DictationCard({
                   {sentence}
                 </p>
               ) : (
-                <p
-                  className="text-base leading-relaxed font-bold"
-                  data-lookup-scope=""
-                  data-lookup-text=""
-                >
-                  {result.words.map((word, index) => (
-                    // Separators carry the original spaces/punctuation/hyphens;
-                    // concatenating them reproduces the sentence exactly.
-                    <span key={`${index}-${word.display}`}>
-                      {word.separator}
-                      <span className={cn(WORD_CLASS[word.kind])}>
-                        {word.display}
-                      </span>
-                    </span>
-                  ))}
-                </p>
+                <WordDiff result={result} />
               )}
 
               {result !== null && result.extras.length > 0 ? (

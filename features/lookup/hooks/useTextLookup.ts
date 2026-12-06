@@ -10,7 +10,6 @@ import { useCallback, useEffect, useReducer, useRef } from 'react';
 
 import {
   LookupError,
-  isLookupTextValid,
   normalizeLookupText,
   type LookupAnchor,
   type LookupResult,
@@ -202,12 +201,11 @@ export function useTextLookup({
     [],
   );
 
+  // Only empty selections are dropped here; the length cap lives in
+  // `lookupText`/`lookupDictionary` so an over-limit selection still opens a
+  // card with an explicit "too long" message instead of doing nothing.
   const normalize = useCallback((raw: string): string | null => {
-    const text = normalizeLookupText(raw);
-    if (!text || !isLookupTextValid(text)) {
-      return null;
-    }
-    return text;
+    return normalizeLookupText(raw) || null;
   }, []);
 
   const submitRoot = useCallback(
@@ -370,7 +368,7 @@ export function useTextLookup({
         return;
       }
       const text = normalizeLookupText(selection.toString());
-      if (!text || !isLookupTextValid(text)) {
+      if (!text) {
         return;
       }
 

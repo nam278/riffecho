@@ -10,6 +10,8 @@ import {
   OPENCODE_GO_PROVIDER,
   manualAiModel,
   manualAiRequestConfig,
+  providerSupportsLiveTranscription,
+  providerSupportsTts,
   resolveAiProvider,
 } from '@/lib/ai';
 
@@ -53,6 +55,35 @@ describe('resolveAiProvider', () => {
       OPENCODE_DEFAULT_MODEL_ID,
     );
     expect(OPENCODE_DEFAULT_MODEL_ID).toBe('deepseek-v4.1-flash');
+  });
+
+  it('declares live transcription and native TTS only on the Gemini preset', () => {
+    expect(GEMINI_PROVIDER.liveTranscription).toBe('gemini-live');
+    expect(GEMINI_PROVIDER.tts).toBe('gemini-native');
+
+    expect(OPENCODE_GO_PROVIDER.liveTranscription).toBeUndefined();
+    expect(OPENCODE_GO_PROVIDER.tts).toBeUndefined();
+    expect(MANUAL_AI_PROVIDER.liveTranscription).toBeUndefined();
+    expect(MANUAL_AI_PROVIDER.tts).toBeUndefined();
+  });
+
+  it('gates live transcription on the declared transport, not a provider id', () => {
+    expect(providerSupportsLiveTranscription(GEMINI_PROVIDER)).toBe(true);
+    expect(providerSupportsLiveTranscription(OPENCODE_GO_PROVIDER)).toBe(false);
+    expect(providerSupportsLiveTranscription(MANUAL_AI_PROVIDER)).toBe(false);
+    expect(
+      providerSupportsLiveTranscription({
+        ...GEMINI_PROVIDER,
+        liveTranscription: undefined,
+      }),
+    ).toBe(false);
+
+    expect(providerSupportsTts(GEMINI_PROVIDER)).toBe(true);
+    expect(providerSupportsTts(OPENCODE_GO_PROVIDER)).toBe(false);
+    expect(providerSupportsTts(MANUAL_AI_PROVIDER)).toBe(false);
+    expect(
+      providerSupportsTts({ ...GEMINI_PROVIDER, tts: undefined }),
+    ).toBe(false);
   });
 
   it('resolves the Gemini preset from settings', () => {

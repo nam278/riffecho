@@ -16,7 +16,7 @@ export const DEFAULT_AI_EFFORT = 'low';
 /** OpenCode's cheap/fast catalog default, kept when that preset is selected. */
 export const OPENCODE_DEFAULT_MODEL_ID = 'deepseek-v4.1-flash';
 
-/** Gemini's OpenAI-compatible surface (chat + audio input). */
+/** Gemini's OpenAI-compatible chat surface. */
 export const GEMINI_CHAT_BASE_URL =
   'https://generativelanguage.googleapis.com/v1beta/openai';
 export const GEMINI_MODELS_URL = `${GEMINI_CHAT_BASE_URL}/models`;
@@ -58,8 +58,10 @@ export const GEMINI_PROVIDER: AiProvider = {
   defaultModelId: GEMINI_DEFAULT_MODEL_ID,
   modelsUrl: GEMINI_MODELS_URL,
   chatBaseUrl: GEMINI_CHAT_BASE_URL,
+  liveTranscription: 'gemini-live',
+  tts: 'gemini-native',
   requiresKey: true,
-  note: 'Text đi tới Google Gemini API; key lấy tại aistudio.google.com/api-keys và chỉ lưu trên máy. Free tier và quota tuỳ model/project.',
+  note: 'Text và âm thanh ghi Luyện đi tới Google Gemini API; key lấy tại aistudio.google.com/api-keys và chỉ lưu trên máy. Free tier và quota tuỳ model/project.',
   staticModels: GEMINI_STATIC_MODELS,
 };
 
@@ -98,6 +100,22 @@ export const AI_PROVIDERS: readonly AiProvider[] = [
   OPENCODE_GO_PROVIDER,
   MANUAL_AI_PROVIDER,
 ];
+
+/** Map one curated catalog entry to the shared model shape. */
+export function staticAiModel(
+  provider: AiProvider,
+  model: AiStaticModel,
+): AiModel {
+  return {
+    id: model.id,
+    name: model.name,
+    providerId: provider.id,
+    efforts: [...model.efforts],
+    baseUrl: provider.chatBaseUrl,
+    inputPrice: model.inputPrice ?? null,
+    outputPrice: model.outputPrice ?? null,
+  };
+}
 
 /** Provider selected for a new profile. */
 export const DEFAULT_AI_PROVIDER = GEMINI_PROVIDER;
@@ -229,6 +247,14 @@ export function resolveAiModel(
     const typedModel = manualAiModel(provider, id);
     if (typedModel !== null) {
       return typedModel;
+    }
+  } else {
+    // The static catalog is authoritative even before `listModels` resolves.
+    // Keep the learner's selected curated model instead of silently dropping
+    // to the default.
+    const staticModel = provider.staticModels.find((model) => model.id === id);
+    if (staticModel !== undefined) {
+      return staticAiModel(provider, staticModel);
     }
   }
   const fallback = pickDefaultModel(models, provider.defaultModelId);

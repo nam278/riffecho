@@ -1,6 +1,52 @@
-/** Vietnamese copy for the lookup card's gloss source and fallback hints. */
+/** Vietnamese copy for the lookup card's errors, gloss source and hints. */
 
-import type { LookupGlossHint, LookupGlossSource } from '@/lib/lookup';
+import {
+  MAX_LOOKUP_LENGTH,
+  type LookupErrorCode,
+  type LookupGlossHint,
+  type LookupGlossSource,
+  type LookupTtsFailureReason,
+} from '@/lib/lookup';
+
+/** Card error copy; the length cap comes from the shared lookup constant. */
+export function lookupErrorCopy(code: LookupErrorCode): string {
+  switch (code) {
+    case 'empty':
+      return 'Chọn một từ, cụm hoặc câu ngắn.';
+    case 'too-long':
+      return `Lựa chọn quá dài. Chọn một từ, cụm hoặc câu ngắn (tối đa ${MAX_LOOKUP_LENGTH} ký tự).`;
+    case 'not-found':
+      return 'Không tìm thấy từ này.';
+    case 'network':
+      return 'Không kết nối được từ điển.';
+    case 'rate-limit':
+      return 'Hết hạn mức tra từ. Thử lại sau.';
+    case 'failed':
+      return 'Không tra được. Thử lại.';
+    default: {
+      const exhaustive: never = code;
+      return exhaustive;
+    }
+  }
+}
+
+/** Retrying the same text only helps when the failure was transient. */
+export function lookupErrorRetryable(code: LookupErrorCode): boolean {
+  switch (code) {
+    case 'network':
+    case 'rate-limit':
+    case 'failed':
+      return true;
+    case 'empty':
+    case 'too-long':
+    case 'not-found':
+      return false;
+    default: {
+      const exhaustive: never = code;
+      return exhaustive;
+    }
+  }
+}
 
 export function lookupGlossSourceLabel(source: LookupGlossSource): string {
   switch (source) {
@@ -42,4 +88,28 @@ export function lookupGlossFallbackCopy(
     return 'AI không dịch được — đang dùng bản dịch on-device.';
   }
   return null;
+}
+
+/**
+ * Short note under the speaker after it fell back to the on-device voice.
+ * `disabled` is the normal state and stays quiet; every other reason is
+ * actionable enough to mention once.
+ */
+export function lookupTtsFallbackHint(
+  reason: LookupTtsFailureReason,
+): string | null {
+  switch (reason) {
+    case 'disabled':
+      return null;
+    case 'unsupported':
+      return 'Provider này không có Google TTS — đang dùng giọng trên máy.';
+    case 'not-configured':
+      return 'Chưa có key Google — đang dùng giọng trên máy.';
+    case 'failed':
+      return 'Google TTS không phản hồi — đang dùng giọng trên máy.';
+    default: {
+      const exhaustive: never = reason;
+      return exhaustive;
+    }
+  }
 }

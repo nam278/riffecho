@@ -1227,6 +1227,200 @@ describe('index migration', () => {
     expect(index.settings).toEqual({ ...DEFAULT_SETTINGS, uiLang: 'en' });
   });
 
+  it('defaults Google TTS off with Kore for older indexes', async () => {
+    const area = createMemoryArea();
+    const legacySettings: Record<string, unknown> = {
+      ...DEFAULT_SETTINGS,
+      uiLang: 'en',
+    };
+    delete legacySettings.aiTtsEnabled;
+    delete legacySettings.aiTtsVoice;
+    area.data.set(INDEX_KEY, {
+      version: 1,
+      videoIds: [],
+      settings: legacySettings,
+    });
+
+    const storage = createRiffStorage(area);
+    const index = await storage.getIndex();
+
+    expect(index.settings.aiTtsEnabled).toBe(false);
+    expect(index.settings.aiTtsVoice).toBe('Kore');
+    expect(index.settings).toEqual({ ...DEFAULT_SETTINGS, uiLang: 'en' });
+  });
+
+  it('persists the Google TTS toggle and voice', async () => {
+    const area = createMemoryArea();
+    const storage = createRiffStorage(area);
+
+    await storage.updateSettings({ aiTtsEnabled: true, aiTtsVoice: 'Puck' });
+
+    const settings = (await storage.getIndex()).settings;
+    expect(settings.aiTtsEnabled).toBe(true);
+    expect(settings.aiTtsVoice).toBe('Puck');
+
+    await expect(
+      storage.updateSettings({ aiTtsEnabled: 'yes' as never }),
+    ).rejects.toBeInstanceOf(StorageValidationError);
+    expect((await storage.getIndex()).settings.aiTtsEnabled).toBe(true);
+  });
+
+  it('accepts an unknown stored TTS voice so the resolver can default it', async () => {
+    const area = createMemoryArea();
+    area.data.set(INDEX_KEY, {
+      version: 1,
+      videoIds: [],
+      settings: { ...DEFAULT_SETTINGS, aiTtsVoice: 'renamed-voice' },
+    });
+
+    const index = await createRiffStorage(area).getIndex();
+
+    expect(index.settings.aiTtsVoice).toBe('renamed-voice');
+  });
+
+  it('defaults the TTS model to Flash-Lite for older indexes', async () => {
+    const area = createMemoryArea();
+    const legacySettings: Record<string, unknown> = {
+      ...DEFAULT_SETTINGS,
+      uiLang: 'en',
+    };
+    delete legacySettings.aiTtsModel;
+    area.data.set(INDEX_KEY, {
+      version: 1,
+      videoIds: [],
+      settings: legacySettings,
+    });
+
+    const index = await createRiffStorage(area).getIndex();
+
+    expect(index.settings.aiTtsModel).toBe('gemini-3.8-flash-lite-tts');
+    expect(index.settings).toEqual({ ...DEFAULT_SETTINGS, uiLang: 'en' });
+  });
+
+  it('persists the TTS model for this and later storage instances', async () => {
+    const area = createMemoryArea();
+    const storage = createRiffStorage(area);
+
+    await storage.updateSettings({ aiTtsModel: 'gemini-3.8-flash-tts' });
+
+    expect((await storage.getIndex()).settings.aiTtsModel).toBe(
+      'gemini-3.8-flash-tts',
+    );
+    const reloaded = createRiffStorage(area);
+    expect((await reloaded.getIndex()).settings.aiTtsModel).toBe(
+      'gemini-3.8-flash-tts',
+    );
+  });
+
+  it('accepts an unknown stored TTS model so the resolver can default it', async () => {
+    const area = createMemoryArea();
+    area.data.set(INDEX_KEY, {
+      version: 1,
+      videoIds: [],
+      settings: { ...DEFAULT_SETTINGS, aiTtsModel: 'retired-tts' },
+    });
+
+    const index = await createRiffStorage(area).getIndex();
+
+    expect(index.settings.aiTtsModel).toBe('retired-tts');
+  });
+
+  it('rejects invalid TTS model updates and keeps the saved value', async () => {
+    const area = createMemoryArea();
+    const storage = createRiffStorage(area);
+    await storage.updateSettings({ aiTtsModel: 'gemini-3.8-flash-tts' });
+
+    for (const invalid of [42, null, {}]) {
+      await expect(
+        storage.updateSettings({ aiTtsModel: invalid as never }),
+      ).rejects.toBeInstanceOf(StorageValidationError);
+    }
+
+    expect((await storage.getIndex()).settings.aiTtsModel).toBe(
+      'gemini-3.8-flash-tts',
+    );
+  });
+
+  it('defaults the live transcription provider and model for older indexes', async () => {
+    const area = createMemoryArea();
+    const legacySettings: Record<string, unknown> = {
+      ...DEFAULT_SETTINGS,
+      uiLang: 'en',
+    };
+    delete legacySettings.aiLiveProvider;
+    delete legacySettings.aiLiveModel;
+    area.data.set(INDEX_KEY, {
+      version: 1,
+      videoIds: [],
+      settings: legacySettings,
+    });
+
+    const index = await createRiffStorage(area).getIndex();
+
+    expect(index.settings.aiLiveProvider).toBe('selected');
+    expect(index.settings.aiLiveModel).toBe('gemini-3.5-transcribe-live');
+    expect(index.settings).toEqual({ ...DEFAULT_SETTINGS, uiLang: 'en' });
+  });
+
+  it('persists the live transcription provider and model', async () => {
+    const area = createMemoryArea();
+    const storage = createRiffStorage(area);
+
+    await storage.updateSettings({
+      aiLiveProvider: 'gemini',
+      aiLiveModel: 'gemini-3.5-transcribe-live',
+    });
+
+    const settings = (await storage.getIndex()).settings;
+    expect(settings.aiLiveProvider).toBe('gemini');
+    expect(settings.aiLiveModel).toBe('gemini-3.5-transcribe-live');
+
+    const reloaded = createRiffStorage(area);
+    const reloadedSettings = (await reloaded.getIndex()).settings;
+    expect(reloadedSettings.aiLiveProvider).toBe('gemini');
+    expect(reloadedSettings.aiLiveModel).toBe('gemini-3.5-transcribe-live');
+  });
+
+  it('accepts unknown live provider/model values so resolvers can default them', async () => {
+    const area = createMemoryArea();
+    area.data.set(INDEX_KEY, {
+      version: 1,
+      videoIds: [],
+      settings: {
+        ...DEFAULT_SETTINGS,
+        aiLiveProvider: 'future-live-provider',
+        aiLiveModel: 'future-live-model',
+      },
+    });
+
+    const index = await createRiffStorage(area).getIndex();
+
+    expect(index.settings.aiLiveProvider).toBe('future-live-provider');
+    expect(index.settings.aiLiveModel).toBe('future-live-model');
+  });
+
+  it('rejects invalid live provider/model updates and keeps the saved values', async () => {
+    const area = createMemoryArea();
+    const storage = createRiffStorage(area);
+    await storage.updateSettings({
+      aiLiveProvider: 'gemini',
+      aiLiveModel: 'gemini-3.5-transcribe-live',
+    });
+
+    for (const invalid of [42, null, {}]) {
+      await expect(
+        storage.updateSettings({ aiLiveProvider: invalid as never }),
+      ).rejects.toBeInstanceOf(StorageValidationError);
+      await expect(
+        storage.updateSettings({ aiLiveModel: invalid as never }),
+      ).rejects.toBeInstanceOf(StorageValidationError);
+    }
+
+    const settings = (await storage.getIndex()).settings;
+    expect(settings.aiLiveProvider).toBe('gemini');
+    expect(settings.aiLiveModel).toBe('gemini-3.5-transcribe-live');
+  });
+
   it('resets a corrupt index safely when there are no videos', async () => {
     const area = createMemoryArea();
     area.data.set(INDEX_KEY, 'not-an-index');

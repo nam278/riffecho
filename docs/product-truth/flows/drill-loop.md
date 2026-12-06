@@ -1,13 +1,13 @@
 ---
 title: RiffEcho Drill Flow
 status: current
-last_updated: 2026-12-03
+last_updated: 2026-12-06
 document_type: flow
 ---
 
 # RiffEcho Drill Flow
 
-Luồng drill end-to-end của v1.19: từ video YouTube đến một lượt so giọng. **Luyện** dạy **Nhắc lại (repeat-after)**: riff phát **một lượt**, người học bấm Phát lại khi cần; một **Guided drill card** sticky dẫn ba bước **Nghe mẫu → Nói lại → So sánh**, và Đạt/Luyện lại chỉ mở sau khi nghe active take. **Xem** phát video liên tục như YouTube, highlight câu đang phát và bấm câu để tua. Thanh **phụ đề trên trang** (v1.12) mặc định là row full-width dưới player; bật **Phụ đề trong video** (v1.17) để đưa nó vào player như caption YouTube, tự chạy kể cả khi panel đóng; chỉ đọc, không điều khiển, tra từ được trong thanh. Style EN/VI + nền chỉnh trong **Cài đặt → Phụ đề**, áp cho cả hai surface. Bản dịch EN–VI là tuỳ chọn, mặc định tắt; nguồn AI là BYOK opt-in. Nói đuổi để sau.
+Luồng drill end-to-end của v1.30: từ video YouTube đến một lượt so giọng. **Luyện** dạy **Nhắc lại (repeat-after)**: riff phát **một lượt**, người học bấm Phát lại khi cần; một **Guided drill card** sticky dẫn ba bước **Nghe mẫu → Nói lại → So sánh**, và Đạt/Luyện lại chỉ mở sau khi nghe active take. Khi cấu hình Google Gemini, bước **Nói lại** có **Máy nghe** stream audio của take lên Gemini Live và hiện đúng chữ model nghe được (interim khi nói, final sau khi dừng) — không chấm điểm, không word diff, không so câu đích, không lưu audio/transcript. **Xem** phát video liên tục như YouTube, highlight câu đang phát và bấm câu để tua. Thanh **phụ đề trên trang** (v1.12) mặc định là row full-width dưới player; bật **Phụ đề trong video** (v1.17) để đưa nó vào player như caption YouTube, tự chạy kể cả khi panel đóng; chỉ đọc, không điều khiển, tra từ được trong thanh. Style EN/VI + nền chỉnh trong **Cài đặt → Phụ đề**, áp cho cả hai surface. Bản dịch EN–VI là tuỳ chọn, mặc định tắt; nguồn AI là BYOK opt-in. Nói đuổi để sau.
 
 ```mermaid
 sequenceDiagram
@@ -18,6 +18,7 @@ sequenceDiagram
     participant M as Content script (MAIN)
     participant Y as YouTube
     participant A as AI provider (OpenCode Go / Gemini)
+    participant G as Gemini Live
     participant S as chrome.storage.local
 
     U->>P: mở side panel trên video
@@ -52,6 +53,15 @@ sequenceDiagram
     P->>P: mic permission (nếu chưa có)
     P->>P: chờ video pause + 150ms
     P->>P: MediaRecorder take 1 (thu ngay)
+    opt Live text khả dụng (Gemini provider + key)
+        P->>B: LIVE_TRANSCRIBE_TOKEN
+        B->>A: POST /v1beta/auth_tokens (x-goog-api-key)
+        A-->>B: { token, modelId }
+        B-->>P: { ok, token, modelId }
+        P->>G: WSS BidiGenerateContentConstrained?access_token=… + setup model
+        P->>G: PCM16 16 kHz ~100 ms/chunk từ take's MediaStream
+        G-->>P: setupComplete, interim/final transcript
+    end
     P->>P: Guided card: nghe riêng Bản của bạn / Nghe mẫu / Nghe lần lượt; take 2 tuỳ chọn
     U->>P: Đạt / Luyện lại (sau khi nghe take)
     P->>S: progress:<videoId>
@@ -132,6 +142,7 @@ Chế độ mặc định `repeat-after`: video đã pause trước khi thu, nê
 - Đợi `pause` + 150ms; pre-warm stream; `MediaRecorder.start(1000)`; đợi `onstart` rồi thu ngay, không countdown.
 - Auto-stop `min(15s, max(6s, segmentDuration + 2s))`.
 - Giữ take 1 và take 2 trong session; không persist audio.
+- **Máy nghe (v1.30):** khi provider live khả dụng (Gemini), có key và tab **Âm thanh** bật live text, panel xin background mint token ngắn hạn (`LIVE_TRANSCRIBE_TOKEN`; key chỉ nằm trong header `x-goog-api-key`, không vào URL WebSocket), mở phiên Gemini Live constrained bằng chính `MediaStream` của take, stream PCM16 mono 16 kHz ~100 ms/chunk và hiện `Đang kết nối…` → interim text → final text sau khi dừng. Dừng/huỷ/đổi riff/đổi video/đóng panel abort socket + audio graph; lỗi provider chỉ hiện một hint ngắn, không chặn, không làm mất bản ghi local. Transcript chỉ thuộc lần ghi hiện tại, không vào storage.
 
 ### 1.6. So và đánh dấu
 
@@ -170,9 +181,9 @@ Side panel ghi `progress:<videoId>` vào `chrome.storage.local`, debounce 500ms,
 **Cài đặt → Thiết lập chung** bật/tắt và chọn trigger. Mặc định cả bôi đen và click đúp đều bật; cả hai có thể bật cùng lúc. **Tra từ trên mọi trang** mặc định bật: content script riêng dựng card trong Shadow DOM trên bất kỳ trang web nào, bỏ qua input/contenteditable. Popup chỉ tra từ ô nhập nhanh, không bật selection/click đúp.
 
 - Bôi đen text tiếng Anh trong câu hoặc trên trang (selection phải bắt đầu trong vùng chữ EN với panel) → card neo dưới/trên vùng chọn. `lookupAutoOpen` bật thì mở ngay; tắt thì hiện nút **Tra** nhỏ.
-- Từ đơn: nghĩa VI + phiên âm/audio + definition/ví dụ. Cụm từ: nghĩa VI. Nguồn definition: `dictionaryapi.dev`; gloss VI: AI tường minh → `auto` + Ưu tiên AI → on-device `available` → hint; cache session.
+- Từ đơn: nghĩa VI + phiên âm/audio + definition/ví dụ. Cụm/câu (nhiều hơn một từ, tối đa **500 ký tự**): chỉ nghĩa VI, bỏ qua `dictionaryapi.dev`. Quá 500 ký tự → copy nêu giới hạn. Nguồn definition: `dictionaryapi.dev`; gloss VI: AI tường minh → `auto` + Ưu tiên AI → on-device `available` → hint; cache session.
 - Click thường hoặc nút **Phát** trên row vẫn phát/chọn câu; drag chọn chữ không phát. Khi click đúp bật, click chọn câu trễ ~220ms để riff không phát trước khi card mở.
-- Card đóng khi click ra ngoài, scroll, Escape, đổi video/mode/navigation; auto-scroll tạm dừng khi card mở. Phát âm dùng TTS trên máy, không gọi audio CDN.
+- Card đóng khi click ra ngoài, scroll, Escape, đổi video/mode/navigation; auto-scroll tạm dừng khi card mở. Phát âm dùng Google TTS khi `aiTtsEnabled` bật, provider có `tts` + key và người học bấm loa; mọi trường hợp khác fallback `speechSynthesis` on-device, lookup không chờ TTS. Không gọi audio CDN.
 - API lỗi → card có lỗi + Thử lại; dictionary lỗi vẫn giữ nghĩa VI, translation lỗi vẫn giữ definition.
 
 ### 1.9. Thanh phụ đề trên trang

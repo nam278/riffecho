@@ -276,6 +276,22 @@ describe('Gemini static catalog', () => {
     );
   });
 
+  it('keeps a selected curated model before the catalog loads', () => {
+    expect(resolveAiModel(GEMINI_PROVIDER, [], 'gemini-3.8-flash')).toEqual({
+      id: 'gemini-3.8-flash',
+      name: 'Gemini 3.8 Flash',
+      providerId: 'gemini',
+      efforts: ['low', 'medium', 'high'],
+      baseUrl:
+        'https://generativelanguage.googleapis.com/v1beta/openai',
+      inputPrice: null,
+      outputPrice: null,
+    });
+    expect(resolveAiModel(GEMINI_PROVIDER, [], 'not-a-gemini')?.id).toBe(
+      'gemini-3.5-flash-lite',
+    );
+  });
+
   it('rejects a model from another provider instead of sending it to Gemini', async () => {
     const models = await listModels(GEMINI_PROVIDER, vi.fn<AiFetch>());
     expect(

@@ -201,7 +201,7 @@ export function guidedStatusLine(input: GuidedStatusInput): string {
       if (input.rating === 'again') {
         return 'Luyện lại — mở Tuỳ chọn để chọn điểm cần nghe lại.';
       }
-      return 'Đã chấm — chọn Câu tiếp hoặc Luyện lại.';
+      return 'Đã chọn xong — chọn Câu tiếp hoặc Luyện lại.';
     case 'error':
       return 'Có lỗi khi thu — bấm Thử lại.';
   }

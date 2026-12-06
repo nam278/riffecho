@@ -14,18 +14,31 @@ import {
   DEFAULT_AI_EFFORT,
   DEFAULT_AI_MODEL_ID,
   DEFAULT_AI_PROVIDER_ID,
+  DEFAULT_GEMINI_TTS_VOICE,
+  GEMINI_TTS_MODEL_ID,
   getAiProvider,
   getUsage,
   listModels,
   MANUAL_AI_PROVIDER,
   manualAiModel,
   normalizeManualBaseUrl,
+  providerSupportsLiveTranscription,
   resolveAiProvider,
+  resolveGeminiTtsModel,
+  resolveGeminiTtsVoice,
   type AiFailureKind,
   type AiModel,
   type AiProvider,
   type AiUsageSnapshot,
 } from '@/lib/ai';
+import {
+  DEFAULT_LIVE_TRANSCRIBE_PROVIDER_ID,
+  LIVE_TRANSCRIBE_MODEL_ID,
+  resolveLiveTranscriptionModel,
+  resolveLiveTranscriptionProvider,
+  resolveLiveTranscriptionProviderId,
+  type LiveTranscribeProviderId,
+} from '@/lib/live-transcribe';
 import type { ManualEndpointSaveError } from '../copy';
 import { getRiffStorage, type Settings } from '@/lib/storage';
 
@@ -53,6 +66,18 @@ export type AiSettingsController = {
   providerNote: string | null;
   modelId: string;
   effort: string;
+  /** v1.30: lookup pronunciation through the provider's native TTS. */
+  ttsEnabled: boolean;
+  /** v1.30: prebuilt Gemini voice name, resolved to Kore when unknown. */
+  ttsVoice: string;
+  /** v1.30: native TTS model id, resolved to Flash-Lite when unknown. */
+  ttsModel: string;
+  /** v1.30: live provider choice; `selected` follows the main provider. */
+  liveProviderId: string;
+  /** v1.30: live model, resolved to the documented default when stale. */
+  liveModelId: string;
+  /** True when the effective live provider has a stored key. */
+  liveKeyConfigured: boolean;
   keyConfigured: boolean;
   keyReadFailed: boolean;
   models: AiModel[];
@@ -66,6 +91,11 @@ export type AiSettingsController = {
   selectProvider: (providerId: string) => void;
   chooseModel: (modelId: string) => void;
   chooseEffort: (effort: string) => void;
+  setTtsEnabled: (enabled: boolean) => void;
+  chooseTtsVoice: (voice: string) => void;
+  chooseTtsModel: (modelId: string) => void;
+  chooseLiveProvider: (providerId: string) => void;
+  chooseLiveModel: (modelId: string) => void;
   refreshModels: () => void;
   saveKey: (key: string) => Promise<void>;
   deleteKey: () => Promise<void>;
@@ -83,17 +113,79 @@ function persist(patch: Partial<Settings>): void {
   })();
 }
 
+type KeyPresenceState = {
+  configured: boolean;
+  readFailed: boolean;
+};
+
+type KeyPresence = KeyPresenceState & {
+  /** Apply a save/delete/usage result without waiting for a new read. */
+  update: (patch: Partial<KeyPresenceState>) => void;
+};
+
+/**
+ * Read one provider's key presence. `enabled` is false before settings load
+ * and for an unsupported live provider; the last known value is kept while
+ * disabled. A failed read is never presented as a configured key, so the UI
+ * cannot claim a key exists when storage could not be read.
+ */
+function useAiKeyPresence(
+  providerId: string,
+  enabled: boolean,
+): KeyPresence {
+  const [state, setState] = useState<KeyPresenceState>({
+    configured: false,
+    readFailed: false,
+  });
+
+  const update = useCallback((patch: Partial<KeyPresenceState>) => {
+    setState((current) => ({ ...current, ...patch }));
+  }, []);
+
+  useEffect(() => {
+    if (!enabled) {
+      return;
+    }
+    let cancelled = false;
+    update({ readFailed: false });
+
+    void (async () => {
+      try {
+        const key = await getRiffStorage().getAiKey(providerId);
+        if (!cancelled) {
+          update({ configured: key !== null, readFailed: false });
+        }
+      } catch {
+        if (!cancelled) {
+          update({ configured: false, readFailed: true });
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [enabled, providerId, update]);
+
+  return { ...state, update };
+}
+
 export function useAiSettings(): AiSettingsController {
   const [providerId, setProviderId] = useState(DEFAULT_AI_PROVIDER_ID);
   const [modelId, setModelId] = useState(DEFAULT_AI_MODEL_ID);
   const [effort, setEffort] = useState(DEFAULT_AI_EFFORT);
+  const [ttsEnabled, setTtsEnabledState] = useState(false);
+  const [ttsVoice, setTtsVoice] = useState<string>(DEFAULT_GEMINI_TTS_VOICE);
+  const [ttsModel, setTtsModel] = useState<string>(GEMINI_TTS_MODEL_ID);
+  const [liveProviderId, setLiveProviderId] =
+    useState<LiveTranscribeProviderId>(DEFAULT_LIVE_TRANSCRIBE_PROVIDER_ID);
+  const [liveModelId, setLiveModelId] =
+    useState<string>(LIVE_TRANSCRIBE_MODEL_ID);
   const [manualBaseUrl, setManualBaseUrl] = useState('');
   const [manualSaveBusy, setManualSaveBusy] = useState(false);
   const [manualSaveError, setManualSaveError] =
     useState<ManualEndpointSaveError | null>(null);
   const [settingsLoaded, setSettingsLoaded] = useState(false);
-  const [keyConfigured, setKeyConfigured] = useState(false);
-  const [keyReadFailed, setKeyReadFailed] = useState(false);
   const [models, setModels] = useState<AiModel[]>([]);
   const [modelsStatus, setModelsStatus] = useState<LoadStatus>('idle');
   const [modelsError, setModelsError] = useState<AiFailureKind | null>(null);
@@ -113,6 +205,22 @@ export function useAiSettings(): AiSettingsController {
     [manualBaseUrl, providerId],
   );
   const isManual = provider.id === MANUAL_AI_PROVIDER.id;
+  const liveProvider = useMemo(
+    () =>
+      resolveLiveTranscriptionProvider({
+        aiProvider: providerId,
+        aiManualBaseUrl: manualBaseUrl,
+        aiLiveProvider: liveProviderId,
+      }),
+    [liveProviderId, manualBaseUrl, providerId],
+  );
+  const liveProviderSupports =
+    providerSupportsLiveTranscription(liveProvider);
+  const keyPresence = useAiKeyPresence(provider.id, settingsLoaded);
+  const liveKeyPresence = useAiKeyPresence(
+    liveProvider.id,
+    settingsLoaded && liveProviderSupports,
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -131,6 +239,17 @@ export function useAiSettings(): AiSettingsController {
           );
           setModelId(index.settings.aiModel);
           setEffort(index.settings.aiEffort);
+          setTtsEnabledState(index.settings.aiTtsEnabled);
+          setTtsVoice(resolveGeminiTtsVoice(index.settings.aiTtsVoice));
+          setTtsModel(resolveGeminiTtsModel(index.settings.aiTtsModel));
+          setLiveProviderId(
+            resolveLiveTranscriptionProviderId(
+              index.settings.aiLiveProvider,
+            ),
+          );
+          setLiveModelId(
+            resolveLiveTranscriptionModel(index.settings.aiLiveModel),
+          );
           setManualBaseUrl(index.settings.aiManualBaseUrl);
         }
       } catch {
@@ -145,34 +264,6 @@ export function useAiSettings(): AiSettingsController {
       cancelled = true;
     };
   }, []);
-
-  // Load the per-provider key outside React state; only its presence is kept.
-  useEffect(() => {
-    if (!settingsLoaded) {
-      return;
-    }
-    let cancelled = false;
-    setKeyReadFailed(false);
-
-    void (async () => {
-      let key: string | null = null;
-      let failed = false;
-      try {
-        key = await getRiffStorage().getAiKey(provider.id);
-      } catch {
-        failed = true;
-      }
-      if (cancelled) {
-        return;
-      }
-      setKeyConfigured(key !== null);
-      setKeyReadFailed(failed);
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [provider.id, settingsLoaded]);
 
   useEffect(() => {
     if (isManual) {
@@ -273,7 +364,7 @@ export function useAiSettings(): AiSettingsController {
           return;
         }
         if (key === null) {
-          setKeyConfigured(false);
+          keyPresence.update({ configured: false });
           setUsage(null);
           setUsageStatus('ready');
           setUsageError('not-configured');
@@ -301,16 +392,16 @@ export function useAiSettings(): AiSettingsController {
         clearTimeout(timeout);
       }
     })();
-  }, [provider]);
+  }, [keyPresence.update, provider]);
 
   useEffect(() => {
-    if (isManual || !settingsLoaded || !keyConfigured || usageStatus !== 'idle') {
+    if (isManual || !settingsLoaded || !keyPresence.configured || usageStatus !== 'idle') {
       return;
     }
     refreshUsage();
   }, [
     isManual,
-    keyConfigured,
+    keyPresence.configured,
     refreshUsage,
     settingsLoaded,
     usageStatus,
@@ -327,8 +418,7 @@ export function useAiSettings(): AiSettingsController {
     setModels([]);
     setModelsStatus('idle');
     setModelsError(null);
-    setKeyConfigured(false);
-    setKeyReadFailed(false);
+    keyPresence.update({ configured: false, readFailed: false });
     setUsage(null);
     setUsageStatus('idle');
     setUsageError(null);
@@ -337,7 +427,7 @@ export function useAiSettings(): AiSettingsController {
       aiModel: '',
       aiEffort: '',
     });
-  }, []);
+  }, [keyPresence.update]);
 
   const chooseModel = useCallback(
     (nextModelId: string) => {
@@ -358,6 +448,40 @@ export function useAiSettings(): AiSettingsController {
   const chooseEffort = useCallback((nextEffort: string) => {
     setEffort(nextEffort);
     persist({ aiEffort: nextEffort });
+  }, []);
+
+  const setTtsEnabled = useCallback((enabled: boolean) => {
+    pickedRef.current = true;
+    setTtsEnabledState(enabled);
+    persist({ aiTtsEnabled: enabled });
+  }, []);
+
+  const chooseTtsVoice = useCallback((voice: string) => {
+    pickedRef.current = true;
+    const next = resolveGeminiTtsVoice(voice);
+    setTtsVoice(next);
+    persist({ aiTtsVoice: next });
+  }, []);
+
+  const chooseTtsModel = useCallback((modelId: string) => {
+    pickedRef.current = true;
+    const next = resolveGeminiTtsModel(modelId);
+    setTtsModel(next);
+    persist({ aiTtsModel: next });
+  }, []);
+
+  const chooseLiveProvider = useCallback((nextProviderId: string) => {
+    pickedRef.current = true;
+    const next = resolveLiveTranscriptionProviderId(nextProviderId);
+    setLiveProviderId(next);
+    persist({ aiLiveProvider: next });
+  }, []);
+
+  const chooseLiveModel = useCallback((nextModelId: string) => {
+    pickedRef.current = true;
+    const next = resolveLiveTranscriptionModel(nextModelId);
+    setLiveModelId(next);
+    persist({ aiLiveModel: next });
   }, []);
 
   const saveManualBaseUrl = useCallback(
@@ -396,7 +520,7 @@ export function useAiSettings(): AiSettingsController {
           aiManualBaseUrl: normalized.endpoint.baseUrl,
         });
         if (changed) {
-          setKeyConfigured(false);
+          keyPresence.update({ configured: false });
         }
         setManualBaseUrl(normalized.endpoint.baseUrl);
         return { ok: true, baseUrl: normalized.endpoint.baseUrl };
@@ -407,7 +531,7 @@ export function useAiSettings(): AiSettingsController {
         setManualSaveBusy(false);
       }
     },
-    [],
+    [keyPresence.update],
   );
 
   const refreshModels = useCallback(() => {
@@ -421,23 +545,32 @@ export function useAiSettings(): AiSettingsController {
         return;
       }
       await getRiffStorage().setAiKey(provider.id, value);
-      setKeyConfigured(true);
-      setKeyReadFailed(false);
+      keyPresence.update({ configured: true, readFailed: false });
+      if (liveProvider.id === provider.id) {
+        liveKeyPresence.update({ configured: true, readFailed: false });
+      }
       setUsage(null);
       setUsageStatus('idle');
       setUsageError(null);
     },
-    [provider.id],
+    [keyPresence.update, liveKeyPresence.update, liveProvider.id, provider.id],
   );
 
   const deleteKey = useCallback(async () => {
     await getRiffStorage().setAiKey(provider.id, null);
-    setKeyConfigured(false);
-    setKeyReadFailed(false);
+    keyPresence.update({ configured: false, readFailed: false });
+    if (liveProvider.id === provider.id) {
+      liveKeyPresence.update({ configured: false, readFailed: false });
+    }
     setUsage(null);
     setUsageStatus('idle');
     setUsageError(null);
-  }, [provider.id]);
+  }, [
+    keyPresence.update,
+    liveKeyPresence.update,
+    liveProvider.id,
+    provider.id,
+  ]);
 
   const selectedModel = useMemo(() => {
     if (modelId.trim().length === 0) {
@@ -466,8 +599,14 @@ export function useAiSettings(): AiSettingsController {
     providerNote: provider.note ?? null,
     modelId,
     effort,
-    keyConfigured,
-    keyReadFailed,
+    ttsEnabled,
+    ttsVoice,
+    ttsModel,
+    liveProviderId,
+    liveModelId,
+    liveKeyConfigured: liveKeyPresence.configured,
+    keyConfigured: keyPresence.configured,
+    keyReadFailed: keyPresence.readFailed,
     models,
     modelOptions,
     selectedModel,
@@ -479,6 +618,11 @@ export function useAiSettings(): AiSettingsController {
     selectProvider,
     chooseModel,
     chooseEffort,
+    setTtsEnabled,
+    chooseTtsVoice,
+    chooseTtsModel,
+    chooseLiveProvider,
+    chooseLiveModel,
     refreshModels,
     saveKey,
     deleteKey,

@@ -26,6 +26,7 @@ export function PanelFooter({ panel }: PanelFooterProps) {
     handleRetry,
     handleSelectTake,
     handleTake2,
+    liveTranscript,
     manualDisabled,
     modeCapabilities,
     nextRiffId,
@@ -115,6 +116,7 @@ export function PanelFooter({ panel }: PanelFooterProps) {
       cue={segmentRange ? panel.cue : null}
       disabledReason={disabledReason}
       drillPhase={drill.state.phase}
+      live={liveTranscript}
       loopPhase={view.loopPhase}
       manualDisabled={manualDisabled}
       nextAvailable={nextRiffId !== null}

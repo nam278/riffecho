@@ -2,7 +2,7 @@
  * Shared AI adapter types (issue #32).
  *
  * Provider-agnostic: no Chrome, React, translation or drill types. Features
- * own their prompts and copy; the adapter only speaks OpenAI-compatible chat.
+ * own their prompts and copy; the adapter only speaks text chat.
  */
 
 /** Curated chat model for a provider without a usable OpenAI-style catalog. */
@@ -40,6 +40,17 @@ export type AiProvider = {
    * field and mixes in TTS/audio models the shared parser cannot filter.
    */
   staticModels?: readonly AiStaticModel[];
+  /**
+   * Live microphone transcription transport (v1.30). The value names the
+   * transport; absence means the provider cannot listen while recording.
+   * Features gate on this capability, never on a provider id.
+   */
+  liveTranscription?: 'gemini-live';
+  /**
+   * Native text-to-speech transport available to lookup pronunciation (v1.30).
+   * The value names the transport; absence means no TTS capability.
+   */
+  tts?: 'gemini-native';
   /** Provider-specific disclosure or policy line shown in Settings. */
   note?: string;
   requiresKey: boolean;
@@ -58,6 +69,7 @@ export type AiModel = {
   outputPrice: number | null;
 };
 
+/** Text-only chat message used by every AI consumer. */
 export type AiMessage = {
   role: 'system' | 'user' | 'assistant';
   content: string;

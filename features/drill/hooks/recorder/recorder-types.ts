@@ -23,6 +23,13 @@ export type UseRecorderOptions = {
   inPageFrame: boolean;
   onDrillEvent: (event: DrillEvent) => void;
   onRecordingAborted: () => void;
+  /**
+   * Fired exactly when `MediaRecorder` starts/stops, with the stream the take
+   * actually uses. Live transcription attaches here; the recorder never waits
+   * for it.
+   */
+  onRecordingStart?: (stream: MediaStream) => void;
+  onRecordingStop?: () => void;
   stopVideo: () => Promise<void>;
 };
 

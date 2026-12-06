@@ -263,6 +263,7 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
     recordingStartedAtRef.current = null;
     setAudioWarning(null);
     dispatch({ type: 'RESET' });
+    optionsRef.current.onRecordingStop?.();
     clearTakes();
     setAutoStop(AUTO_STOP_MIN_MS);
   }, [
@@ -469,6 +470,7 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
         toast.error(recorderErrorMessage('start-failed'));
       });
       recorder.addEventListener('stop', () => {
+        optionsRef.current.onRecordingStop?.();
         saveTake(runId);
       });
 
@@ -508,6 +510,7 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
 
       dispatch({ type: 'RECORDER_STARTED' });
       setAutoStop(autoStopMs(optionsRef.current.riffDurationMs));
+      optionsRef.current.onRecordingStart?.(stream);
 
       const beginRecording = () => {
         if (runId !== runIdRef.current) {
@@ -572,6 +575,7 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
       discardRef.current = true;
       chunksRef.current = [];
       stopRecorder(recorder);
+      optionsRef.current.onRecordingStop?.();
       streamRef.current?.getTracks().forEach((track) => track.stop());
       streamRef.current = null;
       for (const take of takesRef.current) {

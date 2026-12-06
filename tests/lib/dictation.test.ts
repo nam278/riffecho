@@ -396,6 +396,172 @@ describe('dictation checking', () => {
   });
 });
 
+describe('dictation non-speech annotations', () => {
+  it('ignores a leading square-bracket annotation (issue #113)', () => {
+    const original = '[music] Do not drift away';
+    const result = checkDictation(original, 'do not drift away')!;
+
+    expect(kinds(result)).toEqual([
+      'correct',
+      'correct',
+      'correct',
+      'correct',
+    ]);
+    expect(result.correct).toBe(4);
+    expect(result.total).toBe(4);
+    expect(result.missing).toBe(0);
+    expect(result.wrong).toBe(0);
+    expect(result.extras).toEqual([]);
+    expect(result.ignoredExtras).toEqual([]);
+    expect(dictationWordCount(original)).toBe(4);
+  });
+
+  it('ignores annotations in the middle and at the end', () => {
+    const middle = checkDictation('Hello [laughs] world', 'hello world')!;
+    expect(kinds(middle)).toEqual(['correct', 'correct']);
+    expect(middle.total).toBe(2);
+    expect(middle.missing).toBe(0);
+    expect(middle.wrong).toBe(0);
+    expect(middle.extras).toEqual([]);
+
+    const end = checkDictation('Hello world [Applause]', 'hello world')!;
+    expect(kinds(end)).toEqual(['correct', 'correct']);
+    expect(end.total).toBe(2);
+    expect(end.missing).toBe(0);
+    expect(end.wrong).toBe(0);
+    expect(end.extras).toEqual([]);
+  });
+
+  it('strips annotations that contain spaces and punctuation', () => {
+    const original = '[music playing, softly] Do not drift away';
+    expect(dictationWordCount(original)).toBe(4);
+
+    const result = checkDictation(original, 'do not drift away')!;
+    expect(result.correct).toBe(4);
+    expect(result.total).toBe(4);
+    expect(result.extras).toEqual([]);
+  });
+
+  it('ignores multiple annotations, including adjacent ones', () => {
+    const original = '[music] Hello [laughs] world [Applause]';
+    const result = checkDictation(original, 'hello world')!;
+
+    expect(kinds(result)).toEqual(['correct', 'correct']);
+    expect(result.total).toBe(2);
+    expect(result.missing).toBe(0);
+    expect(result.wrong).toBe(0);
+    expect(result.extras).toEqual([]);
+    expect(dictationWordCount(original)).toBe(2);
+    expect(dictationWordCount('[music][Applause] Hello')).toBe(1);
+  });
+
+  it('strips paired music-note spans around lyrics', () => {
+    const original = '♪ La la la ♪ Do not drift away';
+    expect(dictationWordCount(original)).toBe(4);
+
+    const result = checkDictation(original, 'do not drift away')!;
+    expect(result.correct).toBe(4);
+    expect(result.total).toBe(4);
+    expect(result.missing).toBe(0);
+    expect(result.wrong).toBe(0);
+    expect(result.extras).toEqual([]);
+
+    expect(dictationWordCount('♪ la, la-la ♪')).toBe(0);
+    expect(dictationWordCount('♪ [music] ♪ Hello')).toBe(1);
+  });
+
+  it('leaves unclosed brackets and unpaired music notes unchanged', () => {
+    // The opening marker has no partner: its words count as ordinary words.
+    expect(dictationWordCount('[music Do not drift')).toBe(4);
+    const bracket = checkDictation(
+      '[music Do not drift',
+      'music do not drift',
+    )!;
+    expect(bracket.correct).toBe(4);
+    expect(bracket.missing).toBe(0);
+
+    expect(dictationWordCount('♪ La la')).toBe(2);
+    const note = checkDictation('♪ La la', 'la la')!;
+    expect(note.correct).toBe(2);
+    expect(note.total).toBe(2);
+  });
+
+  it('treats an annotation-only target as zero words', () => {
+    expect(dictationWordCount('[music]')).toBe(0);
+    expect(dictationWordCount('♪ la la ♪')).toBe(0);
+    expect(dictationWordCount('[music] [Applause]')).toBe(0);
+    expect(normalizeDictationText('[music]')).toBe('');
+
+    // Existing zero-word path: an empty draft is a no-op; a spoken word
+    // against a zero-word target is an extra, never a missing annotation.
+    expect(checkDictation('[music]', '')).toBeNull();
+    const result = checkDictation('[music]', 'music')!;
+    expect(result.correct).toBe(0);
+    expect(result.total).toBe(0);
+    expect(result.words).toEqual([]);
+    expect(result.extras).toEqual(['music']);
+  });
+
+  it('does not strip ordinary parentheses with spoken words', () => {
+    expect(dictationWordCount('(laughs) Hello')).toBe(2);
+
+    const result = checkDictation('(laughs) Hello there', 'hello there')!;
+    expect(kinds(result)).toEqual(['missing', 'correct', 'correct']);
+    expect(result.missing).toBe(1);
+    expect(result.correct).toBe(2);
+    expect(result.extras).toEqual([]);
+  });
+
+  it('strips annotations from the typed draft too', () => {
+    const result = checkDictation(
+      'Hello [laughs] world',
+      '[music] hello [Applause] world',
+    )!;
+
+    expect(kinds(result)).toEqual(['correct', 'correct']);
+    expect(result.total).toBe(2);
+    expect(result.missing).toBe(0);
+    expect(result.wrong).toBe(0);
+    expect(result.extras).toEqual([]);
+    expect(result.ignoredExtras).toEqual([]);
+  });
+
+  it('keeps normal words outside annotations scored as before', () => {
+    const result = checkDictation(
+      '[music] Hello brave world',
+      'hello new world',
+    )!;
+
+    // Outside the annotation the usual substitution pairing still applies.
+    expect(kinds(result)).toEqual(['correct', 'wrong', 'correct']);
+    expect(result.correct).toBe(2);
+    expect(result.wrong).toBe(1);
+    expect(result.missing).toBe(0);
+    expect(result.extras).toEqual([]);
+  });
+
+  it('keeps the original annotations in the rendered answer', () => {
+    const render = (original: string, typed: string): string =>
+      checkDictation(original, typed)!.words
+        .map((word) => `${word.separator}${word.display}`)
+        .join('');
+
+    expect(render('[music] Do not drift away', 'do not drift away')).toBe(
+      '[music] Do not drift away',
+    );
+    expect(render('Hello [laughs] world', 'hello world')).toBe(
+      'Hello [laughs] world',
+    );
+    expect(render('Hello world [Applause]', 'hello world')).toBe(
+      'Hello world [Applause]',
+    );
+    expect(render('♪ La la ♪ Hello', 'hello')).toBe('♪ La la ♪ Hello');
+    expect(render('[music] Hello [laughs] world', 'hello world')).toBe(
+      '[music] Hello [laughs] world',
+    );
+  });
+});
+
 describe('dictation edge extras', () => {
   type EdgeCase = {
     name: string;

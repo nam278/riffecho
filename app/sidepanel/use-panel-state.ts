@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 
 import { useAiConfig } from '@/features/ai/hooks/useAiConfig';
+import { useAiProviderPreference } from '@/features/ai/hooks/useAiProviderPreference';
 import { useBtwChat } from '@/features/ai/hooks/useBtwChat';
 import { useBtwPreference } from '@/features/ai/hooks/useBtwPreference';
 import { useDictation } from '@/features/dictation/hooks/useDictation';
@@ -123,6 +124,7 @@ export function usePanelState() {
   // here.
   const dictationExposed =
     modeCapabilities.dictation && dictation.exposed;
+  const aiProvider = useAiProviderPreference();
   const aiConfig = useAiConfig({
     enabled:
       (!modeCapabilities.dictation || dictationExposed) &&
@@ -326,6 +328,7 @@ export function usePanelState() {
     setTheme,
     setStyle,
     translationPreference,
+    aiProvider,
     aiConfig,
     manualOpen,
     setManualOpen,

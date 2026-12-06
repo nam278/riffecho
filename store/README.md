@@ -1,6 +1,6 @@
 # RiffEcho store package
 
-Everything needed to submit **RiffEcho 1.29.0** to the Chrome Web Store.
+Everything needed to submit **RiffEcho 1.30.0** to the Chrome Web Store.
 
 | File | Use |
 |---|---|
@@ -25,12 +25,14 @@ Everything needed to submit **RiffEcho 1.29.0** to the Chrome Web Store.
   with a fresh Chrome profile, the default **Sổ tay** skin, a stable captions
   fixture and the TED talk `H14bBuluwB8`. They show the in-page panel, the
   popup lookup/chat, the drill card, the dictation diff and Settings → Phụ đề.
-  No personal account data is visible.
+  No personal account data is visible. They do not show the v1.30 live
+  transcript or Google TTS controls; recapture after the v1.30 build if the
+  store listing should show them.
 - The template and captures live in `assets/source/`; rerun
   `node store/assets/source/render-store-assets.mjs` after replacing captures.
   The five screenshots and the promo tile are rendered from that template.
 - Do not upload the `.output` folder or the raw profile. The only package to
-  upload is `.output/riff-1.29.0-chrome.zip`.
+  upload is `.output/riff-1.30.0-chrome.zip`.
 - The privacy policy is live at
   <https://nam278.github.io/riffecho/store/privacy-policy.html> (GitHub Pages from
   `main`). Keep that URL in the listing.

@@ -19,6 +19,8 @@ import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { LoopBar } from '@/features/drill/components/LoopBar';
+import { LiveTranscriptPanel } from '@/features/drill/components/LiveTranscriptPanel';
+import type { LiveTranscriptStatus } from '@/features/drill/hooks/useLiveTranscript';
 import {
   CUE_TAG_LABELS,
   cueHint,
@@ -75,6 +77,17 @@ type PlaybackView = {
   error: string | null;
 };
 
+type LiveView = {
+  /** False until the stored provider capability has loaded. */
+  ready: boolean;
+  supported: boolean;
+  status: LiveTranscriptStatus;
+  interim: string;
+  finals: string[];
+  text: string;
+  error: string | null;
+};
+
 export type GuidedDrillCardProps = {
   range: RangeView | null;
   activeIndex: number;
@@ -88,6 +101,8 @@ export type GuidedDrillCardProps = {
   loopPhase: LoopPhase;
   takes: Take[];
   activeTakeId: number | null;
+  /** Current recording's live transcript; never persisted or scored. */
+  live: LiveView;
   recorder: RecorderView;
   playback: PlaybackView;
   rate: number;
@@ -144,6 +159,7 @@ export function GuidedDrillCard({
   loopPhase,
   takes,
   activeTakeId,
+  live,
   recorder,
   playback,
   rate,
@@ -185,6 +201,13 @@ export function GuidedDrillCard({
     isRecorderCapturing(recorder.stage);
   const saving = recorder.stage === 'saving';
   const busy = isRecorderActive(recorder.stage);
+  const showLive =
+    live.ready &&
+    (!live.supported ||
+      live.status !== 'idle' ||
+      takes.length > 0 ||
+      recorder.stage === 'recording' ||
+      saving);
   const activeTake = takes.find((take) => take.id === activeTakeId) ?? null;
   const activePlaying = playback.running || samplePlaying;
   const micPolicyBlocked = recorder.error === 'mic-policy-blocked';
@@ -391,7 +414,7 @@ export function GuidedDrillCard({
             aria-label={
               reviewed
                 ? 'Đạt — chuyển sang câu tiếp'
-                : 'Đạt — nghe bản của bạn trước khi chấm'
+                : 'Đạt — nghe bản của bạn trước khi chuyển câu'
             }
             className={actionClass}
             disabled={ratingDisabled}
@@ -405,8 +428,8 @@ export function GuidedDrillCard({
             aria-describedby={statusId}
             aria-label={
               reviewed
-                ? 'Luyện lại — chấm lại câu này'
-                : 'Luyện lại — nghe bản của bạn trước khi chấm'
+                ? 'Luyện lại — ghi lại câu này'
+                : 'Luyện lại — nghe bản của bạn trước khi ghi lại'
             }
             className={actionClass}
             disabled={ratingDisabled}
@@ -568,6 +591,17 @@ export function GuidedDrillCard({
         </div>
       ) : null}
 
+      {showLive ? (
+        <LiveTranscriptPanel
+          error={live.error}
+          finals={live.finals}
+          interim={live.interim}
+          status={live.status}
+          supported={live.supported}
+          text={live.text}
+        />
+      ) : null}
+
       {delta && (step === 'compare' || step === 'rated') ? (
         <p className="mt-1.5 text-[10px] leading-snug font-bold">
           {delta.text}{' '}
@@ -649,6 +683,13 @@ export function GuidedDrillCard({
           </Button>
         )}
       </div>
+
+      {live.ready && live.supported ? (
+        <p className="mt-1.5 text-[10px] leading-snug font-bold text-muted-foreground">
+          Khi ghi, âm thanh được gửi trực tiếp tới Google Gemini để hiện chữ;
+          RiffEcho không lưu âm thanh hay bản chép.
+        </p>
+      ) : null}
 
       {recorder.stage === 'recording' || saving ? (
         <div className="mt-1.5 flex items-center gap-2">

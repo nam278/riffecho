@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  lookupErrorCopy,
+  lookupErrorRetryable,
   lookupGlossFallbackCopy,
   lookupGlossHintCopy,
   lookupGlossSourceLabel,
+  lookupTtsFallbackHint,
 } from '@/features/lookup/copy';
 
 describe('lookup gloss copy', () => {
@@ -25,5 +28,33 @@ describe('lookup gloss copy', () => {
       'on-device',
     );
     expect(lookupGlossFallbackCopy('on-device-failed')).toBeNull();
+  });
+
+  it('tells the learner what to select for empty and over-limit input', () => {
+    expect(lookupErrorCopy('empty')).toContain('từ, cụm hoặc câu ngắn');
+    expect(lookupErrorCopy('too-long')).toContain('từ, cụm hoặc câu ngắn');
+    expect(lookupErrorCopy('too-long')).toContain('500');
+  });
+
+  it('only retries errors that can change on a second attempt', () => {
+    expect(lookupErrorRetryable('network')).toBe(true);
+    expect(lookupErrorRetryable('rate-limit')).toBe(true);
+    expect(lookupErrorRetryable('failed')).toBe(true);
+    expect(lookupErrorRetryable('empty')).toBe(false);
+    expect(lookupErrorRetryable('too-long')).toBe(false);
+    expect(lookupErrorRetryable('not-found')).toBe(false);
+  });
+});
+
+describe('lookup TTS fallback copy', () => {
+  it('stays quiet when Google TTS is simply off', () => {
+    expect(lookupTtsFallbackHint('disabled')).toBeNull();
+  });
+
+  it('names the fallback for every actionable failure', () => {
+    expect(lookupTtsFallbackHint('unsupported')).toContain('giọng trên máy');
+    expect(lookupTtsFallbackHint('not-configured')).toContain('giọng trên máy');
+    expect(lookupTtsFallbackHint('not-configured')).toContain('key');
+    expect(lookupTtsFallbackHint('failed')).toContain('giọng trên máy');
   });
 });

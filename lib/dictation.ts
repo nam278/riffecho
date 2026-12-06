@@ -24,12 +24,17 @@ export const DEFAULT_DICTATION_RATE: DictationRate = 1;
 export type DictationToken = {
   /** Lowercased, apostrophe-free word used for alignment. */
   normalized: string;
-  /** Original-cased word plus its trailing punctuation for inline rendering. */
+  /**
+   * Original-cased word plus its trailing punctuation for inline rendering.
+   * A non-speech annotation that trails the final word of the sentence also
+   * stays here, so the answer renders it at the end.
+   */
   display: string;
   /**
    * Exact source text between the previous word's region and this word
-   * (whitespace and hyphen/dash runs). Rendering `separator + display` in
-   * order reproduces the original sentence without inventing spaces.
+   * (whitespace, hyphen/dash runs and any skipped non-speech annotation).
+   * Rendering `separator + display` in order reproduces the original sentence
+   * without inventing spaces.
    */
   separator: string;
 };
@@ -45,7 +50,10 @@ export type DictationWord = {
 };
 
 export type DictationResult = {
-  /** One entry per original word, in the original sentence order. */
+  /**
+   * One entry per original spoken word (non-speech annotations excluded), in
+   * the original sentence order.
+   */
   words: DictationWord[];
   /** Typed display words with no original counterpart inside the sentence. */
   extras: string[];
@@ -77,26 +85,72 @@ const WORD_PATTERN = /[\p{L}\p{N}]+(?:['’‘`´][\p{L}\p{N}]+)*/gu;
 const SEPARATOR_CHAR = /[\s\-\u2010-\u2015\u2212]/u;
 const WORD_CHAR = /[\p{L}\p{N}]/u;
 const APOSTROPHE_PATTERN = /['’‘`´]/g;
+const MUSIC_NOTE = '♪';
 
 function normalizeWord(word: string): string {
   return word.normalize('NFKC').toLowerCase().replace(APOSTROPHE_PATTERN, '');
 }
 
+type AnnotationSpan = {
+  /** Offset of the opening `[` or `♪`. */
+  start: number;
+  /** Offset just past the closing `]` or `♪`. */
+  end: number;
+};
+
 /**
- * Split text into normalized words while keeping each word's original casing,
- * trailing punctuation and the exact separators between words. Apostrophes
- * stay inside a word (`can't` is one token) but are removed from the
- * normalized form; hyphens/dashes and whitespace separate words and live in
- * the following token's `separator`; other punctuation trails the previous
+ * Closed non-speech annotations, left to right: `[...]` spans and `♪ ... ♪`
+ * spans. Both may contain spaces, punctuation and the other marker. An opening
+ * marker without its partner is left in place, so it never swallows the rest
+ * of the sentence.
+ */
+function annotationSpans(source: string): AnnotationSpan[] {
+  const spans: AnnotationSpan[] = [];
+  let index = 0;
+
+  while (index < source.length) {
+    const open = source[index];
+    if (open === '[' || open === MUSIC_NOTE) {
+      const close = source.indexOf(
+        open === '[' ? ']' : MUSIC_NOTE,
+        index + 1,
+      );
+      if (close !== -1) {
+        spans.push({ start: index, end: close + 1 });
+        index = close + 1;
+        continue;
+      }
+    }
+    index += 1;
+  }
+
+  return spans;
+}
+
+/**
+ * Split text into normalized spoken words while keeping each word's original
+ * casing, trailing punctuation and the exact separators between words.
+ * Apostrophes stay inside a word (`can't` is one token) but are removed from
+ * the normalized form; hyphens/dashes and whitespace separate words and live
+ * in the following token's `separator`; other punctuation trails the previous
  * word for display but still separates words (`Hello,world` → `Hello,` +
- * `Hello`'s separator + `world` + trailing `!`). Concatenating every
- * `separator + display` reproduces the source exactly (after NFKC).
+ * `Hello`'s separator + `world` + trailing `!`).
+ *
+ * Closed non-speech annotations (`[music]`, `♪ ... ♪`, issue #113) contribute
+ * no words: their text stays in the surrounding separator (or the final
+ * word's display when it trails the sentence), so counts and alignment ignore
+ * it while rendering still reproduces the original answer. Concatenating every
+ * `separator + display` reproduces the source exactly (after NFKC) whenever
+ * the source contains at least one spoken word; annotation-only text yields no
+ * tokens.
  */
 export function tokenizeDictation(text: string): DictationToken[] {
   const source = text.normalize('NFKC');
+  const spans = annotationSpans(source);
   const tokens: DictationToken[] = [];
   /** End of the previous token's display (word + trailing punctuation). */
   let consumed = 0;
+  let spanIndex = 0;
 
   for (const match of source.matchAll(WORD_PATTERN)) {
     const normalized = normalizeWord(match[0]);
@@ -104,12 +158,29 @@ export function tokenizeDictation(text: string): DictationToken[] {
       continue;
     }
     const index = match.index ?? 0;
+    while (spanIndex < spans.length && spans[spanIndex]!.end <= index) {
+      spanIndex += 1;
+    }
+    // A word inside a closed annotation is not spoken text.
+    const activeSpan = spans[spanIndex];
+    if (
+      activeSpan !== undefined &&
+      activeSpan.start < index &&
+      index < activeSpan.end
+    ) {
+      continue;
+    }
+
     let end = index + match[0].length;
     // Punctuation directly after the word stays in its display; whitespace,
-    // hyphens/dashes and the next word belong to the separator or next token.
+    // hyphens/dashes, the next word and an annotation belong to the separator
+    // or next token.
     while (end < source.length) {
       const char = source[end]!;
       if (SEPARATOR_CHAR.test(char) || WORD_CHAR.test(char)) {
+        break;
+      }
+      if (spans[spanIndex]?.start === end) {
         break;
       }
       end += 1;
@@ -133,13 +204,17 @@ export function tokenizeDictation(text: string): DictationToken[] {
   return tokens;
 }
 
-/** Normalized, space-joined words used for comparison. */
+/**
+ * Normalized, space-joined spoken words used for comparison. Non-speech
+ * annotations contribute nothing.
+ */
 export function normalizeDictationText(text: string): string {
   return tokenizeDictation(text)
     .map((token) => token.normalized)
     .join(' ');
 }
 
+/** Spoken word count; annotation-only text is 0. */
 export function dictationWordCount(text: string): number {
   return tokenizeDictation(text).length;
 }
@@ -212,6 +287,8 @@ function editDistance(first: string, second: string): number {
  * Compare a typed sentence with the original. Word-level LCS marks exact
  * matches; the unmatched words inside each LCS gap are paired positionally as
  * substitutions, so a wrong word is not double-counted as missing + extra.
+ * Closed non-speech annotations (`[music]`, `♪ ... ♪`) are stripped from both
+ * sides before alignment, so they never count as missing/wrong/extras.
  * A substitution is a near-miss when the original normalized word has at
  * least four characters and the edit distance is exactly one; near-misses are
  * highlighted but never counted as correct.

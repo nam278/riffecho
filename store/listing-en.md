@@ -7,9 +7,9 @@ the secondary English locale.
 
 RiffEcho — English speaking practice
 
-## Short description (117 / 132 characters)
+## Short description (122 / 132 characters)
 
-Turn YouTube videos into short English speaking drills with bilingual subtitles, dictation, lookup and quick AI chat.
+Turn YouTube videos into English speaking drills with live transcript, bilingual subtitles, dictation, lookup and AI chat.
 
 ## Detailed description
 
@@ -22,12 +22,13 @@ The full practice panel runs in Chrome's side panel or docks beside the YouTube 
 
 What RiffEcho does
 
-• Repeat-after practice: play one 4–12 second riff, record yourself, then compare with the original.
+• Repeat-after practice: play one 4–12 second riff, record yourself, then compare with the original. With Google Gemini configured, **Máy nghe** shows live text while you speak — what Gemini heard, never a score or word diff.
 • Watch: play continuously like YouTube, highlight the current sentence, auto-scroll the transcript and click a sentence to seek.
-• Dictation: hear one sentence, type it, and get a word-level diff with near-miss hints; the typed answer stays in the session.
+• Dictation: hear one sentence, type it, and get a word-level diff with near-miss hints; the typed answer stays in the session and `[music]`/`♪…♪` annotations are ignored in the comparison.
 • Bilingual EN–VI subtitles under the player, or inside the player with **Phụ đề trong video**, including fullscreen.
-• Lookup: select or double-click text in the transcript, subtitle strip or any website; in the popup, type the word or phrase into the quick lookup field. Single words include phonetics, definitions, examples and on-device pronunciation.
+• Lookup: select or double-click text in the transcript, subtitle strip or any website; in the popup, type the word or phrase into the quick lookup field. Single words include phonetics, definitions and examples; phrases up to 500 characters resolve the VI gloss without a pointless dictionary call. Pronunciation uses the browser voice by default, or optional Google Gemini TTS with 30 voices and two models.
 • /btw AI chat: continue a conversation about the current video in the panel, or ask a quick question in the popup without opening the side panel. The popup sends no video context; per-video chat lives in the panel.
+• Google audio (opt-in): live Luyện text through Gemini Live while recording, and Google TTS for lookup with a voice and model choice. Audio and transcripts are not stored.
 
 Make it yours
 
@@ -41,7 +42,7 @@ Local-first and free
 • No RiffEcho account, no RiffEcho server, no analytics and no ads.
 • Settings, saved videos, progress and transcripts stay in Chrome local storage.
 • The in-page panel is RiffEcho's cross-origin extension iframe on youtube.com; the page cannot read the panel or its storage.
-• Only three outbound text paths, all opt-in: word lookup (dictionaryapi.dev; the VI gloss runs on-device or through AI when you choose it), AI translation and /btw. AI uses your own OpenCode Go key, Google Gemini key or an OpenAI-compatible endpoint you configure; the key stays on your device, unsynced and unlogged.
+• Four outbound text paths, all opt-in: word lookup (dictionaryapi.dev; the VI gloss runs on-device or through AI when you choose it), AI translation, /btw and Google TTS text when you enable it and press the speaker. One outbound audio path: microphone audio while you record a Luyện take with live text available. AI uses your own OpenCode Go key, Google Gemini key or an OpenAI-compatible endpoint you configure; the key stays on your device, unsynced and unlogged, and RiffEcho stores no audio, transcript or TTS output.
 
 RiffEcho is free, open source (MIT), and works in Chrome 114+ on youtube.com. It needs a video with English captions; videos without captions can still be practised manually with A/B points.
 ```

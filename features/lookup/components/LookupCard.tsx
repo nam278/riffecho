@@ -1,5 +1,11 @@
-import { RefreshCw, Search, Volume2, X } from 'lucide-react';
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { Loader2, RefreshCw, Search, Volume2, X } from 'lucide-react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+} from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -10,13 +16,17 @@ import {
   isSingleWord,
   normalizeLookupText,
   type LookupAnchor,
-  type LookupErrorCode,
 } from '@/lib/lookup';
 import {
+  lookupErrorCopy,
+  lookupErrorRetryable,
   lookupGlossFallbackCopy,
   lookupGlossHintCopy,
   lookupGlossSourceLabel,
+  lookupTtsFallbackHint,
 } from '../copy';
+import { requestLookupTts } from '../lookup-tts';
+import { playBase64Audio, unlockAudioContext } from '../tts-playback';
 import type { LookupCard as LookupCardNode } from '@/lib/lookup-stack';
 import { cn } from '@/lib/utils';
 
@@ -33,14 +43,6 @@ const CARD_MARGIN = 8;
 const CARD_WIDTH = 320;
 const MIN_CARD_HEIGHT = 160;
 const DEPTH_OFFSET = 12;
-
-const ERROR_COPY: Record<LookupErrorCode, string> = {
-  empty: 'Chọn một từ hoặc cụm ngắn.',
-  'not-found': 'Không tìm thấy từ này.',
-  network: 'Không kết nối được từ điển.',
-  'rate-limit': 'Hết hạn mức tra từ. Thử lại sau.',
-  failed: 'Không tra được. Thử lại.',
-};
 
 function positionFor(
   anchor: LookupAnchor,
@@ -81,27 +83,54 @@ function positionFor(
   };
 }
 
-/** On-device pronunciation. Dictionary CDN audio URLs are dead (404), so the
- * card speaks the word with the browser's speech synthesis instead. */
+/**
+ * Pronunciation: Google Gemini TTS when the global toggle, selected provider
+ * capability and key all allow it, otherwise the on-device voice. The card
+ * never reads settings or the key; it asks the background and always falls
+ * back rather than blocking the lookup.
+ */
 function SpeakButton({ text }: { text: string }) {
   const [failed, setFailed] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [hint, setHint] = useState<string | null>(null);
   const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
+  const sourceRef = useRef<AudioBufferSourceNode | null>(null);
+  const generationRef = useRef(0);
+  const mountedRef = useRef(true);
 
-  useEffect(
-    () => () => {
-      utteranceRef.current = null;
-      window.speechSynthesis?.cancel();
-    },
-    [],
-  );
+  const stopPlayback = useCallback(() => {
+    const source = sourceRef.current;
+    sourceRef.current = null;
+    if (source !== null) {
+      try {
+        source.stop();
+      } catch {
+        // Already ended.
+      }
+    }
+    utteranceRef.current = null;
+    window.speechSynthesis?.cancel();
+  }, []);
 
-  const speak = () => {
+  useEffect(() => {
+    // StrictMode runs setup → cleanup → setup in development; re-arm the flag
+    // so a response after the simulated remount is not discarded.
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      generationRef.current += 1;
+      stopPlayback();
+    };
+  }, [stopPlayback]);
+
+  const speakOnDevice = (fallbackHint: string | null) => {
     const synth = window.speechSynthesis;
     if (
       synth === undefined ||
       typeof SpeechSynthesisUtterance === 'undefined'
     ) {
       setFailed(true);
+      setHint(fallbackHint);
       return;
     }
 
@@ -118,6 +147,7 @@ function SpeakButton({ text }: { text: string }) {
     };
     utteranceRef.current = utterance;
     setFailed(false);
+    setHint(fallbackHint);
     try {
       synth.speak(utterance);
     } catch {
@@ -125,18 +155,93 @@ function SpeakButton({ text }: { text: string }) {
     }
   };
 
+  const speak = () => {
+    const generation = ++generationRef.current;
+    stopPlayback();
+    setFailed(false);
+    setHint(null);
+    // Unlock audio synchronously inside the click; the request is awaited next.
+    unlockAudioContext();
+    setLoading(true);
+
+    void (async () => {
+      const response = await requestLookupTts(text);
+      if (!mountedRef.current || generation !== generationRef.current) {
+        return;
+      }
+
+      if (response.ok) {
+        const context = unlockAudioContext();
+        if (context !== null) {
+          try {
+            const source = await playBase64Audio(
+              context,
+              response.audioBase64,
+            );
+            if (
+              !mountedRef.current ||
+              generation !== generationRef.current
+            ) {
+              try {
+                source.stop();
+              } catch {
+                // Already ended.
+              }
+              return;
+            }
+            sourceRef.current = source;
+            source.onended = () => {
+              if (
+                mountedRef.current &&
+                sourceRef.current === source &&
+                generationRef.current === generation
+              ) {
+                sourceRef.current = null;
+                setLoading(false);
+              }
+            };
+            setLoading(false);
+            return;
+          } catch {
+            // Decode/playback failed; fall through to the on-device voice.
+          }
+        }
+      }
+
+      if (!mountedRef.current || generation !== generationRef.current) {
+        return;
+      }
+      setLoading(false);
+      speakOnDevice(
+        response.ok
+          ? lookupTtsFallbackHint('failed')
+          : lookupTtsFallbackHint(response.reason),
+      );
+    })();
+  };
+
   return (
     <div className="flex shrink-0 flex-col items-end gap-0.5">
       <Button
+        aria-busy={loading}
         aria-label={`Nghe phát âm ${text}`}
         onClick={speak}
         size="icon-xs"
-        title="Nghe phát âm"
+        title={loading ? 'Đang tạo giọng Google…' : 'Nghe phát âm'}
         type="button"
         variant="ghost"
       >
-        <Volume2 aria-hidden="true" />
+        {loading ? (
+          <Loader2 aria-hidden="true" className="animate-spin" />
+        ) : (
+          <Volume2 aria-hidden="true" />
+        )}
       </Button>
+      {hint ? (
+        <span className="max-w-28 text-right text-[9px] leading-tight font-bold text-muted-foreground">
+          {hint}
+        </span>
+      ) : null}
       {failed ? (
         <span className="max-w-24 text-right text-[9px] leading-tight font-bold text-muted-foreground">
           Máy không phát được âm thanh
@@ -216,17 +321,19 @@ function LookupBody({
   if (card.status === 'error') {
     return (
       <div className="flex flex-col gap-2">
-        <p className="text-sm font-bold">{ERROR_COPY[card.error]}</p>
-        <Button
-          className="self-start"
-          onClick={onRetry}
-          size="xs"
-          type="button"
-          variant="outline"
-        >
-          <RefreshCw aria-hidden="true" />
-          Thử lại
-        </Button>
+        <p className="text-sm font-bold">{lookupErrorCopy(card.error)}</p>
+        {lookupErrorRetryable(card.error) ? (
+          <Button
+            className="self-start"
+            onClick={onRetry}
+            size="xs"
+            type="button"
+            variant="outline"
+          >
+            <RefreshCw aria-hidden="true" />
+            Thử lại
+          </Button>
+        ) : null}
       </div>
     );
   }
@@ -311,8 +418,9 @@ function LookupBody({
       ) : null}
 
       <p className="text-[10px] font-bold text-muted-foreground">
-        Tra từ · dictionaryapi.dev · nghĩa VI:{' '}
-        {lookupGlossSourceLabel(result.glossSource)} · phát âm trên máy
+        {isSingleWord(result.text) ? 'Tra từ · dictionaryapi.dev' : 'Tra cụm'}
+        {' · nghĩa VI: '}
+        {lookupGlossSourceLabel(result.glossSource)} · phát âm theo Cài đặt AI
       </p>
     </div>
   );
