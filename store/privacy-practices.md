@@ -68,7 +68,7 @@ Optional OpenCode Go or Google Gemini API key and optional key for a custom Open
 ### Personal communications — Yes
 
 ```text
-Optional /btw questions and, in the panel, the video context the learner chooses. The popup variant sends only the question and its in-popup history. When the learner records Luyện with live text available, that take's microphone audio streams to Gemini Live for the current take only; it is not stored. Chat is kept in memory at most 12 turns; never persisted.
+Optional /btw questions and, in the panel, the video context the learner chooses. The popup variant sends only the question and its in-popup history. When the learner records Luyện with live text available, that take's microphone audio streams to Gemini Live for the current take only; the token request contains no learner content, and RiffEcho stores neither the audio nor the transcript. Chat is kept in memory at most 12 turns; never persisted.
 ```
 
 ### User activity — Yes

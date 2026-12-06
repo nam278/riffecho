@@ -44,11 +44,9 @@ export function usePanelDrill(
   // Live text attaches to the exact stream the take recorder starts. It is
   // gated by the provider capability, never by a provider id; a provider
   // without live capture leaves the local recording untouched.
-  const liveTranscript = useLiveTranscript({
-    enabled:
-      state.aiProvider.ready &&
-      state.aiProvider.supportsLiveTranscription,
-  });
+  const liveSupported =
+    state.aiProvider.ready && state.aiProvider.supportsLiveTranscription;
+  const liveTranscript = useLiveTranscript({ enabled: liveSupported });
   const recorder = useRecorder({
     riffDurationMs,
     disabled: controlsDisabled || range === null,
@@ -394,9 +392,7 @@ export function usePanelDrill(
     liveTranscript: {
       ...liveTranscript,
       ready: state.aiProvider.ready,
-      supported:
-        state.aiProvider.ready &&
-        state.aiProvider.supportsLiveTranscription,
+      supported: liveSupported,
     },
     clearLiveTranscript: liveTranscript.clear,
     activeTake,

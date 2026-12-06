@@ -249,9 +249,9 @@ export function resolveAiModel(
       return typedModel;
     }
   } else {
-    // The static catalog is authoritative even before `listModels` resolves
-    // (e.g. take scoring does not need a catalog request). Keep the learner's
-    // selected curated model instead of silently dropping to the default.
+    // The static catalog is authoritative even before `listModels` resolves.
+    // Keep the learner's selected curated model instead of silently dropping
+    // to the default.
     const staticModel = provider.staticModels.find((model) => model.id === id);
     if (staticModel !== undefined) {
       return staticAiModel(provider, staticModel);

@@ -81,8 +81,10 @@ services needed for the features you use:
   the microphone audio for that take is streamed to
   `generativelanguage.googleapis.com` (Gemini Live API) so the text can appear
   while you speak. The extension asks its background worker for a short-lived
-  access token; the Gemini key stays in trusted local storage and is not placed
-  in the WebSocket URL. RiffEcho stores neither the audio nor the transcript;
+  access token; the token request carries only model/session configuration,
+  never your audio, transcript, or other learner content. The Gemini key stays
+  in trusted local storage and is not placed in the WebSocket URL. RiffEcho
+  stores neither the audio nor the transcript;
   the text lives in panel memory for the current recording only and is cleared
   on a new take, sentence/video change, or panel close. If the provider is not
   Gemini, has no key, or the connection fails, no audio is uploaded and the

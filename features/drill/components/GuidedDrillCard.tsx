@@ -542,55 +542,53 @@ export function GuidedDrillCard({
       </ol>
 
       {takes.length > 0 ? (
-        <>
-          <div
-            aria-label="Các bản ghi trong phiên"
-            className="mt-1.5 grid grid-cols-2 gap-1.5"
-          >
-            {takes.map((take, index) => {
-              const active = take.id === activeTakeId;
-              return (
-                <div
-                  className={cn(
-                    'flex items-center gap-1 rounded-lg border-2 px-1.5 py-1',
-                    active
-                      ? 'border-foreground bg-secondary/60'
-                      : 'border-foreground/40 bg-card',
-                  )}
-                  key={take.id}
+        <div
+          aria-label="Các bản ghi trong phiên"
+          className="mt-1.5 grid grid-cols-2 gap-1.5"
+        >
+          {takes.map((take, index) => {
+            const active = take.id === activeTakeId;
+            return (
+              <div
+                className={cn(
+                  'flex items-center gap-1 rounded-lg border-2 px-1.5 py-1',
+                  active
+                    ? 'border-foreground bg-secondary/60'
+                    : 'border-foreground/40 bg-card',
+                )}
+                key={take.id}
+              >
+                <Button
+                  aria-label={`Chọn bản ${index + 1}`}
+                  aria-pressed={active}
+                  className="h-auto min-w-0 flex-1 flex-col items-start justify-center gap-0 px-0 py-0 text-left whitespace-normal"
+                  disabled={busy}
+                  onClick={() => onSelectTake(take.id)}
+                  size="sm"
+                  type="button"
+                  variant="ghost"
                 >
-                  <Button
-                    aria-label={`Chọn bản ${index + 1}`}
-                    aria-pressed={active}
-                    className="h-auto min-w-0 flex-1 flex-col items-start justify-center gap-0 px-0 py-0 text-left whitespace-normal"
-                    disabled={busy}
-                    onClick={() => onSelectTake(take.id)}
-                    size="sm"
-                    type="button"
-                    variant="ghost"
-                  >
-                    <span className="block text-[10px] leading-none font-black tracking-[0.12em] uppercase">
-                      B{index + 1}
-                    </span>
-                    <span className="block font-mono text-[11px] font-bold tabular-nums">
-                      {formatTime(take.durationMs / 1000)}
-                    </span>
-                  </Button>
-                  <Button
-                    aria-label={`Nghe bản ${index + 1}`}
-                    disabled={busy || playback.running}
-                    onClick={() => onPlayTake(take)}
-                    size="icon-sm"
-                    type="button"
-                    variant={active ? 'secondary' : 'outline'}
-                  >
-                    <Play aria-hidden="true" className="fill-current" />
-                  </Button>
-                </div>
-              );
-            })}
-          </div>
-        </>
+                  <span className="block text-[10px] leading-none font-black tracking-[0.12em] uppercase">
+                    B{index + 1}
+                  </span>
+                  <span className="block font-mono text-[11px] font-bold tabular-nums">
+                    {formatTime(take.durationMs / 1000)}
+                  </span>
+                </Button>
+                <Button
+                  aria-label={`Nghe bản ${index + 1}`}
+                  disabled={busy || playback.running}
+                  onClick={() => onPlayTake(take)}
+                  size="icon-sm"
+                  type="button"
+                  variant={active ? 'secondary' : 'outline'}
+                >
+                  <Play aria-hidden="true" className="fill-current" />
+                </Button>
+              </div>
+            );
+          })}
+        </div>
       ) : null}
 
       {showLive ? (
