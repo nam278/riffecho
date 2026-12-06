@@ -92,8 +92,8 @@ describe('normalizeLookupText', () => {
   it('enforces the lookup length limits', () => {
     expect(isLookupTextValid('')).toBe(false);
     expect(isLookupTextValid('word')).toBe(true);
-    expect(isLookupTextValid('a'.repeat(80))).toBe(true);
-    expect(isLookupTextValid('a'.repeat(81))).toBe(false);
+    expect(isLookupTextValid('a'.repeat(500))).toBe(true);
+    expect(isLookupTextValid('a'.repeat(501))).toBe(false);
   });
 
   it('distinguishes words from phrases', () => {
@@ -221,6 +221,13 @@ describe('lookupDictionary', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it('rejects a selection over the cap before fetching', async () => {
+    await expect(lookupDictionary('a'.repeat(501))).rejects.toMatchObject({
+      code: 'too-long',
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it('treats a dictionary miss as an empty dictionary', async () => {
     fetchMock.mockResolvedValue(jsonResponse({ title: 'Not Found' }, 404));
 
@@ -259,8 +266,12 @@ describe('lookupText', () => {
   });
 
   it('combines dictionary details with the on-device gloss', async () => {
+    const dictionary = vi.fn(async () => DICTIONARY);
     const translate = vi.fn(async () => 'thử');
-    const result = await lookupText('  Try. ', options({ translate }));
+    const result = await lookupText(
+      '  Try. ',
+      options({ dictionary, translate }),
+    );
 
     expect(result).toEqual({
       text: 'Try',
@@ -271,25 +282,49 @@ describe('lookupText', () => {
       glossHint: null,
       aiFallback: false,
     });
+    expect(dictionary).toHaveBeenCalledWith('Try');
     expect(translate).toHaveBeenCalledWith('on-device', 'Try');
   });
 
   it('uses on-device for phrases without a dictionary call', async () => {
-    const dictionary = vi.fn(async (text: string) => ({
-      text,
-      phonetic: null,
-      definitions: [],
-    }));
+    const dictionary = vi.fn();
+    const translate = vi.fn(async () => 'thử');
     const result = await lookupText(
       'give it a try',
-      options({ dictionary }),
+      options({ dictionary, translate }),
     );
 
-    expect(result).toMatchObject({
+    expect(dictionary).not.toHaveBeenCalled();
+    expect(translate).toHaveBeenCalledWith('on-device', 'give it a try');
+    expect(result).toEqual({
       text: 'give it a try',
       translation: 'thử',
+      phonetic: null,
       definitions: [],
       glossSource: 'on-device',
+      glossHint: null,
+      aiFallback: false,
+    });
+  });
+
+  it('resolves a phrase through AI without the dictionary', async () => {
+    const dictionary = vi.fn();
+    const translate = vi.fn(async () => 'thử AI');
+    const result = await lookupText(
+      'give it a try',
+      options({
+        plan: { primary: 'ai', fallback: null, hint: null },
+        dictionary,
+        translate,
+      }),
+    );
+
+    expect(dictionary).not.toHaveBeenCalled();
+    expect(translate).toHaveBeenCalledWith('ai', 'give it a try');
+    expect(result).toMatchObject({
+      translation: 'thử AI',
+      definitions: [],
+      glossSource: 'ai',
     });
   });
 
@@ -496,13 +531,33 @@ describe('lookupText', () => {
     expect(noGlossDictionary).toHaveBeenCalledTimes(2);
   });
 
+  it('accepts a 500-character phrase and rejects 501', async () => {
+    const atLimit = `${'a'.repeat(496)} bcd`;
+    const overLimit = `${'a'.repeat(497)} bcd`;
+
+    expect(atLimit).toHaveLength(500);
+    expect(overLimit).toHaveLength(501);
+
+    await expect(
+      lookupText(atLimit, options({ translate: vi.fn(async () => 'thử') })),
+    ).resolves.toMatchObject({ translation: 'thử' });
+    await expect(lookupText(overLimit, options())).rejects.toMatchObject({
+      code: 'too-long',
+    });
+  });
+
   it('rejects an empty or too-long selection before fetching', async () => {
     await expect(lookupText('   ', options())).rejects.toMatchObject({
       code: 'empty',
     });
+
+    const dictionary = vi.fn();
+    const translate = vi.fn();
     await expect(
-      lookupText('a'.repeat(81), options()),
-    ).rejects.toMatchObject({ code: 'failed' });
+      lookupText('a'.repeat(501), options({ dictionary, translate })),
+    ).rejects.toMatchObject({ code: 'too-long' });
+    expect(dictionary).not.toHaveBeenCalled();
+    expect(translate).not.toHaveBeenCalled();
   });
 });
 
@@ -534,6 +589,9 @@ describe('lookup bridge messages', () => {
     ).toBe(false);
     expect(
       isLookupDictionaryResponse({ ok: false, error: 'rate-limit' }),
+    ).toBe(true);
+    expect(
+      isLookupDictionaryResponse({ ok: false, error: 'too-long' }),
     ).toBe(true);
     expect(isLookupDictionaryResponse({ ok: false, error: 'boom' })).toBe(
       false,

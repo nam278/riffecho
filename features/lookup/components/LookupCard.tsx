@@ -10,9 +10,9 @@ import {
   isSingleWord,
   normalizeLookupText,
   type LookupAnchor,
-  type LookupErrorCode,
 } from '@/lib/lookup';
 import {
+  lookupErrorCopy,
   lookupGlossFallbackCopy,
   lookupGlossHintCopy,
   lookupGlossSourceLabel,
@@ -33,14 +33,6 @@ const CARD_MARGIN = 8;
 const CARD_WIDTH = 320;
 const MIN_CARD_HEIGHT = 160;
 const DEPTH_OFFSET = 12;
-
-const ERROR_COPY: Record<LookupErrorCode, string> = {
-  empty: 'Chọn một từ hoặc cụm ngắn.',
-  'not-found': 'Không tìm thấy từ này.',
-  network: 'Không kết nối được từ điển.',
-  'rate-limit': 'Hết hạn mức tra từ. Thử lại sau.',
-  failed: 'Không tra được. Thử lại.',
-};
 
 function positionFor(
   anchor: LookupAnchor,
@@ -216,7 +208,7 @@ function LookupBody({
   if (card.status === 'error') {
     return (
       <div className="flex flex-col gap-2">
-        <p className="text-sm font-bold">{ERROR_COPY[card.error]}</p>
+        <p className="text-sm font-bold">{lookupErrorCopy(card.error)}</p>
         <Button
           className="self-start"
           onClick={onRetry}
@@ -311,7 +303,8 @@ function LookupBody({
       ) : null}
 
       <p className="text-[10px] font-bold text-muted-foreground">
-        Tra từ · dictionaryapi.dev · nghĩa VI:{' '}
+        {isSingleWord(result.text) ? 'Tra từ · dictionaryapi.dev' : 'Tra cụm'}
+        {' · nghĩa VI: '}
         {lookupGlossSourceLabel(result.glossSource)} · phát âm trên máy
       </p>
     </div>

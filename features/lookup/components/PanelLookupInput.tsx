@@ -81,8 +81,8 @@ export function PanelLookupInput({
 
   const placeholder = lookupEnabled
     ? btwEnabled
-      ? 'Tra từ… hoặc /btw để hỏi AI'
-      : 'Tra từ hoặc cụm…'
+      ? 'Tra từ, cụm hoặc câu ngắn… hoặc /btw để hỏi AI'
+      : 'Tra từ, cụm hoặc câu ngắn…'
     : 'Gõ /btw để hỏi AI…';
 
   return (

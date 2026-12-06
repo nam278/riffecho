@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  lookupErrorCopy,
   lookupGlossFallbackCopy,
   lookupGlossHintCopy,
   lookupGlossSourceLabel,
@@ -25,5 +26,11 @@ describe('lookup gloss copy', () => {
       'on-device',
     );
     expect(lookupGlossFallbackCopy('on-device-failed')).toBeNull();
+  });
+
+  it('tells the learner what to select for empty and over-limit input', () => {
+    expect(lookupErrorCopy('empty')).toContain('từ, cụm hoặc câu ngắn');
+    expect(lookupErrorCopy('too-long')).toContain('từ, cụm hoặc câu ngắn');
+    expect(lookupErrorCopy('too-long')).toContain('500');
   });
 });

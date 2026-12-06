@@ -1,6 +1,29 @@
-/** Vietnamese copy for the lookup card's gloss source and fallback hints. */
+/** Vietnamese copy for the lookup card's errors, gloss source and hints. */
 
-import type { LookupGlossHint, LookupGlossSource } from '@/lib/lookup';
+import {
+  MAX_LOOKUP_LENGTH,
+  type LookupErrorCode,
+  type LookupGlossHint,
+  type LookupGlossSource,
+} from '@/lib/lookup';
+
+/** Card error copy; the length cap comes from the shared lookup constant. */
+export function lookupErrorCopy(code: LookupErrorCode): string {
+  switch (code) {
+    case 'empty':
+      return 'Chọn một từ, cụm hoặc câu ngắn.';
+    case 'too-long':
+      return `Lựa chọn quá dài. Chọn một từ, cụm hoặc câu ngắn (tối đa ${MAX_LOOKUP_LENGTH} ký tự).`;
+    case 'not-found':
+      return 'Không tìm thấy từ này.';
+    case 'network':
+      return 'Không kết nối được từ điển.';
+    case 'rate-limit':
+      return 'Hết hạn mức tra từ. Thử lại sau.';
+    default:
+      return 'Không tra được. Thử lại.';
+  }
+}
 
 export function lookupGlossSourceLabel(source: LookupGlossSource): string {
   switch (source) {

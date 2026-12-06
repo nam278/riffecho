@@ -11,7 +11,7 @@
 
 import type { TranslationSource } from './translation';
 
-export const MAX_LOOKUP_LENGTH = 80;
+export const MAX_LOOKUP_LENGTH = 500;
 
 const DICTIONARY_ENDPOINT = 'https://api.dictionaryapi.dev/api/v2/entries/en';
 const REQUEST_TIMEOUT_MS = 8_000;
@@ -92,6 +92,7 @@ export type LookupDictionary = {
 
 export type LookupErrorCode =
   | 'empty'
+  | 'too-long'
   | 'not-found'
   | 'network'
   | 'rate-limit'
@@ -183,6 +184,7 @@ export type LookupAiGlossResponse =
 
 const LOOKUP_ERROR_CODES = new Set<LookupErrorCode>([
   'empty',
+  'too-long',
   'not-found',
   'network',
   'rate-limit',
@@ -462,6 +464,10 @@ function flattenDefinitions(entry: DictionaryEntry): LookupDefinition[] {
   return entry.meanings.flatMap((meaning) => meaning.definitions).slice(0, 6);
 }
 
+function emptyDictionary(text: string): LookupDictionary {
+  return { text, phonetic: null, definitions: [] };
+}
+
 /**
  * Fetch English definitions only. Phrases and dictionary misses return an empty
  * dictionary instead of throwing so the gloss (or its actionable hint) can
@@ -475,7 +481,7 @@ export async function lookupDictionary(raw: string): Promise<LookupDictionary> {
     throw new LookupError('empty');
   }
   if (!isLookupTextValid(text)) {
-    throw new LookupError('failed', 'too-long');
+    throw new LookupError('too-long');
   }
 
   const cached = dictionaryCache.get(text);
@@ -484,11 +490,7 @@ export async function lookupDictionary(raw: string): Promise<LookupDictionary> {
   }
 
   if (!isSingleWord(text)) {
-    const dictionary: LookupDictionary = {
-      text,
-      phonetic: null,
-      definitions: [],
-    };
+    const dictionary = emptyDictionary(text);
     dictionaryCache.set(text, { at: Date.now(), dictionary });
     return dictionary;
   }
@@ -621,7 +623,7 @@ export async function lookupText(
     throw new LookupError('empty');
   }
   if (!isLookupTextValid(text)) {
-    throw new LookupError('failed', 'too-long');
+    throw new LookupError('too-long');
   }
 
   const cacheKey = [
@@ -636,12 +638,20 @@ export async function lookupText(
     return cached.result;
   }
 
-  const dictionaryPort = options.dictionary ?? lookupDictionary;
+  // The English dictionary is single-word only; phrases resolve the gloss
+  // alone, so no dictionary request (network or background relay) is made.
+  const dictionaryPromise = isSingleWord(text)
+    ? (options.dictionary ?? lookupDictionary)(text).then(
+        (dictionary) => ({ ok: true as const, dictionary }),
+        (error: unknown) => ({ ok: false as const, error }),
+      )
+    : Promise.resolve({
+        ok: true as const,
+        dictionary: emptyDictionary(text),
+      });
+
   const [dictionaryOutcome, gloss] = await Promise.all([
-    dictionaryPort(text).then(
-      (dictionary) => ({ ok: true as const, dictionary }),
-      (error: unknown) => ({ ok: false as const, error }),
-    ),
+    dictionaryPromise,
     resolveGloss(text, options.plan, options.translate),
   ]);
 
@@ -653,7 +663,7 @@ export async function lookupText(
 
   const dictionary = dictionaryOutcome.ok
     ? dictionaryOutcome.dictionary
-    : { text, phonetic: null, definitions: [] };
+    : emptyDictionary(text);
 
   const result: LookupResult = {
     text,
