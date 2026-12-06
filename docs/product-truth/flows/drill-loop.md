@@ -105,7 +105,7 @@ Bật **Bản dịch** và chọn **Nguồn dịch** (`Tự động` / `On-devic
 
 #### 1.4.1. Cấu hình AI (BYOK)
 
-**Cài đặt → AI** có provider (OpenCode Go, Google Gemini, Tự cấu hình), API key (masked; lưu/xoá), model kèm giá input/output, effort theo model, usage Go và disclosure. Key lưu riêng ở `ai:key:<providerId>` trong `chrome.storage.local`, không sync, không log; storage đặt `TRUSTED_CONTEXTS` để content script không đọc key. Catalog lỗi/rỗng vẫn cho nhập model ID thủ công; catalog/usage timeout 15s. Mặc định `deepseek-v4.1-flash`, effort `low` khi model hỗ trợ; Gemini dùng catalog tĩnh `gemini-3.8-flash` / `gemini-4-hydrogen` / `gemini-3.5-flash-lite`, không có usage card.
+**Cài đặt → AI** có provider (Google Gemini mặc định, OpenCode Go, Tự cấu hình), API key (masked; lưu/xoá), model kèm giá input/output, effort theo model, usage Go và disclosure. Key lưu riêng ở `ai:key:<providerId>` trong `chrome.storage.local`, không sync, không log; storage đặt `TRUSTED_CONTEXTS` để content script không đọc key. Catalog lỗi/rỗng vẫn cho nhập model ID thủ công; catalog/usage timeout 15s. Mặc định provider **Gemini**, model `gemini-3.5-flash-lite`, effort `low`; OpenCode vẫn mặc định `deepseek-v4.1-flash`. Gemini dùng catalog tĩnh `gemini-3.5-flash-lite` / `gemini-3.8-flash` / `gemini-4-hydrogen`, không có usage card.
 
 - Chưa có key → không gọi API; thanh dịch/hint mở **Cài đặt → AI**.
 - Key sai/hết hạn mức/rate limit → copy riêng + **Thử lại**; không tự fallback.
