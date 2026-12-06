@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest';
 
 import {
   AI_PROVIDERS,
+  DEFAULT_AI_PROVIDER_ID,
+  GEMINI_DEFAULT_MODEL_ID,
   GEMINI_PROVIDER,
   MANUAL_AI_PROVIDER,
+  OPENCODE_DEFAULT_MODEL_ID,
   OPENCODE_GO_PROVIDER,
   manualAiModel,
   manualAiRequestConfig,
@@ -11,18 +14,20 @@ import {
 } from '@/lib/ai';
 
 describe('resolveAiProvider', () => {
-  it('lists Gemini beside OpenCode Go and the manual provider', () => {
+  it('lists Gemini first as the default provider', () => {
     expect(AI_PROVIDERS.map((provider) => provider.id)).toEqual([
-      'opencode-go',
       'gemini',
+      'opencode-go',
       'manual',
     ]);
+    expect(DEFAULT_AI_PROVIDER_ID).toBe('gemini');
   });
 
   it('exposes Gemini through the OpenAI-compatible surface with a curated catalog', () => {
     expect(GEMINI_PROVIDER).toMatchObject({
       id: 'gemini',
       label: 'Google Gemini',
+      defaultModelId: GEMINI_DEFAULT_MODEL_ID,
       chatBaseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
       modelsUrl:
         'https://generativelanguage.googleapis.com/v1beta/openai/models',
@@ -31,9 +36,9 @@ describe('resolveAiProvider', () => {
     expect(GEMINI_PROVIDER.usageUrl).toBeUndefined();
     expect(GEMINI_PROVIDER.sessionHeader).toBeUndefined();
     expect(GEMINI_PROVIDER.staticModels?.map((model) => model.id)).toEqual([
+      'gemini-3.5-flash-lite',
       'gemini-3.8-flash',
       'gemini-4-hydrogen',
-      'gemini-3.5-flash-lite',
     ]);
     expect(
       GEMINI_PROVIDER.staticModels?.every(
@@ -41,6 +46,13 @@ describe('resolveAiProvider', () => {
           model.efforts.includes('low') && !model.efforts.includes('none'),
       ),
     ).toBe(true);
+  });
+
+  it('keeps DeepSeek as the OpenCode catalog default', () => {
+    expect(OPENCODE_GO_PROVIDER.defaultModelId).toBe(
+      OPENCODE_DEFAULT_MODEL_ID,
+    );
+    expect(OPENCODE_DEFAULT_MODEL_ID).toBe('deepseek-v4.1-flash');
   });
 
   it('resolves the Gemini preset from settings', () => {
@@ -69,9 +81,9 @@ describe('resolveAiProvider', () => {
     expect(resolveAiProvider({ aiProvider: 'manual' }).chatBaseUrl).toBe('');
   });
 
-  it('falls back to OpenCode Go for a stale provider id', () => {
+  it('falls back to Gemini for a stale provider id', () => {
     expect(resolveAiProvider({ aiProvider: 'retired' }).id).toBe(
-      OPENCODE_GO_PROVIDER.id,
+      GEMINI_PROVIDER.id,
     );
   });
 

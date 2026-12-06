@@ -30,10 +30,12 @@ export function resolveAiSelection(input: {
   models: readonly AiModel[];
   modelId: string;
   effort: string;
+  /** Provider catalog default when no model is saved. */
+  defaultModelId?: string;
 }): AiSelection {
   const modelId = input.modelId.trim();
+  const fallback = pickDefaultModel(input.models, input.defaultModelId);
   if (modelId.length === 0) {
-    const fallback = pickDefaultModel(input.models);
     return {
       modelId: fallback?.id ?? '',
       effort: pickEffortFor(fallback, input.effort),
@@ -42,6 +44,15 @@ export function resolveAiSelection(input: {
 
   const model =
     input.models.find((candidate) => candidate.id === modelId) ?? null;
+  // A non-empty catalog is authoritative. A saved id it does not list is
+  // stale (for example a model from the previous provider); only an empty
+  // catalog keeps a hand-typed model id.
+  if (model === null && input.models.length > 0) {
+    return {
+      modelId: fallback?.id ?? '',
+      effort: pickEffortFor(fallback, input.effort),
+    };
+  }
   return { modelId, effort: pickEffortFor(model, input.effort) };
 }
 

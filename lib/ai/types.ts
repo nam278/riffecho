@@ -19,6 +19,8 @@ export type AiStaticModel = {
 export type AiProvider = {
   id: string;
   label: string;
+  /** Catalog model selected when settings carry no model id. */
+  defaultModelId?: string;
   /** Public model catalog endpoint; does not need the API key. */
   modelsUrl: string;
   /** Fallback chat base URL when a model does not publish its own. */

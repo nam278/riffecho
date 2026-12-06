@@ -12,6 +12,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import {
   createAiSessionId,
+  DEFAULT_AI_PROVIDER_ID,
+  getAiProvider,
   listModels,
   MANUAL_AI_PROVIDER,
   manualAiRequestConfig,
@@ -71,13 +73,14 @@ function settingsSignature(value: unknown): string | null {
   ].join('|');
 }
 
+const DEFAULT_PROVIDER =
+  getAiProvider(DEFAULT_AI_PROVIDER_ID) ?? OPENCODE_GO_PROVIDER;
+
 export function useAiConfig({ enabled }: { enabled: boolean }): AiConfig {
   const modelsRef = useRef<AiModel[]>([]);
   const catalogRef = useRef<Promise<void> | null>(null);
   const [sessionId] = useState(createAiSessionId);
-  const [providerLabel, setProviderLabel] = useState(
-    OPENCODE_GO_PROVIDER.label,
-  );
+  const [providerLabel, setProviderLabel] = useState(DEFAULT_PROVIDER.label);
   const [revision, setRevision] = useState(0);
 
   useEffect(() => {
@@ -95,7 +98,7 @@ export function useAiConfig({ enabled }: { enabled: boolean }): AiConfig {
     );
 
     const load = (async () => {
-      let provider = OPENCODE_GO_PROVIDER;
+      let provider = DEFAULT_PROVIDER;
       try {
         const index = await getRiffStorage().getIndex();
         provider = resolveAiProvider(index.settings);

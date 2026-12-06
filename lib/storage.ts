@@ -146,7 +146,7 @@ export type Settings = {
   preferVietnameseCaptions: boolean;
   /** v1.21: `auto` tries AI after YouTube and before on-device. */
   preferAiOverOnDevice: boolean;
-  /** Shared AI provider id; OpenCode Go is the first preset. */
+  /** Shared AI provider id; Gemini is the default preset. */
   aiProvider: string;
   /** Selected AI model id for the provider catalog. */
   aiModel: string;
@@ -513,7 +513,7 @@ const settingsSchema = z
     preferVietnameseCaptions: z.boolean().default(true),
     // Optional so indexes written before v1.21 keep AI out of auto.
     preferAiOverOnDevice: z.boolean().default(false),
-    // Optional so indexes written before the AI adapter default to Go.
+    // Optional so indexes written before the AI adapter default to Gemini.
     aiProvider: z.string().min(1).default(DEFAULT_AI_PROVIDER_ID),
     aiModel: z.string().default(DEFAULT_AI_MODEL_ID),
     aiEffort: z.string().default(DEFAULT_AI_EFFORT),

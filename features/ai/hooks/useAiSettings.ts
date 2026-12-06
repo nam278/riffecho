@@ -20,7 +20,6 @@ import {
   MANUAL_AI_PROVIDER,
   manualAiModel,
   normalizeManualBaseUrl,
-  OPENCODE_GO_PROVIDER,
   resolveAiProvider,
   type AiFailureKind,
   type AiModel,
@@ -223,7 +222,12 @@ export function useAiSettings(): AiSettingsController {
     if (!settingsLoaded || modelsStatus !== 'ready' || isManual) {
       return;
     }
-    const next = resolveAiSelection({ models, modelId, effort });
+    const next = resolveAiSelection({
+      models,
+      modelId,
+      effort,
+      defaultModelId: provider.defaultModelId,
+    });
     if (next.modelId !== modelId) {
       setModelId(next.modelId);
       persist({ aiModel: next.modelId });
@@ -232,7 +236,15 @@ export function useAiSettings(): AiSettingsController {
       setEffort(next.effort);
       persist({ aiEffort: next.effort });
     }
-  }, [effort, isManual, modelId, models, modelsStatus, settingsLoaded]);
+  }, [
+    effort,
+    isManual,
+    modelId,
+    models,
+    modelsStatus,
+    provider.defaultModelId,
+    settingsLoaded,
+  ]);
 
   const refreshUsage = useCallback(() => {
     if (

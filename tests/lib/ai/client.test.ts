@@ -247,13 +247,13 @@ describe('Gemini static catalog', () => {
 
     expect(fetchMock).not.toHaveBeenCalled();
     expect(models.map((entry) => entry.id)).toEqual([
+      'gemini-3.5-flash-lite',
       'gemini-3.8-flash',
       'gemini-4-hydrogen',
-      'gemini-3.5-flash-lite',
     ]);
     expect(models[0]).toEqual({
-      id: 'gemini-3.8-flash',
-      name: 'Gemini 3.8 Flash',
+      id: 'gemini-3.5-flash-lite',
+      name: 'Gemini 3.5 Flash-Lite',
       providerId: 'gemini',
       efforts: ['low', 'medium', 'high'],
       baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
@@ -265,14 +265,21 @@ describe('Gemini static catalog', () => {
   it('falls back to the first curated model when no model is saved', async () => {
     const models = await listModels(GEMINI_PROVIDER, vi.fn<AiFetch>());
     expect(resolveAiModel(GEMINI_PROVIDER, models, '  ')?.id).toBe(
-      'gemini-3.8-flash',
+      'gemini-3.5-flash-lite',
     );
   });
 
   it('uses the curated default even before the static catalog loads', () => {
     expect(resolveAiModel(GEMINI_PROVIDER, [], '')?.id).toBe(
-      'gemini-3.8-flash',
+      'gemini-3.5-flash-lite',
     );
+  });
+
+  it('rejects a model from another provider instead of sending it to Gemini', async () => {
+    const models = await listModels(GEMINI_PROVIDER, vi.fn<AiFetch>());
+    expect(
+      resolveAiModel(GEMINI_PROVIDER, models, 'deepseek-v4.1-flash')?.id,
+    ).toBe('gemini-3.5-flash-lite');
   });
 
   it('builds chat requests against the OpenAI-compatible Gemini base URL', () => {

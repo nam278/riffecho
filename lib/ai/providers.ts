@@ -2,14 +2,19 @@
  * Provider presets for the shared AI adapter (issue #32).
  *
  * Adding a provider is data, not a new client: fill in its catalog, chat base
- * URL and optional usage endpoint. OpenCode Go is the first preset; Console,
- * Codex, OpenAI or a local server can follow without touching consumers.
+ * URL and optional usage endpoint. Google Gemini is the default preset;
+ * OpenCode Go and a learner-configured endpoint remain available.
  */
 
 import type { AiModel, AiProvider, AiStaticModel } from './types';
 
-export const DEFAULT_AI_MODEL_ID = 'deepseek-v4.1-flash';
+/** Default provider/model for a new profile. */
+export const GEMINI_DEFAULT_MODEL_ID = 'gemini-3.5-flash-lite';
+export const DEFAULT_AI_MODEL_ID = GEMINI_DEFAULT_MODEL_ID;
 export const DEFAULT_AI_EFFORT = 'low';
+
+/** OpenCode's cheap/fast catalog default, kept when that preset is selected. */
+export const OPENCODE_DEFAULT_MODEL_ID = 'deepseek-v4.1-flash';
 
 /** Gemini's OpenAI-compatible surface (chat + audio input). */
 export const GEMINI_CHAT_BASE_URL =
@@ -25,6 +30,11 @@ export const GEMINI_MODELS_URL = `${GEMINI_CHAT_BASE_URL}/models`;
  */
 const GEMINI_STATIC_MODELS: readonly AiStaticModel[] = [
   {
+    id: GEMINI_DEFAULT_MODEL_ID,
+    name: 'Gemini 3.5 Flash-Lite',
+    efforts: ['low', 'medium', 'high'],
+  },
+  {
     id: 'gemini-3.8-flash',
     name: 'Gemini 3.8 Flash',
     efforts: ['low', 'medium', 'high'],
@@ -32,11 +42,6 @@ const GEMINI_STATIC_MODELS: readonly AiStaticModel[] = [
   {
     id: 'gemini-4-hydrogen',
     name: 'Gemini 4 Hydrogen',
-    efforts: ['low', 'medium', 'high'],
-  },
-  {
-    id: 'gemini-3.5-flash-lite',
-    name: 'Gemini 3.5 Flash-Lite',
     efforts: ['low', 'medium', 'high'],
   },
 ];
@@ -50,6 +55,7 @@ const GEMINI_STATIC_MODELS: readonly AiStaticModel[] = [
 export const GEMINI_PROVIDER: AiProvider = {
   id: 'gemini',
   label: 'Google Gemini',
+  defaultModelId: GEMINI_DEFAULT_MODEL_ID,
   modelsUrl: GEMINI_MODELS_URL,
   chatBaseUrl: GEMINI_CHAT_BASE_URL,
   requiresKey: true,
@@ -60,6 +66,7 @@ export const GEMINI_PROVIDER: AiProvider = {
 export const OPENCODE_GO_PROVIDER: AiProvider = {
   id: 'opencode-go',
   label: 'OpenCode Go',
+  defaultModelId: OPENCODE_DEFAULT_MODEL_ID,
   modelsUrl: 'https://opencode.ai/inference/go/v1/models',
   chatBaseUrl: 'https://opencode.ai/inference/go/openai/v1',
   usageUrl: 'https://opencode.ai/inference/go/v1/usage',
@@ -87,12 +94,13 @@ export const MANUAL_AI_PROVIDER: AiProvider = {
 };
 
 export const AI_PROVIDERS: readonly AiProvider[] = [
-  OPENCODE_GO_PROVIDER,
   GEMINI_PROVIDER,
+  OPENCODE_GO_PROVIDER,
   MANUAL_AI_PROVIDER,
 ];
 
-export const DEFAULT_AI_PROVIDER_ID = OPENCODE_GO_PROVIDER.id;
+/** Gemini is the default provider for a new profile. */
+export const DEFAULT_AI_PROVIDER_ID = GEMINI_PROVIDER.id;
 
 export function getAiProvider(providerId: string): AiProvider | null {
   return AI_PROVIDERS.find((provider) => provider.id === providerId) ?? null;
@@ -105,7 +113,8 @@ export type AiProviderSettings = {
 
 /**
  * Resolve the stored provider id, injecting the manual base URL. Unknown ids
- * keep falling back to OpenCode Go so a stale profile still has a provider.
+ * fall back to the default Gemini preset so a stale profile still has a
+ * provider.
  */
 export function resolveAiProvider(settings: AiProviderSettings): AiProvider {
   if (settings.aiProvider === MANUAL_AI_PROVIDER.id) {
@@ -114,20 +123,19 @@ export function resolveAiProvider(settings: AiProviderSettings): AiProvider {
       chatBaseUrl: settings.aiManualBaseUrl?.trim() ?? '',
     };
   }
-  return getAiProvider(settings.aiProvider) ?? OPENCODE_GO_PROVIDER;
+  return getAiProvider(settings.aiProvider) ?? GEMINI_PROVIDER;
 }
 
 /**
- * Prefer the known cheap/fast default when the catalog still has it; otherwise
- * keep the provider's first chat model so the UI always has a usable value.
+ * Prefer the provider's known cheap/fast default when the catalog still has it;
+ * otherwise keep its first chat model so the UI always has a usable value.
  */
 export function pickDefaultModel(
   models: readonly AiModel[],
+  defaultModelId: string = DEFAULT_AI_MODEL_ID,
 ): AiModel | null {
   return (
-    models.find((model) => model.id === DEFAULT_AI_MODEL_ID) ??
-    models[0] ??
-    null
+    models.find((model) => model.id === defaultModelId) ?? models[0] ?? null
   );
 }
 
@@ -197,12 +205,12 @@ export function manualAiRequestConfig(
 }
 
 /**
- * Resolve the stored model id against the live catalog, keeping a manual model
- * usable when the catalog is unavailable.
+ * Resolve the stored model id against the provider catalog, keeping a manual
+ * model usable when the catalog is unavailable.
  *
- * An empty saved id follows the catalog default (DeepSeek when present,
- * otherwise the first model) instead of forcing DeepSeek onto a provider whose
- * catalog does not contain it — important for Gemini.
+ * An empty saved id follows the provider default. A static catalog is
+ * authoritative: an id it does not list (for example a model saved under a
+ * different provider) falls back instead of being sent to the wrong host.
  */
 export function resolveAiModel(
   provider: AiProvider,
@@ -214,17 +222,19 @@ export function resolveAiModel(
   if (catalogModel !== undefined) {
     return catalogModel;
   }
-  const typedModel = manualAiModel(provider, id);
-  if (typedModel !== null) {
-    return typedModel;
+  if (provider.staticModels === undefined) {
+    const typedModel = manualAiModel(provider, id);
+    if (typedModel !== null) {
+      return typedModel;
+    }
   }
+  const fallback = pickDefaultModel(
+    models,
+    provider.defaultModelId ?? DEFAULT_AI_MODEL_ID,
+  );
   return (
-    models.find((candidate) => candidate.id === DEFAULT_AI_MODEL_ID) ??
-    models[0] ??
-    manualAiModel(
-      provider,
-      provider.staticModels?.[0]?.id ?? DEFAULT_AI_MODEL_ID,
-    )
+    fallback ??
+    manualAiModel(provider, provider.defaultModelId ?? DEFAULT_AI_MODEL_ID)
   );
 }
 

@@ -76,14 +76,35 @@ describe('resolveAiSelection', () => {
     ).toEqual({ modelId: 'plain-model', effort: '' });
   });
 
-  it('keeps a manual model ID but sends no effort', () => {
+  it('keeps a manual model ID when the catalog is empty', () => {
     expect(
       resolveAiSelection({
-        models: MODELS,
+        models: [],
         modelId: '  custom-model  ',
         effort: 'low',
       }),
     ).toEqual({ modelId: 'custom-model', effort: '' });
+  });
+
+  it('drops a stale model when the catalog no longer lists it', () => {
+    expect(
+      resolveAiSelection({
+        models: MODELS,
+        modelId: 'custom-model',
+        effort: 'low',
+      }),
+    ).toEqual({ modelId: 'deepseek-v4.1-flash', effort: 'low' });
+  });
+
+  it('uses the provider default model when one is supplied', () => {
+    expect(
+      resolveAiSelection({
+        models: MODELS,
+        modelId: '',
+        effort: '',
+        defaultModelId: 'deepseek-v4-pro',
+      }),
+    ).toEqual({ modelId: 'deepseek-v4-pro', effort: 'high' });
   });
 
   it('falls back to the first catalog model when the default is missing', () => {

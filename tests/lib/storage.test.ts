@@ -733,8 +733,8 @@ describe('index migration', () => {
     const storage = createRiffStorage(area);
     const index = await storage.getIndex();
 
-    expect(index.settings.aiProvider).toBe('opencode-go');
-    expect(index.settings.aiModel).toBe('deepseek-v4.1-flash');
+    expect(index.settings.aiProvider).toBe('gemini');
+    expect(index.settings.aiModel).toBe('gemini-3.5-flash-lite');
     expect(index.settings.aiEffort).toBe('low');
     expect(index.settings).toEqual({ ...DEFAULT_SETTINGS, uiLang: 'en' });
   });
