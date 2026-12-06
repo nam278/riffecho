@@ -214,8 +214,8 @@
         </li>
         <li>
           your own AI credentials, if you add them, in the extension's trusted
-          local storage: the OpenCode Go API key and, for a custom
-          OpenAI-compatible endpoint, its Base URL and optional API key;
+          local storage: the OpenCode Go or Google Gemini API key and, for a
+          custom OpenAI-compatible endpoint, its Base URL and optional API key;
         </li>
         <li>
           AI translation cache (up to 30 days, capped at 50 videos and 2,000
@@ -262,9 +262,11 @@
           sentence as context; in the panel and page subtitle, up to 3 upcoming
           sentences are translated ahead of time in one batch. The provider is
           either OpenCode Go
-          (<code>opencode.ai</code>) with your key, or a custom
-          OpenAI-compatible endpoint you save in Settings (Base URL + Model ID,
-          API key optional), reachable only after you grant that origin.
+          (<code>opencode.ai</code>) with your key, Google Gemini
+          (<code>generativelanguage.googleapis.com</code>) with your AI Studio
+          key, or a custom OpenAI-compatible endpoint you save in Settings
+          (Base URL + Model ID, API key optional), reachable only after you
+          grant that origin.
           Credentials are stored locally and sent only to the provider you
           configured; they are not sent to RiffEcho. AI translations are cached
           locally per video.
@@ -273,10 +275,10 @@
           <strong><code>/btw</code> chat (optional).</strong> In the panel, when
           enabled and configured, your question, the context you choose (current
           sentence or full transcript, truncated), and an optional custom system
-          prompt are sent to the configured AI provider (OpenCode Go or your
-          custom endpoint). The popup variant sends only your question and its
-          popup conversation history, with no video context and the fixed
-          quick-chat prompt. Panel conversations stay in panel memory; popup
+          prompt are sent to the configured AI provider (OpenCode Go, Google
+          Gemini or your custom endpoint). The popup variant sends only your
+          question and its popup conversation history, with no video context and
+          the fixed quick-chat prompt. Panel conversations stay in panel memory; popup
           conversations stay in popup memory and are aborted when the popup
           closes. Neither is stored.
         </li>
@@ -326,7 +328,12 @@
         </li>
         <li>
           <strong><code>opencode.ai</code></strong> — AI translation, lookup
-          gloss and <code>/btw</code> (panel or popup) with your own key.
+          gloss and <code>/btw</code> (panel or popup) with your own OpenCode Go
+          key.
+        </li>
+        <li>
+          <strong><code>generativelanguage.googleapis.com</code></strong> — the
+          same optional AI features with your own Google Gemini (AI Studio) key.
         </li>
         <li>
           <strong>Custom OpenAI-compatible endpoint (optional)</strong> —
@@ -353,8 +360,8 @@
         YouTube (Google), <code>dictionaryapi.dev</code>, and your configured AI
         provider have their own privacy policies. RiffEcho does not control them. If
         you use AI features, your text and credentials are processed by that
-        provider (OpenCode Go under your account, or the endpoint you chose) to
-        return the result you requested.
+        provider (OpenCode Go or Google Gemini under your account, or the
+        endpoint you chose) to return the result you requested.
       </p>
 
       <h2>Children</h2>
@@ -393,8 +400,8 @@
         video đã lưu, progress, cache, API key) nằm trên máy. RiffEcho chỉ gửi text
         ra ngoài khi bạn chủ động dùng: tra từ (<code>dictionaryapi.dev</code>;
         nghĩa VI chạy on-device hoặc qua AI khi bật), dịch AI hoặc
-        <code>/btw</code> (OpenCode Go bằng key của bạn, hoặc endpoint
-        OpenAI-compatible bạn tự cấu hình và cấp quyền). Chat <code>/btw</code>
+        <code>/btw</code> (OpenCode Go hoặc Google Gemini bằng key của bạn, hoặc
+        endpoint OpenAI-compatible bạn tự cấu hình và cấp quyền). Chat <code>/btw</code>
         trong panel giữ trong bộ nhớ panel; bản trong popup chỉ gửi câu hỏi +
         lịch sử chat, không kèm bối cảnh video, giữ trong bộ nhớ popup và dừng
         khi đóng popup. Không analytics, không quảng cáo, không bán dữ liệu. Tra

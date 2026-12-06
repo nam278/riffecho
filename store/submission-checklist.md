@@ -1,4 +1,4 @@
-# Chrome Web Store submission checklist — RiffEcho 1.28.0
+# Chrome Web Store submission checklist — RiffEcho 1.29.0
 
 The developer account already exists. The `store/` package is merged to `main`,
 and the privacy-policy URL is live.
@@ -16,14 +16,14 @@ pnpm zip
 node -e "console.log(require('./.output/chrome-mv3/manifest.json').version)"
 ```
 
-Expected: typecheck passes, **935 tests / 48 files** pass, build succeeds,
-manifest `1.28.0`, and `.output/riff-1.28.0-chrome.zip` exists. Do not upload a
+Expected: typecheck passes, **942 tests / 48 files** pass, build succeeds,
+manifest `1.29.0`, and `.output/riff-1.29.0-chrome.zip` exists. Do not upload a
 zip built from a dirty tree.
 
 ## 1. Create the store item
 
 1. Open <https://chrome.google.com/webstore/devconsole>.
-2. **New item** → upload `.output/riff-1.28.0-chrome.zip`.
+2. **New item** → upload `.output/riff-1.29.0-chrome.zip`.
 3. Copy the **item ID** from the dashboard; keep the tab open.
 4. If prompted, accept the developer agreement and complete any account/2FA
    checks (already done).
@@ -66,8 +66,9 @@ Markdown tables into the 1,000-character dashboard fields.
 - **Single purpose:** practising English with YouTube videos (repeat-after,
   watch, dictation, bilingual subtitles, lookup and quick AI chat).
 - **Permission justifications:** `storage`, `sidePanel`, YouTube,
-  `dictionaryapi.dev`, `opencode.ai`, and the `<all_urls>` content script.
-  Explain that page-wide lookup is opt-out and only reads selected text.
+  `dictionaryapi.dev`, `opencode.ai`, `generativelanguage.googleapis.com`, and
+  the `<all_urls>` content script. Explain that page-wide lookup is opt-out and
+  only reads selected text.
 - **Data usage:** check **Authentication information**, **Personal
   communications**, **User activity**, and **Website content**. Do not check
   PII, health, financial, location, or web history.
@@ -103,8 +104,9 @@ Markdown tables into the 1,000-character dashboard fields.
 4. The popup has the same four tabs; its lookup field works without a video.
    `/btw` quick chat is optional and needs a configured provider.
 5. AI translation and `/btw` (panel or popup) need a configured provider (a
-   reviewer-supplied OpenCode Go key, or any OpenAI-compatible endpoint with
-   Base URL + Model ID); plan them as optional, not required for the core test.
+   reviewer-supplied OpenCode Go or Google Gemini key, or any OpenAI-compatible
+   endpoint with Base URL + Model ID); plan them as optional, not required for
+   the core test.
 6. No account, login, payment or invite code.
 
 ## 6. Privacy policy URL (live)

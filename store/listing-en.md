@@ -41,7 +41,7 @@ Local-first and free
 • No RiffEcho account, no RiffEcho server, no analytics and no ads.
 • Settings, saved videos, progress and transcripts stay in Chrome local storage.
 • The in-page panel is RiffEcho's cross-origin extension iframe on youtube.com; the page cannot read the panel or its storage.
-• Only three outbound text paths, all opt-in: word lookup (dictionaryapi.dev; the VI gloss runs on-device or through AI when you choose it), AI translation and /btw. AI uses your own OpenCode Go key or an OpenAI-compatible endpoint you configure; the key stays on your device, unsynced and unlogged.
+• Only three outbound text paths, all opt-in: word lookup (dictionaryapi.dev; the VI gloss runs on-device or through AI when you choose it), AI translation and /btw. AI uses your own OpenCode Go key, Google Gemini key or an OpenAI-compatible endpoint you configure; the key stays on your device, unsynced and unlogged.
 
 RiffEcho is free, open source (MIT), and works in Chrome 114+ on youtube.com. It needs a video with English captions; videos without captions can still be practised manually with A/B points.
 ```

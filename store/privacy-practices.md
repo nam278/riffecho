@@ -2,7 +2,7 @@
 
 Use these answers in **Developer Dashboard → Privacy practices**. Paste the text
 inside each block as **plain text**; do not paste Markdown tables into the
-1,000-character fields. They match `store/privacy-policy.md` and the 1.28.0
+1,000-character fields. They match `store/privacy-policy.md` and the 1.29.0
 manifest/code.
 
 ## Single purpose
@@ -27,16 +27,18 @@ RiffEcho's full learning UI runs in Chrome's side panel or, on a YouTube watch p
 
 ### Host permission justification
 
-Paste this as plain text. It is **956/1,000 characters**.
+Paste this as plain text. It is **909/1,000 characters**.
 
 ```text
 youtube.com — reads the current video's captions, player state and metadata to build riffs and the read-only subtitle strip; hosts the optional in-page panel (RiffEcho's own sidepanel.html iframe); supports page-wide lookup on YouTube.
 
-dictionaryapi.dev — fetches English definitions and phonetics only for text the learner explicitly looks up. No request unless lookup runs.
+dictionaryapi.dev — fetches English definitions and phonetics only for text the learner explicitly looks up.
 
-opencode.ai — optional AI translation, lookup gloss and /btw chat with the learner's OpenCode Go key. No user text or key is sent until the learner enables the feature and sends a request.
+opencode.ai — optional AI translation, lookup gloss and /btw chat with the learner's OpenCode Go key.
 
-optional_host_permissions (https://*/*, localhost, 127.0.0.1) — only for a custom OpenAI-compatible endpoint. RiffEcho requests the saved endpoint's origin when the learner presses "Lưu endpoint"; no other origin is requested.
+generativelanguage.googleapis.com — the same optional AI features with the learner's Google Gemini (AI Studio) key.
+
+optional_host_permissions (https://*/*, localhost, 127.0.0.1) — only for a custom OpenAI-compatible endpoint. RiffEcho requests that origin when the learner presses "Lưu endpoint".
 
 Content script on <all_urls> — page-wide lookup only reacts to a text selection while the feature is enabled; it does not read or change page content otherwise.
 ```
@@ -60,7 +62,7 @@ categories:
 ### Authentication information — Yes
 
 ```text
-Optional OpenCode Go API key and optional key for a custom OpenAI-compatible endpoint. Stored locally, sent only to the configured provider origin, never logged or sent to RiffEcho.
+Optional OpenCode Go or Google Gemini API key and optional key for a custom OpenAI-compatible endpoint. Stored locally, sent only to the configured provider origin, never logged or sent to RiffEcho.
 ```
 
 ### Personal communications — Yes
@@ -105,9 +107,9 @@ data except for support the learner asks for or security/legal compliance.
 
 Data reaches third parties only to provide the feature the learner requested:
 YouTube (captions/player), `dictionaryapi.dev` (definitions), and the configured
-AI provider (OpenCode Go, or the custom OpenAI-compatible endpoint the learner
-saved) for optional AI translation, lookup gloss and `/btw` (panel or popup).
-Each has its own privacy policy.
+AI provider (OpenCode Go, Google Gemini, or the custom OpenAI-compatible endpoint
+the learner saved) for optional AI translation, lookup gloss and `/btw` (panel
+or popup). Each has its own privacy policy.
 
 ## Privacy policy URL
 
@@ -143,10 +145,10 @@ Homepage: https://github.com/nam278/riffecho
    popup lookup field to open the lookup card. Lookup is on by default and can
    be disabled in **Cài đặt → Thiết lập chung**.
 4. AI translation and `/btw` chat (panel or popup) require a configured
-   provider: a reviewer OpenCode Go API key, or any OpenAI-compatible endpoint
-   (Base URL + Model ID, key optional); they are not needed to verify the core
-   learning features. The popup `/btw` variant never attaches video context.
-   On-device translation inside the in-page panel is available when the browser
-   supports the Translator API.
+   provider: a reviewer OpenCode Go or Google Gemini API key, or any
+   OpenAI-compatible endpoint (Base URL + Model ID, key optional); they are not
+   needed to verify the core learning features. The popup `/btw` variant never
+   attaches video context. On-device translation inside the in-page panel is
+   available when the browser supports the Translator API.
 5. No account, login, payment or invite code is required. The default visual
    skin is Sổ tay; the five skins and four tabs live under **Cài đặt**.

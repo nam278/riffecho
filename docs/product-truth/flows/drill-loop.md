@@ -17,7 +17,7 @@ sequenceDiagram
     participant C as Content script (isolated)
     participant M as Content script (MAIN)
     participant Y as YouTube
-    participant A as AI provider (OpenCode Go)
+    participant A as AI provider (OpenCode Go / Gemini)
     participant S as chrome.storage.local
 
     U->>P: mở side panel trên video
@@ -105,12 +105,12 @@ Bật **Bản dịch** và chọn **Nguồn dịch** (`Tự động` / `On-devic
 
 #### 1.4.1. Cấu hình AI (BYOK)
 
-**Cài đặt → AI** có provider (OpenCode Go), API key (masked; lưu/xoá), model kèm giá input/output, effort theo model, usage Go và disclosure. Key lưu riêng ở `ai:key:<providerId>` trong `chrome.storage.local`, không sync, không log; storage đặt `TRUSTED_CONTEXTS` để content script không đọc key. Catalog lỗi/rỗng vẫn cho nhập model ID thủ công; catalog/usage timeout 15s. Mặc định `deepseek-v4.1-flash`, effort `low` khi model hỗ trợ.
+**Cài đặt → AI** có provider (OpenCode Go, Google Gemini, Tự cấu hình), API key (masked; lưu/xoá), model kèm giá input/output, effort theo model, usage Go và disclosure. Key lưu riêng ở `ai:key:<providerId>` trong `chrome.storage.local`, không sync, không log; storage đặt `TRUSTED_CONTEXTS` để content script không đọc key. Catalog lỗi/rỗng vẫn cho nhập model ID thủ công; catalog/usage timeout 15s. Mặc định `deepseek-v4.1-flash`, effort `low` khi model hỗ trợ; Gemini dùng catalog tĩnh `gemini-3.8-flash` / `gemini-4-hydrogen` / `gemini-3.5-flash-lite`, không có usage card.
 
 - Chưa có key → không gọi API; thanh dịch/hint mở **Cài đặt → AI**.
 - Key sai/hết hạn mức/rate limit → copy riêng + **Thử lại**; không tự fallback.
 - Nút **Xoá cache** xoá toàn bộ `ai-translation:*` và session cache; xoá video cũng xoá cache của video đó.
-- OpenCode Go dành cho traffic coding-agent; dịch nhiều có thể chạm giới hạn. Thêm provider mới là thêm preset trong `lib/ai/providers.ts`, không fork client.
+- OpenCode Go dành cho traffic coding-agent; dịch nhiều có thể chạm giới hạn. Google Gemini đi trực tiếp tới `generativelanguage.googleapis.com` bằng key AI Studio. Thêm provider mới là thêm preset trong `lib/ai/providers.ts`, không fork client.
 
 #### 1.4.2. `/btw` chat hỏi AI nối tiếp
 
