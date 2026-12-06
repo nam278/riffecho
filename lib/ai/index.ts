@@ -1,9 +1,7 @@
-export { providerSupportsAudioInput, providerSupportsTts } from './capabilities';
 export {
-  bytesToBase64,
-  isWithinGeminiInlineAudioLimit,
-  transcribeAiAudio,
-} from './audio';
+  providerSupportsLiveTranscription,
+  providerSupportsTts,
+} from './capabilities';
 export * from './client';
 export * from './manual-endpoint';
 export * from './providers';

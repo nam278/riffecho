@@ -14,8 +14,8 @@ import {
 } from '@/features/drill/drill-playback-policy';
 import { useDrill } from '@/features/drill/hooks/useDrill';
 import { useDrillPlayback } from '@/features/drill/hooks/useDrillPlayback';
+import { useLiveTranscript } from '@/features/drill/hooks/useLiveTranscript';
 import { useRecorder } from '@/features/drill/hooks/useRecorder';
-import { useTakeScore } from '@/features/drill/hooks/useTakeScore';
 import type { Take } from '@/lib/recorder';
 
 import { canStartRecording, canStartTake2, pickActiveTake, pruneTakeSelection } from './rules';
@@ -41,12 +41,22 @@ export function usePanelDrill(
     modeCapabilities.dictation ? 'idle' : view.loopPhase,
     view.loopDoneCount,
   );
+  // Live text attaches to the exact stream the take recorder starts. It is
+  // gated by the provider capability, never by a provider id; a provider
+  // without live capture leaves the local recording untouched.
+  const liveTranscript = useLiveTranscript({
+    enabled:
+      state.aiProvider.ready &&
+      state.aiProvider.supportsLiveTranscription,
+  });
   const recorder = useRecorder({
     riffDurationMs,
     disabled: controlsDisabled || range === null,
     inPageFrame: options.inPageFrame,
     onDrillEvent: drill.dispatch,
     onRecordingAborted: drill.rearm,
+    onRecordingStart: liveTranscript.start,
+    onRecordingStop: liveTranscript.stop,
     stopVideo: session.stopRiff,
   });
 
@@ -81,27 +91,17 @@ export function usePanelDrill(
     playRangeOnce: session.playRangeOnce,
   });
 
-  // Take scoring is per take and session-only. It uploads only on the explicit
-  // press inside the card; the target sentence comes from a caption segment.
-  const scoreTargetText =
-    range?.source === 'segment' ? (state.activeSegment?.text ?? null) : null;
-  const takeScore = useTakeScore({
-    ai: state.aiConfig,
-    providerReady: state.aiProvider.ready,
-    supportsAudioInput: state.aiProvider.supportsAudioInput,
-    takes: recorder.takes,
-    activeTake,
-    targetText: scoreTargetText,
-    videoId: view.videoId,
-    disabled: controlsDisabled || recorder.active || aba.running,
-  });
-
   // Chrome can hide the side panel without unmounting it. Drill playback
   // (sample, take audio or A/B/A) must stop then; Xem keeps its continuous
   // video because the panel owns no drill playback there.
   const stopHiddenPlayback = useCallback(() => {
+    if (document.visibilityState !== 'hidden') {
+      return;
+    }
+    // Live transcript is a panel-surface affordance: a hidden panel closes the
+    // socket and drops the current text, while the local take keeps recording.
+    liveTranscript.clear();
     if (
-      document.visibilityState === 'hidden' &&
       hideStopAction({
         drill: modeCapabilities.drill,
         abaRunning: aba.running,
@@ -114,6 +114,7 @@ export function usePanelDrill(
   }, [
     aba.cancel,
     aba.running,
+    liveTranscript.clear,
     modeCapabilities.drill,
     session.stopRiff,
     view.loopPhase,
@@ -144,8 +145,15 @@ export function usePanelDrill(
     setSelectedTakeId(null);
     drill.videoChanged();
     aba.cancel();
+    liveTranscript.clear();
     recorder.reset();
-  }, [view.videoId, drill.videoChanged, aba.cancel, recorder.reset]);
+  }, [
+    view.videoId,
+    drill.videoChanged,
+    aba.cancel,
+    liveTranscript.clear,
+    recorder.reset,
+  ]);
 
   const canRecord = canStartRecording({
     controlsDisabled,
@@ -167,8 +175,9 @@ export function usePanelDrill(
   const clearTakes = useCallback(() => {
     activeTakeRef.current = null;
     setSelectedTakeId(null);
+    liveTranscript.clear();
     recorder.clearTakes();
-  }, [recorder.clearTakes]);
+  }, [liveTranscript.clear, recorder.clearTakes]);
 
   const chooseRiff = useCallback(
     (segmentId: string, transition: 'select' | 'retry' | 'next') => {
@@ -382,7 +391,14 @@ export function usePanelDrill(
     drill,
     recorder,
     aba,
-    takeScore,
+    liveTranscript: {
+      ...liveTranscript,
+      ready: state.aiProvider.ready,
+      supported:
+        state.aiProvider.ready &&
+        state.aiProvider.supportsLiveTranscription,
+    },
+    clearLiveTranscript: liveTranscript.clear,
     activeTake,
     canRecord,
     ratingDisabled,

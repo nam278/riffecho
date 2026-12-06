@@ -1,10 +1,9 @@
 /**
- * Minimal WAV encoding for take scoring (v1.30, ticket #108).
+ * Minimal WAV wrapping for native TTS audio (v1.30, ticket #109).
  *
- * Gemini's OpenAI-compatible audio part accepts WAV, while the recorder stores
- * WebM/Opus. The browser adapter decodes the take with `AudioContext` and calls
- * this pure 16-bit mono PCM encoder; Vitest can then pin the header and sample
- * bytes without a DOM or audio hardware.
+ * Gemini's `audio/L16` response is headerless 16-bit mono PCM; lookup playback
+ * needs a WAV container for `decodeAudioData`. This pure encoder keeps the PCM
+ * bytes untouched so Vitest can pin the header without audio hardware.
  */
 
 const HEADER_BYTES = 44;
@@ -17,42 +16,6 @@ function writeAscii(view: DataView, offset: number, text: string): void {
   for (let index = 0; index < text.length; index += 1) {
     view.setUint8(offset + index, text.charCodeAt(index));
   }
-}
-
-function floatToPcm16(value: number): number {
-  if (!Number.isFinite(value)) {
-    return 0;
-  }
-  const clamped = Math.max(-1, Math.min(1, value));
-  return clamped < 0
-    ? Math.round(clamped * 0x8000)
-    : Math.round(clamped * 0x7fff);
-}
-
-/**
- * Average all decoded channels into one track. A take is recorded mono, but
- * `decodeAudioData` can still hand back more than one channel.
- */
-export function mixChannelsToMono(
-  channels: readonly Float32Array[],
-): Float32Array {
-  if (channels.length === 0) {
-    return new Float32Array(0);
-  }
-  if (channels.length === 1) {
-    return channels[0]!;
-  }
-
-  const length = Math.min(...channels.map((channel) => channel.length));
-  const mono = new Float32Array(length);
-  for (let index = 0; index < length; index += 1) {
-    let sum = 0;
-    for (const channel of channels) {
-      sum += channel[index] ?? 0;
-    }
-    mono[index] = sum / channels.length;
-  }
-  return mono;
 }
 
 function writeWavHeader(
@@ -81,30 +44,6 @@ function normalizeSampleRate(sampleRate: number): number {
   return Number.isFinite(sampleRate) && sampleRate > 0
     ? Math.round(sampleRate)
     : FALLBACK_SAMPLE_RATE;
-}
-
-/**
- * RIFF/WAVE, one `fmt ` chunk (PCM 16-bit mono) and one `data` chunk. The
- * result is the exact byte shape Gemini's `input_audio` part expects.
- */
-export function encodeWavPcm16Mono(
-  samples: Float32Array,
-  sampleRate: number,
-): ArrayBuffer {
-  const rate = normalizeSampleRate(sampleRate);
-  const dataSize = samples.length * BYTES_PER_SAMPLE;
-  const buffer = new ArrayBuffer(HEADER_BYTES + dataSize);
-  const view = new DataView(buffer);
-
-  writeWavHeader(view, dataSize, rate);
-
-  let offset = HEADER_BYTES;
-  for (const sample of samples) {
-    view.setInt16(offset, floatToPcm16(sample), true);
-    offset += BYTES_PER_SAMPLE;
-  }
-
-  return buffer;
 }
 
 /**

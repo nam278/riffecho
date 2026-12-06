@@ -7,7 +7,6 @@
  */
 
 import type {
-  AiChatMessage,
   AiCompleteInput,
   AiCompletion,
   AiFailureKind,

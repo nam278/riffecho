@@ -1,0 +1,244 @@
+import { describe, expect, it } from 'vitest';
+
+import { bytesToBase64 } from '@/lib/base64';
+import {
+  LIVE_TRANSCRIBE_MODEL,
+  LIVE_TRANSCRIBE_MODEL_ID,
+  LIVE_TRANSCRIBE_SAMPLE_RATE,
+  LIVE_TRANSCRIBE_TOKEN_URL,
+  LIVE_TRANSCRIBE_WS_URL,
+  applyLiveServerEvent,
+  buildLiveAudioMessage,
+  buildLiveAudioStreamEndMessage,
+  buildLiveTranscribeSetupMessage,
+  buildLiveTranscribeTokenRequest,
+  createLiveTranscriptState,
+  isLiveTranscribeTokenRequest,
+  isLiveTranscribeTokenResponse,
+  liveTranscribeSocketUrl,
+  liveTranscriptText,
+  parseLiveServerMessage,
+  parseLiveTranscribeToken,
+} from '@/lib/live-transcribe';
+
+const NOW = new Date('2026-12-06T10:00:00.000Z');
+
+describe('live transcription constants', () => {
+  it('pins the dedicated model and constrained WebSocket endpoint', () => {
+    expect(LIVE_TRANSCRIBE_MODEL_ID).toBe('gemini-3.5-transcribe-live');
+    expect(LIVE_TRANSCRIBE_MODEL).toBe(
+      'models/gemini-3.5-transcribe-live',
+    );
+    expect(LIVE_TRANSCRIBE_SAMPLE_RATE).toBe(16_000);
+    expect(LIVE_TRANSCRIBE_WS_URL).toBe(
+      'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained',
+    );
+  });
+
+  it('puts the ephemeral token in the access_token query, encoded', () => {
+    expect(liveTranscribeSocketUrl('authenticationTokens/a b')).toBe(
+      `${LIVE_TRANSCRIBE_WS_URL}?access_token=authenticationTokens%2Fa%20b`,
+    );
+  });
+});
+
+describe('buildLiveTranscribeTokenRequest', () => {
+  it('locks the token to the transcription model and English audio', () => {
+    const request = buildLiveTranscribeTokenRequest(NOW);
+
+    expect(request.url).toBe(LIVE_TRANSCRIBE_TOKEN_URL);
+    expect(request.body).toEqual({
+      uses: 1,
+      expireTime: '2026-12-06T10:30:00.000Z',
+      newSessionExpireTime: '2026-12-06T10:01:00.000Z',
+      bidiGenerateContentSetup: {
+        model: LIVE_TRANSCRIBE_MODEL,
+        generationConfig: { responseModalities: ['TEXT'] },
+        inputAudioTranscription: { languageCodes: ['en-US'] },
+      },
+    });
+  });
+
+  it('never carries a key or learner content in the provisioning body', () => {
+    const body = JSON.stringify(buildLiveTranscribeTokenRequest(NOW).body);
+
+    expect(body).not.toContain('api-key');
+    expect(body).not.toContain('apiKey');
+    expect(body).not.toContain('transcript');
+  });
+});
+
+describe('parseLiveTranscribeToken', () => {
+  it('reads the short-lived token from the response name', () => {
+    expect(
+      parseLiveTranscribeToken({ name: 'authenticationTokens/abc123' }),
+    ).toBe('authenticationTokens/abc123');
+    expect(parseLiveTranscribeToken({ name: '  token  ' })).toBe('token');
+  });
+
+  it('treats a missing, empty or malformed token as absent', () => {
+    expect(parseLiveTranscribeToken({})).toBeNull();
+    expect(parseLiveTranscribeToken({ name: '' })).toBeNull();
+    expect(parseLiveTranscribeToken({ name: '   ' })).toBeNull();
+    expect(parseLiveTranscribeToken({ name: 42 })).toBeNull();
+    expect(parseLiveTranscribeToken(null)).toBeNull();
+    expect(parseLiveTranscribeToken('token')).toBeNull();
+  });
+});
+
+describe('WebSocket message builders', () => {
+  it('builds the setup message with the same locked config', () => {
+    expect(buildLiveTranscribeSetupMessage()).toEqual({
+      setup: {
+        model: LIVE_TRANSCRIBE_MODEL,
+        generationConfig: { responseModalities: ['TEXT'] },
+        inputAudioTranscription: { languageCodes: ['en-US'] },
+      },
+    });
+  });
+
+  it('builds a base64 PCM realtime input at 16 kHz', () => {
+    const pcm = new Uint8Array([0, 0, 1, 0]);
+
+    expect(buildLiveAudioMessage(pcm)).toEqual({
+      realtimeInput: {
+        audio: {
+          mimeType: 'audio/pcm;rate=16000',
+          data: bytesToBase64(pcm),
+        },
+      },
+    });
+  });
+
+  it('builds the explicit audio stream end', () => {
+    expect(buildLiveAudioStreamEndMessage()).toEqual({
+      realtimeInput: { audioStreamEnd: true },
+    });
+  });
+});
+
+describe('parseLiveServerMessage', () => {
+  it('recognises setupComplete', () => {
+    expect(parseLiveServerMessage('{"setupComplete":{}}')).toEqual({
+      type: 'setup-complete',
+    });
+    expect(parseLiveServerMessage({ setupComplete: true })).toEqual({
+      type: 'setup-complete',
+    });
+  });
+
+  it('recognises interim and final input transcriptions', () => {
+    expect(
+      parseLiveServerMessage({
+        serverContent: {
+          interimInputTranscription: { text: 'Hel' },
+        },
+      }),
+    ).toEqual({ type: 'interim', text: 'Hel' });
+    expect(
+      parseLiveServerMessage({
+        serverContent: {
+          inputTranscription: { text: 'Hello.' },
+          turnComplete: true,
+        },
+      }),
+    ).toEqual({ type: 'final', text: 'Hello.' });
+  });
+
+  it('recognises errors and goAway', () => {
+    expect(
+      parseLiveServerMessage({
+        error: { code: 1007, message: 'Invalid payload' },
+      }),
+    ).toEqual({ type: 'error', message: 'Invalid payload' });
+    expect(parseLiveServerMessage({ goAway: { timeLeft: '5s' } })).toEqual({
+      type: 'go-away',
+    });
+  });
+
+  it('ignores empty, unknown and malformed messages', () => {
+    expect(parseLiveServerMessage('not json')).toBeNull();
+    expect(parseLiveServerMessage({})).toBeNull();
+    expect(
+      parseLiveServerMessage({
+        serverContent: { interimInputTranscription: { text: '  ' } },
+      }),
+    ).toBeNull();
+  });
+});
+
+describe('live transcript accumulation', () => {
+  it('shows the interim text until a final replaces it', () => {
+    const state = applyLiveServerEvent(createLiveTranscriptState(), {
+      type: 'interim',
+      text: 'Hel',
+    });
+    expect(liveTranscriptText(state)).toBe('Hel');
+
+    const final = applyLiveServerEvent(state, {
+      type: 'final',
+      text: 'Hello.',
+    });
+    expect(final.interim).toBe('');
+    expect(final.finals).toEqual(['Hello.']);
+    expect(liveTranscriptText(final)).toBe('Hello.');
+  });
+
+  it('appends multiple finals in order', () => {
+    const first = applyLiveServerEvent(createLiveTranscriptState(), {
+      type: 'final',
+      text: 'Hello',
+    });
+    const second = applyLiveServerEvent(first, {
+      type: 'final',
+      text: 'there.',
+    });
+
+    expect(second.finals).toEqual(['Hello', 'there.']);
+    expect(liveTranscriptText(second)).toBe('Hello there.');
+  });
+
+  it('keeps interim text after the finals while the learner speaks', () => {
+    const state = applyLiveServerEvent(
+      applyLiveServerEvent(createLiveTranscriptState(), {
+        type: 'final',
+        text: 'I want',
+      }),
+      { type: 'interim', text: 'to go' },
+    );
+
+    expect(liveTranscriptText(state)).toBe('I want to go');
+  });
+});
+
+describe('runtime token message guards', () => {
+  it('accepts the token request and success/failure responses', () => {
+    expect(isLiveTranscribeTokenRequest({ type: 'LIVE_TRANSCRIBE_TOKEN' })).toBe(
+      true,
+    );
+    expect(isLiveTranscribeTokenRequest({ type: 'LOOKUP_TTS' })).toBe(false);
+    expect(isLiveTranscribeTokenResponse({ ok: true, token: 'abc' })).toBe(
+      true,
+    );
+    expect(
+      isLiveTranscribeTokenResponse({ ok: false, reason: 'not-configured' }),
+    ).toBe(true);
+    expect(
+      isLiveTranscribeTokenResponse({ ok: false, reason: 'unsupported' }),
+    ).toBe(true);
+    expect(isLiveTranscribeTokenResponse({ ok: false, reason: 'failed' })).toBe(
+      true,
+    );
+  });
+
+  it('rejects malformed token responses', () => {
+    expect(isLiveTranscribeTokenResponse({ ok: true })).toBe(false);
+    expect(isLiveTranscribeTokenResponse({ ok: true, token: '  ' })).toBe(
+      false,
+    );
+    expect(isLiveTranscribeTokenResponse({ ok: false, reason: 'empty' })).toBe(
+      false,
+    );
+    expect(isLiveTranscribeTokenResponse(null)).toBe(false);
+  });
+});

@@ -1,16 +1,17 @@
 /**
- * Selected AI provider capabilities for UI gates (v1.30, ticket #108).
+ * Selected AI provider capabilities for UI gates (v1.30).
  *
- * Luyện scoring and lookup pronunciation need provider capabilities, never a
- * provider id. This stays separate from `useAiConfig`: entering Luyện must not
- * fetch an OpenCode catalog just to learn that scoring is unavailable.
+ * Luyện live transcription and lookup pronunciation need provider
+ * capabilities, never a provider id. This stays separate from `useAiConfig`:
+ * entering Luyện must not fetch an OpenCode catalog just to learn that live
+ * text is unavailable.
  */
 
 import { useEffect, useState } from 'react';
 
 import {
   DEFAULT_AI_PROVIDER,
-  providerSupportsAudioInput,
+  providerSupportsLiveTranscription,
   providerSupportsTts,
   resolveAiProvider,
   type AiProvider,
@@ -21,8 +22,8 @@ export type AiProviderPreference = {
   /** False until the first stored settings read settles. */
   ready: boolean;
   providerId: string;
-  /** The selected provider accepts an `input_audio` chat part. */
-  supportsAudioInput: boolean;
+  /** The selected provider can stream microphone audio for live text. */
+  supportsLiveTranscription: boolean;
   /** The selected provider has a native TTS transport (#109). */
   supportsTts: boolean;
 };
@@ -99,7 +100,7 @@ export function useAiProviderPreference(): AiProviderPreference {
   return {
     ready,
     providerId: provider.id,
-    supportsAudioInput: providerSupportsAudioInput(provider),
+    supportsLiveTranscription: providerSupportsLiveTranscription(provider),
     supportsTts: providerSupportsTts(provider),
   };
 }

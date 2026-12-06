@@ -19,8 +19,8 @@ import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { LoopBar } from '@/features/drill/components/LoopBar';
-import { TakeScorePanel } from '@/features/drill/components/TakeScorePanel';
-import type { TakeScoreView } from '@/features/drill/take-score';
+import { LiveTranscriptPanel } from '@/features/drill/components/LiveTranscriptPanel';
+import type { LiveTranscriptStatus } from '@/features/drill/hooks/useLiveTranscript';
 import {
   CUE_TAG_LABELS,
   cueHint,
@@ -77,6 +77,17 @@ type PlaybackView = {
   error: string | null;
 };
 
+type LiveView = {
+  /** False until the stored provider capability has loaded. */
+  ready: boolean;
+  supported: boolean;
+  status: LiveTranscriptStatus;
+  interim: string;
+  finals: string[];
+  text: string;
+  error: string | null;
+};
+
 export type GuidedDrillCardProps = {
   range: RangeView | null;
   activeIndex: number;
@@ -90,8 +101,8 @@ export type GuidedDrillCardProps = {
   loopPhase: LoopPhase;
   takes: Take[];
   activeTakeId: number | null;
-  /** Per-take Gemini scoring state; only rendered once a take exists. */
-  score: TakeScoreView;
+  /** Current recording's live transcript; never persisted or scored. */
+  live: LiveView;
   recorder: RecorderView;
   playback: PlaybackView;
   rate: number;
@@ -110,9 +121,6 @@ export type GuidedDrillCardProps = {
   onSelectTake: (takeId: number) => void;
   onPlayTake: (take: Take) => void;
   onPlaySequence: () => void;
-  /** Explicit upload/score press; never called automatically. */
-  onScore: () => void;
-  onScoreIgnoreEdgeExtrasChange: (value: boolean) => void;
   onRate: (rating: DrillRating) => void;
   onRetry: () => void;
   onNext: () => void;
@@ -151,7 +159,7 @@ export function GuidedDrillCard({
   loopPhase,
   takes,
   activeTakeId,
-  score,
+  live,
   recorder,
   playback,
   rate,
@@ -169,8 +177,6 @@ export function GuidedDrillCard({
   onSelectTake,
   onPlayTake,
   onPlaySequence,
-  onScore,
-  onScoreIgnoreEdgeExtrasChange,
   onRate,
   onRetry,
   onNext,
@@ -195,6 +201,12 @@ export function GuidedDrillCard({
     isRecorderCapturing(recorder.stage);
   const saving = recorder.stage === 'saving';
   const busy = isRecorderActive(recorder.stage);
+  const showLive =
+    live.ready &&
+    (live.status !== 'idle' ||
+      takes.length > 0 ||
+      recorder.stage === 'recording' ||
+      saving);
   const activeTake = takes.find((take) => take.id === activeTakeId) ?? null;
   const activePlaying = playback.running || samplePlaying;
   const micPolicyBlocked = recorder.error === 'mic-policy-blocked';
@@ -577,13 +589,18 @@ export function GuidedDrillCard({
               );
             })}
           </div>
-
-          <TakeScorePanel
-            onIgnoreEdgeExtrasChange={onScoreIgnoreEdgeExtrasChange}
-            onScore={onScore}
-            state={score}
-          />
         </>
+      ) : null}
+
+      {showLive ? (
+        <LiveTranscriptPanel
+          error={live.error}
+          finals={live.finals}
+          interim={live.interim}
+          status={live.status}
+          supported={live.supported}
+          text={live.text}
+        />
       ) : null}
 
       {delta && (step === 'compare' || step === 'rated') ? (
@@ -667,6 +684,13 @@ export function GuidedDrillCard({
           </Button>
         )}
       </div>
+
+      {live.ready && live.supported ? (
+        <p className="mt-1.5 text-[10px] leading-snug font-bold text-muted-foreground">
+          Khi ghi, âm thanh được gửi trực tiếp tới Google Gemini để hiện chữ;
+          RiffEcho không lưu âm thanh hay bản chép.
+        </p>
+      ) : null}
 
       {recorder.stage === 'recording' || saving ? (
         <div className="mt-1.5 flex items-center gap-2">

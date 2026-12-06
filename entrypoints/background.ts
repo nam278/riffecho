@@ -50,6 +50,10 @@ import {
 } from '../lib/lookup-settings';
 import type { Msg, RouteError } from '../lib/messages';
 import {
+  isLiveTranscribeTokenRequest,
+  type LiveTranscribeTokenResponse,
+} from '../lib/live-transcribe';
+import {
   isPageSubtitleAiBatchRequest,
   isPageSubtitleAiRequest,
   isPageSubtitleSettingsRequest,
@@ -70,6 +74,7 @@ import {
   translatePageSubtitleBatchWithAi,
   translatePageSubtitleWithAi,
 } from './background/ai-translation';
+import { mintLiveTranscribeToken } from './background/live-transcribe';
 import { synthesizeLookupTts } from './background/lookup-tts';
 
 let lastLookupSettings: PageLookupSettings | null = null;
@@ -192,6 +197,21 @@ function handleMessage(
     void synthesizeLookupTts(message.text).then(
       (response) => sendResponse(response),
       () => sendResponse({ ok: false, reason: 'failed' }),
+    );
+    return true;
+  }
+
+  // Live Luyện transcription needs an ephemeral token because the panel must
+  // never see the Gemini key. Provisioning is background-owned and happens
+  // before any tab routing; the panel opens the constrained WSS itself.
+  if (isLiveTranscribeTokenRequest(message)) {
+    void mintLiveTranscribeToken().then(
+      (response) => sendResponse(response),
+      () =>
+        sendResponse({
+          ok: false,
+          reason: 'failed',
+        } satisfies LiveTranscribeTokenResponse),
     );
     return true;
   }
