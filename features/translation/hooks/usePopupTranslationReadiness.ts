@@ -10,10 +10,8 @@
 import { useEffect, useState } from 'react';
 
 import {
-  DEFAULT_AI_PROVIDER_ID,
-  getAiProvider,
+  DEFAULT_AI_PROVIDER,
   MANUAL_AI_PROVIDER,
-  OPENCODE_GO_PROVIDER,
   resolveAiProvider,
 } from '@/lib/ai';
 import type { TranscriptResult } from '@/lib/messages';
@@ -159,9 +157,6 @@ function videoCaptionState(
     : { kind: 'tlang' };
 }
 
-const DEFAULT_PROVIDER =
-  getAiProvider(DEFAULT_AI_PROVIDER_ID) ?? OPENCODE_GO_PROVIDER;
-
 async function readAiState(): Promise<PopupAiState> {
   try {
     const storage = getRiffStorage();
@@ -188,7 +183,7 @@ async function readAiState(): Promise<PopupAiState> {
   } catch {
     return {
       configured: false,
-      providerLabel: DEFAULT_PROVIDER.label,
+      providerLabel: DEFAULT_AI_PROVIDER.label,
       missing: 'key',
     };
   }

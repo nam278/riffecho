@@ -99,8 +99,9 @@ export const AI_PROVIDERS: readonly AiProvider[] = [
   MANUAL_AI_PROVIDER,
 ];
 
-/** Gemini is the default provider for a new profile. */
-export const DEFAULT_AI_PROVIDER_ID = GEMINI_PROVIDER.id;
+/** Provider selected for a new profile. */
+export const DEFAULT_AI_PROVIDER = GEMINI_PROVIDER;
+export const DEFAULT_AI_PROVIDER_ID = DEFAULT_AI_PROVIDER.id;
 
 export function getAiProvider(providerId: string): AiProvider | null {
   return AI_PROVIDERS.find((provider) => provider.id === providerId) ?? null;
@@ -132,11 +133,13 @@ export function resolveAiProvider(settings: AiProviderSettings): AiProvider {
  */
 export function pickDefaultModel(
   models: readonly AiModel[],
-  defaultModelId: string = DEFAULT_AI_MODEL_ID,
+  defaultModelId?: string,
 ): AiModel | null {
-  return (
-    models.find((model) => model.id === defaultModelId) ?? models[0] ?? null
-  );
+  const preferred =
+    defaultModelId === undefined
+      ? undefined
+      : models.find((model) => model.id === defaultModelId);
+  return preferred ?? models[0] ?? null;
 }
 
 /**
@@ -228,13 +231,9 @@ export function resolveAiModel(
       return typedModel;
     }
   }
-  const fallback = pickDefaultModel(
-    models,
-    provider.defaultModelId ?? DEFAULT_AI_MODEL_ID,
-  );
+  const fallback = pickDefaultModel(models, provider.defaultModelId);
   return (
-    fallback ??
-    manualAiModel(provider, provider.defaultModelId ?? DEFAULT_AI_MODEL_ID)
+    fallback ?? manualAiModel(provider, provider.defaultModelId ?? '')
   );
 }
 

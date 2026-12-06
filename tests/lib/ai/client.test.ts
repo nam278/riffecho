@@ -4,6 +4,7 @@ import {
   AiError,
   GEMINI_PROVIDER,
   MANUAL_AI_PROVIDER,
+  OPENCODE_DEFAULT_MODEL_ID,
   OPENCODE_GO_PROVIDER,
   aiFailureKind,
   buildAiChatRequest,
@@ -173,9 +174,9 @@ describe('parseAiModels', () => {
 });
 
 describe('model defaults', () => {
-  it('prefers DeepSeek Flash and its low effort', () => {
+  it('prefers the OpenCode default DeepSeek Flash and its low effort', () => {
     const models = parseAiModels(OPENCODE_GO_PROVIDER, modelPayload());
-    const picked = pickDefaultModel(models);
+    const picked = pickDefaultModel(models, OPENCODE_DEFAULT_MODEL_ID);
 
     expect(picked?.id).toBe('deepseek-v4.1-flash');
     expect(pickDefaultEffort(picked)).toBe('low');
