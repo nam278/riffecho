@@ -116,6 +116,30 @@ describe('background lookup TTS seam', () => {
     });
   });
 
+  it('uses the stored TTS model in the request URL', async () => {
+    const storage = createStorage(
+      settings({ aiTtsModel: 'gemini-3.8-flash-tts' }),
+    );
+    const fetchMock = vi.fn<AiFetch>().mockResolvedValue(ttsResponse());
+
+    await synthesizeLookupTts('hello', { storage, fetchImpl: fetchMock });
+
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-tts:generateContent',
+    );
+  });
+
+  it('falls back to the default TTS model for a stale stored id', async () => {
+    const storage = createStorage(settings({ aiTtsModel: 'retired-tts' }));
+    const fetchMock = vi.fn<AiFetch>().mockResolvedValue(ttsResponse());
+
+    await synthesizeLookupTts('hello', { storage, fetchImpl: fetchMock });
+
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-lite-tts:generateContent',
+    );
+  });
+
   it('wraps a raw PCM answer before returning it', async () => {
     const storage = createStorage(settings());
     const pcm = bytesToBase64(new Uint8Array([0, 0, 1, 0]));

@@ -3,15 +3,17 @@
  *
  * A page lookup card cannot read the trusted AI key, so the background owns
  * this request for every surface: it checks the global toggle, the selected
- * provider capability, the key and the stored voice, then returns normalised
- * audio (base64 + mime) over runtime messaging. Failures are fallback reasons,
- * never dispatches to the on-device voice, which stays in the card.
+ * provider capability, the key and the stored voice/model, then returns
+ * normalised audio (base64 + mime) over runtime messaging. Failures are
+ * fallback reasons, never dispatches to the on-device voice, which stays in
+ * the card.
  */
 
 import { AI_REQUEST_TIMEOUT_MS } from '@/features/ai/constants';
 import {
   providerSupportsTts,
   resolveAiProvider,
+  resolveGeminiTtsModel,
   synthesizeGeminiSpeech,
   type AiFetch,
 } from '@/lib/ai';
@@ -78,6 +80,7 @@ export async function synthesizeLookupTts(
         apiKey: apiKey ?? '',
         text,
         voice: settings.aiTtsVoice,
+        model: resolveGeminiTtsModel(settings.aiTtsModel),
         signal: controller.signal,
       },
       deps.fetchImpl,

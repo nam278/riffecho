@@ -15,6 +15,7 @@ import {
   DEFAULT_AI_MODEL_ID,
   DEFAULT_AI_PROVIDER_ID,
   DEFAULT_GEMINI_TTS_VOICE,
+  GEMINI_TTS_MODEL_ID,
   getAiProvider,
   getUsage,
   listModels,
@@ -22,6 +23,7 @@ import {
   manualAiModel,
   normalizeManualBaseUrl,
   resolveAiProvider,
+  resolveGeminiTtsModel,
   resolveGeminiTtsVoice,
   type AiFailureKind,
   type AiModel,
@@ -59,6 +61,8 @@ export type AiSettingsController = {
   ttsEnabled: boolean;
   /** v1.30: prebuilt Gemini voice name, resolved to Kore when unknown. */
   ttsVoice: string;
+  /** v1.30: native TTS model id, resolved to Flash-Lite when unknown. */
+  ttsModel: string;
   keyConfigured: boolean;
   keyReadFailed: boolean;
   models: AiModel[];
@@ -74,6 +78,7 @@ export type AiSettingsController = {
   chooseEffort: (effort: string) => void;
   setTtsEnabled: (enabled: boolean) => void;
   chooseTtsVoice: (voice: string) => void;
+  chooseTtsModel: (modelId: string) => void;
   refreshModels: () => void;
   saveKey: (key: string) => Promise<void>;
   deleteKey: () => Promise<void>;
@@ -97,6 +102,7 @@ export function useAiSettings(): AiSettingsController {
   const [effort, setEffort] = useState(DEFAULT_AI_EFFORT);
   const [ttsEnabled, setTtsEnabledState] = useState(false);
   const [ttsVoice, setTtsVoice] = useState<string>(DEFAULT_GEMINI_TTS_VOICE);
+  const [ttsModel, setTtsModel] = useState<string>(GEMINI_TTS_MODEL_ID);
   const [manualBaseUrl, setManualBaseUrl] = useState('');
   const [manualSaveBusy, setManualSaveBusy] = useState(false);
   const [manualSaveError, setManualSaveError] =
@@ -143,6 +149,7 @@ export function useAiSettings(): AiSettingsController {
           setEffort(index.settings.aiEffort);
           setTtsEnabledState(index.settings.aiTtsEnabled);
           setTtsVoice(resolveGeminiTtsVoice(index.settings.aiTtsVoice));
+          setTtsModel(resolveGeminiTtsModel(index.settings.aiTtsModel));
           setManualBaseUrl(index.settings.aiManualBaseUrl);
         }
       } catch {
@@ -385,6 +392,13 @@ export function useAiSettings(): AiSettingsController {
     persist({ aiTtsVoice: next });
   }, []);
 
+  const chooseTtsModel = useCallback((modelId: string) => {
+    pickedRef.current = true;
+    const next = resolveGeminiTtsModel(modelId);
+    setTtsModel(next);
+    persist({ aiTtsModel: next });
+  }, []);
+
   const saveManualBaseUrl = useCallback(
     async (raw: string): Promise<ManualEndpointSaveResult> => {
       const normalized = normalizeManualBaseUrl(raw);
@@ -493,6 +507,7 @@ export function useAiSettings(): AiSettingsController {
     effort,
     ttsEnabled,
     ttsVoice,
+    ttsModel,
     keyConfigured,
     keyReadFailed,
     models,
@@ -508,6 +523,7 @@ export function useAiSettings(): AiSettingsController {
     chooseEffort,
     setTtsEnabled,
     chooseTtsVoice,
+    chooseTtsModel,
     refreshModels,
     saveKey,
     deleteKey,

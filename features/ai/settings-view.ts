@@ -5,7 +5,12 @@
  * are unknown.
  */
 
-import { pickDefaultEffort, pickDefaultModel, type AiModel } from '@/lib/ai';
+import {
+  GEMINI_TTS_MODELS,
+  pickDefaultEffort,
+  pickDefaultModel,
+  type AiModel,
+} from '@/lib/ai';
 
 export type AiSelection = {
   modelId: string;
@@ -99,4 +104,22 @@ export function aiSettingsView(input: {
     showEffort: input.effortCount > 0,
     showTts: input.supportsTts,
   };
+}
+
+export type TtsModelOption = {
+  value: string;
+  label: string;
+  hint: string;
+};
+
+/**
+ * Settings copy for the two documented TTS models. The catalog entry carries
+ * the default marker so the select never hardcodes the model list.
+ */
+export function ttsModelOptions(): TtsModelOption[] {
+  return GEMINI_TTS_MODELS.map((model) => ({
+    value: model.id,
+    label: model.label,
+    hint: model.hint,
+  }));
 }

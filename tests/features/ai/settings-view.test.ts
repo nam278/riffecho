@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   aiSettingsView,
   resolveAiSelection,
+  ttsModelOptions,
 } from '@/features/ai/settings-view';
 import type { AiModel } from '@/lib/ai';
 
@@ -208,5 +209,22 @@ describe('aiSettingsView', () => {
         }),
       ).toMatchObject({ showModelIdInput: true, showCatalog: true });
     }
+  });
+});
+
+describe('ttsModelOptions', () => {
+  it('lists both TTS models with the default visibly marked', () => {
+    const options = ttsModelOptions();
+
+    expect(options.map((option) => option.value)).toEqual([
+      'gemini-3.8-flash-lite-tts',
+      'gemini-3.8-flash-tts',
+    ]);
+    expect(options[0]).toMatchObject({
+      value: 'gemini-3.8-flash-lite-tts',
+      label: expect.stringContaining('Flash-Lite'),
+      hint: expect.stringContaining('Mặc định'),
+    });
+    expect(options[1]?.hint).toContain('Chất lượng');
   });
 });

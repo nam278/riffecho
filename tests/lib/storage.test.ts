@@ -1278,6 +1278,69 @@ describe('index migration', () => {
     expect(index.settings.aiTtsVoice).toBe('renamed-voice');
   });
 
+  it('defaults the TTS model to Flash-Lite for older indexes', async () => {
+    const area = createMemoryArea();
+    const legacySettings: Record<string, unknown> = {
+      ...DEFAULT_SETTINGS,
+      uiLang: 'en',
+    };
+    delete legacySettings.aiTtsModel;
+    area.data.set(INDEX_KEY, {
+      version: 1,
+      videoIds: [],
+      settings: legacySettings,
+    });
+
+    const index = await createRiffStorage(area).getIndex();
+
+    expect(index.settings.aiTtsModel).toBe('gemini-3.8-flash-lite-tts');
+    expect(index.settings).toEqual({ ...DEFAULT_SETTINGS, uiLang: 'en' });
+  });
+
+  it('persists the TTS model for this and later storage instances', async () => {
+    const area = createMemoryArea();
+    const storage = createRiffStorage(area);
+
+    await storage.updateSettings({ aiTtsModel: 'gemini-3.8-flash-tts' });
+
+    expect((await storage.getIndex()).settings.aiTtsModel).toBe(
+      'gemini-3.8-flash-tts',
+    );
+    const reloaded = createRiffStorage(area);
+    expect((await reloaded.getIndex()).settings.aiTtsModel).toBe(
+      'gemini-3.8-flash-tts',
+    );
+  });
+
+  it('accepts an unknown stored TTS model so the resolver can default it', async () => {
+    const area = createMemoryArea();
+    area.data.set(INDEX_KEY, {
+      version: 1,
+      videoIds: [],
+      settings: { ...DEFAULT_SETTINGS, aiTtsModel: 'retired-tts' },
+    });
+
+    const index = await createRiffStorage(area).getIndex();
+
+    expect(index.settings.aiTtsModel).toBe('retired-tts');
+  });
+
+  it('rejects invalid TTS model updates and keeps the saved value', async () => {
+    const area = createMemoryArea();
+    const storage = createRiffStorage(area);
+    await storage.updateSettings({ aiTtsModel: 'gemini-3.8-flash-tts' });
+
+    for (const invalid of [42, null, {}]) {
+      await expect(
+        storage.updateSettings({ aiTtsModel: invalid as never }),
+      ).rejects.toBeInstanceOf(StorageValidationError);
+    }
+
+    expect((await storage.getIndex()).settings.aiTtsModel).toBe(
+      'gemini-3.8-flash-tts',
+    );
+  });
+
   it('resets a corrupt index safely when there are no videos', async () => {
     const area = createMemoryArea();
     area.data.set(INDEX_KEY, 'not-an-index');

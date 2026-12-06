@@ -7,9 +7,11 @@ import {
 } from '@/lib/ai';
 import {
   GEMINI_TTS_MODEL_ID,
+  GEMINI_TTS_MODELS,
   buildGeminiTtsRequest,
   normalizeGeminiTtsAudio,
   parseGeminiTtsResponse,
+  resolveGeminiTtsModel,
   synthesizeGeminiSpeech,
 } from '@/lib/ai/tts';
 import { base64ToBytes, bytesToBase64 } from '@/lib/base64';
@@ -26,6 +28,30 @@ function jsonResponse(body: unknown, status = 200): Response {
     headers: { 'content-type': 'application/json' },
   });
 }
+
+describe('Gemini TTS model catalog', () => {
+  it('lists the two documented models with Flash-Lite as the default', () => {
+    expect(GEMINI_TTS_MODELS.map((model) => model.id)).toEqual([
+      'gemini-3.8-flash-lite-tts',
+      'gemini-3.8-flash-tts',
+    ]);
+    expect(GEMINI_TTS_MODEL_ID).toBe('gemini-3.8-flash-lite-tts');
+    expect(GEMINI_TTS_MODELS[0]?.id).toBe(GEMINI_TTS_MODEL_ID);
+    expect(GEMINI_TTS_MODELS[0]?.hint).toContain('Mặc định');
+    expect(GEMINI_TTS_MODELS[1]?.hint).toContain('Chất lượng');
+  });
+
+  it('resolves known, empty and unknown stored models', () => {
+    expect(resolveGeminiTtsModel('gemini-3.8-flash-tts')).toBe(
+      'gemini-3.8-flash-tts',
+    );
+    expect(resolveGeminiTtsModel('not-a-model')).toBe(GEMINI_TTS_MODEL_ID);
+    expect(resolveGeminiTtsModel('')).toBe(GEMINI_TTS_MODEL_ID);
+    expect(resolveGeminiTtsModel('   ')).toBe(GEMINI_TTS_MODEL_ID);
+    expect(resolveGeminiTtsModel(undefined)).toBe(GEMINI_TTS_MODEL_ID);
+    expect(resolveGeminiTtsModel(null)).toBe(GEMINI_TTS_MODEL_ID);
+  });
+});
 
 describe('Gemini TTS voice catalog', () => {
   it('lists the 30 prebuilt voices with Kore as the default', () => {
@@ -65,6 +91,27 @@ describe('buildGeminiTtsRequest', () => {
         },
       },
     });
+  });
+
+  it('uses the chosen model in the URL and defaults unknown ids', () => {
+    const selected = buildGeminiTtsRequest(
+      'Hello.',
+      'Kore',
+      'gemini-3.8-flash-tts',
+    );
+    expect(selected.url).toBe(
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-tts:generateContent',
+    );
+
+    const omitted = buildGeminiTtsRequest('Hello.', 'Kore');
+    expect(omitted.url).toContain(
+      `/models/${GEMINI_TTS_MODEL_ID}:generateContent`,
+    );
+
+    const stale = buildGeminiTtsRequest('Hello.', 'Kore', 'retired-tts');
+    expect(stale.url).toContain(
+      `/models/${GEMINI_TTS_MODEL_ID}:generateContent`,
+    );
   });
 
   it('resolves an unknown voice to the default before building', () => {
@@ -235,6 +282,46 @@ describe('synthesizeGeminiSpeech', () => {
         },
       },
     });
+  });
+
+  it('posts to the selected model and falls back for an unknown id', async () => {
+    const fetchMock = vi
+      .fn<AiFetch>()
+      .mockImplementation(async () =>
+        jsonResponse({
+          candidates: [
+            { content: { parts: [{ inlineData: { data: WAV_BASE64 } }] } },
+          ],
+        }),
+      );
+
+    await synthesizeGeminiSpeech(
+      GEMINI_PROVIDER,
+      {
+        apiKey: 'key',
+        text: 'Hi',
+        voice: 'Kore',
+        model: 'gemini-3.8-flash-tts',
+      },
+      fetchMock,
+    );
+    await synthesizeGeminiSpeech(
+      GEMINI_PROVIDER,
+      {
+        apiKey: 'key',
+        text: 'Hi',
+        voice: 'Kore',
+        model: 'retired-tts',
+      },
+      fetchMock,
+    );
+
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-tts:generateContent',
+    );
+    expect(fetchMock.mock.calls[1]?.[0]).toBe(
+      `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_TTS_MODEL_ID}:generateContent`,
+    );
   });
 
   it('refuses a provider without the TTS capability', async () => {

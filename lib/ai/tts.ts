@@ -1,5 +1,5 @@
 /**
- * Native Gemini text-to-speech for lookup pronunciation (v1.30, ticket #109).
+ * Native Gemini text-to-speech for lookup pronunciation (v1.30, tickets #109/#111).
  *
  * This is not the OpenAI-compatible chat surface: Gemini's `generateContent`
  * endpoint takes the usual contents plus `responseModalities: ["AUDIO"]` and a
@@ -7,7 +7,8 @@
  * `audio/L16` PCM, normalising PCM into a WAV container for `decodeAudioData`.
  *
  * Contract checked against ai.google.dev/gemini-api/docs/speech-generation
- * (2026-12-06): `gemini-3.8-flash-lite-tts` is current; the 30 prebuilt voices
+ * (2026-12-06): `gemini-3.8-flash-lite-tts` is the default and
+ * `gemini-3.8-flash-tts` the higher-quality option; the 30 prebuilt voices
  * match `lib/ai/voices.ts` with Kore as the default. Unary `generateContent`
  * TTS returns complete WAV (`audio/wav`, 24 kHz, mono, 16-bit signed
  * little-endian PCM); streaming/headerless `audio/l16` is also 16-bit signed
@@ -23,10 +24,53 @@ import { JSON_HEADERS, requestAiJson } from './client';
 import { AiError, type AiFetch, type AiProvider } from './types';
 import { resolveGeminiTtsVoice, type GeminiTtsVoice } from './voices';
 
-export const GEMINI_TTS_MODEL_ID = 'gemini-3.8-flash-lite-tts';
 export const GEMINI_TTS_BASE_URL =
   'https://generativelanguage.googleapis.com/v1beta';
 export const GEMINI_TTS_SAMPLE_RATE = 24_000;
+
+export type GeminiTtsModel = {
+  id: string;
+  /** Settings label. */
+  label: string;
+  /** One-line hint; the default entry says so. */
+  hint: string;
+};
+
+/**
+ * Documented Gemini TTS models (ai.google.dev/gemini-api/docs/speech-generation,
+ * checked 2026-12-06). Flash-Lite is the cheap/fast default; Flash is the
+ * higher-quality option. Only these two are offered.
+ */
+export const GEMINI_TTS_MODELS = [
+  {
+    id: 'gemini-3.8-flash-lite-tts',
+    label: 'Gemini 3.8 Flash-Lite TTS',
+    hint: 'Mặc định · nhanh, rẻ',
+  },
+  {
+    id: 'gemini-3.8-flash-tts',
+    label: 'Gemini 3.8 Flash TTS',
+    hint: 'Chất lượng cao hơn',
+  },
+] as const satisfies readonly GeminiTtsModel[];
+
+export type GeminiTtsModelId = (typeof GEMINI_TTS_MODELS)[number]['id'];
+
+/** The one default native TTS model; storage and requests share it. */
+export const GEMINI_TTS_MODEL_ID: GeminiTtsModelId =
+  GEMINI_TTS_MODELS[0].id;
+
+const TTS_MODEL_IDS: ReadonlySet<string> = new Set(
+  GEMINI_TTS_MODELS.map((model) => model.id),
+);
+
+/** Stored model -> a documented model; empty/unknown uses Flash-Lite. */
+export function resolveGeminiTtsModel(
+  value: string | null | undefined,
+): GeminiTtsModelId {
+  const id = typeof value === 'string' ? value.trim() : '';
+  return TTS_MODEL_IDS.has(id) ? (id as GeminiTtsModelId) : GEMINI_TTS_MODEL_ID;
+}
 
 const L16_MIME = /^audio\/(?:l16|x-l16|pcm)(?:;|$)/i;
 
@@ -35,20 +79,23 @@ export type GeminiTtsRequest = {
   body: Record<string, unknown>;
 };
 
-export function geminiTtsUrl(modelId: string = GEMINI_TTS_MODEL_ID): string {
-  return `${GEMINI_TTS_BASE_URL}/models/${modelId}:generateContent`;
+export function geminiTtsUrl(
+  modelId: string = GEMINI_TTS_MODEL_ID,
+): string {
+  return `${GEMINI_TTS_BASE_URL}/models/${resolveGeminiTtsModel(modelId)}:generateContent`;
 }
 
 /**
  * One text turn with audio-only output and one prebuilt voice. The URL carries
- * the model; the key travels only in the `x-goog-api-key` header.
+ * the resolved model; the key travels only in the `x-goog-api-key` header.
  */
 export function buildGeminiTtsRequest(
   text: string,
   voice: string | GeminiTtsVoice,
+  modelId: string = GEMINI_TTS_MODEL_ID,
 ): GeminiTtsRequest {
   return {
-    url: geminiTtsUrl(),
+    url: geminiTtsUrl(modelId),
     body: {
       contents: [
         {
@@ -167,6 +214,8 @@ export type GeminiTtsInput = {
   apiKey: string;
   text: string;
   voice: string;
+  /** v1.30 stored model; empty/unknown ids resolve to Flash-Lite. */
+  model?: string;
   signal?: AbortSignal;
 };
 
@@ -191,7 +240,7 @@ export async function synthesizeGeminiSpeech(
     throw new AiError('empty', 'There is no text to speak');
   }
 
-  const { url, body } = buildGeminiTtsRequest(text, input.voice);
+  const { url, body } = buildGeminiTtsRequest(text, input.voice, input.model);
   const payload = await requestAiJson(
     fetchImpl,
     url,

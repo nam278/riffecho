@@ -18,6 +18,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { PreferenceToggle } from '@/components/PreferenceToggle';
 import {
   AI_PROVIDERS,
+  GEMINI_TTS_MODEL_ID,
   GEMINI_TTS_VOICES,
   providerSupportsTts,
   type AiUsageMeter,
@@ -32,7 +33,7 @@ import {
   usageMeterCopy,
   usageMeterLabel,
 } from '../copy';
-import { aiSettingsView } from '../settings-view';
+import { aiSettingsView, ttsModelOptions } from '../settings-view';
 import { useAiSettings } from '../hooks/useAiSettings';
 
 const PROVIDER_ITEMS = AI_PROVIDERS.map((provider) => ({
@@ -43,6 +44,13 @@ const PROVIDER_ITEMS = AI_PROVIDERS.map((provider) => ({
 const TTS_VOICE_ITEMS = GEMINI_TTS_VOICES.map((voice) => ({
   value: voice,
   label: voice,
+}));
+
+const TTS_MODEL_OPTIONS = ttsModelOptions();
+
+const TTS_MODEL_ITEMS = TTS_MODEL_OPTIONS.map((model) => ({
+  value: model.value,
+  label: model.label,
 }));
 
 const METERS = ['rolling', 'weekly', 'monthly'] as const;
@@ -525,6 +533,49 @@ export function AiSettingsSection({
             label="Phát âm bằng Google Gemini"
             onChange={ai.setTtsEnabled}
           />
+          <div className="flex flex-col gap-1">
+            <Label
+              className="text-[11px] font-black tracking-[0.08em] text-muted-foreground uppercase"
+              htmlFor="ai-tts-model"
+            >
+              Model phát âm
+            </Label>
+            <Select
+              disabled={!ai.ttsEnabled}
+              items={TTS_MODEL_ITEMS}
+              onValueChange={(value) => {
+                if (typeof value === 'string') {
+                  ai.chooseTtsModel(value);
+                }
+              }}
+              value={ai.ttsModel}
+            >
+              <SelectTrigger
+                aria-label="Model phát âm Google Gemini"
+                className="w-full border-2 border-foreground font-bold"
+                id="ai-tts-model"
+                size="sm"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {TTS_MODEL_OPTIONS.map((model) => (
+                  <SelectItem key={model.value} value={model.value}>
+                    <span className="flex min-w-0 flex-col">
+                      <span className="truncate">{model.label}</span>
+                      <span className="text-[10px] font-bold text-muted-foreground">
+                        {model.hint}
+                      </span>
+                    </span>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <p className="text-[10px] leading-snug font-bold text-muted-foreground">
+              Mặc định: {GEMINI_TTS_MODEL_ID} · nhanh, rẻ. Chọn Flash TTS khi
+              cần chất lượng cao hơn.
+            </p>
+          </div>
           <div className="flex flex-col gap-1">
             <Label
               className="text-[11px] font-black tracking-[0.08em] text-muted-foreground uppercase"
