@@ -20,8 +20,30 @@ export function lookupErrorCopy(code: LookupErrorCode): string {
       return 'Không kết nối được từ điển.';
     case 'rate-limit':
       return 'Hết hạn mức tra từ. Thử lại sau.';
-    default:
+    case 'failed':
       return 'Không tra được. Thử lại.';
+    default: {
+      const exhaustive: never = code;
+      return exhaustive;
+    }
+  }
+}
+
+/** Retrying the same text only helps when the failure was transient. */
+export function lookupErrorRetryable(code: LookupErrorCode): boolean {
+  switch (code) {
+    case 'network':
+    case 'rate-limit':
+    case 'failed':
+      return true;
+    case 'empty':
+    case 'too-long':
+    case 'not-found':
+      return false;
+    default: {
+      const exhaustive: never = code;
+      return exhaustive;
+    }
   }
 }
 

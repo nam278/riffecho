@@ -13,6 +13,7 @@ import {
 } from '@/lib/lookup';
 import {
   lookupErrorCopy,
+  lookupErrorRetryable,
   lookupGlossFallbackCopy,
   lookupGlossHintCopy,
   lookupGlossSourceLabel,
@@ -209,16 +210,18 @@ function LookupBody({
     return (
       <div className="flex flex-col gap-2">
         <p className="text-sm font-bold">{lookupErrorCopy(card.error)}</p>
-        <Button
-          className="self-start"
-          onClick={onRetry}
-          size="xs"
-          type="button"
-          variant="outline"
-        >
-          <RefreshCw aria-hidden="true" />
-          Thử lại
-        </Button>
+        {lookupErrorRetryable(card.error) ? (
+          <Button
+            className="self-start"
+            onClick={onRetry}
+            size="xs"
+            type="button"
+            variant="outline"
+          >
+            <RefreshCw aria-hidden="true" />
+            Thử lại
+          </Button>
+        ) : null}
       </div>
     );
   }

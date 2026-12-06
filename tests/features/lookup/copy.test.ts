@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   lookupErrorCopy,
+  lookupErrorRetryable,
   lookupGlossFallbackCopy,
   lookupGlossHintCopy,
   lookupGlossSourceLabel,
@@ -32,5 +33,14 @@ describe('lookup gloss copy', () => {
     expect(lookupErrorCopy('empty')).toContain('từ, cụm hoặc câu ngắn');
     expect(lookupErrorCopy('too-long')).toContain('từ, cụm hoặc câu ngắn');
     expect(lookupErrorCopy('too-long')).toContain('500');
+  });
+
+  it('only retries errors that can change on a second attempt', () => {
+    expect(lookupErrorRetryable('network')).toBe(true);
+    expect(lookupErrorRetryable('rate-limit')).toBe(true);
+    expect(lookupErrorRetryable('failed')).toBe(true);
+    expect(lookupErrorRetryable('empty')).toBe(false);
+    expect(lookupErrorRetryable('too-long')).toBe(false);
+    expect(lookupErrorRetryable('not-found')).toBe(false);
   });
 });
