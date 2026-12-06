@@ -5,12 +5,21 @@
  * endpoint takes the usual contents plus `responseModalities: ["AUDIO"]` and a
  * prebuilt voice. The parser accepts the unary WAV response and older/raw
  * `audio/L16` PCM, normalising PCM into a WAV container for `decodeAudioData`.
+ *
+ * Contract checked against ai.google.dev/gemini-api/docs/speech-generation
+ * (2026-12-06): `gemini-3.8-flash-lite-tts` is current; the 30 prebuilt voices
+ * match `lib/ai/voices.ts` with Kore as the default. Unary `generateContent`
+ * TTS returns complete WAV (`audio/wav`, 24 kHz, mono, 16-bit signed
+ * little-endian PCM); streaming/headerless `audio/l16` is also 16-bit signed
+ * little-endian PCM. `generateContent` remains supported for TTS per the
+ * migration note (`AUDIO_L16` in `generateContent`), even though the docs now
+ * lead with `v1beta/interactions`; switching transports stays out of scope.
  */
 
 import { base64ToBytes, bytesToBase64 } from '../base64';
 import { encodePcm16MonoWav } from '../wav';
 import { providerSupportsTts } from './capabilities';
-import { requestAiJson } from './client';
+import { JSON_HEADERS, requestAiJson } from './client';
 import { AiError, type AiFetch, type AiProvider } from './types';
 import { resolveGeminiTtsVoice, type GeminiTtsVoice } from './voices';
 
@@ -19,7 +28,6 @@ export const GEMINI_TTS_BASE_URL =
   'https://generativelanguage.googleapis.com/v1beta';
 export const GEMINI_TTS_SAMPLE_RATE = 24_000;
 
-const JSON_HEADERS = { Accept: 'application/json' } as const;
 const L16_MIME = /^audio\/(?:l16|x-l16|pcm)(?:;|$)/i;
 
 export type GeminiTtsRequest = {
@@ -162,10 +170,6 @@ export type GeminiTtsInput = {
   signal?: AbortSignal;
 };
 
-export type GeminiTtsResult = GeminiTtsAudio & {
-  model: string;
-};
-
 /**
  * One unary native TTS request. Provider statuses, network failures and aborts
  * keep the shared adapter mapping; the caller owns the timeout.
@@ -174,7 +178,7 @@ export async function synthesizeGeminiSpeech(
   provider: AiProvider,
   input: GeminiTtsInput,
   fetchImpl: AiFetch = fetch,
-): Promise<GeminiTtsResult> {
+): Promise<GeminiTtsAudio> {
   if (!providerSupportsTts(provider)) {
     throw new AiError('failed', 'The provider has no native TTS transport');
   }
@@ -204,8 +208,5 @@ export async function synthesizeGeminiSpeech(
   );
 
   const parsed = parseGeminiTtsResponse(payload);
-  return {
-    ...normalizeGeminiTtsAudio(parsed.audioBase64, parsed.mimeType),
-    model: GEMINI_TTS_MODEL_ID,
-  };
+  return normalizeGeminiTtsAudio(parsed.audioBase64, parsed.mimeType);
 }

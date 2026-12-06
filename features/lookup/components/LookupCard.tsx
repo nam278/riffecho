@@ -1,5 +1,11 @@
 import { Loader2, RefreshCw, Search, Volume2, X } from 'lucide-react';
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+} from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -92,26 +98,7 @@ function SpeakButton({ text }: { text: string }) {
   const generationRef = useRef(0);
   const mountedRef = useRef(true);
 
-  useEffect(
-    () => () => {
-      mountedRef.current = false;
-      generationRef.current += 1;
-      const source = sourceRef.current;
-      sourceRef.current = null;
-      if (source !== null) {
-        try {
-          source.stop();
-        } catch {
-          // Already ended or the context is gone.
-        }
-      }
-      utteranceRef.current = null;
-      window.speechSynthesis?.cancel();
-    },
-    [],
-  );
-
-  const stopPlayback = () => {
+  const stopPlayback = useCallback(() => {
     const source = sourceRef.current;
     sourceRef.current = null;
     if (source !== null) {
@@ -123,7 +110,18 @@ function SpeakButton({ text }: { text: string }) {
     }
     utteranceRef.current = null;
     window.speechSynthesis?.cancel();
-  };
+  }, []);
+
+  useEffect(() => {
+    // StrictMode runs setup → cleanup → setup in development; re-arm the flag
+    // so a response after the simulated remount is not discarded.
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      generationRef.current += 1;
+      stopPlayback();
+    };
+  }, [stopPlayback]);
 
   const speakOnDevice = (fallbackHint: string | null) => {
     const synth = window.speechSynthesis;

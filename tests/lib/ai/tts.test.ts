@@ -144,6 +144,20 @@ describe('normalizeGeminiTtsAudio', () => {
     expect(view.getInt16(46, true)).toBe(0x5678);
   });
 
+  it('keeps little-endian PCM sample bytes unchanged in the WAV data', () => {
+    const normalized = normalizeGeminiTtsAudio(
+      bytesToBase64(new Uint8Array([0x01, 0x00, 0xff, 0xff])),
+      'audio/L16;codec=pcm;rate=24000',
+    );
+    const bytes = base64ToBytes(normalized.audioBase64);
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+
+    expect(bytes[44]).toBe(0x01);
+    expect(bytes[45]).toBe(0x00);
+    expect(view.getInt16(44, true)).toBe(1);
+    expect(view.getInt16(46, true)).toBe(-1);
+  });
+
   it('defaults L16 to 24 kHz and drops an odd trailing byte', () => {
     const normalized = normalizeGeminiTtsAudio(
       bytesToBase64(new Uint8Array([1, 0, 2])),
@@ -199,7 +213,6 @@ describe('synthesizeGeminiSpeech', () => {
     expect(result).toMatchObject({
       audioBase64: WAV_BASE64,
       mimeType: 'audio/wav',
-      model: GEMINI_TTS_MODEL_ID,
     });
     const [url, init] = fetchMock.mock.calls[0] ?? [];
     expect(url).toBe(

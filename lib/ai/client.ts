@@ -21,7 +21,7 @@ import type {
 import { AiError } from './types';
 import { staticAiModel } from './providers';
 
-const JSON_HEADERS = { Accept: 'application/json' } as const;
+export const JSON_HEADERS = { Accept: 'application/json' } as const;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
