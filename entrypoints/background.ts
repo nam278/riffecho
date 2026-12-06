@@ -35,6 +35,7 @@ import {
   LookupGlossError,
   isLookupAiGlossRequest,
   isLookupDictionaryRequest,
+  isLookupTtsRequest,
   lookupDictionary,
   type LookupAiGlossResponse,
   type LookupDictionaryResponse,
@@ -69,6 +70,7 @@ import {
   translatePageSubtitleBatchWithAi,
   translatePageSubtitleWithAi,
 } from './background/ai-translation';
+import { synthesizeLookupTts } from './background/lookup-tts';
 
 let lastLookupSettings: PageLookupSettings | null = null;
 let lastPageSubtitleSettings: PageSubtitleSettings | null = null;
@@ -179,6 +181,17 @@ function handleMessage(
           error:
             error instanceof LookupGlossError ? error.kind : 'failed',
         } satisfies LookupAiGlossResponse),
+    );
+    return true;
+  }
+
+  // Native Google TTS for the lookup speaker. Every surface routes here so
+  // the AI key never enters a page content script; the card owns playback and
+  // the on-device fallback.
+  if (isLookupTtsRequest(message)) {
+    void synthesizeLookupTts(message.text).then(
+      (response) => sendResponse(response),
+      () => sendResponse({ ok: false, reason: 'failed' }),
     );
     return true;
   }

@@ -55,22 +55,11 @@ export function mixChannelsToMono(
   return mono;
 }
 
-/**
- * RIFF/WAVE, one `fmt ` chunk (PCM 16-bit mono) and one `data` chunk. The
- * result is the exact byte shape Gemini's `input_audio` part expects.
- */
-export function encodeWavPcm16Mono(
-  samples: Float32Array,
+function writeWavHeader(
+  view: DataView,
+  dataSize: number,
   sampleRate: number,
-): ArrayBuffer {
-  const rate =
-    Number.isFinite(sampleRate) && sampleRate > 0
-      ? Math.round(sampleRate)
-      : FALLBACK_SAMPLE_RATE;
-  const dataSize = samples.length * BYTES_PER_SAMPLE;
-  const buffer = new ArrayBuffer(HEADER_BYTES + dataSize);
-  const view = new DataView(buffer);
-
+): void {
   writeAscii(view, 0, 'RIFF');
   view.setUint32(4, 36 + dataSize, true);
   writeAscii(view, 8, 'WAVE');
@@ -79,19 +68,62 @@ export function encodeWavPcm16Mono(
   view.setUint32(16, 16, true); // PCM fmt chunk size
   view.setUint16(20, 1, true); // format: PCM
   view.setUint16(22, CHANNELS, true);
-  view.setUint32(24, rate, true);
-  view.setUint32(28, rate * CHANNELS * BYTES_PER_SAMPLE, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * CHANNELS * BYTES_PER_SAMPLE, true);
   view.setUint16(32, CHANNELS * BYTES_PER_SAMPLE, true);
   view.setUint16(34, BITS_PER_SAMPLE, true);
 
   writeAscii(view, 36, 'data');
   view.setUint32(40, dataSize, true);
+}
+
+function normalizeSampleRate(sampleRate: number): number {
+  return Number.isFinite(sampleRate) && sampleRate > 0
+    ? Math.round(sampleRate)
+    : FALLBACK_SAMPLE_RATE;
+}
+
+/**
+ * RIFF/WAVE, one `fmt ` chunk (PCM 16-bit mono) and one `data` chunk. The
+ * result is the exact byte shape Gemini's `input_audio` part expects.
+ */
+export function encodeWavPcm16Mono(
+  samples: Float32Array,
+  sampleRate: number,
+): ArrayBuffer {
+  const rate = normalizeSampleRate(sampleRate);
+  const dataSize = samples.length * BYTES_PER_SAMPLE;
+  const buffer = new ArrayBuffer(HEADER_BYTES + dataSize);
+  const view = new DataView(buffer);
+
+  writeWavHeader(view, dataSize, rate);
 
   let offset = HEADER_BYTES;
   for (const sample of samples) {
     view.setInt16(offset, floatToPcm16(sample), true);
     offset += BYTES_PER_SAMPLE;
   }
+
+  return buffer;
+}
+
+/**
+ * Wrap already-encoded little-endian PCM16 mono bytes in a WAV header (v1.30
+ * TTS). Gemini's `audio/L16` response is headerless, so this keeps the byte
+ * data untouched instead of round-tripping through Float32 samples. An odd
+ * trailing byte cannot form a sample and is dropped.
+ */
+export function encodePcm16MonoWav(
+  pcm: Uint8Array,
+  sampleRate: number,
+): ArrayBuffer {
+  const rate = normalizeSampleRate(sampleRate);
+  const dataSize = pcm.length - (pcm.length % BYTES_PER_SAMPLE);
+  const buffer = new ArrayBuffer(HEADER_BYTES + dataSize);
+  const view = new DataView(buffer);
+
+  writeWavHeader(view, dataSize, rate);
+  new Uint8Array(buffer, HEADER_BYTES, dataSize).set(pcm.subarray(0, dataSize));
 
   return buffer;
 }

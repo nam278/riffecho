@@ -113,9 +113,10 @@ async function readJson(response: Response): Promise<unknown> {
 
 /**
  * Shared transport rules: network failures become `network`, provider statuses
- * keep their mapping, and aborts stay caller control flow.
+ * keep their mapping, and aborts stay caller control flow. Exported so a
+ * provider-specific transport (native Gemini TTS) keeps the same mapping.
  */
-async function requestJson(
+export async function requestAiJson(
   fetchImpl: AiFetch,
   url: string,
   init: RequestInit,
@@ -365,7 +366,7 @@ export async function listModels(
   if (provider.staticModels !== undefined) {
     return staticModelsFor(provider);
   }
-  const payload = await requestJson(
+  const payload = await requestAiJson(
     fetchImpl,
     provider.modelsUrl,
     { headers: JSON_HEADERS },
@@ -403,7 +404,7 @@ export async function complete(
         : createAiSessionId();
   }
 
-  const payload = await requestJson(
+  const payload = await requestAiJson(
     fetchImpl,
     url,
     {
@@ -441,7 +442,7 @@ export async function getUsage(
     throw new AiError('not-configured', 'API key is not configured');
   }
 
-  const payload = await requestJson(
+  const payload = await requestAiJson(
     fetchImpl,
     usageUrl,
     {

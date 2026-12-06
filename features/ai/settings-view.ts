@@ -65,12 +65,16 @@ export type AiSettingsView = {
   showUsage: boolean;
   /** Reasoning-effort controls; manual providers never advertise efforts. */
   showEffort: boolean;
+  /** Google TTS toggle/voice; only a provider with the capability shows them. */
+  showTts: boolean;
 };
 
 export function aiSettingsView(input: {
   isManual: boolean;
   /** Only providers with a usage endpoint show the quota/usage card. */
   hasUsage: boolean;
+  /** Capability gate from `providerSupportsTts`; never a provider id. */
+  supportsTts: boolean;
   modelsStatus: 'idle' | 'loading' | 'ready' | 'error';
   modelCount: number;
   effortCount: number;
@@ -83,6 +87,7 @@ export function aiSettingsView(input: {
       showModelIdInput: false,
       showUsage: false,
       showEffort: false,
+      showTts: input.supportsTts,
     };
   }
   return {
@@ -92,5 +97,6 @@ export function aiSettingsView(input: {
       (input.modelsStatus === 'ready' && input.modelCount === 0),
     showUsage: input.hasUsage,
     showEffort: input.effortCount > 0,
+    showTts: input.supportsTts,
   };
 }

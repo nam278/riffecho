@@ -10,6 +10,8 @@ import {
   isLookupDictionaryResponse,
   isLookupResult,
   isLookupTextValid,
+  isLookupTtsRequest,
+  isLookupTtsResponse,
   isSingleWord,
   lookupDictionary,
   lookupText,
@@ -611,6 +613,35 @@ describe('lookup bridge messages', () => {
       isLookupAiGlossResponse({ ok: false, error: 'not-configured' }),
     ).toBe(true);
     expect(isLookupAiGlossResponse({ ok: false, error: 'boom' })).toBe(false);
+  });
+
+  it('guards the TTS request and response', () => {
+    expect(isLookupTtsRequest({ type: 'LOOKUP_TTS', text: 'try' })).toBe(true);
+    expect(isLookupTtsRequest({ type: 'LOOKUP_TTS' })).toBe(false);
+    expect(isLookupTtsRequest({ type: 'LOOKUP_TTS', text: 42 })).toBe(false);
+
+    expect(
+      isLookupTtsResponse({
+        ok: true,
+        audioBase64: 'QUJD',
+        mimeType: 'audio/wav',
+      }),
+    ).toBe(true);
+    expect(
+      isLookupTtsResponse({ ok: true, audioBase64: '', mimeType: 'audio/wav' }),
+    ).toBe(false);
+    expect(
+      isLookupTtsResponse({ ok: true, audioBase64: 'QUJD', mimeType: '' }),
+    ).toBe(false);
+    for (const reason of [
+      'disabled',
+      'unsupported',
+      'not-configured',
+      'failed',
+    ] as const) {
+      expect(isLookupTtsResponse({ ok: false, reason })).toBe(true);
+    }
+    expect(isLookupTtsResponse({ ok: false, reason: 'boom' })).toBe(false);
   });
 
   it('guards results from the page lookup ports', () => {

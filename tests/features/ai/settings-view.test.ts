@@ -124,6 +124,7 @@ describe('aiSettingsView', () => {
       aiSettingsView({
         isManual: true,
         hasUsage: false,
+        supportsTts: false,
         modelsStatus: 'ready',
         modelCount: 0,
         effortCount: 0,
@@ -133,6 +134,7 @@ describe('aiSettingsView', () => {
       showModelIdInput: false,
       showUsage: false,
       showEffort: false,
+      showTts: false,
     });
   });
 
@@ -141,6 +143,7 @@ describe('aiSettingsView', () => {
       aiSettingsView({
         isManual: false,
         hasUsage: true,
+        supportsTts: false,
         modelsStatus: 'ready',
         modelCount: 3,
         effortCount: 4,
@@ -150,6 +153,7 @@ describe('aiSettingsView', () => {
       showModelIdInput: false,
       showUsage: true,
       showEffort: true,
+      showTts: false,
     });
   });
 
@@ -158,6 +162,7 @@ describe('aiSettingsView', () => {
       aiSettingsView({
         isManual: false,
         hasUsage: false,
+        supportsTts: true,
         modelsStatus: 'ready',
         modelCount: 3,
         effortCount: 3,
@@ -167,7 +172,27 @@ describe('aiSettingsView', () => {
       showModelIdInput: false,
       showUsage: false,
       showEffort: true,
+      showTts: true,
     });
+  });
+
+  it('shows the Google TTS controls only for a TTS-capable provider', () => {
+    const base = {
+      isManual: false,
+      hasUsage: false,
+      modelsStatus: 'ready' as const,
+      modelCount: 3,
+      effortCount: 3,
+    };
+    expect(aiSettingsView({ ...base, supportsTts: true }).showTts).toBe(true);
+    expect(aiSettingsView({ ...base, supportsTts: false }).showTts).toBe(false);
+    expect(
+      aiSettingsView({
+        ...base,
+        isManual: true,
+        supportsTts: false,
+      }).showTts,
+    ).toBe(false);
   });
 
   it('offers a manual model ID when the catalog is empty or failed', () => {
@@ -176,6 +201,7 @@ describe('aiSettingsView', () => {
         aiSettingsView({
           isManual: false,
           hasUsage: false,
+          supportsTts: false,
           modelsStatus,
           modelCount: 0,
           effortCount: 0,

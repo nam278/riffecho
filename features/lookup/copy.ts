@@ -5,6 +5,7 @@ import {
   type LookupErrorCode,
   type LookupGlossHint,
   type LookupGlossSource,
+  type LookupTtsFailureReason,
 } from '@/lib/lookup';
 
 /** Card error copy; the length cap comes from the shared lookup constant. */
@@ -87,4 +88,28 @@ export function lookupGlossFallbackCopy(
     return 'AI không dịch được — đang dùng bản dịch on-device.';
   }
   return null;
+}
+
+/**
+ * Short note under the speaker after it fell back to the on-device voice.
+ * `disabled` is the normal state and stays quiet; every other reason is
+ * actionable enough to mention once.
+ */
+export function lookupTtsFallbackHint(
+  reason: LookupTtsFailureReason,
+): string | null {
+  switch (reason) {
+    case 'disabled':
+      return null;
+    case 'unsupported':
+      return 'Provider này không có Google TTS — đang dùng giọng trên máy.';
+    case 'not-configured':
+      return 'Chưa có key Google — đang dùng giọng trên máy.';
+    case 'failed':
+      return 'Google TTS không phản hồi — đang dùng giọng trên máy.';
+    default: {
+      const exhaustive: never = reason;
+      return exhaustive;
+    }
+  }
 }

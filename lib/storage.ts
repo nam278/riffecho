@@ -28,6 +28,7 @@ import {
   DEFAULT_AI_EFFORT,
   DEFAULT_AI_MODEL_ID,
   DEFAULT_AI_PROVIDER_ID,
+  DEFAULT_GEMINI_TTS_VOICE,
 } from './ai';
 import {
   DEFAULT_IN_PAGE_PANEL_WIDTH,
@@ -158,6 +159,10 @@ export type Settings = {
   aiBtwEnabled: boolean;
   /** v1.9 custom `/btw` system prompt; empty uses the built-in default. */
   aiBtwSystemPrompt: string;
+  /** v1.30 lookup pronunciation through the provider's native TTS; off by default. */
+  aiTtsEnabled: boolean;
+  /** v1.30 prebuilt Gemini voice name; unknown values resolve to Kore. */
+  aiTtsVoice: string;
   /** v1.3 usage mode; v1.10 adds `dictation`. */
   practiceMode: PracticeMode;
   /** v1.3 watch mode follows the playing riff; can be turned off in the panel. */
@@ -209,6 +214,8 @@ export const DEFAULT_SETTINGS: Settings = {
   aiManualBaseUrl: '',
   aiBtwEnabled: false,
   aiBtwSystemPrompt: '',
+  aiTtsEnabled: false,
+  aiTtsVoice: DEFAULT_GEMINI_TTS_VOICE,
   practiceMode: 'watch',
   autoScroll: true,
   pageSubtitle: true,
@@ -523,6 +530,11 @@ const settingsSchema = z
     aiBtwEnabled: z.boolean().default(false),
     // Optional so indexes written before v1.9 use the built-in prompt.
     aiBtwSystemPrompt: z.string().default(''),
+    // Optional so indexes written before v1.30 default Google TTS off.
+    aiTtsEnabled: z.boolean().default(false),
+    // A renamed/removed voice must not invalidate the whole index; the
+    // resolver maps unknown values to Kore at the point of use.
+    aiTtsVoice: z.string().default(DEFAULT_GEMINI_TTS_VOICE),
     // Optional so indexes written before v1.3 default to watch mode.
     practiceMode: z.enum(PRACTICE_MODES).default('watch'),
     // Optional so indexes written before watch auto-scroll existed keep it on.

@@ -88,30 +88,8 @@ export function isWithinGeminiInlineAudioLimit(byteLength: number): boolean {
   return encoded > 0 && encoded <= GEMINI_INLINE_AUDIO_MAX_BYTES;
 }
 
-const BASE64_ALPHABET =
-  'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
-
-/** Pure base64 encoder; avoids `btoa` and large `String.fromCharCode` spreads. */
-export function bytesToBase64(bytes: Uint8Array): string {
-  const parts: string[] = [];
-  for (let index = 0; index < bytes.length; index += 3) {
-    const first = bytes[index] ?? 0;
-    const second = bytes[index + 1];
-    const third = bytes[index + 2];
-    const chunk =
-      (first << 16) | ((second ?? 0) << 8) | (third ?? 0);
-
-    parts.push(
-      BASE64_ALPHABET.charAt((chunk >> 18) & 63) +
-        BASE64_ALPHABET.charAt((chunk >> 12) & 63) +
-        (second === undefined
-          ? '='
-          : BASE64_ALPHABET.charAt((chunk >> 6) & 63)) +
-        (third === undefined ? '=' : BASE64_ALPHABET.charAt(chunk & 63)),
-    );
-  }
-  return parts.join('');
-}
+/** Re-exported for the existing take-scoring import path. */
+export { bytesToBase64 } from '../base64';
 
 const FENCED_BLOCK = /^```[a-zA-Z0-9_-]*\s*\n?([\s\S]*?)\n?```$/;
 const TRANSCRIPT_LABEL =

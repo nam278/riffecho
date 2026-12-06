@@ -182,6 +182,25 @@ export type LookupAiGlossResponse =
   | { ok: true; translation: string }
   | { ok: false; error: LookupGlossFailure };
 
+/**
+ * Native provider TTS for the lookup speaker (v1.30, ticket #109). The card
+ * sends only the looked-up text after the speaker is pressed; the background
+ * owns the provider/key and returns normalised audio or a fallback reason.
+ */
+export type LookupTtsFailureReason =
+  | 'disabled'
+  | 'unsupported'
+  /** Toggle is on, but the selected provider has no key/model config. */
+  | 'not-configured'
+  /** Missing audio, quota, network, decode or any provider failure. */
+  | 'failed';
+
+export type LookupTtsRequest = { type: 'LOOKUP_TTS'; text: string };
+
+export type LookupTtsResponse =
+  | { ok: true; audioBase64: string; mimeType: string }
+  | { ok: false; reason: LookupTtsFailureReason };
+
 const LOOKUP_ERROR_CODES = new Set<LookupErrorCode>([
   'empty',
   'too-long',
@@ -202,6 +221,13 @@ const LOOKUP_GLOSS_SOURCES = new Set<LookupGlossSource>([
   'ai',
   'on-device',
   'none',
+]);
+
+const LOOKUP_TTS_FAILURE_REASONS = new Set<LookupTtsFailureReason>([
+  'disabled',
+  'unsupported',
+  'not-configured',
+  'failed',
 ]);
 
 export class LookupError extends Error {
@@ -296,6 +322,37 @@ export function isLookupAiGlossResponse(
   return (
     value.ok === false &&
     (value.error === 'not-configured' || value.error === 'failed')
+  );
+}
+
+export function isLookupTtsRequest(
+  value: unknown,
+): value is LookupTtsRequest {
+  return (
+    isRecord(value) &&
+    value.type === 'LOOKUP_TTS' &&
+    typeof value.text === 'string'
+  );
+}
+
+export function isLookupTtsResponse(
+  value: unknown,
+): value is LookupTtsResponse {
+  if (!isRecord(value)) {
+    return false;
+  }
+  if (value.ok === true) {
+    return (
+      typeof value.audioBase64 === 'string' &&
+      value.audioBase64.length > 0 &&
+      typeof value.mimeType === 'string' &&
+      value.mimeType.length > 0
+    );
+  }
+  return (
+    value.ok === false &&
+    typeof value.reason === 'string' &&
+    LOOKUP_TTS_FAILURE_REASONS.has(value.reason as LookupTtsFailureReason)
   );
 }
 

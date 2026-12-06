@@ -6,6 +6,7 @@ import {
   lookupGlossFallbackCopy,
   lookupGlossHintCopy,
   lookupGlossSourceLabel,
+  lookupTtsFallbackHint,
 } from '@/features/lookup/copy';
 
 describe('lookup gloss copy', () => {
@@ -42,5 +43,18 @@ describe('lookup gloss copy', () => {
     expect(lookupErrorRetryable('empty')).toBe(false);
     expect(lookupErrorRetryable('too-long')).toBe(false);
     expect(lookupErrorRetryable('not-found')).toBe(false);
+  });
+});
+
+describe('lookup TTS fallback copy', () => {
+  it('stays quiet when Google TTS is simply off', () => {
+    expect(lookupTtsFallbackHint('disabled')).toBeNull();
+  });
+
+  it('names the fallback for every actionable failure', () => {
+    expect(lookupTtsFallbackHint('unsupported')).toContain('giọng trên máy');
+    expect(lookupTtsFallbackHint('not-configured')).toContain('giọng trên máy');
+    expect(lookupTtsFallbackHint('not-configured')).toContain('key');
+    expect(lookupTtsFallbackHint('failed')).toContain('giọng trên máy');
   });
 });

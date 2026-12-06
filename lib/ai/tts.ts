@@ -1,0 +1,211 @@
+/**
+ * Native Gemini text-to-speech for lookup pronunciation (v1.30, ticket #109).
+ *
+ * This is not the OpenAI-compatible chat surface: Gemini's `generateContent`
+ * endpoint takes the usual contents plus `responseModalities: ["AUDIO"]` and a
+ * prebuilt voice. The parser accepts the unary WAV response and older/raw
+ * `audio/L16` PCM, normalising PCM into a WAV container for `decodeAudioData`.
+ */
+
+import { base64ToBytes, bytesToBase64 } from '../base64';
+import { encodePcm16MonoWav } from '../wav';
+import { providerSupportsTts } from './capabilities';
+import { requestAiJson } from './client';
+import { AiError, type AiFetch, type AiProvider } from './types';
+import { resolveGeminiTtsVoice, type GeminiTtsVoice } from './voices';
+
+export const GEMINI_TTS_MODEL_ID = 'gemini-3.8-flash-lite-tts';
+export const GEMINI_TTS_BASE_URL =
+  'https://generativelanguage.googleapis.com/v1beta';
+export const GEMINI_TTS_SAMPLE_RATE = 24_000;
+
+const JSON_HEADERS = { Accept: 'application/json' } as const;
+const L16_MIME = /^audio\/(?:l16|x-l16|pcm)(?:;|$)/i;
+
+export type GeminiTtsRequest = {
+  url: string;
+  body: Record<string, unknown>;
+};
+
+export function geminiTtsUrl(modelId: string = GEMINI_TTS_MODEL_ID): string {
+  return `${GEMINI_TTS_BASE_URL}/models/${modelId}:generateContent`;
+}
+
+/**
+ * One text turn with audio-only output and one prebuilt voice. The URL carries
+ * the model; the key travels only in the `x-goog-api-key` header.
+ */
+export function buildGeminiTtsRequest(
+  text: string,
+  voice: string | GeminiTtsVoice,
+): GeminiTtsRequest {
+  return {
+    url: geminiTtsUrl(),
+    body: {
+      contents: [
+        {
+          role: 'user',
+          parts: [{ text: text.trim() }],
+        },
+      ],
+      generationConfig: {
+        responseModalities: ['AUDIO'],
+        speechConfig: {
+          voiceConfig: {
+            prebuiltVoiceConfig: {
+              voiceName: resolveGeminiTtsVoice(voice),
+            },
+          },
+        },
+      },
+    },
+  };
+}
+
+export type GeminiTtsAudio = {
+  audioBase64: string;
+  mimeType: string;
+};
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function trimmedString(value: unknown): string | null {
+  if (typeof value !== 'string') {
+    return null;
+  }
+  const text = value.trim();
+  return text.length > 0 ? text : null;
+}
+
+/** Extract the first inline audio part; missing/empty audio is an `empty` error. */
+export function parseGeminiTtsResponse(payload: unknown): GeminiTtsAudio {
+  const candidates =
+    isRecord(payload) && Array.isArray(payload.candidates)
+      ? payload.candidates
+      : [];
+
+  for (const candidate of candidates) {
+    if (!isRecord(candidate) || !isRecord(candidate.content)) {
+      continue;
+    }
+    const parts = candidate.content.parts;
+    if (!Array.isArray(parts)) {
+      continue;
+    }
+    for (const part of parts) {
+      if (!isRecord(part) || !isRecord(part.inlineData)) {
+        continue;
+      }
+      const data = trimmedString(part.inlineData.data);
+      if (data === null) {
+        continue;
+      }
+      return {
+        audioBase64: data,
+        mimeType:
+          trimmedString(part.inlineData.mimeType) ?? 'audio/wav',
+      };
+    }
+  }
+
+  throw new AiError('empty', 'The provider returned no audio');
+}
+
+/** `rate=24000` from a mime parameter list, when present. */
+function pcmSampleRate(mimeType: string): number | null {
+  const match = /(?:^|;)\s*rate\s*=\s*(\d+)/i.exec(mimeType);
+  if (match === null) {
+    return null;
+  }
+  const rate = Number.parseInt(match[1] ?? '', 10);
+  return Number.isFinite(rate) && rate > 0 ? rate : null;
+}
+
+/**
+ * WAV passes through; raw PCM16 mono is wrapped in a RIFF header so Web Audio
+ * can decode it. Any other mime is left for `decodeAudioData` to sniff.
+ */
+export function normalizeGeminiTtsAudio(
+  audioBase64: string,
+  mimeType: string,
+): GeminiTtsAudio {
+  const data = audioBase64.trim();
+  if (data.length === 0) {
+    throw new AiError('empty', 'The provider returned no audio');
+  }
+  if (L16_MIME.test(mimeType.trim())) {
+    const pcm = base64ToBytes(data);
+    if (pcm.length === 0) {
+      throw new AiError('empty', 'The provider returned no audio');
+    }
+    const wav = encodePcm16MonoWav(
+      pcm,
+      pcmSampleRate(mimeType) ?? GEMINI_TTS_SAMPLE_RATE,
+    );
+    return {
+      audioBase64: bytesToBase64(new Uint8Array(wav)),
+      mimeType: 'audio/wav',
+    };
+  }
+  return {
+    audioBase64: data,
+    mimeType: mimeType.trim() || 'audio/wav',
+  };
+}
+
+export type GeminiTtsInput = {
+  apiKey: string;
+  text: string;
+  voice: string;
+  signal?: AbortSignal;
+};
+
+export type GeminiTtsResult = GeminiTtsAudio & {
+  model: string;
+};
+
+/**
+ * One unary native TTS request. Provider statuses, network failures and aborts
+ * keep the shared adapter mapping; the caller owns the timeout.
+ */
+export async function synthesizeGeminiSpeech(
+  provider: AiProvider,
+  input: GeminiTtsInput,
+  fetchImpl: AiFetch = fetch,
+): Promise<GeminiTtsResult> {
+  if (!providerSupportsTts(provider)) {
+    throw new AiError('failed', 'The provider has no native TTS transport');
+  }
+  const apiKey = input.apiKey.trim();
+  if (apiKey.length === 0) {
+    throw new AiError('not-configured', 'API key is not configured');
+  }
+  const text = input.text.trim();
+  if (text.length === 0) {
+    throw new AiError('empty', 'There is no text to speak');
+  }
+
+  const { url, body } = buildGeminiTtsRequest(text, input.voice);
+  const payload = await requestAiJson(
+    fetchImpl,
+    url,
+    {
+      method: 'POST',
+      headers: {
+        ...JSON_HEADERS,
+        'Content-Type': 'application/json',
+        'x-goog-api-key': apiKey,
+      },
+      body: JSON.stringify(body),
+    },
+    input.signal,
+  );
+
+  const parsed = parseGeminiTtsResponse(payload);
+  return {
+    ...normalizeGeminiTtsAudio(parsed.audioBase64, parsed.mimeType),
+    model: GEMINI_TTS_MODEL_ID,
+  };
+}

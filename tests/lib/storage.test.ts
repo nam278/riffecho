@@ -1227,6 +1227,57 @@ describe('index migration', () => {
     expect(index.settings).toEqual({ ...DEFAULT_SETTINGS, uiLang: 'en' });
   });
 
+  it('defaults Google TTS off with Kore for older indexes', async () => {
+    const area = createMemoryArea();
+    const legacySettings: Record<string, unknown> = {
+      ...DEFAULT_SETTINGS,
+      uiLang: 'en',
+    };
+    delete legacySettings.aiTtsEnabled;
+    delete legacySettings.aiTtsVoice;
+    area.data.set(INDEX_KEY, {
+      version: 1,
+      videoIds: [],
+      settings: legacySettings,
+    });
+
+    const storage = createRiffStorage(area);
+    const index = await storage.getIndex();
+
+    expect(index.settings.aiTtsEnabled).toBe(false);
+    expect(index.settings.aiTtsVoice).toBe('Kore');
+    expect(index.settings).toEqual({ ...DEFAULT_SETTINGS, uiLang: 'en' });
+  });
+
+  it('persists the Google TTS toggle and voice', async () => {
+    const area = createMemoryArea();
+    const storage = createRiffStorage(area);
+
+    await storage.updateSettings({ aiTtsEnabled: true, aiTtsVoice: 'Puck' });
+
+    const settings = (await storage.getIndex()).settings;
+    expect(settings.aiTtsEnabled).toBe(true);
+    expect(settings.aiTtsVoice).toBe('Puck');
+
+    await expect(
+      storage.updateSettings({ aiTtsEnabled: 'yes' as never }),
+    ).rejects.toBeInstanceOf(StorageValidationError);
+    expect((await storage.getIndex()).settings.aiTtsEnabled).toBe(true);
+  });
+
+  it('accepts an unknown stored TTS voice so the resolver can default it', async () => {
+    const area = createMemoryArea();
+    area.data.set(INDEX_KEY, {
+      version: 1,
+      videoIds: [],
+      settings: { ...DEFAULT_SETTINGS, aiTtsVoice: 'renamed-voice' },
+    });
+
+    const index = await createRiffStorage(area).getIndex();
+
+    expect(index.settings.aiTtsVoice).toBe('renamed-voice');
+  });
+
   it('resets a corrupt index safely when there are no videos', async () => {
     const area = createMemoryArea();
     area.data.set(INDEX_KEY, 'not-an-index');

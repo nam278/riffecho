@@ -1,0 +1,202 @@
+import { describe, expect, it, vi } from 'vitest';
+
+import type { AiFetch } from '@/lib/ai';
+import { bytesToBase64 } from '@/lib/base64';
+import {
+  DEFAULT_SETTINGS,
+  type Index,
+  type Settings,
+} from '@/lib/storage';
+import { synthesizeLookupTts } from '@/entrypoints/background/lookup-tts';
+
+const WAV_BASE64 = bytesToBase64(
+  new Uint8Array([82, 73, 70, 70, 4, 0, 0, 0, 87, 65, 86, 69]),
+);
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json' },
+  });
+}
+
+function ttsResponse(data = WAV_BASE64, mimeType = 'audio/wav'): Response {
+  return jsonResponse({
+    candidates: [
+      { content: { parts: [{ inlineData: { mimeType, data } }] } },
+    ],
+  });
+}
+
+function settings(overrides: Partial<Settings> = {}): Settings {
+  return {
+    ...DEFAULT_SETTINGS,
+    aiProvider: 'gemini',
+    aiTtsEnabled: true,
+    aiTtsVoice: 'Puck',
+    ...overrides,
+  };
+}
+
+function createStorage(value: Settings, key: string | null = 'gemini-key') {
+  const index: Index = { version: 1, videoIds: [], settings: value };
+  return {
+    getIndex: vi.fn(async () => index),
+    getAiKey: vi.fn(async () => key),
+  };
+}
+
+describe('background lookup TTS seam', () => {
+  it('does not read the key or call the provider while the toggle is off', async () => {
+    const storage = createStorage(settings({ aiTtsEnabled: false }));
+    const fetchMock = vi.fn<AiFetch>();
+
+    await expect(
+      synthesizeLookupTts('hello', { storage, fetchImpl: fetchMock }),
+    ).resolves.toEqual({ ok: false, reason: 'disabled' });
+    expect(storage.getAiKey).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('reports a provider without the TTS capability', async () => {
+    const storage = createStorage(settings({ aiProvider: 'opencode-go' }));
+    const fetchMock = vi.fn<AiFetch>();
+
+    await expect(
+      synthesizeLookupTts('hello', { storage, fetchImpl: fetchMock }),
+    ).resolves.toEqual({ ok: false, reason: 'unsupported' });
+    expect(storage.getAiKey).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('reports a missing Gemini key without calling the provider', async () => {
+    const storage = createStorage(settings(), null);
+    const fetchMock = vi.fn<AiFetch>();
+
+    await expect(
+      synthesizeLookupTts('hello', { storage, fetchImpl: fetchMock }),
+    ).resolves.toEqual({ ok: false, reason: 'not-configured' });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('sends only the looked-up text with the stored voice and returns audio', async () => {
+    const storage = createStorage(settings());
+    const fetchMock = vi.fn<AiFetch>().mockResolvedValue(ttsResponse());
+
+    await expect(
+      synthesizeLookupTts('  hello there  ', {
+        storage,
+        fetchImpl: fetchMock,
+      }),
+    ).resolves.toEqual({
+      ok: true,
+      audioBase64: WAV_BASE64,
+      mimeType: 'audio/wav',
+    });
+
+    expect(storage.getAiKey).toHaveBeenCalledWith('gemini');
+    const [url, init] = fetchMock.mock.calls[0] ?? [];
+    expect(url).toBe(
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-lite-tts:generateContent',
+    );
+    expect(init).toMatchObject({
+      method: 'POST',
+      headers: expect.objectContaining({
+        'x-goog-api-key': 'gemini-key',
+      }),
+    });
+    expect(JSON.parse(String(init?.body))).toMatchObject({
+      contents: [{ role: 'user', parts: [{ text: 'hello there' }] }],
+      generationConfig: {
+        responseModalities: ['AUDIO'],
+        speechConfig: {
+          voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Puck' } },
+        },
+      },
+    });
+  });
+
+  it('wraps a raw PCM answer before returning it', async () => {
+    const storage = createStorage(settings());
+    const pcm = bytesToBase64(new Uint8Array([0, 0, 1, 0]));
+    const fetchMock = vi
+      .fn<AiFetch>()
+      .mockResolvedValue(
+        ttsResponse(pcm, 'audio/L16;codec=pcm;rate=24000'),
+      );
+
+    const result = await synthesizeLookupTts('hello', {
+      storage,
+      fetchImpl: fetchMock,
+    });
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.mimeType).toBe('audio/wav');
+      expect(result.audioBase64).not.toBe(pcm);
+    }
+  });
+
+  it('maps quota, network and timeout failures to the fallback reason', async () => {
+    const quota = vi
+      .fn<AiFetch>()
+      .mockResolvedValue(jsonResponse({ error: 'quota' }, 429));
+    await expect(
+      synthesizeLookupTts('hello', {
+        storage: createStorage(settings()),
+        fetchImpl: quota,
+      }),
+    ).resolves.toEqual({ ok: false, reason: 'failed' });
+
+    const network = vi
+      .fn<AiFetch>()
+      .mockRejectedValue(new TypeError('Failed to fetch'));
+    await expect(
+      synthesizeLookupTts('hello', {
+        storage: createStorage(settings()),
+        fetchImpl: network,
+      }),
+    ).resolves.toEqual({ ok: false, reason: 'failed' });
+
+    const hanging = vi.fn<AiFetch>((_url, init) => {
+      return new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => {
+          const error = new Error('aborted');
+          error.name = 'AbortError';
+          reject(error);
+        });
+      });
+    });
+    await expect(
+      synthesizeLookupTts('hello', {
+        storage: createStorage(settings()),
+        fetchImpl: hanging,
+        timeoutMs: 5,
+      }),
+    ).resolves.toEqual({ ok: false, reason: 'failed' });
+  });
+
+  it('does not call the provider for empty text or unreadable settings', async () => {
+    const fetchMock = vi.fn<AiFetch>();
+    await expect(
+      synthesizeLookupTts('   ', {
+        storage: createStorage(settings()),
+        fetchImpl: fetchMock,
+      }),
+    ).resolves.toEqual({ ok: false, reason: 'failed' });
+
+    const unreadable = {
+      getIndex: vi.fn(async () => {
+        throw new Error('storage');
+      }),
+      getAiKey: vi.fn(async () => 'key'),
+    };
+    await expect(
+      synthesizeLookupTts('hello', {
+        storage: unreadable,
+        fetchImpl: fetchMock,
+      }),
+    ).resolves.toEqual({ ok: false, reason: 'failed' });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
