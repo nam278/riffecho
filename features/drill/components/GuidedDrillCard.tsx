@@ -414,7 +414,7 @@ export function GuidedDrillCard({
             aria-label={
               reviewed
                 ? 'Đạt — chuyển sang câu tiếp'
-                : 'Đạt — nghe bản của bạn trước khi chấm'
+                : 'Đạt — nghe bản của bạn trước khi chuyển câu'
             }
             className={actionClass}
             disabled={ratingDisabled}
@@ -428,8 +428,8 @@ export function GuidedDrillCard({
             aria-describedby={statusId}
             aria-label={
               reviewed
-                ? 'Luyện lại — chấm lại câu này'
-                : 'Luyện lại — nghe bản của bạn trước khi chấm'
+                ? 'Luyện lại — ghi lại câu này'
+                : 'Luyện lại — nghe bản của bạn trước khi ghi lại'
             }
             className={actionClass}
             disabled={ratingDisabled}
