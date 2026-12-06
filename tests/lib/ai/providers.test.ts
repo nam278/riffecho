@@ -55,6 +55,16 @@ describe('resolveAiProvider', () => {
     expect(OPENCODE_DEFAULT_MODEL_ID).toBe('deepseek-v4.1-flash');
   });
 
+  it('declares audio input and native TTS only on the Gemini preset', () => {
+    expect(GEMINI_PROVIDER.audioInput).toBe(true);
+    expect(GEMINI_PROVIDER.tts).toBe('gemini-native');
+
+    expect(OPENCODE_GO_PROVIDER.audioInput).toBeUndefined();
+    expect(OPENCODE_GO_PROVIDER.tts).toBeUndefined();
+    expect(MANUAL_AI_PROVIDER.audioInput).toBeUndefined();
+    expect(MANUAL_AI_PROVIDER.tts).toBeUndefined();
+  });
+
   it('resolves the Gemini preset from settings', () => {
     expect(resolveAiProvider({ aiProvider: 'gemini' })).toMatchObject({
       id: GEMINI_PROVIDER.id,

@@ -1,6 +1,58 @@
 import { describe, expect, it } from 'vitest';
 
-import { scoreTakeTranscript, takeScorePercent } from '@/lib/take-score';
+import {
+  pinTakeScoreTargets,
+  scoreTakeTranscript,
+  takeScorePercent,
+} from '@/lib/take-score';
+
+describe('pinTakeScoreTargets', () => {
+  it('pins new takes to the trimmed current sentence', () => {
+    const pins = pinTakeScoreTargets({}, [{ id: 1 }], '  Hello there.  ');
+
+    expect(pins).toEqual({ 1: 'Hello there.' });
+  });
+
+  it('never overwrites an existing take when the current sentence changes', () => {
+    const first = pinTakeScoreTargets({}, [{ id: 1 }], 'First sentence.');
+    const second = pinTakeScoreTargets(first, [{ id: 1 }], 'Second sentence.');
+
+    expect(second).toBe(first);
+    expect(second[1]).toBe('First sentence.');
+  });
+
+  it('pins a new take without changing earlier pins', () => {
+    const first = pinTakeScoreTargets({}, [{ id: 1 }], 'First sentence.');
+    const second = pinTakeScoreTargets(
+      first,
+      [{ id: 1 }, { id: 2 }],
+      'Second sentence.',
+    );
+
+    expect(second).toEqual({
+      1: 'First sentence.',
+      2: 'Second sentence.',
+    });
+  });
+
+  it('prunes removed takes', () => {
+    const pins = pinTakeScoreTargets(
+      {},
+      [{ id: 1 }, { id: 2 }],
+      'Same sentence.',
+    );
+
+    expect(pinTakeScoreTargets(pins, [{ id: 2 }], 'Same sentence.')).toEqual({
+      2: 'Same sentence.',
+    });
+  });
+
+  it('ignores empty targets and leaves the take unpinned', () => {
+    const empty = pinTakeScoreTargets({}, [{ id: 1 }], '   ');
+    expect(empty).toEqual({});
+    expect(pinTakeScoreTargets(empty, [{ id: 1 }], null)).toBe(empty);
+  });
+});
 
 describe('scoreTakeTranscript', () => {
   it('counts exact words and the rounded percentage', () => {

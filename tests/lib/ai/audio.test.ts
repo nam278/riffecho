@@ -3,16 +3,20 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   GEMINI_CHAT_BASE_URL,
   GEMINI_PROVIDER,
+  MANUAL_AI_PROVIDER,
   OPENCODE_GO_PROVIDER,
-  bytesToBase64,
-  buildAiAudioTranscriptRequest,
-  isWithinGeminiInlineAudioLimit,
-  normalizeAiTranscript,
   providerSupportsAudioInput,
-  transcribeAiAudio,
+  providerSupportsTts,
   type AiFetch,
   type AiModel,
 } from '@/lib/ai';
+import {
+  buildAiAudioTranscriptRequest,
+  bytesToBase64,
+  isWithinGeminiInlineAudioLimit,
+  normalizeAiTranscript,
+  transcribeAiAudio,
+} from '@/lib/ai/audio';
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -35,9 +39,22 @@ function geminiModel(overrides: Partial<AiModel> = {}): AiModel {
 }
 
 describe('audio provider gate', () => {
-  it('allows only the Gemini preset', () => {
+  it('reads capability flags, not provider ids', () => {
     expect(providerSupportsAudioInput(GEMINI_PROVIDER)).toBe(true);
     expect(providerSupportsAudioInput(OPENCODE_GO_PROVIDER)).toBe(false);
+    expect(providerSupportsAudioInput(MANUAL_AI_PROVIDER)).toBe(false);
+    expect(providerSupportsTts(GEMINI_PROVIDER)).toBe(true);
+    expect(providerSupportsTts(OPENCODE_GO_PROVIDER)).toBe(false);
+    expect(providerSupportsTts(MANUAL_AI_PROVIDER)).toBe(false);
+  });
+
+  it('rejects an id-only clone that does not declare the capability', () => {
+    expect(
+      providerSupportsAudioInput({ ...GEMINI_PROVIDER, audioInput: undefined }),
+    ).toBe(false);
+    expect(
+      providerSupportsTts({ ...GEMINI_PROVIDER, tts: undefined }),
+    ).toBe(false);
   });
 });
 

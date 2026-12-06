@@ -1,21 +1,24 @@
 /**
  * Take-score status and copy (v1.30, ticket #108).
  *
- * Pure so the provider gate, target gate and error text can be pinned without
- * React. The feature is explicitly Gemini-only; a failed or missing key never
- * falls back to another provider.
+ * Pure so the provider-capability gate, target gate and error text can be
+ * pinned without React. Only a provider with the audio-input capability can
+ * score; a failed or missing key never falls back to another provider.
  */
 
 import type { AiFailureKind } from '@/lib/ai';
-import { GEMINI_PROVIDER } from '@/lib/ai';
 import type { DictationResult } from '@/lib/dictation';
+
+/** Audio uploads need longer than the 15s metadata/translation budget. */
+export const TAKE_SCORE_TIMEOUT_MS = 50_000;
 
 export type TakeScoreFailure =
   | AiFailureKind
   | 'conversion'
   | 'too-large'
   | 'provider'
-  | 'no-transcript';
+  | 'no-transcript'
+  | 'timeout';
 
 export type TakeScoreStatus = 'idle' | 'scoring' | 'error' | 'scored';
 
@@ -30,6 +33,8 @@ export type TakeScoreView = {
   canScore: boolean;
   /** Why the button is unavailable (provider or missing target). */
   hint: string | null;
+  /** True when the active sentence no longer matches this take's pin. */
+  targetChanged: boolean;
 };
 
 export type TakeScoreFailureInfo = {
@@ -37,10 +42,13 @@ export type TakeScoreFailureInfo = {
   retry: boolean;
 };
 
-export function takeScoreProviderHint(providerId: string): string | null {
-  return providerId === GEMINI_PROVIDER.id
-    ? null
-    : 'Chọn Google Gemini trong Cài đặt → AI để chấm điểm bản ghi.';
+const PROVIDER_AUDIO_HINT =
+  'Provider đang chọn không hỗ trợ chấm điểm audio. Chọn provider có hỗ trợ trong Cài đặt → AI.';
+
+export function takeScoreProviderHint(
+  supportsAudioInput: boolean,
+): string | null {
+  return supportsAudioInput ? null : PROVIDER_AUDIO_HINT;
 }
 
 export function takeScoreTargetHint(targetText: string | null): string | null {
@@ -89,6 +97,11 @@ export function takeScoreFailureCopy(
         text: 'Không kết nối được tới Google Gemini. Kiểm tra mạng rồi thử lại.',
         retry: true,
       };
+    case 'timeout':
+      return {
+        text: 'Google Gemini phản hồi quá lâu. Thử lại.',
+        retry: true,
+      };
     case 'empty':
     case 'no-transcript':
       return {
@@ -107,7 +120,7 @@ export function takeScoreFailureCopy(
       };
     case 'provider':
       return {
-        text: 'Chấm điểm chỉ dùng Google Gemini. Chọn provider này trong Cài đặt → AI.',
+        text: PROVIDER_AUDIO_HINT,
         retry: false,
       };
     case 'failed':

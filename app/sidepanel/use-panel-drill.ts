@@ -87,8 +87,8 @@ export function usePanelDrill(
     range?.source === 'segment' ? (state.activeSegment?.text ?? null) : null;
   const takeScore = useTakeScore({
     ai: state.aiConfig,
-    providerId: state.aiProvider.providerId,
     providerReady: state.aiProvider.ready,
+    supportsAudioInput: state.aiProvider.supportsAudioInput,
     takes: recorder.takes,
     activeTake,
     targetText: scoreTargetText,

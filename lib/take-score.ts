@@ -18,6 +18,48 @@ export type TakeScore = {
   percent: number;
 };
 
+/**
+ * Per-take target sentences, keyed by take id. Pinned when a take first
+ * appears so a later manual seek cannot score the recording against a
+ * different sentence.
+ */
+export type TakeScoreTargetPins = Record<number, string>;
+
+export type TakeScoreTargetPinInput = {
+  id: number;
+};
+
+/**
+ * Add pins for new takes, keep every existing pin (even when the current
+ * sentence changes), and drop takes that no longer exist. Empty/absent
+ * sentences leave a take unpinned so the UI can show the missing-target hint.
+ * Returns the same object when nothing changed, keeping render identity stable.
+ */
+export function pinTakeScoreTargets(
+  pins: TakeScoreTargetPins,
+  takes: readonly TakeScoreTargetPinInput[],
+  currentSentence: string | null,
+): TakeScoreTargetPins {
+  const sentence = currentSentence?.trim() ?? '';
+  const next: TakeScoreTargetPins = {};
+
+  for (const take of takes) {
+    const pinned = pins[take.id];
+    if (pinned !== undefined) {
+      next[take.id] = pinned;
+    } else if (sentence.length > 0) {
+      next[take.id] = sentence;
+    }
+  }
+
+  const nextKeys = Object.keys(next);
+  const pinKeys = Object.keys(pins);
+  const unchanged =
+    nextKeys.length === pinKeys.length &&
+    nextKeys.every((key) => pins[Number(key)] === next[Number(key)]);
+  return unchanged ? pins : next;
+}
+
 export type TakeScoreInput = {
   sentence: string;
   transcript: string;

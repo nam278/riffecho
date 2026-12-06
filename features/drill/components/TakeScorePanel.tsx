@@ -69,6 +69,19 @@ export function TakeScorePanel({
 
       {result !== null && transcript !== null ? (
         <div className="mt-1.5 space-y-1.5">
+          {state.hint !== null ? (
+            <p className="text-[10px] leading-snug font-bold text-muted-foreground">
+              {state.hint}
+            </p>
+          ) : null}
+
+          {state.targetChanged ? (
+            <p className="text-[10px] leading-snug font-bold text-muted-foreground">
+              Câu mục tiêu đã đổi sau khi chấm; điểm này vẫn tính theo câu lúc
+              ghi.
+            </p>
+          ) : null}
+
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <span className="text-sm font-black">
               Đúng {result.correct}/{result.total} từ ({state.percent ?? 0}%)

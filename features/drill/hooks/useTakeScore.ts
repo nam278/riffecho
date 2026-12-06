@@ -1,28 +1,37 @@
 /**
- * Per-take Gemini scoring state (v1.30, ticket #108).
+ * Per-take audio scoring state (v1.30, ticket #108).
  *
  * Nothing is uploaded until the learner presses Chấm điểm. The transcript and
  * score live in this hook's memory only, keyed by take id, and are dropped with
- * the take/video lifecycle. Toggling the edge-extras rule recomputes the diff
- * from the stored transcript; it never calls Gemini again.
+ * the take/video lifecycle. Each take is pinned to the sentence that was active
+ * when it appeared, so a later seek cannot re-score it against another
+ * sentence. Toggling the edge-extras rule recomputes the diff from the stored
+ * transcript; it never calls the provider again.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { AiConfig } from '@/features/ai/hooks/useAiConfig';
 import {
-  GEMINI_PROVIDER,
   aiFailureKind,
   bytesToBase64,
   isAiAbortError,
   isWithinGeminiInlineAudioLimit,
+  providerSupportsAudioInput,
   transcribeAiAudio,
 } from '@/lib/ai';
+import type { AiAudioTranscript } from '@/lib/ai/audio';
 import type { Take } from '@/lib/recorder';
-import { scoreTakeTranscript, type TakeScore } from '@/lib/take-score';
+import {
+  pinTakeScoreTargets,
+  scoreTakeTranscript,
+  type TakeScore,
+  type TakeScoreTargetPins,
+} from '@/lib/take-score';
 
 import { takeBlobToWav } from '../take-audio';
 import {
+  TAKE_SCORE_TIMEOUT_MS,
   takeScoreProviderHint,
   takeScoreTargetHint,
   type TakeScoreFailure,
@@ -48,12 +57,13 @@ export type TakeScoreController = TakeScoreView & {
 
 export type UseTakeScoreInput = {
   ai: AiConfig;
-  providerId: string;
   /** False until the stored provider has loaded; avoids a wrong gate flash. */
   providerReady: boolean;
+  /** From the provider preference hook; the drill card never compares ids. */
+  supportsAudioInput: boolean;
   takes: readonly Take[];
   activeTake: Take | null;
-  /** Target sentence; null for a manual A/B range without transcript. */
+  /** Current sentence; each new take is pinned to the value when it appears. */
   targetText: string | null;
   videoId: string | null;
   disabled: boolean;
@@ -63,6 +73,10 @@ export function useTakeScore(input: UseTakeScoreInput): TakeScoreController {
   const [entries, setEntries] = useState<Record<number, TakeScoreEntry>>({});
   const entriesRef = useRef(entries);
   entriesRef.current = entries;
+
+  const [targetPins, setTargetPins] = useState<TakeScoreTargetPins>({});
+  const targetPinsRef = useRef(targetPins);
+  targetPinsRef.current = targetPins;
 
   const liveRef = useRef(input);
   liveRef.current = input;
@@ -86,7 +100,17 @@ export function useTakeScore(input: UseTakeScoreInput): TakeScoreController {
     lastVideoIdRef.current = input.videoId;
     abortAll();
     setEntries({});
+    setTargetPins({});
   }, [abortAll, input.videoId]);
+
+  // Pin each take to the sentence active when it first appears. Existing pins
+  // never move; removed takes are pruned. Manual seeks therefore cannot change
+  // what an earlier take is scored against.
+  useEffect(() => {
+    setTargetPins((previous) =>
+      pinTakeScoreTargets(previous, input.takes, input.targetText),
+    );
+  }, [input.takes, input.targetText]);
 
   // Dropping a take (clear, retry, video change, two-take cap) also drops its
   // transcript/score and cancels its upload.
@@ -148,12 +172,21 @@ export function useTakeScore(input: UseTakeScoreInput): TakeScoreController {
 
   const score = useCallback(() => {
     void (async () => {
-      const { activeTake, ai, disabled, providerId, providerReady, targetText } =
-        liveRef.current;
-      if (!providerReady || disabled || activeTake === null || targetText === null) {
+      const {
+        activeTake,
+        ai,
+        disabled,
+        providerReady,
+        supportsAudioInput,
+      } = liveRef.current;
+      if (!providerReady || disabled || activeTake === null) {
         return;
       }
-      if (providerId !== GEMINI_PROVIDER.id) {
+      const targetText = targetPinsRef.current[activeTake.id] ?? null;
+      if (targetText === null) {
+        return;
+      }
+      if (!supportsAudioInput) {
         markFailure(activeTake.id, 'provider');
         return;
       }
@@ -172,6 +205,8 @@ export function useTakeScore(input: UseTakeScoreInput): TakeScoreController {
       const isCurrent = () =>
         controllersRef.current.get(takeId) === controller &&
         !controller.signal.aborted;
+      let timeoutId: ReturnType<typeof setTimeout> | null = null;
+      let timedOut = false;
 
       setEntries((previous) => ({
         ...previous,
@@ -194,7 +229,7 @@ export function useTakeScore(input: UseTakeScoreInput): TakeScoreController {
           markFailure(takeId, 'not-configured');
           return;
         }
-        if (config.provider.id !== GEMINI_PROVIDER.id) {
+        if (!providerSupportsAudioInput(config.provider)) {
           markFailure(takeId, 'provider');
           return;
         }
@@ -216,18 +251,45 @@ export function useTakeScore(input: UseTakeScoreInput): TakeScoreController {
           return;
         }
 
-        const result = await transcribeAiAudio(
-          config.provider,
-          {
-            apiKey: config.apiKey,
-            model: config.model,
-            effort: config.effort,
-            audioBase64: bytesToBase64(new Uint8Array(wav)),
-            sessionId: ai.sessionId,
-            signal: controller.signal,
-          },
-          fetch,
-        );
+        // Audio needs a longer budget than a text request. A timeout aborts
+        // the fetch but stays distinguishable from a lifecycle abort, which
+        // must remain silent.
+        const requestController = new AbortController();
+        const abortRequest = () => requestController.abort();
+        if (controller.signal.aborted) {
+          requestController.abort();
+        } else {
+          controller.signal.addEventListener('abort', abortRequest, {
+            once: true,
+          });
+        }
+        timeoutId = setTimeout(() => {
+          timedOut = true;
+          requestController.abort();
+        }, TAKE_SCORE_TIMEOUT_MS);
+
+        let result: AiAudioTranscript;
+        try {
+          result = await transcribeAiAudio(
+            config.provider,
+            {
+              apiKey: config.apiKey,
+              model: config.model,
+              effort: config.effort,
+              audioBase64: bytesToBase64(new Uint8Array(wav)),
+              sessionId: ai.sessionId,
+              signal: requestController.signal,
+            },
+            fetch,
+          );
+        } finally {
+          if (timeoutId !== null) {
+            clearTimeout(timeoutId);
+            timeoutId = null;
+          }
+          controller.signal.removeEventListener('abort', abortRequest);
+        }
+
         if (!isCurrent()) {
           return;
         }
@@ -258,12 +320,23 @@ export function useTakeScore(input: UseTakeScoreInput): TakeScoreController {
           },
         }));
       } catch (error) {
-        if (!isCurrent() || isAiAbortError(error)) {
+        if (!isCurrent()) {
+          return;
+        }
+        if (isAiAbortError(error)) {
+          // The request controller aborts on timeout and on lifecycle cleanup.
+          // Only a timeout is a user-visible failure; cleanup stays silent.
+          if (timedOut) {
+            markFailure(takeId, 'timeout');
+          }
           return;
         }
         const kind = aiFailureKind(error);
         markFailure(takeId, kind === 'empty' ? 'no-transcript' : kind);
       } finally {
+        if (timeoutId !== null) {
+          clearTimeout(timeoutId);
+        }
         if (controllersRef.current.get(takeId) === controller) {
           controllersRef.current.delete(takeId);
         }
@@ -309,9 +382,14 @@ export function useTakeScore(input: UseTakeScoreInput): TakeScoreController {
     });
   }, []);
 
+  const pinnedTarget =
+    input.activeTake !== null
+      ? (targetPins[input.activeTake.id] ?? null)
+      : null;
+  const currentTarget = input.targetText?.trim() ?? null;
   const hint =
-    takeScoreTargetHint(input.targetText) ??
-    takeScoreProviderHint(input.providerId);
+    takeScoreTargetHint(pinnedTarget) ??
+    takeScoreProviderHint(input.supportsAudioInput);
   const entry = input.activeTake
     ? (entries[input.activeTake.id] ?? null)
     : null;
@@ -331,6 +409,11 @@ export function useTakeScore(input: UseTakeScoreInput): TakeScoreController {
       hint === null &&
       !scoring,
     hint,
+    targetChanged:
+      entry?.status === 'scored' &&
+      pinnedTarget !== null &&
+      currentTarget !== null &&
+      currentTarget !== pinnedTarget,
     score,
     setIgnoreEdgeExtras,
   };

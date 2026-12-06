@@ -58,6 +58,8 @@ export const GEMINI_PROVIDER: AiProvider = {
   defaultModelId: GEMINI_DEFAULT_MODEL_ID,
   modelsUrl: GEMINI_MODELS_URL,
   chatBaseUrl: GEMINI_CHAT_BASE_URL,
+  audioInput: true,
+  tts: 'gemini-native',
   requiresKey: true,
   note: 'Text đi tới Google Gemini API; key lấy tại aistudio.google.com/api-keys và chỉ lưu trên máy. Free tier và quota tuỳ model/project.',
   staticModels: GEMINI_STATIC_MODELS,

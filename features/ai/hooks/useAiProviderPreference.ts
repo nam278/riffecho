@@ -1,16 +1,17 @@
 /**
- * Selected AI provider for UI gates (v1.30, ticket #108).
+ * Selected AI provider capabilities for UI gates (v1.30, ticket #108).
  *
- * Luyện scoring is Gemini-only, so the drill card needs the stored provider id
- * before it can enable **Chấm điểm**. This stays separate from `useAiConfig`:
- * entering Luyện must not fetch an OpenCode catalog just to learn that scoring
- * is unavailable.
+ * Luyện scoring and lookup pronunciation need provider capabilities, never a
+ * provider id. This stays separate from `useAiConfig`: entering Luyện must not
+ * fetch an OpenCode catalog just to learn that scoring is unavailable.
  */
 
 import { useEffect, useState } from 'react';
 
 import {
   DEFAULT_AI_PROVIDER,
+  providerSupportsAudioInput,
+  providerSupportsTts,
   resolveAiProvider,
   type AiProvider,
 } from '@/lib/ai';
@@ -20,6 +21,10 @@ export type AiProviderPreference = {
   /** False until the first stored settings read settles. */
   ready: boolean;
   providerId: string;
+  /** The selected provider accepts an `input_audio` chat part. */
+  supportsAudioInput: boolean;
+  /** The selected provider has a native TTS transport (#109). */
+  supportsTts: boolean;
 };
 
 function providerFromIndexValue(value: unknown): AiProvider | null {
@@ -94,5 +99,7 @@ export function useAiProviderPreference(): AiProviderPreference {
   return {
     ready,
     providerId: provider.id,
+    supportsAudioInput: providerSupportsAudioInput(provider),
+    supportsTts: providerSupportsTts(provider),
   };
 }

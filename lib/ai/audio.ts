@@ -1,15 +1,15 @@
 /**
- * Gemini audio transcription for Luyện take scoring (v1.30, ticket #108).
+ * Audio transcription for Luyện take scoring (v1.30, ticket #108).
  *
- * The shared adapter already speaks OpenAI-compatible chat; Gemini accepts one
- * base64 WAV `input_audio` part there. This module owns the transcript-only
- * prompt, the WAV envelope, output cleanup and the Gemini-only gate. No
- * Chrome, React or drill types.
+ * The shared adapter already speaks OpenAI-compatible chat; an audio-capable
+ * provider accepts one base64 WAV `input_audio` part there. This module owns
+ * the transcript-only prompt, the WAV envelope, output cleanup and the
+ * capability gate. No Chrome, React or drill types.
  */
 
 import { buildAiChatRequest, complete } from './client';
 import type { AiChatRequest } from './client';
-import { GEMINI_PROVIDER } from './providers';
+import { providerSupportsAudioInput } from './capabilities';
 import {
   AiError,
   type AiChatMessage,
@@ -34,11 +34,6 @@ export const AUDIO_TRANSCRIPT_SYSTEM_PROMPT = [
 
 export const AUDIO_TRANSCRIPT_USER_PROMPT =
   'Transcribe the attached recording.';
-
-/** The take-scoring path is Gemini-only; no second speech provider exists. */
-export function providerSupportsAudioInput(provider: AiProvider): boolean {
-  return provider.id === GEMINI_PROVIDER.id;
-}
 
 /**
  * One text instruction plus the WAV bytes. The target sentence is deliberately
@@ -208,7 +203,7 @@ export async function transcribeAiAudio(
   fetchImpl: AiFetch = fetch,
 ): Promise<AiAudioTranscript> {
   if (!providerSupportsAudioInput(provider)) {
-    throw new AiError('failed', 'Audio transcription is Gemini-only');
+    throw new AiError('failed', 'The provider does not accept audio input');
   }
   const audioBase64 = input.audioBase64.trim();
   if (audioBase64.length === 0) {

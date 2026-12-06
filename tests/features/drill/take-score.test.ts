@@ -1,16 +1,21 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  TAKE_SCORE_TIMEOUT_MS,
   takeScoreFailureCopy,
   takeScoreProviderHint,
   takeScoreTargetHint,
 } from '@/features/drill/take-score';
 
 describe('take score availability', () => {
-  it('only points away from a non-Gemini provider', () => {
-    expect(takeScoreProviderHint('gemini')).toBeNull();
-    expect(takeScoreProviderHint('opencode-go')).toContain('Google Gemini');
-    expect(takeScoreProviderHint('opencode-go')).toContain('Cài đặt');
+  it('gates on the audio-input capability, not a provider id', () => {
+    expect(takeScoreProviderHint(true)).toBeNull();
+
+    const hint = takeScoreProviderHint(false) ?? '';
+    expect(hint).toContain('không hỗ trợ');
+    expect(hint).toContain('Cài đặt');
+    expect(hint.toLowerCase()).not.toContain('gemini');
+    expect(takeScoreFailureCopy('provider').text).toBe(hint);
   });
 
   it('explains a missing target sentence', () => {
@@ -53,5 +58,15 @@ describe('takeScoreFailureCopy', () => {
     expect(takeScoreFailureCopy('empty').text).toBe(
       takeScoreFailureCopy('no-transcript').text,
     );
+  });
+
+  it('maps a slow upload to a distinct retryable timeout message', () => {
+    const timeout = takeScoreFailureCopy('timeout');
+
+    expect(timeout.retry).toBe(true);
+    expect(timeout.text).toContain('quá lâu');
+    expect(timeout.text).not.toBe(takeScoreFailureCopy('network').text);
+    expect(TAKE_SCORE_TIMEOUT_MS).toBeGreaterThanOrEqual(45_000);
+    expect(TAKE_SCORE_TIMEOUT_MS).toBeLessThanOrEqual(60_000);
   });
 });

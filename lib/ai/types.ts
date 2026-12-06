@@ -40,6 +40,16 @@ export type AiProvider = {
    * field and mixes in TTS/audio models the shared parser cannot filter.
    */
   staticModels?: readonly AiStaticModel[];
+  /**
+   * True when the provider accepts base64 audio in a chat `input_audio` part.
+   * Features gate on this capability, never on a provider id.
+   */
+  audioInput?: boolean;
+  /**
+   * Native text-to-speech transport available to lookup pronunciation (v1.30).
+   * The value names the transport; absence means no TTS capability.
+   */
+  tts?: 'gemini-native';
   /** Provider-specific disclosure or policy line shown in Settings. */
   note?: string;
   requiresKey: boolean;
