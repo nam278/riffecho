@@ -41,7 +41,7 @@ Riêng tư và miễn phí
 • Không tài khoản RiffEcho, không server RiffEcho, không analytics, không quảng cáo.
 • Settings, video đã lưu, tiến độ và transcript nằm trong Chrome local storage.
 • Panel trong trang là iframe extension cross-origin trên youtube.com; trang không đọc được nội dung panel hay storage.
-• Chỉ ba đường gửi text ra ngoài, đều opt-in: tra từ (dictionaryapi.dev; nghĩa VI chạy on-device hoặc qua AI khi bạn chọn), dịch AI và /btw. AI dùng key OpenCode Go của bạn hoặc endpoint OpenAI-compatible bạn tự cấu hình; API key lưu trên máy, không sync, không log.
+• Chỉ ba đường gửi text ra ngoài, đều opt-in: tra từ (dictionaryapi.dev; nghĩa VI chạy on-device hoặc qua AI khi bạn chọn), dịch AI và /btw. AI dùng key OpenCode Go, Google Gemini của bạn hoặc endpoint OpenAI-compatible bạn tự cấu hình; API key lưu trên máy, không sync, không log.
 
 RiffEcho miễn phí, mã nguồn mở (MIT), chạy trên Chrome 114+ tại youtube.com. Cần video có phụ đề tiếng Anh; video không có phụ đề vẫn luyện được thủ công bằng điểm A/B.
 ```

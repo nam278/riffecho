@@ -76,14 +76,35 @@ describe('resolveAiSelection', () => {
     ).toEqual({ modelId: 'plain-model', effort: '' });
   });
 
-  it('keeps a manual model ID but sends no effort', () => {
+  it('keeps a manual model ID when the catalog is empty', () => {
     expect(
       resolveAiSelection({
-        models: MODELS,
+        models: [],
         modelId: '  custom-model  ',
         effort: 'low',
       }),
     ).toEqual({ modelId: 'custom-model', effort: '' });
+  });
+
+  it('drops a stale model when the catalog no longer lists it', () => {
+    expect(
+      resolveAiSelection({
+        models: MODELS,
+        modelId: 'custom-model',
+        effort: 'low',
+      }),
+    ).toEqual({ modelId: 'deepseek-v4.1-flash', effort: 'low' });
+  });
+
+  it('uses the provider default model when one is supplied', () => {
+    expect(
+      resolveAiSelection({
+        models: MODELS,
+        modelId: '',
+        effort: '',
+        defaultModelId: 'deepseek-v4-pro',
+      }),
+    ).toEqual({ modelId: 'deepseek-v4-pro', effort: 'high' });
   });
 
   it('falls back to the first catalog model when the default is missing', () => {
@@ -102,6 +123,7 @@ describe('aiSettingsView', () => {
     expect(
       aiSettingsView({
         isManual: true,
+        hasUsage: false,
         modelsStatus: 'ready',
         modelCount: 0,
         effortCount: 0,
@@ -118,6 +140,7 @@ describe('aiSettingsView', () => {
     expect(
       aiSettingsView({
         isManual: false,
+        hasUsage: true,
         modelsStatus: 'ready',
         modelCount: 3,
         effortCount: 4,
@@ -130,11 +153,29 @@ describe('aiSettingsView', () => {
     });
   });
 
+  it('hides usage for Gemini but keeps the catalog and effort', () => {
+    expect(
+      aiSettingsView({
+        isManual: false,
+        hasUsage: false,
+        modelsStatus: 'ready',
+        modelCount: 3,
+        effortCount: 3,
+      }),
+    ).toEqual({
+      showCatalog: true,
+      showModelIdInput: false,
+      showUsage: false,
+      showEffort: true,
+    });
+  });
+
   it('offers a manual model ID when the catalog is empty or failed', () => {
     for (const modelsStatus of ['ready', 'error'] as const) {
       expect(
         aiSettingsView({
           isManual: false,
+          hasUsage: false,
           modelsStatus,
           modelCount: 0,
           effortCount: 0,

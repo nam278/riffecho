@@ -18,6 +18,8 @@ export default defineConfig({
       'https://api.dictionaryapi.dev/*',
       // AI adapter: model catalog, usage and OpenAI-compatible chat.
       'https://opencode.ai/*',
+      // Google AI Studio preset (OpenAI-compatible surface).
+      'https://generativelanguage.googleapis.com/*',
     ],
     // The manual AI provider asks for one origin at a time when the learner
     // saves its base URL; nothing is granted until that gesture.

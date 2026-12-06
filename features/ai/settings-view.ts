@@ -30,10 +30,12 @@ export function resolveAiSelection(input: {
   models: readonly AiModel[];
   modelId: string;
   effort: string;
+  /** Provider catalog default when no model is saved. */
+  defaultModelId?: string;
 }): AiSelection {
   const modelId = input.modelId.trim();
+  const fallback = pickDefaultModel(input.models, input.defaultModelId);
   if (modelId.length === 0) {
-    const fallback = pickDefaultModel(input.models);
     return {
       modelId: fallback?.id ?? '',
       effort: pickEffortFor(fallback, input.effort),
@@ -42,6 +44,15 @@ export function resolveAiSelection(input: {
 
   const model =
     input.models.find((candidate) => candidate.id === modelId) ?? null;
+  // A non-empty catalog is authoritative. A saved id it does not list is
+  // stale (for example a model from the previous provider); only an empty
+  // catalog keeps a hand-typed model id.
+  if (model === null && input.models.length > 0) {
+    return {
+      modelId: fallback?.id ?? '',
+      effort: pickEffortFor(fallback, input.effort),
+    };
+  }
   return { modelId, effort: pickEffortFor(model, input.effort) };
 }
 
@@ -50,7 +61,7 @@ export type AiSettingsView = {
   showCatalog: boolean;
   /** Free-text model ID when the catalog is empty or failed (non-manual). */
   showModelIdInput: boolean;
-  /** OpenCode usage/quota card. */
+  /** Provider usage/quota card; only providers with a usage endpoint show it. */
   showUsage: boolean;
   /** Reasoning-effort controls; manual providers never advertise efforts. */
   showEffort: boolean;
@@ -58,6 +69,8 @@ export type AiSettingsView = {
 
 export function aiSettingsView(input: {
   isManual: boolean;
+  /** Only providers with a usage endpoint show the quota/usage card. */
+  hasUsage: boolean;
   modelsStatus: 'idle' | 'loading' | 'ready' | 'error';
   modelCount: number;
   effortCount: number;
@@ -77,7 +90,7 @@ export function aiSettingsView(input: {
     showModelIdInput:
       input.modelsStatus === 'error' ||
       (input.modelsStatus === 'ready' && input.modelCount === 0),
-    showUsage: true,
+    showUsage: input.hasUsage,
     showEffort: input.effortCount > 0,
   };
 }

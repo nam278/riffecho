@@ -101,6 +101,7 @@ export function AiSettingsSection({
     !ai.models.some((model) => model.id === ai.modelId);
   const view = aiSettingsView({
     isManual: ai.isManual,
+    hasUsage: ai.provider.usageUrl !== undefined,
     modelsStatus: ai.modelsStatus,
     modelCount: ai.models.length,
     effortCount: efforts.length,

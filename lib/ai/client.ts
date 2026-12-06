@@ -348,11 +348,27 @@ export function parseAiUsageSnapshot(payload: unknown): AiUsageSnapshot {
   };
 }
 
+/** Convert a curated provider catalog into the shared `AiModel` shape. */
+function staticModelsFor(provider: AiProvider): AiModel[] {
+  return (provider.staticModels ?? []).map((model) => ({
+    id: model.id,
+    name: model.name,
+    providerId: provider.id,
+    efforts: [...model.efforts],
+    baseUrl: provider.chatBaseUrl,
+    inputPrice: model.inputPrice ?? null,
+    outputPrice: model.outputPrice ?? null,
+  }));
+}
+
 export async function listModels(
   provider: AiProvider,
   fetchImpl: AiFetch = fetch,
   signal?: AbortSignal,
 ): Promise<AiModel[]> {
+  if (provider.staticModels !== undefined) {
+    return staticModelsFor(provider);
+  }
   const payload = await requestJson(
     fetchImpl,
     provider.modelsUrl,

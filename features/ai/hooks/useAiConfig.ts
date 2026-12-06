@@ -12,10 +12,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import {
   createAiSessionId,
+  DEFAULT_AI_PROVIDER,
   listModels,
   MANUAL_AI_PROVIDER,
   manualAiRequestConfig,
-  OPENCODE_GO_PROVIDER,
   resolveAiEffort,
   resolveAiModel,
   resolveAiProvider,
@@ -76,7 +76,7 @@ export function useAiConfig({ enabled }: { enabled: boolean }): AiConfig {
   const catalogRef = useRef<Promise<void> | null>(null);
   const [sessionId] = useState(createAiSessionId);
   const [providerLabel, setProviderLabel] = useState(
-    OPENCODE_GO_PROVIDER.label,
+    DEFAULT_AI_PROVIDER.label,
   );
   const [revision, setRevision] = useState(0);
 
@@ -95,7 +95,7 @@ export function useAiConfig({ enabled }: { enabled: boolean }): AiConfig {
     );
 
     const load = (async () => {
-      let provider = OPENCODE_GO_PROVIDER;
+      let provider = DEFAULT_AI_PROVIDER;
       try {
         const index = await getRiffStorage().getIndex();
         provider = resolveAiProvider(index.settings);
