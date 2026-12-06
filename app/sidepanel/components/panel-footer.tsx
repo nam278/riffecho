@@ -34,6 +34,7 @@ export function PanelFooter({ panel }: PanelFooterProps) {
     ratingDisabled,
     recorder,
     session,
+    takeScore,
     translation,
     view,
   } = panel;
@@ -134,6 +135,8 @@ export function PanelFooter({ panel }: PanelFooterProps) {
       onRateCommit={session.commitRate}
       onRecord={handleRecord}
       onRetry={handleRetry}
+      onScore={takeScore.score}
+      onScoreIgnoreEdgeExtrasChange={takeScore.setIgnoreEdgeExtras}
       onSelectTake={handleSelectTake}
       onStop={() => {
         aba.cancel();
@@ -166,6 +169,7 @@ export function PanelFooter({ panel }: PanelFooterProps) {
         micBlocked: recorder.micBlocked,
         audioWarning: recorder.audioWarning,
       }}
+      score={takeScore}
       reviewed={drill.state.reviewed}
       sentenceText={segmentRange ? (activeSegment?.text ?? null) : null}
       sentenceTranslation={

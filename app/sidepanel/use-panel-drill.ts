@@ -15,6 +15,7 @@ import {
 import { useDrill } from '@/features/drill/hooks/useDrill';
 import { useDrillPlayback } from '@/features/drill/hooks/useDrillPlayback';
 import { useRecorder } from '@/features/drill/hooks/useRecorder';
+import { useTakeScore } from '@/features/drill/hooks/useTakeScore';
 import type { Take } from '@/lib/recorder';
 
 import { canStartRecording, canStartTake2, pickActiveTake, pruneTakeSelection } from './rules';
@@ -78,6 +79,21 @@ export function usePanelDrill(
     stopLoop: session.stopLoopIfNeeded,
     stopRiff: session.stopRiff,
     playRangeOnce: session.playRangeOnce,
+  });
+
+  // Take scoring is per take and session-only. It uploads only on the explicit
+  // press inside the card; the target sentence comes from a caption segment.
+  const scoreTargetText =
+    range?.source === 'segment' ? (state.activeSegment?.text ?? null) : null;
+  const takeScore = useTakeScore({
+    ai: state.aiConfig,
+    providerId: state.aiProvider.providerId,
+    providerReady: state.aiProvider.ready,
+    takes: recorder.takes,
+    activeTake,
+    targetText: scoreTargetText,
+    videoId: view.videoId,
+    disabled: controlsDisabled || recorder.active || aba.running,
   });
 
   // Chrome can hide the side panel without unmounting it. Drill playback
@@ -366,6 +382,7 @@ export function usePanelDrill(
     drill,
     recorder,
     aba,
+    takeScore,
     activeTake,
     canRecord,
     ratingDisabled,

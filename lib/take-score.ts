@@ -1,0 +1,61 @@
+/**
+ * Take scoring (v1.30, ticket #108).
+ *
+ * Luyện reuses the Nghe chép word-diff engine so a transcript heard by Gemini
+ * is judged with the same alignment, near-miss detection and edge-extras
+ * tolerance as typed dictation. Pure: no AI, Chrome or storage here.
+ */
+
+import {
+  checkDictation,
+  dictationWordCount,
+  type DictationResult,
+} from './dictation';
+
+export type TakeScore = {
+  result: DictationResult;
+  /** Rounded word accuracy; the UI labels it as words, never pronunciation. */
+  percent: number;
+};
+
+export type TakeScoreInput = {
+  sentence: string;
+  transcript: string;
+  /**
+   * Tolerate words outside the sentence's leading/trailing edge. Defaults to
+   * on because take audio can catch a neighbour; the UI can recompute with it
+   * off from the stored transcript without another upload.
+   */
+  ignoreEdgeExtras?: boolean;
+};
+
+export function takeScorePercent(
+  result: Pick<DictationResult, 'correct' | 'total'>,
+): number {
+  if (!Number.isFinite(result.total) || result.total <= 0) {
+    return 0;
+  }
+  return Math.round((result.correct / result.total) * 100);
+}
+
+/**
+ * Compare a heard transcript with the target sentence. Empty/punctuation-only
+ * transcripts and empty sentences return null so the UI can show the
+ * empty-transcript state instead of a fake zero.
+ */
+export function scoreTakeTranscript(
+  input: TakeScoreInput,
+): TakeScore | null {
+  if (dictationWordCount(input.sentence) === 0) {
+    return null;
+  }
+
+  const result = checkDictation(input.sentence, input.transcript, {
+    ignoreEdgeExtras: input.ignoreEdgeExtras ?? true,
+  });
+  if (result === null || result.total === 0) {
+    return null;
+  }
+
+  return { result, percent: takeScorePercent(result) };
+}

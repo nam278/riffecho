@@ -58,9 +58,28 @@ export type AiModel = {
   outputPrice: number | null;
 };
 
+/** Text-only chat message used by the translation and `/btw` consumers. */
 export type AiMessage = {
   role: 'system' | 'user' | 'assistant';
   content: string;
+};
+
+/**
+ * OpenAI-compatible content parts. Gemini's chat surface accepts a base64
+ * `input_audio` part alongside text, which is how Luyện scores takes without
+ * a separate speech-to-text provider (v1.30).
+ */
+export type AiContentPart =
+  | { type: 'text'; text: string }
+  | {
+      type: 'input_audio';
+      input_audio: { data: string; format: string };
+    };
+
+/** A chat message whose content may mix text and audio parts. */
+export type AiChatMessage = {
+  role: AiMessage['role'];
+  content: string | AiContentPart[];
 };
 
 export const AI_FAILURE_KINDS = [
@@ -134,7 +153,7 @@ export type AiCompleteInput = {
   apiKey: string;
   model: AiModel;
   effort?: string | null;
-  messages: AiMessage[];
+  messages: AiChatMessage[];
   /** Stable per-conversation id; the client creates one when omitted. */
   sessionId?: string;
   signal?: AbortSignal;

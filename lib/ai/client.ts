@@ -7,6 +7,7 @@
  */
 
 import type {
+  AiChatMessage,
   AiCompleteInput,
   AiCompletion,
   AiFailureKind,
@@ -18,6 +19,7 @@ import type {
   AiUsageSnapshot,
 } from './types';
 import { AiError } from './types';
+import { staticAiModel } from './providers';
 
 const JSON_HEADERS = { Accept: 'application/json' } as const;
 
@@ -350,15 +352,9 @@ export function parseAiUsageSnapshot(payload: unknown): AiUsageSnapshot {
 
 /** Convert a curated provider catalog into the shared `AiModel` shape. */
 function staticModelsFor(provider: AiProvider): AiModel[] {
-  return (provider.staticModels ?? []).map((model) => ({
-    id: model.id,
-    name: model.name,
-    providerId: provider.id,
-    efforts: [...model.efforts],
-    baseUrl: provider.chatBaseUrl,
-    inputPrice: model.inputPrice ?? null,
-    outputPrice: model.outputPrice ?? null,
-  }));
+  return (provider.staticModels ?? []).map((model) =>
+    staticAiModel(provider, model),
+  );
 }
 
 export async function listModels(

@@ -99,6 +99,22 @@ export const AI_PROVIDERS: readonly AiProvider[] = [
   MANUAL_AI_PROVIDER,
 ];
 
+/** Map one curated catalog entry to the shared model shape. */
+export function staticAiModel(
+  provider: AiProvider,
+  model: AiStaticModel,
+): AiModel {
+  return {
+    id: model.id,
+    name: model.name,
+    providerId: provider.id,
+    efforts: [...model.efforts],
+    baseUrl: provider.chatBaseUrl,
+    inputPrice: model.inputPrice ?? null,
+    outputPrice: model.outputPrice ?? null,
+  };
+}
+
 /** Provider selected for a new profile. */
 export const DEFAULT_AI_PROVIDER = GEMINI_PROVIDER;
 export const DEFAULT_AI_PROVIDER_ID = DEFAULT_AI_PROVIDER.id;
@@ -229,6 +245,14 @@ export function resolveAiModel(
     const typedModel = manualAiModel(provider, id);
     if (typedModel !== null) {
       return typedModel;
+    }
+  } else {
+    // The static catalog is authoritative even before `listModels` resolves
+    // (e.g. take scoring does not need a catalog request). Keep the learner's
+    // selected curated model instead of silently dropping to the default.
+    const staticModel = provider.staticModels.find((model) => model.id === id);
+    if (staticModel !== undefined) {
+      return staticAiModel(provider, staticModel);
     }
   }
   const fallback = pickDefaultModel(models, provider.defaultModelId);
