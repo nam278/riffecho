@@ -203,7 +203,8 @@ export function GuidedDrillCard({
   const busy = isRecorderActive(recorder.stage);
   const showLive =
     live.ready &&
-    (live.status !== 'idle' ||
+    (!live.supported ||
+      live.status !== 'idle' ||
       takes.length > 0 ||
       recorder.stage === 'recording' ||
       saving);

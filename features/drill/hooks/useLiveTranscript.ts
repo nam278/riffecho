@@ -33,7 +33,10 @@ import {
   type LiveServerEvent,
 } from '@/lib/live-transcribe';
 
-import { requestLiveTranscribeToken } from '../live-transcribe';
+import {
+  LIVE_TRANSCRIPT_UNSUPPORTED_COPY,
+  requestLiveTranscribeToken,
+} from '../live-transcribe';
 
 export const LIVE_TRANSCRIBE_WORKLET_FILE = 'live-transcribe-worklet.js';
 export const LIVE_TRANSCRIBE_PROCESSOR = 'riff-live-transcribe';
@@ -52,14 +55,14 @@ export type LiveTranscriptStatus =
   | 'done'
   | 'error';
 
-export type LiveTranscriptState = {
+export type LiveTranscriptSessionState = {
   status: LiveTranscriptStatus;
   interim: string;
   finals: string[];
   error: string | null;
 };
 
-export type LiveTranscriptController = LiveTranscriptState & {
+export type LiveTranscriptController = LiveTranscriptSessionState & {
   /** Finals plus interim, ready to render. */
   text: string;
   /** Called exactly when MediaRecorder starts; clears the previous transcript. */
@@ -77,12 +80,10 @@ export type UseLiveTranscriptOptions = {
 
 const ERROR_NOT_CONFIGURED =
   'Chưa có API key Google Gemini cho nghe trực tiếp; bản ghi vẫn nằm trên máy.';
-const ERROR_UNSUPPORTED =
-  'Provider này không có nghe trực tiếp; bản ghi vẫn chỉ nằm trên máy.';
 const ERROR_FAILED =
   'Không kết nối được nghe trực tiếp; bản ghi vẫn nằm trên máy.';
 
-const INITIAL_STATE: LiveTranscriptState = {
+const INITIAL_STATE: LiveTranscriptSessionState = {
   status: 'idle',
   interim: '',
   finals: [],
@@ -109,7 +110,7 @@ type LiveRuntime = {
   mountedRef: MutableRefObject<boolean>;
   sessionRef: MutableRefObject<LiveSession | null>;
   runIdRef: MutableRefObject<number>;
-  setState: Dispatch<SetStateAction<LiveTranscriptState>>;
+  setState: Dispatch<SetStateAction<LiveTranscriptSessionState>>;
 };
 
 function workletModuleUrl(): string {
@@ -237,36 +238,74 @@ function settleDone(runtime: LiveRuntime, session: LiveSession): void {
   }
 }
 
+function clearSetupTimer(session: LiveSession): void {
+  if (session.setupTimer !== null) {
+    window.clearTimeout(session.setupTimer);
+    session.setupTimer = null;
+  }
+}
+
+/**
+ * Bound both the normal socket setup and a stop that arrived before setup.
+ * An existing deadline is kept: stopping must not extend the wait, and opening
+ * the socket after a stop must not restart it.
+ */
+function armSetupTimer(runtime: LiveRuntime, session: LiveSession): void {
+  if (session.setupTimer !== null) {
+    return;
+  }
+  session.setupTimer = window.setTimeout(() => {
+    session.setupTimer = null;
+    if (!session.setupComplete && !session.closed) {
+      failSession(runtime, session, ERROR_FAILED);
+    }
+  }, LIVE_TRANSCRIBE_SETUP_TIMEOUT_MS);
+}
+
+function armStopTimer(runtime: LiveRuntime, session: LiveSession): void {
+  if (session.stopTimer !== null) {
+    return;
+  }
+  session.stopTimer = window.setTimeout(() => {
+    session.stopTimer = null;
+    settleDone(runtime, session);
+  }, LIVE_TRANSCRIBE_STOP_WAIT_MS);
+}
+
 function finishSession(runtime: LiveRuntime, session: LiveSession): void {
   if (session.closed || session.finishing) {
     return;
   }
   session.finishing = true;
-  // Drop later chunks immediately; the recorder may keep the stream alive
-  // while it saves the take, but the live session is over.
-  session.pending = [];
 
   if (session.setupComplete) {
-    sendJson(session, buildLiveAudioStreamEndMessage());
-    session.stopTimer = window.setTimeout(() => {
-      settleDone(runtime, session);
-    }, LIVE_TRANSCRIBE_STOP_WAIT_MS);
+    if (!sendJson(session, buildLiveAudioStreamEndMessage())) {
+      failSession(runtime, session, ERROR_FAILED);
+      return;
+    }
+    armStopTimer(runtime, session);
     return;
   }
 
-  // No setup means the server never accepted audio, so there is no final text
-  // to wait for. Close without pretending the recording failed.
-  settleDone(runtime, session);
+  // Stop arrived while token/socket/setup were still pending. Keep the
+  // session and the buffered PCM alive: setup-complete will flush the chunks,
+  // send audioStreamEnd and start the final wait. The setup deadline bounds
+  // this wait and ends in the visible error state, never the empty one.
+  armSetupTimer(runtime, session);
 }
 
-function flushPending(session: LiveSession): void {
+/** Send every buffered chunk; keep them only if the socket accepted them. */
+function flushPending(session: LiveSession): boolean {
   if (session.pending.length === 0) {
-    return;
+    return true;
   }
   for (const chunk of session.pending) {
-    sendJson(session, buildLiveAudioMessage(new Uint8Array(chunk)));
+    if (!sendJson(session, buildLiveAudioMessage(new Uint8Array(chunk)))) {
+      return false;
+    }
   }
   session.pending = [];
+  return true;
 }
 
 function handleAudioChunk(
@@ -307,15 +346,25 @@ function applyEvent(
       return;
     }
     session.setupComplete = true;
-    if (session.setupTimer !== null) {
-      window.clearTimeout(session.setupTimer);
-      session.setupTimer = null;
+    clearSetupTimer(session);
+    if (!flushPending(session)) {
+      failSession(runtime, session, ERROR_FAILED);
+      return;
     }
-    flushPending(session);
     runtime.setState((previous) => ({
       ...previous,
       status: 'listening',
     }));
+
+    if (session.finishing) {
+      // The learner stopped before setup; the buffered speech is now sent, so
+      // close the stream and give the server the same short final window.
+      if (!sendJson(session, buildLiveAudioStreamEndMessage())) {
+        failSession(runtime, session, ERROR_FAILED);
+        return;
+      }
+      armStopTimer(runtime, session);
+    }
     return;
   }
 
@@ -388,11 +437,9 @@ function openSocket(
       failSession(runtime, session, ERROR_FAILED);
       return;
     }
-    session.setupTimer = window.setTimeout(() => {
-      if (!session.setupComplete && !session.closed) {
-        failSession(runtime, session, ERROR_FAILED);
-      }
-    }, LIVE_TRANSCRIBE_SETUP_TIMEOUT_MS);
+    // Keep a deadline armed by a stop that arrived before the socket opened:
+    // opening must not extend how long the learner waits after stopping.
+    armSetupTimer(runtime, session);
   };
 
   ws.onmessage = (event: MessageEvent) => {
@@ -409,7 +456,11 @@ function openSocket(
   };
 
   ws.onerror = () => {
-    if (!session.finishing) {
+    // A normal stream-end teardown can surface as an error; after setup the
+    // buffered/streamed speech is already with the server, so let the close
+    // (or the settle timer) finish the transcript. Before setup, any error is
+    // a failed setup and must not look like an empty recording.
+    if (!session.finishing || !session.setupComplete) {
       failSession(runtime, session, ERROR_FAILED);
     }
   };
@@ -418,7 +469,10 @@ function openSocket(
     if (session.closed) {
       return;
     }
-    if (session.finishing) {
+    // Only a stream that reached `setupComplete` can settle as done after a
+    // stop. A close during setup is a failed setup: show the short hint
+    // instead of the "heard nothing" empty state.
+    if (session.finishing && session.setupComplete) {
       settleDone(runtime, session);
     } else {
       failSession(runtime, session, ERROR_FAILED);
@@ -487,7 +541,7 @@ async function beginSession(
       response.reason === 'not-configured'
         ? ERROR_NOT_CONFIGURED
         : response.reason === 'unsupported'
-          ? ERROR_UNSUPPORTED
+          ? LIVE_TRANSCRIPT_UNSUPPORTED_COPY
           : ERROR_FAILED,
     );
     return;
@@ -499,7 +553,7 @@ async function beginSession(
 export function useLiveTranscript({
   enabled,
 }: UseLiveTranscriptOptions): LiveTranscriptController {
-  const [state, setState] = useState<LiveTranscriptState>(INITIAL_STATE);
+  const [state, setState] = useState<LiveTranscriptSessionState>(INITIAL_STATE);
   const sessionRef = useRef<LiveSession | null>(null);
   const runIdRef = useRef(0);
   const mountedRef = useRef(true);

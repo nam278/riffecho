@@ -12,6 +12,10 @@ import {
   type LiveTranscribeTokenResponse,
 } from '@/lib/live-transcribe';
 
+/** Shown when the selected provider has no live transport at all. */
+export const LIVE_TRANSCRIPT_UNSUPPORTED_COPY =
+  'Provider này không có nghe trực tiếp; bản ghi vẫn chỉ nằm trên máy.';
+
 export async function requestLiveTranscribeToken(): Promise<LiveTranscribeTokenResponse> {
   if (
     typeof chrome === 'undefined' ||

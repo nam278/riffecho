@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 
 import type { LiveTranscriptStatus } from '@/features/drill/hooks/useLiveTranscript';
+import { LIVE_TRANSCRIPT_UNSUPPORTED_COPY } from '@/features/drill/live-transcribe';
 import { cn } from '@/lib/utils';
 
 export type LiveTranscriptPanelProps = {
@@ -14,8 +15,6 @@ export type LiveTranscriptPanelProps = {
 };
 
 const EMPTY_TEXT = 'Chưa nghe được từ tiếng Anh nào.';
-const UNSUPPORTED_TEXT =
-  'Provider này không có nghe trực tiếp; bản ghi vẫn chỉ nằm trên máy.';
 
 /**
  * Compact **Máy nghe** block inside Luyện: exactly what Gemini heard, with no
@@ -82,7 +81,7 @@ export function LiveTranscriptPanel({
           className="mt-1 text-[11px] leading-snug font-bold text-muted-foreground"
           role="status"
         >
-          {UNSUPPORTED_TEXT}
+          {LIVE_TRANSCRIPT_UNSUPPORTED_COPY}
         </p>
       ) : (
         <>
