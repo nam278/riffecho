@@ -7,9 +7,9 @@ trong `store/listing-en.md`.
 
 RiffEcho — Luyện nói tiếng Anh cho người Việt
 
-## Mô tả ngắn (95 / 132 ký tự)
+## Mô tả ngắn (102 / 132 ký tự)
 
-Luyện nói tiếng Anh với video YouTube: riff ngắn, phụ đề song ngữ, nghe chép, tra từ và hỏi AI.
+Luyện nói tiếng Anh với video YouTube: chữ live khi nói, phụ đề song ngữ, nghe chép, tra từ và hỏi AI.
 
 ## Mô tả chi tiết
 
@@ -22,12 +22,13 @@ Panel luyện chạy trong side panel Chrome hoặc dock thẳng bên phải vid
 
 Điều RiffEcho làm được
 
-• Luyện nhắc lại (repeat-after): phát một riff 4–12 giây, ghi âm giọng bạn, nghe lại và so với bản gốc.
+• Luyện nhắc lại (repeat-after): phát một riff 4–12 giây, ghi âm giọng bạn, nghe lại và so với bản gốc. Khi cấu hình Google Gemini, **Máy nghe** hiện chữ theo thời gian thực trong lúc nói — đúng những gì Gemini nghe được, không phải điểm hay word diff.
 • Xem: phát liên tục như YouTube, highlight câu đang phát, tự cuộn transcript và bấm câu để tua.
-• Nghe chép: nghe một câu, gõ lại, chấm word-level diff với gợi ý từ gần đúng; bài gõ chỉ nằm trong phiên.
+• Nghe chép: nghe một câu, gõ lại, chấm word-level diff với gợi ý từ gần đúng; bài gõ chỉ nằm trong phiên và chú thích `[music]`/`♪…♪` được bỏ qua khi so khớp.
 • Phụ đề song ngữ EN–VI ngay dưới player hoặc trong player khi bật **Phụ đề trong video**, tự hiện khi fullscreen.
-• Tra từ: bôi đen hoặc click đúp trong transcript, trong thanh phụ đề hoặc trên bất kỳ trang web nào; trong popup chỉ cần gõ từ/cụm vào ô tra nhanh. Từ đơn có phiên âm, definition, ví dụ và phát âm trên máy.
+• Tra từ: bôi đen hoặc click đúp trong transcript, trong thanh phụ đề hoặc trên bất kỳ trang web nào; trong popup chỉ cần gõ từ/cụm vào ô tra nhanh. Từ đơn có phiên âm, definition, ví dụ; cụm/câu tới 500 ký tự chỉ lấy nghĩa VI, không gọi dictionary vô ích. Phát âm mặc định bằng giọng trình duyệt, hoặc bật Google Gemini TTS với 30 giọng và hai model.
 • /btw hỏi AI: hỏi nối tiếp theo video trong panel, hoặc hỏi nhanh trong popup mà không cần mở side panel. Popup không gửi bối cảnh video; chat theo video nằm trong panel.
+• Âm thanh Google (tuỳ chọn): chữ live khi Luyện qua Gemini Live, và Google TTS cho tra từ với chọn giọng/model. Không lưu audio hay transcript.
 
 Cá nhân hoá
 
@@ -41,7 +42,7 @@ Riêng tư và miễn phí
 • Không tài khoản RiffEcho, không server RiffEcho, không analytics, không quảng cáo.
 • Settings, video đã lưu, tiến độ và transcript nằm trong Chrome local storage.
 • Panel trong trang là iframe extension cross-origin trên youtube.com; trang không đọc được nội dung panel hay storage.
-• Chỉ ba đường gửi text ra ngoài, đều opt-in: tra từ (dictionaryapi.dev; nghĩa VI chạy on-device hoặc qua AI khi bạn chọn), dịch AI và /btw. AI dùng key OpenCode Go, Google Gemini của bạn hoặc endpoint OpenAI-compatible bạn tự cấu hình; API key lưu trên máy, không sync, không log.
+• Bốn đường gửi text ra ngoài, đều opt-in: tra từ (dictionaryapi.dev; nghĩa VI chạy on-device hoặc qua AI khi bạn chọn), dịch AI, /btw và text Google TTS khi bạn bật rồi bấm loa. Một đường audio: micro khi bạn ghi âm Luyện với live text khả dụng. AI dùng key OpenCode Go, Google Gemini của bạn hoặc endpoint OpenAI-compatible bạn tự cấu hình; API key lưu trên máy, không sync, không log; RiffEcho không lưu audio, transcript hay output TTS.
 
 RiffEcho miễn phí, mã nguồn mở (MIT), chạy trên Chrome 114+ tại youtube.com. Cần video có phụ đề tiếng Anh; video không có phụ đề vẫn luyện được thủ công bằng điểm A/B.
 ```

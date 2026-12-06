@@ -142,12 +142,13 @@ Mục tiêu: cài unpacked là drill được một riff trên video YouTube wat
 - Thanh tab cuộn ngang ở panel ~280px và giữ tab active trong tầm nhìn; không thêm permission, outbound text hay storage per-video. Version `1.17.0`.
 
 
-## 12.3. V1.26–V1.29 — Lookup gọn, provider tự cấu hình, RiffEcho, Gemini
+## 12.3. V1.26–V1.30 — Lookup gọn, provider tự cấu hình, RiffEcho, Gemini, audio
 
 - **V1.26 (issue #93):** lookup chỉ còn host `dictionaryapi.dev` cho definition/phát âm; nghĩa VI chạy on-device khi gói sẵn có, hoặc qua provider AI theo nguồn dịch hiệu lực; cache page/panel/popup theo chữ ký AI; không tải gói từ lookup và không gọi AI ngầm.
 - **V1.27 (issue #94, version 1.27.0):** thêm preset AI **manual** OpenAI-compatible — Base URL + Model ID, API key tuỳ chọn, optional host permission theo từng origin (HTTPS, hoặc HTTP trên localhost/127.0.0.1), không catalog/usage/effort; cache bản dịch key thêm `baseUrl`; đổi endpoint thì xoá key cũ.
 - **V1.28 (issue #95, version 1.28.0):** rebrand sản phẩm thành **RiffEcho**; gộp Cài đặt còn **bốn tab** Thiết lập chung → Dịch → Phụ đề → AI (Giao diện + Học + Tra từ vào Thiết lập chung), mặc định tab Thiết lập chung; **Sổ tay** thành skin mặc định và đứng đầu danh sách; popup có thêm ô tra từ nhanh + `/btw` chat không context (chỉ câu hỏi + lịch sử, prompt cố định, bộ nhớ popup); icon mới là chữ R viết tay trên giấy Sổ tay; store assets/listing/privacy/README làm lại theo tiếng Việt-first. Cài đặt Dịch chỉ probe readiness khi tab đó được mở; mở popup/lookup/chat không đọc player/caption.
 - **V1.29 (version 1.29.0):** thêm provider **Google Gemini** làm provider mặc định qua surface OpenAI-compatible `generativelanguage.googleapis.com/v1beta/openai`; catalog tĩnh `gemini-3.5-flash-lite` (mặc định), `gemini-3.8-flash`, `gemini-4-hydrogen`; effort Thấp/Vừa/Cao, không có **Tắt**, không card usage; key riêng `ai:key:gemini`; host permission `generativelanguage.googleapis.com`; giá catalog để trống vì Gemini không trả giá.
+- **V1.30 (version 1.30.0, #106/#107/#109/#111/#112/#113/#114):** thay **Chấm điểm take** bằng **Máy nghe** live: background mint ephemeral token qua host Gemini, panel stream PCM16 16 kHz lên Gemini Live (`gemini-3.5-transcribe-live`) từ đúng take, hiện interim/final text, không score/percentage/word diff/so câu đích, không lưu audio/transcript; Cài đặt → AI → Âm thanh có provider/model live và Google TTS opt-in (30 giọng, `gemini-3.8-flash-lite-tts` mặc định / `gemini-3.8-flash-tts`, fallback on-device); lookup tới 500 ký tự, cụm/câu bỏ dictionary; Nghe chép bỏ qua `[music]`/`♪…♪`. Không thêm host/permission.
 
 ## 13. Nền tảng sau v1.12
 

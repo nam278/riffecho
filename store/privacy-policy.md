@@ -10,7 +10,10 @@ RiffEcho handles, where it goes, and the choices you have.
 
 - Learning data stays on your device.
 - RiffEcho sends text off your device only for the features you choose: word
-  lookup, AI translation, and `/btw` chat (in the panel or the popup).
+  lookup, AI translation, `/btw` chat (in the panel or the popup), and optional
+  Google pronunciation for lookup.
+- If you record a Luyện take with live text available, microphone audio streams
+  to Google Gemini while you record so the words can appear. It is not stored.
 - No analytics, no advertising, and no sale of data.
 - RiffEcho does not read or change page content except to show its own UI and to
   read the text you select for lookup.
@@ -20,7 +23,8 @@ RiffEcho handles, where it goes, and the choices you have.
 RiffEcho uses `chrome.storage.local` (and `localStorage` for the theme mirror) to store:
 
 - settings such as practice mode, translation source, lookup toggles, subtitle
-  placement and style, visual skin and theme;
+  placement and style, visual skin and theme, and the optional TTS/live audio
+  choices (TTS on/off, voice, TTS model, live provider and live model);
 - saved videos, progress, riff status, and loop marks;
 - cached transcripts (up to 7 days) and the current video/transcript state used by
   the open panel;
@@ -45,8 +49,9 @@ services needed for the features you use:
   player state, and metadata to build riffs and show the subtitle strip. These
   requests use your YouTube session; YouTube's privacy policy applies.
 - **Word lookup.** When you select text or type a query in the panel or popup and
-  use lookup, the selected word or phrase is sent to `dictionaryapi.dev` for
-  English definitions. The Vietnamese gloss runs on-device when the language pack
+  use lookup, the selected word or phrase (up to 500 characters) is sent to
+  `dictionaryapi.dev` for English definitions. Multi-word selections skip the
+  dictionary and resolve only the Vietnamese gloss. The Vietnamese gloss runs on-device when the language pack
   is already available, or through the AI provider only when the effective
   translation source is AI or `auto` + Ưu tiên AI. Lookup never downloads a
   language pack and never calls AI silently. The page-wide lookup is optional; it
@@ -71,6 +76,23 @@ services needed for the features you use:
   video context and the fixed quick-chat prompt. Panel conversations stay in
   panel memory; popup conversations stay in popup memory and are aborted when
   the popup closes. Neither is stored.
+- **Live Luyện transcription (optional).** When the selected live provider is
+  Google Gemini, a Gemini key is configured, and you press record in **Luyện**,
+  the microphone audio for that take is streamed to
+  `generativelanguage.googleapis.com` (Gemini Live API) so the text can appear
+  while you speak. The extension asks its background worker for a short-lived
+  access token; the Gemini key stays in trusted local storage and is not placed
+  in the WebSocket URL. RiffEcho stores neither the audio nor the transcript;
+  the text lives in panel memory for the current recording only and is cleared
+  on a new take, sentence/video change, or panel close. If the provider is not
+  Gemini, has no key, or the connection fails, no audio is uploaded and the
+  local recording still works.
+- **Lookup pronunciation (optional).** Google TTS is off by default. When you
+  enable it, select a voice/model, configure Google Gemini and press the speaker
+  button in a lookup card, the selected lookup text is sent to Gemini's native
+  text-to-speech endpoint to return audio. If the toggle is off, the key is
+  missing, or the request fails, RiffEcho uses the browser's on-device speech
+  synthesis instead. Lookup itself never waits for TTS.
 - **On-device translation and speech.** Translation through Chrome's Translator API
   and pronunciation through the browser's speech synthesis stay on your device,
   subject to Chrome's implementation. YouTube translation reuses YouTube's caption
@@ -96,8 +118,9 @@ needed for security, legal compliance, or with your consent.
 - **`dictionaryapi.dev`** — look up English definitions for text you select.
 - **`opencode.ai`** — AI translation, lookup gloss and `/btw` (panel or popup)
   with your own OpenCode Go key.
-- **`generativelanguage.googleapis.com`** — the same optional AI features with
-  your own Google Gemini (AI Studio) key.
+- **`generativelanguage.googleapis.com`** — optional AI translation, lookup
+  gloss, `/btw`, Google TTS for lookup, and live Luyện transcription with your
+  own Google Gemini (AI Studio) key. Live audio and TTS output are not stored.
 - **Custom OpenAI-compatible endpoint (optional)** — declared through
   `optional_host_permissions` for HTTPS hosts and local HTTP (`localhost`,
   `127.0.0.1`). RiffEcho asks for one origin when you press **Lưu endpoint**; the
@@ -111,8 +134,8 @@ needed for security, legal compliance, or with your consent.
 
 ## Third parties
 
-YouTube (Google), `dictionaryapi.dev`, and your configured AI provider have their
-own privacy policies. RiffEcho does not control them. If you use AI features,
+YouTube (Google), `dictionaryapi.dev`, Google Gemini, and your configured AI
+provider have their own privacy policies. RiffEcho does not control them. If you use AI features,
 your text and credentials are processed by that provider (OpenCode Go or Google
 Gemini under your account, or the endpoint you chose) to return the result you
 requested.
@@ -144,9 +167,13 @@ including the Limited Use requirements.
 RiffEcho không có tài khoản hay server RiffEcho. Dữ liệu học tập (settings, video
 đã lưu, progress, cache, API key) nằm trên máy. RiffEcho chỉ gửi text ra ngoài khi
 bạn chủ động dùng: tra từ (`dictionaryapi.dev`; nghĩa VI chạy on-device hoặc qua
-AI khi bật), dịch AI hoặc `/btw` (OpenCode Go hoặc Google Gemini bằng key của
-bạn, hoặc endpoint OpenAI-compatible bạn tự cấu hình và cấp quyền). Chat `/btw` trong panel giữ trong
-bộ nhớ panel; bản trong popup chỉ gửi câu hỏi + lịch sử chat, không kèm bối cảnh
-video, giữ trong bộ nhớ popup và dừng khi đóng popup. Không analytics, không quảng
-cáo, không bán dữ liệu. Tra từ toàn trang bật mặc định và có thể tắt trong
+AI khi bật), dịch AI, `/btw`, hoặc phát âm Google TTS khi bật toggle và bấm loa
+(OpenCode Go hoặc Google Gemini bằng key của bạn, hoặc endpoint
+OpenAI-compatible bạn tự cấu hình và cấp quyền). Khi bạn ghi âm trong **Luyện**
+và provider live là Gemini có key, audio của take được gửi trực tiếp tới Google
+Gemini Live để hiện chữ trong lúc nói; RiffEcho không lưu audio hay transcript,
+chữ chỉ sống trong bộ nhớ panel cho lần ghi hiện tại. Chat `/btw` trong panel giữ
+trong bộ nhớ panel; bản trong popup chỉ gửi câu hỏi + lịch sử chat, không kèm bối
+cảnh video, giữ trong bộ nhớ popup và dừng khi đóng popup. Không analytics, không
+quảng cáo, không bán dữ liệu. Tra từ toàn trang bật mặc định và có thể tắt trong
 **Cài đặt → Thiết lập chung**.

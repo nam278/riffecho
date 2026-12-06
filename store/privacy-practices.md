@@ -2,13 +2,13 @@
 
 Use these answers in **Developer Dashboard → Privacy practices**. Paste the text
 inside each block as **plain text**; do not paste Markdown tables into the
-1,000-character fields. They match `store/privacy-policy.md` and the 1.29.0
+1,000-character fields. They match `store/privacy-policy.md` and the 1.30.0
 manifest/code.
 
 ## Single purpose
 
 ```text
-RiffEcho helps people practise English with YouTube videos: it turns captions into short speaking riffs, supports repeat-after, watch and dictation practice, shows a bilingual subtitle strip, looks up selected words, and offers optional AI translation and /btw chat. Subtitle styling, page-wide lookup, the compact toolbar popup (settings plus quick lookup/chat) and the optional in-page panel (the same learning UI docked beside the video) are part of that same learning experience, not separate purposes.
+RiffEcho helps people practise English with YouTube videos: it turns captions into short speaking riffs, supports repeat-after (with an optional live Gemini transcript while recording), watch and dictation practice, shows a bilingual subtitle strip, looks up selected words, and offers optional Google pronunciation, AI translation and /btw chat. Subtitle styling, page-wide lookup, the compact toolbar popup (settings plus quick lookup/chat) and the optional in-page panel (the same learning UI docked beside the video) are part of that same learning experience, not separate purposes.
 ```
 
 ## Permission justifications
@@ -27,7 +27,7 @@ RiffEcho's full learning UI runs in Chrome's side panel or, on a YouTube watch p
 
 ### Host permission justification
 
-Paste this as plain text. It is **909/1,000 characters**.
+Paste this as plain text. It is **965/1,000 characters**.
 
 ```text
 youtube.com — reads the current video's captions, player state and metadata to build riffs and the read-only subtitle strip; hosts the optional in-page panel (RiffEcho's own sidepanel.html iframe); supports page-wide lookup on YouTube.
@@ -36,7 +36,7 @@ dictionaryapi.dev — fetches English definitions and phonetics only for text th
 
 opencode.ai — optional AI translation, lookup gloss and /btw chat with the learner's OpenCode Go key.
 
-generativelanguage.googleapis.com — the same optional AI features with the learner's Google Gemini (AI Studio) key.
+generativelanguage.googleapis.com — optional AI translation, lookup gloss, /btw, Google TTS for lookup, and live Luyện transcription, with the learner's Google Gemini key.
 
 optional_host_permissions (https://*/*, localhost, 127.0.0.1) — only for a custom OpenAI-compatible endpoint. RiffEcho requests that origin when the learner presses "Lưu endpoint".
 
@@ -68,7 +68,7 @@ Optional OpenCode Go or Google Gemini API key and optional key for a custom Open
 ### Personal communications — Yes
 
 ```text
-Optional /btw questions and, in the panel, the video context the learner chooses. The popup variant sends only the question and its in-popup history. Kept in memory at most 12 turns; never persisted.
+Optional /btw questions and, in the panel, the video context the learner chooses. The popup variant sends only the question and its in-popup history. When the learner records Luyện with live text available, that take's microphone audio streams to Gemini Live for the current take only; it is not stored. Chat is kept in memory at most 12 turns; never persisted.
 ```
 
 ### User activity — Yes
@@ -80,7 +80,7 @@ Practice progress, riff status, loop marks and saved videos stored locally in Ch
 ### Website content — Yes
 
 ```text
-YouTube captions/transcript, the current sentence, the preceding sentence as AI context, up to 3 upcoming sentences for prefetched AI translation, text selected for lookup, and (panel /btw only) the chosen video context. Sent only to the service the learner chose for that feature.
+YouTube captions/transcript, the current sentence, the preceding sentence as AI context, up to 3 upcoming sentences for prefetched AI translation, text selected for lookup (including Google TTS text only when enabled and the speaker is pressed), and (panel /btw only) the chosen video context. Sent only to the service the learner chose for that feature.
 ```
 
 Leave these **unticked**:
@@ -108,8 +108,9 @@ data except for support the learner asks for or security/legal compliance.
 Data reaches third parties only to provide the feature the learner requested:
 YouTube (captions/player), `dictionaryapi.dev` (definitions), and the configured
 AI provider (OpenCode Go, Google Gemini, or the custom OpenAI-compatible endpoint
-the learner saved) for optional AI translation, lookup gloss and `/btw` (panel
-or popup). Each has its own privacy policy.
+the learner saved) for optional AI translation, lookup gloss, `/btw` (panel or
+popup), Google TTS, and live Luyện transcription. Each has its own privacy
+policy.
 
 ## Privacy policy URL
 
@@ -138,14 +139,17 @@ Homepage: https://github.com/nam278/riffecho
    closed with its × button.
 2. Try **Xem** (watch), **Luyện** (repeat-after) and **Nghe chép** (dictation)
    in either surface. For recording, click **Ghi âm**; Chrome asks for
-   microphone permission from the extension's own page. Audio never leaves the
-   device. If YouTube's Permissions-Policy blocks the mic in the in-page panel,
-   RiffEcho offers **Ghi trong side panel Chrome** instead.
+   microphone permission from the extension's own page. Audio stays on the
+   device unless the reviewer configures a Gemini key: then a Luyện take with
+   live text available streams its audio to Gemini Live for that take only, and
+   the transcript is not stored. If YouTube's Permissions-Policy blocks the mic
+   in the in-page panel, RiffEcho offers **Ghi trong side panel Chrome** instead.
 3. Select a word in the transcript, the page subtitle row, or type it in the
    popup lookup field to open the lookup card. Lookup is on by default and can
-   be disabled in **Cài đặt → Thiết lập chung**.
-4. AI translation and `/btw` chat (panel or popup) require a configured
-   provider: a reviewer OpenCode Go or Google Gemini API key, or any
+   be disabled in **Cài đặt → Thiết lập chung**. Google pronunciation is off by
+   default; without it the card uses on-device speech synthesis.
+4. AI translation, `/btw` chat, Google TTS and live Luyện transcription require
+   a configured provider: a reviewer OpenCode Go or Google Gemini API key, or any
    OpenAI-compatible endpoint (Base URL + Model ID, key optional); they are not
    needed to verify the core learning features. The popup `/btw` variant never
    attaches video context. On-device translation inside the in-page panel is
