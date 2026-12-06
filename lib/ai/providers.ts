@@ -6,10 +6,56 @@
  * Codex, OpenAI or a local server can follow without touching consumers.
  */
 
-import type { AiModel, AiProvider } from './types';
+import type { AiModel, AiProvider, AiStaticModel } from './types';
 
 export const DEFAULT_AI_MODEL_ID = 'deepseek-v4.1-flash';
 export const DEFAULT_AI_EFFORT = 'low';
+
+/** Gemini's OpenAI-compatible surface (chat + audio input). */
+export const GEMINI_CHAT_BASE_URL =
+  'https://generativelanguage.googleapis.com/v1beta/openai';
+export const GEMINI_MODELS_URL = `${GEMINI_CHAT_BASE_URL}/models`;
+
+/**
+ * Curated chat catalog. Gemini's `/v1beta/openai/models` lists every model
+ * (TTS, Embeddings, Live, image) without the OpenCode `type` field, so the
+ * shared parser would either drop all of them or show non-chat models. Keep
+ * only the chat models this product uses; update IDs here when Google renames
+ * them.
+ */
+const GEMINI_STATIC_MODELS: readonly AiStaticModel[] = [
+  {
+    id: 'gemini-3.8-flash',
+    name: 'Gemini 3.8 Flash',
+    efforts: ['low', 'medium', 'high'],
+  },
+  {
+    id: 'gemini-4-hydrogen',
+    name: 'Gemini 4 Hydrogen',
+    efforts: ['low', 'medium', 'high'],
+  },
+  {
+    id: 'gemini-3.5-flash-lite',
+    name: 'Gemini 3.5 Flash-Lite',
+    efforts: ['low', 'medium', 'high'],
+  },
+];
+
+/**
+ * Google AI Studio / Gemini preset. It speaks the OpenAI-compatible surface,
+ * so the shared adapter is reused unchanged; the curated static catalog
+ * replaces Gemini's unusable `/models` list. Gemini 3/4 cannot disable
+ * thinking, so no `none` effort is offered.
+ */
+export const GEMINI_PROVIDER: AiProvider = {
+  id: 'gemini',
+  label: 'Google Gemini',
+  modelsUrl: GEMINI_MODELS_URL,
+  chatBaseUrl: GEMINI_CHAT_BASE_URL,
+  requiresKey: true,
+  note: 'Text đi tới Google Gemini API; key lấy tại aistudio.google.com/api-keys và chỉ lưu trên máy. Free tier và quota tuỳ model/project.',
+  staticModels: GEMINI_STATIC_MODELS,
+};
 
 export const OPENCODE_GO_PROVIDER: AiProvider = {
   id: 'opencode-go',
@@ -42,6 +88,7 @@ export const MANUAL_AI_PROVIDER: AiProvider = {
 
 export const AI_PROVIDERS: readonly AiProvider[] = [
   OPENCODE_GO_PROVIDER,
+  GEMINI_PROVIDER,
   MANUAL_AI_PROVIDER,
 ];
 
@@ -152,16 +199,32 @@ export function manualAiRequestConfig(
 /**
  * Resolve the stored model id against the live catalog, keeping a manual model
  * usable when the catalog is unavailable.
+ *
+ * An empty saved id follows the catalog default (DeepSeek when present,
+ * otherwise the first model) instead of forcing DeepSeek onto a provider whose
+ * catalog does not contain it — important for Gemini.
  */
 export function resolveAiModel(
   provider: AiProvider,
   models: readonly AiModel[],
   modelId: string,
 ): AiModel | null {
+  const id = modelId.trim();
+  const catalogModel = models.find((candidate) => candidate.id === id);
+  if (catalogModel !== undefined) {
+    return catalogModel;
+  }
+  const typedModel = manualAiModel(provider, id);
+  if (typedModel !== null) {
+    return typedModel;
+  }
   return (
-    models.find((candidate) => candidate.id === modelId) ??
-    manualAiModel(provider, modelId) ??
-    manualAiModel(provider, DEFAULT_AI_MODEL_ID)
+    models.find((candidate) => candidate.id === DEFAULT_AI_MODEL_ID) ??
+    models[0] ??
+    manualAiModel(
+      provider,
+      provider.staticModels?.[0]?.id ?? DEFAULT_AI_MODEL_ID,
+    )
   );
 }
 

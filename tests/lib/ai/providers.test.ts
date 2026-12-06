@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   AI_PROVIDERS,
+  GEMINI_PROVIDER,
   MANUAL_AI_PROVIDER,
   OPENCODE_GO_PROVIDER,
   manualAiModel,
@@ -10,11 +11,43 @@ import {
 } from '@/lib/ai';
 
 describe('resolveAiProvider', () => {
-  it('lists the manual provider beside OpenCode Go', () => {
+  it('lists Gemini beside OpenCode Go and the manual provider', () => {
     expect(AI_PROVIDERS.map((provider) => provider.id)).toEqual([
       'opencode-go',
+      'gemini',
       'manual',
     ]);
+  });
+
+  it('exposes Gemini through the OpenAI-compatible surface with a curated catalog', () => {
+    expect(GEMINI_PROVIDER).toMatchObject({
+      id: 'gemini',
+      label: 'Google Gemini',
+      chatBaseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
+      modelsUrl:
+        'https://generativelanguage.googleapis.com/v1beta/openai/models',
+      requiresKey: true,
+    });
+    expect(GEMINI_PROVIDER.usageUrl).toBeUndefined();
+    expect(GEMINI_PROVIDER.sessionHeader).toBeUndefined();
+    expect(GEMINI_PROVIDER.staticModels?.map((model) => model.id)).toEqual([
+      'gemini-3.8-flash',
+      'gemini-4-hydrogen',
+      'gemini-3.5-flash-lite',
+    ]);
+    expect(
+      GEMINI_PROVIDER.staticModels?.every(
+        (model) =>
+          model.efforts.includes('low') && !model.efforts.includes('none'),
+      ),
+    ).toBe(true);
+  });
+
+  it('resolves the Gemini preset from settings', () => {
+    expect(resolveAiProvider({ aiProvider: 'gemini' })).toMatchObject({
+      id: GEMINI_PROVIDER.id,
+      label: GEMINI_PROVIDER.label,
+    });
   });
 
   it('injects the saved manual base URL', () => {

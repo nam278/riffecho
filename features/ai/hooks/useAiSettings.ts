@@ -235,7 +235,10 @@ export function useAiSettings(): AiSettingsController {
   }, [effort, isManual, modelId, models, modelsStatus, settingsLoaded]);
 
   const refreshUsage = useCallback(() => {
-    if (provider.id === MANUAL_AI_PROVIDER.id) {
+    if (
+      provider.id === MANUAL_AI_PROVIDER.id ||
+      provider.usageUrl === undefined
+    ) {
       setUsage(null);
       setUsageStatus('ready');
       setUsageError(null);

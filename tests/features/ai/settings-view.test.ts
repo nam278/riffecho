@@ -102,6 +102,7 @@ describe('aiSettingsView', () => {
     expect(
       aiSettingsView({
         isManual: true,
+        hasUsage: false,
         modelsStatus: 'ready',
         modelCount: 0,
         effortCount: 0,
@@ -118,6 +119,7 @@ describe('aiSettingsView', () => {
     expect(
       aiSettingsView({
         isManual: false,
+        hasUsage: true,
         modelsStatus: 'ready',
         modelCount: 3,
         effortCount: 4,
@@ -130,11 +132,29 @@ describe('aiSettingsView', () => {
     });
   });
 
+  it('hides usage for Gemini but keeps the catalog and effort', () => {
+    expect(
+      aiSettingsView({
+        isManual: false,
+        hasUsage: false,
+        modelsStatus: 'ready',
+        modelCount: 3,
+        effortCount: 3,
+      }),
+    ).toEqual({
+      showCatalog: true,
+      showModelIdInput: false,
+      showUsage: false,
+      showEffort: true,
+    });
+  });
+
   it('offers a manual model ID when the catalog is empty or failed', () => {
     for (const modelsStatus of ['ready', 'error'] as const) {
       expect(
         aiSettingsView({
           isManual: false,
+          hasUsage: false,
           modelsStatus,
           modelCount: 0,
           effortCount: 0,

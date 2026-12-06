@@ -50,7 +50,7 @@ export type AiSettingsView = {
   showCatalog: boolean;
   /** Free-text model ID when the catalog is empty or failed (non-manual). */
   showModelIdInput: boolean;
-  /** OpenCode usage/quota card. */
+  /** Provider usage/quota card; only providers with a usage endpoint show it. */
   showUsage: boolean;
   /** Reasoning-effort controls; manual providers never advertise efforts. */
   showEffort: boolean;
@@ -58,6 +58,8 @@ export type AiSettingsView = {
 
 export function aiSettingsView(input: {
   isManual: boolean;
+  /** Only providers with a usage endpoint show the quota/usage card. */
+  hasUsage: boolean;
   modelsStatus: 'idle' | 'loading' | 'ready' | 'error';
   modelCount: number;
   effortCount: number;
@@ -77,7 +79,7 @@ export function aiSettingsView(input: {
     showModelIdInput:
       input.modelsStatus === 'error' ||
       (input.modelsStatus === 'ready' && input.modelCount === 0),
-    showUsage: true,
+    showUsage: input.hasUsage,
     showEffort: input.effortCount > 0,
   };
 }

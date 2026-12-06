@@ -5,6 +5,17 @@
  * own their prompts and copy; the adapter only speaks OpenAI-compatible chat.
  */
 
+/** Curated chat model for a provider without a usable OpenAI-style catalog. */
+export type AiStaticModel = {
+  id: string;
+  name: string;
+  /** Reasoning levels the model accepts, in provider order. */
+  efforts: readonly string[];
+  /** USD per 1M tokens when known; null shows "giá chưa rõ". */
+  inputPrice?: number | null;
+  outputPrice?: number | null;
+};
+
 export type AiProvider = {
   id: string;
   label: string;
@@ -21,6 +32,12 @@ export type AiProvider = {
    * omits it. Enables an explicit "off" level for latency-sensitive features.
    */
   reasoningOffModels?: readonly string[];
+  /**
+   * Presence means "use this curated catalog instead of fetching modelsUrl".
+   * Gemini needs it because its OpenAI-compatible catalog has no `type: chat`
+   * field and mixes in TTS/audio models the shared parser cannot filter.
+   */
+  staticModels?: readonly AiStaticModel[];
   /** Provider-specific disclosure or policy line shown in Settings. */
   note?: string;
   requiresKey: boolean;

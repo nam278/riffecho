@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   AiError,
+  GEMINI_PROVIDER,
   MANUAL_AI_PROVIDER,
   OPENCODE_GO_PROVIDER,
   aiFailureKind,
@@ -215,8 +216,12 @@ describe('model defaults', () => {
       resolveAiModel(OPENCODE_GO_PROVIDER, [catalog], 'typed')?.id,
     ).toBe('typed');
     expect(resolveAiModel(OPENCODE_GO_PROVIDER, [catalog], '  ')?.id).toBe(
-      'deepseek-v4.1-flash',
+      'catalog',
     );
+    const deepseek = model({ id: 'deepseek-v4.1-flash' });
+    expect(
+      resolveAiModel(OPENCODE_GO_PROVIDER, [catalog, deepseek], '  ')?.id,
+    ).toBe('deepseek-v4.1-flash');
     expect(resolveAiEffort(catalog, 'high')).toBe('high');
     expect(resolveAiEffort(catalog, 'none')).toBe('');
   });
@@ -232,6 +237,64 @@ describe('model defaults', () => {
       outputPrice: null,
     });
     expect(manualAiModel(OPENCODE_GO_PROVIDER, '   ')).toBeNull();
+  });
+});
+
+describe('Gemini static catalog', () => {
+  it('lists the curated models without fetching', async () => {
+    const fetchMock = vi.fn<AiFetch>();
+    const models = await listModels(GEMINI_PROVIDER, fetchMock);
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(models.map((entry) => entry.id)).toEqual([
+      'gemini-3.8-flash',
+      'gemini-4-hydrogen',
+      'gemini-3.5-flash-lite',
+    ]);
+    expect(models[0]).toEqual({
+      id: 'gemini-3.8-flash',
+      name: 'Gemini 3.8 Flash',
+      providerId: 'gemini',
+      efforts: ['low', 'medium', 'high'],
+      baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
+      inputPrice: null,
+      outputPrice: null,
+    });
+  });
+
+  it('falls back to the first curated model when no model is saved', async () => {
+    const models = await listModels(GEMINI_PROVIDER, vi.fn<AiFetch>());
+    expect(resolveAiModel(GEMINI_PROVIDER, models, '  ')?.id).toBe(
+      'gemini-3.8-flash',
+    );
+  });
+
+  it('uses the curated default even before the static catalog loads', () => {
+    expect(resolveAiModel(GEMINI_PROVIDER, [], '')?.id).toBe(
+      'gemini-3.8-flash',
+    );
+  });
+
+  it('builds chat requests against the OpenAI-compatible Gemini base URL', () => {
+    const request = buildAiChatRequest({
+      model: model({
+        id: 'gemini-3.8-flash',
+        providerId: 'gemini',
+        baseUrl: GEMINI_PROVIDER.chatBaseUrl,
+        efforts: ['low', 'medium', 'high'],
+      }),
+      effort: 'low',
+      messages: [{ role: 'user', content: 'hello' }],
+    });
+
+    expect(request.url).toBe(
+      'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
+    );
+    expect(request.body).toMatchObject({
+      model: 'gemini-3.8-flash',
+      reasoning_effort: 'low',
+      stream: false,
+    });
   });
 });
 
