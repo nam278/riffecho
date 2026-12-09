@@ -7,8 +7,30 @@ import {
   DICTATION_GAME_NGOS,
   countDictationGameCheck,
   createDefaultDictationGameProfile,
+  jumpDictationGameProfileToNextBoss,
   unlockAllDictationGameProfile,
+  type DictationGameProfile,
 } from '@/lib/dictation-game';
+
+function profileAt(tribulation: number): DictationGameProfile {
+  const base = createDefaultDictationGameProfile(1);
+  return {
+    ...base,
+    level: 7,
+    xp: 31,
+    streak: 4,
+    bestStreak: 8,
+    totalSentences: 40,
+    totalPerfect: 12,
+    journey: {
+      ...base.journey,
+      tribulation,
+      runs: 2,
+      scriptures: ['chapter-1'],
+      ngos: ['ngo-1', 'ngo-2'],
+    },
+  };
+}
 
 describe('unlockAllDictationGameProfile', () => {
   it('opens every chapter page, the final page and all 81 ngộ lines', () => {
@@ -55,7 +77,7 @@ describe('unlockAllDictationGameProfile', () => {
     expect(next.journey.runs).toBe(2);
   });
 
-  it('keeps the perfect check that triggered the hidden bypass', () => {
+  it('keeps a previously counted check intact', () => {
     const checked = countDictationGameCheck(
       createDefaultDictationGameProfile(1),
       new Set(),
@@ -85,5 +107,78 @@ describe('unlockAllDictationGameProfile', () => {
     expect(profile.journey.tribulation).toBe(0);
     expect(profile.journey.scriptures).toEqual([]);
     expect(profile.journey.ngos).toEqual([]);
+  });
+});
+
+describe('jumpDictationGameProfileToNextBoss', () => {
+  it('stops one check before the next chapter boss', () => {
+    const cases: Array<[number, number]> = [
+      [0, 8],
+      [1, 8],
+      [7, 8],
+      [8, 8],
+      [9, 17],
+      [10, 17],
+      [17, 17],
+      [18, 26],
+      [26, 26],
+      [27, 35],
+      [54, 62],
+      [79, 80],
+      [80, 80],
+      [81, 81],
+    ];
+
+    for (const [from, to] of cases) {
+      expect(
+        jumpDictationGameProfileToNextBoss(profileAt(from)).journey
+          .tribulation,
+      ).toBe(to);
+    }
+  });
+
+  it('clamps corrupt progress instead of guessing', () => {
+    expect(
+      jumpDictationGameProfileToNextBoss(profileAt(-5)).journey.tribulation,
+    ).toBe(8);
+    expect(
+      jumpDictationGameProfileToNextBoss(profileAt(999)).journey.tribulation,
+    ).toBe(81);
+    expect(
+      jumpDictationGameProfileToNextBoss(profileAt(Number.NaN)).journey
+        .tribulation,
+    ).toBe(8);
+    expect(
+      jumpDictationGameProfileToNextBoss(profileAt(12.7)).journey.tribulation,
+    ).toBe(17);
+  });
+
+  it('keeps level, XP, streak, runs and collections untouched', () => {
+    const profile = profileAt(12);
+    const next = jumpDictationGameProfileToNextBoss(profile, 99);
+
+    expect(next.level).toBe(profile.level);
+    expect(next.xp).toBe(profile.xp);
+    expect(next.streak).toBe(profile.streak);
+    expect(next.bestStreak).toBe(profile.bestStreak);
+    expect(next.totalSentences).toBe(profile.totalSentences);
+    expect(next.totalPerfect).toBe(profile.totalPerfect);
+    expect(next.journey.runs).toBe(profile.journey.runs);
+    expect(next.journey.scriptures).toEqual(['chapter-1']);
+    expect(next.journey.ngos).toEqual(['ngo-1', 'ngo-2']);
+    expect(next.updatedAt).toBe(99);
+  });
+
+  it('is idempotent on a boss boundary and never mutates the input', () => {
+    const profile = profileAt(8);
+    const once = jumpDictationGameProfileToNextBoss(profile, 99);
+    const twice = jumpDictationGameProfileToNextBoss(once, 100);
+
+    expect(once).toBe(profile);
+    expect(twice).toBe(once);
+    expect(profile.journey.tribulation).toBe(8);
+
+    const jumped = jumpDictationGameProfileToNextBoss(profileAt(12), 99);
+    expect(jumpDictationGameProfileToNextBoss(jumped, 100)).toBe(jumped);
   });
 });

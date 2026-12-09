@@ -26,10 +26,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { DictationCheckedEvent } from '@/features/dictation/hooks/useDictation';
+import type { DictationBypassAction } from '@/lib/dictation';
 import {
   countDictationGameCheck,
   createDefaultDictationGameProfile,
   dictationGameCheckKey,
+  jumpDictationGameProfileToNextBoss,
   prestigeDictationGameSession,
   resetDictationGameSession,
   unlockAllDictationGameProfile,
@@ -76,17 +78,26 @@ export type DictationGameController = {
   resetGame: () => void;
   /**
    * Pass to `useDictation({ onChecked })`; stable across renders. The hidden
-   * `RIFFECHO!` bypass opens the whole journey through this listener, even
-   * while the game is off, without exposing a code field in Settings.
+   * `RIFFECHO` phrase checks one sentence, `RIFFECHO_PERFECT` opens the whole
+   * journey, and `RIFFECHO_BOSS` jumps to just before the next boss — all
+   * through this listener, even while the game is off, without exposing a
+   * code field in Settings.
    */
   onChecked: (event: DictationCheckedEvent) => void;
 };
 
-type PendingCheck = {
-  key: string;
-  result: DictationGameCheckedResult;
-  bypass: boolean;
-};
+type DictationGameAction = Exclude<DictationBypassAction, 'sentence'>;
+
+type PendingEvent =
+  | {
+      kind: 'check';
+      key: string;
+      result: DictationGameCheckedResult;
+    }
+  | {
+      kind: 'action';
+      action: DictationGameAction;
+    };
 
 export function useDictationGame({
   enabled,
@@ -102,14 +113,18 @@ export function useDictationGame({
   enabledRef.current = enabled;
   const profileRef = useRef<DictationGameProfile | null>(null);
   const countedRef = useRef<ReadonlySet<string>>(new Set());
-  const pendingRef = useRef<PendingCheck[]>([]);
+  const pendingRef = useRef<PendingEvent[]>([]);
   const pendingKeysRef = useRef<Set<string>>(new Set());
   const loadedRef = useRef(false);
   const loadingRef = useRef(false);
   const mountedRef = useRef(true);
   const writeChainRef = useRef<Promise<void>>(Promise.resolve());
-  /** A hidden bypass asked for the whole journey in this panel session. */
-  const unlockRequestedRef = useRef(false);
+  /**
+   * The last hidden command received in this panel session. The load effect
+   * re-applies it after the first storage read, so an in-flight read can never
+   * overwrite a command that landed while the game was off or still loading.
+   */
+  const pendingLoadActionRef = useRef<DictationGameAction | null>(null);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -147,51 +162,79 @@ export function useDictationGame({
   );
 
   /**
-   * Patch the live profile to the fully open journey and return it. The caller
-   * persists the result through the shared chain, so a bypass check and the
-   * unlock land as one write and a later check can never restore a stale
-   * profile.
+   * Apply one hidden command to the live profile. Returns true when the
+   * journey changed; the caller owns persistence so the load effect can apply
+   * queued commands before its single write.
    */
-  const patchLiveUnlock = useCallback((): DictationGameProfile | null => {
-    const current = profileRef.current;
-    if (current === null) {
-      return null;
-    }
-    const next = unlockAllDictationGameProfile(current);
-    profileRef.current = next;
-    loadedRef.current = true;
-    if (mountedRef.current) {
-      setProfile(next);
-      setReward(null);
-      setScripture(null);
-    }
-    return next;
-  }, []);
+  const applyActionToLive = useCallback(
+    (action: DictationGameAction): boolean => {
+      const current = profileRef.current;
+      if (current === null) {
+        return false;
+      }
+      const next =
+        action === 'unlock'
+          ? unlockAllDictationGameProfile(current)
+          : jumpDictationGameProfileToNextBoss(current);
+      if (next === current) {
+        return false;
+      }
+      profileRef.current = next;
+      loadedRef.current = true;
+      if (mountedRef.current) {
+        setProfile(next);
+        setReward(null);
+        setScripture(null);
+      }
+      return true;
+    },
+    [],
+  );
 
-  /**
-   * Hidden bypass while the game is off: Tàng Kinh Các is readable without
-   * the game hook, so read the stored profile (or start fresh), open it, and
-   * write it through the same chain. A failed read never writes defaults. If
-   * the enabled load resolves while this read is in flight, keep that live
-   * profile instead of clobbering the checks it may have applied.
-   */
-  const unlockStored = useCallback(async (): Promise<void> => {
-    if (profileRef.current === null) {
-      let stored: DictationGameProfile | null;
-      try {
-        stored = await getRiffStorage().getDictationGame();
-      } catch {
+  /** Apply a command from the loaded hook and persist the whole profile. */
+  const applyLiveAction = useCallback(
+    (action: DictationGameAction): void => {
+      if (!applyActionToLive(action)) {
         return;
       }
-      if (profileRef.current === null) {
-        profileRef.current = stored ?? createDefaultDictationGameProfile();
+      const next = profileRef.current;
+      if (next !== null) {
+        void persist(next);
       }
-    }
-    const next = patchLiveUnlock();
-    if (next !== null) {
-      await persist(next);
-    }
-  }, [patchLiveUnlock, persist]);
+    },
+    [applyActionToLive, persist],
+  );
+
+  /**
+   * Hidden command while the game is off: Tàng Kinh Các is readable without
+   * the game hook, so read the stored profile (or start fresh), apply the
+   * command and write it through the same chain. A failed read never writes
+   * defaults. If the enabled load resolves while this read is in flight, keep
+   * that live profile instead of clobbering the checks it may have applied.
+   */
+  const applyStoredAction = useCallback(
+    async (action: DictationGameAction): Promise<void> => {
+      if (profileRef.current === null) {
+        let stored: DictationGameProfile | null;
+        try {
+          stored = await getRiffStorage().getDictationGame();
+        } catch {
+          return;
+        }
+        if (profileRef.current === null) {
+          profileRef.current = stored ?? createDefaultDictationGameProfile();
+        }
+      }
+      if (!applyActionToLive(action)) {
+        return;
+      }
+      const next = profileRef.current;
+      if (next !== null) {
+        await persist(next);
+      }
+    },
+    [applyActionToLive, persist],
+  );
 
   /**
    * Apply one checked sentence to the live refs. Returns null when the key
@@ -251,22 +294,31 @@ export function useDictationGame({
         pendingRef.current = [];
         pendingKeysRef.current = new Set();
         let appliedCount = 0;
-        if (enabledRef.current) {
-          for (const check of pending) {
-            if (check.bypass) {
-              unlockRequestedRef.current = true;
-            }
-            if (applyCheck(check.key, check.result) !== null) {
+        let actionChanged = false;
+        for (const event of pending) {
+          if (event.kind === 'check') {
+            if (
+              enabledRef.current &&
+              applyCheck(event.key, event.result) !== null
+            ) {
               appliedCount += 1;
             }
+          } else if (applyActionToLive(event.action)) {
+            actionChanged = true;
           }
         }
 
-        let next = profileRef.current;
-        if (unlockRequestedRef.current) {
-          next = patchLiveUnlock() ?? next;
+        // A command may have landed while this read was in flight (or while
+        // the game was off); re-apply the last one so the late base read
+        // cannot restore the pre-command journey. Both transforms are
+        // idempotent.
+        const requestedAction = pendingLoadActionRef.current;
+        if (requestedAction !== null && applyActionToLive(requestedAction)) {
+          actionChanged = true;
         }
-        if ((appliedCount > 0 || unlockRequestedRef.current) && next !== null) {
+
+        const next = profileRef.current;
+        if ((appliedCount > 0 || actionChanged) && next !== null) {
           void persist(next);
         }
       } catch {
@@ -275,20 +327,34 @@ export function useDictationGame({
         loadingRef.current = false;
       }
     })();
-  }, [applyCheck, enabled, patchLiveUnlock, persist]);
+  }, [applyActionToLive, applyCheck, enabled, persist]);
 
   const onChecked = useCallback(
     (event: DictationCheckedEvent): void => {
-      if (event.bypass) {
-        unlockRequestedRef.current = true;
-      }
-      if (!enabledRef.current) {
-        // The game is off, so a normal check must not touch the profile. The
-        // hidden bypass still opens the collection because Tàng Kinh Các is
-        // readable while the game is off.
-        if (event.bypass) {
-          void unlockStored();
+      const bypass = event.bypass;
+
+      // Global commands. They are command-only: the dictation sentence is
+      // already checked as perfect, but these codes do not add XP/ngộ for that
+      // sentence. The game profile gets only the command patch.
+      if (bypass === 'unlock' || bypass === 'boss') {
+        pendingLoadActionRef.current = bypass;
+        if (!enabledRef.current) {
+          // Tàng Kinh Các is readable while the game is off, so the command
+          // still applies to the stored profile.
+          void applyStoredAction(bypass);
+          return;
         }
+        if (!loadedRef.current || profileRef.current === null) {
+          pendingRef.current.push({ kind: 'action', action: bypass });
+          return;
+        }
+        applyLiveAction(bypass);
+        return;
+      }
+
+      if (!enabledRef.current) {
+        // The game is off, so a normal check (including the per-sentence
+        // RIFFECHO bypass) must not touch the profile.
         return;
       }
 
@@ -307,34 +373,19 @@ export function useDictationGame({
       if (!loadedRef.current || profileRef.current === null) {
         if (!pendingKeysRef.current.has(key)) {
           pendingKeysRef.current.add(key);
-          pendingRef.current.push({
-            key,
-            result,
-            bypass: event.bypass,
-          });
+          pendingRef.current.push({ kind: 'check', key, result });
         }
         return;
       }
 
-      const reward = applyCheck(key, result);
-      if (event.bypass) {
-        // The bypass still counts as a perfect check (XP/streak/one
-        // tribulation), then the same profile lands at 81 with every page
-        // and ngộ line open, in one serialized write.
-        const next = patchLiveUnlock();
-        if (next !== null) {
-          void persist(next);
-        }
-        return;
-      }
-      if (reward !== null) {
+      if (applyCheck(key, result) !== null) {
         const next = profileRef.current;
         if (next !== null) {
           void persist(next);
         }
       }
     },
-    [applyCheck, patchLiveUnlock, persist, unlockStored],
+    [applyCheck, applyLiveAction, applyStoredAction, persist],
   );
 
   const dismissScripture = useCallback((): void => {
@@ -380,6 +431,7 @@ export function useDictationGame({
     countedRef.current = outcome.counted;
     pendingRef.current = [];
     pendingKeysRef.current = new Set();
+    pendingLoadActionRef.current = null;
     if (mountedRef.current) {
       setProfile(outcome.profile);
       setReward(null);

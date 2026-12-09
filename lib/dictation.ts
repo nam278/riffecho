@@ -576,21 +576,59 @@ export function setDictationDraft(
 }
 
 /**
- * Easter-egg bypass: typing this phrase instead of the sentence checks it as a
- * perfect answer. Trimmed and case-insensitive; it never overrides a revealed
- * answer, and Thử lại resets it like any check.
+ * Hidden local phrases typed in the Nghe chép answer input. All three are
+ * trimmed, case-insensitive and separator-insensitive (spaces/hyphens become
+ * underscores); none of them appear in the UI.
+ *
+ * - `RIFFECHO` checks the current sentence as perfect.
+ * - `RIFFECHO_PERFECT` opens the whole Tây Du Ký journey; the game layer owns
+ *   the profile patch.
+ * - `RIFFECHO_BOSS` moves the journey to just before the next chapter boss;
+ *   the game layer owns the profile patch.
+ *
+ * The dictation layer only needs to know that every phrase is a perfect
+ * answer; `dictationBypassAction` tells the game layer which command it was.
+ * No exclamation-mark variant is accepted.
  */
-export const DICTATION_BYPASS_PHRASE = 'RIFFECHO!';
+export type DictationBypassAction = 'sentence' | 'unlock' | 'boss';
+
+export const DICTATION_BYPASS_PHRASE = 'RIFFECHO';
+export const DICTATION_UNLOCK_PHRASE = 'RIFFECHO_PERFECT';
+export const DICTATION_BOSS_PHRASE = 'RIFFECHO_BOSS';
+
+function normalizeDictationBypass(text: string): string {
+  return text
+    .trim()
+    .toUpperCase()
+    .replace(/[\s-]+/g, '_')
+    .replace(/_+/g, '_');
+}
+
+export function dictationBypassAction(
+  text: string,
+): DictationBypassAction | null {
+  const normalized = normalizeDictationBypass(text);
+  if (normalized === DICTATION_BYPASS_PHRASE) {
+    return 'sentence';
+  }
+  if (normalized === DICTATION_UNLOCK_PHRASE) {
+    return 'unlock';
+  }
+  if (normalized === DICTATION_BOSS_PHRASE) {
+    return 'boss';
+  }
+  return null;
+}
 
 export function isDictationBypass(text: string): boolean {
-  return text.trim().toUpperCase() === DICTATION_BYPASS_PHRASE;
+  return dictationBypassAction(text) !== null;
 }
 
 /**
  * Check one sentence from the original text and the learner's draft. Empty or
  * punctuation-only input returns the session unchanged, so it never marks the
  * sentence checked. A checked entry stays checked until `retryDictationSegment`.
- * The `RIFFECHO!` bypass is diffed against the original text, so it always
+ * A hidden bypass phrase is diffed against the original text, so it always
  * produces a perfect result.
  */
 export function checkDictationSegment(

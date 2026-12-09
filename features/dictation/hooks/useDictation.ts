@@ -27,6 +27,7 @@ import {
   checkedDictationResult,
   checkDictationSegment,
   createDictationSession,
+  dictationBypassAction,
   dictationCheckedIds,
   dictationCurrentIndex,
   dictationDraft,
@@ -34,7 +35,6 @@ import {
   dictationSkippedIds,
   dictationSummary,
   dictationWordCount,
-  isDictationBypass,
   isDictationComplete,
   moveDictation,
   retryDictationSegment,
@@ -45,6 +45,7 @@ import {
   setDictationRate,
   skipDictationSegment,
   writeDictationSession,
+  type DictationBypassAction,
   type DictationEntry,
   type DictationRate,
   type DictationResult,
@@ -63,10 +64,11 @@ export type DictationCheckedEvent = {
   segment: Segment;
   result: DictationResult;
   /**
-   * True when the checked draft was the hidden `RIFFECHO!` bypass. The game
-   * layer uses it to open the whole journey; consumers can ignore it.
+   * The hidden phrase that produced this perfect check: `sentence` for the
+   * normal `RIFFECHO` bypass, or a game command (`unlock`, `boss`). Null for
+   * ordinary input. Consumers can ignore it.
    */
-  bypass: boolean;
+  bypass: DictationBypassAction | null;
 };
 
 export type DictationController = {
@@ -521,7 +523,7 @@ export function useDictation(input: UseDictationInput): DictationController {
         videoId,
         segment,
         result: checked,
-        bypass: isDictationBypass(typed),
+        bypass: dictationBypassAction(typed),
       });
     }
   }, [resolveCurrentTarget, stopPlayback, videoId, videoKey, writeSession]);

@@ -7,6 +7,7 @@ import {
   checkDictation,
   checkDictationSegment,
   createDictationSession,
+  dictationBypassAction,
   dictationCheckedIds,
   dictationCurrentIndex,
   dictationDraft,
@@ -466,13 +467,13 @@ describe('dictation check seam', () => {
     ).not.toBeNull();
   });
 
-  it('reports the RIFFECHO! bypass as a normal perfect result', () => {
+  it('reports the RIFFECHO bypass as a normal perfect result', () => {
     const before = createDictationSession(SEGMENTS, 'seg_0');
     const after = checkDictationSegment(
       before,
       'seg_0',
       SEGMENTS[0]!.text,
-      'RIFFECHO!',
+      'RIFFECHO',
     );
     const result = checkedDictationResult(before, after, 'seg_0');
 
@@ -489,7 +490,7 @@ describe('dictation bypass', () => {
       createDictationSession(SEGMENTS, null),
       'seg_0',
       SEGMENTS[0]!.text,
-      'RIFFECHO!',
+      'RIFFECHO',
     );
     const entry = dictationEntry(session, 'seg_0');
 
@@ -514,14 +515,14 @@ describe('dictation bypass', () => {
       createDictationSession(SEGMENTS, null),
       'seg_0',
       SEGMENTS[0]!.text,
-      '  riffecho!  ',
+      '  riffecho  ',
     );
 
     expect(dictationEntry(session, 'seg_0')?.status).toBe('checked');
   });
 
   it('only bypasses the exact phrase', () => {
-    for (const typed of ['RIFFECHO', 'RIFFECHO!!', 'RIFF ECHO!']) {
+    for (const typed of ['RIFFECHO!', 'RIFFECHO!!', 'RIFF ECHO']) {
       const session = checkDictationSegment(
         createDictationSession(SEGMENTS, null),
         'seg_0',
@@ -548,10 +549,59 @@ describe('dictation bypass', () => {
       revealed,
       'seg_0',
       SEGMENTS[0]!.text,
-      'RIFFECHO!',
+      'RIFFECHO',
     );
 
     expect(next).toBe(revealed);
+  });
+});
+
+describe('dictation hidden commands', () => {
+  it('maps the three phrases without requiring an exclamation mark', () => {
+    expect(dictationBypassAction('RIFFECHO')).toBe('sentence');
+    expect(dictationBypassAction('  riffecho  ')).toBe('sentence');
+    expect(dictationBypassAction('RIFFECHO_PERFECT')).toBe('unlock');
+    expect(dictationBypassAction('riffecho-perfect')).toBe('unlock');
+    expect(dictationBypassAction('riffecho perfect')).toBe('unlock');
+    expect(dictationBypassAction('RIFFECHO__PERFECT')).toBe('unlock');
+    expect(dictationBypassAction('RIFFECHO_BOSS')).toBe('boss');
+    expect(dictationBypassAction('riffecho-boss')).toBe('boss');
+    expect(dictationBypassAction(' riffecho boss ')).toBe('boss');
+  });
+
+  it('rejects the old exclamation-mark form and unrelated input', () => {
+    for (const typed of [
+      'RIFFECHO!',
+      'RIFF ECHO',
+      'RIFFECHO_PERFECT_2',
+      'RIFFECHO_BOSS!',
+      'riffecho-',
+      '',
+    ]) {
+      expect(dictationBypassAction(typed)).toBeNull();
+    }
+  });
+
+  it('checks every command sentence as perfect', () => {
+    for (const typed of [
+      'RIFFECHO',
+      'RIFFECHO_PERFECT',
+      'RIFFECHO_BOSS',
+    ]) {
+      const before = createDictationSession(SEGMENTS, null);
+      const after = checkDictationSegment(
+        before,
+        'seg_0',
+        SEGMENTS[0]!.text,
+        typed,
+      );
+      const result = checkedDictationResult(before, after, 'seg_0');
+
+      expect(result).not.toBeNull();
+      expect(result?.correct).toBe(result?.total);
+      expect(result?.wrong).toBe(0);
+      expect(result?.missing).toBe(0);
+    }
   });
 });
 
