@@ -30,11 +30,11 @@ import {
 import {
   DEVICE_SPEECH_LANGUAGE,
   DEVICE_SPEECH_QUALITY,
+  DEVICE_SPEECH_STOPPED_COPY,
   DEVICE_SPEECH_UNSUPPORTED_COPY,
   applyDeviceSpeechResult,
   deviceSpeechErrorMessage,
   deviceSpeechErrorKindFromCode,
-  deviceSpeechTranscriptText,
   normalizeDeviceSpeechAvailability,
   resolveDeviceSpeechSupport,
   type DeviceSpeechAvailability,
@@ -97,8 +97,6 @@ export type LiveTranscriptController = LiveTranscriptSessionState & {
   engine: LiveTranscriptEngine;
   /** On-device English pack status; null while Gemini is preferred. */
   availability: DeviceSpeechAvailability | null;
-  /** True when Chrome exposes the local engine (constructor + processLocally). */
-  deviceSupported: boolean;
   /** Download the English on-device pack; false when the API is absent. */
   install: () => Promise<boolean>;
   /** Called exactly when MediaRecorder starts; clears the previous transcript. */
@@ -706,14 +704,14 @@ function restartDeviceSession(
     return;
   }
   if (session.restarts >= DEVICE_SPEECH_MAX_RESTARTS) {
-    failDeviceSession(runtime, session, DEVICE_SPEECH_UNSUPPORTED_COPY);
+    failDeviceSession(runtime, session, DEVICE_SPEECH_STOPPED_COPY);
     return;
   }
   session.restarts += 1;
   try {
     session.recognition.start();
   } catch {
-    failDeviceSession(runtime, session, DEVICE_SPEECH_UNSUPPORTED_COPY);
+    failDeviceSession(runtime, session, DEVICE_SPEECH_STOPPED_COPY);
   }
 }
 
@@ -1063,18 +1061,12 @@ export function useLiveTranscript({
 
   return {
     ...state,
-    text: preferAi
-      ? liveTranscriptText({
-          finals: state.finals,
-          interim: state.interim,
-        })
-      : deviceSpeechTranscriptText({
-          finals: state.finals,
-          interim: state.interim,
-        }),
+    text: liveTranscriptText({
+      finals: state.finals,
+      interim: state.interim,
+    }),
     engine: preferAi ? 'gemini' : 'device',
     availability,
-    deviceSupported: resolveDeviceSpeechSupport().onDevice,
     install,
     start,
     stop,

@@ -11,7 +11,6 @@ import {
   applyDeviceSpeechResult,
   deviceSpeechErrorMessage,
   deviceSpeechErrorKindFromCode,
-  deviceSpeechTranscriptText,
   normalizeDeviceSpeechAvailability,
   resolveDeviceSpeechSupport,
   type DeviceSpeechGlobals,
@@ -183,23 +182,6 @@ describe('applyDeviceSpeechResult', () => {
         resultEvent([{ transcript: 'one', isFinal: true }], 1),
       ),
     ).toBe(state);
-  });
-});
-
-describe('deviceSpeechTranscriptText', () => {
-  it('joins finals and the interim with single spaces', () => {
-    expect(
-      deviceSpeechTranscriptText({
-        finals: [' hello ', 'world'],
-        interim: ' again ',
-      }),
-    ).toBe('hello world again');
-  });
-
-  it('drops empty parts', () => {
-    expect(
-      deviceSpeechTranscriptText({ finals: ['', '  '], interim: '' }),
-    ).toBe('');
   });
 });
 

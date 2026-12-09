@@ -226,16 +226,6 @@ export function applyDeviceSpeechResult(
   return { finals, interim };
 }
 
-/** Finals plus the in-flight partial, ready to render. */
-export function deviceSpeechTranscriptText(
-  state: DeviceSpeechTranscript,
-): string {
-  return [...state.finals, state.interim]
-    .map((part) => part.trim())
-    .filter((part) => part.length > 0)
-    .join(' ');
-}
-
 export type DeviceSpeechErrorKind =
   | 'pack-missing'
   | 'unsupported'
@@ -250,6 +240,9 @@ export const DEVICE_SPEECH_PACK_MISSING_COPY =
 /** Shown when Chrome has no local recognition engine at all. */
 export const DEVICE_SPEECH_UNSUPPORTED_COPY =
   'Chrome này chưa hỗ trợ nhận dạng giọng nói trên máy; bản ghi vẫn nằm trên máy.';
+/** Shown when local recognition stops or cannot start mid-take. */
+export const DEVICE_SPEECH_STOPPED_COPY =
+  'Máy nghe đã dừng; bản ghi vẫn nằm trên máy.';
 /** Shown when the recognition permission (microphone) was denied. */
 export const DEVICE_SPEECH_NOT_ALLOWED_COPY =
   'Chưa được cấp quyền micro để nhận dạng trên máy; bản ghi vẫn nằm trên máy.';

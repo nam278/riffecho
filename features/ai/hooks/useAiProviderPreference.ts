@@ -67,6 +67,25 @@ function preferAiFromIndexValue(value: unknown): boolean {
   return (settings as { aiLiveProvider?: unknown }).aiLiveProvider === 'gemini';
 }
 
+type IndexChange = { newValue?: unknown };
+
+/**
+ * Next provider/engine preference for one `riff-storage` change, or null when
+ * an unrelated key changed. Every other storage write (`ai:key:*`,
+ * `game:dictation`, `progress:*`…) must not reset the engine switch.
+ */
+export function aiPreferenceFromIndexChange(
+  change: IndexChange | undefined,
+): { provider: AiProvider | null; preferAi: boolean } | null {
+  if (change === undefined) {
+    return null;
+  }
+  return {
+    provider: liveProviderFromIndexValue(change.newValue),
+    preferAi: preferAiFromIndexValue(change.newValue),
+  };
+}
+
 function defaultLiveProvider(): AiProvider {
   return resolveLiveTranscriptionProvider({
     aiProvider: DEFAULT_AI_PROVIDER.id,
@@ -114,11 +133,15 @@ export function useAiProviderPreference(): AiProviderPreference {
       if (areaName !== 'local') {
         return;
       }
-      const next = liveProviderFromIndexValue(changes[INDEX_KEY]?.newValue);
-      if (next !== null) {
-        setProvider(next);
+      const next = aiPreferenceFromIndexChange(changes[INDEX_KEY]);
+      if (next === null) {
+        // An unrelated storage write must never reset the engine switch.
+        return;
       }
-      setPreferAi(preferAiFromIndexValue(changes[INDEX_KEY]?.newValue));
+      if (next.provider !== null) {
+        setProvider(next.provider);
+      }
+      setPreferAi(next.preferAi);
     };
     chrome.storage.onChanged.addListener(listener);
 
