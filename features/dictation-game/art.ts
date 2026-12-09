@@ -107,7 +107,7 @@ export const DICTATION_GAME_PORTRAITS: Record<
     detail: 'headband',
     palette: {
       face: 'var(--secondary)',
-      robe: 'var(--primary)',
+      robe: 'var(--secondary)',
       accent: 'var(--secondary)',
       hair: 'var(--foreground)',
       backdrop: 'var(--background)',

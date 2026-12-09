@@ -9,7 +9,10 @@
 
 import type { DictationGameReward } from '@/lib/dictation-game';
 
-import type { DictationGameStamp } from './copy';
+import {
+  DICTATION_GAME_STAMP,
+  type DictationGameStamp,
+} from './copy';
 
 export type DictationGameStageTurn =
   | 'idle'
@@ -89,7 +92,7 @@ export function dictationGameStageBeat(
     return {
       ...DICTATION_GAME_STAGE_IDLE,
       turn: 'draw',
-      stamp: 'HÒA!',
+      stamp: DICTATION_GAME_STAMP.draw,
     };
   }
 
@@ -99,7 +102,7 @@ export function dictationGameStageBeat(
       turn: 'foe',
       playerPose: 'hurt',
       foePose: 'attack',
-      stamp: 'BỊ VẢ!',
+      stamp: DICTATION_GAME_STAMP.foeAttack,
       damageText:
         reward.xpDelta < 0 ? `-${Math.abs(reward.xpDelta)} XP` : null,
       damageTarget: 'player',
@@ -112,7 +115,9 @@ export function dictationGameStageBeat(
     turn: 'player',
     playerPose: 'attack',
     foePose: battle.defeated ? 'defeat' : 'hurt',
-    stamp: reward.bossDefeated ? 'HẠ GỤC!' : 'VẢ!',
+    stamp: reward.bossDefeated
+      ? DICTATION_GAME_STAMP.bossDefeat
+      : DICTATION_GAME_STAMP.playerAttack,
     damageText: battle.damage > 0 ? `-${battle.damage}` : null,
     damageTarget: 'foe',
     foeHit: true,

@@ -10,10 +10,10 @@
 import {
   DICTATION_GAME_BOSSES,
   type DictationGameBoss,
-  type DictationGameReward,
 } from '@/lib/dictation-game';
 
 import type { DictationGameHudModel } from './rules';
+import { DICTATION_GAME_STAGE_BATTLE_MS } from './stage';
 
 export type DictationGameStoryState = {
   chapterNumber: number;
@@ -36,10 +36,12 @@ export type DictationGameStoryBanner =
 export const DICTATION_GAME_CHAPTER_BANNER_MS = 1500;
 export const DICTATION_GAME_BOSS_BANNER_MS = 1200;
 /**
- * Boss intro waits for the previous attack beat; chapter banner waits for the
- * "HẠ GỤC!" stamp after a boss defeat. Matches the stage battle hold.
+ * Banners wait for the previous attack beat: a chapter change lands on the boss
+ * check that closed the chapter ("HẠ GỤC!"), and a boss intro follows the
+ * minion's beat. One shared constant keeps the banner and the stage hold linked.
  */
-export const DICTATION_GAME_BANNER_SETTLE_MS = 1500;
+export const DICTATION_GAME_BANNER_SETTLE_MS =
+  DICTATION_GAME_STAGE_BATTLE_MS;
 
 export function dictationGameStoryState(
   hud: DictationGameHudModel,
@@ -101,22 +103,4 @@ export function dictationGameBannerDuration(
   return moment.kind === 'boss'
     ? DICTATION_GAME_BOSS_BANNER_MS
     : DICTATION_GAME_CHAPTER_BANNER_MS;
-}
-
-/**
- * A boss intro waits for the previous attack to settle. A chapter banner
- * waits whenever the check that closed the chapter was a boss fight, whether
- * the boss fell or counterattacked; other chapter changes (prestige) show
- * immediately.
- */
-export function dictationGameBannerDelay(
-  moment: DictationGameStoryBanner,
-  reward: DictationGameReward | null,
-): number {
-  if (moment.kind === 'boss') {
-    return DICTATION_GAME_BANNER_SETTLE_MS;
-  }
-  return reward?.battle?.foe.kind === 'boss'
-    ? DICTATION_GAME_BANNER_SETTLE_MS
-    : 0;
 }

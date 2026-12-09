@@ -89,6 +89,7 @@ function PortraitFrame({ spec }: { spec: DictationGamePortraitSpec }) {
 function Cloud({ spec }: { spec: DictationGamePortraitSpec }) {
   return (
     <path
+      className="riff-battle__cloud"
       d="M8 57c2-4 7-4.5 9.5-1.5 1.5-4 7-5 9.5-1.5 2-2.5 6.5-1.5 7.5 1.5H8Z"
       fill={spec.palette.backdrop}
       opacity="0.9"
@@ -212,7 +213,7 @@ function MonkeyHead({ spec }: { spec: DictationGamePortraitSpec }) {
       <circle
         cx="32"
         cy="22.5"
-        fill={mirror ? spec.palette.accent : 'var(--primary)'}
+        fill={mirror ? spec.palette.accent : 'var(--destructive)'}
         r="2.2"
         stroke={INK}
         strokeWidth="0.9"
@@ -237,6 +238,21 @@ function MonkeyHead({ spec }: { spec: DictationGamePortraitSpec }) {
         stroke={mirror ? spec.palette.accent : 'var(--primary)'}
         strokeLinecap="round"
         strokeWidth="3"
+      />
+      <path
+        d="M20.5 45.5Q32 50 43.5 45.5L42.5 49.5Q32 53 21.5 49.5Z"
+        fill={mirror ? spec.palette.accent : 'var(--destructive)'}
+        stroke={INK}
+        strokeLinejoin="round"
+        strokeWidth="1.2"
+      />
+      <path
+        className="riff-battle__tail"
+        d="M45 54c6.5-1 9.5-5 8-8.5-1.2-2.8-5-2-5 .8 0 2 2.6 2.6 4.2 1.2"
+        fill="none"
+        stroke={spec.palette.hair}
+        strokeLinecap="round"
+        strokeWidth="2.8"
       />
     </g>
   );

@@ -5,12 +5,10 @@ import {
   DICTATION_GAME_BOSS_BANNER_MS,
   DICTATION_GAME_BANNER_SETTLE_MS,
   DICTATION_GAME_CHAPTER_BANNER_MS,
-  dictationGameBannerDelay,
   dictationGameBannerDuration,
   dictationGameStoryBanner,
   dictationGameStoryState,
 } from '@/features/dictation-game/story';
-import type { DictationGameReward } from '@/lib/dictation-game';
 
 function hud(overrides: Partial<DictationGameHudModel> = {}): DictationGameHudModel {
   return {
@@ -204,46 +202,6 @@ describe('dictation game story banners', () => {
   });
 });
 
-function rewardWithFoe(kind: 'boss' | 'minion'): DictationGameReward {
-  const foe =
-    kind === 'boss'
-      ? {
-          kind: 'boss' as const,
-          id: 'boss-hon-the-ma-vuong',
-          chapter: 1,
-          name: 'Hỗn Thế Ma Vương',
-          title: 'Ma Vương Ngày Đầu Đi Làm',
-          taunt: 'Ngày đầu đi làm mà đòi làm khỉ đá? Nộp CV trước đã.',
-        }
-      : {
-          kind: 'minion' as const,
-          id: 'minion-tieu-yeu-ca-phe',
-          name: 'Tiểu Yêu Cà Phê',
-          title: 'Quái Vật Thức Khuya',
-        };
-
-  return {
-    baseXp: 0,
-    xpDelta: 0,
-    perfect: false,
-    accuracy: 0.5,
-    streak: 0,
-    bestStreak: 0,
-    levelsGained: 0,
-    levelsLost: 0,
-    tribulation: 9,
-    chapter: 1,
-    battle: {
-      foe,
-      turn: 'player',
-      damage: 0,
-      hp: 0,
-      defeated: false,
-    },
-    bossDefeated: false,
-  };
-}
-
 describe('dictation game banner timing', () => {
   const chapterMoment = {
     kind: 'chapter' as const,
@@ -263,24 +221,5 @@ describe('dictation game banner timing', () => {
   it('keeps the chapter banner 1.5s and the boss intro 1.2s', () => {
     expect(dictationGameBannerDuration(chapterMoment)).toBe(1500);
     expect(dictationGameBannerDuration(bossMoment)).toBe(1200);
-  });
-
-  it('delays the boss intro until the previous attack settles', () => {
-    expect(dictationGameBannerDelay(bossMoment, rewardWithFoe('minion'))).toBe(
-      DICTATION_GAME_BANNER_SETTLE_MS,
-    );
-  });
-
-  it('delays the chapter banner after any boss fight, won or lost', () => {
-    expect(dictationGameBannerDelay(chapterMoment, rewardWithFoe('boss'))).toBe(
-      DICTATION_GAME_BANNER_SETTLE_MS,
-    );
-  });
-
-  it('shows a chapter banner immediately after a non-boss check', () => {
-    expect(dictationGameBannerDelay(chapterMoment, rewardWithFoe('minion'))).toBe(
-      0,
-    );
-    expect(dictationGameBannerDelay(chapterMoment, null)).toBe(0);
   });
 });

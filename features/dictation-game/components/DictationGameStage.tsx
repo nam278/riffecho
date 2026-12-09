@@ -25,8 +25,6 @@ type DictationGameStageProps = {
   /** Increments once per counted check so CSS animations restart. */
   seq: number;
   foe: DictationGameHudFoe | null;
-  /** HP of the foe currently on stage; null when the sentence is answered. */
-  hp: number | null;
   banner: DictationGameStoryBanner | null;
   bannerSeq: number;
   complete: boolean;
@@ -36,7 +34,6 @@ export function DictationGameStage({
   beat,
   seq,
   foe,
-  hp,
   banner,
   bannerSeq,
   complete,
@@ -112,7 +109,7 @@ export function DictationGameStage({
             {hasFoe && foe !== null
               ? [
                   dictationGameFoeKindLabel(foe.kind),
-                  hp !== null ? `HP ${hp}` : null,
+                  foe.hp !== null ? `HP ${foe.hp}` : null,
                 ]
                   .filter((part) => part !== null)
                   .join(' · ')

@@ -395,6 +395,52 @@
   }
 }
 
+/* Idle: subtle breath, tail sway and cloud drift on the player's side only. */
+.riff-battle [data-side='player'][data-pose='idle'] .riff-battle__portrait {
+  animation: riff-battle-idle-breathe 4.5s ease-in-out infinite;
+}
+
+.riff-battle [data-side='player'][data-pose='idle'] .riff-battle__tail {
+  transform-box: fill-box;
+  transform-origin: 10% 90%;
+  animation: riff-battle-tail 3.4s ease-in-out infinite;
+}
+
+.riff-battle [data-side='player'][data-pose='idle'] .riff-battle__cloud {
+  transform-box: fill-box;
+  animation: riff-battle-cloud 7s ease-in-out infinite;
+}
+
+@keyframes riff-battle-idle-breathe {
+  0%,
+  100% {
+    transform: translateY(0) scale(1);
+  }
+  50% {
+    transform: translateY(-1px) scale(1.015);
+  }
+}
+
+@keyframes riff-battle-tail {
+  0%,
+  100% {
+    transform: rotate(-4deg);
+  }
+  50% {
+    transform: rotate(5deg);
+  }
+}
+
+@keyframes riff-battle-cloud {
+  0%,
+  100% {
+    transform: translateX(-1px);
+  }
+  50% {
+    transform: translateX(1px);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .riff-battle,
   .riff-battle *,

@@ -36,7 +36,7 @@ type DictationGameHudProps = {
 
 export function DictationGameHud({ hud, reward }: DictationGameHudProps) {
   const stage = useDictationGameStage(reward);
-  const banner = useDictationGameBanners(hud, reward);
+  const banner = useDictationGameBanners(hud);
 
   // While the strike plays, the stage holds the encounter that was just
   // resolved; afterwards it returns to the foe the next check will face.
@@ -50,14 +50,12 @@ export function DictationGameHud({ hud, reward }: DictationGameHudProps) {
           hp: battle.hp,
         }
       : hud.foe;
-  const hp = battle !== null ? battle.hp : (hud.foe?.hp ?? null);
 
   return (
     <DictationGameHudView
       banner={banner}
       companions={companionsUnlockedAt(hud.tribulation)}
       foe={foe}
-      hp={hp}
       hud={hud}
       rewardLine={reward !== null ? dictationGameRewardLine(reward) : null}
       stage={stage}
@@ -71,7 +69,6 @@ export type DictationGameHudViewProps = {
   stage: DictationGameStageController;
   banner: DictationGameBannerController;
   foe: DictationGameHudFoe | null;
-  hp: number | null;
   companions: readonly DictationGameCompanion[];
 };
 
@@ -82,7 +79,6 @@ export function DictationGameHudView({
   stage,
   banner,
   foe,
-  hp,
   companions,
 }: DictationGameHudViewProps) {
   return (
@@ -125,7 +121,6 @@ export function DictationGameHudView({
         beat={stage.beat}
         complete={hud.complete}
         foe={foe}
-        hp={hp}
         seq={stage.seq}
       />
 

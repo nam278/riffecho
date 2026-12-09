@@ -10,11 +10,9 @@
 
 import { useEffect, useRef, useState } from 'react';
 
-import type { DictationGameReward } from '@/lib/dictation-game';
-
 import type { DictationGameHudModel } from '../rules';
 import {
-  dictationGameBannerDelay,
+  DICTATION_GAME_BANNER_SETTLE_MS,
   dictationGameBannerDuration,
   dictationGameStoryBanner,
   dictationGameStoryState,
@@ -30,13 +28,10 @@ export type DictationGameBannerController = {
 
 export function useDictationGameBanners(
   hud: DictationGameHudModel,
-  reward: DictationGameReward | null,
 ): DictationGameBannerController {
   const [controller, setController] =
     useState<DictationGameBannerController | null>(null);
   const storyRef = useRef<DictationGameStoryState | null>(null);
-  const rewardRef = useRef<DictationGameReward | null>(reward);
-  rewardRef.current = reward;
   const seqRef = useRef(0);
   const showTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -63,8 +58,7 @@ export function useDictationGameBanners(
     }
     setController(null);
 
-    const currentReward = rewardRef.current;
-    const delay = dictationGameBannerDelay(moment, currentReward);
+    const delay = DICTATION_GAME_BANNER_SETTLE_MS;
     const duration = dictationGameBannerDuration(moment);
 
     showTimerRef.current = setTimeout(() => {

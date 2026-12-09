@@ -31,12 +31,16 @@ describe('dictation game portrait registry', () => {
     );
   });
 
-  it('keeps the nine chapter bosses visually distinct', () => {
-    const keys = DICTATION_GAME_BOSSES.map((boss) =>
-      dictationGamePortraitKeyForEntityId(boss.id),
-    );
+  it('gives every chapter boss a distinct art signature', () => {
+    const signatures = DICTATION_GAME_BOSSES.map((boss) => {
+      const spec =
+        DICTATION_GAME_PORTRAITS[
+          dictationGamePortraitKeyForEntityId(boss.id)
+        ];
+      return `${spec.family}/${spec.accent}/${spec.detail}`;
+    });
 
-    expect(new Set(keys).size).toBe(DICTATION_GAME_BOSSES.length);
+    expect(new Set(signatures).size).toBe(DICTATION_GAME_BOSSES.length);
   });
 
   it('maps the classic companions and minions to their art keys', () => {
