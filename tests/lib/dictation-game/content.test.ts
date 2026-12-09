@@ -2,8 +2,12 @@ import { describe, expect, it } from 'vitest';
 
 import {
   DICTATION_GAME_BANNED_TERMS,
+  DICTATION_GAME_BOSSES,
+  DICTATION_GAME_CHAPTERS,
   DICTATION_GAME_CHAPTER_SCRIPTURES,
+  DICTATION_GAME_COMPANIONS,
   DICTATION_GAME_FINAL_SCRIPTURE,
+  DICTATION_GAME_MINIONS,
   DICTATION_GAME_NGOS,
   DICTATION_GAME_NGO_MAX_LENGTH,
   DICTATION_GAME_SCRIPTURE_TEXT_MAX_LENGTH,
@@ -154,6 +158,13 @@ describe('dictation game content inventory', () => {
       ]),
       DICTATION_GAME_FINAL_SCRIPTURE.title,
       DICTATION_GAME_FINAL_SCRIPTURE.text,
+      ...DICTATION_GAME_CHAPTERS.flatMap((chapter) => [
+        chapter.name,
+        chapter.theme,
+      ]),
+      ...DICTATION_GAME_BOSSES.flatMap((boss) => [boss.title, boss.taunt]),
+      ...DICTATION_GAME_COMPANIONS.map((companion) => companion.name),
+      ...DICTATION_GAME_MINIONS.map((minion) => minion.name),
     ].join('\n');
 
     for (const term of JARGON_TERMS) {
