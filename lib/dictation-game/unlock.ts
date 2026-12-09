@@ -20,10 +20,10 @@ import { DICTATION_GAME_JOURNEY_TRIBULATIONS } from './journey';
 import type { DictationGameProfile } from './profile';
 
 /**
- * The demo code. Accents, case and separators are ignored, so "Tàng Kinh",
- * "tang-kinh" and "TANGKINH" all match.
+ * The demo code. Accents, case and separators are ignored, so "RiffEcho",
+ * "riff-echo" and "RIFFECHO!" all match.
  */
-export const DICTATION_GAME_UNLOCK_CODE = 'tangkinh';
+export const DICTATION_GAME_UNLOCK_CODE = 'riffecho';
 
 /** Case/accent/spacing-insensitive form used for the comparison. */
 export function normalizeDictationGameUnlockCode(input: string): string {

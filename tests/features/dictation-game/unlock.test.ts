@@ -39,7 +39,7 @@ describe('unlockStoredDictationGame', () => {
     const { storage, saved } = memoryStorage(null);
 
     await expect(
-      unlockStoredDictationGame('Tàng Kinh', storage),
+      unlockStoredDictationGame('RIFFECHO!', storage),
     ).resolves.toBe('unlocked');
 
     expect(saved()?.journey.tribulation).toBe(81);
@@ -59,7 +59,7 @@ describe('unlockStoredDictationGame', () => {
     const { storage, saved } = memoryStorage(stored);
 
     await expect(
-      unlockStoredDictationGame('tangkinh', storage),
+      unlockStoredDictationGame('RIFFECHO!', storage),
     ).resolves.toBe('unlocked');
 
     expect(saved()?.level).toBe(12);
@@ -85,10 +85,10 @@ describe('unlockStoredDictationGame', () => {
     };
 
     await expect(
-      unlockStoredDictationGame('tangkinh', readFailure),
+      unlockStoredDictationGame('RIFFECHO!', readFailure),
     ).resolves.toBe('error');
     await expect(
-      unlockStoredDictationGame('tangkinh', writeFailure),
+      unlockStoredDictationGame('RIFFECHO!', writeFailure),
     ).resolves.toBe('error');
   });
 });

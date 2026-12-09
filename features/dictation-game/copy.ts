@@ -47,7 +47,7 @@ export const DICTATION_GAME_LIBRARY_CURRENT_CHAPTER = 'Đang ở chặng này';
 /** Local demo unlock field (v1.32.1). */
 export const DICTATION_GAME_UNLOCK_LABEL = 'Mã mở khoá';
 export const DICTATION_GAME_UNLOCK_HINT =
-  'Mã thử nghiệm mở đủ 9 chặng, 9 trang kinh và 81 dòng ngộ. Không đổi cấp, XP hay chuỗi.';
+  'Mã thử nghiệm: RIFFECHO! — mở đủ 9 chặng, 9 trang kinh và 81 dòng ngộ. Không đổi cấp, XP hay chuỗi.';
 export const DICTATION_GAME_UNLOCK_PLACEHOLDER = 'Nhập mã…';
 export const DICTATION_GAME_UNLOCK_ACTION = 'Mở khoá';
 export const DICTATION_GAME_UNLOCK_PENDING = 'Đang mở…';

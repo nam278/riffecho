@@ -102,6 +102,7 @@ describe('dictation game settings copy', () => {
 
   it('describes the demo code field without promising progress changes', () => {
     expect(DICTATION_GAME_UNLOCK_LABEL).toBe('Mã mở khoá');
+    expect(DICTATION_GAME_UNLOCK_HINT).toContain('RIFFECHO!');
     expect(DICTATION_GAME_UNLOCK_HINT).toContain('9 chặng');
     expect(DICTATION_GAME_UNLOCK_HINT).toContain('81 dòng ngộ');
     expect(DICTATION_GAME_UNLOCK_HINT).toContain('Không đổi cấp');

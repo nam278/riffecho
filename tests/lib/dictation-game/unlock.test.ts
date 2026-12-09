@@ -13,27 +13,35 @@ import {
 
 describe('dictation game unlock code', () => {
   it('normalizes case, accents and separators', () => {
-    expect(normalizeDictationGameUnlockCode('  TÀNG KINH  ')).toBe(
-      'tangkinh',
+    expect(normalizeDictationGameUnlockCode('  RIFF ECHO  ')).toBe(
+      'riffecho',
     );
-    expect(normalizeDictationGameUnlockCode('tang-kinh')).toBe('tangkinh');
-    expect(normalizeDictationGameUnlockCode('Tâng_Kinh!')).toBe('tangkinh');
+    expect(normalizeDictationGameUnlockCode('riff-echo')).toBe('riffecho');
+    expect(normalizeDictationGameUnlockCode('Riff_Echo!')).toBe('riffecho');
   });
 
   it('accepts the demo code in everyday typing variants', () => {
     for (const input of [
-      'tangkinh',
-      'TANGKINH',
-      'Tàng Kinh',
-      '  tàng-kinh  ',
-      'Tâng Kinh',
+      'riffecho',
+      'RIFFECHO',
+      'RIFFECHO!',
+      'Riff Echo',
+      '  riff-echo  ',
+      'Riff_Echo',
     ]) {
       expect(isDictationGameUnlockCode(input)).toBe(true);
     }
   });
 
   it('rejects empty and other input', () => {
-    for (const input of ['', '   ', 'tang', 'tang kinh 2', 'thinhkinh']) {
+    for (const input of [
+      '',
+      '   ',
+      'riff',
+      'riff echo 2',
+      'tangkinh',
+      'riffechoo',
+    ]) {
       expect(isDictationGameUnlockCode(input)).toBe(false);
     }
   });
