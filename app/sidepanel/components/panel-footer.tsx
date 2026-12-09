@@ -34,6 +34,7 @@ export function PanelFooter({ panel }: PanelFooterProps) {
     modeCapabilities,
     nextRiffId,
     onRecordInSidePanel,
+    openScriptureLibrary,
     range,
     ratingDisabled,
     recorder,
@@ -65,6 +66,7 @@ export function PanelFooter({ panel }: PanelFooterProps) {
               dictationGame.profile,
               dictation.exposed ? 0 : dictation.wordCount,
             )}
+            onOpenLibrary={openScriptureLibrary}
             reward={dictationGame.reward}
           />
         ) : null}

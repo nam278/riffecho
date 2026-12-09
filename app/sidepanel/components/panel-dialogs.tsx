@@ -9,6 +9,7 @@ import {
 } from '@/components/ui/dialog';
 import { BtwDialog } from '@/features/ai/components/BtwDialog';
 import { DictationGameScriptureDialog } from '@/features/dictation-game/components/DictationGameScriptureDialog';
+import { ScriptureLibrary } from '@/features/dictation-game/components/ScriptureLibrary';
 import { LookupStack } from '@/features/lookup/components/LookupStack';
 import { SettingsDialog } from '@/features/settings/components/SettingsDialog';
 
@@ -26,6 +27,7 @@ export function PanelDialogs({ panel, manualPanel }: PanelDialogsProps) {
     btw,
     clearAiCache,
     dictationGame,
+    dictationGameLibrary,
     dictationGamePreference,
     lookup,
     lookupPreference,
@@ -34,7 +36,9 @@ export function PanelDialogs({ panel, manualPanel }: PanelDialogsProps) {
     pageSubtitlePreference,
     pageSubtitleStylePreference,
     resolvedTheme,
+    scriptureLibraryOpen,
     setManualOpen,
+    setScriptureLibraryOpen,
     setSettingsOpen,
     setStyle,
     setTheme,
@@ -66,6 +70,7 @@ export function PanelDialogs({ panel, manualPanel }: PanelDialogsProps) {
         autoScroll={autoScrollPreference.enabled}
         btw={btw}
         dictationGame={dictationGamePreference.enabled}
+        dictationGameLibrary={dictationGameLibrary}
         lookup={lookupPreference}
         onAutoScrollChange={autoScrollPreference.setEnabled}
         onClearAiCache={clearAiCache}
@@ -104,6 +109,11 @@ export function PanelDialogs({ panel, manualPanel }: PanelDialogsProps) {
           source: translationPreference.source,
           status: translation.status,
         }}
+      />
+
+      <ScriptureLibrary
+        onOpenChange={setScriptureLibraryOpen}
+        open={scriptureLibraryOpen}
       />
 
       <BtwDialog

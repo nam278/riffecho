@@ -12,6 +12,7 @@ import { useBtwChat } from '@/features/ai/hooks/useBtwChat';
 import { useBtwPreference } from '@/features/ai/hooks/useBtwPreference';
 import { useDictation } from '@/features/dictation/hooks/useDictation';
 import { useDictationGame } from '@/features/dictation-game/hooks/useDictationGame';
+import { useDictationGameLibraryAvailability } from '@/features/dictation-game/hooks/useDictationGameLibraryAvailability';
 import { useDictationGamePreference } from '@/features/dictation-game/hooks/useDictationGamePreference';
 import { useLookupPreference } from '@/features/lookup/hooks/useLookupPreference';
 import { useTextLookup } from '@/features/lookup/hooks/useTextLookup';
@@ -46,6 +47,7 @@ import { useRiffStore } from './store';
 export function usePanelState() {
   const [manualOpen, setManualOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [scriptureLibraryOpen, setScriptureLibraryOpen] = useState(false);
   const modePreference = usePracticeModePreference();
   const mode = modePreference.mode;
   const modeCapabilities = PRACTICE_MODE_CAPABILITIES[mode];
@@ -113,6 +115,22 @@ export function usePanelState() {
   const dictationGame = useDictationGame({
     enabled: dictationGamePreference.enabled,
   });
+
+  // Tàng Kinh Các (#123) is read-only: the row reads the stored profile when
+  // Settings opens, independent of `useDictationGame`, so it also works with
+  // the game off. Opening it from Settings closes the dialog first, keeping one
+  // modal surface at a time.
+  const dictationGameLibraryAvailability =
+    useDictationGameLibraryAvailability(settingsOpen);
+  const openScriptureLibrary = useCallback(() => {
+    setSettingsOpen(false);
+    setScriptureLibraryOpen(true);
+  }, []);
+  const dictationGameLibrary = {
+    available: dictationGameLibraryAvailability.available,
+    summary: dictationGameLibraryAvailability.summary,
+    open: openScriptureLibrary,
+  };
 
   const dictation = useDictation({
     active: modeCapabilities.dictation,
@@ -346,6 +364,10 @@ export function usePanelState() {
     dictation,
     dictationGame,
     dictationGamePreference,
+    dictationGameLibrary,
+    scriptureLibraryOpen,
+    setScriptureLibraryOpen,
+    openScriptureLibrary,
     range,
     practiced,
     riffCount,

@@ -3,6 +3,7 @@ import { PanelRight, PanelTopOpen } from 'lucide-react';
 import { Toaster } from '@/components/ui/sonner';
 import { Button } from '@/components/ui/button';
 import { BtwDialog } from '@/features/ai/components/BtwDialog';
+import { ScriptureLibrary } from '@/features/dictation-game/components/ScriptureLibrary';
 import { LookupStack } from '@/features/lookup/components/LookupStack';
 import { PanelLookupInput } from '@/features/lookup/components/PanelLookupInput';
 import { SettingsContent } from '@/features/settings/components/SettingsContent';
@@ -114,6 +115,11 @@ export default function App() {
         placeholder={POPUP_BTW_PLACEHOLDER}
         providerLabel={popup.aiConfig.providerLabel}
         showContext={false}
+      />
+
+      <ScriptureLibrary
+        onOpenChange={popup.setScriptureLibraryOpen}
+        open={popup.scriptureLibraryOpen}
       />
 
       <Toaster position="top-center" />

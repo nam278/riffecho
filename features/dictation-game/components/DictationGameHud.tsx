@@ -8,6 +8,9 @@
  * story banners never push the dictation input card.
  */
 
+import { BookOpenText } from 'lucide-react';
+
+import { Button } from '@/components/ui/button';
 import {
   companionsUnlockedAt,
   type DictationGameCompanion,
@@ -15,7 +18,7 @@ import {
 } from '@/lib/dictation-game';
 
 import { dictationGamePortraitKeyForEntityId } from '../art';
-import { dictationGameRewardLine } from '../copy';
+import { DICTATION_GAME_LIBRARY_TITLE, dictationGameRewardLine } from '../copy';
 import {
   useDictationGameBanners,
   type DictationGameBannerController,
@@ -32,9 +35,15 @@ type DictationGameHudProps = {
   hud: DictationGameHudModel;
   /** Last counted reward in this panel session; null before the first check. */
   reward: DictationGameReward | null;
+  /** Opens the read-only Tàng Kinh Các library from the book icon. */
+  onOpenLibrary: () => void;
 };
 
-export function DictationGameHud({ hud, reward }: DictationGameHudProps) {
+export function DictationGameHud({
+  hud,
+  reward,
+  onOpenLibrary,
+}: DictationGameHudProps) {
   const stage = useDictationGameStage(reward);
   const banner = useDictationGameBanners(hud);
 
@@ -57,6 +66,7 @@ export function DictationGameHud({ hud, reward }: DictationGameHudProps) {
       companions={companionsUnlockedAt(hud.tribulation)}
       foe={foe}
       hud={hud}
+      onOpenLibrary={onOpenLibrary}
       rewardLine={reward !== null ? dictationGameRewardLine(reward) : null}
       stage={stage}
     />
@@ -70,6 +80,7 @@ export type DictationGameHudViewProps = {
   banner: DictationGameBannerController;
   foe: DictationGameHudFoe | null;
   companions: readonly DictationGameCompanion[];
+  onOpenLibrary: () => void;
 };
 
 /** Presentational body, split from the hooks so each battle state can be rendered in isolation. */
@@ -80,6 +91,7 @@ export function DictationGameHudView({
   banner,
   foe,
   companions,
+  onOpenLibrary,
 }: DictationGameHudViewProps) {
   return (
     <div
@@ -87,7 +99,7 @@ export function DictationGameHudView({
       className="relative mb-1.5 h-[126px] shrink-0 overflow-hidden rounded-lg border-2 border-foreground bg-secondary/50 px-2 py-1 font-bold"
       role="group"
     >
-      <p className="flex flex-wrap items-baseline gap-x-2 text-[10px] leading-tight">
+      <p className="flex flex-wrap items-baseline gap-x-2 pr-8 text-[10px] leading-tight">
         <span className="font-black">Tề Thiên · Cấp {hud.level}</span>
         <span className="text-muted-foreground">
           {hud.maxLevel ? 'XP tối đa' : `${hud.xp}/${hud.xpToNextLevel} XP`}
@@ -95,7 +107,19 @@ export function DictationGameHudView({
         <span>Chuỗi {hud.streak}</span>
       </p>
 
-      <div className="flex items-center gap-1 text-[10px] leading-tight">
+      <Button
+        aria-label={DICTATION_GAME_LIBRARY_TITLE}
+        className="absolute top-1 right-1 size-6 rounded-md bg-card"
+        onClick={onOpenLibrary}
+        size="icon-xs"
+        title={DICTATION_GAME_LIBRARY_TITLE}
+        type="button"
+        variant="outline"
+      >
+        <BookOpenText aria-hidden="true" />
+      </Button>
+
+      <div className="flex items-center gap-1 pr-7 text-[10px] leading-tight">
         <p className="min-w-0 truncate">
           Chặng {hud.chapterNumber} · {hud.chapterName} · Kiếp nạn{' '}
           {hud.tribulation}/{hud.totalTribulations}
