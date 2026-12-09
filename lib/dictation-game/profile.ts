@@ -390,6 +390,17 @@ export function applyDictationGameCheck(
 }
 
 /**
+ * Thỉnh Kinh is offered only once the current run reached tribulation 81.
+ * Checks after 81 do not advance the journey, so the profile stays eligible
+ * until the learner starts a new run.
+ */
+export function canPrestigeDictationGameProfile(
+  profile: DictationGameProfile,
+): boolean {
+  return profile.journey.tribulation >= DICTATION_GAME_JOURNEY_TRIBULATIONS;
+}
+
+/**
  * Thỉnh Kinh: start the next run at tribulation 1. Level, XP, streak and the
  * opened scriptures/ngộ lines survive; `runs` increments.
  */

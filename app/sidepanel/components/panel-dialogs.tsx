@@ -9,6 +9,7 @@ import {
 } from '@/components/ui/dialog';
 import { BtwDialog } from '@/features/ai/components/BtwDialog';
 import { DictationGameScriptureDialog } from '@/features/dictation-game/components/DictationGameScriptureDialog';
+import { JourneyDrawer } from '@/features/dictation-game/components/JourneyDrawer';
 import { ScriptureLibrary } from '@/features/dictation-game/components/ScriptureLibrary';
 import { LookupStack } from '@/features/lookup/components/LookupStack';
 import { SettingsDialog } from '@/features/settings/components/SettingsDialog';
@@ -29,6 +30,7 @@ export function PanelDialogs({ panel, manualPanel }: PanelDialogsProps) {
     dictationGame,
     dictationGameLibrary,
     dictationGamePreference,
+    journeyOpen,
     lookup,
     lookupPreference,
     manualOpen,
@@ -37,6 +39,7 @@ export function PanelDialogs({ panel, manualPanel }: PanelDialogsProps) {
     pageSubtitleStylePreference,
     resolvedTheme,
     scriptureLibraryOpen,
+    setJourneyOpen,
     setManualOpen,
     setScriptureLibraryOpen,
     setSettingsOpen,
@@ -47,6 +50,7 @@ export function PanelDialogs({ panel, manualPanel }: PanelDialogsProps) {
     themeStyle,
     translation,
     translationPreference,
+    openScriptureLibrary,
   } = panel;
 
   return (
@@ -109,6 +113,15 @@ export function PanelDialogs({ panel, manualPanel }: PanelDialogsProps) {
           source: translationPreference.source,
           status: translation.status,
         }}
+      />
+
+      <JourneyDrawer
+        onOpenChange={setJourneyOpen}
+        onOpenLibrary={openScriptureLibrary}
+        onPrestige={dictationGame.prestige}
+        onReset={dictationGame.resetGame}
+        open={journeyOpen}
+        profile={dictationGame.enabled ? dictationGame.profile : null}
       />
 
       <ScriptureLibrary

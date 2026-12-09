@@ -39,6 +39,7 @@ export function PanelFooter({ panel }: PanelFooterProps) {
     ratingDisabled,
     recorder,
     session,
+    setJourneyOpen,
     translation,
     view,
   } = panel;
@@ -66,6 +67,7 @@ export function PanelFooter({ panel }: PanelFooterProps) {
               dictationGame.profile,
               dictation.exposed ? 0 : dictation.wordCount,
             )}
+            onOpenJourney={() => setJourneyOpen(true)}
             onOpenLibrary={openScriptureLibrary}
             reward={dictationGame.reward}
           />

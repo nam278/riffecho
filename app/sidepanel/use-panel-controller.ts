@@ -31,6 +31,7 @@ export function usePanelController(options: { inPageFrame: boolean }) {
     modeCapabilities,
     modePreference,
     session,
+    setJourneyOpen,
     setManualOpen,
     translation,
     translationPreference,
@@ -66,6 +67,7 @@ export function usePanelController(options: { inPageFrame: boolean }) {
     drillState.cancel();
     lookup.closeAll();
     btw.setOpen(false);
+    setJourneyOpen(false);
     setManualOpen(false);
     modePreference.setMode(next);
 

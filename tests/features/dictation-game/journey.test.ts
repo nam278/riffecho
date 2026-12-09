@@ -1,0 +1,293 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  DICTATION_GAME_COMPANION_FROM_START_LABEL,
+  DICTATION_GAME_JOURNEY_CHAPTER_CLEARED_LABEL,
+  DICTATION_GAME_JOURNEY_CHAPTER_SURVIVED_LABEL,
+  DICTATION_GAME_JOURNEY_CHAPTER_UPCOMING_LABEL,
+  dictationGameCompanionJoinLabel,
+  dictationGameJourneyView,
+  dictationGamePrestigeView,
+} from '@/features/dictation-game/journey';
+import {
+  DICTATION_GAME_CHAPTERS,
+  createDefaultDictationGameProfile,
+  type DictationGameJourney,
+  type DictationGameProfile,
+} from '@/lib/dictation-game';
+
+const NOW = Date.UTC(2026, 11, 9);
+
+type ProfileOverrides = Omit<Partial<DictationGameProfile>, 'journey'> & {
+  journey?: Partial<DictationGameJourney>;
+};
+
+function profileAt(
+  tribulation: number,
+  overrides: ProfileOverrides = {},
+): DictationGameProfile {
+  const base = createDefaultDictationGameProfile(NOW);
+  return {
+    ...base,
+    ...overrides,
+    journey: { ...base.journey, ...overrides.journey, tribulation },
+  };
+}
+
+describe('journey drawer map', () => {
+  it('lists all nine chapters in journey order before the first check', () => {
+    const view = dictationGameJourneyView(profileAt(0));
+
+    expect(view.chapters.map((chapter) => chapter.name)).toEqual(
+      DICTATION_GAME_CHAPTERS.map((chapter) => chapter.name),
+    );
+    expect(view.chapters).toHaveLength(9);
+    expect(view.chapters[0]!).toMatchObject({
+      number: 1,
+      name: 'Thạch Hầu Xuất Thế',
+      theme: 'Ngày đầu đi làm, bắt đầu từ con số không',
+      status: 'current',
+      statusLabel: 'Đang ở chặng này · 0/9 kiếp nạn',
+      completedTribulations: 0,
+      totalTribulations: 9,
+      scriptureOpened: false,
+    });
+    expect(view.chapters[0]!.boss).toMatchObject({
+      id: 'boss-hon-the-ma-vuong',
+      name: 'Hỗn Thế Ma Vương',
+      title: 'Ma Vương Ngày Đầu Đi Làm',
+      defeated: false,
+    });
+    expect(
+      view.chapters.slice(1).every((chapter) => chapter.status === 'upcoming'),
+    ).toBe(true);
+    expect(view.chapters[1]!.statusLabel).toBe(
+      DICTATION_GAME_JOURNEY_CHAPTER_UPCOMING_LABEL,
+    );
+  });
+
+  it('moves the current position after every ninth tribulation', () => {
+    const view = dictationGameJourneyView(
+      profileAt(9, { journey: { scriptures: ['chapter-1'] } }),
+    );
+
+    expect(view.chapters[0]!).toMatchObject({
+      status: 'cleared',
+      statusLabel: DICTATION_GAME_JOURNEY_CHAPTER_CLEARED_LABEL,
+      completedTribulations: 9,
+      scriptureOpened: true,
+    });
+    expect(view.chapters[1]!).toMatchObject({
+      status: 'current',
+      statusLabel: 'Đang ở chặng này · 0/9 kiếp nạn',
+      completedTribulations: 0,
+      scriptureOpened: false,
+    });
+    expect(view.chapters[2]!.status).toBe('upcoming');
+  });
+
+  it('distinguishes a passed tribulation from a fallen boss', () => {
+    const cleared = dictationGameJourneyView(
+      profileAt(9, { journey: { scriptures: ['chapter-1'] } }),
+    );
+    const survived = dictationGameJourneyView(profileAt(9));
+
+    expect(cleared.chapters[0]!.boss.defeated).toBe(true);
+    expect(survived.chapters[0]).toMatchObject({
+      status: 'survived',
+      statusLabel: DICTATION_GAME_JOURNEY_CHAPTER_SURVIVED_LABEL,
+      scriptureOpened: false,
+    });
+    expect(survived.chapters[0]!.boss.defeated).toBe(false);
+  });
+
+  it('keeps pages collected in earlier runs without marking the chapter passed', () => {
+    const view = dictationGameJourneyView(
+      profileAt(0, {
+        journey: { runs: 1, scriptures: ['chapter-1', 'final'] },
+      }),
+    );
+
+    expect(view.chapters[0]!).toMatchObject({
+      status: 'current',
+      scriptureOpened: true,
+    });
+    expect(view.chapters[0]!.boss.defeated).toBe(true);
+    expect(view.chapters[1]!.scriptureOpened).toBe(false);
+  });
+
+  it('marks every chapter passed at 81 and exposes prestige eligibility', () => {
+    const view = dictationGameJourneyView(
+      profileAt(81, {
+        journey: { runs: 2, scriptures: ['chapter-1'], ngos: ['ngo-1'] },
+      }),
+    );
+
+    expect(view.complete).toBe(true);
+    expect(view.prestigeEligible).toBe(true);
+    expect(
+      view.chapters.every(
+        (chapter) =>
+          chapter.status !== 'current' && chapter.completedTribulations === 9,
+      ),
+    ).toBe(true);
+    expect(view.chapters[0]!.status).toBe('cleared');
+    expect(view.chapters[8]!.status).toBe('survived');
+    expect(view.progressLabel).toBe('81/81 kiếp nạn');
+  });
+
+  it('counts completed tribulations inside the current chapter', () => {
+    const view = dictationGameJourneyView(profileAt(14));
+
+    expect(view.chapters[0]!.completedTribulations).toBe(9);
+    expect(view.chapters[1]!).toMatchObject({
+      status: 'current',
+      completedTribulations: 5,
+      statusLabel: 'Đang ở chặng này · 5/9 kiếp nạn',
+    });
+    expect(view.chapters[2]!.completedTribulations).toBe(0);
+  });
+
+  it('reports progress, the current run and kept level stats', () => {
+    const view = dictationGameJourneyView(
+      profileAt(14, {
+        level: 4,
+        xp: 90,
+        streak: 3,
+        bestStreak: 7,
+        journey: { runs: 2 },
+      }),
+    );
+
+    expect(view).toMatchObject({
+      level: 4,
+      xp: 90,
+      xpToNextLevel: 250,
+      maxLevel: false,
+      streak: 3,
+      bestStreak: 7,
+      tribulation: 14,
+      totalTribulations: 81,
+      runs: 2,
+      runLabel: 'Ván 3',
+      progressLabel: '14/81 kiếp nạn',
+      complete: false,
+      prestigeEligible: false,
+      pagesOpened: 0,
+      totalPages: 9,
+      ngosOpened: 0,
+      totalNgos: 81,
+    });
+  });
+
+  it('unlocks companions on the boss tribulation that clears their chapter', () => {
+    const view = dictationGameJourneyView(profileAt(27));
+
+    expect(
+      view.companions.map((companion) => [
+        companion.name,
+        companion.unlocked,
+      ]),
+    ).toEqual([
+      ['Đường Tăng', true],
+      ['Bạch Long Mã', true],
+      ['Trư Bát Giới', true],
+      ['Sa Tăng', false],
+    ]);
+    expect(view.companions[0]!.joinLabel).toBe(
+      DICTATION_GAME_COMPANION_FROM_START_LABEL,
+    );
+    expect(view.companions[3]!.joinLabel).toBe('Gia nhập sau chặng 4');
+    expect(view.companions[3]!.beat).toBe(
+      'Đánh xong chặng 4, Sa Tăng gia nhập.',
+    );
+  });
+
+  it('attaches the companion beat to the chapter that brings them in', () => {
+    const view = dictationGameJourneyView(profileAt(0));
+
+    expect(view.chapters[0]!.companion?.name).toBe('Đường Tăng');
+    expect(view.chapters[0]!.companion?.unlocked).toBe(true);
+    expect(view.chapters[1]!.companion?.name).toBe('Bạch Long Mã');
+    expect(view.chapters[1]!.companion?.unlocked).toBe(false);
+    expect(view.chapters[2]!.companion?.name).toBe('Trư Bát Giới');
+    expect(view.chapters[3]!.companion?.name).toBe('Sa Tăng');
+    expect(view.chapters[4]!.companion).toBeNull();
+  });
+
+  it('labels companions joining at or before the start', () => {
+    expect(dictationGameCompanionJoinLabel(0)).toBe(
+      DICTATION_GAME_COMPANION_FROM_START_LABEL,
+    );
+    expect(dictationGameCompanionJoinLabel(2)).toBe(
+      'Gia nhập sau chặng 2',
+    );
+  });
+});
+
+describe('prestige view model', () => {
+  it('is not eligible before tribulation 81', () => {
+    const view = dictationGamePrestigeView(profileAt(80));
+
+    expect(view.eligible).toBe(false);
+    expect(view.runs).toBe(0);
+    expect(view.nextRun).toBe(1);
+  });
+
+  it('summarises kept level, XP, streak, collections and missing pages at 81', () => {
+    const view = dictationGamePrestigeView(
+      profileAt(81, {
+        level: 12,
+        xp: 120,
+        streak: 3,
+        bestStreak: 8,
+        totalSentences: 81,
+        totalPerfect: 20,
+        journey: {
+          runs: 2,
+          scriptures: ['chapter-1', 'chapter-2', 'final'],
+          ngos: ['ngo-1', 'ngo-81'],
+        },
+      }),
+    );
+
+    expect(view).toMatchObject({
+      eligible: true,
+      runs: 2,
+      nextRun: 3,
+      level: 12,
+      xp: 120,
+      xpToNextLevel: 650,
+      maxLevel: false,
+      streak: 3,
+      bestStreak: 8,
+      totalSentences: 81,
+      totalPerfect: 20,
+      pagesOpened: 2,
+      totalPages: 9,
+      ngosOpened: 2,
+      totalNgos: 81,
+    });
+    expect(view.finalStatus.complete).toBe(false);
+    expect(view.finalStatus.missingChapters).toEqual([
+      3, 4, 5, 6, 7, 8, 9,
+    ]);
+  });
+
+  it('marks the collection complete when all nine pages are stored', () => {
+    const view = dictationGamePrestigeView(
+      profileAt(81, {
+        journey: {
+          scriptures: Array.from(
+            { length: 9 },
+            (_, index) => `chapter-${index + 1}`,
+          ),
+        },
+      }),
+    );
+
+    expect(view.finalStatus.complete).toBe(true);
+    expect(view.pagesOpened).toBe(9);
+    expect(view.finalStatus.missingChapters).toEqual([]);
+  });
+});

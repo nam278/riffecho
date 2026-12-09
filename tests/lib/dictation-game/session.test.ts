@@ -5,6 +5,8 @@ import {
   countDictationGameCheck,
   createDefaultDictationGameProfile,
   dictationGameCheckKey,
+  prestigeDictationGameSession,
+  resetDictationGameSession,
   type DictationGameCheckedResult,
   type DictationGameProfile,
   type DictationGameReward,
@@ -182,5 +184,62 @@ describe('dictation game panel accumulator', () => {
     );
 
     expect(counted.size).toBe(0);
+  });
+});
+
+function journeyAt(
+  tribulation: number,
+  overrides: Partial<DictationGameProfile['journey']> = {},
+): DictationGameProfile['journey'] {
+  return {
+    ...createDefaultDictationGameProfile(NOW).journey,
+    ...overrides,
+    tribulation,
+  };
+}
+
+describe('dictation game session transitions', () => {
+  it('refuses to prestige before tribulation 81 and keeps refs unchanged', () => {
+    const profile = profileWith({ journey: journeyAt(80) });
+    const counted = new Set(['vid-a|seg_1']);
+
+    const outcome = prestigeDictationGameSession(profile, counted, NOW + 5);
+
+    expect(outcome.prestiged).toBe(false);
+    expect(outcome.profile).toBe(profile);
+    expect(outcome.counted).toBe(counted);
+  });
+
+  it('prestiges at 81 and keeps the panel-session counted set', () => {
+    const profile = profileWith({
+      level: 9,
+      journey: journeyAt(81, { runs: 1 }),
+    });
+    const counted = new Set(['vid-a|seg_1']);
+
+    const outcome = prestigeDictationGameSession(profile, counted, NOW + 5);
+
+    expect(outcome.prestiged).toBe(true);
+    expect(outcome.profile.journey).toEqual({
+      tribulation: 0,
+      runs: 2,
+      scriptures: [],
+      ngos: [],
+    });
+    expect(outcome.profile.level).toBe(9);
+    expect(outcome.profile.updatedAt).toBe(NOW + 5);
+    expect(outcome.counted).toBe(counted);
+    expect(outcome.counted.has('vid-a|seg_1')).toBe(true);
+  });
+
+  it('resets the profile and clears the panel-session counted set', () => {
+    const counted = new Set(['vid-a|seg_1', 'vid-a|seg_2']);
+
+    const outcome = resetDictationGameSession(NOW + 7);
+
+    expect(outcome.profile).toEqual(createDefaultDictationGameProfile(NOW + 7));
+    expect(outcome.counted).not.toBe(counted);
+    expect(outcome.counted.size).toBe(0);
+    expect(counted.size).toBe(2);
   });
 });

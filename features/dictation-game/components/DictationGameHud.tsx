@@ -18,7 +18,11 @@ import {
 } from '@/lib/dictation-game';
 
 import { dictationGamePortraitKeyForEntityId } from '../art';
-import { DICTATION_GAME_LIBRARY_TITLE, dictationGameRewardLine } from '../copy';
+import {
+  DICTATION_GAME_JOURNEY_OPEN,
+  DICTATION_GAME_LIBRARY_TITLE,
+  dictationGameRewardLine,
+} from '../copy';
 import {
   useDictationGameBanners,
   type DictationGameBannerController,
@@ -37,12 +41,15 @@ type DictationGameHudProps = {
   reward: DictationGameReward | null;
   /** Opens the read-only Tàng Kinh Các library from the book icon. */
   onOpenLibrary: () => void;
+  /** Opens the Hành trình drawer from the map button. */
+  onOpenJourney: () => void;
 };
 
 export function DictationGameHud({
   hud,
   reward,
   onOpenLibrary,
+  onOpenJourney,
 }: DictationGameHudProps) {
   const stage = useDictationGameStage(reward);
   const banner = useDictationGameBanners(hud);
@@ -66,6 +73,7 @@ export function DictationGameHud({
       companions={companionsUnlockedAt(hud.tribulation)}
       foe={foe}
       hud={hud}
+      onOpenJourney={onOpenJourney}
       onOpenLibrary={onOpenLibrary}
       rewardLine={reward !== null ? dictationGameRewardLine(reward) : null}
       stage={stage}
@@ -81,6 +89,7 @@ export type DictationGameHudViewProps = {
   foe: DictationGameHudFoe | null;
   companions: readonly DictationGameCompanion[];
   onOpenLibrary: () => void;
+  onOpenJourney: () => void;
 };
 
 /** Presentational body, split from the hooks so each battle state can be rendered in isolation. */
@@ -92,6 +101,7 @@ export function DictationGameHudView({
   foe,
   companions,
   onOpenLibrary,
+  onOpenJourney,
 }: DictationGameHudViewProps) {
   return (
     <div
@@ -124,6 +134,17 @@ export function DictationGameHudView({
           Chặng {hud.chapterNumber} · {hud.chapterName} · Kiếp nạn{' '}
           {hud.tribulation}/{hud.totalTribulations}
         </p>
+        <Button
+          aria-label={DICTATION_GAME_JOURNEY_OPEN}
+          className="relative h-5 shrink-0 rounded-sm border-2 px-1 text-[8px] font-black after:absolute after:-inset-1 after:content-['']"
+          onClick={onOpenJourney}
+          size="xs"
+          title={DICTATION_GAME_JOURNEY_OPEN}
+          type="button"
+          variant="outline"
+        >
+          {DICTATION_GAME_JOURNEY_OPEN}
+        </Button>
         <div aria-hidden="true" className="ml-auto flex shrink-0 -space-x-1">
           {companions.map((companion) => (
             <span

@@ -14,9 +14,12 @@
  * applied in order once the read resolves. The profile is global (not per
  * video); switching videos or closing the panel only unmounts this hook.
  * Turning the game off stops updates and hides the HUD but never deletes the
- * profile. Catches around storage are deliberate: a failed read keeps the hook
- * unloaded (no default write), and a failed write leaves the in-memory profile
- * intact for the next check to persist again.
+ * profile. Thỉnh Kinh (issue #124) keeps the counted set, so a new run cannot
+ * re-farm a sentence already counted in this panel session. Xoá hành trình is
+ * an explicit fresh profile: it clears the counted set and the pending buffer,
+ * so the new journey counts from zero. Catches around storage are deliberate:
+ * a failed read keeps the hook unloaded (no default write), and a failed write
+ * leaves the in-memory profile intact for the next check to persist again.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -26,6 +29,8 @@ import {
   countDictationGameCheck,
   createDefaultDictationGameProfile,
   dictationGameCheckKey,
+  prestigeDictationGameSession,
+  resetDictationGameSession,
   type DictationGameCheckedResult,
   type DictationGameProfile,
   type DictationGameReward,
@@ -56,6 +61,17 @@ export type DictationGameController = {
   saveStatus: DictationGameSaveStatus;
   /** Dismiss the auto-opened page; it stays closed for this unlock. */
   dismissScripture: () => void;
+  /**
+   * Thỉnh Kinh at 81: reset the journey, keep level/XP/streak/collections and
+   * increment `runs`. Returns false when the journey has not reached 81.
+   */
+  prestige: () => boolean;
+  /**
+   * Xoá hành trình: wipe the whole game profile and clear this panel session's
+   * counted set, so a fresh journey counts from zero. Dictation sessions,
+   * drafts and video progress are untouched.
+   */
+  resetGame: () => void;
   /** Pass to `useDictation({ onChecked })`; stable across renders. */
   onChecked: (event: DictationCheckedEvent) => void;
 };
@@ -232,6 +248,53 @@ export function useDictationGame({
     setScripture(null);
   }, []);
 
+  /**
+   * Thỉnh Kinh. The pure transition keeps the panel-session counted set, so a
+   * sentence already counted cannot pay again in the new run. The guard keeps
+   * a stray call from resetting a run in progress.
+   */
+  const prestige = useCallback((): boolean => {
+    const current = profileRef.current;
+    if (current === null) {
+      return false;
+    }
+    const outcome = prestigeDictationGameSession(
+      current,
+      countedRef.current,
+    );
+    if (!outcome.prestiged) {
+      return false;
+    }
+    profileRef.current = outcome.profile;
+    countedRef.current = outcome.counted;
+    if (mountedRef.current) {
+      setProfile(outcome.profile);
+      setReward(null);
+      setScripture(null);
+    }
+    persist(outcome.profile);
+    return true;
+  }, [persist]);
+
+  /**
+   * Xoá hành trình. An explicit reset starts a new profile and a new counting
+   * slate; the pending buffer is dropped so pre-reset checks cannot land in
+   * the fresh journey. Nothing outside `game:dictation` is written.
+   */
+  const resetGame = useCallback((): void => {
+    const outcome = resetDictationGameSession();
+    profileRef.current = outcome.profile;
+    countedRef.current = outcome.counted;
+    pendingRef.current = [];
+    pendingKeysRef.current = new Set();
+    if (mountedRef.current) {
+      setProfile(outcome.profile);
+      setReward(null);
+      setScripture(null);
+    }
+    persist(outcome.profile);
+  }, [persist]);
+
   return {
     enabled,
     profile,
@@ -239,6 +302,8 @@ export function useDictationGame({
     scripture,
     saveStatus,
     dismissScripture,
+    prestige,
+    resetGame,
     onChecked,
   };
 }

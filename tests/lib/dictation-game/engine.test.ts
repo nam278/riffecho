@@ -8,6 +8,7 @@ import {
   DICTATION_GAME_TURN_THRESHOLD,
   applyDictationGameCheck,
   applyDictationGameXp,
+  canPrestigeDictationGameProfile,
   createDefaultDictationGameProfile,
   dictationGameAccuracy,
   dictationGameSentenceDelta,
@@ -555,6 +556,16 @@ describe('dictation game ngộ and scripture unlocks', () => {
 });
 
 describe('dictation game prestige and reset', () => {
+  it('offers prestige only at the end of the journey', () => {
+    expect(canPrestigeDictationGameProfile(profile())).toBe(false);
+    expect(
+      canPrestigeDictationGameProfile(profile({ journey: journeyAt(80) })),
+    ).toBe(false);
+    expect(
+      canPrestigeDictationGameProfile(profile({ journey: journeyAt(81) })),
+    ).toBe(true);
+  });
+
   it('starts a new journey while keeping level, XP, streak and collections', () => {
     const before = profile({
       level: 12,

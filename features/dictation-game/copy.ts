@@ -14,6 +14,8 @@ import {
   type DictationGameScripturePage,
 } from '@/lib/dictation-game';
 
+import type { DictationGamePrestigeView } from './journey';
+
 export const DICTATION_GAME_SETTINGS_LABEL = 'Game Nghe chép';
 export const DICTATION_GAME_SETTINGS_HINT =
   'Mỗi câu chép xong là một kiếp nạn trên hành trình Tây Du Ký: XP, cấp, chuỗi và boss mỗi 9 kiếp nạn. Tắt để ẩn HUD và ngừng tính; hồ sơ game vẫn giữ trên máy.';
@@ -151,3 +153,48 @@ export function dictationGameRewardLine(reward: DictationGameReward): string {
   }
   return parts.join(' · ');
 }
+
+/** Journey drawer (v1.32, issue #124). */
+export const DICTATION_GAME_JOURNEY_OPEN = 'Hành trình';
+export const DICTATION_GAME_JOURNEY_TITLE = 'Hành trình';
+export const DICTATION_GAME_JOURNEY_DESCRIPTION =
+  'Bản đồ 9 chặng, boss từng chặng và đồng hành. Trạng thái đọc từ hồ sơ game trên máy.';
+export const DICTATION_GAME_JOURNEY_MAP_LABEL = 'Bản đồ 9 chặng';
+export const DICTATION_GAME_JOURNEY_STATS_LABEL = 'Hồ sơ giữ qua các ván';
+export const DICTATION_GAME_JOURNEY_COMPANIONS_LABEL = 'Đồng hành';
+export const DICTATION_GAME_JOURNEY_COMPANIONS_HINT =
+  'Companion gia nhập sau mốc chặng, chỉ là nhịp truyện và không đổi cách chấm.';
+export const DICTATION_GAME_JOURNEY_COMPANION_JOINED = 'Đã gia nhập';
+export const DICTATION_GAME_JOURNEY_PAGE_HELD = 'Đã có trang kinh';
+export const DICTATION_GAME_JOURNEY_LIBRARY_OPEN = 'Mở Tàng Kinh Các';
+export const DICTATION_GAME_JOURNEY_CLOSE_LABEL = 'Đóng';
+export const DICTATION_GAME_JOURNEY_UNAVAILABLE =
+  'Chưa đọc được hồ sơ game trên máy.';
+
+/** Thỉnh Kinh summary and action at 81 (v1.32, issue #124). */
+export const DICTATION_GAME_PRESTIGE_TITLE = 'Thỉnh Kinh';
+export const DICTATION_GAME_PRESTIGE_HEADING = 'Chặng 81 đã trọn';
+export const DICTATION_GAME_PRESTIGE_DESCRIPTION =
+  'Bắt đầu ván mới: giữ cấp, XP, chuỗi, trang kinh và dòng ngộ; hành trình và kiếp nạn đếm lại từ đầu.';
+export const DICTATION_GAME_PRESTIGE_ACTION = 'Bắt đầu hành trình mới';
+
+/** "Ván 2 xong · Cấp 12 · 2/9 trang · 3/81 ngộ". */
+export function dictationGamePrestigeSummaryLine(
+  view: DictationGamePrestigeView,
+): string {
+  return `Ván ${view.runs} xong · Cấp ${view.level} · ${view.pagesOpened}/${view.totalPages} trang · ${view.ngosOpened}/${view.totalNgos} ngộ`;
+}
+
+/** Toast after the new run starts; `nextRun` is the run just begun. */
+export function dictationGamePrestigeStartedLine(nextRun: number): string {
+  return `Bắt đầu hành trình mới · ván ${nextRun}`;
+}
+
+/** Xoá hành trình confirmation (v1.32, issue #124). */
+export const DICTATION_GAME_RESET_ACTION = 'Xoá hành trình';
+export const DICTATION_GAME_RESET_TITLE = 'Xoá hành trình?';
+export const DICTATION_GAME_RESET_DESCRIPTION =
+  'Toàn bộ hồ sơ game, hành trình, trang kinh và dòng ngộ trên máy sẽ bị xoá. Phiên Nghe chép, bản nháp và tiến trình video không bị đụng.';
+export const DICTATION_GAME_RESET_CANCEL = 'Giữ lại';
+export const DICTATION_GAME_RESET_CONFIRM = 'Xoá hành trình';
+export const DICTATION_GAME_RESET_TOAST = 'Đã xoá hành trình';

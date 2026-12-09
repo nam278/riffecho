@@ -1,0 +1,312 @@
+/**
+ * Journey drawer view model (v1.32, issue #124).
+ *
+ * Pure helpers for the Hành trình map: the nine chapters in order, the
+ * current position, the stored-page vs survivor distinction, the four
+ * companion beats and the Thỉnh Kinh summary at 81. Storage ids are validated
+ * here, so a corrupt or unknown id can never mark a chapter cleared; React
+ * only lays the result out.
+ *
+ * Chapter state comes from the stored profile, not from the UI:
+ * - `passed` means the chapter's ninth tribulation is completed;
+ * - `scriptureOpened` reads the chapter page (`chapter-1`…`chapter-9`) from
+ *   `journey.scriptures`, which survives prestige — a passed chapter without
+ *   its page is a survivor boss, a passed chapter with its page is cleared;
+ * - `current` is the chapter that holds the next tribulation (chapter 1
+ *   before the first check, none once the journey is complete).
+ *
+ * No Chrome, React or storage.
+ */
+
+import {
+  DICTATION_GAME_BOSSES,
+  DICTATION_GAME_CHAPTERS,
+  DICTATION_GAME_COMPANIONS,
+  DICTATION_GAME_JOURNEY_TRIBULATIONS,
+  DICTATION_GAME_MAX_LEVEL,
+  DICTATION_GAME_TRIBULATIONS_PER_CHAPTER,
+  canPrestigeDictationGameProfile,
+  chapterNumberForTribulation,
+  companionsUnlockedAt,
+  dictationGameFinalStatus,
+  dictationGameXpForNextLevel,
+  type DictationGameFinalStatus,
+  type DictationGameProfile,
+} from '@/lib/dictation-game';
+
+import {
+  dictationGameLibraryNgoProgress,
+  dictationGameLibraryPageProgress,
+} from './library';
+
+export const DICTATION_GAME_JOURNEY_CHAPTER_CLEARED_LABEL =
+  'Đã qua kiếp nạn · Đã hạ boss';
+export const DICTATION_GAME_JOURNEY_CHAPTER_SURVIVED_LABEL =
+  'Đã qua kiếp nạn · Boss còn sống';
+export const DICTATION_GAME_JOURNEY_CHAPTER_UPCOMING_LABEL = 'Chưa tới';
+export const DICTATION_GAME_COMPANION_FROM_START_LABEL = 'Đi cùng từ đầu';
+
+/** "Đang ở chặng này · 5/9 kiếp nạn". */
+export function dictationGameJourneyCurrentLabel(
+  completedTribulations: number,
+): string {
+  const completed = Math.min(
+    DICTATION_GAME_TRIBULATIONS_PER_CHAPTER,
+    Math.max(0, Math.trunc(completedTribulations)),
+  );
+  return `Đang ở chặng này · ${completed}/${DICTATION_GAME_TRIBULATIONS_PER_CHAPTER} kiếp nạn`;
+}
+
+/** "Đi cùng từ đầu" for chapter 0, otherwise "Gia nhập sau chặng N". */
+export function dictationGameCompanionJoinLabel(
+  joinsAfterChapter: number,
+): string {
+  return joinsAfterChapter <= 0
+    ? DICTATION_GAME_COMPANION_FROM_START_LABEL
+    : `Gia nhập sau chặng ${joinsAfterChapter}`;
+}
+
+export type DictationGameJourneyChapterStatus =
+  | 'cleared'
+  | 'survived'
+  | 'current'
+  | 'upcoming';
+
+export type DictationGameJourneyBossView = {
+  id: string;
+  name: string;
+  title: string;
+  /** The chapter page is stored, so this boss fell at least once. */
+  defeated: boolean;
+};
+
+export type DictationGameJourneyCompanionView = {
+  id: string;
+  name: string;
+  title: string;
+  beat: string;
+  unlocked: boolean;
+  /** 0 means present from the start. */
+  joinsAfterChapter: number;
+  joinLabel: string;
+};
+
+export type DictationGameJourneyChapterView = {
+  number: number;
+  name: string;
+  theme: string;
+  status: DictationGameJourneyChapterStatus;
+  /** Ready-to-render status line; never colour-only. */
+  statusLabel: string;
+  /** Completed tribulations inside this chapter, 0–9. */
+  completedTribulations: number;
+  totalTribulations: number;
+  /** Stored page id for the chapter (`chapter-N`). */
+  scriptureId: string;
+  /** Page held, possibly from an earlier run. */
+  scriptureOpened: boolean;
+  boss: DictationGameJourneyBossView;
+  /** Companion beat this chapter brings, or null. */
+  companion: DictationGameJourneyCompanionView | null;
+};
+
+export type DictationGameJourneyView = {
+  level: number;
+  xp: number;
+  xpToNextLevel: number;
+  maxLevel: boolean;
+  streak: number;
+  bestStreak: number;
+  /** Completed runs; the run in progress is `runs + 1`. */
+  runs: number;
+  runLabel: string;
+  tribulation: number;
+  totalTribulations: number;
+  complete: boolean;
+  progressLabel: string;
+  chapters: DictationGameJourneyChapterView[];
+  companions: DictationGameJourneyCompanionView[];
+  pagesOpened: number;
+  totalPages: number;
+  ngosOpened: number;
+  totalNgos: number;
+  /** Thỉnh Kinh is offered at 81. */
+  prestigeEligible: boolean;
+};
+
+export type DictationGamePrestigeView = {
+  eligible: boolean;
+  runs: number;
+  /** The run the learner starts with **Bắt đầu hành trình mới**. */
+  nextRun: number;
+  level: number;
+  xp: number;
+  xpToNextLevel: number;
+  maxLevel: boolean;
+  streak: number;
+  bestStreak: number;
+  totalSentences: number;
+  totalPerfect: number;
+  pagesOpened: number;
+  totalPages: number;
+  ngosOpened: number;
+  totalNgos: number;
+  finalStatus: DictationGameFinalStatus;
+};
+
+function clampTribulation(tribulation: number): number {
+  if (!Number.isFinite(tribulation)) {
+    return 0;
+  }
+  return Math.min(
+    DICTATION_GAME_JOURNEY_TRIBULATIONS,
+    Math.max(0, Math.trunc(tribulation)),
+  );
+}
+
+function companionViews(
+  tribulation: number,
+): DictationGameJourneyCompanionView[] {
+  const unlocked = new Set(
+    companionsUnlockedAt(tribulation).map((companion) => companion.id),
+  );
+  return DICTATION_GAME_COMPANIONS.map((companion) => ({
+    id: companion.id,
+    name: companion.name,
+    title: companion.title,
+    beat: companion.beat,
+    joinsAfterChapter: companion.joinsAfterChapter,
+    unlocked: unlocked.has(companion.id),
+    joinLabel: dictationGameCompanionJoinLabel(companion.joinsAfterChapter),
+  }));
+}
+
+/** The nine-chapter map plus the companion roster, from one stored profile. */
+export function dictationGameJourneyView(
+  profile: DictationGameProfile,
+): DictationGameJourneyView {
+  const tribulation = clampTribulation(profile.journey.tribulation);
+  const complete = tribulation >= DICTATION_GAME_JOURNEY_TRIBULATIONS;
+  const nextChapter = complete
+    ? null
+    : chapterNumberForTribulation(tribulation + 1);
+  const storedPages = new Set(profile.journey.scriptures);
+  const companions = companionViews(tribulation);
+  const companionById = new Map(
+    companions.map((companion) => [companion.id, companion]),
+  );
+
+  const chapters: DictationGameJourneyChapterView[] =
+    DICTATION_GAME_CHAPTERS.map((chapter) => {
+      const passed =
+        tribulation >=
+        chapter.number * DICTATION_GAME_TRIBULATIONS_PER_CHAPTER;
+      const current = !passed && chapter.number === nextChapter;
+      const completedTribulations = passed
+        ? DICTATION_GAME_TRIBULATIONS_PER_CHAPTER
+        : current
+          ? Math.min(
+              DICTATION_GAME_TRIBULATIONS_PER_CHAPTER,
+              Math.max(
+                0,
+                tribulation -
+                  (chapter.number - 1) * DICTATION_GAME_TRIBULATIONS_PER_CHAPTER,
+              ),
+            )
+          : 0;
+      const scriptureOpened = storedPages.has(chapter.id);
+      const status: DictationGameJourneyChapterStatus = passed
+        ? scriptureOpened
+          ? 'cleared'
+          : 'survived'
+        : current
+          ? 'current'
+          : 'upcoming';
+      const statusLabel =
+        status === 'cleared'
+          ? DICTATION_GAME_JOURNEY_CHAPTER_CLEARED_LABEL
+          : status === 'survived'
+            ? DICTATION_GAME_JOURNEY_CHAPTER_SURVIVED_LABEL
+            : status === 'current'
+              ? dictationGameJourneyCurrentLabel(completedTribulations)
+              : DICTATION_GAME_JOURNEY_CHAPTER_UPCOMING_LABEL;
+      const boss = DICTATION_GAME_BOSSES.find(
+        (entry) => entry.id === chapter.bossId,
+      );
+
+      return {
+        number: chapter.number,
+        name: chapter.name,
+        theme: chapter.theme,
+        status,
+        statusLabel,
+        completedTribulations,
+        totalTribulations: DICTATION_GAME_TRIBULATIONS_PER_CHAPTER,
+        scriptureId: chapter.id,
+        scriptureOpened,
+        boss: {
+          id: chapter.bossId,
+          name: boss?.name ?? '',
+          title: boss?.title ?? '',
+          defeated: scriptureOpened,
+        },
+        companion:
+          chapter.companionId === null
+            ? null
+            : (companionById.get(chapter.companionId) ?? null),
+      };
+    });
+
+  const pages = dictationGameLibraryPageProgress(profile.journey.scriptures);
+  const ngos = dictationGameLibraryNgoProgress(profile.journey.ngos);
+
+  return {
+    level: profile.level,
+    xp: profile.xp,
+    xpToNextLevel: dictationGameXpForNextLevel(profile.level),
+    maxLevel: profile.level >= DICTATION_GAME_MAX_LEVEL,
+    streak: profile.streak,
+    bestStreak: profile.bestStreak,
+    runs: profile.journey.runs,
+    runLabel: `Ván ${profile.journey.runs + 1}`,
+    tribulation,
+    totalTribulations: DICTATION_GAME_JOURNEY_TRIBULATIONS,
+    complete,
+    progressLabel: `${tribulation}/${DICTATION_GAME_JOURNEY_TRIBULATIONS} kiếp nạn`,
+    chapters,
+    companions,
+    pagesOpened: pages.opened,
+    totalPages: pages.total,
+    ngosOpened: ngos.opened,
+    totalNgos: ngos.total,
+    prestigeEligible: canPrestigeDictationGameProfile(profile),
+  };
+}
+
+/**
+ * The Thỉnh Kinh card: what the new run keeps and which chapter pages are
+ * still missing. The action itself stays in `prestigeDictationGameProfile`.
+ */
+export function dictationGamePrestigeView(
+  profile: DictationGameProfile,
+): DictationGamePrestigeView {
+  const finalStatus = dictationGameFinalStatus(profile.journey.scriptures);
+  return {
+    eligible: canPrestigeDictationGameProfile(profile),
+    runs: profile.journey.runs,
+    nextRun: profile.journey.runs + 1,
+    level: profile.level,
+    xp: profile.xp,
+    xpToNextLevel: dictationGameXpForNextLevel(profile.level),
+    maxLevel: profile.level >= DICTATION_GAME_MAX_LEVEL,
+    streak: profile.streak,
+    bestStreak: profile.bestStreak,
+    totalSentences: profile.totalSentences,
+    totalPerfect: profile.totalPerfect,
+    pagesOpened: finalStatus.openedChapters,
+    totalPages: DICTATION_GAME_CHAPTERS.length,
+    ngosOpened: dictationGameLibraryNgoProgress(profile.journey.ngos).opened,
+    totalNgos: DICTATION_GAME_JOURNEY_TRIBULATIONS,
+    finalStatus,
+  };
+}

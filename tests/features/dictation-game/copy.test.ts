@@ -1,6 +1,17 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  DICTATION_GAME_JOURNEY_DESCRIPTION,
+  DICTATION_GAME_JOURNEY_LIBRARY_OPEN,
+  DICTATION_GAME_JOURNEY_TITLE,
+  DICTATION_GAME_PRESTIGE_ACTION,
+  DICTATION_GAME_PRESTIGE_TITLE,
+  DICTATION_GAME_RESET_ACTION,
+  DICTATION_GAME_RESET_CANCEL,
+  DICTATION_GAME_RESET_CONFIRM,
+  DICTATION_GAME_RESET_DESCRIPTION,
+  DICTATION_GAME_RESET_TITLE,
+  DICTATION_GAME_RESET_TOAST,
   DICTATION_GAME_SCRIPTURE_CLOSE_LABEL,
   DICTATION_GAME_SETTINGS_HINT,
   DICTATION_GAME_SETTINGS_LABEL,
@@ -8,11 +19,18 @@ import {
   dictationGameChapterBannerLine,
   dictationGameFinalStatusLine,
   dictationGameFoeKindLabel,
+  dictationGamePrestigeStartedLine,
+  dictationGamePrestigeSummaryLine,
   dictationGameRewardLine,
   dictationGameScriptureProgress,
   dictationGameScriptureSaveNote,
   dictationGameScriptureStamp,
 } from '@/features/dictation-game/copy';
+import { dictationGamePrestigeView } from '@/features/dictation-game/journey';
+import {
+  createDefaultDictationGameProfile,
+  type DictationGameProfile,
+} from '@/lib/dictation-game';
 import {
   dictationGameFinalStatus,
   dictationGameScripturePage,
@@ -251,5 +269,54 @@ describe('dictation game battle stamps', () => {
     expect(dictationGameChapterBannerLine(2, 'Ngũ Hành Sơn')).toBe(
       'Chặng 2 · Ngũ Hành Sơn',
     );
+  });
+});
+
+describe('dictation game journey and endgame copy', () => {
+  function completedProfile(): DictationGameProfile {
+    return {
+      ...createDefaultDictationGameProfile(),
+      level: 12,
+      xp: 120,
+      streak: 3,
+      bestStreak: 8,
+      journey: {
+        tribulation: 81,
+        runs: 2,
+        scriptures: ['chapter-1', 'chapter-2'],
+        ngos: ['ngo-1', 'ngo-2', 'ngo-3'],
+      },
+    };
+  }
+
+  it('labels the journey drawer and its library hand-off', () => {
+    expect(DICTATION_GAME_JOURNEY_TITLE).toBe('Hành trình');
+    expect(DICTATION_GAME_JOURNEY_LIBRARY_OPEN).toBe('Mở Tàng Kinh Các');
+    expect(DICTATION_GAME_JOURNEY_DESCRIPTION).toContain('9 chặng');
+  });
+
+  it('summarises the prestige state and the new run toast', () => {
+    const view = dictationGamePrestigeView(completedProfile());
+
+    expect(DICTATION_GAME_PRESTIGE_TITLE).toBe('Thỉnh Kinh');
+    expect(DICTATION_GAME_PRESTIGE_ACTION).toBe(
+      'Bắt đầu hành trình mới',
+    );
+    expect(dictationGamePrestigeSummaryLine(view)).toBe(
+      'Ván 2 xong · Cấp 12 · 2/9 trang · 3/81 ngộ',
+    );
+    expect(dictationGamePrestigeStartedLine(view.nextRun)).toBe(
+      'Bắt đầu hành trình mới · ván 3',
+    );
+  });
+
+  it('warns that the reset keeps dictation and video progress', () => {
+    expect(DICTATION_GAME_RESET_ACTION).toBe('Xoá hành trình');
+    expect(DICTATION_GAME_RESET_CONFIRM).toBe('Xoá hành trình');
+    expect(DICTATION_GAME_RESET_CANCEL).toBe('Giữ lại');
+    expect(DICTATION_GAME_RESET_TITLE).toBe('Xoá hành trình?');
+    expect(DICTATION_GAME_RESET_DESCRIPTION).toContain('Nghe chép');
+    expect(DICTATION_GAME_RESET_DESCRIPTION).toContain('tiến trình video');
+    expect(DICTATION_GAME_RESET_TOAST).toBe('Đã xoá hành trình');
   });
 });

@@ -48,6 +48,7 @@ export function usePanelState() {
   const [manualOpen, setManualOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [scriptureLibraryOpen, setScriptureLibraryOpen] = useState(false);
+  const [journeyOpen, setJourneyOpen] = useState(false);
   const modePreference = usePracticeModePreference();
   const mode = modePreference.mode;
   const modeCapabilities = PRACTICE_MODE_CAPABILITIES[mode];
@@ -116,13 +117,24 @@ export function usePanelState() {
     enabled: dictationGamePreference.enabled,
   });
 
+  // The journey drawer only exists while the game is on and its profile is
+  // loaded; turning the game off never leaves a modal over the panel.
+  useEffect(() => {
+    if (!dictationGamePreference.enabled || dictationGame.profile === null) {
+      setJourneyOpen(false);
+    }
+  }, [dictationGame.profile, dictationGamePreference.enabled]);
+
   // Tàng Kinh Các (#123) is read-only: the row reads the stored profile when
   // Settings opens, independent of `useDictationGame`, so it also works with
   // the game off. Opening it from Settings closes the dialog first, keeping one
   // modal surface at a time.
   const dictationGameLibraryAvailability =
     useDictationGameLibraryAvailability(settingsOpen);
+  // Opening Tàng Kinh Các always leaves one modal surface: the settings row
+  // and the Hành trình hand-off both close first.
   const openScriptureLibrary = useCallback(() => {
+    setJourneyOpen(false);
     setSettingsOpen(false);
     setScriptureLibraryOpen(true);
   }, []);
@@ -365,6 +377,8 @@ export function usePanelState() {
     dictationGame,
     dictationGamePreference,
     dictationGameLibrary,
+    journeyOpen,
+    setJourneyOpen,
     scriptureLibraryOpen,
     setScriptureLibraryOpen,
     openScriptureLibrary,

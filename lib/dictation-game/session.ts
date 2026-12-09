@@ -11,6 +11,9 @@ import { DICTATION_NO_VIDEO_KEY } from '../dictation';
 
 import {
   applyDictationGameCheck,
+  canPrestigeDictationGameProfile,
+  prestigeDictationGameProfile,
+  resetDictationGameProfile,
   type DictationGameCheckOptions,
   type DictationGameCheckedResult,
   type DictationGameProfile,
@@ -54,4 +57,51 @@ export function countDictationGameCheck(
   const next = new Set(counted);
   next.add(key);
   return { counted: next, profile: check.profile, reward: check.reward };
+}
+
+export type DictationGamePrestigeSession = {
+  profile: DictationGameProfile;
+  /** Unchanged instance: prestige keeps the panel-session anti-farm set. */
+  counted: ReadonlySet<string>;
+  /** False when the journey has not reached tribulation 81 yet. */
+  prestiged: boolean;
+};
+
+/**
+ * Thỉnh Kinh through the panel hook. The counted set survives prestige: the
+ * anti-farm rule is scoped to the panel session, so a sentence already counted
+ * cannot pay again just because a new run started. A profile that has not
+ * reached 81 is returned untouched.
+ */
+export function prestigeDictationGameSession(
+  profile: DictationGameProfile,
+  counted: ReadonlySet<string>,
+  now = Date.now(),
+): DictationGamePrestigeSession {
+  if (!canPrestigeDictationGameProfile(profile)) {
+    return { profile, counted, prestiged: false };
+  }
+  return {
+    profile: prestigeDictationGameProfile(profile, now),
+    counted,
+    prestiged: true,
+  };
+}
+
+export type DictationGameResetSession = {
+  profile: DictationGameProfile;
+  /** Fresh set: an explicit reset starts counting from zero again. */
+  counted: ReadonlySet<string>;
+};
+
+/**
+ * Xoá hành trình through the panel hook. The whole game profile is replaced
+ * by the default, and the panel-session counted set is cleared so the fresh
+ * journey counts from zero. Dictation sessions, drafts and video progress are
+ * owned elsewhere and are never touched here.
+ */
+export function resetDictationGameSession(
+  now = Date.now(),
+): DictationGameResetSession {
+  return { profile: resetDictationGameProfile(now), counted: new Set() };
 }
