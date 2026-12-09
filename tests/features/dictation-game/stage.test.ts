@@ -42,6 +42,8 @@ function reward(
     chapter: 1,
     battle: battle(),
     bossDefeated: false,
+    ngoId: 'ngo-1',
+    scriptureId: null,
     ...overrides,
   };
 }

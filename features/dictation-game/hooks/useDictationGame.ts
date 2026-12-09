@@ -29,6 +29,7 @@ import {
   type DictationGameCheckedResult,
   type DictationGameProfile,
   type DictationGameReward,
+  type DictationGameScriptureId,
 } from '@/lib/dictation-game';
 import { getRiffStorage } from '@/lib/storage';
 
@@ -43,6 +44,14 @@ export type DictationGameController = {
   profile: DictationGameProfile | null;
   /** Last counted reward in this panel session, for the HUD reward line. */
   reward: DictationGameReward | null;
+  /**
+   * Page just unlocked by a counted check; null when the dialog is closed.
+   * The engine only reports newly stored ids, so replay/prestige never
+   * re-opens a page here.
+   */
+  scripture: DictationGameScriptureId | null;
+  /** Dismiss the auto-opened page; it stays closed for this unlock. */
+  dismissScripture: () => void;
   /** Pass to `useDictation({ onChecked })`; stable across renders. */
   onChecked: (event: DictationCheckedEvent) => void;
 };
@@ -57,6 +66,8 @@ export function useDictationGame({
 }: UseDictationGameInput): DictationGameController {
   const [profile, setProfile] = useState<DictationGameProfile | null>(null);
   const [reward, setReward] = useState<DictationGameReward | null>(null);
+  const [scripture, setScripture] =
+    useState<DictationGameScriptureId | null>(null);
 
   const enabledRef = useRef(enabled);
   enabledRef.current = enabled;
@@ -113,6 +124,9 @@ export function useDictationGame({
       if (mountedRef.current) {
         setProfile(outcome.profile);
         setReward(outcome.reward);
+        if (outcome.reward.scriptureId !== null) {
+          setScripture(outcome.reward.scriptureId);
+        }
       }
       return outcome.reward;
     },
@@ -197,5 +211,16 @@ export function useDictationGame({
     [applyCheck, persist],
   );
 
-  return { enabled, profile, reward, onChecked };
+  const dismissScripture = useCallback((): void => {
+    setScripture(null);
+  }, []);
+
+  return {
+    enabled,
+    profile,
+    reward,
+    scripture,
+    dismissScripture,
+    onChecked,
+  };
 }

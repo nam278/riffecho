@@ -30,6 +30,10 @@ import {
   type DictationGameBattleAdapter,
   type DictationGameBattleResolution,
 } from './battle';
+import type {
+  DictationGameNgoId,
+  DictationGameScriptureId,
+} from './data';
 import {
   DICTATION_GAME_JOURNEY_TRIBULATIONS,
   chapterNumberForTribulation,
@@ -111,6 +115,13 @@ export type DictationGameReward = {
   battle: DictationGameBattle | null;
   /** True only when the foe was a chapter boss and it fell. */
   bossDefeated: boolean;
+  /** Newly opened ngộ line, or null when it was already in `journey.ngos`. */
+  ngoId: DictationGameNgoId | null;
+  /**
+   * Newly opened scripture page, or null when nothing new was stored. The
+   * `final` page wins at 81 when the chapter-9 boss also falls.
+   */
+  scriptureId: DictationGameScriptureId | null;
 };
 
 export type DictationGameCheck = {
@@ -313,6 +324,35 @@ export function applyDictationGameCheck(
   const bestStreak = Math.max(profile.bestStreak, streak);
   const xpChange = applyDictationGameXp(profile.level, profile.xp, xpDelta);
 
+  // Reward unlocks: every counted check opens its ngộ line; a fallen chapter
+  // boss opens that chapter page; check 81 always opens the final page. Ids
+  // already stored stay untouched, so prestige/replay never re-opens a page
+  // and insertion order is preserved.
+  const chapterNumber = chapterNumberForTribulation(tribulation);
+  const ngoId: DictationGameNgoId = `ngo-${tribulation}`;
+  const ngoAlreadyOpen = profile.journey.ngos.includes(ngoId);
+  const ngos = ngoAlreadyOpen
+    ? profile.journey.ngos
+    : [...profile.journey.ngos, ngoId];
+  const bossDefeated = battle?.foe.kind === 'boss' && battle.defeated;
+
+  let scriptures = profile.journey.scriptures;
+  let scriptureId: DictationGameScriptureId | null = null;
+  if (bossDefeated) {
+    const chapterId: DictationGameScriptureId = `chapter-${chapterNumber}`;
+    if (!scriptures.includes(chapterId)) {
+      scriptures = [...scriptures, chapterId];
+      scriptureId = chapterId;
+    }
+  }
+  if (tribulation >= DICTATION_GAME_JOURNEY_TRIBULATIONS) {
+    const finalId = 'final';
+    if (!scriptures.includes(finalId)) {
+      scriptures = [...scriptures, finalId];
+      scriptureId = finalId;
+    }
+  }
+
   return {
     profile: {
       ...profile,
@@ -325,6 +365,8 @@ export function applyDictationGameCheck(
       journey: {
         ...profile.journey,
         tribulation,
+        scriptures,
+        ngos,
       },
       updatedAt: now,
     },
@@ -340,7 +382,9 @@ export function applyDictationGameCheck(
       tribulation,
       chapter: chapterNumberForTribulation(tribulation),
       battle,
-      bossDefeated: battle?.foe.kind === 'boss' && battle.defeated,
+      bossDefeated,
+      ngoId: ngoAlreadyOpen ? null : ngoId,
+      scriptureId,
     },
   };
 }

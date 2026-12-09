@@ -1,13 +1,17 @@
 /**
  * Vietnamese copy for the Tây Du Ký game layer (v1.32, issues #118/#120).
  *
- * Pure helpers so Vitest can pin the settings row and the HUD reward line
- * without rendering React. Content for ngộ/scriptures lives in #122, not here.
+ * Pure helpers so Vitest can pin the settings row, the HUD reward line and the
+ * scripture dialog copy without rendering React. The content data itself lives
+ * in `lib/dictation-game/content.ts`.
  */
 
-import type {
-  DictationGameFoe,
-  DictationGameReward,
+import {
+  DICTATION_GAME_CHAPTERS,
+  type DictationGameFinalStatus,
+  type DictationGameFoe,
+  type DictationGameReward,
+  type DictationGameScripturePage,
 } from '@/lib/dictation-game';
 
 export const DICTATION_GAME_SETTINGS_LABEL = 'Game Nghe chép';
@@ -31,6 +35,48 @@ export function dictationGameChapterBannerLine(
   chapterName: string,
 ): string {
   return `Chặng ${chapterNumber} · ${chapterName}`;
+}
+
+/** Auto-save note under a scripture page (#122); the page is stored already. */
+export const DICTATION_GAME_SCRIPTURE_AUTO_SAVE_NOTE =
+  'Đã lưu vào Tàng Kinh Các';
+export const DICTATION_GAME_SCRIPTURE_CLOSE_LABEL = 'Đóng';
+
+/** Chapter stamp for the scripture dialog: "Chặng 1 · Thạch Hầu Xuất Thế". */
+export function dictationGameScriptureStamp(
+  page: DictationGameScripturePage,
+): string {
+  return page.kind === 'final'
+    ? 'Tổng kết · 81 kiếp nạn'
+    : `Chặng ${page.chapter} · ${page.chapterName}`;
+}
+
+/** Reader progress: "Trang 1/9" for chapters, "Trang cuối" for the summary. */
+export function dictationGameScriptureProgress(
+  page: DictationGameScripturePage,
+): string {
+  return page.kind === 'final' ? 'Trang cuối' : `Trang ${page.chapter}/9`;
+}
+
+/**
+ * Final page state at 81: fully collected, or the exact chapters still
+ * missing. Uses chapter names so the learner knows which boss to beat.
+ */
+export function dictationGameFinalStatusLine(
+  status: DictationGameFinalStatus,
+): string {
+  if (status.complete) {
+    return 'Đủ 9/9 trang chặng — bản đầy đủ.';
+  }
+  const labels = status.missingChapters.map((chapterNumber) => {
+    const chapter = DICTATION_GAME_CHAPTERS.find(
+      (entry) => entry.number === chapterNumber,
+    );
+    return chapter === undefined
+      ? `chặng ${chapterNumber}`
+      : `chặng ${chapterNumber} (${chapter.name})`;
+  });
+  return `Còn thiếu ${status.missingChapters.length} trang: ${labels.join(', ')}.`;
 }
 
 /** Short foe kind for the HUD line. */

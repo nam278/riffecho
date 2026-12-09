@@ -8,6 +8,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { BtwDialog } from '@/features/ai/components/BtwDialog';
+import { DictationGameScriptureDialog } from '@/features/dictation-game/components/DictationGameScriptureDialog';
 import { LookupStack } from '@/features/lookup/components/LookupStack';
 import { SettingsDialog } from '@/features/settings/components/SettingsDialog';
 
@@ -24,6 +25,7 @@ export function PanelDialogs({ panel, manualPanel }: PanelDialogsProps) {
     autoScrollPreference,
     btw,
     clearAiCache,
+    dictationGame,
     dictationGamePreference,
     lookup,
     lookupPreference,
@@ -51,6 +53,12 @@ export function PanelDialogs({ panel, manualPanel }: PanelDialogsProps) {
         onOpen={lookup.open}
         onRetry={lookup.retry}
         onSubmitQuery={lookup.replaceQuery}
+      />
+
+      <DictationGameScriptureDialog
+        onClose={dictationGame.dismissScripture}
+        scriptureId={dictationGame.enabled ? dictationGame.scripture : null}
+        scriptures={dictationGame.profile?.journey.scriptures ?? []}
       />
 
       <SettingsDialog

@@ -8,6 +8,12 @@
  * the West; every line here is original and office/everyday themed.
  */
 
+/** A ngộ line id (`ngo-1`…`ngo-81`), kept in `journey.ngos`. */
+export type DictationGameNgoId = `ngo-${number}`;
+
+/** A scripture page id: `chapter-1`…`chapter-9`, or the `final` summary. */
+export type DictationGameScriptureId = `chapter-${number}` | 'final';
+
 export type DictationGameChapter = {
   /** Scripture id, `chapter-1` … `chapter-9`, opened when the boss falls. */
   id: string;

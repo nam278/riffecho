@@ -48,6 +48,12 @@ function journeyAt(tribulation: number): DictationGameJourney {
   return { ...createDefaultDictationGameProfile(NOW).journey, tribulation };
 }
 
+function journeyWith(
+  overrides: Partial<DictationGameJourney> = {},
+): DictationGameJourney {
+  return { ...createDefaultDictationGameProfile(NOW).journey, ...overrides };
+}
+
 describe('dictation game profile', () => {
   it('starts at level 1 with an empty journey and no orbs', () => {
     const start = createDefaultDictationGameProfile(NOW);
@@ -382,6 +388,169 @@ describe('dictation game journey and battle', () => {
     expect(reward.battle?.foe.name).toBe('Bóng Ma');
     expect(reward.battle?.damage).toBe(20);
     expect(reward.battle?.hp).toBe(32);
+  });
+});
+
+describe('dictation game ngộ and scripture unlocks', () => {
+  it('opens the matching ngộ line on every counted check', () => {
+    const first = applyDictationGameCheck(
+      profile(),
+      checkedResult({ correct: 4, total: 4 }),
+    );
+
+    expect(first.profile.journey.ngos).toEqual(['ngo-1']);
+    expect(first.reward.ngoId).toBe('ngo-1');
+    expect(first.reward.scriptureId).toBeNull();
+
+    const second = applyDictationGameCheck(
+      first.profile,
+      checkedResult({ correct: 4, total: 4 }),
+    );
+
+    expect(second.profile.journey.ngos).toEqual(['ngo-1', 'ngo-2']);
+    expect(second.reward.ngoId).toBe('ngo-2');
+  });
+
+  it('opens a chapter page only when the boss falls', () => {
+    const win = applyDictationGameCheck(
+      profile({ journey: journeyAt(8) }),
+      checkedResult({ correct: 10, total: 10 }),
+    );
+
+    expect(win.reward.bossDefeated).toBe(true);
+    expect(win.profile.journey.scriptures).toEqual(['chapter-1']);
+    expect(win.reward.scriptureId).toBe('chapter-1');
+    expect(win.profile.journey.ngos).toContain('ngo-9');
+    expect(win.reward.ngoId).toBe('ngo-9');
+
+    const loss = applyDictationGameCheck(
+      profile({ journey: journeyAt(8) }),
+      checkedResult({ correct: 6, wrong: 4, total: 10 }),
+    );
+
+    expect(loss.reward.bossDefeated).toBe(false);
+    expect(loss.profile.journey.scriptures).toEqual([]);
+    expect(loss.reward.scriptureId).toBeNull();
+    expect(loss.profile.journey.ngos).toContain('ngo-9');
+  });
+
+  it('always opens the final page on check 81, full or partial', () => {
+    const win = applyDictationGameCheck(
+      profile({ journey: journeyAt(80) }),
+      checkedResult({ correct: 10, total: 10 }),
+    );
+
+    expect(win.reward.bossDefeated).toBe(true);
+    expect(win.profile.journey.scriptures).toEqual([
+      'chapter-9',
+      'final',
+    ]);
+    expect(win.reward.scriptureId).toBe('final');
+    expect(win.reward.ngoId).toBe('ngo-81');
+    expect(win.profile.journey.ngos).toEqual(['ngo-81']);
+
+    const loss = applyDictationGameCheck(
+      profile({ journey: journeyAt(80) }),
+      checkedResult({ correct: 6, wrong: 4, total: 10 }),
+    );
+
+    expect(loss.reward.bossDefeated).toBe(false);
+    expect(loss.profile.journey.scriptures).toEqual(['final']);
+    expect(loss.reward.scriptureId).toBe('final');
+    expect(loss.profile.journey.ngos).toContain('ngo-81');
+  });
+
+  it('does not reopen pages or lines across prestige and replay', () => {
+    const replay = applyDictationGameCheck(
+      profile({
+        journey: journeyWith({
+          tribulation: 8,
+          runs: 1,
+          scriptures: ['chapter-1'],
+          ngos: ['ngo-1', 'ngo-8'],
+        }),
+      }),
+      checkedResult({ correct: 10, total: 10 }),
+    );
+
+    expect(replay.reward.bossDefeated).toBe(true);
+    expect(replay.reward.scriptureId).toBeNull();
+    expect(replay.profile.journey.scriptures).toEqual(['chapter-1']);
+    expect(replay.reward.ngoId).toBe('ngo-9');
+    expect(replay.profile.journey.ngos).toEqual([
+      'ngo-1',
+      'ngo-8',
+      'ngo-9',
+    ]);
+  });
+
+  it('keeps the first unlock order for pages and lines', () => {
+    let current = profile();
+    for (let index = 0; index < 18; index += 1) {
+      current = applyDictationGameCheck(
+        current,
+        checkedResult({ correct: 1, total: 1 }),
+      ).profile;
+    }
+
+    expect(current.journey.ngos).toEqual(
+      Array.from({ length: 18 }, (_, index) => `ngo-${index + 1}`),
+    );
+    expect(current.journey.scriptures).toEqual(['chapter-1', 'chapter-2']);
+  });
+
+  it('keeps collections through prestige and reopens nothing already stored', () => {
+    const completed = applyDictationGameCheck(
+      profile({ journey: journeyAt(80) }),
+      checkedResult({ correct: 10, total: 10 }),
+    );
+    expect(completed.profile.journey.scriptures).toEqual([
+      'chapter-9',
+      'final',
+    ]);
+    expect(completed.profile.journey.ngos).toEqual(['ngo-81']);
+
+    const prestiged = prestigeDictationGameProfile(completed.profile);
+    expect(prestiged.journey.tribulation).toBe(0);
+    expect(prestiged.journey.scriptures).toEqual(['chapter-9', 'final']);
+    expect(prestiged.journey.ngos).toEqual(['ngo-81']);
+
+    const replay = applyDictationGameCheck(
+      {
+        ...prestiged,
+        journey: { ...prestiged.journey, tribulation: 80 },
+      },
+      checkedResult({ correct: 10, total: 10 }),
+    );
+
+    expect(replay.reward.bossDefeated).toBe(true);
+    expect(replay.reward.scriptureId).toBeNull();
+    expect(replay.reward.ngoId).toBeNull();
+    expect(replay.profile.journey.scriptures).toEqual([
+      'chapter-9',
+      'final',
+    ]);
+    expect(replay.profile.journey.ngos).toEqual(['ngo-81']);
+  });
+
+  it('keeps the final page when a completed journey is checked again', () => {
+    const completed = applyDictationGameCheck(
+      profile({
+        journey: journeyWith({
+          tribulation: 81,
+          runs: 1,
+          scriptures: ['final'],
+          ngos: ['ngo-81'],
+        }),
+      }),
+      checkedResult({ correct: 4, total: 4 }),
+    );
+
+    expect(completed.reward.battle).toBeNull();
+    expect(completed.reward.scriptureId).toBeNull();
+    expect(completed.reward.ngoId).toBeNull();
+    expect(completed.profile.journey.scriptures).toEqual(['final']);
+    expect(completed.profile.journey.ngos).toEqual(['ngo-81']);
   });
 });
 

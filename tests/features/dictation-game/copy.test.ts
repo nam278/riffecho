@@ -1,16 +1,23 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  DICTATION_GAME_SCRIPTURE_AUTO_SAVE_NOTE,
+  DICTATION_GAME_SCRIPTURE_CLOSE_LABEL,
   DICTATION_GAME_SETTINGS_HINT,
   DICTATION_GAME_SETTINGS_LABEL,
   DICTATION_GAME_STAMP,
   dictationGameChapterBannerLine,
+  dictationGameFinalStatusLine,
   dictationGameFoeKindLabel,
   dictationGameRewardLine,
+  dictationGameScriptureProgress,
+  dictationGameScriptureStamp,
 } from '@/features/dictation-game/copy';
-import type {
-  DictationGameBattle,
-  DictationGameReward,
+import {
+  dictationGameFinalStatus,
+  dictationGameScripturePage,
+  type DictationGameBattle,
+  type DictationGameReward,
 } from '@/lib/dictation-game';
 
 function battle(
@@ -47,6 +54,8 @@ function reward(
     chapter: 1,
     battle: battle(),
     bossDefeated: false,
+    ngoId: 'ngo-1',
+    scriptureId: null,
     ...overrides,
   };
 }
@@ -165,6 +174,56 @@ describe('dictation game reward line', () => {
     expect(
       dictationGameRewardLine(reward({ xpDelta: 160, levelsGained: 1 })),
     ).toContain('lên cấp!');
+  });
+});
+
+describe('dictation game scripture dialog copy', () => {
+  it('labels the auto-save note and the close action', () => {
+    expect(DICTATION_GAME_SCRIPTURE_AUTO_SAVE_NOTE).toBe(
+      'Đã lưu vào Tàng Kinh Các',
+    );
+    expect(DICTATION_GAME_SCRIPTURE_CLOSE_LABEL).toBe('Đóng');
+  });
+
+  it('stamps a chapter page and the final page', () => {
+    const chapter = dictationGameScripturePage('chapter-1');
+    expect(chapter).not.toBeNull();
+    expect(dictationGameScriptureStamp(chapter!)).toBe(
+      'Chặng 1 · Thạch Hầu Xuất Thế',
+    );
+    expect(dictationGameScriptureProgress(chapter!)).toBe('Trang 1/9');
+
+    const final = dictationGameScripturePage('final');
+    expect(final).not.toBeNull();
+    expect(dictationGameScriptureStamp(final!)).toBe(
+      'Tổng kết · 81 kiếp nạn',
+    );
+    expect(dictationGameScriptureProgress(final!)).toBe('Trang cuối');
+  });
+
+  it('describes the full and partial final page', () => {
+    const all = [
+      'chapter-1',
+      'chapter-2',
+      'chapter-3',
+      'chapter-4',
+      'chapter-5',
+      'chapter-6',
+      'chapter-7',
+      'chapter-8',
+      'chapter-9',
+    ];
+
+    expect(dictationGameFinalStatusLine(dictationGameFinalStatus(all))).toBe(
+      'Đủ 9/9 trang chặng — bản đầy đủ.',
+    );
+    expect(
+      dictationGameFinalStatusLine(
+        dictationGameFinalStatus(['chapter-2', 'chapter-9']),
+      ),
+    ).toBe(
+      'Còn thiếu 7 trang: chặng 1 (Thạch Hầu Xuất Thế), chặng 3 (Cao Trang), chặng 4 (Lưu Sa Hà), chặng 5 (Hỏa Diệm Sơn), chặng 6 (Ba Tiêu Động), chặng 7 (Bạch Cốt Động), chặng 8 (Tiểu Lôi Âm).',
+    );
   });
 });
 
