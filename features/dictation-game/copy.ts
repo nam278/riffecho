@@ -42,6 +42,18 @@ export const DICTATION_GAME_LIBRARY_SETTINGS_HINT =
   'Đọc 9 trang chân kinh và 81 dòng ngộ đã mở. Chỉ đọc nên vẫn mở được khi game tắt.';
 export const DICTATION_GAME_LIBRARY_CURRENT_CHAPTER = 'Đang ở chặng này';
 
+/** Local PNG share card (v1.32, issue #125). */
+export const DICTATION_GAME_SHARE_ACTION = 'Chia sẻ';
+export const DICTATION_GAME_SHARE_BRAND = 'RiffEcho · Nghe chép';
+export const DICTATION_GAME_SHARE_SUCCESS = 'Đã lưu ảnh chia sẻ về máy.';
+export const DICTATION_GAME_SHARE_ERROR =
+  'Không xuất được ảnh chia sẻ — thử lại.';
+
+/** Accessible name of the per-line share button: includes the number. */
+export function dictationGameNgoShareLabel(tribulation: number): string {
+  return `Chia sẻ dòng ngộ #${tribulation}`;
+}
+
 /** Battle stamps; the only text inside the aria-hidden stage (#121). */
 export const DICTATION_GAME_STAMP = {
   playerAttack: 'VẢ!',

@@ -11,7 +11,7 @@
  * modal, closes only the reader on Escape and returns focus to the card.
  */
 
-import { BookOpenText, Lock, X } from 'lucide-react';
+import { BookOpenText, Lock, Share2, X } from 'lucide-react';
 import { useMemo, useState, type ElementType } from 'react';
 
 import { Button } from '@/components/ui/button';
@@ -46,7 +46,9 @@ import {
   DICTATION_GAME_LIBRARY_TITLE,
   DICTATION_GAME_LIBRARY_UNAVAILABLE,
   DICTATION_GAME_LIBRARY_UNREAD_NGO,
+  dictationGameNgoShareLabel,
 } from '../copy';
+import { useDictationGameShare } from '../hooks/useDictationGameShare';
 import { useScriptureLibraryProfile } from '../hooks/useScriptureLibraryProfile';
 import {
   dictationGameLibraryNgoGroups,
@@ -56,6 +58,7 @@ import {
   dictationGameLibraryReaderPages,
   type DictationGameLibraryPageCard,
 } from '../library';
+import { dictationGameShareNgoCard } from '../share';
 import { DictationGamePortrait } from './DictationGamePortrait';
 import { ScriptureReader } from './ScriptureReader';
 
@@ -76,6 +79,7 @@ const SHELF_LOCKED_CLASS =
 export function ScriptureLibrary({ open, onOpenChange }: ScriptureLibraryProps) {
   const narrow = useNarrowPanel();
   const { status, profile, retry } = useScriptureLibraryProfile(open);
+  const { busy: sharing, exportCard } = useDictationGameShare();
   const [tab, setTab] = useState<'pages' | 'ngos'>('pages');
   const [readingId, setReadingId] =
     useState<DictationGameScriptureId | null>(null);
@@ -248,7 +252,7 @@ export function ScriptureLibrary({ open, onOpenChange }: ScriptureLibraryProps) 
                     {group.lines.map((line) => (
                       <li
                         className={cn(
-                          'flex gap-1.5 text-[11px] leading-snug',
+                          'flex items-start gap-1.5 text-[11px] leading-snug',
                           line.opened
                             ? 'font-bold'
                             : 'font-bold text-muted-foreground',
@@ -258,9 +262,36 @@ export function ScriptureLibrary({ open, onOpenChange }: ScriptureLibraryProps) 
                         <span className="mt-px w-4 shrink-0 text-right text-[9px] font-black text-muted-foreground tabular-nums">
                           {line.tribulation}
                         </span>
-                        <span>
+                        <span className="min-w-0 flex-1">
                           {line.text ?? DICTATION_GAME_LIBRARY_UNREAD_NGO}
                         </span>
+                        {line.opened ? (
+                          <Button
+                            aria-label={dictationGameNgoShareLabel(
+                              line.tribulation,
+                            )}
+                            className="-my-0.5 size-6 shrink-0 text-muted-foreground hover:text-foreground"
+                            disabled={sharing}
+                            onClick={() => {
+                              void exportCard(
+                                dictationGameShareNgoCard({
+                                  id: line.id,
+                                  tribulation: line.tribulation,
+                                  chapter: group.chapter,
+                                  chapterName: group.chapterName,
+                                  opened: line.opened,
+                                  text: line.text,
+                                }),
+                              );
+                            }}
+                            size="icon-xs"
+                            title={dictationGameNgoShareLabel(line.tribulation)}
+                            type="button"
+                            variant="ghost"
+                          >
+                            <Share2 aria-hidden="true" />
+                          </Button>
+                        ) : null}
                       </li>
                     ))}
                   </ul>

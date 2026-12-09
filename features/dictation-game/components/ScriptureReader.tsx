@@ -5,10 +5,11 @@
  * trap, Escape handling and focus return, and the reader nests under the
  * library shell so Escape closes only this page. Arrow keys move between the
  * opened pages; the footer repeats the same controls for pointer users. The
- * page is read-only: nothing is written, and sharing waits for #125.
+ * page is read-only: nothing is written. `Chia sẻ` exports the current page
+ * as a local PNG (issue #125), with a toast and an in-flight guard.
  */
 
-import { X } from 'lucide-react';
+import { Share2, X } from 'lucide-react';
 import { useEffect, useRef, type ElementType } from 'react';
 
 import { Button } from '@/components/ui/button';
@@ -35,14 +36,17 @@ import {
   DICTATION_GAME_LIBRARY_CLOSE_LABEL,
   DICTATION_GAME_LIBRARY_NEXT,
   DICTATION_GAME_LIBRARY_PREVIOUS,
+  DICTATION_GAME_SHARE_ACTION,
   dictationGameFinalStatusLine,
   dictationGameScriptureProgress,
   dictationGameScriptureStamp,
 } from '../copy';
+import { useDictationGameShare } from '../hooks/useDictationGameShare';
 import {
   dictationGameLibraryReaderPosition,
   type DictationGameLibraryReaderPage,
 } from '../library';
+import { dictationGameSharePageCard } from '../share';
 
 type ScriptureReaderProps = {
   narrow: boolean;
@@ -68,6 +72,8 @@ export function ScriptureReader({
   const nextId = position?.nextId ?? null;
   const finalStatus =
     page.page.kind === 'final' ? dictationGameFinalStatus(scriptures) : null;
+  const { busy: sharing, exportCard } = useDictationGameShare();
+  const shareCard = dictationGameSharePageCard(page.page, scriptures);
 
   // The reader is modal and has no text inputs, so arrow keys can be global
   // for its lifetime. A disabled prev/next button may drop focus, so a popup
@@ -127,6 +133,18 @@ export function ScriptureReader({
       </Button>
       <Button
         className="ml-auto"
+        disabled={sharing}
+        onClick={() => {
+          void exportCard(shareCard);
+        }}
+        size="sm"
+        type="button"
+        variant="outline"
+      >
+        <Share2 aria-hidden="true" />
+        {DICTATION_GAME_SHARE_ACTION}
+      </Button>
+      <Button
         onClick={() => onOpenChange(false)}
         size="sm"
         type="button"
