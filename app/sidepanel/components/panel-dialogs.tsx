@@ -24,6 +24,7 @@ export function PanelDialogs({ panel, manualPanel }: PanelDialogsProps) {
     autoScrollPreference,
     btw,
     clearAiCache,
+    dictationGamePreference,
     lookup,
     lookupPreference,
     manualOpen,
@@ -55,9 +56,11 @@ export function PanelDialogs({ panel, manualPanel }: PanelDialogsProps) {
       <SettingsDialog
         autoScroll={autoScrollPreference.enabled}
         btw={btw}
+        dictationGame={dictationGamePreference.enabled}
         lookup={lookupPreference}
         onAutoScrollChange={autoScrollPreference.setEnabled}
         onClearAiCache={clearAiCache}
+        onDictationGameChange={dictationGamePreference.setEnabled}
         onOpenChange={setSettingsOpen}
         onPageSubtitleChange={pageSubtitlePreference.setEnabled}
         onPageSubtitleInVideoChange={pageSubtitlePreference.setInVideo}

@@ -1,0 +1,155 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  dictationGameFoeKindLabel,
+  dictationGameRewardLine,
+  DICTATION_GAME_SETTINGS_HINT,
+  DICTATION_GAME_SETTINGS_LABEL,
+} from '@/features/dictation-game/copy';
+import type {
+  DictationGameBattle,
+  DictationGameReward,
+} from '@/lib/dictation-game';
+
+function battle(
+  overrides: Partial<DictationGameBattle> = {},
+): DictationGameBattle {
+  return {
+    foe: {
+      kind: 'minion',
+      id: 'minion-tieu-yeu-ca-phe',
+      name: 'Tiểu Yêu Cà Phê',
+      title: 'Quái Vật Thức Khuya',
+    },
+    turn: 'player',
+    damage: 12,
+    hp: 40,
+    defeated: false,
+    ...overrides,
+  };
+}
+
+function reward(
+  overrides: Partial<DictationGameReward> = {},
+): DictationGameReward {
+  return {
+    baseXp: 12,
+    xpDelta: 12,
+    perfect: false,
+    accuracy: 0.75,
+    streak: 1,
+    bestStreak: 1,
+    levelsGained: 0,
+    levelsLost: 0,
+    tribulation: 1,
+    chapter: 1,
+    battle: battle(),
+    bossDefeated: false,
+    ...overrides,
+  };
+}
+
+const BOSS = {
+  kind: 'boss' as const,
+  id: 'boss-hon-the-ma-vuong',
+  chapter: 1,
+  name: 'Hỗn Thế Ma Vương',
+  title: 'Ma Vương Ngày Đầu Đi Làm',
+  taunt: 'Ngày đầu đi làm mà đòi làm khỉ đá? Nộp CV trước đã.',
+};
+
+describe('dictation game settings copy', () => {
+  it('labels the shared game toggle and says the profile survives', () => {
+    expect(DICTATION_GAME_SETTINGS_LABEL).toBe('Game Nghe chép');
+    expect(DICTATION_GAME_SETTINGS_HINT).toContain('Tây Du Ký');
+    expect(DICTATION_GAME_SETTINGS_HINT).toContain('hồ sơ');
+    expect(DICTATION_GAME_SETTINGS_HINT).toContain('9 kiếp nạn');
+  });
+});
+
+describe('dictation game reward line', () => {
+  it('formats a perfect boss defeat with damage and HP', () => {
+    const line = dictationGameRewardLine(
+      reward({
+        baseXp: 80,
+        xpDelta: 230,
+        perfect: true,
+        accuracy: 1,
+        tribulation: 9,
+        chapter: 1,
+        battle: battle({
+          foe: BOSS,
+          damage: 80,
+          hp: 64,
+          defeated: true,
+        }),
+        bossDefeated: true,
+      }),
+    );
+
+    expect(line).toBe(
+      '+230 XP · Hoàn hảo · đòn 80/64 · Hạ gục Hỗn Thế Ma Vương!',
+    );
+  });
+
+  it('formats a boss counterattack as a negative reward', () => {
+    const line = dictationGameRewardLine(
+      reward({
+        baseXp: 40,
+        xpDelta: -40,
+        accuracy: 0.4,
+        streak: 0,
+        battle: battle({
+          foe: BOSS,
+          turn: 'foe',
+          damage: 40,
+          hp: 64,
+          defeated: false,
+        }),
+      }),
+    );
+
+    expect(line).toBe('-40 XP · đòn 40/64 · Hỗn Thế Ma Vương phản đòn');
+  });
+
+  it('formats a minion fight without boss copy', () => {
+    expect(
+      dictationGameRewardLine(reward()),
+    ).toBe('+12 XP · đòn 12/40 · Tiểu Yêu Cà Phê còn sống');
+
+    expect(
+      dictationGameRewardLine(
+        reward({
+          xpDelta: 18,
+          battle: battle({ damage: 40, hp: 40, defeated: true }),
+        }),
+      ),
+    ).toBe('+18 XP · đòn 40/40 · Tiểu Yêu Cà Phê gục');
+  });
+
+  it('keeps a completed-journey reward line without a battle', () => {
+    expect(
+      dictationGameRewardLine(
+        reward({
+          xpDelta: 20,
+          battle: null,
+          tribulation: 81,
+          chapter: 9,
+        }),
+      ),
+    ).toBe('+20 XP');
+  });
+
+  it('adds a level-up marker', () => {
+    expect(
+      dictationGameRewardLine(reward({ xpDelta: 160, levelsGained: 1 })),
+    ).toContain('lên cấp!');
+  });
+});
+
+describe('dictation game foe labels', () => {
+  it('labels bosses and minions in Vietnamese', () => {
+    expect(dictationGameFoeKindLabel('boss')).toBe('Boss');
+    expect(dictationGameFoeKindLabel('minion')).toBe('Tiểu yêu');
+  });
+});

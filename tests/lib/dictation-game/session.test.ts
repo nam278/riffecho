@@ -1,0 +1,186 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  applyDictationGameCheck,
+  countDictationGameCheck,
+  createDefaultDictationGameProfile,
+  dictationGameCheckKey,
+  type DictationGameCheckedResult,
+  type DictationGameProfile,
+  type DictationGameReward,
+} from '@/lib/dictation-game';
+
+const NOW = Date.UTC(2026, 11, 9);
+
+function checkedResult(
+  overrides: Partial<DictationGameCheckedResult> = {},
+): DictationGameCheckedResult {
+  return {
+    correct: 4,
+    near: 0,
+    missing: 0,
+    wrong: 0,
+    total: 4,
+    extras: [],
+    ...overrides,
+  };
+}
+
+function profileWith(
+  overrides: Partial<DictationGameProfile> = {},
+): DictationGameProfile {
+  return { ...createDefaultDictationGameProfile(NOW), ...overrides };
+}
+
+describe('dictation game panel accumulator', () => {
+  it('keys a segment per video and keeps a stable no-video key', () => {
+    expect(dictationGameCheckKey('vid-a', 'seg_1')).toBe('vid-a|seg_1');
+    expect(dictationGameCheckKey('vid-b', 'seg_1')).not.toBe(
+      dictationGameCheckKey('vid-a', 'seg_1'),
+    );
+    expect(dictationGameCheckKey('vid-a', 'seg_2')).not.toBe(
+      dictationGameCheckKey('vid-a', 'seg_1'),
+    );
+    expect(dictationGameCheckKey(null, 'seg_1')).toBe('no-video|seg_1');
+    expect(dictationGameCheckKey(null, 'seg_1')).toBe(
+      dictationGameCheckKey(null, 'seg_1'),
+    );
+  });
+
+  it('applies the first check for a key and records it', () => {
+    const start = profileWith();
+    const key = dictationGameCheckKey('vid-a', 'seg_1');
+    const outcome = countDictationGameCheck(
+      start,
+      new Set(),
+      key,
+      checkedResult(),
+      { now: NOW + 5 },
+    );
+
+    expect(outcome.reward).not.toBeNull();
+    expect(outcome.profile.journey.tribulation).toBe(1);
+    expect(outcome.profile.totalSentences).toBe(1);
+    expect(outcome.profile.updatedAt).toBe(NOW + 5);
+    expect(outcome.counted.has(key)).toBe(true);
+  });
+
+  it('does not farm a retried segment in the same panel session', () => {
+    const key = dictationGameCheckKey('vid-a', 'seg_1');
+    const first = countDictationGameCheck(
+      profileWith(),
+      new Set(),
+      key,
+      checkedResult(),
+      { now: NOW },
+    );
+
+    const retry = countDictationGameCheck(
+      first.profile,
+      first.counted,
+      key,
+      checkedResult({ correct: 4, total: 4 }),
+      { now: NOW + 100 },
+    );
+
+    expect(retry.reward).toBeNull();
+    expect(retry.profile).toBe(first.profile);
+    expect(retry.counted).toBe(first.counted);
+  });
+
+  it('accumulates different segments and videos', () => {
+    let profile = profileWith();
+    let counted = new Set<string>();
+
+    const first = countDictationGameCheck(
+      profile,
+      counted,
+      dictationGameCheckKey('vid-a', 'seg_1'),
+      checkedResult(),
+      { now: NOW },
+    );
+    profile = first.profile;
+    counted = new Set(first.counted);
+
+    const second = countDictationGameCheck(
+      profile,
+      counted,
+      dictationGameCheckKey('vid-a', 'seg_2'),
+      checkedResult(),
+      { now: NOW + 10 },
+    );
+    profile = second.profile;
+    counted = new Set(second.counted);
+
+    // The same segment id on another video is a new sentence.
+    const third = countDictationGameCheck(
+      profile,
+      counted,
+      dictationGameCheckKey('vid-b', 'seg_1'),
+      checkedResult(),
+      { now: NOW + 20 },
+    );
+
+    expect(third.profile.journey.tribulation).toBe(3);
+    expect(third.profile.totalSentences).toBe(3);
+    expect(third.counted.size).toBe(3);
+  });
+
+  it('matches applyDictationGameCheck for a counted check', () => {
+    const start = profileWith({ level: 2, xp: 30, streak: 2 });
+    const key = dictationGameCheckKey('vid-a', 'seg_1');
+    const result = checkedResult({ near: 1, correct: 3 });
+
+    const accumulated = countDictationGameCheck(
+      start,
+      new Set(),
+      key,
+      result,
+      { now: NOW + 1 },
+    );
+    const direct = applyDictationGameCheck(start, result, { now: NOW + 1 });
+
+    expect(accumulated.profile).toEqual(direct.profile);
+    expect(accumulated.reward).toEqual(direct.reward);
+  });
+
+  it('reaches the chapter boss on the ninth distinct check', () => {
+    let profile = profileWith();
+    let counted = new Set<string>();
+    let lastReward: DictationGameReward | null = null;
+
+    for (let index = 0; index < 9; index += 1) {
+      const outcome = countDictationGameCheck(
+        profile,
+        counted,
+        dictationGameCheckKey('vid-a', `seg_${index}`),
+        checkedResult({ correct: 1, total: 1 }),
+        { now: NOW + index },
+      );
+      profile = outcome.profile;
+      counted = new Set(outcome.counted);
+      lastReward = outcome.reward;
+    }
+
+    expect(profile.journey.tribulation).toBe(9);
+    expect(lastReward?.battle?.foe.kind).toBe('boss');
+    expect(lastReward?.battle?.foe.name).toBe('Hỗn Thế Ma Vương');
+    expect(lastReward?.bossDefeated).toBe(true);
+    expect(lastReward?.tribulation).toBe(9);
+    expect(lastReward?.chapter).toBe(1);
+    expect(counted.size).toBe(9);
+  });
+
+  it('leaves the input set untouched', () => {
+    const counted = new Set<string>();
+    countDictationGameCheck(
+      profileWith(),
+      counted,
+      dictationGameCheckKey('vid-a', 'seg_1'),
+      checkedResult(),
+      { now: NOW },
+    );
+
+    expect(counted.size).toBe(0);
+  });
+});

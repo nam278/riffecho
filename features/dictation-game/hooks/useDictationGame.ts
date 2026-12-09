@@ -1,0 +1,201 @@
+/**
+ * Global Tây Du Ký game profile for the side panel (v1.32, issue #120).
+ *
+ * The hook owns three pieces of state that must never fight each other:
+ *
+ * - the stored profile (`game:dictation`) loaded once before any write, so a
+ *   slow read can never be clobbered by the default profile;
+ * - the panel-session counted set, keyed by video + segment, so retry/restart
+ *   never farm XP or tribulations;
+ * - a serialized write chain that persists the whole profile after each
+ *   counted check, so the last counted check always wins on disk.
+ *
+ * Checks that arrive while the profile is still loading are buffered and
+ * applied in order once the read resolves. The profile is global (not per
+ * video); switching videos or closing the panel only unmounts this hook.
+ * Turning the game off stops updates and hides the HUD but never deletes the
+ * profile. Catches around storage are deliberate: a failed read keeps the hook
+ * unloaded (no default write), and a failed write leaves the in-memory profile
+ * intact for the next check to persist again.
+ */
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+
+import type { DictationCheckedEvent } from '@/features/dictation/hooks/useDictation';
+import {
+  countDictationGameCheck,
+  createDefaultDictationGameProfile,
+  dictationGameCheckKey,
+  type DictationGameCheckedResult,
+  type DictationGameProfile,
+  type DictationGameReward,
+} from '@/lib/dictation-game';
+import { getRiffStorage } from '@/lib/storage';
+
+export type UseDictationGameInput = {
+  /** Mirrors `Settings.dictationGame`; false stops loading and updating. */
+  enabled: boolean;
+};
+
+export type DictationGameController = {
+  enabled: boolean;
+  /** Null until the first read resolves; the HUD stays hidden meanwhile. */
+  profile: DictationGameProfile | null;
+  /** Last counted reward in this panel session, for the HUD reward line. */
+  reward: DictationGameReward | null;
+  /** Pass to `useDictation({ onChecked })`; stable across renders. */
+  onChecked: (event: DictationCheckedEvent) => void;
+};
+
+type PendingCheck = {
+  key: string;
+  result: DictationGameCheckedResult;
+};
+
+export function useDictationGame({
+  enabled,
+}: UseDictationGameInput): DictationGameController {
+  const [profile, setProfile] = useState<DictationGameProfile | null>(null);
+  const [reward, setReward] = useState<DictationGameReward | null>(null);
+
+  const enabledRef = useRef(enabled);
+  enabledRef.current = enabled;
+  const profileRef = useRef<DictationGameProfile | null>(null);
+  const countedRef = useRef<ReadonlySet<string>>(new Set());
+  const pendingRef = useRef<PendingCheck[]>([]);
+  const pendingKeysRef = useRef<Set<string>>(new Set());
+  const loadedRef = useRef(false);
+  const loadingRef = useRef(false);
+  const mountedRef = useRef(true);
+  const writeChainRef = useRef<Promise<void>>(Promise.resolve());
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  /** Serialize whole-profile writes; a later check's profile always wins. */
+  const persist = useCallback((next: DictationGameProfile) => {
+    writeChainRef.current = writeChainRef.current
+      .then(() => getRiffStorage().putDictationGame(next))
+      .catch(() => {
+        // Best effort: the in-memory profile stays correct and the next
+        // counted check persists the whole profile again.
+      });
+  }, []);
+
+  /**
+   * Apply one checked sentence to the live refs. Returns null when the key
+   * was already counted in this panel session.
+   */
+  const applyCheck = useCallback(
+    (
+      key: string,
+      result: DictationGameCheckedResult,
+    ): DictationGameReward | null => {
+      const current = profileRef.current;
+      if (current === null) {
+        return null;
+      }
+      const outcome = countDictationGameCheck(
+        current,
+        countedRef.current,
+        key,
+        result,
+      );
+      if (outcome.reward === null) {
+        return null;
+      }
+      profileRef.current = outcome.profile;
+      countedRef.current = outcome.counted;
+      if (mountedRef.current) {
+        setProfile(outcome.profile);
+        setReward(outcome.reward);
+      }
+      return outcome.reward;
+    },
+    [],
+  );
+
+  // Load before any write. A failed read must not be replaced by a default
+  // write; the pending buffer is kept and the next enable/remount retries.
+  useEffect(() => {
+    if (!enabled || loadedRef.current || loadingRef.current) {
+      return;
+    }
+    loadingRef.current = true;
+
+    void (async () => {
+      try {
+        const stored = await getRiffStorage().getDictationGame();
+        loadedRef.current = true;
+        const base = stored ?? createDefaultDictationGameProfile();
+        profileRef.current = base;
+        if (mountedRef.current) {
+          setProfile(base);
+        }
+
+        const pending = pendingRef.current;
+        pendingRef.current = [];
+        pendingKeysRef.current = new Set();
+        if (!enabledRef.current) {
+          return;
+        }
+
+        let appliedCount = 0;
+        for (const check of pending) {
+          if (applyCheck(check.key, check.result) !== null) {
+            appliedCount += 1;
+          }
+        }
+        const next = profileRef.current;
+        if (appliedCount > 0 && next !== null) {
+          persist(next);
+        }
+      } catch {
+        // Keep profileRef null and buffer future checks; never write defaults.
+      } finally {
+        loadingRef.current = false;
+      }
+    })();
+  }, [applyCheck, enabled, persist]);
+
+  const onChecked = useCallback(
+    (event: DictationCheckedEvent): void => {
+      if (!enabledRef.current || event.alreadyCounted) {
+        return;
+      }
+      const result: DictationGameCheckedResult = {
+        correct: event.result.correct,
+        near: event.result.near,
+        missing: event.result.missing,
+        wrong: event.result.wrong,
+        total: event.result.total,
+        extras: event.result.extras,
+      };
+      const key = dictationGameCheckKey(event.videoId, event.segment.id);
+
+      // A check can land before the first read resolves; applying it against
+      // a default profile would clobber the stored journey, so buffer it.
+      if (!loadedRef.current || profileRef.current === null) {
+        if (!pendingKeysRef.current.has(key)) {
+          pendingKeysRef.current.add(key);
+          pendingRef.current.push({ key, result });
+        }
+        return;
+      }
+
+      if (applyCheck(key, result) !== null) {
+        const next = profileRef.current;
+        if (next !== null) {
+          persist(next);
+        }
+      }
+    },
+    [applyCheck, persist],
+  );
+
+  return { enabled, profile, reward, onChecked };
+}

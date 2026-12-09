@@ -11,6 +11,8 @@ import { useAiProviderPreference } from '@/features/ai/hooks/useAiProviderPrefer
 import { useBtwChat } from '@/features/ai/hooks/useBtwChat';
 import { useBtwPreference } from '@/features/ai/hooks/useBtwPreference';
 import { useDictation } from '@/features/dictation/hooks/useDictation';
+import { useDictationGame } from '@/features/dictation-game/hooks/useDictationGame';
+import { useDictationGamePreference } from '@/features/dictation-game/hooks/useDictationGamePreference';
 import { useLookupPreference } from '@/features/lookup/hooks/useLookupPreference';
 import { useTextLookup } from '@/features/lookup/hooks/useTextLookup';
 import { createPanelLookup } from '@/features/lookup/panel-lookup';
@@ -107,6 +109,11 @@ export function usePanelState() {
     }
   }, [view.videoId, view.status]);
 
+  const dictationGamePreference = useDictationGamePreference();
+  const dictationGame = useDictationGame({
+    enabled: dictationGamePreference.enabled,
+  });
+
   const dictation = useDictation({
     active: modeCapabilities.dictation,
     videoId: view.videoId,
@@ -116,6 +123,7 @@ export function usePanelState() {
     stopRiff: session.stopRiff,
     setVideoRate: session.setVideoRate,
     isAd: view.isAd,
+    onChecked: dictationGame.onChecked,
   });
 
   // Nghe chép hides every sentence until it is checked or revealed. Only that
@@ -336,6 +344,8 @@ export function usePanelState() {
     setSettingsOpen,
     view,
     dictation,
+    dictationGame,
+    dictationGamePreference,
     range,
     practiced,
     riffCount,

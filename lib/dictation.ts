@@ -619,6 +619,25 @@ export function checkDictationSegment(
 }
 
 /**
+ * Result to forward to a check listener, or null when the transition did not
+ * mark the sentence checked. Reveal, skip, retry, empty input and a locked
+ * revealed answer all leave a non-checked (or unchanged) entry, so they never
+ * reach a listener. The panel tracks per-session dedupe; this helper only
+ * answers "did this action check the sentence?".
+ */
+export function checkedDictationResult(
+  before: DictationSession,
+  after: DictationSession,
+  segmentId: string,
+): DictationResult | null {
+  if (after === before) {
+    return null;
+  }
+  const entry = after.entries[segmentId];
+  return entry?.status === 'checked' ? entry.result : null;
+}
+
+/**
  * Xem đáp án: mark the sentence revealed without counting it. The diff is
  * computed only from what the learner had typed, so an empty draft shows the
  * plain original answer instead of a fake all-missing result. A checked entry

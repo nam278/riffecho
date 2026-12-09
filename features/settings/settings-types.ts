@@ -43,6 +43,9 @@ export type SettingsSectionsProps = {
   onThemeStyleChange: (style: ThemeStyle) => void;
   autoScroll: boolean;
   onAutoScrollChange: (enabled: boolean) => void;
+  /** v1.32 Tây Du Ký game layer on the Nghe chép card. */
+  dictationGame: boolean;
+  onDictationGameChange: (enabled: boolean) => void;
   pageSubtitle: boolean;
   onPageSubtitleChange: (enabled: boolean) => void;
   pageSubtitleInVideo: boolean;

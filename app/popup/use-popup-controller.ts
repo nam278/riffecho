@@ -9,6 +9,7 @@ import { useLookupPreference } from '@/features/lookup/hooks/useLookupPreference
 import { useTextLookup } from '@/features/lookup/hooks/useTextLookup';
 import { usePageSubtitlePreference } from '@/features/page-subtitle/hooks/usePageSubtitlePreference';
 import { usePageSubtitleStylePreference } from '@/features/page-subtitle/hooks/usePageSubtitleStylePreference';
+import { useDictationGamePreference } from '@/features/dictation-game/hooks/useDictationGamePreference';
 import { useThemePreference } from '@/features/settings/hooks/useThemePreference';
 import { useSettingsTabs } from '@/features/settings/hooks/useSettingsTabs';
 import { popupTranslationSettings } from '@/features/settings/popup-settings-view';
@@ -50,6 +51,7 @@ export function usePopupController() {
   const pageSubtitle = usePageSubtitlePreference();
   const pageSubtitleStyle = usePageSubtitleStylePreference(true);
   const translation = useTranslationPreference();
+  const dictationGame = useDictationGamePreference();
   const translationReadiness = usePopupTranslationReadiness(
     translation,
     tabs.tab === 'translation',
@@ -229,6 +231,8 @@ export function usePopupController() {
     onThemeStyleChange: theme.setStyle,
     autoScroll: autoScroll.enabled,
     onAutoScrollChange: autoScroll.setEnabled,
+    dictationGame: dictationGame.enabled,
+    onDictationGameChange: dictationGame.setEnabled,
     pageSubtitle: pageSubtitle.enabled,
     onPageSubtitleChange: pageSubtitle.setEnabled,
     pageSubtitleInVideo: pageSubtitle.inVideo,

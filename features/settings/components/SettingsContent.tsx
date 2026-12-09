@@ -6,6 +6,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { TranslationBar } from '@/components/TranslationBar';
 import { AiSettingsSection } from '@/features/ai/components/AiSettingsSection';
 import { BtwPromptField } from '@/features/ai/components/BtwPromptField';
+import {
+  DICTATION_GAME_SETTINGS_HINT,
+  DICTATION_GAME_SETTINGS_LABEL,
+} from '@/features/dictation-game/copy';
 import { PageSubtitleSettings } from '@/features/page-subtitle/components/PageSubtitleSettings';
 import {
   isThemeMode,
@@ -32,9 +36,11 @@ export type SettingsContentProps = SettingsSectionsProps & {
 export function SettingsContent({
   autoScroll,
   btw,
+  dictationGame,
   lookup,
   onAutoScrollChange,
   onClearAiCache,
+  onDictationGameChange,
   onPageSubtitleChange,
   onPageSubtitleInVideoChange,
   onPageSubtitleStyleChange,
@@ -138,6 +144,15 @@ export function SettingsContent({
             hint="Ở Xem, danh sách tự cuộn theo câu đang phát."
             label="Tự cuộn transcript"
             onChange={onAutoScrollChange}
+          />
+
+          <Separator />
+
+          <PreferenceToggle
+            checked={dictationGame}
+            hint={DICTATION_GAME_SETTINGS_HINT}
+            label={DICTATION_GAME_SETTINGS_LABEL}
+            onChange={onDictationGameChange}
           />
 
           <Separator />

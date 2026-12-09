@@ -23,6 +23,7 @@ import {
 
 import {
   DEFAULT_DICTATION_RATE,
+  checkedDictationResult,
   checkDictationSegment,
   createDictationSession,
   dictationCheckedIds,
@@ -44,10 +45,24 @@ import {
   writeDictationSession,
   type DictationEntry,
   type DictationRate,
+  type DictationResult,
   type DictationSession,
   type DictationSummary,
 } from '@/lib/dictation';
 import type { Segment } from '@/lib/messages';
+
+/** One checked sentence forwarded to the optional `onChecked` listener. */
+export type DictationCheckedEvent = {
+  videoId: string | null;
+  segment: Segment;
+  result: DictationResult;
+  /**
+   * Advisory session dedupe: this video + segment already fired `onChecked`
+   * in this panel session (a retry, restart or re-check). Game consumers use
+   * it so one sentence can never farm rewards twice.
+   */
+  alreadyCounted: boolean;
+};
 
 export type DictationController = {
   /** Null until the video has a transcript and the mode has created a session. */
@@ -127,6 +142,13 @@ export type UseDictationInput = {
   setVideoRate: (rate: number) => void;
   /** True while an ad owns the player; auto-play retries when it clears. */
   isAd: boolean;
+  /**
+   * Optional listener after a check actually marks the sentence checked. It
+   * runs after the session write and the playback stop, so it can never change
+   * the dictation result, and it is absent by default (behaviour unchanged).
+   * Reveal, skip, retry, empty input and locked checks never fire it.
+   */
+  onChecked?: (event: DictationCheckedEvent) => void;
 };
 
 const NO_VIDEO_KEY = 'no-video';
@@ -151,6 +173,7 @@ export function useDictation(input: UseDictationInput): DictationController {
   const {
     active,
     isAd,
+    onChecked,
     playRangeOnce,
     preferredSegmentId,
     segments,
@@ -168,6 +191,11 @@ export function useDictation(input: UseDictationInput): DictationController {
   const queueRef = useRef<Promise<void>>(Promise.resolve());
   const activeRef = useRef(active);
   activeRef.current = active;
+  /** Latest listener without rebuilding `check` on every render. */
+  const onCheckedRef = useRef(onChecked);
+  onCheckedRef.current = onChecked;
+  /** Video + segment keys already reported to `onChecked` this session. */
+  const checkedKeysRef = useRef<Set<string>>(new Set());
   const lastVideoKeyRef = useRef(videoKey);
   const [, bump] = useReducer((version: number) => version + 1, 0);
   const [visibilityEpoch, setVisibilityEpoch] = useState(0);
@@ -451,11 +479,21 @@ export function useDictation(input: UseDictationInput): DictationController {
       // Empty/punctuation-only input is a no-op: do not mark it checked.
       return;
     }
+    const checked = checkedDictationResult(base, next, segment.id);
     writeSession(videoKey, next);
     // Checking ends the listening pass; the learner chooses when to replay.
     stopPlayback();
     autoPlayedRef.current = `${videoKey}|${segment.id}`;
-  }, [resolveCurrentTarget, stopPlayback, videoKey, writeSession]);
+    // The listener is observational only: it runs last so it cannot disturb
+    // the check, playback stop or auto-play bookkeeping above.
+    const listener = onCheckedRef.current;
+    if (checked !== null && listener !== undefined) {
+      const checkKey = `${videoKey}|${segment.id}`;
+      const alreadyCounted = checkedKeysRef.current.has(checkKey);
+      checkedKeysRef.current.add(checkKey);
+      listener({ videoId, segment, result: checked, alreadyCounted });
+    }
+  }, [resolveCurrentTarget, stopPlayback, videoId, videoKey, writeSession]);
 
   const reveal = useCallback(() => {
     const target = resolveCurrentTarget();
