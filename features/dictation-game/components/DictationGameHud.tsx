@@ -111,7 +111,7 @@ function DictationGameHudView({
   return (
     <div
       aria-label="Hành trình Tây Du Ký"
-      className="relative mb-1.5 h-[144px] shrink-0 overflow-hidden rounded-lg border-2 border-foreground bg-secondary/50 px-2 py-1 font-bold"
+      className="relative mb-1.5 h-[160px] shrink-0 overflow-hidden rounded-lg border-2 border-foreground bg-secondary/50 px-2 py-1 font-bold"
       role="group"
     >
       <p className="flex flex-wrap items-baseline gap-x-2 text-[10px] leading-tight">
