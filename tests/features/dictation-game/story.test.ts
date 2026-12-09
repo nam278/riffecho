@@ -108,7 +108,7 @@ describe('dictation game story banners', () => {
         id: 'boss-hon-the-ma-vuong',
         name: 'Hỗn Thế Ma Vương',
         title: 'Ma Vương Ngày Đầu Đi Làm',
-        taunt: 'Ngày đầu đi làm mà đòi làm khỉ đá? Nộp CV trước đã.',
+        taunt: 'Ngày đầu đi làm mà đòi làm khỉ đá? Nộp hồ sơ trước đã.',
       },
     });
     expect(DICTATION_GAME_BOSS_BANNER_MS).toBe(1200);
@@ -214,7 +214,7 @@ describe('dictation game banner timing', () => {
       id: 'boss-hon-the-ma-vuong',
       name: 'Hỗn Thế Ma Vương',
       title: 'Ma Vương Ngày Đầu Đi Làm',
-      taunt: 'Ngày đầu đi làm mà đòi làm khỉ đá? Nộp CV trước đã.',
+      taunt: 'Ngày đầu đi làm mà đòi làm khỉ đá? Nộp hồ sơ trước đã.',
     },
   };
 

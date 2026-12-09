@@ -18,7 +18,7 @@ const EXPECTED_TITLES = [
   'Kinh Để Mai',
   'Kinh Ham Vui',
   'Kinh Chuông Báo',
-  'Kinh Deadline',
+  'Kinh Hạn Chót',
   'Kinh Đồ Đa Năng',
   'Kinh Làm Màu',
   'Kinh Thầy Bán Khóa Học',
@@ -29,12 +29,41 @@ const ALL_CHAPTER_IDS = DICTATION_GAME_CHAPTER_SCRIPTURES.map(
   (scripture) => scripture.id,
 );
 
+/** English tool/business jargon banned from the self-written content. */
+const JARGON_TERMS = [
+  'deadline',
+  'email',
+  'app',
+  'wifi',
+  'laptop',
+  'sale',
+  'trailer',
+  'resort',
+  'content',
+  'caption',
+  'view',
+  'like',
+  'CV',
+  'KPI',
+  'OT',
+  'Guru',
+] as const;
+
+/** Unicode-aware word match, so Vietnamese letters never count as boundaries. */
+function hasJargonTerm(text: string, term: string): boolean {
+  const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(
+    `(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`,
+    'iu',
+  ).test(text);
+}
+
 describe('dictation game content inventory', () => {
   it('ships 81 ngộ lines, 9 chapter pages and 1 final page with clean validation', () => {
     expect(DICTATION_GAME_NGOS).toHaveLength(81);
     expect(DICTATION_GAME_CHAPTER_SCRIPTURES).toHaveLength(9);
     expect(DICTATION_GAME_FINAL_SCRIPTURE.id).toBe('final');
-    expect(DICTATION_GAME_NGO_MAX_LENGTH).toBe(180);
+    expect(DICTATION_GAME_NGO_MAX_LENGTH).toBe(110);
     expect(validateDictationGameContent()).toEqual([]);
   });
 
@@ -68,6 +97,12 @@ describe('dictation game content inventory', () => {
       );
     }
     expect(new Set(texts).size).toBe(texts.length);
+  });
+
+  it('keeps every ngộ line inside the 110-character HUD budget', () => {
+    for (const ngo of DICTATION_GAME_NGOS) {
+      expect(ngo.text.length).toBeLessThanOrEqual(110);
+    }
   });
 
   it('uses the spec chapter titles and keeps every page short', () => {
@@ -107,6 +142,22 @@ describe('dictation game content inventory', () => {
     expect(DICTATION_GAME_BANNED_TERMS.length).toBeGreaterThanOrEqual(6);
     for (const term of DICTATION_GAME_BANNED_TERMS) {
       expect(blob).not.toContain(term);
+    }
+  });
+
+  it('keeps English tool jargon out of every shipped page', () => {
+    const blob = [
+      ...DICTATION_GAME_NGOS.map((ngo) => ngo.text),
+      ...DICTATION_GAME_CHAPTER_SCRIPTURES.flatMap((scripture) => [
+        scripture.title,
+        scripture.text,
+      ]),
+      DICTATION_GAME_FINAL_SCRIPTURE.title,
+      DICTATION_GAME_FINAL_SCRIPTURE.text,
+    ].join('\n');
+
+    for (const term of JARGON_TERMS) {
+      expect(hasJargonTerm(blob, term), `jargon term "${term}"`).toBe(false);
     }
   });
 
