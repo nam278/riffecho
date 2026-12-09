@@ -1,0 +1,490 @@
+/**
+ * Hành trình drawer (v1.32, issue #124).
+ *
+ * The journey map from the game HUD: nine chapters in order with their boss,
+ * the current position, passed vs upcoming, and the four companion beats with
+ * their unlock state. It also hosts the Thỉnh Kinh summary at 81 and the
+ * Xoá hành trình confirmation.
+ *
+ * Full-height sheet on a narrow panel, centered dialog on a wide one, using
+ * the same `useNarrowPanel` split as Tàng Kinh Các. The library hand-off calls
+ * the panel's existing opener before closing, so only one modal surface is
+ * ever active. Base UI supplies the focus trap, Escape handling and focus
+ * return; the golden Thỉnh Kinh wash is static under reduced motion.
+ */
+
+import { BookOpenText, Lock, X } from 'lucide-react';
+import { type ElementType } from 'react';
+import { toast } from 'sonner';
+
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from '@/components/ui/alert-dialog';
+import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import {
+  Drawer,
+  DrawerClose,
+  DrawerContent,
+  DrawerDescription,
+  DrawerTitle,
+} from '@/components/ui/drawer';
+import { useNarrowPanel } from '@/features/ai/hooks/useNarrowPanel';
+import { cn } from '@/lib/utils';
+import type { DictationGameProfile } from '@/lib/dictation-game';
+
+import { dictationGamePortraitKeyForEntityId } from '../art';
+import {
+  DICTATION_GAME_COMPANION_FROM_START_LABEL,
+  DICTATION_GAME_JOURNEY_CLOSE_LABEL,
+  DICTATION_GAME_JOURNEY_COMPANIONS_HINT,
+  DICTATION_GAME_JOURNEY_COMPANIONS_LABEL,
+  DICTATION_GAME_JOURNEY_COMPANION_JOINED,
+  DICTATION_GAME_JOURNEY_DESCRIPTION,
+  DICTATION_GAME_JOURNEY_LIBRARY_OPEN,
+  DICTATION_GAME_JOURNEY_MAP_LABEL,
+  DICTATION_GAME_JOURNEY_NGOS_LABEL,
+  DICTATION_GAME_JOURNEY_PAGE_HELD,
+  DICTATION_GAME_JOURNEY_STATS_LABEL,
+  DICTATION_GAME_JOURNEY_TITLE,
+  DICTATION_GAME_RESET_ACTION,
+  DICTATION_GAME_RESET_CANCEL,
+  DICTATION_GAME_RESET_CONFIRM,
+  DICTATION_GAME_RESET_DESCRIPTION,
+  DICTATION_GAME_RESET_TITLE,
+  DICTATION_GAME_RESET_TOAST,
+  dictationGameJourneyNgoLabel,
+  dictationGamePrestigeStartedLine,
+} from '../copy';
+import {
+  dictationGameJourneyView,
+  dictationGamePrestigeView,
+  type DictationGameJourneyChapterView,
+  type DictationGameJourneyCompanionView,
+} from '../journey';
+import { DictationGamePortrait } from './DictationGamePortrait';
+import { PrestigeCard } from './PrestigeCard';
+
+type JourneyDrawerProps = {
+  open: boolean;
+  /** Null until the game profile loads; the drawer stays unmounted. */
+  profile: DictationGameProfile | null;
+  onOpenChange: (open: boolean) => void;
+  /** The panel's existing Tàng Kinh Các opener; never a forked library. */
+  onOpenLibrary: () => void;
+  /** Returns false when the journey is not at 81. */
+  onPrestige: () => boolean;
+  onReset: () => void;
+};
+
+const STATUS_ROW_CLASS = {
+  cleared: 'border-foreground bg-card',
+  survived: 'border-primary/70 bg-primary/5',
+  current:
+    'border-primary bg-secondary/50 shadow-[2px_2px_0_var(--primary)]',
+  upcoming: 'border-dashed border-foreground/30 bg-card/60',
+} as const;
+
+/**
+ * "Đi cùng từ đầu" for Đường Tăng, "Đã gia nhập" for the other unlocked
+ * companions, and the join hint while still locked.
+ */
+function companionStateLabel(
+  companion: DictationGameJourneyCompanionView,
+): string {
+  if (!companion.unlocked) {
+    return companion.joinLabel;
+  }
+  return companion.joinsAfterChapter <= 0
+    ? DICTATION_GAME_COMPANION_FROM_START_LABEL
+    : DICTATION_GAME_JOURNEY_COMPANION_JOINED;
+}
+
+export function JourneyDrawer({
+  open,
+  profile,
+  onOpenChange,
+  onOpenLibrary,
+  onPrestige,
+  onReset,
+}: JourneyDrawerProps) {
+  const narrow = useNarrowPanel();
+
+  if (profile === null) {
+    return null;
+  }
+
+  const view = dictationGameJourneyView(profile);
+  const prestige = dictationGamePrestigeView(profile);
+
+  const handleOpenLibrary = () => {
+    onOpenChange(false);
+    onOpenLibrary();
+  };
+
+  const handlePrestige = () => {
+    if (!prestige.eligible) {
+      return;
+    }
+    if (onPrestige()) {
+      onOpenChange(false);
+      toast.success(dictationGamePrestigeStartedLine(prestige.nextRun));
+    }
+  };
+
+  const handleReset = () => {
+    onReset();
+    onOpenChange(false);
+    toast.success(DICTATION_GAME_RESET_TOAST);
+  };
+
+  const renderHeader = (Title: ElementType, Description: ElementType) => (
+    <div className="flex flex-col gap-1 pr-8">
+      <span className="inline-flex w-fit -rotate-2 items-center rounded-sm border-2 border-primary px-1.5 py-0.5 text-[8px] font-black tracking-[0.1em] text-primary uppercase">
+        Tây Du Ký
+      </span>
+      <Title className="comic-title text-2xl leading-none">
+        {DICTATION_GAME_JOURNEY_TITLE}
+      </Title>
+      <Description className="text-xs font-bold text-muted-foreground">
+        {view.progressLabel} · {view.runLabel} · Cấp {view.level}
+      </Description>
+    </div>
+  );
+
+  const content = (
+    <div className="flex flex-col gap-2">
+      <section
+        aria-label={DICTATION_GAME_JOURNEY_STATS_LABEL}
+        className="grid grid-cols-4 gap-1 rounded-md border-2 border-foreground/20 bg-secondary/30 px-1.5 py-1"
+      >
+        <Stat label="Cấp" value={String(view.level)} />
+        <Stat
+          label="XP"
+          value={
+            view.maxLevel ? 'Tối đa' : `${view.xp}/${view.xpToNextLevel}`
+          }
+        />
+        <Stat label="Chuỗi" value={String(view.streak)} />
+        <Stat label="Ngộ" value={`${view.ngosOpened}/${view.totalNgos}`} />
+      </section>
+
+      <ol
+        aria-label={DICTATION_GAME_JOURNEY_MAP_LABEL}
+        className="flex flex-col gap-1.5"
+      >
+        {view.chapters.map((chapter) => (
+          <JourneyChapterRow chapter={chapter} key={chapter.number} />
+        ))}
+      </ol>
+
+      {view.recentNgos.length > 0 ? (
+        <section
+          aria-label={DICTATION_GAME_JOURNEY_NGOS_LABEL}
+          className="flex flex-col gap-1"
+        >
+          <div className="flex items-baseline justify-between gap-2">
+            <h4 className="text-[10px] font-black tracking-[0.08em] uppercase">
+              {DICTATION_GAME_JOURNEY_NGOS_LABEL}
+            </h4>
+            <p className="text-[9px] font-black text-muted-foreground">
+              {view.ngosOpened}/{view.totalNgos}
+            </p>
+          </div>
+          <ul className="flex flex-col gap-1">
+            {view.recentNgos.map((ngo) => (
+              <li
+                className="rounded-md border-2 border-foreground/20 bg-card px-2 py-1"
+                key={ngo.id}
+              >
+                <p className="text-[8px] font-black tracking-[0.08em] text-muted-foreground uppercase">
+                  {dictationGameJourneyNgoLabel(ngo.tribulation)}
+                </p>
+                <p className="text-[10px] leading-snug font-bold" lang="vi">
+                  {ngo.text}
+                </p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      <section
+        aria-label={DICTATION_GAME_JOURNEY_COMPANIONS_LABEL}
+        className="flex flex-col gap-1"
+      >
+        <div className="flex items-baseline justify-between gap-2">
+          <h4 className="text-[10px] font-black tracking-[0.08em] uppercase">
+            {DICTATION_GAME_JOURNEY_COMPANIONS_LABEL}
+          </h4>
+          <p className="text-[9px] font-black text-muted-foreground">
+            {view.companions.filter((companion) => companion.unlocked).length}/
+            {view.companions.length}
+          </p>
+        </div>
+        <p className="text-[9px] leading-snug font-bold text-muted-foreground">
+          {DICTATION_GAME_JOURNEY_COMPANIONS_HINT}
+        </p>
+        <ul className="grid grid-cols-2 gap-1.5">
+          {view.companions.map((companion) => (
+            <CompanionCard companion={companion} key={companion.id} />
+          ))}
+        </ul>
+      </section>
+
+      {prestige.eligible ? (
+        <PrestigeCard
+          onPrestige={handlePrestige}
+          prestige={prestige}
+        />
+      ) : null}
+    </div>
+  );
+
+  const footer = (
+    <div className="mt-auto flex shrink-0 flex-col gap-1.5 border-t-2 border-foreground/10 pt-2">
+      <Button
+        className="w-full"
+        onClick={handleOpenLibrary}
+        size="sm"
+        type="button"
+        variant="outline"
+      >
+        <BookOpenText aria-hidden="true" />
+        {DICTATION_GAME_JOURNEY_LIBRARY_OPEN}
+      </Button>
+
+      <AlertDialog>
+        <AlertDialogTrigger
+          render={
+            <Button
+              className="w-full text-destructive"
+              size="sm"
+              type="button"
+              variant="ghost"
+            />
+          }
+        >
+          {DICTATION_GAME_RESET_ACTION}
+        </AlertDialogTrigger>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{DICTATION_GAME_RESET_TITLE}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {DICTATION_GAME_RESET_DESCRIPTION}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>
+              {DICTATION_GAME_RESET_CANCEL}
+            </AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground"
+              onClick={handleReset}
+            >
+              {DICTATION_GAME_RESET_CONFIRM}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+
+  if (narrow) {
+    return (
+      <Drawer onOpenChange={onOpenChange} open={open} showSwipeHandle>
+        <DrawerContent className="h-[92dvh] max-h-[92dvh] border-2 border-foreground bg-card text-card-foreground">
+          <DrawerClose
+            render={
+              <Button
+                aria-label={DICTATION_GAME_JOURNEY_CLOSE_LABEL}
+                className="absolute top-2 right-2 z-10"
+                size="icon-sm"
+                type="button"
+                variant="ghost"
+              />
+            }
+          >
+            <X aria-hidden="true" />
+          </DrawerClose>
+          <div className="flex min-h-0 flex-1 flex-col gap-2 px-3 pt-3 pb-3">
+            {renderHeader(DrawerTitle, DrawerDescription)}
+            <div className="min-h-0 flex-1 overflow-y-auto pr-0.5">
+              {content}
+            </div>
+            {footer}
+          </div>
+        </DrawerContent>
+      </Drawer>
+    );
+  }
+
+  return (
+    <Dialog onOpenChange={onOpenChange} open={open}>
+      <DialogContent className="grid h-[85dvh] max-h-[640px] grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto] gap-2 overflow-hidden border-2 border-foreground bg-card text-card-foreground shadow-[6px_6px_0_var(--foreground)] sm:max-w-lg">
+        {renderHeader(DialogTitle, DialogDescription)}
+        <div className="min-h-0 overflow-y-auto pr-0.5">{content}</div>
+        {footer}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function Stat({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex min-w-0 flex-col items-center text-center">
+      <span className="text-[8px] font-black tracking-[0.08em] text-muted-foreground uppercase">
+        {label}
+      </span>
+      <span className="w-full truncate text-[10px] leading-tight font-black tabular-nums">
+        {value}
+      </span>
+    </div>
+  );
+}
+
+function JourneyChapterRow({
+  chapter,
+}: {
+  chapter: DictationGameJourneyChapterView;
+}) {
+  return (
+    <li
+      aria-current={chapter.status === 'current' ? 'step' : undefined}
+      className={cn(
+        'rounded-md border-2 px-2 py-1.5',
+        STATUS_ROW_CLASS[chapter.status],
+      )}
+    >
+      <div className="flex items-center gap-1.5">
+        <span className="grid size-6 shrink-0 place-items-center rounded-full border-2 border-foreground bg-background text-[10px] font-black">
+          {chapter.number}
+        </span>
+        <p
+          className={cn(
+            'min-w-0 flex-1 truncate text-[11px] leading-tight font-black',
+            chapter.status === 'upcoming' && 'text-muted-foreground',
+          )}
+        >
+          Chặng {chapter.number} · {chapter.name}
+        </p>
+        {chapter.scriptureOpened ? (
+          <BookOpenText
+            aria-label={DICTATION_GAME_JOURNEY_PAGE_HELD}
+            className="size-3.5 shrink-0 text-primary"
+            role="img"
+          />
+        ) : null}
+        <span className="shrink-0 text-[9px] font-black text-muted-foreground tabular-nums">
+          {chapter.completedTribulations}/{chapter.totalTribulations}
+        </span>
+      </div>
+
+      <p className="mt-0.5 text-[9px] leading-snug font-bold text-muted-foreground">
+        {chapter.theme}
+      </p>
+
+      <div className="mt-1 flex items-center gap-1.5">
+        <span
+          aria-hidden="true"
+          className={cn(
+            'size-7 shrink-0 overflow-hidden rounded-full border-2 border-foreground/50 bg-background',
+            chapter.status === 'upcoming' && 'opacity-50 grayscale',
+          )}
+        >
+          <DictationGamePortrait
+            portraitKey={dictationGamePortraitKeyForEntityId(chapter.boss.id)}
+          />
+        </span>
+        <div className="min-w-0">
+          <p className="truncate text-[10px] leading-tight font-black">
+            {chapter.boss.name}
+          </p>
+          <p className="truncate text-[9px] leading-tight text-muted-foreground">
+            {chapter.boss.title}
+          </p>
+        </div>
+      </div>
+
+      <p
+        className={cn(
+          'mt-1 text-[10px] leading-snug font-bold',
+          chapter.status === 'current' && 'text-primary',
+        )}
+      >
+        {chapter.statusLabel}
+      </p>
+
+      {chapter.scriptureOpened && chapter.status !== 'cleared' ? (
+        <p className="text-[9px] leading-snug font-bold text-primary">
+          {DICTATION_GAME_JOURNEY_PAGE_HELD}
+        </p>
+      ) : null}
+
+      {chapter.companion !== null ? (
+        <p className="text-[9px] leading-snug font-bold text-muted-foreground">
+          {chapter.companion.name} · {companionStateLabel(chapter.companion)}
+        </p>
+      ) : null}
+    </li>
+  );
+}
+
+function CompanionCard({
+  companion,
+}: {
+  companion: DictationGameJourneyCompanionView;
+}) {
+  return (
+    <li
+      className={cn(
+        'rounded-md border-2 px-1.5 py-1.5',
+        companion.unlocked
+          ? 'border-foreground bg-card'
+          : 'border-dashed border-foreground/30 bg-card/50 text-muted-foreground',
+      )}
+    >
+      <div className="flex items-center gap-1.5">
+        <span
+          aria-hidden="true"
+          className={cn(
+            'size-8 shrink-0 overflow-hidden rounded-full border-2 border-foreground/50 bg-background',
+            !companion.unlocked && 'opacity-40 grayscale',
+          )}
+        >
+          <DictationGamePortrait
+            portraitKey={dictationGamePortraitKeyForEntityId(companion.id)}
+          />
+        </span>
+        <div className="min-w-0">
+          <p className="truncate text-[10px] leading-tight font-black">
+            {companion.name}
+          </p>
+          <p className="truncate text-[9px] leading-tight">
+            {companion.title}
+          </p>
+        </div>
+        {!companion.unlocked ? (
+          <Lock aria-hidden="true" className="ml-auto size-3 shrink-0" />
+        ) : null}
+      </div>
+      <p className="mt-1 text-[9px] leading-snug font-bold">
+        {companionStateLabel(companion)}
+      </p>
+      <p className="text-[9px] leading-snug">{companion.beat}</p>
+    </li>
+  );
+}

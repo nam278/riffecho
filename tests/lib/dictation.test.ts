@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   DICTATION_RATES,
   MAX_DICTATION_SESSIONS,
+  checkedDictationResult,
   checkDictation,
   checkDictationSegment,
   createDictationSession,
@@ -393,6 +394,164 @@ describe('dictation checking', () => {
     // Missing/wrong words keep their surrounding separators too.
     expect(render('well-known', 'well')).toBe('well-known');
     expect(render('Hello,world', 'goodbye world')).toBe('Hello,world');
+  });
+});
+
+describe('dictation check seam', () => {
+  it('reports the result only for a check that marks the sentence checked', () => {
+    const before = createDictationSession(SEGMENTS, 'seg_0');
+    const after = checkDictationSegment(
+      before,
+      'seg_0',
+      SEGMENTS[0]!.text,
+      'Hello there.',
+    );
+    const result = checkedDictationResult(before, after, 'seg_0');
+
+    expect(result).not.toBeNull();
+    expect(result?.correct).toBe(2);
+    expect(result?.total).toBe(2);
+  });
+
+  it('returns null when the session did not change', () => {
+    const session = createDictationSession(SEGMENTS, 'seg_0');
+
+    expect(checkedDictationResult(session, session, 'seg_0')).toBeNull();
+  });
+
+  it('returns null for empty input, reveal and skip', () => {
+    const session = createDictationSession(SEGMENTS, 'seg_0');
+
+    const empty = checkDictationSegment(
+      session,
+      'seg_0',
+      SEGMENTS[0]!.text,
+      '   ',
+    );
+    expect(empty).toBe(session);
+    expect(checkedDictationResult(session, empty, 'seg_0')).toBeNull();
+
+    const revealed = revealDictationSegment(
+      session,
+      'seg_0',
+      SEGMENTS[0]!.text,
+      '',
+    );
+    expect(checkedDictationResult(session, revealed, 'seg_0')).toBeNull();
+
+    const skipped = skipDictationSegment(session, SEGMENTS);
+    expect(checkedDictationResult(session, skipped, 'seg_0')).toBeNull();
+  });
+
+  it('returns null for a retry and reports the next real check', () => {
+    const session = createDictationSession(SEGMENTS, 'seg_0');
+    const checked = checkDictationSegment(
+      session,
+      'seg_0',
+      SEGMENTS[0]!.text,
+      'Hello there.',
+    );
+    const retried = retryDictationSegment(checked, 'seg_0');
+
+    expect(checkedDictationResult(checked, retried, 'seg_0')).toBeNull();
+
+    const rechecked = checkDictationSegment(
+      retried,
+      'seg_0',
+      SEGMENTS[0]!.text,
+      'Hello there.',
+    );
+    expect(
+      checkedDictationResult(retried, rechecked, 'seg_0'),
+    ).not.toBeNull();
+  });
+
+  it('reports the RIFFECHO! bypass as a normal perfect result', () => {
+    const before = createDictationSession(SEGMENTS, 'seg_0');
+    const after = checkDictationSegment(
+      before,
+      'seg_0',
+      SEGMENTS[0]!.text,
+      'RIFFECHO!',
+    );
+    const result = checkedDictationResult(before, after, 'seg_0');
+
+    expect(result).not.toBeNull();
+    expect(result?.correct).toBe(result?.total);
+    expect(result?.near).toBe(0);
+    expect(result?.extras).toEqual([]);
+  });
+});
+
+describe('dictation bypass', () => {
+  it('checks the sentence as perfect when the bypass phrase is typed', () => {
+    const session = checkDictationSegment(
+      createDictationSession(SEGMENTS, null),
+      'seg_0',
+      SEGMENTS[0]!.text,
+      'RIFFECHO!',
+    );
+    const entry = dictationEntry(session, 'seg_0');
+
+    expect(entry?.status).toBe('checked');
+    if (entry?.status !== 'checked') {
+      throw new Error('expected a checked entry');
+    }
+    expect(entry.result.correct).toBe(entry.result.total);
+    expect(entry.result.missing).toBe(0);
+    expect(entry.result.wrong).toBe(0);
+    expect(entry.result.near).toBe(0);
+    expect(entry.result.extras).toEqual([]);
+    expect(dictationSummary(session, SEGMENTS)).toMatchObject({
+      attempted: 1,
+      correct: 2,
+      words: 2,
+    });
+  });
+
+  it('is case-insensitive and ignores surrounding whitespace', () => {
+    const session = checkDictationSegment(
+      createDictationSession(SEGMENTS, null),
+      'seg_0',
+      SEGMENTS[0]!.text,
+      '  riffecho!  ',
+    );
+
+    expect(dictationEntry(session, 'seg_0')?.status).toBe('checked');
+  });
+
+  it('only bypasses the exact phrase', () => {
+    for (const typed of ['RIFFECHO', 'RIFFECHO!!', 'RIFF ECHO!']) {
+      const session = checkDictationSegment(
+        createDictationSession(SEGMENTS, null),
+        'seg_0',
+        SEGMENTS[0]!.text,
+        typed,
+      );
+      const entry = dictationEntry(session, 'seg_0');
+
+      expect(entry?.status).toBe('checked');
+      if (entry?.status === 'checked') {
+        expect(entry.result.correct).toBeLessThan(entry.result.total);
+      }
+    }
+  });
+
+  it('never replaces a revealed answer', () => {
+    const revealed = revealDictationSegment(
+      createDictationSession(SEGMENTS, null),
+      'seg_0',
+      SEGMENTS[0]!.text,
+      '',
+    );
+    const next = checkDictationSegment(
+      revealed,
+      'seg_0',
+      SEGMENTS[0]!.text,
+      'RIFFECHO!',
+    );
+
+    expect(next).toBe(revealed);
   });
 });
 
@@ -801,13 +960,16 @@ describe('dictation session edge tolerance', () => {
     expect(dictationEntry(retried, 'seg_0')).toBeNull();
   });
 
-  it('gives a restarted (fresh) session the tolerance back on', () => {
+  it('seeds new sessions from the global tolerance preference', () => {
     const off = setDictationIgnoreEdgeExtras(
       createDictationSession(SEGMENTS, 'seg_0'),
       false,
     );
     expect(off.ignoreEdgeExtras).toBe(false);
     expect(createDictationSession(SEGMENTS, null).ignoreEdgeExtras).toBe(true);
+    expect(
+      createDictationSession(SEGMENTS, null, false).ignoreEdgeExtras,
+    ).toBe(false);
   });
 });
 

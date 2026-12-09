@@ -1,5 +1,7 @@
 import { GuidedDrillCard } from '@/features/drill/components/GuidedDrillCard';
 import { DictationCard } from '@/features/dictation/components/DictationCard';
+import { DictationGameHud } from '@/features/dictation-game/components/DictationGameHud';
+import { dictationGameHud } from '@/features/dictation-game/rules';
 
 import type { PanelController } from '../use-panel-controller';
 
@@ -15,6 +17,7 @@ export function PanelFooter({ panel }: PanelFooterProps) {
     canRecord,
     controlsDisabled,
     dictation,
+    dictationGame,
     disabledReason,
     drill,
     handleNext,
@@ -31,10 +34,12 @@ export function PanelFooter({ panel }: PanelFooterProps) {
     modeCapabilities,
     nextRiffId,
     onRecordInSidePanel,
+    openScriptureLibrary,
     range,
     ratingDisabled,
     recorder,
     session,
+    setJourneyOpen,
     translation,
     view,
   } = panel;
@@ -54,6 +59,19 @@ export function PanelFooter({ panel }: PanelFooterProps) {
         aria-label="Nghe chép câu này"
         className="shrink-0 border-t-2 border-foreground bg-card/95 px-3 pt-2 pb-[max(0.6rem,env(safe-area-inset-bottom))]"
       >
+        {/* Tây Du Ký text HUD + battle stage (#120/#121). Fixed height:
+            attacks and story banners never move the pinned input card. */}
+        {dictationGame.enabled && dictationGame.profile !== null ? (
+          <DictationGameHud
+            hud={dictationGameHud(
+              dictationGame.profile,
+              dictation.exposed ? 0 : dictation.wordCount,
+            )}
+            onOpenJourney={() => setJourneyOpen(true)}
+            onOpenLibrary={openScriptureLibrary}
+            reward={dictationGame.reward}
+          />
+        ) : null}
         <div className="max-h-[60vh] overflow-y-auto overscroll-contain px-1 pb-1">
           <DictationCard
             canNext={dictation.canNext}
@@ -63,10 +81,8 @@ export function PanelFooter({ panel }: PanelFooterProps) {
             draft={dictation.draft}
             endMs={currentSegment.endMs}
             entry={dictation.entry}
-            ignoreEdgeExtras={dictation.ignoreEdgeExtras}
             onCheck={dictation.check}
             onDraftChange={dictation.updateDraft}
-            onIgnoreEdgeExtrasChange={dictation.setIgnoreEdgeExtras}
             onNext={dictation.next}
             onPlay={dictation.play}
             onPrevious={dictation.previous}

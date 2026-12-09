@@ -1,0 +1,192 @@
+/**
+ * Tây Du Ký HUD above the pinned Nghe chép card (v1.32, issues #120/#121).
+ *
+ * A compact text strip plus the turn-based battle stage: player left, foe
+ * right, VS in the middle. Every name, HP, chapter and reward is real text;
+ * only the portraits, stamps, banners and effects are aria-hidden. The reward
+ * line is the sole live region. The stage is fixed-height, so attacks and
+ * story banners never push the dictation input card.
+ */
+
+import { BookOpenText } from 'lucide-react';
+
+import { Button } from '@/components/ui/button';
+import {
+  companionsUnlockedAt,
+  type DictationGameCompanion,
+  type DictationGameReward,
+} from '@/lib/dictation-game';
+
+import { dictationGamePortraitKeyForEntityId } from '../art';
+import {
+  DICTATION_GAME_JOURNEY_OPEN,
+  DICTATION_GAME_LIBRARY_TITLE,
+  dictationGameNgoLine,
+  dictationGameRewardLine,
+} from '../copy';
+import {
+  useDictationGameBanners,
+  type DictationGameBannerController,
+} from '../hooks/useDictationGameBanners';
+import {
+  useDictationGameStage,
+  type DictationGameStageController,
+} from '../hooks/useDictationGameStage';
+import type { DictationGameHudFoe, DictationGameHudModel } from '../rules';
+import { DictationGamePortrait } from './DictationGamePortrait';
+import { DictationGameStage } from './DictationGameStage';
+
+type DictationGameHudProps = {
+  hud: DictationGameHudModel;
+  /** Last counted reward in this panel session; null before the first check. */
+  reward: DictationGameReward | null;
+  /** Opens the read-only Tàng Kinh Các library from the book icon. */
+  onOpenLibrary: () => void;
+  /** Opens the Hành trình drawer from the map button. */
+  onOpenJourney: () => void;
+};
+
+export function DictationGameHud({
+  hud,
+  reward,
+  onOpenLibrary,
+  onOpenJourney,
+}: DictationGameHudProps) {
+  const stage = useDictationGameStage(reward);
+  const banner = useDictationGameBanners(hud);
+
+  // While the strike plays, the stage holds the encounter that was just
+  // resolved; afterwards it returns to the foe the next check will face.
+  const battle = stage.battleVisible ? (reward?.battle ?? null) : null;
+  const foe: DictationGameHudFoe | null =
+    battle !== null
+      ? {
+          id: battle.foe.id,
+          kind: battle.foe.kind,
+          name: battle.foe.name,
+          hp: battle.hp,
+        }
+      : hud.foe;
+
+  return (
+    <DictationGameHudView
+      banner={banner}
+      companions={companionsUnlockedAt(hud.tribulation)}
+      foe={foe}
+      hud={hud}
+      onOpenJourney={onOpenJourney}
+      onOpenLibrary={onOpenLibrary}
+      ngoLine={dictationGameNgoLine(reward)}
+      rewardLine={reward !== null ? dictationGameRewardLine(reward) : null}
+      stage={stage}
+    />
+  );
+}
+
+type DictationGameHudViewProps = {
+  hud: DictationGameHudModel;
+  rewardLine: string | null;
+  /** New ngộ line under the reward; null on re-checks and old lines. */
+  ngoLine: string | null;
+  stage: DictationGameStageController;
+  banner: DictationGameBannerController;
+  foe: DictationGameHudFoe | null;
+  companions: readonly DictationGameCompanion[];
+  onOpenLibrary: () => void;
+  onOpenJourney: () => void;
+};
+
+/** Presentational body, split from the hooks so the wiring stays readable. */
+function DictationGameHudView({
+  hud,
+  rewardLine,
+  ngoLine,
+  stage,
+  banner,
+  foe,
+  companions,
+  onOpenLibrary,
+  onOpenJourney,
+}: DictationGameHudViewProps) {
+  return (
+    <div
+      aria-label="Hành trình Tây Du Ký"
+      className="relative mb-1.5 h-[126px] shrink-0 overflow-hidden rounded-lg border-2 border-foreground bg-secondary/50 px-2 py-1 font-bold"
+      role="group"
+    >
+      <p className="flex flex-wrap items-baseline gap-x-2 pr-8 text-[10px] leading-tight">
+        <span className="font-black">Tề Thiên · Cấp {hud.level}</span>
+        <span className="text-muted-foreground">
+          {hud.maxLevel ? 'XP tối đa' : `${hud.xp}/${hud.xpToNextLevel} XP`}
+        </span>
+        <span>Chuỗi {hud.streak}</span>
+      </p>
+
+      <Button
+        aria-label={DICTATION_GAME_LIBRARY_TITLE}
+        className="absolute top-0.5 right-0.5 size-8 rounded-md bg-card after:absolute after:-inset-1.5 after:content-['']"
+        onClick={onOpenLibrary}
+        size="icon"
+        title={DICTATION_GAME_LIBRARY_TITLE}
+        type="button"
+        variant="outline"
+      >
+        <BookOpenText aria-hidden="true" />
+      </Button>
+
+      <div className="flex items-center gap-1 pr-9 text-[10px] leading-tight">
+        <p className="min-w-0 truncate">
+          Chặng {hud.chapterNumber} · {hud.chapterName} · Kiếp nạn{' '}
+          {hud.tribulation}/{hud.totalTribulations}
+        </p>
+        <Button
+          aria-label={DICTATION_GAME_JOURNEY_OPEN}
+          className="relative h-4 shrink-0 rounded-sm border-2 px-1.5 text-[8px] leading-none font-black after:absolute after:-inset-y-1 after:content-['']"
+          onClick={onOpenJourney}
+          size="xs"
+          title={DICTATION_GAME_JOURNEY_OPEN}
+          type="button"
+          variant="outline"
+        >
+          {DICTATION_GAME_JOURNEY_OPEN}
+        </Button>
+        <div aria-hidden="true" className="ml-auto flex shrink-0 -space-x-1">
+          {companions.map((companion) => (
+            <span
+              className="h-3.5 w-3.5 overflow-hidden rounded-full border border-foreground bg-background"
+              data-companion={companion.id}
+              key={companion.id}
+            >
+              <DictationGamePortrait
+                portraitKey={dictationGamePortraitKeyForEntityId(companion.id)}
+              />
+            </span>
+          ))}
+        </div>
+      </div>
+
+      <DictationGameStage
+        banner={banner.banner}
+        bannerSeq={banner.seq}
+        beat={stage.beat}
+        complete={hud.complete}
+        foe={foe}
+        seq={stage.seq}
+      />
+
+      <p aria-live="polite" className="text-[10px] leading-tight">
+        <span className={ngoLine !== null ? 'line-clamp-1' : 'line-clamp-2'}>
+          {rewardLine}
+        </span>
+        {ngoLine !== null ? (
+          <span
+            className="line-clamp-1 text-muted-foreground"
+            title={ngoLine}
+          >
+            {ngoLine}
+          </span>
+        ) : null}
+      </p>
+    </div>
+  );
+}

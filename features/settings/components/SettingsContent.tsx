@@ -1,4 +1,7 @@
+import { BookOpenText, ChevronRight } from 'lucide-react';
+
 import { PreferenceToggle } from '@/components/PreferenceToggle';
+import { Button } from '@/components/ui/button';
 import { Toggle } from '@/components/ui/toggle';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { Separator } from '@/components/ui/separator';
@@ -6,6 +9,12 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { TranslationBar } from '@/components/TranslationBar';
 import { AiSettingsSection } from '@/features/ai/components/AiSettingsSection';
 import { BtwPromptField } from '@/features/ai/components/BtwPromptField';
+import {
+  DICTATION_GAME_LIBRARY_SETTINGS_HINT,
+  DICTATION_GAME_LIBRARY_TITLE,
+  DICTATION_GAME_SETTINGS_HINT,
+  DICTATION_GAME_SETTINGS_LABEL,
+} from '@/features/dictation-game/copy';
 import { PageSubtitleSettings } from '@/features/page-subtitle/components/PageSubtitleSettings';
 import {
   isThemeMode,
@@ -32,9 +41,14 @@ export type SettingsContentProps = SettingsSectionsProps & {
 export function SettingsContent({
   autoScroll,
   btw,
+  dictationGame,
+  dictationGameLibrary,
+  dictationIgnoreEdgeExtras,
   lookup,
   onAutoScrollChange,
   onClearAiCache,
+  onDictationGameChange,
+  onDictationIgnoreEdgeExtrasChange,
   onPageSubtitleChange,
   onPageSubtitleInVideoChange,
   onPageSubtitleStyleChange,
@@ -139,6 +153,50 @@ export function SettingsContent({
             label="Tự cuộn transcript"
             onChange={onAutoScrollChange}
           />
+
+          <Separator />
+
+          <PreferenceToggle
+            checked={dictationIgnoreEdgeExtras}
+            hint="Nghe chép: từ thừa ở đầu/cuối câu do âm thanh lọt sang câu bên cạnh không bị tính sai."
+            label="Bỏ qua từ thừa đầu/cuối"
+            onChange={onDictationIgnoreEdgeExtrasChange}
+          />
+
+          <PreferenceToggle
+            checked={dictationGame}
+            hint={DICTATION_GAME_SETTINGS_HINT}
+            label={DICTATION_GAME_SETTINGS_LABEL}
+            onChange={onDictationGameChange}
+          />
+
+          {dictationGameLibrary.available ? (
+            <Button
+              className="comic-shadow-sm h-auto w-full items-center gap-2 rounded-lg border-2 border-foreground bg-card px-2 py-1.5 text-left"
+              onClick={dictationGameLibrary.open}
+              type="button"
+              variant="ghost"
+            >
+              <BookOpenText
+                aria-hidden="true"
+                className="size-4 shrink-0 text-primary"
+              />
+              <span className="min-w-0 flex-1">
+                <span className="flex items-baseline justify-between gap-2">
+                  <span className="text-sm font-black">
+                    {DICTATION_GAME_LIBRARY_TITLE}
+                  </span>
+                  <span className="shrink-0 text-[10px] font-black text-muted-foreground">
+                    {dictationGameLibrary.summary}
+                  </span>
+                </span>
+                <span className="block text-[11px] leading-snug font-bold text-muted-foreground">
+                  {DICTATION_GAME_LIBRARY_SETTINGS_HINT}
+                </span>
+              </span>
+              <ChevronRight aria-hidden="true" className="size-3.5 shrink-0" />
+            </Button>
+          ) : null}
 
           <Separator />
 

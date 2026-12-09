@@ -43,6 +43,14 @@ export type SettingsSectionsProps = {
   onThemeStyleChange: (style: ThemeStyle) => void;
   autoScroll: boolean;
   onAutoScrollChange: (enabled: boolean) => void;
+  /** v1.32 Tây Du Ký game layer on the Nghe chép card. */
+  dictationGame: boolean;
+  onDictationGameChange: (enabled: boolean) => void;
+  /** v1.32 global Nghe chép tolerance for typed words past the edges. */
+  dictationIgnoreEdgeExtras: boolean;
+  onDictationIgnoreEdgeExtrasChange: (enabled: boolean) => void;
+  /** v1.32 read-only Tàng Kinh Các entry; available while the game is off. */
+  dictationGameLibrary: DictationGameLibrarySettings;
   pageSubtitle: boolean;
   onPageSubtitleChange: (enabled: boolean) => void;
   pageSubtitleInVideo: boolean;
@@ -53,4 +61,14 @@ export type SettingsSectionsProps = {
   lookup: LookupPreference;
   btw: BtwSettings;
   onClearAiCache: () => Promise<void>;
+};
+
+/** Tàng Kinh Các row shared by the side panel and the toolbar popup. */
+export type DictationGameLibrarySettings = {
+  /** True only when the stored profile already has a page or ngộ line. */
+  available: boolean;
+  /** "x/9 trang · y/81 ngộ". */
+  summary: string;
+  /** Opens the read-only reader surface. */
+  open: () => void;
 };

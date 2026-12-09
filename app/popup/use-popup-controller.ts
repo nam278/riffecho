@@ -4,11 +4,14 @@ import { sendRouteMessage } from '@/app/sidepanel/messaging';
 import { useBtwPreference } from '@/features/ai/hooks/useBtwPreference';
 import { useAiConfig } from '@/features/ai/hooks/useAiConfig';
 import { usePopupBtwChat } from '@/features/ai/hooks/usePopupBtwChat';
+import { useDictationIgnoreEdgeExtrasPreference } from '@/features/dictation/hooks/useDictationIgnoreEdgeExtrasPreference';
 import { createPanelLookup } from '@/features/lookup/panel-lookup';
 import { useLookupPreference } from '@/features/lookup/hooks/useLookupPreference';
 import { useTextLookup } from '@/features/lookup/hooks/useTextLookup';
 import { usePageSubtitlePreference } from '@/features/page-subtitle/hooks/usePageSubtitlePreference';
 import { usePageSubtitleStylePreference } from '@/features/page-subtitle/hooks/usePageSubtitleStylePreference';
+import { useDictationGameLibraryAvailability } from '@/features/dictation-game/hooks/useDictationGameLibraryAvailability';
+import { useDictationGamePreference } from '@/features/dictation-game/hooks/useDictationGamePreference';
 import { useThemePreference } from '@/features/settings/hooks/useThemePreference';
 import { useSettingsTabs } from '@/features/settings/hooks/useSettingsTabs';
 import { popupTranslationSettings } from '@/features/settings/popup-settings-view';
@@ -50,6 +53,14 @@ export function usePopupController() {
   const pageSubtitle = usePageSubtitlePreference();
   const pageSubtitleStyle = usePageSubtitleStylePreference(true);
   const translation = useTranslationPreference();
+  const dictationGame = useDictationGamePreference();
+  const dictationIgnoreEdgeExtras =
+    useDictationIgnoreEdgeExtrasPreference();
+  // Tàng Kinh Các is read-only and works with the game off; the popup reads the
+  // stored profile once when it mounts (it owns no game hook).
+  const dictationGameLibraryAvailability =
+    useDictationGameLibraryAvailability(true);
+  const [scriptureLibraryOpen, setScriptureLibraryOpen] = useState(false);
   const translationReadiness = usePopupTranslationReadiness(
     translation,
     tabs.tab === 'translation',
@@ -229,6 +240,16 @@ export function usePopupController() {
     onThemeStyleChange: theme.setStyle,
     autoScroll: autoScroll.enabled,
     onAutoScrollChange: autoScroll.setEnabled,
+    dictationGame: dictationGame.enabled,
+    onDictationGameChange: dictationGame.setEnabled,
+    dictationIgnoreEdgeExtras: dictationIgnoreEdgeExtras.ignoreEdgeExtras,
+    onDictationIgnoreEdgeExtrasChange:
+      dictationIgnoreEdgeExtras.setIgnoreEdgeExtras,
+    dictationGameLibrary: {
+      available: dictationGameLibraryAvailability.available,
+      summary: dictationGameLibraryAvailability.summary,
+      open: () => setScriptureLibraryOpen(true),
+    },
     pageSubtitle: pageSubtitle.enabled,
     onPageSubtitleChange: pageSubtitle.setEnabled,
     pageSubtitleInVideo: pageSubtitle.inVideo,
@@ -252,6 +273,8 @@ export function usePopupController() {
     openSidePanel,
     openInPage,
     surfaceError,
+    scriptureLibraryOpen,
+    setScriptureLibraryOpen,
   };
 }
 

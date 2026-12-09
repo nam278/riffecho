@@ -1,0 +1,229 @@
+/**
+ * Tàng Kinh Các share-card model (v1.32, issue #125).
+ *
+ * Pure subject mapping, filenames and canvas text wrapping for the local
+ * 1080×1350 PNG. Kept free of DOM/canvas so Vitest can pin every string the
+ * image will contain; `share-canvas.ts` owns the drawing and download.
+ *
+ * Nothing here is personal data: the card carries a stamp, a title, the
+ * scripture/ngộ text and the fixed local brand footer. No URL, no account,
+ * no video name.
+ */
+
+import {
+  DICTATION_GAME_JOURNEY_TRIBULATIONS,
+  dictationGameFinalStatus,
+  type DictationGameScripturePage,
+} from '@/lib/dictation-game';
+
+import {
+  dictationGameFinalStatusLine,
+  dictationGameScriptureStamp,
+} from './copy';
+
+/** Portrait export size: 4:5, the spec's share card. */
+export const DICTATION_GAME_SHARE_WIDTH = 1080;
+export const DICTATION_GAME_SHARE_HEIGHT = 1350;
+
+export type DictationGameShareCardKind = 'chapter' | 'final' | 'ngo';
+
+export type DictationGameShareCardModel = {
+  kind: DictationGameShareCardKind;
+  /** Download name only, lowercase ASCII: `riffecho-chang-1.png` etc. */
+  filename: string;
+  /** Chapter/tribulation stamp at the top of the card. */
+  stamp: string;
+  /** Display title (chapter or chapter-name for a ngộ line). */
+  title: string;
+  /** Scripture or ngộ text, the body of the card. */
+  body: string;
+  /** Extra final-page completeness line; null on chapter and ngộ cards. */
+  note: string | null;
+};
+
+/** The opened ngộ line the library hands to the share builder. */
+export type DictationGameShareNgoSource = {
+  tribulation: number;
+  chapter: number;
+  chapterName: string;
+  /** False for a locked line; such a source can never become a card. */
+  opened: boolean;
+  /** Null while locked, mirroring the library view model. */
+  text: string | null;
+};
+
+/**
+ * The reader page currently on screen. The final page carries the exact
+ * full/partial completeness line the reader shows, derived from the stored
+ * `journey.scriptures`.
+ */
+export function dictationGameSharePageCard(
+  page: DictationGameScripturePage,
+  scriptures: readonly string[],
+): DictationGameShareCardModel {
+  if (page.kind === 'final') {
+    return {
+      kind: 'final',
+      filename: 'riffecho-tong-ket.png',
+      stamp: dictationGameScriptureStamp(page),
+      title: page.title,
+      body: page.text,
+      note: dictationGameFinalStatusLine(dictationGameFinalStatus(scriptures)),
+    };
+  }
+
+  return {
+    kind: 'chapter',
+    filename: `riffecho-chang-${page.chapter}.png`,
+    stamp: dictationGameScriptureStamp(page),
+    title: page.title,
+    body: page.text,
+    note: null,
+  };
+}
+
+/**
+ * One opened ngộ line: stamp `Ngộ #N · Chặng M`, the chapter name as title and
+ * the line itself. A locked or empty source returns null so no unopened text
+ * can reach the canvas.
+ */
+export function dictationGameShareNgoCard(
+  source: DictationGameShareNgoSource,
+): DictationGameShareCardModel | null {
+  if (
+    !source.opened ||
+    source.text === null ||
+    source.text.trim().length === 0 ||
+    !Number.isInteger(source.tribulation) ||
+    source.tribulation < 1 ||
+    source.tribulation > DICTATION_GAME_JOURNEY_TRIBULATIONS
+  ) {
+    return null;
+  }
+
+  return {
+    kind: 'ngo',
+    filename: `riffecho-ngo-${source.tribulation}.png`,
+    stamp: `Ngộ #${source.tribulation} · Chặng ${source.chapter}`,
+    title: source.chapterName,
+    body: source.text,
+    note: null,
+  };
+}
+
+export type DictationGameShareTextBlock = {
+  lines: string[];
+  /** True when at least one word fell past `maxLines` and `…` was added. */
+  truncated: boolean;
+};
+
+const ELLIPSIS = '…';
+
+function normalizeParagraphs(text: string): string[] {
+  return text
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map((paragraph) => paragraph.trim().replace(/\s+/g, ' '))
+    .filter((paragraph) => paragraph.length > 0);
+}
+
+/**
+ * Greedy word wrap for a canvas line box. Words longer than the whole width
+ * are hard-broken by character, and when the text exceeds `maxLines` the last
+ * line is trimmed until it plus `…` fits. The caller supplies the measuring
+ * function so the helper stays pure and testable without a canvas.
+ */
+export function wrapShareText(
+  text: string,
+  maxWidth: number,
+  maxLines: number,
+  measure: (text: string) => number,
+): DictationGameShareTextBlock {
+  const paragraphs = normalizeParagraphs(text);
+  if (paragraphs.length === 0) {
+    return { lines: [], truncated: false };
+  }
+  if (maxLines <= 0) {
+    return { lines: [], truncated: true };
+  }
+
+  const lines: string[] = [];
+  for (const paragraph of paragraphs) {
+    const words = paragraph.split(' ');
+    for (let index = 0; index < words.length; index += 1) {
+      const word = words[index]!;
+
+      // An explicit line break always starts a new line; only later words in
+      // the same paragraph may extend it.
+      if (index === 0) {
+        lines.push(word);
+        if (measure(word) > maxWidth) {
+          lines.pop();
+          hardBreakWord(lines, word, maxWidth, measure);
+        }
+        continue;
+      }
+
+      const current = lines.at(-1) ?? '';
+      const candidate = `${current} ${word}`;
+      if (measure(candidate) <= maxWidth) {
+        lines[lines.length - 1] = candidate;
+        continue;
+      }
+      if (measure(word) <= maxWidth) {
+        lines.push(word);
+        continue;
+      }
+
+      // No line fits the word: hard-break it by characters, keeping at least
+      // one character per line even if the box is absurdly narrow.
+      hardBreakWord(lines, word, maxWidth, measure);
+    }
+  }
+
+  if (lines.length <= maxLines) {
+    return { lines, truncated: false };
+  }
+
+  const kept = lines.slice(0, maxLines);
+  kept[kept.length - 1] = ellipsize(kept.at(-1) ?? '', maxWidth, measure);
+  return { lines: kept, truncated: true };
+}
+
+function hardBreakWord(
+  lines: string[],
+  word: string,
+  maxWidth: number,
+  measure: (text: string) => number,
+): void {
+  let rest = word;
+  while (rest.length > 0) {
+    let take = rest.length;
+    while (take > 0 && measure(rest.slice(0, take)) > maxWidth) {
+      take -= 1;
+    }
+    if (take === 0) {
+      take = 1;
+    }
+    lines.push(rest.slice(0, take));
+    rest = rest.slice(take);
+  }
+}
+
+function ellipsize(
+  text: string,
+  maxWidth: number,
+  measure: (text: string) => number,
+): string {
+  if (measure(`${text}${ELLIPSIS}`) <= maxWidth) {
+    return `${text}${ELLIPSIS}`;
+  }
+  let keep = text.length;
+  while (
+    keep > 0 &&
+    measure(`${text.slice(0, keep).trimEnd()}${ELLIPSIS}`) > maxWidth
+  ) {
+    keep -= 1;
+  }
+  return `${text.slice(0, keep).trimEnd()}${ELLIPSIS}`;
+}

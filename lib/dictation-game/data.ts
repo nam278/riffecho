@@ -1,0 +1,251 @@
+/**
+ * Tây Du Ký journey data (v1.32, issues #118/#119).
+ *
+ * Pure data: nine chapters, their bosses, the four companion beats and the
+ * minions that fill regular tribulations. The engine, battle adapter and UI
+ * read these arrays, so adding a chapter or character is a data entry, not a
+ * UI fork. Names and classic traits come from the public-domain Journey to
+ * the West; every line here is original and office/everyday themed.
+ */
+
+/** A ngộ line id (`ngo-1`…`ngo-81`), kept in `journey.ngos`. */
+export type DictationGameNgoId = `ngo-${number}`;
+
+/** A scripture page id: `chapter-1`…`chapter-9`, or the `final` summary. */
+export type DictationGameScriptureId = `chapter-${number}` | 'final';
+
+export type DictationGameChapter = {
+  /** Scripture id, `chapter-1` … `chapter-9`, opened when the boss falls. */
+  id: string;
+  /** 1-based chapter number, matching the ninth tribulation it closes. */
+  number: number;
+  /** Chapter name from the journey map. */
+  name: string;
+  /** Everyday/office theme for the chapter's nine ngộ lines (#122). */
+  theme: string;
+  /** Boss waiting on this chapter's ninth tribulation. */
+  bossId: string;
+  /** Companion beat after this chapter, or null when nobody joins. */
+  companionId: string | null;
+};
+
+export type DictationGameBoss = {
+  id: string;
+  /** Chapter number whose ninth tribulation this boss guards. */
+  chapter: number;
+  name: string;
+  /** Danh hiệu shown in the boss intro stamp. */
+  title: string;
+  /** One-line taunt; original, office/everyday tone. */
+  taunt: string;
+};
+
+export type DictationGameCompanion = {
+  id: string;
+  name: string;
+  /** Role/danh hiệu in the journey drawer and HUD support portrait. */
+  title: string;
+  /**
+   * Chapter after which the companion joins: 0 means present from the start,
+   * 2 means they appear once chapter 2 is cleared.
+   */
+  joinsAfterChapter: number;
+  /** One-line join beat for the journey drawer. */
+  beat: string;
+};
+
+export type DictationGameMinion = {
+  id: string;
+  name: string;
+  title: string;
+};
+
+export const DICTATION_GAME_CHAPTERS = [
+  {
+    id: 'chapter-1',
+    number: 1,
+    name: 'Thạch Hầu Xuất Thế',
+    theme: 'Ngày đầu đi làm, bắt đầu từ con số không',
+    bossId: 'boss-hon-the-ma-vuong',
+    companionId: 'companion-duong-tang',
+  },
+  {
+    id: 'chapter-2',
+    number: 2,
+    name: 'Ngũ Hành Sơn',
+    theme: 'Bẫy "để mai", vùng an toàn',
+    bossId: 'boss-hac-phong-quai',
+    companionId: 'companion-bach-long-ma',
+  },
+  {
+    id: 'chapter-3',
+    number: 3,
+    name: 'Cao Trang',
+    theme: 'Ham vui, tiêu trước trả sau',
+    bossId: 'boss-tru-bat-giai',
+    companionId: 'companion-tru-bat-giai',
+  },
+  {
+    id: 'chapter-4',
+    number: 4,
+    name: 'Lưu Sa Hà',
+    theme: 'Notification, so sánh, mạng xã hội',
+    bossId: 'boss-sa-tang',
+    companionId: 'companion-sa-tang',
+  },
+  {
+    id: 'chapter-5',
+    number: 5,
+    name: 'Hỏa Diệm Sơn',
+    theme: 'Deadline, sếp, áp lực',
+    bossId: 'boss-nguu-ma-vuong',
+    companionId: null,
+  },
+  {
+    id: 'chapter-6',
+    number: 6,
+    name: 'Ba Tiêu Động',
+    theme: 'Tool, app, quy trình',
+    bossId: 'boss-thiet-phien-cong-chua',
+    companionId: null,
+  },
+  {
+    id: 'chapter-7',
+    number: 7,
+    name: 'Bạch Cốt Động',
+    theme: 'Thành công giả, làm màu',
+    bossId: 'boss-bach-cot-tinh',
+    companionId: null,
+  },
+  {
+    id: 'chapter-8',
+    number: 8,
+    name: 'Tiểu Lôi Âm',
+    theme: 'Guru, khóa học làm giàu',
+    bossId: 'boss-hoang-mi-quai',
+    companionId: null,
+  },
+  {
+    id: 'chapter-9',
+    number: 9,
+    name: 'Linh Sơn',
+    theme: 'Sức khỏe, tuổi tác, chính mình',
+    bossId: 'boss-luc-nhi-mi-hau',
+    companionId: null,
+  },
+] as const satisfies readonly DictationGameChapter[];
+
+export const DICTATION_GAME_BOSSES = [
+  {
+    id: 'boss-hon-the-ma-vuong',
+    chapter: 1,
+    name: 'Hỗn Thế Ma Vương',
+    title: 'Ma Vương Ngày Đầu Đi Làm',
+    taunt: 'Ngày đầu đi làm mà đòi làm khỉ đá? Nộp CV trước đã.',
+  },
+  {
+    id: 'boss-hac-phong-quai',
+    chapter: 2,
+    name: 'Hắc Phong Quái',
+    title: 'Kẻ Bắt Ngươi Để Mai',
+    taunt: 'Mai làm cũng được. Nhưng mai nào thì ta không nói.',
+  },
+  {
+    id: 'boss-tru-bat-giai',
+    chapter: 3,
+    name: 'Trư Bát Giới',
+    title: 'Trùm Ăn Trước Trả Sau',
+    taunt: 'Làm thêm đi, xong mình đi ăn. Deadline tính sau.',
+  },
+  {
+    id: 'boss-sa-tang',
+    chapter: 4,
+    name: 'Sa Tăng',
+    title: 'Thần Báo Thức',
+    taunt: 'Một thông báo thôi. Đọc xong rồi... còn mười cái nữa.',
+  },
+  {
+    id: 'boss-nguu-ma-vuong',
+    chapter: 5,
+    name: 'Ngưu Ma Vương',
+    title: 'Vua Deadline',
+    taunt: 'Lửa không đốt người biết đường vòng. Nhưng deadline thì đốt hết.',
+  },
+  {
+    id: 'boss-thiet-phien-cong-chua',
+    chapter: 6,
+    name: 'Thiết Phiến Công Chúa',
+    title: 'Chủ Lò Công Cụ',
+    taunt: 'Có quạt thần mà không quạt thì lửa vẫn cháy. Có app mà không mở cũng thế.',
+  },
+  {
+    id: 'boss-bach-cot-tinh',
+    chapter: 7,
+    name: 'Bạch Cốt Tinh',
+    title: 'Nữ Hoàng Làm Màu',
+    taunt: 'Nhìn ta giống người tốt không? Giống là được rồi.',
+  },
+  {
+    id: 'boss-hoang-mi-quai',
+    chapter: 8,
+    name: 'Hoàng Mi Quái',
+    title: 'Guru Tiểu Lôi Âm',
+    taunt: 'Đăng ký khóa học của ta đi, ta dạy ngươi cách tự học.',
+  },
+  {
+    id: 'boss-luc-nhi-mi-hau',
+    chapter: 9,
+    name: 'Lục Nhĩ Mi Hầu',
+    title: 'Bản Gương',
+    taunt: 'Chứng minh ngươi tiến bộ đi. Ta cũng là ngươi mà.',
+  },
+] as const satisfies readonly DictationGameBoss[];
+
+export const DICTATION_GAME_COMPANIONS = [
+  {
+    id: 'companion-duong-tang',
+    name: 'Đường Tăng',
+    title: 'Người Giao Việc',
+    joinsAfterChapter: 0,
+    beat: 'Đường Tăng là người giao việc từ đầu.',
+  },
+  {
+    id: 'companion-bach-long-ma',
+    name: 'Bạch Long Mã',
+    title: 'Chiến Mã Đồng Hành',
+    joinsAfterChapter: 2,
+    beat: 'Bạch Long Mã gia nhập sau chặng 2.',
+  },
+  {
+    id: 'companion-tru-bat-giai',
+    name: 'Trư Bát Giới',
+    title: 'Đồng Nghiệp Ham Vui',
+    joinsAfterChapter: 3,
+    beat: 'Đánh xong chặng 3, Trư Bát Giới gia nhập.',
+  },
+  {
+    id: 'companion-sa-tang',
+    name: 'Sa Tăng',
+    title: 'Đồng Nghiệp Trầm Tính',
+    joinsAfterChapter: 4,
+    beat: 'Đánh xong chặng 4, Sa Tăng gia nhập.',
+  },
+] as const satisfies readonly DictationGameCompanion[];
+
+export const DICTATION_GAME_MINIONS = [
+  {
+    id: 'minion-tieu-yeu-ca-phe',
+    name: 'Tiểu Yêu Cà Phê',
+    title: 'Quái Vật Thức Khuya',
+  },
+  {
+    id: 'minion-tieu-yeu-deadline',
+    name: 'Tiểu Yêu Deadline',
+    title: 'Sứ Giả Hạn Chót',
+  },
+  {
+    id: 'minion-tieu-yeu-thong-bao',
+    name: 'Tiểu Yêu Thông Báo',
+    title: 'Kẻ Gọi Lúc Nửa Đêm',
+  },
+] as const satisfies readonly DictationGameMinion[];

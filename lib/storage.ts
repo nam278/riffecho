@@ -5,6 +5,7 @@
  *   video:<videoId>    -> VideoRecord
  *   progress:<videoId> -> Progress
  *   index              -> Index
+ *   game:dictation     -> DictationGameProfile
  *
  * This is the only `lib/` module allowed to touch `chrome.*`, and even here
  * the dependency is injected as a `StorageAreaLike`. Logic is exercised by
@@ -31,6 +32,12 @@ import {
   DEFAULT_GEMINI_TTS_VOICE,
   GEMINI_TTS_MODEL_ID,
 } from './ai';
+import {
+  DICTATION_GAME_JOURNEY_TRIBULATIONS,
+  DICTATION_GAME_MAX_LEVEL,
+  DICTATION_GAME_PROFILE_VERSION,
+  type DictationGameProfile,
+} from './dictation-game';
 import {
   DEFAULT_IN_PAGE_PANEL_WIDTH,
   DEFAULT_PANEL_SURFACE,
@@ -176,6 +183,10 @@ export type Settings = {
   aiLiveModel: string;
   /** v1.3 usage mode; v1.10 adds `dictation`. */
   practiceMode: PracticeMode;
+  /** v1.32 Tây Du Ký game layer on the Nghe chép card; on by default. */
+  dictationGame: boolean;
+  /** v1.32 Nghe chép: tolerate typed words past the sentence's edges. */
+  dictationIgnoreEdgeExtras: boolean;
   /** v1.3 watch mode follows the playing riff; can be turned off in the panel. */
   autoScroll: boolean;
   /** v1.11 read-only subtitle strip on the YouTube watch page. */
@@ -207,6 +218,8 @@ export type Index = {
 
 export const INDEX_KEY = 'index';
 export const INDEX_VERSION = 1;
+/** Global v1.32 game profile; never per video and never synced. */
+export const DICTATION_GAME_KEY = 'game:dictation';
 
 export const DEFAULT_SETTINGS: Settings = {
   defaultRepeats: 3,
@@ -231,6 +244,8 @@ export const DEFAULT_SETTINGS: Settings = {
   aiLiveProvider: DEFAULT_LIVE_TRANSCRIBE_PROVIDER_ID,
   aiLiveModel: LIVE_TRANSCRIBE_MODEL_ID,
   practiceMode: 'watch',
+  dictationGame: true,
+  dictationIgnoreEdgeExtras: true,
   autoScroll: true,
   pageSubtitle: true,
   pageSubtitleInVideo: false,
@@ -437,6 +452,56 @@ const aiTranslationCacheSchema = z
   })
   .strict();
 
+const dictationGameScriptureIdSchema = z
+  .string()
+  .regex(/^(chapter-[1-9]|final)$/);
+const dictationGameNgoIdSchema = z
+  .string()
+  .regex(/^ngo-([1-9]|[1-7]\d|8[01])$/);
+
+/**
+ * v1.32 game profile. The strict shape rejects the retired v1.31 orb profile
+ * instead of migrating it; a broken record is dropped and the next read
+ * returns null, so the panel starts a fresh journey.
+ */
+const dictationGameProfileSchema = z
+  .object({
+    version: z.literal(DICTATION_GAME_PROFILE_VERSION),
+    level: z.number().int().min(1).max(DICTATION_GAME_MAX_LEVEL),
+    xp: nonNegativeInt,
+    streak: nonNegativeInt,
+    bestStreak: nonNegativeInt,
+    totalSentences: nonNegativeInt,
+    totalPerfect: nonNegativeInt,
+    journey: z
+      .object({
+        tribulation: z
+          .number()
+          .int()
+          .min(0)
+          .max(DICTATION_GAME_JOURNEY_TRIBULATIONS),
+        runs: nonNegativeInt,
+        scriptures: z.array(dictationGameScriptureIdSchema).max(10),
+        ngos: z.array(dictationGameNgoIdSchema).max(81),
+      })
+      .strict()
+      .refine(
+        (journey) =>
+          new Set(journey.scriptures).size === journey.scriptures.length,
+        { path: ['scriptures'], message: 'scriptures must be unique' },
+      )
+      .refine(
+        (journey) => new Set(journey.ngos).size === journey.ngos.length,
+        { path: ['ngos'], message: 'ngos must be unique' },
+      ),
+    updatedAt: epochMs,
+  })
+  .strict()
+  .refine((profile) => profile.bestStreak >= profile.streak, {
+    path: ['bestStreak'],
+    message: 'bestStreak must be at least streak',
+  });
+
 const pageSubtitleHexColor = z
   .string()
   .regex(PAGE_SUBTITLE_HEX_COLOR_PATTERN, 'expected a #rrggbb colour');
@@ -557,6 +622,10 @@ const settingsSchema = z
     aiLiveModel: z.string().default(LIVE_TRANSCRIBE_MODEL_ID),
     // Optional so indexes written before v1.3 default to watch mode.
     practiceMode: z.enum(PRACTICE_MODES).default('watch'),
+    // Optional so indexes written before v1.32 default the game layer on.
+    dictationGame: z.boolean().default(true),
+    // Optional so indexes written before the Settings row keep edge tolerance on.
+    dictationIgnoreEdgeExtras: z.boolean().default(true),
     // Optional so indexes written before watch auto-scroll existed keep it on.
     autoScroll: z.boolean().default(true),
     // Optional so indexes written before v1.11 default the page bar on.
@@ -632,6 +701,10 @@ export type RiffStorage = {
   saveIndex(index: Index): Promise<void>;
   /** Read+merge+write inside the serialized chain; safe against `putVideo`. */
   updateSettings(patch: Partial<Settings>): Promise<void>;
+  /** Read the global v1.32 game profile; malformed/missing data is null. */
+  getDictationGame(): Promise<DictationGameProfile | null>;
+  /** Persist the whole game profile; an invalid shape is rejected. */
+  putDictationGame(profile: DictationGameProfile): Promise<void>;
   /** Read a provider API key; null when missing or empty. */
   getAiKey(providerId: string): Promise<string | null>;
   /** Save a provider API key; null/empty removes it. */
@@ -1084,6 +1157,45 @@ export function createRiffStorage(
         [INDEX_KEY]: { ...index, settings: parsed.data },
       });
     });
+  }
+
+  async function getDictationGame(): Promise<DictationGameProfile | null> {
+    await ensureConfigured();
+
+    return serialize(async () => {
+      let raw: unknown;
+      try {
+        raw = await readValue(DICTATION_GAME_KEY);
+      } catch (error) {
+        throw new StorageReadError(DICTATION_GAME_KEY, error);
+      }
+
+      const parsed = dictationGameProfileSchema.safeParse(raw);
+      if (parsed.success) {
+        return parsed.data;
+      }
+      if (raw !== undefined) {
+        try {
+          await area.remove(DICTATION_GAME_KEY);
+        } catch {
+          // Best effort; the next read retries the cleanup.
+        }
+      }
+      return null;
+    });
+  }
+
+  async function putDictationGame(
+    profile: DictationGameProfile,
+  ): Promise<void> {
+    await ensureConfigured();
+    const parsed = dictationGameProfileSchema.safeParse(profile);
+    if (!parsed.success) {
+      throw new StorageValidationError('invalid dictation game profile');
+    }
+    await serialize(() =>
+      area.set({ [DICTATION_GAME_KEY]: parsed.data }),
+    );
   }
 
   async function getAiKey(providerId: string): Promise<string | null> {
@@ -1575,6 +1687,8 @@ export function createRiffStorage(
     getIndex,
     saveIndex,
     updateSettings,
+    getDictationGame,
+    putDictationGame,
     getAiKey,
     setAiKey,
     getAiTranslations,

@@ -1,0 +1,181 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  DICTATION_GAME_SHARE_BRAND,
+} from '@/features/dictation-game/copy';
+import {
+  DICTATION_GAME_SHARE_HEIGHT,
+  DICTATION_GAME_SHARE_WIDTH,
+  dictationGameShareNgoCard,
+  dictationGameSharePageCard,
+  wrapShareText,
+} from '@/features/dictation-game/share';
+import {
+  DICTATION_GAME_CHAPTER_SCRIPTURES,
+  dictationGameScripturePage,
+} from '@/lib/dictation-game';
+
+const chapterOne = dictationGameScripturePage('chapter-1')!;
+const finalPage = dictationGameScripturePage('final')!;
+
+/** One character is ten units wide, so widths are easy to reason about. */
+const measure = (text: string) => text.length * 10;
+
+describe('share card portrait size', () => {
+  it('is the 1080×1350 portrait from the spec', () => {
+    expect(DICTATION_GAME_SHARE_WIDTH).toBe(1080);
+    expect(DICTATION_GAME_SHARE_HEIGHT).toBe(1350);
+  });
+
+  it('prints only the local brand footer, never a URL', () => {
+    expect(DICTATION_GAME_SHARE_BRAND).toBe('RiffEcho · Nghe chép');
+    expect(DICTATION_GAME_SHARE_BRAND).not.toMatch(/https?:|www\./);
+  });
+});
+
+describe('share card subjects', () => {
+  it('maps a chapter page to stamp, title, text and filename', () => {
+    const card = dictationGameSharePageCard(chapterOne, []);
+
+    expect(card).toMatchObject({
+      kind: 'chapter',
+      filename: 'riffecho-chang-1.png',
+      stamp: 'Chặng 1 · Thạch Hầu Xuất Thế',
+      title: 'Kinh Ngày Đầu Đi Làm',
+      body: chapterOne.text,
+      note: null,
+    });
+  });
+
+  it('maps a final page with the partial completeness line', () => {
+    const scriptures = ['chapter-1', 'chapter-3', 'final'];
+    const card = dictationGameSharePageCard(finalPage, scriptures);
+
+    expect(card).toMatchObject({
+      kind: 'final',
+      filename: 'riffecho-tong-ket.png',
+      stamp: 'Tổng kết · 81 kiếp nạn',
+      title: 'Chân Kinh Tổng Kết',
+      body: finalPage.text,
+    });
+    expect(card.note).toContain('Còn thiếu 7 trang');
+    expect(card.note).toContain('chặng 2 (Ngũ Hành Sơn)');
+  });
+
+  it('marks the final card complete when all nine chapter pages exist', () => {
+    const card = dictationGameSharePageCard(
+      finalPage,
+      DICTATION_GAME_CHAPTER_SCRIPTURES.map((scripture) => scripture.id),
+    );
+
+    expect(card.note).toBe('Đủ 9/9 trang chặng — bản đầy đủ.');
+  });
+
+  it('maps an opened ngộ line with chapter context and filename', () => {
+    const card = dictationGameShareNgoCard({
+      tribulation: 42,
+      chapter: 5,
+      chapterName: 'Hỏa Diệm Sơn',
+      opened: true,
+      text: 'Deadline giống như mây: lúc bạn nhìn thấy thì nó đã ở trên đầu rồi.',
+    });
+
+    expect(card).toEqual({
+      kind: 'ngo',
+      filename: 'riffecho-ngo-42.png',
+      stamp: 'Ngộ #42 · Chặng 5',
+      title: 'Hỏa Diệm Sơn',
+      body: 'Deadline giống như mây: lúc bạn nhìn thấy thì nó đã ở trên đầu rồi.',
+      note: null,
+    });
+  });
+
+  it('never builds a card for a locked or empty ngộ line', () => {
+    const source = {
+      tribulation: 42,
+      chapter: 5,
+      chapterName: 'Hỏa Diệm Sơn',
+      opened: true,
+      text: 'Một dòng ngộ.',
+    };
+
+    expect(
+      dictationGameShareNgoCard({ ...source, opened: false, text: null }),
+    ).toBeNull();
+    expect(dictationGameShareNgoCard({ ...source, text: null })).toBeNull();
+    expect(dictationGameShareNgoCard({ ...source, text: '   ' })).toBeNull();
+    expect(dictationGameShareNgoCard({ ...source, tribulation: 0 })).toBeNull();
+  });
+});
+
+describe('share card text wrapping', () => {
+  it('returns no lines for empty or whitespace-only text', () => {
+    expect(wrapShareText('', 100, 3, measure)).toEqual({
+      lines: [],
+      truncated: false,
+    });
+    expect(wrapShareText('   \n  ', 100, 3, measure)).toEqual({
+      lines: [],
+      truncated: false,
+    });
+  });
+
+  it('wraps at word boundaries and keeps every line inside the width', () => {
+    const block = wrapShareText('một hai ba bốn năm sáu', 70, 4, measure);
+
+    expect(block).toEqual({
+      lines: ['một hai', 'ba bốn', 'năm sáu'],
+      truncated: false,
+    });
+    for (const line of block.lines) {
+      expect(measure(line)).toBeLessThanOrEqual(70);
+    }
+  });
+
+  it('trims to the last line and appends an ellipsis when over the cap', () => {
+    const block = wrapShareText('một hai ba bốn năm sáu bảy', 70, 2, measure);
+
+    expect(block).toEqual({
+      lines: ['một hai', 'ba bốn…'],
+      truncated: true,
+    });
+    expect(measure(block.lines.at(-1)!)).toBeLessThanOrEqual(70);
+  });
+
+  it('cuts the truncated line back so the ellipsis still fits', () => {
+    const block = wrapShareText('aa bb cc dd ee ff gg hh', 50, 1, measure);
+
+    expect(block.truncated).toBe(true);
+    expect(block.lines).toHaveLength(1);
+    expect(block.lines[0]!.endsWith('…')).toBe(true);
+    expect(measure(block.lines[0]!)).toBeLessThanOrEqual(50);
+  });
+
+  it('keeps exactly-maxLines text whole without an ellipsis', () => {
+    const block = wrapShareText('một hai ba bốn năm sáu bảy', 70, 4, measure);
+
+    expect(block).toEqual({
+      lines: ['một hai', 'ba bốn', 'năm sáu', 'bảy'],
+      truncated: false,
+    });
+  });
+
+  it('honours explicit line breaks as paragraph starts', () => {
+    const block = wrapShareText('một hai\nba bốn', 200, 4, measure);
+
+    expect(block).toEqual({
+      lines: ['một hai', 'ba bốn'],
+      truncated: false,
+    });
+  });
+
+  it('hard-breaks a single token wider than the card', () => {
+    const block = wrapShareText('abcdefghij', 40, 4, measure);
+
+    expect(block.lines).toEqual(['abcd', 'efgh', 'ij']);
+    expect(block.truncated).toBe(false);
+    for (const line of block.lines) {
+      expect(measure(line)).toBeLessThanOrEqual(40);
+    }
+  });
+});

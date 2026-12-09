@@ -458,6 +458,9 @@ export type DictationSession = {
 
 export const MAX_DICTATION_SESSIONS = 10;
 
+/** Session-map key for a panel that has no active video yet. */
+export const DICTATION_NO_VIDEO_KEY = 'no-video';
+
 export function isDictationRate(value: unknown): value is DictationRate {
   return DICTATION_RATES.some((rate) => rate === value);
 }
@@ -465,6 +468,8 @@ export function isDictationRate(value: unknown): value is DictationRate {
 export function createDictationSession(
   segments: readonly Pick<Segment, 'id'>[],
   preferredSegmentId: string | null,
+  /** Mirrors the global Settings toggle; defaults on for direct callers. */
+  ignoreEdgeExtras = true,
 ): DictationSession {
   const preferred =
     segments.find((segment) => segment.id === preferredSegmentId) ??
@@ -473,7 +478,7 @@ export function createDictationSession(
   return {
     currentSegmentId: preferred?.id ?? null,
     rate: DEFAULT_DICTATION_RATE,
-    ignoreEdgeExtras: true,
+    ignoreEdgeExtras,
     entries: {},
     drafts: {},
   };
@@ -571,9 +576,22 @@ export function setDictationDraft(
 }
 
 /**
+ * Easter-egg bypass: typing this phrase instead of the sentence checks it as a
+ * perfect answer. Trimmed and case-insensitive; it never overrides a revealed
+ * answer, and Thử lại resets it like any check.
+ */
+export const DICTATION_BYPASS_PHRASE = 'RIFFECHO!';
+
+export function isDictationBypass(text: string): boolean {
+  return text.trim().toUpperCase() === DICTATION_BYPASS_PHRASE;
+}
+
+/**
  * Check one sentence from the original text and the learner's draft. Empty or
  * punctuation-only input returns the session unchanged, so it never marks the
  * sentence checked. A checked entry stays checked until `retryDictationSegment`.
+ * The `RIFFECHO!` bypass is diffed against the original text, so it always
+ * produces a perfect result.
  */
 export function checkDictationSegment(
   session: DictationSession,
@@ -585,9 +603,13 @@ export function checkDictationSegment(
   if (session.entries[segmentId]?.status === 'revealed') {
     return session;
   }
-  const result = checkDictation(originalText, typed, {
-    ignoreEdgeExtras: session.ignoreEdgeExtras,
-  });
+  const result = checkDictation(
+    originalText,
+    isDictationBypass(typed) ? originalText : typed,
+    {
+      ignoreEdgeExtras: session.ignoreEdgeExtras,
+    },
+  );
   if (result === null) {
     return session;
   }
@@ -599,6 +621,25 @@ export function checkDictationSegment(
     },
     drafts: { ...session.drafts, [segmentId]: typed },
   };
+}
+
+/**
+ * Result to forward to a check listener, or null when the transition did not
+ * mark the sentence checked. Reveal, skip, retry, empty input and a locked
+ * revealed answer all leave a non-checked (or unchanged) entry, so they never
+ * reach a listener. The panel tracks per-session dedupe; this helper only
+ * answers "did this action check the sentence?".
+ */
+export function checkedDictationResult(
+  before: DictationSession,
+  after: DictationSession,
+  segmentId: string,
+): DictationResult | null {
+  if (after === before) {
+    return null;
+  }
+  const entry = after.entries[segmentId];
+  return entry?.status === 'checked' ? entry.result : null;
 }
 
 /**

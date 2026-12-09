@@ -1,0 +1,247 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  DICTATION_GAME_BANNED_TERMS,
+  DICTATION_GAME_CHAPTER_SCRIPTURES,
+  DICTATION_GAME_FINAL_SCRIPTURE,
+  DICTATION_GAME_NGOS,
+  DICTATION_GAME_NGO_MAX_LENGTH,
+  DICTATION_GAME_SCRIPTURE_TEXT_MAX_LENGTH,
+  dictationGameFinalStatus,
+  dictationGameNgoForTribulation,
+  dictationGameScripturePage,
+  validateDictationGameContent,
+} from '@/lib/dictation-game';
+
+const EXPECTED_TITLES = [
+  'Kinh Ngày Đầu Đi Làm',
+  'Kinh Thoát Bẫy',
+  'Kinh Ham Vui',
+  'Kinh Notification',
+  'Kinh Deadline',
+  'Kinh Dùng Tool',
+  'Kinh Nhìn Thấu',
+  'Kinh Thành Công Giả',
+  'Kinh Về Đích',
+];
+
+const ALL_CHAPTER_IDS = DICTATION_GAME_CHAPTER_SCRIPTURES.map(
+  (scripture) => scripture.id,
+);
+
+describe('dictation game content inventory', () => {
+  it('ships 81 ngộ lines, 9 chapter pages and 1 final page with clean validation', () => {
+    expect(DICTATION_GAME_NGOS).toHaveLength(81);
+    expect(DICTATION_GAME_CHAPTER_SCRIPTURES).toHaveLength(9);
+    expect(DICTATION_GAME_FINAL_SCRIPTURE.id).toBe('final');
+    expect(DICTATION_GAME_NGO_MAX_LENGTH).toBe(180);
+    expect(validateDictationGameContent()).toEqual([]);
+  });
+
+  it('numbers ngộ lines sequentially and places nine in every chapter', () => {
+    expect(DICTATION_GAME_NGOS.map((ngo) => ngo.id)).toEqual(
+      Array.from({ length: 81 }, (_, index) => `ngo-${index + 1}`),
+    );
+    expect(DICTATION_GAME_NGOS.map((ngo) => ngo.tribulation)).toEqual(
+      Array.from({ length: 81 }, (_, index) => index + 1),
+    );
+
+    for (let chapter = 1; chapter <= 9; chapter += 1) {
+      const lines = DICTATION_GAME_NGOS.filter(
+        (ngo) => ngo.chapter === chapter,
+      );
+      expect(lines).toHaveLength(9);
+      expect(lines.map((ngo) => ngo.tribulation)).toEqual(
+        Array.from({ length: 9 }, (_, index) => (chapter - 1) * 9 + index + 1),
+      );
+    }
+  });
+
+  it('keeps every ngộ line short, trimmed and unique', () => {
+    const texts = DICTATION_GAME_NGOS.map((ngo) => ngo.text);
+
+    for (const ngo of DICTATION_GAME_NGOS) {
+      expect(ngo.text.trim()).toBe(ngo.text);
+      expect(ngo.text.length).toBeGreaterThan(10);
+      expect(ngo.text.length).toBeLessThanOrEqual(
+        DICTATION_GAME_NGO_MAX_LENGTH,
+      );
+    }
+    expect(new Set(texts).size).toBe(texts.length);
+  });
+
+  it('uses the spec chapter titles and keeps every page short', () => {
+    expect(
+      DICTATION_GAME_CHAPTER_SCRIPTURES.map((scripture) => scripture.title),
+    ).toEqual(EXPECTED_TITLES);
+    expect(
+      DICTATION_GAME_CHAPTER_SCRIPTURES.map((scripture) => scripture.chapter),
+    ).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    expect(
+      DICTATION_GAME_CHAPTER_SCRIPTURES.map((scripture) => scripture.id),
+    ).toEqual(ALL_CHAPTER_IDS);
+
+    for (const scripture of DICTATION_GAME_CHAPTER_SCRIPTURES) {
+      expect(scripture.text.trim()).toBe(scripture.text);
+      expect(scripture.text.length).toBeGreaterThan(20);
+      expect(scripture.text.length).toBeLessThanOrEqual(
+        DICTATION_GAME_SCRIPTURE_TEXT_MAX_LENGTH,
+      );
+    }
+    expect(DICTATION_GAME_FINAL_SCRIPTURE.text.trim()).toBe(
+      DICTATION_GAME_FINAL_SCRIPTURE.text,
+    );
+    expect(DICTATION_GAME_FINAL_SCRIPTURE.text.length).toBeGreaterThan(20);
+    expect(DICTATION_GAME_FINAL_SCRIPTURE.text.length).toBeLessThanOrEqual(
+      DICTATION_GAME_SCRIPTURE_TEXT_MAX_LENGTH,
+    );
+  });
+
+  it('keeps banned IP terms out of every page', () => {
+    const blob = JSON.stringify({
+      ngos: DICTATION_GAME_NGOS,
+      scriptures: DICTATION_GAME_CHAPTER_SCRIPTURES,
+      final: DICTATION_GAME_FINAL_SCRIPTURE,
+    }).toLowerCase();
+
+    expect(DICTATION_GAME_BANNED_TERMS.length).toBeGreaterThanOrEqual(6);
+    for (const term of DICTATION_GAME_BANNED_TERMS) {
+      expect(blob).not.toContain(term);
+    }
+  });
+
+  it('resolves ngộ lines and scripture pages by id', () => {
+    expect(dictationGameNgoForTribulation(1)?.id).toBe('ngo-1');
+    expect(dictationGameNgoForTribulation(9)?.chapter).toBe(1);
+    expect(dictationGameNgoForTribulation(10)?.chapter).toBe(2);
+    expect(dictationGameNgoForTribulation(81)?.chapter).toBe(9);
+    expect(dictationGameNgoForTribulation(0)).toBeNull();
+    expect(dictationGameNgoForTribulation(82)).toBeNull();
+    expect(dictationGameNgoForTribulation(1.5)).toBeNull();
+
+    expect(dictationGameScripturePage('chapter-1')).toMatchObject({
+      kind: 'chapter',
+      chapter: 1,
+      chapterName: 'Thạch Hầu Xuất Thế',
+      title: 'Kinh Ngày Đầu Đi Làm',
+    });
+    expect(dictationGameScripturePage('chapter-9')).toMatchObject({
+      kind: 'chapter',
+      chapter: 9,
+      chapterName: 'Linh Sơn',
+    });
+    expect(dictationGameScripturePage('final')).toMatchObject({
+      kind: 'final',
+      title: DICTATION_GAME_FINAL_SCRIPTURE.title,
+    });
+    expect(dictationGameScripturePage('chapter-10')).toBeNull();
+  });
+});
+
+describe('dictation game final page status', () => {
+  it('reports every missing chapter before any page opens', () => {
+    expect(dictationGameFinalStatus([])).toEqual({
+      complete: false,
+      openedChapters: 0,
+      missingChapters: [1, 2, 3, 4, 5, 6, 7, 8, 9],
+      missingScriptureIds: ALL_CHAPTER_IDS,
+    });
+  });
+
+  it('ignores the final id and reports opened chapters', () => {
+    const status = dictationGameFinalStatus([
+      'chapter-1',
+      'chapter-3',
+      'final',
+    ]);
+
+    expect(status.complete).toBe(false);
+    expect(status.openedChapters).toBe(2);
+    expect(status.missingChapters).toEqual([2, 4, 5, 6, 7, 8, 9]);
+    expect(status.missingScriptureIds).toEqual([
+      'chapter-2',
+      'chapter-4',
+      'chapter-5',
+      'chapter-6',
+      'chapter-7',
+      'chapter-8',
+      'chapter-9',
+    ]);
+  });
+
+  it('is complete when all nine chapter pages are open', () => {
+    expect(dictationGameFinalStatus([...ALL_CHAPTER_IDS, 'final'])).toEqual({
+      complete: true,
+      openedChapters: 9,
+      missingChapters: [],
+      missingScriptureIds: [],
+    });
+  });
+});
+
+describe('dictation game content validation', () => {
+  it('flags missing lines and pages', () => {
+    const issues = validateDictationGameContent({
+      ngos: DICTATION_GAME_NGOS.slice(0, 80),
+      scriptures: DICTATION_GAME_CHAPTER_SCRIPTURES.slice(0, 8),
+      final: DICTATION_GAME_FINAL_SCRIPTURE,
+    });
+
+    expect(issues).toContain('expected 81 ngộ lines, got 80');
+    expect(issues).toContain('expected 9 chapter scriptures, got 8');
+  });
+
+  it('flags a broken id, chapter mapping and overlong text', () => {
+    const ngos = [...DICTATION_GAME_NGOS];
+    ngos[0] = {
+      ...ngos[0]!,
+      id: 'ngo-2',
+      chapter: 3,
+      text: 'x'.repeat(DICTATION_GAME_NGO_MAX_LENGTH + 1),
+    };
+    const scriptures = [...DICTATION_GAME_CHAPTER_SCRIPTURES];
+    scriptures[0] = {
+      ...scriptures[0]!,
+      title: 'Sai tiêu đề',
+      text: 'Dragon Ball',
+    };
+
+    const issues = validateDictationGameContent({
+      ngos,
+      scriptures,
+      final: DICTATION_GAME_FINAL_SCRIPTURE,
+    });
+
+    expect(issues).toContain('ngo-1 must have id ngo-1, got ngo-2');
+    expect(issues).toContain('ngo-1 must belong to chapter 1, got 3');
+    expect(issues).toContain(
+      `ngo-1 must be at most ${DICTATION_GAME_NGO_MAX_LENGTH} characters`,
+    );
+    expect(issues).toContain('chapter-1 must start with "Kinh "');
+    expect(issues).toContain('content contains the banned term "dragon ball"');
+  });
+
+  it('flags duplicate ids and duplicate lines', () => {
+    const ngos = [...DICTATION_GAME_NGOS];
+    ngos[1] = { ...ngos[1]!, id: ngos[0]!.id, text: ngos[0]!.text };
+
+    const issues = validateDictationGameContent({
+      ngos,
+      scriptures: DICTATION_GAME_CHAPTER_SCRIPTURES,
+      final: DICTATION_GAME_FINAL_SCRIPTURE,
+    });
+
+    expect(issues).toContain('ngộ ids must be unique');
+    expect(issues).toContain('ngộ lines must not repeat');
+  });
+
+  it('flags an empty final page', () => {
+    const issues = validateDictationGameContent({
+      ngos: DICTATION_GAME_NGOS,
+      scriptures: DICTATION_GAME_CHAPTER_SCRIPTURES,
+      final: { ...DICTATION_GAME_FINAL_SCRIPTURE, text: '  ' },
+    });
+
+    expect(issues).toContain('final page has no text');
+  });
+});

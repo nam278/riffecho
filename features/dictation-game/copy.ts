@@ -1,0 +1,263 @@
+/**
+ * Vietnamese copy for the Tây Du Ký game layer (v1.32, issues #118/#120).
+ *
+ * Pure helpers so Vitest can pin the settings row, the HUD reward line and the
+ * scripture dialog copy without rendering React. The content data itself lives
+ * in `lib/dictation-game/content.ts`.
+ */
+
+import {
+  DICTATION_GAME_CHAPTERS,
+  DICTATION_GAME_TRIBULATIONS_PER_CHAPTER,
+  dictationGameNgoForTribulation,
+  type DictationGameFinalStatus,
+  type DictationGameFoe,
+  type DictationGameReward,
+  type DictationGameScripturePage,
+} from '@/lib/dictation-game';
+
+import type { DictationGamePrestigeView } from './journey';
+
+export const DICTATION_GAME_SETTINGS_LABEL = 'Game Nghe chép';
+export const DICTATION_GAME_SETTINGS_HINT =
+  'Mỗi câu chép xong là một kiếp nạn trên hành trình Tây Du Ký: XP, cấp, chuỗi và boss mỗi 9 kiếp nạn. Tắt để ẩn HUD và ngừng tính; hồ sơ game vẫn giữ trên máy.';
+
+/** Tàng Kinh Các reading page (v1.32, issue #123). */
+export const DICTATION_GAME_LIBRARY_TITLE = 'Tàng Kinh Các';
+export const DICTATION_GAME_LIBRARY_DESCRIPTION =
+  '9 trang chân kinh và 81 dòng ngộ đã mở. Chỉ đọc trên máy, mở được cả khi game tắt.';
+export const DICTATION_GAME_LIBRARY_PAGES_TAB = 'Trang kinh';
+export const DICTATION_GAME_LIBRARY_NGOS_TAB = 'Ngộ';
+export const DICTATION_GAME_LIBRARY_EMPTY =
+  'Chưa có trang kinh nào. Hạ boss đầu tiên để mở.';
+export const DICTATION_GAME_LIBRARY_BACK_TO_PRACTICE = 'Quay lại luyện';
+export const DICTATION_GAME_LIBRARY_UNREAD_NGO = 'Chưa ngộ';
+export const DICTATION_GAME_LIBRARY_PREVIOUS = 'Trang trước';
+export const DICTATION_GAME_LIBRARY_NEXT = 'Trang sau';
+export const DICTATION_GAME_LIBRARY_CLOSE_LABEL = 'Đóng';
+export const DICTATION_GAME_LIBRARY_LOADING = 'Đang mở Tàng Kinh Các…';
+export const DICTATION_GAME_LIBRARY_UNAVAILABLE =
+  'Chưa đọc được hồ sơ game trên máy. Thử lại.';
+export const DICTATION_GAME_LIBRARY_RETRY = 'Thử lại';
+export const DICTATION_GAME_LIBRARY_SETTINGS_HINT =
+  'Đọc 9 trang chân kinh và 81 dòng ngộ đã mở. Chỉ đọc nên vẫn mở được khi game tắt.';
+export const DICTATION_GAME_LIBRARY_CURRENT_CHAPTER = 'Đang ở chặng này';
+
+/** Local PNG share card (v1.32, issue #125). */
+export const DICTATION_GAME_SHARE_ACTION = 'Chia sẻ';
+export const DICTATION_GAME_SHARE_BRAND = 'RiffEcho · Nghe chép';
+export const DICTATION_GAME_SHARE_SUCCESS = 'Đã tạo ảnh chia sẻ.';
+export const DICTATION_GAME_SHARE_ERROR =
+  'Không xuất được ảnh chia sẻ — thử lại.';
+
+/** Accessible name of the per-line share button: includes the number. */
+export function dictationGameNgoShareLabel(tribulation: number): string {
+  return `Chia sẻ dòng ngộ #${tribulation}`;
+}
+
+/** Battle stamps; the only text inside the aria-hidden stage (#121). */
+export const DICTATION_GAME_STAMP = {
+  playerAttack: 'VẢ!',
+  foeAttack: 'BỊ VẢ!',
+  draw: 'HÒA!',
+  bossDefeat: 'HẠ GỤC!',
+} as const;
+
+export type DictationGameStamp =
+  (typeof DICTATION_GAME_STAMP)[keyof typeof DICTATION_GAME_STAMP];
+
+/** Chapter story banner: "Chặng 2 · Ngũ Hành Sơn". */
+export function dictationGameChapterBannerLine(
+  chapterNumber: number,
+  chapterName: string,
+): string {
+  return `Chặng ${chapterNumber} · ${chapterName}`;
+}
+
+/** Save-state note under a scripture page (#122); the write is best-effort. */
+export type DictationGameSaveStatus = 'idle' | 'saving' | 'saved' | 'error';
+
+export function dictationGameScriptureSaveNote(
+  status: DictationGameSaveStatus,
+): string {
+  switch (status) {
+    case 'saved':
+      return 'Đã lưu vào Tàng Kinh Các';
+    case 'saving':
+      return 'Đang lưu vào Tàng Kinh Các…';
+    case 'error':
+      return 'Chưa lưu xuống máy — sẽ thử lại ở câu sau';
+    default:
+      return 'Sẽ lưu vào Tàng Kinh Các';
+  }
+}
+
+export const DICTATION_GAME_SCRIPTURE_CLOSE_LABEL = 'Đóng';
+
+/** Chapter stamp for the scripture dialog: "Chặng 1 · Thạch Hầu Xuất Thế". */
+export function dictationGameScriptureStamp(
+  page: DictationGameScripturePage,
+): string {
+  return page.kind === 'final'
+    ? 'Tổng kết · 81 kiếp nạn'
+    : `Chặng ${page.chapter} · ${page.chapterName}`;
+}
+
+/** Reader progress: "Trang 1/9" for chapters, "Trang cuối" for the summary. */
+export function dictationGameScriptureProgress(
+  page: DictationGameScripturePage,
+): string {
+  return page.kind === 'final' ? 'Trang cuối' : `Trang ${page.chapter}/9`;
+}
+
+/**
+ * Final page state at 81: fully collected, or the exact chapters still
+ * missing. Uses chapter names so the learner knows which boss to beat.
+ */
+export function dictationGameFinalStatusLine(
+  status: DictationGameFinalStatus,
+): string {
+  if (status.complete) {
+    return 'Đủ 9/9 trang chặng — bản đầy đủ.';
+  }
+  const labels = status.missingChapters.map((chapterNumber) => {
+    const chapter = DICTATION_GAME_CHAPTERS.find(
+      (entry) => entry.number === chapterNumber,
+    );
+    return chapter === undefined
+      ? `chặng ${chapterNumber}`
+      : `chặng ${chapterNumber} (${chapter.name})`;
+  });
+  return `Còn thiếu ${status.missingChapters.length} trang: ${labels.join(', ')}.`;
+}
+
+/** Short foe kind for the HUD line. */
+export function dictationGameFoeKindLabel(
+  kind: DictationGameFoe['kind'],
+): string {
+  return kind === 'boss' ? 'Boss' : 'Tiểu yêu';
+}
+
+/**
+ * One counted check, written as one reward line: XP delta, perfect marker,
+ * the blow (damage/HP), the outcome and a level-up marker when one happened.
+ */
+export function dictationGameRewardLine(reward: DictationGameReward): string {
+  const parts = [`${reward.xpDelta > 0 ? '+' : ''}${reward.xpDelta} XP`];
+  if (reward.perfect) {
+    parts.push('Hoàn hảo');
+  }
+  if (reward.battle !== null) {
+    const { battle } = reward;
+    parts.push(`đòn ${battle.damage}/${battle.hp}`);
+    if (reward.bossDefeated) {
+      parts.push(`Hạ gục ${battle.foe.name}!`);
+    } else if (battle.foe.kind === 'boss' && reward.xpDelta === 0) {
+      parts.push(`${battle.foe.name} cầm hoà`);
+    } else if (battle.foe.kind === 'boss') {
+      parts.push(`${battle.foe.name} phản đòn`);
+    } else if (battle.defeated) {
+      parts.push(`${battle.foe.name} gục`);
+    } else {
+      parts.push(`${battle.foe.name} còn sống`);
+    }
+  }
+  if (reward.levelsGained > 0) {
+    parts.push('lên cấp!');
+  }
+  return parts.join(' · ');
+}
+
+/**
+ * New ngộ line for the check, shown immediately under the HUD reward line.
+ * Re-checks and already-open lines return null, so the HUD never replays an
+ * old ngộ; the full collection stays in Tàng Kinh Các.
+ */
+export function dictationGameNgoLine(
+  reward: DictationGameReward | null,
+): string | null {
+  if (reward === null || reward.ngoId === null) {
+    return null;
+  }
+  const ngo = dictationGameNgoForTribulation(reward.tribulation);
+  if (ngo === null || ngo.id !== reward.ngoId) {
+    return null;
+  }
+  return `Ngộ: ${ngo.text}`;
+}
+
+/** Journey drawer (v1.32, issue #124). */
+export const DICTATION_GAME_JOURNEY_OPEN = 'Hành trình';
+export const DICTATION_GAME_JOURNEY_TITLE = 'Hành trình';
+export const DICTATION_GAME_JOURNEY_CHAPTER_CLEARED_LABEL =
+  'Đã qua kiếp nạn · Đã hạ boss';
+export const DICTATION_GAME_JOURNEY_CHAPTER_SURVIVED_LABEL =
+  'Đã qua kiếp nạn · Boss còn sống';
+export const DICTATION_GAME_JOURNEY_CHAPTER_UPCOMING_LABEL = 'Chưa tới';
+export const DICTATION_GAME_JOURNEY_NGOS_LABEL = 'Ngộ gần đây';
+export const DICTATION_GAME_COMPANION_FROM_START_LABEL = 'Đi cùng từ đầu';
+
+/** "Đang ở chặng này · 5/9 kiếp nạn". */
+export function dictationGameJourneyCurrentLabel(
+  completedTribulations: number,
+): string {
+  const completed = Math.min(
+    DICTATION_GAME_TRIBULATIONS_PER_CHAPTER,
+    Math.max(0, Math.trunc(completedTribulations)),
+  );
+  return `Đang ở chặng này · ${completed}/${DICTATION_GAME_TRIBULATIONS_PER_CHAPTER} kiếp nạn`;
+}
+
+/** "Ngộ #12" for one line in the journey log. */
+export function dictationGameJourneyNgoLabel(tribulation: number): string {
+  return `Ngộ #${tribulation}`;
+}
+
+/** "Đi cùng từ đầu" for chapter 0, otherwise "Gia nhập sau chặng N". */
+export function dictationGameCompanionJoinLabel(
+  joinsAfterChapter: number,
+): string {
+  return joinsAfterChapter <= 0
+    ? DICTATION_GAME_COMPANION_FROM_START_LABEL
+    : `Gia nhập sau chặng ${joinsAfterChapter}`;
+}
+
+export const DICTATION_GAME_JOURNEY_DESCRIPTION =
+  'Bản đồ 9 chặng, boss từng chặng và đồng hành. Trạng thái đọc từ hồ sơ game trên máy.';
+export const DICTATION_GAME_JOURNEY_MAP_LABEL = 'Bản đồ 9 chặng';
+export const DICTATION_GAME_JOURNEY_STATS_LABEL = 'Hồ sơ giữ qua các ván';
+export const DICTATION_GAME_JOURNEY_COMPANIONS_LABEL = 'Đồng hành';
+export const DICTATION_GAME_JOURNEY_COMPANIONS_HINT =
+  'Companion gia nhập sau mốc chặng, chỉ là nhịp truyện và không đổi cách chấm.';
+export const DICTATION_GAME_JOURNEY_COMPANION_JOINED = 'Đã gia nhập';
+export const DICTATION_GAME_JOURNEY_PAGE_HELD = 'Đã có trang kinh';
+export const DICTATION_GAME_JOURNEY_LIBRARY_OPEN = 'Mở Tàng Kinh Các';
+export const DICTATION_GAME_JOURNEY_CLOSE_LABEL = 'Đóng';
+
+/** Thỉnh Kinh summary and action at 81 (v1.32, issue #124). */
+export const DICTATION_GAME_PRESTIGE_TITLE = 'Thỉnh Kinh';
+export const DICTATION_GAME_PRESTIGE_HEADING = 'Chặng 81 đã trọn';
+export const DICTATION_GAME_PRESTIGE_DESCRIPTION =
+  'Bắt đầu ván mới: giữ cấp, XP, chuỗi, trang kinh và dòng ngộ; hành trình và kiếp nạn đếm lại từ đầu.';
+export const DICTATION_GAME_PRESTIGE_ACTION = 'Bắt đầu hành trình mới';
+
+/** "Ván 2 xong · Cấp 12 · 2/9 trang · 3/81 ngộ". */
+export function dictationGamePrestigeSummaryLine(
+  view: DictationGamePrestigeView,
+): string {
+  return `Ván ${view.runs} xong · Cấp ${view.level} · ${view.pagesOpened}/${view.totalPages} trang · ${view.ngosOpened}/${view.totalNgos} ngộ`;
+}
+
+/** Toast after the new run starts; `nextRun` is the run just begun. */
+export function dictationGamePrestigeStartedLine(nextRun: number): string {
+  return `Bắt đầu hành trình mới · ván ${nextRun}`;
+}
+
+/** Xoá hành trình confirmation (v1.32, issue #124). */
+export const DICTATION_GAME_RESET_ACTION = 'Xoá hành trình';
+export const DICTATION_GAME_RESET_TITLE = 'Xoá hành trình?';
+export const DICTATION_GAME_RESET_DESCRIPTION =
+  'Toàn bộ hồ sơ game, hành trình, trang kinh và dòng ngộ trên máy sẽ bị xoá. Phiên Nghe chép, bản nháp và tiến trình video không bị đụng.';
+export const DICTATION_GAME_RESET_CANCEL = 'Giữ lại';
+export const DICTATION_GAME_RESET_CONFIRM = 'Xoá hành trình';
+export const DICTATION_GAME_RESET_TOAST = 'Đã xoá hành trình';

@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { toast } from 'sonner';
 
 import {
   Dialog,
@@ -8,6 +9,11 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { BtwDialog } from '@/features/ai/components/BtwDialog';
+import { DictationGameScriptureDialog } from '@/features/dictation-game/components/DictationGameScriptureDialog';
+import { JourneyDrawer } from '@/features/dictation-game/components/JourneyDrawer';
+import { ScriptureLibrary } from '@/features/dictation-game/components/ScriptureLibrary';
+import { dictationGamePrestigeStartedLine } from '@/features/dictation-game/copy';
+import { dictationGamePrestigeView } from '@/features/dictation-game/journey';
 import { LookupStack } from '@/features/lookup/components/LookupStack';
 import { SettingsDialog } from '@/features/settings/components/SettingsDialog';
 
@@ -24,6 +30,11 @@ export function PanelDialogs({ panel, manualPanel }: PanelDialogsProps) {
     autoScrollPreference,
     btw,
     clearAiCache,
+    dictationGame,
+    dictationGameLibrary,
+    dictationGamePreference,
+    dictationIgnoreEdgeExtrasPreference,
+    journeyOpen,
     lookup,
     lookupPreference,
     manualOpen,
@@ -31,7 +42,10 @@ export function PanelDialogs({ panel, manualPanel }: PanelDialogsProps) {
     pageSubtitlePreference,
     pageSubtitleStylePreference,
     resolvedTheme,
+    scriptureLibraryOpen,
+    setJourneyOpen,
     setManualOpen,
+    setScriptureLibraryOpen,
     setSettingsOpen,
     setStyle,
     setTheme,
@@ -40,7 +54,13 @@ export function PanelDialogs({ panel, manualPanel }: PanelDialogsProps) {
     themeStyle,
     translation,
     translationPreference,
+    openScriptureLibrary,
   } = panel;
+
+  const prestige =
+    dictationGame.enabled && dictationGame.profile !== null
+      ? dictationGamePrestigeView(dictationGame.profile)
+      : null;
 
   return (
     <>
@@ -52,12 +72,34 @@ export function PanelDialogs({ panel, manualPanel }: PanelDialogsProps) {
         onSubmitQuery={lookup.replaceQuery}
       />
 
+      <DictationGameScriptureDialog
+        onClose={dictationGame.dismissScripture}
+        onPrestige={() => {
+          if (prestige?.eligible && dictationGame.prestige()) {
+            toast.success(dictationGamePrestigeStartedLine(prestige.nextRun));
+          }
+        }}
+        prestige={prestige}
+        saveStatus={dictationGame.saveStatus}
+        scriptureId={dictationGame.enabled ? dictationGame.scripture : null}
+        scriptures={dictationGame.profile?.journey.scriptures ?? []}
+      />
+
       <SettingsDialog
         autoScroll={autoScrollPreference.enabled}
         btw={btw}
+        dictationGame={dictationGamePreference.enabled}
+        dictationGameLibrary={dictationGameLibrary}
+        dictationIgnoreEdgeExtras={
+          dictationIgnoreEdgeExtrasPreference.ignoreEdgeExtras
+        }
         lookup={lookupPreference}
         onAutoScrollChange={autoScrollPreference.setEnabled}
         onClearAiCache={clearAiCache}
+        onDictationGameChange={dictationGamePreference.setEnabled}
+        onDictationIgnoreEdgeExtrasChange={
+          dictationIgnoreEdgeExtrasPreference.setIgnoreEdgeExtras
+        }
         onOpenChange={setSettingsOpen}
         onPageSubtitleChange={pageSubtitlePreference.setEnabled}
         onPageSubtitleInVideoChange={pageSubtitlePreference.setInVideo}
@@ -92,6 +134,20 @@ export function PanelDialogs({ panel, manualPanel }: PanelDialogsProps) {
           source: translationPreference.source,
           status: translation.status,
         }}
+      />
+
+      <JourneyDrawer
+        onOpenChange={setJourneyOpen}
+        onOpenLibrary={openScriptureLibrary}
+        onPrestige={dictationGame.prestige}
+        onReset={dictationGame.resetGame}
+        open={journeyOpen}
+        profile={dictationGame.enabled ? dictationGame.profile : null}
+      />
+
+      <ScriptureLibrary
+        onOpenChange={setScriptureLibraryOpen}
+        open={scriptureLibraryOpen}
       />
 
       <BtwDialog

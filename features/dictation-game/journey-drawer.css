@@ -1,0 +1,54 @@
+/**
+ * Hành trình drawer / Thỉnh Kinh wash (v1.32, issue #124).
+ *
+ * The only motion is a slow golden sweep behind the endgame card. It is
+ * decorative and disabled under `prefers-reduced-motion`, where the card keeps
+ * its static golden/scroll gradient.
+ */
+
+.riff-prestige {
+  background:
+    radial-gradient(
+      circle at 18% 0%,
+      color-mix(in oklch, var(--primary) 26%, transparent),
+      transparent 62%
+    ),
+    linear-gradient(
+      135deg,
+      color-mix(in oklch, var(--primary) 14%, var(--card)),
+      var(--card) 72%
+    );
+}
+
+.riff-prestige__sweep {
+  position: absolute;
+  inset: -40% -30%;
+  background: linear-gradient(
+    100deg,
+    transparent 40%,
+    color-mix(in oklch, var(--primary) 24%, transparent) 50%,
+    transparent 60%
+  );
+  pointer-events: none;
+  animation: riff-prestige-sweep 7s ease-in-out infinite;
+}
+
+@keyframes riff-prestige-sweep {
+  0%,
+  100% {
+    transform: translateX(-30%);
+    opacity: 0.35;
+  }
+  50% {
+    transform: translateX(30%);
+    opacity: 0.65;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .riff-prestige__sweep {
+    animation: none;
+    transform: none;
+    opacity: 0.3;
+  }
+}

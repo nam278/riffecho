@@ -11,6 +11,10 @@ import { useAiProviderPreference } from '@/features/ai/hooks/useAiProviderPrefer
 import { useBtwChat } from '@/features/ai/hooks/useBtwChat';
 import { useBtwPreference } from '@/features/ai/hooks/useBtwPreference';
 import { useDictation } from '@/features/dictation/hooks/useDictation';
+import { useDictationIgnoreEdgeExtrasPreference } from '@/features/dictation/hooks/useDictationIgnoreEdgeExtrasPreference';
+import { useDictationGame } from '@/features/dictation-game/hooks/useDictationGame';
+import { useDictationGameLibraryAvailability } from '@/features/dictation-game/hooks/useDictationGameLibraryAvailability';
+import { useDictationGamePreference } from '@/features/dictation-game/hooks/useDictationGamePreference';
 import { useLookupPreference } from '@/features/lookup/hooks/useLookupPreference';
 import { useTextLookup } from '@/features/lookup/hooks/useTextLookup';
 import { createPanelLookup } from '@/features/lookup/panel-lookup';
@@ -44,6 +48,8 @@ import { useRiffStore } from './store';
 export function usePanelState() {
   const [manualOpen, setManualOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [scriptureLibraryOpen, setScriptureLibraryOpen] = useState(false);
+  const [journeyOpen, setJourneyOpen] = useState(false);
   const modePreference = usePracticeModePreference();
   const mode = modePreference.mode;
   const modeCapabilities = PRACTICE_MODE_CAPABILITIES[mode];
@@ -107,15 +113,51 @@ export function usePanelState() {
     }
   }, [view.videoId, view.status]);
 
+  const dictationGamePreference = useDictationGamePreference();
+  const dictationIgnoreEdgeExtrasPreference =
+    useDictationIgnoreEdgeExtrasPreference();
+  const dictationGame = useDictationGame({
+    enabled: dictationGamePreference.enabled,
+  });
+
+  // The journey drawer only exists while the game is on and its profile is
+  // loaded; turning the game off never leaves a modal over the panel.
+  useEffect(() => {
+    if (!dictationGamePreference.enabled || dictationGame.profile === null) {
+      setJourneyOpen(false);
+    }
+  }, [dictationGame.profile, dictationGamePreference.enabled]);
+
+  // Tàng Kinh Các (#123) is read-only: the row reads the stored profile when
+  // Settings opens, independent of `useDictationGame`, so it also works with
+  // the game off. Opening it from Settings closes the dialog first, keeping one
+  // modal surface at a time.
+  const dictationGameLibraryAvailability =
+    useDictationGameLibraryAvailability(settingsOpen);
+  // Opening Tàng Kinh Các always leaves one modal surface: the settings row
+  // and the Hành trình hand-off both close first.
+  const openScriptureLibrary = useCallback(() => {
+    setJourneyOpen(false);
+    setSettingsOpen(false);
+    setScriptureLibraryOpen(true);
+  }, []);
+  const dictationGameLibrary = {
+    available: dictationGameLibraryAvailability.available,
+    summary: dictationGameLibraryAvailability.summary,
+    open: openScriptureLibrary,
+  };
+
   const dictation = useDictation({
     active: modeCapabilities.dictation,
     videoId: view.videoId,
     segments: view.segments,
     preferredSegmentId: playingId ?? view.activeSegmentId,
+    ignoreEdgeExtras: dictationIgnoreEdgeExtrasPreference.ignoreEdgeExtras,
     playRangeOnce: session.playRangeOnce,
     stopRiff: session.stopRiff,
     setVideoRate: session.setVideoRate,
     isAd: view.isAd,
+    onChecked: dictationGame.onChecked,
   });
 
   // Nghe chép hides every sentence until it is checked or revealed. Only that
@@ -336,6 +378,15 @@ export function usePanelState() {
     setSettingsOpen,
     view,
     dictation,
+    dictationGame,
+    dictationGamePreference,
+    dictationGameLibrary,
+    dictationIgnoreEdgeExtrasPreference,
+    journeyOpen,
+    setJourneyOpen,
+    scriptureLibraryOpen,
+    setScriptureLibraryOpen,
+    openScriptureLibrary,
     range,
     practiced,
     riffCount,

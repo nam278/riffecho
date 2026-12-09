@@ -12,7 +12,6 @@ import { useEffect, useRef, type KeyboardEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Textarea } from '@/components/ui/textarea';
-import { Toggle } from '@/components/ui/toggle';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { WordDiff } from '@/components/WordDiff';
 import {
@@ -37,11 +36,6 @@ type DictationCardProps = {
   draft: string;
   entry: DictationEntry | null;
   wordCount: number;
-  /**
-   * Per-video tolerance for words typed before/after the sentence because the
-   * audio leaked into a neighbour. Editable only until the answer is exposed.
-   */
-  ignoreEdgeExtras: boolean;
   /** The original sentence; only rendered once the answer is checked/revealed. */
   sentence: string;
   /** Vietnamese translation of the exposed sentence, when available. */
@@ -50,7 +44,6 @@ type DictationCardProps = {
   translating: boolean;
   onPlay: () => void;
   onRateChange: (rate: DictationRate) => void;
-  onIgnoreEdgeExtrasChange: (value: boolean) => void;
   onDraftChange: (draft: string) => void;
   onCheck: () => void;
   onReveal: () => void;
@@ -64,10 +57,10 @@ type DictationCardProps = {
  * Nghe chép card (v1.10, issues #48–#52). The sentence and translation stay
  * hidden until the learner checks or reveals the answer. Checking shows the
  * original sentence with an inline per-word diff and accuracy; Xem đáp án shows
- * the same diff without counting it and locks checking until Thử lại. A
- * per-video toggle tolerates words typed past the sentence's edges before the
- * check; ignored edge extras render in a muted, non-error line. Only the answer
- * area carries lookup hooks once it is exposed.
+ * the same diff without counting it and locks checking until Thử lại. Settings
+ * → Thiết lập chung owns the global edge-extras tolerance; ignored edge extras
+ * render in a muted, non-error line. Only the answer area carries lookup hooks
+ * once it is exposed.
  */
 export function DictationCard({
   currentIndex,
@@ -82,13 +75,11 @@ export function DictationCard({
   draft,
   entry,
   wordCount,
-  ignoreEdgeExtras,
   sentence,
   translation,
   translating,
   onPlay,
   onRateChange,
-  onIgnoreEdgeExtrasChange,
   onDraftChange,
   onCheck,
   onReveal,
@@ -255,33 +246,6 @@ export function DictationCard({
           ref={textareaRef}
           value={draft}
         />
-
-        {answered ? null : (
-          <div className="flex items-start justify-between gap-3 rounded-lg border border-dashed border-foreground/50 px-2 py-1.5">
-            <div className="min-w-0">
-              <p className="text-[11px] font-black tracking-[0.08em] uppercase">
-                Bỏ qua từ thừa đầu/cuối
-              </p>
-              <p className="text-[11px] leading-snug font-bold text-muted-foreground">
-                Cho âm thanh lọt sang câu bên cạnh — từ thừa ở hai đầu không bị
-                tính sai.
-              </p>
-            </div>
-            <Toggle
-              aria-label={`Bỏ qua từ thừa đầu/cuối: ${
-                ignoreEdgeExtras ? 'bật' : 'tắt'
-              }. Bấm để ${ignoreEdgeExtras ? 'tắt' : 'bật'}`}
-              className="h-6 shrink-0 rounded-md border-2 border-foreground px-2 text-[10px] font-black tracking-[0.08em] uppercase data-[pressed]:bg-primary data-[pressed]:text-primary-foreground"
-              disabled={disabled}
-              onPressedChange={onIgnoreEdgeExtrasChange}
-              pressed={ignoreEdgeExtras}
-              size="sm"
-              type="button"
-            >
-              {ignoreEdgeExtras ? 'Bật' : 'Tắt'}
-            </Toggle>
-          </div>
-        )}
 
         {answered ? (
           <div className="flex flex-col gap-2">

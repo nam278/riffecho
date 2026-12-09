@@ -23,6 +23,8 @@ import {
 
 import {
   DEFAULT_DICTATION_RATE,
+  DICTATION_NO_VIDEO_KEY,
+  checkedDictationResult,
   checkDictationSegment,
   createDictationSession,
   dictationCheckedIds,
@@ -44,10 +46,22 @@ import {
   writeDictationSession,
   type DictationEntry,
   type DictationRate,
+  type DictationResult,
   type DictationSession,
   type DictationSummary,
 } from '@/lib/dictation';
 import type { Segment } from '@/lib/messages';
+
+/**
+ * One checked sentence forwarded to the optional `onChecked` listener. The
+ * listener owns its own dedupe: re-checks still fire so a consumer can decide
+ * whether a reset should count the sentence again.
+ */
+export type DictationCheckedEvent = {
+  videoId: string | null;
+  segment: Segment;
+  result: DictationResult;
+};
 
 export type DictationController = {
   /** Null until the video has a transcript and the mode has created a session. */
@@ -75,11 +89,6 @@ export type DictationController = {
   /** Number of original words to type in the current sentence. */
   wordCount: number;
   rate: DictationRate;
-  /**
-   * Per-video tolerance for typed words past the sentence's leading/trailing
-   * edge; on by default and panel-memory only. Applies to the next check/reveal.
-   */
-  ignoreEdgeExtras: boolean;
   canPrevious: boolean;
   canNext: boolean;
   /** Replay the current sentence once, without changing the saved rate. */
@@ -90,7 +99,6 @@ export type DictationController = {
   previous: () => void;
   skip: () => void;
   setRate: (rate: DictationRate) => void;
-  setIgnoreEdgeExtras: (value: boolean) => void;
   /** Persist the current sentence's draft in panel memory. */
   updateDraft: (text: string) => void;
   /** Check the current sentence; empty input is a no-op. Stops audio. */
@@ -115,6 +123,11 @@ export type UseDictationInput = {
    * to the selected one. Existing sessions always resume their own id.
    */
   preferredSegmentId: string | null;
+  /**
+   * Global `Settings.dictationIgnoreEdgeExtras`; new sessions start with it
+   * and a change is mirrored onto every stored session.
+   */
+  ignoreEdgeExtras: boolean;
   /** One-pass playback with an optional rate override (never the saved rate). */
   playRangeOnce: (
     startMs: number,
@@ -127,9 +140,15 @@ export type UseDictationInput = {
   setVideoRate: (rate: number) => void;
   /** True while an ad owns the player; auto-play retries when it clears. */
   isAd: boolean;
+  /**
+   * Optional listener after a check actually marks the sentence checked. It
+   * runs after the session write and the playback stop, so it can never change
+   * the dictation result, and it is absent by default (behaviour unchanged).
+   * Reveal, skip, retry, empty input and locked checks never fire it.
+   */
+  onChecked?: (event: DictationCheckedEvent) => void;
 };
 
-const NO_VIDEO_KEY = 'no-video';
 const EMPTY_IDS: ReadonlySet<string> = new Set();
 const EMPTY_ENTRIES: Readonly<Record<string, DictationEntry>> = {};
 
@@ -150,7 +169,9 @@ function resolveSegment(
 export function useDictation(input: UseDictationInput): DictationController {
   const {
     active,
+    ignoreEdgeExtras,
     isAd,
+    onChecked,
     playRangeOnce,
     preferredSegmentId,
     segments,
@@ -158,7 +179,7 @@ export function useDictation(input: UseDictationInput): DictationController {
     stopRiff,
     videoId,
   } = input;
-  const videoKey = videoId ?? NO_VIDEO_KEY;
+  const videoKey = videoId ?? DICTATION_NO_VIDEO_KEY;
   const sessionsRef = useRef<Map<string, DictationSession>>(new Map());
   const autoPlayedRef = useRef<string | null>(null);
   const pendingPlayRef = useRef<string | null>(null);
@@ -168,6 +189,9 @@ export function useDictation(input: UseDictationInput): DictationController {
   const queueRef = useRef<Promise<void>>(Promise.resolve());
   const activeRef = useRef(active);
   activeRef.current = active;
+  /** Latest listener without rebuilding `check` on every render. */
+  const onCheckedRef = useRef(onChecked);
+  onCheckedRef.current = onChecked;
   const lastVideoKeyRef = useRef(videoKey);
   const [, bump] = useReducer((version: number) => version + 1, 0);
   const [visibilityEpoch, setVisibilityEpoch] = useState(0);
@@ -178,7 +202,11 @@ export function useDictation(input: UseDictationInput): DictationController {
   const session =
     stored ??
     (active && segments !== null && segments.length > 0
-      ? createDictationSession(segments, preferredSegmentId)
+      ? createDictationSession(
+          segments,
+          preferredSegmentId,
+          ignoreEdgeExtras,
+        )
       : null);
 
   const writeSession = useCallback(
@@ -269,6 +297,24 @@ export function useDictation(input: UseDictationInput): DictationController {
     });
   }, [enqueue, stopRiff]);
 
+  // The toggle lives in Settings (global), while the pure engine keeps the
+  // flag on each session. Mirror a settings change onto every stored session
+  // so switching videos cannot bring back a stale value; new sessions read the
+  // same preference at creation time.
+  useEffect(() => {
+    let changed = false;
+    const next = new Map<string, DictationSession>();
+    for (const [key, value] of sessionsRef.current) {
+      const updated = setDictationIgnoreEdgeExtras(value, ignoreEdgeExtras);
+      next.set(key, updated);
+      changed = changed || updated !== value;
+    }
+    if (changed) {
+      sessionsRef.current = next;
+      bump();
+    }
+  }, [bump, ignoreEdgeExtras]);
+
   // A video switch is a hard boundary for in-flight playback; the session map
   // itself is preserved and the activation effect resumes the new video.
   useEffect(() => {
@@ -318,7 +364,11 @@ export function useDictation(input: UseDictationInput): DictationController {
 
     let target = sessionsRef.current.get(videoKey) ?? null;
     if (target === null) {
-      target = createDictationSession(segments, preferredSegmentId);
+      target = createDictationSession(
+        segments,
+        preferredSegmentId,
+        ignoreEdgeExtras,
+      );
       sessionsRef.current = writeDictationSession(
         sessionsRef.current,
         videoKey,
@@ -381,6 +431,7 @@ export function useDictation(input: UseDictationInput): DictationController {
     active,
     bump,
     cancel,
+    ignoreEdgeExtras,
     isAd,
     playSessionSegment,
     preferredSegmentId,
@@ -451,11 +502,18 @@ export function useDictation(input: UseDictationInput): DictationController {
       // Empty/punctuation-only input is a no-op: do not mark it checked.
       return;
     }
+    const checked = checkedDictationResult(base, next, segment.id);
     writeSession(videoKey, next);
     // Checking ends the listening pass; the learner chooses when to replay.
     stopPlayback();
     autoPlayedRef.current = `${videoKey}|${segment.id}`;
-  }, [resolveCurrentTarget, stopPlayback, videoKey, writeSession]);
+    // The listener is observational only: it runs last so it cannot disturb
+    // the check, playback stop or auto-play bookkeeping above.
+    const listener = onCheckedRef.current;
+    if (checked !== null && listener !== undefined) {
+      listener({ videoId, segment, result: checked });
+    }
+  }, [resolveCurrentTarget, stopPlayback, videoId, videoKey, writeSession]);
 
   const reveal = useCallback(() => {
     const target = resolveCurrentTarget();
@@ -502,7 +560,11 @@ export function useDictation(input: UseDictationInput): DictationController {
     if (!active || segments === null || segments.length === 0) {
       return;
     }
-    const fresh = createDictationSession(segments, null);
+    const fresh = createDictationSession(
+      segments,
+      null,
+      ignoreEdgeExtras,
+    );
     sessionsRef.current = writeDictationSession(
       sessionsRef.current,
       videoKey,
@@ -522,6 +584,7 @@ export function useDictation(input: UseDictationInput): DictationController {
     active,
     bump,
     cancel,
+    ignoreEdgeExtras,
     playSessionSegment,
     segments,
     videoKey,
@@ -601,20 +664,6 @@ export function useDictation(input: UseDictationInput): DictationController {
     [active, session, setVideoRate, videoKey, writeSession],
   );
 
-  const setIgnoreEdgeExtras = useCallback(
-    (value: boolean) => {
-      if (!active || session === null) {
-        return;
-      }
-      const next = setDictationIgnoreEdgeExtras(session, value);
-      if (next === session) {
-        return;
-      }
-      writeSession(videoKey, next);
-    },
-    [active, session, videoKey, writeSession],
-  );
-
   const currentIndex = dictationCurrentIndex(session, segments ?? []);
   const currentSegment =
     segments !== null && currentIndex >= 0
@@ -692,7 +741,6 @@ export function useDictation(input: UseDictationInput): DictationController {
     draft,
     wordCount,
     rate: session?.rate ?? DEFAULT_DICTATION_RATE,
-    ignoreEdgeExtras: session?.ignoreEdgeExtras ?? true,
     canPrevious: currentIndex > 0,
     canNext: currentIndex >= 0 && segments !== null && currentIndex < segments.length - 1,
     play,
@@ -701,7 +749,6 @@ export function useDictation(input: UseDictationInput): DictationController {
     previous,
     skip,
     setRate,
-    setIgnoreEdgeExtras,
     updateDraft,
     check,
     reveal,
