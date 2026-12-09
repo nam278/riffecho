@@ -1,5 +1,9 @@
 /**
- * Nghe chép engine and session rules (v1.10, issues #46/#48/#49/#52).
+ * Shared dictation diff engine and Nghe chép session rules (v1.10, issues
+ * #46/#48/#49/#52). Since v1.33, Luyện **Kiểm tra** reuses the same engine to
+ * diff the settled Máy nghe transcript against the target sentence, so
+ * tokenization, alignment, near-miss detection and edge tolerance never fork
+ * between the two modes.
  *
  * The engine is pure: normalization, tokenization, word alignment, near-miss
  * detection and counts. A session lives in side-panel memory only: the current

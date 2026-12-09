@@ -13,7 +13,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Textarea } from '@/components/ui/textarea';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-import { WordDiff } from '@/components/WordDiff';
+import { DictationResultView } from '@/components/DictationResultView';
 import {
   DICTATION_RATES,
   dictationWordCount,
@@ -249,32 +249,8 @@ export function DictationCard({
 
         {answered ? (
           <div className="flex flex-col gap-2">
-            {checkedEntry !== null ? (
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                <span className="text-sm font-black">
-                  Đúng {checkedEntry.result.correct}/
-                  {checkedEntry.result.total} từ
-                </span>
-                {checkedEntry.result.near > 0 ? (
-                  <span className="rounded-sm border border-foreground bg-secondary px-1 text-[11px] font-extrabold">
-                    {checkedEntry.result.near} gần đúng
-                  </span>
-                ) : null}
-                {checkedEntry.result.missing > 0 ? (
-                  <span className="text-[11px] font-bold text-destructive">
-                    {checkedEntry.result.missing} thiếu
-                  </span>
-                ) : null}
-                {checkedEntry.result.wrong > 0 ? (
-                  <span className="text-[11px] font-bold text-destructive">
-                    {checkedEntry.result.wrong} sai
-                  </span>
-                ) : null}
-              </div>
-            ) : null}
-
-            <div className="rounded-lg border-2 border-foreground bg-muted/40 p-2">
-              {result === null ? (
+            {result === null ? (
+              <div className="rounded-lg border-2 border-foreground bg-muted/40 p-2">
                 <p
                   className="text-base leading-relaxed font-bold"
                   data-lookup-scope=""
@@ -282,28 +258,13 @@ export function DictationCard({
                 >
                   {sentence}
                 </p>
-              ) : (
-                <WordDiff result={result} />
-              )}
-
-              {result !== null && result.extras.length > 0 ? (
-                <p className="mt-1 text-[12px] leading-snug font-bold text-muted-foreground">
-                  Bạn chép:{' '}
-                  <span className="text-destructive line-through decoration-2">
-                    {result.extras.join(' ')}
-                  </span>
-                </p>
-              ) : null}
-
-              {result !== null && result.ignoredExtras.length > 0 ? (
-                <p className="mt-1 text-[12px] leading-snug font-bold text-muted-foreground">
-                  Ngoài câu (bỏ qua):{' '}
-                  <span className="italic">
-                    {result.ignoredExtras.join(' ')}
-                  </span>
-                </p>
-              ) : null}
-            </div>
+              </div>
+            ) : (
+              <DictationResultView
+                result={result}
+                showCounts={checkedEntry !== null}
+              />
+            )}
 
             {revealedEntry !== null ? (
               <p className="text-[11px] leading-snug font-bold text-muted-foreground">

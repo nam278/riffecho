@@ -10,6 +10,7 @@ import {
 const baseStatus: DrillCardStatusInput = {
   hasRange: true,
   hasTake: false,
+  checked: false,
   nextAvailable: false,
   recorderStage: 'idle',
   recorderError: null,
@@ -153,9 +154,34 @@ describe('drill card status line', () => {
     );
     expect(
       drillCardStatus({ ...baseStatus, hasTake: true, nextAvailable: true }),
-    ).toBe('Đã có bản ghi — nghe giọng mình, Thử lại, hoặc Câu tiếp.');
+    ).toBe(
+      'Đã có bản ghi — nghe giọng mình, Thử lại, Kiểm tra, hoặc Câu tiếp.',
+    );
     expect(
       drillCardStatus({ ...baseStatus, hasTake: true, nextAvailable: false }),
-    ).toBe('Đã có bản ghi — nghe giọng mình hoặc Thử lại; đã hết câu tiếp.');
+    ).toBe(
+      'Đã có bản ghi — nghe giọng mình, Thử lại hoặc Kiểm tra; đã hết câu tiếp.',
+    );
+  });
+
+  it('reports the checked diff instead of the take guidance', () => {
+    expect(
+      drillCardStatus({
+        ...baseStatus,
+        hasTake: true,
+        checked: true,
+        nextAvailable: true,
+      }),
+    ).toBe(
+      'Đã kiểm tra — xem chữ Máy nghe nghe được; Thử lại hoặc Câu tiếp.',
+    );
+    expect(
+      drillCardStatus({
+        ...baseStatus,
+        hasTake: true,
+        checked: true,
+        nextAvailable: false,
+      }),
+    ).toBe('Đã kiểm tra — xem chữ Máy nghe nghe được; Thử lại.');
   });
 });

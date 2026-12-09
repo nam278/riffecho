@@ -4,9 +4,13 @@
  * sample, record, hear the take, retry over it, advance or skip.
  */
 
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
+import {
+  buildDrillCheckResult,
+  drillCheckGate,
+} from '@/features/drill/drill-check';
 import {
   hideStopAction,
   sampleStartAction,
@@ -16,6 +20,7 @@ import { useDrill } from '@/features/drill/hooks/useDrill';
 import { useDrillPlayback } from '@/features/drill/hooks/useDrillPlayback';
 import { useLiveTranscript } from '@/features/drill/hooks/useLiveTranscript';
 import { useRecorder } from '@/features/drill/hooks/useRecorder';
+import { dictationWordCount, type DictationResult } from '@/lib/dictation';
 import { resolveDeviceSpeechSupport } from '@/lib/device-speech';
 import type { Take } from '@/lib/recorder';
 
@@ -27,7 +32,11 @@ export function usePanelDrill(
   options: { inPageFrame: boolean },
 ) {
   const {
+    activeSegment,
     controlsDisabled,
+    dictationGame,
+    dictationIgnoreEdgeExtrasPreference,
+    mode,
     modeCapabilities,
     nextRiffId,
     range,
@@ -35,6 +44,11 @@ export function usePanelDrill(
     session,
     view,
   } = state;
+
+  // Luyện's Kiểm tra state lives in the panel hook, not the #129 drill reducer:
+  // the machine still owns riff navigation and mic recovery only. The result
+  // belongs to the current take and is dropped by every boundary below.
+  const [checkResult, setCheckResult] = useState<DictationResult | null>(null);
 
   // Nghe chép never records: its one-pass LOOP_PHASE completions are irrelevant
   // to the drill machine.
@@ -60,11 +74,18 @@ export function usePanelDrill(
     inPageFrame: options.inPageFrame,
     onDrillEvent: drill.dispatch,
     onRecordingAborted: drill.rearm,
-    onRecordingStart: liveTranscript.start,
+    onRecordingStart: (stream) => {
+      // A new take owns its own transcript and check; the previous diff must
+      // never survive into the next recording.
+      setCheckResult(null);
+      liveTranscript.start(stream);
+    },
     onRecordingStop: liveTranscript.stop,
     onTakeSaved: () => {
-      // One saved take = one attempt. Thử lại saves a new take, so it counts
-      // again; Câu tiếp/Bỏ qua never save and never write progress.
+      // The saved take replaces the previous one (MAX_TAKES = 1); its
+      // transcript starts fresh. One saved take = one attempt, so Thử lại
+      // counts again, while Câu tiếp/Bỏ qua never save and never write.
+      setCheckResult(null);
       if (range) {
         session.recordAttempt(range.id);
       }
@@ -131,6 +152,7 @@ export function usePanelDrill(
     drill.videoChanged();
     takePlayback.cancel();
     liveTranscript.clear();
+    setCheckResult(null);
     recorder.reset();
   }, [
     view.videoId,
@@ -139,6 +161,12 @@ export function usePanelDrill(
     liveTranscript.clear,
     recorder.reset,
   ]);
+
+  // Leaving/entering a practice mode is a context change: a diff from Luyện
+  // must never survive into Xem/Nghe chép and back within this panel session.
+  useEffect(() => {
+    setCheckResult(null);
+  }, [mode]);
 
   const samplePlaying =
     view.loopPhase === 'playing' || view.loopPhase === 'gap';
@@ -151,6 +179,7 @@ export function usePanelDrill(
   });
 
   const clearTakes = useCallback(() => {
+    setCheckResult(null);
     liveTranscript.clear();
     recorder.clearTakes();
   }, [liveTranscript.clear, recorder.clearTakes]);
@@ -236,7 +265,72 @@ export function usePanelDrill(
     [recorder.active, takePlayback.playTake],
   );
 
-  /** Thử lại: one take at a time — record over the same sentence. */
+  // Kiểm tra is offered only after the take is saved and the transcript is
+  // settled. The card renders this gate's hint and disables the action; the
+  // handler repeats the guard so a stale click can never commit a game check.
+  const checkGate = drillCheckGate({
+    hasTake: activeTake !== null,
+    hasTarget:
+      range?.source === 'segment' &&
+      activeSegment !== null &&
+      dictationWordCount(activeSegment.text) > 0,
+    ready: state.aiProvider.ready,
+    supported: liveSupported,
+    status: liveTranscript.status,
+    text: liveTranscript.text,
+  });
+
+  /**
+   * Kiểm tra: diff the settled Máy nghe transcript against the target with the
+   * shared Nghe chép engine, then commit exactly one game check. Nothing here
+   * auto-commits on recording stop, and an empty transcript is a no-op.
+   */
+  const handleCheck = useCallback(() => {
+    if (
+      !checkGate.canCheck ||
+      checkResult !== null ||
+      range === null ||
+      range.source !== 'segment' ||
+      activeSegment === null
+    ) {
+      return;
+    }
+    const result = buildDrillCheckResult({
+      target: activeSegment.text,
+      transcript: liveTranscript.text,
+      ignoreEdgeExtras:
+        dictationIgnoreEdgeExtrasPreference.ignoreEdgeExtras,
+    });
+    if (result === null) {
+      return;
+    }
+    setCheckResult(result);
+    // The single panel-level useDictationGame instance dedupes by
+    // `videoId + segment.id`, so a sentence already counted in Nghe chép does
+    // not count again here (and vice versa) in this panel session.
+    dictationGame.onChecked({
+      videoId: view.videoId,
+      segment: activeSegment,
+      result,
+      bypass: null,
+    });
+  }, [
+    activeSegment,
+    checkGate.canCheck,
+    checkResult,
+    dictationGame.onChecked,
+    dictationIgnoreEdgeExtrasPreference.ignoreEdgeExtras,
+    liveTranscript.text,
+    range,
+    view.videoId,
+  ]);
+
+  /**
+   * Thử lại: one take at a time — record over the same sentence. The saved take
+   * is deliberately kept until the new take saves: if the mic, permission or
+   * hardware fails mid-retry, the previous take survives. Only the transcript
+   * and diff are cleared here.
+   */
   const handleRetry = () => {
     if (
       !canRecord ||
@@ -248,7 +342,8 @@ export function usePanelDrill(
       return;
     }
     takePlayback.cancel();
-    clearTakes();
+    liveTranscript.clear();
+    setCheckResult(null);
     void recorder.start();
   };
 
@@ -340,6 +435,9 @@ export function usePanelDrill(
     clearLiveTranscript: liveTranscript.clear,
     activeTake,
     canRecord,
+    checkGate,
+    checkResult,
+    handleCheck,
     handleSelectRiff,
     handlePlay,
     handlePlayTake,

@@ -2,6 +2,7 @@ import { GuidedDrillCard } from '@/features/drill/components/GuidedDrillCard';
 import { DictationCard } from '@/features/dictation/components/DictationCard';
 import { DictationGameHud } from '@/features/dictation-game/components/DictationGameHud';
 import { dictationGameHud } from '@/features/dictation-game/rules';
+import { dictationWordCount } from '@/lib/dictation';
 
 import type { PanelController } from '../use-panel-controller';
 
@@ -14,10 +15,13 @@ export function PanelFooter({ panel }: PanelFooterProps) {
     activeSegment,
     activeTake,
     canRecord,
+    checkGate,
+    checkResult,
     controlsDisabled,
     dictation,
     dictationGame,
     disabledReason,
+    handleCheck,
     handleNext,
     handleOpenManual,
     handlePlay,
@@ -118,62 +122,90 @@ export function PanelFooter({ panel }: PanelFooterProps) {
       (segment) => segment.id === view.activeSegmentId,
     ) ?? -1;
   const segmentRange = range?.source === 'segment' ? range : null;
+  // Before Kiểm tra the HUD foe carries the target sentence's HP; after it the
+  // reward line owns the finished battle (0 hides HP), like Nghe chép. A manual
+  // A/B range has no target sentence.
+  const hudWordCount =
+    checkResult === null &&
+    segmentRange !== null &&
+    activeSegment !== null
+      ? dictationWordCount(activeSegment.text)
+      : 0;
 
   return (
-    <GuidedDrillCard
-      activeIndex={activeIndex}
-      canRecord={canRecord}
-      controlsDisabled={controlsDisabled}
-      disabledReason={disabledReason}
-      live={liveTranscript}
-      loopPhase={view.loopPhase}
-      manualDisabled={manualDisabled}
-      nextAvailable={nextRiffId !== null}
-      onNext={handleNext}
-      onOpenManual={handleOpenManual}
-      onOpenMicSettings={recorder.openSettings}
-      onRecordInSidePanel={onRecordInSidePanel}
-      onPlay={handlePlay}
-      onPlayTake={handlePlayTake}
-      onRateChange={session.setRate}
-      onRateCommit={session.commitRate}
-      onRecord={handleRecord}
-      onRetry={handleRetry}
-      onSkip={handleSkip}
-      onStop={() => {
-        takePlayback.cancel();
-        void session.stopRiff();
-      }}
-      onStopRecord={recorder.stop}
-      playback={{
-        stage: takePlayback.stage,
-        running: takePlayback.running,
-        error: takePlayback.error,
-      }}
-      range={
-        range
-          ? {
-              startMs: range.startMs,
-              endMs: range.endMs,
-              source: range.source,
-            }
-          : null
-      }
-      rate={view.rate}
-      recorder={{
-        stage: recorder.stage,
-        elapsedMs: recorder.elapsedMs,
-        autoStopMs: recorder.autoStopMs,
-        error: recorder.error,
-        micBlocked: recorder.micBlocked,
-        audioWarning: recorder.audioWarning,
-      }}
-      sentenceText={segmentRange ? (activeSegment?.text ?? null) : null}
-      sentenceTranslation={
-        segmentRange ? (translation.translation ?? null) : null
-      }
-      take={activeTake}
-      total={view.segments?.length ?? 0}
-    />
+    <section
+      aria-label="Luyện câu này"
+      className="shrink-0 border-t-2 border-foreground bg-card/95 px-3 pt-2 pb-[max(0.6rem,env(safe-area-inset-bottom))]"
+    >
+      {/* The shared Tây Du Ký journey between Nghe chép and Luyện: the HUD
+          sits above the card and the panel dialogs (scripture/Hành trình) are
+          already panel-level. Game off keeps the diff, only the HUD hides. */}
+      {dictationGame.enabled && dictationGame.profile !== null ? (
+        <DictationGameHud
+          hud={dictationGameHud(dictationGame.profile, hudWordCount)}
+          onOpenJourney={() => setJourneyOpen(true)}
+          onOpenLibrary={openScriptureLibrary}
+          reward={dictationGame.reward}
+        />
+      ) : null}
+      <GuidedDrillCard
+        activeIndex={activeIndex}
+        canRecord={canRecord}
+        checkGate={checkGate}
+        checkResult={checkResult}
+        controlsDisabled={controlsDisabled}
+        disabledReason={disabledReason}
+        live={liveTranscript}
+        loopPhase={view.loopPhase}
+        manualDisabled={manualDisabled}
+        nextAvailable={nextRiffId !== null}
+        onCheck={handleCheck}
+        onNext={handleNext}
+        onOpenManual={handleOpenManual}
+        onOpenMicSettings={recorder.openSettings}
+        onRecordInSidePanel={onRecordInSidePanel}
+        onPlay={handlePlay}
+        onPlayTake={handlePlayTake}
+        onRateChange={session.setRate}
+        onRateCommit={session.commitRate}
+        onRecord={handleRecord}
+        onRetry={handleRetry}
+        onSkip={handleSkip}
+        onStop={() => {
+          takePlayback.cancel();
+          void session.stopRiff();
+        }}
+        onStopRecord={recorder.stop}
+        playback={{
+          stage: takePlayback.stage,
+          running: takePlayback.running,
+          error: takePlayback.error,
+        }}
+        range={
+          range
+            ? {
+                startMs: range.startMs,
+                endMs: range.endMs,
+                source: range.source,
+              }
+            : null
+        }
+        rate={view.rate}
+        recorder={{
+          stage: recorder.stage,
+          elapsedMs: recorder.elapsedMs,
+          autoStopMs: recorder.autoStopMs,
+          error: recorder.error,
+          micBlocked: recorder.micBlocked,
+          audioWarning: recorder.audioWarning,
+        }}
+        sentenceText={segmentRange ? (activeSegment?.text ?? null) : null}
+        sentenceTranslation={
+          segmentRange ? (translation.translation ?? null) : null
+        }
+        take={activeTake}
+        total={view.segments?.length ?? 0}
+      />
+    </section>
   );
 }

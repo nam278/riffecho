@@ -10,7 +10,8 @@ const WORD_CLASS: Record<DictationWordKind, string> = {
 };
 
 /**
- * Shared per-word diff for Nghe chép. Separators carry the original
+ * Shared per-word diff for Nghe chép and Luyện **Kiểm tra** (both consume the
+ * same `DictationResult`). Separators carry the original
  * spaces/punctuation/hyphens, so concatenating them reproduces
  * the sentence exactly. The lookup hooks stay on the paragraph for dictation.
  */

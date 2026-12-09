@@ -1,4 +1,5 @@
 import {
+  Check,
   Mic,
   PanelRight,
   Play,
@@ -15,12 +16,14 @@ import { useId, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
+import { DictationResultView } from '@/components/DictationResultView';
 import {
   liveTranscriptCardHint,
   liveTranscriptDisclosure,
 } from '@/features/ai/settings-view';
 import { LoopBar } from '@/features/drill/components/LoopBar';
 import { LiveTranscriptPanel } from '@/features/drill/components/LiveTranscriptPanel';
+import type { DrillCheckGate } from '@/features/drill/drill-check';
 import type {
   LiveTranscriptEngine,
   LiveTranscriptStatus,
@@ -31,6 +34,7 @@ import {
   drillRangeSummary,
 } from '@/lib/drill-card';
 import type { DeviceSpeechAvailability } from '@/lib/device-speech';
+import type { DictationResult } from '@/lib/dictation';
 import { formatTime } from '@/lib/format';
 import type { LoopPhase } from '@/lib/loop';
 import {
@@ -93,6 +97,10 @@ export type GuidedDrillCardProps = {
   take: Take | null;
   /** Current recording's live transcript; never persisted or scored. */
   live: LiveView;
+  /** Whether the settled transcript may be checked; hint for disabled states. */
+  checkGate: DrillCheckGate;
+  /** The counted diff after Kiểm tra; null until the learner checks. */
+  checkResult: DictationResult | null;
   recorder: RecorderView;
   playback: PlaybackView;
   rate: number;
@@ -108,6 +116,7 @@ export type GuidedDrillCardProps = {
   onStopRecord: () => void;
   onPlayTake: (take: Take) => void;
   onRetry: () => void;
+  onCheck: () => void;
   onNext: () => void;
   onSkip: () => void;
   onOpenManual: () => void;
@@ -130,7 +139,10 @@ const linkClass =
 /**
  * Sticky one-sentence Luyện card (v1.33): hear the sample, record, hear your
  * own voice, retry over the same take, or move on. One take at a time; nothing
- * auto-plays after recording or advancing.
+ * auto-plays after recording or advancing. Once the take and the Máy nghe
+ * transcript settle, **Kiểm tra** diffs the transcript with the target using
+ * the shared Nghe chép engine and commits one game check; the card never calls
+ * that diff a pronunciation score or percentage.
  */
 export function GuidedDrillCard({
   range,
@@ -141,6 +153,8 @@ export function GuidedDrillCard({
   loopPhase,
   take,
   live,
+  checkGate,
+  checkResult,
   recorder,
   playback,
   rate,
@@ -155,6 +169,7 @@ export function GuidedDrillCard({
   onStopRecord,
   onPlayTake,
   onRetry,
+  onCheck,
   onNext,
   onSkip,
   onOpenManual,
@@ -169,6 +184,7 @@ export function GuidedDrillCard({
 
   const hasRange = range !== null;
   const hasTake = take !== null;
+  const checked = checkResult !== null;
   const samplePlaying = loopPhase === 'playing' || loopPhase === 'gap';
   const capturing =
     isRecorderPreparing(recorder.stage) ||
@@ -195,6 +211,7 @@ export function GuidedDrillCard({
   const status = drillCardStatus({
     hasRange,
     hasTake,
+    checked,
     nextAvailable,
     recorderStage: recorder.stage,
     recorderError: recorder.error,
@@ -362,32 +379,95 @@ export function GuidedDrillCard({
     }
 
     if (hasTake) {
+      const playbackActions = (
+        <div className="grid grid-cols-2 gap-1.5">
+          <Button
+            aria-label="Nghe mẫu"
+            className={actionClass}
+            disabled={busy || controlsDisabled}
+            onClick={onPlay}
+            type="button"
+            variant="outline"
+          >
+            <Play aria-hidden="true" className="fill-current" />
+            Nghe mẫu
+          </Button>
+          <Button
+            aria-label="Nghe giọng mình"
+            className={actionClass}
+            disabled={busy}
+            onClick={() => onPlayTake(take)}
+            type="button"
+            variant="outline"
+          >
+            <Volume2 aria-hidden="true" />
+            Nghe giọng mình
+          </Button>
+        </div>
+      );
+
+      if (checkResult !== null) {
+        return (
+          <div className="mt-2 space-y-1.5">
+            <div>
+              <p className="text-[10px] font-black tracking-[0.08em] uppercase">
+                Máy nghe nghe được
+              </p>
+              {/* The counted diff keeps the card's primary actions on screen
+                  even for a long sentence at panel width. */}
+              <div className="max-h-[28vh] overflow-y-auto overscroll-contain">
+                <DictationResultView
+                  extrasLabel="Máy nghe thêm"
+                  result={checkResult}
+                />
+              </div>
+              <p className="mt-1 text-[10px] leading-snug font-bold text-muted-foreground">
+                Đây là chữ Máy nghe nghe được, không phải điểm phát âm.
+              </p>
+            </div>
+            {playbackActions}
+            <div className="grid grid-cols-2 gap-1.5">
+              <Button
+                aria-label="Thử lại — ghi đè bản ghi hiện tại"
+                className={actionClass}
+                disabled={!canRecord}
+                onClick={onRetry}
+                type="button"
+                variant="secondary"
+              >
+                <RotateCcw aria-hidden="true" />
+                Thử lại
+              </Button>
+              <Button
+                aria-describedby={statusId}
+                aria-label={
+                  nextAvailable
+                    ? 'Câu tiếp — sang câu kế tiếp'
+                    : 'Câu tiếp — đã hết danh sách câu'
+                }
+                className={actionClass}
+                disabled={!nextAvailable || controlsDisabled}
+                onClick={onNext}
+                type="button"
+              >
+                <SkipForward aria-hidden="true" />
+                Câu tiếp
+              </Button>
+            </div>
+            {/* A saved take must stay playable/advanceable even when the mic
+                is blocked; the handoff only replaces the retry path. */}
+            {micPolicyBlocked
+              ? policyHandoff
+              : recorder.micBlocked
+                ? micSettingsAction
+                : null}
+          </div>
+        );
+      }
+
       return (
         <div className="mt-2 space-y-1.5">
-          <div className="grid grid-cols-2 gap-1.5">
-            <Button
-              aria-label="Nghe mẫu"
-              className={actionClass}
-              disabled={busy || controlsDisabled}
-              onClick={onPlay}
-              type="button"
-              variant="outline"
-            >
-              <Play aria-hidden="true" className="fill-current" />
-              Nghe mẫu
-            </Button>
-            <Button
-              aria-label="Nghe giọng mình"
-              className={actionClass}
-              disabled={busy}
-              onClick={() => onPlayTake(take)}
-              type="button"
-              variant="outline"
-            >
-              <Volume2 aria-hidden="true" />
-              Nghe giọng mình
-            </Button>
-          </div>
+          {playbackActions}
           <div className="grid grid-cols-2 gap-1.5">
             <Button
               aria-label="Thử lại — ghi đè bản ghi hiện tại"
@@ -402,20 +482,35 @@ export function GuidedDrillCard({
             </Button>
             <Button
               aria-describedby={statusId}
-              aria-label={
-                nextAvailable
-                  ? 'Câu tiếp — sang câu kế tiếp'
-                  : 'Câu tiếp — đã hết danh sách câu'
-              }
+              aria-label="Kiểm tra — so chữ Máy nghe với câu đích"
               className={actionClass}
-              disabled={!nextAvailable || controlsDisabled}
-              onClick={onNext}
+              disabled={busy || controlsDisabled || !checkGate.canCheck}
+              onClick={onCheck}
               type="button"
             >
-              <SkipForward aria-hidden="true" />
-              Câu tiếp
+              <Check aria-hidden="true" />
+              Kiểm tra
             </Button>
           </div>
+          <Button
+            aria-label={
+              nextAvailable
+                ? 'Câu tiếp — sang câu kế tiếp khi chưa kiểm tra'
+                : 'Câu tiếp — đã hết danh sách câu'
+            }
+            className={cn(linkClass, 'mt-0.5')}
+            disabled={!nextAvailable || controlsDisabled}
+            onClick={onNext}
+            type="button"
+            variant="ghost"
+          >
+            Câu tiếp
+          </Button>
+          {checkGate.hint !== null ? (
+            <p className="text-[10px] leading-snug font-bold text-muted-foreground">
+              {checkGate.hint}
+            </p>
+          ) : null}
           {/* A saved take must stay playable/advanceable even when the mic is
               blocked; the handoff only replaces the retry path. */}
           {micPolicyBlocked
@@ -476,10 +571,7 @@ export function GuidedDrillCard({
   })();
 
   return (
-    <section
-      aria-label="Luyện câu này"
-      className="shrink-0 border-t-2 border-foreground bg-card/95 px-3 pt-2 pb-[max(0.6rem,env(safe-area-inset-bottom))]"
-    >
+    <div>
       <div className="flex items-center gap-2">
         <Badge
           className="comic-shadow-sm border-2 border-foreground bg-secondary text-[10px] font-black"
@@ -593,6 +685,6 @@ export function GuidedDrillCard({
           </p>
         </div>
       ) : null}
-    </section>
+    </div>
   );
 }

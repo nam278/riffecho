@@ -15,9 +15,11 @@ const EMPTY_TEXT = 'Chưa nghe được từ tiếng Anh nào.';
 
 /**
  * Compact **Máy nghe** block inside Luyện: exactly what the selected engine
- * heard, with no score, percentage, diff or target comparison. It
- * line-clamps/scrolls so the primary record/check actions stay on screen.
- * Engine readiness hints and the disclosure live in the card around it.
+ * heard. The panel itself is raw transcript — never a score, percentage or
+ * target comparison; after the learner presses Kiểm tra the card renders the
+ * shared word diff separately. It line-clamps/scrolls so the primary
+ * record/check actions stay on screen. Engine readiness hints and the
+ * disclosure live in the card around it.
  */
 export function LiveTranscriptPanel({
   status,

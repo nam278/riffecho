@@ -90,6 +90,33 @@ describe('dictation game panel accumulator', () => {
     expect(retry.counted).toBe(first.counted);
   });
 
+  it('shares one counted key between Nghe chép and Luyện', () => {
+    // Both modes report the same `videoId + segment.id`; the mode is not part
+    // of the key, so a sentence checked in Nghe chép never pays again when the
+    // learner then checks it in Luyện (and the other way around).
+    const key = dictationGameCheckKey('vid-a', 'seg_7');
+    const dictation = countDictationGameCheck(
+      profileWith(),
+      new Set(),
+      key,
+      checkedResult({ correct: 2, total: 3 }),
+      { now: NOW },
+    );
+    const drill = countDictationGameCheck(
+      dictation.profile,
+      dictation.counted,
+      key,
+      checkedResult(),
+      { now: NOW + 50 },
+    );
+
+    expect(dictation.reward).not.toBeNull();
+    expect(drill.reward).toBeNull();
+    expect(drill.profile).toBe(dictation.profile);
+    expect(drill.counted).toBe(dictation.counted);
+    expect(drill.counted.size).toBe(1);
+  });
+
   it('accumulates different segments and videos', () => {
     let profile = profileWith();
     let counted = new Set<string>();

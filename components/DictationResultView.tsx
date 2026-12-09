@@ -1,0 +1,71 @@
+import { WordDiff } from '@/components/WordDiff';
+import type { DictationResult } from '@/lib/dictation';
+
+/**
+ * Shared answer block for the one `DictationResult`: exact/near/missing/wrong
+ * counts, the per-word diff and the tolerated vs. real extras. Nghe chép and
+ * Luyện **Kiểm tra** render the same markup so the two modes cannot drift, and
+ * neither calls it a pronunciation score.
+ *
+ * `extrasLabel` names who produced the typed words: the learner in Nghe chép,
+ * **Máy nghe** in Luyện. `showCounts` is off for Xem đáp án, which shows the
+ * diff without counting it.
+ */
+export function DictationResultView({
+  result,
+  extrasLabel = 'Bạn chép',
+  showCounts = true,
+}: {
+  result: DictationResult;
+  /** Prefix for real (strict) extras; never for the tolerated edge words. */
+  extrasLabel?: string;
+  /** False when the diff must not read as a counted answer (Xem đáp án). */
+  showCounts?: boolean;
+}) {
+  return (
+    <>
+      {showCounts ? (
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="text-sm font-black">
+            Đúng {result.correct}/{result.total} từ
+          </span>
+          {result.near > 0 ? (
+            <span className="rounded-sm border border-foreground bg-secondary px-1 text-[11px] font-extrabold">
+              {result.near} gần đúng
+            </span>
+          ) : null}
+          {result.missing > 0 ? (
+            <span className="text-[11px] font-bold text-destructive">
+              {result.missing} thiếu
+            </span>
+          ) : null}
+          {result.wrong > 0 ? (
+            <span className="text-[11px] font-bold text-destructive">
+              {result.wrong} sai
+            </span>
+          ) : null}
+        </div>
+      ) : null}
+
+      <div className="rounded-lg border-2 border-foreground bg-muted/40 p-2">
+        <WordDiff result={result} />
+
+        {result.extras.length > 0 ? (
+          <p className="mt-1 text-[12px] leading-snug font-bold text-muted-foreground">
+            {extrasLabel}:{' '}
+            <span className="text-destructive line-through decoration-2">
+              {result.extras.join(' ')}
+            </span>
+          </p>
+        ) : null}
+
+        {result.ignoredExtras.length > 0 ? (
+          <p className="mt-1 text-[12px] leading-snug font-bold text-muted-foreground">
+            Ngoài câu (bỏ qua):{' '}
+            <span className="italic">{result.ignoredExtras.join(' ')}</span>
+          </p>
+        ) : null}
+      </div>
+    </>
+  );
+}

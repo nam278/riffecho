@@ -48,6 +48,8 @@ export function drillRangeSummary(
 export type DrillCardStatusInput = {
   hasRange: boolean;
   hasTake: boolean;
+  /** The learner pressed Kiểm tra and the diff is showing. */
+  checked: boolean;
   nextAvailable: boolean;
   recorderStage: RecorderStage;
   recorderError: RecorderError | null;
@@ -109,9 +111,14 @@ export function drillCardStatus(input: DrillCardStatusInput): string {
       : 'Chưa có câu để luyện — bấm Đặt A/B để chọn đoạn.';
   }
   if (input.hasTake) {
+    if (input.checked) {
+      return input.nextAvailable
+        ? 'Đã kiểm tra — xem chữ Máy nghe nghe được; Thử lại hoặc Câu tiếp.'
+        : 'Đã kiểm tra — xem chữ Máy nghe nghe được; Thử lại.';
+    }
     return input.nextAvailable
-      ? 'Đã có bản ghi — nghe giọng mình, Thử lại, hoặc Câu tiếp.'
-      : 'Đã có bản ghi — nghe giọng mình hoặc Thử lại; đã hết câu tiếp.';
+      ? 'Đã có bản ghi — nghe giọng mình, Thử lại, Kiểm tra, hoặc Câu tiếp.'
+      : 'Đã có bản ghi — nghe giọng mình, Thử lại hoặc Kiểm tra; đã hết câu tiếp.';
   }
   return 'Bấm Nghe mẫu để nghe câu này, hoặc Ghi âm khi sẵn sàng.';
 }
