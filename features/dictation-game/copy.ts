@@ -8,6 +8,7 @@
 
 import {
   DICTATION_GAME_CHAPTERS,
+  DICTATION_GAME_JOURNEY_TRIBULATIONS,
   DICTATION_GAME_TRIBULATIONS_PER_CHAPTER,
   dictationGameNgoForTribulation,
   type DictationGameFinalStatus,
@@ -17,7 +18,6 @@ import {
 } from '@/lib/dictation-game';
 
 import type { DictationGamePrestigeView } from './journey';
-import type { DictationGameUnlockStatus } from './unlock';
 
 export const DICTATION_GAME_SETTINGS_LABEL = 'Game Nghe chép';
 export const DICTATION_GAME_SETTINGS_HINT =
@@ -43,31 +43,6 @@ export const DICTATION_GAME_LIBRARY_RETRY = 'Thử lại';
 export const DICTATION_GAME_LIBRARY_SETTINGS_HINT =
   'Đọc 9 trang kinh và 81 dòng ngộ đã mở, kể cả khi game tắt.';
 export const DICTATION_GAME_LIBRARY_CURRENT_CHAPTER = 'Đang ở chặng này';
-
-/** Local demo unlock field (v1.32.1). */
-export const DICTATION_GAME_UNLOCK_LABEL = 'Mã mở khoá';
-export const DICTATION_GAME_UNLOCK_HINT =
-  'Mã thử nghiệm: RIFFECHO! — mở đủ 9 chặng, 9 trang kinh và 81 dòng ngộ. Không đổi cấp, XP hay chuỗi.';
-export const DICTATION_GAME_UNLOCK_PLACEHOLDER = 'Nhập mã…';
-export const DICTATION_GAME_UNLOCK_ACTION = 'Mở khoá';
-export const DICTATION_GAME_UNLOCK_PENDING = 'Đang mở…';
-export const DICTATION_GAME_UNLOCK_INVALID = 'Mã không đúng.';
-export const DICTATION_GAME_UNLOCK_ERROR = 'Chưa mở được — thử lại.';
-export const DICTATION_GAME_UNLOCK_SUCCESS =
-  'Đã mở đủ 9 chặng và toàn bộ Tàng Kinh Các.';
-
-export function dictationGameUnlockStatusLine(
-  status: DictationGameUnlockStatus,
-): string {
-  switch (status) {
-    case 'unlocked':
-      return DICTATION_GAME_UNLOCK_SUCCESS;
-    case 'invalid':
-      return DICTATION_GAME_UNLOCK_INVALID;
-    case 'error':
-      return DICTATION_GAME_UNLOCK_ERROR;
-  }
-}
 
 /** Local PNG share card (v1.32, issue #125). */
 export const DICTATION_GAME_SHARE_ACTION = 'Chia sẻ';
@@ -223,6 +198,22 @@ export const DICTATION_GAME_JOURNEY_CHAPTER_UPCOMING_LABEL = 'Chưa tới';
 export const DICTATION_GAME_JOURNEY_NGOS_LABEL = 'Ngộ gần đây';
 export const DICTATION_GAME_COMPANION_FROM_START_LABEL = 'Đi cùng từ đầu';
 
+/** "Đang ở chặng 2 · 12/81 kiếp nạn" for the player card. */
+export function dictationGameJourneyPlayerLine(
+  chapter: number,
+  tribulation: number,
+): string {
+  const safeChapter = Math.min(
+    DICTATION_GAME_CHAPTERS.length,
+    Math.max(1, Math.trunc(chapter)),
+  );
+  const safeTribulation = Math.min(
+    DICTATION_GAME_JOURNEY_TRIBULATIONS,
+    Math.max(0, Math.trunc(tribulation)),
+  );
+  return `Đang ở chặng ${safeChapter} · ${safeTribulation}/${DICTATION_GAME_JOURNEY_TRIBULATIONS} kiếp nạn`;
+}
+
 /** "Đang ở chặng này · 5/9 kiếp nạn". */
 export function dictationGameJourneyCurrentLabel(
   completedTribulations: number,
@@ -250,6 +241,8 @@ export function dictationGameCompanionJoinLabel(
 
 export const DICTATION_GAME_JOURNEY_DESCRIPTION =
   'Bản đồ 9 chặng, boss từng chặng và đồng hành. Trạng thái đọc từ hồ sơ game trên máy.';
+export const DICTATION_GAME_JOURNEY_PLAYER_LABEL = 'Người lấy kinh';
+export const DICTATION_GAME_JOURNEY_PLAYER_COMPLETE = `Đã tới Linh Sơn · ${DICTATION_GAME_JOURNEY_TRIBULATIONS}/${DICTATION_GAME_JOURNEY_TRIBULATIONS} kiếp nạn`;
 export const DICTATION_GAME_JOURNEY_MAP_LABEL = 'Bản đồ 9 chặng';
 export const DICTATION_GAME_JOURNEY_STATS_LABEL = 'Hồ sơ giữ qua các ván';
 export const DICTATION_GAME_JOURNEY_COMPANIONS_LABEL = 'Đồng hành';

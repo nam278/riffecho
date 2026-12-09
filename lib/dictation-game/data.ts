@@ -60,6 +60,13 @@ export type DictationGameMinion = {
   title: string;
 };
 
+/** The protagonist, always present; the journey drawer shows this card. */
+export type DictationGamePlayer = {
+  id: string;
+  name: string;
+  title: string;
+};
+
 export const DICTATION_GAME_CHAPTERS = [
   {
     id: 'chapter-1',
@@ -200,6 +207,12 @@ export const DICTATION_GAME_BOSSES = [
     taunt: 'Chứng minh ngươi tiến bộ đi. Ta cũng là ngươi mà.',
   },
 ] as const satisfies readonly DictationGameBoss[];
+
+export const DICTATION_GAME_PLAYER = {
+  id: 'player-te-thien',
+  name: 'Tôn Ngộ Không',
+  title: 'Tề Thiên Đại Thánh',
+} as const satisfies DictationGamePlayer;
 
 export const DICTATION_GAME_COMPANIONS = [
   {

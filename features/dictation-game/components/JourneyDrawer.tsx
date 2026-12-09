@@ -58,6 +58,7 @@ import {
   DICTATION_GAME_JOURNEY_MAP_LABEL,
   DICTATION_GAME_JOURNEY_NGOS_LABEL,
   DICTATION_GAME_JOURNEY_PAGE_HELD,
+  DICTATION_GAME_JOURNEY_PLAYER_LABEL,
   DICTATION_GAME_JOURNEY_STATS_LABEL,
   DICTATION_GAME_JOURNEY_TITLE,
   DICTATION_GAME_RESET_ACTION,
@@ -180,6 +181,32 @@ export function JourneyDrawer({
         />
         <Stat label="Chuỗi" value={String(view.streak)} />
         <Stat label="Ngộ" value={`${view.ngosOpened}/${view.totalNgos}`} />
+      </section>
+
+      <section
+        aria-label={DICTATION_GAME_JOURNEY_PLAYER_LABEL}
+        className="flex items-center gap-2 rounded-md border-2 border-primary bg-primary/10 px-2 py-1.5 shadow-[2px_2px_0_var(--primary)]"
+      >
+        <span
+          aria-hidden="true"
+          className="size-10 shrink-0 overflow-hidden rounded-full border-2 border-foreground bg-background"
+        >
+          <DictationGamePortrait portraitKey="te-thien" />
+        </span>
+        <div className="min-w-0">
+          <p className="text-[8px] leading-none font-black tracking-[0.1em] text-primary uppercase">
+            {DICTATION_GAME_JOURNEY_PLAYER_LABEL}
+          </p>
+          <p className="mt-0.5 truncate text-xs leading-tight font-black">
+            {view.player.name}
+          </p>
+          <p className="truncate text-[9px] leading-tight font-bold text-muted-foreground">
+            {view.player.title}
+          </p>
+          <p className="text-[9px] leading-tight font-bold">
+            {view.player.stateLabel}
+          </p>
+        </div>
       </section>
 
       <ol

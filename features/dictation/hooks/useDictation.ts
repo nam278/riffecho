@@ -34,6 +34,7 @@ import {
   dictationSkippedIds,
   dictationSummary,
   dictationWordCount,
+  isDictationBypass,
   isDictationComplete,
   moveDictation,
   retryDictationSegment,
@@ -61,6 +62,11 @@ export type DictationCheckedEvent = {
   videoId: string | null;
   segment: Segment;
   result: DictationResult;
+  /**
+   * True when the checked draft was the hidden `RIFFECHO!` bypass. The game
+   * layer uses it to open the whole journey; consumers can ignore it.
+   */
+  bypass: boolean;
 };
 
 export type DictationController = {
@@ -511,7 +517,12 @@ export function useDictation(input: UseDictationInput): DictationController {
     // the check, playback stop or auto-play bookkeeping above.
     const listener = onCheckedRef.current;
     if (checked !== null && listener !== undefined) {
-      listener({ videoId, segment, result: checked });
+      listener({
+        videoId,
+        segment,
+        result: checked,
+        bypass: isDictationBypass(typed),
+      });
     }
   }, [resolveCurrentTarget, stopPlayback, videoId, videoKey, writeSession]);
 

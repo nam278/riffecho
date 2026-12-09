@@ -12,6 +12,7 @@ import {
   DICTATION_GAME_CHAPTERS,
   DICTATION_GAME_COMPANIONS,
   DICTATION_GAME_MINIONS,
+  DICTATION_GAME_PLAYER,
   type DictationGameBoss,
   type DictationGameChapter,
   type DictationGameCompanion,
@@ -166,6 +167,7 @@ export function validateDictationGameJourney(): string[] {
   }
 
   const allIds = [
+    DICTATION_GAME_PLAYER,
     ...DICTATION_GAME_CHAPTERS,
     ...DICTATION_GAME_BOSSES,
     ...DICTATION_GAME_COMPANIONS,

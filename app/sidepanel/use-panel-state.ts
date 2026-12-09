@@ -33,7 +33,6 @@ import { useRiffTranslation } from '@/features/translation/hooks/useRiffTranslat
 import { useSegmentTranslations } from '@/features/translation/hooks/useSegmentTranslations';
 import { useTranslationPreference } from '@/features/translation/hooks/useTranslationPreference';
 import { cueForText } from '@/lib/cues';
-import { isDictationGameUnlockCode } from '@/lib/dictation-game';
 import { PRACTICE_MODE_CAPABILITIES, playingSegmentId } from '@/lib/modes';
 import { previousSegmentText } from '@/lib/translation';
 
@@ -147,22 +146,6 @@ export function usePanelState() {
     summary: dictationGameLibraryAvailability.summary,
     open: openScriptureLibrary,
   };
-  // The demo code routes through the game hook, so its in-memory profile and
-  // serialized write chain are updated before the next counted check.
-  const dictationGameUnlock = {
-    unlock: async (code: string) => {
-      if (!isDictationGameUnlockCode(code)) {
-        return 'invalid' as const;
-      }
-      const saved = await dictationGame.unlockAll();
-      if (!saved) {
-        return 'error' as const;
-      }
-      dictationGameLibraryAvailability.reload();
-      return 'unlocked' as const;
-    },
-  };
-
   const dictation = useDictation({
     active: modeCapabilities.dictation,
     videoId: view.videoId,
@@ -397,7 +380,6 @@ export function usePanelState() {
     dictationGame,
     dictationGamePreference,
     dictationGameLibrary,
-    dictationGameUnlock,
     dictationIgnoreEdgeExtrasPreference,
     journeyOpen,
     setJourneyOpen,

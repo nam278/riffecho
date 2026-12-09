@@ -33,7 +33,6 @@ export function PanelDialogs({ panel, manualPanel }: PanelDialogsProps) {
     dictationGame,
     dictationGameLibrary,
     dictationGamePreference,
-    dictationGameUnlock,
     dictationIgnoreEdgeExtrasPreference,
     journeyOpen,
     lookup,
@@ -91,7 +90,6 @@ export function PanelDialogs({ panel, manualPanel }: PanelDialogsProps) {
         btw={btw}
         dictationGame={dictationGamePreference.enabled}
         dictationGameLibrary={dictationGameLibrary}
-        dictationGameUnlock={dictationGameUnlock}
         dictationIgnoreEdgeExtras={
           dictationIgnoreEdgeExtrasPreference.ignoreEdgeExtras
         }

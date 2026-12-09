@@ -9,7 +9,6 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { TranslationBar } from '@/components/TranslationBar';
 import { AiSettingsSection } from '@/features/ai/components/AiSettingsSection';
 import { BtwPromptField } from '@/features/ai/components/BtwPromptField';
-import { DictationGameUnlockField } from '@/features/dictation-game/components/DictationGameUnlockField';
 import {
   DICTATION_GAME_LIBRARY_SETTINGS_HINT,
   DICTATION_GAME_LIBRARY_TITLE,
@@ -44,7 +43,6 @@ export function SettingsContent({
   btw,
   dictationGame,
   dictationGameLibrary,
-  dictationGameUnlock,
   dictationIgnoreEdgeExtras,
   lookup,
   onAutoScrollChange,
@@ -171,8 +169,6 @@ export function SettingsContent({
             label={DICTATION_GAME_SETTINGS_LABEL}
             onChange={onDictationGameChange}
           />
-
-          <DictationGameUnlockField unlock={dictationGameUnlock.unlock} />
 
           {dictationGameLibrary.available ? (
             <Button

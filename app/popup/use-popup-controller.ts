@@ -12,7 +12,6 @@ import { usePageSubtitlePreference } from '@/features/page-subtitle/hooks/usePag
 import { usePageSubtitleStylePreference } from '@/features/page-subtitle/hooks/usePageSubtitleStylePreference';
 import { useDictationGameLibraryAvailability } from '@/features/dictation-game/hooks/useDictationGameLibraryAvailability';
 import { useDictationGamePreference } from '@/features/dictation-game/hooks/useDictationGamePreference';
-import { unlockStoredDictationGame } from '@/features/dictation-game/unlock';
 import { useThemePreference } from '@/features/settings/hooks/useThemePreference';
 import { useSettingsTabs } from '@/features/settings/hooks/useSettingsTabs';
 import { popupTranslationSettings } from '@/features/settings/popup-settings-view';
@@ -62,17 +61,6 @@ export function usePopupController() {
   const dictationGameLibraryAvailability =
     useDictationGameLibraryAvailability(true);
   const [scriptureLibraryOpen, setScriptureLibraryOpen] = useState(false);
-  // The popup owns no game hook, so the code writes `game:dictation` directly
-  // and then refreshes the Settings row.
-  const dictationGameUnlock = {
-    unlock: async (code: string) => {
-      const status = await unlockStoredDictationGame(code);
-      if (status === 'unlocked') {
-        dictationGameLibraryAvailability.reload();
-      }
-      return status;
-    },
-  };
   const translationReadiness = usePopupTranslationReadiness(
     translation,
     tabs.tab === 'translation',
@@ -262,7 +250,6 @@ export function usePopupController() {
       summary: dictationGameLibraryAvailability.summary,
       open: () => setScriptureLibraryOpen(true),
     },
-    dictationGameUnlock,
     pageSubtitle: pageSubtitle.enabled,
     onPageSubtitleChange: pageSubtitle.setEnabled,
     pageSubtitleInVideo: pageSubtitle.inVideo,

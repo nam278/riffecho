@@ -7,7 +7,7 @@
  * game hook is never required, so the row also works while the game is off.
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import type { DictationGameProfile } from '@/lib/dictation-game';
 import { getRiffStorage } from '@/lib/storage';
@@ -21,8 +21,6 @@ export type DictationGameLibraryAvailability = {
   available: boolean;
   /** "x/9 trang · y/81 ngộ" for the settings row. */
   summary: string;
-  /** Re-read after an external write, e.g. the demo unlock field. */
-  reload: () => void;
 };
 
 const EMPTY_SUMMARY = '0/9 trang · 0/81 ngộ';
@@ -31,7 +29,6 @@ export function useDictationGameLibraryAvailability(
   active: boolean,
 ): DictationGameLibraryAvailability {
   const [profile, setProfile] = useState<DictationGameProfile | null>(null);
-  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (!active) {
@@ -56,14 +53,10 @@ export function useDictationGameLibraryAvailability(
     return () => {
       cancelled = true;
     };
-  }, [active, attempt]);
-
-  const reload = useCallback(() => {
-    setAttempt((current) => current + 1);
-  }, []);
+  }, [active]);
 
   if (profile === null) {
-    return { available: false, summary: EMPTY_SUMMARY, reload };
+    return { available: false, summary: EMPTY_SUMMARY };
   }
 
   return {
@@ -75,6 +68,5 @@ export function useDictationGameLibraryAvailability(
       profile.journey.scriptures,
       profile.journey.ngos,
     ),
-    reload,
   };
 }

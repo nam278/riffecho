@@ -1,14 +1,18 @@
 /**
- * Local demo unlock for the Tây Du Ký game (v1.32.1).
+ * Hidden journey unlock for the Tây Du Ký game (v1.32.1).
  *
- * Entering the code in Settings opens the whole journey for review: all nine
- * chapters count as completed, all nine chapter pages plus the final summary
- * are stored, and all 81 ngộ lines are opened. It never touches level, XP,
- * streak, runs, totals or the panel-session dedupe set, and it adds no storage
- * key, permission or outbound path.
+ * The trigger is the existing `RIFFECHO!` Nghe chép bypass, typed as the
+ * answer in the dictation card; there is no code field in Settings. A matched
+ * bypass opens the whole journey: all nine chapters count as completed, all
+ * nine chapter pages plus the final summary are stored, and all 81 ngộ lines
+ * are opened. It never touches level, XP, streak, runs, totals or the
+ * panel-session dedupe set, and it adds no storage key, permission or
+ * outbound path.
  *
- * Pure data + pure transform: the code check and the profile patch are
- * deterministic and testable without Chrome, React or storage.
+ * Pure data + pure transform: the profile patch is deterministic and testable
+ * without Chrome, React or storage. The code phrase itself lives in
+ * `lib/dictation.ts` (`DICTATION_BYPASS_PHRASE`) so the hidden feature has one
+ * source of truth.
  */
 
 import {
@@ -18,29 +22,6 @@ import {
 } from './content';
 import { DICTATION_GAME_JOURNEY_TRIBULATIONS } from './journey';
 import type { DictationGameProfile } from './profile';
-
-/**
- * The demo code. Accents, case and separators are ignored, so "RiffEcho",
- * "riff-echo" and "RIFFECHO!" all match.
- */
-export const DICTATION_GAME_UNLOCK_CODE = 'riffecho';
-
-/** Case/accent/spacing-insensitive form used for the comparison. */
-export function normalizeDictationGameUnlockCode(input: string): string {
-  return input
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/đ/g, 'd')
-    .replace(/Đ/g, 'D')
-    .toLowerCase()
-    .replace(/[^a-z0-9]/g, '');
-}
-
-export function isDictationGameUnlockCode(input: string): boolean {
-  return (
-    normalizeDictationGameUnlockCode(input) === DICTATION_GAME_UNLOCK_CODE
-  );
-}
 
 /**
  * Open the whole collection without touching the player's progress stats.

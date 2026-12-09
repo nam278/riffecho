@@ -5,47 +5,10 @@ import {
   DICTATION_GAME_FINAL_SCRIPTURE,
   DICTATION_GAME_JOURNEY_TRIBULATIONS,
   DICTATION_GAME_NGOS,
+  countDictationGameCheck,
   createDefaultDictationGameProfile,
-  isDictationGameUnlockCode,
-  normalizeDictationGameUnlockCode,
   unlockAllDictationGameProfile,
 } from '@/lib/dictation-game';
-
-describe('dictation game unlock code', () => {
-  it('normalizes case, accents and separators', () => {
-    expect(normalizeDictationGameUnlockCode('  RIFF ECHO  ')).toBe(
-      'riffecho',
-    );
-    expect(normalizeDictationGameUnlockCode('riff-echo')).toBe('riffecho');
-    expect(normalizeDictationGameUnlockCode('Riff_Echo!')).toBe('riffecho');
-  });
-
-  it('accepts the demo code in everyday typing variants', () => {
-    for (const input of [
-      'riffecho',
-      'RIFFECHO',
-      'RIFFECHO!',
-      'Riff Echo',
-      '  riff-echo  ',
-      'Riff_Echo',
-    ]) {
-      expect(isDictationGameUnlockCode(input)).toBe(true);
-    }
-  });
-
-  it('rejects empty and other input', () => {
-    for (const input of [
-      '',
-      '   ',
-      'riff',
-      'riff echo 2',
-      'tangkinh',
-      'riffechoo',
-    ]) {
-      expect(isDictationGameUnlockCode(input)).toBe(false);
-    }
-  });
-});
 
 describe('unlockAllDictationGameProfile', () => {
   it('opens every chapter page, the final page and all 81 ngộ lines', () => {
@@ -90,6 +53,27 @@ describe('unlockAllDictationGameProfile', () => {
     expect(next.totalSentences).toBe(120);
     expect(next.totalPerfect).toBe(33);
     expect(next.journey.runs).toBe(2);
+  });
+
+  it('keeps the perfect check that triggered the hidden bypass', () => {
+    const checked = countDictationGameCheck(
+      createDefaultDictationGameProfile(1),
+      new Set(),
+      'video|segment',
+      { correct: 4, near: 0, missing: 0, wrong: 0, total: 4, extras: [] },
+      { now: 2 },
+    );
+    const next = unlockAllDictationGameProfile(checked.profile, 3);
+
+    expect(next.journey.tribulation).toBe(
+      DICTATION_GAME_JOURNEY_TRIBULATIONS,
+    );
+    expect(next.level).toBe(checked.profile.level);
+    expect(next.xp).toBe(checked.profile.xp);
+    expect(next.streak).toBe(checked.profile.streak);
+    expect(next.totalSentences).toBe(1);
+    expect(next.totalPerfect).toBe(1);
+    expect(next.journey.ngos).toHaveLength(81);
   });
 
   it('is idempotent and never mutates the input profile', () => {

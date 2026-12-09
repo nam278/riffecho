@@ -5,6 +5,7 @@ import {
   DICTATION_GAME_CHAPTERS,
   DICTATION_GAME_COMPANIONS,
   DICTATION_GAME_MINIONS,
+  DICTATION_GAME_PLAYER,
   bossForTribulation,
   chapterForTribulation,
   chapterNumberForTribulation,
@@ -41,6 +42,14 @@ const EXPECTED_BOSSES = [
 const EXPECTED_COMPANIONS = ['Đường Tăng', 'Bạch Long Mã', 'Trư Bát Giới', 'Sa Tăng'];
 
 describe('dictation game journey data', () => {
+  it('ships the protagonist as Tôn Ngộ Không', () => {
+    expect(DICTATION_GAME_PLAYER).toEqual({
+      id: 'player-te-thien',
+      name: 'Tôn Ngộ Không',
+      title: 'Tề Thiên Đại Thánh',
+    });
+  });
+
   it('ships nine chapters, nine bosses, four companions and minions', () => {
     expect(DICTATION_GAME_CHAPTERS).toHaveLength(9);
     expect(DICTATION_GAME_BOSSES).toHaveLength(9);
@@ -78,6 +87,7 @@ describe('dictation game journey data', () => {
 
   it('has unique, non-empty ids and copy', () => {
     const entities = [
+      DICTATION_GAME_PLAYER,
       ...DICTATION_GAME_CHAPTERS,
       ...DICTATION_GAME_BOSSES,
       ...DICTATION_GAME_COMPANIONS,
