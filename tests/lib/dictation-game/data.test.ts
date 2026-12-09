@@ -18,11 +18,11 @@ const EXPECTED_CHAPTERS = [
   ['Thạch Hầu Xuất Thế', 'Ngày đầu đi làm, bắt đầu từ con số không'],
   ['Ngũ Hành Sơn', 'Bẫy "để mai", vùng an toàn'],
   ['Cao Trang', 'Ham vui, tiêu trước trả sau'],
-  ['Lưu Sa Hà', 'Notification, so sánh, mạng xã hội'],
+  ['Lưu Sa Hà', 'Chuông báo, so sánh, mạng xã hội'],
   ['Hỏa Diệm Sơn', 'Deadline, sếp, áp lực'],
-  ['Ba Tiêu Động', 'Tool, app, quy trình'],
+  ['Ba Tiêu Động', 'Đồ đa năng, mua thêm cho gọn'],
   ['Bạch Cốt Động', 'Thành công giả, làm màu'],
-  ['Tiểu Lôi Âm', 'Guru, khóa học làm giàu'],
+  ['Tiểu Lôi Âm', 'Thầy bán khóa học, làm giàu'],
   ['Linh Sơn', 'Sức khỏe, tuổi tác, chính mình'],
 ];
 

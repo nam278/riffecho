@@ -172,7 +172,7 @@ export function SettingsContent({
 
           {dictationGameLibrary.available ? (
             <Button
-              className="comic-shadow-sm h-auto w-full items-center gap-2 rounded-lg border-2 border-foreground bg-card px-2 py-1.5 text-left"
+              className="comic-shadow-sm h-auto w-full items-center justify-start gap-2 whitespace-normal rounded-lg border-2 border-foreground bg-card px-2 py-1.5 text-left"
               onClick={dictationGameLibrary.open}
               type="button"
               variant="ghost"
@@ -182,8 +182,8 @@ export function SettingsContent({
                 className="size-4 shrink-0 text-primary"
               />
               <span className="min-w-0 flex-1">
-                <span className="flex items-baseline justify-between gap-2">
-                  <span className="text-sm font-black">
+                <span className="flex min-w-0 items-baseline justify-between gap-2">
+                  <span className="min-w-0 truncate text-sm font-black">
                     {DICTATION_GAME_LIBRARY_TITLE}
                   </span>
                   <span className="shrink-0 text-[10px] font-black text-muted-foreground">

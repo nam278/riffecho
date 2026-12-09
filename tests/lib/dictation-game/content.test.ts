@@ -15,13 +15,13 @@ import {
 
 const EXPECTED_TITLES = [
   'Kinh Ngày Đầu Đi Làm',
-  'Kinh Thoát Bẫy',
+  'Kinh Để Mai',
   'Kinh Ham Vui',
-  'Kinh Notification',
+  'Kinh Chuông Báo',
   'Kinh Deadline',
-  'Kinh Dùng Tool',
-  'Kinh Nhìn Thấu',
-  'Kinh Thành Công Giả',
+  'Kinh Đồ Đa Năng',
+  'Kinh Làm Màu',
+  'Kinh Thầy Bán Khóa Học',
   'Kinh Về Đích',
 ];
 

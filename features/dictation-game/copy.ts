@@ -20,7 +20,7 @@ import type { DictationGamePrestigeView } from './journey';
 
 export const DICTATION_GAME_SETTINGS_LABEL = 'Game Nghe chép';
 export const DICTATION_GAME_SETTINGS_HINT =
-  'Mỗi câu chép xong là một kiếp nạn trên hành trình Tây Du Ký: XP, cấp, chuỗi và boss mỗi 9 kiếp nạn. Tắt để ẩn HUD và ngừng tính; hồ sơ game vẫn giữ trên máy.';
+  'Mỗi câu chép là một kiếp nạn trên hành trình Tây Du Ký: XP, cấp, chuỗi, boss mỗi 9 kiếp nạn. Tắt để ẩn HUD; hồ sơ vẫn giữ trên máy.';
 
 /** Tàng Kinh Các reading page (v1.32, issue #123). */
 export const DICTATION_GAME_LIBRARY_TITLE = 'Tàng Kinh Các';
@@ -40,7 +40,7 @@ export const DICTATION_GAME_LIBRARY_UNAVAILABLE =
   'Chưa đọc được hồ sơ game trên máy. Thử lại.';
 export const DICTATION_GAME_LIBRARY_RETRY = 'Thử lại';
 export const DICTATION_GAME_LIBRARY_SETTINGS_HINT =
-  'Đọc 9 trang chân kinh và 81 dòng ngộ đã mở. Chỉ đọc nên vẫn mở được khi game tắt.';
+  'Đọc 9 trang kinh và 81 dòng ngộ đã mở, kể cả khi game tắt.';
 export const DICTATION_GAME_LIBRARY_CURRENT_CHAPTER = 'Đang ở chặng này';
 
 /** Local PNG share card (v1.32, issue #125). */
