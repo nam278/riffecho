@@ -23,6 +23,7 @@ import {
 
 import {
   DEFAULT_DICTATION_RATE,
+  DICTATION_NO_VIDEO_KEY,
   checkedDictationResult,
   checkDictationSegment,
   createDictationSession,
@@ -151,7 +152,6 @@ export type UseDictationInput = {
   onChecked?: (event: DictationCheckedEvent) => void;
 };
 
-const NO_VIDEO_KEY = 'no-video';
 const EMPTY_IDS: ReadonlySet<string> = new Set();
 const EMPTY_ENTRIES: Readonly<Record<string, DictationEntry>> = {};
 
@@ -181,7 +181,7 @@ export function useDictation(input: UseDictationInput): DictationController {
     stopRiff,
     videoId,
   } = input;
-  const videoKey = videoId ?? NO_VIDEO_KEY;
+  const videoKey = videoId ?? DICTATION_NO_VIDEO_KEY;
   const sessionsRef = useRef<Map<string, DictationSession>>(new Map());
   const autoPlayedRef = useRef<string | null>(null);
   const pendingPlayRef = useRef<string | null>(null);

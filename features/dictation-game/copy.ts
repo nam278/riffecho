@@ -35,6 +35,8 @@ export function dictationGameRewardLine(reward: DictationGameReward): string {
     parts.push(`đòn ${battle.damage}/${battle.hp}`);
     if (reward.bossDefeated) {
       parts.push(`Hạ gục ${battle.foe.name}!`);
+    } else if (battle.foe.kind === 'boss' && reward.xpDelta === 0) {
+      parts.push(`${battle.foe.name} cầm hoà`);
     } else if (battle.foe.kind === 'boss') {
       parts.push(`${battle.foe.name} phản đòn`);
     } else if (battle.defeated) {

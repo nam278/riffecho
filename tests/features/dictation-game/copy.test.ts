@@ -112,6 +112,25 @@ describe('dictation game reward line', () => {
     expect(line).toBe('-40 XP · đòn 40/64 · Hỗn Thế Ma Vương phản đòn');
   });
 
+  it('formats a zero-delta boss draw without claiming a counterattack', () => {
+    const line = dictationGameRewardLine(
+      reward({
+        baseXp: 0,
+        xpDelta: 0,
+        accuracy: 0.5,
+        battle: battle({
+          foe: BOSS,
+          turn: 'draw',
+          damage: 32,
+          hp: 64,
+          defeated: false,
+        }),
+      }),
+    );
+
+    expect(line).toBe('0 XP · đòn 32/64 · Hỗn Thế Ma Vương cầm hoà');
+  });
+
   it('formats a minion fight without boss copy', () => {
     expect(
       dictationGameRewardLine(reward()),

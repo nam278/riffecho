@@ -25,7 +25,7 @@ export function DictationGameHud({ hud, reward }: DictationGameHudProps) {
   return (
     <div
       aria-label="Hành trình Tây Du Ký"
-      className="mb-1.5 shrink-0 rounded-lg border-2 border-foreground bg-secondary/50 px-2 py-1 font-bold"
+      className="mb-1.5 max-h-24 shrink-0 overflow-hidden rounded-lg border-2 border-foreground bg-secondary/50 px-2 py-1 font-bold"
       role="group"
     >
       <p className="flex flex-wrap items-baseline gap-x-2 text-[10px] leading-tight">
@@ -52,11 +52,9 @@ export function DictationGameHud({ hud, reward }: DictationGameHudProps) {
         </p>
       ) : null}
 
-      {rewardLine !== null ? (
-        <p aria-live="polite" className="line-clamp-2 text-[10px] leading-tight">
-          {rewardLine}
-        </p>
-      ) : null}
+      <p aria-live="polite" className="line-clamp-2 text-[10px] leading-tight">
+        {rewardLine}
+      </p>
     </div>
   );
 }

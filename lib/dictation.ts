@@ -458,6 +458,9 @@ export type DictationSession = {
 
 export const MAX_DICTATION_SESSIONS = 10;
 
+/** Session-map key for a panel that has no active video yet. */
+export const DICTATION_NO_VIDEO_KEY = 'no-video';
+
 export function isDictationRate(value: unknown): value is DictationRate {
   return DICTATION_RATES.some((rate) => rate === value);
 }

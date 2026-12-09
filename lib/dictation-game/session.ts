@@ -7,6 +7,8 @@
  * re-check all reuse the same key, so they never farm XP or tribulations.
  */
 
+import { DICTATION_NO_VIDEO_KEY } from '../dictation';
+
 import {
   applyDictationGameCheck,
   type DictationGameCheckOptions,
@@ -20,7 +22,7 @@ export function dictationGameCheckKey(
   videoId: string | null,
   segmentId: string,
 ): string {
-  return `${videoId ?? 'no-video'}|${segmentId}`;
+  return `${videoId ?? DICTATION_NO_VIDEO_KEY}|${segmentId}`;
 }
 
 export type DictationGameCountedCheck = {
