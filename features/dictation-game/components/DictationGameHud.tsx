@@ -109,9 +109,9 @@ export function DictationGameHudView({
 
       <Button
         aria-label={DICTATION_GAME_LIBRARY_TITLE}
-        className="absolute top-1 right-1 size-6 rounded-md bg-card"
+        className="absolute top-0.5 right-0.5 size-8 rounded-md bg-card after:absolute after:-inset-1.5 after:content-['']"
         onClick={onOpenLibrary}
-        size="icon-xs"
+        size="icon"
         title={DICTATION_GAME_LIBRARY_TITLE}
         type="button"
         variant="outline"
@@ -119,7 +119,7 @@ export function DictationGameHudView({
         <BookOpenText aria-hidden="true" />
       </Button>
 
-      <div className="flex items-center gap-1 pr-7 text-[10px] leading-tight">
+      <div className="flex items-center gap-1 pr-9 text-[10px] leading-tight">
         <p className="min-w-0 truncate">
           Chặng {hud.chapterNumber} · {hud.chapterName} · Kiếp nạn{' '}
           {hud.tribulation}/{hud.totalTribulations}

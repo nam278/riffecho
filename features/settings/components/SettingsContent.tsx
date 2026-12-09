@@ -1,6 +1,7 @@
 import { BookOpenText, ChevronRight } from 'lucide-react';
 
 import { PreferenceToggle } from '@/components/PreferenceToggle';
+import { Button } from '@/components/ui/button';
 import { Toggle } from '@/components/ui/toggle';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { Separator } from '@/components/ui/separator';
@@ -161,10 +162,11 @@ export function SettingsContent({
           />
 
           {dictationGameLibrary.available ? (
-            <button
-              className="comic-shadow-sm flex w-full items-center gap-2 rounded-lg border-2 border-foreground bg-card px-2 py-1.5 text-left"
+            <Button
+              className="comic-shadow-sm h-auto w-full items-center gap-2 rounded-lg border-2 border-foreground bg-card px-2 py-1.5 text-left"
               onClick={dictationGameLibrary.open}
               type="button"
+              variant="ghost"
             >
               <BookOpenText
                 aria-hidden="true"
@@ -184,7 +186,7 @@ export function SettingsContent({
                 </span>
               </span>
               <ChevronRight aria-hidden="true" className="size-3.5 shrink-0" />
-            </button>
+            </Button>
           ) : null}
 
           <Separator />

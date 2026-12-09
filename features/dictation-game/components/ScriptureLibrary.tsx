@@ -288,7 +288,7 @@ export function ScriptureLibrary({ open, onOpenChange }: ScriptureLibraryProps) 
   );
 
   const reader =
-    readingPage === null ? null : (
+    readingPage === null || !open ? null : (
       <ScriptureReader
         narrow={narrow}
         onNavigate={setReadingId}
@@ -305,7 +305,7 @@ export function ScriptureLibrary({ open, onOpenChange }: ScriptureLibraryProps) 
 
   if (narrow) {
     return (
-      <Drawer onOpenChange={handleOpenChange} open showSwipeHandle>
+      <Drawer onOpenChange={handleOpenChange} open={open} showSwipeHandle>
         <DrawerContent className="h-[92dvh] max-h-[92dvh] border-2 border-foreground bg-card text-card-foreground">
           <DrawerClose
             render={
