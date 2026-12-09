@@ -571,9 +571,22 @@ export function setDictationDraft(
 }
 
 /**
+ * Easter-egg bypass: typing this phrase instead of the sentence checks it as a
+ * perfect answer. Trimmed and case-insensitive; it never overrides a revealed
+ * answer, and Thử lại resets it like any check.
+ */
+export const DICTATION_BYPASS_PHRASE = 'RIFFECHO!';
+
+export function isDictationBypass(text: string): boolean {
+  return text.trim().toUpperCase() === DICTATION_BYPASS_PHRASE;
+}
+
+/**
  * Check one sentence from the original text and the learner's draft. Empty or
  * punctuation-only input returns the session unchanged, so it never marks the
  * sentence checked. A checked entry stays checked until `retryDictationSegment`.
+ * The `RIFFECHO!` bypass is diffed against the original text, so it always
+ * produces a perfect result.
  */
 export function checkDictationSegment(
   session: DictationSession,
@@ -585,9 +598,13 @@ export function checkDictationSegment(
   if (session.entries[segmentId]?.status === 'revealed') {
     return session;
   }
-  const result = checkDictation(originalText, typed, {
-    ignoreEdgeExtras: session.ignoreEdgeExtras,
-  });
+  const result = checkDictation(
+    originalText,
+    isDictationBypass(typed) ? originalText : typed,
+    {
+      ignoreEdgeExtras: session.ignoreEdgeExtras,
+    },
+  );
   if (result === null) {
     return session;
   }

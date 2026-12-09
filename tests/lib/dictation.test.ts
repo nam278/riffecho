@@ -396,6 +396,78 @@ describe('dictation checking', () => {
   });
 });
 
+describe('dictation bypass', () => {
+  it('checks the sentence as perfect when the bypass phrase is typed', () => {
+    const session = checkDictationSegment(
+      createDictationSession(SEGMENTS, null),
+      'seg_0',
+      SEGMENTS[0]!.text,
+      'RIFFECHO!',
+    );
+    const entry = dictationEntry(session, 'seg_0');
+
+    expect(entry?.status).toBe('checked');
+    if (entry?.status !== 'checked') {
+      throw new Error('expected a checked entry');
+    }
+    expect(entry.result.correct).toBe(entry.result.total);
+    expect(entry.result.missing).toBe(0);
+    expect(entry.result.wrong).toBe(0);
+    expect(entry.result.near).toBe(0);
+    expect(entry.result.extras).toEqual([]);
+    expect(dictationSummary(session, SEGMENTS)).toMatchObject({
+      attempted: 1,
+      correct: 2,
+      words: 2,
+    });
+  });
+
+  it('is case-insensitive and ignores surrounding whitespace', () => {
+    const session = checkDictationSegment(
+      createDictationSession(SEGMENTS, null),
+      'seg_0',
+      SEGMENTS[0]!.text,
+      '  riffecho!  ',
+    );
+
+    expect(dictationEntry(session, 'seg_0')?.status).toBe('checked');
+  });
+
+  it('only bypasses the exact phrase', () => {
+    for (const typed of ['RIFFECHO', 'RIFFECHO!!', 'RIFF ECHO!']) {
+      const session = checkDictationSegment(
+        createDictationSession(SEGMENTS, null),
+        'seg_0',
+        SEGMENTS[0]!.text,
+        typed,
+      );
+      const entry = dictationEntry(session, 'seg_0');
+
+      expect(entry?.status).toBe('checked');
+      if (entry?.status === 'checked') {
+        expect(entry.result.correct).toBeLessThan(entry.result.total);
+      }
+    }
+  });
+
+  it('never replaces a revealed answer', () => {
+    const revealed = revealDictationSegment(
+      createDictationSession(SEGMENTS, null),
+      'seg_0',
+      SEGMENTS[0]!.text,
+      '',
+    );
+    const next = checkDictationSegment(
+      revealed,
+      'seg_0',
+      SEGMENTS[0]!.text,
+      'RIFFECHO!',
+    );
+
+    expect(next).toBe(revealed);
+  });
+});
+
 describe('dictation non-speech annotations', () => {
   it('ignores a leading square-bracket annotation (issue #113)', () => {
     const original = '[music] Do not drift away';
