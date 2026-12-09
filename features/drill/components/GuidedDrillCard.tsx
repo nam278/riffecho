@@ -212,6 +212,7 @@ export function GuidedDrillCard({
     hasRange,
     hasTake,
     checked,
+    canCheck: checkGate.canCheck,
     nextAvailable,
     recorderStage: recorder.stage,
     recorderError: recorder.error,

@@ -11,6 +11,7 @@ const baseStatus: DrillCardStatusInput = {
   hasRange: true,
   hasTake: false,
   checked: false,
+  canCheck: true,
   nextAvailable: false,
   recorderStage: 'idle',
   recorderError: null,
@@ -162,6 +163,25 @@ describe('drill card status line', () => {
     ).toBe(
       'Đã có bản ghi — nghe giọng mình, Thử lại hoặc Kiểm tra; đã hết câu tiếp.',
     );
+  });
+
+  it('does not promise Kiểm tra when the transcript is not ready', () => {
+    expect(
+      drillCardStatus({
+        ...baseStatus,
+        hasTake: true,
+        canCheck: false,
+        nextAvailable: true,
+      }),
+    ).toBe('Đã có bản ghi — nghe giọng mình, Thử lại, hoặc Câu tiếp.');
+    expect(
+      drillCardStatus({
+        ...baseStatus,
+        hasTake: true,
+        canCheck: false,
+        nextAvailable: false,
+      }),
+    ).toBe('Đã có bản ghi — nghe giọng mình hoặc Thử lại.');
   });
 
   it('reports the checked diff instead of the take guidance', () => {

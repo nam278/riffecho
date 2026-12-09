@@ -50,6 +50,8 @@ export type DrillCardStatusInput = {
   hasTake: boolean;
   /** The learner pressed Kiểm tra and the diff is showing. */
   checked: boolean;
+  /** The transcript is ready enough to commit a check. */
+  canCheck: boolean;
   nextAvailable: boolean;
   recorderStage: RecorderStage;
   recorderError: RecorderError | null;
@@ -115,6 +117,11 @@ export function drillCardStatus(input: DrillCardStatusInput): string {
       return input.nextAvailable
         ? 'Đã kiểm tra — xem chữ Máy nghe nghe được; Thử lại hoặc Câu tiếp.'
         : 'Đã kiểm tra — xem chữ Máy nghe nghe được; Thử lại.';
+    }
+    if (!input.canCheck) {
+      return input.nextAvailable
+        ? 'Đã có bản ghi — nghe giọng mình, Thử lại, hoặc Câu tiếp.'
+        : 'Đã có bản ghi — nghe giọng mình hoặc Thử lại.';
     }
     return input.nextAvailable
       ? 'Đã có bản ghi — nghe giọng mình, Thử lại, Kiểm tra, hoặc Câu tiếp.'
