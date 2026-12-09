@@ -64,7 +64,25 @@ export type DictationGameMinion = {
 export type DictationGamePlayer = {
   id: string;
   name: string;
-  title: string;
+};
+
+export type DictationGamePlayerFormKey =
+  | 'stone'
+  | 'monkey'
+  | 'sage'
+  | 'pilgrim'
+  | 'buddha';
+
+/**
+ * The protagonist's public-domain form milestones. The first stage at or
+ * below the completed tribulation wins; chapter boundaries keep the arc
+ * readable without adding another counter.
+ */
+export type DictationGamePlayerForm = {
+  key: DictationGamePlayerFormKey;
+  label: string;
+  /** First completed tribulation that shows this form (0–81). */
+  fromTribulation: number;
 };
 
 export const DICTATION_GAME_CHAPTERS = [
@@ -211,8 +229,18 @@ export const DICTATION_GAME_BOSSES = [
 export const DICTATION_GAME_PLAYER = {
   id: 'player-te-thien',
   name: 'Tôn Ngộ Không',
-  title: 'Tề Thiên Đại Thánh',
 } as const satisfies DictationGamePlayer;
+
+export const DICTATION_GAME_PLAYER_FORMS = [
+  { key: 'stone', label: 'Thạch Hầu', fromTribulation: 0 },
+  { key: 'monkey', label: 'Mỹ Hầu Vương', fromTribulation: 9 },
+  { key: 'sage', label: 'Tề Thiên Đại Thánh', fromTribulation: 27 },
+  { key: 'pilgrim', label: 'Hành giả', fromTribulation: 54 },
+  { key: 'buddha', label: 'Đấu Chiến Thắng Phật', fromTribulation: 81 },
+] as const satisfies readonly DictationGamePlayerForm[];
+
+export type DictationGamePlayerFormEntry =
+  (typeof DICTATION_GAME_PLAYER_FORMS)[number];
 
 export const DICTATION_GAME_COMPANIONS = [
   {

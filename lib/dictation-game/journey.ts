@@ -13,10 +13,12 @@ import {
   DICTATION_GAME_COMPANIONS,
   DICTATION_GAME_MINIONS,
   DICTATION_GAME_PLAYER,
+  DICTATION_GAME_PLAYER_FORMS,
   type DictationGameBoss,
   type DictationGameChapter,
   type DictationGameCompanion,
   type DictationGameMinion,
+  type DictationGamePlayerFormEntry,
 } from './data';
 
 /** One full journey: 81 tribulations across nine chapters. */
@@ -131,6 +133,29 @@ export function companionsUnlockedAt(
       companion.joinsAfterChapter < chapter ||
       (companion.joinsAfterChapter === chapter && chapterCleared),
   );
+}
+
+/**
+ * The protagonist form active after this many completed tribulations. Values
+ * outside 0–81 clamp to the first/last form, so a corrupt profile still gets
+ * one of the five static labels.
+ */
+export function dictationGamePlayerFormForTribulation(
+  tribulation: number,
+): DictationGamePlayerFormEntry {
+  const completed = Number.isFinite(tribulation)
+    ? Math.min(
+        DICTATION_GAME_JOURNEY_TRIBULATIONS,
+        Math.max(0, Math.trunc(tribulation)),
+      )
+    : 0;
+  let form: DictationGamePlayerFormEntry = DICTATION_GAME_PLAYER_FORMS[0];
+  for (const candidate of DICTATION_GAME_PLAYER_FORMS) {
+    if (completed >= candidate.fromTribulation) {
+      form = candidate;
+    }
+  }
+  return form;
 }
 
 /**

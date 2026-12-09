@@ -31,8 +31,10 @@ import {
   companionsUnlockedAt,
   dictationGameFinalStatus,
   dictationGameNgoForTribulation,
+  dictationGamePlayerFormForTribulation,
   dictationGameXpForNextLevel,
   type DictationGameFinalStatus,
+  type DictationGamePlayerFormKey,
   type DictationGameProfile,
 } from '@/lib/dictation-game';
 
@@ -85,7 +87,10 @@ export type DictationGameJourneyNgoView = {
 /** The protagonist card at the top of the journey drawer. */
 export type DictationGameJourneyPlayerView = {
   name: string;
-  title: string;
+  /** Visual frame stage; changes at chapter-boundary form milestones. */
+  form: DictationGamePlayerFormKey;
+  /** Public-domain form label for the current milestone. */
+  formLabel: string;
   /** Current chapter/tribulation, or the Linh Sơn line at 81. */
   stateLabel: string;
 };
@@ -234,6 +239,7 @@ export function dictationGameJourneyView(
   const companionById = new Map(
     companions.map((companion) => [companion.id, companion]),
   );
+  const playerForm = dictationGamePlayerFormForTribulation(tribulation);
 
   const chapters: DictationGameJourneyChapterView[] =
     DICTATION_GAME_CHAPTERS.map((chapter) => {
@@ -314,7 +320,8 @@ export function dictationGameJourneyView(
     progressLabel: `${tribulation}/${DICTATION_GAME_JOURNEY_TRIBULATIONS} kiếp nạn`,
     player: {
       name: DICTATION_GAME_PLAYER.name,
-      title: DICTATION_GAME_PLAYER.title,
+      form: playerForm.key,
+      formLabel: playerForm.label,
       stateLabel: complete
         ? DICTATION_GAME_JOURNEY_PLAYER_COMPLETE
         : dictationGameJourneyPlayerLine(nextChapter ?? 1, tribulation),

@@ -6,10 +6,12 @@ import {
   DICTATION_GAME_COMPANIONS,
   DICTATION_GAME_MINIONS,
   DICTATION_GAME_PLAYER,
+  DICTATION_GAME_PLAYER_FORMS,
   bossForTribulation,
   chapterForTribulation,
   chapterNumberForTribulation,
   companionsUnlockedAt,
+  dictationGamePlayerFormForTribulation,
   foeForTribulation,
   tribulationInChapter,
   validateDictationGameJourney,
@@ -46,8 +48,28 @@ describe('dictation game journey data', () => {
     expect(DICTATION_GAME_PLAYER).toEqual({
       id: 'player-te-thien',
       name: 'Tôn Ngộ Không',
-      title: 'Tề Thiên Đại Thánh',
     });
+    expect(DICTATION_GAME_PLAYER_FORMS.map((form) => form.label)).toEqual([
+      'Thạch Hầu',
+      'Mỹ Hầu Vương',
+      'Tề Thiên Đại Thánh',
+      'Hành giả',
+      'Đấu Chiến Thắng Phật',
+    ]);
+  });
+
+  it('moves the protagonist form at chapter boundaries', () => {
+    expect(dictationGamePlayerFormForTribulation(0).key).toBe('stone');
+    expect(dictationGamePlayerFormForTribulation(8).key).toBe('stone');
+    expect(dictationGamePlayerFormForTribulation(9).key).toBe('monkey');
+    expect(dictationGamePlayerFormForTribulation(26).key).toBe('monkey');
+    expect(dictationGamePlayerFormForTribulation(27).key).toBe('sage');
+    expect(dictationGamePlayerFormForTribulation(53).key).toBe('sage');
+    expect(dictationGamePlayerFormForTribulation(54).key).toBe('pilgrim');
+    expect(dictationGamePlayerFormForTribulation(80).key).toBe('pilgrim');
+    expect(dictationGamePlayerFormForTribulation(81).key).toBe('buddha');
+    expect(dictationGamePlayerFormForTribulation(999).key).toBe('buddha');
+    expect(dictationGamePlayerFormForTribulation(-1).key).toBe('stone');
   });
 
   it('ships nine chapters, nine bosses, four companions and minions', () => {
