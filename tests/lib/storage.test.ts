@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   AI_TRANSLATION_TTL_MS,
   DEFAULT_SETTINGS,
+  DICTATION_GAME_KEY,
   INDEX_KEY,
   MAX_AI_TRANSLATION_ENTRIES,
   MAX_AI_TRANSLATION_VIDEOS,
@@ -28,6 +29,10 @@ import {
   type TranscriptRecord,
   type VideoRecord,
 } from '@/lib/storage';
+import {
+  createDefaultDictationGameProfile,
+  type DictationGameProfile,
+} from '@/lib/dictation-game';
 import {
   DEFAULT_IN_PAGE_PANEL_WIDTH,
   IN_PAGE_PANEL_WIDTH_MAX,
@@ -824,6 +829,39 @@ describe('index migration', () => {
       }),
     ).rejects.toBeInstanceOf(StorageValidationError);
     expect((await storage.getIndex()).settings.practiceMode).toBe('dictation');
+  });
+
+  it('defaults the dictation game on for older indexes', async () => {
+    const area = createMemoryArea();
+    const legacySettings: Record<string, unknown> = {
+      ...DEFAULT_SETTINGS,
+      uiLang: 'en',
+    };
+    delete legacySettings.dictationGame;
+    area.data.set(INDEX_KEY, {
+      version: 1,
+      videoIds: [],
+      settings: legacySettings,
+    });
+
+    const storage = createRiffStorage(area);
+    const index = await storage.getIndex();
+
+    expect(index.settings.dictationGame).toBe(true);
+    expect(index.settings).toEqual({ ...DEFAULT_SETTINGS, uiLang: 'en' });
+  });
+
+  it('keeps an explicit dictation game off and rejects non-booleans', async () => {
+    const area = createMemoryArea();
+    const storage = createRiffStorage(area);
+
+    await storage.updateSettings({ dictationGame: false });
+    expect((await storage.getIndex()).settings.dictationGame).toBe(false);
+
+    await expect(
+      storage.updateSettings({ dictationGame: 'yes' as never }),
+    ).rejects.toBeInstanceOf(StorageValidationError);
+    expect((await storage.getIndex()).settings.dictationGame).toBe(false);
   });
 
   it('keeps dictation results out of progress', async () => {
@@ -1710,6 +1748,117 @@ describe('AI translation cache', () => {
         [CACHE_KEY]: { translation: '', at: NOW },
       }),
     ).rejects.toBeInstanceOf(StorageValidationError);
+  });
+});
+
+describe('dictation game profile', () => {
+  function gameProfile(
+    overrides: Partial<DictationGameProfile> = {},
+  ): DictationGameProfile {
+    return {
+      ...createDefaultDictationGameProfile(NOW),
+      level: 7,
+      xp: 120,
+      streak: 3,
+      bestStreak: 9,
+      totalSentences: 42,
+      totalPerfect: 5,
+      journey: {
+        tribulation: 27,
+        runs: 1,
+        scriptures: ['chapter-1', 'chapter-2', 'chapter-3'],
+        ngos: ['ngo-1', 'ngo-27'],
+      },
+      ...overrides,
+    };
+  }
+
+  it('round-trips a valid profile under its own key', async () => {
+    const area = createMemoryArea();
+    const storage = createRiffStorage(area);
+    const profile = gameProfile();
+
+    await storage.putDictationGame(profile);
+
+    expect(DICTATION_GAME_KEY).toBe('game:dictation');
+    expect(await storage.getDictationGame()).toEqual(profile);
+    expect(area.data.get(DICTATION_GAME_KEY)).toEqual(profile);
+    // The game profile is global and never touches the index or video keys.
+    expect(area.data.has(INDEX_KEY)).toBe(false);
+    expect(area.data.has(videoKey(VIDEO_A))).toBe(false);
+  });
+
+  it('returns null and drops malformed records', async () => {
+    const area = createMemoryArea();
+    const storage = createRiffStorage(area);
+    const valid = gameProfile();
+    const broken: unknown[] = [
+      null,
+      { ...valid, level: 0 },
+      { ...valid, level: 100 },
+      { ...valid, version: 2 },
+      { ...valid, journey: { ...valid.journey, tribulation: 82 } },
+      { ...valid, journey: { ...valid.journey, ngos: ['orb-1'] } },
+      { ...valid, journey: { ...valid.journey, scriptures: ['chapter-10'] } },
+      { ...valid, orbs: 7 },
+      // A v1.31 7-orb profile is not migrated.
+      {
+        version: 1,
+        level: 1,
+        xp: 0,
+        orbs: 7,
+        streak: 0,
+        bestStreak: 0,
+        totalSentences: 1,
+        totalPerfect: 0,
+        summons: 0,
+        updatedAt: NOW,
+      },
+    ];
+
+    for (const value of broken) {
+      area.data.set(DICTATION_GAME_KEY, value);
+      expect(await storage.getDictationGame()).toBeNull();
+      expect(area.data.has(DICTATION_GAME_KEY)).toBe(false);
+    }
+  });
+
+  it('rejects an invalid write without touching the saved profile', async () => {
+    const area = createMemoryArea();
+    const storage = createRiffStorage(area);
+    const profile = gameProfile();
+    await storage.putDictationGame(profile);
+
+    await expect(
+      storage.putDictationGame({ ...profile, level: 100 }),
+    ).rejects.toBeInstanceOf(StorageValidationError);
+    await expect(
+      storage.putDictationGame({
+        ...profile,
+        journey: { ...profile.journey, tribulation: -1 },
+      }),
+    ).rejects.toBeInstanceOf(StorageValidationError);
+
+    expect(await storage.getDictationGame()).toEqual(profile);
+  });
+
+  it('reports a failed read instead of pretending the profile is missing', async () => {
+    const area = createMemoryArea();
+    const storage = createRiffStorage(area);
+    await storage.putDictationGame(gameProfile());
+
+    const originalGet = area.get;
+    area.get = async (keys?: string | string[] | null) => {
+      if (keys === DICTATION_GAME_KEY) {
+        throw new Error('transient storage failure');
+      }
+      return originalGet(keys);
+    };
+
+    await expect(storage.getDictationGame()).rejects.toBeInstanceOf(
+      StorageReadError,
+    );
+    expect(area.data.has(DICTATION_GAME_KEY)).toBe(true);
   });
 });
 
