@@ -1,59 +1,66 @@
 /**
- * Selected live AI provider capability for UI gates (v1.30).
+ * Selected live engine preference for UI gates (v1.30, v1.33).
  *
- * Luyện live transcription follows the persisted live provider choice
- * (`selected` = the main provider). It needs the capability, never a provider
- * id. This stays separate from `useAiConfig`: entering Luyện must not fetch an
- * OpenCode catalog just to learn that live text is unavailable.
+ * Luyện live transcription follows the persisted engine switch
+ * (`aiLivePreferAi`): device (default) needs Chrome's on-device Web Speech,
+ * Gemini is the explicit opt-in and always the Gemini preset — never a
+ * provider id and never the legacy `aiLiveProvider` pin. This stays separate
+ * from `useAiConfig`: entering Luyện must not fetch an OpenCode catalog just
+ * to learn that live text is unavailable.
  */
 
 import { useEffect, useState } from 'react';
 
 import {
-  DEFAULT_AI_PROVIDER,
+  GEMINI_PROVIDER,
   providerSupportsLiveTranscription,
-  type AiProvider,
 } from '@/lib/ai';
-import { resolveLiveTranscriptionProvider } from '@/lib/live-transcribe';
 import { getRiffStorage, INDEX_KEY } from '@/lib/storage';
 
 export type AiProviderPreference = {
   /** False until the first stored settings read settles. */
   ready: boolean;
-  /** The selected provider can stream microphone audio for live text. */
+  /** The Gemini opt-in is available; the device engine has its own gate. */
   supportsLiveTranscription: boolean;
+  /** v1.33: true opts into Gemini; false uses Chrome on-device. */
+  preferAi: boolean;
 };
 
-function liveProviderFromIndexValue(value: unknown): AiProvider | null {
+/** Stored engine switch; a missing value follows the v1.33 migration rule. */
+export function preferAiFromIndexValue(value: unknown): boolean {
   if (value === null || typeof value !== 'object') {
-    return null;
+    return false;
   }
   const settings = (value as { settings?: unknown }).settings;
   if (settings === null || typeof settings !== 'object') {
-    return null;
+    return false;
   }
-  const aiProvider = (settings as { aiProvider?: unknown }).aiProvider;
-  if (typeof aiProvider !== 'string' || aiProvider.length === 0) {
-    return null;
+  const preferAi = (settings as { aiLivePreferAi?: unknown }).aiLivePreferAi;
+  if (typeof preferAi === 'boolean') {
+    return preferAi;
   }
-  const manual = (settings as { aiManualBaseUrl?: unknown }).aiManualBaseUrl;
-  const aiManualBaseUrl = typeof manual === 'string' ? manual : undefined;
-  const live = (settings as { aiLiveProvider?: unknown }).aiLiveProvider;
-  return resolveLiveTranscriptionProvider({
-    aiProvider,
-    aiManualBaseUrl,
-    aiLiveProvider: typeof live === 'string' ? live : undefined,
-  });
+  // Raw writes bypass the index schema; keep the pinned-Gemini rule here too.
+  return (settings as { aiLiveProvider?: unknown }).aiLiveProvider === 'gemini';
 }
 
-function defaultLiveProvider(): AiProvider {
-  return resolveLiveTranscriptionProvider({
-    aiProvider: DEFAULT_AI_PROVIDER.id,
-  });
+type IndexChange = { newValue?: unknown };
+
+/**
+ * Next engine preference for one `riff-storage` change, or null when an
+ * unrelated key changed. Every other storage write (`ai:key:*`,
+ * `game:dictation`, `progress:*`…) must not reset the engine switch.
+ */
+export function aiPreferenceFromIndexChange(
+  change: IndexChange | undefined,
+): { preferAi: boolean } | null {
+  if (change === undefined) {
+    return null;
+  }
+  return { preferAi: preferAiFromIndexValue(change.newValue) };
 }
 
 export function useAiProviderPreference(): AiProviderPreference {
-  const [provider, setProvider] = useState<AiProvider>(defaultLiveProvider);
+  const [preferAi, setPreferAi] = useState(false);
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
@@ -63,9 +70,7 @@ export function useAiProviderPreference(): AiProviderPreference {
       .getIndex()
       .then((index) => {
         if (!cancelled) {
-          setProvider(
-            liveProviderFromIndexValue(index) ?? defaultLiveProvider(),
-          );
+          setPreferAi(index.settings.aiLivePreferAi);
           setReady(true);
         }
       })
@@ -91,10 +96,12 @@ export function useAiProviderPreference(): AiProviderPreference {
       if (areaName !== 'local') {
         return;
       }
-      const next = liveProviderFromIndexValue(changes[INDEX_KEY]?.newValue);
-      if (next !== null) {
-        setProvider(next);
+      const next = aiPreferenceFromIndexChange(changes[INDEX_KEY]);
+      if (next === null) {
+        // An unrelated storage write must never reset the engine switch.
+        return;
       }
+      setPreferAi(next.preferAi);
     };
     chrome.storage.onChanged.addListener(listener);
 
@@ -106,6 +113,9 @@ export function useAiProviderPreference(): AiProviderPreference {
 
   return {
     ready,
-    supportsLiveTranscription: providerSupportsLiveTranscription(provider),
+    supportsLiveTranscription: providerSupportsLiveTranscription(
+      GEMINI_PROVIDER,
+    ),
+    preferAi,
   };
 }

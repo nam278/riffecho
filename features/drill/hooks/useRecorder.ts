@@ -12,8 +12,8 @@
  * is paused, wait 150ms, start `MediaRecorder` with the Opus/WebM settings, and
  * record immediately — no countdown. After a first grant the panel closes the
  * permission tab, waits for the YouTube tab to be active, then records. Takes
- * live in memory only: the hook keeps at most two Blobs/object URLs and revokes
- * the ones it drops.
+ * live in memory only: the hook keeps at most one Blob/object URL (v1.33
+ * Thử lại replaces it) and revokes the one it drops.
  */
 
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
@@ -146,7 +146,7 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
 
     if (chunksRef.current.length === 0) {
       dispatch({ type: 'FAILED', error: 'start-failed' });
-      optionsRef.current.onRecordingAborted();
+      optionsRef.current.onRecordingAborted(takesRef.current.length > 0);
       return;
     }
 
@@ -158,7 +158,7 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
     recordingStartedAtRef.current = null;
     if (startedAt === null || blob.size === 0) {
       dispatch({ type: 'FAILED', error: 'start-failed' });
-      optionsRef.current.onRecordingAborted();
+      optionsRef.current.onRecordingAborted(takesRef.current.length > 0);
       return;
     }
 
@@ -181,6 +181,7 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
     setElapsedMs(take.durationMs);
     dispatch({ type: 'TAKE_SAVED' });
     optionsRef.current.onDrillEvent({ type: 'TAKE_READY' });
+    optionsRef.current.onTakeSaved?.(take);
   }, [clearTimers]);
 
   const ensureStream = useCallback(async (): Promise<MediaStream> => {
@@ -324,7 +325,7 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
         // A timeout is not a denial: keep the tab open so the learner can
         // still press Allow after reading, then retry from the panel.
         dispatch({ type: 'CANCEL' });
-        toast.info('Chưa có quyền micro — bấm Nói lại để thử lại.');
+        toast.info('Chưa có quyền micro — bấm Ghi âm để thử lại.');
         return;
       }
 
@@ -466,7 +467,7 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
         }
         stopRecorder(recorder);
         dispatch({ type: 'FAILED', error: 'start-failed' });
-        optionsRef.current.onRecordingAborted();
+        optionsRef.current.onRecordingAborted(takesRef.current.length > 0);
         toast.error(recorderErrorMessage('start-failed'));
       });
       recorder.addEventListener('stop', () => {

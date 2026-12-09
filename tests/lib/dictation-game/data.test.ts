@@ -22,7 +22,7 @@ const EXPECTED_CHAPTERS = [
   ['Ngũ Hành Sơn', 'Bẫy "để mai", vùng an toàn'],
   ['Cao Trang', 'Ham vui, tiêu trước trả sau'],
   ['Lưu Sa Hà', 'Chuông báo, so sánh, mạng xã hội'],
-  ['Hỏa Diệm Sơn', 'Deadline, sếp, áp lực'],
+  ['Hỏa Diệm Sơn', 'Hạn chót, sếp, áp lực'],
   ['Ba Tiêu Động', 'Đồ đa năng, mua thêm cho gọn'],
   ['Bạch Cốt Động', 'Thành công giả, làm màu'],
   ['Tiểu Lôi Âm', 'Thầy bán khóa học, làm giàu'],

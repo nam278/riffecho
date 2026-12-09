@@ -11,6 +11,8 @@ import {
   PRACTICE_MODE_CAPABILITIES,
   type PracticeMode,
 } from '@/lib/modes';
+import { useSpeakingSettings } from '@/features/ai/hooks/useSpeakingSettings';
+import { useDeviceSpeech } from '@/features/settings/hooks/useDeviceSpeech';
 import { useMicPolicyHandoff } from './hooks/useMicPolicyHandoff';
 import { transcriptFailureCopy } from './rules';
 import { usePanelDrill } from './use-panel-drill';
@@ -22,6 +24,11 @@ export function usePanelController(options: { inPageFrame: boolean }) {
   const micHandoff = useMicPolicyHandoff({
     inPageFrame: options.inPageFrame,
   });
+  // v1.33 Nói tab: Settings probes the on-device pack and reads the Gemini
+  // key itself, so it works while the drill is not mounted and while Gemini
+  // is the preferred engine.
+  const speakingSettings = useSpeakingSettings();
+  const deviceSpeech = useDeviceSpeech();
 
   const {
     btw,
@@ -38,11 +45,11 @@ export function usePanelController(options: { inPageFrame: boolean }) {
     view,
   } = state;
   const {
-    aba,
     clearLiveTranscript,
     drill: drillState,
     handleSelectRiff,
     recorder,
+    takePlayback,
   } = drill;
 
   const handleModeChange = (next: PracticeMode) => {
@@ -60,8 +67,8 @@ export function usePanelController(options: { inPageFrame: boolean }) {
       void session.stopRiff();
     }
     // A mode switch is a context change: drop any armed/recording take, stop
-    // A/B/A audio and reset the drill, but never seek the video.
-    aba.cancel();
+    // take audio and reset the drill, but never seek the video.
+    takePlayback.cancel();
     clearLiveTranscript();
     recorder.reset();
     drillState.cancel();
@@ -111,17 +118,17 @@ export function usePanelController(options: { inPageFrame: boolean }) {
         toast.info('Đang thu — dừng bản ghi trước khi tua.');
         return;
       }
-      aba.cancel();
+      takePlayback.cancel();
       void session.seekToSegment(segmentId);
     },
     [
-      aba.cancel,
       dictation.select,
       handleSelectRiff,
       modeCapabilities.dictation,
       modeCapabilities.drill,
       recorder.active,
       session.seekToSegment,
+      takePlayback.cancel,
     ],
   );
 
@@ -174,6 +181,21 @@ export function usePanelController(options: { inPageFrame: boolean }) {
   return {
     ...state,
     ...drill,
+    speaking: {
+      preferAi: speakingSettings.preferAi,
+      setPreferAi: speakingSettings.setPreferAi,
+      availability: deviceSpeech.availability,
+      installSupported: deviceSpeech.installSupported,
+      installing: deviceSpeech.installing,
+      installFailed: deviceSpeech.installFailed,
+      install: () => {
+        void deviceSpeech.install();
+      },
+      geminiKeyConfigured: speakingSettings.geminiKeyConfigured,
+      geminiKeyReadFailed: speakingSettings.geminiKeyReadFailed,
+      liveModelId: speakingSettings.liveModelId,
+      chooseLiveModel: speakingSettings.chooseLiveModel,
+    },
     onRecordInSidePanel: micHandoff.onRecordInSidePanel,
     handleModeChange,
     handleSegmentSelect,

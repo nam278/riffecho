@@ -1,6 +1,6 @@
 # RiffEcho store package
 
-Everything needed to submit **RiffEcho 1.30.0** to the Chrome Web Store.
+Everything needed to submit **RiffEcho 1.33.0** to the Chrome Web Store.
 
 | File | Use |
 |---|---|
@@ -12,7 +12,7 @@ Everything needed to submit **RiffEcho 1.30.0** to the Chrome Web Store.
 | `privacy-policy.html` | Public page: <https://nam278.github.io/riffecho/store/privacy-policy.html> |
 | `assets/screenshot-hero.png` | 1280×800 — YouTube page, in-page panel and bilingual subtitles |
 | `assets/screenshot-popup.png` | 1280×800 — toolbar popup lookup and /btw chat |
-| `assets/screenshot-drill.png` | 1280×800 — repeat-after drill and three-step card |
+| `assets/screenshot-drill.png` | 1280×800 — repeat-after drill, one-sentence card and Check diff |
 | `assets/screenshot-dictation.png` | 1280×800 — Nghe chép dictation and word-level diff |
 | `assets/screenshot-style.png` | 1280×800 — Settings → Phụ đề |
 | `assets/promo-440x280.png` | 440×280 small promo tile |
@@ -25,14 +25,15 @@ Everything needed to submit **RiffEcho 1.30.0** to the Chrome Web Store.
   with a fresh Chrome profile, the default **Sổ tay** skin, a stable captions
   fixture and the TED talk `H14bBuluwB8`. They show the in-page panel, the
   popup lookup/chat, the drill card, the dictation diff and Settings → Phụ đề.
-  No personal account data is visible. They do not show the v1.30 live
-  transcript or Google TTS controls; recapture after the v1.30 build if the
-  store listing should show them.
+  No personal account data is visible. They do not show the v1.33 one-sentence
+  Luyện card with **Kiểm tra**, the shared game HUD, the live transcript or the
+  Google TTS controls; recapture after the v1.33 build if the store listing
+  should show them.
 - The template and captures live in `assets/source/`; rerun
   `node store/assets/source/render-store-assets.mjs` after replacing captures.
   The five screenshots and the promo tile are rendered from that template.
 - Do not upload the `.output` folder or the raw profile. The only package to
-  upload is `.output/riff-1.30.0-chrome.zip`.
+  upload is `.output/riff-1.33.0-chrome.zip`.
 - The privacy policy is live at
   <https://nam278.github.io/riffecho/store/privacy-policy.html> (GitHub Pages from
   `main`). Keep that URL in the listing.

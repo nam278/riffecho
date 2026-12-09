@@ -34,7 +34,8 @@ export type RiffSession = {
   selectRiff: (segmentId: string) => Promise<void>;
   /** Xem: select a sentence, persist it, then seek + play from its start. */
   seekToSegment: (segmentId: string) => Promise<void>;
-  rateRiff: (riffId: string, rating: 'good' | 'again') => void;
+  /** One saved take = one attempt; never changes the legacy status. */
+  recordAttempt: (riffId: string) => void;
   setRate: (rate: number) => void;
   commitRate: (rate: number) => void;
   /** Change the video rate without changing the saved riff-speed setting. */

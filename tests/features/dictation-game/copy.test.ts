@@ -86,7 +86,7 @@ const BOSS = {
   chapter: 1,
   name: 'Hỗn Thế Ma Vương',
   title: 'Ma Vương Ngày Đầu Đi Làm',
-  taunt: 'Ngày đầu đi làm mà đòi làm khỉ đá? Nộp CV trước đã.',
+  taunt: 'Ngày đầu đi làm mà đòi làm khỉ đá? Nộp hồ sơ trước đã.',
 };
 
 describe('dictation game settings copy', () => {

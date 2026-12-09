@@ -7,15 +7,11 @@
  * here so callers keep importing `@/app/sidepanel/rules`.
  */
 
-export { retryFocusHint } from '@/lib/cues';
-export { canStartTake2 } from '@/lib/drill';
-
 export * from './copy';
 export * from './manual-range';
 export * from './panel-surface';
 export * from './playback';
 export * from './polling';
 export * from './progress';
-export * from './takes';
 export * from './transcript';
 export * from './types';

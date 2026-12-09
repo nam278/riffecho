@@ -1,15 +1,22 @@
 /**
- * Live microphone transcription for Luyện (v1.30, ticket #112).
+ * Live microphone transcription for Luyện (v1.30, ticket #112; device engine
+ * added in v1.33, ticket #130).
  *
- * The hook attaches to the exact `MediaStream` the take recorder starts, runs
- * a 16 kHz mono AudioWorklet and streams base64 PCM to Gemini Live through the
- * constrained WebSocket. Capture starts in parallel with token/setup so the
- * first words are not lost; up to ~3 seconds of chunks wait for
- * `setupComplete`, then flush.
+ * Two engines share one controller:
+ * - Device (default): Chrome's on-device Web Speech recognition with
+ *   `processLocally = true`. Audio never leaves the machine; recognition opens
+ *   its own microphone, so the take's `MediaStream` is ignored.
+ * - Gemini (`preferAi`): the exact `MediaStream` the take recorder starts
+ *   feeds a 16 kHz mono AudioWorklet that streams base64 PCM to Gemini Live
+ *   through the constrained WebSocket. Capture starts in parallel with
+ *   token/setup so the first words are not lost.
  *
  * The transcript belongs to the current recording only: no persistence, no
- * per-take map. Any token/socket/setup failure sets one short hint and closes
- * only this hook — the local MediaRecorder take is never touched.
+ * per-take map. Any failure sets one short hint and closes only this hook —
+ * the local MediaRecorder take is never touched, and the device path never
+ * calls the token endpoint or opens a socket. Inside the in-page iframe, a
+ * Permissions-Policy block on `on-device-speech-recognition` is reported as
+ * `policyBlocked` so the card can hand the take to the Chrome side panel.
  */
 
 import {
@@ -23,6 +30,25 @@ import {
 } from 'react';
 
 import {
+  DEVICE_SPEECH_LANGUAGE,
+  DEVICE_SPEECH_POLICY_BLOCKED_COPY,
+  DEVICE_SPEECH_RESTART_DELAY_MS,
+  DEVICE_SPEECH_STOPPED_COPY,
+  DEVICE_SPEECH_UNSUPPORTED_COPY,
+  applyDeviceSpeechResult,
+  deviceRestartDecision,
+  deviceSpeechErrorMessage,
+  deviceSpeechErrorKindFromCode,
+  isDeviceSpeechPolicyBlocked,
+  probeDeviceSpeechAvailability,
+  resolveDeviceSpeechSupport,
+  type DeviceSpeechAvailability,
+  type DeviceSpeechErrorEvent,
+  type DeviceSpeechRecognition,
+  type DeviceSpeechResultEvent,
+} from '@/lib/device-speech';
+
+import {
   applyLiveServerEvent,
   buildLiveAudioMessage,
   buildLiveAudioStreamEndMessage,
@@ -32,6 +58,8 @@ import {
   parseLiveServerMessage,
   type LiveServerEvent,
   type LiveTranscribeModelId,
+  type LiveTranscriptEngine,
+  type LiveTranscriptStatus,
 } from '@/lib/live-transcribe';
 
 import {
@@ -49,23 +77,22 @@ export const LIVE_TRANSCRIBE_STOP_WAIT_MS = 1_500;
 /** A socket that never completes setup is a visible fallback, not a hang. */
 export const LIVE_TRANSCRIBE_SETUP_TIMEOUT_MS = 5_000;
 
-export type LiveTranscriptStatus =
-  | 'idle'
-  | 'connecting'
-  | 'listening'
-  | 'done'
-  | 'error';
-
 export type LiveTranscriptSessionState = {
   status: LiveTranscriptStatus;
   interim: string;
   finals: string[];
   error: string | null;
+  /** The in-page iframe blocked on-device recognition by policy. */
+  policyBlocked: boolean;
 };
 
 export type LiveTranscriptController = LiveTranscriptSessionState & {
   /** Finals plus interim, ready to render. */
   text: string;
+  /** Which engine `start()` drives; device is the default. */
+  engine: LiveTranscriptEngine;
+  /** On-device English pack status; null while Gemini is preferred. */
+  availability: DeviceSpeechAvailability | null;
   /** Called exactly when MediaRecorder starts; clears the previous transcript. */
   start: (stream: MediaStream) => void;
   /** Called exactly when MediaRecorder stops; keeps the final transcript. */
@@ -75,12 +102,21 @@ export type LiveTranscriptController = LiveTranscriptSessionState & {
 };
 
 export type UseLiveTranscriptOptions = {
-  /** False for an unsupported provider or before settings load. */
+  /** False for an unsupported engine or before settings load. */
   enabled: boolean;
+  /** v1.33: false = Chrome on-device, true = Gemini Live. */
+  preferAi: boolean;
+  /**
+   * v1.33: inside the in-page iframe, a `not-allowed`/
+   * `service-not-allowed` recognition error is the page's Permissions-Policy
+   * block, not a missing microphone grant. The card offers the side-panel
+   * handoff instead of a silent fallback.
+   */
+  inPageFrame?: boolean;
 };
 
 const ERROR_KEY_MISSING =
-  'Chưa có API key Google Gemini cho nghe trực tiếp. Nhập key trong Cài đặt → AI (chọn Google Gemini ở Provider AI nếu chưa chọn); bản ghi vẫn nằm trên máy.';
+  'Chưa có API key Google Gemini cho Máy nghe. Thêm key trong Cài đặt → AI (chọn Google Gemini), hoặc xem Cài đặt → Nói; bản ghi vẫn nằm trên máy.';
 const ERROR_FAILED =
   'Không kết nối được nghe trực tiếp; bản ghi vẫn nằm trên máy.';
 
@@ -89,6 +125,7 @@ const INITIAL_STATE: LiveTranscriptSessionState = {
   interim: '',
   finals: [],
   error: null,
+  policyBlocked: false,
 };
 
 type LiveSession = {
@@ -112,6 +149,26 @@ type LiveRuntime = {
   sessionRef: MutableRefObject<LiveSession | null>;
   runIdRef: MutableRefObject<number>;
   setState: Dispatch<SetStateAction<LiveTranscriptSessionState>>;
+};
+
+type DeviceSession = {
+  id: number;
+  recognition: DeviceSpeechRecognition;
+  closed: boolean;
+  /** `stop()` was called intentionally: keep finals, never restart. */
+  stopping: boolean;
+  /** Consecutive restarts without a result; guards an instant end/start loop. */
+  restarts: number;
+  restartTimer: number | null;
+};
+
+type DeviceRuntime = {
+  mountedRef: MutableRefObject<boolean>;
+  deviceRef: MutableRefObject<DeviceSession | null>;
+  runIdRef: MutableRefObject<number>;
+  setState: Dispatch<SetStateAction<LiveTranscriptSessionState>>;
+  /** The iframe's Permissions-Policy can block on-device recognition. */
+  inPageFrame: boolean;
 };
 
 function workletModuleUrl(): string {
@@ -552,11 +609,216 @@ async function beginSession(
   openSocket(runtime, session, response.token, response.modelId);
 }
 
+function isCurrentDevice(
+  runtime: DeviceRuntime,
+  session: DeviceSession,
+): boolean {
+  return (
+    runtime.mountedRef.current &&
+    runtime.runIdRef.current === session.id &&
+    runtime.deviceRef.current === session &&
+    !session.closed
+  );
+}
+
+function clearDeviceTimer(session: DeviceSession): void {
+  if (session.restartTimer !== null) {
+    window.clearTimeout(session.restartTimer);
+    session.restartTimer = null;
+  }
+}
+
+function closeDeviceSession(
+  runtime: DeviceRuntime,
+  session: DeviceSession,
+): void {
+  if (session.closed) {
+    return;
+  }
+  session.closed = true;
+  clearDeviceTimer(session);
+
+  const recognition = session.recognition;
+  recognition.onstart = null;
+  recognition.onresult = null;
+  recognition.onerror = null;
+  recognition.onend = null;
+  try {
+    recognition.abort();
+  } catch {
+    // The engine may already be idle or detached.
+  }
+
+  if (runtime.deviceRef.current === session) {
+    runtime.deviceRef.current = null;
+  }
+}
+
+function failDeviceSession(
+  runtime: DeviceRuntime,
+  session: DeviceSession,
+  message: string,
+  policyBlocked = false,
+): void {
+  if (session.closed) {
+    return;
+  }
+  if (isCurrentDevice(runtime, session)) {
+    runtime.setState((previous) => ({
+      ...previous,
+      status: 'error',
+      interim: '',
+      error: message,
+      policyBlocked,
+    }));
+  }
+  closeDeviceSession(runtime, session);
+}
+
+function settleDeviceDone(
+  runtime: DeviceRuntime,
+  session: DeviceSession,
+): void {
+  if (session.closed) {
+    return;
+  }
+  session.stopping = true;
+  clearDeviceTimer(session);
+  if (
+    runtime.mountedRef.current &&
+    runtime.runIdRef.current === session.id
+  ) {
+    runtime.setState((previous) =>
+      previous.status === 'error'
+        ? previous
+        : { ...previous, status: 'done', interim: '' },
+    );
+  }
+  closeDeviceSession(runtime, session);
+}
+
+/**
+ * One restart attempt per `end`, bounded by `deviceRestartDecision`. Any
+ * result resets the counter, so a long take can pause and resume freely while
+ * an engine that ends instantly cannot spin forever.
+ */
+function restartDeviceSession(
+  runtime: DeviceRuntime,
+  session: DeviceSession,
+): void {
+  if (!isCurrentDevice(runtime, session) || session.stopping) {
+    return;
+  }
+  if (deviceRestartDecision(session.restarts) === 'stop') {
+    failDeviceSession(runtime, session, DEVICE_SPEECH_STOPPED_COPY);
+    return;
+  }
+  session.restarts += 1;
+  try {
+    session.recognition.start();
+  } catch {
+    failDeviceSession(runtime, session, DEVICE_SPEECH_STOPPED_COPY);
+  }
+}
+
+function deviceFailureMessage(code: unknown): string {
+  const kind = deviceSpeechErrorKindFromCode(code);
+  return kind === null
+    ? DEVICE_SPEECH_UNSUPPORTED_COPY
+    : deviceSpeechErrorMessage(kind);
+}
+
+function startDeviceSession(
+  runtime: DeviceRuntime,
+  session: DeviceSession,
+): void {
+  const recognition = session.recognition;
+
+  recognition.onstart = () => {
+    if (!isCurrentDevice(runtime, session)) {
+      return;
+    }
+    runtime.setState((previous) => ({
+      ...previous,
+      status: 'listening',
+    }));
+  };
+
+  recognition.onresult = (event: DeviceSpeechResultEvent) => {
+    if (!isCurrentDevice(runtime, session)) {
+      return;
+    }
+    session.restarts = 0;
+    runtime.setState((previous) => {
+      const transcript = applyDeviceSpeechResult(
+        { finals: previous.finals, interim: previous.interim },
+        event,
+      );
+      return {
+        ...previous,
+        status: 'listening',
+        finals: transcript.finals,
+        interim: transcript.interim,
+      };
+    });
+  };
+
+  recognition.onerror = (event: DeviceSpeechErrorEvent) => {
+    if (!isCurrentDevice(runtime, session) || session.stopping) {
+      return;
+    }
+    const code = typeof event?.error === 'string' ? event.error : '';
+    // Silence is not a failure: `end` restarts while the take is still live.
+    if (code === 'no-speech' || code === 'aborted') {
+      return;
+    }
+    // Inside the in-page iframe, `not-allowed`/`service-not-allowed` is the
+    // page's Permissions-Policy block: retrying cannot grant it, so the card
+    // switches to the Chrome side panel instead of falling back silently.
+    if (runtime.inPageFrame && isDeviceSpeechPolicyBlocked(code)) {
+      failDeviceSession(
+        runtime,
+        session,
+        DEVICE_SPEECH_POLICY_BLOCKED_COPY,
+        true,
+      );
+      return;
+    }
+    failDeviceSession(runtime, session, deviceFailureMessage(code));
+  };
+
+  recognition.onend = () => {
+    if (!isCurrentDevice(runtime, session)) {
+      return;
+    }
+    if (session.stopping) {
+      settleDeviceDone(runtime, session);
+      return;
+    }
+    clearDeviceTimer(session);
+    session.restartTimer = window.setTimeout(() => {
+      session.restartTimer = null;
+      restartDeviceSession(runtime, session);
+    }, DEVICE_SPEECH_RESTART_DELAY_MS);
+  };
+
+  try {
+    recognition.start();
+  } catch {
+    failDeviceSession(runtime, session, DEVICE_SPEECH_UNSUPPORTED_COPY);
+  }
+}
+
 export function useLiveTranscript({
   enabled,
+  preferAi,
+  inPageFrame = false,
 }: UseLiveTranscriptOptions): LiveTranscriptController {
   const [state, setState] = useState<LiveTranscriptSessionState>(INITIAL_STATE);
+  const [availability, setAvailability] =
+    useState<DeviceSpeechAvailability | null>(null);
   const sessionRef = useRef<LiveSession | null>(null);
+  const deviceRef = useRef<DeviceSession | null>(null);
   const runIdRef = useRef(0);
   const mountedRef = useRef(true);
 
@@ -565,6 +827,13 @@ export function useLiveTranscript({
     sessionRef,
     runIdRef,
     setState,
+  };
+  const deviceRuntime: DeviceRuntime = {
+    mountedRef,
+    deviceRef,
+    runIdRef,
+    setState,
+    inPageFrame,
   };
 
   useEffect(() => {
@@ -575,6 +844,10 @@ export function useLiveTranscript({
       const session = sessionRef.current;
       if (session !== null) {
         closeSession(runtime, session);
+      }
+      const deviceSession = deviceRef.current;
+      if (deviceSession !== null) {
+        closeDeviceSession(deviceRuntime, deviceSession);
       }
     };
     // Runtime/refs are stable across renders; cleanup only runs on unmount.
@@ -589,9 +862,67 @@ export function useLiveTranscript({
       if (previous !== null) {
         closeSession(runtime, previous);
       }
+      const previousDevice = deviceRef.current;
+      if (previousDevice !== null) {
+        closeDeviceSession(deviceRuntime, previousDevice);
+      }
 
       if (!enabled) {
         setState(INITIAL_STATE);
+        return;
+      }
+
+      if (!preferAi) {
+        const support = resolveDeviceSpeechSupport();
+        if (!support.onDevice || support.ctor === null) {
+          setState({
+            status: 'error',
+            interim: '',
+            finals: [],
+            error: DEVICE_SPEECH_UNSUPPORTED_COPY,
+            policyBlocked: false,
+          });
+          return;
+        }
+
+        let recognition: DeviceSpeechRecognition;
+        try {
+          recognition = new support.ctor();
+        } catch {
+          setState({
+            status: 'error',
+            interim: '',
+            finals: [],
+            error: DEVICE_SPEECH_UNSUPPORTED_COPY,
+            policyBlocked: false,
+          });
+          return;
+        }
+
+        // The local engine opens its own microphone; the take's MediaStream
+        // is deliberately ignored so audio never leaves the machine.
+        recognition.processLocally = true;
+        recognition.lang = DEVICE_SPEECH_LANGUAGE;
+        recognition.continuous = true;
+        recognition.interimResults = true;
+
+        const session: DeviceSession = {
+          id,
+          recognition,
+          closed: false,
+          stopping: false,
+          restarts: 0,
+          restartTimer: null,
+        };
+        deviceRef.current = session;
+        setState({
+          status: 'connecting',
+          interim: '',
+          finals: [],
+          error: null,
+          policyBlocked: false,
+        });
+        startDeviceSession(deviceRuntime, session);
         return;
       }
 
@@ -616,22 +947,40 @@ export function useLiveTranscript({
         interim: '',
         finals: [],
         error: null,
+        policyBlocked: false,
       });
       void beginSession(runtime, session);
     },
-    // `runtime` is rebuilt each render from stable refs/setState; `enabled`
-    // and the stream are the only changing inputs.
+    // `runtime`/`deviceRuntime` are rebuilt each render from stable
+    // refs/setState; `enabled`, `preferAi`, `inPageFrame` and the stream are
+    // the inputs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [enabled],
+    [enabled, preferAi, inPageFrame],
   );
 
   const stop = useCallback(() => {
-    const session = sessionRef.current;
-    if (session !== null) {
-      finishSession(runtime, session);
+    if (preferAi) {
+      const session = sessionRef.current;
+      if (session !== null) {
+        finishSession(runtime, session);
+      }
+      return;
+    }
+
+    const session = deviceRef.current;
+    if (session !== null && !session.closed && !session.stopping) {
+      // Keep the finals already heard; `end` settles the status. An engine
+      // that cannot stop cleanly is treated as done instead of hanging.
+      session.stopping = true;
+      clearDeviceTimer(session);
+      try {
+        session.recognition.stop();
+      } catch {
+        settleDeviceDone(deviceRuntime, session);
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [preferAi]);
 
   const clear = useCallback(() => {
     runIdRef.current += 1;
@@ -639,17 +988,47 @@ export function useLiveTranscript({
     if (session !== null) {
       closeSession(runtime, session);
     }
+    const deviceSession = deviceRef.current;
+    if (deviceSession !== null) {
+      closeDeviceSession(deviceRuntime, deviceSession);
+    }
     setState(INITIAL_STATE);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Losing the live capability mid-session (provider switch/settings reload)
-  // must close the socket; the local recorder keeps running.
+  // must close the engine; the local recorder keeps running.
   useEffect(() => {
     if (!enabled) {
       clear();
     }
   }, [clear, enabled]);
+
+  // Switching between device and Gemini mid-session is a boundary too: the
+  // new engine owns the next take, never the one already in flight.
+  useEffect(() => {
+    clear();
+  }, [clear, preferAi]);
+
+  // On-device pack status for the card/Settings hint. The device engine is
+  // the default; Gemini leaves this null because it never reads the pack.
+  useEffect(() => {
+    if (preferAi) {
+      setAvailability(null);
+      return;
+    }
+
+    let cancelled = false;
+    void probeDeviceSpeechAvailability().then((next) => {
+      if (!cancelled) {
+        setAvailability(next);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [preferAi]);
 
   return {
     ...state,
@@ -657,6 +1036,8 @@ export function useLiveTranscript({
       finals: state.finals,
       interim: state.interim,
     }),
+    engine: preferAi ? 'gemini' : 'device',
+    availability,
     start,
     stop,
     clear,

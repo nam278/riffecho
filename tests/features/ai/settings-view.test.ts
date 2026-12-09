@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest';
 
 import {
   aiSettingsView,
-  liveTranscriptionSettingsView,
   resolveAiSelection,
+  speakingSettingsView,
   ttsModelOptions,
-  type LiveTranscriptionSettingsInput,
+  type SpeakingSettingsInput,
 } from '@/features/ai/settings-view';
 import type { AiModel } from '@/lib/ai';
 
@@ -28,14 +28,17 @@ const MODELS = [
   model({ id: 'plain-model', name: 'Plain', efforts: [] }),
 ];
 
-function liveInput(
-  overrides: Partial<LiveTranscriptionSettingsInput> = {},
-): LiveTranscriptionSettingsInput {
+function speakingInput(
+  overrides: Partial<SpeakingSettingsInput> = {},
+): SpeakingSettingsInput {
   return {
-    aiProvider: 'gemini',
-    aiLiveProvider: 'selected',
-    aiLiveModel: 'gemini-3.5-transcribe-live',
-    liveKeyConfigured: true,
+    preferAi: false,
+    availability: 'available',
+    installing: false,
+    installSupported: true,
+    installFailed: false,
+    geminiKeyConfigured: false,
+    geminiKeyReadFailed: false,
     ...overrides,
   };
 }
@@ -143,10 +146,6 @@ describe('aiSettingsView', () => {
         modelsStatus: 'ready',
         modelCount: 0,
         effortCount: 0,
-        live: liveInput({
-          aiProvider: 'manual',
-          aiLiveProvider: 'selected',
-        }),
       }),
     ).toEqual({
       showCatalog: false,
@@ -154,11 +153,6 @@ describe('aiSettingsView', () => {
       showUsage: false,
       showEffort: false,
       showTts: false,
-      showLive: true,
-      liveModelEnabled: false,
-      liveModelId: 'gemini-3.5-transcribe-live',
-      liveHint:
-        'Tự cấu hình (OpenAI-compatible) không có nghe trực tiếp; chọn Google Gemini ở Provider nghe trực tiếp để dùng.',
     });
   });
 
@@ -171,7 +165,6 @@ describe('aiSettingsView', () => {
         modelsStatus: 'ready',
         modelCount: 3,
         effortCount: 4,
-        live: liveInput({ aiProvider: 'opencode-go' }),
       }),
     ).toEqual({
       showCatalog: true,
@@ -179,11 +172,6 @@ describe('aiSettingsView', () => {
       showUsage: true,
       showEffort: true,
       showTts: false,
-      showLive: true,
-      liveModelEnabled: false,
-      liveModelId: 'gemini-3.5-transcribe-live',
-      liveHint:
-        'OpenCode Go không có nghe trực tiếp; chọn Google Gemini ở Provider nghe trực tiếp để dùng.',
     });
   });
 
@@ -196,7 +184,6 @@ describe('aiSettingsView', () => {
         modelsStatus: 'ready',
         modelCount: 3,
         effortCount: 3,
-        live: liveInput(),
       }),
     ).toEqual({
       showCatalog: true,
@@ -204,10 +191,6 @@ describe('aiSettingsView', () => {
       showUsage: false,
       showEffort: true,
       showTts: true,
-      showLive: true,
-      liveModelEnabled: true,
-      liveModelId: 'gemini-3.5-transcribe-live',
-      liveHint: 'Nghe trực tiếp bằng Google Gemini.',
     });
   });
 
@@ -218,7 +201,6 @@ describe('aiSettingsView', () => {
       modelsStatus: 'ready' as const,
       modelCount: 3,
       effortCount: 3,
-      live: liveInput(),
     };
     expect(aiSettingsView({ ...base, supportsTts: true }).showTts).toBe(true);
     expect(aiSettingsView({ ...base, supportsTts: false }).showTts).toBe(false);
@@ -241,133 +223,155 @@ describe('aiSettingsView', () => {
           modelsStatus,
           modelCount: 0,
           effortCount: 0,
-          live: liveInput(),
         }),
       ).toMatchObject({ showModelIdInput: true, showCatalog: true });
     }
   });
 });
 
-describe('liveTranscriptionSettingsView', () => {
-  it('follows a Gemini main provider when selected', () => {
-    expect(liveTranscriptionSettingsView(liveInput())).toEqual({
-      modelId: 'gemini-3.5-transcribe-live',
-      modelEnabled: true,
-      hint: 'Nghe trực tiếp bằng Google Gemini.',
+describe('speakingSettingsView', () => {
+  it('defaults to the on-device engine and keeps the live model hidden', () => {
+    expect(speakingSettingsView(speakingInput())).toMatchObject({
+      engine: 'device',
+      showLiveModel: false,
+      device: {
+        status: 'available',
+        label: 'Đã có gói tiếng Anh',
+        showInstall: false,
+        installDisabled: false,
+      },
+      gemini: {
+        keyConfigured: false,
+        keyReadFailed: false,
+        showKeyAction: true,
+      },
     });
   });
 
-  it('marks selected live unavailable for an unsupported main provider', () => {
-    const view = liveTranscriptionSettingsView(
-      liveInput({ aiProvider: 'opencode-go' }),
-    );
+  it('explains that the device engine keeps audio on the machine', () => {
+    const view = speakingSettingsView(speakingInput());
 
-    expect(view).toMatchObject({
-      modelEnabled: false,
-    });
-    expect(view.hint).toContain('OpenCode Go không có nghe trực tiếp');
-    expect(view.hint).toContain('Google Gemini');
+    expect(view.preferAiHint).toContain('âm thanh không rời máy');
+    expect(view.preferAiHint).toContain('Google Gemini');
+    expect(view.preferAiHint).toContain('key');
   });
 
-  it('pins Gemini even when the main provider cannot listen', () => {
-    const view = liveTranscriptionSettingsView(
-      liveInput({ aiProvider: 'opencode-go', aiLiveProvider: 'gemini' }),
-    );
-
-    expect(view).toMatchObject({
-      modelEnabled: true,
-      hint: 'Nghe trực tiếp bằng Google Gemini.',
+  it('switches to Gemini and shows the live model when Ưu tiên AI is on', () => {
+    expect(
+      speakingSettingsView(speakingInput({ preferAi: true })),
+    ).toMatchObject({
+      engine: 'gemini',
+      showLiveModel: true,
     });
   });
 
-  it('asks for the Gemini key through the main provider list', () => {
-    const view = liveTranscriptionSettingsView(
-      liveInput({
-        aiProvider: 'opencode-go',
-        aiLiveProvider: 'gemini',
-        liveKeyConfigured: false,
-      }),
-    );
-
-    expect(view.modelEnabled).toBe(true);
-    expect(view.hint).toContain('chưa có API key');
-    expect(view.hint).toContain('Provider AI');
-    expect(view.hint).toContain('chọn Google Gemini');
+  it('offers the English pack download only from a click on a missing pack', () => {
+    expect(
+      speakingSettingsView(speakingInput({ availability: 'downloadable' }))
+        .device,
+    ).toMatchObject({
+      status: 'downloadable',
+      showInstall: true,
+      installDisabled: false,
+    });
+    expect(
+      speakingSettingsView(
+        speakingInput({ availability: 'downloadable', installing: true }),
+      ).device.installDisabled,
+    ).toBe(true);
+    expect(
+      speakingSettingsView(
+        speakingInput({ availability: 'downloadable', installSupported: false }),
+      ).device.showInstall,
+    ).toBe(false);
   });
 
-  it('points at the key field when live and main resolve to the same provider', () => {
-    for (const aiLiveProvider of ['selected', 'gemini'] as const) {
-      const view = liveTranscriptionSettingsView(
-        liveInput({
-          aiProvider: 'gemini',
-          aiLiveProvider,
-          liveKeyConfigured: false,
-        }),
-      );
+  it('shows a checking state until the pack probe settles', () => {
+    const device = speakingSettingsView(
+      speakingInput({ availability: null }),
+    ).device;
 
-      expect(view.modelEnabled).toBe(true);
-      expect(view.hint).toContain('nhập key Google Gemini ở trên');
-      expect(view.hint).not.toContain('chọn Google Gemini ở Provider AI');
+    expect(device).toMatchObject({
+      status: null,
+      label: 'Đang kiểm tra gói tiếng Anh…',
+      showInstall: false,
+      installDisabled: true,
+      installError: null,
+    });
+  });
+
+  it('keeps the install click and surfaces a failed download', () => {
+    const device = speakingSettingsView(
+      speakingInput({ availability: 'downloadable', installFailed: true }),
+    ).device;
+
+    expect(device.showInstall).toBe(true);
+    expect(device.installDisabled).toBe(false);
+    expect(device.installError).toBe(
+      'Không tải được gói tiếng Anh; thử lại sau.',
+    );
+  });
+
+  it('drops the failed install line once the pack is installed', () => {
+    const device = speakingSettingsView(
+      speakingInput({ availability: 'available', installFailed: true }),
+    ).device;
+
+    expect(device.installError).toBeNull();
+    expect(speakingSettingsView(speakingInput()).device.installError).toBeNull();
+  });
+
+  it('never offers a download on an unsupported or ready engine', () => {
+    for (const availability of ['available', 'downloading', 'unsupported'] as const) {
+      expect(
+        speakingSettingsView(speakingInput({ availability })).device.showInstall,
+      ).toBe(false);
     }
   });
 
-  it('treats an unknown provider as selected and a stale model as the default', () => {
-    const view = liveTranscriptionSettingsView(
-      liveInput({
-        aiProvider: 'opencode-go',
-        aiLiveProvider: 'future-live',
-        aiLiveModel: 'retired-live-model',
-      }),
+  it.each([
+    ['available', 'Đã có gói tiếng Anh'],
+    ['downloadable', 'Chưa tải gói tiếng Anh'],
+    ['downloading', 'Đang tải gói tiếng Anh…'],
+    ['unavailable', 'Chưa dùng được gói tiếng Anh'],
+    ['unsupported', 'Chưa hỗ trợ trên máy'],
+  ] as const)('labels the %s pack status', (availability, label) => {
+    expect(
+      speakingSettingsView(speakingInput({ availability })).device.label,
+    ).toBe(label);
+  });
+
+  it('names the missing Google Gemini step at the AI tab', () => {
+    const view = speakingSettingsView(speakingInput());
+
+    expect(view.gemini.hint).toContain('chọn Google Gemini ở tab AI');
+    expect(view.gemini.showKeyAction).toBe(true);
+  });
+
+  it('shows the stored Gemini key without asking again', () => {
+    const view = speakingSettingsView(
+      speakingInput({ geminiKeyConfigured: true }),
     );
 
-    expect(view).toMatchObject({
-      modelEnabled: false,
-      modelId: 'gemini-3.5-transcribe-live',
+    expect(view.gemini).toMatchObject({
+      keyConfigured: true,
+      keyReadFailed: false,
+      showKeyAction: false,
     });
-    expect(view.hint).toContain('OpenCode Go không có nghe trực tiếp');
-  });
-});
-
-describe('aiSettingsView live flags', () => {
-  const base = {
-    isManual: false,
-    hasUsage: false,
-    supportsTts: false,
-    modelsStatus: 'ready' as const,
-    modelCount: 3,
-    effortCount: 3,
-  };
-
-  it('shows the live controls disabled when selected follows an unsupported provider', () => {
-    const view = aiSettingsView({
-      ...base,
-      live: liveInput({ aiProvider: 'opencode-go' }),
-    });
-
-    expect(view.showLive).toBe(true);
-    expect(view.liveModelEnabled).toBe(false);
+    expect(view.gemini.hint).toContain('Đã có key');
   });
 
-  it('keeps the live controls enabled when Gemini is pinned', () => {
-    const view = aiSettingsView({
-      ...base,
-      live: liveInput({
-        aiProvider: 'opencode-go',
-        aiLiveProvider: 'gemini',
-      }),
+  it('never claims a key exists when reading it failed', () => {
+    const view = speakingSettingsView(
+      speakingInput({ geminiKeyConfigured: false, geminiKeyReadFailed: true }),
+    );
+
+    expect(view.gemini).toMatchObject({
+      keyConfigured: false,
+      keyReadFailed: true,
+      showKeyAction: false,
     });
-
-    expect(view.showLive).toBe(true);
-    expect(view.liveModelEnabled).toBe(true);
-  });
-
-  it('resolves a stale live model in the settings flags', () => {
-    const view = aiSettingsView({
-      ...base,
-      live: liveInput({ aiLiveModel: 'retired-live-model' }),
-    });
-
-    expect(view.liveModelId).toBe('gemini-3.5-transcribe-live');
+    expect(view.gemini.hint).toContain('Không đọc được');
   });
 });
 

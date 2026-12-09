@@ -15,12 +15,6 @@
  * `serverContent.inputTranscription`, `error` and `goAway`.
  */
 
-import {
-  GEMINI_PROVIDER,
-  resolveAiProvider,
-  type AiProviderSettings,
-} from './ai/providers';
-import type { AiProvider } from './ai/types';
 import { bytesToBase64 } from './base64';
 
 /** Dedicated transcription model; the default and only v1.30 catalog entry. */
@@ -49,6 +43,17 @@ export const LIVE_TRANSCRIBE_MODELS = [
 export type LiveTranscribeModelId =
   (typeof LIVE_TRANSCRIBE_MODELS)[number]['id'];
 
+/** Which Máy nghe engine a take uses (v1.33): on-device by default. */
+export type LiveTranscriptEngine = 'device' | 'gemini';
+
+/** Session status of the live transcript for the current take. */
+export type LiveTranscriptStatus =
+  | 'idle'
+  | 'connecting'
+  | 'listening'
+  | 'done'
+  | 'error';
+
 const LIVE_MODEL_IDS: ReadonlySet<string> = new Set(
   LIVE_TRANSCRIBE_MODELS.map((model) => model.id),
 );
@@ -63,59 +68,12 @@ export function resolveLiveTranscriptionModel(
     : LIVE_TRANSCRIBE_MODEL_ID;
 }
 
-export type LiveTranscribeProviderOption = {
-  id: 'selected' | 'gemini';
-  label: string;
-};
-
 /**
- * Persisted live provider choices: follow the main AI provider or pin
- * Google Gemini. v1.30 has one capable provider; the choice makes the audio
- * path explicit and future providers additive.
+ * Legacy v1.30 `aiLiveProvider` sentinel kept for the storage schema and its
+ * migration (`aiLiveProvider: 'gemini'` -> `aiLivePreferAi: true`). v1.33's
+ * engine is `Settings.aiLivePreferAi`; this field never decides it.
  */
-export const LIVE_TRANSCRIBE_PROVIDERS = [
-  { id: 'selected', label: 'Theo provider AI' },
-  { id: 'gemini', label: 'Google Gemini' },
-] as const satisfies readonly LiveTranscribeProviderOption[];
-
-export type LiveTranscribeProviderId =
-  (typeof LIVE_TRANSCRIBE_PROVIDERS)[number]['id'];
-
-/** New profiles follow the main AI provider. */
-export const DEFAULT_LIVE_TRANSCRIBE_PROVIDER_ID: LiveTranscribeProviderId =
-  'selected';
-
-const LIVE_PROVIDER_IDS: ReadonlySet<string> = new Set(
-  LIVE_TRANSCRIBE_PROVIDERS.map((provider) => provider.id),
-);
-
-/** Stored choice -> a documented option; empty/unknown follows the main provider. */
-export function resolveLiveTranscriptionProviderId(
-  value: string | null | undefined,
-): LiveTranscribeProviderId {
-  const id = typeof value === 'string' ? value.trim() : '';
-  return LIVE_PROVIDER_IDS.has(id)
-    ? (id as LiveTranscribeProviderId)
-    : DEFAULT_LIVE_TRANSCRIBE_PROVIDER_ID;
-}
-
-export type LiveTranscribeProviderSettings = AiProviderSettings & {
-  aiLiveProvider?: string | null;
-};
-
-/**
- * Resolve the live transcription provider. `selected` follows
- * `resolveAiProvider(settings)`; `gemini` pins the Gemini preset; unknown or
- * empty values behave like `selected`.
- */
-export function resolveLiveTranscriptionProvider(
-  settings: LiveTranscribeProviderSettings,
-): AiProvider {
-  if (resolveLiveTranscriptionProviderId(settings.aiLiveProvider) === 'gemini') {
-    return GEMINI_PROVIDER;
-  }
-  return resolveAiProvider(settings);
-}
+export const DEFAULT_LIVE_TRANSCRIBE_PROVIDER_ID = 'selected';
 
 export const LIVE_TRANSCRIBE_TOKEN_URL =
   'https://generativelanguage.googleapis.com/v1beta/auth_tokens';

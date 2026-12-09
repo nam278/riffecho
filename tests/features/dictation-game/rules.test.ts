@@ -80,7 +80,7 @@ describe('dictation game HUD model', () => {
     expect(hud.foe).toEqual({
       id: 'minion-tieu-yeu-deadline',
       kind: 'minion',
-      name: 'Tiểu Yêu Deadline',
+      name: 'Tiểu Yêu Hạn Chót',
       hp: null,
     });
   });

@@ -13,9 +13,9 @@ import {
   type LiveTranscribeTokenResponse,
 } from '@/lib/live-transcribe';
 
-/** Shown when the selected provider has no live transport at all. */
+/** Shown when the Gemini opt-in is no longer active for this take. */
 export const LIVE_TRANSCRIPT_UNSUPPORTED_COPY =
-  'Provider này không có nghe trực tiếp; bản ghi vẫn chỉ nằm trên máy.';
+  'Ưu tiên AI chưa bật hoặc Google Gemini không khả dụng; bản ghi vẫn nằm trên máy.';
 
 export async function requestLiveTranscribeToken(): Promise<LiveTranscribeTokenResponse> {
   if (

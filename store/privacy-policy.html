@@ -173,7 +173,7 @@
     <main>
       <div class="brand">RIFF ECHO!</div>
       <h1>Privacy Policy</h1>
-      <p class="updated">Last updated: 6 December 2026</p>
+      <p class="updated">Last updated: 10 December 2026</p>
 
       <p>
         RiffEcho is a Chrome extension for practising English with YouTube videos.
@@ -190,9 +190,11 @@
             the popup), and optional Google pronunciation for lookup.
           </li>
           <li>
-            If you record a Luyện take with live text available, microphone audio
-            streams to Google Gemini while you record so the words can appear. It
-            is not stored.
+            If you turn on <strong>Ưu tiên AI</strong> for
+            <strong>Máy nghe</strong> and record a Luyện take, microphone audio
+            streams to Google Gemini while you record so the words can appear.
+            With the default on-device engine, audio stays on your machine. It
+            is not stored in either case.
           </li>
           <li>No analytics, no advertising, and no sale of data.</li>
           <li>
@@ -211,7 +213,9 @@
         <li>
           settings such as practice mode, translation source, lookup toggles,
           subtitle placement and style, theme, and the optional TTS/live audio
-          choices (TTS on/off, voice, TTS model, live provider and live model);
+          choices (TTS on/off, voice, TTS model, whether <strong>Máy nghe</strong>
+          prefers Google Gemini over the on-device engine, and the Gemini live
+          model);
         </li>
         <li>saved videos, progress, riff status, and loop marks;</li>
         <li>
@@ -225,11 +229,19 @@
         </li>
         <li>
           AI translation cache (up to 30 days, capped at 50 videos and 2,000
-          entries per video).
+          entries per video);
+        </li>
+        <li>
+          the local Tây Du Ký game profile (<code>game:dictation</code>): level,
+          XP, streak, journey progress, opened ngộ lines and scripture pages,
+          shared by Dictation and Practice.
         </li>
       </ul>
       <p>
-        Dictation sessions stay in the panel's memory. Panel <code>/btw</code>
+        Dictation sessions stay in the panel's memory. Practice takes, live
+        transcripts, Check diffs and attempts also stay in panel memory; they are
+        not written to storage. The game profile is the only game-related record
+        saved locally. Panel <code>/btw</code>
         conversations stay in panel memory and popup <code>/btw</code>
         conversations stay in popup memory; neither is written to storage, and
         closing the popup aborts its request. You can delete saved videos/progress
@@ -291,20 +303,24 @@
           closes. Neither is stored.
         </li>
         <li>
-          <strong>Live Luyện transcription (optional).</strong> When the selected
-          live provider is Google Gemini, a Gemini key is configured, and you
-          press record in <strong>Luyện</strong>, the microphone audio for that
-          take is streamed to <code>generativelanguage.googleapis.com</code>
-          (Gemini Live API) so the text can appear while you speak. RiffEcho asks
-          its background worker for a short-lived access token; the token request
-          carries only model/session configuration, never your audio, transcript,
-          or other learner content. The Gemini key stays in trusted local storage
-          and is not placed in the WebSocket URL. RiffEcho stores neither the
-          audio nor the transcript; the text lives in
-          panel memory for the current recording only and is cleared on a new
-          take, sentence/video change, or panel close. If the provider is not
-          Gemini, has no key, or the connection fails, no audio is uploaded and
-          the local recording still works.
+          <strong>Live Luyện transcription — Máy nghe (optional).</strong> By
+          default the transcript uses Chrome's on-device speech recognition:
+          audio never leaves your machine, and RiffEcho asks Chrome to download
+          the English pack only when you press
+          <strong>Tải gói tiếng Anh</strong> in Settings → Nói. If you turn on
+          <strong>Ưu tiên AI</strong> and a Google Gemini key is configured, the
+          microphone audio for that take is streamed to
+          <code>generativelanguage.googleapis.com</code> (Gemini Live API) so the
+          text can appear while you speak. RiffEcho asks its background worker
+          for a short-lived access token; the token request carries only
+          model/session configuration, never your audio, transcript, or other
+          learner content. The Gemini key stays in trusted local storage and is
+          not placed in the WebSocket URL. RiffEcho stores neither the audio nor
+          the transcript; the text lives in panel memory for the current
+          recording only and is cleared on a new take, sentence/video change, or
+          panel close. If the on-device pack or Gemini key is missing, or the
+          connection fails, audio is not uploaded and the local recording still
+          works.
         </li>
         <li>
           <strong>Lookup pronunciation (optional).</strong> Google TTS is off by
@@ -314,6 +330,13 @@
           return audio. If the toggle is off, the key is missing, or the request
           fails, RiffEcho uses the browser's on-device speech synthesis instead.
           Lookup itself never waits for TTS.
+        </li>
+        <li>
+          <strong>Practice Check.</strong> Pressing <strong>Kiểm tra</strong> in
+          Practice compares the settled transcript with the target sentence using
+          the same local word-level diff as Dictation. This is a text match of
+          what the speech engine heard, not a pronunciation score; the diff is
+          computed on your device and is not sent to RiffEcho or any AI provider.
         </li>
         <li>
           <strong>On-device translation and speech.</strong> Translation through
@@ -368,7 +391,8 @@
           <strong><code>generativelanguage.googleapis.com</code></strong> —
           optional AI translation, lookup gloss, <code>/btw</code>, Google TTS
           for lookup, and live Luyện transcription with your own Google Gemini
-          (AI Studio) key. Live audio and TTS output are not stored.
+          (AI Studio) key. Live audio and TTS output are not stored. Practice
+          Check runs its word-level diff locally and sends nothing.
         </li>
         <li>
           <strong>Custom OpenAI-compatible endpoint (optional)</strong> —
@@ -437,11 +461,18 @@
         nghĩa VI chạy on-device hoặc qua AI khi bật), dịch AI, <code>/btw</code>,
         hoặc phát âm Google TTS khi bật toggle và bấm loa (OpenCode Go hoặc
         Google Gemini bằng key của bạn, hoặc endpoint OpenAI-compatible bạn tự
-        cấu hình và cấp quyền). Khi bạn ghi âm trong <strong>Luyện</strong> và
-        provider live là Gemini có key, audio của take được gửi trực tiếp tới
-        Google Gemini Live để hiện chữ trong lúc nói; RiffEcho không lưu audio
-        hay transcript, chữ chỉ sống trong bộ nhớ panel cho lần ghi hiện tại.
-        Chat <code>/btw</code>
+        cấu hình và cấp quyền). <strong>Máy nghe</strong> mặc định dùng Chrome
+        nhận dạng trên máy: audio không rời máy và gói tiếng Anh chỉ được tải khi
+        bạn bấm <strong>Tải gói tiếng Anh</strong> trong Cài đặt → Nói. Khi bạn
+        bật <strong>Ưu tiên AI</strong>, có key Google Gemini và ghi âm trong
+        <strong>Luyện</strong>, audio của take được gửi trực tiếp tới Google
+        Gemini Live để hiện chữ trong lúc nói; RiffEcho không lưu audio hay
+        transcript, chữ chỉ sống trong bộ nhớ panel cho lần ghi hiện tại.
+        <strong>Kiểm tra</strong> ở Luyện so chữ Máy nghe nghe được với câu đích
+        bằng word-level diff trên máy — chỉ là text-match, không phải điểm phát
+        âm, không gửi đi và không lưu; hành trình game Tây Du Ký lưu local ở
+        <code>game:dictation</code>. Chat
+        <code>/btw</code>
         trong panel giữ trong bộ nhớ panel; bản trong popup chỉ gửi câu hỏi +
         lịch sử chat, không kèm bối cảnh video, giữ trong bộ nhớ popup và dừng
         khi đóng popup. Không analytics, không quảng cáo, không bán dữ liệu. Tra

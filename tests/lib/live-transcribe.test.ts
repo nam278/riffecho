@@ -2,11 +2,9 @@ import { describe, expect, it } from 'vitest';
 
 import { bytesToBase64 } from '@/lib/base64';
 import {
-  DEFAULT_LIVE_TRANSCRIBE_PROVIDER_ID,
   LIVE_TRANSCRIBE_MODEL,
   LIVE_TRANSCRIBE_MODEL_ID,
   LIVE_TRANSCRIBE_MODELS,
-  LIVE_TRANSCRIBE_PROVIDERS,
   LIVE_TRANSCRIBE_SAMPLE_RATE,
   LIVE_TRANSCRIBE_TOKEN_URL,
   LIVE_TRANSCRIBE_WS_URL,
@@ -23,8 +21,6 @@ import {
   parseLiveServerMessage,
   parseLiveTranscribeToken,
   resolveLiveTranscriptionModel,
-  resolveLiveTranscriptionProvider,
-  resolveLiveTranscriptionProviderId,
 } from '@/lib/live-transcribe';
 
 const NOW = new Date('2026-12-06T10:00:00.000Z');
@@ -48,17 +44,7 @@ describe('live transcription constants', () => {
   });
 });
 
-describe('live provider and model catalogs', () => {
-  it('offers follow-main and Gemini as the live provider choices', () => {
-    expect(
-      LIVE_TRANSCRIBE_PROVIDERS.map(({ id, label }) => ({ id, label })),
-    ).toEqual([
-      { id: 'selected', label: 'Theo provider AI' },
-      { id: 'gemini', label: 'Google Gemini' },
-    ]);
-    expect(DEFAULT_LIVE_TRANSCRIBE_PROVIDER_ID).toBe('selected');
-  });
-
+describe('live model catalog', () => {
   it('offers the single documented live model with its default label', () => {
     expect(
       LIVE_TRANSCRIBE_MODELS.map(({ id, label }) => ({ id, label })),
@@ -69,52 +55,6 @@ describe('live provider and model catalogs', () => {
       },
     ]);
     expect(LIVE_TRANSCRIBE_MODELS[0]?.hint).toContain('Mặc định');
-  });
-
-  it('resolves selected to the main provider', () => {
-    expect(
-      resolveLiveTranscriptionProvider({
-        aiProvider: 'gemini',
-        aiLiveProvider: 'selected',
-      }).id,
-    ).toBe('gemini');
-    expect(
-      resolveLiveTranscriptionProvider({
-        aiProvider: 'opencode-go',
-        aiLiveProvider: 'selected',
-      }).id,
-    ).toBe('opencode-go');
-    expect(
-      resolveLiveTranscriptionProvider({
-        aiProvider: 'manual',
-        aiManualBaseUrl: 'https://localhost:8080/v1',
-        aiLiveProvider: 'selected',
-      }),
-    ).toMatchObject({
-      id: 'manual',
-      chatBaseUrl: 'https://localhost:8080/v1',
-    });
-  });
-
-  it('pins Gemini when the live provider is Gemini', () => {
-    expect(
-      resolveLiveTranscriptionProvider({
-        aiProvider: 'opencode-go',
-        aiLiveProvider: 'gemini',
-      }),
-    ).toMatchObject({ id: 'gemini', label: 'Google Gemini' });
-  });
-
-  it('treats an empty or unknown provider as selected', () => {
-    for (const value of ['', '   ', 'future-live-provider', undefined]) {
-      expect(
-        resolveLiveTranscriptionProvider({
-          aiProvider: 'opencode-go',
-          aiLiveProvider: value,
-        }).id,
-      ).toBe('opencode-go');
-      expect(resolveLiveTranscriptionProviderId(value)).toBe('selected');
-    }
   });
 
   it('resolves unknown or empty live models to the documented default', () => {

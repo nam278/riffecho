@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 
-import { CUE_TAG_LABELS, cueHint } from '@/lib/cues';
 import type {
   Segment,
   TranscriptResult,
@@ -9,7 +8,6 @@ import type {
 import type { Progress, VideoRecord } from '@/lib/storage';
 import {
   canStartRecording,
-  canStartTake2,
   clampRate,
   commandErrorMessage,
   countPracticed,
@@ -18,13 +16,12 @@ import {
   freshPointMs,
   isManualRangeValid,
   loopStoppedMessage,
-  nextRiffState,
+  nextAttemptState,
   nextSegmentId,
   normalizeLoopRange,
   oneShotPlayback,
   planTranscriptLoad,
   pollTabId,
-  retryFocusHint,
   selectLoopRange,
   setDraftPoint,
   shouldLoadAfterAd,
@@ -438,19 +435,32 @@ describe('progress derivation', () => {
     expect(store.getState().activeSegmentId).toBe('seg_1000');
   });
 
-  it('records attempts only through the reserved #9 action', () => {
+  it('records one attempt per saved take without touching the legacy status', () => {
     const store = readyStore();
-    store.getState().recordRiffStatus('seg_1000', 'good');
+    store.getState().recordTakeAttempt('seg_1000');
     expect(store.getState().progress.riffState.seg_1000).toMatchObject({
-      status: 'good',
+      status: 'new',
       attempts: 1,
-      goodCount: 1,
+      goodCount: 0,
     });
 
-    store.getState().recordRiffStatus('seg_1000', 'again');
+    store.getState().setProgress(
+      progressWith({
+        riffState: {
+          seg_1000: {
+            status: 'again',
+            repeats: 1,
+            attempts: 2,
+            goodCount: 1,
+            lastAt: 1,
+          },
+        },
+      }),
+    );
+    store.getState().recordTakeAttempt('seg_1000');
     expect(store.getState().progress.riffState.seg_1000).toMatchObject({
       status: 'again',
-      attempts: 2,
+      attempts: 3,
       goodCount: 1,
     });
   });
@@ -490,56 +500,30 @@ describe('playback setting rules', () => {
     expect(clampRate(Number.POSITIVE_INFINITY)).toBeNull();
   });
 
-  it('derives the next rating state with one pass per attempt', () => {
-    const first = nextRiffState(undefined, 'good', 1000);
+  it('keeps one pass and the legacy status while attempts grow', () => {
+    const first = nextAttemptState(undefined, 1000);
     expect(first).toEqual({
-      status: 'good',
+      status: 'new',
       repeats: 1,
       attempts: 1,
-      goodCount: 1,
+      goodCount: 0,
       lastAt: 1000,
     });
 
-    const second = nextRiffState(first, 'again', 2000);
-    expect(second).toEqual({
-      status: 'again',
+    const legacy = {
+      status: 'good' as const,
       repeats: 1,
-      attempts: 2,
-      goodCount: 1,
+      attempts: 4,
+      goodCount: 3,
+      lastAt: 1,
+    };
+    expect(nextAttemptState(legacy, 2000)).toEqual({
+      status: 'good',
+      repeats: 1,
+      attempts: 5,
+      goodCount: 3,
       lastAt: 2000,
     });
-  });
-});
-
-describe('take 2 and A/B/A guards', () => {
-  const take2Base = {
-    recorderActive: false,
-    abaRunning: false,
-    drillPhase: 'reviewing' as const,
-    reviewed: true,
-    rating: null,
-    take: 1 as const,
-    takeCount: 1,
-  };
-
-  it('allows take 2 only while the pair is idle and take 1 is unreviewed', () => {
-    expect(canStartTake2(take2Base)).toBe(true);
-    expect(canStartTake2({ ...take2Base, abaRunning: true })).toBe(false);
-    expect(canStartTake2({ ...take2Base, recorderActive: true })).toBe(false);
-    expect(canStartTake2({ ...take2Base, rating: 'good' as const })).toBe(false);
-    expect(canStartTake2({ ...take2Base, take: 2 as const })).toBe(false);
-    expect(canStartTake2({ ...take2Base, takeCount: 2 })).toBe(false);
-    expect(canStartTake2({ ...take2Base, reviewed: false })).toBe(false);
-    expect(
-      canStartTake2({ ...take2Base, drillPhase: 'recording' as const }),
-    ).toBe(false);
-  });
-
-  it('turns the selected reason tags into the retry hint', () => {
-    expect(retryFocusHint([])).toContain('Chọn điểm');
-    expect(retryFocusHint(['ending', 'linking'])).toBe(
-      'Luyện lại tập trung: Đuôi, Nối.',
-    );
   });
 });
 
@@ -548,78 +532,23 @@ describe('transport record guard', () => {
     controlsDisabled: false,
     hasRange: true,
     recorderActive: false,
-    abaRunning: false,
+    samplePlaying: false,
     micBlocked: false,
-    drillPhase: 'recording' as const,
-    recordingStarted: false,
-    resumePhase: null,
   };
 
-  it('arms take 1 only after the loop hands over', () => {
+  it('arms a take whenever a range exists and the recorder is free', () => {
     expect(canStartRecording(base)).toBe(true);
-    expect(canStartRecording({ ...base, recordingStarted: true })).toBe(false);
-    expect(canStartRecording({ ...base, drillPhase: 'reviewing' as const })).toBe(
-      false,
-    );
-    expect(canStartRecording({ ...base, drillPhase: 'idle' as const })).toBe(false);
   });
 
-  it('never starts a take while A/B/A owns playback', () => {
-    expect(canStartRecording({ ...base, abaRunning: true })).toBe(false);
-    expect(
-      canStartRecording({
-        ...base,
-        drillPhase: 'take2' as const,
-        abaRunning: true,
-      }),
-    ).toBe(false);
-    expect(
-      canStartRecording({
-        ...base,
-        drillPhase: 'error' as const,
-        resumePhase: 'take2' as const,
-        abaRunning: true,
-      }),
-    ).toBe(false);
-  });
-
-  it('allows the take-2 arm and a re-armed failure once the pair is idle', () => {
-    expect(canStartRecording({ ...base, drillPhase: 'take2' as const })).toBe(true);
-    expect(
-      canStartRecording({
-        ...base,
-        drillPhase: 'error' as const,
-        resumePhase: 'recording' as const,
-      }),
-    ).toBe(true);
-    expect(
-      canStartRecording({
-        ...base,
-        drillPhase: 'error' as const,
-        resumePhase: 'take2' as const,
-      }),
-    ).toBe(true);
-    expect(
-      canStartRecording({
-        ...base,
-        drillPhase: 'error' as const,
-        resumePhase: 'recording' as const,
-        micBlocked: true,
-      }),
-    ).toBe(false);
-    expect(
-      canStartRecording({
-        ...base,
-        drillPhase: 'error' as const,
-        resumePhase: null,
-      }),
-    ).toBe(false);
-  });
-
-  it('stays off without a range, a free recorder, or enabled controls', () => {
-    expect(canStartRecording({ ...base, hasRange: false })).toBe(false);
+  it('never starts a take while the sample or the recorder owns audio', () => {
+    expect(canStartRecording({ ...base, samplePlaying: true })).toBe(false);
     expect(canStartRecording({ ...base, recorderActive: true })).toBe(false);
+  });
+
+  it('stays off without a range, enabled controls or an available mic', () => {
+    expect(canStartRecording({ ...base, hasRange: false })).toBe(false);
     expect(canStartRecording({ ...base, controlsDisabled: true })).toBe(false);
+    expect(canStartRecording({ ...base, micBlocked: true })).toBe(false);
   });
 });
 
@@ -765,23 +694,5 @@ describe('riff navigation helpers', () => {
     expect(nextSegmentId(SEGMENTS, null)).toBe('seg_1000');
     expect(nextSegmentId([], 'seg_1000')).toBeNull();
     expect(nextSegmentId(null, 'seg_1000')).toBeNull();
-  });
-
-  it('renders cue hints and reason-tag labels in Vietnamese', () => {
-    expect(CUE_TAG_LABELS).toEqual({
-      ending: 'Đuôi',
-      stress: 'Trọng âm',
-      linking: 'Nối',
-    });
-    expect(cueHint({ kind: 'ending', target: 'runs' })).toBe(
-      'Nghe kỹ đuôi của “runs”.',
-    );
-    expect(cueHint({ kind: 'stress', target: 'banana' })).toBe(
-      'Nghe kỹ trọng âm ở “banana”.',
-    );
-    expect(cueHint({ kind: 'linking', target: 'go on' })).toBe(
-      'Nghe kỹ chỗ nối “go on”.',
-    );
-    expect(cueHint(null)).toBeNull();
   });
 });

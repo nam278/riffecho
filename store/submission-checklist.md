@@ -1,4 +1,4 @@
-# Chrome Web Store submission checklist — RiffEcho 1.30.0
+# Chrome Web Store submission checklist — RiffEcho 1.33.0
 
 The developer account already exists. The `store/` package is merged to `main`,
 and the privacy-policy URL is live.
@@ -16,14 +16,14 @@ pnpm zip
 node -e "console.log(require('./.output/chrome-mv3/manifest.json').version)"
 ```
 
-Expected: typecheck passes, **1065 tests / 54 files** pass, build succeeds,
-manifest `1.30.0`, and `.output/riff-1.30.0-chrome.zip` exists. Do not upload a
+Expected: typecheck passes, **1281 tests / 68 files** pass, build succeeds,
+manifest `1.33.0`, and `.output/riff-1.33.0-chrome.zip` exists. Do not upload a
 zip built from a dirty tree.
 
 ## 1. Create the store item
 
 1. Open <https://chrome.google.com/webstore/devconsole>.
-2. **New item** → upload `.output/riff-1.30.0-chrome.zip`.
+2. **New item** → upload `.output/riff-1.33.0-chrome.zip`.
 3. Copy the **item ID** from the dashboard; keep the tab open.
 4. If prompted, accept the developer agreement and complete any account/2FA
    checks (already done).
@@ -64,8 +64,8 @@ Use the plain-text blocks in `store/privacy-practices.md`; do not paste its
 Markdown tables into the 1,000-character dashboard fields.
 
 - **Single purpose:** practising English with YouTube videos (repeat-after with
-  optional live Gemini text, watch, dictation, bilingual subtitles, lookup,
-  optional Google pronunciation and quick AI chat).
+  live text — Chrome on-device by default, optional Gemini; watch, dictation,
+  bilingual subtitles, lookup, optional Google pronunciation and quick AI chat).
 - **Permission justifications:** `storage`, `sidePanel`, YouTube,
   `dictionaryapi.dev`, `opencode.ai`, `generativelanguage.googleapis.com`, and
   the `<all_urls>` content script. Explain that page-wide lookup is opt-out and
@@ -102,35 +102,50 @@ Markdown tables into the 1,000-character dashboard fields.
    English captions), click the RiffEcho toolbar icon, then **Mở side panel**
    or **Hiện trên trang** in the popup.
 2. Try **Xem**, **Luyện** and **Nghe chép**. Recording uses the extension's own
-   mic-permission page. Audio stays on the device unless a Gemini key is
-   configured and live text is available; then the take streams to Gemini Live
-   and no transcript is stored.
+   mic-permission page. Audio stays on the device by default (Chrome on-device
+   recognition; the English pack downloads only from the **Tải gói tiếng Anh**
+   click in Settings → Nói). If a Gemini key is configured and **Ưu tiên AI** is
+   on, the take streams to Gemini Live and no transcript is stored. In Luyện,
+   record one take and press **Kiểm tra** to see the word-level text-match diff;
+   it is not a pronunciation score and no audio/transcript/diff is stored.
 3. Select a word or phrase (up to 500 characters) in the transcript or the
    subtitle row to open lookup. Lookup is on by default and can be disabled in
    **Cài đặt → Thiết lập chung**. Google pronunciation is off by default; when
    off, the card uses on-device speech synthesis.
-4. The popup has the same four tabs; its lookup field works without a video.
+4. The popup has the same five tabs; its lookup field works without a video.
    `/btw` quick chat is optional and needs a configured provider.
-5. AI translation, `/btw` (panel or popup), Google TTS and live Luyện text need
+5. AI translation, `/btw` (panel or popup), Google TTS and Gemini live text need
    a configured provider (a reviewer-supplied OpenCode Go or Google Gemini key,
-   or any OpenAI-compatible endpoint with Base URL + Model ID); plan them as
-   optional, not required for the core test.
+   or any OpenAI-compatible endpoint with Base URL + Model ID); on-device Máy
+   nghe works without a key once the English pack is installed. Plan the AI
+   features as optional, not required for the core test.
 6. No account, login, payment or invite code.
 
-## 5.1. Manual QA — v1.30 (required before upload)
+## 5.1. Manual QA — v1.33 (required before upload)
 
 Run with a real Gemini key in a fresh Chrome profile and record the result next
 to each item. The automated lane cannot call Gemini Live or Gemini TTS.
 
-- [ ] **Live transcript happy path:** Luyện → Gemini key → **Nói lại** shows
-  `Đang kết nối…` then interim words while speaking; final text remains after
-  stop; no percentage, word diff, or target comparison; privacy line is visible.
+- [ ] **On-device default:** fresh profile → Luyện → **Ghi âm** shows on-device
+  text with no Gemini key; Settings → Nói shows the pack state and downloads the
+  English pack only from the **Tải gói tiếng Anh** click; audio stays local.
+- [ ] **Engine switch:** turn **Ưu tiên AI** on with a Gemini key → the next take
+  uses Gemini Live and its disclosure names Google; turn it off → the next take
+  uses on-device again; no silent fallback in either direction.
+- [ ] **In-page policy:** inside the in-page panel, a Permissions-Policy block on
+  on-device recognition shows **Ghi trong side panel Chrome** instead of retrying
+  or falling back to Gemini.
+- [ ] **Live transcript happy path:** Luyện → **Ghi âm** with the default
+  on-device engine shows text without a key; with a Gemini key + **Ưu tiên AI**
+  on, **Ghi âm** shows `Đang kết nối…` then interim words while speaking; final
+  text remains after stop; the transcript itself has no percentage or target
+  comparison; the on-demand **Kiểm tra** diff is a text match; privacy line is
+  visible.
 - [ ] **Live lifecycle:** stop immediately after start still shows buffered
   words; cancel, riff/video change, and panel close stop the socket and clear
   the transcript; the local take is still playable after a provider failure.
-- [ ] **Live gates:** OpenCode/manual shows the unsupported hint before a take;
-  missing Gemini key shows the key hint; changing **Provider/Model nghe trực
-  tiếp** persists and applies to the next recording.
+- [ ] **Live gates:** missing Gemini key shows the key hint; changing **Model
+  nghe trực tiếp** or **Ưu tiên AI** persists and applies to the next recording.
 - [ ] **Both surfaces:** live text works in Chrome's side panel and the in-page
   panel; mic-policy fallback still works.
 - [ ] **Google TTS:** enable in Settings → AI, choose a voice and each model,
@@ -142,12 +157,24 @@ to each item. The automated lane cannot call Gemini Live or Gemini TTS.
   copy; a single word still shows phonetics/definitions.
 - [ ] **Dictation annotations:** `[music]`/`♪…♪` are ignored in missing/wrong/
   extra counts while the revealed answer keeps them.
+- [ ] **Luyện Kiểm tra:** record one take with the on-device engine (no key) →
+  **Kiểm tra** shows `Máy nghe nghe được` with the shared word-level diff and
+  the `Bỏ qua từ thừa đầu/cuối` toggle behaves like Nghe chép; no score or
+  percentage. Thử lại replaces the take and keeps the old recording until the
+  new one saves; Câu tiếp stays available after a check.
+- [ ] **Shared game:** with the game on, a first check in Luyện advances one
+  kiếp nạn and shows the ngộ/reward; retry, Bỏ qua, Câu tiếp, empty/error/
+  unavailable transcripts do not commit; a sentence already checked in Nghe
+  chép does not count again in Luyện (and vice versa) in one panel session;
+  game off still shows the diff but hides HUD/reward and keeps Tàng Kinh Các
+  readable.
 - [ ] **Privacy:** DevTools network shows the Live token call goes to
   `generativelanguage.googleapis.com` with no key in the WebSocket URL; no
-  audio/transcript appears in `chrome.storage.local`.
+  audio/transcript/diff appears in `chrome.storage.local`; only the local
+  `game:dictation` game profile is written.
 
-Result: **not run yet** — needs the maintainer's Gemini key. Do not claim v1.30
-is QA-complete until every box is checked.
+Result: **not run yet** — needs the maintainer's Gemini key and manual pass. Do
+not claim v1.33 is QA-complete until every box is checked.
 
 ## 6. Privacy policy URL (live)
 

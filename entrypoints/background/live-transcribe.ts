@@ -11,6 +11,7 @@
 
 import { AI_REQUEST_TIMEOUT_MS } from '@/features/ai/constants';
 import {
+  GEMINI_PROVIDER,
   providerSupportsLiveTranscription,
   requestAiJson,
   type AiFetch,
@@ -19,7 +20,6 @@ import {
   buildLiveTranscribeTokenRequest,
   parseLiveTranscribeToken,
   resolveLiveTranscriptionModel,
-  resolveLiveTranscriptionProvider,
   type LiveTranscribeTokenResponse,
 } from '@/lib/live-transcribe';
 import {
@@ -53,15 +53,22 @@ export async function mintLiveTranscribeToken(
     return { ok: false, reason: 'failed' };
   }
 
-  const provider = resolveLiveTranscriptionProvider(settings);
+  // v1.33: the on-device engine is the default and never asks for a token.
+  // Only the explicit `Ưu tiên AI` opt-in reaches Gemini; the legacy
+  // `aiLiveProvider` field is migration data, not an engine decision.
+  if (!settings.aiLivePreferAi) {
+    return { ok: false, reason: 'unsupported' };
+  }
+
+  const provider = GEMINI_PROVIDER;
   if (!providerSupportsLiveTranscription(provider)) {
     return { ok: false, reason: 'unsupported' };
   }
 
   let apiKey: string | null;
   try {
-    // The live choice may differ from the main provider; only the resolved
-    // provider's existing key is read, so there is no second key store.
+    // The live engine is always the Gemini preset now; only its existing key
+    // is read, so there is no second key store.
     apiKey = await storage.getAiKey(provider.id);
   } catch {
     return { ok: false, reason: 'failed' };

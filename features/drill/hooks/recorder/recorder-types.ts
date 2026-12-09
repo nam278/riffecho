@@ -22,7 +22,11 @@ export type UseRecorderOptions = {
    */
   inPageFrame: boolean;
   onDrillEvent: (event: DrillEvent) => void;
-  onRecordingAborted: () => void;
+  /**
+   * Fired when a run dies before a take is saved (empty/zero-size data,
+   * recorder error). `hasTake` says whether an earlier saved take survives.
+   */
+  onRecordingAborted: (hasTake: boolean) => void;
   /**
    * Fired exactly when `MediaRecorder` starts/stops, with the stream the take
    * actually uses. Live transcription attaches here; the recorder never waits
@@ -30,6 +34,11 @@ export type UseRecorderOptions = {
    */
   onRecordingStart?: (stream: MediaStream) => void;
   onRecordingStop?: () => void;
+  /**
+   * Fired after a take is saved and its object URL is live. The panel records
+   * one practice attempt for this take; it never fires for a discarded run.
+   */
+  onTakeSaved?: (take: Take) => void;
   stopVideo: () => Promise<void>;
 };
 

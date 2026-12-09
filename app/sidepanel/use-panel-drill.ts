@@ -1,24 +1,30 @@
 /**
- * Drill, recorder and A/B/A orchestration. Owns the drill state machine wiring
- * and the transport actions that start, rate, retry or move a riff.
+ * Drill, recorder and take-playback orchestration (v1.33 one-sentence card).
+ * Owns the drill state-machine wiring and the transport actions: hear the
+ * sample, record, hear the take, retry over it, advance or skip.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
 import {
+  buildDrillCheckResult,
+  drillCheckGate,
+} from '@/features/drill/drill-check';
+import {
   hideStopAction,
   sampleStartAction,
-  takeSelectionDecision,
   transitionPlayback,
 } from '@/features/drill/drill-playback-policy';
 import { useDrill } from '@/features/drill/hooks/useDrill';
 import { useDrillPlayback } from '@/features/drill/hooks/useDrillPlayback';
 import { useLiveTranscript } from '@/features/drill/hooks/useLiveTranscript';
 import { useRecorder } from '@/features/drill/hooks/useRecorder';
+import { dictationWordCount, type DictationResult } from '@/lib/dictation';
+import { resolveDeviceSpeechSupport } from '@/lib/device-speech';
 import type { Take } from '@/lib/recorder';
 
-import { canStartRecording, canStartTake2, pickActiveTake, pruneTakeSelection } from './rules';
+import { canStartRecording } from './rules';
 import type { PanelState } from './use-panel-state';
 
 export function usePanelDrill(
@@ -26,7 +32,11 @@ export function usePanelDrill(
   options: { inPageFrame: boolean },
 ) {
   const {
+    activeSegment,
     controlsDisabled,
+    dictationGame,
+    dictationIgnoreEdgeExtrasPreference,
+    mode,
     modeCapabilities,
     nextRiffId,
     range,
@@ -35,63 +45,64 @@ export function usePanelDrill(
     view,
   } = state;
 
-  // Nghe chép never records: hide its one-pass LOOP_PHASE completions from the
-  // drill machine so they cannot arm a recording phase.
-  const drill = useDrill(
-    modeCapabilities.dictation ? 'idle' : view.loopPhase,
-    view.loopDoneCount,
-  );
-  // Live text attaches to the exact stream the take recorder starts. It is
-  // gated by the provider capability, never by a provider id; a provider
-  // without live capture leaves the local recording untouched.
+  // Luyện's Kiểm tra state lives in the panel hook, not the #129 drill reducer:
+  // the machine still owns riff navigation and mic recovery only. The result
+  // belongs to the current take and is dropped by every boundary below.
+  const [checkResult, setCheckResult] = useState<DictationResult | null>(null);
+
+  // Nghe chép never records: its one-pass LOOP_PHASE completions are irrelevant
+  // to the drill machine.
+  const drill = useDrill();
+  // Live text attaches to the take. The device default needs Chrome's
+  // on-device engine; the Gemini opt-in still needs the provider capability
+  // (never a provider id). A disabled engine never starts recognition, and the
+  // local recording is never touched.
+  const liveEngine = state.aiProvider.preferAi ? 'gemini' : 'device';
   const liveSupported =
-    state.aiProvider.ready && state.aiProvider.supportsLiveTranscription;
-  const liveTranscript = useLiveTranscript({ enabled: liveSupported });
+    state.aiProvider.ready &&
+    (liveEngine === 'gemini'
+      ? state.aiProvider.supportsLiveTranscription
+      : resolveDeviceSpeechSupport().onDevice);
+  const liveTranscript = useLiveTranscript({
+    enabled: liveSupported,
+    preferAi: state.aiProvider.preferAi,
+    inPageFrame: options.inPageFrame,
+  });
   const recorder = useRecorder({
     riffDurationMs,
     disabled: controlsDisabled || range === null,
     inPageFrame: options.inPageFrame,
     onDrillEvent: drill.dispatch,
     onRecordingAborted: drill.rearm,
-    onRecordingStart: liveTranscript.start,
+    onRecordingStart: (stream) => {
+      // A new take owns its own transcript and check; the previous diff must
+      // never survive into the next recording.
+      setCheckResult(null);
+      liveTranscript.start(stream);
+    },
     onRecordingStop: liveTranscript.stop,
+    onTakeSaved: () => {
+      // The saved take replaces the previous one (MAX_TAKES = 1); its
+      // transcript starts fresh. One saved take = one attempt, so Thử lại
+      // counts again, while Câu tiếp/Bỏ qua never save and never write.
+      setCheckResult(null);
+      if (range) {
+        session.recordAttempt(range.id);
+      }
+    },
     stopVideo: session.stopRiff,
   });
 
-  // The newest take is active by default. An explicit chip selection survives
-  // until that take is cleared; a newly recorded take becomes active again.
-  const [selectedTakeId, setSelectedTakeId] = useState<number | null>(null);
-  const activeTake = pickActiveTake(recorder.takes, selectedTakeId);
-  const activeTakeRef = useRef<Take | null>(activeTake);
-  const lastTakeCountRef = useRef(recorder.takes.length);
-  useEffect(() => {
-    activeTakeRef.current = activeTake;
-  }, [activeTake]);
-  useEffect(() => {
-    const grew = recorder.takes.length > lastTakeCountRef.current;
-    lastTakeCountRef.current = recorder.takes.length;
-    setSelectedTakeId((current) =>
-      grew ? null : pruneTakeSelection(current, recorder.takes),
-    );
-  }, [recorder.takes]);
-
-  const aba = useDrillPlayback({
-    range: range ? { startMs: range.startMs, endMs: range.endMs } : null,
-    rate: view.rate,
-    take: activeTake,
-    onTakeHeard: (takeId) => {
-      if (activeTakeRef.current?.id === takeId) {
-        drill.takeHeard();
-      }
-    },
-    stopLoop: session.stopLoopIfNeeded,
+  const takePlayback = useDrillPlayback({
     stopRiff: session.stopRiff,
-    playRangeOnce: session.playRangeOnce,
   });
 
-  // Chrome can hide the side panel without unmounting it. Drill playback
-  // (sample, take audio or A/B/A) must stop then; Xem keeps its continuous
-  // video because the panel owns no drill playback there.
+  const activeTake = recorder.activeTake;
+  const lastVideoIdRef = useRef(view.videoId);
+
+  // Chrome can hide the side panel without unmounting it. Drill playback (the
+  // sample or the take) must stop then; Xem keeps its continuous video because
+  // the panel owns no drill playback there.
   const stopHiddenPlayback = useCallback(() => {
     if (document.visibilityState !== 'hidden') {
       return;
@@ -102,19 +113,19 @@ export function usePanelDrill(
     if (
       hideStopAction({
         drill: modeCapabilities.drill,
-        abaRunning: aba.running,
+        takeRunning: takePlayback.running,
         loopPhase: view.loopPhase,
       }) === 'stop'
     ) {
-      aba.cancel();
+      takePlayback.cancel();
       void session.stopRiff();
     }
   }, [
-    aba.cancel,
-    aba.running,
     liveTranscript.clear,
     modeCapabilities.drill,
     session.stopRiff,
+    takePlayback.cancel,
+    takePlayback.running,
     view.loopPhase,
   ]);
 
@@ -133,52 +144,48 @@ export function usePanelDrill(
     stopHiddenPlayback();
   }, [stopHiddenPlayback]);
 
-  const lastVideoIdRef = useRef(view.videoId);
   useEffect(() => {
     if (lastVideoIdRef.current === view.videoId) {
       return;
     }
     lastVideoIdRef.current = view.videoId;
-    activeTakeRef.current = null;
-    setSelectedTakeId(null);
     drill.videoChanged();
-    aba.cancel();
+    takePlayback.cancel();
     liveTranscript.clear();
+    setCheckResult(null);
     recorder.reset();
   }, [
     view.videoId,
     drill.videoChanged,
-    aba.cancel,
+    takePlayback.cancel,
     liveTranscript.clear,
     recorder.reset,
   ]);
 
+  // Leaving/entering a practice mode is a context change: a diff from Luyện
+  // must never survive into Xem/Nghe chép and back within this panel session.
+  useEffect(() => {
+    setCheckResult(null);
+  }, [mode]);
+
+  const samplePlaying =
+    view.loopPhase === 'playing' || view.loopPhase === 'gap';
   const canRecord = canStartRecording({
     controlsDisabled,
     hasRange: range !== null,
     recorderActive: recorder.active,
-    abaRunning: aba.running,
+    samplePlaying,
     micBlocked: recorder.micBlocked,
-    drillPhase: drill.state.phase,
-    recordingStarted: drill.state.recordingStarted,
-    resumePhase: drill.state.resumePhase,
   });
 
-  const ratingDisabled =
-    controlsDisabled ||
-    range === null ||
-    aba.running ||
-    !(drill.state.phase === 'reviewing' && drill.state.reviewed);
-
   const clearTakes = useCallback(() => {
-    activeTakeRef.current = null;
-    setSelectedTakeId(null);
+    setCheckResult(null);
     liveTranscript.clear();
     recorder.clearTakes();
   }, [liveTranscript.clear, recorder.clearTakes]);
 
   const chooseRiff = useCallback(
-    (segmentId: string, transition: 'select' | 'retry' | 'next') => {
+    (segmentId: string, transition: 'select' | 'next') => {
       if (transitionPlayback(transition) === 'play') {
         void session.selectRiff(segmentId);
       } else {
@@ -194,9 +201,9 @@ export function usePanelDrill(
         toast.info('Đang thu — dừng bản ghi trước khi đổi câu.');
         return;
       }
-      aba.cancel();
+      takePlayback.cancel();
       clearTakes();
-      if (drill.state.phase === 'recording' || drill.state.phase === 'take2') {
+      if (drill.state.phase === 'recording') {
         // SELECT_RIFF deliberately refuses while the recorder is armed; moving
         // to another riff means leaving that armed attempt.
         drill.cancel();
@@ -205,23 +212,23 @@ export function usePanelDrill(
       chooseRiff(segmentId, 'select');
     },
     [
-      aba.cancel,
       chooseRiff,
       clearTakes,
       drill.cancel,
       drill.startRiff,
       drill.state.phase,
       recorder.active,
+      takePlayback.cancel,
     ],
   );
 
   const handlePlay = () => {
-    if (recorder.active || aba.running) {
+    if (recorder.active || takePlayback.running || range === null) {
       return;
     }
-    if (sampleStartAction(drill.state.phase) === 'reset' && range) {
-      aba.cancel();
-      clearTakes();
+    if (sampleStartAction(drill.state.phase) === 'select') {
+      // No riff selected yet: adopt the active range without dropping a take.
+      takePlayback.cancel();
       drill.startRiff(range.id);
     }
     void session.playRiff();
@@ -232,108 +239,139 @@ export function usePanelDrill(
       recorder.stop();
       return;
     }
-    if (!canRecord) {
+    if (!canRecord || range === null) {
       return;
     }
     if (drill.state.phase === 'error' && !recorder.micBlocked) {
       // A hardware/temporary failure is retryable without a grant.
       drill.micGranted();
     }
-    // A/B/A must not play into the take. Cancelling bumps its run id, pauses
-    // the take `<audio>`, and stops the sequence before the closing original;
-    // the mic path additionally stops the video before recording starts.
-    aba.cancel();
+    if (drill.state.phase === 'idle' || drill.state.phase === 'next') {
+      drill.startRiff(range.id);
+    }
+    // The sample must not play into the take; `recording` additionally stops
+    // the video before the microphone opens.
+    takePlayback.cancel();
     void recorder.start();
   };
-
-  const handleSelectTake = useCallback(
-    (takeId: number) => {
-      if (recorder.active) {
-        return;
-      }
-      const take = recorder.takes.find((item) => item.id === takeId);
-      if (
-        !take ||
-        takeSelectionDecision(activeTakeRef.current?.id ?? null, takeId) ===
-          'ignore'
-      ) {
-        return;
-      }
-      aba.cancel();
-      activeTakeRef.current = take;
-      setSelectedTakeId(takeId);
-      drill.takeSelected();
-    },
-    [aba.cancel, drill.takeSelected, recorder.active, recorder.takes],
-  );
 
   const handlePlayTake = useCallback(
     (take: Take) => {
       if (recorder.active) {
         return;
       }
-      if (activeTakeRef.current?.id !== take.id) {
-        activeTakeRef.current = take;
-        setSelectedTakeId(take.id);
-        drill.takeSelected();
-      }
-      void aba.playTake(take);
+      void takePlayback.playTake(take);
     },
-    [aba.playTake, drill.takeSelected, recorder.active],
+    [recorder.active, takePlayback.playTake],
   );
 
-  const handleTake2 = () => {
+  // Kiểm tra is offered only after the take is saved and the transcript is
+  // settled. The card renders this gate's hint and disables the action; the
+  // handler repeats the guard so a stale click can never commit a game check.
+  const checkGate = drillCheckGate({
+    hasTake: activeTake !== null,
+    hasTarget:
+      range?.source === 'segment' &&
+      activeSegment !== null &&
+      dictationWordCount(activeSegment.text) > 0,
+    ready: state.aiProvider.ready,
+    supported: liveSupported,
+    status: liveTranscript.status,
+    text: liveTranscript.text,
+  });
+
+  /**
+   * Kiểm tra: diff the settled Máy nghe transcript against the target with the
+   * shared Nghe chép engine, then commit exactly one game check. Nothing here
+   * auto-commits on recording stop, and an empty transcript is a no-op.
+   */
+  const handleCheck = useCallback(() => {
     if (
-      !canStartTake2({
-        recorderActive: recorder.active,
-        abaRunning: aba.running,
-        drillPhase: drill.state.phase,
-        reviewed: drill.state.reviewed,
-        rating: drill.state.rating,
-        take: drill.state.take,
-        takeCount: recorder.takes.length,
-      })
+      !checkGate.canCheck ||
+      checkResult !== null ||
+      range === null ||
+      range.source !== 'segment' ||
+      activeSegment === null
     ) {
       return;
     }
-    aba.cancel();
-    drill.take2();
+    const result = buildDrillCheckResult({
+      target: activeSegment.text,
+      transcript: liveTranscript.text,
+      ignoreEdgeExtras:
+        dictationIgnoreEdgeExtrasPreference.ignoreEdgeExtras,
+    });
+    if (result === null) {
+      return;
+    }
+    setCheckResult(result);
+    // The single panel-level useDictationGame instance dedupes by
+    // `videoId + segment.id`, so a sentence already counted in Nghe chép does
+    // not count again here (and vice versa) in this panel session.
+    dictationGame.onChecked({
+      videoId: view.videoId,
+      segment: activeSegment,
+      result,
+      bypass: null,
+    });
+  }, [
+    activeSegment,
+    checkGate.canCheck,
+    checkResult,
+    dictationGame.onChecked,
+    dictationIgnoreEdgeExtrasPreference.ignoreEdgeExtras,
+    liveTranscript.text,
+    range,
+    view.videoId,
+  ]);
+
+  /**
+   * Thử lại: one take at a time — record over the same sentence. The saved take
+   * is deliberately kept until the new take saves: if the mic, permission or
+   * hardware fails mid-retry, the previous take survives. Only the transcript
+   * and diff are cleared here.
+   */
+  const handleRetry = () => {
+    if (
+      !canRecord ||
+      recorder.active ||
+      range === null ||
+      drill.state.phase !== 'reviewing' ||
+      activeTake === null
+    ) {
+      return;
+    }
+    takePlayback.cancel();
+    liveTranscript.clear();
+    setCheckResult(null);
     void recorder.start();
   };
 
-  const handleRate = (rating: 'good' | 'again') => {
+  /** Câu tiếp: only after a saved take; the next riff stays silent. */
+  const handleNext = () => {
     if (
-      aba.running ||
+      recorder.active ||
       drill.state.phase !== 'reviewing' ||
-      !drill.state.reviewed ||
-      range === null
+      activeTake === null ||
+      nextRiffId === null
     ) {
       return;
     }
-    drill.rate(rating);
-    session.rateRiff(range.id, rating);
-  };
-
-  const handleRetry = () => {
-    if (drill.state.phase !== 'rated' || range === null) {
-      return;
-    }
-    aba.cancel();
-    clearTakes();
-    drill.selectRiff(range.id);
-    if (view.rangeSource === 'segment' && view.activeSegmentId) {
-      chooseRiff(view.activeSegmentId, 'retry');
-    }
-  };
-
-  const handleNext = () => {
-    if (drill.state.phase !== 'rated' || nextRiffId === null) {
-      return;
-    }
-    aba.cancel();
+    takePlayback.cancel();
     clearTakes();
     drill.next(nextRiffId);
-    drill.selectRiff(nextRiffId);
+    drill.startRiff(nextRiffId);
+    chooseRiff(nextRiffId, 'next');
+  };
+
+  /** Bỏ qua: advance before recording; no take means no progress write. */
+  const handleSkip = () => {
+    if (recorder.active || activeTake !== null || nextRiffId === null) {
+      return;
+    }
+    takePlayback.cancel();
+    clearTakes();
+    drill.startRiff(nextRiffId);
     chooseRiff(nextRiffId, 'next');
   };
 
@@ -342,7 +380,7 @@ export function usePanelDrill(
       toast.info('Đang thu — dừng bản ghi trước khi đổi mốc.');
       return false;
     }
-    aba.cancel();
+    takePlayback.cancel();
     clearTakes();
     drill.cancel();
     return true;
@@ -367,7 +405,7 @@ export function usePanelDrill(
     if (recorder.active) {
       return;
     }
-    aba.cancel();
+    takePlayback.cancel();
     clearTakes();
     if (range) {
       drill.startRiff(range.id);
@@ -388,7 +426,7 @@ export function usePanelDrill(
   return {
     drill,
     recorder,
-    aba,
+    takePlayback,
     liveTranscript: {
       ...liveTranscript,
       ready: state.aiProvider.ready,
@@ -397,16 +435,16 @@ export function usePanelDrill(
     clearLiveTranscript: liveTranscript.clear,
     activeTake,
     canRecord,
-    ratingDisabled,
+    checkGate,
+    checkResult,
+    handleCheck,
     handleSelectRiff,
-    handleSelectTake,
     handlePlay,
     handlePlayTake,
     handleRecord,
-    handleTake2,
-    handleRate,
     handleRetry,
     handleNext,
+    handleSkip,
     handleSetPointA,
     handleSetPointB,
     handleNudgePoint,

@@ -4,6 +4,7 @@ import { sendRouteMessage } from '@/app/sidepanel/messaging';
 import { useBtwPreference } from '@/features/ai/hooks/useBtwPreference';
 import { useAiConfig } from '@/features/ai/hooks/useAiConfig';
 import { usePopupBtwChat } from '@/features/ai/hooks/usePopupBtwChat';
+import { useSpeakingSettings } from '@/features/ai/hooks/useSpeakingSettings';
 import { useDictationIgnoreEdgeExtrasPreference } from '@/features/dictation/hooks/useDictationIgnoreEdgeExtrasPreference';
 import { createPanelLookup } from '@/features/lookup/panel-lookup';
 import { useLookupPreference } from '@/features/lookup/hooks/useLookupPreference';
@@ -12,6 +13,7 @@ import { usePageSubtitlePreference } from '@/features/page-subtitle/hooks/usePag
 import { usePageSubtitleStylePreference } from '@/features/page-subtitle/hooks/usePageSubtitleStylePreference';
 import { useDictationGameLibraryAvailability } from '@/features/dictation-game/hooks/useDictationGameLibraryAvailability';
 import { useDictationGamePreference } from '@/features/dictation-game/hooks/useDictationGamePreference';
+import { useDeviceSpeech } from '@/features/settings/hooks/useDeviceSpeech';
 import { useThemePreference } from '@/features/settings/hooks/useThemePreference';
 import { useSettingsTabs } from '@/features/settings/hooks/useSettingsTabs';
 import { popupTranslationSettings } from '@/features/settings/popup-settings-view';
@@ -102,6 +104,8 @@ export function usePopupController() {
     ),
   });
   const popupBtw = usePopupBtwChat({ ai: aiConfig });
+  const speakingSettings = useSpeakingSettings();
+  const deviceSpeech = useDeviceSpeech();
   const showLookupInput = popupLookupInputVisible(
     lookupPreference.enabled,
     btw.enabled,
@@ -259,6 +263,21 @@ export function usePopupController() {
     translation: popupTranslationSettings(translation, translationReadiness),
     lookup: lookupPreference,
     btw,
+    speaking: {
+      preferAi: speakingSettings.preferAi,
+      setPreferAi: speakingSettings.setPreferAi,
+      availability: deviceSpeech.availability,
+      installSupported: deviceSpeech.installSupported,
+      installing: deviceSpeech.installing,
+      installFailed: deviceSpeech.installFailed,
+      install: () => {
+        void deviceSpeech.install();
+      },
+      geminiKeyConfigured: speakingSettings.geminiKeyConfigured,
+      geminiKeyReadFailed: speakingSettings.geminiKeyReadFailed,
+      liveModelId: speakingSettings.liveModelId,
+      chooseLiveModel: speakingSettings.chooseLiveModel,
+    },
     onClearAiCache: clearAiCache,
   };
 

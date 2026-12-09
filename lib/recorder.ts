@@ -47,10 +47,11 @@ export const AUTO_STOP_MAX_MS = 15_000;
 export const AUTO_STOP_PADDING_MS = 2000;
 
 export const RECORDER_START_TIMEOUT_MS = 2500;
-export const MAX_TAKES = 2;
-
-/** Original -> take -> original spacing for "Nghe cặp". */
-export const ABA_GAP_MS = 400;
+/**
+ * One take at a time (v1.33): Thử lại records over the same take, so a new
+ * take replaces and revokes the previous one instead of keeping take 1/2.
+ */
+export const MAX_TAKES = 1;
 
 /** Longest time to leave the mic-permission page open before giving up. */
 export const MIC_PROMPT_TIMEOUT_MS = 120_000;
@@ -62,9 +63,6 @@ export const MIC_PROMPT_TIMEOUT_MS = 120_000;
  * iframe when the Permissions-Policy API is unavailable.
  */
 export const MIC_IMMEDIATE_REJECTION_MS = 250;
-
-/** Takes within this window of the riff length read as "gần bằng". */
-export const DURATION_CLOSE_MS = 300;
 
 export type MicPermissionState = 'granted' | 'denied' | 'prompt' | 'unknown';
 export type MicErrorKind = MicPermissionFailureReason;
@@ -97,18 +95,8 @@ export type Take = {
   durationMs: number;
 };
 
-export type DurationSignal = {
-  direction: 'longer' | 'shorter' | 'close';
-  deltaMs: number;
-  text: string;
-};
-
 function isFiniteNumber(value: number): boolean {
   return typeof value === 'number' && Number.isFinite(value);
-}
-
-function formatSecondsVi(ms: number): string {
-  return (Math.abs(ms) / 1000).toFixed(1).replace('.', ',');
 }
 
 /** §8.3: Opus in WebM first, plain WebM second, otherwise the browser default. */
@@ -138,39 +126,6 @@ export function recordedDurationMs(startedAtMs: number, stoppedAtMs: number): nu
     return 0;
   }
   return Math.max(0, Math.round(stoppedAtMs - startedAtMs));
-}
-
-/**
- * Duration is a signal, not a score: compare the take with the riff and say
- * how much longer/shorter it was. Missing values read as "gần bằng".
- */
-export function compareTakeDuration(
-  takeMs: number,
-  riffMs: number,
-): DurationSignal {
-  if (!isFiniteNumber(takeMs) || !isFiniteNumber(riffMs)) {
-    return { direction: 'close', deltaMs: 0, text: 'Bạn nói gần bằng bản gốc.' };
-  }
-
-  const signedDeltaMs = Math.round(takeMs - riffMs);
-  const deltaMs = Math.abs(signedDeltaMs);
-  if (deltaMs <= DURATION_CLOSE_MS) {
-    return { direction: 'close', deltaMs, text: 'Bạn nói gần bằng bản gốc.' };
-  }
-
-  if (signedDeltaMs > 0) {
-    return {
-      direction: 'longer',
-      deltaMs,
-      text: `Bạn nói dài hơn ${formatSecondsVi(deltaMs)} giây.`,
-    };
-  }
-
-  return {
-    direction: 'shorter',
-    deltaMs,
-    text: `Bạn nói ngắn hơn ${formatSecondsVi(deltaMs)} giây.`,
-  };
 }
 
 /** §8.1: permission failures need different recovery paths. */
@@ -347,7 +302,7 @@ export function collectRecorderChunk(
 }
 
 // ---------------------------------------------------------------------------
-// Take audio settings and A/B/A sequencing
+// Take audio settings and playback
 // ---------------------------------------------------------------------------
 
 export type AudioCaptureSettings = {
@@ -394,64 +349,7 @@ export function audioSettingsWarning(
   return `Thiết bị ghi ${ignored.join(' · ')} thay vì mono 48 kHz — vẫn thu được.`;
 }
 
-export type AbaStage = 'idle' | 'original' | 'take';
-
-export type AbaSequenceSteps = {
-  /** `pass` is 1 for the opening original and 2 for the closing one. */
-  playOriginal: (pass: 1 | 2) => Promise<boolean>;
-  playTake: () => Promise<boolean>;
-  wait: (ms: number) => Promise<void>;
-  onStage: (stage: AbaStage) => void;
-  onError: (message: string) => void;
-  /** True once a newer run (or `cancel`) owns playback. */
-  cancelled: () => boolean;
-};
-
-/**
- * "Nghe cặp" order: original → gap → take → gap → original. The caller owns
- * the players; this keeps the sequence (and its cancellation checks) testable.
- */
-export async function runAbaSequence(
-  steps: AbaSequenceSteps,
-): Promise<boolean> {
-  steps.onStage('original');
-  if (!(await steps.playOriginal(1))) {
-    if (!steps.cancelled()) {
-      steps.onError('Bản gốc chưa phát xong — thử lại.');
-    }
-    return false;
-  }
-
-  await steps.wait(ABA_GAP_MS);
-  if (steps.cancelled()) {
-    return false;
-  }
-
-  steps.onStage('take');
-  if (!(await steps.playTake())) {
-    if (!steps.cancelled()) {
-      steps.onError(
-        'Không phát được bản của bạn — bấm Nghe lần lượt để thử lại.',
-      );
-    }
-    return false;
-  }
-
-  await steps.wait(ABA_GAP_MS);
-  if (steps.cancelled()) {
-    return false;
-  }
-
-  steps.onStage('original');
-  if (!(await steps.playOriginal(2))) {
-    if (!steps.cancelled()) {
-      steps.onError('Bản gốc chưa phát xong — thử lại.');
-    }
-    return false;
-  }
-
-  return true;
-}
+export type TakePlaybackStage = 'idle' | 'take';
 
 // ---------------------------------------------------------------------------
 // Recorder stage machine
@@ -593,17 +491,17 @@ export function isRecorderCapturing(stage: RecorderStage): boolean {
 export function recorderErrorMessage(error: RecorderError): string {
   switch (error) {
     case 'mic-denied':
-      return 'Micro đang bị chặn. Mở cài đặt để cấp quyền rồi bấm Nói lại.';
+      return 'Micro đang bị chặn. Mở cài đặt để cấp quyền rồi bấm Ghi âm.';
     case 'mic-not-found':
-      return 'Không tìm thấy micro. Kiểm tra thiết bị rồi bấm Nói lại hoặc Nghe mẫu để thử lại.';
+      return 'Không tìm thấy micro. Kiểm tra thiết bị rồi bấm Ghi âm hoặc Nghe mẫu để thử lại.';
     case 'mic-failed':
-      return 'Không mở được micro. Bấm Nói lại hoặc Nghe mẫu để thử lại.';
+      return 'Không mở được micro. Bấm Ghi âm hoặc Nghe mẫu để thử lại.';
     case 'mic-policy-blocked':
       return 'YouTube chặn micro trong panel nhúng. Ghi trong side panel Chrome để tiếp tục.';
     case 'pause-timeout':
-      return 'Không dừng được video trước khi thu — bấm Nói lại để thử lại.';
+      return 'Không dừng được video trước khi thu — bấm Ghi âm để thử lại.';
     case 'start-failed':
-      return 'Không khởi động được bản ghi — bấm Nói lại để thử lại.';
+      return 'Không khởi động được bản ghi — bấm Ghi âm để thử lại.';
     case 'no-video':
       return 'Không tìm thấy video để thu.';
   }

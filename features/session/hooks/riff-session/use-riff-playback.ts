@@ -134,10 +134,14 @@ export function useRiffPlayback() {
     [sendPlay],
   );
 
-  const rateRiff = useCallback((riffId: string, rating: 'good' | 'again') => {
-    useRiffStore.getState().recordRiffStatus(riffId, rating);
+  /**
+   * One saved take = one attempt (v1.33). The legacy `good`/`again` status and
+   * `goodCount` are left untouched; there is no rating step any more.
+   */
+  const recordAttempt = useCallback((riffId: string) => {
+    useRiffStore.getState().recordTakeAttempt(riffId);
     void persistProgressNow();
-  }, []);
+  }, [persistProgressNow]);
 
   const stopLoopIfNeeded = useCallback(async () => {
     const state = useRiffStore.getState();
@@ -287,7 +291,7 @@ export function useRiffPlayback() {
       focusRiff,
       selectRiff,
       seekToSegment,
-      rateRiff,
+      recordAttempt,
       setRate,
       commitRate,
       setVideoRate,
@@ -300,7 +304,7 @@ export function useRiffPlayback() {
       focusRiff,
       selectRiff,
       seekToSegment,
-      rateRiff,
+      recordAttempt,
       setRate,
       commitRate,
       setVideoRate,

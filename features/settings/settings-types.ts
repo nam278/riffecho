@@ -1,3 +1,5 @@
+import type { DeviceSpeechAvailability } from '@/lib/device-speech';
+import type { LiveTranscribeModelId } from '@/lib/live-transcribe';
 import type { LookupPreference } from '@/lib/lookup';
 import type { PageSubtitleStyle } from '@/lib/page-subtitle-style';
 import type { ThemeMode, ThemeStyle } from '@/lib/storage';
@@ -33,6 +35,31 @@ export type BtwSettings = {
   resetSystemPrompt: () => void;
 };
 
+/**
+ * v1.33 Nói tab: the Máy nghe engine switch, its on-device pack and the
+ * Gemini key/model. Settings probes the pack itself because the drill
+ * controller reports `availability: null` while Gemini is preferred.
+ */
+export type SpeakingSettings = {
+  /** `Ưu tiên AI`: false = Chrome on-device, true = Google Gemini. */
+  preferAi: boolean;
+  setPreferAi: (enabled: boolean) => void;
+  /** On-device English pack status; null until Settings' probe settles. */
+  availability: DeviceSpeechAvailability | null;
+  /** The constructor exposes the static `install()`. */
+  installSupported: boolean;
+  installing: boolean;
+  /** The last explicit install click failed; the button stays available. */
+  installFailed: boolean;
+  /** Download the English pack; must be called from the click. */
+  install: () => void;
+  geminiKeyConfigured: boolean;
+  geminiKeyReadFailed: boolean;
+  /** Stored live model, resolved to a documented Gemini Live model. */
+  liveModelId: LiveTranscribeModelId;
+  chooseLiveModel: (modelId: string) => void;
+};
+
 /** Everything inside Settings, without the dialog shell. */
 export type SettingsSectionsProps = {
   theme: ThemeMode;
@@ -59,6 +86,8 @@ export type SettingsSectionsProps = {
   translation: TranslationSettings;
   lookup: LookupPreference;
   btw: BtwSettings;
+  /** v1.33 Nói tab; the only place Máy nghe is configured. */
+  speaking: SpeakingSettings;
   onClearAiCache: () => Promise<void>;
 };
 
