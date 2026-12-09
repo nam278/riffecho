@@ -39,6 +39,7 @@ function speakingInput(
     availability: 'available',
     installing: false,
     installSupported: true,
+    installFailed: false,
     geminiKeyConfigured: false,
     geminiKeyReadFailed: false,
     ...overrides,
@@ -288,6 +289,41 @@ describe('speakingSettingsView', () => {
     ).toBe(false);
   });
 
+  it('shows a checking state until the pack probe settles', () => {
+    const device = speakingSettingsView(
+      speakingInput({ availability: null }),
+    ).device;
+
+    expect(device).toMatchObject({
+      status: null,
+      label: 'Đang kiểm tra gói tiếng Anh…',
+      showInstall: false,
+      installDisabled: true,
+      installError: null,
+    });
+  });
+
+  it('keeps the install click and surfaces a failed download', () => {
+    const device = speakingSettingsView(
+      speakingInput({ availability: 'downloadable', installFailed: true }),
+    ).device;
+
+    expect(device.showInstall).toBe(true);
+    expect(device.installDisabled).toBe(false);
+    expect(device.installError).toBe(
+      'Không tải được gói tiếng Anh; thử lại sau.',
+    );
+  });
+
+  it('drops the failed install line once the pack is installed', () => {
+    const device = speakingSettingsView(
+      speakingInput({ availability: 'available', installFailed: true }),
+    ).device;
+
+    expect(device.installError).toBeNull();
+    expect(speakingSettingsView(speakingInput()).device.installError).toBeNull();
+  });
+
   it('never offers a download on an unsupported or ready engine', () => {
     for (const availability of ['available', 'downloading', 'unsupported'] as const) {
       expect(
@@ -308,10 +344,10 @@ describe('speakingSettingsView', () => {
     ).toBe(label);
   });
 
-  it('points a missing Gemini key at the AI tab', () => {
+  it('names the missing Google Gemini step at the AI tab', () => {
     const view = speakingSettingsView(speakingInput());
 
-    expect(view.gemini.hint).toContain('tab AI');
+    expect(view.gemini.hint).toContain('chọn Google Gemini ở tab AI');
     expect(view.gemini.showKeyAction).toBe(true);
   });
 
@@ -379,6 +415,28 @@ describe('liveTranscriptCardHint', () => {
         availability: null,
       }),
     ).toBe(DEVICE_SPEECH_UNSUPPORTED_COPY);
+  });
+
+  it('explains a pack download already in progress', () => {
+    expect(
+      liveTranscriptCardHint({
+        engine: 'device',
+        supported: true,
+        availability: 'downloading',
+      }),
+    ).toBe('Đang tải gói tiếng Anh cho Máy nghe…');
+  });
+
+  it('points an unreadable pack status at Settings → Nói', () => {
+    expect(
+      liveTranscriptCardHint({
+        engine: 'device',
+        supported: true,
+        availability: 'unavailable',
+      }),
+    ).toBe(
+      'Chưa kiểm tra được gói tiếng Anh trên máy — mở Cài đặt → Nói để thử tải lại.',
+    );
   });
 
   it('stays quiet when the device pack is ready or unknown', () => {

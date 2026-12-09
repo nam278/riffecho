@@ -257,18 +257,14 @@ export function GuidedDrillCard({
     ) : null;
 
   // On-device recognition itself was blocked by the page policy (not the
-  // microphone). Only the Chrome side panel can record there, so the card
-  // offers the handoff instead of pretending a retry will work.
+  // microphone). The Máy nghe panel already explains that the iframe policy
+  // blocked recognition, so the card only offers the handoff action.
   const speechPolicyHandoff = live.policyBlocked ? (
-    <div className="mt-1.5 rounded-lg border-2 border-foreground/60 bg-secondary/50 p-2">
-      <p className="text-[11px] leading-snug font-bold">
-        Trang YouTube chặn nhận dạng trên máy trong panel nhúng
-        (Permissions-Policy).
-      </p>
+    <div className="mt-1.5">
       {onRecordInSidePanel ? (
         <Button
           aria-label="Ghi trong side panel Chrome"
-          className={cn(actionClass, 'mt-1.5 w-full')}
+          className={cn(actionClass, 'w-full')}
           onClick={onRecordInSidePanel}
           type="button"
         >

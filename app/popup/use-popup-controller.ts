@@ -269,6 +269,7 @@ export function usePopupController() {
       availability: deviceSpeech.availability,
       installSupported: deviceSpeech.installSupported,
       installing: deviceSpeech.installing,
+      installFailed: deviceSpeech.installFailed,
       install: () => {
         void deviceSpeech.install();
       },

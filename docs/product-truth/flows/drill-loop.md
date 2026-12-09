@@ -1,13 +1,13 @@
 ---
 title: RiffEcho Drill Flow
 status: current
-last_updated: 2026-12-09
+last_updated: 2026-12-10
 document_type: flow
 ---
 
 # RiffEcho Drill Flow
 
-Luồng drill end-to-end của v1.30 (và lớp game Nghe chép v1.32 ở §3): từ video YouTube đến một lượt so giọng. **Luyện** dạy **Nhắc lại (repeat-after)**: riff phát **một lượt**, người học bấm Phát lại khi cần; một **Guided drill card** sticky dẫn ba bước **Nghe mẫu → Nói lại → So sánh**, và Đạt/Luyện lại chỉ mở sau khi nghe active take. Khi cấu hình Google Gemini, bước **Nói lại** có **Máy nghe** stream audio của take lên Gemini Live và hiện đúng chữ model nghe được (interim khi nói, final sau khi dừng) — không chấm điểm, không word diff, không so câu đích, không lưu audio/transcript. **Xem** phát video liên tục như YouTube, highlight câu đang phát và bấm câu để tua. Thanh **phụ đề trên trang** (v1.12) mặc định là row full-width dưới player; bật **Phụ đề trong video** (v1.17) để đưa nó vào player như caption YouTube, tự chạy kể cả khi panel đóng; chỉ đọc, không điều khiển, tra từ được trong thanh. Style EN/VI + nền chỉnh trong **Cài đặt → Phụ đề**, áp cho cả hai surface. Bản dịch EN–VI là tuỳ chọn, mặc định tắt; nguồn AI là BYOK opt-in. Nói đuổi để sau.
+Luồng drill end-to-end của v1.33 (và lớp game Nghe chép v1.32 ở §3): từ video YouTube đến một lượt so giọng. **Luyện** dạy **Nhắc lại (repeat-after)**: riff phát **một lượt**, người học bấm **Nghe mẫu** khi cần; một **Guided drill card** một câu sticky với **Nghe mẫu / Ghi âm / Nghe giọng mình / Thử lại / Câu tiếp** (không còn ba bước, A/B/A, take 2, Đạt/Luyện lại hay gate nghe trước). **Máy nghe** mặc định chạy Chrome nhận dạng trên máy (audio không rời máy); bật **Ưu tiên AI** + có key Google Gemini thì bước **Ghi âm** stream audio của take lên Gemini Live và hiện đúng chữ model nghe được (interim khi nói, final sau khi dừng) — không chấm điểm, không word diff, không so câu đích, không lưu audio/transcript. **Xem** phát video liên tục như YouTube, highlight câu đang phát và bấm câu để tua. Thanh **phụ đề trên trang** (v1.12) mặc định là row full-width dưới player; bật **Phụ đề trong video** (v1.17) để đưa nó vào player như caption YouTube, tự chạy kể cả khi panel đóng; chỉ đọc, không điều khiển, tra từ được trong thanh. Style EN/VI + nền chỉnh trong **Cài đặt → Phụ đề**, áp cho cả hai surface. Bản dịch EN–VI là tuỳ chọn, mặc định tắt; nguồn AI là BYOK opt-in. Nói đuổi để sau.
 
 ```mermaid
 sequenceDiagram
@@ -49,11 +49,12 @@ sequenceDiagram
     B->>C: route
     C->>Y: seek + play + rAF loop
     C-->>P: LOOP_PHASE playing/gap/done
-    U->>P: bấm Nói lại (sau khi mẫu dứt)
+    U->>P: bấm Ghi âm
     P->>P: mic permission (nếu chưa có)
     P->>P: chờ video pause + 150ms
-    P->>P: MediaRecorder take 1 (thu ngay)
-    opt Live text khả dụng (Gemini provider + key)
+    P->>P: MediaRecorder take (thu ngay)
+    P->>P: Máy nghe on-device (mặc định, audio không rời máy)
+    opt Ưu tiên AI + key Gemini
         P->>B: LIVE_TRANSCRIBE_TOKEN
         B->>A: POST /v1beta/auth_tokens (x-goog-api-key)
         A-->>B: { token, modelId }
@@ -62,9 +63,9 @@ sequenceDiagram
         P->>G: PCM16 16 kHz ~100 ms/chunk từ take's MediaStream
         G-->>P: setupComplete, interim/final transcript
     end
-    P->>P: Guided card: nghe riêng Bản của bạn / Nghe mẫu / Nghe lần lượt; take 2 tuỳ chọn
-    U->>P: Đạt / Luyện lại (sau khi nghe take)
-    P->>S: progress:<videoId>
+    P->>P: Guided card: Nghe mẫu / Nghe giọng mình / Thử lại / Câu tiếp; một take
+    U->>P: Thử lại / Câu tiếp
+    P->>S: progress:<videoId> (+1 attempts mỗi take)
 ```
 
 ## 1. Các bước
@@ -91,7 +92,7 @@ Content script (isolated) gọi MAIN-world để đọc `ytInitialPlayerResponse
 
 ### 1.3. Chọn riff và phát một lượt
 
-Side panel hiện danh sách câu (4–12 giây, target 4–8). Người dùng click một câu → gửi `PLAY_RIFF(startMs, endMs, rate, repeats: 1, gapMs: 0)`. Guided card ở bước **Nghe mẫu**; **Nói lại** chỉ mở sau khi mẫu dứt (hoặc sau `LOOP_DONE`), với **Nghe lại** là hành động phụ.
+Side panel hiện danh sách câu (4–12 giây, target 4–8). Người dùng click một câu → gửi `PLAY_RIFF(startMs, endMs, rate, repeats: 1, gapMs: 0)`. Guided card một câu hiện **Nghe mẫu** + **Ghi âm**; **Ghi âm** luôn bấm được, không có gate nghe trước.
 
 Content script:
 
@@ -137,42 +138,39 @@ Toggle **Bật /btw hỏi AI** trong **Cài đặt → AI**, mặc định tắt
 
 Chế độ mặc định `repeat-after`: video đã pause trước khi thu, nên không bleed.
 
-- Lần đầu: nếu quyền mic `prompt`, mở `mic-permission.html`; user grant; đóng tab, chờ tab YouTube active lại, rồi thu ngay — không cần bấm Nói lại lần nữa.
+- Lần đầu: nếu quyền mic `prompt`, mở `mic-permission.html`; user grant; đóng tab, chờ tab YouTube active lại, rồi thu ngay — không cần bấm Ghi âm lần nữa.
 - Tắt `echoCancellation`, `noiseSuppression`, `autoGainControl`.
 - Đợi `pause` + 150ms; pre-warm stream; `MediaRecorder.start(1000)`; đợi `onstart` rồi thu ngay, không countdown.
 - Auto-stop `min(15s, max(6s, segmentDuration + 2s))`.
-- Giữ take 1 và take 2 trong session; không persist audio.
+- Giữ một take trong session; **Thử lại** ghi đè take hiện tại, **Câu tiếp** chỉ mở khi đã có take; không persist audio.
 - **Máy nghe (v1.30; engine v1.33):** mặc định Chrome on-device (`processLocally = true`, `en-US`, quality `dictation`) tự mở micro, audio không rời máy, cần gói tiếng Anh tải từ Cài đặt → Nói. Khi bật **Ưu tiên AI** và có key Gemini, panel xin background mint token ngắn hạn (`LIVE_TRANSCRIBE_TOKEN`; key chỉ nằm trong header `x-goog-api-key`, không vào URL WebSocket), mở phiên Gemini Live constrained bằng chính `MediaStream` của take, stream PCM16 mono 16 kHz ~100 ms/chunk và hiện `Đang kết nối…` → interim text → final text sau khi dừng. Dừng/huỷ/đổi riff/đổi video/đóng panel abort socket/recognition + audio graph; lỗi provider chỉ hiện một hint ngắn, không chặn, không làm mất bản ghi local, không fallback ngầm giữa hai engine. Transcript chỉ thuộc lần ghi hiện tại, không vào storage.
 
-### 1.6. So và đánh dấu
+### 1.6. Nghe lại và đi tiếp
 
-Thu xong, card sang bước **So sánh** và **không tự phát**. Người học chọn:
+Thu xong, card **không tự phát**. Người học chọn:
 
-- **Bản của bạn** — phát riêng active take qua `<audio>`, không trộn với video.
+- **Nghe giọng mình** — phát riêng take hiện tại qua `<audio>`, không trộn với video.
 - **Nghe mẫu** — phát lại câu gốc một lượt.
-- **Nghe lần lượt** — A/B/A: original → 0,4s → take → 0,4s → original.
-- **Chip B1/B2** — chọn hoặc phát riêng từng take; take mới nhất là mặc định.
+- **Thử lại** — xoá take hiện tại và ghi đè; take mới +1 `attempts`.
+- **Câu tiếp** — chỉ mở khi đã có take; sang câu kế và không auto-play.
+- **Bỏ qua** — chỉ có trước khi ghi; sang câu kế và không ghi progress.
 
-Mỗi lệnh phát có **Dừng**; chỉ một nguồn audio tại một thời điểm. Nghe hết take trong **Bản của bạn** hoặc hết stage B của **Nghe lần lượt** mới mở **Đạt / Luyện lại**; đổi take reset khoá nghe. Card hiện duration delta và cue nghe (đuôi / trọng âm / nối); reason toggles nằm trong **Tuỳ chọn**.
+Mỗi lệnh phát có **Dừng**; chỉ một nguồn audio tại một thời điểm. Không còn A/B/A, chip B1/B2, duration delta, reason toggles hay gate nghe trước **Đạt/Luyện lại**.
 
-**Đạt** → **Câu tiếp** (không auto-play). **Luyện lại** → chấm `again`, sau đó **Luyện lại** reset về bước 1 (không auto-play). Take 2 là tuỳ chọn: **Ghi thêm bản 2** trong **Tuỳ chọn** khi take 1 đã nghe và chưa chấm.
-
-- `good` = chuyển câu; `again` = luyện lại; `new` = chưa đụng.
-- Danh sách chỉ hiện tag trạng thái **Luyện lại** / **Đạt** sau khi câu đã được chấm; **Mới** là mặc định nên không hiện, chỉ còn số thứ tự với màu trạng thái.
-- Progress bar tính theo số riff đã có ít nhất 1 take, không theo `good`.
-- “Chưa” 2 lần → câu khó (v1.1).
+- `good`/`again` cũ vẫn đọc/hiển thị; riff chưa chấm là **Mới** nên không hiện tag.
+- Progress bar tính theo số riff đã có ít nhất 1 take, không theo `good`; mỗi take (kể cả Thử lại) +1 `attempts`.
 
 Side panel ghi `progress:<videoId>` vào `chrome.storage.local`, debounce 500ms, flush khi `pagehide`/`visibilitychange`/click riff.
 
 ### 1.7. Chế độ Xem
 
-**Xem** là chế độ mặc định; người dùng chuyển segmented control ở header sang **Luyện** khi muốn drill. Khi ở Xem, panel đã dừng sạch loop/ghi âm/A-B/A, giữ nguyên vị trí video và câu đang chọn.
+**Xem** là chế độ mặc định; người dùng chuyển segmented control ở header sang **Luyện** khi muốn drill. Khi ở Xem, panel đã dừng sạch loop/ghi âm, giữ nguyên vị trí video và câu đang chọn.
 
 - Video chạy liên tục bằng control của YouTube; panel poll `GET_VIDEO_STATE` thích ứng: 1s khi đang phát và tab hiển thị, 2s khi pause, 5s khi tab YouTube hoặc panel ẩn.
 - `playingSegmentId(segments, currentTime)` highlight câu đang phát; ở khoảng lặng giữ câu vừa đi qua.
 - Khi câu đang phát đổi, danh sách tự cuộn mượt để neo hàng ở giữa viewport; nếu hàng đã ở giữa thì không cuộn. Toggle **Tự cuộn** ở **Cài đặt → Thiết lập chung**, mặc định bật, lưu `Settings.autoScroll`; tắt thì danh sách đứng yên.
 - Bấm một câu → chọn câu + lưu progress, gửi `SEEK_TO { timeMs: startMs, play: true }`; content script dừng loop cũ (nếu còn), tua và phát. Không dùng `PLAY_RIFF`.
-- Ẩn Guided drill card, Ghi âm, Đạt/Luyện lại, A/B/A, manual A/B và take review; danh sách + thanh dịch vẫn hiện.
+- Ẩn Guided drill card, Ghi âm, manual A/B và take hiện tại; danh sách + thanh dịch vẫn hiện.
 - Không transcript → notice “Xem cần phụ đề”, gợi ý chuyển Luyện để dùng A/B.
 - Quay lại **Luyện**: video pause tại chỗ, giữ câu đang chọn, không tự phát riff.
 
@@ -202,7 +200,7 @@ Khi `Settings.pageSubtitle` bật, content script `page-subtitle.content.tsx` t�
 
 | Tình huống | Hành vi |
 | --- | --- |
-| Video không có caption | Manual A/B: đặt A/B, nudge ±0,1s, loop, lưu mark; vẫn record/rating |
+| Video không có caption | Manual A/B: đặt A/B, nudge ±0,1s, loop, lưu mark; vẫn record/Thử lại/Câu tiếp |
 | Fetch transcript lỗi/200 rỗng | Như trên; thông báo đúng lý do, không chặn drill |
 | Bản dịch YouTube lỗi/không có | Danh sách vẫn hiện EN; thanh dịch hiện hint; `not-translatable` không fallback Android |
 | On-device không hỗ trợ | Hint chuyển sang YouTube hoặc tắt bản dịch; không crash |

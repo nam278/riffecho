@@ -20,8 +20,8 @@ Từ vựng dùng chung của sản phẩm. Định nghĩa canonical nằm ở �
 | **loop mark** | Cặp `startMs`/`endMs` do người dùng đặt thủ công khi không có caption hoặc muốn drill một đoạn khác. |
 | **drill** | Một kỹ thuật luyện trên riff. Hiện có **Nhắc lại (repeat-after)** trong chế độ Luyện; **Nghe chép** là chế độ riêng (không phải drill trong Luyện); sau này thêm nói đuổi, ngữ điệu, cụm từ. |
 | **chế độ Xem** | Cách dùng panel để xem video liên tục như YouTube: transcript + bản dịch, highlight câu đang phát, bấm câu để tua + phát. Không ghi âm, không phải drill. Lưu ở `Settings.practiceMode = 'watch'`, mặc định. |
-| **chế độ Luyện** | Cách dùng panel để drill repeat-after: chọn câu, nghe một lượt, ghi âm, A/B/A, Đạt/Chưa. Từ v1.30 có thể hiện **Máy nghe** live khi provider Gemini khả dụng. Lưu ở `Settings.practiceMode = 'practice'`. |
-| **Máy nghe** | Khối live transcript trong Luyện (v1.30): stream audio của take lên Gemini Live và hiện đúng chữ model nghe được (interim khi nói, final sau khi dừng). Không phải score/percentage/word diff, không so câu đích, không lưu audio/transcript; transcript chỉ thuộc lần ghi hiện tại. |
+| **chế độ Luyện** | Cách dùng panel để drill repeat-after: chọn câu, nghe mẫu, ghi âm, nghe giọng mình, thử lại hoặc câu tiếp (card một câu từ v1.33). **Máy nghe** mặc định chạy Chrome on-device; Gemini chỉ khi bật **Ưu tiên AI**. Lưu ở `Settings.practiceMode = 'practice'`. |
+| **Máy nghe** | Khối live transcript trong Luyện (v1.30, engine v1.33): hiện đúng chữ engine đang nghe — mặc định Chrome on-device (audio không rời máy), hoặc Gemini Live khi bật **Ưu tiên AI** + có key (audio gửi Google khi ghi). Không phải score/percentage/word diff, không so câu đích, không lưu audio/transcript; transcript chỉ thuộc lần ghi hiện tại. |
 | **Gemini Live** | Phiên WebSocket constrained của Gemini dùng ephemeral token do background mint; panel gửi PCM16 mono 16 kHz (~100 ms/chunk), nhận `setupComplete`, interim/final transcription, `error`/`goAway`. Model live mặc định `gemini-3.5-transcribe-live`; lỗi không chặn bản ghi local. |
 | **Google TTS / Gemini TTS** | Phát âm lookup bằng native Gemini TTS (`gemini-3.8-flash-lite-tts` mặc định hoặc `gemini-3.8-flash-tts`) với một trong 30 giọng prebuilt (mặc định `Kore`). Toggle `aiTtsEnabled` mặc định tắt; chỉ gửi text khi bật + bấm loa; lỗi/thiếu key fallback `speechSynthesis` on-device. |
 | **Nghe chép** | Kỹ thuật nghe một câu rồi gõ lại toàn bộ câu; chấm word-level diff, bỏ qua chú thích không lời `[music]`/`♪…♪` khi so khớp, và ẩn đáp án tới khi kiểm tra/xem. Là chế độ dùng panel thứ ba, **không phải drill trong Luyện**; không ghi âm, không chấm phát âm. Từ v1.32 có thể bật **lớp game Tây Du Ký** (mặc định bật) đọc diff này nhưng không đổi cách chấm. |
@@ -42,12 +42,12 @@ Từ vựng dùng chung của sản phẩm. Định nghĩa canonical nằm ở �
 | **từ thừa đầu/cuối** | Từ gõ thêm trước từ khớp đầu tiên hoặc sau từ khớp cuối cùng **sau khi ghép substitution trong gap**, điển hình do audio lọt sang câu bên cạnh. Khi toggle **Bỏ qua từ thừa đầu/cuối** trong **Cài đặt → Thiết lập chung** (`Settings.dictationIgnoreEdgeExtras`) bật, chúng vào `ignoredExtras`, hiện muted “Ngoài câu (bỏ qua)” và không tính vào extras/accuracy/near/missing/wrong. |
 | **gần đúng** | Từ gốc dài ≥ 4 ký tự và từ gõ khác đúng 1 ký tự (edit distance 1). Được highlight nhưng **không tính là đúng**. |
 | **tổng kết nghe chép** | Recap cuối hàng đợi khi mọi câu đều có entry: `Đã chép X/Y`, `Đúng A/B từ`, gần đúng, đã xem, bỏ qua. Chỉ checked tính accuracy; **Làm lại từ đầu** tạo phiên mới. |
-| **repeat-after** | Kỹ thuật mặc định của v1: nghe hết riff → video pause → nói lại → ghi âm. Riff phát **một lượt**; nghe lại bằng nút **Phát lại**. UI gọi là **Nhắc lại**. |
+| **repeat-after** | Kỹ thuật mặc định của v1: nghe hết riff → video pause → bấm **Ghi âm** để nói lại. Riff phát **một lượt**; nghe lại bằng **Nghe mẫu**. UI gọi là **Nhắc lại**. |
 | **shadowing** | Kỹ thuật nói **đồng thời** với speaker, trễ khoảng 0,5–1 giây, bắt chước rhythm/stress/ngắt. V1 **không** làm; để v1.1 với tên **Nói đuổi**. |
 | **shadow / nói đuổi** | Chế độ nói đồng thời với video. Cần tai nghe; run 20–60 giây; v1.1. |
 | **gap** | Khoảng lặng sau một lượt phát để người học nói. Engine `lib/loop.ts` vẫn hỗ trợ; v1.2 luôn gửi `gapMs: 0` và để người học tự bấm Phát lại. |
 | **take** | Một bản ghi giọng người học. V1 giữ tối đa 2 take trong session, không persist. |
-| **A/B/A** | Chuỗi nghe bản gốc → bản ghi → bản gốc, bằng một nút “Nghe cặp”. |
+| **A/B/A** | Chuỗi nghe bản gốc → bản ghi → bản gốc; đã bỏ khỏi Luyện ở v1.33 cùng take 2 và rating Đạt/Chưa. |
 | **attempt** | Một lượt ghi âm/thử trên một riff; UI gọi là take. `attempts` trong stats đếm số lần. |
 | **status** | Trạng thái điều hướng của riff: `new` / `again` / `good`. `good` nghĩa là người dùng quyết định chuyển, **không phải điểm chất lượng**. |
 | **session** | Một buổi luyện 8–10 phút gồm 2–3 riff ôn + 2–3 riff mới + summary. v1.1. |
@@ -97,7 +97,7 @@ Từ vựng dùng chung của sản phẩm. Định nghĩa canonical nằm ở �
 | **transcript** | **caption** | Caption là dữ liệu thô từ YouTube; transcript là kết quả parse và gộp thành segment. |
 | **bản dịch** | **transcript** | Transcript là caption tiếng Anh đã parse; bản dịch là text tiếng Việt của riff, không ghi đè transcript. |
 | **loop mark** | **segment** | Segment do thuật toán tạo; loop mark do người dùng đặt thủ công. |
-| **Nghe chép** | **chế độ Luyện** | Nghe chép gõ lại cả câu, không ghi âm/không rating; Luyện nói lại, ghi âm và A/B/A. |
+| **Nghe chép** | **chế độ Luyện** | Nghe chép gõ lại cả câu, không ghi âm; Luyện nói lại, ghi âm một take và nghe lại. |
 | **Nghe chép** | **shadowing / nói đuổi** | Nghe chép nghe hết câu rồi gõ; shadowing nói đồng thời với speaker và chưa làm. |
 | **phiên nghe chép** | **session** | Phiên nghe chép là trạng thái từng video trong RAM (LRU 10), mất khi đóng panel; session là buổi luyện 8–10 phút (v1.1), không phải một mode. |
 | **đã xem đáp án** | **đã kiểm tra** | Cả hai đều mở chữ và đều được tính attempted; chỉ đã kiểm tra mới góp accuracy/near, còn đã xem bị loại khỏi accuracy và khoá kiểm tra. |

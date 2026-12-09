@@ -124,7 +124,7 @@ Markdown tables into the 1,000-character dashboard fields.
 Run with a real Gemini key in a fresh Chrome profile and record the result next
 to each item. The automated lane cannot call Gemini Live or Gemini TTS.
 
-- [ ] **On-device default:** fresh profile → Luyện → **Nói lại** shows on-device
+- [ ] **On-device default:** fresh profile → Luyện → **Ghi âm** shows on-device
   text with no Gemini key; Settings → Nói shows the pack state and downloads the
   English pack only from the **Tải gói tiếng Anh** click; audio stays local.
 - [ ] **Engine switch:** turn **Ưu tiên AI** on with a Gemini key → the next take
@@ -133,10 +133,11 @@ to each item. The automated lane cannot call Gemini Live or Gemini TTS.
 - [ ] **In-page policy:** inside the in-page panel, a Permissions-Policy block on
   on-device recognition shows **Ghi trong side panel Chrome** instead of retrying
   or falling back to Gemini.
-- [ ] **Live transcript happy path:** Luyện → Gemini key + **Ưu tiên AI** →
-  **Nói lại** shows `Đang kết nối…` then interim words while speaking; final text
-  remains after stop; no percentage, word diff, or target comparison; privacy
-  line is visible.
+- [ ] **Live transcript happy path:** Luyện → **Ghi âm** with the default
+  on-device engine shows text without a key; with a Gemini key + **Ưu tiên AI**
+  on, **Ghi âm** shows `Đang kết nối…` then interim words while speaking; final
+  text remains after stop; no percentage, word diff, or target comparison;
+  privacy line is visible.
 - [ ] **Live lifecycle:** stop immediately after start still shows buffered
   words; cancel, riff/video change, and panel close stop the socket and clear
   the transcript; the local take is still playable after a provider failure.

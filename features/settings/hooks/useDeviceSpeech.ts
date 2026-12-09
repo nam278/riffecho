@@ -19,10 +19,13 @@ import {
 } from '@/lib/device-speech';
 
 export type DeviceSpeechController = {
-  availability: DeviceSpeechAvailability;
+  /** Null until the async probe settles; never a guessed `unavailable`. */
+  availability: DeviceSpeechAvailability | null;
   /** The constructor exposes the static `install()`. */
   installSupported: boolean;
   installing: boolean;
+  /** The last explicit install click failed; the button stays available. */
+  installFailed: boolean;
   /** Resolves true when the engine reported a completed install. */
   install: () => Promise<boolean>;
 };
@@ -50,8 +53,9 @@ async function probeDeviceSpeech(): Promise<DeviceSpeechAvailability> {
 
 export function useDeviceSpeech(): DeviceSpeechController {
   const [availability, setAvailability] =
-    useState<DeviceSpeechAvailability>('unavailable');
+    useState<DeviceSpeechAvailability | null>(null);
   const [installing, setInstalling] = useState(false);
+  const [installFailed, setInstallFailed] = useState(false);
   const mountedRef = useRef(true);
   const installingRef = useRef(false);
 
@@ -86,6 +90,7 @@ export function useDeviceSpeech(): DeviceSpeechController {
 
     installingRef.current = true;
     setInstalling(true);
+    setInstallFailed(false);
     try {
       // This call is evaluated in the button's click task, so Chrome keeps
       // the user gesture. RiffEcho never downloads the pack on its own.
@@ -95,9 +100,13 @@ export function useDeviceSpeech(): DeviceSpeechController {
       const next = await probeDeviceSpeech();
       if (mountedRef.current) {
         setAvailability(next);
+        setInstallFailed(installed === false);
       }
       return installed !== false;
     } catch {
+      if (mountedRef.current) {
+        setInstallFailed(true);
+      }
       return false;
     } finally {
       installingRef.current = false;
@@ -111,6 +120,7 @@ export function useDeviceSpeech(): DeviceSpeechController {
     availability,
     installSupported: resolveDeviceSpeechSupport().install,
     installing,
+    installFailed,
     install,
   };
 }

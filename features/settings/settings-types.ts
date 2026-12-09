@@ -44,11 +44,13 @@ export type SpeakingSettings = {
   /** `Ưu tiên AI`: false = Chrome on-device, true = Google Gemini. */
   preferAi: boolean;
   setPreferAi: (enabled: boolean) => void;
-  /** On-device English pack status, probed by the Settings hook. */
-  availability: DeviceSpeechAvailability;
+  /** On-device English pack status; null until Settings' probe settles. */
+  availability: DeviceSpeechAvailability | null;
   /** The constructor exposes the static `install()`. */
   installSupported: boolean;
   installing: boolean;
+  /** The last explicit install click failed; the button stays available. */
+  installFailed: boolean;
   /** Download the English pack; must be called from the click. */
   install: () => void;
   geminiKeyConfigured: boolean;

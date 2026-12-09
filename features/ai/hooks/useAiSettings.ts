@@ -15,7 +15,6 @@ import {
   DEFAULT_AI_MODEL_ID,
   DEFAULT_AI_PROVIDER_ID,
   DEFAULT_GEMINI_TTS_VOICE,
-  GEMINI_PROVIDER,
   GEMINI_TTS_MODEL_ID,
   getAiProvider,
   getUsage,
@@ -31,10 +30,6 @@ import {
   type AiProvider,
   type AiUsageSnapshot,
 } from '@/lib/ai';
-import {
-  LIVE_TRANSCRIBE_MODEL_ID,
-  resolveLiveTranscriptionModel,
-} from '@/lib/live-transcribe';
 import type { ManualEndpointSaveError } from '../copy';
 import { getRiffStorage, type Settings } from '@/lib/storage';
 
@@ -68,12 +63,6 @@ export type AiSettingsController = {
   ttsVoice: string;
   /** v1.30: native TTS model id, resolved to Flash-Lite when unknown. */
   ttsModel: string;
-  /** v1.30: live model, resolved to the documented default when stale. */
-  liveModelId: string;
-  /** v1.33: true opts into Gemini Live; false uses Chrome on-device. */
-  preferAi: boolean;
-  /** True when the Gemini key exists for the opt-in live engine. */
-  liveKeyConfigured: boolean;
   keyConfigured: boolean;
   keyReadFailed: boolean;
   models: AiModel[];
@@ -90,8 +79,6 @@ export type AiSettingsController = {
   setTtsEnabled: (enabled: boolean) => void;
   chooseTtsVoice: (voice: string) => void;
   chooseTtsModel: (modelId: string) => void;
-  chooseLiveModel: (modelId: string) => void;
-  setPreferAi: (enabled: boolean) => void;
   refreshModels: () => void;
   saveKey: (key: string) => Promise<void>;
   deleteKey: () => Promise<void>;
@@ -120,10 +107,10 @@ type KeyPresence = KeyPresenceState & {
 };
 
 /**
- * Read one provider's key presence. `enabled` is false before settings load
- * and for an unsupported live provider; the last known value is kept while
- * disabled. A failed read is never presented as a configured key, so the UI
- * cannot claim a key exists when storage could not be read.
+ * Read one provider's key presence. `enabled` is false before settings load;
+ * the last known value is kept while disabled. A failed read is never
+ * presented as a configured key, so the UI cannot claim a key exists when
+ * storage could not be read.
  */
 function useAiKeyPresence(
   providerId: string,
@@ -173,9 +160,6 @@ export function useAiSettings(): AiSettingsController {
   const [ttsEnabled, setTtsEnabledState] = useState(false);
   const [ttsVoice, setTtsVoice] = useState<string>(DEFAULT_GEMINI_TTS_VOICE);
   const [ttsModel, setTtsModel] = useState<string>(GEMINI_TTS_MODEL_ID);
-  const [liveModelId, setLiveModelId] =
-    useState<string>(LIVE_TRANSCRIBE_MODEL_ID);
-  const [preferAi, setPreferAiState] = useState(false);
   const [manualBaseUrl, setManualBaseUrl] = useState('');
   const [manualSaveBusy, setManualSaveBusy] = useState(false);
   const [manualSaveError, setManualSaveError] =
@@ -201,12 +185,6 @@ export function useAiSettings(): AiSettingsController {
   );
   const isManual = provider.id === MANUAL_AI_PROVIDER.id;
   const keyPresence = useAiKeyPresence(provider.id, settingsLoaded);
-  // v1.33: the live engine is the Gemini preset whenever `preferAi` is on,
-  // regardless of the main chat provider or the legacy `aiLiveProvider` pin.
-  const liveKeyPresence = useAiKeyPresence(
-    GEMINI_PROVIDER.id,
-    settingsLoaded,
-  );
 
   useEffect(() => {
     let cancelled = false;
@@ -228,10 +206,6 @@ export function useAiSettings(): AiSettingsController {
           setTtsEnabledState(index.settings.aiTtsEnabled);
           setTtsVoice(resolveGeminiTtsVoice(index.settings.aiTtsVoice));
           setTtsModel(resolveGeminiTtsModel(index.settings.aiTtsModel));
-          setLiveModelId(
-            resolveLiveTranscriptionModel(index.settings.aiLiveModel),
-          );
-          setPreferAiState(index.settings.aiLivePreferAi);
           setManualBaseUrl(index.settings.aiManualBaseUrl);
         }
       } catch {
@@ -452,19 +426,6 @@ export function useAiSettings(): AiSettingsController {
     persist({ aiTtsModel: next });
   }, []);
 
-  const chooseLiveModel = useCallback((nextModelId: string) => {
-    pickedRef.current = true;
-    const next = resolveLiveTranscriptionModel(nextModelId);
-    setLiveModelId(next);
-    persist({ aiLiveModel: next });
-  }, []);
-
-  const setPreferAi = useCallback((enabled: boolean) => {
-    pickedRef.current = true;
-    setPreferAiState(enabled);
-    persist({ aiLivePreferAi: enabled });
-  }, []);
-
   const saveManualBaseUrl = useCallback(
     async (raw: string): Promise<ManualEndpointSaveResult> => {
       const normalized = normalizeManualBaseUrl(raw);
@@ -527,26 +488,20 @@ export function useAiSettings(): AiSettingsController {
       }
       await getRiffStorage().setAiKey(provider.id, value);
       keyPresence.update({ configured: true, readFailed: false });
-      if (provider.id === GEMINI_PROVIDER.id) {
-        liveKeyPresence.update({ configured: true, readFailed: false });
-      }
       setUsage(null);
       setUsageStatus('idle');
       setUsageError(null);
     },
-    [keyPresence.update, liveKeyPresence.update, provider.id],
+    [keyPresence.update, provider.id],
   );
 
   const deleteKey = useCallback(async () => {
     await getRiffStorage().setAiKey(provider.id, null);
     keyPresence.update({ configured: false, readFailed: false });
-    if (provider.id === GEMINI_PROVIDER.id) {
-      liveKeyPresence.update({ configured: false, readFailed: false });
-    }
     setUsage(null);
     setUsageStatus('idle');
     setUsageError(null);
-  }, [keyPresence.update, liveKeyPresence.update, provider.id]);
+  }, [keyPresence.update, provider.id]);
 
   const selectedModel = useMemo(() => {
     if (modelId.trim().length === 0) {
@@ -578,9 +533,6 @@ export function useAiSettings(): AiSettingsController {
     ttsEnabled,
     ttsVoice,
     ttsModel,
-    liveModelId,
-    preferAi,
-    liveKeyConfigured: liveKeyPresence.configured,
     keyConfigured: keyPresence.configured,
     keyReadFailed: keyPresence.readFailed,
     models,
@@ -597,8 +549,6 @@ export function useAiSettings(): AiSettingsController {
     setTtsEnabled,
     chooseTtsVoice,
     chooseTtsModel,
-    chooseLiveModel,
-    setPreferAi,
     refreshModels,
     saveKey,
     deleteKey,

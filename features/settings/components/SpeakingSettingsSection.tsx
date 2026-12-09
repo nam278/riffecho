@@ -41,6 +41,7 @@ export function SpeakingSettingsSection({
     availability: speaking.availability,
     installing: speaking.installing,
     installSupported: speaking.installSupported,
+    installFailed: speaking.installFailed,
     geminiKeyConfigured: speaking.geminiKeyConfigured,
     geminiKeyReadFailed: speaking.geminiKeyReadFailed,
   });
@@ -69,6 +70,14 @@ export function SpeakingSettingsSection({
         <p className="text-[10px] leading-snug font-bold text-muted-foreground">
           {view.device.hint}
         </p>
+        {view.device.installError !== null ? (
+          <p
+            className="text-[10px] leading-snug font-bold text-destructive"
+            role="alert"
+          >
+            {view.device.installError}
+          </p>
+        ) : null}
         {view.device.showInstall ? (
           <Button
             className="h-8 w-full text-[10px] font-black tracking-[0.08em] uppercase"

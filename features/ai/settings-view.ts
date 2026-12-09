@@ -121,23 +121,27 @@ export type LiveTranscriptEngine = 'device' | 'gemini';
 export type SpeakingSettingsInput = {
   /** `Ưu tiên AI`: false = Chrome on-device, true = Google Gemini. */
   preferAi: boolean;
-  /** Pack status probed by Settings itself, independent of the drill. */
-  availability: DeviceSpeechAvailability;
+  /** Pack status probed by Settings itself; null until the probe settles. */
+  availability: DeviceSpeechAvailability | null;
   /** True while a pack install is in flight. */
   installing: boolean;
   /** The constructor exposes the static `install()`. */
   installSupported: boolean;
+  /** The last explicit install click reported a failure. */
+  installFailed: boolean;
   geminiKeyConfigured: boolean;
   geminiKeyReadFailed: boolean;
 };
 
 export type SpeakingDeviceView = {
-  status: DeviceSpeechAvailability;
+  status: DeviceSpeechAvailability | null;
   label: string;
   hint: string;
   /** Only a real download state offers the explicit install click. */
   showInstall: boolean;
   installDisabled: boolean;
+  /** Short failure line from the last install click; button stays available. */
+  installError: string | null;
 };
 
 export type SpeakingGeminiView = {
@@ -156,6 +160,15 @@ export type SpeakingSettingsView = {
   gemini: SpeakingGeminiView;
   /** The live model only matters while Gemini is the engine. */
   showLiveModel: boolean;
+};
+
+/**
+ * The probe is async, so the tab starts with unknown pack state instead of
+ * flashing the `unavailable` badge and an install button on a ready machine.
+ */
+const DEVICE_CHECKING_COPY = {
+  label: 'Đang kiểm tra gói tiếng Anh…',
+  hint: 'Đang hỏi Chrome trạng thái gói tiếng Anh trên máy.',
 };
 
 const DEVICE_STATUS_COPY: Record<
@@ -192,11 +205,16 @@ const DEVICE_STATUS_COPY: Record<
 export function speakingSettingsView(
   input: SpeakingSettingsInput,
 ): SpeakingSettingsView {
-  const status = DEVICE_STATUS_COPY[input.availability];
+  const availability = input.availability;
+  const checking = availability === null;
+  const status =
+    availability === null
+      ? DEVICE_CHECKING_COPY
+      : DEVICE_STATUS_COPY[availability];
   const showInstall =
     input.installSupported &&
-    (input.availability === 'downloadable' ||
-      input.availability === 'unavailable');
+    !checking &&
+    (availability === 'downloadable' || availability === 'unavailable');
 
   const gemini = input.geminiKeyReadFailed
     ? {
@@ -215,7 +233,7 @@ export function speakingSettingsView(
       : {
           keyConfigured: false,
           keyReadFailed: false,
-          hint: 'Chưa có key Google Gemini; thêm key trong tab AI để bật Ưu tiên AI.',
+          hint: 'Chưa có key Google Gemini; chọn Google Gemini ở tab AI rồi thêm key để bật Ưu tiên AI.',
           showKeyAction: true,
         };
 
@@ -228,7 +246,13 @@ export function speakingSettingsView(
       label: status.label,
       hint: status.hint,
       showInstall,
-      installDisabled: input.installing,
+      installDisabled: input.installing || checking,
+      installError:
+        input.installFailed &&
+        !checking &&
+        input.availability !== 'available'
+          ? 'Không tải được gói tiếng Anh; thử lại sau.'
+          : null,
     },
     gemini,
     showLiveModel: input.preferAi,
