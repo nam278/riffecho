@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  ABA_GAP_MS,
   AUTO_STOP_MAX_MS,
   AUTO_STOP_MIN_MS,
   MAX_TAKES,
@@ -13,7 +12,6 @@ import {
   classifyMicError,
   classifyMicFailure,
   collectRecorderChunk,
-  compareTakeDuration,
   createRecorderState,
   micPermissionFromState,
   pickRecorderMime,
@@ -21,7 +19,6 @@ import {
   recorderErrorMessage,
   recorderReduce,
   recordedDurationMs,
-  runAbaSequence,
   siteSettingsUrl,
   stopRecorder,
   type RecorderEvent,
@@ -76,8 +73,7 @@ describe('recorder constants', () => {
     expect(RECORDER_AUDIO_BITS_PER_SECOND).toBe(128_000);
     expect(AUTO_STOP_MIN_MS).toBe(6000);
     expect(AUTO_STOP_MAX_MS).toBe(15_000);
-    expect(ABA_GAP_MS).toBe(400);
-    expect(MAX_TAKES).toBe(2);
+    expect(MAX_TAKES).toBe(1);
   });
 });
 
@@ -114,24 +110,6 @@ describe('recordedDurationMs', () => {
     expect(recordedDurationMs(1000, 2500)).toBe(1500);
     expect(recordedDurationMs(2000, 1000)).toBe(0);
     expect(recordedDurationMs(Number.NaN, 1000)).toBe(0);
-  });
-});
-
-describe('compareTakeDuration', () => {
-  it('reports longer, shorter and close takes with Vietnamese decimals', () => {
-    expect(compareTakeDuration(6400, 5000)).toEqual({
-      direction: 'longer',
-      deltaMs: 1400,
-      text: 'Bạn nói dài hơn 1,4 giây.',
-    });
-    expect(compareTakeDuration(4200, 5000)).toEqual({
-      direction: 'shorter',
-      deltaMs: 800,
-      text: 'Bạn nói ngắn hơn 0,8 giây.',
-    });
-    expect(compareTakeDuration(5200, 5000).direction).toBe('close');
-    expect(compareTakeDuration(5200, 5000).text).toContain('gần bằng');
-    expect(compareTakeDuration(Number.NaN, 5000).direction).toBe('close');
   });
 });
 
@@ -323,96 +301,6 @@ describe('audioSettingsWarning', () => {
   });
 });
 
-describe('runAbaSequence', () => {
-  it('plays original -> take -> original with gaps', async () => {
-    const events: string[] = [];
-    const result = await runAbaSequence({
-      playOriginal: async (pass) => {
-        events.push(`original-${pass}`);
-        return true;
-      },
-      playTake: async () => {
-        events.push('take');
-        return true;
-      },
-      wait: async (ms) => {
-        events.push(`wait-${ms}`);
-      },
-      onStage: (stage) => events.push(`stage-${stage}`),
-      onError: (message) => events.push(`error-${message}`),
-      cancelled: () => false,
-    });
-
-    expect(result).toBe(true);
-    expect(events).toEqual([
-      'stage-original',
-      'original-1',
-      `wait-${ABA_GAP_MS}`,
-      'stage-take',
-      'take',
-      `wait-${ABA_GAP_MS}`,
-      'stage-original',
-      'original-2',
-    ]);
-  });
-
-  it('stops after a failed original and reports one error', async () => {
-    const errors: string[] = [];
-    const result = await runAbaSequence({
-      playOriginal: async () => false,
-      playTake: async () => {
-        throw new Error('a failed original must not reach the take');
-      },
-      wait: async () => {},
-      onStage: () => {},
-      onError: (message) => errors.push(message),
-      cancelled: () => false,
-    });
-
-    expect(result).toBe(false);
-    expect(errors).toEqual(['Bản gốc chưa phát xong — thử lại.']);
-  });
-
-  it('reports a failed take with the guided card labels', async () => {
-    const errors: string[] = [];
-    const result = await runAbaSequence({
-      playOriginal: async () => true,
-      playTake: async () => false,
-      wait: async () => {},
-      onStage: () => {},
-      onError: (message) => errors.push(message),
-      cancelled: () => false,
-    });
-
-    expect(result).toBe(false);
-    expect(errors).toEqual([
-      'Không phát được bản của bạn — bấm Nghe lần lượt để thử lại.',
-    ]);
-  });
-
-  it('does not play a take when the pair was cancelled during the gap', async () => {
-    let cancelled = false;
-    const events: string[] = [];
-    const result = await runAbaSequence({
-      playOriginal: async () => true,
-      playTake: async () => {
-        events.push('take');
-        return true;
-      },
-      wait: async () => {
-        cancelled = true;
-      },
-      onStage: (stage) => events.push(stage),
-      onError: () => events.push('error'),
-      cancelled: () => cancelled,
-    });
-
-    expect(result).toBe(false);
-    expect(events).not.toContain('take');
-    expect(events).not.toContain('error');
-  });
-});
-
 describe('recorderReduce', () => {
   it('runs permission -> pause -> arming -> recording -> saving', () => {
     let state = createRecorderState();
@@ -504,7 +392,7 @@ describe('recorderReduce', () => {
     expect(recorderErrorMessage('start-failed')).toContain('khởi động');
   });
 
-  it('uses the guided card labels instead of the removed drill controls', () => {
+  it('uses the one-sentence card labels instead of the removed drill controls', () => {
     const copy = (
       [
         'mic-denied',
@@ -518,8 +406,8 @@ describe('recorderReduce', () => {
       .map(recorderErrorMessage)
       .join(' ');
 
-    expect(copy).not.toMatch(/Ghi âm|Phát riff|Nghe cặp/);
-    expect(copy).toContain('Nói lại');
+    expect(copy).not.toMatch(/Ghi âm bản|Phát riff|Nghe cặp|Nói lại/);
+    expect(copy).toContain('Ghi âm');
     expect(copy).toContain('Nghe mẫu');
   });
 });

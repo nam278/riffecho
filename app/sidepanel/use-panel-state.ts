@@ -32,7 +32,6 @@ import { useAiTranslationCachePersistence } from '@/features/translation/hooks/u
 import { useRiffTranslation } from '@/features/translation/hooks/useRiffTranslation';
 import { useSegmentTranslations } from '@/features/translation/hooks/useSegmentTranslations';
 import { useTranslationPreference } from '@/features/translation/hooks/useTranslationPreference';
-import { cueForText } from '@/lib/cues';
 import { PRACTICE_MODE_CAPABILITIES, playingSegmentId } from '@/lib/modes';
 import { previousSegmentText } from '@/lib/translation';
 
@@ -340,10 +339,6 @@ export function usePanelState() {
     ai: aiConfig,
   });
   const riffDurationMs = range ? range.endMs - range.startMs : 0;
-  const cue = useMemo(
-    () => (activeSegment ? cueForText(activeSegment.text) : null),
-    [activeSegment],
-  );
   const nextRiffId = nextSegmentId(view.segments, view.activeSegmentId);
 
   return {
@@ -397,7 +392,6 @@ export function usePanelState() {
     translation,
     segmentTranslations,
     riffDurationMs,
-    cue,
     nextRiffId,
     handleVisibleChange,
     clearAiCache,

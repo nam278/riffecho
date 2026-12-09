@@ -38,11 +38,11 @@ export function usePanelController(options: { inPageFrame: boolean }) {
     view,
   } = state;
   const {
-    aba,
     clearLiveTranscript,
     drill: drillState,
     handleSelectRiff,
     recorder,
+    takePlayback,
   } = drill;
 
   const handleModeChange = (next: PracticeMode) => {
@@ -60,8 +60,8 @@ export function usePanelController(options: { inPageFrame: boolean }) {
       void session.stopRiff();
     }
     // A mode switch is a context change: drop any armed/recording take, stop
-    // A/B/A audio and reset the drill, but never seek the video.
-    aba.cancel();
+    // take audio and reset the drill, but never seek the video.
+    takePlayback.cancel();
     clearLiveTranscript();
     recorder.reset();
     drillState.cancel();
@@ -111,17 +111,17 @@ export function usePanelController(options: { inPageFrame: boolean }) {
         toast.info('Đang thu — dừng bản ghi trước khi tua.');
         return;
       }
-      aba.cancel();
+      takePlayback.cancel();
       void session.seekToSegment(segmentId);
     },
     [
-      aba.cancel,
       dictation.select,
       handleSelectRiff,
       modeCapabilities.dictation,
       modeCapabilities.drill,
       recorder.active,
       session.seekToSegment,
+      takePlayback.cancel,
     ],
   );
 

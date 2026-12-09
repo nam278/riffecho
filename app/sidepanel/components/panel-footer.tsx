@@ -11,7 +11,6 @@ type PanelFooterProps = {
 
 export function PanelFooter({ panel }: PanelFooterProps) {
   const {
-    aba,
     activeSegment,
     activeTake,
     canRecord,
@@ -19,16 +18,13 @@ export function PanelFooter({ panel }: PanelFooterProps) {
     dictation,
     dictationGame,
     disabledReason,
-    drill,
     handleNext,
     handleOpenManual,
     handlePlay,
     handlePlayTake,
-    handleRate,
     handleRecord,
     handleRetry,
-    handleSelectTake,
-    handleTake2,
+    handleSkip,
     liveTranscript,
     manualDisabled,
     modeCapabilities,
@@ -36,10 +32,10 @@ export function PanelFooter({ panel }: PanelFooterProps) {
     onRecordInSidePanel,
     openScriptureLibrary,
     range,
-    ratingDisabled,
     recorder,
     session,
     setJourneyOpen,
+    takePlayback,
     translation,
     view,
   } = panel;
@@ -126,12 +122,9 @@ export function PanelFooter({ panel }: PanelFooterProps) {
   return (
     <GuidedDrillCard
       activeIndex={activeIndex}
-      activeTakeId={activeTake?.id ?? null}
       canRecord={canRecord}
       controlsDisabled={controlsDisabled}
-      cue={segmentRange ? panel.cue : null}
       disabledReason={disabledReason}
-      drillPhase={drill.state.phase}
       live={liveTranscript}
       loopPhase={view.loopPhase}
       manualDisabled={manualDisabled}
@@ -141,28 +134,21 @@ export function PanelFooter({ panel }: PanelFooterProps) {
       onOpenMicSettings={recorder.openSettings}
       onRecordInSidePanel={onRecordInSidePanel}
       onPlay={handlePlay}
-      onPlaySequence={() => {
-        if (!controlsDisabled) {
-          void aba.playSequence();
-        }
-      }}
       onPlayTake={handlePlayTake}
-      onRate={handleRate}
       onRateChange={session.setRate}
       onRateCommit={session.commitRate}
       onRecord={handleRecord}
       onRetry={handleRetry}
-      onSelectTake={handleSelectTake}
+      onSkip={handleSkip}
       onStop={() => {
-        aba.cancel();
+        takePlayback.cancel();
         void session.stopRiff();
       }}
       onStopRecord={recorder.stop}
-      onTake2={handleTake2}
       playback={{
-        stage: aba.stage,
-        running: aba.running,
-        error: aba.error,
+        stage: takePlayback.stage,
+        running: takePlayback.running,
+        error: takePlayback.error,
       }}
       range={
         range
@@ -174,8 +160,6 @@ export function PanelFooter({ panel }: PanelFooterProps) {
           : null
       }
       rate={view.rate}
-      rating={drill.state.rating}
-      ratingDisabled={ratingDisabled}
       recorder={{
         stage: recorder.stage,
         elapsedMs: recorder.elapsedMs,
@@ -184,13 +168,11 @@ export function PanelFooter({ panel }: PanelFooterProps) {
         micBlocked: recorder.micBlocked,
         audioWarning: recorder.audioWarning,
       }}
-      reviewed={drill.state.reviewed}
       sentenceText={segmentRange ? (activeSegment?.text ?? null) : null}
       sentenceTranslation={
         segmentRange ? (translation.translation ?? null) : null
       }
-      takeNumber={drill.state.take}
-      takes={recorder.takes}
+      take={activeTake}
       total={view.segments?.length ?? 0}
     />
   );

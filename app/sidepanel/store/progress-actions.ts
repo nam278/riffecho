@@ -1,10 +1,11 @@
 /**
- * Persisted progress actions: load readiness, active riff and rating counts.
+ * Persisted progress actions: load readiness, active riff, take attempts and
+ * the manual A/B range.
  */
 
 import type { StoreApi } from 'zustand';
 
-import { nextRiffState } from '../rules';
+import { nextAttemptState } from '../rules';
 import { pickActiveSegmentId } from './initial';
 import type { RiffActions, RiffStore } from './types';
 
@@ -13,7 +14,7 @@ type Get = StoreApi<RiffStore>['getState'];
 
 type ProgressActions = Pick<
   RiffActions,
-  'setProgress' | 'progressFailed' | 'recordRiffStatus'
+  'setProgress' | 'progressFailed' | 'recordTakeAttempt'
 >;
 
 export function createProgressActions(set: Set, get: Get): ProgressActions {
@@ -39,16 +40,16 @@ export function createProgressActions(set: Set, get: Get): ProgressActions {
     },
 
     /**
-     * The rating UI calls this after the A/B/A review, once per Đạt/Chưa.
+     * The recorder calls this once per saved take. It only bumps `attempts`;
+     * the legacy `good`/`again` status and `goodCount` are left untouched.
      */
-    recordRiffStatus(segmentId, status) {
+    recordTakeAttempt(segmentId) {
       const state = get();
       if (!segmentId) {
         return;
       }
-      const next = nextRiffState(
+      const next = nextAttemptState(
         state.progress.riffState[segmentId],
-        status,
         Date.now(),
       );
       set({

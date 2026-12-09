@@ -3,7 +3,6 @@
  * Chrome imports.
  */
 
-import type { DrillPhase } from '@/lib/drill';
 import type { Segment } from '@/lib/messages';
 import type { VideoRecord } from '@/lib/storage';
 
@@ -44,40 +43,24 @@ export function nextSegmentId(
 }
 
 /**
- * The transport record CTA and its handler share this decision. A/B/A owns
- * playback while it runs: a take started then would keep the pair's `<audio>`
- * in the microphone and play the closing original mid-take. Take 2 remains
- * available once the pair ends, so the recovery path after a failed take is
- * unaffected.
+ * The record/retry CTA and its handler share this decision. A take can start
+ * whenever a range exists and no other audio owns the session: the recorder is
+ * idle, the one-pass sample is not playing and the mic is not blocked. The
+ * recorder itself still waits for the video pause and permission grant.
  */
 export function canStartRecording(input: {
   controlsDisabled: boolean;
   hasRange: boolean;
   recorderActive: boolean;
-  abaRunning: boolean;
+  samplePlaying: boolean;
   micBlocked: boolean;
-  drillPhase: DrillPhase;
-  recordingStarted: boolean;
-  resumePhase: DrillPhase | null;
 }): boolean {
-  if (
-    input.controlsDisabled ||
-    !input.hasRange ||
-    input.recorderActive ||
-    input.abaRunning
-  ) {
-    return false;
-  }
-  if (input.drillPhase === 'recording') {
-    return !input.recordingStarted;
-  }
-  if (input.drillPhase === 'take2') {
-    return true;
-  }
   return (
-    input.drillPhase === 'error' &&
-    !input.micBlocked &&
-    (input.resumePhase === 'recording' || input.resumePhase === 'take2')
+    !input.controlsDisabled &&
+    input.hasRange &&
+    !input.recorderActive &&
+    !input.samplePlaying &&
+    !input.micBlocked
   );
 }
 

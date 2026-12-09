@@ -15,7 +15,6 @@ import type {
 import type {
   LoopMark,
   Progress,
-  RiffStatus,
   VideoRecord,
 } from '@/lib/storage';
 
@@ -88,8 +87,8 @@ export type RiffActions = {
   removeLoopMark: (markId: string) => void;
   setProgress: (progress: Progress) => void;
   progressFailed: () => void;
-  /** Rated after the A/B/A review; attempts/goodCount live in `Progress`. */
-  recordRiffStatus: (segmentId: string, status: RiffStatus) => void;
+  /** One saved take = one attempt; legacy status/goodCount stay untouched. */
+  recordTakeAttempt: (segmentId: string) => void;
 };
 
 export type RiffStore = RiffData & RiffActions;

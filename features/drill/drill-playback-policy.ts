@@ -1,31 +1,30 @@
 /**
- * Pure policy for drill playback, riff transitions and take selection.
+ * Pure policy for drill playback, riff transitions and take playback.
  *
  * Kept out of the React hook so the single-speaker and no-auto-play rules can
- * be tested without a DOM/media harness.
+ * be tested without a DOM/media harness. v1.33 removed A/B/A: the learner's
+ * take is the only drill-owned playback besides the video sample.
  */
 
 import type { DrillPhase } from '../../lib/drill';
 import type { LoopPhase } from '../../lib/loop';
-
-export type DrillPlaybackKind = 'take' | 'sequence';
-export type DrillPlaybackOwner = 'idle' | DrillPlaybackKind;
+import type { TakePlaybackStage } from '../../lib/recorder';
 
 /**
  * Hiding the side panel must silence everything the drill owns. The sample
- * loop reports through `view.loopPhase`; take-only and A/B/A playback live
- * inside `useDrillPlayback`. Xem keeps its continuous video because the panel
- * has no drill capability there.
+ * loop reports through `view.loopPhase`; take playback lives inside
+ * `useDrillPlayback`. Xem keeps its continuous video because the panel has no
+ * drill capability there.
  */
 export function hideStopAction(input: {
   drill: boolean;
-  abaRunning: boolean;
+  takeRunning: boolean;
   loopPhase: LoopPhase;
 }): 'stop' | 'ignore' {
   if (!input.drill) {
     return 'ignore';
   }
-  return input.abaRunning ||
+  return input.takeRunning ||
     input.loopPhase === 'playing' ||
     input.loopPhase === 'gap'
     ? 'stop'
@@ -33,58 +32,42 @@ export function hideStopAction(input: {
 }
 
 /**
- * Both explicit commands own the speaker while they run. The same command is
- * ignored (never restarted under the learner); a different command preempts
- * the current one instead of silently doing nothing.
+ * The take button owns the speaker while it runs; pressing it again is ignored
+ * rather than restarting the take under the learner. The sample is stopped by
+ * the caller before a take starts.
  */
 export function playbackDecision(
-  owner: DrillPlaybackOwner,
-  requested: DrillPlaybackKind,
-): 'start' | 'preempt' | 'ignore' {
-  if (owner === 'idle') {
-    return 'start';
-  }
-  return owner === requested ? 'ignore' : 'preempt';
+  owner: TakePlaybackStage,
+): 'start' | 'ignore' {
+  return owner === 'idle' ? 'start' : 'ignore';
 }
 
 /**
- * `Nghe mẫu` must arm the machine before playing when the drill is not
- * already in a played/running phase. Retry/next leave the machine on
- * `listening` (silent), so without this reset their sample would finish
- * without ever reaching `record`.
+ * `Nghe mẫu` must select the active range before playing when the drill has
+ * no riff yet (idle/next). Every other phase still has its riff selected, so
+ * the sample can play without resetting the machine or dropping the take.
  */
-export function sampleStartAction(phase: DrillPhase): 'reset' | 'play' {
+export function sampleStartAction(phase: DrillPhase): 'select' | 'play' {
   switch (phase) {
     case 'idle':
     case 'next':
+      return 'select';
     case 'listening':
-    case 'rated':
-    case 'error':
-      return 'reset';
-    case 'loop':
     case 'recording':
     case 'reviewing':
-    case 'take2':
+    case 'error':
       return 'play';
   }
 }
 
-export type RiffTransition = 'select' | 'retry' | 'next';
+export type RiffTransition = 'select' | 'next';
 
 /**
- * Clicking a sentence is an explicit "hear this" gesture. Retry and next only
+ * Clicking a sentence is an explicit "hear this" gesture. Câu tiếp/Bỏ qua only
  * choose the riff; the learner starts the sample with Nghe mẫu.
  */
 export function transitionPlayback(
   transition: RiffTransition,
 ): 'play' | 'focus' {
   return transition === 'select' ? 'play' : 'focus';
-}
-
-/** Re-selecting the active take must not reset its heard gate. */
-export function takeSelectionDecision(
-  currentId: number | null,
-  nextId: number,
-): 'select' | 'ignore' {
-  return currentId === nextId ? 'ignore' : 'select';
 }
