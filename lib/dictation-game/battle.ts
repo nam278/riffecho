@@ -11,13 +11,9 @@
  * correct words.
  */
 
-import {
-  bossForTribulation,
-  minionForTribulation,
-  type DictationGameFoe,
-} from './journey';
+import { foeForTribulation, type DictationGameFoe } from './journey';
 
-export type DictationGameTurn = 'player' | 'boss' | 'draw';
+export type DictationGameTurn = 'player' | 'foe' | 'draw';
 
 export const DICTATION_GAME_TURN_THRESHOLD = 0.5;
 
@@ -51,19 +47,9 @@ export function dictationGameTurnForAccuracy(
     return 'player';
   }
   if (accuracy < DICTATION_GAME_TURN_THRESHOLD) {
-    return 'boss';
+    return 'foe';
   }
   return 'draw';
-}
-
-export function dictationGameFoeForTribulation(
-  tribulation: number,
-): DictationGameFoe {
-  const boss = bossForTribulation(tribulation);
-  if (boss !== null) {
-    return { kind: 'boss', ...boss };
-  }
-  return { kind: 'minion', ...minionForTribulation(tribulation) };
 }
 
 /** The ship-ready Tây Du Ký adapter; the default for every check. */
@@ -71,7 +57,7 @@ export const DICTATION_GAME_DEFAULT_BATTLE_ADAPTER: DictationGameBattleAdapter =
   {
     id: 'tay-du-ky',
     resolveBattle: ({ tribulation, accuracy }) => ({
-      foe: dictationGameFoeForTribulation(tribulation),
+      foe: foeForTribulation(tribulation),
       turn: dictationGameTurnForAccuracy(accuracy),
     }),
   };

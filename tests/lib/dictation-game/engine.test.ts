@@ -282,7 +282,7 @@ describe('dictation game journey and battle', () => {
     expect(reward.battle?.defeated).toBe(false);
   });
 
-  it('turns by accuracy: player above 50%, boss below, draw at 50%', () => {
+  it('turns by accuracy: player above 50%, foe below, draw at 50%', () => {
     const turnAt = (correct: number) =>
       applyDictationGameCheck(
         profile({ journey: journeyAt(0) }),
@@ -291,7 +291,7 @@ describe('dictation game journey and battle', () => {
 
     expect(turnAt(3)).toBe('player');
     expect(turnAt(2)).toBe('draw');
-    expect(turnAt(1)).toBe('boss');
+    expect(turnAt(1)).toBe('foe');
     expect(dictationGameTurnForAccuracy(0.5)).toBe('draw');
     expect(DICTATION_GAME_TURN_THRESHOLD).toBe(0.5);
   });
@@ -425,5 +425,12 @@ describe('dictation game prestige and reset', () => {
     expect(next).toEqual(createDefaultDictationGameProfile(NOW + 9));
     expect(next.journey.scriptures).toEqual([]);
     expect(next.journey.ngos).toEqual([]);
+  });
+
+  it('stamps the default clock when no time is injected', () => {
+    const before = Date.now();
+    const next = resetDictationGameProfile();
+
+    expect(next.updatedAt).toBeGreaterThanOrEqual(before);
   });
 });

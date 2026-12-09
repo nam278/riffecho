@@ -203,21 +203,36 @@ describe('dictation game journey mapping', () => {
     ).toBe(DICTATION_GAME_MINIONS[0]!.id);
   });
 
-  it('unlocks companions after their chapter', () => {
+  it('unlocks companions on the boss tribulation that clears their chapter', () => {
     expect(companionsUnlockedAt(0).map((entry) => entry.name)).toEqual([
+      'Đường Tăng',
+    ]);
+    expect(companionsUnlockedAt(17).map((entry) => entry.name)).toEqual([
       'Đường Tăng',
     ]);
     expect(companionsUnlockedAt(18).map((entry) => entry.name)).toEqual([
       'Đường Tăng',
+      'Bạch Long Mã',
     ]);
     expect(companionsUnlockedAt(19).map((entry) => entry.name)).toEqual([
       'Đường Tăng',
       'Bạch Long Mã',
     ]);
+    expect(companionsUnlockedAt(27).map((entry) => entry.name)).toEqual([
+      'Đường Tăng',
+      'Bạch Long Mã',
+      'Trư Bát Giới',
+    ]);
     expect(companionsUnlockedAt(28).map((entry) => entry.name)).toEqual([
       'Đường Tăng',
       'Bạch Long Mã',
       'Trư Bát Giới',
+    ]);
+    expect(companionsUnlockedAt(36).map((entry) => entry.name)).toEqual([
+      'Đường Tăng',
+      'Bạch Long Mã',
+      'Trư Bát Giới',
+      'Sa Tăng',
     ]);
     expect(companionsUnlockedAt(81).map((entry) => entry.name)).toEqual([
       'Đường Tăng',

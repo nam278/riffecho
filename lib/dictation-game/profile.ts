@@ -134,7 +134,7 @@ export type DictationGameXpChange = {
 
 /** A fresh profile: level 1, no streak, journey at 0, empty collections. */
 export function createDefaultDictationGameProfile(
-  now = 0,
+  now = Date.now(),
 ): DictationGameProfile {
   return {
     version: DICTATION_GAME_PROFILE_VERSION,
@@ -351,7 +351,7 @@ export function applyDictationGameCheck(
  */
 export function prestigeDictationGameProfile(
   profile: DictationGameProfile,
-  now = 0,
+  now = Date.now(),
 ): DictationGameProfile {
   return {
     ...profile,
@@ -369,7 +369,7 @@ export function prestigeDictationGameProfile(
  * video progress live elsewhere and are untouched.
  */
 export function resetDictationGameProfile(
-  now = 0,
+  now = Date.now(),
 ): DictationGameProfile {
   return createDefaultDictationGameProfile(now);
 }

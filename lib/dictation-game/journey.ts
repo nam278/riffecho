@@ -114,17 +114,21 @@ export function foeForTribulation(
 
 /**
  * Companions unlocked at a tribulation: Đường Tăng from the start, the others
- * once the chapter named in `joinsAfterChapter` is cleared (so Bạch Long Mã
- * appears from tribulation 19, after chapter 2).
+ * once the chapter named in `joinsAfterChapter` is cleared. Clearing the boss
+ * at tribulation 18 unlocks Bạch Long Mã immediately (not from 19); the same
+ * holds for the later companions on their boss tribulations.
  */
 export function companionsUnlockedAt(
   tribulation: number,
 ): readonly DictationGameCompanion[] {
   const chapter = chapterNumberForTribulation(tribulation);
+  const chapterCleared =
+    tribulationInChapter(tribulation) === DICTATION_GAME_TRIBULATIONS_PER_CHAPTER;
   return DICTATION_GAME_COMPANIONS.filter(
     (companion) =>
       companion.joinsAfterChapter === 0 ||
-      companion.joinsAfterChapter < chapter,
+      companion.joinsAfterChapter < chapter ||
+      (companion.joinsAfterChapter === chapter && chapterCleared),
   );
 }
 
