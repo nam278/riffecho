@@ -8,6 +8,7 @@
 
 import {
   DICTATION_GAME_CHAPTERS,
+  DICTATION_GAME_TRIBULATIONS_PER_CHAPTER,
   type DictationGameFinalStatus,
   type DictationGameFoe,
   type DictationGameReward,
@@ -157,6 +158,33 @@ export function dictationGameRewardLine(reward: DictationGameReward): string {
 /** Journey drawer (v1.32, issue #124). */
 export const DICTATION_GAME_JOURNEY_OPEN = 'Hành trình';
 export const DICTATION_GAME_JOURNEY_TITLE = 'Hành trình';
+export const DICTATION_GAME_JOURNEY_CHAPTER_CLEARED_LABEL =
+  'Đã qua kiếp nạn · Đã hạ boss';
+export const DICTATION_GAME_JOURNEY_CHAPTER_SURVIVED_LABEL =
+  'Đã qua kiếp nạn · Boss còn sống';
+export const DICTATION_GAME_JOURNEY_CHAPTER_UPCOMING_LABEL = 'Chưa tới';
+export const DICTATION_GAME_COMPANION_FROM_START_LABEL = 'Đi cùng từ đầu';
+
+/** "Đang ở chặng này · 5/9 kiếp nạn". */
+export function dictationGameJourneyCurrentLabel(
+  completedTribulations: number,
+): string {
+  const completed = Math.min(
+    DICTATION_GAME_TRIBULATIONS_PER_CHAPTER,
+    Math.max(0, Math.trunc(completedTribulations)),
+  );
+  return `Đang ở chặng này · ${completed}/${DICTATION_GAME_TRIBULATIONS_PER_CHAPTER} kiếp nạn`;
+}
+
+/** "Đi cùng từ đầu" for chapter 0, otherwise "Gia nhập sau chặng N". */
+export function dictationGameCompanionJoinLabel(
+  joinsAfterChapter: number,
+): string {
+  return joinsAfterChapter <= 0
+    ? DICTATION_GAME_COMPANION_FROM_START_LABEL
+    : `Gia nhập sau chặng ${joinsAfterChapter}`;
+}
+
 export const DICTATION_GAME_JOURNEY_DESCRIPTION =
   'Bản đồ 9 chặng, boss từng chặng và đồng hành. Trạng thái đọc từ hồ sơ game trên máy.';
 export const DICTATION_GAME_JOURNEY_MAP_LABEL = 'Bản đồ 9 chặng';
@@ -168,8 +196,6 @@ export const DICTATION_GAME_JOURNEY_COMPANION_JOINED = 'Đã gia nhập';
 export const DICTATION_GAME_JOURNEY_PAGE_HELD = 'Đã có trang kinh';
 export const DICTATION_GAME_JOURNEY_LIBRARY_OPEN = 'Mở Tàng Kinh Các';
 export const DICTATION_GAME_JOURNEY_CLOSE_LABEL = 'Đóng';
-export const DICTATION_GAME_JOURNEY_UNAVAILABLE =
-  'Chưa đọc được hồ sơ game trên máy.';
 
 /** Thỉnh Kinh summary and action at 81 (v1.32, issue #124). */
 export const DICTATION_GAME_PRESTIGE_TITLE = 'Thỉnh Kinh';

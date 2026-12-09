@@ -6,6 +6,8 @@ import {
   DICTATION_GAME_JOURNEY_CHAPTER_SURVIVED_LABEL,
   DICTATION_GAME_JOURNEY_CHAPTER_UPCOMING_LABEL,
   dictationGameCompanionJoinLabel,
+} from '@/features/dictation-game/copy';
+import {
   dictationGameJourneyView,
   dictationGamePrestigeView,
 } from '@/features/dictation-game/journey';

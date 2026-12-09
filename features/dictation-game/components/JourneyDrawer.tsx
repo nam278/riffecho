@@ -46,9 +46,9 @@ import { useNarrowPanel } from '@/features/ai/hooks/useNarrowPanel';
 import { cn } from '@/lib/utils';
 import type { DictationGameProfile } from '@/lib/dictation-game';
 
-import '../journey-drawer.css';
 import { dictationGamePortraitKeyForEntityId } from '../art';
 import {
+  DICTATION_GAME_COMPANION_FROM_START_LABEL,
   DICTATION_GAME_JOURNEY_CLOSE_LABEL,
   DICTATION_GAME_JOURNEY_COMPANIONS_HINT,
   DICTATION_GAME_JOURNEY_COMPANIONS_LABEL,
@@ -59,28 +59,22 @@ import {
   DICTATION_GAME_JOURNEY_PAGE_HELD,
   DICTATION_GAME_JOURNEY_STATS_LABEL,
   DICTATION_GAME_JOURNEY_TITLE,
-  DICTATION_GAME_PRESTIGE_ACTION,
-  DICTATION_GAME_PRESTIGE_DESCRIPTION,
-  DICTATION_GAME_PRESTIGE_HEADING,
-  DICTATION_GAME_PRESTIGE_TITLE,
   DICTATION_GAME_RESET_ACTION,
   DICTATION_GAME_RESET_CANCEL,
   DICTATION_GAME_RESET_CONFIRM,
   DICTATION_GAME_RESET_DESCRIPTION,
   DICTATION_GAME_RESET_TITLE,
   DICTATION_GAME_RESET_TOAST,
-  dictationGameFinalStatusLine,
   dictationGamePrestigeStartedLine,
-  dictationGamePrestigeSummaryLine,
 } from '../copy';
 import {
   dictationGameJourneyView,
   dictationGamePrestigeView,
   type DictationGameJourneyChapterView,
   type DictationGameJourneyCompanionView,
-  type DictationGamePrestigeView,
 } from '../journey';
 import { DictationGamePortrait } from './DictationGamePortrait';
+import { PrestigeCard } from './PrestigeCard';
 
 type JourneyDrawerProps = {
   open: boolean;
@@ -101,6 +95,21 @@ const STATUS_ROW_CLASS = {
     'border-primary bg-secondary/50 shadow-[2px_2px_0_var(--primary)]',
   upcoming: 'border-dashed border-foreground/30 bg-card/60',
 } as const;
+
+/**
+ * "Đi cùng từ đầu" for Đường Tăng, "Đã gia nhập" for the other unlocked
+ * companions, and the join hint while still locked.
+ */
+function companionStateLabel(
+  companion: DictationGameJourneyCompanionView,
+): string {
+  if (!companion.unlocked) {
+    return companion.joinLabel;
+  }
+  return companion.joinsAfterChapter <= 0
+    ? DICTATION_GAME_COMPANION_FROM_START_LABEL
+    : DICTATION_GAME_JOURNEY_COMPANION_JOINED;
+}
 
 export function JourneyDrawer({
   open,
@@ -168,7 +177,7 @@ export function JourneyDrawer({
           }
         />
         <Stat label="Chuỗi" value={String(view.streak)} />
-        <Stat label="Ngộ" value={`${view.ngosOpened}/81`} />
+        <Stat label="Ngộ" value={`${view.ngosOpened}/${view.totalNgos}`} />
       </section>
 
       <ol
@@ -394,10 +403,7 @@ function JourneyChapterRow({
 
       {chapter.companion !== null ? (
         <p className="text-[9px] leading-snug font-bold text-muted-foreground">
-          {chapter.companion.name} ·{' '}
-          {chapter.companion.unlocked
-            ? DICTATION_GAME_JOURNEY_COMPANION_JOINED
-            : chapter.companion.joinLabel}
+          {chapter.companion.name} · {companionStateLabel(chapter.companion)}
         </p>
       ) : null}
     </li>
@@ -443,58 +449,9 @@ function CompanionCard({
         ) : null}
       </div>
       <p className="mt-1 text-[9px] leading-snug font-bold">
-        {companion.unlocked
-          ? DICTATION_GAME_JOURNEY_COMPANION_JOINED
-          : companion.joinLabel}
+        {companionStateLabel(companion)}
       </p>
       <p className="text-[9px] leading-snug">{companion.beat}</p>
     </li>
-  );
-}
-
-function PrestigeCard({
-  prestige,
-  onPrestige,
-}: {
-  prestige: DictationGamePrestigeView;
-  onPrestige: () => void;
-}) {
-  return (
-    <section
-      aria-label={DICTATION_GAME_PRESTIGE_TITLE}
-      className="riff-prestige relative overflow-hidden rounded-md border-2 border-primary px-2 py-2"
-    >
-      <span aria-hidden="true" className="riff-prestige__sweep" />
-      <div className="relative z-10 flex flex-col gap-1">
-        <p className="text-[9px] font-black tracking-widest text-primary uppercase">
-          {DICTATION_GAME_PRESTIGE_TITLE}
-        </p>
-        <p className="comic-title text-lg leading-none">
-          {DICTATION_GAME_PRESTIGE_HEADING}
-        </p>
-        <p className="text-[10px] leading-snug font-bold">
-          {dictationGamePrestigeSummaryLine(prestige)}
-        </p>
-        <p
-          className={cn(
-            'text-[10px] leading-snug font-bold',
-            !prestige.finalStatus.complete && 'text-primary',
-          )}
-        >
-          {dictationGameFinalStatusLine(prestige.finalStatus)}
-        </p>
-        <p className="text-[9px] leading-snug text-muted-foreground">
-          {DICTATION_GAME_PRESTIGE_DESCRIPTION}
-        </p>
-        <Button
-          className="mt-1 w-full"
-          onClick={onPrestige}
-          size="sm"
-          type="button"
-        >
-          {DICTATION_GAME_PRESTIGE_ACTION}
-        </Button>
-      </div>
-    </section>
   );
 }

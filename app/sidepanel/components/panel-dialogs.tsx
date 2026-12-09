@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { toast } from 'sonner';
 
 import {
   Dialog,
@@ -11,6 +12,8 @@ import { BtwDialog } from '@/features/ai/components/BtwDialog';
 import { DictationGameScriptureDialog } from '@/features/dictation-game/components/DictationGameScriptureDialog';
 import { JourneyDrawer } from '@/features/dictation-game/components/JourneyDrawer';
 import { ScriptureLibrary } from '@/features/dictation-game/components/ScriptureLibrary';
+import { dictationGamePrestigeStartedLine } from '@/features/dictation-game/copy';
+import { dictationGamePrestigeView } from '@/features/dictation-game/journey';
 import { LookupStack } from '@/features/lookup/components/LookupStack';
 import { SettingsDialog } from '@/features/settings/components/SettingsDialog';
 
@@ -53,6 +56,11 @@ export function PanelDialogs({ panel, manualPanel }: PanelDialogsProps) {
     openScriptureLibrary,
   } = panel;
 
+  const prestige =
+    dictationGame.enabled && dictationGame.profile !== null
+      ? dictationGamePrestigeView(dictationGame.profile)
+      : null;
+
   return (
     <>
       <LookupStack
@@ -65,6 +73,12 @@ export function PanelDialogs({ panel, manualPanel }: PanelDialogsProps) {
 
       <DictationGameScriptureDialog
         onClose={dictationGame.dismissScripture}
+        onPrestige={() => {
+          if (prestige?.eligible && dictationGame.prestige()) {
+            toast.success(dictationGamePrestigeStartedLine(prestige.nextRun));
+          }
+        }}
+        prestige={prestige}
         saveStatus={dictationGame.saveStatus}
         scriptureId={dictationGame.enabled ? dictationGame.scripture : null}
         scriptures={dictationGame.profile?.journey.scriptures ?? []}

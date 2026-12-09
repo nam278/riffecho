@@ -36,6 +36,8 @@ import {
   dictationGameScriptureStamp,
   type DictationGameSaveStatus,
 } from '../copy';
+import type { DictationGamePrestigeView } from '../journey';
+import { PrestigeCard } from './PrestigeCard';
 
 type DictationGameScriptureDialogProps = {
   /** Page just unlocked by the engine; null keeps the dialog closed. */
@@ -44,6 +46,10 @@ type DictationGameScriptureDialogProps = {
   scriptures: readonly string[];
   /** Best-effort persistence state of the latest counted check. */
   saveStatus: DictationGameSaveStatus;
+  /** Thỉnh Kinh card at 81; null when the game profile is not loaded. */
+  prestige: DictationGamePrestigeView | null;
+  /** Start the new run from the final page; closes this dialog on success. */
+  onPrestige: () => void;
   /** Dismiss the dialog; the stored page is untouched. */
   onClose: () => void;
 };
@@ -52,6 +58,8 @@ export function DictationGameScriptureDialog({
   scriptureId,
   scriptures,
   saveStatus,
+  prestige,
+  onPrestige,
   onClose,
 }: DictationGameScriptureDialogProps) {
   const page =
@@ -101,7 +109,11 @@ export function DictationGameScriptureDialog({
               </p>
             </div>
 
-            {finalStatus !== null ? (
+            {finalStatus !== null && prestige?.eligible ? (
+              <div className="mx-3 mb-3">
+                <PrestigeCard onPrestige={onPrestige} prestige={prestige} />
+              </div>
+            ) : finalStatus !== null ? (
               <div className="mx-3 mb-3 rounded-md border-2 border-foreground/30 bg-secondary/40 px-3 py-2">
                 <p className="text-[9px] font-black tracking-widest text-muted-foreground uppercase">
                   Tàng Kinh Các · {finalStatus.openedChapters}/9 trang chặng

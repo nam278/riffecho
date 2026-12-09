@@ -38,33 +38,13 @@ import {
   dictationGameLibraryNgoProgress,
   dictationGameLibraryPageProgress,
 } from './library';
-
-export const DICTATION_GAME_JOURNEY_CHAPTER_CLEARED_LABEL =
-  'Đã qua kiếp nạn · Đã hạ boss';
-export const DICTATION_GAME_JOURNEY_CHAPTER_SURVIVED_LABEL =
-  'Đã qua kiếp nạn · Boss còn sống';
-export const DICTATION_GAME_JOURNEY_CHAPTER_UPCOMING_LABEL = 'Chưa tới';
-export const DICTATION_GAME_COMPANION_FROM_START_LABEL = 'Đi cùng từ đầu';
-
-/** "Đang ở chặng này · 5/9 kiếp nạn". */
-export function dictationGameJourneyCurrentLabel(
-  completedTribulations: number,
-): string {
-  const completed = Math.min(
-    DICTATION_GAME_TRIBULATIONS_PER_CHAPTER,
-    Math.max(0, Math.trunc(completedTribulations)),
-  );
-  return `Đang ở chặng này · ${completed}/${DICTATION_GAME_TRIBULATIONS_PER_CHAPTER} kiếp nạn`;
-}
-
-/** "Đi cùng từ đầu" for chapter 0, otherwise "Gia nhập sau chặng N". */
-export function dictationGameCompanionJoinLabel(
-  joinsAfterChapter: number,
-): string {
-  return joinsAfterChapter <= 0
-    ? DICTATION_GAME_COMPANION_FROM_START_LABEL
-    : `Gia nhập sau chặng ${joinsAfterChapter}`;
-}
+import {
+  DICTATION_GAME_JOURNEY_CHAPTER_CLEARED_LABEL,
+  DICTATION_GAME_JOURNEY_CHAPTER_SURVIVED_LABEL,
+  DICTATION_GAME_JOURNEY_CHAPTER_UPCOMING_LABEL,
+  dictationGameCompanionJoinLabel,
+  dictationGameJourneyCurrentLabel,
+} from './copy';
 
 export type DictationGameJourneyChapterStatus =
   | 'cleared'

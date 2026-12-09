@@ -136,7 +136,7 @@ export function DictationGameHudView({
         </p>
         <Button
           aria-label={DICTATION_GAME_JOURNEY_OPEN}
-          className="relative h-5 shrink-0 rounded-sm border-2 px-1 text-[8px] font-black after:absolute after:-inset-1 after:content-['']"
+          className="relative h-4 shrink-0 rounded-sm border-2 px-1.5 text-[8px] leading-none font-black after:absolute after:-inset-y-1 after:content-['']"
           onClick={onOpenJourney}
           size="xs"
           title={DICTATION_GAME_JOURNEY_OPEN}
