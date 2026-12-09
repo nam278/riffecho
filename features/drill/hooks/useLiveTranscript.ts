@@ -32,14 +32,15 @@ import {
 import {
   DEVICE_SPEECH_LANGUAGE,
   DEVICE_SPEECH_POLICY_BLOCKED_COPY,
-  DEVICE_SPEECH_QUALITY,
+  DEVICE_SPEECH_RESTART_DELAY_MS,
   DEVICE_SPEECH_STOPPED_COPY,
   DEVICE_SPEECH_UNSUPPORTED_COPY,
   applyDeviceSpeechResult,
+  deviceRestartDecision,
   deviceSpeechErrorMessage,
   deviceSpeechErrorKindFromCode,
   isDeviceSpeechPolicyBlocked,
-  normalizeDeviceSpeechAvailability,
+  probeDeviceSpeechAvailability,
   resolveDeviceSpeechSupport,
   type DeviceSpeechAvailability,
   type DeviceSpeechErrorEvent,
@@ -57,6 +58,8 @@ import {
   parseLiveServerMessage,
   type LiveServerEvent,
   type LiveTranscribeModelId,
+  type LiveTranscriptEngine,
+  type LiveTranscriptStatus,
 } from '@/lib/live-transcribe';
 
 import {
@@ -73,19 +76,6 @@ export const LIVE_TRANSCRIBE_PENDING_MAX_CHUNKS = 30;
 export const LIVE_TRANSCRIBE_STOP_WAIT_MS = 1_500;
 /** A socket that never completes setup is a visible fallback, not a hang. */
 export const LIVE_TRANSCRIBE_SETUP_TIMEOUT_MS = 5_000;
-/** Chrome fires `end` between pauses; a short restart keeps the take live. */
-export const DEVICE_SPEECH_RESTART_DELAY_MS = 150;
-/** Stop restarting when Chrome ends the engine before any result arrives. */
-export const DEVICE_SPEECH_MAX_RESTARTS = 5;
-
-export type LiveTranscriptStatus =
-  | 'idle'
-  | 'connecting'
-  | 'listening'
-  | 'done'
-  | 'error';
-
-export type LiveTranscriptEngine = 'device' | 'gemini';
 
 export type LiveTranscriptSessionState = {
   status: LiveTranscriptStatus;
@@ -103,8 +93,6 @@ export type LiveTranscriptController = LiveTranscriptSessionState & {
   engine: LiveTranscriptEngine;
   /** On-device English pack status; null while Gemini is preferred. */
   availability: DeviceSpeechAvailability | null;
-  /** Download the English on-device pack; false when the API is absent. */
-  install: () => Promise<boolean>;
   /** Called exactly when MediaRecorder starts; clears the previous transcript. */
   start: (stream: MediaStream) => void;
   /** Called exactly when MediaRecorder stops; keeps the final transcript. */
@@ -710,9 +698,9 @@ function settleDeviceDone(
 }
 
 /**
- * One restart attempt per `end`, bounded by `DEVICE_SPEECH_MAX_RESTARTS`.
- * Any result resets the counter, so a long take can pause and resume freely
- * while an engine that ends instantly cannot spin forever.
+ * One restart attempt per `end`, bounded by `deviceRestartDecision`. Any
+ * result resets the counter, so a long take can pause and resume freely while
+ * an engine that ends instantly cannot spin forever.
  */
 function restartDeviceSession(
   runtime: DeviceRuntime,
@@ -721,7 +709,7 @@ function restartDeviceSession(
   if (!isCurrentDevice(runtime, session) || session.stopping) {
     return;
   }
-  if (session.restarts >= DEVICE_SPEECH_MAX_RESTARTS) {
+  if (deviceRestartDecision(session.restarts) === 'stop') {
     failDeviceSession(runtime, session, DEVICE_SPEECH_STOPPED_COPY);
     return;
   }
@@ -1030,70 +1018,16 @@ export function useLiveTranscript({
       return;
     }
 
-    const support = resolveDeviceSpeechSupport();
-    const ctor = support.ctor;
-    if (!support.onDevice) {
-      setAvailability('unsupported');
-      return;
-    }
-    if (ctor === null || typeof ctor.available !== 'function') {
-      setAvailability('unavailable');
-      return;
-    }
-
     let cancelled = false;
-    void ctor
-      .available({
-        langs: [DEVICE_SPEECH_LANGUAGE],
-        processLocally: true,
-        quality: DEVICE_SPEECH_QUALITY,
-      })
-      .then((value) => {
-        if (!cancelled) {
-          setAvailability(normalizeDeviceSpeechAvailability(value));
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setAvailability('unavailable');
-        }
-      });
+    void probeDeviceSpeechAvailability().then((next) => {
+      if (!cancelled) {
+        setAvailability(next);
+      }
+    });
 
     return () => {
       cancelled = true;
     };
-  }, [preferAi]);
-
-  const install = useCallback(async (): Promise<boolean> => {
-    const support = resolveDeviceSpeechSupport();
-    const ctor = support.ctor;
-    if (ctor === null || typeof ctor.install !== 'function') {
-      return false;
-    }
-
-    try {
-      const installed = await ctor.install({
-        langs: [DEVICE_SPEECH_LANGUAGE],
-      });
-      if (installed === false) {
-        return false;
-      }
-      if (!preferAi && typeof ctor.available === 'function') {
-        try {
-          const value = await ctor.available({
-            langs: [DEVICE_SPEECH_LANGUAGE],
-            processLocally: true,
-            quality: DEVICE_SPEECH_QUALITY,
-          });
-          setAvailability(normalizeDeviceSpeechAvailability(value));
-        } catch {
-          setAvailability('unavailable');
-        }
-      }
-      return true;
-    } catch {
-      return false;
-    }
   }, [preferAi]);
 
   return {
@@ -1104,7 +1038,6 @@ export function useLiveTranscript({
     }),
     engine: preferAi ? 'gemini' : 'device',
     availability,
-    install,
     start,
     stop,
     clear,

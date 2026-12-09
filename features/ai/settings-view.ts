@@ -5,8 +5,8 @@
  * are unknown.
  *
  * v1.33 moved the live Máy nghe settings out of the AI tab into the Nói tab;
- * the engine and its copy are still resolved here so both surfaces share the
- * same strings.
+ * the engine switch view still resolves here, while the card copy lives with
+ * the drill card in `lib/drill-card.ts`.
  */
 
 import {
@@ -15,11 +15,11 @@ import {
   pickDefaultModel,
   type AiModel,
 } from '@/lib/ai';
-import {
-  DEVICE_SPEECH_UNSUPPORTED_COPY,
-  type DeviceSpeechAvailability,
-} from '@/lib/device-speech';
-import type { LiveTranscribeModelId } from '@/lib/live-transcribe';
+import type { DeviceSpeechAvailability } from '@/lib/device-speech';
+import type {
+  LiveTranscribeModelId,
+  LiveTranscriptEngine,
+} from '@/lib/live-transcribe';
 
 export type AiSelection = {
   modelId: string;
@@ -114,9 +114,6 @@ export function aiSettingsView(input: {
     showTts: input.supportsTts,
   };
 }
-
-/** The Máy nghe engine derived from the stored preference, never a preset. */
-export type LiveTranscriptEngine = 'device' | 'gemini';
 
 export type SpeakingSettingsInput = {
   /** `Ưu tiên AI`: false = Chrome on-device, true = Google Gemini. */
@@ -257,50 +254,6 @@ export function speakingSettingsView(
     gemini,
     showLiveModel: input.preferAi,
   };
-}
-
-/**
- * Card disclosure under the Máy nghe block. The copy must follow the actual
- * engine: the old Gemini-only sentence was a privacy lie on the device path.
- */
-export function liveTranscriptDisclosure(
-  engine: LiveTranscriptEngine,
-): string {
-  return engine === 'gemini'
-    ? 'Khi ghi, âm thanh được gửi trực tiếp tới Google Gemini để hiện chữ; RiffEcho không lưu âm thanh hay bản chép.'
-    : 'Khi ghi, âm thanh chỉ ở trên máy để Chrome nhận dạng; RiffEcho không lưu âm thanh hay bản chép.';
-}
-
-export type LiveTranscriptCardHintInput = {
-  engine: LiveTranscriptEngine;
-  /** The chosen engine is usable in this browser/surface. */
-  supported: boolean;
-  availability: DeviceSpeechAvailability | null;
-};
-
-/**
- * One short card hint before the take. Gemini problems arrive as a runtime
- * error, so only device readiness needs a pre-roll line.
- */
-export function liveTranscriptCardHint(
-  input: LiveTranscriptCardHintInput,
-): string | null {
-  if (input.engine === 'gemini') {
-    return null;
-  }
-  if (!input.supported) {
-    return DEVICE_SPEECH_UNSUPPORTED_COPY;
-  }
-  switch (input.availability) {
-    case 'downloadable':
-      return 'Máy nghe cần gói tiếng Anh — tải trong Cài đặt → Nói.';
-    case 'downloading':
-      return 'Đang tải gói tiếng Anh cho Máy nghe…';
-    case 'unavailable':
-      return 'Chưa kiểm tra được gói tiếng Anh trên máy — mở Cài đặt → Nói để thử tải lại.';
-    default:
-      return null;
-  }
 }
 
 export type TtsModelOption = {

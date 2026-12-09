@@ -21,8 +21,8 @@ export type DrillController = {
   startRiff: (riffId: string) => void;
   /** Suggest the next riff after a saved take (v1.33). */
   next: (nextRiffId?: string) => void;
-  /** Recover a failed take without leaving the armed/reviewing phase. */
-  rearm: () => void;
+  /** Recover a failed take without leaving the riff (v1.33 fix). */
+  rearm: (hasTake: boolean) => void;
   cancel: () => void;
   videoChanged: () => void;
   micGranted: () => void;
@@ -37,13 +37,11 @@ export function useDrill(): DrillController {
 
   /**
    * A take can fail after `RECORD_START` (empty recorder data, device error).
-   * The pure machine only exposes a recoverable mic error, so re-arm through
-   * it: DENIED -> error -> GRANTED returns to `resumePhase` without leaving
-   * the riff.
+   * `REARM` recovers explicitly: `reviewing` when a previously saved take
+   * survives, otherwise `listening`, keeping the riff either way.
    */
-  const rearm = useCallback(() => {
-    dispatch({ type: 'MIC_DENIED' });
-    dispatch({ type: 'MIC_GRANTED' });
+  const rearm = useCallback((hasTake: boolean) => {
+    dispatch({ type: 'REARM', hasTake });
   }, []);
 
   const next = useCallback((nextRiffId?: string) => {

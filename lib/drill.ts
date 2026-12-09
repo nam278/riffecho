@@ -9,10 +9,14 @@
  * navigation and mic recovery; recording, playback and persistence stay in the
  * side panel.
  *
- * Only the phases that can request the microphone (listening, reviewing,
- * recording) react to `MIC_DENIED`; a stale denial from idle/next is ignored. A
- * denied mic lands in `error` and `MIC_GRANTED` resumes the phase that asked.
- * Cancel and video changes reset everything.
+ * Only the phases that can request the microphone (listening, reviewing)
+ * react to `MIC_DENIED`; a denial while the recorder is live arrives as a take
+ * failure, and one from idle/next/recording is stale and ignored. A denied mic
+ * lands in `error` and `MIC_GRANTED` resumes listening/reviewing only.
+ * `REARM` recovers a take that failed after `RECORD_START` (empty/zero-size
+ * data, device error): it keeps the riff and lands in `reviewing` when a
+ * previously saved take survives, otherwise back in `listening`, so the card's
+ * actions never dead-end. Cancel and video changes reset everything.
  */
 
 export type DrillPhase =
@@ -40,6 +44,7 @@ export type DrillEvent =
   | { type: 'SELECT_RIFF'; riffId: string }
   | { type: 'RECORD_START' }
   | { type: 'TAKE_READY' }
+  | { type: 'REARM'; hasTake: boolean }
   | { type: 'NEXT'; nextRiffId?: string }
   | { type: 'CANCEL' }
   | { type: 'VIDEO_CHANGED' }
@@ -47,13 +52,13 @@ export type DrillEvent =
   | { type: 'MIC_GRANTED' };
 
 /**
- * Phases that can request the microphone: an armed/recording take and the
- * review of a saved take (Thử lại). A denial anywhere else is stale and must
- * not hijack the flow.
+ * Phases that can request the microphone: an armed take and the review of a
+ * saved take (Thử lại). A denial anywhere else is stale and must not hijack the
+ * flow; while `recording`, a denial reaches the reducer as a failed take
+ * (`REARM`), never as `MIC_DENIED`.
  */
 const MIC_REQUEST_PHASES: ReadonlySet<DrillPhase> = new Set<DrillPhase>([
   'listening',
-  'recording',
   'reviewing',
 ]);
 
@@ -92,6 +97,18 @@ export function drillReduce(state: DrillState, event: DrillEvent): DrillState {
         ? { ...state, phase: 'reviewing', error: null }
         : state;
 
+    case 'REARM':
+      // A take failed after RECORD_START (empty/zero-size data, device error).
+      // Keep the riff; a surviving saved take stays reviewable.
+      return state.phase === 'recording'
+        ? {
+            ...state,
+            phase: event.hasTake ? 'reviewing' : 'listening',
+            error: null,
+            resumePhase: null,
+          }
+        : state;
+
     case 'NEXT':
       return state.phase === 'reviewing'
         ? {
@@ -124,7 +141,8 @@ export function drillReduce(state: DrillState, event: DrillEvent): DrillState {
       return {
         ...state,
         phase:
-          state.resumePhase && state.resumePhase !== 'error'
+          state.resumePhase === 'listening' ||
+          state.resumePhase === 'reviewing'
             ? state.resumePhase
             : 'idle',
         error: null,

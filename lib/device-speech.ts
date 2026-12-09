@@ -17,6 +17,24 @@
 export const DEVICE_SPEECH_LANGUAGE = 'en-US';
 /** Chrome's highest local quality for dictated speech. */
 export const DEVICE_SPEECH_QUALITY = 'dictation';
+/** Chrome fires `end` between pauses; a short restart keeps the take live. */
+export const DEVICE_SPEECH_RESTART_DELAY_MS = 150;
+/** Stop restarting when Chrome ends the engine before any result arrives. */
+export const DEVICE_SPEECH_MAX_RESTARTS = 5;
+
+/**
+ * Decision after Chrome ends recognition mid-take: restart once more, or give
+ * up with the visible "Máy nghe đã dừng" hint. Any result resets the counter in
+ * the hook, so a long take can pause and resume freely while an engine that
+ * ends instantly cannot spin forever.
+ */
+export type DeviceSpeechRestartDecision = 'restart' | 'stop';
+
+export function deviceRestartDecision(
+  restarts: number,
+): DeviceSpeechRestartDecision {
+  return restarts >= DEVICE_SPEECH_MAX_RESTARTS ? 'stop' : 'restart';
+}
 
 export type DeviceSpeechAvailability =
   | 'available'
@@ -187,6 +205,36 @@ export function resolveDeviceSpeechSupport(
     install: typeof ctor.install === 'function',
     onDevice: processLocally,
   };
+}
+
+/**
+ * Probe the on-device English pack without downloading anything: `available`
+ * only reads Chrome's local state. This is the single probe shared by the
+ * drill hook and the Nói tab. A missing engine is `unsupported`; a
+ * constructor without the static, or a rejected/malformed reply, is
+ * `unavailable` — never an invented download.
+ */
+export async function probeDeviceSpeechAvailability(
+  globals?: DeviceSpeechGlobals,
+): Promise<DeviceSpeechAvailability> {
+  const support = resolveDeviceSpeechSupport(globals);
+  const ctor = support.ctor;
+  if (!support.onDevice || ctor === null) {
+    return 'unsupported';
+  }
+  if (typeof ctor.available !== 'function') {
+    return 'unavailable';
+  }
+  try {
+    const value = await ctor.available({
+      langs: [DEVICE_SPEECH_LANGUAGE],
+      processLocally: true,
+      quality: DEVICE_SPEECH_QUALITY,
+    });
+    return normalizeDeviceSpeechAvailability(value);
+  } catch {
+    return 'unavailable';
+  }
 }
 
 /**

@@ -4,16 +4,20 @@ import {
   DEVICE_SPEECH_ABORTED_COPY,
   DEVICE_SPEECH_AUDIO_CAPTURE_COPY,
   DEVICE_SPEECH_LANGUAGE,
+  DEVICE_SPEECH_MAX_RESTARTS,
   DEVICE_SPEECH_NETWORK_COPY,
   DEVICE_SPEECH_NOT_ALLOWED_COPY,
   DEVICE_SPEECH_PACK_MISSING_COPY,
   DEVICE_SPEECH_POLICY_BLOCKED_COPY,
+  DEVICE_SPEECH_RESTART_DELAY_MS,
   DEVICE_SPEECH_UNSUPPORTED_COPY,
   applyDeviceSpeechResult,
+  deviceRestartDecision,
   deviceSpeechErrorMessage,
   deviceSpeechErrorKindFromCode,
   isDeviceSpeechPolicyBlocked,
   normalizeDeviceSpeechAvailability,
+  probeDeviceSpeechAvailability,
   resolveDeviceSpeechSupport,
   type DeviceSpeechGlobals,
   type DeviceSpeechResultEvent,
@@ -254,6 +258,85 @@ describe('device speech error copy', () => {
     for (const code of ['no-speech', 'bad-grammar', 'unknown', '', null]) {
       expect(deviceSpeechErrorKindFromCode(code)).toBeNull();
     }
+  });
+});
+
+describe('device restart bound', () => {
+  it('allows a bounded number of restarts without a result', () => {
+    expect(DEVICE_SPEECH_RESTART_DELAY_MS).toBe(150);
+
+    for (
+      let restarts = 0;
+      restarts < DEVICE_SPEECH_MAX_RESTARTS;
+      restarts += 1
+    ) {
+      expect(deviceRestartDecision(restarts)).toBe('restart');
+    }
+    expect(deviceRestartDecision(DEVICE_SPEECH_MAX_RESTARTS)).toBe('stop');
+    expect(deviceRestartDecision(DEVICE_SPEECH_MAX_RESTARTS + 1)).toBe('stop');
+  });
+});
+
+describe('probeDeviceSpeechAvailability', () => {
+  it('reports unsupported without the on-device engine', async () => {
+    await expect(probeDeviceSpeechAvailability({})).resolves.toBe(
+      'unsupported',
+    );
+    await expect(
+      probeDeviceSpeechAvailability(
+        globalsWith(
+          'SpeechRecognition',
+          fakeConstructor({ available: true }),
+        ),
+      ),
+    ).resolves.toBe('unsupported');
+  });
+
+  it('reports unavailable without the static probe', async () => {
+    await expect(
+      probeDeviceSpeechAvailability(
+        globalsWith(
+          'SpeechRecognition',
+          fakeConstructor({ processLocally: true }),
+        ),
+      ),
+    ).resolves.toBe('unavailable');
+  });
+
+  it('normalises the engine reply and treats failures as unavailable', async () => {
+    const ctor = fakeConstructor({
+      processLocally: true,
+      available: true,
+    });
+    await expect(
+      probeDeviceSpeechAvailability(globalsWith('SpeechRecognition', ctor)),
+    ).resolves.toBe('available');
+
+    const malformed = fakeConstructor({
+      processLocally: true,
+      available: true,
+    });
+    Object.assign(malformed, { available: async () => 'ready' });
+    await expect(
+      probeDeviceSpeechAvailability(
+        globalsWith('SpeechRecognition', malformed),
+      ),
+    ).resolves.toBe('unsupported');
+
+    const rejected = fakeConstructor({
+      processLocally: true,
+      available: true,
+    });
+    Object.assign(rejected, {
+      available: async () => {
+        throw new Error('nope');
+      },
+    });
+    await expect(
+      probeDeviceSpeechAvailability(
+        globalsWith('SpeechRecognition', rejected),
+      ),
+    ).resolves.toBe('unavailable');
   });
 });
 

@@ -107,31 +107,79 @@ describe('drillReduce', () => {
   });
 
   it('enters a recoverable error when the mic is denied', () => {
-    let state = recording();
+    let state = selected();
     state = apply(state, { type: 'MIC_DENIED' });
 
     expect(state.phase).toBe('error');
     expect(state.error).toBe('mic-denied');
-    expect(state.resumePhase).toBe('recording');
+    expect(state.resumePhase).toBe('listening');
     expect(state.riffId).toBe('seg_0');
 
     state = apply(state, { type: 'MIC_GRANTED' });
-    expect(state.phase).toBe('recording');
+    expect(state.phase).toBe('listening');
     expect(state.error).toBeNull();
     expect(state.resumePhase).toBeNull();
   });
 
-  it('recovers a mic denial from listening, reviewing or recording', () => {
+  it('recovers a mic denial from listening or reviewing', () => {
     for (const [start, expected] of [
       [selected(), 'listening'],
       [reviewing(), 'reviewing'],
-      [recording(), 'recording'],
     ] as const) {
       const denied = apply(start, { type: 'MIC_DENIED' });
       expect(denied.phase).toBe('error');
       expect(denied.resumePhase).toBe(expected);
       expect(apply(denied, { type: 'MIC_GRANTED' }).phase).toBe(expected);
     }
+  });
+
+  it('re-arms a failed take back to listening without a saved take', () => {
+    let state = recording();
+    state = apply(state, { type: 'REARM', hasTake: false });
+
+    expect(state.phase).toBe('listening');
+    expect(state.riffId).toBe('seg_0');
+    expect(state.error).toBeNull();
+    expect(state.resumePhase).toBeNull();
+
+    // The card records again and saves normally: no dead end.
+    state = apply(state, { type: 'RECORD_START' });
+    state = apply(state, { type: 'TAKE_READY' });
+    expect(state.phase).toBe('reviewing');
+  });
+
+  it('re-arms a failed retry back to reviewing when the saved take survives', () => {
+    const retried = apply(reviewing(), { type: 'RECORD_START' });
+    const recovered = apply(retried, { type: 'REARM', hasTake: true });
+
+    expect(recovered.phase).toBe('reviewing');
+    expect(recovered.riffId).toBe('seg_0');
+    expect(recovered.error).toBeNull();
+    expect(recovered.resumePhase).toBeNull();
+
+    // Thử lại again and Câu tiếp both work from the recovered phase.
+    expect(apply(recovered, { type: 'RECORD_START' }).phase).toBe('recording');
+    expect(
+      apply(recovered, { type: 'NEXT', nextRiffId: 'seg_9' }).phase,
+    ).toBe('next');
+  });
+
+  it('keeps a suggested next riff through a failed retry', () => {
+    const withNext: DrillState = { ...recording(), nextRiffId: 'seg_9' };
+    const recovered = apply(withNext, { type: 'REARM', hasTake: true });
+
+    expect(recovered.phase).toBe('reviewing');
+    expect(recovered.nextRiffId).toBe('seg_9');
+  });
+
+  it('ignores a re-arm outside the recording phase', () => {
+    const listening = selected();
+    expect(apply(listening, { type: 'REARM', hasTake: true })).toBe(listening);
+
+    const reviewingState = reviewing();
+    expect(apply(reviewingState, { type: 'REARM', hasTake: false })).toBe(
+      reviewingState,
+    );
   });
 
   it('ignores a mic denial outside the phases that can request the mic', () => {
@@ -141,7 +189,12 @@ describe('drillReduce', () => {
     const next = apply(reviewing(), { type: 'NEXT', nextRiffId: 'seg_9' });
     expect(apply(next, { type: 'MIC_DENIED' })).toBe(next);
 
-    const error = apply(recording(), { type: 'MIC_DENIED' });
+    // A denial while the recorder is live is a failed take (`REARM`), never
+    // this event, so a stale denial must not hijack the recording phase.
+    const recordingState = recording();
+    expect(apply(recordingState, { type: 'MIC_DENIED' })).toBe(recordingState);
+
+    const error = apply(selected(), { type: 'MIC_DENIED' });
     expect(apply(error, { type: 'MIC_DENIED' })).toBe(error);
   });
 

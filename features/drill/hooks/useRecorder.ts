@@ -146,7 +146,7 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
 
     if (chunksRef.current.length === 0) {
       dispatch({ type: 'FAILED', error: 'start-failed' });
-      optionsRef.current.onRecordingAborted();
+      optionsRef.current.onRecordingAborted(takesRef.current.length > 0);
       return;
     }
 
@@ -158,7 +158,7 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
     recordingStartedAtRef.current = null;
     if (startedAt === null || blob.size === 0) {
       dispatch({ type: 'FAILED', error: 'start-failed' });
-      optionsRef.current.onRecordingAborted();
+      optionsRef.current.onRecordingAborted(takesRef.current.length > 0);
       return;
     }
 
@@ -467,7 +467,7 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
         }
         stopRecorder(recorder);
         dispatch({ type: 'FAILED', error: 'start-failed' });
-        optionsRef.current.onRecordingAborted();
+        optionsRef.current.onRecordingAborted(takesRef.current.length > 0);
         toast.error(recorderErrorMessage('start-failed'));
       });
       recorder.addEventListener('stop', () => {

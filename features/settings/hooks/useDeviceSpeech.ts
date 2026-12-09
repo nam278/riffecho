@@ -4,16 +4,16 @@
  * Settings must not depend on the drill controller: that controller reports
  * `availability: null` while Gemini is preferred, and the learner still needs
  * to see/download the pack before switching back. This hook probes
- * `SpeechRecognition.available()` itself and calls `install()` directly from
- * the click, with no background/offscreen download and no polling.
+ * `SpeechRecognition.available()` itself (the shared pure probe in
+ * `lib/device-speech.ts`) and calls `install()` directly from the click, with
+ * no background/offscreen download and no polling.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import {
   DEVICE_SPEECH_LANGUAGE,
-  DEVICE_SPEECH_QUALITY,
-  normalizeDeviceSpeechAvailability,
+  probeDeviceSpeechAvailability,
   resolveDeviceSpeechSupport,
   type DeviceSpeechAvailability,
 } from '@/lib/device-speech';
@@ -29,27 +29,6 @@ export type DeviceSpeechController = {
   /** Resolves true when the engine reported a completed install. */
   install: () => Promise<boolean>;
 };
-
-async function probeDeviceSpeech(): Promise<DeviceSpeechAvailability> {
-  const support = resolveDeviceSpeechSupport();
-  const ctor = support.ctor;
-  if (!support.onDevice || ctor === null) {
-    return 'unsupported';
-  }
-  if (typeof ctor.available !== 'function') {
-    return 'unavailable';
-  }
-  try {
-    const value = await ctor.available({
-      langs: [DEVICE_SPEECH_LANGUAGE],
-      processLocally: true,
-      quality: DEVICE_SPEECH_QUALITY,
-    });
-    return normalizeDeviceSpeechAvailability(value);
-  } catch {
-    return 'unavailable';
-  }
-}
 
 export function useDeviceSpeech(): DeviceSpeechController {
   const [availability, setAvailability] =
@@ -68,7 +47,7 @@ export function useDeviceSpeech(): DeviceSpeechController {
 
   useEffect(() => {
     let cancelled = false;
-    void probeDeviceSpeech().then((next) => {
+    void probeDeviceSpeechAvailability().then((next) => {
       if (!cancelled && mountedRef.current) {
         setAvailability(next);
       }
@@ -97,7 +76,7 @@ export function useDeviceSpeech(): DeviceSpeechController {
       const installed = await ctor.install({
         langs: [DEVICE_SPEECH_LANGUAGE],
       });
-      const next = await probeDeviceSpeech();
+      const next = await probeDeviceSpeechAvailability();
       if (mountedRef.current) {
         setAvailability(next);
         setInstallFailed(installed === false);

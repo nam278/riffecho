@@ -14,7 +14,7 @@ import {
   type DictationResult,
 } from '@/lib/dictation';
 
-import type { LiveTranscriptStatus } from './hooks/useLiveTranscript';
+import type { LiveTranscriptStatus } from '@/lib/live-transcribe';
 
 export type DrillCheckReason =
   | 'ready'

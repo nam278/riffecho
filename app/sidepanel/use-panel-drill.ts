@@ -73,7 +73,7 @@ export function usePanelDrill(
     disabled: controlsDisabled || range === null,
     inPageFrame: options.inPageFrame,
     onDrillEvent: drill.dispatch,
-    onRecordingAborted: drill.rearm,
+    onRecordingAborted: (hasTake) => drill.rearm(hasTake),
     onRecordingStart: (stream) => {
       // A new take owns its own transcript and check; the previous diff must
       // never survive into the next recording.

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 
-import type { LiveTranscriptStatus } from '@/features/drill/hooks/useLiveTranscript';
+import type { LiveTranscriptStatus } from '@/lib/live-transcribe';
 import { cn } from '@/lib/utils';
 
 export type LiveTranscriptPanelProps = {

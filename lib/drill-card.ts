@@ -6,7 +6,12 @@
  * not duplicate the mapping.
  */
 
+import {
+  DEVICE_SPEECH_UNSUPPORTED_COPY,
+  type DeviceSpeechAvailability,
+} from './device-speech';
 import { formatTimeMs } from './format';
+import type { LiveTranscriptEngine } from './live-transcribe';
 import {
   recorderErrorMessage,
   type RecorderError,
@@ -128,4 +133,48 @@ export function drillCardStatus(input: DrillCardStatusInput): string {
       : 'Đã có bản ghi — nghe giọng mình, Thử lại hoặc Kiểm tra; đã hết câu tiếp.';
   }
   return 'Bấm Nghe mẫu để nghe câu này, hoặc Ghi âm khi sẵn sàng.';
+}
+
+/**
+ * Card disclosure under the Máy nghe block. The copy must follow the actual
+ * engine: the old Gemini-only sentence was a privacy lie on the device path.
+ */
+export function liveTranscriptDisclosure(
+  engine: LiveTranscriptEngine,
+): string {
+  return engine === 'gemini'
+    ? 'Khi ghi, âm thanh được gửi trực tiếp tới Google Gemini để hiện chữ; RiffEcho không lưu âm thanh hay bản chép.'
+    : 'Khi ghi, âm thanh chỉ ở trên máy để Chrome nhận dạng; RiffEcho không lưu âm thanh hay bản chép.';
+}
+
+export type LiveTranscriptCardHintInput = {
+  engine: LiveTranscriptEngine;
+  /** The chosen engine is usable in this browser/surface. */
+  supported: boolean;
+  availability: DeviceSpeechAvailability | null;
+};
+
+/**
+ * One short card hint before the take. Gemini problems arrive as a runtime
+ * error, so only device readiness needs a pre-roll line.
+ */
+export function liveTranscriptCardHint(
+  input: LiveTranscriptCardHintInput,
+): string | null {
+  if (input.engine === 'gemini') {
+    return null;
+  }
+  if (!input.supported) {
+    return DEVICE_SPEECH_UNSUPPORTED_COPY;
+  }
+  switch (input.availability) {
+    case 'downloadable':
+      return 'Máy nghe cần gói tiếng Anh — tải trong Cài đặt → Nói.';
+    case 'downloading':
+      return 'Đang tải gói tiếng Anh cho Máy nghe…';
+    case 'unavailable':
+      return 'Chưa kiểm tra được gói tiếng Anh trên máy — mở Cài đặt → Nói để thử tải lại.';
+    default:
+      return null;
+  }
 }

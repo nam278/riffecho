@@ -11,31 +11,29 @@ import {
   Square,
   Volume2,
 } from 'lucide-react';
-import { useId, useState } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { DictationResultView } from '@/components/DictationResultView';
-import {
-  liveTranscriptCardHint,
-  liveTranscriptDisclosure,
-} from '@/features/ai/settings-view';
 import { LoopBar } from '@/features/drill/components/LoopBar';
 import { LiveTranscriptPanel } from '@/features/drill/components/LiveTranscriptPanel';
 import type { DrillCheckGate } from '@/features/drill/drill-check';
-import type {
-  LiveTranscriptEngine,
-  LiveTranscriptStatus,
-} from '@/features/drill/hooks/useLiveTranscript';
+import type { DeviceSpeechAvailability } from '@/lib/device-speech';
+import type { DictationResult } from '@/lib/dictation';
 import {
   drillCardStatus,
   drillContextLabel,
   drillRangeSummary,
+  liveTranscriptCardHint,
+  liveTranscriptDisclosure,
 } from '@/lib/drill-card';
-import type { DeviceSpeechAvailability } from '@/lib/device-speech';
-import type { DictationResult } from '@/lib/dictation';
 import { formatTime } from '@/lib/format';
+import type {
+  LiveTranscriptEngine,
+  LiveTranscriptStatus,
+} from '@/lib/live-transcribe';
 import type { LoopPhase } from '@/lib/loop';
 import {
   isRecorderActive,
@@ -407,6 +405,37 @@ export function GuidedDrillCard({
         </div>
       );
 
+      const retryAction = (
+        <Button
+          aria-label="Thử lại — ghi đè bản ghi hiện tại"
+          className={actionClass}
+          disabled={!canRecord}
+          onClick={onRetry}
+          type="button"
+          variant="secondary"
+        >
+          <RotateCcw aria-hidden="true" />
+          Thử lại
+        </Button>
+      );
+
+      // One shared Thử lại + primary grid; the branches differ only by
+      // Kiểm tra vs the Câu tiếp button.
+      const takeActionGrid = (primary: ReactNode) => (
+        <div className="grid grid-cols-2 gap-1.5">
+          {retryAction}
+          {primary}
+        </div>
+      );
+
+      // A saved take must stay playable/advanceable even when the mic is
+      // blocked; the handoff only replaces the retry path.
+      const micHandoff = micPolicyBlocked
+        ? policyHandoff
+        : recorder.micBlocked
+          ? micSettingsAction
+          : null;
+
       if (checkResult !== null) {
         return (
           <div className="mt-2 space-y-1.5">
@@ -427,18 +456,7 @@ export function GuidedDrillCard({
               </p>
             </div>
             {playbackActions}
-            <div className="grid grid-cols-2 gap-1.5">
-              <Button
-                aria-label="Thử lại — ghi đè bản ghi hiện tại"
-                className={actionClass}
-                disabled={!canRecord}
-                onClick={onRetry}
-                type="button"
-                variant="secondary"
-              >
-                <RotateCcw aria-hidden="true" />
-                Thử lại
-              </Button>
+            {takeActionGrid(
               <Button
                 aria-describedby={statusId}
                 aria-label={
@@ -453,15 +471,9 @@ export function GuidedDrillCard({
               >
                 <SkipForward aria-hidden="true" />
                 Câu tiếp
-              </Button>
-            </div>
-            {/* A saved take must stay playable/advanceable even when the mic
-                is blocked; the handoff only replaces the retry path. */}
-            {micPolicyBlocked
-              ? policyHandoff
-              : recorder.micBlocked
-                ? micSettingsAction
-                : null}
+              </Button>,
+            )}
+            {micHandoff}
           </div>
         );
       }
@@ -469,18 +481,7 @@ export function GuidedDrillCard({
       return (
         <div className="mt-2 space-y-1.5">
           {playbackActions}
-          <div className="grid grid-cols-2 gap-1.5">
-            <Button
-              aria-label="Thử lại — ghi đè bản ghi hiện tại"
-              className={actionClass}
-              disabled={!canRecord}
-              onClick={onRetry}
-              type="button"
-              variant="secondary"
-            >
-              <RotateCcw aria-hidden="true" />
-              Thử lại
-            </Button>
+          {takeActionGrid(
             <Button
               aria-describedby={statusId}
               aria-label="Kiểm tra — so chữ Máy nghe với câu đích"
@@ -491,8 +492,8 @@ export function GuidedDrillCard({
             >
               <Check aria-hidden="true" />
               Kiểm tra
-            </Button>
-          </div>
+            </Button>,
+          )}
           <Button
             aria-label={
               nextAvailable
@@ -512,13 +513,7 @@ export function GuidedDrillCard({
               {checkGate.hint}
             </p>
           ) : null}
-          {/* A saved take must stay playable/advanceable even when the mic is
-              blocked; the handoff only replaces the retry path. */}
-          {micPolicyBlocked
-            ? policyHandoff
-            : recorder.micBlocked
-              ? micSettingsAction
-              : null}
+          {micHandoff}
         </div>
       );
     }
@@ -681,8 +676,7 @@ export function GuidedDrillCard({
           ) : null}
 
           <p className="text-[10px] leading-snug font-bold text-muted-foreground">
-            Bản ghi chỉ nằm trên máy, trong phiên này; không gửi đi và mất khi
-            đóng panel.
+            Bản ghi đã lưu chỉ nằm trên máy và mất khi đóng panel.
           </p>
         </div>
       ) : null}

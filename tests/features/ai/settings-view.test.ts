@@ -2,15 +2,12 @@ import { describe, expect, it } from 'vitest';
 
 import {
   aiSettingsView,
-  liveTranscriptCardHint,
-  liveTranscriptDisclosure,
   resolveAiSelection,
   speakingSettingsView,
   ttsModelOptions,
   type SpeakingSettingsInput,
 } from '@/features/ai/settings-view';
 import type { AiModel } from '@/lib/ai';
-import { DEVICE_SPEECH_UNSUPPORTED_COPY } from '@/lib/device-speech';
 
 function model(overrides: Partial<AiModel> = {}): AiModel {
   return {
@@ -375,95 +372,6 @@ describe('speakingSettingsView', () => {
       showKeyAction: false,
     });
     expect(view.gemini.hint).toContain('Không đọc được');
-  });
-});
-
-describe('liveTranscriptDisclosure', () => {
-  it('keeps the device disclosure on the machine', () => {
-    const copy = liveTranscriptDisclosure('device');
-
-    expect(copy).toContain('âm thanh chỉ ở trên máy');
-    expect(copy).not.toContain('Google');
-    expect(copy).toContain('không lưu âm thanh hay bản chép');
-  });
-
-  it('names Google Gemini only when the AI engine is chosen', () => {
-    const copy = liveTranscriptDisclosure('gemini');
-
-    expect(copy).toContain('Google Gemini');
-    expect(copy).toContain('gửi trực tiếp');
-    expect(copy).toContain('không lưu âm thanh hay bản chép');
-  });
-});
-
-describe('liveTranscriptCardHint', () => {
-  it('points a missing English pack at Settings → Nói', () => {
-    expect(
-      liveTranscriptCardHint({
-        engine: 'device',
-        supported: true,
-        availability: 'downloadable',
-      }),
-    ).toBe('Máy nghe cần gói tiếng Anh — tải trong Cài đặt → Nói.');
-  });
-
-  it('explains an unsupported on-device engine', () => {
-    expect(
-      liveTranscriptCardHint({
-        engine: 'device',
-        supported: false,
-        availability: null,
-      }),
-    ).toBe(DEVICE_SPEECH_UNSUPPORTED_COPY);
-  });
-
-  it('explains a pack download already in progress', () => {
-    expect(
-      liveTranscriptCardHint({
-        engine: 'device',
-        supported: true,
-        availability: 'downloading',
-      }),
-    ).toBe('Đang tải gói tiếng Anh cho Máy nghe…');
-  });
-
-  it('points an unreadable pack status at Settings → Nói', () => {
-    expect(
-      liveTranscriptCardHint({
-        engine: 'device',
-        supported: true,
-        availability: 'unavailable',
-      }),
-    ).toBe(
-      'Chưa kiểm tra được gói tiếng Anh trên máy — mở Cài đặt → Nói để thử tải lại.',
-    );
-  });
-
-  it('stays quiet when the device pack is ready or unknown', () => {
-    expect(
-      liveTranscriptCardHint({
-        engine: 'device',
-        supported: true,
-        availability: 'available',
-      }),
-    ).toBeNull();
-    expect(
-      liveTranscriptCardHint({
-        engine: 'device',
-        supported: true,
-        availability: null,
-      }),
-    ).toBeNull();
-  });
-
-  it('leaves Gemini copy to the disclosure and runtime error', () => {
-    expect(
-      liveTranscriptCardHint({
-        engine: 'gemini',
-        supported: true,
-        availability: null,
-      }),
-    ).toBeNull();
   });
 });
 
