@@ -1,13 +1,13 @@
 ---
 title: RiffEcho Drill Flow
 status: current
-last_updated: 2026-12-06
+last_updated: 2026-12-09
 document_type: flow
 ---
 
 # RiffEcho Drill Flow
 
-Luồng drill end-to-end của v1.30: từ video YouTube đến một lượt so giọng. **Luyện** dạy **Nhắc lại (repeat-after)**: riff phát **một lượt**, người học bấm Phát lại khi cần; một **Guided drill card** sticky dẫn ba bước **Nghe mẫu → Nói lại → So sánh**, và Đạt/Luyện lại chỉ mở sau khi nghe active take. Khi cấu hình Google Gemini, bước **Nói lại** có **Máy nghe** stream audio của take lên Gemini Live và hiện đúng chữ model nghe được (interim khi nói, final sau khi dừng) — không chấm điểm, không word diff, không so câu đích, không lưu audio/transcript. **Xem** phát video liên tục như YouTube, highlight câu đang phát và bấm câu để tua. Thanh **phụ đề trên trang** (v1.12) mặc định là row full-width dưới player; bật **Phụ đề trong video** (v1.17) để đưa nó vào player như caption YouTube, tự chạy kể cả khi panel đóng; chỉ đọc, không điều khiển, tra từ được trong thanh. Style EN/VI + nền chỉnh trong **Cài đặt → Phụ đề**, áp cho cả hai surface. Bản dịch EN–VI là tuỳ chọn, mặc định tắt; nguồn AI là BYOK opt-in. Nói đuổi để sau.
+Luồng drill end-to-end của v1.30 (và lớp game Nghe chép v1.32 ở §3): từ video YouTube đến một lượt so giọng. **Luyện** dạy **Nhắc lại (repeat-after)**: riff phát **một lượt**, người học bấm Phát lại khi cần; một **Guided drill card** sticky dẫn ba bước **Nghe mẫu → Nói lại → So sánh**, và Đạt/Luyện lại chỉ mở sau khi nghe active take. Khi cấu hình Google Gemini, bước **Nói lại** có **Máy nghe** stream audio của take lên Gemini Live và hiện đúng chữ model nghe được (interim khi nói, final sau khi dừng) — không chấm điểm, không word diff, không so câu đích, không lưu audio/transcript. **Xem** phát video liên tục như YouTube, highlight câu đang phát và bấm câu để tua. Thanh **phụ đề trên trang** (v1.12) mặc định là row full-width dưới player; bật **Phụ đề trong video** (v1.17) để đưa nó vào player như caption YouTube, tự chạy kể cả khi panel đóng; chỉ đọc, không điều khiển, tra từ được trong thanh. Style EN/VI + nền chỉnh trong **Cài đặt → Phụ đề**, áp cho cả hai surface. Bản dịch EN–VI là tuỳ chọn, mặc định tắt; nguồn AI là BYOK opt-in. Nói đuổi để sau.
 
 ```mermaid
 sequenceDiagram
@@ -220,3 +220,43 @@ Khi `Settings.pageSubtitle` bật, content script `page-subtitle.content.tsx` t�
 | Storage đầy | Thông báo + xoá video cũ/LRU |
 | Đóng panel khi đang thu | Cảnh báo trước; take có thể mất (v1) |
 | Đóng/mở panel | Khôi phục `activeSegmentId` + status từ `progress:<videoId>` |
+
+## 3. Lớp game Nghe chép Tây Du Ký (v1.32)
+
+Game là **lớp trình bày + lưu local** trên diff Nghe chép; §1–§2 vẫn đúng nguyên vẹn. Nó không đọc lại text, không đổi accuracy, reveal/retry/skip, translation, playback hay lookup, và không thêm server/account/PvP/permission/host/outbound path.
+
+```mermaid
+sequenceDiagram
+    participant U as Người học
+    participant P as Side panel (Nghe chép)
+    participant E as lib/dictation-game (thuần)
+    participant S as chrome.storage.local (game:dictation)
+
+    U->>P: Kiểm tra câu (Enter / RIFFECHO!)
+    P->>P: diff word-level + entry checked (nguồn sự thật)
+    P->>E: onChecked(videoId, segment, result, alreadyCounted)
+    alt key video+segment đã tính trong phiên
+        E-->>P: không thưởng lại
+    else lần đầu trong phiên
+        E-->>P: profile + reward (XP, streak, tribulation, battle, ngộ/scripture)
+        P->>S: ghi cả profile (write chain tuần tự)
+        P->>P: HUD/stage/banner + reward line
+        opt Boss chặng gục hoặc kiếp nạn 81
+            P->>P: mở dialog trang chân kinh / trang tổng kết (đã persist trước)
+        end
+    end
+    U->>P: mở Hành trình / Tàng Kinh Các
+    P->>S: đọc profile read-only
+    U->>P: Thỉnh Kinh (ở 81) hoặc Xoá hành trình
+    P->>S: ghi profile mới (giữ hoặc xoá collection)
+    U->>P: Chia sẻ trang/dòng ngộ
+    P->>P: canvas 1080×1350 → tải PNG local (không network)
+```
+
+1. **Check → kiếp nạn/XP.** Sau một check thành công, `useDictation` gọi `onChecked` một lần (listener chạy cuối); reveal/skip/check rỗng/check trên câu đã reveal không gọi. `useDictationGame` dedupe theo `videoId|segmentId` trong phiên panel rồi áp `applyDictationGameCheck`: XP câu + perfect/boss, streak, `tribulation + 1` (0→81), mở dòng ngộ tương ứng, và trả reward cho HUD/stage.
+2. **Boss và trang.** Kiếp nạn 9, 18, …, 81 là boss chặng. Boss gục → mở trang `chapter-N`; boss sống → counterattack, không mở trang nhưng vẫn tính kiếp nạn + ngộ. Check 81 luôn mở `final` (full/partial) và dừng hành trình tới khi Thỉnh Kinh.
+3. **HUD/battle.** HUD gọn trên card pinned hiện cấp/XP/chuỗi/kiếp nạn/chặng/foe kế và portrait companion; stage theo lượt (player/foe/hòa/victory), banner chặng/boss, stamp; stage `aria-hidden`, text thật, reduced motion tắt chuyển động. Trang mới tự mở dialog một lần, đã persist trước khi mở.
+4. **Tàng Kinh Các.** Mở từ HUD, Hành trình hoặc Cài đặt; hai tab Trang kinh/Ngộ, reader chỉ trang đã mở, read-only; đọc profile trực tiếp nên vẫn mở khi game tắt. Không cộng XP, không đụng phiên Nghe chép.
+5. **Hành trình → Thỉnh Kinh/reset.** Drawer hiện 9 chặng + boss + companion + stats. Ở 81, **Thỉnh Kinh** đưa `tribulation` về 0, `runs + 1`, giữ level/XP/streak/scriptures/ngộ và counted set phiên panel; **Xoá hành trình** xoá sạch profile game, không đụng phiên Nghe chép/draft/video progress.
+6. **Share.** Share card render local 1080×1350 rồi tải PNG; không URL, không tên video, không server/permission.
+7. **Lỗi.** Đọc storage lỗi giữ hook unloaded và buffer check (không ghi default); ghi lỗi giữ profile trong bộ nhớ cho lần check sau; record hỏng bị drop và lần đọc sau trả `null`. Không lỗi game nào chặn việc kiểm tra câu.

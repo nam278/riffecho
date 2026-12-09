@@ -93,7 +93,7 @@ pnpm zip
 # .output/riff-<version>-chrome.zip
 ```
 
-Package hiện tại là `1.30.0` (Máy nghe live + Google TTS + Google Gemini). Các bản trước đã được submit theo thứ tự trong `store/submission-checklist.md`; kiểm tra trạng thái duyệt trong Chrome Web Store Developer Dashboard trước khi upload bản mới.
+Package hiện tại là `1.32.0` (game Nghe chép Tây Du Ký + Máy nghe live + Google TTS + Google Gemini). Các bản trước đã được submit theo thứ tự trong `store/submission-checklist.md`; kiểm tra trạng thái duyệt trong Chrome Web Store Developer Dashboard trước khi upload bản mới.
 
 ## License
 

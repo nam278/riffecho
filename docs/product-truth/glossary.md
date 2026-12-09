@@ -1,7 +1,7 @@
 ---
 title: RiffEcho Glossary
 status: current
-last_updated: 2026-12-06
+last_updated: 2026-12-09
 document_type: glossary
 ---
 
@@ -24,9 +24,16 @@ Từ vựng dùng chung của sản phẩm. Định nghĩa canonical nằm ở �
 | **Máy nghe** | Khối live transcript trong Luyện (v1.30): stream audio của take lên Gemini Live và hiện đúng chữ model nghe được (interim khi nói, final sau khi dừng). Không phải score/percentage/word diff, không so câu đích, không lưu audio/transcript; transcript chỉ thuộc lần ghi hiện tại. |
 | **Gemini Live** | Phiên WebSocket constrained của Gemini dùng ephemeral token do background mint; panel gửi PCM16 mono 16 kHz (~100 ms/chunk), nhận `setupComplete`, interim/final transcription, `error`/`goAway`. Model live mặc định `gemini-3.5-transcribe-live`; lỗi không chặn bản ghi local. |
 | **Google TTS / Gemini TTS** | Phát âm lookup bằng native Gemini TTS (`gemini-3.8-flash-lite-tts` mặc định hoặc `gemini-3.8-flash-tts`) với một trong 30 giọng prebuilt (mặc định `Kore`). Toggle `aiTtsEnabled` mặc định tắt; chỉ gửi text khi bật + bấm loa; lỗi/thiếu key fallback `speechSynthesis` on-device. |
-| **Nghe chép** | Kỹ thuật nghe một câu rồi gõ lại toàn bộ câu; chấm word-level diff, bỏ qua chú thích không lời `[music]`/`♪…♪` khi so khớp, và ẩn đáp án tới khi kiểm tra/xem. Là chế độ dùng panel thứ ba, **không phải drill trong Luyện**; không ghi âm, không chấm phát âm. |
+| **Nghe chép** | Kỹ thuật nghe một câu rồi gõ lại toàn bộ câu; chấm word-level diff, bỏ qua chú thích không lời `[music]`/`♪…♪` khi so khớp, và ẩn đáp án tới khi kiểm tra/xem. Là chế độ dùng panel thứ ba, **không phải drill trong Luyện**; không ghi âm, không chấm phát âm. Từ v1.32 có thể bật **lớp game Tây Du Ký** (mặc định bật) đọc diff này nhưng không đổi cách chấm. |
 | **chế độ Nghe chép** | Cách dùng panel cho Nghe chép: hàng đợi câu tuần tự theo video, card chép câu, rate 0.75x/1x local, phiên theo video. Lưu ở `Settings.practiceMode = 'dictation'`; mặc định vẫn `watch`. |
 | **phiên nghe chép** | Trạng thái Nghe chép của **một video** trong bộ nhớ panel: câu hiện tại, rate, toggle từ thừa đầu/cuối, draft và entry từng câu. Giữ tối đa 10 video (LRU), không ghi storage, mất khi đóng/reload panel; khác **session** 8–10 phút. |
+| **kiếp nạn** | Một câu Nghe chép đã được tính trong hành trình game Tây Du Ký (v1.32). Một hành trình có **81 kiếp nạn** (`journey.tribulation` 0–81); retry/reveal/skip/check rỗng không tính. |
+| **chặng** | Một trong **9** đoạn của hành trình, mỗi chặng 9 kiếp nạn và kết thúc bằng boss; `chapter = floor((tribulation - 1) / 9) + 1`. Mỗi chặng có tên, chủ đề, boss và nhịp companion. |
+| **chân kinh** | Phần thưởng dạng trang: 9 trang chặng `chapter-1`…`chapter-9` chỉ mở khi hạ boss chặng, cộng trang tổng kết `final` mở ở 81 (full nếu đủ 9 trang, partial nếu thiếu). Lưu trong `journey.scriptures`, đọc trong **Tàng Kinh Các**, share được thành PNG. |
+| **ngộ** | Dòng ngắn mở sau mỗi kiếp nạn — 81 dòng `ngo-1`…`ngo-81` — lưu trong `journey.ngos` và đọc trong tab **Ngộ** của Tàng Kinh Các. Khác **chân kinh**: ngộ mở mỗi câu, trang chân kinh chỉ mở khi hạ boss. |
+| **Tàng Kinh Các** | Trang đọc-only hai tab **Trang kinh** / **Ngộ** trong panel (sheet ở panel hẹp, dialog ở panel rộng); mở từ HUD, Hành trình hoặc Cài đặt, đọc profile `game:dictation` trực tiếp nên vẫn mở được khi game tắt; không cộng XP hay sửa nội dung. |
+| **Hành trình** | Drawer bản đồ 9 chặng + boss + companion + stats, mở từ HUD; là nơi có **Thỉnh Kinh** và **Xoá hành trình**, và là một trong các lối mở Tàng Kinh Các. |
+| **Thỉnh Kinh** | Nghi thức ở kiếp nạn 81 bắt đầu ván mới: `tribulation = 0`, `runs + 1`, giữ level/XP/streak/scriptures/ngộ; counted set của phiên panel vẫn giữ để chống farm. Khác **Xoá hành trình** (xoá sạch profile game). |
 | **đáp án** | Câu gốc tiếng Anh của câu đang chép. Ẩn hoàn toàn trước khi kiểm tra/xem; khi đã checked/revealed thì hiện trong card, kèm diff theo từ. |
 | **đã kiểm tra** | Entry `checked`: người học gửi draft không rỗng bằng **Kiểm tra**/Enter. Có `Đúng X/Y từ`, gần đúng/thiếu/sai, được tính accuracy; textarea khoá tới **Thử lại**. |
 | **đã xem đáp án** | Entry `revealed`: người học bấm **Xem đáp án**. Hiện đáp án + diff (nếu có draft) nhưng **không tính accuracy** và khoá kiểm tra tới **Thử lại**. |
@@ -99,6 +106,10 @@ Từ vựng dùng chung của sản phẩm. Định nghĩa canonical nằm ở �
 | **panel in-page** | **thanh phụ đề trên trang** | Panel in-page là UI luyện đầy đủ (iframe, có điều khiển/ghi âm); thanh phụ đề chỉ đọc, không điều khiển player. |
 | **/btw panel** | **/btw popup** | Panel gửi ngữ cảnh video người học chọn và dùng prompt tuỳ chỉnh; popup không có video context, chỉ gửi câu hỏi + lịch sử, dùng prompt nhanh cố định và mất khi đóng popup. |
 | **panel surface** | **practice mode** | Surface là nơi app chạy (side panel/in-page); practice mode là cách dùng app (Xem/Luyện/Nghe chép). Đổi surface không đổi mode. |
+| **ngộ** | **chân kinh** | Ngộ là dòng ngắn mở sau **mỗi** kiếp nạn; trang chân kinh chỉ mở khi **hạ boss chặng** (hoặc trang tổng kết ở 81). |
+| **Thỉnh Kinh** | **Xoá hành trình** | Thỉnh Kinh giữ cấp/XP/chuỗi/trang/ngộ và tăng `runs`; Xoá hành trình xoá toàn bộ profile game. |
+| **trang tổng kết (game)** | **tổng kết nghe chép** | Trang tổng kết là phần thưởng `final` ở 81 kiếp nạn; tổng kết nghe chép là recap cuối hàng đợi của phiên chép. |
+| **Game Nghe chép** | **chấm điểm phát âm** | Game là lớp trình bày từ diff Nghe chép; không đổi accuracy và không chấm phát âm. |
 
 ## 3. Liên quan
 
