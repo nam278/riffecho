@@ -146,7 +146,6 @@ export function usePanelState() {
     summary: dictationGameLibraryAvailability.summary,
     open: openScriptureLibrary,
   };
-
   const dictation = useDictation({
     active: modeCapabilities.dictation,
     videoId: view.videoId,

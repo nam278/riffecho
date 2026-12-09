@@ -5,10 +5,13 @@ import {
   DICTATION_GAME_CHAPTERS,
   DICTATION_GAME_COMPANIONS,
   DICTATION_GAME_MINIONS,
+  DICTATION_GAME_PLAYER,
+  DICTATION_GAME_PLAYER_FORMS,
   bossForTribulation,
   chapterForTribulation,
   chapterNumberForTribulation,
   companionsUnlockedAt,
+  dictationGamePlayerFormForTribulation,
   foeForTribulation,
   tribulationInChapter,
   validateDictationGameJourney,
@@ -18,11 +21,11 @@ const EXPECTED_CHAPTERS = [
   ['Thạch Hầu Xuất Thế', 'Ngày đầu đi làm, bắt đầu từ con số không'],
   ['Ngũ Hành Sơn', 'Bẫy "để mai", vùng an toàn'],
   ['Cao Trang', 'Ham vui, tiêu trước trả sau'],
-  ['Lưu Sa Hà', 'Notification, so sánh, mạng xã hội'],
+  ['Lưu Sa Hà', 'Chuông báo, so sánh, mạng xã hội'],
   ['Hỏa Diệm Sơn', 'Deadline, sếp, áp lực'],
-  ['Ba Tiêu Động', 'Tool, app, quy trình'],
+  ['Ba Tiêu Động', 'Đồ đa năng, mua thêm cho gọn'],
   ['Bạch Cốt Động', 'Thành công giả, làm màu'],
-  ['Tiểu Lôi Âm', 'Guru, khóa học làm giàu'],
+  ['Tiểu Lôi Âm', 'Thầy bán khóa học, làm giàu'],
   ['Linh Sơn', 'Sức khỏe, tuổi tác, chính mình'],
 ];
 
@@ -41,6 +44,34 @@ const EXPECTED_BOSSES = [
 const EXPECTED_COMPANIONS = ['Đường Tăng', 'Bạch Long Mã', 'Trư Bát Giới', 'Sa Tăng'];
 
 describe('dictation game journey data', () => {
+  it('ships the protagonist as Tôn Ngộ Không', () => {
+    expect(DICTATION_GAME_PLAYER).toEqual({
+      id: 'player-te-thien',
+      name: 'Tôn Ngộ Không',
+    });
+    expect(DICTATION_GAME_PLAYER_FORMS.map((form) => form.label)).toEqual([
+      'Thạch Hầu',
+      'Mỹ Hầu Vương',
+      'Tề Thiên Đại Thánh',
+      'Hành giả',
+      'Đấu Chiến Thắng Phật',
+    ]);
+  });
+
+  it('moves the protagonist form at chapter boundaries', () => {
+    expect(dictationGamePlayerFormForTribulation(0).key).toBe('stone');
+    expect(dictationGamePlayerFormForTribulation(8).key).toBe('stone');
+    expect(dictationGamePlayerFormForTribulation(9).key).toBe('monkey');
+    expect(dictationGamePlayerFormForTribulation(26).key).toBe('monkey');
+    expect(dictationGamePlayerFormForTribulation(27).key).toBe('sage');
+    expect(dictationGamePlayerFormForTribulation(53).key).toBe('sage');
+    expect(dictationGamePlayerFormForTribulation(54).key).toBe('pilgrim');
+    expect(dictationGamePlayerFormForTribulation(80).key).toBe('pilgrim');
+    expect(dictationGamePlayerFormForTribulation(81).key).toBe('buddha');
+    expect(dictationGamePlayerFormForTribulation(999).key).toBe('buddha');
+    expect(dictationGamePlayerFormForTribulation(-1).key).toBe('stone');
+  });
+
   it('ships nine chapters, nine bosses, four companions and minions', () => {
     expect(DICTATION_GAME_CHAPTERS).toHaveLength(9);
     expect(DICTATION_GAME_BOSSES).toHaveLength(9);
@@ -78,6 +109,7 @@ describe('dictation game journey data', () => {
 
   it('has unique, non-empty ids and copy', () => {
     const entities = [
+      DICTATION_GAME_PLAYER,
       ...DICTATION_GAME_CHAPTERS,
       ...DICTATION_GAME_BOSSES,
       ...DICTATION_GAME_COMPANIONS,

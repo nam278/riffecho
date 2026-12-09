@@ -60,6 +60,31 @@ export type DictationGameMinion = {
   title: string;
 };
 
+/** The protagonist, always present; the journey drawer shows this card. */
+export type DictationGamePlayer = {
+  id: string;
+  name: string;
+};
+
+export type DictationGamePlayerFormKey =
+  | 'stone'
+  | 'monkey'
+  | 'sage'
+  | 'pilgrim'
+  | 'buddha';
+
+/**
+ * The protagonist's public-domain form milestones. The first stage at or
+ * below the completed tribulation wins; chapter boundaries keep the arc
+ * readable without adding another counter.
+ */
+export type DictationGamePlayerForm = {
+  key: DictationGamePlayerFormKey;
+  label: string;
+  /** First completed tribulation that shows this form (0–81). */
+  fromTribulation: number;
+};
+
 export const DICTATION_GAME_CHAPTERS = [
   {
     id: 'chapter-1',
@@ -89,7 +114,7 @@ export const DICTATION_GAME_CHAPTERS = [
     id: 'chapter-4',
     number: 4,
     name: 'Lưu Sa Hà',
-    theme: 'Notification, so sánh, mạng xã hội',
+    theme: 'Chuông báo, so sánh, mạng xã hội',
     bossId: 'boss-sa-tang',
     companionId: 'companion-sa-tang',
   },
@@ -105,7 +130,7 @@ export const DICTATION_GAME_CHAPTERS = [
     id: 'chapter-6',
     number: 6,
     name: 'Ba Tiêu Động',
-    theme: 'Tool, app, quy trình',
+    theme: 'Đồ đa năng, mua thêm cho gọn',
     bossId: 'boss-thiet-phien-cong-chua',
     companionId: null,
   },
@@ -121,7 +146,7 @@ export const DICTATION_GAME_CHAPTERS = [
     id: 'chapter-8',
     number: 8,
     name: 'Tiểu Lôi Âm',
-    theme: 'Guru, khóa học làm giàu',
+    theme: 'Thầy bán khóa học, làm giàu',
     bossId: 'boss-hoang-mi-quai',
     companionId: null,
   },
@@ -200,6 +225,22 @@ export const DICTATION_GAME_BOSSES = [
     taunt: 'Chứng minh ngươi tiến bộ đi. Ta cũng là ngươi mà.',
   },
 ] as const satisfies readonly DictationGameBoss[];
+
+export const DICTATION_GAME_PLAYER = {
+  id: 'player-te-thien',
+  name: 'Tôn Ngộ Không',
+} as const satisfies DictationGamePlayer;
+
+export const DICTATION_GAME_PLAYER_FORMS = [
+  { key: 'stone', label: 'Thạch Hầu', fromTribulation: 0 },
+  { key: 'monkey', label: 'Mỹ Hầu Vương', fromTribulation: 9 },
+  { key: 'sage', label: 'Tề Thiên Đại Thánh', fromTribulation: 27 },
+  { key: 'pilgrim', label: 'Hành giả', fromTribulation: 54 },
+  { key: 'buddha', label: 'Đấu Chiến Thắng Phật', fromTribulation: 81 },
+] as const satisfies readonly DictationGamePlayerForm[];
+
+export type DictationGamePlayerFormEntry =
+  (typeof DICTATION_GAME_PLAYER_FORMS)[number];
 
 export const DICTATION_GAME_COMPANIONS = [
   {

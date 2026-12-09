@@ -232,7 +232,7 @@ sequenceDiagram
     participant E as lib/dictation-game (thuần)
     participant S as chrome.storage.local (game:dictation)
 
-    U->>P: Kiểm tra câu (Enter / RIFFECHO!)
+    U->>P: Kiểm tra câu (Enter / RIFFECHO / RIFFECHO_PERFECT / RIFFECHO_BOSS)
     P->>P: diff word-level + entry checked (nguồn sự thật)
     P->>E: onChecked(videoId, segment, result)
     alt key video+segment đã có trong counted set của game

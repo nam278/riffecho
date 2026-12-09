@@ -12,10 +12,13 @@ import {
   DICTATION_GAME_CHAPTERS,
   DICTATION_GAME_COMPANIONS,
   DICTATION_GAME_MINIONS,
+  DICTATION_GAME_PLAYER,
+  DICTATION_GAME_PLAYER_FORMS,
   type DictationGameBoss,
   type DictationGameChapter,
   type DictationGameCompanion,
   type DictationGameMinion,
+  type DictationGamePlayerFormEntry,
 } from './data';
 
 /** One full journey: 81 tribulations across nine chapters. */
@@ -133,6 +136,29 @@ export function companionsUnlockedAt(
 }
 
 /**
+ * The protagonist form active after this many completed tribulations. Values
+ * outside 0–81 clamp to the first/last form, so a corrupt profile still gets
+ * one of the five static labels.
+ */
+export function dictationGamePlayerFormForTribulation(
+  tribulation: number,
+): DictationGamePlayerFormEntry {
+  const completed = Number.isFinite(tribulation)
+    ? Math.min(
+        DICTATION_GAME_JOURNEY_TRIBULATIONS,
+        Math.max(0, Math.trunc(tribulation)),
+      )
+    : 0;
+  let form: DictationGamePlayerFormEntry = DICTATION_GAME_PLAYER_FORMS[0];
+  for (const candidate of DICTATION_GAME_PLAYER_FORMS) {
+    if (completed >= candidate.fromTribulation) {
+      form = candidate;
+    }
+  }
+  return form;
+}
+
+/**
  * Structural checks for the journey data. Content slices call this from their
  * tests (and can surface it in development); it returns an empty list when the
  * data is complete and consistent. Adding a chapter, boss, companion or
@@ -166,6 +192,7 @@ export function validateDictationGameJourney(): string[] {
   }
 
   const allIds = [
+    DICTATION_GAME_PLAYER,
     ...DICTATION_GAME_CHAPTERS,
     ...DICTATION_GAME_BOSSES,
     ...DICTATION_GAME_COMPANIONS,

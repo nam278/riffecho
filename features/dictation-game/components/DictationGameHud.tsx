@@ -111,34 +111,35 @@ function DictationGameHudView({
   return (
     <div
       aria-label="Hành trình Tây Du Ký"
-      className="relative mb-1.5 h-[126px] shrink-0 overflow-hidden rounded-lg border-2 border-foreground bg-secondary/50 px-2 py-1 font-bold"
+      className="relative mb-1.5 h-[160px] shrink-0 overflow-hidden rounded-lg border-2 border-foreground bg-secondary/50 px-2 py-1 font-bold"
       role="group"
     >
-      <p className="flex flex-wrap items-baseline gap-x-2 pr-8 text-[10px] leading-tight">
-        <span className="font-black">Tề Thiên · Cấp {hud.level}</span>
+      <p className="flex flex-wrap items-baseline gap-x-2 text-[10px] leading-tight">
+        <span className="font-black">Cấp {hud.level}</span>
         <span className="text-muted-foreground">
           {hud.maxLevel ? 'XP tối đa' : `${hud.xp}/${hud.xpToNextLevel} XP`}
         </span>
         <span>Chuỗi {hud.streak}</span>
       </p>
 
-      <Button
-        aria-label={DICTATION_GAME_LIBRARY_TITLE}
-        className="absolute top-0.5 right-0.5 size-8 rounded-md bg-card after:absolute after:-inset-1.5 after:content-['']"
-        onClick={onOpenLibrary}
-        size="icon"
-        title={DICTATION_GAME_LIBRARY_TITLE}
-        type="button"
-        variant="outline"
-      >
-        <BookOpenText aria-hidden="true" />
-      </Button>
-
-      <div className="flex items-center gap-1 pr-9 text-[10px] leading-tight">
-        <p className="min-w-0 truncate">
-          Chặng {hud.chapterNumber} · {hud.chapterName} · Kiếp nạn{' '}
-          {hud.tribulation}/{hud.totalTribulations}
+      <div className="flex items-center gap-1 text-[10px] leading-tight">
+        <Button
+          aria-label={DICTATION_GAME_LIBRARY_TITLE}
+          className="relative size-6 shrink-0 rounded-sm bg-card after:absolute after:-inset-1.5 after:content-['']"
+          onClick={onOpenLibrary}
+          size="icon-xs"
+          title={DICTATION_GAME_LIBRARY_TITLE}
+          type="button"
+          variant="outline"
+        >
+          <BookOpenText aria-hidden="true" />
+        </Button>
+        <p className="min-w-0 flex-1 truncate">
+          Chặng {hud.chapterNumber} · {hud.chapterName}
         </p>
+        <span className="shrink-0 text-muted-foreground">
+          {hud.tribulation}/{hud.totalTribulations}
+        </span>
         <Button
           aria-label={DICTATION_GAME_JOURNEY_OPEN}
           className="relative h-4 shrink-0 rounded-sm border-2 px-1.5 text-[8px] leading-none font-black after:absolute after:-inset-y-1 after:content-['']"
@@ -174,19 +175,28 @@ function DictationGameHudView({
         seq={stage.seq}
       />
 
-      <p aria-live="polite" className="text-[10px] leading-tight">
-        <span className={ngoLine !== null ? 'line-clamp-1' : 'line-clamp-2'}>
-          {rewardLine}
-        </span>
+      <div aria-live="polite" className="mt-0.5 text-[10px] leading-tight">
+        {rewardLine !== null ? (
+          <p
+            className={
+              ngoLine !== null
+                ? 'line-clamp-1 text-muted-foreground'
+                : 'line-clamp-2'
+            }
+            title={rewardLine}
+          >
+            {rewardLine}
+          </p>
+        ) : null}
         {ngoLine !== null ? (
-          <span
-            className="line-clamp-1 text-muted-foreground"
+          <p
+            className="mt-0.5 line-clamp-2 border-l-2 border-primary pl-1.5 text-[11px] leading-snug font-bold"
             title={ngoLine}
           >
             {ngoLine}
-          </span>
+          </p>
         ) : null}
-      </p>
+      </div>
     </div>
   );
 }

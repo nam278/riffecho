@@ -5,7 +5,6 @@ import type {
   RiffTranslationStatus,
   TranslationSource,
 } from '@/lib/translation';
-
 /** Translation controls shared by the sidebar dialog and the popup. */
 export type TranslationSettings = {
   enabled: boolean;

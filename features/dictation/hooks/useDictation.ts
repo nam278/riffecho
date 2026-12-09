@@ -27,6 +27,7 @@ import {
   checkedDictationResult,
   checkDictationSegment,
   createDictationSession,
+  dictationBypassAction,
   dictationCheckedIds,
   dictationCurrentIndex,
   dictationDraft,
@@ -44,6 +45,7 @@ import {
   setDictationRate,
   skipDictationSegment,
   writeDictationSession,
+  type DictationBypassAction,
   type DictationEntry,
   type DictationRate,
   type DictationResult,
@@ -61,6 +63,12 @@ export type DictationCheckedEvent = {
   videoId: string | null;
   segment: Segment;
   result: DictationResult;
+  /**
+   * The hidden phrase that produced this perfect check: `sentence` for the
+   * normal `RIFFECHO` bypass, or a game command (`unlock`, `boss`). Null for
+   * ordinary input. Consumers can ignore it.
+   */
+  bypass: DictationBypassAction | null;
 };
 
 export type DictationController = {
@@ -511,7 +519,12 @@ export function useDictation(input: UseDictationInput): DictationController {
     // the check, playback stop or auto-play bookkeeping above.
     const listener = onCheckedRef.current;
     if (checked !== null && listener !== undefined) {
-      listener({ videoId, segment, result: checked });
+      listener({
+        videoId,
+        segment,
+        result: checked,
+        bypass: dictationBypassAction(typed),
+      });
     }
   }, [resolveCurrentTarget, stopPlayback, videoId, videoKey, writeSession]);
 

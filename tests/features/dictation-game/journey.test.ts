@@ -38,6 +38,25 @@ function profileAt(
 }
 
 describe('journey drawer map', () => {
+  it('shows the protagonist card with the current chapter and form', () => {
+    expect(dictationGameJourneyView(profileAt(0)).player).toEqual({
+      name: 'Tôn Ngộ Không',
+      form: 'stone',
+      formLabel: 'Thạch Hầu',
+      stateLabel: 'Đang ở chặng 1 · 0/81 kiếp nạn',
+    });
+
+    const mid = dictationGameJourneyView(profileAt(12)).player;
+    expect(mid.stateLabel).toBe('Đang ở chặng 2 · 12/81 kiếp nạn');
+    expect(mid.form).toBe('monkey');
+    expect(mid.formLabel).toBe('Mỹ Hầu Vương');
+
+    const complete = dictationGameJourneyView(profileAt(81)).player;
+    expect(complete.stateLabel).toContain('Linh Sơn');
+    expect(complete.form).toBe('buddha');
+    expect(complete.formLabel).toBe('Đấu Chiến Thắng Phật');
+  });
+
   it('lists all nine chapters in journey order before the first check', () => {
     const view = dictationGameJourneyView(profileAt(0));
 

@@ -58,6 +58,7 @@ import {
   DICTATION_GAME_JOURNEY_MAP_LABEL,
   DICTATION_GAME_JOURNEY_NGOS_LABEL,
   DICTATION_GAME_JOURNEY_PAGE_HELD,
+  DICTATION_GAME_JOURNEY_PLAYER_LABEL,
   DICTATION_GAME_JOURNEY_STATS_LABEL,
   DICTATION_GAME_JOURNEY_TITLE,
   DICTATION_GAME_RESET_ACTION,
@@ -74,6 +75,7 @@ import {
   dictationGamePrestigeView,
   type DictationGameJourneyChapterView,
   type DictationGameJourneyCompanionView,
+  type DictationGameJourneyPlayerView,
 } from '../journey';
 import { DictationGamePortrait } from './DictationGamePortrait';
 import { PrestigeCard } from './PrestigeCard';
@@ -88,6 +90,19 @@ type JourneyDrawerProps = {
   /** Returns false when the journey is not at 81. */
   onPrestige: () => boolean;
   onReset: () => void;
+};
+
+/** The protagonist frame changes at chapter-boundary form milestones. */
+const PLAYER_FRAME_CLASS: Record<
+  DictationGameJourneyPlayerView['form'],
+  string
+> = {
+  stone: 'border-foreground/50 bg-secondary/30',
+  monkey: 'border-foreground bg-card',
+  sage: 'border-primary bg-primary/10 shadow-[2px_2px_0_var(--primary)]',
+  pilgrim: 'border-foreground bg-card shadow-[2px_2px_0_var(--foreground)]',
+  buddha:
+    'border-primary bg-primary/20 shadow-[3px_3px_0_var(--primary)] ring-2 ring-primary/30',
 };
 
 const STATUS_ROW_CLASS = {
@@ -180,6 +195,36 @@ export function JourneyDrawer({
         />
         <Stat label="Chuỗi" value={String(view.streak)} />
         <Stat label="Ngộ" value={`${view.ngosOpened}/${view.totalNgos}`} />
+      </section>
+
+      <section
+        aria-label={DICTATION_GAME_JOURNEY_PLAYER_LABEL}
+        className={cn(
+          'flex items-center gap-2 rounded-md border-2 px-2 py-1.5',
+          PLAYER_FRAME_CLASS[view.player.form],
+        )}
+        data-form={view.player.form}
+      >
+        <span
+          aria-hidden="true"
+          className="size-10 shrink-0 overflow-hidden rounded-full border-2 border-foreground bg-background"
+        >
+          <DictationGamePortrait portraitKey="te-thien" />
+        </span>
+        <div className="min-w-0">
+          <p className="text-[8px] leading-none font-black tracking-[0.1em] text-primary uppercase">
+            {DICTATION_GAME_JOURNEY_PLAYER_LABEL}
+          </p>
+          <p className="mt-0.5 truncate text-xs leading-tight font-black">
+            {view.player.name}
+          </p>
+          <p className="truncate text-[9px] leading-tight font-bold text-muted-foreground">
+            {view.player.formLabel}
+          </p>
+          <p className="text-[9px] leading-tight font-bold">
+            {view.player.stateLabel}
+          </p>
+        </div>
       </section>
 
       <ol
