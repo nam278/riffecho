@@ -173,7 +173,7 @@ const NGO_TEXTS = [
   'Hàng ngàn học viên đã đổi đời. Trong đó có ba người, còn lại đang livestream cảm ơn.',
   'Bí mật của người giàu: không nói hết bí mật. Phần còn lại nằm trong gói VIP.',
   'Tư duy triệu phú bắt đầu từ việc nghĩ về tiền. Đúng rồi, ai nghĩ về tiền chẳng nghĩ về tiền.',
-  'Guru bảo bần tăng phải ra khỏi vùng an toàn. Nhưng mở ví ra thì vùng an toàn của bần tăng cũng vơi đi đáng kể.',
+  'Thầy bảo bần tăng phải ra khỏi vùng an toàn. Nhưng mở ví ra thì vùng an toàn của bần tăng cũng vơi đi đáng kể.',
   'Bần tăng đăng ký khóa học làm giàu. Giờ bần tăng nghèo hơn nhưng có thêm chứng chỉ, coi như đổi nghề.',
   // Chặng 9 — Linh Sơn · Sức khỏe, tuổi tác, chính mình
   'Sức khỏe quan trọng nhất. Ai cũng chỉ nghĩ vậy lúc hai giờ sáng khi vừa hết tập phim cuối.',
