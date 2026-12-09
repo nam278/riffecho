@@ -57,6 +57,7 @@ export function PanelDialogs({ panel, manualPanel }: PanelDialogsProps) {
 
       <DictationGameScriptureDialog
         onClose={dictationGame.dismissScripture}
+        saveStatus={dictationGame.saveStatus}
         scriptureId={dictationGame.enabled ? dictationGame.scripture : null}
         scriptures={dictationGame.profile?.journey.scriptures ?? []}
       />

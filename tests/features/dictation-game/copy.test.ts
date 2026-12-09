@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  DICTATION_GAME_SCRIPTURE_AUTO_SAVE_NOTE,
   DICTATION_GAME_SCRIPTURE_CLOSE_LABEL,
   DICTATION_GAME_SETTINGS_HINT,
   DICTATION_GAME_SETTINGS_LABEL,
@@ -11,6 +10,7 @@ import {
   dictationGameFoeKindLabel,
   dictationGameRewardLine,
   dictationGameScriptureProgress,
+  dictationGameScriptureSaveNote,
   dictationGameScriptureStamp,
 } from '@/features/dictation-game/copy';
 import {
@@ -178,10 +178,13 @@ describe('dictation game reward line', () => {
 });
 
 describe('dictation game scripture dialog copy', () => {
-  it('labels the auto-save note and the close action', () => {
-    expect(DICTATION_GAME_SCRIPTURE_AUTO_SAVE_NOTE).toBe(
+  it('labels the save state and the close action honestly', () => {
+    expect(dictationGameScriptureSaveNote('saving')).toContain('Đang lưu');
+    expect(dictationGameScriptureSaveNote('saved')).toBe(
       'Đã lưu vào Tàng Kinh Các',
     );
+    expect(dictationGameScriptureSaveNote('error')).toContain('Chưa lưu');
+    expect(dictationGameScriptureSaveNote('idle')).toContain('Sẽ lưu');
     expect(DICTATION_GAME_SCRIPTURE_CLOSE_LABEL).toBe('Đóng');
   });
 

@@ -37,9 +37,24 @@ export function dictationGameChapterBannerLine(
   return `Chặng ${chapterNumber} · ${chapterName}`;
 }
 
-/** Auto-save note under a scripture page (#122); the page is stored already. */
-export const DICTATION_GAME_SCRIPTURE_AUTO_SAVE_NOTE =
-  'Đã lưu vào Tàng Kinh Các';
+/** Save-state note under a scripture page (#122); the write is best-effort. */
+export type DictationGameSaveStatus = 'idle' | 'saving' | 'saved' | 'error';
+
+export function dictationGameScriptureSaveNote(
+  status: DictationGameSaveStatus,
+): string {
+  switch (status) {
+    case 'saved':
+      return 'Đã lưu vào Tàng Kinh Các';
+    case 'saving':
+      return 'Đang lưu vào Tàng Kinh Các…';
+    case 'error':
+      return 'Chưa lưu xuống máy — sẽ thử lại ở câu sau';
+    default:
+      return 'Sẽ lưu vào Tàng Kinh Các';
+  }
+}
+
 export const DICTATION_GAME_SCRIPTURE_CLOSE_LABEL = 'Đóng';
 
 /** Chapter stamp for the scripture dialog: "Chặng 1 · Thạch Hầu Xuất Thế". */

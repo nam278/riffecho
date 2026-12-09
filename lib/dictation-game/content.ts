@@ -20,11 +20,9 @@
 import {
   DICTATION_GAME_CHAPTERS,
   type DictationGameNgoId,
-  type DictationGameScriptureId,
 } from './data';
 import {
   DICTATION_GAME_JOURNEY_TRIBULATIONS,
-  DICTATION_GAME_TRIBULATIONS_PER_CHAPTER,
   chapterNumberForTribulation,
 } from './journey';
 
@@ -54,8 +52,10 @@ export type DictationGameNgo = {
   text: string;
 };
 
+export type DictationGameChapterScriptureId = `chapter-${number}`;
+
 export type DictationGameChapterScripture = {
-  id: DictationGameScriptureId;
+  id: DictationGameChapterScriptureId;
   /** 1-based chapter number, matching the boss that drops it. */
   chapter: number;
   title: string;
@@ -86,7 +86,7 @@ export type DictationGameFinalStatus = {
   /** Chapter numbers still missing, ascending. */
   missingChapters: number[];
   /** Matching page ids still missing, in chapter order. */
-  missingScriptureIds: DictationGameScriptureId[];
+  missingScriptureIds: DictationGameChapterScriptureId[];
 };
 
 /**
@@ -123,7 +123,7 @@ const NGO_TEXTS = [
   'Trà sữa không giải quyết được deadline, nhưng nó chia deadline thành từng ngụm. Đó là quản lý dự án.',
   'Vui trước khổ sau là một chiến lược. Khổ sau có thể không đến nếu bạn nhất quyết không mở sao kê.',
   'Tháng này bạn chi nhiều cho ăn uống. Đó không phải chi tiêu, đó là đầu tư vào tinh thần đồng nghiệp.',
-  'Vui vẻ miễn phí. Đồ ăn, vé phim và trà sữa thì không. Người ta gọi là trải nghiệm, kế toán gọi là chi phí.',
+  'Vui vẻ miễn phí. Đồ ăn, vé phim và trà sữa thì không. Người ta gọi là trải nghiệm, kế toán ghi là chi phí.',
   // Chặng 4 — Lưu Sa Hà · Notification, so sánh, mạng xã hội
   'Tắt thông báo là cách nhanh nhất để tập trung. Nhưng lỡ có ai khen ảnh mới của bạn thì sao?',
   'Bạn lướt mạng xã hội để thư giãn. Hai tiếng sau bạn mệt hơn lúc bắt đầu. Thuật toán gọi đó là giữ chân người dùng.',
@@ -138,7 +138,7 @@ const NGO_TEXTS = [
   'Deadline không tự đến. Nó được lên lịch từ tuần trước và bạn đã quên.',
   'Sếp không giận. Sếp chỉ đang góp ý với tinh thần xây dựng. Bạn nên xây dựng một bản kế hoạch mới.',
   'Áp lực tạo nên kim cương. Bạn thì tạo nên một email xin lỗi rất dài và rất lịch sự.',
-  'Họp lúc bốn giờ năm mươi lăm để chốt việc trước năm giờ. Đó gọi là quản lý thời gian, không phải tra tấn.',
+  'Họp lúc bốn giờ năm mươi lăm để chốt việc trước năm giờ. Đó là quản lý thời gian, không phải tra tấn.',
   'Khi sếp hỏi em đang làm gì, câu trả lời tốt nhất là không nói dối. Câu an toàn nhất là hỏi ngược anh cần em làm gì.',
   'Có hai loại deadline: loại bạn biết và loại bạn được thông báo. Cả hai đều đã trễ.',
   'Deadline chọn người theo một tiêu chí rất công bằng: ai cũng bị đốt, kể cả người đang xin nghỉ phép.',
@@ -160,7 +160,7 @@ const NGO_TEXTS = [
   'Làm màu chỉ có tác dụng khi có người xem. Nhưng bận sửa ảnh nên bạn chưa kịp làm thật.',
   'Thành công giả có điểm cộng: không ai đòi bạn giải thích cách làm.',
   'Bạn đăng ảnh cà phê và cuốn sách. Cuốn sách chưa mở, nhưng ảnh đã mở được hai ngàn lượt xem.',
-  'Nếu cây đổ trong rừng mà không ai nghe thấy, nó có đổ không? Nếu bạn thành công mà không đăng lên, thành công đó có thật không?',
+  'Thành công mà không ai chứng kiến vẫn là thành công. Nhưng bạn sẽ kiểm tra lại bằng cách đăng lên.',
   'Hồ sơ cần passion for excellence. Bạn có passion for nghỉ trưa. May mắn là hai thứ đó không đá nhau.',
   'Khóa học dạy bạn bán khóa học. Nếu học xong mà chưa bán được thì tại bạn chưa học đủ.',
   'Người làm thật thì ít nói. Người làm màu thì livestream. Thuật toán thích bên thứ hai hơn.',
@@ -178,7 +178,7 @@ const NGO_TEXTS = [
   'Sức khoẻ quan trọng nhất. Ai cũng chỉ nghĩ vậy lúc hai giờ sáng khi vừa hết tập phim cuối.',
   'Ngồi lâu có hại. Vì thế bạn đứng dậy đi lấy trà sữa, rồi ngồi xuống tiếp.',
   'Bạn mua gói tập mười hai tháng để có động lực. Đến tháng thứ hai, gói tập là động lực duy nhất còn lại.',
-  'Chạy bộ hai mươi phút mỗi ngày là tốt. Chạy trên mạng xã hội hai mươi phút thì cũng nhanh, nhưng không giảm cân.',
+  'Gym mở lúc năm giờ sáng. Bạn mua gói tập lúc tám giờ tối. Hai bên chưa từng gặp nhau.',
   'Càng lớn tuổi bạn càng hiểu bản thân. Đến mức biết chắc mình sẽ trì hoãn đúng việc đó.',
   'Ngủ đủ tám tiếng là thứ xa xỉ nhất mà cơ thể yêu cầu miễn phí.',
   'Bạn không cần thay đổi bản thân. Chỉ cần thỉnh thoảng nghe lời chính mình thay vì nghe lời một cái app.',
@@ -216,7 +216,7 @@ export const DICTATION_GAME_CHAPTER_SCRIPTURES: readonly DictationGameChapterScr
       id: 'chapter-3',
       chapter: 3,
       title: 'Kinh Ham Vui',
-      text: 'Trư Bát Giới thấy gì cũng muốn ăn, thấy gì cũng muốn mua. Người ta gọi đó là sống trọn vẹn, kế toán gọi đó là âm tháng.',
+      text: 'Trư Bát Giới thấy gì cũng muốn ăn, thấy gì cũng muốn mua. Người ta thấy đó là sống trọn vẹn, kế toán thấy đó là âm tháng.',
     },
     {
       id: 'chapter-4',
@@ -234,7 +234,7 @@ export const DICTATION_GAME_CHAPTER_SCRIPTURES: readonly DictationGameChapterScr
       id: 'chapter-6',
       chapter: 6,
       title: 'Kinh Dùng Tool',
-      text: 'Tool xịn đến đâu cũng cần người bấm nút. Người ta gọi đó là tự động hoá, nhưng thực ra là chuyển việc sang ngón tay.',
+      text: 'Tool xịn đến đâu cũng cần người bấm nút. Nghe thì giống tự động hoá, nhưng thực ra là chuyển việc sang ngón tay.',
     },
     {
       id: 'chapter-7',
@@ -311,19 +311,15 @@ export function dictationGameFinalStatus(
   scriptures: readonly string[],
 ): DictationGameFinalStatus {
   const opened = new Set(scriptures);
-  const missingScriptureIds = DICTATION_GAME_CHAPTER_SCRIPTURES.filter(
+  const missing = DICTATION_GAME_CHAPTER_SCRIPTURES.filter(
     (entry) => !opened.has(entry.id),
-  ).map((entry) => entry.id);
-  const missingChapters = DICTATION_GAME_CHAPTER_SCRIPTURES.filter(
-    (entry) => !opened.has(entry.id),
-  ).map((entry) => entry.chapter);
+  );
 
   return {
-    complete: missingScriptureIds.length === 0,
-    openedChapters:
-      DICTATION_GAME_CHAPTER_SCRIPTURES.length - missingScriptureIds.length,
-    missingChapters,
-    missingScriptureIds,
+    complete: missing.length === 0,
+    openedChapters: DICTATION_GAME_CHAPTER_SCRIPTURES.length - missing.length,
+    missingChapters: missing.map((entry) => entry.chapter),
+    missingScriptureIds: missing.map((entry) => entry.id),
   };
 }
 

@@ -24,21 +24,26 @@ import {
 import {
   dictationGameFinalStatus,
   dictationGameScripturePage,
+  type DictationGameScriptureId,
 } from '@/lib/dictation-game';
 
+import '../scripture-dialog.css';
 import {
-  DICTATION_GAME_SCRIPTURE_AUTO_SAVE_NOTE,
   DICTATION_GAME_SCRIPTURE_CLOSE_LABEL,
   dictationGameFinalStatusLine,
   dictationGameScriptureProgress,
+  dictationGameScriptureSaveNote,
   dictationGameScriptureStamp,
+  type DictationGameSaveStatus,
 } from '../copy';
 
 type DictationGameScriptureDialogProps = {
   /** Page just unlocked by the engine; null keeps the dialog closed. */
-  scriptureId: string | null;
+  scriptureId: DictationGameScriptureId | null;
   /** Stored `journey.scriptures`, used for the final page's completeness. */
   scriptures: readonly string[];
+  /** Best-effort persistence state of the latest counted check. */
+  saveStatus: DictationGameSaveStatus;
   /** Dismiss the dialog; the stored page is untouched. */
   onClose: () => void;
 };
@@ -46,6 +51,7 @@ type DictationGameScriptureDialogProps = {
 export function DictationGameScriptureDialog({
   scriptureId,
   scriptures,
+  saveStatus,
   onClose,
 }: DictationGameScriptureDialogProps) {
   const page =
@@ -63,14 +69,14 @@ export function DictationGameScriptureDialog({
       open={page !== null}
     >
       <DialogContent
-        className="max-h-[85dvh] gap-0 overflow-y-auto border-2 border-foreground bg-card p-0 shadow-[6px_6px_0_var(--foreground)]"
+        className="riff-scripture max-h-[85dvh] gap-0 overflow-y-auto border-2 border-foreground bg-card p-0 shadow-[6px_6px_0_var(--foreground)]"
         data-testid="dictation-game-scripture-dialog"
       >
         {page !== null ? (
           <>
             <div className="relative border-b-2 border-foreground/20 bg-secondary/40 px-4 pt-4 pb-3">
               <div className="flex items-start justify-between gap-2 pr-8">
-                <span className="inline-flex -rotate-2 items-center rounded-sm border-2 border-primary px-1.5 py-0.5 text-[9px] font-black tracking-[0.08em] text-primary uppercase">
+                <span className="riff-scripture__stamp inline-flex -rotate-2 items-center rounded-sm border-2 border-primary px-1.5 py-0.5 text-[9px] font-black tracking-[0.08em] text-primary uppercase">
                   {dictationGameScriptureStamp(page)}
                 </span>
                 <span className="shrink-0 text-[9px] font-black tracking-widest text-muted-foreground uppercase">
@@ -116,7 +122,7 @@ export function DictationGameScriptureDialog({
               <p className="flex min-w-0 items-center gap-1 text-[10px] font-bold text-muted-foreground">
                 <BookOpenText aria-hidden="true" className="size-3.5 shrink-0" />
                 <span className="truncate">
-                  {DICTATION_GAME_SCRIPTURE_AUTO_SAVE_NOTE}
+                  {dictationGameScriptureSaveNote(saveStatus)}
                 </span>
               </p>
               <DialogClose render={<Button size="sm" variant="outline" />}>

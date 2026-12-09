@@ -33,6 +33,8 @@ import {
 } from '@/lib/dictation-game';
 import { getRiffStorage } from '@/lib/storage';
 
+import type { DictationGameSaveStatus } from '../copy';
+
 export type UseDictationGameInput = {
   /** Mirrors `Settings.dictationGame`; false stops loading and updating. */
   enabled: boolean;
@@ -50,6 +52,8 @@ export type DictationGameController = {
    * re-opens a page here.
    */
   scripture: DictationGameScriptureId | null;
+  /** Best-effort persistence state of the latest counted check. */
+  saveStatus: DictationGameSaveStatus;
   /** Dismiss the auto-opened page; it stays closed for this unlock. */
   dismissScripture: () => void;
   /** Pass to `useDictation({ onChecked })`; stable across renders. */
@@ -68,6 +72,8 @@ export function useDictationGame({
   const [reward, setReward] = useState<DictationGameReward | null>(null);
   const [scripture, setScripture] =
     useState<DictationGameScriptureId | null>(null);
+  const [saveStatus, setSaveStatus] =
+    useState<DictationGameSaveStatus>('idle');
 
   const enabledRef = useRef(enabled);
   enabledRef.current = enabled;
@@ -89,11 +95,22 @@ export function useDictationGame({
 
   /** Serialize whole-profile writes; a later check's profile always wins. */
   const persist = useCallback((next: DictationGameProfile) => {
+    if (mountedRef.current) {
+      setSaveStatus('saving');
+    }
     writeChainRef.current = writeChainRef.current
       .then(() => getRiffStorage().putDictationGame(next))
+      .then(() => {
+        if (mountedRef.current) {
+          setSaveStatus('saved');
+        }
+      })
       .catch(() => {
         // Best effort: the in-memory profile stays correct and the next
         // counted check persists the whole profile again.
+        if (mountedRef.current) {
+          setSaveStatus('error');
+        }
       });
   }, []);
 
@@ -220,6 +237,7 @@ export function useDictationGame({
     profile,
     reward,
     scripture,
+    saveStatus,
     dismissScripture,
     onChecked,
   };

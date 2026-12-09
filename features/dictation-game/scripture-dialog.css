@@ -1,0 +1,43 @@
+/*
+ * Scripture page reveal (v1.32, issue #122).
+ *
+ * Paper unroll ~300ms and stamp ~180ms, matching the animation budget in the
+ * design spec. Reduced motion keeps the page and the stamp static.
+ */
+
+.riff-scripture {
+  animation: riff-scripture-unroll 300ms ease-out both;
+}
+
+.riff-scripture__stamp {
+  animation: riff-scripture-stamp 180ms 120ms ease-out both;
+}
+
+@keyframes riff-scripture-unroll {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scaleY(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scaleY(1);
+  }
+}
+
+@keyframes riff-scripture-stamp {
+  from {
+    opacity: 0;
+    transform: scale(1.6) rotate(-2deg);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) rotate(-2deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .riff-scripture,
+  .riff-scripture__stamp {
+    animation: none;
+  }
+}
