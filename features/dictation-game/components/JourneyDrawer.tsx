@@ -56,6 +56,7 @@ import {
   DICTATION_GAME_JOURNEY_DESCRIPTION,
   DICTATION_GAME_JOURNEY_LIBRARY_OPEN,
   DICTATION_GAME_JOURNEY_MAP_LABEL,
+  DICTATION_GAME_JOURNEY_NGOS_LABEL,
   DICTATION_GAME_JOURNEY_PAGE_HELD,
   DICTATION_GAME_JOURNEY_STATS_LABEL,
   DICTATION_GAME_JOURNEY_TITLE,
@@ -65,6 +66,7 @@ import {
   DICTATION_GAME_RESET_DESCRIPTION,
   DICTATION_GAME_RESET_TITLE,
   DICTATION_GAME_RESET_TOAST,
+  dictationGameJourneyNgoLabel,
   dictationGamePrestigeStartedLine,
 } from '../copy';
 import {
@@ -188,6 +190,37 @@ export function JourneyDrawer({
           <JourneyChapterRow chapter={chapter} key={chapter.number} />
         ))}
       </ol>
+
+      {view.recentNgos.length > 0 ? (
+        <section
+          aria-label={DICTATION_GAME_JOURNEY_NGOS_LABEL}
+          className="flex flex-col gap-1"
+        >
+          <div className="flex items-baseline justify-between gap-2">
+            <h4 className="text-[10px] font-black tracking-[0.08em] uppercase">
+              {DICTATION_GAME_JOURNEY_NGOS_LABEL}
+            </h4>
+            <p className="text-[9px] font-black text-muted-foreground">
+              {view.ngosOpened}/{view.totalNgos}
+            </p>
+          </div>
+          <ul className="flex flex-col gap-1">
+            {view.recentNgos.map((ngo) => (
+              <li
+                className="rounded-md border-2 border-foreground/20 bg-card px-2 py-1"
+                key={ngo.id}
+              >
+                <p className="text-[8px] font-black tracking-[0.08em] text-muted-foreground uppercase">
+                  {dictationGameJourneyNgoLabel(ngo.tribulation)}
+                </p>
+                <p className="text-[10px] leading-snug font-bold" lang="vi">
+                  {ngo.text}
+                </p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       <section
         aria-label={DICTATION_GAME_JOURNEY_COMPANIONS_LABEL}

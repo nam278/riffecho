@@ -864,6 +864,43 @@ describe('index migration', () => {
     expect((await storage.getIndex()).settings.dictationGame).toBe(false);
   });
 
+  it('defaults the dictation edge tolerance on for older indexes', async () => {
+    const area = createMemoryArea();
+    const legacySettings: Record<string, unknown> = {
+      ...DEFAULT_SETTINGS,
+      uiLang: 'en',
+    };
+    delete legacySettings.dictationIgnoreEdgeExtras;
+    area.data.set(INDEX_KEY, {
+      version: 1,
+      videoIds: [],
+      settings: legacySettings,
+    });
+
+    const storage = createRiffStorage(area);
+    const index = await storage.getIndex();
+
+    expect(index.settings.dictationIgnoreEdgeExtras).toBe(true);
+    expect(index.settings).toEqual({ ...DEFAULT_SETTINGS, uiLang: 'en' });
+  });
+
+  it('persists the dictation edge tolerance and rejects non-booleans', async () => {
+    const area = createMemoryArea();
+    const storage = createRiffStorage(area);
+
+    await storage.updateSettings({ dictationIgnoreEdgeExtras: false });
+    expect((await storage.getIndex()).settings.dictationIgnoreEdgeExtras).toBe(
+      false,
+    );
+
+    await expect(
+      storage.updateSettings({ dictationIgnoreEdgeExtras: 'yes' as never }),
+    ).rejects.toBeInstanceOf(StorageValidationError);
+    expect((await storage.getIndex()).settings.dictationIgnoreEdgeExtras).toBe(
+      false,
+    );
+  });
+
   it('keeps dictation results out of progress', async () => {
     const area = createMemoryArea();
     const storage = createRiffStorage(area);

@@ -9,6 +9,7 @@
 import {
   DICTATION_GAME_CHAPTERS,
   DICTATION_GAME_TRIBULATIONS_PER_CHAPTER,
+  dictationGameNgoForTribulation,
   type DictationGameFinalStatus,
   type DictationGameFoe,
   type DictationGameReward,
@@ -167,6 +168,24 @@ export function dictationGameRewardLine(reward: DictationGameReward): string {
   return parts.join(' · ');
 }
 
+/**
+ * New ngộ line for the check, shown immediately under the HUD reward line.
+ * Re-checks and already-open lines return null, so the HUD never replays an
+ * old ngộ; the full collection stays in Tàng Kinh Các.
+ */
+export function dictationGameNgoLine(
+  reward: DictationGameReward | null,
+): string | null {
+  if (reward === null || reward.ngoId === null) {
+    return null;
+  }
+  const ngo = dictationGameNgoForTribulation(reward.tribulation);
+  if (ngo === null || ngo.id !== reward.ngoId) {
+    return null;
+  }
+  return `Ngộ: ${ngo.text}`;
+}
+
 /** Journey drawer (v1.32, issue #124). */
 export const DICTATION_GAME_JOURNEY_OPEN = 'Hành trình';
 export const DICTATION_GAME_JOURNEY_TITLE = 'Hành trình';
@@ -175,6 +194,7 @@ export const DICTATION_GAME_JOURNEY_CHAPTER_CLEARED_LABEL =
 export const DICTATION_GAME_JOURNEY_CHAPTER_SURVIVED_LABEL =
   'Đã qua kiếp nạn · Boss còn sống';
 export const DICTATION_GAME_JOURNEY_CHAPTER_UPCOMING_LABEL = 'Chưa tới';
+export const DICTATION_GAME_JOURNEY_NGOS_LABEL = 'Ngộ gần đây';
 export const DICTATION_GAME_COMPANION_FROM_START_LABEL = 'Đi cùng từ đầu';
 
 /** "Đang ở chặng này · 5/9 kiếp nạn". */
@@ -186,6 +206,11 @@ export function dictationGameJourneyCurrentLabel(
     Math.max(0, Math.trunc(completedTribulations)),
   );
   return `Đang ở chặng này · ${completed}/${DICTATION_GAME_TRIBULATIONS_PER_CHAPTER} kiếp nạn`;
+}
+
+/** "Ngộ #12" for one line in the journey log. */
+export function dictationGameJourneyNgoLabel(tribulation: number): string {
+  return `Ngộ #${tribulation}`;
 }
 
 /** "Đi cùng từ đầu" for chapter 0, otherwise "Gia nhập sau chặng N". */

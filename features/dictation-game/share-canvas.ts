@@ -31,9 +31,9 @@ const CONTENT_RIGHT = CARD_WIDTH - CONTENT_LEFT;
 const CONTENT_WIDTH = CONTENT_RIGHT - CONTENT_LEFT;
 
 /** Bangers for the display title, Nunito Variable for every text block. */
-export const DICTATION_GAME_SHARE_DISPLAY_FONT =
+const DICTATION_GAME_SHARE_DISPLAY_FONT =
   '"Bangers", "Comic Sans MS", "Chalkboard SE", cursive';
-export const DICTATION_GAME_SHARE_BODY_FONT =
+const DICTATION_GAME_SHARE_BODY_FONT =
   '"Nunito Variable", "Nunito", ui-rounded, system-ui, sans-serif';
 
 const TOP_LABEL_BASELINE = 150;
@@ -52,7 +52,7 @@ const FOOTER_RULE_Y = 1182;
 const FOOTER_TEXT_BASELINE = 1248;
 const MARK_SIZE = 58;
 
-export type DictationGameSharePalette = {
+type DictationGameSharePalette = {
   paper: string;
   ink: string;
   accent: string;
@@ -81,7 +81,7 @@ function cssToken(
  * stay in the skin's colour space (Chrome 114+ canvas accepts oklch), so the
  * export follows light/dark and every skin without a second palette table.
  */
-export function resolveDictationGameSharePalette(
+function resolveDictationGameSharePalette(
   root: HTMLElement = document.documentElement,
 ): DictationGameSharePalette {
   const styles = getComputedStyle(root);
@@ -151,8 +151,8 @@ async function renderDictationGameShareCard(
   return canvas;
 }
 
-/** Convenience for callers that only want the PNG bytes. */
-export async function renderDictationGameSharePng(
+/** Convenience for the download path that only wants the PNG bytes. */
+async function renderDictationGameSharePng(
   model: DictationGameShareCardModel,
   palette?: DictationGameSharePalette,
 ): Promise<Blob> {

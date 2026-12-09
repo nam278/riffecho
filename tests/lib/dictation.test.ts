@@ -960,13 +960,16 @@ describe('dictation session edge tolerance', () => {
     expect(dictationEntry(retried, 'seg_0')).toBeNull();
   });
 
-  it('gives a restarted (fresh) session the tolerance back on', () => {
+  it('seeds new sessions from the global tolerance preference', () => {
     const off = setDictationIgnoreEdgeExtras(
       createDictationSession(SEGMENTS, 'seg_0'),
       false,
     );
     expect(off.ignoreEdgeExtras).toBe(false);
     expect(createDictationSession(SEGMENTS, null).ignoreEdgeExtras).toBe(true);
+    expect(
+      createDictationSession(SEGMENTS, null, false).ignoreEdgeExtras,
+    ).toBe(false);
   });
 });
 

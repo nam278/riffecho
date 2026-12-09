@@ -43,10 +43,12 @@ export function SettingsContent({
   btw,
   dictationGame,
   dictationGameLibrary,
+  dictationIgnoreEdgeExtras,
   lookup,
   onAutoScrollChange,
   onClearAiCache,
   onDictationGameChange,
+  onDictationIgnoreEdgeExtrasChange,
   onPageSubtitleChange,
   onPageSubtitleInVideoChange,
   onPageSubtitleStyleChange,
@@ -153,6 +155,13 @@ export function SettingsContent({
           />
 
           <Separator />
+
+          <PreferenceToggle
+            checked={dictationIgnoreEdgeExtras}
+            hint="Nghe chép: từ thừa ở đầu/cuối câu do âm thanh lọt sang câu bên cạnh không bị tính sai."
+            label="Bỏ qua từ thừa đầu/cuối"
+            onChange={onDictationIgnoreEdgeExtrasChange}
+          />
 
           <PreferenceToggle
             checked={dictationGame}

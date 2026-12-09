@@ -234,10 +234,10 @@ sequenceDiagram
 
     U->>P: Kiểm tra câu (Enter / RIFFECHO!)
     P->>P: diff word-level + entry checked (nguồn sự thật)
-    P->>E: onChecked(videoId, segment, result, alreadyCounted)
-    alt key video+segment đã tính trong phiên
+    P->>E: onChecked(videoId, segment, result)
+    alt key video+segment đã có trong counted set của game
         E-->>P: không thưởng lại
-    else lần đầu trong phiên
+    else lần đầu trong phiên (hoặc sau Xoá hành trình)
         E-->>P: profile + reward (XP, streak, tribulation, battle, ngộ/scripture)
         P->>S: ghi cả profile (write chain tuần tự)
         P->>P: HUD/stage/banner + reward line

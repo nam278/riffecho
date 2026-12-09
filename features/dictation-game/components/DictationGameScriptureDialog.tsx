@@ -7,7 +7,7 @@
  * display font); Base UI supplies the focus trap, Escape, backdrop dismissal
  * and focus return. The page is already persisted before the dialog opens, so
  * closing it — by button, Escape or clicking outside — never loses the reward.
- * Sharing is deliberately absent until #125.
+ * Sharing lives in the Tàng Kinh Các reader (#125), not this auto-open dialog.
  */
 
 import { BookOpenText } from 'lucide-react';

@@ -33,6 +33,7 @@ export function PanelDialogs({ panel, manualPanel }: PanelDialogsProps) {
     dictationGame,
     dictationGameLibrary,
     dictationGamePreference,
+    dictationIgnoreEdgeExtrasPreference,
     journeyOpen,
     lookup,
     lookupPreference,
@@ -89,10 +90,16 @@ export function PanelDialogs({ panel, manualPanel }: PanelDialogsProps) {
         btw={btw}
         dictationGame={dictationGamePreference.enabled}
         dictationGameLibrary={dictationGameLibrary}
+        dictationIgnoreEdgeExtras={
+          dictationIgnoreEdgeExtrasPreference.ignoreEdgeExtras
+        }
         lookup={lookupPreference}
         onAutoScrollChange={autoScrollPreference.setEnabled}
         onClearAiCache={clearAiCache}
         onDictationGameChange={dictationGamePreference.setEnabled}
+        onDictationIgnoreEdgeExtrasChange={
+          dictationIgnoreEdgeExtrasPreference.setIgnoreEdgeExtras
+        }
         onOpenChange={setSettingsOpen}
         onPageSubtitleChange={pageSubtitlePreference.setEnabled}
         onPageSubtitleInVideoChange={pageSubtitlePreference.setInVideo}

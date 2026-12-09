@@ -14,10 +14,11 @@
  * applied in order once the read resolves. The profile is global (not per
  * video); switching videos or closing the panel only unmounts this hook.
  * Turning the game off stops updates and hides the HUD but never deletes the
- * profile. Thỉnh Kinh (issue #124) keeps the counted set, so a new run cannot
- * re-farm a sentence already counted in this panel session. Xoá hành trình is
- * an explicit fresh profile: it clears the counted set and the pending buffer,
- * so the new journey counts from zero. Catches around storage are deliberate:
+ * profile. This hook is the only owner of the dedupe set: `useDictation` just
+ * reports checks. Thỉnh Kinh (issue #124) keeps the counted set, so a new run
+ * cannot re-farm a sentence already counted in this panel session. Xoá hành
+ * trình is an explicit fresh profile: it clears the counted set and the pending
+ * buffer, so the new journey counts from zero. Catches around storage are deliberate:
  * a failed read keeps the hook unloaded (no default write), and a failed write
  * leaves the in-memory profile intact for the next check to persist again.
  */
@@ -211,7 +212,7 @@ export function useDictationGame({
 
   const onChecked = useCallback(
     (event: DictationCheckedEvent): void => {
-      if (!enabledRef.current || event.alreadyCounted) {
+      if (!enabledRef.current) {
         return;
       }
       const result: DictationGameCheckedResult = {

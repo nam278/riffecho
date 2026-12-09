@@ -19,6 +19,8 @@ import {
   dictationGameChapterBannerLine,
   dictationGameFinalStatusLine,
   dictationGameFoeKindLabel,
+  dictationGameJourneyNgoLabel,
+  dictationGameNgoLine,
   dictationGamePrestigeStartedLine,
   dictationGamePrestigeSummaryLine,
   dictationGameRewardLine,
@@ -93,6 +95,15 @@ describe('dictation game settings copy', () => {
     expect(DICTATION_GAME_SETTINGS_HINT).toContain('Tây Du Ký');
     expect(DICTATION_GAME_SETTINGS_HINT).toContain('hồ sơ');
     expect(DICTATION_GAME_SETTINGS_HINT).toContain('9 kiếp nạn');
+  });
+});
+
+describe('dictation game ngộ line', () => {
+  it('shows a new ngộ line and hides old or missing ones', () => {
+    expect(dictationGameNgoLine(reward())).toMatch(/^Ngộ: /);
+    expect(dictationGameNgoLine(reward({ ngoId: null }))).toBeNull();
+    expect(dictationGameNgoLine(null)).toBeNull();
+    expect(dictationGameJourneyNgoLabel(12)).toBe('Ngộ #12');
   });
 });
 

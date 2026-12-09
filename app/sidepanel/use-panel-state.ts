@@ -11,6 +11,7 @@ import { useAiProviderPreference } from '@/features/ai/hooks/useAiProviderPrefer
 import { useBtwChat } from '@/features/ai/hooks/useBtwChat';
 import { useBtwPreference } from '@/features/ai/hooks/useBtwPreference';
 import { useDictation } from '@/features/dictation/hooks/useDictation';
+import { useDictationIgnoreEdgeExtrasPreference } from '@/features/dictation/hooks/useDictationIgnoreEdgeExtrasPreference';
 import { useDictationGame } from '@/features/dictation-game/hooks/useDictationGame';
 import { useDictationGameLibraryAvailability } from '@/features/dictation-game/hooks/useDictationGameLibraryAvailability';
 import { useDictationGamePreference } from '@/features/dictation-game/hooks/useDictationGamePreference';
@@ -113,6 +114,8 @@ export function usePanelState() {
   }, [view.videoId, view.status]);
 
   const dictationGamePreference = useDictationGamePreference();
+  const dictationIgnoreEdgeExtrasPreference =
+    useDictationIgnoreEdgeExtrasPreference();
   const dictationGame = useDictationGame({
     enabled: dictationGamePreference.enabled,
   });
@@ -149,6 +152,7 @@ export function usePanelState() {
     videoId: view.videoId,
     segments: view.segments,
     preferredSegmentId: playingId ?? view.activeSegmentId,
+    ignoreEdgeExtras: dictationIgnoreEdgeExtrasPreference.ignoreEdgeExtras,
     playRangeOnce: session.playRangeOnce,
     stopRiff: session.stopRiff,
     setVideoRate: session.setVideoRate,
@@ -377,6 +381,7 @@ export function usePanelState() {
     dictationGame,
     dictationGamePreference,
     dictationGameLibrary,
+    dictationIgnoreEdgeExtrasPreference,
     journeyOpen,
     setJourneyOpen,
     scriptureLibraryOpen,

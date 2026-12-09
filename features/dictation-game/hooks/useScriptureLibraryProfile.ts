@@ -3,9 +3,9 @@
  *
  * The library is a reader: it opens with the game on or off, never asks
  * `useDictationGame` to load and writes nothing. The profile is re-read each
- * time the surface opens so a page opened in the current session is visible,
- * while a failed read stays an error instead of pretending the collection is
- * empty.
+ * time the surface opens so a page opened in the current session is visible;
+ * a failed read clears stale content and shows the error with retry instead of
+ * pretending the collection is empty.
  */
 
 import { useCallback, useEffect, useState } from 'react';
@@ -51,6 +51,7 @@ export function useScriptureLibraryProfile(
         setStatus('ready');
       } catch {
         if (!cancelled) {
+          setProfile(null);
           setStatus('error');
         }
       }

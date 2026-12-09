@@ -21,6 +21,7 @@ import { dictationGamePortraitKeyForEntityId } from '../art';
 import {
   DICTATION_GAME_JOURNEY_OPEN,
   DICTATION_GAME_LIBRARY_TITLE,
+  dictationGameNgoLine,
   dictationGameRewardLine,
 } from '../copy';
 import {
@@ -75,15 +76,18 @@ export function DictationGameHud({
       hud={hud}
       onOpenJourney={onOpenJourney}
       onOpenLibrary={onOpenLibrary}
+      ngoLine={dictationGameNgoLine(reward)}
       rewardLine={reward !== null ? dictationGameRewardLine(reward) : null}
       stage={stage}
     />
   );
 }
 
-export type DictationGameHudViewProps = {
+type DictationGameHudViewProps = {
   hud: DictationGameHudModel;
   rewardLine: string | null;
+  /** New ngộ line under the reward; null on re-checks and old lines. */
+  ngoLine: string | null;
   stage: DictationGameStageController;
   banner: DictationGameBannerController;
   foe: DictationGameHudFoe | null;
@@ -92,10 +96,11 @@ export type DictationGameHudViewProps = {
   onOpenJourney: () => void;
 };
 
-/** Presentational body, split from the hooks so each battle state can be rendered in isolation. */
-export function DictationGameHudView({
+/** Presentational body, split from the hooks so the wiring stays readable. */
+function DictationGameHudView({
   hud,
   rewardLine,
+  ngoLine,
   stage,
   banner,
   foe,
@@ -169,8 +174,18 @@ export function DictationGameHudView({
         seq={stage.seq}
       />
 
-      <p aria-live="polite" className="line-clamp-2 text-[10px] leading-tight">
-        {rewardLine}
+      <p aria-live="polite" className="text-[10px] leading-tight">
+        <span className={ngoLine !== null ? 'line-clamp-1' : 'line-clamp-2'}>
+          {rewardLine}
+        </span>
+        {ngoLine !== null ? (
+          <span
+            className="line-clamp-1 text-muted-foreground"
+            title={ngoLine}
+          >
+            {ngoLine}
+          </span>
+        ) : null}
       </p>
     </div>
   );

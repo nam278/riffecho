@@ -46,6 +46,9 @@ export type SettingsSectionsProps = {
   /** v1.32 Tây Du Ký game layer on the Nghe chép card. */
   dictationGame: boolean;
   onDictationGameChange: (enabled: boolean) => void;
+  /** v1.32 global Nghe chép tolerance for typed words past the edges. */
+  dictationIgnoreEdgeExtras: boolean;
+  onDictationIgnoreEdgeExtrasChange: (enabled: boolean) => void;
   /** v1.32 read-only Tàng Kinh Các entry; available while the game is off. */
   dictationGameLibrary: DictationGameLibrarySettings;
   pageSubtitle: boolean;

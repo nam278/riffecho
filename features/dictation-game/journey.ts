@@ -29,6 +29,7 @@ import {
   chapterNumberForTribulation,
   companionsUnlockedAt,
   dictationGameFinalStatus,
+  dictationGameNgoForTribulation,
   dictationGameXpForNextLevel,
   type DictationGameFinalStatus,
   type DictationGameProfile,
@@ -71,6 +72,13 @@ export type DictationGameJourneyCompanionView = {
   joinLabel: string;
 };
 
+/** One opened ngộ line in the journey log, newest first. */
+export type DictationGameJourneyNgoView = {
+  id: string;
+  tribulation: number;
+  text: string;
+};
+
 export type DictationGameJourneyChapterView = {
   number: number;
   name: string;
@@ -106,6 +114,8 @@ export type DictationGameJourneyView = {
   progressLabel: string;
   chapters: DictationGameJourneyChapterView[];
   companions: DictationGameJourneyCompanionView[];
+  /** Latest opened ngộ lines, newest first (drawer log, not the full list). */
+  recentNgos: DictationGameJourneyNgoView[];
   pagesOpened: number;
   totalPages: number;
   ngosOpened: number;
@@ -159,6 +169,43 @@ function companionViews(
     unlocked: unlocked.has(companion.id),
     joinLabel: dictationGameCompanionJoinLabel(companion.joinsAfterChapter),
   }));
+}
+
+/**
+ * Latest opened ngộ lines for the journey log. The stored order is unlock
+ * order, so walk it backwards; malformed or unknown ids are skipped so a
+ * corrupt profile can never surface locked text.
+ */
+export function dictationGameJourneyRecentNgos(
+  ngos: readonly string[],
+  limit = 4,
+): DictationGameJourneyNgoView[] {
+  const safeLimit = Math.min(81, Math.max(0, Math.trunc(limit)));
+  if (safeLimit === 0) {
+    return [];
+  }
+  const views: DictationGameJourneyNgoView[] = [];
+  for (
+    let index = ngos.length - 1;
+    index >= 0 && views.length < safeLimit;
+    index -= 1
+  ) {
+    const id = ngos[index] ?? '';
+    const match = /^ngo-(\d+)$/.exec(id);
+    if (match === null) {
+      continue;
+    }
+    const ngo = dictationGameNgoForTribulation(Number(match[1]));
+    if (ngo === null || ngo.id !== id) {
+      continue;
+    }
+    views.push({
+      id: ngo.id,
+      tribulation: ngo.tribulation,
+      text: ngo.text,
+    });
+  }
+  return views;
 }
 
 /** The nine-chapter map plus the companion roster, from one stored profile. */
@@ -255,6 +302,7 @@ export function dictationGameJourneyView(
     progressLabel: `${tribulation}/${DICTATION_GAME_JOURNEY_TRIBULATIONS} kiếp nạn`,
     chapters,
     companions,
+    recentNgos: dictationGameJourneyRecentNgos(profile.journey.ngos),
     pagesOpened: pages.opened,
     totalPages: pages.total,
     ngosOpened: ngos.opened,

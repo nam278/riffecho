@@ -468,6 +468,8 @@ export function isDictationRate(value: unknown): value is DictationRate {
 export function createDictationSession(
   segments: readonly Pick<Segment, 'id'>[],
   preferredSegmentId: string | null,
+  /** Mirrors the global Settings toggle; defaults on for direct callers. */
+  ignoreEdgeExtras = true,
 ): DictationSession {
   const preferred =
     segments.find((segment) => segment.id === preferredSegmentId) ??
@@ -476,7 +478,7 @@ export function createDictationSession(
   return {
     currentSegmentId: preferred?.id ?? null,
     rate: DEFAULT_DICTATION_RATE,
-    ignoreEdgeExtras: true,
+    ignoreEdgeExtras,
     entries: {},
     drafts: {},
   };

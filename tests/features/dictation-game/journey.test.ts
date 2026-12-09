@@ -8,6 +8,7 @@ import {
   dictationGameCompanionJoinLabel,
 } from '@/features/dictation-game/copy';
 import {
+  dictationGameJourneyRecentNgos,
   dictationGameJourneyView,
   dictationGamePrestigeView,
 } from '@/features/dictation-game/journey';
@@ -66,6 +67,27 @@ describe('journey drawer map', () => {
     expect(view.chapters[1]!.statusLabel).toBe(
       DICTATION_GAME_JOURNEY_CHAPTER_UPCOMING_LABEL,
     );
+  });
+
+  it('lists the latest opened ngộ lines newest first and skips bad ids', () => {
+    const view = dictationGameJourneyView(
+      profileAt(12, {
+        journey: {
+          ngos: ['ngo-1', 'ngo-2', 'ngo-12', 'ngo-99', 'bad'],
+        },
+      }),
+    );
+
+    expect(view.recentNgos.map((ngo) => ngo.tribulation)).toEqual([12, 2, 1]);
+    expect(view.recentNgos[0]!.id).toBe('ngo-12');
+    expect(view.recentNgos[0]!.text.length).toBeGreaterThan(0);
+    expect(dictationGameJourneyRecentNgos([], 4)).toEqual([]);
+    expect(dictationGameJourneyRecentNgos(['bad'], 4)).toEqual([]);
+    expect(
+      dictationGameJourneyRecentNgos(['ngo-1', 'ngo-2', 'ngo-3'], 2).map(
+        (ngo) => ngo.tribulation,
+      ),
+    ).toEqual([3, 2]);
   });
 
   it('moves the current position after every ninth tribulation', () => {

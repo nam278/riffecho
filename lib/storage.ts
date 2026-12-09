@@ -185,6 +185,8 @@ export type Settings = {
   practiceMode: PracticeMode;
   /** v1.32 Tây Du Ký game layer on the Nghe chép card; on by default. */
   dictationGame: boolean;
+  /** v1.32 Nghe chép: tolerate typed words past the sentence's edges. */
+  dictationIgnoreEdgeExtras: boolean;
   /** v1.3 watch mode follows the playing riff; can be turned off in the panel. */
   autoScroll: boolean;
   /** v1.11 read-only subtitle strip on the YouTube watch page. */
@@ -243,6 +245,7 @@ export const DEFAULT_SETTINGS: Settings = {
   aiLiveModel: LIVE_TRANSCRIBE_MODEL_ID,
   practiceMode: 'watch',
   dictationGame: true,
+  dictationIgnoreEdgeExtras: true,
   autoScroll: true,
   pageSubtitle: true,
   pageSubtitleInVideo: false,
@@ -621,6 +624,8 @@ const settingsSchema = z
     practiceMode: z.enum(PRACTICE_MODES).default('watch'),
     // Optional so indexes written before v1.32 default the game layer on.
     dictationGame: z.boolean().default(true),
+    // Optional so indexes written before the Settings row keep edge tolerance on.
+    dictationIgnoreEdgeExtras: z.boolean().default(true),
     // Optional so indexes written before watch auto-scroll existed keep it on.
     autoScroll: z.boolean().default(true),
     // Optional so indexes written before v1.11 default the page bar on.

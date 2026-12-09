@@ -242,4 +242,39 @@ describe('dictation game session transitions', () => {
     expect(outcome.counted.size).toBe(0);
     expect(counted.size).toBe(2);
   });
+
+  it('pays a previously counted key again after a reset', () => {
+    const key = dictationGameCheckKey('vid-a', 'seg_1');
+    const result = checkedResult();
+
+    const first = countDictationGameCheck(
+      profileWith(),
+      new Set(),
+      key,
+      result,
+      { now: NOW },
+    );
+    expect(first.reward).not.toBeNull();
+
+    const duplicate = countDictationGameCheck(
+      first.profile,
+      first.counted,
+      key,
+      result,
+      { now: NOW + 1 },
+    );
+    expect(duplicate.reward).toBeNull();
+
+    // Xoá hành trình owns the counting slate; the game hook clears its own
+    // set and a fresh check of the same sentence must pay again.
+    const reset = resetDictationGameSession(NOW + 2);
+    const afterReset = countDictationGameCheck(
+      reset.profile,
+      reset.counted,
+      key,
+      result,
+      { now: NOW + 3 },
+    );
+    expect(afterReset.reward).not.toBeNull();
+  });
 });
