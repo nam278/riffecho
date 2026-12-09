@@ -283,7 +283,7 @@ export const DICTATION_GAME_PORTRAITS: Record<
   },
   'tieu-yeu-deadline': {
     key: 'tieu-yeu-deadline',
-    name: 'Tiểu Yêu Deadline',
+    name: 'Tiểu Yêu Hạn Chót',
     family: 'imp',
     accent: 'hourglass',
     detail: 'clock',

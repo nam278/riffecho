@@ -122,7 +122,7 @@ export const DICTATION_GAME_CHAPTERS = [
     id: 'chapter-5',
     number: 5,
     name: 'Hỏa Diệm Sơn',
-    theme: 'Deadline, sếp, áp lực',
+    theme: 'Hạn chót, sếp, áp lực',
     bossId: 'boss-nguu-ma-vuong',
     companionId: null,
   },
@@ -166,7 +166,7 @@ export const DICTATION_GAME_BOSSES = [
     chapter: 1,
     name: 'Hỗn Thế Ma Vương',
     title: 'Ma Vương Ngày Đầu Đi Làm',
-    taunt: 'Ngày đầu đi làm mà đòi làm khỉ đá? Nộp CV trước đã.',
+    taunt: 'Ngày đầu đi làm mà đòi làm khỉ đá? Nộp hồ sơ trước đã.',
   },
   {
     id: 'boss-hac-phong-quai',
@@ -180,7 +180,7 @@ export const DICTATION_GAME_BOSSES = [
     chapter: 3,
     name: 'Trư Bát Giới',
     title: 'Trùm Ăn Trước Trả Sau',
-    taunt: 'Làm thêm đi, xong mình đi ăn. Deadline tính sau.',
+    taunt: 'Làm thêm đi, xong mình đi ăn. Hạn chót tính sau.',
   },
   {
     id: 'boss-sa-tang',
@@ -193,15 +193,15 @@ export const DICTATION_GAME_BOSSES = [
     id: 'boss-nguu-ma-vuong',
     chapter: 5,
     name: 'Ngưu Ma Vương',
-    title: 'Vua Deadline',
-    taunt: 'Lửa không đốt người biết đường vòng. Nhưng deadline thì đốt hết.',
+    title: 'Vua Hạn Chót',
+    taunt: 'Lửa không đốt người biết đường vòng. Nhưng hạn chót thì đốt hết.',
   },
   {
     id: 'boss-thiet-phien-cong-chua',
     chapter: 6,
     name: 'Thiết Phiến Công Chúa',
     title: 'Chủ Lò Công Cụ',
-    taunt: 'Có quạt thần mà không quạt thì lửa vẫn cháy. Có app mà không mở cũng thế.',
+    taunt: 'Có quạt thần mà không quạt thì lửa vẫn cháy. Có đồ nghề mà không mở cũng thế.',
   },
   {
     id: 'boss-bach-cot-tinh',
@@ -214,7 +214,7 @@ export const DICTATION_GAME_BOSSES = [
     id: 'boss-hoang-mi-quai',
     chapter: 8,
     name: 'Hoàng Mi Quái',
-    title: 'Guru Tiểu Lôi Âm',
+    title: 'Thầy Tiểu Lôi Âm',
     taunt: 'Đăng ký khóa học của ta đi, ta dạy ngươi cách tự học.',
   },
   {
@@ -281,7 +281,7 @@ export const DICTATION_GAME_MINIONS = [
   },
   {
     id: 'minion-tieu-yeu-deadline',
-    name: 'Tiểu Yêu Deadline',
+    name: 'Tiểu Yêu Hạn Chót',
     title: 'Sứ Giả Hạn Chót',
   },
   {
