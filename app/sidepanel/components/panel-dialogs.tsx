@@ -50,6 +50,7 @@ export function PanelDialogs({ panel, manualPanel }: PanelDialogsProps) {
     setStyle,
     setTheme,
     settingsOpen,
+    speaking,
     theme,
     themeStyle,
     translation,
@@ -111,6 +112,7 @@ export function PanelDialogs({ panel, manualPanel }: PanelDialogsProps) {
         pageSubtitleInVideo={pageSubtitlePreference.inVideo}
         pageSubtitleStyle={pageSubtitleStylePreference.style}
         resolvedTheme={resolvedTheme}
+        speaking={speaking}
         theme={theme}
         themeStyle={themeStyle}
         translation={{

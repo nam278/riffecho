@@ -21,6 +21,8 @@ function settings(overrides: Partial<Settings> = {}): Settings {
   return {
     ...DEFAULT_SETTINGS,
     aiProvider: 'gemini',
+    // v1.33: Gemini Live is opt-in; the device engine never mints a token.
+    aiLivePreferAi: true,
     ...overrides,
   };
 }
@@ -34,8 +36,11 @@ function createStorage(value: Settings, key: string | null = 'gemini-key') {
 }
 
 describe('background live transcription token seam', () => {
-  it('reports a provider without the live capability before reading a key', async () => {
-    const storage = createStorage(settings({ aiProvider: 'opencode-go' }), 'x');
+  it('never mints while the on-device engine is selected', async () => {
+    const storage = createStorage(
+      settings({ aiLivePreferAi: false, aiLiveProvider: 'gemini' }),
+      'x',
+    );
     const fetchMock = vi.fn<AiFetch>();
 
     await expect(
@@ -56,9 +61,9 @@ describe('background live transcription token seam', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('mints with Gemini when live pins it while the main provider is unsupported', async () => {
+  it('mints with Gemini while the main chat provider cannot listen', async () => {
     const storage = createStorage(
-      settings({ aiProvider: 'opencode-go', aiLiveProvider: 'gemini' }),
+      settings({ aiProvider: 'opencode-go' }),
     );
     const fetchMock = vi.fn<AiFetch>(async () =>
       jsonResponse({ name: 'authenticationTokens/live' }),
@@ -76,9 +81,9 @@ describe('background live transcription token seam', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it('reports the missing Gemini key for explicit live Gemini without a main Gemini provider', async () => {
+  it('reports the missing Gemini key without a main Gemini provider', async () => {
     const storage = createStorage(
-      settings({ aiProvider: 'opencode-go', aiLiveProvider: 'gemini' }),
+      settings({ aiProvider: 'opencode-go' }),
       null,
     );
     const fetchMock = vi.fn<AiFetch>();
@@ -115,7 +120,7 @@ describe('background live transcription token seam', () => {
     });
   });
 
-  it('treats an unknown live provider as following the main provider', async () => {
+  it('ignores the legacy live provider field, keeping Gemini as the opt-in engine', async () => {
     const storage = createStorage(
       settings({ aiProvider: 'gemini', aiLiveProvider: 'future-live' }),
     );

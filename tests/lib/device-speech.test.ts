@@ -7,10 +7,12 @@ import {
   DEVICE_SPEECH_NETWORK_COPY,
   DEVICE_SPEECH_NOT_ALLOWED_COPY,
   DEVICE_SPEECH_PACK_MISSING_COPY,
+  DEVICE_SPEECH_POLICY_BLOCKED_COPY,
   DEVICE_SPEECH_UNSUPPORTED_COPY,
   applyDeviceSpeechResult,
   deviceSpeechErrorMessage,
   deviceSpeechErrorKindFromCode,
+  isDeviceSpeechPolicyBlocked,
   normalizeDeviceSpeechAvailability,
   resolveDeviceSpeechSupport,
   type DeviceSpeechGlobals,
@@ -211,12 +213,26 @@ describe('device speech error copy', () => {
     for (const copy of [
       DEVICE_SPEECH_PACK_MISSING_COPY,
       DEVICE_SPEECH_UNSUPPORTED_COPY,
+      DEVICE_SPEECH_POLICY_BLOCKED_COPY,
       DEVICE_SPEECH_NOT_ALLOWED_COPY,
       DEVICE_SPEECH_AUDIO_CAPTURE_COPY,
       DEVICE_SPEECH_NETWORK_COPY,
     ]) {
       expect(copy).toContain('bản ghi vẫn nằm trên máy');
     }
+  });
+
+  it('recognises a Permissions-Policy block inside the in-page iframe', () => {
+    for (const code of ['not-allowed', 'service-not-allowed']) {
+      expect(isDeviceSpeechPolicyBlocked(code)).toBe(true);
+    }
+    for (const code of ['audio-capture', 'network', 'aborted', '', null]) {
+      expect(isDeviceSpeechPolicyBlocked(code)).toBe(false);
+    }
+    expect(DEVICE_SPEECH_POLICY_BLOCKED_COPY).toContain('Permissions-Policy');
+    expect(DEVICE_SPEECH_POLICY_BLOCKED_COPY).toContain(
+      'side panel',
+    );
   });
 
   it('maps Web Speech error codes to the hint kinds', () => {

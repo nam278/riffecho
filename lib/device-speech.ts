@@ -252,8 +252,24 @@ export const DEVICE_SPEECH_AUDIO_CAPTURE_COPY =
 /** Shown when local recognition reports a transport failure. */
 export const DEVICE_SPEECH_NETWORK_COPY =
   'Nhận dạng trên máy gặp lỗi mạng; bản ghi vẫn nằm trên máy.';
+/**
+ * Shown when the embedding page blocks the on-device recognition policy
+ * inside the in-page iframe. The learner fixes it by recording in the Chrome
+ * side panel, so the card offers that handoff instead of a silent fallback.
+ */
+export const DEVICE_SPEECH_POLICY_BLOCKED_COPY =
+  'Trang YouTube chặn nhận dạng trên máy trong panel nhúng (Permissions-Policy); bản ghi vẫn nằm trên máy — ghi trong side panel Chrome.';
 /** Intentional abort; the hook keeps this out of the visible error slot. */
 export const DEVICE_SPEECH_ABORTED_COPY = 'Đã dừng nhận dạng trên máy.';
+
+/**
+ * `not-allowed` / `service-not-allowed` inside the in-page iframe means the
+ * page's Permissions-Policy blocked `on-device-speech-recognition`, which no
+ * in-iframe retry can grant.
+ */
+export function isDeviceSpeechPolicyBlocked(code: unknown): boolean {
+  return code === 'not-allowed' || code === 'service-not-allowed';
+}
 
 export function deviceSpeechErrorMessage(
   kind: DeviceSpeechErrorKind,

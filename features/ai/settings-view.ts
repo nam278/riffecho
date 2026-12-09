@@ -3,21 +3,23 @@
  * catalog still supports it, otherwise fall back to the provider default.
  * Manual model IDs stay selected but clear effort because their capabilities
  * are unknown.
+ *
+ * v1.33 moved the live Máy nghe settings out of the AI tab into the Nói tab;
+ * the engine and its copy are still resolved here so both surfaces share the
+ * same strings.
  */
 
 import {
   GEMINI_TTS_MODELS,
   pickDefaultEffort,
   pickDefaultModel,
-  providerSupportsLiveTranscription,
-  resolveAiProvider,
   type AiModel,
 } from '@/lib/ai';
 import {
-  resolveLiveTranscriptionModel,
-  resolveLiveTranscriptionProvider,
-  type LiveTranscribeModelId,
-} from '@/lib/live-transcribe';
+  DEVICE_SPEECH_UNSUPPORTED_COPY,
+  type DeviceSpeechAvailability,
+} from '@/lib/device-speech';
+import type { LiveTranscribeModelId } from '@/lib/live-transcribe';
 
 export type AiSelection = {
   modelId: string;
@@ -68,57 +70,6 @@ export function resolveAiSelection(input: {
   return { modelId, effort: pickEffortFor(model, input.effort) };
 }
 
-export type LiveTranscriptionSettingsInput = {
-  /** Main AI provider, followed when `aiLiveProvider` is `selected`. */
-  aiProvider: string;
-  /** Saved manual endpoint; only relevant when the main provider is manual. */
-  aiManualBaseUrl?: string;
-  aiLiveProvider: string;
-  aiLiveModel: string;
-  /** Presence of the effective live provider's stored key. */
-  liveKeyConfigured: boolean;
-};
-
-export type LiveTranscriptionSettingsView = {
-  /** Stored model resolved to a documented live model. */
-  modelId: LiveTranscribeModelId;
-  /** Capability gate for the model select; never a provider id. */
-  modelEnabled: boolean;
-  /** One line naming the effective provider and any missing key. */
-  hint: string;
-};
-
-/**
- * Resolve the live provider/model row for Settings. `selected` follows the
- * main provider; an explicit Gemini choice stays Gemini even when the main
- * provider cannot listen. The hint is the only place the two failure modes
- * differ, so the component never compares provider ids.
- */
-export function liveTranscriptionSettingsView(
-  input: LiveTranscriptionSettingsInput,
-): LiveTranscriptionSettingsView {
-  const provider = resolveLiveTranscriptionProvider(input);
-  const supportsLive = providerSupportsLiveTranscription(provider);
-  const modelId = resolveLiveTranscriptionModel(input.aiLiveModel);
-  // Equality is for copy only: the key field lives under the main provider, so
-  // "select Gemini there" is a no-op when live and main are already the same.
-  const sameProvider = provider.id === resolveAiProvider(input).id;
-
-  const hint = !supportsLive
-    ? `${provider.label} không có nghe trực tiếp; chọn Google Gemini ở Provider nghe trực tiếp để dùng.`
-    : !input.liveKeyConfigured
-      ? sameProvider
-        ? `${provider.label} chưa có API key; nhập key Google Gemini ở trên.`
-        : `${provider.label} chưa có API key; chọn Google Gemini ở Provider AI một lần để thêm key.`
-      : `Nghe trực tiếp bằng ${provider.label}.`;
-
-  return {
-    modelId,
-    modelEnabled: supportsLive,
-    hint,
-  };
-}
-
 export type AiSettingsView = {
   /** Catalog select, refresh, prices and catalog errors. */
   showCatalog: boolean;
@@ -130,17 +81,6 @@ export type AiSettingsView = {
   showEffort: boolean;
   /** Google TTS toggle/voice; only a provider with the capability shows them. */
   showTts: boolean;
-  /**
-   * Live provider/model selects. v1.30 always shows them: Gemini must stay
-   * selectable even when the main provider cannot listen.
-   */
-  showLive: boolean;
-  /** Capability gate for the live model select; never a provider id. */
-  liveModelEnabled: boolean;
-  /** Stored live model resolved for display. */
-  liveModelId: LiveTranscribeModelId;
-  /** Names the effective live provider and explains unsupported/missing key. */
-  liveHint: string;
 };
 
 export function aiSettingsView(input: {
@@ -152,17 +92,7 @@ export function aiSettingsView(input: {
   modelsStatus: 'idle' | 'loading' | 'ready' | 'error';
   modelCount: number;
   effortCount: number;
-  /** Live provider/model row, resolved purely here. */
-  live: LiveTranscriptionSettingsInput;
 }): AiSettingsView {
-  const live = liveTranscriptionSettingsView(input.live);
-  const liveFields = {
-    showLive: true,
-    liveModelEnabled: live.modelEnabled,
-    liveModelId: live.modelId,
-    liveHint: live.hint,
-  };
-
   if (input.isManual) {
     return {
       showCatalog: false,
@@ -172,7 +102,6 @@ export function aiSettingsView(input: {
       showUsage: false,
       showEffort: false,
       showTts: input.supportsTts,
-      ...liveFields,
     };
   }
   return {
@@ -183,8 +112,171 @@ export function aiSettingsView(input: {
     showUsage: input.hasUsage,
     showEffort: input.effortCount > 0,
     showTts: input.supportsTts,
-    ...liveFields,
   };
+}
+
+/** The Máy nghe engine derived from the stored preference, never a preset. */
+export type LiveTranscriptEngine = 'device' | 'gemini';
+
+export type SpeakingSettingsInput = {
+  /** `Ưu tiên AI`: false = Chrome on-device, true = Google Gemini. */
+  preferAi: boolean;
+  /** Pack status probed by Settings itself, independent of the drill. */
+  availability: DeviceSpeechAvailability;
+  /** True while a pack install is in flight. */
+  installing: boolean;
+  /** The constructor exposes the static `install()`. */
+  installSupported: boolean;
+  geminiKeyConfigured: boolean;
+  geminiKeyReadFailed: boolean;
+};
+
+export type SpeakingDeviceView = {
+  status: DeviceSpeechAvailability;
+  label: string;
+  hint: string;
+  /** Only a real download state offers the explicit install click. */
+  showInstall: boolean;
+  installDisabled: boolean;
+};
+
+export type SpeakingGeminiView = {
+  keyConfigured: boolean;
+  keyReadFailed: boolean;
+  hint: string;
+  /** True when the AI tab's key field is the next step. */
+  showKeyAction: boolean;
+};
+
+export type SpeakingSettingsView = {
+  engine: LiveTranscriptEngine;
+  /** One line explaining what turning the toggle on/off means. */
+  preferAiHint: string;
+  device: SpeakingDeviceView;
+  gemini: SpeakingGeminiView;
+  /** The live model only matters while Gemini is the engine. */
+  showLiveModel: boolean;
+};
+
+const DEVICE_STATUS_COPY: Record<
+  DeviceSpeechAvailability,
+  { label: string; hint: string }
+> = {
+  available: {
+    label: 'Đã có gói tiếng Anh',
+    hint: 'Máy nghe chạy ngay trên máy; âm thanh không rời máy và không cần key.',
+  },
+  downloadable: {
+    label: 'Chưa tải gói tiếng Anh',
+    hint: 'Tải gói một lần để nhận dạng trên máy; RiffEcho không tải ngầm.',
+  },
+  downloading: {
+    label: 'Đang tải gói tiếng Anh…',
+    hint: 'Chrome đang tải gói; thử lại sau ít phút.',
+  },
+  unavailable: {
+    label: 'Chưa dùng được gói tiếng Anh',
+    hint: 'Chrome báo gói chưa sẵn sàng; thử tải lại gói tiếng Anh.',
+  },
+  unsupported: {
+    label: 'Chưa hỗ trợ trên máy',
+    hint: 'Chrome này chưa hỗ trợ nhận dạng trên máy; bật Ưu tiên AI nếu đã có key Google Gemini.',
+  },
+};
+
+/**
+ * Resolve the Nói tab: the engine switch, the on-device pack row and the
+ * Gemini key/model row. The pack download is offered only from a click, and
+ * never on an engine that cannot install it.
+ */
+export function speakingSettingsView(
+  input: SpeakingSettingsInput,
+): SpeakingSettingsView {
+  const status = DEVICE_STATUS_COPY[input.availability];
+  const showInstall =
+    input.installSupported &&
+    (input.availability === 'downloadable' ||
+      input.availability === 'unavailable');
+
+  const gemini = input.geminiKeyReadFailed
+    ? {
+        keyConfigured: false,
+        keyReadFailed: true,
+        hint: 'Không đọc được key Google Gemini đã lưu; mở lại Cài đặt để thử lại.',
+        showKeyAction: false,
+      }
+    : input.geminiKeyConfigured
+      ? {
+          keyConfigured: true,
+          keyReadFailed: false,
+          hint: 'Đã có key Google Gemini cho Máy nghe.',
+          showKeyAction: false,
+        }
+      : {
+          keyConfigured: false,
+          keyReadFailed: false,
+          hint: 'Chưa có key Google Gemini; thêm key trong tab AI để bật Ưu tiên AI.',
+          showKeyAction: true,
+        };
+
+  return {
+    engine: input.preferAi ? 'gemini' : 'device',
+    preferAiHint:
+      'Tắt: Chrome nhận dạng trên máy, âm thanh không rời máy. Bật: gửi âm thanh tới Google Gemini khi ghi để chính xác hơn; cần key Google Gemini.',
+    device: {
+      status: input.availability,
+      label: status.label,
+      hint: status.hint,
+      showInstall,
+      installDisabled: input.installing,
+    },
+    gemini,
+    showLiveModel: input.preferAi,
+  };
+}
+
+/**
+ * Card disclosure under the Máy nghe block. The copy must follow the actual
+ * engine: the old Gemini-only sentence was a privacy lie on the device path.
+ */
+export function liveTranscriptDisclosure(
+  engine: LiveTranscriptEngine,
+): string {
+  return engine === 'gemini'
+    ? 'Khi ghi, âm thanh được gửi trực tiếp tới Google Gemini để hiện chữ; RiffEcho không lưu âm thanh hay bản chép.'
+    : 'Khi ghi, âm thanh chỉ ở trên máy để Chrome nhận dạng; RiffEcho không lưu âm thanh hay bản chép.';
+}
+
+export type LiveTranscriptCardHintInput = {
+  engine: LiveTranscriptEngine;
+  /** The chosen engine is usable in this browser/surface. */
+  supported: boolean;
+  availability: DeviceSpeechAvailability | null;
+};
+
+/**
+ * One short card hint before the take. Gemini problems arrive as a runtime
+ * error, so only device readiness needs a pre-roll line.
+ */
+export function liveTranscriptCardHint(
+  input: LiveTranscriptCardHintInput,
+): string | null {
+  if (input.engine === 'gemini') {
+    return null;
+  }
+  if (!input.supported) {
+    return DEVICE_SPEECH_UNSUPPORTED_COPY;
+  }
+  switch (input.availability) {
+    case 'downloadable':
+      return 'Máy nghe cần gói tiếng Anh — tải trong Cài đặt → Nói.';
+    case 'downloading':
+      return 'Đang tải gói tiếng Anh cho Máy nghe…';
+    case 'unavailable':
+      return 'Chưa kiểm tra được gói tiếng Anh trên máy — mở Cài đặt → Nói để thử tải lại.';
+    default:
+      return null;
+  }
 }
 
 export type TtsModelOption = {

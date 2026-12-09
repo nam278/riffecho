@@ -11,7 +11,7 @@ describe('aiPreferenceFromIndexChange', () => {
     expect(aiPreferenceFromIndexChange(undefined)).toBeNull();
   });
 
-  it('reads the pinned-Gemini preference from a raw stored index', () => {
+  it('reads the pinned-Gemini migration from a raw stored index', () => {
     const next = aiPreferenceFromIndexChange(
       index({
         settings: {
@@ -20,7 +20,6 @@ describe('aiPreferenceFromIndexChange', () => {
         },
       }),
     );
-    expect(next?.provider?.id).toBe('gemini');
     expect(next?.preferAi).toBe(true);
   });
 
@@ -34,20 +33,28 @@ describe('aiPreferenceFromIndexChange', () => {
         },
       }),
     );
-    expect(next?.provider?.id).toBe('gemini');
     expect(next?.preferAi).toBe(false);
+  });
+
+  it('keeps an explicit Gemini preference even without the legacy pin', () => {
+    const next = aiPreferenceFromIndexChange(
+      index({
+        settings: {
+          aiLivePreferAi: true,
+        },
+      }),
+    );
+    expect(next?.preferAi).toBe(true);
   });
 
   it('resets to device when the stored index is removed', () => {
     expect(aiPreferenceFromIndexChange(index(undefined))).toEqual({
-      provider: null,
       preferAi: false,
     });
   });
 
-  it('does not invent a provider from a malformed index', () => {
+  it('does not invent a preference from a malformed index', () => {
     expect(aiPreferenceFromIndexChange(index({ settings: {} }))).toEqual({
-      provider: null,
       preferAi: false,
     });
   });

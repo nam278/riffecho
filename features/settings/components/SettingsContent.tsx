@@ -16,6 +16,7 @@ import {
   DICTATION_GAME_SETTINGS_LABEL,
 } from '@/features/dictation-game/copy';
 import { PageSubtitleSettings } from '@/features/page-subtitle/components/PageSubtitleSettings';
+import { SpeakingSettingsSection } from '@/features/settings/components/SpeakingSettingsSection';
 import {
   isThemeMode,
   isThemeStyle,
@@ -35,8 +36,8 @@ export type SettingsContentProps = SettingsSectionsProps & {
 };
 
 /**
- * The four settings tabs, without the dialog shell. The sidebar dialog and the
- * toolbar popup render the same component so their controls never drift.
+ * The five settings tabs, without the dialog shell. The sidebar dialog and
+ * the toolbar popup render the same component so their controls never drift.
  */
 export function SettingsContent({
   autoScroll,
@@ -59,6 +60,7 @@ export function SettingsContent({
   pageSubtitleInVideo,
   pageSubtitleStyle,
   resolvedTheme,
+  speaking,
   tab,
   theme,
   themeStyle,
@@ -318,6 +320,17 @@ export function SettingsContent({
           pageSubtitleInVideo={pageSubtitleInVideo}
           style={pageSubtitleStyle}
           theme={resolvedTheme}
+        />
+      </TabsContent>
+
+      <TabsContent
+        className="min-h-0 overflow-y-auto pr-0.5"
+        keepMounted={visitedTabs.has('speaking')}
+        value="speaking"
+      >
+        <SpeakingSettingsSection
+          onOpenAiTab={() => onSelectTab('ai')}
+          speaking={speaking}
         />
       </TabsContent>
 

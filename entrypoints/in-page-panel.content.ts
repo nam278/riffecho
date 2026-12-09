@@ -241,10 +241,13 @@ export default defineContentScript({
       const iframe = document.createElement('iframe');
       iframe.id = 'riff-in-page-panel-frame';
       iframe.src = chrome.runtime.getURL(PANEL_PATH);
-      // Cross-origin iframes get neither the mic nor the Translator API by
-      // default; without `translator` here `Translator.availability()`
-      // silently reports `unavailable` and on-device translation looks broken.
-      iframe.allow = 'microphone; translator';
+      // Cross-origin iframes get neither the mic, the Translator API nor the
+      // on-device speech recognizer by default. Without `translator`
+      // `Translator.availability()` silently reports `unavailable`; without
+      // `on-device-speech-recognition` the device Máy nghe engine is blocked
+      // by Permissions-Policy and the card offers the side-panel handoff.
+      iframe.allow =
+        'microphone; translator; on-device-speech-recognition';
       iframe.title = 'RiffEcho — panel luyện';
 
       const handle = document.createElement('div');

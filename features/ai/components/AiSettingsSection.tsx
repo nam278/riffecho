@@ -23,10 +23,6 @@ import {
   providerSupportsTts,
   type AiUsageMeter,
 } from '@/lib/ai';
-import {
-  LIVE_TRANSCRIBE_MODELS,
-  LIVE_TRANSCRIBE_PROVIDERS,
-} from '@/lib/live-transcribe';
 import { cn } from '@/lib/utils';
 
 import {
@@ -54,16 +50,6 @@ const TTS_MODEL_OPTIONS = ttsModelOptions();
 
 const TTS_MODEL_ITEMS = TTS_MODEL_OPTIONS.map((model) => ({
   value: model.value,
-  label: model.label,
-}));
-
-const LIVE_PROVIDER_ITEMS = LIVE_TRANSCRIBE_PROVIDERS.map((provider) => ({
-  value: provider.id,
-  label: provider.label,
-}));
-
-const LIVE_MODEL_ITEMS = LIVE_TRANSCRIBE_MODELS.map((model) => ({
-  value: model.id,
   label: model.label,
 }));
 
@@ -139,13 +125,6 @@ export function AiSettingsSection({
     modelsStatus: ai.modelsStatus,
     modelCount: ai.models.length,
     effortCount: efforts.length,
-    live: {
-      aiProvider: ai.providerId,
-      aiManualBaseUrl: ai.manualBaseUrl,
-      aiLiveProvider: ai.liveProviderId,
-      aiLiveModel: ai.liveModelId,
-      liveKeyConfigured: ai.liveKeyConfigured,
-    },
   });
   const usageMeters = METERS.flatMap((key) => {
     const meter = ai.usage?.[key] ?? null;
@@ -648,88 +627,6 @@ export function AiSettingsSection({
           âm bằng giọng trên máy.
         </p>
       )}
-
-      {view.showLive ? (
-        <div className="flex flex-col gap-2 rounded-lg border-2 border-foreground/20 bg-muted/40 p-2">
-          <div className="flex flex-col gap-1">
-            <Label
-              className="text-[11px] font-black tracking-[0.08em] text-muted-foreground uppercase"
-              htmlFor="ai-live-provider"
-            >
-              Provider nghe trực tiếp
-            </Label>
-            <Select
-              items={LIVE_PROVIDER_ITEMS}
-              onValueChange={(value) => {
-                if (typeof value === 'string') {
-                  ai.chooseLiveProvider(value);
-                }
-              }}
-              value={ai.liveProviderId}
-            >
-              <SelectTrigger
-                aria-label="Provider nghe trực tiếp"
-                className="w-full border-2 border-foreground font-bold"
-                id="ai-live-provider"
-                size="sm"
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {LIVE_TRANSCRIBE_PROVIDERS.map((provider) => (
-                  <SelectItem key={provider.id} value={provider.id}>
-                    {provider.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="flex flex-col gap-1">
-            <Label
-              className="text-[11px] font-black tracking-[0.08em] text-muted-foreground uppercase"
-              htmlFor="ai-live-model"
-            >
-              Model nghe trực tiếp
-            </Label>
-            <Select
-              disabled={!view.liveModelEnabled}
-              items={LIVE_MODEL_ITEMS}
-              onValueChange={(value) => {
-                if (typeof value === 'string') {
-                  ai.chooseLiveModel(value);
-                }
-              }}
-              value={view.liveModelId}
-            >
-              <SelectTrigger
-                aria-label="Model nghe trực tiếp"
-                className="w-full border-2 border-foreground font-bold"
-                id="ai-live-model"
-                size="sm"
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {LIVE_TRANSCRIBE_MODELS.map((model) => (
-                  <SelectItem key={model.id} value={model.id}>
-                    <span className="flex min-w-0 flex-col">
-                      <span className="truncate">{model.label}</span>
-                      <span className="text-[10px] font-bold text-muted-foreground">
-                        {model.hint}
-                      </span>
-                    </span>
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <p className="text-[10px] leading-snug font-bold text-muted-foreground">
-            {view.liveHint}
-          </p>
-        </div>
-      ) : null}
 
       {view.showUsage ? (
       <div className="flex flex-col gap-1.5 rounded-lg border-2 border-foreground/20 bg-muted/40 p-2">

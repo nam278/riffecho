@@ -14,7 +14,9 @@
  * The transcript belongs to the current recording only: no persistence, no
  * per-take map. Any failure sets one short hint and closes only this hook —
  * the local MediaRecorder take is never touched, and the device path never
- * calls the token endpoint or opens a socket.
+ * calls the token endpoint or opens a socket. Inside the in-page iframe, a
+ * Permissions-Policy block on `on-device-speech-recognition` is reported as
+ * `policyBlocked` so the card can hand the take to the Chrome side panel.
  */
 
 import {
@@ -29,12 +31,14 @@ import {
 
 import {
   DEVICE_SPEECH_LANGUAGE,
+  DEVICE_SPEECH_POLICY_BLOCKED_COPY,
   DEVICE_SPEECH_QUALITY,
   DEVICE_SPEECH_STOPPED_COPY,
   DEVICE_SPEECH_UNSUPPORTED_COPY,
   applyDeviceSpeechResult,
   deviceSpeechErrorMessage,
   deviceSpeechErrorKindFromCode,
+  isDeviceSpeechPolicyBlocked,
   normalizeDeviceSpeechAvailability,
   resolveDeviceSpeechSupport,
   type DeviceSpeechAvailability,
@@ -88,6 +92,8 @@ export type LiveTranscriptSessionState = {
   interim: string;
   finals: string[];
   error: string | null;
+  /** The in-page iframe blocked on-device recognition by policy. */
+  policyBlocked: boolean;
 };
 
 export type LiveTranscriptController = LiveTranscriptSessionState & {
@@ -112,10 +118,17 @@ export type UseLiveTranscriptOptions = {
   enabled: boolean;
   /** v1.33: false = Chrome on-device, true = Gemini Live. */
   preferAi: boolean;
+  /**
+   * v1.33: inside the in-page iframe, a `not-allowed`/
+   * `service-not-allowed` recognition error is the page's Permissions-Policy
+   * block, not a missing microphone grant. The card offers the side-panel
+   * handoff instead of a silent fallback.
+   */
+  inPageFrame?: boolean;
 };
 
 const ERROR_KEY_MISSING =
-  'Chưa có API key Google Gemini cho nghe trực tiếp. Nhập key trong Cài đặt → AI (chọn Google Gemini ở Provider AI nếu chưa chọn); bản ghi vẫn nằm trên máy.';
+  'Chưa có API key Google Gemini cho Máy nghe. Thêm key trong Cài đặt → AI (chọn Google Gemini), hoặc xem Cài đặt → Nói; bản ghi vẫn nằm trên máy.';
 const ERROR_FAILED =
   'Không kết nối được nghe trực tiếp; bản ghi vẫn nằm trên máy.';
 
@@ -124,6 +137,7 @@ const INITIAL_STATE: LiveTranscriptSessionState = {
   interim: '',
   finals: [],
   error: null,
+  policyBlocked: false,
 };
 
 type LiveSession = {
@@ -165,6 +179,8 @@ type DeviceRuntime = {
   deviceRef: MutableRefObject<DeviceSession | null>;
   runIdRef: MutableRefObject<number>;
   setState: Dispatch<SetStateAction<LiveTranscriptSessionState>>;
+  /** The iframe's Permissions-Policy can block on-device recognition. */
+  inPageFrame: boolean;
 };
 
 function workletModuleUrl(): string {
@@ -654,6 +670,7 @@ function failDeviceSession(
   runtime: DeviceRuntime,
   session: DeviceSession,
   message: string,
+  policyBlocked = false,
 ): void {
   if (session.closed) {
     return;
@@ -664,6 +681,7 @@ function failDeviceSession(
       status: 'error',
       interim: '',
       error: message,
+      policyBlocked,
     }));
   }
   closeDeviceSession(runtime, session);
@@ -766,6 +784,18 @@ function startDeviceSession(
     if (code === 'no-speech' || code === 'aborted') {
       return;
     }
+    // Inside the in-page iframe, `not-allowed`/`service-not-allowed` is the
+    // page's Permissions-Policy block: retrying cannot grant it, so the card
+    // switches to the Chrome side panel instead of falling back silently.
+    if (runtime.inPageFrame && isDeviceSpeechPolicyBlocked(code)) {
+      failDeviceSession(
+        runtime,
+        session,
+        DEVICE_SPEECH_POLICY_BLOCKED_COPY,
+        true,
+      );
+      return;
+    }
     failDeviceSession(runtime, session, deviceFailureMessage(code));
   };
 
@@ -794,6 +824,7 @@ function startDeviceSession(
 export function useLiveTranscript({
   enabled,
   preferAi,
+  inPageFrame = false,
 }: UseLiveTranscriptOptions): LiveTranscriptController {
   const [state, setState] = useState<LiveTranscriptSessionState>(INITIAL_STATE);
   const [availability, setAvailability] =
@@ -814,6 +845,7 @@ export function useLiveTranscript({
     deviceRef,
     runIdRef,
     setState,
+    inPageFrame,
   };
 
   useEffect(() => {
@@ -860,6 +892,7 @@ export function useLiveTranscript({
             interim: '',
             finals: [],
             error: DEVICE_SPEECH_UNSUPPORTED_COPY,
+            policyBlocked: false,
           });
           return;
         }
@@ -873,6 +906,7 @@ export function useLiveTranscript({
             interim: '',
             finals: [],
             error: DEVICE_SPEECH_UNSUPPORTED_COPY,
+            policyBlocked: false,
           });
           return;
         }
@@ -898,6 +932,7 @@ export function useLiveTranscript({
           interim: '',
           finals: [],
           error: null,
+          policyBlocked: false,
         });
         startDeviceSession(deviceRuntime, session);
         return;
@@ -924,13 +959,15 @@ export function useLiveTranscript({
         interim: '',
         finals: [],
         error: null,
+        policyBlocked: false,
       });
       void beginSession(runtime, session);
     },
     // `runtime`/`deviceRuntime` are rebuilt each render from stable
-    // refs/setState; `enabled`, `preferAi` and the stream are the inputs.
+    // refs/setState; `enabled`, `preferAi`, `inPageFrame` and the stream are
+    // the inputs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [enabled, preferAi],
+    [enabled, preferAi, inPageFrame],
   );
 
   const stop = useCallback(() => {

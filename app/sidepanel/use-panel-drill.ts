@@ -52,6 +52,7 @@ export function usePanelDrill(
   const liveTranscript = useLiveTranscript({
     enabled: liveSupported,
     preferAi: state.aiProvider.preferAi,
+    inPageFrame: options.inPageFrame,
   });
   const recorder = useRecorder({
     riffDurationMs,

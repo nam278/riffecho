@@ -11,6 +11,8 @@ import {
   PRACTICE_MODE_CAPABILITIES,
   type PracticeMode,
 } from '@/lib/modes';
+import { useSpeakingSettings } from '@/features/ai/hooks/useSpeakingSettings';
+import { useDeviceSpeech } from '@/features/settings/hooks/useDeviceSpeech';
 import { useMicPolicyHandoff } from './hooks/useMicPolicyHandoff';
 import { transcriptFailureCopy } from './rules';
 import { usePanelDrill } from './use-panel-drill';
@@ -22,6 +24,11 @@ export function usePanelController(options: { inPageFrame: boolean }) {
   const micHandoff = useMicPolicyHandoff({
     inPageFrame: options.inPageFrame,
   });
+  // v1.33 Nói tab: Settings probes the on-device pack and reads the Gemini
+  // key itself, so it works while the drill is not mounted and while Gemini
+  // is the preferred engine.
+  const speakingSettings = useSpeakingSettings();
+  const deviceSpeech = useDeviceSpeech();
 
   const {
     btw,
@@ -174,6 +181,20 @@ export function usePanelController(options: { inPageFrame: boolean }) {
   return {
     ...state,
     ...drill,
+    speaking: {
+      preferAi: speakingSettings.preferAi,
+      setPreferAi: speakingSettings.setPreferAi,
+      availability: deviceSpeech.availability,
+      installSupported: deviceSpeech.installSupported,
+      installing: deviceSpeech.installing,
+      install: () => {
+        void deviceSpeech.install();
+      },
+      geminiKeyConfigured: speakingSettings.geminiKeyConfigured,
+      geminiKeyReadFailed: speakingSettings.geminiKeyReadFailed,
+      liveModelId: speakingSettings.liveModelId,
+      chooseLiveModel: speakingSettings.chooseLiveModel,
+    },
     onRecordInSidePanel: micHandoff.onRecordInSidePanel,
     handleModeChange,
     handleSegmentSelect,

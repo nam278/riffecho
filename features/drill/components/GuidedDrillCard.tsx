@@ -15,14 +15,22 @@ import { useId, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
+import {
+  liveTranscriptCardHint,
+  liveTranscriptDisclosure,
+} from '@/features/ai/settings-view';
 import { LoopBar } from '@/features/drill/components/LoopBar';
 import { LiveTranscriptPanel } from '@/features/drill/components/LiveTranscriptPanel';
-import type { LiveTranscriptStatus } from '@/features/drill/hooks/useLiveTranscript';
+import type {
+  LiveTranscriptEngine,
+  LiveTranscriptStatus,
+} from '@/features/drill/hooks/useLiveTranscript';
 import {
   drillCardStatus,
   drillContextLabel,
   drillRangeSummary,
 } from '@/lib/drill-card';
+import type { DeviceSpeechAvailability } from '@/lib/device-speech';
 import { formatTime } from '@/lib/format';
 import type { LoopPhase } from '@/lib/loop';
 import {
@@ -58,7 +66,7 @@ type PlaybackView = {
 };
 
 type LiveView = {
-  /** False until the stored provider capability has loaded. */
+  /** False until the stored engine preference has loaded. */
   ready: boolean;
   supported: boolean;
   status: LiveTranscriptStatus;
@@ -66,6 +74,12 @@ type LiveView = {
   finals: string[];
   text: string;
   error: string | null;
+  /** v1.33: the disclosure and pre-roll hint branch on the real engine. */
+  engine: LiveTranscriptEngine;
+  /** On-device pack status; null while Gemini is preferred. */
+  availability: DeviceSpeechAvailability | null;
+  /** The in-page iframe blocked on-device recognition by policy. */
+  policyBlocked: boolean;
 };
 
 export type GuidedDrillCardProps = {
@@ -163,11 +177,18 @@ export function GuidedDrillCard({
   const busy = isRecorderActive(recorder.stage);
   const showLive =
     live.ready &&
-    (!live.supported ||
-      live.status !== 'idle' ||
+    live.supported &&
+    (live.status !== 'idle' ||
       hasTake ||
       recorder.stage === 'recording' ||
       saving);
+  const liveHint = live.ready
+    ? liveTranscriptCardHint({
+        engine: live.engine,
+        supported: live.supported,
+        availability: live.availability,
+      })
+    : null;
   const activePlaying = playback.running || samplePlaying;
   const micPolicyBlocked = recorder.error === 'mic-policy-blocked';
 
@@ -234,6 +255,29 @@ export function GuidedDrillCard({
         Mở cài đặt micro
       </Button>
     ) : null;
+
+  // On-device recognition itself was blocked by the page policy (not the
+  // microphone). Only the Chrome side panel can record there, so the card
+  // offers the handoff instead of pretending a retry will work.
+  const speechPolicyHandoff = live.policyBlocked ? (
+    <div className="mt-1.5 rounded-lg border-2 border-foreground/60 bg-secondary/50 p-2">
+      <p className="text-[11px] leading-snug font-bold">
+        Trang YouTube chặn nhận dạng trên máy trong panel nhúng
+        (Permissions-Policy).
+      </p>
+      {onRecordInSidePanel ? (
+        <Button
+          aria-label="Ghi trong side panel Chrome"
+          className={cn(actionClass, 'mt-1.5 w-full')}
+          onClick={onRecordInSidePanel}
+          type="button"
+        >
+          <PanelRight aria-hidden="true" />
+          Ghi trong side panel Chrome
+        </Button>
+      ) : null}
+    </div>
+  ) : null;
 
   const recordActions = (() => {
     if (capturing || saving) {
@@ -481,17 +525,23 @@ export function GuidedDrillCard({
           finals={live.finals}
           interim={live.interim}
           status={live.status}
-          supported={live.supported}
           text={live.text}
         />
+      ) : null}
+
+      {speechPolicyHandoff}
+
+      {liveHint !== null ? (
+        <p className="mt-1.5 text-[10px] leading-snug font-bold text-muted-foreground">
+          {liveHint}
+        </p>
       ) : null}
 
       {recordActions}
 
       {live.ready && live.supported ? (
         <p className="mt-1.5 text-[10px] leading-snug font-bold text-muted-foreground">
-          Khi ghi, âm thanh được gửi trực tiếp tới Google Gemini để hiện chữ;
-          RiffEcho không lưu âm thanh hay bản chép.
+          {liveTranscriptDisclosure(live.engine)}
         </p>
       ) : null}
 

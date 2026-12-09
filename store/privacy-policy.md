@@ -12,8 +12,10 @@ RiffEcho handles, where it goes, and the choices you have.
 - RiffEcho sends text off your device only for the features you choose: word
   lookup, AI translation, `/btw` chat (in the panel or the popup), and optional
   Google pronunciation for lookup.
-- If you record a Luyện take with live text available, microphone audio streams
-  to Google Gemini while you record so the words can appear. It is not stored.
+- If you turn on **Ưu tiên AI** for **Máy nghe** and record a Luyện take,
+  microphone audio streams to Google Gemini while you record so the words can
+  appear. With the default on-device engine, audio stays on your machine. It is
+  not stored in either case.
 - No analytics, no advertising, and no sale of data.
 - RiffEcho does not read or change page content except to show its own UI and to
   read the text you select for lookup.
@@ -24,7 +26,8 @@ RiffEcho uses `chrome.storage.local` (and `localStorage` for the theme mirror) t
 
 - settings such as practice mode, translation source, lookup toggles, subtitle
   placement and style, visual skin and theme, and the optional TTS/live audio
-  choices (TTS on/off, voice, TTS model, live provider and live model);
+  choices (TTS on/off, voice, TTS model, whether **Máy nghe** prefers Google
+  Gemini over the on-device engine, and the Gemini live model);
 - saved videos, progress, riff status, and loop marks;
 - cached transcripts (up to 7 days) and the current video/transcript state used by
   the open panel;
@@ -76,19 +79,21 @@ services needed for the features you use:
   video context and the fixed quick-chat prompt. Panel conversations stay in
   panel memory; popup conversations stay in popup memory and are aborted when
   the popup closes. Neither is stored.
-- **Live Luyện transcription (optional).** When the selected live provider is
-  Google Gemini, a Gemini key is configured, and you press record in **Luyện**,
-  the microphone audio for that take is streamed to
-  `generativelanguage.googleapis.com` (Gemini Live API) so the text can appear
-  while you speak. The extension asks its background worker for a short-lived
-  access token; the token request carries only model/session configuration,
-  never your audio, transcript, or other learner content. The Gemini key stays
-  in trusted local storage and is not placed in the WebSocket URL. RiffEcho
-  stores neither the audio nor the transcript;
-  the text lives in panel memory for the current recording only and is cleared
-  on a new take, sentence/video change, or panel close. If the provider is not
-  Gemini, has no key, or the connection fails, no audio is uploaded and the
-  local recording still works.
+- **Live Luyện transcription — Máy nghe (optional).** By default the transcript
+  uses Chrome's on-device speech recognition: audio never leaves your machine,
+  and RiffEcho asks Chrome to download the English pack only when you press
+  **Tải gói tiếng Anh** in Settings → Nói. If you turn on **Ưu tiên AI** and a
+  Google Gemini key is configured, the microphone audio for that take is
+  streamed to `generativelanguage.googleapis.com` (Gemini Live API) so the text
+  can appear while you speak. The extension asks its background worker for a
+  short-lived access token; the token request carries only model/session
+  configuration, never your audio, transcript, or other learner content. The
+  Gemini key stays in trusted local storage and is not placed in the WebSocket
+  URL. RiffEcho stores neither the audio nor the transcript; the text lives in
+  panel memory for the current recording only and is cleared on a new take,
+  sentence/video change, or panel close. If the on-device pack or Gemini key is
+  missing, or the connection fails, audio is not uploaded and the local
+  recording still works.
 - **Lookup pronunciation (optional).** Google TTS is off by default. When you
   enable it, select a voice/model, configure Google Gemini and press the speaker
   button in a lookup card, the selected lookup text is sent to Gemini's native
@@ -171,10 +176,13 @@ RiffEcho không có tài khoản hay server RiffEcho. Dữ liệu học tập (s
 bạn chủ động dùng: tra từ (`dictionaryapi.dev`; nghĩa VI chạy on-device hoặc qua
 AI khi bật), dịch AI, `/btw`, hoặc phát âm Google TTS khi bật toggle và bấm loa
 (OpenCode Go hoặc Google Gemini bằng key của bạn, hoặc endpoint
-OpenAI-compatible bạn tự cấu hình và cấp quyền). Khi bạn ghi âm trong **Luyện**
-và provider live là Gemini có key, audio của take được gửi trực tiếp tới Google
-Gemini Live để hiện chữ trong lúc nói; RiffEcho không lưu audio hay transcript,
-chữ chỉ sống trong bộ nhớ panel cho lần ghi hiện tại. Chat `/btw` trong panel giữ
+OpenAI-compatible bạn tự cấu hình và cấp quyền). **Máy nghe** mặc định dùng
+Chrome nhận dạng trên máy: audio không rời máy và gói tiếng Anh chỉ được tải khi
+bạn bấm **Tải gói tiếng Anh** trong Cài đặt → Nói. Khi bạn bật **Ưu tiên AI**, có
+key Google Gemini và ghi âm trong **Luyện**, audio của take được gửi trực tiếp
+tới Google Gemini Live để hiện chữ trong lúc nói; RiffEcho không lưu audio hay
+transcript, chữ chỉ sống trong bộ nhớ panel cho lần ghi hiện tại. Chat `/btw`
+trong panel giữ
 trong bộ nhớ panel; bản trong popup chỉ gửi câu hỏi + lịch sử chat, không kèm bối
 cảnh video, giữ trong bộ nhớ popup và dừng khi đóng popup. Không analytics, không
 quảng cáo, không bán dữ liệu. Tra từ toàn trang bật mặc định và có thể tắt trong

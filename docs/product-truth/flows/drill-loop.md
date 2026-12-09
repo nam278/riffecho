@@ -142,7 +142,7 @@ Chế độ mặc định `repeat-after`: video đã pause trước khi thu, nê
 - Đợi `pause` + 150ms; pre-warm stream; `MediaRecorder.start(1000)`; đợi `onstart` rồi thu ngay, không countdown.
 - Auto-stop `min(15s, max(6s, segmentDuration + 2s))`.
 - Giữ take 1 và take 2 trong session; không persist audio.
-- **Máy nghe (v1.30):** khi provider live khả dụng (Gemini), có key và tab **Âm thanh** bật live text, panel xin background mint token ngắn hạn (`LIVE_TRANSCRIBE_TOKEN`; key chỉ nằm trong header `x-goog-api-key`, không vào URL WebSocket), mở phiên Gemini Live constrained bằng chính `MediaStream` của take, stream PCM16 mono 16 kHz ~100 ms/chunk và hiện `Đang kết nối…` → interim text → final text sau khi dừng. Dừng/huỷ/đổi riff/đổi video/đóng panel abort socket + audio graph; lỗi provider chỉ hiện một hint ngắn, không chặn, không làm mất bản ghi local. Transcript chỉ thuộc lần ghi hiện tại, không vào storage.
+- **Máy nghe (v1.30; engine v1.33):** mặc định Chrome on-device (`processLocally = true`, `en-US`, quality `dictation`) tự mở micro, audio không rời máy, cần gói tiếng Anh tải từ Cài đặt → Nói. Khi bật **Ưu tiên AI** và có key Gemini, panel xin background mint token ngắn hạn (`LIVE_TRANSCRIBE_TOKEN`; key chỉ nằm trong header `x-goog-api-key`, không vào URL WebSocket), mở phiên Gemini Live constrained bằng chính `MediaStream` của take, stream PCM16 mono 16 kHz ~100 ms/chunk và hiện `Đang kết nối…` → interim text → final text sau khi dừng. Dừng/huỷ/đổi riff/đổi video/đóng panel abort socket/recognition + audio graph; lỗi provider chỉ hiện một hint ngắn, không chặn, không làm mất bản ghi local, không fallback ngầm giữa hai engine. Transcript chỉ thuộc lần ghi hiện tại, không vào storage.
 
 ### 1.6. So và đánh dấu
 
