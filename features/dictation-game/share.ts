@@ -13,7 +13,6 @@
 import {
   DICTATION_GAME_JOURNEY_TRIBULATIONS,
   dictationGameFinalStatus,
-  type DictationGameNgoId,
   type DictationGameScripturePage,
 } from '@/lib/dictation-game';
 
@@ -44,7 +43,6 @@ export type DictationGameShareCardModel = {
 
 /** The opened ngộ line the library hands to the share builder. */
 export type DictationGameShareNgoSource = {
-  id: DictationGameNgoId;
   tribulation: number;
   chapter: number;
   chapterName: string;

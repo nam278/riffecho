@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 
 import {
   DICTATION_GAME_SHARE_BRAND,
-  dictationGameFinalStatusLine,
 } from '@/features/dictation-game/copy';
 import {
   DICTATION_GAME_SHARE_HEIGHT,
@@ -13,7 +12,6 @@ import {
 } from '@/features/dictation-game/share';
 import {
   DICTATION_GAME_CHAPTER_SCRIPTURES,
-  dictationGameFinalStatus,
   dictationGameScripturePage,
 } from '@/lib/dictation-game';
 
@@ -59,9 +57,6 @@ describe('share card subjects', () => {
       stamp: 'Tổng kết · 81 kiếp nạn',
       title: 'Chân Kinh Tổng Kết',
       body: finalPage.text,
-      note: dictationGameFinalStatusLine(
-        dictationGameFinalStatus(scriptures),
-      ),
     });
     expect(card.note).toContain('Còn thiếu 7 trang');
     expect(card.note).toContain('chặng 2 (Ngũ Hành Sơn)');
@@ -78,7 +73,6 @@ describe('share card subjects', () => {
 
   it('maps an opened ngộ line with chapter context and filename', () => {
     const card = dictationGameShareNgoCard({
-      id: 'ngo-42',
       tribulation: 42,
       chapter: 5,
       chapterName: 'Hỏa Diệm Sơn',
@@ -98,7 +92,6 @@ describe('share card subjects', () => {
 
   it('never builds a card for a locked or empty ngộ line', () => {
     const source = {
-      id: 'ngo-42' as const,
       tribulation: 42,
       chapter: 5,
       chapterName: 'Hỏa Diệm Sơn',

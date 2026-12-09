@@ -275,7 +275,6 @@ export function ScriptureLibrary({ open, onOpenChange }: ScriptureLibraryProps) 
                             onClick={() => {
                               void exportCard(
                                 dictationGameShareNgoCard({
-                                  id: line.id,
                                   tribulation: line.tribulation,
                                   chapter: group.chapter,
                                   chapterName: group.chapterName,

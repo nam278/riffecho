@@ -45,7 +45,7 @@ export const DICTATION_GAME_LIBRARY_CURRENT_CHAPTER = 'Đang ở chặng này';
 /** Local PNG share card (v1.32, issue #125). */
 export const DICTATION_GAME_SHARE_ACTION = 'Chia sẻ';
 export const DICTATION_GAME_SHARE_BRAND = 'RiffEcho · Nghe chép';
-export const DICTATION_GAME_SHARE_SUCCESS = 'Đã lưu ảnh chia sẻ về máy.';
+export const DICTATION_GAME_SHARE_SUCCESS = 'Đã tạo ảnh chia sẻ.';
 export const DICTATION_GAME_SHARE_ERROR =
   'Không xuất được ảnh chia sẻ — thử lại.';
 

@@ -60,13 +60,12 @@ export type DictationGameSharePalette = {
 };
 
 /** Warm paper/ink/red/gold used when a token is absent (e.g. bare page). */
-export const DICTATION_GAME_SHARE_FALLBACK_PALETTE: DictationGameSharePalette =
-  {
-    paper: '#f7f0dd',
-    ink: '#231b12',
-    accent: '#9d2b20',
-    gold: '#c79a2e',
-  };
+const DICTATION_GAME_SHARE_FALLBACK_PALETTE: DictationGameSharePalette = {
+  paper: '#f7f0dd',
+  ink: '#231b12',
+  accent: '#9d2b20',
+  gold: '#c79a2e',
+};
 
 function cssToken(
   styles: CSSStyleDeclaration,
@@ -133,8 +132,8 @@ async function loadShareFonts(): Promise<void> {
   ]);
 }
 
-/** Build the canvas at the exact export size; exported for manual QA. */
-export async function renderDictationGameShareCard(
+/** Build the canvas at the exact export size. */
+async function renderDictationGameShareCard(
   model: DictationGameShareCardModel,
   palette: DictationGameSharePalette = resolveDictationGameSharePalette(),
 ): Promise<HTMLCanvasElement> {
@@ -436,23 +435,42 @@ function drawDivider(
 ): void {
   const width = 250;
   ctx.save();
-  ctx.strokeStyle = palette.gold;
-  ctx.lineWidth = 8;
-  ctx.beginPath();
-  ctx.moveTo(CARD_WIDTH / 2 - width / 2, y + 3);
-  ctx.lineTo(CARD_WIDTH / 2 + width / 2, y + 3);
-  ctx.stroke();
-
-  ctx.strokeStyle = palette.ink;
-  ctx.lineWidth = 2.5;
-  ctx.beginPath();
-  ctx.moveTo(CARD_WIDTH / 2 - width / 2, y);
-  ctx.lineTo(CARD_WIDTH / 2 + width / 2, y);
-  ctx.stroke();
+  strokeGoldInkRule(
+    ctx,
+    palette,
+    CARD_WIDTH / 2 - width / 2,
+    CARD_WIDTH / 2 + width / 2,
+    y,
+    { gold: 8, ink: 2.5 },
+  );
 
   ctx.fillStyle = palette.accent;
   drawDiamond(ctx, CARD_WIDTH / 2, y, 6);
   ctx.restore();
+}
+
+/** Gold under-rule peeking below a thin ink rule; used by divider + footer. */
+function strokeGoldInkRule(
+  ctx: CanvasRenderingContext2D,
+  palette: DictationGameSharePalette,
+  fromX: number,
+  toX: number,
+  y: number,
+  widths: { gold: number; ink: number },
+): void {
+  ctx.strokeStyle = palette.gold;
+  ctx.lineWidth = widths.gold;
+  ctx.beginPath();
+  ctx.moveTo(fromX, y + 3);
+  ctx.lineTo(toX, y + 3);
+  ctx.stroke();
+
+  ctx.strokeStyle = palette.ink;
+  ctx.lineWidth = widths.ink;
+  ctx.beginPath();
+  ctx.moveTo(fromX, y);
+  ctx.lineTo(toX, y);
+  ctx.stroke();
 }
 
 function layoutBody(
@@ -547,19 +565,14 @@ function drawFooter(
   palette: DictationGameSharePalette,
 ): void {
   ctx.save();
-  ctx.strokeStyle = palette.gold;
-  ctx.lineWidth = 5;
-  ctx.beginPath();
-  ctx.moveTo(CONTENT_LEFT, FOOTER_RULE_Y + 2);
-  ctx.lineTo(CONTENT_RIGHT, FOOTER_RULE_Y + 2);
-  ctx.stroke();
-
-  ctx.strokeStyle = palette.ink;
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.moveTo(CONTENT_LEFT, FOOTER_RULE_Y);
-  ctx.lineTo(CONTENT_RIGHT, FOOTER_RULE_Y);
-  ctx.stroke();
+  strokeGoldInkRule(
+    ctx,
+    palette,
+    CONTENT_LEFT,
+    CONTENT_RIGHT,
+    FOOTER_RULE_Y,
+    { gold: 5, ink: 1.5 },
+  );
 
   ctx.font = `800 30px ${DICTATION_GAME_SHARE_BODY_FONT}`;
   ctx.fillStyle = palette.ink;
