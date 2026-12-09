@@ -20,7 +20,7 @@ export type PracticeModeCapabilities = {
   /** Panel header badge copy. */
   badge: string;
   hint: string;
-  /** Show the drill transport, recorder, rating, manual A/B and take review. */
+  /** Show the drill transport, recorder and manual A/B. */
   drill: boolean;
   /** The video plays continuously; Riff never owns the loop. */
   continuousPlayback: boolean;
