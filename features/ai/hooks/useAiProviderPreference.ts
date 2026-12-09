@@ -1,10 +1,12 @@
 /**
- * Selected live AI provider capability for UI gates (v1.30).
+ * Selected live AI provider capability and engine preference for UI gates
+ * (v1.30, v1.33).
  *
- * Luyện live transcription follows the persisted live provider choice
- * (`selected` = the main provider). It needs the capability, never a provider
- * id. This stays separate from `useAiConfig`: entering Luyện must not fetch an
- * OpenCode catalog just to learn that live text is unavailable.
+ * Luyện live transcription follows the persisted engine switch
+ * (`aiLivePreferAi`): device (default) needs Chrome's on-device Web Speech,
+ * Gemini needs the provider capability, never a provider id. This stays
+ * separate from `useAiConfig`: entering Luyện must not fetch an OpenCode
+ * catalog just to learn that live text is unavailable.
  */
 
 import { useEffect, useState } from 'react';
@@ -22,6 +24,8 @@ export type AiProviderPreference = {
   ready: boolean;
   /** The selected provider can stream microphone audio for live text. */
   supportsLiveTranscription: boolean;
+  /** v1.33: true opts into Gemini; false uses Chrome on-device. */
+  preferAi: boolean;
 };
 
 function liveProviderFromIndexValue(value: unknown): AiProvider | null {
@@ -46,6 +50,23 @@ function liveProviderFromIndexValue(value: unknown): AiProvider | null {
   });
 }
 
+/** Stored engine switch; a missing value follows the v1.33 migration rule. */
+function preferAiFromIndexValue(value: unknown): boolean {
+  if (value === null || typeof value !== 'object') {
+    return false;
+  }
+  const settings = (value as { settings?: unknown }).settings;
+  if (settings === null || typeof settings !== 'object') {
+    return false;
+  }
+  const preferAi = (settings as { aiLivePreferAi?: unknown }).aiLivePreferAi;
+  if (typeof preferAi === 'boolean') {
+    return preferAi;
+  }
+  // Raw writes bypass the index schema; keep the pinned-Gemini rule here too.
+  return (settings as { aiLiveProvider?: unknown }).aiLiveProvider === 'gemini';
+}
+
 function defaultLiveProvider(): AiProvider {
   return resolveLiveTranscriptionProvider({
     aiProvider: DEFAULT_AI_PROVIDER.id,
@@ -54,6 +75,7 @@ function defaultLiveProvider(): AiProvider {
 
 export function useAiProviderPreference(): AiProviderPreference {
   const [provider, setProvider] = useState<AiProvider>(defaultLiveProvider);
+  const [preferAi, setPreferAi] = useState(false);
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
@@ -66,6 +88,7 @@ export function useAiProviderPreference(): AiProviderPreference {
           setProvider(
             liveProviderFromIndexValue(index) ?? defaultLiveProvider(),
           );
+          setPreferAi(index.settings.aiLivePreferAi);
           setReady(true);
         }
       })
@@ -95,6 +118,7 @@ export function useAiProviderPreference(): AiProviderPreference {
       if (next !== null) {
         setProvider(next);
       }
+      setPreferAi(preferAiFromIndexValue(changes[INDEX_KEY]?.newValue));
     };
     chrome.storage.onChanged.addListener(listener);
 
@@ -107,5 +131,6 @@ export function useAiProviderPreference(): AiProviderPreference {
   return {
     ready,
     supportsLiveTranscription: providerSupportsLiveTranscription(provider),
+    preferAi,
   };
 }

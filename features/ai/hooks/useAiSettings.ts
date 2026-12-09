@@ -76,6 +76,8 @@ export type AiSettingsController = {
   liveProviderId: string;
   /** v1.30: live model, resolved to the documented default when stale. */
   liveModelId: string;
+  /** v1.33: true opts into Gemini Live; false uses Chrome on-device. */
+  preferAi: boolean;
   /** True when the effective live provider has a stored key. */
   liveKeyConfigured: boolean;
   keyConfigured: boolean;
@@ -96,6 +98,7 @@ export type AiSettingsController = {
   chooseTtsModel: (modelId: string) => void;
   chooseLiveProvider: (providerId: string) => void;
   chooseLiveModel: (modelId: string) => void;
+  setPreferAi: (enabled: boolean) => void;
   refreshModels: () => void;
   saveKey: (key: string) => Promise<void>;
   deleteKey: () => Promise<void>;
@@ -181,6 +184,7 @@ export function useAiSettings(): AiSettingsController {
     useState<LiveTranscribeProviderId>(DEFAULT_LIVE_TRANSCRIBE_PROVIDER_ID);
   const [liveModelId, setLiveModelId] =
     useState<string>(LIVE_TRANSCRIBE_MODEL_ID);
+  const [preferAi, setPreferAiState] = useState(false);
   const [manualBaseUrl, setManualBaseUrl] = useState('');
   const [manualSaveBusy, setManualSaveBusy] = useState(false);
   const [manualSaveError, setManualSaveError] =
@@ -250,6 +254,7 @@ export function useAiSettings(): AiSettingsController {
           setLiveModelId(
             resolveLiveTranscriptionModel(index.settings.aiLiveModel),
           );
+          setPreferAiState(index.settings.aiLivePreferAi);
           setManualBaseUrl(index.settings.aiManualBaseUrl);
         }
       } catch {
@@ -484,6 +489,12 @@ export function useAiSettings(): AiSettingsController {
     persist({ aiLiveModel: next });
   }, []);
 
+  const setPreferAi = useCallback((enabled: boolean) => {
+    pickedRef.current = true;
+    setPreferAiState(enabled);
+    persist({ aiLivePreferAi: enabled });
+  }, []);
+
   const saveManualBaseUrl = useCallback(
     async (raw: string): Promise<ManualEndpointSaveResult> => {
       const normalized = normalizeManualBaseUrl(raw);
@@ -604,6 +615,7 @@ export function useAiSettings(): AiSettingsController {
     ttsModel,
     liveProviderId,
     liveModelId,
+    preferAi,
     liveKeyConfigured: liveKeyPresence.configured,
     keyConfigured: keyPresence.configured,
     keyReadFailed: keyPresence.readFailed,
@@ -623,6 +635,7 @@ export function useAiSettings(): AiSettingsController {
     chooseTtsModel,
     chooseLiveProvider,
     chooseLiveModel,
+    setPreferAi,
     refreshModels,
     saveKey,
     deleteKey,

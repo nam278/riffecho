@@ -1496,6 +1496,87 @@ describe('index migration', () => {
     expect(settings.aiLiveModel).toBe('gemini-3.5-transcribe-live');
   });
 
+  it('defaults the on-device listening engine for older indexes', async () => {
+    const area = createMemoryArea();
+    const legacySettings: Record<string, unknown> = {
+      ...DEFAULT_SETTINGS,
+      uiLang: 'en',
+    };
+    delete legacySettings.aiLivePreferAi;
+    area.data.set(INDEX_KEY, {
+      version: 1,
+      videoIds: [],
+      settings: legacySettings,
+    });
+
+    const index = await createRiffStorage(area).getIndex();
+
+    expect(index.settings.aiLivePreferAi).toBe(false);
+    expect(index.settings).toEqual({ ...DEFAULT_SETTINGS, uiLang: 'en' });
+  });
+
+  it('keeps Gemini for older indexes that pinned the live provider', async () => {
+    const area = createMemoryArea();
+    const legacySettings: Record<string, unknown> = {
+      ...DEFAULT_SETTINGS,
+      uiLang: 'en',
+      aiLiveProvider: 'gemini',
+    };
+    delete legacySettings.aiLivePreferAi;
+    area.data.set(INDEX_KEY, {
+      version: 1,
+      videoIds: [],
+      settings: legacySettings,
+    });
+
+    const index = await createRiffStorage(area).getIndex();
+
+    expect(index.settings.aiLivePreferAi).toBe(true);
+    expect(index.settings.uiLang).toBe('en');
+  });
+
+  it('never rewrites an explicitly stored engine preference', async () => {
+    const area = createMemoryArea();
+    area.data.set(INDEX_KEY, {
+      version: 1,
+      videoIds: [],
+      settings: {
+        ...DEFAULT_SETTINGS,
+        aiLiveProvider: 'gemini',
+        aiLivePreferAi: false,
+      },
+    });
+
+    const index = await createRiffStorage(area).getIndex();
+
+    expect(index.settings.aiLivePreferAi).toBe(false);
+  });
+
+  it('persists the preferred listening engine', async () => {
+    const area = createMemoryArea();
+    const storage = createRiffStorage(area);
+
+    await storage.updateSettings({ aiLivePreferAi: true });
+    expect((await storage.getIndex()).settings.aiLivePreferAi).toBe(true);
+
+    const reloaded = createRiffStorage(area);
+    expect((await reloaded.getIndex()).settings.aiLivePreferAi).toBe(true);
+  });
+
+  it('rejects a non-boolean engine preference and keeps the saved value', async () => {
+    const area = createMemoryArea();
+    const storage = createRiffStorage(area);
+    await storage.updateSettings({ aiLivePreferAi: true });
+
+    for (const invalid of ['yes', 1, null, {}]) {
+      await expect(
+        storage.updateSettings({ aiLivePreferAi: invalid as never }),
+      ).rejects.toBeInstanceOf(StorageValidationError);
+    }
+
+    expect((await storage.getIndex()).settings.aiLivePreferAi).toBe(true);
+  });
+
   it('resets a corrupt index safely when there are no videos', async () => {
     const area = createMemoryArea();
     area.data.set(INDEX_KEY, 'not-an-index');

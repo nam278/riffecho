@@ -16,6 +16,7 @@ import { useDrill } from '@/features/drill/hooks/useDrill';
 import { useDrillPlayback } from '@/features/drill/hooks/useDrillPlayback';
 import { useLiveTranscript } from '@/features/drill/hooks/useLiveTranscript';
 import { useRecorder } from '@/features/drill/hooks/useRecorder';
+import { resolveDeviceSpeechSupport } from '@/lib/device-speech';
 import type { Take } from '@/lib/recorder';
 
 import { canStartRecording } from './rules';
@@ -38,12 +39,20 @@ export function usePanelDrill(
   // Nghe chép never records: its one-pass LOOP_PHASE completions are irrelevant
   // to the drill machine.
   const drill = useDrill();
-  // Live text attaches to the exact stream the take recorder starts. It is
-  // gated by the provider capability, never by a provider id; a provider
-  // without live capture leaves the local recording untouched.
+  // Live text attaches to the take. The device default needs Chrome's
+  // on-device engine; the Gemini opt-in still needs the provider capability
+  // (never a provider id). A disabled engine never starts recognition, and the
+  // local recording is never touched.
+  const liveEngine = state.aiProvider.preferAi ? 'gemini' : 'device';
   const liveSupported =
-    state.aiProvider.ready && state.aiProvider.supportsLiveTranscription;
-  const liveTranscript = useLiveTranscript({ enabled: liveSupported });
+    state.aiProvider.ready &&
+    (liveEngine === 'gemini'
+      ? state.aiProvider.supportsLiveTranscription
+      : resolveDeviceSpeechSupport().onDevice);
+  const liveTranscript = useLiveTranscript({
+    enabled: liveSupported,
+    preferAi: state.aiProvider.preferAi,
+  });
   const recorder = useRecorder({
     riffDurationMs,
     disabled: controlsDisabled || range === null,

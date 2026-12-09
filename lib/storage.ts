@@ -181,6 +181,8 @@ export type Settings = {
   aiLiveProvider: string;
   /** v1.30 live transcription model; unknown values resolve at use. */
   aiLiveModel: string;
+  /** v1.33 Máy nghe engine: false = Chrome on-device, true = Gemini Live. */
+  aiLivePreferAi: boolean;
   /** v1.3 usage mode; v1.10 adds `dictation`. */
   practiceMode: PracticeMode;
   /** v1.32 Tây Du Ký game layer on the Nghe chép card; on by default. */
@@ -243,6 +245,7 @@ export const DEFAULT_SETTINGS: Settings = {
   aiTtsModel: GEMINI_TTS_MODEL_ID,
   aiLiveProvider: DEFAULT_LIVE_TRANSCRIBE_PROVIDER_ID,
   aiLiveModel: LIVE_TRANSCRIBE_MODEL_ID,
+  aiLivePreferAi: false,
   practiceMode: 'watch',
   dictationGame: true,
   dictationIgnoreEdgeExtras: true,
@@ -575,7 +578,7 @@ const pageSubtitleStyleSchema = z
   .strict()
   .default(() => createDefaultPageSubtitleStyle());
 
-const settingsSchema = z
+const settingsShape = z
   .object({
     defaultRepeats: z.number().int().min(1),
     defaultRate: z.number().positive().finite(),
@@ -620,6 +623,8 @@ const settingsSchema = z
     aiLiveProvider: z.string().default(DEFAULT_LIVE_TRANSCRIBE_PROVIDER_ID),
     // Same pattern: unknown live model ids survive and resolve at use.
     aiLiveModel: z.string().default(LIVE_TRANSCRIBE_MODEL_ID),
+    // v1.33: a missing value derives from `aiLiveProvider` below.
+    aiLivePreferAi: z.boolean().default(false),
     // Optional so indexes written before v1.3 default to watch mode.
     practiceMode: z.enum(PRACTICE_MODES).default('watch'),
     // Optional so indexes written before v1.32 default the game layer on.
@@ -650,6 +655,28 @@ const settingsSchema = z
     lookupPage: z.boolean().default(true),
   })
   .strict();
+
+/**
+ * v1.33 replaces the pinned `aiLiveProvider` control with the `Ưu tiên AI`
+ * toggle. Only profiles that never stored `aiLivePreferAi` migrate, and only
+ * an explicit Gemini pin keeps Gemini; everything else moves to the on-device
+ * engine. Zod field defaults cannot read a sibling, so the dependent default
+ * is injected before parsing. An explicit value (including `false`) is never
+ * rewritten, and an invalid one still fails validation.
+ */
+const settingsSchema = z.preprocess((value) => {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+    return value;
+  }
+  const record = value as Record<string, unknown>;
+  if (Object.prototype.hasOwnProperty.call(record, 'aiLivePreferAi')) {
+    return value;
+  }
+  return {
+    ...record,
+    aiLivePreferAi: record.aiLiveProvider === 'gemini',
+  };
+}, settingsShape);
 
 const videoRecordSchema = z
   .object({
