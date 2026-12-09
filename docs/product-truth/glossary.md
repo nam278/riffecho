@@ -1,7 +1,7 @@
 ---
 title: RiffEcho Glossary
 status: current
-last_updated: 2026-12-09
+last_updated: 2026-12-10
 document_type: glossary
 ---
 
@@ -20,14 +20,14 @@ Từ vựng dùng chung của sản phẩm. Định nghĩa canonical nằm ở �
 | **loop mark** | Cặp `startMs`/`endMs` do người dùng đặt thủ công khi không có caption hoặc muốn drill một đoạn khác. |
 | **drill** | Một kỹ thuật luyện trên riff. Hiện có **Nhắc lại (repeat-after)** trong chế độ Luyện; **Nghe chép** là chế độ riêng (không phải drill trong Luyện); sau này thêm nói đuổi, ngữ điệu, cụm từ. |
 | **chế độ Xem** | Cách dùng panel để xem video liên tục như YouTube: transcript + bản dịch, highlight câu đang phát, bấm câu để tua + phát. Không ghi âm, không phải drill. Lưu ở `Settings.practiceMode = 'watch'`, mặc định. |
-| **chế độ Luyện** | Cách dùng panel để drill repeat-after: chọn câu, nghe mẫu, ghi âm, nghe giọng mình, thử lại hoặc câu tiếp (card một câu từ v1.33). **Máy nghe** mặc định chạy Chrome on-device; Gemini chỉ khi bật **Ưu tiên AI**. Lưu ở `Settings.practiceMode = 'practice'`. |
-| **Máy nghe** | Khối live transcript trong Luyện (v1.30, engine v1.33): hiện đúng chữ engine đang nghe — mặc định Chrome on-device (audio không rời máy), hoặc Gemini Live khi bật **Ưu tiên AI** + có key (audio gửi Google khi ghi). Không phải score/percentage/word diff, không so câu đích, không lưu audio/transcript; transcript chỉ thuộc lần ghi hiện tại. |
+| **chế độ Luyện** | Cách dùng panel để drill repeat-after: chọn câu, nghe mẫu, ghi âm, nghe giọng mình, thử lại, **Kiểm tra** hoặc câu tiếp (card một câu từ v1.33). **Máy nghe** mặc định chạy Chrome on-device; Gemini chỉ khi bật **Ưu tiên AI**. Lưu ở `Settings.practiceMode = 'practice'`. |
+| **Máy nghe** | Khối live transcript trong Luyện (v1.30, engine v1.33): hiện đúng chữ engine đang nghe — mặc định Chrome on-device (audio không rời máy), hoặc Gemini Live khi bật **Ưu tiên AI** + có key (audio gửi Google khi ghi). Bản thân transcript không phải score/percentage và không tự so câu đích; **Kiểm tra** sau đó mới chạy word-level diff với câu đích. Không lưu audio/transcript; transcript chỉ thuộc lần ghi hiện tại. |
 | **Gemini Live** | Phiên WebSocket constrained của Gemini dùng ephemeral token do background mint; panel gửi PCM16 mono 16 kHz (~100 ms/chunk), nhận `setupComplete`, interim/final transcription, `error`/`goAway`. Model live mặc định `gemini-3.5-transcribe-live`; lỗi không chặn bản ghi local. |
 | **Google TTS / Gemini TTS** | Phát âm lookup bằng native Gemini TTS (`gemini-3.8-flash-lite-tts` mặc định hoặc `gemini-3.8-flash-tts`) với một trong 30 giọng prebuilt (mặc định `Kore`). Toggle `aiTtsEnabled` mặc định tắt; chỉ gửi text khi bật + bấm loa; lỗi/thiếu key fallback `speechSynthesis` on-device. |
-| **Nghe chép** | Kỹ thuật nghe một câu rồi gõ lại toàn bộ câu; chấm word-level diff, bỏ qua chú thích không lời `[music]`/`♪…♪` khi so khớp, và ẩn đáp án tới khi kiểm tra/xem. Là chế độ dùng panel thứ ba, **không phải drill trong Luyện**; không ghi âm, không chấm phát âm. Từ v1.32 có thể bật **lớp game Tây Du Ký** (mặc định bật) đọc diff này nhưng không đổi cách chấm. |
+| **Nghe chép** | Kỹ thuật nghe một câu rồi gõ lại toàn bộ câu; chấm word-level diff, bỏ qua chú thích không lời `[music]`/`♪…♪` khi so khớp, và ẩn đáp án tới khi kiểm tra/xem. Là chế độ dùng panel thứ ba, **không phải drill trong Luyện**; không ghi âm, không chấm phát âm. Từ v1.32 có thể bật **lớp game Tây Du Ký** (mặc định bật) đọc diff này nhưng không đổi cách chấm; từ v1.33 game dùng chung với Luyện **Kiểm tra**. |
 | **chế độ Nghe chép** | Cách dùng panel cho Nghe chép: hàng đợi câu tuần tự theo video, card chép câu, rate 0.75x/1x local, phiên theo video. Lưu ở `Settings.practiceMode = 'dictation'`; mặc định vẫn `watch`. |
 | **phiên nghe chép** | Trạng thái Nghe chép của **một video** trong bộ nhớ panel: câu hiện tại, rate, giá trị mirror của `dictationIgnoreEdgeExtras`, draft và entry từng câu. Giữ tối đa 10 video (LRU), không ghi storage, mất khi đóng/reload panel; khác **session** 8–10 phút. |
-| **kiếp nạn** | Một câu Nghe chép đã được tính trong hành trình game Tây Du Ký (v1.32). Một hành trình có **81 kiếp nạn** (`journey.tribulation` 0–81); retry/reveal/skip/check rỗng không tính. |
+| **kiếp nạn** | Một câu đã được tính trong hành trình game Tây Du Ký: Nghe chép đã checked hoặc Luyện đã **Kiểm tra** (v1.33 dùng chung). Một hành trình có **81 kiếp nạn** (`journey.tribulation` 0–81); retry/reveal/skip/check rỗng, Bỏ qua/Câu tiếp và STT trống-lỗi-unavailable không tính. |
 | **chặng** | Một trong **9** đoạn của hành trình, mỗi chặng 9 kiếp nạn và kết thúc bằng boss; `chapter = floor((tribulation - 1) / 9) + 1`. Mỗi chặng có tên, chủ đề, boss và nhịp companion. |
 | **chân kinh** | Phần thưởng dạng trang: 9 trang chặng `chapter-1`…`chapter-9` chỉ mở khi hạ boss chặng, cộng trang tổng kết `final` mở ở 81 (full nếu đủ 9 trang, partial nếu thiếu). Lưu trong `journey.scriptures`, đọc trong **Tàng Kinh Các**, share được thành PNG. |
 | **ngộ** | Dòng ngắn mở sau mỗi kiếp nạn — 81 dòng `ngo-1`…`ngo-81` — lưu trong `journey.ngos`; dòng mới hiện ngay dưới dòng thưởng HUD, nhật ký **Ngộ gần đây** nằm trong Hành trình, và toàn bộ đọc trong tab **Ngộ** của Tàng Kinh Các. Khác **chân kinh**: ngộ mở mỗi câu, trang chân kinh chỉ mở khi hạ boss. |
@@ -46,8 +46,9 @@ Từ vựng dùng chung của sản phẩm. Định nghĩa canonical nằm ở �
 | **shadowing** | Kỹ thuật nói **đồng thời** với speaker, trễ khoảng 0,5–1 giây, bắt chước rhythm/stress/ngắt. V1 **không** làm; để v1.1 với tên **Nói đuổi**. |
 | **shadow / nói đuổi** | Chế độ nói đồng thời với video. Cần tai nghe; run 20–60 giây; v1.1. |
 | **gap** | Khoảng lặng sau một lượt phát để người học nói. Engine `lib/loop.ts` vẫn hỗ trợ; v1.2 luôn gửi `gapMs: 0` và để người học tự bấm Phát lại. |
-| **take** | Một bản ghi giọng người học. V1 giữ tối đa 2 take trong session, không persist. |
+| **take** | Một bản ghi giọng người học. V1 giữ **một take** trong session; take mới thay take cũ và take cũ giữ tới khi take mới lưu xong, không persist. |
 | **A/B/A** | Chuỗi nghe bản gốc → bản ghi → bản gốc; đã bỏ khỏi Luyện ở v1.33 cùng take 2 và rating Đạt/Chưa. |
+| **Kiểm tra (Luyện)** | Nút sau khi có take (v1.33): so transcript **Máy nghe** đã chốt với câu đích bằng đúng word-level diff của Nghe chép — text-match của chữ engine nghe được, **không phải điểm phát âm**. Bị disable khi thiếu câu đích/take, transcript đang chạy/rỗng/lỗi hoặc engine unavailable. Mỗi lần bấm commit đúng một kiếp nạn game (dedupe `videoId\|segmentId` với Nghe chép); Thử lại/Bỏ qua/Câu tiếp và game tắt không commit. |
 | **attempt** | Một lượt ghi âm/thử trên một riff; UI gọi là take. `attempts` trong stats đếm số lần. |
 | **status** | Trạng thái điều hướng của riff: `new` / `again` / `good`. `good` nghĩa là người dùng quyết định chuyển, **không phải điểm chất lượng**. |
 | **session** | Một buổi luyện 8–10 phút gồm 2–3 riff ôn + 2–3 riff mới + summary. v1.1. |
@@ -93,11 +94,11 @@ Từ vựng dùng chung của sản phẩm. Định nghĩa canonical nằm ở �
 | **repeat-after** | **chế độ Xem** | Repeat-after là drill: nghe rồi nói, có ghi âm. Xem chỉ phát video và đọc transcript, không ghi âm. |
 | **take** | **attempt** | Take là bản ghi cụ thể; attempt là lượt thử được đếm trong stats. |
 | **status good** | **điểm phát âm** | `good` là quyết định chuyển câu, không phải scoring. |
-| **Máy nghe** | **chấm điểm phát âm** | Máy nghe hiện đúng chữ engine nghe được (Chrome on-device mặc định, Gemini khi bật Ưu tiên AI), không cho điểm/percentage, không word diff hay so câu đích; chất lượng phát âm không được đánh giá. |
+| **Máy nghe** | **chấm điểm phát âm** | Máy nghe hiện đúng chữ engine nghe được (Chrome on-device mặc định, Gemini khi bật Ưu tiên AI), không cho điểm/percentage; transcript tự nó không so câu đích. |
 | **transcript** | **caption** | Caption là dữ liệu thô từ YouTube; transcript là kết quả parse và gộp thành segment. |
 | **bản dịch** | **transcript** | Transcript là caption tiếng Anh đã parse; bản dịch là text tiếng Việt của riff, không ghi đè transcript. |
 | **loop mark** | **segment** | Segment do thuật toán tạo; loop mark do người dùng đặt thủ công. |
-| **Nghe chép** | **chế độ Luyện** | Nghe chép gõ lại cả câu, không ghi âm; Luyện nói lại, ghi âm một take và nghe lại. |
+| **Nghe chép** | **chế độ Luyện** | Nghe chép gõ lại cả câu, không ghi âm; Luyện nói lại, ghi âm một take, nghe lại và có thể **Kiểm tra** transcript bằng word diff. |
 | **Nghe chép** | **shadowing / nói đuổi** | Nghe chép nghe hết câu rồi gõ; shadowing nói đồng thời với speaker và chưa làm. |
 | **phiên nghe chép** | **session** | Phiên nghe chép là trạng thái từng video trong RAM (LRU 10), mất khi đóng panel; session là buổi luyện 8–10 phút (v1.1), không phải một mode. |
 | **đã xem đáp án** | **đã kiểm tra** | Cả hai đều mở chữ và đều được tính attempted; chỉ đã kiểm tra mới góp accuracy/near, còn đã xem bị loại khỏi accuracy và khoá kiểm tra. |
@@ -109,7 +110,8 @@ Từ vựng dùng chung của sản phẩm. Định nghĩa canonical nằm ở �
 | **ngộ** | **chân kinh** | Ngộ là dòng ngắn mở sau **mỗi** kiếp nạn; trang chân kinh chỉ mở khi **hạ boss chặng** (hoặc trang tổng kết ở 81). |
 | **Thỉnh Kinh** | **Xoá hành trình** | Thỉnh Kinh giữ cấp/XP/chuỗi/trang/ngộ và tăng `runs`; Xoá hành trình xoá toàn bộ profile game. |
 | **trang tổng kết (game)** | **tổng kết nghe chép** | Trang tổng kết là phần thưởng `final` ở 81 kiếp nạn; tổng kết nghe chép là recap cuối hàng đợi của phiên chép. |
-| **Game Nghe chép** | **chấm điểm phát âm** | Game là lớp trình bày từ diff Nghe chép; không đổi accuracy và không chấm phát âm. |
+| **Game Tây Du Ký** | **chấm điểm phát âm** | Game là lớp trình bày từ diff Nghe chép và Luyện Kiểm tra; không đổi accuracy và không chấm phát âm. |
+| **Kiểm tra (Luyện)** | **chấm điểm phát âm** | Kiểm tra so **chữ** engine nghe được với câu đích bằng word-level diff (text-match); không đánh giá, cho điểm hay xếp hạng phát âm. |
 
 ## 3. Liên quan
 

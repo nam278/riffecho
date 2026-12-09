@@ -173,7 +173,7 @@
     <main>
       <div class="brand">RIFF ECHO!</div>
       <h1>Privacy Policy</h1>
-      <p class="updated">Last updated: 6 December 2026</p>
+      <p class="updated">Last updated: 10 December 2026</p>
 
       <p>
         RiffEcho is a Chrome extension for practising English with YouTube videos.
@@ -229,11 +229,19 @@
         </li>
         <li>
           AI translation cache (up to 30 days, capped at 50 videos and 2,000
-          entries per video).
+          entries per video);
+        </li>
+        <li>
+          the local Tây Du Ký game profile (<code>game:dictation</code>): level,
+          XP, streak, journey progress, opened ngộ lines and scripture pages,
+          shared by Dictation and Practice.
         </li>
       </ul>
       <p>
-        Dictation sessions stay in the panel's memory. Panel <code>/btw</code>
+        Dictation sessions stay in the panel's memory. Practice takes, live
+        transcripts, Check diffs and attempts also stay in panel memory; they are
+        not written to storage. The game profile is the only game-related record
+        saved locally. Panel <code>/btw</code>
         conversations stay in panel memory and popup <code>/btw</code>
         conversations stay in popup memory; neither is written to storage, and
         closing the popup aborts its request. You can delete saved videos/progress
@@ -324,6 +332,13 @@
           Lookup itself never waits for TTS.
         </li>
         <li>
+          <strong>Practice Check.</strong> Pressing <strong>Kiểm tra</strong> in
+          Practice compares the settled transcript with the target sentence using
+          the same local word-level diff as Dictation. This is a text match of
+          what the speech engine heard, not a pronunciation score; the diff is
+          computed on your device and is not sent to RiffEcho or any AI provider.
+        </li>
+        <li>
           <strong>On-device translation and speech.</strong> Translation through
           Chrome's Translator API and pronunciation through the browser's speech
           synthesis stay on your device, subject to Chrome's implementation.
@@ -376,7 +391,8 @@
           <strong><code>generativelanguage.googleapis.com</code></strong> —
           optional AI translation, lookup gloss, <code>/btw</code>, Google TTS
           for lookup, and live Luyện transcription with your own Google Gemini
-          (AI Studio) key. Live audio and TTS output are not stored.
+          (AI Studio) key. Live audio and TTS output are not stored. Practice
+          Check runs its word-level diff locally and sends nothing.
         </li>
         <li>
           <strong>Custom OpenAI-compatible endpoint (optional)</strong> —
@@ -451,7 +467,11 @@
         bật <strong>Ưu tiên AI</strong>, có key Google Gemini và ghi âm trong
         <strong>Luyện</strong>, audio của take được gửi trực tiếp tới Google
         Gemini Live để hiện chữ trong lúc nói; RiffEcho không lưu audio hay
-        transcript, chữ chỉ sống trong bộ nhớ panel cho lần ghi hiện tại. Chat
+        transcript, chữ chỉ sống trong bộ nhớ panel cho lần ghi hiện tại.
+        <strong>Kiểm tra</strong> ở Luyện so chữ Máy nghe nghe được với câu đích
+        bằng word-level diff trên máy — chỉ là text-match, không phải điểm phát
+        âm, không gửi đi và không lưu; hành trình game Tây Du Ký lưu local ở
+        <code>game:dictation</code>. Chat
         <code>/btw</code>
         trong panel giữ trong bộ nhớ panel; bản trong popup chỉ gửi câu hỏi +
         lịch sử chat, không kèm bối cảnh video, giữ trong bộ nhớ popup và dừng

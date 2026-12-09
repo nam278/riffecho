@@ -1,6 +1,6 @@
 # RiffEcho Privacy Policy
 
-**Last updated:** 6 December 2026
+**Last updated:** 10 December 2026
 
 RiffEcho is a Chrome extension for practising English with YouTube videos. There is
 no RiffEcho account and no RiffEcho server. This policy explains what data
@@ -35,9 +35,14 @@ RiffEcho uses `chrome.storage.local` (and `localStorage` for the theme mirror) t
   storage: the OpenCode Go or Google Gemini API key and, for a custom
   OpenAI-compatible endpoint, its Base URL and optional API key;
 - AI translation cache (up to 30 days, capped at 50 videos and 2,000 entries per
-  video).
+  video);
+- the local Tây Du Ký game profile (`game:dictation`): level, XP, streak,
+  journey progress, opened ngộ lines and scripture pages, shared by Dictation
+  and Practice.
 
-Dictation sessions stay in the panel's memory. Panel `/btw` conversations stay in
+Dictation sessions stay in the panel's memory. Practice takes, live transcripts,
+Check diffs and attempts also stay in panel memory; they are not written to
+storage. The game profile is the only game-related record saved locally. Panel `/btw` conversations stay in
 panel memory and popup `/btw` conversations stay in popup memory; neither is
 written to storage, and closing the popup aborts its request. You can delete saved
 videos/progress in the extension, clear the AI cache in Settings, remove the API
@@ -100,6 +105,11 @@ services needed for the features you use:
   text-to-speech endpoint to return audio. If the toggle is off, the key is
   missing, or the request fails, RiffEcho uses the browser's on-device speech
   synthesis instead. Lookup itself never waits for TTS.
+- **Practice Check.** Pressing **Kiểm tra** in Practice compares the settled
+  transcript with the target sentence using the same local word-level diff as
+  Dictation. This is a text match of what the speech engine heard, not a
+  pronunciation score; the diff is computed on your device and is not sent to
+  RiffEcho or any AI provider.
 - **On-device translation and speech.** Translation through Chrome's Translator API
   and pronunciation through the browser's speech synthesis stay on your device,
   subject to Chrome's implementation. YouTube translation reuses YouTube's caption
@@ -181,7 +191,10 @@ Chrome nhận dạng trên máy: audio không rời máy và gói tiếng Anh ch
 bạn bấm **Tải gói tiếng Anh** trong Cài đặt → Nói. Khi bạn bật **Ưu tiên AI**, có
 key Google Gemini và ghi âm trong **Luyện**, audio của take được gửi trực tiếp
 tới Google Gemini Live để hiện chữ trong lúc nói; RiffEcho không lưu audio hay
-transcript, chữ chỉ sống trong bộ nhớ panel cho lần ghi hiện tại. Chat `/btw`
+transcript, chữ chỉ sống trong bộ nhớ panel cho lần ghi hiện tại. **Kiểm tra** ở
+Luyện so chữ Máy nghe nghe được với câu đích bằng word-level diff trên máy — chỉ
+là text-match, không phải điểm phát âm, không gửi đi và không lưu; hành trình game
+Tây Du Ký lưu local ở `game:dictation`. Chat `/btw`
 trong panel giữ
 trong bộ nhớ panel; bản trong popup chỉ gửi câu hỏi + lịch sử chat, không kèm bối
 cảnh video, giữ trong bộ nhớ popup và dừng khi đóng popup. Không analytics, không

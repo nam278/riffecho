@@ -1,7 +1,7 @@
 ---
 title: RiffEcho Roadmap
 status: current
-last_updated: 2026-12-06
+last_updated: 2026-12-10
 document_type: roadmap
 ---
 
@@ -142,7 +142,7 @@ Mục tiêu: cài unpacked là drill được một riff trên video YouTube wat
 - Thanh tab cuộn ngang ở panel ~280px và giữ tab active trong tầm nhìn; không thêm permission, outbound text hay storage per-video. Version `1.17.0`.
 
 
-## 12.3. V1.26–V1.32 — Lookup gọn, provider tự cấu hình, RiffEcho, Gemini, audio, game Nghe chép
+## 12.3. V1.26–V1.33 — Lookup gọn, provider tự cấu hình, RiffEcho, Gemini, audio, game Tây Du Ký
 
 - **V1.26 (issue #93):** lookup chỉ còn host `dictionaryapi.dev` cho definition/phát âm; nghĩa VI chạy on-device khi gói sẵn có, hoặc qua provider AI theo nguồn dịch hiệu lực; cache page/panel/popup theo chữ ký AI; không tải gói từ lookup và không gọi AI ngầm.
 - **V1.27 (issue #94, version 1.27.0):** thêm preset AI **manual** OpenAI-compatible — Base URL + Model ID, API key tuỳ chọn, optional host permission theo từng origin (HTTPS, hoặc HTTP trên localhost/127.0.0.1), không catalog/usage/effort; cache bản dịch key thêm `baseUrl`; đổi endpoint thì xoá key cũ.
@@ -150,6 +150,7 @@ Mục tiêu: cài unpacked là drill được một riff trên video YouTube wat
 - **V1.29 (version 1.29.0):** thêm provider **Google Gemini** làm provider mặc định qua surface OpenAI-compatible `generativelanguage.googleapis.com/v1beta/openai`; catalog tĩnh `gemini-3.5-flash-lite` (mặc định), `gemini-3.8-flash`, `gemini-4-hydrogen`; effort Thấp/Vừa/Cao, không có **Tắt**, không card usage; key riêng `ai:key:gemini`; host permission `generativelanguage.googleapis.com`; giá catalog để trống vì Gemini không trả giá.
 - **V1.30 (version 1.30.0, #106/#107/#109/#111/#112/#113/#114):** thay **Chấm điểm take** bằng **Máy nghe** live: background mint ephemeral token qua host Gemini, panel stream PCM16 16 kHz lên Gemini Live (`gemini-3.5-transcribe-live`) từ đúng take, hiện interim/final text, không score/percentage/word diff/so câu đích, không lưu audio/transcript; Cài đặt → AI → Âm thanh có provider/model live và Google TTS opt-in (30 giọng, `gemini-3.8-flash-lite-tts` mặc định / `gemini-3.8-flash-tts`, fallback on-device); lookup tới 500 ký tự, cụm/câu bỏ dictionary; Nghe chép bỏ qua `[music]`/`♪…♪`. Không thêm host/permission.
 - **V1.32 (version 1.32.0, spec #118, tickets #119–#126):** thêm **lớp game Tây Du Ký** cho Nghe chép — mỗi câu đã tính là một trong **81 kiếp nạn / 9 chặng**, boss mỗi 9 kiếp nạn (sống thì counterattack và không mở trang, gục thì mở trang chân kinh), **81 dòng ngộ**, 9 trang chân kinh + trang tổng kết full/partial trong **Tàng Kinh Các** read-only, **Hành trình** với 4 companion, **Thỉnh Kinh** ở 81 giữ cấp/XP/chuỗi/trang/ngộ, **Xoá hành trình**, HUD/stage/banner CSS tôn trọng reduced motion, share PNG 1080×1350 local. Profile toàn cục `game:dictation`, `Settings.dictationGame` mặc định bật; game chỉ đọc diff Nghe chép, không re-check/đổi accuracy/reveal/retry/skip; không server/account/PvP, không thêm permission/host/outbound path.
+- **V1.33 (version 1.33.0, spec #128, tickets #129–#132/#135–#136):** đơn giản hoá Luyện thành **card một câu** (**Nghe mẫu / Ghi âm / Nghe giọng mình / Thử lại / Kiểm tra / Câu tiếp**), bỏ ba bước/A-B-A/take 2/Đạt-Luyện lại/gate nghe/duration delta; **Máy nghe** mặc định là Chrome on-device (audio không rời máy, gói tiếng Anh chỉ tải từ tab **Nói**) với Gemini là opt-in **Ưu tiên AI**; thêm tab **Nói** thứ năm; **Kiểm tra** so transcript đã chốt với câu đích bằng word-level diff dùng chung Nghe chép (text-match, không phải điểm phát âm) và commit một lượt game Tây Du Ký trên cùng hành trình `game:dictation`, dedupe theo video+câu mỗi phiên panel giữa hai mode; game tắt vẫn hiện diff. Content pass #135 viết lại 81 ngộ ≤110 ký tự + 9 trang kinh, đổi `Kinh Hạn Chót` / `Vua Hạn Chót` / `Tiểu Yêu Hạn Chót`; không thêm permission/host/storage key/outbound path.
 
 ## 13. Nền tảng sau v1.12
 

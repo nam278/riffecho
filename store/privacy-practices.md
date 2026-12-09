@@ -2,13 +2,13 @@
 
 Use these answers in **Developer Dashboard → Privacy practices**. Paste the text
 inside each block as **plain text**; do not paste Markdown tables into the
-1,000-character fields. They match `store/privacy-policy.md` and the 1.30.0
+1,000-character fields. They match `store/privacy-policy.md` and the 1.33.0
 manifest/code.
 
 ## Single purpose
 
 ```text
-RiffEcho helps people practise English with YouTube videos: it turns captions into short speaking riffs, supports repeat-after (with live transcription — Chrome on-device by default, optional Gemini), watch and dictation practice, shows a bilingual subtitle strip, looks up selected words, and offers optional Google pronunciation, AI translation and /btw chat. Subtitle styling, page-wide lookup, the compact toolbar popup (settings plus quick lookup/chat) and the optional in-page panel (the same learning UI docked beside the video) are part of that same learning experience, not separate purposes.
+RiffEcho helps people practise English with YouTube videos: it turns captions into short speaking riffs, supports repeat-after (with live transcription — Chrome on-device by default, optional Gemini) including an on-demand text-match Check against the target, watch and dictation practice, shows a bilingual subtitle strip, looks up selected words, and offers optional Google pronunciation, AI translation and /btw chat. The local Tây Du Ký game layer is presentation only over the practice diffs. Subtitle styling, page-wide lookup, the compact toolbar popup (settings plus quick lookup/chat) and the optional in-page panel (the same learning UI docked beside the video) are part of that same learning experience, not separate purposes.
 ```
 
 ## Permission justifications
@@ -27,10 +27,10 @@ RiffEcho's full learning UI runs in Chrome's side panel or, on a YouTube watch p
 
 ### Host permission justification
 
-Paste this as plain text. It is **965/1,000 characters**.
+Paste this as plain text. It is **993/1,000 characters**.
 
 ```text
-youtube.com — reads the current video's captions, player state and metadata to build riffs and the read-only subtitle strip; hosts the optional in-page panel (RiffEcho's own sidepanel.html iframe); supports page-wide lookup on YouTube.
+youtube.com — reads the current video's captions, player state and metadata to build riffs and the read-only subtitle strip; hosts the optional in-page panel (RiffEcho's own panel iframe); supports page-wide lookup on YouTube.
 
 dictionaryapi.dev — fetches English definitions and phonetics only for text the learner explicitly looks up.
 
@@ -68,19 +68,19 @@ Optional OpenCode Go or Google Gemini API key and optional key for a custom Open
 ### Personal communications — Yes
 
 ```text
-Optional /btw questions and, in the panel, the video context the learner chooses. The popup variant sends only the question and its in-popup history. When the learner turns on Ưu tiên AI and records Luyện, that take's microphone audio streams to Gemini Live for the current take only; with the default on-device engine, audio stays on the machine. The token request contains no learner content, and RiffEcho stores neither the audio nor the transcript. Chat is kept in memory at most 12 turns; never persisted.
+Optional /btw questions and, in the panel, the video context the learner chooses. The popup variant sends only the question and its in-popup history. When the learner turns on Ưu tiên AI and records Luyện, that take's microphone audio streams to Gemini Live for the current take only; with the default on-device engine, audio stays on the machine. The token request contains no learner content, and RiffEcho stores neither the audio nor the transcript. Practice Check compares the settled transcript with the target on the device; the diff is transient and never stored. Chat is kept in memory at most 12 turns; never persisted.
 ```
 
 ### User activity — Yes
 
 ```text
-Practice progress, riff status, loop marks and saved videos stored locally in Chrome storage. Not transmitted.
+Practice progress, riff status, loop marks, saved videos and the local game profile (`game:dictation`) stored in Chrome storage. Attempts and check results otherwise stay in panel memory. Not transmitted.
 ```
 
 ### Website content — Yes
 
 ```text
-YouTube captions/transcript, the current sentence, the preceding sentence as AI context, up to 3 upcoming sentences for prefetched AI translation, text selected for lookup (including Google TTS text only when enabled and the speaker is pressed), and (panel /btw only) the chosen video context. Sent only to the service the learner chose for that feature.
+YouTube captions/transcript, the current sentence, the preceding sentence as AI context, up to 3 upcoming sentences for prefetched AI translation, text selected for lookup (including Google TTS text only when enabled and the speaker is pressed), and (panel /btw only) the chosen video context. Sent only to the service the learner chose for that feature. The Practice Check diff itself is computed locally and is not sent anywhere.
 ```
 
 Leave these **unticked**:
@@ -138,7 +138,9 @@ Homepage: https://github.com/nam278/riffecho
    beside the video; the in-page panel can be resized from its left edge and
    closed with its × button.
 2. Try **Xem** (watch), **Luyện** (repeat-after) and **Nghe chép** (dictation)
-   in either surface. For recording, click **Ghi âm**; Chrome asks for
+   in either surface. In Luyện, record one take and press **Kiểm tra** to see
+   the word-level text-match diff; it is not a pronunciation score, and the
+   diff is not stored. For recording, click **Ghi âm**; Chrome asks for
    microphone permission from the extension's own page. Audio stays on the
    device by default: Chrome's on-device recognition needs the English pack,
    which the reviewer can download from Settings → Nói only by pressing **Tải
