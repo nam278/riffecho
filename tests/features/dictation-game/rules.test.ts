@@ -41,6 +41,7 @@ describe('dictation game HUD model', () => {
       complete: false,
     });
     expect(hud.foe).toEqual({
+      id: 'boss-hon-the-ma-vuong',
       kind: 'boss',
       name: 'Hỗn Thế Ma Vương',
       hp: 96,
@@ -53,6 +54,7 @@ describe('dictation game HUD model', () => {
     expect(hud.chapterNumber).toBe(2);
     expect(hud.chapterName).toBe('Ngũ Hành Sơn');
     expect(hud.foe).toEqual({
+      id: 'minion-tieu-yeu-ca-phe',
       kind: 'minion',
       name: 'Tiểu Yêu Cà Phê',
       hp: 64,
@@ -65,6 +67,7 @@ describe('dictation game HUD model', () => {
     expect(hud.tribulation).toBe(0);
     expect(hud.chapterNumber).toBe(1);
     expect(hud.foe).toEqual({
+      id: 'minion-tieu-yeu-ca-phe',
       kind: 'minion',
       name: 'Tiểu Yêu Cà Phê',
       hp: 32,
@@ -75,6 +78,7 @@ describe('dictation game HUD model', () => {
     const hud = dictationGameHud(profileAt(4), 0);
 
     expect(hud.foe).toEqual({
+      id: 'minion-tieu-yeu-deadline',
       kind: 'minion',
       name: 'Tiểu Yêu Deadline',
       hp: null,

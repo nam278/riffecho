@@ -57,9 +57,8 @@ export function PanelFooter({ panel }: PanelFooterProps) {
         aria-label="Nghe chép câu này"
         className="shrink-0 border-t-2 border-foreground bg-card/95 px-3 pt-2 pb-[max(0.6rem,env(safe-area-inset-bottom))]"
       >
-        {/* Text-only game strip (#120). It sits above the scroll area so the
-            pinned input card keeps its position; #121 replaces it with the
-            battle stage without changing this slot. */}
+        {/* Tây Du Ký text HUD + battle stage (#120/#121). Fixed height:
+            attacks and story banners never move the pinned input card. */}
         {dictationGame.enabled && dictationGame.profile !== null ? (
           <DictationGameHud
             hud={dictationGameHud(

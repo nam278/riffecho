@@ -14,6 +14,25 @@ export const DICTATION_GAME_SETTINGS_LABEL = 'Game Nghe chép';
 export const DICTATION_GAME_SETTINGS_HINT =
   'Mỗi câu chép xong là một kiếp nạn trên hành trình Tây Du Ký: XP, cấp, chuỗi và boss mỗi 9 kiếp nạn. Tắt để ẩn HUD và ngừng tính; hồ sơ game vẫn giữ trên máy.';
 
+/** Battle stamps; the only text inside the aria-hidden stage (#121). */
+export const DICTATION_GAME_STAMP = {
+  playerAttack: 'VẢ!',
+  foeAttack: 'BỊ VẢ!',
+  draw: 'HÒA!',
+  bossDefeat: 'HẠ GỤC!',
+} as const;
+
+export type DictationGameStamp =
+  (typeof DICTATION_GAME_STAMP)[keyof typeof DICTATION_GAME_STAMP];
+
+/** Chapter story banner: "Chặng 2 · Ngũ Hành Sơn". */
+export function dictationGameChapterBannerLine(
+  chapterNumber: number,
+  chapterName: string,
+): string {
+  return `Chặng ${chapterNumber} · ${chapterName}`;
+}
+
 /** Short foe kind for the HUD line. */
 export function dictationGameFoeKindLabel(
   kind: DictationGameFoe['kind'],

@@ -1,17 +1,32 @@
 /**
- * Compact Tây Du Ký text HUD above the pinned Nghe chép card (v1.32, issue
- * #120). Text-only placeholder: the battle stage and animation are #121 and
- * the scripture library is #122. Every value is text, never conveyed by
- * motion or colour alone; the reward line is the only live region.
+ * Tây Du Ký HUD above the pinned Nghe chép card (v1.32, issues #120/#121).
+ *
+ * A compact text strip plus the turn-based battle stage: player left, foe
+ * right, VS in the middle. Every name, HP, chapter and reward is real text;
+ * only the portraits, stamps, banners and effects are aria-hidden. The reward
+ * line is the sole live region. The stage is fixed-height, so attacks and
+ * story banners never push the dictation input card.
  */
 
-import type { DictationGameReward } from '@/lib/dictation-game';
-
 import {
-  dictationGameFoeKindLabel,
-  dictationGameRewardLine,
-} from '../copy';
-import type { DictationGameHudModel } from '../rules';
+  companionsUnlockedAt,
+  type DictationGameCompanion,
+  type DictationGameReward,
+} from '@/lib/dictation-game';
+
+import { dictationGamePortraitKeyForEntityId } from '../art';
+import { dictationGameRewardLine } from '../copy';
+import {
+  useDictationGameBanners,
+  type DictationGameBannerController,
+} from '../hooks/useDictationGameBanners';
+import {
+  useDictationGameStage,
+  type DictationGameStageController,
+} from '../hooks/useDictationGameStage';
+import type { DictationGameHudFoe, DictationGameHudModel } from '../rules';
+import { DictationGamePortrait } from './DictationGamePortrait';
+import { DictationGameStage } from './DictationGameStage';
 
 type DictationGameHudProps = {
   hud: DictationGameHudModel;
@@ -20,12 +35,60 @@ type DictationGameHudProps = {
 };
 
 export function DictationGameHud({ hud, reward }: DictationGameHudProps) {
-  const rewardLine = reward !== null ? dictationGameRewardLine(reward) : null;
+  const stage = useDictationGameStage(reward);
+  const banner = useDictationGameBanners(hud, reward);
 
+  // While the strike plays, the stage holds the encounter that was just
+  // resolved; afterwards it returns to the foe the next check will face.
+  const battle = stage.battleVisible ? (reward?.battle ?? null) : null;
+  const foe: DictationGameHudFoe | null =
+    battle !== null
+      ? {
+          id: battle.foe.id,
+          kind: battle.foe.kind,
+          name: battle.foe.name,
+          hp: battle.hp,
+        }
+      : hud.foe;
+  const hp = battle !== null ? battle.hp : (hud.foe?.hp ?? null);
+
+  return (
+    <DictationGameHudView
+      banner={banner}
+      companions={companionsUnlockedAt(hud.tribulation)}
+      foe={foe}
+      hp={hp}
+      hud={hud}
+      rewardLine={reward !== null ? dictationGameRewardLine(reward) : null}
+      stage={stage}
+    />
+  );
+}
+
+export type DictationGameHudViewProps = {
+  hud: DictationGameHudModel;
+  rewardLine: string | null;
+  stage: DictationGameStageController;
+  banner: DictationGameBannerController;
+  foe: DictationGameHudFoe | null;
+  hp: number | null;
+  companions: readonly DictationGameCompanion[];
+};
+
+/** Presentational body, split from the hooks so each battle state can be rendered in isolation. */
+export function DictationGameHudView({
+  hud,
+  rewardLine,
+  stage,
+  banner,
+  foe,
+  hp,
+  companions,
+}: DictationGameHudViewProps) {
   return (
     <div
       aria-label="Hành trình Tây Du Ký"
-      className="mb-1.5 max-h-24 shrink-0 overflow-hidden rounded-lg border-2 border-foreground bg-secondary/50 px-2 py-1 font-bold"
+      className="relative mb-1.5 h-[126px] shrink-0 overflow-hidden rounded-lg border-2 border-foreground bg-secondary/50 px-2 py-1 font-bold"
       role="group"
     >
       <p className="flex flex-wrap items-baseline gap-x-2 text-[10px] leading-tight">
@@ -36,21 +99,35 @@ export function DictationGameHud({ hud, reward }: DictationGameHudProps) {
         <span>Chuỗi {hud.streak}</span>
       </p>
 
-      <p className="text-[10px] leading-tight">
-        Chặng {hud.chapterNumber} · {hud.chapterName} · Kiếp nạn{' '}
-        {hud.tribulation}/{hud.totalTribulations}
-      </p>
+      <div className="flex items-center gap-1 text-[10px] leading-tight">
+        <p className="min-w-0 truncate">
+          Chặng {hud.chapterNumber} · {hud.chapterName} · Kiếp nạn{' '}
+          {hud.tribulation}/{hud.totalTribulations}
+        </p>
+        <div aria-hidden="true" className="ml-auto flex shrink-0 -space-x-1">
+          {companions.map((companion) => (
+            <span
+              className="h-3.5 w-3.5 overflow-hidden rounded-full border border-foreground bg-background"
+              data-companion={companion.id}
+              key={companion.id}
+            >
+              <DictationGamePortrait
+                portraitKey={dictationGamePortraitKeyForEntityId(companion.id)}
+              />
+            </span>
+          ))}
+        </div>
+      </div>
 
-      {hud.complete ? (
-        <p className="text-[10px] leading-tight">
-          Đã tới Linh Sơn — hành trình đủ {hud.totalTribulations} kiếp nạn.
-        </p>
-      ) : hud.foe !== null ? (
-        <p className="text-[10px] leading-tight">
-          {dictationGameFoeKindLabel(hud.foe.kind)} {hud.foe.name}
-          {hud.foe.hp !== null ? ` · HP ${hud.foe.hp}` : null}
-        </p>
-      ) : null}
+      <DictationGameStage
+        banner={banner.banner}
+        bannerSeq={banner.seq}
+        beat={stage.beat}
+        complete={hud.complete}
+        foe={foe}
+        hp={hp}
+        seq={stage.seq}
+      />
 
       <p aria-live="polite" className="line-clamp-2 text-[10px] leading-tight">
         {rewardLine}

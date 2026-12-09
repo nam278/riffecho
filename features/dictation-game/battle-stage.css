@@ -1,0 +1,424 @@
+/*
+ * Tây Du Ký battle stage (v1.32, issue #121).
+ *
+ * One-shot CSS only: transform/opacity on portraits, stamps, speed lines and
+ * banners. No rAF loop, no canvas, no external asset. The hit-stop is the
+ * 24%–38% hold in the lunge keyframes (~78ms of 560ms). Shake stays at 2–3px
+ * and each check fires at most one flash. Reduced motion keeps the static
+ * stamps and defeat state, and hides every moving effect.
+ */
+
+.riff-battle {
+  --riff-hit-stop: 560ms;
+}
+
+.riff-battle__actor {
+  position: relative;
+  display: block;
+  line-height: 0;
+}
+
+.riff-battle__portrait {
+  transform-origin: 50% 80%;
+  will-change: transform;
+}
+
+.riff-battle__vs {
+  color: var(--primary);
+  text-shadow: 1px 1px 0 var(--foreground);
+}
+
+/* Player turn: lunge toward the foe, staff arc, impact, foe shake. */
+.riff-battle[data-turn='player'] [data-side='player'] .riff-battle__portrait {
+  animation: riff-battle-lunge-right var(--riff-hit-stop)
+    cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.riff-battle[data-turn='player'] [data-side='player'] [data-part='staff'] {
+  animation: riff-battle-staff-arc var(--riff-hit-stop)
+    cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  transform-box: fill-box;
+  transform-origin: 50% 90%;
+}
+
+.riff-battle[data-turn='player'] [data-side='foe'] .riff-battle__portrait {
+  animation: riff-battle-shake 360ms 180ms ease-in-out both;
+}
+
+/* Boss defeat overrides the shake with a short stagger + fade. */
+.riff-battle[data-turn='player']
+  [data-side='foe'][data-pose='defeat']
+  .riff-battle__portrait {
+  animation: riff-battle-defeat 700ms 200ms ease-out both;
+  filter: grayscale(1);
+  opacity: 0.55;
+}
+
+/* Foe turn: claw lunge, player recoil and red flash. */
+.riff-battle[data-turn='foe'] [data-side='foe'] .riff-battle__portrait {
+  animation: riff-battle-lunge-left var(--riff-hit-stop)
+    cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.riff-battle[data-turn='foe'] [data-side='player'] .riff-battle__portrait {
+  animation: riff-battle-recoil 420ms 170ms ease-out both;
+}
+
+/* Static hold poses: hurt keeps a red rim, victory leans on the staff. */
+.riff-battle [data-side='player'][data-pose='hurt'] .riff-battle__portrait,
+.riff-battle [data-side='foe'][data-pose='hurt'] .riff-battle__portrait {
+  box-shadow: inset 0 0 0 2px var(--destructive);
+}
+
+.riff-battle [data-side='player'][data-pose='victory'] .riff-battle__portrait {
+  box-shadow:
+    0 0 0 2px var(--secondary),
+    2px 2px 0 var(--foreground);
+  transform: rotate(-5deg);
+}
+
+/* Draw: both sides freeze under the stamp. */
+.riff-battle[data-turn='draw'] .riff-battle__portrait {
+  animation: riff-battle-freeze 300ms ease-out both;
+}
+
+.riff-battle__speed-lines {
+  height: 0;
+  width: 0;
+}
+
+.riff-battle__speed {
+  position: absolute;
+  left: 0;
+  height: 2px;
+  border-radius: 999px;
+  background: var(--foreground);
+  opacity: 0;
+  transform-origin: left center;
+}
+
+.riff-battle[data-turn='player'] .riff-battle__speed {
+  animation: riff-battle-speed 320ms ease-out both;
+}
+
+.riff-battle__speed:nth-child(2) {
+  animation-delay: 40ms;
+}
+
+.riff-battle__speed:nth-child(3) {
+  animation-delay: 80ms;
+}
+
+.riff-battle__speed:nth-child(4) {
+  animation-delay: 20ms;
+}
+
+.riff-battle__impact {
+  position: absolute;
+  top: 8px;
+  left: 28%;
+  width: 3px;
+  height: 22px;
+  border-radius: 2px;
+  background: var(--primary);
+  box-shadow: 0 0 0 1px var(--background);
+  opacity: 0;
+  transform: rotate(32deg);
+}
+
+.riff-battle__impact--foe {
+  left: 57%;
+}
+
+.riff-battle__impact::after {
+  position: absolute;
+  inset: 4px -5px auto;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--primary);
+  content: '';
+  transform: rotate(-62deg);
+}
+
+.riff-battle[data-turn='player'] .riff-battle__impact--foe,
+.riff-battle[data-turn='foe'] .riff-battle__impact--player {
+  animation: riff-battle-impact 360ms 160ms ease-out both;
+}
+
+.riff-battle__flash {
+  position: absolute;
+  inset: -2px;
+  border-radius: 9999px;
+  pointer-events: none;
+  opacity: 0;
+}
+
+.riff-battle__flash--foe {
+  background: var(--secondary);
+}
+
+.riff-battle__flash--player {
+  background: var(--destructive);
+}
+
+.riff-battle[data-turn='player'] .riff-battle__flash--foe,
+.riff-battle[data-turn='foe'] .riff-battle__flash--player {
+  animation: riff-battle-flash 300ms 160ms ease-out both;
+}
+
+.riff-battle__stamp {
+  padding: 0.05rem 0.35rem;
+  border: 2px solid var(--foreground);
+  border-radius: 0.25rem;
+  background: var(--secondary);
+  box-shadow: 2px 2px 0 var(--foreground);
+  color: var(--secondary-foreground);
+  font-size: 0.95rem;
+  letter-spacing: 0.06em;
+  line-height: 1;
+  opacity: 0;
+  transform: rotate(-8deg);
+}
+
+.riff-battle__stamp--defeat {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.riff-battle[data-turn='player'] .riff-battle__stamp,
+.riff-battle[data-turn='foe'] .riff-battle__stamp,
+.riff-battle[data-turn='draw'] .riff-battle__stamp {
+  animation: riff-battle-stamp 240ms 120ms cubic-bezier(0.2, 1.4, 0.4, 1)
+    both;
+}
+
+.riff-battle__damage {
+  font-size: 0.95rem;
+  line-height: 1;
+  opacity: 0;
+  text-shadow: 1px 1px 0 var(--background);
+  animation: riff-battle-damage 650ms 220ms ease-out both;
+}
+
+.riff-battle__banner {
+  animation: riff-battle-banner 180ms ease-out both;
+}
+
+@keyframes riff-battle-lunge-right {
+  0% {
+    transform: translateX(0) rotate(0deg);
+  }
+  24% {
+    transform: translateX(9px) rotate(-5deg);
+  }
+  38% {
+    transform: translateX(9px) rotate(-5deg);
+  }
+  100% {
+    transform: translateX(0) rotate(0deg);
+  }
+}
+
+@keyframes riff-battle-lunge-left {
+  0% {
+    transform: translateX(0) rotate(0deg);
+  }
+  26% {
+    transform: translateX(-9px) rotate(5deg);
+  }
+  40% {
+    transform: translateX(-9px) rotate(5deg);
+  }
+  100% {
+    transform: translateX(0) rotate(0deg);
+  }
+}
+
+@keyframes riff-battle-staff-arc {
+  0% {
+    transform: rotate(0deg);
+  }
+  24% {
+    transform: rotate(-58deg);
+  }
+  38% {
+    transform: rotate(-58deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes riff-battle-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  15% {
+    transform: translateX(-2.5px);
+  }
+  35% {
+    transform: translateX(2.5px);
+  }
+  55% {
+    transform: translateX(-2px);
+  }
+  75% {
+    transform: translateX(2px);
+  }
+}
+
+@keyframes riff-battle-defeat {
+  0% {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+  15% {
+    opacity: 1;
+    transform: translateX(-2.5px) scale(1);
+  }
+  35% {
+    opacity: 1;
+    transform: translateX(2.5px) scale(1);
+  }
+  100% {
+    opacity: 0.55;
+    transform: translateX(0) scale(0.96);
+  }
+}
+
+@keyframes riff-battle-recoil {
+  0% {
+    transform: translateX(0) rotate(0deg);
+  }
+  20% {
+    transform: translateX(-6px) rotate(4deg);
+  }
+  50% {
+    transform: translateX(-2px) rotate(1deg);
+  }
+  100% {
+    transform: translateX(-3px) rotate(3deg);
+  }
+}
+
+@keyframes riff-battle-freeze {
+  0% {
+    transform: scale(1);
+  }
+  30% {
+    transform: scale(1.05);
+  }
+  100% {
+    transform: scale(1.03);
+  }
+}
+
+@keyframes riff-battle-speed {
+  0% {
+    opacity: 0;
+    transform: translateX(-6px) scaleX(0.2);
+  }
+  30% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(10px) scaleX(1);
+  }
+}
+
+@keyframes riff-battle-impact {
+  0% {
+    opacity: 0;
+    transform: rotate(32deg) scaleY(0.3);
+  }
+  25% {
+    opacity: 1;
+    transform: rotate(32deg) scaleY(1.1);
+  }
+  60% {
+    opacity: 0.85;
+  }
+  100% {
+    opacity: 0;
+    transform: rotate(32deg) scaleY(1);
+  }
+}
+
+@keyframes riff-battle-flash {
+  0% {
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.75;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes riff-battle-stamp {
+  0% {
+    opacity: 0;
+    transform: scale(1.6) rotate(-8deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(-8deg);
+  }
+}
+
+@keyframes riff-battle-damage {
+  0% {
+    opacity: 0;
+    transform: translateY(4px) scale(0.8);
+  }
+  25% {
+    opacity: 1;
+    transform: translateY(0) scale(1.1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-10px) scale(1);
+  }
+}
+
+@keyframes riff-battle-banner {
+  0% {
+    opacity: 0;
+    transform: translateY(-3px) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .riff-battle,
+  .riff-battle *,
+  .riff-battle *::before,
+  .riff-battle *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .riff-battle__speed-lines,
+  .riff-battle__impact,
+  .riff-battle__damage,
+  .riff-battle__flash {
+    display: none;
+  }
+
+  .riff-battle__stamp,
+  .riff-battle__banner {
+    opacity: 1;
+    transform: none;
+  }
+
+  .riff-battle [data-pose='defeat'] .riff-battle__portrait {
+    filter: grayscale(1);
+    opacity: 0.55;
+  }
+}

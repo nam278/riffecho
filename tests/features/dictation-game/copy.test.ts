@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  dictationGameFoeKindLabel,
-  dictationGameRewardLine,
   DICTATION_GAME_SETTINGS_HINT,
   DICTATION_GAME_SETTINGS_LABEL,
+  DICTATION_GAME_STAMP,
+  dictationGameChapterBannerLine,
+  dictationGameFoeKindLabel,
+  dictationGameRewardLine,
 } from '@/features/dictation-game/copy';
 import type {
   DictationGameBattle,
@@ -170,5 +172,22 @@ describe('dictation game foe labels', () => {
   it('labels bosses and minions in Vietnamese', () => {
     expect(dictationGameFoeKindLabel('boss')).toBe('Boss');
     expect(dictationGameFoeKindLabel('minion')).toBe('Tiểu yêu');
+  });
+});
+
+describe('dictation game battle stamps', () => {
+  it('keeps the four static stamps readable without motion', () => {
+    expect(DICTATION_GAME_STAMP).toEqual({
+      playerAttack: 'VẢ!',
+      foeAttack: 'BỊ VẢ!',
+      draw: 'HÒA!',
+      bossDefeat: 'HẠ GỤC!',
+    });
+  });
+
+  it('formats the chapter banner line', () => {
+    expect(dictationGameChapterBannerLine(2, 'Ngũ Hành Sơn')).toBe(
+      'Chặng 2 · Ngũ Hành Sơn',
+    );
   });
 });

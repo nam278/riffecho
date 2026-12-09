@@ -21,6 +21,8 @@ import {
 } from '@/lib/dictation-game';
 
 export type DictationGameHudFoe = {
+  /** Entity id, so the stage can pick the original portrait (#121). */
+  id: string;
   kind: DictationGameFoe['kind'];
   name: string;
   /** HP for the sentence in the card; null when it is already answered. */
@@ -71,6 +73,7 @@ export function dictationGameHud(
       foe === null
         ? null
         : {
+            id: foe.id,
             kind: foe.kind,
             name: foe.name,
             hp: wordCount > 0 ? wordCount * DICTATION_GAME_HP_PER_WORD : null,
