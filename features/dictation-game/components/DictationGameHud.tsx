@@ -114,7 +114,7 @@ function DictationGameHudView({
       className="relative mb-1.5 h-[144px] shrink-0 overflow-hidden rounded-lg border-2 border-foreground bg-secondary/50 px-2 py-1 font-bold"
       role="group"
     >
-      <p className="flex flex-wrap items-baseline gap-x-2 pr-8 text-[10px] leading-tight">
+      <p className="flex flex-wrap items-baseline gap-x-2 text-[10px] leading-tight">
         <span className="font-black">Cấp {hud.level}</span>
         <span className="text-muted-foreground">
           {hud.maxLevel ? 'XP tối đa' : `${hud.xp}/${hud.xpToNextLevel} XP`}
@@ -122,20 +122,19 @@ function DictationGameHudView({
         <span>Chuỗi {hud.streak}</span>
       </p>
 
-      <Button
-        aria-label={DICTATION_GAME_LIBRARY_TITLE}
-        className="absolute top-0.5 right-0.5 size-8 rounded-md bg-card after:absolute after:-inset-1.5 after:content-['']"
-        onClick={onOpenLibrary}
-        size="icon"
-        title={DICTATION_GAME_LIBRARY_TITLE}
-        type="button"
-        variant="outline"
-      >
-        <BookOpenText aria-hidden="true" />
-      </Button>
-
-      <div className="flex items-center gap-1 pr-9 text-[10px] leading-tight">
-        <p className="min-w-0 truncate">
+      <div className="flex items-center gap-1 text-[10px] leading-tight">
+        <Button
+          aria-label={DICTATION_GAME_LIBRARY_TITLE}
+          className="relative size-6 shrink-0 rounded-sm bg-card after:absolute after:-inset-1.5 after:content-['']"
+          onClick={onOpenLibrary}
+          size="icon-xs"
+          title={DICTATION_GAME_LIBRARY_TITLE}
+          type="button"
+          variant="outline"
+        >
+          <BookOpenText aria-hidden="true" />
+        </Button>
+        <p className="min-w-0 flex-1 truncate">
           Chặng {hud.chapterNumber} · {hud.chapterName}
         </p>
         <span className="shrink-0 text-muted-foreground">

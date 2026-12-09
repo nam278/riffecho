@@ -17,6 +17,7 @@ import {
 } from '@/lib/dictation-game';
 
 import type { DictationGamePrestigeView } from './journey';
+import type { DictationGameUnlockStatus } from './unlock';
 
 export const DICTATION_GAME_SETTINGS_LABEL = 'Game Nghe chép';
 export const DICTATION_GAME_SETTINGS_HINT =
@@ -42,6 +43,31 @@ export const DICTATION_GAME_LIBRARY_RETRY = 'Thử lại';
 export const DICTATION_GAME_LIBRARY_SETTINGS_HINT =
   'Đọc 9 trang kinh và 81 dòng ngộ đã mở, kể cả khi game tắt.';
 export const DICTATION_GAME_LIBRARY_CURRENT_CHAPTER = 'Đang ở chặng này';
+
+/** Local demo unlock field (v1.32.1). */
+export const DICTATION_GAME_UNLOCK_LABEL = 'Mã mở khoá';
+export const DICTATION_GAME_UNLOCK_HINT =
+  'Mã thử nghiệm mở đủ 9 chặng, 9 trang kinh và 81 dòng ngộ. Không đổi cấp, XP hay chuỗi.';
+export const DICTATION_GAME_UNLOCK_PLACEHOLDER = 'Nhập mã…';
+export const DICTATION_GAME_UNLOCK_ACTION = 'Mở khoá';
+export const DICTATION_GAME_UNLOCK_PENDING = 'Đang mở…';
+export const DICTATION_GAME_UNLOCK_INVALID = 'Mã không đúng.';
+export const DICTATION_GAME_UNLOCK_ERROR = 'Chưa mở được — thử lại.';
+export const DICTATION_GAME_UNLOCK_SUCCESS =
+  'Đã mở đủ 9 chặng và toàn bộ Tàng Kinh Các.';
+
+export function dictationGameUnlockStatusLine(
+  status: DictationGameUnlockStatus,
+): string {
+  switch (status) {
+    case 'unlocked':
+      return DICTATION_GAME_UNLOCK_SUCCESS;
+    case 'invalid':
+      return DICTATION_GAME_UNLOCK_INVALID;
+    case 'error':
+      return DICTATION_GAME_UNLOCK_ERROR;
+  }
+}
 
 /** Local PNG share card (v1.32, issue #125). */
 export const DICTATION_GAME_SHARE_ACTION = 'Chia sẻ';

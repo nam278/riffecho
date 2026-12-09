@@ -32,6 +32,7 @@ import {
   dictationGameCheckKey,
   prestigeDictationGameSession,
   resetDictationGameSession,
+  unlockAllDictationGameProfile,
   type DictationGameCheckedResult,
   type DictationGameProfile,
   type DictationGameReward,
@@ -73,6 +74,12 @@ export type DictationGameController = {
    * drafts and video progress are untouched.
    */
   resetGame: () => void;
+  /**
+   * Open every chapter page and ngộ line and put the journey at 81, keeping
+   * level/XP/streak/runs/totals. Loads storage first when the game is off.
+   * Returns false only when the profile cannot be read or saved.
+   */
+  unlockAll: () => Promise<boolean>;
   /** Pass to `useDictation({ onChecked })`; stable across renders. */
   onChecked: (event: DictationCheckedEvent) => void;
 };
@@ -100,6 +107,7 @@ export function useDictationGame({
   const pendingKeysRef = useRef<Set<string>>(new Set());
   const loadedRef = useRef(false);
   const loadingRef = useRef(false);
+  const loadingPromiseRef = useRef<Promise<void> | null>(null);
   const mountedRef = useRef(true);
   const writeChainRef = useRef<Promise<void>>(Promise.resolve());
 
@@ -111,25 +119,32 @@ export function useDictationGame({
   }, []);
 
   /** Serialize whole-profile writes; a later check's profile always wins. */
-  const persist = useCallback((next: DictationGameProfile) => {
-    if (mountedRef.current) {
-      setSaveStatus('saving');
-    }
-    writeChainRef.current = writeChainRef.current
-      .then(() => getRiffStorage().putDictationGame(next))
-      .then(() => {
-        if (mountedRef.current) {
-          setSaveStatus('saved');
-        }
-      })
-      .catch(() => {
-        // Best effort: the in-memory profile stays correct and the next
-        // counted check persists the whole profile again.
-        if (mountedRef.current) {
-          setSaveStatus('error');
-        }
-      });
-  }, []);
+  const persist = useCallback(
+    (next: DictationGameProfile): Promise<boolean> => {
+      if (mountedRef.current) {
+        setSaveStatus('saving');
+      }
+      const write = writeChainRef.current
+        .then(() => getRiffStorage().putDictationGame(next))
+        .then(() => {
+          if (mountedRef.current) {
+            setSaveStatus('saved');
+          }
+          return true;
+        })
+        .catch(() => {
+          // Best effort: the in-memory profile stays correct and the next
+          // counted check persists the whole profile again.
+          if (mountedRef.current) {
+            setSaveStatus('error');
+          }
+          return false;
+        });
+      writeChainRef.current = write.then(() => undefined);
+      return write;
+    },
+    [],
+  );
 
   /**
    * Apply one checked sentence to the live refs. Returns null when the key
@@ -175,7 +190,7 @@ export function useDictationGame({
     }
     loadingRef.current = true;
 
-    void (async () => {
+    const load = (async () => {
       try {
         const stored = await getRiffStorage().getDictationGame();
         loadedRef.current = true;
@@ -208,6 +223,12 @@ export function useDictationGame({
         loadingRef.current = false;
       }
     })();
+    loadingPromiseRef.current = load;
+    void load.finally(() => {
+      if (loadingPromiseRef.current === load) {
+        loadingPromiseRef.current = null;
+      }
+    });
   }, [applyCheck, enabled, persist]);
 
   const onChecked = useCallback(
@@ -296,6 +317,42 @@ export function useDictationGame({
     persist(outcome.profile);
   }, [persist]);
 
+  /**
+   * Demo unlock. With the game on, the loaded profile is patched in memory and
+   * written through the same chain as counted checks, so the next check can
+   * never overwrite the unlocked collections with a stale profile. With the
+   * game off, the stored profile is read first (or a fresh one is created)
+   * because the load effect never ran.
+   */
+  const unlockAll = useCallback(async (): Promise<boolean> => {
+    // If the first storage read is still in flight, wait for it before
+    // patching; otherwise its late resolution could overwrite the unlock.
+    if (profileRef.current === null && loadingPromiseRef.current !== null) {
+      await loadingPromiseRef.current;
+    }
+
+    let base = profileRef.current;
+    if (base === null) {
+      try {
+        base =
+          (await getRiffStorage().getDictationGame()) ??
+          createDefaultDictationGameProfile();
+      } catch {
+        return false;
+      }
+    }
+
+    const next = unlockAllDictationGameProfile(base);
+    profileRef.current = next;
+    loadedRef.current = true;
+    if (mountedRef.current) {
+      setProfile(next);
+      setReward(null);
+      setScripture(null);
+    }
+    return persist(next);
+  }, [persist]);
+
   return {
     enabled,
     profile,
@@ -305,6 +362,7 @@ export function useDictationGame({
     dismissScripture,
     prestige,
     resetGame,
+    unlockAll,
     onChecked,
   };
 }

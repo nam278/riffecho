@@ -5,6 +5,7 @@ import type {
   RiffTranslationStatus,
   TranslationSource,
 } from '@/lib/translation';
+import type { DictationGameUnlockStatus } from '@/features/dictation-game/unlock';
 
 /** Translation controls shared by the sidebar dialog and the popup. */
 export type TranslationSettings = {
@@ -51,6 +52,8 @@ export type SettingsSectionsProps = {
   onDictationIgnoreEdgeExtrasChange: (enabled: boolean) => void;
   /** v1.32 read-only Tàng Kinh Các entry; available while the game is off. */
   dictationGameLibrary: DictationGameLibrarySettings;
+  /** v1.32.1 local demo code that opens the whole journey. */
+  dictationGameUnlock: DictationGameUnlockSettings;
   pageSubtitle: boolean;
   onPageSubtitleChange: (enabled: boolean) => void;
   pageSubtitleInVideo: boolean;
@@ -71,4 +74,9 @@ export type DictationGameLibrarySettings = {
   summary: string;
   /** Opens the read-only reader surface. */
   open: () => void;
+};
+
+/** The demo code field shared by the side panel and the toolbar popup. */
+export type DictationGameUnlockSettings = {
+  unlock: (code: string) => Promise<DictationGameUnlockStatus>;
 };

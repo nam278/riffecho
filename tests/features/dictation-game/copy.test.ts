@@ -16,6 +16,8 @@ import {
   DICTATION_GAME_SETTINGS_HINT,
   DICTATION_GAME_SETTINGS_LABEL,
   DICTATION_GAME_STAMP,
+  DICTATION_GAME_UNLOCK_HINT,
+  DICTATION_GAME_UNLOCK_LABEL,
   dictationGameChapterBannerLine,
   dictationGameFinalStatusLine,
   dictationGameFoeKindLabel,
@@ -27,6 +29,7 @@ import {
   dictationGameScriptureProgress,
   dictationGameScriptureSaveNote,
   dictationGameScriptureStamp,
+  dictationGameUnlockStatusLine,
 } from '@/features/dictation-game/copy';
 import { dictationGamePrestigeView } from '@/features/dictation-game/journey';
 import {
@@ -95,6 +98,18 @@ describe('dictation game settings copy', () => {
     expect(DICTATION_GAME_SETTINGS_HINT).toContain('Tây Du Ký');
     expect(DICTATION_GAME_SETTINGS_HINT).toContain('hồ sơ');
     expect(DICTATION_GAME_SETTINGS_HINT).toContain('9 kiếp nạn');
+  });
+
+  it('describes the demo code field without promising progress changes', () => {
+    expect(DICTATION_GAME_UNLOCK_LABEL).toBe('Mã mở khoá');
+    expect(DICTATION_GAME_UNLOCK_HINT).toContain('9 chặng');
+    expect(DICTATION_GAME_UNLOCK_HINT).toContain('81 dòng ngộ');
+    expect(DICTATION_GAME_UNLOCK_HINT).toContain('Không đổi cấp');
+    expect(dictationGameUnlockStatusLine('unlocked')).toContain(
+      'Tàng Kinh Các',
+    );
+    expect(dictationGameUnlockStatusLine('invalid')).toBe('Mã không đúng.');
+    expect(dictationGameUnlockStatusLine('error')).toContain('thử lại');
   });
 });
 
