@@ -339,7 +339,9 @@ describe('probeDeviceSpeechAvailability', () => {
       ),
     ).resolves.toBe('unavailable');
   });
+});
 
+describe('probeDeviceSpeech', () => {
   it('falls back to the default quality when dictation is unavailable', async () => {
     const calls: Array<{ quality?: string }> = [];
     const ctor = fakeConstructor({

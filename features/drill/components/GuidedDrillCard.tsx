@@ -1,14 +1,11 @@
 import {
   Check,
-  ChevronLeft,
-  ChevronRight,
   Mic,
   PanelRight,
   Play,
   RotateCcw,
   Scissors,
   ShieldAlert,
-  SkipForward,
   SlidersHorizontal,
   Square,
   Volume2,
@@ -19,6 +16,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { DictationResultView } from '@/components/DictationResultView';
+import { SentenceNavRow } from '@/components/SentenceNavRow';
 import { LoopBar } from '@/features/drill/components/LoopBar';
 import { LiveTranscriptPanel } from '@/features/drill/components/LiveTranscriptPanel';
 import type { DrillCheckGate } from '@/features/drill/drill-check';
@@ -593,44 +591,15 @@ export function GuidedDrillCard({
       {/* Same three-button row as Nghe chép, so Luyện can move backwards,
           skip, or advance from any state. Navigation never auto-plays and
           never commits a Kiểm tra/game check. */}
-      <div className="mt-1.5 grid grid-cols-3 gap-1.5">
-        <Button
-          aria-label="Câu trước"
-          className="px-1 text-[11px] font-black"
-          disabled={controlsDisabled || busy || !previousAvailable}
-          onClick={onPrevious}
-          size="sm"
-          type="button"
-          variant="outline"
-        >
-          <ChevronLeft aria-hidden="true" />
-          Câu trước
-        </Button>
-        <Button
-          aria-label="Câu sau"
-          className="px-1 text-[11px] font-black"
-          disabled={controlsDisabled || busy || !nextAvailable}
-          onClick={onNext}
-          size="sm"
-          type="button"
-          variant="outline"
-        >
-          Câu sau
-          <ChevronRight aria-hidden="true" />
-        </Button>
-        <Button
-          aria-label="Bỏ qua câu này"
-          className="px-1 text-[11px] font-black"
-          disabled={controlsDisabled || busy}
-          onClick={onSkip}
-          size="sm"
-          type="button"
-          variant="outline"
-        >
-          <SkipForward aria-hidden="true" />
-          Bỏ qua
-        </Button>
-      </div>
+      <SentenceNavRow
+        className="mt-1.5"
+        disabled={controlsDisabled || busy}
+        nextDisabled={!nextAvailable}
+        onNext={onNext}
+        onPrevious={onPrevious}
+        onSkip={onSkip}
+        previousDisabled={!previousAvailable}
+      />
 
       {live.ready && live.supported ? (
         <p className="mt-1.5 text-[10px] leading-snug font-bold text-muted-foreground">

@@ -6,7 +6,9 @@
  * to see/download the pack before switching back. This hook probes
  * `SpeechRecognition.available()` itself (the shared pure probe in
  * `lib/device-speech.ts`) and calls `install()` directly from the click, with
- * no background/offscreen download and no polling.
+ * no background/offscreen download. It polls `available()` only while an
+ * explicit install is pending, so the badge shows `downloading` instead of a
+ * stale "chưa tải gói".
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';

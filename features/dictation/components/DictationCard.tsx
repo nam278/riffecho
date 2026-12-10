@@ -1,12 +1,4 @@
-import {
-  Check,
-  ChevronLeft,
-  ChevronRight,
-  Eye,
-  Headphones,
-  RotateCcw,
-  SkipForward,
-} from 'lucide-react';
+import { Check, Eye, Headphones, RotateCcw } from 'lucide-react';
 import { useEffect, useRef, type KeyboardEvent } from 'react';
 
 import { Button } from '@/components/ui/button';
@@ -14,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Textarea } from '@/components/ui/textarea';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { DictationResultView } from '@/components/DictationResultView';
+import { SentenceNavRow } from '@/components/SentenceNavRow';
 import {
   DICTATION_RATES,
   dictationWordCount,
@@ -337,41 +330,14 @@ export function DictationCard({
           </div>
         )}
 
-        <div className="grid grid-cols-3 gap-1.5">
-          <Button
-            className="px-1 text-[11px] font-black"
-            disabled={disabled || !canPrevious}
-            onClick={onPrevious}
-            size="sm"
-            type="button"
-            variant="outline"
-          >
-            <ChevronLeft aria-hidden="true" />
-            Câu trước
-          </Button>
-          <Button
-            className="px-1 text-[11px] font-black"
-            disabled={disabled || !canNext}
-            onClick={onNext}
-            size="sm"
-            type="button"
-            variant="outline"
-          >
-            Câu sau
-            <ChevronRight aria-hidden="true" />
-          </Button>
-          <Button
-            className="px-1 text-[11px] font-black"
-            disabled={disabled}
-            onClick={onSkip}
-            size="sm"
-            type="button"
-            variant="outline"
-          >
-            <SkipForward aria-hidden="true" />
-            Bỏ qua
-          </Button>
-        </div>
+        <SentenceNavRow
+          disabled={disabled}
+          nextDisabled={!canNext}
+          onNext={onNext}
+          onPrevious={onPrevious}
+          onSkip={onSkip}
+          previousDisabled={!canPrevious}
+        />
 
         {answered ? null : (
           <p className="text-[11px] leading-snug font-bold text-muted-foreground">
