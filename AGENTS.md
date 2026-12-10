@@ -188,6 +188,7 @@ riff/
 │   ├── ui/                        # shadcn copy-ins (Base UI, base-nova)
 │   ├── EmptyState.tsx
 │   ├── DictationResultView.tsx    # shared word-count/diff block for Nghe chép + Luyện Kiểm tra
+│   ├── SentenceNavRow.tsx         # shared Câu trước / Câu sau / Bỏ qua row for both modes
 │   ├── EmptyStateCard.tsx
 │   ├── ModeToggle.tsx
 │   ├── PreferenceToggle.tsx       # shared on/off row for Settings tabs

@@ -769,6 +769,7 @@ riff/
 ├── components/
 │   ├── ui/                      # shadcn copy-ins (Base UI, base-nova)
 │   ├── DictationResultView.tsx  # khối đếm từ/diff dùng chung Nghe chép + Luyện Kiểm tra
+│   ├── SentenceNavRow.tsx       # hàng Câu trước / Câu sau / Bỏ qua dùng chung hai mode
 │   ├── EmptyState.tsx
 │   ├── ModeToggle.tsx
 │   ├── PreferenceToggle.tsx     # toggle bật/tắt dùng chung cho các tab Cài đặt
