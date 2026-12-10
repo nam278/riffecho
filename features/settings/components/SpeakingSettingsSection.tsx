@@ -1,4 +1,4 @@
-import { Download, KeyRound } from 'lucide-react';
+import { Download, KeyRound, PanelRight } from 'lucide-react';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -42,6 +42,7 @@ export function SpeakingSettingsSection({
     installing: speaking.installing,
     installSupported: speaking.installSupported,
     installFailed: speaking.installFailed,
+    inPageFrame: speaking.inPageFrame,
     geminiKeyConfigured: speaking.geminiKeyConfigured,
     geminiKeyReadFailed: speaking.geminiKeyReadFailed,
   });
@@ -88,6 +89,17 @@ export function SpeakingSettingsSection({
           >
             <Download aria-hidden="true" />
             {speaking.installing ? 'Đang tải gói…' : 'Tải gói tiếng Anh'}
+          </Button>
+        ) : null}
+        {view.device.showSidePanelAction && speaking.onOpenSidePanel ? (
+          <Button
+            className="h-8 w-full text-[10px] font-black tracking-[0.08em] uppercase"
+            onClick={speaking.onOpenSidePanel}
+            type="button"
+            variant="outline"
+          >
+            <PanelRight aria-hidden="true" />
+            Mở side panel Chrome
           </Button>
         ) : null}
       </div>

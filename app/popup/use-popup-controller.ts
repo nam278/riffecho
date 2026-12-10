@@ -270,6 +270,8 @@ export function usePopupController() {
       installSupported: deviceSpeech.installSupported,
       installing: deviceSpeech.installing,
       installFailed: deviceSpeech.installFailed,
+      inPageFrame: false,
+      onOpenSidePanel: null,
       install: () => {
         void deviceSpeech.install();
       },

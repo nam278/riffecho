@@ -24,7 +24,7 @@ import { dictationWordCount, type DictationResult } from '@/lib/dictation';
 import { resolveDeviceSpeechSupport } from '@/lib/device-speech';
 import type { Take } from '@/lib/recorder';
 
-import { canStartRecording } from './rules';
+import { canStartRecording, previousSegmentId } from './rules';
 import type { PanelState } from './use-panel-state';
 
 export function usePanelDrill(
@@ -84,7 +84,7 @@ export function usePanelDrill(
     onTakeSaved: () => {
       // The saved take replaces the previous one (MAX_TAKES = 1); its
       // transcript starts fresh. One saved take = one attempt, so Thử lại
-      // counts again, while Câu tiếp/Bỏ qua never save and never write.
+      // counts again, while Câu trước/Câu sau/Bỏ qua never save and never write.
       setCheckResult(null);
       if (range) {
         session.recordAttempt(range.id);
@@ -98,6 +98,10 @@ export function usePanelDrill(
   });
 
   const activeTake = recorder.activeTake;
+  const previousRiffId = previousSegmentId(
+    view.segments,
+    view.activeSegmentId,
+  );
   const lastVideoIdRef = useRef(view.videoId);
 
   // Chrome can hide the side panel without unmounting it. Drill playback (the
@@ -193,6 +197,31 @@ export function usePanelDrill(
       }
     },
     [session.focusRiff, session.selectRiff],
+  );
+
+  /**
+   * Shared Câu trước / Câu sau / Bỏ qua navigation. It mirrors Nghe chép's
+   * row: moving away drops the current take/diff (never commits a game check)
+   * and only selects the target riff, without auto-playing the sample.
+   */
+  const navigateToRiff = useCallback(
+    (segmentId: string) => {
+      if (recorder.active) {
+        toast.info('Đang thu — dừng bản ghi trước khi đổi câu.');
+        return;
+      }
+      takePlayback.cancel();
+      clearTakes();
+      drill.startRiff(segmentId);
+      chooseRiff(segmentId, 'next');
+    },
+    [
+      chooseRiff,
+      clearTakes,
+      drill.startRiff,
+      recorder.active,
+      takePlayback.cancel,
+    ],
   );
 
   const handleSelectRiff = useCallback(
@@ -347,32 +376,28 @@ export function usePanelDrill(
     void recorder.start();
   };
 
-  /** Câu tiếp: only after a saved take; the next riff stays silent. */
+  /** Câu sau: the shared nav row; the next riff stays silent. */
   const handleNext = () => {
-    if (
-      recorder.active ||
-      drill.state.phase !== 'reviewing' ||
-      activeTake === null ||
-      nextRiffId === null
-    ) {
+    if (nextRiffId === null) {
       return;
     }
-    takePlayback.cancel();
-    clearTakes();
-    drill.next(nextRiffId);
-    drill.startRiff(nextRiffId);
-    chooseRiff(nextRiffId, 'next');
+    navigateToRiff(nextRiffId);
   };
 
-  /** Bỏ qua: advance before recording; no take means no progress write. */
+  /** Bỏ qua: advance before or after a take; no progress write. */
   const handleSkip = () => {
-    if (recorder.active || activeTake !== null || nextRiffId === null) {
+    if (nextRiffId === null) {
       return;
     }
-    takePlayback.cancel();
-    clearTakes();
-    drill.startRiff(nextRiffId);
-    chooseRiff(nextRiffId, 'next');
+    navigateToRiff(nextRiffId);
+  };
+
+  /** Câu trước: mirror Nghe chép's row; the previous riff stays silent. */
+  const handlePrevious = () => {
+    if (previousRiffId === null) {
+      return;
+    }
+    navigateToRiff(previousRiffId);
   };
 
   const resetForRangeChange = (): boolean => {
@@ -437,6 +462,7 @@ export function usePanelDrill(
     canRecord,
     checkGate,
     checkResult,
+    previousRiffId,
     handleCheck,
     handleSelectRiff,
     handlePlay,
@@ -444,6 +470,7 @@ export function usePanelDrill(
     handleRecord,
     handleRetry,
     handleNext,
+    handlePrevious,
     handleSkip,
     handleSetPointA,
     handleSetPointB,

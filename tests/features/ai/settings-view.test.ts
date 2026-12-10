@@ -273,6 +273,7 @@ describe('speakingSettingsView', () => {
       status: 'downloadable',
       showInstall: true,
       installDisabled: false,
+      showSidePanelAction: false,
     });
     expect(
       speakingSettingsView(
@@ -284,6 +285,51 @@ describe('speakingSettingsView', () => {
         speakingInput({ availability: 'downloadable', installSupported: false }),
       ).device.showInstall,
     ).toBe(false);
+  });
+
+  it('shows the download state while install is still pending', () => {
+    expect(
+      speakingSettingsView(
+        speakingInput({ availability: 'downloadable', installing: true }),
+      ).device,
+    ).toMatchObject({
+      label: 'Đang tải gói tiếng Anh…',
+      hint: 'Chrome đang tải gói; thử lại sau ít phút.',
+      installError: null,
+    });
+  });
+
+  it('hands the iframe pack install to the Chrome side panel', () => {
+    const device = speakingSettingsView(
+      speakingInput({
+        availability: 'unavailable',
+        inPageFrame: true,
+      }),
+    ).device;
+
+    expect(device).toMatchObject({
+      label: 'Cần tải gói trong side panel Chrome',
+      showInstall: false,
+      showSidePanelAction: true,
+      installError: null,
+    });
+    expect(device.hint).toContain('side panel Chrome');
+    expect(
+      speakingSettingsView(
+        speakingInput({ availability: 'downloadable', inPageFrame: true }),
+      ).device,
+    ).toMatchObject({
+      showInstall: false,
+      showSidePanelAction: true,
+    });
+    expect(
+      speakingSettingsView(
+        speakingInput({ availability: 'available', inPageFrame: true }),
+      ).device,
+    ).toMatchObject({
+      showInstall: false,
+      showSidePanelAction: false,
+    });
   });
 
   it('shows a checking state until the pack probe settles', () => {

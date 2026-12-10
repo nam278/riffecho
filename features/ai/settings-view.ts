@@ -126,6 +126,13 @@ export type SpeakingSettingsInput = {
   installSupported: boolean;
   /** The last explicit install click reported a failure. */
   installFailed: boolean;
+  /**
+   * True inside the in-page iframe. Chrome exposes the pack to the extension's
+   * top-level pages but reports it unavailable (and rejects `install()`) in
+   * the cross-origin panel on YouTube, so the only honest action there is the
+   * side-panel handoff.
+   */
+  inPageFrame?: boolean;
   geminiKeyConfigured: boolean;
   geminiKeyReadFailed: boolean;
 };
@@ -139,6 +146,8 @@ export type SpeakingDeviceView = {
   installDisabled: boolean;
   /** Short failure line from the last install click; button stays available. */
   installError: string | null;
+  /** The iframe cannot install the pack; offer the side-panel handoff instead. */
+  showSidePanelAction: boolean;
 };
 
 export type SpeakingGeminiView = {
@@ -204,11 +213,21 @@ export function speakingSettingsView(
 ): SpeakingSettingsView {
   const availability = input.availability;
   const checking = availability === null;
-  const status =
-    availability === null
+  const needsSidePanel =
+    input.inPageFrame === true &&
+    (availability === 'downloadable' || availability === 'unavailable');
+  const status = needsSidePanel
+    ? {
+        label: 'Cần tải gói trong side panel Chrome',
+        hint: 'Panel nhúng trên YouTube không tải được gói tiếng Anh. Mở side panel Chrome, vào Cài đặt → Nói và bấm Tải gói tiếng Anh một lần.',
+      }
+    : checking
       ? DEVICE_CHECKING_COPY
-      : DEVICE_STATUS_COPY[availability];
+      : input.installing && availability !== 'available'
+        ? DEVICE_STATUS_COPY.downloading
+        : DEVICE_STATUS_COPY[availability];
   const showInstall =
+    !needsSidePanel &&
     input.installSupported &&
     !checking &&
     (availability === 'downloadable' || availability === 'unavailable');
@@ -245,11 +264,13 @@ export function speakingSettingsView(
       showInstall,
       installDisabled: input.installing || checking,
       installError:
+        !needsSidePanel &&
         input.installFailed &&
         !checking &&
         input.availability !== 'available'
           ? 'Không tải được gói tiếng Anh; thử lại sau.'
           : null,
+      showSidePanelAction: needsSidePanel,
     },
     gemini,
     showLiveModel: input.preferAi,

@@ -17,6 +17,7 @@ import {
   deviceSpeechErrorKindFromCode,
   isDeviceSpeechPolicyBlocked,
   normalizeDeviceSpeechAvailability,
+  probeDeviceSpeech,
   probeDeviceSpeechAvailability,
   resolveDeviceSpeechSupport,
   type DeviceSpeechGlobals,
@@ -337,6 +338,47 @@ describe('probeDeviceSpeechAvailability', () => {
         globalsWith('SpeechRecognition', rejected),
       ),
     ).resolves.toBe('unavailable');
+  });
+
+  it('falls back to the default quality when dictation is unavailable', async () => {
+    const calls: Array<{ quality?: string }> = [];
+    const ctor = fakeConstructor({
+      processLocally: true,
+      available: true,
+    });
+    Object.assign(ctor, {
+      available: async (options: { quality?: string }) => {
+        calls.push(options);
+        return options.quality === 'dictation' ? 'unavailable' : 'downloadable';
+      },
+    });
+    await expect(
+      probeDeviceSpeech(globalsWith('SpeechRecognition', ctor)),
+    ).resolves.toEqual({
+      availability: 'downloadable',
+      quality: 'command',
+    });
+    expect(calls.map((call) => call.quality)).toEqual([
+      'dictation',
+      'command',
+    ]);
+  });
+
+  it('keeps dictation when Chrome supports it', async () => {
+    const ctor = fakeConstructor({
+      processLocally: true,
+      available: true,
+    });
+    Object.assign(ctor, {
+      available: async (options: { quality?: string }) =>
+        options.quality === 'dictation' ? 'downloadable' : 'unavailable',
+    });
+    await expect(
+      probeDeviceSpeech(globalsWith('SpeechRecognition', ctor)),
+    ).resolves.toEqual({
+      availability: 'downloadable',
+      quality: 'dictation',
+    });
   });
 });
 

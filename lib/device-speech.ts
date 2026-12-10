@@ -17,6 +17,13 @@
 export const DEVICE_SPEECH_LANGUAGE = 'en-US';
 /** Chrome's highest local quality for dictated speech. */
 export const DEVICE_SPEECH_QUALITY = 'dictation';
+/**
+ * Chrome on macOS can report `dictation` as `unavailable` while the default
+ * `command` pack is downloadable. Probing and installing must use the same
+ * quality floor, or the pack downloads but `available()` keeps saying the
+ * dictation model is missing.
+ */
+export const DEVICE_SPEECH_FALLBACK_QUALITY = 'command';
 /** Chrome fires `end` between pauses; a short restart keeps the take live. */
 export const DEVICE_SPEECH_RESTART_DELAY_MS = 150;
 /** Stop restarting when Chrome ends the engine before any result arrives. */
@@ -118,14 +125,23 @@ export interface DeviceSpeechRecognition {
   onend: (() => void) | null;
 }
 
+export type DeviceSpeechQuality = 'command' | 'dictation';
+
 export type DeviceSpeechAvailabilityOptions = {
   langs: string[];
   processLocally?: boolean;
-  quality?: 'command' | 'dictation' | 'conversation';
+  quality?: DeviceSpeechQuality | 'conversation';
 };
 
 export type DeviceSpeechInstallOptions = {
   langs: string[];
+  /**
+   * Chrome 158 only starts the pack download when `processLocally` is true,
+   * even though the Web Speech spec says `install()` always targets on-device
+   * packs. Keeping it explicit makes the click actually download.
+   */
+  processLocally?: boolean;
+  quality?: DeviceSpeechQuality | 'conversation';
 };
 
 /** Minimal local declaration of the Chrome 139 constructor statics. */
@@ -214,27 +230,76 @@ export function resolveDeviceSpeechSupport(
  * constructor without the static or a rejected reply is `unavailable`; a
  * malformed value normalizes to `unsupported` — never an invented download.
  */
-export async function probeDeviceSpeechAvailability(
+export type DeviceSpeechProbe = {
+  availability: DeviceSpeechAvailability;
+  /**
+   * The quality floor that produced `availability`; `install()` must use the
+   * same floor so Chrome unmasks the tuple it actually downloaded.
+   */
+  quality: DeviceSpeechQuality;
+};
+
+/**
+ * Probe the on-device English pack without downloading anything: `available`
+ * only reads Chrome's local state. Dictation is preferred, but Chrome on
+ * macOS reports it as unsupported while the default command pack is usable, so
+ * the probe falls back to the default quality instead of hiding the install.
+ * A missing engine is `unsupported`; a constructor without the static or a
+ * rejected reply is `unavailable`; a malformed value normalizes to
+ * `unsupported` — never an invented download.
+ */
+export async function probeDeviceSpeech(
   globals?: DeviceSpeechGlobals,
-): Promise<DeviceSpeechAvailability> {
+): Promise<DeviceSpeechProbe> {
   const support = resolveDeviceSpeechSupport(globals);
   const ctor = support.ctor;
   if (!support.onDevice || ctor === null) {
-    return 'unsupported';
+    return {
+      availability: 'unsupported',
+      quality: DEVICE_SPEECH_FALLBACK_QUALITY,
+    };
   }
   if (typeof ctor.available !== 'function') {
-    return 'unavailable';
+    return {
+      availability: 'unavailable',
+      quality: DEVICE_SPEECH_QUALITY,
+    };
   }
-  try {
-    const value = await ctor.available({
+
+  const ask = async (
+    quality: DeviceSpeechQuality,
+  ): Promise<DeviceSpeechAvailability> => {
+    const value = await ctor.available?.({
       langs: [DEVICE_SPEECH_LANGUAGE],
       processLocally: true,
-      quality: DEVICE_SPEECH_QUALITY,
+      quality,
     });
     return normalizeDeviceSpeechAvailability(value);
+  };
+
+  try {
+    const dictation = await ask(DEVICE_SPEECH_QUALITY);
+    if (dictation !== 'unavailable') {
+      return { availability: dictation, quality: DEVICE_SPEECH_QUALITY };
+    }
+    const fallback = await ask(DEVICE_SPEECH_FALLBACK_QUALITY);
+    return {
+      availability: fallback,
+      quality: DEVICE_SPEECH_FALLBACK_QUALITY,
+    };
   } catch {
-    return 'unavailable';
+    return {
+      availability: 'unavailable',
+      quality: DEVICE_SPEECH_FALLBACK_QUALITY,
+    };
   }
+}
+
+/** Convenience wrapper for callers that only need the status. */
+export async function probeDeviceSpeechAvailability(
+  globals?: DeviceSpeechGlobals,
+): Promise<DeviceSpeechAvailability> {
+  return (await probeDeviceSpeech(globals)).availability;
 }
 
 /**

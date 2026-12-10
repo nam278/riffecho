@@ -153,7 +153,7 @@ export function useRiffPlayback() {
 
   /**
    * Select and persist a sentence without playing it. The guided card uses
-   * this after "Câu tiếp" and "Luyện lại" so the next step is "Nghe mẫu",
+   * this after Câu trước/Câu sau/Bỏ qua so the next step is "Nghe mẫu",
    * never an automatic riff the learner did not ask for.
    */
   const focusRiff = useCallback(

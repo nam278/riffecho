@@ -50,7 +50,7 @@ export type DrillCheckGateInput = {
 /**
  * Decision for the **Kiểm tra** action. An unsupported/unloaded engine and a
  * missing take keep the local recording usable: the action is disabled with a
- * short hint, while Thử lại and Câu tiếp stay available.
+ * short hint, while Thử lại and Câu sau stay available.
  */
 export function drillCheckGate(input: DrillCheckGateInput): DrillCheckGate {
   if (!input.hasTake) {
@@ -81,14 +81,14 @@ export function drillCheckGate(input: DrillCheckGateInput): DrillCheckGate {
     return {
       canCheck: false,
       reason: 'error',
-      hint: 'Máy nghe gặp lỗi — bản ghi vẫn dùng được; Thử lại hoặc Câu tiếp.',
+      hint: 'Máy nghe gặp lỗi — bản ghi vẫn dùng được; Thử lại hoặc Câu sau.',
     };
   }
   if (dictationWordCount(input.text) === 0) {
     return {
       canCheck: false,
       reason: 'empty',
-      hint: 'Máy nghe chưa nghe được từ nào — Thử lại hoặc Câu tiếp.',
+      hint: 'Máy nghe chưa nghe được từ nào — Thử lại hoặc Câu sau.',
     };
   }
   return { canCheck: true, reason: 'ready', hint: null };

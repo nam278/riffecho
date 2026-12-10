@@ -181,6 +181,7 @@ export function usePanelController(options: { inPageFrame: boolean }) {
   return {
     ...state,
     ...drill,
+    inPageFrame: options.inPageFrame,
     speaking: {
       preferAi: speakingSettings.preferAi,
       setPreferAi: speakingSettings.setPreferAi,
@@ -188,6 +189,8 @@ export function usePanelController(options: { inPageFrame: boolean }) {
       installSupported: deviceSpeech.installSupported,
       installing: deviceSpeech.installing,
       installFailed: deviceSpeech.installFailed,
+      inPageFrame: options.inPageFrame,
+      onOpenSidePanel: micHandoff.onRecordInSidePanel,
       install: () => {
         void deviceSpeech.install();
       },

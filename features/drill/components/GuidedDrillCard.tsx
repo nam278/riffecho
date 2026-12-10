@@ -1,5 +1,7 @@
 import {
   Check,
+  ChevronLeft,
+  ChevronRight,
   Mic,
   PanelRight,
   Play,
@@ -95,6 +97,8 @@ export type GuidedDrillCardProps = {
   take: Take | null;
   /** Current recording's live transcript; never persisted or scored. */
   live: LiveView;
+  /** True inside the in-page iframe, where the pack install is unavailable. */
+  inPageFrame: boolean;
   /** Whether the settled transcript may be checked; hint for disabled states. */
   checkGate: DrillCheckGate;
   /** The counted diff after Kiểm tra; null until the learner checks. */
@@ -108,6 +112,7 @@ export type GuidedDrillCardProps = {
   manualDisabled: boolean;
   canRecord: boolean;
   nextAvailable: boolean;
+  previousAvailable: boolean;
   onPlay: () => void;
   onStop: () => void;
   onRecord: () => void;
@@ -116,6 +121,7 @@ export type GuidedDrillCardProps = {
   onRetry: () => void;
   onCheck: () => void;
   onNext: () => void;
+  onPrevious: () => void;
   onSkip: () => void;
   onOpenManual: () => void;
   onOpenMicSettings: () => void;
@@ -131,8 +137,6 @@ export type GuidedDrillCardProps = {
 
 const actionClass =
   'h-10 min-w-0 px-1 text-[11px] font-black tracking-[0.06em] uppercase';
-const linkClass =
-  'h-7 w-full text-[10px] font-bold tracking-[0.04em] text-muted-foreground underline underline-offset-2';
 
 /**
  * Sticky one-sentence Luyện card (v1.33): hear the sample, record, hear your
@@ -151,6 +155,7 @@ export function GuidedDrillCard({
   loopPhase,
   take,
   live,
+  inPageFrame,
   checkGate,
   checkResult,
   recorder,
@@ -161,6 +166,7 @@ export function GuidedDrillCard({
   manualDisabled,
   canRecord,
   nextAvailable,
+  previousAvailable,
   onPlay,
   onStop,
   onRecord,
@@ -169,6 +175,7 @@ export function GuidedDrillCard({
   onRetry,
   onCheck,
   onNext,
+  onPrevious,
   onSkip,
   onOpenManual,
   onOpenMicSettings,
@@ -201,6 +208,7 @@ export function GuidedDrillCard({
         engine: live.engine,
         supported: live.supported,
         availability: live.availability,
+        inPageFrame,
       })
     : null;
   const activePlaying = playback.running || samplePlaying;
@@ -408,7 +416,7 @@ export function GuidedDrillCard({
       const retryAction = (
         <Button
           aria-label="Thử lại — ghi đè bản ghi hiện tại"
-          className={actionClass}
+          className={cn(actionClass, 'w-full')}
           disabled={!canRecord}
           onClick={onRetry}
           type="button"
@@ -419,8 +427,8 @@ export function GuidedDrillCard({
         </Button>
       );
 
-      // One shared Thử lại + primary grid; the branches differ only by
-      // Kiểm tra vs the Câu tiếp button.
+      // Thử lại + the primary action (Kiểm tra). Navigation lives in the
+      // shared Câu trước / Câu sau / Bỏ qua row below, like Nghe chép.
       const takeActionGrid = (primary: ReactNode) => (
         <div className="grid grid-cols-2 gap-1.5">
           {retryAction}
@@ -456,23 +464,7 @@ export function GuidedDrillCard({
               </p>
             </div>
             {playbackActions}
-            {takeActionGrid(
-              <Button
-                aria-describedby={statusId}
-                aria-label={
-                  nextAvailable
-                    ? 'Câu tiếp — sang câu kế tiếp'
-                    : 'Câu tiếp — đã hết danh sách câu'
-                }
-                className={actionClass}
-                disabled={!nextAvailable || controlsDisabled}
-                onClick={onNext}
-                type="button"
-              >
-                <SkipForward aria-hidden="true" />
-                Câu tiếp
-              </Button>,
-            )}
+            {retryAction}
             {micHandoff}
           </div>
         );
@@ -494,20 +486,6 @@ export function GuidedDrillCard({
               Kiểm tra
             </Button>,
           )}
-          <Button
-            aria-label={
-              nextAvailable
-                ? 'Câu tiếp — sang câu kế tiếp khi chưa kiểm tra'
-                : 'Câu tiếp — đã hết danh sách câu'
-            }
-            className={cn(linkClass, 'mt-0.5')}
-            disabled={!nextAvailable || controlsDisabled}
-            onClick={onNext}
-            type="button"
-            variant="ghost"
-          >
-            Câu tiếp
-          </Button>
           {checkGate.hint !== null ? (
             <p className="text-[10px] leading-snug font-bold text-muted-foreground">
               {checkGate.hint}
@@ -551,17 +529,6 @@ export function GuidedDrillCard({
             Ghi âm
           </Button>
         </div>
-        <Button
-          aria-label="Bỏ qua câu này"
-          aria-describedby={statusId}
-          className={cn(linkClass, 'mt-1')}
-          disabled={!nextAvailable || controlsDisabled}
-          onClick={onSkip}
-          type="button"
-          variant="ghost"
-        >
-          Bỏ qua
-        </Button>
       </div>
     );
   })();
@@ -622,6 +589,48 @@ export function GuidedDrillCard({
       ) : null}
 
       {recordActions}
+
+      {/* Same three-button row as Nghe chép, so Luyện can move backwards,
+          skip, or advance from any state. Navigation never auto-plays and
+          never commits a Kiểm tra/game check. */}
+      <div className="mt-1.5 grid grid-cols-3 gap-1.5">
+        <Button
+          aria-label="Câu trước"
+          className="px-1 text-[11px] font-black"
+          disabled={controlsDisabled || busy || !previousAvailable}
+          onClick={onPrevious}
+          size="sm"
+          type="button"
+          variant="outline"
+        >
+          <ChevronLeft aria-hidden="true" />
+          Câu trước
+        </Button>
+        <Button
+          aria-label="Câu sau"
+          className="px-1 text-[11px] font-black"
+          disabled={controlsDisabled || busy || !nextAvailable}
+          onClick={onNext}
+          size="sm"
+          type="button"
+          variant="outline"
+        >
+          Câu sau
+          <ChevronRight aria-hidden="true" />
+        </Button>
+        <Button
+          aria-label="Bỏ qua câu này"
+          className="px-1 text-[11px] font-black"
+          disabled={controlsDisabled || busy}
+          onClick={onSkip}
+          size="sm"
+          type="button"
+          variant="outline"
+        >
+          <SkipForward aria-hidden="true" />
+          Bỏ qua
+        </Button>
+      </div>
 
       {live.ready && live.supported ? (
         <p className="mt-1.5 text-[10px] leading-snug font-bold text-muted-foreground">

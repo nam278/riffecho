@@ -63,8 +63,8 @@ export function sampleStartAction(phase: DrillPhase): 'select' | 'play' {
 export type RiffTransition = 'select' | 'next';
 
 /**
- * Clicking a sentence is an explicit "hear this" gesture. Câu tiếp/Bỏ qua only
- * choose the riff; the learner starts the sample with Nghe mẫu.
+ * Clicking a sentence is an explicit "hear this" gesture. Câu trước/Câu sau/
+ * Bỏ qua only choose the riff; the learner starts the sample with Nghe mẫu.
  */
 export function transitionPlayback(
   transition: RiffTransition,

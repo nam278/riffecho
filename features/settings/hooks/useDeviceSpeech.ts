@@ -12,10 +12,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import {
+  DEVICE_SPEECH_FALLBACK_QUALITY,
   DEVICE_SPEECH_LANGUAGE,
-  probeDeviceSpeechAvailability,
+  probeDeviceSpeech,
   resolveDeviceSpeechSupport,
   type DeviceSpeechAvailability,
+  type DeviceSpeechQuality,
 } from '@/lib/device-speech';
 
 export type DeviceSpeechController = {
@@ -37,19 +39,26 @@ export function useDeviceSpeech(): DeviceSpeechController {
   const [installFailed, setInstallFailed] = useState(false);
   const mountedRef = useRef(true);
   const installingRef = useRef(false);
+  const installTokenRef = useRef(0);
+  const qualityRef = useRef<DeviceSpeechQuality>(
+    DEVICE_SPEECH_FALLBACK_QUALITY,
+  );
 
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      // Invalidate an in-flight install poll chain.
+      installTokenRef.current += 1;
     };
   }, []);
 
   useEffect(() => {
     let cancelled = false;
-    void probeDeviceSpeechAvailability().then((next) => {
+    void probeDeviceSpeech().then((next) => {
       if (!cancelled && mountedRef.current) {
-        setAvailability(next);
+        qualityRef.current = next.quality;
+        setAvailability(next.availability);
       }
     });
     return () => {
@@ -70,29 +79,85 @@ export function useDeviceSpeech(): DeviceSpeechController {
     installingRef.current = true;
     setInstalling(true);
     setInstallFailed(false);
+    const quality = qualityRef.current;
+    const token = installTokenRef.current + 1;
+    installTokenRef.current = token;
+
+    const startInstall = (nextQuality: DeviceSpeechQuality) =>
+      ctor.install?.({
+        langs: [DEVICE_SPEECH_LANGUAGE],
+        processLocally: true,
+        quality: nextQuality,
+      });
+
+    let installPromise: Promise<unknown>;
     try {
       // This call is evaluated in the button's click task, so Chrome keeps
-      // the user gesture. RiffEcho never downloads the pack on its own.
-      const installed = await ctor.install({
-        langs: [DEVICE_SPEECH_LANGUAGE],
-      });
-      const next = await probeDeviceSpeechAvailability();
-      if (mountedRef.current) {
-        setAvailability(next);
-        setInstallFailed(installed === false);
-      }
-      return installed !== false;
+      // the user gesture. `processLocally` is what makes Chrome 158 start the
+      // download; without it `install()` resolves false immediately.
+      installPromise = startInstall(quality) ?? Promise.resolve(false);
     } catch {
-      if (mountedRef.current) {
-        setInstallFailed(true);
-      }
-      return false;
-    } finally {
       installingRef.current = false;
       if (mountedRef.current) {
         setInstalling(false);
+        setInstallFailed(true);
+      }
+      return false;
+    }
+
+    // Chrome only settles the install promise after the pack is ready, which
+    // can take minutes. Poll `available()` while it is pending so the badge
+    // shows "Đang tải gói" instead of the stale "Chưa tải gói" the whole time.
+    void (async () => {
+      while (installTokenRef.current === token && mountedRef.current) {
+        const next = await probeDeviceSpeech();
+        if (installTokenRef.current !== token || !mountedRef.current) {
+          return;
+        }
+        qualityRef.current = next.quality;
+        setAvailability(next.availability);
+        if (next.availability === 'available') {
+          return;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+      }
+    })();
+
+    let installed: unknown = false;
+    try {
+      installed = await installPromise;
+    } catch {
+      installed = false;
+    }
+    // A stale dictation probe can resolve false before any download starts;
+    // retry the default floor while the click's activation is still fresh.
+    if (installed === false && quality !== DEVICE_SPEECH_FALLBACK_QUALITY) {
+      try {
+        installed = await startInstall(DEVICE_SPEECH_FALLBACK_QUALITY);
+      } catch {
+        installed = false;
       }
     }
+
+    // Stop the poll chain and reconcile once with Chrome's final state.
+    installTokenRef.current += 1;
+    const next = await probeDeviceSpeech().catch(() => null);
+    if (next !== null) {
+      qualityRef.current = next.quality;
+    }
+    if (mountedRef.current) {
+      if (next !== null) {
+        setAvailability(next.availability);
+      }
+      setInstallFailed(
+        installed === false && next?.availability !== 'available',
+      );
+    }
+    installingRef.current = false;
+    if (mountedRef.current) {
+      setInstalling(false);
+    }
+    return installed !== false || next?.availability === 'available';
   }, []);
 
   return {

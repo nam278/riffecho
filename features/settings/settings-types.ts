@@ -51,6 +51,10 @@ export type SpeakingSettings = {
   installing: boolean;
   /** The last explicit install click failed; the button stays available. */
   installFailed: boolean;
+  /** True inside the in-page iframe; the pack install only works top-level. */
+  inPageFrame: boolean;
+  /** Side-panel handoff for the iframe; null on the top-level surfaces. */
+  onOpenSidePanel: (() => void) | null;
   /** Download the English pack; must be called from the click. */
   install: () => void;
   geminiKeyConfigured: boolean;

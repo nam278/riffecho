@@ -26,15 +26,18 @@ export function PanelFooter({ panel }: PanelFooterProps) {
     handleOpenManual,
     handlePlay,
     handlePlayTake,
+    handlePrevious,
     handleRecord,
     handleRetry,
     handleSkip,
+    inPageFrame,
     liveTranscript,
     manualDisabled,
     modeCapabilities,
     nextRiffId,
     onRecordInSidePanel,
     openScriptureLibrary,
+    previousRiffId,
     range,
     recorder,
     session,
@@ -155,10 +158,12 @@ export function PanelFooter({ panel }: PanelFooterProps) {
         checkResult={checkResult}
         controlsDisabled={controlsDisabled}
         disabledReason={disabledReason}
+        inPageFrame={inPageFrame}
         live={liveTranscript}
         loopPhase={view.loopPhase}
         manualDisabled={manualDisabled}
         nextAvailable={nextRiffId !== null}
+        previousAvailable={previousRiffId !== null}
         onCheck={handleCheck}
         onNext={handleNext}
         onOpenManual={handleOpenManual}
@@ -166,6 +171,7 @@ export function PanelFooter({ panel }: PanelFooterProps) {
         onRecordInSidePanel={onRecordInSidePanel}
         onPlay={handlePlay}
         onPlayTake={handlePlayTake}
+        onPrevious={handlePrevious}
         onRateChange={session.setRate}
         onRateCommit={session.commitRate}
         onRecord={handleRecord}

@@ -157,7 +157,7 @@ describe('drillReduce', () => {
     expect(recovered.error).toBeNull();
     expect(recovered.resumePhase).toBeNull();
 
-    // Thử lại again and Câu tiếp both work from the recovered phase.
+    // Thử lại again and the shared Câu sau nav both work from the recovered phase.
     expect(apply(recovered, { type: 'RECORD_START' }).phase).toBe('recording');
     expect(
       apply(recovered, { type: 'NEXT', nextRiffId: 'seg_9' }).phase,

@@ -102,6 +102,29 @@ describe('liveTranscriptCardHint', () => {
     ).toBe('Máy nghe cần gói tiếng Anh — tải trong Cài đặt → Nói.');
   });
 
+  it('hands an iframe pack install to the side panel', () => {
+    expect(
+      liveTranscriptCardHint({
+        engine: 'device',
+        supported: true,
+        availability: 'downloadable',
+        inPageFrame: true,
+      }),
+    ).toBe(
+      'Máy nghe cần gói tiếng Anh — mở side panel Chrome để tải gói trong Cài đặt → Nói.',
+    );
+    expect(
+      liveTranscriptCardHint({
+        engine: 'device',
+        supported: true,
+        availability: 'unavailable',
+        inPageFrame: true,
+      }),
+    ).toBe(
+      'Máy nghe cần gói tiếng Anh — mở side panel Chrome để tải gói trong Cài đặt → Nói.',
+    );
+  });
+
   it('explains an unsupported on-device engine', () => {
     expect(
       liveTranscriptCardHint({
@@ -248,12 +271,12 @@ describe('drill card status line', () => {
     expect(
       drillCardStatus({ ...baseStatus, hasTake: true, nextAvailable: true }),
     ).toBe(
-      'Đã có bản ghi — nghe giọng mình, Thử lại, Kiểm tra, hoặc Câu tiếp.',
+      'Đã có bản ghi — nghe giọng mình, Thử lại, Kiểm tra, hoặc Câu sau.',
     );
     expect(
       drillCardStatus({ ...baseStatus, hasTake: true, nextAvailable: false }),
     ).toBe(
-      'Đã có bản ghi — nghe giọng mình, Thử lại hoặc Kiểm tra; đã hết câu tiếp.',
+      'Đã có bản ghi — nghe giọng mình, Thử lại hoặc Kiểm tra; đã hết danh sách câu.',
     );
   });
 
@@ -265,7 +288,7 @@ describe('drill card status line', () => {
         canCheck: false,
         nextAvailable: true,
       }),
-    ).toBe('Đã có bản ghi — nghe giọng mình, Thử lại, hoặc Câu tiếp.');
+    ).toBe('Đã có bản ghi — nghe giọng mình, Thử lại, hoặc Câu sau.');
     expect(
       drillCardStatus({
         ...baseStatus,
@@ -285,7 +308,7 @@ describe('drill card status line', () => {
         nextAvailable: true,
       }),
     ).toBe(
-      'Đã kiểm tra — xem chữ Máy nghe nghe được; Thử lại hoặc Câu tiếp.',
+      'Đã kiểm tra — xem chữ Máy nghe nghe được; Thử lại hoặc Câu sau.',
     );
     expect(
       drillCardStatus({

@@ -22,6 +22,7 @@ import {
   oneShotPlayback,
   planTranscriptLoad,
   pollTabId,
+  previousSegmentId,
   selectLoopRange,
   setDraftPoint,
   shouldLoadAfterAd,
@@ -694,5 +695,14 @@ describe('riff navigation helpers', () => {
     expect(nextSegmentId(SEGMENTS, null)).toBe('seg_1000');
     expect(nextSegmentId([], 'seg_1000')).toBeNull();
     expect(nextSegmentId(null, 'seg_1000')).toBeNull();
+  });
+
+  it('picks the previous segment id without wrapping before the start', () => {
+    expect(previousSegmentId(SEGMENTS, 'seg_6000')).toBe('seg_1000');
+    expect(previousSegmentId(SEGMENTS, 'seg_1000')).toBeNull();
+    expect(previousSegmentId(SEGMENTS, null)).toBeNull();
+    expect(previousSegmentId(SEGMENTS, 'missing')).toBeNull();
+    expect(previousSegmentId([], 'seg_1000')).toBeNull();
+    expect(previousSegmentId(null, 'seg_1000')).toBeNull();
   });
 });

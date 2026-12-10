@@ -120,17 +120,17 @@ export function drillCardStatus(input: DrillCardStatusInput): string {
   if (input.hasTake) {
     if (input.checked) {
       return input.nextAvailable
-        ? 'Đã kiểm tra — xem chữ Máy nghe nghe được; Thử lại hoặc Câu tiếp.'
+        ? 'Đã kiểm tra — xem chữ Máy nghe nghe được; Thử lại hoặc Câu sau.'
         : 'Đã kiểm tra — xem chữ Máy nghe nghe được; Thử lại.';
     }
     if (!input.canCheck) {
       return input.nextAvailable
-        ? 'Đã có bản ghi — nghe giọng mình, Thử lại, hoặc Câu tiếp.'
+        ? 'Đã có bản ghi — nghe giọng mình, Thử lại, hoặc Câu sau.'
         : 'Đã có bản ghi — nghe giọng mình hoặc Thử lại.';
     }
     return input.nextAvailable
-      ? 'Đã có bản ghi — nghe giọng mình, Thử lại, Kiểm tra, hoặc Câu tiếp.'
-      : 'Đã có bản ghi — nghe giọng mình, Thử lại hoặc Kiểm tra; đã hết câu tiếp.';
+      ? 'Đã có bản ghi — nghe giọng mình, Thử lại, Kiểm tra, hoặc Câu sau.'
+      : 'Đã có bản ghi — nghe giọng mình, Thử lại hoặc Kiểm tra; đã hết danh sách câu.';
   }
   return 'Bấm Nghe mẫu để nghe câu này, hoặc Ghi âm khi sẵn sàng.';
 }
@@ -152,6 +152,8 @@ export type LiveTranscriptCardHintInput = {
   /** The chosen engine is usable in this browser/surface. */
   supported: boolean;
   availability: DeviceSpeechAvailability | null;
+  /** True inside the in-page iframe, where the pack cannot be installed. */
+  inPageFrame?: boolean;
 };
 
 /**
@@ -169,11 +171,15 @@ export function liveTranscriptCardHint(
   }
   switch (input.availability) {
     case 'downloadable':
-      return 'Máy nghe cần gói tiếng Anh — tải trong Cài đặt → Nói.';
+      return input.inPageFrame
+        ? 'Máy nghe cần gói tiếng Anh — mở side panel Chrome để tải gói trong Cài đặt → Nói.'
+        : 'Máy nghe cần gói tiếng Anh — tải trong Cài đặt → Nói.';
     case 'downloading':
       return 'Đang tải gói tiếng Anh cho Máy nghe…';
     case 'unavailable':
-      return 'Chưa kiểm tra được gói tiếng Anh trên máy — mở Cài đặt → Nói để thử tải lại.';
+      return input.inPageFrame
+        ? 'Máy nghe cần gói tiếng Anh — mở side panel Chrome để tải gói trong Cài đặt → Nói.'
+        : 'Chưa kiểm tra được gói tiếng Anh trên máy — mở Cài đặt → Nói để thử tải lại.';
     default:
       return null;
   }

@@ -27,6 +27,24 @@ export function selectActiveSegment(state: {
   return state.segments.find((segment) => segment.id === state.activeSegmentId) ?? null;
 }
 
+/**
+ * Previous riff in transcript order; null at the start, without a transcript,
+ * or when the active id is not in it.
+ */
+export function previousSegmentId(
+  segments: Segment[] | null,
+  activeId: string | null,
+): string | null {
+  if (!segments || segments.length === 0) {
+    return null;
+  }
+  const index = segments.findIndex((segment) => segment.id === activeId);
+  if (index <= 0) {
+    return null;
+  }
+  return segments[index - 1]?.id ?? null;
+}
+
 /** Next riff in transcript order; null at the end or without a transcript. */
 export function nextSegmentId(
   segments: Segment[] | null,
