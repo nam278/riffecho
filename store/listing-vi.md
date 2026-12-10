@@ -68,7 +68,7 @@ Thứ tự upload (tối đa 5 screenshot 1280×800):
 
 1. `store/assets/screenshot-hero.png` — YouTube + panel trong trang + phụ đề song ngữ
 2. `store/assets/screenshot-popup.png` — popup tra từ và /btw hỏi AI
-3. `store/assets/screenshot-drill.png` — Luyện nhắc lại: card một câu và Kiểm tra
+3. `store/assets/screenshot-drill.png` — Luyện nhắc lại: card một câu và hàng Câu trước / Câu sau / Bỏ qua
 4. `store/assets/screenshot-dictation.png` — Nghe chép và diff từng từ
 5. `store/assets/screenshot-style.png` — Cài đặt → Phụ đề
 

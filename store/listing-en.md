@@ -68,7 +68,7 @@ Upload in this order (up to five 1280×800 screenshots):
 
 1. `store/assets/screenshot-hero.png` — YouTube page, in-page panel and bilingual subtitles
 2. `store/assets/screenshot-popup.png` — popup lookup and /btw chat
-3. `store/assets/screenshot-drill.png` — repeat-after drill, one-sentence card and Check diff
+3. `store/assets/screenshot-drill.png` — repeat-after drill, one-sentence card and navigation row
 4. `store/assets/screenshot-dictation.png` — dictation and word-level diff
 5. `store/assets/screenshot-style.png` — Settings → Subtitles
 

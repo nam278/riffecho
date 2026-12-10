@@ -161,9 +161,9 @@ to each item. The automated lane cannot call Gemini Live or Gemini TTS.
   **Kiểm tra** shows `Máy nghe nghe được` with the shared word-level diff and
   the `Bỏ qua từ thừa đầu/cuối` toggle behaves like Nghe chép; no score or
   percentage. Thử lại replaces the take and keeps the old recording until the
-  new one saves; Câu tiếp stays available after a check.
+  new one saves; Câu trước / Câu sau / Bỏ qua stay available after a check.
 - [ ] **Shared game:** with the game on, a first check in Luyện advances one
-  kiếp nạn and shows the ngộ/reward; retry, Bỏ qua, Câu tiếp, empty/error/
+  kiếp nạn and shows the ngộ/reward; retry, Câu trước, Câu sau, Bỏ qua, empty/error/
   unavailable transcripts do not commit; a sentence already checked in Nghe
   chép does not count again in Luyện (and vice versa) in one panel session;
   game off still shows the diff but hides HUD/reward and keeps Tàng Kinh Các

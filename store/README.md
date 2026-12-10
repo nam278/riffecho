@@ -11,8 +11,8 @@ Everything needed to submit **RiffEcho 1.33.0** to the Chrome Web Store.
 | `privacy-policy.md` | Privacy policy source |
 | `privacy-policy.html` | Public page: <https://nam278.github.io/riffecho/store/privacy-policy.html> |
 | `assets/screenshot-hero.png` | 1280×800 — YouTube page, in-page panel and bilingual subtitles |
-| `assets/screenshot-popup.png` | 1280×800 — toolbar popup lookup and /btw chat |
-| `assets/screenshot-drill.png` | 1280×800 — repeat-after drill, one-sentence card and Check diff |
+| `assets/screenshot-popup.png` | 1280×800 — toolbar popup lookup and no-video /btw chat |
+| `assets/screenshot-drill.png` | 1280×800 — repeat-after drill, one-sentence card and navigation row |
 | `assets/screenshot-dictation.png` | 1280×800 — Nghe chép dictation and word-level diff |
 | `assets/screenshot-style.png` | 1280×800 — Settings → Phụ đề |
 | `assets/promo-440x280.png` | 440×280 small promo tile |
@@ -21,14 +21,20 @@ Everything needed to submit **RiffEcho 1.33.0** to the Chrome Web Store.
 
 ## Notes
 
-- Screenshots were captured from the production build (`1.28.0`) at 1280×800
+- Screenshots are captured from the production build (`1.33.0`) at 1280×800
   with a fresh Chrome profile, the default **Sổ tay** skin, a stable captions
-  fixture and the TED talk `H14bBuluwB8`. They show the in-page panel, the
-  popup lookup/chat, the drill card, the dictation diff and Settings → Phụ đề.
-  No personal account data is visible. They do not show the v1.33 one-sentence
-  Luyện card with **Kiểm tra**, the shared game HUD, the live transcript or the
-  Google TTS controls; recapture after the v1.33 build if the store listing
-  should show them.
+  fixture and the TED talk `H14bBuluwB8`. They show the in-page panel with the
+  lookup card, the popup lookup and no-video chat drawer, the one-sentence
+  Luyện card with the **Câu trước / Câu sau / Bỏ qua** row, the Nghe chép word
+  diff with the Tây Du Ký HUD, and Settings → Phụ đề with the five tabs. No
+  personal account data is visible.
+- The hero uses a local TED fixture for the English track plus a matching
+  Vietnamese fixture for the video's native VI track, so the bilingual page
+  subtitle is visible without depending on a live caption fetch. The drill
+  capture presents the on-device pack as ready (the capture profile has no
+  speech pack) and shows the ready card/navigation rather than a fabricated
+  **Kiểm tra** diff. The dictation capture shows a real word-level diff from a
+  typed answer.
 - The template and captures live in `assets/source/`; rerun
   `node store/assets/source/render-store-assets.mjs` after replacing captures.
   The five screenshots and the promo tile are rendered from that template.
