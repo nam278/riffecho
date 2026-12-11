@@ -2,65 +2,35 @@ import { describe, expect, it } from 'vitest';
 
 import {
   DICTATION_GAME_BANNED_TERMS,
-  DICTATION_GAME_BOSSES,
-  DICTATION_GAME_CHAPTERS,
   DICTATION_GAME_CHAPTER_SCRIPTURES,
-  DICTATION_GAME_COMPANIONS,
   DICTATION_GAME_FINAL_SCRIPTURE,
-  DICTATION_GAME_MINIONS,
   DICTATION_GAME_NGOS,
   DICTATION_GAME_NGO_MAX_LENGTH,
+  DICTATION_GAME_SCRIPTURE_MORAL_MAX_LENGTH,
   DICTATION_GAME_SCRIPTURE_TEXT_MAX_LENGTH,
+  DICTATION_GAME_SCRIPTURE_TEXT_MIN_LENGTH,
   dictationGameFinalStatus,
+  dictationGameScriptureParagraphs,
   dictationGameNgoForTribulation,
   dictationGameScripturePage,
   validateDictationGameContent,
 } from '@/lib/dictation-game';
 
 const EXPECTED_TITLES = [
-  'Kinh Ngày Đầu Đi Làm',
+  'Kinh Thử Việc',
   'Kinh Để Mai',
-  'Kinh Ham Vui',
-  'Kinh Chuông Báo',
-  'Kinh Hạn Chót',
-  'Kinh Đồ Đa Năng',
-  'Kinh Làm Màu',
-  'Kinh Thầy Bán Khóa Học',
-  'Kinh Về Đích',
+  'Kinh Bao Giờ Cưới',
+  'Kinh Đã Xem',
+  'Kinh Deadline',
+  'Kinh Họ Hàng',
+  'Kinh Giả Trân',
+  'Kinh Chữa Lành',
+  'Kinh Làm Người Lớn',
 ];
 
 const ALL_CHAPTER_IDS = DICTATION_GAME_CHAPTER_SCRIPTURES.map(
   (scripture) => scripture.id,
 );
-
-/** English tool/business jargon banned from the self-written content. */
-const JARGON_TERMS = [
-  'deadline',
-  'email',
-  'app',
-  'wifi',
-  'laptop',
-  'sale',
-  'trailer',
-  'resort',
-  'content',
-  'caption',
-  'view',
-  'like',
-  'CV',
-  'KPI',
-  'OT',
-  'Guru',
-] as const;
-
-/** Unicode-aware word match, so Vietnamese letters never count as boundaries. */
-function hasJargonTerm(text: string, term: string): boolean {
-  const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return new RegExp(
-    `(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`,
-    'iu',
-  ).test(text);
-}
 
 describe('dictation game content inventory', () => {
   it('ships 81 ngộ lines, 9 chapter pages and 1 final page with clean validation', () => {
@@ -109,7 +79,7 @@ describe('dictation game content inventory', () => {
     }
   });
 
-  it('uses the spec chapter titles and keeps every page short', () => {
+  it('uses the spec chapter titles and writes every page as a short story', () => {
     expect(
       DICTATION_GAME_CHAPTER_SCRIPTURES.map((scripture) => scripture.title),
     ).toEqual(EXPECTED_TITLES);
@@ -120,20 +90,35 @@ describe('dictation game content inventory', () => {
       DICTATION_GAME_CHAPTER_SCRIPTURES.map((scripture) => scripture.id),
     ).toEqual(ALL_CHAPTER_IDS);
 
-    for (const scripture of DICTATION_GAME_CHAPTER_SCRIPTURES) {
-      expect(scripture.text.trim()).toBe(scripture.text);
-      expect(scripture.text.length).toBeGreaterThan(20);
-      expect(scripture.text.length).toBeLessThanOrEqual(
+    const pages = [
+      ...DICTATION_GAME_CHAPTER_SCRIPTURES,
+      DICTATION_GAME_FINAL_SCRIPTURE,
+    ];
+    for (const page of pages) {
+      expect(page.text.trim()).toBe(page.text);
+      expect(page.text.length).toBeGreaterThanOrEqual(
+        DICTATION_GAME_SCRIPTURE_TEXT_MIN_LENGTH,
+      );
+      expect(page.text.length).toBeLessThanOrEqual(
         DICTATION_GAME_SCRIPTURE_TEXT_MAX_LENGTH,
       );
+      const paragraphs = dictationGameScriptureParagraphs(page.text);
+      expect(paragraphs.length).toBeGreaterThanOrEqual(4);
+      expect(paragraphs.length).toBeLessThanOrEqual(6);
+      expect(page.moral.trim()).toBe(page.moral);
+      expect(page.moral.length).toBeGreaterThan(10);
+      expect(page.moral.length).toBeLessThanOrEqual(
+        DICTATION_GAME_SCRIPTURE_MORAL_MAX_LENGTH,
+      );
     }
-    expect(DICTATION_GAME_FINAL_SCRIPTURE.text.trim()).toBe(
-      DICTATION_GAME_FINAL_SCRIPTURE.text,
-    );
-    expect(DICTATION_GAME_FINAL_SCRIPTURE.text.length).toBeGreaterThan(20);
-    expect(DICTATION_GAME_FINAL_SCRIPTURE.text.length).toBeLessThanOrEqual(
-      DICTATION_GAME_SCRIPTURE_TEXT_MAX_LENGTH,
-    );
+    expect(new Set(pages.map((page) => page.moral)).size).toBe(pages.length);
+  });
+
+  it('splits a story into trimmed paragraphs on blank lines', () => {
+    expect(
+      dictationGameScriptureParagraphs('  Một.  \n\nHai.\n \n\nBa.\n'),
+    ).toEqual(['Một.', 'Hai.', 'Ba.']);
+    expect(dictationGameScriptureParagraphs('   ')).toEqual([]);
   });
 
   it('keeps banned IP terms out of every page', () => {
@@ -146,29 +131,6 @@ describe('dictation game content inventory', () => {
     expect(DICTATION_GAME_BANNED_TERMS.length).toBeGreaterThanOrEqual(6);
     for (const term of DICTATION_GAME_BANNED_TERMS) {
       expect(blob).not.toContain(term);
-    }
-  });
-
-  it('keeps English tool jargon out of every shipped page', () => {
-    const blob = [
-      ...DICTATION_GAME_NGOS.map((ngo) => ngo.text),
-      ...DICTATION_GAME_CHAPTER_SCRIPTURES.flatMap((scripture) => [
-        scripture.title,
-        scripture.text,
-      ]),
-      DICTATION_GAME_FINAL_SCRIPTURE.title,
-      DICTATION_GAME_FINAL_SCRIPTURE.text,
-      ...DICTATION_GAME_CHAPTERS.flatMap((chapter) => [
-        chapter.name,
-        chapter.theme,
-      ]),
-      ...DICTATION_GAME_BOSSES.flatMap((boss) => [boss.title, boss.taunt]),
-      ...DICTATION_GAME_COMPANIONS.map((companion) => companion.name),
-      ...DICTATION_GAME_MINIONS.map((minion) => minion.name),
-    ].join('\n');
-
-    for (const term of JARGON_TERMS) {
-      expect(hasJargonTerm(blob, term), `jargon term "${term}"`).toBe(false);
     }
   });
 
@@ -185,7 +147,7 @@ describe('dictation game content inventory', () => {
       kind: 'chapter',
       chapter: 1,
       chapterName: 'Thạch Hầu Xuất Thế',
-      title: 'Kinh Ngày Đầu Đi Làm',
+      title: 'Kinh Thử Việc',
     });
     expect(dictationGameScripturePage('chapter-9')).toMatchObject({
       kind: 'chapter',
@@ -295,6 +257,32 @@ describe('dictation game content validation', () => {
 
     expect(issues).toContain('ngộ ids must be unique');
     expect(issues).toContain('ngộ lines must not repeat');
+  });
+
+  it('flags a story that is too short, has too few paragraphs or no moral', () => {
+    const scriptures = [...DICTATION_GAME_CHAPTER_SCRIPTURES];
+    scriptures[1] = {
+      ...scriptures[1]!,
+      text: 'Chỉ một đoạn ngắn.',
+      moral: ' ',
+    };
+    const issues = validateDictationGameContent({
+      ngos: DICTATION_GAME_NGOS,
+      scriptures,
+      final: {
+        ...DICTATION_GAME_FINAL_SCRIPTURE,
+        moral: 'x'.repeat(DICTATION_GAME_SCRIPTURE_MORAL_MAX_LENGTH + 1),
+      },
+    });
+
+    expect(issues).toContain(
+      `chapter-2 must be at least ${DICTATION_GAME_SCRIPTURE_TEXT_MIN_LENGTH} characters`,
+    );
+    expect(issues).toContain('chapter-2 must have 4–6 paragraphs, got 1');
+    expect(issues).toContain('chapter-2 has no moral');
+    expect(issues).toContain(
+      `final page moral must be at most ${DICTATION_GAME_SCRIPTURE_MORAL_MAX_LENGTH} characters`,
+    );
   });
 
   it('flags an empty final page', () => {

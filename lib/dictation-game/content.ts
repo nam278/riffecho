@@ -1,18 +1,23 @@
 /**
- * Tây Du Ký ngộ lines and scripture pages (v1.32, issue #122).
+ * Tây Du Ký ngộ lines and scripture pages (v1.32, issue #122; story pass).
  *
- * Original Vietnamese content for the two reward tiers:
+ * Vietnamese content for the two reward tiers:
  *
  * - one deterministic ngộ line per tribulation, nine per chapter, keyed
- *   `ngo-1`…`ngo-81` and themed around that chapter's everyday/office story;
+ *   `ngo-1`…`ngo-81` and themed around that chapter's everyday story
+ *   (office, relatives, communication, growing up);
  * - nine chapter scriptures (`chapter-1`…`chapter-9`) opened only when the
  *   chapter boss falls, plus one final page (`final`) that opens at 81 whether
- *   or not the final boss survives.
+ *   or not the final boss survives. Each page is a short story — paragraphs
+ *   separated by a blank line — narrated by "bần tăng" with a recurring cast
+ *   (anh Bát, anh Tĩnh, sếp, mẹ, dì Ba), closed by a one-line `moral` (tâm
+ *   pháp) that the share PNG uses because the whole story does not fit.
  *
- * Tone: "Đường Tăng giảng pháp" — deadpan sermon logic that rationalises
- * laziness, avoidance and everyday nonsense. Original, everyday Vietnamese;
- * every page is a joke, never advice or a scold. No viral TikTok copy, no
- * copyrighted IP, no mockery of Buddhism or scripture.
+ * Tone: funny, satirical everyday philosophy in natural, familiar Vietnamese;
+ * borrowing current social-media catchphrases ("+1 máy", "thua đời 1:0",
+ * "deadline dí", "giả trân", "chữa lành"…) is welcome. Every page is a joke
+ * with a warm landing, never advice or a scold. No copyrighted IP, no real
+ * people or brands, no mockery of Buddhism or scripture.
  *
  * Pure data + pure helpers: no Chrome, React or storage. The content is
  * authored here so the engine (profile.ts) only deals in ids.
@@ -29,7 +34,13 @@ import {
 
 export const DICTATION_GAME_NGO_MAX_LENGTH = 110;
 export const DICTATION_GAME_SCRIPTURE_TITLE_MAX_LENGTH = 60;
-export const DICTATION_GAME_SCRIPTURE_TEXT_MAX_LENGTH = 320;
+/** A chapter/final page is a short story: 4–6 paragraphs, 700–2,400 chars. */
+export const DICTATION_GAME_SCRIPTURE_TEXT_MIN_LENGTH = 700;
+export const DICTATION_GAME_SCRIPTURE_TEXT_MAX_LENGTH = 2400;
+export const DICTATION_GAME_SCRIPTURE_MIN_PARAGRAPHS = 4;
+export const DICTATION_GAME_SCRIPTURE_MAX_PARAGRAPHS = 6;
+/** The tâm pháp line: short enough for the share PNG body. */
+export const DICTATION_GAME_SCRIPTURE_MORAL_MAX_LENGTH = 140;
 
 /** Terms that must never appear in the shipped content (copyright guard). */
 export const DICTATION_GAME_BANNED_TERMS = [
@@ -60,13 +71,19 @@ export type DictationGameChapterScripture = {
   /** 1-based chapter number, matching the boss that drops it. */
   chapter: number;
   title: string;
+  /** The story; paragraphs are separated by a blank line. */
   text: string;
+  /** One-line tâm pháp closing the story; also the share PNG body. */
+  moral: string;
 };
 
 export type DictationGameFinalScripture = {
   id: 'final';
   title: string;
+  /** The story; paragraphs are separated by a blank line. */
   text: string;
+  /** One-line tâm pháp closing the story; also the share PNG body. */
+  moral: string;
 };
 
 export type DictationGameScripturePage =
@@ -95,96 +112,96 @@ export type DictationGameFinalStatus = {
  * entries; `dictationGameNgoForTribulation` maps the id and chapter back.
  */
 const NGO_TEXTS = [
-  // Chặng 1 — Thạch Hầu Xuất Thế · Ngày đầu đi làm, bắt đầu từ con số không
-  'Ngày đầu đi làm, bần tăng được giới thiệu với mười bảy người. Đến chiều chỉ còn nhớ mật khẩu máy tính.',
-  'Ai cũng nói bắt đầu từ con số không. Bần tăng bắt đầu đúng như vậy, chỉ là số không nằm ở cột lương.',
-  'Ngày đầu, bần tăng đến sớm nhất phòng để gây ấn tượng. Ấn tượng đủ mạnh để được giao giữ chìa khóa cửa.',
-  'Công ty cấp bần tăng một máy tính. Bần tăng cấp lại một người ngồi tám tiếng. Hợp đồng ghi là cùng có lợi.',
-  'Bần tăng chưa có kinh nghiệm, nhưng đã có hộp thư công ty. Thế là đủ để nhận lỗi thay người có kinh nghiệm.',
-  'Ngày đầu, bần tăng học ba việc: in giấy hai mặt, gọi cà phê ít đường, trả lời “em mới vào” khi hỏi tài liệu.',
-  'Hành trình ngàn dặm bắt đầu từ một bước chân. Ngày đầu đi làm bắt đầu từ ba lần bấm quên mật khẩu.',
-  'Bần tăng được dặn sự nghiệp là chặng đường dài. Ngày đầu, nó dài tám tiếng, cộng bốn mươi phút thang máy.',
-  'Hết ngày đầu, bần tăng được phát thẻ ra vào. Từ nay muốn vào thì tự do, muốn về thì phải chờ đúng giờ.',
-  // Chặng 2 — Ngũ Hành Sơn · Bẫy "để mai", vùng an toàn
-  'Bần tăng không trì hoãn. Bần tăng chỉ để việc hôm nay nghỉ ngơi, vì nó mới làm việc có một ngày.',
-  'Thí chủ gọi vùng an toàn là nơi không có giông bão. Bần tăng gọi là nơi có điều hòa, ổ cắm, hạn chót còn xa.',
-  'Tối nay để mai. Mai để mốt. Mốt để tuần sau. Bần tăng gọi đó là dây chuyền sản xuất, việc thì chất đầy kho.',
-  'Không phải lười. Đó là chờ cảm hứng. Cảm hứng vừa nhắn tin, bảo đang kẹt xe ở ngã tư.',
-  'Chén bát bần tăng để qua đêm cho có thời gian suy nghĩ. Sáng ra chúng vẫn nằm đó, không biết hối cải.',
-  'Đống quần áo trên ghế không phải chưa gấp. Đó là tủ dự phòng, mở ra thấy thứ mình cần, trừ thứ đang tìm.',
-  'Định tập thể dục, nhưng giày còn mới, trời còn mát, bần tăng cần nghỉ để lấy sức cho quyết định tập thể dục.',
-  'Bần tăng thích ngày mai nhất. Nó chưa đến, nên chưa phải làm gì. Vừa đến, đổi tên thành hôm nay và đòi việc.',
-  'Bần tăng mở tài liệu, đọc đến dòng hai, rồi đóng lại để não kịp hấp thụ. Ba tháng sau, não vẫn đang hấp thụ.',
-  // Chặng 3 — Cao Trang · Ham vui, tiêu trước trả sau
-  'Trả góp không lãi là quà của cửa hàng. Trả mười hai tháng, niềm vui hết hạn sau ba ngày, đúng lúc bóc hộp.',
-  'Ngày xưa mua đồ phải mở ví, đếm tiền, còn biết mình nghèo. Giờ chỉ một chạm, nghèo xong vẫn thấy tiện.',
-  'Bần tăng lập quỹ tự thưởng. Cuối tháng, quỹ này lớn hơn quỹ tiết kiệm, nên thưởng thêm vì đã lập quỹ.',
-  'Mua trước trả sau là mượn tiền tương lai. Tương lai chưa đòi, nhưng nó có sổ, bần tăng không nhớ đã vay gì.',
-  'Thí chủ thấy món giảm nửa giá, mua hai để tiết kiệm gấp đôi. Bần tăng cũng vậy, về mới biết tiêu gấp đôi.',
-  'Trà sữa không giải quyết hạn chót. Nó chia hạn chót thành từng ngụm, bần tăng gọi đó là chia nhỏ công việc.',
-  'Bần tăng đi chợ với danh sách ba món. Về nhà có bảy món, và tờ danh sách thì bỏ quên ở quầy tính tiền.',
-  'Rau tăng giá, chuyển sang thịt. Thịt cũng tăng, chuyển sang ăn ngoài. Đắt hơn, nhưng không phải rửa rau.',
-  'Bần tăng chi cho ăn uống. Kế toán ghi chi phí. Bần tăng ghi đầu tư quan hệ, nhưng quan hệ không chia cổ tức.',
-  // Chặng 4 — Lưu Sa Hà · Chuông báo, so sánh, mạng xã hội
-  'Điện thoại tắt thông báo để bần tăng tập trung. Nhưng vẫn mở mỗi năm phút để xem có thông báo nào không.',
-  'Lướt mạng để thư giãn. Hai tiếng sau, mắt mỏi hơn, đầu nặng hơn, nhưng tay vẫn tự động vuốt tiếp.',
-  'Trên mạng, ai cũng đang ở một nơi rất đẹp. Bần tăng đang ở nhà, ăn mì, và xem họ ở nơi rất đẹp đó.',
-  'Bỏ qua được cuộc gọi nhỡ, không bỏ qua được chấm đỏ. Cuộc gọi là chuyện thiên hạ, chấm đỏ là của bần tăng.',
-  'Thí chủ so mình với người khác như so phim với đoạn giới thiệu. Ngắn hơn, đẹp hơn, không phải trả tiền điện.',
-  'Bần tăng vuốt màn hình vài ngàn lần mỗi ngày. Cũng là vận động, nhưng ngón tay khỏe lên còn lưng thì không.',
-  'Hàng xóm đăng ảnh biển. Bần tăng đăng ảnh nằm trên ghế, chụp góc rộng, ai cũng hỏi bần tăng nghỉ ở đâu.',
-  'Nhóm họ hàng một trăm hai mươi tin chưa đọc. Đọc hết, học được bốn cách chữa lưng, ba cách toàn “nghe nói”.',
-  'Mỗi thông báo đều quan trọng. Bần tăng để tất cả lại, đợi lúc rảnh, mà lúc rảnh thì không bao giờ đến.',
-  // Chặng 5 — Hỏa Diệm Sơn · Hạn chót, sếp, áp lực
-  'Hạn chót không tự đến. Nó được hẹn từ tuần trước, còn bần tăng thì ghi vào lịch rồi quên mở lịch.',
-  'Sếp bảo cứ thoải mái chia sẻ. Bần tăng chia sẻ xong, sếp chia sẻ lại một tiếng, bần tăng hết thoải mái.',
-  'Bần tăng không sợ áp lực. Bần tăng chỉ sợ áp lực đến đúng lúc bần tăng vừa mở một bộ phim.',
-  'Họp lúc bốn giờ năm mươi lăm, chốt trước năm giờ. Ai cũng hiểu là quản lý thời gian, chỉ đồng hồ không hiểu.',
-  'Sếp hỏi bần tăng làm gì, trả lời thật mất mười phút. An toàn nhất là hỏi lại sếp cần gì, rồi làm y câu đó.',
-  'Hai loại hạn chót: loại bần tăng biết từ đầu, loại sếp nhắc phút cuối. Cả hai trễ, chỉ khác ai biết trước.',
-  'Một ngày tám tiếng, bần tăng mở hộp thư bốn mươi lần. Mỗi tiếng nghỉ năm lần, đúng chuẩn chăm sóc sức khỏe.',
-  'Có ba cách nộp việc: đúng hạn, sớm hơn hạn, và sau hạn kèm câu chuyện đủ hay để hạn chót phải xin lỗi.',
-  'Sếp bảo bần tăng phải nhìn xa hơn. Bần tăng nhìn xa đến mức thấy cuộc họp này vẫn chưa kết thúc.',
-  // Chặng 6 — Ba Tiêu Động · Đồ đa năng, mua thêm cho gọn
-  'Mua nồi chiên không dầu để ăn lành hơn. Trước chiên bằng chảo, giờ chiên bằng nồi, còn lượng dầu giữ nguyên.',
-  'Thí chủ mua hộp để nhà gọn hơn. Hộp về, cần thêm kệ đựng các cái hộp. Kệ về, cần thêm một góc tường trống.',
-  'Nhà nhỏ, nên mua máy hút bụi cầm tay cho gọn. Nhà nhỏ hơn sau khi có thêm máy, cục sạc và ba cái đầu hút.',
-  'Món đồ nào cũng có chế độ tự động. Chỉ cần một người ngồi canh xem nó tự động đúng chưa, người đó là bần tăng.',
-  'Bần tăng mua kệ để mọi thứ có chỗ của nó. Giờ mọi thứ đều có chỗ, chỉ có bần tăng là không nhớ chỗ nào.',
-  'Lắp xong cái máy, dư ba con ốc. Máy vẫn chạy, nên bần tăng cất ba con ốc vào ngăn kéo, coi như bảo hiểm.',
-  'Mỗi món tiện lợi giúp bần tăng làm việc nhanh gấp đôi. Thời gian tiết kiệm, dành để tìm món tiện lợi khác.',
-  'Mua kẹp mười hai chức năng. Kẹp giấy, túi, dây sạc; chức năng thứ mười hai là làm bần tăng thấy gọn gàng.',
-  'Thí chủ bảo đồ đa năng phải bền. Bần tăng mua bản đẹp hơn, giá gấp đôi, cất trong hộp cho khỏi xước.',
-  // Chặng 7 — Bạch Cốt Động · Thành công giả, làm màu
-  'Mất hai tiếng chụp ảnh thành công, cả buổi chiều chọn góc. Công việc không thành công, nhưng bức ảnh thì có.',
-  'Trên mạng, ai cũng bắt đầu từ con số không. Bần tăng cũng thế, chỉ khác là vẫn đang ở đó.',
-  'Sách chưa mở đăng kèm chú thích rất sâu sắc. Hai ngàn lượt xem, không ai hỏi đọc đến đâu, chỉ hỏi mua ở đâu.',
-  'Thành công thật không cần ai chứng kiến. Bần tăng tin vậy, nhưng vẫn đăng, để phòng trường hợp.',
-  'Hồ sơ ghi cần người có đam mê. Bần tăng có đam mê nghỉ trưa, và bần tăng sẵn sàng theo đuổi nó đến cùng.',
-  'Ra quán đẹp để làm việc. Ngồi ba tiếng, chụp bốn mươi tấm, viết hai dòng, một dòng là chú thích ảnh.',
-  'Đổi điện thoại để ảnh đẹp hơn. Ảnh đẹp hơn thật, đến mức bần tăng không nhận ra mình trong đó.',
-  'Đám cưới sân khấu, pháo hoa, mười tám món. Bần tăng đến muộn, ăn một bát, về đăng ảnh như thể có mặt từ đầu.',
-  'Người làm thật thì ít nói. Người làm màu phát sóng trực tiếp. Bần tăng ngồi giữa, vừa ít nói vừa không làm.',
-  // Chặng 8 — Tiểu Lôi Âm · Thầy bán khóa học, làm giàu
-  'Thầy bảo kiếm mười tỷ nhờ bán khóa học. Bần tăng chưa bán được khóa nào, nhưng học cách thầy kiếm mười tỷ.',
-  'Thời gian là tài sản lớn nhất, thầy bảo. Mất bốn mươi tiếng học quản lý thời gian, vừa tiêu hết tài sản.',
-  'Nghèo là do tư duy, thầy bảo thế. Bần tăng đổi tư duy bằng cách mua khóa học, giờ nghèo nhưng có tư duy mới.',
-  'Học phí cao để lọc người thật sự nghiêm túc. Bần tăng nghiêm túc nhưng chưa đủ tiền, nên vẫn ở ngoài bộ lọc.',
-  'Khóa học giúp ngàn người đổi đời. Bần tăng chưa đổi đời, nhưng đổi ảnh đại diện sang ảnh chung với thầy.',
-  'Bí quyết làm giàu nằm ở chỗ không nói hết bí quyết. Bần tăng hiểu rồi, nên bần tăng cũng không nói tiếp.',
-  'Tư duy triệu phú quan trọng hơn tiền, thầy bảo vậy. Bần tăng có tư duy đó, và đang chờ nó tự đổi ra tiền.',
-  'Ra khỏi vùng an toàn, thầy bảo vậy. Bần tăng mở ví ra, vùng an toàn của bần tăng tự rời đi trước.',
-  'Bần tăng đăng ký khóa học làm giàu. Học xong, nghèo hơn nhưng tự tin hơn, tự tin đó giúp đăng ký khóa tiếp.',
-  // Chặng 9 — Linh Sơn · Sức khỏe, tuổi tác, chính mình
-  'Sức khỏe là thứ bần tăng coi trọng nhất. Coi trọng đến mức thức hai giờ sáng để tìm hiểu cách ngủ đủ giấc.',
-  'Ai cũng biết ngồi lâu có hại. Bần tăng biết đến mức mỗi tiếng đứng dậy đi một vòng, rồi ngồi xuống chỗ cũ.',
-  'Gói tập mười hai tháng là cách tự cam kết. Đến tháng thứ ba vẫn chưa đi, nhưng đã cam kết với phòng tập.',
-  'Phòng tập mở năm giờ sáng, đóng mười giờ đêm. Bần tăng chỉ rảnh khoảng giữa, khi phòng tập nghỉ trưa.',
-  'Càng lớn, bần tăng càng hiểu mình. Biết rõ mình thích gì, ghét gì, và sẽ trì hoãn việc gì đến phút cuối.',
-  'Cơ thể yêu cầu bần tăng ngủ đủ tám tiếng, miễn phí. Bần tăng trả lại bằng bốn tiếng, và cơ thể ghi nợ.',
-  'Bần tăng leo bốn tầng cầu thang, thấy tim đập nhanh, nên ngồi nghỉ và uống một ly trà sữa cho lại sức.',
-  'Bác sĩ bảo bần tăng giảm cân. Bần tăng bảo để mai. Bác sĩ ghi vào sổ, và hẹn tái khám đúng ngày mai.',
-  'Bần tăng không quan tâm tuổi tác. Nhưng đầu gối thì quan tâm, và nó lên tiếng mỗi khi leo cầu thang.',
+  // Chặng 1 — Thạch Hầu Xuất Thế · Ma mới công sở: thử việc, làm quen, nhóm chat công ty
+  'Thử việc lương 85%, nhưng sếp dặn nhiệt huyết phải 100%. Phần 15% còn lại chắc là học phí.',
+  'Ngày đầu đi làm, được giới thiệu với mười bảy người. Về nhà chỉ nhớ đúng một người: chị đặt cơm trưa.',
+  'Đi làm sớm nhất phòng để ghi điểm. Ghi điểm xong được giao luôn chìa khóa mở cửa. Thua đời 1:0.',
+  'Vào nhóm chat công ty, chưa kịp chào đã có tin nhắn: “Em mới hả? Tiện em làm giúp chị cái này.”',
+  'Câu thần chú của người mới: “Dạ em mới vào nên chưa rõ ạ.” Hạn dùng hai tháng, như mã giảm giá.',
+  'Hỏi phòng mình ai ăn trưa chung, cả phòng đáp “+1 máy”. Thế là bần tăng thành người đi gọi cơm.',
+  'Mô tả công việc có năm đầu việc. Dòng cuối “và các việc khác theo phân công” mới là việc chính.',
+  'Sếp bảo công ty mình là một gia đình. Đến kỳ xét lương mới hiểu: người nhà thì ai tính toán với nhau.',
+  'Hết thử việc, ký hợp đồng chính thức. Từ nay không còn là người mới, nên lỗi gì cũng là lỗi cũ.',
+  // Chặng 2 — Ngũ Hành Sơn · Để mai tính, động lực thoái hóa, sáng thứ Hai
+  'Việc hôm nay chớ để ngày mai. Để ngày kia, vì ngày mai còn bận làm việc của hôm qua.',
+  'Động lực thoái hóa không phải lười. Đó là cơ thể đang bật chế độ tiết kiệm pin từ sáng thứ Hai.',
+  'Sáng thứ Hai chỉ ước được tua về tối Chủ nhật, lúc mình vẫn còn tin là mai sẽ dậy sớm.',
+  'Bần tăng không trì hoãn. Bần tăng chỉ đợi đúng lúc, mà đúng lúc thì hay đến sau hạn nộp.',
+  'Hứa thay đổi bản thân từ thứ Hai. Đã qua hai trăm cái thứ Hai, kế hoạch vẫn còn mới tinh.',
+  '“Năm phút nữa thôi” là đơn vị thời gian dài nhất vũ trụ, chỉ sau “để chị check rồi báo em nha”.',
+  'Định dọn phòng, nhưng phải xem người ta dọn thế nào trước. Bốn tiếng sau, phòng người ta sạch bong.',
+  'Khó quá thì để mai. Mai khó quá thì để thứ Hai. Thứ Hai khó quá thì đổi tên thành kế hoạch năm sau.',
+  'Báo thức reo bảy lần, bần tăng tắt bảy lần. Lần nào cũng thật lòng hứa đây là lần cuối.',
+  // Chặng 3 — Cao Trang · Ra mắt, xem mắt, bao giờ cưới
+  'Mẹ bảo không cần giàu, chỉ cần hiền. Ra mắt xong mẹ hỏi thêm: hiền vậy chứ nhà có mấy căn?',
+  'Họ hàng hỏi bao giờ cưới. Bần tăng đáp: khi nào cô chú hết hỏi. Cả nhà cười, rồi hỏi tiếp.',
+  'Bà mai khen “thằng bé hiền lắm, không rượu chè”. Gặp rồi mới biết, nó cũng không nói câu nào.',
+  'Ra mắt nhà người yêu, xung phong rửa bát cho có điểm. Từ đó mỗi lần qua chơi, bát đều đợi sẵn.',
+  '“Kén vừa thôi con.” Bần tăng không kén, chỉ cần người ta cũng thích mình, mà phần đó khó nhất.',
+  'Đám cưới bạn thân, bần tăng ngồi bàn “các bạn chưa vợ”. Bàn này ăn nhanh nhất, về cũng sớm nhất.',
+  'Hai mươi tuổi bị hỏi có bồ chưa. Ba mươi tuổi bị hỏi có ai chưa. Bốn mươi tuổi thì được tha.',
+  'Tiền mừng cưới là khoản cho vay không lãi. Người vay quên luôn là bần tăng chưa cưới.',
+  'Đi ăn cưới, bác bàn bên hỏi bao giờ tới lượt. Bần tăng gật đầu: tới lượt cháu gắp tôm rồi ạ.',
+  // Chặng 4 — Lưu Sa Hà · Nhóm chat, đã xem không trả lời, mạng xã hội
+  'Nhóm chat gia đình có hai loại tin: bài thuốc nam và ảnh hoa sen chào buổi sáng. Không thả tim là bất hiếu.',
+  'Seen không rep không phải vô tâm. Bần tăng đang soạn câu trả lời trong đầu, ba ngày rồi chưa xong.',
+  'Nhắn “ok” là bình thường. “Oke” là vui. “Ừ” là có chuyện. Một dấu chấm thì gọi điện xin lỗi ngay.',
+  'Lướt mạng năm phút cho đỡ mệt. Hai tiếng sau vẫn mệt, thêm mỏi cổ, và biết làm bánh dù không có lò.',
+  'Đăng ảnh ba tiếng chưa ai thả tim. Bần tăng xóa đi, coi như bài đó chưa từng tồn tại.',
+  'Bạn kể đi du lịch tiết kiệm lắm. Ảnh check-in toàn khách sạn năm sao. Dữ liệu không khớp server gốc.',
+  'Nhóm lớp im lặng ba năm, bỗng sôi nổi trở lại khi có người gửi thiệp cưới, kèm số tài khoản.',
+  'Máy báo dùng màn hình chín tiếng mỗi ngày. Bần tăng không tin, nên lướt thêm để kiểm tra.',
+  'Nhận tin nhắn thì vui. Nhận cuộc gọi bất ngờ thì giật mình như bị gọi tên lên bảng.',
+  // Chặng 5 — Hỏa Diệm Sơn · Deadline, sếp, họp, OT
+  'Deadline không đáng sợ. Đáng sợ là câu “Em ơi, cái này gấp nhé” gửi lúc năm giờ chiều thứ Sáu.',
+  'Họp để bàn cách họp ít đi. Họp hai tiếng, chốt lại: tuần sau họp tiếp.',
+  'Trả lương thì ít mà suốt ngày đòi OT. Bần tăng không than, chỉ lặng lẽ OT thêm cái mặt buồn.',
+  'Sếp nói cứ góp ý thoải mái. Bần tăng góp ý thật. Từ đó họp hành ai cũng thoải mái, trừ bần tăng.',
+  'Việc có ba trạng thái: chưa làm, đang làm, và “em đang làm rồi ạ”, nghĩa là vẫn chưa làm.',
+  '“Đại đại đi, gửi luôn” là câu nói lúc bốn giờ năm chín. Sáng hôm sau file tên là “final sửa lần ba”.',
+  'Deadline dí thì não chạy nhanh gấp đôi. Nên bần tăng đợi deadline dí rồi mới làm, gọi là tối ưu.',
+  'Tin nhắn “Em rảnh không?” của sếp chưa bao giờ hỏi chuyện rảnh. Rảnh hay không thì cũng có việc.',
+  'Quên gửi file, sáng ra cả phòng nhìn. Bần tăng đứng dậy: “Kính thưa hội đồng xét xử…”',
+  // Chặng 6 — Ba Tiêu Động · Tết, họ hàng hỏi han, con nhà người ta
+  'Con nhà người ta du học, mua nhà, cưới vợ. Bần tăng cũng có thành tích: năm nay không ốm lần nào.',
+  'Tết về quê, câu một là lương bao nhiêu. Câu hai là sao ít vậy. Câu ba là ăn thêm miếng thịt đi con.',
+  'Bần tăng đang trong quá trình tích lũy tài sản. Tích đến mùng Một thì thành phong bao lì xì.',
+  'Dì hỏi dạo này làm gì. Kể dài thì dì không hiểu, kể ngắn thì dì lo. Bần tăng đáp: dạ làm người lớn.',
+  'Lì xì cháu năm trăm, mẹ cháu lì xì lại hai trăm. Cả họ khen nhà mình có qua có lại.',
+  'Năm nào bác cũng dặn “sang năm cố lên”. Bần tăng cố cả năm, sang năm bác dặn lại y chang.',
+  'Tết là dịp cả họ ngồi so: bàn trên so xe, bàn giữa so con, bàn dưới so ai bị hỏi nhiều hơn.',
+  'Kiêng quét nhà ba ngày Tết để giữ lộc. Lộc chưa thấy đâu, rác thì giữ được rất nhiều.',
+  'Về quê được khen “dạo này trông phúc hậu”. Lên phố, cái cân nói rõ hơn: phúc hậu thêm bốn ký.',
+  // Chặng 7 — Bạch Cốt Động · Giao tiếp giả trân, xã giao, sống ảo
+  '“Bữa nào cà phê nha” là lời tạm biệt lịch sự nhất. Cái bữa nào đó chưa bao giờ có ngày.',
+  'Gặp người quen trong thang máy, hai bên cùng giả vờ xem điện thoại. Hiểu nhau không cần nói.',
+  '“Để em check lại rồi báo anh” nghĩa là đừng chờ. “Em sẽ cân nhắc” nghĩa là đã cân xong: không.',
+  'Kể chuyện cười giữa bàn tiệc, không ai cười. Bần tăng quyết định hướng nội hết phần đời còn lại.',
+  'Tưởng thân rồi nên đùa. Người ta đáp “thân chưa mà giỡn”. Từ đó bần tăng chỉ đùa với cái gương.',
+  'Ảnh đăng mạng: góc đẹp, ánh sáng đẹp, ly cà phê đẹp. Ngoài khung hình là bãi xe và nắng ba tám độ.',
+  'Bị hỏi “dạo này ổn không?”, bần tăng đáp “ổn”. Cả hai đều biết đó là đáp án mẫu, không phải sự thật.',
+  'Đi ăn chung, ai cũng giành trả tiền rất to. Đến lúc tính tiền thật, ai cũng đang bận nghe điện thoại.',
+  'Ngoài miệng bảo “sao cũng được”. Trong lòng đã có đáp án, ai đoán sai thì chịu trận cả tối.',
+  // Chặng 8 — Tiểu Lôi Âm · Thầy chữa lành, khóa học làm giàu, tư duy triệu đô
+  'Đi chữa lành ba ngày. Về mở sao kê, vết thương mới còn to hơn vết thương cũ.',
+  'Thầy bảo nghèo là do tư duy. Bần tăng đóng tiền đổi tư duy. Giờ vẫn nghèo, nhưng nghèo có chứng chỉ.',
+  'Khóa học “Dậy lúc năm giờ để thành công” bắt đầu lúc tám giờ tối. Buổi đầu bần tăng ngủ quên.',
+  'Thầy dạy cách kiếm tiền thụ động. Làm theo xong, tiền rất thụ động: nằm im trong túi thầy.',
+  'Mỗi sáng nói với gương “mình xứng đáng được giàu”. Gương không cãi, nhưng tài khoản chưa nghe thấy.',
+  'Sách dạy buông bỏ để thanh thản. Bần tăng buông bỏ luôn việc đọc nốt cuốn sách. Thanh thản thật.',
+  'Thầy bảo đầu tư vào bản thân là khoản lời nhất. Bần tăng đầu tư ba khóa học. Người lời nhất là thầy.',
+  'Người ta chữa lành bằng núi rừng. Bần tăng chữa lành bằng cách tắt thông báo nhóm công ty.',
+  '“Bạn không cần cố nữa, bạn đủ tốt rồi.” Đọc xong, bần tăng nghỉ cố luôn. Sếp không đồng ý.',
+  // Chặng 9 — Linh Sơn · Tuổi băm, sức khỏe, nghĩ nhiều, làm người lớn
+  'Hồi nhỏ mong lớn để được tự do. Lớn rồi mới biết tự do là tự đóng tiền điện, tiền nước, tiền nhà.',
+  'Ba mươi tuổi, đau lưng không cần lý do. Chỉ cần trở mình, hoặc nghĩ đến chuyện trở mình.',
+  'Hai giờ sáng là giờ não họp tổng kết: câu nói hớ năm lớp bảy, tin nhắn gửi nhầm năm ngoái.',
+  'Mua máy chạy bộ để khỏe. Giờ máy khỏe nhất nhà, ngày nào cũng gánh một chồng quần áo.',
+  'Hên lắm mới xui được vậy: quên áo mưa đúng hôm mưa to, mang áo mưa đúng hôm nắng gắt.',
+  'Bị chen hàng vẫn cười, bị giao việc vẫn dạ. Ai cũng bảo thiếu cái áo cà sa là thành Phật.',
+  'Uống nước ấm, ngủ sớm, bớt nghĩ. Ba lời khuyên ai cũng thuộc, nhất là lúc hai giờ sáng.',
+  'Qua tám mươi mốt kiếp nạn mới biết: kiếp nạn thứ tám mươi hai là sáng thứ Hai tuần sau.',
+  'Đời không cần thắng mỗi ngày. Hôm nào thua đời 1:0 thì về ăn bát mì, mai đá tiếp hiệp hai.',
 ] as const;
 
 export const DICTATION_GAME_NGOS: readonly DictationGameNgo[] = NGO_TEXTS.map(
@@ -204,63 +221,141 @@ export const DICTATION_GAME_CHAPTER_SCRIPTURES: readonly DictationGameChapterScr
     {
       id: 'chapter-1',
       chapter: 1,
-      title: 'Kinh Ngày Đầu Đi Làm',
-      text: 'Ngày đầu tiên, bần tăng được yêu cầu giới thiệu một điểm mạnh và một điểm yếu. Bần tăng nói điểm mạnh là chịu khó, điểm yếu là chịu khó quá nên việc gì cũng nhận. Sếp gật gù, rồi giao cho bần tăng ba việc ngoài mô tả công việc.',
+      title: 'Kinh Thử Việc',
+      text: [
+        'Ngày đầu đi làm, bần tăng mặc sơ mi trắng là phẳng, đến sớm hơn giờ hẹn bốn mươi phút. Bác bảo vệ nhìn từ đầu đến chân rồi hỏi: “Đi phỏng vấn hả con? Chín giờ nhân sự mới lên.” Bần tăng gật đầu, ngồi chờ ở sảnh như chờ khám bệnh.',
+        'Chín rưỡi, chị nhân sự dẫn bần tăng đi một vòng, giới thiệu với mười bảy người. Anh Bát ngồi gần cửa sổ, miệng đang nhai bánh mì, vẫy tay: “Chào em, có gì cứ hỏi anh.” Anh Tĩnh ngồi góc trong, đeo tai nghe, gật đầu đúng một cái rồi không ngẩng lên thêm lần nào.',
+        'Mười giờ, bần tăng được thêm vào nhóm chat công ty. Chưa kịp gửi câu “Em chào cả nhà ạ” kèm sticker cúi chào, đã có ba tin nhắn riêng: “Em mới hả? Tiện in giúp chị bộ hồ sơ.” “Em ơi, đặt cơm trưa cho phòng mình nhé.” “Em biết sửa máy in không?” Bần tăng không biết sửa máy in. Đến chiều thì biết.',
+        'Cuối ngày, sếp gọi vào phòng hỏi cảm nhận. Bần tăng thật thà: “Dạ mọi người dễ thương, việc cũng nhẹ ạ.” Sếp cười rất hiền: “Tốt quá. Vậy từ mai em nhận thêm phần của bạn vừa nghỉ nhé.” Lúc đó bần tăng mới hiểu vì sao trên bàn mình có sẵn một chậu cây đang héo.',
+        'Hai tháng thử việc trôi qua: lương tám mươi lăm phần trăm, nhiệt huyết một trăm hai mươi phần trăm. Ngày ký hợp đồng, anh Bát vỗ vai: “Chúc mừng, từ nay hết được nói ‘em mới vào’ rồi nha.” Bần tăng đọc lại mô tả công việc. Năm đầu việc vẫn còn đó, chỉ có dòng “và các việc khác theo phân công” là đã dài hơn cả năm dòng trên cộng lại.',
+      ].join('\n\n'),
+      moral:
+        'Người mới không cần biết hết mọi việc. Chỉ cần nhớ: đừng bao giờ nói “việc nhẹ” trước mặt sếp.',
     },
     {
       id: 'chapter-2',
       chapter: 2,
       title: 'Kinh Để Mai',
-      text: 'Thí chủ hỏi bần tăng bao giờ bắt đầu. Bần tăng trả lời: để mai. Câu trả lời đó bần tăng đã chuẩn bị từ năm ngoái, và đến giờ vẫn đúng hạn.',
+      text: [
+        'Tối Chủ nhật, bần tăng ngồi viết kế hoạch đổi đời: sáu giờ dậy chạy bộ, bảy giờ đọc sách, tám giờ đi làm với tinh thần như vừa sạc đầy pin. Bần tăng chụp tờ kế hoạch đăng lên mạng, kèm dòng “Phiên bản mới bắt đầu từ thứ Hai”. Mười hai người thả tim. Bần tăng thấy mình đã tiến bộ được một nửa.',
+        'Sáu giờ sáng thứ Hai, báo thức reo. Bần tăng tắt. Sáu giờ năm phút, nó reo tiếp, bần tăng tắt tiếp, lần này kèm một lời hứa rất thật lòng. Bảy giờ hai mươi, bần tăng bật dậy như bị gọi tên, đánh răng bằng một tay, tay kia đi tìm vớ. Chạy bộ được dời sang mai vì “hôm nay trời hơi lạnh”. Hôm đó trời ba mươi hai độ.',
+        'Vừa tới công ty, sếp nhắn: “Báo cáo quý em làm tới đâu rồi?” Bần tăng mở file “baocao_final”, ngày tạo là tháng trước, bên trong có đúng một dòng tiêu đề và một dòng “Ý chính:”. Bần tăng trả lời: “Dạ em đang làm rồi ạ.” Về mặt kỹ thuật thì không sai, vì file vẫn đang mở.',
+        'Ba giờ chiều, động lực thoái hóa đến đúng giờ như xe buýt. Bần tăng cho mình nghỉ năm phút. Năm phút đó gồm một video dạy cách chống trì hoãn, một video người ta dọn căn nhà mười năm chưa dọn, và một video nấu phở ở nơi không có điện. Lúc ngẩng lên, cả phòng đã về, chỉ còn anh Tĩnh đang tắt đèn.',
+        'Tối thứ Hai, bần tăng lại ngồi viết kế hoạch đổi đời, lần này bắt đầu từ thứ Hai tuần sau, vì tuần này lỡ rồi. Đếm thử thì đây là tờ thứ bốn mươi bảy. Tờ nào cũng đẹp, chữ nào cũng đầy quyết tâm. Thứ duy nhất chưa bao giờ bắt đầu, chính là cái thứ Hai.',
+      ].join('\n\n'),
+      moral:
+        'Ngày mai là chỗ đẹp nhất để cất việc. Tiếc là sáng nào nó cũng đổi tên thành hôm nay.',
     },
     {
       id: 'chapter-3',
       chapter: 3,
-      title: 'Kinh Ham Vui',
-      text: 'Thí chủ mua đồ vì “biết đâu sau này cần”. Bần tăng có cả một tủ như vậy. Ngày cần thật, bần tăng mở tủ, thấy món mình cần đã hết bảo hành từ lâu.',
+      title: 'Kinh Bao Giờ Cưới',
+      text: [
+        'Mẹ gọi lúc mười giờ tối, giọng nhẹ như gió thoảng: “Ăn cơm chưa con? Cuối tuần về nhà nhé, có cô bạn của mẹ ghé chơi, dẫn theo con gái.” Bần tăng hiểu ngay. Ở nhà bần tăng, “ghé chơi” nghĩa là xem mắt, còn “dẫn theo con gái” nghĩa là mẹ đã coi ngày sẵn rồi.',
+        'Chủ nhật, bần tăng mặc chiếc áo mẹ ủi từ tối hôm trước. Cô gái ngồi đối diện, cười lịch sự. Hai bà mẹ ngồi hai bên như trọng tài, thay nhau hỏi: “Con làm ở đâu? Lương ổn không? Nhà mấy anh chị em?” Hai người trẻ gần như không phải nói gì, vì các mẹ đã trả lời giúp hết, có câu còn trả lời hơi quá.',
+        'Lúc hai mẹ xuống bếp, cô gái nhìn bần tăng, thở dài rất khẽ: “Anh cũng bị dẫn đi hả?” Bần tăng gật đầu. Cô nói tiếp: “Em có người yêu rồi, mà mẹ em chưa biết.” Bần tăng đáp: “Anh thì chưa có, mà mẹ anh biết rõ.” Hai người bật cười, như vừa gặp đồng đội trong một trận đấu không ai muốn chơi.',
+        'Tối đó mẹ hỏi: “Sao, được không con?” Bần tăng nói người ta dễ thương nhưng chắc không hợp. Mẹ im một lúc, rồi nói câu ai cũng từng nghe: “Kén vừa thôi con, ba mươi rồi chứ ít gì.” Bần tăng muốn giải thích rằng chuyện thích nhau đâu có xếp lịch được như họp phòng, nhưng mẹ đã chuyển sang kể con bé nhà bác Tư cưới năm ngoái, giờ sắp sinh đứa thứ hai.',
+        'Tháng sau, bần tăng nhận được thiệp cưới. Cô dâu chính là cô gái hôm xem mắt, chú rể là người yêu mà mẹ cô “chưa biết”. Bần tăng đi ăn cưới, ngồi bàn các bạn chưa vợ. Một bác bàn bên nghiêng qua hỏi: “Bao giờ tới lượt cháu?” Bần tăng lễ phép gắp con tôm to nhất: “Dạ, tới lượt cháu rồi đây ạ.”',
+      ].join('\n\n'),
+      moral: 'Duyên chưa tới thì đừng ép. Tôm tới thì gắp liền.',
     },
     {
       id: 'chapter-4',
       chapter: 4,
-      title: 'Kinh Chuông Báo',
-      text: 'Chuông reo, thí chủ tưởng có người cần mình. Bần tăng mở ra, thấy nhóm họ hàng đang chuyển tiếp một bài thuốc nam, và hỏi bần tăng đã uống chưa.',
+      title: 'Kinh Đã Xem',
+      text: [
+        'Nhóm chat gia đình của bần tăng có ba mươi hai thành viên, bốn thế hệ và một luật bất thành văn: sáng nào cũng phải có ảnh hoa sen kèm dòng “Chúc cả nhà ngày mới an lành”. Người gửi là bác Hai, lúc năm giờ sáng. Ai thả tim trước tám giờ là con cháu hiếu thảo. Ai không thả sẽ được nhắc tên ở đám giỗ.',
+        'Hôm đó bác gửi một bài dài: “Uống nước chanh muối mỗi sáng chữa mười bảy bệnh, bác sĩ không muốn bạn biết.” Bần tăng định góp ý nhẹ nhàng. Soạn ba dòng, đọc lại thấy giống dạy đời, xóa. Soạn lại, vẫn thấy giống, lại xóa. Cuối cùng bần tăng thả một trái tim, tắt máy, cảm giác vừa né được một trận chiến cấp gia tộc.',
+        'Cùng lúc đó, nhóm chat công ty báo bốn mươi tin mới. Kéo lên đầu, tin thứ ba là sếp hỏi: “Ai làm báo cáo tuần?” Sau đó là ba mươi bảy tin “+1 máy” cho một chuyện hoàn toàn khác: đặt trà sữa. Bần tăng quyết định không trả lời, để tạo cảm giác mình đang rất bận.',
+        'Tối, người yêu nhắn: “Anh ăn gì chưa?” Bần tăng đang dở tay nấu mì nên chưa rep. Mười phút sau có thêm: “Ok.” Rồi thêm một tin chỉ có một dấu chấm. Bần tăng đã sống đủ lâu để hiểu: “ok” là bình thường, “oke” là vui, “ừ” là có chuyện, còn một dấu chấm thì phải gọi điện ngay, mì để sau.',
+        'Nửa đêm, điện thoại báo thời gian dùng màn hình trung bình chín tiếng mỗi ngày. Bần tăng thấy vô lý, mình đâu có rảnh vậy. Để kiểm tra, bần tăng lướt thêm một chút, đến hai giờ sáng thì kết luận: chắc máy đếm sai. Sáng hôm sau bác Hai gửi hoa sen. Bần tăng thả tim lúc năm giờ một phút, lần đầu tiên trong đời là người đầu tiên.',
+      ].join('\n\n'),
+      moral:
+        'Đọc hết thì mệt, trả lời hết còn mệt hơn. Thả một trái tim là cách tu hành nhẹ nhàng nhất.',
     },
     {
       id: 'chapter-5',
       chapter: 5,
-      title: 'Kinh Hạn Chót',
-      text: 'Hạn chót là thứ duy nhất đến đúng giờ trong ngày của bần tăng. Nó đến lúc chín giờ sáng; bần tăng đến lúc chín giờ mười lăm, tay vẫn cầm ly cà phê.',
+      title: 'Kinh Deadline',
+      text: [
+        'Bốn giờ năm mươi chiều thứ Sáu, bần tăng đã tắt màn hình phụ, cất sạc, đeo balo lên một vai. Đúng lúc đó điện thoại rung. Tin nhắn của sếp chỉ có ba chữ: “Em rảnh không?” Ở công sở, đây không phải câu hỏi. Đây là thông báo, chỉ là được viết dưới dạng câu hỏi cho lịch sự.',
+        '“Khách đổi ý, cần sửa lại bản trình bày. Không gấp đâu em, sáng thứ Hai có là được.” Bần tăng thở phào. Ba phút sau: “À tốt nhất tối Chủ nhật gửi anh xem trước nhé.” Thêm một tin nữa: “Nếu được thì tối nay gửi anh bản nháp.” Bần tăng nhận ra “không gấp” đổi giá còn nhanh hơn giá vàng.',
+        'Bảy giờ tối, phòng chỉ còn bần tăng, anh Tĩnh và tiếng máy lạnh. Anh Bát đã kịp về từ năm giờ kém năm, để lại tin nhắn: “Cố lên em, anh tin em.” Anh Tĩnh không nói gì, chỉ lặng lẽ đẩy sang một gói mì. Bần tăng hiểu, đó là cách người trầm tính nói “chúng ta chung một kiếp nạn”.',
+        'Mười giờ đêm, bản trình bày xong, đặt tên “final”. Sửa thêm chút, thành “final_2”. Sếp góp ý, thành “final_sua”. Khách góp ý tiếp, thành “final_sua_lan3_CHOT”. Nửa đêm, file được gửi đi với tên “final_that_su_lan_cuoi_em_xin”. Deadline dí đúng là làm não chạy nhanh hơn, chủ yếu là chạy vào khâu đặt tên file.',
+        'Sáng thứ Hai, bần tăng đến sớm, mắt thâm như vừa đi qua Hỏa Diệm Sơn. Sếp nhìn màn hình một lúc rồi nói: “Khách quyết định dùng lại bản đầu tiên em ạ.” Bần tăng gật đầu, bình thản như người vừa ngộ ra chân lý. Trả lương thì ít mà suốt ngày đòi OT, bần tăng không than. Bần tăng chỉ lặng lẽ đổi tên file đầu tiên thành “final”.',
+      ].join('\n\n'),
+      moral:
+        'Không có bản cuối cùng. Chỉ có bản mà mọi người đã quá mệt để sửa tiếp.',
     },
     {
       id: 'chapter-6',
       chapter: 6,
-      title: 'Kinh Đồ Đa Năng',
-      text: 'Thí chủ mua một món đồ đa năng để đỡ phải mua nhiều món. Về nhà, món đó cần thêm ba phụ kiện, một ổ cắm và một người biết dùng. Người biết dùng thì đang đi công tác.',
+      title: 'Kinh Họ Hàng',
+      text: [
+        'Hai mươi tám Tết, bần tăng về quê với một balo quần áo, một túi quà và ba câu trả lời đã luyện sẵn trên xe. Câu một: “Dạ lương cũng đủ sống ạ.” Câu hai: “Dạ cháu đang tìm hiểu ạ.” Câu ba: “Dạ sang năm cháu cố ạ.” Bần tăng tin với ba câu này, mình sẽ đi qua mùa Tết mà không mất giọt máu nào.',
+        'Mùng Một, nhà nội đông như hội chợ. Dì Ba ngồi ngay cửa như một trạm thu phí. Chưa kịp chúc Tết, dì đã hỏi: “Lương tháng giờ được bao nhiêu rồi?” Bần tăng dùng câu một. Dì gật gù: “Đủ sống là bao nhiêu? Thằng Tuấn con bác Năm mới mua xe đó.” Bần tăng nhận ra bộ câu trả lời của mình chỉ thiết kế cho người hỏi một lần, không phải cho dì Ba.',
+        'Mâm cỗ dọn ra. Bàn trên so xe, so nhà. Bàn giữa so con học trường nào. Bàn của đám anh chị em họ thì so xem ai bị hỏi nhiều hơn. Chị họ bị hỏi bao giờ cưới mười một lần, thắng tuyệt đối. Đứa em mới đi làm bị hỏi lương bảy lần. Bần tăng về nhì, nhờ có thêm câu đặc biệt: “Sao dạo này đen thế?”',
+        'Tới màn lì xì, bần tăng lì xì đứa cháu năm trăm nghìn. Mẹ đứa cháu lì xì lại hai trăm, kèm câu: “Lấy hên thôi con.” Cả họ khen nhà mình có qua có lại. Bần tăng mở ví, thấy cả năm tích lũy tài sản đã kết thúc trước giờ ăn trưa mùng Một. Thua đời 1:0, nhưng vẫn phải cười cho đẹp ảnh.',
+        'Chiều mùng Bốn, bần tăng chào cả nhà lên phố. Dì Ba tiễn ra tận cổng, dúi vào tay một đòn bánh tét và hũ dưa hành: “Lên đó ăn uống đàng hoàng, đừng thức khuya.” Rồi dì nói nhỏ: “Năm sau nhớ dẫn ai về cho dì coi mặt nha.” Trên xe, bần tăng ăn một khoanh bánh tét, chợt hiểu: dì hỏi nhiều vậy, có khi chỉ vì cả năm dì được gặp mình đúng mấy ngày.',
+      ].join('\n\n'),
+      moral:
+        'Câu hỏi của họ hàng giống bánh tét Tết: hơi khó nuốt, nhưng gói bên trong toàn là thương.',
     },
     {
       id: 'chapter-7',
       chapter: 7,
-      title: 'Kinh Làm Màu',
-      text: 'Thí chủ đăng ảnh cà phê và cuốn sách chưa mở, gọi đó là bình yên. Hai ngàn người thả tim cũng gọi đó là bình yên. Chỉ có bồi bàn gọi đó là bàn số bảy, chưa trả tiền.',
+      title: 'Kinh Giả Trân',
+      text: [
+        'Thứ Bảy, bần tăng đi đám cưới bạn cấp ba. Vừa bước vào sảnh, một người lao tới ôm chầm: “Trời ơi lâu quá không gặp! Dạo này sao rồi? Nhớ ghê luôn á!” Bần tăng ôm lại, cười tươi, nói “nhớ lắm luôn”, trong đầu thì đang lục hết danh bạ từ mẫu giáo đến đại học mà vẫn không ra tên.',
+        'Người đó hỏi tiếp: “Còn làm chỗ cũ không?” Bần tăng đáp: “Cũng cũng.” Câu này rất an toàn, vì đúng với cả người đang làm lẫn người đã nghỉ, và không ai dám hỏi thêm. Hai bên nói chuyện thêm mười phút, toàn những câu như “nhìn khác quá ha”, “vẫn vậy mà”, “bữa nào cà phê nha”. Không ai gọi tên ai.',
+        'Vào bàn, chị đồng nghiệp cũ khen áo bần tăng đẹp, hỏi mua ở đâu. Bần tăng chưa kịp mở miệng, chị đã quay sang khen áo người bên cạnh, hỏi đúng câu đó. Bần tăng ngộ ra, câu “mua ở đâu vậy” không cần trả lời, giống câu “khỏe không” trong thang máy. Nó chỉ có nghĩa là: tôi có thấy bạn.',
+        'Tới lúc chụp ảnh với cô dâu chú rể, ai cũng thành nhiếp ảnh gia. “Nghiêng mặt qua trái chút.” “Đứng chỗ có đèn kìa.” “Chụp lại đi, tui nhắm mắt.” Bảy tấm sau, ảnh được đăng lên với dòng “Hạnh phúc của bạn là hạnh phúc của tụi mình”. Trong ảnh ai cũng rạng rỡ. Ngoài ảnh, ba người đang nhắn riêng cho nhau: “Ủa ông đứng giữa là ai vậy?”',
+        'Lúc về, người lạ ban đầu lại vẫy tay: “Bữa nào cà phê nha, nhắn tui đó!” Bần tăng gật đầu: “Chắc chắn luôn!” Cả hai đều biết bữa đó sẽ không bao giờ có ngày. Về đến nhà, bần tăng lục danh bạ thêm lần nữa, vẫn không ra tên. Còn người kia, chắc cũng đang lục danh bạ y như vậy.',
+      ].join('\n\n'),
+      moral:
+        'Giả trân một chút cho nhau dễ chịu thì gọi là xã giao. Giả trân cả đời thì gọi là mệt.',
     },
     {
       id: 'chapter-8',
       chapter: 8,
-      title: 'Kinh Thầy Bán Khóa Học',
-      text: 'Thầy bảo bí quyết làm giàu là dám nghĩ lớn. Bần tăng nghĩ lớn đến mức mua gói học phí cao nhất. Thầy giàu trước, bần tăng học được bài học đầu tiên.',
+      title: 'Kinh Chữa Lành',
+      text: [
+        'Sau quý làm việc căng nhất năm, bần tăng quyết định đi chữa lành. Bần tăng xem hai trăm video “một mình đi Đà Lạt”, lưu bốn mươi quán cà phê view đồi thông, mua thêm chiếc áo len màu be cho hợp ánh sáng. Trước khi đi, bần tăng đăng: “Tạm biệt ồn ào, mình đi tìm lại chính mình.” Năm mươi người thả tim, ba người hỏi đi với ai.',
+        'Tới nơi, quán cà phê đồi thông đông như chợ Tết. Muốn có tấm ảnh “một mình giữa thiên nhiên”, bần tăng xếp hàng hai mươi phút, đứng đúng vạch sơn dưới sàn, được nhân viên chụp giúp ba tấm rồi mời người kế tiếp. Bần tăng nhìn đồi thông, đồi thông nhìn hai chục người tạo dáng y hệt nhau. Không ai tìm lại được chính mình, nhưng ai cũng có ảnh.',
+        'Tối đó có buổi “thiền chữa lành năng lượng”. Thầy nói giọng rất trầm: “Con không nghèo. Con chỉ đang chặn dòng tiền bằng tư duy thiếu thốn.” Cả phòng gật gù. Cuối buổi, thầy giới thiệu khóa nâng cao “Mở khóa dòng tiền”, giá ưu đãi chỉ trong hôm nay. Bần tăng nhận ra có một dòng tiền đang được mở khóa thật, chỉ là nó chảy về phía thầy.',
+        'Ngày thứ ba trời mưa. Bần tăng không đi đâu cả, nằm trong phòng, tắt thông báo nhóm công ty, ngủ một giấc tròn mười tiếng không mơ thấy sếp. Chiều xuống chợ ăn bát bánh căn nóng, ngồi nghe bà bán hàng kể con gái bà làm trong Sài Gòn, Tết này không về. Bần tăng thấy nhẹ người lạ kỳ, mà không cần ai hướng dẫn hít vào thở ra.',
+        'Về đến nhà, bần tăng mở sao kê. Vé xe, phòng, cà phê, áo len, cộng thêm khóa học suýt đăng ký, đủ để ăn mì thêm vài tháng. Bần tăng ngộ ra: thứ chữa lành mình là giấc ngủ dài, bát bánh căn và cái điện thoại tắt thông báo. Ba thứ đó ở nhà cũng có, chỉ là trước giờ bần tăng chưa bao giờ cho phép mình dùng.',
+      ].join('\n\n'),
+      moral:
+        'Không cần đi thật xa để chữa lành. Tắt thông báo, ngủ sớm: miễn phí, không cần check-in.',
     },
     {
       id: 'chapter-9',
       chapter: 9,
-      title: 'Kinh Về Đích',
-      text: 'Đi hết tám mươi mốt kiếp nạn, bần tăng vẫn chưa thành Phật. Bần tăng chỉ học được một điều: đau lưng thì đổi tư thế, hết việc thì đi ngủ. Chừng đó đủ để gọi là về đích.',
+      title: 'Kinh Làm Người Lớn',
+      text: [
+        'Sáng sinh nhật ba mươi, bần tăng trở mình và nghe một tiếng “rắc” từ lưng. Không ngã, không khiêng vác gì, chỉ là trở mình. Bần tăng nằm im, cảm nhận rõ cơ thể đang gửi thông báo: “Chúc mừng bạn đã mở khóa cấp độ mới. Từ nay đau lưng không cần lý do.”',
+        'Hồi nhỏ, bần tăng mong lớn thật nhanh để được tự do: tự đi chơi, tự thức khuya, tự ăn kem không ai cấm. Giờ lớn rồi, tự do thật: tự đóng tiền nhà, tự đóng tiền điện, tự đi khám răng, tự gọi thợ sửa máy giặt. Kem thì vẫn được ăn, nhưng ăn xong phải tự lo vụ đau họng.',
+        'Đêm đó, đúng hai giờ sáng, não tự mở cuộc họp tổng kết. Nội dung gồm: câu nói hớ năm lớp bảy, tin nhắn gửi nhầm năm ngoái, việc ngày mai chưa làm, và câu hỏi lớn “mình đang làm gì với đời mình”. Bần tăng cố ngủ, não bảo cuộc họp chưa kết thúc. Trong tấm gương tối, Lục Nhĩ Mi Hầu của riêng bần tăng cũng đang ngồi nghĩ y hệt, chỉ là nghĩ nhanh hơn.',
+        'Sáng hôm sau, mẹ gọi chúc mừng sinh nhật. Bần tăng than đau lưng, mất ngủ, ba mươi tuổi mà chưa có gì trong tay. Mẹ cười: “Ba mươi mà tưởng già hả? Hồi mẹ ba mươi, con mới biết bò, nhà còn chưa có tủ lạnh.” Rồi mẹ dặn: uống nước ấm, ngủ sớm, bớt nghĩ. Ba lời khuyên ai cũng thuộc, nhưng nghe giọng mẹ nói thì tự nhiên thấy làm được.',
+        'Tối đó bần tăng không lướt mạng. Bần tăng pha ly nước ấm, nhắn cho anh Bát và anh Tĩnh: “Cuối tuần đi ăn lẩu không?” Anh Bát trả lời sau ba giây: “+1 máy.” Anh Tĩnh, sau nửa tiếng, gửi đúng một chữ: “Đi.” Bần tăng tắt đèn, ngủ lúc mười một giờ, lần đầu tiên trong năm. Làm người lớn, hóa ra không phải là có hết mọi thứ, mà là biết thế nào là đủ để ngủ ngon.',
+      ].join('\n\n'),
+      moral:
+        'Lớn rồi thì đau lưng là chuyện bình thường. Ngủ ngon mới là thành tựu.',
     },
   ];
 
 export const DICTATION_GAME_FINAL_SCRIPTURE: DictationGameFinalScripture = {
   id: 'final',
   title: 'Chân Kinh Tổng Kết',
-  text: 'Chân kinh không đưa bần tăng tới Tây Trúc. Nó chỉ đưa bần tăng về đúng chỗ cũ, nhưng lần này bần tăng biết mình để chìa khóa ở đâu.',
+  text: [
+    'Đi hết tám mươi mốt kiếp nạn, bần tăng cùng ba đồ đệ, à nhầm, ba đồng nghiệp, đến được Linh Sơn. Không có mây ngũ sắc, không có nhạc trời. Chỉ có một quầy tiếp nhận, một máy bốc số và tấm bảng “Vui lòng chờ đến lượt”. Bần tăng thấy quen lắm, y như đi làm giấy tờ ở phường.',
+    'Tới lượt, bần tăng nhận một chồng kinh bọc vải vàng, dày như hồ sơ quyết toán cuối năm. Ra tới cổng, không nhịn được, bần tăng mở trang đầu. Trang trắng. Trang thứ hai cũng trắng. Lật hết cả chồng, không có lấy một chữ. Anh Bát hoảng hốt: “Chắc chắn có ai đó đang hại mình!” Anh Tĩnh thì bình tĩnh: “Giống file báo cáo của tụi mình lúc bốn giờ năm mươi chín.”',
+    'Bần tăng định quay vào khiếu nại, nhưng đứng ở cổng một lúc thì chợt hiểu. Ngày đầu thử việc, bốn mươi bảy tờ kế hoạch thứ Hai, buổi xem mắt, nhóm chat hoa sen, file “final” lần thứ ba, mâm cỗ Tết, đám cưới toàn người lạ, chuyến đi chữa lành, tiếng “rắc” ở lưng. Kinh đã được viết hết rồi, chỉ là không viết trên giấy, mà viết trên từng kiếp nạn đã đi qua.',
+    'Bần tăng gói chồng kinh trắng lại, mang về. Sáng thứ Hai, bần tăng vẫn đi làm, vẫn nhận tin “em rảnh không”, vẫn bị dì Ba nhắn hỏi có bồ chưa. Đời không khác đi chút nào. Chỉ có bần tăng khác: cười sớm hơn một chút, nổi nóng chậm hơn một chút, và biết rằng kiếp nạn thứ tám mươi hai sẽ tới, y như sáng thứ Hai sẽ tới.',
+  ].join('\n\n'),
+  moral:
+    'Chân kinh không có chữ, vì chữ đã nằm hết trên đường đi. Đời thì vẫn vậy, chỉ là mình bớt quạu hơn.',
 };
 
 export const DICTATION_GAME_CONTENT: DictationGameContent = {
@@ -281,6 +376,14 @@ export function dictationGameNgoForTribulation(
     return null;
   }
   return DICTATION_GAME_NGOS[tribulation - 1] ?? null;
+}
+
+/** Split a page's story into its trimmed, non-empty paragraphs. */
+export function dictationGameScriptureParagraphs(text: string): string[] {
+  return text
+    .split(/\n\s*\n/)
+    .map((paragraph) => paragraph.trim())
+    .filter((paragraph) => paragraph.length > 0);
 }
 
 /** Resolve a stored scripture id into a renderable page. */
@@ -417,14 +520,9 @@ export function validateDictationGameContent(
         `chapter-${chapterNumber} title must be at most ${DICTATION_GAME_SCRIPTURE_TITLE_MAX_LENGTH} characters`,
       );
     }
-    if (scripture.text.trim().length === 0) {
-      issues.push(`chapter-${chapterNumber} has no text`);
-    }
-    if (scripture.text.length > DICTATION_GAME_SCRIPTURE_TEXT_MAX_LENGTH) {
-      issues.push(
-        `chapter-${chapterNumber} must be at most ${DICTATION_GAME_SCRIPTURE_TEXT_MAX_LENGTH} characters`,
-      );
-    }
+    issues.push(
+      ...validateScriptureStory(`chapter-${chapterNumber}`, scripture),
+    );
   });
 
   if (content.final.id !== 'final') {
@@ -433,23 +531,18 @@ export function validateDictationGameContent(
   if (content.final.title.trim().length === 0) {
     issues.push('final page has no title');
   }
-  if (content.final.text.trim().length === 0) {
-    issues.push('final page has no text');
-  }
-  if (content.final.text.length > DICTATION_GAME_SCRIPTURE_TEXT_MAX_LENGTH) {
-    issues.push(
-      `final page must be at most ${DICTATION_GAME_SCRIPTURE_TEXT_MAX_LENGTH} characters`,
-    );
-  }
+  issues.push(...validateScriptureStory('final page', content.final));
 
   const blob = [
     ...content.ngos.map((ngo) => ngo.text),
     ...content.scriptures.flatMap((scripture) => [
       scripture.title,
       scripture.text,
+      scripture.moral,
     ]),
     content.final.title,
     content.final.text,
+    content.final.moral,
   ]
     .join('\n')
     .toLowerCase();
@@ -459,5 +552,48 @@ export function validateDictationGameContent(
     }
   }
 
+  return issues;
+}
+
+/** Story shape shared by chapter and final pages: length, paragraphs, moral. */
+function validateScriptureStory(
+  label: string,
+  page: { text: string; moral: string },
+): string[] {
+  const issues: string[] = [];
+  if (page.text.trim().length === 0) {
+    issues.push(`${label} has no text`);
+    return issues;
+  }
+  if (page.text.trim() !== page.text) {
+    issues.push(`${label} text must be trimmed`);
+  }
+  if (page.text.length < DICTATION_GAME_SCRIPTURE_TEXT_MIN_LENGTH) {
+    issues.push(
+      `${label} must be at least ${DICTATION_GAME_SCRIPTURE_TEXT_MIN_LENGTH} characters`,
+    );
+  }
+  if (page.text.length > DICTATION_GAME_SCRIPTURE_TEXT_MAX_LENGTH) {
+    issues.push(
+      `${label} must be at most ${DICTATION_GAME_SCRIPTURE_TEXT_MAX_LENGTH} characters`,
+    );
+  }
+  const paragraphs = dictationGameScriptureParagraphs(page.text).length;
+  if (
+    paragraphs < DICTATION_GAME_SCRIPTURE_MIN_PARAGRAPHS ||
+    paragraphs > DICTATION_GAME_SCRIPTURE_MAX_PARAGRAPHS
+  ) {
+    issues.push(
+      `${label} must have ${DICTATION_GAME_SCRIPTURE_MIN_PARAGRAPHS}–${DICTATION_GAME_SCRIPTURE_MAX_PARAGRAPHS} paragraphs, got ${paragraphs}`,
+    );
+  }
+  if (page.moral.trim().length === 0) {
+    issues.push(`${label} has no moral`);
+  }
+  if (page.moral.length > DICTATION_GAME_SCRIPTURE_MORAL_MAX_LENGTH) {
+    issues.push(
+      `${label} moral must be at most ${DICTATION_GAME_SCRIPTURE_MORAL_MAX_LENGTH} characters`,
+    );
+  }
   return issues;
 }

@@ -47,6 +47,7 @@ import {
   type DictationGameLibraryReaderPage,
 } from '../library';
 import { dictationGameSharePageCard } from '../share';
+import { ScriptureStory } from './ScriptureStory';
 
 type ScriptureReaderProps = {
   narrow: boolean;
@@ -183,9 +184,7 @@ export function ScriptureReader({
           ref={paperRef}
           tabIndex={-1}
         >
-          <p className="text-sm leading-relaxed font-bold whitespace-pre-line">
-            {page.page.text}
-          </p>
+          <ScriptureStory moral={page.page.moral} text={page.page.text} />
         </div>
 
         {finalStatus !== null ? (

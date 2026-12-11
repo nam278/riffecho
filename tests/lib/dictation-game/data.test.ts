@@ -18,15 +18,15 @@ import {
 } from '@/lib/dictation-game';
 
 const EXPECTED_CHAPTERS = [
-  ['Thạch Hầu Xuất Thế', 'Ngày đầu đi làm, bắt đầu từ con số không'],
-  ['Ngũ Hành Sơn', 'Bẫy "để mai", vùng an toàn'],
-  ['Cao Trang', 'Ham vui, tiêu trước trả sau'],
-  ['Lưu Sa Hà', 'Chuông báo, so sánh, mạng xã hội'],
-  ['Hỏa Diệm Sơn', 'Hạn chót, sếp, áp lực'],
-  ['Ba Tiêu Động', 'Đồ đa năng, mua thêm cho gọn'],
-  ['Bạch Cốt Động', 'Thành công giả, làm màu'],
-  ['Tiểu Lôi Âm', 'Thầy bán khóa học, làm giàu'],
-  ['Linh Sơn', 'Sức khỏe, tuổi tác, chính mình'],
+  ['Thạch Hầu Xuất Thế', 'Ma mới công sở: thử việc, làm quen, nhóm chat công ty'],
+  ['Ngũ Hành Sơn', 'Để mai tính, động lực thoái hóa, sáng thứ Hai'],
+  ['Cao Trang', 'Ra mắt, xem mắt, bao giờ cưới'],
+  ['Lưu Sa Hà', 'Nhóm chat, đã xem không trả lời, mạng xã hội'],
+  ['Hỏa Diệm Sơn', 'Deadline, sếp, họp hành, tăng ca'],
+  ['Ba Tiêu Động', 'Tết, họ hàng hỏi han, con nhà người ta'],
+  ['Bạch Cốt Động', 'Giao tiếp giả trân, xã giao, sống ảo'],
+  ['Tiểu Lôi Âm', 'Thầy chữa lành, khóa học làm giàu'],
+  ['Linh Sơn', 'Tuổi băm, sức khỏe, nghĩ nhiều, làm người lớn'],
 ];
 
 const EXPECTED_BOSSES = [
@@ -80,7 +80,7 @@ describe('dictation game journey data', () => {
     expect(DICTATION_GAME_MINIONS.length).toBeLessThanOrEqual(3);
   });
 
-  it('keeps the spec chapter names and everyday/office themes', () => {
+  it('keeps the spec chapter names and everyday themes', () => {
     expect(
       DICTATION_GAME_CHAPTERS.map((chapter) => [chapter.name, chapter.theme]),
     ).toEqual(EXPECTED_CHAPTERS);

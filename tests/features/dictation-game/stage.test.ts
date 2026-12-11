@@ -53,8 +53,8 @@ const BOSS = {
   id: 'boss-hon-the-ma-vuong',
   chapter: 1,
   name: 'Hỗn Thế Ma Vương',
-  title: 'Ma Vương Ngày Đầu Đi Làm',
-  taunt: 'Ngày đầu đi làm mà đòi làm khỉ đá? Nộp hồ sơ trước đã.',
+  title: 'Ma Vương Thử Việc',
+  taunt: 'Thử việc lương 85%, nhiệt huyết phải 100%. Còn thắc mắc gì không em?',
 };
 
 describe('dictation game stage beat', () => {

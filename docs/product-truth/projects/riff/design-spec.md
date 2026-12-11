@@ -728,7 +728,7 @@ riff/
 │   ├── ai/{btw.ts,components,hooks} # /btw parser+prompt, BtwDialog, useBtwChat · useAiSettings, useAiConfig, useAiProviderPreference, useBtwPreference, useSpeakingSettings
 │   ├── drill/{components,hooks,drill-check.ts} # GuidedDrillCard, LiveTranscriptPanel, LoopBar, ManualAbPanel · drill-check gate + shared diff · drill-playback-policy, useDrill, useDrillPlayback, useLiveTranscript, useRecorder + hooks/recorder/
 │   ├── dictation/{components,hooks} # DictationCard, DictationSummary, DictationEmptyState · useDictation
-│   ├── dictation-game/{components,hooks} # DictationGameHud/Stage, JourneyDrawer, ScriptureLibrary/Reader/Dialog, PrestigeCard · useDictationGame, banners/stage/share/preference/library hooks
+│   ├── dictation-game/{components,hooks} # DictationGameHud/Stage, JourneyDrawer, ScriptureLibrary/Reader/Dialog/Story, PrestigeCard · useDictationGame, banners/stage/share/preference/library hooks
 │   ├── dictation-game/{art,copy,journey,library,rules,share,share-canvas,stage,story}.ts # pure view models, art registry, local 1080×1350 canvas PNG (+ battle-stage/journey-drawer/scripture-dialog CSS)
 │   ├── lookup/{components,hooks} # LookupCard, LookupStack, PanelLookupInput, PageLookupOverlay · useTextLookup, useLookupPreference
 │   ├── page-subtitle/{components,hooks} # PageSubtitleBar, PageSubtitlePreview, PageSubtitleSettings · usePageSubtitlePreference, usePageSubtitleStylePreference; page-subtitle-settings-view.ts (thuần)
@@ -1228,26 +1228,26 @@ Không thêm permission hay host permission (vẫn `storage` + `sidePanel` + b�
 
 **Hành trình và nhịp boss.** Một hành trình có **81 kiếp nạn**. Mỗi câu đã được tính tăng đúng một kiếp nạn; `tribulation` là số đã hoàn thành (0–81), `chapter = floor((tribulation - 1) / 9) + 1`. Các kiếp nạn **9, 18, 27, 36, 45, 54, 63, 72, 81** là boss chặng; các kiếp nạn còn lại gặp minion luân phiên (3 tiểu yêu). Ở 81 hành trình dừng (check thêm vẫn cộng XP/streak nhưng `tribulation` giữ 81 và không có battle mới) cho tới khi **Thỉnh Kinh**. Hành trình và profile là **toàn cục**, không theo video; đổi video/đóng panel chỉ unmount hook.
 
-| # | Chặng | Boss | Companion sau chặng | Chủ đề |
+| # | Chặng | Boss | Companion sau chặng | Chủ đề · trang kinh |
 |---|---|---|---|---|
-| 1 | Thạch Hầu Xuất Thế | Hỗn Thế Ma Vương | Đường Tăng (từ đầu) | Ngày đầu đi làm, bắt đầu từ con số không |
-| 2 | Ngũ Hành Sơn | Hắc Phong Quái | Bạch Long Mã | Bẫy “để mai”, vùng an toàn |
-| 3 | Cao Trang | Trư Bát Giới | Trư Bát Giới | Ham vui, tiêu trước trả sau |
-| 4 | Lưu Sa Hà | Sa Tăng | Sa Tăng | Chuông báo, so sánh, mạng xã hội |
-| 5 | Hỏa Diệm Sơn | Ngưu Ma Vương | — | Hạn chót, sếp, áp lực |
-| 6 | Ba Tiêu Động | Thiết Phiến Công Chúa | — | Đồ đa năng, mua thêm cho gọn |
-| 7 | Bạch Cốt Động | Bạch Cốt Tinh | — | Thành công giả, làm màu |
-| 8 | Tiểu Lôi Âm | Hoàng Mi Quái | — | Thầy bán khóa học, làm giàu |
-| 9 | Linh Sơn | Lục Nhĩ Mi Hầu | — | Sức khỏe, tuổi tác, chính mình |
+| 1 | Thạch Hầu Xuất Thế | Hỗn Thế Ma Vương | Đường Tăng (từ đầu) | Ma mới công sở: thử việc, làm quen, nhóm chat công ty · *Kinh Thử Việc* |
+| 2 | Ngũ Hành Sơn | Hắc Phong Quái | Bạch Long Mã | Để mai tính, động lực thoái hóa, sáng thứ Hai · *Kinh Để Mai* |
+| 3 | Cao Trang | Trư Bát Giới | Trư Bát Giới | Ra mắt, xem mắt, bao giờ cưới · *Kinh Bao Giờ Cưới* |
+| 4 | Lưu Sa Hà | Sa Tăng | Sa Tăng | Nhóm chat, đã xem không trả lời, mạng xã hội · *Kinh Đã Xem* |
+| 5 | Hỏa Diệm Sơn | Ngưu Ma Vương | — | Deadline, sếp, họp hành, tăng ca · *Kinh Deadline* |
+| 6 | Ba Tiêu Động | Thiết Phiến Công Chúa | — | Tết, họ hàng hỏi han, con nhà người ta · *Kinh Họ Hàng* |
+| 7 | Bạch Cốt Động | Bạch Cốt Tinh | — | Giao tiếp giả trân, xã giao, sống ảo · *Kinh Giả Trân* |
+| 8 | Tiểu Lôi Âm | Hoàng Mi Quái | — | Thầy chữa lành, khóa học làm giàu · *Kinh Chữa Lành* |
+| 9 | Linh Sơn | Lục Nhĩ Mi Hầu | — | Tuổi băm, sức khỏe, nghĩ nhiều, làm người lớn · *Kinh Làm Người Lớn* |
 
 Bốn companion cosmetic (không đổi XP/HP/damage/cách chấm): **Đường Tăng** có từ đầu, **Bạch Long Mã** gia nhập ngay khi hạ boss chặng 2 (kiếp nạn 18), **Trư Bát Giới** sau chặng 3 (kiếp nạn 27), **Sa Tăng** sau chặng 4 (kiếp nạn 36). Trư Bát Giới và Sa Tăng từng xuất hiện làm boss chặng trước khi đi cùng — “đánh xong mới được đi cùng”. Thứ tự chặng/boss là game remix, không phải biên niên sử; đừng “sửa” thành kể lại nguyên tác.
 
 **XP, cấp, chuỗi và trận đấu.** Giữ curve đã thiết kế cho nhánh v1.31 (đã bỏ): cấp `N` cần `100 + (N - 1) * 50` XP để lên `N + 1`, cap **99**. Gain có thể lên nhiều cấp; XP dương bị bỏ khi đã ở 99; loss chỉ rớt tối đa **một** cấp và clamp XP về 0, cấp 1 là sàn. XP câu = `correct * 10 + near * 4 - missing * 10 - wrong * 10 - extras * 5`; **perfect** (mọi từ đúng, không near/missing/wrong/extras) cộng thêm **50**; hạ boss cộng **100**. Boss còn sống **counterattack**: delta dương thành âm, delta âm gấp đôi; minion không counterattack. Accuracy = `correct / total`; **streak** tăng khi accuracy >= **0.8**, ngược lại reset 0; `bestStreak` giữ max. Lượt đánh do battle adapter quyết định: accuracy **> 50%** player đánh, **< 50%** foe đánh, **đúng 50%** hòa. HP foe = `total * 8`; damage = `correct * 10 + near * 4`; boss gục khi `damage >= HP`. Adapter Tây Du Ký là mặc định; adapter khác (ghost/PvP sau này) chỉ thay foe/lượt, không fork engine/HUD.
 
-**Ngộ, trang chân kinh và trang tổng kết.** Hai tầng thưởng:
+**Ngộ, trang chân kinh và trang tổng kết.** Giọng nội dung: hài, châm biếm triết lý sống đời thường — công sở, họ hàng, giao tiếp, làm người lớn — bằng tiếng Việt tự nhiên, quen tai; được mượn thẳng câu cửa miệng/slang đang trend trên mạng (“+1 máy”, “thua đời 1:0”, “deadline dí”, “giả trân”, “chữa lành”, “hên lắm mới xui được vậy”…), kể cả từ mượn tiếng Anh đã thành văn nói (deadline, OT). Không IP có bản quyền, không người thật/thương hiệu, không chế giễu Phật giáo; mỗi trang là một câu đùa có cái kết ấm, không dạy đời. Hai tầng thưởng:
 
 - **Ngộ** — mỗi kiếp nạn đã tính mở đúng dòng `ngo-1`…`ngo-81` của kiếp nạn đó (kể cả khi boss sống, vì người học đã trải qua kiếp nạn) và thêm id vào `journey.ngos` nếu chưa có. Nội dung deterministic theo index, 9 dòng/chặng, mỗi dòng **≤110 ký tự** (`DICTATION_GAME_NGO_MAX_LENGTH`, content test chặn dòng dài) và giọng đời thường, không modal; HUD hiện dòng thưởng + dòng ngộ mới ngay dưới (dòng ngộ tối đa **2 dòng**, viền trái màu primary để nổi bật, `aria-live`, re-check/line cũ thì không lặp), và drawer Hành trình giữ nhật ký **Ngộ gần đây** (tối đa 4 dòng mới nhất) để xem lại.
-- **Trang chân kinh** — chỉ mở khi **hạ boss chặng**: `chapter-1`…`chapter-9` vào `journey.scriptures`. Boss sống thì không có trang. Trang tự lưu trước khi dialog mở; đóng dialog bằng nút/Escape/click ngoài không mất thưởng.
+- **Trang chân kinh** — chỉ mở khi **hạ boss chặng**: `chapter-1`…`chapter-9` vào `journey.scriptures`. Boss sống thì không có trang. Mỗi trang (kể cả `final`) là **một truyện ngắn**: 4–6 đoạn cách nhau bằng dòng trống, 700–2.400 ký tự, người kể “bần tăng” với dàn nhân vật lặp lại (anh Bát ham vui, anh Tĩnh trầm tính, sếp, mẹ, dì Ba), kết bằng một dòng **Tâm pháp** (`moral`, ≤140 ký tự) hiện trong khung riêng dưới truyện; `validateDictationGameContent` chặn truyện sai khuôn. Trang `final` gọi lại “kinh không chữ”: chữ đã nằm trên 81 kiếp nạn. Trang tự lưu trước khi dialog mở; đóng dialog bằng nút/Escape/click ngoài không mất thưởng.
 - **Trang tổng kết** `final` — mở ở kiếp nạn 81 **bất kể** còn thiếu trang nào: nếu đủ 9 trang chặng là bản **đầy đủ**, nếu thiếu là bản **còn thiếu N trang** kèm danh sách chặng thiếu. Check lại/prestige không mở lại trang đã có; thứ tự mở đầu tiên được giữ.
 
 **Tàng Kinh Các.** Là **một trang riêng**, không chỉ tab phụ trong drawer. Mở từ ba nơi: icon sách trên HUD, nút trong **Hành trình**, và dòng **Tàng Kinh Các** trong **Cài đặt → Thiết lập chung** (dòng chỉ hiện khi profile đã có ít nhất một trang/ngộ). Hai tab:
@@ -1261,7 +1261,7 @@ Reader chỉ duyệt các trang **đã mở** theo thứ tự chặng 1…9 rồ
 
 **Thỉnh Kinh và Xoá hành trình.** **Thỉnh Kinh** chỉ khả dụng khi `tribulation >= 81`: đưa `tribulation` về 0, `runs + 1`, giữ nguyên level/XP/streak/bestStreak/totalSentences/totalPerfect/`scriptures`/`ngos`; counted set của **game hook** trong phiên panel **vẫn giữ**, nên câu đã tính không trả thưởng lại trong ván mới. Card Thỉnh Kinh xuất hiện ở cả drawer lẫn dialog trang tổng kết. **Xoá hành trình** thay toàn bộ profile bằng default, xoá counted set + pending buffer của game hook; **không** đụng phiên Nghe chép, draft, kết quả, video progress, translation hay lookup. Vì game hook là chủ sở hữu dedupe duy nhất, check lại sau reset thật sự trả thưởng lại.
 
-**Share PNG local.** Từ reader hoặc một dòng ngộ đã mở, nút **Chia sẻ** render **1080×1350** (dọc) trên canvas local rồi tải PNG (`toBlob` → object URL → `<a download>` → revoke). Card gồm stamp chặng/kiếp nạn, tiêu đề, nội dung, dòng đầy đủ/thiếu của trang tổng kết, và brand **RiffEcho · Nghe chép**; palette lấy token skin hiện tại với fallback ấm. Không URL, không tên video/kênh, không dữ liệu cá nhân, không server/permission; dòng ngộ chưa mở không thể thành card/vào canvas. Đây là ảnh tĩnh nên reduced motion không có gì để tắt.
+**Share PNG local.** Từ reader hoặc một dòng ngộ đã mở, nút **Chia sẻ** render **1080×1350** (dọc) trên canvas local rồi tải PNG (`toBlob` → object URL → `<a download>` → revoke). Card gồm stamp chặng/kiếp nạn, tiêu đề, nội dung (trang kinh dùng dòng **Tâm pháp** vì cả truyện không vừa khung; ngộ dùng nguyên dòng), dòng đầy đủ/thiếu của trang tổng kết, và brand **RiffEcho · Nghe chép**; palette lấy token skin hiện tại với fallback ấm. Không URL, không tên video/kênh, không dữ liệu cá nhân, không server/permission; dòng ngộ chưa mở không thể thành card/vào canvas. Đây là ảnh tĩnh nên reduced motion không có gì để tắt.
 
 **Lưu trữ và Cài đặt.** Profile là **một** key `game:dictation` toàn cục (shape ở §9), validate zod strict ở biên storage; record hỏng bị drop và lần đọc sau trả `null` (shape orb v1.31 chưa từng ship cũng bị loại, không migrate). `Settings.dictationGame` mặc định **bật**, có trong tab **Thiết lập chung** dùng chung panel/popup: tắt thì ẩn HUD, dừng load/ghi profile nhưng **không xoá** dữ liệu; dòng Tàng Kinh Các read-only vẫn mở được. Không có game state per-video, không thêm field vào `Progress`/`VideoRecord`, không đụng draft/kết quả Nghe chép.
 

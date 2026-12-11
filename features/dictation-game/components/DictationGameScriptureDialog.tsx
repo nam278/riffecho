@@ -38,6 +38,7 @@ import {
 } from '../copy';
 import type { DictationGamePrestigeView } from '../journey';
 import { PrestigeCard } from './PrestigeCard';
+import { ScriptureStory } from './ScriptureStory';
 
 type DictationGameScriptureDialogProps = {
   /** Page just unlocked by the engine; null keeps the dialog closed. */
@@ -104,9 +105,7 @@ export function DictationGameScriptureDialog({
             </div>
 
             <div className="mx-3 my-3 rounded-md border-2 border-dashed border-foreground/30 bg-background/60 px-3 py-3">
-              <p className="text-sm leading-relaxed font-bold whitespace-pre-line">
-                {page.text}
-              </p>
+              <ScriptureStory moral={page.moral} text={page.text} />
             </div>
 
             {finalStatus !== null && prestige?.eligible ? (
