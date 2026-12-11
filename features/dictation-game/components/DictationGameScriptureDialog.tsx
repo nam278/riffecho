@@ -8,9 +8,12 @@
  * and focus return. The page is already persisted before the dialog opens, so
  * closing it — by button, Escape or clicking outside — never loses the reward.
  * Sharing lives in the Tàng Kinh Các reader (#125), not this auto-open dialog.
+ * The final page puts its status/Thỉnh Kinh card above the long story so the
+ * 81 call to action is visible without scrolling.
  */
 
 import { BookOpenText } from 'lucide-react';
+import { useRef } from 'react';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -38,6 +41,7 @@ import {
 } from '../copy';
 import type { DictationGamePrestigeView } from '../journey';
 import { PrestigeCard } from './PrestigeCard';
+import { ScriptureStory } from './ScriptureStory';
 
 type DictationGameScriptureDialogProps = {
   /** Page just unlocked by the engine; null keeps the dialog closed. */
@@ -66,6 +70,9 @@ export function DictationGameScriptureDialog({
     scriptureId === null ? null : dictationGameScripturePage(scriptureId);
   const finalStatus =
     page?.kind === 'final' ? dictationGameFinalStatus(scriptures) : null;
+  // A story is taller than the dialog: focus its top so the dialog opens at
+  // the title instead of scrolling down to the first button.
+  const paperRef = useRef<HTMLDivElement | null>(null);
 
   return (
     <Dialog
@@ -79,6 +86,7 @@ export function DictationGameScriptureDialog({
       <DialogContent
         className="riff-scripture max-h-[85dvh] gap-0 overflow-y-auto border-2 border-foreground bg-card p-0 shadow-[6px_6px_0_var(--foreground)]"
         data-testid="dictation-game-scripture-dialog"
+        initialFocus={paperRef}
       >
         {page !== null ? (
           <>
@@ -103,18 +111,12 @@ export function DictationGameScriptureDialog({
               </DialogHeader>
             </div>
 
-            <div className="mx-3 my-3 rounded-md border-2 border-dashed border-foreground/30 bg-background/60 px-3 py-3">
-              <p className="text-sm leading-relaxed font-bold whitespace-pre-line">
-                {page.text}
-              </p>
-            </div>
-
             {finalStatus !== null && prestige?.eligible ? (
-              <div className="mx-3 mb-3">
+              <div className="mx-3 mt-3">
                 <PrestigeCard onPrestige={onPrestige} prestige={prestige} />
               </div>
             ) : finalStatus !== null ? (
-              <div className="mx-3 mb-3 rounded-md border-2 border-foreground/30 bg-secondary/40 px-3 py-2">
+              <div className="mx-3 mt-3 rounded-md border-2 border-foreground/30 bg-secondary/40 px-3 py-2">
                 <p className="text-[9px] font-black tracking-widest text-muted-foreground uppercase">
                   Tàng Kinh Các · {finalStatus.openedChapters}/9 trang chặng
                 </p>
@@ -129,6 +131,14 @@ export function DictationGameScriptureDialog({
                 </p>
               </div>
             ) : null}
+
+            <div
+              className="mx-3 my-3 rounded-md border-2 border-dashed border-foreground/30 bg-background/60 px-3 py-3 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+              ref={paperRef}
+              tabIndex={-1}
+            >
+              <ScriptureStory moral={page.moral} text={page.text} />
+            </div>
 
             <div className="flex items-center justify-between gap-2 border-t-2 border-foreground/10 bg-muted/40 px-4 py-2">
               <p className="flex min-w-0 items-center gap-1 text-[10px] font-bold text-muted-foreground">

@@ -94,6 +94,8 @@ export function dictationGameScriptureSaveNote(
 }
 
 export const DICTATION_GAME_SCRIPTURE_CLOSE_LABEL = 'Đóng';
+/** Label above the one-line moral that closes every scripture story. */
+export const DICTATION_GAME_SCRIPTURE_MORAL_LABEL = 'Tâm pháp';
 
 /** Chapter stamp for the scripture dialog: "Chặng 1 · Thạch Hầu Xuất Thế". */
 export function dictationGameScriptureStamp(

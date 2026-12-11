@@ -6,7 +6,8 @@
  * image will contain; `share-canvas.ts` owns the drawing and download.
  *
  * Nothing here is personal data: the card carries a stamp, a title, the
- * scripture/ngộ text and the fixed local brand footer. No URL, no account,
+ * scripture tâm pháp (the full story does not fit the card) or the ngộ line
+ * and the fixed local brand footer. No URL, no account,
  * no video name.
  */
 
@@ -67,7 +68,7 @@ export function dictationGameSharePageCard(
       filename: 'riffecho-tong-ket.png',
       stamp: dictationGameScriptureStamp(page),
       title: page.title,
-      body: page.text,
+      body: page.moral,
       note: dictationGameFinalStatusLine(dictationGameFinalStatus(scriptures)),
     };
   }
@@ -77,7 +78,7 @@ export function dictationGameSharePageCard(
     filename: `riffecho-chang-${page.chapter}.png`,
     stamp: dictationGameScriptureStamp(page),
     title: page.title,
-    body: page.text,
+    body: page.moral,
     note: null,
   };
 }

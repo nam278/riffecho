@@ -67,7 +67,7 @@ describe('journey drawer map', () => {
     expect(view.chapters[0]!).toMatchObject({
       number: 1,
       name: 'Thạch Hầu Xuất Thế',
-      theme: 'Ngày đầu đi làm, bắt đầu từ con số không',
+      theme: 'Ma mới công sở: thử việc, làm quen, nhóm chat công ty',
       status: 'current',
       statusLabel: 'Đang ở chặng này · 0/9 kiếp nạn',
       completedTribulations: 0,
@@ -77,7 +77,7 @@ describe('journey drawer map', () => {
     expect(view.chapters[0]!.boss).toMatchObject({
       id: 'boss-hon-the-ma-vuong',
       name: 'Hỗn Thế Ma Vương',
-      title: 'Ma Vương Ngày Đầu Đi Làm',
+      title: 'Ma Vương Thử Việc',
       defeated: false,
     });
     expect(

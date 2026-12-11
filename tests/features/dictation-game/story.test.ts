@@ -107,8 +107,8 @@ describe('dictation game story banners', () => {
       boss: {
         id: 'boss-hon-the-ma-vuong',
         name: 'Hỗn Thế Ma Vương',
-        title: 'Ma Vương Ngày Đầu Đi Làm',
-        taunt: 'Ngày đầu đi làm mà đòi làm khỉ đá? Nộp hồ sơ trước đã.',
+        title: 'Ma Vương Thử Việc',
+        taunt: 'Thử việc lương 85%, nhiệt huyết phải 100%. Còn thắc mắc gì không em?',
       },
     });
     expect(DICTATION_GAME_BOSS_BANNER_MS).toBe(1200);
@@ -134,7 +134,7 @@ describe('dictation game story banners', () => {
         id: 'boss-hac-phong-quai',
         name: 'Hắc Phong Quái',
         title: 'Kẻ Bắt Ngươi Để Mai',
-        taunt: 'Mai làm cũng được. Nhưng mai nào thì ta không nói.',
+        taunt: 'Gấp gì, để mai tính. Mai nào thì... để mai tính tiếp.',
       },
     });
   });
@@ -213,8 +213,8 @@ describe('dictation game banner timing', () => {
     boss: {
       id: 'boss-hon-the-ma-vuong',
       name: 'Hỗn Thế Ma Vương',
-      title: 'Ma Vương Ngày Đầu Đi Làm',
-      taunt: 'Ngày đầu đi làm mà đòi làm khỉ đá? Nộp hồ sơ trước đã.',
+      title: 'Ma Vương Thử Việc',
+      taunt: 'Thử việc lương 85%, nhiệt huyết phải 100%. Còn thắc mắc gì không em?',
     },
   };
 

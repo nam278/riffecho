@@ -36,7 +36,7 @@ describe('Tàng Kinh Các page shelf', () => {
       chapter: 1,
       chapterName: 'Thạch Hầu Xuất Thế',
       bossId: 'boss-hon-the-ma-vuong',
-      title: 'Kinh Ngày Đầu Đi Làm',
+      title: 'Kinh Thử Việc',
       unlocked: false,
     });
     expect(cards[9]).toMatchObject({
@@ -119,7 +119,7 @@ describe('Tàng Kinh Các ngộ grouping', () => {
     const first = groups[0]!;
     expect(first).toMatchObject({
       chapterName: 'Thạch Hầu Xuất Thế',
-      theme: 'Ngày đầu đi làm, bắt đầu từ con số không',
+      theme: 'Ma mới công sở: thử việc, làm quen, nhóm chat công ty',
       openedCount: 1,
       total: 9,
     });
@@ -169,7 +169,7 @@ describe('Tàng Kinh Các reader navigation', () => {
     ]);
     expect(pages[0]!.page).toMatchObject({
       kind: 'chapter',
-      title: 'Kinh Ngày Đầu Đi Làm',
+      title: 'Kinh Thử Việc',
     });
     expect(pages[2]!.page).toMatchObject({ kind: 'final' });
     expect(dictationGameLibraryReaderPages([])).toEqual([]);

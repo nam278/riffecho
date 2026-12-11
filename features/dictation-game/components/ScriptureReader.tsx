@@ -47,6 +47,7 @@ import {
   type DictationGameLibraryReaderPage,
 } from '../library';
 import { dictationGameSharePageCard } from '../share';
+import { ScriptureStory } from './ScriptureStory';
 
 type ScriptureReaderProps = {
   narrow: boolean;
@@ -67,6 +68,7 @@ export function ScriptureReader({
   onNavigate,
 }: ScriptureReaderProps) {
   const paperRef = useRef<HTMLDivElement | null>(null);
+  const bodyRef = useRef<HTMLDivElement | null>(null);
   const position = dictationGameLibraryReaderPosition(pages, page.id);
   const previousId = position?.previousId ?? null;
   const nextId = position?.nextId ?? null;
@@ -74,6 +76,14 @@ export function ScriptureReader({
     page.page.kind === 'final' ? dictationGameFinalStatus(scriptures) : null;
   const { busy: sharing, exportCard } = useDictationGameShare();
   const shareCard = dictationGameSharePageCard(page.page, scriptures);
+
+  // Pages are long stories and the scroll body is reused across pages, so a
+  // page change starts the next story from its title.
+  useEffect(() => {
+    if (bodyRef.current !== null) {
+      bodyRef.current.scrollTop = 0;
+    }
+  }, [page.id]);
 
   // The reader is modal and has no text inputs, so arrow keys can be global
   // for its lifetime. A disabled prev/next button may drop focus, so a popup
@@ -155,7 +165,10 @@ export function ScriptureReader({
   );
 
   const renderBody = (Title: ElementType, Description: ElementType) => (
-    <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-3 pb-3">
+    <div
+      className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-3 pb-3"
+      ref={bodyRef}
+    >
       <div className="border-b-2 border-foreground/20 bg-secondary/40 px-3 pt-3 pb-2">
         <div className="flex items-start justify-between gap-2 pr-8">
           <span className="riff-scripture__stamp inline-flex -rotate-2 items-center rounded-sm border-2 border-primary px-1.5 py-0.5 text-[9px] font-black tracking-[0.08em] text-primary uppercase">
@@ -183,9 +196,7 @@ export function ScriptureReader({
           ref={paperRef}
           tabIndex={-1}
         >
-          <p className="text-sm leading-relaxed font-bold whitespace-pre-line">
-            {page.page.text}
-          </p>
+          <ScriptureStory moral={page.page.moral} text={page.page.text} />
         </div>
 
         {finalStatus !== null ? (

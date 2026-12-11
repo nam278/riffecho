@@ -34,15 +34,15 @@ describe('share card portrait size', () => {
 });
 
 describe('share card subjects', () => {
-  it('maps a chapter page to stamp, title, text and filename', () => {
+  it('maps a chapter page to stamp, title, moral and filename', () => {
     const card = dictationGameSharePageCard(chapterOne, []);
 
     expect(card).toMatchObject({
       kind: 'chapter',
       filename: 'riffecho-chang-1.png',
       stamp: 'Chặng 1 · Thạch Hầu Xuất Thế',
-      title: 'Kinh Ngày Đầu Đi Làm',
-      body: chapterOne.text,
+      title: 'Kinh Thử Việc',
+      body: chapterOne.moral,
       note: null,
     });
   });
@@ -56,7 +56,7 @@ describe('share card subjects', () => {
       filename: 'riffecho-tong-ket.png',
       stamp: 'Tổng kết · 81 kiếp nạn',
       title: 'Chân Kinh Tổng Kết',
-      body: finalPage.text,
+      body: finalPage.moral,
     });
     expect(card.note).toContain('Còn thiếu 7 trang');
     expect(card.note).toContain('chặng 2 (Ngũ Hành Sơn)');
