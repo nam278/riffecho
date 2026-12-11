@@ -93,7 +93,7 @@ pnpm zip
 # .output/riff-<version>-chrome.zip
 ```
 
-Package hiện tại là `1.33.0` (Luyện card một câu + Kiểm tra word diff dùng chung game Tây Du Ký + Máy nghe on-device mặc định/Gemini opt-in + Google TTS + Google Gemini). Các bản trước đã được submit theo thứ tự trong `store/submission-checklist.md`; kiểm tra trạng thái duyệt trong Chrome Web Store Developer Dashboard trước khi upload bản mới.
+Package hiện tại là `1.33.1` (Luyện card một câu + Kiểm tra word diff dùng chung game Tây Du Ký + Máy nghe on-device mặc định/Gemini opt-in + Google TTS + Google Gemini). Các bản trước đã được submit theo thứ tự trong `store/submission-checklist.md`; kiểm tra trạng thái duyệt trong Chrome Web Store Developer Dashboard trước khi upload bản mới.
 
 ## License
 
