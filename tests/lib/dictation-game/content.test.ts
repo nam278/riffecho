@@ -2,8 +2,12 @@ import { describe, expect, it } from 'vitest';
 
 import {
   DICTATION_GAME_BANNED_TERMS,
+  DICTATION_GAME_BOSSES,
+  DICTATION_GAME_CHAPTERS,
   DICTATION_GAME_CHAPTER_SCRIPTURES,
+  DICTATION_GAME_COMPANIONS,
   DICTATION_GAME_FINAL_SCRIPTURE,
+  DICTATION_GAME_MINIONS,
   DICTATION_GAME_NGOS,
   DICTATION_GAME_NGO_MAX_LENGTH,
   DICTATION_GAME_SCRIPTURE_MORAL_MAX_LENGTH,
@@ -121,11 +125,15 @@ describe('dictation game content inventory', () => {
     expect(dictationGameScriptureParagraphs('   ')).toEqual([]);
   });
 
-  it('keeps banned IP terms out of every page', () => {
+  it('keeps banned IP terms out of every page and journey string', () => {
     const blob = JSON.stringify({
       ngos: DICTATION_GAME_NGOS,
       scriptures: DICTATION_GAME_CHAPTER_SCRIPTURES,
       final: DICTATION_GAME_FINAL_SCRIPTURE,
+      chapters: DICTATION_GAME_CHAPTERS,
+      bosses: DICTATION_GAME_BOSSES,
+      companions: DICTATION_GAME_COMPANIONS,
+      minions: DICTATION_GAME_MINIONS,
     }).toLowerCase();
 
     expect(DICTATION_GAME_BANNED_TERMS.length).toBeGreaterThanOrEqual(6);
