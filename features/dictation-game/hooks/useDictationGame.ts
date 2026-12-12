@@ -30,8 +30,8 @@ import type { DictationBypassAction } from '@/lib/dictation';
 import {
   applyDictationGameCommand,
   countDictationGameCheck,
-  createDefaultDictationGameProfile,
   dictationGameCheckKey,
+  dictationGameSessionBase,
   prestigeDictationGameSession,
   resetDictationGameSession,
   type DictationGameCheckedResult,
@@ -243,9 +243,10 @@ export function useDictationGame({
         } catch {
           return;
         }
-        if (profileRef.current === null) {
-          profileRef.current = stored ?? createDefaultDictationGameProfile();
-        }
+        profileRef.current = dictationGameSessionBase(
+          profileRef.current,
+          stored,
+        );
       }
       if (!applyActionToLive(entry)) {
         return;
@@ -306,7 +307,11 @@ export function useDictationGame({
       try {
         const stored = await getRiffStorage().getDictationGame();
         loadedRef.current = true;
-        const base = stored ?? createDefaultDictationGameProfile();
+        // A hidden command applied while the game was off may have read,
+        // advanced and written the profile while this read was in flight;
+        // keep that live profile so the late read cannot undo it (and the
+        // buffered commands below build on it).
+        const base = dictationGameSessionBase(profileRef.current, stored);
         profileRef.current = base;
         if (mountedRef.current) {
           setProfile(base);

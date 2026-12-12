@@ -67,7 +67,7 @@ export type DictationGameLibraryPageCard =
 export type DictationGameLibraryProgress = {
   opened: number;
   total: number;
-  /** Ready-to-render "x/9 trang" or "y/81 ngộ". */
+  /** One volume's ready-to-render "x/9 trang" or "y/81 ngộ". */
   label: string;
 };
 

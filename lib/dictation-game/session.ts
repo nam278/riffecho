@@ -12,6 +12,7 @@ import { DICTATION_NO_VIDEO_KEY } from '../dictation';
 import {
   applyDictationGameCheck,
   canPrestigeDictationGameProfile,
+  createDefaultDictationGameProfile,
   prestigeDictationGameProfile,
   resetDictationGameProfile,
   type DictationGameCheckOptions,
@@ -104,4 +105,20 @@ export function resetDictationGameSession(
   now = Date.now(),
 ): DictationGameResetSession {
   return { profile: resetDictationGameProfile(now), counted: new Set() };
+}
+
+/**
+ * The profile the panel hook builds on once a storage read resolves. A live
+ * in-memory profile wins over the read: it was itself read from storage and
+ * every write since then came from it, so a read that started earlier (the
+ * enabled load racing a hidden command applied while the game was off) can
+ * only be stale. Without a live profile the stored one is used, and a missing
+ * one starts fresh.
+ */
+export function dictationGameSessionBase(
+  live: DictationGameProfile | null,
+  stored: DictationGameProfile | null,
+  now = Date.now(),
+): DictationGameProfile {
+  return live ?? stored ?? createDefaultDictationGameProfile(now);
 }

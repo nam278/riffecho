@@ -706,8 +706,9 @@ describe('dictation game check on Quyển 2', () => {
     ).toMatchObject({ volume: 2, complete: true, openedChapters: 9 });
   });
 
-  it('replays Quyển 2 from the third run without opening any new id', () => {
-    for (const runs of [2, 5]) {
+  it('collects the Quyển 2 ids a replay run is still missing', () => {
+    // Players already past run 2 when Quyển 2 shipped hold no q2- id yet.
+    for (const runs of [2, 3, 5]) {
       const boss = applyDictationGameCheck(
         runAt(8, runs),
         checkedResult({ correct: 10, total: 10 }),
@@ -719,12 +720,10 @@ describe('dictation game check on Quyển 2', () => {
         id: 'boss-kim-giac-ngan-giac',
       });
       expect(boss.reward.bossDefeated).toBe(true);
-      expect(boss.reward.xpDelta).toBeGreaterThan(DICTATION_GAME_BOSS_XP);
-      expect(boss.reward.ngoId).toBeNull();
-      expect(boss.reward.scriptureId).toBeNull();
-      expect(boss.profile.journey.ngos).toEqual([]);
-      expect(boss.profile.journey.scriptures).toEqual([]);
-      expect(boss.profile.journey.tribulation).toBe(9);
+      expect(boss.reward.ngoId).toBe('q2-ngo-9');
+      expect(boss.reward.scriptureId).toBe('q2-chapter-1');
+      expect(boss.profile.journey.ngos).toEqual(['q2-ngo-9']);
+      expect(boss.profile.journey.scriptures).toEqual(['q2-chapter-1']);
 
       const last = applyDictationGameCheck(
         runAt(80, runs),
@@ -732,12 +731,57 @@ describe('dictation game check on Quyển 2', () => {
         { now: NOW },
       );
 
-      // No reward id means the scripture dialog never opens on a replay.
-      expect(last.reward.ngoId).toBeNull();
-      expect(last.reward.scriptureId).toBeNull();
-      expect(last.profile.journey.scriptures).toEqual([]);
+      expect(last.reward.ngoId).toBe('q2-ngo-81');
+      expect(last.reward.scriptureId).toBe('q2-final');
       expect(last.profile.journey.tribulation).toBe(81);
       expect(canPrestigeDictationGameProfile(last.profile)).toBe(true);
+    }
+  });
+
+  it('completes a partial Quyển 2 summary when a replay beats the missing boss', () => {
+    const held = [
+      ...DICTATION_GAME_VOLUME_2.scriptures.slice(1).map((page) => page.id),
+      'q2-final',
+    ];
+    const boss = applyDictationGameCheck(
+      runAt(8, 2, { scriptures: held }),
+      checkedResult({ correct: 10, total: 10 }),
+      { now: NOW },
+    );
+
+    expect(boss.reward.scriptureId).toBe('q2-chapter-1');
+    expect(
+      dictationGameFinalStatus(
+        boss.profile.journey.scriptures,
+        DICTATION_GAME_VOLUME_2,
+      ),
+    ).toMatchObject({ volume: 2, complete: true, openedChapters: 9 });
+  });
+
+  it('opens nothing on a replay of a fully collected Quyển 2', () => {
+    const journey = {
+      ngos: DICTATION_GAME_VOLUME_2.ngos.map((ngo) => ngo.id),
+      scriptures: [
+        ...DICTATION_GAME_VOLUME_2.scriptures.map((page) => page.id),
+        'q2-final',
+      ],
+    };
+    const result = checkedResult({ correct: 10, total: 10 });
+    const boss = applyDictationGameCheck(runAt(8, 3, journey), result, {
+      now: NOW,
+    });
+    const last = applyDictationGameCheck(runAt(80, 3, journey), result, {
+      now: NOW,
+    });
+
+    expect(boss.reward.bossDefeated).toBe(true);
+    expect(boss.reward.xpDelta).toBeGreaterThan(DICTATION_GAME_BOSS_XP);
+    for (const outcome of [boss, last]) {
+      // No reward id means the scripture dialog never opens on a replay.
+      expect(outcome.reward.ngoId).toBeNull();
+      expect(outcome.reward.scriptureId).toBeNull();
+      expect(outcome.profile.journey.ngos).toEqual(journey.ngos);
+      expect(outcome.profile.journey.scriptures).toEqual(journey.scriptures);
     }
   });
 });

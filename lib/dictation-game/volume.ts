@@ -5,8 +5,9 @@
  * bosses, the companion roster, 81 ngộ lines, nine chapter scriptures and the
  * final summary page. The run in progress plays volume `min(runs + 1, count)`,
  * derived purely from `journey.runs` (no stored field), so every Thỉnh Kinh
- * opens the next volume and runs past the last one replay it without opening
- * any id (`dictationGameRunOpensRewards`).
+ * opens the next volume and runs past the last one replay it, opening only
+ * the ngộ/page ids the player has not collected yet
+ * (`applyDictationGameCheck`).
  *
  * The engine, battle adapter, hidden commands and the view models read
  * chapters/bosses/ngộ/pages through a volume, never through the Quyển 1
@@ -106,19 +107,6 @@ export function dictationGameVolumeForRuns(
     throw new Error('dictation game: the volume list is empty');
   }
   return volume;
-}
-
-/**
- * Whether a run opens reward ids. Each volume pays its ngộ lines and pages on
- * the run that first plays it (`runs < volumes.length`); a run past the last
- * volume replays it for the battles only, so it opens no id and no reward
- * dialog (#142).
- */
-export function dictationGameRunOpensRewards(
-  runs: number,
-  volumes: readonly DictationGameVolume[] = DICTATION_GAME_VOLUMES,
-): boolean {
-  return completedRuns(runs) < volumes.length;
 }
 
 /** The volume of the run in progress, from the stored `journey.runs`. */

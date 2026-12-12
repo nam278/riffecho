@@ -39,14 +39,18 @@ function profileAt(tribulation: number): DictationGameProfile {
   };
 }
 
+/** `profileAt` on the first run (Quyển 1). */
+function firstRunAt(tribulation: number): DictationGameProfile {
+  const profile = profileAt(tribulation);
+  return { ...profile, journey: { ...profile.journey, runs: 0 } };
+}
+
 describe('unlockAllDictationGameProfile', () => {
   it('opens every page and ngộ line of every shipped volume', () => {
     const profile = createDefaultDictationGameProfile(1);
     const next = unlockAllDictationGameProfile(profile, 99);
 
-    expect(next.journey.tribulation).toBe(
-      DICTATION_GAME_JOURNEY_TRIBULATIONS,
-    );
+    expect(next.journey.tribulation).toBe(DICTATION_GAME_JOURNEY_TRIBULATIONS);
     expect(next.journey.scriptures).toEqual([
       ...DICTATION_GAME_CHAPTER_SCRIPTURES.map((page) => page.id),
       DICTATION_GAME_FINAL_SCRIPTURE.id,
@@ -109,9 +113,7 @@ describe('unlockAllDictationGameProfile', () => {
     );
     const next = unlockAllDictationGameProfile(checked.profile, 3);
 
-    expect(next.journey.tribulation).toBe(
-      DICTATION_GAME_JOURNEY_TRIBULATIONS,
-    );
+    expect(next.journey.tribulation).toBe(DICTATION_GAME_JOURNEY_TRIBULATIONS);
     expect(next.level).toBe(checked.profile.level);
     expect(next.xp).toBe(checked.profile.xp);
     expect(next.streak).toBe(checked.profile.streak);
@@ -153,8 +155,7 @@ describe('jumpDictationGameProfileToNextBoss', () => {
 
     for (const [from, to] of cases) {
       expect(
-        jumpDictationGameProfileToNextBoss(profileAt(from)).journey
-          .tribulation,
+        jumpDictationGameProfileToNextBoss(profileAt(from)).journey.tribulation,
       ).toBe(to);
     }
   });
@@ -209,7 +210,7 @@ describe('advanceDictationGameProfileToNextVolume', () => {
   it('starts the next volume at tribulation 0 without reaching 81', () => {
     for (const tribulation of [0, 12, 80, 81]) {
       const next = advanceDictationGameProfileToNextVolume(
-        { ...profileAt(tribulation), journey: { ...profileAt(tribulation).journey, runs: 0 } },
+        firstRunAt(tribulation),
         99,
       );
 
@@ -244,11 +245,7 @@ describe('advanceDictationGameProfileToNextVolume', () => {
   });
 
   it('lets the next counted check open the new volume from its start', () => {
-    const quyen1 = {
-      ...profileAt(12),
-      journey: { ...profileAt(12).journey, runs: 0 },
-    };
-    const next = advanceDictationGameProfileToNextVolume(quyen1, 99);
+    const next = advanceDictationGameProfileToNextVolume(firstRunAt(12), 99);
     const checked = countDictationGameCheck(
       next,
       new Set(),
