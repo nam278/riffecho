@@ -65,6 +65,29 @@ describe('dictation game portrait registry', () => {
     ]);
   });
 
+  it('maps the Quyển 3 bosses to their own art keys', () => {
+    expect(
+      DICTATION_GAME_VOLUMES[2]?.bosses.map((boss) =>
+        dictationGamePortraitKeyForEntityId(boss.id),
+      ),
+    ).toEqual([
+      'hoang-phong-quai',
+      'bach-nhan-ma-quan',
+      'tam-tien-xa-tri',
+      'kim-tien-bao',
+      'bach-loc-tinh',
+      'te-giac-tinh',
+      'cuu-dau-trung',
+      'bach-tuong',
+      'moc-tien-tu-lao',
+    ]);
+  });
+
+  it('draws Tam Tiên and Kim Tiền Báo from one big-cat family', () => {
+    expect(DICTATION_GAME_PORTRAITS['tam-tien-xa-tri'].family).toBe('cat');
+    expect(DICTATION_GAME_PORTRAITS['kim-tien-bao'].family).toBe('cat');
+  });
+
   it('draws Kim Giác & Ngân Giác as one paired portrait and Thanh Ngưu from the bull family', () => {
     expect(DICTATION_GAME_PORTRAITS['kim-giac-ngan-giac'].family).toBe('twins');
     expect(DICTATION_GAME_PORTRAITS['thanh-nguu-tinh'].family).toBe('bull');
@@ -126,6 +149,44 @@ describe('dictation game portrait registry', () => {
       accent: 'mirror-staff',
       detail: 'mirror',
     });
+  });
+
+  it('renders a marked accent for every portrait that declares one', () => {
+    for (const key of DICTATION_GAME_PORTRAIT_KEYS) {
+      const { accent } = DICTATION_GAME_PORTRAITS[key];
+      if (accent === 'none') continue;
+      const markup = renderToStaticMarkup(
+        createElement(DictationGamePortrait, { portraitKey: key }),
+      );
+      const tags = [...markup.matchAll(/<[a-z]+\b[^>]*>/g)]
+        .map((match) => match[0])
+        .filter((tag) => tag.includes(`data-accent="${accent}"`));
+
+      expect(tags.length, `${key} accent ${accent}`).toBeGreaterThan(0);
+      for (const tag of tags) {
+        // `staff` stays the part battle-stage.css raises for the player's staff.
+        expect(tag).toMatch(/data-part="(?:accent|staff)"/);
+      }
+    }
+  });
+
+  it('renders a marked detail for every portrait that declares one', () => {
+    for (const key of DICTATION_GAME_PORTRAIT_KEYS) {
+      const { detail } = DICTATION_GAME_PORTRAITS[key];
+      if (detail === 'none') continue;
+      const markup = renderToStaticMarkup(
+        createElement(DictationGamePortrait, { portraitKey: key }),
+      );
+
+      const tags = [...markup.matchAll(/<[a-z]+\b[^>]*>/g)]
+        .map((match) => match[0])
+        .filter((tag) => tag.includes(`data-detail="${detail}"`));
+
+      expect(tags.length, `${key} detail ${detail}`).toBeGreaterThan(0);
+      for (const tag of tags) {
+        expect(tag).toContain('data-part="detail"');
+      }
+    }
   });
 
   it('renders every portrait as a hidden SVG coloured only by skin tokens', () => {

@@ -30,6 +30,7 @@ import {
   type VideoRecord,
 } from '@/lib/storage';
 import {
+  DICTATION_GAME_VOLUME_COUNT,
   DICTATION_GAME_VOLUMES,
   createDefaultDictationGameProfile,
   unlockAllDictationGameProfile,
@@ -1960,12 +1961,58 @@ describe('dictation game profile', () => {
     expect(await storage.getDictationGame()).toEqual(profile);
   });
 
+  it('round-trips Quyển 3 ids next to Quyển 1 and 2 ids', async () => {
+    const area = createMemoryArea();
+    const storage = createRiffStorage(area);
+    const profile = gameProfile({
+      journey: {
+        tribulation: 9,
+        runs: 2,
+        scriptures: [
+          'chapter-1',
+          'q2-final',
+          'q3-chapter-1',
+          'q3-chapter-9',
+          'q3-final',
+        ],
+        ngos: ['ngo-1', 'q2-ngo-81', 'q3-ngo-1', 'q3-ngo-81'],
+      },
+    });
+
+    await storage.putDictationGame(profile);
+
+    expect(await storage.getDictationGame()).toEqual(profile);
+  });
+
+  it('still reads a profile saved before Quyển 3 shipped', async () => {
+    const area = createMemoryArea();
+    const storage = createRiffStorage(area);
+    const profile = gameProfile({
+      journey: {
+        tribulation: 81,
+        runs: 2,
+        scriptures: ['chapter-1', 'final', 'q2-chapter-1', 'q2-final'],
+        ngos: ['ngo-1', 'ngo-81', 'q2-ngo-1', 'q2-ngo-81'],
+      },
+    });
+    area.data.set(DICTATION_GAME_KEY, profile);
+
+    expect(await storage.getDictationGame()).toEqual(profile);
+  });
+
   it('holds the whole collection of every shipped volume', async () => {
     const area = createMemoryArea();
     const storage = createRiffStorage(area);
     const full = unlockAllDictationGameProfile(gameProfile(), NOW);
-    const pageCount = DICTATION_GAME_VOLUMES.length * 10;
-    const ngoCount = DICTATION_GAME_VOLUMES.length * 81;
+    // Every volume holds its chapter pages plus one summary page.
+    const pageCount = DICTATION_GAME_VOLUMES.reduce(
+      (sum, volume) => sum + volume.scriptures.length + 1,
+      0,
+    );
+    const ngoCount = DICTATION_GAME_VOLUMES.reduce(
+      (sum, volume) => sum + volume.ngos.length,
+      0,
+    );
 
     expect(full.journey.scriptures).toHaveLength(pageCount);
     expect(full.journey.ngos).toHaveLength(ngoCount);
@@ -1987,8 +2034,12 @@ describe('dictation game profile', () => {
       journey: { ...valid.journey, ngos },
     });
     const broken: unknown[] = [
-      withScriptures(['q3-chapter-1']),
-      withScriptures(['q3-final']),
+      withScriptures([`q${DICTATION_GAME_VOLUME_COUNT + 1}-chapter-1`]),
+      withScriptures([`q${DICTATION_GAME_VOLUME_COUNT + 1}-final`]),
+      withScriptures(['q3-chapter-10']),
+      withScriptures(['q3-chapter-0']),
+      withScriptures(['q3-final', 'q3-final']),
+      withScriptures(['q3-ngo-1']),
       withScriptures(['q1-final']),
       withScriptures(['q2-chapter-10']),
       withScriptures(['q2-chapter-0']),
@@ -1997,7 +2048,11 @@ describe('dictation game profile', () => {
       withScriptures(['q2final']),
       withScriptures(['q2-ngo-1']),
       withScriptures(['q2-final', 'q2-final']),
-      withNgos(['q3-ngo-1']),
+      withNgos([`q${DICTATION_GAME_VOLUME_COUNT + 1}-ngo-1`]),
+      withNgos(['q3-ngo-0']),
+      withNgos(['q3-ngo-82']),
+      withNgos(['q3-chapter-1']),
+      withNgos(['q3-ngo-5', 'q3-ngo-5']),
       withNgos(['q2-ngo-0']),
       withNgos(['q2-ngo-82']),
       withNgos(['q2-ngo-01']),

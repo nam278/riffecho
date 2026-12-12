@@ -8,6 +8,7 @@ import {
   DICTATION_GAME_TURN_THRESHOLD,
   DICTATION_GAME_VOLUME_1,
   DICTATION_GAME_VOLUME_2,
+  DICTATION_GAME_VOLUME_3,
   applyDictationGameCheck,
   applyDictationGameXp,
   canPrestigeDictationGameProfile,
@@ -533,6 +534,33 @@ describe('dictation game ngộ and scripture unlocks', () => {
     expect(next.profile.journey.scriptures).toEqual(['chapter-9', 'final']);
   });
 
+  it('opens Quyển 3 ids after the second Thỉnh Kinh, keeping Quyển 2 collections', () => {
+    const completed = applyDictationGameCheck(
+      profile({
+        journey: journeyWith({
+          tribulation: 80,
+          runs: 1,
+          scriptures: ['q2-chapter-9'],
+          ngos: ['q2-ngo-80'],
+        }),
+      }),
+      checkedResult({ correct: 10, total: 10 }),
+    );
+    expect(completed.reward.scriptureId).toBe('q2-final');
+
+    const prestiged = prestigeDictationGameProfile(completed.profile);
+    expect(prestiged.journey.runs).toBe(2);
+    expect(prestiged.journey.scriptures).toEqual(['q2-chapter-9', 'q2-final']);
+
+    const next = applyDictationGameCheck(
+      prestiged,
+      checkedResult({ correct: 4, total: 4 }),
+    );
+
+    expect(next.reward.ngoId).toBe('q3-ngo-1');
+    expect(next.profile.journey.ngos).toEqual(['q2-ngo-80', 'q2-ngo-81', 'q3-ngo-1']);
+  });
+
   it('keeps the final page when a completed journey is checked again', () => {
     const completed = applyDictationGameCheck(
       profile({
@@ -637,13 +665,15 @@ describe('dictation game check on Quyển 2', () => {
     expect(win.profile.journey.scriptures).toEqual(['q2-chapter-1']);
   });
 
-  it('keeps the XP, counterattack and streak rules of Quyển 1', () => {
+  it('keeps the XP, counterattack and streak rules of Quyển 1 in every quyển', () => {
     const result = checkedResult({ correct: 6, wrong: 4, total: 10 });
     const quyen1 = applyDictationGameCheck(runAt(8, 0), result, { now: NOW });
-    const quyen2 = applyDictationGameCheck(runAt(8, 1), result, { now: NOW });
-    const replay = applyDictationGameCheck(runAt(8, 2), result, { now: NOW });
 
-    for (const outcome of [quyen2, replay]) {
+    // Runs 1, 2 and 3 play Quyển 2, Quyển 3 and the Quyển 3 replay.
+    for (const runs of [1, 2, 3]) {
+      const outcome = applyDictationGameCheck(runAt(8, runs), result, {
+        now: NOW,
+      });
       expect(outcome.reward.xpDelta).toBe(quyen1.reward.xpDelta);
       expect(outcome.reward.streak).toBe(quyen1.reward.streak);
       expect(outcome.reward.battle?.hp).toBe(quyen1.reward.battle?.hp);
@@ -705,10 +735,85 @@ describe('dictation game check on Quyển 2', () => {
       ),
     ).toMatchObject({ volume: 2, complete: true, openedChapters: 9 });
   });
+});
 
-  it('collects the Quyển 2 ids a replay run is still missing', () => {
-    // Players already past run 2 when Quyển 2 shipped hold no q2- id yet.
-    for (const runs of [2, 3, 5]) {
+describe('dictation game check on Quyển 3', () => {
+  const runAt = (tribulation: number, runs: number, journey = {}) =>
+    profile({ journey: journeyWith({ tribulation, runs, ...journey }) });
+
+  it("fights Quyển 3's boss and opens its ngộ and chapter page on the third run", () => {
+    const win = applyDictationGameCheck(
+      runAt(8, 2),
+      checkedResult({ correct: 10, total: 10 }),
+      { now: NOW },
+    );
+
+    expect(win.reward.battle?.foe).toMatchObject({
+      kind: 'boss',
+      id: 'boss-hoang-phong-quai',
+      name: 'Hoàng Phong Quái',
+    });
+    expect(win.reward.bossDefeated).toBe(true);
+    expect(win.reward.ngoId).toBe('q3-ngo-9');
+    expect(win.reward.scriptureId).toBe('q3-chapter-1');
+    expect(win.profile.journey.ngos).toEqual(['q3-ngo-9']);
+    expect(win.profile.journey.scriptures).toEqual(['q3-chapter-1']);
+  });
+
+  it("opens q3-final on check 81, partial against Quyển 3's own pages", () => {
+    const quyen1Pages = [
+      ...DICTATION_GAME_VOLUME_1.scriptures.map((page) => page.id),
+      'final',
+    ];
+    const last = applyDictationGameCheck(
+      runAt(80, 2, { scriptures: quyen1Pages }),
+      checkedResult({ correct: 6, wrong: 4, total: 10 }),
+      { now: NOW },
+    );
+
+    expect(last.reward.scriptureId).toBe('q3-final');
+    expect(last.profile.journey.scriptures).toEqual([
+      ...quyen1Pages,
+      'q3-final',
+    ]);
+    // Every Quyển 1 page is open, yet Quyển 3's summary is partial.
+    expect(
+      dictationGameFinalStatus(
+        last.profile.journey.scriptures,
+        DICTATION_GAME_VOLUME_3,
+      ),
+    ).toMatchObject({ volume: 3, complete: false, openedChapters: 0 });
+    // Quyển 1's summary is untouched by the Quyển 3 page.
+    expect(
+      dictationGameFinalStatus(
+        last.profile.journey.scriptures,
+        DICTATION_GAME_VOLUME_1,
+      ).complete,
+    ).toBe(true);
+  });
+
+  it('counts the Quyển 3 summary complete once its nine pages are open', () => {
+    const quyen3Pages = DICTATION_GAME_VOLUME_3.scriptures
+      .slice(0, 8)
+      .map((page) => page.id);
+    const last = applyDictationGameCheck(
+      runAt(80, 2, { scriptures: quyen3Pages }),
+      checkedResult({ correct: 10, total: 10 }),
+      { now: NOW },
+    );
+
+    expect(last.reward.scriptureId).toBe('q3-final');
+    expect(
+      dictationGameFinalStatus(
+        last.profile.journey.scriptures,
+        DICTATION_GAME_VOLUME_3,
+      ),
+    ).toMatchObject({ volume: 3, complete: true, openedChapters: 9 });
+  });
+
+  it('collects the Quyển 3 ids a replay run is still missing', () => {
+    // Players already past run 2 when Quyển 3 shipped hold no q3- id yet.
+    for (const runs of [3, 4, 6]) {
       const boss = applyDictationGameCheck(
         runAt(8, runs),
         checkedResult({ correct: 10, total: 10 }),
@@ -717,13 +822,13 @@ describe('dictation game check on Quyển 2', () => {
 
       expect(boss.reward.battle?.foe).toMatchObject({
         kind: 'boss',
-        id: 'boss-kim-giac-ngan-giac',
+        id: 'boss-hoang-phong-quai',
       });
       expect(boss.reward.bossDefeated).toBe(true);
-      expect(boss.reward.ngoId).toBe('q2-ngo-9');
-      expect(boss.reward.scriptureId).toBe('q2-chapter-1');
-      expect(boss.profile.journey.ngos).toEqual(['q2-ngo-9']);
-      expect(boss.profile.journey.scriptures).toEqual(['q2-chapter-1']);
+      expect(boss.reward.ngoId).toBe('q3-ngo-9');
+      expect(boss.reward.scriptureId).toBe('q3-chapter-1');
+      expect(boss.profile.journey.ngos).toEqual(['q3-ngo-9']);
+      expect(boss.profile.journey.scriptures).toEqual(['q3-chapter-1']);
 
       const last = applyDictationGameCheck(
         runAt(80, runs),
@@ -731,46 +836,46 @@ describe('dictation game check on Quyển 2', () => {
         { now: NOW },
       );
 
-      expect(last.reward.ngoId).toBe('q2-ngo-81');
-      expect(last.reward.scriptureId).toBe('q2-final');
+      expect(last.reward.ngoId).toBe('q3-ngo-81');
+      expect(last.reward.scriptureId).toBe('q3-final');
       expect(last.profile.journey.tribulation).toBe(81);
       expect(canPrestigeDictationGameProfile(last.profile)).toBe(true);
     }
   });
 
-  it('completes a partial Quyển 2 summary when a replay beats the missing boss', () => {
+  it('completes a partial Quyển 3 summary when a replay beats the missing boss', () => {
     const held = [
-      ...DICTATION_GAME_VOLUME_2.scriptures.slice(1).map((page) => page.id),
-      'q2-final',
+      ...DICTATION_GAME_VOLUME_3.scriptures.slice(1).map((page) => page.id),
+      'q3-final',
     ];
     const boss = applyDictationGameCheck(
-      runAt(8, 2, { scriptures: held }),
+      runAt(8, 3, { scriptures: held }),
       checkedResult({ correct: 10, total: 10 }),
       { now: NOW },
     );
 
-    expect(boss.reward.scriptureId).toBe('q2-chapter-1');
+    expect(boss.reward.scriptureId).toBe('q3-chapter-1');
     expect(
       dictationGameFinalStatus(
         boss.profile.journey.scriptures,
-        DICTATION_GAME_VOLUME_2,
+        DICTATION_GAME_VOLUME_3,
       ),
-    ).toMatchObject({ volume: 2, complete: true, openedChapters: 9 });
+    ).toMatchObject({ volume: 3, complete: true, openedChapters: 9 });
   });
 
-  it('opens nothing on a replay of a fully collected Quyển 2', () => {
+  it('opens nothing on a replay of a fully collected Quyển 3', () => {
     const journey = {
-      ngos: DICTATION_GAME_VOLUME_2.ngos.map((ngo) => ngo.id),
+      ngos: DICTATION_GAME_VOLUME_3.ngos.map((ngo) => ngo.id),
       scriptures: [
-        ...DICTATION_GAME_VOLUME_2.scriptures.map((page) => page.id),
-        'q2-final',
+        ...DICTATION_GAME_VOLUME_3.scriptures.map((page) => page.id),
+        'q3-final',
       ],
     };
     const result = checkedResult({ correct: 10, total: 10 });
-    const boss = applyDictationGameCheck(runAt(8, 3, journey), result, {
+    const boss = applyDictationGameCheck(runAt(8, 4, journey), result, {
       now: NOW,
     });
-    const last = applyDictationGameCheck(runAt(80, 3, journey), result, {
+    const last = applyDictationGameCheck(runAt(80, 4, journey), result, {
       now: NOW,
     });
 

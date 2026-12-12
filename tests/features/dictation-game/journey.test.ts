@@ -15,13 +15,25 @@ import {
 } from '@/features/dictation-game/journey';
 import {
   DICTATION_GAME_CHAPTERS,
+  DICTATION_GAME_VOLUMES,
   DICTATION_GAME_VOLUME_2,
+  DICTATION_GAME_VOLUME_3,
   createDefaultDictationGameProfile,
   type DictationGameJourney,
   type DictationGameProfile,
 } from '@/lib/dictation-game';
 
 const NOW = Date.UTC(2026, 11, 9);
+
+/** Chapter pages and ngộ lines over every shipped quyển. */
+const TOTAL_PAGES = DICTATION_GAME_VOLUMES.reduce(
+  (sum, volume) => sum + volume.scriptures.length,
+  0,
+);
+const TOTAL_NGOS = DICTATION_GAME_VOLUMES.reduce(
+  (sum, volume) => sum + volume.ngos.length,
+  0,
+);
 
 type ProfileOverrides = Omit<Partial<DictationGameProfile>, 'journey'> & {
   journey?: Partial<DictationGameJourney>;
@@ -147,11 +159,11 @@ describe('journey drawer map', () => {
   });
 
   it('keeps pages collected in earlier runs without marking the chapter passed', () => {
-    // Runs past the last volume replay Quyển 2; its pages from the run that
+    // Runs past the last volume replay Quyển 3; its pages from the run that
     // first played it stay opened.
     const view = dictationGameJourneyView(
       profileAt(0, {
-        journey: { runs: 2, scriptures: ['q2-chapter-1', 'q2-final'] },
+        journey: { runs: 3, scriptures: ['q3-chapter-1', 'q3-final'] },
       }),
     );
 
@@ -168,8 +180,8 @@ describe('journey drawer map', () => {
       profileAt(81, {
         journey: {
           runs: 2,
-          scriptures: ['q2-chapter-1'],
-          ngos: ['q2-ngo-1'],
+          scriptures: ['q3-chapter-1'],
+          ngos: ['q3-ngo-1'],
         },
       }),
     );
@@ -220,8 +232,8 @@ describe('journey drawer map', () => {
       tribulation: 14,
       totalTribulations: 81,
       runs: 2,
-      runLabel: 'Ván 3 · Quyển 2',
-      volumeNumber: 2,
+      runLabel: 'Ván 3 · Quyển 3',
+      volumeNumber: 3,
       progressLabel: '14/81 kiếp nạn',
       complete: false,
       prestigeEligible: false,
@@ -325,11 +337,11 @@ describe('prestige view model', () => {
       bestStreak: 8,
       totalSentences: 81,
       totalPerfect: 20,
-      // Every quyển counts: two Quyển 1 pages and ngộ over 18 and 162.
+      // Every quyển counts: two Quyển 1 pages and ngộ over the whole collection.
       pagesOpened: 2,
-      totalPages: 18,
+      totalPages: TOTAL_PAGES,
       ngosOpened: 2,
-      totalNgos: 162,
+      totalNgos: TOTAL_NGOS,
     });
     expect(view.finalStatus.complete).toBe(false);
     expect(view.finalStatus.missingChapters).toEqual([
@@ -428,15 +440,15 @@ describe('journey drawer on Quyển 2', () => {
 
     // chapter-1, chapter-2, q2-chapter-2 are chapter pages; `final` is not.
     expect(view.pagesOpened).toBe(3);
-    expect(view.totalPages).toBe(18);
+    expect(view.totalPages).toBe(TOTAL_PAGES);
     expect(view.ngosOpened).toBe(2);
-    expect(view.totalNgos).toBe(162);
+    expect(view.totalNgos).toBe(TOTAL_NGOS);
     // The missing-page line is still the run's own quyển.
     expect(view.finalStatus.volume).toBe(2);
     expect(view.finalStatus.missingScriptureIds[0]).toBe('q2-chapter-1');
   });
 
-  it('points the first Thỉnh Kinh at Quyển 2 and the last one at a replay', () => {
+  it('points the first Thỉnh Kinh at Quyển 2 and the second at Quyển 3', () => {
     const first = dictationGamePrestigeView(
       profileAt(81, { journey: { runs: 0 } }),
     );
@@ -456,8 +468,95 @@ describe('journey drawer on Quyển 2', () => {
       volumeNumber: 2,
       completedRun: 2,
       nextRun: 3,
-      nextVolumeNumber: 2,
-      opensNewVolume: false,
+      nextVolumeNumber: 3,
+      nextVolumeName: 'Quyển 3 · Truyền Kinh',
+      opensNewVolume: true,
     });
+  });
+});
+
+describe('journey drawer on Quyển 3', () => {
+  const thirdRun = profileAt(18, {
+    journey: {
+      runs: 2,
+      // Earlier quyển pages must not clear Quyển 3 chapters.
+      scriptures: ['chapter-1', 'q2-chapter-1', 'q2-final', 'q3-chapter-2'],
+      ngos: ['ngo-1', 'q2-ngo-1', 'q3-ngo-1'],
+    },
+  });
+
+  it("maps chapters, bosses and pages from the run's volume", () => {
+    const view = dictationGameJourneyView(thirdRun);
+
+    expect(view.volumeNumber).toBe(3);
+    expect(view.runLabel).toBe('Ván 3 · Quyển 3');
+    expect(view.volumeName).toBe('Quyển 3 · Truyền Kinh');
+    expect(view.chapters[0]).toMatchObject({
+      name: 'Hoàng Phong Lĩnh',
+      status: 'survived',
+      scriptureId: 'q3-chapter-1',
+      scriptureOpened: false,
+      boss: {
+        id: 'boss-hoang-phong-quai',
+        name: 'Hoàng Phong Quái',
+        defeated: false,
+      },
+    });
+    expect(view.chapters[1]).toMatchObject({
+      status: 'cleared',
+      scriptureId: 'q3-chapter-2',
+      scriptureOpened: true,
+    });
+    expect(view.pagesOpened).toBe(1);
+    expect(view.ngosOpened).toBe(1);
+    expect(view.recentNgos.map((ngo) => [ngo.id, ngo.volumeNumber])).toEqual([
+      ['q3-ngo-1', 3],
+      ['q2-ngo-1', 2],
+      ['ngo-1', 1],
+    ]);
+    expect(view.recentNgos[0]!.text).toBe(
+      DICTATION_GAME_VOLUME_3.ngos[0]!.text,
+    );
+  });
+
+  it('has all four companions with their Quyển 3 titles from tribulation 0', () => {
+    const view = dictationGameJourneyView(
+      profileAt(0, { journey: { runs: 2 } }),
+    );
+
+    expect(view.companions.every((companion) => companion.unlocked)).toBe(true);
+    expect(view.companions.map((companion) => companion.title)).toEqual(
+      DICTATION_GAME_VOLUME_3.companions.map((companion) => companion.title),
+    );
+    expect(view.companionsHint).toBe(
+      dictationGameCompanionsHint(DICTATION_GAME_VOLUME_3),
+    );
+  });
+
+  it('counts pages and ngộ over all three quyển on the Thỉnh Kinh card', () => {
+    const view = dictationGamePrestigeView(thirdRun);
+
+    // chapter-1, q2-chapter-1 and q3-chapter-2 are chapter pages.
+    expect(view.pagesOpened).toBe(3);
+    expect(view.totalPages).toBe(TOTAL_PAGES);
+    expect(view.ngosOpened).toBe(3);
+    expect(view.totalNgos).toBe(TOTAL_NGOS);
+    expect(view.finalStatus.volume).toBe(3);
+    expect(view.finalStatus.missingScriptureIds[0]).toBe('q3-chapter-1');
+  });
+
+  it('replays Quyển 3 on the last Thỉnh Kinh and every one after it', () => {
+    for (const runs of [2, 3, 7]) {
+      expect(
+        dictationGamePrestigeView(profileAt(81, { journey: { runs } })),
+      ).toMatchObject({
+        volumeNumber: 3,
+        completedRun: runs + 1,
+        nextRun: runs + 2,
+        nextVolumeNumber: 3,
+        nextVolumeName: 'Quyển 3 · Truyền Kinh',
+        opensNewVolume: false,
+      });
+    }
   });
 });

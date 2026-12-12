@@ -18,12 +18,16 @@ import {
 import {
   DICTATION_GAME_CHAPTERS,
   DICTATION_GAME_NGOS,
+  DICTATION_GAME_VOLUME_COUNT,
   DICTATION_GAME_VOLUME_1,
   DICTATION_GAME_VOLUME_2,
+  DICTATION_GAME_VOLUME_3,
   dictationGameFinalStatus,
 } from '@/lib/dictation-game';
 
 const VOLUME_1 = DICTATION_GAME_VOLUME_1;
+/** The quyển id prefix one past the last shipped volume: always unknown. */
+const NEXT = `q${DICTATION_GAME_VOLUME_COUNT + 1}`;
 
 const ALL_CHAPTER_IDS = DICTATION_GAME_CHAPTERS.map(
   (chapter) => `chapter-${chapter.number}`,
@@ -237,22 +241,27 @@ describe('Tàng Kinh Các availability', () => {
   it('summarises both collection counts over every shipped volume', () => {
     expect(
       dictationGameLibrarySummary(['chapter-1', 'final'], ['ngo-1', 'ngo-2']),
-    ).toBe('1/18 trang · 2/162 ngộ');
+    ).toBe('1/27 trang · 2/243 ngộ');
     expect(
       dictationGameLibrarySummary(
-        ['chapter-1', 'q2-chapter-1', 'q2-final'],
-        ['ngo-1', 'q2-ngo-1', 'q2-ngo-2', 'q3-ngo-1'],
+        ['chapter-1', 'q2-chapter-1', 'q2-final', 'q3-chapter-1'],
+        ['ngo-1', 'q2-ngo-1', 'q2-ngo-2', 'q3-ngo-1', `${NEXT}-ngo-1`],
       ),
-    ).toBe('2/18 trang · 3/162 ngộ');
-    expect(dictationGameLibrarySummary([], [])).toBe('0/18 trang · 0/162 ngộ');
+    ).toBe('3/27 trang · 4/243 ngộ');
+    expect(dictationGameLibrarySummary([], [])).toBe('0/27 trang · 0/243 ngộ');
   });
 
   it('opens the settings row for a profile holding only Quyển 2 ids', () => {
     expect(dictationGameLibraryHasContent([], ['q2-ngo-1'])).toBe(true);
     expect(dictationGameLibraryHasContent(['q2-final'], [])).toBe(true);
-    expect(dictationGameLibraryHasContent(['q3-final'], ['q3-ngo-1'])).toBe(
+    expect(dictationGameLibraryHasContent([`${NEXT}-final`], [`${NEXT}-ngo-1`])).toBe(
       false,
     );
+  });
+
+  it('opens the settings row for a profile holding only Quyển 3 ids', () => {
+    expect(dictationGameLibraryHasContent([], ['q3-ngo-1'])).toBe(true);
+    expect(dictationGameLibraryHasContent(['q3-final'], [])).toBe(true);
   });
 });
 
@@ -313,7 +322,7 @@ describe('Tàng Kinh Các with Quyển 2 ids', () => {
 
   it('reads Quyển 1 pages first, then Quyển 2, each ending on its own summary', () => {
     const pages = dictationGameLibraryReaderPages(
-      ['q2-final', 'final', 'q2-chapter-1', 'chapter-9', 'q3-final'],
+      ['q2-final', 'final', 'q2-chapter-1', 'chapter-9', `${NEXT}-final`],
     );
 
     expect(pages.map((entry) => entry.id)).toEqual([
@@ -356,16 +365,35 @@ describe('Tàng Kinh Các grouped by quyển', () => {
     expect(list.map((view) => [view.number, view.label, view.active])).toEqual([
       [1, 'Quyển 1', true],
       [2, 'Quyển 2', false],
+      [3, 'Quyển 3', false],
     ]);
-    expect(views(1).map((view) => view.active)).toEqual([false, true]);
+    expect(views(1).map((view) => view.active)).toEqual([false, true, false]);
+    expect(views(2).map((view) => view.active)).toEqual([false, false, true]);
+    // Runs past the last quyển replay it.
+    expect(views(9).map((view) => view.active)).toEqual([false, false, true]);
     // A corrupt run count plays the first quyển.
-    expect(views(Number.NaN).map((view) => view.active)).toEqual([true, false]);
+    expect(views(Number.NaN).map((view) => view.active)).toEqual([
+      true,
+      false,
+      false,
+    ]);
   });
 
   it('locks Quyển 2 until reached or earned and renders no text from it', () => {
-    const [first, second] = views(0, ['chapter-1'], ['ngo-1']);
+    const [first, second, third] = views(0, ['chapter-1'], ['ngo-1']);
 
     expect(first).toMatchObject({ unlocked: true, lockedLabel: null });
+    // Quyển 3 is locked the same way and shows only its hint.
+    expect(third).toMatchObject({
+      unlocked: false,
+      lockedLabel: 'Thỉnh Kinh để mở Quyển 3',
+      cards: [],
+      ngoGroups: [],
+      pageProgress: null,
+      ngoProgress: null,
+    });
+    expect(JSON.stringify(third)).not.toContain('Hoàng Phong Lĩnh');
+    expect(JSON.stringify(third)).not.toContain('Truyền Kinh');
     expect(second).toMatchObject({
       unlocked: false,
       lockedLabel: 'Thỉnh Kinh để mở Quyển 2',
@@ -400,8 +428,26 @@ describe('Tàng Kinh Các grouped by quyển', () => {
       ngoProgress: { opened: 1, total: 81 },
     });
     // An id of an unshipped quyển unlocks nothing.
-    expect(views(0, ['q3-final'], ['q3-ngo-1'])[1]).toMatchObject({
-      unlocked: false,
+    expect(views(0, [`${NEXT}-final`], [`${NEXT}-ngo-1`]).map((view) => view.unlocked)).toEqual(
+      [true, false, false],
+    );
+  });
+
+  it('unlocks Quyển 3 early once the profile holds one of its ids', () => {
+    const [, second, third] = views(1, ['q3-chapter-2'], ['q3-ngo-1']);
+
+    expect(second).toMatchObject({ unlocked: true, active: true });
+    expect(third).toMatchObject({
+      unlocked: true,
+      active: false,
+      lockedLabel: null,
+      pageProgress: { opened: 1, total: 9, label: '1/9 trang' },
+      ngoProgress: { opened: 1, total: 81, label: '1/81 ngộ' },
+    });
+    expect(third!.cards.map((card) => card.id)).toContain('q3-final');
+    expect(third!.ngoGroups[0]!.lines[0]).toMatchObject({
+      id: 'q3-ngo-1',
+      text: DICTATION_GAME_VOLUME_3.ngos[0]!.text,
     });
   });
 
@@ -451,6 +497,11 @@ describe('Tàng Kinh Các grouped by quyển', () => {
     expect(dictationGameLibraryVolumeSelection(list, 1).number).toBe(1);
     // An unknown pick falls back to the active quyển.
     expect(dictationGameLibraryVolumeSelection(list, 9).number).toBe(2);
+    expect(dictationGameLibraryVolumeSelection(views(2), null).number).toBe(3);
+    expect(dictationGameLibraryVolumeSelection(views(0), 3)).toMatchObject({
+      number: 3,
+      unlocked: false,
+    });
     expect(dictationGameLibraryVolumeSelection(views(0), 2)).toMatchObject({
       number: 2,
       unlocked: false,
@@ -503,10 +554,44 @@ describe('Tàng Kinh Các grouped by quyển', () => {
 
   it('keeps a quyển with no stored ids out of the reader', () => {
     expect(
-      dictationGameLibraryReaderPages(['chapter-1', 'q3-final']).map(
+      dictationGameLibraryReaderPages(['chapter-1', `${NEXT}-final`]).map(
         (entry) => entry.id,
       ),
     ).toEqual(['chapter-1']);
+  });
+
+  it('reads Quyển 1, then 2, then 3, whatever order the pages were opened', () => {
+    const pages = dictationGameLibraryReaderPages([
+      'q3-final',
+      'q2-chapter-1',
+      'q3-chapter-1',
+      'final',
+      'q2-final',
+      'chapter-1',
+    ]);
+
+    expect(pages.map((entry) => entry.id)).toEqual([
+      'chapter-1',
+      'final',
+      'q2-chapter-1',
+      'q2-final',
+      'q3-chapter-1',
+      'q3-final',
+    ]);
+    expect(dictationGameLibraryReaderPosition(pages, 'q2-final')).toEqual({
+      index: 3,
+      total: 6,
+      previousId: 'q2-chapter-1',
+      nextId: 'q3-chapter-1',
+    });
+    expect(pages[5]!.page).toMatchObject({
+      kind: 'final',
+      volume: 3,
+      title: 'Chân Kinh Truyền Lại',
+    });
+    expect(
+      dictationGameLibraryReaderPosition(pages, 'q3-final')!.nextId,
+    ).toBeNull();
   });
 });
 
@@ -517,13 +602,16 @@ describe('Tàng Kinh Các empty shelf', () => {
     );
 
   it('offers the way back to practice only in the quyển being played', () => {
-    expect(shelf(0)).toEqual(['practice', null]);
-    expect(shelf(1)).toEqual(['neutral', 'practice']);
+    expect(shelf(0)).toEqual(['practice', null, null]);
+    expect(shelf(1)).toEqual(['neutral', 'practice', null]);
+    expect(shelf(2)).toEqual(['neutral', 'neutral', 'practice']);
+    expect(shelf(8)).toEqual(['neutral', 'neutral', 'practice']);
   });
 
   it('says nothing once the quyển holds a page or while it is locked', () => {
-    expect(shelf(1, ['q2-chapter-1'])).toEqual(['neutral', null]);
-    expect(shelf(1, ['chapter-1', 'q2-chapter-1'])).toEqual([null, null]);
-    expect(shelf(0, ['q2-chapter-1'])).toEqual(['practice', null]);
+    expect(shelf(1, ['q2-chapter-1'])).toEqual(['neutral', null, null]);
+    expect(shelf(1, ['chapter-1', 'q2-chapter-1'])).toEqual([null, null, null]);
+    expect(shelf(0, ['q2-chapter-1'])).toEqual(['practice', null, null]);
+    expect(shelf(2, ['q3-chapter-1'])).toEqual(['neutral', 'neutral', null]);
   });
 });
