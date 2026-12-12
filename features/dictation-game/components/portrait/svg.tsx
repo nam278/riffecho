@@ -23,6 +23,33 @@ export function needleFan(
   return lines.join('');
 }
 
+/**
+ * An outlined stroke: a wide INK path with a narrower coloured path on top.
+ * Inside a `<g fill="none" strokeLinecap="round">` leave `cap` unset so the
+ * paths inherit it; standalone, pass `cap` to set both on the paths.
+ */
+export function InkStroke({
+  d,
+  outer,
+  inner,
+  colour,
+  cap,
+}: {
+  d: string;
+  outer: number | string;
+  inner: number | string;
+  colour: string;
+  cap?: 'round' | 'butt' | 'square';
+}) {
+  const own = cap ? { fill: 'none', strokeLinecap: cap } : {};
+  return (
+    <>
+      <path d={d} {...own} stroke={INK} strokeWidth={outer} />
+      <path d={d} {...own} stroke={colour} strokeWidth={inner} />
+    </>
+  );
+}
+
 export function Needles({
   d,
   colour,
@@ -34,8 +61,7 @@ export function Needles({
 }) {
   return (
     <g fill="none" strokeLinecap="round">
-      <path d={d} stroke={INK} strokeWidth={width + 1.5} />
-      <path d={d} stroke={colour} strokeWidth={width} />
+      <InkStroke colour={colour} d={d} inner={width} outer={width + 1.5} />
     </g>
   );
 }

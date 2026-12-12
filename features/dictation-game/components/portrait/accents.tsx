@@ -2,7 +2,7 @@ import type {
   DictationGamePortraitAccent,
   DictationGamePortraitSpec,
 } from '../../art';
-import { INK, PAPER } from './svg';
+import { INK, InkStroke, PAPER } from './svg';
 
 export function BackAccent({
   accent,
@@ -231,7 +231,12 @@ export function FrontAccent({
             strokeLinejoin="round"
             strokeWidth="1.2"
           />
-          <path d="M44 42h12M44 58h12" stroke={INK} strokeLinecap="round" strokeWidth="1.4" />
+          <path
+            d="M44 42h12M44 58h12"
+            stroke={INK}
+            strokeLinecap="round"
+            strokeWidth="1.4"
+          />
         </g>
       );
     case 'bell':
@@ -259,7 +264,12 @@ export function FrontAccent({
             strokeLinejoin="round"
             strokeWidth="1.3"
           />
-          <path d="M49.6 46.6h4.8" stroke={spec.palette.accent} strokeLinecap="round" strokeWidth="1.4" />
+          <path
+            d="M49.6 46.6h4.8"
+            stroke={spec.palette.accent}
+            strokeLinecap="round"
+            strokeWidth="1.4"
+          />
           <path
             d="M49 52.5Q49.5 50.5 51 50"
             fill="none"
@@ -284,7 +294,14 @@ export function FrontAccent({
             y="44"
           />
           <path d="M45 47.5 50 50l5-2.5" fill="none" stroke={INK} strokeWidth="1" />
-          <circle cx="50" cy="51.5" fill="var(--secondary)" r="1.8" stroke={INK} strokeWidth="0.7" />
+          <circle
+            cx="50"
+            cy="51.5"
+            fill="var(--secondary)"
+            r="1.8"
+            stroke={INK}
+            strokeWidth="0.7"
+          />
         </g>
       );
     case 'spear':
@@ -306,14 +323,26 @@ export function FrontAccent({
             strokeLinejoin="round"
             strokeWidth="1.1"
           />
-          <path d="M47.8 18h5.4" stroke="var(--secondary)" strokeLinecap="round" strokeWidth="2.2" />
+          <path
+            d="M47.8 18h5.4"
+            stroke="var(--secondary)"
+            strokeLinecap="round"
+            strokeWidth="2.2"
+          />
         </g>
       );
     case 'bangle':
       return (
         <g data-part="accent">
           <circle cx="50" cy="49.5" fill="none" r="6" stroke={INK} strokeWidth="4.4" />
-          <circle cx="50" cy="49.5" fill="none" r="6" stroke={spec.palette.accent} strokeWidth="2.6" />
+          <circle
+            cx="50"
+            cy="49.5"
+            fill="none"
+            r="6"
+            stroke={spec.palette.accent}
+            strokeWidth="2.6"
+          />
           <path
             d="M43.6 40.6l1.6 1.6M56.6 40.8l-1.4 1.4M50 38.6v2.2"
             stroke={spec.palette.accent}
@@ -348,7 +377,12 @@ export function FrontAccent({
     case 'pestle':
       return (
         <g data-part="accent">
-          <path d="M54.6 37.4 49.4 48" stroke={INK} strokeLinecap="round" strokeWidth="2.6" />
+          <path
+            d="M54.6 37.4 49.4 48"
+            stroke={INK}
+            strokeLinecap="round"
+            strokeWidth="2.6"
+          />
           <circle cx="55" cy="36.6" fill={PAPER} r="2" stroke={INK} strokeWidth="1.1" />
           <path
             d="M44 47.5h12l-1.6 6.5q-.4 1.8-2.2 1.8h-4.4q-1.8 0-2.2-1.8Z"
@@ -362,7 +396,14 @@ export function FrontAccent({
     case 'keys':
       return (
         <g data-part="accent">
-          <circle cx="47.5" cy="43" fill="none" r="2.6" stroke={spec.palette.accent} strokeWidth="1.4" />
+          <circle
+            cx="47.5"
+            cy="43"
+            fill="none"
+            r="2.6"
+            stroke={spec.palette.accent}
+            strokeWidth="1.4"
+          />
           <g transform="rotate(-18 51 50.5)">
             <rect fill={INK} height="10" rx="2.6" width="8" x="47" y="45.5" />
             <circle cx="51" cy="48.6" fill={spec.palette.accent} r="1.1" />
@@ -373,64 +414,199 @@ export function FrontAccent({
     case 'umbrella':
       return (
         <g data-part="staff">
-          <path d="M48 22.4V50Q48 54 44.6 53.6" fill="none" stroke={INK} strokeLinecap="round" strokeWidth="2.2" />
+          <path
+            d="M48 22.4V50Q48 54 44.6 53.6"
+            fill="none"
+            stroke={INK}
+            strokeLinecap="round"
+            strokeWidth="2.2"
+          />
           <circle cx="48" cy="9.4" fill={INK} r="1.2" />
         </g>
       );
     case 'far-phone':
       return (
         <g data-part="accent">
-          <path d="M44.6 54Q52.4 52.6 52.6 41.6" fill="none" stroke={INK} strokeLinecap="round" strokeWidth="6.4" />
-          <path d="M44.6 54Q52.4 52.6 52.6 41.6" fill="none" stroke={spec.palette.robe} strokeLinecap="round" strokeWidth="4" />
+          <InkStroke
+            cap="round"
+            colour={spec.palette.robe}
+            d="M44.6 54Q52.4 52.6 52.6 41.6"
+            inner="4"
+            outer="6.4"
+          />
           <rect fill={INK} height="17.5" rx="2" width="10.4" x="47.4" y="21" />
           <rect fill={PAPER} height="13" rx="0.8" width="7.4" x="48.9" y="22.8" />
-          <path d="M50.6 26.2h4.2M50.6 29.2h3.2M50.6 32.2h4.2" fill="none" stroke={spec.palette.accent} strokeLinecap="round" strokeWidth="1.5" />
-          <circle cx="52.6" cy="40" fill={spec.palette.face} r="2.6" stroke={INK} strokeWidth="1.1" />
-          <path d="M45.4 25.4Q44 29.6 45.4 33.8M42.6 23.4Q40.4 29.6 42.6 35.8" fill="none" opacity="0.55" stroke={INK} strokeLinecap="round" strokeWidth="1" />
+          <path
+            d="M50.6 26.2h4.2M50.6 29.2h3.2M50.6 32.2h4.2"
+            fill="none"
+            stroke={spec.palette.accent}
+            strokeLinecap="round"
+            strokeWidth="1.5"
+          />
+          <circle
+            cx="52.6"
+            cy="40"
+            fill={spec.palette.face}
+            r="2.6"
+            stroke={INK}
+            strokeWidth="1.1"
+          />
+          <path
+            d="M45.4 25.4Q44 29.6 45.4 33.8M42.6 23.4Q40.4 29.6 42.6 35.8"
+            fill="none"
+            opacity="0.55"
+            stroke={INK}
+            strokeLinecap="round"
+            strokeWidth="1"
+          />
         </g>
       );
     case 'banknote':
       return (
         <g data-part="accent" transform="rotate(-16 47 47)">
-          <rect fill={spec.palette.accent} height="9" rx="1" stroke={INK} strokeWidth="1.3" width="15" x="39.5" y="42.5" />
+          <rect
+            fill={spec.palette.accent}
+            height="9"
+            rx="1"
+            stroke={INK}
+            strokeWidth="1.3"
+            width="15"
+            x="39.5"
+            y="42.5"
+          />
           <circle cx="47" cy="47" fill={PAPER} r="2.6" stroke={INK} strokeWidth="0.9" />
           <rect fill={INK} height="1.9" width="1.9" x="46.05" y="46.05" />
-          <path d="M41.4 44.6h2.4M50.2 49.4h2.4" stroke={PAPER} strokeLinecap="round" strokeWidth="1.1" />
+          <path
+            d="M41.4 44.6h2.4M50.2 49.4h2.4"
+            stroke={PAPER}
+            strokeLinecap="round"
+            strokeWidth="1.1"
+          />
         </g>
       );
     case 'gift':
       return (
         <g data-part="accent">
-          <rect fill={spec.palette.accent} height="8.6" stroke={INK} strokeLinejoin="round" strokeWidth="1.3" width="12" x="41.6" y="46.2" />
-          <rect fill={spec.palette.accent} height="3.6" stroke={INK} strokeLinejoin="round" strokeWidth="1.3" width="13.6" x="40.8" y="42.8" />
+          <rect
+            fill={spec.palette.accent}
+            height="8.6"
+            stroke={INK}
+            strokeLinejoin="round"
+            strokeWidth="1.3"
+            width="12"
+            x="41.6"
+            y="46.2"
+          />
+          <rect
+            fill={spec.palette.accent}
+            height="3.6"
+            stroke={INK}
+            strokeLinejoin="round"
+            strokeWidth="1.3"
+            width="13.6"
+            x="40.8"
+            y="42.8"
+          />
           <path d="M47.6 42.8V54.8" stroke="var(--primary)" strokeWidth="2.2" />
-          <path d="M47.6 42.6Q43.4 37.4 42.6 41.4Q43.4 43.4 47.6 42.6ZM47.6 42.6Q51.8 37.4 52.6 41.4Q51.8 43.4 47.6 42.6Z" fill="var(--primary)" stroke={INK} strokeLinejoin="round" strokeWidth="1" />
+          <path
+            d="M47.6 42.6Q43.4 37.4 42.6 41.4Q43.4 43.4 47.6 42.6ZM47.6 42.6Q51.8 37.4 52.6 41.4Q51.8 43.4 47.6 42.6Z"
+            fill="var(--primary)"
+            stroke={INK}
+            strokeLinejoin="round"
+            strokeWidth="1"
+          />
         </g>
       );
     case 'flag':
       return (
         <g data-part="staff">
           <path d="M48 14V52" stroke={INK} strokeLinecap="round" strokeWidth="2.2" />
-          <path d="M48.8 14.6H56.6L54.4 18.2L56.6 21.8H48.8Z" fill={spec.palette.accent} stroke={INK} strokeLinejoin="round" strokeWidth="1.2" />
-          <circle cx="51.8" cy="18.2" fill={PAPER} r="1.3" stroke={INK} strokeWidth="0.6" />
+          <path
+            d="M48.8 14.6H56.6L54.4 18.2L56.6 21.8H48.8Z"
+            fill={spec.palette.accent}
+            stroke={INK}
+            strokeLinejoin="round"
+            strokeWidth="1.2"
+          />
+          <circle
+            cx="51.8"
+            cy="18.2"
+            fill={PAPER}
+            r="1.3"
+            stroke={INK}
+            strokeWidth="0.6"
+          />
         </g>
       );
     case 'candy':
       return (
         <g data-part="accent" transform="rotate(-24 45.4 41.4)">
-          <path d="M41.6 41.4 38 38.8V44Z" fill={PAPER} stroke={INK} strokeLinejoin="round" strokeWidth="1" />
-          <path d="M49.2 41.4 52.8 38.8V44Z" fill={PAPER} stroke={INK} strokeLinejoin="round" strokeWidth="1" />
-          <ellipse cx="45.4" cy="41.4" fill={spec.palette.accent} rx="4.2" ry="3" stroke={INK} strokeWidth="1.3" />
-          <path d="M43.6 38.6 42.8 44M47 38.6 46.2 44.2" fill="none" opacity="0.8" stroke={PAPER} strokeLinecap="round" strokeWidth="1" />
+          <path
+            d="M41.6 41.4 38 38.8V44Z"
+            fill={PAPER}
+            stroke={INK}
+            strokeLinejoin="round"
+            strokeWidth="1"
+          />
+          <path
+            d="M49.2 41.4 52.8 38.8V44Z"
+            fill={PAPER}
+            stroke={INK}
+            strokeLinejoin="round"
+            strokeWidth="1"
+          />
+          <ellipse
+            cx="45.4"
+            cy="41.4"
+            fill={spec.palette.accent}
+            rx="4.2"
+            ry="3"
+            stroke={INK}
+            strokeWidth="1.3"
+          />
+          <path
+            d="M43.6 38.6 42.8 44M47 38.6 46.2 44.2"
+            fill="none"
+            opacity="0.8"
+            stroke={PAPER}
+            strokeLinecap="round"
+            strokeWidth="1"
+          />
         </g>
       );
     case 'teacup':
       return (
         <g data-part="accent">
-          <ellipse cx="46.2" cy="56" fill={PAPER} rx="6" ry="1.6" stroke={INK} strokeWidth="1.1" />
-          <path d="M40.8 48.4h10.8q0 7-5.4 7t-5.4-7Z" fill={spec.palette.accent} stroke={INK} strokeLinejoin="round" strokeWidth="1.3" />
-          <path d="M51.4 49.6h1.2q2 0 2 1.8t-2 1.8h-1.6" fill="none" stroke={INK} strokeWidth="1.2" />
-          <path d="M43.4 45Q42 42.6 43.8 40.8M47.4 45Q46 42.6 47.8 40.8" fill="none" opacity="0.55" stroke={INK} strokeLinecap="round" strokeWidth="1.1" />
+          <ellipse
+            cx="46.2"
+            cy="56"
+            fill={PAPER}
+            rx="6"
+            ry="1.6"
+            stroke={INK}
+            strokeWidth="1.1"
+          />
+          <path
+            d="M40.8 48.4h10.8q0 7-5.4 7t-5.4-7Z"
+            fill={spec.palette.accent}
+            stroke={INK}
+            strokeLinejoin="round"
+            strokeWidth="1.3"
+          />
+          <path
+            d="M51.4 49.6h1.2q2 0 2 1.8t-2 1.8h-1.6"
+            fill="none"
+            stroke={INK}
+            strokeWidth="1.2"
+          />
+          <path
+            d="M43.4 45Q42 42.6 43.8 40.8M47.4 45Q46 42.6 47.8 40.8"
+            fill="none"
+            opacity="0.55"
+            stroke={INK}
+            strokeLinecap="round"
+            strokeWidth="1.1"
+          />
         </g>
       );
     default:
