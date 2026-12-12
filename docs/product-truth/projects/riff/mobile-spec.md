@@ -8,7 +8,8 @@ document_type: product-spec
 # RiffEcho Mobile — Spec
 
 > **Trạng thái:** approved (2026-12-13); tracker [#153](https://github.com/nam278/riffecho/issues/153); plan P0 tại [`research/spikes/2026-12-13-riffecho-mobile-p0-spike.md`](../../../../research/spikes/2026-12-13-riffecho-mobile-p0-spike.md).
-> **Phạm vi:** app mobile standalone cho iOS + Android, Android làm trước.
+> **Phạm vi:** app mobile standalone cho iOS + Android; **iOS simulator trước** (máy dev hiện yếu), Android sau.
+> **Platform order (2026-12-13):** P0–P3 test trên iOS simulator; Android build/test lùi. P0 verdict là iOS-only, Android gate chạy lại trước Android release.
 > **Liên quan:** [`design-spec.md`](design-spec.md), [`roadmap.md`](roadmap.md), [`../../../../AGENTS.md`](../../../../AGENTS.md).
 
 ## 0. TL;DR
@@ -20,7 +21,7 @@ Làm một app mobile **mới**, không phải bản port của extension:
 - UI mobile viết mới cho shell; **port có kiểm soát** các component presentational (diff, dictation card, drill card, transcript, settings, game) — không import chéo vào `app/`/`entrypoints/`.
 - **Không server, không account.** Caption lấy qua InnerTube ANDROID bằng HTTP native; player dùng YouTube IFrame API chính thức.
 - Ba mode **Xem / Nghe chép / Luyện**, đủ game Tây Du Ký, dịch EN–VI, tra từ, `/btw`, 5 skin, settings 5 tab.
-- Android trước; iOS cùng codebase, build và test ở giai đoạn cuối.
+- **iOS simulator trước** (iPhone 18 Pro, iOS 27.2); Android cùng codebase, build/test sau khi máy dev đủ khoẻ.
 - Ước lượng: **7–9 tuần** cho full parity, gồm 2–3 ngày spike P0 trên máy thật.
 
 ## 1. Bối cảnh
@@ -46,7 +47,7 @@ Những thứ này không tồn tại trên mobile. Vì vậy app mobile phải 
 3. Cảm giác “RiffEcho”: cùng token, skin, card, diff, HUD, copy tiếng Việt.
 4. Mobile-first: một tay, touch target ≥ 44pt, bottom sheet thay dialog, không layout desktop.
 5. Local-first: không account, không backend, không sync; API key nằm trong secure storage.
-6. Ship được app thật: Android APK/AAB, iOS archive; không phụ thuộc Chrome.
+6. Ship được app thật: iOS archive/TestFlight trước, Android APK/AAB sau; không phụ thuộc Chrome.
 
 ## 3. Không mục tiêu
 
@@ -147,7 +148,7 @@ Những thứ này không tồn tại trên mobile. Vì vậy app mobile phải 
 | Lookup + `/btw` | | | ✅ | |
 | 5 skin | ✅ | | ✅ | Sổ tay/Comic ở P1; đủ ở P3 |
 | Share PNG | | | ✅ | |
-| iOS build/test | | | | P4 |
+| iOS build/test | ✅ | | | simulator từ P0; store ở P4 |
 | Store polish/accessibility | | | | P4 |
 
 ## 6. Trải nghiệm
@@ -708,7 +709,7 @@ export type PlayerAdapter = {
 - Background: `@capacitor/app` `appStateChange` → pause + `loopStop('hidden')`.
 - Lỗi embed (`101/150`) → card “Video không cho nhúng”; cho mở YouTube ngoài.
 
-**P0 phải xác nhận:** IFrame API chạy trong WebView với `origin` của Capacitor (Android `https://localhost`, iOS `capacitor://localhost`); nếu iOS origin bị từ chối, thử `iosScheme: 'https'` hoặc host một origin https cục bộ.
+**P0 phải xác nhận:** IFrame API chạy trong WebView iOS với `origin` `capacitor://localhost` (default; app đã boot đúng với scheme này). YouTube có thể từ chối origin này — thử `iosScheme: 'https'` hoặc host một origin https cục bộ. Lần chạy đầu với `iosScheme: 'https'` cho WebView trắng trên Capacitor 9 / iOS 27.2 (2026-12-13); cần xác nhận lại nguyên nhân khi làm player. Android `https://localhost` kiểm sau.
 
 ### 8.3. Caption
 
@@ -819,7 +820,7 @@ export type SpeechEngine = {
 - Waveform: `AnalyserNode` (fftSize 256) → 24 bars, cập nhật 10Hz.
 - **Pause video trước khi ghi** (hard rule).
 - Không lưu take.
-- **P2 spike:** MediaRecorder + OS SpeechRecognizer cùng lúc trên Android. Nếu xung đột mic:
+- **P2 spike:** MediaRecorder + OS SpeechRecognizer cùng lúc trên iOS simulator/device (Android sau). Nếu xung đột mic:
   - Ưu tiên Gemini Live cho live transcript (một mic stream), hoặc
   - Ghi trước → phát lại → tự đánh giá (không Kiểm tra), hoặc
   - Chỉ dùng OS STT khi không cần nghe lại (không đạt yêu cầu sản phẩm).
@@ -977,23 +978,23 @@ type StorageError = 'quota' | 'invalid' | 'unavailable';
 
 - Testing Library + jsdom cho Home, DictationCard, PracticeCard, Settings.
 - Mock platform adapters; không mock `lib/`.
-- Maestro (Android) smoke:
+- iOS simulator smoke thủ công (P0–P1); XCUITest chỉ ở P4.
+- Maestro (Android) smoke sau, khi Android build chạy lại:
   1. Launch → Home.
   2. Dán URL mẫu → Player.
   3. Xem → tap row seek.
   4. Nghe chép → nhập → Kiểm tra → diff.
   5. Settings → đổi theme → restart → giữ theme.
-- iOS: XCTest/XCUITest chỉ ở P4; trước đó simulator smoke thủ công.
 
 ### Manual device matrix
 
 | Loại | Thiết bị/OS |
 |---|---|
-| Android thấp | Android 10, 3GB RAM |
-| Android chính | Android 13/15 |
-| Android mới | Android 16 |
-| iOS | iPhone iOS 16, iOS 18/26 |
-| Tablet | Android tablet, iPad (layout) |
+| iOS chính (P0–P3) | iPhone 18 Pro simulator, iOS 27.2; iOS 16/18/26 khi có máy |
+| Android thấp (sau) | Android 10, 3GB RAM |
+| Android chính (sau) | Android 13/15 |
+| Android mới (sau) | Android 16 |
+| Tablet (sau) | Android tablet, iPad (layout) |
 
 ### Caption sample (P0)
 
@@ -1026,7 +1027,7 @@ type StorageError = 'quota' | 'invalid' | 'unavailable';
 Deliverable:
 
 - `mobile/` scaffold Capacitor 9 + React + Vite + Tailwind.
-- Android debug APK chạy máy thật; iOS simulator build.
+- iOS simulator build chạy trên iPhone 18 Pro (iOS 27.2); Android debug APK để sau.
 - IFrame player mount/play/seek/pause.
 - `nativeFetch` + `fetchAndroidTranscript` cho 20 video mẫu.
 - `StorageAreaLike` IndexedDB + `createRiffStorage`.
@@ -1037,8 +1038,9 @@ Go/no-go:
 
 - ≥ 80% video mẫu có caption lấy được (trong nhóm có caption).
 - Loop median drift ≤ 250ms, p95 ≤ 500ms.
-- IFrame API chạy ổn định trên Android WebView.
+- IFrame API chạy ổn định trên iOS WKWebView; Android WebView chưa xác nhận.
 - Không cần server/CORS workaround ngoài native HTTP.
+- **Verdict P0 là iOS-only:** Android WebView gate (origin/caption/loop) chạy lại trước Android release hoặc trước khi tuyên bố parity Android.
 
 Nếu fail caption < 60% hoặc IFrame không chạy: dừng, đánh giá lại (native player/relay) trước khi làm UI.
 
@@ -1053,7 +1055,7 @@ Nếu fail caption < 60% hoặc IFrame không chạy: dừng, đánh giá lại 
 
 Exit:
 
-- Dán URL → Xem/Nghe chép hoạt động trên Android thật.
+- Dán URL → Xem/Nghe chép hoạt động trên iOS simulator; Android sau.
 - Kill app → mở lại resume đúng câu/mode.
 - Không có `chrome.*` trong bundle mobile.
 - Không crash khi xoay/background/mất mạng.
@@ -1068,7 +1070,7 @@ Exit:
 
 Exit:
 
-- Ghi → nghe lại → transcript → Kiểm tra trên Android 10/13/15.
+- Ghi → nghe lại → transcript → Kiểm tra trên iOS simulator; Android 10/13/15 sau.
 - Pause video trước khi ghi.
 - Từ chối mic vẫn dùng được phần nghe mẫu.
 - Game commit đúng một lần/video+câu/phiên.
@@ -1091,8 +1093,8 @@ Exit:
 
 ### P4 — Store (1–2 tuần)
 
-- Android release build/AAB, signing, versionCode.
-- iOS archive, signing, TestFlight.
+- iOS archive, signing, TestFlight (trước).
+- Android release build/AAB, signing, versionCode (sau).
 - Accessibility pass, font scale, reduced motion.
 - Performance pass, bundle splitting.
 - Privacy policy, store listing, screenshots.
@@ -1100,7 +1102,7 @@ Exit:
 
 Exit:
 
-- AAB cài qua internal testing; iOS TestFlight.
+- iOS TestFlight trước; AAB cài qua internal testing sau.
 - Không crash trong 30 phút smoke.
 - Không network ngoài YouTube/dictionary/AI.
 - Store checklist đầy đủ.
@@ -1110,12 +1112,12 @@ Exit:
 | Rủi ro | Mức | Dấu hiệu | Giảm |
 |---|---|---|---|
 | Caption InnerTube fail/403/PoT | Cao | success < 80% | P0 sớm; cache; manual A/B; cập nhật ANDROID client; chấp nhận best-effort |
-| IFrame API không chạy trong WebView/origin | Cao | player không load | P0 test Android + iOS; `origin`/scheme; fallback iframe thuần |
+| IFrame API không chạy trong WebView/origin | Cao | player không load | P0 test iOS trước (`capacitor://localhost`, fallback scheme/local https); Android sau; `origin`/scheme; fallback iframe thuần |
 | Loop drift/ads | Trung bình | drift > 500ms | rAF + poll 10Hz; safety; resync; không hứa gapless |
 | Fullscreen mất overlay | Trung bình | user phàn nàn | copy rõ; dùng caption YouTube; không hứa overlay fullscreen |
 | OS STT + recorder tranh mic | Trung bình | STT câm/lỗi | P2 spike; Gemini Live một stream; fallback tự đánh giá |
 | Gemini Live WebSocket trong WebView | Trung bình | connect fail | P2 test; OS mặc định; báo lỗi rõ |
-| iOS WKWebView audio/MediaRecorder | Trung bình | không ghi được | P4 test sớm; MIME fallback; plugin native nếu cần |
+| iOS WKWebView audio/MediaRecorder | Trung bình | không ghi được | P2 test sớm trên iOS; MIME fallback; plugin native nếu cần |
 | Port UI drift | Trung bình | component lệch | manifest + check script; chỉ port file cần |
 | Bundle/game art nặng | Thấp | startup chậm | lazy route; code split; đo |
 | Store reject (YouTube/ToS) | Trung bình | review hỏi | IFrame chính thức; không ad-block/download; privacy rõ |
@@ -1128,7 +1130,7 @@ Exit:
 2. **Share-target/deep link** (nhận link YouTube từ app khác) có vào v1 không? Đề xuất P4.
 3. **5 skin ngay P1** hay chỉ Sổ tay + Comic rồi P3? Đề xuất P1 Sổ tay + Comic, đủ 5 ở P3.
 4. **Game HUD ở P2, game đầy đủ P3** — giữ hay đẩy game đầy đủ sớm hơn?
-5. **iOS**: P4 hay chạy song song từ P2? Đề xuất P4 sau khi Android ổn.
+5. **Android**: chạy lại P0 bench/loop trên Android khi máy dev đủ khoẻ; trước Android release. (2026-12-13: iOS simulator là platform test chính.)
 6. **Node 24**: nâng toolchain mobile bằng nvm hay hạ Capacitor 8? Đề xuất Node 24.
 7. **Caption fallback dài hạn**: chấp nhận manual A/B, hay cho phép relay tùy chọn sau này? Đề xuất không relay.
 8. **Tablet layout**: single column max-width hay hai cột ở P4? Đề xuất single column trước.
@@ -1137,7 +1139,7 @@ Exit:
 
 Một bản mobile được coi là “xong v1” khi:
 
-- [ ] Dán URL → học được cả 3 mode trên Android thật.
+- [ ] Dán URL → học được cả 3 mode trên iOS simulator; Android sau.
 - [ ] Caption success ≥ 80% nhóm video có caption; lỗi có copy + đường lùi.
 - [ ] Nghe chép diff đúng; summary đúng; resume sau kill.
 - [ ] Luyện ghi/nghe/STT/check đúng; pause trước ghi; không lưu audio.
@@ -1147,7 +1149,7 @@ Một bản mobile được coi là “xong v1” khi:
 - [ ] Settings 5 tab; 5 skin; theme đúng sau restart.
 - [ ] Không có `chrome.*` trong bundle; không import extension UI.
 - [ ] API key trong secure storage; không log.
-- [ ] Android AAB + iOS TestFlight build được.
+- [ ] iOS TestFlight trước; Android AAB sau.
 - [ ] Không crash trong smoke 30 phút; xoay/background/mất mạng/mic denied ổn.
 - [ ] Privacy policy + store metadata hoàn chỉnh.
 
@@ -1195,9 +1197,9 @@ Một bản mobile được coi là “xong v1” khi:
 
 ## Appendix C — P0 checklist
 
-- [ ] Cài Node 24 + JDK 21; `npx cap doctor`.
-- [ ] `npm create vite` mobile; cài Capacitor 9; `cap add android`, `cap add ios`.
-- [ ] Android debug APK chạy máy thật.
+- [ ] Cài Node 24; JDK 21 chỉ cần khi build Android sau; `npx cap doctor`.
+- [ ] `npm create vite` mobile; cài Capacitor 9; `cap add ios` (Android sau).
+- [ ] iOS simulator app chạy trên iPhone 18 Pro.
 - [ ] IFrame API mount + play/seek/pause.
 - [ ] `nativeFetch` + caption 20 video; ghi success/latency/reason.
 - [ ] IndexedDB area + `createRiffStorage`; đọc/ghi 5MB.

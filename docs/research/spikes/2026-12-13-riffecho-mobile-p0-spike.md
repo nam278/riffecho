@@ -7,6 +7,8 @@ issue: 153
 
 # RiffEcho Mobile P0 Spike Implementation Plan
 
+> **Platform override (2026-12-13):** P0 runs on the iOS simulator (iPhone 18 Pro, iOS 27.2) first; the Android shell/APK and the Android WebView gate are deferred. Task 2 builds only the iOS shell; Task 11 records an iOS-only verdict. `iosScheme: 'https'` produced a blank WebView on Capacitor 9 / iOS 27.2; the default `capacitor://localhost` renders. The IFrame origin check stays in Task 7.
+
 > **For agentic workers:** Execute this plan task-by-task in one session as the controller, following `AGENTS.md` (TDD per task, ticket gate, conventional commits, then the full lane and review at the end of the branch). Steps use checkbox (`- [ ]`) syntax for tracking. No superpowers skills.
 
 **Goal:** Prove the four mobile seams — Capacitor shell, YouTube IFrame playback, native caption fetch, IndexedDB storage — on an Android emulator/device before building any learning UI.
