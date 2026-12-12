@@ -19,25 +19,20 @@ function abortError(): DOMException {
   return new DOMException('Aborted', 'AbortError');
 }
 
+function abortReason(signal: AbortSignal): unknown {
+  return signal.reason ?? abortError();
+}
+
 async function readBody(body: BodyInit): Promise<string> {
   if (typeof body === 'string') return body;
-  if (body instanceof URLSearchParams) return body.toString();
-  if (typeof Blob !== 'undefined' && body instanceof Blob) return body.text();
-  if (body instanceof ArrayBuffer) return new TextDecoder().decode(body);
-  if (ArrayBuffer.isView(body)) {
-    return new TextDecoder().decode(
-      new Uint8Array(body.buffer, body.byteOffset, body.byteLength),
-    );
-  }
-  if (typeof FormData !== 'undefined' && body instanceof FormData) {
-    throw new TypeError('nativeFetch does not support FormData bodies');
-  }
-  return String(body);
+  throw new TypeError('nativeFetch only supports string bodies');
 }
 
 function toResponse(native: NativeHttpResponse): Response {
   return new Response(
-    EMPTY_BODY_STATUSES.has(native.status) ? null : native.data,
+    EMPTY_BODY_STATUSES.has(native.status)
+      ? null
+      : new TextEncoder().encode(native.data),
     {
       status: native.status,
       headers: native.headers,
@@ -47,15 +42,14 @@ function toResponse(native: NativeHttpResponse): Response {
 
 export function createNativeFetch(client: NativeHttpClient): typeof fetch {
   return (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const request = typeof Request !== 'undefined' && input instanceof Request
-      ? input
-      : null;
+    const request =
+      typeof Request !== 'undefined' && input instanceof Request ? input : null;
     const url = request ? request.url : String(input);
-    const method = init?.method ?? request?.method ?? 'GET';
+    const method = (init?.method ?? request?.method ?? 'GET').toUpperCase();
     const headers = new Headers(init?.headers ?? request?.headers);
     const signal = init?.signal ?? request?.signal ?? null;
 
-    if (signal?.aborted) throw abortError();
+    if (signal?.aborted) throw abortReason(signal);
 
     const data =
       init?.body !== undefined && init.body !== null
@@ -63,6 +57,10 @@ export function createNativeFetch(client: NativeHttpClient): typeof fetch {
         : request
           ? await request.text()
           : undefined;
+
+    // A signal can abort while a Request body is being read. Re-check before
+    // starting the native request so it never runs after an abort.
+    if (signal?.aborted) throw abortReason(signal);
 
     const pending = client.request({
       url,
@@ -76,7 +74,11 @@ export function createNativeFetch(client: NativeHttpClient): typeof fetch {
     }
 
     const native = await new Promise<NativeHttpResponse>((resolve, reject) => {
-      const onAbort = () => reject(abortError());
+      if (signal.aborted) {
+        reject(abortReason(signal));
+        return;
+      }
+      const onAbort = () => reject(abortReason(signal));
       signal.addEventListener('abort', onAbort, { once: true });
       pending.then(
         (response) => {
