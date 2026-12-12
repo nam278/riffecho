@@ -14,6 +14,7 @@ export type PlayerDriver = {
 };
 
 export type PlayerAdapter = {
+  /** Rejects when the underlying driver throws synchronously. */
   play(): Promise<void>;
   pause(): void;
   seekTo(ms: number): void;
@@ -70,12 +71,4 @@ export function createPlayerAdapter(driver: PlayerDriver): PlayerAdapter {
       driver.destroy();
     },
   };
-}
-
-export function isTimeJump(
-  previousMs: number,
-  nextMs: number,
-  toleranceMs = 1_500,
-): boolean {
-  return nextMs - previousMs > toleranceMs;
 }

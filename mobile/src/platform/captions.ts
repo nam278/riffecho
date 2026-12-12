@@ -1,4 +1,7 @@
-import { fetchAndroidTranscript } from '@riff/lib/background-transcript';
+import {
+  TRANSCRIPT_FETCH_TIMEOUT_MS,
+  fetchAndroidTranscript,
+} from '@riff/lib/background-transcript';
 import type { TranscriptFailureReason } from '@riff/lib/messages';
 import { isTranscriptFresh, type VideoRecord } from '@riff/lib/storage';
 import { PARSER_VERSION } from '@riff/lib/youtube';
@@ -37,7 +40,7 @@ export async function loadCaptions(
     ((id: string) =>
       fetchAndroidTranscript(id, {
         fetch: deps.fetchImpl,
-        timeoutMs: 10_000,
+        timeoutMs: TRANSCRIPT_FETCH_TIMEOUT_MS,
       }));
 
   const result = await fetchTranscript(videoId).catch(() => ({

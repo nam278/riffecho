@@ -5,12 +5,13 @@ import { parseYouTubeUrl } from '@riff/lib/youtube';
 import { loadCaptions } from '@/platform/captions';
 import { createLoopRunner, type LoopRunner } from '@/platform/loop-runner';
 import { nativeFetch } from '@/platform/native-http';
-import { isTimeJump, type PlayerAdapter } from '@/platform/player';
+import type { PlayerAdapter } from '@/platform/player';
 import { mobileStorage } from '@/platform/storage';
 import { mountYouTubePlayer, YouTubeMountError } from '@/platform/youtube-player';
 import { percentile } from './caption-bench';
 import { CaptionBench } from './CaptionBench';
 import { spikeReduce, type SpikeState } from './spike-state';
+import { isTimeJump } from './time-jump';
 
 const JUMP_TOLERANCE_MS = 1_500;
 const DURATION_CHANGE_MS = 1_000;

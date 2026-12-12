@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   createPlayerAdapter,
-  isTimeJump,
   type PlayerDriver,
 } from '@/platform/player';
 
@@ -99,6 +98,15 @@ describe('createPlayerAdapter', () => {
     expect(unsubError).toHaveBeenCalledOnce();
   });
 
+  it('rejects play when the driver throws', async () => {
+    const play = vi.fn(() => {
+      throw new Error('not ready');
+    });
+    const player = createPlayerAdapter(driver({ play }));
+
+    await expect(player.play()).rejects.toThrow('not ready');
+  });
+
   it('destroys the driver once', () => {
     const destroy = vi.fn();
     const player = createPlayerAdapter(driver({ destroy }));
@@ -107,16 +115,5 @@ describe('createPlayerAdapter', () => {
     player.destroy();
 
     expect(destroy).toHaveBeenCalledOnce();
-  });
-});
-
-describe('isTimeJump', () => {
-  it('flags a forward jump larger than the tolerance', () => {
-    expect(isTimeJump(10_000, 14_000)).toBe(true);
-  });
-
-  it('ignores normal playback progress and small seeks', () => {
-    expect(isTimeJump(10_000, 10_500)).toBe(false);
-    expect(isTimeJump(10_000, 9_000)).toBe(false);
   });
 });

@@ -1,5 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import config from '../capacitor.config';
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.resetModules();
+});
 
 describe('capacitor config', () => {
   it('points at the mobile app and the dist bundle', () => {
@@ -20,5 +25,27 @@ describe('capacitor config', () => {
   it('never ships a dev server URL by default', () => {
     expect(config.server?.url).toBeUndefined();
     expect(config.server?.cleartext).toBeUndefined();
+  });
+
+  it('honors SPIKE_SERVER_URL only when NODE_ENV=development', async () => {
+    vi.resetModules();
+    vi.stubEnv('SPIKE_SERVER_URL', 'http://192.168.1.132:5173');
+    vi.stubEnv('NODE_ENV', 'development');
+
+    const dev = (await import('../capacitor.config')).default;
+
+    expect(dev.server?.url).toBe('http://192.168.1.132:5173');
+    expect(dev.server?.cleartext).toBe(true);
+  });
+
+  it('ignores SPIKE_SERVER_URL in a production sync', async () => {
+    vi.resetModules();
+    vi.stubEnv('SPIKE_SERVER_URL', 'http://192.168.1.132:5173');
+    vi.stubEnv('NODE_ENV', 'production');
+
+    const prod = (await import('../capacitor.config')).default;
+
+    expect(prod.server?.url).toBeUndefined();
+    expect(prod.server?.cleartext).toBeUndefined();
   });
 });
