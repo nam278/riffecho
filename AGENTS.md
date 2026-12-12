@@ -203,6 +203,7 @@ riff/
 ├── public/live-transcribe-worklet.js # Float32 → PCM16 LE 16 kHz, ~100 ms chunks (AudioWorklet)
 ├── styles/page-lookup.css         # token/utility dùng chung cho card trên trang
 ├── styles/page-subtitle.css       # page subtitle tokens + style CSS vars (under-player row / in-player overlay)
+├── mobile/                        # P0 spike: Capacitor 9 shell + platform probes; excluded from root gates
 └── tests/
     ├── app/popup/rules.test.ts
     ├── app/sidepanel/{apply-theme,guards,polling,store,panel-surface}.test.ts
@@ -237,6 +238,21 @@ gh pr merge <n> --repo nam278/riffecho --merge
 ```
 
 Load `.output/chrome-mv3` via `chrome://extensions` → Developer mode → Load unpacked. Requires Chrome/Edge 114+ (side panel API).
+
+### Mobile (`mobile/`, P0 spike)
+
+The mobile package has its own gates and is excluded from root `tsconfig.json` and `vitest.config.ts`; root `pnpm run compile` / `pnpm test` never cover it. Requires Node 24:
+
+```bash
+cd mobile
+export PATH="$HOME/.nvm/versions/node/v24.24.0/bin:$PATH"
+npm test              # mobile Vitest suite
+npm run build         # tsc --noEmit + vite build
+npm run dev -- --host <lan-ip> --port 5173
+NODE_ENV=development SPIKE_SERVER_URL=http://<lan-ip>:5173 npx cap sync ios  # dev origin only
+```
+
+Never set `SPIKE_SERVER_URL` for a release sync, and never commit an ATS exception for it.
 
 ## Agent skills
 

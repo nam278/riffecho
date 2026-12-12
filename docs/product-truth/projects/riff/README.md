@@ -1,7 +1,7 @@
 ---
 title: RiffEcho Project
 status: current
-last_updated: 2026-12-12
+last_updated: 2026-12-13
 document_type: project-readme
 ---
 
@@ -66,6 +66,7 @@ V1 đã có code sản phẩm: side panel, transcript runtime + Android fallback
 ## 6. Đọc tiếp
 
 - [`roadmap.md`](roadmap.md) — v1, thứ tự làm, vùng để sau.
-- [`design-spec.md`](design-spec.md) — hành vi, kiến trúc, contract.
+- [`design-spec.md`](design-spec.md) — hành vi, kiến trúc, contract của extension.
+- [`mobile-spec.md`](mobile-spec.md) — spec app mobile Capacitor (đã duyệt).
 - [`../../flows/drill-loop.md`](../../flows/drill-loop.md) — luồng drill.
 - [`../../glossary.md`](../../glossary.md) — thuật ngữ.

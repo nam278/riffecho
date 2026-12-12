@@ -1,0 +1,106 @@
+import 'fake-indexeddb/auto';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  createIndexedDbArea,
+  createMobileStorage,
+} from '@/platform/storage';
+
+let dbName: string;
+
+beforeEach(() => {
+  dbName = `riffecho-test-${crypto.randomUUID()}`;
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe('createIndexedDbArea', () => {
+  it('sets, gets single keys, arrays and all keys', async () => {
+    const area = createIndexedDbArea(dbName);
+    await area.set({ a: 1, b: 'two' });
+
+    expect(await area.get('a')).toEqual({ a: 1 });
+    expect(await area.get(['a', 'b'])).toEqual({ a: 1, b: 'two' });
+    expect(await area.get(null)).toEqual({ a: 1, b: 'two' });
+  });
+
+  it('removes keys and omits missing values from the result', async () => {
+    const area = createIndexedDbArea(dbName);
+    await area.set({ a: 1, b: 2 });
+
+    await area.remove('a');
+
+    expect(await area.get(['a', 'b'])).toEqual({ b: 2 });
+  });
+
+  it('reports the UTF-8 JSON byte size of the requested keys', async () => {
+    const area = createIndexedDbArea(dbName);
+    await area.set({ a: 'abc', b: 'def' });
+
+    expect(await area.getBytesInUse('a')).toBe(6);
+    expect(await area.getBytesInUse()).toBe(12);
+  });
+
+  it('surfaces an IndexedDB open failure and retries after it clears', async () => {
+    const request = {
+      onerror: null as ((event: Event) => void) | null,
+      onsuccess: null as ((event: Event) => void) | null,
+      onupgradeneeded: null as ((event: Event) => void) | null,
+      onblocked: null as ((event: Event) => void) | null,
+      error: new Error('open failed'),
+    };
+    const open = vi
+      .spyOn(IDBFactory.prototype, 'open')
+      .mockImplementation(() => {
+        queueMicrotask(() => request.onerror?.(new Event('error')));
+        return request as unknown as IDBOpenDBRequest;
+      });
+
+    const area = createIndexedDbArea(dbName);
+    await expect(area.set({ a: 1 })).rejects.toThrow('open failed');
+
+    open.mockRestore();
+
+    await expect(area.set({ a: 1 })).resolves.toBeUndefined();
+  });
+
+  it('surfaces a transaction abort from the adapter', async () => {
+    vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(() => {
+      throw new DOMException('quota exceeded', 'QuotaExceededError');
+    });
+
+    const area = createIndexedDbArea(dbName);
+
+    await expect(area.set({ a: 1 })).rejects.toThrow(/quota/i);
+  });
+});
+
+describe('createMobileStorage', () => {
+  it('creates the default index and persists settings updates', async () => {
+    const area = createIndexedDbArea(dbName);
+    const storage = createMobileStorage(area);
+
+    const index = await storage.getIndex();
+
+    expect(index.version).toBe(1);
+    expect(index.settings.themeStyle).toBe('notebook');
+    expect(index.settings.practiceMode).toBe('watch');
+
+    await storage.updateSettings({ theme: 'dark' });
+
+    expect((await storage.getIndex()).settings.theme).toBe('dark');
+  });
+
+  it('surfaces a quota error from the underlying area', async () => {
+    const failing = createMobileStorage({
+      get: () => Promise.resolve({}),
+      set: () => Promise.reject(new Error('quota exceeded')),
+      remove: () => Promise.resolve(),
+    });
+
+    await expect(
+      failing.updateSettings({ theme: 'light' }),
+    ).rejects.toThrow(/quota/i);
+  });
+});

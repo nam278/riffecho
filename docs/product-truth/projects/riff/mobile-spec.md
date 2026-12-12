@@ -1,0 +1,1210 @@
+---
+title: RiffEcho Mobile — Spec
+status: approved
+last_updated: 2026-12-13
+document_type: product-spec
+---
+
+# RiffEcho Mobile — Spec
+
+> **Trạng thái:** approved (2026-12-13); tracker [#153](https://github.com/nam278/riffecho/issues/153); plan P0 tại [`research/spikes/2026-12-13-riffecho-mobile-p0-spike.md`](../../../../research/spikes/2026-12-13-riffecho-mobile-p0-spike.md).
+> **Phạm vi:** app mobile standalone cho iOS + Android; **iOS simulator trước** (máy dev hiện yếu), Android sau.
+> **Platform order (2026-12-13):** P0–P3 test trên iOS simulator; Android build/test lùi. P0 verdict là iOS-only, Android gate chạy lại trước Android release.
+> **Liên quan:** [`design-spec.md`](design-spec.md), [`roadmap.md`](roadmap.md), [`../../../../AGENTS.md`](../../../../AGENTS.md).
+
+## 0. TL;DR
+
+Làm một app mobile **mới**, không phải bản port của extension:
+
+- **Capacitor 9 + React 18 + Vite + Tailwind v4**, một codebase cho iOS + Android.
+- Reuse **`lib/`** (parse YouTube, caption, loop, dictation, game, AI, storage schema) — khoảng 15,5k dòng logic thuần.
+- UI mobile viết mới cho shell; **port có kiểm soát** các component presentational (diff, dictation card, drill card, transcript, settings, game) — không import chéo vào `app/`/`entrypoints/`.
+- **Không server, không account.** Caption lấy qua InnerTube ANDROID bằng HTTP native; player dùng YouTube IFrame API chính thức.
+- Ba mode **Xem / Nghe chép / Luyện**, đủ game Tây Du Ký, dịch EN–VI, tra từ, `/btw`, 5 skin, settings 5 tab.
+- **iOS simulator trước** (iPhone 18 Pro, iOS 27.2); Android cùng codebase, build/test sau khi máy dev đủ khoẻ.
+- Ước lượng: **7–9 tuần** cho full parity, gồm 2–3 ngày spike P0 trên máy thật.
+
+## 1. Bối cảnh
+
+RiffEcho hiện là extension Chrome MV3. Nó phụ thuộc trực tiếp vào:
+
+- `#movie_player video` và content script trên trang YouTube.
+- `chrome.storage.local`, `chrome.runtime`, `chrome.tabs`, `chrome.sidePanel`.
+- Chrome Web Speech on-device và Chrome Translator.
+- Side panel / in-page panel / popup của Chrome.
+
+Những thứ này không tồn tại trên mobile. Vì vậy app mobile phải sở hữu player, caption, storage, micro và toàn bộ navigation. Phần logic thuần trong `lib/` đã được thiết kế để port; phần UI cần tổ chức lại cho màn hình dọc, một tay.
+
+## 2. Mục tiêu
+
+1. Dán link YouTube → có transcript → học được trong **một luồng duy nhất**: Home → Player → mode.
+2. Giữ đủ hành vi học của RiffEcho:
+   - **Xem** video liên tục với transcript highlight, tap để seek, phụ đề EN/VI.
+   - **Nghe chép** từng câu, gõ lại, word-level diff, reveal/retry, summary.
+   - **Luyện** nghe mẫu → ghi âm → nghe lại → Máy nghe → Kiểm tra → câu tiếp.
+   - Game Tây Du Ký 3 quyển, HUD, Hành trình, Tàng Kinh Các, Thỉnh Kinh, share.
+   - Dịch EN–VI, tra từ, `/btw`, 5 skin, settings 5 tab.
+3. Cảm giác “RiffEcho”: cùng token, skin, card, diff, HUD, copy tiếng Việt.
+4. Mobile-first: một tay, touch target ≥ 44pt, bottom sheet thay dialog, không layout desktop.
+5. Local-first: không account, không backend, không sync; API key nằm trong secure storage.
+6. Ship được app thật: iOS archive/TestFlight trước, Android APK/AAB sau; không phụ thuộc Chrome.
+
+## 3. Không mục tiêu
+
+- Không overlay lên app YouTube hoặc trang YouTube.
+- Không tải video/audio khỏi YouTube, không chặn quảng cáo, không phát nền, không PiP.
+- Không account, cloud sync, PvP, leaderboard, backend RiffEcho.
+- Không chấm điểm phát âm. **Kiểm tra** vẫn là text-match của những gì engine nghe được.
+- Không port Chrome Web Speech, Chrome Translator, `chrome.*`, side panel, popup, page subtitle, page-wide lookup.
+- Không hỗ trợ keyboard shortcut desktop.
+- Không hứa gapless loop; chấp nhận sai số của IFrame.
+- Không hỗ trợ video không có caption trong Nghe chép; chỉ manual A/B cho Luyện.
+
+## 4. Nguyên tắc
+
+1. **`lib/` là nguồn logic duy nhất.** Mobile không fork logic vào `src/` nếu `lib/` đã có.
+2. **App mới, không phải port shell.** Không import `app/`, `entrypoints/`, `features/*/hooks` có Chrome.
+3. **Một player, một clock.** Mọi mode đọc cùng `PlayerAdapter`; không mode nào tự poll YouTube.
+4. **Caption là best-effort.** Luôn có đường lùi manual A/B; lỗi phải nói rõ, không fake transcript.
+5. **Không server.** Mọi request đi trực tiếp từ app bằng HTTP native.
+6. **Không silent AI.** Chỉ gọi AI khi người học chọn nguồn AI, hoặc bật fallback AI rõ ràng.
+7. **Game là lớp trình bày.** Game đọc diff có sẵn, không chấm lại, không tạo đường học thứ hai.
+8. **Text-match, không pronunciation score.** Copy và UI không được ám chỉ điểm phát âm.
+9. **Một surface.** Không còn “panel vs in-page”; chỉ có app.
+10. **Không giữ state trong native background.** App xuống background thì video dừng; state nằm trong storage.
+
+## 5. Phạm vi chức năng
+
+### 5.1. Giữ nguyên hành vi
+
+| Nhóm | Hành vi |
+|---|---|
+| URL | Parse watch / youtu.be / shorts / embed / live; lấy `videoId` |
+| Caption | Chọn track EN manual/ASR, parse srv3/json3, gộp cue thành câu 4–12s |
+| Xem | Video liên tục, highlight câu đang phát, tap seek, auto-scroll có toggle |
+| Nghe chép | Queue tuần tự, ẩn đáp án, word diff, reveal/retry/skip, bỏ qua `[music]`/`♪…♪`, summary |
+| Luyện | Card một câu: Nghe mẫu / Ghi âm / Nghe giọng mình / Thử lại / Kiểm tra + Câu trước / Câu sau / Bỏ qua |
+| Diff | Word-level, phân loại correct/missing/wrong/near, ignore edge extras |
+| Game | 3 quyển, 81 kiếp nạn/quyển, boss mỗi 9, 243 ngộ, 30 trang, final summary, Thỉnh Kinh, Xoá hành trình |
+| Game HUD | Hiện reward/ngộ/boss ngay trong Nghe chép + Luyện khi game bật |
+| Dịch | EN–VI: track VI có sẵn → `tlang=vi` → AI (theo lựa chọn); cache theo video |
+| Tra từ | Chọn text trong app → card definition + nghĩa VI + phát âm |
+| `/btw` | Chat sheet, context Câu này / Cả video, history trong phiên |
+| Settings | 5 tab: Thiết lập chung, Dịch, Phụ đề, Nói, AI |
+| Skin | Sổ tay (mặc định), Comic, Phòng thu, Tạp chí, Băng từ |
+| Share | PNG 1080×1350 qua share sheet của OS |
+| Lệnh ẩn | `RIFFECHO`, `RIFFECHO_PERFECT`, `RIFFECHO_BOSS`, `RIFFECHO_QUYEN` trong Nghe chép |
+
+### 5.2. Thay thế
+
+| Extension | Mobile |
+|---|---|
+| `chrome.storage.local` | IndexedDB qua `StorageAreaLike`; key AI trong Keychain/Keystore |
+| Background message router | Router/controller nội bộ trong app |
+| Content script player | YouTube IFrame Player API adapter |
+| Chrome on-device Web Speech | OS STT (`SpeechRecognizer` / `SFSpeechRecognizer`) hoặc Gemini Live |
+| Chrome Translator | YouTube native/`tlang` + AI; bỏ on-device |
+| Side panel / in-page / popup | Home + Player + Journey + Settings |
+| Page subtitle | Subtitle overlay trong player |
+| Page-wide lookup | Lookup sheet trong app |
+| Keyboard shortcuts | Touch + back button |
+| `chrome.tabs` | Video context hiện tại trong app |
+
+### 5.3. Bỏ
+
+- `entrypoints/**`, `app/popup/**`, `app/sidepanel/**` shell.
+- Side panel, in-page panel, dormant panel, surface handoff.
+- Page subtitle trên YouTube, page-wide lookup, content script trên trang khác.
+- Chrome-only permission flow và `chrome.storage` trực tiếp.
+- Background playback, ad blocking, video download.
+
+### 5.4. Thêm cho mobile
+
+- Home với “Tiếp tục học” + gần đây + progress.
+- Resume theo video và theo mode sau khi app bị kill.
+- Bottom sheet cho dịch/tra từ/`/btw`/video actions.
+- Native share sheet, native back, keyboard avoidance, safe area.
+- Trạng thái quyền micro rõ ràng; fallback khi OS STT không có.
+- Nút “Học câu này” từ Xem → Nghe chép/Luyện.
+
+### 5.5. Parity matrix
+
+| Chức năng | P1 | P2 | P3 | Ghi chú |
+|---|:---:|:---:|:---:|---|
+| Dán URL + Home + recents | ✅ | | | |
+| Caption + cache + lỗi | ✅ | | | manual A/B ở P2 |
+| Xem + transcript + seek + auto-scroll | ✅ | | | |
+| Phụ đề overlay EN (VI ở P3) | ✅ | | | style ở P3 |
+| Nghe chép + diff + summary | ✅ | | | |
+| Progress/resume | ✅ | | | |
+| Settings core (theme, skin, game, auto-scroll) | ✅ | | | |
+| Luyện + ghi âm + nghe lại | | ✅ | | |
+| OS STT + Gemini Live + Máy nghe | | ✅ | | |
+| Game HUD trong 2 mode | | ✅ | | |
+| Manual A/B | | ✅ | | |
+| Game đầy đủ + Hành trình + Tàng Kinh Các | | | ✅ | |
+| Dịch YouTube + AI + cache | | | ✅ | |
+| Subtitle style + preview | | | ✅ | |
+| Lookup + `/btw` | | | ✅ | |
+| 5 skin | ✅ | | ✅ | Sổ tay/Comic ở P1; đủ ở P3 |
+| Share PNG | | | ✅ | |
+| iOS build/test | ✅ | | | simulator từ P0; store ở P4 |
+| Store polish/accessibility | | | | P4 |
+
+## 6. Trải nghiệm
+
+### 6.1. Navigation
+
+Bottom tabs:
+
+```
+[ Học ]        [ Hành trình ]        [ Cài đặt ]
+```
+
+- **Học**: Home → Player.
+- **Hành trình**: game; ẩn nếu `dictationGame` tắt. Tàng Kinh Các vẫn mở được từ Settings.
+- **Cài đặt**: 5 tab.
+
+Route stack tối giản, không URL:
+
+```ts
+type Route =
+  | { name: 'home' }
+  | { name: 'player'; videoId: string; mode: PracticeMode }
+  | { name: 'journey'; section?: 'map' | 'library' }
+  | { name: 'settings'; tab?: SettingsTab };
+```
+
+- Android back: đóng sheet → pop route → thoát app.
+- iOS: back button trong header; không có gesture edge-pop tự động.
+- Deep link/share-target để P4.
+
+### 6.2. Home
+
+```
+┌──────────────────────────────┐
+│ RiffEcho              🔍  ⚙️ │
+│                              │
+│ [ Dán link YouTube...... ] → │
+│                              │
+│ Tiếp tục học                 │
+│ ┌──────────────────────────┐ │
+│ │ [thumb] Video A          │ │
+│ │ 12/40 câu   ▓▓▓░░░       │ │
+│ └──────────────────────────┘ │
+│                              │
+│ Gần đây                      │
+│ ...                          │
+├──────────────────────────────┤
+│   Học     Hành trình   Cài đặt│
+└──────────────────────────────┘
+```
+
+- Dán link là hành động chính; hỗ trợ paste từ clipboard, validate ngay, hiện lỗi inline.
+- “Tiếp tục học” lấy video có `progress.lastOpenedAt` mới nhất; hiển thị mode gần nhất + câu hiện tại.
+- “Gần đây” sắp theo `lastOpenedAt`, tối đa 50 video (schema `MAX_VIDEOS`).
+- Nút 🔍 mở Lookup sheet; ⚙️ mở Settings.
+- Không feed, không gợi ý video, không account.
+- Trạng thái rỗng: hướng dẫn dán link + 1 video mẫu? Không có video mẫu hard-code; chỉ copy hướng dẫn.
+- Xoá video: long-press card → action sheet (Mở, Xoá). Xoá hỏi xác nhận; xoá cả transcript/progress/cache của video.
+
+### 6.3. Player — Xem
+
+```
+┌──────────────────────────────┐
+│ ←  Tên video            ⋮    │
+│ ┌──────────────────────────┐ │
+│ │   YouTube 16:9           │ │
+│ │   [EN subtitle overlay]  │ │
+│ │   [VI subtitle overlay]  │ │
+│ └──────────────────────────┘ │
+│ [ Xem ] [ Nghe chép ] [Luyện]│
+│                              │
+│ EN: I've been meaning...     │
+│ VI: Tôi đã định...           │
+│ 🔊  ▸ Dịch   ▸ Tra từ        │
+│                              │
+│ Transcript                   │
+│ ▸ 00:12 I've been...    🔊   │
+│ ▸ 00:18 to tell you...  🔊   │
+│ ...                          │
+└──────────────────────────────┘
+```
+
+- Video sticky trên cùng; transcript cuộn dưới.
+- Câu đang phát highlight; tap = seek `startMs + 50ms`.
+- Auto-scroll bật/tắt trong Settings → Thiết lập chung; tạm dừng auto-scroll 3s sau khi người dùng chạm transcript.
+- Nút loa từng câu đọc câu đó bằng TTS (OS TTS mặc định).
+- Overlay EN/VI dùng `pageSubtitleStyle`; chỉ hiện câu hiện tại; ẩn khi ad/không có câu.
+- “⋮” mở Video actions: Dịch, Tra từ, Style phụ đề, `/btw`, Lưu/Xoá video.
+- Xoay ngang: player fullscreen theo IFrame; overlay custom **không** hiện trong fullscreen native (xem 8.2). Có thể tắt overlay để dùng caption gốc YouTube.
+- “Học câu này” trên row → chuyển mode, giữ segment.
+
+### 6.4. Player — Nghe chép
+
+```
+┌──────────────────────────────┐
+│ ←  Nghe chép       4/38  ⚙️  │
+│ [ mini video 16:9 ]          │
+│                              │
+│  Câu 4                       │
+│  [ ▶ Nghe câu ]              │
+│                              │
+│  "................................"
+│  [ Nhập những gì bạn nghe... ]
+│                              │
+│  [ Kiểm tra ]   [ Gợi ý ]    │
+│                              │
+│  ▸ Đã nghe 3 câu             │
+├──────────────────────────────┤
+│ [Câu trước]  [Bỏ qua] [Câu sau]
+└──────────────────────────────┘
+```
+
+- Focus mode: video thu nhỏ, card câu hỏi chiếm phần lớn màn hình.
+- Không autofocus input để tránh bật bàn phím ngoài ý muốn; tap input mới mở bàn phím.
+- **Nghe câu** phát một lượt (repeats 1, gap 0); replay bằng nút.
+- Rate 0.75/1 như extension.
+- **Kiểm tra**:
+  - Đúng/không đúng đều hiện diff từng từ.
+  - Đáp án đúng hiện sau khi check hoặc reveal.
+  - Nút sau check: **Nghe lại**, **Thử lại**, **Câu sau**.
+  - Hidden command được nhận diện trước khi check.
+- **Gợi ý** reveal đáp án; đánh dấu `revealed`.
+- **Bỏ qua** đánh dấu `skipped`; không commit game.
+- Queue mặc định từ câu đầu; resume đúng câu đang làm sau khi kill app.
+- Summary: số câu đã check/đúng/tỉ lệ, số ngộ/boss nhận được, nút **Làm lại** / **Về Home**.
+- Câu quá dài: card scroll trong vùng an toàn; không cắt text.
+
+### 6.5. Player — Luyện
+
+```
+┌──────────────────────────────┐
+│ ←  Luyện           4/38  ⚙️  │
+│ [ mini video ]               │
+│                              │
+│  Câu 4                       │
+│  [ ▶ Nghe mẫu ]              │
+│                              │
+│  [ ● Ghi âm ]                │
+│  ▁▂▃▅▇▅▃▂▁  waveform        │
+│                              │
+│  [ ▶ Nghe giọng mình ]       │
+│  Máy nghe: "I've been..."    │
+│                              │
+│  [ Kiểm tra ]  [ Thử lại ]   │
+│  [ Câu sau ]                 │
+└──────────────────────────────┘
+```
+
+- **Nghe mẫu** phát một lượt; pause trước khi ghi.
+- Bấm **Ghi âm**:
+  - Lần đầu: sheet giải thích quyền micro + disclosure; xin quyền.
+  - Đang ghi: timer + waveform từ `AnalyserNode`; nút **Dừng**.
+  - Dừng: tạo blob, hiện **Nghe giọng mình**; STT chạy live trong lúc ghi hoặc kết thúc khi dừng.
+- **Máy nghe** hiện partial transcript; badge engine **Trên máy** / **Gemini**.
+- **Kiểm tra** chỉ bật khi có transcript không rỗng; diff target vs transcript; text-match.
+- **Thử lại** xoá take + transcript, không commit game.
+- **Câu trước / Câu sau / Bỏ qua** như extension.
+- Nếu STT unavailable/denied: vẫn ghi/nghe lại; hiện hint “Không có Máy nghe — tự nghe và so sánh”; **Kiểm tra** disabled; không commit game.
+- Nếu Gemini lỗi: hiện lỗi + nút thử lại; không tự chuyển engine (không silent fallback).
+- Game HUD hiện reward ngay trên card nếu game bật.
+- Không lưu audio; chỉ giữ trong memory của take hiện tại.
+
+### 6.6. Hành trình
+
+```
+┌──────────────────────────────┐
+│ ←  Hành trình      Quyển 1   │
+│ Cấp 7 · XP ▓▓▓░░░            │
+│ Chặng 3: ...                 │
+│                              │
+│  [map dọc 9 chặng]           │
+│  ▸ Boss 3 (khoá)             │
+│  ▸ Ngộ gần đây               │
+│                              │
+│ [ Tàng Kinh Các ]            │
+│ [ Thỉnh Kinh ]  [ Chia sẻ ]  │
+└──────────────────────────────┘
+```
+
+- Full-screen tab, không drawer.
+- Map dọc 9 chặng/quyển; boss node; tap xem chi tiết.
+- Tàng Kinh Các: chọn quyển, list 9 trang + final; reader full-screen; arrow keys chỉ dành cho tablet có keyboard (optional).
+- Thỉnh Kinh: xác nhận, reset journey, mở quyển kế; giữ level/XP/streak/scripture/ngộ.
+- Xoá hành trình: xác nhận 2 bước; chỉ xoá `game:dictation`.
+- Share: chọn card (chặng/ngộ/tổng kết) → render PNG 1080×1350 → share sheet.
+- Game tắt: tab ẩn; Tàng Kinh Các vẫn mở từ Settings → Thiết lập chung.
+- Reduced motion: tắt shake/lunge/particle; stage `aria-hidden`, text thật cho screen reader.
+
+### 6.7. Cài đặt
+
+Năm tab, giữ thứ tự và copy như extension:
+
+1. **Thiết lập chung**
+   - Theme: Sáng / Tối / Hệ thống.
+   - Skin: Sổ tay / Comic / Phòng thu / Tạp chí / Băng từ.
+   - Tự cuộn transcript.
+   - Game bật/tắt; Tàng Kinh Các; Xoá hành trình.
+   - Bỏ qua từ thừa đầu/cuối.
+   - Dữ liệu: dung lượng đã dùng, xoá toàn bộ dữ liệu (2 bước).
+2. **Dịch**
+   - Bật/tắt dịch.
+   - Nguồn: Tự động / YouTube / AI. Không hiện `on-device`.
+   - Ưu tiên phụ đề VI có sẵn.
+   - Ưu tiên AI trong Tự động (trên mobile: bật AI fallback có disclosure).
+   - Xoá cache bản dịch.
+   - Hint trạng thái: YouTube khả dụng / AI thiếu key.
+3. **Phụ đề**
+   - Hiện phụ đề trong player (mặc định bật).
+   - Style EN/VI: font, weight, italic, màu, size, viền, độ đậm viền, nền.
+   - Preview trực tiếp trong tab.
+   - Không có placement “dưới player” vì không còn trang YouTube.
+4. **Nói**
+   - Engine Máy nghe: **Trên máy** (mặc định) / **Gemini**.
+   - Trạng thái OS STT: available / on-device / cần tải model / không hỗ trợ.
+   - Ngôn ngữ `en-US`.
+   - Gemini: key status, model live.
+   - Quyền micro: trạng thái + mở Settings hệ thống nếu bị từ chối vĩnh viễn.
+5. **AI**
+   - Provider: Gemini / OpenCode Go / OpenAI-compatible.
+   - Key (masked, secure storage), model, effort.
+   - Manual base URL + model ID + optional key.
+   - `/btw` bật/tắt + system prompt.
+   - TTS: bật/tắt, voice, model.
+   - Xoá cache AI.
+
+Lưu ý mobile:
+
+- `panelSurface`, `inPagePanelWidth`, `lookupPage`, `lookupDoubleClick` bị ẩn; giá trị vẫn tồn tại trong schema để tương thích.
+- `translationSource: 'on-device'` cũ được hiển thị là “Không hỗ trợ trên mobile” và xử lý như `auto`.
+- `pageSubtitle`/`pageSubtitleInVideo` được map thành “hiện overlay”; mobile luôn ở chế độ overlay.
+
+### 6.8. Bottom sheet
+
+Các tác vụ phụ đều là sheet:
+
+- **Dịch**: câu hiện tại, nguồn, trạng thái, retry, xoá cache.
+- **Tra từ**: input + kết quả; selection từ transcript mở sẵn text.
+- **`/btw`**: context picker (Câu này / Cả video), chat history, stop/new chat.
+- **Video actions**: lưu/xoá, style phụ đề, chuyển mode, mở YouTube (external browser).
+- **Subtitle style**: có thể là full-screen trong Settings, nhưng mở nhanh từ player.
+- **Game detail**: boss/ngộ/trang.
+
+Sheet phải:
+
+- Có drag handle + backdrop; đóng bằng back/backdrop.
+- Nhường bàn phím: `@capacitor/keyboard` + `env(safe-area-inset-bottom)`.
+- Không che nút điều khiển player khi đang phát; pause khi mở sheet? Không bắt buộc, nhưng sheet toàn màn hình thì pause.
+
+### 6.9. Empty / error states
+
+| Tình huống | UI |
+|---|---|
+| Chưa có video | Home empty state + hướng dẫn dán link |
+| URL sai | Inline error dưới input |
+| Không có caption EN | Card lỗi + **Thử video khác** + **Luyện A/B thủ công** |
+| Caption bị chặn/login | Copy rõ; gợi ý video khác; không retry vô hạn |
+| Live | “Chưa hỗ trợ video live” |
+| Mất mạng | Banner offline; dùng transcript cache nếu có |
+| Ad đang chạy | Banner “Đang quảng cáo”; loop tạm dừng |
+| Micro bị từ chối | Sheet giải thích + mở Settings; vẫn cho nghe mẫu |
+| STT unavailable | Hint; Kiểm tra disabled |
+| Gemini lỗi | Lỗi + thử lại; không fallback im lặng |
+| Hết quota storage | Copy rõ; gợi ý xoá video cũ |
+
+## 7. Kiến trúc
+
+### 7.1. Stack
+
+| Layer | Chọn | Version |
+|---|---|---|
+| Runtime | Capacitor | `@capacitor/core` 9.2.x |
+| UI | React + TypeScript | 18.3.x, TS 5.9.x |
+| Build | Vite | 8.4.x |
+| Style | Tailwind CSS v4 + token/skin hiện tại | 4.3.x |
+| State | zustand | 5.1.x |
+| Schema | zod | 3.25.x |
+| Test | Vitest | 5.1.x |
+| Android | `@capacitor/android` | 9.2.x |
+| iOS | `@capacitor/ios` | 9.2.x |
+
+Thiết bị/OS tối thiểu theo Capacitor 9:
+
+- Android `minSdk 26` (Android 8.0), `compileSdk 37`.
+- iOS 16+.
+- Node 24+ cho toolchain mobile (máy hiện tại đang Node 22 — cần nâng hoặc dùng `nvm use 24`).
+- Xcode 27+, JDK 17+ (khuyến nghị 21).
+
+Plugin:
+
+| Nhu cầu | Package | Version |
+|---|---|---|
+| HTTP native | `@capacitor/core` → `CapacitorHttp` | 9.2.x |
+| Back button / app state | `@capacitor/app` | 9.0.x |
+| Keyboard | `@capacitor/keyboard` | 9.0.x |
+| Share | `@capacitor/share` | 9.0.x |
+| Ghi file tạm cho share | `@capacitor/filesystem` | 9.0.x |
+| OS STT | `@capgo/capacitor-speech-recognition` | 9.0.x |
+| Keychain/Keystore | `capacitor-secure-storage-plugin` | 0.15.x (peer Capacitor 9) |
+| OS TTS | `@capgo/capacitor-speech-synthesis` | 9.0.x |
+| Status bar / splash | `@capacitor/status-bar`, `@capacitor/splash-screen` | 9.0.x |
+| Haptics (optional) | `@capacitor/haptics` | 9.0.x |
+
+Không dùng `@capacitor/preferences` cho dữ liệu chính; IndexedDB là store. Không dùng `youtube-player`; viết wrapper mỏng để kiểm soát lỗi/origin.
+
+### 7.2. Repo layout
+
+`mobile/` là package **độc lập**, có `package.json` + lockfile riêng. Không thêm pnpm workspace ở giai đoạn này để không đụng build extension.
+
+```
+riff/
+├── lib/                          # dùng chung, không sửa ngoài việc thêm dep injection
+├── app/ entrypoints/ features/   # extension, không import từ mobile
+└── mobile/
+    ├── package.json
+    ├── vite.config.ts
+    ├── tsconfig.json
+    ├── capacitor.config.ts
+    ├── index.html
+    ├── public/
+    │   ├── live-transcribe-worklet.js
+    │   └── fonts/
+    ├── src/
+    │   ├── main.tsx
+    │   ├── app/                 # shell, routes, providers
+    │   ├── screens/{Home,Player,Journey,Settings}
+    │   ├── modes/{Watch,Dictation,Practice}
+    │   ├── features/            # ported feature UI (game, lookup, btw, translation)
+    │   ├── components/          # player, subtitle, transcript, sheet, recorder, diff
+    │   ├── platform/            # player, http, captions, storage, speech, share, lifecycle
+    │   ├── state/               # zustand stores + controllers
+    │   ├── styles/              # tokens + 5 skin + fonts
+    │   └── ported/              # manifest của component copy từ extension
+    ├── android/
+    └── ios/
+```
+
+Alias:
+
+```ts
+// vite.config.ts + tsconfig paths
+'@riff/lib': '../lib'
+'@': './src'
+```
+
+`lib/` chỉ import tương đối nội bộ + `zod`; không cần alias ngược. Trong `vite.config.ts`, thêm `resolve.dedupe: ['zod']` để `lib/storage.ts` dùng cùng bản zod với mobile.
+
+### 7.3. Layer và import rules
+
+```
+screens/modes  →  state/controllers  →  platform adapters  →  Capacitor plugins
+       ↓                  ↓
+   components         @riff/lib (pure)
+```
+
+- `screens/` chỉ render + gọi controller; không gọi plugin trực tiếp.
+- `platform/` là nơi duy nhất import `@capacitor/*`, `@capgo/*`, `capacitor-secure-storage-plugin`.
+- `@riff/lib` không được import React/Capacitor/`chrome.*`.
+- `components/` presentational; không đọc storage trực tiếp.
+- `features/` ported có thể dùng hook nội bộ nhưng chỉ nhận storage/controller qua props hoặc singleton platform.
+- Cấm import từ `../../app`, `../../entrypoints`, `../../features` (extension). Thêm script check.
+
+### 7.4. Chính sách reuse UI
+
+**Import trực tiếp:** chỉ `lib/`.
+
+**Port (copy) có kiểm soát:** các component presentational và game UI. Lý do: `mobile/` là package độc lập; import chéo sẽ kéo theo `@/components/ui`, alias, React và dependency của extension, gây duplicate React/context và build coupling.
+
+Danh sách port:
+
+| Nguồn | Đích | Ghi chú |
+|---|---|---|
+| `components/WordDiff.tsx` | `components/diff/WordDiff.tsx` | gần như nguyên |
+| `components/DictationResultView.tsx` | `components/diff/` | |
+| `components/SentenceNavRow.tsx` | `components/SentenceNavRow.tsx` | thêm safe-area |
+| `components/ModeToggle.tsx` | `components/ModeToggle.tsx` | segmented control mobile |
+| `components/TranslationBar.tsx` | `components/TranslationBar.tsx` | |
+| `components/PreferenceToggle.tsx`, `EmptyState*` | `components/` | |
+| `components/ui/*` (21 file) | `components/ui/` | shadcn copy-in |
+| `features/dictation/components/DictationCard.tsx`, `DictationSummary.tsx`, `DictationEmptyState.tsx` | `features/dictation/` | layout mobile |
+| `features/drill/components/GuidedDrillCard.tsx`, `LiveTranscriptPanel.tsx`, `LoopBar.tsx`, `ManualAbPanel.tsx` | `features/drill/` | |
+| `features/transcript/components/SegmentList.tsx` | `features/transcript/` | |
+| `features/session/components/VideoHeader.tsx` | `components/` | |
+| `features/settings/components/SettingsContent.tsx`, `SpeakingSettingsSection.tsx` | `features/settings/` | bỏ prop extension-only |
+| `features/ai/components/AiSettingsSection.tsx`, `BtwPromptField.tsx` | `features/ai/` | |
+| `features/ai/hooks/useAiSettings.ts`, `useSpeakingSettings.ts`, `useAiProviderPreference.ts` | `features/ai/hooks/` | thay `chrome.permissions` + `chrome.storage.onChanged` |
+| `features/ai/btw.ts`, `constants.ts`, `copy.ts`, `settings-view.ts`, `hooks/useBtwChat.ts` | `features/ai/` | bỏ messaging, gọi AI trực tiếp |
+| `features/lookup/components/LookupCard.tsx`, `PanelLookupInput.tsx`, `LookupStack.tsx` | `features/lookup/` | bỏ page overlay |
+| `features/lookup/hooks/useTextLookup.ts`, `useLookupPreference.ts`, `tts-playback.ts`, `ai-gloss.ts`, `copy.ts` | `features/lookup/` | inject native fetch + storage |
+| `features/page-subtitle/components/PageSubtitleSettings.tsx`, `PageSubtitlePreview.tsx` | `features/subtitle/` | đổi copy “overlay” |
+| `features/dictation-game/components/*` + `art.ts` + `copy.ts` + `rules.ts` + `journey.ts` + `library.ts` + `stage.ts` + `story.ts` + `share*.ts` + CSS + `hooks/*` | `features/game/` | thay `getRiffStorage` bằng `@/platform/storage` |
+| `features/translation/ai-translation*.ts`, `hooks/useRiffTranslation.ts`, `hooks/useTranslationPreference.ts`, `hooks/useSegmentTranslations.ts`, `translation-view.ts`, `youtube-translation.ts` | `features/translation/` | bỏ background messaging; gọi caption/AI trực tiếp |
+| `features/ai/copy.ts`, `features/translation/ai-translation.ts` | `features/translation/` | prompt + copy dùng chung |
+| `public/live-transcribe-worklet.js` | `public/` | |
+| `app/sidepanel/style.css` token/skin | `styles/tokens.css`, `styles/skins/*.css` | tách khỏi layout panel |
+
+**Hook adaptation (bắt buộc):**
+
+Các hook ported không được giữ `chrome.*` hoặc messaging của extension. Quy tắc thay:
+
+| Hook | Thay bằng |
+|---|---|
+| `getRiffStorage()` | `@/platform/storage` singleton |
+| `chrome.storage.onChanged` | `useSettingsStore.subscribe` |
+| `chrome.runtime.sendMessage` (AI, translation, TTS) | gọi `lib/ai` / native fetch trực tiếp trong controller |
+| `chrome.permissions.request` (manual endpoint) | no-op: mobile native HTTP không cần host permission |
+| `chrome.tabs` / active tab | video context trong `useAppStore` |
+| `chrome.sidePanel` / surface hooks | xoá |
+
+Nếu một hook có quá nhiều Chrome coupling (ví dụ `useVideoPolling`, `useRiffPlayback`, `useLookupPreference`), viết controller mới trong `mobile/src/state/` thay vì port.
+
+Mỗi file port có header:
+
+```ts
+// Ported from riff/<path> at <commit>. Mobile-only changes: <list>.
+```
+
+`mobile/src/ported/manifest.json` ghi nguồn + commit. Script `check:ported` kiểm tra:
+
+- Không còn `chrome.`, `wxt`, `@/entrypoints`, `@/app/`, `@/features/` (extension).
+- Mỗi file ported có header.
+- Không import file ngoài `src/`/`@riff/lib`.
+
+**Viết mới hoàn toàn:** Home, Player shell, navigation, player adapter, subtitle overlay, recorder UI, sheets, settings shell, game tab shell, share integration, permission flow.
+
+### 7.5. State
+
+| Store | Nội dung | Persist |
+|---|---|---|
+| `useAppStore` | route stack, active video, boot status, toast | Không |
+| `usePlayerStore` | player state (time, duration, paused), ad hint, loop phase | Không |
+| `useSessionStore` | transcript, segments, translation state, active segment, mode | Không (đọc từ storage khi mở) |
+| `useDictationStore` | `DictationSession` hiện tại | Có, theo video |
+| `usePracticeStore` | index, take, transcript, diff | Take không; index có |
+| `useSettingsStore` | `Settings` | Có |
+| `useGameStore` | `DictationGameProfile` + counted set phiên | Có (profile) |
+
+Nguyên tắc:
+
+- Controller là hàm thuần + store; không nhét logic vào component.
+- `lib/` state machine (`loopTick`, `drillReduce`, dictation functions) là nguồn sự thật.
+- Counted set của game chỉ trong memory app session, giống panel session extension.
+- Khi mở video: đọc `VideoRecord` + `Progress` + `mobile:dictation:<id>` song song.
+- Khi đổi mode: flush progress + session trước, rồi đổi.
+
+### 7.6. Storage
+
+`createRiffStorage(area)` với `StorageAreaLike` trên IndexedDB:
+
+- DB: `riffecho-mobile`, version 1, object store `kv`.
+- `get(keys)` → object; `set(items)` → put; `remove(keys)` → delete.
+- `getBytesInUse` → JSON UTF-8 size, fallback `navigator.storage.estimate()`.
+- Không có `setAccessLevel`.
+
+Key dùng lại nguyên:
+
+```
+index
+video:<videoId>
+progress:<videoId>
+ai:key:<providerId>
+ai-translation:<videoId>
+game:dictation
+```
+
+Key mobile thêm:
+
+```
+mobile:vi:<videoId>          # transcript VI đã fetch, TTL 7 ngày
+mobile:dictation:<videoId>   # DictationSession để resume, LRU 20
+mobile:practice:<videoId>    # { index, updatedAt }
+mobile:meta                  # { version: 1, installedAt, lastVersion }
+```
+
+Không lưu: audio, take, chat history, kết quả lookup.
+
+API key:
+
+- `SecureStorageArea` bọc `StorageAreaLike`; key bắt đầu `ai:key:` đi Keychain/Keystore, còn lại đi IndexedDB.
+- `get`/`set`/`remove` xử lý mảng key hỗn hợp.
+- Không log key; mask trong UI; xoá key khi đổi manual endpoint (giống extension).
+
+Dung lượng:
+
+- Giữ `MAX_VIDEOS=50`, `MAX_VIDEO_BYTES=5MB`, TTL 7 ngày của `lib/storage`.
+- Hiển thị dung lượng trong Settings; xoá video theo LRU khi đầy.
+- Không cache video/audio.
+
+## 8. Platform adapters
+
+### 8.1. HTTP native
+
+`platform/http.ts` cung cấp `fetch`-compatible:
+
+```ts
+export type NativeRequest = {
+  url: string;
+  method?: 'GET' | 'POST';
+  headers?: Record<string, string>;
+  body?: string;
+  responseType?: 'text' | 'arraybuffer';
+  signal?: AbortSignal;
+  timeoutMs?: number;
+};
+
+export function nativeFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response>;
+```
+
+- Native: `CapacitorHttp.request` → dựng `Response` với status/headers/body.
+- `AbortSignal` → reject sớm; request native vẫn chạy nhưng kết quả bị bỏ.
+- Web dev: `fetch` + Vite proxy:
+  - `/__yt/youtubei/*` → `https://www.youtube.com/youtubei/*`
+  - `/__yt/api/timedtext*` → `https://www.youtube.com/api/timedtext*`
+  - `/__dict/*` → `https://api.dictionaryapi.dev/*`
+  - `/__ai/*` → rewrite theo provider (chỉ dev).
+- Không patch global `fetch`; inject vào từng consumer:
+  - `fetchAndroidTranscript(id, { fetch: nativeFetch })`
+  - `createAiClient`/`requestAiTranslation` nhận `fetchImpl`
+  - `lib/lookup.ts` thêm tham số `fetchImpl` (thay đổi nhỏ, giữ default `fetch` để test extension).
+- Mọi request có timeout 10s (caption) / 30s (AI) / 8s (dictionary).
+
+### 8.2. Player
+
+Dùng **YouTube IFrame Player API** chính thức, load `https://www.youtube.com/iframe_api`.
+
+```ts
+export type PlayerAdapter = {
+  mount(target: HTMLElement, videoId: string): Promise<void>;
+  destroy(): void;
+  play(): Promise<void>;
+  pause(): void;
+  seekTo(ms: number): void;
+  setRate(rate: number): void;
+  getTimeMs(): number;
+  getDurationMs(): number;
+  isPaused(): boolean;
+  onStateChange(cb: (state: PlayerState) => void): () => void;
+  onError(cb: (code: number) => void): () => void;
+};
+```
+
+- `playerVars`: `controls: 1`, `rel: 0`, `modestbranding: 1`, `playsinline: 1`, `origin: window.location.origin`.
+- Poll `getCurrentTime()` bằng `requestAnimationFrame`, throttle 100ms; khi pause/background dừng poll.
+- `getDuration()` thay đổi hoặc time nhảy > 1.5s → nghi ad/seek ngoài ý muốn.
+- Autoplay: chỉ play sau gesture (tap “Phát”/“Nghe câu”); không autoplay khi mở video.
+- Loop:
+  - `lib/loop.ts` state machine; một lượt cho Nghe chép/Luyện (`repeats: 1`, `gapMs: 0`) và replay thủ công.
+  - Tick: `loopTick(state, performance.now(), player.getTimeMs(), { frameMs })`.
+  - Action `seek` → `seekTo`; `play`/`pause` → adapter.
+  - Stop threshold dùng `stopAtMs`/`frameMs`; pause tại `end - safety` (12–30ms) rồi seek về start.
+  - Nếu `currentTime` lệch khỏi `[start-500, end+1500]` khi đang loop → `loopStop('ad' | 'video-changed')`, hiện banner, không tự chạy lại.
+- Ads:
+  - IFrame API không cho biết ad như DOM. Dùng heuristic: duration thay đổi, time nhảy, state buffering kéo dài.
+  - Không chặn ad. Khi nghi ad: pause loop, banner “Đang quảng cáo”, cho người học bấm **Tiếp tục câu** sau ad.
+- Fullscreen:
+  - Nút fullscreen của IFrame chiếm toàn bộ; overlay custom không hiện.
+  - Chấp nhận: fullscreen dùng caption gốc YouTube (nếu bật) hoặc không phụ đề.
+  - Không tự tạo fullscreen riêng bằng CSS vì không thể overlay lên iframe native fullscreen.
+- Background: `@capacitor/app` `appStateChange` → pause + `loopStop('hidden')`.
+- Lỗi embed (`101/150`) → card “Video không cho nhúng”; cho mở YouTube ngoài.
+
+**P0 phải xác nhận:** IFrame API chạy trong WebView iOS với `origin` `capacitor://localhost` (default; app đã boot đúng với scheme này). YouTube có thể từ chối origin này. `iosScheme` **không thể** là `http`/`https` (WKWebView đã xử lý hai scheme này — Capacitor docs), nên fallback là `server.url` tới một local https origin (dev-only; `server.url` không dành cho production theo Capacitor docs) hoặc chấp nhận giới hạn. Lần chạy `iosScheme: 'https'` cho WebView trắng (2026-12-13) đúng như tài liệu. Android `https://localhost` kiểm sau.
+
+**Kết quả P0 (2026-12-13):** `capacitor://localhost` bị YouTube từ chối với **error 153**; cùng bundle phục vụ qua http origin (dev-only `server.url`) mount và play được. Caption bench đủ nhóm (21 URL, gồm native VI/tlang/Shorts/>1h/age/live/no-caption) đạt **17/21 = 81%**, toàn bộ 17 video có track EN parse thành công; loop 150 pass ở 0.75×/1×/1.25× có median 190–193 ms, p95 198–199 ms. Origin production là blocker 1; rotation/fullscreen/ad/101-150 được controller chấp nhận là chưa đo trong P0. Chi tiết trong [`mobile-spike-results.md`](mobile-spike-results.md).
+
+### 8.3. Caption
+
+Luồng:
+
+1. `parseYouTubeUrl(input)` → `videoId`.
+2. Đọc `video:<id>`; nếu `isFresh(video, PARSER_VERSION)` → dùng cache.
+3. Gọi:
+
+```ts
+fetchAndroidTranscript(videoId, {
+  fetch: nativeFetch,
+  timeoutMs: 10_000,
+  preferNativeVi: settings.preferVietnameseCaptions,
+});
+```
+
+4. Thành công → `putVideo({ videoId, title, channel, durationMs, thumbnailUrl, transcript })`.
+5. Thất bại → map reason → UI; giữ cache cũ nếu có; cho retry 1 lần.
+6. Dịch VI:
+   - Nếu bật dịch + nguồn YouTube: gọi `fetchAndroidTranscript(videoId, { translateTo: 'vi', preferNativeVi })`.
+   - Lưu `mobile:vi:<id>`; map segment theo `startMs` (dung sai ±500ms, khớp `TRANSLATION_NEAREST_MS`).
+   - Nếu track VI native có sẵn, đánh dấu `translated: false`; nếu `tlang`, `translated: true`.
+7. AI translation: chỉ khi nguồn AI hoặc fallback được bật; dùng `AI_TRANSLATION_SYSTEM_PROMPT`, batch tối đa 3 câu, cache `ai-translation:<id>`.
+
+Không dùng YouTube Data API chính thức (`captions.download` cần OAuth chủ video).
+
+Track selection / parse / merge: `lib/youtube.ts` nguyên.
+
+Lỗi và copy:
+
+| Reason | Copy | Hành động |
+|---|---|---|
+| `no-captions` | Video không có phụ đề tiếng Anh | Thử video khác; Luyện A/B |
+| `blocked` | YouTube chặn lấy phụ đề | Thử video khác |
+| `login-required` | Video cần đăng nhập | Không hỗ trợ |
+| `live-unsupported` | Chưa hỗ trợ live | — |
+| `empty-track` | Track rỗng | Retry |
+| `parse-failed` | Không đọc được phụ đề | Retry |
+| `fetch-failed` | Không tải được phụ đề | Retry |
+| `not-translatable` | Track không dịch được | Tắt dịch |
+
+Không có cookie YouTube → video age-restricted/private sẽ fail; không cố lách.
+
+### 8.4. Storage adapter
+
+```ts
+export function createIndexedDbArea(dbName = 'riffecho-mobile'): StorageAreaLike;
+export const storage = createRiffStorage(createSecureArea(createIndexedDbArea()));
+```
+
+- `createIndexedDbArea` mở DB lazy, cache promise.
+- Transaction `readonly`/`readwrite`; lỗi quota → `StorageQuotaError`.
+- `getBytesInUse` đo JSON; nếu > 50MB hiện cảnh báo.
+- `createSecureArea` route `ai:key:*` sang plugin; các key khác qua IDB.
+- Boot: `await storage.getIndex()`; nếu lỗi schema → tạo default index (không xoá dữ liệu game).
+- Migration: `mobile:meta.version`; lần đầu set version 1. Không import dữ liệu từ extension ở v1.
+
+### 8.5. Speech + recording
+
+Interface:
+
+```ts
+export type SpeechEngineId = 'os' | 'gemini';
+
+export type SpeechSession = {
+  start(opts: { language: 'en-US'; onPartial: (text: string) => void }): Promise<void>;
+  stop(): Promise<string>;        // transcript cuối
+  cancel(): Promise<void>;
+};
+
+export type SpeechEngine = {
+  id: SpeechEngineId;
+  availability(): Promise<
+    | { available: true; onDevice: boolean }
+    | { available: false; reason: 'unsupported' | 'permission' | 'model-missing' }
+  >;
+  createSession(): SpeechSession;
+};
+```
+
+**OS engine:**
+
+- `@capgo/capacitor-speech-recognition` 9.x.
+- `available()` → `isOnDeviceRecognitionAvailable({ language: 'en-US' })`.
+- `start({ language: 'en-US', partialResults: true, popup: false, useOnDeviceRecognition: true })`.
+- `partialResults` → `onPartial`.
+- `error` → map `not-allowed`/`service-not-allowed` → permission.
+- Android phải dùng inline (`popup: false`) để on-device hoạt động.
+- iOS: `SFSpeechRecognizer`; xin `NSSpeechRecognitionUsageDescription` + `NSMicrophoneUsageDescription`.
+
+**Gemini engine:**
+
+- Chỉ khi `aiLivePreferAi` + có key.
+- Mint ephemeral token trực tiếp từ app bằng native HTTP (`LIVE_TRANSCRIBE_TOKEN_URL`), key trong header; token TTL 30 phút.
+- WebSocket `LIVE_TRANSCRIBE_WS_URL`, setup message từ `lib/live-transcribe`.
+- Audio: `getUserMedia` → `AudioContext` → `AudioWorklet` 16kHz PCM16 → chunk 100ms → base64.
+- Reuse `live-transcribe-worklet.js`, `buildLiveAudioMessage`, `applyLiveServerEvent`.
+- Kết nối lỗi → báo lỗi; không tự chuyển OS.
+
+**Recording:**
+
+- `getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } })`.
+- `MediaRecorder` với MIME khả dụng:
+  - Android: `audio/webm;codecs=opus` nếu có.
+  - iOS: `audio/mp4` nếu webm không có.
+- Lưu blob trong memory; playback bằng `<audio>` + object URL; revoke khi xong.
+- Waveform: `AnalyserNode` (fftSize 256) → 24 bars, cập nhật 10Hz.
+- **Pause video trước khi ghi** (hard rule).
+- Không lưu take.
+- **P2 spike:** MediaRecorder + OS SpeechRecognizer cùng lúc trên iOS simulator/device (Android sau). Nếu xung đột mic:
+  - Ưu tiên Gemini Live cho live transcript (một mic stream), hoặc
+  - Ghi trước → phát lại → tự đánh giá (không Kiểm tra), hoặc
+  - Chỉ dùng OS STT khi không cần nghe lại (không đạt yêu cầu sản phẩm).
+  Quyết định sau spike, ghi vào spec.
+
+### 8.6. Translation
+
+Nguồn hiệu lực trên mobile:
+
+| Setting | Hành vi |
+|---|---|
+| `youtube` | Native VI → `tlang=vi`; lỗi thì không dịch |
+| `ai` | AI only; lỗi hiện hint, không fallback |
+| `auto` + `preferAiOverOnDevice=false` | Native VI → `tlang=vi`; không AI |
+| `auto` + `preferAiOverOnDevice=true` | Native VI → AI → `tlang=vi`; AI lỗi fallback có hint |
+| `on-device` | Không hỗ trợ; hiện hint và xử lý như `auto` |
+
+- AI chỉ gửi câu đang học + tối đa 3 câu kế tiếp + câu EN trước làm context, giống extension.
+- Cache `ai-translation:<videoId>` 30 ngày, 50 video/2000 entry.
+- Không dịch toàn bộ video trước; chỉ active + prefetch.
+- Prompt dùng `features/translation/ai-translation.ts` port.
+
+### 8.7. Lookup, TTS, `/btw`
+
+**Lookup:**
+
+- Trigger: selection trong transcript, hoặc input trong Lookup sheet.
+- Single word → `dictionaryapi.dev` qua native HTTP; multi-word → bỏ dictionary.
+- Nghĩa VI: AI gloss nếu có key/nguồn AI; không on-device translator.
+- Cache trong memory phiên; không lưu storage.
+- Cap 500 ký tự.
+- Không page-wide lookup.
+
+**TTS:**
+
+- Mặc định OS TTS (`@capgo/capacitor-speech-synthesis`), `en-US`.
+- Gemini TTS opt-in: gọi native HTTP, nhận audio base64 → Web Audio; fallback OS TTS.
+- Không tự phát khi mở card; chỉ khi bấm loa.
+
+**`/btw`:**
+
+- Chỉ khi `aiBtwEnabled` + provider configured.
+- Context: Câu này (freeze khi mở) / Cả video (truncate).
+- History tối đa 12 lượt trong memory; không persist.
+- Stop/New chat/video change → abort.
+- Custom system prompt từ Settings; freeze ở lượt đầu.
+
+### 8.8. Share, lifecycle, misc
+
+- **Share:** game canvas `toBlob` → `Filesystem.writeFile` vào `Cache` → `Share.share({ files: [uri] })`; fallback `navigator.share` nếu có.
+- **Back:** `@capacitor/app` `backButton` → `navigation.back()`.
+- **Keyboard:** `@capacitor/keyboard` `resize: 'body'`; input trong sheet dùng `scrollIntoView` khi focus.
+- **Safe area:** CSS `env(safe-area-inset-*)`; status bar style theo theme.
+- **Splash:** ẩn sau khi load index + apply theme.
+- **Theme boot:** đọc theme từ IDB trước render (hoặc inline script đọc localStorage mirror) để tránh flash; mirror theme vào `localStorage` như extension.
+- **Clipboard:** `navigator.clipboard.readText()` trong gesture; fallback plugin nếu WebView chặn.
+- **External link:** mở YouTube bằng `window.open(url, '_system')` hoặc `Browser` plugin nếu cần.
+- **Network:** `navigator.onLine` + lỗi fetch; banner offline.
+- **Orientation:** cho phép xoay; player 16:9; fullscreen do IFrame.
+- **Notifications/background audio:** không.
+
+### 8.9. Native notes
+
+**Android:**
+
+- `minSdk 26`, `compileSdk 37`, `targetSdk` theo Capacitor 9.
+- Permissions: `INTERNET`, `RECORD_AUDIO`; không xin quyền thừa.
+- `android:allowBackup="false"` hoặc backup rules loại trừ secure storage.
+- `usesCleartextTraffic=false` (trừ dev localhost).
+- `configChanges` cho rotation/keyboard để WebView không recreate.
+- Back button qua `@capacitor/app`; không dùng gesture riêng.
+- OS SpeechRecognizer cần model `en-US`; nếu máy chưa có, hiện trạng thái và hướng dẫn.
+- Splash + adaptive icon; không dùng icon YouTube.
+
+**iOS:**
+
+- iOS 16+; Swift Package Manager hoặc CocoaPods theo template Capacitor 9.
+- `Info.plist`: `NSMicrophoneUsageDescription`, `NSSpeechRecognitionUsageDescription`.
+- Không bật background audio mode.
+- Safe area: notch/Dynamic Island; bottom home indicator.
+- WKWebView: test `capacitor://localhost` với IFrame API; `iosScheme` không thể là http/https, nên fallback là `server.url` local https (dev-only) hoặc chấp nhận giới hạn.
+- MediaRecorder MIME: `audio/mp4` fallback.
+- Share sheet qua `@capacitor/share`.
+- Không dùng `UIWebView`; WKWebView only.
+
+## 9. Hợp đồng lỗi
+
+Mọi adapter trả union rõ ràng, không throw string:
+
+```ts
+type PlayerError = 'embed-blocked' | 'not-found' | 'invalid-id' | 'html5' | 'unknown';
+type SpeechError = 'permission' | 'unsupported' | 'model-missing' | 'network' | 'aborted';
+type StorageError = 'quota' | 'invalid' | 'unavailable';
+```
+
+- UI map lỗi → copy tiếng Việt + hành động.
+- Không hiện stack trace.
+- Log dev chỉ trong `import.meta.env.DEV`; redact key/URL có token.
+- Caption lỗi không xoá cache cũ; chỉ đánh dấu stale.
+- AI lỗi không tự retry quá 1 lần; hiện nút **Thử lại**.
+
+## 10. Phi chức năng
+
+### Hiệu năng
+
+- App khởi động < 2s trên máy Android tầm trung (không tính video).
+- Bundle initial < 450KB gzip; lazy-load Journey/game/lookup.
+- Poll player 10Hz khi active, 0 khi pause/background.
+- Scroll transcript dùng `content-visibility: auto` nếu list dài; không render 1000 row cùng lúc.
+- Ghi settings debounce 300ms; progress 1s; flush khi background.
+
+### Accessibility
+
+- Touch target ≥ 44×44pt.
+- Label cho icon button; `aria-live` cho diff/reward.
+- Focus visible; hỗ trợ screen reader cho transcript/HUD.
+- Reduced motion: tắt animation game.
+- Contrast theo WCAG AA; không chỉ dùng màu cho đúng/sai (có icon/text).
+- Font scale: layout không vỡ ở 130%; ghi chú test 200% ở P4.
+
+### Bảo mật / riêng tư
+
+- Không analytics, không crash reporting mặc định.
+- API key: Keychain/Keystore; không log; không sync.
+- Android `allowBackup=false` hoặc backup rules loại trừ secure prefs.
+- Chỉ HTTPS; không cleartext (trừ dev localhost).
+- Micro disclosure trước lần ghi đầu.
+- Không lưu audio/transcript STT/chat/lookup.
+- Caption request không kèm cookie/account.
+- Privacy policy + Data safety cho store.
+
+### Store / ToS
+
+- Dùng IFrame Player chính thức; không chặn ad; không tải stream; không phát nền.
+- Không dùng logo/thương hiệu YouTube gây nhầm lẫn.
+- App name/icon riêng; mô tả “học tiếng Anh với video YouTube”.
+- Chuẩn bị privacy manifest iOS, microphone/speech usage descriptions.
+
+## 11. Testing
+
+### Unit (Vitest, mobile)
+
+- `platform/http`: Response shim, timeout, abort, proxy mapping.
+- `platform/captions`: cache hit/miss, retry, error mapping, VI align.
+- `platform/storage`: IDB area fake, quota, secure key routing.
+- `platform/player`: loop driver với fake clock/player; ad heuristic; background.
+- `platform/speech`: engine availability, partial/final, error mapping, Gemini token.
+- `state`: resume, mode switch, counted set.
+- `settings`: mapping extension-only fields, `on-device` fallback.
+- `share`: canvas → file path.
+
+`lib/` tests giữ nguyên 74 file; chạy trong CI mobile với alias `@riff/lib`.
+
+### Component / integration
+
+- Testing Library + jsdom cho Home, DictationCard, PracticeCard, Settings.
+- Mock platform adapters; không mock `lib/`.
+- iOS simulator smoke thủ công (P0–P1); XCUITest chỉ ở P4.
+- Maestro (Android) smoke sau, khi Android build chạy lại:
+  1. Launch → Home.
+  2. Dán URL mẫu → Player.
+  3. Xem → tap row seek.
+  4. Nghe chép → nhập → Kiểm tra → diff.
+  5. Settings → đổi theme → restart → giữ theme.
+
+### Manual device matrix
+
+| Loại | Thiết bị/OS |
+|---|---|
+| iOS chính (P0–P3) | iPhone 18 Pro simulator, iOS 27.2; iOS 16/18/26 khi có máy |
+| Android thấp (sau) | Android 10, 3GB RAM |
+| Android chính (sau) | Android 13/15 |
+| Android mới (sau) | Android 16 |
+| Tablet (sau) | Android tablet, iPad (layout) |
+
+### Caption sample (P0)
+
+20 video, tối thiểu:
+
+- 5 manual EN captions.
+- 5 ASR EN.
+- 2 có track VI native.
+- 2 chỉ có `tlang` (không VI native).
+- 2 có nhạc/`[music]`.
+- 1 video dài > 1h.
+- 1 Shorts.
+- 1 age-restricted (kỳ vọng fail).
+- 1 live (kỳ vọng fail).
+- 1 không có caption (kỳ vọng fail).
+
+Đo: success rate, latency p50/p95, lỗi theo reason.
+
+### Loop test
+
+- 10 đoạn 4–12s, mỗi đoạn 5 lần.
+- Đo drift = `actualStop - expectedEnd`; median/p95.
+- Test ở 0.75x/1x/1.25x.
+- Test khi có ad, khi xoay màn hình, khi background.
+
+## 12. Phases và tiêu chí nghiệm thu
+
+### P0 — Spike (2–3 ngày)
+
+Deliverable:
+
+- `mobile/` scaffold Capacitor 9 + React + Vite + Tailwind.
+- iOS simulator build chạy trên iPhone 18 Pro (iOS 27.2); Android debug APK để sau.
+- IFrame player mount/play/seek/pause.
+- `nativeFetch` + `fetchAndroidTranscript` cho 20 video mẫu.
+- `StorageAreaLike` IndexedDB + `createRiffStorage`.
+- Loop driver trên player thật.
+- Ghi lại kết quả vào spec/issue.
+
+Go/no-go:
+
+- ≥ 80% video mẫu có caption lấy được (trong nhóm có caption).
+- Loop median drift ≤ 250ms, p95 ≤ 500ms.
+- IFrame API chạy ổn định trên iOS WKWebView; Android WebView chưa xác nhận.
+- Không cần server/CORS workaround ngoài native HTTP.
+- **Verdict P0 là iOS-only:** Android WebView gate (origin/caption/loop) chạy lại trước Android release hoặc trước khi tuyên bố parity Android.
+
+Nếu fail caption < 60% hoặc IFrame không chạy: dừng, đánh giá lại (native player/relay) trước khi làm UI.
+
+### P1 — Học cơ bản (1,5–2 tuần)
+
+- Home, paste URL, recents, resume.
+- Player shell, Xem, transcript, seek, auto-scroll, overlay EN (VI khi dịch bật ở P3).
+- Nghe chép đầy đủ + diff + summary + lưu session.
+- Settings 5 tab shell + core hoạt động + skin Sổ tay/Comic (5 skin đủ ở P3).
+- Progress/storage + xoá video.
+- Error states caption.
+
+Exit:
+
+- Dán URL → Xem/Nghe chép hoạt động trên iOS simulator; Android sau.
+- Kill app → mở lại resume đúng câu/mode.
+- Không có `chrome.*` trong bundle mobile.
+- Không crash khi xoay/background/mất mạng.
+
+### P2 — Luyện (1,5–2 tuần)
+
+- Recorder + waveform + playback.
+- OS STT + Gemini Live + Máy nghe.
+- Kiểm tra + diff + game HUD.
+- Manual A/B.
+- Permission flow + fallback.
+
+Exit:
+
+- Ghi → nghe lại → transcript → Kiểm tra trên iOS simulator; Android 10/13/15 sau.
+- Pause video trước khi ghi.
+- Từ chối mic vẫn dùng được phần nghe mẫu.
+- Game commit đúng một lần/video+câu/phiên.
+
+### P3 — Đủ chức năng (2 tuần)
+
+- Game đầy đủ: Hành trình, Tàng Kinh Các, Thỉnh Kinh, share.
+- Dịch YouTube + AI + cache.
+- Subtitle style + preview.
+- Lookup + `/btw` + TTS.
+- 5 skin hoàn chỉnh.
+- Hidden commands.
+
+Exit:
+
+- Parity matrix P3 xanh.
+- Share PNG mở được share sheet.
+- Không silent AI; mọi request AI có disclosure.
+- Game content 3 quyển hiển thị đúng.
+
+### P4 — Store (1–2 tuần)
+
+- iOS archive, signing, TestFlight (trước).
+- Android release build/AAB, signing, versionCode (sau).
+- Accessibility pass, font scale, reduced motion.
+- Performance pass, bundle splitting.
+- Privacy policy, store listing, screenshots.
+- Device matrix.
+
+Exit:
+
+- iOS TestFlight trước; AAB cài qua internal testing sau.
+- Không crash trong 30 phút smoke.
+- Không network ngoài YouTube/dictionary/AI.
+- Store checklist đầy đủ.
+
+## 13. Rủi ro
+
+| Rủi ro | Mức | Dấu hiệu | Giảm |
+|---|---|---|---|
+| Caption InnerTube fail/403/PoT | Cao | success < 80% | P0 sớm; cache; manual A/B; cập nhật ANDROID client; chấp nhận best-effort |
+| IFrame API không chạy trong WebView/origin | Cao | player không load | P0 test iOS trước (`capacitor://localhost`, fallback scheme/local https); Android sau; `origin`/scheme; fallback iframe thuần |
+| Loop drift/ads | Trung bình | drift > 500ms | rAF + poll 10Hz; safety; resync; không hứa gapless |
+| Fullscreen mất overlay | Trung bình | user phàn nàn | copy rõ; dùng caption YouTube; không hứa overlay fullscreen |
+| OS STT + recorder tranh mic | Trung bình | STT câm/lỗi | P2 spike; Gemini Live một stream; fallback tự đánh giá |
+| Gemini Live WebSocket trong WebView | Trung bình | connect fail | P2 test; OS mặc định; báo lỗi rõ |
+| iOS WKWebView audio/MediaRecorder | Trung bình | không ghi được | P2 test sớm trên iOS; MIME fallback; plugin native nếu cần |
+| Port UI drift | Trung bình | component lệch | manifest + check script; chỉ port file cần |
+| Bundle/game art nặng | Thấp | startup chậm | lazy route; code split; đo |
+| Store reject (YouTube/ToS) | Trung bình | review hỏi | IFrame chính thức; không ad-block/download; privacy rõ |
+| Reuse `lib/` kéo Chrome | Thấp | build lỗi | import rule + check script; `lib/` purity |
+| Age-restricted captions | Thấp | fail | chấp nhận; copy rõ |
+
+## 14. Quyết định mở
+
+1. **Tên app + bundle id** (`com.riffecho.app`?) và người sở hữu domain.
+2. **Share-target/deep link** (nhận link YouTube từ app khác) có vào v1 không? Đề xuất P4.
+3. **5 skin ngay P1** hay chỉ Sổ tay + Comic rồi P3? Đề xuất P1 Sổ tay + Comic, đủ 5 ở P3.
+4. **Game HUD ở P2, game đầy đủ P3** — giữ hay đẩy game đầy đủ sớm hơn?
+5. **Android**: chạy lại P0 bench/loop trên Android khi máy dev đủ khoẻ; trước Android release. (2026-12-13: iOS simulator là platform test chính.)
+6. **Node 24**: nâng toolchain mobile bằng nvm hay hạ Capacitor 8? Đề xuất Node 24.
+7. **Caption fallback dài hạn**: chấp nhận manual A/B, hay cho phép relay tùy chọn sau này? Đề xuất không relay.
+8. **Tablet layout**: single column max-width hay hai cột ở P4? Đề xuất single column trước.
+
+## 15. Definition of Done
+
+Một bản mobile được coi là “xong v1” khi:
+
+- [ ] Dán URL → học được cả 3 mode trên iOS simulator; Android sau.
+- [ ] Caption success ≥ 80% nhóm video có caption; lỗi có copy + đường lùi.
+- [ ] Nghe chép diff đúng; summary đúng; resume sau kill.
+- [ ] Luyện ghi/nghe/STT/check đúng; pause trước ghi; không lưu audio.
+- [ ] Game 3 quyển, HUD, Hành trình, Tàng Kinh Các, share hoạt động.
+- [ ] Dịch YouTube + AI đúng nguồn; không silent AI.
+- [ ] Lookup + `/btw` hoạt động; không lưu chat/lookup.
+- [ ] Settings 5 tab; 5 skin; theme đúng sau restart.
+- [ ] Không có `chrome.*` trong bundle; không import extension UI.
+- [ ] API key trong secure storage; không log.
+- [ ] iOS TestFlight trước; Android AAB sau.
+- [ ] Không crash trong smoke 30 phút; xoay/background/mất mạng/mic denied ổn.
+- [ ] Privacy policy + store metadata hoàn chỉnh.
+
+## Appendix A — Mapping Settings
+
+| Field | Mobile |
+|---|---|
+| `theme`, `themeStyle` | Giữ |
+| `autoScroll` | Giữ |
+| `dictationGame` | Giữ |
+| `dictationIgnoreEdgeExtras` | Giữ |
+| `practiceMode` | Giữ (mode gần nhất) |
+| `translationEnabled` | Giữ |
+| `translationSource` | Giữ; `on-device` → `auto` + hint |
+| `preferVietnameseCaptions` | Giữ |
+| `preferAiOverOnDevice` | Giữ, đổi label thành “Ưu tiên AI trong Tự động” |
+| `pageSubtitle` / `pageSubtitleInVideo` | Map thành “hiện overlay”; luôn overlay |
+| `pageSubtitleStyle` | Giữ |
+| `lookupEnabled` | Giữ |
+| `lookupSelection` | Luôn bật trong app |
+| `lookupAutoOpen` | Giữ |
+| `lookupDoubleClick` | Ẩn |
+| `lookupPage` | Ẩn |
+| `panelSurface`, `inPagePanelWidth` | Ẩn |
+| `ai*` | Giữ |
+| `aiLivePreferAi` | Giữ (OS vs Gemini) |
+| `aiLiveProvider` | Ẩn/legacy |
+| `defaultRepeats`, `defaultRate`, `gapMode` | Ẩn/legacy |
+| `uiLang` | Giữ (vi/en) |
+
+## Appendix B — Storage keys
+
+| Key | Nội dung | TTL/cap |
+|---|---|---|
+| `index` | `Index` (videos + settings) | — |
+| `video:<id>` | `VideoRecord` (EN transcript) | 7 ngày, 50 video, 5MB/video |
+| `progress:<id>` | `Progress` | — |
+| `ai:key:<provider>` | API key (secure) | — |
+| `ai-translation:<id>` | `AiTranslationCache` | 30 ngày, 50 video/2000 entry |
+| `game:dictation` | `DictationGameProfile` | — |
+| `mobile:vi:<id>` | VI transcript | 7 ngày |
+| `mobile:dictation:<id>` | `DictationSession` | LRU 20 |
+| `mobile:practice:<id>` | `{ index, updatedAt }` | LRU 20 |
+| `mobile:meta` | `{ version, installedAt }` | — |
+
+## Appendix C — P0 checklist
+
+- [ ] Cài Node 24; JDK 21 chỉ cần khi build Android sau; `npx cap doctor`.
+- [ ] `npm create vite` mobile; cài Capacitor 9; `cap add ios` (Android sau).
+- [ ] iOS simulator app chạy trên iPhone 18 Pro.
+- [ ] IFrame API mount + play/seek/pause.
+- [ ] `nativeFetch` + caption 20 video; ghi success/latency/reason.
+- [ ] IndexedDB area + `createRiffStorage`; đọc/ghi 5MB.
+- [ ] Loop 10 đoạn; ghi drift median/p95.
+- [ ] Thử ad, xoay, background, tai nghe Bluetooth.
+- [ ] Ghi kết quả + quyết định go/no-go vào spec.

@@ -1,0 +1,159 @@
+import {
+  createPlayerAdapter,
+  type PlayerAdapter,
+  type PlayerDriver,
+} from './player';
+
+export type YouTubePlayerInstance = {
+  playVideo(): void;
+  pauseVideo(): void;
+  seekTo(seconds: number, allowSeekAhead: boolean): void;
+  getCurrentTime(): number;
+  getDuration(): number;
+  getPlayerState(): number;
+  setPlaybackRate(rate: number): void;
+  addEventListener(
+    event: string,
+    cb: (event: { data: number }) => void,
+  ): void;
+  destroy(): void;
+};
+
+export type YouTubeApi = {
+  Player: new (
+    element: HTMLElement,
+    options: unknown,
+  ) => YouTubePlayerInstance;
+};
+
+export type YouTubeDriverOptions = {
+  api?: YouTubeApi;
+  loadApi?: () => Promise<YouTubeApi>;
+  origin?: string;
+};
+
+/** The IFrame player reported an error before it became ready. */
+export class YouTubeMountError extends Error {
+  readonly code: number;
+
+  constructor(code: number) {
+    super(`YouTube player error ${code}`);
+    this.name = 'YouTubeMountError';
+    this.code = code;
+  }
+}
+
+type YouTubeWindow = Window & {
+  YT?: YouTubeApi;
+  onYouTubeIframeAPIReady?: () => void;
+};
+
+let apiPromise: Promise<YouTubeApi> | null = null;
+
+/** Load the official IFrame API once; resolves with `window.YT`. */
+export function loadYouTubeApi(): Promise<YouTubeApi> {
+  const scope = window as YouTubeWindow;
+  if (scope.YT?.Player) return Promise.resolve(scope.YT);
+  if (apiPromise) return apiPromise;
+
+  const pending = new Promise<YouTubeApi>((resolve, reject) => {
+    const previous = scope.onYouTubeIframeAPIReady;
+    scope.onYouTubeIframeAPIReady = () => {
+      previous?.();
+      if (scope.YT?.Player) {
+        resolve(scope.YT);
+      } else {
+        reject(new Error('YouTube IFrame API loaded without a Player'));
+      }
+    };
+
+    const script = document.createElement('script');
+    script.src = 'https://www.youtube.com/iframe_api';
+    script.async = true;
+    script.onerror = () =>
+      reject(new Error('Failed to load the YouTube IFrame API'));
+    document.head.appendChild(script);
+  }).catch((error: unknown) => {
+    apiPromise = null;
+    throw error;
+  });
+
+  apiPromise = pending;
+  return pending;
+}
+
+export async function createYouTubePlayerDriver(
+  target: HTMLElement,
+  videoId: string,
+  options: YouTubeDriverOptions = {},
+): Promise<PlayerDriver> {
+  const api = options.api ?? (await (options.loadApi ?? loadYouTubeApi)());
+
+  let ready!: () => void;
+  let fail!: (error: unknown) => void;
+  const mounted = new Promise<void>((resolve, reject) => {
+    ready = resolve;
+    fail = reject;
+  });
+
+  let player!: YouTubePlayerInstance;
+  try {
+    player = new api.Player(target, {
+      videoId,
+      playerVars: {
+        controls: 1,
+        rel: 0,
+        modestbranding: 1,
+        playsinline: 1,
+        origin: options.origin ?? window.location.origin,
+      },
+      events: {
+        onReady: () => ready(),
+        onError: (event: { data: number }) => fail(new YouTubeMountError(event.data)),
+      },
+    });
+  } catch (error) {
+    fail(error);
+  }
+
+  await mounted;
+
+  return {
+    play: () => player.playVideo(),
+    pause: () => player.pauseVideo(),
+    seekTo: (seconds) => player.seekTo(seconds, true),
+    getCurrentTime: () => player.getCurrentTime(),
+    getDuration: () => player.getDuration(),
+    getPlayerState: () => player.getPlayerState(),
+    setPlaybackRate: (rate) => player.setPlaybackRate(rate),
+    subscribeState(cb) {
+      let active = true;
+      player.addEventListener('onStateChange', (event) => {
+        if (active) cb(event.data);
+      });
+      return () => {
+        active = false;
+      };
+    },
+    subscribeError(cb) {
+      let active = true;
+      player.addEventListener('onError', (event) => {
+        if (active) cb(event.data);
+      });
+      return () => {
+        active = false;
+      };
+    },
+    destroy: () => player.destroy(),
+  };
+}
+
+export async function mountYouTubePlayer(
+  target: HTMLElement,
+  videoId: string,
+  options: YouTubeDriverOptions = {},
+): Promise<PlayerAdapter> {
+  return createPlayerAdapter(
+    await createYouTubePlayerDriver(target, videoId, options),
+  );
+}

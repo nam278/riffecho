@@ -1,0 +1,162 @@
+import {
+  createRiffStorage,
+  type RiffStorage,
+  type StorageAreaLike,
+} from '@riff/lib/storage';
+
+const STORE = 'kv';
+const DB_VERSION = 1;
+const DEFAULT_DB_NAME = 'riffecho-mobile';
+
+function requestResult<T>(request: IDBRequest<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () =>
+      reject(request.error ?? new Error('IndexedDB request failed'));
+  });
+}
+
+function transactionDone(transaction: IDBTransaction): Promise<void> {
+  return new Promise((resolve, reject) => {
+    transaction.oncomplete = () => resolve();
+    transaction.onerror = () =>
+      reject(transaction.error ?? new Error('IndexedDB transaction failed'));
+    transaction.onabort = () =>
+      reject(transaction.error ?? new Error('IndexedDB transaction aborted'));
+  });
+}
+
+function openDatabase(dbName: string): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const request = indexedDB.open(dbName, DB_VERSION);
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains(STORE)) {
+        db.createObjectStore(STORE);
+      }
+    };
+    request.onsuccess = () => {
+      const db = request.result;
+      if (settled) {
+        db.close();
+        return;
+      }
+      settled = true;
+      resolve(db);
+    };
+    request.onerror = () => {
+      if (settled) return;
+      settled = true;
+      reject(request.error ?? new Error('IndexedDB open failed'));
+    };
+    request.onblocked = () => {
+      if (settled) return;
+      settled = true;
+      reject(new Error('IndexedDB open blocked'));
+    };
+  });
+}
+
+function normalizedKeys(
+  keys?: string | string[] | null,
+): string[] | null {
+  if (keys === undefined || keys === null) return null;
+  return Array.isArray(keys) ? keys : [keys];
+}
+
+export type IndexedDbArea = StorageAreaLike & {
+  getBytesInUse(keys?: string | string[] | null): Promise<number>;
+};
+
+export function createIndexedDbArea(
+  dbName = DEFAULT_DB_NAME,
+): IndexedDbArea {
+  let database: Promise<IDBDatabase> | null = null;
+
+  function db(): Promise<IDBDatabase> {
+    if (database === null) {
+      const opening = openDatabase(dbName);
+      database = opening;
+      opening.catch(() => {
+        if (database === opening) database = null;
+      });
+    }
+    return database;
+  }
+
+  async function get(
+    keys?: string | string[] | null,
+  ): Promise<Record<string, unknown>> {
+    const wanted = normalizedKeys(keys);
+    const handle = await db();
+    const transaction = handle.transaction(STORE, 'readonly');
+    const store = transaction.objectStore(STORE);
+
+    if (wanted === null) {
+      const [allKeys, allValues] = await Promise.all([
+        requestResult(store.getAllKeys()),
+        requestResult(store.getAll()),
+      ]);
+      const entries: Record<string, unknown> = {};
+      allKeys.forEach((key, index) => {
+        const value = allValues[index];
+        if (value !== undefined) entries[String(key)] = value;
+      });
+      return entries;
+    }
+
+    const values = await Promise.all(
+      wanted.map((key) => requestResult(store.get(key))),
+    );
+    const entries: Record<string, unknown> = {};
+    wanted.forEach((key, index) => {
+      const value = values[index];
+      if (value !== undefined) entries[key] = value;
+    });
+    return entries;
+  }
+
+  async function set(items: Record<string, unknown>): Promise<void> {
+    const handle = await db();
+    const transaction = handle.transaction(STORE, 'readwrite');
+    const store = transaction.objectStore(STORE);
+    for (const [key, value] of Object.entries(items)) {
+      store.put(value, key);
+    }
+    await transactionDone(transaction);
+  }
+
+  async function remove(keys: string | string[]): Promise<void> {
+    const handle = await db();
+    const transaction = handle.transaction(STORE, 'readwrite');
+    const store = transaction.objectStore(STORE);
+    for (const key of Array.isArray(keys) ? keys : [keys]) {
+      store.delete(key);
+    }
+    await transactionDone(transaction);
+  }
+
+  async function getBytesInUse(
+    keys?: string | string[] | null,
+  ): Promise<number> {
+    const entries = await get(keys);
+    const encoder = new TextEncoder();
+    let bytes = 0;
+    for (const [key, value] of Object.entries(entries)) {
+      bytes += encoder.encode(key).byteLength;
+      bytes += encoder.encode(JSON.stringify(value)).byteLength;
+    }
+    return bytes;
+  }
+
+  return { get, set, remove, getBytesInUse };
+}
+
+export function createMobileStorage(
+  area: StorageAreaLike = createIndexedDbArea(),
+): RiffStorage {
+  return createRiffStorage(area);
+}
+
+export const mobileStorage = createMobileStorage();

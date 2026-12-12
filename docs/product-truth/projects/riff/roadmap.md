@@ -1,7 +1,7 @@
 ---
 title: RiffEcho Roadmap
 status: current
-last_updated: 2026-12-12
+last_updated: 2026-12-13
 document_type: roadmap
 ---
 
@@ -175,7 +175,7 @@ Mục tiêu: cài unpacked là drill được một riff trên video YouTube wat
 - Drill cụm từ: tách collocation từ riff.
 - Chấm điểm phát âm word-level/phoneme-level (Azure/Whisper) — chỉ khi có bằng chứng và UI cho phép bỏ qua.
 - Đồng bộ tiến độ qua tài khoản.
-- Bản web/mobile dùng chung `lib/`.
+- Bản web/mobile dùng chung `lib/` — app mobile có spec riêng tại [`mobile-spec.md`](mobile-spec.md).
 
 ## 13. Ngoài phạm vi
 
