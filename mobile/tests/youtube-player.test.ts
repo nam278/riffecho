@@ -1,0 +1,111 @@
+// @vitest-environment happy-dom
+import { describe, expect, it, vi } from 'vitest';
+import {
+  createYouTubePlayerDriver,
+  type YouTubeApi,
+  type YouTubePlayerInstance,
+} from '@/platform/youtube-player';
+
+function fakeApi() {
+  const instance = {
+    playVideo: vi.fn(),
+    pauseVideo: vi.fn(),
+    seekTo: vi.fn(),
+    getCurrentTime: vi.fn(() => 1.5),
+    getDuration: vi.fn(() => 10),
+    getPlayerState: vi.fn(() => 1),
+    setPlaybackRate: vi.fn(),
+    addEventListener: vi.fn(),
+    destroy: vi.fn(),
+  } satisfies YouTubePlayerInstance;
+
+  let captured: {
+    element: HTMLElement;
+    options: {
+      videoId: string;
+      playerVars: Record<string, unknown>;
+      events: {
+        onReady: () => void;
+        onStateChange: (event: { data: number }) => void;
+        onError: (event: { data: number }) => void;
+      };
+    };
+  } | null = null;
+
+  const api: YouTubeApi = {
+    Player: class {
+      constructor(element: HTMLElement, options: unknown) {
+        captured = { element, options: options as never };
+        queueMicrotask(() => captured?.options.events.onReady());
+        return instance;
+      }
+    } as never,
+  };
+
+  return { api, instance, captured: () => captured };
+}
+
+describe('createYouTubePlayerDriver', () => {
+  it('mounts the video and resolves after onReady', async () => {
+    const host = document.createElement('div');
+    const { api, captured } = fakeApi();
+
+    const driver = await createYouTubePlayerDriver(host, 'abc123', { api });
+
+    expect(captured()?.element).toBe(host);
+    expect(captured()?.options.videoId).toBe('abc123');
+    expect(captured()?.options.playerVars.playsinline).toBe(1);
+    expect(driver.getCurrentTime()).toBe(1.5);
+  });
+
+  it('delegates transport calls and unsubscribes listeners', async () => {
+    const { api, instance } = fakeApi();
+    const driver = await createYouTubePlayerDriver(
+      document.createElement('div'),
+      'abc123',
+      { api },
+    );
+    const onState = vi.fn();
+    const onError = vi.fn();
+    const unsubState = driver.subscribeState(onState);
+    const unsubError = driver.subscribeError(onError);
+
+    driver.play();
+    driver.pause();
+    driver.seekTo(3);
+    driver.setPlaybackRate(0.75);
+    driver.destroy();
+
+    expect(instance.playVideo).toHaveBeenCalledOnce();
+    expect(instance.pauseVideo).toHaveBeenCalledOnce();
+    expect(instance.seekTo).toHaveBeenCalledWith(3, true);
+    expect(instance.setPlaybackRate).toHaveBeenCalledWith(0.75);
+    expect(instance.addEventListener).toHaveBeenCalledWith(
+      'onStateChange',
+      expect.any(Function),
+    );
+    expect(instance.addEventListener).toHaveBeenCalledWith(
+      'onError',
+      expect.any(Function),
+    );
+    expect(instance.destroy).toHaveBeenCalledOnce();
+    unsubState();
+    unsubError();
+  });
+
+  it('rejects when the player constructor throws', async () => {
+    const api: YouTubeApi = {
+      Player: class {
+        constructor() {
+          throw new Error('embed blocked');
+        }
+      } as never,
+    };
+
+    await expect(
+      createYouTubePlayerDriver(document.createElement('div'), 'abc123', {
+        api,
+      }),
+    ).rejects.toThrow('embed blocked');
+  });
+});
