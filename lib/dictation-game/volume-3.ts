@@ -293,7 +293,7 @@ const NGO_TEXTS = [
   'Ngày xưa than mẹ chiều cháu quá. Giờ bần tăng chiều cháu gấp đôi, mới hiểu hồi đó mẹ còn kiềm chế lắm.',
   'Cháu hai tuổi dùng máy tính bảng nhanh hơn bần tăng. Chỉ biết khen: “Hệ thống, chắc chắn có hệ thống.”',
   'Nhóm chat “Các ông ơi” toàn ông nội ông ngoại, hỏi nhau cách pha sữa, cách giấu kẹo, cách xin lỗi con dâu.',
-  'Cháu chỉ món đồ chơi: “Ông ơi con muốn cái kia!”. Ví ông tự mở, như có cái vòi nào cuốn ra.',
+  'Cháu chỉ món đồ chơi: “Ông ơi con muốn cái kia!”. Ví bần tăng tự mở, như có cái vòi nào cuốn ra.',
   'Bạch Long Mã gắn thêm ghế cho cháu. Chạy chậm hơn hồi chở cu Bo, vì người chở giờ cũng chậm hơn.',
   'Cháu ngủ trên ngực bần tăng. Lần đầu trong đời có một việc không ai giao mà vẫn muốn làm cho đúng.',
   // Chặng 9 — Kinh Cức Lĩnh · Về hưu
@@ -423,10 +423,10 @@ const SCRIPTURES: readonly DictationGameChapterScripture[] = [
     title: 'Kinh Trông Cháu',
     text: [
       'Năm mươi chín tuổi, bần tăng lên chức ông. Hai năm sau, bé Mít đã biết chạy, biết chỉ tay, biết nói câu nguy hiểm nhất đời: “Ông ơi con muốn cái kia!” Một chiều Chủ nhật, cu Bo và Na đi đám cưới bạn, gửi Mít cho ông bà. Trước khi đi, Na dán lên tủ lạnh một tờ giấy, chữ rất đẹp: không màn hình, không đút, không kẹo, ngủ trưa đúng một tiếng. Na dặn lễ phép: “Con nhờ bố mẹ nha, có gì bố gọi con.” Bà nội có buổi tập dân vũ, nên nhà chỉ còn hai ông cháu.',
-      'Bần tăng thề làm đúng sách. Ba giờ, Mít không chịu tự xúc, khóc. Bần tăng đút một thìa, “chỉ một thìa thôi”. Ba rưỡi, Mít đòi xem hoạt hình. Bần tăng bật máy tính bảng, “chỉ năm phút thôi”. Mít bấm vèo vèo, mở được cả những thứ ông chưa từng biết máy có. Bần tăng chỉ biết khen: “Hệ thống, chắc chắn có hệ thống.” Bốn giờ, Mít chỉ lên nóc tủ: “Ông ơi con muốn cái kia!” Cái kia là hộp kẹo bần tăng giấu.',
-      'Trong truyện, Bạch Tượng ở Sư Đà Lĩnh có cái vòi dài cuốn được cả Trư Bát Giới. Vòi của cháu còn dài hơn: cuốn được kẹo, cuốn được máy tính bảng, cuốn luôn nguyên tắc sống sáu mươi năm của ông. Bần tăng nhắn vào nhóm “Các ông ơi”, toàn ông nội ông ngoại trong khu, hỏi cách giấu kẹo. Anh Tĩnh, cũng vừa lên chức ông, trả lời đúng hai chữ: “Giấu cao.” Bần tăng nhìn lên nóc tủ. Đã giấu cao rồi.',
+      'Bần tăng thề làm đúng sách. Ba giờ, Mít không chịu tự xúc, khóc. Bần tăng đút một thìa, “chỉ một thìa thôi”. Ba rưỡi, Mít đòi xem hoạt hình. Bần tăng bật máy tính bảng, “chỉ năm phút thôi”. Mít bấm vèo vèo, mở được cả những thứ bần tăng chưa từng biết máy có. Bần tăng chỉ biết khen: “Hệ thống, chắc chắn có hệ thống.” Bốn giờ, Mít chỉ lên nóc tủ: “Ông ơi con muốn cái kia!” Cái kia là hộp kẹo bần tăng giấu.',
+      'Trong truyện, Bạch Tượng ở Sư Đà Lĩnh có cái vòi dài cuốn được cả Trư Bát Giới. Vòi của cháu còn dài hơn: cuốn được kẹo, cuốn được máy tính bảng, cuốn luôn nguyên tắc sống sáu mươi năm của bần tăng. Bần tăng nhắn vào nhóm “Các ông ơi”, toàn ông nội ông ngoại trong khu, hỏi cách giấu kẹo. Anh Tĩnh, cũng vừa lên chức ông, trả lời đúng hai chữ: “Giấu cao.” Bần tăng nhìn lên nóc tủ. Đã giấu cao rồi.',
       'Hơn hai mươi năm trước, bần tăng hay than mẹ chiều cu Bo quá, cho ăn kẹo trước bữa cơm. Giờ bần tăng làm y hệt, còn gấp đôi. Bần tăng gọi cho mẹ, giờ đã chín mươi hai, tự khai tội. Mẹ cười: “Giờ mới biết hả? Hồi đó mẹ còn kiềm chế đó.” Năm giờ, Mít ngủ gục trên ngực bần tăng. Bần tăng nằm im một tiếng rưỡi, tê cả tay, không dám nhúc nhích. Sáu mươi mốt năm, đây là việc đầu tiên không ai giao, không ai chấm điểm, mà bần tăng vẫn muốn làm cho đúng.',
-      'Na về, nhìn tờ giấy trên tủ lạnh, nhìn vỏ kẹo trên bàn, rồi nhìn ông. Bần tăng xin lỗi trước, như mọi ông nội biết điều. Na bật cười: “Lần sau con ghi thêm một dòng: mỗi buổi ông được cho một viên.” Tối đó, bần tăng tự tay dán lại tờ giấy cho thẳng, rồi chép thêm dòng của Na bằng bút bi, chữ to hết cỡ để khỏi phải đeo kính mới đọc được.',
+      'Na về, nhìn tờ giấy trên tủ lạnh, nhìn vỏ kẹo trên bàn, rồi nhìn bần tăng. Bần tăng xin lỗi trước, như mọi ông nội biết điều. Na bật cười: “Lần sau con ghi thêm một dòng: mỗi buổi ông được cho một viên.” Tối đó, bần tăng tự tay dán lại tờ giấy cho thẳng, rồi chép thêm dòng của Na bằng bút bi, chữ to hết cỡ để khỏi phải đeo kính mới đọc được.',
     ].join('\n\n'),
     moral:
       'Luật nuôi con là của bố mẹ. Việc của ông bà là giữ luật cho đàng hoàng, và xin phép đúng một viên kẹo.',

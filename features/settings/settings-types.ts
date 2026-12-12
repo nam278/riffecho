@@ -99,7 +99,7 @@ export type SettingsSectionsProps = {
 export type DictationGameLibrarySettings = {
   /** True only when the stored profile already has a page or ngộ line. */
   available: boolean;
-  /** "x/N trang · y/M ngộ" over every shipped volume (today 18 and 162). */
+  /** "x/N trang · y/M ngộ" over every shipped volume (today 27 and 243). */
   summary: string;
   /** Opens the read-only reader surface. */
   open: () => void;
