@@ -16,7 +16,7 @@ import {
   DICTATION_GAME_PRESTIGE_DESCRIPTION,
   DICTATION_GAME_PRESTIGE_HEADING,
   DICTATION_GAME_PRESTIGE_TITLE,
-  dictationGameFinalStatusLine,
+  dictationGamePrestigeMissingLine,
   dictationGamePrestigeEyebrow,
   dictationGamePrestigeNextLine,
   dictationGamePrestigeSummaryLine,
@@ -51,7 +51,7 @@ export function PrestigeCard({ prestige, onPrestige }: PrestigeCardProps) {
             !prestige.finalStatus.complete && 'text-primary',
           )}
         >
-          {dictationGameFinalStatusLine(prestige.finalStatus)}
+          {dictationGamePrestigeMissingLine(prestige.finalStatus)}
         </p>
         <p className="text-[10px] leading-snug font-bold">
           {dictationGamePrestigeNextLine(prestige)}

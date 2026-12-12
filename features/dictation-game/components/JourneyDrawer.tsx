@@ -66,6 +66,7 @@ import {
   DICTATION_GAME_RESET_TITLE,
   DICTATION_GAME_RESET_TOAST,
   dictationGameJourneyMapLabel,
+  dictationGameJourneyNgoStatLabel,
   dictationGameJourneyNgoLabel,
   dictationGamePrestigeStartedLine,
 } from '../copy';
@@ -196,7 +197,10 @@ export function JourneyDrawer({
           }
         />
         <Stat label="Chuỗi" value={String(view.streak)} />
-        <Stat label="Ngộ" value={`${view.ngosOpened}/${view.totalNgos}`} />
+        <Stat
+          label={dictationGameJourneyNgoStatLabel(view.volumeNumber)}
+          value={`${view.ngosOpened}/${view.totalNgos}`}
+        />
       </section>
 
       <section

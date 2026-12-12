@@ -75,7 +75,19 @@ export function dictationGameVolumeLabel(volumeNumber: number): string {
 }
 
 /**
- * Where the run is, for the HUD line and the chapter banner:
+ * Small label above the chapter name on the HUD and the chapter banner:
+ * "Quyển 2 · Chặng 1". The name sits on its own line so a long name never
+ * crowds the quyển out of a 320px panel.
+ */
+export function dictationGameChapterHeading(
+  volumeNumber: number,
+  chapterNumber: number,
+): string {
+  return `${dictationGameVolumeLabel(volumeNumber)} · Chặng ${chapterNumber}`;
+}
+
+/**
+ * The full line for assistive tech and tooltips:
  * "Quyển 2 · Chặng 1 · Bình Đỉnh Sơn".
  */
 export function dictationGameChapterLine(
@@ -83,7 +95,7 @@ export function dictationGameChapterLine(
   chapterNumber: number,
   chapterName: string,
 ): string {
-  return `${dictationGameVolumeLabel(volumeNumber)} · Chặng ${chapterNumber} · ${chapterName}`;
+  return `${dictationGameChapterHeading(volumeNumber, chapterNumber)} · ${chapterName}`;
 }
 
 /** Small label above a boss intro: "Boss · Quyển 2 · Chặng 1". */
@@ -91,7 +103,7 @@ export function dictationGameBossBannerLabel(
   volumeNumber: number,
   chapterNumber: number,
 ): string {
-  return `Boss · ${dictationGameVolumeLabel(volumeNumber)} · Chặng ${chapterNumber}`;
+  return `Boss · ${dictationGameChapterHeading(volumeNumber, chapterNumber)}`;
 }
 
 /** Save-state note under a scripture page (#122); the write is best-effort. */
@@ -142,6 +154,29 @@ export function dictationGameFinalStatusLine(
   status: DictationGameFinalStatus,
   volumes: readonly DictationGameVolume[] = DICTATION_GAME_VOLUMES,
 ): string {
+  return finalStatusLine(status, volumes, 'Còn thiếu');
+}
+
+/**
+ * Thỉnh Kinh card version: its totals span every quyển but the missing pages
+ * belong to the quyển just ended, so the line names it: "Quyển 2 còn thiếu …".
+ */
+export function dictationGamePrestigeMissingLine(
+  status: DictationGameFinalStatus,
+  volumes: readonly DictationGameVolume[] = DICTATION_GAME_VOLUMES,
+): string {
+  return finalStatusLine(
+    status,
+    volumes,
+    `${dictationGameVolumeLabel(status.volume)} còn thiếu`,
+  );
+}
+
+function finalStatusLine(
+  status: DictationGameFinalStatus,
+  volumes: readonly DictationGameVolume[],
+  missingPrefix: string,
+): string {
   if (status.complete) {
     return 'Đủ 9/9 trang chặng — bản đầy đủ.';
   }
@@ -153,7 +188,7 @@ export function dictationGameFinalStatusLine(
       ? `chặng ${chapterNumber}`
       : `chặng ${chapterNumber} (${chapter.name})`;
   });
-  return `Còn thiếu ${status.missingChapters.length} trang: ${labels.join(', ')}.`;
+  return `${missingPrefix} ${status.missingChapters.length} trang: ${labels.join(', ')}.`;
 }
 
 /** Short foe kind for the HUD line. */
@@ -249,6 +284,11 @@ export function dictationGameJourneyCurrentLabel(
   return `Đang ở chặng này · ${completed}/${DICTATION_GAME_TRIBULATIONS_PER_CHAPTER} kiếp nạn`;
 }
 
+/** Journey stat label: "Ngộ Q2", the ngộ held in the quyển being played. */
+export function dictationGameJourneyNgoStatLabel(volumeNumber: number): string {
+  return `Ngộ Q${volumeNumber}`;
+}
+
 /**
  * "Ngộ #12" for one line in the journey log; with a volume the log can mix
  * quyển, so it reads "Quyển 2 · Ngộ #12".
@@ -331,9 +371,9 @@ export function dictationGamePrestigeNextLine(
   view: DictationGamePrestigeView,
 ): string {
   if (view.opensNewVolume) {
-    return `Ván ${view.nextRun} mở ${view.nextVolumeName}: chặng, boss và dòng ngộ mới.`;
+    return `Ván ${view.nextRun} mở ${view.nextVolumeName} — chặng, boss và dòng ngộ mới.`;
   }
-  return `Ván ${view.nextRun} chơi lại ${dictationGameVolumeLabel(view.nextVolumeNumber)}; trang hay ngộ còn thiếu vẫn mở tiếp. Quyển sau bần tăng đang chép.`;
+  return `Ván ${view.nextRun} chơi lại ${dictationGameVolumeLabel(view.nextVolumeNumber)}; trang hay ngộ còn thiếu vẫn mở tiếp. Bần tăng đang chép quyển sau.`;
 }
 
 /**

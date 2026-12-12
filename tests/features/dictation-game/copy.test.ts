@@ -18,6 +18,9 @@ import {
   DICTATION_GAME_STAMP,
   dictationGameBossBannerLabel,
   dictationGameChapterLine,
+  dictationGameChapterHeading,
+  dictationGameJourneyNgoStatLabel,
+  dictationGamePrestigeMissingLine,
   dictationGameCompanionsHint,
   dictationGameJourneyMapLabel,
   dictationGamePrestigeEyebrow,
@@ -111,6 +114,7 @@ describe('dictation game ngộ line', () => {
     expect(dictationGameNgoLine(reward())).toMatch(/^Ngộ: /);
     expect(dictationGameNgoLine(reward({ ngoId: null }))).toBeNull();
     expect(dictationGameNgoLine(null)).toBeNull();
+    expect(dictationGameJourneyNgoStatLabel(2)).toBe('Ngộ Q2');
     expect(dictationGameJourneyNgoLabel(12)).toBe('Ngộ #12');
     expect(dictationGameJourneyNgoLabel(12, 2)).toBe('Quyển 2 · Ngộ #12');
   });
@@ -297,6 +301,40 @@ describe('dictation game final status line on Quyển 2', () => {
   });
 });
 
+describe('dictation game Thỉnh Kinh missing-page line', () => {
+  it('prefixes the missing pages with the quyển they belong to', () => {
+    const opened = [
+      'chapter-1',
+      ...DICTATION_GAME_VOLUME_2.scriptures
+        .slice(1)
+        .map((scripture) => scripture.id),
+    ];
+
+    expect(
+      dictationGamePrestigeMissingLine(
+        dictationGameFinalStatus(opened, DICTATION_GAME_VOLUME_2),
+      ),
+    ).toBe('Quyển 2 còn thiếu 1 trang: chặng 1 (Bình Đỉnh Sơn).');
+    expect(
+      dictationGamePrestigeMissingLine(
+        dictationGameFinalStatus(['chapter-2'], DICTATION_GAME_VOLUME_1),
+      ),
+    ).toMatch(/^Quyển 1 còn thiếu 8 trang: chặng 1 \(Thạch Hầu Xuất Thế\)/);
+  });
+
+  it('keeps the full-collection line when nothing is missing', () => {
+    const all = DICTATION_GAME_VOLUME_1.scriptures.map(
+      (scripture) => scripture.id,
+    );
+
+    expect(
+      dictationGamePrestigeMissingLine(
+        dictationGameFinalStatus(all, DICTATION_GAME_VOLUME_1),
+      ),
+    ).toBe('Đủ 9/9 trang chặng — bản đầy đủ.');
+  });
+});
+
 describe('dictation game foe labels', () => {
   it('labels bosses and minions in Vietnamese', () => {
     expect(dictationGameFoeKindLabel('boss')).toBe('Boss');
@@ -321,6 +359,15 @@ describe('dictation game battle stamps', () => {
     expect(dictationGameChapterLine(2, 1, 'Bình Đỉnh Sơn')).toBe(
       'Quyển 2 · Chặng 1 · Bình Đỉnh Sơn',
     );
+  });
+
+  it('splits the quyển and chặng from the chapter name for narrow slots', () => {
+    expect(dictationGameChapterHeading(2, 1)).toBe('Quyển 2 · Chặng 1');
+    expect(dictationGameChapterHeading(1, 9)).toBe('Quyển 1 · Chặng 9');
+    // The heading plus the name is the accessible full line.
+    expect(
+      `${dictationGameChapterHeading(2, 1)} · Bình Đỉnh Sơn`,
+    ).toBe(dictationGameChapterLine(2, 1, 'Bình Đỉnh Sơn'));
   });
 
   it('labels the boss intro with its quyển and chapter', () => {
@@ -379,7 +426,7 @@ describe('dictation game journey and endgame copy', () => {
 
     expect(dictationGamePrestigeEyebrow(view)).toBe('Thỉnh Kinh · Quyển 1');
     expect(dictationGamePrestigeNextLine(view)).toBe(
-      'Ván 2 mở Quyển 2 · Hậu Thỉnh Kinh: chặng, boss và dòng ngộ mới.',
+      'Ván 2 mở Quyển 2 · Hậu Thỉnh Kinh — chặng, boss và dòng ngộ mới.',
     );
     expect(
       dictationGamePrestigeStartedLine(view.nextRun, view.nextVolumeNumber),
@@ -392,7 +439,7 @@ describe('dictation game journey and endgame copy', () => {
 
     expect(dictationGamePrestigeEyebrow(view)).toBe('Thỉnh Kinh · Quyển 2');
     expect(line).toBe(
-      'Ván 4 chơi lại Quyển 2; trang hay ngộ còn thiếu vẫn mở tiếp. Quyển sau bần tăng đang chép.',
+      'Ván 4 chơi lại Quyển 2; trang hay ngộ còn thiếu vẫn mở tiếp. Bần tăng đang chép quyển sau.',
     );
     // Replay runs still reward whatever the player does not hold yet.
     expect(line).not.toMatch(/không (có|mở) gì mới/);
