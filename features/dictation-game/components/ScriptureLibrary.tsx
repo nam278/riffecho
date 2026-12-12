@@ -42,6 +42,7 @@ import {
   DICTATION_GAME_LIBRARY_CURRENT_CHAPTER,
   DICTATION_GAME_LIBRARY_DESCRIPTION,
   DICTATION_GAME_LIBRARY_EMPTY,
+  DICTATION_GAME_LIBRARY_EMPTY_VOLUME,
   DICTATION_GAME_LIBRARY_LOADING,
   DICTATION_GAME_LIBRARY_NGOS_TAB,
   DICTATION_GAME_LIBRARY_PAGES_TAB,
@@ -54,6 +55,7 @@ import {
 import { useDictationGameShare } from '../hooks/useDictationGameShare';
 import { useScriptureLibraryProfile } from '../hooks/useScriptureLibraryProfile';
 import {
+  dictationGameLibraryEmptyShelf,
   dictationGameLibraryReaderPages,
   dictationGameLibraryVolumeSelection,
   dictationGameLibraryVolumes,
@@ -112,7 +114,7 @@ export function ScriptureLibrary({ open, onOpenChange }: ScriptureLibraryProps) 
     readingId === null
       ? null
       : (readerPages.find((entry) => entry.id === readingId) ?? null);
-  const hasOpenedPage = cards.some((card) => card.unlocked);
+  const emptyShelf = dictationGameLibraryEmptyShelf(volume);
   const selector = (
     <ScriptureVolumeSelector
       onSelect={setPickedVolume}
@@ -195,7 +197,7 @@ export function ScriptureLibrary({ open, onOpenChange }: ScriptureLibraryProps) 
                 </div>
               ) : null}
 
-              {volume.unlocked && !hasOpenedPage ? (
+              {emptyShelf === 'practice' ? (
                 <div className="flex flex-col items-start gap-2 rounded-md border-2 border-dashed border-foreground/40 bg-secondary/30 px-3 py-2.5">
                   <p className="text-xs leading-snug font-bold">
                     {DICTATION_GAME_LIBRARY_EMPTY}
@@ -209,6 +211,11 @@ export function ScriptureLibrary({ open, onOpenChange }: ScriptureLibraryProps) 
                     {DICTATION_GAME_LIBRARY_BACK_TO_PRACTICE}
                   </Button>
                 </div>
+              ) : null}
+              {emptyShelf === 'neutral' ? (
+                <p className="rounded-md border-2 border-dashed border-foreground/40 bg-secondary/30 px-3 py-2.5 text-xs leading-snug font-bold">
+                  {DICTATION_GAME_LIBRARY_EMPTY_VOLUME}
+                </p>
               ) : null}
 
               <div className="grid grid-cols-2 gap-2">

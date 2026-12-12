@@ -358,6 +358,23 @@ export function dictationGameLibraryVolumes(
 }
 
 /**
+ * What the page shelf says when the selected quyển has no opened page. Only the
+ * quyển being played can be filled by beating the next boss, so only it gets
+ * the "back to practice" call to action; another unlocked quyển is described
+ * neutrally, because what fills it depends on the run, not on this screen.
+ */
+export type DictationGameLibraryEmptyShelf = 'practice' | 'neutral' | null;
+
+export function dictationGameLibraryEmptyShelf(
+  view: DictationGameLibraryVolumeView,
+): DictationGameLibraryEmptyShelf {
+  if (!view.unlocked || view.cards.some((card) => card.unlocked)) {
+    return null;
+  }
+  return view.active ? 'practice' : 'neutral';
+}
+
+/**
  * The quyển on screen: the learner's pick when it exists, else the quyển in
  * progress. Opening the library therefore lands on the quyển being played.
  */

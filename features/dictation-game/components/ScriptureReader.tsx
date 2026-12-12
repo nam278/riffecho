@@ -44,6 +44,7 @@ import {
   dictationGameScriptureStamp,
 } from '../copy';
 import { useDictationGameShare } from '../hooks/useDictationGameShare';
+import { dictationGameTargetOwnsArrowKeys } from '../keys';
 import {
   dictationGameLibraryReaderPosition,
   type DictationGameLibraryReaderPage,
@@ -92,11 +93,14 @@ export function ScriptureReader({
     }
   }, [page.id]);
 
-  // The reader is modal and has no text inputs, so arrow keys can be global
-  // for its lifetime. A disabled prev/next button may drop focus, so a popup
-  // keydown handler alone would miss the next press. The listener runs in the
-  // capture phase because Base UI's Dialog and Drawer popups stop arrow keys
-  // from bubbling to the document.
+  // The reader is modal, so arrow keys can be global for its lifetime. A
+  // disabled prev/next button may drop focus, so a popup keydown handler alone
+  // would miss the next press. The listener runs in the capture phase because
+  // Base UI's Dialog and Drawer popups stop arrow keys from bubbling to the
+  // document. A capture listener sees the key before the focused control, so
+  // it must step aside when the target owns the arrow keys itself: text
+  // fields (caret), selects, and roving-focus widgets (tabs, sliders, radio
+  // and toolbar groups, such as the quyển selector).
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (
@@ -106,6 +110,9 @@ export function ScriptureReader({
         event.ctrlKey ||
         event.altKey
       ) {
+        return;
+      }
+      if (dictationGameTargetOwnsArrowKeys(event.target)) {
         return;
       }
       if (event.key === 'ArrowLeft' && previousId !== null) {

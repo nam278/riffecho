@@ -5,6 +5,8 @@ import {
   DICTATION_GAME_JOURNEY_LIBRARY_OPEN,
   DICTATION_GAME_JOURNEY_TITLE,
   DICTATION_GAME_LIBRARY_DESCRIPTION,
+  DICTATION_GAME_LIBRARY_EMPTY,
+  DICTATION_GAME_LIBRARY_EMPTY_VOLUME,
   DICTATION_GAME_LIBRARY_SETTINGS_HINT,
   DICTATION_GAME_PRESTIGE_ACTION,
   DICTATION_GAME_PRESTIGE_TITLE,
@@ -292,6 +294,14 @@ describe('dictation game scripture dialog copy', () => {
       expect(text).not.toMatch(/\b(9|81) /);
     }
     expect(DICTATION_GAME_LIBRARY_SETTINGS_HINT).toContain('kể cả khi game tắt');
+  });
+
+  it('keeps the empty-shelf lines honest about what fills a quyển', () => {
+    // The active quyển can be filled by beating a boss; another unlocked
+    // quyển gets a neutral line, and neither claims a replay gives nothing.
+    expect(DICTATION_GAME_LIBRARY_EMPTY).toContain('Hạ boss');
+    expect(DICTATION_GAME_LIBRARY_EMPTY_VOLUME).not.toContain('boss');
+    expect(DICTATION_GAME_LIBRARY_EMPTY_VOLUME).not.toMatch(/không|lại/i);
   });
 
   it('describes the full and partial final page', () => {

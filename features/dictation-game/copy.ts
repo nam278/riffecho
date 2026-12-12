@@ -33,6 +33,9 @@ export const DICTATION_GAME_LIBRARY_PAGES_TAB = 'Trang kinh';
 export const DICTATION_GAME_LIBRARY_NGOS_TAB = 'Ngộ';
 export const DICTATION_GAME_LIBRARY_EMPTY =
   'Chưa có trang kinh nào. Hạ boss đầu tiên để mở.';
+/** An unlocked quyển that is not the one in progress and holds no page yet. */
+export const DICTATION_GAME_LIBRARY_EMPTY_VOLUME =
+  'Quyển này chưa mở trang kinh nào.';
 export const DICTATION_GAME_LIBRARY_BACK_TO_PRACTICE = 'Quay lại luyện';
 export const DICTATION_GAME_LIBRARY_UNREAD_NGO = 'Chưa ngộ';
 export const DICTATION_GAME_LIBRARY_PREVIOUS = 'Trang trước';

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   DICTATION_GAME_LIBRARY_FINAL_LOCK_LABEL,
   dictationGameChapterLockLabel,
+  dictationGameLibraryEmptyShelf,
   dictationGameLibraryHasContent,
   dictationGameLibraryNgoGroups,
   dictationGameLibraryNgoProgress,
@@ -475,5 +476,23 @@ describe('Tàng Kinh Các grouped by quyển', () => {
     );
 
     expect(pages.map((entry) => entry.id)).toEqual(['chapter-1']);
+  });
+});
+
+describe('Tàng Kinh Các empty shelf', () => {
+  const shelf = (runs: number, scriptures: string[] = []) =>
+    dictationGameLibraryVolumes({ runs, scriptures, ngos: [], tribulation: 0 }).map(
+      dictationGameLibraryEmptyShelf,
+    );
+
+  it('offers the way back to practice only in the quyển being played', () => {
+    expect(shelf(0)).toEqual(['practice', null]);
+    expect(shelf(1)).toEqual(['neutral', 'practice']);
+  });
+
+  it('says nothing once the quyển holds a page or while it is locked', () => {
+    expect(shelf(1, ['q2-chapter-1'])).toEqual(['neutral', null]);
+    expect(shelf(1, ['chapter-1', 'q2-chapter-1'])).toEqual([null, null]);
+    expect(shelf(0, ['q2-chapter-1'])).toEqual(['practice', null]);
   });
 });
