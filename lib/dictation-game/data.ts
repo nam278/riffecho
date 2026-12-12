@@ -279,9 +279,9 @@ export const DICTATION_GAME_COMPANIONS = [
   {
     id: 'companion-duong-tang',
     name: 'Đường Tăng',
-    title: 'Người Giao Việc',
+    title: 'Sư Phụ Kể Kinh',
     joinsAfterChapter: 0,
-    beat: 'Đường Tăng là người giao việc từ đầu.',
+    beat: 'Kiếp này sư phụ tu ở công ty; mỗi kiếp nạn là một chuyện đời của sư phụ.',
   },
   {
     id: 'companion-bach-long-ma',

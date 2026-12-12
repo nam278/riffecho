@@ -179,9 +179,9 @@ const COMPANIONS = [
   {
     id: 'companion-duong-tang',
     name: 'Đường Tăng',
-    title: 'Sếp Cũ Thành Bạn',
+    title: 'Sư Phụ Làm Sếp',
     joinsAfterChapter: 0,
-    beat: 'Đường Tăng đi cùng từ đầu, giờ hay nhắn: “Giờ hiểu anh chưa?”',
+    beat: 'Sư phụ vẫn kể kinh; quyển này tới lượt sư phụ làm người giao việc.',
   },
   {
     id: 'companion-bach-long-ma',

@@ -248,7 +248,7 @@ export function dictationGameCompanionJoinLabel(
 
 export const DICTATION_GAME_JOURNEY_DESCRIPTION =
   'Bản đồ 9 chặng, boss từng chặng và đồng hành. Trạng thái đọc từ hồ sơ game trên máy.';
-export const DICTATION_GAME_JOURNEY_PLAYER_LABEL = 'Người lấy kinh';
+export const DICTATION_GAME_JOURNEY_PLAYER_LABEL = 'Đại đồ đệ';
 export const DICTATION_GAME_JOURNEY_PLAYER_COMPLETE = `Đã tới Linh Sơn · ${DICTATION_GAME_JOURNEY_TRIBULATIONS}/${DICTATION_GAME_JOURNEY_TRIBULATIONS} kiếp nạn`;
 export const DICTATION_GAME_JOURNEY_MAP_LABEL = 'Bản đồ 9 chặng';
 export const DICTATION_GAME_JOURNEY_STATS_LABEL = 'Hồ sơ giữ qua các ván';
