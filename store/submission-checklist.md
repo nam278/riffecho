@@ -1,4 +1,4 @@
-# Chrome Web Store submission checklist — RiffEcho 1.33.1
+# Chrome Web Store submission checklist — RiffEcho 1.35.0
 
 The developer account already exists. The `store/` package is merged to `main`,
 and the privacy-policy URL is live.
@@ -16,14 +16,14 @@ pnpm zip
 node -e "console.log(require('./.output/chrome-mv3/manifest.json').version)"
 ```
 
-Expected: typecheck passes, **1292 tests / 68 files** pass, build succeeds,
-manifest `1.33.1`, and `.output/riff-1.33.1-chrome.zip` exists. Do not upload a
+Expected: typecheck passes, **1443 tests / 74 files** pass, build succeeds,
+manifest `1.35.0`, and `.output/riff-1.35.0-chrome.zip` exists. Do not upload a
 zip built from a dirty tree.
 
 ## 1. Create the store item
 
 1. Open <https://chrome.google.com/webstore/devconsole>.
-2. **New item** → upload `.output/riff-1.33.1-chrome.zip`.
+2. **New item** → upload `.output/riff-1.35.0-chrome.zip`.
 3. Copy the **item ID** from the dashboard; keep the tab open.
 4. If prompted, accept the developer agreement and complete any account/2FA
    checks (already done).

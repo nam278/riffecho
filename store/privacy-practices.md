@@ -2,7 +2,7 @@
 
 Use these answers in **Developer Dashboard → Privacy practices**. Paste the text
 inside each block as **plain text**; do not paste Markdown tables into the
-1,000-character fields. They match `store/privacy-policy.md` and the 1.33.1
+1,000-character fields. They match `store/privacy-policy.md` and the 1.35.0
 manifest/code.
 
 ## Single purpose

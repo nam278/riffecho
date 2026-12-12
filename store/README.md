@@ -1,6 +1,6 @@
 # RiffEcho store package
 
-Everything needed to submit **RiffEcho 1.33.1** to the Chrome Web Store.
+Everything needed to submit **RiffEcho 1.35.0** to the Chrome Web Store.
 
 | File | Use |
 |---|---|
@@ -39,7 +39,7 @@ Everything needed to submit **RiffEcho 1.33.1** to the Chrome Web Store.
   `node store/assets/source/render-store-assets.mjs` after replacing captures.
   The five screenshots and the promo tile are rendered from that template.
 - Do not upload the `.output` folder or the raw profile. The only package to
-  upload is `.output/riff-1.33.1-chrome.zip`.
+  upload is `.output/riff-1.35.0-chrome.zip`.
 - The privacy policy is live at
   <https://nam278.github.io/riffecho/store/privacy-policy.html> (GitHub Pages from
   `main`). Keep that URL in the listing.
