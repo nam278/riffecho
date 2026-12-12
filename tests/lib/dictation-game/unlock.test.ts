@@ -1,10 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  DICTATION_GAME_CHAPTER_SCRIPTURES,
-  DICTATION_GAME_FINAL_SCRIPTURE,
   DICTATION_GAME_JOURNEY_TRIBULATIONS,
-  DICTATION_GAME_NGOS,
   DICTATION_GAME_VOLUMES,
   DICTATION_GAME_VOLUME_2,
   DICTATION_GAME_VOLUME_3,
@@ -51,19 +48,17 @@ describe('unlockAllDictationGameProfile', () => {
     const next = unlockAllDictationGameProfile(profile, 99);
 
     expect(next.journey.tribulation).toBe(DICTATION_GAME_JOURNEY_TRIBULATIONS);
-    expect(next.journey.scriptures).toEqual([
-      ...DICTATION_GAME_CHAPTER_SCRIPTURES.map((page) => page.id),
-      DICTATION_GAME_FINAL_SCRIPTURE.id,
-      ...Array.from({ length: 9 }, (_, index) => `q2-chapter-${index + 1}`),
-      'q2-final',
-      ...Array.from({ length: 9 }, (_, index) => `q3-chapter-${index + 1}`),
-      'q3-final',
-    ]);
-    expect(next.journey.ngos).toEqual([
-      ...DICTATION_GAME_NGOS.map((ngo) => ngo.id),
-      ...Array.from({ length: 81 }, (_, index) => `q2-ngo-${index + 1}`),
-      ...Array.from({ length: 81 }, (_, index) => `q3-ngo-${index + 1}`),
-    ]);
+    expect(next.journey.scriptures).toEqual(
+      DICTATION_GAME_VOLUMES.flatMap((volume) => [
+        ...volume.scriptures.map((page) => page.id),
+        volume.final.id,
+      ]),
+    );
+    expect(next.journey.ngos).toEqual(
+      DICTATION_GAME_VOLUMES.flatMap((volume) =>
+        volume.ngos.map((ngo) => ngo.id),
+      ),
+    );
     expect(next.updatedAt).toBe(99);
   });
 
@@ -122,7 +117,9 @@ describe('unlockAllDictationGameProfile', () => {
     expect(next.streak).toBe(checked.profile.streak);
     expect(next.totalSentences).toBe(1);
     expect(next.totalPerfect).toBe(1);
-    expect(next.journey.ngos).toHaveLength(243);
+    expect(next.journey.ngos).toHaveLength(
+      DICTATION_GAME_VOLUMES.flatMap((volume) => volume.ngos).length,
+    );
   });
 
   it('is idempotent and never mutates the input profile', () => {

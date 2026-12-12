@@ -15,6 +15,7 @@ import {
 } from '@/features/dictation-game/journey';
 import {
   DICTATION_GAME_CHAPTERS,
+  DICTATION_GAME_VOLUMES,
   DICTATION_GAME_VOLUME_2,
   DICTATION_GAME_VOLUME_3,
   createDefaultDictationGameProfile,
@@ -23,6 +24,16 @@ import {
 } from '@/lib/dictation-game';
 
 const NOW = Date.UTC(2026, 11, 9);
+
+/** Chapter pages and ngộ lines over every shipped quyển. */
+const TOTAL_PAGES = DICTATION_GAME_VOLUMES.reduce(
+  (sum, volume) => sum + volume.scriptures.length,
+  0,
+);
+const TOTAL_NGOS = DICTATION_GAME_VOLUMES.reduce(
+  (sum, volume) => sum + volume.ngos.length,
+  0,
+);
 
 type ProfileOverrides = Omit<Partial<DictationGameProfile>, 'journey'> & {
   journey?: Partial<DictationGameJourney>;
@@ -326,11 +337,11 @@ describe('prestige view model', () => {
       bestStreak: 8,
       totalSentences: 81,
       totalPerfect: 20,
-      // Every quyển counts: two Quyển 1 pages and ngộ over 27 and 243.
+      // Every quyển counts: two Quyển 1 pages and ngộ over the whole collection.
       pagesOpened: 2,
-      totalPages: 27,
+      totalPages: TOTAL_PAGES,
       ngosOpened: 2,
-      totalNgos: 243,
+      totalNgos: TOTAL_NGOS,
     });
     expect(view.finalStatus.complete).toBe(false);
     expect(view.finalStatus.missingChapters).toEqual([
@@ -429,9 +440,9 @@ describe('journey drawer on Quyển 2', () => {
 
     // chapter-1, chapter-2, q2-chapter-2 are chapter pages; `final` is not.
     expect(view.pagesOpened).toBe(3);
-    expect(view.totalPages).toBe(27);
+    expect(view.totalPages).toBe(TOTAL_PAGES);
     expect(view.ngosOpened).toBe(2);
-    expect(view.totalNgos).toBe(243);
+    expect(view.totalNgos).toBe(TOTAL_NGOS);
     // The missing-page line is still the run's own quyển.
     expect(view.finalStatus.volume).toBe(2);
     expect(view.finalStatus.missingScriptureIds[0]).toBe('q2-chapter-1');
@@ -527,9 +538,9 @@ describe('journey drawer on Quyển 3', () => {
 
     // chapter-1, q2-chapter-1 and q3-chapter-2 are chapter pages.
     expect(view.pagesOpened).toBe(3);
-    expect(view.totalPages).toBe(27);
+    expect(view.totalPages).toBe(TOTAL_PAGES);
     expect(view.ngosOpened).toBe(3);
-    expect(view.totalNgos).toBe(243);
+    expect(view.totalNgos).toBe(TOTAL_NGOS);
     expect(view.finalStatus.volume).toBe(3);
     expect(view.finalStatus.missingScriptureIds[0]).toBe('q3-chapter-1');
   });

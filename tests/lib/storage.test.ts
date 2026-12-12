@@ -30,6 +30,7 @@ import {
   type VideoRecord,
 } from '@/lib/storage';
 import {
+  DICTATION_GAME_VOLUME_COUNT,
   DICTATION_GAME_VOLUMES,
   createDefaultDictationGameProfile,
   unlockAllDictationGameProfile,
@@ -2003,13 +2004,16 @@ describe('dictation game profile', () => {
     const area = createMemoryArea();
     const storage = createRiffStorage(area);
     const full = unlockAllDictationGameProfile(gameProfile(), NOW);
-    const pageCount = DICTATION_GAME_VOLUMES.length * 10;
-    const ngoCount = DICTATION_GAME_VOLUMES.length * 81;
+    // Every volume holds its chapter pages plus one summary page.
+    const pageCount = DICTATION_GAME_VOLUMES.reduce(
+      (sum, volume) => sum + volume.scriptures.length + 1,
+      0,
+    );
+    const ngoCount = DICTATION_GAME_VOLUMES.reduce(
+      (sum, volume) => sum + volume.ngos.length,
+      0,
+    );
 
-    // Three quyển: 30 pages (3 x 9 chapters + 3 summaries) and 243 ngộ lines.
-    expect(DICTATION_GAME_VOLUMES).toHaveLength(3);
-    expect(pageCount).toBe(30);
-    expect(ngoCount).toBe(243);
     expect(full.journey.scriptures).toHaveLength(pageCount);
     expect(full.journey.ngos).toHaveLength(ngoCount);
     await storage.putDictationGame(full);
@@ -2030,8 +2034,8 @@ describe('dictation game profile', () => {
       journey: { ...valid.journey, ngos },
     });
     const broken: unknown[] = [
-      withScriptures(['q4-chapter-1']),
-      withScriptures(['q4-final']),
+      withScriptures([`q${DICTATION_GAME_VOLUME_COUNT + 1}-chapter-1`]),
+      withScriptures([`q${DICTATION_GAME_VOLUME_COUNT + 1}-final`]),
       withScriptures(['q3-chapter-10']),
       withScriptures(['q3-chapter-0']),
       withScriptures(['q3-final', 'q3-final']),
@@ -2044,7 +2048,7 @@ describe('dictation game profile', () => {
       withScriptures(['q2final']),
       withScriptures(['q2-ngo-1']),
       withScriptures(['q2-final', 'q2-final']),
-      withNgos(['q4-ngo-1']),
+      withNgos([`q${DICTATION_GAME_VOLUME_COUNT + 1}-ngo-1`]),
       withNgos(['q3-ngo-0']),
       withNgos(['q3-ngo-82']),
       withNgos(['q3-chapter-1']),

@@ -35,7 +35,8 @@ describe('lib/storage bundle', () => {
 
     // Sanity: the bundle is storage itself, so an empty/failed build cannot pass.
     expect(code).toContain('game:dictation');
-    // Quyển 3 and Quyển 2 volume names and a Quyển 1 ngộ line.
+    // Each new quyển must add a sentinel here: a volume name or a story line
+    // unique to it (Quyển 3 and Quyển 2 names, and a Quyển 1 ngộ line below).
     expect(code).not.toContain('Truyền Kinh');
     expect(code).not.toContain('Hậu Thỉnh Kinh');
     expect(code).not.toContain('Thử việc lương 85');

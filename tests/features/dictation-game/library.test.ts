@@ -18,6 +18,7 @@ import {
 import {
   DICTATION_GAME_CHAPTERS,
   DICTATION_GAME_NGOS,
+  DICTATION_GAME_VOLUME_COUNT,
   DICTATION_GAME_VOLUME_1,
   DICTATION_GAME_VOLUME_2,
   DICTATION_GAME_VOLUME_3,
@@ -25,6 +26,8 @@ import {
 } from '@/lib/dictation-game';
 
 const VOLUME_1 = DICTATION_GAME_VOLUME_1;
+/** The quyển id prefix one past the last shipped volume: always unknown. */
+const NEXT = `q${DICTATION_GAME_VOLUME_COUNT + 1}`;
 
 const ALL_CHAPTER_IDS = DICTATION_GAME_CHAPTERS.map(
   (chapter) => `chapter-${chapter.number}`,
@@ -242,7 +245,7 @@ describe('Tàng Kinh Các availability', () => {
     expect(
       dictationGameLibrarySummary(
         ['chapter-1', 'q2-chapter-1', 'q2-final', 'q3-chapter-1'],
-        ['ngo-1', 'q2-ngo-1', 'q2-ngo-2', 'q3-ngo-1', 'q4-ngo-1'],
+        ['ngo-1', 'q2-ngo-1', 'q2-ngo-2', 'q3-ngo-1', `${NEXT}-ngo-1`],
       ),
     ).toBe('3/27 trang · 4/243 ngộ');
     expect(dictationGameLibrarySummary([], [])).toBe('0/27 trang · 0/243 ngộ');
@@ -251,7 +254,7 @@ describe('Tàng Kinh Các availability', () => {
   it('opens the settings row for a profile holding only Quyển 2 ids', () => {
     expect(dictationGameLibraryHasContent([], ['q2-ngo-1'])).toBe(true);
     expect(dictationGameLibraryHasContent(['q2-final'], [])).toBe(true);
-    expect(dictationGameLibraryHasContent(['q4-final'], ['q4-ngo-1'])).toBe(
+    expect(dictationGameLibraryHasContent([`${NEXT}-final`], [`${NEXT}-ngo-1`])).toBe(
       false,
     );
   });
@@ -319,7 +322,7 @@ describe('Tàng Kinh Các with Quyển 2 ids', () => {
 
   it('reads Quyển 1 pages first, then Quyển 2, each ending on its own summary', () => {
     const pages = dictationGameLibraryReaderPages(
-      ['q2-final', 'final', 'q2-chapter-1', 'chapter-9', 'q4-final'],
+      ['q2-final', 'final', 'q2-chapter-1', 'chapter-9', `${NEXT}-final`],
     );
 
     expect(pages.map((entry) => entry.id)).toEqual([
@@ -425,7 +428,7 @@ describe('Tàng Kinh Các grouped by quyển', () => {
       ngoProgress: { opened: 1, total: 81 },
     });
     // An id of an unshipped quyển unlocks nothing.
-    expect(views(0, ['q4-final'], ['q4-ngo-1']).map((view) => view.unlocked)).toEqual(
+    expect(views(0, [`${NEXT}-final`], [`${NEXT}-ngo-1`]).map((view) => view.unlocked)).toEqual(
       [true, false, false],
     );
   });
@@ -551,7 +554,7 @@ describe('Tàng Kinh Các grouped by quyển', () => {
 
   it('keeps a quyển with no stored ids out of the reader', () => {
     expect(
-      dictationGameLibraryReaderPages(['chapter-1', 'q4-final']).map(
+      dictationGameLibraryReaderPages(['chapter-1', `${NEXT}-final`]).map(
         (entry) => entry.id,
       ),
     ).toEqual(['chapter-1']);

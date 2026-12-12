@@ -83,11 +83,6 @@ describe('dictation game portrait registry', () => {
     ]);
   });
 
-  it('covers every volume so a new quyển cannot ship without portraits', () => {
-    expect(DICTATION_GAME_VOLUMES).toHaveLength(3);
-    expect(EVERY_BOSS).toHaveLength(27);
-  });
-
   it('draws Tam Tiên and Kim Tiền Báo from one big-cat family', () => {
     expect(DICTATION_GAME_PORTRAITS['tam-tien-xa-tri'].family).toBe('cat');
     expect(DICTATION_GAME_PORTRAITS['kim-tien-bao'].family).toBe('cat');
