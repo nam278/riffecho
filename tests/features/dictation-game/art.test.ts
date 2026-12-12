@@ -156,6 +156,44 @@ describe('dictation game portrait registry', () => {
     });
   });
 
+  it('renders a marked accent for every portrait that declares one', () => {
+    for (const key of DICTATION_GAME_PORTRAIT_KEYS) {
+      const { accent } = DICTATION_GAME_PORTRAITS[key];
+      if (accent === 'none') continue;
+      const markup = renderToStaticMarkup(
+        createElement(DictationGamePortrait, { portraitKey: key }),
+      );
+      const tags = [...markup.matchAll(/<[a-z]+\b[^>]*>/g)]
+        .map((match) => match[0])
+        .filter((tag) => tag.includes(`data-accent="${accent}"`));
+
+      expect(tags.length, `${key} accent ${accent}`).toBeGreaterThan(0);
+      for (const tag of tags) {
+        // `staff` stays the part battle-stage.css raises for the player's staff.
+        expect(tag).toMatch(/data-part="(?:accent|staff)"/);
+      }
+    }
+  });
+
+  it('renders a marked detail for every portrait that declares one', () => {
+    for (const key of DICTATION_GAME_PORTRAIT_KEYS) {
+      const { detail } = DICTATION_GAME_PORTRAITS[key];
+      if (detail === 'none') continue;
+      const markup = renderToStaticMarkup(
+        createElement(DictationGamePortrait, { portraitKey: key }),
+      );
+
+      const tags = [...markup.matchAll(/<[a-z]+\b[^>]*>/g)]
+        .map((match) => match[0])
+        .filter((tag) => tag.includes(`data-detail="${detail}"`));
+
+      expect(tags.length, `${key} detail ${detail}`).toBeGreaterThan(0);
+      for (const tag of tags) {
+        expect(tag).toContain('data-part="detail"');
+      }
+    }
+  });
+
   it('renders every portrait as a hidden SVG coloured only by skin tokens', () => {
     for (const key of DICTATION_GAME_PORTRAIT_KEYS) {
       const markup = renderToStaticMarkup(

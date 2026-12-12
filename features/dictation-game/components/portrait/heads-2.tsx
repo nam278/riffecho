@@ -34,6 +34,8 @@ function TwinFace({
       {showHorn ? (
         <path
           d={`M${cx - 3} ${top + 2}Q${cx - 2} ${top - 5} ${cx + 1.5} ${top - 7.5}Q${cx + 1} ${top - 2} ${cx + 3} ${top + 2}Z`}
+          data-detail="horns"
+          data-part="detail"
           fill={horn}
           stroke={INK}
           strokeLinejoin="round"
@@ -142,6 +144,8 @@ function ScorpionHead({ spec }: { spec: DictationGamePortraitSpec }) {
       {spec.detail === 'pincers' ? (
         <path
           d="M27.6 14.6Q23 12 22.6 16.6L24.6 15.6Q25.6 17.6 27.6 16.6ZM36.4 14.6Q41 12 41.4 16.6L39.4 15.6Q38.4 17.6 36.4 16.6Z"
+          data-detail="pincers"
+          data-part="detail"
           fill={spec.palette.accent}
           stroke={INK}
           strokeLinejoin="round"
@@ -223,7 +227,14 @@ function ChildHead({ spec }: { spec: DictationGamePortraitSpec }) {
         strokeWidth="1.2"
       />
       {spec.detail === 'question' ? (
-        <g fill="none" stroke={spec.palette.accent} strokeLinecap="round" strokeWidth="1.8">
+        <g
+          data-detail="question"
+          data-part="detail"
+          fill="none"
+          stroke={spec.palette.accent}
+          strokeLinecap="round"
+          strokeWidth="1.8"
+        >
           <path d="M11.5 16Q11.5 12.4 15 12.4T18.5 16Q18.5 18 15.6 19V21" />
           <circle cx="15.6" cy="24.2" fill={spec.palette.accent} r="0.9" stroke="none" />
         </g>
@@ -238,6 +249,8 @@ function SpiderHead({ spec }: { spec: DictationGamePortraitSpec }) {
       {spec.detail === 'web' ? (
         <path
           d="M32 28 10 15M32 28 21 7M32 28 43 7M32 28 54 15M32 28 6.5 30M32 28 57.5 30M11 30Q11.4 22.6 14.4 17.4Q18 12.4 21.8 9.8Q32 6.4 42.2 9.8Q46 12.4 49.6 17.4Q52.6 22.6 53 30M15.6 30Q16 24.6 18.4 20.6Q21.6 15.4 25.4 14Q32 11.6 38.6 14Q42.4 15.4 45.6 20.6Q48 24.6 48.4 30"
+          data-detail="web"
+          data-part="detail"
           fill="none"
           opacity="0.35"
           stroke={INK}
@@ -350,6 +363,8 @@ function LionHead({ spec }: { spec: DictationGamePortraitSpec }) {
       {spec.detail === 'crown' ? (
         <path
           d="M26 18.5 25 12.5 28.8 15.5 32 10.5 35.2 15.5 39 12.5 38 18.5Z"
+          data-detail="crown"
+          data-part="detail"
           fill={spec.palette.accent}
           stroke={INK}
           strokeLinejoin="round"
@@ -367,6 +382,8 @@ function RabbitHead({ spec }: { spec: DictationGamePortraitSpec }) {
       {spec.detail === 'moon' ? (
         <path
           d="M14.5 17a6 6 0 1 0 3 11.2a4.8 4.8 0 1 1-3-11.2Z"
+          data-detail="moon"
+          data-part="detail"
           fill="var(--secondary)"
           stroke={INK}
           strokeWidth="1"
@@ -512,7 +529,13 @@ function TurtleHead({ spec }: { spec: DictationGamePortraitSpec }) {
         strokeWidth="1.3"
       />
       {spec.detail === 'glasses' ? (
-        <g fill="none" stroke={INK} strokeWidth="1.3">
+        <g
+          data-detail="glasses"
+          data-part="detail"
+          fill="none"
+          stroke={INK}
+          strokeWidth="1.3"
+        >
           <circle cx="27" cy="30.6" fill={PAPER} fillOpacity="0.25" r="3.8" />
           <circle cx="37" cy="30.6" fill={PAPER} fillOpacity="0.25" r="3.8" />
           <path d="M30.8 30.2Q32 29.2 33.2 30.2" />

@@ -116,7 +116,6 @@ export type DictationGamePortraitDetail =
   | 'headband'
   | 'mirror'
   | 'crown'
-  | 'wind'
   | 'yellow-brow'
   | 'ring'
   | 'beard'
@@ -200,7 +199,7 @@ export const DICTATION_GAME_PORTRAITS: Record<
     name: 'Hắc Phong Quái',
     family: 'demon',
     accent: 'wind',
-    detail: 'wind',
+    detail: 'none',
     palette: {
       face: 'var(--muted-foreground)',
       robe: 'var(--foreground)',

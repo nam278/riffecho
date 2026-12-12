@@ -101,7 +101,7 @@ function WeaselHead({ spec }: { spec: DictationGamePortraitSpec }) {
         strokeWidth="1.4"
       />
       {readers ? (
-        <g data-part="readers">
+        <g data-detail="readers" data-part="detail">
           <path
             d="M24.4 22.6 22.2 24M39.6 22.6 41.8 24"
             fill="none"
@@ -196,7 +196,7 @@ function CentipedeHead({ spec }: { spec: DictationGamePortraitSpec }) {
         strokeWidth="2"
       />
       {eyes ? (
-        <g data-part="eyes">
+        <g data-detail="eyes" data-part="detail">
           <LittleEye cx={23.4} cy={25.4} />
           <LittleEye cx={27.6} cy={21.8} />
           <LittleEye cx={32} cy={20.6} />
@@ -266,7 +266,7 @@ function CatHead({ spec }: { spec: DictationGamePortraitSpec }) {
       <circle cx="20.5" cy="21.6" fill={PAPER} opacity="0.9" r="2.5" />
       <circle cx="43.5" cy="21.6" fill={PAPER} opacity="0.9" r="2.5" />
       {tiger ? (
-        <g data-part="topknot">
+        <g data-detail="topknot" data-part="detail">
           <circle
             cx="32"
             cy="12"
@@ -348,7 +348,7 @@ function CatHead({ spec }: { spec: DictationGamePortraitSpec }) {
         </g>
       ) : null}
       {coins ? (
-        <g data-part="coins">
+        <g data-detail="coins" data-part="detail">
           <CoinSpot cx={32} cy={21.4} r={2.3} />
           <CoinSpot cx={22.4} cy={27.4} r={1.7} />
           <CoinSpot cx={41.6} cy={27.4} r={1.7} />
@@ -445,7 +445,7 @@ function DeerHead({ spec }: { spec: DictationGamePortraitSpec }) {
         strokeWidth="1.1"
       />
       {hat ? (
-        <g data-part="hat">
+        <g data-detail="official-hat" data-part="detail">
           <rect
             fill={spec.palette.robe}
             height="3.8"
@@ -586,7 +586,7 @@ function RhinoHead({ spec }: { spec: DictationGamePortraitSpec }) {
         strokeWidth="1.3"
       />
       {scarf ? (
-        <g data-part="scarf">
+        <g data-detail="scarf" data-part="detail">
           <path
             d="M20.4 47.4Q32 55 43.6 47.4L44.6 52.6Q32 60.4 19.4 52.6Z"
             fill={spec.palette.accent}
@@ -782,7 +782,7 @@ function BirdHead({ spec }: { spec: DictationGamePortraitSpec }) {
         strokeWidth="0.9"
       />
       {groom ? (
-        <g data-part="boutonniere">
+        <g data-detail="boutonniere" data-part="detail">
           <path
             d="M25.4 48.8 32 56.2 38.6 48.8Z"
             fill={PAPER}
@@ -971,7 +971,8 @@ function PineHead({ spec }: { spec: DictationGamePortraitSpec }) {
       />
       {bark ? (
         <g
-          data-part="bark"
+          data-detail="bark"
+          data-part="detail"
           fill="none"
           opacity="0.5"
           stroke={INK}

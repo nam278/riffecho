@@ -72,6 +72,8 @@ function MonkeyHead({ spec }: { spec: DictationGamePortraitSpec }) {
       />
       <path
         d="M20 24.5Q32 19.5 44 24.5"
+        data-detail="headband"
+        data-part="detail"
         fill="none"
         stroke={mirror ? INK : spec.palette.accent}
         strokeLinecap="round"
@@ -88,6 +90,8 @@ function MonkeyHead({ spec }: { spec: DictationGamePortraitSpec }) {
       {mirror ? (
         <path
           d="M30.5 21 33.5 24"
+          data-detail="mirror"
+          data-part="detail"
           stroke={PAPER}
           strokeLinecap="round"
           strokeWidth="0.8"
@@ -178,6 +182,8 @@ function DemonHead({ spec }: { spec: DictationGamePortraitSpec }) {
       {spec.detail === 'crown' ? (
         <path
           d="M21 19 24 10 27.5 17 32 8 36.5 17 40 10 43 19Z"
+          data-detail="crown"
+          data-part="detail"
           fill={spec.palette.accent}
           stroke={INK}
           strokeLinejoin="round"
@@ -185,7 +191,7 @@ function DemonHead({ spec }: { spec: DictationGamePortraitSpec }) {
         />
       ) : null}
       {spec.detail === 'shades' ? (
-        <g>
+        <g data-detail="shades" data-part="detail">
           <path d="M21.5 30h21" stroke={INK} strokeLinecap="round" strokeWidth="1.3" />
           <rect fill={INK} height="5.4" rx="2.2" width="8.6" x="22.6" y="28.9" />
           <rect fill={INK} height="5.4" rx="2.2" width="8.6" x="32.8" y="28.9" />
@@ -201,6 +207,8 @@ function DemonHead({ spec }: { spec: DictationGamePortraitSpec }) {
       {spec.detail === 'yellow-brow' ? (
         <path
           d="M21 28Q16 25 13.5 29M43 28Q48 25 50.5 29"
+          data-detail="yellow-brow"
+          data-part="detail"
           fill="none"
           stroke={spec.palette.accent}
           strokeLinecap="round"
@@ -318,7 +326,7 @@ function MonkHead({ spec }: { spec: DictationGamePortraitSpec }) {
         strokeWidth="1.2"
       />
       {crown ? (
-        <g>
+        <g data-detail="crown-monk" data-part="detail">
           <path
             d="M21.5 21 23.5 13 28 18 32 10.5 36 18 40.5 13 42.5 21Z"
             fill={spec.palette.accent}
@@ -330,7 +338,7 @@ function MonkHead({ spec }: { spec: DictationGamePortraitSpec }) {
         </g>
       ) : null}
       {beard ? (
-        <g>
+        <g data-detail="beard" data-part="detail">
           <path
             d="M22 36Q23.5 45 32 46Q40.5 45 42 36Q38 40 32 40Q26 40 22 36Z"
             fill={spec.palette.hair}
@@ -401,6 +409,8 @@ function BullHead({ spec }: { spec: DictationGamePortraitSpec }) {
       <circle
         cx="32"
         cy="44"
+        data-detail="ring"
+        data-part="detail"
         fill="none"
         r="3.5"
         stroke={spec.palette.accent}
@@ -435,16 +445,18 @@ function PrincessHead({ spec }: { spec: DictationGamePortraitSpec }) {
         stroke={INK}
         strokeWidth="2"
       />
-      <path
-        d="M20 21Q32 8 44 21L38 20Q32 13 26 20Z"
-        fill={spec.palette.accent}
-        stroke={INK}
-        strokeLinejoin="round"
-        strokeWidth="1.4"
-      />
-      <circle cx="25" cy="19" fill={spec.palette.robe} r="1" />
-      <circle cx="32" cy="16" fill={spec.palette.robe} r="1.2" />
-      <circle cx="39" cy="19" fill={spec.palette.robe} r="1" />
+      <g data-detail="crown" data-part="detail">
+        <path
+          d="M20 21Q32 8 44 21L38 20Q32 13 26 20Z"
+          fill={spec.palette.accent}
+          stroke={INK}
+          strokeLinejoin="round"
+          strokeWidth="1.4"
+        />
+        <circle cx="25" cy="19" fill={spec.palette.robe} r="1" />
+        <circle cx="32" cy="16" fill={spec.palette.robe} r="1.2" />
+        <circle cx="39" cy="19" fill={spec.palette.robe} r="1" />
+      </g>
       <path
         d="M23.5 28Q26 26.5 29 28M40.5 28Q38 26.5 35 28"
         fill="none"
@@ -523,15 +535,17 @@ function SkeletonHead({ spec }: { spec: DictationGamePortraitSpec }) {
         strokeLinecap="round"
         strokeWidth="1.2"
       />
-      <path
-        d="M20 21 17 16M44 21 47 16"
-        fill="none"
-        stroke={spec.palette.accent}
-        strokeLinecap="round"
-        strokeWidth="2"
-      />
-      <circle cx="17" cy="15.5" fill={spec.palette.accent} r="1.4" />
-      <circle cx="47" cy="15.5" fill={spec.palette.accent} r="1.4" />
+      <g data-detail="bone-pins" data-part="detail">
+        <path
+          d="M20 21 17 16M44 21 47 16"
+          fill="none"
+          stroke={spec.palette.accent}
+          strokeLinecap="round"
+          strokeWidth="2"
+        />
+        <circle cx="17" cy="15.5" fill={spec.palette.accent} r="1.4" />
+        <circle cx="47" cy="15.5" fill={spec.palette.accent} r="1.4" />
+      </g>
     </g>
   );
 }
@@ -585,13 +599,15 @@ function HorseHead({ spec }: { spec: DictationGamePortraitSpec }) {
       <circle cx="36.5" cy="29.5" fill={INK} r="1.6" />
       <circle cx="30" cy="42" fill={INK} r="0.9" />
       <circle cx="34" cy="42" fill={INK} r="0.9" />
-      <path
-        d="M21 27Q32 23 43 27M21 35Q32 31 43 35M32 28v4"
-        fill="none"
-        stroke={spec.palette.accent}
-        strokeWidth="1.5"
-      />
-      <circle cx="32" cy="32" fill={spec.palette.accent} r="1.1" />
+      <g data-detail="bridle" data-part="detail">
+        <path
+          d="M21 27Q32 23 43 27M21 35Q32 31 43 35M32 28v4"
+          fill="none"
+          stroke={spec.palette.accent}
+          strokeWidth="1.5"
+        />
+        <circle cx="32" cy="32" fill={spec.palette.accent} r="1.1" />
+      </g>
       <path
         d="M26 18Q32 13 38 18"
         fill="none"
@@ -656,6 +672,8 @@ function ImpHead({ spec }: { spec: DictationGamePortraitSpec }) {
       {spec.detail === 'coffee' ? (
         <path
           d="M25 18Q23 14 26 12M31 17Q29 13 32 10M37 18Q35 14 38 12"
+          data-detail="coffee"
+          data-part="detail"
           fill="none"
           opacity="0.7"
           stroke={PAPER}
@@ -664,7 +682,7 @@ function ImpHead({ spec }: { spec: DictationGamePortraitSpec }) {
         />
       ) : null}
       {spec.detail === 'clock' ? (
-        <g>
+        <g data-detail="clock" data-part="detail">
           <circle cx="32" cy="21" fill={PAPER} r="4" stroke={INK} strokeWidth="1" />
           <path d="M32 18.5V21l2 1.5" fill="none" stroke={INK} strokeLinecap="round" strokeWidth="1.1" />
         </g>
@@ -672,6 +690,8 @@ function ImpHead({ spec }: { spec: DictationGamePortraitSpec }) {
       {spec.detail === 'bell' ? (
         <path
           d="M30 18Q32 15 34 18"
+          data-detail="bell"
+          data-part="detail"
           fill="none"
           stroke={spec.palette.accent}
           strokeLinecap="round"
