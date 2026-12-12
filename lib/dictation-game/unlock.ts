@@ -3,12 +3,13 @@
  *
  * The triggers are the hidden Nghe chép phrases typed as the answer in the
  * dictation card; there is no code field in Settings. `RIFFECHO_PERFECT`
- * opens the whole journey: all nine chapters count as completed, all nine
- * chapter pages plus the final summary are stored, and all 81 ngộ lines are
- * opened. `RIFFECHO_BOSS` moves the journey to just before the next chapter
- * boss without granting the skipped pages/ngộ. Neither touches level, XP,
- * streak, runs, totals or the panel-session dedupe set, and they add no
- * storage key, permission or outbound path.
+ * opens the whole collection of every shipped volume: the current run lands on
+ * 81, and every volume's nine chapter pages, final summary and 81 ngộ lines
+ * are stored. `RIFFECHO_BOSS` moves the journey to just before the next
+ * chapter boss of the volume in play without granting the skipped
+ * pages/ngộ. Neither touches level, XP, streak, runs, totals or the
+ * panel-session dedupe set, and they add no storage key, permission or
+ * outbound path.
  *
  * Pure data + pure transforms: both profile patches are deterministic and
  * testable without Chrome, React or storage. The phrases themselves live in
@@ -16,21 +17,18 @@
  */
 
 import {
-  DICTATION_GAME_CHAPTER_SCRIPTURES,
-  DICTATION_GAME_FINAL_SCRIPTURE,
-  DICTATION_GAME_NGOS,
-} from './content';
-import {
   DICTATION_GAME_JOURNEY_TRIBULATIONS,
   DICTATION_GAME_TRIBULATIONS_PER_CHAPTER,
-} from './journey';
+} from './cadence';
 import type { DictationGameProfile } from './profile';
+import { DICTATION_GAME_VOLUMES } from './volume';
 
 /**
- * Open the whole collection without touching the player's progress stats.
- * Tribulation lands on 81 so every chapter is passed and Thỉnh Kinh becomes
- * available; the collections are rebuilt in canonical content order, which
- * also makes the transform idempotent.
+ * Open the whole collection of every shipped volume without touching the
+ * player's progress stats. Tribulation lands on 81 so every chapter of the
+ * current volume is passed and Thỉnh Kinh becomes available; the collections
+ * are rebuilt in canonical order (volume, then chapter pages, then the final
+ * page), which also makes the transform idempotent.
  */
 export function unlockAllDictationGameProfile(
   profile: DictationGameProfile,
@@ -41,11 +39,13 @@ export function unlockAllDictationGameProfile(
     journey: {
       ...profile.journey,
       tribulation: DICTATION_GAME_JOURNEY_TRIBULATIONS,
-      scriptures: [
-        ...DICTATION_GAME_CHAPTER_SCRIPTURES.map((page) => page.id),
-        DICTATION_GAME_FINAL_SCRIPTURE.id,
-      ],
-      ngos: DICTATION_GAME_NGOS.map((ngo) => ngo.id),
+      scriptures: DICTATION_GAME_VOLUMES.flatMap((volume) => [
+        ...volume.scriptures.map((page) => page.id),
+        volume.final.id,
+      ]),
+      ngos: DICTATION_GAME_VOLUMES.flatMap((volume) =>
+        volume.ngos.map((ngo) => ngo.id),
+      ),
     },
     updatedAt: now,
   };

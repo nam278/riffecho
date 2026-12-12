@@ -27,6 +27,7 @@ import {
 import {
   dictationGameFinalStatus,
   dictationGameScripturePage,
+  dictationGameVolumeByNumber,
   type DictationGameScriptureId,
 } from '@/lib/dictation-game';
 
@@ -69,7 +70,12 @@ export function DictationGameScriptureDialog({
   const page =
     scriptureId === null ? null : dictationGameScripturePage(scriptureId);
   const finalStatus =
-    page?.kind === 'final' ? dictationGameFinalStatus(scriptures) : null;
+    page?.kind === 'final'
+      ? dictationGameFinalStatus(
+          scriptures,
+          dictationGameVolumeByNumber(page.volume),
+        )
+      : null;
   // A story is taller than the dialog: focus its top so the dialog opens at
   // the title instead of scrolling down to the first button.
   const paperRef = useRef<HTMLDivElement | null>(null);

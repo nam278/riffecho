@@ -2,9 +2,11 @@
  * Tây Du Ký journey data (v1.32, issues #118/#119).
  *
  * Pure data: nine chapters, their bosses, the four companion beats and the
- * minions that fill regular tribulations. The engine, battle adapter and UI
- * read these arrays, so adding a chapter or character is a data entry, not a
- * UI fork. Names and classic traits come from the public-domain Journey to
+ * minions that fill regular tribulations. The chapter/boss/companion arrays
+ * are the Quyển 1 definition: `volume.ts` assembles them into
+ * `DICTATION_GAME_VOLUME_1`, and the engine, battle adapter and UI read them
+ * only through a volume (v1.34, #140), so adding a volume is a data entry,
+ * not a UI fork. Minions and the player are shared by every volume. Names and classic traits come from the public-domain Journey to
  * the West; every line here is original and everyday themed (office,
  * relatives, communication, growing up).
  */

@@ -26,18 +26,19 @@
 
 import type { DictationResult } from '../dictation';
 import {
-  DICTATION_GAME_DEFAULT_BATTLE_ADAPTER,
+  dictationGameBattleAdapterForVolume,
   type DictationGameBattleAdapter,
   type DictationGameBattleResolution,
 } from './battle';
+import {
+  DICTATION_GAME_JOURNEY_TRIBULATIONS,
+  chapterNumberForTribulation,
+} from './cadence';
 import type {
   DictationGameNgoId,
   DictationGameScriptureId,
 } from './data';
-import {
-  DICTATION_GAME_JOURNEY_TRIBULATIONS,
-  chapterNumberForTribulation,
-} from './journey';
+import { dictationGameVolumeForProfile } from './volume';
 
 export const DICTATION_GAME_PROFILE_VERSION = 1;
 export const DICTATION_GAME_MAX_LEVEL = 99;
@@ -132,7 +133,7 @@ export type DictationGameCheck = {
 export type DictationGameCheckOptions = {
   /** Injected clock; defaults to `Date.now()` for callers in the panel. */
   now?: number;
-  /** Defaults to the Tây Du Ký adapter. */
+  /** Defaults to the Tây Du Ký adapter on the run's volume. */
   battleAdapter?: DictationGameBattleAdapter;
 };
 
@@ -284,7 +285,11 @@ export function applyDictationGameCheck(
   options: DictationGameCheckOptions = {},
 ): DictationGameCheck {
   const now = options.now ?? Date.now();
-  const adapter = options.battleAdapter ?? DICTATION_GAME_DEFAULT_BATTLE_ADAPTER;
+  // The run's volume supplies the boss and the reward ids; `runs` alone picks
+  // it, so no stored field tracks the volume.
+  const volume = dictationGameVolumeForProfile(profile);
+  const adapter =
+    options.battleAdapter ?? dictationGameBattleAdapterForVolume(volume);
 
   const perfect = isPerfectDictationResult(result);
   const accuracy = dictationGameAccuracy(result);
@@ -324,29 +329,32 @@ export function applyDictationGameCheck(
   const bestStreak = Math.max(profile.bestStreak, streak);
   const xpChange = applyDictationGameXp(profile.level, profile.xp, xpDelta);
 
-  // Reward unlocks: every counted check opens its ngộ line; a fallen chapter
-  // boss opens that chapter page; check 81 always opens the final page. Ids
-  // already stored stay untouched, so prestige/replay never re-opens a page
-  // and insertion order is preserved.
+  // Reward unlocks, all from the run's volume: every counted check opens its
+  // ngộ line; a fallen chapter boss opens that chapter page; check 81 always
+  // opens the final page. Ids already stored stay untouched, so
+  // prestige/replay never re-opens a page and insertion order is preserved.
   const chapterNumber = chapterNumberForTribulation(tribulation);
-  const ngoId: DictationGameNgoId = `ngo-${tribulation}`;
-  const ngoAlreadyOpen = profile.journey.ngos.includes(ngoId);
-  const ngos = ngoAlreadyOpen
-    ? profile.journey.ngos
-    : [...profile.journey.ngos, ngoId];
+  const ngoId: DictationGameNgoId | null =
+    volume.ngos[tribulation - 1]?.id ?? null;
+  const ngoNew = ngoId !== null && !profile.journey.ngos.includes(ngoId);
+  const ngos = ngoNew
+    ? [...profile.journey.ngos, ngoId]
+    : profile.journey.ngos;
   const bossDefeated = battle?.foe.kind === 'boss' && battle.defeated;
 
   let scriptures = profile.journey.scriptures;
   let scriptureId: DictationGameScriptureId | null = null;
   if (bossDefeated) {
-    const chapterId: DictationGameScriptureId = `chapter-${chapterNumber}`;
-    if (!scriptures.includes(chapterId)) {
+    const chapterId = volume.scriptures.find(
+      (scripture) => scripture.chapter === chapterNumber,
+    )?.id;
+    if (chapterId !== undefined && !scriptures.includes(chapterId)) {
       scriptures = [...scriptures, chapterId];
       scriptureId = chapterId;
     }
   }
   if (tribulation >= DICTATION_GAME_JOURNEY_TRIBULATIONS) {
-    const finalId = 'final';
+    const finalId = volume.final.id;
     if (!scriptures.includes(finalId)) {
       scriptures = [...scriptures, finalId];
       scriptureId = finalId;
@@ -383,7 +391,7 @@ export function applyDictationGameCheck(
       chapter: chapterNumberForTribulation(tribulation),
       battle,
       bossDefeated,
-      ngoId: ngoAlreadyOpen ? null : ngoId,
+      ngoId: ngoNew ? ngoId : null,
       scriptureId,
     },
   };

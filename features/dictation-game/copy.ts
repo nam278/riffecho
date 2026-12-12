@@ -7,10 +7,11 @@
  */
 
 import {
-  DICTATION_GAME_CHAPTERS,
+  DICTATION_GAME_CHAPTER_COUNT,
   DICTATION_GAME_JOURNEY_TRIBULATIONS,
   DICTATION_GAME_TRIBULATIONS_PER_CHAPTER,
-  dictationGameNgoForTribulation,
+  dictationGameNgoById,
+  dictationGameScripturePage,
   type DictationGameFinalStatus,
   type DictationGameFoe,
   type DictationGameReward,
@@ -115,7 +116,9 @@ export function dictationGameScriptureProgress(
 
 /**
  * Final page state at 81: fully collected, or the exact chapters still
- * missing. Uses chapter names so the learner knows which boss to beat.
+ * missing. Uses chapter names so the learner knows which boss to beat; the
+ * names resolve from the missing page ids, so they come from the status's own
+ * volume.
  */
 export function dictationGameFinalStatusLine(
   status: DictationGameFinalStatus,
@@ -123,13 +126,12 @@ export function dictationGameFinalStatusLine(
   if (status.complete) {
     return 'Đủ 9/9 trang chặng — bản đầy đủ.';
   }
-  const labels = status.missingChapters.map((chapterNumber) => {
-    const chapter = DICTATION_GAME_CHAPTERS.find(
-      (entry) => entry.number === chapterNumber,
-    );
-    return chapter === undefined
-      ? `chặng ${chapterNumber}`
-      : `chặng ${chapterNumber} (${chapter.name})`;
+  const labels = status.missingChapters.map((chapterNumber, index) => {
+    const id = status.missingScriptureIds[index];
+    const page = id === undefined ? null : dictationGameScripturePage(id);
+    return page?.kind === 'chapter'
+      ? `chặng ${chapterNumber} (${page.chapterName})`
+      : `chặng ${chapterNumber}`;
   });
   return `Còn thiếu ${status.missingChapters.length} trang: ${labels.join(', ')}.`;
 }
@@ -182,8 +184,8 @@ export function dictationGameNgoLine(
   if (reward === null || reward.ngoId === null) {
     return null;
   }
-  const ngo = dictationGameNgoForTribulation(reward.tribulation);
-  if (ngo === null || ngo.id !== reward.ngoId) {
+  const ngo = dictationGameNgoById(reward.ngoId);
+  if (ngo === null) {
     return null;
   }
   return `Ngộ: ${ngo.text}`;
@@ -206,7 +208,7 @@ export function dictationGameJourneyPlayerLine(
   tribulation: number,
 ): string {
   const safeChapter = Math.min(
-    DICTATION_GAME_CHAPTERS.length,
+    DICTATION_GAME_CHAPTER_COUNT,
     Math.max(1, Math.trunc(chapter)),
   );
   const safeTribulation = Math.min(

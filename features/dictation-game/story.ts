@@ -8,7 +8,7 @@
  */
 
 import {
-  DICTATION_GAME_BOSSES,
+  dictationGameBossById,
   type DictationGameBoss,
 } from '@/lib/dictation-game';
 
@@ -76,10 +76,9 @@ export function dictationGameStoryBanner(
     current.foeId !== null &&
     (previous.foeKind !== 'boss' || previous.foeId !== current.foeId)
   ) {
-    const boss = DICTATION_GAME_BOSSES.find(
-      (entry) => entry.id === current.foeId,
-    );
-    if (boss === undefined) {
+    // Boss ids are unique across volumes, so the id alone finds the boss.
+    const boss = dictationGameBossById(current.foeId);
+    if (boss === null) {
       return null;
     }
     return {

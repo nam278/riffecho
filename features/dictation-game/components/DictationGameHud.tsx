@@ -13,6 +13,7 @@ import { BookOpenText } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   companionsUnlockedAt,
+  dictationGameVolumeByNumber,
   type DictationGameCompanion,
   type DictationGameReward,
 } from '@/lib/dictation-game';
@@ -71,7 +72,10 @@ export function DictationGameHud({
   return (
     <DictationGameHudView
       banner={banner}
-      companions={companionsUnlockedAt(hud.tribulation)}
+      companions={companionsUnlockedAt(
+        hud.tribulation,
+        dictationGameVolumeByNumber(hud.volumeNumber),
+      )}
       foe={foe}
       hud={hud}
       onOpenJourney={onOpenJourney}

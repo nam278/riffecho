@@ -19,6 +19,7 @@ function hud(overrides: Partial<DictationGameHudModel> = {}): DictationGameHudMo
     streak: 4,
     tribulation: 8,
     totalTribulations: 81,
+    volumeNumber: 1,
     chapterNumber: 1,
     chapterName: 'Thạch Hầu Xuất Thế',
     complete: false,

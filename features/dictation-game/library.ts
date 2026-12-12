@@ -7,18 +7,22 @@
  * a corrupt or unknown id can never unlock a page or leak locked text; React
  * only lays the result out.
  *
+ * Volumes (v1.34, #140): the shelf, counters and ngộ groups describe one
+ * volume (the caller passes the run's volume; the default is Quyển 1 for
+ * legacy callers), while the reader order, availability and the Settings
+ * summary span every shipped volume.
+ *
  * No Chrome, React or storage. The content itself stays in
  * `lib/dictation-game/content.ts` so copy is never duplicated.
  */
 
 import {
-  DICTATION_GAME_CHAPTERS,
-  DICTATION_GAME_CHAPTER_SCRIPTURES,
-  DICTATION_GAME_FINAL_SCRIPTURE,
   DICTATION_GAME_JOURNEY_TRIBULATIONS,
-  DICTATION_GAME_NGOS,
+  DICTATION_GAME_VOLUME_1,
+  DICTATION_GAME_VOLUMES,
   chapterNumberForTribulation,
   dictationGameScripturePage,
+  type DictationGameVolume,
   type DictationGameChapterScriptureId,
   type DictationGameNgoId,
   type DictationGameScriptureId,
@@ -96,50 +100,49 @@ export type DictationGameLibraryReaderPosition = {
   nextId: DictationGameScriptureId | null;
 };
 
-function openedScriptureIds(
-  scriptures: readonly string[],
-): ReadonlySet<string> {
-  const opened = new Set<string>();
-  for (const id of scriptures) {
-    if (
-      id === DICTATION_GAME_FINAL_SCRIPTURE.id ||
-      DICTATION_GAME_CHAPTER_SCRIPTURES.some(
-        (scripture) => scripture.id === id,
-      )
-    ) {
-      opened.add(id);
-    }
-  }
-  return opened;
+/** Page ids of the volumes in canonical order: chapters 1…9, then final. */
+function scriptureIdsOf(
+  volumes: readonly DictationGameVolume[],
+): DictationGameScriptureId[] {
+  return volumes.flatMap((volume) => [
+    ...volume.scriptures.map((scripture) => scripture.id),
+    volume.final.id,
+  ]);
 }
 
-function openedNgoIds(ngos: readonly string[]): ReadonlySet<string> {
-  const opened = new Set<string>();
-  for (const id of ngos) {
-    const match = /^ngo-(\d+)$/.exec(id);
-    if (match === null) {
-      continue;
-    }
-    const tribulation = Number(match[1]);
-    if (DICTATION_GAME_NGOS[tribulation - 1]?.id === id) {
-      opened.add(id);
-    }
-  }
-  return opened;
+/** Stored ids that name a page of these volumes; anything else is ignored. */
+function openedScriptureIds(
+  scriptures: readonly string[],
+  volumes: readonly DictationGameVolume[],
+): ReadonlySet<string> {
+  const known = new Set<string>(scriptureIdsOf(volumes));
+  return new Set(scriptures.filter((id) => known.has(id)));
+}
+
+/** Stored ids that name a ngộ line of these volumes; others are ignored. */
+function openedNgoIds(
+  ngos: readonly string[],
+  volumes: readonly DictationGameVolume[],
+): ReadonlySet<string> {
+  const known = new Set<string>(
+    volumes.flatMap((volume) => volume.ngos.map((ngo) => ngo.id)),
+  );
+  return new Set(ngos.filter((id) => known.has(id)));
 }
 
 /**
- * The shelf: nine chapter cards in journey order plus the final summary card.
- * Locked cards keep their chapter/name/title but render the boss hint instead
- * of opening the reader.
+ * The shelf of one volume: nine chapter cards in journey order plus the final
+ * summary card. Locked cards keep their chapter/name/title but render the boss
+ * hint instead of opening the reader.
  */
 export function dictationGameLibraryPageCards(
   scriptures: readonly string[],
+  volume: DictationGameVolume = DICTATION_GAME_VOLUME_1,
 ): DictationGameLibraryPageCard[] {
-  const opened = openedScriptureIds(scriptures);
-  const cards: DictationGameLibraryPageCard[] =
-    DICTATION_GAME_CHAPTER_SCRIPTURES.map((scripture) => {
-      const chapter = DICTATION_GAME_CHAPTERS.find(
+  const opened = openedScriptureIds(scriptures, [volume]);
+  const cards: DictationGameLibraryPageCard[] = volume.scriptures.map(
+    (scripture) => {
+      const chapter = volume.chapters.find(
         (entry) => entry.number === scripture.chapter,
       );
       return {
@@ -152,49 +155,71 @@ export function dictationGameLibraryPageCards(
         unlocked: opened.has(scripture.id),
         lockedLabel: dictationGameChapterLockLabel(scripture.chapter),
       };
-    });
+    },
+  );
 
   cards.push({
     kind: 'final',
-    id: DICTATION_GAME_FINAL_SCRIPTURE.id,
-    title: DICTATION_GAME_FINAL_SCRIPTURE.title,
-    unlocked: opened.has(DICTATION_GAME_FINAL_SCRIPTURE.id),
+    id: volume.final.id,
+    title: volume.final.title,
+    unlocked: opened.has(volume.final.id),
     lockedLabel: DICTATION_GAME_LIBRARY_FINAL_LOCK_LABEL,
   });
 
   return cards;
 }
 
-/** Opened chapter pages over nine; the final page never counts here. */
-export function dictationGameLibraryPageProgress(
+function pageCounts(
   scriptures: readonly string[],
-): DictationGameLibraryProgress {
-  const opened = openedScriptureIds(scriptures);
-  const total = DICTATION_GAME_CHAPTER_SCRIPTURES.length;
-  const count = DICTATION_GAME_CHAPTER_SCRIPTURES.filter((scripture) =>
-    opened.has(scripture.id),
-  ).length;
-  return { opened: count, total, label: `${count}/${total} trang` };
+  volumes: readonly DictationGameVolume[],
+): { opened: number; total: number } {
+  const opened = openedScriptureIds(scriptures, volumes);
+  const chapterPages = volumes.flatMap((volume) => volume.scriptures);
+  return {
+    opened: chapterPages.filter((scripture) => opened.has(scripture.id)).length,
+    total: chapterPages.length,
+  };
 }
 
-/** Opened ngộ lines over 81; ids outside the shipped content are ignored. */
+function ngoCounts(
+  ngos: readonly string[],
+  volumes: readonly DictationGameVolume[],
+): { opened: number; total: number } {
+  return {
+    opened: openedNgoIds(ngos, volumes).size,
+    total: volumes.reduce((sum, volume) => sum + volume.ngos.length, 0),
+  };
+}
+
+/** One volume's opened chapter pages over nine; the final page never counts. */
+export function dictationGameLibraryPageProgress(
+  scriptures: readonly string[],
+  volume: DictationGameVolume = DICTATION_GAME_VOLUME_1,
+): DictationGameLibraryProgress {
+  const { opened, total } = pageCounts(scriptures, [volume]);
+  return { opened, total, label: `${opened}/${total} trang` };
+}
+
+/** One volume's opened ngộ lines over 81; unknown ids are ignored. */
 export function dictationGameLibraryNgoProgress(
   ngos: readonly string[],
+  volume: DictationGameVolume = DICTATION_GAME_VOLUME_1,
 ): DictationGameLibraryProgress {
-  const total = DICTATION_GAME_JOURNEY_TRIBULATIONS;
-  const count = openedNgoIds(ngos).size;
-  return { opened: count, total, label: `${count}/${total} ngộ` };
+  const { opened, total } = ngoCounts(ngos, [volume]);
+  return { opened, total, label: `${opened}/${total} ngộ` };
 }
 
 /**
- * All 81 ngộ lines grouped under their chapter. Locked lines carry a null
- * text, so the view cannot accidentally reveal an unopened line.
+ * One volume's 81 ngộ lines grouped under their chapter. Locked lines carry a
+ * null text, so the view cannot accidentally reveal an unopened line.
+ * `tribulation` is the run's progress and highlights the current chapter.
  */
 export function dictationGameLibraryNgoGroups(
   ngos: readonly string[],
   tribulation: number,
+  volume: DictationGameVolume = DICTATION_GAME_VOLUME_1,
 ): DictationGameLibraryNgoGroup[] {
-  const opened = openedNgoIds(ngos);
+  const opened = openedNgoIds(ngos, [volume]);
   const completed = Number.isFinite(tribulation)
     ? Math.min(
         DICTATION_GAME_JOURNEY_TRIBULATIONS,
@@ -203,11 +228,11 @@ export function dictationGameLibraryNgoGroups(
     : 0;
   const currentChapter =
     completed >= DICTATION_GAME_JOURNEY_TRIBULATIONS
-      ? DICTATION_GAME_CHAPTERS.length
+      ? volume.chapters.length
       : chapterNumberForTribulation(completed + 1);
 
-  return DICTATION_GAME_CHAPTERS.map((chapter) => {
-    const lines: DictationGameLibraryNgoLine[] = DICTATION_GAME_NGOS.filter(
+  return volume.chapters.map((chapter) => {
+    const lines: DictationGameLibraryNgoLine[] = volume.ngos.filter(
       (ngo) => ngo.chapter === chapter.number,
     ).map((ngo) => {
       const lineOpened = opened.has(ngo.id);
@@ -232,20 +257,17 @@ export function dictationGameLibraryNgoGroups(
 }
 
 /**
- * Reader order: only opened pages, chapter 1…9 then the final summary. The
- * reader never shows a locked page, so previous/next skip them naturally.
+ * Reader order: only opened pages, volume by volume, chapter 1…9 then the
+ * final summary of each. The reader never shows a locked page, so
+ * previous/next skip them naturally.
  */
 export function dictationGameLibraryReaderPages(
   scriptures: readonly string[],
 ): DictationGameLibraryReaderPage[] {
-  const opened = openedScriptureIds(scriptures);
-  const orderedIds: DictationGameScriptureId[] = [
-    ...DICTATION_GAME_CHAPTER_SCRIPTURES.map((scripture) => scripture.id),
-    DICTATION_GAME_FINAL_SCRIPTURE.id,
-  ];
+  const opened = openedScriptureIds(scriptures, DICTATION_GAME_VOLUMES);
 
   const pages: DictationGameLibraryReaderPage[] = [];
-  for (const id of orderedIds) {
+  for (const id of scriptureIdsOf(DICTATION_GAME_VOLUMES)) {
     if (!opened.has(id)) {
       continue;
     }
@@ -274,22 +296,29 @@ export function dictationGameLibraryReaderPosition(
   };
 }
 
-/** The Settings row appears only once the profile holds something to read. */
+/** The Settings row appears once any shipped volume holds something to read. */
 export function dictationGameLibraryHasContent(
   scriptures: readonly string[],
   ngos: readonly string[],
 ): boolean {
   return (
-    openedScriptureIds(scriptures).size > 0 || openedNgoIds(ngos).size > 0
+    openedScriptureIds(scriptures, DICTATION_GAME_VOLUMES).size > 0 ||
+    openedNgoIds(ngos, DICTATION_GAME_VOLUMES).size > 0
   );
 }
 
-/** One-line progress for the Settings row: "3/9 trang · 12/81 ngộ". */
+/**
+ * One-line progress for the Settings row over every shipped volume:
+ * "3/9 trang · 12/81 ngộ" while only Quyển 1 ships.
+ */
 export function dictationGameLibrarySummary(
   scriptures: readonly string[],
   ngos: readonly string[],
 ): string {
-  return `${dictationGameLibraryPageProgress(scriptures).label} · ${
-    dictationGameLibraryNgoProgress(ngos).label
-  }`;
+  const pages = pageCounts(scriptures, DICTATION_GAME_VOLUMES);
+  const lines = ngoCounts(ngos, DICTATION_GAME_VOLUMES);
+  return (
+    `${pages.opened}/${pages.total} trang · ` +
+    `${lines.opened}/${lines.total} ngộ`
+  );
 }

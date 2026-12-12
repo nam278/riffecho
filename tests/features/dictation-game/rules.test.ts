@@ -104,4 +104,15 @@ describe('dictation game HUD model', () => {
     expect(hud.maxLevel).toBe(true);
     expect(hud.xpToNextLevel).toBe(5000);
   });
+
+  it('names the volume the run plays (only Quyển 1 ships today)', () => {
+    const first = profileAt(4);
+    const replay = {
+      ...profileAt(4),
+      journey: { ...profileAt(4).journey, runs: 3 },
+    };
+
+    expect(dictationGameHud(first, 6).volumeNumber).toBe(1);
+    expect(dictationGameHud(replay, 6).volumeNumber).toBe(1);
+  });
 });

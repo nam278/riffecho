@@ -24,13 +24,15 @@
  */
 
 import {
-  DICTATION_GAME_CHAPTERS,
-  type DictationGameNgoId,
-} from './data';
-import {
+  DICTATION_GAME_CHAPTER_COUNT,
   DICTATION_GAME_JOURNEY_TRIBULATIONS,
   chapterNumberForTribulation,
-} from './journey';
+} from './cadence';
+import {
+  DICTATION_GAME_CHAPTERS,
+  type DictationGameChapter,
+  type DictationGameNgoId,
+} from './data';
 
 export const DICTATION_GAME_NGO_MAX_LENGTH = 110;
 export const DICTATION_GAME_SCRIPTURE_TITLE_MAX_LENGTH = 60;
@@ -86,15 +88,35 @@ export type DictationGameFinalScripture = {
   moral: string;
 };
 
+/** A resolved page; `volume` is the number of the volume that holds it. */
 export type DictationGameScripturePage =
-  | ({ kind: 'chapter'; chapterName: string } & DictationGameChapterScripture)
-  | ({ kind: 'final' } & DictationGameFinalScripture);
+  | ({
+      kind: 'chapter';
+      volume: number;
+      chapterName: string;
+    } & DictationGameChapterScripture)
+  | ({ kind: 'final'; volume: number } & DictationGameFinalScripture);
 
+/**
+ * One volume's reward content, as the validator reads it. `number` picks the
+ * id prefix (Quyển 1 when omitted); `chapters` lets the validator check every
+ * page against its volume's journey data.
+ */
 export type DictationGameContent = {
+  number?: number;
+  chapters?: readonly DictationGameChapter[];
   ngos: readonly DictationGameNgo[];
   scriptures: readonly DictationGameChapterScripture[];
   final: DictationGameFinalScripture;
 };
+
+/**
+ * Stored-id prefix for a volume: Quyển 1 keeps the historical unprefixed ids
+ * (`ngo-N`, `chapter-N`, `final`); volume N ≥ 2 uses `qN-` (`q2-ngo-1`…).
+ */
+export function dictationGameVolumeIdPrefix(volumeNumber: number): string {
+  return volumeNumber <= 1 ? '' : `q${Math.trunc(volumeNumber)}-`;
+}
 
 export type DictationGameFinalStatus = {
   /** True when all nine chapter pages are open. */
@@ -358,25 +380,14 @@ export const DICTATION_GAME_FINAL_SCRIPTURE: DictationGameFinalScripture = {
     'Chân kinh không có chữ, vì chữ đã nằm hết trên đường đi. Đời thì vẫn vậy, chỉ là mình bớt quạu hơn.',
 };
 
+/** Quyển 1 content; `volume.ts` assembles it into `DICTATION_GAME_VOLUME_1`. */
 export const DICTATION_GAME_CONTENT: DictationGameContent = {
+  number: 1,
+  chapters: DICTATION_GAME_CHAPTERS,
   ngos: DICTATION_GAME_NGOS,
   scriptures: DICTATION_GAME_CHAPTER_SCRIPTURES,
   final: DICTATION_GAME_FINAL_SCRIPTURE,
 };
-
-/** The ngộ line for a completed tribulation, or null outside 1–81. */
-export function dictationGameNgoForTribulation(
-  tribulation: number,
-): DictationGameNgo | null {
-  if (
-    !Number.isInteger(tribulation) ||
-    tribulation < 1 ||
-    tribulation > DICTATION_GAME_JOURNEY_TRIBULATIONS
-  ) {
-    return null;
-  }
-  return DICTATION_GAME_NGOS[tribulation - 1] ?? null;
-}
 
 /** Split a page's story into its trimmed, non-empty paragraphs. */
 export function dictationGameScriptureParagraphs(text: string): string[] {
@@ -386,57 +397,19 @@ export function dictationGameScriptureParagraphs(text: string): string[] {
     .filter((paragraph) => paragraph.length > 0);
 }
 
-/** Resolve a stored scripture id into a renderable page. */
-export function dictationGameScripturePage(
-  id: string,
-): DictationGameScripturePage | null {
-  if (id === DICTATION_GAME_FINAL_SCRIPTURE.id) {
-    return { kind: 'final', ...DICTATION_GAME_FINAL_SCRIPTURE };
-  }
-  const scripture = DICTATION_GAME_CHAPTER_SCRIPTURES.find(
-    (entry) => entry.id === id,
-  );
-  if (scripture === undefined) {
-    return null;
-  }
-  const chapter = DICTATION_GAME_CHAPTERS.find(
-    (entry) => entry.number === scripture.chapter,
-  );
-  return chapter === undefined
-    ? null
-    : { kind: 'chapter', ...scripture, chapterName: chapter.name };
-}
-
 /**
- * Final-page completeness from the stored `journey.scriptures`: which chapter
- * pages are still missing. The `final` id itself does not count as a chapter.
- */
-export function dictationGameFinalStatus(
-  scriptures: readonly string[],
-): DictationGameFinalStatus {
-  const opened = new Set(scriptures);
-  const missing = DICTATION_GAME_CHAPTER_SCRIPTURES.filter(
-    (entry) => !opened.has(entry.id),
-  );
-
-  return {
-    complete: missing.length === 0,
-    openedChapters: DICTATION_GAME_CHAPTER_SCRIPTURES.length - missing.length,
-    missingChapters: missing.map((entry) => entry.chapter),
-    missingScriptureIds: missing.map((entry) => entry.id),
-  };
-}
-
-/**
- * Structural/content guard for the shipped pages. Pure so tests can pass a
- * broken copy and assert every rule. Returns an empty list when clean.
+ * Structural/content guard for one volume's pages (Quyển 1 by default;
+ * `validateDictationGameVolumes` runs it for every shipped volume). Pure so
+ * tests can pass a broken copy and assert every rule. Expected ids carry the
+ * volume prefix. Returns an empty list when clean.
  */
 export function validateDictationGameContent(
   content: DictationGameContent = DICTATION_GAME_CONTENT,
 ): string[] {
   const issues: string[] = [];
   const expectedNgoCount = DICTATION_GAME_JOURNEY_TRIBULATIONS;
-  const expectedChapterCount = DICTATION_GAME_CHAPTERS.length;
+  const expectedChapterCount = DICTATION_GAME_CHAPTER_COUNT;
+  const prefix = dictationGameVolumeIdPrefix(content.number ?? 1);
 
   if (content.ngos.length !== expectedNgoCount) {
     issues.push(
@@ -461,7 +434,7 @@ export function validateDictationGameContent(
   const seenTexts = new Set<string>();
   content.ngos.forEach((ngo, index) => {
     const tribulation = index + 1;
-    const expectedId = `ngo-${tribulation}`;
+    const expectedId = `${prefix}ngo-${tribulation}`;
     const expectedChapter = chapterNumberForTribulation(tribulation);
 
     if (ngo.id !== expectedId) {
@@ -493,8 +466,7 @@ export function validateDictationGameContent(
 
   content.scriptures.forEach((scripture, index) => {
     const chapterNumber = index + 1;
-    const expectedId = `chapter-${chapterNumber}`;
-    const chapter = DICTATION_GAME_CHAPTERS[index];
+    const expectedId = `${prefix}chapter-${chapterNumber}`;
 
     if (scripture.id !== expectedId) {
       issues.push(
@@ -506,7 +478,7 @@ export function validateDictationGameContent(
         `chapter-${chapterNumber} must document chapter ${chapterNumber}, got ${scripture.chapter}`,
       );
     }
-    if (chapter === undefined) {
+    if (content.chapters !== undefined && content.chapters[index] === undefined) {
       issues.push(`chapter-${chapterNumber} is missing from the journey data`);
     }
     if (!scripture.title.startsWith('Kinh ')) {
@@ -525,8 +497,11 @@ export function validateDictationGameContent(
     );
   });
 
-  if (content.final.id !== 'final') {
-    issues.push(`final page must have id final, got ${content.final.id}`);
+  const expectedFinalId = `${prefix}final`;
+  if (content.final.id !== expectedFinalId) {
+    issues.push(
+      `final page must have id ${expectedFinalId}, got ${content.final.id}`,
+    );
   }
   if (content.final.title.trim().length === 0) {
     issues.push('final page has no title');

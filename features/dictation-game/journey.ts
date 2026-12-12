@@ -15,13 +15,13 @@
  * - `current` is the chapter that holds the next tribulation (chapter 1
  *   before the first check, none once the journey is complete).
  *
+ * Chapters, bosses, companions and the page/ngộ counters come from the volume
+ * the run plays (`dictationGameVolumeForProfile`), never from Quyển 1 arrays.
+ *
  * No Chrome, React or storage.
  */
 
 import {
-  DICTATION_GAME_BOSSES,
-  DICTATION_GAME_CHAPTERS,
-  DICTATION_GAME_COMPANIONS,
   DICTATION_GAME_JOURNEY_TRIBULATIONS,
   DICTATION_GAME_MAX_LEVEL,
   DICTATION_GAME_PLAYER,
@@ -30,12 +30,14 @@ import {
   chapterNumberForTribulation,
   companionsUnlockedAt,
   dictationGameFinalStatus,
-  dictationGameNgoForTribulation,
+  dictationGameNgoById,
   dictationGamePlayerFormForTribulation,
+  dictationGameVolumeForProfile,
   dictationGameXpForNextLevel,
   type DictationGameFinalStatus,
   type DictationGamePlayerFormKey,
   type DictationGameProfile,
+  type DictationGameVolume,
 } from '@/lib/dictation-game';
 
 import {
@@ -173,11 +175,12 @@ function clampTribulation(tribulation: number): number {
 
 function companionViews(
   tribulation: number,
+  volume: DictationGameVolume,
 ): DictationGameJourneyCompanionView[] {
   const unlocked = new Set(
-    companionsUnlockedAt(tribulation).map((companion) => companion.id),
+    companionsUnlockedAt(tribulation, volume).map((companion) => companion.id),
   );
-  return DICTATION_GAME_COMPANIONS.map((companion) => ({
+  return volume.companions.map((companion) => ({
     id: companion.id,
     name: companion.name,
     title: companion.title,
@@ -189,9 +192,9 @@ function companionViews(
 }
 
 /**
- * Latest opened ngộ lines for the journey log. The stored order is unlock
- * order, so walk it backwards; malformed or unknown ids are skipped so a
- * corrupt profile can never surface locked text.
+ * Latest opened ngộ lines for the journey log, from any shipped volume. The
+ * stored order is unlock order, so walk it backwards; malformed or unknown ids
+ * are skipped so a corrupt profile can never surface locked text.
  */
 export function dictationGameJourneyRecentNgos(
   ngos: readonly string[],
@@ -207,13 +210,8 @@ export function dictationGameJourneyRecentNgos(
     index >= 0 && views.length < safeLimit;
     index -= 1
   ) {
-    const id = ngos[index] ?? '';
-    const match = /^ngo-(\d+)$/.exec(id);
-    if (match === null) {
-      continue;
-    }
-    const ngo = dictationGameNgoForTribulation(Number(match[1]));
-    if (ngo === null || ngo.id !== id) {
+    const ngo = dictationGameNgoById(ngos[index] ?? '');
+    if (ngo === null) {
       continue;
     }
     views.push({
@@ -229,20 +227,21 @@ export function dictationGameJourneyRecentNgos(
 export function dictationGameJourneyView(
   profile: DictationGameProfile,
 ): DictationGameJourneyView {
+  const volume = dictationGameVolumeForProfile(profile);
   const tribulation = clampTribulation(profile.journey.tribulation);
   const complete = tribulation >= DICTATION_GAME_JOURNEY_TRIBULATIONS;
   const nextChapter = complete
     ? null
     : chapterNumberForTribulation(tribulation + 1);
   const storedPages = new Set(profile.journey.scriptures);
-  const companions = companionViews(tribulation);
+  const companions = companionViews(tribulation, volume);
   const companionById = new Map(
     companions.map((companion) => [companion.id, companion]),
   );
   const playerForm = dictationGamePlayerFormForTribulation(tribulation);
 
-  const chapters: DictationGameJourneyChapterView[] =
-    DICTATION_GAME_CHAPTERS.map((chapter) => {
+  const chapters: DictationGameJourneyChapterView[] = volume.chapters.map(
+    (chapter) => {
       const passed =
         tribulation >=
         chapter.number * DICTATION_GAME_TRIBULATIONS_PER_CHAPTER;
@@ -275,9 +274,7 @@ export function dictationGameJourneyView(
             : status === 'current'
               ? dictationGameJourneyCurrentLabel(completedTribulations)
               : DICTATION_GAME_JOURNEY_CHAPTER_UPCOMING_LABEL;
-      const boss = DICTATION_GAME_BOSSES.find(
-        (entry) => entry.id === chapter.bossId,
-      );
+      const boss = volume.bosses.find((entry) => entry.id === chapter.bossId);
 
       return {
         number: chapter.number,
@@ -300,10 +297,14 @@ export function dictationGameJourneyView(
             ? null
             : (companionById.get(chapter.companionId) ?? null),
       };
-    });
+    },
+  );
 
-  const pages = dictationGameLibraryPageProgress(profile.journey.scriptures);
-  const ngos = dictationGameLibraryNgoProgress(profile.journey.ngos);
+  const pages = dictationGameLibraryPageProgress(
+    profile.journey.scriptures,
+    volume,
+  );
+  const ngos = dictationGameLibraryNgoProgress(profile.journey.ngos, volume);
 
   return {
     level: profile.level,
@@ -344,7 +345,11 @@ export function dictationGameJourneyView(
 export function dictationGamePrestigeView(
   profile: DictationGameProfile,
 ): DictationGamePrestigeView {
-  const finalStatus = dictationGameFinalStatus(profile.journey.scriptures);
+  const volume = dictationGameVolumeForProfile(profile);
+  const finalStatus = dictationGameFinalStatus(
+    profile.journey.scriptures,
+    volume,
+  );
   return {
     eligible: canPrestigeDictationGameProfile(profile),
     runs: profile.journey.runs,
@@ -358,9 +363,10 @@ export function dictationGamePrestigeView(
     totalSentences: profile.totalSentences,
     totalPerfect: profile.totalPerfect,
     pagesOpened: finalStatus.openedChapters,
-    totalPages: DICTATION_GAME_CHAPTERS.length,
-    ngosOpened: dictationGameLibraryNgoProgress(profile.journey.ngos).opened,
-    totalNgos: DICTATION_GAME_JOURNEY_TRIBULATIONS,
+    totalPages: volume.scriptures.length,
+    ngosOpened: dictationGameLibraryNgoProgress(profile.journey.ngos, volume)
+      .opened,
+    totalNgos: volume.ngos.length,
     finalStatus,
   };
 }

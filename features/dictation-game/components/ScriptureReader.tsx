@@ -29,6 +29,7 @@ import {
 import { cn } from '@/lib/utils';
 import {
   dictationGameFinalStatus,
+  dictationGameVolumeByNumber,
   type DictationGameScriptureId,
 } from '@/lib/dictation-game';
 
@@ -73,7 +74,12 @@ export function ScriptureReader({
   const previousId = position?.previousId ?? null;
   const nextId = position?.nextId ?? null;
   const finalStatus =
-    page.page.kind === 'final' ? dictationGameFinalStatus(scriptures) : null;
+    page.page.kind === 'final'
+      ? dictationGameFinalStatus(
+          scriptures,
+          dictationGameVolumeByNumber(page.page.volume),
+        )
+      : null;
   const { busy: sharing, exportCard } = useDictationGameShare();
   const shareCard = dictationGameSharePageCard(page.page, scriptures);
 

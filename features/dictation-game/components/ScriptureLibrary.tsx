@@ -31,7 +31,10 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useNarrowPanel } from '@/features/ai/hooks/useNarrowPanel';
 import { cn } from '@/lib/utils';
-import type { DictationGameScriptureId } from '@/lib/dictation-game';
+import {
+  dictationGameVolumeForRuns,
+  type DictationGameScriptureId,
+} from '@/lib/dictation-game';
 
 import { dictationGamePortraitKeyForEntityId } from '../art';
 import {
@@ -87,22 +90,24 @@ export function ScriptureLibrary({ open, onOpenChange }: ScriptureLibraryProps) 
   const scriptures = profile?.journey.scriptures ?? EMPTY_IDS;
   const ngos = profile?.journey.ngos ?? EMPTY_IDS;
   const tribulation = profile?.journey.tribulation ?? 0;
+  // The shelf shows the volume of the run in progress.
+  const volume = dictationGameVolumeForRuns(profile?.journey.runs ?? 0);
 
   const cards = useMemo(
-    () => dictationGameLibraryPageCards(scriptures),
-    [scriptures],
+    () => dictationGameLibraryPageCards(scriptures, volume),
+    [scriptures, volume],
   );
   const pageProgress = useMemo(
-    () => dictationGameLibraryPageProgress(scriptures),
-    [scriptures],
+    () => dictationGameLibraryPageProgress(scriptures, volume),
+    [scriptures, volume],
   );
   const ngoProgress = useMemo(
-    () => dictationGameLibraryNgoProgress(ngos),
-    [ngos],
+    () => dictationGameLibraryNgoProgress(ngos, volume),
+    [ngos, volume],
   );
   const ngoGroups = useMemo(
-    () => dictationGameLibraryNgoGroups(ngos, tribulation),
-    [ngos, tribulation],
+    () => dictationGameLibraryNgoGroups(ngos, tribulation, volume),
+    [ngos, tribulation, volume],
   );
   const readerPages = useMemo(
     () => dictationGameLibraryReaderPages(scriptures),

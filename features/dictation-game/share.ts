@@ -14,6 +14,7 @@
 import {
   DICTATION_GAME_JOURNEY_TRIBULATIONS,
   dictationGameFinalStatus,
+  dictationGameVolumeByNumber,
   type DictationGameScripturePage,
 } from '@/lib/dictation-game';
 
@@ -69,7 +70,12 @@ export function dictationGameSharePageCard(
       stamp: dictationGameScriptureStamp(page),
       title: page.title,
       body: page.moral,
-      note: dictationGameFinalStatusLine(dictationGameFinalStatus(scriptures)),
+      note: dictationGameFinalStatusLine(
+        dictationGameFinalStatus(
+          scriptures,
+          dictationGameVolumeByNumber(page.volume),
+        ),
+      ),
     };
   }
 
