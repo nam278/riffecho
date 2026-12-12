@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { parseYouTubeUrl } from '@riff/lib/youtube';
 import { loadCaptions } from '@/platform/captions';
 import { nativeFetch } from '@/platform/native-http';
@@ -19,12 +19,19 @@ function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-export function CaptionBench() {
-  const [text, setText] = useState('');
+export function CaptionBench({
+  initialText = '',
+  autoRun = false,
+}: {
+  initialText?: string;
+  autoRun?: boolean;
+}) {
+  const [text, setText] = useState(initialText);
   const [entries, setEntries] = useState<BenchEntry[]>([]);
   const [running, setRunning] = useState(false);
   const [progress, setProgress] = useState({ done: 0, total: 0 });
   const [copied, setCopied] = useState(false);
+  const autoRanRef = useRef(false);
 
   const summary = summarizeBench(entries);
 
@@ -71,6 +78,8 @@ export function CaptionBench() {
                   ok: true,
                   elapsedMs,
                   segmentCount: load.video.transcript.segments.length,
+                  track: load.video.transcript.track,
+                  lang: load.video.transcript.lang,
                 }
               : {
                   url,
@@ -109,6 +118,12 @@ export function CaptionBench() {
     }
   }
 
+  useEffect(() => {
+    if (!autoRun || autoRanRef.current) return;
+    autoRanRef.current = true;
+    void run();
+  });
+
   return (
     <section className="mt-4 rounded-lg border border-neutral-300 p-3">
       <h2 className="text-sm font-semibold">Caption bench</h2>
@@ -146,6 +161,24 @@ export function CaptionBench() {
             {summary.p50Ms}ms · p95 {summary.p95Ms}ms · rate{' '}
             {(summary.successRate * 100).toFixed(0)}%
           </p>
+          {entries.some((entry) => !entry.ok) && (
+            <p className="mt-1 break-all text-[10px] text-red-600">
+              {entries
+                .filter((entry) => !entry.ok)
+                .map((entry) => `${entry.videoId ?? 'bad-url'}:${entry.reason}`)
+                .join(' · ')}
+            </p>
+          )}
+          {entries.length > 0 && autoRun && (
+            <pre className="mt-2 whitespace-pre-wrap text-[10px] leading-tight text-neutral-700">
+              {entries
+                .map(
+                  (entry) =>
+                    `${entry.videoId ?? 'bad-url'} ${entry.ok ? 'ok' : entry.reason} ${entry.elapsedMs}ms ${entry.segmentCount ?? '-'} ${entry.track ?? '-'}/${entry.lang ?? '-'}`,
+                )
+                .join('\n')}
+            </pre>
+          )}
           <table className="mt-2 w-full text-left text-[11px]">
             <thead>
               <tr className="border-b border-neutral-300">
@@ -153,6 +186,7 @@ export function CaptionBench() {
                 <th>Kết quả</th>
                 <th>ms</th>
                 <th>Câu</th>
+                <th>Track</th>
               </tr>
             </thead>
             <tbody>
@@ -164,6 +198,9 @@ export function CaptionBench() {
                   <td>{entry.ok ? 'ok' : entry.reason}</td>
                   <td>{entry.elapsedMs}</td>
                   <td>{entry.segmentCount ?? '—'}</td>
+                  <td>
+                    {entry.track ? `${entry.track}/${entry.lang}` : '—'}
+                  </td>
                 </tr>
               ))}
             </tbody>

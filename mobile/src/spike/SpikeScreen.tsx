@@ -8,26 +8,50 @@ import { nativeFetch } from '@/platform/native-http';
 import { isTimeJump, type PlayerAdapter } from '@/platform/player';
 import { mobileStorage } from '@/platform/storage';
 import { mountYouTubePlayer, YouTubeMountError } from '@/platform/youtube-player';
+import { percentile } from './caption-bench';
 import { CaptionBench } from './CaptionBench';
 import { spikeReduce, type SpikeState } from './spike-state';
 
 const JUMP_TOLERANCE_MS = 1_500;
 const DURATION_CHANGE_MS = 1_000;
+const INITIAL_URL = import.meta.env.VITE_SPIKE_URL ?? '';
+const AUTO_LOOP_INDEX = Number(import.meta.env.VITE_SPIKE_AUTOLOOP);
+const AUTO_LOOP = Number.isInteger(AUTO_LOOP_INDEX) && AUTO_LOOP_INDEX >= 0;
+const BENCH_URLS = String(import.meta.env.VITE_SPIKE_BENCH_URLS ?? '')
+  .split(',')
+  .map((value) => value.trim())
+  .filter(Boolean)
+  .join('\n');
+const LOOP_RUNS = Math.max(
+  1,
+  Number(import.meta.env.VITE_SPIKE_LOOP_RUNS ?? '1') || 1,
+);
+const LOOP_BENCH = AUTO_LOOP && LOOP_RUNS > 1;
+const MATRIX = Boolean(import.meta.env.VITE_SPIKE_LOOP_MATRIX);
+const MATRIX_RATES = [0.75, 1, 1.25];
+const MATRIX_SEGMENTS = 10;
+const MATRIX_RUNS = 5;
+const MATRIX_RIFF_MS = 4_000;
 
 function formatTime(ms: number): string {
   return `${(ms / 1000).toFixed(1)}s`;
+}
+
+function median(values: number[]): number {
+  return percentile(values, 50);
 }
 
 export function SpikeScreen() {
   const [state, dispatch] = useReducer(spikeReduce, {
     status: 'idle',
   } satisfies SpikeState);
-  const [url, setUrl] = useState('');
+  const [url, setUrl] = useState(INITIAL_URL);
   const [urlError, setUrlError] = useState<string | null>(null);
   const [playerError, setPlayerError] = useState<string | null>(null);
   const [loopMessage, setLoopMessage] = useState<string | null>(null);
   const [driftMs, setDriftMs] = useState<number | null>(null);
   const [phase, setPhase] = useState<LoopPhase>('idle');
+  const [playerReady, setPlayerReady] = useState(false);
 
   const hostRef = useRef<HTMLDivElement | null>(null);
   const playerRef = useRef<PlayerAdapter | null>(null);
@@ -37,7 +61,23 @@ export function SpikeScreen() {
   const lastTimeRef = useRef(0);
   const lastDurationRef = useRef<number | null>(null);
   const segmentRef = useRef<Segment | null>(null);
+  const loopStartedAtRef = useRef(0);
   const loadRequestRef = useRef(0);
+  const autoLoadedRef = useRef(false);
+  const autoLoopedRef = useRef(false);
+  const lastDriftRef = useRef<number | null>(null);
+  const driftsRef = useRef<number[]>([]);
+  const runCountRef = useRef(0);
+  const restartRef = useRef<() => void>(() => {});
+  const matrixQueueRef = useRef<Array<{ segment: Segment; rate: number }>>([]);
+  const matrixCurrentRef = useRef<{ segment: Segment; rate: number } | null>(
+    null,
+  );
+  const matrixSamplesRef = useRef<Array<{ rate: number; drift: number }>>([]);
+  const advanceRef = useRef<() => void>(() => {});
+  const [matrixDone, setMatrixDone] = useState(false);
+  const armedRef = useRef(false);
+  const waitingSeekRef = useRef(false);
   const frameRef = useRef<(now: number) => void>(() => {});
 
   const cancelRaf = useCallback(() => {
@@ -59,17 +99,41 @@ export function SpikeScreen() {
         case 'pause': {
           const time = adapter.getTimeMs();
           const segment = segmentRef.current;
-          if (segment) setDriftMs(time - segment.endMs);
+          const naturalEnd = runnerRef.current?.getState()?.phase === 'playing';
+          if (segment && naturalEnd) {
+            const drift = time - segment.endMs;
+            lastDriftRef.current = drift;
+            setDriftMs(drift);
+          }
           adapter.pause();
           break;
         }
         case 'gap':
           setPhase('gap');
           break;
-        case 'done':
+        case 'done': {
           setPhase('done');
           cancelRaf();
+          if (MATRIX && matrixCurrentRef.current) {
+            if (lastDriftRef.current !== null) {
+              matrixSamplesRef.current.push({
+                rate: matrixCurrentRef.current.rate,
+                drift: lastDriftRef.current,
+              });
+            }
+            runCountRef.current += 1;
+            setTimeout(() => advanceRef.current(), 250);
+            break;
+          }
+          if (lastDriftRef.current !== null) {
+            driftsRef.current.push(lastDriftRef.current);
+          }
+          runCountRef.current += 1;
+          if (LOOP_BENCH && runCountRef.current < LOOP_RUNS) {
+            setTimeout(() => restartRef.current(), 250);
+          }
           break;
+        }
       }
     },
     [cancelRaf],
@@ -89,12 +153,41 @@ export function SpikeScreen() {
     const runner = runnerRef.current;
     if (!adapter || !runner) return;
 
+    // The first tick only arms the runner (seek lead + play); never let the
+    // stale pre-seek position be read as the end of the pass.
+    if (!armedRef.current) {
+      armedRef.current = true;
+      lastFrameAtRef.current = now;
+      const time = adapter.getTimeMs();
+      lastTimeRef.current = time;
+      runner.tick(now, time, undefined);
+      const phaseAfterArm = runner.getState()?.phase;
+      setPhase(phaseAfterArm ?? 'idle');
+      if (phaseAfterArm === 'idle' || phaseAfterArm === 'done') return;
+      rafRef.current = requestAnimationFrame((next) => frameRef.current(next));
+      return;
+    }
+
     const frameMs =
       lastFrameAtRef.current === null ? undefined : now - lastFrameAtRef.current;
     lastFrameAtRef.current = now;
 
     const time = adapter.getTimeMs();
-    if (isTimeJump(lastTimeRef.current, time, JUMP_TOLERANCE_MS)) {
+
+    // Wait for the seek to land inside the riff before judging the pass.
+    if (waitingSeekRef.current) {
+      const target = segmentRef.current?.startMs ?? 0;
+      const settled = Math.abs(time - target) <= 750;
+      if (!settled && now - loopStartedAtRef.current < 3_000) {
+        lastTimeRef.current = time;
+        rafRef.current = requestAnimationFrame((next) => frameRef.current(next));
+        return;
+      }
+      waitingSeekRef.current = false;
+    }
+
+    const inStartGrace = now - loopStartedAtRef.current < 1_500;
+    if (!inStartGrace && isTimeJump(lastTimeRef.current, time, JUMP_TOLERANCE_MS)) {
       lastTimeRef.current = time;
       runner.stop('ad');
       adapter.pause();
@@ -108,6 +201,7 @@ export function SpikeScreen() {
     const duration = adapter.getDurationMs();
     const previousDuration = lastDurationRef.current;
     if (
+      !inStartGrace &&
       previousDuration !== null &&
       previousDuration > 0 &&
       duration > 0 &&
@@ -155,11 +249,14 @@ export function SpikeScreen() {
         }
         adapter = mounted;
         playerRef.current = mounted;
+        setPlayerReady(true);
         offError = mounted.onError((code) => {
           if (code === 101 || code === 150) {
             setPlayerError('Video không cho nhúng');
           } else if (code === 2 || code === 5 || code === 100) {
             setPlayerError('Không phát được video');
+          } else if (code === 153) {
+            setPlayerError('Origin bị YouTube chặn');
           } else {
             setPlayerError(`Lỗi player ${code}`);
           }
@@ -189,6 +286,7 @@ export function SpikeScreen() {
       cancelRaf();
       adapter?.destroy();
       if (playerRef.current === adapter) playerRef.current = null;
+      setPlayerReady(false);
     };
   }, [readyVideoId, cancelRaf]);
 
@@ -204,6 +302,67 @@ export function SpikeScreen() {
     document.addEventListener('visibilitychange', onVisibility);
     return () => document.removeEventListener('visibilitychange', onVisibility);
   }, [cancelRaf]);
+
+  useEffect(() => {
+    if (!INITIAL_URL || autoLoadedRef.current) return;
+    autoLoadedRef.current = true;
+    void load();
+  });
+
+  useEffect(() => {
+    if (!AUTO_LOOP || !playerReady || state.status !== 'ready') return;
+    if (autoLoopedRef.current) return;
+    const segment = state.video.transcript.segments[AUTO_LOOP_INDEX];
+    if (!segment) return;
+    autoLoopedRef.current = true;
+    driftsRef.current = [];
+    runCountRef.current = 0;
+    startLoop(segment);
+  });
+
+  restartRef.current = () => {
+    const segment = segmentRef.current;
+    if (segment) startLoop(segment);
+  };
+
+  function advanceMatrix(): void {
+    const next = matrixQueueRef.current.shift();
+    if (!next) {
+      setMatrixDone(true);
+      setLoopMessage('Matrix xong');
+      return;
+    }
+    matrixCurrentRef.current = next;
+    startLoop(next.segment, next.rate);
+  }
+
+  advanceRef.current = advanceMatrix;
+
+  useEffect(() => {
+    if (!MATRIX || !playerReady || state.status !== 'ready') return;
+    if (autoLoopedRef.current) return;
+    autoLoopedRef.current = true;
+
+    const queue: Array<{ segment: Segment; rate: number }> = [];
+    for (const rate of MATRIX_RATES) {
+      for (let index = 0; index < MATRIX_SEGMENTS; index += 1) {
+        const startMs = 10_000 + index * 10_000;
+        const segment: Segment = {
+          id: `spike-${index}`,
+          startMs,
+          endMs: startMs + MATRIX_RIFF_MS,
+          text: '',
+        };
+        for (let run = 0; run < MATRIX_RUNS; run += 1) {
+          queue.push({ rate, segment });
+        }
+      }
+    }
+    matrixQueueRef.current = queue;
+    matrixSamplesRef.current = [];
+    setMatrixDone(false);
+    advanceRef.current();
+  });
 
   async function load(): Promise<void> {
     const parsed = parseYouTubeUrl(url);
@@ -263,7 +422,7 @@ export function SpikeScreen() {
     playerRef.current?.pause();
   }
 
-  function startLoop(segment: Segment): void {
+  function startLoop(segment: Segment, rate = 1): void {
     const adapter = playerRef.current;
     if (!adapter) {
       setLoopMessage('Chưa mount được player');
@@ -272,12 +431,17 @@ export function SpikeScreen() {
 
     runnerRef.current?.stop('user');
     cancelRaf();
+    adapter.setRate(rate);
     segmentRef.current = segment;
+    lastDriftRef.current = null;
     setDriftMs(null);
     setLoopMessage(null);
     lastFrameAtRef.current = null;
     lastTimeRef.current = adapter.getTimeMs();
     lastDurationRef.current = adapter.getDurationMs();
+    loopStartedAtRef.current = performance.now();
+    armedRef.current = false;
+    waitingSeekRef.current = true;
 
     const runner = createLoopRunner((action) => applyAction(action, adapter));
     runnerRef.current = runner;
@@ -286,6 +450,7 @@ export function SpikeScreen() {
       endMs: segment.endMs,
       repeats: 1,
       gapMs: 0,
+      rate,
     });
     setPhase(runner.getState()?.phase ?? 'idle');
     rafRef.current = requestAnimationFrame((now) => frameRef.current(now));
@@ -302,6 +467,10 @@ export function SpikeScreen() {
         </p>
       </header>
 
+      {BENCH_URLS && <CaptionBench initialText={BENCH_URLS} autoRun />}
+
+      {!BENCH_URLS && (
+        <>
       <section>
         <label className="text-xs font-medium" htmlFor="spike-url">
           URL YouTube
@@ -369,10 +538,35 @@ export function SpikeScreen() {
               <span className="ml-auto self-center text-xs text-neutral-600">
                 phase: {phase} · drift:{' '}
                 {driftMs === null ? '—' : `${driftMs}ms`}
+                {LOOP_BENCH && (
+                  <>
+                    {' '}
+                    · runs {Math.min(runCountRef.current, LOOP_RUNS)}/
+                    {LOOP_RUNS} · median{' '}
+                    {Math.round(median(driftsRef.current))}ms · p95{' '}
+                    {Math.round(percentile(driftsRef.current, 95))}ms
+                  </>
+                )}
               </span>
             </div>
             {loopMessage && (
               <p className="mt-1 text-xs text-amber-700">{loopMessage}</p>
+            )}
+            {LOOP_BENCH && (
+              <p className="mt-1 break-all text-[10px] text-neutral-500">
+                {driftsRef.current.join(', ')}
+              </p>
+            )}
+            {MATRIX && (
+              <p className="mt-1 break-all text-[10px] text-neutral-600">
+                {MATRIX_RATES.map((rate) => {
+                  const values = matrixSamplesRef.current
+                    .filter((sample) => sample.rate === rate)
+                    .map((sample) => sample.drift);
+                  return `${rate}x n=${values.length} med=${Math.round(median(values))} p95=${Math.round(percentile(values, 95))}`;
+                }).join(' · ')}
+                {matrixDone ? ' · done' : ''}
+              </p>
             )}
           </section>
 
@@ -402,6 +596,8 @@ export function SpikeScreen() {
           </section>
 
           <CaptionBench />
+        </>
+      )}
         </>
       )}
     </main>

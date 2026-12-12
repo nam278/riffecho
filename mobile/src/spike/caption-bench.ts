@@ -5,6 +5,8 @@ export type BenchEntry = {
   reason?: string;
   elapsedMs: number;
   segmentCount?: number;
+  track?: string;
+  lang?: string;
 };
 
 export type BenchSummary = {
