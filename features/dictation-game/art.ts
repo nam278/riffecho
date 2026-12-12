@@ -1,12 +1,14 @@
 /**
  * Original portrait registry for the Tây Du Ký game layer (v1.32, issue
- * #121; Quyển 2 bosses v1.34, issue #143).
+ * #121; Quyển 2 bosses v1.34, issue #143; Quyển 3 bosses v1.35, issue #150).
  *
  * Every character is a vector portrait drawn in this repo from public-domain
  * traits (stone monkey, staff, cloud, golden armour, pig face, bull horns,
  * fan, skeleton, white horse; for Quyển 2 the gold/silver horns and gourd,
  * scorpion tail, fire-tipped spear, blue bull's bangle, spider web, blue
- * lion, jade rabbit's pestle, yellow robe and white turtle) and the app's own
+ * lion, jade rabbit's pestle, yellow robe and white turtle; for Quyển 3 a
+ * weasel, centipede, tiger and leopard, white deer, rhino, many-headed bird,
+ * white elephant and old pine tree) and the app's own
  * ink/paper/gold language. No film, Dragon Ball or anime design is
  * referenced. The renderer shares one bust/frame system and switches head
  * family, palette and accent, so a new character is a data entry (plus a head
@@ -33,6 +35,15 @@ export const DICTATION_GAME_PORTRAIT_KEYS = [
   'ngoc-tho',
   'hoang-bao-quai',
   'rua-trang',
+  'hoang-phong-quai',
+  'bach-nhan-ma-quan',
+  'tam-tien-xa-tri',
+  'kim-tien-bao',
+  'bach-loc-tinh',
+  'te-giac-tinh',
+  'cuu-dau-trung',
+  'bach-tuong',
+  'moc-tien-tu-lao',
   'duong-tang',
   'bach-long-ma',
   'tieu-yeu-ca-phe',
@@ -60,7 +71,15 @@ export type DictationGamePortraitFamily =
   | 'spider'
   | 'lion'
   | 'rabbit'
-  | 'turtle';
+  | 'turtle'
+  | 'weasel'
+  | 'centipede'
+  | 'cat'
+  | 'deer'
+  | 'rhino'
+  | 'bird'
+  | 'elephant'
+  | 'pine';
 
 export type DictationGamePortraitAccent =
   | 'none'
@@ -83,7 +102,14 @@ export type DictationGamePortraitAccent =
   | 'phone'
   | 'pestle'
   | 'keys'
-  | 'shell';
+  | 'shell'
+  | 'far-phone'
+  | 'umbrella'
+  | 'banknote'
+  | 'gift'
+  | 'flag'
+  | 'candy'
+  | 'teacup';
 
 export type DictationGamePortraitDetail =
   | 'none'
@@ -106,7 +132,15 @@ export type DictationGamePortraitDetail =
   | 'web'
   | 'moon'
   | 'shades'
-  | 'glasses';
+  | 'glasses'
+  | 'readers'
+  | 'eyes'
+  | 'topknot'
+  | 'coins'
+  | 'official-hat'
+  | 'scarf'
+  | 'boutonniere'
+  | 'bark';
 
 /** Every colour is a skin token, so all five skins restyle the stage. */
 export type DictationGamePortraitPalette = {
@@ -396,6 +430,132 @@ export const DICTATION_GAME_PORTRAITS: Record<
       robe: 'var(--muted)',
       accent: 'var(--background)',
       hair: 'var(--foreground)',
+      backdrop: 'var(--background)',
+    },
+  },
+  'hoang-phong-quai': {
+    key: 'hoang-phong-quai',
+    name: 'Hoàng Phong Quái',
+    family: 'weasel',
+    accent: 'far-phone',
+    detail: 'readers',
+    palette: {
+      face: 'var(--chart-2)',
+      robe: 'var(--chart-3)',
+      accent: 'var(--accent)',
+      hair: 'var(--foreground)',
+      backdrop: 'var(--background)',
+    },
+  },
+  'bach-nhan-ma-quan': {
+    key: 'bach-nhan-ma-quan',
+    name: 'Bách Nhãn Ma Quân',
+    family: 'centipede',
+    accent: 'phone',
+    detail: 'eyes',
+    palette: {
+      face: 'var(--chart-1)',
+      robe: 'var(--chart-4)',
+      accent: 'var(--secondary)',
+      hair: 'var(--foreground)',
+      backdrop: 'var(--background)',
+    },
+  },
+  'tam-tien-xa-tri': {
+    key: 'tam-tien-xa-tri',
+    name: 'Tam Tiên Xa Trì',
+    family: 'cat',
+    accent: 'umbrella',
+    detail: 'topknot',
+    palette: {
+      face: 'var(--secondary)',
+      robe: 'var(--chart-4)',
+      accent: 'var(--primary)',
+      hair: 'var(--foreground)',
+      backdrop: 'var(--background)',
+    },
+  },
+  'kim-tien-bao': {
+    key: 'kim-tien-bao',
+    name: 'Kim Tiền Báo',
+    family: 'cat',
+    accent: 'banknote',
+    detail: 'coins',
+    palette: {
+      face: 'var(--chart-2)',
+      robe: 'var(--chart-5)',
+      accent: 'var(--chart-4)',
+      hair: 'var(--foreground)',
+      backdrop: 'var(--background)',
+    },
+  },
+  'bach-loc-tinh': {
+    key: 'bach-loc-tinh',
+    name: 'Bạch Lộc Tinh',
+    family: 'deer',
+    accent: 'gift',
+    detail: 'official-hat',
+    palette: {
+      face: 'var(--background)',
+      robe: 'var(--chart-5)',
+      accent: 'var(--secondary)',
+      hair: 'var(--foreground)',
+      backdrop: 'var(--background)',
+    },
+  },
+  'te-giac-tinh': {
+    key: 'te-giac-tinh',
+    name: 'Tê Giác Tinh',
+    family: 'rhino',
+    accent: 'flag',
+    detail: 'scarf',
+    palette: {
+      face: 'var(--muted-foreground)',
+      robe: 'var(--chart-3)',
+      accent: 'var(--primary)',
+      hair: 'var(--foreground)',
+      backdrop: 'var(--background)',
+    },
+  },
+  'cuu-dau-trung': {
+    key: 'cuu-dau-trung',
+    name: 'Cửu Đầu Trùng',
+    family: 'bird',
+    accent: 'none',
+    detail: 'boutonniere',
+    palette: {
+      face: 'var(--chart-3)',
+      robe: 'var(--foreground)',
+      accent: 'var(--primary)',
+      hair: 'var(--secondary)',
+      backdrop: 'var(--background)',
+    },
+  },
+  'bach-tuong': {
+    key: 'bach-tuong',
+    name: 'Bạch Tượng',
+    family: 'elephant',
+    accent: 'candy',
+    detail: 'none',
+    palette: {
+      face: 'var(--background)',
+      robe: 'var(--chart-3)',
+      accent: 'var(--chart-1)',
+      hair: 'var(--foreground)',
+      backdrop: 'var(--background)',
+    },
+  },
+  'moc-tien-tu-lao': {
+    key: 'moc-tien-tu-lao',
+    name: 'Mộc Tiên Tứ Lão',
+    family: 'pine',
+    accent: 'teacup',
+    detail: 'bark',
+    palette: {
+      face: 'var(--chart-2)',
+      robe: 'var(--chart-4)',
+      accent: 'var(--chart-3)',
+      hair: 'var(--chart-4)',
       backdrop: 'var(--background)',
     },
   },

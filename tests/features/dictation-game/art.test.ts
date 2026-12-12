@@ -16,11 +16,7 @@ import {
 } from '@/lib/dictation-game';
 import { DICTATION_GAME_VOLUMES } from '@/lib/dictation-game/volume';
 
-// Known gap: Quyển 3 bosses use the fallback portrait until #150.
-// #150 adds Quyển 3 portraits; drop the slice then so every volume is covered.
-const EVERY_BOSS = DICTATION_GAME_VOLUMES.slice(0, 2).flatMap(
-  (volume) => volume.bosses,
-);
+const EVERY_BOSS = DICTATION_GAME_VOLUMES.flatMap((volume) => volume.bosses);
 
 describe('dictation game portrait registry', () => {
   it('ships a portrait for the player, every boss, companion and minion', () => {
@@ -67,6 +63,34 @@ describe('dictation game portrait registry', () => {
       'hoang-bao-quai',
       'rua-trang',
     ]);
+  });
+
+  it('maps the Quyển 3 bosses to their own art keys', () => {
+    expect(
+      DICTATION_GAME_VOLUMES[2]?.bosses.map((boss) =>
+        dictationGamePortraitKeyForEntityId(boss.id),
+      ),
+    ).toEqual([
+      'hoang-phong-quai',
+      'bach-nhan-ma-quan',
+      'tam-tien-xa-tri',
+      'kim-tien-bao',
+      'bach-loc-tinh',
+      'te-giac-tinh',
+      'cuu-dau-trung',
+      'bach-tuong',
+      'moc-tien-tu-lao',
+    ]);
+  });
+
+  it('covers every volume so a new quyển cannot ship without portraits', () => {
+    expect(DICTATION_GAME_VOLUMES).toHaveLength(3);
+    expect(EVERY_BOSS).toHaveLength(27);
+  });
+
+  it('draws Tam Tiên and Kim Tiền Báo from one big-cat family', () => {
+    expect(DICTATION_GAME_PORTRAITS['tam-tien-xa-tri'].family).toBe('cat');
+    expect(DICTATION_GAME_PORTRAITS['kim-tien-bao'].family).toBe('cat');
   });
 
   it('draws Kim Giác & Ngân Giác as one paired portrait and Thanh Ngưu from the bull family', () => {
