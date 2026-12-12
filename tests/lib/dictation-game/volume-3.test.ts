@@ -81,6 +81,24 @@ function outsideDialogue(text: string): string {
   return text.replace(/“[^”]*”/g, '');
 }
 
+/**
+ * "ông" as a noun or compound, never the narrator referring to himself:
+ * family and elder words, counted/pluralised men and a few named cases.
+ */
+const NOT_NARRATOR_ONG = new RegExp(
+  [
+    'ông (?:bà|nội|ngoại|bạn|bố|Thọ|cụ|già|lão|chồng|thứ|ngân hàng)',
+    'hai ông cháu',
+    '(?:ba|bốn|mấy|các|một) ông',
+    // The drawn man in Quyển 2's mortgage ngộ ("hỏi ông đó là ai"), the
+    // grandpa title in Quyển 3 ("lên chức ông") and the three bus passengers.
+    'ông đó',
+    'chức ông',
+    'ông sợ (?:lạnh|nóng|bụi)',
+  ].join('|'),
+  'giu',
+);
+
 describe('Quyển 3 · Truyền Kinh registration', () => {
   it('ships after Quyển 2: the third run plays it, later runs replay it', () => {
     expect(DICTATION_GAME_VOLUMES).toEqual([VOLUME_1, VOLUME_2, VOLUME_3]);
@@ -216,6 +234,18 @@ describe('Quyển 3 · Truyền Kinh content', () => {
     for (const text of narration(VOLUME_3)) {
       expect(outsideDialogue(text).toLowerCase()).not.toMatch(/\btôi\b/);
     }
+  });
+
+  it('never lets "ông" narrate: every quyển keeps the narrator "bần tăng"', () => {
+    const offenders: string[] = [];
+    for (const volume of ALL) {
+      for (const text of narration(volume)) {
+        const bare = outsideDialogue(text).replace(NOT_NARRATOR_ONG, '');
+        if (/(?<!\p{L})ông(?!\p{L})/iu.test(bare)) offenders.push(text);
+      }
+    }
+
+    expect(offenders).toEqual([]);
   });
 
   it('keeps banned IP, brand names, deaths and medical advice out of every string', () => {
