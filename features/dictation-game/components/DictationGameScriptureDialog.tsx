@@ -25,7 +25,6 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import {
-  dictationGameFinalStatus,
   dictationGameScripturePage,
   type DictationGameScriptureId,
 } from '@/lib/dictation-game';
@@ -33,6 +32,8 @@ import {
 import '../scripture-dialog.css';
 import {
   DICTATION_GAME_SCRIPTURE_CLOSE_LABEL,
+  dictationGameFinalProgressLabel,
+  dictationGameFinalStatusForPage,
   dictationGameFinalStatusLine,
   dictationGameScriptureProgress,
   dictationGameScriptureSaveNote,
@@ -69,7 +70,7 @@ export function DictationGameScriptureDialog({
   const page =
     scriptureId === null ? null : dictationGameScripturePage(scriptureId);
   const finalStatus =
-    page?.kind === 'final' ? dictationGameFinalStatus(scriptures) : null;
+    page === null ? null : dictationGameFinalStatusForPage(page, scriptures);
   // A story is taller than the dialog: focus its top so the dialog opens at
   // the title instead of scrolling down to the first button.
   const paperRef = useRef<HTMLDivElement | null>(null);
@@ -118,7 +119,7 @@ export function DictationGameScriptureDialog({
             ) : finalStatus !== null ? (
               <div className="mx-3 mt-3 rounded-md border-2 border-foreground/30 bg-secondary/40 px-3 py-2">
                 <p className="text-[9px] font-black tracking-widest text-muted-foreground uppercase">
-                  Tàng Kinh Các · {finalStatus.openedChapters}/9 trang chặng
+                  {dictationGameFinalProgressLabel(finalStatus)}
                 </p>
                 <p
                   className={

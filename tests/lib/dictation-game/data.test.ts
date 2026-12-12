@@ -7,6 +7,7 @@ import {
   DICTATION_GAME_MINIONS,
   DICTATION_GAME_PLAYER,
   DICTATION_GAME_PLAYER_FORMS,
+  DICTATION_GAME_VOLUME_1,
   bossForTribulation,
   chapterForTribulation,
   chapterNumberForTribulation,
@@ -16,6 +17,12 @@ import {
   tribulationInChapter,
   validateDictationGameJourney,
 } from '@/lib/dictation-game';
+
+const VOLUME_1 = DICTATION_GAME_VOLUME_1;
+
+function names(entries: readonly { name: string }[]): string[] {
+  return entries.map((entry) => entry.name);
+}
 
 const EXPECTED_CHAPTERS = [
   ['Thạch Hầu Xuất Thế', 'Ma mới công sở: thử việc, làm quen, nhóm chat công ty'],
@@ -157,7 +164,7 @@ describe('dictation game journey data', () => {
   });
 
   it('reports no data validation issues', () => {
-    expect(validateDictationGameJourney()).toEqual([]);
+    expect(validateDictationGameJourney(DICTATION_GAME_VOLUME_1)).toEqual([]);
   });
 
   it('has no retired orb or banned IP terms', () => {
@@ -205,11 +212,11 @@ describe('dictation game journey mapping', () => {
 
   it('gives every chapter the ninth tribulation boss', () => {
     for (let tribulation = 1; tribulation <= 81; tribulation += 1) {
-      const chapter = chapterForTribulation(tribulation);
+      const chapter = chapterForTribulation(tribulation, VOLUME_1);
       expect(chapter.number).toBe(
         chapterNumberForTribulation(tribulation),
       );
-      const boss = bossForTribulation(tribulation);
+      const boss = bossForTribulation(tribulation, VOLUME_1);
       if (tribulation % 9 === 0) {
         expect(boss?.id).toBe(chapter.bossId);
       } else {
@@ -219,54 +226,54 @@ describe('dictation game journey mapping', () => {
   });
 
   it('resolves the chapter boss or a rotating minion', () => {
-    expect(foeForTribulation(9)).toMatchObject({
+    expect(foeForTribulation(9, VOLUME_1)).toMatchObject({
       kind: 'boss',
       name: 'Hỗn Thế Ma Vương',
     });
-    expect(foeForTribulation(81)).toMatchObject({
+    expect(foeForTribulation(81, VOLUME_1)).toMatchObject({
       kind: 'boss',
       name: 'Lục Nhĩ Mi Hầu',
     });
-    expect(foeForTribulation(1).kind).toBe('minion');
-    expect(foeForTribulation(1).id).toBe(DICTATION_GAME_MINIONS[0]!.id);
-    expect(foeForTribulation(2).id).toBe(DICTATION_GAME_MINIONS[1]!.id);
+    expect(foeForTribulation(1, VOLUME_1).kind).toBe('minion');
+    expect(foeForTribulation(1, VOLUME_1).id).toBe(DICTATION_GAME_MINIONS[0]!.id);
+    expect(foeForTribulation(2, VOLUME_1).id).toBe(DICTATION_GAME_MINIONS[1]!.id);
     expect(
-      foeForTribulation(1 + DICTATION_GAME_MINIONS.length).id,
+      foeForTribulation(1 + DICTATION_GAME_MINIONS.length, VOLUME_1).id,
     ).toBe(DICTATION_GAME_MINIONS[0]!.id);
   });
 
   it('unlocks companions on the boss tribulation that clears their chapter', () => {
-    expect(companionsUnlockedAt(0).map((entry) => entry.name)).toEqual([
+    expect(names(companionsUnlockedAt(0, VOLUME_1))).toEqual([
       'Đường Tăng',
     ]);
-    expect(companionsUnlockedAt(17).map((entry) => entry.name)).toEqual([
+    expect(names(companionsUnlockedAt(17, VOLUME_1))).toEqual([
       'Đường Tăng',
     ]);
-    expect(companionsUnlockedAt(18).map((entry) => entry.name)).toEqual([
-      'Đường Tăng',
-      'Bạch Long Mã',
-    ]);
-    expect(companionsUnlockedAt(19).map((entry) => entry.name)).toEqual([
+    expect(names(companionsUnlockedAt(18, VOLUME_1))).toEqual([
       'Đường Tăng',
       'Bạch Long Mã',
     ]);
-    expect(companionsUnlockedAt(27).map((entry) => entry.name)).toEqual([
+    expect(names(companionsUnlockedAt(19, VOLUME_1))).toEqual([
       'Đường Tăng',
       'Bạch Long Mã',
-      'Trư Bát Giới',
     ]);
-    expect(companionsUnlockedAt(28).map((entry) => entry.name)).toEqual([
+    expect(names(companionsUnlockedAt(27, VOLUME_1))).toEqual([
       'Đường Tăng',
       'Bạch Long Mã',
       'Trư Bát Giới',
     ]);
-    expect(companionsUnlockedAt(36).map((entry) => entry.name)).toEqual([
+    expect(names(companionsUnlockedAt(28, VOLUME_1))).toEqual([
+      'Đường Tăng',
+      'Bạch Long Mã',
+      'Trư Bát Giới',
+    ]);
+    expect(names(companionsUnlockedAt(36, VOLUME_1))).toEqual([
       'Đường Tăng',
       'Bạch Long Mã',
       'Trư Bát Giới',
       'Sa Tăng',
     ]);
-    expect(companionsUnlockedAt(81).map((entry) => entry.name)).toEqual([
+    expect(names(companionsUnlockedAt(81, VOLUME_1))).toEqual([
       'Đường Tăng',
       'Bạch Long Mã',
       'Trư Bát Giới',

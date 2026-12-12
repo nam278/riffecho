@@ -580,25 +580,28 @@ export function setDictationDraft(
 }
 
 /**
- * Hidden local phrases typed in the Nghe chép answer input. All three are
+ * Hidden local phrases typed in the Nghe chép answer input. All four are
  * trimmed, case-insensitive and separator-insensitive (spaces/hyphens become
  * underscores); none of them appear in the UI.
  *
  * - `RIFFECHO` checks the current sentence as perfect.
- * - `RIFFECHO_PERFECT` opens the whole Tây Du Ký journey; the game layer owns
- *   the profile patch.
+ * - `RIFFECHO_PERFECT` opens the whole Tây Du Ký collection of every shipped
+ *   volume; the game layer owns the profile patch.
  * - `RIFFECHO_BOSS` moves the journey to just before the next chapter boss;
  *   the game layer owns the profile patch.
+ * - `RIFFECHO_QUYEN` starts the next volume at once, like Thỉnh Kinh without
+ *   reaching 81; the game layer owns the profile patch.
  *
  * The dictation layer only needs to know that every phrase is a perfect
  * answer; `dictationBypassAction` tells the game layer which command it was.
  * No exclamation-mark variant is accepted.
  */
-export type DictationBypassAction = 'sentence' | 'unlock' | 'boss';
+export type DictationBypassAction = 'sentence' | 'unlock' | 'boss' | 'volume';
 
 export const DICTATION_BYPASS_PHRASE = 'RIFFECHO';
 export const DICTATION_UNLOCK_PHRASE = 'RIFFECHO_PERFECT';
 export const DICTATION_BOSS_PHRASE = 'RIFFECHO_BOSS';
+export const DICTATION_VOLUME_PHRASE = 'RIFFECHO_QUYEN';
 
 function normalizeDictationBypass(text: string): string {
   return text
@@ -620,6 +623,9 @@ export function dictationBypassAction(
   }
   if (normalized === DICTATION_BOSS_PHRASE) {
     return 'boss';
+  }
+  if (normalized === DICTATION_VOLUME_PHRASE) {
+    return 'volume';
   }
   return null;
 }

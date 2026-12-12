@@ -2,21 +2,53 @@
  * Tây Du Ký journey data (v1.32, issues #118/#119).
  *
  * Pure data: nine chapters, their bosses, the four companion beats and the
- * minions that fill regular tribulations. The engine, battle adapter and UI
- * read these arrays, so adding a chapter or character is a data entry, not a
- * UI fork. Names and classic traits come from the public-domain Journey to
- * the West; every line here is original and everyday themed (office,
- * relatives, communication, growing up).
+ * minions that fill regular tribulations. The chapter/boss/companion arrays
+ * are the Quyển 1 definition: `volume.ts` assembles them into
+ * `DICTATION_GAME_VOLUME_1`, and the engine, battle adapter and UI read them
+ * only through a volume (v1.34, #140), so adding a volume is a data entry,
+ * not a UI fork. Minions and the player are shared by every volume.
+ *
+ * Names and classic traits come from the public-domain Journey to the West;
+ * every line here is original and everyday themed (office, relatives,
+ * communication, growing up).
  */
 
-/** A ngộ line id (`ngo-1`…`ngo-81`), kept in `journey.ngos`. */
-export type DictationGameNgoId = `ngo-${number}`;
+/**
+ * Stored-id prefix of a volume: empty for Quyển 1 (the historical ids), `qN-`
+ * from Quyển 2 (`dictationGameVolumeIdPrefix`).
+ */
+export type DictationGameVolumeIdPrefix = '' | `q${number}-`;
 
-/** A scripture page id: `chapter-1`…`chapter-9`, or the `final` summary. */
-export type DictationGameScriptureId = `chapter-${number}` | 'final';
+/**
+ * A ngộ line id, kept in `journey.ngos`: `ngo-1`…`ngo-81` in Quyển 1,
+ * `q2-ngo-1`… in later volumes.
+ */
+export type DictationGameNgoId = `${DictationGameVolumeIdPrefix}ngo-${number}`;
+
+/** A chapter page id: `chapter-1`…`chapter-9`, `q2-chapter-1`… */
+export type DictationGameChapterScriptureId =
+  `${DictationGameVolumeIdPrefix}chapter-${number}`;
+
+/** A volume's summary page id: `final`, `q2-final`… */
+export type DictationGameFinalScriptureId =
+  `${DictationGameVolumeIdPrefix}final`;
+
+/**
+ * A scripture page id kept in `journey.scriptures`: a chapter page or a
+ * volume's summary page. The id names its volume, so `q2-final` is Quyển 2's
+ * summary, never Quyển 1's; resolve ids through the volumes
+ * (`dictationGameScripturePage`) instead of comparing with a literal.
+ */
+export type DictationGameScriptureId =
+  | DictationGameChapterScriptureId
+  | DictationGameFinalScriptureId;
 
 export type DictationGameChapter = {
-  /** Scripture id, `chapter-1` … `chapter-9`, opened when the boss falls. */
+  /**
+   * Chapter id, `chapter-1` … `chapter-9` (`qN-` prefixed from Quyển 2). The
+   * chapter's scripture page is looked up by chapter number in the volume's
+   * `scriptures`, not by this id.
+   */
   id: string;
   /** 1-based chapter number, matching the ninth tribulation it closes. */
   number: number;
@@ -247,9 +279,9 @@ export const DICTATION_GAME_COMPANIONS = [
   {
     id: 'companion-duong-tang',
     name: 'Đường Tăng',
-    title: 'Người Giao Việc',
+    title: 'Sư Phụ Kể Kinh',
     joinsAfterChapter: 0,
-    beat: 'Đường Tăng là người giao việc từ đầu.',
+    beat: 'Kiếp này sư phụ tu ở công ty; mỗi kiếp nạn là một chuyện đời của sư phụ.',
   },
   {
     id: 'companion-bach-long-ma',

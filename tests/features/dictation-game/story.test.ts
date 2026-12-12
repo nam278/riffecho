@@ -19,6 +19,7 @@ function hud(overrides: Partial<DictationGameHudModel> = {}): DictationGameHudMo
     streak: 4,
     tribulation: 8,
     totalTribulations: 81,
+    volumeNumber: 1,
     chapterNumber: 1,
     chapterName: 'Thạch Hầu Xuất Thế',
     complete: false,
@@ -35,6 +36,7 @@ function hud(overrides: Partial<DictationGameHudModel> = {}): DictationGameHudMo
 describe('dictation game story state', () => {
   it('reads the upcoming chapter and foe from the HUD', () => {
     expect(dictationGameStoryState(hud())).toEqual({
+      volumeNumber: 1,
       chapterNumber: 1,
       chapterName: 'Thạch Hầu Xuất Thế',
       foeId: 'boss-hon-the-ma-vuong',
@@ -82,6 +84,7 @@ describe('dictation game story banners', () => {
 
     expect(dictationGameStoryBanner(previous, current)).toEqual({
       kind: 'chapter',
+      volumeNumber: 1,
       chapterNumber: 2,
       chapterName: 'Ngũ Hành Sơn',
     });
@@ -104,6 +107,8 @@ describe('dictation game story banners', () => {
 
     expect(dictationGameStoryBanner(previous, current)).toEqual({
       kind: 'boss',
+      volumeNumber: 1,
+      chapterNumber: 1,
       boss: {
         id: 'boss-hon-the-ma-vuong',
         name: 'Hỗn Thế Ma Vương',
@@ -130,6 +135,8 @@ describe('dictation game story banners', () => {
 
     expect(dictationGameStoryBanner(previous, current)).toEqual({
       kind: 'boss',
+      volumeNumber: 1,
+      chapterNumber: 1,
       boss: {
         id: 'boss-hac-phong-quai',
         name: 'Hắc Phong Quái',
@@ -205,11 +212,14 @@ describe('dictation game story banners', () => {
 describe('dictation game banner timing', () => {
   const chapterMoment = {
     kind: 'chapter' as const,
+    volumeNumber: 1,
     chapterNumber: 2,
     chapterName: 'Ngũ Hành Sơn',
   };
   const bossMoment = {
     kind: 'boss' as const,
+    volumeNumber: 1,
+    chapterNumber: 1,
     boss: {
       id: 'boss-hon-the-ma-vuong',
       name: 'Hỗn Thế Ma Vương',
@@ -221,5 +231,70 @@ describe('dictation game banner timing', () => {
   it('keeps the chapter banner 1.5s and the boss intro 1.2s', () => {
     expect(dictationGameBannerDuration(chapterMoment)).toBe(1500);
     expect(dictationGameBannerDuration(bossMoment)).toBe(1200);
+  });
+});
+
+describe('dictation game story banners across quyển', () => {
+  const quyen2Boss = {
+    id: 'boss-kim-giac-ngan-giac',
+    kind: 'boss' as const,
+    name: 'Kim Giác & Ngân Giác',
+    hp: 96,
+  };
+
+  it('announces the new quyển when a Thỉnh Kinh lands on the same chapter number', () => {
+    const previous = dictationGameStoryState(
+      hud({ chapterNumber: 1, chapterName: 'Thạch Hầu Xuất Thế' }),
+    );
+    const current = dictationGameStoryState(
+      hud({
+        volumeNumber: 2,
+        tribulation: 0,
+        chapterNumber: 1,
+        chapterName: 'Bình Đỉnh Sơn',
+        foe: {
+          id: 'minion-tieu-yeu-ca-phe',
+          kind: 'minion',
+          name: 'Tiểu Yêu Cà Phê',
+          hp: 64,
+        },
+      }),
+    );
+
+    expect(dictationGameStoryBanner(previous, current)).toEqual({
+      kind: 'chapter',
+      volumeNumber: 2,
+      chapterNumber: 1,
+      chapterName: 'Bình Đỉnh Sơn',
+    });
+  });
+
+  it('names the quyển and chapter on a Quyển 2 boss intro', () => {
+    const previous = dictationGameStoryState(
+      hud({
+        volumeNumber: 2,
+        chapterName: 'Bình Đỉnh Sơn',
+        foe: {
+          id: 'minion-tieu-yeu-thong-bao',
+          kind: 'minion',
+          name: 'Tiểu Yêu Thông Báo',
+          hp: 40,
+        },
+      }),
+    );
+    const current = dictationGameStoryState(
+      hud({
+        volumeNumber: 2,
+        chapterName: 'Bình Đỉnh Sơn',
+        foe: quyen2Boss,
+      }),
+    );
+
+    expect(dictationGameStoryBanner(previous, current)).toMatchObject({
+      kind: 'boss',
+      volumeNumber: 2,
+      chapterNumber: 1,
+      boss: { id: 'boss-kim-giac-ngan-giac', name: 'Kim Giác & Ngân Giác' },
+    });
   });
 });

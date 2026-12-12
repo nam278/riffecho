@@ -4,6 +4,10 @@ import {
   DICTATION_GAME_JOURNEY_DESCRIPTION,
   DICTATION_GAME_JOURNEY_LIBRARY_OPEN,
   DICTATION_GAME_JOURNEY_TITLE,
+  DICTATION_GAME_LIBRARY_DESCRIPTION,
+  DICTATION_GAME_LIBRARY_EMPTY,
+  DICTATION_GAME_LIBRARY_EMPTY_VOLUME,
+  DICTATION_GAME_LIBRARY_SETTINGS_HINT,
   DICTATION_GAME_PRESTIGE_ACTION,
   DICTATION_GAME_PRESTIGE_TITLE,
   DICTATION_GAME_RESET_ACTION,
@@ -16,7 +20,18 @@ import {
   DICTATION_GAME_SETTINGS_HINT,
   DICTATION_GAME_SETTINGS_LABEL,
   DICTATION_GAME_STAMP,
-  dictationGameChapterBannerLine,
+  dictationGameBossBannerLabel,
+  dictationGameChapterLine,
+  dictationGameChapterHeading,
+  dictationGameJourneyNgoStatLabel,
+  dictationGamePrestigeMissingLine,
+  dictationGameCompanionsHint,
+  dictationGameJourneyMapLabel,
+  dictationGamePrestigeEyebrow,
+  dictationGamePrestigeNextLine,
+  dictationGameRunLabel,
+  dictationGameFinalProgressLabel,
+  dictationGameFinalStatusForPage,
   dictationGameFinalStatusLine,
   dictationGameFoeKindLabel,
   dictationGameJourneyNgoLabel,
@@ -34,11 +49,16 @@ import {
   type DictationGameProfile,
 } from '@/lib/dictation-game';
 import {
+  DICTATION_GAME_VOLUME_1,
+  DICTATION_GAME_VOLUME_2,
   dictationGameFinalStatus,
   dictationGameScripturePage,
   type DictationGameBattle,
   type DictationGameReward,
 } from '@/lib/dictation-game';
+
+const VOLUME_1 = DICTATION_GAME_VOLUME_1;
+const VOLUME_2 = DICTATION_GAME_VOLUME_2;
 
 function battle(
   overrides: Partial<DictationGameBattle> = {},
@@ -103,7 +123,16 @@ describe('dictation game ngộ line', () => {
     expect(dictationGameNgoLine(reward())).toMatch(/^Ngộ: /);
     expect(dictationGameNgoLine(reward({ ngoId: null }))).toBeNull();
     expect(dictationGameNgoLine(null)).toBeNull();
+    expect(dictationGameJourneyNgoStatLabel(2)).toBe('Ngộ Q2');
     expect(dictationGameJourneyNgoLabel(12)).toBe('Ngộ #12');
+    expect(dictationGameJourneyNgoLabel(12, 2)).toBe('Quyển 2 · Ngộ #12');
+  });
+
+  it('shows a new Quyển 2 ngộ line from its own volume', () => {
+    expect(dictationGameNgoLine(reward({ ngoId: 'q2-ngo-1' }))).toBe(
+      `Ngộ: ${DICTATION_GAME_VOLUME_2.ngos[0]!.text}`,
+    );
+    expect(dictationGameNgoLine(reward({ ngoId: 'q3-ngo-1' }))).toBeNull();
   });
 });
 
@@ -221,16 +250,59 @@ describe('dictation game scripture dialog copy', () => {
     const chapter = dictationGameScripturePage('chapter-1');
     expect(chapter).not.toBeNull();
     expect(dictationGameScriptureStamp(chapter!)).toBe(
-      'Chặng 1 · Thạch Hầu Xuất Thế',
+      'Quyển 1 · Chặng 1 · Thạch Hầu Xuất Thế',
     );
     expect(dictationGameScriptureProgress(chapter!)).toBe('Trang 1/9');
 
     const final = dictationGameScripturePage('final');
     expect(final).not.toBeNull();
     expect(dictationGameScriptureStamp(final!)).toBe(
-      'Tổng kết · 81 kiếp nạn',
+      'Quyển 1 · Tổng kết · 81 kiếp nạn',
     );
     expect(dictationGameScriptureProgress(final!)).toBe('Trang cuối');
+  });
+
+  it('names Quyển 2 on the reward and reader stamp', () => {
+    const chapter = dictationGameScripturePage('q2-chapter-3')!;
+    const final = dictationGameScripturePage('q2-final')!;
+
+    expect(dictationGameScriptureStamp(chapter)).toBe(
+      'Quyển 2 · Chặng 3 · Hỏa Vân Động',
+    );
+    expect(dictationGameScriptureProgress(chapter)).toBe('Trang 3/9');
+    expect(dictationGameScriptureStamp(final)).toBe(
+      'Quyển 2 · Tổng kết · 81 kiếp nạn',
+    );
+  });
+
+  it('counts the chapter pages of the quyển on the final page', () => {
+    expect(
+      dictationGameFinalProgressLabel(
+        dictationGameFinalStatus(['q2-chapter-1', 'chapter-1'], VOLUME_2),
+      ),
+    ).toBe('Tàng Kinh Các · Quyển 2 · 1/9 trang chặng');
+    expect(
+      dictationGameFinalProgressLabel(dictationGameFinalStatus([], VOLUME_1)),
+    ).toBe('Tàng Kinh Các · Quyển 1 · 0/9 trang chặng');
+  });
+
+  it('describes the library as two quyển, not one', () => {
+    for (const text of [
+      DICTATION_GAME_LIBRARY_DESCRIPTION,
+      DICTATION_GAME_LIBRARY_SETTINGS_HINT,
+    ]) {
+      expect(text).toContain('quyển');
+      expect(text).not.toMatch(/\b(9|81) /);
+    }
+    expect(DICTATION_GAME_LIBRARY_SETTINGS_HINT).toContain('kể cả khi game tắt');
+  });
+
+  it('keeps the empty-shelf lines honest about what fills a quyển', () => {
+    // The active quyển can be filled by beating a boss; another unlocked
+    // quyển gets a neutral line, and neither claims a replay gives nothing.
+    expect(DICTATION_GAME_LIBRARY_EMPTY).toContain('Hạ boss');
+    expect(DICTATION_GAME_LIBRARY_EMPTY_VOLUME).not.toContain('boss');
+    expect(DICTATION_GAME_LIBRARY_EMPTY_VOLUME).not.toMatch(/không|lại/i);
   });
 
   it('describes the full and partial final page', () => {
@@ -246,16 +318,72 @@ describe('dictation game scripture dialog copy', () => {
       'chapter-9',
     ];
 
-    expect(dictationGameFinalStatusLine(dictationGameFinalStatus(all))).toBe(
+    expect(dictationGameFinalStatusLine(
+        dictationGameFinalStatus(all, DICTATION_GAME_VOLUME_1),
+      )).toBe(
       'Đủ 9/9 trang chặng — bản đầy đủ.',
     );
     expect(
       dictationGameFinalStatusLine(
-        dictationGameFinalStatus(['chapter-2', 'chapter-9']),
+        dictationGameFinalStatus(
+          ['chapter-2', 'chapter-9'],
+          DICTATION_GAME_VOLUME_1,
+        ),
       ),
     ).toBe(
       'Còn thiếu 7 trang: chặng 1 (Thạch Hầu Xuất Thế), chặng 3 (Cao Trang), chặng 4 (Lưu Sa Hà), chặng 5 (Hỏa Diệm Sơn), chặng 6 (Ba Tiêu Động), chặng 7 (Bạch Cốt Động), chặng 8 (Tiểu Lôi Âm).',
     );
+  });
+});
+
+describe('dictation game final status line on Quyển 2', () => {
+  it("names the missing chapters from the status's own volume", () => {
+    const opened = [
+      'chapter-1',
+      ...DICTATION_GAME_VOLUME_2.scriptures
+        .slice(1)
+        .map((scripture) => scripture.id),
+    ];
+
+    expect(
+      dictationGameFinalStatusLine(
+        dictationGameFinalStatus(opened, DICTATION_GAME_VOLUME_2),
+      ),
+    ).toBe('Còn thiếu 1 trang: chặng 1 (Bình Đỉnh Sơn).');
+  });
+});
+
+describe('dictation game Thỉnh Kinh missing-page line', () => {
+  it('prefixes the missing pages with the quyển they belong to', () => {
+    const opened = [
+      'chapter-1',
+      ...DICTATION_GAME_VOLUME_2.scriptures
+        .slice(1)
+        .map((scripture) => scripture.id),
+    ];
+
+    expect(
+      dictationGamePrestigeMissingLine(
+        dictationGameFinalStatus(opened, DICTATION_GAME_VOLUME_2),
+      ),
+    ).toBe('Quyển 2 còn thiếu 1 trang: chặng 1 (Bình Đỉnh Sơn).');
+    expect(
+      dictationGamePrestigeMissingLine(
+        dictationGameFinalStatus(['chapter-2'], DICTATION_GAME_VOLUME_1),
+      ),
+    ).toMatch(/^Quyển 1 còn thiếu 8 trang: chặng 1 \(Thạch Hầu Xuất Thế\)/);
+  });
+
+  it('keeps the full-collection line when nothing is missing', () => {
+    const all = DICTATION_GAME_VOLUME_1.scriptures.map(
+      (scripture) => scripture.id,
+    );
+
+    expect(
+      dictationGamePrestigeMissingLine(
+        dictationGameFinalStatus(all, DICTATION_GAME_VOLUME_1),
+      ),
+    ).toBe('Đủ 9/9 trang chặng — bản đầy đủ.');
   });
 });
 
@@ -276,9 +404,27 @@ describe('dictation game battle stamps', () => {
     });
   });
 
-  it('formats the chapter banner line', () => {
-    expect(dictationGameChapterBannerLine(2, 'Ngũ Hành Sơn')).toBe(
-      'Chặng 2 · Ngũ Hành Sơn',
+  it('puts the quyển next to the chapter on the HUD line and banner', () => {
+    expect(dictationGameChapterLine(1, 2, 'Ngũ Hành Sơn')).toBe(
+      'Quyển 1 · Chặng 2 · Ngũ Hành Sơn',
+    );
+    expect(dictationGameChapterLine(2, 1, 'Bình Đỉnh Sơn')).toBe(
+      'Quyển 2 · Chặng 1 · Bình Đỉnh Sơn',
+    );
+  });
+
+  it('splits the quyển and chặng from the chapter name for narrow slots', () => {
+    expect(dictationGameChapterHeading(2, 1)).toBe('Quyển 2 · Chặng 1');
+    expect(dictationGameChapterHeading(1, 9)).toBe('Quyển 1 · Chặng 9');
+    // The heading plus the name is the accessible full line.
+    expect(
+      `${dictationGameChapterHeading(2, 1)} · Bình Đỉnh Sơn`,
+    ).toBe(dictationGameChapterLine(2, 1, 'Bình Đỉnh Sơn'));
+  });
+
+  it('labels the boss intro with its quyển and chapter', () => {
+    expect(dictationGameBossBannerLabel(2, 1)).toBe(
+      'Boss · Quyển 2 · Chặng 1',
     );
   });
 });
@@ -294,8 +440,9 @@ describe('dictation game journey and endgame copy', () => {
       journey: {
         tribulation: 81,
         runs: 2,
-        scriptures: ['chapter-1', 'chapter-2'],
-        ngos: ['ngo-1', 'ngo-2', 'ngo-3'],
+        // Runs past Quyển 1 play Quyển 2; its own ids are what it counts.
+        scriptures: ['chapter-1', 'q2-chapter-1', 'q2-chapter-2'],
+        ngos: ['ngo-1', 'q2-ngo-1', 'q2-ngo-2', 'q2-ngo-3'],
       },
     };
   }
@@ -313,12 +460,82 @@ describe('dictation game journey and endgame copy', () => {
     expect(DICTATION_GAME_PRESTIGE_ACTION).toBe(
       'Bắt đầu hành trình mới',
     );
+    // runs: 2 means two Thỉnh Kinh done, so the run that just ended is ván 3.
+    // Pages and ngộ count every quyển: 1 + 2 pages over 18, 1 + 3 ngộ over 162.
     expect(dictationGamePrestigeSummaryLine(view)).toBe(
-      'Ván 2 xong · Cấp 12 · 2/9 trang · 3/81 ngộ',
+      'Ván 3 xong · Cấp 12 · 3/18 trang · 4/162 ngộ',
     );
-    expect(dictationGamePrestigeStartedLine(view.nextRun)).toBe(
-      'Bắt đầu hành trình mới · ván 3',
+    expect(
+      dictationGamePrestigeStartedLine(view),
+    ).toBe('Bắt đầu hành trình mới · ván 4 · Quyển 2');
+  });
+
+  it('tells the first Thỉnh Kinh that the next run opens Quyển 2', () => {
+    const view = dictationGamePrestigeView({
+      ...completedProfile(),
+      journey: { ...completedProfile().journey, runs: 0 },
+    });
+
+    expect(dictationGamePrestigeEyebrow(view)).toBe('Thỉnh Kinh · Quyển 1');
+    expect(dictationGamePrestigeNextLine(view)).toBe(
+      'Ván 2 mở Quyển 2 · Hậu Thỉnh Kinh — chặng, boss và dòng ngộ mới.',
     );
+    expect(
+      dictationGamePrestigeStartedLine(view),
+    ).toBe('Bắt đầu hành trình mới · ván 2 · Quyển 2');
+  });
+
+  it('tells the last quyển it replays and that the next one is being written', () => {
+    const view = dictationGamePrestigeView(completedProfile());
+    const line = dictationGamePrestigeNextLine(view);
+
+    expect(dictationGamePrestigeEyebrow(view)).toBe('Thỉnh Kinh · Quyển 2');
+    expect(line).toBe(
+      'Ván 4 chơi lại Quyển 2; trang hay ngộ còn thiếu vẫn mở tiếp. Bần tăng đang chép quyển sau.',
+    );
+    // Replay runs still reward whatever the player does not hold yet.
+    expect(line).not.toMatch(/không (có|mở) gì mới/);
+  });
+
+  it('names the quyển on the run label, map label and companion hint', () => {
+    expect(dictationGameRunLabel(3, 2)).toBe('Ván 3 · Quyển 2');
+    expect(dictationGameJourneyMapLabel(2)).toBe('Bản đồ 9 chặng · Quyển 2');
+    expect(dictationGameCompanionsHint(VOLUME_1)).toContain(
+      'gia nhập sau mốc chặng',
+    );
+    // Derived from the roster: a quyển with a mid-journey recruit recruits.
+    expect(
+      dictationGameCompanionsHint({
+        ...VOLUME_2,
+        companions: VOLUME_1.companions,
+      }),
+    ).toContain('gia nhập sau mốc chặng');
+    expect(dictationGameCompanionsHint(VOLUME_2)).not.toContain(
+      'gia nhập sau mốc chặng',
+    );
+    expect(dictationGameCompanionsHint(VOLUME_2)).toContain('đi cùng');
+  });
+
+  it("measures a final page in its own quyển and gives chapters no status", () => {
+    const page2 = dictationGameScripturePage('q2-final')!;
+    expect(
+      dictationGameFinalStatusForPage(page2, ['chapter-1', 'q2-chapter-3']),
+    ).toMatchObject({
+      volume: 2,
+      openedChapters: 1,
+      missingScriptureIds: expect.arrayContaining(['q2-chapter-1']),
+    });
+    expect(
+      dictationGameFinalStatusForPage(dictationGameScripturePage('final')!, [
+        'chapter-1',
+      ]),
+    ).toMatchObject({ volume: 1, openedChapters: 1 });
+    expect(
+      dictationGameFinalStatusForPage(
+        dictationGameScripturePage('chapter-1')!,
+        ['chapter-1'],
+      ),
+    ).toBeNull();
   });
 
   it('warns that the reset keeps dictation and video progress', () => {

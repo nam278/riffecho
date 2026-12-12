@@ -16,7 +16,9 @@ import {
   DICTATION_GAME_PRESTIGE_DESCRIPTION,
   DICTATION_GAME_PRESTIGE_HEADING,
   DICTATION_GAME_PRESTIGE_TITLE,
-  dictationGameFinalStatusLine,
+  dictationGamePrestigeMissingLine,
+  dictationGamePrestigeEyebrow,
+  dictationGamePrestigeNextLine,
   dictationGamePrestigeSummaryLine,
 } from '../copy';
 import type { DictationGamePrestigeView } from '../journey';
@@ -35,7 +37,7 @@ export function PrestigeCard({ prestige, onPrestige }: PrestigeCardProps) {
       <span aria-hidden="true" className="riff-prestige__sweep" />
       <div className="relative z-10 flex flex-col gap-1">
         <p className="text-[9px] font-black tracking-widest text-primary uppercase">
-          {DICTATION_GAME_PRESTIGE_TITLE}
+          {dictationGamePrestigeEyebrow(prestige)}
         </p>
         <p className="comic-title text-lg leading-none">
           {DICTATION_GAME_PRESTIGE_HEADING}
@@ -49,7 +51,10 @@ export function PrestigeCard({ prestige, onPrestige }: PrestigeCardProps) {
             !prestige.finalStatus.complete && 'text-primary',
           )}
         >
-          {dictationGameFinalStatusLine(prestige.finalStatus)}
+          {dictationGamePrestigeMissingLine(prestige.finalStatus)}
+        </p>
+        <p className="text-[10px] leading-snug font-bold">
+          {dictationGamePrestigeNextLine(prestige)}
         </p>
         <p className="text-[9px] leading-snug text-muted-foreground">
           {DICTATION_GAME_PRESTIGE_DESCRIPTION}

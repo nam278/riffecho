@@ -2,13 +2,13 @@
  * Story moments for the Tây Du Ký HUD (v1.32, issue #121).
  *
  * Pure transition rules: the HUD shows a 1.5s chapter banner when the chapter
- * changes and a 1.2s boss intro when the upcoming foe becomes a boss. The
+ * or quyển changes and a 1.2s boss intro when the upcoming foe becomes a boss. The
  * first snapshot of a panel session never replays a banner, and a chapter
  * change wins when both happen at once (the boss has just fallen).
  */
 
 import {
-  DICTATION_GAME_BOSSES,
+  dictationGameBossById,
   type DictationGameBoss,
 } from '@/lib/dictation-game';
 
@@ -16,6 +16,7 @@ import type { DictationGameHudModel } from './rules';
 import { DICTATION_GAME_STAGE_BATTLE_MS } from './stage';
 
 export type DictationGameStoryState = {
+  volumeNumber: number;
   chapterNumber: number;
   chapterName: string;
   foeId: string | null;
@@ -25,11 +26,15 @@ export type DictationGameStoryState = {
 export type DictationGameStoryBanner =
   | {
       kind: 'chapter';
+      volumeNumber: number;
       chapterNumber: number;
       chapterName: string;
     }
   | {
       kind: 'boss';
+      /** Quyển and chapter the boss guards, for the intro label. */
+      volumeNumber: number;
+      chapterNumber: number;
       boss: Pick<DictationGameBoss, 'id' | 'name' | 'title' | 'taunt'>;
     };
 
@@ -47,6 +52,7 @@ export function dictationGameStoryState(
   hud: DictationGameHudModel,
 ): DictationGameStoryState {
   return {
+    volumeNumber: hud.volumeNumber,
     chapterNumber: hud.chapterNumber,
     chapterName: hud.chapterName,
     foeId: hud.foe?.id ?? null,
@@ -63,9 +69,14 @@ export function dictationGameStoryBanner(
     return null;
   }
 
-  if (previous.chapterNumber !== current.chapterNumber) {
+  // A new quyển can land on the same chapter number (Thỉnh Kinh → chặng 1).
+  if (
+    previous.volumeNumber !== current.volumeNumber ||
+    previous.chapterNumber !== current.chapterNumber
+  ) {
     return {
       kind: 'chapter',
+      volumeNumber: current.volumeNumber,
       chapterNumber: current.chapterNumber,
       chapterName: current.chapterName,
     };
@@ -76,14 +87,15 @@ export function dictationGameStoryBanner(
     current.foeId !== null &&
     (previous.foeKind !== 'boss' || previous.foeId !== current.foeId)
   ) {
-    const boss = DICTATION_GAME_BOSSES.find(
-      (entry) => entry.id === current.foeId,
-    );
-    if (boss === undefined) {
+    // Boss ids are unique across volumes, so the id alone finds the boss.
+    const boss = dictationGameBossById(current.foeId);
+    if (boss === null) {
       return null;
     }
     return {
       kind: 'boss',
+      volumeNumber: current.volumeNumber,
+      chapterNumber: current.chapterNumber,
       boss: {
         id: boss.id,
         name: boss.name,

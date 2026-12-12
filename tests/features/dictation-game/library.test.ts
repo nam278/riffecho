@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   DICTATION_GAME_LIBRARY_FINAL_LOCK_LABEL,
   dictationGameChapterLockLabel,
+  dictationGameLibraryEmptyShelf,
   dictationGameLibraryHasContent,
   dictationGameLibraryNgoGroups,
   dictationGameLibraryNgoProgress,
@@ -11,12 +12,18 @@ import {
   dictationGameLibraryReaderPages,
   dictationGameLibraryReaderPosition,
   dictationGameLibrarySummary,
+  dictationGameLibraryVolumeSelection,
+  dictationGameLibraryVolumes,
 } from '@/features/dictation-game/library';
 import {
   DICTATION_GAME_CHAPTERS,
   DICTATION_GAME_NGOS,
+  DICTATION_GAME_VOLUME_1,
+  DICTATION_GAME_VOLUME_2,
   dictationGameFinalStatus,
 } from '@/lib/dictation-game';
+
+const VOLUME_1 = DICTATION_GAME_VOLUME_1;
 
 const ALL_CHAPTER_IDS = DICTATION_GAME_CHAPTERS.map(
   (chapter) => `chapter-${chapter.number}`,
@@ -24,7 +31,7 @@ const ALL_CHAPTER_IDS = DICTATION_GAME_CHAPTERS.map(
 
 describe('Tàng Kinh Các page shelf', () => {
   it('lists the nine chapter cards and the final card in reading order', () => {
-    const cards = dictationGameLibraryPageCards([]);
+    const cards = dictationGameLibraryPageCards([], VOLUME_1);
 
     expect(cards).toHaveLength(10);
     expect(cards.map((card) => card.id)).toEqual([
@@ -47,7 +54,10 @@ describe('Tàng Kinh Các page shelf', () => {
   });
 
   it('locks unopened pages with the boss or tribulation hint', () => {
-    const cards = dictationGameLibraryPageCards(['chapter-2', 'final']);
+    const cards = dictationGameLibraryPageCards(
+      ['chapter-2', 'final'],
+      VOLUME_1,
+    );
     const second = cards[1]!;
 
     expect(cards[0]).toMatchObject({
@@ -69,7 +79,7 @@ describe('Tàng Kinh Các page shelf', () => {
   });
 
   it('counts only opened chapter pages in the x/9 progress', () => {
-    expect(dictationGameLibraryPageProgress([])).toEqual({
+    expect(dictationGameLibraryPageProgress([], VOLUME_1)).toEqual({
       opened: 0,
       total: 9,
       label: '0/9 trang',
@@ -81,14 +91,14 @@ describe('Tàng Kinh Các page shelf', () => {
         'final',
         'chapter-10',
         'junk',
-      ]),
+      ], VOLUME_1),
     ).toEqual({ opened: 2, total: 9, label: '2/9 trang' });
   });
 });
 
 describe('Tàng Kinh Các ngộ progress', () => {
   it('counts only valid opened ngộ ids in the y/81 progress', () => {
-    expect(dictationGameLibraryNgoProgress([])).toEqual({
+    expect(dictationGameLibraryNgoProgress([], VOLUME_1)).toEqual({
       opened: 0,
       total: 81,
       label: '0/81 ngộ',
@@ -101,14 +111,18 @@ describe('Tàng Kinh Các ngộ progress', () => {
         'ngo-82',
         'ngo-0',
         'junk',
-      ]),
+      ], VOLUME_1),
     ).toEqual({ opened: 3, total: 81, label: '3/81 ngộ' });
   });
 });
 
 describe('Tàng Kinh Các ngộ grouping', () => {
   it('groups all 81 lines into nine chapters and hides locked text', () => {
-    const groups = dictationGameLibraryNgoGroups(['ngo-1', 'ngo-10'], 10);
+    const groups = dictationGameLibraryNgoGroups(
+      ['ngo-1', 'ngo-10'],
+      10,
+      VOLUME_1,
+    );
 
     expect(groups).toHaveLength(9);
     expect(groups.map((group) => group.chapter)).toEqual([
@@ -142,7 +156,7 @@ describe('Tàng Kinh Các ngộ grouping', () => {
 
   it('highlights the chapter of the upcoming tribulation', () => {
     const current = (tribulation: number) =>
-      dictationGameLibraryNgoGroups([], tribulation)
+      dictationGameLibraryNgoGroups([], tribulation, VOLUME_1)
         .filter((group) => group.current)
         .map((group) => group.chapter);
 
@@ -156,11 +170,9 @@ describe('Tàng Kinh Các ngộ grouping', () => {
 
 describe('Tàng Kinh Các reader navigation', () => {
   it('orders only unlocked pages as chapter-1…9 then final', () => {
-    const pages = dictationGameLibraryReaderPages([
-      'chapter-3',
-      'chapter-1',
-      'final',
-    ]);
+    const pages = dictationGameLibraryReaderPages(
+      ['chapter-3', 'chapter-1', 'final'],
+    );
 
     expect(pages.map((entry) => entry.id)).toEqual([
       'chapter-1',
@@ -176,11 +188,9 @@ describe('Tàng Kinh Các reader navigation', () => {
   });
 
   it('resolves previous/next inside the unlocked set', () => {
-    const pages = dictationGameLibraryReaderPages([
-      'chapter-1',
-      'chapter-3',
-      'final',
-    ]);
+    const pages = dictationGameLibraryReaderPages(
+      ['chapter-1', 'chapter-3', 'final'],
+    );
 
     expect(dictationGameLibraryReaderPosition(pages, 'chapter-1')).toEqual({
       index: 0,
@@ -206,8 +216,12 @@ describe('Tàng Kinh Các reader navigation', () => {
   });
 
   it('leaves the final-page completeness to the content helper', () => {
-    expect(dictationGameFinalStatus(['chapter-1']).complete).toBe(false);
-    expect(dictationGameFinalStatus(ALL_CHAPTER_IDS).complete).toBe(true);
+    expect(dictationGameFinalStatus(['chapter-1'], VOLUME_1).complete).toBe(
+      false,
+    );
+    expect(dictationGameFinalStatus(ALL_CHAPTER_IDS, VOLUME_1).complete).toBe(
+      true,
+    );
   });
 });
 
@@ -220,10 +234,296 @@ describe('Tàng Kinh Các availability', () => {
     expect(dictationGameLibraryHasContent([], ['ngo-1'])).toBe(true);
   });
 
-  it('summarises both collection counts for the settings row', () => {
+  it('summarises both collection counts over every shipped volume', () => {
     expect(
       dictationGameLibrarySummary(['chapter-1', 'final'], ['ngo-1', 'ngo-2']),
-    ).toBe('1/9 trang · 2/81 ngộ');
-    expect(dictationGameLibrarySummary([], [])).toBe('0/9 trang · 0/81 ngộ');
+    ).toBe('1/18 trang · 2/162 ngộ');
+    expect(
+      dictationGameLibrarySummary(
+        ['chapter-1', 'q2-chapter-1', 'q2-final'],
+        ['ngo-1', 'q2-ngo-1', 'q2-ngo-2', 'q3-ngo-1'],
+      ),
+    ).toBe('2/18 trang · 3/162 ngộ');
+    expect(dictationGameLibrarySummary([], [])).toBe('0/18 trang · 0/162 ngộ');
+  });
+
+  it('opens the settings row for a profile holding only Quyển 2 ids', () => {
+    expect(dictationGameLibraryHasContent([], ['q2-ngo-1'])).toBe(true);
+    expect(dictationGameLibraryHasContent(['q2-final'], [])).toBe(true);
+    expect(dictationGameLibraryHasContent(['q3-final'], ['q3-ngo-1'])).toBe(
+      false,
+    );
+  });
+});
+
+describe('Tàng Kinh Các with Quyển 2 ids', () => {
+  const VOLUME_2 = DICTATION_GAME_VOLUME_2;
+
+  it("shelves Quyển 2's own nine pages and its q2-final card", () => {
+    const cards = dictationGameLibraryPageCards(
+      ['chapter-1', 'final', 'q2-chapter-2', 'q2-final'],
+      VOLUME_2,
+    );
+
+    expect(cards.map((card) => card.id)).toEqual([
+      ...Array.from({ length: 9 }, (_, index) => `q2-chapter-${index + 1}`),
+      'q2-final',
+    ]);
+    expect(cards[0]).toMatchObject({
+      chapterName: 'Bình Đỉnh Sơn',
+      bossId: 'boss-kim-giac-ngan-giac',
+      unlocked: false,
+    });
+    expect(cards[1]).toMatchObject({ unlocked: true });
+    expect(cards[9]).toMatchObject({
+      kind: 'final',
+      id: 'q2-final',
+      title: 'Chân Kinh Đủ Chỉ Tiêu',
+      unlocked: true,
+    });
+    expect(
+      dictationGameLibraryPageProgress(['chapter-1', 'q2-chapter-2'], VOLUME_2)
+        .label,
+    ).toBe('1/9 trang');
+  });
+
+  it("groups Quyển 2's ngộ lines and hides the locked ones", () => {
+    const groups = dictationGameLibraryNgoGroups(
+      ['ngo-1', 'q2-ngo-1'],
+      1,
+      VOLUME_2,
+    );
+
+    expect(groups).toHaveLength(9);
+    expect(groups[0]).toMatchObject({
+      chapterName: 'Bình Đỉnh Sơn',
+      openedCount: 1,
+      current: true,
+    });
+    expect(groups[0]!.lines[0]).toMatchObject({
+      id: 'q2-ngo-1',
+      opened: true,
+      text: VOLUME_2.ngos[0]!.text,
+    });
+    expect(groups[0]!.lines[1]).toMatchObject({ opened: false, text: null });
+    expect(
+      dictationGameLibraryNgoProgress(['ngo-1', 'q2-ngo-1'], VOLUME_2).label,
+    ).toBe('1/81 ngộ');
+  });
+
+  it('reads Quyển 1 pages first, then Quyển 2, each ending on its own summary', () => {
+    const pages = dictationGameLibraryReaderPages(
+      ['q2-final', 'final', 'q2-chapter-1', 'chapter-9', 'q3-final'],
+    );
+
+    expect(pages.map((entry) => entry.id)).toEqual([
+      'chapter-9',
+      'final',
+      'q2-chapter-1',
+      'q2-final',
+    ]);
+    expect(pages[1]!.page).toMatchObject({ kind: 'final', volume: 1 });
+    expect(pages[3]!.page).toMatchObject({
+      kind: 'final',
+      volume: 2,
+      title: 'Chân Kinh Đủ Chỉ Tiêu',
+    });
+    expect(dictationGameLibraryReaderPosition(pages, 'final')).toEqual({
+      index: 1,
+      total: 4,
+      previousId: 'chapter-9',
+      nextId: 'q2-chapter-1',
+    });
+  });
+});
+
+describe('Tàng Kinh Các grouped by quyển', () => {
+  const VOLUME_2 = DICTATION_GAME_VOLUME_2;
+  const q2Ids = Array.from({ length: 9 }, (_, index) => `q2-chapter-${index + 1}`);
+
+  function views(runs: number, scriptures: string[] = [], ngos: string[] = []) {
+    return dictationGameLibraryVolumes({
+      runs,
+      scriptures,
+      ngos,
+      tribulation: 0,
+    });
+  }
+
+  it('lists every shipped quyển and marks the one being played', () => {
+    const list = views(0);
+
+    expect(list.map((view) => [view.number, view.label, view.active])).toEqual([
+      [1, 'Quyển 1', true],
+      [2, 'Quyển 2', false],
+    ]);
+    expect(views(1).map((view) => view.active)).toEqual([false, true]);
+    // A corrupt run count plays the first quyển.
+    expect(views(Number.NaN).map((view) => view.active)).toEqual([true, false]);
+  });
+
+  it('locks Quyển 2 until reached or earned and renders no text from it', () => {
+    const [first, second] = views(0, ['chapter-1'], ['ngo-1']);
+
+    expect(first).toMatchObject({ unlocked: true, lockedLabel: null });
+    expect(second).toMatchObject({
+      unlocked: false,
+      lockedLabel: 'Thỉnh Kinh để mở Quyển 2',
+    });
+    // Nothing of the locked quyển can reach the screen: no cards, no lines,
+    // no counters.
+    expect(second!.cards).toEqual([]);
+    expect(second!.ngoGroups).toEqual([]);
+    expect(second!.pageProgress).toBeNull();
+    expect(second!.ngoProgress).toBeNull();
+    expect(JSON.stringify(second)).not.toContain('Bình Đỉnh Sơn');
+    expect(JSON.stringify(second)).not.toContain(VOLUME_2.ngos[0]!.text);
+  });
+
+  it('unlocks a quyển the run has not reached once the profile holds its ids', () => {
+    // RIFFECHO_PERFECT on a fresh profile stores Quyển 2 pages at runs 0.
+    const [first, second] = views(0, ['q2-chapter-1', 'q2-final']);
+    expect(first).toMatchObject({ unlocked: true, active: true });
+    expect(second).toMatchObject({
+      unlocked: true,
+      active: false,
+      lockedLabel: null,
+      pageProgress: { opened: 1, total: 9 },
+    });
+    expect(second!.cards.map((card) => card.unlocked)).toContain(true);
+    // It is readable but not the quyển being played: no run highlight.
+    expect(second!.ngoGroups.some((group) => group.current)).toBe(false);
+
+    // A single stored ngộ id is enough too.
+    expect(views(0, [], ['q2-ngo-1'])[1]).toMatchObject({
+      unlocked: true,
+      ngoProgress: { opened: 1, total: 81 },
+    });
+    // An id of an unshipped quyển unlocks nothing.
+    expect(views(0, ['q3-final'], ['q3-ngo-1'])[1]).toMatchObject({
+      unlocked: false,
+    });
+  });
+
+  it('counts each quyển on its own', () => {
+    const [first, second] = views(
+      1,
+      ['chapter-1', 'chapter-2', 'final', 'q2-chapter-1'],
+      ['ngo-1', 'ngo-2', 'ngo-3', 'q2-ngo-1'],
+    );
+
+    expect(first).toMatchObject({
+      unlocked: true,
+      pageProgress: { opened: 2, total: 9, label: '2/9 trang' },
+      ngoProgress: { opened: 3, total: 81, label: '3/81 ngộ' },
+    });
+    expect(second).toMatchObject({
+      unlocked: true,
+      pageProgress: { opened: 1, total: 9, label: '1/9 trang' },
+      ngoProgress: { opened: 1, total: 81, label: '1/81 ngộ' },
+    });
+    expect(first!.cards.map((card) => card.id)).toContain('final');
+    expect(second!.cards.map((card) => card.id)).toContain('q2-final');
+    expect(second!.ngoGroups[0]!.lines[0]).toMatchObject({
+      id: 'q2-ngo-1',
+      text: VOLUME_2.ngos[0]!.text,
+    });
+  });
+
+  it('follows the tribulation only in the quyển being played', () => {
+    const list = dictationGameLibraryVolumes({
+      runs: 1,
+      scriptures: [],
+      ngos: [],
+      tribulation: 10,
+    });
+
+    expect(list[0]!.ngoGroups.some((group) => group.current)).toBe(false);
+    expect(
+      list[1]!.ngoGroups.filter((group) => group.current).map((g) => g.chapter),
+    ).toEqual([2]);
+  });
+
+  it('opens on the quyển being played unless the learner picked another', () => {
+    const list = views(1);
+
+    expect(dictationGameLibraryVolumeSelection(list, null).number).toBe(2);
+    expect(dictationGameLibraryVolumeSelection(list, 1).number).toBe(1);
+    // An unknown pick falls back to the active quyển.
+    expect(dictationGameLibraryVolumeSelection(list, 9).number).toBe(2);
+    expect(dictationGameLibraryVolumeSelection(views(0), 2)).toMatchObject({
+      number: 2,
+      unlocked: false,
+    });
+  });
+
+  it('reads quyển by quyển even when pages were opened interleaved', () => {
+    const stored = ['q2-chapter-2', 'chapter-5', 'q2-chapter-1', 'chapter-1', 'q2-final', 'final'];
+    const pages = dictationGameLibraryReaderPages(stored);
+    const ids = pages.map((entry) => entry.id);
+
+    expect(ids).toEqual([
+      'chapter-1',
+      'chapter-5',
+      'final',
+      'q2-chapter-1',
+      'q2-chapter-2',
+      'q2-final',
+    ]);
+    expect(dictationGameLibraryReaderPosition(pages, 'final')).toEqual({
+      index: 2,
+      total: 6,
+      previousId: 'chapter-5',
+      nextId: 'q2-chapter-1',
+    });
+    expect(dictationGameLibraryReaderPosition(pages, 'q2-chapter-1')).toEqual({
+      index: 3,
+      total: 6,
+      previousId: 'final',
+      nextId: 'q2-chapter-2',
+    });
+    expect(
+      dictationGameLibraryReaderPosition(pages, 'q2-final')!.nextId,
+    ).toBeNull();
+  });
+
+  it('reads an unreached quyển once the profile holds its pages', () => {
+    const pages = dictationGameLibraryReaderPages([
+      'chapter-1',
+      ...q2Ids,
+      'q2-final',
+    ]);
+
+    expect(pages.map((entry) => entry.id)).toEqual([
+      'chapter-1',
+      ...q2Ids,
+      'q2-final',
+    ]);
+  });
+
+  it('keeps a quyển with no stored ids out of the reader', () => {
+    expect(
+      dictationGameLibraryReaderPages(['chapter-1', 'q3-final']).map(
+        (entry) => entry.id,
+      ),
+    ).toEqual(['chapter-1']);
+  });
+});
+
+describe('Tàng Kinh Các empty shelf', () => {
+  const shelf = (runs: number, scriptures: string[] = []) =>
+    dictationGameLibraryVolumes({ runs, scriptures, ngos: [], tribulation: 0 }).map(
+      dictationGameLibraryEmptyShelf,
+    );
+
+  it('offers the way back to practice only in the quyển being played', () => {
+    expect(shelf(0)).toEqual(['practice', null]);
+    expect(shelf(1)).toEqual(['neutral', 'practice']);
+  });
+
+  it('says nothing once the quyển holds a page or while it is locked', () => {
+    expect(shelf(1, ['q2-chapter-1'])).toEqual(['neutral', null]);
+    expect(shelf(1, ['chapter-1', 'q2-chapter-1'])).toEqual([null, null]);
+    expect(shelf(0, ['q2-chapter-1'])).toEqual(['practice', null]);
   });
 });

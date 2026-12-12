@@ -12,6 +12,7 @@
  */
 
 import { foeForTribulation, type DictationGameFoe } from './journey';
+import type { DictationGameVolume } from './volume';
 
 export type DictationGameTurn = 'player' | 'foe' | 'draw';
 
@@ -52,12 +53,19 @@ export function dictationGameTurnForAccuracy(
   return 'draw';
 }
 
-/** The ship-ready Tây Du Ký adapter; the default for every check. */
-export const DICTATION_GAME_DEFAULT_BATTLE_ADAPTER: DictationGameBattleAdapter =
-  {
+/**
+ * The ship-ready Tây Du Ký adapter for one volume: the volume's chapter boss on
+ * every ninth tribulation, the shared minions otherwise. The engine builds it
+ * from the run's volume for every check that brings no custom adapter.
+ */
+export function dictationGameBattleAdapterForVolume(
+  volume: DictationGameVolume,
+): DictationGameBattleAdapter {
+  return {
     id: 'tay-du-ky',
     resolveBattle: ({ tribulation, accuracy }) => ({
-      foe: foeForTribulation(tribulation),
+      foe: foeForTribulation(tribulation, volume),
       turn: dictationGameTurnForAccuracy(accuracy),
     }),
   };
+}

@@ -65,8 +65,8 @@ export type DictationCheckedEvent = {
   result: DictationResult;
   /**
    * The hidden phrase that produced this perfect check: `sentence` for the
-   * normal `RIFFECHO` bypass, or a game command (`unlock`, `boss`). Null for
-   * ordinary input. Consumers can ignore it.
+   * normal `RIFFECHO` bypass, or a game command (`unlock`, `boss`, `volume`).
+   * Null for ordinary input. Consumers can ignore it.
    */
   bypass: DictationBypassAction | null;
 };

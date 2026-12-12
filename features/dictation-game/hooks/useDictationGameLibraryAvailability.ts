@@ -19,11 +19,11 @@ import {
 
 export type DictationGameLibraryAvailability = {
   available: boolean;
-  /** "x/9 trang · y/81 ngộ" for the settings row. */
+  /** "x/N trang · y/M ngộ" over every shipped volume, for the settings row. */
   summary: string;
 };
 
-const EMPTY_SUMMARY = '0/9 trang · 0/81 ngộ';
+const EMPTY_SUMMARY = dictationGameLibrarySummary([], []);
 
 export function useDictationGameLibraryAvailability(
   active: boolean,

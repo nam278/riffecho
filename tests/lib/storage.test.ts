@@ -30,7 +30,9 @@ import {
   type VideoRecord,
 } from '@/lib/storage';
 import {
+  DICTATION_GAME_VOLUMES,
   createDefaultDictationGameProfile,
+  unlockAllDictationGameProfile,
   type DictationGameProfile,
 } from '@/lib/dictation-game';
 import {
@@ -1938,6 +1940,78 @@ describe('dictation game profile', () => {
       area.data.set(DICTATION_GAME_KEY, value);
       expect(await storage.getDictationGame()).toBeNull();
       expect(area.data.has(DICTATION_GAME_KEY)).toBe(false);
+    }
+  });
+
+  it('round-trips Quyển 2 ids next to Quyển 1 ids', async () => {
+    const area = createMemoryArea();
+    const storage = createRiffStorage(area);
+    const profile = gameProfile({
+      journey: {
+        tribulation: 9,
+        runs: 1,
+        scriptures: ['chapter-1', 'final', 'q2-chapter-1', 'q2-final'],
+        ngos: ['ngo-1', 'ngo-81', 'q2-ngo-1', 'q2-ngo-81'],
+      },
+    });
+
+    await storage.putDictationGame(profile);
+
+    expect(await storage.getDictationGame()).toEqual(profile);
+  });
+
+  it('holds the whole collection of every shipped volume', async () => {
+    const area = createMemoryArea();
+    const storage = createRiffStorage(area);
+    const full = unlockAllDictationGameProfile(gameProfile(), NOW);
+    const pageCount = DICTATION_GAME_VOLUMES.length * 10;
+    const ngoCount = DICTATION_GAME_VOLUMES.length * 81;
+
+    expect(full.journey.scriptures).toHaveLength(pageCount);
+    expect(full.journey.ngos).toHaveLength(ngoCount);
+    await storage.putDictationGame(full);
+
+    expect(await storage.getDictationGame()).toEqual(full);
+  });
+
+  it('rejects ids of unshipped volumes, malformed ids and duplicates', async () => {
+    const area = createMemoryArea();
+    const storage = createRiffStorage(area);
+    const valid = gameProfile();
+    const withScriptures = (scriptures: string[]) => ({
+      ...valid,
+      journey: { ...valid.journey, scriptures },
+    });
+    const withNgos = (ngos: string[]) => ({
+      ...valid,
+      journey: { ...valid.journey, ngos },
+    });
+    const broken: unknown[] = [
+      withScriptures(['q3-chapter-1']),
+      withScriptures(['q3-final']),
+      withScriptures(['q1-final']),
+      withScriptures(['q2-chapter-10']),
+      withScriptures(['q2-chapter-0']),
+      withScriptures(['Q2-final']),
+      withScriptures(['q2-final ']),
+      withScriptures(['q2final']),
+      withScriptures(['q2-ngo-1']),
+      withScriptures(['q2-final', 'q2-final']),
+      withNgos(['q3-ngo-1']),
+      withNgos(['q2-ngo-0']),
+      withNgos(['q2-ngo-82']),
+      withNgos(['q2-ngo-01']),
+      withNgos(['q2-chapter-1']),
+      withNgos(['q2-ngo-5', 'q2-ngo-5']),
+    ];
+
+    for (const value of broken) {
+      area.data.set(DICTATION_GAME_KEY, value);
+      expect(await storage.getDictationGame()).toBeNull();
+      expect(area.data.has(DICTATION_GAME_KEY)).toBe(false);
+      await expect(
+        storage.putDictationGame(value as DictationGameProfile),
+      ).rejects.toBeInstanceOf(StorageValidationError);
     }
   });
 

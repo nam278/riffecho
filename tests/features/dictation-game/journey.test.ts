@@ -6,6 +6,7 @@ import {
   DICTATION_GAME_JOURNEY_CHAPTER_SURVIVED_LABEL,
   DICTATION_GAME_JOURNEY_CHAPTER_UPCOMING_LABEL,
   dictationGameCompanionJoinLabel,
+  dictationGameCompanionsHint,
 } from '@/features/dictation-game/copy';
 import {
   dictationGameJourneyRecentNgos,
@@ -14,6 +15,7 @@ import {
 } from '@/features/dictation-game/journey';
 import {
   DICTATION_GAME_CHAPTERS,
+  DICTATION_GAME_VOLUME_2,
   createDefaultDictationGameProfile,
   type DictationGameJourney,
   type DictationGameProfile,
@@ -145,9 +147,11 @@ describe('journey drawer map', () => {
   });
 
   it('keeps pages collected in earlier runs without marking the chapter passed', () => {
+    // Runs past the last volume replay Quyển 2; its pages from the run that
+    // first played it stay opened.
     const view = dictationGameJourneyView(
       profileAt(0, {
-        journey: { runs: 1, scriptures: ['chapter-1', 'final'] },
+        journey: { runs: 2, scriptures: ['q2-chapter-1', 'q2-final'] },
       }),
     );
 
@@ -162,7 +166,11 @@ describe('journey drawer map', () => {
   it('marks every chapter passed at 81 and exposes prestige eligibility', () => {
     const view = dictationGameJourneyView(
       profileAt(81, {
-        journey: { runs: 2, scriptures: ['chapter-1'], ngos: ['ngo-1'] },
+        journey: {
+          runs: 2,
+          scriptures: ['q2-chapter-1'],
+          ngos: ['q2-ngo-1'],
+        },
       }),
     );
 
@@ -212,7 +220,8 @@ describe('journey drawer map', () => {
       tribulation: 14,
       totalTribulations: 81,
       runs: 2,
-      runLabel: 'Ván 3',
+      runLabel: 'Ván 3 · Quyển 2',
+      volumeNumber: 2,
       progressLabel: '14/81 kiếp nạn',
       complete: false,
       prestigeEligible: false,
@@ -221,6 +230,14 @@ describe('journey drawer map', () => {
       ngosOpened: 0,
       totalNgos: 81,
     });
+  });
+
+  it('labels a first-run map as Quyển 1', () => {
+    const view = dictationGameJourneyView(profileAt(0));
+
+    expect(view.runLabel).toBe('Ván 1 · Quyển 1');
+    expect(view.volumeNumber).toBe(1);
+    expect(view.volumeName).toBe('Quyển 1');
   });
 
   it('unlocks companions on the boss tribulation that clears their chapter', () => {
@@ -274,7 +291,8 @@ describe('prestige view model', () => {
 
     expect(view.eligible).toBe(false);
     expect(view.runs).toBe(0);
-    expect(view.nextRun).toBe(1);
+    expect(view.completedRun).toBe(1);
+    expect(view.nextRun).toBe(2);
   });
 
   it('summarises kept level, XP, streak, collections and missing pages at 81', () => {
@@ -287,7 +305,7 @@ describe('prestige view model', () => {
         totalSentences: 81,
         totalPerfect: 20,
         journey: {
-          runs: 2,
+          runs: 0,
           scriptures: ['chapter-1', 'chapter-2', 'final'],
           ngos: ['ngo-1', 'ngo-81'],
         },
@@ -296,8 +314,9 @@ describe('prestige view model', () => {
 
     expect(view).toMatchObject({
       eligible: true,
-      runs: 2,
-      nextRun: 3,
+      runs: 0,
+      completedRun: 1,
+      nextRun: 2,
       level: 12,
       xp: 120,
       xpToNextLevel: 650,
@@ -306,10 +325,11 @@ describe('prestige view model', () => {
       bestStreak: 8,
       totalSentences: 81,
       totalPerfect: 20,
+      // Every quyển counts: two Quyển 1 pages and ngộ over 18 and 162.
       pagesOpened: 2,
-      totalPages: 9,
+      totalPages: 18,
       ngosOpened: 2,
-      totalNgos: 81,
+      totalNgos: 162,
     });
     expect(view.finalStatus.complete).toBe(false);
     expect(view.finalStatus.missingChapters).toEqual([
@@ -332,5 +352,112 @@ describe('prestige view model', () => {
     expect(view.finalStatus.complete).toBe(true);
     expect(view.pagesOpened).toBe(9);
     expect(view.finalStatus.missingChapters).toEqual([]);
+  });
+});
+
+describe('journey drawer on Quyển 2', () => {
+  const secondRun = profileAt(18, {
+    journey: {
+      runs: 1,
+      // Quyển 1 pages from the first run must not clear Quyển 2 chapters.
+      scriptures: ['chapter-1', 'chapter-2', 'final', 'q2-chapter-2'],
+      ngos: ['ngo-1', 'q2-ngo-1'],
+    },
+  });
+
+  it("maps chapters, bosses and pages from the run's volume", () => {
+    const view = dictationGameJourneyView(secondRun);
+
+    expect(view.chapters[0]).toMatchObject({
+      name: 'Bình Đỉnh Sơn',
+      status: 'survived',
+      scriptureId: 'q2-chapter-1',
+      scriptureOpened: false,
+      boss: {
+        id: 'boss-kim-giac-ngan-giac',
+        name: 'Kim Giác & Ngân Giác',
+        defeated: false,
+      },
+    });
+    expect(view.chapters[1]).toMatchObject({
+      status: 'cleared',
+      scriptureId: 'q2-chapter-2',
+      scriptureOpened: true,
+    });
+    expect(view.volumeName).toBe('Quyển 2 · Hậu Thỉnh Kinh');
+    expect(view.pagesOpened).toBe(1);
+    expect(view.ngosOpened).toBe(1);
+    expect(view.recentNgos.map((ngo) => [ngo.id, ngo.volumeNumber])).toEqual([
+      ['q2-ngo-1', 2],
+      ['ngo-1', 1],
+    ]);
+    expect(view.recentNgos[0]!.text).toBe(
+      DICTATION_GAME_VOLUME_2.ngos[0]!.text,
+    );
+  });
+
+  it('has all four companions from tribulation 0', () => {
+    const view = dictationGameJourneyView(
+      profileAt(0, { journey: { runs: 1 } }),
+    );
+
+    expect(view.companions).toHaveLength(4);
+    expect(view.companions.every((companion) => companion.unlocked)).toBe(
+      true,
+    );
+    expect(
+      dictationGameJourneyView(profileAt(0)).companions.filter(
+        (companion) => companion.unlocked,
+      ),
+    ).toHaveLength(1);
+  });
+
+  it('describes the companions as already travelling with the player', () => {
+    const view = dictationGameJourneyView(
+      profileAt(0, { journey: { runs: 1 } }),
+    );
+
+    expect(view.companionsHint).toBe(dictationGameCompanionsHint(DICTATION_GAME_VOLUME_2));
+    expect(view.companions.every((c) => c.joinLabel === 'Đi cùng từ đầu')).toBe(
+      true,
+    );
+  });
+
+  it('counts pages and ngộ over every quyển on the Thỉnh Kinh card', () => {
+    const view = dictationGamePrestigeView(secondRun);
+
+    // chapter-1, chapter-2, q2-chapter-2 are chapter pages; `final` is not.
+    expect(view.pagesOpened).toBe(3);
+    expect(view.totalPages).toBe(18);
+    expect(view.ngosOpened).toBe(2);
+    expect(view.totalNgos).toBe(162);
+    // The missing-page line is still the run's own quyển.
+    expect(view.finalStatus.volume).toBe(2);
+    expect(view.finalStatus.missingScriptureIds[0]).toBe('q2-chapter-1');
+  });
+
+  it('points the first Thỉnh Kinh at Quyển 2 and the last one at a replay', () => {
+    const first = dictationGamePrestigeView(
+      profileAt(81, { journey: { runs: 0 } }),
+    );
+    expect(first).toMatchObject({
+      volumeNumber: 1,
+      completedRun: 1,
+      nextRun: 2,
+      nextVolumeNumber: 2,
+      nextVolumeName: 'Quyển 2 · Hậu Thỉnh Kinh',
+      opensNewVolume: true,
+    });
+
+    const second = dictationGamePrestigeView(
+      profileAt(81, { journey: { runs: 1 } }),
+    );
+    expect(second).toMatchObject({
+      volumeNumber: 2,
+      completedRun: 2,
+      nextRun: 3,
+      nextVolumeNumber: 2,
+      opensNewVolume: false,
+    });
   });
 });

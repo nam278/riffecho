@@ -12,7 +12,8 @@ import { cn } from '@/lib/utils';
 import '../battle-stage.css';
 import { dictationGamePortraitKeyForEntityId } from '../art';
 import {
-  dictationGameChapterBannerLine,
+  dictationGameBossBannerLabel,
+  dictationGameChapterHeading,
   dictationGameFoeKindLabel,
 } from '../copy';
 import type { DictationGameHudFoe } from '../rules';
@@ -177,11 +178,14 @@ function StoryBanner({ banner }: { banner: DictationGameStoryBanner }) {
   if (banner.kind === 'chapter') {
     return (
       <div className="riff-battle__banner max-w-[95%] rounded-md border-2 border-foreground bg-secondary px-2 py-1 text-center text-secondary-foreground shadow-[2px_2px_0_var(--foreground)]">
-        <p className="truncate font-display text-sm leading-none tracking-wide">
-          {dictationGameChapterBannerLine(
+        <p className="truncate text-[8px] leading-none font-black tracking-widest text-primary uppercase">
+          {dictationGameChapterHeading(
+            banner.volumeNumber,
             banner.chapterNumber,
-            banner.chapterName,
           )}
+        </p>
+        <p className="truncate font-display text-sm leading-tight tracking-wide">
+          {banner.chapterName}
         </p>
       </div>
     );
@@ -189,8 +193,8 @@ function StoryBanner({ banner }: { banner: DictationGameStoryBanner }) {
 
   return (
     <div className="riff-battle__banner max-w-[96%] rounded-md border-2 border-foreground bg-card px-2 py-1 text-center shadow-[2px_2px_0_var(--foreground)]">
-      <p className="text-[8px] leading-none font-black tracking-widest text-primary uppercase">
-        Boss
+      <p className="truncate text-[8px] leading-none font-black tracking-widest text-primary uppercase">
+        {dictationGameBossBannerLabel(banner.volumeNumber, banner.chapterNumber)}
       </p>
       <p className="truncate font-display text-base leading-none">
         {banner.boss.name}

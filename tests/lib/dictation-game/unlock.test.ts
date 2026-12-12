@@ -5,8 +5,14 @@ import {
   DICTATION_GAME_FINAL_SCRIPTURE,
   DICTATION_GAME_JOURNEY_TRIBULATIONS,
   DICTATION_GAME_NGOS,
+  DICTATION_GAME_VOLUMES,
+  DICTATION_GAME_VOLUME_2,
+  advanceDictationGameProfileToRun,
+  applyDictationGameCommand,
   countDictationGameCheck,
   createDefaultDictationGameProfile,
+  dictationGameFinalStatus,
+  dictationGameVolumeForProfile,
   jumpDictationGameProfileToNextBoss,
   unlockAllDictationGameProfile,
   type DictationGameProfile,
@@ -32,23 +38,42 @@ function profileAt(tribulation: number): DictationGameProfile {
   };
 }
 
+/** `profileAt` on the first run (Quyển 1). */
+function firstRunAt(tribulation: number): DictationGameProfile {
+  const profile = profileAt(tribulation);
+  return { ...profile, journey: { ...profile.journey, runs: 0 } };
+}
+
 describe('unlockAllDictationGameProfile', () => {
-  it('opens every chapter page, the final page and all 81 ngộ lines', () => {
+  it('opens every page and ngộ line of every shipped volume', () => {
     const profile = createDefaultDictationGameProfile(1);
     const next = unlockAllDictationGameProfile(profile, 99);
 
-    expect(next.journey.tribulation).toBe(
-      DICTATION_GAME_JOURNEY_TRIBULATIONS,
-    );
+    expect(next.journey.tribulation).toBe(DICTATION_GAME_JOURNEY_TRIBULATIONS);
     expect(next.journey.scriptures).toEqual([
       ...DICTATION_GAME_CHAPTER_SCRIPTURES.map((page) => page.id),
       DICTATION_GAME_FINAL_SCRIPTURE.id,
+      ...Array.from({ length: 9 }, (_, index) => `q2-chapter-${index + 1}`),
+      'q2-final',
     ]);
-    expect(next.journey.ngos).toEqual(
-      DICTATION_GAME_NGOS.map((ngo) => ngo.id),
-    );
-    expect(next.journey.ngos).toHaveLength(81);
+    expect(next.journey.ngos).toEqual([
+      ...DICTATION_GAME_NGOS.map((ngo) => ngo.id),
+      ...Array.from({ length: 81 }, (_, index) => `q2-ngo-${index + 1}`),
+    ]);
     expect(next.updatedAt).toBe(99);
+  });
+
+  it('completes the summary page of every shipped volume', () => {
+    const next = unlockAllDictationGameProfile(
+      createDefaultDictationGameProfile(1),
+      99,
+    );
+
+    for (const volume of DICTATION_GAME_VOLUMES) {
+      expect(
+        dictationGameFinalStatus(next.journey.scriptures, volume).complete,
+      ).toBe(true);
+    }
   });
 
   it('keeps level, XP, streak, runs and totals untouched', () => {
@@ -87,15 +112,13 @@ describe('unlockAllDictationGameProfile', () => {
     );
     const next = unlockAllDictationGameProfile(checked.profile, 3);
 
-    expect(next.journey.tribulation).toBe(
-      DICTATION_GAME_JOURNEY_TRIBULATIONS,
-    );
+    expect(next.journey.tribulation).toBe(DICTATION_GAME_JOURNEY_TRIBULATIONS);
     expect(next.level).toBe(checked.profile.level);
     expect(next.xp).toBe(checked.profile.xp);
     expect(next.streak).toBe(checked.profile.streak);
     expect(next.totalSentences).toBe(1);
     expect(next.totalPerfect).toBe(1);
-    expect(next.journey.ngos).toHaveLength(81);
+    expect(next.journey.ngos).toHaveLength(162);
   });
 
   it('is idempotent and never mutates the input profile', () => {
@@ -131,8 +154,7 @@ describe('jumpDictationGameProfileToNextBoss', () => {
 
     for (const [from, to] of cases) {
       expect(
-        jumpDictationGameProfileToNextBoss(profileAt(from)).journey
-          .tribulation,
+        jumpDictationGameProfileToNextBoss(profileAt(from)).journey.tribulation,
       ).toBe(to);
     }
   });
@@ -180,5 +202,156 @@ describe('jumpDictationGameProfileToNextBoss', () => {
 
     const jumped = jumpDictationGameProfileToNextBoss(profileAt(12), 99);
     expect(jumpDictationGameProfileToNextBoss(jumped, 100)).toBe(jumped);
+  });
+});
+
+/** `RIFFECHO_QUYEN` without the command queue: the run after the current one. */
+function toNextVolume(profile: DictationGameProfile, now: number) {
+  return advanceDictationGameProfileToRun(
+    profile,
+    profile.journey.runs + 1,
+    now,
+  );
+}
+
+describe('advancing to the next volume (RIFFECHO_QUYEN)', () => {
+  it('starts the next volume at tribulation 0 without reaching 81', () => {
+    for (const tribulation of [0, 12, 80, 81]) {
+      const next = toNextVolume(
+        firstRunAt(tribulation),
+        99,
+      );
+
+      expect(next.journey.tribulation).toBe(0);
+      expect(next.journey.runs).toBe(1);
+      expect(dictationGameVolumeForProfile(next)).toBe(DICTATION_GAME_VOLUME_2);
+      expect(next.updatedAt).toBe(99);
+    }
+  });
+
+  it('keeps level, XP, streak, totals and every opened id', () => {
+    const profile = profileAt(12);
+    const next = toNextVolume(profile, 99);
+
+    expect(next.level).toBe(profile.level);
+    expect(next.xp).toBe(profile.xp);
+    expect(next.streak).toBe(profile.streak);
+    expect(next.bestStreak).toBe(profile.bestStreak);
+    expect(next.totalSentences).toBe(profile.totalSentences);
+    expect(next.totalPerfect).toBe(profile.totalPerfect);
+    expect(next.journey.scriptures).toEqual(['chapter-1']);
+    expect(next.journey.ngos).toEqual(['ngo-1', 'ngo-2']);
+  });
+
+  it('still adds a run on the last volume, so the next run replays it', () => {
+    const onQuyen2 = profileAt(30); // runs: 2
+    const next = toNextVolume(onQuyen2, 99);
+
+    expect(next.journey.runs).toBe(3);
+    expect(next.journey.tribulation).toBe(0);
+    expect(dictationGameVolumeForProfile(next)).toBe(DICTATION_GAME_VOLUME_2);
+  });
+
+  it('lets the next counted check open the new volume from its start', () => {
+    const next = toNextVolume(firstRunAt(12), 99);
+    const checked = countDictationGameCheck(
+      next,
+      new Set(),
+      'video|segment',
+      { correct: 4, near: 0, missing: 0, wrong: 0, total: 4, extras: [] },
+      { now: 100 },
+    );
+
+    expect(checked.reward?.tribulation).toBe(1);
+    expect(checked.reward?.ngoId).toBe('q2-ngo-1');
+    expect(checked.profile.journey.ngos).toEqual([
+      'ngo-1',
+      'ngo-2',
+      'q2-ngo-1',
+    ]);
+  });
+
+  it('never mutates the input profile', () => {
+    const profile = profileAt(12);
+    toNextVolume(profile, 99);
+
+    expect(profile.journey.tribulation).toBe(12);
+    expect(profile.journey.runs).toBe(2);
+  });
+});
+
+describe('advanceDictationGameProfileToRun', () => {
+  it('moves a profile behind the target run to its start', () => {
+    const next = advanceDictationGameProfileToRun(profileAt(40), 3, 99);
+
+    expect(next.journey.runs).toBe(3);
+    expect(next.journey.tribulation).toBe(0);
+    expect(next.updatedAt).toBe(99);
+  });
+
+  it('leaves a profile already at or past the target untouched', () => {
+    const profile = profileAt(5); // runs: 2
+
+    expect(advanceDictationGameProfileToRun(profile, 2, 99)).toBe(profile);
+    expect(advanceDictationGameProfileToRun(profile, 1, 99)).toBe(profile);
+  });
+});
+
+describe('applyDictationGameCommand', () => {
+  it('runs RIFFECHO_PERFECT and RIFFECHO_BOSS through their patches', () => {
+    const profile = profileAt(12);
+
+    expect(
+      applyDictationGameCommand(profile, { action: 'unlock' }, 99).profile,
+    ).toEqual(unlockAllDictationGameProfile(profile, 99));
+    expect(
+      applyDictationGameCommand(profile, { action: 'boss' }, 99).profile,
+    ).toEqual(jumpDictationGameProfileToNextBoss(profile, 99));
+  });
+
+  it('pins the RIFFECHO_QUYEN target on first use so a replay never skips twice', () => {
+    const stale = profileAt(12); // runs: 2
+    const first = applyDictationGameCommand(
+      stale,
+      { action: 'volume', targetRuns: null },
+      99,
+    );
+
+    expect(first.command).toEqual({ action: 'volume', targetRuns: 3 });
+    expect(first.profile.journey).toMatchObject({ runs: 3, tribulation: 0 });
+
+    // Re-applied over the already advanced profile: unchanged.
+    const again = applyDictationGameCommand(first.profile, first.command, 100);
+    expect(again.profile).toBe(first.profile);
+
+    // Re-applied over a late read of the pre-command profile: same journey.
+    const late = applyDictationGameCommand(stale, first.command, 100);
+    expect(late.profile.journey).toEqual(first.profile.journey);
+
+    // Re-applied after a check in the new run: progress is kept.
+    const played = {
+      ...first.profile,
+      journey: { ...first.profile.journey, tribulation: 1 },
+    };
+    expect(applyDictationGameCommand(played, first.command, 100).profile).toBe(
+      played,
+    );
+  });
+
+  it('resolves two RIFFECHO_QUYEN commands to two different runs', () => {
+    const start = profileAt(12); // runs: 2
+    const first = applyDictationGameCommand(
+      start,
+      { action: 'volume', targetRuns: null },
+      99,
+    );
+    const second = applyDictationGameCommand(
+      first.profile,
+      { action: 'volume', targetRuns: null },
+      100,
+    );
+
+    expect(second.profile.journey.runs).toBe(4);
+    expect(second.command).toEqual({ action: 'volume', targetRuns: 4 });
   });
 });

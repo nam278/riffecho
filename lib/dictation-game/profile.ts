@@ -19,28 +19,38 @@
  *   keeps the maximum.
  *
  * Journey: one check advances one tribulation (0–81); every ninth is the
- * chapter boss; at 81 the journey stops until prestige. Opening the ngộ line
- * and the scripture page is the content slice's job; this engine keeps the
- * `scriptures`/`ngos` collections intact across checks and prestige.
+ * chapter boss; at 81 the journey stops until prestige. Each run plays the
+ * volume `min(runs + 1, count)`; a run past the last volume replays it and
+ * opens only that volume's ngộ/page ids not stored yet (#142), so a fully
+ * collected volume opens nothing. Opening the ngộ line and the scripture
+ * page is the content slice's job; this engine keeps the `scriptures`/`ngos`
+ * collections intact across checks and prestige.
  */
 
 import type { DictationResult } from '../dictation';
 import {
-  DICTATION_GAME_DEFAULT_BATTLE_ADAPTER,
+  dictationGameBattleAdapterForVolume,
   type DictationGameBattleAdapter,
   type DictationGameBattleResolution,
 } from './battle';
+import {
+  DICTATION_GAME_JOURNEY_TRIBULATIONS,
+  chapterNumberForTribulation,
+} from './cadence';
 import type {
   DictationGameNgoId,
   DictationGameScriptureId,
 } from './data';
 import {
-  DICTATION_GAME_JOURNEY_TRIBULATIONS,
-  chapterNumberForTribulation,
-} from './journey';
+  DICTATION_GAME_MAX_LEVEL,
+  DICTATION_GAME_PROFILE_VERSION,
+} from './manifest';
+import {
+  dictationGameVolumeForProfile,
+  type DictationGameVolume,
+} from './volume';
 
-export const DICTATION_GAME_PROFILE_VERSION = 1;
-export const DICTATION_GAME_MAX_LEVEL = 99;
+export { DICTATION_GAME_MAX_LEVEL, DICTATION_GAME_PROFILE_VERSION };
 
 /** Perfect sentence bonus on top of the sentence XP. */
 export const DICTATION_GAME_PERFECT_XP = 50;
@@ -62,9 +72,12 @@ export type DictationGameJourney = {
   tribulation: number;
   /** Completed runs; prestige increments it. */
   runs: number;
-  /** Opened scripture page ids (`chapter-1`…`chapter-9`, `final`). */
+  /**
+   * Opened scripture page ids of every volume (`chapter-1`…`chapter-9`,
+   * `final`; `q2-chapter-1`…, `q2-final`), kept across runs.
+   */
   scriptures: string[];
-  /** Opened ngộ line ids (`ngo-1`…`ngo-81`), kept across runs. */
+  /** Opened ngộ line ids (`ngo-1`…`ngo-81`, `q2-ngo-1`…), kept across runs. */
   ngos: string[];
 };
 
@@ -132,8 +145,13 @@ export type DictationGameCheck = {
 export type DictationGameCheckOptions = {
   /** Injected clock; defaults to `Date.now()` for callers in the panel. */
   now?: number;
-  /** Defaults to the Tây Du Ký adapter. */
+  /** Defaults to the Tây Du Ký adapter on the run's volume. */
   battleAdapter?: DictationGameBattleAdapter;
+  /**
+   * The volume list the run's volume is picked from; defaults to the shipped
+   * `DICTATION_GAME_VOLUMES`. Tests inject a longer list.
+   */
+  volumes?: readonly DictationGameVolume[];
 };
 
 export type DictationGameXpChange = {
@@ -284,7 +302,11 @@ export function applyDictationGameCheck(
   options: DictationGameCheckOptions = {},
 ): DictationGameCheck {
   const now = options.now ?? Date.now();
-  const adapter = options.battleAdapter ?? DICTATION_GAME_DEFAULT_BATTLE_ADAPTER;
+  // The run's volume supplies the boss and the reward ids; `runs` alone picks
+  // it, so no stored field tracks the volume.
+  const volume = dictationGameVolumeForProfile(profile, options.volumes);
+  const adapter =
+    options.battleAdapter ?? dictationGameBattleAdapterForVolume(volume);
 
   const perfect = isPerfectDictationResult(result);
   const accuracy = dictationGameAccuracy(result);
@@ -324,29 +346,33 @@ export function applyDictationGameCheck(
   const bestStreak = Math.max(profile.bestStreak, streak);
   const xpChange = applyDictationGameXp(profile.level, profile.xp, xpDelta);
 
-  // Reward unlocks: every counted check opens its ngộ line; a fallen chapter
-  // boss opens that chapter page; check 81 always opens the final page. Ids
-  // already stored stay untouched, so prestige/replay never re-opens a page
-  // and insertion order is preserved.
+  // Reward unlocks, all from the run's volume: every counted check opens its
+  // ngộ line; a fallen chapter boss opens that chapter page; check 81 always
+  // opens the final page. Only ids not stored yet open, on any run: a replay
+  // (prestige or a run past the last volume) collects what the player is
+  // still missing and never re-opens a held page; insertion order is kept.
   const chapterNumber = chapterNumberForTribulation(tribulation);
-  const ngoId: DictationGameNgoId = `ngo-${tribulation}`;
-  const ngoAlreadyOpen = profile.journey.ngos.includes(ngoId);
-  const ngos = ngoAlreadyOpen
-    ? profile.journey.ngos
-    : [...profile.journey.ngos, ngoId];
+  const ngoId: DictationGameNgoId | null =
+    volume.ngos[tribulation - 1]?.id ?? null;
+  const ngoNew = ngoId !== null && !profile.journey.ngos.includes(ngoId);
+  const ngos = ngoNew
+    ? [...profile.journey.ngos, ngoId]
+    : profile.journey.ngos;
   const bossDefeated = battle?.foe.kind === 'boss' && battle.defeated;
 
   let scriptures = profile.journey.scriptures;
   let scriptureId: DictationGameScriptureId | null = null;
   if (bossDefeated) {
-    const chapterId: DictationGameScriptureId = `chapter-${chapterNumber}`;
-    if (!scriptures.includes(chapterId)) {
+    const chapterId = volume.scriptures.find(
+      (scripture) => scripture.chapter === chapterNumber,
+    )?.id;
+    if (chapterId !== undefined && !scriptures.includes(chapterId)) {
       scriptures = [...scriptures, chapterId];
       scriptureId = chapterId;
     }
   }
   if (tribulation >= DICTATION_GAME_JOURNEY_TRIBULATIONS) {
-    const finalId = 'final';
+    const finalId = volume.final.id;
     if (!scriptures.includes(finalId)) {
       scriptures = [...scriptures, finalId];
       scriptureId = finalId;
@@ -383,7 +409,7 @@ export function applyDictationGameCheck(
       chapter: chapterNumberForTribulation(tribulation),
       battle,
       bossDefeated,
-      ngoId: ngoAlreadyOpen ? null : ngoId,
+      ngoId: ngoNew ? ngoId : null,
       scriptureId,
     },
   };

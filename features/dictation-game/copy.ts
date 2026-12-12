@@ -7,14 +7,18 @@
  */
 
 import {
-  DICTATION_GAME_CHAPTERS,
+  DICTATION_GAME_CHAPTER_COUNT,
   DICTATION_GAME_JOURNEY_TRIBULATIONS,
   DICTATION_GAME_TRIBULATIONS_PER_CHAPTER,
-  dictationGameNgoForTribulation,
+  DICTATION_GAME_VOLUMES,
+  dictationGameNgoById,
+  dictationGameFinalStatus,
+  dictationGameVolumeByNumber,
   type DictationGameFinalStatus,
   type DictationGameFoe,
   type DictationGameReward,
   type DictationGameScripturePage,
+  type DictationGameVolume,
 } from '@/lib/dictation-game';
 
 import type { DictationGamePrestigeView } from './journey';
@@ -26,11 +30,14 @@ export const DICTATION_GAME_SETTINGS_HINT =
 /** Tàng Kinh Các reading page (v1.32, issue #123). */
 export const DICTATION_GAME_LIBRARY_TITLE = 'Tàng Kinh Các';
 export const DICTATION_GAME_LIBRARY_DESCRIPTION =
-  '9 trang chân kinh và 81 dòng ngộ đã mở. Chỉ đọc trên máy, mở được cả khi game tắt.';
+  'Trang chân kinh và dòng ngộ đã mở, chia theo từng quyển. Chỉ đọc trên máy, mở được cả khi game tắt.';
 export const DICTATION_GAME_LIBRARY_PAGES_TAB = 'Trang kinh';
 export const DICTATION_GAME_LIBRARY_NGOS_TAB = 'Ngộ';
 export const DICTATION_GAME_LIBRARY_EMPTY =
   'Chưa có trang kinh nào. Hạ boss đầu tiên để mở.';
+/** An unlocked quyển that is not the one in progress and holds no page yet. */
+export const DICTATION_GAME_LIBRARY_EMPTY_VOLUME =
+  'Quyển này chưa mở trang kinh nào.';
 export const DICTATION_GAME_LIBRARY_BACK_TO_PRACTICE = 'Quay lại luyện';
 export const DICTATION_GAME_LIBRARY_UNREAD_NGO = 'Chưa ngộ';
 export const DICTATION_GAME_LIBRARY_PREVIOUS = 'Trang trước';
@@ -41,8 +48,10 @@ export const DICTATION_GAME_LIBRARY_UNAVAILABLE =
   'Chưa đọc được hồ sơ game trên máy. Thử lại.';
 export const DICTATION_GAME_LIBRARY_RETRY = 'Thử lại';
 export const DICTATION_GAME_LIBRARY_SETTINGS_HINT =
-  'Đọc 9 trang kinh và 81 dòng ngộ đã mở, kể cả khi game tắt.';
+  'Đọc trang kinh và dòng ngộ đã mở của từng quyển, kể cả khi game tắt.';
 export const DICTATION_GAME_LIBRARY_CURRENT_CHAPTER = 'Đang ở chặng này';
+/** Accessible name of the quyển selector in both Tàng Kinh Các tabs. */
+export const DICTATION_GAME_LIBRARY_VOLUME_SELECTOR_LABEL = 'Chọn quyển';
 
 /** Local PNG share card (v1.32, issue #125). */
 export const DICTATION_GAME_SHARE_ACTION = 'Chia sẻ';
@@ -67,12 +76,41 @@ export const DICTATION_GAME_STAMP = {
 export type DictationGameStamp =
   (typeof DICTATION_GAME_STAMP)[keyof typeof DICTATION_GAME_STAMP];
 
-/** Chapter story banner: "Chặng 2 · Ngũ Hành Sơn". */
-export function dictationGameChapterBannerLine(
+/** Short quyển name: "Quyển 2". The full data name lives on the volume. */
+export function dictationGameVolumeLabel(volumeNumber: number): string {
+  return `Quyển ${volumeNumber}`;
+}
+
+/**
+ * Small label above the chapter name on the HUD and the chapter banner:
+ * "Quyển 2 · Chặng 1". The name sits on its own line so a long name never
+ * crowds the quyển out of a 320px panel.
+ */
+export function dictationGameChapterHeading(
+  volumeNumber: number,
+  chapterNumber: number,
+): string {
+  return `${dictationGameVolumeLabel(volumeNumber)} · Chặng ${chapterNumber}`;
+}
+
+/**
+ * The full line for assistive tech and tooltips:
+ * "Quyển 2 · Chặng 1 · Bình Đỉnh Sơn".
+ */
+export function dictationGameChapterLine(
+  volumeNumber: number,
   chapterNumber: number,
   chapterName: string,
 ): string {
-  return `Chặng ${chapterNumber} · ${chapterName}`;
+  return `${dictationGameChapterHeading(volumeNumber, chapterNumber)} · ${chapterName}`;
+}
+
+/** Small label above a boss intro: "Boss · Quyển 2 · Chặng 1". */
+export function dictationGameBossBannerLabel(
+  volumeNumber: number,
+  chapterNumber: number,
+): string {
+  return `Boss · ${dictationGameChapterHeading(volumeNumber, chapterNumber)}`;
 }
 
 /** Save-state note under a scripture page (#122); the write is best-effort. */
@@ -97,41 +135,116 @@ export const DICTATION_GAME_SCRIPTURE_CLOSE_LABEL = 'Đóng';
 /** Label above the one-line moral that closes every scripture story. */
 export const DICTATION_GAME_SCRIPTURE_MORAL_LABEL = 'Tâm pháp';
 
-/** Chapter stamp for the scripture dialog: "Chặng 1 · Thạch Hầu Xuất Thế". */
+/**
+ * Stamp of the reward dialog and the reader, where both quyển can be on
+ * screen: "Quyển 2 · Chặng 1 · Bình Đỉnh Sơn" or "Quyển 2 · Tổng kết · 81 kiếp
+ * nạn". The share card keeps its own Quyển 1 stamp (`share.ts`).
+ */
 export function dictationGameScriptureStamp(
   page: DictationGameScripturePage,
 ): string {
+  const volume = dictationGameVolumeLabel(page.volume);
   return page.kind === 'final'
-    ? 'Tổng kết · 81 kiếp nạn'
-    : `Chặng ${page.chapter} · ${page.chapterName}`;
+    ? `${volume} · Tổng kết · ${DICTATION_GAME_JOURNEY_TRIBULATIONS} kiếp nạn`
+    : dictationGameChapterLine(page.volume, page.chapter, page.chapterName);
 }
 
-/** Reader progress: "Trang 1/9" for chapters, "Trang cuối" for the summary. */
+/**
+ * Reader progress inside the page's own quyển: "Trang 1/9" for chapters (nine
+ * per quyển), "Trang cuối" for the summary.
+ */
 export function dictationGameScriptureProgress(
   page: DictationGameScripturePage,
 ): string {
-  return page.kind === 'final' ? 'Trang cuối' : `Trang ${page.chapter}/9`;
+  return page.kind === 'final'
+    ? 'Trang cuối'
+    : `Trang ${page.chapter}/${DICTATION_GAME_CHAPTER_COUNT}`;
+}
+
+type DictationGameFinalPage = Extract<
+  DictationGameScripturePage,
+  { kind: 'final' }
+>;
+
+/**
+ * Completeness of a resolved final page against the stored pages, measured in
+ * the page's own quyển. Chapter pages have no status, so they return null.
+ */
+export function dictationGameFinalStatusForPage(
+  page: DictationGameFinalPage,
+  scriptures: readonly string[],
+): DictationGameFinalStatus;
+export function dictationGameFinalStatusForPage(
+  page: DictationGameScripturePage,
+  scriptures: readonly string[],
+): DictationGameFinalStatus | null;
+export function dictationGameFinalStatusForPage(
+  page: DictationGameScripturePage,
+  scriptures: readonly string[],
+): DictationGameFinalStatus | null {
+  return page.kind === 'final'
+    ? dictationGameFinalStatus(
+        scriptures,
+        dictationGameVolumeByNumber(page.volume),
+      )
+    : null;
+}
+
+/**
+ * Chapter-page counter above the final page's status line, naming the quyển
+ * it counts: "Tàng Kinh Các · Quyển 2 · 3/9 trang chặng".
+ */
+export function dictationGameFinalProgressLabel(
+  status: DictationGameFinalStatus,
+): string {
+  return `Tàng Kinh Các · ${dictationGameVolumeLabel(status.volume)} · ${status.openedChapters}/${DICTATION_GAME_CHAPTER_COUNT} trang chặng`;
 }
 
 /**
  * Final page state at 81: fully collected, or the exact chapters still
- * missing. Uses chapter names so the learner knows which boss to beat.
+ * missing. Uses chapter names so the learner knows which boss to beat; the
+ * names come from the status's own volume (`status.volume`), looked up in
+ * `volumes` (the shipped list; tests inject a longer one).
  */
 export function dictationGameFinalStatusLine(
   status: DictationGameFinalStatus,
+  volumes: readonly DictationGameVolume[] = DICTATION_GAME_VOLUMES,
+): string {
+  return finalStatusLine(status, volumes, 'Còn thiếu');
+}
+
+/**
+ * Thỉnh Kinh card version: its totals span every quyển but the missing pages
+ * belong to the quyển just ended, so the line names it: "Quyển 2 còn thiếu …".
+ */
+export function dictationGamePrestigeMissingLine(
+  status: DictationGameFinalStatus,
+  volumes: readonly DictationGameVolume[] = DICTATION_GAME_VOLUMES,
+): string {
+  return finalStatusLine(
+    status,
+    volumes,
+    `${dictationGameVolumeLabel(status.volume)} còn thiếu`,
+  );
+}
+
+function finalStatusLine(
+  status: DictationGameFinalStatus,
+  volumes: readonly DictationGameVolume[],
+  missingPrefix: string,
 ): string {
   if (status.complete) {
     return 'Đủ 9/9 trang chặng — bản đầy đủ.';
   }
+  const chapters =
+    volumes.find((volume) => volume.number === status.volume)?.chapters ?? [];
   const labels = status.missingChapters.map((chapterNumber) => {
-    const chapter = DICTATION_GAME_CHAPTERS.find(
-      (entry) => entry.number === chapterNumber,
-    );
+    const chapter = chapters.find((entry) => entry.number === chapterNumber);
     return chapter === undefined
       ? `chặng ${chapterNumber}`
       : `chặng ${chapterNumber} (${chapter.name})`;
   });
-  return `Còn thiếu ${status.missingChapters.length} trang: ${labels.join(', ')}.`;
+  return `${missingPrefix} ${status.missingChapters.length} trang: ${labels.join(', ')}.`;
 }
 
 /** Short foe kind for the HUD line. */
@@ -182,8 +295,8 @@ export function dictationGameNgoLine(
   if (reward === null || reward.ngoId === null) {
     return null;
   }
-  const ngo = dictationGameNgoForTribulation(reward.tribulation);
-  if (ngo === null || ngo.id !== reward.ngoId) {
+  const ngo = dictationGameNgoById(reward.ngoId);
+  if (ngo === null) {
     return null;
   }
   return `Ngộ: ${ngo.text}`;
@@ -206,7 +319,7 @@ export function dictationGameJourneyPlayerLine(
   tribulation: number,
 ): string {
   const safeChapter = Math.min(
-    DICTATION_GAME_CHAPTERS.length,
+    DICTATION_GAME_CHAPTER_COUNT,
     Math.max(1, Math.trunc(chapter)),
   );
   const safeTribulation = Math.min(
@@ -227,9 +340,36 @@ export function dictationGameJourneyCurrentLabel(
   return `Đang ở chặng này · ${completed}/${DICTATION_GAME_TRIBULATIONS_PER_CHAPTER} kiếp nạn`;
 }
 
-/** "Ngộ #12" for one line in the journey log. */
-export function dictationGameJourneyNgoLabel(tribulation: number): string {
-  return `Ngộ #${tribulation}`;
+/** Journey stat label: "Ngộ Q2", the ngộ held in the quyển being played. */
+export function dictationGameJourneyNgoStatLabel(volumeNumber: number): string {
+  return `Ngộ Q${volumeNumber}`;
+}
+
+/**
+ * "Ngộ #12" for one line in the journey log; with a volume the log can mix
+ * quyển, so it reads "Quyển 2 · Ngộ #12".
+ */
+export function dictationGameJourneyNgoLabel(
+  tribulation: number,
+  volumeNumber?: number,
+): string {
+  const label = `Ngộ #${tribulation}`;
+  return volumeNumber === undefined
+    ? label
+    : `${dictationGameVolumeLabel(volumeNumber)} · ${label}`;
+}
+
+/** "Ván 3 · Quyển 2" for the run in progress. */
+export function dictationGameRunLabel(
+  run: number,
+  volumeNumber: number,
+): string {
+  return `Ván ${run} · ${dictationGameVolumeLabel(volumeNumber)}`;
+}
+
+/** Accessible name of the chapter map: "Bản đồ 9 chặng · Quyển 2". */
+export function dictationGameJourneyMapLabel(volumeNumber: number): string {
+  return `${DICTATION_GAME_JOURNEY_MAP_LABEL} · ${dictationGameVolumeLabel(volumeNumber)}`;
 }
 
 /** "Đi cùng từ đầu" for chapter 0, otherwise "Gia nhập sau chặng N". */
@@ -242,14 +382,31 @@ export function dictationGameCompanionJoinLabel(
 }
 
 export const DICTATION_GAME_JOURNEY_DESCRIPTION =
-  'Bản đồ 9 chặng, boss từng chặng và đồng hành. Trạng thái đọc từ hồ sơ game trên máy.';
-export const DICTATION_GAME_JOURNEY_PLAYER_LABEL = 'Người lấy kinh';
+  'Bản đồ 9 chặng, boss và đồng hành của quyển đang chơi. Trạng thái đọc từ hồ sơ game trên máy.';
+export const DICTATION_GAME_JOURNEY_PLAYER_LABEL = 'Đại đồ đệ';
 export const DICTATION_GAME_JOURNEY_PLAYER_COMPLETE = `Đã tới Linh Sơn · ${DICTATION_GAME_JOURNEY_TRIBULATIONS}/${DICTATION_GAME_JOURNEY_TRIBULATIONS} kiếp nạn`;
 export const DICTATION_GAME_JOURNEY_MAP_LABEL = 'Bản đồ 9 chặng';
 export const DICTATION_GAME_JOURNEY_STATS_LABEL = 'Hồ sơ giữ qua các ván';
 export const DICTATION_GAME_JOURNEY_COMPANIONS_LABEL = 'Đồng hành';
 export const DICTATION_GAME_JOURNEY_COMPANIONS_HINT =
   'Companion gia nhập sau mốc chặng, chỉ là nhịp truyện và không đổi cách chấm.';
+export const DICTATION_GAME_JOURNEY_COMPANIONS_CARRIED_HINT =
+  'Các đồng hành đã đi cùng từ quyển trước, nên có mặt ngay từ đầu quyển này. Chỉ là nhịp truyện, không đổi cách chấm.';
+
+/**
+ * A quyển that recruits companions along the way says so; one whose whole
+ * roster is there from the start (every `joinsAfterChapter` is 0) says they
+ * carried over from the previous quyển.
+ */
+export function dictationGameCompanionsHint(
+  volume: DictationGameVolume,
+): string {
+  return volume.companions.every(
+    (companion) => companion.joinsAfterChapter === 0,
+  )
+    ? DICTATION_GAME_JOURNEY_COMPANIONS_CARRIED_HINT
+    : DICTATION_GAME_JOURNEY_COMPANIONS_HINT;
+}
 export const DICTATION_GAME_JOURNEY_COMPANION_JOINED = 'Đã gia nhập';
 export const DICTATION_GAME_JOURNEY_PAGE_HELD = 'Đã có trang kinh';
 export const DICTATION_GAME_JOURNEY_LIBRARY_OPEN = 'Mở Tàng Kinh Các';
@@ -262,16 +419,42 @@ export const DICTATION_GAME_PRESTIGE_DESCRIPTION =
   'Bắt đầu ván mới: giữ cấp, XP, chuỗi, trang kinh và dòng ngộ; hành trình và kiếp nạn đếm lại từ đầu.';
 export const DICTATION_GAME_PRESTIGE_ACTION = 'Bắt đầu hành trình mới';
 
-/** "Ván 2 xong · Cấp 12 · 2/9 trang · 3/81 ngộ". */
+/** Eyebrow of the Thỉnh Kinh card: "Thỉnh Kinh · Quyển 1". */
+export function dictationGamePrestigeEyebrow(
+  view: DictationGamePrestigeView,
+): string {
+  return `${DICTATION_GAME_PRESTIGE_TITLE} · ${dictationGameVolumeLabel(view.volumeNumber)}`;
+}
+
+/**
+ * What the next run plays. A new quyển is announced by name; on the last
+ * quyển the run replays it (still opening whatever the player does not hold)
+ * and says the next quyển is being written.
+ */
+export function dictationGamePrestigeNextLine(
+  view: DictationGamePrestigeView,
+): string {
+  if (view.opensNewVolume) {
+    return `Ván ${view.nextRun} mở ${view.nextVolumeName} — chặng, boss và dòng ngộ mới.`;
+  }
+  return `Ván ${view.nextRun} chơi lại ${dictationGameVolumeLabel(view.nextVolumeNumber)}; trang hay ngộ còn thiếu vẫn mở tiếp. Bần tăng đang chép quyển sau.`;
+}
+
+/**
+ * "Ván 3 xong · Cấp 12 · 3/18 trang · 4/162 ngộ". Pages and ngộ count every
+ * quyển, so a second Thỉnh Kinh does not look like a reset collection.
+ */
 export function dictationGamePrestigeSummaryLine(
   view: DictationGamePrestigeView,
 ): string {
-  return `Ván ${view.runs} xong · Cấp ${view.level} · ${view.pagesOpened}/${view.totalPages} trang · ${view.ngosOpened}/${view.totalNgos} ngộ`;
+  return `Ván ${view.completedRun} xong · Cấp ${view.level} · ${view.pagesOpened}/${view.totalPages} trang · ${view.ngosOpened}/${view.totalNgos} ngộ`;
 }
 
-/** Toast after the new run starts; `nextRun` is the run just begun. */
-export function dictationGamePrestigeStartedLine(nextRun: number): string {
-  return `Bắt đầu hành trình mới · ván ${nextRun}`;
+/** Toast after the new run starts: "… · ván 2 · Quyển 2". */
+export function dictationGamePrestigeStartedLine(
+  view: Pick<DictationGamePrestigeView, 'nextRun' | 'nextVolumeNumber'>,
+): string {
+  return `Bắt đầu hành trình mới · ván ${view.nextRun} · ${dictationGameVolumeLabel(view.nextVolumeNumber)}`;
 }
 
 /** Xoá hành trình confirmation (v1.32, issue #124). */

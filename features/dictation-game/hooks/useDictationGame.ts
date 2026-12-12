@@ -28,14 +28,14 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DictationCheckedEvent } from '@/features/dictation/hooks/useDictation';
 import type { DictationBypassAction } from '@/lib/dictation';
 import {
+  applyDictationGameCommand,
   countDictationGameCheck,
-  createDefaultDictationGameProfile,
   dictationGameCheckKey,
-  jumpDictationGameProfileToNextBoss,
+  dictationGameSessionBase,
   prestigeDictationGameSession,
   resetDictationGameSession,
-  unlockAllDictationGameProfile,
   type DictationGameCheckedResult,
+  type DictationGameCommand,
   type DictationGameProfile,
   type DictationGameReward,
   type DictationGameScriptureId,
@@ -79,14 +79,36 @@ export type DictationGameController = {
   /**
    * Pass to `useDictation({ onChecked })`; stable across renders. The hidden
    * `RIFFECHO` phrase checks one sentence, `RIFFECHO_PERFECT` opens the whole
-   * journey, and `RIFFECHO_BOSS` jumps to just before the next boss — all
-   * through this listener, even while the game is off, without exposing a
-   * code field in Settings.
+   * collection, `RIFFECHO_BOSS` jumps to just before the next boss and
+   * `RIFFECHO_QUYEN` starts the next volume — the three commands through this
+   * listener even while the game is off, without exposing a code field in
+   * Settings.
    */
   onChecked: (event: DictationCheckedEvent) => void;
 };
 
 type DictationGameAction = Exclude<DictationBypassAction, 'sentence'>;
+
+/**
+ * A hidden command in flight. The box is shared by the pending buffer and the
+ * load re-apply slot: applying it pins the `RIFFECHO_QUYEN` target in place,
+ * so the re-apply after the first read can never skip a second volume.
+ */
+type CommandEntry = { command: DictationGameCommand };
+
+function dictationGameCommandFor(
+  action: DictationGameAction,
+): DictationGameCommand {
+  return action === 'volume'
+    ? { action, targetRuns: null }
+    : { action };
+}
+
+function isDictationGameAction(
+  bypass: DictationBypassAction | null,
+): bypass is DictationGameAction {
+  return bypass === 'unlock' || bypass === 'boss' || bypass === 'volume';
+}
 
 type PendingEvent =
   | {
@@ -96,7 +118,7 @@ type PendingEvent =
     }
   | {
       kind: 'action';
-      action: DictationGameAction;
+      entry: CommandEntry;
     };
 
 export function useDictationGame({
@@ -124,7 +146,7 @@ export function useDictationGame({
    * re-applies it after the first storage read, so an in-flight read can never
    * overwrite a command that landed while the game was off or still loading.
    */
-  const pendingLoadActionRef = useRef<DictationGameAction | null>(null);
+  const pendingLoadActionRef = useRef<CommandEntry | null>(null);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -167,15 +189,15 @@ export function useDictationGame({
    * queued commands before its single write.
    */
   const applyActionToLive = useCallback(
-    (action: DictationGameAction): boolean => {
+    (entry: CommandEntry): boolean => {
       const current = profileRef.current;
       if (current === null) {
         return false;
       }
-      const next =
-        action === 'unlock'
-          ? unlockAllDictationGameProfile(current)
-          : jumpDictationGameProfileToNextBoss(current);
+      const outcome = applyDictationGameCommand(current, entry.command);
+      // Pin the resolved command (the RIFFECHO_QUYEN target) for any replay.
+      entry.command = outcome.command;
+      const next = outcome.profile;
       if (next === current) {
         return false;
       }
@@ -193,8 +215,8 @@ export function useDictationGame({
 
   /** Apply a command from the loaded hook and persist the whole profile. */
   const applyLiveAction = useCallback(
-    (action: DictationGameAction): void => {
-      if (!applyActionToLive(action)) {
+    (entry: CommandEntry): void => {
+      if (!applyActionToLive(entry)) {
         return;
       }
       const next = profileRef.current;
@@ -213,7 +235,7 @@ export function useDictationGame({
    * that live profile instead of clobbering the checks it may have applied.
    */
   const applyStoredAction = useCallback(
-    async (action: DictationGameAction): Promise<void> => {
+    async (entry: CommandEntry): Promise<void> => {
       if (profileRef.current === null) {
         let stored: DictationGameProfile | null;
         try {
@@ -221,11 +243,12 @@ export function useDictationGame({
         } catch {
           return;
         }
-        if (profileRef.current === null) {
-          profileRef.current = stored ?? createDefaultDictationGameProfile();
-        }
+        profileRef.current = dictationGameSessionBase(
+          profileRef.current,
+          stored,
+        );
       }
-      if (!applyActionToLive(action)) {
+      if (!applyActionToLive(entry)) {
         return;
       }
       const next = profileRef.current;
@@ -284,7 +307,11 @@ export function useDictationGame({
       try {
         const stored = await getRiffStorage().getDictationGame();
         loadedRef.current = true;
-        const base = stored ?? createDefaultDictationGameProfile();
+        // A hidden command applied while the game was off may have read,
+        // advanced and written the profile while this read was in flight;
+        // keep that live profile so the late read cannot undo it (and the
+        // buffered commands below build on it).
+        const base = dictationGameSessionBase(profileRef.current, stored);
         profileRef.current = base;
         if (mountedRef.current) {
           setProfile(base);
@@ -303,15 +330,19 @@ export function useDictationGame({
             ) {
               appliedCount += 1;
             }
-          } else if (applyActionToLive(event.action)) {
+          } else if (applyActionToLive(event.entry)) {
             actionChanged = true;
           }
         }
 
         // A command may have landed while this read was in flight (or while
         // the game was off); re-apply the last one so the late base read
-        // cannot restore the pre-command journey. Both transforms are
-        // idempotent.
+        // cannot restore the pre-command journey. PERFECT and QUYEN (through
+        // its pinned target run) set absolute state, so re-applying them is
+        // harmless. RIFFECHO_BOSS is
+        // only idempotent while the profile still sits on its boundary: if the
+        // checks replayed above moved it past that boundary, this re-apply
+        // jumps to the next one. A pre-existing edge, kept as is.
         const requestedAction = pendingLoadActionRef.current;
         if (requestedAction !== null && applyActionToLive(requestedAction)) {
           actionChanged = true;
@@ -336,19 +367,22 @@ export function useDictationGame({
       // Global commands. They are command-only: the dictation sentence is
       // already checked as perfect, but these codes do not add XP/ngộ for that
       // sentence. The game profile gets only the command patch.
-      if (bypass === 'unlock' || bypass === 'boss') {
-        pendingLoadActionRef.current = bypass;
+      if (isDictationGameAction(bypass)) {
+        const entry: CommandEntry = {
+          command: dictationGameCommandFor(bypass),
+        };
+        pendingLoadActionRef.current = entry;
         if (!enabledRef.current) {
           // Tàng Kinh Các is readable while the game is off, so the command
           // still applies to the stored profile.
-          void applyStoredAction(bypass);
+          void applyStoredAction(entry);
           return;
         }
         if (!loadedRef.current || profileRef.current === null) {
-          pendingRef.current.push({ kind: 'action', action: bypass });
+          pendingRef.current.push({ kind: 'action', entry });
           return;
         }
-        applyLiveAction(bypass);
+        applyLiveAction(entry);
         return;
       }
 

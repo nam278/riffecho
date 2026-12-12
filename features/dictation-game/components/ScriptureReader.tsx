@@ -27,21 +27,21 @@ import {
   DrawerTitle,
 } from '@/components/ui/drawer';
 import { cn } from '@/lib/utils';
-import {
-  dictationGameFinalStatus,
-  type DictationGameScriptureId,
-} from '@/lib/dictation-game';
+import type { DictationGameScriptureId } from '@/lib/dictation-game';
 
 import {
   DICTATION_GAME_LIBRARY_CLOSE_LABEL,
   DICTATION_GAME_LIBRARY_NEXT,
   DICTATION_GAME_LIBRARY_PREVIOUS,
   DICTATION_GAME_SHARE_ACTION,
+  dictationGameFinalProgressLabel,
+  dictationGameFinalStatusForPage,
   dictationGameFinalStatusLine,
   dictationGameScriptureProgress,
   dictationGameScriptureStamp,
 } from '../copy';
 import { useDictationGameShare } from '../hooks/useDictationGameShare';
+import { dictationGameTargetOwnsArrowKeys } from '../keys';
 import {
   dictationGameLibraryReaderPosition,
   type DictationGameLibraryReaderPage,
@@ -72,8 +72,7 @@ export function ScriptureReader({
   const position = dictationGameLibraryReaderPosition(pages, page.id);
   const previousId = position?.previousId ?? null;
   const nextId = position?.nextId ?? null;
-  const finalStatus =
-    page.page.kind === 'final' ? dictationGameFinalStatus(scriptures) : null;
+  const finalStatus = dictationGameFinalStatusForPage(page.page, scriptures);
   const { busy: sharing, exportCard } = useDictationGameShare();
   const shareCard = dictationGameSharePageCard(page.page, scriptures);
 
@@ -85,18 +84,19 @@ export function ScriptureReader({
     }
   }, [page.id]);
 
-  // The reader is modal and has no text inputs, so arrow keys can be global
-  // for its lifetime. A disabled prev/next button may drop focus, so a popup
-  // keydown handler alone would miss the next press.
+  // The reader is modal, so arrow keys can be global for its lifetime. A
+  // disabled prev/next button may drop focus, so a popup keydown handler alone
+  // would miss the next press. The listener runs in the capture phase because
+  // Base UI's Dialog and Drawer popups stop arrow keys from bubbling to the
+  // document. A capture listener sees the key before the focused control, so
+  // it must step aside when the target owns the arrow keys itself: text
+  // fields (caret), selects, and tabs, sliders and spin buttons.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (
-        event.defaultPrevented ||
-        event.repeat ||
-        event.metaKey ||
-        event.ctrlKey ||
-        event.altKey
-      ) {
+      if (event.repeat || event.metaKey || event.ctrlKey || event.altKey) {
+        return;
+      }
+      if (dictationGameTargetOwnsArrowKeys(event.target)) {
         return;
       }
       if (event.key === 'ArrowLeft' && previousId !== null) {
@@ -107,9 +107,9 @@ export function ScriptureReader({
         onNavigate(nextId);
       }
     };
-    document.addEventListener('keydown', onKeyDown);
+    document.addEventListener('keydown', onKeyDown, true);
     return () => {
-      document.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('keydown', onKeyDown, true);
     };
   }, [nextId, onNavigate, previousId]);
 
@@ -202,7 +202,7 @@ export function ScriptureReader({
         {finalStatus !== null ? (
           <div className="rounded-md border-2 border-foreground/30 bg-secondary/40 px-3 py-2">
             <p className="text-[9px] font-black tracking-widest text-muted-foreground uppercase">
-              Tàng Kinh Các · {finalStatus.openedChapters}/9 trang chặng
+              {dictationGameFinalProgressLabel(finalStatus)}
             </p>
             <p
               className={cn(

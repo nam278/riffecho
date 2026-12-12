@@ -24,13 +24,17 @@
  */
 
 import {
-  DICTATION_GAME_CHAPTERS,
-  type DictationGameNgoId,
-} from './data';
-import {
+  DICTATION_GAME_CHAPTER_COUNT,
   DICTATION_GAME_JOURNEY_TRIBULATIONS,
   chapterNumberForTribulation,
-} from './journey';
+} from './cadence';
+import type {
+  DictationGameChapter,
+  DictationGameChapterScriptureId,
+  DictationGameFinalScriptureId,
+  DictationGameNgoId,
+} from './data';
+import { dictationGameVolumeIdPrefix } from './manifest';
 
 export const DICTATION_GAME_NGO_MAX_LENGTH = 110;
 export const DICTATION_GAME_SCRIPTURE_TITLE_MAX_LENGTH = 60;
@@ -64,8 +68,6 @@ export type DictationGameNgo = {
   text: string;
 };
 
-export type DictationGameChapterScriptureId = `chapter-${number}`;
-
 export type DictationGameChapterScripture = {
   id: DictationGameChapterScriptureId;
   /** 1-based chapter number, matching the boss that drops it. */
@@ -78,7 +80,7 @@ export type DictationGameChapterScripture = {
 };
 
 export type DictationGameFinalScripture = {
-  id: 'final';
+  id: DictationGameFinalScriptureId;
   title: string;
   /** The story; paragraphs are separated by a blank line. */
   text: string;
@@ -86,17 +88,32 @@ export type DictationGameFinalScripture = {
   moral: string;
 };
 
+/** A resolved page; `volume` is the number of the volume that holds it. */
 export type DictationGameScripturePage =
-  | ({ kind: 'chapter'; chapterName: string } & DictationGameChapterScripture)
-  | ({ kind: 'final' } & DictationGameFinalScripture);
+  | ({
+      kind: 'chapter';
+      volume: number;
+      chapterName: string;
+    } & DictationGameChapterScripture)
+  | ({ kind: 'final'; volume: number } & DictationGameFinalScripture);
 
+/**
+ * One volume's reward content, as the validator reads it (a
+ * `DictationGameVolume` satisfies it). `number` picks the id prefix;
+ * `chapters` lets the validator check every page against its volume's journey
+ * data.
+ */
 export type DictationGameContent = {
+  number: number;
+  chapters: readonly DictationGameChapter[];
   ngos: readonly DictationGameNgo[];
   scriptures: readonly DictationGameChapterScripture[];
   final: DictationGameFinalScripture;
 };
 
 export type DictationGameFinalStatus = {
+  /** Number of the volume these chapters belong to. */
+  volume: number;
   /** True when all nine chapter pages are open. */
   complete: boolean;
   /** 0–9 chapter pages opened. */
@@ -108,8 +125,9 @@ export type DictationGameFinalStatus = {
 };
 
 /**
- * The 81 ngộ lines in unlock order. Chapter boundaries are exactly every nine
- * entries; `dictationGameNgoForTribulation` maps the id and chapter back.
+ * The 81 Quyển 1 ngộ lines in unlock order. Chapter boundaries are exactly
+ * every nine entries; `DICTATION_GAME_NGOS` derives each line's id,
+ * tribulation and chapter from its position.
  */
 const NGO_TEXTS = [
   // Chặng 1 — Thạch Hầu Xuất Thế · Ma mới công sở: thử việc, làm quen, nhóm chat công ty
@@ -223,7 +241,7 @@ export const DICTATION_GAME_CHAPTER_SCRIPTURES: readonly DictationGameChapterScr
       chapter: 1,
       title: 'Kinh Thử Việc',
       text: [
-        'Ngày đầu đi làm, bần tăng mặc sơ mi trắng ủi phẳng, đến sớm hơn giờ hẹn bốn mươi phút. Bác bảo vệ nhìn từ đầu đến chân rồi hỏi: “Đi phỏng vấn hả con? Chín giờ nhân sự mới lên.” Bần tăng gật đầu, ngồi chờ ở sảnh như chờ khám bệnh.',
+        'Kiếp này, bần tăng không tu trên núi mà tu ở công ty. Ngày đầu đi làm, bần tăng mặc sơ mi trắng ủi phẳng, đến sớm hơn giờ hẹn bốn mươi phút. Bác bảo vệ nhìn từ đầu đến chân rồi hỏi: “Đi phỏng vấn hả con? Chín giờ nhân sự mới lên.” Bần tăng gật đầu, ngồi chờ ở sảnh như chờ khám bệnh.',
         'Chín rưỡi, chị nhân sự dẫn bần tăng đi một vòng, giới thiệu với mười bảy người. Anh Bát ngồi gần cửa sổ, miệng đang nhai bánh mì, vẫy tay: “Chào em, có gì cứ hỏi anh.” Anh Tĩnh ngồi góc trong, đeo tai nghe, gật đầu đúng một cái rồi không ngẩng lên thêm lần nào.',
         'Mười giờ, bần tăng được thêm vào nhóm chat công ty. Chưa kịp gửi câu “Em chào cả nhà ạ” kèm sticker cúi chào, đã có ba tin nhắn riêng: “Em mới hả? Tiện in giúp chị bộ hồ sơ.” “Em ơi, đặt cơm trưa cho phòng mình nhé.” “Em biết sửa máy in không?” Bần tăng không biết sửa máy in. Đến chiều thì biết.',
         'Cuối ngày, sếp gọi vào phòng hỏi cảm nhận. Bần tăng thật thà: “Dạ mọi người dễ thương, việc cũng nhẹ ạ.” Sếp cười rất hiền: “Tốt quá. Vậy từ mai em nhận thêm phần của bạn vừa nghỉ nhé.” Lúc đó bần tăng mới hiểu vì sao trên bàn mình có sẵn một chậu cây đang héo.',
@@ -336,7 +354,7 @@ export const DICTATION_GAME_CHAPTER_SCRIPTURES: readonly DictationGameChapterScr
       text: [
         'Sáng sinh nhật ba mươi, bần tăng trở mình và nghe một tiếng “rắc” từ lưng. Không ngã, không khiêng vác gì, chỉ là trở mình. Bần tăng nằm im, cảm nhận rõ cơ thể đang gửi thông báo: “Chúc mừng bạn đã mở khóa cấp độ mới. Từ nay đau lưng không cần lý do.”',
         'Hồi nhỏ, bần tăng mong lớn thật nhanh để được tự do: tự đi chơi, tự thức khuya, tự ăn kem không ai cấm. Giờ lớn rồi, tự do thật: tự đóng tiền nhà, tự đóng tiền điện, tự đi khám răng, tự gọi thợ sửa máy giặt. Kem thì vẫn được ăn, nhưng ăn xong phải tự lo vụ đau họng.',
-        'Đêm đó, đúng hai giờ sáng, não tự mở cuộc họp tổng kết. Nội dung gồm: câu nói hớ năm lớp bảy, tin nhắn gửi nhầm năm ngoái, việc ngày mai chưa làm, và câu hỏi lớn “mình đang làm gì với đời mình”. Bần tăng cố ngủ, não bảo cuộc họp chưa kết thúc. Trong tấm gương tối, Lục Nhĩ Mi Hầu của riêng bần tăng cũng đang ngồi nghĩ y hệt, chỉ là nghĩ nhanh hơn.',
+        'Đêm đó, đúng hai giờ sáng, não tự mở cuộc họp tổng kết. Nội dung gồm: câu nói hớ năm lớp bảy, tin nhắn gửi nhầm năm ngoái, việc ngày mai chưa làm, và câu hỏi lớn “mình đang làm gì với đời mình”. Bần tăng cố ngủ, não bảo cuộc họp chưa kết thúc. Bần tăng chuyển sang đếm cừu, đếm tới con thứ ba trăm thì não hỏi: “Ủa, sao lại là cừu?”',
         'Sáng hôm sau, mẹ gọi chúc mừng sinh nhật. Bần tăng than đau lưng, mất ngủ, ba mươi tuổi mà chưa có gì trong tay. Mẹ cười: “Ba mươi mà tưởng già hả? Hồi mẹ ba mươi, con mới biết bò, nhà còn chưa có tủ lạnh.” Rồi mẹ dặn: uống nước ấm, ngủ sớm, bớt nghĩ. Ba lời khuyên ai cũng thuộc, nhưng nghe giọng mẹ nói thì tự nhiên thấy làm được.',
         'Tối đó bần tăng không lướt mạng. Bần tăng pha ly nước ấm, nhắn cho anh Bát và anh Tĩnh: “Cuối tuần đi ăn lẩu không?” Anh Bát trả lời sau ba giây: “+1 máy.” Anh Tĩnh, sau nửa tiếng, gửi đúng một chữ: “Đi.” Bần tăng tắt đèn, ngủ lúc mười một giờ, lần đầu tiên trong năm. Làm người lớn, hóa ra không phải là có hết mọi thứ, mà là biết thế nào là đủ để ngủ ngon.',
       ].join('\n\n'),
@@ -349,7 +367,7 @@ export const DICTATION_GAME_FINAL_SCRIPTURE: DictationGameFinalScripture = {
   id: 'final',
   title: 'Chân Kinh Tổng Kết',
   text: [
-    'Đi hết tám mươi mốt kiếp nạn, bần tăng cùng ba đồ đệ, à nhầm, hai đồng nghiệp và một chiếc xe máy, đến được Linh Sơn. Không có mây ngũ sắc, không có nhạc trời. Chỉ có một quầy tiếp nhận, một máy bốc số và tấm bảng “Vui lòng chờ đến lượt”. Bần tăng thấy quen lắm, y như đi làm giấy tờ ở phường.',
+    'Đi hết tám mươi mốt kiếp nạn, bần tăng cùng ba đồ đệ, à nhầm, một học trò ngày nào cũng ngồi nghe chép, hai đồng nghiệp và một chiếc xe máy, đến được Linh Sơn. Không có mây ngũ sắc, không có nhạc trời. Chỉ có một quầy tiếp nhận, một máy bốc số và tấm bảng “Vui lòng chờ đến lượt”. Bần tăng thấy quen lắm, y như đi làm giấy tờ ở phường.',
     'Tới lượt, bần tăng nhận một chồng kinh bọc vải vàng, dày như hồ sơ quyết toán cuối năm. Ra tới cổng, không nhịn được, bần tăng mở trang đầu. Trang trắng. Trang thứ hai cũng trắng. Lật hết cả chồng, không có lấy một chữ. Anh Bát hoảng hốt: “Chắc chắn có ai đó đang hại mình!” Anh Tĩnh thì bình tĩnh: “Giống file báo cáo của tụi mình lúc bốn giờ năm mươi chín.”',
     'Bần tăng định quay vào khiếu nại, nhưng đứng ở cổng một lúc thì chợt hiểu. Ngày đầu thử việc, bốn mươi bảy tờ kế hoạch thứ Hai, buổi xem mắt, nhóm chat hoa sen, file “final” lần thứ ba, mâm cỗ Tết, đám cưới toàn người lạ, chuyến đi chữa lành, tiếng “rắc” ở lưng. Kinh đã được viết hết rồi, chỉ là không viết trên giấy, mà viết trên từng kiếp nạn đã đi qua.',
     'Bần tăng gói chồng kinh trắng lại, mang về. Sáng thứ Hai, bần tăng vẫn đi làm, vẫn nhận tin “em rảnh không”, vẫn bị dì Ba nhắn hỏi có bồ chưa. Đời không khác đi chút nào. Chỉ có bần tăng khác: cười sớm hơn một chút, nổi nóng chậm hơn một chút, và biết rằng kiếp nạn thứ tám mươi hai sẽ tới, y như sáng thứ Hai sẽ tới.',
@@ -357,26 +375,6 @@ export const DICTATION_GAME_FINAL_SCRIPTURE: DictationGameFinalScripture = {
   moral:
     'Chân kinh không có chữ, vì chữ đã nằm hết trên đường đi. Đời thì vẫn vậy, chỉ là mình bớt quạu hơn.',
 };
-
-export const DICTATION_GAME_CONTENT: DictationGameContent = {
-  ngos: DICTATION_GAME_NGOS,
-  scriptures: DICTATION_GAME_CHAPTER_SCRIPTURES,
-  final: DICTATION_GAME_FINAL_SCRIPTURE,
-};
-
-/** The ngộ line for a completed tribulation, or null outside 1–81. */
-export function dictationGameNgoForTribulation(
-  tribulation: number,
-): DictationGameNgo | null {
-  if (
-    !Number.isInteger(tribulation) ||
-    tribulation < 1 ||
-    tribulation > DICTATION_GAME_JOURNEY_TRIBULATIONS
-  ) {
-    return null;
-  }
-  return DICTATION_GAME_NGOS[tribulation - 1] ?? null;
-}
 
 /** Split a page's story into its trimmed, non-empty paragraphs. */
 export function dictationGameScriptureParagraphs(text: string): string[] {
@@ -386,57 +384,19 @@ export function dictationGameScriptureParagraphs(text: string): string[] {
     .filter((paragraph) => paragraph.length > 0);
 }
 
-/** Resolve a stored scripture id into a renderable page. */
-export function dictationGameScripturePage(
-  id: string,
-): DictationGameScripturePage | null {
-  if (id === DICTATION_GAME_FINAL_SCRIPTURE.id) {
-    return { kind: 'final', ...DICTATION_GAME_FINAL_SCRIPTURE };
-  }
-  const scripture = DICTATION_GAME_CHAPTER_SCRIPTURES.find(
-    (entry) => entry.id === id,
-  );
-  if (scripture === undefined) {
-    return null;
-  }
-  const chapter = DICTATION_GAME_CHAPTERS.find(
-    (entry) => entry.number === scripture.chapter,
-  );
-  return chapter === undefined
-    ? null
-    : { kind: 'chapter', ...scripture, chapterName: chapter.name };
-}
-
 /**
- * Final-page completeness from the stored `journey.scriptures`: which chapter
- * pages are still missing. The `final` id itself does not count as a chapter.
- */
-export function dictationGameFinalStatus(
-  scriptures: readonly string[],
-): DictationGameFinalStatus {
-  const opened = new Set(scriptures);
-  const missing = DICTATION_GAME_CHAPTER_SCRIPTURES.filter(
-    (entry) => !opened.has(entry.id),
-  );
-
-  return {
-    complete: missing.length === 0,
-    openedChapters: DICTATION_GAME_CHAPTER_SCRIPTURES.length - missing.length,
-    missingChapters: missing.map((entry) => entry.chapter),
-    missingScriptureIds: missing.map((entry) => entry.id),
-  };
-}
-
-/**
- * Structural/content guard for the shipped pages. Pure so tests can pass a
- * broken copy and assert every rule. Returns an empty list when clean.
+ * Structural/content guard for one volume's pages
+ * (`validateDictationGameVolumes` runs it for every shipped volume). Pure so
+ * tests can pass a broken copy and assert every rule. Expected ids carry the
+ * volume prefix. Returns an empty list when clean.
  */
 export function validateDictationGameContent(
-  content: DictationGameContent = DICTATION_GAME_CONTENT,
+  content: DictationGameContent,
 ): string[] {
   const issues: string[] = [];
   const expectedNgoCount = DICTATION_GAME_JOURNEY_TRIBULATIONS;
-  const expectedChapterCount = DICTATION_GAME_CHAPTERS.length;
+  const expectedChapterCount = DICTATION_GAME_CHAPTER_COUNT;
+  const prefix = dictationGameVolumeIdPrefix(content.number);
 
   if (content.ngos.length !== expectedNgoCount) {
     issues.push(
@@ -461,7 +421,7 @@ export function validateDictationGameContent(
   const seenTexts = new Set<string>();
   content.ngos.forEach((ngo, index) => {
     const tribulation = index + 1;
-    const expectedId = `ngo-${tribulation}`;
+    const expectedId = `${prefix}ngo-${tribulation}`;
     const expectedChapter = chapterNumberForTribulation(tribulation);
 
     if (ngo.id !== expectedId) {
@@ -493,8 +453,7 @@ export function validateDictationGameContent(
 
   content.scriptures.forEach((scripture, index) => {
     const chapterNumber = index + 1;
-    const expectedId = `chapter-${chapterNumber}`;
-    const chapter = DICTATION_GAME_CHAPTERS[index];
+    const expectedId = `${prefix}chapter-${chapterNumber}`;
 
     if (scripture.id !== expectedId) {
       issues.push(
@@ -506,7 +465,7 @@ export function validateDictationGameContent(
         `chapter-${chapterNumber} must document chapter ${chapterNumber}, got ${scripture.chapter}`,
       );
     }
-    if (chapter === undefined) {
+    if (content.chapters[index] === undefined) {
       issues.push(`chapter-${chapterNumber} is missing from the journey data`);
     }
     if (!scripture.title.startsWith('Kinh ')) {
@@ -525,8 +484,11 @@ export function validateDictationGameContent(
     );
   });
 
-  if (content.final.id !== 'final') {
-    issues.push(`final page must have id final, got ${content.final.id}`);
+  const expectedFinalId = `${prefix}final`;
+  if (content.final.id !== expectedFinalId) {
+    issues.push(
+      `final page must have id ${expectedFinalId}, got ${content.final.id}`,
+    );
   }
   if (content.final.title.trim().length === 0) {
     issues.push('final page has no title');

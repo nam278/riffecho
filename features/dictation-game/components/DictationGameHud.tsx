@@ -13,6 +13,7 @@ import { BookOpenText } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   companionsUnlockedAt,
+  dictationGameVolumeByNumber,
   type DictationGameCompanion,
   type DictationGameReward,
 } from '@/lib/dictation-game';
@@ -21,6 +22,8 @@ import { dictationGamePortraitKeyForEntityId } from '../art';
 import {
   DICTATION_GAME_JOURNEY_OPEN,
   DICTATION_GAME_LIBRARY_TITLE,
+  dictationGameChapterHeading,
+  dictationGameChapterLine,
   dictationGameNgoLine,
   dictationGameRewardLine,
 } from '../copy';
@@ -71,7 +74,10 @@ export function DictationGameHud({
   return (
     <DictationGameHudView
       banner={banner}
-      companions={companionsUnlockedAt(hud.tribulation)}
+      companions={companionsUnlockedAt(
+        hud.tribulation,
+        dictationGameVolumeByNumber(hud.volumeNumber),
+      )}
       foe={foe}
       hud={hud}
       onOpenJourney={onOpenJourney}
@@ -108,18 +114,40 @@ function DictationGameHudView({
   onOpenLibrary,
   onOpenJourney,
 }: DictationGameHudViewProps) {
+  const chapterLine = dictationGameChapterLine(
+    hud.volumeNumber,
+    hud.chapterNumber,
+    hud.chapterName,
+  );
+
   return (
     <div
       aria-label="Hành trình Tây Du Ký"
       className="relative mb-1.5 h-[160px] shrink-0 overflow-hidden rounded-lg border-2 border-foreground bg-secondary/50 px-2 py-1 font-bold"
       role="group"
     >
-      <p className="flex flex-wrap items-baseline gap-x-2 text-[10px] leading-tight">
-        <span className="font-black">Cấp {hud.level}</span>
-        <span className="text-muted-foreground">
+      <p className="flex items-baseline gap-x-2 text-[10px] leading-tight whitespace-nowrap">
+        <span className="shrink-0 font-black">Cấp {hud.level}</span>
+        <span className="min-w-0 truncate text-muted-foreground">
           {hud.maxLevel ? 'XP tối đa' : `${hud.xp}/${hud.xpToNextLevel} XP`}
         </span>
-        <span>Chuỗi {hud.streak}</span>
+        <span className="shrink-0">Chuỗi {hud.streak}</span>
+        <span
+          aria-hidden="true"
+          className="ml-auto flex shrink-0 -space-x-1 self-center"
+        >
+          {companions.map((companion) => (
+            <span
+              className="h-3.5 w-3.5 overflow-hidden rounded-full border border-foreground bg-background"
+              data-companion={companion.id}
+              key={companion.id}
+            >
+              <DictationGamePortrait
+                portraitKey={dictationGamePortraitKeyForEntityId(companion.id)}
+              />
+            </span>
+          ))}
+        </span>
       </p>
 
       <div className="flex items-center gap-1 text-[10px] leading-tight">
@@ -134,8 +162,16 @@ function DictationGameHudView({
         >
           <BookOpenText aria-hidden="true" />
         </Button>
-        <p className="min-w-0 flex-1 truncate">
-          Chặng {hud.chapterNumber} · {hud.chapterName}
+        <p className="min-w-0 flex-1" title={chapterLine}>
+          <span className="sr-only">{chapterLine}</span>
+          <span aria-hidden="true" className="block truncate">
+            <span className="block text-[8px] leading-none font-black tracking-widest text-primary uppercase">
+              {dictationGameChapterHeading(hud.volumeNumber, hud.chapterNumber)}
+            </span>
+            <span className="block truncate leading-tight">
+              {hud.chapterName}
+            </span>
+          </span>
         </p>
         <span className="shrink-0 text-muted-foreground">
           {hud.tribulation}/{hud.totalTribulations}
@@ -151,19 +187,6 @@ function DictationGameHudView({
         >
           {DICTATION_GAME_JOURNEY_OPEN}
         </Button>
-        <div aria-hidden="true" className="ml-auto flex shrink-0 -space-x-1">
-          {companions.map((companion) => (
-            <span
-              className="h-3.5 w-3.5 overflow-hidden rounded-full border border-foreground bg-background"
-              data-companion={companion.id}
-              key={companion.id}
-            >
-              <DictationGamePortrait
-                portraitKey={dictationGamePortraitKeyForEntityId(companion.id)}
-              />
-            </span>
-          ))}
-        </div>
       </div>
 
       <DictationGameStage

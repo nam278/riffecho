@@ -1,6 +1,9 @@
 /**
  * Tàng Kinh Các — the read-only scripture library (v1.32, issue #123).
  *
+ * Both tabs open with a quyển selector (#145); everything below it describes
+ * the selected quyển, and a locked one shows only its lock hint.
+ *
  * Full-height bottom sheet on a narrow panel, centered dialog on a wide one,
  * following the same `useNarrowPanel` split as `/btw`. Two tabs: the ten-card
  * shelf and the 81 ngộ lines grouped by chapter. It reads `game:dictation`
@@ -39,6 +42,7 @@ import {
   DICTATION_GAME_LIBRARY_CURRENT_CHAPTER,
   DICTATION_GAME_LIBRARY_DESCRIPTION,
   DICTATION_GAME_LIBRARY_EMPTY,
+  DICTATION_GAME_LIBRARY_EMPTY_VOLUME,
   DICTATION_GAME_LIBRARY_LOADING,
   DICTATION_GAME_LIBRARY_NGOS_TAB,
   DICTATION_GAME_LIBRARY_PAGES_TAB,
@@ -51,16 +55,19 @@ import {
 import { useDictationGameShare } from '../hooks/useDictationGameShare';
 import { useScriptureLibraryProfile } from '../hooks/useScriptureLibraryProfile';
 import {
-  dictationGameLibraryNgoGroups,
-  dictationGameLibraryNgoProgress,
-  dictationGameLibraryPageCards,
-  dictationGameLibraryPageProgress,
+  dictationGameLibraryEmptyShelf,
   dictationGameLibraryReaderPages,
+  dictationGameLibraryVolumeSelection,
+  dictationGameLibraryVolumes,
   type DictationGameLibraryPageCard,
 } from '../library';
 import { dictationGameShareNgoCard } from '../share';
 import { DictationGamePortrait } from './DictationGamePortrait';
 import { ScriptureReader } from './ScriptureReader';
+import {
+  ScriptureVolumeLocked,
+  ScriptureVolumeSelector,
+} from './ScriptureVolumeSelector';
 
 type ScriptureLibraryProps = {
   open: boolean;
@@ -81,29 +88,23 @@ export function ScriptureLibrary({ open, onOpenChange }: ScriptureLibraryProps) 
   const { status, profile, retry } = useScriptureLibraryProfile(open);
   const { busy: sharing, exportCard } = useDictationGameShare();
   const [tab, setTab] = useState<'pages' | 'ngos'>('pages');
+  const [pickedVolume, setPickedVolume] = useState<number | null>(null);
   const [readingId, setReadingId] =
     useState<DictationGameScriptureId | null>(null);
 
   const scriptures = profile?.journey.scriptures ?? EMPTY_IDS;
   const ngos = profile?.journey.ngos ?? EMPTY_IDS;
   const tribulation = profile?.journey.tribulation ?? 0;
+  const runs = profile?.journey.runs ?? 0;
 
-  const cards = useMemo(
-    () => dictationGameLibraryPageCards(scriptures),
-    [scriptures],
+  // Grouped by quyển; the screen opens on the quyển being played and the
+  // learner's pick lasts until the library closes.
+  const volumes = useMemo(
+    () => dictationGameLibraryVolumes({ runs, scriptures, ngos, tribulation }),
+    [runs, scriptures, ngos, tribulation],
   );
-  const pageProgress = useMemo(
-    () => dictationGameLibraryPageProgress(scriptures),
-    [scriptures],
-  );
-  const ngoProgress = useMemo(
-    () => dictationGameLibraryNgoProgress(ngos),
-    [ngos],
-  );
-  const ngoGroups = useMemo(
-    () => dictationGameLibraryNgoGroups(ngos, tribulation),
-    [ngos, tribulation],
-  );
+  const volume = dictationGameLibraryVolumeSelection(volumes, pickedVolume);
+  const { cards, ngoGroups, pageProgress, ngoProgress } = volume;
   const readerPages = useMemo(
     () => dictationGameLibraryReaderPages(scriptures),
     [scriptures],
@@ -113,12 +114,20 @@ export function ScriptureLibrary({ open, onOpenChange }: ScriptureLibraryProps) 
     readingId === null
       ? null
       : (readerPages.find((entry) => entry.id === readingId) ?? null);
-  const hasOpenedPage = cards.some((card) => card.unlocked);
+  const emptyShelf = dictationGameLibraryEmptyShelf(volume);
+  const selector = (
+    <ScriptureVolumeSelector
+      onSelect={setPickedVolume}
+      selected={volume.number}
+      volumes={volumes}
+    />
+  );
   const loading = profile === null && (status === 'idle' || status === 'loading');
 
   const handleOpenChange = (next: boolean) => {
     if (!next) {
       setReadingId(null);
+      setPickedVolume(null);
     }
     onOpenChange(next);
   };
@@ -173,16 +182,22 @@ export function ScriptureLibrary({ open, onOpenChange }: ScriptureLibraryProps) 
             value="pages"
           >
             <div className="flex flex-col gap-2">
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-[10px] font-black tracking-[0.08em] text-muted-foreground uppercase">
-                  {pageProgress.total} trang chặng + 1 trang tổng kết
-                </p>
-                <p aria-live="polite" className="text-xs font-black">
-                  {pageProgress.label}
-                </p>
-              </div>
+              {selector}
+              {volume.lockedLabel !== null ? (
+                <ScriptureVolumeLocked label={volume.lockedLabel} />
+              ) : null}
+              {pageProgress !== null ? (
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[10px] font-black tracking-[0.08em] text-muted-foreground uppercase">
+                    {pageProgress.total} trang chặng + 1 trang tổng kết
+                  </p>
+                  <p aria-live="polite" className="shrink-0 text-xs font-black whitespace-nowrap">
+                    {pageProgress.label}
+                  </p>
+                </div>
+              ) : null}
 
-              {!hasOpenedPage ? (
+              {emptyShelf === 'practice' ? (
                 <div className="flex flex-col items-start gap-2 rounded-md border-2 border-dashed border-foreground/40 bg-secondary/30 px-3 py-2.5">
                   <p className="text-xs leading-snug font-bold">
                     {DICTATION_GAME_LIBRARY_EMPTY}
@@ -196,6 +211,11 @@ export function ScriptureLibrary({ open, onOpenChange }: ScriptureLibraryProps) 
                     {DICTATION_GAME_LIBRARY_BACK_TO_PRACTICE}
                   </Button>
                 </div>
+              ) : null}
+              {emptyShelf === 'neutral' ? (
+                <p className="rounded-md border-2 border-dashed border-foreground/40 bg-secondary/30 px-3 py-2.5 text-xs leading-snug font-bold">
+                  {DICTATION_GAME_LIBRARY_EMPTY_VOLUME}
+                </p>
               ) : null}
 
               <div className="grid grid-cols-2 gap-2">
@@ -212,14 +232,20 @@ export function ScriptureLibrary({ open, onOpenChange }: ScriptureLibraryProps) 
 
           <TabsContent className="min-h-0 overflow-y-auto pr-0.5" value="ngos">
             <div className="flex flex-col gap-2">
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-[10px] font-black tracking-[0.08em] text-muted-foreground uppercase">
-                  81 dòng ngộ
-                </p>
-                <p aria-live="polite" className="text-xs font-black">
-                  {ngoProgress.label}
-                </p>
-              </div>
+              {selector}
+              {volume.lockedLabel !== null ? (
+                <ScriptureVolumeLocked label={volume.lockedLabel} />
+              ) : null}
+              {ngoProgress !== null ? (
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[10px] font-black tracking-[0.08em] text-muted-foreground uppercase">
+                    {ngoProgress.total} dòng ngộ
+                  </p>
+                  <p aria-live="polite" className="shrink-0 text-xs font-black whitespace-nowrap">
+                    {ngoProgress.label}
+                  </p>
+                </div>
+              ) : null}
 
               {ngoGroups.map((group) => (
                 <section
@@ -275,6 +301,7 @@ export function ScriptureLibrary({ open, onOpenChange }: ScriptureLibraryProps) 
                             onClick={() => {
                               void exportCard(
                                 dictationGameShareNgoCard({
+                                  volume: volume.number,
                                   tribulation: line.tribulation,
                                   chapter: group.chapter,
                                   chapterName: group.chapterName,

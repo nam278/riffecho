@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 
 import {
   applyDictationGameCheck,
+  applyDictationGameCommand,
   countDictationGameCheck,
   createDefaultDictationGameProfile,
   dictationGameCheckKey,
+  dictationGameSessionBase,
   prestigeDictationGameSession,
   resetDictationGameSession,
   type DictationGameCheckedResult,
@@ -303,5 +305,38 @@ describe('dictation game session transitions', () => {
       { now: NOW + 3 },
     );
     expect(afterReset.reward).not.toBeNull();
+  });
+});
+
+describe('dictation game session base after a storage read', () => {
+  it('starts from the stored profile, or a fresh one when nothing is stored', () => {
+    const stored = profileWith({ level: 9 });
+
+    expect(dictationGameSessionBase(null, stored, NOW)).toBe(stored);
+    expect(dictationGameSessionBase(null, null, NOW)).toEqual(
+      createDefaultDictationGameProfile(NOW),
+    );
+  });
+
+  it('never lets a late read undo a RIFFECHO_QUYEN already applied', () => {
+    // Game off: QUYEN #1 reads and advances the stored journey. The game is
+    // switched on meanwhile, QUYEN #2 waits for the load, and the load read
+    // that started before #1 was written returns the stale journey.
+    const stale = profileWith();
+    const first = applyDictationGameCommand(
+      stale,
+      { action: 'volume', targetRuns: null },
+      NOW,
+    ).profile;
+
+    const base = dictationGameSessionBase(first, stale, NOW);
+    const second = applyDictationGameCommand(
+      base,
+      { action: 'volume', targetRuns: null },
+      NOW,
+    ).profile;
+
+    expect(base).toBe(first);
+    expect(second.journey.runs).toBe(2);
   });
 });

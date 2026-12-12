@@ -71,8 +71,42 @@ describe('share card subjects', () => {
     expect(card.note).toBe('Đủ 9/9 trang chặng — bản đầy đủ.');
   });
 
+  it("judges q2-final against Quyển 2's pages, never Quyển 1's", () => {
+    const quyen2Final = dictationGameScripturePage('q2-final')!;
+    const quyen1Pages = [
+      ...DICTATION_GAME_CHAPTER_SCRIPTURES.map((scripture) => scripture.id),
+      'final',
+    ];
+
+    const partial = dictationGameSharePageCard(quyen2Final, [
+      ...quyen1Pages,
+      'q2-chapter-1',
+    ]);
+    expect(partial).toMatchObject({
+      kind: 'final',
+      title: 'Chân Kinh Đủ Chỉ Tiêu',
+      body: quyen2Final.moral,
+    });
+    expect(partial.note).toContain('Còn thiếu 8 trang');
+    expect(partial.note).toContain('chặng 2 (Tỳ Bà Động)');
+
+    const complete = dictationGameSharePageCard(
+      quyen2Final,
+      Array.from({ length: 9 }, (_, index) => `q2-chapter-${index + 1}`),
+    );
+    expect(complete.note).toBe('Đủ 9/9 trang chặng — bản đầy đủ.');
+    // Quyển 1's summary stays partial with only Quyển 2 pages stored.
+    expect(
+      dictationGameSharePageCard(
+        finalPage,
+        Array.from({ length: 9 }, (_, index) => `q2-chapter-${index + 1}`),
+      ).note,
+    ).toContain('Còn thiếu 9 trang');
+  });
+
   it('maps an opened ngộ line with chapter context and filename', () => {
     const card = dictationGameShareNgoCard({
+      volume: 1,
       tribulation: 42,
       chapter: 5,
       chapterName: 'Hỏa Diệm Sơn',
@@ -92,6 +126,7 @@ describe('share card subjects', () => {
 
   it('never builds a card for a locked or empty ngộ line', () => {
     const source = {
+      volume: 1,
       tribulation: 42,
       chapter: 5,
       chapterName: 'Hỏa Diệm Sơn',
@@ -105,6 +140,73 @@ describe('share card subjects', () => {
     expect(dictationGameShareNgoCard({ ...source, text: null })).toBeNull();
     expect(dictationGameShareNgoCard({ ...source, text: '   ' })).toBeNull();
     expect(dictationGameShareNgoCard({ ...source, tribulation: 0 })).toBeNull();
+  });
+});
+
+describe('share card quyển', () => {
+  const q2Chapter = dictationGameScripturePage('q2-chapter-1')!;
+  const q2Final = dictationGameScripturePage('q2-final')!;
+
+  it('names Quyển 2 in the stamp and the file of a chapter page', () => {
+    const card = dictationGameSharePageCard(q2Chapter, []);
+
+    expect(card).toMatchObject({
+      kind: 'chapter',
+      filename: 'riffecho-q2-chang-1.png',
+      stamp: 'Quyển 2 · Chặng 1 · Bình Đỉnh Sơn',
+      title: q2Chapter.title,
+    });
+  });
+
+  it('names Quyển 2 on its summary card and file', () => {
+    const card = dictationGameSharePageCard(q2Final, ['q2-chapter-1']);
+
+    expect(card).toMatchObject({
+      kind: 'final',
+      filename: 'riffecho-q2-tong-ket.png',
+      stamp: 'Quyển 2 · Tổng kết · 81 kiếp nạn',
+    });
+    expect(card.note).toContain('Còn thiếu 8 trang');
+  });
+
+  it('names Quyển 2 on a ngộ card and file', () => {
+    const card = dictationGameShareNgoCard({
+      volume: 2,
+      tribulation: 7,
+      chapter: 1,
+      chapterName: 'Bình Đỉnh Sơn',
+      opened: true,
+      text: 'Một dòng ngộ.',
+    });
+
+    expect(card).toMatchObject({
+      filename: 'riffecho-q2-ngo-7.png',
+      stamp: 'Quyển 2 · Ngộ #7 · Chặng 1',
+    });
+  });
+
+  it('keeps every Quyển 1 stamp and file name as they were', () => {
+    expect(dictationGameSharePageCard(chapterOne, [])).toMatchObject({
+      filename: 'riffecho-chang-1.png',
+      stamp: 'Chặng 1 · Thạch Hầu Xuất Thế',
+    });
+    expect(dictationGameSharePageCard(finalPage, [])).toMatchObject({
+      filename: 'riffecho-tong-ket.png',
+      stamp: 'Tổng kết · 81 kiếp nạn',
+    });
+    expect(
+      dictationGameShareNgoCard({
+        volume: 1,
+        tribulation: 3,
+        chapter: 1,
+        chapterName: 'Thạch Hầu Xuất Thế',
+        opened: true,
+        text: 'Một dòng ngộ.',
+      }),
+    ).toMatchObject({
+      filename: 'riffecho-ngo-3.png',
+      stamp: 'Ngộ #3 · Chặng 1',
+    });
   });
 });
 

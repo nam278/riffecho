@@ -13,11 +13,14 @@ import {
   DICTATION_GAME_HP_PER_WORD,
   DICTATION_GAME_JOURNEY_TRIBULATIONS,
   DICTATION_GAME_MAX_LEVEL,
+  DICTATION_GAME_VOLUMES,
   chapterForTribulation,
+  dictationGameVolumeForProfile,
   dictationGameXpForNextLevel,
   foeForTribulation,
   type DictationGameFoe,
   type DictationGameProfile,
+  type DictationGameVolume,
 } from '@/lib/dictation-game';
 
 export type DictationGameHudFoe = {
@@ -39,6 +42,8 @@ export type DictationGameHudModel = {
   /** Completed tribulations in the current run, 0–81. */
   tribulation: number;
   totalTribulations: number;
+  /** Volume (quyển) of the run in progress; chapters and foes come from it. */
+  volumeNumber: number;
   chapterNumber: number;
   chapterName: string;
   complete: boolean;
@@ -46,17 +51,20 @@ export type DictationGameHudModel = {
   foe: DictationGameHudFoe | null;
 };
 
+/** `volumes` is the shipped list; tests inject a longer one. */
 export function dictationGameHud(
   profile: DictationGameProfile,
   wordCount: number,
+  volumes: readonly DictationGameVolume[] = DICTATION_GAME_VOLUMES,
 ): DictationGameHudModel {
   const tribulation = profile.journey.tribulation;
   const complete = tribulation >= DICTATION_GAME_JOURNEY_TRIBULATIONS;
   const next = complete
     ? DICTATION_GAME_JOURNEY_TRIBULATIONS
     : tribulation + 1;
-  const chapter = chapterForTribulation(next);
-  const foe = complete ? null : foeForTribulation(next);
+  const volume = dictationGameVolumeForProfile(profile, volumes);
+  const chapter = chapterForTribulation(next, volume);
+  const foe = complete ? null : foeForTribulation(next, volume);
 
   return {
     level: profile.level,
@@ -66,6 +74,7 @@ export function dictationGameHud(
     streak: profile.streak,
     tribulation,
     totalTribulations: DICTATION_GAME_JOURNEY_TRIBULATIONS,
+    volumeNumber: volume.number,
     chapterNumber: chapter.number,
     chapterName: chapter.name,
     complete,
