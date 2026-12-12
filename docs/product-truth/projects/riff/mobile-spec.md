@@ -711,6 +711,8 @@ export type PlayerAdapter = {
 
 **P0 phải xác nhận:** IFrame API chạy trong WebView iOS với `origin` `capacitor://localhost` (default; app đã boot đúng với scheme này). YouTube có thể từ chối origin này. `iosScheme` **không thể** là `http`/`https` (WKWebView đã xử lý hai scheme này — Capacitor docs), nên fallback là `server.url` tới một local https origin (dev-only; `server.url` không dành cho production theo Capacitor docs) hoặc chấp nhận giới hạn. Lần chạy `iosScheme: 'https'` cho WebView trắng (2026-12-13) đúng như tài liệu. Android `https://localhost` kiểm sau.
 
+**Kết quả P0 (2026-12-13):** `capacitor://localhost` bị YouTube từ chối với **error 153**; cùng bundle phục vụ qua http origin (dev-only `server.url`) mount và play được. Origin production là blocker 1 trong [`mobile-spike-results.md`](mobile-spike-results.md).
+
 ### 8.3. Caption
 
 Luồng:

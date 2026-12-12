@@ -1398,6 +1398,8 @@ git add mobile/src/platform/youtube-player.ts mobile/tests/youtube-player.test.t
 git commit -m "feat(mobile): mount youtube iframe player"
 ```
 
+**P0 result (2026-12-13):** `capacitor://localhost` is rejected by YouTube with **error 153**; the IFrame API mounts and plays when the same bundle is served from an http origin via the dev-only `server.url`. The default scheme cannot host the player; the production-origin decision is recorded as blocker 1 in `mobile-spike-results.md`.
+
 ---
 
 ### Task 8: Loop runner over `lib/loop.ts`
