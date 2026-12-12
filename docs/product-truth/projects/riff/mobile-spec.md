@@ -709,7 +709,7 @@ export type PlayerAdapter = {
 - Background: `@capacitor/app` `appStateChange` → pause + `loopStop('hidden')`.
 - Lỗi embed (`101/150`) → card “Video không cho nhúng”; cho mở YouTube ngoài.
 
-**P0 phải xác nhận:** IFrame API chạy trong WebView iOS với `origin` `capacitor://localhost` (default; app đã boot đúng với scheme này). YouTube có thể từ chối origin này — thử `iosScheme: 'https'` hoặc host một origin https cục bộ. Lần chạy đầu với `iosScheme: 'https'` cho WebView trắng trên Capacitor 9 / iOS 27.2 (2026-12-13); cần xác nhận lại nguyên nhân khi làm player. Android `https://localhost` kiểm sau.
+**P0 phải xác nhận:** IFrame API chạy trong WebView iOS với `origin` `capacitor://localhost` (default; app đã boot đúng với scheme này). YouTube có thể từ chối origin này. `iosScheme` **không thể** là `http`/`https` (WKWebView đã xử lý hai scheme này — Capacitor docs), nên fallback là `server.url` tới một local https origin hoặc chấp nhận giới hạn. Lần chạy `iosScheme: 'https'` cho WebView trắng (2026-12-13) đúng như tài liệu. Android `https://localhost` kiểm sau.
 
 ### 8.3. Caption
 
@@ -901,7 +901,7 @@ Nguồn hiệu lực trên mobile:
 - `Info.plist`: `NSMicrophoneUsageDescription`, `NSSpeechRecognitionUsageDescription`.
 - Không bật background audio mode.
 - Safe area: notch/Dynamic Island; bottom home indicator.
-- WKWebView: test `capacitor://localhost` với IFrame API; nếu fail, thử `iosScheme: 'https'`.
+- WKWebView: test `capacitor://localhost` với IFrame API; `iosScheme` không thể là http/https, nên fallback là `server.url` local https hoặc chấp nhận giới hạn.
 - MediaRecorder MIME: `audio/mp4` fallback.
 - Share sheet qua `@capacitor/share`.
 - Không dùng `UIWebView`; WKWebView only.
