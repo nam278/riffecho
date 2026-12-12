@@ -36,6 +36,8 @@ import {
   DICTATION_GAME_JOURNEY_TRIBULATIONS,
   DICTATION_GAME_MAX_LEVEL,
   DICTATION_GAME_PROFILE_VERSION,
+  dictationGameNgoIds,
+  dictationGameScriptureIds,
   type DictationGameProfile,
 } from './dictation-game';
 import {
@@ -455,12 +457,28 @@ const aiTranslationCacheSchema = z
   })
   .strict();
 
+/**
+ * Stored game ids are exactly the ids of the shipped volumes (Quyển 1
+ * unprefixed, later volumes `qN-`), so shipping a volume is a data change in
+ * `DICTATION_GAME_VOLUMES`, ids of an unshipped volume (`q3-…`) are rejected
+ * and the array caps grow with the volume count.
+ */
+const DICTATION_GAME_SCRIPTURE_IDS: ReadonlySet<string> = new Set(
+  dictationGameScriptureIds(),
+);
+const DICTATION_GAME_NGO_IDS: ReadonlySet<string> = new Set(
+  dictationGameNgoIds(),
+);
 const dictationGameScriptureIdSchema = z
   .string()
-  .regex(/^(chapter-[1-9]|final)$/);
+  .refine((id) => DICTATION_GAME_SCRIPTURE_IDS.has(id), {
+    message: 'unknown scripture id',
+  });
 const dictationGameNgoIdSchema = z
   .string()
-  .regex(/^ngo-([1-9]|[1-7]\d|8[01])$/);
+  .refine((id) => DICTATION_GAME_NGO_IDS.has(id), {
+    message: 'unknown ngộ id',
+  });
 
 /**
  * v1.32 game profile. The strict shape rejects the retired v1.31 orb profile
@@ -484,8 +502,10 @@ const dictationGameProfileSchema = z
           .min(0)
           .max(DICTATION_GAME_JOURNEY_TRIBULATIONS),
         runs: nonNegativeInt,
-        scriptures: z.array(dictationGameScriptureIdSchema).max(10),
-        ngos: z.array(dictationGameNgoIdSchema).max(81),
+        scriptures: z
+          .array(dictationGameScriptureIdSchema)
+          .max(DICTATION_GAME_SCRIPTURE_IDS.size),
+        ngos: z.array(dictationGameNgoIdSchema).max(DICTATION_GAME_NGO_IDS.size),
       })
       .strict()
       .refine(

@@ -19,9 +19,12 @@ import {
   DICTATION_GAME_JOURNEY_TRIBULATIONS,
   DICTATION_GAME_VOLUMES,
   chapterNumberForTribulation,
+  dictationGameNgoIds,
+  dictationGameScriptureIds,
   dictationGameScripturePage,
   type DictationGameVolume,
   type DictationGameChapterScriptureId,
+  type DictationGameFinalScriptureId,
   type DictationGameNgoId,
   type DictationGameScriptureId,
   type DictationGameScripturePage,
@@ -50,7 +53,8 @@ export type DictationGameLibraryChapterCard = {
 
 export type DictationGameLibraryFinalCard = {
   kind: 'final';
-  id: 'final';
+  /** The volume's summary page id (`final`, `q2-final`…). */
+  id: DictationGameFinalScriptureId;
   title: string;
   unlocked: boolean;
   lockedLabel: string;
@@ -98,22 +102,12 @@ export type DictationGameLibraryReaderPosition = {
   nextId: DictationGameScriptureId | null;
 };
 
-/** Page ids of the volumes in canonical order: chapters 1…9, then final. */
-function scriptureIdsOf(
-  volumes: readonly DictationGameVolume[],
-): DictationGameScriptureId[] {
-  return volumes.flatMap((volume) => [
-    ...volume.scriptures.map((scripture) => scripture.id),
-    volume.final.id,
-  ]);
-}
-
 /** Stored ids that name a page of these volumes; anything else is ignored. */
 function openedScriptureIds(
   scriptures: readonly string[],
   volumes: readonly DictationGameVolume[],
 ): ReadonlySet<string> {
-  const known = new Set<string>(scriptureIdsOf(volumes));
+  const known = new Set<string>(dictationGameScriptureIds(volumes));
   return new Set(scriptures.filter((id) => known.has(id)));
 }
 
@@ -122,9 +116,7 @@ function openedNgoIds(
   ngos: readonly string[],
   volumes: readonly DictationGameVolume[],
 ): ReadonlySet<string> {
-  const known = new Set<string>(
-    volumes.flatMap((volume) => volume.ngos.map((ngo) => ngo.id)),
-  );
+  const known = new Set<string>(dictationGameNgoIds(volumes));
   return new Set(ngos.filter((id) => known.has(id)));
 }
 
@@ -265,7 +257,7 @@ export function dictationGameLibraryReaderPages(
   const opened = openedScriptureIds(scriptures, DICTATION_GAME_VOLUMES);
 
   const pages: DictationGameLibraryReaderPage[] = [];
-  for (const id of scriptureIdsOf(DICTATION_GAME_VOLUMES)) {
+  for (const id of dictationGameScriptureIds(DICTATION_GAME_VOLUMES)) {
     if (!opened.has(id)) {
       continue;
     }
@@ -307,7 +299,7 @@ export function dictationGameLibraryHasContent(
 
 /**
  * One-line progress for the Settings row over every shipped volume:
- * "3/9 trang · 12/81 ngộ" while only Quyển 1 ships.
+ * "3/18 trang · 12/162 ngộ" with Quyển 1 and Quyển 2 shipped.
  */
 export function dictationGameLibrarySummary(
   scriptures: readonly string[],

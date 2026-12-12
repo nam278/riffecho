@@ -1,5 +1,5 @@
 /**
- * Hidden journey commands for the Tây Du Ký game (v1.32.1).
+ * Hidden journey commands for the Tây Du Ký game (v1.32.1; v1.34 #142).
  *
  * The triggers are the hidden Nghe chép phrases typed as the answer in the
  * dictation card; there is no code field in Settings. `RIFFECHO_PERFECT`
@@ -8,10 +8,13 @@
  * are stored. `RIFFECHO_BOSS` moves the journey to just before the next
  * chapter boss of the volume in play without granting the skipped
  * pages/ngộ. Neither touches level, XP, streak, runs, totals or the
- * panel-session dedupe set, and they add no storage key, permission or
- * outbound path.
+ * panel-session dedupe set. `RIFFECHO_QUYEN` starts the next volume at once:
+ * the same patch as Thỉnh Kinh (`runs + 1`, tribulation 0) without the 81
+ * guard, keeping level, XP, streak, totals and every opened id; on the last
+ * volume it still adds a run, so the next run replays that volume. None of
+ * them adds a storage key, permission or outbound path.
  *
- * Pure data + pure transforms: both profile patches are deterministic and
+ * Pure data + pure transforms: every profile patch is deterministic and
  * testable without Chrome, React or storage. The phrases themselves live in
  * `lib/dictation.ts` so the hidden feature has one source of truth.
  */
@@ -21,7 +24,7 @@ import {
   DICTATION_GAME_TRIBULATIONS_PER_CHAPTER,
 } from './cadence';
 import type { DictationGameProfile } from './profile';
-import { DICTATION_GAME_VOLUMES } from './volume';
+import { dictationGameNgoIds, dictationGameScriptureIds } from './volume';
 
 /**
  * Open the whole collection of every shipped volume without touching the
@@ -39,13 +42,8 @@ export function unlockAllDictationGameProfile(
     journey: {
       ...profile.journey,
       tribulation: DICTATION_GAME_JOURNEY_TRIBULATIONS,
-      scriptures: DICTATION_GAME_VOLUMES.flatMap((volume) => [
-        ...volume.scriptures.map((page) => page.id),
-        volume.final.id,
-      ]),
-      ngos: DICTATION_GAME_VOLUMES.flatMap((volume) =>
-        volume.ngos.map((ngo) => ngo.id),
-      ),
+      scriptures: dictationGameScriptureIds(),
+      ngos: dictationGameNgoIds(),
     },
     updatedAt: now,
   };
@@ -99,4 +97,92 @@ export function jumpDictationGameProfileToNextBoss(
     },
     updatedAt: now,
   };
+}
+
+/**
+ * Move the journey to the start of run `targetRuns` (tribulation 0) when it is
+ * behind it; a profile already at or past that run is returned unchanged. The
+ * absolute target makes a replayed `RIFFECHO_QUYEN` idempotent: the panel
+ * hook resolves the target once and can re-apply it over a late storage read
+ * without skipping a second volume.
+ */
+export function advanceDictationGameProfileToRun(
+  profile: DictationGameProfile,
+  targetRuns: number,
+  now = Date.now(),
+): DictationGameProfile {
+  if (profile.journey.runs >= targetRuns) {
+    return profile;
+  }
+  return {
+    ...profile,
+    journey: {
+      ...profile.journey,
+      tribulation: 0,
+      runs: targetRuns,
+    },
+    updatedAt: now,
+  };
+}
+
+/**
+ * `RIFFECHO_QUYEN`: start the next volume now, like Thỉnh Kinh without
+ * reaching 81 (`runs + 1`, tribulation 0). Level, XP, streak, totals and the
+ * opened pages/ngộ survive, and the command sentence adds nothing.
+ */
+export function advanceDictationGameProfileToNextVolume(
+  profile: DictationGameProfile,
+  now = Date.now(),
+): DictationGameProfile {
+  return advanceDictationGameProfileToRun(
+    profile,
+    profile.journey.runs + 1,
+    now,
+  );
+}
+
+/**
+ * One hidden command as the panel hook queues and replays it. `volume`
+ * (`RIFFECHO_QUYEN`) carries its absolute target run once it has been applied
+ * (`targetRuns`, null before), because "next volume" is not idempotent; the
+ * other two patches are.
+ */
+export type DictationGameCommand =
+  | { action: 'unlock' }
+  | { action: 'boss' }
+  | { action: 'volume'; targetRuns: number | null };
+
+export type DictationGameCommandOutcome = {
+  profile: DictationGameProfile;
+  /** The command with its target pinned; replay this one, not the original. */
+  command: DictationGameCommand;
+};
+
+/**
+ * Apply a hidden command. Re-applying the returned command (over the same
+ * profile, a later one or a late read of the pre-command profile) never moves
+ * the journey further, so the hook can safely replay the last command after
+ * its first storage read.
+ */
+export function applyDictationGameCommand(
+  profile: DictationGameProfile,
+  command: DictationGameCommand,
+  now = Date.now(),
+): DictationGameCommandOutcome {
+  switch (command.action) {
+    case 'unlock':
+      return { profile: unlockAllDictationGameProfile(profile, now), command };
+    case 'boss':
+      return {
+        profile: jumpDictationGameProfileToNextBoss(profile, now),
+        command,
+      };
+    case 'volume': {
+      const targetRuns = command.targetRuns ?? profile.journey.runs + 1;
+      return {
+        profile: advanceDictationGameProfileToRun(profile, targetRuns, now),
+        command: { action: 'volume', targetRuns },
+      };
+    }
+  }
 }

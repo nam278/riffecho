@@ -5,7 +5,8 @@
  * bosses, the companion roster, 81 ngộ lines, nine chapter scriptures and the
  * final summary page. The run in progress plays volume `min(runs + 1, count)`,
  * derived purely from `journey.runs` (no stored field), so every Thỉnh Kinh
- * opens the next volume and runs past the last one replay it.
+ * opens the next volume and runs past the last one replay it without opening
+ * any id (`dictationGameRunOpensRewards`).
  *
  * The engine, battle adapter, hidden commands and the view models read
  * chapters/bosses/ngộ/pages through a volume, never through the Quyển 1
@@ -43,7 +44,10 @@ import {
   type DictationGameBoss,
   type DictationGameChapter,
   type DictationGameCompanion,
+  type DictationGameNgoId,
+  type DictationGameScriptureId,
 } from './data';
+import { DICTATION_GAME_VOLUME_2 } from './volume-2';
 
 export type DictationGameVolume = {
   /** 1-based volume number; also the order of play. */
@@ -79,7 +83,13 @@ export const DICTATION_GAME_VOLUME_1: DictationGameVolume = {
 /** Every shipped volume in play order. Never empty. */
 export const DICTATION_GAME_VOLUMES: readonly DictationGameVolume[] = [
   DICTATION_GAME_VOLUME_1,
+  DICTATION_GAME_VOLUME_2,
 ];
+
+/** Completed runs from a stored count; corrupt values count as none. */
+function completedRuns(runs: number): number {
+  return Number.isFinite(runs) ? Math.max(0, Math.trunc(runs)) : 0;
+}
 
 /**
  * The volume a run plays: `min(runs + 1, volumes.length)`. A corrupt run
@@ -91,14 +101,24 @@ export function dictationGameVolumeForRuns(
   runs: number,
   volumes: readonly DictationGameVolume[] = DICTATION_GAME_VOLUMES,
 ): DictationGameVolume {
-  const completedRuns = Number.isFinite(runs)
-    ? Math.max(0, Math.trunc(runs))
-    : 0;
-  const volume = volumes[Math.min(completedRuns, volumes.length - 1)];
+  const volume = volumes[Math.min(completedRuns(runs), volumes.length - 1)];
   if (volume === undefined) {
     throw new Error('dictation game: the volume list is empty');
   }
   return volume;
+}
+
+/**
+ * Whether a run opens reward ids. Each volume pays its ngộ lines and pages on
+ * the run that first plays it (`runs < volumes.length`); a run past the last
+ * volume replays it for the battles only, so it opens no id and no reward
+ * dialog (#142).
+ */
+export function dictationGameRunOpensRewards(
+  runs: number,
+  volumes: readonly DictationGameVolume[] = DICTATION_GAME_VOLUMES,
+): boolean {
+  return completedRuns(runs) < volumes.length;
 }
 
 /** The volume of the run in progress, from the stored `journey.runs`. */
@@ -115,6 +135,30 @@ export function dictationGameVolumeByNumber(
   volumes: readonly DictationGameVolume[] = DICTATION_GAME_VOLUMES,
 ): DictationGameVolume {
   return dictationGameVolumeForRuns(volumeNumber - 1, volumes);
+}
+
+/**
+ * Every page id of the volumes in canonical order: volume by volume, chapter
+ * pages 1…9 then the summary page. With the default list these are exactly
+ * the ids `journey.scriptures` may store.
+ */
+export function dictationGameScriptureIds(
+  volumes: readonly DictationGameVolume[] = DICTATION_GAME_VOLUMES,
+): DictationGameScriptureId[] {
+  return volumes.flatMap((volume) => [
+    ...volume.scriptures.map((scripture) => scripture.id),
+    volume.final.id,
+  ]);
+}
+
+/**
+ * Every ngộ id of the volumes in play order. With the default list these are
+ * exactly the ids `journey.ngos` may store.
+ */
+export function dictationGameNgoIds(
+  volumes: readonly DictationGameVolume[] = DICTATION_GAME_VOLUMES,
+): DictationGameNgoId[] {
+  return volumes.flatMap((volume) => volume.ngos.map((ngo) => ngo.id));
 }
 
 /** The volume that holds a scripture page id, or null for an unknown id. */

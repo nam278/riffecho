@@ -16,6 +16,7 @@ import {
   DICTATION_GAME_CHAPTERS,
   DICTATION_GAME_NGOS,
   DICTATION_GAME_VOLUME_1,
+  DICTATION_GAME_VOLUME_2,
   dictationGameFinalStatus,
 } from '@/lib/dictation-game';
 
@@ -234,10 +235,109 @@ describe('Tàng Kinh Các availability', () => {
     expect(dictationGameLibraryHasContent([], ['ngo-1'])).toBe(true);
   });
 
-  it('summarises both collection counts for the settings row', () => {
+  it('summarises both collection counts over every shipped volume', () => {
     expect(
       dictationGameLibrarySummary(['chapter-1', 'final'], ['ngo-1', 'ngo-2']),
-    ).toBe('1/9 trang · 2/81 ngộ');
-    expect(dictationGameLibrarySummary([], [])).toBe('0/9 trang · 0/81 ngộ');
+    ).toBe('1/18 trang · 2/162 ngộ');
+    expect(
+      dictationGameLibrarySummary(
+        ['chapter-1', 'q2-chapter-1', 'q2-final'],
+        ['ngo-1', 'q2-ngo-1', 'q2-ngo-2', 'q3-ngo-1'],
+      ),
+    ).toBe('2/18 trang · 3/162 ngộ');
+    expect(dictationGameLibrarySummary([], [])).toBe('0/18 trang · 0/162 ngộ');
+  });
+
+  it('opens the settings row for a profile holding only Quyển 2 ids', () => {
+    expect(dictationGameLibraryHasContent([], ['q2-ngo-1'])).toBe(true);
+    expect(dictationGameLibraryHasContent(['q2-final'], [])).toBe(true);
+    expect(dictationGameLibraryHasContent(['q3-final'], ['q3-ngo-1'])).toBe(
+      false,
+    );
+  });
+});
+
+describe('Tàng Kinh Các with Quyển 2 ids', () => {
+  const VOLUME_2 = DICTATION_GAME_VOLUME_2;
+
+  it("shelves Quyển 2's own nine pages and its q2-final card", () => {
+    const cards = dictationGameLibraryPageCards(
+      ['chapter-1', 'final', 'q2-chapter-2', 'q2-final'],
+      VOLUME_2,
+    );
+
+    expect(cards.map((card) => card.id)).toEqual([
+      ...Array.from({ length: 9 }, (_, index) => `q2-chapter-${index + 1}`),
+      'q2-final',
+    ]);
+    expect(cards[0]).toMatchObject({
+      chapterName: 'Bình Đỉnh Sơn',
+      bossId: 'boss-kim-giac-ngan-giac',
+      unlocked: false,
+    });
+    expect(cards[1]).toMatchObject({ unlocked: true });
+    expect(cards[9]).toMatchObject({
+      kind: 'final',
+      id: 'q2-final',
+      title: 'Chân Kinh Đủ Chỉ Tiêu',
+      unlocked: true,
+    });
+    expect(
+      dictationGameLibraryPageProgress(['chapter-1', 'q2-chapter-2'], VOLUME_2)
+        .label,
+    ).toBe('1/9 trang');
+  });
+
+  it("groups Quyển 2's ngộ lines and hides the locked ones", () => {
+    const groups = dictationGameLibraryNgoGroups(
+      ['ngo-1', 'q2-ngo-1'],
+      1,
+      VOLUME_2,
+    );
+
+    expect(groups).toHaveLength(9);
+    expect(groups[0]).toMatchObject({
+      chapterName: 'Bình Đỉnh Sơn',
+      openedCount: 1,
+      current: true,
+    });
+    expect(groups[0]!.lines[0]).toMatchObject({
+      id: 'q2-ngo-1',
+      opened: true,
+      text: VOLUME_2.ngos[0]!.text,
+    });
+    expect(groups[0]!.lines[1]).toMatchObject({ opened: false, text: null });
+    expect(
+      dictationGameLibraryNgoProgress(['ngo-1', 'q2-ngo-1'], VOLUME_2).label,
+    ).toBe('1/81 ngộ');
+  });
+
+  it('reads Quyển 1 pages first, then Quyển 2, each ending on its own summary', () => {
+    const pages = dictationGameLibraryReaderPages([
+      'q2-final',
+      'final',
+      'q2-chapter-1',
+      'chapter-9',
+      'q3-final',
+    ]);
+
+    expect(pages.map((entry) => entry.id)).toEqual([
+      'chapter-9',
+      'final',
+      'q2-chapter-1',
+      'q2-final',
+    ]);
+    expect(pages[1]!.page).toMatchObject({ kind: 'final', volume: 1 });
+    expect(pages[3]!.page).toMatchObject({
+      kind: 'final',
+      volume: 2,
+      title: 'Chân Kinh Đủ Chỉ Tiêu',
+    });
+    expect(dictationGameLibraryReaderPosition(pages, 'final')).toEqual({
+      index: 1,
+      total: 4,
+      previousId: 'chapter-9',
+      nextId: 'q2-chapter-1',
+    });
   });
 });

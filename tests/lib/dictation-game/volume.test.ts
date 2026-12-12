@@ -10,8 +10,6 @@ import {
   type DictationGameVolume,
 } from '@/lib/dictation-game';
 
-import { TEST_DICTATION_GAME_VOLUMES } from '@/tests/fixtures/dictation-game-volumes';
-
 const VOLUME_1 = DICTATION_GAME_VOLUMES[0]!;
 
 /** A stand-in second volume, only to exercise selection over a longer list. */
@@ -23,8 +21,10 @@ function profileWithRuns(runs: number) {
 }
 
 describe('dictation game volumes', () => {
-  it('ships Quyển 1 as the current journey content, unchanged', () => {
-    expect(DICTATION_GAME_VOLUMES).toHaveLength(1);
+  it('ships Quyển 1 first, its journey content unchanged', () => {
+    expect(DICTATION_GAME_VOLUMES.map((volume) => volume.number)).toEqual([
+      1, 2,
+    ]);
     expect(VOLUME_1.number).toBe(1);
     expect(VOLUME_1.name).toBe('Quyển 1');
     expect(VOLUME_1.chapters).toHaveLength(9);
@@ -54,10 +54,15 @@ describe('dictation game volumes', () => {
     expect(dictationGameVolumeForProfile(profileWithRuns(0)).number).toBe(1);
   });
 
-  it('replays the last shipped volume once runs pass it (today Quyển 1)', () => {
-    expect(dictationGameVolumeForRuns(1).number).toBe(1);
-    expect(dictationGameVolumeForRuns(40).number).toBe(1);
-    expect(dictationGameVolumeForProfile(profileWithRuns(7)).number).toBe(1);
+  it('plays Quyển 2 on the second run', () => {
+    expect(dictationGameVolumeForRuns(1).number).toBe(2);
+    expect(dictationGameVolumeForProfile(profileWithRuns(1)).number).toBe(2);
+  });
+
+  it('replays the last shipped volume once runs pass it (today Quyển 2)', () => {
+    expect(dictationGameVolumeForRuns(2).number).toBe(2);
+    expect(dictationGameVolumeForRuns(40).number).toBe(2);
+    expect(dictationGameVolumeForProfile(profileWithRuns(7)).number).toBe(2);
   });
 
   it('picks min(runs + 1, volume count) over a longer list', () => {
@@ -97,12 +102,6 @@ describe('dictation game volume validation', () => {
     expect(issues).toContain('scripture ids must be unique across volumes');
     expect(issues).toContain('boss ids must be unique across volumes');
     expect(issues.some((issue) => issue.startsWith('Quyển 1:'))).toBe(false);
-  });
-
-  it('accepts the prefixed two-volume test list', () => {
-    expect(validateDictationGameVolumes(TEST_DICTATION_GAME_VOLUMES)).toEqual(
-      [],
-    );
   });
 
   it('rejects volumes numbered out of order', () => {

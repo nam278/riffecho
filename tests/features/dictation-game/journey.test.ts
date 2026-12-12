@@ -14,12 +14,11 @@ import {
 } from '@/features/dictation-game/journey';
 import {
   DICTATION_GAME_CHAPTERS,
+  DICTATION_GAME_VOLUME_2,
   createDefaultDictationGameProfile,
   type DictationGameJourney,
   type DictationGameProfile,
 } from '@/lib/dictation-game';
-
-import { TEST_DICTATION_GAME_VOLUMES } from '@/tests/fixtures/dictation-game-volumes';
 
 const NOW = Date.UTC(2026, 11, 9);
 
@@ -147,9 +146,11 @@ describe('journey drawer map', () => {
   });
 
   it('keeps pages collected in earlier runs without marking the chapter passed', () => {
+    // Runs past the last volume replay Quyển 2; its pages from the run that
+    // first played it stay opened.
     const view = dictationGameJourneyView(
       profileAt(0, {
-        journey: { runs: 1, scriptures: ['chapter-1', 'final'] },
+        journey: { runs: 2, scriptures: ['q2-chapter-1', 'q2-final'] },
       }),
     );
 
@@ -164,7 +165,11 @@ describe('journey drawer map', () => {
   it('marks every chapter passed at 81 and exposes prestige eligibility', () => {
     const view = dictationGameJourneyView(
       profileAt(81, {
-        journey: { runs: 2, scriptures: ['chapter-1'], ngos: ['ngo-1'] },
+        journey: {
+          runs: 2,
+          scriptures: ['q2-chapter-1'],
+          ngos: ['q2-ngo-1'],
+        },
       }),
     );
 
@@ -289,7 +294,7 @@ describe('prestige view model', () => {
         totalSentences: 81,
         totalPerfect: 20,
         journey: {
-          runs: 2,
+          runs: 0,
           scriptures: ['chapter-1', 'chapter-2', 'final'],
           ngos: ['ngo-1', 'ngo-81'],
         },
@@ -298,8 +303,8 @@ describe('prestige view model', () => {
 
     expect(view).toMatchObject({
       eligible: true,
-      runs: 2,
-      nextRun: 3,
+      runs: 0,
+      nextRun: 1,
       level: 12,
       xp: 120,
       xpToNextLevel: 650,
@@ -337,28 +342,29 @@ describe('prestige view model', () => {
   });
 });
 
-describe('journey drawer on a later volume', () => {
+describe('journey drawer on Quyển 2', () => {
   const secondRun = profileAt(18, {
     journey: {
       runs: 1,
       // Quyển 1 pages from the first run must not clear Quyển 2 chapters.
-      scriptures: ['chapter-1', 'chapter-2', 'q2-chapter-2'],
+      scriptures: ['chapter-1', 'chapter-2', 'final', 'q2-chapter-2'],
       ngos: ['ngo-1', 'q2-ngo-1'],
     },
   });
 
   it("maps chapters, bosses and pages from the run's volume", () => {
-    const view = dictationGameJourneyView(
-      secondRun,
-      TEST_DICTATION_GAME_VOLUMES,
-    );
+    const view = dictationGameJourneyView(secondRun);
 
     expect(view.chapters[0]).toMatchObject({
-      name: 'Thạch Hầu Xuất Thế (Q2)',
+      name: 'Bình Đỉnh Sơn',
       status: 'survived',
       scriptureId: 'q2-chapter-1',
       scriptureOpened: false,
-      boss: { id: 'q2-boss-hon-the-ma-vuong', defeated: false },
+      boss: {
+        id: 'boss-kim-giac-ngan-giac',
+        name: 'Kim Giác & Ngân Giác',
+        defeated: false,
+      },
     });
     expect(view.chapters[1]).toMatchObject({
       status: 'cleared',
@@ -371,15 +377,32 @@ describe('journey drawer on a later volume', () => {
       'q2-ngo-1',
       'ngo-1',
     ]);
+    expect(view.recentNgos[0]!.text).toBe(
+      DICTATION_GAME_VOLUME_2.ngos[0]!.text,
+    );
+  });
+
+  it('has all four companions from tribulation 0', () => {
+    const view = dictationGameJourneyView(
+      profileAt(0, { journey: { runs: 1 } }),
+    );
+
+    expect(view.companions).toHaveLength(4);
+    expect(view.companions.every((companion) => companion.unlocked)).toBe(
+      true,
+    );
+    expect(
+      dictationGameJourneyView(profileAt(0)).companions.filter(
+        (companion) => companion.unlocked,
+      ),
+    ).toHaveLength(1);
   });
 
   it("reports the run's volume on the Thỉnh Kinh card", () => {
-    const view = dictationGamePrestigeView(
-      secondRun,
-      TEST_DICTATION_GAME_VOLUMES,
-    );
+    const view = dictationGamePrestigeView(secondRun);
 
     expect(view.pagesOpened).toBe(1);
+    expect(view.totalPages).toBe(9);
     expect(view.finalStatus.volume).toBe(2);
     expect(view.finalStatus.missingScriptureIds[0]).toBe('q2-chapter-1');
   });

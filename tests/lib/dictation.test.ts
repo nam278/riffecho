@@ -7,6 +7,7 @@ import {
   checkDictation,
   checkDictationSegment,
   createDictationSession,
+  DICTATION_VOLUME_PHRASE,
   dictationBypassAction,
   dictationCheckedIds,
   dictationCurrentIndex,
@@ -569,6 +570,23 @@ describe('dictation hidden commands', () => {
     expect(dictationBypassAction(' riffecho boss ')).toBe('boss');
   });
 
+  it('maps RIFFECHO_QUYEN to the next-volume command with the same normalisation', () => {
+    expect(DICTATION_VOLUME_PHRASE).toBe('RIFFECHO_QUYEN');
+    expect(dictationBypassAction('RIFFECHO_QUYEN')).toBe('volume');
+    expect(dictationBypassAction('  riffecho_quyen  ')).toBe('volume');
+    expect(dictationBypassAction('riffecho-quyen')).toBe('volume');
+    expect(dictationBypassAction('Riffecho Quyen')).toBe('volume');
+    expect(dictationBypassAction('RIFFECHO -- QUYEN')).toBe('volume');
+    for (const typed of [
+      'RIFFECHO_QUYEN!',
+      'RIFFECHO_QUYỂN',
+      'RIFFECHOQUYEN',
+      'RIFFECHO_QUYEN_2',
+    ]) {
+      expect(dictationBypassAction(typed)).toBeNull();
+    }
+  });
+
   it('rejects the old exclamation-mark form and unrelated input', () => {
     for (const typed of [
       'RIFFECHO!',
@@ -587,6 +605,7 @@ describe('dictation hidden commands', () => {
       'RIFFECHO',
       'RIFFECHO_PERFECT',
       'RIFFECHO_BOSS',
+      'RIFFECHO_QUYEN',
     ]) {
       const before = createDictationSession(SEGMENTS, null);
       const after = checkDictationSegment(

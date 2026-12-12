@@ -28,7 +28,13 @@ import {
   DICTATION_GAME_JOURNEY_TRIBULATIONS,
   chapterNumberForTribulation,
 } from './cadence';
-import type { DictationGameChapter, DictationGameNgoId } from './data';
+import type {
+  DictationGameChapter,
+  DictationGameChapterScriptureId,
+  DictationGameFinalScriptureId,
+  DictationGameNgoId,
+  DictationGameVolumeIdPrefix,
+} from './data';
 
 export const DICTATION_GAME_NGO_MAX_LENGTH = 110;
 export const DICTATION_GAME_SCRIPTURE_TITLE_MAX_LENGTH = 60;
@@ -62,8 +68,6 @@ export type DictationGameNgo = {
   text: string;
 };
 
-export type DictationGameChapterScriptureId = `chapter-${number}`;
-
 export type DictationGameChapterScripture = {
   id: DictationGameChapterScriptureId;
   /** 1-based chapter number, matching the boss that drops it. */
@@ -76,7 +80,7 @@ export type DictationGameChapterScripture = {
 };
 
 export type DictationGameFinalScripture = {
-  id: 'final';
+  id: DictationGameFinalScriptureId;
   title: string;
   /** The story; paragraphs are separated by a blank line. */
   text: string;
@@ -111,7 +115,9 @@ export type DictationGameContent = {
  * Stored-id prefix for a volume: Quyển 1 keeps the historical unprefixed ids
  * (`ngo-N`, `chapter-N`, `final`); volume N ≥ 2 uses `qN-` (`q2-ngo-1`…).
  */
-export function dictationGameVolumeIdPrefix(volumeNumber: number): string {
+export function dictationGameVolumeIdPrefix(
+  volumeNumber: number,
+): DictationGameVolumeIdPrefix {
   return volumeNumber <= 1 ? '' : `q${Math.trunc(volumeNumber)}-`;
 }
 

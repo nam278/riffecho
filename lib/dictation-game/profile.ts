@@ -19,9 +19,11 @@
  *   keeps the maximum.
  *
  * Journey: one check advances one tribulation (0–81); every ninth is the
- * chapter boss; at 81 the journey stops until prestige. Opening the ngộ line
- * and the scripture page is the content slice's job; this engine keeps the
- * `scriptures`/`ngos` collections intact across checks and prestige.
+ * chapter boss; at 81 the journey stops until prestige. Each run plays the
+ * volume `min(runs + 1, count)`; a run past the last volume replays it and
+ * opens no ngộ/page id (#142). Opening the ngộ line and the scripture page
+ * is the content slice's job; this engine keeps the `scriptures`/`ngos`
+ * collections intact across checks and prestige.
  */
 
 import type { DictationResult } from '../dictation';
@@ -39,6 +41,7 @@ import type {
   DictationGameScriptureId,
 } from './data';
 import {
+  dictationGameRunOpensRewards,
   dictationGameVolumeForProfile,
   type DictationGameVolume,
 } from './volume';
@@ -66,9 +69,12 @@ export type DictationGameJourney = {
   tribulation: number;
   /** Completed runs; prestige increments it. */
   runs: number;
-  /** Opened scripture page ids (`chapter-1`…`chapter-9`, `final`). */
+  /**
+   * Opened scripture page ids of every volume (`chapter-1`…`chapter-9`,
+   * `final`; `q2-chapter-1`…, `q2-final`), kept across runs.
+   */
   scriptures: string[];
-  /** Opened ngộ line ids (`ngo-1`…`ngo-81`), kept across runs. */
+  /** Opened ngộ line ids (`ngo-1`…`ngo-81`, `q2-ngo-1`…), kept across runs. */
   ngos: string[];
 };
 
@@ -341,9 +347,15 @@ export function applyDictationGameCheck(
   // ngộ line; a fallen chapter boss opens that chapter page; check 81 always
   // opens the final page. Ids already stored stay untouched, so
   // prestige/replay never re-opens a page and insertion order is preserved.
+  // A run past the last volume replays it and opens nothing.
+  const opensRewards = dictationGameRunOpensRewards(
+    profile.journey.runs,
+    options.volumes,
+  );
   const chapterNumber = chapterNumberForTribulation(tribulation);
-  const ngoId: DictationGameNgoId | null =
-    volume.ngos[tribulation - 1]?.id ?? null;
+  const ngoId: DictationGameNgoId | null = opensRewards
+    ? (volume.ngos[tribulation - 1]?.id ?? null)
+    : null;
   const ngoNew = ngoId !== null && !profile.journey.ngos.includes(ngoId);
   const ngos = ngoNew
     ? [...profile.journey.ngos, ngoId]
@@ -352,7 +364,7 @@ export function applyDictationGameCheck(
 
   let scriptures = profile.journey.scriptures;
   let scriptureId: DictationGameScriptureId | null = null;
-  if (bossDefeated) {
+  if (opensRewards && bossDefeated) {
     const chapterId = volume.scriptures.find(
       (scripture) => scripture.chapter === chapterNumber,
     )?.id;
@@ -361,7 +373,7 @@ export function applyDictationGameCheck(
       scriptureId = chapterId;
     }
   }
-  if (tribulation >= DICTATION_GAME_JOURNEY_TRIBULATIONS) {
+  if (opensRewards && tribulation >= DICTATION_GAME_JOURNEY_TRIBULATIONS) {
     const finalId = volume.final.id;
     if (!scriptures.includes(finalId)) {
       scriptures = [...scriptures, finalId];

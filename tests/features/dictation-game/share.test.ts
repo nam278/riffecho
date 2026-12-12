@@ -71,6 +71,39 @@ describe('share card subjects', () => {
     expect(card.note).toBe('Đủ 9/9 trang chặng — bản đầy đủ.');
   });
 
+  it("judges q2-final against Quyển 2's pages, never Quyển 1's", () => {
+    const quyen2Final = dictationGameScripturePage('q2-final')!;
+    const quyen1Pages = [
+      ...DICTATION_GAME_CHAPTER_SCRIPTURES.map((scripture) => scripture.id),
+      'final',
+    ];
+
+    const partial = dictationGameSharePageCard(quyen2Final, [
+      ...quyen1Pages,
+      'q2-chapter-1',
+    ]);
+    expect(partial).toMatchObject({
+      kind: 'final',
+      title: 'Chân Kinh Đủ Chỉ Tiêu',
+      body: quyen2Final.moral,
+    });
+    expect(partial.note).toContain('Còn thiếu 8 trang');
+    expect(partial.note).toContain('chặng 2 (Tỳ Bà Động)');
+
+    const complete = dictationGameSharePageCard(
+      quyen2Final,
+      Array.from({ length: 9 }, (_, index) => `q2-chapter-${index + 1}`),
+    );
+    expect(complete.note).toBe('Đủ 9/9 trang chặng — bản đầy đủ.');
+    // Quyển 1's summary stays partial with only Quyển 2 pages stored.
+    expect(
+      dictationGameSharePageCard(
+        finalPage,
+        Array.from({ length: 9 }, (_, index) => `q2-chapter-${index + 1}`),
+      ).note,
+    ).toContain('Còn thiếu 9 trang');
+  });
+
   it('maps an opened ngộ line with chapter context and filename', () => {
     const card = dictationGameShareNgoCard({
       tribulation: 42,

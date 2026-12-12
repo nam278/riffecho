@@ -7,8 +7,6 @@ import {
   type DictationGameProfile,
 } from '@/lib/dictation-game';
 
-import { TEST_DICTATION_GAME_VOLUMES } from '@/tests/fixtures/dictation-game-volumes';
-
 const NOW = Date.UTC(2026, 11, 9);
 
 function profileAt(
@@ -107,32 +105,33 @@ describe('dictation game HUD model', () => {
     expect(hud.xpToNextLevel).toBe(5000);
   });
 
-  it('names the volume the run plays (only Quyển 1 ships today)', () => {
-    const first = profileAt(4);
-    const replay = {
+  it('names the volume the run plays', () => {
+    const withRuns = (runs: number) => ({
       ...profileAt(4),
-      journey: { ...profileAt(4).journey, runs: 3 },
-    };
+      journey: { ...profileAt(4).journey, runs },
+    });
 
-    expect(dictationGameHud(first, 6).volumeNumber).toBe(1);
-    expect(dictationGameHud(replay, 6).volumeNumber).toBe(1);
+    expect(dictationGameHud(withRuns(0), 6).volumeNumber).toBe(1);
+    expect(dictationGameHud(withRuns(1), 6).volumeNumber).toBe(2);
+    // Runs past the last volume replay Quyển 2.
+    expect(dictationGameHud(withRuns(3), 6).volumeNumber).toBe(2);
   });
 });
 
-describe('dictation game HUD model on a later volume', () => {
+describe('dictation game HUD model on Quyển 2', () => {
   it("reads the chapter and foe from the run's volume", () => {
     const secondRun = {
       ...profileAt(8),
       journey: { ...profileAt(8).journey, runs: 1 },
     };
-    const hud = dictationGameHud(secondRun, 6, TEST_DICTATION_GAME_VOLUMES);
+    const hud = dictationGameHud(secondRun, 6);
 
     expect(hud.volumeNumber).toBe(2);
-    expect(hud.chapterName).toBe('Thạch Hầu Xuất Thế (Q2)');
+    expect(hud.chapterName).toBe('Bình Đỉnh Sơn');
     expect(hud.foe).toMatchObject({
-      id: 'q2-boss-hon-the-ma-vuong',
+      id: 'boss-kim-giac-ngan-giac',
       kind: 'boss',
-      name: 'Hỗn Thế Ma Vương (Q2)',
+      name: 'Kim Giác & Ngân Giác',
     });
   });
 });

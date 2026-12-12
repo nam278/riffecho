@@ -35,16 +35,12 @@ import {
 } from '@/lib/dictation-game';
 import {
   DICTATION_GAME_VOLUME_1,
+  DICTATION_GAME_VOLUME_2,
   dictationGameFinalStatus,
   dictationGameScripturePage,
   type DictationGameBattle,
   type DictationGameReward,
 } from '@/lib/dictation-game';
-
-import {
-  TEST_DICTATION_GAME_VOLUME_2,
-  TEST_DICTATION_GAME_VOLUMES,
-} from '@/tests/fixtures/dictation-game-volumes';
 
 function battle(
   overrides: Partial<DictationGameBattle> = {},
@@ -110,6 +106,13 @@ describe('dictation game ngộ line', () => {
     expect(dictationGameNgoLine(reward({ ngoId: null }))).toBeNull();
     expect(dictationGameNgoLine(null)).toBeNull();
     expect(dictationGameJourneyNgoLabel(12)).toBe('Ngộ #12');
+  });
+
+  it('shows a new Quyển 2 ngộ line from its own volume', () => {
+    expect(dictationGameNgoLine(reward({ ngoId: 'q2-ngo-1' }))).toBe(
+      `Ngộ: ${DICTATION_GAME_VOLUME_2.ngos[0]!.text}`,
+    );
+    expect(dictationGameNgoLine(reward({ ngoId: 'q3-ngo-1' }))).toBeNull();
   });
 });
 
@@ -270,18 +273,20 @@ describe('dictation game scripture dialog copy', () => {
   });
 });
 
-describe('dictation game final status line on a later volume', () => {
+describe('dictation game final status line on Quyển 2', () => {
   it("names the missing chapters from the status's own volume", () => {
-    const opened = TEST_DICTATION_GAME_VOLUME_2.scriptures
-      .slice(1)
-      .map((scripture) => scripture.id);
+    const opened = [
+      'chapter-1',
+      ...DICTATION_GAME_VOLUME_2.scriptures
+        .slice(1)
+        .map((scripture) => scripture.id),
+    ];
 
     expect(
       dictationGameFinalStatusLine(
-        dictationGameFinalStatus(opened, TEST_DICTATION_GAME_VOLUME_2),
-        TEST_DICTATION_GAME_VOLUMES,
+        dictationGameFinalStatus(opened, DICTATION_GAME_VOLUME_2),
       ),
-    ).toBe('Còn thiếu 1 trang: chặng 1 (Thạch Hầu Xuất Thế (Q2)).');
+    ).toBe('Còn thiếu 1 trang: chặng 1 (Bình Đỉnh Sơn).');
   });
 });
 
@@ -320,8 +325,9 @@ describe('dictation game journey and endgame copy', () => {
       journey: {
         tribulation: 81,
         runs: 2,
-        scriptures: ['chapter-1', 'chapter-2'],
-        ngos: ['ngo-1', 'ngo-2', 'ngo-3'],
+        // Runs past Quyển 1 play Quyển 2; its own ids are what it counts.
+        scriptures: ['chapter-1', 'q2-chapter-1', 'q2-chapter-2'],
+        ngos: ['ngo-1', 'q2-ngo-1', 'q2-ngo-2', 'q2-ngo-3'],
       },
     };
   }

@@ -13,11 +13,35 @@
  * communication, growing up).
  */
 
-/** A ngộ line id (`ngo-1`…`ngo-81`), kept in `journey.ngos`. */
-export type DictationGameNgoId = `ngo-${number}`;
+/**
+ * Stored-id prefix of a volume: empty for Quyển 1 (the historical ids), `qN-`
+ * from Quyển 2 (`dictationGameVolumeIdPrefix`).
+ */
+export type DictationGameVolumeIdPrefix = '' | `q${number}-`;
 
-/** A scripture page id: `chapter-1`…`chapter-9`, or the `final` summary. */
-export type DictationGameScriptureId = `chapter-${number}` | 'final';
+/**
+ * A ngộ line id, kept in `journey.ngos`: `ngo-1`…`ngo-81` in Quyển 1,
+ * `q2-ngo-1`… in later volumes.
+ */
+export type DictationGameNgoId = `${DictationGameVolumeIdPrefix}ngo-${number}`;
+
+/** A chapter page id: `chapter-1`…`chapter-9`, `q2-chapter-1`… */
+export type DictationGameChapterScriptureId =
+  `${DictationGameVolumeIdPrefix}chapter-${number}`;
+
+/** A volume's summary page id: `final`, `q2-final`… */
+export type DictationGameFinalScriptureId =
+  `${DictationGameVolumeIdPrefix}final`;
+
+/**
+ * A scripture page id kept in `journey.scriptures`: a chapter page or a
+ * volume's summary page. The id names its volume, so `q2-final` is Quyển 2's
+ * summary, never Quyển 1's; resolve ids through the volumes
+ * (`dictationGameScripturePage`) instead of comparing with a literal.
+ */
+export type DictationGameScriptureId =
+  | DictationGameChapterScriptureId
+  | DictationGameFinalScriptureId;
 
 export type DictationGameChapter = {
   /**

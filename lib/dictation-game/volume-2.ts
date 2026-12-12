@@ -13,10 +13,10 @@
  * landing, natural Vietnamese, no copyrighted IP, no real people or brands,
  * no mockery of Buddhism, no jabs at anyone's looks, no medical advice.
  *
- * Ids carry the `q2-` volume prefix. The stored-id types still model Quyển 1
- * only (widening them and the storage schema is #142), so the prefixed ids are
- * cast at the three points below. This volume is defined and validated but
- * not in `DICTATION_GAME_VOLUMES` yet (#142 ships it).
+ * Ids carry the `q2-` volume prefix (`q2-ngo-N`, `q2-chapter-N`, `q2-final`);
+ * the stored-id types and the `game:dictation` schema accept them. Shipped as
+ * the second entry of `DICTATION_GAME_VOLUMES` (#142): the run after the first
+ * Thỉnh Kinh plays it, and later runs replay it.
  *
  * Pure data: no Chrome, React or storage.
  */
@@ -24,7 +24,6 @@
 import { chapterNumberForTribulation } from './cadence';
 import type {
   DictationGameChapterScripture,
-  DictationGameChapterScriptureId,
   DictationGameFinalScripture,
   DictationGameNgo,
 } from './content';
@@ -32,7 +31,6 @@ import type {
   DictationGameBoss,
   DictationGameChapter,
   DictationGameCompanion,
-  DictationGameNgoId,
 } from './data';
 import type { DictationGameVolume } from './volume';
 
@@ -308,22 +306,16 @@ const NGO_TEXTS = [
 const NGOS: readonly DictationGameNgo[] = NGO_TEXTS.map((text, index) => {
   const tribulation = index + 1;
   return {
-    // Cast until #142 widens the stored-id types to volume-prefixed ids.
-    id: `q2-ngo-${tribulation}` as DictationGameNgoId,
+    id: `q2-ngo-${tribulation}`,
     tribulation,
     chapter: chapterNumberForTribulation(tribulation),
     text,
   };
 });
 
-/** Cast until #142 widens the stored-id types to volume-prefixed ids. */
-function q2ChapterId(chapter: number): DictationGameChapterScriptureId {
-  return `q2-chapter-${chapter}` as DictationGameChapterScriptureId;
-}
-
 const SCRIPTURES: readonly DictationGameChapterScripture[] = [
   {
-    id: q2ChapterId(1),
+    id: 'q2-chapter-1',
     chapter: 1,
     title: 'Kinh Làm Sếp',
     text: [
@@ -337,7 +329,7 @@ const SCRIPTURES: readonly DictationGameChapterScripture[] = [
       'Làm sếp không phải là được nhắn “Em rảnh không?”. Làm sếp là biết lúc nào không nên nhắn.',
   },
   {
-    id: q2ChapterId(2),
+    id: 'q2-chapter-2',
     chapter: 2,
     title: 'Kinh Bên Nội Bên Ngoại',
     text: [
@@ -351,7 +343,7 @@ const SCRIPTURES: readonly DictationGameChapterScripture[] = [
       'Bên nội hay bên ngoại không quan trọng bằng chuyện về tới nơi, hai người vẫn còn nắm tay nhau.',
   },
   {
-    id: q2ChapterId(3),
+    id: 'q2-chapter-3',
     chapter: 3,
     title: 'Kinh Tại Sao',
     text: [
@@ -365,7 +357,7 @@ const SCRIPTURES: readonly DictationGameChapterScripture[] = [
       'Con hỏi “tại sao” cả ngày không phải để làm khó bố mẹ. Con chỉ đang tìm cớ nói chuyện với mình thêm chút nữa.',
   },
   {
-    id: q2ChapterId(4),
+    id: 'q2-chapter-4',
     chapter: 4,
     title: 'Kinh Trả Góp',
     text: [
@@ -379,7 +371,7 @@ const SCRIPTURES: readonly DictationGameChapterScripture[] = [
       'Nhà thì trả góp hai mươi lăm năm. Tiếng cười trong nhà thì có ngay, không tính lãi.',
   },
   {
-    id: q2ChapterId(5),
+    id: 'q2-chapter-5',
     chapter: 5,
     title: 'Kinh Nguồn Đâu',
     text: [
@@ -393,7 +385,7 @@ const SCRIPTURES: readonly DictationGameChapterScripture[] = [
       'Mạng giăng tơ khắp nơi. Cách thoát không phải là cấm bố mẹ lên mạng, mà là ngồi cạnh nhau, cùng hỏi: “Nguồn đâu?”',
   },
   {
-    id: q2ChapterId(6),
+    id: 'q2-chapter-6',
     chapter: 6,
     title: 'Kinh Chưng Cất',
     text: [
@@ -407,7 +399,7 @@ const SCRIPTURES: readonly DictationGameChapterScripture[] = [
       'Máy học được cách mình làm việc. Còn cách mình thương nhau thì chưa ai chưng cất được.',
   },
   {
-    id: q2ChapterId(7),
+    id: 'q2-chapter-7',
     chapter: 7,
     title: 'Kinh Hưu Non',
     text: [
@@ -421,7 +413,7 @@ const SCRIPTURES: readonly DictationGameChapterScripture[] = [
       'Nghỉ việc thì dễ, nghỉ thương đồng nghiệp mới khó. Đi đâu cũng nhớ hỏi nhau: trưa nay ăn gì?',
   },
   {
-    id: q2ChapterId(8),
+    id: 'q2-chapter-8',
     chapter: 8,
     title: 'Kinh Họp Lớp',
     text: [
@@ -435,7 +427,7 @@ const SCRIPTURES: readonly DictationGameChapterScripture[] = [
       'Họp lớp không phải để so ai hơn ai. Họp lớp là để nhớ ra hồi chưa có gì, mình đã cười nhiều thế nào.',
   },
   {
-    id: q2ChapterId(9),
+    id: 'q2-chapter-9',
     chapter: 9,
     title: 'Kinh Bốn Mươi',
     text: [
@@ -451,8 +443,7 @@ const SCRIPTURES: readonly DictationGameChapterScripture[] = [
 ];
 
 const FINAL: DictationGameFinalScripture = {
-  // Cast until #142 widens the stored-id types to volume-prefixed ids.
-  id: 'q2-final' as 'final',
+  id: 'q2-final',
   title: 'Chân Kinh Đủ Chỉ Tiêu',
   text: [
     'Cuối năm, chị nhân sự mở sổ kiếp nạn của bần tăng ra đếm. Tám mươi. Chị cau mày: “Chín chín tám mươi mốt mới tròn, còn thiếu một. Sổ thiếu chỉ tiêu là không vào được vòng xét đâu em.” Bần tăng nhớ trong truyện, đoàn thỉnh kinh về tới nơi rồi mới bị phát hiện đếm thiếu một kiếp, phải bổ sung thêm cho đủ. Hóa ra chạy chỉ tiêu cuối năm là truyền thống lâu đời lắm rồi.',
@@ -464,7 +455,7 @@ const FINAL: DictationGameFinalScripture = {
     'Sổ kiếp nạn thì đếm cho đủ chỉ tiêu. Còn những người đi cùng mình qua từng kiếp thì đếm sao cho hết.',
 };
 
-/** Quyển 2 "Hậu Thỉnh Kinh": defined and validated, shipped by #142. */
+/** Quyển 2 "Hậu Thỉnh Kinh": the second shipped volume (#142). */
 export const DICTATION_GAME_VOLUME_2: DictationGameVolume = {
   number: 2,
   name: 'Quyển 2 · Hậu Thỉnh Kinh',

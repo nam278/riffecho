@@ -75,11 +75,32 @@ function issuesFor(volume: DictationGameVolume): string[] {
 }
 
 describe('Quyển 2 · Hậu Thỉnh Kinh registration', () => {
-  it('is defined but not shipped yet: the game still plays Quyển 1 only', () => {
-    expect(DICTATION_GAME_VOLUMES).toEqual([VOLUME_1]);
-    expect(dictationGameVolumeForRuns(1).number).toBe(1);
+  it('ships after Quyển 1: the second run plays it, later runs replay it', () => {
+    expect(DICTATION_GAME_VOLUMES).toEqual([VOLUME_1, VOLUME_2]);
+    expect(dictationGameVolumeForRuns(0)).toBe(VOLUME_1);
+    expect(dictationGameVolumeForRuns(1)).toBe(VOLUME_2);
+    expect(dictationGameVolumeForRuns(2)).toBe(VOLUME_2);
+    expect(dictationGameVolumeForRuns(9)).toBe(VOLUME_2);
     expect(VOLUME_2.number).toBe(2);
     expect(VOLUME_2.name).toBe(LABEL);
+  });
+
+  it('resolves its pages from the shipped list', () => {
+    expect(dictationGameScripturePage('q2-chapter-9')).toMatchObject({
+      kind: 'chapter',
+      volume: 2,
+      chapterName: 'Thông Thiên Hà',
+    });
+    expect(dictationGameScripturePage('q2-final')).toMatchObject({
+      kind: 'final',
+      volume: 2,
+      title: 'Chân Kinh Đủ Chỉ Tiêu',
+    });
+    expect(dictationGameScripturePage('final')).toMatchObject({
+      kind: 'final',
+      volume: 1,
+    });
+    expect(dictationGameScripturePage('q3-final')).toBeNull();
   });
 
   it('passes the volume validator next to Quyển 1', () => {
