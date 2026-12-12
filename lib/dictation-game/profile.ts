@@ -42,12 +42,15 @@ import type {
   DictationGameScriptureId,
 } from './data';
 import {
+  DICTATION_GAME_MAX_LEVEL,
+  DICTATION_GAME_PROFILE_VERSION,
+} from './manifest';
+import {
   dictationGameVolumeForProfile,
   type DictationGameVolume,
 } from './volume';
 
-export const DICTATION_GAME_PROFILE_VERSION = 1;
-export const DICTATION_GAME_MAX_LEVEL = 99;
+export { DICTATION_GAME_MAX_LEVEL, DICTATION_GAME_PROFILE_VERSION };
 
 /** Perfect sentence bonus on top of the sentence XP. */
 export const DICTATION_GAME_PERFECT_XP = 50;

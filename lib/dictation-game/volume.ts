@@ -28,7 +28,6 @@ import {
   DICTATION_GAME_CHAPTER_SCRIPTURES,
   DICTATION_GAME_FINAL_SCRIPTURE,
   DICTATION_GAME_NGOS,
-  dictationGameVolumeIdPrefix,
   validateDictationGameContent,
   type DictationGameChapterScripture,
   type DictationGameFinalScripture,
@@ -48,6 +47,7 @@ import {
   type DictationGameNgoId,
   type DictationGameScriptureId,
 } from './data';
+import { dictationGameVolumeIdPrefix } from './manifest';
 import { DICTATION_GAME_VOLUME_2 } from './volume-2';
 
 export type DictationGameVolume = {

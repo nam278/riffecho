@@ -33,8 +33,8 @@ import type {
   DictationGameChapterScriptureId,
   DictationGameFinalScriptureId,
   DictationGameNgoId,
-  DictationGameVolumeIdPrefix,
 } from './data';
+import { dictationGameVolumeIdPrefix } from './manifest';
 
 export const DICTATION_GAME_NGO_MAX_LENGTH = 110;
 export const DICTATION_GAME_SCRIPTURE_TITLE_MAX_LENGTH = 60;
@@ -110,16 +110,6 @@ export type DictationGameContent = {
   scriptures: readonly DictationGameChapterScripture[];
   final: DictationGameFinalScripture;
 };
-
-/**
- * Stored-id prefix for a volume: Quyển 1 keeps the historical unprefixed ids
- * (`ngo-N`, `chapter-N`, `final`); volume N ≥ 2 uses `qN-` (`q2-ngo-1`…).
- */
-export function dictationGameVolumeIdPrefix(
-  volumeNumber: number,
-): DictationGameVolumeIdPrefix {
-  return volumeNumber <= 1 ? '' : `q${Math.trunc(volumeNumber)}-`;
-}
 
 export type DictationGameFinalStatus = {
   /** Number of the volume these chapters belong to. */
