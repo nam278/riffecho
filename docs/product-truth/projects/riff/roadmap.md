@@ -1,7 +1,7 @@
 ---
 title: RiffEcho Roadmap
 status: current
-last_updated: 2026-12-10
+last_updated: 2026-12-12
 document_type: roadmap
 ---
 
@@ -142,7 +142,7 @@ Mục tiêu: cài unpacked là drill được một riff trên video YouTube wat
 - Thanh tab cuộn ngang ở panel ~280px và giữ tab active trong tầm nhìn; không thêm permission, outbound text hay storage per-video. Version `1.17.0`.
 
 
-## 12.3. V1.26–V1.33 — Lookup gọn, provider tự cấu hình, RiffEcho, Gemini, audio, game Tây Du Ký
+## 12.3. V1.26–V1.34 — Lookup gọn, provider tự cấu hình, RiffEcho, Gemini, audio, game Tây Du Ký
 
 - **V1.26 (issue #93):** lookup chỉ còn host `dictionaryapi.dev` cho definition/phát âm; nghĩa VI chạy on-device khi gói sẵn có, hoặc qua provider AI theo nguồn dịch hiệu lực; cache page/panel/popup theo chữ ký AI; không tải gói từ lookup và không gọi AI ngầm.
 - **V1.27 (issue #94, version 1.27.0):** thêm preset AI **manual** OpenAI-compatible — Base URL + Model ID, API key tuỳ chọn, optional host permission theo từng origin (HTTPS, hoặc HTTP trên localhost/127.0.0.1), không catalog/usage/effort; cache bản dịch key thêm `baseUrl`; đổi endpoint thì xoá key cũ.
@@ -152,6 +152,7 @@ Mục tiêu: cài unpacked là drill được một riff trên video YouTube wat
 - **V1.32 (version 1.32.0, spec #118, tickets #119–#126):** thêm **lớp game Tây Du Ký** cho Nghe chép — mỗi câu đã tính là một trong **81 kiếp nạn / 9 chặng**, boss mỗi 9 kiếp nạn (sống thì counterattack và không mở trang, gục thì mở trang chân kinh), **81 dòng ngộ**, 9 trang chân kinh + trang tổng kết full/partial trong **Tàng Kinh Các** read-only, **Hành trình** với 4 companion, **Thỉnh Kinh** ở 81 giữ cấp/XP/chuỗi/trang/ngộ, **Xoá hành trình**, HUD/stage/banner CSS tôn trọng reduced motion, share PNG 1080×1350 local. Profile toàn cục `game:dictation`, `Settings.dictationGame` mặc định bật; game chỉ đọc diff Nghe chép, không re-check/đổi accuracy/reveal/retry/skip; không server/account/PvP, không thêm permission/host/outbound path.
 - **V1.33 (version 1.33.0, spec #128, tickets #129–#132/#135–#136):** đơn giản hoá Luyện thành **card một câu** (**Nghe mẫu / Ghi âm / Nghe giọng mình / Thử lại / Kiểm tra** + hàng **Câu trước / Câu sau / Bỏ qua**), bỏ ba bước/A-B-A/take 2/Đạt-Luyện lại/gate nghe/duration delta; **Máy nghe** mặc định là Chrome on-device (audio không rời máy, gói tiếng Anh chỉ tải từ tab **Nói**) với Gemini là opt-in **Ưu tiên AI**; thêm tab **Nói** thứ năm; **Kiểm tra** so transcript đã chốt với câu đích bằng word-level diff dùng chung Nghe chép (text-match, không phải điểm phát âm) và commit một lượt game Tây Du Ký trên cùng hành trình `game:dictation`, dedupe theo video+câu mỗi phiên panel giữa hai mode; game tắt vẫn hiện diff. Content pass #135 viết lại 81 ngộ ≤110 ký tự + 9 trang kinh, đổi `Kinh Hạn Chót` / `Vua Hạn Chót` / `Tiểu Yêu Hạn Chót`; không thêm permission/host/storage key/outbound path.
 - **V1.33.1 (version 1.33.1, PR #138):** đổi chủ đề 9 chặng sang công sở / họ hàng / giao tiếp / làm người lớn (Kinh Thử Việc, Để Mai, Bao Giờ Cưới, Đã Xem, Deadline, Họ Hàng, Giả Trân, Chữa Lành, Làm Người Lớn) cùng danh hiệu/taunt boss; viết lại 81 ngộ (≤110 ký tự) bằng giọng tự nhiên mượn slang trend; mỗi trang chân kinh và trang `final` thành **truyện ngắn** 4–6 đoạn kết bằng dòng **Tâm pháp** (`moral`), share PNG dùng Tâm pháp; bỏ guard từ tiếng Anh (deadline/OT được phép), guard IP mở rộng sang chuỗi chặng/boss. Không đổi storage/permission/outbound.
+- **V1.34 (target version 1.34.0, spec #139, tickets #140–#146) — Quyển 2 "Hậu Thỉnh Kinh" · trạng thái: planned** (code đã nằm trên nhánh `feat/v1.34-quyen-2`, chưa merge và chưa bump version; chủ sở hữu bump khi phát hành): thêm khái niệm **quyển** — Quyển 1 giữ nguyên, **Quyển 2** có 9 chặng/boss mới (Bình Đỉnh Sơn → Thông Thiên Hà: lên làm sếp, sau cưới, làm cha mẹ, mua nhà, bố mẹ lên mạng, AI vào công ty, hưu non, họp lớp, tuổi 40), 9 truyện + 81 ngộ + trang tổng kết *Chân Kinh Đủ Chỉ Tiêu*, 9 portrait vector gốc, companion có mặt từ đầu; quyển đang chơi = `min(runs+1, số quyển)` (ván 3+ chơi lại Quyển 2 và vẫn mở id còn thiếu); Tàng Kinh Các chọn theo quyển, share PNG Quyển 2 có tên file/stamp riêng; `RIFFECHO_PERFECT` mở mọi quyển, thêm `RIFFECHO_QUYEN`; schema `game:dictation` vẫn `version: 1`, id có tiền tố `q2-`, cap 20 trang / 162 ngộ. Quyển 3 trở đi để sau, chỉ là data + art. Không thêm permission, host, storage key hay outbound path.
 
 ## 13. Nền tảng sau v1.12
 
