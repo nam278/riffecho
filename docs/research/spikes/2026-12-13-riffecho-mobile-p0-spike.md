@@ -2,6 +2,7 @@
 title: RiffEcho Mobile P0 Spike Implementation Plan
 status: draft
 last_updated: 2026-12-13
+issue: 153
 ---
 
 # RiffEcho Mobile P0 Spike Implementation Plan
