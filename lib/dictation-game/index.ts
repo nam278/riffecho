@@ -7,3 +7,4 @@ export * from './profile';
 export * from './session';
 export * from './unlock';
 export * from './volume';
+export * from './volume-2';
