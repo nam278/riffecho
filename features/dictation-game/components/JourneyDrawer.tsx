@@ -50,12 +50,10 @@ import { dictationGamePortraitKeyForEntityId } from '../art';
 import {
   DICTATION_GAME_COMPANION_FROM_START_LABEL,
   DICTATION_GAME_JOURNEY_CLOSE_LABEL,
-  DICTATION_GAME_JOURNEY_COMPANIONS_HINT,
   DICTATION_GAME_JOURNEY_COMPANIONS_LABEL,
   DICTATION_GAME_JOURNEY_COMPANION_JOINED,
   DICTATION_GAME_JOURNEY_DESCRIPTION,
   DICTATION_GAME_JOURNEY_LIBRARY_OPEN,
-  DICTATION_GAME_JOURNEY_MAP_LABEL,
   DICTATION_GAME_JOURNEY_NGOS_LABEL,
   DICTATION_GAME_JOURNEY_PAGE_HELD,
   DICTATION_GAME_JOURNEY_PLAYER_LABEL,
@@ -67,6 +65,7 @@ import {
   DICTATION_GAME_RESET_DESCRIPTION,
   DICTATION_GAME_RESET_TITLE,
   DICTATION_GAME_RESET_TOAST,
+  dictationGameJourneyMapLabel,
   dictationGameJourneyNgoLabel,
   dictationGamePrestigeStartedLine,
 } from '../copy';
@@ -156,7 +155,10 @@ export function JourneyDrawer({
     }
     if (onPrestige()) {
       onOpenChange(false);
-      toast.success(dictationGamePrestigeStartedLine(prestige.nextRun));
+      toast.success(dictationGamePrestigeStartedLine(
+          prestige.nextRun,
+          prestige.nextVolumeNumber,
+        ));
     }
   };
 
@@ -227,9 +229,11 @@ export function JourneyDrawer({
         </div>
       </section>
 
+      <p className="text-[10px] leading-snug font-black">{view.volumeName}</p>
+
       <ol
-        aria-label={DICTATION_GAME_JOURNEY_MAP_LABEL}
-        className="flex flex-col gap-1.5"
+        aria-label={dictationGameJourneyMapLabel(view.volumeNumber)}
+        className="-mt-1 flex flex-col gap-1.5"
       >
         {view.chapters.map((chapter) => (
           <JourneyChapterRow chapter={chapter} key={chapter.number} />
@@ -256,7 +260,7 @@ export function JourneyDrawer({
                 key={ngo.id}
               >
                 <p className="text-[8px] font-black tracking-[0.08em] text-muted-foreground uppercase">
-                  {dictationGameJourneyNgoLabel(ngo.tribulation)}
+                  {dictationGameJourneyNgoLabel(ngo.tribulation, ngo.volumeNumber)}
                 </p>
                 <p className="text-[10px] leading-snug font-bold" lang="vi">
                   {ngo.text}
@@ -281,7 +285,7 @@ export function JourneyDrawer({
           </p>
         </div>
         <p className="text-[9px] leading-snug font-bold text-muted-foreground">
-          {DICTATION_GAME_JOURNEY_COMPANIONS_HINT}
+          {view.companionsHint}
         </p>
         <ul className="grid grid-cols-2 gap-1.5">
           {view.companions.map((companion) => (

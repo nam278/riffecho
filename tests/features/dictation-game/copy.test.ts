@@ -16,7 +16,13 @@ import {
   DICTATION_GAME_SETTINGS_HINT,
   DICTATION_GAME_SETTINGS_LABEL,
   DICTATION_GAME_STAMP,
-  dictationGameChapterBannerLine,
+  dictationGameBossBannerLabel,
+  dictationGameChapterLine,
+  dictationGameCompanionsHint,
+  dictationGameJourneyMapLabel,
+  dictationGamePrestigeEyebrow,
+  dictationGamePrestigeNextLine,
+  dictationGameRunLabel,
   dictationGameFinalStatusLine,
   dictationGameFoeKindLabel,
   dictationGameJourneyNgoLabel,
@@ -106,6 +112,7 @@ describe('dictation game ngộ line', () => {
     expect(dictationGameNgoLine(reward({ ngoId: null }))).toBeNull();
     expect(dictationGameNgoLine(null)).toBeNull();
     expect(dictationGameJourneyNgoLabel(12)).toBe('Ngộ #12');
+    expect(dictationGameJourneyNgoLabel(12, 2)).toBe('Quyển 2 · Ngộ #12');
   });
 
   it('shows a new Quyển 2 ngộ line from its own volume', () => {
@@ -307,9 +314,18 @@ describe('dictation game battle stamps', () => {
     });
   });
 
-  it('formats the chapter banner line', () => {
-    expect(dictationGameChapterBannerLine(2, 'Ngũ Hành Sơn')).toBe(
-      'Chặng 2 · Ngũ Hành Sơn',
+  it('puts the quyển next to the chapter on the HUD line and banner', () => {
+    expect(dictationGameChapterLine(1, 2, 'Ngũ Hành Sơn')).toBe(
+      'Quyển 1 · Chặng 2 · Ngũ Hành Sơn',
+    );
+    expect(dictationGameChapterLine(2, 1, 'Bình Đỉnh Sơn')).toBe(
+      'Quyển 2 · Chặng 1 · Bình Đỉnh Sơn',
+    );
+  });
+
+  it('labels the boss intro with its quyển and chapter', () => {
+    expect(dictationGameBossBannerLabel(2, 1)).toBe(
+      'Boss · Quyển 2 · Chặng 1',
     );
   });
 });
@@ -345,12 +361,51 @@ describe('dictation game journey and endgame copy', () => {
     expect(DICTATION_GAME_PRESTIGE_ACTION).toBe(
       'Bắt đầu hành trình mới',
     );
+    // runs: 2 means two Thỉnh Kinh done, so the run that just ended is ván 3.
+    // Pages and ngộ count every quyển: 1 + 2 pages over 18, 1 + 3 ngộ over 162.
     expect(dictationGamePrestigeSummaryLine(view)).toBe(
-      'Ván 2 xong · Cấp 12 · 2/9 trang · 3/81 ngộ',
+      'Ván 3 xong · Cấp 12 · 3/18 trang · 4/162 ngộ',
     );
-    expect(dictationGamePrestigeStartedLine(view.nextRun)).toBe(
-      'Bắt đầu hành trình mới · ván 3',
+    expect(
+      dictationGamePrestigeStartedLine(view.nextRun, view.nextVolumeNumber),
+    ).toBe('Bắt đầu hành trình mới · ván 4 · Quyển 2');
+  });
+
+  it('tells the first Thỉnh Kinh that the next run opens Quyển 2', () => {
+    const view = dictationGamePrestigeView({
+      ...completedProfile(),
+      journey: { ...completedProfile().journey, runs: 0 },
+    });
+
+    expect(dictationGamePrestigeEyebrow(view)).toBe('Thỉnh Kinh · Quyển 1');
+    expect(dictationGamePrestigeNextLine(view)).toBe(
+      'Ván 2 mở Quyển 2 · Hậu Thỉnh Kinh: chặng, boss và dòng ngộ mới.',
     );
+    expect(
+      dictationGamePrestigeStartedLine(view.nextRun, view.nextVolumeNumber),
+    ).toBe('Bắt đầu hành trình mới · ván 2 · Quyển 2');
+  });
+
+  it('tells the last quyển it replays and that the next one is being written', () => {
+    const view = dictationGamePrestigeView(completedProfile());
+    const line = dictationGamePrestigeNextLine(view);
+
+    expect(dictationGamePrestigeEyebrow(view)).toBe('Thỉnh Kinh · Quyển 2');
+    expect(line).toBe(
+      'Ván 4 chơi lại Quyển 2; trang hay ngộ còn thiếu vẫn mở tiếp. Quyển sau bần tăng đang chép.',
+    );
+    // Replay runs still reward whatever the player does not hold yet.
+    expect(line).not.toMatch(/không (có|mở) gì mới/);
+  });
+
+  it('names the quyển on the run label, map label and companion hint', () => {
+    expect(dictationGameRunLabel(3, 2)).toBe('Ván 3 · Quyển 2');
+    expect(dictationGameJourneyMapLabel(2)).toBe('Bản đồ 9 chặng · Quyển 2');
+    expect(dictationGameCompanionsHint(1)).toContain('gia nhập sau mốc chặng');
+    expect(dictationGameCompanionsHint(2)).not.toContain(
+      'gia nhập sau mốc chặng',
+    );
+    expect(dictationGameCompanionsHint(2)).toContain('đi cùng');
   });
 
   it('warns that the reset keeps dictation and video progress', () => {

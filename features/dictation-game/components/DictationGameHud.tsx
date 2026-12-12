@@ -22,6 +22,7 @@ import { dictationGamePortraitKeyForEntityId } from '../art';
 import {
   DICTATION_GAME_JOURNEY_OPEN,
   DICTATION_GAME_LIBRARY_TITLE,
+  dictationGameChapterLine,
   dictationGameNgoLine,
   dictationGameRewardLine,
 } from '../copy';
@@ -112,6 +113,12 @@ function DictationGameHudView({
   onOpenLibrary,
   onOpenJourney,
 }: DictationGameHudViewProps) {
+  const chapterLine = dictationGameChapterLine(
+    hud.volumeNumber,
+    hud.chapterNumber,
+    hud.chapterName,
+  );
+
   return (
     <div
       aria-label="Hành trình Tây Du Ký"
@@ -124,6 +131,22 @@ function DictationGameHudView({
           {hud.maxLevel ? 'XP tối đa' : `${hud.xp}/${hud.xpToNextLevel} XP`}
         </span>
         <span>Chuỗi {hud.streak}</span>
+        <span
+          aria-hidden="true"
+          className="ml-auto flex shrink-0 -space-x-1 self-center"
+        >
+          {companions.map((companion) => (
+            <span
+              className="h-3.5 w-3.5 overflow-hidden rounded-full border border-foreground bg-background"
+              data-companion={companion.id}
+              key={companion.id}
+            >
+              <DictationGamePortrait
+                portraitKey={dictationGamePortraitKeyForEntityId(companion.id)}
+              />
+            </span>
+          ))}
+        </span>
       </p>
 
       <div className="flex items-center gap-1 text-[10px] leading-tight">
@@ -138,8 +161,8 @@ function DictationGameHudView({
         >
           <BookOpenText aria-hidden="true" />
         </Button>
-        <p className="min-w-0 flex-1 truncate">
-          Chặng {hud.chapterNumber} · {hud.chapterName}
+        <p className="min-w-0 flex-1 truncate" title={chapterLine}>
+          {chapterLine}
         </p>
         <span className="shrink-0 text-muted-foreground">
           {hud.tribulation}/{hud.totalTribulations}
@@ -155,19 +178,6 @@ function DictationGameHudView({
         >
           {DICTATION_GAME_JOURNEY_OPEN}
         </Button>
-        <div aria-hidden="true" className="ml-auto flex shrink-0 -space-x-1">
-          {companions.map((companion) => (
-            <span
-              className="h-3.5 w-3.5 overflow-hidden rounded-full border border-foreground bg-background"
-              data-companion={companion.id}
-              key={companion.id}
-            >
-              <DictationGamePortrait
-                portraitKey={dictationGamePortraitKeyForEntityId(companion.id)}
-              />
-            </span>
-          ))}
-        </div>
       </div>
 
       <DictationGameStage

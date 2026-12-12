@@ -69,7 +69,13 @@ export function useDictationGameBanners(
         duration,
       );
     }, delay);
-  }, [hud.chapterName, hud.chapterNumber, hud.foe?.id, hud.foe?.kind]);
+  }, [
+    hud.volumeNumber,
+    hud.chapterName,
+    hud.chapterNumber,
+    hud.foe?.id,
+    hud.foe?.kind,
+  ]);
 
   useEffect(
     () => () => {

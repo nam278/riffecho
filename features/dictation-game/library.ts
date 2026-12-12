@@ -200,6 +200,27 @@ export function dictationGameLibraryNgoProgress(
 }
 
 /**
+ * Opened chapter pages over every listed volume (18 with two shipped); the
+ * Thỉnh Kinh card counts the whole collection, not one quyển.
+ */
+export function dictationGameLibraryAllPageProgress(
+  scriptures: readonly string[],
+  volumes: readonly DictationGameVolume[] = DICTATION_GAME_VOLUMES,
+): DictationGameLibraryProgress {
+  const { opened, total } = pageCounts(scriptures, volumes);
+  return { opened, total, label: `${opened}/${total} trang` };
+}
+
+/** Opened ngộ lines over every listed volume (162 with two shipped). */
+export function dictationGameLibraryAllNgoProgress(
+  ngos: readonly string[],
+  volumes: readonly DictationGameVolume[] = DICTATION_GAME_VOLUMES,
+): DictationGameLibraryProgress {
+  const { opened, total } = ngoCounts(ngos, volumes);
+  return { opened, total, label: `${opened}/${total} ngộ` };
+}
+
+/**
  * One volume's 81 ngộ lines grouped under their chapter. Locked lines carry a
  * null text, so the view cannot accidentally reveal an unopened line.
  * `tribulation` is the run's progress and highlights the current chapter.
