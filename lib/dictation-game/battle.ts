@@ -12,7 +12,7 @@
  */
 
 import { foeForTribulation, type DictationGameFoe } from './journey';
-import { DICTATION_GAME_VOLUME_1, type DictationGameVolume } from './volume';
+import type { DictationGameVolume } from './volume';
 
 export type DictationGameTurn = 'player' | 'foe' | 'draw';
 
@@ -69,7 +69,3 @@ export function dictationGameBattleAdapterForVolume(
     }),
   };
 }
-
-/** The Tây Du Ký adapter on Quyển 1 (legacy alias; the engine picks per run). */
-export const DICTATION_GAME_DEFAULT_BATTLE_ADAPTER: DictationGameBattleAdapter =
-  dictationGameBattleAdapterForVolume(DICTATION_GAME_VOLUME_1);

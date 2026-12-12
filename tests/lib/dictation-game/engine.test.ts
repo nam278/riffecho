@@ -23,6 +23,8 @@ import {
   type DictationGameProfile,
 } from '@/lib/dictation-game';
 
+import { TEST_DICTATION_GAME_VOLUMES } from '@/tests/fixtures/dictation-game-volumes';
+
 const NOW = Date.UTC(2026, 11, 9);
 
 function checkedResult(
@@ -612,5 +614,40 @@ describe('dictation game prestige and reset', () => {
     const next = resetDictationGameProfile();
 
     expect(next.updatedAt).toBeGreaterThanOrEqual(before);
+  });
+});
+
+describe('dictation game check on a later volume', () => {
+  const secondRun = (tribulation: number) =>
+    profile({ journey: journeyWith({ tribulation, runs: 1 }) });
+  const options = { now: NOW, volumes: TEST_DICTATION_GAME_VOLUMES };
+
+  it("fights that volume's boss and opens its ngộ and chapter page", () => {
+    const win = applyDictationGameCheck(
+      secondRun(8),
+      checkedResult({ correct: 10, total: 10 }),
+      options,
+    );
+
+    expect(win.reward.battle?.foe).toMatchObject({
+      kind: 'boss',
+      id: 'q2-boss-hon-the-ma-vuong',
+    });
+    expect(win.reward.bossDefeated).toBe(true);
+    expect(win.reward.ngoId).toBe('q2-ngo-9');
+    expect(win.reward.scriptureId).toBe('q2-chapter-1');
+    expect(win.profile.journey.ngos).toEqual(['q2-ngo-9']);
+    expect(win.profile.journey.scriptures).toEqual(['q2-chapter-1']);
+  });
+
+  it("opens that volume's final page on check 81", () => {
+    const last = applyDictationGameCheck(
+      secondRun(80),
+      checkedResult({ correct: 6, wrong: 4, total: 10 }),
+      options,
+    );
+
+    expect(last.reward.scriptureId).toBe('q2-final');
+    expect(last.profile.journey.scriptures).toEqual(['q2-final']);
   });
 });

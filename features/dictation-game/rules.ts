@@ -13,12 +13,14 @@ import {
   DICTATION_GAME_HP_PER_WORD,
   DICTATION_GAME_JOURNEY_TRIBULATIONS,
   DICTATION_GAME_MAX_LEVEL,
+  DICTATION_GAME_VOLUMES,
   chapterForTribulation,
   dictationGameVolumeForProfile,
   dictationGameXpForNextLevel,
   foeForTribulation,
   type DictationGameFoe,
   type DictationGameProfile,
+  type DictationGameVolume,
 } from '@/lib/dictation-game';
 
 export type DictationGameHudFoe = {
@@ -49,16 +51,18 @@ export type DictationGameHudModel = {
   foe: DictationGameHudFoe | null;
 };
 
+/** `volumes` is the shipped list; tests inject a longer one. */
 export function dictationGameHud(
   profile: DictationGameProfile,
   wordCount: number,
+  volumes: readonly DictationGameVolume[] = DICTATION_GAME_VOLUMES,
 ): DictationGameHudModel {
   const tribulation = profile.journey.tribulation;
   const complete = tribulation >= DICTATION_GAME_JOURNEY_TRIBULATIONS;
   const next = complete
     ? DICTATION_GAME_JOURNEY_TRIBULATIONS
     : tribulation + 1;
-  const volume = dictationGameVolumeForProfile(profile);
+  const volume = dictationGameVolumeForProfile(profile, volumes);
   const chapter = chapterForTribulation(next, volume);
   const foe = complete ? null : foeForTribulation(next, volume);
 

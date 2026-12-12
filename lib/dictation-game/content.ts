@@ -28,11 +28,7 @@ import {
   DICTATION_GAME_JOURNEY_TRIBULATIONS,
   chapterNumberForTribulation,
 } from './cadence';
-import {
-  DICTATION_GAME_CHAPTERS,
-  type DictationGameChapter,
-  type DictationGameNgoId,
-} from './data';
+import type { DictationGameChapter, DictationGameNgoId } from './data';
 
 export const DICTATION_GAME_NGO_MAX_LENGTH = 110;
 export const DICTATION_GAME_SCRIPTURE_TITLE_MAX_LENGTH = 60;
@@ -98,13 +94,14 @@ export type DictationGameScripturePage =
   | ({ kind: 'final'; volume: number } & DictationGameFinalScripture);
 
 /**
- * One volume's reward content, as the validator reads it. `number` picks the
- * id prefix (Quyển 1 when omitted); `chapters` lets the validator check every
- * page against its volume's journey data.
+ * One volume's reward content, as the validator reads it (a
+ * `DictationGameVolume` satisfies it). `number` picks the id prefix;
+ * `chapters` lets the validator check every page against its volume's journey
+ * data.
  */
 export type DictationGameContent = {
-  number?: number;
-  chapters?: readonly DictationGameChapter[];
+  number: number;
+  chapters: readonly DictationGameChapter[];
   ngos: readonly DictationGameNgo[];
   scriptures: readonly DictationGameChapterScripture[];
   final: DictationGameFinalScripture;
@@ -119,6 +116,8 @@ export function dictationGameVolumeIdPrefix(volumeNumber: number): string {
 }
 
 export type DictationGameFinalStatus = {
+  /** Number of the volume these chapters belong to. */
+  volume: number;
   /** True when all nine chapter pages are open. */
   complete: boolean;
   /** 0–9 chapter pages opened. */
@@ -130,8 +129,9 @@ export type DictationGameFinalStatus = {
 };
 
 /**
- * The 81 ngộ lines in unlock order. Chapter boundaries are exactly every nine
- * entries; `dictationGameNgoForTribulation` maps the id and chapter back.
+ * The 81 Quyển 1 ngộ lines in unlock order. Chapter boundaries are exactly
+ * every nine entries; `DICTATION_GAME_NGOS` derives each line's id,
+ * tribulation and chapter from its position.
  */
 const NGO_TEXTS = [
   // Chặng 1 — Thạch Hầu Xuất Thế · Ma mới công sở: thử việc, làm quen, nhóm chat công ty
@@ -380,15 +380,6 @@ export const DICTATION_GAME_FINAL_SCRIPTURE: DictationGameFinalScripture = {
     'Chân kinh không có chữ, vì chữ đã nằm hết trên đường đi. Đời thì vẫn vậy, chỉ là mình bớt quạu hơn.',
 };
 
-/** Quyển 1 content; `volume.ts` assembles it into `DICTATION_GAME_VOLUME_1`. */
-export const DICTATION_GAME_CONTENT: DictationGameContent = {
-  number: 1,
-  chapters: DICTATION_GAME_CHAPTERS,
-  ngos: DICTATION_GAME_NGOS,
-  scriptures: DICTATION_GAME_CHAPTER_SCRIPTURES,
-  final: DICTATION_GAME_FINAL_SCRIPTURE,
-};
-
 /** Split a page's story into its trimmed, non-empty paragraphs. */
 export function dictationGameScriptureParagraphs(text: string): string[] {
   return text
@@ -398,18 +389,18 @@ export function dictationGameScriptureParagraphs(text: string): string[] {
 }
 
 /**
- * Structural/content guard for one volume's pages (Quyển 1 by default;
- * `validateDictationGameVolumes` runs it for every shipped volume). Pure so
+ * Structural/content guard for one volume's pages
+ * (`validateDictationGameVolumes` runs it for every shipped volume). Pure so
  * tests can pass a broken copy and assert every rule. Expected ids carry the
  * volume prefix. Returns an empty list when clean.
  */
 export function validateDictationGameContent(
-  content: DictationGameContent = DICTATION_GAME_CONTENT,
+  content: DictationGameContent,
 ): string[] {
   const issues: string[] = [];
   const expectedNgoCount = DICTATION_GAME_JOURNEY_TRIBULATIONS;
   const expectedChapterCount = DICTATION_GAME_CHAPTER_COUNT;
-  const prefix = dictationGameVolumeIdPrefix(content.number ?? 1);
+  const prefix = dictationGameVolumeIdPrefix(content.number);
 
   if (content.ngos.length !== expectedNgoCount) {
     issues.push(
@@ -478,7 +469,7 @@ export function validateDictationGameContent(
         `chapter-${chapterNumber} must document chapter ${chapterNumber}, got ${scripture.chapter}`,
       );
     }
-    if (content.chapters !== undefined && content.chapters[index] === undefined) {
+    if (content.chapters[index] === undefined) {
       issues.push(`chapter-${chapterNumber} is missing from the journey data`);
     }
     if (!scripture.title.startsWith('Kinh ')) {

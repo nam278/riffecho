@@ -19,6 +19,8 @@ import {
   type DictationGameProfile,
 } from '@/lib/dictation-game';
 
+import { TEST_DICTATION_GAME_VOLUMES } from '@/tests/fixtures/dictation-game-volumes';
+
 const NOW = Date.UTC(2026, 11, 9);
 
 type ProfileOverrides = Omit<Partial<DictationGameProfile>, 'journey'> & {
@@ -332,5 +334,53 @@ describe('prestige view model', () => {
     expect(view.finalStatus.complete).toBe(true);
     expect(view.pagesOpened).toBe(9);
     expect(view.finalStatus.missingChapters).toEqual([]);
+  });
+});
+
+describe('journey drawer on a later volume', () => {
+  const secondRun = profileAt(18, {
+    journey: {
+      runs: 1,
+      // Quyển 1 pages from the first run must not clear Quyển 2 chapters.
+      scriptures: ['chapter-1', 'chapter-2', 'q2-chapter-2'],
+      ngos: ['ngo-1', 'q2-ngo-1'],
+    },
+  });
+
+  it("maps chapters, bosses and pages from the run's volume", () => {
+    const view = dictationGameJourneyView(
+      secondRun,
+      TEST_DICTATION_GAME_VOLUMES,
+    );
+
+    expect(view.chapters[0]).toMatchObject({
+      name: 'Thạch Hầu Xuất Thế (Q2)',
+      status: 'survived',
+      scriptureId: 'q2-chapter-1',
+      scriptureOpened: false,
+      boss: { id: 'q2-boss-hon-the-ma-vuong', defeated: false },
+    });
+    expect(view.chapters[1]).toMatchObject({
+      status: 'cleared',
+      scriptureId: 'q2-chapter-2',
+      scriptureOpened: true,
+    });
+    expect(view.pagesOpened).toBe(1);
+    expect(view.ngosOpened).toBe(1);
+    expect(view.recentNgos.map((ngo) => ngo.id)).toEqual([
+      'q2-ngo-1',
+      'ngo-1',
+    ]);
+  });
+
+  it("reports the run's volume on the Thỉnh Kinh card", () => {
+    const view = dictationGamePrestigeView(
+      secondRun,
+      TEST_DICTATION_GAME_VOLUMES,
+    );
+
+    expect(view.pagesOpened).toBe(1);
+    expect(view.finalStatus.volume).toBe(2);
+    expect(view.finalStatus.missingScriptureIds[0]).toBe('q2-chapter-1');
   });
 });

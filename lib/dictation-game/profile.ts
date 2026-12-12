@@ -38,7 +38,10 @@ import type {
   DictationGameNgoId,
   DictationGameScriptureId,
 } from './data';
-import { dictationGameVolumeForProfile } from './volume';
+import {
+  dictationGameVolumeForProfile,
+  type DictationGameVolume,
+} from './volume';
 
 export const DICTATION_GAME_PROFILE_VERSION = 1;
 export const DICTATION_GAME_MAX_LEVEL = 99;
@@ -135,6 +138,11 @@ export type DictationGameCheckOptions = {
   now?: number;
   /** Defaults to the Tây Du Ký adapter on the run's volume. */
   battleAdapter?: DictationGameBattleAdapter;
+  /**
+   * The volume list the run's volume is picked from; defaults to the shipped
+   * `DICTATION_GAME_VOLUMES`. Tests inject a longer list.
+   */
+  volumes?: readonly DictationGameVolume[];
 };
 
 export type DictationGameXpChange = {
@@ -287,7 +295,7 @@ export function applyDictationGameCheck(
   const now = options.now ?? Date.now();
   // The run's volume supplies the boss and the reward ids; `runs` alone picks
   // it, so no stored field tracks the volume.
-  const volume = dictationGameVolumeForProfile(profile);
+  const volume = dictationGameVolumeForProfile(profile, options.volumes);
   const adapter =
     options.battleAdapter ?? dictationGameBattleAdapterForVolume(volume);
 

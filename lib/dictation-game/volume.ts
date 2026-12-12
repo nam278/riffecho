@@ -83,7 +83,9 @@ export const DICTATION_GAME_VOLUMES: readonly DictationGameVolume[] = [
 
 /**
  * The volume a run plays: `min(runs + 1, volumes.length)`. A corrupt run
- * count (negative, fractional, NaN) counts as the first run.
+ * count (negative, fractional, NaN) counts as the first run. The list is never
+ * empty; an empty one is a programming error, not a reason to fall back to
+ * Quyển 1.
  */
 export function dictationGameVolumeForRuns(
   runs: number,
@@ -92,8 +94,11 @@ export function dictationGameVolumeForRuns(
   const completedRuns = Number.isFinite(runs)
     ? Math.max(0, Math.trunc(runs))
     : 0;
-  const index = Math.min(completedRuns, volumes.length - 1);
-  return volumes[index] ?? DICTATION_GAME_VOLUME_1;
+  const volume = volumes[Math.min(completedRuns, volumes.length - 1)];
+  if (volume === undefined) {
+    throw new Error('dictation game: the volume list is empty');
+  }
+  return volume;
 }
 
 /** The volume of the run in progress, from the stored `journey.runs`. */
@@ -113,11 +118,12 @@ export function dictationGameVolumeByNumber(
 }
 
 /** The volume that holds a scripture page id, or null for an unknown id. */
-export function dictationGameVolumeOfScripture(
+function volumeOfScripture(
   id: string,
+  volumes: readonly DictationGameVolume[],
 ): DictationGameVolume | null {
   return (
-    DICTATION_GAME_VOLUMES.find(
+    volumes.find(
       (volume) =>
         volume.final.id === id ||
         volume.scriptures.some((scripture) => scripture.id === id),
@@ -128,7 +134,7 @@ export function dictationGameVolumeOfScripture(
 /** The ngộ line for a completed tribulation in a volume, or null outside 1–81. */
 export function dictationGameNgoForTribulation(
   tribulation: number,
-  volume: DictationGameVolume = DICTATION_GAME_VOLUME_1,
+  volume: DictationGameVolume,
 ): DictationGameNgo | null {
   if (!Number.isInteger(tribulation) || tribulation < 1) {
     return null;
@@ -136,9 +142,12 @@ export function dictationGameNgoForTribulation(
   return volume.ngos[tribulation - 1] ?? null;
 }
 
-/** Resolve a stored ngộ id in any shipped volume; null for unknown ids. */
-export function dictationGameNgoById(id: string): DictationGameNgo | null {
-  for (const volume of DICTATION_GAME_VOLUMES) {
+/** Resolve a stored ngộ id in any listed volume; null for unknown ids. */
+export function dictationGameNgoById(
+  id: string,
+  volumes: readonly DictationGameVolume[] = DICTATION_GAME_VOLUMES,
+): DictationGameNgo | null {
+  for (const volume of volumes) {
     const ngo = volume.ngos.find((entry) => entry.id === id);
     if (ngo !== undefined) {
       return ngo;
@@ -147,9 +156,12 @@ export function dictationGameNgoById(id: string): DictationGameNgo | null {
   return null;
 }
 
-/** Resolve a boss id in any shipped volume; null for unknown ids. */
-export function dictationGameBossById(id: string): DictationGameBoss | null {
-  for (const volume of DICTATION_GAME_VOLUMES) {
+/** Resolve a boss id in any listed volume; null for unknown ids. */
+export function dictationGameBossById(
+  id: string,
+  volumes: readonly DictationGameVolume[] = DICTATION_GAME_VOLUMES,
+): DictationGameBoss | null {
+  for (const volume of volumes) {
     const boss = volume.bosses.find((entry) => entry.id === id);
     if (boss !== undefined) {
       return boss;
@@ -158,11 +170,12 @@ export function dictationGameBossById(id: string): DictationGameBoss | null {
   return null;
 }
 
-/** Resolve a stored scripture id (any shipped volume) into a renderable page. */
+/** Resolve a stored scripture id (any listed volume) into a renderable page. */
 export function dictationGameScripturePage(
   id: string,
+  volumes: readonly DictationGameVolume[] = DICTATION_GAME_VOLUMES,
 ): DictationGameScripturePage | null {
-  const volume = dictationGameVolumeOfScripture(id);
+  const volume = volumeOfScripture(id, volumes);
   if (volume === null) {
     return null;
   }
@@ -193,12 +206,13 @@ export function dictationGameScripturePage(
  */
 export function dictationGameFinalStatus(
   scriptures: readonly string[],
-  volume: DictationGameVolume = DICTATION_GAME_VOLUME_1,
+  volume: DictationGameVolume,
 ): DictationGameFinalStatus {
   const opened = new Set(scriptures);
   const missing = volume.scriptures.filter((entry) => !opened.has(entry.id));
 
   return {
+    volume: volume.number,
     complete: missing.length === 0,
     openedChapters: volume.scriptures.length - missing.length,
     missingChapters: missing.map((entry) => entry.chapter),
@@ -212,7 +226,7 @@ export function dictationGameFinalStatus(
  * the data is complete and consistent.
  */
 export function validateDictationGameJourney(
-  volume: DictationGameVolume = DICTATION_GAME_VOLUME_1,
+  volume: DictationGameVolume,
 ): string[] {
   const issues: string[] = [];
   const { chapters, bosses, companions } = volume;

@@ -13,12 +13,15 @@ import {
   DICTATION_GAME_SCRIPTURE_MORAL_MAX_LENGTH,
   DICTATION_GAME_SCRIPTURE_TEXT_MAX_LENGTH,
   DICTATION_GAME_SCRIPTURE_TEXT_MIN_LENGTH,
+  DICTATION_GAME_VOLUME_1,
   dictationGameFinalStatus,
   dictationGameScriptureParagraphs,
   dictationGameNgoForTribulation,
   dictationGameScripturePage,
   validateDictationGameContent,
 } from '@/lib/dictation-game';
+
+const VOLUME_1 = DICTATION_GAME_VOLUME_1;
 
 const EXPECTED_TITLES = [
   'Kinh Thử Việc',
@@ -42,7 +45,7 @@ describe('dictation game content inventory', () => {
     expect(DICTATION_GAME_CHAPTER_SCRIPTURES).toHaveLength(9);
     expect(DICTATION_GAME_FINAL_SCRIPTURE.id).toBe('final');
     expect(DICTATION_GAME_NGO_MAX_LENGTH).toBe(110);
-    expect(validateDictationGameContent()).toEqual([]);
+    expect(validateDictationGameContent(VOLUME_1)).toEqual([]);
   });
 
   it('numbers ngộ lines sequentially and places nine in every chapter', () => {
@@ -143,13 +146,13 @@ describe('dictation game content inventory', () => {
   });
 
   it('resolves ngộ lines and scripture pages by id', () => {
-    expect(dictationGameNgoForTribulation(1)?.id).toBe('ngo-1');
-    expect(dictationGameNgoForTribulation(9)?.chapter).toBe(1);
-    expect(dictationGameNgoForTribulation(10)?.chapter).toBe(2);
-    expect(dictationGameNgoForTribulation(81)?.chapter).toBe(9);
-    expect(dictationGameNgoForTribulation(0)).toBeNull();
-    expect(dictationGameNgoForTribulation(82)).toBeNull();
-    expect(dictationGameNgoForTribulation(1.5)).toBeNull();
+    expect(dictationGameNgoForTribulation(1, VOLUME_1)?.id).toBe('ngo-1');
+    expect(dictationGameNgoForTribulation(9, VOLUME_1)?.chapter).toBe(1);
+    expect(dictationGameNgoForTribulation(10, VOLUME_1)?.chapter).toBe(2);
+    expect(dictationGameNgoForTribulation(81, VOLUME_1)?.chapter).toBe(9);
+    expect(dictationGameNgoForTribulation(0, VOLUME_1)).toBeNull();
+    expect(dictationGameNgoForTribulation(82, VOLUME_1)).toBeNull();
+    expect(dictationGameNgoForTribulation(1.5, VOLUME_1)).toBeNull();
 
     expect(dictationGameScripturePage('chapter-1')).toMatchObject({
       kind: 'chapter',
@@ -172,7 +175,8 @@ describe('dictation game content inventory', () => {
 
 describe('dictation game final page status', () => {
   it('reports every missing chapter before any page opens', () => {
-    expect(dictationGameFinalStatus([])).toEqual({
+    expect(dictationGameFinalStatus([], VOLUME_1)).toEqual({
+      volume: 1,
       complete: false,
       openedChapters: 0,
       missingChapters: [1, 2, 3, 4, 5, 6, 7, 8, 9],
@@ -185,7 +189,7 @@ describe('dictation game final page status', () => {
       'chapter-1',
       'chapter-3',
       'final',
-    ]);
+    ], VOLUME_1);
 
     expect(status.complete).toBe(false);
     expect(status.openedChapters).toBe(2);
@@ -202,7 +206,10 @@ describe('dictation game final page status', () => {
   });
 
   it('is complete when all nine chapter pages are open', () => {
-    expect(dictationGameFinalStatus([...ALL_CHAPTER_IDS, 'final'])).toEqual({
+    expect(
+      dictationGameFinalStatus([...ALL_CHAPTER_IDS, 'final'], VOLUME_1),
+    ).toEqual({
+      volume: 1,
       complete: true,
       openedChapters: 9,
       missingChapters: [],
@@ -214,6 +221,7 @@ describe('dictation game final page status', () => {
 describe('dictation game content validation', () => {
   it('flags missing lines and pages', () => {
     const issues = validateDictationGameContent({
+      ...VOLUME_1,
       ngos: DICTATION_GAME_NGOS.slice(0, 80),
       scriptures: DICTATION_GAME_CHAPTER_SCRIPTURES.slice(0, 8),
       final: DICTATION_GAME_FINAL_SCRIPTURE,
@@ -239,6 +247,7 @@ describe('dictation game content validation', () => {
     };
 
     const issues = validateDictationGameContent({
+      ...VOLUME_1,
       ngos,
       scriptures,
       final: DICTATION_GAME_FINAL_SCRIPTURE,
@@ -258,6 +267,7 @@ describe('dictation game content validation', () => {
     ngos[1] = { ...ngos[1]!, id: ngos[0]!.id, text: ngos[0]!.text };
 
     const issues = validateDictationGameContent({
+      ...VOLUME_1,
       ngos,
       scriptures: DICTATION_GAME_CHAPTER_SCRIPTURES,
       final: DICTATION_GAME_FINAL_SCRIPTURE,
@@ -275,6 +285,7 @@ describe('dictation game content validation', () => {
       moral: ' ',
     };
     const issues = validateDictationGameContent({
+      ...VOLUME_1,
       ngos: DICTATION_GAME_NGOS,
       scriptures,
       final: {
@@ -295,6 +306,7 @@ describe('dictation game content validation', () => {
 
   it('flags an empty final page', () => {
     const issues = validateDictationGameContent({
+      ...VOLUME_1,
       ngos: DICTATION_GAME_NGOS,
       scriptures: DICTATION_GAME_CHAPTER_SCRIPTURES,
       final: { ...DICTATION_GAME_FINAL_SCRIPTURE, text: '  ' },

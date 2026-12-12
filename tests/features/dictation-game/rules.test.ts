@@ -7,6 +7,8 @@ import {
   type DictationGameProfile,
 } from '@/lib/dictation-game';
 
+import { TEST_DICTATION_GAME_VOLUMES } from '@/tests/fixtures/dictation-game-volumes';
+
 const NOW = Date.UTC(2026, 11, 9);
 
 function profileAt(
@@ -114,5 +116,23 @@ describe('dictation game HUD model', () => {
 
     expect(dictationGameHud(first, 6).volumeNumber).toBe(1);
     expect(dictationGameHud(replay, 6).volumeNumber).toBe(1);
+  });
+});
+
+describe('dictation game HUD model on a later volume', () => {
+  it("reads the chapter and foe from the run's volume", () => {
+    const secondRun = {
+      ...profileAt(8),
+      journey: { ...profileAt(8).journey, runs: 1 },
+    };
+    const hud = dictationGameHud(secondRun, 6, TEST_DICTATION_GAME_VOLUMES);
+
+    expect(hud.volumeNumber).toBe(2);
+    expect(hud.chapterName).toBe('Thạch Hầu Xuất Thế (Q2)');
+    expect(hud.foe).toMatchObject({
+      id: 'q2-boss-hon-the-ma-vuong',
+      kind: 'boss',
+      name: 'Hỗn Thế Ma Vương (Q2)',
+    });
   });
 });

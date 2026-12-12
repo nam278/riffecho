@@ -8,9 +8,8 @@
  * only lays the result out.
  *
  * Volumes (v1.34, #140): the shelf, counters and ngộ groups describe one
- * volume (the caller passes the run's volume; the default is Quyển 1 for
- * legacy callers), while the reader order, availability and the Settings
- * summary span every shipped volume.
+ * volume, which the caller must pass (the run's volume), while the reader
+ * order, availability and the Settings summary span every shipped volume.
  *
  * No Chrome, React or storage. The content itself stays in
  * `lib/dictation-game/content.ts` so copy is never duplicated.
@@ -18,7 +17,6 @@
 
 import {
   DICTATION_GAME_JOURNEY_TRIBULATIONS,
-  DICTATION_GAME_VOLUME_1,
   DICTATION_GAME_VOLUMES,
   chapterNumberForTribulation,
   dictationGameScripturePage,
@@ -137,7 +135,7 @@ function openedNgoIds(
  */
 export function dictationGameLibraryPageCards(
   scriptures: readonly string[],
-  volume: DictationGameVolume = DICTATION_GAME_VOLUME_1,
+  volume: DictationGameVolume,
 ): DictationGameLibraryPageCard[] {
   const opened = openedScriptureIds(scriptures, [volume]);
   const cards: DictationGameLibraryPageCard[] = volume.scriptures.map(
@@ -194,7 +192,7 @@ function ngoCounts(
 /** One volume's opened chapter pages over nine; the final page never counts. */
 export function dictationGameLibraryPageProgress(
   scriptures: readonly string[],
-  volume: DictationGameVolume = DICTATION_GAME_VOLUME_1,
+  volume: DictationGameVolume,
 ): DictationGameLibraryProgress {
   const { opened, total } = pageCounts(scriptures, [volume]);
   return { opened, total, label: `${opened}/${total} trang` };
@@ -203,7 +201,7 @@ export function dictationGameLibraryPageProgress(
 /** One volume's opened ngộ lines over 81; unknown ids are ignored. */
 export function dictationGameLibraryNgoProgress(
   ngos: readonly string[],
-  volume: DictationGameVolume = DICTATION_GAME_VOLUME_1,
+  volume: DictationGameVolume,
 ): DictationGameLibraryProgress {
   const { opened, total } = ngoCounts(ngos, [volume]);
   return { opened, total, label: `${opened}/${total} ngộ` };
@@ -217,7 +215,7 @@ export function dictationGameLibraryNgoProgress(
 export function dictationGameLibraryNgoGroups(
   ngos: readonly string[],
   tribulation: number,
-  volume: DictationGameVolume = DICTATION_GAME_VOLUME_1,
+  volume: DictationGameVolume,
 ): DictationGameLibraryNgoGroup[] {
   const opened = openedNgoIds(ngos, [volume]);
   const completed = Number.isFinite(tribulation)

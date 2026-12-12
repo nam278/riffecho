@@ -10,12 +10,13 @@ import {
   DICTATION_GAME_CHAPTER_COUNT,
   DICTATION_GAME_JOURNEY_TRIBULATIONS,
   DICTATION_GAME_TRIBULATIONS_PER_CHAPTER,
+  DICTATION_GAME_VOLUMES,
   dictationGameNgoById,
-  dictationGameScripturePage,
   type DictationGameFinalStatus,
   type DictationGameFoe,
   type DictationGameReward,
   type DictationGameScripturePage,
+  type DictationGameVolume,
 } from '@/lib/dictation-game';
 
 import type { DictationGamePrestigeView } from './journey';
@@ -117,21 +118,23 @@ export function dictationGameScriptureProgress(
 /**
  * Final page state at 81: fully collected, or the exact chapters still
  * missing. Uses chapter names so the learner knows which boss to beat; the
- * names resolve from the missing page ids, so they come from the status's own
- * volume.
+ * names come from the status's own volume (`status.volume`), looked up in
+ * `volumes` (the shipped list; tests inject a longer one).
  */
 export function dictationGameFinalStatusLine(
   status: DictationGameFinalStatus,
+  volumes: readonly DictationGameVolume[] = DICTATION_GAME_VOLUMES,
 ): string {
   if (status.complete) {
     return 'Đủ 9/9 trang chặng — bản đầy đủ.';
   }
-  const labels = status.missingChapters.map((chapterNumber, index) => {
-    const id = status.missingScriptureIds[index];
-    const page = id === undefined ? null : dictationGameScripturePage(id);
-    return page?.kind === 'chapter'
-      ? `chặng ${chapterNumber} (${page.chapterName})`
-      : `chặng ${chapterNumber}`;
+  const chapters =
+    volumes.find((volume) => volume.number === status.volume)?.chapters ?? [];
+  const labels = status.missingChapters.map((chapterNumber) => {
+    const chapter = chapters.find((entry) => entry.number === chapterNumber);
+    return chapter === undefined
+      ? `chặng ${chapterNumber}`
+      : `chặng ${chapterNumber} (${chapter.name})`;
   });
   return `Còn thiếu ${status.missingChapters.length} trang: ${labels.join(', ')}.`;
 }

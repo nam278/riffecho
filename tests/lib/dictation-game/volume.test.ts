@@ -10,6 +10,8 @@ import {
   type DictationGameVolume,
 } from '@/lib/dictation-game';
 
+import { TEST_DICTATION_GAME_VOLUMES } from '@/tests/fixtures/dictation-game-volumes';
+
 const VOLUME_1 = DICTATION_GAME_VOLUMES[0]!;
 
 /** A stand-in second volume, only to exercise selection over a longer list. */
@@ -66,6 +68,10 @@ describe('dictation game volumes', () => {
     expect(dictationGameVolumeForRuns(99, volumes).number).toBe(2);
   });
 
+  it('never stands Quyển 1 in for an empty volume list', () => {
+    expect(() => dictationGameVolumeForRuns(0, [])).toThrow();
+  });
+
   it('treats a corrupt run count as the first run', () => {
     expect(dictationGameVolumeForRuns(-3).number).toBe(1);
     expect(dictationGameVolumeForRuns(Number.NaN).number).toBe(1);
@@ -91,6 +97,12 @@ describe('dictation game volume validation', () => {
     expect(issues).toContain('scripture ids must be unique across volumes');
     expect(issues).toContain('boss ids must be unique across volumes');
     expect(issues.some((issue) => issue.startsWith('Quyển 1:'))).toBe(false);
+  });
+
+  it('accepts the prefixed two-volume test list', () => {
+    expect(validateDictationGameVolumes(TEST_DICTATION_GAME_VOLUMES)).toEqual(
+      [],
+    );
   });
 
   it('rejects volumes numbered out of order', () => {

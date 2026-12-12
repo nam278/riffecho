@@ -4,10 +4,9 @@
  *
  * Pure TypeScript: 81 tribulations per run, nine chapters of nine, a chapter
  * boss on every ninth tribulation (the arithmetic lives in `cadence.ts`).
- * Chapters, bosses and companions come from the volume the run plays; the
- * `volume` argument defaults to Quyển 1 only for legacy callers and tests —
- * the engine and view models pass the active volume from
- * `dictationGameVolumeForProfile`.
+ * Chapters, bosses and companions come from the volume the run plays, which
+ * every caller must pass (the engine and view models get it from
+ * `dictationGameVolumeForProfile`); there is no Quyển 1 default.
  */
 
 import {
@@ -26,12 +25,12 @@ import {
   type DictationGameMinion,
   type DictationGamePlayerFormEntry,
 } from './data';
-import { DICTATION_GAME_VOLUME_1, type DictationGameVolume } from './volume';
+import type { DictationGameVolume } from './volume';
 
 /** The chapter whose ninth tribulation is this one (never null). */
 export function chapterForTribulation(
   tribulation: number,
-  volume: DictationGameVolume = DICTATION_GAME_VOLUME_1,
+  volume: DictationGameVolume,
 ): DictationGameChapter {
   return volume.chapters[chapterNumberForTribulation(tribulation) - 1]!;
 }
@@ -39,7 +38,7 @@ export function chapterForTribulation(
 /** The volume's chapter boss on a boss tribulation, otherwise null. */
 export function bossForTribulation(
   tribulation: number,
-  volume: DictationGameVolume = DICTATION_GAME_VOLUME_1,
+  volume: DictationGameVolume,
 ): DictationGameBoss | null {
   if (!isBossTribulation(tribulation)) {
     return null;
@@ -64,7 +63,7 @@ export type DictationGameFoe =
 /** Boss on every ninth tribulation, otherwise the rotating minion. */
 export function foeForTribulation(
   tribulation: number,
-  volume: DictationGameVolume = DICTATION_GAME_VOLUME_1,
+  volume: DictationGameVolume,
 ): DictationGameFoe {
   const boss = bossForTribulation(tribulation, volume);
   if (boss !== null) {
@@ -82,7 +81,7 @@ export function foeForTribulation(
  */
 export function companionsUnlockedAt(
   tribulation: number,
-  volume: DictationGameVolume = DICTATION_GAME_VOLUME_1,
+  volume: DictationGameVolume,
 ): readonly DictationGameCompanion[] {
   const chapter = chapterNumberForTribulation(tribulation);
   const chapterCleared =

@@ -6,9 +6,11 @@
  * are the Quyển 1 definition: `volume.ts` assembles them into
  * `DICTATION_GAME_VOLUME_1`, and the engine, battle adapter and UI read them
  * only through a volume (v1.34, #140), so adding a volume is a data entry,
- * not a UI fork. Minions and the player are shared by every volume. Names and classic traits come from the public-domain Journey to
- * the West; every line here is original and everyday themed (office,
- * relatives, communication, growing up).
+ * not a UI fork. Minions and the player are shared by every volume.
+ *
+ * Names and classic traits come from the public-domain Journey to the West;
+ * every line here is original and everyday themed (office, relatives,
+ * communication, growing up).
  */
 
 /** A ngộ line id (`ngo-1`…`ngo-81`), kept in `journey.ngos`. */
@@ -18,7 +20,11 @@ export type DictationGameNgoId = `ngo-${number}`;
 export type DictationGameScriptureId = `chapter-${number}` | 'final';
 
 export type DictationGameChapter = {
-  /** Scripture id, `chapter-1` … `chapter-9`, opened when the boss falls. */
+  /**
+   * Chapter id, `chapter-1` … `chapter-9` (`qN-` prefixed from Quyển 2). The
+   * chapter's scripture page is looked up by chapter number in the volume's
+   * `scriptures`, not by this id.
+   */
   id: string;
   /** 1-based chapter number, matching the ninth tribulation it closes. */
   number: number;

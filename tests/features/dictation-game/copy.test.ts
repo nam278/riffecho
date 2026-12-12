@@ -34,11 +34,17 @@ import {
   type DictationGameProfile,
 } from '@/lib/dictation-game';
 import {
+  DICTATION_GAME_VOLUME_1,
   dictationGameFinalStatus,
   dictationGameScripturePage,
   type DictationGameBattle,
   type DictationGameReward,
 } from '@/lib/dictation-game';
+
+import {
+  TEST_DICTATION_GAME_VOLUME_2,
+  TEST_DICTATION_GAME_VOLUMES,
+} from '@/tests/fixtures/dictation-game-volumes';
 
 function battle(
   overrides: Partial<DictationGameBattle> = {},
@@ -246,16 +252,36 @@ describe('dictation game scripture dialog copy', () => {
       'chapter-9',
     ];
 
-    expect(dictationGameFinalStatusLine(dictationGameFinalStatus(all))).toBe(
+    expect(dictationGameFinalStatusLine(
+        dictationGameFinalStatus(all, DICTATION_GAME_VOLUME_1),
+      )).toBe(
       'Đủ 9/9 trang chặng — bản đầy đủ.',
     );
     expect(
       dictationGameFinalStatusLine(
-        dictationGameFinalStatus(['chapter-2', 'chapter-9']),
+        dictationGameFinalStatus(
+          ['chapter-2', 'chapter-9'],
+          DICTATION_GAME_VOLUME_1,
+        ),
       ),
     ).toBe(
       'Còn thiếu 7 trang: chặng 1 (Thạch Hầu Xuất Thế), chặng 3 (Cao Trang), chặng 4 (Lưu Sa Hà), chặng 5 (Hỏa Diệm Sơn), chặng 6 (Ba Tiêu Động), chặng 7 (Bạch Cốt Động), chặng 8 (Tiểu Lôi Âm).',
     );
+  });
+});
+
+describe('dictation game final status line on a later volume', () => {
+  it("names the missing chapters from the status's own volume", () => {
+    const opened = TEST_DICTATION_GAME_VOLUME_2.scriptures
+      .slice(1)
+      .map((scripture) => scripture.id);
+
+    expect(
+      dictationGameFinalStatusLine(
+        dictationGameFinalStatus(opened, TEST_DICTATION_GAME_VOLUME_2),
+        TEST_DICTATION_GAME_VOLUMES,
+      ),
+    ).toBe('Còn thiếu 1 trang: chặng 1 (Thạch Hầu Xuất Thế (Q2)).');
   });
 });
 
