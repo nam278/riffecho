@@ -47,7 +47,7 @@ Method: one pass per loop through `lib/loop.ts` on Big Buck Bunny (`aqz-KE-bpKQ`
 | 1× | 50 | 190 ms | 198 ms |
 | 1.25× | 50 | 192 ms | 199 ms |
 
-Every one of the 150 passes stopped inside a 183–201 ms band. Supporting run: one 11 s paragraph, 20 passes at 1× → 183–199 ms, **median 193 ms, p95 198 ms**.
+Every one of the 150 passes stopped inside a 183–201 ms band. Supporting run: one 11 s paragraph, 20 passes at 1× → 183–199 ms, **median 193 ms, p95 198 ms**. Re-run after the timer-ownership cleanup: 20/20 passes, 183–200 ms, **median 191 ms, p95 199 ms**.
 
 Gate: median ≤250 ms and p95 ≤500 ms → **pass at all three rates**.
 
