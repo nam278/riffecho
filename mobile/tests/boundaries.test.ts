@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, resolve, sep } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const MOBILE_ROOT = resolve(__dirname, '..');
@@ -50,7 +50,10 @@ describe('mobile package boundaries', () => {
         }
         if (target.startsWith('.')) {
           const resolved = resolve(dirname(file.path), target);
-          if (!resolved.startsWith(MOBILE_ROOT)) {
+          if (
+            resolved !== MOBILE_ROOT &&
+            !resolved.startsWith(MOBILE_ROOT + sep)
+          ) {
             offenders.push(`${file.path}: ${target}`);
           }
         }

@@ -36,6 +36,8 @@ Method: the in-app **Caption bench** ran 21 public YouTube URLs sequentially wit
 
 Summary: **21 total · 21 parsed · 17 succeeded · 4 failed · 81% overall · p50 194 ms · p95 366 ms**. All **17/17 videos that returned an English track parsed successfully (100%)**. The four failures are the three expected-fail categories (age-restricted, live, no-caption) plus `9bZkp7q19f0`, which only has a Korean ASR track. `login-required` and `live-unsupported` are the correct reasons, not generic fetch errors. Gate: ≥80% of videos with captions → **pass**.
 
+The app's per-entry JSON export is rendered in the bench's `<details>` block; the table above is its transcription. The earlier plan instruction to paste the JSON is superseded by this table.
+
 Category coverage: 6 manual EN, 5 ASR EN, 2 native VI, 2 tlang-only, 4 music, 1 >1h, 1 Shorts, 1 age-restricted, 1 live, 2 no-English. The P0 loader is English-only by design: the native-VI TED videos also carry English, so it selects `manual/en`; it does not yet request a VI track or `tlang=vi` (P1). The tlang-only pair has no native VI track and is translatable.
 
 Supporting sample (first run, before the category pass): 20 music/talk URLs → **18/20 (90%)**, p50 183 ms, p95 201 ms; the only failures were `9bZkp7q19f0` and `nfWlot6h_JM` with `no-captions`.
