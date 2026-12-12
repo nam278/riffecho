@@ -23,7 +23,7 @@ function profileWithRuns(runs: number) {
 describe('dictation game volumes', () => {
   it('ships Quyển 1 first, its journey content unchanged', () => {
     expect(DICTATION_GAME_VOLUMES.map((volume) => volume.number)).toEqual([
-      1, 2,
+      1, 2, 3,
     ]);
     expect(VOLUME_1.number).toBe(1);
     expect(VOLUME_1.name).toBe('Quyển 1');
@@ -59,10 +59,15 @@ describe('dictation game volumes', () => {
     expect(dictationGameVolumeForProfile(profileWithRuns(1)).number).toBe(2);
   });
 
-  it('replays the last shipped volume once runs pass it (today Quyển 2)', () => {
-    expect(dictationGameVolumeForRuns(2).number).toBe(2);
-    expect(dictationGameVolumeForRuns(40).number).toBe(2);
-    expect(dictationGameVolumeForProfile(profileWithRuns(7)).number).toBe(2);
+  it('plays Quyển 3 on the third run', () => {
+    expect(dictationGameVolumeForRuns(2).number).toBe(3);
+    expect(dictationGameVolumeForProfile(profileWithRuns(2)).number).toBe(3);
+  });
+
+  it('replays the last shipped volume once runs pass it (today Quyển 3)', () => {
+    expect(dictationGameVolumeForRuns(3).number).toBe(3);
+    expect(dictationGameVolumeForRuns(40).number).toBe(3);
+    expect(dictationGameVolumeForProfile(profileWithRuns(7)).number).toBe(3);
   });
 
   it('picks min(runs + 1, volume count) over a longer list', () => {

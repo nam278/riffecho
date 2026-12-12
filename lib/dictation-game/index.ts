@@ -9,3 +9,4 @@ export * from './session';
 export * from './unlock';
 export * from './volume';
 export * from './volume-2';
+export * from './volume-3';

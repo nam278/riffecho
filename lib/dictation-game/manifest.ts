@@ -27,7 +27,7 @@ export const DICTATION_GAME_PROFILE_VERSION = 1;
 export const DICTATION_GAME_MAX_LEVEL = 99;
 
 /** Shipped quyển count; pinned to `DICTATION_GAME_VOLUMES.length` by a test. */
-export const DICTATION_GAME_VOLUME_COUNT = 2;
+export const DICTATION_GAME_VOLUME_COUNT = 3;
 
 /**
  * Stored-id prefix for a volume: Quyển 1 keeps the historical unprefixed ids

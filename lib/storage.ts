@@ -463,7 +463,7 @@ const aiTranslationCacheSchema = z
  * Stored game ids are exactly the ids of the shipped volumes (Quyển 1
  * unprefixed, later volumes `qN-`), so shipping a volume bumps
  * `DICTATION_GAME_VOLUME_COUNT` (pinned to the real volume list by a test),
- * ids of an unshipped volume (`q3-…`) are rejected and the array caps grow
+ * ids of an unshipped volume (`q4-…`) are rejected and the array caps grow
  * with the volume count.
  */
 const SCRIPTURE_ID_SET: ReadonlySet<string> = new Set(

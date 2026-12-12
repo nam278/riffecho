@@ -49,6 +49,7 @@ import {
 } from './data';
 import { dictationGameVolumeIdPrefix } from './manifest';
 import { DICTATION_GAME_VOLUME_2 } from './volume-2';
+import { DICTATION_GAME_VOLUME_3 } from './volume-3';
 
 export type DictationGameVolume = {
   /** 1-based volume number; also the order of play. */
@@ -85,6 +86,7 @@ export const DICTATION_GAME_VOLUME_1: DictationGameVolume = {
 export const DICTATION_GAME_VOLUMES: readonly DictationGameVolume[] = [
   DICTATION_GAME_VOLUME_1,
   DICTATION_GAME_VOLUME_2,
+  DICTATION_GAME_VOLUME_3,
 ];
 
 /** Completed runs from a stored count; corrupt values count as none. */

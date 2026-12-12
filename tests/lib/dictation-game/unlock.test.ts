@@ -7,6 +7,7 @@ import {
   DICTATION_GAME_NGOS,
   DICTATION_GAME_VOLUMES,
   DICTATION_GAME_VOLUME_2,
+  DICTATION_GAME_VOLUME_3,
   advanceDictationGameProfileToRun,
   applyDictationGameCommand,
   countDictationGameCheck,
@@ -55,10 +56,13 @@ describe('unlockAllDictationGameProfile', () => {
       DICTATION_GAME_FINAL_SCRIPTURE.id,
       ...Array.from({ length: 9 }, (_, index) => `q2-chapter-${index + 1}`),
       'q2-final',
+      ...Array.from({ length: 9 }, (_, index) => `q3-chapter-${index + 1}`),
+      'q3-final',
     ]);
     expect(next.journey.ngos).toEqual([
       ...DICTATION_GAME_NGOS.map((ngo) => ngo.id),
       ...Array.from({ length: 81 }, (_, index) => `q2-ngo-${index + 1}`),
+      ...Array.from({ length: 81 }, (_, index) => `q3-ngo-${index + 1}`),
     ]);
     expect(next.updatedAt).toBe(99);
   });
@@ -118,7 +122,7 @@ describe('unlockAllDictationGameProfile', () => {
     expect(next.streak).toBe(checked.profile.streak);
     expect(next.totalSentences).toBe(1);
     expect(next.totalPerfect).toBe(1);
-    expect(next.journey.ngos).toHaveLength(162);
+    expect(next.journey.ngos).toHaveLength(243);
   });
 
   it('is idempotent and never mutates the input profile', () => {
@@ -243,13 +247,27 @@ describe('advancing to the next volume (RIFFECHO_QUYEN)', () => {
     expect(next.journey.ngos).toEqual(['ngo-1', 'ngo-2']);
   });
 
-  it('still adds a run on the last volume, so the next run replays it', () => {
-    const onQuyen2 = profileAt(30); // runs: 2
+  it('moves Quyển 2 on to Quyển 3', () => {
+    const onQuyen2 = {
+      ...profileAt(30),
+      journey: { ...profileAt(30).journey, runs: 1 },
+    };
+    expect(dictationGameVolumeForProfile(onQuyen2)).toBe(DICTATION_GAME_VOLUME_2);
+
     const next = toNextVolume(onQuyen2, 99);
+
+    expect(next.journey.runs).toBe(2);
+    expect(next.journey.tribulation).toBe(0);
+    expect(dictationGameVolumeForProfile(next)).toBe(DICTATION_GAME_VOLUME_3);
+  });
+
+  it('still adds a run on the last volume, so the next run replays it', () => {
+    const onQuyen3 = profileAt(30); // runs: 2
+    const next = toNextVolume(onQuyen3, 99);
 
     expect(next.journey.runs).toBe(3);
     expect(next.journey.tribulation).toBe(0);
-    expect(dictationGameVolumeForProfile(next)).toBe(DICTATION_GAME_VOLUME_2);
+    expect(dictationGameVolumeForProfile(next)).toBe(DICTATION_GAME_VOLUME_3);
   });
 
   it('lets the next counted check open the new volume from its start', () => {
