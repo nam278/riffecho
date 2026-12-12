@@ -91,11 +91,19 @@ export function SpikeScreen() {
       cancelAnimationFrame(rafRef.current);
       rafRef.current = null;
     }
+  }, []);
+
+  const cancelTimers = useCallback(() => {
     if (timerRef.current !== null) {
       window.clearTimeout(timerRef.current);
       timerRef.current = null;
     }
   }, []);
+
+  const cancelAll = useCallback(() => {
+    cancelRaf();
+    cancelTimers();
+  }, [cancelRaf, cancelTimers]);
 
   const schedule = useCallback((fn: () => void) => {
     if (timerRef.current !== null) window.clearTimeout(timerRef.current);
@@ -162,10 +170,10 @@ export function SpikeScreen() {
       stoppingRef.current = true;
       runnerRef.current?.stop(reason);
       stoppingRef.current = false;
-      cancelRaf();
+      cancelAll();
       setPhase(runnerRef.current?.getState()?.phase ?? 'idle');
     },
-    [cancelRaf],
+    [cancelAll],
   );
 
   const frame = (now: number): void => {
@@ -250,6 +258,15 @@ export function SpikeScreen() {
     frameRef.current = frame;
   });
 
+  useEffect(() => {
+    if (!playerReady) return;
+    const id = window.setInterval(() => {
+      const adapter = playerRef.current;
+      if (adapter) setCurrentTimeMs(adapter.getTimeMs());
+    }, 500);
+    return () => window.clearInterval(id);
+  }, [playerReady]);
+
   const readyVideoId = state.status === 'ready' ? state.video.videoId : null;
 
   useEffect(() => {
@@ -307,7 +324,7 @@ export function SpikeScreen() {
       runnerRef.current?.stop('user');
       stoppingRef.current = false;
       runnerRef.current = null;
-      cancelRaf();
+      cancelAll();
       adapter?.destroy();
       mountHost.remove();
       if (playerRef.current === adapter) playerRef.current = null;
@@ -454,7 +471,7 @@ export function SpikeScreen() {
     stoppingRef.current = true;
     runnerRef.current?.stop('user');
     stoppingRef.current = false;
-    cancelRaf();
+    cancelAll();
     adapter.setRate(rate);
     segmentRef.current = segment;
     lastDriftRef.current = null;
