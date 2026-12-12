@@ -417,7 +417,7 @@ describe('journey drawer on Quyển 2', () => {
       profileAt(0, { journey: { runs: 1 } }),
     );
 
-    expect(view.companionsHint).toBe(dictationGameCompanionsHint(2));
+    expect(view.companionsHint).toBe(dictationGameCompanionsHint(DICTATION_GAME_VOLUME_2));
     expect(view.companions.every((c) => c.joinLabel === 'Đi cùng từ đầu')).toBe(
       true,
     );

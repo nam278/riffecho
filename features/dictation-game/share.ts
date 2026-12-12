@@ -13,14 +13,13 @@
 
 import {
   DICTATION_GAME_JOURNEY_TRIBULATIONS,
-  dictationGameFinalStatus,
   dictationGameVolumeIdPrefix,
-  dictationGameVolumeByNumber,
   type DictationGameScripturePage,
 } from '@/lib/dictation-game';
 
 import {
   dictationGameChapterLine,
+  dictationGameFinalStatusForPage,
   dictationGameFinalStatusLine,
   dictationGameVolumeLabel,
 } from './copy';
@@ -65,8 +64,14 @@ export type DictationGameShareNgoSource = {
  * Quyển 1 keeps the stamps and file names it shipped with; later quyển add
  * their name to the stamp and their id prefix (`q2-`) to the file name.
  */
+function hasUnprefixedIds(volume: number): boolean {
+  return dictationGameVolumeIdPrefix(volume) === '';
+}
+
 function volumeStamp(volume: number, stamp: string): string {
-  return volume <= 1 ? stamp : `${dictationGameVolumeLabel(volume)} · ${stamp}`;
+  return hasUnprefixedIds(volume)
+    ? stamp
+    : `${dictationGameVolumeLabel(volume)} · ${stamp}`;
 }
 
 function volumeFilename(volume: number, name: string): string {
@@ -93,10 +98,7 @@ export function dictationGameSharePageCard(
       title: page.title,
       body: page.moral,
       note: dictationGameFinalStatusLine(
-        dictationGameFinalStatus(
-          scriptures,
-          dictationGameVolumeByNumber(page.volume),
-        ),
+        dictationGameFinalStatusForPage(page, scriptures),
       ),
     };
   }
@@ -105,7 +107,7 @@ export function dictationGameSharePageCard(
     kind: 'chapter',
     filename: volumeFilename(page.volume, `chang-${page.chapter}`),
     stamp:
-      page.volume <= 1
+      hasUnprefixedIds(page.volume)
         ? `Chặng ${page.chapter} · ${page.chapterName}`
         : dictationGameChapterLine(page.volume, page.chapter, page.chapterName),
     title: page.title,
@@ -115,9 +117,9 @@ export function dictationGameSharePageCard(
 }
 
 /**
- * One opened ngộ line: stamp `Ngộ #N · Chặng M` (`Quyển 2 · …` from Quyển 2), the chapter name as title and
- * the line itself. A locked or empty source returns null so no unopened text
- * can reach the canvas.
+ * One opened ngộ line: stamp `Ngộ #N · Chặng M` (prefixed with the quyển name
+ * from Quyển 2), the chapter name as title and the line itself. A locked or
+ * empty source returns null so no unopened text can reach the canvas.
  */
 export function dictationGameShareNgoCard(
   source: DictationGameShareNgoSource,

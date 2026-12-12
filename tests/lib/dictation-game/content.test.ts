@@ -16,7 +16,6 @@ import {
   DICTATION_GAME_VOLUME_1,
   dictationGameFinalStatus,
   dictationGameScriptureParagraphs,
-  dictationGameNgoForTribulation,
   dictationGameScripturePage,
   validateDictationGameContent,
 } from '@/lib/dictation-game';
@@ -146,13 +145,10 @@ describe('dictation game content inventory', () => {
   });
 
   it('resolves ngộ lines and scripture pages by id', () => {
-    expect(dictationGameNgoForTribulation(1, VOLUME_1)?.id).toBe('ngo-1');
-    expect(dictationGameNgoForTribulation(9, VOLUME_1)?.chapter).toBe(1);
-    expect(dictationGameNgoForTribulation(10, VOLUME_1)?.chapter).toBe(2);
-    expect(dictationGameNgoForTribulation(81, VOLUME_1)?.chapter).toBe(9);
-    expect(dictationGameNgoForTribulation(0, VOLUME_1)).toBeNull();
-    expect(dictationGameNgoForTribulation(82, VOLUME_1)).toBeNull();
-    expect(dictationGameNgoForTribulation(1.5, VOLUME_1)).toBeNull();
+    expect(VOLUME_1.ngos[0]?.id).toBe('ngo-1');
+    expect(VOLUME_1.ngos[8]?.chapter).toBe(1);
+    expect(VOLUME_1.ngos[9]?.chapter).toBe(2);
+    expect(VOLUME_1.ngos[80]?.chapter).toBe(9);
 
     expect(dictationGameScripturePage('chapter-1')).toMatchObject({
       kind: 'chapter',

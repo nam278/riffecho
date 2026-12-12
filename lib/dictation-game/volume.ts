@@ -163,15 +163,24 @@ function volumeOfScripture(
   );
 }
 
-/** The ngộ line for a completed tribulation in a volume, or null outside 1–81. */
-export function dictationGameNgoForTribulation(
-  tribulation: number,
-  volume: DictationGameVolume,
-): DictationGameNgo | null {
-  if (!Number.isInteger(tribulation) || tribulation < 1) {
-    return null;
+/** A stored ngộ line together with the volume that holds it. */
+export type DictationGameNgoEntry = {
+  ngo: DictationGameNgo;
+  volume: DictationGameVolume;
+};
+
+/** Resolve a stored ngộ id to its line and volume; null for unknown ids. */
+export function dictationGameNgoEntryById(
+  id: string,
+  volumes: readonly DictationGameVolume[] = DICTATION_GAME_VOLUMES,
+): DictationGameNgoEntry | null {
+  for (const volume of volumes) {
+    const ngo = volume.ngos.find((entry) => entry.id === id);
+    if (ngo !== undefined) {
+      return { ngo, volume };
+    }
   }
-  return volume.ngos[tribulation - 1] ?? null;
+  return null;
 }
 
 /** Resolve a stored ngộ id in any listed volume; null for unknown ids. */
@@ -179,13 +188,7 @@ export function dictationGameNgoById(
   id: string,
   volumes: readonly DictationGameVolume[] = DICTATION_GAME_VOLUMES,
 ): DictationGameNgo | null {
-  for (const volume of volumes) {
-    const ngo = volume.ngos.find((entry) => entry.id === id);
-    if (ngo !== undefined) {
-      return ngo;
-    }
-  }
-  return null;
+  return dictationGameNgoEntryById(id, volumes)?.ngo ?? null;
 }
 
 /** Resolve a boss id in any listed volume; null for unknown ids. */

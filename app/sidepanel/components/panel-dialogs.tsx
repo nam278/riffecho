@@ -77,10 +77,7 @@ export function PanelDialogs({ panel, manualPanel }: PanelDialogsProps) {
         onClose={dictationGame.dismissScripture}
         onPrestige={() => {
           if (prestige?.eligible && dictationGame.prestige()) {
-            toast.success(dictationGamePrestigeStartedLine(
-              prestige.nextRun,
-              prestige.nextVolumeNumber,
-            ));
+            toast.success(dictationGamePrestigeStartedLine(prestige));
           }
         }}
         prestige={prestige}

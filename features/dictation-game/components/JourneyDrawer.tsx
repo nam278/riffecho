@@ -156,10 +156,7 @@ export function JourneyDrawer({
     }
     if (onPrestige()) {
       onOpenChange(false);
-      toast.success(dictationGamePrestigeStartedLine(
-          prestige.nextRun,
-          prestige.nextVolumeNumber,
-        ));
+      toast.success(dictationGamePrestigeStartedLine(prestige));
     }
   };
 

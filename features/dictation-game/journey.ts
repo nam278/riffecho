@@ -32,7 +32,7 @@ import {
   chapterNumberForTribulation,
   companionsUnlockedAt,
   dictationGameFinalStatus,
-  dictationGameNgoById,
+  dictationGameNgoEntryById,
   dictationGamePlayerFormForTribulation,
   dictationGameVolumeForProfile,
   dictationGameVolumeForRuns,
@@ -238,14 +238,11 @@ export function dictationGameJourneyRecentNgos(
     index >= 0 && views.length < safeLimit;
     index -= 1
   ) {
-    const id = ngos[index] ?? '';
-    const ngo = dictationGameNgoById(id, volumes);
-    const volume = volumes.find((entry) =>
-      entry.ngos.some((line) => line.id === id),
-    );
-    if (ngo === null || volume === undefined) {
+    const entry = dictationGameNgoEntryById(ngos[index] ?? '', volumes);
+    if (entry === null) {
       continue;
     }
+    const { ngo, volume } = entry;
     views.push({
       id: ngo.id,
       volumeNumber: volume.number,
@@ -373,7 +370,7 @@ export function dictationGameJourneyView(
     },
     chapters,
     companions,
-    companionsHint: dictationGameCompanionsHint(volume.number),
+    companionsHint: dictationGameCompanionsHint(volume),
     recentNgos: dictationGameJourneyRecentNgos(
       profile.journey.ngos,
       undefined,

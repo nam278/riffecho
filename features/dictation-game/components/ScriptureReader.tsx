@@ -27,11 +27,7 @@ import {
   DrawerTitle,
 } from '@/components/ui/drawer';
 import { cn } from '@/lib/utils';
-import {
-  dictationGameFinalStatus,
-  dictationGameVolumeByNumber,
-  type DictationGameScriptureId,
-} from '@/lib/dictation-game';
+import type { DictationGameScriptureId } from '@/lib/dictation-game';
 
 import {
   DICTATION_GAME_LIBRARY_CLOSE_LABEL,
@@ -39,6 +35,7 @@ import {
   DICTATION_GAME_LIBRARY_PREVIOUS,
   DICTATION_GAME_SHARE_ACTION,
   dictationGameFinalProgressLabel,
+  dictationGameFinalStatusForPage,
   dictationGameFinalStatusLine,
   dictationGameScriptureProgress,
   dictationGameScriptureStamp,
@@ -75,13 +72,7 @@ export function ScriptureReader({
   const position = dictationGameLibraryReaderPosition(pages, page.id);
   const previousId = position?.previousId ?? null;
   const nextId = position?.nextId ?? null;
-  const finalStatus =
-    page.page.kind === 'final'
-      ? dictationGameFinalStatus(
-          scriptures,
-          dictationGameVolumeByNumber(page.page.volume),
-        )
-      : null;
+  const finalStatus = dictationGameFinalStatusForPage(page.page, scriptures);
   const { busy: sharing, exportCard } = useDictationGameShare();
   const shareCard = dictationGameSharePageCard(page.page, scriptures);
 
@@ -99,17 +90,10 @@ export function ScriptureReader({
   // Base UI's Dialog and Drawer popups stop arrow keys from bubbling to the
   // document. A capture listener sees the key before the focused control, so
   // it must step aside when the target owns the arrow keys itself: text
-  // fields (caret), selects, and roving-focus widgets (tabs, sliders, radio
-  // and toolbar groups, such as the quyển selector).
+  // fields (caret), selects, and tabs, sliders and spin buttons.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (
-        event.defaultPrevented ||
-        event.repeat ||
-        event.metaKey ||
-        event.ctrlKey ||
-        event.altKey
-      ) {
+      if (event.repeat || event.metaKey || event.ctrlKey || event.altKey) {
         return;
       }
       if (dictationGameTargetOwnsArrowKeys(event.target)) {

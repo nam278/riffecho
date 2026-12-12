@@ -5,19 +5,17 @@ import {
   type DictationGameKeyTarget,
 } from '@/features/dictation-game/keys';
 
+// The test env is node, so targets are plain objects shaped like the DOM
+// properties a browser exposes on a focused element.
 function target(
   tagName: string,
-  options: {
-    role?: string;
-    editable?: boolean;
-    inGroup?: boolean;
-  } = {},
+  options: { attributes?: Record<string, string>; editable?: boolean } = {},
 ): DictationGameKeyTarget {
+  const attributes = options.attributes ?? {};
   return {
     tagName,
     isContentEditable: options.editable ?? false,
-    getAttribute: (name) => (name === 'role' ? (options.role ?? null) : null),
-    closest: () => (options.inGroup === true ? {} : null),
+    getAttribute: (name) => attributes[name] ?? null,
   };
 }
 
@@ -31,20 +29,24 @@ describe('dictationGameTargetOwnsArrowKeys', () => {
     ).toBe(true);
   });
 
-  it('lets roving-focus widgets keep the arrows', () => {
-    for (const role of ['tab', 'slider', 'radio']) {
-      expect(dictationGameTargetOwnsArrowKeys(target('BUTTON', { role }))).toBe(
-        true,
-      );
+  it('lets tabs, sliders and spin buttons keep the arrows', () => {
+    for (const role of ['tab', 'slider', 'spinbutton']) {
+      expect(
+        dictationGameTargetOwnsArrowKeys(
+          target('DIV', { attributes: { role } }),
+        ),
+      ).toBe(true);
     }
-    expect(
-      dictationGameTargetOwnsArrowKeys(target('BUTTON', { inGroup: true })),
-    ).toBe(true);
   });
 
   it('keeps paging for plain buttons, the dialog body and no target', () => {
     expect(dictationGameTargetOwnsArrowKeys(target('BUTTON'))).toBe(false);
     expect(dictationGameTargetOwnsArrowKeys(target('DIV'))).toBe(false);
+    expect(
+      dictationGameTargetOwnsArrowKeys(
+        target('BUTTON', { attributes: { role: 'button' } }),
+      ),
+    ).toBe(false);
     expect(dictationGameTargetOwnsArrowKeys(null)).toBe(false);
     expect(dictationGameTargetOwnsArrowKeys(new EventTarget())).toBe(false);
   });

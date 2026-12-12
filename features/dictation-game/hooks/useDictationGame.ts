@@ -337,8 +337,12 @@ export function useDictationGame({
 
         // A command may have landed while this read was in flight (or while
         // the game was off); re-apply the last one so the late base read
-        // cannot restore the pre-command journey. Every command is idempotent
-        // once applied (RIFFECHO_QUYEN through its pinned target run).
+        // cannot restore the pre-command journey. PERFECT and QUYEN (through
+        // its pinned target run) set absolute state, so re-applying them is
+        // harmless. RIFFECHO_BOSS is
+        // only idempotent while the profile still sits on its boundary: if the
+        // checks replayed above moved it past that boundary, this re-apply
+        // jumps to the next one. A pre-existing edge, kept as is.
         const requestedAction = pendingLoadActionRef.current;
         if (requestedAction !== null && applyActionToLive(requestedAction)) {
           actionChanged = true;

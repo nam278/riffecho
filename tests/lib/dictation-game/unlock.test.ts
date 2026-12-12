@@ -7,7 +7,6 @@ import {
   DICTATION_GAME_NGOS,
   DICTATION_GAME_VOLUMES,
   DICTATION_GAME_VOLUME_2,
-  advanceDictationGameProfileToNextVolume,
   advanceDictationGameProfileToRun,
   applyDictationGameCommand,
   countDictationGameCheck,
@@ -206,10 +205,19 @@ describe('jumpDictationGameProfileToNextBoss', () => {
   });
 });
 
-describe('advanceDictationGameProfileToNextVolume', () => {
+/** `RIFFECHO_QUYEN` without the command queue: the run after the current one. */
+function toNextVolume(profile: DictationGameProfile, now: number) {
+  return advanceDictationGameProfileToRun(
+    profile,
+    profile.journey.runs + 1,
+    now,
+  );
+}
+
+describe('advancing to the next volume (RIFFECHO_QUYEN)', () => {
   it('starts the next volume at tribulation 0 without reaching 81', () => {
     for (const tribulation of [0, 12, 80, 81]) {
-      const next = advanceDictationGameProfileToNextVolume(
+      const next = toNextVolume(
         firstRunAt(tribulation),
         99,
       );
@@ -223,7 +231,7 @@ describe('advanceDictationGameProfileToNextVolume', () => {
 
   it('keeps level, XP, streak, totals and every opened id', () => {
     const profile = profileAt(12);
-    const next = advanceDictationGameProfileToNextVolume(profile, 99);
+    const next = toNextVolume(profile, 99);
 
     expect(next.level).toBe(profile.level);
     expect(next.xp).toBe(profile.xp);
@@ -237,7 +245,7 @@ describe('advanceDictationGameProfileToNextVolume', () => {
 
   it('still adds a run on the last volume, so the next run replays it', () => {
     const onQuyen2 = profileAt(30); // runs: 2
-    const next = advanceDictationGameProfileToNextVolume(onQuyen2, 99);
+    const next = toNextVolume(onQuyen2, 99);
 
     expect(next.journey.runs).toBe(3);
     expect(next.journey.tribulation).toBe(0);
@@ -245,7 +253,7 @@ describe('advanceDictationGameProfileToNextVolume', () => {
   });
 
   it('lets the next counted check open the new volume from its start', () => {
-    const next = advanceDictationGameProfileToNextVolume(firstRunAt(12), 99);
+    const next = toNextVolume(firstRunAt(12), 99);
     const checked = countDictationGameCheck(
       next,
       new Set(),
@@ -265,7 +273,7 @@ describe('advanceDictationGameProfileToNextVolume', () => {
 
   it('never mutates the input profile', () => {
     const profile = profileAt(12);
-    advanceDictationGameProfileToNextVolume(profile, 99);
+    toNextVolume(profile, 99);
 
     expect(profile.journey.tribulation).toBe(12);
     expect(profile.journey.runs).toBe(2);

@@ -31,6 +31,7 @@ import {
   dictationGamePrestigeNextLine,
   dictationGameRunLabel,
   dictationGameFinalProgressLabel,
+  dictationGameFinalStatusForPage,
   dictationGameFinalStatusLine,
   dictationGameFoeKindLabel,
   dictationGameJourneyNgoLabel,
@@ -465,7 +466,7 @@ describe('dictation game journey and endgame copy', () => {
       'Ván 3 xong · Cấp 12 · 3/18 trang · 4/162 ngộ',
     );
     expect(
-      dictationGamePrestigeStartedLine(view.nextRun, view.nextVolumeNumber),
+      dictationGamePrestigeStartedLine(view),
     ).toBe('Bắt đầu hành trình mới · ván 4 · Quyển 2');
   });
 
@@ -480,7 +481,7 @@ describe('dictation game journey and endgame copy', () => {
       'Ván 2 mở Quyển 2 · Hậu Thỉnh Kinh — chặng, boss và dòng ngộ mới.',
     );
     expect(
-      dictationGamePrestigeStartedLine(view.nextRun, view.nextVolumeNumber),
+      dictationGamePrestigeStartedLine(view),
     ).toBe('Bắt đầu hành trình mới · ván 2 · Quyển 2');
   });
 
@@ -499,11 +500,42 @@ describe('dictation game journey and endgame copy', () => {
   it('names the quyển on the run label, map label and companion hint', () => {
     expect(dictationGameRunLabel(3, 2)).toBe('Ván 3 · Quyển 2');
     expect(dictationGameJourneyMapLabel(2)).toBe('Bản đồ 9 chặng · Quyển 2');
-    expect(dictationGameCompanionsHint(1)).toContain('gia nhập sau mốc chặng');
-    expect(dictationGameCompanionsHint(2)).not.toContain(
+    expect(dictationGameCompanionsHint(VOLUME_1)).toContain(
       'gia nhập sau mốc chặng',
     );
-    expect(dictationGameCompanionsHint(2)).toContain('đi cùng');
+    // Derived from the roster: a quyển with a mid-journey recruit recruits.
+    expect(
+      dictationGameCompanionsHint({
+        ...VOLUME_2,
+        companions: VOLUME_1.companions,
+      }),
+    ).toContain('gia nhập sau mốc chặng');
+    expect(dictationGameCompanionsHint(VOLUME_2)).not.toContain(
+      'gia nhập sau mốc chặng',
+    );
+    expect(dictationGameCompanionsHint(VOLUME_2)).toContain('đi cùng');
+  });
+
+  it("measures a final page in its own quyển and gives chapters no status", () => {
+    const page2 = dictationGameScripturePage('q2-final')!;
+    expect(
+      dictationGameFinalStatusForPage(page2, ['chapter-1', 'q2-chapter-3']),
+    ).toMatchObject({
+      volume: 2,
+      openedChapters: 1,
+      missingScriptureIds: expect.arrayContaining(['q2-chapter-1']),
+    });
+    expect(
+      dictationGameFinalStatusForPage(dictationGameScripturePage('final')!, [
+        'chapter-1',
+      ]),
+    ).toMatchObject({ volume: 1, openedChapters: 1 });
+    expect(
+      dictationGameFinalStatusForPage(
+        dictationGameScripturePage('chapter-1')!,
+        ['chapter-1'],
+      ),
+    ).toBeNull();
   });
 
   it('warns that the reset keeps dictation and video progress', () => {

@@ -12,6 +12,8 @@ import {
   DICTATION_GAME_TRIBULATIONS_PER_CHAPTER,
   DICTATION_GAME_VOLUMES,
   dictationGameNgoById,
+  dictationGameFinalStatus,
+  dictationGameVolumeByNumber,
   type DictationGameFinalStatus,
   type DictationGameFoe,
   type DictationGameReward,
@@ -157,6 +159,35 @@ export function dictationGameScriptureProgress(
   return page.kind === 'final'
     ? 'Trang cuối'
     : `Trang ${page.chapter}/${DICTATION_GAME_CHAPTER_COUNT}`;
+}
+
+type DictationGameFinalPage = Extract<
+  DictationGameScripturePage,
+  { kind: 'final' }
+>;
+
+/**
+ * Completeness of a resolved final page against the stored pages, measured in
+ * the page's own quyển. Chapter pages have no status, so they return null.
+ */
+export function dictationGameFinalStatusForPage(
+  page: DictationGameFinalPage,
+  scriptures: readonly string[],
+): DictationGameFinalStatus;
+export function dictationGameFinalStatusForPage(
+  page: DictationGameScripturePage,
+  scriptures: readonly string[],
+): DictationGameFinalStatus | null;
+export function dictationGameFinalStatusForPage(
+  page: DictationGameScripturePage,
+  scriptures: readonly string[],
+): DictationGameFinalStatus | null {
+  return page.kind === 'final'
+    ? dictationGameFinalStatus(
+        scriptures,
+        dictationGameVolumeByNumber(page.volume),
+      )
+    : null;
 }
 
 /**
@@ -362,11 +393,19 @@ export const DICTATION_GAME_JOURNEY_COMPANIONS_HINT =
 export const DICTATION_GAME_JOURNEY_COMPANIONS_CARRIED_HINT =
   'Các đồng hành đã đi cùng từ quyển trước, nên có mặt ngay từ đầu quyển này. Chỉ là nhịp truyện, không đổi cách chấm.';
 
-/** Quyển 1 recruits companions along the way; later quyển start with all four. */
-export function dictationGameCompanionsHint(volumeNumber: number): string {
-  return volumeNumber <= 1
-    ? DICTATION_GAME_JOURNEY_COMPANIONS_HINT
-    : DICTATION_GAME_JOURNEY_COMPANIONS_CARRIED_HINT;
+/**
+ * A quyển that recruits companions along the way says so; one whose whole
+ * roster is there from the start (every `joinsAfterChapter` is 0) says they
+ * carried over from the previous quyển.
+ */
+export function dictationGameCompanionsHint(
+  volume: DictationGameVolume,
+): string {
+  return volume.companions.every(
+    (companion) => companion.joinsAfterChapter === 0,
+  )
+    ? DICTATION_GAME_JOURNEY_COMPANIONS_CARRIED_HINT
+    : DICTATION_GAME_JOURNEY_COMPANIONS_HINT;
 }
 export const DICTATION_GAME_JOURNEY_COMPANION_JOINED = 'Đã gia nhập';
 export const DICTATION_GAME_JOURNEY_PAGE_HELD = 'Đã có trang kinh';
@@ -413,10 +452,9 @@ export function dictationGamePrestigeSummaryLine(
 
 /** Toast after the new run starts: "… · ván 2 · Quyển 2". */
 export function dictationGamePrestigeStartedLine(
-  nextRun: number,
-  nextVolumeNumber: number,
+  view: Pick<DictationGamePrestigeView, 'nextRun' | 'nextVolumeNumber'>,
 ): string {
-  return `Bắt đầu hành trình mới · ván ${nextRun} · ${dictationGameVolumeLabel(nextVolumeNumber)}`;
+  return `Bắt đầu hành trình mới · ván ${view.nextRun} · ${dictationGameVolumeLabel(view.nextVolumeNumber)}`;
 }
 
 /** Xoá hành trình confirmation (v1.32, issue #124). */

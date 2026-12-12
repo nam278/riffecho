@@ -126,22 +126,6 @@ export function advanceDictationGameProfileToRun(
 }
 
 /**
- * `RIFFECHO_QUYEN`: start the next volume now, like Thỉnh Kinh without
- * reaching 81 (`runs + 1`, tribulation 0). Level, XP, streak, totals and the
- * opened pages/ngộ survive, and the command sentence adds nothing.
- */
-export function advanceDictationGameProfileToNextVolume(
-  profile: DictationGameProfile,
-  now = Date.now(),
-): DictationGameProfile {
-  return advanceDictationGameProfileToRun(
-    profile,
-    profile.journey.runs + 1,
-    now,
-  );
-}
-
-/**
  * One hidden command as the panel hook queues and replays it. `volume`
  * (`RIFFECHO_QUYEN`) carries its absolute target run once it has been applied
  * (`targetRuns`, null before), because "next volume" is not idempotent; the

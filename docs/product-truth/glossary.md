@@ -111,6 +111,7 @@ Từ vựng dùng chung của sản phẩm. Định nghĩa canonical nằm ở �
 | **ngộ** | **chân kinh** | Ngộ là dòng ngắn mở sau **mỗi** kiếp nạn; trang chân kinh chỉ mở khi **hạ boss chặng** (hoặc trang tổng kết ở 81). |
 | **Thỉnh Kinh** | **Xoá hành trình** | Thỉnh Kinh giữ cấp/XP/chuỗi/trang/ngộ của mọi quyển và tăng `runs`; Xoá hành trình xoá toàn bộ profile game, cả hai quyển. |
 | **quyển** | **chặng** | Quyển là bộ nội dung 81 kiếp nạn (có 9 chặng); chặng là một đoạn 9 kiếp nạn trong quyển và kết bằng boss. |
+| `volume` (tên trong code) | **quyển** | Cùng một khái niệm: code và test (`DictationGameVolume`, `volume.number`, `DICTATION_GAME_VOLUMES`, `dictationGameVolumeIdPrefix`) gọi là *volume*, còn UI, docs và nội dung gọi là **quyển**. Không đặt tên “tập”, “phần” hay “season” trong UI. |
 | **trang tổng kết (game)** | **tổng kết nghe chép** | Trang tổng kết là phần thưởng `final` ở 81 kiếp nạn; tổng kết nghe chép là recap cuối hàng đợi của phiên chép. |
 | **Game Tây Du Ký** | **chấm điểm phát âm** | Game là lớp trình bày từ diff Nghe chép và Luyện Kiểm tra; không đổi accuracy và không chấm phát âm. |
 | **Kiểm tra (Luyện)** | **chấm điểm phát âm** | Kiểm tra so **chữ** engine nghe được với câu đích bằng word-level diff (text-match); không đánh giá, cho điểm hay xếp hạng phát âm. |
