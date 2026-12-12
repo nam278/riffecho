@@ -1,3 +1,5 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -6,11 +8,15 @@ import {
   DICTATION_GAME_PORTRAITS,
   dictationGamePortraitKeyForEntityId,
 } from '@/features/dictation-game/art';
+import { DictationGamePortrait } from '@/features/dictation-game/components/DictationGamePortrait';
 import {
   DICTATION_GAME_BOSSES,
   DICTATION_GAME_COMPANIONS,
   DICTATION_GAME_MINIONS,
 } from '@/lib/dictation-game';
+import { DICTATION_GAME_VOLUMES } from '@/lib/dictation-game/volume';
+
+const EVERY_BOSS = DICTATION_GAME_VOLUMES.flatMap((volume) => volume.bosses);
 
 describe('dictation game portrait registry', () => {
   it('ships a portrait for the player, every boss, companion and minion', () => {
@@ -31,8 +37,41 @@ describe('dictation game portrait registry', () => {
     );
   });
 
+  it('ships its own portrait for every boss of every volume', () => {
+    const keys = EVERY_BOSS.map((boss) =>
+      dictationGamePortraitKeyForEntityId(boss.id),
+    );
+
+    expect(EVERY_BOSS.length).toBe(DICTATION_GAME_VOLUMES.length * 9);
+    expect(keys).not.toContain(DICTATION_GAME_PORTRAIT_FALLBACK);
+    expect(new Set(keys).size).toBe(EVERY_BOSS.length);
+  });
+
+  it('maps the Quyển 2 bosses to their own art keys', () => {
+    expect(
+      DICTATION_GAME_VOLUMES[1]?.bosses.map((boss) =>
+        dictationGamePortraitKeyForEntityId(boss.id),
+      ),
+    ).toEqual([
+      'kim-giac-ngan-giac',
+      'bo-cap-tinh',
+      'hong-hai-nhi',
+      'thanh-nguu-tinh',
+      'nhen-tinh',
+      'thanh-su',
+      'ngoc-tho',
+      'hoang-bao-quai',
+      'rua-trang',
+    ]);
+  });
+
+  it('draws Kim Giác & Ngân Giác as one paired portrait and Thanh Ngưu from the bull family', () => {
+    expect(DICTATION_GAME_PORTRAITS['kim-giac-ngan-giac'].family).toBe('twins');
+    expect(DICTATION_GAME_PORTRAITS['thanh-nguu-tinh'].family).toBe('bull');
+  });
+
   it('gives every chapter boss a distinct art signature', () => {
-    const signatures = DICTATION_GAME_BOSSES.map((boss) => {
+    const signatures = EVERY_BOSS.map((boss) => {
       const spec =
         DICTATION_GAME_PORTRAITS[
           dictationGamePortraitKeyForEntityId(boss.id)
@@ -40,7 +79,7 @@ describe('dictation game portrait registry', () => {
       return `${spec.family}/${spec.accent}/${spec.detail}`;
     });
 
-    expect(new Set(signatures).size).toBe(DICTATION_GAME_BOSSES.length);
+    expect(new Set(signatures).size).toBe(EVERY_BOSS.length);
   });
 
   it('maps the classic companions and minions to their art keys', () => {
@@ -87,5 +126,25 @@ describe('dictation game portrait registry', () => {
       accent: 'mirror-staff',
       detail: 'mirror',
     });
+  });
+
+  it('renders every portrait as a hidden SVG coloured only by skin tokens', () => {
+    for (const key of DICTATION_GAME_PORTRAIT_KEYS) {
+      const markup = renderToStaticMarkup(
+        createElement(DictationGamePortrait, { portraitKey: key }),
+      );
+
+      expect(markup.startsWith('<svg aria-hidden="true"')).toBe(true);
+      expect(markup).toContain(`data-portrait="${key}"`);
+      const colours = [...markup.matchAll(/(?:fill|stroke)="([^"]*)"/g)].map(
+        (match) => match[1] ?? '',
+      );
+      expect(colours.length).toBeGreaterThan(0);
+      for (const colour of colours) {
+        expect(colour === 'none' || /^var\(--[a-z0-9-]+\)$/.test(colour)).toBe(
+          true,
+        );
+      }
+    }
   });
 });
