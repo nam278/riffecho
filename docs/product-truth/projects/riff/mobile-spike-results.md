@@ -4,7 +4,7 @@
 - Scope: **iOS simulator only**; Android shell/APK and Android WebView gate deferred by decision (weak Mac), not failed.
 - iOS simulator: iPhone 18 Pro, iOS 27.2, WKWebView from Safari 27.2 (`59EA5042-1AFA-411C-834A-0C6ECBB55D6A`)
 - Node / Capacitor / Xcode: Node 24.24.0 · Capacitor 9.2.0 · Xcode 27.2
-- Branch / commits: `feat/mobile-p0-spike` · `8dbc6b5` (results doc added after it)
+- Branch / commits: `feat/mobile-p0-spike` · `c2ec4a2` (results doc updates `c3a5508`, `64fc634`)
 
 ## Caption bench
 
