@@ -9,9 +9,11 @@
  *
  * Volumes (v1.34, #140, #145): the shelf, counters and ngộ groups describe one
  * volume at a time and `dictationGameLibraryVolumes` groups them per quyển. A
- * quyển the learner has not reached yet is locked: it carries no card, line or
- * counter, so no text of it can render. The reader order spans the unlocked
- * volumes; availability and the Settings summary span every shipped volume.
+ * quyển is unlocked once the run has reached it or the profile holds any of
+ * its ids (only earned or debug ids can be stored); otherwise it is locked and
+ * carries no card, line or counter, so no text of it can render. The reader
+ * order spans the opened pages of every volume; availability and the Settings
+ * summary span every shipped volume.
  *
  * No Chrome, React or storage. The content itself stays in
  * `lib/dictation-game/content.ts` so copy is never duplicated.
@@ -303,17 +305,27 @@ export function dictationGameLibraryNgoGroups(
   });
 }
 
-/** Volumes the learner has reached: every quyển up to the run in progress. */
-function unlockedVolumes(runs: number): DictationGameVolume[] {
-  const active = dictationGameVolumeForRuns(runs);
-  return DICTATION_GAME_VOLUMES.filter(
-    (volume) => volume.number <= active.number,
+/**
+ * A quyển is open when the run has reached it, or when the profile already
+ * holds one of its ids. Storage only ever holds earned ids (or debug ones such
+ * as RIFFECHO_PERFECT), so a stored id is proof enough to read that quyển.
+ */
+function volumeUnlocked(
+  volume: DictationGameVolume,
+  active: DictationGameVolume,
+  profile: DictationGameLibraryProfileSlice,
+): boolean {
+  return (
+    volume.number <= active.number ||
+    openedScriptureIds(profile.scriptures, [volume]).size > 0 ||
+    openedNgoIds(profile.ngos, [volume]).size > 0
   );
 }
 
 /**
  * The library grouped by quyển, one view per shipped volume in order. The
- * volume of the run in progress is `active`; a later one is locked and empty.
+ * volume of the run in progress is `active`; a later one stays locked and
+ * empty until the profile holds one of its ids.
  */
 export function dictationGameLibraryVolumes(
   profile: DictationGameLibraryProfileSlice,
@@ -321,7 +333,7 @@ export function dictationGameLibraryVolumes(
   const active = dictationGameVolumeForRuns(profile.runs);
   return DICTATION_GAME_VOLUMES.map((volume) => {
     const label = dictationGameVolumeLabel(volume.number);
-    if (volume.number > active.number) {
+    if (!volumeUnlocked(volume, active, profile)) {
       return {
         number: volume.number,
         label,
@@ -393,20 +405,19 @@ export function dictationGameLibraryVolumeSelection(
 }
 
 /**
- * Reader order: only opened pages of the unlocked quyển, quyển by quyển,
- * chapter 1…9 then the final summary of each. The order is the canonical id
- * order, never the order the pages were opened in, and the reader never
- * shows a locked page, so previous/next skip them naturally.
+ * Reader order: every opened page, quyển by quyển, chapter 1…9 then the final
+ * summary of each. An opened page already unlocks its quyển, so no run check
+ * is needed. The order is the canonical id order, never the order the pages
+ * were opened in, and the reader never shows a locked page, so previous/next
+ * skip them naturally.
  */
 export function dictationGameLibraryReaderPages(
   scriptures: readonly string[],
-  runs: number,
 ): DictationGameLibraryReaderPage[] {
-  const volumes = unlockedVolumes(runs);
-  const opened = openedScriptureIds(scriptures, volumes);
+  const opened = openedScriptureIds(scriptures, DICTATION_GAME_VOLUMES);
 
   const pages: DictationGameLibraryReaderPage[] = [];
-  for (const id of dictationGameScriptureIds(volumes)) {
+  for (const id of dictationGameScriptureIds(DICTATION_GAME_VOLUMES)) {
     if (!opened.has(id)) {
       continue;
     }

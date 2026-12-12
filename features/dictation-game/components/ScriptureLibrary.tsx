@@ -106,8 +106,8 @@ export function ScriptureLibrary({ open, onOpenChange }: ScriptureLibraryProps) 
   const volume = dictationGameLibraryVolumeSelection(volumes, pickedVolume);
   const { cards, ngoGroups, pageProgress, ngoProgress } = volume;
   const readerPages = useMemo(
-    () => dictationGameLibraryReaderPages(scriptures, runs),
-    [scriptures, runs],
+    () => dictationGameLibraryReaderPages(scriptures),
+    [scriptures],
   );
 
   const readingPage =
