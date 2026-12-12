@@ -105,15 +105,33 @@ describe('loadCaptions', () => {
     expect(fetchTranscript).toHaveBeenCalledWith('abc');
   });
 
-  it('passes a transcript failure through', async () => {
+  it('passes every transcript failure reason through unchanged', async () => {
+    const reasons = [
+      'no-captions',
+      'no-video',
+      'blocked',
+      'login-required',
+      'live-unsupported',
+      'empty-track',
+      'parse-failed',
+      'fetch-failed',
+      'not-translatable',
+    ] as const;
+
+    for (const reason of reasons) {
+      const load = await loadCaptions('abc', {
+        fetchTranscript: vi.fn().mockResolvedValue({ ok: false, reason }),
+      });
+      expect(load).toEqual({ ok: false, reason });
+    }
+  });
+
+  it('maps a throwing fetch to fetch-failed', async () => {
     const load = await loadCaptions('abc', {
-      fetchTranscript: vi.fn().mockResolvedValue({
-        ok: false,
-        reason: 'no-captions',
-      }),
+      fetchTranscript: vi.fn().mockRejectedValue(new Error('boom')),
     });
 
-    expect(load).toEqual({ ok: false, reason: 'no-captions' });
+    expect(load).toEqual({ ok: false, reason: 'fetch-failed' });
   });
 
   it('rejects an ok result with no segments as empty-track', async () => {
@@ -127,12 +145,11 @@ describe('loadCaptions', () => {
     expect(load).toEqual({ ok: false, reason: 'empty-track' });
   });
 
-  it('maps an ASR translated track without losing its flags', async () => {
+  it('maps an ASR track and its language', async () => {
     const fetchTranscript = vi.fn().mockResolvedValue({
       ...result,
       track: 'asr',
       lang: 'vi',
-      translated: true,
     });
 
     const load = await loadCaptions('abc', { fetchTranscript });

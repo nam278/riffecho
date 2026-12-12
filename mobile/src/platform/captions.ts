@@ -40,7 +40,10 @@ export async function loadCaptions(
         timeoutMs: 10_000,
       }));
 
-  const result = await fetchTranscript(videoId);
+  const result = await fetchTranscript(videoId).catch(() => ({
+    ok: false as const,
+    reason: 'fetch-failed' as const,
+  }));
   if (!result.ok) return result;
   if (result.segments.length === 0) {
     return { ok: false, reason: 'empty-track' };
