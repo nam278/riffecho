@@ -14,13 +14,15 @@
 import {
   DICTATION_GAME_JOURNEY_TRIBULATIONS,
   dictationGameFinalStatus,
+  dictationGameVolumeIdPrefix,
   dictationGameVolumeByNumber,
   type DictationGameScripturePage,
 } from '@/lib/dictation-game';
 
 import {
+  dictationGameChapterLine,
   dictationGameFinalStatusLine,
-  dictationGameScriptureStamp,
+  dictationGameVolumeLabel,
 } from './copy';
 
 /** Portrait export size: 4:5, the spec's share card. */
@@ -31,7 +33,10 @@ export type DictationGameShareCardKind = 'chapter' | 'final' | 'ngo';
 
 export type DictationGameShareCardModel = {
   kind: DictationGameShareCardKind;
-  /** Download name only, lowercase ASCII: `riffecho-chang-1.png` etc. */
+  /**
+   * Download name only, lowercase ASCII: `riffecho-chang-1.png`; Quyển 2
+   * adds its id prefix: `riffecho-q2-chang-1.png`.
+   */
   filename: string;
   /** Chapter/tribulation stamp at the top of the card. */
   stamp: string;
@@ -45,6 +50,8 @@ export type DictationGameShareCardModel = {
 
 /** The opened ngộ line the library hands to the share builder. */
 export type DictationGameShareNgoSource = {
+  /** Quyển the line belongs to; Quyển 1 keeps the unprefixed stamp/file. */
+  volume: number;
   tribulation: number;
   chapter: number;
   chapterName: string;
@@ -53,6 +60,18 @@ export type DictationGameShareNgoSource = {
   /** Null while locked, mirroring the library view model. */
   text: string | null;
 };
+
+/**
+ * Quyển 1 keeps the stamps and file names it shipped with; later quyển add
+ * their name to the stamp and their id prefix (`q2-`) to the file name.
+ */
+function volumeStamp(volume: number, stamp: string): string {
+  return volume <= 1 ? stamp : `${dictationGameVolumeLabel(volume)} · ${stamp}`;
+}
+
+function volumeFilename(volume: number, name: string): string {
+  return `riffecho-${dictationGameVolumeIdPrefix(volume)}${name}.png`;
+}
 
 /**
  * The reader page currently on screen. The final page carries the exact
@@ -66,8 +85,11 @@ export function dictationGameSharePageCard(
   if (page.kind === 'final') {
     return {
       kind: 'final',
-      filename: 'riffecho-tong-ket.png',
-      stamp: dictationGameScriptureStamp(page),
+      filename: volumeFilename(page.volume, 'tong-ket'),
+      stamp: volumeStamp(
+        page.volume,
+        `Tổng kết · ${DICTATION_GAME_JOURNEY_TRIBULATIONS} kiếp nạn`,
+      ),
       title: page.title,
       body: page.moral,
       note: dictationGameFinalStatusLine(
@@ -81,8 +103,11 @@ export function dictationGameSharePageCard(
 
   return {
     kind: 'chapter',
-    filename: `riffecho-chang-${page.chapter}.png`,
-    stamp: dictationGameScriptureStamp(page),
+    filename: volumeFilename(page.volume, `chang-${page.chapter}`),
+    stamp:
+      page.volume <= 1
+        ? `Chặng ${page.chapter} · ${page.chapterName}`
+        : dictationGameChapterLine(page.volume, page.chapter, page.chapterName),
     title: page.title,
     body: page.moral,
     note: null,
@@ -90,7 +115,7 @@ export function dictationGameSharePageCard(
 }
 
 /**
- * One opened ngộ line: stamp `Ngộ #N · Chặng M`, the chapter name as title and
+ * One opened ngộ line: stamp `Ngộ #N · Chặng M` (`Quyển 2 · …` from Quyển 2), the chapter name as title and
  * the line itself. A locked or empty source returns null so no unopened text
  * can reach the canvas.
  */
@@ -110,8 +135,11 @@ export function dictationGameShareNgoCard(
 
   return {
     kind: 'ngo',
-    filename: `riffecho-ngo-${source.tribulation}.png`,
-    stamp: `Ngộ #${source.tribulation} · Chặng ${source.chapter}`,
+    filename: volumeFilename(source.volume, `ngo-${source.tribulation}`),
+    stamp: volumeStamp(
+      source.volume,
+      `Ngộ #${source.tribulation} · Chặng ${source.chapter}`,
+    ),
     title: source.chapterName,
     body: source.text,
     note: null,

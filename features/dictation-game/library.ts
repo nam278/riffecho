@@ -7,9 +7,11 @@
  * a corrupt or unknown id can never unlock a page or leak locked text; React
  * only lays the result out.
  *
- * Volumes (v1.34, #140): the shelf, counters and ngộ groups describe one
- * volume, which the caller must pass (the run's volume), while the reader
- * order, availability and the Settings summary span every shipped volume.
+ * Volumes (v1.34, #140, #145): the shelf, counters and ngộ groups describe one
+ * volume at a time and `dictationGameLibraryVolumes` groups them per quyển. A
+ * quyển the learner has not reached yet is locked: it carries no card, line or
+ * counter, so no text of it can render. The reader order spans the unlocked
+ * volumes; availability and the Settings summary span every shipped volume.
  *
  * No Chrome, React or storage. The content itself stays in
  * `lib/dictation-game/content.ts` so copy is never duplicated.
@@ -19,6 +21,7 @@ import {
   DICTATION_GAME_JOURNEY_TRIBULATIONS,
   DICTATION_GAME_VOLUMES,
   chapterNumberForTribulation,
+  dictationGameVolumeForRuns,
   dictationGameNgoIds,
   dictationGameScriptureIds,
   dictationGameScripturePage,
@@ -29,6 +32,8 @@ import {
   type DictationGameScriptureId,
   type DictationGameScripturePage,
 } from '@/lib/dictation-game';
+
+import { dictationGameVolumeLabel } from './copy';
 
 /** Locked final card: the summary page opens at the end of the journey. */
 export const DICTATION_GAME_LIBRARY_FINAL_LOCK_LABEL =
@@ -88,6 +93,37 @@ export type DictationGameLibraryNgoGroup = {
   openedCount: number;
   total: number;
   lines: DictationGameLibraryNgoLine[];
+};
+
+/** Locked quyển: the only text it may show, "Thỉnh Kinh để mở Quyển 2". */
+export function dictationGameVolumeLockLabel(volumeNumber: number): string {
+  return `Thỉnh Kinh để mở Quyển ${volumeNumber}`;
+}
+
+export type DictationGameLibraryVolumeView = {
+  number: number;
+  /** "Quyển 2". */
+  label: string;
+  /** True for the quyển of the run in progress. */
+  active: boolean;
+  unlocked: boolean;
+  /** The lock hint; null once unlocked. */
+  lockedLabel: string | null;
+  /** Null while locked: a locked quyển shows no counter. */
+  pageProgress: DictationGameLibraryProgress | null;
+  ngoProgress: DictationGameLibraryProgress | null;
+  /** Empty while locked, so neither a title nor a name can leak. */
+  cards: DictationGameLibraryPageCard[];
+  ngoGroups: DictationGameLibraryNgoGroup[];
+};
+
+export type DictationGameLibraryProfileSlice = {
+  /** `journey.runs`: completed Thỉnh Kinh, which picks the active quyển. */
+  runs: number;
+  scriptures: readonly string[];
+  ngos: readonly string[];
+  /** `journey.tribulation`, highlighting the current chapter of the active quyển. */
+  tribulation: number;
 };
 
 export type DictationGameLibraryReaderPage = {
@@ -267,18 +303,93 @@ export function dictationGameLibraryNgoGroups(
   });
 }
 
+/** Volumes the learner has reached: every quyển up to the run in progress. */
+function unlockedVolumes(runs: number): DictationGameVolume[] {
+  const active = dictationGameVolumeForRuns(runs);
+  return DICTATION_GAME_VOLUMES.filter(
+    (volume) => volume.number <= active.number,
+  );
+}
+
 /**
- * Reader order: only opened pages, volume by volume, chapter 1…9 then the
- * final summary of each. The reader never shows a locked page, so
- * previous/next skip them naturally.
+ * The library grouped by quyển, one view per shipped volume in order. The
+ * volume of the run in progress is `active`; a later one is locked and empty.
+ */
+export function dictationGameLibraryVolumes(
+  profile: DictationGameLibraryProfileSlice,
+): DictationGameLibraryVolumeView[] {
+  const active = dictationGameVolumeForRuns(profile.runs);
+  return DICTATION_GAME_VOLUMES.map((volume) => {
+    const label = dictationGameVolumeLabel(volume.number);
+    if (volume.number > active.number) {
+      return {
+        number: volume.number,
+        label,
+        active: false,
+        unlocked: false,
+        lockedLabel: dictationGameVolumeLockLabel(volume.number),
+        pageProgress: null,
+        ngoProgress: null,
+        cards: [],
+        ngoGroups: [],
+      };
+    }
+    return {
+      number: volume.number,
+      label,
+      active: volume.number === active.number,
+      unlocked: true,
+      lockedLabel: null,
+      pageProgress: dictationGameLibraryPageProgress(profile.scriptures, volume),
+      ngoProgress: dictationGameLibraryNgoProgress(profile.ngos, volume),
+      cards: dictationGameLibraryPageCards(profile.scriptures, volume),
+      // Only the quyển being played follows the run's tribulation.
+      ngoGroups: dictationGameLibraryNgoGroups(
+        profile.ngos,
+        volume.number === active.number ? profile.tribulation : 0,
+        volume,
+      ).map((group) =>
+        volume.number === active.number
+          ? group
+          : { ...group, current: false },
+      ),
+    };
+  });
+}
+
+/**
+ * The quyển on screen: the learner's pick when it exists, else the quyển in
+ * progress. Opening the library therefore lands on the quyển being played.
+ */
+export function dictationGameLibraryVolumeSelection(
+  views: readonly DictationGameLibraryVolumeView[],
+  picked: number | null,
+): DictationGameLibraryVolumeView {
+  const view =
+    views.find((entry) => entry.number === picked) ??
+    views.find((entry) => entry.active) ??
+    views[0];
+  if (view === undefined) {
+    throw new Error('dictation game: the library has no quyển');
+  }
+  return view;
+}
+
+/**
+ * Reader order: only opened pages of the unlocked quyển, quyển by quyển,
+ * chapter 1…9 then the final summary of each. The order is the canonical id
+ * order, never the order the pages were opened in, and the reader never
+ * shows a locked page, so previous/next skip them naturally.
  */
 export function dictationGameLibraryReaderPages(
   scriptures: readonly string[],
+  runs: number,
 ): DictationGameLibraryReaderPage[] {
-  const opened = openedScriptureIds(scriptures, DICTATION_GAME_VOLUMES);
+  const volumes = unlockedVolumes(runs);
+  const opened = openedScriptureIds(scriptures, volumes);
 
   const pages: DictationGameLibraryReaderPage[] = [];
-  for (const id of dictationGameScriptureIds(DICTATION_GAME_VOLUMES)) {
+  for (const id of dictationGameScriptureIds(volumes)) {
     if (!opened.has(id)) {
       continue;
     }

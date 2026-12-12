@@ -28,7 +28,7 @@ export const DICTATION_GAME_SETTINGS_HINT =
 /** Tàng Kinh Các reading page (v1.32, issue #123). */
 export const DICTATION_GAME_LIBRARY_TITLE = 'Tàng Kinh Các';
 export const DICTATION_GAME_LIBRARY_DESCRIPTION =
-  '9 trang chân kinh và 81 dòng ngộ đã mở. Chỉ đọc trên máy, mở được cả khi game tắt.';
+  'Trang chân kinh và dòng ngộ đã mở, chia theo từng quyển. Chỉ đọc trên máy, mở được cả khi game tắt.';
 export const DICTATION_GAME_LIBRARY_PAGES_TAB = 'Trang kinh';
 export const DICTATION_GAME_LIBRARY_NGOS_TAB = 'Ngộ';
 export const DICTATION_GAME_LIBRARY_EMPTY =
@@ -43,8 +43,10 @@ export const DICTATION_GAME_LIBRARY_UNAVAILABLE =
   'Chưa đọc được hồ sơ game trên máy. Thử lại.';
 export const DICTATION_GAME_LIBRARY_RETRY = 'Thử lại';
 export const DICTATION_GAME_LIBRARY_SETTINGS_HINT =
-  'Đọc 9 trang kinh và 81 dòng ngộ đã mở, kể cả khi game tắt.';
+  'Đọc trang kinh và dòng ngộ đã mở của từng quyển, kể cả khi game tắt.';
 export const DICTATION_GAME_LIBRARY_CURRENT_CHAPTER = 'Đang ở chặng này';
+/** Accessible name of the quyển selector in both Tàng Kinh Các tabs. */
+export const DICTATION_GAME_LIBRARY_VOLUME_SELECTOR_LABEL = 'Chọn quyển';
 
 /** Local PNG share card (v1.32, issue #125). */
 export const DICTATION_GAME_SHARE_ACTION = 'Chia sẻ';
@@ -128,20 +130,40 @@ export const DICTATION_GAME_SCRIPTURE_CLOSE_LABEL = 'Đóng';
 /** Label above the one-line moral that closes every scripture story. */
 export const DICTATION_GAME_SCRIPTURE_MORAL_LABEL = 'Tâm pháp';
 
-/** Chapter stamp for the scripture dialog: "Chặng 1 · Thạch Hầu Xuất Thế". */
+/**
+ * Stamp of the reward dialog and the reader, where both quyển can be on
+ * screen: "Quyển 2 · Chặng 1 · Bình Đỉnh Sơn" or "Quyển 2 · Tổng kết · 81 kiếp
+ * nạn". The share card keeps its own Quyển 1 stamp (`share.ts`).
+ */
 export function dictationGameScriptureStamp(
   page: DictationGameScripturePage,
 ): string {
+  const volume = dictationGameVolumeLabel(page.volume);
   return page.kind === 'final'
-    ? 'Tổng kết · 81 kiếp nạn'
-    : `Chặng ${page.chapter} · ${page.chapterName}`;
+    ? `${volume} · Tổng kết · ${DICTATION_GAME_JOURNEY_TRIBULATIONS} kiếp nạn`
+    : dictationGameChapterLine(page.volume, page.chapter, page.chapterName);
 }
 
-/** Reader progress: "Trang 1/9" for chapters, "Trang cuối" for the summary. */
+/**
+ * Reader progress inside the page's own quyển: "Trang 1/9" for chapters (nine
+ * per quyển), "Trang cuối" for the summary.
+ */
 export function dictationGameScriptureProgress(
   page: DictationGameScripturePage,
 ): string {
-  return page.kind === 'final' ? 'Trang cuối' : `Trang ${page.chapter}/9`;
+  return page.kind === 'final'
+    ? 'Trang cuối'
+    : `Trang ${page.chapter}/${DICTATION_GAME_CHAPTER_COUNT}`;
+}
+
+/**
+ * Chapter-page counter above the final page's status line, naming the quyển
+ * it counts: "Tàng Kinh Các · Quyển 2 · 3/9 trang chặng".
+ */
+export function dictationGameFinalProgressLabel(
+  status: DictationGameFinalStatus,
+): string {
+  return `Tàng Kinh Các · ${dictationGameVolumeLabel(status.volume)} · ${status.openedChapters}/${DICTATION_GAME_CHAPTER_COUNT} trang chặng`;
 }
 
 /**

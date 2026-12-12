@@ -38,6 +38,7 @@ import {
   DICTATION_GAME_LIBRARY_NEXT,
   DICTATION_GAME_LIBRARY_PREVIOUS,
   DICTATION_GAME_SHARE_ACTION,
+  dictationGameFinalProgressLabel,
   dictationGameFinalStatusLine,
   dictationGameScriptureProgress,
   dictationGameScriptureStamp,
@@ -93,7 +94,9 @@ export function ScriptureReader({
 
   // The reader is modal and has no text inputs, so arrow keys can be global
   // for its lifetime. A disabled prev/next button may drop focus, so a popup
-  // keydown handler alone would miss the next press.
+  // keydown handler alone would miss the next press. The listener runs in the
+  // capture phase because Base UI's Dialog and Drawer popups stop arrow keys
+  // from bubbling to the document.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (
@@ -113,9 +116,9 @@ export function ScriptureReader({
         onNavigate(nextId);
       }
     };
-    document.addEventListener('keydown', onKeyDown);
+    document.addEventListener('keydown', onKeyDown, true);
     return () => {
-      document.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('keydown', onKeyDown, true);
     };
   }, [nextId, onNavigate, previousId]);
 
@@ -208,7 +211,7 @@ export function ScriptureReader({
         {finalStatus !== null ? (
           <div className="rounded-md border-2 border-foreground/30 bg-secondary/40 px-3 py-2">
             <p className="text-[9px] font-black tracking-widest text-muted-foreground uppercase">
-              Tàng Kinh Các · {finalStatus.openedChapters}/9 trang chặng
+              {dictationGameFinalProgressLabel(finalStatus)}
             </p>
             <p
               className={cn(
