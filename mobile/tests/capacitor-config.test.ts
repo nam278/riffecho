@@ -16,4 +16,9 @@ describe('capacitor config', () => {
   it('does not patch global fetch', () => {
     expect(config.plugins?.CapacitorHttp?.enabled).toBe(false);
   });
+
+  it('never ships a dev server URL by default', () => {
+    expect(config.server?.url).toBeUndefined();
+    expect(config.server?.cleartext).toBeUndefined();
+  });
 });

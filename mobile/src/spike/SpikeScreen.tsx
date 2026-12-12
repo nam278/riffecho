@@ -15,7 +15,8 @@ import { spikeReduce, type SpikeState } from './spike-state';
 const JUMP_TOLERANCE_MS = 1_500;
 const DURATION_CHANGE_MS = 1_000;
 const INITIAL_URL = import.meta.env.VITE_SPIKE_URL ?? '';
-const AUTO_LOOP_INDEX = Number(import.meta.env.VITE_SPIKE_AUTOLOOP);
+const AUTO_LOOP_RAW = import.meta.env.VITE_SPIKE_AUTOLOOP as string | undefined;
+const AUTO_LOOP_INDEX = AUTO_LOOP_RAW ? Number(AUTO_LOOP_RAW) : Number.NaN;
 const AUTO_LOOP = Number.isInteger(AUTO_LOOP_INDEX) && AUTO_LOOP_INDEX >= 0;
 const BENCH_URLS = String(import.meta.env.VITE_SPIKE_BENCH_URLS ?? '')
   .split(',')
@@ -24,10 +25,11 @@ const BENCH_URLS = String(import.meta.env.VITE_SPIKE_BENCH_URLS ?? '')
   .join('\n');
 const LOOP_RUNS = Math.max(
   1,
-  Number(import.meta.env.VITE_SPIKE_LOOP_RUNS ?? '1') || 1,
+  Math.floor(Number(import.meta.env.VITE_SPIKE_LOOP_RUNS) || 1),
 );
 const LOOP_BENCH = AUTO_LOOP && LOOP_RUNS > 1;
-const MATRIX = Boolean(import.meta.env.VITE_SPIKE_LOOP_MATRIX);
+const MATRIX_RAW = import.meta.env.VITE_SPIKE_LOOP_MATRIX as string | undefined;
+const MATRIX = MATRIX_RAW === '1' || MATRIX_RAW === 'true';
 const MATRIX_RATES = [0.75, 1, 1.25];
 const MATRIX_SEGMENTS = 10;
 const MATRIX_RUNS = 5;
@@ -52,6 +54,7 @@ export function SpikeScreen() {
   const [driftMs, setDriftMs] = useState<number | null>(null);
   const [phase, setPhase] = useState<LoopPhase>('idle');
   const [playerReady, setPlayerReady] = useState(false);
+  const [currentTimeMs, setCurrentTimeMs] = useState(0);
 
   const hostRef = useRef<HTMLDivElement | null>(null);
   const playerRef = useRef<PlayerAdapter | null>(null);
@@ -78,6 +81,9 @@ export function SpikeScreen() {
   const [matrixDone, setMatrixDone] = useState(false);
   const armedRef = useRef(false);
   const waitingSeekRef = useRef(false);
+  const stoppingRef = useRef(false);
+  const timerRef = useRef<number | null>(null);
+  const lastUiAtRef = useRef(0);
   const frameRef = useRef<(now: number) => void>(() => {});
 
   const cancelRaf = useCallback(() => {
@@ -85,6 +91,18 @@ export function SpikeScreen() {
       cancelAnimationFrame(rafRef.current);
       rafRef.current = null;
     }
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+  }, []);
+
+  const schedule = useCallback((fn: () => void) => {
+    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    timerRef.current = window.setTimeout(() => {
+      timerRef.current = null;
+      fn();
+    }, 250);
   }, []);
 
   const applyAction = useCallback(
@@ -100,7 +118,7 @@ export function SpikeScreen() {
           const time = adapter.getTimeMs();
           const segment = segmentRef.current;
           const naturalEnd = runnerRef.current?.getState()?.phase === 'playing';
-          if (segment && naturalEnd) {
+          if (segment && naturalEnd && !stoppingRef.current) {
             const drift = time - segment.endMs;
             lastDriftRef.current = drift;
             setDriftMs(drift);
@@ -122,7 +140,7 @@ export function SpikeScreen() {
               });
             }
             runCountRef.current += 1;
-            setTimeout(() => advanceRef.current(), 250);
+            schedule(() => advanceRef.current());
             break;
           }
           if (lastDriftRef.current !== null) {
@@ -130,18 +148,20 @@ export function SpikeScreen() {
           }
           runCountRef.current += 1;
           if (LOOP_BENCH && runCountRef.current < LOOP_RUNS) {
-            setTimeout(() => restartRef.current(), 250);
+            schedule(() => restartRef.current());
           }
           break;
         }
       }
     },
-    [cancelRaf],
+    [cancelRaf, schedule],
   );
 
   const stopLoop = useCallback(
     (reason: LoopStopReason) => {
+      stoppingRef.current = true;
       runnerRef.current?.stop(reason);
+      stoppingRef.current = false;
       cancelRaf();
       setPhase(runnerRef.current?.getState()?.phase ?? 'idle');
     },
@@ -160,6 +180,7 @@ export function SpikeScreen() {
       lastFrameAtRef.current = now;
       const time = adapter.getTimeMs();
       lastTimeRef.current = time;
+      setCurrentTimeMs(time);
       runner.tick(now, time, undefined);
       const phaseAfterArm = runner.getState()?.phase;
       setPhase(phaseAfterArm ?? 'idle');
@@ -173,6 +194,10 @@ export function SpikeScreen() {
     lastFrameAtRef.current = now;
 
     const time = adapter.getTimeMs();
+    if (now - lastUiAtRef.current > 500) {
+      lastUiAtRef.current = now;
+      setCurrentTimeMs(time);
+    }
 
     // Wait for the seek to land inside the riff before judging the pass.
     if (waitingSeekRef.current) {
@@ -189,10 +214,7 @@ export function SpikeScreen() {
     const inStartGrace = now - loopStartedAtRef.current < 1_500;
     if (!inStartGrace && isTimeJump(lastTimeRef.current, time, JUMP_TOLERANCE_MS)) {
       lastTimeRef.current = time;
-      runner.stop('ad');
-      adapter.pause();
-      cancelRaf();
-      setPhase('idle');
+      stopLoop('ad');
       setLoopMessage('Có thể đang quảng cáo — bấm Loop lại');
       return;
     }
@@ -207,10 +229,7 @@ export function SpikeScreen() {
       duration > 0 &&
       Math.abs(duration - previousDuration) > DURATION_CHANGE_MS
     ) {
-      runner.stop('video-changed');
-      adapter.pause();
-      cancelRaf();
-      setPhase('idle');
+      stopLoop('video-changed');
       setLoopMessage('Thời lượng video đổi — dừng loop');
       return;
     }
@@ -239,9 +258,12 @@ export function SpikeScreen() {
     let disposed = false;
     let adapter: PlayerAdapter | null = null;
     let offError: (() => void) | null = null;
+    const mountHost = document.createElement('div');
+    mountHost.className = 'h-full w-full';
+    hostRef.current.appendChild(mountHost);
     setPlayerError(null);
 
-    void mountYouTubePlayer(hostRef.current, readyVideoId)
+    void mountYouTubePlayer(mountHost, readyVideoId)
       .then((mounted) => {
         if (disposed) {
           mounted.destroy();
@@ -281,10 +303,13 @@ export function SpikeScreen() {
     return () => {
       disposed = true;
       offError?.();
+      stoppingRef.current = true;
       runnerRef.current?.stop('user');
+      stoppingRef.current = false;
       runnerRef.current = null;
       cancelRaf();
       adapter?.destroy();
+      mountHost.remove();
       if (playerRef.current === adapter) playerRef.current = null;
       setPlayerReady(false);
     };
@@ -293,15 +318,12 @@ export function SpikeScreen() {
   useEffect(() => {
     const onVisibility = () => {
       if (document.visibilityState !== 'hidden' || !runnerRef.current) return;
-      runnerRef.current.stop('hidden');
-      playerRef.current?.pause();
-      cancelRaf();
-      setPhase('idle');
+      stopLoop('hidden');
     };
 
     document.addEventListener('visibilitychange', onVisibility);
     return () => document.removeEventListener('visibilitychange', onVisibility);
-  }, [cancelRaf]);
+  }, [stopLoop]);
 
   useEffect(() => {
     if (!INITIAL_URL || autoLoadedRef.current) return;
@@ -429,7 +451,9 @@ export function SpikeScreen() {
       return;
     }
 
+    stoppingRef.current = true;
     runnerRef.current?.stop('user');
+    stoppingRef.current = false;
     cancelRaf();
     adapter.setRate(rate);
     segmentRef.current = segment;
@@ -517,7 +541,7 @@ export function SpikeScreen() {
             </p>
             <div
               ref={hostRef}
-              className="mt-2 aspect-video w-full overflow-hidden bg-black"
+              className="mt-2 aspect-video w-full overflow-hidden bg-black [&_iframe]:h-full [&_iframe]:w-full"
             />
             {playerError && (
               <p className="mt-1 text-xs text-red-600">{playerError}</p>
@@ -537,7 +561,8 @@ export function SpikeScreen() {
               </button>
               <span className="ml-auto self-center text-xs text-neutral-600">
                 phase: {phase} · drift:{' '}
-                {driftMs === null ? '—' : `${driftMs}ms`}
+                {driftMs === null ? '—' : `${driftMs}ms`} · time{' '}
+                {(currentTimeMs / 1000).toFixed(2)}s
                 {LOOP_BENCH && (
                   <>
                     {' '}

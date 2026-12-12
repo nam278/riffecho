@@ -169,6 +169,14 @@ export function CaptionBench({
                 .join(' · ')}
             </p>
           )}
+          <details className="mt-1">
+            <summary className="cursor-pointer text-[10px] text-neutral-500">
+              JSON
+            </summary>
+            <pre className="max-h-40 overflow-auto whitespace-pre-wrap text-[10px] text-neutral-700">
+              {JSON.stringify(entries, null, 2)}
+            </pre>
+          </details>
           {entries.length > 0 && autoRun && (
             <pre className="mt-2 whitespace-pre-wrap text-[10px] leading-tight text-neutral-700">
               {entries
