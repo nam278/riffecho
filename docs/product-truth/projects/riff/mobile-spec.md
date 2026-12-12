@@ -7,7 +7,7 @@ document_type: product-spec
 
 # RiffEcho Mobile — Spec
 
-> **Trạng thái:** approved (2026-12-13); plan P0 tại [`plans/2026-12-13-riffecho-mobile-p0-spike.md`](../../../../plans/2026-12-13-riffecho-mobile-p0-spike.md).
+> **Trạng thái:** approved (2026-12-13); plan P0 tại [`research/spikes/2026-12-13-riffecho-mobile-p0-spike.md`](../../../../research/spikes/2026-12-13-riffecho-mobile-p0-spike.md).
 > **Phạm vi:** app mobile standalone cho iOS + Android, Android làm trước.
 > **Liên quan:** [`design-spec.md`](design-spec.md), [`roadmap.md`](roadmap.md), [`../../../../AGENTS.md`](../../../../AGENTS.md).
 

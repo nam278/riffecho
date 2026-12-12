@@ -1,3 +1,9 @@
+---
+title: RiffEcho Mobile P0 Spike Implementation Plan
+status: draft
+last_updated: 2026-12-13
+---
+
 # RiffEcho Mobile P0 Spike Implementation Plan
 
 > **For agentic workers:** Execute this plan task-by-task in one session as the controller, following `AGENTS.md` (TDD per task, ticket gate, conventional commits, then the full lane and review at the end of the branch). Steps use checkbox (`- [ ]`) syntax for tracking. No superpowers skills.
@@ -99,7 +105,7 @@ mobile/
 ```bash
 cd /Users/namnguyen/Workspace/riff
 git checkout -b feat/mobile-p0-spike
-git add docs/product-truth/projects/riff/mobile-spec.md docs/product-truth/projects/riff/README.md docs/product-truth/projects/riff/roadmap.md docs/plans/2026-12-13-riffecho-mobile-p0-spike.md
+git add docs/product-truth/projects/riff/mobile-spec.md docs/product-truth/projects/riff/README.md docs/product-truth/projects/riff/roadmap.md docs/research/spikes/2026-12-13-riffecho-mobile-p0-spike.md
 git commit -m "docs: add approved mobile spec and p0 plan"
 ```
 
