@@ -1,6 +1,6 @@
 ---
 title: RiffEcho Mobile P0 Spike Implementation Plan
-status: draft
+status: done
 last_updated: 2026-12-13
 issue: 153
 ---
@@ -1792,7 +1792,7 @@ git commit -m "feat(mobile): add caption bench for p0 spike"
 - Consumes: everything from Tasks 1–10.
 - Produces: a written P0 verdict with real numbers, and a list of blockers for P1.
 
-- [ ] **Step 1: Run the full test suite**
+- [x] **Step 1: Run the full test suite**
 
 ```bash
 cd /Users/namnguyen/Workspace/riff/mobile
@@ -1801,7 +1801,9 @@ npm test
 
 Expected: all P0 tests PASS.
 
-- [ ] **Step 2: Build and install the current bundle**
+- [x] **Step 2: Build and install the current bundle**
+
+iOS execution (2026-12-13): `npm run build` → `npx cap sync ios` → `xcodebuild … -scheme App -destination 'platform=iOS Simulator,id=59EA5042-…'` → `simctl install/launch`. The Android shell/APK below was deferred by the platform override.
 
 ```bash
 npm run build
@@ -1816,7 +1818,7 @@ adb shell am start -n com.riffecho.app/.MainActivity
 
 Expected: app launches on the emulator/device.
 
-- [ ] **Step 3: Run the caption bench with 20 URLs**
+- [x] **Step 3: Run the caption bench with 20 URLs**
 
 Use the categories from the spec:
 
@@ -1833,7 +1835,7 @@ Use the categories from the spec:
 
 Paste the JSON into the results doc. Record p50/p95 and every failure reason.
 
-- [ ] **Step 4: Run the loop test**
+- [x] **Step 4: Run the loop test**
 
 For 10 segments (4–12s), run 5 loops each. Record:
 
@@ -1843,7 +1845,7 @@ For 10 segments (4–12s), run 5 loops each. Record:
 - behavior at 0.75×, 1×, 1.25×;
 - one ad run, one rotation run, one background/foreground run.
 
-- [ ] **Step 5: Check the platform edge cases**
+- [ ] **Step 5: Check the platform edge cases** (iOS-only, partial — see the execution result)
 
 - Player mounts on Android `https://localhost`.
 - If iOS simulator is available, mount the same screen and record whether `capacitor://localhost` works.
@@ -1852,7 +1854,7 @@ For 10 segments (4–12s), run 5 loops each. Record:
 - Rotating does not crash or lose the current segment.
 - IndexedDB survives an app restart; the cached video badge appears on reload.
 
-- [ ] **Step 6: Write the results doc**
+- [x] **Step 6: Write the results doc**
 
 Create `docs/product-truth/projects/riff/mobile-spike-results.md` with:
 
@@ -1904,7 +1906,7 @@ Median / p95.
 -
 ```
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 cd /Users/namnguyen/Workspace/riff
@@ -1912,13 +1914,15 @@ git add docs/product-truth/projects/riff/mobile-spike-results.md
 git commit -m "docs(mobile): record p0 spike results and go/no-go"
 ```
 
+**P0 execution result (2026-12-13):** iOS simulator only. Caption bench 21 URLs covering every spec category → **17/21 (81%)**, p50 194 ms, p95 366 ms; all 17 videos with an English track parsed (100%). Loop matrix 150 passes at 0.75×/1×/1.25× → medians 193/190/192 ms, p95 198/198/199 ms. IndexedDB survives relaunch. `capacitor://localhost` is rejected by YouTube with **error 153**; the IFrame mounts on a dev-only http origin. Verdict **GO for P1, iOS-only**, with the production origin as blocker 1. Full numbers and accepted deferrals: [`mobile-spike-results.md`](../../product-truth/projects/riff/mobile-spike-results.md).
+
 ---
 
 ## Self-Review
 
 **Spec coverage (P0 only):** Task 1 covers the package boundary; Task 2 the native shells and SDK floors; Task 3 the native HTTP path; Task 4 storage; Task 5 caption acquisition/cache/errors; Tasks 6–8 the IFrame player and loop; Tasks 9–10 the measurable spike; Task 11 the device run and verdict. P1–P4 are intentionally outside this plan.
 
-**Review Focus coverage:** Task 3 tests non-2xx, 204, abort and native rejection; Task 4 tests mixed keys, removal, byte size and quota; Task 5 tests cache hit/stale, empty track, ASR/translated and failure passthrough; Task 6 tests clamping/subscriptions; Task 7 tests mount/delegation; Task 8 tests one-pass/gap/stop; Task 11 checks origin, embed error, ad, background and rotation on the device.
+**Review Focus coverage:** Task 3 tests non-2xx, 204, abort and native rejection; Task 4 tests mixed keys, removal, byte size and quota; Task 5 tests cache hit/stale, empty track, ASR and failure passthrough (the `translated`/`tlang` path is P1, not P0); Task 6 tests clamping/subscriptions; Task 7 tests mount/delegation; Task 8 tests one-pass/gap/stop; Task 11 checks origin, embed error, ad, background and rotation on the device.
 
 **Type consistency:** `NativeHttpClient`, `PlayerDriver`, `PlayerAdapter`, `LoopRunner`, `CaptionLoad` and `BenchEntry` are defined once and consumed with the same names in later tasks. `loadCaptions` returns `CaptionLoad`, not `TranscriptResult`; `spikeReduce` consumes `VideoRecord`; `createLoopRunner` returns `LoopAction[]`.
 

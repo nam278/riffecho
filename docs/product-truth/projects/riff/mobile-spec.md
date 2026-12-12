@@ -711,7 +711,7 @@ export type PlayerAdapter = {
 
 **P0 phải xác nhận:** IFrame API chạy trong WebView iOS với `origin` `capacitor://localhost` (default; app đã boot đúng với scheme này). YouTube có thể từ chối origin này. `iosScheme` **không thể** là `http`/`https` (WKWebView đã xử lý hai scheme này — Capacitor docs), nên fallback là `server.url` tới một local https origin (dev-only; `server.url` không dành cho production theo Capacitor docs) hoặc chấp nhận giới hạn. Lần chạy `iosScheme: 'https'` cho WebView trắng (2026-12-13) đúng như tài liệu. Android `https://localhost` kiểm sau.
 
-**Kết quả P0 (2026-12-13):** `capacitor://localhost` bị YouTube từ chối với **error 153**; cùng bundle phục vụ qua http origin (dev-only `server.url`) mount và play được. Origin production là blocker 1 trong [`mobile-spike-results.md`](mobile-spike-results.md).
+**Kết quả P0 (2026-12-13):** `capacitor://localhost` bị YouTube từ chối với **error 153**; cùng bundle phục vụ qua http origin (dev-only `server.url`) mount và play được. Caption bench đủ nhóm (21 URL, gồm native VI/tlang/Shorts/>1h/age/live/no-caption) đạt **17/21 = 81%**, toàn bộ 17 video có track EN parse thành công; loop 150 pass ở 0.75×/1×/1.25× có median 190–193 ms, p95 198–199 ms. Origin production là blocker 1; rotation/fullscreen/ad/101-150 được controller chấp nhận là chưa đo trong P0. Chi tiết trong [`mobile-spike-results.md`](mobile-spike-results.md).
 
 ### 8.3. Caption
 
