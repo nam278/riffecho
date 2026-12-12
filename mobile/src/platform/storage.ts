@@ -6,7 +6,7 @@ import {
 
 const STORE = 'kv';
 const DB_VERSION = 1;
-const DEFAULT_DB_NAME = 'riffecho';
+const DEFAULT_DB_NAME = 'riffecho-mobile';
 
 function requestResult<T>(request: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -28,6 +28,7 @@ function transactionDone(transaction: IDBTransaction): Promise<void> {
 
 function openDatabase(dbName: string): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
+    let settled = false;
     const request = indexedDB.open(dbName, DB_VERSION);
     request.onupgradeneeded = () => {
       const db = request.result;
@@ -35,10 +36,25 @@ function openDatabase(dbName: string): Promise<IDBDatabase> {
         db.createObjectStore(STORE);
       }
     };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () =>
+    request.onsuccess = () => {
+      const db = request.result;
+      if (settled) {
+        db.close();
+        return;
+      }
+      settled = true;
+      resolve(db);
+    };
+    request.onerror = () => {
+      if (settled) return;
+      settled = true;
       reject(request.error ?? new Error('IndexedDB open failed'));
-    request.onblocked = () => reject(new Error('IndexedDB open blocked'));
+    };
+    request.onblocked = () => {
+      if (settled) return;
+      settled = true;
+      reject(new Error('IndexedDB open blocked'));
+    };
   });
 }
 
@@ -59,7 +75,13 @@ export function createIndexedDbArea(
   let database: Promise<IDBDatabase> | null = null;
 
   function db(): Promise<IDBDatabase> {
-    database ??= openDatabase(dbName);
+    if (database === null) {
+      const opening = openDatabase(dbName);
+      database = opening;
+      opening.catch(() => {
+        if (database === opening) database = null;
+      });
+    }
     return database;
   }
 

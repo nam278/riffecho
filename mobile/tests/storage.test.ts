@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createIndexedDbArea,
   createMobileStorage,
@@ -9,6 +9,10 @@ let dbName: string;
 
 beforeEach(() => {
   dbName = `riffecho-test-${crypto.randomUUID()}`;
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
 });
 
 describe('createIndexedDbArea', () => {
@@ -30,14 +34,45 @@ describe('createIndexedDbArea', () => {
     expect(await area.get(['a', 'b'])).toEqual({ b: 2 });
   });
 
-  it('reports the serialized byte size of the requested keys', async () => {
+  it('reports the UTF-8 JSON byte size of the requested keys', async () => {
     const area = createIndexedDbArea(dbName);
     await area.set({ a: 'abc', b: 'def' });
 
-    const bytes = await area.getBytesInUse('a');
+    expect(await area.getBytesInUse('a')).toBe(6);
+    expect(await area.getBytesInUse()).toBe(12);
+  });
 
-    expect(bytes).toBeGreaterThan(0);
-    expect(bytes).toBeLessThan((await area.getBytesInUse()) ?? 0);
+  it('surfaces an IndexedDB open failure and retries after it clears', async () => {
+    const request = {
+      onerror: null as ((event: Event) => void) | null,
+      onsuccess: null as ((event: Event) => void) | null,
+      onupgradeneeded: null as ((event: Event) => void) | null,
+      onblocked: null as ((event: Event) => void) | null,
+      error: new Error('open failed'),
+    };
+    const open = vi
+      .spyOn(IDBFactory.prototype, 'open')
+      .mockImplementation(() => {
+        queueMicrotask(() => request.onerror?.(new Event('error')));
+        return request as unknown as IDBOpenDBRequest;
+      });
+
+    const area = createIndexedDbArea(dbName);
+    await expect(area.set({ a: 1 })).rejects.toThrow('open failed');
+
+    open.mockRestore();
+
+    await expect(area.set({ a: 1 })).resolves.toBeUndefined();
+  });
+
+  it('surfaces a transaction abort from the adapter', async () => {
+    vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(() => {
+      throw new DOMException('quota exceeded', 'QuotaExceededError');
+    });
+
+    const area = createIndexedDbArea(dbName);
+
+    await expect(area.set({ a: 1 })).rejects.toThrow(/quota/i);
   });
 });
 
@@ -58,10 +93,6 @@ describe('createMobileStorage', () => {
   });
 
   it('surfaces a quota error from the underlying area', async () => {
-    const area = createIndexedDbArea(dbName);
-    const storage = createMobileStorage(area);
-    await storage.getIndex();
-
     const failing = createMobileStorage({
       get: () => Promise.resolve({}),
       set: () => Promise.reject(new Error('quota exceeded')),
