@@ -38,8 +38,16 @@ describe('createPlayerAdapter', () => {
     expect(d.seekTo).toHaveBeenNthCalledWith(2, 60);
   });
 
-  it('clamps playback rate to 0.5..2', () => {
-    const d = driver();
+  it('leaves the seek unclamped when duration is unknown', () => {
+    const d = driver({ getDuration: () => 0 });
+    const player = createPlayerAdapter(d);
+
+    player.seekTo(999_000);
+
+    expect(d.seekTo).toHaveBeenCalledWith(999);
+  });
+
+  it('clamps playback rate to 0.5..2', () => {    const d = driver();
     const player = createPlayerAdapter(d);
 
     player.setRate(0.1);

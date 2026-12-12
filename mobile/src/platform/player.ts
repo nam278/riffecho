@@ -1,3 +1,5 @@
+import { MIN_RATE, MAX_RATE } from '@riff/lib/loop';
+
 export type PlayerDriver = {
   play(): void;
   pause(): void;
@@ -25,8 +27,6 @@ export type PlayerAdapter = {
 };
 
 const PLAYING = 1;
-const MIN_RATE = 0.5;
-const MAX_RATE = 2;
 
 export function createPlayerAdapter(driver: PlayerDriver): PlayerAdapter {
   let destroyed = false;

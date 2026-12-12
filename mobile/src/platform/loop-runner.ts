@@ -25,8 +25,8 @@ export function createLoopRunner(
   let state: LoopState | null = null;
 
   function run(result: { state: LoopState; actions: LoopAction[] }): void {
-    state = result.state;
     for (const action of result.actions) apply(action);
+    state = result.state;
   }
 
   return {

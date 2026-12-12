@@ -51,5 +51,13 @@ describe('createLoopRunner', () => {
 
     expect(runner.tick(0, 0)).toEqual([]);
     expect(apply).not.toHaveBeenCalled();
+
+    runner.start({ startMs: 1_000, endMs: 2_000 });
+    runner.tick(0, 1_000);
+    runner.stop('user');
+    apply.mockClear();
+
+    expect(runner.tick(10, 1_000)).toEqual([]);
+    expect(apply).not.toHaveBeenCalled();
   });
 });

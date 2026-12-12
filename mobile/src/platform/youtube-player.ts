@@ -32,6 +32,17 @@ export type YouTubeDriverOptions = {
   origin?: string;
 };
 
+/** The IFrame player reported an error before it became ready. */
+export class YouTubeMountError extends Error {
+  readonly code: number;
+
+  constructor(code: number) {
+    super(`YouTube player error ${code}`);
+    this.name = 'YouTubeMountError';
+    this.code = code;
+  }
+}
+
 type YouTubeWindow = Window & {
   YT?: YouTubeApi;
   onYouTubeIframeAPIReady?: () => void;
@@ -98,6 +109,7 @@ export async function createYouTubePlayerDriver(
       },
       events: {
         onReady: () => ready(),
+        onError: (event: { data: number }) => fail(new YouTubeMountError(event.data)),
       },
     });
   } catch (error) {

@@ -93,6 +93,39 @@ describe('createYouTubePlayerDriver', () => {
     unsubError();
   });
 
+  it('rejects the mount when the player errors before ready', async () => {
+    const api: YouTubeApi = {
+      Player: class {
+        constructor(_element: HTMLElement, options: unknown) {
+          queueMicrotask(() =>
+            (
+              options as {
+                events: { onError: (event: { data: number }) => void };
+              }
+            ).events.onError({ data: 153 }),
+          );
+          return {
+            playVideo() {},
+            pauseVideo() {},
+            seekTo() {},
+            getCurrentTime: () => 0,
+            getDuration: () => 0,
+            getPlayerState: () => 0,
+            setPlaybackRate() {},
+            addEventListener() {},
+            destroy() {},
+          } satisfies YouTubePlayerInstance;
+        }
+      } as never,
+    };
+
+    await expect(
+      createYouTubePlayerDriver(document.createElement('div'), 'abc123', {
+        api,
+      }),
+    ).rejects.toMatchObject({ name: 'YouTubeMountError', code: 153 });
+  });
+
   it('rejects when the player constructor throws', async () => {
     const api: YouTubeApi = {
       Player: class {
