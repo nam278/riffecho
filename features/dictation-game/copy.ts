@@ -441,7 +441,7 @@ export function dictationGamePrestigeNextLine(
 }
 
 /**
- * "Ván 3 xong · Cấp 12 · 3/18 trang · 4/162 ngộ". Pages and ngộ count every
+ * "Ván 3 xong · Cấp 12 · 3/27 trang · 4/243 ngộ". Pages and ngộ count every
  * quyển, so a second Thỉnh Kinh does not look like a reset collection.
  */
 export function dictationGamePrestigeSummaryLine(

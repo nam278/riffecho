@@ -238,7 +238,7 @@ export function dictationGameLibraryNgoProgress(
 }
 
 /**
- * Opened chapter pages over every listed volume (18 with two shipped); the
+ * Opened chapter pages over every listed volume (27 with three shipped); the
  * Thỉnh Kinh card counts the whole collection, not one quyển.
  */
 export function dictationGameLibraryAllPageProgress(
@@ -249,7 +249,7 @@ export function dictationGameLibraryAllPageProgress(
   return { opened, total, label: `${opened}/${total} trang` };
 }
 
-/** Opened ngộ lines over every listed volume (162 with two shipped). */
+/** Opened ngộ lines over every listed volume (243 with three shipped). */
 export function dictationGameLibraryAllNgoProgress(
   ngos: readonly string[],
   volumes: readonly DictationGameVolume[] = DICTATION_GAME_VOLUMES,
@@ -459,7 +459,7 @@ export function dictationGameLibraryHasContent(
 
 /**
  * One-line progress for the Settings row over every shipped volume:
- * "3/18 trang · 12/162 ngộ" with Quyển 1 and Quyển 2 shipped.
+ * "3/27 trang · 12/243 ngộ" with all three quyển shipped.
  */
 export function dictationGameLibrarySummary(
   scriptures: readonly string[],

@@ -113,8 +113,10 @@ describe('dictation game HUD model', () => {
 
     expect(dictationGameHud(withRuns(0), 6).volumeNumber).toBe(1);
     expect(dictationGameHud(withRuns(1), 6).volumeNumber).toBe(2);
-    // Runs past the last volume replay Quyển 2.
-    expect(dictationGameHud(withRuns(3), 6).volumeNumber).toBe(2);
+    expect(dictationGameHud(withRuns(2), 6).volumeNumber).toBe(3);
+    // Runs past the last volume replay Quyển 3.
+    expect(dictationGameHud(withRuns(3), 6).volumeNumber).toBe(3);
+    expect(dictationGameHud(withRuns(9), 6).volumeNumber).toBe(3);
   });
 });
 
@@ -133,5 +135,36 @@ describe('dictation game HUD model on Quyển 2', () => {
       kind: 'boss',
       name: 'Kim Giác & Ngân Giác',
     });
+  });
+});
+
+describe('dictation game HUD model on Quyển 3', () => {
+  it("reads the chapter and foe from the run's volume", () => {
+    const thirdRun = {
+      ...profileAt(8),
+      journey: { ...profileAt(8).journey, runs: 2 },
+    };
+    const hud = dictationGameHud(thirdRun, 6);
+
+    expect(hud.volumeNumber).toBe(3);
+    expect(hud.chapterName).toBe('Hoàng Phong Lĩnh');
+    expect(hud.foe).toMatchObject({
+      id: 'boss-hoang-phong-quai',
+      kind: 'boss',
+      name: 'Hoàng Phong Quái',
+    });
+  });
+
+  it('reaches the last chapter name of the volume at tribulation 80', () => {
+    const hud = dictationGameHud(
+      {
+        ...profileAt(80),
+        journey: { ...profileAt(80).journey, runs: 2 },
+      },
+      6,
+    );
+
+    expect(hud.chapterName).toBe('Kinh Cức Lĩnh');
+    expect(hud.foe).toMatchObject({ id: 'boss-moc-tien-tu-lao' });
   });
 });

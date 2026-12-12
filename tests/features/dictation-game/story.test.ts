@@ -297,4 +297,58 @@ describe('dictation game story banners across quyển', () => {
       boss: { id: 'boss-kim-giac-ngan-giac', name: 'Kim Giác & Ngân Giác' },
     });
   });
+  it('announces Quyển 3 when a Thỉnh Kinh lands on the same chapter number', () => {
+    const previous = dictationGameStoryState(
+      hud({
+        volumeNumber: 2,
+        chapterNumber: 1,
+        chapterName: 'Bình Đỉnh Sơn',
+      }),
+    );
+    const current = dictationGameStoryState(
+      hud({
+        volumeNumber: 3,
+        chapterNumber: 1,
+        chapterName: 'Hoàng Phong Lĩnh',
+      }),
+    );
+
+    expect(dictationGameStoryBanner(previous, current)).toEqual({
+      kind: 'chapter',
+      volumeNumber: 3,
+      chapterNumber: 1,
+      chapterName: 'Hoàng Phong Lĩnh',
+    });
+  });
+
+  it('names the quyển and chapter on a Quyển 3 boss intro', () => {
+    const minion = {
+      id: 'minion-tieu-yeu-thong-bao',
+      kind: 'minion' as const,
+      name: 'Tiểu Yêu Thông Báo',
+      hp: 40,
+    };
+    const previous = dictationGameStoryState(
+      hud({ volumeNumber: 3, chapterName: 'Hoàng Phong Lĩnh', foe: minion }),
+    );
+    const current = dictationGameStoryState(
+      hud({
+        volumeNumber: 3,
+        chapterName: 'Hoàng Phong Lĩnh',
+        foe: {
+          id: 'boss-hoang-phong-quai',
+          kind: 'boss' as const,
+          name: 'Hoàng Phong Quái',
+          hp: 96,
+        },
+      }),
+    );
+
+    expect(dictationGameStoryBanner(previous, current)).toMatchObject({
+      kind: 'boss',
+      volumeNumber: 3,
+      chapterNumber: 1,
+      boss: { id: 'boss-hoang-phong-quai', name: 'Hoàng Phong Quái' },
+    });
+  });
 });
