@@ -195,7 +195,7 @@ riff/
 │   ├── TranslationBar.tsx         # shared by panel + SettingsDialog
 │   └── WordDiff.tsx               # token-level diff used by both modes
 ├── lib/ai/{client,providers,types,capabilities,tts,voices,manual-endpoint}.ts # OpenAI-compatible chat + Gemini capabilities/TTS + manual URL/permission rules (no chrome/React/translation types)
-├── lib/dictation-game/{battle,cadence,content,data,index,journey,profile,session,unlock,volume,volume-2}.ts # quyển model (`volume.ts` type/registry/min(runs+1,count)/id lists/validator, `volume-2.ts` Quyển 2 data) + 81 kiếp nạn/9 chặng + bosses/companions + ngộ/scripture content + XP/streak/prestige engine + hidden journey commands (pure)
+├── lib/dictation-game/{battle,cadence,content,data,index,journey,manifest,profile,session,unlock,volume,volume-2}.ts # `manifest.ts` is the text-free id/count module `lib/storage.ts` imports (never the barrel); quyển model (`volume.ts` type/registry/min(runs+1,count)/id lists/validator, `volume-2.ts` Quyển 2 data) + 81 kiếp nạn/9 chặng + bosses/companions + ngộ/scripture content + XP/streak/prestige engine + hidden journey commands (pure)
 ├── lib/{messages,in-page-panel,page-subtitle,page-subtitle-style,background-router,background-transcript,player-relay,youtube,youtube-dom,loop,drill,drill-card,device-speech,dictation,modes,lru,lookup,lookup-stack,live-transcribe,base64,wav,translation,recorder,storage,theme,format,utils}.ts
 ├── public/theme-init.js           # áp theme + skin trước paint (CSP-safe)
 ├── public/live-transcribe-worklet.js # Float32 → PCM16 LE 16 kHz, ~100 ms chunks (AudioWorklet)
@@ -215,7 +215,7 @@ riff/
     ├── entrypoints/background/{live-transcribe,lookup-tts}.test.ts
     ├── lib/ai/{client,providers,manual-endpoint,tts}.test.ts
     ├── lib/dictation-game/{content,data,engine,session,unlock,volume,volume-2}.test.ts # per-quyển data/content guards + XP/boss/journey/prestige/dedupe/replay + hidden commands
-    ├── lib/{youtube,loop,drill,drill-card,device-speech,dictation,modes,lru,lookup,lookup-settings,lookup-stack,live-transcribe,base64,wav,recorder,storage,format,transcript-retry,background-transcript,background-router,translation,shared-translator,utils,page-subtitle,page-subtitle-style,in-page-panel}.test.ts
+    ├── lib/{youtube,loop,drill,drill-card,device-speech,dictation,modes,lru,lookup,lookup-settings,lookup-stack,live-transcribe,base64,wav,recorder,storage,storage-bundle,format,transcript-retry,background-transcript,background-router,translation,shared-translator,utils,page-subtitle,page-subtitle-style,in-page-panel}.test.ts
     └── fixtures/youtube.ts
 ```
 
