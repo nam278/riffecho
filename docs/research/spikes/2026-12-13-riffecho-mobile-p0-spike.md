@@ -1058,6 +1058,8 @@ export type PlayerAdapter = {
 export function createPlayerAdapter(driver: PlayerDriver): PlayerAdapter;
 ```
 
+**P0 review fix (2026-12-13):** `isTimeJump` moved to `mobile/src/spike/time-jump.ts` with `tests/time-jump.test.ts`; it is a spike-only ad heuristic, and `platform/player.ts` keeps only the P1 seam. `PlayerAdapter.play()` stays a promise and is now tested to reject when the driver throws.
+
 - [ ] **Step 1: Write the failing player tests**
 
 Create `mobile/tests/player.test.ts`:
