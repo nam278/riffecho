@@ -330,7 +330,7 @@ export function SpikeScreen() {
       if (playerRef.current === adapter) playerRef.current = null;
       setPlayerReady(false);
     };
-  }, [readyVideoId, cancelRaf]);
+  }, [readyVideoId, cancelAll]);
 
   useEffect(() => {
     const onVisibility = () => {
