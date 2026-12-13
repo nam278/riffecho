@@ -110,6 +110,11 @@ export async function createYouTubePlayerDriver(
 
   try {
     player = new api.Player(target, {
+      // The API replaces `target` with the iframe and fixes its size at
+      // mount; percentage sizing lets the wrapper (aspect-video) drive the
+      // frame, so collapse/expand resizes instead of leaving black padding.
+      width: '100%',
+      height: '100%',
       videoId,
       playerVars,
       events: {

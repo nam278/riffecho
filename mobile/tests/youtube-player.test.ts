@@ -22,6 +22,8 @@ function fakeApi() {
   let captured: {
     element: HTMLElement;
     options: {
+      width: string;
+      height: string;
       videoId: string;
       playerVars: Record<string, unknown>;
       events: {
@@ -53,6 +55,8 @@ describe('createYouTubePlayerDriver', () => {
     const driver = await createYouTubePlayerDriver(host, 'abc123', { api });
 
     expect(captured()?.element).toBe(host);
+    expect(captured()?.options.width).toBe('100%');
+    expect(captured()?.options.height).toBe('100%');
     expect(captured()?.options.videoId).toBe('abc123');
     expect(captured()?.options.playerVars.playsinline).toBe(1);
     expect(captured()?.options.playerVars.origin).toBe(window.location.origin);

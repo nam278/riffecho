@@ -50,30 +50,35 @@ export function useWatchPlayer(
     () => (player.status === 'ready' ? player.video.transcript.segments : []),
     [player],
   );
-  const videoDurationMs = player.status === 'ready' ? player.video.durationMs : 0;
 
   useEffect(() => {
     if (!enabled || adapter === null) return;
     previousSample.current = null;
 
     const poll = () => {
+      if (typeof document !== 'undefined' && document.hidden) return;
       const sample: ClockSample = {
         timeMs: adapter.getTimeMs(),
         durationMs: adapter.getDurationMs(),
       };
-      const jumped = isAdJump(previousSample.current, sample);
+      const previous = previousSample.current;
+      const jumped = isAdJump(previous, sample);
       previousSample.current = sample;
+      // While paused with an unchanged clock there is nothing new to show;
+      // skipping the setState avoids re-rendering the transcript 10x/s.
+      if (
+        adapter.isPaused() &&
+        previous !== null &&
+        sample.timeMs === previous.timeMs &&
+        sample.durationMs === previous.durationMs
+      ) {
+        return;
+      }
       setTimeMs(sample.timeMs);
       setPlaying(!adapter.isPaused());
-      // Ads change the clock's duration; a one-off jump (external seek)
-      // clears on the next well-behaved sample with the video duration back.
-      // Tolerance: the player's duration and the transcript's can differ by
-      // a rounding second, and early polls report 0 — neither means "ad".
-      const durationMismatch =
-        sample.durationMs > 0 &&
-        videoDurationMs > 0 &&
-        Math.abs(sample.durationMs - videoDurationMs) > 2_000;
-      setAdSuspected(jumped || durationMismatch);
+      // Only between-poll signals (spec §8.2): the stored transcript duration
+      // can legitimately differ from the player's, so it never latches an ad.
+      setAdSuspected(jumped);
     };
     poll();
     const unsubscribe = adapter.onStateChange((state) => {
@@ -85,7 +90,7 @@ export function useWatchPlayer(
       clearInterval(timer);
       unsubscribe();
     };
-  }, [adapter, enabled, videoDurationMs]);
+  }, [adapter, enabled]);
 
   const activeIndex = useMemo(
     () => (enabled ? activeSegmentIndexAt(segments, timeMs) : -1),

@@ -1,6 +1,6 @@
 /**
  * Player — Xem (ticket #164): sticky 16:9 video with an EN overlay of the
- * current sentence, mode row (Xem / Nghe chép / Luyện disabled), and a
+ * current sentence, mode row (Xem / Luyện / Nghe chép, extension order), and a
  * transcript list with highlight, tap-to-seek and auto-scroll. Nghe chép
  * UI lands in #165; Luyện in P2.
  */
@@ -10,7 +10,12 @@ import type { PracticeMode } from '@riff/lib/modes';
 import type { RiffStorage } from '@riff/lib/storage';
 
 import { useWatchPlayer } from '@/state/use-watch';
-import { shouldAutoScroll } from '@/state/watch';
+import {
+  shouldAutoScroll,
+  shouldShowOverlay,
+  videoWidthCss,
+  watchMainView,
+} from '@/state/watch';
 
 type PlayerProps = {
   storage: RiffStorage;
@@ -35,13 +40,26 @@ export function PlayerScreen({
   onModeChange,
 }: PlayerProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
+  const [videoCollapsed, setVideoCollapsed] = useState(false);
   const [retryNonce, setRetryNonce] = useState(0);
   const [pausedUntilMs, setPausedUntilMs] = useState(0);
+  const [scrollNonce, setScrollNonce] = useState(0);
   const rowRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   const watching = mode === 'watch';
   const { player, segments, playing, activeIndex, adSuspected, seekToSegment } =
     useWatchPlayer(storage, videoId, hostRef, retryNonce, watching);
+
+  // Re-run the scroll check when the 3s touch pause expires, not just on
+  // the next segment change.
+  useEffect(() => {
+    if (pausedUntilMs <= 0) return;
+    const timer = setTimeout(
+      () => setScrollNonce((n) => n + 1),
+      Math.max(pausedUntilMs - Date.now(), 0),
+    );
+    return () => clearTimeout(timer);
+  }, [pausedUntilMs]);
 
   useEffect(() => {
     if (!watching || player.status !== 'ready' || activeIndex < 0) return;
@@ -59,7 +77,7 @@ export function PlayerScreen({
       block: 'center',
       behavior: 'smooth',
     });
-  }, [activeIndex, pausedUntilMs, player, playing, watching]);
+  }, [activeIndex, pausedUntilMs, player, playing, scrollNonce, watching]);
 
   const title =
     player.status === 'ready'
@@ -72,7 +90,20 @@ export function PlayerScreen({
   const activeSegment =
     activeIndex >= 0 ? segments[activeIndex] : undefined;
   const showOverlay =
-    watching && player.status === 'ready' && !adSuspected && activeSegment !== undefined;
+    !videoCollapsed &&
+    shouldShowOverlay({
+      playerStatus: player.status,
+      watching,
+      adSuspected,
+      hasActiveSegment: activeSegment !== undefined,
+    });
+  const mainView = watchMainView({
+    playerStatus: player.status,
+    watching,
+    segmentCount: segments.length,
+  });
+  const mountErrorCode =
+    player.status === 'mount-failed' ? player.code : null;
 
   return (
     <main className="flex min-h-0 flex-1 flex-col">
@@ -86,14 +117,34 @@ export function PlayerScreen({
           ←
         </button>
         <h1 className="min-w-0 flex-1 truncate font-black">{title}</h1>
+        <button
+          aria-label={videoCollapsed ? 'Mở rộng video' : 'Thu gọn video'}
+          aria-pressed={videoCollapsed}
+          className="min-h-[44px] shrink-0 rounded-lg border-2 border-stone-800 bg-white px-3 text-sm font-black"
+          onClick={() => setVideoCollapsed((collapsed) => !collapsed)}
+          type="button"
+        >
+          {videoCollapsed ? 'Mở rộng' : 'Thu gọn'}
+        </button>
       </header>
 
-      <div className="relative shrink-0">
+      {/* Wrapper owns the 16:9 box: the YouTube API replaces the host div
+          with its iframe at mount, so aspect/size must live here (React
+          keeps this node) and the iframe fills it via width/height 100%. */}
+      <div
+        className="relative mx-auto aspect-video shrink-0 overflow-hidden bg-black [&>iframe]:block [&>iframe]:h-full [&>iframe]:w-full"
+        style={{
+          width: videoWidthCss(videoCollapsed),
+          // Explicit width + centered self/side margins: the thumb stays
+          // centered in both states instead of hugging the left edge.
+          alignSelf: 'center',
+        }}
+      >
         <div
           ref={hostRef}
-          className="aspect-video w-full overflow-hidden bg-black [&_iframe]:h-full [&_iframe]:w-full"
+          className="h-full w-full [&_iframe]:block [&_iframe]:h-full [&_iframe]:w-full"
         />
-        {showOverlay ? (
+        {showOverlay && activeSegment ? (
           <p className="pointer-events-none absolute inset-x-0 bottom-14 mx-auto w-fit max-w-[92%] rounded-lg bg-black/60 px-3 py-1.5 text-center text-sm font-bold text-white">
             {activeSegment.text}
           </p>
@@ -110,12 +161,12 @@ export function PlayerScreen({
           label="Xem"
           onClick={() => onModeChange('watch')}
         />
+        <ModeButton active={false} disabled label="Luyện" onClick={() => undefined} />
         <ModeButton
           active={mode === 'dictation'}
           label="Nghe chép"
           onClick={() => onModeChange('dictation')}
         />
-        <ModeButton active={false} disabled label="Luyện" onClick={() => undefined} />
       </div>
 
       {adSuspected ? (
@@ -124,23 +175,23 @@ export function PlayerScreen({
         </p>
       ) : null}
 
-      {player.status === 'not-found' ? (
+      {mainView === 'not-found' ? (
         <p className="px-4 py-3 font-bold text-red-700" role="alert">
           Không tìm thấy video này trong thư viện. Quay lại Home và mở lại từ
           danh sách.
         </p>
-      ) : player.status === 'load-failed' ? (
+      ) : mainView === 'load-failed' ? (
         <div className="flex flex-col items-start gap-2 px-4 py-3" role="alert">
           <p className="font-bold text-red-700">
             Không đọc được dữ liệu video trên máy. Thử lại sau ít phút.
           </p>
           <RetryButton onRetry={() => setRetryNonce((n) => n + 1)} />
         </div>
-      ) : player.status === 'mount-failed' ? (
+      ) : mainView === 'mount-failed' ? (
         <div className="flex flex-col items-start gap-2 px-4 py-3" role="alert">
           <p className="font-bold text-red-700">
             Video không mở được ngay trong app
-            {player.code !== null ? ` (mã ${player.code})` : ''}. Chủ video có
+            {mountErrorCode !== null ? ` (mã ${mountErrorCode})` : ''}. Chủ video có
             thể không cho nhúng, hoặc mạng đang gián đoạn.
           </p>
           <div className="flex gap-2">
@@ -155,12 +206,19 @@ export function PlayerScreen({
             </a>
           </div>
         </div>
-      ) : mode === 'dictation' ? (
+      ) : mainView === 'empty-transcript' ? (
+        <div className="flex flex-col items-start gap-2 px-4 py-3" role="alert">
+          <p className="font-bold text-red-700">
+            Phụ đề của video này trống. Thử tải lại phụ đề hoặc chọn video khác.
+          </p>
+          <RetryButton onRetry={() => setRetryNonce((n) => n + 1)} />
+        </div>
+      ) : mainView === 'dictation' ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-2 px-6 text-center">
           <p className="font-black">Nghe chép</p>
           <p className="text-sm text-stone-600">
-            Chế độ nghe chép trọn vẹn sẽ có ở bước tiếp theo. Video vẫn phát
-            để bạn nghe trước.
+            Chế độ nghe chép trọn vẹn sẽ có ở bước tiếp theo. Bạn vẫn phát
+            video phía trên để nghe trước.
           </p>
         </div>
       ) : (
@@ -168,7 +226,6 @@ export function PlayerScreen({
           aria-label="Transcript"
           className="min-h-0 flex-1 overflow-y-auto py-1"
           onPointerDown={() => setPausedUntilMs(Date.now() + 3_000)}
-          onTouchStart={() => setPausedUntilMs(Date.now() + 3_000)}
         >
           {segments.map((segment, index) => {
             const active = index === activeIndex;

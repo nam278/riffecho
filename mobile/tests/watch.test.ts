@@ -7,6 +7,9 @@ import {
   isAdJump,
   seekTargetMs,
   shouldAutoScroll,
+  shouldShowOverlay,
+  videoWidthCss,
+  watchMainView,
 } from '@/state/watch';
 
 const SEGMENTS: Segment[] = [
@@ -27,12 +30,13 @@ describe('activeSegmentIndexAt', () => {
     expect(activeSegmentIndexAt(SEGMENTS, 14_000)).toBe(2);
   });
 
-  it('keeps the previous segment across a gap', () => {
-    expect(activeSegmentIndexAt(SEGMENTS, 10_000)).toBe(1);
+  it('returns -1 inside a gap between segments', () => {
+    expect(activeSegmentIndexAt(SEGMENTS, 10_000)).toBe(-1);
   });
 
-  it('keeps the last segment after the end', () => {
-    expect(activeSegmentIndexAt(SEGMENTS, 99_000)).toBe(2);
+  it('returns -1 after the last segment ends', () => {
+    expect(activeSegmentIndexAt(SEGMENTS, 99_000)).toBe(-1);
+    expect(activeSegmentIndexAt(SEGMENTS, 15_000)).toBe(-1);
   });
 
   it('returns -1 for an empty transcript', () => {
@@ -94,5 +98,74 @@ describe('isAdJump', () => {
 
   it('ignores the first sample', () => {
     expect(isAdJump(null, { timeMs: 5_000, durationMs: 60_000 })).toBe(false);
+  });
+
+  it('ignores zero-duration samples (metadata not ready)', () => {
+    expect(
+      isAdJump({ timeMs: 5_000, durationMs: 60_000 }, { timeMs: 9_000, durationMs: 0 }),
+    ).toBe(false);
+    expect(
+      isAdJump({ timeMs: 0, durationMs: 0 }, { timeMs: 100, durationMs: 60_000 }),
+    ).toBe(false);
+  });
+});
+
+describe('videoWidthCss', () => {
+  it('caps the expanded video at 24dvh tall', () => {
+    expect(videoWidthCss(false)).toBe('min(100%, calc(24dvh * 16 / 9))');
+  });
+
+  it('shrinks the collapsed video to a small thumb', () => {
+    expect(videoWidthCss(true)).toBe('144px');
+  });
+});
+
+describe('shouldShowOverlay', () => {
+  const base = {
+    playerStatus: 'ready',
+    watching: true,
+    adSuspected: false,
+    hasActiveSegment: true,
+  };
+
+  it('shows only for the current sentence while watching', () => {
+    expect(shouldShowOverlay(base)).toBe(true);
+  });
+
+  it.each([
+    ['not ready', { playerStatus: 'loading' }],
+    ['not watching', { watching: false }],
+    ['ad suspected', { adSuspected: true }],
+    ['no active segment', { hasActiveSegment: false }],
+  ])('hides when %s', (_label, override) => {
+    expect(shouldShowOverlay({ ...base, ...override })).toBe(false);
+  });
+});
+
+describe('watchMainView', () => {
+  it('maps player error states through', () => {
+    for (const status of ['not-found', 'load-failed', 'mount-failed', 'loading'] as const) {
+      expect(watchMainView({ playerStatus: status, watching: true, segmentCount: 3 })).toBe(
+        status,
+      );
+    }
+  });
+
+  it('shows dictation placeholder outside watch mode', () => {
+    expect(
+      watchMainView({ playerStatus: 'ready', watching: false, segmentCount: 3 }),
+    ).toBe('dictation');
+  });
+
+  it('flags an empty transcript instead of loading forever', () => {
+    expect(
+      watchMainView({ playerStatus: 'ready', watching: true, segmentCount: 0 }),
+    ).toBe('empty-transcript');
+  });
+
+  it('shows the transcript when ready with segments', () => {
+    expect(
+      watchMainView({ playerStatus: 'ready', watching: true, segmentCount: 3 }),
+    ).toBe('transcript');
   });
 });

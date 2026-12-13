@@ -6,23 +6,25 @@
 import type { Segment } from '@riff/lib/messages';
 
 /**
- * Index of the segment active at `timeMs`: the last segment whose start is
- * at or before the clock (so gaps keep the previous sentence), or -1 before
- * the first segment / for an empty transcript.
+ * Index of the segment active at `timeMs`: the segment containing the clock
+ * (`startMs <= timeMs < endMs`), or -1 when no sentence is active — before
+ * the first segment, in a gap between sentences, after the last one, or for
+ * an empty transcript (spec §6.3: overlay/highlight only current sentence).
  */
 export function activeSegmentIndexAt(
   segments: readonly Segment[],
   timeMs: number,
 ): number {
-  let active = -1;
   for (let index = 0; index < segments.length; index += 1) {
-    if (segments[index].startMs <= timeMs) {
-      active = index;
-    } else {
-      break;
+    const segment = segments[index];
+    if (timeMs < segment.startMs) {
+      return -1;
+    }
+    if (timeMs < segment.endMs) {
+      return index;
     }
   }
-  return active;
+  return -1;
 }
 
 /** Tap-to-seek lands just inside the sentence (spec §6.3). */
@@ -57,11 +59,69 @@ export function isAdJump(
   previous: ClockSample | null,
   current: ClockSample,
 ): boolean {
-  if (previous === null) {
+  if (previous === null || current.durationMs <= 0) {
     return false;
   }
-  if (current.durationMs !== previous.durationMs) {
+  if (
+    previous.durationMs > 0 &&
+    current.durationMs !== previous.durationMs
+  ) {
     return true;
   }
   return Math.abs(current.timeMs - previous.timeMs) > 1_500;
+}
+
+export type WatchMainView =
+  | 'loading'
+  | 'not-found'
+  | 'load-failed'
+  | 'mount-failed'
+  | 'empty-transcript'
+  | 'dictation'
+  | 'transcript';
+
+/** Which main region the Player renders below the video (error branches). */
+export function watchMainView(input: {
+  playerStatus: 'loading' | 'ready' | 'not-found' | 'load-failed' | 'mount-failed';
+  watching: boolean;
+  segmentCount: number;
+}): WatchMainView {
+  switch (input.playerStatus) {
+    case 'not-found':
+      return 'not-found';
+    case 'load-failed':
+      return 'load-failed';
+    case 'mount-failed':
+      return 'mount-failed';
+    case 'loading':
+      return 'loading';
+    case 'ready':
+      if (!input.watching) return 'dictation';
+      return input.segmentCount === 0 ? 'empty-transcript' : 'transcript';
+  }
+}
+
+/**
+ * Video width by collapse state: expanded caps the height at 24dvh (sticky
+ * but transcript-friendly), collapsed shrinks to a small 16:9 thumb. The
+ * wrapper keeps `aspect-video`, so width alone drives the height — both
+ * dimensions shrink/grow together on toggle.
+ */
+export function videoWidthCss(collapsed: boolean): string {
+  return collapsed ? '144px' : 'min(100%, calc(24dvh * 16 / 9))';
+}
+
+/** EN overlay shows only the current sentence: ready, watching, no ad. */
+export function shouldShowOverlay(input: {
+  playerStatus: string;
+  watching: boolean;
+  adSuspected: boolean;
+  hasActiveSegment: boolean;
+}): boolean {
+  return (
+    input.playerStatus === 'ready' &&
+    input.watching &&
+    !input.adSuspected &&
+    input.hasActiveSegment
+  );
 }
