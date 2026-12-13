@@ -46,6 +46,9 @@ export const GEMINI_ERROR_KEY_INVALID =
   'Key Google Gemini không đúng hoặc không đủ quyền. Kiểm tra lại trong Cài đặt → Nói; bản ghi vẫn nằm trên máy.';
 export const GEMINI_ERROR_FAILED =
   'Không kết nối được nghe trực tiếp; bản ghi vẫn nằm trên máy.';
+/** Capture-stage failure (no AudioContext / worklet load), distinct from a socket failure. */
+export const GEMINI_ERROR_CAPTURE =
+  'Máy nghe trực tiếp chưa khởi động được trên thiết bị này; bản ghi vẫn nằm trên máy.';
 export const GEMINI_ERROR_UNSUPPORTED =
   'Máy nghe trực tiếp chưa sẵn sàng trên thiết bị này; bản ghi vẫn nằm trên máy.';
 
@@ -141,6 +144,26 @@ export async function geminiKeyConfigured(
   } catch {
     return false;
   }
+}
+
+/**
+ * Server frames may arrive as text, ArrayBuffer, or Blob (the default
+ * binaryType) depending on the socket — the extension's hook reads all
+ * three. Dropping Blob frames (an earlier mobile simplification) made
+ * `setupComplete` invisible on iOS: the session connected, sent setup,
+ * and then "timed out" waiting for a reply it had already received.
+ */
+export async function readServerText(data: unknown): Promise<string | null> {
+  if (typeof data === 'string') {
+    return data;
+  }
+  if (data instanceof ArrayBuffer) {
+    return new TextDecoder().decode(data);
+  }
+  if (typeof Blob !== 'undefined' && data instanceof Blob) {
+    return data.text();
+  }
+  return null;
 }
 
 export type GeminiLiveSessionStartOptions = {
@@ -331,16 +354,19 @@ export function createGeminiLiveSession(deps: {
     if (!Ctor) {
       throw new Error('no-audio-context');
     }
+    // iOS WKWebView ignores the requested 16 kHz (hardware rate wins), so
+    // accept the ACTUAL rate and let the worklet resample to 16 kHz —
+    // the strict rate check the extension uses would fail every session
+    // on iOS before audio ever flows.
     context = new Ctor({ sampleRate: 16_000 });
-    if (Math.round(context.sampleRate) !== 16_000) {
-      throw new Error('unexpected-sample-rate');
-    }
     await context.audioWorklet.addModule(WORKLET_FILE);
     if (closed) {
       throw new Error('cancelled');
     }
     source = context.createMediaStreamSource(stream);
-    node = new AudioWorkletNode(context, WORKLET_PROCESSOR);
+    node = new AudioWorkletNode(context, WORKLET_PROCESSOR, {
+      processorOptions: { inputSampleRate: context.sampleRate },
+    });
     gain = context.createGain();
     gain.gain.value = 0;
     node.port.onmessage = (messageEvent: MessageEvent) => {
@@ -378,8 +404,11 @@ export function createGeminiLiveSession(deps: {
       try {
         await startCapture(options.stream);
       } catch {
-        fail(GEMINI_ERROR_FAILED);
-        throw new Error(GEMINI_ERROR_FAILED);
+        if (closed) {
+          throw new Error('cancelled');
+        }
+        fail(GEMINI_ERROR_CAPTURE);
+        throw new Error(GEMINI_ERROR_CAPTURE);
       }
       const response = await tokenPromise.then(
         (value) => value,
@@ -415,28 +444,29 @@ export function createGeminiLiveSession(deps: {
         }
       };
       ws.onmessage = (messageEvent: MessageEvent) => {
-        const data: unknown = messageEvent.data;
-        const text =
-          typeof data === 'string'
-            ? data
-            : data instanceof ArrayBuffer
-              ? new TextDecoder().decode(data)
-              : null;
-        if (text === null) return;
-        let parsed: unknown;
-        try {
-          parsed = JSON.parse(text) as unknown;
-        } catch {
-          return;
-        }
-        handleServerEvent(parseLiveServerMessage(parsed));
+        void (async () => {
+          const text = await readServerText(messageEvent.data);
+          if (text === null || closed) return;
+          let parsed: unknown;
+          try {
+            parsed = JSON.parse(text) as unknown;
+          } catch {
+            return;
+          }
+          handleServerEvent(parseLiveServerMessage(parsed));
+        })();
       };
       ws.onerror = () => {
+        // Stage diagnostics only (no token/key material): which layer
+        // closed the socket is the difference between a device bug and a
+        // server/network rejection when a failure is reported.
+        console.warn('[riff-live] socket error');
         if (!closed) {
           fail(GEMINI_ERROR_FAILED);
         }
       };
-      ws.onclose = () => {
+      ws.onclose = (closeEvent: CloseEvent) => {
+        console.warn('[riff-live] socket closed', closeEvent.code);
         if (closed) return;
         if (finishing && setupComplete) {
           closed = true;

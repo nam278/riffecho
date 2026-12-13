@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   geminiKeyConfigured,
   mintGeminiLiveToken,
+  readServerText,
   type GeminiTokenStorage,
 } from '@/platform/gemini-live';
 
@@ -136,5 +137,33 @@ describe('geminiKeyConfigured', () => {
       }),
     } as unknown as GeminiTokenStorage;
     await expect(geminiKeyConfigured(broken)).resolves.toBe(false);
+  });
+});
+
+describe('readServerText', () => {
+  it('passes text frames through', async () => {
+    await expect(readServerText('{"setupComplete":true}')).resolves.toBe(
+      '{"setupComplete":true}',
+    );
+  });
+
+  it('decodes ArrayBuffer frames', async () => {
+    const buffer = new TextEncoder().encode('{"setupComplete":true}').buffer;
+    await expect(readServerText(buffer)).resolves.toBe(
+      '{"setupComplete":true}',
+    );
+  });
+
+  it('reads Blob frames (the default binaryType delivery)', async () => {
+    const blob = new Blob(['{"setupComplete":true}'], { type: 'text/plain' });
+    await expect(readServerText(blob)).resolves.toBe(
+      '{"setupComplete":true}',
+    );
+  });
+
+  it('returns null for anything else', async () => {
+    await expect(readServerText(42)).resolves.toBeNull();
+    await expect(readServerText(null)).resolves.toBeNull();
+    await expect(readServerText({})).resolves.toBeNull();
   });
 });
