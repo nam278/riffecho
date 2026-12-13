@@ -329,7 +329,13 @@ export function ArticleScreen({
           await showResult(outcome.status, outcome.reason);
         }
       } finally {
-        translatingIndexesRef.current.delete(action.index);
+        // Epoch-guard (#227 drive-by): a stale translate settling
+        // after navigation must not clear the NEW page's in-flight
+        // guard for the same index (pageLoaded/urlChanged already
+        // cleared the set at the epoch bump).
+        if (epoch === sheetEpochRef.current) {
+          translatingIndexesRef.current.delete(action.index);
+        }
       }
     },
     [articleTranslateSessionId, paragraphCache, storage],

@@ -720,4 +720,75 @@ describe('ArticleScreen original-page-only surface (#220)', () => {
     expect(injectIndex).toBeGreaterThan(handlerStart);
     expect(clearIndex).toBeLessThan(injectIndex);
   });
+
+  it('does not let a stale translate finally clear the new page in-flight guard (#227 drive-by)', async () => {
+    await renderArticle(
+      ARTICLE_URL,
+      fakeStorage({
+        settings: { translationEnabled: true, translationSource: 'ai' },
+        aiKey: 'test-key',
+      }),
+    );
+    await firePageLoaded(ARTICLE_URL);
+    await fireParagraphs([{ index: 0, text: 'Climate talks resume today.' }]);
+
+    const pending: Array<{ resolve: (response: Response) => void }> = [];
+    mocks.nativeFetch.mockImplementation(
+      () =>
+        new Promise<Response>((resolve) => {
+          pending.push({ resolve });
+        }),
+    );
+    const aiResponse = () =>
+      new Response(
+        JSON.stringify({
+          choices: [{ message: { content: 'Bản dịch đoạn một.' } }],
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    const tap = () =>
+      fireParagraphAction({
+        action: 'translate',
+        index: 0,
+        text: 'Climate talks resume today.',
+      });
+    async function waitForPending(count: number): Promise<void> {
+      for (let i = 0; i < 200 && pending.length < count; i += 1) {
+        await act(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 5));
+        });
+      }
+      expect(pending.length).toBeGreaterThanOrEqual(count);
+    }
+
+    mocks.evaluate.mockClear();
+    await tap();
+    await waitForPending(1);
+    expect(mocks.nativeFetch).toHaveBeenCalledTimes(1);
+
+    // Navigation bumps the epoch and clears the guard; the new
+    // page starts its own translate for the same index.
+    await fireUrlChanged('https://example.com/next');
+    await tap();
+    await waitForPending(2);
+    expect(mocks.nativeFetch).toHaveBeenCalledTimes(2);
+
+    // The stale translate settles now and is epoch-dropped. Its
+    // finally must NOT delete the new page's in-flight guard.
+    await act(async () => {
+      pending[0]?.resolve(aiResponse());
+    });
+    await settle();
+
+    // A third tap while fetch #2 is still in flight stays blocked.
+    await tap();
+    await settle();
+    expect(mocks.nativeFetch).toHaveBeenCalledTimes(2);
+
+    await act(async () => {
+      pending[1]?.resolve(aiResponse());
+    });
+    expect(await waitForEvaluateContaining('Bản dịch đoạn một.')).toBe(true);
+    expect(mocks.nativeFetch).toHaveBeenCalledTimes(2);
+  });
 });
