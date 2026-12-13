@@ -25,6 +25,42 @@ type PlayerProps = {
   onModeChange: (mode: PracticeMode) => void;
 };
 
+function ChevronUpIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      fill="none"
+      height="20"
+      stroke="currentColor"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      strokeWidth="2.5"
+      viewBox="0 0 24 24"
+      width="20"
+    >
+      <path d="m4 14 8-8 8 8" />
+    </svg>
+  );
+}
+
+function ChevronDownIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      fill="none"
+      height="20"
+      stroke="currentColor"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      strokeWidth="2.5"
+      viewBox="0 0 24 24"
+      width="20"
+    >
+      <path d="m4 10 8 8 8-8" />
+    </svg>
+  );
+}
+
 function formatClock(ms: number): string {
   const totalSeconds = Math.floor(ms / 1000);
   const minutes = Math.floor(totalSeconds / 60);
@@ -120,11 +156,11 @@ export function PlayerScreen({
         <button
           aria-label={videoCollapsed ? 'Mở rộng video' : 'Thu gọn video'}
           aria-pressed={videoCollapsed}
-          className="min-h-[44px] shrink-0 rounded-lg border-2 border-stone-800 bg-white px-3 text-sm font-black"
+          className="flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-lg border-2 border-stone-800 bg-white"
           onClick={() => setVideoCollapsed((collapsed) => !collapsed)}
           type="button"
         >
-          {videoCollapsed ? 'Mở rộng' : 'Thu gọn'}
+          {videoCollapsed ? <ChevronDownIcon /> : <ChevronUpIcon />}
         </button>
       </header>
 
