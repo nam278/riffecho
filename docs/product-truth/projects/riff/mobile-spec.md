@@ -1065,6 +1065,8 @@ Exit:
 - Không có `chrome.*` trong bundle mobile.
 - Không crash khi xoay/background/mất mạng.
 
+**Kết quả P1 (2026-12-13, iPhone 18 Pro simulator):** đủ 6 ticket (#162 origin loopback, #163 shell/Home/resume, #164 Xem, #165 Nghe chép, #166 Settings/5 skin, #167 resilience). Paste URL → Xem (highlight/auto-scroll/overlay EN/tap-seek) và Nghe chép (nút nghe tay lần đầu, diff, summary, lưu session) chạy; kill/mở lại resume đúng câu + mode từ storage. Theme/layout/copy/icon mirror extension (xem nguyên tắc parity §4.11). Mất mạng (tắt Wi-Fi máy chủ): player lỗi inline + **Thử lại**, không treo; mount có timeout 15s. Background: `@capacitor/app` `appStateChange` pause video + dừng vòng nghe chép + flush session trước khi WebView bị treo, foreground không tự phát lại (unit test + code; xác nhận trực quan bằng mắt trên simulator còn là manual QA — công cụ automation của môi trường không gửi được phím Home). Xoay máy: layout co theo chiều ngang, chưa xác nhận trực quan (manual QA). Chưa đạt các mục P2+ (Luyện/ghi âm, dịch, tra từ, game HUD) như kế hoạch phase.
+
 ### P2 — Luyện (1,5–2 tuần)
 
 - Recorder + waveform + playback.
