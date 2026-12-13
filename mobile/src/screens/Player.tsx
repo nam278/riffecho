@@ -75,6 +75,11 @@ import {
 import { dictationGameHudView } from '@/state/game-hud-view';
 import { appendSegmentAttempt } from '@/state/progress-attempts';
 import {
+  CANCEL_SETTLE_MS,
+  isCancelledTap,
+  TAP_MAX_MOVE_PX,
+} from '@/state/tap-gesture';
+import {
   useDictationSession,
   type DictationCheckedEvent,
 } from '@/state/use-dictation';
@@ -395,37 +400,48 @@ export function PlayerScreen({
   useEffect(() => {
     if (readyPlayer === null || lookupOpen || !lookupEnabled) return;
     const pauseOnLookup = readyPlayer.pauseVideoOnLookup;
-    // Real finger taps drift: 12px cancelled most first taps (the
-    // "press the same word several times" bug), while scroll drags in
-    // the transcript list move far more than 24px and still fire
-    // pointercancel when the browser takes the gesture over.
-    const TAP_MAX_MOVE_PX = 24;
-    // Android Chrome hands the gesture to the scroller past its ~8px
-    // touch slop and then sends pointercancel instead of pointerup, so
-    // a normal thumb tap that drifts a few px was dropped outright
-    // (owner: "click mấy phát mới ăn", Android 2026-12-13). A cancel
-    // this close to the touch point — and too short to be a long-press
-    // selection — still counts as a tap.
-    const CANCEL_TAP_MAX_MOVE_PX = 12;
-    const CANCEL_TAP_MAX_MS = 500;
     // The word is resolved on pointerdown, against the layout the
     // learner aimed at. Resolving on pointerup measured the lift point
     // (up to TAP_MAX_MOVE_PX away, i.e. the neighbouring word) after
     // the smooth auto-scroll could already have moved the sentence —
-    // the "lệch từ" report. Touchmove also updates the last position:
-    // the browser keeps sending it while it scrolls, so a real scroll
-    // is never mistaken for a tap on cancel.
+    // the "lệch từ" report.
     type TapGesture = {
       x: number;
       y: number;
       at: number;
+      pointerId: number;
       el: Element;
       word: string;
       lastX: number;
       lastY: number;
+      /** Scroll offset of the list around the text at touch down. */
+      scrollTop: number;
     };
     let gesture: TapGesture | null = null;
     let downCancelled = false;
+    let cancelTimer: number | null = null;
+    const clearCancelTimer = (): void => {
+      if (cancelTimer === null) return;
+      window.clearTimeout(cancelTimer);
+      cancelTimer = null;
+    };
+    // The transcript (Xem) and the practice list scroll inside the
+    // page; a pan moves whichever scroller owns the tapped text, so
+    // the offset is read from the nearest scrolling ancestor.
+    const scrollTopOf = (el: Element): number => {
+      let node: Element | null = el.parentElement;
+      while (node !== null) {
+        const overflowY = window.getComputedStyle(node).overflowY;
+        if (
+          (overflowY === 'auto' || overflowY === 'scroll') &&
+          node.scrollHeight > node.clientHeight
+        ) {
+          return node.scrollTop;
+        }
+        node = node.parentElement;
+      }
+      return document.scrollingElement?.scrollTop ?? 0;
+    };
     const lookupTextElement = (target: EventTarget | null): Element | null =>
       target instanceof Element &&
       target.closest('button, a, input, textarea, select') === null
@@ -437,6 +453,7 @@ export function PlayerScreen({
     const isPrimaryPress = (event: PointerEvent): boolean =>
       event.pointerType !== 'mouse' || (event.isPrimary && event.button === 0);
     const onPointerDown = (event: PointerEvent) => {
+      clearCancelTimer();
       downCancelled = false;
       gesture = null;
       if (!isPrimaryPress(event)) {
@@ -449,10 +466,12 @@ export function PlayerScreen({
         x: event.clientX,
         y: event.clientY,
         at: Date.now(),
+        pointerId: event.pointerId,
         el,
         word: wordAtPoint(event.clientX, event.clientY, el),
         lastX: event.clientX,
         lastY: event.clientY,
+        scrollTop: scrollTopOf(el),
       };
     };
     const trackMove = (clientX: number, clientY: number) => {
@@ -563,22 +582,33 @@ export function PlayerScreen({
           : start.word;
       openLookup(word);
     };
-    // Android turns a slightly drifting tap into a scroll and cancels
-    // the gesture without a pointerup: keep it when it barely moved
-    // and was too short for a long-press selection.
-    const onCancel = () => {
+    // Android cancels the pointer the moment a pan starts — usually
+    // before any move event, and at the same ~8px slop a drifting tap
+    // crosses — so the decision waits one beat and then requires that
+    // the list did not actually scroll (isCancelledTap). A real scroll
+    // moved it and opens nothing.
+    const onCancel = (event: PointerEvent) => {
       const start = gesture;
       gesture = null;
       downCancelled = false;
       if (start === null || start.word === '') return;
-      if (
-        Math.hypot(start.lastX - start.x, start.lastY - start.y) >
-        CANCEL_TAP_MAX_MOVE_PX
-      ) {
-        return;
-      }
-      if (Date.now() - start.at > CANCEL_TAP_MAX_MS) return;
-      openLookup(start.word);
+      if (event.pointerId !== start.pointerId) return;
+      if (!isPrimaryPress(event)) return;
+      clearCancelTimer();
+      cancelTimer = window.setTimeout(() => {
+        cancelTimer = null;
+        if (
+          !isCancelledTap({
+            word: start.word,
+            movePx: Math.hypot(start.lastX - start.x, start.lastY - start.y),
+            elapsedMs: Date.now() - start.at,
+            scrollDeltaPx: scrollTopOf(start.el) - start.scrollTop,
+          })
+        ) {
+          return;
+        }
+        openLookup(start.word);
+      }, CANCEL_SETTLE_MS);
     };
     document.addEventListener('pointerdown', onPointerDown);
     document.addEventListener('pointermove', onPointerMove);
@@ -586,6 +616,7 @@ export function PlayerScreen({
     document.addEventListener('touchmove', onTouchMove, { passive: true });
     document.addEventListener('pointerup', onPointerUp);
     return () => {
+      clearCancelTimer();
       document.removeEventListener('pointerdown', onPointerDown);
       document.removeEventListener('pointermove', onPointerMove);
       document.removeEventListener('pointercancel', onCancel);
