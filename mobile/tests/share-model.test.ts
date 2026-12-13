@@ -129,6 +129,14 @@ describe('dictationGameShareNgoCard', () => {
     expect(
       dictationGameShareNgoCard({ ...base, opened: true, text: 'x', tribulation: 82 }),
     ).toBeNull();
+    expect(
+      dictationGameShareNgoCard({
+        ...base,
+        chapterName: '',
+        opened: true,
+        text: 'x',
+      }),
+    ).toBeNull();
   });
 });
 

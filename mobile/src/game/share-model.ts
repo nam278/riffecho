@@ -142,6 +142,7 @@ export function dictationGameShareNgoCard(
 ): DictationGameShareCardModel | null {
   if (
     !source.opened ||
+    source.chapterName.trim().length === 0 ||
     source.text === null ||
     source.text.trim().length === 0 ||
     !Number.isInteger(source.tribulation) ||

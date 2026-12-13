@@ -163,7 +163,7 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
               return (
                 <button
                   aria-current={active ? 'page' : undefined}
-                  className={`flex min-h-[52px] flex-1 flex-col items-center justify-center gap-0.5 rounded-full px-2 py-1.5 ${
+                  className={`flex min-h-11 flex-1 flex-col items-center justify-center gap-0.5 rounded-full px-2 py-1 ${
                     active
                       ? 'bg-secondary text-secondary-foreground'
                       : 'text-muted-foreground'

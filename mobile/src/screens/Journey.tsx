@@ -31,8 +31,8 @@ import {
   dictationGameSharePageCard,
   type DictationGameShareCardModel,
 } from '@/game/share-model';
-import { shareDictationGameCard } from '@/platform/share';
 import { ResetJourney } from '@/screens/ResetJourney';
+import { useShareCard } from '@/state/use-share-card';
 import {
   DICTATION_GAME_COMPANION_FROM_START_LABEL,
   DICTATION_GAME_JOURNEY_COMPANIONS_LABEL,
@@ -52,6 +52,7 @@ import {
   dictationGameJourneyNgoStatLabel,
   dictationGameJourneyRecentNgos,
   dictationGameJourneyView,
+  dictationGameVolumeLabel,
   dictationGamePrestigeEyebrow,
   dictationGamePrestigeNextLine,
   dictationGamePrestigeStartedLine,
@@ -126,10 +127,10 @@ export function JourneyScreen({
   const [selected, setSelected] =
     useState<DictationGameJourneyChapterView | null>(null);
   const [prestigeStarted, setPrestigeStarted] = useState<string | null>(null);
-  // Share card sheet (#180): busy/status mirror the extension toast copy.
+  // Share card sheet (#180): shared busy/status controller, extension
+  // toast copy rendered inline (mobile has no toast surface).
+  const share = useShareCard();
   const [shareOpen, setShareOpen] = useState(false);
-  const [shareBusy, setShareBusy] = useState(false);
-  const [shareStatus, setShareStatus] = useState<string | null>(null);
   const shareCloseRef = useRef<HTMLButtonElement>(null);
   const shareTriggerRef = useRef<HTMLButtonElement | null>(null);
 
@@ -262,8 +263,10 @@ export function JourneyScreen({
       id: 'ngo',
       label: 'Ngộ mới nhất',
       hint:
-        shareNgoCard !== null
-          ? `Ngộ #${latestNgo?.tribulation ?? ''}`
+        shareNgoCard !== null && latestNgo !== null
+          ? latestNgo.volumeNumber === view.volumeNumber
+            ? `Ngộ #${latestNgo.tribulation}`
+            : `${dictationGameVolumeLabel(latestNgo.volumeNumber)} · Ngộ #${latestNgo.tribulation}`
           : 'Chưa có dòng ngộ nào',
       card: shareNgoCard,
     },
@@ -279,16 +282,11 @@ export function JourneyScreen({
   ];
 
   const runShare = async (card: DictationGameShareCardModel | null) => {
-    if (card === null || shareBusy) return;
-    setShareBusy(true);
-    const outcome = await shareDictationGameCard(card);
-    setShareBusy(false);
-    if (outcome === 'shared') {
-      setShareOpen(false);
-      setShareStatus(DICTATION_GAME_SHARE_SUCCESS);
-    } else if (outcome === 'failed') {
-      setShareStatus(DICTATION_GAME_SHARE_ERROR);
-    } else if (outcome === 'cancelled') {
+    if (card === null || share.busy) return;
+    const outcome = await share.exportCard(card);
+    // Shared or cancelled: close silently; failure keeps the sheet open
+    // with the error line (hook status) so the learner can retry.
+    if (outcome === 'shared' || outcome === 'cancelled') {
       setShareOpen(false);
     }
   };
@@ -572,7 +570,7 @@ export function JourneyScreen({
               className="min-h-11 flex-1 px-3"
               onClick={(event) => {
                 shareTriggerRef.current = event.currentTarget;
-                setShareStatus(null);
+                share.clearStatus();
                 setShareOpen(true);
               }}
               type="button"
@@ -583,16 +581,18 @@ export function JourneyScreen({
             </Button>
           </div>
 
-          {shareStatus !== null ? (
+          {share.status !== null ? (
             <p
               className={`text-center text-xs leading-snug font-black ${
-                shareStatus === DICTATION_GAME_SHARE_SUCCESS
+                share.status === 'success'
                   ? 'text-primary'
                   : 'text-destructive'
               }`}
               role="status"
             >
-              {shareStatus}
+              {share.status === 'success'
+                ? DICTATION_GAME_SHARE_SUCCESS
+                : DICTATION_GAME_SHARE_ERROR}
             </p>
           ) : null}
 
@@ -805,11 +805,11 @@ export function JourneyScreen({
               {shareOptions.map((option) => (
                 <button
                   className={`flex min-h-11 w-full flex-col rounded-md border-2 px-3 py-2 text-left ${
-                    option.card !== null && !shareBusy
+                    option.card !== null && !share.busy
                       ? 'border-foreground bg-card shadow-[2px_2px_0_var(--foreground)]'
                       : 'border-dashed border-foreground/30 bg-card/60 text-muted-foreground'
                   }`}
-                  disabled={option.card === null || shareBusy}
+                  disabled={option.card === null || share.busy}
                   key={option.id}
                   onClick={() => void runShare(option.card)}
                   type="button"
@@ -823,16 +823,15 @@ export function JourneyScreen({
                 </button>
               ))}
             </div>
-            {shareStatus !== null &&
-            shareStatus === DICTATION_GAME_SHARE_ERROR ? (
+            {share.status === 'error' ? (
               <p
                 className="mt-2 text-center text-xs leading-snug font-black text-destructive"
                 role="status"
               >
-                {shareStatus}
+                {DICTATION_GAME_SHARE_ERROR}
               </p>
             ) : null}
-            {shareBusy ? (
+            {share.busy ? (
               <p
                 className="mt-2 text-center text-xs leading-snug font-bold text-muted-foreground"
                 role="status"

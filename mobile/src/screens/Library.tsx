@@ -39,7 +39,7 @@ import {
   dictationGameSharePageCard,
   type DictationGameShareCardModel,
 } from '@/game/share-model';
-import { shareDictationGameCard } from '@/platform/share';
+import { useShareCard } from '@/state/use-share-card';
 import {
   DICTATION_GAME_LIBRARY_BACK_TO_PRACTICE,
   DICTATION_GAME_LIBRARY_CLOSE_LABEL,
@@ -116,21 +116,13 @@ export function LibraryScreen({
   );
   const readerCloseRef = useRef<HTMLButtonElement>(null);
   const readerTriggerRef = useRef<HTMLButtonElement | null>(null);
-  // Share-card export (#180): one busy/status pair for reader + ngộ lines,
-  // mirroring the extension's useDictationGameShare toast copy.
-  const [shareBusy, setShareBusy] = useState(false);
-  const [shareStatus, setShareStatus] = useState<'success' | 'error' | null>(
-    null,
-  );
-  const exportCard = async (card: DictationGameShareCardModel | null) => {
-    if (card === null || shareBusy) return;
-    setShareBusy(true);
-    setShareStatus(null);
-    const outcome = await shareDictationGameCard(card);
-    setShareBusy(false);
-    if (outcome === 'shared') setShareStatus('success');
-    else if (outcome === 'failed') setShareStatus('error');
-  };
+  // Share-card export (#180): the shared controller (extension's
+  // useDictationGameShare parity) for reader + ngộ lines.
+  const {
+    busy: shareBusy,
+    status: shareStatus,
+    exportCard,
+  } = useShareCard();
 
   useEffect(() => {
     let cancelled = false;
@@ -322,6 +314,7 @@ export function LibraryScreen({
               <LibraryNgosTab
                 onShare={(card) => void exportCard(card)}
                 shareBusy={shareBusy}
+                shareStatus={shareStatus}
                 view={view}
               />
             )}
@@ -633,13 +626,27 @@ function LibraryNgosTab({
   view,
   onShare,
   shareBusy,
+  shareStatus,
 }: {
   view: ReturnType<typeof dictationGameLibraryVolumeSelection>;
   onShare: (card: DictationGameShareCardModel | null) => void;
   shareBusy: boolean;
+  shareStatus: 'success' | 'error' | null;
 }) {
   return (
     <div className="flex flex-col gap-2">
+      {shareStatus !== null ? (
+        <p
+          className={`text-center text-xs leading-snug font-black ${
+            shareStatus === 'success' ? 'text-primary' : 'text-destructive'
+          }`}
+          role="status"
+        >
+          {shareStatus === 'success'
+            ? DICTATION_GAME_SHARE_SUCCESS
+            : DICTATION_GAME_SHARE_ERROR}
+        </p>
+      ) : null}
       {view.ngoProgress !== null ? (
         <div className="flex items-center justify-between gap-2">
           <p className="text-[11px] font-black tracking-[0.08em] text-muted-foreground uppercase">

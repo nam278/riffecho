@@ -36,6 +36,11 @@ export async function shareDictationGameCard(
   }
   shareInFlight = true;
   let blob: Blob | null = null;
+  // Once the native sheet has been requested, a non-cancel rejection must
+  // NOT fall through to Web Share — that would stack a second sheet over
+  // the failed one (#180 review). The fallback only covers failures
+  // before the sheet (render/write/plugin unavailable).
+  let sheetRequested = false;
   try {
     blob = await renderDictationGameSharePng(model);
     const base64 = bytesToBase64(new Uint8Array(await blob.arrayBuffer()));
@@ -44,6 +49,7 @@ export async function shareDictationGameCard(
       data: base64,
       directory: Directory.Cache,
     });
+    sheetRequested = true;
     await Share.share({
       title: model.title,
       files: [written.uri],
@@ -53,6 +59,9 @@ export async function shareDictationGameCard(
   } catch (error) {
     if (isCancelError(error)) {
       return 'cancelled';
+    }
+    if (sheetRequested) {
+      return 'failed';
     }
     // Web Share fallback (dev/desktop Chromium): same blob, no plugin.
     try {
