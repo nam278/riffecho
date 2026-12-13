@@ -18,6 +18,12 @@ Everything needed to submit **RiffEcho 1.35.0** to the Chrome Web Store.
 | `assets/promo-440x280.png` | 440×280 small promo tile |
 | `assets/icon-128.png` | Store icon copy (source: `public/icon/128.png`) |
 | `assets/source/` | HTML template, Playwright renderer, raw captures and fonts to rebuild the graphics |
+| `mobile/home.png` | Mobile (iOS/Android shared, 1206×2622) — Home: paste link, quick lookup/`/btw`, continue card |
+| `mobile/xem.png` | Mobile — **Xem**: video, bilingual transcript, playing sentence highlighted |
+| `mobile/luyen.png` | Mobile — **Luyện**: one-sentence card, Nghe mẫu / Ghi âm |
+| `mobile/nghe-chep.png` | Mobile — **Nghe chép**: word-level diff result |
+| `mobile/hanh-trinh.png` | Mobile — **Hành trình**: Tây Du Ký journey, chapters and companions |
+| `mobile/README.md` | Mobile screenshot provenance (one app for iOS + Android, no per-platform variants) |
 
 ## Notes
 
