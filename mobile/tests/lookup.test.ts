@@ -7,7 +7,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { LookupError, clearLookupCache } from '@riff/lib/lookup';
+import { clearLookupCache, lookupDictionary } from '@riff/lib/lookup';
 
 const mocks = vi.hoisted(() => ({ nativeFetch: vi.fn() }));
 
@@ -16,10 +16,7 @@ vi.mock('@/platform/native-http', () => ({
 }));
 
 import {
-  clearMobileDictionaryCache,
   createMobileLookup,
-  fetchMobileDictionary,
-  parseMobileDictionary,
   resolveMobileLookupGlossPlan,
   type LookupSettingsSnapshot,
 } from '@/state/lookup';
@@ -84,7 +81,6 @@ function storageWithKey(key: string | null) {
 beforeEach(() => {
   vi.clearAllMocks();
   clearLookupCache();
-  clearMobileDictionaryCache();
   resetAiCatalogCache();
   mocks.nativeFetch.mockImplementation(async (url: string) => {
     if (url.includes('api.dictionaryapi.dev')) {
@@ -144,12 +140,12 @@ describe('resolveMobileLookupGlossPlan', () => {
   });
 });
 
-describe('parseMobileDictionary', () => {
-  it('caps at 3 meanings × 2 definitions (6) with phonetic fallback', () => {
-    const parsed = parseMobileDictionary(dictionaryPayload);
-    expect(parsed.phonetic).toBe('/həˈləʊ/');
-    expect(parsed.definitions).toHaveLength(6);
-    expect(parsed.definitions.map((d) => d.partOfSpeech)).toEqual([
+describe('lookupDictionary via injected fetch (shared lib, no fork)', () => {
+  it('caps at 3 meanings × 2 definitions (6) with phonetic fallback', async () => {
+    const dictionary = await lookupDictionary('hello', mocks.nativeFetch);
+    expect(dictionary.phonetic).toBe('/həˈləʊ/');
+    expect(dictionary.definitions).toHaveLength(6);
+    expect(dictionary.definitions.map((d) => d.partOfSpeech)).toEqual([
       'noun',
       'noun',
       'verb',
@@ -157,13 +153,14 @@ describe('parseMobileDictionary', () => {
       'interjection',
       'interjection',
     ]);
-    expect(parsed.definitions[0]?.example).toBe('ex n1');
+    expect(dictionary.definitions[0]?.example).toBe('ex n1');
   });
-});
 
-describe('fetchMobileDictionary', () => {
   it('never calls the dictionary for multi-word text', async () => {
-    const dictionary = await fetchMobileDictionary('give it a try');
+    const dictionary = await lookupDictionary(
+      'give it a try',
+      mocks.nativeFetch,
+    );
     expect(dictionary.definitions).toEqual([]);
     expect(mocks.nativeFetch).not.toHaveBeenCalled();
   });
@@ -172,24 +169,23 @@ describe('fetchMobileDictionary', () => {
     mocks.nativeFetch.mockImplementation(async () =>
       jsonResponse(404, { title: 'No Definitions Found' }),
     );
-    const first = await fetchMobileDictionary('zzqq');
-    const second = await fetchMobileDictionary('zzqq');
+    const first = await lookupDictionary('zzqq', mocks.nativeFetch);
+    const second = await lookupDictionary('zzqq', mocks.nativeFetch);
     expect(first.definitions).toEqual([]);
     expect(second.definitions).toEqual([]);
     expect(mocks.nativeFetch).toHaveBeenCalledTimes(1);
   });
 
-  it('throws rate-limit on 429 and too-long beyond 500 chars', async () => {
+  it('throws rate-limit on 429 and too-long beyond 500 chars (no fetch)', async () => {
     mocks.nativeFetch.mockImplementation(async () => jsonResponse(429, {}));
-    await expect(fetchMobileDictionary('hello')).rejects.toMatchObject({
-      code: 'rate-limit',
-    });
     await expect(
-      fetchMobileDictionary('x'.repeat(501)),
-    ).rejects.toBeInstanceOf(LookupError);
-    await expect(fetchMobileDictionary('x'.repeat(501))).rejects.toMatchObject(
-      { code: 'too-long' },
-    );
+      lookupDictionary('hello', mocks.nativeFetch),
+    ).rejects.toMatchObject({ code: 'rate-limit' });
+    const callsBefore = mocks.nativeFetch.mock.calls.length;
+    await expect(
+      lookupDictionary('x'.repeat(501), mocks.nativeFetch),
+    ).rejects.toMatchObject({ code: 'too-long' });
+    expect(mocks.nativeFetch.mock.calls.length).toBe(callsBefore);
   });
 });
 

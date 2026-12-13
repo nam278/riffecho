@@ -204,4 +204,17 @@ describe('playLookupPronunciation', () => {
     expect(deps.playGemini).not.toHaveBeenCalled();
     expect(deps.speakOnDevice).not.toHaveBeenCalled();
   });
+
+  it('a press superseded during decode stops the started source', async () => {
+    const stop = vi.fn();
+    const deps = speakDeps({
+      // Fresh after the request, stale once playback has started.
+      isStale: vi.fn().mockReturnValueOnce(false).mockReturnValue(true),
+      playGemini: vi.fn(async () => ({ stop })),
+    });
+    const outcome = await playLookupPronunciation('hello', deps);
+    expect(outcome.via).toBe('failed');
+    expect(stop).toHaveBeenCalledTimes(1);
+    expect(deps.speakOnDevice).not.toHaveBeenCalled();
+  });
 });

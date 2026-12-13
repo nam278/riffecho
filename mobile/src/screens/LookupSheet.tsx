@@ -103,6 +103,9 @@ export function LookupSheet({
   const runLookup = (rawText: string) => {
     const text = normalizeLookupText(rawText);
     const generation = ++generationRef.current;
+    // A new query supersedes any in-flight speaker press too: its
+    // audio must not start over the new lookup (review #183).
+    speakGenerationRef.current += 1;
     stopSpeech();
     setSpeakLoading(false);
     setSpeakHint(null);
@@ -364,7 +367,7 @@ function LookupResultBody({ result }: { result: LookupResult }) {
         </ul>
       ) : null}
 
-      {!result.translation && single ? (
+      {!result.translation && result.definitions.length === 0 && single ? (
         <p className="text-[11px] leading-snug font-bold text-muted-foreground">
           Không tìm thấy trong từ điển. {lookupGlossHintCopy(result.glossHint)}
         </p>

@@ -227,31 +227,37 @@ export function PlayerScreen({
   const lookupTriggerRef = useRef<HTMLButtonElement | null>(null);
   const lastSelectionRef = useRef('');
   const lookupSessionId = useMemo(() => createAiSessionId(), []);
-  const lookupSettings = useMemo<LookupSettingsSnapshot>(
-    () =>
-      readyPlayer !== null
-        ? {
-            translationEnabled: readyPlayer.translationEnabled,
-            translationSource: readyPlayer.translationSource,
-            preferAiOverOnDevice: readyPlayer.preferAiOverOnDevice,
-            aiProvider: readyPlayer.aiProvider,
-            aiModel: readyPlayer.aiModel,
-            aiEffort: readyPlayer.aiEffort,
-            aiManualBaseUrl: readyPlayer.aiManualBaseUrl,
-          }
-        : {
-            translationEnabled: false,
-            translationSource: 'auto',
-            preferAiOverOnDevice: false,
-            aiProvider: 'gemini',
-            aiModel: '',
-            aiEffort: '',
-            aiManualBaseUrl: '',
-          },
-    // readyPlayer fields ride on the mounted player state object.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [player.status],
-  );
+  const lookupSettings = useMemo<LookupSettingsSnapshot>(() => {
+    const ready = readyPlayer;
+    return ready !== null
+      ? {
+          translationEnabled: ready.translationEnabled,
+          translationSource: ready.translationSource,
+          preferAiOverOnDevice: ready.preferAiOverOnDevice,
+          aiProvider: ready.aiProvider,
+          aiModel: ready.aiModel,
+          aiEffort: ready.aiEffort,
+          aiManualBaseUrl: ready.aiManualBaseUrl,
+        }
+      : {
+          translationEnabled: false,
+          translationSource: 'auto',
+          preferAiOverOnDevice: false,
+          aiProvider: 'gemini',
+          aiModel: '',
+          aiEffort: '',
+          aiManualBaseUrl: '',
+        };
+    // Keyed on the primitive snapshot fields, not the state object.
+  }, [
+    readyPlayer?.aiEffort,
+    readyPlayer?.aiManualBaseUrl,
+    readyPlayer?.aiModel,
+    readyPlayer?.aiProvider,
+    readyPlayer?.preferAiOverOnDevice,
+    readyPlayer?.translationEnabled,
+    readyPlayer?.translationSource,
+  ]);
   const lookupFn = useCallback(
     (text: string) =>
       createMobileLookup({
@@ -1107,7 +1113,13 @@ export function PlayerScreen({
         <LookupSheet
           initialText={lookupInitialText}
           lookup={lookupFn}
-          onClose={() => setLookupOpen(false)}
+          onClose={() => {
+            // Clearing the selection + dedup ref lets the same word
+            // reopen the sheet on a later long-press (#183 review).
+            window.getSelection()?.removeAllRanges();
+            lastSelectionRef.current = '';
+            setLookupOpen(false);
+          }}
           storage={storage}
           triggerRef={lookupTriggerRef}
           ttsSettings={{

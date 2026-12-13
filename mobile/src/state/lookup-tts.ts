@@ -141,6 +141,9 @@ export async function playLookupPronunciation(
       try {
         const source = await deps.playGemini(context, response.audioBase64);
         if (deps.isStale()) {
+          // Superseded while decoding: the started source must not
+          // keep sounding (extension SpeakButton parity).
+          stopPlaybackSource(source);
           return { via: 'failed', hint: null };
         }
         deps.onGeminiSource?.(source);
@@ -153,6 +156,21 @@ export async function playLookupPronunciation(
   }
 
   return speakOnDeviceFallback(text, deps, response.reason);
+}
+
+function stopPlaybackSource(source: unknown): void {
+  if (
+    source !== null &&
+    typeof source === 'object' &&
+    'stop' in source &&
+    typeof (source as { stop: unknown }).stop === 'function'
+  ) {
+    try {
+      (source as { stop: () => void }).stop();
+    } catch {
+      // Already ended.
+    }
+  }
 }
 
 async function speakOnDeviceFallback(
