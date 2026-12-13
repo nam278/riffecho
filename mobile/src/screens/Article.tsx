@@ -50,7 +50,13 @@
  * layer — no request blocking, and a failed injection leaves the
  * original page untouched like every other script here.
  * In-page links navigate inside the WebView; the header back walks
- * WebView history first (`canGoBack`), then the route back.
+ * WebView history first (`canGoBack`), then the route back. Every
+ * successful load (`pageLoaded`, final URL + document title from the
+ * native event) also records the article in the local reading
+ * history (#224) when a history area is wired — deduped by URL,
+ * newest first, cap 30; Google search pages and exact preset
+ * homepages are excluded inside `recordReadingHistory`, and a
+ * storage failure never affects the reading surface.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
@@ -113,6 +119,10 @@ import {
   synthesizeMobileLookupTts,
   type LookupTtsSettingsSnapshot,
 } from '@/state/lookup-tts';
+import {
+  recordReadingHistory,
+  type ReadingHistoryStore,
+} from '@/state/reader-history';
 import { isGoogleSearchPageUrl } from '@/state/reader-url';
 import { ArticleExplainSheet } from './ArticleExplainSheet';
 import { LookupSheet } from './LookupSheet';
@@ -157,10 +167,16 @@ function hostnameOf(url: string): string {
 }
 
 export function ArticleScreen({
+  historyArea,
   onBack,
   storage,
   url,
 }: {
+  /**
+   * Reading-history area (#224); absent skips recording (existing
+   * mounts/tests keep the exact pre-#224 behavior).
+   */
+  historyArea?: ReadingHistoryStore;
   onBack: () => void;
   storage: RiffStorage;
   url: string;
@@ -216,6 +232,12 @@ export function ArticleScreen({
   onBackRef.current = onBack;
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
+  const historyAreaRef = useRef(historyArea);
+  historyAreaRef.current = historyArea;
+  // Serializes #224 record read-modify-writes so rapid successive
+  // loads (redirect chain, tap-through) cannot lose entries to a
+  // stale read racing a newer write.
+  const historyChainRef = useRef<Promise<void>>(Promise.resolve());
 
   // Per-paragraph loa speaker (#223): the exact lookup speak path —
   // Gemini TTS (shared settings, gated inside
@@ -656,6 +678,23 @@ export function ArticleScreen({
           setCurrentUrl(loadedUrl);
         }
         if (title.length > 0) setPageTitle(title);
+        // #224: a successful load is the recording point — the final
+        // URL + document title from this event (never `urlChanged`,
+        // which fires before the new page has actually loaded).
+        // Exclusions (Google results, preset homepages) and any
+        // storage failure are handled inside `recordReadingHistory`.
+        const area = historyAreaRef.current;
+        if (area !== undefined) {
+          historyChainRef.current = historyChainRef.current
+            .then(async () => {
+              await recordReadingHistory(area, {
+                url: effectiveUrl,
+                title,
+                now: Date.now(),
+              });
+            })
+            .catch(() => undefined);
+        }
         void injectScripts(effectiveUrl).catch(() => {
           // Injection failure keeps the original page as-is (#220):
           // tap/selection lookup may be limited on this page, but

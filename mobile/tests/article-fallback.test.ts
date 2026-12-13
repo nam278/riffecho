@@ -90,6 +90,10 @@ vi.mock('@capacitor/app', () => ({
 
 import { ArticleScreen } from '@/screens/Article';
 import { resetAiCatalogCache } from '@/state/ai-config';
+import {
+  loadReadingHistory,
+  type ReadingHistoryStore,
+} from '@/state/reader-history';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT =
   true;
@@ -181,6 +185,7 @@ function setupMocks(): void {
 async function renderArticle(
   url = ARTICLE_URL,
   storage?: ReturnType<typeof fakeStorage>,
+  historyArea?: ReadingHistoryStore,
 ): Promise<HTMLElement> {
   const container = document.createElement('div');
   document.body.appendChild(container);
@@ -189,6 +194,7 @@ async function renderArticle(
   await act(async () => {
     root.render(
       createElement(ArticleScreen, {
+        historyArea,
         storage: storage ?? fakeStorage(),
         onBack: () => undefined,
         url,
@@ -198,11 +204,30 @@ async function renderArticle(
   return container;
 }
 
-async function firePageLoaded(url: string): Promise<void> {
+function fakeHistoryStore(): ReadingHistoryStore {
+  const data = new Map<string, unknown>();
+  return {
+    get: async (keys) => {
+      if (keys === undefined || keys === null) return Object.fromEntries(data);
+      const wanted = Array.isArray(keys) ? keys : [keys];
+      const out: Record<string, unknown> = {};
+      for (const key of wanted) if (data.has(key)) out[key] = data.get(key);
+      return out;
+    },
+    set: async (items) => {
+      for (const [key, value] of Object.entries(items)) data.set(key, value);
+    },
+    remove: async (keys) => {
+      for (const key of Array.isArray(keys) ? keys : [keys]) data.delete(key);
+    },
+  };
+}
+
+async function firePageLoaded(url: string, title = 'Some title'): Promise<void> {
   const onPageLoaded = mocks.handlers.get('pageLoaded');
   expect(onPageLoaded).toBeDefined();
   await act(async () => {
-    onPageLoaded?.({ url, title: 'Some title' });
+    onPageLoaded?.({ url, title });
   });
 }
 
@@ -1295,5 +1320,118 @@ describe('ArticleScreen original-page-only surface (#220)', () => {
     const sentText = payload.contents[0]?.parts[0]?.text ?? '';
     expect(sentText).toBe(longParagraph);
     expect(sentText).toHaveLength(843);
+  });
+});
+
+describe('ArticleScreen reading-history recording (#224)', () => {
+  async function waitForHistory(
+    store: ReadingHistoryStore,
+    predicate: (entries: ReturnType<typeof loadReadingHistory> extends Promise<infer T> ? T : never) => boolean,
+  ): Promise<boolean> {
+    for (let i = 0; i < 100; i += 1) {
+      const entries = await loadReadingHistory(store);
+      if (predicate(entries)) return true;
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      });
+    }
+    return predicate(await loadReadingHistory(store));
+  }
+
+  it('records an article on successful pageLoaded with the payload title', async () => {
+    const historyArea = fakeHistoryStore();
+    await renderArticle(ARTICLE_URL, undefined, historyArea);
+    const before = Date.now();
+
+    await firePageLoaded(ARTICLE_URL, 'Climate story');
+
+    expect(
+      await waitForHistory(historyArea, (entries) => entries.length === 1),
+    ).toBe(true);
+    const entries = await loadReadingHistory(historyArea);
+    expect(entries[0]?.title).toBe('Climate story');
+    expect(entries[0]?.url).toBe(ARTICLE_URL);
+    expect(entries[0]?.source).toBe('example.com');
+    expect(entries[0]?.openedAt).toBeGreaterThanOrEqual(before);
+    expect(entries[0]?.openedAt).toBeLessThanOrEqual(Date.now());
+  });
+
+  it('falls back to the hostname when the loaded title is empty', async () => {
+    const historyArea = fakeHistoryStore();
+    await renderArticle(ARTICLE_URL, undefined, historyArea);
+
+    await firePageLoaded(ARTICLE_URL, '');
+
+    expect(
+      await waitForHistory(historyArea, (entries) => entries.length === 1),
+    ).toBe(true);
+    expect((await loadReadingHistory(historyArea))[0]?.title).toBe('example.com');
+  });
+
+  it('does not record a Google search-results page', async () => {
+    const historyArea = fakeHistoryStore();
+    await renderArticle(GOOGLE_SEARCH_URL, undefined, historyArea);
+
+    await firePageLoaded(GOOGLE_SEARCH_URL);
+    await settle();
+
+    expect(await loadReadingHistory(historyArea)).toEqual([]);
+  });
+
+  it('does not record an exact preset homepage', async () => {
+    const historyArea = fakeHistoryStore();
+    await renderArticle(GUARDIAN_URL, undefined, historyArea);
+
+    await firePageLoaded(GUARDIAN_URL);
+    await settle();
+
+    expect(await loadReadingHistory(historyArea)).toEqual([]);
+  });
+
+  it('records the article tapped through from Google results, once', async () => {
+    const historyArea = fakeHistoryStore();
+    await renderArticle(GOOGLE_SEARCH_URL, undefined, historyArea);
+
+    await firePageLoaded(GOOGLE_SEARCH_URL);
+    await firePageLoaded(ARTICLE_URL, 'Tapped-through story');
+
+    expect(
+      await waitForHistory(historyArea, (entries) => entries.length === 1),
+    ).toBe(true);
+    await settle();
+    const entries = await loadReadingHistory(historyArea);
+    expect(entries).toHaveLength(1);
+    expect(entries[0]?.url).toBe(ARTICLE_URL);
+    expect(entries[0]?.title).toBe('Tapped-through story');
+  });
+
+  it('reopening an article moves it to the front without duplicating', async () => {
+    const historyArea = fakeHistoryStore();
+    await renderArticle(ARTICLE_URL, undefined, historyArea);
+    const otherUrl = 'https://example.org/other-story';
+
+    await firePageLoaded(ARTICLE_URL, 'First story');
+    await firePageLoaded(otherUrl, 'Other story');
+    await firePageLoaded(ARTICLE_URL, 'First story again');
+
+    expect(
+      await waitForHistory(
+        historyArea,
+        (entries) =>
+          entries.length === 2 && entries[0]?.title === 'First story again',
+      ),
+    ).toBe(true);
+    const entries = await loadReadingHistory(historyArea);
+    expect(entries.map((item) => item.url)).toEqual([ARTICLE_URL, otherUrl]);
+  });
+
+  it('does not record on urlChanged alone (pageLoaded is the success signal)', async () => {
+    const historyArea = fakeHistoryStore();
+    await renderArticle(ARTICLE_URL, undefined, historyArea);
+
+    await fireUrlChanged(ARTICLE_URL);
+    await settle();
+
+    expect(await loadReadingHistory(historyArea)).toEqual([]);
   });
 });

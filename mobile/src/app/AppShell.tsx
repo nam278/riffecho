@@ -10,6 +10,7 @@ import { House, Map, Newspaper, Settings as SettingsIcon } from 'lucide-react';
 
 import type { RiffStorage } from '@riff/lib/storage';
 
+import { mobileStorageArea } from '@/platform/storage';
 import { savePracticeMode } from '@/state/library';
 import { useDictationGame } from '@/state/use-dictation-game';
 import { ArticleScreen } from '@/screens/Article';
@@ -150,10 +151,12 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
         />
       ) : route.name === 'reader' ? (
         <ReaderHomeScreen
+          historyArea={mobileStorageArea}
           onOpenArticle={(url) => setRoute({ name: 'article', url })}
         />
       ) : route.name === 'article' ? (
         <ArticleScreen
+          historyArea={mobileStorageArea}
           onBack={() => setRoute({ name: 'reader' })}
           storage={storage}
           url={route.url}
