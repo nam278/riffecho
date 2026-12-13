@@ -24,7 +24,9 @@
  * the bridge, and the host renders the result under the paragraph
  * via `buildParagraphTranslationResultScript`. The probe/actions
  * never switch surfaces (#220: the original page is the only
- * reading surface).
+ * reading surface). Since #227 the same layer also injects a
+ * cosmetic-only stylesheet hiding common ad containers on the
+ * publisher page (`display:none` only — no request blocking).
  */
 import {
   CANCEL_SCROLL_MAX_PX,
@@ -473,6 +475,149 @@ export function buildParagraphTranslationResultScript(input: {
   if (typeof window.__riffechoShowParagraphTranslation === 'function') {
     window.__riffechoShowParagraphTranslation(${input.index}, ${payload});
   }
+})();
+`;
+}
+
+/**
+ * Cosmetic-only ad hiding (#227, spec #217 Further Notes): a plain
+ * stylesheet injected into the publisher page hiding common ad
+ * containers/sticky bars with `display:none !important`. This is
+ * the owner-chosen light level — NO request blocking, no native or
+ * plugin changes, no settings toggle; always on for article pages.
+ * A missed ad is acceptable; hidden article content is not, so
+ * selector discipline is deliberately conservative:
+ *
+ * - Explicit markers only: Google AdSense/GPT units
+ *   (`ins.adsbygoogle`, `google_ads` tokens, `div-gpt-ad`
+ *   ids, `[data-google-query-id]`), ad-network iframe `src` hosts
+ *   (doubleclick/googlesyndication/amazon-adsystem/…), explicit
+ *   `data-ad-*` attributes, the `<amp-ad>` element, and ad-network
+ *   brand tokens (`taboola`/`outbrain`) that label only ad widgets.
+ * - Class/id `ad`/`ads` as a *delimited segment* (start/middle/end
+ *   of a `-`/`_`/space-separated token, or the exact bare token)
+ *   for generic containers like `.ad-container`, `sticky-ad-bar`,
+ *   `#div-gpt-ad-…`. Bare substring patterns are never used:
+ *   `[class*="ad-"]` would also match `.load-more` (the "ad-" in
+ *   "load-"), and `[class*="ad"]` would nuke `.site-header`,
+ *   `.address-card`, `#advisory-box`, JWPlayer wrappers and
+ *   related-article rails — all of which keep their content
+ *   visible under this sheet.
+ * - Irregular exact class names with no delimited segment
+ *   (`.adbox`, `.advertisement`, …).
+ *
+ * The RiffEcho-injected names (`.riffecho-dich-*`,
+ * `#riffecho-dich-style`, `#riffecho-cosmetic-ad-style`) contain no
+ * delimited `ad` segment and match nothing here — verified by the
+ * fixture regression test. Like the Dịch style block, injection
+ * is idempotent via the style element id; a failed/absent match
+ * leaves the original page exactly as-is.
+ */
+const COSMETIC_AD_SELECTORS: readonly string[] = [
+  // Google AdSense / GPT programmatic units.
+  'ins.adsbygoogle',
+  '[class*="adsbygoogle"]',
+  '[id*="google_ads"]',
+  '[class*="google_ads"]',
+  '[id^="div-gpt-ad"]',
+  '[data-google-query-id]',
+  'iframe[id^="aswift_"]',
+  // Ad-network iframes by src host.
+  'iframe[src*="doubleclick.net"]',
+  'iframe[src*="googlesyndication.com"]',
+  'iframe[src*="adservice.google."]',
+  'iframe[src*="adsbygoogle"]',
+  'iframe[src*="amazon-adsystem.com"]',
+  'iframe[src*="criteo.com"]',
+  'iframe[src*="pubmatic.com"]',
+  'iframe[src*="adsrvr.org"]',
+  // Explicit data attributes.
+  '[data-ad]',
+  '[data-ad-slot]',
+  '[data-ad-client]',
+  '[data-ad-unit]',
+  '[data-ad-id]',
+  '[data-ad-format]',
+  '[data-ad-position]',
+  '[data-ad-placeholder]',
+  '[data-advertisement]',
+  // Bare ad/ads class tokens.
+  '.ad',
+  '[class^="ad "]',
+  '[class*=" ad "]',
+  '[class$=" ad"]',
+  '.ads',
+  '[class^="ads "]',
+  '[class*=" ads "]',
+  '[class$=" ads"]',
+  // ad/ads as a delimited class segment (start / middle / end).
+  '[class^="ad-"]',
+  '[class*=" ad-"]',
+  '[class*="-ad-"]',
+  '[class*="-ad_"]',
+  '[class$="-ad"]',
+  '[class*="-ad "]',
+  '[class^="ad_"]',
+  '[class*=" ad_"]',
+  '[class*="_ad-"]',
+  '[class*="_ad_"]',
+  '[class$="_ad"]',
+  '[class*="_ad "]',
+  '[class^="ads-"]',
+  '[class*=" ads-"]',
+  '[class*="-ads-"]',
+  '[class*="-ads_"]',
+  '[class$="-ads"]',
+  '[class*="-ads "]',
+  '[class^="ads_"]',
+  '[class*=" ads_"]',
+  '[class*="_ads-"]',
+  '[class*="_ads_"]',
+  '[class$="_ads"]',
+  '[class*="_ads "]',
+  // ad/ads as a delimited id segment.
+  '[id^="ad-"]',
+  '[id*="-ad-"]',
+  '[id*="-ad_"]',
+  '[id$="-ad"]',
+  '[id^="ad_"]',
+  '[id*="_ad-"]',
+  '[id*="_ad_"]',
+  '[id$="_ad"]',
+  '[id^="ads-"]',
+  '[id*="-ads-"]',
+  '[id*="-ads_"]',
+  '[id$="-ads"]',
+  '[id^="ads_"]',
+  '[id*="_ads-"]',
+  '[id*="_ads_"]',
+  '[id$="_ads"]',
+  // Irregular exact class names without a delimited ad segment.
+  '.adbox',
+  '.adframe',
+  '.advertisement',
+  '.advertisement-container',
+  // Sticky / bottom ad bars need no separate patterns: the
+  // segmented rules above already catch `sticky-ad-bar`,
+  // `ad-sticky`, `bottom-ad` (ad as a delimited segment).
+  // Ad-network brand tokens that only label ad widgets.
+  '[class*="taboola"]',
+  '[id*="taboola"]',
+  '[class*="outbrain"]',
+  '[id*="outbrain"]',
+  // AMP ad element.
+  'amp-ad',
+];
+
+export function buildCosmeticAdHideScript(): string {
+  const css = `${COSMETIC_AD_SELECTORS.join(',\n')}{display:none !important;}`;
+  return `
+(function () {
+  if (document.getElementById('riffecho-cosmetic-ad-style')) return;
+  var style = document.createElement('style');
+  style.id = 'riffecho-cosmetic-ad-style';
+  style.textContent = ${JSON.stringify(css)};
+  (document.head || document.documentElement).appendChild(style);
 })();
 `;
 }

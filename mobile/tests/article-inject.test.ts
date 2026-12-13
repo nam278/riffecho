@@ -11,6 +11,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  buildCosmeticAdHideScript,
   buildParagraphActionsScript,
   buildParagraphProbeScript,
   buildParagraphTranslationResultScript,
@@ -407,6 +408,164 @@ describe('paragraph Dịch buttons injection (#221)', () => {
     const result = document.querySelector('.riffecho-dich-result');
     expect(result?.querySelector('img')).toBeNull();
     expect(result?.textContent).toBe('<img src=x onerror=alert(1)>');
+  });
+});
+
+describe('cosmetic ad hiding injection (#227)', () => {
+  function displayOf(id: string): string {
+    const el = document.getElementById(id);
+    expect(el, `#${id} exists`).not.toBeNull();
+    return window.getComputedStyle(el as Element).display;
+  }
+
+  // Legit article chrome whose names merely contain the letters
+  // "ad": none of it may be hidden by the sheet (#227 selector
+  // discipline — a missed ad is fine, hidden content is not).
+  const LEGIT_IDS = [
+    'lead',
+    'photo',
+    'site-header',
+    'address-card',
+    'load-more',
+    'jw',
+    'related',
+    'plain-ins',
+    'headline-trap',
+    'advisory-box',
+    'dich-row',
+  ] as const;
+
+  const LEGIT_FIXTURE = `
+    <header class="site-header" id="site-header">News header</header>
+    <article>
+      <p id="lead">Climate talks resume today in the capital.</p>
+      <img class="article-photo" id="photo" src="photo.jpg" alt="" />
+      <p>Second paragraph of the story follows here.</p>
+    </article>
+    <div class="address-card" id="address-card">12 Example Street address</div>
+    <div class="load-more-wrap" id="load-more">
+      <button class="load-more" type="button">Load more</button>
+    </div>
+    <div class="jwplayer" id="jw">Video player</div>
+    <aside class="related-articles" id="related">
+      <a href="https://example.com/other">Related story</a>
+    </aside>
+    <p><ins id="plain-ins">inserted correction</ins></p>
+    <div class="head-adline" id="headline-trap">Headline</div>
+    <div id="advisory-box">Service advisory</div>
+    <div class="riffecho-dich-row" id="dich-row" data-riffecho-dich-row="0">
+      <button class="riffecho-dich-btn" type="button">Dịch</button>
+    </div>`;
+
+  it('hides ad blocks (ins/iframe/containers/sticky bar) and leaves the article untouched', () => {
+    document.body.innerHTML = `
+      ${LEGIT_FIXTURE}
+      <ins class="adsbygoogle" id="adsense-ins"></ins>
+      <div id="div-gpt-ad-123456-1"></div>
+      <div data-ad-slot="slot-1" id="data-slot"></div>
+      <div data-google-query-id="q1" id="gpt-query"></div>
+      <iframe id="dc-frame" src="https://ad.doubleclick.net/ddm/activity" title="ad"></iframe>
+      <iframe id="synd-frame" src="https://pagead2.googlesyndication.com/pagead/ads?client=ca-pub-1" title="ad"></iframe>
+      <iframe id="google_ads_frame1" src="https://example.com/frame" title="ad"></iframe>
+      <iframe id="amzn-frame" src="https://s.amazon-adsystem.com/iu3?" title="ad"></iframe>
+      <div class="sticky-ad-bar" id="sticky-bar">Advertisement</div>
+      <div class="article-ad-slot" id="in-article-ad"></div>
+      <div class="ad" id="bare-ad"></div>
+      <div class="advertisement" id="advertisement-box"></div>
+      <div id="taboola-below-article-thumbnails"></div>
+      <amp-ad id="amp-ad-el"></amp-ad>`;
+    // Note: happy-dom logs a (harmless) iframe-load warning for
+    // the connected ad iframes above; the elements still parse.
+    runScript(buildCosmeticAdHideScript());
+
+    for (const id of [
+      'adsense-ins',
+      'div-gpt-ad-123456-1',
+      'data-slot',
+      'gpt-query',
+      'dc-frame',
+      'synd-frame',
+      'google_ads_frame1',
+      'amzn-frame',
+      'sticky-bar',
+      'in-article-ad',
+      'bare-ad',
+      'advertisement-box',
+      'taboola-below-article-thumbnails',
+      'amp-ad-el',
+    ]) {
+      expect(displayOf(id), `#${id} hidden`).toBe('none');
+    }
+    for (const id of LEGIT_IDS) {
+      expect(displayOf(id), `#${id} visible`).not.toBe('none');
+    }
+  });
+
+  it('hides nothing on a page without ads', () => {
+    document.body.innerHTML = LEGIT_FIXTURE;
+    runScript(buildCosmeticAdHideScript());
+
+    for (const id of LEGIT_IDS) {
+      expect(displayOf(id), `#${id} visible`).not.toBe('none');
+    }
+    // The only display:none element in the document must be none at all.
+    const hidden = [...document.querySelectorAll('body *')].filter(
+      (el) => window.getComputedStyle(el).display === 'none',
+    );
+    expect(hidden).toEqual([]);
+  });
+
+  it('injects the sheet once even when evaluated twice', () => {
+    document.body.innerHTML = '<div class="ad-container" id="slot"></div><p>Text.</p>';
+    runScript(buildCosmeticAdHideScript());
+    runScript(buildCosmeticAdHideScript());
+
+    expect(document.querySelectorAll('#riffecho-cosmetic-ad-style')).toHaveLength(1);
+    expect(displayOf('slot')).toBe('none');
+  });
+
+  it('keeps tap-word, selection and Dịch buttons working under the sheet', () => {
+    vi.useFakeTimers();
+    document.body.innerHTML =
+      '<article><p>Climate talks resume today</p></article>' +
+      '<div class="ad-container" id="slot"></div>';
+    runScript(buildCosmeticAdHideScript());
+    expect(displayOf('slot')).toBe('none');
+
+    // Dịch buttons still install and post (#221 regression).
+    runScript(buildParagraphActionsScript());
+    const button = document.querySelector('button');
+    expect(button).not.toBeNull();
+    expect(window.getComputedStyle(button as Element).display).not.toBe('none');
+    button?.click();
+    expect(posted).toEqual([
+      {
+        type: 'paragraphAction',
+        action: 'translate',
+        index: 0,
+        text: 'Climate talks resume today',
+      },
+    ]);
+    posted = [];
+
+    // Tap-word still posts (tap script installed by earlier tests).
+    const paragraph = document.querySelector('p') as Element;
+    dispatchPointer(paragraph, 'pointerdown', 105, 10);
+    dispatchPointer(paragraph, 'pointerup', 105, 10);
+    expect(posted).toEqual([{ type: 'wordTap', word: 'talks' }]);
+    posted = [];
+
+    // Settled selection still posts.
+    const text = paragraph.firstChild as Text;
+    const range = document.createRange();
+    range.setStart(text, 0);
+    range.setEnd(text, 20);
+    const selection = window.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+    document.dispatchEvent(new Event('selectionchange'));
+    vi.advanceTimersByTime(300);
+    expect(posted).toEqual([{ type: 'wordTap', word: 'Climate talks resume' }]);
   });
 });
 

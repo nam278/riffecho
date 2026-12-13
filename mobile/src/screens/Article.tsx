@@ -25,7 +25,11 @@
  * paragraph on the original page. Translations cache in memory for
  * the reading session only — a new document load discards them and
  * nothing is written to storage. A Google results page gets
- * tap/selection lookup only (no probe, no Dịch buttons).
+ * tap/selection lookup only (no probe, no Dịch buttons). Article
+ * pages also get the cosmetic-only ad-hide sheet (#227):
+ * `display:none` via conservative selectors in the same injection
+ * layer — no request blocking, and a failed injection leaves the
+ * original page untouched like every other script here.
  * In-page links navigate inside the WebView; the header back walks
  * WebView history first (`canGoBack`), then the route back.
  */
@@ -52,6 +56,7 @@ import {
   type ArticleFrame,
 } from '@/platform/article-browser';
 import {
+  buildCosmeticAdHideScript,
   buildParagraphActionsScript,
   buildParagraphProbeScript,
   buildParagraphTranslationResultScript,
@@ -359,6 +364,10 @@ export function ArticleScreen({
     if (!isGoogleSearchPageUrl(loadedUrl)) {
       await evaluateArticleScript(buildParagraphProbeScript());
       await evaluateArticleScript(buildParagraphActionsScript());
+      // Cosmetic-only ad hiding (#227) rides last so a sheet
+      // failure can never block tap/probe/Dịch above; the sheet
+      // itself is idempotent per page load.
+      await evaluateArticleScript(buildCosmeticAdHideScript());
     }
   }, []);
 

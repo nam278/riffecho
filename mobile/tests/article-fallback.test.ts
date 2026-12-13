@@ -365,8 +365,9 @@ describe('ArticleScreen original-page-only surface (#220)', () => {
     await fireParagraphs([{ index: 0, text: 'Only one paragraph here.' }]);
     await settle();
 
-    // Tap/selection script + paragraph probe + Dịch actions ran…
-    expect(mocks.evaluate).toHaveBeenCalledTimes(3);
+    // Tap/selection script + paragraph probe + Dịch actions +
+    // cosmetic ad-hide sheet (#227) ran…
+    expect(mocks.evaluate).toHaveBeenCalledTimes(4);
     // …and the page simply stays: no failed surface, no demotion.
     expect(container.textContent).not.toContain(FAILED_TEXT);
   });
@@ -684,6 +685,9 @@ describe('ArticleScreen original-page-only surface (#220)', () => {
     const articleScripts = evaluatedScripts().join('\n');
     expect(articleScripts).toContain('__riffechoShowParagraphTranslation');
     expect(articleScripts).toContain('riffecho-dich-btn');
+    // Cosmetic ad-hide sheet rides along on article pages (#227)…
+    expect(articleScripts).toContain('riffecho-cosmetic-ad-style');
+    expect(articleScripts).toContain('adsbygoogle');
   });
 
   it('clears stale paragraphs at the start of the pageLoaded handler (source pin until #221 consumes paragraphsRef)', () => {
