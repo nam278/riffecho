@@ -100,7 +100,11 @@ export function DictationCard({
             <p className="text-[11px] font-black tracking-[0.12em] text-muted-foreground uppercase">
               Nghe chép
             </p>
-            <CardTitle className="comic-title mt-0.5 text-2xl leading-none">
+            <CardTitle
+              aria-level={2}
+              className="comic-title mt-0.5 text-2xl leading-none"
+              role="heading"
+            >
               Câu {currentIndex + 1}/{total}
             </CardTitle>
             <p className="mt-1 font-mono text-[11px] font-extrabold tracking-[0.1em] text-muted-foreground tabular-nums">

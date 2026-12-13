@@ -108,6 +108,7 @@ export function createOsSpeechSession(): SpeechSession {
   let onError: ((message: string) => void) | null = null;
   let started = false;
   let starting = false;
+  let generation = 0;
   let readyWaiters: Array<() => void> = [];
 
   /**
@@ -146,7 +147,10 @@ export function createOsSpeechSession(): SpeechSession {
     }
   };
 
-  const attemptStart = async (preferLegacy: boolean): Promise<void> => {
+  const attemptStart = async (
+    preferLegacy: boolean,
+    gen: number,
+  ): Promise<void> => {
     failedMessage = null;
     await SpeechRecognition.start({
       language: LANGUAGE,
@@ -160,6 +164,11 @@ export function createOsSpeechSession(): SpeechSession {
     await new Promise((resolve) => {
       window.setTimeout(resolve, START_GRACE_MS);
     });
+    if (gen !== generation) {
+      // Cancelled (or superseded) while the grace window ran: never mark
+      // this detached session as started.
+      throw new SpeechStartError('cancelled');
+    }
     if (failedMessage !== null) {
       throw new SpeechStartError(failedMessage);
     }
@@ -171,6 +180,7 @@ export function createOsSpeechSession(): SpeechSession {
       onError = options.onError ?? null;
       lastText = '';
       failedMessage = null;
+      const gen = ++generation;
       await detach();
       handles = [
         await SpeechRecognition.addListener('partialResults', (event) => {
@@ -206,16 +216,28 @@ export function createOsSpeechSession(): SpeechSession {
       ];
       starting = true;
       try {
-        await attemptStart(false);
+        await attemptStart(false, gen);
       } catch {
         // One legacy retry (still on-device); the modern path is the only
         // route looser than this, and it is never taken silently. Wait for
         // the recognizer to tear down first — starting over a dying
         // session only earns “already running”.
+        if (gen !== generation) {
+          starting = false;
+          await detach();
+          started = false;
+          throw new SpeechStartError('cancelled');
+        }
         await waitForReady(1_500);
         try {
-          await attemptStart(true);
+          await attemptStart(true, gen);
         } catch {
+          if (gen !== generation) {
+            starting = false;
+            await detach();
+            started = false;
+            throw new SpeechStartError('cancelled');
+          }
           const message = failedMessage ?? 'Máy nghe không khởi động được.';
           starting = false;
           await detach();
@@ -225,7 +247,9 @@ export function createOsSpeechSession(): SpeechSession {
         }
       }
       starting = false;
-      started = true;
+      if (gen === generation) {
+        started = true;
+      }
     },
     stop: async () => {
       if (!started) {
@@ -250,6 +274,7 @@ export function createOsSpeechSession(): SpeechSession {
       return lastText;
     },
     cancel: async () => {
+      generation += 1;
       starting = false;
       started = false;
       lastText = '';

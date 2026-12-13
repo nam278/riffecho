@@ -145,16 +145,16 @@ export function DrillCard(props: DrillCardProps) {
     live.ready &&
     live.supported &&
     (live.status !== 'idle' || hasTake || capturing);
+  // 'unknown' (probe pending, or the probe itself failed) must explain
+  // too: recording from there would fire an unexplained OS prompt.
+  const micUnexplained = permission === 'prompt' || permission === 'unknown';
   const showSheet =
-    permission === 'prompt' &&
-    recorderStage === 'idle' &&
-    !hasTake &&
-    !sheetDismissed;
+    micUnexplained && recorderStage === 'idle' && !hasTake && !sheetDismissed;
 
   const handleRecordPress = () => {
     // First run: tapping Ghi âm again re-opens the explanation sheet
     // instead of requesting permission unexplained after "Để sau".
-    if (permission === 'prompt' && !hasTake && recorderStage === 'idle') {
+    if (micUnexplained && !hasTake && recorderStage === 'idle') {
       setSheetDismissed(false);
       return;
     }
@@ -340,7 +340,7 @@ export function DrillCard(props: DrillCardProps) {
           Nghe mẫu
         </Button>
         <Button
-          aria-haspopup={permission === 'prompt' ? 'dialog' : undefined}
+          aria-haspopup={micUnexplained ? 'dialog' : undefined}
           aria-label="Ghi âm bản của bạn"
           className="min-h-11 min-w-0 px-3 text-sm"
           disabled={busy}

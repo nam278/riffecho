@@ -39,7 +39,11 @@ export function DictationSummary({
             <p className="text-[11px] font-black tracking-[0.12em] text-muted-foreground uppercase">
               Nghe chép
             </p>
-            <CardTitle className="comic-title mt-0.5 text-2xl leading-none">
+            <CardTitle
+              aria-level={2}
+              className="comic-title mt-0.5 text-2xl leading-none"
+              role="heading"
+            >
               Xong cả video
             </CardTitle>
           </div>
