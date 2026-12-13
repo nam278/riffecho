@@ -163,6 +163,11 @@ export type PlayerOpen = {
   aiModel: string;
   aiEffort: string;
   aiManualBaseUrl: string;
+  /** Lookup + TTS settings snapshot (#183); lookupEnabled defaults on. */
+  lookupEnabled: boolean;
+  aiTtsEnabled: boolean;
+  aiTtsVoice: string;
+  aiTtsModel: string;
 };
 
 /**
@@ -201,6 +206,10 @@ export async function loadPlayerOpen(
     aiModel: index.settings.aiModel,
     aiEffort: index.settings.aiEffort,
     aiManualBaseUrl: index.settings.aiManualBaseUrl,
+    lookupEnabled: index.settings.lookupEnabled ?? true,
+    aiTtsEnabled: index.settings.aiTtsEnabled,
+    aiTtsVoice: index.settings.aiTtsVoice,
+    aiTtsModel: index.settings.aiTtsModel,
   };
 }
 

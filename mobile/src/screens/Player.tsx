@@ -8,9 +8,12 @@
  * → Máy nghe → Kiểm tra) — all over one-pass loop playback. On a video
  * without captions Luyện instead offers the session-only Manual A/B
  * panel (#175); its range feeds the same DrillCard with no target text,
- * so Kiểm tra stays disabled and never commits a game check.
+ * so Kiểm tra stays disabled and never commits a game check. A
+ * transcript selection (or the header Tra từ button) opens the lookup
+ * sheet (#183); the concealed Nghe chép queue never renders text, so
+ * a selection there cannot leak an answer.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import {
   ArrowLeft,
@@ -19,12 +22,15 @@ import {
   Headphones,
   Languages,
   RefreshCw,
+  Search,
 } from 'lucide-react';
 
 import { ModeToggle } from '@riff/components/ModeToggle';
 import { Badge } from '@riff/components/ui/badge';
 import { Button } from '@riff/components/ui/button';
 import { Progress } from '@riff/components/ui/progress';
+import { createAiSessionId } from '@riff/lib/ai';
+import { normalizeLookupText } from '@riff/lib/lookup';
 import {
   dictationCheckedIds,
   dictationRevealedIds,
@@ -46,6 +52,7 @@ import { DictationCard } from '@/screens/DictationCard';
 import { DictationSummary } from '@/screens/DictationSummary';
 import { DrillCard } from '@/screens/DrillCard';
 import { GameHud } from '@/screens/GameHud';
+import { LookupSheet } from '@/screens/LookupSheet';
 import { ManualAbPanel } from '@/screens/ManualAbPanel';
 import { SentenceList } from '@/screens/SentenceList';
 import { TranslationSheet } from '@/screens/TranslationSheet';
@@ -66,6 +73,10 @@ import { useLuyenSession } from '@/state/use-luyen';
 import { useManualAbSession } from '@/state/use-manual-ab';
 import { usePlayerMount } from '@/state/use-player';
 import { useRecorder } from '@/state/use-recorder';
+import {
+  createMobileLookup,
+  type LookupSettingsSnapshot,
+} from '@/state/lookup';
 import { viStatusCopy } from '@/state/translation-view';
 import { useViTranslation } from '@/state/use-vi-translation';
 import { useWatchPlayer } from '@/state/use-watch';
@@ -203,6 +214,92 @@ export function PlayerScreen({
       activeWatchSegment !== null &&
       activeViText === null,
   });
+
+  // Lookup sheet (#183): a transcript selection (long-press) inside a
+  // `[data-lookup-scope]` region — Xem rows, Luyện list/card, the
+  // Nghe chép card once its answer is shown; never the concealed
+  // queue, whose rows render no text — or the header Tra từ button.
+  // Results stay in the shared in-memory session cache only.
+  const readyPlayer = player.status === 'ready' ? player : null;
+  const lookupEnabled = readyPlayer?.lookupEnabled ?? true;
+  const [lookupOpen, setLookupOpen] = useState(false);
+  const [lookupInitialText, setLookupInitialText] = useState('');
+  const lookupTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const lastSelectionRef = useRef('');
+  const lookupSessionId = useMemo(() => createAiSessionId(), []);
+  const lookupSettings = useMemo<LookupSettingsSnapshot>(
+    () =>
+      readyPlayer !== null
+        ? {
+            translationEnabled: readyPlayer.translationEnabled,
+            translationSource: readyPlayer.translationSource,
+            preferAiOverOnDevice: readyPlayer.preferAiOverOnDevice,
+            aiProvider: readyPlayer.aiProvider,
+            aiModel: readyPlayer.aiModel,
+            aiEffort: readyPlayer.aiEffort,
+            aiManualBaseUrl: readyPlayer.aiManualBaseUrl,
+          }
+        : {
+            translationEnabled: false,
+            translationSource: 'auto',
+            preferAiOverOnDevice: false,
+            aiProvider: 'gemini',
+            aiModel: '',
+            aiEffort: '',
+            aiManualBaseUrl: '',
+          },
+    // readyPlayer fields ride on the mounted player state object.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [player.status],
+  );
+  const lookupFn = useCallback(
+    (text: string) =>
+      createMobileLookup({
+        storage,
+        settings: lookupSettings,
+        sessionId: lookupSessionId,
+      })(text),
+    [lookupSessionId, lookupSettings, storage],
+  );
+
+  useEffect(() => {
+    if (!lookupEnabled || readyPlayer === null || lookupOpen) return;
+    let timer: number | undefined;
+    const onSelectionChange = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        const selection = window.getSelection();
+        const text = normalizeLookupText(selection?.toString() ?? '');
+        if (text.length === 0) {
+          lastSelectionRef.current = '';
+          return;
+        }
+        const anchor = selection?.anchorNode ?? null;
+        const anchorEl =
+          anchor instanceof Element ? anchor : anchor?.parentElement;
+        if (!anchorEl?.closest('[data-lookup-scope]')) return;
+        if (anchorEl.closest('input, textarea')) return;
+        if (text === lastSelectionRef.current) return;
+        lastSelectionRef.current = text;
+        setLookupInitialText(text);
+        setLookupOpen(true);
+      }, 300);
+    };
+    document.addEventListener('selectionchange', onSelectionChange);
+    return () => {
+      document.removeEventListener('selectionchange', onSelectionChange);
+      window.clearTimeout(timer);
+    };
+  }, [lookupEnabled, lookupOpen, readyPlayer]);
+
+  const openLookupManual = () => {
+    const selectionText = normalizeLookupText(
+      window.getSelection()?.toString() ?? '',
+    );
+    if (selectionText.length > 0) lastSelectionRef.current = selectionText;
+    setLookupInitialText(selectionText);
+    setLookupOpen(true);
+  };
 
   // Tây Du Ký game (#174): the AppShell controller owns one counted set
   // shared by Nghe chép Kiểm tra and Luyện Kiểm tra for the app session.
@@ -617,6 +714,22 @@ export function PlayerScreen({
           <ArrowLeft aria-hidden="true" className="size-5" />
         </Button>
         <h1 className="min-w-0 flex-1 truncate font-black">{title}</h1>
+        {readyPlayer !== null && lookupEnabled ? (
+          <Button
+            aria-label="Tra từ"
+            className="size-11 shrink-0"
+            onClick={(event) => {
+              lookupTriggerRef.current = event.currentTarget;
+              openLookupManual();
+            }}
+            ref={lookupTriggerRef}
+            size="icon"
+            type="button"
+            variant="outline"
+          >
+            <Search aria-hidden="true" className="size-5" />
+          </Button>
+        ) : null}
         <Button
           aria-label={focus ? 'Thoát tập trung' : 'Chế độ tập trung'}
           aria-pressed={focus}
@@ -785,7 +898,10 @@ export function PlayerScreen({
       ) : luyenMode ? (
         manualTraining && drillCard !== null ? (
           <div className="flex min-h-0 flex-1 flex-col">
-            <div className="max-h-full shrink-0 overflow-y-auto px-4 pt-3 pb-3">
+            <div
+              className="max-h-full shrink-0 overflow-y-auto px-4 pt-3 pb-3"
+              data-lookup-scope=""
+            >
               {drillCard}
             </div>
           </div>
@@ -843,10 +959,16 @@ export function PlayerScreen({
           )
         ) : luyen.loaded && luyen.segment !== null ? (
           <div className="flex min-h-0 flex-1 flex-col">
-            <div className="max-h-full shrink-0 overflow-y-auto px-4 pt-3">
+            <div
+              className="max-h-full shrink-0 overflow-y-auto px-4 pt-3"
+              data-lookup-scope=""
+            >
               {drillCard}
             </div>
-            <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-3">
+            <div
+              className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-3"
+              data-lookup-scope=""
+            >
               <SentenceList
                 currentIndex={luyen.currentIndex}
                 progress={storedProgress}
@@ -867,7 +989,10 @@ export function PlayerScreen({
           </p>
         ) : dictation.loaded && dictation.segment !== null && dictation.session !== null ? (
           <div className="flex min-h-0 flex-1 flex-col">
-            <div className="max-h-full shrink-0 overflow-y-auto px-4 pt-3">
+            <div
+              className="max-h-full shrink-0 overflow-y-auto px-4 pt-3"
+              data-lookup-scope=""
+            >
             <DictationCard
               currentIndex={dictation.currentIndex}
               disabled={player.status !== 'ready'}
@@ -920,6 +1045,7 @@ export function PlayerScreen({
         <ol
           aria-label="Transcript"
           className="min-h-0 flex-1 overflow-y-auto py-1"
+          data-lookup-scope=""
           onPointerDown={() => setPausedUntilMs(Date.now() + 3_000)}
         >
           {segments.map((segment, index) => {
@@ -974,6 +1100,23 @@ export function PlayerScreen({
           onRetry={vi.retry}
           triggerRef={translationTriggerRef}
           viText={activeViText}
+        />
+      ) : null}
+
+      {lookupOpen && readyPlayer !== null && lookupEnabled ? (
+        <LookupSheet
+          initialText={lookupInitialText}
+          lookup={lookupFn}
+          onClose={() => setLookupOpen(false)}
+          storage={storage}
+          triggerRef={lookupTriggerRef}
+          ttsSettings={{
+            aiProvider: readyPlayer.aiProvider,
+            aiManualBaseUrl: readyPlayer.aiManualBaseUrl,
+            aiTtsEnabled: readyPlayer.aiTtsEnabled,
+            aiTtsVoice: readyPlayer.aiTtsVoice,
+            aiTtsModel: readyPlayer.aiTtsModel,
+          }}
         />
       ) : null}
     </main>

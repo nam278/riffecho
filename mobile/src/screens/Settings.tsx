@@ -24,12 +24,17 @@ import {
 import {
   AI_PROVIDERS,
   aiFailureKind,
+  GEMINI_TTS_MODELS,
+  GEMINI_TTS_VOICES,
   getAiProvider,
   listModels,
   MANUAL_AI_PROVIDER,
   manualAiModel,
   normalizeManualBaseUrl,
+  providerSupportsTts,
   resolveAiProvider,
+  resolveGeminiTtsModel,
+  resolveGeminiTtsVoice,
   type AiFailureKind,
   type AiModel,
   type ManualEndpointError,
@@ -924,8 +929,8 @@ function TranslationSection({
  * the old manual key first), masked API key with show/hide + save +
  * delete, model catalog (static for Gemini) or free-text Model ID, the
  * effort toggle group when the model advertises efforts, and the
- * two-step AI translation cache clear. No usage card and no TTS
- * section yet (TTS lands with #183). Mobile deltas: all controls ≥44pt
+ * two-step AI translation cache clear, and the lookup TTS section
+ * (#183). No usage card on mobile. Mobile deltas: all controls ≥44pt
  * and inputs at `text-base` (16px) so iOS does not auto-zoom the page
  * on focus (the Home link input precedent).
  * The key is written only through the shared storage (Keychain/Keystore
@@ -1502,6 +1507,107 @@ function AiSection({
           ) : null}
         </div>
       ) : null}
+
+      {/* Lookup pronunciation (#183): Gemini TTS opt-in, OS voice
+          otherwise — same section/copy as the extension, with the
+          mobile sheet wording and ≥44pt selects. */}
+      <div className="flex flex-col gap-1.5">
+        <span className="text-[11px] font-black tracking-[0.08em] text-muted-foreground uppercase">
+          Âm thanh
+        </span>
+        {providerSupportsTts(provider) ? (
+          <div className="flex flex-col gap-2 rounded-lg border-2 border-foreground/20 bg-muted/40 p-2">
+            <PreferenceToggle
+              checked={settings.aiTtsEnabled}
+              hint="Dùng cho nút loa trong sheet Tra từ, không đổi bản dịch."
+              label="Phát âm bằng Google Gemini"
+              onChange={(checked) => onPatch({ aiTtsEnabled: checked })}
+            />
+            <Field label="Model phát âm">
+              <Select
+                disabled={!settings.aiTtsEnabled}
+                items={GEMINI_TTS_MODELS.map((model) => ({
+                  value: model.id,
+                  label: model.label,
+                }))}
+                onValueChange={(value) => {
+                  if (typeof value === 'string') {
+                    onPatch({ aiTtsModel: value });
+                  }
+                }}
+                value={resolveGeminiTtsModel(settings.aiTtsModel)}
+              >
+                <SelectTrigger
+                  aria-label="Model phát âm Google Gemini"
+                  className="min-h-11 w-full border-2 border-foreground text-sm font-bold"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {GEMINI_TTS_MODELS.map((model) => (
+                    <SelectItem
+                      className="min-h-11 items-start whitespace-normal"
+                      key={model.id}
+                      value={model.id}
+                    >
+                      <span className="flex min-w-0 flex-col">
+                        <span className="truncate">{model.label}</span>
+                        <span className="text-[10px] font-bold text-muted-foreground">
+                          {model.hint}
+                        </span>
+                      </span>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+            <Field label="Giọng đọc">
+              <Select
+                disabled={!settings.aiTtsEnabled}
+                items={GEMINI_TTS_VOICES.map((voice) => ({
+                  value: voice,
+                  label: voice,
+                }))}
+                onValueChange={(value) => {
+                  if (typeof value === 'string') {
+                    onPatch({ aiTtsVoice: value });
+                  }
+                }}
+                value={resolveGeminiTtsVoice(settings.aiTtsVoice)}
+              >
+                <SelectTrigger
+                  aria-label="Giọng đọc Google Gemini"
+                  className="min-h-11 w-full border-2 border-foreground text-sm font-bold"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {GEMINI_TTS_VOICES.map((voice) => (
+                    <SelectItem
+                      className="min-h-11"
+                      key={voice}
+                      value={voice}
+                    >
+                      {voice}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+            <p className="text-[10px] leading-snug font-bold text-muted-foreground">
+              Khi bật và bấm loa trong sheet Tra từ, chỉ văn bản đang tra
+              được gửi tới Google Gemini để tạo âm thanh; âm thanh không
+              được lưu. Tắt, thiếu key hoặc lỗi thì sheet dùng giọng trên
+              máy và hiện gợi ý ngắn. Cần key Google ở trên.
+            </p>
+          </div>
+        ) : (
+          <p className="rounded-md border-2 border-foreground/30 bg-muted/60 px-2 py-1.5 text-[10px] leading-snug font-bold text-muted-foreground">
+            Provider này không có Google TTS; nút loa trong sheet Tra từ
+            vẫn phát âm bằng giọng trên máy.
+          </p>
+        )}
+      </div>
 
       <Separator />
 

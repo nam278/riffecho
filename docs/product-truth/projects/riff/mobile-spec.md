@@ -862,6 +862,7 @@ Nguồn hiệu lực trên mobile:
 - Cache trong memory phiên; không lưu storage.
 - Cap 500 ký tự.
 - Không page-wide lookup.
+- **#183 (đã nối):** sheet Tra từ mở từ selection trong transcript (long-press, vùng `[data-lookup-scope]`: dòng Xem, danh sách + thẻ Luyện, thẻ Nghe chép khi đáp án đã hiện sau Kiểm tra/Xem đáp án — hàng đợi ẩn chữ không bao giờ là scope nên selection không rò đáp án) hoặc nút Tra từ ở header Player (dùng selection hiện có nếu có, không thì nhập tay). Dictionary qua native HTTP với parser/cap giống `lib/lookup` (3 nghĩa × 2 định nghĩa); gloss AI-only theo đúng route hiệu lực của #182, không key thì định nghĩa + hint; kết quả ở cache memory của `lib/lookup`, không lưu storage. TTS: nút loa chỉ phát khi bấm — mặc định OS TTS `en-US` qua `@capgo/capacitor-speech-synthesis`, bật “Phát âm bằng Google Gemini” trong tab AI (model/voice như extension) thì gọi Gemini qua native HTTP → Web Audio, mọi lỗi fallback giọng OS kèm hint ngắn như extension.
 
 **TTS:**
 

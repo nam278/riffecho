@@ -32,6 +32,11 @@ export type PlayerState =
       aiModel: string;
       aiEffort: string;
       aiManualBaseUrl: string;
+      /** Lookup + TTS settings snapshot (#183). */
+      lookupEnabled: boolean;
+      aiTtsEnabled: boolean;
+      aiTtsVoice: string;
+      aiTtsModel: string;
       adapter: PlayerAdapter;
     }
   | { status: 'not-found' }
@@ -94,6 +99,10 @@ export function usePlayerMount(
           aiModel: opened.aiModel,
           aiEffort: opened.aiEffort,
           aiManualBaseUrl: opened.aiManualBaseUrl,
+          lookupEnabled: opened.lookupEnabled,
+          aiTtsEnabled: opened.aiTtsEnabled,
+          aiTtsVoice: opened.aiTtsVoice,
+          aiTtsModel: opened.aiTtsModel,
           adapter,
         });
       } catch (err) {
