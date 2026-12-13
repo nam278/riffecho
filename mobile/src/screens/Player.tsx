@@ -140,10 +140,7 @@ export function PlayerScreen({
           alignSelf: 'center',
         }}
       >
-        <div
-          ref={hostRef}
-          className="h-full w-full [&_iframe]:block [&_iframe]:h-full [&_iframe]:w-full"
-        />
+        <div ref={hostRef} className="h-full w-full" />
         {showOverlay && activeSegment ? (
           <p className="pointer-events-none absolute inset-x-0 bottom-14 mx-auto w-fit max-w-[92%] rounded-lg bg-black/60 px-3 py-1.5 text-center text-sm font-bold text-white">
             {activeSegment.text}

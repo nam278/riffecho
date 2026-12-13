@@ -51,46 +51,55 @@ export function useWatchPlayer(
     [player],
   );
 
+  const poll = useCallback(() => {
+    if (adapter === null) return;
+    if (typeof document !== 'undefined' && document.hidden) return;
+    const sample: ClockSample = {
+      timeMs: adapter.getTimeMs(),
+      durationMs: adapter.getDurationMs(),
+    };
+    const previous = previousSample.current;
+    const jumped = isAdJump(previous, sample);
+    previousSample.current = sample;
+    // Apply the ad signal BEFORE the paused-skip below: a native-control
+    // seek/duration change while paused flags once, and the next unchanged
+    // paused poll must be able to clear it — otherwise the overlay latches
+    // hidden until play. Only between-poll signals (§8.2) count, so the
+    // stored transcript duration can never latch an ad on its own.
+    setAdSuspected(jumped);
+    const paused = adapter.isPaused();
+    // While paused with an unchanged clock there is nothing new to show;
+    // skipping the setState avoids re-rendering the transcript 10x/s.
+    if (
+      paused &&
+      previous !== null &&
+      sample.timeMs === previous.timeMs &&
+      sample.durationMs === previous.durationMs
+    ) {
+      return;
+    }
+    setTimeMs(sample.timeMs);
+    setPlaying(!paused);
+  }, [adapter]);
+
   useEffect(() => {
     if (!enabled || adapter === null) return;
     previousSample.current = null;
-
-    const poll = () => {
-      if (typeof document !== 'undefined' && document.hidden) return;
-      const sample: ClockSample = {
-        timeMs: adapter.getTimeMs(),
-        durationMs: adapter.getDurationMs(),
-      };
-      const previous = previousSample.current;
-      const jumped = isAdJump(previous, sample);
-      previousSample.current = sample;
-      // While paused with an unchanged clock there is nothing new to show;
-      // skipping the setState avoids re-rendering the transcript 10x/s.
-      if (
-        adapter.isPaused() &&
-        previous !== null &&
-        sample.timeMs === previous.timeMs &&
-        sample.durationMs === previous.durationMs
-      ) {
-        return;
-      }
-      setTimeMs(sample.timeMs);
-      setPlaying(!adapter.isPaused());
-      // Only between-poll signals (spec §8.2): the stored transcript duration
-      // can legitimately differ from the player's, so it never latches an ad.
-      setAdSuspected(jumped);
-    };
     poll();
     const unsubscribe = adapter.onStateChange((state) => {
       setPlaying(state === PLAYING);
       poll();
     });
+    return unsubscribe;
+  }, [adapter, enabled, poll]);
+
+  // Clock poll runs only while playing (spec §8.2/§10: no polling when
+  // paused or backgrounded); play resumes it via onStateChange above.
+  useEffect(() => {
+    if (!enabled || adapter === null || !playing) return;
     const timer = setInterval(poll, POLL_MS);
-    return () => {
-      clearInterval(timer);
-      unsubscribe();
-    };
-  }, [adapter, enabled]);
+    return () => clearInterval(timer);
+  }, [adapter, enabled, playing, poll]);
 
   const activeIndex = useMemo(
     () => (enabled ? activeSegmentIndexAt(segments, timeMs) : -1),

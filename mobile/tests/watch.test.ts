@@ -10,6 +10,7 @@ import {
   shouldShowOverlay,
   videoWidthCss,
   watchMainView,
+  type PlayerStatus,
 } from '@/state/watch';
 
 const SEGMENTS: Segment[] = [
@@ -121,7 +122,12 @@ describe('videoWidthCss', () => {
 });
 
 describe('shouldShowOverlay', () => {
-  const base = {
+  const base: {
+    playerStatus: PlayerStatus;
+    watching: boolean;
+    adSuspected: boolean;
+    hasActiveSegment: boolean;
+  } = {
     playerStatus: 'ready',
     watching: true,
     adSuspected: false,
@@ -133,7 +139,7 @@ describe('shouldShowOverlay', () => {
   });
 
   it.each([
-    ['not ready', { playerStatus: 'loading' }],
+    ['not ready', { playerStatus: 'loading' as const }],
     ['not watching', { watching: false }],
     ['ad suspected', { adSuspected: true }],
     ['no active segment', { hasActiveSegment: false }],

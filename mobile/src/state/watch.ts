@@ -71,6 +71,13 @@ export function isAdJump(
   return Math.abs(current.timeMs - previous.timeMs) > 1_500;
 }
 
+export type PlayerStatus =
+  | 'loading'
+  | 'ready'
+  | 'not-found'
+  | 'load-failed'
+  | 'mount-failed';
+
 export type WatchMainView =
   | 'loading'
   | 'not-found'
@@ -82,7 +89,7 @@ export type WatchMainView =
 
 /** Which main region the Player renders below the video (error branches). */
 export function watchMainView(input: {
-  playerStatus: 'loading' | 'ready' | 'not-found' | 'load-failed' | 'mount-failed';
+  playerStatus: PlayerStatus;
   watching: boolean;
   segmentCount: number;
 }): WatchMainView {
@@ -113,7 +120,7 @@ export function videoWidthCss(collapsed: boolean): string {
 
 /** EN overlay shows only the current sentence: ready, watching, no ad. */
 export function shouldShowOverlay(input: {
-  playerStatus: string;
+  playerStatus: PlayerStatus;
   watching: boolean;
   adSuspected: boolean;
   hasActiveSegment: boolean;
