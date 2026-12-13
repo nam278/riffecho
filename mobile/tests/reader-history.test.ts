@@ -134,10 +134,77 @@ describe('buildReadingHistoryEntry (#224)', () => {
     expect(isPresetHomepageUrl('https://www.theguardian.com/news/2026/story')).toBe(false);
   });
 
+  it('never records the Tuổi Trẻ redirect-final homepage (news.tuoitre.vn)', () => {
+    // https://tuoitrenews.vn/ 302-redirects to https://news.tuoitre.vn/,
+    // so the WebView reports the FINAL URL on a preset tap; that final
+    // homepage must be excluded too, while the literal preset URL stays
+    // excluded as well.
+    expect(isPresetHomepageUrl('https://tuoitrenews.vn/')).toBe(true);
+    expect(isPresetHomepageUrl('https://news.tuoitre.vn/')).toBe(true);
+    expect(isPresetHomepageUrl('https://news.tuoitre.vn')).toBe(true);
+    for (const url of [
+      'https://news.tuoitre.vn/',
+      'https://tuoitrenews.vn/',
+      'https://news.tuoitre.vn/?utm_source=preset',
+    ]) {
+      expect(buildReadingHistoryEntry({ url, title: 'Tuổi Trẻ News', now: T0 }), url).toBeNull();
+    }
+  });
+
+  it('excludes preset homepages by origin+pathname across slash/query/fragment variants', () => {
+    for (const url of [
+      'https://www.theguardian.com',
+      'https://www.theguardian.com/',
+      'https://www.theguardian.com/?utm_source=x',
+      'https://www.theguardian.com/#top',
+      'https://www.bbc.co.uk/learningenglish',
+      'https://www.bbc.co.uk/learningenglish/',
+      'https://www.bbc.co.uk/learningenglish?utm_source=x',
+      'https://www.bbc.co.uk/learningenglish/#section',
+      'https://learningenglish.voanews.com?utm_source=x',
+    ]) {
+      expect(isPresetHomepageUrl(url), url).toBe(true);
+      expect(buildReadingHistoryEntry({ url, title: 'Homepage', now: T0 }), url).toBeNull();
+    }
+  });
+
+  it('records a tap-through article on news.tuoitre.vn (deeper path)', () => {
+    expect(
+      buildReadingHistoryEntry({
+        url: 'https://news.tuoitre.vn/thoi-su/story-123.htm?utm_source=x',
+        title: 'Tuoi Tre story',
+        now: T0,
+      }),
+    ).toEqual({
+      title: 'Tuoi Tre story',
+      url: 'https://news.tuoitre.vn/thoi-su/story-123.htm?utm_source=x',
+      source: 'news.tuoitre.vn',
+      openedAt: T0,
+    });
+    expect(isPresetHomepageUrl('https://news.tuoitre.vn/thoi-su/story-123.htm')).toBe(false);
+  });
+
   it('refuses non-http(s) and unparseable URLs', () => {
     for (const url of ['ftp://example.com/story', 'about:blank', 'not a url', '']) {
       expect(buildReadingHistoryEntry({ url, title: 'T', now: T0 }), url).toBeNull();
     }
+  });
+
+  it('rejects tampered-huge title/url in the builder (length caps)', () => {
+    expect(
+      buildReadingHistoryEntry({
+        url: 'https://example.com/story',
+        title: 'x'.repeat(1001),
+        now: T0,
+      }),
+    ).toBeNull();
+    expect(
+      buildReadingHistoryEntry({
+        url: `https://example.com/${'a'.repeat(4100)}`,
+        title: 'T',
+        now: T0,
+      }),
+    ).toBeNull();
   });
 });
 
@@ -257,6 +324,25 @@ describe('parseReadingHistory strict validation (#224)', () => {
       { version: 1, entries: [validDoc.entries[0], { ...entry(), title: 7 }] },
       // Duplicate URL and out-of-order timestamps break the invariants.
       { version: 1, entries: [entry(), entry()] },
+      // Duplicates are keyed on the NORMALIZED href: the bare origin and
+      // its trailing-slash form are the same URL.
+      {
+        version: 1,
+        entries: [
+          entry({ url: 'https://example.com', openedAt: T0 + 1000 }),
+          entry({ url: 'https://example.com/', openedAt: T0 }),
+        ],
+      },
+      // Source must be the URL's hostname, not free text.
+      { version: 1, entries: [{ ...entry(), source: 'evil.example.com' }] },
+      { version: 1, entries: [{ ...entry(), source: 'example.com ' }] },
+      // Tampered-huge strings are rejected wholesale (all-or-nothing).
+      { version: 1, entries: [{ ...entry(), title: 'x'.repeat(1001) }] },
+      {
+        version: 1,
+        entries: [{ ...entry(), url: `https://example.com/${'a'.repeat(4100)}` }],
+      },
+      { version: 1, entries: [{ ...entry(), source: 'x'.repeat(254) }] },
       {
         version: 1,
         entries: [entry({ openedAt: T0 }), entry({ openedAt: T0 + 1000 })],
@@ -369,6 +455,45 @@ describe('reading history store round-trip (#224)', () => {
         now: T0,
       }),
     ).resolves.toEqual([entry()]);
+  });
+
+  it('serializes concurrent records so neither entry is lost', async () => {
+    const { store } = fakeStore();
+    await Promise.all([
+      recordReadingHistory(store, {
+        url: 'https://example.com/first',
+        title: 'First',
+        now: T0,
+      }),
+      recordReadingHistory(store, {
+        url: 'https://example.org/second',
+        title: 'Second',
+        now: T0 + 1000,
+      }),
+    ]);
+    expect((await loadReadingHistory(store)).map((item) => item.url)).toEqual([
+      'https://example.org/second',
+      'https://example.com/first',
+    ]);
+  });
+
+  it('serializes concurrent cross-instance deletes (no resurrection)', async () => {
+    const { store } = fakeStore();
+    await recordReadingHistory(store, {
+      url: 'https://example.com/a',
+      title: 'A',
+      now: T0,
+    });
+    await recordReadingHistory(store, {
+      url: 'https://example.com/b',
+      title: 'B',
+      now: T0 + 1000,
+    });
+    await Promise.all([
+      deleteReadingHistoryEntry(store, 'https://example.com/a'),
+      deleteReadingHistoryEntry(store, 'https://example.com/b'),
+    ]);
+    expect(await loadReadingHistory(store)).toEqual([]);
   });
 
   it('saveReadingHistory refuses off-schema entries', async () => {

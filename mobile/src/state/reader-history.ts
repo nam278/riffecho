@@ -4,8 +4,9 @@
  * from Google tap-through, a preset tap-through, a pasted address or
  * a reopen from this history — is recorded once as
  * `{ title, url, source (hostname), openedAt }`, newest first, capped
- * at 30. Google search-results pages and the exact preset homepages
- * are not articles and never record; tapping through from either to
+ * at 30. Google search-results pages and the preset homepages
+ * (matched by origin+pathname) are not articles and never record;
+ * tapping through from either to
  * an article records that article. No article text or translation is
  * ever stored — metadata only.
  *
@@ -29,6 +30,14 @@ export const READING_HISTORY_KEY = 'mobile:reader-history';
 export const READING_HISTORY_VERSION = 1;
 /** Cap on stored entries; the oldest is evicted past it (#224). */
 export const MAX_READING_HISTORY_ENTRIES = 30;
+/**
+ * Generous length caps (parse hardening): real headlines/hosts/URLs sit
+ * far below these, so a tampered stored document carrying huge strings
+ * is rejected wholesale instead of trusted.
+ */
+export const MAX_READING_HISTORY_TITLE_CHARS = 1000;
+export const MAX_READING_HISTORY_URL_CHARS = 4096;
+export const MAX_READING_HISTORY_SOURCE_CHARS = 253;
 
 export type ReadingHistoryEntry = {
   title: string;
@@ -36,16 +45,6 @@ export type ReadingHistoryEntry = {
   source: string;
   openedAt: number;
 };
-
-const PRESET_HREFS: ReadonlySet<string> = new Set(
-  READER_PRESETS.map((preset) => {
-    try {
-      return new URL(preset.url).href;
-    } catch {
-      return preset.url;
-    }
-  }),
-);
 
 function parseHttpUrl(value: string): URL | null {
   let parsed: URL;
@@ -59,14 +58,46 @@ function parseHttpUrl(value: string): URL | null {
 }
 
 /**
- * Whether a loaded URL is exactly one of the fixed preset homepages
- * (#219 destinations, compared by normalized href so a missing
- * trailing slash still matches): a preset homepage itself is not an
- * article and never enters history, while any deeper URL does.
+ * Homepage identity key: origin + pathname only, trailing slashes
+ * stripped (root stays `/`). Query and fragment never distinguish a
+ * homepage from itself, and a section homepage matches with or
+ * without its trailing slash (`/learningenglish` ≡ `/learningenglish/`).
+ */
+function homepageKey(parsed: URL): string {
+  const pathname = parsed.pathname.replace(/\/+$/, '') || '/';
+  return `${parsed.origin}${pathname}`;
+}
+
+/**
+ * Redirect-final preset homepages: the Tuổi Trẻ News preset URL
+ * (https://tuoitrenews.vn/) 302-redirects to https://news.tuoitre.vn/,
+ * and the WebView reports that FINAL URL on `pageLoaded` — so the
+ * canonical target is excluded alongside the literal preset URL.
+ */
+const REDIRECT_FINAL_PRESET_HOMEPAGES: readonly string[] = [
+  'https://news.tuoitre.vn/',
+];
+
+const PRESET_HOMEPAGE_KEYS: ReadonlySet<string> = new Set(
+  [
+    ...READER_PRESETS.map((preset) => preset.url),
+    ...REDIRECT_FINAL_PRESET_HOMEPAGES,
+  ]
+    .map((value) => parseHttpUrl(value))
+    .filter((parsed): parsed is URL => parsed !== null)
+    .map((parsed) => homepageKey(parsed)),
+);
+
+/**
+ * Whether a loaded URL is one of the fixed preset homepages (#219
+ * destinations plus redirect-final targets), compared by origin +
+ * pathname so slash/query/fragment variants still count as the
+ * homepage: a preset homepage itself is not an article and never
+ * enters history, while any deeper URL does.
  */
 export function isPresetHomepageUrl(url: string): boolean {
   const parsed = parseHttpUrl(url);
-  return parsed !== null && PRESET_HREFS.has(parsed.href);
+  return parsed !== null && PRESET_HOMEPAGE_KEYS.has(homepageKey(parsed));
 }
 
 /**
@@ -84,9 +115,12 @@ export function buildReadingHistoryEntry(input: {
 }): ReadingHistoryEntry | null {
   const parsed = parseHttpUrl(input.url);
   if (parsed === null) return null;
+  if (parsed.href.length > MAX_READING_HISTORY_URL_CHARS) return null;
+  if (parsed.hostname.length > MAX_READING_HISTORY_SOURCE_CHARS) return null;
   if (isGoogleSearchPageUrl(parsed.href)) return null;
-  if (PRESET_HREFS.has(parsed.href)) return null;
+  if (PRESET_HOMEPAGE_KEYS.has(homepageKey(parsed))) return null;
   const title = input.title.trim();
+  if (title.length > MAX_READING_HISTORY_TITLE_CHARS) return null;
   return {
     title: title.length > 0 ? title : parsed.hostname,
     url: parsed.href,
@@ -164,9 +198,24 @@ export function parseReadingHistory(value: unknown): ReadingHistoryEntry[] {
       return [];
     }
     const { title, url, source, openedAt } = raw;
-    if (typeof title !== 'string' || title.trim().length === 0) return [];
-    if (typeof source !== 'string' || source.trim().length === 0) return [];
-    if (typeof url !== 'string' || parseHttpUrl(url) === null) return [];
+    if (
+      typeof title !== 'string' ||
+      title.trim().length === 0 ||
+      title.length > MAX_READING_HISTORY_TITLE_CHARS
+    ) {
+      return [];
+    }
+    if (
+      typeof source !== 'string' ||
+      source.trim().length === 0 ||
+      source.length > MAX_READING_HISTORY_SOURCE_CHARS
+    ) {
+      return [];
+    }
+    if (typeof url !== 'string' || url.length > MAX_READING_HISTORY_URL_CHARS) return [];
+    const parsed = parseHttpUrl(url);
+    if (parsed === null) return [];
+    if (source !== parsed.hostname) return [];
     if (
       typeof openedAt !== 'number' ||
       !Number.isInteger(openedAt) ||
@@ -175,8 +224,10 @@ export function parseReadingHistory(value: unknown): ReadingHistoryEntry[] {
     ) {
       return [];
     }
-    if (seenUrls.has(url)) return [];
-    seenUrls.add(url);
+    // Duplicates key on the normalized href, so a bare origin and its
+    // trailing-slash form are the same stored URL.
+    if (seenUrls.has(parsed.href)) return [];
+    seenUrls.add(parsed.href);
     previousOpenedAt = openedAt;
     entries.push({ title, url, source, openedAt });
   }
@@ -227,6 +278,26 @@ export async function saveReadingHistory(
 }
 
 /**
+ * ONE module-level chain serializing every history mutation (record /
+ * delete / clear), across component instances: the Article screen's
+ * per-instance chain alone let ReaderHome delete/clear race a record
+ * (or a second screen instance), resurrecting rows or losing entries
+ * to interleaved load-modify-write cycles.
+ */
+let historyMutationChain: Promise<void> = Promise.resolve();
+
+function enqueueReadingHistoryMutation<T>(
+  operation: () => Promise<T>,
+): Promise<T> {
+  const run = historyMutationChain.then(operation, operation);
+  historyMutationChain = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  return run;
+}
+
+/**
  * Record one successful article load: build the entry (null when the
  * page is a search-results page, a preset homepage or not http(s) —
  * then nothing is written), dedupe/cap, and persist. Never throws: a
@@ -239,39 +310,45 @@ export async function recordReadingHistory(
 ): Promise<ReadingHistoryEntry[] | null> {
   const entry = buildReadingHistoryEntry(input);
   if (entry === null) return null;
-  const next = addReadingHistoryEntry(await loadReadingHistory(store), entry);
-  try {
-    await saveReadingHistory(store, next);
-  } catch {
-    // History is best-effort; the article still opened fine.
-  }
-  return next;
+  return enqueueReadingHistoryMutation(async () => {
+    const next = addReadingHistoryEntry(await loadReadingHistory(store), entry);
+    try {
+      await saveReadingHistory(store, next);
+    } catch {
+      // History is best-effort; the article still opened fine.
+    }
+    return next;
+  });
 }
 
 /** Delete one entry by URL and persist the rest. Never throws. */
-export async function deleteReadingHistoryEntry(
+export function deleteReadingHistoryEntry(
   store: ReadingHistoryStore,
   url: string,
 ): Promise<ReadingHistoryEntry[]> {
-  const next = removeReadingHistoryEntry(await loadReadingHistory(store), url);
-  try {
-    await saveReadingHistory(store, next);
-  } catch {
-    // In-memory removal already happened for the caller; storage retries
-    // on the next mutation.
-  }
-  return next;
+  return enqueueReadingHistoryMutation(async () => {
+    const next = removeReadingHistoryEntry(await loadReadingHistory(store), url);
+    try {
+      await saveReadingHistory(store, next);
+    } catch {
+      // In-memory removal already happened for the caller; storage retries
+      // on the next mutation.
+    }
+    return next;
+  });
 }
 
 /** Xoá tất cả: remove the whole history document. Never throws. */
-export async function clearReadingHistory(
+export function clearReadingHistory(
   store: ReadingHistoryStore,
 ): Promise<void> {
-  try {
-    await store.remove(READING_HISTORY_KEY);
-  } catch {
-    // Best effort; the in-memory list is already empty for the caller.
-  }
+  return enqueueReadingHistoryMutation(async () => {
+    try {
+      await store.remove(READING_HISTORY_KEY);
+    } catch {
+      // Best effort; the in-memory list is already empty for the caller.
+    }
+  });
 }
 
 const MINUTE_MS = 60_000;

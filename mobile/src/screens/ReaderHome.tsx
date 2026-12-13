@@ -93,6 +93,9 @@ export function ReaderHomeScreen({
           onChange={(event) => {
             setDraft(event.target.value);
             setError(null);
+            // Typing hides the history section; an armed clear-all
+            // confirm must not survive to reappear armed on clear.
+            if (event.target.value.length > 0) setConfirmingClear(false);
           }}
           placeholder="Dán link, gõ địa chỉ web hoặc từ khoá…"
           spellCheck={false}

@@ -227,6 +227,27 @@ describe('ReaderHome reading history (#224)', () => {
     expect(container.textContent).toContain('Nguồn đọc sẵn');
   });
 
+  it('resets an armed clear-all confirm when the omnibox gets text', async () => {
+    const store = fakeStore();
+    await recordReadingHistory(store, {
+      url: 'https://example.com/story',
+      title: 'Climate story',
+      now: Date.now(),
+    });
+    const container = await renderReaderHome(() => undefined, store);
+
+    await click(buttonByText(container, 'Xoá tất cả'));
+    expect(container.textContent).toContain('Xoá toàn bộ lịch sử');
+
+    // Typing hides the section; the armed confirm must not survive it.
+    await typeInAddressInput(container, 'voanews.com');
+    await typeInAddressInput(container, '');
+
+    expect(container.textContent).toContain('Climate story');
+    expect(container.textContent).not.toContain('Xoá toàn bộ lịch sử');
+    expect((await loadReadingHistory(store)).length).toBe(1);
+  });
+
   it('hides history while the omnibox has text, like the presets', async () => {
     const store = fakeStore();
     await recordReadingHistory(store, {
