@@ -222,6 +222,13 @@ export function useAiSettings(): AiSettingsController {
   }, []);
 
   useEffect(() => {
+    // Wait for the stored provider: fetching the initial default provider's
+    // catalog first lets the resolve effect below run against the wrong
+    // catalog (status already `ready`) and persist its fallback model over
+    // the saved OpenCode Go selection on every mount.
+    if (!settingsLoaded) {
+      return;
+    }
     if (isManual) {
       setModels([]);
       setModelsStatus('ready');
@@ -263,7 +270,7 @@ export function useAiSettings(): AiSettingsController {
       clearTimeout(timeout);
       controller.abort();
     };
-  }, [isManual, provider, modelsVersion]);
+  }, [isManual, provider, modelsVersion, settingsLoaded]);
 
   useEffect(() => {
     if (!settingsLoaded || modelsStatus !== 'ready' || isManual) {
@@ -402,6 +409,7 @@ export function useAiSettings(): AiSettingsController {
   );
 
   const chooseEffort = useCallback((nextEffort: string) => {
+    pickedRef.current = true;
     setEffort(nextEffort);
     persist({ aiEffort: nextEffort });
   }, []);
