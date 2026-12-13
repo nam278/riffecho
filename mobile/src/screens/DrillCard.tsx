@@ -88,6 +88,8 @@ export type DrillCardProps = {
   errorKind: MicErrorKind | null;
   bars: number[];
   elapsedMs: number;
+  /** Auto-stop cap of the take; the timer counts up to it (extension parity). */
+  autoStopMs: number;
   hasTake: boolean;
   takePlaying: boolean;
   samplePlaying: boolean;
@@ -136,6 +138,7 @@ export function DrillCard(props: DrillCardProps) {
     errorKind,
     bars,
     elapsedMs,
+    autoStopMs,
     hasTake,
     takePlaying,
     samplePlaying,
@@ -311,7 +314,7 @@ export function DrillCard(props: DrillCardProps) {
               ))}
             </div>
             <span className="shrink-0 font-mono text-[11px] font-bold tabular-nums">
-              {formatTime(elapsedMs / 1000)}
+              {formatTime(elapsedMs / 1000)} / {formatTime(autoStopMs / 1000)}
             </span>
           </div>
         ) : null}

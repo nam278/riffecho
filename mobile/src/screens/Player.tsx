@@ -805,6 +805,11 @@ export function PlayerScreen({
   });
   const liveStartedRef = useRef(false);
   const recorder = useRecorder({
+    // Auto-stop cap follows the sentence being practised, like the
+    // extension (shared autoStopMs in lib/recorder).
+    riffDurationMs: effectiveSegment
+      ? effectiveSegment.endMs - effectiveSegment.startMs
+      : 0,
     pauseBeforeRecord: async () => {
       stopDictationPlayback();
       adapterRef.current?.pause();
@@ -1116,6 +1121,7 @@ export function PlayerScreen({
         checkGate={luyenGate}
         checkResult={luyenCheckResult}
         currentIndex={effectiveIndex}
+        autoStopMs={recorder.autoStopMs}
         elapsedMs={recorder.elapsedMs}
         errorKind={recorder.errorKind}
         hasTake={recorder.take !== null}

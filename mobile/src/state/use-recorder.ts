@@ -7,6 +7,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import {
+  AUTO_STOP_MIN_MS,
+  autoStopMs,
   classifyMicError,
   PAUSE_SETTLE_MS,
   recorderErrorMessage,
@@ -29,6 +31,13 @@ import {
 export type RecorderUiStage = 'idle' | 'requesting' | 'recording' | 'recorded' | 'error';
 
 export type UseRecorderOptions = {
+  /**
+   * Duration of the sentence (or manual range) being practised. The
+   * take auto-stops at the shared cap `autoStopMs(riffDurationMs)`
+   * (min 6s, max 15s, segment + 2s — design-spec §8.3), exactly like
+   * the extension recorder; missing/invalid collapses to the 6s floor.
+   */
+  riffDurationMs?: number;
   /** Awaited (plus the shared settle) right before capture starts. */
   pauseBeforeRecord?: () => Promise<void> | void;
   /** Fired with the take stream when capture starts (live transcript). */
@@ -44,6 +53,8 @@ export type RecorderController = {
   errorMessage: string | null;
   bars: number[];
   elapsedMs: number;
+  /** Auto-stop cap of the current/last take (what the timer counts to). */
+  autoStopMs: number;
   take: Take | null;
   isPlayingTake: boolean;
   start: () => Promise<void>;
@@ -77,6 +88,7 @@ export function useRecorder(options: UseRecorderOptions = {}): RecorderControlle
   const [errorKind, setErrorKind] = useState<MicErrorKind | null>(null);
   const [bars, setBars] = useState<number[]>([]);
   const [elapsedMs, setElapsedMs] = useState(0);
+  const [autoStopStateMs, setAutoStopStateMs] = useState(AUTO_STOP_MIN_MS);
   const [take, setTake] = useState<Take | null>(null);
   const [isPlayingTake, setIsPlayingTake] = useState(false);
 
@@ -87,17 +99,26 @@ export function useRecorder(options: UseRecorderOptions = {}): RecorderControlle
   const takeRef = useRef<Take | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const timerRef = useRef<number | null>(null);
+  const autoStopTimerRef = useRef<number | null>(null);
   const unsubscribeLevelRef = useRef<(() => void) | null>(null);
   const takeIdRef = useRef(0);
   const optionsRef = useRef(options);
   useEffect(() => {
     optionsRef.current = options;
   });
+  // Latest `stop` for the auto-stop timeout scheduled in `start`
+  // (assigned after `stop` below; the timeout only fires while
+  // recording, by which time a render has refreshed it).
+  const stopRef = useRef<() => Promise<void>>(async () => undefined);
 
   const clearTimer = useCallback(() => {
     if (timerRef.current !== null) {
       window.clearInterval(timerRef.current);
       timerRef.current = null;
+    }
+    if (autoStopTimerRef.current !== null) {
+      window.clearTimeout(autoStopTimerRef.current);
+      autoStopTimerRef.current = null;
     }
   }, []);
 
@@ -197,6 +218,17 @@ export function useRecorder(options: UseRecorderOptions = {}): RecorderControlle
         setElapsedMs(Date.now() - startedAt);
       }, 100);
       setStage('recording');
+      // Auto-stop parity with the extension recorder (owner
+      // 2026-12-14): the take ends itself at the shared cap so a
+      // forgotten recording cannot run away behind the card. The
+      // latest `stop` is invoked via stopRef because `stop` closes
+      // over the stage state at schedule time.
+      const limit = autoStopMs(optionsRef.current.riffDurationMs ?? 0);
+      setAutoStopStateMs(limit);
+      autoStopTimerRef.current = window.setTimeout(() => {
+        autoStopTimerRef.current = null;
+        void stopRef.current();
+      }, limit);
       optionsRef.current.onRecordingStart?.(handle.stream);
     } catch (error) {
       if (!isCurrent()) return;
@@ -245,6 +277,10 @@ export function useRecorder(options: UseRecorderOptions = {}): RecorderControlle
     setStage('recorded');
   }, [clearTimer, stage]);
 
+  useEffect(() => {
+    stopRef.current = stop;
+  });
+
   const reset = useCallback(() => {
     generationRef.current += 1;
     stopLiveCapture();
@@ -290,6 +326,7 @@ export function useRecorder(options: UseRecorderOptions = {}): RecorderControlle
     errorMessage: errorKind === null ? null : recorderErrorMessage(toRecorderError(errorKind)),
     bars,
     elapsedMs,
+    autoStopMs: autoStopStateMs,
     take,
     isPlayingTake,
     start,
