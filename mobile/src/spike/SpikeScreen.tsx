@@ -47,8 +47,8 @@ const INITIAL_ORIGIN =
     ? INITIAL_ORIGIN_RAW
     : 'app';
 
-function originForMode(mode: OriginMode): string {
-  if (mode === 'omit') return '';
+function originForMode(mode: OriginMode): string | null {
+  if (mode === 'omit') return null;
   if (mode === 'youtube') return 'https://www.youtube.com';
   return window.location.origin;
 }

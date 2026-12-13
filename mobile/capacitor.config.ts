@@ -17,10 +17,12 @@ const config: CapacitorConfig = {
   server: {
     androidScheme: 'https',
     // The embedded loopback server is the production origin. A live-reload
-    // server replaces it only when NODE_ENV=development at `cap sync` time.
+    // server replaces it only when NODE_ENV=development at `cap sync` time,
+    // and only that dev override enables `cleartext` (an Android-wide flag);
+    // iOS loopback access is scoped by the ATS exception in Info.plist.
     ...(spikeServerUrl && allowSpikeServer
       ? { url: spikeServerUrl, cleartext: true }
-      : { url: LOCAL_SERVER_ORIGIN, cleartext: true }),
+      : { url: LOCAL_SERVER_ORIGIN }),
   },
   plugins: {
     CapacitorHttp: {

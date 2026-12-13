@@ -10,11 +10,15 @@ import Network
 /// reachable from the LAN.
 final class LocalServer {
     static let shared = LocalServer()
-    static let origin = "http://127.0.0.1:51823"
     static let port: UInt16 = 51823
+    /// Derived from `port` so the two literals cannot drift; must match
+    /// `LOCAL_SERVER_ORIGIN` in `capacitor.config.ts`.
+    static var origin: String { "http://127.0.0.1:\(port)" }
 
     private var listener: NWListener?
     private let queue = DispatchQueue(label: "riffecho.localserver")
+    private let readySemaphore = DispatchSemaphore(value: 0)
+    private var failureRetries = 0
 
     private lazy var publicDir: URL = {
         guard let url = Bundle.main.url(forResource: "public", withExtension: nil) else {
@@ -25,7 +29,14 @@ final class LocalServer {
 
     func start() {
         guard listener == nil else { return }
+        startListener()
+        // The WebView loads `server.url` as soon as the scene appears, so
+        // wait (bounded) until the socket is bound; a slow start must not
+        // blank the first load.
+        _ = readySemaphore.wait(timeout: .now() + 2)
+    }
 
+    private func startListener() {
         let params = NWParameters.tcp
         params.allowLocalEndpointReuse = true
         params.requiredLocalEndpoint = NWEndpoint.hostPort(
@@ -37,26 +48,55 @@ final class LocalServer {
             listener = try NWListener(using: params)
         } catch {
             NSLog("[LocalServer] failed to create listener: %@", String(describing: error))
+            scheduleRetry()
             return
         }
 
         listener?.newConnectionHandler = { [weak self] connection in
             self?.handle(connection)
         }
-        listener?.stateUpdateHandler = { state in
-            if case .failed(let error) = state {
+        listener?.stateUpdateHandler = { [weak self] state in
+            guard let self else { return }
+            switch state {
+            case .ready:
+                self.failureRetries = 0
+                self.readySemaphore.signal()
+                NSLog("[LocalServer] serving %@ on %@", Self.origin, self.publicDir.path)
+            case .failed(let error):
                 NSLog("[LocalServer] listener failed: %@", String(describing: error))
+                self.listener = nil
+                self.scheduleRetry()
+            default:
+                break
             }
         }
         listener?.start(queue: queue)
-        NSLog("[LocalServer] serving %@ on %@", Self.origin, publicDir.path)
+    }
+
+    private func scheduleRetry() {
+        guard failureRetries < 3 else {
+            NSLog("[LocalServer] giving up after %d retries", failureRetries)
+            readySemaphore.signal()
+            return
+        }
+        failureRetries += 1
+        queue.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+            guard let self, self.listener == nil else { return }
+            self.startListener()
+        }
     }
 
     // MARK: - Request handling
 
     private func handle(_ connection: NWConnection) {
         connection.start(queue: queue)
-        connection.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { [weak self] data, _, _, error in
+        receive(connection, accumulated: Data())
+    }
+
+    /// Accumulates until the header terminator arrives (or the peer closes /
+    /// the size cap hits), so a split request line cannot mis-serve.
+    private func receive(_ connection: NWConnection, accumulated: Data) {
+        connection.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { [weak self] data, _, isComplete, error in
             guard let self else {
                 connection.cancel()
                 return
@@ -66,11 +106,20 @@ final class LocalServer {
                 connection.cancel()
                 return
             }
-            let request = data.flatMap { String(data: $0, encoding: .utf8) } ?? ""
-            let response = self.response(for: request)
-            connection.send(content: response, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { _ in
-                connection.cancel()
-            })
+            var buffer = accumulated
+            if let data {
+                buffer.append(data)
+            }
+            let headerEnd = Data("\r\n\r\n".utf8)
+            if buffer.range(of: headerEnd) != nil || isComplete || buffer.count >= 1_048_576 {
+                let request = String(data: buffer, encoding: .utf8) ?? ""
+                let response = self.response(for: request)
+                connection.send(content: response, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { _ in
+                    connection.cancel()
+                })
+                return
+            }
+            self.receive(connection, accumulated: buffer)
         }
     }
 

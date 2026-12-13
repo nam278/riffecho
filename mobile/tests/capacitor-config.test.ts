@@ -24,7 +24,8 @@ describe('capacitor config', () => {
 
   it('serves the bundle from the embedded loopback origin by default', () => {
     expect(config.server?.url).toBe(LOCAL_SERVER_ORIGIN);
-    expect(config.server?.cleartext).toBe(true);
+    // cleartext is an unscoped Android-wide flag; only the dev override sets it.
+    expect(config.server?.cleartext).toBeUndefined();
   });
 
   it('honors SPIKE_SERVER_URL only when NODE_ENV=development', async () => {
@@ -46,6 +47,6 @@ describe('capacitor config', () => {
     const prod = (await import('../capacitor.config')).default;
 
     expect(prod.server?.url).toBe(LOCAL_SERVER_ORIGIN);
-    expect(prod.server?.cleartext).toBe(true);
+    expect(prod.server?.cleartext).toBeUndefined();
   });
 });

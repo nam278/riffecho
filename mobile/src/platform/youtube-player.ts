@@ -29,7 +29,8 @@ export type YouTubeApi = {
 export type YouTubeDriverOptions = {
   api?: YouTubeApi;
   loadApi?: () => Promise<YouTubeApi>;
-  origin?: string;
+  /** Page origin to pass to YouTube; defaults to the page origin, `null` omits it. */
+  origin?: string | null;
 };
 
 /** The IFrame player reported an error before it became ready. */
@@ -103,8 +104,7 @@ export async function createYouTubePlayerDriver(
     modestbranding: 1,
     playsinline: 1,
   };
-  // `origin: ''` asks the spike to omit the parameter entirely.
-  if (options.origin !== '') {
+  if (options.origin !== null) {
     playerVars.origin = options.origin ?? window.location.origin;
   }
 

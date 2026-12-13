@@ -59,7 +59,7 @@ describe('createYouTubePlayerDriver', () => {
     expect(driver.getCurrentTime()).toBe(1.5);
   });
 
-  it('passes an explicit origin and omits it for the empty string', async () => {
+  it('passes an explicit origin and omits it for null', async () => {
     const { api, captured } = fakeApi();
 
     await createYouTubePlayerDriver(document.createElement('div'), 'abc123', {
@@ -72,7 +72,7 @@ describe('createYouTubePlayerDriver', () => {
 
     await createYouTubePlayerDriver(document.createElement('div'), 'abc123', {
       api,
-      origin: '',
+      origin: null,
     });
     expect(captured()?.options.playerVars).not.toHaveProperty('origin');
   });
