@@ -275,7 +275,11 @@ export function HomeScreen({ storage, onOpenPlayer }: HomeProps) {
             autoComplete="off"
             className="min-h-11 min-w-0 flex-1 rounded-xl border-2 border-foreground bg-card px-3 text-base text-card-foreground"
             onChange={(event) => setLookupDraft(event.target.value)}
-            placeholder="Tra từ/câu tiếng Anh hoặc /btw…"
+            placeholder={
+              settings.aiBtwEnabled
+                ? 'Tra từ/câu tiếng Anh hoặc /btw…'
+                : 'Tra từ/câu tiếng Anh…'
+            }
             spellCheck={false}
             value={lookupDraft}
           />
@@ -290,31 +294,37 @@ export function HomeScreen({ storage, onOpenPlayer }: HomeProps) {
               Tra
             </Button>
           ) : null}
-          <Button
-            aria-label={
-              btwAvailable
-                ? 'Hỏi AI nhanh (/btw)'
-                : 'Hỏi AI nhanh (/btw) chưa sẵn sàng'
-            }
-            aria-disabled={!btwAvailable}
-            className="size-11 shrink-0 rounded-xl"
-            onClick={(event) => {
-              if (!btwAvailable) {
-                setBtwHintOpen(true);
-                return;
+          {/* The quick-chat entry only exists while `/btw` is enabled
+              (owner 2026-12-13): no Sparkles button, no /btw promise in
+              the placeholder while it is off. Enabled-but-unconfigured
+              still shows the button and its locked hint. */}
+          {settings.aiBtwEnabled ? (
+            <Button
+              aria-label={
+                btwAvailable
+                  ? 'Hỏi AI nhanh (/btw)'
+                  : 'Hỏi AI nhanh (/btw) chưa sẵn sàng'
               }
-              btwTriggerRef.current = event.currentTarget;
-              setBtwHintOpen(false);
-              btwHome.openWith('');
-              setBtwSheetOpen(true);
-            }}
-            ref={btwTriggerRef}
-            size="icon"
-            type="button"
-            variant="outline"
-          >
-            <Sparkles aria-hidden="true" className="size-5" />
-          </Button>
+              aria-disabled={!btwAvailable}
+              className="size-11 shrink-0 rounded-xl"
+              onClick={(event) => {
+                if (!btwAvailable) {
+                  setBtwHintOpen(true);
+                  return;
+                }
+                btwTriggerRef.current = event.currentTarget;
+                setBtwHintOpen(false);
+                btwHome.openWith('');
+                setBtwSheetOpen(true);
+              }}
+              ref={btwTriggerRef}
+              size="icon"
+              type="button"
+              variant="outline"
+            >
+              <Sparkles aria-hidden="true" className="size-5" />
+            </Button>
+          ) : null}
         </form>
       ) : null}
 
