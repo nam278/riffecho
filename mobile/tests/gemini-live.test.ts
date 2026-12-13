@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import {
-  geminiKeyConfigured,
   mintGeminiLiveToken,
+  probeGeminiKey,
   readServerText,
   type GeminiTokenStorage,
 } from '@/platform/gemini-live';
@@ -120,14 +120,14 @@ describe('mintGeminiLiveToken', () => {
   });
 });
 
-describe('geminiKeyConfigured', () => {
-  it('reflects key presence and swallows storage failures', async () => {
+describe('probeGeminiKey', () => {
+  it('distinguishes configured, missing, and read-failed', async () => {
     await expect(
-      geminiKeyConfigured(fakeStorage({ preferAi: true, key: 'k' })),
-    ).resolves.toBe(true);
+      probeGeminiKey(fakeStorage({ preferAi: true, key: 'k' })),
+    ).resolves.toBe('configured');
     await expect(
-      geminiKeyConfigured(fakeStorage({ preferAi: true, key: null })),
-    ).resolves.toBe(false);
+      probeGeminiKey(fakeStorage({ preferAi: true, key: null })),
+    ).resolves.toBe('missing');
     const broken = {
       getIndex: vi.fn(async () => {
         throw new Error('boom');
@@ -136,7 +136,7 @@ describe('geminiKeyConfigured', () => {
         throw new Error('boom');
       }),
     } as unknown as GeminiTokenStorage;
-    await expect(geminiKeyConfigured(broken)).resolves.toBe(false);
+    await expect(probeGeminiKey(broken)).resolves.toBe('read-failed');
   });
 });
 

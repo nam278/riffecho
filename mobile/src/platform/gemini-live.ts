@@ -42,9 +42,9 @@ const WORKLET_FILE = 'live-transcribe-worklet.js';
 const WORKLET_PROCESSOR = 'riff-live-transcribe';
 
 export const GEMINI_ERROR_KEY_MISSING =
-  'Chưa có API key Google Gemini cho Máy nghe. Thêm key trong Cài đặt → Nói; bản ghi vẫn nằm trên máy.';
+  'Chưa có API key Google Gemini cho Máy nghe. Thêm key trong Cài đặt → AI; bản ghi vẫn nằm trên máy.';
 export const GEMINI_ERROR_KEY_INVALID =
-  'Key Google Gemini không đúng hoặc không đủ quyền. Kiểm tra lại trong Cài đặt → Nói; bản ghi vẫn nằm trên máy.';
+  'Key Google Gemini không đúng hoặc không đủ quyền. Kiểm tra lại trong Cài đặt → AI; bản ghi vẫn nằm trên máy.';
 export const GEMINI_ERROR_FAILED =
   'Không kết nối được nghe trực tiếp; bản ghi vẫn nằm trên máy.';
 /** Capture-stage failure (no AudioContext / worklet load), distinct from a socket failure. */
@@ -136,14 +136,21 @@ export async function mintGeminiLiveToken(deps: {
   }
 }
 
-/** Whether a Gemini key is stored (the engine's availability gate). */
-export async function geminiKeyConfigured(
+/**
+ * Key-presence probe for the Nói tab: a storage read failure must not
+ * masquerade as "no key" (extension shows a distinct read-failed state).
+ */
+export type GeminiKeyProbe = 'configured' | 'missing' | 'read-failed';
+
+export async function probeGeminiKey(
   storage: GeminiTokenStorage,
-): Promise<boolean> {
+): Promise<GeminiKeyProbe> {
   try {
-    return (await storage.getAiKey(GEMINI_PROVIDER.id)) !== null;
+    return (await storage.getAiKey(GEMINI_PROVIDER.id)) !== null
+      ? 'configured'
+      : 'missing';
   } catch {
-    return false;
+    return 'read-failed';
   }
 }
 

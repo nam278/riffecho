@@ -30,6 +30,12 @@ import {
 
 export type RecorderUiStage = 'idle' | 'requesting' | 'recording' | 'recorded' | 'error';
 
+/**
+ * UI error channel: mic failures plus the pause-verification failure
+ * (video would not pause before capture, extension `pause-timeout`).
+ */
+export type RecorderUiErrorKind = MicErrorKind | 'pause-timeout';
+
 export type UseRecorderOptions = {
   /**
    * Duration of the sentence (or manual range) being practised. The
@@ -49,7 +55,7 @@ export type UseRecorderOptions = {
 export type RecorderController = {
   stage: RecorderUiStage;
   permission: MicPermissionState;
-  errorKind: MicErrorKind | null;
+  errorKind: RecorderUiErrorKind | null;
   errorMessage: string | null;
   bars: number[];
   elapsedMs: number;
@@ -57,6 +63,8 @@ export type RecorderController = {
   autoStopMs: number;
   take: Take | null;
   isPlayingTake: boolean;
+  /** Why the last take playback failed (extension copy); null when fine. */
+  takePlaybackError: string | null;
   start: () => Promise<void>;
   stop: () => Promise<void>;
   /** Discard the take and return to idle (Thử lại). */
@@ -85,12 +93,13 @@ export function toRecorderError(kind: MicErrorKind): RecorderError {
 export function useRecorder(options: UseRecorderOptions = {}): RecorderController {
   const [stage, setStage] = useState<RecorderUiStage>('idle');
   const [permission, setPermission] = useState<MicPermissionState>('unknown');
-  const [errorKind, setErrorKind] = useState<MicErrorKind | null>(null);
+  const [errorKind, setErrorKind] = useState<RecorderUiErrorKind | null>(null);
   const [bars, setBars] = useState<number[]>([]);
   const [elapsedMs, setElapsedMs] = useState(0);
   const [autoStopStateMs, setAutoStopStateMs] = useState(AUTO_STOP_MIN_MS);
   const [take, setTake] = useState<Take | null>(null);
   const [isPlayingTake, setIsPlayingTake] = useState(false);
+  const [takePlaybackError, setTakePlaybackError] = useState<string | null>(null);
 
   const handleRef = useRef<RecordingHandle | null>(null);
   // Bumped on every start/reset/unmount: an async start that finishes after
@@ -144,6 +153,7 @@ export function useRecorder(options: UseRecorderOptions = {}): RecorderControlle
       audioRef.current = null;
     }
     setIsPlayingTake(false);
+    setTakePlaybackError(null);
   }, []);
 
   const discardTake = useCallback(() => {
@@ -233,7 +243,13 @@ export function useRecorder(options: UseRecorderOptions = {}): RecorderControlle
     } catch (error) {
       if (!isCurrent()) return;
       stopLiveCapture();
-      setErrorKind(classifyMicError(error as { name?: string }));
+      // pauseBeforeRecord rejects with this sentinel when the video
+      // refuses to pause in time (extension `pause-timeout`).
+      if (error instanceof Error && error.message === 'pause-timeout') {
+        setErrorKind('pause-timeout');
+      } else {
+        setErrorKind(classifyMicError(error as { name?: string }));
+      }
       setStage('error');
     }
   }, [discardTake, permission, stage, stopLiveCapture]);
@@ -300,6 +316,7 @@ export function useRecorder(options: UseRecorderOptions = {}): RecorderControlle
       stopPlayback();
       return;
     }
+    setTakePlaybackError(null);
     const audio = new Audio(current.url);
     audioRef.current = audio;
     audio.onended = () => {
@@ -308,11 +325,21 @@ export function useRecorder(options: UseRecorderOptions = {}): RecorderControlle
       }
       setIsPlayingTake(false);
     };
+    audio.onerror = () => {
+      if (audioRef.current === audio) {
+        audioRef.current = null;
+        // Extension parity: a take that cannot play says so instead of
+        // silently doing nothing (useDrillPlayback copy).
+        setTakePlaybackError('Không phát được bản ghi — thử lại.');
+      }
+      setIsPlayingTake(false);
+    };
     void audio.play().then(
       () => setIsPlayingTake(true),
       () => {
         if (audioRef.current === audio) {
           audioRef.current = null;
+          setTakePlaybackError('Không phát được bản ghi — thử lại.');
         }
         setIsPlayingTake(false);
       },
@@ -323,12 +350,18 @@ export function useRecorder(options: UseRecorderOptions = {}): RecorderControlle
     stage,
     permission,
     errorKind,
-    errorMessage: errorKind === null ? null : recorderErrorMessage(toRecorderError(errorKind)),
+    errorMessage:
+      errorKind === null
+        ? null
+        : recorderErrorMessage(
+            errorKind === 'pause-timeout' ? 'pause-timeout' : toRecorderError(errorKind),
+          ),
     bars,
     elapsedMs,
     autoStopMs: autoStopStateMs,
     take,
     isPlayingTake,
+    takePlaybackError,
     start,
     stop,
     reset,

@@ -2,8 +2,9 @@
  * Luyện one-sentence card — mobile port of the extension's
  * `GuidedDrillCard` + `LiveTranscriptPanel` (spec §6.5, parity rule): same
  * header/status order, action state machine and copy. Mobile deltas per
- * spec: 44pt targets, waveform + timer instead of the auto-stop progress
- * bar, a first-run mic explanation sheet, and the engine badge. The take
+ * spec: 44pt targets, waveform + elapsed/limit timer instead of the
+ * extension auto-stop progress bar (same shared cap), a first-run mic
+ * explanation sheet, and the engine badge. The take
  * and transcript live in memory for the current sentence only. A manual
  * A/B range (#175) reuses the card with the extension `A/B thủ công`
  * context label, no sentence text/nav row, and a header shortcut back to
@@ -29,11 +30,7 @@ import {
   ToggleGroup,
   ToggleGroupItem,
 } from '@riff/components/ui/toggle-group';
-import {
-  DICTATION_RATES,
-  type DictationRate,
-  type DictationResult,
-} from '@riff/lib/dictation';
+import type { DictationResult } from '@riff/lib/dictation';
 import {
   drillCardStatus,
   drillContextLabel,
@@ -46,11 +43,18 @@ import type {
   LiveTranscriptStatus,
 } from '@riff/lib/live-transcribe';
 import type { Segment } from '@riff/lib/messages';
-import type { MicErrorKind, MicPermissionState, RecorderStage } from '@riff/lib/recorder';
+import type { MicPermissionState, RecorderStage } from '@riff/lib/recorder';
 
 import { LiveTranscriptPanel } from '@/screens/LiveTranscriptPanel';
 import type { DrillCheckGate } from '@/state/drill-check';
-import { toRecorderError, type RecorderUiStage } from '@/state/use-recorder';
+import {
+  toRecorderError,
+  type RecorderUiErrorKind,
+  type RecorderUiStage,
+} from '@/state/use-recorder';
+
+/** Luyện sample rates: the extension LoopBar range (0.5–2) as chips. */
+const LUYEN_RATES = [0.5, 0.75, 1, 1.25, 1.5, 2] as const;
 
 // The disclosure must follow the actual engine (lib copy branches on it):
 // on-device keeps audio on the machine, Gemini streams it to Google —
@@ -85,19 +89,22 @@ export type DrillCardProps = {
   total: number;
   recorderStage: RecorderUiStage;
   permission: MicPermissionState;
-  errorKind: MicErrorKind | null;
+  errorKind: RecorderUiErrorKind | null;
   bars: number[];
   elapsedMs: number;
   /** Auto-stop cap of the take; the timer counts up to it (extension parity). */
   autoStopMs: number;
   hasTake: boolean;
   takePlaying: boolean;
+  /** Last take-playback failure copy (extension parity); null when fine. */
+  takePlaybackError: string | null;
   samplePlaying: boolean;
   live: DrillCardLiveView;
   checkGate: DrillCheckGate;
   checkResult: DictationResult | null;
-  rate: DictationRate;
-  onRateChange: (rate: DictationRate) => void;
+  /** Sample rate 0.5–2 (extension LoopBar range; not Nghe chép rates). */
+  rate: number;
+  onRateChange: (rate: number) => void;
   onPlaySample: () => void;
   onStopPlayback: () => void;
   onRecord: () => void;
@@ -141,6 +148,7 @@ export function DrillCard(props: DrillCardProps) {
     autoStopMs,
     hasTake,
     takePlaying,
+    takePlaybackError,
     samplePlaying,
     live,
     checkGate,
@@ -221,23 +229,29 @@ export function DrillCard(props: DrillCardProps) {
     recorderStage: toLibStage(recorderStage, permission),
     recorderError:
       recorderStage === 'error' && errorKind !== null
-        ? toRecorderError(errorKind)
+        ? errorKind === 'pause-timeout'
+          ? 'pause-timeout'
+          : toRecorderError(errorKind)
         : null,
     micBlocked: permission === 'denied',
     samplePlaying,
     playbackStage: takePlaying ? 'take' : 'idle',
-    playbackError: null,
+    playbackError: takePlaybackError,
     disabledReason: null,
     manualDisabled: false,
   });
   const statusTone =
-    errorKind !== null || permission === 'denied'
+    errorKind !== null || permission === 'denied' || takePlaybackError !== null
       ? 'text-destructive'
       : 'text-muted-foreground';
   // Compact mobile card (layout review): idle guidance sentences are
   // dropped; the status line only narrates live stages and problems.
   const showStatus =
-    errorKind !== null || permission === 'denied' || capturing || activePlaying;
+    errorKind !== null ||
+    permission === 'denied' ||
+    takePlaybackError !== null ||
+    capturing ||
+    activePlaying;
 
   const playbackActions = (
     <div className="grid grid-cols-2 gap-1.5">
@@ -570,14 +584,14 @@ export function DrillCard(props: DrillCardProps) {
               aria-label="Tốc độ nghe mẫu"
               className="comic-shadow-sm mt-1 w-full gap-0.5 rounded-lg border-2 border-foreground bg-card p-0.5"
               onValueChange={(values) => {
-                const next = DICTATION_RATES.find(
+                const next = LUYEN_RATES.find(
                   (candidate) => String(candidate) === values[0],
                 );
                 if (next !== undefined) onRateChange(next);
               }}
               value={[String(rate)]}
             >
-              {DICTATION_RATES.map((value) => (
+              {LUYEN_RATES.map((value) => (
                 <ToggleGroupItem
                   className="min-h-11 flex-1 rounded-md px-2 text-sm font-black data-[pressed]:bg-primary data-[pressed]:text-primary-foreground"
                   key={value}

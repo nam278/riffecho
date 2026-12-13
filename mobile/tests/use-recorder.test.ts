@@ -126,6 +126,22 @@ describe('useRecorder auto-stop (extension parity)', () => {
     expect(controller?.autoStopMs).toBe(6_000);
   });
 
+  it('surfaces pause-timeout copy when the video will not pause', async () => {
+    mount({
+      pauseBeforeRecord: async () => {
+        throw new Error('pause-timeout');
+      },
+    });
+    await act(async () => {
+      void controller?.start();
+      await vi.advanceTimersByTimeAsync(PAUSE_SETTLE_MS + 50);
+    });
+    expect(controller?.stage).toBe('error');
+    expect(controller?.errorKind).toBe('pause-timeout');
+    expect(controller?.errorMessage).toContain('Không dừng được video');
+    expect(startRecordingMock).not.toHaveBeenCalled();
+  });
+
   it('a manual stop before the cap cancels the pending auto-stop', async () => {
     mount({ riffDurationMs: 5_000 });
     await startAndSettle();
@@ -140,5 +156,39 @@ describe('useRecorder auto-stop (extension parity)', () => {
     });
     expect(stopHandle).toHaveBeenCalledTimes(1);
     expect(controller?.stage).toBe('recorded');
+  });
+
+  it('surfaces the extension copy when the take cannot play', async () => {
+    class RejectingAudio {
+      onended: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      pause(): void {}
+      play(): Promise<void> {
+        return Promise.reject(new Error('NotAllowedError'));
+      }
+    }
+    const originalAudio = globalThis.Audio;
+    (globalThis as { Audio: typeof Audio }).Audio =
+      RejectingAudio as unknown as typeof Audio;
+    try {
+      mount({ riffDurationMs: 5_000 });
+      await startAndSettle();
+      await act(async () => {
+        await controller?.stop();
+      });
+      expect(controller?.stage).toBe('recorded');
+
+      await act(async () => {
+        controller?.toggleTakePlayback();
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(controller?.isPlayingTake).toBe(false);
+      expect(controller?.takePlaybackError).toContain(
+        'Không phát được bản ghi',
+      );
+    } finally {
+      (globalThis as { Audio: typeof Audio }).Audio = originalAudio;
+    }
   });
 });

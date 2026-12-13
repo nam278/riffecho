@@ -58,23 +58,33 @@ export function osSpeechStatusView(input: OsSpeechStatusInput): {
   }
 }
 
-/** `null` = key probe still running. */
-export function geminiKeyStatusView(configured: boolean | null): {
+/** `null`/`'reading'` = key probe still running. */
+export function geminiKeyStatusView(
+  status: 'configured' | 'missing' | 'read-failed' | null,
+): {
   label: string;
   hint: string;
 } {
-  if (configured === null) {
+  if (status === null) {
     return { label: 'Đang đọc…', hint: 'Đang đọc key Google Gemini đã lưu.' };
   }
-  return configured
-    ? {
+  switch (status) {
+    case 'configured':
+      return {
         label: 'Đã lưu key',
         hint: 'Đã có key Google Gemini cho Máy nghe.',
-      }
-    : {
+      };
+    case 'read-failed':
+      return {
+        label: 'Không đọc được key',
+        hint: 'Không đọc được key Google Gemini đã lưu; rời tab Nói rồi quay lại để thử lại.',
+      };
+    default:
+      return {
         label: 'Chưa có key',
         hint: 'Chưa có key Google Gemini; thêm key ở tab AI để bật Ưu tiên AI.',
       };
+  }
 }
 
 export type MicPermissionViewInput =
