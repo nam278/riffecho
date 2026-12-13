@@ -594,6 +594,9 @@ export function PlayerScreen({
       if (start === null || start.word === '') return;
       if (event.pointerId !== start.pointerId) return;
       if (!isPrimaryPress(event)) return;
+      // The press length is the cancel moment, not the settle that
+      // follows it: the 500ms cap is about long-press selection.
+      const elapsedMs = Date.now() - start.at;
       clearCancelTimer();
       cancelTimer = window.setTimeout(() => {
         cancelTimer = null;
@@ -601,7 +604,7 @@ export function PlayerScreen({
           !isCancelledTap({
             word: start.word,
             movePx: Math.hypot(start.lastX - start.x, start.lastY - start.y),
-            elapsedMs: Date.now() - start.at,
+            elapsedMs,
             scrollDeltaPx: scrollTopOf(start.el) - start.scrollTop,
           })
         ) {

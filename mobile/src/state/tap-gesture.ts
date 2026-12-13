@@ -26,7 +26,7 @@ export type CancelledTapSignals = {
   word: string;
   /** Furthest the finger drifted from the touch point. */
   movePx: number;
-  /** Time between touch down and the browser cancelling the gesture. */
+  /** Time from touch down to the browser cancelling the gesture. */
   elapsedMs: number;
   /** Scroll offset change of the list around the tapped element. */
   scrollDeltaPx: number;
