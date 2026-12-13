@@ -84,6 +84,11 @@ export function SettingsScreen({
         setSettings(index.settings);
         onAppearanceChange?.(index.settings.theme, index.settings.themeStyle);
         onGameChange?.(index.settings.dictationGame);
+      } else {
+        // Rollback read failed too: drop to the load-failed/retry path
+        // instead of leaving optimistic state diverged behind the error.
+        setSettings(null);
+        setLoadFailed(true);
       }
     });
   };
@@ -154,59 +159,56 @@ export function SettingsScreen({
               <p className="font-bold text-muted-foreground">Đang tải cài đặt…</p>
             )
           ) : (
-            <div className="flex flex-col gap-5">
-              <section>
-                <h2 className="mb-2 text-sm font-black tracking-wide uppercase">
-                  Giao diện
-                </h2>
-                <Field label="Chủ đề màu">
-                  <Segmented
-                    onChange={(value) => patchSettings({ theme: value })}
-                    options={THEME_OPTIONS}
-                    value={settings.theme}
-                  />
-                </Field>
-                <Field label="Giao diện (skin)">
-                  <Segmented
-                    onChange={(value) =>
-                      patchSettings({ themeStyle: value })
-                    }
-                    options={SKIN_OPTIONS}
-                    value={settings.themeStyle}
-                  />
-                </Field>
-              </section>
+            <div className="flex flex-col gap-2.5">
+              <Field label="Kiểu">
+                <Segmented
+                  ariaLabel="Kiểu giao diện"
+                  onChange={(value) => patchSettings({ themeStyle: value })}
+                  options={SKIN_OPTIONS}
+                  value={settings.themeStyle}
+                />
+              </Field>
+              <Field label="Chế độ">
+                <Segmented
+                  ariaLabel="Chế độ sáng tối"
+                  onChange={(value) => patchSettings({ theme: value })}
+                  options={THEME_OPTIONS}
+                  value={settings.theme}
+                />
+              </Field>
+
+              <Separator />
+
+              <ToggleRow
+                checked={settings.autoScroll}
+                hint="Ở Xem, danh sách tự cuộn theo câu đang phát."
+                label="Tự cuộn transcript"
+                onChange={(checked) => patchSettings({ autoScroll: checked })}
+              />
+
+              <Separator />
+
+              <ToggleRow
+                checked={settings.dictationIgnoreEdgeExtras}
+                hint="Nghe chép: từ thừa ở đầu/cuối câu do âm thanh lọt sang câu bên cạnh không bị tính sai."
+                label="Bỏ qua từ thừa đầu/cuối"
+                onChange={(checked) =>
+                  patchSettings({ dictationIgnoreEdgeExtras: checked })
+                }
+              />
+              <ToggleRow
+                checked={settings.dictationGame}
+                hint="Mỗi câu chép là một kiếp nạn trên hành trình Tây Du Ký: XP, cấp, chuỗi, boss mỗi 9 kiếp nạn. Tắt để ẩn tab Hành trình; hồ sơ vẫn giữ trên máy."
+                label="Game Nghe chép"
+                onChange={(checked) =>
+                  patchSettings({ dictationGame: checked })
+                }
+              />
+
+              <Separator />
 
               <section>
-                <h2 className="mb-2 text-sm font-black tracking-wide uppercase">
-                  Học
-                </h2>
-                <ToggleRow
-                  checked={settings.autoScroll}
-                  hint="Khi xem, danh sách phụ đề tự cuộn theo câu đang phát."
-                  label="Tự cuộn transcript"
-                  onChange={(checked) => patchSettings({ autoScroll: checked })}
-                />
-                <ToggleRow
-                  checked={settings.dictationGame}
-                  hint="Tắt để ẩn tab Hành trình."
-                  label="Trò chơi Tây Du Ký"
-                  onChange={(checked) =>
-                    patchSettings({ dictationGame: checked })
-                  }
-                />
-                <ToggleRow
-                  checked={settings.dictationIgnoreEdgeExtras}
-                  hint="Chấp nhận từ nghe lẫn từ câu kề bên khi kiểm tra nghe chép."
-                  label="Bỏ qua từ thừa đầu/cuối câu"
-                  onChange={(checked) =>
-                    patchSettings({ dictationIgnoreEdgeExtras: checked })
-                  }
-                />
-              </section>
-
-              <section>
-                <h2 className="mb-2 text-sm font-black tracking-wide uppercase">
+                <h2 className="mb-2 text-[11px] font-black tracking-[0.08em] text-muted-foreground uppercase">
                   Dữ liệu trên máy
                 </h2>
                 <div className="flex min-h-[44px] items-center justify-between gap-3">
@@ -268,6 +270,10 @@ function Placeholder({ tab }: { tab: Exclude<SettingsTabId, 'general'> }) {
   );
 }
 
+function Separator() {
+  return <div aria-hidden="true" className="border-t border-border" />;
+}
+
 function Field({
   label,
   children,
@@ -276,31 +282,39 @@ function Field({
   children: React.ReactNode;
 }) {
   return (
-    <div className="mb-3">
-      <p className="mb-1.5 font-bold">{label}</p>
+    <div className="flex flex-col gap-1.5">
+      <span className="text-[11px] font-black tracking-[0.08em] text-muted-foreground uppercase">
+        {label}
+      </span>
       {children}
     </div>
   );
 }
 
 function Segmented<T extends string>({
+  ariaLabel,
   options,
   value,
   onChange,
 }: {
+  ariaLabel: string;
   options: ReadonlyArray<{ value: T; label: string }>;
   value: T;
   onChange: (value: T) => void;
 }) {
   return (
-    <div className="flex flex-wrap gap-1.5" role="group">
+    <div
+      aria-label={ariaLabel}
+      className="comic-shadow-sm flex flex-wrap gap-0.5 rounded-lg border-2 border-foreground bg-card p-0.5"
+      role="group"
+    >
       {options.map((option) => (
         <button
           aria-pressed={value === option.value}
-          className={`btn-press min-h-[44px] flex-1 basis-[100px] rounded-lg px-2 text-sm ${
+          className={`min-h-[44px] flex-1 basis-[28%] rounded-md px-2 text-sm font-black ${
             value === option.value
               ? 'bg-primary text-primary-foreground'
-              : 'bg-background text-foreground'
+              : 'text-foreground'
           }`}
           key={option.value}
           onClick={() => onChange(option.value)}

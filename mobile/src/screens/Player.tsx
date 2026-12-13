@@ -7,8 +7,19 @@
  */
 import { useEffect, useRef, useState } from 'react';
 
-import type { PracticeMode } from '@riff/lib/modes';
-import type { RiffStorage } from '@riff/lib/storage';
+import {
+  ArrowLeft,
+  ChevronDown,
+  ChevronUp,
+  Headphones,
+  MonitorPlay,
+} from 'lucide-react';
+
+import {
+  PRACTICE_MODE_CAPABILITIES,
+  type PracticeMode,
+} from '@riff/lib/modes';
+import type { RiffStorage, VideoRecord } from '@riff/lib/storage';
 
 import { DictationCard } from '@/screens/DictationCard';
 import { DictationSummary } from '@/screens/DictationSummary';
@@ -30,42 +41,6 @@ type PlayerProps = {
   onBack: () => void;
   onModeChange: (mode: PracticeMode) => void;
 };
-
-function ChevronUpIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      fill="none"
-      height="20"
-      stroke="currentColor"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      strokeWidth="2.5"
-      viewBox="0 0 24 24"
-      width="20"
-    >
-      <path d="m4 14 8-8 8 8" />
-    </svg>
-  );
-}
-
-function ChevronDownIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      fill="none"
-      height="20"
-      stroke="currentColor"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      strokeWidth="2.5"
-      viewBox="0 0 24 24"
-      width="20"
-    >
-      <path d="m4 10 8 8 8-8" />
-    </svg>
-  );
-}
 
 function formatClock(ms: number): string {
   const totalSeconds = Math.floor(ms / 1000);
@@ -202,7 +177,7 @@ export function PlayerScreen({
           onClick={onBack}
           type="button"
         >
-          ←
+          <ArrowLeft aria-hidden="true" className="size-5" />
         </button>
         <h1 className="min-w-0 flex-1 truncate font-black">{title}</h1>
         <button
@@ -212,7 +187,11 @@ export function PlayerScreen({
           onClick={() => setVideoCollapsed((collapsed) => !collapsed)}
           type="button"
         >
-          {videoCollapsed ? <ChevronDownIcon /> : <ChevronUpIcon />}
+          {videoCollapsed ? (
+            <ChevronDown aria-hidden="true" className="size-5" />
+          ) : (
+            <ChevronUp aria-hidden="true" className="size-5" />
+          )}
         </button>
       </header>
 
@@ -236,23 +215,43 @@ export function PlayerScreen({
         ) : null}
       </div>
 
-      <div
-        aria-label="Chế độ học"
-        className="flex shrink-0 gap-1 border-b-2 border-foreground bg-card p-1.5"
-        role="group"
-      >
-        <ModeButton
-          active={mode === 'watch'}
-          label="Xem"
-          onClick={() => onModeChange('watch')}
-        />
-        <ModeButton active={false} disabled label="Luyện" onClick={() => undefined} />
-        <ModeButton
-          active={mode === 'dictation'}
-          label="Nghe chép"
-          onClick={() => onModeChange('dictation')}
-        />
+      <div className="shrink-0 px-3 py-2">
+        <div
+          aria-label="Chế độ học"
+          className="comic-shadow-sm flex gap-0.5 rounded-lg border-2 border-foreground bg-card p-0.5"
+          role="group"
+        >
+          <ModeButton
+            active={mode === 'watch'}
+            label="Xem"
+            onClick={() => onModeChange('watch')}
+          />
+          <ModeButton active={false} disabled label="Luyện" onClick={() => undefined} />
+          <ModeButton
+            active={mode === 'dictation'}
+            label="Nghe chép"
+            onClick={() => onModeChange('dictation')}
+          />
+        </div>
       </div>
+
+      {player.status === 'ready' ? (
+        <div className="shrink-0 px-3 pb-2">
+          <VideoInfoStrip
+            badge={PRACTICE_MODE_CAPABILITIES[mode].badge}
+            progress={
+              dictationMode && dictation.summary !== null
+                ? {
+                    label: 'Đã chép',
+                    total: dictation.summary.total,
+                    value: dictation.summary.attempted,
+                  }
+                : null
+            }
+            video={player.video}
+          />
+        </div>
+      ) : null}
 
       {adSuspected ? (
         <p className="shrink-0 bg-secondary px-4 py-2 text-sm font-bold text-secondary-foreground" role="status">
@@ -364,7 +363,7 @@ export function PlayerScreen({
                   }}
                   type="button"
                 >
-                  <span className="shrink-0 text-xs font-black text-muted-foreground tabular-nums">
+                  <span className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
                     {formatClock(segment.startMs)}
                   </span>
                   <span className="min-w-0">{segment.text}</span>
@@ -395,10 +394,8 @@ function ModeButton({
   return (
     <button
       aria-pressed={active}
-      className={`min-h-[44px] flex-1 rounded-lg px-3 font-black disabled:opacity-50 ${
-        active
-          ? 'bg-primary text-primary-foreground'
-          : 'bg-muted text-foreground'
+      className={`min-h-[44px] flex-1 rounded-md px-2 text-sm font-black disabled:opacity-50 ${
+        active ? 'bg-primary text-primary-foreground' : 'text-foreground'
       }`}
       disabled={disabled}
       onClick={onClick}
@@ -406,6 +403,87 @@ function ModeButton({
     >
       {label}
     </button>
+  );
+}
+
+/**
+ * Mobile adaptation of the extension's VideoHeader strip
+ * (`features/session/components/VideoHeader.tsx`): comic-panel with thumb,
+ * channel · duration, mode badge, and the dictation progress row. The title
+ * line is omitted here because the player header row already shows it.
+ */
+function VideoInfoStrip({
+  badge,
+  progress,
+  video,
+}: {
+  badge: string;
+  progress: { label: string; total: number; value: number } | null;
+  video: VideoRecord;
+}) {
+  const [imageFailed, setImageFailed] = useState(false);
+  useEffect(() => {
+    setImageFailed(false);
+  }, [video.thumbnailUrl]);
+
+  const percent =
+    progress !== null && progress.total > 0
+      ? Math.round((progress.value / progress.total) * 100)
+      : 0;
+
+  return (
+    <section className="comic-panel p-2.5">
+      <div className="flex items-start gap-2.5">
+        <div className="relative h-9 w-16 shrink-0 overflow-hidden rounded-md border-2 border-foreground bg-accent">
+          {video.thumbnailUrl && !imageFailed ? (
+            <img
+              alt=""
+              className="size-full object-cover"
+              onError={() => setImageFailed(true)}
+              referrerPolicy="no-referrer"
+              src={video.thumbnailUrl}
+            />
+          ) : (
+            <span className="grid size-full place-items-center">
+              <MonitorPlay aria-hidden="true" className="size-5" />
+            </span>
+          )}
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-[11px] font-bold text-muted-foreground">
+            {video.channel || 'Chưa có thông tin kênh'}
+            {video.durationMs > 0 ? ` · ${formatClock(video.durationMs)}` : ''}
+          </p>
+        </div>
+        {badge !== '—' ? (
+          <span className="comic-shadow-sm shrink-0 rounded-md border-2 border-foreground bg-secondary px-1.5 py-0.5 text-[11px] font-black text-secondary-foreground">
+            {badge}
+          </span>
+        ) : null}
+      </div>
+
+      {progress !== null ? (
+        <div className="mt-2 flex items-center gap-2">
+          <Headphones aria-hidden="true" className="size-3.5 shrink-0" />
+          <div
+            aria-label={`${progress.label} ${progress.value} trên ${progress.total} câu`}
+            aria-valuemax={100}
+            aria-valuemin={0}
+            aria-valuenow={percent}
+            className="h-2.5 min-w-0 flex-1 overflow-hidden rounded-full border-2 border-foreground bg-muted"
+            role="progressbar"
+          >
+            <div
+              className="h-full bg-primary"
+              style={{ width: `${percent}%` }}
+            />
+          </div>
+          <span className="shrink-0 font-mono text-[11px] font-bold tabular-nums">
+            {progress.label} {progress.value}/{progress.total}
+          </span>
+        </div>
+      ) : null}
+    </section>
   );
 }
 

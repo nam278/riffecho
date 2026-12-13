@@ -56,6 +56,7 @@ Read `AGENTS.md` and `docs/product-truth/projects/riff/design-spec.md` before co
 - Transcript failures are expected: `no-captions` and `fetch-failed` must fall back to manual A/B loop marks.
 - `repeat-after` mode pauses the video before recording. Never capture speaker bleed.
 - Side panel is a single ~400px column. No desktop dashboard layout.
+- Mobile (`mobile/`) mirrors the extension — features, layout/presentation, copy, lucide icons, and theme (AGENTS.md "Mobile parity rule"): `mobile/src/styles.css` mirrors `app/sidepanel/style.css`, screens use semantic tokens only (enforced by `mobile/tests/theme-parity.test.ts`). Port extension component structure/order/copy verbatim where the mobile spec allows; sanctioned deviations only (explicit first-play tap, 44pt targets, bottom tabs/Home, no game/recording/lookup until P2/P3).
 - V1 has no pronunciation scoring, cloud, account, or API key.
 
 ## Validation (run from the supplied checkout)

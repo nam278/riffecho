@@ -103,7 +103,7 @@ export function HomeScreen({ storage, onOpenPlayer }: HomeProps) {
   return (
     <main className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pt-4 pb-4">
       <header>
-        <h1 className="comic-title text-2xl leading-none">RiffEcho</h1>
+        <h1 className="comic-title text-2xl leading-none">RIFF ECHO!</h1>
         <p className="text-sm text-muted-foreground">
           Học tiếng Anh bằng video YouTube có phụ đề.
         </p>

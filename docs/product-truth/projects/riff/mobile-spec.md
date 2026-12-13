@@ -72,6 +72,7 @@ Những thứ này không tồn tại trên mobile. Vì vậy app mobile phải 
 8. **Text-match, không pronunciation score.** Copy và UI không được ám chỉ điểm phát âm.
 9. **Một surface.** Không còn “panel vs in-page”; chỉ có app.
 10. **Không giữ state trong native background.** App xuống background thì video dừng; state nằm trong storage.
+11. **Parity trình bày với extension (chốt 2026-12-13).** Tính năng, bố cục/trình bày, copy, icon lucide và theme của mobile theo cùng kiểu với extension; nguồn thật là component extension tương ứng và `app/sidepanel/style.css`. Chỉ lệch khi spec này bắt buộc (tap phát lần đầu ở Nghe chép, target ≥44pt, bottom tab/Home, tính năng theo phase P2/P3); mọi khác biệt thấy được khác phải ghi justification ở ticket/spec, không tự chế trong code. Luật vận hành chi tiết nằm ở mục “Mobile parity rule” trong `AGENTS.md`.
 
 ## 5. Phạm vi chức năng
 

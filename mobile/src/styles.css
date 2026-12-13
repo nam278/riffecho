@@ -791,6 +791,24 @@
   [data-theme-style='cassette'] .btn-press {
     box-shadow: 0 2px 0 var(--cassette-shadow);
   }
+
+  /* Flat skins keep their (flattened) shadow while pressed — the press
+     still translates 3px, matching the extension's retained flat shadow. */
+  [data-theme-style='studio'] .btn-press:active:not(:disabled) {
+    box-shadow: 0 2px 0 var(--studio-shadow);
+  }
+
+  [data-theme-style='notebook'] .btn-press:active:not(:disabled) {
+    box-shadow: 0 2px 0 var(--notebook-shadow);
+  }
+
+  [data-theme-style='editorial'] .btn-press:active:not(:disabled) {
+    box-shadow: 0 1px 2px var(--editorial-shadow);
+  }
+
+  [data-theme-style='cassette'] .btn-press:active:not(:disabled) {
+    box-shadow: 0 2px 0 var(--cassette-shadow);
+  }
 }
 
 @layer utilities {
