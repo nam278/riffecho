@@ -96,8 +96,10 @@ afterEach(async () => {
 });
 
 describe('Home lookup entry', () => {
-  it('shows the tra từ/câu row and the locked /btw hint when lookup is on', async () => {
-    const container = await renderHome(fakeStorage());
+  it('shows the tra từ/câu row and the locked /btw hint when /btw is on but unconfigured', async () => {
+    const container = await renderHome(
+      fakeStorage({ aiBtwEnabled: true }),
+    );
     expect(
       container.querySelector('[aria-label="Từ hoặc câu cần tra"]'),
     ).not.toBeNull();
@@ -109,7 +111,19 @@ describe('Home lookup entry', () => {
     await act(async () => {
       btwButton?.click();
     });
-    expect(container.textContent).toContain('Chưa bật /btw');
+    expect(container.textContent).toContain('Chưa cấu hình');
+  });
+
+  it('hides the /btw entry entirely while aiBtwEnabled is off (owner 2026-12-13)', async () => {
+    const container = await renderHome(fakeStorage());
+    const input = container.querySelector<HTMLInputElement>(
+      '[aria-label="Từ hoặc câu cần tra"]',
+    );
+    expect(input).not.toBeNull();
+    expect(input?.getAttribute('placeholder')).not.toContain('/btw');
+    expect(
+      container.querySelector('[aria-label^="Hỏi AI nhanh"]'),
+    ).toBeNull();
   });
 
   it('hides the row when lookupEnabled is off', async () => {

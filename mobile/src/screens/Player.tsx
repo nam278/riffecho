@@ -404,9 +404,9 @@ export function PlayerScreen({
   // `/btw` chat (#184): the hook lives in the Player so closing the
   // sheet never aborts an answer; leaving the Player aborts it. The
   // entry hides in Nghe chép (extension parity — an answer there
-  // could leak the hidden sentence) and locks with a hint unless
-  // `aiBtwEnabled` is on and the provider is configured (#182 probe:
-  // key presence only, no catalog fetch).
+  // could leak the hidden sentence) and while `aiBtwEnabled` is off
+  // (owner 2026-12-13); enabled-but-unconfigured locks with a hint
+  // (#182 probe: key presence only, no catalog fetch).
   const [btwProbe, setBtwProbe] = useState<AiProbeResolution | null>(null);
   useEffect(() => {
     if (readyPlayer === null) {
@@ -812,7 +812,9 @@ export function PlayerScreen({
             <Search aria-hidden="true" className="size-5" />
           </Button>
         ) : null}
-        {readyPlayer !== null && !dictationMode ? (
+        {/* Hidden entirely while `/btw` is off (owner 2026-12-13, same
+            rule as Home); enabled-but-unconfigured keeps the locked hint. */}
+        {readyPlayer !== null && readyPlayer.aiBtwEnabled && !dictationMode ? (
           <Button
             aria-label={
               btwAvailable
@@ -852,7 +854,10 @@ export function PlayerScreen({
         </Button>
       </header>
 
-      {btwHintOpen && readyPlayer !== null && !dictationMode ? (
+      {btwHintOpen &&
+      readyPlayer !== null &&
+      readyPlayer.aiBtwEnabled &&
+      !dictationMode ? (
         <div
           className="mx-3 mb-2 flex shrink-0 items-center gap-2 rounded-lg border-2 border-foreground/30 bg-muted/60 px-2.5 py-1.5"
           role="status"
