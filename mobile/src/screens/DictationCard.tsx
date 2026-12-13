@@ -198,9 +198,12 @@ export function DictationCard({
             </div>
           </div>
         ) : (
-          <div className="flex items-center gap-2">
+          <div className="grid grid-cols-3 gap-1.5">
+            {/* Equal thirds like the Câu trước / Câu sau / Bỏ qua row below
+                (owner feedback 2026-12-13): the natural-width Xem đáp án
+                button used to stretch this row out of balance. */}
             <Button
-              className="min-h-11 min-w-0 flex-1 px-3 text-sm"
+              className="min-h-11 min-w-0 px-1 text-sm"
               disabled={disabled || playing}
               onClick={onPlay}
               type="button"
@@ -211,27 +214,25 @@ export function DictationCard({
                 {playing ? 'Đang phát…' : hasPlayed ? 'Phát lại' : 'Nghe câu'}
               </span>
             </Button>
-            <div className="flex shrink-0 items-center gap-1.5">
-              <Button
-                className="min-h-11 px-3 text-sm"
-                disabled={disabled}
-                onClick={onReveal}
-                type="button"
-                variant="outline"
-              >
-                <Eye aria-hidden="true" className="size-4" />
-                Xem đáp án
-              </Button>
-              <Button
-                className="min-h-11 px-3 text-sm"
-                disabled={!canCheck}
-                onClick={onCheck}
-                type="button"
-              >
-                <Check aria-hidden="true" className="size-4" />
-                Kiểm tra
-              </Button>
-            </div>
+            <Button
+              className="min-h-11 min-w-0 px-1 text-sm"
+              disabled={disabled}
+              onClick={onReveal}
+              type="button"
+              variant="outline"
+            >
+              <Eye aria-hidden="true" className="size-4 shrink-0" />
+              <span className="truncate">Xem đáp án</span>
+            </Button>
+            <Button
+              className="min-h-11 min-w-0 px-1 text-sm"
+              disabled={!canCheck}
+              onClick={onCheck}
+              type="button"
+            >
+              <Check aria-hidden="true" className="size-4 shrink-0" />
+              <span className="truncate">Kiểm tra</span>
+            </Button>
           </div>
         )}
 
