@@ -9,8 +9,9 @@
  * LookupSheet; while it is open the plugin HIDES the article
  * WebView (the view stays in the hierarchy — never removed) and
  * re-shows it on close with page state and scroll intact. A native
- * load failure, an unavailable plugin, or a paragraph probe that
- * finds ~no body swaps to the reader extraction fallback; when that
+ * load failure, any native open failure, a failed script injection,
+ * or a paragraph probe that finds ~no body swaps to the reader
+ * extraction fallback; when that
  * also fails the host shows the error state with the system-browser
  * last resort. In-page links navigate inside the WebView; the
  * header back walks WebView history first (`canGoBack`), then the
@@ -28,7 +29,6 @@ import { Button } from '@riff/components/ui/button';
 
 import {
   addArticleBrowserListener,
-  ArticleBrowserUnavailableError,
   closeArticleBrowser,
   evaluateArticleScript,
   goBackArticleBrowser,
@@ -197,13 +197,12 @@ export function ArticleScreen({
     }
   }, []);
 
+  // Injection failures propagate to the caller: a rejected tap or
+  // probe script means no tap-word handling and no paragraphs event
+  // will ever arrive, so the page must not stay as-is tap-dead.
   const injectScripts = useCallback(async (): Promise<void> => {
-    await evaluateArticleScript(buildTapWordScript()).catch(
-      () => undefined,
-    );
-    await evaluateArticleScript(buildParagraphProbeScript()).catch(
-      () => undefined,
-    );
+    await evaluateArticleScript(buildTapWordScript());
+    await evaluateArticleScript(buildParagraphProbeScript());
   }, []);
 
   // Native handoff: listeners + open on mount, close on unmount.
@@ -234,7 +233,10 @@ export function ArticleScreen({
         setWebReady(true);
         if (loadedUrl.length > 0) setCurrentUrl(loadedUrl);
         if (title.length > 0) setPageTitle(title);
-        void injectScripts();
+        void injectScripts().catch(() => {
+          // Injection failure -> reader fallback (ticket #218).
+          void beginFallback();
+        });
       }),
     );
     track(
@@ -282,8 +284,11 @@ export function ArticleScreen({
         try {
           await openArticleBrowser({ url, frame });
           openedRef.current = true;
-        } catch (error) {
-          if (!cancelled && error instanceof ArticleBrowserUnavailableError) {
+        } catch {
+          // ANY native open failure (plugin missing/not implemented,
+          // container unavailable, frame parse) -> reader fallback;
+          // stranding on the loading surface can never recover.
+          if (!cancelled) {
             void beginFallback();
           }
         }
