@@ -13,7 +13,13 @@ import { loadPlayerOpen } from '@/state/library';
 
 export type PlayerState =
   | { status: 'loading' }
-  | { status: 'ready'; video: VideoRecord; resumeIndex: number }
+  | {
+      status: 'ready';
+      video: VideoRecord;
+      resumeIndex: number;
+      autoScroll: boolean;
+      adapter: PlayerAdapter;
+    }
   | { status: 'not-found' }
   | { status: 'load-failed' }
   | { status: 'mount-failed'; code: number | null };
@@ -22,6 +28,7 @@ export function usePlayerMount(
   storage: RiffStorage,
   videoId: string,
   hostRef: RefObject<HTMLDivElement | null>,
+  retryNonce = 0,
 ): PlayerState {
   const [state, setState] = useState<PlayerState>({ status: 'loading' });
   const adapterRef = useRef<PlayerAdapter | null>(null);
@@ -63,6 +70,8 @@ export function usePlayerMount(
           status: 'ready',
           video: opened.video,
           resumeIndex: opened.resumeIndex,
+          autoScroll: opened.autoScroll,
+          adapter,
         });
       } catch (err) {
         if (!cancelled) {
@@ -79,7 +88,7 @@ export function usePlayerMount(
       adapterRef.current?.destroy();
       adapterRef.current = null;
     };
-  }, [hostRef, storage, videoId]);
+  }, [hostRef, retryNonce, storage, videoId]);
 
   return state;
 }

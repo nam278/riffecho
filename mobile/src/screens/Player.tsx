@@ -1,26 +1,65 @@
 /**
- * Player shell (ticket #163): renders the mounted player and resume state
- * from `usePlayerMount`. The full Xem surface (highlight, seek, auto-scroll)
- * lands in ticket #164.
+ * Player — Xem (ticket #164): sticky 16:9 video with an EN overlay of the
+ * current sentence, mode row (Xem / Nghe chép / Luyện disabled), and a
+ * transcript list with highlight, tap-to-seek and auto-scroll. Nghe chép
+ * UI lands in #165; Luyện in P2.
  */
-import { useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import type { PracticeMode } from '@riff/lib/modes';
 import type { RiffStorage } from '@riff/lib/storage';
 
-import { modeLabel } from '@/state/routes';
-import { usePlayerMount } from '@/state/use-player';
+import { useWatchPlayer } from '@/state/use-watch';
+import { shouldAutoScroll } from '@/state/watch';
 
 type PlayerProps = {
   storage: RiffStorage;
   videoId: string;
   mode: PracticeMode;
   onBack: () => void;
+  onModeChange: (mode: PracticeMode) => void;
 };
 
-export function PlayerScreen({ storage, videoId, mode, onBack }: PlayerProps) {
+function formatClock(ms: number): string {
+  const totalSeconds = Math.floor(ms / 1000);
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return `${minutes}:${String(seconds).padStart(2, '0')}`;
+}
+
+export function PlayerScreen({
+  storage,
+  videoId,
+  mode,
+  onBack,
+  onModeChange,
+}: PlayerProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
-  const player = usePlayerMount(storage, videoId, hostRef);
+  const [retryNonce, setRetryNonce] = useState(0);
+  const [pausedUntilMs, setPausedUntilMs] = useState(0);
+  const rowRefs = useRef<Array<HTMLButtonElement | null>>([]);
+
+  const watching = mode === 'watch';
+  const { player, segments, playing, activeIndex, adSuspected, seekToSegment } =
+    useWatchPlayer(storage, videoId, hostRef, retryNonce, watching);
+
+  useEffect(() => {
+    if (!watching || player.status !== 'ready' || activeIndex < 0) return;
+    if (
+      !shouldAutoScroll({
+        enabled: player.autoScroll,
+        playing,
+        nowMs: Date.now(),
+        pausedUntilMs,
+      })
+    ) {
+      return;
+    }
+    rowRefs.current[activeIndex]?.scrollIntoView({
+      block: 'center',
+      behavior: 'smooth',
+    });
+  }, [activeIndex, pausedUntilMs, player, playing, watching]);
 
   const title =
     player.status === 'ready'
@@ -30,11 +69,10 @@ export function PlayerScreen({ storage, videoId, mode, onBack }: PlayerProps) {
         : player.status === 'loading'
           ? 'Đang tải…'
           : 'Lỗi phát video';
-  const total = player.status === 'ready' ? player.video.transcript.segments.length : 0;
-  const resumeText =
-    player.status === 'ready'
-      ? (player.video.transcript.segments[player.resumeIndex]?.text ?? '')
-      : '';
+  const activeSegment =
+    activeIndex >= 0 ? segments[activeIndex] : undefined;
+  const showOverlay =
+    watching && player.status === 'ready' && !adSuspected && activeSegment !== undefined;
 
   return (
     <main className="flex min-h-0 flex-1 flex-col">
@@ -48,15 +86,43 @@ export function PlayerScreen({ storage, videoId, mode, onBack }: PlayerProps) {
           ←
         </button>
         <h1 className="min-w-0 flex-1 truncate font-black">{title}</h1>
-        <span className="shrink-0 rounded-full border-2 border-stone-800 bg-amber-200 px-2 py-0.5 text-xs font-black">
-          {modeLabel(mode)}
-        </span>
       </header>
 
+      <div className="relative shrink-0">
+        <div
+          ref={hostRef}
+          className="aspect-video w-full overflow-hidden bg-black [&_iframe]:h-full [&_iframe]:w-full"
+        />
+        {showOverlay ? (
+          <p className="pointer-events-none absolute inset-x-0 bottom-14 mx-auto w-fit max-w-[92%] rounded-lg bg-black/60 px-3 py-1.5 text-center text-sm font-bold text-white">
+            {activeSegment.text}
+          </p>
+        ) : null}
+      </div>
+
       <div
-        ref={hostRef}
-        className="aspect-video w-full shrink-0 overflow-hidden bg-black [&_iframe]:h-full [&_iframe]:w-full"
-      />
+        aria-label="Chế độ học"
+        className="flex shrink-0 gap-1 border-b-2 border-stone-800 bg-white p-1.5"
+        role="group"
+      >
+        <ModeButton
+          active={mode === 'watch'}
+          label="Xem"
+          onClick={() => onModeChange('watch')}
+        />
+        <ModeButton
+          active={mode === 'dictation'}
+          label="Nghe chép"
+          onClick={() => onModeChange('dictation')}
+        />
+        <ModeButton active={false} disabled label="Luyện" onClick={() => undefined} />
+      </div>
+
+      {adSuspected ? (
+        <p className="shrink-0 bg-amber-100 px-4 py-2 text-sm font-bold text-amber-900" role="status">
+          Có thể đang quảng cáo — phụ đề tạm ẩn, phát hết quảng cáo sẽ hiện lại.
+        </p>
+      ) : null}
 
       {player.status === 'not-found' ? (
         <p className="px-4 py-3 font-bold text-red-700" role="alert">
@@ -64,9 +130,12 @@ export function PlayerScreen({ storage, videoId, mode, onBack }: PlayerProps) {
           danh sách.
         </p>
       ) : player.status === 'load-failed' ? (
-        <p className="px-4 py-3 font-bold text-red-700" role="alert">
-          Không đọc được dữ liệu video trên máy. Thử lại sau ít phút.
-        </p>
+        <div className="flex flex-col items-start gap-2 px-4 py-3" role="alert">
+          <p className="font-bold text-red-700">
+            Không đọc được dữ liệu video trên máy. Thử lại sau ít phút.
+          </p>
+          <RetryButton onRetry={() => setRetryNonce((n) => n + 1)} />
+        </div>
       ) : player.status === 'mount-failed' ? (
         <div className="flex flex-col items-start gap-2 px-4 py-3" role="alert">
           <p className="font-bold text-red-700">
@@ -74,22 +143,99 @@ export function PlayerScreen({ storage, videoId, mode, onBack }: PlayerProps) {
             {player.code !== null ? ` (mã ${player.code})` : ''}. Chủ video có
             thể không cho nhúng, hoặc mạng đang gián đoạn.
           </p>
-          <a
-            className="rounded-lg border-2 border-stone-800 bg-white px-3 py-2 font-bold"
-            href={`https://www.youtube.com/watch?v=${videoId}`}
-            rel="noreferrer"
-            target="_blank"
-          >
-            Mở trên YouTube
-          </a>
+          <div className="flex gap-2">
+            <RetryButton onRetry={() => setRetryNonce((n) => n + 1)} />
+            <a
+              className="rounded-lg border-2 border-stone-800 bg-white px-3 py-2 font-bold"
+              href={`https://www.youtube.com/watch?v=${videoId}`}
+              rel="noreferrer"
+              target="_blank"
+            >
+              Mở trên YouTube
+            </a>
+          </div>
+        </div>
+      ) : mode === 'dictation' ? (
+        <div className="flex flex-1 flex-col items-center justify-center gap-2 px-6 text-center">
+          <p className="font-black">Nghe chép</p>
+          <p className="text-sm text-stone-600">
+            Chế độ nghe chép trọn vẹn sẽ có ở bước tiếp theo. Video vẫn phát
+            để bạn nghe trước.
+          </p>
         </div>
       ) : (
-        <p className="px-4 py-3 text-sm text-stone-600">
-          {player.status === 'ready' && total > 0
-            ? `Câu ${player.resumeIndex + 1}/${total} · ${resumeText}`
-            : 'Đang tải phụ đề…'}
-        </p>
+        <ol
+          aria-label="Transcript"
+          className="min-h-0 flex-1 overflow-y-auto py-1"
+          onPointerDown={() => setPausedUntilMs(Date.now() + 3_000)}
+          onTouchStart={() => setPausedUntilMs(Date.now() + 3_000)}
+        >
+          {segments.map((segment, index) => {
+            const active = index === activeIndex;
+            return (
+              <li key={segment.id}>
+                <button
+                  aria-current={active ? 'true' : undefined}
+                  className={`flex w-full min-h-[44px] items-baseline gap-3 px-4 py-2.5 text-left ${
+                    active ? 'bg-amber-200 font-bold' : ''
+                  }`}
+                  onClick={() => seekToSegment(index)}
+                  ref={(node) => {
+                    rowRefs.current[index] = node;
+                  }}
+                  type="button"
+                >
+                  <span className="shrink-0 text-xs font-black text-stone-500 tabular-nums">
+                    {formatClock(segment.startMs)}
+                  </span>
+                  <span className="min-w-0">{segment.text}</span>
+                </button>
+              </li>
+            );
+          })}
+          {segments.length === 0 ? (
+            <li className="px-4 py-3 text-sm text-stone-600">Đang tải phụ đề…</li>
+          ) : null}
+        </ol>
       )}
     </main>
+  );
+}
+
+function ModeButton({
+  active,
+  disabled = false,
+  label,
+  onClick,
+}: {
+  active: boolean;
+  disabled?: boolean;
+  label: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      aria-pressed={active}
+      className={`min-h-[44px] flex-1 rounded-lg px-3 font-black ${
+        active ? 'bg-stone-900 text-white' : 'bg-stone-100'
+      } ${disabled ? 'opacity-40' : ''}`}
+      disabled={disabled}
+      onClick={onClick}
+      type="button"
+    >
+      {label}
+    </button>
+  );
+}
+
+function RetryButton({ onRetry }: { onRetry: () => void }) {
+  return (
+    <button
+      className="min-h-[44px] rounded-lg border-2 border-stone-800 bg-white px-3 font-bold"
+      onClick={onRetry}
+      type="button"
+    >
+      Thử lại
+    </button>
   );
 }

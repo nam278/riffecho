@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 
 import type { RiffStorage } from '@riff/lib/storage';
 
+import { savePracticeMode } from '@/state/library';
 import { HomeScreen } from '@/screens/Home';
 import { JourneyScreen } from '@/screens/Journey';
 import { PlayerScreen } from '@/screens/Player';
@@ -25,10 +26,10 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
   // opted-out users never see it flash.
   const [dictationGame, setDictationGame] = useState<boolean | null>(null);
 
-  // Reload the game flag whenever we land back on a tab so the Journey tab
-  // follows the stored setting after a Player round-trip.
+  // Load the game flag on mount and reload it whenever we land back on a
+  // tab so the Journey tab follows the stored setting after a Player
+  // round-trip.
   useEffect(() => {
-    if (route.name === 'player') return;
     let cancelled = false;
     void storage
       .getIndex()
@@ -59,6 +60,10 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
         <PlayerScreen
           mode={route.mode}
           onBack={() => setRoute({ name: 'home' })}
+          onModeChange={(mode) => {
+            setRoute({ name: 'player', videoId: route.videoId, mode });
+            void savePracticeMode(storage, mode).catch(() => undefined);
+          }}
           storage={storage}
           videoId={route.videoId}
         />

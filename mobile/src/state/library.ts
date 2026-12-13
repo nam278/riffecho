@@ -142,6 +142,7 @@ export async function prepareRecentOpen(
 export type PlayerOpen = {
   video: VideoRecord;
   resumeIndex: number;
+  autoScroll: boolean;
 };
 
 /**
@@ -152,9 +153,10 @@ export async function loadPlayerOpen(
   storage: RiffStorage,
   videoId: string,
 ): Promise<PlayerOpen | null> {
-  const [video, progress] = await Promise.all([
+  const [video, progress, index] = await Promise.all([
     storage.getVideo(videoId),
     storage.getProgress(videoId),
+    storage.getIndex(),
   ]);
   if (video === null) {
     return null;
@@ -166,7 +168,34 @@ export async function loadPlayerOpen(
       ? -1
       : segments.findIndex((segment) => segment.id === activeId);
   await touchOpened(storage, videoId).catch(() => undefined);
-  return { video, resumeIndex: Math.max(activeIndex, 0) };
+  return {
+    video,
+    resumeIndex: Math.max(activeIndex, 0),
+    autoScroll: index.settings.autoScroll,
+  };
+}
+
+/** Persist the segment the player is currently on (resume "Câu X"). */
+export async function saveActiveSegment(
+  storage: RiffStorage,
+  videoId: string,
+  segmentId: string | null,
+): Promise<void> {
+  const existing = (await storage.getProgress(videoId)) ?? emptyProgress();
+  storage.enqueueProgress(videoId, {
+    ...existing,
+    activeSegmentId: segmentId,
+    lastOpenedAt: Date.now(),
+  });
+  await storage.flush();
+}
+
+/** Remember the last practice mode; it is the resume mode on relaunch. */
+export async function savePracticeMode(
+  storage: RiffStorage,
+  mode: PracticeMode,
+): Promise<void> {
+  await storage.updateSettings({ practiceMode: mode });
 }
 
 /** Delete a video with its transcript, progress and translation cache. */
