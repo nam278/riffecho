@@ -44,7 +44,16 @@ import {
   osSpeechAvailability,
   type SpeechAvailability,
 } from '@/platform/speech-engine';
+import { createDefaultDictationGameProfile } from '@riff/lib/dictation-game';
+
 import { clearAllLocalData } from '@/state/library';
+import {
+  DICTATION_GAME_LIBRARY_SETTINGS_HINT,
+  DICTATION_GAME_LIBRARY_TITLE,
+  dictationGameLibraryHasContent,
+  dictationGameLibrarySummary,
+} from '@/state/library-view';
+import { ResetJourney } from '@/screens/ResetJourney';
 import {
   geminiKeyStatusView,
   micPermissionView,
@@ -66,6 +75,10 @@ type SettingsScreenProps = {
   onAppearanceChange?: (theme: ThemeMode, skin: ThemeStyle) => void;
   onGameChange?: (enabled: boolean) => void;
   onDataCleared?: () => void;
+  /** Open Tàng Kinh Các (#179) — works with the game off too. */
+  onOpenLibrary?: () => void;
+  /** Xoá hành trình (#179): fresh game profile through the shell hook. */
+  onResetGame?: () => void;
 };
 
 export function SettingsScreen({
@@ -73,6 +86,8 @@ export function SettingsScreen({
   onAppearanceChange,
   onGameChange,
   onDataCleared,
+  onOpenLibrary,
+  onResetGame,
 }: SettingsScreenProps) {
   const [tab, setTab] = useState<SettingsTabId>('general');
   const [settings, setSettings] = useState<Settings | null>(null);
@@ -81,6 +96,31 @@ export function SettingsScreen({
   const [confirmStep, setConfirmStep] = useState<0 | 1>(0);
   const [loadFailed, setLoadFailed] = useState(false);
   const [loadNonce, setLoadNonce] = useState(0);
+  // Stored game collections for the Tàng Kinh Các row (#179). Read directly
+  // (like the extension) so the row works while the game is off.
+  const [gameCollections, setGameCollections] = useState<{
+    scriptures: readonly string[];
+    ngos: readonly string[];
+  } | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const stored = await storage.getDictationGame().catch(() => null);
+      if (cancelled) return;
+      setGameCollections(
+        stored === null
+          ? { scriptures: [], ngos: [] }
+          : {
+              scriptures: stored.journey.scriptures,
+              ngos: stored.journey.ngos,
+            },
+      );
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [loadNonce, storage]);
 
   useEffect(() => {
     let cancelled = false;
@@ -257,6 +297,47 @@ export function SettingsScreen({
                   }
                 />
               </div>
+
+              {onOpenLibrary !== undefined ? (
+                <div className="flex flex-col gap-1.5">
+                  <Button
+                    className="min-h-11 w-full justify-between px-3"
+                    onClick={onOpenLibrary}
+                    type="button"
+                    variant="outline"
+                  >
+                    <span>{DICTATION_GAME_LIBRARY_TITLE}</span>
+                    {gameCollections !== null &&
+                    dictationGameLibraryHasContent(
+                      gameCollections.scriptures,
+                      gameCollections.ngos,
+                    ) ? (
+                      <span className="text-xs font-black text-muted-foreground tabular-nums">
+                        {dictationGameLibrarySummary(
+                          gameCollections.scriptures,
+                          gameCollections.ngos,
+                        )}
+                      </span>
+                    ) : null}
+                  </Button>
+                  <p className="text-[11px] leading-snug font-bold text-muted-foreground">
+                    {DICTATION_GAME_LIBRARY_SETTINGS_HINT}
+                  </p>
+                </div>
+              ) : null}
+
+              {onResetGame !== undefined ? (
+                <ResetJourney
+                  onReset={() => {
+                    onResetGame();
+                    const fresh = createDefaultDictationGameProfile(0);
+                    setGameCollections({
+                      scriptures: fresh.journey.scriptures,
+                      ngos: fresh.journey.ngos,
+                    });
+                  }}
+                />
+              ) : null}
 
               <Separator />
 

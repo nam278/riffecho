@@ -8,6 +8,10 @@ import {
 import {
   dictationGameJourneyRecentNgos,
   dictationGameJourneyView,
+  dictationGamePrestigeEyebrow,
+  dictationGamePrestigeNextLine,
+  dictationGamePrestigeSummaryLine,
+  dictationGamePrestigeView,
 } from '@/state/journey-view';
 
 function profileWith(
@@ -114,6 +118,46 @@ describe('dictationGameJourneyView (mobile port)', () => {
         (companion) => companion.joinsAfterChapter === 2,
       )?.unlocked,
     ).toBe(true);
+  });
+
+  it('prestige view: eligible only at 81, next run opens the next quyển', () => {
+    const mid = dictationGamePrestigeView(
+      profileWith({ tribulation: 80 }),
+    );
+    expect(mid.eligible).toBe(false);
+
+    const done = dictationGamePrestigeView(
+      profileWith({
+        tribulation: 81,
+        scriptures: ['chapter-1', 'q2-ngo-not-a-page'],
+        ngos: ['ngo-1', 'q2-ngo-3'],
+      }),
+    );
+    expect(done.eligible).toBe(true);
+    expect(done.completedRun).toBe(1);
+    expect(done.nextRun).toBe(2);
+    expect(done.opensNewVolume).toBe(true);
+    expect(done.nextVolumeNumber).toBe(2);
+    expect(done.pagesOpened).toBe(1);
+    expect(done.totalPages).toBe(27);
+    expect(done.ngosOpened).toBe(2);
+    expect(done.totalNgos).toBe(243);
+    expect(done.finalStatus.complete).toBe(false);
+    expect(done.finalStatus.missingChapters).toEqual([2, 3, 4, 5, 6, 7, 8, 9]);
+    expect(dictationGamePrestigeEyebrow(done)).toBe('Thỉnh Kinh · Quyển 1');
+    expect(dictationGamePrestigeSummaryLine(done)).toBe(
+      'Ván 1 xong · Cấp 1 · 1/27 trang · 2/243 ngộ',
+    );
+    expect(dictationGamePrestigeNextLine(done)).toContain('Ván 2 mở');
+  });
+
+  it('prestige on the last quyển replays it', () => {
+    const view = dictationGamePrestigeView(
+      profileWith({ runs: 2, tribulation: 81 }),
+    );
+    expect(view.opensNewVolume).toBe(false);
+    expect(view.nextVolumeNumber).toBe(3);
+    expect(dictationGamePrestigeNextLine(view)).toContain('chơi lại Quyển 3');
   });
 
   it('recent ngộ skips unknown ids and respects the limit', () => {

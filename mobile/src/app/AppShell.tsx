@@ -13,6 +13,7 @@ import { savePracticeMode } from '@/state/library';
 import { useDictationGame } from '@/state/use-dictation-game';
 import { HomeScreen } from '@/screens/Home';
 import { JourneyScreen } from '@/screens/Journey';
+import { LibraryScreen } from '@/screens/Library';
 import { PlayerScreen } from '@/screens/Player';
 import { SettingsScreen } from '@/screens/Settings';
 import { tabForRoute, visibleTabs, type Route, type TabId } from '@/state/routes';
@@ -102,8 +103,24 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
           storage={storage}
           videoId={route.videoId}
         />
+      ) : route.name === 'library' ? (
+        <LibraryScreen
+          onBack={() =>
+            setRoute(
+              route.from === 'journey'
+                ? { name: 'journey' }
+                : { name: 'settings' },
+            )
+          }
+          storage={storage}
+        />
       ) : showJourney ? (
-        <JourneyScreen profile={game.profile} />
+        <JourneyScreen
+          onOpenLibrary={() => setRoute({ name: 'library', from: 'journey' })}
+          onPrestige={game.prestige}
+          onResetGame={game.resetGame}
+          profile={game.profile}
+        />
       ) : route.name === 'settings' ? (
         <SettingsScreen
           onAppearanceChange={(theme, skin) => {
@@ -112,6 +129,10 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
           }}
           onDataCleared={() => setRoute({ name: 'home' })}
           onGameChange={setDictationGame}
+          onOpenLibrary={() =>
+            setRoute({ name: 'library', from: 'settings' })
+          }
+          onResetGame={game.resetGame}
           storage={storage}
         />
       ) : (

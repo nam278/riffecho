@@ -2,13 +2,17 @@
  * Nghe chép session state: loads the persisted session (or starts fresh at
  * the resume segment), saves through a serialized write chain (debounced per
  * change, flushed on mode change / background / unmount), and wraps the pure
- * `lib/dictation` operations. Hidden-command phrases are NOT honored in P1:
- * checking diffs the raw typed text (the game layer owns commands in P2+).
+ * `lib/dictation` operations. Hidden-command phrases (#179, extension
+ * parity): a bypass phrase diffs against the original text (always a
+ * perfect result) and the action rides along to the game layer in the
+ * checked event — `sentence` counts normally, the three global commands
+ * apply only their journey patch there.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import {
   checkDictation,
+  dictationBypassAction,
   dictationCurrentIndex,
   dictationDraft,
   dictationEntry,
@@ -21,6 +25,7 @@ import {
   setDictationDraft,
   setDictationRate,
   skipDictationSegment,
+  type DictationBypassAction,
   type DictationEntry,
   type DictationRate,
   type DictationResult,
@@ -63,11 +68,13 @@ export type DictationSessionView = {
   flush: () => void;
 };
 
-/** One explicit Nghe chép check, reported to the game layer (#174). */
+/** One explicit Nghe chép check, reported to the game layer (#174/#179). */
 export type DictationCheckedEvent = {
   videoId: string;
   segment: Segment;
   result: DictationResult;
+  /** Hidden bypass phrase kind, when the typed answer was one (#179). */
+  bypassAction?: DictationBypassAction | null;
 };
 
 export type DictationSessionOptions = {
@@ -253,11 +260,16 @@ export function useDictationSession(
     // Revealed answers stay locked until Thử lại (lib rule).
     if (current.entries[target.id]?.status === 'revealed') return;
     const typed = dictationDraft(current, target.id);
-    // Raw diff (no hidden-command bypass on mobile yet): typing RIFFECHO*
-    // counts as ordinary wrong words; commands land with their own phase.
-    const result = checkDictation(target.text, typed, {
-      ignoreEdgeExtras: current.ignoreEdgeExtras,
-    });
+    // Hidden bypass phrases (#179): diffed against the original text, so
+    // the result is always perfect; the action rides to the game layer,
+    // which owns the command patches (the sentence itself never pays
+    // twice — commands are patch-only there).
+    const bypassAction = dictationBypassAction(typed);
+    const result = checkDictation(
+      target.text,
+      bypassAction !== null ? target.text : typed,
+      { ignoreEdgeExtras: current.ignoreEdgeExtras },
+    );
     if (result === null) return;
     setSession({
       ...current,
@@ -271,6 +283,7 @@ export function useDictationSession(
       videoId: videoIdRef.current,
       segment: target,
       result,
+      bypassAction,
     });
   }, [segment]);
 

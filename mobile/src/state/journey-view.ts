@@ -3,7 +3,7 @@
  * extension's `features/dictation-game/journey.ts` + the journey labels in
  * its `copy.ts` (boundaries keep mobile imports to `@riff/lib/*` and
  * `@riff/components/*`, so the pure view-model lives here; semantics copied
- * field for field). Mobile delta: the prestige view is omitted until #179.
+ * field for field).
  *
  * Chapter state comes from the stored profile: `passed` means the chapter's
  * ninth tribulation is completed; a passed chapter with its page stored is
@@ -17,13 +17,17 @@ import {
   DICTATION_GAME_PLAYER,
   DICTATION_GAME_TRIBULATIONS_PER_CHAPTER,
   DICTATION_GAME_VOLUMES,
+  canPrestigeDictationGameProfile,
   chapterNumberForTribulation,
   companionsUnlockedAt,
+  dictationGameFinalStatus,
   dictationGameNgoEntryById,
   dictationGamePlayerFormForTribulation,
   dictationGameVolumeForProfile,
+  dictationGameVolumeForRuns,
   dictationGameXpForNextLevel,
   type DictationGameChapterScriptureId,
+  type DictationGameFinalStatus,
   type DictationGamePlayerFormKey,
   type DictationGameProfile,
   type DictationGameVolume,
@@ -263,6 +267,146 @@ export function dictationGameJourneyRecentNgos(
     });
   }
   return views;
+}
+
+/** The Thỉnh Kinh card at 81 (extension `journey.ts`, field for field). */
+export type DictationGamePrestigeView = {
+  eligible: boolean;
+  runs: number;
+  /** Quyển of the run that just reached 81. */
+  volumeNumber: number;
+  /** The run in progress (`runs + 1`); it ends at 81. */
+  completedRun: number;
+  /** The run the learner starts with **Bắt đầu hành trình mới**. */
+  nextRun: number;
+  /** Quyển the next run plays; equals `volumeNumber` on the last quyển. */
+  nextVolumeNumber: number;
+  nextVolumeName: string;
+  /** True when Thỉnh Kinh opens a quyển the learner has not played. */
+  opensNewVolume: boolean;
+  level: number;
+  xp: number;
+  xpToNextLevel: number;
+  maxLevel: boolean;
+  streak: number;
+  bestStreak: number;
+  totalSentences: number;
+  totalPerfect: number;
+  /** Chapter pages and ngộ lines held across every quyển. */
+  pagesOpened: number;
+  totalPages: number;
+  ngosOpened: number;
+  totalNgos: number;
+  /** Missing pages of the quyển that just ended. */
+  finalStatus: DictationGameFinalStatus;
+};
+
+/**
+ * Opened chapter pages / ngộ lines across every shipped quyển. Unknown ids
+ * are ignored, so a corrupt profile can never inflate the collection.
+ */
+function collectionTotals(
+  profile: DictationGameProfile,
+  volumes: readonly DictationGameVolume[],
+): { pagesOpened: number; totalPages: number; ngosOpened: number; totalNgos: number } {
+  const storedPages = new Set(profile.journey.scriptures);
+  const storedNgos = new Set(profile.journey.ngos);
+  let pagesOpened = 0;
+  let totalPages = 0;
+  let ngosOpened = 0;
+  let totalNgos = 0;
+  for (const volume of volumes) {
+    for (const scripture of volume.scriptures) {
+      totalPages += 1;
+      if (storedPages.has(scripture.id)) pagesOpened += 1;
+    }
+    for (const ngo of volume.ngos) {
+      totalNgos += 1;
+      if (storedNgos.has(ngo.id)) ngosOpened += 1;
+    }
+  }
+  return { pagesOpened, totalPages, ngosOpened, totalNgos };
+}
+
+/**
+ * The Thỉnh Kinh card: what the new run keeps, which quyển it plays and which
+ * chapter pages of the quyển just ended are still missing.
+ */
+export function dictationGamePrestigeView(
+  profile: DictationGameProfile,
+  volumes: readonly DictationGameVolume[] = DICTATION_GAME_VOLUMES,
+): DictationGamePrestigeView {
+  const volume = dictationGameVolumeForProfile(profile, volumes);
+  const finalStatus = dictationGameFinalStatus(
+    profile.journey.scriptures,
+    volume,
+  );
+  const nextVolume = dictationGameVolumeForRuns(
+    profile.journey.runs + 1,
+    volumes,
+  );
+  const totals = collectionTotals(profile, volumes);
+  return {
+    eligible: canPrestigeDictationGameProfile(profile),
+    runs: profile.journey.runs,
+    volumeNumber: volume.number,
+    completedRun: profile.journey.runs + 1,
+    nextRun: profile.journey.runs + 2,
+    nextVolumeNumber: nextVolume.number,
+    nextVolumeName: nextVolume.name,
+    opensNewVolume: nextVolume.number > volume.number,
+    level: profile.level,
+    xp: profile.xp,
+    xpToNextLevel: dictationGameXpForNextLevel(profile.level),
+    maxLevel: profile.level >= DICTATION_GAME_MAX_LEVEL,
+    streak: profile.streak,
+    bestStreak: profile.bestStreak,
+    totalSentences: profile.totalSentences,
+    totalPerfect: profile.totalPerfect,
+    pagesOpened: totals.pagesOpened,
+    totalPages: totals.totalPages,
+    ngosOpened: totals.ngosOpened,
+    totalNgos: totals.totalNgos,
+    finalStatus,
+  };
+}
+
+// --- Thỉnh Kinh labels (extension copy.ts, verbatim) ---
+
+export const DICTATION_GAME_PRESTIGE_TITLE = 'Thỉnh Kinh';
+export const DICTATION_GAME_PRESTIGE_HEADING = 'Chặng 81 đã trọn';
+export const DICTATION_GAME_PRESTIGE_DESCRIPTION =
+  'Bắt đầu ván mới: giữ cấp, XP, chuỗi, trang kinh và dòng ngộ; hành trình và kiếp nạn đếm lại từ đầu.';
+export const DICTATION_GAME_PRESTIGE_ACTION = 'Bắt đầu hành trình mới';
+export const DICTATION_GAME_JOURNEY_LIBRARY_OPEN = 'Mở Tàng Kinh Các';
+
+/** Eyebrow of the Thỉnh Kinh card: "Thỉnh Kinh · Quyển 1". */
+export function dictationGamePrestigeEyebrow(
+  view: DictationGamePrestigeView,
+): string {
+  return `${DICTATION_GAME_PRESTIGE_TITLE} · ${dictationGameVolumeLabel(view.volumeNumber)}`;
+}
+
+/**
+ * What the next run plays. A new quyển is announced by name; on the last
+ * quyển the run replays it (still opening whatever the player does not hold).
+ */
+export function dictationGamePrestigeNextLine(
+  view: DictationGamePrestigeView,
+): string {
+  if (view.opensNewVolume) {
+    return `Ván ${view.nextRun} mở ${view.nextVolumeName} — chặng, boss và dòng ngộ mới.`;
+  }
+  return `Ván ${view.nextRun} chơi lại ${dictationGameVolumeLabel(view.nextVolumeNumber)}; trang hay ngộ còn thiếu vẫn mở tiếp. Bần tăng đang chép quyển sau.`;
+}
+
+/**
+ * "Ván 1 xong · Cấp 12 · 3/27 trang · 4/243 ngộ". Totals span every quyển.
+ */
+export function dictationGamePrestigeSummaryLine(
+  view: DictationGamePrestigeView,
+): string {
+  return `Ván ${view.completedRun} xong · Cấp ${view.level} · ${view.pagesOpened}/${view.totalPages} trang · ${view.ngosOpened}/${view.totalNgos} ngộ`;
 }
 
 /** The nine-chapter map plus the companion roster, from one stored profile. */

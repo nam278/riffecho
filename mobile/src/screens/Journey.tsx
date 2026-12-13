@@ -3,8 +3,9 @@
  * the extension's `JourneyDrawer` content: stats, protagonist card, the
  * nine-chapter map with bosses, recent ngộ lines and companion roster,
  * laid out as a full-screen tab instead of a drawer. Tapping a chapter
- * opens a detail sheet (§6.8 game detail). Tàng Kinh Các, Thỉnh Kinh and
- * share land in #179/#180. Mobile text sizes are bumped from the drawer's
+ * opens a detail sheet (§6.8 game detail). **Mở Tàng Kinh Các**, the
+ * Thỉnh Kinh card at 81 and the two-step Xoá hành trình land with #179;
+ * share lands in #180. Mobile text sizes are bumped from the drawer's
  * desktop-tiny scale for phone readability; targets stay ≥44pt.
  */
 import { useEffect, useRef, useState } from 'react';
@@ -13,26 +14,39 @@ import { BookOpenText, Lock, X } from 'lucide-react';
 
 import type { DictationGameProfile } from '@riff/lib/dictation-game';
 
+import { Button } from '@riff/components/ui/button';
+
 import { dictationGamePortraitKeyForEntityId } from '@/game/art';
 import { DictationGamePortrait } from '@/game/DictationGamePortrait';
+import { ResetJourney } from '@/screens/ResetJourney';
 import {
   DICTATION_GAME_COMPANION_FROM_START_LABEL,
   DICTATION_GAME_JOURNEY_COMPANIONS_LABEL,
   DICTATION_GAME_JOURNEY_COMPANION_JOINED,
+  DICTATION_GAME_JOURNEY_LIBRARY_OPEN,
   DICTATION_GAME_JOURNEY_NGOS_LABEL,
   DICTATION_GAME_JOURNEY_PAGE_HELD,
   DICTATION_GAME_JOURNEY_PLAYER_LABEL,
   DICTATION_GAME_JOURNEY_STATS_LABEL,
   DICTATION_GAME_JOURNEY_TITLE,
+  DICTATION_GAME_PRESTIGE_ACTION,
+  DICTATION_GAME_PRESTIGE_DESCRIPTION,
+  DICTATION_GAME_PRESTIGE_HEADING,
+  DICTATION_GAME_PRESTIGE_TITLE,
   dictationGameJourneyMapLabel,
   dictationGameJourneyNgoLabel,
   dictationGameJourneyNgoStatLabel,
   dictationGameJourneyRecentNgos,
   dictationGameJourneyView,
+  dictationGamePrestigeEyebrow,
+  dictationGamePrestigeNextLine,
+  dictationGamePrestigeSummaryLine,
+  dictationGamePrestigeView,
   type DictationGameJourneyChapterView,
   type DictationGameJourneyCompanionView,
   type DictationGameJourneyPlayerView,
 } from '@/state/journey-view';
+import { dictationGamePrestigeMissingLine } from '@/state/library-view';
 
 /** The protagonist frame changes at chapter-boundary form milestones. */
 const PLAYER_FRAME_CLASS: Record<
@@ -85,8 +99,14 @@ function Stat({ label, value }: { label: string; value: string }) {
 
 export function JourneyScreen({
   profile,
+  onPrestige,
+  onResetGame,
+  onOpenLibrary,
 }: {
   profile: DictationGameProfile | null;
+  onPrestige: () => boolean;
+  onResetGame: () => void;
+  onOpenLibrary: () => void;
 }) {
   const [selected, setSelected] =
     useState<DictationGameJourneyChapterView | null>(null);
@@ -123,6 +143,7 @@ export function JourneyScreen({
   }
 
   const view = dictationGameJourneyView(profile);
+  const prestigeView = dictationGamePrestigeView(profile);
   // Opened ngộ lines of the selected chapter (its 9 tribulations), newest
   // first; locked lines never reach the view model, so nothing can leak.
   const selectedNgos =
@@ -399,6 +420,57 @@ export function JourneyScreen({
               ))}
             </ul>
           </section>
+
+          <Button
+            className="min-h-11 w-full px-3"
+            onClick={onOpenLibrary}
+            type="button"
+            variant="outline"
+          >
+            <BookOpenText aria-hidden="true" className="size-4" />
+            {DICTATION_GAME_JOURNEY_LIBRARY_OPEN}
+          </Button>
+
+          {prestigeView.eligible ? (
+            <section
+              aria-label={DICTATION_GAME_PRESTIGE_TITLE}
+              className="relative overflow-hidden rounded-md border-2 border-primary bg-primary/5 px-3 py-3"
+            >
+              <div className="flex flex-col gap-1.5">
+                <p className="text-[10px] font-black tracking-widest text-primary uppercase">
+                  {dictationGamePrestigeEyebrow(prestigeView)}
+                </p>
+                <p className="comic-title text-lg leading-none">
+                  {DICTATION_GAME_PRESTIGE_HEADING}
+                </p>
+                <p className="text-xs leading-snug font-bold">
+                  {dictationGamePrestigeSummaryLine(prestigeView)}
+                </p>
+                <p
+                  className={`text-xs leading-snug font-bold ${
+                    prestigeView.finalStatus.complete ? '' : 'text-primary'
+                  }`}
+                >
+                  {dictationGamePrestigeMissingLine(prestigeView.finalStatus)}
+                </p>
+                <p className="text-xs leading-snug font-bold">
+                  {dictationGamePrestigeNextLine(prestigeView)}
+                </p>
+                <p className="text-[11px] leading-snug font-bold text-muted-foreground">
+                  {DICTATION_GAME_PRESTIGE_DESCRIPTION}
+                </p>
+                <Button
+                  className="mt-1.5 min-h-11 w-full px-3"
+                  onClick={() => onPrestige()}
+                  type="button"
+                >
+                  {DICTATION_GAME_PRESTIGE_ACTION}
+                </Button>
+              </div>
+            </section>
+          ) : null}
+
+          <ResetJourney onReset={onResetGame} />
         </div>
       </div>
 

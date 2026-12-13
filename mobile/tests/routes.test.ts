@@ -24,4 +24,11 @@ describe('tabForRoute', () => {
     expect(tabForRoute({ name: 'journey' })).toBe('journey');
     expect(tabForRoute({ name: 'settings', tab: 'ai' })).toBe('settings');
   });
+
+  it('maps the library route back to its origin tab (#179)', () => {
+    expect(tabForRoute({ name: 'library', from: 'journey' })).toBe('journey');
+    expect(tabForRoute({ name: 'library', from: 'settings' })).toBe(
+      'settings',
+    );
+  });
 });

@@ -146,7 +146,12 @@ export function PlayerScreen({
   // shared by Nghe chép Kiểm tra and Luyện Kiểm tra for the app session.
   const handleGameChecked = useCallback(
     (event: DictationCheckedEvent) => {
-      game.onChecked(event.videoId, event.segment.id, event.result);
+      game.onChecked(
+        event.videoId,
+        event.segment.id,
+        event.result,
+        event.bypassAction,
+      );
     },
     [game.onChecked],
   );
