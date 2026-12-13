@@ -7,7 +7,6 @@
  * generic phrase instead of breaking the strip.
  */
 import {
-  chapterNumberForTribulation,
   DICTATION_GAME_JOURNEY_TRIBULATIONS,
   dictationGameVolumeForProfile,
   dictationGameXpForNextLevel,
@@ -23,8 +22,6 @@ export type GameHudView = {
   streak: number;
   tribulation: number;
   tribulationTotal: number;
-  chapter: number;
-  volumeName: string;
   /** One-line summary of the last counted check, or null before the first. */
   rewardLine: string | null;
 };
@@ -72,7 +69,6 @@ export function dictationGameHudView(
   reward: DictationGameReward | null,
 ): GameHudView {
   const xpNext = dictationGameXpForNextLevel(profile.level);
-  const volume = dictationGameVolumeForProfile(profile);
   return {
     level: profile.level,
     xp: profile.xp,
@@ -84,10 +80,6 @@ export function dictationGameHudView(
     streak: profile.streak,
     tribulation: profile.journey.tribulation,
     tribulationTotal: DICTATION_GAME_JOURNEY_TRIBULATIONS,
-    chapter:
-      reward?.chapter ??
-      chapterNumberForTribulation(profile.journey.tribulation),
-    volumeName: volume.name,
     rewardLine: reward === null ? null : rewardLine(profile, reward),
   };
 }

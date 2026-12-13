@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  chapterNumberForTribulation,
   createDefaultDictationGameProfile,
   DICTATION_GAME_JOURNEY_TRIBULATIONS,
   DICTATION_GAME_VOLUMES,
@@ -42,8 +41,6 @@ describe('dictationGameHudView', () => {
     expect(view.xpPercent).toBe(0);
     expect(view.tribulation).toBe(0);
     expect(view.tribulationTotal).toBe(DICTATION_GAME_JOURNEY_TRIBULATIONS);
-    expect(view.chapter).toBe(chapterNumberForTribulation(0));
-    expect(view.volumeName).toBe('Quyển 1');
     expect(view.rewardLine).toBeNull();
   });
 
@@ -70,7 +67,6 @@ describe('dictationGameHudView', () => {
     expect(view.rewardLine).toContain('Hoàn hảo!');
     expect(view.rewardLine).toContain('Lên cấp 2!');
     expect(view.rewardLine).toContain(ngo.text);
-    expect(view.chapter).toBe(1);
   });
 
   it('names the opened scripture page by title', () => {
