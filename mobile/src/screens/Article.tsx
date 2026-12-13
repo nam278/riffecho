@@ -24,8 +24,19 @@
  * at the paragraph and zero network), rendered right under the
  * paragraph on the original page. Translations cache in memory for
  * the reading session only — a new document load discards them and
- * nothing is written to storage. A settled selection that reads as
- * a sentence (#222, pure detector in `state/article-explain`) is
+ * nothing is written to storage. The same row's **loa** chip (#223)
+ * speaks exactly the tapped paragraph through the shared lookup
+ * TTS path (`synthesizeMobileLookupTts` + `playLookupPronunciation`:
+ * Gemini only when AI TTS is enabled in settings, on-device voice
+ * otherwise/on any failure — zero TTS network while disabled);
+ * tapping again stops, tapping another paragraph switches, and
+ * navigation/unmount/epoch bumps stop it host-side. A speak arriving
+ * while a sheet hides the WebView is dropped (no visible chip could
+ * have been tapped, and audio behind the sheet would compete with
+ * the sheet's own speaker); opening a sheet stops current speech.
+ * No audio or transcript is persisted anywhere. A settled
+ * selection that reads as a sentence (#222, pure detector in
+ * `state/article-explain`) is
  * offered the one-shot BYOK "Giải thích câu này" sheet instead when
  * AI is configured (the no-network probe); non-sentence selections
  * and selections while AI is unconfigured keep the #220 lookup
@@ -63,17 +74,27 @@ import {
   setArticleBrowserVisible,
   type ArticleFrame,
 } from '@/platform/article-browser';
+import { nativeFetch } from '@/platform/native-http';
+import {
+  addOnDeviceSpeechEndListener,
+  speakOnDeviceWithId,
+  stopOnDeviceSpeech,
+} from '@/platform/speech-synthesis';
+import { playBase64Audio, unlockAudioContext } from '@/platform/tts-playback';
 import {
   buildCosmeticAdHideScript,
   buildParagraphActionsScript,
   buildParagraphProbeScript,
+  buildParagraphSpeakStateScript,
   buildParagraphTranslationResultScript,
   buildTapWordScript,
   parseArticleParagraphs,
   parseParagraphAction,
   type ArticleParagraph,
+  type ParagraphAction,
   type ParagraphActionState,
 } from '@/state/article-inject';
+import { createArticleParagraphSpeaker } from '@/state/article-speak';
 import { probeAiConfigured } from '@/state/ai-config';
 import {
   explainArticleSentence,
@@ -88,7 +109,10 @@ import {
   createMobileLookup,
   type LookupSettingsSnapshot,
 } from '@/state/lookup';
-import type { LookupTtsSettingsSnapshot } from '@/state/lookup-tts';
+import {
+  synthesizeMobileLookupTts,
+  type LookupTtsSettingsSnapshot,
+} from '@/state/lookup-tts';
 import { isGoogleSearchPageUrl } from '@/state/reader-url';
 import { ArticleExplainSheet } from './ArticleExplainSheet';
 import { LookupSheet } from './LookupSheet';
@@ -182,6 +206,37 @@ export function ArticleScreen({
   onBackRef.current = onBack;
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
+
+  // Per-paragraph loa speaker (#223): the exact lookup speak path —
+  // Gemini TTS (shared settings, gated inside
+  // `synthesizeMobileLookupTts`) → Web Audio, on-device voice on any
+  // fallback. Settings are read at tap time via `settingsRef`, like
+  // the translate/explain handlers. Chip states are pushed back
+  // into the article page; a stopped speaker evaluates harmlessly
+  // on a page whose helper is not installed yet.
+  const paragraphSpeaker = useMemo(
+    () =>
+      createArticleParagraphSpeaker({
+        requestTts: (text) =>
+          synthesizeMobileLookupTts(text, {
+            storage,
+            settings: settingsRef.current ?? DEFAULT_LOOKUP_SETTINGS,
+            fetchImpl: nativeFetch,
+          }),
+        unlockAudio: unlockAudioContext,
+        playGemini: (context, audioBase64) =>
+          playBase64Audio(context, audioBase64),
+        speakOnDevice: speakOnDeviceWithId,
+        stopOnDevice: stopOnDeviceSpeech,
+        onDeviceSpeechEnd: addOnDeviceSpeechEndListener,
+        onStateChange: (index, state) => {
+          void evaluateArticleScript(
+            buildParagraphSpeakStateScript({ index, state }),
+          ).catch(() => undefined);
+        },
+      }),
+    [storage],
+  );
 
   const lookupSessionId = useMemo(() => createAiSessionId(), []);
   const articleTranslateSessionId = useMemo(() => createAiSessionId(), []);
@@ -291,9 +346,12 @@ export function ArticleScreen({
     async (word: string): Promise<void> => {
       setLookupWord(word);
       if (!(await hideArticleForSheet())) return;
+      // #223: paragraph speech must not keep sounding behind the
+      // sheet (its chip is hidden and cannot be tapped to stop).
+      paragraphSpeaker.stop();
       setLookupOpen(true);
     },
-    [hideArticleForSheet],
+    [hideArticleForSheet, paragraphSpeaker],
   );
 
   const closeLookupSheet = useCallback(async (): Promise<void> => {
@@ -308,9 +366,11 @@ export function ArticleScreen({
     async (sentence: string): Promise<void> => {
       setExplainSentence(sentence);
       if (!(await hideArticleForSheet())) return;
+      // #223: same stop-on-sheet-open as the lookup sheet above.
+      paragraphSpeaker.stop();
       setExplainOpen(true);
     },
-    [hideArticleForSheet],
+    [hideArticleForSheet, paragraphSpeaker],
   );
 
   const closeExplainSheet = useCallback(async (): Promise<void> => {
@@ -464,6 +524,24 @@ export function ArticleScreen({
   const translateParagraphRef = useRef(translateParagraph);
   translateParagraphRef.current = translateParagraph;
 
+  // Per-paragraph loa tap (#223): speak exactly the text captured
+  // at install (never a re-read of the mutated DOM). A speak that
+  // arrives while a sheet is open is DROPPED: the WebView is hidden
+  // behind the sheet, so no visible chip produced this tap — acting
+  // on it would sound audio the learner cannot see or stop, and
+  // would compete with the sheet's own speaker. Opening a sheet
+  // stops current speech (above), so nothing legitimately sounding
+  // is disturbed by the drop.
+  const speakParagraph = useCallback(
+    async (action: ParagraphAction): Promise<void> => {
+      if (lookupOpenRef.current || explainOpenRef.current) return;
+      await paragraphSpeaker.toggle(action.index, action.text);
+    },
+    [paragraphSpeaker],
+  );
+  const speakParagraphRef = useRef(speakParagraph);
+  speakParagraphRef.current = speakParagraph;
+
   // The only non-WebView state (#220): the native page could not be
   // shown at all (load failure / open failure / no host frame).
   // Close the native view so its surface cannot cover the React
@@ -473,6 +551,8 @@ export function ArticleScreen({
     // #221: an epoch-dropped in-flight translate must not leave its
     // paragraph marked translating on the next page.
     translatingIndexesRef.current.clear();
+    // #223: speech belongs to the old page too.
+    paragraphSpeaker.stop();
     setLookupOpen(false);
     // #222: the explanation offer belongs to the old page too.
     setExplainOpen(false);
@@ -535,6 +615,10 @@ export function ArticleScreen({
         // an open sheet no longer matches the page.
         sheetEpochRef.current += 1;
         paragraphsRef.current = [];
+        // #223: a new document stops paragraph speech (and
+        // invalidates any in-flight voice request via the speaker's
+        // generation guard).
+        paragraphSpeaker.stop();
         // #221: a new document discards the reading-session cache.
         paragraphCache.clear();
         // #221: epoch-dropped in-flight translates die with the old
@@ -573,6 +657,8 @@ export function ArticleScreen({
         sheetEpochRef.current += 1;
         // #221: same epoch-drop guard as pageLoaded above.
         translatingIndexesRef.current.clear();
+        // #223: same speech stop as pageLoaded above.
+        paragraphSpeaker.stop();
         // #222: same old-document close as pageLoaded above,
         // including the S1 re-show of the hidden WebView.
         if (explainOpenRef.current && !lookupOpenRef.current) {
@@ -600,7 +686,14 @@ export function ArticleScreen({
     );
     track(
       addArticleBrowserListener('paragraphAction', (payload) => {
-        void translateParagraphRef.current(payload);
+        // #223: the loa chip shares this channel with Dịch (#221);
+        // the sanitizer decides which lane a payload belongs to.
+        const parsed = parseParagraphAction(payload);
+        if (parsed?.action === 'speak') {
+          void speakParagraphRef.current(parsed);
+        } else {
+          void translateParagraphRef.current(payload);
+        }
       }),
     );
     track(
@@ -635,6 +728,9 @@ export function ArticleScreen({
     return () => {
       cancelled = true;
       sheetEpochRef.current += 1;
+      // #223: leaving the article stops speech and releases the
+      // device end listener.
+      paragraphSpeaker.dispose();
       mountedRef.current = false;
       setSheetSnapshot(null);
       for (const handle of handles) {

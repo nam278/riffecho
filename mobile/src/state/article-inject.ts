@@ -22,7 +22,12 @@
  * and inserts a **Dịch** button row right after it; a tap posts
  * `{type:'paragraphAction', action:'translate', index, text}` through
  * the bridge, and the host renders the result under the paragraph
- * via `buildParagraphTranslationResultScript`. The probe/actions
+ * via `buildParagraphTranslationResultScript`. The same row also
+ * carries the per-paragraph **loa** chip (#223): a tap posts
+ * `{type:'paragraphAction', action:'speak', index, text}` with the
+ * exact text captured at install, and the host drives the chip's
+ * idle/loading/playing state back through
+ * `buildParagraphSpeakStateScript`. The probe/actions
  * never switch surfaces (#220: the original page is the only
  * reading surface). Since #227 the same layer also injects a
  * cosmetic-only stylesheet hiding common ad containers on the
@@ -323,8 +328,13 @@ export type ParagraphActionState =
   | 'unavailable'
   | 'failed';
 
+/** Host-driven loa chip state (#223): idle = ready to speak,
+ * loading = AI voice request in flight (chip disabled, mirroring
+ * the lookup speaker), playing = audio sounding (tap again stops). */
+export type ParagraphSpeakState = 'idle' | 'loading' | 'playing';
+
 export type ParagraphAction = {
-  action: 'translate';
+  action: 'translate' | 'speak';
   index: number;
   text: string;
 };
@@ -335,7 +345,9 @@ export type ParagraphAction = {
  * the button was installed: the index locates the button row/result
  * slot page-side, while the text lets the host detect a stale
  * mapping (DOM moved between probe and install) instead of
- * translating whatever paragraph now sits at that index.
+ * translating whatever paragraph now sits at that index. Only the
+ * two known actions (`translate` #221, `speak` #223) and non-empty
+ * text pass; anything else is dropped.
  */
 export function parseParagraphAction(value: unknown): ParagraphAction | null {
   if (value === null || typeof value !== 'object') return null;
@@ -344,7 +356,9 @@ export function parseParagraphAction(value: unknown): ParagraphAction | null {
     index?: unknown;
     text?: unknown;
   };
-  if (payload.action !== 'translate') return null;
+  if (payload.action !== 'translate' && payload.action !== 'speak') {
+    return null;
+  }
   if (
     typeof payload.index !== 'number' ||
     !Number.isInteger(payload.index) ||
@@ -355,7 +369,7 @@ export function parseParagraphAction(value: unknown): ParagraphAction | null {
   if (typeof payload.text !== 'string') return null;
   const text = payload.text.trim().slice(0, MAX_PARAGRAPH_CHARS);
   if (text.length === 0) return null;
-  return { action: 'translate', index: payload.index, text };
+  return { action: payload.action, index: payload.index, text };
 }
 
 /**
@@ -373,9 +387,19 @@ export function parseParagraphAction(value: unknown): ParagraphAction | null {
  * which the tap-word script already treats as interactive (no word
  * lookup fires from them).
  *
+ * The same row carries the **loa** chip (#223, same compact metrics,
+ * inline lucide `volume-2` SVG + nhãn Nghe): every tap posts
+ * `{type:'paragraphAction', action:'speak', index, text}` with the
+ * text captured at install and lets the host arbitrate toggle/stop
+ * (the page never re-reads a mutated DOM, and a tap never flips the
+ * chip by itself — the host pushes the authoritative state).
+ *
  * Also defines `window.__riffechoShowParagraphTranslation(index,
  * {state, text})`, the single render entry the host's result scripts
- * call; text is assigned via `textContent` only.
+ * call; text is assigned via `textContent` only. Likewise
+ * `window.__riffechoShowParagraphSpeaking(index, {state})` resets
+ * every loa chip to idle and then applies the host-driven state to
+ * the active paragraph's chip.
  */
 export function buildParagraphActionsScript(): string {
   return `
@@ -391,6 +415,9 @@ ${POST_HELPER}
       '.riffecho-dich-btn{display:inline-flex;align-items:center;gap:6px;min-height:36px;min-width:36px;padding:6px 12px;border-radius:8px;border:1px solid #444;background:#ffffff;color:#111111;font:600 13px system-ui,sans-serif;cursor:pointer;}',
       '.riffecho-dich-btn svg{flex-shrink:0;}',
       '.riffecho-dich-btn:disabled{opacity:0.55;}',
+      '.riffecho-loa-btn{margin-left:6px;}',
+      '.riffecho-loa-btn[data-speaking="true"]{background:#111111;color:#ffffff;border-color:#111111;}',
+      '.riffecho-loa-btn:disabled{opacity:0.55;}',
       '.riffecho-dich-result{margin-top:6px;padding:10px 12px;border-radius:10px;border-left:3px solid #2563eb;background:#f3f4f6;color:#111111;font:15px/1.5 system-ui,sans-serif;}',
       '.riffecho-dich-result[data-state="unavailable"],.riffecho-dich-result[data-state="failed"]{border-left-color:#b91c1c;color:#7f1d1d;}'
     ].join('\\n');
@@ -409,7 +436,7 @@ ${POST_HELPER}
     result.setAttribute('data-state', state);
     result.textContent = (payload && payload.text) || '';
     result.style.display = result.textContent ? '' : 'none';
-    var btn = row.querySelector('button');
+    var btn = row.querySelector('.riffecho-dich-btn');
     if (btn) {
       btn.disabled = state === 'loading';
       if (state === 'done') {
@@ -422,6 +449,49 @@ ${POST_HELPER}
         if (labelNode) labelNode.textContent = 'Đã dịch';
         else btn.appendChild(document.createTextNode('Đã dịch'));
       }
+    }
+  };
+  function setChipLabel(btn, label) {
+    // Swap only the label text node so the chip SVG icon survives.
+    var labelNode = null;
+    for (var child = btn.firstChild; child; child = child.nextSibling) {
+      if (child.nodeType === 3) { labelNode = child; break; }
+    }
+    if (labelNode) labelNode.textContent = label;
+    else btn.appendChild(document.createTextNode(label));
+  }
+  function resetLoaChip(btn) {
+    btn.disabled = false;
+    btn.setAttribute('aria-pressed', 'false');
+    btn.setAttribute('aria-busy', 'false');
+    btn.removeAttribute('data-speaking');
+    btn.setAttribute('aria-label', 'Nghe đoạn này');
+    setChipLabel(btn, 'Nghe');
+  }
+  window.__riffechoShowParagraphSpeaking = function (index, payload) {
+    var all = document.querySelectorAll('.riffecho-loa-btn');
+    for (var j = 0; j < all.length; j += 1) resetLoaChip(all[j]);
+    var state = (payload && payload.state) || 'idle';
+    if (index === null || index === undefined || state === 'idle') return;
+    var row = document.querySelector('[data-riffecho-dich-row="' + index + '"]');
+    if (!row) return;
+    var btn = row.querySelector('.riffecho-loa-btn');
+    if (!btn) return;
+    btn.setAttribute('aria-pressed', 'true');
+    if (state === 'playing') {
+      btn.setAttribute('data-speaking', 'true');
+      btn.setAttribute('aria-busy', 'false');
+      btn.setAttribute('aria-label', 'Dừng đọc đoạn này');
+      btn.disabled = false;
+      setChipLabel(btn, 'Đang đọc');
+    } else if (state === 'loading') {
+      // AI voice request in flight: disabled like the lookup
+      // speaker while it loads; navigation/unmount still stop it
+      // host-side.
+      btn.setAttribute('aria-busy', 'true');
+      btn.setAttribute('aria-label', 'Đang tải giọng đọc');
+      btn.disabled = true;
+      setChipLabel(btn, 'Đang tải…');
     }
   };
   var nodes = document.querySelectorAll('p');
@@ -456,6 +526,22 @@ ${POST_HELPER}
         postMessage({ type: 'paragraphAction', action: 'translate', index: capturedIndex, text: capturedText });
       });
       row.appendChild(btn);
+      // Loa chip (#223): same compact metrics, inline lucide
+      // volume-2 SVG + nhãn Nghe, in the same row. Every tap posts
+      // the captured text; the host owns toggle/stop arbitration
+      // and pushes the chip state back.
+      var loaBtn = document.createElement('button');
+      loaBtn.type = 'button';
+      loaBtn.className = 'riffecho-dich-btn riffecho-loa-btn';
+      loaBtn.innerHTML =
+        '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"/><path d="M16 9a5 5 0 0 1 0 6"/><path d="M19.364 18.364a9 9 0 0 0 0-12.728"/></svg>Nghe';
+      loaBtn.setAttribute('aria-label', 'Nghe đoạn này');
+      loaBtn.setAttribute('aria-pressed', 'false');
+      loaBtn.addEventListener('click', function (event) {
+        if (event) { event.preventDefault(); event.stopPropagation(); }
+        postMessage({ type: 'paragraphAction', action: 'speak', index: capturedIndex, text: capturedText });
+      });
+      row.appendChild(loaBtn);
       if (para.parentNode) para.parentNode.insertBefore(row, para.nextSibling);
     })(p, index, text);
     index += 1;
@@ -483,6 +569,28 @@ export function buildParagraphTranslationResultScript(input: {
 (function () {
   if (typeof window.__riffechoShowParagraphTranslation === 'function') {
     window.__riffechoShowParagraphTranslation(${input.index}, ${payload});
+  }
+})();
+`;
+}
+
+/**
+ * Push one loa chip state (#223) into the article page: evaluates
+ * the show-helper the actions script installed, which resets every
+ * loa chip to idle before applying `state` to `index` (so switching
+ * paragraphs can never leave two chips pressed). `index: null` with
+ * `state: 'idle'` is the stop-everything form. The payload is
+ * JSON-encoded into the script string (never interpolated raw).
+ */
+export function buildParagraphSpeakStateScript(input: {
+  index: number | null;
+  state: ParagraphSpeakState;
+}): string {
+  const payload = JSON.stringify({ state: input.state });
+  return `
+(function () {
+  if (typeof window.__riffechoShowParagraphSpeaking === 'function') {
+    window.__riffechoShowParagraphSpeaking(${JSON.stringify(input.index)}, ${payload});
   }
 })();
 `;

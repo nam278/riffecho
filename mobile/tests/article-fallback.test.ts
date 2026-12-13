@@ -28,6 +28,10 @@ const mocks = vi.hoisted(() => ({
   captureSnapshot: vi.fn(),
   openSystemBrowser: vi.fn(),
   addListener: vi.fn(),
+  speakOnDeviceWithId: vi.fn(),
+  stopOnDeviceSpeech: vi.fn(),
+  addOnDeviceSpeechEndListener: vi.fn(),
+  speechEndUnsubscribe: vi.fn(),
   handlers: new Map<string, (payload: PageLoadedPayload) => void>(),
   lookupSheetProps: null as {
     onClose: () => void;
@@ -68,11 +72,13 @@ vi.mock('@/screens/LookupSheet', () => ({
 }));
 vi.mock('@/platform/speech-synthesis', () => ({
   speakOnDevice: vi.fn(async () => undefined),
-  stopOnDeviceSpeech: vi.fn(),
+  speakOnDeviceWithId: mocks.speakOnDeviceWithId,
+  stopOnDeviceSpeech: mocks.stopOnDeviceSpeech,
+  addOnDeviceSpeechEndListener: mocks.addOnDeviceSpeechEndListener,
 }));
 vi.mock('@/platform/tts-playback', () => ({
   unlockAudioContext: vi.fn(() => null),
-  playBase64Audio: vi.fn(async () => ({ stop: vi.fn() })),
+  playBase64Audio: vi.fn(async () => ({ stop: vi.fn(), onended: null })),
 }));
 vi.mock('@capacitor/app', () => ({
   App: {
@@ -151,6 +157,16 @@ function setupMocks(): void {
   mocks.captureSnapshot.mockReset();
   mocks.captureSnapshot.mockResolvedValue(SNAPSHOT_DATA_URL);
   mocks.lookupSheetProps = null;
+  mocks.speakOnDeviceWithId.mockReset();
+  mocks.speakOnDeviceWithId.mockResolvedValue('utt-1');
+  mocks.stopOnDeviceSpeech.mockReset();
+  mocks.stopOnDeviceSpeech.mockImplementation(() => undefined);
+  mocks.speechEndUnsubscribe.mockReset();
+  mocks.speechEndUnsubscribe.mockImplementation(() => undefined);
+  mocks.addOnDeviceSpeechEndListener.mockReset();
+  mocks.addOnDeviceSpeechEndListener.mockImplementation(
+    () => mocks.speechEndUnsubscribe,
+  );
   mocks.openSystemBrowser.mockReset();
   mocks.openSystemBrowser.mockResolvedValue(undefined);
   mocks.addListener.mockReset();
@@ -1124,5 +1140,106 @@ describe('ArticleScreen original-page-only surface (#220)', () => {
     expect(container.textContent).toContain(sentence);
     expect(container.textContent).not.toContain(otherSentence);
     expect(mocks.nativeFetch).not.toHaveBeenCalled();
+  });
+
+  it('speaks a paragraph with the device voice when AI TTS is off (zero network), and stops on re-tap (#223)', async () => {
+    await renderArticle();
+    await firePageLoaded(ARTICLE_URL);
+    await fireParagraphs([{ index: 0, text: 'Climate talks resume today.' }]);
+    mocks.evaluate.mockClear();
+
+    await fireParagraphAction({
+      action: 'speak',
+      index: 0,
+      text: 'Climate talks resume today.',
+    });
+    await settle();
+
+    // AI TTS off in the default settings: no TTS network call, the
+    // on-device voice reads the exact captured paragraph, and the
+    // chip state is pushed into the page.
+    expect(mocks.speakOnDeviceWithId).toHaveBeenCalledWith(
+      'Climate talks resume today.',
+    );
+    expect(mocks.nativeFetch).not.toHaveBeenCalled();
+    expect(await waitForEvaluateContaining('__riffechoShowParagraphSpeaking')).toBe(true);
+
+    // Tap again: stop, no second utterance.
+    await fireParagraphAction({
+      action: 'speak',
+      index: 0,
+      text: 'Climate talks resume today.',
+    });
+    await settle();
+    expect(mocks.stopOnDeviceSpeech).toHaveBeenCalledTimes(1);
+    expect(mocks.speakOnDeviceWithId).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops paragraph speech on navigation (urlChanged epoch bump) (#223)', async () => {
+    await renderArticle();
+    await firePageLoaded(ARTICLE_URL);
+    await fireParagraphs([{ index: 0, text: 'Climate talks resume today.' }]);
+
+    await fireParagraphAction({
+      action: 'speak',
+      index: 0,
+      text: 'Climate talks resume today.',
+    });
+    await settle();
+    expect(mocks.speakOnDeviceWithId).toHaveBeenCalledTimes(1);
+    expect(mocks.stopOnDeviceSpeech).not.toHaveBeenCalled();
+
+    await fireUrlChanged('https://example.com/next');
+    await settle();
+    expect(mocks.stopOnDeviceSpeech).toHaveBeenCalledTimes(1);
+  });
+
+  it('drops a speak tap that arrives while the lookup sheet is open (#223)', async () => {
+    await renderArticle();
+    await firePageLoaded(ARTICLE_URL);
+    await settle();
+    await fireWordTap('climate');
+    await settle();
+    expect(mocks.lookupSheetProps?.initialText).toBe('climate');
+
+    mocks.speakOnDeviceWithId.mockClear();
+    await fireParagraphAction({
+      action: 'speak',
+      index: 0,
+      text: 'Climate talks resume today.',
+    });
+    await settle();
+
+    // WebView hidden behind the sheet: the tap is dropped, nothing
+    // sounds and no TTS request is made.
+    expect(mocks.speakOnDeviceWithId).not.toHaveBeenCalled();
+    expect(mocks.nativeFetch).not.toHaveBeenCalled();
+  });
+
+  it('falls back to the device voice when AI TTS is on but the request fails (#223)', async () => {
+    await renderArticle(
+      ARTICLE_URL,
+      fakeStorage({
+        settings: { aiTtsEnabled: true },
+        aiKey: 'test-key',
+      }),
+    );
+    await firePageLoaded(ARTICLE_URL);
+    await fireParagraphs([{ index: 0, text: 'Climate talks resume today.' }]);
+    mocks.nativeFetch.mockImplementation(async () => {
+      throw new Error('network down');
+    });
+
+    await fireParagraphAction({
+      action: 'speak',
+      index: 0,
+      text: 'Climate talks resume today.',
+    });
+    await settle();
+
+    expect(mocks.nativeFetch).toHaveBeenCalledTimes(1);
+    expect(mocks.speakOnDeviceWithId).toHaveBeenCalledWith(
+      'Climate talks resume today.',
+    );
   });
 });

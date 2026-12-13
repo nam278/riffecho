@@ -14,6 +14,7 @@ import {
   buildCosmeticAdHideScript,
   buildParagraphActionsScript,
   buildParagraphProbeScript,
+  buildParagraphSpeakStateScript,
   buildParagraphTranslationResultScript,
   buildTapWordScript,
   parseArticleParagraphs,
@@ -291,16 +292,19 @@ describe('paragraph Dịch buttons injection (#221)', () => {
     runScript(buildParagraphActionsScript());
 
     const buttons = [...document.querySelectorAll('button')];
+    // Dịch + loa (Nghe, #223) share the row under each paragraph.
     expect(buttons.map((button) => button.textContent)).toEqual([
       'Dịch',
+      'Nghe',
       'Dịch',
+      'Nghe',
     ]);
     // Each button sits in a row directly after its paragraph.
     const paragraphs = [...document.querySelectorAll('p')];
     expect(paragraphs[0]?.nextElementSibling?.contains(buttons[0])).toBe(true);
-    expect(paragraphs[2]?.nextElementSibling?.contains(buttons[1])).toBe(true);
+    expect(paragraphs[2]?.nextElementSibling?.contains(buttons[2])).toBe(true);
 
-    buttons[1]?.click();
+    buttons[2]?.click();
     expect(posted).toEqual([
       {
         type: 'paragraphAction',
@@ -319,7 +323,7 @@ describe('paragraph Dịch buttons injection (#221)', () => {
     runScript(buildParagraphActionsScript());
 
     const buttons = [...document.querySelectorAll('button')];
-    expect(buttons).toHaveLength(3);
+    expect(buttons).toHaveLength(6);
 
     buttons[0]?.click();
     expect(posted).toEqual([
@@ -332,7 +336,7 @@ describe('paragraph Dịch buttons injection (#221)', () => {
     ]);
 
     posted = [];
-    buttons[1]?.click();
+    buttons[2]?.click();
     expect(posted).toEqual([
       {
         type: 'paragraphAction',
@@ -371,7 +375,8 @@ describe('paragraph Dịch buttons injection (#221)', () => {
     runScript(buildParagraphActionsScript());
     runScript(buildParagraphActionsScript());
 
-    expect(document.querySelectorAll('button')).toHaveLength(1);
+    // Dịch + loa per paragraph, still exactly once each (#223).
+    expect(document.querySelectorAll('button')).toHaveLength(2);
   });
 
   it('renders a translation result under the paragraph via the result script', () => {
@@ -427,6 +432,128 @@ describe('paragraph Dịch buttons injection (#221)', () => {
     const result = document.querySelector('.riffecho-dich-result');
     expect(result?.querySelector('img')).toBeNull();
     expect(result?.textContent).toBe('<img src=x onerror=alert(1)>');
+  });
+});
+
+describe('paragraph loa buttons injection (#223)', () => {
+  it('adds a compact Nghe chip in the same row as Dịch, with volume-2 SVG and aria-label', () => {
+    document.body.innerHTML = '<p>Some paragraph text here.</p>';
+    runScript(buildParagraphActionsScript());
+
+    const row = document.querySelector('[data-riffecho-dich-row="0"]');
+    const loa = row?.querySelector('.riffecho-loa-btn');
+    const dich = row?.querySelector('.riffecho-dich-btn');
+    expect(dich).not.toBeNull();
+    expect(loa).not.toBeNull();
+    expect(loa?.textContent).toBe('Nghe');
+    expect(loa?.getAttribute('aria-label')).toBe('Nghe đoạn này');
+    expect(loa?.getAttribute('aria-pressed')).toBe('false');
+    expect(loa?.querySelector('svg')).not.toBeNull();
+    // Same compact ~36px chip metrics as Dịch.
+    const style = document.querySelector('style')?.textContent ?? '';
+    expect(style).toContain('.riffecho-loa-btn');
+    expect(style).toContain('min-height:36px');
+  });
+
+  it('posts each loa button its own paragraph: first and middle taps keep their index/text (#221 closure discipline)', () => {
+    document.body.innerHTML =
+      '<article><p>First paragraph text here.</p>' +
+      '<p>Second paragraph follows it.</p>' +
+      '<p>Third paragraph closes it.</p></article>';
+    runScript(buildParagraphActionsScript());
+
+    const loaButtons = [
+      ...document.querySelectorAll<HTMLButtonElement>('.riffecho-loa-btn'),
+    ];
+    expect(loaButtons).toHaveLength(3);
+
+    loaButtons[0]?.click();
+    expect(posted).toEqual([
+      {
+        type: 'paragraphAction',
+        action: 'speak',
+        index: 0,
+        text: 'First paragraph text here.',
+      },
+    ]);
+
+    posted = [];
+    loaButtons[1]?.click();
+    expect(posted).toEqual([
+      {
+        type: 'paragraphAction',
+        action: 'speak',
+        index: 1,
+        text: 'Second paragraph follows it.',
+      },
+    ]);
+  });
+
+  it('speaks the text captured at install, never a mutated DOM', () => {
+    document.body.innerHTML = '<p>Original paragraph text.</p>';
+    runScript(buildParagraphActionsScript());
+    const paragraph = document.querySelector('p') as Element;
+    paragraph.textContent = 'Mutated paragraph text.';
+
+    document.querySelector<HTMLButtonElement>('.riffecho-loa-btn')?.click();
+    expect(posted).toEqual([
+      {
+        type: 'paragraphAction',
+        action: 'speak',
+        index: 0,
+        text: 'Original paragraph text.',
+      },
+    ]);
+  });
+
+  it('reflects host speak states: playing only on the active chip, loading disabled, idle resets all', () => {
+    document.body.innerHTML =
+      '<article><p>First paragraph text here.</p>' +
+      '<p>Second paragraph follows it.</p></article>';
+    runScript(buildParagraphActionsScript());
+    const loaButtons = [
+      ...document.querySelectorAll<HTMLButtonElement>('.riffecho-loa-btn'),
+    ];
+
+    runScript(
+      buildParagraphSpeakStateScript({ index: 1, state: 'playing' }),
+    );
+    expect(loaButtons[1]?.getAttribute('aria-pressed')).toBe('true');
+    expect(loaButtons[1]?.getAttribute('data-speaking')).toBe('true');
+    expect(loaButtons[1]?.getAttribute('aria-label')).toBe('Dừng đọc đoạn này');
+    expect(loaButtons[1]?.textContent).toContain('Đang đọc');
+    expect(loaButtons[0]?.getAttribute('aria-pressed')).toBe('false');
+    expect(loaButtons[0]?.hasAttribute('data-speaking')).toBe(false);
+    expect(loaButtons[0]?.textContent).toBe('Nghe');
+
+    runScript(
+      buildParagraphSpeakStateScript({ index: 0, state: 'loading' }),
+    );
+    const loading = loaButtons[0] as HTMLButtonElement;
+    expect(loading.getAttribute('aria-pressed')).toBe('true');
+    expect(loading.getAttribute('aria-busy')).toBe('true');
+    expect(loading.disabled).toBe(true);
+    // The previously playing chip is back to idle.
+    expect(loaButtons[1]?.getAttribute('aria-pressed')).toBe('false');
+    expect(loaButtons[1]?.textContent).toBe('Nghe');
+    expect(loaButtons[1]?.hasAttribute('data-speaking')).toBe(false);
+
+    runScript(buildParagraphSpeakStateScript({ index: 0, state: 'idle' }));
+    expect(loading.getAttribute('aria-pressed')).toBe('false');
+    expect(loading.getAttribute('aria-busy')).toBe('false');
+    expect(loading.disabled).toBe(false);
+    expect(loading.textContent).toBe('Nghe');
+    expect(loading.getAttribute('aria-label')).toBe('Nghe đoạn này');
+    // Chip SVGs survive every label swap.
+    expect(loaButtons[0]?.querySelector('svg')).not.toBeNull();
+    expect(loaButtons[1]?.querySelector('svg')).not.toBeNull();
+  });
+
+  it('adds no loa buttons on a page without paragraphs', () => {
+    document.body.innerHTML = '<div>No article body here.</div>';
+    runScript(buildParagraphActionsScript());
+
+    expect(document.querySelectorAll('.riffecho-loa-btn')).toHaveLength(0);
   });
 });
 
@@ -599,11 +726,27 @@ describe('parseParagraphAction', () => {
     ).toEqual({ action: 'translate', index: 2, text: 'Some paragraph.' });
   });
 
+  it('accepts a speak action with a valid index and text (#223)', () => {
+    expect(
+      parseParagraphAction({
+        action: 'speak',
+        index: 1,
+        text: '  Listen to this paragraph. ',
+      }),
+    ).toEqual({ action: 'speak', index: 1, text: 'Listen to this paragraph.' });
+  });
+
   it('rejects junk payloads', () => {
     expect(parseParagraphAction(null)).toBeNull();
     expect(parseParagraphAction('translate')).toBeNull();
     expect(
-      parseParagraphAction({ action: 'speak', index: 0, text: 'x' }),
+      parseParagraphAction({ action: 'delete', index: 0, text: 'x' }),
+    ).toBeNull();
+    expect(
+      parseParagraphAction({ action: 'speak', index: 0, text: '  ' }),
+    ).toBeNull();
+    expect(
+      parseParagraphAction({ action: 'speak', index: -1, text: 'x' }),
     ).toBeNull();
     expect(
       parseParagraphAction({ action: 'translate', index: -1, text: 'x' }),
