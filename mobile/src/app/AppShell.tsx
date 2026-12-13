@@ -21,7 +21,9 @@ const TAB_LABELS: Record<TabId, string> = {
 
 export function AppShell({ storage }: { storage: RiffStorage }) {
   const [route, setRoute] = useState<Route>({ name: 'home' });
-  const [dictationGame, setDictationGame] = useState(true);
+  // Null until the stored flag loads — Journey stays hidden meanwhile so
+  // opted-out users never see it flash.
+  const [dictationGame, setDictationGame] = useState<boolean | null>(null);
 
   // Reload the game flag whenever we land back on a tab so the Journey tab
   // follows the stored setting after a Player round-trip.
@@ -39,8 +41,11 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
     };
   }, [route.name, storage]);
 
-  const tabs = visibleTabs(dictationGame);
+  const tabs = visibleTabs(dictationGame ?? false);
   const activeTab = tabForRoute(route);
+  // If the game is off (e.g. toggled in a future Settings), never strand the
+  // user on the hidden Journey route.
+  const showJourney = route.name === 'journey' && dictationGame === true;
 
   const selectTab = (tab: TabId) => {
     if (tab === 'home') setRoute({ name: 'home' });
@@ -57,7 +62,7 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
           storage={storage}
           videoId={route.videoId}
         />
-      ) : route.name === 'journey' ? (
+      ) : showJourney ? (
         <JourneyScreen />
       ) : route.name === 'settings' ? (
         <SettingsScreen />

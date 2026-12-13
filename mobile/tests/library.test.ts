@@ -4,8 +4,11 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { PracticeMode } from '@riff/lib/modes';
 import type { Progress, VideoRecord } from '@riff/lib/storage';
 
+import { PARSER_VERSION } from '@riff/lib/youtube';
+
 import {
   listRecents,
+  prepareUrlOpen,
   resolveResume,
   touchOpened,
 } from '@/state/library';
@@ -92,6 +95,18 @@ describe('listRecents', () => {
     expect(recents[1].currentSegmentIndex).toBe(0);
   });
 
+  it('caps recents at 50, newest first', async () => {
+    for (let i = 0; i < 55; i += 1) {
+      await seed(String(i).padStart(11, '0'), i + 1);
+    }
+
+    const recents = await listRecents(storage);
+
+    expect(recents).toHaveLength(50);
+    expect(recents[0].videoId).toBe(String(54).padStart(11, '0'));
+    expect(recents[0].lastOpenedAt).toBe(55);
+  });
+
   it('falls back to segment 0 when the active segment is gone', async () => {
     await seed('aaaaaaaaaaa', 100, 'seg_999999');
 
@@ -156,6 +171,33 @@ describe('resolveResume', () => {
       segmentId: 'seg_8000',
       segmentIndex: 2,
     });
+  });
+});
+
+describe('prepareUrlOpen', () => {
+  it('rejects non-YouTube URLs without touching storage', async () => {
+    expect(await prepareUrlOpen(storage, 'https://example.com/watch?v=x')).toEqual({
+      ok: false,
+      reason: 'invalid-url',
+    });
+    expect(await prepareUrlOpen(storage, '')).toEqual({
+      ok: false,
+      reason: 'invalid-url',
+    });
+    expect(await listRecents(storage)).toEqual([]);
+  });
+
+  it('opens a fresh cached video at the saved mode and stamps it', async () => {
+    const fresh = video('bbbbbbbbbbb');
+    fresh.transcript.fetchedAt = Date.now();
+    fresh.transcript.parserVersion = PARSER_VERSION;
+    await storage.putVideo(fresh);
+    await storage.updateSettings({ practiceMode: 'dictation' });
+
+    const result = await prepareUrlOpen(storage, 'https://youtu.be/bbbbbbbbbbb');
+
+    expect(result).toEqual({ ok: true, videoId: 'bbbbbbbbbbb', mode: 'dictation' });
+    expect((await storage.getProgress('bbbbbbbbbbb'))?.lastOpenedAt).toBeGreaterThan(0);
   });
 });
 

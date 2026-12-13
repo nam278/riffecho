@@ -12,6 +12,16 @@ export type Route =
 
 export type TabId = 'home' | 'journey' | 'settings';
 
+export const MODE_LABELS: Record<PracticeMode, string> = {
+  watch: 'Xem',
+  dictation: 'Nghe chép',
+  practice: 'Luyện',
+};
+
+export function modeLabel(mode: PracticeMode): string {
+  return MODE_LABELS[mode];
+}
+
 /** Hành trình hides while the dictation game is off (spec §6.1). */
 export function visibleTabs(dictationGame: boolean): TabId[] {
   return dictationGame

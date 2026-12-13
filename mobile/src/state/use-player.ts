@@ -1,0 +1,85 @@
+/**
+ * Player lifecycle hook: loads the video via the library controller, mounts
+ * the YouTube player into the host element, seeks to the resumed segment,
+ * and destroys the adapter on unmount. Screens only render its state.
+ */
+import { useEffect, useRef, useState, type RefObject } from 'react';
+
+import type { RiffStorage, VideoRecord } from '@riff/lib/storage';
+
+import type { PlayerAdapter } from '@/platform/player';
+import { mountYouTubePlayer, YouTubeMountError } from '@/platform/youtube-player';
+import { loadPlayerOpen } from '@/state/library';
+
+export type PlayerState =
+  | { status: 'loading' }
+  | { status: 'ready'; video: VideoRecord; resumeIndex: number }
+  | { status: 'not-found' }
+  | { status: 'load-failed' }
+  | { status: 'mount-failed'; code: number | null };
+
+export function usePlayerMount(
+  storage: RiffStorage,
+  videoId: string,
+  hostRef: RefObject<HTMLDivElement | null>,
+): PlayerState {
+  const [state, setState] = useState<PlayerState>({ status: 'loading' });
+  const adapterRef = useRef<PlayerAdapter | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    setState({ status: 'loading' });
+
+    void (async () => {
+      let opened: Awaited<ReturnType<typeof loadPlayerOpen>>;
+      try {
+        opened = await loadPlayerOpen(storage, videoId);
+      } catch {
+        if (!cancelled) setState({ status: 'load-failed' });
+        return;
+      }
+      if (cancelled) return;
+      if (opened === null) {
+        setState({ status: 'not-found' });
+        return;
+      }
+      const host = hostRef.current;
+      if (host === null) {
+        setState({ status: 'load-failed' });
+        return;
+      }
+      try {
+        const adapter = await mountYouTubePlayer(host, videoId);
+        if (cancelled) {
+          adapter.destroy();
+          return;
+        }
+        adapterRef.current = adapter;
+        const segment = opened.video.transcript.segments[opened.resumeIndex];
+        if (segment) {
+          adapter.seekTo(segment.startMs);
+        }
+        setState({
+          status: 'ready',
+          video: opened.video,
+          resumeIndex: opened.resumeIndex,
+        });
+      } catch (err) {
+        if (!cancelled) {
+          setState({
+            status: 'mount-failed',
+            code: err instanceof YouTubeMountError ? err.code : null,
+          });
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      adapterRef.current?.destroy();
+      adapterRef.current = null;
+    };
+  }, [hostRef, storage, videoId]);
+
+  return state;
+}

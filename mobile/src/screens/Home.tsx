@@ -8,23 +8,22 @@ import { useCallback, useEffect, useState } from 'react';
 import type { PracticeMode } from '@riff/lib/modes';
 import type { TranscriptFailureReason } from '@riff/lib/messages';
 import type { RiffStorage } from '@riff/lib/storage';
-import { parseYouTubeUrl } from '@riff/lib/youtube';
 
-import { loadCaptions } from '@/platform/captions';
 import {
   listRecents,
+  prepareRecentOpen,
+  prepareUrlOpen,
+  removeVideo,
   resolveResume,
-  touchOpened,
   type RecentItem,
 } from '@/state/library';
+import { modeLabel } from '@/state/routes';
 
-const MODE_LABELS: Record<PracticeMode, string> = {
-  watch: 'Xem',
-  dictation: 'Nghe chép',
-  practice: 'Luyện',
-};
-
-const FAILURE_COPY: Partial<Record<TranscriptFailureReason, string>> = {
+const FAILURE_COPY: Partial<
+  Record<TranscriptFailureReason | 'invalid-url', string>
+> = {
+  'invalid-url':
+    'Link chưa đúng. Dán link YouTube (watch, shorts hoặc youtu.be) rồi thử lại.',
   'no-captions': 'Video này không có phụ đề. RiffEcho cần phụ đề tiếng Anh để học.',
   'empty-track': 'Phụ đề của video này trống. Thử video khác nhé.',
   blocked: 'YouTube chặn tải phụ đề của video này.',
@@ -66,39 +65,35 @@ export function HomeScreen({ storage, onOpenPlayer }: HomeProps) {
   }, [reload]);
 
   const submit = async () => {
-    const parsed = parseYouTubeUrl(draft);
-    if (parsed === null) {
-      setError('Link chưa đúng. Dán link YouTube (watch, shorts hoặc youtu.be) rồi thử lại.');
-      return;
-    }
     setBusy(true);
     setError(null);
-    const result = await loadCaptions(parsed.videoId, {
-      getVideo: (id) => storage.getVideo(id),
-      putVideo: (video) => storage.putVideo(video),
-    });
+    const result = await prepareUrlOpen(storage, draft);
+    setBusy(false);
     if (!result.ok) {
-      setBusy(false);
       setError(
         FAILURE_COPY[result.reason] ??
           'Không tải được phụ đề. Kiểm tra mạng rồi thử lại.',
       );
       return;
     }
-    await touchOpened(storage, parsed.videoId).catch(() => undefined);
-    const resume = await resolveResume(storage).catch(() => null);
-    setBusy(false);
-    onOpenPlayer(parsed.videoId, resume?.mode ?? 'watch');
+    onOpenPlayer(result.videoId, result.mode);
   };
 
   const openRecent = async (item: RecentItem) => {
-    await touchOpened(storage, item.videoId).catch(() => undefined);
-    const resume = await resolveResume(storage).catch(() => null);
-    onOpenPlayer(item.videoId, resume?.mode ?? 'watch');
+    const mode = await prepareRecentOpen(storage, item.videoId).catch(
+      () => 'watch' as PracticeMode,
+    );
+    onOpenPlayer(item.videoId, mode);
   };
 
   const deleteVideo = async (videoId: string) => {
-    await storage.removeVideo(videoId);
+    try {
+      await removeVideo(storage, videoId);
+    } catch {
+      setError('Không xoá được video này. Thử lại sau ít phút.');
+      setConfirmDeleteId(null);
+      return;
+    }
     setConfirmDeleteId(null);
     await reload();
   };
@@ -235,13 +230,13 @@ function RecentCard({
             <span className="block text-xs text-stone-500">
               {item.channel} · Câu {item.currentSegmentIndex + 1}/
               {item.segmentCount}
-              {mode ? ` · ${MODE_LABELS[mode]}` : ''}
+              {mode ? ` · ${modeLabel(mode)}` : ''}
             </span>
           </span>
         </button>
         <button
           aria-label={`Xoá ${item.title}`}
-          className="shrink-0 rounded-lg border-2 border-stone-300 px-2 py-1 text-sm font-bold text-red-700"
+          className="min-h-[44px] shrink-0 rounded-lg border-2 border-stone-300 px-3 text-sm font-bold text-red-700"
           onClick={onDeleteAsk}
           type="button"
         >
@@ -254,14 +249,14 @@ function RecentCard({
             Xoá video này cùng phụ đề và tiến độ?
           </span>
           <button
-            className="shrink-0 rounded-md bg-red-700 px-2.5 py-1 font-bold text-white"
+            className="min-h-[44px] shrink-0 rounded-md bg-red-700 px-3 font-bold text-white"
             onClick={onConfirmDelete}
             type="button"
           >
             Xoá
           </button>
           <button
-            className="shrink-0 rounded-md border-2 border-stone-400 bg-white px-2.5 py-1 font-bold"
+            className="min-h-[44px] shrink-0 rounded-md border-2 border-stone-400 bg-white px-3 font-bold"
             onClick={onDeleteCancel}
             type="button"
           >
