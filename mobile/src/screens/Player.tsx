@@ -4,7 +4,10 @@
  * the transcript with highlight, tap-to-seek, auto-scroll and the EN
  * overlay; dictation shows the DictationCard (answer hidden until
  * check/reveal); Luyện shows the one-sentence DrillCard (sample → record
- * → Máy nghe → Kiểm tra) — all over one-pass loop playback.
+ * → Máy nghe → Kiểm tra) — all over one-pass loop playback. On a video
+ * without captions Luyện instead offers the session-only Manual A/B
+ * panel (#175); its range feeds the same DrillCard with no target text,
+ * so Kiểm tra stays disabled and never commits a game check.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -38,6 +41,7 @@ import { DictationCard } from '@/screens/DictationCard';
 import { DictationSummary } from '@/screens/DictationSummary';
 import { DrillCard } from '@/screens/DrillCard';
 import { GameHud } from '@/screens/GameHud';
+import { ManualAbPanel } from '@/screens/ManualAbPanel';
 import { SentenceList } from '@/screens/SentenceList';
 import {
   buildDrillCheckResult,
@@ -53,6 +57,7 @@ import type { DictationGameView } from '@/state/use-dictation-game';
 import { useDictationPlayer } from '@/state/use-dictation-player';
 import { useLiveTranscript } from '@/state/use-live-transcript';
 import { useLuyenSession } from '@/state/use-luyen';
+import { useManualAbSession } from '@/state/use-manual-ab';
 import { usePlayerMount } from '@/state/use-player';
 import { useRecorder } from '@/state/use-recorder';
 import { useWatchPlayer } from '@/state/use-watch';
@@ -202,6 +207,16 @@ export function PlayerScreen({
     preferredSegmentId,
     luyenMode,
   );
+
+  // Manual A/B (#175): only on a caption-less video in Luyện. The session
+  // draft is the practice range once training starts; it never persists.
+  const manualAbAvailable = luyenMode && segments.length === 0;
+  const manualAb = useManualAbSession(adapter, videoId, manualAbAvailable);
+  const manualTraining = manualAbAvailable && manualAb.training;
+  const effectiveSegment = manualTraining ? manualAb.segment : luyen.segment;
+  const effectiveIndex = manualTraining ? 0 : luyen.currentIndex;
+  const effectiveTotal = manualTraining ? 1 : segments.length;
+
   const live = useLiveTranscript(storage);
   const liveSupportedRef = useRef(false);
   liveSupportedRef.current = live.supported;
@@ -246,16 +261,17 @@ export function PlayerScreen({
   const luyenGate = drillCheckGate({
     hasTake: recorder.take !== null,
     hasTarget:
-      luyen.segment !== null && dictationWordCount(luyen.segment.text) > 0,
+      effectiveSegment !== null &&
+      dictationWordCount(effectiveSegment.text) > 0,
     ready: live.ready,
     supported: live.supported,
     status: live.status,
     text: live.text,
   });
 
-  // Changing the Luyện sentence (or leaving the mode) discards the take,
-  // transcript and any shown diff, and ends sample playback.
-  const luyenSegmentId = luyen.segment?.id ?? null;
+  // Changing the Luyện sentence — or the manual A/B range (#175) — discards
+  // the take, transcript and any shown diff, and ends sample playback.
+  const luyenSegmentId = effectiveSegment?.id ?? null;
   const prevLuyenSegmentRef = useRef<string | null>(null);
   useEffect(() => {
     if (!luyenMode || luyenSegmentId === null) return;
@@ -281,14 +297,16 @@ export function PlayerScreen({
     wasLuyenModeRef.current = luyenMode;
   }, [luyenMode, stopDictationPlayback]);
 
-  // Every finished take is one practiced attempt (extension parity for
-  // the "Đã luyện" strip + list chips): append when a take appears.
+  // Every finished take on a captioned sentence is one practiced attempt
+  // (extension parity for the "Đã luyện" strip + list chips): append when
+  // a take appears. A manual A/B range has no stored segment to mark, so
+  // its takes never write progress.
   const prevTakeRef = useRef<unknown>(null);
   const recorderTake = recorder.take;
   useEffect(() => {
     if (recorderTake !== null && prevTakeRef.current === null) {
-      const segment = luyen.segment;
-      if (segment !== null) {
+      const segment = effectiveSegment;
+      if (segment !== null && !manualTraining) {
         void appendSegmentAttempt(storage, videoId, segment.id)
           .then((progress) => {
             setStoredProgress(progress);
@@ -298,10 +316,10 @@ export function PlayerScreen({
       }
     }
     prevTakeRef.current = recorderTake;
-  }, [luyen.segment, recorderTake, storage, videoId]);
+  }, [effectiveSegment, manualTraining, recorderTake, storage, videoId]);
 
   const handleLuyenPlaySample = () => {
-    const segment = luyen.segment;
+    const segment = effectiveSegment;
     if (segment === null) return;
     segmentPlayer.playSegment(segment, luyen.rate);
   };
@@ -328,9 +346,45 @@ export function PlayerScreen({
     setLuyenCheckResult(null);
   };
 
+  // Manual A/B (#175): setting/nudging points ends any preview pass;
+  // returning to the panel discards the take so a changed range never
+  // inherits the previous range's recording or transcript.
+  const handleManualSetA = () => {
+    stopDictationPlayback();
+    manualAb.setA();
+  };
+
+  const handleManualSetB = () => {
+    stopDictationPlayback();
+    manualAb.setB();
+  };
+
+  const handleManualNudge = (which: 'a' | 'b', deltaMs: number) => {
+    stopDictationPlayback();
+    manualAb.nudge(which, deltaMs);
+  };
+
+  const handleManualPreview = () => {
+    if (manualAb.segment === null) return;
+    segmentPlayer.playSegment(manualAb.segment, 1);
+  };
+
+  const handleStartManualTraining = () => {
+    stopDictationPlayback();
+    manualAb.startTraining();
+  };
+
+  const handleEditManualRange = () => {
+    stopDictationPlayback();
+    handleLuyenRetry();
+    manualAb.editRange();
+  };
+
   const handleLuyenCheck = () => {
-    const segment = luyen.segment;
-    if (segment === null || !luyenGate.canCheck) return;
+    const segment = effectiveSegment;
+    // Manual ranges have no target text: the gate already blocks them, and
+    // this guard keeps a stale click from ever committing a game check.
+    if (segment === null || manualTraining || !luyenGate.canCheck) return;
     const result = buildDrillCheckResult({
       target: segment.text,
       transcript: liveRef.current.text,
@@ -439,6 +493,50 @@ export function PlayerScreen({
     0,
   );
 
+  // One DrillCard for both range sources: captioned segments and the
+  // manual A/B range only differ in the context label/edit affordance.
+  const drillCard =
+    effectiveSegment !== null ? (
+      <DrillCard
+        bars={recorder.bars}
+        checkGate={luyenGate}
+        checkResult={luyenCheckResult}
+        currentIndex={effectiveIndex}
+        elapsedMs={recorder.elapsedMs}
+        errorKind={recorder.errorKind}
+        hasTake={recorder.take !== null}
+        live={{
+          engineLabel: live.engine === 'gemini' ? 'Gemini' : 'Trên máy',
+          error: live.error,
+          interim: live.interim,
+          ready: live.ready,
+          status: live.status,
+          supported: live.supported,
+          text: live.text,
+        }}
+        permission={recorder.permission}
+        rangeSource={manualTraining ? 'manual' : 'segment'}
+        rate={luyen.rate}
+        recorderStage={recorder.stage}
+        samplePlaying={segmentPlayer.playing}
+        segment={effectiveSegment}
+        takePlaying={recorder.isPlayingTake}
+        total={effectiveTotal}
+        onCheck={handleLuyenCheck}
+        onEditManualRange={manualTraining ? handleEditManualRange : undefined}
+        onNext={luyen.next}
+        onPlaySample={handleLuyenPlaySample}
+        onPrevious={luyen.previous}
+        onRateChange={luyen.setRate}
+        onRecord={() => void recorder.start()}
+        onRetry={handleLuyenRetry}
+        onSkip={luyen.skip}
+        onStopPlayback={handleStopPlayback}
+        onStopRecord={handleStopRecord}
+        onToggleTakePlayback={recorder.toggleTakePlayback}
+      />
+    ) : null;
+
   return (
     <main className="flex min-h-0 flex-1 flex-col">
       <header className="flex items-center gap-2 px-3 py-2.5">
@@ -520,8 +618,10 @@ export function PlayerScreen({
       ) : null}
 
       {/* HUD only above the practice cards, like the extension footer:
-          Xem never shows it. */}
-      {(dictationMode || luyenMode) && game.enabled && game.profile !== null ? (
+          Xem never shows it, and a manual A/B range cannot commit checks. */}
+      {(dictationMode || (luyenMode && segments.length > 0)) &&
+      game.enabled &&
+      game.profile !== null ? (
         <div className="shrink-0 px-3 pb-2">
           <GameHud
             view={dictationGameHudView(game.profile, game.reward)}
@@ -574,49 +674,64 @@ export function PlayerScreen({
           <RetryButton onRetry={() => setRetryNonce((n) => n + 1)} />
         </div>
       ) : luyenMode ? (
-        segments.length === 0 ? (
-          <p className="px-4 py-3 font-bold text-destructive" role="alert">
-            Video này không có câu nào để luyện.
-          </p>
+        manualTraining && drillCard !== null ? (
+          <div className="flex min-h-0 flex-1 flex-col">
+            <div className="max-h-full shrink-0 overflow-y-auto px-4 pt-3 pb-3">
+              {drillCard}
+            </div>
+          </div>
+        ) : segments.length === 0 ? (
+          manualAb.panelOpen ? (
+            <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-4">
+              <ManualAbPanel
+                currentTimeMs={manualAb.currentTimeMs}
+                draft={manualAb.draft}
+                disabled={player.status !== 'ready'}
+                playing={segmentPlayer.playing}
+                onNudge={handleManualNudge}
+                onPlayPreview={handleManualPreview}
+                onSetA={handleManualSetA}
+                onSetB={handleManualSetB}
+                onStartTraining={handleStartManualTraining}
+              />
+            </div>
+          ) : (
+            <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-4">
+              <section
+                aria-label="Không có phụ đề"
+                className="comic-panel p-3"
+                role="alert"
+              >
+                <p className="font-bold text-destructive">
+                  Video này không có phụ đề.
+                </p>
+                <p className="mt-1 text-[11px] leading-snug font-bold text-muted-foreground">
+                  Tự đặt đoạn A/B để luyện một lượt như câu thường.
+                </p>
+                <div className="mt-2 grid grid-cols-2 gap-1.5">
+                  <Button
+                    className="min-h-11 min-w-0 px-3 text-sm"
+                    onClick={onBack}
+                    type="button"
+                    variant="outline"
+                  >
+                    Thử video khác
+                  </Button>
+                  <Button
+                    className="min-h-11 min-w-0 px-3 text-sm"
+                    onClick={manualAb.openPanel}
+                    type="button"
+                  >
+                    Luyện A/B thủ công
+                  </Button>
+                </div>
+              </section>
+            </div>
+          )
         ) : luyen.loaded && luyen.segment !== null ? (
           <div className="flex min-h-0 flex-1 flex-col">
             <div className="max-h-full shrink-0 overflow-y-auto px-4 pt-3">
-            <DrillCard
-              bars={recorder.bars}
-              checkGate={luyenGate}
-              checkResult={luyenCheckResult}
-              currentIndex={luyen.currentIndex}
-              elapsedMs={recorder.elapsedMs}
-              errorKind={recorder.errorKind}
-              hasTake={recorder.take !== null}
-              live={{
-                engineLabel: live.engine === 'gemini' ? 'Gemini' : 'Trên máy',
-                error: live.error,
-                interim: live.interim,
-                ready: live.ready,
-                status: live.status,
-                supported: live.supported,
-                text: live.text,
-              }}
-              permission={recorder.permission}
-              rate={luyen.rate}
-              recorderStage={recorder.stage}
-              samplePlaying={segmentPlayer.playing}
-              segment={luyen.segment}
-              takePlaying={recorder.isPlayingTake}
-              total={segments.length}
-              onCheck={handleLuyenCheck}
-              onNext={luyen.next}
-              onPlaySample={handleLuyenPlaySample}
-              onPrevious={luyen.previous}
-              onRateChange={luyen.setRate}
-              onRecord={() => void recorder.start()}
-              onRetry={handleLuyenRetry}
-              onSkip={luyen.skip}
-              onStopPlayback={handleStopPlayback}
-              onStopRecord={handleStopRecord}
-              onToggleTakePlayback={recorder.toggleTakePlayback}
-            />
+              {drillCard}
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-3">
               <SentenceList

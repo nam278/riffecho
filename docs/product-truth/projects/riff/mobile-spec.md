@@ -312,11 +312,12 @@ type Route =
 - **Câu trước / Câu sau / Bỏ qua** như extension.
 - Nếu STT unavailable/denied: vẫn ghi/nghe lại; hiện hint “Không có Máy nghe — tự nghe và so sánh”; **Kiểm tra** disabled; không commit game.
 - Nếu Gemini lỗi: hiện lỗi + nút thử lại; không tự chuyển engine (không silent fallback).
-- Game HUD hiện reward ngay trên card nếu game bật. Bản P2 (#174) chỉ gồm HUD tối thiểu (cấp/XP/chuỗi/kiếp + một dòng reward của lượt kiểm tra vừa rồi) khi game bật; commit đúng một lần/video+câu/phiên dùng chung Nghe chép (nút Kiểm tra) và Luyện (nút Kiểm tra) qua counted-set của phiên như extension. Lệnh ẩn `RIFFECHO*`, Thỉnh Kinh, Tàng Kinh Các, Hành trình và share thuộc các phase sau. Mỗi take ghi xong của Luyện cộng một attempt vào Progress dùng chung (nền cho thanh "Đã luyện" và chip trạng thái ở danh sách câu).
+- Game HUD hiện reward ngay trên card nếu game bật. Bản P2 (#174) chỉ gồm HUD tối thiểu (cấp/XP/chuỗi/kiếp + một dòng reward của lượt kiểm tra vừa rồi) khi game bật; commit đúng một lần/video+câu/phiên dùng chung Nghe chép (nút Kiểm tra) và Luyện (nút Kiểm tra) qua counted-set của phiên như extension. Lệnh ẩn `RIFFECHO*`, Thỉnh Kinh, Tàng Kinh Các, Hành trình và share thuộc các phase sau. Mỗi take ghi xong của câu có caption cộng một attempt vào Progress dùng chung (nền cho thanh "Đã luyện" và chip trạng thái ở danh sách câu); take của đoạn A/B thủ công không ghi Progress.
 - Không lưu audio; chỉ giữ trong memory của take hiện tại.
 - Dưới card là danh sách câu như extension (hiện chữ, vòng số, chip Đạt/Luyện lại + attempts theo Progress đã lưu, thẻ Hiện tại); chạm hàng chuyển câu (không tự phát, vẫn theo §8.2). Card ghim trên, danh sách cuộn bên dưới như §6.4.
 - Thanh tiến độ "Đã luyện n/total" (icon Captions) như extension; Nghe chép giữ "Đã chép" (Headphones). Strip đã thu gọn ở §6.4 (chỉ thanh tiến độ).
 - Vào Luyện video thu nhỏ mặc định; nút Tập trung như §6.4.
+- Video không có caption (#175): thẻ lỗi + **Thử video khác** + **Luyện A/B thủ công** (§6.9). Panel Tự đặt A/B đặt điểm tại thời điểm hiện tại (nudge ±0,1 giây, tối thiểu 0,5 giây), **Nghe thử** phát đoạn một lượt; **Luyện đoạn này** dùng chính DrillCard ở trên với nhãn “A/B thủ công”, nút **A/B** ở header quay lại panel. Draft là state của phiên app, reset khi đổi video, không lưu mốc/không ghi transcript. Đoạn thủ công không có câu đích nên **Kiểm tra** tắt (gate `no-target` như extension), không commit game/attempt; ghi + Máy nghe + nghe giọng mình vẫn dùng như câu thường.
 
 ### 6.6. Hành trình
 

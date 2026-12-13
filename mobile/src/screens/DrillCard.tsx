@@ -4,7 +4,10 @@
  * header/status order, action state machine and copy. Mobile deltas per
  * spec: 44pt targets, waveform + timer instead of the auto-stop progress
  * bar, a first-run mic explanation sheet, and the engine badge. The take
- * and transcript live in memory for the current sentence only.
+ * and transcript live in memory for the current sentence only. A manual
+ * A/B range (#175) reuses the card with the extension `A/B thủ công`
+ * context label, no sentence text/nav row, and a header shortcut back to
+ * the A/B panel; Kiểm tra stays disabled there (no target text).
  */
 import { useId, useState } from 'react';
 import {
@@ -12,6 +15,7 @@ import {
   Mic,
   Play,
   RotateCcw,
+  Scissors,
   SlidersHorizontal,
   Square,
   Volume2,
@@ -84,6 +88,10 @@ export type DrillCardProps = {
   onPrevious: () => void;
   onNext: () => void;
   onSkip: () => void;
+  /** Range origin for the context badge; defaults to a captioned segment. */
+  rangeSource?: 'segment' | 'manual';
+  /** Manual ranges only: reopen the A/B panel from the card header. */
+  onEditManualRange?: () => void;
 };
 
 function toLibStage(
@@ -128,6 +136,8 @@ export function DrillCard(props: DrillCardProps) {
     onPrevious,
     onNext,
     onSkip,
+    rangeSource = 'segment',
+    onEditManualRange,
   } = props;
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [sheetDismissed, setSheetDismissed] = useState(false);
@@ -362,7 +372,7 @@ export function DrillCard(props: DrillCardProps) {
         >
           {drillContextLabel({
             hasRange: true,
-            rangeSource: 'segment',
+            rangeSource,
             activeIndex: currentIndex,
             total,
           })}
@@ -370,23 +380,40 @@ export function DrillCard(props: DrillCardProps) {
         <span className="min-w-0 truncate font-mono text-[11px] font-bold tabular-nums text-muted-foreground">
           {drillRangeSummary(segment) ?? '—'}
         </span>
-        <Button
-          aria-controls={optionsId}
-          aria-expanded={optionsOpen}
-          aria-label={optionsOpen ? 'Đóng tuỳ chọn luyện' : 'Mở tuỳ chọn luyện'}
-          className="ml-auto min-h-11 shrink-0 px-2 text-[10px] font-black tracking-[0.08em] uppercase"
-          onClick={() => setOptionsOpen((open) => !open)}
-          type="button"
-          variant="ghost"
-        >
-          <SlidersHorizontal aria-hidden="true" className="size-4" />
-          Tuỳ chọn
-        </Button>
+        <div className="ml-auto flex shrink-0 items-center gap-1">
+          {onEditManualRange ? (
+            <Button
+              aria-label="Chỉnh A/B thủ công"
+              className="min-h-11 shrink-0 px-2 text-[10px] font-black tracking-[0.08em] uppercase"
+              disabled={busy}
+              onClick={onEditManualRange}
+              type="button"
+              variant="ghost"
+            >
+              <Scissors aria-hidden="true" className="size-4" />
+              A/B
+            </Button>
+          ) : null}
+          <Button
+            aria-controls={optionsId}
+            aria-expanded={optionsOpen}
+            aria-label={optionsOpen ? 'Đóng tuỳ chọn luyện' : 'Mở tuỳ chọn luyện'}
+            className="min-h-11 shrink-0 px-2 text-[10px] font-black tracking-[0.08em] uppercase"
+            onClick={() => setOptionsOpen((open) => !open)}
+            type="button"
+            variant="ghost"
+          >
+            <SlidersHorizontal aria-hidden="true" className="size-4" />
+            Tuỳ chọn
+          </Button>
+        </div>
       </div>
 
-      <p className="mt-1 line-clamp-2 text-[13px] leading-snug font-bold">
-        {segment.text}
-      </p>
+      {segment.text.trim().length > 0 ? (
+        <p className="mt-1 line-clamp-2 text-[13px] leading-snug font-bold">
+          {segment.text}
+        </p>
+      ) : null}
 
       {showSheet ? (
         <div
@@ -458,15 +485,17 @@ export function DrillCard(props: DrillCardProps) {
 
       {recordActions}
 
-      <SentenceNavRow
-        className="mt-1.5 [&>button]:min-h-11"
-        disabled={busy}
-        nextDisabled={!canNext}
-        previousDisabled={!canPrevious}
-        onNext={onNext}
-        onPrevious={onPrevious}
-        onSkip={onSkip}
-      />
+      {rangeSource === 'manual' ? null : (
+        <SentenceNavRow
+          className="mt-1.5 [&>button]:min-h-11"
+          disabled={busy}
+          nextDisabled={!canNext}
+          previousDisabled={!canPrevious}
+          onNext={onNext}
+          onPrevious={onPrevious}
+          onSkip={onSkip}
+        />
+      )}
 
       {showStatus ? (
         <p
