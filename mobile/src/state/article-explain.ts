@@ -25,6 +25,7 @@
  * off by `SENTENCE_EXPLAIN_TIMEOUT_MS` instead of hanging the sheet.
  */
 import { complete, aiFailureKind, type AiFetch, type AiMessage } from '@riff/lib/ai';
+import { MAX_LOOKUP_LENGTH } from '@riff/lib/lookup';
 import type { RiffStorage } from '@riff/lib/storage';
 
 import { nativeFetch } from '@/platform/native-http';
@@ -40,7 +41,7 @@ import {
 } from '@/state/ai-translation';
 
 /** Shared selection cap (page script `MAX_SELECTION_CHARS`, lookup cap). */
-export const SENTENCE_SELECTION_MAX_CHARS = 500;
+export const SENTENCE_SELECTION_MAX_CHARS = MAX_LOOKUP_LENGTH;
 
 /**
  * Hard budget for one explanation request, matching the extension's

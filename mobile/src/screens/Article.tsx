@@ -88,6 +88,7 @@ import {
 } from '@/platform/speech-synthesis';
 import { playBase64Audio, unlockAudioContext } from '@/platform/tts-playback';
 import {
+  ARTICLE_PARAGRAPH_CAPTURE_MAX_CHARS,
   buildCosmeticAdHideScript,
   buildParagraphActionsScript,
   buildParagraphProbeScript,
@@ -149,14 +150,13 @@ const DEFAULT_LOOKUP_SETTINGS: ArticleLookupSettings = {
 const SNAPSHOT_TIMEOUT_MS = 800;
 
 /**
- * Paragraph TTS cap (#223): the injected probe/actions scripts
- * capture paragraph text at ≤1000 chars (`MAX_CHARS` in
- * `article-inject.ts`), and the paragraph path passes that cap
+ * Paragraph TTS cap (#223): the shared capture cap
+ * (`ARTICLE_PARAGRAPH_CAPTURE_MAX_CHARS` in `article-inject.ts`,
+ * interpolated into both injected `MAX_CHARS` builders) is passed
  * through the shared lookup synthesize seam so the AI voice reads
  * the full captured paragraph. Lookup itself keeps the seam's
  * 500-char default.
  */
-const PARAGRAPH_TTS_MAX_LENGTH = 1000;
 
 function hostnameOf(url: string): string {
   try {
@@ -254,7 +254,7 @@ export function ArticleScreen({
             storage,
             settings: settingsRef.current ?? DEFAULT_LOOKUP_SETTINGS,
             fetchImpl: nativeFetch,
-            maxLength: PARAGRAPH_TTS_MAX_LENGTH,
+            maxLength: ARTICLE_PARAGRAPH_CAPTURE_MAX_CHARS,
           }),
         unlockAudio: unlockAudioContext,
         playGemini: (context, audioBase64) =>
@@ -293,7 +293,7 @@ export function ArticleScreen({
   }, [lookupSessionId, settings, storage]);
 
   // Settings snapshot for the lookup sheet (same fields the Player
-  // binds): dictionary + optional AI gloss, TTS per Cài đặt → AI.
+  // binds): dictionary + optional AI gloss, TTS per Cài đặt → Nói.
   useEffect(() => {
     let cancelled = false;
     void storage
@@ -445,11 +445,16 @@ export function ArticleScreen({
   // the original picked text. Two picks are dropped outright
   // instead: one whose document moved on during the probe, and
   // one arriving while the explain sheet is already open (S3 —
-  // falling through there would open LookupSheet over it).
+  // falling through there would open LookupSheet over it). On a
+  // Google results page (§6.10) the sentence branch never runs —
+  // not even the probe — and the pick goes straight to lookup.
   const handlePickedText = useCallback(
     async (word: string): Promise<void> => {
       const text = normalizeSentenceSelection(word);
-      if (isSentenceLikeSelection(text)) {
+      if (
+        isSentenceLikeSelection(text) &&
+        !isGoogleSearchPageUrl(currentUrlRef.current)
+      ) {
         const epoch = sheetEpochRef.current;
         let configured = false;
         try {

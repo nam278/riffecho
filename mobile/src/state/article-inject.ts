@@ -44,6 +44,15 @@ import {
 
 export const ARTICLE_BRIDGE_NAME = 'riffechoArticle';
 
+/**
+ * Paragraph capture cap (#223): the probe and the Dịch/loa actions
+ * scripts both truncate captured paragraph text at this length
+ * (their inner `MAX_CHARS`), and the host paragraph speaker passes
+ * the same value as its TTS cap — one source so the injected cap
+ * and the host cap can never drift apart.
+ */
+export const ARTICLE_PARAGRAPH_CAPTURE_MAX_CHARS = 1000;
+
 export type ArticleParagraph = { index: number; text: string };
 
 const MAX_PARAGRAPHS = 500;
@@ -309,7 +318,7 @@ export function buildParagraphProbeScript(): string {
 (function () {
 ${POST_HELPER}
   var MAX_PARAGRAPHS = 200;
-  var MAX_CHARS = 1000;
+  var MAX_CHARS = ${ARTICLE_PARAGRAPH_CAPTURE_MAX_CHARS};
   var nodes = document.querySelectorAll('p');
   var paragraphs = [];
   for (var i = 0; i < nodes.length && paragraphs.length < MAX_PARAGRAPHS; i += 1) {
@@ -411,7 +420,7 @@ export function buildParagraphActionsScript(): string {
 (function () {
 ${POST_HELPER}
   var MAX_PARAGRAPHS = 200;
-  var MAX_CHARS = 1000;
+  var MAX_CHARS = ${ARTICLE_PARAGRAPH_CAPTURE_MAX_CHARS};
   if (!document.getElementById('riffecho-dich-style')) {
     var style = document.createElement('style');
     style.id = 'riffecho-dich-style';

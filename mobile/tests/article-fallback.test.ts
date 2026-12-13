@@ -1167,6 +1167,31 @@ describe('ArticleScreen original-page-only surface (#220)', () => {
     expect(mocks.nativeFetch).not.toHaveBeenCalled();
   });
 
+  it('routes a sentence-like selection straight to lookup on a Google results page, with no AI probe (#222 Google exemption)', async () => {
+    const storage = fakeStorage({ aiKey: 'test-key' });
+    const getAiKeyMock = (
+      storage as unknown as { getAiKey: ReturnType<typeof vi.fn> }
+    ).getAiKey;
+    const container = await renderArticle(GOOGLE_SEARCH_URL, storage);
+    await firePageLoaded(GOOGLE_SEARCH_URL);
+    await settle();
+    // Start counting probe key reads from here: settings load above
+    // must not be charged to (or credited against) the pick below.
+    getAiKeyMock.mockClear();
+
+    const sentence = 'Climate talks resume today in the capital.';
+    await fireWordTap(sentence);
+    await settle();
+
+    // Google results (§6.10 middle): tap/selection lookup only —
+    // the sentence opens LookupSheet directly, no explain offer,
+    // and the no-network AI probe never runs (no key read, no fetch).
+    expect(mocks.lookupSheetProps?.initialText).toBe(sentence);
+    expect(buttonByText(container, 'Giải thích câu này')).toBeUndefined();
+    expect(getAiKeyMock).not.toHaveBeenCalled();
+    expect(mocks.nativeFetch).not.toHaveBeenCalled();
+  });
+
   it('speaks a paragraph with the device voice when AI TTS is off (zero network), and stops on re-tap (#223)', async () => {
     await renderArticle();
     await firePageLoaded(ARTICLE_URL);
