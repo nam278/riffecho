@@ -1082,11 +1082,12 @@ Exit:
 - Từ chối mic vẫn dùng được phần nghe mẫu.
 - Game commit đúng một lần/video+câu/phiên.
 
+**Kết quả P2 (2026-12-13, iPhone 17/18 Pro simulator iOS 27.2):** đủ 6 ticket (#170 spike recorder/STT, #171 recorder engine, #172 Luyện + Máy nghe OS + Kiểm tra, #173 Gemini Live + tab Nói, #174 game HUD tối thiểu, #175 Manual A/B) cộng một vòng review bố cục theo yêu cầu chủ sản phẩm (bỏ dòng hint tĩnh ở Xem/Nghe chép/Luyện, card Nghe chép một hàng header, nút **Tập trung** thay nút thu gọn — ẩn hàng tab mode + thanh điều hướng dưới, danh sách câu là vùng cuộn chính; bỏ overlay phụ đề trong video và tab Phụ đề ở Cài đặt ở §6.3/§6.7). Trên simulator đã chạy thật: ghi take + nghe lại giao diện, Nghe mẫu phát đúng câu/đoạn A–B một lượt, pause video trước khi ghi (code path dùng chung với Kiểm tra), Máy nghe Gemini connect/setup/stream với key thật (#173; panel hiện trạng thái), game HUD commit đúng một lần trong Nghe chép và giữ nguyên qua Home round-trip (#174), Manual A/B end-to-end với TEMP seed transcript rỗng đã gỡ trước commit (#175: đặt A/B → Nghe thử → Luyện → ghi → Kiểm tra tắt `no-target` → Chỉnh A/B). Mobile gate Node 24 xanh: 191 tests + production build; diff P2 (`cb1663a..HEAD`) chỉ đụng `mobile/` + spec này, extension không bị đụng. **Tồn đọng manual QA máy thật (chưa đạt trên simulator, ghi trung thực):** transcript chữ từ giọng nói thật của cả hai engine (OS STT chết init trên simulator `KLSRERRORDOMAIN_300`, mic simulator câm nên Gemini chỉ tới trạng thái “Đang nghe…”), recorder/OS-STT cùng tranh micro trên máy thật, dedupe chéo Nghe chép ↔ Luyện end-to-end bằng giọng thật, đường từ chối mic trên máy thật, Manual A/B với video thật không có caption, và Android 10/13/15 (chưa làm theo kế hoạch, sau iOS).
+
 ### P3 — Đủ chức năng (2 tuần)
 
 - Game đầy đủ: Hành trình, Tàng Kinh Các, Thỉnh Kinh, share.
 - Dịch YouTube + AI + cache.
-- Subtitle style + preview.
 - Lookup + `/btw` + TTS.
 - 5 skin hoàn chỉnh.
 - Hidden commands.
