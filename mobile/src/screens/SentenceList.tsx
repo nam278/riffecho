@@ -9,7 +9,8 @@
  * extension queue. Tapping a row only moves the cursor; playback stays
  * behind the card's explicit buttons (spec §8.2), so rows are plain
  * buttons without the extension's per-row Play affordance. The current
- * row scrolls into view when the cursor changes.
+ * row scrolls into view when the cursor changes (the list is the scroll
+ * region below the pinned card on mobile).
  */
 import { useEffect, useId, useRef } from 'react';
 

@@ -276,8 +276,9 @@ type Route =
 - Queue mặc định từ câu đầu; resume đúng câu đang làm sau khi kill app.
 - Summary: số câu đã check/đúng/tỉ lệ, số ngộ/boss nhận được, nút **Làm lại** / **Về Home**.
 - Câu quá dài: card scroll trong vùng an toàn; không cắt text.
-- Dưới card là danh sách câu **Hàng đợi** dạng ẩn chữ như extension (`SegmentList` concealed): số thứ tự, mốc giờ, chip Đã kiểm tra/Đã xem/Bỏ qua; chạm hàng chuyển câu đang làm (không tự phát). Card ghim trên, danh sách cuộn dưới (một vùng cuộn chính).
-- Vào Nghe chép video thu nhỏ mặc định; nút thu gọn/mở rộng điều khiển cả hàng tab chế độ (ẩn khi video thu gọn, hiện lại khi mở rộng).
+- Dưới card là danh sách câu **Hàng đợi** dạng ẩn chữ như extension (`SegmentList` concealed): số thứ tự, mốc giờ, chip Đã kiểm tra/Đã xem/Bỏ qua; chạm hàng chuyển câu đang làm (không tự phát). Card ghim trên theo chiều cao tự nhiên đã thu gọn (không cắt ở layout thường; lưới an toàn cuộn trong card chỉ khi video mở rộng + card đã-check vượt chiều cao khả dụng), danh sách bên dưới là vùng cuộn chính. Riêng card Nghe chép thu gọn một hàng header (Câu x/y + mốc giờ + chip trạng thái trên cùng một hàng, bỏ eyebrow/vòng icon của extension) và textarea thấp xuống khi đã có kết quả.
+- Vào Nghe chép video thu nhỏ mặc định. Nút **Tập trung** ở header (thay nút thu gọn cũ, review bố cục theo yêu cầu chủ sản phẩm) bật/tắt chế độ tập trung: bật thì ẩn hàng tab chế độ **và** thanh điều hướng dưới cùng, video thu nhỏ ở hai mode luyện tập (ở Xem video vẫn mở rộng, chỉ ẩn chrome); tắt thì hiện lại tất cả. Mặc định bật khi vào Luyện/Nghe chép, tắt ở Xem; rời Player luôn tắt (nav hiện lại). Strip thông tin chỉ còn thanh tiến độ + nhãn (bỏ thumbnail/kênh/badge trùng tab của extension VideoHeader), ẩn hẳn ở Xem.
+- Mobile bỏ các dòng hướng dẫn tĩnh của extension cho gọn trên màn hình nhỏ (hint dưới card Nghe chép, disclosure thường trực và câu hướng dẫn trạng thái lúc rỗi ở Luyện); trạng thái động, lỗi và lý do nút Kiểm tra tắt vẫn hiện.
 
 ### 6.5. Player — Luyện
 
@@ -313,9 +314,9 @@ type Route =
 - Nếu Gemini lỗi: hiện lỗi + nút thử lại; không tự chuyển engine (không silent fallback).
 - Game HUD hiện reward ngay trên card nếu game bật. Bản P2 (#174) chỉ gồm HUD tối thiểu (cấp/XP/chuỗi/kiếp + một dòng reward của lượt kiểm tra vừa rồi) khi game bật; commit đúng một lần/video+câu/phiên dùng chung Nghe chép (nút Kiểm tra) và Luyện (nút Kiểm tra) qua counted-set của phiên như extension. Lệnh ẩn `RIFFECHO*`, Thỉnh Kinh, Tàng Kinh Các, Hành trình và share thuộc các phase sau. Mỗi take ghi xong của Luyện cộng một attempt vào Progress dùng chung (nền cho thanh "Đã luyện" và chip trạng thái ở danh sách câu).
 - Không lưu audio; chỉ giữ trong memory của take hiện tại.
-- Dưới card là danh sách câu như extension (hiện chữ, vòng số, chip Đạt/Luyện lại + attempts theo Progress đã lưu, thẻ Hiện tại); chạm hàng chuyển câu (không tự phát, vẫn theo §8.2). Card ghim trên, danh sách cuộn dưới.
-- Thanh tiến độ "Đã luyện n/total" (icon Captions) như extension; Nghe chép giữ "Đã chép" (Headphones).
-- Vào Luyện video thu nhỏ mặc định; thu gọn video ẩn cả hàng tab chế độ.
+- Dưới card là danh sách câu như extension (hiện chữ, vòng số, chip Đạt/Luyện lại + attempts theo Progress đã lưu, thẻ Hiện tại); chạm hàng chuyển câu (không tự phát, vẫn theo §8.2). Card ghim trên, danh sách cuộn bên dưới như §6.4.
+- Thanh tiến độ "Đã luyện n/total" (icon Captions) như extension; Nghe chép giữ "Đã chép" (Headphones). Strip đã thu gọn ở §6.4 (chỉ thanh tiến độ).
+- Vào Luyện video thu nhỏ mặc định; nút Tập trung như §6.4.
 
 ### 6.6. Hành trình
 

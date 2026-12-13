@@ -51,6 +51,17 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
   // Loaded only while the stored flag is on; off keeps the profile.
   const game = useDictationGame(storage, dictationGame ?? false);
 
+  // Player focus mode (layout review): while in a video, the Focus button
+  // can hide this bottom nav (the Player hides the mode tabs itself).
+  // Default on in the practice modes, off in Xem; leaving the Player
+  // always restores the nav.
+  const [playerFocus, setPlayerFocus] = useState(false);
+  useEffect(() => {
+    if (route.name !== 'player') {
+      setPlayerFocus(false);
+    }
+  }, [route.name]);
+
   const tabs = visibleTabs(dictationGame ?? false);
   const activeTab = tabForRoute(route);
   // If the game is off (e.g. toggled in a future Settings), never strand the
@@ -70,11 +81,14 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
     >
       {route.name === 'player' ? (
         <PlayerScreen
+          focus={playerFocus}
           game={game}
           mode={route.mode}
           onBack={() => setRoute({ name: 'home' })}
+          onFocusChange={setPlayerFocus}
           onModeChange={(mode) => {
             setRoute({ name: 'player', videoId: route.videoId, mode });
+            setPlayerFocus(mode !== 'watch');
             void savePracticeMode(storage, mode).catch(() => undefined);
           }}
           storage={storage}
@@ -94,33 +108,36 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
         />
       ) : (
         <HomeScreen
-          onOpenPlayer={(videoId, mode) =>
-            setRoute({ name: 'player', videoId, mode })
-          }
+          onOpenPlayer={(videoId, mode) => {
+            setRoute({ name: 'player', videoId, mode });
+            setPlayerFocus(mode !== 'watch');
+          }}
           storage={storage}
         />
       )}
 
-      <nav
-        aria-label="Điều hướng chính"
-        className="flex shrink-0 border-t-2 border-foreground bg-card"
-      >
-        {tabs.map((tab) => (
-          <button
-            aria-current={activeTab === tab ? 'page' : undefined}
-            className={`flex-1 px-2 py-3 text-sm font-black ${
-              activeTab === tab
-                ? 'bg-secondary text-secondary-foreground'
-                : 'text-muted-foreground'
-            }`}
-            key={tab}
-            onClick={() => selectTab(tab)}
-            type="button"
-          >
-            {TAB_LABELS[tab]}
-          </button>
-        ))}
-      </nav>
+      {route.name === 'player' && playerFocus ? null : (
+        <nav
+          aria-label="Điều hướng chính"
+          className="flex shrink-0 border-t-2 border-foreground bg-card"
+        >
+          {tabs.map((tab) => (
+            <button
+              aria-current={activeTab === tab ? 'page' : undefined}
+              className={`flex-1 px-2 py-3 text-sm font-black ${
+                activeTab === tab
+                  ? 'bg-secondary text-secondary-foreground'
+                  : 'text-muted-foreground'
+              }`}
+              key={tab}
+              onClick={() => selectTab(tab)}
+              type="button"
+            >
+              {TAB_LABELS[tab]}
+            </button>
+          ))}
+        </nav>
+      )}
     </div>
   );
 }

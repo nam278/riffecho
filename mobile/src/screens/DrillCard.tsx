@@ -183,6 +183,10 @@ export function DrillCard(props: DrillCardProps) {
     errorKind !== null || permission === 'denied'
       ? 'text-destructive'
       : 'text-muted-foreground';
+  // Compact mobile card (layout review): idle guidance sentences are
+  // dropped; the status line only narrates live stages and problems.
+  const showStatus =
+    errorKind !== null || permission === 'denied' || capturing || activePlaying;
 
   const playbackActions = (
     <div className="grid grid-cols-2 gap-1.5">
@@ -286,15 +290,10 @@ export function DrillCard(props: DrillCardProps) {
           <p className="text-[10px] font-black tracking-[0.08em] uppercase">
             Máy nghe nghe được
           </p>
-          <div className="max-h-[28vh] overflow-y-auto overscroll-contain">
-            <DictationResultView
-              extrasLabel="Máy nghe thêm"
-              result={checkResult}
-            />
-          </div>
-          <p className="mt-1 text-[10px] leading-snug font-bold text-muted-foreground">
-            Đây là chữ Máy nghe nghe được, không phải điểm phát âm.
-          </p>
+          <DictationResultView
+            extrasLabel="Máy nghe thêm"
+            result={checkResult}
+          />
         </div>
         {playbackActions}
         {retryAction}
@@ -469,24 +468,20 @@ export function DrillCard(props: DrillCardProps) {
         onSkip={onSkip}
       />
 
-      {live.ready && live.supported ? (
-        <p className="mt-1.5 text-[10px] leading-snug font-bold text-muted-foreground">
-          {DISCLOSURE}
+      {showStatus ? (
+        <p
+          aria-live="polite"
+          className={`mt-1.5 text-[11px] leading-snug font-bold ${statusTone}`}
+          id={statusId}
+          role="status"
+        >
+          {status}
         </p>
       ) : null}
 
-      <p
-        aria-live="polite"
-        className={`mt-1.5 text-[11px] leading-snug font-bold ${statusTone}`}
-        id={statusId}
-        role="status"
-      >
-        {status}
-      </p>
-
       {optionsOpen ? (
         <div
-          className="mt-2 max-h-[45vh] space-y-2 overflow-y-auto border-t-2 border-dashed border-foreground/25 pt-2"
+          className="mt-2 space-y-2 border-t-2 border-dashed border-foreground/25 pt-2"
           id={optionsId}
         >
           <div>

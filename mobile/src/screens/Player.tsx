@@ -11,14 +11,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Captions,
-  ChevronDown,
-  ChevronUp,
+  Focus,
   Headphones,
-  MonitorPlay,
 } from 'lucide-react';
 
 import { ModeToggle } from '@riff/components/ModeToggle';
-import { Badge } from '@riff/components/ui/badge';
 import { Button } from '@riff/components/ui/button';
 import { Progress } from '@riff/components/ui/progress';
 import {
@@ -29,14 +26,10 @@ import {
   type DictationResult,
 } from '@riff/lib/dictation';
 import { formatTimeMs } from '@riff/lib/format';
-import {
-  PRACTICE_MODE_CAPABILITIES,
-  type PracticeMode,
-} from '@riff/lib/modes';
+import type { PracticeMode } from '@riff/lib/modes';
 import type {
   Progress as StoredProgress,
   RiffStorage,
-  VideoRecord,
 } from '@riff/lib/storage';
 
 import { onAppBackground } from '@/platform/app-lifecycle';
@@ -77,6 +70,9 @@ type PlayerProps = {
   mode: PracticeMode;
   /** App-session game controller from AppShell (#174): shared counted set. */
   game: DictationGameView;
+  /** Focus mode (AppShell-owned so the bottom nav can hide with it). */
+  focus: boolean;
+  onFocusChange: (focus: boolean) => void;
   onBack: () => void;
   onModeChange: (mode: PracticeMode) => void;
 };
@@ -86,20 +82,19 @@ export function PlayerScreen({
   videoId,
   mode,
   game,
+  focus,
+  onFocusChange,
   onBack,
   onModeChange,
 }: PlayerProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
-  // Lazy init from the entry mode so practice screens never flash the
-  // expanded video + tabs for one frame before the [mode] effect runs.
-  const [videoCollapsed, setVideoCollapsed] = useState(() => mode !== 'watch');
-
-  // Practice modes open with the mini video (spec §6.4/§6.5 focus mode).
-  // While collapsed the mode tabs hide too (owner-directed in the layout
-  // pass): expanding the video brings both back.
-  useEffect(() => {
-    setVideoCollapsed(mode !== 'watch');
-  }, [mode]);
+  // Focus replaces the old collapse toggle (layout review): in the
+  // practice modes focus shrinks the video to the mini thumb AND hides
+  // the mode tabs (AppShell hides the bottom nav); in Xem focus only
+  // hides the chrome and the video stays expanded. AppShell seeds the
+  // default per entry mode (on in practice, off in Xem), so practice
+  // screens never flash the expanded video + tabs.
+  const videoCollapsed = focus && mode !== 'watch';
   const [retryNonce, setRetryNonce] = useState(0);
   const [pausedUntilMs, setPausedUntilMs] = useState(0);
   const [scrollNonce, setScrollNonce] = useState(0);
@@ -459,19 +454,15 @@ export function PlayerScreen({
         </Button>
         <h1 className="min-w-0 flex-1 truncate font-black">{title}</h1>
         <Button
-          aria-label={videoCollapsed ? 'Mở rộng video' : 'Thu gọn video'}
-          aria-pressed={videoCollapsed}
+          aria-label={focus ? 'Thoát tập trung' : 'Chế độ tập trung'}
+          aria-pressed={focus}
           className="size-11 shrink-0"
-          onClick={() => setVideoCollapsed((collapsed) => !collapsed)}
+          onClick={() => onFocusChange(!focus)}
           size="icon"
           type="button"
-          variant="outline"
+          variant={focus ? 'default' : 'outline'}
         >
-          {videoCollapsed ? (
-            <ChevronDown aria-hidden="true" className="size-5" />
-          ) : (
-            <ChevronUp aria-hidden="true" className="size-5" />
-          )}
+          <Focus aria-hidden="true" className="size-5" />
         </Button>
       </header>
 
@@ -495,12 +486,12 @@ export function PlayerScreen({
         ) : null}
       </div>
 
-      {videoCollapsed ? null : (
+      {/* Mode tabs hide only in focus mode (the Focus button brings them
+          back); AppShell hides the bottom nav in the same state. Wrapper
+          overrides keep the ≥44pt targets (spec §10) and the full-width
+          segmented layout the desktop control does not provide. */}
+      {focus ? null : (
         <div className="shrink-0 px-3 py-2">
-          {/* Shared extension ModeToggle. The wrapper overrides keep the
-              mobile ≥44pt targets (spec §10) and the full-width segmented
-              layout that the desktop h-6 / w-fit control does not provide.
-              Hidden while the video is collapsed (layout pass). */}
           <div className="[&_[data-slot='toggle-group']]:w-full [&_[data-slot='toggle-group-item']]:min-h-11 [&_[data-slot='toggle-group-item']]:min-w-0 [&_[data-slot='toggle-group-item']]:flex-1 [&_[data-slot='toggle-group-item']]:basis-0 [&_[data-slot='toggle-group-item']]:truncate [&_[data-slot='toggle-group-item']]:px-1">
             <ModeToggle mode={mode} onChange={onModeChange} />
           </div>
@@ -508,28 +499,24 @@ export function PlayerScreen({
       )}
 
       {player.status === 'ready' ? (
-        <div className="shrink-0 px-3 pb-2">
-          <VideoInfoStrip
-            badge={PRACTICE_MODE_CAPABILITIES[mode].badge}
-            icon={dictationMode ? 'headphones' : 'captions'}
-            progress={
-              dictationMode && dictation.summary !== null
+        <VideoInfoStrip
+          icon={dictationMode ? 'headphones' : 'captions'}
+          progress={
+            dictationMode && dictation.summary !== null
+              ? {
+                  label: 'Đã chép',
+                  total: dictation.summary.total,
+                  value: dictation.summary.attempted,
+                }
+              : luyenMode && progressLoaded
                 ? {
-                    label: 'Đã chép',
-                    total: dictation.summary.total,
-                    value: dictation.summary.attempted,
+                    label: 'Đã luyện',
+                    total: segments.length,
+                    value: practicedCount,
                   }
-                : luyenMode && progressLoaded
-                  ? {
-                      label: 'Đã luyện',
-                      total: segments.length,
-                      value: practicedCount,
-                    }
-                  : null
-            }
-            video={player.video}
-          />
-        </div>
+                : null
+          }
+        />
       ) : null}
 
       {/* HUD only above the practice cards, like the extension footer:
@@ -593,7 +580,7 @@ export function PlayerScreen({
           </p>
         ) : luyen.loaded && luyen.segment !== null ? (
           <div className="flex min-h-0 flex-1 flex-col">
-            <div className="max-h-[75%] min-h-0 shrink overflow-y-auto px-4 pt-3">
+            <div className="max-h-full shrink-0 overflow-y-auto px-4 pt-3">
             <DrillCard
               bars={recorder.bars}
               checkGate={luyenGate}
@@ -652,7 +639,7 @@ export function PlayerScreen({
           </p>
         ) : dictation.loaded && dictation.segment !== null && dictation.session !== null ? (
           <div className="flex min-h-0 flex-1 flex-col">
-            <div className="flex max-h-[75%] min-h-0 shrink flex-col gap-4 overflow-y-auto px-4 pt-3">
+            <div className="max-h-full shrink-0 overflow-y-auto px-4 pt-3">
             <DictationCard
               currentIndex={dictation.currentIndex}
               disabled={player.status !== 'ready'}
@@ -742,69 +729,28 @@ export function PlayerScreen({
 }
 
 /**
- * Mobile adaptation of the extension's VideoHeader strip
- * (`features/session/components/VideoHeader.tsx`): comic-panel with thumb,
- * channel · duration, mode badge, and the dictation progress row. The title
- * line is omitted here because the player header row already shows it.
+ * Compact progress strip (mobile layout review): the mode tabs above
+ * already name the mode and the header row shows the title, so the
+ * extension VideoHeader's thumb/channel/badge are dropped on mobile —
+ * only the progress row remains, and it renders nowhere in Xem.
  */
 function VideoInfoStrip({
-  badge,
   icon,
   progress,
-  video,
 }: {
-  badge: string;
   /** Extension header-progress icon: Headphones (Nghe chép) / Captions (Luyện). */
   icon: 'captions' | 'headphones';
   progress: { label: string; total: number; value: number } | null;
-  video: VideoRecord;
 }) {
-  const [imageFailed, setImageFailed] = useState(false);
-  useEffect(() => {
-    setImageFailed(false);
-  }, [video.thumbnailUrl]);
-
-  const percent =
-    progress !== null && progress.total > 0
-      ? Math.round((progress.value / progress.total) * 100)
-      : 0;
+  if (progress === null || progress.total === 0) {
+    return null;
+  }
+  const percent = Math.round((progress.value / progress.total) * 100);
 
   return (
-    <section className="comic-panel p-2.5">
-      <div className="flex items-start gap-2.5">
-        <div className="relative h-9 w-16 shrink-0 overflow-hidden rounded-md border-2 border-foreground bg-accent">
-          {video.thumbnailUrl && !imageFailed ? (
-            <img
-              alt=""
-              className="size-full object-cover"
-              onError={() => setImageFailed(true)}
-              referrerPolicy="no-referrer"
-              src={video.thumbnailUrl}
-            />
-          ) : (
-            <span className="grid size-full place-items-center">
-              <MonitorPlay aria-hidden="true" className="size-5" />
-            </span>
-          )}
-        </div>
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-[11px] font-bold text-muted-foreground">
-            {video.channel || 'Chưa có thông tin kênh'}
-            {video.durationMs > 0 ? ` · ${formatTimeMs(video.durationMs)}` : ''}
-          </p>
-        </div>
-        {badge !== '—' ? (
-          <Badge
-            className="comic-shadow-sm shrink-0 border-2 border-foreground bg-secondary text-[11px] font-black"
-            variant="secondary"
-          >
-            {badge}
-          </Badge>
-        ) : null}
-      </div>
-
-      {progress !== null ? (
-        <div className="mt-2 flex items-center gap-2">
+    <div className="shrink-0 px-3 pb-2">
+      <section className="comic-panel px-3 py-2">
+        <div className="flex items-center gap-2">
           {icon === 'captions' ? (
             <Captions aria-hidden="true" className="size-3.5 shrink-0" />
           ) : (
@@ -820,8 +766,8 @@ function VideoInfoStrip({
             {progress.label} {progress.value}/{progress.total}
           </span>
         </div>
-      ) : null}
-    </section>
+      </section>
+    </div>
   );
 }
 

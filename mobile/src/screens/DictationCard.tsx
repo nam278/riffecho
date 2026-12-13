@@ -1,13 +1,15 @@
 /**
  * Nghe chép card — mobile port of the extension's DictationCard
- * (`features/dictation/components/DictationCard.tsx`): same comic-panel
- * presentation, header/status order, rate pill and copy. Mobile deltas per
- * spec: explicit first-play tap instead of autoplay on entry (no sentence
- * autofocus), 44pt targets, no Enter shortcuts or translation line (P3).
+ * (`features/dictation/components/DictationCard.tsx`): comic-panel
+ * presentation, rate pill and copy. Mobile deltas per spec: explicit
+ * first-play tap instead of autoplay on entry (no sentence autofocus),
+ * 44pt targets, no Enter shortcuts or translation line (P3), and a
+ * compact one-row header (title + time range + status chip; no eyebrow
+ * or decorative icon) + shorter textarea once answered (layout review).
  * The answer stays hidden until check or reveal. The checked/revealed diff
  * renders the extension's shared `components/DictationResultView` directly.
  */
-import { Check, Eye, Headphones, RotateCcw } from 'lucide-react';
+import { Check, Eye, RotateCcw } from 'lucide-react';
 
 import { DictationResultView } from '@riff/components/DictationResultView';
 import { SentenceNavRow } from '@riff/components/SentenceNavRow';
@@ -84,58 +86,44 @@ export function DictationCard({
   const result: DictationResult | null =
     checked?.result ?? revealed?.result ?? null;
   const typedWords = dictationWordCount(draft);
-  const targetWords = dictationWordCount(segment.text);
   const canCheck = !disabled && !answered && typedWords > 0;
   const canPrevious = currentIndex > 0;
   const canNext = currentIndex < total - 1;
 
   return (
     <Card
-      className="comic-panel gap-3 border-2 border-foreground bg-card ring-0"
+      className="comic-panel gap-2 border-2 border-foreground bg-card ring-0"
       size="sm"
     >
-      <CardHeader className="gap-1 px-3">
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0">
-            <p className="text-[11px] font-black tracking-[0.12em] text-muted-foreground uppercase">
-              Nghe chép
-            </p>
-            <CardTitle
-              aria-level={2}
-              className="comic-title mt-0.5 text-2xl leading-none"
-              role="heading"
-            >
-              Câu {currentIndex + 1}/{total}
-            </CardTitle>
-            <p className="mt-1 font-mono text-[11px] font-extrabold tracking-[0.1em] text-muted-foreground tabular-nums">
-              {formatRange(segment)}
-            </p>
-          </div>
-          <span
-            aria-hidden="true"
-            className="grid size-11 shrink-0 place-items-center rounded-full border-2 border-foreground bg-secondary shadow-[3px_3px_0_0_var(--foreground)]"
+      <CardHeader className="gap-0 px-3">
+        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+          <CardTitle
+            aria-level={2}
+            className="comic-title text-[22px] leading-none"
+            role="heading"
           >
-            <Headphones className="size-5" />
-          </span>
-        </div>
-        <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] font-extrabold tracking-[0.1em] uppercase">
+            Câu {currentIndex + 1}/{total}
+          </CardTitle>
+          <p className="font-mono text-[11px] font-extrabold tracking-[0.1em] text-muted-foreground tabular-nums">
+            {formatRange(segment)}
+          </p>
           {checked !== null ? (
-            <span className="rounded-sm border border-foreground bg-accent px-1 tracking-normal">
+            <span className="rounded-sm border border-foreground bg-accent px-1 text-[11px] font-extrabold tracking-normal uppercase">
               Đã kiểm tra
             </span>
           ) : revealed !== null ? (
-            <span className="rounded-sm border border-foreground bg-secondary px-1 tracking-normal">
+            <span className="rounded-sm border border-foreground bg-secondary px-1 text-[11px] font-extrabold tracking-normal uppercase">
               Đã xem đáp án
             </span>
           ) : entry?.status === 'skipped' ? (
-            <span className="rounded-sm border border-foreground bg-secondary px-1 tracking-normal">
+            <span className="rounded-sm border border-foreground bg-secondary px-1 text-[11px] font-extrabold tracking-normal uppercase">
               Đã bỏ qua
             </span>
           ) : null}
         </div>
       </CardHeader>
 
-      <CardContent className="flex flex-col gap-2.5 px-3">
+      <CardContent className="flex flex-col gap-2 px-3">
         <div className="flex items-center justify-between gap-2">
           <ToggleGroup
             aria-label="Tốc độ nghe"
@@ -173,7 +161,7 @@ export function DictationCard({
 
         <Textarea
           aria-label={`Chép câu ${currentIndex + 1}`}
-          className="min-h-20 w-full resize-none rounded-xl border-2 border-foreground bg-card px-3 py-2.5 text-base font-bold text-card-foreground"
+          className={`w-full resize-none rounded-xl border-2 border-foreground bg-card px-3 py-2.5 text-base font-bold text-card-foreground ${answered ? 'min-h-14' : 'min-h-16'}`}
           disabled={disabled}
           onChange={(event) => onDraftChange(event.target.value)}
           placeholder="Gõ lại cả câu bạn nghe được…"
@@ -196,18 +184,7 @@ export function DictationCard({
               />
             )}
 
-            {revealed !== null ? (
-              <p className="text-[11px] leading-snug font-bold text-muted-foreground">
-                Đã xem đáp án — không tính điểm.
-              </p>
-            ) : null}
-
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-[11px] leading-snug font-bold text-muted-foreground">
-                {checked !== null
-                  ? 'Gần đúng: sai một chữ, không tính là đúng.'
-                  : 'Thử lại để chép lại câu này từ đầu.'}
-              </p>
+            <div className="flex justify-end">
               <Button
                 className="min-h-11 shrink-0 px-3 text-sm"
                 disabled={disabled}
@@ -221,12 +198,7 @@ export function DictationCard({
             </div>
           </div>
         ) : (
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-[11px] leading-snug font-bold text-muted-foreground">
-              {targetWords > 0
-                ? `${targetWords} từ cần chép`
-                : 'Câu này chưa có từ để chép.'}
-            </p>
+          <div className="flex flex-wrap items-center justify-end gap-2">
             <div className="flex items-center gap-1.5">
               <Button
                 className="min-h-11 px-3 text-sm"
@@ -260,12 +232,6 @@ export function DictationCard({
           onPrevious={onPrevious}
           onSkip={onSkip}
         />
-
-        {answered ? null : (
-          <p className="text-[11px] leading-snug font-bold text-muted-foreground">
-            Toàn bộ chữ đang ẩn cho tới khi bạn kiểm tra hoặc xem đáp án.
-          </p>
-        )}
       </CardContent>
     </Card>
   );
