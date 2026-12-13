@@ -52,7 +52,6 @@ export type RecorderController = {
   reset: () => void;
   /** Play the saved take; press again to stop. */
   toggleTakePlayback: () => void;
-  refreshPermission: () => Promise<void>;
 };
 
 function sleep(ms: number): Promise<void> {
@@ -91,7 +90,9 @@ export function useRecorder(options: UseRecorderOptions = {}): RecorderControlle
   const unsubscribeLevelRef = useRef<(() => void) | null>(null);
   const takeIdRef = useRef(0);
   const optionsRef = useRef(options);
-  optionsRef.current = options;
+  useEffect(() => {
+    optionsRef.current = options;
+  });
 
   const clearTimer = useCallback(() => {
     if (timerRef.current !== null) {
@@ -295,6 +296,5 @@ export function useRecorder(options: UseRecorderOptions = {}): RecorderControlle
     stop,
     reset,
     toggleTakePlayback,
-    refreshPermission,
   };
 }

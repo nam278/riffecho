@@ -8,7 +8,7 @@
  */
 
 export type OsSpeechStatusInput =
-  | { available: true; onDevice: boolean }
+  | { available: true }
   | {
       available: false;
       reason: 'unsupported' | 'permission' | 'model-missing';
@@ -32,15 +32,12 @@ export function osSpeechStatusView(input: OsSpeechStatusInput): {
     };
   }
   if (input.available) {
-    return input.onDevice
-      ? {
-          label: 'Sẵn sàng trên máy',
-          hint: 'Máy nghe chạy ngay trên máy; âm thanh không rời máy và không cần key.',
-        }
-      : {
-          label: 'Sẵn sàng',
-          hint: 'Thiết bị nhận dạng được tiếng Anh nhưng không đảm bảo chạy hoàn toàn trên máy.',
-        };
+    // The only producer always resolves on-device (speech-engine probes
+    // modern then legacy on-device routes) — no non-on-device branch.
+    return {
+      label: 'Sẵn sàng trên máy',
+      hint: 'Máy nghe chạy ngay trên máy; âm thanh không rời máy và không cần key.',
+    };
   }
   switch (input.reason) {
     case 'model-missing':

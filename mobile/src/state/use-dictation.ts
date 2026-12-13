@@ -87,12 +87,14 @@ export function useDictationSession(
   const [loaded, setLoaded] = useState(false);
   const loadedForRef = useRef<string | null>(null);
   const sessionRef = useRef<DictationSession | null>(null);
-  sessionRef.current = session;
   const videoIdRef = useRef(videoId);
-  videoIdRef.current = videoId;
   // Latest game listener via ref so check() stays stable across renders.
   const onCheckedRef = useRef(options?.onChecked);
-  onCheckedRef.current = options?.onChecked;
+  useEffect(() => {
+    sessionRef.current = session;
+    videoIdRef.current = videoId;
+    onCheckedRef.current = options?.onChecked;
+  });
 
   // Serialized write chain: a slow save can never overwrite a newer one.
   const writeChainRef = useRef<Promise<void>>(Promise.resolve());

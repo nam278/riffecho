@@ -70,7 +70,9 @@ export function useDictationGame(
   const [reward, setReward] = useState<DictationGameReward | null>(null);
 
   const enabledRef = useRef(enabled);
-  enabledRef.current = enabled;
+  useEffect(() => {
+    enabledRef.current = enabled;
+  });
   const profileRef = useRef<DictationGameProfile | null>(null);
   const countedRef = useRef<ReadonlySet<string>>(new Set());
   const pendingRef = useRef<PendingCheck[]>([]);

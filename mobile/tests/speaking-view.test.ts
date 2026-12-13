@@ -9,7 +9,7 @@ import {
 describe('osSpeechStatusView', () => {
   it('covers probing, on-device ready, model-missing, permission, unsupported', () => {
     expect(osSpeechStatusView(null).label).toBe('Đang kiểm tra…');
-    expect(osSpeechStatusView({ available: true, onDevice: true })).toEqual({
+    expect(osSpeechStatusView({ available: true })).toEqual({
       label: 'Sẵn sàng trên máy',
       hint: 'Máy nghe chạy ngay trên máy; âm thanh không rời máy và không cần key.',
     });

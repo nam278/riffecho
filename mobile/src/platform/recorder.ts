@@ -10,6 +10,8 @@
  */
 import { Capacitor } from '@capacitor/core';
 
+import { audioContextCtor } from '@/platform/audio-context';
+
 import {
   collectRecorderChunk,
   recordedDurationMs,
@@ -84,17 +86,6 @@ export function pushLevel(
   return next.length > size ? next.slice(next.length - size) : next;
 }
 
-function audioContextCtor(): typeof AudioContext | null {
-  if (typeof window === 'undefined') {
-    return null;
-  }
-  const ctor =
-    window.AudioContext ??
-    (window as unknown as { webkitAudioContext?: typeof AudioContext })
-      .webkitAudioContext;
-  return ctor ?? null;
-}
-
 export async function startRecording(): Promise<RecordingHandle> {
   const stream = await navigator.mediaDevices.getUserMedia({
     audio: {
@@ -161,12 +152,13 @@ export async function startRecording(): Promise<RecordingHandle> {
       ...(mime === '' ? {} : { mimeType: mime }),
       audioBitsPerSecond: 128_000,
     });
+    const libRecorder = recorder as unknown as LibRecorderHandle;
     const chunks: Blob[] = [];
     let active = true;
     recorder.ondataavailable = (event) => {
       collectRecorderChunk(
-        active ? (recorder as unknown as LibRecorderHandle) : null,
-        recorder as unknown as LibRecorderHandle,
+        active ? libRecorder : null,
+        libRecorder,
         chunks,
         event.data,
       );
@@ -189,7 +181,7 @@ export async function startRecording(): Promise<RecordingHandle> {
       },
       stop: async () => {
         try {
-          stopRecorder(recorder as unknown as LibRecorderHandle);
+          stopRecorder(libRecorder);
           await stopped;
         } finally {
           // Tracks/AudioContext must be released even when the recorder
@@ -206,7 +198,7 @@ export async function startRecording(): Promise<RecordingHandle> {
       cancel: () => {
         active = false;
         void stopped.catch(() => undefined);
-        stopRecorder(recorder as unknown as LibRecorderHandle);
+        stopRecorder(libRecorder);
         teardown();
       },
     };

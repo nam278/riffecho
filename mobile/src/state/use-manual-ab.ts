@@ -68,7 +68,9 @@ export function useManualAbSession(
   }, [adapter, enabled, panelOpen]);
 
   const adapterRef = useRef<PlayerAdapter | null>(null);
-  adapterRef.current = adapter;
+  useEffect(() => {
+    adapterRef.current = adapter;
+  });
 
   const setPoint = useCallback((which: 'a' | 'b') => {
     const current = adapterRef.current;

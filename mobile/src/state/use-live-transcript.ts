@@ -20,8 +20,8 @@ import {
   type GeminiTokenStorage,
 } from '@/platform/gemini-live';
 import {
+  createOsSpeechSession,
   osSpeechAvailability,
-  osSpeechEngine,
   type SpeechAvailability,
 } from '@/platform/speech-engine';
 
@@ -41,12 +41,10 @@ export type LiveTranscriptView = {
   text: string;
   error: string | null;
   engine: LiveTranscriptEngine;
-  availability: SpeechAvailability | null;
   /** `stream` is the take's own mic stream, required by the Gemini engine. */
   startSession: (stream?: MediaStream) => Promise<void>;
   stopSession: () => Promise<string>;
   resetSession: () => Promise<void>;
-  refreshAvailability: () => Promise<SpeechAvailability>;
 };
 
 type LiveSessionHandle = {
@@ -68,6 +66,9 @@ export function useLiveTranscript(
 
   const sessionRef = useRef<LiveSessionHandle | null>(null);
   const failedRef = useRef(false);
+  // Set when the settings probe itself failed: starting would silently run
+  // the default device engine while Ưu tiên AI may be on — surface instead.
+  const probeFailedRef = useRef(false);
   const interimRef = useRef('');
   // Engine chosen by the last probe (Settings → Nói). Player remounts per
   // route, so the probe at mount is authoritative for the whole screen.
@@ -82,8 +83,13 @@ export function useLiveTranscript(
     let preferAi = false;
     try {
       preferAi = (await storage.getIndex()).settings.aiLivePreferAi;
+      probeFailedRef.current = false;
     } catch {
-      preferAi = false;
+      // Never swallow: falling back to the device engine here would run a
+      // different engine than Settings chose, with no visible trace.
+      probeFailedRef.current = true;
+      setError('Không đọc được lựa chọn Máy nghe trong Cài đặt.');
+      setStatus('error');
     }
     const nextEngine: LiveTranscriptEngine = preferAi ? 'gemini' : 'device';
     engineRef.current = nextEngine;
@@ -138,6 +144,13 @@ export function useLiveTranscript(
         );
       };
 
+      if (probeFailedRef.current) {
+        onError(
+          'Không đọc được lựa chọn Máy nghe trong Cài đặt — hãy kiểm tra lại trong Cài đặt → Nói.',
+        );
+        return;
+      }
+
       try {
         if (engineRef.current === 'gemini') {
           if (stream === undefined) {
@@ -153,7 +166,7 @@ export function useLiveTranscript(
             onError,
           });
         } else {
-          const session = osSpeechEngine.createSession();
+          const session = createOsSpeechSession();
           sessionRef.current = session;
           await session.start({
             language: 'en-US',
@@ -228,10 +241,8 @@ export function useLiveTranscript(
     text,
     error,
     engine,
-    availability,
     startSession,
     stopSession,
     resetSession,
-    refreshAvailability,
   };
 }

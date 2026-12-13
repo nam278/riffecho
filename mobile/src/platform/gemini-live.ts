@@ -29,6 +29,7 @@ import {
 } from '@riff/lib/live-transcribe';
 import type { RiffStorage } from '@riff/lib/storage';
 
+import { audioContextCtor } from '@/platform/audio-context';
 import { nativeFetch } from '@/platform/native-http';
 
 // Same values as the extension (features/ai/constants +
@@ -347,10 +348,7 @@ export function createGeminiLiveSession(deps: {
   };
 
   const startCapture = async (stream: MediaStream): Promise<void> => {
-    const Ctor =
-      window.AudioContext ??
-      (window as unknown as { webkitAudioContext?: typeof AudioContext })
-        .webkitAudioContext;
+    const Ctor = audioContextCtor();
     if (!Ctor) {
       throw new Error('no-audio-context');
     }
@@ -457,16 +455,20 @@ export function createGeminiLiveSession(deps: {
         })();
       };
       ws.onerror = () => {
-        // Stage diagnostics only (no token/key material): which layer
-        // closed the socket is the difference between a device bug and a
-        // server/network rejection when a failure is reported.
-        console.warn('[riff-live] socket error');
+        // Dev-only stage diagnostics (no token/key material): which layer
+        // closed the socket helps tell a device bug from a server/network
+        // rejection while debugging. Production stays silent.
+        if (import.meta.env.DEV) {
+          console.warn('[riff-live] socket error');
+        }
         if (!closed) {
           fail(GEMINI_ERROR_FAILED);
         }
       };
       ws.onclose = (closeEvent: CloseEvent) => {
-        console.warn('[riff-live] socket closed', closeEvent.code);
+        if (import.meta.env.DEV && !(finishing && setupComplete)) {
+          console.warn('[riff-live] socket closed', closeEvent.code);
+        }
         if (closed) return;
         if (finishing && setupComplete) {
           closed = true;

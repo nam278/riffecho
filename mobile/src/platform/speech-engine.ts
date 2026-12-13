@@ -16,10 +16,8 @@
 import { SpeechRecognition } from '@capgo/capacitor-speech-recognition';
 import type { PluginListenerHandle } from '@capacitor/core';
 
-export type SpeechEngineId = 'os' | 'gemini';
-
 export type SpeechAvailability =
-  | { available: true; onDevice: boolean }
+  | { available: true }
   | {
       available: false;
       reason: 'unsupported' | 'permission' | 'model-missing';
@@ -36,12 +34,6 @@ export type SpeechSession = {
   /** Final transcript text (may be empty); never throws. */
   stop: () => Promise<string>;
   cancel: () => Promise<void>;
-};
-
-export type SpeechEngine = {
-  id: SpeechEngineId;
-  availability: () => Promise<SpeechAvailability>;
-  createSession: () => SpeechSession;
 };
 
 const LANGUAGE = 'en-US' as const;
@@ -69,14 +61,14 @@ export async function osSpeechAvailability(): Promise<SpeechAvailability> {
       language: LANGUAGE,
     });
     if (modern.available) {
-      return { available: true, onDevice: true };
+      return { available: true };
     }
     const legacy = await SpeechRecognition.isOnDeviceRecognitionAvailable({
       language: LANGUAGE,
       preferLegacyRecognizer: true,
     });
     if (legacy.available) {
-      return { available: true, onDevice: true };
+      return { available: true };
     }
     return { available: false, reason: 'model-missing' };
   } catch {
@@ -188,38 +180,50 @@ export function createOsSpeechSession(): SpeechSession {
       failedMessage = null;
       const gen = ++generation;
       await detach();
-      handles = [
-        await SpeechRecognition.addListener('partialResults', (event) => {
-          const text = composePartial(event);
-          if (text) {
-            lastText = text;
-            onPartial?.(text);
-          }
-        }),
-        await SpeechRecognition.addListener('error', (event) => {
-          failedMessage = errorMessage(event.code, event.message);
-          reportError(failedMessage);
-        }),
-        await SpeechRecognition.addListener(
-          'readyForNextSession',
-          () => {
+      // Push each handle as it lands: if a later addListener rejects, the
+      // earlier ones are already in `handles` for detach() — assigning the
+      // whole array at once would orphan them.
+      handles = [];
+      try {
+        handles.push(
+          await SpeechRecognition.addListener('partialResults', (event) => {
+            const text = composePartial(event);
+            if (text) {
+              lastText = text;
+              onPartial?.(text);
+            }
+          }),
+        );
+        handles.push(
+          await SpeechRecognition.addListener('error', (event) => {
+            failedMessage = errorMessage(event.code, event.message);
+            reportError(failedMessage);
+          }),
+        );
+        handles.push(
+          await SpeechRecognition.addListener('readyForNextSession', () => {
             const waiters = readyWaiters;
             readyWaiters = [];
             for (const waiter of waiters) {
               waiter();
             }
-          },
-        ),
-        await SpeechRecognition.addListener('listeningState', (event) => {
-          if (event.reason === 'error' && failedMessage === null) {
-            failedMessage =
-              event.errorCode !== undefined
-                ? errorMessage(event.errorCode, '')
-                : 'Máy nghe gặp lỗi.';
-            reportError(failedMessage);
-          }
-        }),
-      ];
+          }),
+        );
+        handles.push(
+          await SpeechRecognition.addListener('listeningState', (event) => {
+            if (event.reason === 'error' && failedMessage === null) {
+              failedMessage =
+                event.errorCode !== undefined
+                  ? errorMessage(event.errorCode, '')
+                  : 'Máy nghe gặp lỗi.';
+              reportError(failedMessage);
+            }
+          }),
+        );
+      } catch (error) {
+        await detach();
+        throw error;
+      }
       starting = true;
       try {
         await attemptStart(false, gen);
@@ -294,9 +298,3 @@ export function createOsSpeechSession(): SpeechSession {
     },
   };
 }
-
-export const osSpeechEngine: SpeechEngine = {
-  id: 'os',
-  availability: osSpeechAvailability,
-  createSession: createOsSpeechSession,
-};

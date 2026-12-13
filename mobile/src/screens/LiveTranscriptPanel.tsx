@@ -52,6 +52,7 @@ export function LiveTranscriptPanel({
     <div
       aria-label="Máy nghe"
       className="mt-1.5 rounded-lg border-2 border-dashed border-foreground/40 bg-card/70 p-2"
+      role="region"
     >
       <div className="flex flex-wrap items-center gap-2">
         <p className="text-[10px] font-black tracking-[0.08em] uppercase">

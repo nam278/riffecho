@@ -31,6 +31,7 @@ import {
 } from '@riff/lib/dictation';
 import { formatTimeMs } from '@riff/lib/format';
 import type { PracticeMode } from '@riff/lib/modes';
+import type { Take } from '@riff/lib/recorder';
 import type {
   Progress as StoredProgress,
   RiffStorage,
@@ -186,7 +187,9 @@ export function PlayerScreen({
   // flush the dictation save before the OS suspends the WebView. Nothing
   // auto-resumes when the app returns to the foreground.
   const adapterRef = useRef<PlayerAdapter | null>(null);
-  adapterRef.current = adapter;
+  useEffect(() => {
+    adapterRef.current = adapter;
+  });
   const flushDictation = dictation.flush;
   useEffect(
     () =>
@@ -219,7 +222,9 @@ export function PlayerScreen({
 
   const live = useLiveTranscript(storage);
   const liveSupportedRef = useRef(false);
-  liveSupportedRef.current = live.supported;
+  useEffect(() => {
+    liveSupportedRef.current = live.supported;
+  });
   const liveStartedRef = useRef(false);
   const recorder = useRecorder({
     pauseBeforeRecord: async () => {
@@ -240,9 +245,11 @@ export function PlayerScreen({
     },
   });
   const recorderRef = useRef(recorder);
-  recorderRef.current = recorder;
   const liveRef = useRef(live);
-  liveRef.current = live;
+  useEffect(() => {
+    recorderRef.current = recorder;
+    liveRef.current = live;
+  });
 
   // Background mid-take: discard the in-progress recording/transcript; the
   // video pause + loop stop above still apply. Nothing auto-resumes.
@@ -301,7 +308,7 @@ export function PlayerScreen({
   // (extension parity for the "Đã luyện" strip + list chips): append when
   // a take appears. A manual A/B range has no stored segment to mark, so
   // its takes never write progress.
-  const prevTakeRef = useRef<unknown>(null);
+  const prevTakeRef = useRef<Take | null>(null);
   const recorderTake = recorder.take;
   useEffect(() => {
     if (recorderTake !== null && prevTakeRef.current === null) {
@@ -498,7 +505,7 @@ export function PlayerScreen({
         errorKind={recorder.errorKind}
         hasTake={recorder.take !== null}
         live={{
-          engineLabel: live.engine === 'gemini' ? 'Gemini' : 'Trên máy',
+          engine: live.engine,
           error: live.error,
           interim: live.interim,
           ready: live.ready,

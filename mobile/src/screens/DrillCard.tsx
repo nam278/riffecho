@@ -9,7 +9,7 @@
  * context label, no sentence text/nav row, and a header shortcut back to
  * the A/B panel; Kiểm tra stays disabled there (no target text).
  */
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import {
   Check,
   Mic,
@@ -38,9 +38,13 @@ import {
   drillCardStatus,
   drillContextLabel,
   drillRangeSummary,
+  liveTranscriptDisclosure,
 } from '@riff/lib/drill-card';
 import { formatTime } from '@riff/lib/format';
-import type { LiveTranscriptStatus } from '@riff/lib/live-transcribe';
+import type {
+  LiveTranscriptEngine,
+  LiveTranscriptStatus,
+} from '@riff/lib/live-transcribe';
 import type { Segment } from '@riff/lib/messages';
 import type { MicErrorKind, MicPermissionState, RecorderStage } from '@riff/lib/recorder';
 
@@ -48,8 +52,16 @@ import { LiveTranscriptPanel } from '@/screens/LiveTranscriptPanel';
 import type { DrillCheckGate } from '@/state/drill-check';
 import { toRecorderError, type RecorderUiStage } from '@/state/use-recorder';
 
-const DISCLOSURE =
-  'Khi ghi, âm thanh chỉ ở trên máy để hệ thống nhận dạng giọng nói; RiffEcho không lưu âm thanh hay bản chép.';
+// The disclosure must follow the actual engine (lib copy branches on it):
+// on-device keeps audio on the machine, Gemini streams it to Google —
+// showing the on-device sentence while Ưu tiên AI is on would be a
+// privacy lie. Mobile only swaps lib's "Chrome" for "hệ thống".
+function disclosureFor(engine: LiveTranscriptEngine): string {
+  return liveTranscriptDisclosure(engine).replace(
+    'để Chrome nhận dạng',
+    'để hệ thống nhận dạng giọng nói',
+  );
+}
 
 export type DrillCardLiveView = {
   ready: boolean;
@@ -58,7 +70,7 @@ export type DrillCardLiveView = {
   interim: string;
   text: string;
   error: string | null;
-  engineLabel: string;
+  engine: LiveTranscriptEngine;
 };
 
 export type DrillCardProps = {
@@ -141,6 +153,8 @@ export function DrillCard(props: DrillCardProps) {
   } = props;
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [sheetDismissed, setSheetDismissed] = useState(false);
+  const recordButtonRef = useRef<HTMLButtonElement>(null);
+  const laterButtonRef = useRef<HTMLButtonElement>(null);
   const statusId = useId();
   const optionsId = useId();
   const sheetTitleId = useId();
@@ -160,6 +174,21 @@ export function DrillCard(props: DrillCardProps) {
   const micUnexplained = permission === 'prompt' || permission === 'unknown';
   const showSheet =
     micUnexplained && recorderStage === 'idle' && !hasTake && !sheetDismissed;
+
+  // Mic sheet focus management: focus lands on "Để sau" when it opens,
+  // Esc dismisses, and closing returns focus to the Ghi âm button.
+  useEffect(() => {
+    if (!showSheet) return;
+    laterButtonRef.current?.focus();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setSheetDismissed(true);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      recordButtonRef.current?.focus();
+    };
+  }, [showSheet]);
 
   const handleRecordPress = () => {
     // First run: tapping Ghi âm again re-opens the explanation sheet
@@ -351,6 +380,7 @@ export function DrillCard(props: DrillCardProps) {
         <Button
           aria-haspopup={micUnexplained ? 'dialog' : undefined}
           aria-label="Ghi âm bản của bạn"
+          ref={recordButtonRef}
           className="min-h-11 min-w-0 px-3 text-sm"
           disabled={busy}
           onClick={handleRecordPress}
@@ -444,12 +474,13 @@ export function DrillCard(props: DrillCardProps) {
               chữ Máy nghe. Bản ghi chỉ phát lại cho bạn nghe trên máy này.
             </p>
             <p className="mt-1 text-[10px] leading-snug font-bold text-muted-foreground">
-              {DISCLOSURE}
+              {disclosureFor(live.engine)}
             </p>
             <div className="mt-3 grid grid-cols-2 gap-1.5">
               <Button
                 className="min-h-11 px-3 text-sm"
                 onClick={() => setSheetDismissed(true)}
+                ref={laterButtonRef}
                 type="button"
                 variant="outline"
               >
@@ -471,7 +502,7 @@ export function DrillCard(props: DrillCardProps) {
 
       {showLive ? (
         <LiveTranscriptPanel
-          engineLabel={live.engineLabel}
+          engineLabel={live.engine === 'gemini' ? 'Gemini' : 'Trên máy'}
           error={live.error}
           interim={live.interim}
           status={live.status}
@@ -540,7 +571,7 @@ export function DrillCard(props: DrillCardProps) {
             </ToggleGroup>
           </div>
           <p className="text-[10px] leading-snug font-bold text-muted-foreground">
-            Bản ghi đã lưu chỉ nằm trên máy và mất khi đóng panel.
+            Bản ghi chỉ nằm trên máy và mất khi đổi câu, đổi chế độ hoặc rời video này.
           </p>
         </div>
       ) : null}

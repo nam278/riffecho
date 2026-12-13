@@ -101,11 +101,7 @@ describe('extension theme parity (mobile styles.css mirrors app/sidepanel/style.
       expect(source, file).not.toMatch(palette);
       expect(source, file).not.toMatch(/\[#[0-9a-fA-F]{3,8}\]/);
       expect(source, file).not.toMatch(/\bbg-white\b/);
-      // The watch overlay sits on video (Player) — the one place raw
-      // white-on-black is intentional; everywhere else tokens rule.
-      if (!file.endsWith('Player.tsx')) {
-        expect(source, file).not.toMatch(/\btext-white\b/);
-      }
+      expect(source, file).not.toMatch(/\btext-white\b/);
     }
   });
 });

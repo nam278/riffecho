@@ -2,8 +2,8 @@
  * Manual A/B range math — mobile port of the extension's
  * `app/sidepanel/rules/manual-range.ts` (boundaries keep mobile imports to
  * `@riff/lib/*`, so the pure rules live here; semantics copied field for
- * field). Session-only on mobile (#175): the draft lives in panel memory
- * and resets on video change; it is never persisted as a transcript.
+ * field). Session-only on mobile (#175): the draft lives in app-session
+ * state and resets on video change; it is never persisted as a transcript.
  */
 import type { Segment } from '@riff/lib/messages';
 
