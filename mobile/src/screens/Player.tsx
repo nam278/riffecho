@@ -122,13 +122,10 @@ export function PlayerScreen({
   onModeChange,
 }: PlayerProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
-  // Focus replaces the old collapse toggle (layout review): in the
-  // practice modes focus shrinks the video to the mini thumb AND hides
-  // the mode tabs (AppShell hides the bottom nav); in Xem focus only
-  // hides the chrome and the video stays expanded. AppShell seeds the
-  // default per entry mode (on in practice, off in Xem), so practice
-  // screens never flash the expanded video + tabs.
-  const videoCollapsed = focus && mode !== 'watch';
+  // Focus hides the chrome only (mode tabs here, bottom nav in
+  // AppShell); the video is never shrunk to a thumb (owner 2026-12-13).
+  // AppShell seeds the default per entry mode (on in practice, off in
+  // Xem), so practice screens never flash the tabs.
   const [retryNonce, setRetryNonce] = useState(0);
   const [pausedUntilMs, setPausedUntilMs] = useState(0);
   const [scrollNonce, setScrollNonce] = useState(0);
@@ -884,7 +881,7 @@ export function PlayerScreen({
       <div
         className="relative mx-auto aspect-video shrink-0 overflow-hidden bg-black [&>iframe]:block [&>iframe]:h-full [&>iframe]:w-full"
         style={{
-          width: videoWidthCss(videoCollapsed),
+          width: videoWidthCss(),
           // Explicit width + centered self/side margins: the thumb stays
           // centered in both states instead of hugging the left edge.
           alignSelf: 'center',

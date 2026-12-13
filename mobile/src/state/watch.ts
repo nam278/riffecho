@@ -109,13 +109,13 @@ export function watchMainView(input: {
 }
 
 /**
- * Video width by collapse state: expanded caps the height at 24dvh (sticky
- * but transcript-friendly), collapsed shrinks to a small 16:9 thumb. The
- * wrapper keeps `aspect-video`, so width alone drives the height — both
- * dimensions shrink/grow together on toggle.
+ * Video width: capped so the height stays at 24dvh (sticky but
+ * transcript-friendly). The wrapper keeps `aspect-video`, so width alone
+ * drives the height. There is no collapsed thumb state — focus mode
+ * hides chrome only and keeps the video expanded (owner 2026-12-13).
  */
-export function videoWidthCss(collapsed: boolean): string {
-  return collapsed ? '192px' : 'min(100%, calc(24dvh * 16 / 9))';
+export function videoWidthCss(): string {
+  return 'min(100%, calc(24dvh * 16 / 9))';
 }
 
 /**

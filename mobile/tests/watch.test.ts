@@ -111,12 +111,8 @@ describe('isAdJump', () => {
 });
 
 describe('videoWidthCss', () => {
-  it('caps the expanded video at 24dvh tall', () => {
-    expect(videoWidthCss(false)).toBe('min(100%, calc(24dvh * 16 / 9))');
-  });
-
-  it('shrinks the collapsed video to a small thumb', () => {
-    expect(videoWidthCss(true)).toBe('192px');
+  it('caps the video at 24dvh tall (no collapsed thumb state)', () => {
+    expect(videoWidthCss()).toBe('min(100%, calc(24dvh * 16 / 9))');
   });
 });
 
