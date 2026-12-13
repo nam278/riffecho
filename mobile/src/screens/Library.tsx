@@ -394,7 +394,7 @@ export function LibraryScreen({
                 ) : null}
               </div>
             </div>
-            <div className="flex shrink-0 flex-col gap-2 border-t-2 border-foreground/15 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+            <div className="flex shrink-0 flex-col gap-2 border-t-2 border-foreground/15 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom),var(--safe-area-inset-bottom,0px))]">
               {shareStatus !== null ? (
                 <p
                   className={`text-center text-xs leading-snug font-black ${

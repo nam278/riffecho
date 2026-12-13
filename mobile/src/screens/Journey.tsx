@@ -688,7 +688,7 @@ export function JourneyScreen({
             tabIndex={-1}
             type="button"
           />
-          <div className="relative w-full max-w-[560px] rounded-t-2xl border-2 border-b-0 border-foreground bg-card p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+          <div className="relative w-full max-w-[560px] rounded-t-2xl border-2 border-b-0 border-foreground bg-card p-4 pb-[max(1rem,env(safe-area-inset-bottom),var(--safe-area-inset-bottom,0px))]">
             <div
               aria-hidden="true"
               className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-foreground/30"
@@ -800,7 +800,7 @@ export function JourneyScreen({
             tabIndex={-1}
             type="button"
           />
-          <div className="relative w-full max-w-[560px] rounded-t-2xl border-2 border-b-0 border-foreground bg-card p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+          <div className="relative w-full max-w-[560px] rounded-t-2xl border-2 border-b-0 border-foreground bg-card p-4 pb-[max(1rem,env(safe-area-inset-bottom),var(--safe-area-inset-bottom,0px))]">
             <div
               aria-hidden="true"
               className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-foreground/30"
