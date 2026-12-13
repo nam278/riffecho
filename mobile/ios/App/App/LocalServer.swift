@@ -17,7 +17,9 @@ final class LocalServer {
 
     private var listener: NWListener?
     private let queue = DispatchQueue(label: "riffecho.localserver")
-    private let readySemaphore = DispatchSemaphore(value: 0)
+    private let readyCondition = NSCondition()
+    private var isReady = false
+    private var startupFailed = false
     private var failureRetries = 0
 
     private lazy var publicDir: URL = {
@@ -28,12 +30,21 @@ final class LocalServer {
     }()
 
     func start() {
-        guard listener == nil else { return }
+        guard listener == nil, !isReady else { return }
+        readyCondition.lock()
+        isReady = false
+        startupFailed = false
+        readyCondition.unlock()
         startListener()
         // The WebView loads `server.url` as soon as the scene appears, so
         // wait (bounded) until the socket is bound; a slow start must not
         // blank the first load.
-        _ = readySemaphore.wait(timeout: .now() + 2)
+        readyCondition.lock()
+        let deadline = Date().addingTimeInterval(2)
+        while !isReady && !startupFailed && Date() < deadline {
+            _ = readyCondition.wait(until: deadline)
+        }
+        readyCondition.unlock()
     }
 
     private func startListener() {
@@ -60,7 +71,10 @@ final class LocalServer {
             switch state {
             case .ready:
                 self.failureRetries = 0
-                self.readySemaphore.signal()
+                self.readyCondition.lock()
+                self.isReady = true
+                self.readyCondition.broadcast()
+                self.readyCondition.unlock()
                 NSLog("[LocalServer] serving %@ on %@", Self.origin, self.publicDir.path)
             case .failed(let error):
                 NSLog("[LocalServer] listener failed: %@", String(describing: error))
@@ -76,7 +90,10 @@ final class LocalServer {
     private func scheduleRetry() {
         guard failureRetries < 3 else {
             NSLog("[LocalServer] giving up after %d retries", failureRetries)
-            readySemaphore.signal()
+            readyCondition.lock()
+            startupFailed = true
+            readyCondition.broadcast()
+            readyCondition.unlock()
             return
         }
         failureRetries += 1
