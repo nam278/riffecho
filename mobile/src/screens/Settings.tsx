@@ -51,7 +51,7 @@ import type {
   ThemeStyle,
 } from '@riff/lib/storage';
 
-import { PreferenceToggle } from '@riff/components/PreferenceToggle';
+import { PreferenceToggle } from '@/screens/PreferenceToggle';
 import { Badge } from '@riff/components/ui/badge';
 import { Button } from '@riff/components/ui/button';
 import { Input } from '@riff/components/ui/input';
@@ -90,6 +90,7 @@ import {
   dictationGameLibraryHasContent,
   dictationGameLibrarySummary,
 } from '@/state/library-view';
+import { BtwPromptField } from '@/screens/BtwPromptField';
 import { ResetJourney } from '@/screens/ResetJourney';
 import {
   geminiKeyStatusView,
@@ -929,8 +930,9 @@ function TranslationSection({
  * the old manual key first), masked API key with show/hide + save +
  * delete, model catalog (static for Gemini) or free-text Model ID, the
  * effort toggle group when the model advertises efforts, and the
- * two-step AI translation cache clear, and the lookup TTS section
- * (#183). No usage card on mobile. Mobile deltas: all controls ≥44pt
+ * two-step AI translation cache clear, the lookup TTS section
+ * (#183), and the `/btw` toggle + custom system prompt (#184). No
+ * usage card on mobile. Mobile deltas: all controls ≥44pt
  * and inputs at `text-base` (16px) so iOS does not auto-zoom the page
  * on focus (the Home link input precedent).
  * The key is written only through the shared storage (Keychain/Keystore
@@ -1184,6 +1186,20 @@ function AiSection({
 
   return (
     <div className="flex flex-col gap-2.5">
+      {/* `/btw` (#184) first, like the extension AI tab: toggle +
+          custom system prompt above the provider config. */}
+      <PreferenceToggle
+        checked={settings.aiBtwEnabled}
+        hint="Mở bằng nút Hỏi AI ở Home/Player hoặc gõ /btw trong sheet Tra từ. Ở Player chat nối tiếp theo video với ngữ cảnh bạn chọn; ở Home hỏi nhanh không kèm video. Chat chỉ trong phiên app, không lưu lịch sử."
+        label="Bật /btw hỏi AI"
+        onChange={(checked) => onPatch({ aiBtwEnabled: checked })}
+      />
+      <BtwPromptField
+        onChange={(value) => onPatch({ aiBtwSystemPrompt: value })}
+        onReset={() => onPatch({ aiBtwSystemPrompt: '' })}
+        value={settings.aiBtwSystemPrompt}
+      />
+      <Separator />
       <Field label="Provider">
         <Select
           items={AI_PROVIDERS.map((entry) => ({

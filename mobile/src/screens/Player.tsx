@@ -11,7 +11,10 @@
  * so Kiểm tra stays disabled and never commits a game check. A
  * transcript selection (or the header Tra từ button) opens the lookup
  * sheet (#183); the concealed Nghe chép queue never renders text, so
- * a selection there cannot leak an answer.
+ * a selection there cannot leak an answer. `/btw` chat (#184) opens
+ * from the header Hỏi AI button (hidden in Nghe chép, like the
+ * extension) or `/btw …` typed in the lookup sheet; context locks
+ * after the first answer and nothing persists.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
@@ -23,6 +26,8 @@ import {
   Languages,
   RefreshCw,
   Search,
+  Sparkles,
+  X,
 } from 'lucide-react';
 
 import { ModeToggle } from '@riff/components/ModeToggle';
@@ -52,6 +57,7 @@ import { DictationCard } from '@/screens/DictationCard';
 import { DictationSummary } from '@/screens/DictationSummary';
 import { DrillCard } from '@/screens/DrillCard';
 import { GameHud } from '@/screens/GameHud';
+import { BtwSheet } from '@/screens/BtwSheet';
 import { LookupSheet } from '@/screens/LookupSheet';
 import { ManualAbPanel } from '@/screens/ManualAbPanel';
 import { SentenceList } from '@/screens/SentenceList';
@@ -77,6 +83,11 @@ import {
   createMobileLookup,
   type LookupSettingsSnapshot,
 } from '@/state/lookup';
+import {
+  probeAiConfigured,
+  type AiProbeResolution,
+} from '@/state/ai-config';
+import { useBtwChat } from '@/state/use-btw-chat';
 import { viStatusCopy } from '@/state/translation-view';
 import { useViTranslation } from '@/state/use-vi-translation';
 import { useWatchPlayer } from '@/state/use-watch';
@@ -389,6 +400,71 @@ export function PlayerScreen({
   const effectiveSegment = manualTraining ? manualAb.segment : luyen.segment;
   const effectiveIndex = manualTraining ? 0 : luyen.currentIndex;
   const effectiveTotal = manualTraining ? 1 : segments.length;
+
+  // `/btw` chat (#184): the hook lives in the Player so closing the
+  // sheet never aborts an answer; leaving the Player aborts it. The
+  // entry hides in Nghe chép (extension parity — an answer there
+  // could leak the hidden sentence) and locks with a hint unless
+  // `aiBtwEnabled` is on and the provider is configured (#182 probe:
+  // key presence only, no catalog fetch).
+  const [btwProbe, setBtwProbe] = useState<AiProbeResolution | null>(null);
+  useEffect(() => {
+    if (readyPlayer === null) {
+      setBtwProbe(null);
+      return;
+    }
+    let cancelled = false;
+    void probeAiConfigured({
+      storage,
+      settings: {
+        aiProvider: lookupSettings.aiProvider,
+        aiModel: lookupSettings.aiModel,
+        aiEffort: lookupSettings.aiEffort,
+        aiManualBaseUrl: lookupSettings.aiManualBaseUrl,
+      },
+    }).then((resolution) => {
+      if (!cancelled) setBtwProbe(resolution);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [lookupSettings, readyPlayer, storage]);
+  const btwConfigured = btwProbe?.configured ?? false;
+  const btwProviderLabel = btwProbe?.providerLabel ?? 'AI';
+  const btwAvailable =
+    readyPlayer !== null &&
+    !dictationMode &&
+    readyPlayer.aiBtwEnabled &&
+    btwConfigured;
+  const [btwSheetOpen, setBtwSheetOpen] = useState(false);
+  const [btwHintOpen, setBtwHintOpen] = useState(false);
+  const btwTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const btwActiveSegment = watching
+    ? activeWatchSegment
+    : luyenMode
+      ? effectiveSegment
+      : dictationMode
+        ? dictation.segment
+        : null;
+  const btw = useBtwChat({
+    videoId,
+    storage,
+    aiSettings: {
+      aiProvider: lookupSettings.aiProvider,
+      aiModel: lookupSettings.aiModel,
+      aiEffort: lookupSettings.aiEffort,
+      aiManualBaseUrl: lookupSettings.aiManualBaseUrl,
+    },
+    title: readyPlayer?.video.title ?? null,
+    channel: readyPlayer?.video.channel ?? null,
+    activeSegment: btwActiveSegment,
+    segments: segments.length > 0 ? [...segments] : null,
+    systemPrompt: readyPlayer?.aiBtwSystemPrompt ?? '',
+  });
+  const btwLockedHint =
+    readyPlayer !== null && !readyPlayer.aiBtwEnabled
+      ? 'Chưa bật /btw. Vào Cài đặt → AI và bật “Bật /btw hỏi AI”, rồi cấu hình key/model.'
+      : `Chưa cấu hình ${btwProviderLabel}. Thêm API key (hoặc Base URL + Model ID) trong Cài đặt → AI.`;
 
   const live = useLiveTranscript(storage);
   const liveSupportedRef = useRef(false);
@@ -736,6 +812,33 @@ export function PlayerScreen({
             <Search aria-hidden="true" className="size-5" />
           </Button>
         ) : null}
+        {readyPlayer !== null && !dictationMode ? (
+          <Button
+            aria-label={
+              btwAvailable
+                ? 'Hỏi AI về video (/btw)'
+                : 'Hỏi AI về video (/btw) chưa sẵn sàng'
+            }
+            aria-disabled={!btwAvailable}
+            className="size-11 shrink-0"
+            onClick={(event) => {
+              if (!btwAvailable) {
+                setBtwHintOpen(true);
+                return;
+              }
+              btwTriggerRef.current = event.currentTarget;
+              setBtwHintOpen(false);
+              btw.openWith('');
+              setBtwSheetOpen(true);
+            }}
+            ref={btwTriggerRef}
+            size="icon"
+            type="button"
+            variant="outline"
+          >
+            <Sparkles aria-hidden="true" className="size-5" />
+          </Button>
+        ) : null}
         <Button
           aria-label={focus ? 'Thoát tập trung' : 'Chế độ tập trung'}
           aria-pressed={focus}
@@ -748,6 +851,27 @@ export function PlayerScreen({
           <Focus aria-hidden="true" className="size-5" />
         </Button>
       </header>
+
+      {btwHintOpen && readyPlayer !== null && !dictationMode ? (
+        <div
+          className="mx-3 mb-2 flex shrink-0 items-center gap-2 rounded-lg border-2 border-foreground/30 bg-muted/60 px-2.5 py-1.5"
+          role="status"
+        >
+          <p className="min-w-0 flex-1 text-xs leading-snug font-bold text-muted-foreground">
+            {btwLockedHint}
+          </p>
+          <Button
+            aria-label="Đóng gợi ý /btw"
+            className="size-11 shrink-0"
+            onClick={() => setBtwHintOpen(false)}
+            size="icon"
+            type="button"
+            variant="ghost"
+          >
+            <X aria-hidden="true" className="size-4" />
+          </Button>
+        </div>
+      ) : null}
 
       {/* Wrapper owns the 16:9 box: the YouTube API replaces the host div
           with its iframe at mount, so aspect/size must live here (React
@@ -1113,6 +1237,15 @@ export function PlayerScreen({
         <LookupSheet
           initialText={lookupInitialText}
           lookup={lookupFn}
+          onBtwCommand={
+            btwAvailable
+              ? (question) => {
+                  setLookupOpen(false);
+                  btw.openWith(question);
+                  setBtwSheetOpen(true);
+                }
+              : null
+          }
           onClose={() => {
             // Clearing the selection + dedup ref lets the same word
             // reopen the sheet on a later long-press (#183 review).
@@ -1129,6 +1262,22 @@ export function PlayerScreen({
             aiTtsVoice: readyPlayer.aiTtsVoice,
             aiTtsModel: readyPlayer.aiTtsModel,
           }}
+        />
+      ) : null}
+
+      {btwSheetOpen && readyPlayer !== null ? (
+        <BtwSheet
+          canRiff={btw.canRiff}
+          canVideo={btw.canVideo}
+          conversation={btw.conversation}
+          onClose={() => setBtwSheetOpen(false)}
+          onContextChange={btw.setContext}
+          onDraftChange={btw.setDraft}
+          onNewChat={btw.newChat}
+          onSend={btw.send}
+          onStop={btw.stop}
+          providerLabel={btwProviderLabel}
+          triggerRef={btwTriggerRef}
         />
       ) : null}
     </main>

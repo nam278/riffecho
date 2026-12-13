@@ -58,6 +58,7 @@ async function renderSheet(result: LookupResult): Promise<HTMLElement> {
         onClose: () => undefined,
         triggerRef: { current: null },
         lookup: vi.fn(async () => result),
+        onBtwCommand: null,
         ttsSettings: {
           aiProvider: 'gemini',
           aiManualBaseUrl: '',

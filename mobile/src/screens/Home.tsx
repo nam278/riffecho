@@ -1,18 +1,21 @@
 /**
  * Home (mobile spec §6.2): paste a YouTube link, continue learning, recents.
- * No feed, no suggestions, no account. Loads via the library controller;
- * Player (Xem) itself lands in the next ticket.
+ * No feed, no suggestions, no account. Loads via the library controller.
+ * Also hosts the no-video lookup + quick `/btw` entry (#184 follow-up,
+ * owner request): type a word/sentence (or `/btw …`) without opening a
+ * video — lookup sheet and popup-style chat, nothing persisted.
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { Trash2 } from 'lucide-react';
+import { Search, Sparkles, Trash2 } from 'lucide-react';
 
 import { Button } from '@riff/components/ui/button';
 import { Card } from '@riff/components/ui/card';
 import { Input } from '@riff/components/ui/input';
+import { createAiSessionId } from '@riff/lib/ai';
 import type { PracticeMode } from '@riff/lib/modes';
 import type { TranscriptFailureReason } from '@riff/lib/messages';
-import type { RiffStorage } from '@riff/lib/storage';
+import type { RiffStorage, Settings } from '@riff/lib/storage';
 
 import {
   listRecents,
@@ -22,7 +25,19 @@ import {
   resolveResume,
   type RecentItem,
 } from '@/state/library';
+import { BtwSheet } from '@/screens/BtwSheet';
+import { LookupSheet } from '@/screens/LookupSheet';
+import {
+  probeAiConfigured,
+  type AiProbeResolution,
+} from '@/state/ai-config';
+import { POPUP_BTW_SYSTEM_PROMPT } from '@/state/btw';
+import {
+  createMobileLookup,
+  type LookupSettingsSnapshot,
+} from '@/state/lookup';
 import { modeLabel } from '@/state/routes';
+import { useBtwChat } from '@/state/use-btw-chat';
 
 const FAILURE_COPY: Partial<
   Record<TranscriptFailureReason | 'invalid-url', string>
@@ -50,24 +65,110 @@ export function HomeScreen({ storage, onOpenPlayer }: HomeProps) {
   const [recents, setRecents] = useState<RecentItem[]>([]);
   const [resumeMode, setResumeMode] = useState<PracticeMode | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  // Settings snapshot for the Home lookup/quick-chat entry (#184
+  // follow-up): loaded with the recents; the row hides until known.
+  const [settings, setSettings] = useState<Settings | null>(null);
+  const [lookupDraft, setLookupDraft] = useState('');
+  const [lookupOpen, setLookupOpen] = useState(false);
+  const [lookupInitialText, setLookupInitialText] = useState('');
+  const lookupTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const [btwSheetOpen, setBtwSheetOpen] = useState(false);
+  const [btwHintOpen, setBtwHintOpen] = useState(false);
+  const btwTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const [btwProbe, setBtwProbe] = useState<AiProbeResolution | null>(null);
+  const lookupSessionId = useMemo(() => createAiSessionId(), []);
 
   const reload = useCallback(async () => {
     try {
-      const [items, resume] = await Promise.all([
+      const [items, resume, index] = await Promise.all([
         listRecents(storage),
         resolveResume(storage).catch(() => null),
+        storage.getIndex().catch(() => null),
       ]);
       setRecents(items);
       setResumeMode(resume?.mode ?? null);
+      setSettings(index?.settings ?? null);
     } catch {
       setRecents([]);
       setResumeMode(null);
+      setSettings(null);
     }
   }, [storage]);
 
   useEffect(() => {
     void reload();
   }, [reload]);
+
+  // Key-presence probe for the quick-chat entry (no catalog fetch),
+  // mirroring the Player gate in #184.
+  useEffect(() => {
+    if (settings === null) {
+      setBtwProbe(null);
+      return;
+    }
+    let cancelled = false;
+    void probeAiConfigured({
+      storage,
+      settings: {
+        aiProvider: settings.aiProvider,
+        aiModel: settings.aiModel,
+        aiEffort: settings.aiEffort,
+        aiManualBaseUrl: settings.aiManualBaseUrl,
+      },
+    }).then((resolution) => {
+      if (!cancelled) setBtwProbe(resolution);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [settings, storage]);
+
+  const lookupSettings: LookupSettingsSnapshot | null =
+    settings !== null
+      ? {
+          translationEnabled: settings.translationEnabled,
+          translationSource: settings.translationSource,
+          preferAiOverOnDevice: settings.preferAiOverOnDevice,
+          aiProvider: settings.aiProvider,
+          aiModel: settings.aiModel,
+          aiEffort: settings.aiEffort,
+          aiManualBaseUrl: settings.aiManualBaseUrl,
+        }
+      : null;
+  const lookupFn = useCallback(
+    (text: string) =>
+      lookupSettings !== null
+        ? createMobileLookup({
+            storage,
+            settings: lookupSettings,
+            sessionId: lookupSessionId,
+          })(text)
+        : Promise.reject(new Error('settings not loaded')),
+    [lookupSessionId, lookupSettings, storage],
+  );
+  const btwConfigured = btwProbe?.configured ?? false;
+  const btwProviderLabel = btwProbe?.providerLabel ?? 'AI';
+  const btwAvailable =
+    settings !== null && settings.aiBtwEnabled && btwConfigured;
+  const btwHome = useBtwChat({
+    videoId: '',
+    storage,
+    aiSettings: {
+      aiProvider: settings?.aiProvider ?? 'gemini',
+      aiModel: settings?.aiModel ?? '',
+      aiEffort: settings?.aiEffort ?? '',
+      aiManualBaseUrl: settings?.aiManualBaseUrl ?? '',
+    },
+    title: null,
+    channel: null,
+    activeSegment: null,
+    segments: null,
+    systemPrompt: POPUP_BTW_SYSTEM_PROMPT,
+  });
+  const btwLockedHint =
+    settings !== null && !settings.aiBtwEnabled
+      ? 'Chưa bật /btw. Vào Cài đặt → AI và bật “Bật /btw hỏi AI”, rồi cấu hình key/model.'
+      : `Chưa cấu hình ${btwProviderLabel}. Thêm API key (hoặc Base URL + Model ID) trong Cài đặt → AI.`;
 
   const submit = async () => {
     setBusy(true);
@@ -146,6 +247,70 @@ export function HomeScreen({ storage, onOpenPlayer }: HomeProps) {
         </p>
       ) : null}
 
+      {settings !== null && settings.lookupEnabled ? (
+        <form
+          className="flex gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            setLookupInitialText(lookupDraft);
+            setLookupOpen(true);
+          }}
+        >
+          <Input
+            aria-label="Từ hoặc câu cần tra"
+            autoComplete="off"
+            className="min-h-11 min-w-0 flex-1 rounded-xl border-2 border-foreground bg-card px-3 text-base text-card-foreground"
+            onChange={(event) => setLookupDraft(event.target.value)}
+            placeholder="Tra từ/câu tiếng Anh hoặc /btw…"
+            spellCheck={false}
+            value={lookupDraft}
+          />
+          <Button
+            aria-label="Tra từ/câu"
+            className="min-h-11 shrink-0 rounded-xl px-3"
+            ref={lookupTriggerRef}
+            type="submit"
+          >
+            <Search aria-hidden="true" className="size-4" />
+            Tra
+          </Button>
+          <Button
+            aria-label={
+              btwAvailable
+                ? 'Hỏi AI nhanh (/btw)'
+                : 'Hỏi AI nhanh (/btw) chưa sẵn sàng'
+            }
+            aria-disabled={!btwAvailable}
+            className="size-11 shrink-0 rounded-xl"
+            onClick={(event) => {
+              if (!btwAvailable) {
+                setBtwHintOpen(true);
+                return;
+              }
+              btwTriggerRef.current = event.currentTarget;
+              setBtwHintOpen(false);
+              btwHome.openWith('');
+              setBtwSheetOpen(true);
+            }}
+            ref={btwTriggerRef}
+            size="icon"
+            type="button"
+            variant="outline"
+          >
+            <Sparkles aria-hidden="true" className="size-5" />
+          </Button>
+        </form>
+      ) : null}
+
+      {btwHintOpen && settings !== null ? (
+        <p
+          className="-mt-2 text-xs leading-snug font-bold text-muted-foreground"
+          role="status"
+        >
+          {btwLockedHint}
+        </p>
+      ) : null}
+
       {first === undefined ? (
         <section className="rounded-2xl border-2 border-dashed border-border bg-card/60 px-4 py-6 text-center">
           <p className="font-bold">Chưa có video nào</p>
@@ -194,6 +359,55 @@ export function HomeScreen({ storage, onOpenPlayer }: HomeProps) {
           ) : null}
         </>
       )}
+
+      {lookupOpen && settings !== null ? (
+        <LookupSheet
+          initialText={lookupInitialText}
+          lookup={lookupFn}
+          onBtwCommand={
+            btwAvailable
+              ? (question) => {
+                  setLookupOpen(false);
+                  btwHome.openWith(question);
+                  setBtwSheetOpen(true);
+                }
+              : null
+          }
+          onClose={() => setLookupOpen(false)}
+          storage={storage}
+          triggerRef={lookupTriggerRef}
+          ttsSettings={{
+            aiProvider: settings.aiProvider,
+            aiManualBaseUrl: settings.aiManualBaseUrl,
+            aiTtsEnabled: settings.aiTtsEnabled,
+            aiTtsVoice: settings.aiTtsVoice,
+            aiTtsModel: settings.aiTtsModel,
+          }}
+        />
+      ) : null}
+
+      {btwSheetOpen && settings !== null ? (
+        <BtwSheet
+          canRiff={false}
+          canVideo={false}
+          conversation={btwHome.conversation}
+          description="Hỏi nhanh, không kèm video. Chat chỉ nằm trong phiên app."
+          emptyHint="Hỏi bất cứ điều gì về tiếng Anh hoặc câu hỏi nhanh. Chat chỉ nằm trong phiên app."
+          footerNote={`Chỉ gửi câu hỏi + lịch sử tới ${btwProviderLabel}. Chat chỉ trong phiên app, không lưu lịch sử.`}
+          onClose={() => setBtwSheetOpen(false)}
+          onContextChange={() => {
+            // Quick Home chat never attaches video context.
+          }}
+          onDraftChange={btwHome.setDraft}
+          onNewChat={btwHome.newChat}
+          onSend={btwHome.send}
+          onStop={btwHome.stop}
+          placeholder="Hỏi nhanh…"
+          providerLabel={btwProviderLabel}
+          showContext={false}
+          triggerRef={btwTriggerRef}
+        />
+      ) : null}
     </main>
   );
 }

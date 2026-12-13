@@ -873,6 +873,7 @@ Nguồn hiệu lực trên mobile:
 **`/btw`:**
 
 - Chỉ khi `aiBtwEnabled` + provider configured.
+- **#184 (đã nối):** điểm vào là nút Hỏi AI ở header Player (ẩn ở Nghe chép như extension để đáp án không rò qua chat; bấm khi bị khoá hiện hint, không gửi request nào) và gõ `/btw …` trong sheet Tra từ. Context picker Câu này (đóng băng câu ở lúc mở sheet) / Cả video (truncate 12.000 ký tự như extension), khoá sau lượt trả lời đầu; New chat mở khoá và dùng system prompt mới. Custom system prompt + cờ bật/tắt ở tab AI như extension. Hook nằm ở Player: đóng sheet cho lượt đang chạy tiếp, Stop/đổi video (unmount Player) abort; history tối đa 24 tin trong memory, không persist, không storage key nào chứa chat. Parser/prompt/context port nguyên văn từ `features/ai/btw.ts` sang `mobile/src/state/btw.ts`. **Bổ sung theo yêu cầu chủ app (2026-12-13):** Home có ô tra từ/câu (mở sheet Tra từ như Player, khi `lookupEnabled`) và nút Hỏi AI hỏi-nhanh không ngữ cảnh kiểu popup extension (`POPUP_BTW_SYSTEM_PROMPT`, không picker ngữ cảnh, gõ `/btw …` trong sheet Tra từ ở Home cũng mở chat này seeded câu hỏi); nút bật/tắt “Bật/Tắt” trong Settings dùng wrapper mobile cao 44pt (component dùng chung giữ nguyên kích thước extension).
 - Context: Câu này (freeze khi mở) / Cả video (truncate).
 - History tối đa 12 lượt trong memory; không persist.
 - Stop/New chat/video change → abort.

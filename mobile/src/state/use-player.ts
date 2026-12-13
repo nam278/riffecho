@@ -37,6 +37,9 @@ export type PlayerState =
       aiTtsEnabled: boolean;
       aiTtsVoice: string;
       aiTtsModel: string;
+      /** `/btw` settings snapshot (#184). */
+      aiBtwEnabled: boolean;
+      aiBtwSystemPrompt: string;
       adapter: PlayerAdapter;
     }
   | { status: 'not-found' }
@@ -103,6 +106,8 @@ export function usePlayerMount(
           aiTtsEnabled: opened.aiTtsEnabled,
           aiTtsVoice: opened.aiTtsVoice,
           aiTtsModel: opened.aiTtsModel,
+          aiBtwEnabled: opened.aiBtwEnabled,
+          aiBtwSystemPrompt: opened.aiBtwSystemPrompt,
           adapter,
         });
       } catch (err) {

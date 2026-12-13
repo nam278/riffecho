@@ -31,6 +31,7 @@ import {
   stopOnDeviceSpeech,
 } from '@/platform/speech-synthesis';
 import { playBase64Audio, unlockAudioContext } from '@/platform/tts-playback';
+import { parseBtwCommand } from '@/state/btw';
 import {
   lookupErrorCopy,
   lookupErrorRetryable,
@@ -58,6 +59,12 @@ type LookupSheetProps = {
   /** Bound to the Player's settings snapshot (dict + AI gloss). */
   lookup: (text: string) => Promise<LookupResult>;
   ttsSettings: LookupTtsSettingsSnapshot;
+  /**
+   * `/btw <question>` typed here opens the chat instead of looking up
+   * (#184); null while `/btw` is locked, so the sheet shows a hint
+   * and sends nothing.
+   */
+  onBtwCommand: ((question: string) => void) | null;
 };
 
 export function LookupSheet({
@@ -67,6 +74,7 @@ export function LookupSheet({
   triggerRef,
   lookup,
   ttsSettings,
+  onBtwCommand,
 }: LookupSheetProps) {
   const closeRef = useRef<HTMLButtonElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -75,6 +83,7 @@ export function LookupSheet({
   const [speakLoading, setSpeakLoading] = useState(false);
   const [speakHint, setSpeakHint] = useState<string | null>(null);
   const [speakFailed, setSpeakFailed] = useState(false);
+  const [btwHint, setBtwHint] = useState(false);
   const generationRef = useRef(0);
   const speakGenerationRef = useRef(0);
   const geminiSourceRef = useRef<unknown>(null);
@@ -155,6 +164,17 @@ export function LookupSheet({
   }, []);
 
   const submit = () => {
+    // `/btw …` in the lookup box opens the chat instead (#184), like
+    // the extension panel input; while `/btw` is locked it only hints.
+    const btw = parseBtwCommand(draft);
+    if (btw !== null) {
+      if (onBtwCommand !== null) {
+        onBtwCommand(btw.question);
+      } else {
+        setBtwHint(true);
+      }
+      return;
+    }
     const text = normalizeLookupText(draft);
     if (state.status === 'ready' && text === state.result.text) return;
     if (state.status === 'loading' && text === state.text) return;
@@ -241,7 +261,10 @@ export function LookupSheet({
             aria-label="Từ hoặc cụm cần tra"
             autoComplete="off"
             className="min-h-11 min-w-0 flex-1 border-2 border-foreground text-base font-bold"
-            onChange={(event) => setDraft(event.target.value)}
+            onChange={(event) => {
+              setDraft(event.target.value);
+              setBtwHint(false);
+            }}
             onFocus={(event) =>
               event.currentTarget.scrollIntoView({ block: 'nearest' })
             }
@@ -254,6 +277,16 @@ export function LookupSheet({
             Tra
           </Button>
         </form>
+
+        {btwHint ? (
+          <p
+            className="mt-2 text-xs leading-snug font-bold text-muted-foreground"
+            role="status"
+          >
+            Chưa mở được /btw ở đây — kiểm tra Cài đặt → AI (bật “Bật /btw
+            hỏi AI”, key và model).
+          </p>
+        ) : null}
 
         <div className="mt-3">
           {state.status === 'idle' ? (

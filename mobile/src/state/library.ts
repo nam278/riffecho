@@ -168,6 +168,9 @@ export type PlayerOpen = {
   aiTtsEnabled: boolean;
   aiTtsVoice: string;
   aiTtsModel: string;
+  /** `/btw` settings snapshot (#184). */
+  aiBtwEnabled: boolean;
+  aiBtwSystemPrompt: string;
 };
 
 /**
@@ -210,6 +213,8 @@ export async function loadPlayerOpen(
     aiTtsEnabled: index.settings.aiTtsEnabled,
     aiTtsVoice: index.settings.aiTtsVoice,
     aiTtsModel: index.settings.aiTtsModel,
+    aiBtwEnabled: index.settings.aiBtwEnabled,
+    aiBtwSystemPrompt: index.settings.aiBtwSystemPrompt,
   };
 }
 
