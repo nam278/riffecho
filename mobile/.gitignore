@@ -9,3 +9,4 @@ ios/App/Pods/
 ios/App/build/
 ios/App/DerivedData/
 *.keystore
+!android/riffecho-debug.keystore

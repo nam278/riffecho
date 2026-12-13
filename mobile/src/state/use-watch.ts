@@ -3,6 +3,11 @@
  * yields the active sentence, play/pause and the ad heuristic; taps seek;
  * the active segment is saved for resume. Inert unless `enabled` (watch
  * mode) so dictation/practice modes do not poll or overwrite progress.
+ * The 100ms clock lives in a ref: state is written only when the active
+ * sentence (or play/pause) actually changes, because a 10x/s setState
+ * re-rendered the whole 158-row transcript and made taps sluggish on
+ * Android while Xem played (Luyện, where the clock is inert, stayed
+ * responsive — owner report 2026-12-13).
  * Entering Xem autoplays once per mounted adapter (owner 2026-12-13):
  * the first time the hook is enabled with a ready adapter it plays
  * and marks that adapter attempted immediately — so a play the
@@ -34,7 +39,6 @@ const CUED = 5;
 export type WatchState = {
   player: PlayerState;
   segments: Segment[];
-  timeMs: number;
   playing: boolean;
   paused: boolean;
   activeIndex: number;
@@ -48,10 +52,38 @@ export function useWatchPlayer(
   player: PlayerState,
   enabled: boolean,
 ): WatchState {
-  const [timeMs, setTimeMs] = useState(0);
+  const [trackedIndex, setTrackedIndex] = useState(-1);
   const [playing, setPlaying] = useState(false);
   const [paused, setPaused] = useState(false);
   const [adSuspected, setAdSuspected] = useState(false);
+  // Same-value setState is allowed to render once more to confirm the
+  // bailout, which at 10 polls/s is exactly the churn this hook avoids.
+  // Each value is mirrored in a ref and only written to state when it
+  // actually changes, so an idle tick never reaches the scheduler.
+  const trackedIndexRef = useRef(-1);
+  const playingRef = useRef(false);
+  const pausedRef = useRef(false);
+  const adSuspectedRef = useRef(false);
+  const commitIndex = (next: number): void => {
+    if (trackedIndexRef.current === next) return;
+    trackedIndexRef.current = next;
+    setTrackedIndex(next);
+  };
+  const commitPlaying = (next: boolean): void => {
+    if (playingRef.current === next) return;
+    playingRef.current = next;
+    setPlaying(next);
+  };
+  const commitPaused = (next: boolean): void => {
+    if (pausedRef.current === next) return;
+    pausedRef.current = next;
+    setPaused(next);
+  };
+  const commitAd = (next: boolean): void => {
+    if (adSuspectedRef.current === next) return;
+    adSuspectedRef.current = next;
+    setAdSuspected(next);
+  };
   const previousSample = useRef<ClockSample | null>(null);
   const autoStartedAdapterRef = useRef<PlayerAdapter | null>(null);
   const savedIndexRef = useRef(-1);
@@ -79,9 +111,9 @@ export function useWatchPlayer(
     // must be able to clear it — otherwise the overlay latches hidden until
     // play. Only between-poll signals (§8.2) count, so the stored transcript
     // duration can never latch an ad on its own.
-    setAdSuspected(jumped);
+    commitAd(jumped);
     const paused = adapter.isPaused();
-    setPaused(paused);
+    commitPaused(paused);
     // While paused the interval does not run, so a jump caught on the last
     // settle event would never clear: schedule ONE re-poll shortly after;
     // the settled sample (unchanged clock) evaluates false and clears it.
@@ -92,7 +124,7 @@ export function useWatchPlayer(
       }, REPOLL_MS);
     }
     // While paused with an unchanged clock there is nothing new to show;
-    // skipping the setState avoids re-rendering the transcript 10x/s.
+    // skipping the work also keeps a paused Xem render-free.
     if (
       paused &&
       previous !== null &&
@@ -101,9 +133,12 @@ export function useWatchPlayer(
     ) {
       return;
     }
-    setTimeMs(sample.timeMs);
-    setPlaying(!paused);
-  }, [adapter]);
+    // The highlight is the only rendered product of the clock: write
+    // state solely when the active sentence changes (React bails out on
+    // an equal boolean too), never on every 100ms tick.
+    commitIndex(activeSegmentIndexAt(segments, sample.timeMs));
+    commitPlaying(!paused);
+  }, [adapter, segments]);
   // Latest poll for the one-shot re-poll timer (stable identity per adapter).
   pollRef.current = poll;
 
@@ -149,8 +184,8 @@ export function useWatchPlayer(
     previousSample.current = null;
     poll();
     const unsubscribe = adapter.onStateChange((state) => {
-      setPlaying(state === PLAYING);
-      setPaused(state === PAUSED);
+      commitPlaying(state === PLAYING);
+      commitPaused(state === PAUSED);
       poll();
     });
     return () => {
@@ -170,10 +205,7 @@ export function useWatchPlayer(
     return () => clearInterval(timer);
   }, [adapter, enabled, playing, poll]);
 
-  const activeIndex = useMemo(
-    () => (enabled ? activeSegmentIndexAt(segments, timeMs) : -1),
-    [enabled, segments, timeMs],
-  );
+  const activeIndex = enabled ? trackedIndex : -1;
 
   useEffect(() => {
     if (!enabled || activeIndex < 0 || savedIndexRef.current === activeIndex) {
@@ -191,7 +223,7 @@ export function useWatchPlayer(
       const segment = segments[index];
       if (adapter === null || segment === undefined) return;
       previousSample.current = null;
-      setAdSuspected(false);
+      commitAd(false);
       adapter.seekTo(seekTargetMs(segment));
       void adapter.play().catch(() => undefined);
     },
@@ -201,7 +233,6 @@ export function useWatchPlayer(
   return {
     player,
     segments,
-    timeMs,
     playing,
     paused,
     activeIndex,

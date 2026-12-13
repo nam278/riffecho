@@ -10,7 +10,7 @@ import { act } from 'react-dom/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { PlayerAdapter } from '@/platform/player';
-import { useWatchPlayer } from '@/state/use-watch';
+import { useWatchPlayer, type WatchState } from '@/state/use-watch';
 import type { PlayerState } from '@/state/use-player';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT =
@@ -21,14 +21,14 @@ type FakeAdapter = PlayerAdapter & {
   emitState: (state: number) => void;
 };
 
-function fakeAdapter(): FakeAdapter {
+function fakeAdapter(getTimeMs: () => number = () => 0): FakeAdapter {
   const listeners = new Set<(state: number) => void>();
   return {
     play: vi.fn(async () => undefined),
     pause: vi.fn(),
     seekTo: vi.fn(),
     setRate: vi.fn(),
-    getTimeMs: () => 0,
+    getTimeMs,
     getDurationMs: () => 0,
     getState: () => 2,
     isPaused: () => true,
@@ -47,19 +47,22 @@ function fakeAdapter(): FakeAdapter {
   } as never;
 }
 
-function readyPlayer(adapter: PlayerAdapter): PlayerState {
+function readyPlayer(adapter: PlayerAdapter, segments: unknown[] = []): PlayerState {
   return {
     status: 'ready',
     adapter,
-    video: { transcript: { segments: [] } },
+    video: { transcript: { segments } },
   } as never;
 }
 
 let root: Root | null = null;
 let container: HTMLDivElement | null = null;
+let latest: WatchState | null = null;
+let renderCount = 0;
 
 function Probe(props: { player: PlayerState; enabled: boolean }) {
-  useWatchPlayer({} as never, 'video-1', props.player, props.enabled);
+  latest = useWatchPlayer({} as never, 'video-1', props.player, props.enabled);
+  renderCount += 1;
   return null;
 }
 
@@ -73,6 +76,8 @@ function mount(): void {
   container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
+  latest = null;
+  renderCount = 0;
 }
 
 afterEach(() => {
@@ -131,6 +136,42 @@ describe('useWatchPlayer autoplay', () => {
 
     render(readyPlayer(adapter), true);
     expect(adapter.play).toHaveBeenCalledTimes(1);
+  });
+
+  it('re-renders on sentence changes, not on every clock tick', () => {
+    let clock = 0;
+    const adapter = fakeAdapter(() => clock);
+    const segments = [
+      { id: 'a', startMs: 0, endMs: 1_000, text: 'one' },
+      { id: 'b', startMs: 1_000, endMs: 2_000, text: 'two' },
+    ];
+    mount();
+    render(readyPlayer(adapter, segments), true);
+    // The mount poll already resolves sentence 1 at t=0.
+    expect(latest?.activeIndex).toBe(0);
+
+    // Playing: each state change polls the clock; the transition to
+    // playing renders once.
+    adapter.isPaused = () => false;
+    clock = 100;
+    adapter.emitState(1);
+    expect(latest?.activeIndex).toBe(0);
+    const afterFirstTick = renderCount;
+
+    // Further ticks inside the same sentence (the 10/s clock poll)
+    // must not re-render the transcript.
+    clock = 500;
+    adapter.emitState(1);
+    clock = 900;
+    adapter.emitState(1);
+    expect(latest?.activeIndex).toBe(0);
+    expect(renderCount).toBe(afterFirstTick);
+
+    // Crossing into the next sentence renders once.
+    clock = 1_200;
+    adapter.emitState(1);
+    expect(latest?.activeIndex).toBe(1);
+    expect(renderCount).toBe(afterFirstTick + 1);
   });
 
   it('plays again for a remounted adapter (retry)', () => {
