@@ -96,12 +96,14 @@ Variants tried on the default `capacitor://localhost` scheme, same spike screen,
 No scheme-only variant works. Decision: **embedded loopback HTTP server**.
 
 - `mobile/ios/App/App/LocalServer.swift` (`NWListener`) serves the bundled `public` directory from `http://127.0.0.1:51823`; it binds loopback only and starts in `AppDelegate.didFinishLaunching`. SPA fallback to `index.html`; traversal contained to `public`.
-- `capacitor.config.ts` defaults `server.url` to that origin (`LOCAL_SERVER_ORIGIN`); `SPIKE_SERVER_URL` still overrides only under `NODE_ENV=development`. `cap sync ios` must run before `xcodebuild`.
+- `capacitor.config.ts` defaults `server.url` to that origin (`LOCAL_SERVER_ORIGIN`); `SPIKE_SERVER_URL` still overrides only under `NODE_ENV=development` (and only that dev override sets the unscoped Android `cleartext` flag — the production default does not). `cap sync ios` must run before `xcodebuild`.
 - ATS: `NSAllowsLocalNetworking` + an `127.0.0.1` exception (no arbitrary loads).
 
 Verification (no dev server running): app booted from the embedded bundle, captions loaded in 327–387 ms, player mounted with the real thumbnail, and one autoloop pass at segment 255.0 s finished `phase: done · drift: 187ms · time 254.96s`. **Blocker 1 is resolved.**
 
-Residual risks: fixed port 51823 (collision if another process in the simulator host binds it); Android still needs its own origin check (`https://localhost` may just work there, unverified); server lifetime/restart behaviour on backgrounding is P1.5 scope.
+Residual risks: fixed port 51823 (collision if another process in the simulator host binds it; the listener retries and `start()` waits for bind); Android still needs its own origin check (`https://localhost` may just work there, unverified); server lifetime/restart behaviour on backgrounding is P1.5 scope. The spike screen's origin selector is a dev harness only (`src/spike/`, deleted with the spike) and must not reach product UI.
+
+Community references (2026-12-13): root cause is the missing/incorrect HTTP `Referer` on custom-scheme embeds — [ionic-team/capacitor#8205](https://github.com/ionic-team/capacitor/issues/8205) (closed without a framework fix), [angular/components#32244](https://github.com/angular/components/issues/32244). Alternatives: hosted HTTPS relay page ([dev.to write-up](https://dev.to/davidvesely/fixing-youtube-error-153-in-ios-capacitor-apps-a-simple-proxy-solution-607)) — needs a server, rejected here; [Cap-go/capacitor-youtube-player](https://github.com/Cap-go/capacitor-youtube-player) native player + Referer patch — patches Capacitor core at sync. The in-app loopback server matches [Kebechet/Maui.Hybrid.YouTube.Embed](https://github.com/Kebechet/Maui.Hybrid.YouTube.Embed) (MAUI iOS embeds served from `127.0.0.1`).
 
 ## Blockers for P1
 
