@@ -56,11 +56,28 @@ public class MainActivity extends BridgeActivity {
         WebView webView = getBridge().getWebView();
         webView.setPadding(0, 0, 0, 0);
         decor.requestApplyInsets();
-        // The first dispatch can race the about:blank page (injected
-        // vars would be lost on navigation); re-dispatch once the
-        // loopback page has committed. Value-identical re-injections
-        // are skipped by the cache in injectSafeAreaInsets.
-        decor.postDelayed(decor::requestApplyInsets, 700);
+        // The first dispatch can race the about:blank page: vars set
+        // there are wiped by the navigation to the loopback page, and
+        // the dedupe cache in injectSafeAreaInsets would then skip
+        // every later identical dispatch — leaving the real page with
+        // no vars at all (verified on device 2026-12-14: all four
+        // --safe-area-inset-* read empty, bottom sheet/tab pill stuck
+        // to the gesture bar). So the delayed re-dispatches clear the
+        // cache first, forcing a fresh injection once the real page
+        // has committed (700ms covers the normal load; 3000ms covers
+        // a slow cold start — re-setting identical vars is harmless).
+        decor.postDelayed(
+                () -> {
+                    lastInjectedInsets = "";
+                    decor.requestApplyInsets();
+                },
+                700);
+        decor.postDelayed(
+                () -> {
+                    lastInjectedInsets = "";
+                    decor.requestApplyInsets();
+                },
+                3000);
     }
 
     private void injectSafeAreaInsets(WindowInsetsCompat insets) {
