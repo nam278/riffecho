@@ -4,13 +4,13 @@
  * the active segment is saved for resume. Inert unless `enabled` (watch
  * mode) so dictation/practice modes do not poll or overwrite progress.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import type { Segment } from '@riff/lib/messages';
 import type { RiffStorage } from '@riff/lib/storage';
 
 import { saveActiveSegment } from '@/state/library';
-import { usePlayerMount, type PlayerState } from '@/state/use-player';
+import type { PlayerState } from '@/state/use-player';
 import {
   activeSegmentIndexAt,
   isAdJump,
@@ -35,11 +35,9 @@ export type WatchState = {
 export function useWatchPlayer(
   storage: RiffStorage,
   videoId: string,
-  hostRef: RefObject<HTMLDivElement | null>,
-  retryNonce: number,
+  player: PlayerState,
   enabled: boolean,
 ): WatchState {
-  const player = usePlayerMount(storage, videoId, hostRef, retryNonce);
   const [timeMs, setTimeMs] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [adSuspected, setAdSuspected] = useState(false);

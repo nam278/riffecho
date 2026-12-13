@@ -1,14 +1,21 @@
 /**
- * Player — Xem (ticket #164): sticky 16:9 video with an EN overlay of the
- * current sentence, mode row (Xem / Luyện / Nghe chép, extension order), and a
- * transcript list with highlight, tap-to-seek and auto-scroll. Nghe chép
- * UI lands in #165; Luyện in P2.
+ * Player — Xem (#164) + Nghe chép (#165): sticky 16:9 video, mode row
+ * (Xem / Luyện / Nghe chép, extension order). Watch shows the transcript
+ * with highlight, tap-to-seek, auto-scroll and the EN overlay; dictation
+ * shows the DictationCard (answer hidden until check/reveal) over one-pass
+ * loop playback. Luyện lands in P2.
  */
 import { useEffect, useRef, useState } from 'react';
 
 import type { PracticeMode } from '@riff/lib/modes';
 import type { RiffStorage } from '@riff/lib/storage';
 
+import { mobileStorageArea } from '@/platform/storage';
+import { DictationCard } from '@/screens/DictationCard';
+import { DictationSummary } from '@/screens/DictationSummary';
+import { useDictationSession } from '@/state/use-dictation';
+import { useDictationPlayer } from '@/state/use-dictation-player';
+import { usePlayerMount } from '@/state/use-player';
 import { useWatchPlayer } from '@/state/use-watch';
 import {
   shouldAutoScroll,
@@ -82,9 +89,56 @@ export function PlayerScreen({
   const [scrollNonce, setScrollNonce] = useState(0);
   const rowRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
+  const player = usePlayerMount(storage, videoId, hostRef, retryNonce);
   const watching = mode === 'watch';
-  const { player, segments, playing, activeIndex, adSuspected, seekToSegment } =
-    useWatchPlayer(storage, videoId, hostRef, retryNonce, watching);
+  const { segments, playing, activeIndex, adSuspected, seekToSegment } =
+    useWatchPlayer(storage, videoId, player, watching);
+
+  const adapter = player.status === 'ready' ? player.adapter : null;
+  const dictationMode = mode === 'dictation';
+  const dictationPlayer = useDictationPlayer(adapter, dictationMode);
+  const preferredSegmentId =
+    player.status === 'ready'
+      ? (segments[player.resumeIndex]?.id ?? null)
+      : null;
+  const dictation = useDictationSession(
+    storage,
+    mobileStorageArea,
+    videoId,
+    segments,
+    preferredSegmentId,
+    dictationMode,
+  );
+  const [playedSegmentId, setPlayedSegmentId] = useState<string | null>(null);
+
+  // Changing the dictation sentence ends any running one-pass playback.
+  const dictationSegmentId = dictation.segment?.id ?? null;
+  const stopDictationPlayback = dictationPlayer.stop;
+  useEffect(() => {
+    stopDictationPlayback();
+  }, [dictationSegmentId, stopDictationPlayback]);
+
+  const handleDictationPlay = () => {
+    const segment = dictation.segment;
+    if (segment === null || dictation.session === null) return;
+    setPlayedSegmentId(segment.id);
+    dictationPlayer.playSegment(segment, dictation.session.rate);
+  };
+
+  const handleDictationRetry = () => {
+    const segment = dictation.segment;
+    const rate = dictation.session?.rate;
+    dictation.retry();
+    if (segment !== null && rate !== undefined) {
+      setPlayedSegmentId(segment.id);
+      dictationPlayer.playSegment(segment, rate);
+    }
+  };
+
+  const handleDictationReveal = () => {
+    dictationPlayer.stop();
+    dictation.reveal();
+  };
 
   // Re-run the scroll check when the 3s touch pause expires, not just on
   // the next segment change.
@@ -247,13 +301,48 @@ export function PlayerScreen({
           <RetryButton onRetry={() => setRetryNonce((n) => n + 1)} />
         </div>
       ) : mainView === 'dictation' ? (
-        <div className="flex flex-1 flex-col items-center justify-center gap-2 px-6 text-center">
-          <p className="font-black">Nghe chép</p>
-          <p className="text-sm text-stone-600">
-            Chế độ nghe chép trọn vẹn sẽ có ở bước tiếp theo. Bạn vẫn phát
-            video phía trên để nghe trước.
+        segments.length === 0 ? (
+          <p className="px-4 py-3 font-bold text-red-700" role="alert">
+            Video này không có câu nào để chép.
           </p>
-        </div>
+        ) : dictation.loaded && dictation.segment !== null && dictation.session !== null ? (
+          <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-3">
+            <DictationCard
+              currentIndex={dictation.currentIndex}
+              disabled={player.status !== 'ready'}
+              draft={dictation.draft}
+              entry={dictation.entry}
+              hasPlayed={playedSegmentId === dictation.segment.id}
+              playing={dictationPlayer.playing}
+              rate={dictation.session.rate}
+              segment={dictation.segment}
+              total={segments.length}
+              onCheck={dictation.check}
+              onDraftChange={dictation.setDraft}
+              onNext={dictation.next}
+              onPlay={handleDictationPlay}
+              onPrevious={dictation.previous}
+              onRateChange={dictation.setRate}
+              onRetry={handleDictationRetry}
+              onReveal={handleDictationReveal}
+              onSkip={dictation.skip}
+            />
+            {dictation.complete && dictation.summary !== null ? (
+              <DictationSummary
+                summary={dictation.summary}
+                onHome={onBack}
+                onRestart={() => {
+                  dictation.restart();
+                  setPlayedSegmentId(null);
+                }}
+              />
+            ) : null}
+          </div>
+        ) : (
+          <p className="px-4 py-3 text-sm font-bold text-stone-600">
+            Đang tải câu chép…
+          </p>
+        )
       ) : (
         <ol
           aria-label="Transcript"

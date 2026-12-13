@@ -99,6 +99,10 @@ export async function createYouTubePlayerDriver(
 
   let player!: YouTubePlayerInstance;
   const playerVars: Record<string, unknown> = {
+    // Captions off by default: in Nghe chép the native caption track would
+    // leak the answer inside the frame (learner can still enable CC in the
+    // player menu while watching).
+    cc_load_policy: 0,
     controls: 1,
     rel: 0,
     modestbranding: 1,

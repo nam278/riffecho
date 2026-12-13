@@ -9,6 +9,7 @@ import type { PracticeMode } from '@riff/lib/modes';
 import type { TranscriptFailureReason } from '@riff/lib/messages';
 import type { RiffStorage } from '@riff/lib/storage';
 
+import { mobileStorageArea } from '@/platform/storage';
 import {
   listRecents,
   prepareRecentOpen,
@@ -88,7 +89,7 @@ export function HomeScreen({ storage, onOpenPlayer }: HomeProps) {
 
   const deleteVideo = async (videoId: string) => {
     try {
-      await removeVideo(storage, videoId);
+      await removeVideo(storage, videoId, mobileStorageArea);
     } catch {
       setError('Không xoá được video này. Thử lại sau ít phút.');
       setConfirmDeleteId(null);

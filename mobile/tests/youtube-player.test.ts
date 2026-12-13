@@ -59,6 +59,7 @@ describe('createYouTubePlayerDriver', () => {
     expect(captured()?.options.height).toBe('100%');
     expect(captured()?.options.videoId).toBe('abc123');
     expect(captured()?.options.playerVars.playsinline).toBe(1);
+    expect(captured()?.options.playerVars.cc_load_policy).toBe(0);
     expect(captured()?.options.playerVars.origin).toBe(window.location.origin);
     expect(driver.getCurrentTime()).toBe(1.5);
   });

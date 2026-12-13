@@ -159,4 +159,7 @@ export function createMobileStorage(
   return createRiffStorage(area);
 }
 
-export const mobileStorage = createMobileStorage();
+/** Shared area so raw-key writers (dictation sessions) hit the same DB. */
+export const mobileStorageArea = createIndexedDbArea();
+
+export const mobileStorage = createMobileStorage(mobileStorageArea);

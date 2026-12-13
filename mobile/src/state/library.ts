@@ -3,12 +3,19 @@
  * Pure logic over the storage singleton — screens render and call these,
  * they never read storage directly (mobile spec §7.3/§7.5).
  */
+import {
+  createDictationSession,
+  isDictationRate,
+  setDictationIgnoreEdgeExtras,
+  type DictationSession,
+} from '@riff/lib/dictation';
 import type { PracticeMode } from '@riff/lib/modes';
-import type { TranscriptFailureReason } from '@riff/lib/messages';
+import type { Segment, TranscriptFailureReason } from '@riff/lib/messages';
 import {
   MAX_VIDEOS,
   type Progress,
   type RiffStorage,
+  type StorageAreaLike,
   type VideoRecord,
 } from '@riff/lib/storage';
 import { parseYouTubeUrl } from '@riff/lib/youtube';
@@ -198,12 +205,19 @@ export async function savePracticeMode(
   await storage.updateSettings({ practiceMode: mode });
 }
 
-/** Delete a video with its transcript, progress and translation cache. */
+/**
+ * Delete a video with its transcript, progress, translation cache and — when
+ * the raw area is passed — its stored dictation session.
+ */
 export async function removeVideo(
   storage: RiffStorage,
   videoId: string,
+  area?: DictationStore,
 ): Promise<void> {
   await storage.removeVideo(videoId);
+  if (area !== undefined) {
+    await removeDictationSession(area, videoId).catch(() => undefined);
+  }
 }
 
 /**
@@ -227,4 +241,146 @@ export async function resolveResume(
     segmentId: first.currentSegmentId,
     segmentIndex: first.currentSegmentIndex,
   };
+}
+
+/* -------------------------------------------------------------------------- */
+/* Dictation session persistence (mobile spec §7.5: `mobile:dictation:<id>`)  */
+/* -------------------------------------------------------------------------- */
+
+export type DictationStore = Pick<StorageAreaLike, 'get' | 'set' | 'remove'>;
+
+export const DICTATION_SESSION_KEY_PREFIX = 'mobile:dictation:';
+export const DICTATION_SESSION_LRU_KEY = 'mobile:dictation:lru';
+export const MAX_STORED_DICTATION_SESSIONS = 20;
+
+export function dictationSessionKey(videoId: string): string {
+  return `${DICTATION_SESSION_KEY_PREFIX}${videoId}`;
+}
+
+/** Next LRU order (newest first) and the ids evicted past the cap. */
+export function nextDictationLru(
+  current: readonly string[],
+  videoId: string,
+  cap: number = MAX_STORED_DICTATION_SESSIONS,
+): { next: string[]; evicted: string[] } {
+  const rest = current.filter((id) => id !== videoId);
+  const next = [videoId, ...rest].slice(0, cap);
+  return { next, evicted: rest.slice(cap - 1) };
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/**
+ * Guard for a stored session. Anything malformed (wrong rate, non-record
+ * entries, unknown entry status) rejects the whole value so the caller
+ * starts a fresh session instead of resuming corrupt state.
+ */
+export function parseDictationSession(value: unknown): DictationSession | null {
+  if (!isRecord(value)) return null;
+  const { currentSegmentId, rate, ignoreEdgeExtras, entries, drafts } = value;
+  if (
+    (currentSegmentId !== null && typeof currentSegmentId !== 'string') ||
+    !isDictationRate(rate) ||
+    typeof ignoreEdgeExtras !== 'boolean' ||
+    !isRecord(entries) ||
+    !isRecord(drafts)
+  ) {
+    return null;
+  }
+  for (const entry of Object.values(entries)) {
+    if (!isRecord(entry)) return null;
+    if (
+      entry.status !== 'checked' &&
+      entry.status !== 'revealed' &&
+      entry.status !== 'skipped'
+    ) {
+      return null;
+    }
+    if (entry.status === 'checked' && !isRecord(entry.result)) {
+      return null;
+    }
+    if (
+      entry.status === 'revealed' &&
+      entry.result !== null &&
+      !isRecord(entry.result)
+    ) {
+      return null;
+    }
+  }
+  for (const draft of Object.values(drafts)) {
+    if (typeof draft !== 'string') return null;
+  }
+  return value as unknown as DictationSession;
+}
+
+async function readDictationLru(area: DictationStore): Promise<string[]> {
+  const items = await area.get(DICTATION_SESSION_LRU_KEY);
+  const value = items[DICTATION_SESSION_LRU_KEY];
+  return Array.isArray(value)
+    ? value.filter((id): id is string => typeof id === 'string')
+    : [];
+}
+
+/** Stored session for a video, or null when missing/corrupt. Never throws. */
+export async function loadDictationSession(
+  area: DictationStore,
+  videoId: string,
+): Promise<DictationSession | null> {
+  try {
+    const key = dictationSessionKey(videoId);
+    const items = await area.get(key);
+    return parseDictationSession(items[key]);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Persist a session and move its video to the newest LRU slot, evicting the
+ * oldest sessions past the cap so storage stays bounded.
+ */
+export async function saveDictationSession(
+  area: DictationStore,
+  videoId: string,
+  session: DictationSession,
+): Promise<void> {
+  const { next, evicted } = nextDictationLru(
+    await readDictationLru(area),
+    videoId,
+  );
+  await area.set({
+    [dictationSessionKey(videoId)]: session,
+    [DICTATION_SESSION_LRU_KEY]: next,
+  });
+  if (evicted.length > 0) {
+    await area.remove(evicted.map(dictationSessionKey));
+  }
+}
+
+/** Drop a video's stored session and its LRU slot (video deletion). */
+export async function removeDictationSession(
+  area: DictationStore,
+  videoId: string,
+): Promise<void> {
+  const next = (await readDictationLru(area)).filter((id) => id !== videoId);
+  await area.remove(dictationSessionKey(videoId));
+  await area.set({ [DICTATION_SESSION_LRU_KEY]: next });
+}
+
+/**
+ * Session to open with: the stored one (edge-extras tolerance re-synced to
+ * the global setting), or a fresh session at the preferred/resume segment.
+ */
+export function resolveDictationSession(
+  segments: readonly Pick<Segment, 'id'>[],
+  stored: DictationSession | null,
+  preferredSegmentId: string | null,
+  ignoreEdgeExtras: boolean,
+): DictationSession {
+  if (stored !== null) {
+    return setDictationIgnoreEdgeExtras(stored, ignoreEdgeExtras);
+  }
+  return createDictationSession(segments, preferredSegmentId, ignoreEdgeExtras);
 }
