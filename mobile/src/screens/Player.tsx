@@ -80,7 +80,9 @@ export function PlayerScreen({
   onModeChange,
 }: PlayerProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
-  const [videoCollapsed, setVideoCollapsed] = useState(false);
+  // Lazy init from the entry mode so practice screens never flash the
+  // expanded video + tabs for one frame before the [mode] effect runs.
+  const [videoCollapsed, setVideoCollapsed] = useState(() => mode !== 'watch');
 
   // Practice modes open with the mini video (spec §6.4/§6.5 focus mode).
   // While collapsed the mode tabs hide too (owner-directed in the layout
@@ -97,6 +99,9 @@ export function PlayerScreen({
   // "Đã luyện" strip (attempts written by past practice; read-only here).
   const [storedProgress, setStoredProgress] =
     useState<StoredProgress | null>(null);
+  // Distinguishes "no progress record" (loaded, null) from "load failed /
+  // not yet loaded" — the Luyện strip hides instead of showing a false 0.
+  const [progressLoaded, setProgressLoaded] = useState(false);
 
   const player = usePlayerMount(storage, videoId, hostRef, retryNonce);
 
@@ -106,7 +111,10 @@ export function PlayerScreen({
     void storage
       .getProgress(videoId)
       .then((progress) => {
-        if (!cancelled) setStoredProgress(progress);
+        if (!cancelled) {
+          setStoredProgress(progress);
+          setProgressLoaded(true);
+        }
       })
       .catch(() => undefined);
     return () => {
@@ -467,7 +475,7 @@ export function PlayerScreen({
                     total: dictation.summary.total,
                     value: dictation.summary.attempted,
                   }
-                : luyenMode
+                : luyenMode && progressLoaded
                   ? {
                       label: 'Đã luyện',
                       total: segments.length,
@@ -531,7 +539,7 @@ export function PlayerScreen({
           </p>
         ) : luyen.loaded && luyen.segment !== null ? (
           <div className="flex min-h-0 flex-1 flex-col">
-            <div className="min-h-0 shrink overflow-y-auto px-4 pt-3">
+            <div className="max-h-[60%] min-h-0 shrink overflow-y-auto px-4 pt-3">
             <DrillCard
               bars={recorder.bars}
               checkGate={luyenGate}
@@ -590,7 +598,7 @@ export function PlayerScreen({
           </p>
         ) : dictation.loaded && dictation.segment !== null && dictation.session !== null ? (
           <div className="flex min-h-0 flex-1 flex-col">
-            <div className="flex min-h-0 shrink flex-col gap-4 overflow-y-auto px-4 pt-3">
+            <div className="flex max-h-[60%] min-h-0 shrink flex-col gap-4 overflow-y-auto px-4 pt-3">
             <DictationCard
               currentIndex={dictation.currentIndex}
               disabled={player.status !== 'ready'}
