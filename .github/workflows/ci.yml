@@ -49,6 +49,12 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: mobile/package-lock.json
+      # Shared components import root (extension) packages, so mobile
+      # jobs need the root install too — locally it was always present.
+      - uses: pnpm/action-setup@v4
+      - name: Install root deps
+        working-directory: ${{ github.workspace }}
+        run: pnpm install --frozen-lockfile
       - run: npm ci
       - run: npm test
       - run: npm run build
@@ -77,6 +83,10 @@ jobs:
           key: gradle-${{ runner.os }}-${{ hashFiles('mobile/android/**/*.gradle', 'mobile/android/gradle/wrapper/gradle-wrapper.properties', 'mobile/package-lock.json') }}
           restore-keys: |
             gradle-${{ runner.os }}-
+      - uses: pnpm/action-setup@v4
+      - name: Install root deps
+        working-directory: ${{ github.workspace }}
+        run: pnpm install --frozen-lockfile
       - run: npm ci
       - run: npm run build
       - run: npx cap sync android
@@ -105,6 +115,10 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: mobile/package-lock.json
+      - uses: pnpm/action-setup@v4
+      - name: Install root deps
+        working-directory: ${{ github.workspace }}
+        run: pnpm install --frozen-lockfile
       - run: npm ci
       - run: npm run build
       - run: npx cap sync ios
