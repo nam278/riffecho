@@ -15,6 +15,8 @@ import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -36,6 +38,15 @@ final class LocalServer {
     private static final int MAX_RETRIES = 3;
 
     private static volatile boolean started = false;
+
+    /** Bounded per-connection handlers (loopback-only, but still capped). */
+    private static final ExecutorService CLIENT_POOL = Executors.newFixedThreadPool(
+            8,
+            runnable -> {
+                Thread thread = new Thread(runnable, "LocalServer-client");
+                thread.setDaemon(true);
+                return thread;
+            });
 
     private LocalServer() {}
 
@@ -59,7 +70,23 @@ final class LocalServer {
         }
     }
 
+    /**
+     * Terminal exits (bind exhausted, accept loop died) re-arm
+     * {@code started} so a later {@code start()} — e.g. Activity
+     * recreation — can retry instead of no-oping on a dead server
+     * (#185-style review of the Android prep commit; Swift re-arms too).
+     */
     private static void bindLoop(Context context, CountDownLatch ready) {
+        try {
+            bindLoopInternal(context, ready);
+        } finally {
+            synchronized (LocalServer.class) {
+                started = false;
+            }
+        }
+    }
+
+    private static void bindLoopInternal(Context context, CountDownLatch ready) {
         AssetManager assets = context.getAssets();
         for (int attempt = 0; attempt <= MAX_RETRIES; attempt++) {
             ServerSocket server;
@@ -85,9 +112,7 @@ final class LocalServer {
             try {
                 while (true) {
                     Socket client = server.accept();
-                    Thread handler = new Thread(() -> handle(assets, client));
-                    handler.setDaemon(true);
-                    handler.start();
+                    CLIENT_POOL.execute(() -> handle(assets, client));
                 }
             } catch (IOException e) {
                 Log.w(TAG, "accept loop ended: " + e);
@@ -133,11 +158,11 @@ final class LocalServer {
         String[] lines = request.split("\r\n");
         String firstLine = lines.length > 0 ? lines[0] : "";
         String[] parts = firstLine.split(" ");
-        if (parts.length < 2) return error(400, "Bad Request");
+        if (parts.length < 2) return error(400, "Bad Request", false);
 
         String method = parts[0];
         if (!"GET".equals(method) && !"HEAD".equals(method)) {
-            return error(405, "Method Not Allowed");
+            return error(405, "Method Not Allowed", false);
         }
 
         String rawPath = parts[1];
@@ -146,13 +171,14 @@ final class LocalServer {
         String decoded = percentDecode(path);
 
         String resolvedAsset = resolve(assets, decoded);
-        if (resolvedAsset == null) return error(404, "Not Found");
+        boolean headOnly = "HEAD".equals(method);
+        if (resolvedAsset == null) return error(404, "Not Found", headOnly);
 
         byte[] body;
         try (InputStream in = assets.open(resolvedAsset)) {
             body = in.readAllBytes();
         } catch (IOException e) {
-            return error(404, "Not Found");
+            return error(404, "Not Found", headOnly);
         }
 
         boolean isIndex = resolvedAsset.endsWith("index.html");
@@ -186,9 +212,7 @@ final class LocalServer {
                 : decodedPath;
         if (relative.contains("..")) return null;
         String candidate = relative.isEmpty() ? "public/index.html" : "public/" + relative;
-        try {
-            InputStream probe = assets.open(candidate);
-            probe.close();
+        try (InputStream probe = assets.open(candidate)) {
             return candidate;
         } catch (FileNotFoundException e) {
             if (extensionOf(decodedPath).isEmpty()) {
@@ -200,12 +224,13 @@ final class LocalServer {
         }
     }
 
-    private static byte[] error(int status, String reason) {
+    private static byte[] error(int status, String reason, boolean headOnly) {
         String head = "HTTP/1.1 " + status + " " + reason + "\r\n"
                 + "Content-Type: text/plain\r\n"
                 + "Content-Length: " + reason.length() + "\r\n"
                 + "Connection: close\r\n\r\n";
-        return (head + reason).getBytes(StandardCharsets.UTF_8);
+        // HEAD responses carry headers only, errors included.
+        return (headOnly ? head : head + reason).getBytes(StandardCharsets.UTF_8);
     }
 
     private static String extensionOf(String path) {
