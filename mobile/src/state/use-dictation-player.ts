@@ -63,6 +63,10 @@ export function useDictationPlayer(
       cancelAnimationFrame(rafRef.current);
       rafRef.current = null;
     }
+    // Always pause the adapter (#210): with no loop pass running the
+    // runner stop emits nothing, so continuous Xem playback would
+    // otherwise keep rolling into Luyện/Nghe chép on first entry.
+    adapterRef.current?.pause();
     runnerRef.current?.stop('user');
     setPlaying(false);
   }, []);

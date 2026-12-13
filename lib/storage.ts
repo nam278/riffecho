@@ -214,7 +214,14 @@ export type Settings = {
   lookupAutoOpen: boolean;
   /** Page-wide lookup, not just the transcript; needs all-sites content access. */
   lookupPage: boolean;
+  /** #210: what a click/tap on transcript text does — look the word up
+   * (and pause), or only pause/resume the video. Row seek/play stays
+   * behind the per-row Phát button either way. */
+  transcriptClickAction: TranscriptClickAction;
 };
+
+export const TRANSCRIPT_CLICK_ACTIONS = ['lookup', 'pause'] as const;
+export type TranscriptClickAction = (typeof TRANSCRIPT_CLICK_ACTIONS)[number];
 
 export type Index = {
   version: 1;
@@ -264,6 +271,7 @@ export const DEFAULT_SETTINGS: Settings = {
   lookupDoubleClick: true,
   lookupAutoOpen: true,
   lookupPage: true,
+  transcriptClickAction: 'lookup',
 };
 
 export const TRANSCRIPT_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -674,6 +682,9 @@ const settingsShape = z
     lookupDoubleClick: z.boolean().default(true),
     lookupAutoOpen: z.boolean().default(true),
     lookupPage: z.boolean().default(true),
+    // Optional so older indexes default to tap-word lookup on mobile (#210);
+    // the extension never reads this field (drag-select/double-click stay).
+    transcriptClickAction: z.enum(TRANSCRIPT_CLICK_ACTIONS).default('lookup'),
   })
   .strict();
 

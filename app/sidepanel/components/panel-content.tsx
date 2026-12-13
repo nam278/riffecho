@@ -154,9 +154,6 @@ export function PanelContent({
               autoScrollPreference.enabled &&
               lookup.cards.length === 0
             }
-            deferRowClick={
-              lookupPreference.enabled && lookupPreference.doubleClick
-            }
             onSelect={handleSegmentSelect}
             onVisibleChange={handleVisibleChange}
             pending={segmentTranslations.pending}

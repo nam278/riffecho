@@ -24,6 +24,7 @@ import {
   Focus,
   Headphones,
   Languages,
+  Play,
   RefreshCw,
   Search,
   Sparkles,
@@ -35,7 +36,7 @@ import { Badge } from '@riff/components/ui/badge';
 import { Button } from '@riff/components/ui/button';
 import { Progress } from '@riff/components/ui/progress';
 import { createAiSessionId } from '@riff/lib/ai';
-import { normalizeLookupText } from '@riff/lib/lookup';
+import { expandWordAt, normalizeLookupText } from '@riff/lib/lookup';
 import {
   dictationCheckedIds,
   dictationRevealedIds,
@@ -129,7 +130,7 @@ export function PlayerScreen({
   const [retryNonce, setRetryNonce] = useState(0);
   const [pausedUntilMs, setPausedUntilMs] = useState(0);
   const [scrollNonce, setScrollNonce] = useState(0);
-  const rowRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const rowRefs = useRef<Array<HTMLElement | null>>([]);
 
   // Shared progress for the Luyện sentence-list status chips and the
   // "Đã luyện" strip (attempts written by past practice; read-only here).
@@ -306,6 +307,83 @@ export function PlayerScreen({
     };
   }, [lookupEnabled, lookupOpen, readyPlayer]);
 
+  // Tap/click a word (#210, mobile-only): a short tap on transcript text
+  // looks the word up right away — no long-press selection needed — and
+  // pauses the video; with the `pause` click action it only toggles
+  // pause/play. Drag selections still go through the selectionchange
+  // flow above, and buttons (per-row Phát) keep their own activation.
+  useEffect(() => {
+    if (readyPlayer === null || lookupOpen) return;
+    const action = readyPlayer.transcriptClickAction;
+    let downPos: { x: number; y: number } | null = null;
+    const onPointerDown = (event: PointerEvent) => {
+      downPos = { x: event.clientX, y: event.clientY };
+    };
+    const wordAtPoint = (clientX: number, clientY: number): string => {
+      const doc = document as Document & {
+        caretRangeFromPoint?: (x: number, y: number) => Range | null;
+      };
+      let node: Node | null = null;
+      let offset = 0;
+      const range = doc.caretRangeFromPoint?.(clientX, clientY) ?? null;
+      if (range !== null) {
+        node = range.startContainer;
+        offset = range.startOffset;
+      } else if (typeof doc.caretPositionFromPoint === 'function') {
+        const pos = doc.caretPositionFromPoint(clientX, clientY);
+        node = pos?.offsetNode ?? null;
+        offset = pos?.offset ?? 0;
+      }
+      if (node === null || node.nodeType !== 3) return '';
+      return expandWordAt(node.textContent ?? '', offset);
+    };
+    const onPointerUp = (event: PointerEvent) => {
+      const start = downPos;
+      downPos = null;
+      if (
+        start !== null &&
+        Math.hypot(event.clientX - start.x, event.clientY - start.y) >= 12
+      ) {
+        return;
+      }
+      const target = event.target instanceof Element ? event.target : null;
+      if (target === null || target.closest('[data-lookup-scope]') === null) {
+        return;
+      }
+      if (target.closest('button, a, input, textarea, select') !== null) {
+        return;
+      }
+      const selection = window.getSelection();
+      if (
+        selection !== null &&
+        !selection.isCollapsed &&
+        selection.toString().trim() !== ''
+      ) {
+        return;
+      }
+      if (action === 'pause') {
+        if (adapter?.getState() === 1) {
+          adapter.pause();
+        } else {
+          void adapter?.play().catch(() => undefined);
+        }
+        return;
+      }
+      const word = wordAtPoint(event.clientX, event.clientY);
+      adapter?.pause();
+      if (!lookupEnabled || word === '') return;
+      lastSelectionRef.current = word;
+      setLookupInitialText(word);
+      setLookupOpen(true);
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('pointerup', onPointerUp);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('pointerup', onPointerUp);
+    };
+  }, [adapter, lookupEnabled, lookupOpen, readyPlayer]);
+
   const openLookupManual = () => {
     const selectionText = normalizeLookupText(
       window.getSelection()?.toString() ?? '',
@@ -354,10 +432,20 @@ export function PlayerScreen({
   );
   const [playedSegmentId, setPlayedSegmentId] = useState<string | null>(null);
 
-  // Changing the dictation sentence ends any running one-pass playback.
+  // Changing the dictation sentence ends any running one-pass playback,
+  // unless the change came from that row's own Phát button (#210), which
+  // already started the pass for the new sentence.
   const dictationSegmentId = dictation.segment?.id ?? null;
   const stopDictationPlayback = segmentPlayer.stop;
+  const dictationRowPlayRef = useRef<string | null>(null);
   useEffect(() => {
+    if (
+      dictationRowPlayRef.current !== null &&
+      dictationRowPlayRef.current === dictationSegmentId
+    ) {
+      dictationRowPlayRef.current = null;
+      return;
+    }
     stopDictationPlayback();
   }, [dictationSegmentId, stopDictationPlayback]);
 
@@ -523,12 +611,27 @@ export function PlayerScreen({
   // the take, transcript and any shown diff, and ends sample playback.
   const luyenSegmentId = effectiveSegment?.id ?? null;
   const prevLuyenSegmentRef = useRef<string | null>(null);
+  const luyenRowPlayRef = useRef<string | null>(null);
   useEffect(() => {
     if (!luyenMode || luyenSegmentId === null) return;
     const previous = prevLuyenSegmentRef.current;
     prevLuyenSegmentRef.current = luyenSegmentId;
-    if (previous === null || previous === luyenSegmentId) return;
-    stopDictationPlayback();
+    if (previous === null) {
+      // First Luyện segment (#210): stop any continuous playback carried
+      // over from Xem, unless the row's Phát button just started a pass.
+      if (luyenRowPlayRef.current === luyenSegmentId) {
+        luyenRowPlayRef.current = null;
+      } else {
+        adapterRef.current?.pause();
+      }
+      return;
+    }
+    if (previous === luyenSegmentId) return;
+    if (luyenRowPlayRef.current === luyenSegmentId) {
+      luyenRowPlayRef.current = null;
+    } else {
+      stopDictationPlayback();
+    }
     recorderRef.current.reset();
     liveStartedRef.current = false;
     void liveRef.current.resetSession();
@@ -571,6 +674,19 @@ export function PlayerScreen({
   const handleLuyenPlaySample = () => {
     const segment = effectiveSegment;
     if (segment === null) return;
+    segmentPlayer.playSegment(segment, luyen.rate);
+  };
+
+  // Per-row Phát (#210): select the sentence and start its one pass; the
+  // segment-change effect above yields via luyenRowPlayRef.
+  const handleLuyenPlayRow = (index: number) => {
+    const segment = segments[index];
+    if (segment === undefined) return;
+    if (recorder.stage === 'recording' || recorder.stage === 'requesting') {
+      return;
+    }
+    luyenRowPlayRef.current = segment.id;
+    luyen.select(index);
     segmentPlayer.playSegment(segment, luyen.rate);
   };
 
@@ -675,12 +791,16 @@ export function PlayerScreen({
     dictation.reveal();
   };
 
-  const handleDictationSelect = (index: number) => {
-    const target = segments[index];
-    if (!target) return;
-    stopDictationPlayback();
-    setPlayedSegmentId(null);
-    dictation.select(target.id);
+  // Per-row Phát (#210): select the queue sentence and play it once,
+  // still concealed; the segment-change effect above yields via ref.
+  const handleDictationPlayRow = (index: number) => {
+    const segment = segments[index];
+    const rate = dictation.session?.rate;
+    if (segment === undefined || rate === undefined) return;
+    dictationRowPlayRef.current = segment.id;
+    setPlayedSegmentId(segment.id);
+    dictation.select(segment.id);
+    segmentPlayer.playSegment(segment, rate);
   };
 
   // Re-run the scroll check when the 3s touch pause expires, not just on
@@ -1113,9 +1233,9 @@ export function PlayerScreen({
             >
               <SentenceList
                 currentIndex={luyen.currentIndex}
+                onPlay={handleLuyenPlayRow}
                 progress={storedProgress}
                 segments={segments}
-                onSelect={(index) => luyen.select(index)}
               />
             </div>
           </div>
@@ -1174,7 +1294,7 @@ export function PlayerScreen({
                 revealedIds={dictationRevealedIds(dictation.session)}
                 segments={segments}
                 skippedIds={dictationSkippedIds(dictation.session)}
-                onSelect={handleDictationSelect}
+                onPlay={handleDictationPlayRow}
               />
             </div>
           </div>
@@ -1195,23 +1315,21 @@ export function PlayerScreen({
             const rowVi = vi.bySegmentId.get(segment.id) ?? null;
             return (
               <li key={segment.id}>
-                <button
+                <div
                   aria-current={active ? 'true' : undefined}
-                  className={`flex w-full min-h-[44px] items-baseline gap-3 border-2 border-transparent px-4 py-2.5 text-left ${
+                  className={`flex w-full min-h-[44px] items-center gap-3 border-2 border-transparent py-2.5 pr-4 pl-4 text-left ${
                     active
                       ? 'comic-shadow-sm border-foreground bg-secondary/70 font-bold'
                       : ''
                   }`}
-                  onClick={() => seekToSegment(index)}
                   ref={(node) => {
                     rowRefs.current[index] = node;
                   }}
-                  type="button"
                 >
                   <span className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
                     {formatTimeMs(segment.startMs)}
                   </span>
-                  <span className="flex min-w-0 flex-col">
+                  <span className="flex min-w-0 flex-1 flex-col">
                     <span>{segment.text}</span>
                     {rowVi !== null ? (
                       <span className="text-sm font-normal text-muted-foreground">
@@ -1219,7 +1337,16 @@ export function PlayerScreen({
                       </span>
                     ) : null}
                   </span>
-                </button>
+                  <button
+                    aria-label={`Phát câu ${index + 1}`}
+                    className="btn-press grid size-11 shrink-0 place-items-center rounded-full border-2 border-foreground bg-card text-foreground"
+                    onClick={() => seekToSegment(index)}
+                    title="Phát câu này"
+                    type="button"
+                  >
+                    <Play aria-hidden="true" className="size-4 fill-current" />
+                  </button>
+                </div>
               </li>
             );
           })}

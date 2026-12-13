@@ -17,6 +17,7 @@ import {
   type RiffStorage,
   type Settings,
   type StorageAreaLike,
+  type TranscriptClickAction,
   type VideoRecord,
 } from '@riff/lib/storage';
 import { parseYouTubeUrl } from '@riff/lib/youtube';
@@ -165,6 +166,8 @@ export type PlayerOpen = {
   aiManualBaseUrl: string;
   /** Lookup + TTS settings snapshot (#183); lookupEnabled defaults on. */
   lookupEnabled: boolean;
+  /** #210 tap/click action on transcript text (mobile-only UI). */
+  transcriptClickAction: TranscriptClickAction;
   aiTtsEnabled: boolean;
   aiTtsVoice: string;
   aiTtsModel: string;
@@ -210,6 +213,7 @@ export async function loadPlayerOpen(
     aiEffort: index.settings.aiEffort,
     aiManualBaseUrl: index.settings.aiManualBaseUrl,
     lookupEnabled: index.settings.lookupEnabled ?? true,
+    transcriptClickAction: index.settings.transcriptClickAction ?? 'lookup',
     aiTtsEnabled: index.settings.aiTtsEnabled,
     aiTtsVoice: index.settings.aiTtsVoice,
     aiTtsModel: index.settings.aiTtsModel,
