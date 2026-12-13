@@ -1,0 +1,10 @@
+# GitHub Pages serves this repo root (the store privacy policy lives
+# at /store/privacy-policy.html). Exclude build/native trees Jekyll
+# must not scan — notably mobile/, whose Capacitor SPM symlink
+# (CapApp-SPM/symlinks/capacitor-ios -> ../../../../node_modules/...)
+# dangles on a clean checkout and crashed Jekyll's realpath walk.
+exclude:
+  - mobile/
+  - node_modules/
+  - .output/
+  - .wxt/
