@@ -1117,6 +1117,8 @@ Exit:
 
 ### P4 — Store (1–2 tuần)
 
+**Chuẩn bị Android (2026-12-13):** platform đã thêm bằng `cap add android`; embedded loopback server Android mirror iOS (`LocalServer.java` bind 127.0.0.1:51823 phục vụ `assets/public`, SPA fallback + cache policy như Swift; `network_security_config.xml` chỉ mở cleartext cho 127.0.0.1) để `server.url` dùng chung một origin với iOS. Icon app iOS + Android sinh từ master `public/icon/icon.svg` qua các nguồn trong `mobile/assets/` bằng `@capacitor/assets` (foreground Android thu 75% vào safe-zone của adaptive icon; nền `#F7EBD2`); splash iOS cũng sinh từ icon. Build Android cần **JDK 21** (`JAVA_HOME` trỏ openjdk@21 — toolchain của Capacitor yêu cầu đúng 21) + `sdk.dir` trong `local.properties` (không commit). Smoke trên emulator Android 15 arm64 (API 35): Home render đúng, mở video chạy Player + captions + highlight, không lỗi 153. Còn lại của P4 (Luyện/ghi âm/STT trên Android WebView, release/AAB/signing, store) làm tiếp theo ticket riêng.
+
 - iOS archive, signing, TestFlight (trước).
 - Android release build/AAB, signing, versionCode (sau).
 - Accessibility pass, font scale, reduced motion.
