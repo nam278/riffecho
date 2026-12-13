@@ -591,7 +591,7 @@ export function DrillCard(props: DrillCardProps) {
             >
               {LUYEN_RATES.map((value) => (
                 <ToggleGroupItem
-                  className="min-h-11 min-w-0 flex-[1_1_30%] rounded-md px-2 text-sm font-black data-[pressed]:bg-primary data-[pressed]:text-primary-foreground"
+                  className="min-h-11 min-w-0 flex-[1_1_30%] rounded-md px-2 text-sm font-black data-[pressed]:bg-primary data-[pressed]:text-primary-foreground min-[360px]:flex-[1_1_0%]"
                   key={value}
                   value={String(value)}
                 >
