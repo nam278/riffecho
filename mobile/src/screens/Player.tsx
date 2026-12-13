@@ -400,15 +400,37 @@ export function PlayerScreen({
     // the transcript list move far more than 24px and still fire
     // pointercancel when the browser takes the gesture over.
     const TAP_MAX_MOVE_PX = 24;
-    let downPos: { x: number; y: number; el: Element | null } | null = null;
+    // Android Chrome hands the gesture to the scroller past its ~8px
+    // touch slop and then sends pointercancel instead of pointerup, so
+    // a normal thumb tap that drifts a few px was dropped outright
+    // (owner: "click mấy phát mới ăn", Android 2026-12-13). A cancel
+    // this close to the touch point — and too short to be a long-press
+    // selection — still counts as a tap.
+    const CANCEL_TAP_MAX_MOVE_PX = 12;
+    const CANCEL_TAP_MAX_MS = 500;
+    // The word is resolved on pointerdown, against the layout the
+    // learner aimed at. Resolving on pointerup measured the lift point
+    // (up to TAP_MAX_MOVE_PX away, i.e. the neighbouring word) after
+    // the smooth auto-scroll could already have moved the sentence —
+    // the "lệch từ" report. Touchmove also updates the last position:
+    // the browser keeps sending it while it scrolls, so a real scroll
+    // is never mistaken for a tap on cancel.
+    type TapGesture = {
+      x: number;
+      y: number;
+      at: number;
+      el: Element;
+      word: string;
+      lastX: number;
+      lastY: number;
+    };
+    let gesture: TapGesture | null = null;
     let downCancelled = false;
     const lookupTextElement = (target: EventTarget | null): Element | null =>
       target instanceof Element &&
       target.closest('button, a, input, textarea, select') === null
         ? target.closest('[data-lookup-text]')
         : null;
-    const isLookupTextTarget = (target: EventTarget | null): boolean =>
-      lookupTextElement(target) !== null;
     // Mouse only: a right-click (or non-primary mouse button) must not
     // look up; touch/pen taps report button/isPrimary inconsistently
     // across WKWebView versions, so they are gated by target + movement.
@@ -416,31 +438,37 @@ export function PlayerScreen({
       event.pointerType !== 'mouse' || (event.isPrimary && event.button === 0);
     const onPointerDown = (event: PointerEvent) => {
       downCancelled = false;
+      gesture = null;
       if (!isPrimaryPress(event)) {
-        downPos = null;
         downCancelled = true;
         return;
       }
-      downPos = isLookupTextTarget(event.target)
-        ? {
-            x: event.clientX,
-            y: event.clientY,
-            el: lookupTextElement(event.target),
-          }
-        : null;
+      const el = lookupTextElement(event.target);
+      if (el === null) return;
+      gesture = {
+        x: event.clientX,
+        y: event.clientY,
+        at: Date.now(),
+        el,
+        word: wordAtPoint(event.clientX, event.clientY, el),
+        lastX: event.clientX,
+        lastY: event.clientY,
+      };
     };
-    const onPointerMove = (event: PointerEvent) => {
-      if (
-        downPos !== null &&
-        Math.hypot(event.clientX - downPos.x, event.clientY - downPos.y) >=
-          TAP_MAX_MOVE_PX
-      ) {
+    const trackMove = (clientX: number, clientY: number) => {
+      if (gesture === null) return;
+      gesture.lastX = clientX;
+      gesture.lastY = clientY;
+      if (Math.hypot(clientX - gesture.x, clientY - gesture.y) >= TAP_MAX_MOVE_PX) {
         downCancelled = true;
       }
     };
-    const onPointerCancel = () => {
-      downPos = null;
-      downCancelled = true;
+    const onPointerMove = (event: PointerEvent) => {
+      trackMove(event.clientX, event.clientY);
+    };
+    const onTouchMove = (event: TouchEvent) => {
+      const touch = event.touches[0];
+      if (touch !== undefined) trackMove(touch.clientX, touch.clientY);
     };
     const wordFromCaret = (clientX: number, clientY: number): string => {
       const doc = document as Document & {
@@ -497,49 +525,71 @@ export function PlayerScreen({
     ): string =>
       wordFromCaret(clientX, clientY) ||
       (fallbackEl !== null ? wordByGeometry(fallbackEl, clientX, clientY) : '');
+    const hasTextSelection = (): boolean => {
+      const selection = window.getSelection();
+      return (
+        selection !== null &&
+        !selection.isCollapsed &&
+        selection.toString().trim() !== ''
+      );
+    };
+    const openLookup = (word: string): void => {
+      if (word === '') return;
+      if (hasTextSelection()) return;
+      if (pauseOnLookup) pauseVideoForLookup();
+      lastSelectionRef.current = word;
+      setLookupInitialText(word);
+      setLookupOpen(true);
+    };
     const onPointerUp = (event: PointerEvent) => {
-      const start = downPos;
+      const start = gesture;
       const cancelled = downCancelled;
-      downPos = null;
+      gesture = null;
       downCancelled = false;
-      if (!isPrimaryPress(event)) return;
-      if (cancelled || start === null) return;
+      if (!isPrimaryPress(event) || cancelled || start === null) return;
       if (
         Math.hypot(event.clientX - start.x, event.clientY - start.y) >=
         TAP_MAX_MOVE_PX
       ) {
         return;
       }
-      if (!isLookupTextTarget(event.target)) return;
-      const selection = window.getSelection();
+      // The lift point can drift onto the neighbouring word or the VI
+      // gloss, so the down-point word wins; the lift point only fills
+      // in when the touch itself missed the glyph.
+      const word =
+        start.word === ''
+          ? wordAtPoint(event.clientX, event.clientY, start.el) ||
+            wordByGeometry(start.el, start.x, start.y)
+          : start.word;
+      openLookup(word);
+    };
+    // Android turns a slightly drifting tap into a scroll and cancels
+    // the gesture without a pointerup: keep it when it barely moved
+    // and was too short for a long-press selection.
+    const onCancel = () => {
+      const start = gesture;
+      gesture = null;
+      downCancelled = false;
+      if (start === null || start.word === '') return;
       if (
-        selection !== null &&
-        !selection.isCollapsed &&
-        selection.toString().trim() !== ''
+        Math.hypot(start.lastX - start.x, start.lastY - start.y) >
+        CANCEL_TAP_MAX_MOVE_PX
       ) {
         return;
       }
-      const upEl = lookupTextElement(event.target);
-      let word = wordAtPoint(event.clientX, event.clientY, upEl ?? start.el);
-      if (word === '' && start.el !== null) {
-        // The lift point missed (edge of a glyph): retry from where
-        // the finger actually went down.
-        word = wordByGeometry(start.el, start.x, start.y);
-      }
-      if (word === '') return;
-      if (pauseOnLookup) pauseVideoForLookup();
-      lastSelectionRef.current = word;
-      setLookupInitialText(word);
-      setLookupOpen(true);
+      if (Date.now() - start.at > CANCEL_TAP_MAX_MS) return;
+      openLookup(start.word);
     };
     document.addEventListener('pointerdown', onPointerDown);
     document.addEventListener('pointermove', onPointerMove);
-    document.addEventListener('pointercancel', onPointerCancel);
+    document.addEventListener('pointercancel', onCancel);
+    document.addEventListener('touchmove', onTouchMove, { passive: true });
     document.addEventListener('pointerup', onPointerUp);
     return () => {
       document.removeEventListener('pointerdown', onPointerDown);
       document.removeEventListener('pointermove', onPointerMove);
-      document.removeEventListener('pointercancel', onPointerCancel);
+      document.removeEventListener('pointercancel', onCancel);
+      document.removeEventListener('touchmove', onTouchMove);
       document.removeEventListener('pointerup', onPointerUp);
     };
   }, [adapter, lookupEnabled, lookupOpen, pauseVideoForLookup, readyPlayer]);
