@@ -366,7 +366,9 @@ export function PlayerScreen({
 
   const handleManualPreview = () => {
     if (manualAb.segment === null) return;
-    segmentPlayer.playSegment(manualAb.segment, 1);
+    // Same rate as the card's Nghe mẫu: preview must not reset the
+    // learner's chosen speed back to 1x.
+    segmentPlayer.playSegment(manualAb.segment, luyen.rate);
   };
 
   const handleStartManualTraining = () => {
@@ -681,7 +683,11 @@ export function PlayerScreen({
             </div>
           </div>
         ) : segments.length === 0 ? (
-          manualAb.panelOpen ? (
+          player.status !== 'ready' ? (
+            <p className="px-4 py-3 text-sm font-bold text-muted-foreground">
+              Đang tải…
+            </p>
+          ) : manualAb.panelOpen ? (
             <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-4">
               <ManualAbPanel
                 currentTimeMs={manualAb.currentTimeMs}

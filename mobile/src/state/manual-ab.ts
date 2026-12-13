@@ -21,7 +21,7 @@ export const DEFAULT_MANUAL_SPAN_MS = 5000;
  * Clamp a manual range so B starts at least 500ms after A and stays inside
  * the video. Returns null when the media is too short to hold a riff.
  */
-export function normalizeLoopRange(
+function normalizeLoopRange(
   startMs: number,
   endMs: number,
   durationMs = 0,

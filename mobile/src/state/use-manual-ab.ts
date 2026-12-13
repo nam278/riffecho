@@ -14,7 +14,6 @@ import type { Segment } from '@riff/lib/messages';
 import type { PlayerAdapter } from '@/platform/player';
 import {
   defaultManualDraft,
-  isManualRangeValid,
   manualSegmentForDraft,
   setDraftPoint,
   type ManualDraft,
@@ -25,7 +24,6 @@ export type ManualAbView = {
   currentTimeMs: number;
   /** Valid hand-made practice segment (no target text), or null. */
   segment: Segment | null;
-  valid: boolean;
   panelOpen: boolean;
   training: boolean;
   setA: () => void;
@@ -58,15 +56,16 @@ export function useManualAbSession(
     seededForRef.current = null;
   }, [videoId]);
 
-  // Display clock for the panel while manual mode is on screen.
+  // Display clock for the panel only: while training/recording the panel
+  // is unmounted, so polling would just re-render the card 4×/second.
   useEffect(() => {
-    if (!enabled || adapter === null) return;
+    if (!enabled || adapter === null || !panelOpen) return;
     setCurrentTimeMs(adapter.getTimeMs());
     const timer = setInterval(() => {
       setCurrentTimeMs(adapter.getTimeMs());
     }, CLOCK_POLL_MS);
     return () => clearInterval(timer);
-  }, [adapter, enabled]);
+  }, [adapter, enabled, panelOpen]);
 
   const adapterRef = useRef<PlayerAdapter | null>(null);
   adapterRef.current = adapter;
@@ -109,7 +108,6 @@ export function useManualAbSession(
   }, [videoId]);
 
   const segment = useMemo(() => manualSegmentForDraft(draft), [draft]);
-  const valid = isManualRangeValid(draft);
 
   const startTraining = useCallback(() => {
     if (segment === null) return;
@@ -126,7 +124,6 @@ export function useManualAbSession(
     draft,
     currentTimeMs,
     segment,
-    valid,
     panelOpen,
     training,
     setA,
