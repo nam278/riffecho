@@ -105,6 +105,24 @@ describe('useWatchPlayer autoplay', () => {
     expect(adapter.play).toHaveBeenCalledTimes(2);
   });
 
+  it('does not retry a refused autoplay after a mode round-trip', () => {
+    const adapter = fakeAdapter();
+    mount();
+    render(readyPlayer(adapter), true);
+    expect(adapter.play).toHaveBeenCalledTimes(1);
+
+    // Refused autoplay: PLAYING never arrives, but buffering still
+    // retries within this first Xem entry.
+    adapter.emitState(3);
+    expect(adapter.play).toHaveBeenCalledTimes(2);
+
+    // The adapter was marked attempted up front, so leaving and
+    // returning to Xem does not re-attempt.
+    render(readyPlayer(adapter), false);
+    render(readyPlayer(adapter), true);
+    expect(adapter.play).toHaveBeenCalledTimes(2);
+  });
+
   it('never plays while disabled, then plays on entering Xem', () => {
     const adapter = fakeAdapter();
     mount();

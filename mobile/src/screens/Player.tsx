@@ -171,7 +171,7 @@ export function PlayerScreen({
   }, [player.status, storage, videoId]);
 
   const watching = mode === 'watch';
-  const { segments, playing, activeIndex, adSuspected, seekToSegment } =
+  const { segments, playing, paused, activeIndex, adSuspected, seekToSegment } =
     useWatchPlayer(storage, videoId, player, watching);
 
   const adapter = player.status === 'ready' ? player.adapter : null;
@@ -1183,11 +1183,11 @@ export function PlayerScreen({
             The tap is a real gesture, so play() starts here even when
             autoplay was refused. Pointer events stay off outside the
             button so YouTube's seek/volume controls keep working. */}
-        {watching && player.status === 'ready' && !playing ? (
+        {watching && player.status === 'ready' && paused ? (
           <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center">
             <button
               aria-label="Phát video"
-              className="pointer-events-auto flex size-16 items-center justify-center rounded-full border-2 border-primary-foreground bg-primary/80 text-primary-foreground shadow-lg active:bg-primary"
+              className="btn-press pointer-events-auto flex size-16 items-center justify-center rounded-full border-2 border-primary-foreground bg-primary/80 text-primary-foreground shadow-lg active:bg-primary"
               onClick={() => {
                 void adapter?.play().catch(() => undefined);
               }}
