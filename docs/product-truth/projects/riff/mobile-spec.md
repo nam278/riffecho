@@ -701,7 +701,7 @@ export type PlayerAdapter = {
 - `playerVars`: `controls: 1`, `rel: 0`, `modestbranding: 1`, `playsinline: 1`, `origin: window.location.origin`.
 - Poll `getCurrentTime()` bằng `requestAnimationFrame`, throttle 100ms; khi pause/background dừng poll.
 - `getDuration()` thay đổi hoặc time nhảy > 1.5s → nghi ad/seek ngoài ý muốn.
-- Autoplay: chỉ play sau gesture (tap “Phát”/“Nghe câu”); không autoplay khi mở video.
+- Autoplay: vào trang Xem tự phát một lần khi player sẵn sàng (mỗi adapter một lần; quay lại Xem sau Luyện/Nghe chép không phát lại nếu đã tự phát trước đó trong cùng lần mở video — chủ app 2026-12-13). WKWebView có thể từ chối autoplay có tiếng (đã xác nhận trên simulator: cả `playVideo()` sau cue lẫn `autoplay: 1` đều bị chặn, khung hình đen và chrome của YouTube mờ đi) nên khi đang dừng ở Xem luôn có nút Play nổi giữa khung video để bấm phát ngay bằng một chạm thật. Nghe chép/Luyện không autoplay liên tục: vẫn cần bấm “Nghe câu”/nút Phát từng hàng.
 - Loop:
   - `lib/loop.ts` state machine; một lượt cho Nghe chép/Luyện (`repeats: 1`, `gapMs: 0`) và replay thủ công.
   - Tick: `loopTick(state, performance.now(), player.getTimeMs(), { frameMs })`.

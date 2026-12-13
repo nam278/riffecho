@@ -3,12 +3,18 @@
  * yields the active sentence, play/pause and the ad heuristic; taps seek;
  * the active segment is saved for resume. Inert unless `enabled` (watch
  * mode) so dictation/practice modes do not poll or overwrite progress.
+ * Entering Xem autoplays once per mounted adapter (owner 2026-12-13):
+ * the first time the hook is enabled with a ready adapter it plays
+ * and marks that adapter attempted immediately — so a play the
+ * autoplay policy refuses (PLAYING never arrives) is not retried on
+ * later returns to Xem, and mode round-trips never replay.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import type { Segment } from '@riff/lib/messages';
 import type { RiffStorage } from '@riff/lib/storage';
 
+import type { PlayerAdapter } from '@/platform/player';
 import { saveActiveSegment } from '@/state/library';
 import type { PlayerState } from '@/state/use-player';
 import {
@@ -21,12 +27,16 @@ import {
 const POLL_MS = 100;
 const REPOLL_MS = 150;
 const PLAYING = 1;
+const PAUSED = 2;
+const BUFFERING = 3;
+const CUED = 5;
 
 export type WatchState = {
   player: PlayerState;
   segments: Segment[];
   timeMs: number;
   playing: boolean;
+  paused: boolean;
   activeIndex: number;
   adSuspected: boolean;
   seekToSegment: (index: number) => void;
@@ -40,8 +50,10 @@ export function useWatchPlayer(
 ): WatchState {
   const [timeMs, setTimeMs] = useState(0);
   const [playing, setPlaying] = useState(false);
+  const [paused, setPaused] = useState(false);
   const [adSuspected, setAdSuspected] = useState(false);
   const previousSample = useRef<ClockSample | null>(null);
+  const autoStartedAdapterRef = useRef<PlayerAdapter | null>(null);
   const savedIndexRef = useRef(-1);
   const repollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pollRef = useRef<() => void>(() => undefined);
@@ -69,6 +81,7 @@ export function useWatchPlayer(
     // duration can never latch an ad on its own.
     setAdSuspected(jumped);
     const paused = adapter.isPaused();
+    setPaused(paused);
     // While paused the interval does not run, so a jump caught on the last
     // settle event would never clear: schedule ONE re-poll shortly after;
     // the settled sample (unchanged clock) evaluates false and clears it.
@@ -94,12 +107,50 @@ export function useWatchPlayer(
   // Latest poll for the one-shot re-poll timer (stable identity per adapter).
   pollRef.current = poll;
 
+  // Autoplay once per adapter on entering Xem (see header). The
+  // adapter is marked attempted up front — not when PLAYING is seen —
+  // because on the refused-autoplay path PLAYING never arrives and a
+  // PLAYING-armed guard would re-attempt on every return to Xem. A
+  // play issued the moment the adapter becomes ready can land before
+  // the YouTube player has cued (verified on the iOS simulator:
+  // silently ignored), so within this first Xem entry playback is
+  // retried on the buffering/cued states — still inside the opening
+  // tap's activation window — and the retries stop once PLAYING is
+  // seen. Attempts are capped; a play the WebView policy rejects
+  // leaves the native controls (and the overlay Play) in charge.
+  useEffect(() => {
+    if (!enabled || adapter === null) return;
+    if (autoStartedAdapterRef.current === adapter) return;
+    autoStartedAdapterRef.current = adapter;
+    // `autoplay: 1` may already be PLAYING before this subscription
+    // exists (state changes are not replayed to new listeners).
+    if (adapter.getState() === PLAYING) return;
+    let attempts = 0;
+    const attempt = (): void => {
+      if (attempts >= 5) return;
+      attempts += 1;
+      void adapter.play().catch(() => undefined);
+    };
+    attempt();
+    const unsubscribe = adapter.onStateChange((state) => {
+      if (state === PLAYING) {
+        unsubscribe();
+        return;
+      }
+      if (state === BUFFERING || state === CUED) {
+        attempt();
+      }
+    });
+    return unsubscribe;
+  }, [adapter, enabled]);
+
   useEffect(() => {
     if (!enabled || adapter === null) return;
     previousSample.current = null;
     poll();
     const unsubscribe = adapter.onStateChange((state) => {
       setPlaying(state === PLAYING);
+      setPaused(state === PAUSED);
       poll();
     });
     return () => {
@@ -152,6 +203,7 @@ export function useWatchPlayer(
     segments,
     timeMs,
     playing,
+    paused,
     activeIndex,
     adSuspected: enabled && adSuspected,
     seekToSegment,

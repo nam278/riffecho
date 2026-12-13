@@ -30,6 +30,12 @@ export type YouTubeApi = {
 export type YouTubeDriverOptions = {
   api?: YouTubeApi;
   loadApi?: () => Promise<YouTubeApi>;
+  /**
+   * Ask YouTube to start playback on load (`autoplay: 1`). Only set
+   * when the video is opened into Xem — the WebView may still refuse
+   * audible autoplay, in which case the player stays cued/paused.
+   */
+  autoplay?: boolean;
   /** Page origin to pass to YouTube; defaults to the page origin, `null` omits it. */
   origin?: string | null;
   /** Fail the mount if neither onReady nor onError fires within this long (network loss after iframe creation must not hang forever). */
@@ -121,6 +127,7 @@ export async function createYouTubePlayerDriver(
     fail(new Error('YouTube player mount timed out'));
   }, options.mountTimeoutMs ?? DEFAULT_MOUNT_TIMEOUT_MS);
   const playerVars: Record<string, unknown> = {
+    autoplay: options.autoplay === true ? 1 : 0,
     // Native captions stay off (see unloadModule in onReady): in Nghe chép
     // the caption track would leak the answer inside the frame, and mobile
     // Xem has no in-video subtitle overlay (owner-directed: the highlighted
