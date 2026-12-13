@@ -13,6 +13,7 @@ import { JourneyScreen } from '@/screens/Journey';
 import { PlayerScreen } from '@/screens/Player';
 import { SettingsScreen } from '@/screens/Settings';
 import { tabForRoute, visibleTabs, type Route, type TabId } from '@/state/routes';
+import { useAppearance } from '@/state/use-appearance';
 
 const TAB_LABELS: Record<TabId, string> = {
   home: 'Học',
@@ -22,6 +23,7 @@ const TAB_LABELS: Record<TabId, string> = {
 
 export function AppShell({ storage }: { storage: RiffStorage }) {
   const [route, setRoute] = useState<Route>({ name: 'home' });
+  const appearance = useAppearance(storage, route.name);
   // Null until the stored flag loads — Journey stays hidden meanwhile so
   // opted-out users never see it flash.
   const [dictationGame, setDictationGame] = useState<boolean | null>(null);
@@ -55,7 +57,7 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
   };
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-[#faf7ef] text-stone-900">
+    <div className="flex h-full min-h-0 flex-col bg-[#faf7ef] text-stone-900 dark:bg-stone-950 dark:text-stone-100">
       {route.name === 'player' ? (
         <PlayerScreen
           mode={route.mode}
@@ -70,7 +72,15 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
       ) : showJourney ? (
         <JourneyScreen />
       ) : route.name === 'settings' ? (
-        <SettingsScreen />
+        <SettingsScreen
+          onAppearanceChange={(theme, skin) => {
+            appearance.setTheme(theme);
+            appearance.setSkin(skin);
+          }}
+          onDataCleared={() => setRoute({ name: 'home' })}
+          onGameChange={setDictationGame}
+          storage={storage}
+        />
       ) : (
         <HomeScreen
           onOpenPlayer={(videoId, mode) =>
@@ -82,13 +92,15 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
 
       <nav
         aria-label="Điều hướng chính"
-        className="flex shrink-0 border-t-2 border-stone-800 bg-white"
+        className="flex shrink-0 border-t-2 border-stone-800 bg-white dark:border-stone-600 dark:bg-stone-900"
       >
         {tabs.map((tab) => (
           <button
             aria-current={activeTab === tab ? 'page' : undefined}
             className={`flex-1 px-2 py-3 text-sm font-black ${
-              activeTab === tab ? 'bg-amber-200' : 'text-stone-500'
+              activeTab === tab
+                ? 'bg-amber-200 text-stone-900 dark:bg-amber-300 dark:text-stone-900'
+                : 'text-stone-500 dark:text-stone-400'
             }`}
             key={tab}
             onClick={() => selectTab(tab)}

@@ -9,7 +9,6 @@ import type { PracticeMode } from '@riff/lib/modes';
 import type { TranscriptFailureReason } from '@riff/lib/messages';
 import type { RiffStorage } from '@riff/lib/storage';
 
-import { mobileStorageArea } from '@/platform/storage';
 import {
   listRecents,
   prepareRecentOpen,
@@ -89,7 +88,7 @@ export function HomeScreen({ storage, onOpenPlayer }: HomeProps) {
 
   const deleteVideo = async (videoId: string) => {
     try {
-      await removeVideo(storage, videoId, mobileStorageArea);
+      await removeVideo(storage, videoId);
     } catch {
       setError('Không xoá được video này. Thử lại sau ít phút.');
       setConfirmDeleteId(null);
@@ -119,7 +118,7 @@ export function HomeScreen({ storage, onOpenPlayer }: HomeProps) {
       >
         <input
           aria-label="Link YouTube"
-          className="min-w-0 flex-1 rounded-xl border-2 border-stone-800 bg-white px-3 py-2.5 text-base"
+          className="min-w-0 flex-1 rounded-xl border-2 border-stone-800 dark:border-stone-600 bg-white dark:bg-stone-900 px-3 py-2.5 text-base"
           inputMode="url"
           onChange={(event) => {
             setDraft(event.target.value);
@@ -129,7 +128,7 @@ export function HomeScreen({ storage, onOpenPlayer }: HomeProps) {
           value={draft}
         />
         <button
-          className="shrink-0 rounded-xl bg-stone-900 px-4 py-2.5 font-bold text-white disabled:opacity-50"
+          className="shrink-0 rounded-xl bg-stone-900 px-4 py-2.5 font-bold text-white dark:bg-amber-300 dark:text-stone-900 disabled:opacity-50"
           disabled={busy || draft.trim().length === 0}
           type="submit"
         >
@@ -137,13 +136,13 @@ export function HomeScreen({ storage, onOpenPlayer }: HomeProps) {
         </button>
       </form>
       {error ? (
-        <p className="-mt-2 text-sm font-bold text-red-700" role="alert">
+        <p className="-mt-2 text-sm font-bold text-red-700 dark:text-red-400" role="alert">
           {error}
         </p>
       ) : null}
 
       {first === undefined ? (
-        <section className="rounded-2xl border-2 border-dashed border-stone-400 bg-white/60 px-4 py-6 text-center">
+        <section className="rounded-2xl border-2 border-dashed border-stone-400 bg-white/60 dark:bg-stone-900/60 px-4 py-6 text-center">
           <p className="font-bold">Chưa có video nào</p>
           <p className="mt-1 text-sm text-stone-600">
             Dán link một video YouTube có phụ đề tiếng Anh ở trên để bắt đầu.
@@ -213,7 +212,7 @@ function RecentCard({
   onConfirmDelete: () => void;
 }) {
   return (
-    <div className="rounded-2xl border-2 border-stone-800 bg-white p-3 shadow-[3px_3px_0_#1c1917]">
+    <div className="rounded-2xl border-2 border-stone-800 dark:border-stone-600 bg-white dark:bg-stone-900 p-3 shadow-[3px_3px_0_#1c1917]">
       <div className="flex items-center gap-3">
         <button
           aria-label={`Mở ${item.title}`}
@@ -223,7 +222,7 @@ function RecentCard({
         >
           <img
             alt=""
-            className="h-12 w-20 shrink-0 rounded-lg bg-stone-200 object-cover"
+            className="h-12 w-20 shrink-0 rounded-lg bg-stone-200 object-cover dark:bg-stone-800"
             src={item.thumbnailUrl}
           />
           <span className="min-w-0">
@@ -237,7 +236,7 @@ function RecentCard({
         </button>
         <button
           aria-label={`Xoá ${item.title}`}
-          className="min-h-[44px] shrink-0 rounded-lg border-2 border-stone-300 px-3 text-sm font-bold text-red-700"
+          className="min-h-[44px] shrink-0 rounded-lg border-2 border-stone-300 px-3 text-sm font-bold text-red-700 dark:text-red-400"
           onClick={onDeleteAsk}
           type="button"
         >
@@ -257,7 +256,7 @@ function RecentCard({
             Xoá
           </button>
           <button
-            className="min-h-[44px] shrink-0 rounded-md border-2 border-stone-400 bg-white px-3 font-bold"
+            className="min-h-[44px] shrink-0 rounded-md border-2 border-stone-400 bg-white dark:bg-stone-900 px-3 font-bold"
             onClick={onDeleteCancel}
             type="button"
           >

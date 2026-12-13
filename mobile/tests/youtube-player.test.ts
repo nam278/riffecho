@@ -15,6 +15,7 @@ function fakeApi() {
     getDuration: vi.fn(() => 10),
     getPlayerState: vi.fn(() => 1),
     setPlaybackRate: vi.fn(),
+    unloadModule: vi.fn(),
     addEventListener: vi.fn(),
     destroy: vi.fn(),
   } satisfies YouTubePlayerInstance;
@@ -50,10 +51,12 @@ function fakeApi() {
 describe('createYouTubePlayerDriver', () => {
   it('mounts the video and resolves after onReady', async () => {
     const host = document.createElement('div');
-    const { api, captured } = fakeApi();
+    const { api, captured, instance } = fakeApi();
 
     const driver = await createYouTubePlayerDriver(host, 'abc123', { api });
 
+    // Native captions unloaded so dictation answers cannot leak in-frame.
+    expect(instance.unloadModule).toHaveBeenCalledWith('captions');
     expect(captured()?.element).toBe(host);
     expect(captured()?.options.width).toBe('100%');
     expect(captured()?.options.height).toBe('100%');

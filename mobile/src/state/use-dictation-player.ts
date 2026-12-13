@@ -86,9 +86,11 @@ export function useDictationPlayer(
         setPlaying(false);
         return;
       }
-      // A native pause that persists past the start grace ends the pass
-      // instead of spinning rAF against a frozen clock.
-      if (current.isPaused()) {
+      // A native pause (state 2/0) that persists past the start grace ends
+      // the pass instead of spinning rAF against a frozen clock. Buffering
+      // (state 3) is not a user pause and never ends the pass.
+      const rawState = current.getState();
+      if (rawState === 2 || rawState === 0) {
         pausedSinceRef.current ??= now;
         const startedAt = startedAtRef.current;
         if (

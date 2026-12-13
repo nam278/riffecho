@@ -1,13 +1,14 @@
 /**
  * Nghe chép session state: loads the persisted session (or starts fresh at
- * the resume segment), saves on change (debounced, flushed on unmount so a
- * kill resumes the right sentence), and wraps the pure `lib/dictation`
- * operations. Screens render; this hook owns the session lifecycle.
+ * the resume segment), saves through a serialized write chain (debounced per
+ * change, flushed on mode change / background / unmount), and wraps the pure
+ * `lib/dictation` operations. Hidden-command phrases are NOT honored in P1:
+ * checking diffs the raw typed text (the game layer owns commands in P2+).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import {
-  checkDictationSegment,
+  checkDictation,
   dictationCurrentIndex,
   dictationDraft,
   dictationEntry,
@@ -28,11 +29,10 @@ import type { Segment } from '@riff/lib/messages';
 import type { RiffStorage } from '@riff/lib/storage';
 
 import {
-  loadDictationSession,
+  loadStoredDictationSession,
+  persistDictationSession,
   resolveDictationSession,
   saveActiveSegment,
-  saveDictationSession,
-  type DictationStore,
 } from '@/state/library';
 
 const SAVE_DEBOUNCE_MS = 250;
@@ -59,7 +59,6 @@ export type DictationSessionView = {
 
 export function useDictationSession(
   storage: RiffStorage,
-  area: DictationStore,
   videoId: string,
   segments: readonly Segment[],
   preferredSegmentId: string | null,
@@ -70,33 +69,54 @@ export function useDictationSession(
   const loadedForRef = useRef<string | null>(null);
   const sessionRef = useRef<DictationSession | null>(null);
   sessionRef.current = session;
+  const videoIdRef = useRef(videoId);
+  videoIdRef.current = videoId;
+
+  // Serialized write chain: a slow save can never overwrite a newer one.
+  const writeChainRef = useRef<Promise<void>>(Promise.resolve());
+  const enqueueSave = useCallback(
+    (targetVideoId: string, snapshot: DictationSession) => {
+      writeChainRef.current = writeChainRef.current
+        .then(() => persistDictationSession(targetVideoId, snapshot))
+        .catch(() => undefined);
+    },
+    [],
+  );
+  const flushSave = useCallback(() => {
+    const latest = sessionRef.current;
+    if (latest !== null) enqueueSave(videoIdRef.current, latest);
+  }, [enqueueSave]);
 
   // Load once per video when segments exist (stored session wins; otherwise
   // fresh at the resume segment, tolerance synced from global settings).
+  // loadedForRef is set ONLY after a successful resolve, so a load cancelled
+  // mid-flight (mode toggle, preferred-segment change) retries on re-run
+  // instead of stranding the card on "Đang tải…".
   useEffect(() => {
     if (!enabled || segments.length === 0) return;
     if (loadedForRef.current === videoId) return;
-    loadedForRef.current = videoId;
     let cancelled = false;
     void (async () => {
       const [stored, index] = await Promise.all([
-        loadDictationSession(area, videoId),
+        loadStoredDictationSession(videoId),
         storage.getIndex().catch(() => null),
       ]);
       if (cancelled) return;
-      const resolved = resolveDictationSession(
-        segments,
-        stored,
-        preferredSegmentId,
-        index?.settings.dictationIgnoreEdgeExtras ?? true,
+      loadedForRef.current = videoId;
+      setSession(
+        resolveDictationSession(
+          segments,
+          stored,
+          preferredSegmentId,
+          index?.settings.dictationIgnoreEdgeExtras ?? true,
+        ),
       );
-      setSession(resolved);
       setLoaded(true);
     })();
     return () => {
       cancelled = true;
     };
-  }, [area, enabled, preferredSegmentId, segments, storage, videoId]);
+  }, [enabled, preferredSegmentId, segments, storage, videoId]);
 
   // Reset the session when the video changes underneath the same screen.
   useEffect(() => {
@@ -107,20 +127,47 @@ export function useDictationSession(
     }
   }, [videoId]);
 
-  // Persist (debounced) + flush latest on unmount/video change.
+  // Debounced save per change; cleanup only cancels the pending timer (the
+  // flush points below own immediate writes).
   useEffect(() => {
     if (!loaded || session === null) return;
     const timer = setTimeout(() => {
-      void saveDictationSession(area, videoId, session).catch(() => undefined);
+      enqueueSave(videoId, session);
     }, SAVE_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [enqueueSave, loaded, session, videoId]);
+
+  // Flush when leaving dictation mode.
+  const wasEnabledRef = useRef(enabled);
+  useEffect(() => {
+    const was = wasEnabledRef.current;
+    wasEnabledRef.current = enabled;
+    if (was && !enabled) flushSave();
+  }, [enabled, flushSave]);
+
+  // Flush on unmount / video change (cleanup captures the outgoing video id;
+  // sessionRef still holds that video's latest session at cleanup time).
+  useEffect(() => {
+    const outgoingVideoId = videoId;
     return () => {
-      clearTimeout(timer);
       const latest = sessionRef.current;
-      if (latest !== null) {
-        void saveDictationSession(area, videoId, latest).catch(() => undefined);
-      }
+      if (latest !== null) enqueueSave(outgoingVideoId, latest);
     };
-  }, [area, loaded, session, videoId]);
+  }, [enqueueSave, videoId]);
+
+  // Flush when the app backgrounds so a kill loses at most the debounce tail.
+  useEffect(() => {
+    const onVisibility = () => {
+      if (typeof document !== 'undefined' && document.hidden) flushSave();
+    };
+    const onPageHide = () => flushSave();
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pagehide', onPageHide);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pagehide', onPageHide);
+    };
+  }, [flushSave]);
 
   // Shared resume segment (Home "Câu X") follows the dictation queue.
   const currentSegmentId = session?.currentSegmentId ?? null;
@@ -178,14 +225,25 @@ export function useDictationSession(
   const check = useCallback(() => {
     if (segment === null) return;
     const target = segment;
-    withCurrent((current) =>
-      checkDictationSegment(
-        current,
-        target.id,
-        target.text,
-        dictationDraft(current, target.id),
-      ),
-    );
+    withCurrent((current) => {
+      // Revealed answers stay locked until Thử lại (lib rule).
+      if (current.entries[target.id]?.status === 'revealed') return current;
+      const typed = dictationDraft(current, target.id);
+      // Raw diff (no hidden-command bypass in P1): typing RIFFECHO* counts
+      // as ordinary wrong words until the game layer lands.
+      const result = checkDictation(target.text, typed, {
+        ignoreEdgeExtras: current.ignoreEdgeExtras,
+      });
+      if (result === null) return current;
+      return {
+        ...current,
+        entries: {
+          ...current.entries,
+          [target.id]: { status: 'checked' as const, typed, result },
+        },
+        drafts: { ...current.drafts, [target.id]: typed },
+      };
+    });
   }, [segment, withCurrent]);
 
   const reveal = useCallback(() => {

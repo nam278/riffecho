@@ -12,6 +12,7 @@ export type YouTubePlayerInstance = {
   getDuration(): number;
   getPlayerState(): number;
   setPlaybackRate(rate: number): void;
+  unloadModule?(name: string): void;
   addEventListener(
     event: string,
     cb: (event: { data: number }) => void,
@@ -99,9 +100,10 @@ export async function createYouTubePlayerDriver(
 
   let player!: YouTubePlayerInstance;
   const playerVars: Record<string, unknown> = {
-    // Captions off by default: in Nghe chép the native caption track would
-    // leak the answer inside the frame (learner can still enable CC in the
-    // player menu while watching).
+    // Native captions stay off (see unloadModule in onReady): in Nghe chép
+    // the caption track would leak the answer inside the frame, and Xem
+    // renders its own EN overlay. cc_load_policy alone is not enough — a
+    // WebView that previously enabled CC re-renders captions regardless.
     cc_load_policy: 0,
     controls: 1,
     rel: 0,
@@ -122,13 +124,34 @@ export async function createYouTubePlayerDriver(
       videoId,
       playerVars,
       events: {
-        onReady: () => ready(),
+        onReady: () => {
+          try {
+            player.unloadModule?.('captions');
+          } catch {
+            // Older API builds may not expose unloadModule; cc_load_policy
+            // above still covers the default case.
+          }
+          ready();
+        },
         onError: (event: { data: number }) => fail(new YouTubeMountError(event.data)),
       },
     });
   } catch (error) {
     fail(error);
   }
+
+  // The captions module loads lazily at first play/cue, so unloading at
+  // onReady alone can miss it; unload again on every state change (cheap,
+  // idempotent) so a stored CC-on preference can never surface captions.
+  // Optional chaining: when the constructor threw, `player` is undefined and
+  // the mount must reject with that error instead of a masking TypeError.
+  player?.addEventListener('onStateChange', () => {
+    try {
+      player.unloadModule?.('captions');
+    } catch {
+      // Module may not be loaded yet for this state; next change retries.
+    }
+  });
 
   await mounted;
 

@@ -21,6 +21,7 @@ import {
 import { parseYouTubeUrl } from '@riff/lib/youtube';
 
 import { loadCaptions } from '@/platform/captions';
+import { mobileStorageArea } from '@/platform/storage';
 
 export type RecentItem = {
   videoId: string;
@@ -206,18 +207,18 @@ export async function savePracticeMode(
 }
 
 /**
- * Delete a video with its transcript, progress, translation cache and — when
- * the raw area is passed — its stored dictation session.
+ * Delete a video with its transcript, progress, translation cache and stored
+ * dictation session. The raw area is resolved inside the controller so
+ * callers cannot silently orphan the session by omitting it.
  */
 export async function removeVideo(
   storage: RiffStorage,
   videoId: string,
-  area?: DictationStore,
 ): Promise<void> {
   await storage.removeVideo(videoId);
-  if (area !== undefined) {
-    await removeDictationSession(area, videoId).catch(() => undefined);
-  }
+  await removeDictationSession(mobileStorageArea, videoId).catch(
+    () => undefined,
+  );
 }
 
 /**
@@ -298,13 +299,13 @@ export function parseDictationSession(value: unknown): DictationSession | null {
     ) {
       return null;
     }
-    if (entry.status === 'checked' && !isRecord(entry.result)) {
+    if (entry.status === 'checked' && !isValidDictationResult(entry.result)) {
       return null;
     }
     if (
       entry.status === 'revealed' &&
       entry.result !== null &&
-      !isRecord(entry.result)
+      !isValidDictationResult(entry.result)
     ) {
       return null;
     }
@@ -313,6 +314,43 @@ export function parseDictationSession(value: unknown): DictationSession | null {
     if (typeof draft !== 'string') return null;
   }
   return value as unknown as DictationSession;
+}
+
+const WORD_KINDS = new Set(['correct', 'missing', 'wrong', 'near']);
+
+/**
+ * Deep-check a stored DictationResult: renderers map over `words` and the
+ * summary aggregates the counts, so a record-shaped-but-wrong result must
+ * reject the whole session instead of crashing the card.
+ */
+function isValidDictationResult(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  const { words, extras, ignoredExtras, correct, near, missing, wrong, total } =
+    value;
+  const isCount = (n: unknown) =>
+    typeof n === 'number' && Number.isFinite(n) && n >= 0;
+  if (
+    !Array.isArray(words) ||
+    !Array.isArray(extras) ||
+    !Array.isArray(ignoredExtras) ||
+    !isCount(correct) ||
+    !isCount(near) ||
+    !isCount(missing) ||
+    !isCount(wrong) ||
+    !isCount(total)
+  ) {
+    return false;
+  }
+  if (!extras.every((item) => typeof item === 'string')) return false;
+  if (!ignoredExtras.every((item) => typeof item === 'string')) return false;
+  return words.every(
+    (word) =>
+      isRecord(word) &&
+      typeof word.kind === 'string' &&
+      WORD_KINDS.has(word.kind) &&
+      typeof word.display === 'string' &&
+      typeof word.separator === 'string',
+  );
 }
 
 async function readDictationLru(area: DictationStore): Promise<string[]> {
@@ -357,6 +395,38 @@ export async function saveDictationSession(
   if (evicted.length > 0) {
     await area.remove(evicted.map(dictationSessionKey));
   }
+}
+
+/**
+ * Settings → Xoá toàn bộ dữ liệu: remove every key in the local store
+ * (videos, progress, settings, game profile, dictation sessions). The next
+ * index load recreates default settings.
+ */
+export async function clearAllData(area: DictationStore): Promise<void> {
+  const keys = Object.keys(await area.get());
+  if (keys.length > 0) {
+    await area.remove(keys);
+  }
+}
+
+/* Singleton-bound wrappers: app code (hooks/screens) never touches the raw
+   storage area; the area-explicit forms above remain for unit tests. */
+
+export function loadStoredDictationSession(
+  videoId: string,
+): Promise<DictationSession | null> {
+  return loadDictationSession(mobileStorageArea, videoId);
+}
+
+export function persistDictationSession(
+  videoId: string,
+  session: DictationSession,
+): Promise<void> {
+  return saveDictationSession(mobileStorageArea, videoId, session);
+}
+
+export function clearAllLocalData(): Promise<void> {
+  return clearAllData(mobileStorageArea);
 }
 
 /** Drop a video's stored session and its LRU slot (video deletion). */

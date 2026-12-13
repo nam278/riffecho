@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  checkDictation,
   checkDictationSegment,
   createDictationSession,
   dictationSummary,
@@ -12,6 +13,7 @@ import type { Segment } from '@riff/lib/messages';
 import type { StorageAreaLike } from '@riff/lib/storage';
 
 import {
+  clearAllData,
   dictationSessionKey,
   loadDictationSession,
   nextDictationLru,
@@ -211,5 +213,69 @@ describe('dictation flow through the shared engine', () => {
     } else {
       throw new Error('expected checked entry');
     }
+  });
+
+  it('raw diff does not honor engine bypass phrases (P1 gate)', () => {
+    // use-dictation checks via checkDictation directly; the shared engine
+    // would map RIFFECHO to a perfect result — pin that the raw path differs.
+    const raw = checkDictation('hello world', 'RIFFECHO', {
+      ignoreEdgeExtras: true,
+    });
+    expect(raw?.correct).toBe(0);
+    const bypassed = checkDictationSegment(
+      createDictationSession([{ id: 's1' }], 's1'),
+      's1',
+      'hello world',
+      'RIFFECHO',
+    );
+    const entry = bypassed.entries.s1;
+    expect(entry?.status).toBe('checked');
+    if (entry?.status === 'checked') {
+      expect(entry.result.correct).toBe(2);
+    }
+  });
+});
+
+describe('parseDictationSession result validation', () => {
+  const valid = createDictationSession(SEGMENTS, 's2');
+
+  it('rejects checked entries with a record-shaped-but-invalid result', () => {
+    // A bare {} result would crash the card renderer (result.words.map).
+    expect(
+      parseDictationSession({
+        ...valid,
+        entries: { s1: { status: 'checked', typed: 'x', result: {} } },
+      }),
+    ).toBeNull();
+    expect(
+      parseDictationSession({
+        ...valid,
+        entries: {
+          s1: {
+            status: 'checked',
+            typed: 'x',
+            result: {
+              words: [{ kind: 'bogus', display: 'x', separator: '' }],
+              extras: [],
+              ignoredExtras: [],
+              correct: 0,
+              near: 0,
+              missing: 1,
+              wrong: 0,
+              total: 1,
+            },
+          },
+        },
+      }),
+    ).toBeNull();
+  });
+});
+
+describe('clearAllData', () => {
+  it('empties the whole store', async () => {
+    const area = fakeArea();
+    await area.set({ a: 1, b: 2 });
+    await clearAllData(area);
+    expect(area.dump()).toEqual({});
   });
 });
