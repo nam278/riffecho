@@ -1,17 +1,22 @@
 name: Release
 
-# Ticket 2 of the P4 CI/CD plan: tag-triggered release packaging.
-# Builds the extension zip, an installable Android debug APK and the
-# iOS simulator app, then attaches them to a GitHub Release.
-# Store signing + TestFlight/Play upload is ticket 3 (needs the
-# Apple/Google accounts); nothing here is store-signed yet.
-# Manual dispatch (workflow_dispatch) builds the same artifacts
-# without publishing — signing jobs from forks never run because a
-# tag push cannot come from a fork.
+# Two independent release tracks (extension and mobile versions are
+# deliberately NOT kept in sync — they ship on different cadences):
+# - Extension: tag `v<version>` (must match root package.json) →
+#   GitHub Release with only the extension zip.
+# - Mobile: tag `mobile-v<version>` (must match mobile/package.json) →
+#   GitHub Release with only the Android APK (debug-signed,
+#   installable) and the iOS simulator app. Asset file names carry
+#   the mobile tag, so app version and file name never disagree.
+# Manual dispatch (workflow_dispatch) builds ALL artifacts without
+# publishing. Store signing + TestFlight/Play upload is CI ticket 3
+# (needs the Apple/Google accounts); nothing here is store-signed —
+# signing jobs from forks never run because a tag push cannot come
+# from a fork.
 
 on:
   push:
-    tags: ['v*']
+    tags: ['v*', 'mobile-v*']
   workflow_dispatch:
 
 concurrency:
@@ -24,6 +29,9 @@ permissions:
 jobs:
   extension:
     name: Extension zip
+    if: >-
+      github.event_name == 'workflow_dispatch'
+      || startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -58,6 +66,9 @@ jobs:
 
   android:
     name: Android APK (debug-signed, installable)
+    if: >-
+      github.event_name == 'workflow_dispatch'
+      || startsWith(github.ref, 'refs/tags/mobile-v')
     runs-on: ubuntu-latest
     timeout-minutes: 40
     defaults:
@@ -70,6 +81,16 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: mobile/package-lock.json
+      - name: Tag must match mobile/package.json version
+        if: startsWith(github.ref, 'refs/tags/mobile-v')
+        working-directory: ${{ github.workspace }}
+        run: |
+          tag="${GITHUB_REF_NAME#mobile-v}"
+          pkg="$(node -p "require('./mobile/package.json').version")"
+          if [ "$tag" != "$pkg" ]; then
+            echo "Tag mobile-v$tag does not match mobile/package.json version $pkg"
+            exit 1
+          fi
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -101,6 +122,9 @@ jobs:
 
   ios:
     name: iOS simulator app
+    if: >-
+      github.event_name == 'workflow_dispatch'
+      || startsWith(github.ref, 'refs/tags/mobile-v')
     runs-on: macos-latest
     timeout-minutes: 45
     defaults:
@@ -131,17 +155,26 @@ jobs:
         run: >-
           ditto -c -k --keepParent
           ios/App/DerivedData/Build/Products/Debug-iphonesimulator/App.app
-          riffecho-ios-simulator-app.zip
+          riffecho-${GITHUB_REF_NAME}-ios-simulator-app.zip
       - uses: actions/upload-artifact@v4
         with:
           name: ios-simulator-app
-          path: mobile/riffecho-ios-simulator-app.zip
+          path: mobile/riffecho-*-ios-simulator-app.zip
           retention-days: 30
 
   publish:
     name: GitHub Release
     needs: [extension, android, ios]
-    if: startsWith(github.ref, 'refs/tags/v')
+    # Skipped jobs are the other track's; publish when every EXECUTED
+    # job succeeded (always() + no failure/cancelled in any result).
+    if: >-
+      always() && startsWith(github.ref, 'refs/tags/')
+      && !contains(needs.extension.result, 'failure')
+      && !contains(needs.android.result, 'failure')
+      && !contains(needs.ios.result, 'failure')
+      && !contains(needs.extension.result, 'cancelled')
+      && !contains(needs.android.result, 'cancelled')
+      && !contains(needs.ios.result, 'cancelled')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -157,12 +190,17 @@ jobs:
           mkdir -p dist
           find release-assets -type f \( -name '*.zip' -o -name '*.apk' \) -exec cp {} dist/ \;
           ls -lh dist
-          find dist -name '*-chrome.zip' | grep -q . || { echo "Missing extension zip asset"; exit 1; }
-          find dist -name '*android-debug.apk' | grep -q . || { echo "Missing Android APK asset"; exit 1; }
-          find dist -name '*ios-simulator-app.zip' | grep -q . || { echo "Missing iOS simulator asset"; exit 1; }
+          if [ "${GITHUB_REF_NAME#mobile-v}" != "$GITHUB_REF_NAME" ]; then
+            find dist -name '*android-debug.apk' | grep -q . || { echo "Missing Android APK asset"; exit 1; }
+            find dist -name '*ios-simulator-app.zip' | grep -q . || { echo "Missing iOS simulator asset"; exit 1; }
+            title="RiffEcho Mobile ${GITHUB_REF_NAME#mobile-v}"
+          else
+            find dist -name '*-chrome.zip' | grep -q . || { echo "Missing extension zip asset"; exit 1; }
+            title="RiffEcho Extension $GITHUB_REF_NAME"
+          fi
           gh release create "$GITHUB_REF_NAME" dist/* \
             --repo "$GITHUB_REPOSITORY" \
-            --title "RiffEcho $GITHUB_REF_NAME" \
+            --title "$title" \
             --generate-notes \
           || gh release upload "$GITHUB_REF_NAME" dist/* --clobber \
             --repo "$GITHUB_REPOSITORY"
