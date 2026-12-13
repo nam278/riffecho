@@ -23,7 +23,13 @@ export function PlayerScreen({ storage, videoId, mode, onBack }: PlayerProps) {
   const player = usePlayerMount(storage, videoId, hostRef);
 
   const title =
-    player.status === 'ready' ? player.video.title : 'Đang tải…';
+    player.status === 'ready'
+      ? player.video.title
+      : player.status === 'not-found'
+        ? 'Không tìm thấy video'
+        : player.status === 'loading'
+          ? 'Đang tải…'
+          : 'Lỗi phát video';
   const total = player.status === 'ready' ? player.video.transcript.segments.length : 0;
   const resumeText =
     player.status === 'ready'
