@@ -379,6 +379,70 @@ describe('paragraph Dịch buttons injection (#221)', () => {
     expect(document.querySelectorAll('button')).toHaveLength(2);
   });
 
+  it('keeps indexes unique when a new paragraph is inserted before tagged ones on re-evaluation (#221)', () => {
+    document.body.innerHTML =
+      '<article><p>First paragraph text here.</p>' +
+      '<p>Second paragraph follows it.</p></article>';
+    runScript(buildParagraphActionsScript());
+
+    // A new paragraph appears before the already-tagged ones; on
+    // re-evaluation it must not reuse their indexes (0/1) — the
+    // counter continues after the highest index already seen, and
+    // the tagged paragraphs get no duplicate row.
+    const article = document.querySelector('article') as Element;
+    const inserted = document.createElement('p');
+    inserted.textContent = 'Inserted lead paragraph.';
+    article.insertBefore(inserted, article.firstChild);
+
+    runScript(buildParagraphActionsScript());
+
+    const paragraphs = [
+      ...document.querySelectorAll('p[data-riffecho-index]'),
+    ];
+    const indexes = paragraphs.map((p) =>
+      p.getAttribute('data-riffecho-index'),
+    );
+    expect(new Set(indexes).size).toBe(indexes.length);
+    expect(indexes).toEqual(['2', '0', '1']);
+    // Exactly one row per paragraph — none duplicated for the
+    // already-tagged nodes — and the new row sits right after the
+    // inserted paragraph.
+    expect(document.querySelectorAll('.riffecho-dich-row')).toHaveLength(3);
+    expect(document.querySelectorAll('button')).toHaveLength(6);
+    expect(
+      paragraphs[0]?.nextElementSibling?.classList.contains(
+        'riffecho-dich-row',
+      ),
+    ).toBe(true);
+    expect(
+      paragraphs[0]?.nextElementSibling?.getAttribute(
+        'data-riffecho-dich-row',
+      ),
+    ).toBe('2');
+
+    // Each Dịch button still posts its own paragraph index/text.
+    const rows = [...document.querySelectorAll('[data-riffecho-dich-row]')];
+    rows[0]?.querySelector('button')?.click();
+    expect(posted).toEqual([
+      {
+        type: 'paragraphAction',
+        action: 'translate',
+        index: 2,
+        text: 'Inserted lead paragraph.',
+      },
+    ]);
+    posted = [];
+    rows[1]?.querySelector('button')?.click();
+    expect(posted).toEqual([
+      {
+        type: 'paragraphAction',
+        action: 'translate',
+        index: 0,
+        text: 'First paragraph text here.',
+      },
+    ]);
+  });
+
   it('renders a translation result under the paragraph via the result script', () => {
     document.body.innerHTML = '<p>Paragraph text here.</p>';
     runScript(buildParagraphActionsScript());

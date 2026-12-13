@@ -384,7 +384,10 @@ export function parseParagraphAction(value: unknown): ParagraphAction | null {
  * text — it sits in normal flow after the paragraph. A tap posts
  * `{type:'paragraphAction', action:'translate', index, text}`.
  * Idempotent per paragraph (already-tagged nodes are skipped), so a
- * re-evaluation never duplicates rows. Buttons are real `<button>`s,
+ * re-evaluation never duplicates rows; paragraphs newly inserted
+ * before tagged ones continue after the highest existing index
+ * instead of reusing a tagged index (#221). Buttons are real
+ * `<button>`s,
  * which the tap-word script already treats as interactive (no word
  * lookup fires from them).
  *
@@ -497,12 +500,31 @@ ${POST_HELPER}
     }
   };
   var nodes = document.querySelectorAll('p');
+  // Index counter (#221): already-tagged paragraphs keep their
+  // existing data-riffecho-index; new paragraphs continue after
+  // the highest index seen, so a paragraph inserted before tagged
+  // ones on re-evaluation can never reuse their indexes. Every
+  // non-empty <p> contributes to the counter — tagged ones via
+  // their existing index (read back here), untagged ones as they
+  // are assigned below in document order. First evaluation (nothing
+  // tagged yet) starts at 0 and assigns in document order, exactly
+  // as before.
   var index = 0;
-  for (var i = 0; i < nodes.length && index < MAX_PARAGRAPHS; i += 1) {
+  for (var s = 0; s < nodes.length; s += 1) {
+    var sp = nodes[s];
+    var existing = sp.getAttribute ? sp.getAttribute('data-riffecho-index') : null;
+    if (existing === null) continue;
+    var stext = (sp.innerText || sp.textContent || '').replace(/\\s+/g, ' ').trim();
+    if (stext.length === 0) continue;
+    var sval = parseInt(existing, 10);
+    if (!isNaN(sval) && sval >= index) index = sval + 1;
+  }
+  for (var i = 0; i < nodes.length; i += 1) {
     var p = nodes[i];
-    if (p.getAttribute && p.getAttribute('data-riffecho-index') !== null) continue;
     var text = (p.innerText || p.textContent || '').replace(/\\s+/g, ' ').trim();
     if (text.length === 0) continue;
+    if (p.getAttribute && p.getAttribute('data-riffecho-index') !== null) continue;
+    if (index >= MAX_PARAGRAPHS) continue;
     if (text.length > MAX_CHARS) text = text.slice(0, MAX_CHARS);
     // Per-paragraph closure: the click handler must capture THIS
     // paragraph's index/text. Plain var bindings are function-

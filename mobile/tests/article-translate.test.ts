@@ -128,9 +128,13 @@ describe('rule-11 gate: insufficient branches make no network call', () => {
 
 describe('translateArticleParagraph with AI configured', () => {
   it('explicit AI sends exactly the tapped paragraph and returns its translation', async () => {
-    const seen: string[] = [];
+    const seen: Array<{ role: string; content: string }> = [];
+    let calls = 0;
     const completeFn: AiCompleteFn = async (_provider, input) => {
-      for (const message of input.messages) seen.push(message.content);
+      calls += 1;
+      for (const message of input.messages) {
+        seen.push({ role: message.role, content: message.content });
+      }
       return {
         text: 'Các cuộc đàm phán khí hậu tiếp tục hôm nay.',
         model: 'gemini-3.5-flash-lite',
@@ -150,7 +154,13 @@ describe('translateArticleParagraph with AI configured', () => {
       status: 'done',
       text: 'Các cuộc đàm phán khí hậu tiếp tục hôm nay.',
     });
-    expect(seen.join('\n')).toContain(PARAGRAPH);
+    expect(calls).toBe(1);
+    expect(seen).toHaveLength(2);
+    // Payload exclusivity (#221, pinned like #222): the user
+    // message is exactly the tapped paragraph — no neighbour text,
+    // no context, no history rides along.
+    expect(seen[1]).toEqual({ role: 'user', content: PARAGRAPH });
+    expect(seen[1]?.content).not.toContain('unrelated-front-door text');
   });
 
   it('auto + Ưu tiên AI with a key also translates', async () => {
