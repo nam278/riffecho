@@ -25,7 +25,7 @@ import { useAppearance } from '@/state/use-appearance';
 const TAB_LABELS: Record<TabId, string> = {
   home: 'Học',
   journey: 'Hành trình',
-  reader: 'Trình duyệt dịch',
+  reader: 'Trình duyệt',
   settings: 'Cài đặt',
 };
 

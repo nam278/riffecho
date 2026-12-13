@@ -161,12 +161,12 @@ Cột P3 nghiệm thu ở exit #185 (2026-12-13): bằng chứng theo từng tic
 Bottom tabs:
 
 ```
-[ Học ]   [ Hành trình ]   [ Trình duyệt dịch ]   [ Cài đặt ]
+[ Học ]   [ Hành trình ]   [ Trình duyệt ]   [ Cài đặt ]
 ```
 
 - **Học**: Home → Player.
 - **Hành trình**: game; ẩn nếu `dictationGame` tắt. Tàng Kinh Các vẫn mở được từ Settings.
-- **Trình duyệt dịch**: đọc báo tiếng Anh trong app (§6.10, #217/#218); luôn hiện kể cả khi game tắt.
+- **Trình duyệt** (tiêu đề trang “Trình duyệt dịch”): đọc báo tiếng Anh trong app (§6.10, #217/#218); luôn hiện kể cả khi game tắt.
 - **Cài đặt**: 4 tab (không Phụ đề).
 
 Route stack tối giản, không URL:
@@ -424,7 +424,7 @@ Sheet phải:
 
 ### 6.10. Trình duyệt dịch (#217/#218)
 
-Tab thứ tư ở bottom bar, mang tên **Trình duyệt dịch**, luôn hiện (kể cả khi game tắt) và vào/ra độc lập với các tab cũ. Đây là ngoại lệ mobile-only đã ghi của mobile parity rule (extension không có tương đương trong đợt này, như page subtitle). Mọi bề mặt React chỉ dùng semantic token; nút bấm ≥44pt.
+Tab thứ tư ở bottom bar, mang nhãn ngắn **Trình duyệt** (tiêu đề trang đầy đủ là **Trình duyệt dịch**), luôn hiện (kể cả khi game tắt) và vào/ra độc lập với các tab cũ. Đây là ngoại lệ mobile-only đã ghi của mobile parity rule (extension không có tương đương trong đợt này, như page subtitle). Mọi bề mặt React chỉ dùng semantic token; nút bấm ≥44pt.
 
 - **Trang chủ reader**: ô nhập địa chỉ web + nút **Mở**. Ở #218 ô này chỉ nhận địa chỉ: thiếu scheme thì tự thêm `https://`; scheme không phải http/https (kể cả dạng không `//` như `javascript:`) bị từ chối với lỗi ngay tại ô nhập; host không có dấu chấm (trừ `localhost`) bị coi là chưa đúng địa chỉ. Phân loại ô nhập thông minh (từ khoá tìm kiếm qua GDELT), preset nguồn và lịch sử đọc là các ticket sau (#219/#220/#224) nối vào đúng surface này.
 - **Trang gốc trong app (bề mặt chính)**: bài mở bằng **WebView native thứ hai** do plugin Capacitor tự viết trong repo (`mobile/plugins/article-browser`, khai báo `file:` trong `mobile/package.json`; đăng ký do `cap sync` sinh vào `CapApp-SPM/Package.swift`, `capacitor.settings.gradle`/`capacitor.build.gradle` và `packageClassList` — không sửa tay các file sinh này). Bridge WebView của app **không bao giờ** bị điều hướng sang URL bài. WebView nằm trong đúng khung chứa mà màn React dành sẵn: header điều hướng của app (nút **Quay lại**, tiêu đề trang, nút mở trình duyệt hệ thống) vẫn hiện; thanh tab dưới bị ẩn khi khung bài đang hiện. Liên kết trong trang điều hướng ngay trong WebView, không thoát app.
