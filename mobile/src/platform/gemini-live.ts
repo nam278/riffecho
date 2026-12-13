@@ -8,6 +8,7 @@
  * the selected one and a take is recording; nothing is persisted.
  */
 import {
+  AiError,
   GEMINI_PROVIDER,
   providerSupportsLiveTranscription,
   requestAiJson,
@@ -25,7 +26,6 @@ import {
   resolveLiveTranscriptionModel,
   liveTranscribeSocketUrl,
   type LiveTranscriptState,
-  type LiveTranscribeTokenResponse,
 } from '@riff/lib/live-transcribe';
 import type { RiffStorage } from '@riff/lib/storage';
 
@@ -42,6 +42,8 @@ const WORKLET_PROCESSOR = 'riff-live-transcribe';
 
 export const GEMINI_ERROR_KEY_MISSING =
   'Chưa có API key Google Gemini cho Máy nghe. Thêm key trong Cài đặt → Nói; bản ghi vẫn nằm trên máy.';
+export const GEMINI_ERROR_KEY_INVALID =
+  'Key Google Gemini không đúng hoặc không đủ quyền. Kiểm tra lại trong Cài đặt → Nói; bản ghi vẫn nằm trên máy.';
 export const GEMINI_ERROR_FAILED =
   'Không kết nối được nghe trực tiếp; bản ghi vẫn nằm trên máy.';
 export const GEMINI_ERROR_UNSUPPORTED =
@@ -49,13 +51,25 @@ export const GEMINI_ERROR_UNSUPPORTED =
 
 export type GeminiTokenStorage = Pick<RiffStorage, 'getIndex' | 'getAiKey'>;
 
+/**
+ * Mobile-local mint result: extends the shared token response with
+ * `key-invalid` so a rejected key gets its own copy instead of the generic
+ * connection failure (the shared lib type stays untouched).
+ */
+export type GeminiMintResult =
+  | { ok: true; token: string; modelId: string }
+  | {
+      ok: false;
+      reason: 'key-missing' | 'key-invalid' | 'unsupported' | 'failed';
+    };
+
 /** Mint a short-lived Live token exactly like the extension background. */
 export async function mintGeminiLiveToken(deps: {
   storage: GeminiTokenStorage;
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
   now?: Date;
-}): Promise<LiveTranscribeTokenResponse> {
+}): Promise<GeminiMintResult> {
   const { storage } = deps;
   let settings;
   try {
@@ -103,7 +117,15 @@ export async function mintGeminiLiveToken(deps: {
     return token === null
       ? { ok: false, reason: 'failed' }
       : { ok: true, token, modelId };
-  } catch {
+  } catch (error) {
+    // 401/403 from the token endpoint means the stored key itself was
+    // rejected — say so (and where to fix it) instead of blaming the network.
+    if (
+      error instanceof AiError &&
+      (error.kind === 'unauthorized' || error.kind === 'forbidden')
+    ) {
+      return { ok: false, reason: 'key-invalid' };
+    }
     return { ok: false, reason: 'failed' };
   } finally {
     clearTimeout(timeout);
@@ -370,9 +392,11 @@ export function createGeminiLiveSession(deps: {
         const message =
           response.reason === 'key-missing'
             ? GEMINI_ERROR_KEY_MISSING
-            : response.reason === 'unsupported'
-              ? GEMINI_ERROR_UNSUPPORTED
-              : GEMINI_ERROR_FAILED;
+            : response.reason === 'key-invalid'
+              ? GEMINI_ERROR_KEY_INVALID
+              : response.reason === 'unsupported'
+                ? GEMINI_ERROR_UNSUPPORTED
+                : GEMINI_ERROR_FAILED;
         fail(message);
         throw new Error(message);
       }

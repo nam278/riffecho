@@ -72,7 +72,7 @@ describe('mintGeminiLiveToken', () => {
     expect(url).not.toContain('secret-key');
   });
 
-  it('maps a provider rejection to failed, never a token', async () => {
+  it('maps a 403 token rejection to key-invalid, never a token', async () => {
     const fetchImpl = vi.fn(async () =>
       Promise.resolve(
         new Response(JSON.stringify({ error: 'bad key' }), { status: 403 }),
@@ -80,6 +80,28 @@ describe('mintGeminiLiveToken', () => {
     );
     const result = await mintGeminiLiveToken({
       storage: fakeStorage({ preferAi: true, key: 'wrong-key' }),
+      fetchImpl: fetchImpl as never,
+    });
+    expect(result).toEqual({ ok: false, reason: 'key-invalid' });
+  });
+
+  it('maps a 401 token rejection to key-invalid too', async () => {
+    const fetchImpl = vi.fn(async () =>
+      Promise.resolve(new Response('{}', { status: 401 })),
+    );
+    const result = await mintGeminiLiveToken({
+      storage: fakeStorage({ preferAi: true, key: 'wrong-key' }),
+      fetchImpl: fetchImpl as never,
+    });
+    expect(result).toEqual({ ok: false, reason: 'key-invalid' });
+  });
+
+  it('maps a provider 500 to failed, not key-invalid', async () => {
+    const fetchImpl = vi.fn(async () =>
+      Promise.resolve(new Response('{}', { status: 500 })),
+    );
+    const result = await mintGeminiLiveToken({
+      storage: fakeStorage({ preferAi: true, key: 'secret-key' }),
       fetchImpl: fetchImpl as never,
     });
     expect(result).toEqual({ ok: false, reason: 'failed' });

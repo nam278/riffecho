@@ -367,7 +367,7 @@ Năm tab, giữ thứ tự và copy như extension:
    - Ngôn ngữ `en-US`.
    - Gemini: key status, model live.
    - Quyền micro: trạng thái + mở Settings hệ thống nếu bị từ chối vĩnh viễn.
-   - Deviation tạm thời (P2, #173): key Gemini nhập ngay tại tab Nói (tab AI chưa có mặt; key vẫn lưu local `ai:key:gemini`, không log) và sẽ chuyển sang tab AI khi tab đó land. Catalog model live hiện có đúng 1 mục (`LIVE_TRANSCRIBE_MODELS`) nên hiển thị tĩnh thay vì picker.
+   - Deviation tạm thời (P2, #173): key Gemini nhập ngay tại tab Nói (tab AI chưa có mặt; key vẫn lưu local `ai:key:gemini`, không log) và sẽ chuyển sang tab AI khi tab đó land. Catalog model live hiện có đúng 1 mục (`LIVE_TRANSCRIBE_MODELS`) nên hiển thị tĩnh thay vì picker. Hàng quyền micro chỉ hiển thị trạng thái + hint mở Cài đặt hệ thống thủ công (chưa có cơ chế mở Settings từ app trên mobile); nút mở Settings sẽ bổ sung khi có cơ chế.
 5. **AI**
    - Provider: Gemini / OpenCode Go / OpenAI-compatible.
    - Key (masked, secure storage), model, effort.
