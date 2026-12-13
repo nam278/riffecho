@@ -20,7 +20,13 @@
  *   any in-flight request so late audio never starts.
  * - Natural end idles the chip: Gemini via the started source's
  *   `onended`, device voice via the platform utterance end/error
- *   listener matched on utterance id.
+ *   listener matched on utterance id. While a switch is in flight
+ *   the new utterance id is still pending, so end/error events in
+ *   that window are ignored (they belong to the previous utterance's
+ *   cancel surfacing late — a genuine end cannot precede the id
+ *   assignment, since the adapter resolves the id as soon as the
+ *   utterance is queued); stopped utterance ids are likewise ignored
+ *   for an adapter that resolves no id.
  *
  * The paragraph text is spoken from memory only — no audio or
  * transcript is persisted anywhere. Transports are injected (the
@@ -30,7 +36,10 @@
 import type { LookupTtsResponse } from '@riff/lib/lookup';
 
 import type { ParagraphSpeakState } from '@/state/article-inject';
-import { playLookupPronunciation } from '@/state/lookup-tts';
+import {
+  playLookupPronunciation,
+  stopPlaybackSource,
+} from '@/state/lookup-tts';
 
 export type ArticleParagraphSpeakerDeps = {
   /** Gemini request; resolves (never rejects) with a fallback reason. */
@@ -76,29 +85,30 @@ type ActiveSpeech = {
   generation: number;
   source: unknown;
   utteranceId: string | null;
+  /** True between the device speak call and its promise settling. */
+  utterancePending: boolean;
   viaDevice: boolean;
 };
 
-function stopSource(source: unknown): void {
-  if (
-    source !== null &&
-    typeof source === 'object' &&
-    'stop' in source &&
-    typeof (source as { stop: unknown }).stop === 'function'
-  ) {
-    try {
-      (source as { stop: () => void }).stop();
-    } catch {
-      // Already ended.
-    }
-  }
-}
+/** Bound for remembered stopped utterance ids (oldest dropped). */
+const MAX_STOPPED_UTTERANCE_IDS = 16;
 
 export function createArticleParagraphSpeaker(
   deps: ArticleParagraphSpeakerDeps,
 ): ArticleParagraphSpeaker {
   let generation = 0;
   let active: ActiveSpeech | null = null;
+  // Utterance ids stopped by a switch/stop: their cancel-surfaced
+  // end/error events must never idle whatever speaks next.
+  const stoppedUtteranceIds = new Set<string>();
+  const rememberStoppedUtterance = (utteranceId: string): void => {
+    stoppedUtteranceIds.add(utteranceId);
+    while (stoppedUtteranceIds.size > MAX_STOPPED_UTTERANCE_IDS) {
+      const oldest = stoppedUtteranceIds.values().next().value;
+      if (oldest === undefined) break;
+      stoppedUtteranceIds.delete(oldest);
+    }
+  };
 
   const finish = (gen: number): void => {
     if (active === null || active.generation !== gen) return;
@@ -119,12 +129,20 @@ export function createArticleParagraphSpeaker(
     }
     unsubscribeEnd = deps.onDeviceSpeechEnd((utteranceId) => {
       if (active === null || !active.viaDevice) return;
-      if (
-        utteranceId !== undefined &&
-        active.utteranceId !== null &&
-        utteranceId !== active.utteranceId
-      ) {
-        return;
+      // Switch race (#223 fix): the new utterance id is not assigned
+      // yet, so any end/error now is the previous utterance's cancel
+      // surfacing late — never finish the new paragraph for it. The
+      // adapter resolves an id as soon as the utterance is queued, so
+      // a genuine end cannot precede assignment.
+      if (active.utterancePending) return;
+      if (utteranceId !== undefined) {
+        if (stoppedUtteranceIds.has(utteranceId)) return;
+        if (
+          active.utteranceId !== null &&
+          utteranceId !== active.utteranceId
+        ) {
+          return;
+        }
       }
       finish(active.generation);
     });
@@ -135,8 +153,13 @@ export function createArticleParagraphSpeaker(
     generation += 1;
     active = null;
     if (previous === null) return;
-    stopSource(previous.source);
+    stopPlaybackSource(previous.source);
     if (previous.viaDevice) {
+      // Record before cancelling so the cancel-surfaced end/error
+      // carrying this id is ignored by the next utterance.
+      if (previous.utteranceId !== null) {
+        rememberStoppedUtterance(previous.utteranceId);
+      }
       deps.stopOnDevice();
     }
     deps.onStateChange(previous.index, 'idle');
@@ -157,6 +180,7 @@ export function createArticleParagraphSpeaker(
       generation: gen,
       source: null,
       utteranceId: null,
+      utterancePending: false,
       viaDevice: false,
     };
     active = current;
@@ -172,9 +196,16 @@ export function createArticleParagraphSpeaker(
       playGemini: deps.playGemini,
       speakOnDevice: async (value) => {
         current.viaDevice = true;
-        const id = await deps.speakOnDevice(value);
-        if (typeof id === 'string') {
-          current.utteranceId = id;
+        current.utterancePending = true;
+        try {
+          const id = await deps.speakOnDevice(value);
+          if (typeof id === 'string') {
+            current.utteranceId = id;
+          }
+        } finally {
+          // Settled (id assigned, or a void-resolving adapter): end
+          // events apply again, matched on the id when there is one.
+          current.utterancePending = false;
         }
       },
       isStale: () => active === null || active.generation !== gen,

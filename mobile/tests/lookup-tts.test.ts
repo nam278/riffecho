@@ -100,6 +100,57 @@ describe('synthesizeMobileLookupTts', () => {
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 
+  it('defaults to the 500-char lookup cap when no maxLength is passed (#223)', async () => {
+    let requestBody: string | undefined;
+    const fetchImpl = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+      requestBody = init?.body as string;
+      return new Response(JSON.stringify(geminiAudioPayload), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    });
+    const longText = `${'x'.repeat(400)}${'y'.repeat(400)}`;
+    const response = await synthesizeMobileLookupTts(longText, {
+      storage: storageWithKey('test-key'),
+      settings: settings(),
+      fetchImpl,
+    });
+    expect(response.ok).toBe(true);
+    const payload = JSON.parse(requestBody ?? '{}') as {
+      contents: Array<{ parts: Array<{ text: string }> }>;
+    };
+    const sentText = payload.contents[0]?.parts[0]?.text ?? '';
+    // Lookup behavior is byte-identical without the new parameter:
+    // only the first MAX_LOOKUP_LENGTH (500) chars reach Gemini.
+    expect(sentText).toHaveLength(500);
+    expect(sentText).toBe(`${'x'.repeat(400)}${'y'.repeat(100)}`);
+  });
+
+  it('honours an explicit maxLength above the lookup cap (#223 paragraph path)', async () => {
+    let requestBody: string | undefined;
+    const fetchImpl = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+      requestBody = init?.body as string;
+      return new Response(JSON.stringify(geminiAudioPayload), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    });
+    const longText = `${'x'.repeat(400)}${'y'.repeat(400)}`;
+    const response = await synthesizeMobileLookupTts(longText, {
+      storage: storageWithKey('test-key'),
+      settings: settings(),
+      fetchImpl,
+      maxLength: 1000,
+    });
+    expect(response.ok).toBe(true);
+    const payload = JSON.parse(requestBody ?? '{}') as {
+      contents: Array<{ parts: Array<{ text: string }> }>;
+    };
+    const sentText = payload.contents[0]?.parts[0]?.text ?? '';
+    expect(sentText).toHaveLength(800);
+    expect(sentText).toBe(longText);
+  });
+
   it('maps any transport failure to failed', async () => {
     const response = await synthesizeMobileLookupTts('hello', {
       storage: storageWithKey('test-key'),

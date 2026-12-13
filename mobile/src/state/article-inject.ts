@@ -329,8 +329,9 @@ export type ParagraphActionState =
   | 'failed';
 
 /** Host-driven loa chip state (#223): idle = ready to speak,
- * loading = AI voice request in flight (chip disabled, mirroring
- * the lookup speaker), playing = audio sounding (tap again stops). */
+ * loading = AI voice request in flight (chip stays enabled with
+ * `aria-busy` so a re-tap cancels instead of waiting out the TTS
+ * timeout), playing = audio sounding (tap again stops). */
 export type ParagraphSpeakState = 'idle' | 'loading' | 'playing';
 
 export type ParagraphAction = {
@@ -485,12 +486,13 @@ ${POST_HELPER}
       btn.disabled = false;
       setChipLabel(btn, 'Đang đọc');
     } else if (state === 'loading') {
-      // AI voice request in flight: disabled like the lookup
-      // speaker while it loads; navigation/unmount still stop it
-      // host-side.
+      // AI voice request in flight: the chip stays enabled
+      // (aria-busy) so a re-tap cancels the request host-side
+      // (generation guard) instead of waiting out the TTS timeout;
+      // navigation/unmount still stop it host-side too.
       btn.setAttribute('aria-busy', 'true');
       btn.setAttribute('aria-label', 'Đang tải giọng đọc');
-      btn.disabled = true;
+      btn.disabled = false;
       setChipLabel(btn, 'Đang tải…');
     }
   };

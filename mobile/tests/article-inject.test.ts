@@ -506,7 +506,7 @@ describe('paragraph loa buttons injection (#223)', () => {
     ]);
   });
 
-  it('reflects host speak states: playing only on the active chip, loading disabled, idle resets all', () => {
+  it('reflects host speak states: playing only on the active chip, loading stays enabled so a re-tap cancels, idle resets all', () => {
     document.body.innerHTML =
       '<article><p>First paragraph text here.</p>' +
       '<p>Second paragraph follows it.</p></article>';
@@ -532,7 +532,9 @@ describe('paragraph loa buttons injection (#223)', () => {
     const loading = loaButtons[0] as HTMLButtonElement;
     expect(loading.getAttribute('aria-pressed')).toBe('true');
     expect(loading.getAttribute('aria-busy')).toBe('true');
-    expect(loading.disabled).toBe(true);
+    // Loading stays enabled: a re-tap cancels the in-flight AI
+    // request instead of waiting out the TTS timeout (#223 fix).
+    expect(loading.disabled).toBe(false);
     // The previously playing chip is back to idle.
     expect(loaButtons[1]?.getAttribute('aria-pressed')).toBe('false');
     expect(loaButtons[1]?.textContent).toBe('Nghe');

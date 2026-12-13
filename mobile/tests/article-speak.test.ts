@@ -17,7 +17,6 @@ import {
   type ArticleParagraphSpeakerDeps,
 } from '@/state/article-speak';
 import {
-  playLookupPronunciation,
   synthesizeMobileLookupTts,
   type LookupTtsSettingsSnapshot,
 } from '@/state/lookup-tts';
@@ -165,6 +164,81 @@ describe('createArticleParagraphSpeaker', () => {
     expect(speaker.activeIndex()).toBeNull();
   });
 
+  it('ignores the previous utterance end while the new device utterance id is still pending (#223 switch race)', async () => {
+    let resolveSecond: ((utteranceId: string) => void) | undefined;
+    const speakOnDevice = vi.fn(async () => 'utt-A');
+    speakOnDevice
+      .mockResolvedValueOnce('utt-A')
+      .mockImplementationOnce(
+        () =>
+          new Promise<string>((resolve) => {
+            resolveSecond = resolve;
+          }),
+      );
+    const { deps, states, endListener } = fakeDeps({
+      speakOnDevice: speakOnDevice as never,
+    });
+    const speaker = createArticleParagraphSpeaker(deps);
+
+    await speaker.toggle(0, 'First paragraph text here.');
+    expect(speaker.activeIndex()).toBe(0);
+
+    // Switch to paragraph 1: its device speak is in flight and its
+    // utterance id is not assigned yet. Paragraph 0's cancel then
+    // surfaces an end/error carrying the OLD id in that window.
+    const pending = speaker.toggle(1, 'Second paragraph follows it.');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(speakOnDevice).toHaveBeenCalledTimes(2);
+    expect(speaker.activeIndex()).toBe(1);
+
+    endListener.cb?.('utt-A');
+    expect(speaker.activeIndex()).toBe(1);
+
+    resolveSecond?.('utt-B');
+    await pending;
+    expect(speaker.activeIndex()).toBe(1);
+    expect(states).toEqual(expect.arrayContaining([[1, 'playing']]));
+
+    // A late old-id event after B settles is still ignored…
+    endListener.cb?.('utt-A');
+    expect(speaker.activeIndex()).toBe(1);
+
+    // …and B's genuine end finishes it.
+    endListener.cb?.('utt-B');
+    expect(speaker.activeIndex()).toBeNull();
+    expect(states).toEqual(expect.arrayContaining([[1, 'idle']]));
+  });
+
+  it('tap again while loading cancels the in-flight request (#223)', async () => {
+    let resolveTts: ((response: LookupTtsResponse) => void) | undefined;
+    const { deps, states } = fakeDeps({
+      requestTts: vi.fn(
+        () =>
+          new Promise<LookupTtsResponse>((resolve) => {
+            resolveTts = resolve;
+          }),
+      ),
+    });
+    const speaker = createArticleParagraphSpeaker(deps);
+
+    const pending = speaker.toggle(0, 'First paragraph text here.');
+    expect(speaker.activeIndex()).toBe(0);
+    await speaker.toggle(0, 'First paragraph text here.');
+    expect(speaker.activeIndex()).toBeNull();
+
+    resolveTts?.({ ok: true, audioBase64: 'AAECAwQ=', mimeType: 'audio/wav' });
+    await pending;
+
+    expect(deps.playGemini).not.toHaveBeenCalled();
+    expect(deps.speakOnDevice).not.toHaveBeenCalled();
+    expect(states).toEqual(
+      expect.arrayContaining([
+        [0, 'loading'],
+        [0, 'idle'],
+      ]),
+    );
+  });
+
   it('stop() during the in-flight request keeps the late audio from sounding', async () => {
     let resolveTts: ((response: LookupTtsResponse) => void) | undefined;
     const { deps } = fakeDeps({
@@ -277,11 +351,14 @@ function realPathSpeaker(input: {
   const source: FakeSource = { stop: vi.fn(), onended: null };
   const states: Array<[number | null, string]> = [];
   const speaker = createArticleParagraphSpeaker({
+    // Mirrors the Article.tsx wiring: the paragraph path passes its
+    // 1000-char capture cap through the shared synthesize seam.
     requestTts: (text) =>
       synthesizeMobileLookupTts(text, {
         storage: { getAiKey: input.getAiKey },
         settings: input.settings,
         fetchImpl: input.fetchImpl as never,
+        maxLength: 1000,
       }),
     unlockAudio: () => ({} as AudioContext),
     playGemini: input.playGemini ?? (vi.fn(async () => source) as never),
@@ -358,10 +435,39 @@ describe('paragraph loa through the real lookup TTS path (#223 gates)', () => {
     expect(speakOnDevice).not.toHaveBeenCalled();
   });
 
-  it('playLookupPronunciation is the shared orchestration (no forked fallback)', async () => {
-    // Sanity pin: the module under test must route through the same
-    // function LookupSheet uses — verified by the fallback matrix
-    // above coming from `lookup-tts.ts` itself.
-    expect(typeof playLookupPronunciation).toBe('function');
+  it('AI voice reads the full >500-char paragraph, not the 500-char lookup slice (#223)', async () => {
+    let requestBody: string | undefined;
+    const fetchImpl = vi.fn(async (_url: string, init?: RequestInit) => {
+      requestBody = init?.body as string;
+      return new Response(JSON.stringify(geminiAudioPayload), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    });
+    const getAiKey = vi.fn(async () => 'test-key');
+    const speakOnDevice = vi.fn(async () => 'utt-1');
+    const playGemini = vi.fn(async () => ({ stop: vi.fn(), onended: null }));
+    const { speaker } = realPathSpeaker({
+      settings: ttsSettings(),
+      fetchImpl,
+      getAiKey,
+      speakOnDevice,
+      playGemini: playGemini as never,
+    });
+    const longParagraph = `${'word '.repeat(168)}end`;
+    // 840 + 3 = 843 chars: above the 500 lookup cap, below the
+    // 1000-char paragraph capture cap, no trailing space to trim.
+    expect(longParagraph).toHaveLength(843);
+
+    await speaker.toggle(0, longParagraph);
+
+    const payload = JSON.parse(requestBody ?? '{}') as {
+      contents: Array<{ parts: Array<{ text: string }> }>;
+    };
+    const sentText = payload.contents[0]?.parts[0]?.text ?? '';
+    expect(sentText).toBe(longParagraph);
+    expect(sentText).toHaveLength(843);
+    expect(playGemini).toHaveBeenCalledWith(expect.anything(), 'AAECAwQ=');
+    expect(speakOnDevice).not.toHaveBeenCalled();
   });
 });

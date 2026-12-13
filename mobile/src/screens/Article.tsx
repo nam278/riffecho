@@ -138,6 +138,16 @@ const DEFAULT_LOOKUP_SETTINGS: ArticleLookupSettings = {
 /** Snapshot capture budget: hiding the WebView never waits longer. */
 const SNAPSHOT_TIMEOUT_MS = 800;
 
+/**
+ * Paragraph TTS cap (#223): the injected probe/actions scripts
+ * capture paragraph text at ≤1000 chars (`MAX_CHARS` in
+ * `article-inject.ts`), and the paragraph path passes that cap
+ * through the shared lookup synthesize seam so the AI voice reads
+ * the full captured paragraph. Lookup itself keeps the seam's
+ * 500-char default.
+ */
+const PARAGRAPH_TTS_MAX_LENGTH = 1000;
+
 function hostnameOf(url: string): string {
   try {
     return new URL(url).hostname;
@@ -222,6 +232,7 @@ export function ArticleScreen({
             storage,
             settings: settingsRef.current ?? DEFAULT_LOOKUP_SETTINGS,
             fetchImpl: nativeFetch,
+            maxLength: PARAGRAPH_TTS_MAX_LENGTH,
           }),
         unlockAudio: unlockAudioContext,
         playGemini: (context, audioBase64) =>

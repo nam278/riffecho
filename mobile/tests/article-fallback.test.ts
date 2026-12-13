@@ -1242,4 +1242,58 @@ describe('ArticleScreen original-page-only surface (#220)', () => {
       'Climate talks resume today.',
     );
   });
+
+  it('passes the 1000-char paragraph cap to the shared TTS seam so AI reads a >500-char paragraph in full (#223)', async () => {
+    await renderArticle(
+      ARTICLE_URL,
+      fakeStorage({
+        settings: { aiTtsEnabled: true },
+        aiKey: 'test-key',
+      }),
+    );
+    await firePageLoaded(ARTICLE_URL);
+    const longParagraph = `${'word '.repeat(168)}end`;
+    expect(longParagraph).toHaveLength(843);
+    await fireParagraphs([{ index: 0, text: longParagraph }]);
+    let requestBody: string | undefined;
+    mocks.nativeFetch.mockImplementation(
+      async (_url: string, init?: RequestInit) => {
+        requestBody = init?.body as string;
+        return new Response(
+          JSON.stringify({
+            candidates: [
+              {
+                content: {
+                  parts: [
+                    {
+                      inlineData: {
+                        data: 'AAECAwQ=',
+                        mimeType: 'audio/wav',
+                      },
+                    },
+                  ],
+                },
+              },
+            ],
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      },
+    );
+
+    await fireParagraphAction({
+      action: 'speak',
+      index: 0,
+      text: longParagraph,
+    });
+    await settle();
+
+    expect(mocks.nativeFetch).toHaveBeenCalledTimes(1);
+    const payload = JSON.parse(requestBody ?? '{}') as {
+      contents: Array<{ parts: Array<{ text: string }> }>;
+    };
+    const sentText = payload.contents[0]?.parts[0]?.text ?? '';
+    expect(sentText).toBe(longParagraph);
+    expect(sentText).toHaveLength(843);
+  });
 });
