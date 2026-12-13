@@ -88,7 +88,10 @@ export function LookupSheet({
   const speakGenerationRef = useRef(0);
   const geminiSourceRef = useRef<unknown>(null);
   const lookupRef = useRef(lookup);
-  lookupRef.current = lookup;
+  // Sync after commit, not during render (#185 review).
+  useEffect(() => {
+    lookupRef.current = lookup;
+  });
   const runRef = useRef<(text: string) => void>(() => undefined);
 
   const stopSpeech = () => {
@@ -137,7 +140,11 @@ export function LookupSheet({
       }
     })();
   };
-  runRef.current = runLookup;
+  // Sync after commit, not during render (#185 review); declared
+  // before the mount effect below so a prefilled run sees it.
+  useEffect(() => {
+    runRef.current = runLookup;
+  });
 
   // Mount-only: focus the input for a manual open (a prefilled search
   // runs at once and must not pop the keyboard over the result);

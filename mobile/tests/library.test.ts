@@ -1,5 +1,27 @@
 import 'fake-indexeddb/auto';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+// In-memory secure plugin: the web implementation needs localStorage,
+// which Node lacks; enumeration failures must surface (#185 review),
+// so the routing area needs a working store here.
+vi.mock('capacitor-secure-storage-plugin', () => {
+  const data = new Map<string, string>();
+  return {
+    SecureStoragePlugin: {
+      get: async ({ key }: { key: string }) => ({
+        value: data.get(key) ?? null,
+      }),
+      set: async ({ key, value }: { key: string; value: string }) => {
+        data.set(key, value);
+        return { value };
+      },
+      remove: async ({ key }: { key: string }) => {
+        data.delete(key);
+      },
+      keys: async () => ({ value: [...data.keys()] }),
+    },
+  };
+});
 
 import type { PracticeMode } from '@riff/lib/modes';
 import type { Progress, VideoRecord } from '@riff/lib/storage';

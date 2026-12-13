@@ -16,10 +16,24 @@ export const DICTATION_GAME_RESET_CANCEL = 'Giữ lại';
 export const DICTATION_GAME_RESET_CONFIRM = 'Xoá hành trình';
 /** Confirmation line after the reset (extension toast copy). */
 export const DICTATION_GAME_RESET_TOAST = 'Đã xoá hành trình';
+/**
+ * Shown when the fresh profile could not be persisted (#185 review):
+ * the in-memory journey already reset, and the next successful game
+ * write stores it — but the wipe must not claim success yet.
+ */
+export const DICTATION_GAME_RESET_ERROR =
+  'Chưa xoá được trên máy; hồ sơ mới sẽ được ghi lại ở lần lưu game tiếp theo.';
 
-export function ResetJourney({ onReset }: { onReset: () => void }) {
+export function ResetJourney({
+  onReset,
+}: {
+  /** Resolves true only when the fresh profile was persisted. */
+  onReset: () => Promise<boolean>;
+}) {
   const [confirming, setConfirming] = useState(false);
   const [done, setDone] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!done) return;
@@ -61,10 +75,20 @@ export function ResetJourney({ onReset }: { onReset: () => void }) {
       <div className="flex gap-2">
         <Button
           className="min-h-11 flex-1 px-3"
+          disabled={busy}
           onClick={() => {
-            onReset();
-            setConfirming(false);
-            setDone(true);
+            void (async () => {
+              setBusy(true);
+              const persisted = await onReset();
+              setBusy(false);
+              if (persisted) {
+                setError(null);
+                setConfirming(false);
+                setDone(true);
+              } else {
+                setError(DICTATION_GAME_RESET_ERROR);
+              }
+            })();
           }}
           type="button"
           variant="destructive"
@@ -73,13 +97,25 @@ export function ResetJourney({ onReset }: { onReset: () => void }) {
         </Button>
         <Button
           className="min-h-11 flex-1 px-3"
-          onClick={() => setConfirming(false)}
+          disabled={busy}
+          onClick={() => {
+            setError(null);
+            setConfirming(false);
+          }}
           type="button"
           variant="outline"
         >
           {DICTATION_GAME_RESET_CANCEL}
         </Button>
       </div>
+      {error !== null ? (
+        <p
+          className="text-xs leading-snug font-bold text-destructive"
+          role="alert"
+        >
+          {error}
+        </p>
+      ) : null}
     </div>
   );
 }

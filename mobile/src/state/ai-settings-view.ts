@@ -3,9 +3,9 @@
  * ported from the extension's `features/ai/settings-view.ts` and the
  * copy helpers in `features/ai/copy.ts`: keep a saved model/effort
  * when the catalog still supports it, otherwise fall back to the
- * provider default. Mobile deltas: no usage card and no TTS section
- * yet (TTS lands with #183), and manual-endpoint errors have no
- * browser-permission case (mobile calls the endpoint directly).
+ * provider default. Mobile deltas: no usage card, and manual-endpoint
+ * errors have no browser-permission case (mobile calls the endpoint
+ * directly). The Gemini TTS section lives in the AI tab (#183).
  * No React, no storage — unit-tested directly.
  */
 import {

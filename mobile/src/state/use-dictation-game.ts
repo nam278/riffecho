@@ -59,10 +59,19 @@ export type DictationGameView = {
     result: DictationResult,
     bypassAction?: DictationBypassAction | null,
   ) => void;
-  /** Thỉnh Kinh at 81: next run, counted set kept. False when not eligible. */
-  prestige: () => boolean;
-  /** Xoá hành trình: fresh profile + fresh counted set, persisted. */
-  resetGame: () => void;
+  /**
+   * Thỉnh Kinh at 81: next run, counted set kept. Resolves true only
+   * when the new profile was persisted (#185 review); false when not
+   * eligible or the write failed (in-memory state still advances and
+   * the next successful persist writes the whole profile).
+   */
+  prestige: () => Promise<boolean>;
+  /**
+   * Xoá hành trình: fresh profile + fresh counted set. Resolves true
+   * only when persisted (#185 review), so callers show the wiped
+   * confirmation exclusively on a real write.
+   */
+  resetGame: () => Promise<boolean>;
 };
 
 type CommandEntry = { command: DictationGameCommand };
@@ -128,16 +137,22 @@ export function useDictationGame(
     };
   }, []);
 
-  /** Serialize whole-profile writes; the latest state always wins. */
+  /**
+   * Serialize whole-profile writes; the latest state always wins.
+   * Resolves false instead of rejecting (#185 review): fire-and-forget
+   * callers (checks) stay safe, while explicit reset/prestige await the
+   * result and only report success on a real write. The in-memory
+   * profile stays correct either way — the next persisted change writes
+   * the whole profile again.
+   */
   const persist = useCallback(
-    (next: DictationGameProfile): void => {
-      writeChainRef.current = writeChainRef.current
+    (next: DictationGameProfile): Promise<boolean> => {
+      const run = writeChainRef.current
         .then(() => storage.putDictationGame(next))
-        .then(() => undefined)
-        .catch(() => {
-          // Best effort: the in-memory profile stays correct and the next
-          // persisted change writes the whole profile again.
-        });
+        .then(() => true)
+        .catch(() => false);
+      writeChainRef.current = run.then(() => undefined);
+      return run;
     },
     [storage],
   );
@@ -306,19 +321,18 @@ export function useDictationGame(
    * Thỉnh Kinh. The pure transition keeps the app-session counted set, so
    * a sentence already counted cannot pay again in the new run.
    */
-  const prestige = useCallback((): boolean => {
+  const prestige = useCallback((): Promise<boolean> => {
     const current = profileRef.current;
-    if (current === null) return false;
+    if (current === null) return Promise.resolve(false);
     const outcome = prestigeDictationGameSession(current, countedRef.current);
-    if (!outcome.prestiged) return false;
+    if (!outcome.prestiged) return Promise.resolve(false);
     profileRef.current = outcome.profile;
     countedRef.current = outcome.counted;
     if (mountedRef.current) {
       setProfile(outcome.profile);
       setReward(null);
     }
-    persist(outcome.profile);
-    return true;
+    return persist(outcome.profile);
   }, [persist]);
 
   /**
@@ -326,7 +340,7 @@ export function useDictationGame(
    * counting slate; the pending buffer is dropped so pre-reset checks
    * cannot land in the fresh journey. Only `game:dictation` is written.
    */
-  const resetGame = useCallback((): void => {
+  const resetGame = useCallback((): Promise<boolean> => {
     const outcome = resetDictationGameSession();
     profileRef.current = outcome.profile;
     countedRef.current = outcome.counted;
@@ -337,7 +351,7 @@ export function useDictationGame(
       setProfile(outcome.profile);
       setReward(null);
     }
-    persist(outcome.profile);
+    return persist(outcome.profile);
   }, [persist]);
 
   return { enabled, profile, reward, onChecked, prestige, resetGame };

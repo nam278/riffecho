@@ -4,8 +4,8 @@
  * nine-chapter map with bosses, recent ngộ lines and companion roster,
  * laid out as a full-screen tab instead of a drawer. Tapping a chapter
  * opens a detail sheet (§6.8 game detail). **Mở Tàng Kinh Các**, the
- * Thỉnh Kinh card at 81 and the two-step Xoá hành trình land with #179;
- * share lands in #180. Mobile text sizes are bumped from the drawer's
+ * Thỉnh Kinh card at 81, the two-step Xoá hành trình, and the share
+ * card sheet are included. Mobile text sizes are bumped from the drawer's
  * desktop-tiny scale for phone readability; targets stay ≥44pt.
  */
 import { useEffect, useRef, useState } from 'react';
@@ -120,13 +120,15 @@ export function JourneyScreen({
   onOpenLibrary,
 }: {
   profile: DictationGameProfile | null;
-  onPrestige: () => boolean;
-  onResetGame: () => void;
+  /** Resolves true only when the new run was persisted (#185 review). */
+  onPrestige: () => Promise<boolean>;
+  onResetGame: () => Promise<boolean>;
   onOpenLibrary: () => void;
 }) {
   const [selected, setSelected] =
     useState<DictationGameJourneyChapterView | null>(null);
   const [prestigeStarted, setPrestigeStarted] = useState<string | null>(null);
+  const [prestigeError, setPrestigeError] = useState<string | null>(null);
   // Share card sheet (#180): shared busy/status controller, extension
   // toast copy rendered inline (mobile has no toast surface).
   const share = useShareCard();
@@ -627,9 +629,20 @@ export function JourneyScreen({
                 <Button
                   className="mt-1.5 min-h-11 w-full px-3"
                   onClick={() => {
-                    // Capture the started line BEFORE the run resets.
+                    // Capture the started line BEFORE the run resets;
+                    // show it only when the new run persisted (#185
+                    // review), an honest error line otherwise.
                     const line = dictationGamePrestigeStartedLine(prestigeView);
-                    if (onPrestige()) setPrestigeStarted(line);
+                    void (async () => {
+                      if (await onPrestige()) {
+                        setPrestigeError(null);
+                        setPrestigeStarted(line);
+                      } else {
+                        setPrestigeError(
+                          'Chưa lưu được ván mới xuống máy; hồ sơ sẽ được ghi lại ở lần lưu game tiếp theo.',
+                        );
+                      }
+                    })();
                   }}
                   type="button"
                 >
@@ -645,6 +658,15 @@ export function JourneyScreen({
               role="status"
             >
               {prestigeStarted}
+            </p>
+          ) : null}
+
+          {prestigeError !== null ? (
+            <p
+              className="text-center text-xs leading-snug font-bold text-destructive"
+              role="alert"
+            >
+              {prestigeError}
             </p>
           ) : null}
 

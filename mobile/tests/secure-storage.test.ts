@@ -155,8 +155,54 @@ describe('createSecureRoutingArea', () => {
     });
     const area = createSecureRoutingArea(base.area, secure);
 
-    await expect(area.get(['index'])).resolves.toEqual({
+    // The ai:key read actually fails here and resolves to no entry,
+    // while the base read still succeeds (#185 review: the old test
+    // never invoked secure.get).
+    await expect(area.get(['ai:key:gemini', 'index'])).resolves.toEqual({
       index: { version: 1 },
     });
+  });
+
+  it('a failing secure removal surfaces instead of silently resurrecting', async () => {
+    const base = fakeBase({ 'ai:key:gemini': 'legacy-secret' });
+    const secure = fakeSecure({ 'ai:key:gemini': 'secret-1' });
+    secure.remove = vi.fn(async () => {
+      throw new Error('keychain remove failed');
+    });
+    const area = createSecureRoutingArea(base.area, secure);
+
+    await expect(area.remove(['ai:key:gemini'])).rejects.toThrow(
+      'keychain remove failed',
+    );
+    // Base removal was still attempted before the failure surfaced.
+    expect(base.data).toEqual({});
+  });
+
+  it('remove attempts every secure key before throwing the first failure', async () => {
+    const secure = fakeSecure({
+      'ai:key:gemini': 'secret-1',
+      'ai:key:manual': 'secret-2',
+    });
+    const realRemove = secure.remove;
+    secure.remove = vi.fn(async (key: string) => {
+      if (key === 'ai:key:gemini') throw new Error('first failed');
+      return realRemove(key);
+    });
+    const area = createSecureRoutingArea(fakeBase().area, secure);
+
+    await expect(
+      area.remove(['ai:key:gemini', 'ai:key:manual']),
+    ).rejects.toThrow('first failed');
+    expect(secure.data.has('ai:key:manual')).toBe(false);
+  });
+
+  it('a failing secure enumeration surfaces on the no-keys get (wipe-all)', async () => {
+    const secure = fakeSecure({ 'ai:key:gemini': 'secret-1' });
+    secure.keys = vi.fn(async () => {
+      throw new Error('keychain unavailable');
+    });
+    const area = createSecureRoutingArea(fakeBase().area, secure);
+
+    await expect(area.get()).rejects.toThrow('keychain unavailable');
   });
 });

@@ -137,8 +137,8 @@ type SettingsScreenProps = {
   onDataCleared?: () => void;
   /** Open Tàng Kinh Các (#179) — works with the game off too. */
   onOpenLibrary?: () => void;
-  /** Xoá hành trình (#179): fresh game profile through the shell hook. */
-  onResetGame?: () => void;
+  /** Xoá hành trình (#179): fresh game profile through the shell hook; resolves true only when persisted (#185 review). */
+  onResetGame?: () => Promise<boolean>;
 };
 
 export function SettingsScreen({
@@ -405,13 +405,16 @@ export function SettingsScreen({
 
               {onResetGame !== undefined ? (
                 <ResetJourney
-                  onReset={() => {
-                    onResetGame();
-                    const fresh = createDefaultDictationGameProfile(0);
-                    setGameCollections({
-                      scriptures: fresh.journey.scriptures,
-                      ngos: fresh.journey.ngos,
-                    });
+                  onReset={async () => {
+                    const persisted = await onResetGame();
+                    if (persisted) {
+                      const fresh = createDefaultDictationGameProfile(0);
+                      setGameCollections({
+                        scriptures: fresh.journey.scriptures,
+                        ngos: fresh.journey.ngos,
+                      });
+                    }
+                    return persisted;
                   }}
                 />
               ) : null}

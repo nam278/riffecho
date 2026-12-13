@@ -146,7 +146,11 @@ export function useBtwChat(input: BtwChatInput): BtwChat {
   // Latest input snapshot for async turns (extension hook dep array
   // semantics without re-creating callbacks on every segment change).
   const inputRef = useRef(input);
-  inputRef.current = input;
+  // Sync after commit, not during render (#185 review): a discarded
+  // concurrent render must not point async turns at uncommitted input.
+  useEffect(() => {
+    inputRef.current = input;
+  });
 
   const conversation = conversations.get(videoKey) ?? EMPTY_CONVERSATION;
 

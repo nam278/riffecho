@@ -9,6 +9,7 @@
  * the transient request config the translation hook consumes.
  */
 import {
+  MANUAL_AI_PROVIDER,
   listModels,
   manualAiRequestConfig,
   resolveAiEffort,
@@ -99,7 +100,7 @@ export async function probeAiConfigured(input: {
     configured: false,
     failureKind,
   });
-  if (provider.id === 'manual') {
+  if (provider.id === MANUAL_AI_PROVIDER.id) {
     return manualAiRequestConfig(provider, input.settings.aiModel, apiKey) !==
       null
       ? {
@@ -148,7 +149,7 @@ export async function resolveAiTranslateConfig(input: {
     apiKey = null;
   }
 
-  if (provider.id === 'manual') {
+  if (provider.id === MANUAL_AI_PROVIDER.id) {
     const manual = manualAiRequestConfig(provider, input.settings.aiModel, apiKey);
     if (manual === null) return unconfigured('not-configured');
     return {

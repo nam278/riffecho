@@ -92,12 +92,10 @@ export function createSecureRoutingArea(
       if (keys === undefined || keys === null) {
         const baseAll = await base.get();
         const out: Record<string, unknown> = { ...baseAll };
-        let secureKeys: string[] = [];
-        try {
-          secureKeys = await secure.keys();
-        } catch {
-          secureKeys = [];
-        }
+        // A failing enumeration must surface (#185 review): silently
+        // treating it as "no keys" would let wipe-all report success
+        // while secure keys survive.
+        const secureKeys = await secure.keys();
         for (const key of secureKeys) {
           if (!isSecureKey(key)) continue;
           const value = await readSecureKey(key, baseAll);
@@ -140,10 +138,25 @@ export function createSecureRoutingArea(
     async remove(keys) {
       const wanted = Array.isArray(keys) ? keys : [keys];
       // Remove from BOTH stores: a leftover plaintext copy in base must
-      // not resurrect a deleted key on the next secure miss.
-      await base.remove(wanted);
+      // not resurrect a deleted key on the next secure miss. Attempt
+      // every removal, then throw the first failure (#185 review):
+      // reporting success while a secure removal failed would resurrect
+      // a deleted key (or keep a stale manual key on endpoint change).
+      let firstError: unknown = null;
+      try {
+        await base.remove(wanted);
+      } catch (error) {
+        firstError = error;
+      }
       for (const key of wanted.filter(isSecureKey)) {
-        await secure.remove(key).catch(() => undefined);
+        try {
+          await secure.remove(key);
+        } catch (error) {
+          firstError ??= error;
+        }
+      }
+      if (firstError !== null) {
+        throw firstError;
       }
     },
 

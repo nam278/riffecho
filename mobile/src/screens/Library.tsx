@@ -269,7 +269,7 @@ export function LibraryScreen({
           <div
             aria-label={DICTATION_GAME_LIBRARY_TITLE}
             className="comic-shadow-sm mt-2 flex shrink-0 gap-1 rounded-lg border-2 border-foreground bg-muted/60 p-0.5"
-            role="tablist"
+            role="group"
           >
             {(
               [
@@ -278,7 +278,7 @@ export function LibraryScreen({
               ] as const
             ).map(([id, label]) => (
               <button
-                aria-selected={tab === id}
+                aria-pressed={tab === id}
                 className={`min-h-11 flex-1 rounded-md px-2 text-sm font-black ${
                   tab === id
                     ? 'bg-card shadow-[1px_1px_0_var(--foreground)]'
@@ -286,7 +286,6 @@ export function LibraryScreen({
                 }`}
                 key={id}
                 onClick={() => setTab(id)}
-                role="tab"
                 type="button"
               >
                 {label}
