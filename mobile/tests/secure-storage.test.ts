@@ -112,7 +112,7 @@ describe('createSecureRoutingArea', () => {
     expect(base.data).toEqual({});
   });
 
-  it('secure value wins over a leftover base value without migration churn', async () => {
+  it('secure value wins over a leftover base value and cleans the leftover', async () => {
     const base = fakeBase({ 'ai:key:gemini': 'legacy-secret' });
     const secure = fakeSecure({ 'ai:key:gemini': 'new-secret' });
     const area = createSecureRoutingArea(base.area, secure);
@@ -120,7 +120,21 @@ describe('createSecureRoutingArea', () => {
     await expect(area.get(['ai:key:gemini'])).resolves.toEqual({
       'ai:key:gemini': 'new-secret',
     });
-    expect(base.data['ai:key:gemini']).toBe('legacy-secret');
+    expect(base.data).toEqual({});
+  });
+
+  it('a deleted key does not resurrect from a leftover base copy', async () => {
+    const base = fakeBase({ 'ai:key:gemini': 'legacy-secret', index: { version: 1 } });
+    const secure = fakeSecure({ 'ai:key:gemini': 'new-secret' });
+    const area = createSecureRoutingArea(base.area, secure);
+
+    await area.remove(['ai:key:gemini']);
+
+    expect(secure.data.size).toBe(0);
+    expect(base.data).toEqual({ index: { version: 1 } });
+    await expect(area.get(['ai:key:gemini'])).resolves.toEqual({});
+    // And the secure store was not repopulated by a migration.
+    expect(secure.data.size).toBe(0);
   });
 
   it('missing secure key resolves to no entry (storage reads null)', async () => {

@@ -51,9 +51,74 @@ function loadCatalog(
 ): Promise<AiModel[]> {
   const cached = catalogCache.get(provider.id);
   if (cached !== undefined) return cached;
-  const load = listModels(provider, fetchImpl).catch(() => [] as AiModel[]);
+  // A failed load resolves to [] for this caller but is evicted, so a
+  // transient outage does not pin "no-model" for the whole app session
+  // (the in-app retry must be able to succeed).
+  const holder: { promise?: Promise<AiModel[]> } = {};
+  const load = listModels(provider, fetchImpl).catch(() => {
+    if (catalogCache.get(provider.id) === holder.promise) {
+      catalogCache.delete(provider.id);
+    }
+    return [] as AiModel[];
+  });
+  holder.promise = load;
   catalogCache.set(provider.id, load);
   return load;
+}
+
+export type AiProbeResolution = {
+  provider: AiProvider;
+  providerLabel: string;
+  configured: boolean;
+  failureKind: AiFailureKind | null;
+};
+
+/**
+ * Lightweight "is AI configured" probe for route resolution (#182
+ * review): key presence (or manual Base URL + Model ID) only — it never
+ * fetches a model catalog, so `auto` without Ưu tiên AI performs no AI
+ * network traffic at all. The catalog is resolved lazily by
+ * `resolveAiTranslateConfig` only when an AI route actually runs.
+ */
+export async function probeAiConfigured(input: {
+  storage: {
+    getAiKey(providerId: string): Promise<string | null>;
+  };
+  settings: AiSettingsSnapshot;
+}): Promise<AiProbeResolution> {
+  const provider = resolveAiProvider(input.settings);
+  let apiKey: string | null = null;
+  try {
+    apiKey = await input.storage.getAiKey(provider.id);
+  } catch {
+    apiKey = null;
+  }
+  const unconfigured = (failureKind: AiFailureKind): AiProbeResolution => ({
+    provider,
+    providerLabel: provider.label,
+    configured: false,
+    failureKind,
+  });
+  if (provider.id === 'manual') {
+    return manualAiRequestConfig(provider, input.settings.aiModel, apiKey) !==
+      null
+      ? {
+          provider,
+          providerLabel: provider.label,
+          configured: true,
+          failureKind: null,
+        }
+      : unconfigured('not-configured');
+  }
+  if (provider.requiresKey && (apiKey === null || apiKey.trim().length === 0)) {
+    return unconfigured('not-configured');
+  }
+  return {
+    provider,
+    providerLabel: provider.label,
+    configured: true,
+    failureKind: null,
+  };
 }
 
 export async function resolveAiTranslateConfig(input: {

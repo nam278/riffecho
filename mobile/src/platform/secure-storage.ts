@@ -60,7 +60,19 @@ export function createSecureRoutingArea(
     } catch {
       value = null;
     }
-    if (value !== null && value.length > 0) return value;
+    if (value !== null && value.length > 0) {
+      // Secure hit wins; drop any leftover plaintext copy so a later
+      // delete cannot resurrect it through the legacy fallback below.
+      const leftover = baseSnapshot[key];
+      if (typeof leftover === 'string' && leftover.length > 0) {
+        try {
+          await base.remove([key]);
+        } catch {
+          // Best-effort cleanup; the secure value still wins this read.
+        }
+      }
+      return value;
+    }
     // Legacy migration: a plaintext key from before secure routing.
     const legacy = baseSnapshot[key];
     if (typeof legacy === 'string' && legacy.length > 0) {
@@ -127,8 +139,9 @@ export function createSecureRoutingArea(
 
     async remove(keys) {
       const wanted = Array.isArray(keys) ? keys : [keys];
-      const baseKeys = wanted.filter((key) => !isSecureKey(key));
-      if (baseKeys.length > 0) await base.remove(baseKeys);
+      // Remove from BOTH stores: a leftover plaintext copy in base must
+      // not resurrect a deleted key on the next secure miss.
+      await base.remove(wanted);
       for (const key of wanted.filter(isSecureKey)) {
         await secure.remove(key).catch(() => undefined);
       }

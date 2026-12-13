@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  probeAiConfigured,
   resetAiCatalogCache,
   resolveAiTranslateConfig,
 } from '@/state/ai-config';
@@ -117,6 +118,27 @@ describe('resolveAiTranslateConfig', () => {
     expect(resolution.failureKind).toBe('not-configured');
   });
 
+  it('a failed catalog load is evicted so the next resolve retries', async () => {
+    const fetchImpl = vi.fn(async () => {
+      throw new Error('offline');
+    });
+    const input = {
+      storage: storageWithKey('k'),
+      settings: {
+        aiProvider: 'opencode-go',
+        aiModel: 'deepseek-v4.1-flash',
+        aiEffort: '',
+        aiManualBaseUrl: '',
+      },
+      sessionId: 's1',
+      fetchImpl: fetchImpl as never,
+    };
+    await resolveAiTranslateConfig(input);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    await resolveAiTranslateConfig(input);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
   it('opencode catalog failure falls back to the typed/default model when resolvable', async () => {
     const fetchImpl = vi.fn(async () => {
       throw new Error('offline');
@@ -136,5 +158,48 @@ describe('resolveAiTranslateConfig', () => {
     // hand-typed id via manualAiModel (non-static provider).
     expect(resolution.configured).toBe(true);
     expect(resolution.config?.model.id).toBe('deepseek-v4.1-flash');
+  });
+});
+
+describe('probeAiConfigured', () => {
+  it('decides configured from key presence alone (no catalog)', async () => {
+    await expect(
+      probeAiConfigured({ storage: storageWithKey('k'), settings: geminiSettings }),
+    ).resolves.toMatchObject({ configured: true, failureKind: null });
+    await expect(
+      probeAiConfigured({ storage: storageWithKey(null), settings: geminiSettings }),
+    ).resolves.toMatchObject({
+      configured: false,
+      failureKind: 'not-configured',
+    });
+    await expect(
+      probeAiConfigured({
+        storage: storageWithKey('k'),
+        settings: {
+          aiProvider: 'opencode-go',
+          aiModel: '',
+          aiEffort: '',
+          aiManualBaseUrl: '',
+        },
+      }),
+    ).resolves.toMatchObject({ configured: true });
+  });
+
+  it('manual probe follows Base URL + Model ID, key optional', async () => {
+    const base = {
+      aiProvider: 'manual',
+      aiModel: 'm',
+      aiEffort: '',
+      aiManualBaseUrl: 'https://api.example.com/v1',
+    };
+    await expect(
+      probeAiConfigured({ storage: storageWithKey(null), settings: base }),
+    ).resolves.toMatchObject({ configured: true });
+    await expect(
+      probeAiConfigured({
+        storage: storageWithKey(null),
+        settings: { ...base, aiManualBaseUrl: '' },
+      }),
+    ).resolves.toMatchObject({ configured: false });
   });
 });
