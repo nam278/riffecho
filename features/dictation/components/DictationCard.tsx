@@ -262,16 +262,18 @@ export function DictationCard({
               </p>
             ) : null}
 
-            <div className="flex items-center justify-between gap-2">
-              <p className="min-w-0 text-[11px] leading-snug font-bold text-muted-foreground">
-                {checkedEntry !== null
-                  ? 'Gần đúng: sai một chữ, không tính là đúng.'
-                  : 'Thử lại để chép lại câu này từ đầu.'}
-              </p>
-              {/* Replay shares the action row with Thử lại (owner
-                  2026-12-13) instead of spending the card bottom. */}
+            <p className="text-[11px] leading-snug font-bold text-muted-foreground">
+              {checkedEntry !== null
+                ? 'Gần đúng: sai một chữ, không tính là đúng.'
+                : 'Thử lại để chép lại câu này từ đầu.'}
+            </p>
+            {/* Replay shares the action row with Thử lại (owner
+                2026-12-13) instead of spending the card bottom; the two
+                buttons are equal grid halves like the Câu trước / Câu
+                sau / Bỏ qua row below (owner feedback 2026-12-13). */}
+            <div className="grid grid-cols-2 gap-1.5">
               <Button
-                className="shrink-0"
+                className="w-full"
                 disabled={disabled}
                 onClick={onPlay}
                 size="sm"
@@ -282,6 +284,7 @@ export function DictationCard({
                 Phát lại
               </Button>
               <Button
+                className="w-full"
                 disabled={disabled}
                 onClick={handleRetry}
                 size="sm"
@@ -294,15 +297,18 @@ export function DictationCard({
             </div>
           </div>
         ) : (
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-col gap-1.5">
             <p className="text-[11px] leading-snug font-bold text-muted-foreground">
               {wordCount > 0
                 ? `${wordCount} từ cần chép · Enter để kiểm tra`
                 : 'Câu này chưa có từ để chép.'}
             </p>
-            <div className="flex items-center gap-1.5">
+            {/* Equal thirds like the Câu trước / Câu sau / Bỏ qua row below
+                (owner feedback 2026-12-13); nav-row sizing keeps the labels
+                inside a narrow panel instead of clustering at the right. */}
+            <div className="grid grid-cols-3 gap-1.5">
               <Button
-                className="shrink-0"
+                className="w-full min-w-0 px-1 text-[11px] font-black"
                 disabled={disabled}
                 onClick={onPlay}
                 size="sm"
@@ -310,9 +316,10 @@ export function DictationCard({
                 variant="outline"
               >
                 <RotateCcw aria-hidden="true" />
-                Phát lại
+                <span className="truncate">Phát lại</span>
               </Button>
               <Button
+                className="w-full min-w-0 px-1 text-[11px] font-black"
                 disabled={disabled}
                 onClick={handleReveal}
                 size="sm"
@@ -320,16 +327,17 @@ export function DictationCard({
                 variant="outline"
               >
                 <Eye aria-hidden="true" />
-                Xem đáp án
+                <span className="truncate">Xem đáp án</span>
               </Button>
               <Button
+                className="w-full min-w-0 px-1 text-[11px] font-black"
                 disabled={!canCheck}
                 onClick={handleCheck}
                 size="sm"
                 type="button"
               >
                 <Check aria-hidden="true" />
-                Kiểm tra
+                <span className="truncate">Kiểm tra</span>
               </Button>
             </div>
           </div>
