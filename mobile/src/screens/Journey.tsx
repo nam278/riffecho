@@ -1,12 +1,466 @@
-/** Hành trình placeholder — the full Tây Du Ký game lands in P3 (spec §6.6). */
-export function JourneyScreen() {
+/**
+ * Hành trình full-screen tab (P3 #178, mobile spec §6.6) — mobile port of
+ * the extension's `JourneyDrawer` content: stats, protagonist card, the
+ * nine-chapter map with bosses, recent ngộ lines and companion roster,
+ * laid out as a full-screen tab instead of a drawer. Tapping a chapter
+ * opens a detail sheet (§6.8 game detail). Tàng Kinh Các, Thỉnh Kinh and
+ * share land in #179/#180. Mobile text sizes are bumped from the drawer's
+ * desktop-tiny scale for phone readability; targets stay ≥44pt.
+ */
+import { useEffect, useRef, useState } from 'react';
+
+import { BookOpenText, Lock, X } from 'lucide-react';
+
+import type { DictationGameProfile } from '@riff/lib/dictation-game';
+
+import { dictationGamePortraitKeyForEntityId } from '@/game/art';
+import { DictationGamePortrait } from '@/game/DictationGamePortrait';
+import {
+  DICTATION_GAME_COMPANION_FROM_START_LABEL,
+  DICTATION_GAME_JOURNEY_COMPANIONS_LABEL,
+  DICTATION_GAME_JOURNEY_COMPANION_JOINED,
+  DICTATION_GAME_JOURNEY_NGOS_LABEL,
+  DICTATION_GAME_JOURNEY_PAGE_HELD,
+  DICTATION_GAME_JOURNEY_PLAYER_LABEL,
+  DICTATION_GAME_JOURNEY_STATS_LABEL,
+  DICTATION_GAME_JOURNEY_TITLE,
+  dictationGameJourneyMapLabel,
+  dictationGameJourneyNgoLabel,
+  dictationGameJourneyNgoStatLabel,
+  dictationGameJourneyView,
+  type DictationGameJourneyChapterView,
+  type DictationGameJourneyCompanionView,
+  type DictationGameJourneyPlayerView,
+} from '@/state/journey-view';
+
+/** The protagonist frame changes at chapter-boundary form milestones. */
+const PLAYER_FRAME_CLASS: Record<
+  DictationGameJourneyPlayerView['form'],
+  string
+> = {
+  stone: 'border-foreground/50 bg-secondary/30',
+  monkey: 'border-foreground bg-card',
+  sage: 'border-primary bg-primary/10 shadow-[2px_2px_0_var(--primary)]',
+  pilgrim: 'border-foreground bg-card shadow-[2px_2px_0_var(--foreground)]',
+  buddha:
+    'border-primary bg-primary/20 shadow-[3px_3px_0_var(--primary)] ring-2 ring-primary/30',
+};
+
+const STATUS_ROW_CLASS = {
+  cleared: 'border-foreground bg-card',
+  survived: 'border-primary/70 bg-primary/5',
+  current:
+    'border-primary bg-secondary/50 shadow-[2px_2px_0_var(--primary)]',
+  upcoming: 'border-dashed border-foreground/30 bg-card/60',
+} as const;
+
+/**
+ * "Đi cùng từ đầu" for Đường Tăng, "Đã gia nhập" for the other unlocked
+ * companions, and the join hint while still locked.
+ */
+function companionStateLabel(
+  companion: DictationGameJourneyCompanionView,
+): string {
+  if (!companion.unlocked) {
+    return companion.joinLabel;
+  }
+  return companion.joinsAfterChapter <= 0
+    ? DICTATION_GAME_COMPANION_FROM_START_LABEL
+    : DICTATION_GAME_JOURNEY_COMPANION_JOINED;
+}
+
+function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <main className="flex flex-1 flex-col items-center justify-center gap-2 px-6 text-center">
-      <h1 className="comic-title text-xl">Hành trình</h1>
-      <p className="text-sm text-muted-foreground">
-        Lộ trình thỉnh kinh cùng Tôn Ngộ Không sẽ mở ở giai đoạn sau. Cứ học
-        đều mỗi ngày là tiến bộ rồi.
-      </p>
+    <div className="flex min-w-0 flex-col items-center text-center">
+      <span className="text-[10px] font-black tracking-[0.08em] text-muted-foreground uppercase">
+        {label}
+      </span>
+      <span className="w-full truncate text-xs leading-tight font-black tabular-nums">
+        {value}
+      </span>
+    </div>
+  );
+}
+
+export function JourneyScreen({
+  profile,
+}: {
+  profile: DictationGameProfile | null;
+}) {
+  const [selected, setSelected] =
+    useState<DictationGameJourneyChapterView | null>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (selected !== null) {
+      closeRef.current?.focus();
+    }
+  }, [selected]);
+
+  if (profile === null) {
+    return (
+      <main className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 px-6 text-center">
+        <h1 className="comic-title text-xl">
+          {DICTATION_GAME_JOURNEY_TITLE}
+        </h1>
+        <p className="text-sm font-bold text-muted-foreground" role="status">
+          Đang tải hồ sơ hành trình…
+        </p>
+      </main>
+    );
+  }
+
+  const view = dictationGameJourneyView(profile);
+
+  return (
+    <main className="flex min-h-0 flex-1 flex-col">
+      <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
+        <div className="flex flex-col gap-1">
+          <span className="inline-flex w-fit -rotate-2 items-center rounded-sm border-2 border-primary px-1.5 py-0.5 text-[10px] font-black tracking-[0.1em] text-primary uppercase">
+            Tây Du Ký
+          </span>
+          <h1 className="comic-title text-2xl leading-none">
+            {DICTATION_GAME_JOURNEY_TITLE}
+          </h1>
+          <p className="text-xs font-bold text-muted-foreground">
+            {view.progressLabel} · {view.runLabel} · Cấp {view.level}
+          </p>
+        </div>
+
+        <div className="mt-3 flex flex-col gap-3">
+          <section
+            aria-label={DICTATION_GAME_JOURNEY_STATS_LABEL}
+            className="grid grid-cols-4 gap-1 rounded-md border-2 border-foreground/20 bg-secondary/30 px-1.5 py-1.5"
+          >
+            <Stat label="Cấp" value={String(view.level)} />
+            <Stat
+              label="XP"
+              value={
+                view.maxLevel ? 'Tối đa' : `${view.xp}/${view.xpToNextLevel}`
+              }
+            />
+            <Stat label="Chuỗi" value={String(view.streak)} />
+            <Stat
+              label={dictationGameJourneyNgoStatLabel(view.volumeNumber)}
+              value={`${view.ngosOpened}/${view.totalNgos}`}
+            />
+          </section>
+
+          <section
+            aria-label={DICTATION_GAME_JOURNEY_PLAYER_LABEL}
+            className={`flex items-center gap-2 rounded-md border-2 px-2 py-2 ${PLAYER_FRAME_CLASS[view.player.form]}`}
+            data-form={view.player.form}
+          >
+            <span
+              aria-hidden="true"
+              className="size-12 shrink-0 overflow-hidden rounded-full border-2 border-foreground bg-background"
+            >
+              <DictationGamePortrait portraitKey="te-thien" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-[10px] leading-none font-black tracking-[0.1em] text-primary uppercase">
+                {DICTATION_GAME_JOURNEY_PLAYER_LABEL}
+              </p>
+              <p className="mt-0.5 truncate text-sm leading-tight font-black">
+                {view.player.name}
+              </p>
+              <p className="truncate text-[11px] leading-tight font-bold text-muted-foreground">
+                {view.player.formLabel}
+              </p>
+              <p className="text-[11px] leading-tight font-bold">
+                {view.player.stateLabel}
+              </p>
+            </div>
+          </section>
+
+          <p className="text-xs font-black">{view.volumeName}</p>
+
+          <ol
+            aria-label={dictationGameJourneyMapLabel(view.volumeNumber)}
+            className="flex flex-col gap-2"
+          >
+            {view.chapters.map((chapter) => (
+              <li key={chapter.number}>
+                <button
+                  aria-current={
+                    chapter.status === 'current' ? 'step' : undefined}
+                  aria-label={`Chặng ${chapter.number}: ${chapter.name} — ${chapter.statusLabel}`}
+                  className={`min-h-11 w-full rounded-md border-2 px-2.5 py-2 text-left ${STATUS_ROW_CLASS[chapter.status]}`}
+                  onClick={() => setSelected(chapter)}
+                  type="button"
+                >
+                  <span className="flex items-center gap-2">
+                    <span className="grid size-7 shrink-0 place-items-center rounded-full border-2 border-foreground bg-background text-[11px] font-black">
+                      {chapter.number}
+                    </span>
+                    <span
+                      className={`min-w-0 flex-1 truncate text-[13px] leading-tight font-black ${
+                        chapter.status === 'upcoming'
+                          ? 'text-muted-foreground'
+                          : ''
+                      }`}
+                    >
+                      Chặng {chapter.number} · {chapter.name}
+                    </span>
+                    {chapter.scriptureOpened ? (
+                      <BookOpenText
+                        aria-label={DICTATION_GAME_JOURNEY_PAGE_HELD}
+                        className="size-4 shrink-0 text-primary"
+                        role="img"
+                      />
+                    ) : null}
+                    <span className="shrink-0 text-[11px] font-black text-muted-foreground tabular-nums">
+                      {chapter.completedTribulations}/
+                      {chapter.totalTribulations}
+                    </span>
+                  </span>
+
+                  <span className="mt-1 block text-[11px] leading-snug font-bold text-muted-foreground">
+                    {chapter.theme}
+                  </span>
+
+                  <span className="mt-1.5 flex items-center gap-2">
+                    <span
+                      aria-hidden="true"
+                      className={`size-9 shrink-0 overflow-hidden rounded-full border-2 border-foreground/50 bg-background ${
+                        chapter.status === 'upcoming'
+                          ? 'opacity-50 grayscale'
+                          : ''
+                      }`}
+                    >
+                      <DictationGamePortrait
+                        portraitKey={dictationGamePortraitKeyForEntityId(
+                          chapter.boss.id,
+                        )}
+                      />
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block truncate text-xs leading-tight font-black">
+                        {chapter.boss.name}
+                      </span>
+                      <span className="block truncate text-[11px] leading-tight text-muted-foreground">
+                        {chapter.boss.title}
+                      </span>
+                    </span>
+                  </span>
+
+                  <span
+                    className={`mt-1.5 block text-[11px] leading-snug font-bold ${
+                      chapter.status === 'current' ? 'text-primary' : ''
+                    }`}
+                  >
+                    {chapter.statusLabel}
+                  </span>
+
+                  {chapter.scriptureOpened &&
+                  chapter.status !== 'cleared' ? (
+                    <span className="mt-0.5 block text-[11px] leading-snug font-bold text-primary">
+                      {DICTATION_GAME_JOURNEY_PAGE_HELD}
+                    </span>
+                  ) : null}
+
+                  {chapter.companion !== null ? (
+                    <span className="mt-0.5 block text-[11px] leading-snug font-bold text-muted-foreground">
+                      {chapter.companion.name} ·{' '}
+                      {companionStateLabel(chapter.companion)}
+                    </span>
+                  ) : null}
+                </button>
+              </li>
+            ))}
+          </ol>
+
+          {view.recentNgos.length > 0 ? (
+            <section
+              aria-label={DICTATION_GAME_JOURNEY_NGOS_LABEL}
+              className="flex flex-col gap-1.5"
+            >
+              <div className="flex items-baseline justify-between gap-2">
+                <h2 className="text-[11px] font-black tracking-[0.08em] uppercase">
+                  {DICTATION_GAME_JOURNEY_NGOS_LABEL}
+                </h2>
+                <p className="text-[11px] font-black text-muted-foreground">
+                  {view.ngosOpened}/{view.totalNgos}
+                </p>
+              </div>
+              <ul className="flex flex-col gap-1.5">
+                {view.recentNgos.map((ngo) => (
+                  <li
+                    className="rounded-md border-2 border-foreground/20 bg-card px-2.5 py-2"
+                    key={ngo.id}
+                  >
+                    <p className="text-[10px] font-black tracking-[0.08em] text-muted-foreground uppercase">
+                      {dictationGameJourneyNgoLabel(
+                        ngo.tribulation,
+                        ngo.volumeNumber,
+                      )}
+                    </p>
+                    <p
+                      className="mt-0.5 text-xs leading-snug font-bold"
+                      lang="vi"
+                    >
+                      {ngo.text}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+
+          <section
+            aria-label={DICTATION_GAME_JOURNEY_COMPANIONS_LABEL}
+            className="flex flex-col gap-1.5"
+          >
+            <div className="flex items-baseline justify-between gap-2">
+              <h2 className="text-[11px] font-black tracking-[0.08em] uppercase">
+                {DICTATION_GAME_JOURNEY_COMPANIONS_LABEL}
+              </h2>
+              <p className="text-[11px] font-black text-muted-foreground">
+                {
+                  view.companions.filter((companion) => companion.unlocked)
+                    .length
+                }
+                /{view.companions.length}
+              </p>
+            </div>
+            <p className="text-[11px] leading-snug font-bold text-muted-foreground">
+              {view.companionsHint}
+            </p>
+            <ul className="grid grid-cols-2 gap-2">
+              {view.companions.map((companion) => (
+                <li
+                  className={`rounded-md border-2 px-2 py-2 ${
+                    companion.unlocked
+                      ? 'border-foreground bg-card'
+                      : 'border-dashed border-foreground/30 bg-card/50 text-muted-foreground'
+                  }`}
+                  key={companion.id}
+                >
+                  <div className="flex items-center gap-2">
+                    <span
+                      aria-hidden="true"
+                      className={`size-10 shrink-0 overflow-hidden rounded-full border-2 border-foreground/50 bg-background ${
+                        !companion.unlocked ? 'opacity-40 grayscale' : ''
+                      }`}
+                    >
+                      <DictationGamePortrait
+                        portraitKey={dictationGamePortraitKeyForEntityId(
+                          companion.id,
+                        )}
+                      />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="truncate text-xs leading-tight font-black">
+                        {companion.name}
+                      </p>
+                      <p className="truncate text-[11px] leading-tight">
+                        {companion.title}
+                      </p>
+                    </div>
+                    {!companion.unlocked ? (
+                      <Lock
+                        aria-hidden="true"
+                        className="ml-auto size-4 shrink-0"
+                      />
+                    ) : null}
+                  </div>
+                  <p className="mt-1.5 text-[11px] leading-snug font-bold">
+                    {companionStateLabel(companion)}
+                  </p>
+                  <p className="mt-0.5 text-[11px] leading-snug">
+                    {companion.beat}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          </section>
+        </div>
+      </div>
+
+      {selected !== null ? (
+        <div
+          aria-labelledby="journey-chapter-detail-title"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-end justify-center"
+          role="dialog"
+        >
+          <button
+            aria-hidden="true"
+            className="absolute inset-0 bg-foreground/40"
+            onClick={() => setSelected(null)}
+            tabIndex={-1}
+            type="button"
+          />
+          <div className="relative w-full max-w-[560px] rounded-t-2xl border-2 border-b-0 border-foreground bg-card p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+            <div
+              aria-hidden="true"
+              className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-foreground/30"
+            />
+            <button
+              aria-label="Đóng"
+              className="absolute top-2 right-2 grid min-h-11 min-w-11 place-items-center rounded-md"
+              onClick={() => setSelected(null)}
+              ref={closeRef}
+              type="button"
+            >
+              <X aria-hidden="true" className="size-5" />
+            </button>
+            <p
+              className="pr-12 text-base leading-snug font-black"
+              id="journey-chapter-detail-title"
+            >
+              Chặng {selected.number} · {selected.name}
+            </p>
+            <p className="mt-1 text-xs leading-snug font-bold text-muted-foreground">
+              {selected.theme}
+            </p>
+            <div className="mt-3 flex items-center gap-3">
+              <span
+                aria-hidden="true"
+                className="size-14 shrink-0 overflow-hidden rounded-full border-2 border-foreground bg-background"
+              >
+                <DictationGamePortrait
+                  portraitKey={dictationGamePortraitKeyForEntityId(
+                    selected.boss.id,
+                  )}
+                />
+              </span>
+              <div className="min-w-0">
+                <p className="text-sm leading-tight font-black">
+                  {selected.boss.name}
+                </p>
+                <p className="text-xs leading-tight font-bold text-muted-foreground">
+                  {selected.boss.title}
+                </p>
+                <p className="mt-1 text-xs leading-snug font-bold">
+                  {selected.boss.defeated
+                    ? 'Đã hạ boss'
+                    : selected.status === 'survived'
+                      ? 'Boss còn sống'
+                      : 'Chưa hạ boss'}
+                </p>
+              </div>
+            </div>
+            <p className="mt-3 text-xs leading-snug font-bold">
+              {selected.status === 'current'
+                ? selected.statusLabel
+                : `${selected.statusLabel} · ${selected.completedTribulations}/${selected.totalTribulations} kiếp nạn`}
+            </p>
+            <p className="mt-1 text-xs leading-snug font-bold text-primary">
+              {selected.scriptureOpened
+                ? DICTATION_GAME_JOURNEY_PAGE_HELD
+                : 'Chưa có trang kinh'}
+            </p>
+            {selected.companion !== null ? (
+              <p className="mt-1 text-xs leading-snug font-bold text-muted-foreground">
+                {selected.companion.name} ·{' '}
+                {companionStateLabel(selected.companion)} —{' '}
+                {selected.companion.beat}
+              </p>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
     </main>
   );
 }

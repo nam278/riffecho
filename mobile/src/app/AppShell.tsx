@@ -103,7 +103,7 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
           videoId={route.videoId}
         />
       ) : showJourney ? (
-        <JourneyScreen />
+        <JourneyScreen profile={game.profile} />
       ) : route.name === 'settings' ? (
         <SettingsScreen
           onAppearanceChange={(theme, skin) => {
