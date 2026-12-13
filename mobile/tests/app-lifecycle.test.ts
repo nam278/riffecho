@@ -17,6 +17,8 @@ vi.mock('@capacitor/app', () => ({
   },
 }));
 
+import { App } from '@capacitor/app';
+
 import { onAppBackground } from '@/platform/app-lifecycle';
 
 describe('onAppBackground', () => {
@@ -39,6 +41,25 @@ describe('onAppBackground', () => {
   it('unsubscribe removes the native listener', async () => {
     const unsubscribe = onAppBackground(vi.fn());
     unsubscribe();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(remove).toHaveBeenCalledTimes(1);
+  });
+
+  it('unsubscribe before registration settles still removes once resolved', async () => {
+    const registration: {
+      resolve: ((handle: { remove: typeof remove }) => void) | null;
+    } = { resolve: null };
+    vi.mocked(App.addListener).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          registration.resolve = resolve as typeof registration.resolve;
+        }) as never,
+    );
+    const unsubscribe = onAppBackground(vi.fn());
+    unsubscribe();
+    registration.resolve?.({ remove });
+    await Promise.resolve();
     await Promise.resolve();
     await Promise.resolve();
     expect(remove).toHaveBeenCalledTimes(1);

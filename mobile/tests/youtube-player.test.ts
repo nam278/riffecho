@@ -2,6 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   createYouTubePlayerDriver,
+  loadYouTubeApi,
   type YouTubeApi,
   type YouTubePlayerInstance,
 } from '@/platform/youtube-player';
@@ -188,9 +189,13 @@ describe('createYouTubePlayerDriver', () => {
         addEventListener() {},
         destroy: vi.fn(),
       } satisfies YouTubePlayerInstance;
+      let capturedEvents: { onReady: () => void } | null = null;
       const api: YouTubeApi = {
         Player: class {
-          constructor() {
+          constructor(_element: HTMLElement, options: unknown) {
+            capturedEvents = (
+              options as { events: { onReady: () => void } }
+            ).events;
             return instance;
           }
         } as never,
@@ -205,7 +210,27 @@ describe('createYouTubePlayerDriver', () => {
       await vi.advanceTimersByTimeAsync(1_000);
       await assertion;
       expect(instance.destroy).toHaveBeenCalledOnce();
+      // A late onReady after the timeout must not throw or resurrect.
+      expect(() => capturedEvents?.onReady()).not.toThrow();
     } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('rejects the API load when the script never arrives (no onerror on blackholed networks)', async () => {
+    vi.useFakeTimers();
+    // Keep the script element from ever loading or erroring (happy-dom would
+    // otherwise fail it immediately) so only the load timeout can settle.
+    const appendSpy = vi
+      .spyOn(document.head, 'appendChild')
+      .mockImplementation(((node: Node) => node) as never);
+    try {
+      const pending = loadYouTubeApi();
+      const assertion = expect(pending).rejects.toThrow('timed out');
+      await vi.advanceTimersByTimeAsync(15_000);
+      await assertion;
+    } finally {
+      appendSpy.mockRestore();
       vi.useRealTimers();
     }
   });

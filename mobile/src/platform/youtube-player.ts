@@ -63,8 +63,15 @@ export function loadYouTubeApi(): Promise<YouTubeApi> {
   if (apiPromise) return apiPromise;
 
   const pending = new Promise<YouTubeApi>((resolve, reject) => {
+    // A blackholed connection may fire neither onload nor onerror; fail in
+    // bounded time so the mount error + retry path can take over.
+    const timer = setTimeout(
+      () => reject(new Error('Failed to load the YouTube IFrame API (timed out)')),
+      DEFAULT_MOUNT_TIMEOUT_MS,
+    );
     const previous = scope.onYouTubeIframeAPIReady;
     scope.onYouTubeIframeAPIReady = () => {
+      clearTimeout(timer);
       previous?.();
       if (scope.YT?.Player) {
         resolve(scope.YT);
@@ -76,8 +83,10 @@ export function loadYouTubeApi(): Promise<YouTubeApi> {
     const script = document.createElement('script');
     script.src = 'https://www.youtube.com/iframe_api';
     script.async = true;
-    script.onerror = () =>
+    script.onerror = () => {
+      clearTimeout(timer);
       reject(new Error('Failed to load the YouTube IFrame API'));
+    };
     document.head.appendChild(script);
   }).catch((error: unknown) => {
     apiPromise = null;
