@@ -1,0 +1,93 @@
+/**
+ * App shell (mobile spec §6.1): Học / Hành trình / Cài đặt bottom tabs with
+ * a minimal route stack. Launch lands on Home; recents + resume come from
+ * the library controller over IndexedDB.
+ */
+import { useEffect, useState } from 'react';
+
+import type { RiffStorage } from '@riff/lib/storage';
+
+import { HomeScreen } from '@/screens/Home';
+import { JourneyScreen } from '@/screens/Journey';
+import { PlayerScreen } from '@/screens/Player';
+import { SettingsScreen } from '@/screens/Settings';
+import { tabForRoute, visibleTabs, type Route, type TabId } from '@/state/routes';
+
+const TAB_LABELS: Record<TabId, string> = {
+  home: 'Học',
+  journey: 'Hành trình',
+  settings: 'Cài đặt',
+};
+
+export function AppShell({ storage }: { storage: RiffStorage }) {
+  const [route, setRoute] = useState<Route>({ name: 'home' });
+  const [dictationGame, setDictationGame] = useState(true);
+
+  // Reload the game flag whenever we land back on a tab so the Journey tab
+  // follows the stored setting after a Player round-trip.
+  useEffect(() => {
+    if (route.name === 'player') return;
+    let cancelled = false;
+    void storage
+      .getIndex()
+      .then((index) => {
+        if (!cancelled) setDictationGame(index.settings.dictationGame);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [route.name, storage]);
+
+  const tabs = visibleTabs(dictationGame);
+  const activeTab = tabForRoute(route);
+
+  const selectTab = (tab: TabId) => {
+    if (tab === 'home') setRoute({ name: 'home' });
+    else if (tab === 'journey') setRoute({ name: 'journey' });
+    else setRoute({ name: 'settings' });
+  };
+
+  return (
+    <div className="flex h-full min-h-0 flex-col bg-[#faf7ef] text-stone-900">
+      {route.name === 'player' ? (
+        <PlayerScreen
+          mode={route.mode}
+          onBack={() => setRoute({ name: 'home' })}
+          storage={storage}
+          videoId={route.videoId}
+        />
+      ) : route.name === 'journey' ? (
+        <JourneyScreen />
+      ) : route.name === 'settings' ? (
+        <SettingsScreen />
+      ) : (
+        <HomeScreen
+          onOpenPlayer={(videoId, mode) =>
+            setRoute({ name: 'player', videoId, mode })
+          }
+          storage={storage}
+        />
+      )}
+
+      <nav
+        aria-label="Điều hướng chính"
+        className="flex shrink-0 border-t-2 border-stone-800 bg-white"
+      >
+        {tabs.map((tab) => (
+          <button
+            aria-current={activeTab === tab ? 'page' : undefined}
+            className={`flex-1 px-2 py-3 text-sm font-black ${
+              activeTab === tab ? 'bg-amber-200' : 'text-stone-500'
+            }`}
+            key={tab}
+            onClick={() => selectTab(tab)}
+            type="button"
+          >
+            {TAB_LABELS[tab]}
+          </button>
+        ))}
+      </nav>
+    </div>
+  );
+}

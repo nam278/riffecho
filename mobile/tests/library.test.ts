@@ -1,0 +1,175 @@
+import 'fake-indexeddb/auto';
+import { beforeEach, describe, expect, it } from 'vitest';
+
+import type { PracticeMode } from '@riff/lib/modes';
+import type { Progress, VideoRecord } from '@riff/lib/storage';
+
+import {
+  listRecents,
+  resolveResume,
+  touchOpened,
+} from '@/state/library';
+import { createIndexedDbArea, createMobileStorage } from '@/platform/storage';
+
+let storage: ReturnType<typeof createMobileStorage>;
+
+function video(videoId: string, segmentCount = 3): VideoRecord {
+  return {
+    videoId,
+    title: `Title ${videoId}`,
+    channel: 'Channel',
+    durationMs: segmentCount * 4_000,
+    thumbnailUrl: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+    transcript: {
+      segments: Array.from({ length: segmentCount }, (_, index) => ({
+        id: `seg_${index * 4_000}`,
+        startMs: index * 4_000,
+        endMs: index * 4_000 + 4_000,
+        text: `Sentence ${index}`,
+      })),
+      track: 'asr',
+      format: 'json3',
+      lang: 'en',
+      fetchedAt: 1_700_000_000_000,
+      parserVersion: 1,
+    },
+  };
+}
+
+function progress(overrides: Partial<Progress> = {}): Progress {
+  return {
+    activeSegmentId: null,
+    loopMarks: [],
+    riffState: {},
+    lastOpenedAt: 0,
+    ...overrides,
+  };
+}
+
+async function seed(
+  videoId: string,
+  openedAt: number,
+  activeSegmentId: string | null = null,
+): Promise<void> {
+  await storage.putVideo(video(videoId));
+  storage.enqueueProgress(
+    videoId,
+    progress({ lastOpenedAt: openedAt, activeSegmentId }),
+  );
+  await storage.flush();
+}
+
+beforeEach(() => {
+  storage = createMobileStorage(
+    createIndexedDbArea(`riffecho-test-${crypto.randomUUID()}`),
+  );
+});
+
+describe('listRecents', () => {
+  it('returns an empty list when nothing was opened', async () => {
+    expect(await listRecents(storage)).toEqual([]);
+  });
+
+  it('orders by lastOpenedAt descending with segment info', async () => {
+    await seed('aaaaaaaaaaa', 100);
+    await seed('bbbbbbbbbbb', 300, 'seg_4000');
+    await seed('ccccccccccc', 200);
+
+    const recents = await listRecents(storage);
+
+    expect(recents.map((item) => item.videoId)).toEqual([
+      'bbbbbbbbbbb',
+      'ccccccccccc',
+      'aaaaaaaaaaa',
+    ]);
+    expect(recents[0]).toMatchObject({
+      title: 'Title bbbbbbbbbbb',
+      segmentCount: 3,
+      currentSegmentId: 'seg_4000',
+      currentSegmentIndex: 1,
+      lastOpenedAt: 300,
+    });
+    expect(recents[1].currentSegmentIndex).toBe(0);
+  });
+
+  it('falls back to segment 0 when the active segment is gone', async () => {
+    await seed('aaaaaaaaaaa', 100, 'seg_999999');
+
+    const [item] = await listRecents(storage);
+
+    expect(item.currentSegmentId).toBeNull();
+    expect(item.currentSegmentIndex).toBe(0);
+  });
+});
+
+describe('touchOpened', () => {
+  it('bumps lastOpenedAt and preserves progress fields', async () => {
+    await storage.putVideo(video('aaaaaaaaaaa'));
+    storage.enqueueProgress(
+      'aaaaaaaaaaa',
+      progress({
+        lastOpenedAt: 100,
+        activeSegmentId: 'seg_4000',
+        loopMarks: [{ id: 'mark-1', startMs: 0, endMs: 4_000 }],
+      }),
+    );
+    await storage.flush();
+
+    await touchOpened(storage, 'aaaaaaaaaaa', 500);
+
+    expect(await storage.getProgress('aaaaaaaaaaa')).toMatchObject({
+      lastOpenedAt: 500,
+      activeSegmentId: 'seg_4000',
+      loopMarks: [{ id: 'mark-1', startMs: 0, endMs: 4_000 }],
+    });
+  });
+
+  it('creates progress for a video without any', async () => {
+    await storage.putVideo(video('aaaaaaaaaaa'));
+
+    await touchOpened(storage, 'aaaaaaaaaaa', 500);
+
+    expect(await storage.getProgress('aaaaaaaaaaa')).toMatchObject({
+      lastOpenedAt: 500,
+      activeSegmentId: null,
+      loopMarks: [],
+      riffState: {},
+    });
+  });
+});
+
+describe('resolveResume', () => {
+  it('returns null when nothing was opened', async () => {
+    expect(await resolveResume(storage)).toEqual(null);
+  });
+
+  it('resumes the newest video at the saved mode and segment', async () => {
+    await seed('aaaaaaaaaaa', 100);
+    await seed('bbbbbbbbbbb', 300, 'seg_8000');
+    await storage.updateSettings({ practiceMode: 'dictation' });
+
+    const resume = await resolveResume(storage);
+
+    expect(resume).toEqual({
+      videoId: 'bbbbbbbbbbb',
+      mode: 'dictation' satisfies PracticeMode,
+      segmentId: 'seg_8000',
+      segmentIndex: 2,
+    });
+  });
+});
+
+describe('removeVideo via storage', () => {
+  it('drops the video, its progress and its recents entry', async () => {
+    await seed('aaaaaaaaaaa', 100, 'seg_4000');
+    await seed('bbbbbbbbbbb', 200);
+
+    await storage.removeVideo('bbbbbbbbbbb');
+
+    expect(await storage.getVideo('bbbbbbbbbbb')).toBeNull();
+    expect(await storage.getProgress('bbbbbbbbbbb')).toBeNull();
+    expect((await listRecents(storage)).map((item) => item.videoId)).toEqual([
+      'aaaaaaaaaaa',
+    ]);
+  });
+});
