@@ -274,6 +274,25 @@ async function settle(): Promise<void> {
   });
 }
 
+async function waitForContainerText(
+  container: HTMLElement,
+  text: string,
+): Promise<boolean> {
+  for (let i = 0; i < 200; i += 1) {
+    if (container.textContent?.includes(text)) return true;
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+  }
+  return container.textContent?.includes(text) ?? false;
+}
+
+function buttonByText(container: HTMLElement, text: string): HTMLButtonElement | undefined {
+  return [...container.querySelectorAll<HTMLButtonElement>('button')].find(
+    (candidate) => candidate.textContent?.trim() === text,
+  );
+}
+
 async function waitForFailed(container: HTMLElement): Promise<boolean> {
   for (let i = 0; i < 80; i += 1) {
     if (container.textContent?.includes(FAILED_TEXT)) return true;
@@ -790,5 +809,155 @@ describe('ArticleScreen original-page-only surface (#220)', () => {
     });
     expect(await waitForEvaluateContaining('Bản dịch đoạn một.')).toBe(true);
     expect(mocks.nativeFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('offers explanation for a sentence-like selection when AI is configured, then calls once on tap (#222)', async () => {
+    const container = await renderArticle(
+      ARTICLE_URL,
+      // Translation stays disabled in these settings on purpose: the
+      // explain gate is the AI-configured probe only (§6.10).
+      fakeStorage({ aiKey: 'test-key' }),
+    );
+    await firePageLoaded(ARTICLE_URL);
+    await settle();
+
+    let resolveFetch: ((response: Response) => void) | undefined;
+    mocks.nativeFetch.mockImplementation(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolveFetch = resolve;
+        }),
+    );
+
+    const sentence = 'Climate talks resume today in the capital.';
+    await fireWordTap(sentence);
+    await settle();
+
+    // Offer sheet only: no lookup opened, no network yet, and the
+    // page snapshot is painted behind the hidden WebView exactly
+    // like the lookup sheet (#220 helpers).
+    expect(mocks.lookupSheetProps).toBeNull();
+    expect(snapshotImg(container)?.getAttribute('src')).toBe(
+      SNAPSHOT_DATA_URL,
+    );
+    expect(mocks.setVisible).toHaveBeenCalledWith(false);
+    expect(mocks.nativeFetch).not.toHaveBeenCalled();
+    expect(container.textContent).toContain(sentence);
+    const explainButton = buttonByText(container, 'Giải thích câu này');
+    expect(explainButton).toBeDefined();
+
+    await act(async () => {
+      explainButton?.click();
+    });
+    expect(await waitForContainerText(container, 'Đang giải thích')).toBe(
+      true,
+    );
+    expect(mocks.nativeFetch).toHaveBeenCalledTimes(1);
+    const [, init] = mocks.nativeFetch.mock.calls[0] as [
+      string,
+      RequestInit | undefined,
+    ];
+    expect(String(init?.body)).toContain(sentence);
+
+    await act(async () => {
+      resolveFetch?.(
+        new Response(
+          JSON.stringify({
+            choices: [
+              {
+                message: {
+                  content:
+                    'Nghĩa: đàm phán khí hậu tiếp tục hôm nay ở thủ đô.',
+                },
+              },
+            ],
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        ),
+      );
+    });
+    expect(
+      await waitForContainerText(container, 'Nghĩa: đàm phán khí hậu'),
+    ).toBe(true);
+    expect(mocks.nativeFetch).toHaveBeenCalledTimes(1);
+
+    // Closing returns to the live page (scroll-intact WebView).
+    const closeButton = buttonByText(container, 'Đóng');
+    expect(closeButton).toBeDefined();
+    await act(async () => {
+      closeButton?.click();
+    });
+    await settle();
+    expect(mocks.setVisible).toHaveBeenCalledWith(true);
+    expect(snapshotImg(container)).toBeNull();
+  });
+
+  it('keeps the #220 lookup path for a sentence-like selection when AI is not configured (#222)', async () => {
+    const container = await renderArticle();
+    await firePageLoaded(ARTICLE_URL);
+    await settle();
+
+    const sentence = 'Climate talks resume today in the capital.';
+    await fireWordTap(sentence);
+    await settle();
+
+    expect(mocks.lookupSheetProps?.initialText).toBe(sentence);
+    expect(buttonByText(container, 'Giải thích câu này')).toBeUndefined();
+    expect(mocks.nativeFetch).not.toHaveBeenCalled();
+  });
+
+  it('keeps single-word taps on the #220 lookup path even when AI is configured (#222)', async () => {
+    const container = await renderArticle(
+      ARTICLE_URL,
+      fakeStorage({ aiKey: 'test-key' }),
+    );
+    await firePageLoaded(ARTICLE_URL);
+    await settle();
+
+    await fireWordTap('climate');
+    await settle();
+
+    expect(mocks.lookupSheetProps?.initialText).toBe('climate');
+    expect(buttonByText(container, 'Giải thích câu này')).toBeUndefined();
+    expect(mocks.nativeFetch).not.toHaveBeenCalled();
+  });
+
+  it('keeps a short punctuated phrase on the lookup path when AI is configured (#222)', async () => {
+    const container = await renderArticle(
+      ARTICLE_URL,
+      fakeStorage({ aiKey: 'test-key' }),
+    );
+    await firePageLoaded(ARTICLE_URL);
+    await settle();
+
+    await fireWordTap('Thank you.');
+    await settle();
+
+    expect(mocks.lookupSheetProps?.initialText).toBe('Thank you.');
+    expect(buttonByText(container, 'Giải thích câu này')).toBeUndefined();
+    expect(mocks.nativeFetch).not.toHaveBeenCalled();
+  });
+
+  it('shows the existing AI failure copy in the sheet when the provider errors (#222)', async () => {
+    const container = await renderArticle(
+      ARTICLE_URL,
+      fakeStorage({ aiKey: 'test-key' }),
+    );
+    await firePageLoaded(ARTICLE_URL);
+    await settle();
+    mocks.nativeFetch.mockImplementation(async () =>
+      new Response('provider boom', { status: 500 }),
+    );
+
+    await fireWordTap('Climate talks resume today in the capital.');
+    await settle();
+    const explainButton = buttonByText(container, 'Giải thích câu này');
+    expect(explainButton).toBeDefined();
+
+    await act(async () => {
+      explainButton?.click();
+    });
+    expect(await waitForContainerText(container, 'đang lỗi')).toBe(true);
+    expect(mocks.lookupSheetProps).toBeNull();
   });
 });

@@ -24,7 +24,12 @@
  * at the paragraph and zero network), rendered right under the
  * paragraph on the original page. Translations cache in memory for
  * the reading session only — a new document load discards them and
- * nothing is written to storage. A Google results page gets
+ * nothing is written to storage. A settled selection that reads as
+ * a sentence (#222, pure detector in `state/article-explain`) is
+ * offered the one-shot BYOK "Giải thích câu này" sheet instead when
+ * AI is configured (the no-network probe); every other selection —
+ * and every selection while AI is unconfigured — keeps the #220
+ * lookup path byte-identical. A Google results page gets
  * tap/selection lookup only (no probe, no Dịch buttons). Article
  * pages also get the cosmetic-only ad-hide sheet (#227):
  * `display:none` via conservative selectors in the same injection
@@ -66,6 +71,12 @@ import {
   type ArticleParagraph,
   type ParagraphActionState,
 } from '@/state/article-inject';
+import { probeAiConfigured } from '@/state/ai-config';
+import {
+  explainArticleSentence,
+  isSentenceLikeSelection,
+  normalizeSentenceSelection,
+} from '@/state/article-explain';
 import {
   createArticleParagraphCache,
   translateArticleParagraph,
@@ -76,6 +87,7 @@ import {
 } from '@/state/lookup';
 import type { LookupTtsSettingsSnapshot } from '@/state/lookup-tts';
 import { isGoogleSearchPageUrl } from '@/state/reader-url';
+import { ArticleExplainSheet } from './ArticleExplainSheet';
 import { LookupSheet } from './LookupSheet';
 
 type ArticleLookupSettings = LookupSettingsSnapshot &
@@ -123,6 +135,11 @@ export function ArticleScreen({
   const [currentUrl, setCurrentUrl] = useState(url);
   const [lookupOpen, setLookupOpen] = useState(false);
   const [lookupWord, setLookupWord] = useState('');
+  // Sentence-explanation offer (#222): mutually exclusive with the
+  // lookup sheet by construction — the probe-gated routing in
+  // `handlePickedText` picks exactly one surface per selection.
+  const [explainOpen, setExplainOpen] = useState(false);
+  const [explainSentence, setExplainSentence] = useState('');
   // Page snapshot painted behind an open sheet (#220 follow-up);
   // null renders the plain container (capture unavailable).
   const [sheetSnapshot, setSheetSnapshot] = useState<string | null>(null);
@@ -154,6 +171,8 @@ export function ArticleScreen({
   canGoBackRef.current = canGoBack;
   const lookupOpenRef = useRef(lookupOpen);
   lookupOpenRef.current = lookupOpen;
+  const explainOpenRef = useRef(explainOpen);
+  explainOpenRef.current = explainOpen;
   const currentUrlRef = useRef(currentUrl);
   currentUrlRef.current = currentUrl;
   const onBackRef = useRef(onBack);
@@ -163,6 +182,7 @@ export function ArticleScreen({
 
   const lookupSessionId = useMemo(() => createAiSessionId(), []);
   const articleTranslateSessionId = useMemo(() => createAiSessionId(), []);
+  const articleExplainSessionId = useMemo(() => createAiSessionId(), []);
   const lookupFn = useMemo<
     (
       text: string,
@@ -278,6 +298,95 @@ export function ArticleScreen({
     await showArticleAfterSheet();
   }, [showArticleAfterSheet]);
 
+  // Sentence-explanation offer (#222): same snapshot/hide pair as
+  // the lookup sheet. The detector + probe routing lives in
+  // `handlePickedText` below; this only opens/closes the sheet.
+  const openExplainForSentence = useCallback(
+    async (sentence: string): Promise<void> => {
+      setExplainSentence(sentence);
+      if (!(await hideArticleForSheet())) return;
+      setExplainOpen(true);
+    },
+    [hideArticleForSheet],
+  );
+
+  const closeExplainSheet = useCallback(async (): Promise<void> => {
+    setExplainOpen(false);
+    await showArticleAfterSheet();
+  }, [showArticleAfterSheet]);
+
+  // Offer → lookup switch (#222 coexistence): the WebView stays
+  // hidden behind the already-painted snapshot, so swapping sheets
+  // needs no show/re-hide round-trip and can never double-open.
+  const lookupFromExplain = useCallback((sentence: string): void => {
+    setExplainOpen(false);
+    setLookupWord(sentence);
+    setLookupOpen(true);
+  }, []);
+
+  // One-shot explanation request wired into the sheet (#222): the
+  // settings snapshot is read at tap time, and the transport path
+  // re-probes/re-resolves config itself (zero network while AI is
+  // unconfigured) — see `explainArticleSentence`.
+  const requestSentenceExplanation = useCallback(
+    (signal?: AbortSignal) =>
+      explainArticleSentence({
+        text: explainSentence,
+        settings: settingsRef.current ?? DEFAULT_LOOKUP_SETTINGS,
+        storage,
+        sessionId: articleExplainSessionId,
+        signal,
+      }),
+    [articleExplainSessionId, explainSentence, storage],
+  );
+
+  // Picked-text routing (#222 coexistence with #220): a tap-word
+  // never reads as sentence-like, so it reaches lookup with no
+  // probe and no delay. Only a sentence-like selection pays the
+  // no-network key-presence probe; configured AI offers the
+  // explanation sheet and anything else — unconfigured, probe
+  // failure, a sheet already open — falls through to the exact
+  // #220 lookup open with the original picked text; only a pick
+  // whose document moved on during the probe is dropped outright.
+  const handlePickedText = useCallback(
+    async (word: string): Promise<void> => {
+      const text = normalizeSentenceSelection(word);
+      if (isSentenceLikeSelection(text)) {
+        const epoch = sheetEpochRef.current;
+        let configured = false;
+        try {
+          const probe = await probeAiConfigured({
+            storage,
+            settings: settingsRef.current ?? DEFAULT_LOOKUP_SETTINGS,
+          });
+          configured = probe.configured;
+        } catch {
+          configured = false;
+        }
+        // The pick belonged to the page that was showing when it
+        // settled; if the document moved on (or the screen died)
+        // during the probe, drop it instead of opening any sheet
+        // over the new page.
+        if (epoch !== sheetEpochRef.current || !mountedRef.current) {
+          return;
+        }
+        if (
+          configured &&
+          surfaceRef.current === 'webview' &&
+          !lookupOpenRef.current &&
+          !explainOpenRef.current
+        ) {
+          await openExplainForSentence(text);
+          return;
+        }
+      }
+      await openLookupForWord(word);
+    },
+    [openExplainForSentence, openLookupForWord, storage],
+  );
+  const handlePickedTextRef = useRef(handlePickedText);
+  handlePickedTextRef.current = handlePickedText;
+
   // Per-paragraph Dịch tap (#221): translate exactly the tapped
   // paragraph through the rule-11 gated pipeline and render the
   // outcome right under it on the original page. A re-tap in the
@@ -353,6 +462,9 @@ export function ArticleScreen({
     // paragraph marked translating on the next page.
     translatingIndexesRef.current.clear();
     setLookupOpen(false);
+    // #222: the explanation offer belongs to the old page too.
+    setExplainOpen(false);
+    setExplainSentence('');
     setSheetSnapshot(null);
     void closeArticleBrowser().catch(() => undefined);
     openedRef.current = false;
@@ -397,7 +509,10 @@ export function ArticleScreen({
     track(
       addArticleBrowserListener('wordTap', ({ word }) => {
         if (word.trim().length === 0) return;
-        void openLookupForWord(word);
+        // #222: the picked text arrives over the same wordTap
+        // channel as #220; the host alone routes sentence-like
+        // picks to the explanation offer (it owns the AI probe).
+        void handlePickedTextRef.current(word);
       }),
     );
     track(
@@ -413,6 +528,11 @@ export function ArticleScreen({
         // #221: epoch-dropped in-flight translates die with the old
         // page — never leave a paragraph stuck translating.
         translatingIndexesRef.current.clear();
+        // #222: an explanation offer/in-flight answer belongs to
+        // the old document; closing here unmounts the sheet, whose
+        // cleanup aborts the request and drops the late result.
+        setExplainOpen(false);
+        setExplainSentence('');
         setSheetSnapshot(null);
         setWebReady(true);
         const effectiveUrl =
@@ -434,6 +554,9 @@ export function ArticleScreen({
         sheetEpochRef.current += 1;
         // #221: same epoch-drop guard as pageLoaded above.
         translatingIndexesRef.current.clear();
+        // #222: same old-document close as pageLoaded above.
+        setExplainOpen(false);
+        setExplainSentence('');
         setSheetSnapshot(null);
         if (changedUrl.length > 0) {
           currentUrlRef.current = changedUrl;
@@ -523,6 +646,10 @@ export function ArticleScreen({
     let cancelled = false;
     let handle: { remove: () => Promise<void> } | undefined;
     void App.addListener('backButton', () => {
+      if (explainOpenRef.current) {
+        void closeExplainSheet();
+        return;
+      }
       if (lookupOpenRef.current) {
         void closeLookupSheet();
         return;
@@ -639,6 +766,16 @@ export function ArticleScreen({
           </Button>
         </div>
       )}
+
+      {explainOpen ? (
+        <ArticleExplainSheet
+          onClose={() => void closeExplainSheet()}
+          onExplain={requestSentenceExplanation}
+          onLookup={lookupFromExplain}
+          sentence={explainSentence}
+          triggerRef={headerRef}
+        />
+      ) : null}
 
       {lookupOpen && settings !== null ? (
         <LookupSheet
