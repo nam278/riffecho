@@ -54,6 +54,10 @@ export function SettingsScreen({
       if (cancelled) return;
       if (index !== null) {
         setSettings(index.settings);
+        // Resync the shell to stored truth — matters after a retry that
+        // follows a failed rollback (see patchSettings catch below).
+        onAppearanceChange?.(index.settings.theme, index.settings.themeStyle);
+        onGameChange?.(index.settings.dictationGame);
         setLoadFailed(false);
       } else {
         setLoadFailed(true);
@@ -85,8 +89,15 @@ export function SettingsScreen({
         onAppearanceChange?.(index.settings.theme, index.settings.themeStyle);
         onGameChange?.(index.settings.dictationGame);
       } else {
-        // Rollback read failed too: drop to the load-failed/retry path
-        // instead of leaving optimistic state diverged behind the error.
+        // Rollback read failed too: restore the shell callbacks to the
+        // pre-patch values, then drop to the load-failed/retry path instead
+        // of leaving optimistic state diverged behind the error.
+        if (patch.theme !== undefined || patch.themeStyle !== undefined) {
+          onAppearanceChange?.(settings.theme, settings.themeStyle);
+        }
+        if (patch.dictationGame !== undefined) {
+          onGameChange?.(settings.dictationGame);
+        }
         setSettings(null);
         setLoadFailed(true);
       }
