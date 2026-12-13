@@ -20,3 +20,6 @@ project(':capgo-capacitor-speech-synthesis').projectDir = new File('../node_modu
 
 include ':capacitor-secure-storage-plugin'
 project(':capacitor-secure-storage-plugin').projectDir = new File('../node_modules/capacitor-secure-storage-plugin/android')
+
+include ':riffecho-article-browser'
+project(':riffecho-article-browser').projectDir = new File('../plugins/article-browser/android')

@@ -1,20 +1,23 @@
 /**
- * App shell (mobile spec §6.1): Học / Hành trình / Cài đặt bottom tabs with
- * a minimal route stack. Launch lands on Home; recents + resume come from
- * the library controller over IndexedDB.
+ * App shell (mobile spec §6.1/§6.10): Học / Hành trình / Trình duyệt
+ * dịch / Cài đặt bottom tabs with a minimal route stack. Launch
+ * lands on Home; recents + resume come from the library controller
+ * over IndexedDB.
  */
 import { useEffect, useState } from 'react';
 
-import { House, Map, Settings as SettingsIcon } from 'lucide-react';
+import { House, Map, Newspaper, Settings as SettingsIcon } from 'lucide-react';
 
 import type { RiffStorage } from '@riff/lib/storage';
 
 import { savePracticeMode } from '@/state/library';
 import { useDictationGame } from '@/state/use-dictation-game';
+import { ArticleScreen } from '@/screens/Article';
 import { HomeScreen } from '@/screens/Home';
 import { JourneyScreen } from '@/screens/Journey';
 import { LibraryScreen } from '@/screens/Library';
 import { PlayerScreen } from '@/screens/Player';
+import { ReaderHomeScreen } from '@/screens/ReaderHome';
 import { SettingsScreen } from '@/screens/Settings';
 import { tabForRoute, visibleTabs, type Route, type TabId } from '@/state/routes';
 import { useAppearance } from '@/state/use-appearance';
@@ -22,12 +25,14 @@ import { useAppearance } from '@/state/use-appearance';
 const TAB_LABELS: Record<TabId, string> = {
   home: 'Học',
   journey: 'Hành trình',
+  reader: 'Trình duyệt dịch',
   settings: 'Cài đặt',
 };
 
 const TAB_ICONS: Record<TabId, typeof House> = {
   home: House,
   journey: Map,
+  reader: Newspaper,
   settings: SettingsIcon,
 };
 
@@ -80,8 +85,15 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
   const selectTab = (tab: TabId) => {
     if (tab === 'home') setRoute({ name: 'home' });
     else if (tab === 'journey') setRoute({ name: 'journey' });
+    else if (tab === 'reader') setRoute({ name: 'reader' });
     else setRoute({ name: 'settings' });
   };
+
+  // The article host's native WebView owns the frame while shown:
+  // the tab pill hides so the container (and the native frame
+  // measured from it) gets the full height (#218).
+  const hideTabBar =
+    (route.name === 'player' && playerFocus) || route.name === 'article';
 
   return (
     <div
@@ -136,6 +148,16 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
           onResetGame={game.resetGame}
           storage={storage}
         />
+      ) : route.name === 'reader' ? (
+        <ReaderHomeScreen
+          onOpenArticle={(url) => setRoute({ name: 'article', url })}
+        />
+      ) : route.name === 'article' ? (
+        <ArticleScreen
+          onBack={() => setRoute({ name: 'reader' })}
+          storage={storage}
+          url={route.url}
+        />
       ) : (
         <HomeScreen
           onOpenPlayer={(videoId, mode) => {
@@ -151,7 +173,7 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
           in flow (nothing scrolls under it) and keeps ≥44pt targets. No
           env(safe-area-inset-bottom) here: body already pads it in
           styles.css, adding it again lifted the pill ~34pt too high. */}
-      {route.name === 'player' && playerFocus ? null : (
+      {hideTabBar ? null : (
         <div className="shrink-0 px-3 pt-2 pb-2">
           <nav
             aria-label="Điều hướng chính"
@@ -163,7 +185,7 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
               return (
                 <button
                   aria-current={active ? 'page' : undefined}
-                  className={`flex min-h-11 flex-1 flex-col items-center justify-center gap-0.5 rounded-full px-2 py-1 ${
+                  className={`flex min-h-11 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-full px-2 py-1 ${
                     active
                       ? 'bg-secondary text-secondary-foreground'
                       : 'text-muted-foreground'
@@ -176,7 +198,7 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
                     aria-hidden="true"
                     className={`size-[22px] ${active ? 'fill-current' : ''}`}
                   />
-                  <span className="text-[10px] leading-none font-black">
+                  <span className="text-center text-[10px] leading-tight font-black">
                     {TAB_LABELS[tab]}
                   </span>
                 </button>

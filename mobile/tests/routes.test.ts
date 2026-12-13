@@ -4,11 +4,16 @@ import { tabForRoute, visibleTabs } from '@/state/routes';
 
 describe('visibleTabs', () => {
   it('shows Journey while the dictation game is on', () => {
-    expect(visibleTabs(true)).toEqual(['home', 'journey', 'settings']);
+    expect(visibleTabs(true)).toEqual(['home', 'journey', 'reader', 'settings']);
   });
 
   it('hides Journey when the dictation game is off', () => {
-    expect(visibleTabs(false)).toEqual(['home', 'settings']);
+    expect(visibleTabs(false)).toEqual(['home', 'reader', 'settings']);
+  });
+
+  it('always shows the Trình duyệt dịch tab (#218)', () => {
+    expect(visibleTabs(true)).toContain('reader');
+    expect(visibleTabs(false)).toContain('reader');
   });
 });
 
@@ -23,6 +28,13 @@ describe('tabForRoute', () => {
     expect(tabForRoute({ name: 'home' })).toBe('home');
     expect(tabForRoute({ name: 'journey' })).toBe('journey');
     expect(tabForRoute({ name: 'settings', tab: 'ai' })).toBe('settings');
+  });
+
+  it('maps the reader routes to the Trình duyệt dịch tab (#218)', () => {
+    expect(tabForRoute({ name: 'reader' })).toBe('reader');
+    expect(
+      tabForRoute({ name: 'article', url: 'https://www.voanews.com/a/1' }),
+    ).toBe('reader');
   });
 
   it('maps the library route back to its origin tab (#179)', () => {

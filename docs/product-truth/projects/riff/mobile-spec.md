@@ -1,7 +1,7 @@
 ---
 title: RiffEcho Mobile — Spec
 status: approved
-last_updated: 2026-12-13
+last_updated: 2026-12-14
 document_type: product-spec
 ---
 
@@ -161,11 +161,12 @@ Cột P3 nghiệm thu ở exit #185 (2026-12-13): bằng chứng theo từng tic
 Bottom tabs:
 
 ```
-[ Học ]        [ Hành trình ]        [ Cài đặt ]
+[ Học ]   [ Hành trình ]   [ Trình duyệt dịch ]   [ Cài đặt ]
 ```
 
 - **Học**: Home → Player.
 - **Hành trình**: game; ẩn nếu `dictationGame` tắt. Tàng Kinh Các vẫn mở được từ Settings.
+- **Trình duyệt dịch**: đọc báo tiếng Anh trong app (§6.10, #217/#218); luôn hiện kể cả khi game tắt.
 - **Cài đặt**: 4 tab (không Phụ đề).
 
 Route stack tối giản, không URL:
@@ -175,7 +176,9 @@ type Route =
   | { name: 'home' }
   | { name: 'player'; videoId: string; mode: PracticeMode }
   | { name: 'journey'; section?: 'map' | 'library' }
-  | { name: 'settings'; tab?: SettingsTab };
+  | { name: 'settings'; tab?: SettingsTab }
+  | { name: 'reader' }
+  | { name: 'article'; url: string };
 ```
 
 - Android back: đóng sheet → pop route → thoát app.
@@ -418,6 +421,17 @@ Sheet phải:
 | STT unavailable | Hint; Kiểm tra disabled |
 | Gemini lỗi | Lỗi + thử lại; không fallback im lặng |
 | Hết quota storage | Copy rõ; gợi ý xoá video cũ |
+
+### 6.10. Trình duyệt dịch (#217/#218)
+
+Tab thứ tư ở bottom bar, mang tên **Trình duyệt dịch**, luôn hiện (kể cả khi game tắt) và vào/ra độc lập với các tab cũ. Đây là ngoại lệ mobile-only đã ghi của mobile parity rule (extension không có tương đương trong đợt này, như page subtitle). Mọi bề mặt React chỉ dùng semantic token; nút bấm ≥44pt.
+
+- **Trang chủ reader**: ô nhập địa chỉ web + nút **Mở**. Ở #218 ô này chỉ nhận địa chỉ: thiếu scheme thì tự thêm `https://`; scheme không phải http/https (kể cả dạng không `//` như `javascript:`) bị từ chối với lỗi ngay tại ô nhập; host không có dấu chấm (trừ `localhost`) bị coi là chưa đúng địa chỉ. Phân loại ô nhập thông minh (từ khoá tìm kiếm qua GDELT), preset nguồn và lịch sử đọc là các ticket sau (#219/#220/#224) nối vào đúng surface này.
+- **Trang gốc trong app (bề mặt chính)**: bài mở bằng **WebView native thứ hai** do plugin Capacitor tự viết trong repo (`mobile/plugins/article-browser`, khai báo `file:` trong `mobile/package.json`; đăng ký do `cap sync` sinh vào `CapApp-SPM/Package.swift`, `capacitor.settings.gradle`/`capacitor.build.gradle` và `packageClassList` — không sửa tay các file sinh này). Bridge WebView của app **không bao giờ** bị điều hướng sang URL bài. WebView nằm trong đúng khung chứa mà màn React dành sẵn: header điều hướng của app (nút **Quay lại**, tiêu đề trang, nút mở trình duyệt hệ thống) vẫn hiện; thanh tab dưới bị ẩn khi khung bài đang hiện. Liên kết trong trang điều hướng ngay trong WebView, không thoát app.
+- **Chạm từ tra cứu**: lớp tiêm vào trang (pure TS string builders trong `mobile/src/state/article-inject.ts`, port từ cơ chế tap-word của Player + hằng số `tap-gesture`) gắn listener chạm: chạm ngắn trúng một từ (kể cả cú chạm bị trình duyệt cancel khi bắt đầu pan nhưng trang không cuộn) thì gửi từ về app và mở `LookupSheet` hiện có với đúng từ đó; chạm vào link/điều khiển và vùng đang chọn chữ vẫn giữ nguyên hành vi của trang. Khi sheet mở, plugin **ẩn** WebView bài (`isHidden`/`INVISIBLE`, view vẫn nằm trong hierarchy — không gỡ, không huỷ) và hiện lại khi đóng sheet, nên trạng thái trang và vị trí cuộn nguyên vẹn theo thiết kế (method `close` mới gỡ view). Plugin cung cấp `open/close/goBack/setVisible/resize/evaluate/openSystemBrowser` và sự kiện `wordTap`, `paragraphs`, `urlChanged`, `pageLoaded`, `loadFailed`, `canGoBackChanged`; script tiêm chạy qua `evaluate` khi trang tải xong.
+- **Quay lại**: nút **Quay lại** ở header lùi trong lịch sử WebView khi `canGoBack`, ngược lại về trang chủ reader; Android back cứng cùng thứ tự (đóng sheet trước, rồi lịch sử WebView, rồi route).
+- **Reader dự phòng**: trang tải lỗi (`loadFailed`), plugin không có, hoặc probe đoạn văn (`querySelectorAll('p')`) trả về ~không đoạn có nội dung thì bề mặt tự rơi về reader trích đoạn: tải HTML bằng native HTTP, trích tiêu đề + đoạn văn + ảnh đi kèm (liên kết thành chữ thường). Probe trả về danh sách `{index, text}` theo đoạn — các ticket sau (#221/#222) gắn nút Dịch/loa theo đúng danh sách này. Cả hai bề mặt đều hỏng (reader trống/paywall/lỗi tải) thì hiện thông báo lỗi kèm nút **Mở bằng trình duyệt hệ thống**.
+- **Riêng tư**: không lưu nội dung bài; trang bài tải theo hành động mở của người dùng; tra từ dùng lại đường tra từ hiện có của app.
 
 ## 7. Kiến trúc
 
