@@ -82,6 +82,9 @@ export function useRecorder(options: UseRecorderOptions = {}): RecorderControlle
   const [isPlayingTake, setIsPlayingTake] = useState(false);
 
   const handleRef = useRef<RecordingHandle | null>(null);
+  // Bumped on every start/reset/unmount: an async start that finishes after
+  // a cancel must discard its handle instead of orphan-recording.
+  const generationRef = useRef(0);
   const takeRef = useRef<Take | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const timerRef = useRef<number | null>(null);
@@ -96,6 +99,21 @@ export function useRecorder(options: UseRecorderOptions = {}): RecorderControlle
       timerRef.current = null;
     }
   }, []);
+
+  /** Tear down the live capture (timer, level feed, recorder, tracks). */
+  const stopLiveCapture = useCallback(
+    (handle?: RecordingHandle | null) => {
+      clearTimer();
+      unsubscribeLevelRef.current?.();
+      unsubscribeLevelRef.current = null;
+      const target = handle ?? handleRef.current;
+      if (handleRef.current === target) {
+        handleRef.current = null;
+      }
+      target?.cancel();
+    },
+    [clearTimer],
+  );
 
   const stopPlayback = useCallback(() => {
     const audio = audioRef.current;
@@ -124,11 +142,8 @@ export function useRecorder(options: UseRecorderOptions = {}): RecorderControlle
   useEffect(() => {
     void refreshPermission();
     return () => {
-      clearTimer();
-      unsubscribeLevelRef.current?.();
-      unsubscribeLevelRef.current = null;
-      handleRef.current?.cancel();
-      handleRef.current = null;
+      generationRef.current += 1;
+      stopLiveCapture();
       const audio = audioRef.current;
       audio?.pause();
       audioRef.current = null;
@@ -138,12 +153,14 @@ export function useRecorder(options: UseRecorderOptions = {}): RecorderControlle
         takeRef.current = null;
       }
     };
-  }, [clearTimer, refreshPermission]);
+  }, [refreshPermission, stopLiveCapture]);
 
   const start = useCallback(async () => {
     if (stage === 'requesting' || stage === 'recording') {
       return;
     }
+    const generation = (generationRef.current += 1);
+    const isCurrent = () => generationRef.current === generation;
     discardTake();
     setErrorKind(null);
     setBars([]);
@@ -153,6 +170,7 @@ export function useRecorder(options: UseRecorderOptions = {}): RecorderControlle
       let next = permission;
       if (next !== 'granted') {
         next = await requestMicPermission();
+        if (!isCurrent()) return;
         setPermission(next);
       }
       if (next !== 'granted') {
@@ -162,12 +180,17 @@ export function useRecorder(options: UseRecorderOptions = {}): RecorderControlle
       }
       await optionsRef.current.pauseBeforeRecord?.();
       await sleep(PAUSE_SETTLE_MS);
+      if (!isCurrent()) return;
       const handle = await startRecording();
+      if (!isCurrent()) {
+        // Cancelled while arming (reset/unmount): never orphan-record.
+        handle.cancel();
+        return;
+      }
       handleRef.current = handle;
-      const levelUnsubscribe = handle.onLevel((level) => {
+      unsubscribeLevelRef.current = handle.onLevel((level) => {
         setBars((prev) => pushLevel(prev, level));
       });
-      unsubscribeLevelRef.current = levelUnsubscribe;
       const startedAt = Date.now();
       timerRef.current = window.setInterval(() => {
         setElapsedMs(Date.now() - startedAt);
@@ -175,25 +198,34 @@ export function useRecorder(options: UseRecorderOptions = {}): RecorderControlle
       setStage('recording');
       optionsRef.current.onRecordingStart?.(handle.stream);
     } catch (error) {
-      clearTimer();
-      unsubscribeLevelRef.current?.();
-      unsubscribeLevelRef.current = null;
-      handleRef.current = null;
+      if (!isCurrent()) return;
+      stopLiveCapture();
       setErrorKind(classifyMicError(error as { name?: string }));
       setStage('error');
     }
-  }, [clearTimer, discardTake, permission, stage]);
+  }, [discardTake, permission, stage, stopLiveCapture]);
 
   const stop = useCallback(async () => {
     const handle = handleRef.current;
     if (handle === null || stage !== 'recording') {
       return;
     }
+    const generation = generationRef.current;
+    const isCurrent = () => generationRef.current === generation;
     handleRef.current = null;
     clearTimer();
     unsubscribeLevelRef.current?.();
     unsubscribeLevelRef.current = null;
-    const result = await handle.stop();
+    let result;
+    try {
+      result = await handle.stop();
+    } catch {
+      if (!isCurrent()) return;
+      setErrorKind('failed');
+      setStage('error');
+      return;
+    }
+    if (!isCurrent()) return;
     optionsRef.current.onRecordingStop?.();
     if (result.blob.size === 0) {
       setErrorKind('failed');
@@ -213,19 +245,14 @@ export function useRecorder(options: UseRecorderOptions = {}): RecorderControlle
   }, [clearTimer, stage]);
 
   const reset = useCallback(() => {
-    if (handleRef.current !== null) {
-      handleRef.current.cancel();
-      handleRef.current = null;
-    }
-    clearTimer();
-    unsubscribeLevelRef.current?.();
-    unsubscribeLevelRef.current = null;
+    generationRef.current += 1;
+    stopLiveCapture();
     discardTake();
     setBars([]);
     setElapsedMs(0);
     setErrorKind(null);
     setStage('idle');
-  }, [clearTimer, discardTake]);
+  }, [discardTake, stopLiveCapture]);
 
   const toggleTakePlayback = useCallback(() => {
     const current = takeRef.current;

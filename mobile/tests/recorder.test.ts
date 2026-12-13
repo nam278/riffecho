@@ -9,17 +9,30 @@ import {
 import { mapSpeechPermissionState } from '@/platform/mic-permission';
 
 describe('pickRecordingMime', () => {
-  it('prefers audio/mp4 on iOS (spec §8.5)', () => {
+  it('prefers audio/mp4 on iOS (spec §8.5 platform split)', () => {
     expect(pickRecordingMime(() => true)).toBe('audio/mp4');
+    expect(pickRecordingMime(() => true, 'ios')).toBe('audio/mp4');
   });
 
-  it('falls through unsupported candidates in order', () => {
+  it('prefers webm/opus on Android and web', () => {
+    expect(pickRecordingMime(() => true, 'android')).toBe(
+      'audio/webm;codecs=opus',
+    );
+    expect(pickRecordingMime(() => true, 'web')).toBe(
+      'audio/webm;codecs=opus',
+    );
+  });
+
+  it('falls through unsupported candidates in platform order', () => {
     expect(
-      pickRecordingMime((mime) => mime !== 'audio/mp4'),
+      pickRecordingMime((mime) => mime !== 'audio/mp4', 'ios'),
     ).toBe('audio/webm;codecs=opus');
     expect(
-      pickRecordingMime((mime) => mime === 'audio/webm'),
+      pickRecordingMime((mime) => mime === 'audio/webm', 'ios'),
     ).toBe('audio/webm');
+    expect(
+      pickRecordingMime((mime) => mime === 'audio/mp4', 'android'),
+    ).toBe('audio/mp4');
   });
 
   it('returns empty string for the platform default when none supported', () => {

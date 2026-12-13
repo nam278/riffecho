@@ -4,10 +4,12 @@
  * lifecycle; this module owns the stream, the analyser level feed and the
  * recorder handle. The blob lives in memory only — never persisted.
  *
- * MIME order follows §8.5 (iOS `audio/mp4` first), unlike the extension's
- * webm-first `pickRecorderMime` in `lib/recorder` (older iOS Safari has no
- * usable webm recorder; the spike verified `audio/mp4` on iOS 27.2 WebView).
+ * MIME order follows §8.5's platform split: iOS prefers `audio/mp4`
+ * (older iOS Safari has no usable webm recorder; the spike verified
+ * `audio/mp4` on iOS 27.2 WebView), Android prefers webm/opus.
  */
+import { Capacitor } from '@capacitor/core';
+
 import {
   collectRecorderChunk,
   recordedDurationMs,
@@ -15,11 +17,12 @@ import {
   type RecorderHandle as LibRecorderHandle,
 } from '@riff/lib/recorder';
 
-export const RECORDING_MIME_CANDIDATES = [
-  'audio/mp4',
-  'audio/webm;codecs=opus',
-  'audio/webm',
-] as const;
+/** Per-platform MIME preference (§8.5); web/other falls back webm-first. */
+export const RECORDING_MIME_ORDERS: Record<string, readonly string[]> = {
+  ios: ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm'],
+  android: ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'],
+  web: ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'],
+};
 
 export const LEVEL_SAMPLE_MS = 100;
 export const WAVEFORM_BARS = 24;
@@ -40,11 +43,16 @@ export type RecordingHandle = {
   cancel: () => void;
 };
 
-/** First supported recording MIME, or '' for the platform default. */
+/**
+ * First supported recording MIME for the platform order, or '' for the
+ * platform default when none is supported.
+ */
 export function pickRecordingMime(
   isSupported: (mime: string) => boolean,
+  platform: string = 'ios',
 ): string {
-  for (const mime of RECORDING_MIME_CANDIDATES) {
+  const order = RECORDING_MIME_ORDERS[platform] ?? RECORDING_MIME_ORDERS.web!;
+  for (const mime of order) {
     if (isSupported(mime)) {
       return mime;
     }
@@ -95,7 +103,7 @@ export async function startRecording(): Promise<RecordingHandle> {
       echoCancellation: true,
       noiseSuppression: true,
       autoGainControl: true,
-      channelCount: 1,
+      channelCount: { ideal: 1 },
     },
   });
 
@@ -141,11 +149,13 @@ export async function startRecording(): Promise<RecordingHandle> {
       }, LEVEL_SAMPLE_MS);
     }
 
-    const mime = pickRecordingMime((candidate) =>
-      typeof MediaRecorder !== 'undefined' &&
-      typeof MediaRecorder.isTypeSupported === 'function'
-        ? MediaRecorder.isTypeSupported(candidate)
-        : false,
+    const mime = pickRecordingMime(
+      (candidate) =>
+        typeof MediaRecorder !== 'undefined' &&
+        typeof MediaRecorder.isTypeSupported === 'function'
+          ? MediaRecorder.isTypeSupported(candidate)
+          : false,
+      Capacitor.getPlatform(),
     );
     const recorder = new MediaRecorder(stream, {
       ...(mime === '' ? {} : { mimeType: mime }),
@@ -178,16 +188,20 @@ export async function startRecording(): Promise<RecordingHandle> {
         };
       },
       stop: async () => {
-        stopRecorder(recorder as unknown as LibRecorderHandle);
-        await stopped;
-        active = false;
-        const result: RecordingResult = {
+        try {
+          stopRecorder(recorder as unknown as LibRecorderHandle);
+          await stopped;
+        } finally {
+          // Tracks/AudioContext must be released even when the recorder
+          // errors mid-stop; the rejection then propagates to the hook.
+          active = false;
+          teardown();
+        }
+        return {
           blob: new Blob(chunks, { type: recorder.mimeType || mime }),
           mimeType: recorder.mimeType || mime,
           durationMs: recordedDurationMs(startedAtMs, Date.now()),
         };
-        teardown();
-        return result;
       },
       cancel: () => {
         active = false;
