@@ -74,13 +74,16 @@ afterEach(async () => {
 });
 
 describe('ReaderHome preset grid (#219)', () => {
-  it('shows the three fixed sources while the address input is empty', async () => {
+  it('shows the six fixed sources while the address input is empty', async () => {
     const container = await renderReaderHome(() => undefined);
 
     for (const label of [
       'VOA Learning English',
       'BBC Learning English',
       'Guardian',
+      'Tuổi Trẻ News',
+      'Vietnam News',
+      'VnExpress International',
     ]) {
       const button = presetButton(container, label);
       expect(button, label).not.toBeNull();
@@ -111,6 +114,9 @@ describe('ReaderHome preset grid (#219)', () => {
       'VOA Learning English',
       'BBC Learning English',
       'Guardian',
+      'Tuổi Trẻ News',
+      'Vietnam News',
+      'VnExpress International',
     ]) {
       expect(presetButton(container, label), label).toBeNull();
     }

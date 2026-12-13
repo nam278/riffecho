@@ -33,4 +33,22 @@ export const READER_PRESETS: readonly ReaderPreset[] = [
     mark: 'G',
     url: 'https://www.theguardian.com/',
   },
+  {
+    id: 'tuoi-tre-news',
+    label: 'Tuổi Trẻ News',
+    mark: 'TT',
+    url: 'https://tuoitrenews.vn/',
+  },
+  {
+    id: 'vietnam-news',
+    label: 'Vietnam News',
+    mark: 'VN',
+    url: 'https://vietnamnews.vn/',
+  },
+  {
+    id: 'vnexpress-international',
+    label: 'VnExpress International',
+    mark: 'VnE',
+    url: 'https://e.vnexpress.net/',
+  },
 ];

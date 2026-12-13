@@ -10,7 +10,7 @@ import { READER_PRESETS } from '@/state/reader-presets';
  * the spec, never drift silently in code.
  */
 describe('READER_PRESETS (#219)', () => {
-  it('locks the three fixed sources and their https destinations', () => {
+  it('locks the six fixed sources and their https destinations', () => {
     expect(READER_PRESETS).toEqual([
       {
         id: 'voa-learning-english',
@@ -29,6 +29,24 @@ describe('READER_PRESETS (#219)', () => {
         label: 'Guardian',
         mark: 'G',
         url: 'https://www.theguardian.com/',
+      },
+      {
+        id: 'tuoi-tre-news',
+        label: 'Tuổi Trẻ News',
+        mark: 'TT',
+        url: 'https://tuoitrenews.vn/',
+      },
+      {
+        id: 'vietnam-news',
+        label: 'Vietnam News',
+        mark: 'VN',
+        url: 'https://vietnamnews.vn/',
+      },
+      {
+        id: 'vnexpress-international',
+        label: 'VnExpress International',
+        mark: 'VnE',
+        url: 'https://e.vnexpress.net/',
       },
     ]);
   });
