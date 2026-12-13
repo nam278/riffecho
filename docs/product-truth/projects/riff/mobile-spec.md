@@ -72,6 +72,7 @@ Những thứ này không tồn tại trên mobile. Vì vậy app mobile phải 
 8. **Text-match, không pronunciation score.** Copy và UI không được ám chỉ điểm phát âm.
 9. **Một surface.** Không còn “panel vs in-page”; chỉ có app.
 10. **Không giữ state trong native background.** App xuống background thì video dừng; state nằm trong storage.
+11. **Parity trình bày với extension (chốt 2026-12-13).** Tính năng, bố cục/trình bày, copy, icon lucide và theme của mobile theo cùng kiểu với extension; nguồn thật là component extension tương ứng và `app/sidepanel/style.css`. Chỉ lệch khi spec này bắt buộc (tap phát lần đầu ở Nghe chép, target ≥44pt, bottom tab/Home, tính năng theo phase P2/P3); mọi khác biệt thấy được khác phải ghi justification ở ticket/spec, không tự chế trong code. Luật vận hành chi tiết nằm ở mục “Mobile parity rule” trong `AGENTS.md`.
 
 ## 5. Phạm vi chức năng
 
@@ -146,7 +147,7 @@ Những thứ này không tồn tại trên mobile. Vì vậy app mobile phải 
 | Dịch YouTube + AI + cache | | | ✅ | |
 | Subtitle style + preview | | | ✅ | |
 | Lookup + `/btw` | | | ✅ | |
-| 5 skin | ✅ | | ✅ | Sổ tay/Comic ở P1; đủ ở P3 |
+| 5 skin | ✅ | | ✅ | đủ 5 skin ngay P1: token/font mirror nguyên văn extension (chốt 2026-12-13) |
 | Share PNG | | | ✅ | |
 | iOS build/test | ✅ | | | simulator từ P0; store ở P4 |
 | Store polish/accessibility | | | | P4 |
@@ -206,7 +207,7 @@ type Route =
 - Nút 🔍 mở Lookup sheet; ⚙️ mở Settings.
 - Không feed, không gợi ý video, không account.
 - Trạng thái rỗng: hướng dẫn dán link + 1 video mẫu? Không có video mẫu hard-code; chỉ copy hướng dẫn.
-- Xoá video: long-press card → action sheet (Mở, Xoá). Xoá hỏi xác nhận; xoá cả transcript/progress/cache của video.
+- Xoá video: nút **Xoá** hiện trên card + xác nhận inline 2 bước (đã triển khai P1; thay cho long-press→action sheet ở bản thảo — nút hiện hữu dễ khám phá hơn và không cần gesture ẩn). Xoá cả transcript/progress/cache của video.
 
 ### 6.3. Player — Xem
 
@@ -713,6 +714,8 @@ export type PlayerAdapter = {
 
 **Kết quả P0 (2026-12-13):** `capacitor://localhost` bị YouTube từ chối với **error 153**; cùng bundle phục vụ qua http origin (dev-only `server.url`) mount và play được. Caption bench đủ nhóm (21 URL, gồm native VI/tlang/Shorts/>1h/age/live/no-caption) đạt **17/21 = 81%**, toàn bộ 17 video có track EN parse thành công; loop 150 pass ở 0.75×/1×/1.25× có median 190–193 ms, p95 198–199 ms. Origin production là blocker 1; rotation/fullscreen/ad/101-150 được controller chấp nhận là chưa đo trong P0. Chi tiết trong [`mobile-spike-results.md`](mobile-spike-results.md).
 
+**Quyết định origin (P1.0, 2026-12-13, ticket #162):** cả ba biến thể trên scheme mặc định (`origin` = app origin, bỏ trống, `https://www.youtube.com`) đều error 153. App tự phục vụ bundle tại `http://127.0.0.1:51823` bằng HTTP server nội bộ chỉ-bind-loopback (`LocalServer.swift`, khởi động ở `AppDelegate`); `server.url` mặc định trỏ origin này, `SPIKE_SERVER_URL` chỉ override khi `NODE_ENV=development`; ATS chỉ gồm `NSAllowsLocalNetworking` + exception `127.0.0.1`. Đã xác nhận trên simulator không cần dev server: player mount, một lượt loop xong với drift 187 ms.
+
 ### 8.3. Caption
 
 Luồng:
@@ -1051,7 +1054,7 @@ Nếu fail caption < 60% hoặc IFrame không chạy: dừng, đánh giá lại 
 - Home, paste URL, recents, resume.
 - Player shell, Xem, transcript, seek, auto-scroll, overlay EN (VI khi dịch bật ở P3).
 - Nghe chép đầy đủ + diff + summary + lưu session.
-- Settings 5 tab shell + core hoạt động + skin Sổ tay/Comic (5 skin đủ ở P3).
+- Settings 5 tab shell + core hoạt động + đủ 5 skin mirror extension (token oklch, Nunito/Bangers, `.dark` + `[data-theme-style]`; chốt 2026-12-13, thay kế hoạch cũ Sổ tay/Comic ở P1).
 - Progress/storage + xoá video.
 - Error states caption.
 
@@ -1061,6 +1064,8 @@ Exit:
 - Kill app → mở lại resume đúng câu/mode.
 - Không có `chrome.*` trong bundle mobile.
 - Không crash khi xoay/background/mất mạng.
+
+**Kết quả P1 (2026-12-13, iPhone 18 Pro simulator):** đủ 6 ticket (#162 origin loopback, #163 shell/Home/resume, #164 Xem, #165 Nghe chép, #166 Settings/5 skin, #167 resilience). Paste URL → Xem (highlight/auto-scroll/overlay EN/tap-seek) và Nghe chép (nút nghe tay lần đầu, diff, summary, lưu session) chạy; kill/mở lại resume đúng câu + mode từ storage. Theme/layout/copy/icon mirror extension (xem nguyên tắc parity §4.11). Mất mạng (tắt Wi-Fi máy chủ): player lỗi inline + **Thử lại**, không treo; mount có timeout 15s. Background: `@capacitor/app` `appStateChange` pause video + dừng vòng nghe chép + flush session trước khi WebView bị treo — verify trên simulator bằng cách mở Safari đè lên app (app xuống nền thật): frame + câu đang phát đứng nguyên (4:19) khi quay lại foreground và 5 giây sau đó, không tự phát lại. Xoay máy: verify trực quan ngang/dọc trên simulator — không crash, video phát liền mạch qua lúc xoay (câu 3:40 → 4:02), layout landscape co đúng. Chưa đạt các mục P2+ (Luyện/ghi âm, dịch, tra từ, game HUD) như kế hoạch phase.
 
 ### P2 — Luyện (1,5–2 tuần)
 
@@ -1130,7 +1135,7 @@ Exit:
 
 1. **Tên app + bundle id** (`com.riffecho.app`?) và người sở hữu domain.
 2. **Share-target/deep link** (nhận link YouTube từ app khác) có vào v1 không? Đề xuất P4.
-3. **5 skin ngay P1** hay chỉ Sổ tay + Comic rồi P3? Đề xuất P1 Sổ tay + Comic, đủ 5 ở P3.
+3. **5 skin ngay P1** hay chỉ Sổ tay + Comic rồi P3? — **Đã chốt 2026-12-13: đủ 5 skin ngay P1**, mirror nguyên văn hệ theme của extension (token, font, cấu trúc theo `[data-theme-style]`). Lý do: style/theme mobile phải giống extension; token block dùng chung gần như nguyên văn nên chi phí thêm 3 skin là nhỏ.
 4. **Game HUD ở P2, game đầy đủ P3** — giữ hay đẩy game đầy đủ sớm hơn?
 5. **Android**: chạy lại P0 bench/loop trên Android khi máy dev đủ khoẻ; trước Android release. (2026-12-13: iOS simulator là platform test chính.)
 6. **Node 24**: nâng toolchain mobile bằng nvm hay hạ Capacitor 8? Đề xuất Node 24.

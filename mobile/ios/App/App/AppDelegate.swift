@@ -3,6 +3,9 @@ import Capacitor
 
 class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+        // Serve the bundle from LocalServer.origin (capacitor.config.ts);
+        // start() waits until the socket is bound.
+        LocalServer.shared.start()
         return true
     }
 

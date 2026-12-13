@@ -1,5 +1,6 @@
-import { SpikeScreen } from './spike/SpikeScreen';
+import { AppShell } from './app/AppShell';
+import { mobileStorage } from './platform/storage';
 
 export default function App() {
-  return <SpikeScreen />;
+  return <AppShell storage={mobileStorage} />;
 }

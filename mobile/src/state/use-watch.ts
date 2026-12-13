@@ -1,0 +1,159 @@
+/**
+ * Xem (watch) playback state over the mounted player: a 100ms clock poll
+ * yields the active sentence, play/pause and the ad heuristic; taps seek;
+ * the active segment is saved for resume. Inert unless `enabled` (watch
+ * mode) so dictation/practice modes do not poll or overwrite progress.
+ */
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+
+import type { Segment } from '@riff/lib/messages';
+import type { RiffStorage } from '@riff/lib/storage';
+
+import { saveActiveSegment } from '@/state/library';
+import type { PlayerState } from '@/state/use-player';
+import {
+  activeSegmentIndexAt,
+  isAdJump,
+  seekTargetMs,
+  type ClockSample,
+} from '@/state/watch';
+
+const POLL_MS = 100;
+const REPOLL_MS = 150;
+const PLAYING = 1;
+
+export type WatchState = {
+  player: PlayerState;
+  segments: Segment[];
+  timeMs: number;
+  playing: boolean;
+  activeIndex: number;
+  adSuspected: boolean;
+  seekToSegment: (index: number) => void;
+};
+
+export function useWatchPlayer(
+  storage: RiffStorage,
+  videoId: string,
+  player: PlayerState,
+  enabled: boolean,
+): WatchState {
+  const [timeMs, setTimeMs] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const [adSuspected, setAdSuspected] = useState(false);
+  const previousSample = useRef<ClockSample | null>(null);
+  const savedIndexRef = useRef(-1);
+  const repollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pollRef = useRef<() => void>(() => undefined);
+
+  const adapter = player.status === 'ready' ? player.adapter : null;
+  const segments = useMemo<Segment[]>(
+    () => (player.status === 'ready' ? player.video.transcript.segments : []),
+    [player],
+  );
+
+  const poll = useCallback(() => {
+    if (adapter === null) return;
+    if (typeof document !== 'undefined' && document.hidden) return;
+    const sample: ClockSample = {
+      timeMs: adapter.getTimeMs(),
+      durationMs: adapter.getDurationMs(),
+    };
+    const previous = previousSample.current;
+    const jumped = isAdJump(previous, sample);
+    previousSample.current = sample;
+    // Apply the ad signal BEFORE the paused-skip below: a native-control
+    // seek/duration change while paused flags once, and a settled re-poll
+    // must be able to clear it — otherwise the overlay latches hidden until
+    // play. Only between-poll signals (§8.2) count, so the stored transcript
+    // duration can never latch an ad on its own.
+    setAdSuspected(jumped);
+    const paused = adapter.isPaused();
+    // While paused the interval does not run, so a jump caught on the last
+    // settle event would never clear: schedule ONE re-poll shortly after;
+    // the settled sample (unchanged clock) evaluates false and clears it.
+    if (paused && jumped && repollTimerRef.current === null) {
+      repollTimerRef.current = setTimeout(() => {
+        repollTimerRef.current = null;
+        pollRef.current();
+      }, REPOLL_MS);
+    }
+    // While paused with an unchanged clock there is nothing new to show;
+    // skipping the setState avoids re-rendering the transcript 10x/s.
+    if (
+      paused &&
+      previous !== null &&
+      sample.timeMs === previous.timeMs &&
+      sample.durationMs === previous.durationMs
+    ) {
+      return;
+    }
+    setTimeMs(sample.timeMs);
+    setPlaying(!paused);
+  }, [adapter]);
+  // Latest poll for the one-shot re-poll timer (stable identity per adapter).
+  pollRef.current = poll;
+
+  useEffect(() => {
+    if (!enabled || adapter === null) return;
+    previousSample.current = null;
+    poll();
+    const unsubscribe = adapter.onStateChange((state) => {
+      setPlaying(state === PLAYING);
+      poll();
+    });
+    return () => {
+      if (repollTimerRef.current !== null) {
+        clearTimeout(repollTimerRef.current);
+        repollTimerRef.current = null;
+      }
+      unsubscribe();
+    };
+  }, [adapter, enabled, poll]);
+
+  // Clock poll runs only while playing (spec §8.2/§10: no polling when
+  // paused or backgrounded); play resumes it via onStateChange above.
+  useEffect(() => {
+    if (!enabled || adapter === null || !playing) return;
+    const timer = setInterval(poll, POLL_MS);
+    return () => clearInterval(timer);
+  }, [adapter, enabled, playing, poll]);
+
+  const activeIndex = useMemo(
+    () => (enabled ? activeSegmentIndexAt(segments, timeMs) : -1),
+    [enabled, segments, timeMs],
+  );
+
+  useEffect(() => {
+    if (!enabled || activeIndex < 0 || savedIndexRef.current === activeIndex) {
+      return;
+    }
+    savedIndexRef.current = activeIndex;
+    const segment = segments[activeIndex];
+    if (segment) {
+      void saveActiveSegment(storage, videoId, segment.id).catch(() => undefined);
+    }
+  }, [activeIndex, enabled, segments, storage, videoId]);
+
+  const seekToSegment = useCallback(
+    (index: number) => {
+      const segment = segments[index];
+      if (adapter === null || segment === undefined) return;
+      previousSample.current = null;
+      setAdSuspected(false);
+      adapter.seekTo(seekTargetMs(segment));
+      void adapter.play().catch(() => undefined);
+    },
+    [adapter, segments],
+  );
+
+  return {
+    player,
+    segments,
+    timeMs,
+    playing,
+    activeIndex,
+    adSuspected: enabled && adSuspected,
+    seekToSegment,
+  };
+}

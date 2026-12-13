@@ -1,0 +1,220 @@
+import { describe, expect, it } from 'vitest';
+
+import type { Segment } from '@riff/lib/messages';
+
+import {
+  activeSegmentIndexAt,
+  dictationPreferredSegmentId,
+  isAdJump,
+  seekTargetMs,
+  shouldAutoScroll,
+  shouldShowOverlay,
+  videoWidthCss,
+  watchMainView,
+  type PlayerStatus,
+} from '@/state/watch';
+
+const SEGMENTS: Segment[] = [
+  { id: 'seg_0', startMs: 0, endMs: 4_000, text: 'One' },
+  { id: 'seg_4000', startMs: 4_000, endMs: 9_000, text: 'Two' },
+  { id: 'seg_12000', startMs: 12_000, endMs: 15_000, text: 'Three' },
+];
+
+describe('activeSegmentIndexAt', () => {
+  it('returns -1 before the first segment', () => {
+    expect(activeSegmentIndexAt(SEGMENTS, -1)).toBe(-1);
+  });
+
+  it('returns the containing segment', () => {
+    expect(activeSegmentIndexAt(SEGMENTS, 0)).toBe(0);
+    expect(activeSegmentIndexAt(SEGMENTS, 3_999)).toBe(0);
+    expect(activeSegmentIndexAt(SEGMENTS, 4_000)).toBe(1);
+    expect(activeSegmentIndexAt(SEGMENTS, 14_000)).toBe(2);
+  });
+
+  it('returns -1 inside a gap between segments', () => {
+    expect(activeSegmentIndexAt(SEGMENTS, 10_000)).toBe(-1);
+  });
+
+  it('returns -1 after the last segment ends', () => {
+    expect(activeSegmentIndexAt(SEGMENTS, 99_000)).toBe(-1);
+    expect(activeSegmentIndexAt(SEGMENTS, 15_000)).toBe(-1);
+  });
+
+  it('returns -1 for an empty transcript', () => {
+    expect(activeSegmentIndexAt([], 1_000)).toBe(-1);
+  });
+});
+
+describe('seekTargetMs', () => {
+  it('seeks 50ms past the segment start', () => {
+    expect(seekTargetMs(SEGMENTS[1])).toBe(4_050);
+  });
+});
+
+describe('shouldAutoScroll', () => {
+  const base = { enabled: true, playing: true, nowMs: 10_000, pausedUntilMs: 0 };
+
+  it('scrolls when enabled, playing and not paused', () => {
+    expect(shouldAutoScroll(base)).toBe(true);
+  });
+
+  it('stays off when the setting is disabled', () => {
+    expect(shouldAutoScroll({ ...base, enabled: false })).toBe(false);
+  });
+
+  it('stays off while paused by a transcript touch', () => {
+    expect(shouldAutoScroll({ ...base, pausedUntilMs: 11_000 })).toBe(false);
+    expect(shouldAutoScroll({ ...base, pausedUntilMs: 10_000 })).toBe(true);
+  });
+
+  it('stays off while paused', () => {
+    expect(shouldAutoScroll({ ...base, playing: false })).toBe(false);
+  });
+});
+
+describe('isAdJump', () => {
+  it('flags a duration change', () => {
+    expect(
+      isAdJump({ timeMs: 5_000, durationMs: 60_000 }, { timeMs: 5_100, durationMs: 30_000 }),
+    ).toBe(true);
+  });
+
+  it('flags a forward jump over 1.5s', () => {
+    expect(
+      isAdJump({ timeMs: 5_000, durationMs: 60_000 }, { timeMs: 8_000, durationMs: 60_000 }),
+    ).toBe(true);
+  });
+
+  it('flags a backward jump over 1.5s', () => {
+    expect(
+      isAdJump({ timeMs: 20_000, durationMs: 60_000 }, { timeMs: 12_000, durationMs: 60_000 }),
+    ).toBe(true);
+  });
+
+  it('accepts normal playback drift', () => {
+    expect(
+      isAdJump({ timeMs: 5_000, durationMs: 60_000 }, { timeMs: 5_120, durationMs: 60_000 }),
+    ).toBe(false);
+  });
+
+  it('ignores the first sample', () => {
+    expect(isAdJump(null, { timeMs: 5_000, durationMs: 60_000 })).toBe(false);
+  });
+
+  it('ignores zero-duration samples (metadata not ready)', () => {
+    expect(
+      isAdJump({ timeMs: 5_000, durationMs: 60_000 }, { timeMs: 9_000, durationMs: 0 }),
+    ).toBe(false);
+    expect(
+      isAdJump({ timeMs: 0, durationMs: 0 }, { timeMs: 100, durationMs: 60_000 }),
+    ).toBe(false);
+  });
+});
+
+describe('videoWidthCss', () => {
+  it('caps the expanded video at 24dvh tall', () => {
+    expect(videoWidthCss(false)).toBe('min(100%, calc(24dvh * 16 / 9))');
+  });
+
+  it('shrinks the collapsed video to a small thumb', () => {
+    expect(videoWidthCss(true)).toBe('144px');
+  });
+});
+
+describe('shouldShowOverlay', () => {
+  const base: {
+    playerStatus: PlayerStatus;
+    watching: boolean;
+    adSuspected: boolean;
+    hasActiveSegment: boolean;
+  } = {
+    playerStatus: 'ready',
+    watching: true,
+    adSuspected: false,
+    hasActiveSegment: true,
+  };
+
+  it('shows only for the current sentence while watching', () => {
+    expect(shouldShowOverlay(base)).toBe(true);
+  });
+
+  it.each([
+    ['not ready', { playerStatus: 'loading' as const }],
+    ['not watching', { watching: false }],
+    ['ad suspected', { adSuspected: true }],
+    ['no active segment', { hasActiveSegment: false }],
+  ])('hides when %s', (_label, override) => {
+    expect(shouldShowOverlay({ ...base, ...override })).toBe(false);
+  });
+});
+
+describe('watchMainView', () => {
+  it('maps player error states through', () => {
+    for (const status of ['not-found', 'load-failed', 'mount-failed', 'loading'] as const) {
+      expect(watchMainView({ playerStatus: status, watching: true, segmentCount: 3 })).toBe(
+        status,
+      );
+    }
+  });
+
+  it('shows dictation placeholder outside watch mode', () => {
+    expect(
+      watchMainView({ playerStatus: 'ready', watching: false, segmentCount: 3 }),
+    ).toBe('dictation');
+  });
+
+  it('flags an empty transcript instead of loading forever', () => {
+    expect(
+      watchMainView({ playerStatus: 'ready', watching: true, segmentCount: 0 }),
+    ).toBe('empty-transcript');
+  });
+
+  it('shows the transcript when ready with segments', () => {
+    expect(
+      watchMainView({ playerStatus: 'ready', watching: true, segmentCount: 3 }),
+    ).toBe('transcript');
+  });
+});
+
+describe('dictationPreferredSegmentId', () => {
+  it('starts dictation at the sentence being watched', () => {
+    expect(
+      dictationPreferredSegmentId({
+        segments: SEGMENTS,
+        watchSegmentId: 'seg_4000',
+        resumeSegmentId: 'seg_0',
+      }),
+    ).toBe('seg_4000');
+  });
+
+  it('falls back to the resume segment without a watch sentence', () => {
+    expect(
+      dictationPreferredSegmentId({
+        segments: SEGMENTS,
+        watchSegmentId: null,
+        resumeSegmentId: 'seg_12000',
+      }),
+    ).toBe('seg_12000');
+  });
+
+  it('ignores a stale watch id from another video', () => {
+    expect(
+      dictationPreferredSegmentId({
+        segments: SEGMENTS,
+        watchSegmentId: 'seg_other',
+        resumeSegmentId: 'seg_0',
+      }),
+    ).toBe('seg_0');
+  });
+
+  it('returns null when neither side has a segment', () => {
+    expect(
+      dictationPreferredSegmentId({
+        segments: SEGMENTS,
+        watchSegmentId: null,
+        resumeSegmentId: null,
+      }),
+    ).toBeNull();
+  });
+});

@@ -1,0 +1,456 @@
+/**
+ * Library controller: recents, resume and open-touch over `RiffStorage`.
+ * Pure logic over the storage singleton — screens render and call these,
+ * they never read storage directly (mobile spec §7.3/§7.5).
+ */
+import {
+  createDictationSession,
+  isDictationRate,
+  setDictationIgnoreEdgeExtras,
+  type DictationSession,
+} from '@riff/lib/dictation';
+import type { PracticeMode } from '@riff/lib/modes';
+import type { Segment, TranscriptFailureReason } from '@riff/lib/messages';
+import {
+  MAX_VIDEOS,
+  type Progress,
+  type RiffStorage,
+  type StorageAreaLike,
+  type VideoRecord,
+} from '@riff/lib/storage';
+import { parseYouTubeUrl } from '@riff/lib/youtube';
+
+import { loadCaptions } from '@/platform/captions';
+import { mobileStorageArea } from '@/platform/storage';
+
+export type RecentItem = {
+  videoId: string;
+  title: string;
+  channel: string;
+  thumbnailUrl: string;
+  segmentCount: number;
+  lastOpenedAt: number;
+  /** Saved active segment, or null when none/unknown anymore. */
+  currentSegmentId: string | null;
+  currentSegmentIndex: number;
+};
+
+export type ResumeTarget = {
+  videoId: string;
+  mode: PracticeMode;
+  segmentId: string | null;
+  segmentIndex: number;
+};
+
+function emptyProgress(): Progress {
+  return {
+    activeSegmentId: null,
+    loopMarks: [],
+    riffState: {},
+    lastOpenedAt: 0,
+  };
+}
+
+async function loadRecentItems(storage: RiffStorage): Promise<RecentItem[]> {
+  const index = await storage.getIndex();
+  const items = await Promise.all(
+    index.videoIds.map(async (videoId) => {
+      const [video, progress] = await Promise.all([
+        storage.getVideo(videoId),
+        storage.getProgress(videoId),
+      ]);
+      if (video === null) {
+        return null;
+      }
+      const segments = video.transcript.segments;
+      const activeId = progress?.activeSegmentId ?? null;
+      const activeIndex =
+        activeId === null
+          ? -1
+          : segments.findIndex((segment) => segment.id === activeId);
+      return {
+        videoId,
+        title: video.title,
+        channel: video.channel,
+        thumbnailUrl: video.thumbnailUrl,
+        segmentCount: segments.length,
+        lastOpenedAt: progress?.lastOpenedAt ?? 0,
+        currentSegmentId: activeIndex >= 0 ? activeId : null,
+        currentSegmentIndex: Math.max(activeIndex, 0),
+      } satisfies RecentItem;
+    }),
+  );
+  return items
+    .filter((item): item is RecentItem => item !== null)
+    .sort((a, b) => b.lastOpenedAt - a.lastOpenedAt)
+    .slice(0, MAX_VIDEOS);
+}
+
+/** Videos newest-first by `lastOpenedAt`, capped at `MAX_VIDEOS`. */
+export async function listRecents(
+  storage: RiffStorage,
+): Promise<RecentItem[]> {
+  return loadRecentItems(storage);
+}
+
+/** Stamp `lastOpenedAt` without losing marks, riff state or the segment. */
+export async function touchOpened(
+  storage: RiffStorage,
+  videoId: string,
+  nowMs: number = Date.now(),
+): Promise<void> {
+  const existing = (await storage.getProgress(videoId)) ?? emptyProgress();
+  storage.enqueueProgress(videoId, { ...existing, lastOpenedAt: nowMs });
+  await storage.flush();
+}
+
+export type UrlOpenResult =
+  | { ok: true; videoId: string; mode: PracticeMode }
+  | { ok: false; reason: 'invalid-url' | TranscriptFailureReason };
+
+/**
+ * Home paste flow: validate the URL, load captions (cache-first), stamp the
+ * open, and resolve the mode to enter the Player with. Never navigates —
+ * the screen decides from the returned result.
+ */
+export async function prepareUrlOpen(
+  storage: RiffStorage,
+  rawUrl: string,
+): Promise<UrlOpenResult> {
+  const parsed = parseYouTubeUrl(rawUrl);
+  if (parsed === null) {
+    return { ok: false, reason: 'invalid-url' };
+  }
+  const loaded = await loadCaptions(parsed.videoId, {
+    getVideo: (id) => storage.getVideo(id),
+    putVideo: (video) => storage.putVideo(video),
+  });
+  if (!loaded.ok) {
+    return { ok: false, reason: loaded.reason };
+  }
+  await touchOpened(storage, parsed.videoId).catch(() => undefined);
+  const index = await storage.getIndex().catch(() => null);
+  return {
+    ok: true,
+    videoId: parsed.videoId,
+    mode: index?.settings.practiceMode ?? 'watch',
+  };
+}
+
+/** Recents tap: stamp the open and resolve the Player mode. */
+export async function prepareRecentOpen(
+  storage: RiffStorage,
+  videoId: string,
+): Promise<PracticeMode> {
+  await touchOpened(storage, videoId).catch(() => undefined);
+  const index = await storage.getIndex().catch(() => null);
+  return index?.settings.practiceMode ?? 'watch';
+}
+
+export type PlayerOpen = {
+  video: VideoRecord;
+  resumeIndex: number;
+  autoScroll: boolean;
+};
+
+/**
+ * Player data load: the stored record plus the saved segment index.
+ * Returns null when the video is not in the library anymore.
+ */
+export async function loadPlayerOpen(
+  storage: RiffStorage,
+  videoId: string,
+): Promise<PlayerOpen | null> {
+  const [video, progress, index] = await Promise.all([
+    storage.getVideo(videoId),
+    storage.getProgress(videoId),
+    storage.getIndex(),
+  ]);
+  if (video === null) {
+    return null;
+  }
+  const segments = video.transcript.segments;
+  const activeId = progress?.activeSegmentId ?? null;
+  const activeIndex =
+    activeId === null
+      ? -1
+      : segments.findIndex((segment) => segment.id === activeId);
+  await touchOpened(storage, videoId).catch(() => undefined);
+  return {
+    video,
+    resumeIndex: Math.max(activeIndex, 0),
+    autoScroll: index.settings.autoScroll,
+  };
+}
+
+/** Persist the segment the player is currently on (resume "Câu X"). */
+export async function saveActiveSegment(
+  storage: RiffStorage,
+  videoId: string,
+  segmentId: string | null,
+): Promise<void> {
+  const existing = (await storage.getProgress(videoId)) ?? emptyProgress();
+  storage.enqueueProgress(videoId, {
+    ...existing,
+    activeSegmentId: segmentId,
+    lastOpenedAt: Date.now(),
+  });
+  await storage.flush();
+}
+
+/** Remember the last practice mode; it is the resume mode on relaunch. */
+export async function savePracticeMode(
+  storage: RiffStorage,
+  mode: PracticeMode,
+): Promise<void> {
+  await storage.updateSettings({ practiceMode: mode });
+}
+
+/**
+ * Delete a video with its transcript, progress, translation cache and stored
+ * dictation session. The raw area is resolved inside the controller so
+ * callers cannot silently orphan the session by omitting it.
+ */
+export async function removeVideo(
+  storage: RiffStorage,
+  videoId: string,
+): Promise<void> {
+  await storage.removeVideo(videoId);
+  await removeDictationSession(mobileStorageArea, videoId).catch(
+    () => undefined,
+  );
+}
+
+/**
+ * Where relaunch resumes: the newest video, the last practice mode from
+ * settings, and its saved segment. Null when nothing was ever opened.
+ */
+export async function resolveResume(
+  storage: RiffStorage,
+): Promise<ResumeTarget | null> {
+  const [recents, index] = await Promise.all([
+    loadRecentItems(storage),
+    storage.getIndex(),
+  ]);
+  const first = recents[0];
+  if (first === undefined) {
+    return null;
+  }
+  return {
+    videoId: first.videoId,
+    mode: index.settings.practiceMode,
+    segmentId: first.currentSegmentId,
+    segmentIndex: first.currentSegmentIndex,
+  };
+}
+
+/* -------------------------------------------------------------------------- */
+/* Dictation session persistence (mobile spec §7.5: `mobile:dictation:<id>`)  */
+/* -------------------------------------------------------------------------- */
+
+export type DictationStore = Pick<StorageAreaLike, 'get' | 'set' | 'remove'>;
+
+export const DICTATION_SESSION_KEY_PREFIX = 'mobile:dictation:';
+export const DICTATION_SESSION_LRU_KEY = 'mobile:dictation:lru';
+export const MAX_STORED_DICTATION_SESSIONS = 20;
+
+export function dictationSessionKey(videoId: string): string {
+  return `${DICTATION_SESSION_KEY_PREFIX}${videoId}`;
+}
+
+/** Next LRU order (newest first) and the ids evicted past the cap. */
+export function nextDictationLru(
+  current: readonly string[],
+  videoId: string,
+  cap: number = MAX_STORED_DICTATION_SESSIONS,
+): { next: string[]; evicted: string[] } {
+  const rest = current.filter((id) => id !== videoId);
+  const next = [videoId, ...rest].slice(0, cap);
+  return { next, evicted: rest.slice(cap - 1) };
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/**
+ * Guard for a stored session. Anything malformed (wrong rate, non-record
+ * entries, unknown entry status) rejects the whole value so the caller
+ * starts a fresh session instead of resuming corrupt state.
+ */
+export function parseDictationSession(value: unknown): DictationSession | null {
+  if (!isRecord(value)) return null;
+  const { currentSegmentId, rate, ignoreEdgeExtras, entries, drafts } = value;
+  if (
+    (currentSegmentId !== null && typeof currentSegmentId !== 'string') ||
+    !isDictationRate(rate) ||
+    typeof ignoreEdgeExtras !== 'boolean' ||
+    !isRecord(entries) ||
+    !isRecord(drafts)
+  ) {
+    return null;
+  }
+  for (const entry of Object.values(entries)) {
+    if (!isRecord(entry)) return null;
+    if (
+      entry.status !== 'checked' &&
+      entry.status !== 'revealed' &&
+      entry.status !== 'skipped'
+    ) {
+      return null;
+    }
+    if (entry.status === 'checked' && !isValidDictationResult(entry.result)) {
+      return null;
+    }
+    if (
+      entry.status === 'revealed' &&
+      entry.result !== null &&
+      !isValidDictationResult(entry.result)
+    ) {
+      return null;
+    }
+  }
+  for (const draft of Object.values(drafts)) {
+    if (typeof draft !== 'string') return null;
+  }
+  return value as unknown as DictationSession;
+}
+
+const WORD_KINDS = new Set(['correct', 'missing', 'wrong', 'near']);
+
+/**
+ * Deep-check a stored DictationResult: renderers map over `words` and the
+ * summary aggregates the counts, so a record-shaped-but-wrong result must
+ * reject the whole session instead of crashing the card.
+ */
+function isValidDictationResult(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  const { words, extras, ignoredExtras, correct, near, missing, wrong, total } =
+    value;
+  const isCount = (n: unknown) =>
+    typeof n === 'number' && Number.isFinite(n) && n >= 0;
+  if (
+    !Array.isArray(words) ||
+    !Array.isArray(extras) ||
+    !Array.isArray(ignoredExtras) ||
+    !isCount(correct) ||
+    !isCount(near) ||
+    !isCount(missing) ||
+    !isCount(wrong) ||
+    !isCount(total)
+  ) {
+    return false;
+  }
+  if (!extras.every((item) => typeof item === 'string')) return false;
+  if (!ignoredExtras.every((item) => typeof item === 'string')) return false;
+  return words.every(
+    (word) =>
+      isRecord(word) &&
+      typeof word.kind === 'string' &&
+      WORD_KINDS.has(word.kind) &&
+      typeof word.display === 'string' &&
+      typeof word.separator === 'string',
+  );
+}
+
+async function readDictationLru(area: DictationStore): Promise<string[]> {
+  const items = await area.get(DICTATION_SESSION_LRU_KEY);
+  const value = items[DICTATION_SESSION_LRU_KEY];
+  return Array.isArray(value)
+    ? value.filter((id): id is string => typeof id === 'string')
+    : [];
+}
+
+/** Stored session for a video, or null when missing/corrupt. Never throws. */
+export async function loadDictationSession(
+  area: DictationStore,
+  videoId: string,
+): Promise<DictationSession | null> {
+  try {
+    const key = dictationSessionKey(videoId);
+    const items = await area.get(key);
+    return parseDictationSession(items[key]);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Persist a session and move its video to the newest LRU slot, evicting the
+ * oldest sessions past the cap so storage stays bounded.
+ */
+export async function saveDictationSession(
+  area: DictationStore,
+  videoId: string,
+  session: DictationSession,
+): Promise<void> {
+  const { next, evicted } = nextDictationLru(
+    await readDictationLru(area),
+    videoId,
+  );
+  await area.set({
+    [dictationSessionKey(videoId)]: session,
+    [DICTATION_SESSION_LRU_KEY]: next,
+  });
+  if (evicted.length > 0) {
+    await area.remove(evicted.map(dictationSessionKey));
+  }
+}
+
+/**
+ * Settings → Xoá toàn bộ dữ liệu: remove every key in the local store
+ * (videos, progress, settings, game profile, dictation sessions). The next
+ * index load recreates default settings.
+ */
+export async function clearAllData(area: DictationStore): Promise<void> {
+  const keys = Object.keys(await area.get());
+  if (keys.length > 0) {
+    await area.remove(keys);
+  }
+}
+
+/* Singleton-bound wrappers: app code (hooks/screens) never touches the raw
+   storage area; the area-explicit forms above remain for unit tests. */
+
+export function loadStoredDictationSession(
+  videoId: string,
+): Promise<DictationSession | null> {
+  return loadDictationSession(mobileStorageArea, videoId);
+}
+
+export function persistDictationSession(
+  videoId: string,
+  session: DictationSession,
+): Promise<void> {
+  return saveDictationSession(mobileStorageArea, videoId, session);
+}
+
+export function clearAllLocalData(): Promise<void> {
+  return clearAllData(mobileStorageArea);
+}
+
+/** Drop a video's stored session and its LRU slot (video deletion). */
+export async function removeDictationSession(
+  area: DictationStore,
+  videoId: string,
+): Promise<void> {
+  const next = (await readDictationLru(area)).filter((id) => id !== videoId);
+  await area.remove(dictationSessionKey(videoId));
+  await area.set({ [DICTATION_SESSION_LRU_KEY]: next });
+}
+
+/**
+ * Session to open with: the stored one (edge-extras tolerance re-synced to
+ * the global setting), or a fresh session at the preferred/resume segment.
+ */
+export function resolveDictationSession(
+  segments: readonly Pick<Segment, 'id'>[],
+  stored: DictationSession | null,
+  preferredSegmentId: string | null,
+  ignoreEdgeExtras: boolean,
+): DictationSession {
+  if (stored !== null) {
+    return setDictationIgnoreEdgeExtras(stored, ignoreEdgeExtras);
+  }
+  return createDictationSession(segments, preferredSegmentId, ignoreEdgeExtras);
+}

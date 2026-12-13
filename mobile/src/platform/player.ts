@@ -21,6 +21,8 @@ export type PlayerAdapter = {
   setRate(rate: number): void;
   getTimeMs(): number;
   getDurationMs(): number;
+  /** Raw player state (YT codes: -1 unstarted, 0 ended, 1 playing, 2 paused, 3 buffering, 5 cued). */
+  getState(): number;
   isPaused(): boolean;
   onStateChange(cb: (state: number) => void): () => void;
   onError(cb: (code: number) => void): () => void;
@@ -55,6 +57,9 @@ export function createPlayerAdapter(driver: PlayerDriver): PlayerAdapter {
     },
     getDurationMs() {
       return Math.round(driver.getDuration() * 1000);
+    },
+    getState() {
+      return driver.getPlayerState();
     },
     isPaused() {
       return driver.getPlayerState() !== PLAYING;

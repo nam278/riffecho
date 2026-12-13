@@ -2,11 +2,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   createYouTubePlayerDriver,
+  loadYouTubeApi,
   type YouTubeApi,
   type YouTubePlayerInstance,
 } from '@/platform/youtube-player';
 
 function fakeApi() {
+  const listeners = new Map<string, Array<(e: { data: number }) => void>>();
   const instance = {
     playVideo: vi.fn(),
     pauseVideo: vi.fn(),
@@ -15,13 +17,20 @@ function fakeApi() {
     getDuration: vi.fn(() => 10),
     getPlayerState: vi.fn(() => 1),
     setPlaybackRate: vi.fn(),
-    addEventListener: vi.fn(),
+    unloadModule: vi.fn(),
+    addEventListener: vi.fn(
+      (name: string, cb: (e: { data: number }) => void) => {
+        listeners.set(name, [...(listeners.get(name) ?? []), cb]);
+      },
+    ),
     destroy: vi.fn(),
   } satisfies YouTubePlayerInstance;
 
   let captured: {
     element: HTMLElement;
     options: {
+      width: string;
+      height: string;
       videoId: string;
       playerVars: Record<string, unknown>;
       events: {
@@ -42,20 +51,60 @@ function fakeApi() {
     } as never,
   };
 
-  return { api, instance, captured: () => captured };
+  const fireStateChange = (data: number) => {
+    for (const cb of listeners.get('onStateChange') ?? []) cb({ data });
+  };
+
+  return { api, instance, captured: () => captured, fireStateChange };
 }
 
 describe('createYouTubePlayerDriver', () => {
   it('mounts the video and resolves after onReady', async () => {
     const host = document.createElement('div');
-    const { api, captured } = fakeApi();
+    const { api, captured, instance } = fakeApi();
 
     const driver = await createYouTubePlayerDriver(host, 'abc123', { api });
 
+    // Native captions unloaded so dictation answers cannot leak in-frame.
+    expect(instance.unloadModule).toHaveBeenCalledWith('captions');
     expect(captured()?.element).toBe(host);
+    expect(captured()?.options.width).toBe('100%');
+    expect(captured()?.options.height).toBe('100%');
     expect(captured()?.options.videoId).toBe('abc123');
     expect(captured()?.options.playerVars.playsinline).toBe(1);
+    expect(captured()?.options.playerVars.cc_load_policy).toBe(0);
+    expect(captured()?.options.playerVars.origin).toBe(window.location.origin);
     expect(driver.getCurrentTime()).toBe(1.5);
+  });
+
+  it('passes an explicit origin and omits it for null', async () => {
+    const { api, captured } = fakeApi();
+
+    await createYouTubePlayerDriver(document.createElement('div'), 'abc123', {
+      api,
+      origin: 'https://www.youtube.com',
+    });
+    expect(captured()?.options.playerVars.origin).toBe(
+      'https://www.youtube.com',
+    );
+
+    await createYouTubePlayerDriver(document.createElement('div'), 'abc123', {
+      api,
+      origin: null,
+    });
+    expect(captured()?.options.playerVars).not.toHaveProperty('origin');
+  });
+
+  it('unloads captions again on every state change (lazy module load)', async () => {
+    const { api, instance, fireStateChange } = fakeApi();
+    await createYouTubePlayerDriver(document.createElement('div'), 'abc123', {
+      api,
+    });
+    expect(instance.unloadModule).toHaveBeenCalledTimes(1);
+    fireStateChange(1);
+    fireStateChange(2);
+    expect(instance.unloadModule).toHaveBeenCalledTimes(3);
+    expect(instance.unloadModule).toHaveBeenLastCalledWith('captions');
   });
 
   it('delegates transport calls and unsubscribes listeners', async () => {
@@ -124,6 +173,66 @@ describe('createYouTubePlayerDriver', () => {
         api,
       }),
     ).rejects.toMatchObject({ name: 'YouTubeMountError', code: 153 });
+  });
+
+  it('fails the mount instead of hanging when ready never fires (network loss)', async () => {
+    vi.useFakeTimers();
+    try {
+      const instance = {
+        playVideo() {},
+        pauseVideo() {},
+        seekTo() {},
+        getCurrentTime: () => 0,
+        getDuration: () => 0,
+        getPlayerState: () => 0,
+        setPlaybackRate() {},
+        addEventListener() {},
+        destroy: vi.fn(),
+      } satisfies YouTubePlayerInstance;
+      let capturedEvents: { onReady: () => void } | null = null;
+      const api: YouTubeApi = {
+        Player: class {
+          constructor(_element: HTMLElement, options: unknown) {
+            capturedEvents = (
+              options as { events: { onReady: () => void } }
+            ).events;
+            return instance;
+          }
+        } as never,
+      };
+
+      const pending = createYouTubePlayerDriver(
+        document.createElement('div'),
+        'abc123',
+        { api, mountTimeoutMs: 1_000 },
+      );
+      const assertion = expect(pending).rejects.toThrow('timed out');
+      await vi.advanceTimersByTimeAsync(1_000);
+      await assertion;
+      expect(instance.destroy).toHaveBeenCalledOnce();
+      // A late onReady after the timeout must not throw or resurrect.
+      expect(() => capturedEvents?.onReady()).not.toThrow();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('rejects the API load when the script never arrives (no onerror on blackholed networks)', async () => {
+    vi.useFakeTimers();
+    // Keep the script element from ever loading or erroring (happy-dom would
+    // otherwise fail it immediately) so only the load timeout can settle.
+    const appendSpy = vi
+      .spyOn(document.head, 'appendChild')
+      .mockImplementation(((node: Node) => node) as never);
+    try {
+      const pending = loadYouTubeApi();
+      const assertion = expect(pending).rejects.toThrow('timed out');
+      await vi.advanceTimersByTimeAsync(15_000);
+      await assertion;
+    } finally {
+      appendSpy.mockRestore();
+      vi.useRealTimers();
+    }
   });
 
   it('rejects when the player constructor throws', async () => {

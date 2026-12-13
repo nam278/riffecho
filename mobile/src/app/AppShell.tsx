@@ -1,0 +1,118 @@
+/**
+ * App shell (mobile spec §6.1): Học / Hành trình / Cài đặt bottom tabs with
+ * a minimal route stack. Launch lands on Home; recents + resume come from
+ * the library controller over IndexedDB.
+ */
+import { useEffect, useState } from 'react';
+
+import type { RiffStorage } from '@riff/lib/storage';
+
+import { savePracticeMode } from '@/state/library';
+import { HomeScreen } from '@/screens/Home';
+import { JourneyScreen } from '@/screens/Journey';
+import { PlayerScreen } from '@/screens/Player';
+import { SettingsScreen } from '@/screens/Settings';
+import { tabForRoute, visibleTabs, type Route, type TabId } from '@/state/routes';
+import { useAppearance } from '@/state/use-appearance';
+
+const TAB_LABELS: Record<TabId, string> = {
+  home: 'Học',
+  journey: 'Hành trình',
+  settings: 'Cài đặt',
+};
+
+export function AppShell({ storage }: { storage: RiffStorage }) {
+  const [route, setRoute] = useState<Route>({ name: 'home' });
+  const appearance = useAppearance(storage, route.name);
+  // Null until the stored flag loads — Journey stays hidden meanwhile so
+  // opted-out users never see it flash.
+  const [dictationGame, setDictationGame] = useState<boolean | null>(null);
+
+  // Load the game flag on mount and reload it whenever we land back on a
+  // tab so the Journey tab follows the stored setting after a Player
+  // round-trip.
+  useEffect(() => {
+    let cancelled = false;
+    void storage
+      .getIndex()
+      .then((index) => {
+        if (!cancelled) setDictationGame(index.settings.dictationGame);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [route.name, storage]);
+
+  const tabs = visibleTabs(dictationGame ?? false);
+  const activeTab = tabForRoute(route);
+  // If the game is off (e.g. toggled in a future Settings), never strand the
+  // user on the hidden Journey route.
+  const showJourney = route.name === 'journey' && dictationGame === true;
+
+  const selectTab = (tab: TabId) => {
+    if (tab === 'home') setRoute({ name: 'home' });
+    else if (tab === 'journey') setRoute({ name: 'journey' });
+    else setRoute({ name: 'settings' });
+  };
+
+  return (
+    <div
+      className="flex h-full min-h-0 flex-col text-foreground"
+      data-skin-surface=""
+    >
+      {route.name === 'player' ? (
+        <PlayerScreen
+          mode={route.mode}
+          onBack={() => setRoute({ name: 'home' })}
+          onModeChange={(mode) => {
+            setRoute({ name: 'player', videoId: route.videoId, mode });
+            void savePracticeMode(storage, mode).catch(() => undefined);
+          }}
+          storage={storage}
+          videoId={route.videoId}
+        />
+      ) : showJourney ? (
+        <JourneyScreen />
+      ) : route.name === 'settings' ? (
+        <SettingsScreen
+          onAppearanceChange={(theme, skin) => {
+            appearance.setTheme(theme);
+            appearance.setSkin(skin);
+          }}
+          onDataCleared={() => setRoute({ name: 'home' })}
+          onGameChange={setDictationGame}
+          storage={storage}
+        />
+      ) : (
+        <HomeScreen
+          onOpenPlayer={(videoId, mode) =>
+            setRoute({ name: 'player', videoId, mode })
+          }
+          storage={storage}
+        />
+      )}
+
+      <nav
+        aria-label="Điều hướng chính"
+        className="flex shrink-0 border-t-2 border-foreground bg-card"
+      >
+        {tabs.map((tab) => (
+          <button
+            aria-current={activeTab === tab ? 'page' : undefined}
+            className={`flex-1 px-2 py-3 text-sm font-black ${
+              activeTab === tab
+                ? 'bg-secondary text-secondary-foreground'
+                : 'text-muted-foreground'
+            }`}
+            key={tab}
+            onClick={() => selectTab(tab)}
+            type="button"
+          >
+            {TAB_LABELS[tab]}
+          </button>
+        ))}
+      </nav>
+    </div>
+  );
+}

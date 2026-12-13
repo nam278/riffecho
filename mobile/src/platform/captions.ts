@@ -6,6 +6,8 @@ import type { TranscriptFailureReason } from '@riff/lib/messages';
 import { isTranscriptFresh, type VideoRecord } from '@riff/lib/storage';
 import { PARSER_VERSION } from '@riff/lib/youtube';
 
+import { nativeFetch } from './native-http';
+
 export type CaptionLoad =
   | { ok: true; video: VideoRecord; cached: boolean }
   | { ok: false; reason: TranscriptFailureReason };
@@ -35,11 +37,13 @@ export async function loadCaptions(
     }
   }
 
+  // Default to the native HTTP bridge: plain `fetch` from the WebView origin
+  // is CORS-blocked against YouTube's caption endpoints.
   const fetchTranscript =
     deps.fetchTranscript ??
     ((id: string) =>
       fetchAndroidTranscript(id, {
-        fetch: deps.fetchImpl,
+        fetch: deps.fetchImpl ?? nativeFetch,
         timeoutMs: TRANSCRIPT_FETCH_TIMEOUT_MS,
       }));
 

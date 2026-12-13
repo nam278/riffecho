@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import config from '../capacitor.config';
+import config, { LOCAL_SERVER_ORIGIN } from '../capacitor.config';
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -22,8 +22,9 @@ describe('capacitor config', () => {
     expect(config.plugins?.CapacitorHttp?.enabled).toBe(false);
   });
 
-  it('never ships a dev server URL by default', () => {
-    expect(config.server?.url).toBeUndefined();
+  it('serves the bundle from the embedded loopback origin by default', () => {
+    expect(config.server?.url).toBe(LOCAL_SERVER_ORIGIN);
+    // cleartext is an unscoped Android-wide flag; only the dev override sets it.
     expect(config.server?.cleartext).toBeUndefined();
   });
 
@@ -45,7 +46,7 @@ describe('capacitor config', () => {
 
     const prod = (await import('../capacitor.config')).default;
 
-    expect(prod.server?.url).toBeUndefined();
+    expect(prod.server?.url).toBe(LOCAL_SERVER_ORIGIN);
     expect(prod.server?.cleartext).toBeUndefined();
   });
 });

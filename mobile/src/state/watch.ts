@@ -1,0 +1,153 @@
+/**
+ * Pure Xem (watch) logic: which sentence is active at a clock position,
+ * where taps seek, when auto-scroll may run, and the ad-jump heuristic
+ * (mobile spec §6.3/§8.2). No React, no storage — unit-tested directly.
+ */
+import type { Segment } from '@riff/lib/messages';
+
+/**
+ * Index of the segment active at `timeMs`: the segment containing the clock
+ * (`startMs <= timeMs < endMs`), or -1 when no sentence is active — before
+ * the first segment, in a gap between sentences, after the last one, or for
+ * an empty transcript (spec §6.3: overlay/highlight only current sentence).
+ */
+export function activeSegmentIndexAt(
+  segments: readonly Segment[],
+  timeMs: number,
+): number {
+  for (let index = 0; index < segments.length; index += 1) {
+    const segment = segments[index];
+    if (timeMs < segment.startMs) {
+      return -1;
+    }
+    if (timeMs < segment.endMs) {
+      return index;
+    }
+  }
+  return -1;
+}
+
+/** Tap-to-seek lands just inside the sentence (spec §6.3). */
+export function seekTargetMs(segment: Segment): number {
+  return segment.startMs + 50;
+}
+
+export type AutoScrollInput = {
+  enabled: boolean;
+  playing: boolean;
+  nowMs: number;
+  /** Auto-scroll stays paused until this timestamp after a transcript touch. */
+  pausedUntilMs: number;
+};
+
+/** Auto-scroll runs only while playing, enabled, and outside the touch pause. */
+export function shouldAutoScroll(input: AutoScrollInput): boolean {
+  return input.enabled && input.playing && input.nowMs >= input.pausedUntilMs;
+}
+
+export type ClockSample = {
+  timeMs: number;
+  durationMs: number;
+};
+
+/**
+ * Ad heuristic (§8.2): the IFrame API never announces ads, so a duration
+ * change or a >1.5s clock jump between 100ms polls means "probably an ad
+ * (or an external seek)". The first sample never flags.
+ */
+export function isAdJump(
+  previous: ClockSample | null,
+  current: ClockSample,
+): boolean {
+  if (previous === null || current.durationMs <= 0) {
+    return false;
+  }
+  if (
+    previous.durationMs > 0 &&
+    current.durationMs !== previous.durationMs
+  ) {
+    return true;
+  }
+  return Math.abs(current.timeMs - previous.timeMs) > 1_500;
+}
+
+export type PlayerStatus =
+  | 'loading'
+  | 'ready'
+  | 'not-found'
+  | 'load-failed'
+  | 'mount-failed';
+
+export type WatchMainView =
+  | 'loading'
+  | 'not-found'
+  | 'load-failed'
+  | 'mount-failed'
+  | 'empty-transcript'
+  | 'dictation'
+  | 'transcript';
+
+/** Which main region the Player renders below the video (error branches). */
+export function watchMainView(input: {
+  playerStatus: PlayerStatus;
+  watching: boolean;
+  segmentCount: number;
+}): WatchMainView {
+  switch (input.playerStatus) {
+    case 'not-found':
+      return 'not-found';
+    case 'load-failed':
+      return 'load-failed';
+    case 'mount-failed':
+      return 'mount-failed';
+    case 'loading':
+      return 'loading';
+    case 'ready':
+      if (!input.watching) return 'dictation';
+      return input.segmentCount === 0 ? 'empty-transcript' : 'transcript';
+  }
+}
+
+/**
+ * Video width by collapse state: expanded caps the height at 24dvh (sticky
+ * but transcript-friendly), collapsed shrinks to a small 16:9 thumb. The
+ * wrapper keeps `aspect-video`, so width alone drives the height — both
+ * dimensions shrink/grow together on toggle.
+ */
+export function videoWidthCss(collapsed: boolean): string {
+  return collapsed ? '144px' : 'min(100%, calc(24dvh * 16 / 9))';
+}
+
+/**
+ * Where a first dictation session starts (spec §6.3 "Học câu này"): the
+ * sentence the learner was watching when they switched modes, falling back
+ * to the stored resume segment. A stale watch id (other video) is ignored.
+ */
+export function dictationPreferredSegmentId(input: {
+  segments: readonly Segment[];
+  watchSegmentId: string | null;
+  resumeSegmentId: string | null;
+}): string | null {
+  if (
+    input.watchSegmentId !== null &&
+    input.segments.some((segment) => segment.id === input.watchSegmentId)
+  ) {
+    return input.watchSegmentId;
+  }
+  return input.resumeSegmentId;
+}
+
+/** EN overlay shows only the current sentence: ready, watching, no ad. */
+export function shouldShowOverlay(input: {
+  playerStatus: PlayerStatus;
+  watching: boolean;
+  adSuspected: boolean;
+  hasActiveSegment: boolean;
+}): boolean {
+  return (
+    input.playerStatus === 'ready' &&
+    input.watching &&
+    !input.adSuspected &&
+    input.hasActiveSegment
+  );
+}
