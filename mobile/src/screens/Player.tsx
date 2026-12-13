@@ -21,6 +21,8 @@ import {
 } from '@riff/lib/modes';
 import type { RiffStorage, VideoRecord } from '@riff/lib/storage';
 
+import { onAppBackground } from '@/platform/app-lifecycle';
+import type { PlayerAdapter } from '@/platform/player';
 import { DictationCard } from '@/screens/DictationCard';
 import { DictationSummary } from '@/screens/DictationSummary';
 import { useDictationSession } from '@/state/use-dictation';
@@ -90,6 +92,22 @@ export function PlayerScreen({
   useEffect(() => {
     stopDictationPlayback();
   }, [dictationSegmentId, stopDictationPlayback]);
+
+  // Background (ticket #167): pause the video, end any dictation pass and
+  // flush the dictation save before the OS suspends the WebView. Nothing
+  // auto-resumes when the app returns to the foreground.
+  const adapterRef = useRef<PlayerAdapter | null>(null);
+  adapterRef.current = adapter;
+  const flushDictation = dictation.flush;
+  useEffect(
+    () =>
+      onAppBackground(() => {
+        adapterRef.current?.pause();
+        stopDictationPlayback();
+        flushDictation();
+      }),
+    [flushDictation, stopDictationPlayback],
+  );
 
   const handleDictationPlay = () => {
     const segment = dictation.segment;

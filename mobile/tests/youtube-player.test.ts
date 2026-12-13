@@ -174,6 +174,42 @@ describe('createYouTubePlayerDriver', () => {
     ).rejects.toMatchObject({ name: 'YouTubeMountError', code: 153 });
   });
 
+  it('fails the mount instead of hanging when ready never fires (network loss)', async () => {
+    vi.useFakeTimers();
+    try {
+      const instance = {
+        playVideo() {},
+        pauseVideo() {},
+        seekTo() {},
+        getCurrentTime: () => 0,
+        getDuration: () => 0,
+        getPlayerState: () => 0,
+        setPlaybackRate() {},
+        addEventListener() {},
+        destroy: vi.fn(),
+      } satisfies YouTubePlayerInstance;
+      const api: YouTubeApi = {
+        Player: class {
+          constructor() {
+            return instance;
+          }
+        } as never,
+      };
+
+      const pending = createYouTubePlayerDriver(
+        document.createElement('div'),
+        'abc123',
+        { api, mountTimeoutMs: 1_000 },
+      );
+      const assertion = expect(pending).rejects.toThrow('timed out');
+      await vi.advanceTimersByTimeAsync(1_000);
+      await assertion;
+      expect(instance.destroy).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('rejects when the player constructor throws', async () => {
     const api: YouTubeApi = {
       Player: class {

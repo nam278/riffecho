@@ -32,7 +32,11 @@ export type YouTubeDriverOptions = {
   loadApi?: () => Promise<YouTubeApi>;
   /** Page origin to pass to YouTube; defaults to the page origin, `null` omits it. */
   origin?: string | null;
+  /** Fail the mount if neither onReady nor onError fires within this long (network loss after iframe creation must not hang forever). */
+  mountTimeoutMs?: number;
 };
+
+const DEFAULT_MOUNT_TIMEOUT_MS = 15_000;
 
 /** The IFrame player reported an error before it became ready. */
 export class YouTubeMountError extends Error {
@@ -99,6 +103,14 @@ export async function createYouTubePlayerDriver(
   });
 
   let player!: YouTubePlayerInstance;
+  const mountTimer = setTimeout(() => {
+    try {
+      player?.destroy();
+    } catch {
+      // Player may not exist yet (constructor threw) — the mount still fails.
+    }
+    fail(new Error('YouTube player mount timed out'));
+  }, options.mountTimeoutMs ?? DEFAULT_MOUNT_TIMEOUT_MS);
   const playerVars: Record<string, unknown> = {
     // Native captions stay off (see unloadModule in onReady): in Nghe chép
     // the caption track would leak the answer inside the frame, and Xem
@@ -125,6 +137,7 @@ export async function createYouTubePlayerDriver(
       playerVars,
       events: {
         onReady: () => {
+          clearTimeout(mountTimer);
           try {
             player.unloadModule?.('captions');
           } catch {
@@ -133,10 +146,14 @@ export async function createYouTubePlayerDriver(
           }
           ready();
         },
-        onError: (event: { data: number }) => fail(new YouTubeMountError(event.data)),
+        onError: (event: { data: number }) => {
+          clearTimeout(mountTimer);
+          fail(new YouTubeMountError(event.data));
+        },
       },
     });
   } catch (error) {
+    clearTimeout(mountTimer);
     fail(error);
   }
 

@@ -55,6 +55,8 @@ export type DictationSessionView = {
   next: () => void;
   setRate: (rate: DictationRate) => void;
   restart: () => void;
+  /** Persist the current session snapshot now (background flush). */
+  flush: () => void;
 };
 
 export function useDictationSession(
@@ -315,5 +317,6 @@ export function useDictationSession(
     next,
     setRate,
     restart,
+    flush: flushSave,
   };
 }
