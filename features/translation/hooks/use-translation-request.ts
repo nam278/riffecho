@@ -47,6 +47,7 @@ export function useTranslationRequest(input: UseRiffTranslationInput) {
     source,
     text,
     context,
+    contextAfter,
     range,
     videoId,
     tabId,
@@ -289,6 +290,7 @@ export function useTranslationRequest(input: UseRiffTranslationInput) {
               sessionId: ai.sessionId,
               text: currentText,
               context,
+              contextAfter,
               signal: controller.signal,
               shouldRecord: isCurrent,
             });
@@ -545,6 +547,7 @@ export function useTranslationRequest(input: UseRiffTranslationInput) {
     source,
     text,
     context,
+    contextAfter,
     rangeStart,
     rangeEnd,
     videoId,

@@ -28,7 +28,7 @@ describe('AI translation prompt', () => {
     expect(messages[0]?.content).toContain('Giữ nguyên tên riêng');
     expect(messages[0]?.content).toContain('số liệu');
     expect(messages[0]?.content).toContain('thuật ngữ');
-    expect(messages[0]?.content).toContain('chỉ dùng nó làm ngữ cảnh');
+    expect(messages[0]?.content).toContain('chỉ dùng chúng làm ngữ cảnh');
     expect(messages[1]).toEqual({
       role: 'user',
       content: 'the quick brown fox',
@@ -53,6 +53,43 @@ describe('AI translation prompt', () => {
     });
   });
 
+  it('sends the following sentence as context without translating it', () => {
+    const messages = buildAiTranslationMessages(
+      'It was raining.',
+      'We stayed inside.',
+      '  The road dried by noon.  ',
+    );
+
+    expect(messages[1]).toEqual({
+      role: 'user',
+      content: [
+        'Câu trước (chỉ ngữ cảnh, không dịch):',
+        'We stayed inside.',
+        '',
+        'Câu cần dịch:',
+        'It was raining.',
+        '',
+        'Câu sau (chỉ ngữ cảnh, không dịch):',
+        'The road dried by noon.',
+      ].join('\n'),
+    });
+
+    const nextOnly = buildAiTranslationMessages(
+      'It was raining.',
+      '',
+      'The road dried by noon.',
+    );
+    expect(nextOnly[1]?.content).toBe(
+      [
+        'Câu cần dịch:',
+        'It was raining.',
+        '',
+        'Câu sau (chỉ ngữ cảnh, không dịch):',
+        'The road dried by noon.',
+      ].join('\n'),
+    );
+  });
+
   it('removes an accidental Markdown fence', () => {
     expect(normalizeAiTranslation('  xin chào  ')).toBe('xin chào');
     expect(normalizeAiTranslation('```vi\nxin chào\n```')).toBe('xin chào');
@@ -62,9 +99,21 @@ describe('AI translation prompt', () => {
 
 describe('AI translation batch prompt and parser', () => {
   const targets = [
-    { text: 'It was raining.', context: 'We stayed inside.' },
-    { text: 'We left early.', context: 'It was raining.' },
-    { text: 'The road was empty.', context: 'We left early.' },
+    {
+      text: 'It was raining.',
+      context: 'We stayed inside.',
+      contextAfter: 'We left early.',
+    },
+    {
+      text: 'We left early.',
+      context: 'It was raining.',
+      contextAfter: 'The road was empty.',
+    },
+    {
+      text: 'The road was empty.',
+      context: 'We left early.',
+      contextAfter: 'Night fell.',
+    },
   ];
 
   it('numbers targets and carries each line’s own context', () => {
@@ -76,13 +125,16 @@ describe('AI translation batch prompt and parser', () => {
     expect(messages[0]?.content).toContain('JSON array gồm 3');
     expect(messages[0]?.content).toContain('không markdown');
     expect(messages[1]?.content).toContain(
-      'Câu trước chỉ là ngữ cảnh; chỉ dịch các câu được đánh số.',
+      'Câu trước và câu sau chỉ là ngữ cảnh; chỉ dịch các câu được đánh số.',
     );
     expect(messages[1]?.content).toContain(
-      '1.\nNgữ cảnh: We stayed inside.\nCâu cần dịch: It was raining.',
+      '1.\nNgữ cảnh: We stayed inside.\nCâu cần dịch: It was raining.\nNgữ cảnh sau: We left early.',
     );
     expect(messages[1]?.content).toContain(
-      '2.\nNgữ cảnh: It was raining.\nCâu cần dịch: We left early.',
+      '2.\nNgữ cảnh: It was raining.\nCâu cần dịch: We left early.\nNgữ cảnh sau: The road was empty.',
+    );
+    expect(messages[1]?.content).toContain(
+      '3.\nNgữ cảnh: We left early.\nCâu cần dịch: The road was empty.\nNgữ cảnh sau: Night fell.',
     );
     expect(messages[1]?.content).not.toContain('full transcript');
   });
@@ -93,7 +145,7 @@ describe('AI translation batch prompt and parser', () => {
     ]);
 
     expect(messages[1]?.content).toBe(
-      'Câu trước chỉ là ngữ cảnh; chỉ dịch các câu được đánh số.\n\n1.\nCâu cần dịch: Hello.',
+      'Câu trước và câu sau chỉ là ngữ cảnh; chỉ dịch các câu được đánh số.\n\n1.\nCâu cần dịch: Hello.',
     );
   });
 
@@ -225,6 +277,40 @@ describe('AI translation cache key', () => {
         context: '  The   sun came out. ',
       }),
     ).toBe(afterSun);
+  });
+
+  it('includes the following context, keeping empty-context keys stable', () => {
+    const base = {
+      providerId: 'opencode-go',
+      modelId: 'deepseek-v4.1-flash',
+      effort: 'low',
+      text: 'It was raining.',
+      context: 'We stayed inside.',
+    };
+
+    const noAfter = aiTranslationCacheKey(base);
+    const afterNoon = aiTranslationCacheKey({
+      ...base,
+      contextAfter: 'The road dried by noon.',
+    });
+    const afterNight = aiTranslationCacheKey({
+      ...base,
+      contextAfter: 'Night fell.',
+    });
+
+    expect(afterNoon).not.toBe(noAfter);
+    expect(afterNight).not.toBe(afterNoon);
+    // Empty/omitted following context keeps the pre-existing key, so
+    // entries cached before this field existed stay valid.
+    expect(aiTranslationCacheKey({ ...base, contextAfter: '' })).toBe(
+      noAfter,
+    );
+    expect(
+      aiTranslationCacheKey({
+        ...base,
+        contextAfter: '  The   road dried by noon. ',
+      }),
+    ).toBe(afterNoon);
   });
 
   it('shares results through the panel session cache', () => {

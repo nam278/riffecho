@@ -71,7 +71,10 @@ export function createMobileLookup(input: {
   storage: Pick<RiffStorage, 'getAiKey'>;
   settings: LookupSettingsSnapshot;
   sessionId: string;
-}): (text: string) => Promise<LookupResult> {
+}): (
+  text: string,
+  onDictionaryReady?: (partial: LookupResult) => void,
+) => Promise<LookupResult> {
   const { storage, settings, sessionId } = input;
   const plan = resolveMobileLookupGlossPlan(settings);
   const cacheKey =
@@ -79,10 +82,11 @@ export function createMobileLookup(input: {
       ? `ai:${settings.aiProvider}|${settings.aiModel}|${settings.aiEffort}|${settings.aiManualBaseUrl}`
       : undefined;
 
-  return async (text: string) =>
+  return async (text: string, onDictionaryReady?: (partial: LookupResult) => void) =>
     lookupText(text, {
       plan,
       cacheKey,
+      onDictionaryReady,
       fetchImpl: nativeFetch,
       translate: async (source, value) => {
         if (source !== 'ai') {

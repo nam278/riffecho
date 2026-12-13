@@ -186,6 +186,8 @@ export async function translateWithAiCache(input: {
   text: string;
   /** Immediately preceding English sentence, used for context only. */
   context: string;
+  /** Immediately following English sentence, used for context only. */
+  contextAfter?: string;
   signal?: AbortSignal;
   /** Skip persisting a result that became stale while the request was in flight. */
   shouldRecord?: () => boolean;
@@ -198,6 +200,7 @@ export async function translateWithAiCache(input: {
     providerBaseUrl: input.provider.chatBaseUrl,
     text: input.text,
     context: input.context,
+    contextAfter: input.contextAfter,
   });
 
   // Session hits are free. On a miss, re-read the video's persistent document:
@@ -221,6 +224,7 @@ export async function translateWithAiCache(input: {
     sessionId: input.sessionId,
     text: input.text,
     context: input.context,
+    contextAfter: input.contextAfter,
     signal: input.signal,
   });
   if (
@@ -272,6 +276,7 @@ export async function translateBatchWithAiCache(input: {
       providerBaseUrl: input.provider.chatBaseUrl,
       text: target.text,
       context: target.context,
+      contextAfter: target.contextAfter,
     }),
   );
   const translations: Array<string | null> = keys.map(
@@ -351,6 +356,7 @@ export async function translateBatchWithAiCache(input: {
       sessionId: input.sessionId,
       text: target.text,
       context: target.context,
+      contextAfter: target.contextAfter,
       signal: input.signal,
     });
   }

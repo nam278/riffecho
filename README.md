@@ -59,7 +59,7 @@ Mặc định **không có gì rời máy**. Các đường ra ngoài sau đây 
 | Tính năng | Gửi đi đâu | Khi nào |
 | --- | --- | --- |
 | Tra từ | Từ/cụm bạn chọn → `dictionaryapi.dev` (nghĩa VI qua AI khi nguồn dịch là AI) | Bạn bôi chọn để tra |
-| Dịch AI | Câu đang xem + câu trước (ngữ cảnh) + tối đa 3 câu kế tiếp → provider AI bạn chọn | Nguồn AI được bật / bật Ưu tiên AI |
+| Dịch AI | Câu đang xem + câu trước và câu sau (ngữ cảnh) + tối đa 3 câu kế tiếp → provider AI bạn chọn | Nguồn AI được bật / bật Ưu tiên AI |
 | `/btw` | Câu hỏi + ngữ cảnh bạn chọn (hoặc lịch sử chat trong popup) → provider AI | Bạn bật `/btw` rồi gửi |
 | Google TTS | Chữ cần phát âm → Google Gemini | Bật Google TTS rồi bấm loa |
 | Máy nghe bằng AI | Audio của take đang ghi → Google Gemini Live | Bật **Ưu tiên AI** rồi ghi âm |

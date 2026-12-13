@@ -51,10 +51,12 @@ function deps(overrides: {
       persist,
       completeSingle: (async (_provider: unknown, input: { messages: { content: string }[] }) => {
         const text = input.messages[1]?.content ?? '';
+        const marker = 'Câu cần dịch:\n';
+        const at = text.indexOf(marker);
         const target =
-          text.split('Câu cần dịch:\n').at(-1)?.trim() ??
-          text.split('\n').at(-1) ??
-          '';
+          at >= 0
+            ? (text.slice(at + marker.length).split('\n')[0]?.trim() ?? '')
+            : (text.split('\n').at(-1) ?? '');
         return {
           text: await single(target),
           model: model.id,
@@ -105,7 +107,7 @@ describe('runAiSentenceWindow', () => {
   });
 
   it('serves a fully cached window without any request', async () => {
-    const keyFor = (text: string, context: string) =>
+    const keyFor = (text: string, context: string, contextAfter: string) =>
       aiTranslationCacheKey({
         providerId: config.provider.id,
         modelId: config.model.id,
@@ -113,9 +115,16 @@ describe('runAiSentenceWindow', () => {
         providerBaseUrl: config.provider.chatBaseUrl,
         text,
         context,
+        contextAfter,
       });
-    writeAiTranslationCache(keyFor('One sentence.', 'Zero sentence.'), 'cached-1');
-    writeAiTranslationCache(keyFor('Two sentence.', 'One sentence.'), 'cached-2');
+    writeAiTranslationCache(
+      keyFor('One sentence.', 'Zero sentence.', 'Two sentence.'),
+      'cached-1',
+    );
+    writeAiTranslationCache(
+      keyFor('Two sentence.', 'One sentence.', 'Three sentence.'),
+      'cached-2',
+    );
     const { hooks, single, batch } = deps();
 
     const run = await runAiSentenceWindow({

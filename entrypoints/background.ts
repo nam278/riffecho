@@ -314,6 +314,7 @@ function handleMessage(
       message.videoId,
       message.text,
       message.context,
+      message.contextAfter,
     ).then(
       (translation) => sendResponse({ ok: true, translation }),
       () => sendResponse({ ok: false, error: 'ai-failed' }),

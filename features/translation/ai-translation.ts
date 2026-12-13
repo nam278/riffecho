@@ -19,13 +19,15 @@ export const AI_TRANSLATION_SYSTEM_PROMPT = [
   'Bạn là người dịch Anh–Việt cho người học tiếng Anh.',
   'Dịch câu người dùng gửi sang tiếng Việt tự nhiên, giữ nguyên ý và sắc thái.',
   'Giữ nguyên tên riêng, số liệu và thuật ngữ; không tự Việt hoá chúng.',
-  'Nếu có câu trước, chỉ dùng nó làm ngữ cảnh; chỉ dịch câu được yêu cầu.',
+  'Nếu có câu trước hoặc câu sau, chỉ dùng chúng làm ngữ cảnh; chỉ dịch câu được đánh dấu cần dịch.',
   'Chỉ trả về bản dịch tiếng Việt. Không giải thích, không thêm nhãn, không lặp lại câu tiếng Anh, không dùng markdown.',
 ].join(' ');
 
 export type AiTranslationBatchTarget = {
   text: string;
   context: string;
+  /** English sentence immediately after `text`, context only. */
+  contextAfter?: string;
 };
 
 /**
@@ -42,15 +44,19 @@ export function buildAiTranslationBatchMessages(
     `Trả về đúng một JSON array gồm ${count} chuỗi tiếng Việt theo đúng thứ tự; không markdown, không giải thích, không thêm nhãn.`,
   ].join(' ');
   const lines = [
-    'Câu trước chỉ là ngữ cảnh; chỉ dịch các câu được đánh số.',
+    'Câu trước và câu sau chỉ là ngữ cảnh; chỉ dịch các câu được đánh số.',
   ];
   targets.forEach((target, index) => {
     const context = target.context.trim();
+    const contextAfter = (target.contextAfter ?? '').trim();
     lines.push('', `${index + 1}.`);
     if (context.length > 0) {
       lines.push(`Ngữ cảnh: ${context}`);
     }
     lines.push(`Câu cần dịch: ${target.text.trim()}`);
+    if (contextAfter.length > 0) {
+      lines.push(`Ngữ cảnh sau: ${contextAfter}`);
+    }
   });
   return [
     { role: 'system', content: system },
@@ -102,19 +108,23 @@ export function parseAiTranslationBatch(
 export function buildAiTranslationMessages(
   text: string,
   context = '',
+  contextAfter = '',
 ): AiMessage[] {
   const target = text.trim();
   const previous = context.trim();
-  const content =
-    previous.length > 0
-      ? [
-          'Câu trước (chỉ ngữ cảnh, không dịch):',
-          previous,
-          '',
-          'Câu cần dịch:',
-          target,
-        ].join('\n')
-      : target;
+  const next = contextAfter.trim();
+  let content = target;
+  if (previous.length > 0 || next.length > 0) {
+    const lines: string[] = [];
+    if (previous.length > 0) {
+      lines.push('Câu trước (chỉ ngữ cảnh, không dịch):', previous, '');
+    }
+    lines.push('Câu cần dịch:', target);
+    if (next.length > 0) {
+      lines.push('', 'Câu sau (chỉ ngữ cảnh, không dịch):', next);
+    }
+    content = lines.join('\n');
+  }
   return [
     { role: 'system', content: AI_TRANSLATION_SYSTEM_PROMPT },
     { role: 'user', content },
@@ -171,9 +181,12 @@ export function fnv1a(text: string): string {
 }
 
 /**
- * Cache identity: provider, model, effort and the normalised context + text.
- * Changing any part avoids mixing translations from different configs; two
- * occurrences of the same sentence under different context stay distinct.
+ * Cache identity: provider, model, effort and the normalised
+ * context + text + following context. Changing any part avoids mixing
+ * translations from different configs; two occurrences of the same
+ * sentence under different surrounding context stay distinct. An empty
+ * following context keeps the pre-contextAfter key byte-identical, so
+ * existing cache entries stay valid.
  */
 export function aiTranslationCacheKey(input: {
   providerId: string;
@@ -183,17 +196,23 @@ export function aiTranslationCacheKey(input: {
   providerBaseUrl?: string;
   text: string;
   context: string;
+  /** Immediately following English sentence, used for context only. */
+  contextAfter?: string;
 }): string {
+  const contextAfter = normalizeCacheText(input.contextAfter ?? '');
+  const hashed =
+    normalizeCacheText(input.context) +
+    CACHE_CONTEXT_SEPARATOR +
+    normalizeCacheText(input.text) +
+    (contextAfter.length > 0
+      ? CACHE_CONTEXT_SEPARATOR + contextAfter
+      : '');
   return [
     input.providerId,
     input.modelId,
     input.effort,
     input.providerBaseUrl ?? '',
-    fnv1a(
-      normalizeCacheText(input.context) +
-        CACHE_CONTEXT_SEPARATOR +
-        normalizeCacheText(input.text),
-    ),
+    fnv1a(hashed),
   ].join('|');
 }
 
@@ -206,6 +225,8 @@ export type AiTranslationRequest = {
   text: string;
   /** Immediately preceding English sentence, used for context only. */
   context: string;
+  /** Immediately following English sentence, used for context only. */
+  contextAfter?: string;
   signal?: AbortSignal;
 };
 
@@ -224,12 +245,17 @@ export async function requestAiTranslation(
     providerBaseUrl: input.provider.chatBaseUrl,
     text: input.text,
     context: input.context,
+    contextAfter: input.contextAfter,
   });
   const completion = await complete(input.provider, {
     apiKey: input.apiKey,
     model: input.model,
     effort: input.effort,
-    messages: buildAiTranslationMessages(input.text, input.context),
+    messages: buildAiTranslationMessages(
+      input.text,
+      input.context,
+      input.contextAfter ?? '',
+    ),
     sessionId: input.sessionId,
     signal: input.signal,
   });

@@ -143,7 +143,7 @@ export function popupTranslationReadiness(
     return status(input, {
       status: 'ready',
       label: 'AI',
-      hint: `Gửi câu đang chọn tới ${ai.providerLabel}; câu trước làm ngữ cảnh.`,
+      hint: `Gửi câu đang chọn tới ${ai.providerLabel}; câu trước và câu sau làm ngữ cảnh.`,
     });
   }
 

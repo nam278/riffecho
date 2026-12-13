@@ -14,6 +14,7 @@ import {
   YOUTUBE_TRANSLATION_LANG,
   createTranslatorClient,
   nextAiContextTargets,
+  nextSegmentText,
   onDeviceStatusCopy,
   orderSegmentTranslationQueue,
   previousSegmentText,
@@ -484,6 +485,27 @@ describe('previousSegmentText', () => {
   });
 });
 
+describe('nextSegmentText', () => {
+  const segments = [
+    { id: 'a', text: '  First sentence.  ' },
+    { id: 'b', text: 'Second sentence.' },
+    { id: 'c', text: '   ' },
+    { id: 'd', text: 'Fourth sentence.' },
+  ];
+
+  it('returns the next non-empty sentence, trimmed', () => {
+    expect(nextSegmentText(segments, 'a')).toBe('Second sentence.');
+    expect(nextSegmentText(segments, 'b')).toBe('Fourth sentence.');
+  });
+
+  it('returns empty context at the end or for an unknown/missing id', () => {
+    expect(nextSegmentText(segments, 'd')).toBe('');
+    expect(nextSegmentText(segments, 'missing')).toBe('');
+    expect(nextSegmentText(segments, null)).toBe('');
+    expect(nextSegmentText([], 'a')).toBe('');
+  });
+});
+
 describe('nextAiContextTargets', () => {
   const segments = [
     { id: 'a', text: 'First.' },
@@ -496,9 +518,19 @@ describe('nextAiContextTargets', () => {
 
   it('returns the next three non-empty sentences with active-to-target context', () => {
     expect(nextAiContextTargets(segments, 'a')).toEqual([
-      { id: 'b', text: 'Second.', context: 'First.' },
-      { id: 'd', text: 'Fourth.', context: 'Second.' },
-      { id: 'e', text: 'Fifth.', context: 'Fourth.' },
+      {
+        id: 'b',
+        text: 'Second.',
+        context: 'First.',
+        contextAfter: 'Fourth.',
+      },
+      {
+        id: 'd',
+        text: 'Fourth.',
+        context: 'Second.',
+        contextAfter: 'Fifth.',
+      },
+      { id: 'e', text: 'Fifth.', context: 'Fourth.', contextAfter: 'Sixth.' },
     ]);
   });
 
@@ -523,8 +555,8 @@ describe('nextAiContextTargets', () => {
     expect(
       nextAiContextTargets(segments, 'a', 3, new Set(['b', 'd'])),
     ).toEqual([
-      { id: 'e', text: 'Fifth.', context: 'Fourth.' },
-      { id: 'f', text: 'Sixth.', context: 'Fifth.' },
+      { id: 'e', text: 'Fifth.', context: 'Fourth.', contextAfter: 'Sixth.' },
+      { id: 'f', text: 'Sixth.', context: 'Fifth.', contextAfter: '' },
     ]);
   });
 });

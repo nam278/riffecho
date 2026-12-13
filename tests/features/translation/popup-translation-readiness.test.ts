@@ -173,7 +173,7 @@ describe('popupTranslationReadiness', () => {
       status: 'ready',
       label: 'AI',
       hint:
-        'Gửi câu đang chọn tới OpenCode Go; câu trước làm ngữ cảnh.',
+        'Gửi câu đang chọn tới OpenCode Go; câu trước và câu sau làm ngữ cảnh.',
     });
   });
 

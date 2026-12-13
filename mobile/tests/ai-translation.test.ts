@@ -43,16 +43,30 @@ describe('messages', () => {
     expect(bare[1]?.content).toBe('Hello world.');
   });
 
+  it('single request carries the following sentence as context too', () => {
+    const messages = buildAiTranslationMessages(
+      'Hello world.',
+      'Prev one.',
+      'Next one.',
+    );
+    expect(messages[1]?.content).toContain(
+      'Câu sau (chỉ ngữ cảnh, không dịch):\nNext one.',
+    );
+    expect(messages[1]?.content).toContain('Câu cần dịch:\nHello world.');
+  });
+
   it('batch prompt numbers targets with their contexts', () => {
     const messages = buildAiTranslationBatchMessages([
-      { text: 'One.', context: 'Zero.' },
-      { text: 'Two.', context: 'One.' },
+      { text: 'One.', context: 'Zero.', contextAfter: 'Two.' },
+      { text: 'Two.', context: 'One.', contextAfter: 'Three.' },
     ]);
     expect(messages[0]?.content).toContain('JSON array gồm 2 chuỗi');
     expect(messages[1]?.content).toContain('1.');
     expect(messages[1]?.content).toContain('Ngữ cảnh: Zero.');
+    expect(messages[1]?.content).toContain('Ngữ cảnh sau: Two.');
     expect(messages[1]?.content).toContain('2.');
     expect(messages[1]?.content).toContain('Câu cần dịch: Two.');
+    expect(messages[1]?.content).toContain('Ngữ cảnh sau: Three.');
   });
 });
 
@@ -112,6 +126,13 @@ describe('cache key', () => {
     );
     expect(aiTranslationCacheKey(base)).not.toBe(
       aiTranslationCacheKey({ ...base, providerBaseUrl: 'https://x/v1' }),
+    );
+    expect(aiTranslationCacheKey(base)).not.toBe(
+      aiTranslationCacheKey({ ...base, contextAfter: 'Next.' }),
+    );
+    // Empty following context keeps the pre-existing key byte-identical.
+    expect(aiTranslationCacheKey({ ...base, contextAfter: '' })).toBe(
+      aiTranslationCacheKey(base),
     );
   });
 

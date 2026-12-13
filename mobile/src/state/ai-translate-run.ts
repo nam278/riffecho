@@ -19,6 +19,7 @@ import {
 import type { Segment } from '@riff/lib/messages';
 import {
   nextAiContextTargets,
+  nextSegmentText,
   previousSegmentText,
 } from '@riff/lib/translation';
 
@@ -55,6 +56,7 @@ type WindowTarget = {
   id: string;
   text: string;
   context: string;
+  contextAfter: string;
   cacheKey: string;
 };
 
@@ -66,6 +68,7 @@ function cacheKeyFor(config: AiTranslateConfig, target: WindowTarget): string {
     providerBaseUrl: config.provider.chatBaseUrl,
     text: target.text,
     context: target.context,
+    contextAfter: target.contextAfter,
   });
 }
 
@@ -88,6 +91,7 @@ export async function runAiSentenceWindow(input: {
     id: active.id,
     text: active.text,
     context: previousSegmentText(segments, active.id),
+    contextAfter: nextSegmentText(segments, active.id),
     cacheKey: '',
   };
   activeTarget.cacheKey = cacheKeyFor(config, activeTarget);
@@ -101,6 +105,7 @@ export async function runAiSentenceWindow(input: {
       id: target.id,
       text: target.text,
       context: target.context,
+      contextAfter: target.contextAfter,
       cacheKey: '',
     };
     windowTarget.cacheKey = cacheKeyFor(config, windowTarget);
@@ -124,6 +129,7 @@ export async function runAiSentenceWindow(input: {
           sessionId: config.sessionId,
           text: active.text,
           context: activeTarget.context,
+          contextAfter: activeTarget.contextAfter,
         },
         deps.completeSingle,
       );
@@ -158,6 +164,7 @@ export async function runAiSentenceWindow(input: {
           targets: missingUpcoming.map((target) => ({
             text: target.text,
             context: target.context,
+            contextAfter: target.contextAfter,
           })),
         },
         deps.completeBatch,
@@ -187,6 +194,7 @@ export async function runAiSentenceWindow(input: {
               sessionId: config.sessionId,
               text: target.text,
               context: target.context,
+              contextAfter: target.contextAfter,
             },
             deps.completeSingle,
           );

@@ -365,6 +365,8 @@ export type PageSubtitleAiRequest = {
   text: string;
   /** Immediately preceding English sentence; empty at the start. */
   context: string;
+  /** Immediately following English sentence; empty at the end. */
+  contextAfter: string;
 };
 
 export type PageSubtitleAiResponse =
@@ -381,7 +383,8 @@ export function isPageSubtitleAiRequest(
     value.videoId.length > 0 &&
     typeof value.text === 'string' &&
     value.text.trim().length > 0 &&
-    typeof value.context === 'string'
+    typeof value.context === 'string' &&
+    typeof value.contextAfter === 'string'
   );
 }
 
@@ -410,6 +413,8 @@ export const PAGE_SUBTITLE_AI_BATCH_MAX = AI_TRANSLATION_BATCH_MAX;
 export type PageSubtitleAiBatchTarget = {
   text: string;
   context: string;
+  /** Immediately following English sentence; empty at the end. */
+  contextAfter: string;
 };
 
 export type PageSubtitleAiBatchRequest = {
@@ -441,7 +446,8 @@ export function isPageSubtitleAiBatchRequest(
       isRecord(target) &&
       typeof target.text === 'string' &&
       target.text.trim().length > 0 &&
-      typeof target.context === 'string'
+      typeof target.context === 'string' &&
+      typeof target.contextAfter === 'string'
     );
   });
 }
