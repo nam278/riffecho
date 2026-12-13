@@ -28,6 +28,13 @@ const config: CapacitorConfig = {
     CapacitorHttp: {
       enabled: false,
     },
+    SystemBars: {
+      // Inject --safe-area-inset-* CSS vars from real insets (status
+      // bar + cutout). MainActivity re-injects the same values because
+      // the framework injection needs WebView >= 140; the stylesheet
+      // maxes vars with env() (owner feedback 2026-12-13).
+      insetsHandling: 'css',
+    },
   },
 };
 

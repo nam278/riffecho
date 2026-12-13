@@ -733,8 +733,24 @@
     @apply bg-background text-foreground font-sans;
     margin: 0;
     box-sizing: border-box;
-    padding-top: env(safe-area-inset-top);
-    padding-bottom: env(safe-area-inset-bottom);
+    /* Android WebView env() misses part of the status bar/camera
+       inset, so the native side injects real values as
+       --safe-area-inset-* (MainActivity/SystemBars css mode); take
+       the larger of the two on every edge. iOS var() stays unset and
+       env() alone applies. */
+    padding-top: max(env(safe-area-inset-top), var(--safe-area-inset-top, 0px));
+    padding-right: max(
+      env(safe-area-inset-right),
+      var(--safe-area-inset-right, 0px)
+    );
+    padding-bottom: max(
+      env(safe-area-inset-bottom),
+      var(--safe-area-inset-bottom, 0px)
+    );
+    padding-left: max(
+      env(safe-area-inset-left),
+      var(--safe-area-inset-left, 0px)
+    );
     overflow-x: hidden;
     background-image: radial-gradient(
       color-mix(in oklch, var(--foreground) 10%, transparent) 0.7px,

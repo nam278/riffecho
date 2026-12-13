@@ -906,12 +906,17 @@ export function PlayerScreen({
       )}
 
       {/* Translation bar (#181): Xem only, hidden while dịch is off.
-          Opens the Dịch sheet; retry appears only on a failed load. */}
+          Opens the Dịch sheet; retry appears only on a failed load.
+          In focus mode the mode tabs (and their bottom padding) are
+          gone, so the bar needs its own top padding or it hugs the
+          video (owner feedback 2026-12-13). */}
       {watching &&
       player.status === 'ready' &&
       segments.length > 0 &&
       player.translationEnabled ? (
-        <div className="flex shrink-0 items-center gap-1.5 px-3 pb-2">
+        <div
+          className={`flex shrink-0 items-center gap-1.5 px-3 pb-2 ${focus ? 'pt-2' : ''}`}
+        >
           <Button
             className="min-h-11 shrink-0 px-3 text-sm"
             onClick={(event) => {
