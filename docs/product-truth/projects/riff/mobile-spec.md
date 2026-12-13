@@ -152,6 +152,8 @@ Những thứ này không tồn tại trên mobile. Vì vậy app mobile phải 
 | iOS build/test | ✅ | | | simulator từ P0; store ở P4 |
 | Store polish/accessibility | | | | P4 |
 
+Cột P3 nghiệm thu ở exit #185 (2026-12-13): bằng chứng theo từng ticket #178–#184 và mục “Kết quả exit” ở §12.
+
 ## 6. Trải nghiệm
 
 ### 6.1. Navigation
@@ -1104,6 +1106,14 @@ Exit:
 - Share PNG mở được share sheet.
 - Không silent AI; mọi request AI có disclosure.
 - Game content 3 quyển hiển thị đúng.
+
+**Kết quả exit (2026-12-13, ticket #185):**
+
+- Parity matrix P3 xanh: các hàng Game đầy đủ + Hành trình + Tàng Kinh Các (#178/#179), Dịch YouTube + AI + cache (#181/#182), Lookup + `/btw` + TTS (#183/#184), Share PNG (#180), hidden commands (#179) đều ✅ theo bằng chứng từng ticket; smoke lại ở exit trên simulator: Hành trình hiện Quyển 2 “Hậu Thỉnh Kinh” (9 chặng, boss/portrait gốc, thẻ Tôn Ngộ Không) và sheet chặng mở đúng trang kinh.
+- Share PNG mở share sheet thật trên simulator (#180: đủ 3 loại thẻ + chia sẻ theo dòng ngộ); module share không đổi từ #180 tới exit.
+- Disclosure audit (#185): rà toàn bộ egress trong `mobile/src` — chat completions chỉ nằm ở dịch/gloss (kênh AI tường minh hoặc Tự động + Ưu tiên AI, lỗi hiện hint, không silent) và `/btw` (cổng `aiBtwEnabled` + probe cấu hình, khoá thì chỉ hiện hint); TTS chỉ khi `aiTtsEnabled` và nhấn loa; token Gemini Live chỉ khi **Ưu tiên AI** bật; catalog model chỉ tải khi mở tab AI (probe ở Player/Home chỉ đọc key presence); dictionary chỉ nhận text do người chọn (≤500 ký tự). Không có điểm gọi AI/ngoài nào khác.
+- Extension chỉ bị đụng ở dùng chung đã thống nhất: `lib/lookup.ts` thêm `fetchImpl` tuỳ chọn (#183, mặc định `fetch` — hành vi extension không đổi) và `components/PreferenceToggle` thêm `className` tuỳ chọn (#184). Full lane ở exit: root compile + 75 files/1445 tests xanh; mobile 43 files/363 tests + build xanh.
+- Tồn đọng trung thực, chờ máy thật/P4: transcript OS STT và Gemini Live với giọng thật (simulator không khởi tạo được OS STT, mic mock câm); nghe được thật phát âm OS/Gemini TTS; dedupe game liên-mod end-to-end; hiển thị trực quan video có track VI native; Android và store (P4).
 
 ### P4 — Store (1–2 tuần)
 
