@@ -20,7 +20,7 @@ Làm một app mobile **mới**, không phải bản port của extension:
 - Reuse **`lib/`** (parse YouTube, caption, loop, dictation, game, AI, storage schema) — khoảng 15,5k dòng logic thuần.
 - UI mobile viết mới cho shell; **port có kiểm soát** các component presentational (diff, dictation card, drill card, transcript, settings, game) — không import chéo vào `app/`/`entrypoints/`.
 - **Không server, không account.** Caption lấy qua InnerTube ANDROID bằng HTTP native; player dùng YouTube IFrame API chính thức.
-- Ba mode **Xem / Nghe chép / Luyện**, đủ game Tây Du Ký, dịch EN–VI, tra từ, `/btw`, 5 skin, settings 5 tab.
+- Ba mode **Xem / Nghe chép / Luyện**, đủ game Tây Du Ký, dịch EN–VI, tra từ, `/btw`, 5 skin, settings 4 tab (mobile không có tab Phụ đề — xem §6.3/§6.7).
 - **iOS simulator trước** (iPhone 18 Pro, iOS 27.2); Android cùng codebase, build/test sau khi máy dev đủ khoẻ.
 - Ước lượng: **7–9 tuần** cho full parity, gồm 2–3 ngày spike P0 trên máy thật.
 
@@ -43,7 +43,7 @@ Những thứ này không tồn tại trên mobile. Vì vậy app mobile phải 
    - **Nghe chép** từng câu, gõ lại, word-level diff, reveal/retry, summary.
    - **Luyện** nghe mẫu → ghi âm → nghe lại → Máy nghe → Kiểm tra → câu tiếp.
    - Game Tây Du Ký 3 quyển, HUD, Hành trình, Tàng Kinh Các, Thỉnh Kinh, share.
-   - Dịch EN–VI, tra từ, `/btw`, 5 skin, settings 5 tab.
+   - Dịch EN–VI, tra từ, `/btw`, 5 skin, settings 4 tab (không tab Phụ đề).
 3. Cảm giác “RiffEcho”: cùng token, skin, card, diff, HUD, copy tiếng Việt.
 4. Mobile-first: một tay, touch target ≥ 44pt, bottom sheet thay dialog, không layout desktop.
 5. Local-first: không account, không backend, không sync; API key nằm trong secure storage.
@@ -91,7 +91,7 @@ Những thứ này không tồn tại trên mobile. Vì vậy app mobile phải 
 | Dịch | EN–VI: track VI có sẵn → `tlang=vi` → AI (theo lựa chọn); cache theo video |
 | Tra từ | Chọn text trong app → card definition + nghĩa VI + phát âm |
 | `/btw` | Chat sheet, context Câu này / Cả video, history trong phiên |
-| Settings | 5 tab: Thiết lập chung, Dịch, Phụ đề, Nói, AI |
+| Settings | 4 tab: Thiết lập chung, Dịch, Nói, AI (không tab Phụ đề trên mobile) |
 | Skin | Sổ tay (mặc định), Comic, Phòng thu, Tạp chí, Băng từ |
 | Share | PNG 1080×1350 qua share sheet của OS |
 | Lệnh ẩn | `RIFFECHO`, `RIFFECHO_PERFECT`, `RIFFECHO_BOSS`, `RIFFECHO_QUYEN` trong Nghe chép |
@@ -106,7 +106,7 @@ Những thứ này không tồn tại trên mobile. Vì vậy app mobile phải 
 | Chrome on-device Web Speech | OS STT (`SpeechRecognizer` / `SFSpeechRecognizer`) hoặc Gemini Live |
 | Chrome Translator | YouTube native/`tlang` + AI; bỏ on-device |
 | Side panel / in-page / popup | Home + Player + Journey + Settings |
-| Page subtitle | Subtitle overlay trong player |
+| Page subtitle | Không có tương đương trên mobile (bỏ overlay + tab Phụ đề, owner-directed 2026-12-13; câu hiện tại xem ở transcript highlight) |
 | Page-wide lookup | Lookup sheet trong app |
 | Keyboard shortcuts | Touch + back button |
 | `chrome.tabs` | Video context hiện tại trong app |
@@ -135,7 +135,7 @@ Những thứ này không tồn tại trên mobile. Vì vậy app mobile phải 
 | Dán URL + Home + recents | ✅ | | | |
 | Caption + cache + lỗi | ✅ | | | manual A/B ở P2 |
 | Xem + transcript + seek + auto-scroll | ✅ | | | |
-| Phụ đề overlay EN (VI ở P3) | ✅ | | | style ở P3 |
+| Phụ đề overlay trong video | ➖ | | | Bỏ ở P2 (owner-directed 2026-12-13): không overlay, không tab Phụ đề |
 | Nghe chép + diff + summary | ✅ | | | |
 | Progress/resume | ✅ | | | |
 | Settings core (theme, skin, game, auto-scroll) | ✅ | | | |
@@ -145,7 +145,7 @@ Những thứ này không tồn tại trên mobile. Vì vậy app mobile phải 
 | Manual A/B | | ✅ | | |
 | Game đầy đủ + Hành trình + Tàng Kinh Các | | | ✅ | |
 | Dịch YouTube + AI + cache | | | ✅ | |
-| Subtitle style + preview | | | ✅ | |
+| Subtitle style + preview | | | ➖ | Bỏ cùng overlay trên mobile |
 | Lookup + `/btw` | | | ✅ | |
 | 5 skin | ✅ | | ✅ | đủ 5 skin ngay P1: token/font mirror nguyên văn extension (chốt 2026-12-13) |
 | Share PNG | | | ✅ | |
@@ -164,7 +164,7 @@ Bottom tabs:
 
 - **Học**: Home → Player.
 - **Hành trình**: game; ẩn nếu `dictationGame` tắt. Tàng Kinh Các vẫn mở được từ Settings.
-- **Cài đặt**: 5 tab.
+- **Cài đặt**: 4 tab (không Phụ đề).
 
 Route stack tối giản, không URL:
 
@@ -216,8 +216,6 @@ type Route =
 │ ←  Tên video            ⋮    │
 │ ┌──────────────────────────┐ │
 │ │   YouTube 16:9           │ │
-│ │   [EN subtitle overlay]  │ │
-│ │   [VI subtitle overlay]  │ │
 │ └──────────────────────────┘ │
 │ [ Xem ] [ Nghe chép ] [Luyện]│
 │                              │
@@ -236,9 +234,9 @@ type Route =
 - Câu đang phát highlight; tap = seek `startMs + 50ms`.
 - Auto-scroll bật/tắt trong Settings → Thiết lập chung; tạm dừng auto-scroll 3s sau khi người dùng chạm transcript.
 - Nút loa từng câu đọc câu đó bằng TTS (OS TTS mặc định).
-- Overlay EN/VI dùng `pageSubtitleStyle`; chỉ hiện câu hiện tại; ẩn khi ad/không có câu.
-- “⋮” mở Video actions: Dịch, Tra từ, Style phụ đề, `/btw`, Lưu/Xoá video.
-- Xoay ngang: player fullscreen theo IFrame; overlay custom **không** hiện trong fullscreen native (xem 8.2). Có thể tắt overlay để dùng caption gốc YouTube.
+- Mobile **không vẽ overlay phụ đề trong video** (owner-directed 2026-12-13, thay quyết định P1): câu hiện tại đã được highlight trong transcript ngay dưới video; overlay chỉ trùng lặp, che hình và gây nhầm với nút CC của YouTube (nút CC không điều khiển overlay của app). Caption gốc của YouTube vẫn tắt trong player để không lộ đáp án ở Nghe chép.
+- “⋮” mở Video actions: Dịch, Tra từ, `/btw`, Lưu/Xoá video.
+- Xoay ngang: player fullscreen theo IFrame (xem 8.2).
 - “Học câu này” trên row → chuyển mode, giữ segment.
 
 ### 6.4. Player — Nghe chép
@@ -276,6 +274,9 @@ type Route =
 - Queue mặc định từ câu đầu; resume đúng câu đang làm sau khi kill app.
 - Summary: số câu đã check/đúng/tỉ lệ, số ngộ/boss nhận được, nút **Làm lại** / **Về Home**.
 - Câu quá dài: card scroll trong vùng an toàn; không cắt text.
+- Dưới card là danh sách câu **Hàng đợi** dạng ẩn chữ như extension (`SegmentList` concealed): số thứ tự, mốc giờ, chip Đã kiểm tra/Đã xem/Bỏ qua; chạm hàng chuyển câu đang làm (không tự phát). Card ghim trên theo chiều cao tự nhiên đã thu gọn (không cắt ở layout thường; lưới an toàn cuộn trong card chỉ khi video mở rộng + card đã-check vượt chiều cao khả dụng), danh sách bên dưới là vùng cuộn chính. Riêng card Nghe chép thu gọn một hàng header (Câu x/y + mốc giờ + chip trạng thái trên cùng một hàng, bỏ eyebrow/vòng icon của extension) và textarea thấp xuống khi đã có kết quả.
+- Vào Nghe chép video thu nhỏ mặc định. Nút **Tập trung** ở header (thay nút thu gọn cũ, review bố cục theo yêu cầu chủ sản phẩm) bật/tắt chế độ tập trung: bật thì ẩn hàng tab chế độ **và** thanh điều hướng dưới cùng, video thu nhỏ ở hai mode luyện tập (ở Xem video vẫn mở rộng, chỉ ẩn chrome); tắt thì hiện lại tất cả. Mặc định bật khi vào Luyện/Nghe chép, tắt ở Xem; rời Player luôn tắt (nav hiện lại). Strip thông tin chỉ còn thanh tiến độ + nhãn (bỏ thumbnail/kênh/badge trùng tab của extension VideoHeader), ẩn hẳn ở Xem.
+- Mobile bỏ các dòng hướng dẫn tĩnh của extension cho gọn trên màn hình nhỏ (hint dưới card Nghe chép, disclosure thường trực và câu hướng dẫn trạng thái lúc rỗi ở Luyện); trạng thái động, lỗi và lý do nút Kiểm tra tắt vẫn hiện.
 
 ### 6.5. Player — Luyện
 
@@ -309,8 +310,12 @@ type Route =
 - **Câu trước / Câu sau / Bỏ qua** như extension.
 - Nếu STT unavailable/denied: vẫn ghi/nghe lại; hiện hint “Không có Máy nghe — tự nghe và so sánh”; **Kiểm tra** disabled; không commit game.
 - Nếu Gemini lỗi: hiện lỗi + nút thử lại; không tự chuyển engine (không silent fallback).
-- Game HUD hiện reward ngay trên card nếu game bật.
+- Game HUD hiện reward ngay trên card nếu game bật. Bản P2 (#174) chỉ gồm HUD tối thiểu (cấp/XP/chuỗi/kiếp + một dòng reward của lượt kiểm tra vừa rồi) khi game bật; commit đúng một lần/video+câu/phiên dùng chung Nghe chép (nút Kiểm tra) và Luyện (nút Kiểm tra) qua counted-set của phiên như extension. Lệnh ẩn `RIFFECHO*`, Thỉnh Kinh, Tàng Kinh Các, Hành trình và share thuộc các phase sau. Mỗi take ghi xong của câu có caption cộng một attempt vào Progress dùng chung (nền cho thanh "Đã luyện" và chip trạng thái ở danh sách câu); take của đoạn A/B thủ công không ghi Progress.
 - Không lưu audio; chỉ giữ trong memory của take hiện tại.
+- Dưới card là danh sách câu như extension (hiện chữ, vòng số, chip Đạt/Luyện lại + attempts theo Progress đã lưu, thẻ Hiện tại); chạm hàng chuyển câu (không tự phát, vẫn theo §8.2). Card ghim trên, danh sách cuộn bên dưới như §6.4.
+- Thanh tiến độ "Đã luyện n/total" (icon Captions) như extension; Nghe chép giữ "Đã chép" (Headphones). Strip đã thu gọn ở §6.4 (chỉ thanh tiến độ).
+- Vào Luyện video thu nhỏ mặc định; nút Tập trung như §6.4.
+- Video không có caption (#175): thẻ lỗi + **Thử video khác** + **Luyện A/B thủ công** (§6.9). Panel Tự đặt A/B đặt điểm tại thời điểm hiện tại (nudge ±0,1 giây, tối thiểu 0,5 giây), **Nghe thử** phát đoạn một lượt; **Luyện đoạn này** dùng chính DrillCard ở trên với nhãn “A/B thủ công”, nút **A/B** ở header quay lại panel. Draft là state của phiên app, reset khi đổi video, không lưu mốc/không ghi transcript. Đoạn thủ công không có câu đích nên **Kiểm tra** tắt (gate `no-target` như extension), không commit game/attempt; ghi + Máy nghe + nghe giọng mình vẫn dùng như câu thường.
 
 ### 6.6. Hành trình
 
@@ -340,7 +345,7 @@ type Route =
 
 ### 6.7. Cài đặt
 
-Năm tab, giữ thứ tự và copy như extension:
+Bốn tab trên mobile, giữ thứ tự và copy như extension (tab Phụ đề của extension bị bỏ trên mobile — xem mục 3):
 
 1. **Thiết lập chung**
    - Theme: Sáng / Tối / Hệ thống.
@@ -356,17 +361,14 @@ Năm tab, giữ thứ tự và copy như extension:
    - Ưu tiên AI trong Tự động (trên mobile: bật AI fallback có disclosure).
    - Xoá cache bản dịch.
    - Hint trạng thái: YouTube khả dụng / AI thiếu key.
-3. **Phụ đề**
-   - Hiện phụ đề trong player (mặc định bật).
-   - Style EN/VI: font, weight, italic, màu, size, viền, độ đậm viền, nền.
-   - Preview trực tiếp trong tab.
-   - Không có placement “dưới player” vì không còn trang YouTube.
+3. **Phụ đề** — **không có tab này trên mobile** (owner-directed 2026-12-13, cùng quyết định bỏ overlay ở §6.3): mobile không có subtitle overlay lẫn page-subtitle strip nên không có gì để tuỳ chỉnh style/preview; Settings mobile còn 4 tab.
 4. **Nói**
-   - Engine Máy nghe: **Trên máy** (mặc định) / **Gemini**.
+   - Engine Máy nghe: **Trên máy** (mặc định) / **Gemini** (switch `Ưu tiên AI`).
    - Trạng thái OS STT: available / on-device / cần tải model / không hỗ trợ.
    - Ngôn ngữ `en-US`.
    - Gemini: key status, model live.
    - Quyền micro: trạng thái + mở Settings hệ thống nếu bị từ chối vĩnh viễn.
+   - Deviation tạm thời (P2, #173): key Gemini nhập ngay tại tab Nói (tab AI chưa có mặt; key vẫn lưu local `ai:key:gemini`, không log) và sẽ chuyển sang tab AI khi tab đó land. Catalog model live hiện có đúng 1 mục (`LIVE_TRANSCRIBE_MODELS`) nên hiển thị tĩnh thay vì picker. Hàng quyền micro chỉ hiển thị trạng thái + hint mở Cài đặt hệ thống thủ công (chưa có cơ chế mở Settings từ app trên mobile); nút mở Settings sẽ bổ sung khi có cơ chế.
 5. **AI**
    - Provider: Gemini / OpenCode Go / OpenAI-compatible.
    - Key (masked, secure storage), model, effort.
@@ -379,7 +381,7 @@ Lưu ý mobile:
 
 - `panelSurface`, `inPagePanelWidth`, `lookupPage`, `lookupDoubleClick` bị ẩn; giá trị vẫn tồn tại trong schema để tương thích.
 - `translationSource: 'on-device'` cũ được hiển thị là “Không hỗ trợ trên mobile” và xử lý như `auto`.
-- `pageSubtitle`/`pageSubtitleInVideo` được map thành “hiện overlay”; mobile luôn ở chế độ overlay.
+- `pageSubtitle`/`pageSubtitleInVideo`/`pageSubtitleStyle` giữ trong schema để tương thích dữ liệu nhưng không dùng trên mobile (không overlay, không tab Phụ đề).
 
 ### 6.8. Bottom sheet
 
@@ -515,7 +517,9 @@ screens/modes  →  state/controllers  →  platform adapters  →  Capacitor pl
 
 **Import trực tiếp:** chỉ `lib/`.
 
-**Port (copy) có kiểm soát:** các component presentational và game UI. Lý do: `mobile/` là package độc lập; import chéo sẽ kéo theo `@/components/ui`, alias, React và dependency của extension, gây duplicate React/context và build coupling.
+**Deviation owner-directed (2026-12-13, P1/P2 — thay chính sách copy bên dưới cho nhóm này):** mobile import trực tiếp `@riff/components/*` từ repo root (`components/ui/*` shadcn primitives + các component presentational dùng chung như `ModeToggle`, `DictationResultView`, `SentenceNavRow`, `PreferenceToggle`) thay vì copy vào `mobile/`, để parity trình bày/copy/icon luôn khớp extension theo đúng mobile parity rule, không drift theo thời gian. Ràng buộc giữ nguyên: chỉ được import `components/` presentational đã allowlist qua alias `@riff/components` (và `@/components`/`@/lib` trỏ về repo root trong `mobile/vite.config.ts`, `mobile/vitest.config.ts`, `mobile/tsconfig.json` để code extension resolve đúng); cấm `@riff/app`, `@riff/features`, `@riff/entrypoints` và import tương đối ra ngoài `mobile/` (`mobile/tests/boundaries.test.ts` enforce). Điều kiện bắt buộc: `resolve.dedupe` về một bản duy nhất của `react`, `react-dom`, `scheduler`, `@base-ui/react`, `class-variance-authority`, `cn`, `lucide-react`, `zod` trong cả vite và vitest config — thiếu dedupe từng gây duplicate React (hooks dispatcher lệch, màn hình trắng, đã kiểm chứng trên simulator).
+
+**Port (copy) có kiểm soát:** các component presentational và game UI chưa import trực tiếp được. Lý do: `mobile/` là package độc lập; import chéo sẽ kéo theo `@/components/ui`, alias, React và dependency của extension, gây duplicate React/context và build coupling.
 
 Danh sách port:
 
@@ -538,7 +542,7 @@ Danh sách port:
 | `features/ai/btw.ts`, `constants.ts`, `copy.ts`, `settings-view.ts`, `hooks/useBtwChat.ts` | `features/ai/` | bỏ messaging, gọi AI trực tiếp |
 | `features/lookup/components/LookupCard.tsx`, `PanelLookupInput.tsx`, `LookupStack.tsx` | `features/lookup/` | bỏ page overlay |
 | `features/lookup/hooks/useTextLookup.ts`, `useLookupPreference.ts`, `tts-playback.ts`, `ai-gloss.ts`, `copy.ts` | `features/lookup/` | inject native fetch + storage |
-| `features/page-subtitle/components/PageSubtitleSettings.tsx`, `PageSubtitlePreview.tsx` | `features/subtitle/` | đổi copy “overlay” |
+| `features/page-subtitle/components/PageSubtitleSettings.tsx`, `PageSubtitlePreview.tsx` | — (không port) | Mobile không có subtitle overlay lẫn tab Phụ đề (owner-directed 2026-12-13), không có gì để style/preview |
 | `features/dictation-game/components/*` + `art.ts` + `copy.ts` + `rules.ts` + `journey.ts` + `library.ts` + `stage.ts` + `story.ts` + `share*.ts` + CSS + `hooks/*` | `features/game/` | thay `getRiffStorage` bằng `@/platform/storage` |
 | `features/translation/ai-translation*.ts`, `hooks/useRiffTranslation.ts`, `hooks/useTranslationPreference.ts`, `hooks/useSegmentTranslations.ts`, `translation-view.ts`, `youtube-translation.ts` | `features/translation/` | bỏ background messaging; gọi caption/AI trực tiếp |
 | `features/ai/copy.ts`, `features/translation/ai-translation.ts` | `features/translation/` | prompt + copy dùng chung |
@@ -570,9 +574,9 @@ Mỗi file port có header:
 
 - Không còn `chrome.`, `wxt`, `@/entrypoints`, `@/app/`, `@/features/` (extension).
 - Mỗi file ported có header.
-- Không import file ngoài `src/`/`@riff/lib`.
+- Không import file ngoài `src/`/`@riff/lib`/`@riff/components` (allowlist ở deviation §7.4); `boundaries.test.ts` enforce cả ba.
 
-**Viết mới hoàn toàn:** Home, Player shell, navigation, player adapter, subtitle overlay, recorder UI, sheets, settings shell, game tab shell, share integration, permission flow.
+**Viết mới hoàn toàn:** Home, Player shell, navigation, player adapter, recorder UI, sheets, settings shell, game tab shell, share integration, permission flow. (Subtitle overlay không còn tồn tại trên mobile — xem §6.3.)
 
 ### 7.5. State
 
@@ -704,8 +708,7 @@ export type PlayerAdapter = {
   - IFrame API không cho biết ad như DOM. Dùng heuristic: duration thay đổi, time nhảy, state buffering kéo dài.
   - Không chặn ad. Khi nghi ad: pause loop, banner “Đang quảng cáo”, cho người học bấm **Tiếp tục câu** sau ad.
 - Fullscreen:
-  - Nút fullscreen của IFrame chiếm toàn bộ; overlay custom không hiện.
-  - Chấp nhận: fullscreen dùng caption gốc YouTube (nếu bật) hoặc không phụ đề.
+  - Nút fullscreen của IFrame chiếm toàn bộ màn hình; mobile không vẽ overlay phụ đề (§6.3) nên không có lớp nào bị mất trong fullscreen.
   - Không tự tạo fullscreen riêng bằng CSS vì không thể overlay lên iframe native fullscreen.
 - Background: `@capacitor/app` `appStateChange` → pause + `loopStop('hidden')`.
 - Lỗi embed (`101/150`) → card “Video không cho nhúng”; cho mở YouTube ngoài.
@@ -825,11 +828,10 @@ export type SpeechEngine = {
 - Waveform: `AnalyserNode` (fftSize 256) → 24 bars, cập nhật 10Hz.
 - **Pause video trước khi ghi** (hard rule).
 - Không lưu take.
-- **P2 spike:** MediaRecorder + OS SpeechRecognizer cùng lúc trên iOS simulator/device (Android sau). Nếu xung đột mic:
-  - Ưu tiên Gemini Live cho live transcript (một mic stream), hoặc
-  - Ghi trước → phát lại → tự đánh giá (không Kiểm tra), hoặc
-  - Chỉ dùng OS STT khi không cần nghe lại (không đạt yêu cầu sản phẩm).
-  Quyết định sau spike, ghi vào spec.
+- **P2 spike (ticket #170, 2026-12-13, iPhone 18 Pro simulator iOS 27.2):** Recorder chạy thật: `getUserMedia` + `MediaRecorder` (`audio/mp4`, 6 giây ≈ 37–38 KB trên mock device), `AnalyserNode` có tín hiệu, phát lại bằng `<audio>` được. OS STT qua `@capgo/capacitor-speech-recognition` 9.0.1 chết ngay ở init (`KLSRERRORDOMAIN_300 Failed to initialize recognizer`) ở **cả ba** cấu hình (SpeechAnalyzer hiện đại / legacy on-device / server) **và cả khi chạy một mình không recorder** — tức lỗi của Speech framework trên simulator (input là `Mock audio device 1`, không có speech assets), không phải xung đột micro: blob ghi vẫn hoàn chỉnh y hệt trong mọi run có/không thử STT. Plugin `start()` **resolve `undefined`** khi recognizer lỗi ngay (không reject) — engine phải coi `error` event + không partial nào là session hỏng, không tin lời resolve. Probe on-device lệch nhau theo path (modern=false, legacy=true) trong khi cả hai đều init hỏng trên simulator.
+  - **Quyết định:** giữ thiết kế đồng thời của §8.5 (recorder + OS STT session chạy cùng lúc; Gemini dùng chung mic stream của take khi bật). Engine OS: probe `isOnDeviceRecognitionAvailable(en-US)`; chỉ dùng đường **on-device** (không bao giờ fallback server-based — giữ lời hứa “Trên máy”); init lỗi ở path hiện đại thì thử lại một lần bằng legacy `preferLegacyRecognizer` (vẫn on-device), hỏng nữa thì báo unavailable. STT hỏng/không có → card vẫn ghi/nghe lại được, hint “Không có Máy nghe”, Kiểm tra tắt (đúng §6.5), không chặn luồng.
+  - **Gemini Live trên iOS (sửa 2026-12-13, sau #173):** WKWebView bỏ qua option `sampleRate: 16000` của `AudioContext` (chạy ở tốc độ phần cứng 44.1/48 kHz) nên kiểm tra rate cứng như extension làm session chết ngay — bản mobile chấp nhận rate thật và worklet (`mobile/public/live-transcribe-worklet.js`, bản sao có lệch có chủ đích duy nhất so với extension) resample tuyến tính về 16 kHz; rate lấy từ `processorOptions.inputSampleRate` (fallback `sampleRate` trong scope worklet). Lỗi mở capture (không có AudioContext/worklet) có copy riêng (`GEMINI_ERROR_CAPTURE`) khác lỗi socket (`GEMINI_ERROR_FAILED`). Server frames có thể đến dạng `Blob` (binaryType mặc định) — engine đọc đủ string/ArrayBuffer/Blob như extension (`readServerText`); bỏ sót Blob khiến `setupComplete` vô hình và session chết kiểu setup-timeout (đã kiểm chứng trên simulator với key thật: session sống, panel TRỰC TIẾP; transcript chữ vẫn là manual QA máy thật do mic simulator câm).
+  - **Manual QA còn mở trên máy thật:** transcript OS STT + sống chung thật với tiếng nói người (simulator của môi trường này không khởi tạo được recognizer; input simulator là mock device). Nếu máy thật cho thấy hai bên giành micro (một bên câm), phương án dự phòng là Gemini Live một stream, hoặc ghi-trước-đánh-giá-sau như nhánh spike đã liệt kê.
 
 ### 8.6. Translation
 
@@ -1082,11 +1084,12 @@ Exit:
 - Từ chối mic vẫn dùng được phần nghe mẫu.
 - Game commit đúng một lần/video+câu/phiên.
 
+**Kết quả P2 (2026-12-13, iPhone 17/18 Pro simulator iOS 27.2):** đủ 6 ticket (#170 spike recorder/STT, #171 recorder engine, #172 Luyện + Máy nghe OS + Kiểm tra, #173 Gemini Live + tab Nói, #174 game HUD tối thiểu, #175 Manual A/B) cộng một vòng review bố cục theo yêu cầu chủ sản phẩm (bỏ dòng hint tĩnh ở Xem/Nghe chép/Luyện, card Nghe chép một hàng header, nút **Tập trung** thay nút thu gọn — ẩn hàng tab mode + thanh điều hướng dưới, danh sách câu là vùng cuộn chính; bỏ overlay phụ đề trong video và tab Phụ đề ở Cài đặt ở §6.3/§6.7). Trên simulator đã chạy thật: ghi take + nghe lại giao diện, Nghe mẫu phát đúng câu/đoạn A–B một lượt, pause video trước khi ghi (code path dùng chung với Kiểm tra), Máy nghe Gemini connect/setup/stream với key thật (#173; panel hiện trạng thái), game HUD commit đúng một lần trong Nghe chép và giữ nguyên qua Home round-trip (#174), Manual A/B end-to-end với TEMP seed transcript rỗng đã gỡ trước commit (#175: đặt A/B → Nghe thử → Luyện → ghi → Kiểm tra tắt `no-target` → Chỉnh A/B). Mobile gate Node 24 xanh: 191 tests + production build; diff P2 (`cb1663a..HEAD`) chỉ đụng `mobile/` + spec này, extension không bị đụng. **Tồn đọng manual QA máy thật (chưa đạt trên simulator, ghi trung thực):** transcript chữ từ giọng nói thật của cả hai engine (OS STT chết init trên simulator `KLSRERRORDOMAIN_300`, mic simulator câm nên Gemini chỉ tới trạng thái “Đang nghe…”), recorder/OS-STT cùng tranh micro trên máy thật, dedupe chéo Nghe chép ↔ Luyện end-to-end bằng giọng thật, đường từ chối mic trên máy thật, Manual A/B với video thật không có caption, và Android 10/13/15 (chưa làm theo kế hoạch, sau iOS).
+
 ### P3 — Đủ chức năng (2 tuần)
 
 - Game đầy đủ: Hành trình, Tàng Kinh Các, Thỉnh Kinh, share.
 - Dịch YouTube + AI + cache.
-- Subtitle style + preview.
 - Lookup + `/btw` + TTS.
 - 5 skin hoàn chỉnh.
 - Hidden commands.
@@ -1121,7 +1124,7 @@ Exit:
 | Caption InnerTube fail/403/PoT | Cao | success < 80% | P0 sớm; cache; manual A/B; cập nhật ANDROID client; chấp nhận best-effort |
 | IFrame API không chạy trong WebView/origin | Cao | player không load | P0 test iOS trước (`capacitor://localhost`, fallback scheme/local https); Android sau; `origin`/scheme; fallback iframe thuần |
 | Loop drift/ads | Trung bình | drift > 500ms | rAF + poll 10Hz; safety; resync; không hứa gapless |
-| Fullscreen mất overlay | Trung bình | user phàn nàn | copy rõ; dùng caption YouTube; không hứa overlay fullscreen |
+| Fullscreen không có phụ đề custom | Trung bình | user phàn nàn/chờ overlay như kỳ vọng cũ | Mobile đã bỏ overlay (§6.3); câu hiện tại luôn có sẵn ở transcript highlight; không hứa phụ đề trong fullscreen |
 | OS STT + recorder tranh mic | Trung bình | STT câm/lỗi | P2 spike; Gemini Live một stream; fallback tự đánh giá |
 | Gemini Live WebSocket trong WebView | Trung bình | connect fail | P2 test; OS mặc định; báo lỗi rõ |
 | iOS WKWebView audio/MediaRecorder | Trung bình | không ghi được | P2 test sớm trên iOS; MIME fallback; plugin native nếu cần |
@@ -1153,7 +1156,7 @@ Một bản mobile được coi là “xong v1” khi:
 - [ ] Game 3 quyển, HUD, Hành trình, Tàng Kinh Các, share hoạt động.
 - [ ] Dịch YouTube + AI đúng nguồn; không silent AI.
 - [ ] Lookup + `/btw` hoạt động; không lưu chat/lookup.
-- [ ] Settings 5 tab; 5 skin; theme đúng sau restart.
+- [ ] Settings 4 tab (không Phụ đề); 5 skin; theme đúng sau restart.
 - [ ] Không có `chrome.*` trong bundle; không import extension UI.
 - [ ] API key trong secure storage; không log.
 - [ ] iOS TestFlight trước; Android AAB sau.
@@ -1173,8 +1176,8 @@ Một bản mobile được coi là “xong v1” khi:
 | `translationSource` | Giữ; `on-device` → `auto` + hint |
 | `preferVietnameseCaptions` | Giữ |
 | `preferAiOverOnDevice` | Giữ, đổi label thành “Ưu tiên AI trong Tự động” |
-| `pageSubtitle` / `pageSubtitleInVideo` | Map thành “hiện overlay”; luôn overlay |
-| `pageSubtitleStyle` | Giữ |
+| `pageSubtitle` / `pageSubtitleInVideo` | Giữ trong schema; không dùng trên mobile (không overlay) |
+| `pageSubtitleStyle` | Giữ trong schema; không dùng trên mobile |
 | `lookupEnabled` | Giữ |
 | `lookupSelection` | Luôn bật trong app |
 | `lookupAutoOpen` | Giữ |

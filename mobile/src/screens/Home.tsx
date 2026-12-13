@@ -5,6 +5,11 @@
  */
 import { useCallback, useEffect, useState } from 'react';
 
+import { Trash2 } from 'lucide-react';
+
+import { Button } from '@riff/components/ui/button';
+import { Card } from '@riff/components/ui/card';
+import { Input } from '@riff/components/ui/input';
 import type { PracticeMode } from '@riff/lib/modes';
 import type { TranscriptFailureReason } from '@riff/lib/messages';
 import type { RiffStorage } from '@riff/lib/storage';
@@ -116,9 +121,9 @@ export function HomeScreen({ storage, onOpenPlayer }: HomeProps) {
           void submit();
         }}
       >
-        <input
+        <Input
           aria-label="Link YouTube"
-          className="min-w-0 flex-1 rounded-xl border-2 border-foreground bg-card px-3 py-2.5 text-base text-card-foreground"
+          className="min-h-11 min-w-0 flex-1 rounded-xl border-2 border-foreground bg-card px-3 text-base text-card-foreground"
           inputMode="url"
           onChange={(event) => {
             setDraft(event.target.value);
@@ -127,13 +132,13 @@ export function HomeScreen({ storage, onOpenPlayer }: HomeProps) {
           placeholder="Dán link YouTube…"
           value={draft}
         />
-        <button
-          className="btn-press shrink-0 rounded-xl bg-primary px-4 py-2.5 text-primary-foreground"
+        <Button
+          className="min-h-11 shrink-0 rounded-xl px-4"
           disabled={busy || draft.trim().length === 0}
           type="submit"
         >
           {busy ? 'Đang tải…' : 'Mở'}
-        </button>
+        </Button>
       </form>
       {error ? (
         <p className="-mt-2 text-sm font-bold text-destructive" role="alert">
@@ -212,7 +217,10 @@ function RecentCard({
   onConfirmDelete: () => void;
 }) {
   return (
-    <div className="comic-panel p-3">
+    <Card
+      className="comic-panel border-2 border-foreground bg-card px-3 ring-0"
+      size="sm"
+    >
       <div className="flex items-center gap-3">
         <button
           aria-label={`Mở ${item.title}`}
@@ -234,36 +242,40 @@ function RecentCard({
             </span>
           </span>
         </button>
-        <button
+        <Button
           aria-label={`Xoá ${item.title}`}
-          className="btn-press min-h-[44px] shrink-0 rounded-lg bg-destructive/10 px-3 text-sm text-destructive"
+          className="min-h-11 min-w-11 shrink-0 bg-destructive/10 px-0 text-destructive"
           onClick={onDeleteAsk}
+          size="icon"
           type="button"
+          variant="ghost"
         >
-          Xoá
-        </button>
+          <Trash2 aria-hidden="true" className="size-5" />
+        </Button>
       </div>
       {confirmDelete ? (
         <div className="mt-3 flex items-center gap-2 rounded-lg bg-destructive/10 px-3 py-2 text-sm">
           <span className="min-w-0 flex-1 font-bold">
             Xoá video này cùng phụ đề và tiến độ?
           </span>
-          <button
-            className="btn-press min-h-[44px] shrink-0 rounded-md bg-destructive px-3 text-destructive-foreground"
+          <Button
+            className="min-h-11 shrink-0 rounded-md px-3 text-sm"
             onClick={onConfirmDelete}
             type="button"
+            variant="destructive"
           >
             Xoá
-          </button>
-          <button
-            className="btn-press min-h-[44px] shrink-0 rounded-md bg-background px-3 text-foreground"
+          </Button>
+          <Button
+            className="min-h-11 shrink-0 rounded-md px-3 text-sm"
             onClick={onDeleteCancel}
             type="button"
+            variant="outline"
           >
             Huỷ
-          </button>
+          </Button>
         </div>
       ) : null}
-    </div>
+    </Card>
   );
 }

@@ -77,25 +77,15 @@ describe('extension theme parity (mobile styles.css mirrors app/sidepanel/style.
     expect(missing).toEqual([]);
   });
 
-  it('keeps DictationCard WORD_CLASS identical to the extension WordDiff', () => {
-    const wordClasses = (source: string): Record<string, string> => {
-      const start = source.indexOf('WORD_CLASS');
-      const block = source.slice(start, source.indexOf('};', start));
-      const out: Record<string, string> = {};
-      for (const kind of ['correct', 'near', 'missing', 'wrong']) {
-        const match = block.match(new RegExp(`${kind}:\\s*'([^']*)'`));
-        expect(match, kind).not.toBeNull();
-        out[kind] = match?.[1] ?? '';
-      }
-      return out;
-    };
-    const mobile = wordClasses(
-      readFileSync(join(SRC, 'screens/DictationCard.tsx'), 'utf8'),
-    );
-    const extension = wordClasses(
-      readFileSync(join(ROOT, 'components/WordDiff.tsx'), 'utf8'),
-    );
-    expect(mobile).toEqual(extension);
+  it('uses the shared extension DictationResultView, no local WORD_CLASS copy', () => {
+    for (const screen of ['DictationCard.tsx', 'DrillCard.tsx']) {
+      const source = readFileSync(join(SRC, 'screens', screen), 'utf8');
+      expect(source, screen).toContain(
+        "from '@riff/components/DictationResultView'",
+      );
+      expect(source, screen).not.toContain('WORD_CLASS');
+      expect(source, screen).not.toContain('DictationResultBlock');
+    }
   });
 
   it('screens use semantic tokens, not hand-rolled palettes', () => {
@@ -111,11 +101,7 @@ describe('extension theme parity (mobile styles.css mirrors app/sidepanel/style.
       expect(source, file).not.toMatch(palette);
       expect(source, file).not.toMatch(/\[#[0-9a-fA-F]{3,8}\]/);
       expect(source, file).not.toMatch(/\bbg-white\b/);
-      // The watch overlay sits on video (Player) — the one place raw
-      // white-on-black is intentional; everywhere else tokens rule.
-      if (!file.endsWith('Player.tsx')) {
-        expect(source, file).not.toMatch(/\btext-white\b/);
-      }
+      expect(source, file).not.toMatch(/\btext-white\b/);
     }
   });
 });

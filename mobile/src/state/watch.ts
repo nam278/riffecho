@@ -115,7 +115,7 @@ export function watchMainView(input: {
  * dimensions shrink/grow together on toggle.
  */
 export function videoWidthCss(collapsed: boolean): string {
-  return collapsed ? '144px' : 'min(100%, calc(24dvh * 16 / 9))';
+  return collapsed ? '192px' : 'min(100%, calc(24dvh * 16 / 9))';
 }
 
 /**
@@ -135,19 +135,4 @@ export function dictationPreferredSegmentId(input: {
     return input.watchSegmentId;
   }
   return input.resumeSegmentId;
-}
-
-/** EN overlay shows only the current sentence: ready, watching, no ad. */
-export function shouldShowOverlay(input: {
-  playerStatus: PlayerStatus;
-  watching: boolean;
-  adSuspected: boolean;
-  hasActiveSegment: boolean;
-}): boolean {
-  return (
-    input.playerStatus === 'ready' &&
-    input.watching &&
-    !input.adSuspected &&
-    input.hasActiveSegment
-  );
 }

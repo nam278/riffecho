@@ -17,11 +17,13 @@ import {
   moveDictation,
   retryDictationSegment,
   revealDictationSegment,
+  selectDictationSegment,
   setDictationDraft,
   setDictationRate,
   skipDictationSegment,
   type DictationEntry,
   type DictationRate,
+  type DictationResult,
   type DictationSession,
   type DictationSummary,
 } from '@riff/lib/dictation';
@@ -53,10 +55,24 @@ export type DictationSessionView = {
   skip: () => void;
   previous: () => void;
   next: () => void;
+  /** Jump to a sentence from the queue list; cursor only, no auto-play. */
+  select: (segmentId: string) => void;
   setRate: (rate: DictationRate) => void;
   restart: () => void;
   /** Persist the current session snapshot now (background flush). */
   flush: () => void;
+};
+
+/** One explicit Nghe chép check, reported to the game layer (#174). */
+export type DictationCheckedEvent = {
+  videoId: string;
+  segment: Segment;
+  result: DictationResult;
+};
+
+export type DictationSessionOptions = {
+  /** Fired once per successful check (never on reveal/retry/skip). */
+  onChecked?: (event: DictationCheckedEvent) => void;
 };
 
 export function useDictationSession(
@@ -65,14 +81,20 @@ export function useDictationSession(
   segments: readonly Segment[],
   preferredSegmentId: string | null,
   enabled: boolean,
+  options?: DictationSessionOptions,
 ): DictationSessionView {
   const [session, setSession] = useState<DictationSession | null>(null);
   const [loaded, setLoaded] = useState(false);
   const loadedForRef = useRef<string | null>(null);
   const sessionRef = useRef<DictationSession | null>(null);
-  sessionRef.current = session;
   const videoIdRef = useRef(videoId);
-  videoIdRef.current = videoId;
+  // Latest game listener via ref so check() stays stable across renders.
+  const onCheckedRef = useRef(options?.onChecked);
+  useEffect(() => {
+    sessionRef.current = session;
+    videoIdRef.current = videoId;
+    onCheckedRef.current = options?.onChecked;
+  });
 
   // Serialized write chain: a slow save can never overwrite a newer one.
   const writeChainRef = useRef<Promise<void>>(Promise.resolve());
@@ -225,28 +247,32 @@ export function useDictationSession(
   );
 
   const check = useCallback(() => {
-    if (segment === null) return;
     const target = segment;
-    withCurrent((current) => {
-      // Revealed answers stay locked until Thử lại (lib rule).
-      if (current.entries[target.id]?.status === 'revealed') return current;
-      const typed = dictationDraft(current, target.id);
-      // Raw diff (no hidden-command bypass in P1): typing RIFFECHO* counts
-      // as ordinary wrong words until the game layer lands.
-      const result = checkDictation(target.text, typed, {
-        ignoreEdgeExtras: current.ignoreEdgeExtras,
-      });
-      if (result === null) return current;
-      return {
-        ...current,
-        entries: {
-          ...current.entries,
-          [target.id]: { status: 'checked' as const, typed, result },
-        },
-        drafts: { ...current.drafts, [target.id]: typed },
-      };
+    const current = sessionRef.current;
+    if (target === null || current === null) return;
+    // Revealed answers stay locked until Thử lại (lib rule).
+    if (current.entries[target.id]?.status === 'revealed') return;
+    const typed = dictationDraft(current, target.id);
+    // Raw diff (no hidden-command bypass on mobile yet): typing RIFFECHO*
+    // counts as ordinary wrong words; commands land with their own phase.
+    const result = checkDictation(target.text, typed, {
+      ignoreEdgeExtras: current.ignoreEdgeExtras,
     });
-  }, [segment, withCurrent]);
+    if (result === null) return;
+    setSession({
+      ...current,
+      entries: {
+        ...current.entries,
+        [target.id]: { status: 'checked' as const, typed, result },
+      },
+      drafts: { ...current.drafts, [target.id]: typed },
+    });
+    onCheckedRef.current?.({
+      videoId: videoIdRef.current,
+      segment: target,
+      result,
+    });
+  }, [segment]);
 
   const reveal = useCallback(() => {
     if (segment === null) return;
@@ -278,6 +304,15 @@ export function useDictationSession(
   const next = useCallback(() => {
     withCurrent((current) => moveDictation(current, segments, 1));
   }, [segments, withCurrent]);
+
+  const select = useCallback(
+    (segmentId: string) => {
+      withCurrent((current) =>
+        selectDictationSegment(current, segmentId, segments),
+      );
+    },
+    [segments, withCurrent],
+  );
 
   const setRate = useCallback(
     (rate: DictationRate) => {
@@ -315,6 +350,7 @@ export function useDictationSession(
     skip,
     previous,
     next,
+    select,
     setRate,
     restart,
     flush: flushSave,

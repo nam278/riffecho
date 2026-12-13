@@ -21,6 +21,11 @@ const sources = SCAN_DIRS.flatMap((dir) =>
 }));
 
 describe('mobile package boundaries', () => {
+  // Extension presentation leaves mobile imports directly: shadcn/ui
+  // primitives and shared components under repo-root `components/`
+  // (`@riff/components/...`). Everything else from the extension must
+  // come through `@riff/lib/*` — never `features/`, `app/`,
+  // `entrypoints/`, which pull Chrome-only wiring.
   it('has source files to scan', () => {
     expect(sources.length).toBeGreaterThan(0);
   });
@@ -33,7 +38,7 @@ describe('mobile package boundaries', () => {
     expect(offenders).toEqual([]);
   });
 
-  it('imports only lib from the extension, never app/entrypoints/features', () => {
+  it('imports only lib + allowlisted shared components from the extension, never app/entrypoints/features', () => {
     const specifier =
       /(?:from\s*|import\s*\(\s*|require\s*\(\s*)['"]([^'"]+)['"]/g;
     const offenders: string[] = [];
@@ -43,7 +48,8 @@ describe('mobile package boundaries', () => {
         const target = match[1];
         if (
           target.startsWith('@riff/') &&
-          !target.startsWith('@riff/lib/')
+          !target.startsWith('@riff/lib/') &&
+          !target.startsWith('@riff/components/')
         ) {
           offenders.push(`${file.path}: ${target}`);
           continue;

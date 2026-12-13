@@ -8,8 +8,25 @@ export default defineConfig({
   },
   resolve: {
     alias: {
+      // Mirror vite.config.ts so tests resolve the shared extension
+      // components (`@/components/...` inside them) the same way.
+      '@/components': fileURLToPath(new URL('../components', import.meta.url)),
+      '@/lib': fileURLToPath(new URL('../lib', import.meta.url)),
       '@': fileURLToPath(new URL('./src', import.meta.url)),
+      '@riff/components': fileURLToPath(
+        new URL('../components', import.meta.url),
+      ),
       '@riff/lib': fileURLToPath(new URL('../lib', import.meta.url)),
     },
+    dedupe: [
+      'react',
+      'react-dom',
+      'scheduler',
+      '@base-ui/react',
+      'class-variance-authority',
+      'cn',
+      'lucide-react',
+      'zod',
+    ],
   },
 });

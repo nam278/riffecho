@@ -122,9 +122,11 @@ export async function createYouTubePlayerDriver(
   }, options.mountTimeoutMs ?? DEFAULT_MOUNT_TIMEOUT_MS);
   const playerVars: Record<string, unknown> = {
     // Native captions stay off (see unloadModule in onReady): in Nghe chép
-    // the caption track would leak the answer inside the frame, and Xem
-    // renders its own EN overlay. cc_load_policy alone is not enough — a
-    // WebView that previously enabled CC re-renders captions regardless.
+    // the caption track would leak the answer inside the frame, and mobile
+    // Xem has no in-video subtitle overlay (owner-directed: the highlighted
+    // transcript row below already shows the current sentence). cc_load_policy
+    // alone is not enough — a WebView that previously enabled CC re-renders
+    // captions regardless.
     cc_load_policy: 0,
     controls: 1,
     rel: 0,

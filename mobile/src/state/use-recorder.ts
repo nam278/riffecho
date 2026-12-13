@@ -1,0 +1,300 @@
+/**
+ * One-take recorder hook (mobile spec §6.5/§8.5): permission → pause video →
+ * record with live waveform → stop → hear your own take. The take blob and
+ * its object URL live in memory only and are revoked on retry/unmount.
+ * Error copy and mic classification come from the shared `lib/recorder`.
+ */
+import { useCallback, useEffect, useRef, useState } from 'react';
+
+import {
+  classifyMicError,
+  PAUSE_SETTLE_MS,
+  recorderErrorMessage,
+  type MicErrorKind,
+  type MicPermissionState,
+  type RecorderError,
+  type Take,
+} from '@riff/lib/recorder';
+
+import {
+  checkMicPermission,
+  requestMicPermission,
+} from '@/platform/mic-permission';
+import {
+  pushLevel,
+  startRecording,
+  type RecordingHandle,
+} from '@/platform/recorder';
+
+export type RecorderUiStage = 'idle' | 'requesting' | 'recording' | 'recorded' | 'error';
+
+export type UseRecorderOptions = {
+  /** Awaited (plus the shared settle) right before capture starts. */
+  pauseBeforeRecord?: () => Promise<void> | void;
+  /** Fired with the take stream when capture starts (live transcript). */
+  onRecordingStart?: (stream: MediaStream) => void;
+  /** Fired after capture stops and the take is saved. */
+  onRecordingStop?: () => void;
+};
+
+export type RecorderController = {
+  stage: RecorderUiStage;
+  permission: MicPermissionState;
+  errorKind: MicErrorKind | null;
+  errorMessage: string | null;
+  bars: number[];
+  elapsedMs: number;
+  take: Take | null;
+  isPlayingTake: boolean;
+  start: () => Promise<void>;
+  stop: () => Promise<void>;
+  /** Discard the take and return to idle (Thử lại). */
+  reset: () => void;
+  /** Play the saved take; press again to stop. */
+  toggleTakePlayback: () => void;
+};
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    window.setTimeout(resolve, ms);
+  });
+}
+
+export function toRecorderError(kind: MicErrorKind): RecorderError {
+  switch (kind) {
+    case 'not-found':
+      return 'mic-not-found';
+    case 'failed':
+      return 'mic-failed';
+    default:
+      return 'mic-denied';
+  }
+}
+
+export function useRecorder(options: UseRecorderOptions = {}): RecorderController {
+  const [stage, setStage] = useState<RecorderUiStage>('idle');
+  const [permission, setPermission] = useState<MicPermissionState>('unknown');
+  const [errorKind, setErrorKind] = useState<MicErrorKind | null>(null);
+  const [bars, setBars] = useState<number[]>([]);
+  const [elapsedMs, setElapsedMs] = useState(0);
+  const [take, setTake] = useState<Take | null>(null);
+  const [isPlayingTake, setIsPlayingTake] = useState(false);
+
+  const handleRef = useRef<RecordingHandle | null>(null);
+  // Bumped on every start/reset/unmount: an async start that finishes after
+  // a cancel must discard its handle instead of orphan-recording.
+  const generationRef = useRef(0);
+  const takeRef = useRef<Take | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const timerRef = useRef<number | null>(null);
+  const unsubscribeLevelRef = useRef<(() => void) | null>(null);
+  const takeIdRef = useRef(0);
+  const optionsRef = useRef(options);
+  useEffect(() => {
+    optionsRef.current = options;
+  });
+
+  const clearTimer = useCallback(() => {
+    if (timerRef.current !== null) {
+      window.clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+  }, []);
+
+  /** Tear down the live capture (timer, level feed, recorder, tracks). */
+  const stopLiveCapture = useCallback(
+    (handle?: RecordingHandle | null) => {
+      clearTimer();
+      unsubscribeLevelRef.current?.();
+      unsubscribeLevelRef.current = null;
+      const target = handle ?? handleRef.current;
+      if (handleRef.current === target) {
+        handleRef.current = null;
+      }
+      target?.cancel();
+    },
+    [clearTimer],
+  );
+
+  const stopPlayback = useCallback(() => {
+    const audio = audioRef.current;
+    if (audio !== null) {
+      audio.pause();
+      audioRef.current = null;
+    }
+    setIsPlayingTake(false);
+  }, []);
+
+  const discardTake = useCallback(() => {
+    stopPlayback();
+    const current = takeRef.current;
+    if (current !== null) {
+      URL.revokeObjectURL(current.url);
+      takeRef.current = null;
+      setTake(null);
+    }
+  }, [stopPlayback]);
+
+  const refreshPermission = useCallback(async () => {
+    const next = await checkMicPermission();
+    setPermission(next);
+  }, []);
+
+  useEffect(() => {
+    void refreshPermission();
+    return () => {
+      generationRef.current += 1;
+      stopLiveCapture();
+      const audio = audioRef.current;
+      audio?.pause();
+      audioRef.current = null;
+      const current = takeRef.current;
+      if (current !== null) {
+        URL.revokeObjectURL(current.url);
+        takeRef.current = null;
+      }
+    };
+  }, [refreshPermission, stopLiveCapture]);
+
+  const start = useCallback(async () => {
+    if (stage === 'requesting' || stage === 'recording') {
+      return;
+    }
+    const generation = (generationRef.current += 1);
+    const isCurrent = () => generationRef.current === generation;
+    discardTake();
+    setErrorKind(null);
+    setBars([]);
+    setElapsedMs(0);
+    setStage('requesting');
+    try {
+      let next = permission;
+      if (next !== 'granted') {
+        next = await requestMicPermission();
+        if (!isCurrent()) return;
+        setPermission(next);
+      }
+      if (next !== 'granted') {
+        setErrorKind(next === 'denied' ? 'denied' : 'failed');
+        setStage('error');
+        return;
+      }
+      await optionsRef.current.pauseBeforeRecord?.();
+      await sleep(PAUSE_SETTLE_MS);
+      if (!isCurrent()) return;
+      const handle = await startRecording();
+      if (!isCurrent()) {
+        // Cancelled while arming (reset/unmount): never orphan-record.
+        handle.cancel();
+        return;
+      }
+      handleRef.current = handle;
+      unsubscribeLevelRef.current = handle.onLevel((level) => {
+        setBars((prev) => pushLevel(prev, level));
+      });
+      const startedAt = Date.now();
+      timerRef.current = window.setInterval(() => {
+        setElapsedMs(Date.now() - startedAt);
+      }, 100);
+      setStage('recording');
+      optionsRef.current.onRecordingStart?.(handle.stream);
+    } catch (error) {
+      if (!isCurrent()) return;
+      stopLiveCapture();
+      setErrorKind(classifyMicError(error as { name?: string }));
+      setStage('error');
+    }
+  }, [discardTake, permission, stage, stopLiveCapture]);
+
+  const stop = useCallback(async () => {
+    const handle = handleRef.current;
+    if (handle === null || stage !== 'recording') {
+      return;
+    }
+    const generation = generationRef.current;
+    const isCurrent = () => generationRef.current === generation;
+    handleRef.current = null;
+    clearTimer();
+    unsubscribeLevelRef.current?.();
+    unsubscribeLevelRef.current = null;
+    let result;
+    try {
+      result = await handle.stop();
+    } catch {
+      if (!isCurrent()) return;
+      setErrorKind('failed');
+      setStage('error');
+      return;
+    }
+    if (!isCurrent()) return;
+    optionsRef.current.onRecordingStop?.();
+    if (result.blob.size === 0) {
+      setErrorKind('failed');
+      setStage('error');
+      return;
+    }
+    takeIdRef.current += 1;
+    const nextTake: Take = {
+      id: takeIdRef.current,
+      blob: result.blob,
+      url: URL.createObjectURL(result.blob),
+      durationMs: result.durationMs,
+    };
+    takeRef.current = nextTake;
+    setTake(nextTake);
+    setStage('recorded');
+  }, [clearTimer, stage]);
+
+  const reset = useCallback(() => {
+    generationRef.current += 1;
+    stopLiveCapture();
+    discardTake();
+    setBars([]);
+    setElapsedMs(0);
+    setErrorKind(null);
+    setStage('idle');
+  }, [discardTake, stopLiveCapture]);
+
+  const toggleTakePlayback = useCallback(() => {
+    const current = takeRef.current;
+    if (current === null) {
+      return;
+    }
+    if (isPlayingTake) {
+      stopPlayback();
+      return;
+    }
+    const audio = new Audio(current.url);
+    audioRef.current = audio;
+    audio.onended = () => {
+      if (audioRef.current === audio) {
+        audioRef.current = null;
+      }
+      setIsPlayingTake(false);
+    };
+    void audio.play().then(
+      () => setIsPlayingTake(true),
+      () => {
+        if (audioRef.current === audio) {
+          audioRef.current = null;
+        }
+        setIsPlayingTake(false);
+      },
+    );
+  }, [isPlayingTake, stopPlayback]);
+
+  return {
+    stage,
+    permission,
+    errorKind,
+    errorMessage: errorKind === null ? null : recorderErrorMessage(toRecorderError(errorKind)),
+    bars,
+    elapsedMs,
+    take,
+    isPlayingTake,
+    start,
+    stop,
+    reset,
+    toggleTakePlayback,
+  };
+}

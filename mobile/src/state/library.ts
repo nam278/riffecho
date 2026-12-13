@@ -151,6 +151,7 @@ export type PlayerOpen = {
   video: VideoRecord;
   resumeIndex: number;
   autoScroll: boolean;
+  dictationIgnoreEdgeExtras: boolean;
 };
 
 /**
@@ -180,6 +181,7 @@ export async function loadPlayerOpen(
     video,
     resumeIndex: Math.max(activeIndex, 0),
     autoScroll: index.settings.autoScroll,
+    dictationIgnoreEdgeExtras: index.settings.dictationIgnoreEdgeExtras,
   };
 }
 
