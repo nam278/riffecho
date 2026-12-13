@@ -126,9 +126,11 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
 
       {/* Floating iOS-native-style tab pill (owner-directed): icon over
           label, the active tab sits on its own rounded highlight. It stays
-          in flow (nothing scrolls under it) and keeps ≥44pt targets. */}
+          in flow (nothing scrolls under it) and keeps ≥44pt targets. No
+          env(safe-area-inset-bottom) here: body already pads it in
+          styles.css, adding it again lifted the pill ~34pt too high. */}
       {route.name === 'player' && playerFocus ? null : (
-        <div className="shrink-0 px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <div className="shrink-0 px-3 pt-2 pb-2">
           <nav
             aria-label="Điều hướng chính"
             className="comic-shadow-sm flex items-center gap-1 rounded-full border-2 border-foreground bg-card p-1.5"
