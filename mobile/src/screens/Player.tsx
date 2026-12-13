@@ -709,6 +709,10 @@ export function PlayerScreen({
       void liveRef.current.resetSession();
       setLuyenCheckResult(null);
       prevLuyenSegmentRef.current = null;
+      // Consume any pending row-play marker too: tapping Phát on the
+      // current row, leaving Luyện and re-entering the same segment
+      // must not suppress the first-entry pause (#210 review).
+      luyenRowPlayRef.current = null;
     }
     wasLuyenModeRef.current = luyenMode;
   }, [luyenMode, stopDictationPlayback]);

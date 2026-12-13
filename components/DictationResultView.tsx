@@ -48,7 +48,11 @@ export function DictationResultView({
       ) : null}
 
       <div className="rounded-lg border-2 border-foreground bg-muted/40 p-2">
-        <WordDiff result={result} />
+        {/* Only the diff words are lookup text (#210 review): the VI
+            counts/labels above and around must not trigger lookup. */}
+        <div data-lookup-text="">
+          <WordDiff result={result} />
+        </div>
 
         {result.extras.length > 0 ? (
           <p className="mt-1 text-[12px] leading-snug font-bold text-muted-foreground">

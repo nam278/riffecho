@@ -215,9 +215,11 @@ export type Settings = {
   /** Page-wide lookup, not just the transcript; needs all-sites content access. */
   lookupPage: boolean;
   /** #210: pause the video when a word lookup opens — mobile tap-word
-   * lookup and the extension panel's drag-select/double-click lookup
-   * (read-only page surfaces never pause). Row seek/play stays behind
-   * the per-row Phát button. */
+   * lookup, the extension panel's drag-select/double-click lookup, and
+   * the page-subtitle strip's own lookup (the one owner exception to
+   * the strip's read-only rule, hard rule 16); the page-wide overlay
+   * and popup never pause. Row seek/play stays behind the per-row
+   * Phát button. */
   pauseVideoOnLookup: boolean;
 };
 

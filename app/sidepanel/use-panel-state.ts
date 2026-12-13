@@ -262,8 +262,9 @@ export function usePanelState() {
   // #210: with "Dừng video khi tra từ" on, a lookup card that actually
   // opens (loading — preview chips do not count) pauses the video via
   // the routed STOP the playback hook already uses. Off leaves a playing
-  // video running behind the card; the popup and page overlays never
-  // pause (no panel session / read-only strip).
+  // video running behind the card; the popup and the page-wide overlay
+  // never pause (no panel session) — the page-subtitle strip pauses and
+  // resumes on its own per the same toggle (hard rule 16 exception).
   const lookupPauseSeenRef = useRef<Set<string>>(new Set());
   // Resume-on-close (#210, owner 2026-12-13): set only when lookup itself
   // stopped a playing video; cleared (and resumed) when the last card

@@ -165,12 +165,13 @@ export function DictationCard({
                 </p>
               </div>
             ) : (
-              <div data-lookup-text="">
-                <DictationResultView
-                  result={result}
-                  showCounts={checked !== null}
-                />
-              </div>
+              // No wrapper marker: DictationResultView marks only the
+              // WordDiff block itself, so the VI counts/labels around it
+              // never trigger tap lookup (#210 review).
+              <DictationResultView
+                result={result}
+                showCounts={checked !== null}
+              />
             )}
 
             {/* Replay shares the action row with Thử lại (owner

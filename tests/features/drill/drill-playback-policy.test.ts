@@ -69,21 +69,25 @@ describe('drill entry stop (first-entry continuous playback)', () => {
     drill: true,
     videoId: 'vid1',
     tabId: 7,
-    stoppedForVideoId: null,
+    stoppedForKey: null,
   };
 
-  it('stops once per video once the tab is resolved', () => {
+  it('stops once per tab+video once the tab is resolved', () => {
     expect(drillEntryStopAction(base)).toBe('stop');
     expect(
-      drillEntryStopAction({ ...base, stoppedForVideoId: 'vid1' }),
+      drillEntryStopAction({ ...base, stoppedForKey: '7:vid1' }),
     ).toBe('ignore');
     // A new video in the same Luyện activation stops again.
     expect(
       drillEntryStopAction({
         ...base,
         videoId: 'vid2',
-        stoppedForVideoId: 'vid1',
+        stoppedForKey: '7:vid1',
       }),
+    ).toBe('stop');
+    // The same video on a different tab stops again too.
+    expect(
+      drillEntryStopAction({ ...base, tabId: 8, stoppedForKey: '7:vid1' }),
     ).toBe('stop');
   });
 

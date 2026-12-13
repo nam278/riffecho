@@ -145,9 +145,10 @@ export function usePanelDrill(
   // with Luyện already selected — or an SPA video change while in
   // Luyện — never crosses the controller's mode-switch STOP, so the
   // video would play continuously behind the card. Stop it once per
-  // activation/video once the tab is resolved; leaving drill mode
-  // re-arms the guard. Nghe chép is excluded: its hook owns the
-  // STOP-then-one-pass handshake.
+  // activation/tab/video once the tab is resolved; leaving drill mode
+  // or `/watch` (videoId null) re-arms the guard, while a transient
+  // unresolved tab keeps its key and does not refire. Nghe chép is
+  // excluded: its hook owns the STOP-then-one-pass handshake.
   const drillEntryStoppedRef = useRef<string | null>(null);
   const stopRiffRef = useRef(session.stopRiff);
   stopRiffRef.current = session.stopRiff;
@@ -155,7 +156,7 @@ export function usePanelDrill(
   const drillVideoId = view.videoId;
   const drillTabId = view.tabId;
   useEffect(() => {
-    if (!drillActive) {
+    if (!drillActive || drillVideoId === null) {
       drillEntryStoppedRef.current = null;
       return;
     }
@@ -164,11 +165,11 @@ export function usePanelDrill(
         drill: drillActive,
         videoId: drillVideoId,
         tabId: drillTabId,
-        stoppedForVideoId: drillEntryStoppedRef.current,
+        stoppedForKey: drillEntryStoppedRef.current,
       }) === 'stop' &&
-      drillVideoId !== null
+      drillTabId !== null
     ) {
-      drillEntryStoppedRef.current = drillVideoId;
+      drillEntryStoppedRef.current = `${drillTabId}:${drillVideoId}`;
       void stopRiffRef.current();
     }
   }, [drillActive, drillTabId, drillVideoId]);

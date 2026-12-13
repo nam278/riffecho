@@ -62,22 +62,27 @@ export function sampleStartAction(phase: DrillPhase): 'select' | 'play' {
 
 /**
  * Entering Luyện must silence continuous playback exactly once per
- * activation and video. The mode switch already sends STOP, but opening
- * the panel with Luyện saved (or an SPA video change while in Luyện)
- * has no switch — without this the new video plays straight through
- * behind the drill card. `tabId` must be resolved first, or the STOP
- * would be dropped before it can be sent.
+ * activation, tab and video. The mode switch already sends STOP, but
+ * opening the panel with Luyện saved (or an SPA video change while in
+ * Luyện) has no switch — without this the new video plays straight
+ * through behind the drill card. `tabId` must be resolved first, or
+ * the STOP would be dropped before it can be sent. The caller keeps
+ * the stopped key as `${tabId}:${videoId}`: a transient unresolved
+ * tab keeps its key (no refire), while leaving `/watch` (videoId
+ * null) clears it so returning to the same video stops again.
  */
 export function drillEntryStopAction(input: {
   drill: boolean;
   videoId: string | null;
   tabId: number | null;
-  stoppedForVideoId: string | null;
+  stoppedForKey: string | null;
 }): 'stop' | 'ignore' {
   if (!input.drill || input.videoId === null || input.tabId === null) {
     return 'ignore';
   }
-  return input.stoppedForVideoId === input.videoId ? 'ignore' : 'stop';
+  return input.stoppedForKey === `${input.tabId}:${input.videoId}`
+    ? 'ignore'
+    : 'stop';
 }
 
 export type RiffTransition = 'select' | 'next';
