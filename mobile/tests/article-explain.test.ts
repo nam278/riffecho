@@ -66,6 +66,7 @@ afterEach(() => {
 
 describe('isSentenceLikeSelection (pure detector, §6.10)', () => {
   it.each([
+    ['Climate talks resume today.', true],
     ['Climate talks resume today in the capital.', true],
     ['Is the heavy rain falling outside tonight?', true],
     ['What a remarkable achievement for the whole team!', true],

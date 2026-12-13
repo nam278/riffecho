@@ -960,4 +960,169 @@ describe('ArticleScreen original-page-only surface (#220)', () => {
     expect(await waitForContainerText(container, 'đang lỗi')).toBe(true);
     expect(mocks.lookupSheetProps).toBeNull();
   });
+
+  it('switches from the offer to LookupSheet when "Tra từ cụm này" is tapped (#222)', async () => {
+    const container = await renderArticle(
+      ARTICLE_URL,
+      fakeStorage({ aiKey: 'test-key' }),
+    );
+    await firePageLoaded(ARTICLE_URL);
+    await settle();
+
+    const sentence = 'Climate talks resume today in the capital.';
+    await fireWordTap(sentence);
+    await settle();
+    expect(buttonByText(container, 'Giải thích câu này')).toBeDefined();
+    expect(mocks.lookupSheetProps).toBeNull();
+
+    // The WebView is already hidden behind the snapshot: switching
+    // sheets must not round-trip it visible in between.
+    mocks.setVisible.mockClear();
+    const lookupButton = buttonByText(container, 'Tra từ cụm này');
+    expect(lookupButton).toBeDefined();
+    await act(async () => {
+      lookupButton?.click();
+    });
+    await settle();
+
+    expect(mocks.lookupSheetProps?.initialText).toBe(sentence);
+    expect(buttonByText(container, 'Giải thích câu này')).toBeUndefined();
+    expect(buttonByText(container, 'Tra từ cụm này')).toBeUndefined();
+    expect(mocks.setVisible).not.toHaveBeenCalledWith(true);
+    expect(snapshotImg(container)?.getAttribute('src')).toBe(
+      SNAPSHOT_DATA_URL,
+    );
+    expect(mocks.nativeFetch).not.toHaveBeenCalled();
+  });
+
+  it('re-shows the WebView when navigation closes the explain offer (#222, S1)', async () => {
+    const container = await renderArticle(
+      ARTICLE_URL,
+      fakeStorage({ aiKey: 'test-key' }),
+    );
+    await firePageLoaded(ARTICLE_URL);
+    await settle();
+
+    const sentence = 'Climate talks resume today in the capital.';
+    await fireWordTap(sentence);
+    await settle();
+    expect(buttonByText(container, 'Giải thích câu này')).toBeDefined();
+    expect(mocks.setVisible).toHaveBeenCalledWith(false);
+
+    // urlChanged path: the sheet closes for the old document, so the
+    // native WebView must become visible again instead of staying
+    // INVISIBLE behind no sheet at all.
+    mocks.setVisible.mockClear();
+    await fireUrlChanged('https://example.com/other');
+    await settle();
+    expect(mocks.setVisible).toHaveBeenCalledWith(true);
+    expect(snapshotImg(container)).toBeNull();
+    expect(buttonByText(container, 'Giải thích câu này')).toBeUndefined();
+
+    // Re-open the offer on the new page, then the pageLoaded path.
+    await fireWordTap(sentence);
+    await settle();
+    expect(buttonByText(container, 'Giải thích câu này')).toBeDefined();
+
+    mocks.setVisible.mockClear();
+    await firePageLoaded('https://example.com/next');
+    await settle();
+    expect(mocks.setVisible).toHaveBeenCalledWith(true);
+    expect(snapshotImg(container)).toBeNull();
+    expect(buttonByText(container, 'Giải thích câu này')).toBeUndefined();
+  });
+
+  it('aborts the in-flight explanation when the sheet closes during loading and drops the late answer (#222)', async () => {
+    const container = await renderArticle(
+      ARTICLE_URL,
+      fakeStorage({ aiKey: 'test-key' }),
+    );
+    await firePageLoaded(ARTICLE_URL);
+    await settle();
+
+    let resolveFetch: ((response: Response) => void) | undefined;
+    let fetchSignal: AbortSignal | undefined;
+    mocks.nativeFetch.mockImplementation(
+      (_url: string, init?: RequestInit) => {
+        fetchSignal = init?.signal ?? undefined;
+        return new Promise<Response>((resolve) => {
+          resolveFetch = resolve;
+        });
+      },
+    );
+
+    const sentence = 'Climate talks resume today in the capital.';
+    await fireWordTap(sentence);
+    await settle();
+    const explainButton = buttonByText(container, 'Giải thích câu này');
+    expect(explainButton).toBeDefined();
+
+    await act(async () => {
+      explainButton?.click();
+    });
+    expect(await waitForContainerText(container, 'Đang giải thích')).toBe(
+      true,
+    );
+    expect(mocks.nativeFetch).toHaveBeenCalledTimes(1);
+    expect(fetchSignal).toBeDefined();
+
+    // Close mid-flight: unmount aborts the request and re-shows the
+    // live page; the late completion must never paint an answer.
+    const closeButton = container.querySelector<HTMLButtonElement>(
+      'button[aria-label="Đóng"]',
+    );
+    expect(closeButton).not.toBeNull();
+    await act(async () => {
+      closeButton?.click();
+    });
+    await settle();
+
+    expect(fetchSignal?.aborted).toBe(true);
+    expect(mocks.setVisible).toHaveBeenCalledWith(true);
+    expect(container.textContent).not.toContain('Đang giải thích');
+    expect(buttonByText(container, 'Giải thích câu này')).toBeUndefined();
+
+    const lateAnswer = 'Nghĩa: đàm phán khí hậu tiếp tục hôm nay ở thủ đô.';
+    await act(async () => {
+      resolveFetch?.(
+        new Response(
+          JSON.stringify({
+            choices: [{ message: { content: lateAnswer } }],
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        ),
+      );
+    });
+    await settle();
+
+    expect(container.textContent).not.toContain(lateAnswer);
+    expect(mocks.nativeFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('drops a sentence-like pick while the explain offer is open instead of opening LookupSheet too (#222, S3)', async () => {
+    const container = await renderArticle(
+      ARTICLE_URL,
+      fakeStorage({ aiKey: 'test-key' }),
+    );
+    await firePageLoaded(ARTICLE_URL);
+    await settle();
+
+    const sentence = 'Climate talks resume today in the capital.';
+    await fireWordTap(sentence);
+    await settle();
+    expect(buttonByText(container, 'Giải thích câu này')).toBeDefined();
+    expect(mocks.lookupSheetProps).toBeNull();
+
+    // A second sentence-like pick landing while the offer is open
+    // must not fall through to the lookup sheet (double sheets).
+    const otherSentence = 'The minister announced a new plan today.';
+    await fireWordTap(otherSentence);
+    await settle();
+
+    expect(mocks.lookupSheetProps).toBeNull();
+    expect(buttonByText(container, 'Giải thích câu này')).toBeDefined();
+    expect(container.textContent).toContain(sentence);
+    expect(container.textContent).not.toContain(otherSentence);
+    expect(mocks.nativeFetch).not.toHaveBeenCalled();
+  });
 });

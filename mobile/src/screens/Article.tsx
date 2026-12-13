@@ -27,9 +27,12 @@
  * nothing is written to storage. A settled selection that reads as
  * a sentence (#222, pure detector in `state/article-explain`) is
  * offered the one-shot BYOK "Giải thích câu này" sheet instead when
- * AI is configured (the no-network probe); every other selection —
- * and every selection while AI is unconfigured — keeps the #220
- * lookup path byte-identical. A Google results page gets
+ * AI is configured (the no-network probe); non-sentence selections
+ * and selections while AI is unconfigured keep the #220 lookup
+ * path byte-identical, while a sentence-like pick whose document
+ * moved on (or whose explain sheet is already open) is dropped
+ * instead of opening a sheet over the new page / the explain
+ * sheet. A Google results page gets
  * tap/selection lookup only (no probe, no Dịch buttons). Article
  * pages also get the cosmetic-only ad-hide sheet (#227):
  * `display:none` via conservative selectors in the same injection
@@ -345,9 +348,11 @@ export function ArticleScreen({
   // probe and no delay. Only a sentence-like selection pays the
   // no-network key-presence probe; configured AI offers the
   // explanation sheet and anything else — unconfigured, probe
-  // failure, a sheet already open — falls through to the exact
-  // #220 lookup open with the original picked text; only a pick
-  // whose document moved on during the probe is dropped outright.
+  // failure — falls through to the exact #220 lookup open with
+  // the original picked text. Two picks are dropped outright
+  // instead: one whose document moved on during the probe, and
+  // one arriving while the explain sheet is already open (S3 —
+  // falling through there would open LookupSheet over it).
   const handlePickedText = useCallback(
     async (word: string): Promise<void> => {
       const text = normalizeSentenceSelection(word);
@@ -368,6 +373,13 @@ export function ArticleScreen({
         // during the probe, drop it instead of opening any sheet
         // over the new page.
         if (epoch !== sheetEpochRef.current || !mountedRef.current) {
+          return;
+        }
+        // #222 S3: a sentence-like pick arriving while the explain
+        // sheet is already open is dropped — falling through to
+        // `openLookupForWord` below would open LookupSheet on top
+        // of the explain sheet (double sheets).
+        if (explainOpenRef.current) {
           return;
         }
         if (
@@ -531,6 +543,13 @@ export function ArticleScreen({
         // #222: an explanation offer/in-flight answer belongs to
         // the old document; closing here unmounts the sheet, whose
         // cleanup aborts the request and drops the late result.
+        // S1: closing the sheet must also re-show the native
+        // WebView it hid, or the new page stays INVISIBLE with no
+        // sheet over it. LookupSheet keeps owning the hidden view
+        // when it is the open sheet, so re-show only for explain.
+        if (explainOpenRef.current && !lookupOpenRef.current) {
+          void showArticleAfterSheet();
+        }
         setExplainOpen(false);
         setExplainSentence('');
         setSheetSnapshot(null);
@@ -554,7 +573,11 @@ export function ArticleScreen({
         sheetEpochRef.current += 1;
         // #221: same epoch-drop guard as pageLoaded above.
         translatingIndexesRef.current.clear();
-        // #222: same old-document close as pageLoaded above.
+        // #222: same old-document close as pageLoaded above,
+        // including the S1 re-show of the hidden WebView.
+        if (explainOpenRef.current && !lookupOpenRef.current) {
+          void showArticleAfterSheet();
+        }
         setExplainOpen(false);
         setExplainSentence('');
         setSheetSnapshot(null);
