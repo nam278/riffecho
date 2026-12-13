@@ -116,6 +116,14 @@ export function ArticleScreen({
   // Dịch/loa tickets (#221/#222) to hook onto. The probe result
   // never changes the surface (#220).
   const paragraphsRef = useRef<ArticleParagraph[]>([]);
+  // Generation guard for in-flight snapshot captures: bumped by
+  // pageLoaded, urlChanged, showFailed and unmount, so a capture
+  // that resolves after the page navigated/failed or the screen
+  // unmounted is dropped instead of painting a stale snapshot,
+  // opening the sheet over the new page, or hiding the singleton
+  // plugin's WebView out from under a newer screen.
+  const sheetEpochRef = useRef(0);
+  const mountedRef = useRef(false);
   const surfaceRef = useRef(surface);
   surfaceRef.current = surface;
   const canGoBackRef = useRef(canGoBack);
@@ -192,7 +200,12 @@ export function ArticleScreen({
   // never blocks or breaks hiding — the plain container shows
   // instead. Closing re-shows the live WebView, then drops the
   // snapshot.
-  const hideArticleForSheet = useCallback(async (): Promise<void> => {
+  // Returns false when the world moved during the capture (epoch
+  // bumped, surface left the WebView, or unmounted): the caller must
+  // then skip opening the sheet, and the snapshot is dropped without
+  // touching the singleton plugin's visibility.
+  const hideArticleForSheet = useCallback(async (): Promise<boolean> => {
+    const epoch = sheetEpochRef.current;
     let snapshot: string | null = null;
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
@@ -205,8 +218,16 @@ export function ArticleScreen({
     } finally {
       if (timer !== undefined) clearTimeout(timer);
     }
+    if (
+      epoch !== sheetEpochRef.current ||
+      !mountedRef.current ||
+      surfaceRef.current !== 'webview'
+    ) {
+      return false;
+    }
     setSheetSnapshot(snapshot);
     await setArticleBrowserVisible(false).catch(() => undefined);
+    return true;
   }, []);
 
   const showArticleAfterSheet = useCallback(async (): Promise<void> => {
@@ -219,7 +240,7 @@ export function ArticleScreen({
   const openLookupForWord = useCallback(
     async (word: string): Promise<void> => {
       setLookupWord(word);
-      await hideArticleForSheet();
+      if (!(await hideArticleForSheet())) return;
       setLookupOpen(true);
     },
     [hideArticleForSheet],
@@ -235,6 +256,7 @@ export function ArticleScreen({
   // Close the native view so its surface cannot cover the React
   // error state, and offer the system browser as the last resort.
   const showFailed = useCallback((): void => {
+    sheetEpochRef.current += 1;
     setLookupOpen(false);
     setSheetSnapshot(null);
     void closeArticleBrowser().catch(() => undefined);
@@ -257,6 +279,7 @@ export function ArticleScreen({
 
   // Native handoff: listeners + open on mount, close on unmount.
   useEffect(() => {
+    mountedRef.current = true;
     let cancelled = false;
     const handles: Array<{ remove: () => Promise<void> }> = [];
     const track = (promise: Promise<{ remove: () => Promise<void> }>) => {
@@ -283,6 +306,7 @@ export function ArticleScreen({
         // probe on this load must not leave the previous page's
         // paragraphs for #221 to consume, and any snapshot behind
         // an open sheet no longer matches the page.
+        sheetEpochRef.current += 1;
         paragraphsRef.current = [];
         setSheetSnapshot(null);
         setWebReady(true);
@@ -302,6 +326,7 @@ export function ArticleScreen({
     );
     track(
       addArticleBrowserListener('urlChanged', ({ url: changedUrl, title }) => {
+        sheetEpochRef.current += 1;
         setSheetSnapshot(null);
         if (changedUrl.length > 0) {
           currentUrlRef.current = changedUrl;
@@ -351,6 +376,8 @@ export function ArticleScreen({
 
     return () => {
       cancelled = true;
+      sheetEpochRef.current += 1;
+      mountedRef.current = false;
       setSheetSnapshot(null);
       for (const handle of handles) {
         void handle.remove().catch(() => undefined);

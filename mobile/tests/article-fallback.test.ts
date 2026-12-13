@@ -408,6 +408,69 @@ describe('ArticleScreen original-page-only surface (#220)', () => {
     expect(snapshotImg(container)).toBeNull();
   });
 
+  it('drops a pending capture when loadFailed lands during it: no snapshot, no sheet, no late hide', async () => {
+    let resolveCapture: (value: string | null) => void = () => undefined;
+    mocks.captureSnapshot.mockImplementation(
+      () =>
+        new Promise<string | null>((resolve) => {
+          resolveCapture = resolve;
+        }),
+    );
+    const container = await renderArticle();
+    await firePageLoaded(ARTICLE_URL);
+    await settle();
+
+    await fireWordTap('climate');
+    // Capture is in flight; nothing hidden or opened yet.
+    expect(mocks.captureSnapshot).toHaveBeenCalledTimes(1);
+    expect(mocks.setVisible).not.toHaveBeenCalledWith(false);
+
+    const onLoadFailed = mocks.handlers.get('loadFailed');
+    expect(onLoadFailed).toBeDefined();
+    await act(async () => {
+      onLoadFailed?.({ url: ARTICLE_URL, title: '' });
+    });
+
+    await act(async () => {
+      resolveCapture(SNAPSHOT_DATA_URL);
+    });
+    await settle();
+
+    expect(container.textContent).toContain(FAILED_TEXT);
+    expect(snapshotImg(container)).toBeNull();
+    expect(mocks.lookupSheetProps).toBeNull();
+    expect(mocks.setVisible).not.toHaveBeenCalledWith(false);
+  });
+
+  it('drops a pending capture when urlChanged lands during it: no snapshot, no sheet, no late hide', async () => {
+    let resolveCapture: (value: string | null) => void = () => undefined;
+    mocks.captureSnapshot.mockImplementation(
+      () =>
+        new Promise<string | null>((resolve) => {
+          resolveCapture = resolve;
+        }),
+    );
+    const container = await renderArticle();
+    await firePageLoaded(ARTICLE_URL);
+    await settle();
+
+    await fireWordTap('climate');
+    expect(mocks.captureSnapshot).toHaveBeenCalledTimes(1);
+    expect(mocks.setVisible).not.toHaveBeenCalledWith(false);
+
+    await fireUrlChanged('https://example.com/other');
+
+    await act(async () => {
+      resolveCapture(SNAPSHOT_DATA_URL);
+    });
+    await settle();
+
+    expect(container.textContent).not.toContain(FAILED_TEXT);
+    expect(snapshotImg(container)).toBeNull();
+    expect(mocks.lookupSheetProps).toBeNull();
+    expect(mocks.setVisible).not.toHaveBeenCalledWith(false);
+  });
+
   it('clears the snapshot on navigation (urlChanged) while the sheet is open', async () => {
     const container = await renderArticle();
     await firePageLoaded(ARTICLE_URL);

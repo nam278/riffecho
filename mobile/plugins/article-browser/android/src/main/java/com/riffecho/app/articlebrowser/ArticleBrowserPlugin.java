@@ -1,5 +1,6 @@
 package com.riffecho.app.articlebrowser;
 
+import android.app.Activity;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
@@ -267,7 +268,16 @@ public class ArticleBrowserPlugin extends Plugin {
      */
     @PluginMethod
     public void captureSnapshot(PluginCall call) {
-        getActivity().runOnUiThread(
+        Activity activity = getActivity();
+        if (activity == null) {
+            // Detached/no activity: still settle the call (empty
+            // snapshot) instead of dereferencing outside the try.
+            JSObject result = new JSObject();
+            result.put("dataUrl", "");
+            call.resolve(result);
+            return;
+        }
+        activity.runOnUiThread(
             () -> {
                 String dataUrl = "";
                 Bitmap bitmap = null;
