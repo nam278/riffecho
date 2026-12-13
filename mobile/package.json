@@ -18,6 +18,7 @@
     "@capacitor/app": "^9.0.2",
     "@capacitor/core": "9.2.0",
     "@capacitor/ios": "9.2.0",
+    "@capgo/capacitor-speech-recognition": "^9.0.1",
     "@fontsource-variable/nunito": "^5.3.1",
     "@fontsource/bangers": "^5.3.1",
     "lucide-react": "^1.91.0",

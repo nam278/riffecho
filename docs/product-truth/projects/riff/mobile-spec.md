@@ -825,11 +825,9 @@ export type SpeechEngine = {
 - Waveform: `AnalyserNode` (fftSize 256) → 24 bars, cập nhật 10Hz.
 - **Pause video trước khi ghi** (hard rule).
 - Không lưu take.
-- **P2 spike:** MediaRecorder + OS SpeechRecognizer cùng lúc trên iOS simulator/device (Android sau). Nếu xung đột mic:
-  - Ưu tiên Gemini Live cho live transcript (một mic stream), hoặc
-  - Ghi trước → phát lại → tự đánh giá (không Kiểm tra), hoặc
-  - Chỉ dùng OS STT khi không cần nghe lại (không đạt yêu cầu sản phẩm).
-  Quyết định sau spike, ghi vào spec.
+- **P2 spike (ticket #170, 2026-12-13, iPhone 18 Pro simulator iOS 27.2):** Recorder chạy thật: `getUserMedia` + `MediaRecorder` (`audio/mp4`, 6 giây ≈ 37–38 KB trên mock device), `AnalyserNode` có tín hiệu, phát lại bằng `<audio>` được. OS STT qua `@capgo/capacitor-speech-recognition` 9.0.1 chết ngay ở init (`KLSRERRORDOMAIN_300 Failed to initialize recognizer`) ở **cả ba** cấu hình (SpeechAnalyzer hiện đại / legacy on-device / server) **và cả khi chạy một mình không recorder** — tức lỗi của Speech framework trên simulator (input là `Mock audio device 1`, không có speech assets), không phải xung đột micro: blob ghi vẫn hoàn chỉnh y hệt trong mọi run có/không thử STT. Plugin `start()` **resolve `undefined`** khi recognizer lỗi ngay (không reject) — engine phải coi `error` event + không partial nào là session hỏng, không tin lời resolve. Probe on-device lệch nhau theo path (modern=false, legacy=true) trong khi cả hai đều init hỏng trên simulator.
+  - **Quyết định:** giữ thiết kế đồng thời của §8.5 (recorder + OS STT session chạy cùng lúc; Gemini dùng chung mic stream của take khi bật). Engine OS: probe `isOnDeviceRecognitionAvailable(en-US)`; chỉ dùng đường **on-device** (không bao giờ fallback server-based — giữ lời hứa “Trên máy”); init lỗi ở path hiện đại thì thử lại một lần bằng legacy `preferLegacyRecognizer` (vẫn on-device), hỏng nữa thì báo unavailable. STT hỏng/không có → card vẫn ghi/nghe lại được, hint “Không có Máy nghe”, Kiểm tra tắt (đúng §6.5), không chặn luồng.
+  - **Manual QA còn mở trên máy thật:** transcript OS STT + sống chung thật với tiếng nói người (simulator của môi trường này không khởi tạo được recognizer; input simulator là mock device). Nếu máy thật cho thấy hai bên giành micro (một bên câm), phương án dự phòng là Gemini Live một stream, hoặc ghi-trước-đánh-giá-sau như nhánh spike đã liệt kê.
 
 ### 8.6. Translation
 
