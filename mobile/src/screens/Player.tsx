@@ -24,6 +24,7 @@ import {
   Focus,
   Headphones,
   Languages,
+  Play,
   RefreshCw,
   Search,
   Sparkles,
@@ -144,7 +145,13 @@ export function PlayerScreen({
   // not yet loaded" — the Luyện strip hides instead of showing a false 0.
   const [progressLoaded, setProgressLoaded] = useState(false);
 
-  const player = usePlayerMount(storage, videoId, hostRef, retryNonce);
+  // Autoplay is decided by the mode the video was OPENED in: opened
+  // into Xem it starts playing on load; opened into a practice mode it
+  // stays cued (the drill entry stop then has nothing to silence).
+  const mountModeRef = useRef(mode);
+  const player = usePlayerMount(storage, videoId, hostRef, retryNonce, {
+    autoplay: mountModeRef.current === 'watch',
+  });
 
   useEffect(() => {
     if (player.status !== 'ready') return;
@@ -1169,6 +1176,27 @@ export function PlayerScreen({
         }}
       >
         <div ref={hostRef} className="h-full w-full" />
+        {/* Paused-in-Xem play affordance (owner 2026-12-13): entering
+            Xem can leave a black, control-less frame (autoplay refused
+            by the WebView, then YouTube's own chrome fades), so a big
+            centre play button appears whenever playback is stopped.
+            The tap is a real gesture, so play() starts here even when
+            autoplay was refused. Pointer events stay off outside the
+            button so YouTube's seek/volume controls keep working. */}
+        {watching && player.status === 'ready' && !playing ? (
+          <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center">
+            <button
+              aria-label="Phát video"
+              className="pointer-events-auto flex size-16 items-center justify-center rounded-full border-2 border-primary-foreground bg-primary/80 text-primary-foreground shadow-lg active:bg-primary"
+              onClick={() => {
+                void adapter?.play().catch(() => undefined);
+              }}
+              type="button"
+            >
+              <Play aria-hidden="true" className="ml-1 size-8 fill-current" />
+            </button>
+          </div>
+        ) : null}
       </div>
 
       {/* Mode tabs hide only in focus mode (the Focus button brings them

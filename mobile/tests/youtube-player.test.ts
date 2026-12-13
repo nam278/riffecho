@@ -72,6 +72,7 @@ describe('createYouTubePlayerDriver', () => {
     expect(captured()?.options.height).toBe('100%');
     expect(captured()?.options.videoId).toBe('abc123');
     expect(captured()?.options.playerVars.playsinline).toBe(1);
+    expect(captured()?.options.playerVars.autoplay).toBe(0);
     expect(captured()?.options.playerVars.cc_load_policy).toBe(0);
     expect(captured()?.options.playerVars.origin).toBe(window.location.origin);
     expect(driver.getCurrentTime()).toBe(1.5);
@@ -93,6 +94,16 @@ describe('createYouTubePlayerDriver', () => {
       origin: null,
     });
     expect(captured()?.options.playerVars).not.toHaveProperty('origin');
+  });
+
+  it('passes autoplay: 1 only when requested (opened into Xem)', async () => {
+    const { api, captured } = fakeApi();
+
+    await createYouTubePlayerDriver(document.createElement('div'), 'abc123', {
+      api,
+      autoplay: true,
+    });
+    expect(captured()?.options.playerVars.autoplay).toBe(1);
   });
 
   it('unloads captions again on every state change (lazy module load)', async () => {

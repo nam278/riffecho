@@ -49,6 +49,7 @@ export function usePlayerMount(
   videoId: string,
   hostRef: RefObject<HTMLDivElement | null>,
   retryNonce = 0,
+  mountOptions: { autoplay?: boolean } = {},
 ): PlayerState {
   const [state, setState] = useState<PlayerState>({ status: 'loading' });
   const adapterRef = useRef<PlayerAdapter | null>(null);
@@ -76,7 +77,9 @@ export function usePlayerMount(
         return;
       }
       try {
-        const adapter = await mountYouTubePlayer(host, videoId);
+        const adapter = await mountYouTubePlayer(host, videoId, {
+          autoplay: mountOptions.autoplay ?? false,
+        });
         if (cancelled) {
           adapter.destroy();
           return;
@@ -124,7 +127,7 @@ export function usePlayerMount(
       adapterRef.current?.destroy();
       adapterRef.current = null;
     };
-  }, [hostRef, retryNonce, storage, videoId]);
+  }, [hostRef, mountOptions.autoplay, retryNonce, storage, videoId]);
 
   return state;
 }

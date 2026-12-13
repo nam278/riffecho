@@ -3,12 +3,17 @@
  * yields the active sentence, play/pause and the ad heuristic; taps seek;
  * the active segment is saved for resume. Inert unless `enabled` (watch
  * mode) so dictation/practice modes do not poll or overwrite progress.
+ * Entering Xem autoplays once per mounted adapter (owner 2026-12-13):
+ * the first time the hook is enabled with a ready adapter it plays;
+ * later mode round-trips and re-renders never replay, and a rejected
+ * play (autoplay policy) leaves the native controls for the learner.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import type { Segment } from '@riff/lib/messages';
 import type { RiffStorage } from '@riff/lib/storage';
 
+import type { PlayerAdapter } from '@/platform/player';
 import { saveActiveSegment } from '@/state/library';
 import type { PlayerState } from '@/state/use-player';
 import {
@@ -42,6 +47,7 @@ export function useWatchPlayer(
   const [playing, setPlaying] = useState(false);
   const [adSuspected, setAdSuspected] = useState(false);
   const previousSample = useRef<ClockSample | null>(null);
+  const autoStartedAdapterRef = useRef<PlayerAdapter | null>(null);
   const savedIndexRef = useRef(-1);
   const repollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pollRef = useRef<() => void>(() => undefined);
@@ -93,6 +99,37 @@ export function useWatchPlayer(
   }, [adapter]);
   // Latest poll for the one-shot re-poll timer (stable identity per adapter).
   pollRef.current = poll;
+
+  // Autoplay once per adapter on entering Xem (see header). A play
+  // issued the moment the adapter becomes ready can land before the
+  // YouTube player has cued (verified on the iOS simulator: silently
+  // ignored), so playback is retried on the buffering/cued states —
+  // still inside the opening tap's activation window — and stops for
+  // good once the PLAYING state is seen, so mode round-trips never
+  // restart a video the learner paused. Attempts are capped; a play
+  // the WebView policy rejects leaves the native controls in charge.
+  useEffect(() => {
+    if (!enabled || adapter === null) return;
+    if (autoStartedAdapterRef.current === adapter) return;
+    let attempts = 0;
+    const attempt = (): void => {
+      if (attempts >= 5) return;
+      attempts += 1;
+      void adapter.play().catch(() => undefined);
+    };
+    attempt();
+    const unsubscribe = adapter.onStateChange((state) => {
+      if (state === PLAYING) {
+        autoStartedAdapterRef.current = adapter;
+        unsubscribe();
+        return;
+      }
+      if (state === 3 || state === 5) {
+        attempt();
+      }
+    });
+    return unsubscribe;
+  }, [adapter, enabled]);
 
   useEffect(() => {
     if (!enabled || adapter === null) return;
