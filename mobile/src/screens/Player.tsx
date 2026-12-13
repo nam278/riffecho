@@ -6,7 +6,7 @@
  * check/reveal); Luyện shows the one-sentence DrillCard (sample → record
  * → Máy nghe → Kiểm tra) — all over one-pass loop playback.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import {
   ArrowLeft,
@@ -44,12 +44,19 @@ import type { PlayerAdapter } from '@/platform/player';
 import { DictationCard } from '@/screens/DictationCard';
 import { DictationSummary } from '@/screens/DictationSummary';
 import { DrillCard } from '@/screens/DrillCard';
+import { GameHud } from '@/screens/GameHud';
 import { SentenceList } from '@/screens/SentenceList';
 import {
   buildDrillCheckResult,
   drillCheckGate,
 } from '@/state/drill-check';
-import { useDictationSession } from '@/state/use-dictation';
+import { dictationGameHudView } from '@/state/game-hud-view';
+import { appendSegmentAttempt } from '@/state/progress-attempts';
+import {
+  useDictationSession,
+  type DictationCheckedEvent,
+} from '@/state/use-dictation';
+import type { DictationGameView } from '@/state/use-dictation-game';
 import { useDictationPlayer } from '@/state/use-dictation-player';
 import { useLiveTranscript } from '@/state/use-live-transcript';
 import { useLuyenSession } from '@/state/use-luyen';
@@ -68,6 +75,8 @@ type PlayerProps = {
   storage: RiffStorage;
   videoId: string;
   mode: PracticeMode;
+  /** App-session game controller from AppShell (#174): shared counted set. */
+  game: DictationGameView;
   onBack: () => void;
   onModeChange: (mode: PracticeMode) => void;
 };
@@ -76,6 +85,7 @@ export function PlayerScreen({
   storage,
   videoId,
   mode,
+  game,
   onBack,
   onModeChange,
 }: PlayerProps) {
@@ -121,6 +131,7 @@ export function PlayerScreen({
       cancelled = true;
     };
   }, [player.status, storage, videoId]);
+
   const watching = mode === 'watch';
   const { segments, playing, activeIndex, adSuspected, seekToSegment } =
     useWatchPlayer(storage, videoId, player, watching);
@@ -129,6 +140,15 @@ export function PlayerScreen({
   const dictationMode = mode === 'dictation';
   const luyenMode = mode === 'practice';
   const segmentPlayer = useDictationPlayer(adapter, dictationMode || luyenMode);
+
+  // Tây Du Ký game (#174): the AppShell controller owns one counted set
+  // shared by Nghe chép Kiểm tra and Luyện Kiểm tra for the app session.
+  const handleGameChecked = useCallback(
+    (event: DictationCheckedEvent) => {
+      game.onChecked(event.videoId, event.segment.id, event.result);
+    },
+    [game.onChecked],
+  );
   // Switching Xem → Nghe chép starts at the sentence being watched (§6.3);
   // the stored resume segment is only the fallback (see watch.ts helper).
   const lastWatchSegmentIdRef = useRef<string | null>(null);
@@ -151,6 +171,7 @@ export function PlayerScreen({
     segments,
     preferredSegmentId,
     dictationMode,
+    { onChecked: handleGameChecked },
   );
   const [playedSegmentId, setPlayedSegmentId] = useState<string | null>(null);
 
@@ -265,6 +286,25 @@ export function PlayerScreen({
     wasLuyenModeRef.current = luyenMode;
   }, [luyenMode, stopDictationPlayback]);
 
+  // Every finished take is one practiced attempt (extension parity for
+  // the "Đã luyện" strip + list chips): append when a take appears.
+  const prevTakeRef = useRef<unknown>(null);
+  const recorderTake = recorder.take;
+  useEffect(() => {
+    if (recorderTake !== null && prevTakeRef.current === null) {
+      const segment = luyen.segment;
+      if (segment !== null) {
+        void appendSegmentAttempt(storage, videoId, segment.id)
+          .then((progress) => {
+            setStoredProgress(progress);
+            setProgressLoaded(true);
+          })
+          .catch(() => undefined);
+      }
+    }
+    prevTakeRef.current = recorderTake;
+  }, [luyen.segment, recorderTake, storage, videoId]);
+
   const handleLuyenPlaySample = () => {
     const segment = luyen.segment;
     if (segment === null) return;
@@ -296,16 +336,20 @@ export function PlayerScreen({
   const handleLuyenCheck = () => {
     const segment = luyen.segment;
     if (segment === null || !luyenGate.canCheck) return;
-    setLuyenCheckResult(
-      buildDrillCheckResult({
-        target: segment.text,
-        transcript: liveRef.current.text,
-        ignoreEdgeExtras:
-          player.status === 'ready'
-            ? player.dictationIgnoreEdgeExtras
-            : true,
-      }),
-    );
+    const result = buildDrillCheckResult({
+      target: segment.text,
+      transcript: liveRef.current.text,
+      ignoreEdgeExtras:
+        player.status === 'ready'
+          ? player.dictationIgnoreEdgeExtras
+          : true,
+    });
+    setLuyenCheckResult(result);
+    // Only Kiểm tra commits to the game (#174): retry/skip/next never
+    // reach onChecked, and the shared counted set dedupes per sentence.
+    if (result !== null) {
+      game.onChecked(videoId, segment.id, result);
+    }
   };
 
   const handleDictationPlay = () => {
@@ -488,6 +532,16 @@ export function PlayerScreen({
         </div>
       ) : null}
 
+      {/* HUD only above the practice cards, like the extension footer:
+          Xem never shows it. */}
+      {(dictationMode || luyenMode) && game.enabled && game.profile !== null ? (
+        <div className="shrink-0 px-3 pb-2">
+          <GameHud
+            view={dictationGameHudView(game.profile, game.reward)}
+          />
+        </div>
+      ) : null}
+
       {adSuspected ? (
         <p className="shrink-0 bg-secondary px-4 py-2 text-sm font-bold text-secondary-foreground" role="status">
           Có thể đang quảng cáo — phụ đề tạm ẩn, phát hết quảng cáo sẽ hiện lại.
@@ -539,7 +593,7 @@ export function PlayerScreen({
           </p>
         ) : luyen.loaded && luyen.segment !== null ? (
           <div className="flex min-h-0 flex-1 flex-col">
-            <div className="max-h-[60%] min-h-0 shrink overflow-y-auto px-4 pt-3">
+            <div className="max-h-[75%] min-h-0 shrink overflow-y-auto px-4 pt-3">
             <DrillCard
               bars={recorder.bars}
               checkGate={luyenGate}
@@ -598,7 +652,7 @@ export function PlayerScreen({
           </p>
         ) : dictation.loaded && dictation.segment !== null && dictation.session !== null ? (
           <div className="flex min-h-0 flex-1 flex-col">
-            <div className="flex max-h-[60%] min-h-0 shrink flex-col gap-4 overflow-y-auto px-4 pt-3">
+            <div className="flex max-h-[75%] min-h-0 shrink flex-col gap-4 overflow-y-auto px-4 pt-3">
             <DictationCard
               currentIndex={dictation.currentIndex}
               disabled={player.status !== 'ready'}

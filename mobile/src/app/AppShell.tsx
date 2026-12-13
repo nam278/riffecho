@@ -8,6 +8,7 @@ import { useEffect, useState } from 'react';
 import type { RiffStorage } from '@riff/lib/storage';
 
 import { savePracticeMode } from '@/state/library';
+import { useDictationGame } from '@/state/use-dictation-game';
 import { HomeScreen } from '@/screens/Home';
 import { JourneyScreen } from '@/screens/Journey';
 import { PlayerScreen } from '@/screens/Player';
@@ -44,6 +45,12 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
     };
   }, [route.name, storage]);
 
+  // Tây Du Ký game (#174): app-session scoped like the extension's panel
+  // session (spec §7.5) — the counted set lives here so leaving and
+  // re-entering a video in the same app run cannot re-count a sentence.
+  // Loaded only while the stored flag is on; off keeps the profile.
+  const game = useDictationGame(storage, dictationGame ?? false);
+
   const tabs = visibleTabs(dictationGame ?? false);
   const activeTab = tabForRoute(route);
   // If the game is off (e.g. toggled in a future Settings), never strand the
@@ -63,6 +70,7 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
     >
       {route.name === 'player' ? (
         <PlayerScreen
+          game={game}
           mode={route.mode}
           onBack={() => setRoute({ name: 'home' })}
           onModeChange={(mode) => {

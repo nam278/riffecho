@@ -173,7 +173,7 @@ export function DictationCard({
 
         <Textarea
           aria-label={`Chép câu ${currentIndex + 1}`}
-          className="min-h-24 w-full resize-none rounded-xl border-2 border-foreground bg-card px-3 py-2.5 text-base font-bold text-card-foreground"
+          className="min-h-20 w-full resize-none rounded-xl border-2 border-foreground bg-card px-3 py-2.5 text-base font-bold text-card-foreground"
           disabled={disabled}
           onChange={(event) => onDraftChange(event.target.value)}
           placeholder="Gõ lại cả câu bạn nghe được…"

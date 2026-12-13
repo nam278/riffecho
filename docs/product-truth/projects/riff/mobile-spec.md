@@ -311,7 +311,7 @@ type Route =
 - **Câu trước / Câu sau / Bỏ qua** như extension.
 - Nếu STT unavailable/denied: vẫn ghi/nghe lại; hiện hint “Không có Máy nghe — tự nghe và so sánh”; **Kiểm tra** disabled; không commit game.
 - Nếu Gemini lỗi: hiện lỗi + nút thử lại; không tự chuyển engine (không silent fallback).
-- Game HUD hiện reward ngay trên card nếu game bật.
+- Game HUD hiện reward ngay trên card nếu game bật. Bản P2 (#174) chỉ gồm HUD tối thiểu (cấp/XP/chuỗi/kiếp + một dòng reward của lượt kiểm tra vừa rồi) khi game bật; commit đúng một lần/video+câu/phiên dùng chung Nghe chép (nút Kiểm tra) và Luyện (nút Kiểm tra) qua counted-set của phiên như extension. Lệnh ẩn `RIFFECHO*`, Thỉnh Kinh, Tàng Kinh Các, Hành trình và share thuộc các phase sau. Mỗi take ghi xong của Luyện cộng một attempt vào Progress dùng chung (nền cho thanh "Đã luyện" và chip trạng thái ở danh sách câu).
 - Không lưu audio; chỉ giữ trong memory của take hiện tại.
 - Dưới card là danh sách câu như extension (hiện chữ, vòng số, chip Đạt/Luyện lại + attempts theo Progress đã lưu, thẻ Hiện tại); chạm hàng chuyển câu (không tự phát, vẫn theo §8.2). Card ghim trên, danh sách cuộn dưới.
 - Thanh tiến độ "Đã luyện n/total" (icon Captions) như extension; Nghe chép giữ "Đã chép" (Headphones).

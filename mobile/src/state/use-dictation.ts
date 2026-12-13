@@ -23,6 +23,7 @@ import {
   skipDictationSegment,
   type DictationEntry,
   type DictationRate,
+  type DictationResult,
   type DictationSession,
   type DictationSummary,
 } from '@riff/lib/dictation';
@@ -62,12 +63,25 @@ export type DictationSessionView = {
   flush: () => void;
 };
 
+/** One explicit Nghe chép check, reported to the game layer (#174). */
+export type DictationCheckedEvent = {
+  videoId: string;
+  segment: Segment;
+  result: DictationResult;
+};
+
+export type DictationSessionOptions = {
+  /** Fired once per successful check (never on reveal/retry/skip). */
+  onChecked?: (event: DictationCheckedEvent) => void;
+};
+
 export function useDictationSession(
   storage: RiffStorage,
   videoId: string,
   segments: readonly Segment[],
   preferredSegmentId: string | null,
   enabled: boolean,
+  options?: DictationSessionOptions,
 ): DictationSessionView {
   const [session, setSession] = useState<DictationSession | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -76,6 +90,9 @@ export function useDictationSession(
   sessionRef.current = session;
   const videoIdRef = useRef(videoId);
   videoIdRef.current = videoId;
+  // Latest game listener via ref so check() stays stable across renders.
+  const onCheckedRef = useRef(options?.onChecked);
+  onCheckedRef.current = options?.onChecked;
 
   // Serialized write chain: a slow save can never overwrite a newer one.
   const writeChainRef = useRef<Promise<void>>(Promise.resolve());
@@ -228,28 +245,32 @@ export function useDictationSession(
   );
 
   const check = useCallback(() => {
-    if (segment === null) return;
     const target = segment;
-    withCurrent((current) => {
-      // Revealed answers stay locked until Thử lại (lib rule).
-      if (current.entries[target.id]?.status === 'revealed') return current;
-      const typed = dictationDraft(current, target.id);
-      // Raw diff (no hidden-command bypass in P1): typing RIFFECHO* counts
-      // as ordinary wrong words until the game layer lands.
-      const result = checkDictation(target.text, typed, {
-        ignoreEdgeExtras: current.ignoreEdgeExtras,
-      });
-      if (result === null) return current;
-      return {
-        ...current,
-        entries: {
-          ...current.entries,
-          [target.id]: { status: 'checked' as const, typed, result },
-        },
-        drafts: { ...current.drafts, [target.id]: typed },
-      };
+    const current = sessionRef.current;
+    if (target === null || current === null) return;
+    // Revealed answers stay locked until Thử lại (lib rule).
+    if (current.entries[target.id]?.status === 'revealed') return;
+    const typed = dictationDraft(current, target.id);
+    // Raw diff (no hidden-command bypass on mobile yet): typing RIFFECHO*
+    // counts as ordinary wrong words; commands land with their own phase.
+    const result = checkDictation(target.text, typed, {
+      ignoreEdgeExtras: current.ignoreEdgeExtras,
     });
-  }, [segment, withCurrent]);
+    if (result === null) return;
+    setSession({
+      ...current,
+      entries: {
+        ...current.entries,
+        [target.id]: { status: 'checked' as const, typed, result },
+      },
+      drafts: { ...current.drafts, [target.id]: typed },
+    });
+    onCheckedRef.current?.({
+      videoId: videoIdRef.current,
+      segment: target,
+      result,
+    });
+  }, [segment]);
 
   const reveal = useCallback(() => {
     if (segment === null) return;
