@@ -9,17 +9,22 @@
 import { useId, useState } from 'react';
 import {
   Check,
-  ChevronLeft,
-  ChevronRight,
   Mic,
   Play,
   RotateCcw,
-  SkipForward,
   SlidersHorizontal,
   Square,
   Volume2,
 } from 'lucide-react';
 
+import { DictationResultView } from '@riff/components/DictationResultView';
+import { SentenceNavRow } from '@riff/components/SentenceNavRow';
+import { Badge } from '@riff/components/ui/badge';
+import { Button } from '@riff/components/ui/button';
+import {
+  ToggleGroup,
+  ToggleGroupItem,
+} from '@riff/components/ui/toggle-group';
 import {
   DICTATION_RATES,
   type DictationRate,
@@ -33,12 +38,11 @@ import {
 import { formatTime } from '@riff/lib/format';
 import type { LiveTranscriptStatus } from '@riff/lib/live-transcribe';
 import type { Segment } from '@riff/lib/messages';
-import type { MicErrorKind, MicPermissionState, RecorderError, RecorderStage } from '@riff/lib/recorder';
+import type { MicErrorKind, MicPermissionState, RecorderStage } from '@riff/lib/recorder';
 
-import { DictationResultBlock } from '@/screens/DictationCard';
 import { LiveTranscriptPanel } from '@/screens/LiveTranscriptPanel';
 import type { DrillCheckGate } from '@/state/drill-check';
-import type { RecorderUiStage } from '@/state/use-recorder';
+import { toRecorderError, type RecorderUiStage } from '@/state/use-recorder';
 
 const DISCLOSURE =
   'Khi ghi, âm thanh chỉ ở trên máy để hệ thống nhận dạng giọng nói; RiffEcho không lưu âm thanh hay bản chép.';
@@ -81,20 +85,6 @@ export type DrillCardProps = {
   onNext: () => void;
   onSkip: () => void;
 };
-
-const BTN =
-  'btn-press min-h-[44px] min-w-0 rounded-lg px-3 text-sm text-foreground';
-
-function toRecorderError(kind: MicErrorKind): RecorderError {
-  switch (kind) {
-    case 'not-found':
-      return 'mic-not-found';
-    case 'failed':
-      return 'mic-failed';
-    default:
-      return 'mic-denied';
-  }
-}
 
 function toLibStage(
   stage: RecorderUiStage,
@@ -143,6 +133,7 @@ export function DrillCard(props: DrillCardProps) {
   const [sheetDismissed, setSheetDismissed] = useState(false);
   const statusId = useId();
   const optionsId = useId();
+  const sheetTitleId = useId();
 
   const capturing = recorderStage === 'requesting' || recorderStage === 'recording';
   const activePlaying = samplePlaying || takePlaying;
@@ -159,6 +150,16 @@ export function DrillCard(props: DrillCardProps) {
     recorderStage === 'idle' &&
     !hasTake &&
     !sheetDismissed;
+
+  const handleRecordPress = () => {
+    // First run: tapping Ghi âm again re-opens the explanation sheet
+    // instead of requesting permission unexplained after "Để sau".
+    if (permission === 'prompt' && !hasTake && recorderStage === 'idle') {
+      setSheetDismissed(false);
+      return;
+    }
+    onRecord();
+  };
 
   const status = drillCardStatus({
     hasRange: true,
@@ -185,59 +186,63 @@ export function DrillCard(props: DrillCardProps) {
 
   const playbackActions = (
     <div className="grid grid-cols-2 gap-1.5">
-      <button
+      <Button
         aria-label="Nghe mẫu"
-        className={`${BTN} bg-background`}
+        className="min-h-11 min-w-0 px-3 text-sm"
         disabled={busy}
         onClick={onPlaySample}
         type="button"
+        variant="outline"
       >
         <Play aria-hidden="true" className="size-4 fill-current" />
         Nghe mẫu
-      </button>
-      <button
+      </Button>
+      <Button
         aria-label="Nghe giọng mình"
-        className={`${BTN} bg-background`}
+        className="min-h-11 min-w-0 px-3 text-sm"
         disabled={busy || !hasTake}
         onClick={onToggleTakePlayback}
         type="button"
+        variant="outline"
       >
         <Volume2 aria-hidden="true" className="size-4" />
         Nghe giọng mình
-      </button>
+      </Button>
     </div>
   );
 
   const retryAction = (
-    <button
+    <Button
       aria-label="Thử lại — ghi đè bản ghi hiện tại"
-      className={`${BTN} w-full bg-secondary text-secondary-foreground`}
+      className="min-h-11 w-full px-3 text-sm"
       disabled={busy}
       onClick={onRetry}
       type="button"
+      variant="secondary"
     >
       <RotateCcw aria-hidden="true" className="size-4" />
       Thử lại
-    </button>
+    </Button>
   );
 
   let recordActions: React.ReactNode;
   if (capturing) {
     recordActions = (
       <div className="mt-2">
-        <button
+        <Button
           aria-label={
             recorderStage === 'recording'
               ? 'Dừng ghi âm bản nói'
               : 'Huỷ bản ghi đang chuẩn bị'
           }
-          className={`${BTN} w-full bg-destructive text-destructive-foreground`}
+          className="min-h-11 w-full px-3 text-sm"
           onClick={onStopRecord}
           type="button"
+          variant="destructive"
         >
           <Square aria-hidden="true" className="size-4 fill-current" />
           {recorderStage === 'recording' ? 'Dừng' : 'Huỷ'}
-        </button>
+        </Button>
         {recorderStage === 'recording' ? (
           <div className="mt-1.5 flex items-center gap-2">
             <div
@@ -262,15 +267,16 @@ export function DrillCard(props: DrillCardProps) {
   } else if (activePlaying) {
     recordActions = (
       <div className="mt-2">
-        <button
+        <Button
           aria-label="Dừng phát"
-          className={`${BTN} w-full bg-destructive text-destructive-foreground`}
+          className="min-h-11 w-full px-3 text-sm"
           onClick={onStopPlayback}
           type="button"
+          variant="destructive"
         >
           <Square aria-hidden="true" className="size-4 fill-current" />
           Dừng
-        </button>
+        </Button>
       </div>
     );
   } else if (hasTake && checked) {
@@ -281,10 +287,9 @@ export function DrillCard(props: DrillCardProps) {
             Máy nghe nghe được
           </p>
           <div className="max-h-[28vh] overflow-y-auto overscroll-contain">
-            <DictationResultBlock
+            <DictationResultView
               extrasLabel="Máy nghe thêm"
               result={checkResult}
-              showCounts
             />
           </div>
           <p className="mt-1 text-[10px] leading-snug font-bold text-muted-foreground">
@@ -301,17 +306,17 @@ export function DrillCard(props: DrillCardProps) {
         {playbackActions}
         <div className="grid grid-cols-2 gap-1.5">
           {retryAction}
-          <button
+          <Button
             aria-describedby={statusId}
             aria-label="Kiểm tra — so chữ Máy nghe với câu đích"
-            className={`${BTN} bg-primary text-primary-foreground`}
+            className="min-h-11 px-3 text-sm"
             disabled={busy || !checkGate.canCheck}
             onClick={onCheck}
             type="button"
           >
             <Check aria-hidden="true" className="size-4" />
             Kiểm tra
-          </button>
+          </Button>
         </div>
         {checkGate.hint !== null ? (
           <p className="text-[10px] leading-snug font-bold text-muted-foreground">
@@ -323,26 +328,28 @@ export function DrillCard(props: DrillCardProps) {
   } else {
     recordActions = (
       <div className="mt-2 grid grid-cols-2 gap-1.5">
-        <button
+        <Button
           aria-label="Nghe mẫu một lượt"
-          className={`${BTN} bg-background`}
+          className="min-h-11 min-w-0 px-3 text-sm"
           disabled={busy}
           onClick={onPlaySample}
           type="button"
+          variant="outline"
         >
           <Play aria-hidden="true" className="size-4 fill-current" />
           Nghe mẫu
-        </button>
-        <button
+        </Button>
+        <Button
+          aria-haspopup={permission === 'prompt' ? 'dialog' : undefined}
           aria-label="Ghi âm bản của bạn"
-          className={`${BTN} bg-primary text-primary-foreground`}
+          className="min-h-11 min-w-0 px-3 text-sm"
           disabled={busy}
-          onClick={onRecord}
+          onClick={handleRecordPress}
           type="button"
         >
           <Mic aria-hidden="true" className="size-4" />
           Ghi âm
-        </button>
+        </Button>
       </div>
     );
   }
@@ -350,28 +357,32 @@ export function DrillCard(props: DrillCardProps) {
   return (
     <section className="comic-panel flex flex-col gap-1 p-3">
       <div className="flex items-center gap-2">
-        <span className="comic-shadow-sm rounded-md border-2 border-foreground bg-secondary px-1.5 py-0.5 text-[10px] font-black text-secondary-foreground">
+        <Badge
+          className="comic-shadow-sm border-2 border-foreground bg-secondary text-[10px] font-black"
+          variant="secondary"
+        >
           {drillContextLabel({
             hasRange: true,
             rangeSource: 'segment',
             activeIndex: currentIndex,
             total,
           })}
-        </span>
+        </Badge>
         <span className="min-w-0 truncate font-mono text-[11px] font-bold tabular-nums text-muted-foreground">
           {drillRangeSummary(segment) ?? '—'}
         </span>
-        <button
+        <Button
           aria-controls={optionsId}
           aria-expanded={optionsOpen}
           aria-label={optionsOpen ? 'Đóng tuỳ chọn luyện' : 'Mở tuỳ chọn luyện'}
-          className="ml-auto flex min-h-[44px] shrink-0 items-center gap-1 px-2 text-[10px] font-black tracking-[0.08em] uppercase"
+          className="ml-auto min-h-11 shrink-0 px-2 text-[10px] font-black tracking-[0.08em] uppercase"
           onClick={() => setOptionsOpen((open) => !open)}
           type="button"
+          variant="ghost"
         >
           <SlidersHorizontal aria-hidden="true" className="size-4" />
           Tuỳ chọn
-        </button>
+        </Button>
       </div>
 
       <p className="mt-1 line-clamp-2 text-[13px] leading-snug font-bold">
@@ -379,34 +390,55 @@ export function DrillCard(props: DrillCardProps) {
       </p>
 
       {showSheet ? (
-        <div className="mt-2 rounded-lg border-2 border-foreground bg-secondary/50 p-2.5">
-          <p className="text-[11px] leading-snug font-black">
-            Cho phép dùng micro?
-          </p>
-          <p className="mt-1 text-[11px] leading-snug font-bold">
-            RiffEcho cần quyền micro để ghi âm phần luyện nói của bạn và hiện
-            chữ Máy nghe. Bản ghi chỉ phát lại cho bạn nghe trên máy này.
-          </p>
-          <p className="mt-1 text-[10px] leading-snug font-bold text-muted-foreground">
-            {DISCLOSURE}
-          </p>
-          <div className="mt-2 grid grid-cols-2 gap-1.5">
-            <button
-              className={`${BTN} bg-background`}
-              onClick={() => setSheetDismissed(true)}
-              type="button"
+        <div
+          aria-labelledby={sheetTitleId}
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-end justify-center"
+          role="dialog"
+        >
+          <button
+            aria-label="Đóng"
+            className="absolute inset-0 bg-foreground/40"
+            onClick={() => setSheetDismissed(true)}
+            type="button"
+          />
+          <div className="relative w-full max-w-[560px] rounded-t-2xl border-2 border-b-0 border-foreground bg-card p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+            <div
+              aria-hidden="true"
+              className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-foreground/30"
+            />
+            <p
+              className="text-sm leading-snug font-black"
+              id={sheetTitleId}
             >
-              Để sau
-            </button>
-            <button
-              aria-label="Cho phép micro và ghi âm"
-              className={`${BTN} bg-primary text-primary-foreground`}
-              onClick={onRecord}
-              type="button"
-            >
-              <Mic aria-hidden="true" className="size-4" />
-              Cho phép
-            </button>
+              Cho phép dùng micro?
+            </p>
+            <p className="mt-1 text-[11px] leading-snug font-bold">
+              RiffEcho cần quyền micro để ghi âm phần luyện nói của bạn và hiện
+              chữ Máy nghe. Bản ghi chỉ phát lại cho bạn nghe trên máy này.
+            </p>
+            <p className="mt-1 text-[10px] leading-snug font-bold text-muted-foreground">
+              {DISCLOSURE}
+            </p>
+            <div className="mt-3 grid grid-cols-2 gap-1.5">
+              <Button
+                className="min-h-11 px-3 text-sm"
+                onClick={() => setSheetDismissed(true)}
+                type="button"
+                variant="outline"
+              >
+                Để sau
+              </Button>
+              <Button
+                aria-label="Cho phép micro và ghi âm"
+                className="min-h-11 px-3 text-sm"
+                onClick={onRecord}
+                type="button"
+              >
+                <Mic aria-hidden="true" className="size-4" />
+                Cho phép
+              </Button>
+            </div>
           </div>
         </div>
       ) : null}
@@ -427,38 +459,15 @@ export function DrillCard(props: DrillCardProps) {
 
       {recordActions}
 
-      <div className="mt-1.5 grid grid-cols-3 gap-1.5">
-        <button
-          aria-label="Câu trước"
-          className={`${BTN} bg-background px-1`}
-          disabled={busy || !canPrevious}
-          onClick={onPrevious}
-          type="button"
-        >
-          <ChevronLeft aria-hidden="true" className="size-4" />
-          Câu trước
-        </button>
-        <button
-          aria-label="Câu sau"
-          className={`${BTN} bg-background px-1`}
-          disabled={busy || !canNext}
-          onClick={onNext}
-          type="button"
-        >
-          Câu sau
-          <ChevronRight aria-hidden="true" className="size-4" />
-        </button>
-        <button
-          aria-label="Bỏ qua câu này"
-          className={`${BTN} bg-background px-1`}
-          disabled={busy}
-          onClick={onSkip}
-          type="button"
-        >
-          <SkipForward aria-hidden="true" className="size-4" />
-          Bỏ qua
-        </button>
-      </div>
+      <SentenceNavRow
+        className="mt-1.5 [&>button]:min-h-11"
+        disabled={busy}
+        nextDisabled={!canNext}
+        previousDisabled={!canPrevious}
+        onNext={onNext}
+        onPrevious={onPrevious}
+        onSkip={onSkip}
+      />
 
       {live.ready && live.supported ? (
         <p className="mt-1.5 text-[10px] leading-snug font-bold text-muted-foreground">
@@ -484,27 +493,27 @@ export function DrillCard(props: DrillCardProps) {
             <p className="text-[10px] font-black tracking-[0.08em] uppercase">
               Tốc độ nghe mẫu
             </p>
-            <div
+            <ToggleGroup
               aria-label="Tốc độ nghe mẫu"
-              className="comic-shadow-sm mt-1 flex gap-0.5 rounded-lg border-2 border-foreground bg-card p-0.5"
-              role="group"
+              className="comic-shadow-sm mt-1 w-full gap-0.5 rounded-lg border-2 border-foreground bg-card p-0.5"
+              onValueChange={(values) => {
+                const next = DICTATION_RATES.find(
+                  (candidate) => String(candidate) === values[0],
+                );
+                if (next !== undefined) onRateChange(next);
+              }}
+              value={[String(rate)]}
             >
               {DICTATION_RATES.map((value) => (
-                <button
-                  aria-pressed={rate === value}
-                  className={`min-h-[44px] flex-1 rounded-md px-2 text-sm font-black ${
-                    rate === value
-                      ? 'bg-primary text-primary-foreground'
-                      : 'text-foreground'
-                  }`}
+                <ToggleGroupItem
+                  className="min-h-11 flex-1 rounded-md px-2 text-sm font-black data-[pressed]:bg-primary data-[pressed]:text-primary-foreground"
                   key={value}
-                  onClick={() => onRateChange(value)}
-                  type="button"
+                  value={String(value)}
                 >
                   {value}x
-                </button>
+                </ToggleGroupItem>
               ))}
-            </div>
+            </ToggleGroup>
           </div>
           <p className="text-[10px] leading-snug font-bold text-muted-foreground">
             Bản ghi đã lưu chỉ nằm trên máy và mất khi đóng panel.

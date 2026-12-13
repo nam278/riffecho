@@ -1,6 +1,13 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
 @import "@fontsource-variable/nunito";
 @import "@fontsource/bangers/400.css";
+
+/* Shared extension components (mobile imports selected leaves from
+ * `../../components`, e.g. DictationResultView/WordDiff) live outside the
+ * mobile root Tailwind auto-scans, so point it at them explicitly. */
+@source "../../components";
 
 /*
  * Mobile theme tokens — verbatim mirror of app/sidepanel/style.css

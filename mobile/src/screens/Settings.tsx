@@ -13,6 +13,19 @@ import type {
   ThemeStyle,
 } from '@riff/lib/storage';
 
+import { PreferenceToggle } from '@riff/components/PreferenceToggle';
+import { Button } from '@riff/components/ui/button';
+import { Separator } from '@riff/components/ui/separator';
+import {
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+} from '@riff/components/ui/tabs';
+import {
+  ToggleGroup,
+  ToggleGroupItem,
+} from '@riff/components/ui/toggle-group';
 import { clearAllLocalData } from '@/state/library';
 import {
   SETTINGS_TAB_PLACEHOLDERS,
@@ -119,52 +132,57 @@ export function SettingsScreen({
 
   return (
     <main className="flex min-h-0 flex-1 flex-col">
-      <div
-        aria-label="Mục cài đặt"
-        className="flex shrink-0 gap-1 overflow-x-auto border-b-2 border-foreground bg-card p-1.5"
-        role="group"
+      <Tabs
+        className="flex min-h-0 flex-1 flex-col"
+        onValueChange={(value) => {
+          if (typeof value === 'string') {
+            setTab(value as SettingsTabId);
+          }
+        }}
+        value={tab}
       >
-        {SETTINGS_TABS.map((entry) => (
-          <button
-            aria-pressed={tab === entry.id}
-            className={`min-h-[44px] shrink-0 rounded-lg px-3 text-sm font-black whitespace-nowrap ${
-              tab === entry.id
-                ? 'bg-primary text-primary-foreground'
-                : 'bg-muted text-foreground'
-            }`}
-            key={entry.id}
-            onClick={() => setTab(entry.id)}
-            type="button"
-          >
-            {entry.label}
-          </button>
-        ))}
-      </div>
+        <TabsList
+          aria-label="Mục cài đặt"
+          className="shrink-0 gap-1 overflow-x-auto rounded-none border-b-2 border-foreground bg-card p-1.5"
+        >
+          {SETTINGS_TABS.map((entry) => (
+            <TabsTrigger
+              className="min-h-11 shrink-0 rounded-lg px-3 text-sm font-black whitespace-nowrap data-active:bg-primary data-active:text-primary-foreground"
+              key={entry.id}
+              value={entry.id}
+            >
+              {entry.label}
+            </TabsTrigger>
+          ))}
+        </TabsList>
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
         {error !== null ? (
-          <p className="mb-3 font-bold text-destructive" role="alert">
+          <p className="px-4 pt-3 font-bold text-destructive" role="alert">
             {error}
           </p>
         ) : null}
 
-        {tab === 'general' ? (
-          settings === null ? (
+        <TabsContent
+          className="min-h-0 flex-1 overflow-y-auto px-4 py-3"
+          value="general"
+        >
+          {settings === null ? (
             loadFailed ? (
               <div className="flex flex-col items-start gap-2" role="alert">
                 <p className="font-bold text-destructive">
                   Không đọc được cài đặt trên máy.
                 </p>
-                <button
-                  className="btn-press min-h-[44px] rounded-lg bg-background px-3 text-foreground"
+                <Button
+                  className="min-h-11 px-3"
                   onClick={() => {
                     setLoadFailed(false);
                     setLoadNonce((n) => n + 1);
                   }}
                   type="button"
+                  variant="outline"
                 >
                   Thử lại
-                </button>
+                </Button>
               </div>
             ) : (
               <p className="font-bold text-muted-foreground">Đang tải cài đặt…</p>
@@ -190,31 +208,39 @@ export function SettingsScreen({
 
               <Separator />
 
-              <ToggleRow
-                checked={settings.autoScroll}
-                hint="Ở Xem, danh sách tự cuộn theo câu đang phát."
-                label="Tự cuộn transcript"
-                onChange={(checked) => patchSettings({ autoScroll: checked })}
-              />
+              <div className="[&_[data-slot='toggle']]:min-h-11 [&_[data-slot='toggle']]:min-w-11">
+                <PreferenceToggle
+                  checked={settings.autoScroll}
+                  hint="Ở Xem, danh sách tự cuộn theo câu đang phát."
+                  label="Tự cuộn transcript"
+                  onChange={(checked) =>
+                    patchSettings({ autoScroll: checked })
+                  }
+                />
+              </div>
 
               <Separator />
 
-              <ToggleRow
-                checked={settings.dictationIgnoreEdgeExtras}
-                hint="Nghe chép: từ thừa ở đầu/cuối câu do âm thanh lọt sang câu bên cạnh không bị tính sai."
-                label="Bỏ qua từ thừa đầu/cuối"
-                onChange={(checked) =>
-                  patchSettings({ dictationIgnoreEdgeExtras: checked })
-                }
-              />
-              <ToggleRow
-                checked={settings.dictationGame}
-                hint="Mỗi câu chép là một kiếp nạn trên hành trình Tây Du Ký: XP, cấp, chuỗi, boss mỗi 9 kiếp nạn. Tắt để ẩn tab Hành trình; hồ sơ vẫn giữ trên máy."
-                label="Game Nghe chép"
-                onChange={(checked) =>
-                  patchSettings({ dictationGame: checked })
-                }
-              />
+              <div className="[&_[data-slot='toggle']]:min-h-11 [&_[data-slot='toggle']]:min-w-11">
+                <PreferenceToggle
+                  checked={settings.dictationIgnoreEdgeExtras}
+                  hint="Nghe chép: từ thừa ở đầu/cuối câu do âm thanh lọt sang câu bên cạnh không bị tính sai."
+                  label="Bỏ qua từ thừa đầu/cuối"
+                  onChange={(checked) =>
+                    patchSettings({ dictationIgnoreEdgeExtras: checked })
+                  }
+                />
+              </div>
+              <div className="[&_[data-slot='toggle']]:min-h-11 [&_[data-slot='toggle']]:min-w-11">
+                <PreferenceToggle
+                  checked={settings.dictationGame}
+                  hint="Mỗi câu chép là một kiếp nạn trên hành trình Tây Du Ký: XP, cấp, chuỗi, boss mỗi 9 kiếp nạn. Tắt để ẩn tab Hành trình; hồ sơ vẫn giữ trên máy."
+                  label="Game Nghe chép"
+                  onChange={(checked) =>
+                    patchSettings({ dictationGame: checked })
+                  }
+                />
+              </div>
 
               <Separator />
 
@@ -229,13 +255,14 @@ export function SettingsScreen({
                   </span>
                 </div>
                 {confirmStep === 0 ? (
-                  <button
-                    className="btn-press min-h-[44px] w-full rounded-lg bg-destructive/10 px-3 text-destructive"
+                  <Button
+                    className="min-h-11 w-full bg-destructive/10 px-3 text-destructive"
                     onClick={() => setConfirmStep(1)}
                     type="button"
+                    variant="ghost"
                   >
                     Xoá toàn bộ dữ liệu
-                  </button>
+                  </Button>
                 ) : (
                   <div className="flex flex-col gap-2" role="alert">
                     <p className="text-sm leading-snug font-bold">
@@ -243,30 +270,44 @@ export function SettingsScreen({
                       Thao tác này không thể hoàn tác.
                     </p>
                     <div className="flex gap-2">
-                      <button
-                        className="btn-press min-h-[44px] flex-1 rounded-lg bg-destructive px-3 text-destructive-foreground"
+                      <Button
+                        className="min-h-11 flex-1 px-3"
                         onClick={() => void wipeAll()}
                         type="button"
+                        variant="destructive"
                       >
                         Xoá vĩnh viễn
-                      </button>
-                      <button
-                        className="btn-press min-h-[44px] flex-1 rounded-lg bg-background px-3 text-foreground"
+                      </Button>
+                      <Button
+                        className="min-h-11 flex-1 px-3"
                         onClick={() => setConfirmStep(0)}
                         type="button"
+                        variant="outline"
                       >
                         Huỷ
-                      </button>
+                      </Button>
                     </div>
                   </div>
                 )}
               </section>
             </div>
-          )
-        ) : (
-          <Placeholder tab={tab} />
+          )}
+        </TabsContent>
+
+        {SETTINGS_TABS.filter((entry) => entry.id !== 'general').map(
+          (entry) => (
+            <TabsContent
+              className="min-h-0 flex-1 overflow-y-auto px-4 py-3"
+              key={entry.id}
+              value={entry.id}
+            >
+              <Placeholder
+                tab={entry.id as Exclude<SettingsTabId, 'general'>}
+              />
+            </TabsContent>
+          ),
         )}
-      </div>
+      </Tabs>
     </main>
   );
 }
@@ -279,10 +320,6 @@ function Placeholder({ tab }: { tab: Exclude<SettingsTabId, 'general'> }) {
       <p className="text-sm text-muted-foreground">{copy.description}</p>
     </div>
   );
-}
-
-function Separator() {
-  return <div aria-hidden="true" className="border-t border-border" />;
 }
 
 function Field({
@@ -314,67 +351,24 @@ function Segmented<T extends string>({
   onChange: (value: T) => void;
 }) {
   return (
-    <div
+    <ToggleGroup
       aria-label={ariaLabel}
-      className="comic-shadow-sm flex flex-wrap gap-0.5 rounded-lg border-2 border-foreground bg-card p-0.5"
-      role="group"
+      className="comic-shadow-sm flex-wrap gap-0.5 rounded-lg border-2 border-foreground bg-card p-0.5 w-full"
+      onValueChange={(values) => {
+        const next = options.find((option) => option.value === values[0]);
+        if (next !== undefined) onChange(next.value);
+      }}
+      value={[value]}
     >
       {options.map((option) => (
-        <button
-          aria-pressed={value === option.value}
-          className={`min-h-[44px] flex-1 basis-[28%] rounded-md px-2 text-sm font-black ${
-            value === option.value
-              ? 'bg-primary text-primary-foreground'
-              : 'text-foreground'
-          }`}
+        <ToggleGroupItem
+          className="min-h-11 flex-1 basis-[28%] rounded-md px-2 text-sm font-black data-[pressed]:bg-primary data-[pressed]:text-primary-foreground"
           key={option.value}
-          onClick={() => onChange(option.value)}
-          type="button"
+          value={option.value}
         >
           {option.label}
-        </button>
+        </ToggleGroupItem>
       ))}
-    </div>
-  );
-}
-
-function ToggleRow({
-  label,
-  hint,
-  checked,
-  onChange,
-}: {
-  label: string;
-  hint: string;
-  checked: boolean;
-  onChange: (checked: boolean) => void;
-}) {
-  return (
-    <div className="flex min-h-[44px] items-center justify-between gap-3 py-1.5">
-      <div className="min-w-0">
-        <p className="font-bold">{label}</p>
-        <p className="text-xs leading-snug text-muted-foreground">{hint}</p>
-      </div>
-      <button
-        aria-checked={checked}
-        aria-label={label}
-        className="flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center"
-        onClick={() => onChange(!checked)}
-        role="switch"
-        type="button"
-      >
-        <span
-          className={`flex h-8 w-14 items-center rounded-full border-2 border-foreground px-0.5 ${
-            checked ? 'justify-end bg-primary' : 'justify-start bg-background'
-          }`}
-        >
-          <span
-            className={`h-5 w-5 rounded-full ${
-              checked ? 'bg-primary-foreground' : 'bg-foreground'
-            }`}
-          />
-        </span>
-      </button>
-    </div>
+    </ToggleGroup>
   );
 }

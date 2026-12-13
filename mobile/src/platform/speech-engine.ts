@@ -3,10 +3,15 @@
  * on-device `en-US` recognition via `@capgo/capacitor-speech-recognition`.
  * Only on-device routes are ever used (modern SpeechAnalyzer first, legacy
  * `SFSpeechRecognizer` as the one retry) — never a silent server fallback,
- * so the “Trên máy” badge stays truthful. The spike proved the plugin's
- * `start()` resolves `undefined` (not a rejection) when the recognizer dies
- * at init on the simulator, with the real failure arriving on the `error`
- * event; sessions therefore treat either signal as a failed start.
+ * so the “Trên máy” badge stays truthful. Native `start()` resolves with
+ * NO value on success whenever `partialResults: true` (iOS plugin source:
+ * `call.resolve()`), so success is never judged by the resolved value — a
+ * failed start is a rejection, or an `error` / `listeningState:error` event
+ * inside the short grace window after start (exactly how the simulator's
+ * init death presents, spike #170). Error events arriving while a start
+ * (or its legacy retry) is still in flight are buffered, not reported:
+ * only a total failure, or an error after a successful start, reaches the
+ * caller.
  */
 import { SpeechRecognition } from '@capgo/capacitor-speech-recognition';
 import type { PluginListenerHandle } from '@capacitor/core';
@@ -40,6 +45,9 @@ export type SpeechEngine = {
 };
 
 const LANGUAGE = 'en-US' as const;
+
+/** How long an init-death `error` event may take to arrive after `start()`. */
+const START_GRACE_MS = 400;
 
 class SpeechStartError extends Error {}
 
@@ -99,7 +107,21 @@ export function createOsSpeechSession(): SpeechSession {
   let onPartial: ((text: string) => void) | null = null;
   let onError: ((message: string) => void) | null = null;
   let started = false;
+  let starting = false;
   let readyWaiters: Array<() => void> = [];
+
+  /**
+   * Errors arriving while a start (or its legacy retry) is in flight are
+   * buffered in `failedMessage`, not reported — reporting the modern
+   * attempt's death would latch the caller's error state even when the
+   * retry then succeeds. Only a total failure or a post-start error
+   * reaches `onError`.
+   */
+  const reportError = (message: string) => {
+    if (!starting) {
+      onError?.(message);
+    }
+  };
 
   const waitForReady = (timeoutMs: number): Promise<void> =>
     new Promise((resolve) => {
@@ -126,17 +148,20 @@ export function createOsSpeechSession(): SpeechSession {
 
   const attemptStart = async (preferLegacy: boolean): Promise<void> => {
     failedMessage = null;
-    const result = await SpeechRecognition.start({
+    await SpeechRecognition.start({
       language: LANGUAGE,
       partialResults: true,
       popup: false,
       useOnDeviceRecognition: true,
       preferLegacyRecognizer: preferLegacy,
     });
-    if (result === undefined || failedMessage !== null) {
-      throw new SpeechStartError(
-        failedMessage ?? 'Máy nghe không khởi động được.',
-      );
+    // Resolving (even valueless — the `partialResults` success shape) is
+    // not proof of life: give an init-death `error` event its grace window.
+    await new Promise((resolve) => {
+      window.setTimeout(resolve, START_GRACE_MS);
+    });
+    if (failedMessage !== null) {
+      throw new SpeechStartError(failedMessage);
     }
   };
 
@@ -157,7 +182,7 @@ export function createOsSpeechSession(): SpeechSession {
         }),
         await SpeechRecognition.addListener('error', (event) => {
           failedMessage = errorMessage(event.code, event.message);
-          onError?.(failedMessage);
+          reportError(failedMessage);
         }),
         await SpeechRecognition.addListener(
           'readyForNextSession',
@@ -175,10 +200,11 @@ export function createOsSpeechSession(): SpeechSession {
               event.errorCode !== undefined
                 ? errorMessage(event.errorCode, '')
                 : 'Máy nghe gặp lỗi.';
-            onError?.(failedMessage);
+            reportError(failedMessage);
           }
         }),
       ];
+      starting = true;
       try {
         await attemptStart(false);
       } catch {
@@ -191,11 +217,14 @@ export function createOsSpeechSession(): SpeechSession {
           await attemptStart(true);
         } catch {
           const message = failedMessage ?? 'Máy nghe không khởi động được.';
+          starting = false;
           await detach();
           started = false;
+          onError?.(message);
           throw new SpeechStartError(message);
         }
       }
+      starting = false;
       started = true;
     },
     stop: async () => {
@@ -221,6 +250,7 @@ export function createOsSpeechSession(): SpeechSession {
       return lastText;
     },
     cancel: async () => {
+      starting = false;
       started = false;
       lastText = '';
       failedMessage = null;

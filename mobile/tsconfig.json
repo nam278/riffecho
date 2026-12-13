@@ -18,6 +18,9 @@
     "baseUrl": ".",
     "paths": {
       "@/*": ["src/*"],
+      "@/components/*": ["../components/*"],
+      "@/lib/*": ["../lib/*"],
+      "@riff/components/*": ["../components/*"],
       "@riff/lib/*": ["../lib/*"]
     }
   },

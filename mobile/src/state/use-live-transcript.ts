@@ -86,7 +86,12 @@ export function useLiveTranscript(): LiveTranscriptView {
           setStatus('error');
         },
       });
-      setStatus((current) => (current === 'error' ? current : 'listening'));
+      // A successful start (including a legacy-retry recovery) clears any
+      // error latched during the attempt, so Kiểm tra is not blocked by a
+      // path that ultimately worked.
+      failedRef.current = false;
+      setError(null);
+      setStatus('listening');
     } catch (sessionError) {
       failedRef.current = true;
       setError(

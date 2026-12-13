@@ -7,6 +7,13 @@
  */
 import { RotateCcw, Trophy } from 'lucide-react';
 
+import { Button } from '@riff/components/ui/button';
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from '@riff/components/ui/card';
 import type { DictationSummary as DictationSummaryCounts } from '@riff/lib/dictation';
 
 type DictationSummaryProps = {
@@ -21,16 +28,20 @@ export function DictationSummary({
   onHome,
 }: DictationSummaryProps) {
   return (
-    <section aria-live="polite" className="comic-panel flex flex-col gap-3 p-3">
-      <div className="flex flex-col gap-1">
+    <Card
+      aria-live="polite"
+      className="comic-panel gap-3 border-2 border-foreground bg-card ring-0"
+      size="sm"
+    >
+      <CardHeader className="gap-1 px-3">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <p className="text-[11px] font-black tracking-[0.12em] text-muted-foreground uppercase">
               Nghe chép
             </p>
-            <h2 className="comic-title mt-0.5 text-2xl leading-none">
+            <CardTitle className="comic-title mt-0.5 text-2xl leading-none">
               Xong cả video
-            </h2>
+            </CardTitle>
           </div>
           <span
             aria-hidden="true"
@@ -39,9 +50,9 @@ export function DictationSummary({
             <Trophy className="size-5" />
           </span>
         </div>
-      </div>
+      </CardHeader>
 
-      <div className="flex flex-col gap-3">
+      <CardContent className="flex flex-col gap-3 px-3">
         <p className="text-base leading-snug font-black">
           Đã chép {summary.attempted}/{summary.total}
           {' · '}
@@ -54,23 +65,24 @@ export function DictationSummary({
           Câu đã xem đáp án và câu bỏ qua không được tính vào độ chính xác.
         </p>
         <div className="flex gap-2">
-          <button
-            className="btn-press min-h-[44px] flex-1 rounded-lg bg-primary px-3 text-sm text-primary-foreground"
+          <Button
+            className="min-h-11 flex-1 px-3 text-sm"
             onClick={onRestart}
             type="button"
           >
             <RotateCcw aria-hidden="true" className="size-4" />
             Làm lại từ đầu
-          </button>
-          <button
-            className="btn-press min-h-[44px] flex-1 rounded-lg bg-background px-3 text-sm text-foreground"
+          </Button>
+          <Button
+            className="min-h-11 flex-1 px-3 text-sm"
             onClick={onHome}
             type="button"
+            variant="outline"
           >
             Về Home
-          </button>
+          </Button>
         </div>
-      </div>
-    </section>
+      </CardContent>
+    </Card>
   );
 }

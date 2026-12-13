@@ -61,7 +61,7 @@ function sleep(ms: number): Promise<void> {
   });
 }
 
-function toRecorderError(kind: MicErrorKind): RecorderError {
+export function toRecorderError(kind: MicErrorKind): RecorderError {
   switch (kind) {
     case 'not-found':
       return 'mic-not-found';

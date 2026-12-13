@@ -16,6 +16,10 @@ import {
   MonitorPlay,
 } from 'lucide-react';
 
+import { ModeToggle } from '@riff/components/ModeToggle';
+import { Badge } from '@riff/components/ui/badge';
+import { Button } from '@riff/components/ui/button';
+import { Progress } from '@riff/components/ui/progress';
 import { dictationWordCount, type DictationResult } from '@riff/lib/dictation';
 import { formatTimeMs } from '@riff/lib/format';
 import {
@@ -338,28 +342,32 @@ export function PlayerScreen({
   return (
     <main className="flex min-h-0 flex-1 flex-col">
       <header className="flex items-center gap-2 px-3 py-2.5">
-        <button
+        <Button
           aria-label="Quay lại"
-          className="btn-press min-h-[44px] rounded-lg bg-background px-3"
+          className="size-11 shrink-0"
           onClick={onBack}
+          size="icon"
           type="button"
+          variant="outline"
         >
           <ArrowLeft aria-hidden="true" className="size-5" />
-        </button>
+        </Button>
         <h1 className="min-w-0 flex-1 truncate font-black">{title}</h1>
-        <button
+        <Button
           aria-label={videoCollapsed ? 'Mở rộng video' : 'Thu gọn video'}
           aria-pressed={videoCollapsed}
-          className="btn-press flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-lg bg-background"
+          className="size-11 shrink-0"
           onClick={() => setVideoCollapsed((collapsed) => !collapsed)}
+          size="icon"
           type="button"
+          variant="outline"
         >
           {videoCollapsed ? (
             <ChevronDown aria-hidden="true" className="size-5" />
           ) : (
             <ChevronUp aria-hidden="true" className="size-5" />
           )}
-        </button>
+        </Button>
       </header>
 
       {/* Wrapper owns the 16:9 box: the YouTube API replaces the host div
@@ -383,26 +391,11 @@ export function PlayerScreen({
       </div>
 
       <div className="shrink-0 px-3 py-2">
-        <div
-          aria-label="Chế độ học"
-          className="comic-shadow-sm flex gap-0.5 rounded-lg border-2 border-foreground bg-card p-0.5"
-          role="group"
-        >
-          <ModeButton
-            active={mode === 'watch'}
-            label="Xem"
-            onClick={() => onModeChange('watch')}
-          />
-          <ModeButton
-            active={mode === 'practice'}
-            label="Luyện"
-            onClick={() => onModeChange('practice')}
-          />
-          <ModeButton
-            active={mode === 'dictation'}
-            label="Nghe chép"
-            onClick={() => onModeChange('dictation')}
-          />
+        {/* Shared extension ModeToggle. The wrapper overrides keep the
+            mobile ≥44pt targets (spec §10) and the full-width segmented
+            layout that the desktop h-6 / w-fit control does not provide. */}
+        <div className="[&_[data-slot='toggle-group']]:w-full [&_[data-slot='toggle-group-item']]:min-h-11 [&_[data-slot='toggle-group-item']]:flex-1">
+          <ModeToggle mode={mode} onChange={onModeChange} />
         </div>
       </div>
 
@@ -600,32 +593,6 @@ export function PlayerScreen({
   );
 }
 
-function ModeButton({
-  active,
-  disabled = false,
-  label,
-  onClick,
-}: {
-  active: boolean;
-  disabled?: boolean;
-  label: string;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      aria-pressed={active}
-      className={`min-h-[44px] flex-1 rounded-md px-2 text-sm font-black disabled:opacity-50 ${
-        active ? 'bg-primary text-primary-foreground' : 'text-foreground'
-      }`}
-      disabled={disabled}
-      onClick={onClick}
-      type="button"
-    >
-      {label}
-    </button>
-  );
-}
-
 /**
  * Mobile adaptation of the extension's VideoHeader strip
  * (`features/session/components/VideoHeader.tsx`): comic-panel with thumb,
@@ -676,28 +643,24 @@ function VideoInfoStrip({
           </p>
         </div>
         {badge !== '—' ? (
-          <span className="comic-shadow-sm shrink-0 rounded-md border-2 border-foreground bg-secondary px-1.5 py-0.5 text-[11px] font-black text-secondary-foreground">
+          <Badge
+            className="comic-shadow-sm shrink-0 border-2 border-foreground bg-secondary text-[11px] font-black"
+            variant="secondary"
+          >
             {badge}
-          </span>
+          </Badge>
         ) : null}
       </div>
 
       {progress !== null ? (
         <div className="mt-2 flex items-center gap-2">
           <Headphones aria-hidden="true" className="size-3.5 shrink-0" />
-          <div
+          <Progress
             aria-label={`${progress.label} ${progress.value} trên ${progress.total} câu`}
-            aria-valuemax={100}
-            aria-valuemin={0}
-            aria-valuenow={percent}
-            className="h-2.5 min-w-0 flex-1 overflow-hidden rounded-full border-2 border-foreground bg-muted"
-            role="progressbar"
-          >
-            <div
-              className="h-full bg-primary"
-              style={{ width: `${percent}%` }}
-            />
-          </div>
+            className="min-w-0 flex-1 gap-0 [&_[data-slot=progress-track]]:h-2.5 [&_[data-slot=progress-track]]:rounded-full [&_[data-slot=progress-track]]:border-2 [&_[data-slot=progress-track]]:border-foreground [&_[data-slot=progress-track]]:bg-muted [&_[data-slot=progress-indicator]]:bg-primary"
+            max={100}
+            value={percent}
+          />
           <span className="shrink-0 font-mono text-[11px] font-bold tabular-nums">
             {progress.label} {progress.value}/{progress.total}
           </span>
@@ -709,12 +672,13 @@ function VideoInfoStrip({
 
 function RetryButton({ onRetry }: { onRetry: () => void }) {
   return (
-    <button
-      className="btn-press min-h-[44px] rounded-lg bg-background px-3 text-foreground"
+    <Button
+      className="min-h-11 px-3"
       onClick={onRetry}
       type="button"
+      variant="outline"
     >
       Thử lại
-    </button>
+    </Button>
   );
 }
