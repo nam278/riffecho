@@ -56,13 +56,9 @@ export function formatBytes(bytes: number | null): string {
 }
 
 export const SETTINGS_TAB_PLACEHOLDERS: Record<
-  Exclude<SettingsTabId, 'general' | 'speak'>,
+  'ai',
   { title: string; description: string }
 > = {
-  translate: {
-    title: 'Dịch',
-    description: 'Dịch phụ đề EN–VI sẽ có ở giai đoạn tiếp theo.',
-  },
   ai: {
     title: 'AI',
     description: 'Kết nối AI (BYOK) sẽ có ở giai đoạn tiếp theo.',

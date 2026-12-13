@@ -15,6 +15,7 @@ import {
   MAX_VIDEOS,
   type Progress,
   type RiffStorage,
+  type Settings,
   type StorageAreaLike,
   type VideoRecord,
 } from '@riff/lib/storage';
@@ -152,6 +153,11 @@ export type PlayerOpen = {
   resumeIndex: number;
   autoScroll: boolean;
   dictationIgnoreEdgeExtras: boolean;
+  /** Translation settings snapshot for Xem VI (#181). */
+  translationEnabled: boolean;
+  translationSource: Settings['translationSource'];
+  preferVietnameseCaptions: boolean;
+  preferAiOverOnDevice: boolean;
 };
 
 /**
@@ -182,6 +188,10 @@ export async function loadPlayerOpen(
     resumeIndex: Math.max(activeIndex, 0),
     autoScroll: index.settings.autoScroll,
     dictationIgnoreEdgeExtras: index.settings.dictationIgnoreEdgeExtras,
+    translationEnabled: index.settings.translationEnabled,
+    translationSource: index.settings.translationSource,
+    preferVietnameseCaptions: index.settings.preferVietnameseCaptions,
+    preferAiOverOnDevice: index.settings.preferAiOverOnDevice,
   };
 }
 

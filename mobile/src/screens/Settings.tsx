@@ -5,8 +5,9 @@
  * all five extension skins, auto-scroll, game toggle, edge-extras
  * tolerance, storage usage + two-step wipe. Nói owns the Máy nghe engine
  * core (#173): Ưu tiên AI switch, OS STT status, Gemini key status + live
- * model, mic permission status. Dịch / AI are crash-free shells until
- * their phases land.
+ * model, mic permission status. Dịch owns the YouTube EN–VI translation
+ * settings (#181; the AI branch lands with the AI tab in #182). AI is a
+ * crash-free shell until then.
  */
 import { useEffect, useState } from 'react';
 
@@ -41,6 +42,7 @@ import {
   ToggleGroupItem,
 } from '@riff/components/ui/toggle-group';
 import { geminiKeyConfigured } from '@/platform/gemini-live';
+import { clearViTranslationCaches } from '@/platform/vi-translation';
 import { checkMicPermission } from '@/platform/mic-permission';
 import {
   osSpeechAvailability,
@@ -71,6 +73,17 @@ import {
   formatBytes,
   type SettingsTabId,
 } from '@/state/settings-view';
+import {
+  MOBILE_TRANSLATION_AI_UNAVAILABLE_HINT,
+  MOBILE_TRANSLATION_ENABLED_HINT,
+  MOBILE_TRANSLATION_LEGACY_ON_DEVICE_HINT,
+  MOBILE_TRANSLATION_PREFER_AI_HINT,
+  MOBILE_TRANSLATION_PREFER_VI_HINT,
+  MOBILE_TRANSLATION_SETTINGS_CLEARED_LINE,
+  MOBILE_TRANSLATION_YOUTUBE_READY_HINT,
+  resolveMobileTranslation,
+  TRANSLATION_SOURCE_OPTIONS_MOBILE,
+} from '@/state/translation-view';
 
 type SettingsScreenProps = {
   storage: RiffStorage;
@@ -302,7 +315,7 @@ export function SettingsScreen({
 
               {onOpenLibrary !== undefined ? (
                 <Button
-                  className="min-h-11 w-full justify-between gap-2 px-3"
+                  className="h-auto min-h-11 w-full justify-between gap-2 px-3 py-2.5"
                   onClick={onOpenLibrary}
                   type="button"
                   variant="outline"
@@ -434,17 +447,35 @@ export function SettingsScreen({
                   />
                 )}
               </TabsContent>
+            ) : entry.id === 'translate' ? (
+              <TabsContent
+                className="min-h-0 flex-1 overflow-y-auto px-4 py-3"
+                key={entry.id}
+                value="translate"
+              >
+                {settings === null ? (
+                  <SettingsLoadBlock
+                    loadFailed={loadFailed}
+                    onRetry={() => {
+                      setLoadFailed(false);
+                      setLoadNonce((n) => n + 1);
+                    }}
+                  />
+                ) : (
+                  <TranslationSection
+                    onPatch={patchSettings}
+                    settings={settings}
+                    storage={storage}
+                  />
+                )}
+              </TabsContent>
             ) : (
               <TabsContent
                 className="min-h-0 flex-1 overflow-y-auto px-4 py-3"
                 key={entry.id}
                 value={entry.id}
               >
-                <Placeholder
-                  tab={
-                    entry.id as Exclude<SettingsTabId, 'general' | 'speak'>
-                  }
-                />
+                <Placeholder tab="ai" />
               </TabsContent>
             ),
         )}
@@ -687,11 +718,206 @@ function SpeakingSection({
   );
 }
 
-function Placeholder({
-  tab,
+/**
+ * Settings → Dịch (#181, spec §6.7 mục 2): enable switch, source picker
+ * (Tự động / YouTube / AI — never on-device; a legacy stored value shows
+ * the hint and resolves as auto), the two Ưu tiên toggles with the
+ * extension hints, a YouTube-ready status box, and the two-step clear
+ * of the `mobile:vi:*` caches. An explicit AI source is disclosed as
+ * unavailable in this phase — no silent fallback; #182 wires the branch.
+ */
+function TranslationSection({
+  settings,
+  onPatch,
+  storage,
 }: {
-  tab: Exclude<SettingsTabId, 'general' | 'speak'>;
+  settings: Settings;
+  onPatch: (patch: Partial<Settings>) => void;
+  storage: RiffStorage;
 }) {
+  const resolved = resolveMobileTranslation(settings);
+  const [keyConfigured, setKeyConfigured] = useState<boolean | null>(null);
+  const [clearStep, setClearStep] = useState<0 | 1>(0);
+  const [clearBusy, setClearBusy] = useState(false);
+  const [clearLine, setClearLine] = useState<string | null>(null);
+  const [clearError, setClearError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    void storage
+      .getAiKey(settings.aiProvider)
+      .then((key) => {
+        if (!cancelled) setKeyConfigured(key !== null);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [settings.aiProvider, storage]);
+
+  const clearCache = async () => {
+    if (clearBusy) return;
+    setClearBusy(true);
+    setClearLine(null);
+    setClearError(null);
+    try {
+      await clearViTranslationCaches();
+      setClearStep(0);
+      setClearLine(MOBILE_TRANSLATION_SETTINGS_CLEARED_LINE);
+    } catch {
+      setClearError('Không xoá được cache bản dịch. Thử lại sau ít phút.');
+    } finally {
+      setClearBusy(false);
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-2.5">
+      <div className="[&_[data-slot='toggle']]:min-h-11 [&_[data-slot='toggle']]:min-w-11">
+        <PreferenceToggle
+          checked={settings.translationEnabled}
+          hint={MOBILE_TRANSLATION_ENABLED_HINT}
+          label="Bật bản dịch EN–VI"
+          onChange={(checked) =>
+            onPatch({ translationEnabled: checked })
+          }
+        />
+      </div>
+
+      {settings.translationEnabled ? (
+        <>
+          {resolved.legacyOnDevice ? (
+            <p className="rounded-md border-2 border-foreground/30 bg-muted/60 px-2 py-1.5 text-[10px] leading-snug font-bold text-muted-foreground">
+              {MOBILE_TRANSLATION_LEGACY_ON_DEVICE_HINT}
+            </p>
+          ) : null}
+          <Field label="Nguồn dịch">
+            <Segmented
+              ariaLabel="Nguồn dịch"
+              onChange={(value) =>
+                onPatch({ translationSource: value })
+              }
+              options={TRANSLATION_SOURCE_OPTIONS_MOBILE}
+              value={resolved.effectiveSource}
+            />
+          </Field>
+          {resolved.effectiveSource === 'ai' ? (
+            <p
+              className="rounded-md border-2 border-foreground/30 bg-muted/60 px-2 py-1.5 text-[10px] leading-snug font-bold text-muted-foreground"
+              role="status"
+            >
+              {MOBILE_TRANSLATION_AI_UNAVAILABLE_HINT}
+              {keyConfigured === false
+                ? ' Chưa có API key AI cho nhà cung cấp đã chọn.'
+                : ''}
+            </p>
+          ) : null}
+          {resolved.effectiveSource === 'auto' ||
+          resolved.effectiveSource === 'youtube' ? (
+            <div className="[&_[data-slot='toggle']]:min-h-11 [&_[data-slot='toggle']]:min-w-11">
+              <PreferenceToggle
+                checked={settings.preferVietnameseCaptions}
+                hint={MOBILE_TRANSLATION_PREFER_VI_HINT}
+                label="Ưu tiên phụ đề VI có sẵn"
+                onChange={(checked) =>
+                  onPatch({ preferVietnameseCaptions: checked })
+                }
+              />
+            </div>
+          ) : null}
+          {resolved.effectiveSource === 'auto' ? (
+            <div className="[&_[data-slot='toggle']]:min-h-11 [&_[data-slot='toggle']]:min-w-11">
+              <PreferenceToggle
+                checked={settings.preferAiOverOnDevice}
+                hint={MOBILE_TRANSLATION_PREFER_AI_HINT}
+                label="Ưu tiên AI trong Tự động"
+                onChange={(checked) =>
+                  onPatch({ preferAiOverOnDevice: checked })
+                }
+              />
+            </div>
+          ) : null}
+          <div className="flex flex-col gap-1.5 rounded-lg border-2 border-foreground/20 bg-muted/40 p-2">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-[11px] font-black tracking-[0.08em] uppercase">
+                YouTube
+              </p>
+              <Badge
+                className="border-2 border-foreground bg-secondary text-[10px] font-black text-secondary-foreground"
+                variant="secondary"
+              >
+                Sẵn sàng
+              </Badge>
+            </div>
+            <p className="text-[10px] leading-snug font-bold text-muted-foreground">
+              {MOBILE_TRANSLATION_YOUTUBE_READY_HINT}
+            </p>
+          </div>
+        </>
+      ) : null}
+
+      <Separator />
+
+      <div className="flex flex-col gap-2">
+        {clearStep === 0 ? (
+          <Button
+            className="min-h-11 w-full bg-destructive/10 px-3 text-destructive"
+            onClick={() => setClearStep(1)}
+            type="button"
+            variant="ghost"
+          >
+            Xoá cache bản dịch
+          </Button>
+        ) : (
+          <div className="flex flex-col gap-2" role="alert">
+            <p className="text-sm leading-snug font-bold">
+              Xoá cache bản dịch YouTube đã lưu trên máy này? Bản dịch sẽ
+              được tải lại khi bạn xem video.
+            </p>
+            <div className="flex gap-2">
+              <Button
+                className="min-h-11 flex-1 px-3"
+                disabled={clearBusy}
+                onClick={() => void clearCache()}
+                type="button"
+                variant="destructive"
+              >
+                Xoá cache
+              </Button>
+              <Button
+                className="min-h-11 flex-1 px-3"
+                disabled={clearBusy}
+                onClick={() => setClearStep(0)}
+                type="button"
+                variant="outline"
+              >
+                Huỷ
+              </Button>
+            </div>
+          </div>
+        )}
+        {clearLine !== null ? (
+          <p
+            className="text-xs leading-snug font-black text-primary"
+            role="status"
+          >
+            {clearLine}
+          </p>
+        ) : null}
+        {clearError !== null ? (
+          <p
+            className="text-xs leading-snug font-black text-destructive"
+            role="alert"
+          >
+            {clearError}
+          </p>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+function Placeholder({ tab }: { tab: 'ai' }) {
   const copy = SETTINGS_TAB_PLACEHOLDERS[tab];
   return (
     <div className="flex flex-col items-center gap-2 px-4 py-10 text-center">

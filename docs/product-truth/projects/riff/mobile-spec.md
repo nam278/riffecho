@@ -845,6 +845,7 @@ Nguồn hiệu lực trên mobile:
 | `auto` + `preferAiOverOnDevice=true` | Native VI → AI → `tlang=vi`; AI lỗi fallback có hint |
 | `on-device` | Không hỗ trợ; hiện hint và xử lý như `auto` |
 
+- Giai đoạn P3 #181 (AI chưa nối): `auto` ở cả hai giá trị Ưu tiên AI đều đi YouTube thẳng (không gửi gì tới AI, hint Ưu tiên AI trong Settings nói rõ bước AI được bỏ qua); `ai` hiện hint “chưa sẵn sàng”, không fallback YouTube im lặng. VI chỉ hiện ở Xem (dưới từng dòng transcript + sheet Dịch); Nghe chép/Luyện không hiện VI.
 - AI chỉ gửi câu đang học + tối đa 3 câu kế tiếp + câu EN trước làm context, giống extension.
 - Cache `ai-translation:<videoId>` 30 ngày, 50 video/2000 entry.
 - Không dịch toàn bộ video trước; chỉ active + prefetch.

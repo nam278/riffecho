@@ -17,9 +17,12 @@ import {
   Captions,
   Focus,
   Headphones,
+  Languages,
+  RefreshCw,
 } from 'lucide-react';
 
 import { ModeToggle } from '@riff/components/ModeToggle';
+import { Badge } from '@riff/components/ui/badge';
 import { Button } from '@riff/components/ui/button';
 import { Progress } from '@riff/components/ui/progress';
 import {
@@ -45,6 +48,7 @@ import { DrillCard } from '@/screens/DrillCard';
 import { GameHud } from '@/screens/GameHud';
 import { ManualAbPanel } from '@/screens/ManualAbPanel';
 import { SentenceList } from '@/screens/SentenceList';
+import { TranslationSheet } from '@/screens/TranslationSheet';
 import {
   buildDrillCheckResult,
   drillCheckGate,
@@ -62,6 +66,8 @@ import { useLuyenSession } from '@/state/use-luyen';
 import { useManualAbSession } from '@/state/use-manual-ab';
 import { usePlayerMount } from '@/state/use-player';
 import { useRecorder } from '@/state/use-recorder';
+import { viStatusCopy } from '@/state/translation-view';
+import { useViTranslation } from '@/state/use-vi-translation';
 import { useWatchPlayer } from '@/state/use-watch';
 import {
   dictationPreferredSegmentId,
@@ -141,6 +147,49 @@ export function PlayerScreen({
   const dictationMode = mode === 'dictation';
   const luyenMode = mode === 'practice';
   const segmentPlayer = useDictationPlayer(adapter, dictationMode || luyenMode);
+
+  // VI translation (#181): Xem only — the hook stays inert in the
+  // practice modes, so no VI text can leak a dictation answer. The
+  // settings snapshot comes with the mounted player record.
+  const vi = useViTranslation({
+    videoId,
+    enSegments: segments,
+    enabled: watching,
+    settings:
+      player.status === 'ready'
+        ? {
+            translationEnabled: player.translationEnabled,
+            translationSource: player.translationSource,
+            preferVietnameseCaptions: player.preferVietnameseCaptions,
+            preferAiOverOnDevice: player.preferAiOverOnDevice,
+          }
+        : {
+            translationEnabled: false,
+            translationSource: 'auto',
+            preferVietnameseCaptions: true,
+            preferAiOverOnDevice: false,
+          },
+  });
+  const [translationSheetOpen, setTranslationSheetOpen] = useState(false);
+  const translationTriggerRef = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    if (!watching) setTranslationSheetOpen(false);
+  }, [watching]);
+  const activeWatchSegment =
+    watching && activeIndex >= 0 ? (segments[activeIndex] ?? null) : null;
+  const activeViText =
+    activeWatchSegment !== null
+      ? (vi.bySegmentId.get(activeWatchSegment.id) ?? null)
+      : null;
+  const translationCopy = viStatusCopy({
+    phase: vi.phase,
+    translated: vi.translated,
+    failureReason: vi.failureReason,
+    cueMissing:
+      vi.phase === 'ready' &&
+      activeWatchSegment !== null &&
+      activeViText === null,
+  });
 
   // Tây Du Ký game (#174): the AppShell controller owns one counted set
   // shared by Nghe chép Kiểm tra and Luyện Kiểm tra for the app session.
@@ -595,6 +644,54 @@ export function PlayerScreen({
         </div>
       )}
 
+      {/* Translation bar (#181): Xem only, hidden while dịch is off.
+          Opens the Dịch sheet; retry appears only on a failed load. */}
+      {watching &&
+      player.status === 'ready' &&
+      segments.length > 0 &&
+      player.translationEnabled ? (
+        <div className="flex shrink-0 items-center gap-1.5 px-3 pb-2">
+          <Button
+            className="min-h-11 shrink-0 px-3 text-sm"
+            onClick={(event) => {
+              translationTriggerRef.current = event.currentTarget;
+              setTranslationSheetOpen(true);
+            }}
+            ref={translationTriggerRef}
+            type="button"
+            variant="outline"
+          >
+            <Languages aria-hidden="true" className="size-4" />
+            Dịch
+          </Button>
+          {translationCopy.label.length > 0 ? (
+            <Badge
+              className="shrink-0 border-2 border-foreground bg-secondary text-[10px] font-black text-secondary-foreground"
+              variant="secondary"
+            >
+              {translationCopy.label}
+            </Badge>
+          ) : null}
+          {translationCopy.hint !== null ? (
+            <span className="min-w-0 flex-1 truncate text-[11px] leading-snug font-bold text-muted-foreground">
+              {translationCopy.hint}
+            </span>
+          ) : null}
+          {translationCopy.canRetry ? (
+            <Button
+              aria-label="Thử lại tải bản dịch"
+              className="size-11 shrink-0"
+              onClick={vi.retry}
+              size="icon"
+              type="button"
+              variant="outline"
+            >
+              <RefreshCw aria-hidden="true" className="size-4" />
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+
       {player.status === 'ready' ? (
         <VideoInfoStrip
           icon={dictationMode ? 'headphones' : 'captions'}
@@ -814,6 +911,7 @@ export function PlayerScreen({
         >
           {segments.map((segment, index) => {
             const active = index === activeIndex;
+            const rowVi = vi.bySegmentId.get(segment.id) ?? null;
             return (
               <li key={segment.id}>
                 <button
@@ -832,7 +930,14 @@ export function PlayerScreen({
                   <span className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
                     {formatTimeMs(segment.startMs)}
                   </span>
-                  <span className="min-w-0">{segment.text}</span>
+                  <span className="flex min-w-0 flex-col">
+                    <span>{segment.text}</span>
+                    {rowVi !== null ? (
+                      <span className="text-sm font-normal text-muted-foreground">
+                        {rowVi}
+                      </span>
+                    ) : null}
+                  </span>
                 </button>
               </li>
             );
@@ -842,6 +947,19 @@ export function PlayerScreen({
           ) : null}
         </ol>
       )}
+
+      {translationSheetOpen && watching ? (
+        <TranslationSheet
+          canClearCache={vi.phase === 'ready' || vi.phase === 'error'}
+          copy={translationCopy}
+          enText={activeWatchSegment?.text ?? null}
+          onClearVideoCache={vi.clearVideoCache}
+          onClose={() => setTranslationSheetOpen(false)}
+          onRetry={vi.retry}
+          triggerRef={translationTriggerRef}
+          viText={activeViText}
+        />
+      ) : null}
     </main>
   );
 }

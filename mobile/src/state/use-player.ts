@@ -5,7 +5,11 @@
  */
 import { useEffect, useRef, useState, type RefObject } from 'react';
 
-import type { RiffStorage, VideoRecord } from '@riff/lib/storage';
+import type {
+  RiffStorage,
+  Settings,
+  VideoRecord,
+} from '@riff/lib/storage';
 
 import type { PlayerAdapter } from '@/platform/player';
 import { mountYouTubePlayer, YouTubeMountError } from '@/platform/youtube-player';
@@ -19,6 +23,11 @@ export type PlayerState =
       resumeIndex: number;
       autoScroll: boolean;
       dictationIgnoreEdgeExtras: boolean;
+      /** Translation settings snapshot for Xem VI (#181). */
+      translationEnabled: boolean;
+      translationSource: Settings['translationSource'];
+      preferVietnameseCaptions: boolean;
+      preferAiOverOnDevice: boolean;
       adapter: PlayerAdapter;
     }
   | { status: 'not-found' }
@@ -73,6 +82,10 @@ export function usePlayerMount(
           resumeIndex: opened.resumeIndex,
           autoScroll: opened.autoScroll,
           dictationIgnoreEdgeExtras: opened.dictationIgnoreEdgeExtras,
+          translationEnabled: opened.translationEnabled,
+          translationSource: opened.translationSource,
+          preferVietnameseCaptions: opened.preferVietnameseCaptions,
+          preferAiOverOnDevice: opened.preferAiOverOnDevice,
           adapter,
         });
       } catch (err) {
