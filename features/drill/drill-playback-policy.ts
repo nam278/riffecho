@@ -60,6 +60,26 @@ export function sampleStartAction(phase: DrillPhase): 'select' | 'play' {
   }
 }
 
+/**
+ * Entering Luyện must silence continuous playback exactly once per
+ * activation and video. The mode switch already sends STOP, but opening
+ * the panel with Luyện saved (or an SPA video change while in Luyện)
+ * has no switch — without this the new video plays straight through
+ * behind the drill card. `tabId` must be resolved first, or the STOP
+ * would be dropped before it can be sent.
+ */
+export function drillEntryStopAction(input: {
+  drill: boolean;
+  videoId: string | null;
+  tabId: number | null;
+  stoppedForVideoId: string | null;
+}): 'stop' | 'ignore' {
+  if (!input.drill || input.videoId === null || input.tabId === null) {
+    return 'ignore';
+  }
+  return input.stoppedForVideoId === input.videoId ? 'ignore' : 'stop';
+}
+
 export type RiffTransition = 'select' | 'next';
 
 /**
