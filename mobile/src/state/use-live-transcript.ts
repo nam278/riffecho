@@ -44,6 +44,11 @@ export function useLiveTranscript(): LiveTranscriptView {
   const sessionRef = useRef<SpeechSession | null>(null);
   const failedRef = useRef(false);
   const interimRef = useRef('');
+  // Superseded-start guard: reset/stop/new-start bump this so a late
+  // settle of an older startSession (success OR the engine's 'cancelled'
+  // sentinel) is swallowed instead of overwriting fresh state or showing
+  // the sentinel as an alert.
+  const startGenerationRef = useRef(0);
 
   const refreshAvailability = useCallback(async () => {
     const next = await osSpeechAvailability();
@@ -55,6 +60,7 @@ export function useLiveTranscript(): LiveTranscriptView {
   useEffect(() => {
     void refreshAvailability();
     return () => {
+      startGenerationRef.current += 1;
       const session = sessionRef.current;
       sessionRef.current = null;
       if (session !== null) {
@@ -64,6 +70,8 @@ export function useLiveTranscript(): LiveTranscriptView {
   }, [refreshAvailability]);
 
   const startSession = useCallback(async () => {
+    const gen = ++startGenerationRef.current;
+    const isCurrent = () => gen === startGenerationRef.current;
     failedRef.current = false;
     interimRef.current = '';
     setInterim('');
@@ -76,16 +84,19 @@ export function useLiveTranscript(): LiveTranscriptView {
       await session.start({
         language: 'en-US',
         onPartial: (partial) => {
+          if (!isCurrent()) return;
           interimRef.current = partial;
           setInterim(partial);
           setStatus((current) => (current === 'error' ? current : 'listening'));
         },
         onError: (message) => {
+          if (!isCurrent()) return;
           failedRef.current = true;
           setError(message);
           setStatus('error');
         },
       });
+      if (!isCurrent()) return;
       // A successful start (including a legacy-retry recovery) clears any
       // error latched during the attempt, so Kiểm tra is not blocked by a
       // path that ultimately worked.
@@ -93,6 +104,9 @@ export function useLiveTranscript(): LiveTranscriptView {
       setError(null);
       setStatus('listening');
     } catch (sessionError) {
+      // Superseded (reset/stopped/restarted meanwhile): swallow — notably
+      // the engine's 'cancelled' sentinel must never become alert text.
+      if (!isCurrent()) return;
       failedRef.current = true;
       setError(
         sessionError instanceof Error && sessionError.message
@@ -104,6 +118,7 @@ export function useLiveTranscript(): LiveTranscriptView {
   }, []);
 
   const stopSession = useCallback(async (): Promise<string> => {
+    startGenerationRef.current += 1;
     const session = sessionRef.current;
     sessionRef.current = null;
     let finalText = interimRef.current;
@@ -123,6 +138,7 @@ export function useLiveTranscript(): LiveTranscriptView {
   }, []);
 
   const resetSession = useCallback(async () => {
+    startGenerationRef.current += 1;
     const session = sessionRef.current;
     sessionRef.current = null;
     failedRef.current = false;

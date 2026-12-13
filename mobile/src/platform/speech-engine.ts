@@ -151,6 +151,12 @@ export function createOsSpeechSession(): SpeechSession {
     preferLegacy: boolean,
     gen: number,
   ): Promise<void> => {
+    if (gen !== generation) {
+      // Cancelled (or superseded) before this attempt even began — e.g.
+      // during the legacy-retry teardown wait. Never call the native
+      // start on a detached session: it would orphan the recognizer.
+      throw new SpeechStartError('cancelled');
+    }
     failedMessage = null;
     await SpeechRecognition.start({
       language: LANGUAGE,
