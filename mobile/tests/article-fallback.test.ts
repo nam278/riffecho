@@ -18,6 +18,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 type PageLoadedPayload = { url: string; title: string };
 
 const mocks = vi.hoisted(() => ({
+  nativeFetch: vi.fn(),
   open: vi.fn(),
   evaluate: vi.fn(),
   close: vi.fn(),
@@ -34,6 +35,9 @@ const mocks = vi.hoisted(() => ({
   } | null,
 }));
 
+vi.mock('@/platform/native-http', () => ({
+  nativeFetch: mocks.nativeFetch,
+}));
 vi.mock('@/platform/article-browser', () => {
   class ArticleBrowserUnavailableError extends Error {
     readonly code = 'unavailable' as const;
@@ -79,6 +83,7 @@ vi.mock('@capacitor/app', () => ({
 }));
 
 import { ArticleScreen } from '@/screens/Article';
+import { resetAiCatalogCache } from '@/state/ai-config';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT =
   true;
@@ -92,7 +97,12 @@ const SNAPSHOT_DATA_URL = 'data:image/jpeg;base64,FAKEJPEG';
 const roots: Root[] = [];
 let rectSpy: ReturnType<typeof vi.spyOn> | undefined;
 
-function fakeStorage() {
+function fakeStorage(
+  overrides: {
+    settings?: Record<string, unknown>;
+    aiKey?: string | null;
+  } = {},
+) {
   const settings = {
     translationEnabled: false,
     translationSource: 'auto',
@@ -104,16 +114,27 @@ function fakeStorage() {
     aiTtsEnabled: false,
     aiTtsVoice: 'Kore',
     aiTtsModel: '',
+    ...overrides.settings,
   };
   return {
     getIndex: vi.fn(async () => ({ videoIds: [], settings })),
     getVideo: vi.fn(async () => null),
     getProgress: vi.fn(async () => null),
-    getAiKey: vi.fn(async () => null),
+    getAiKey: vi.fn(async () => overrides.aiKey ?? null),
   } as never;
 }
 
 function setupMocks(): void {
+  resetAiCatalogCache();
+  mocks.nativeFetch.mockReset();
+  mocks.nativeFetch.mockImplementation(async () =>
+    new Response(
+      JSON.stringify({
+        choices: [{ message: { content: 'Bản dịch đoạn một.' } }],
+      }),
+      { status: 200, headers: { 'content-type': 'application/json' } },
+    ),
+  );
   mocks.handlers.clear();
   mocks.open.mockReset();
   mocks.open.mockResolvedValue({ canGoBack: false });
@@ -141,7 +162,10 @@ function setupMocks(): void {
   );
 }
 
-async function renderArticle(url = ARTICLE_URL): Promise<HTMLElement> {
+async function renderArticle(
+  url = ARTICLE_URL,
+  storage?: ReturnType<typeof fakeStorage>,
+): Promise<HTMLElement> {
   const container = document.createElement('div');
   document.body.appendChild(container);
   const root = createRoot(container);
@@ -149,7 +173,7 @@ async function renderArticle(url = ARTICLE_URL): Promise<HTMLElement> {
   await act(async () => {
     root.render(
       createElement(ArticleScreen, {
-        storage: fakeStorage(),
+        storage: storage ?? fakeStorage(),
         onBack: () => undefined,
         url,
       }),
@@ -172,6 +196,34 @@ async function fireParagraphs(paragraphs: unknown[]): Promise<void> {
   await act(async () => {
     onParagraphs?.({ paragraphs } as never);
   });
+}
+
+async function fireParagraphAction(payload: {
+  action: string;
+  index: number;
+  text: string;
+}): Promise<void> {
+  const onParagraphAction = mocks.handlers.get('paragraphAction') as unknown as
+    | ((payload: { action: string; index: number; text: string }) => void)
+    | undefined;
+  expect(onParagraphAction).toBeDefined();
+  await act(async () => {
+    onParagraphAction?.(payload);
+  });
+}
+
+function evaluatedScripts(): string[] {
+  return mocks.evaluate.mock.calls.map((call: unknown[]) => String(call[0]));
+}
+
+async function waitForEvaluateContaining(text: string): Promise<boolean> {
+  for (let i = 0; i < 200; i += 1) {
+    if (evaluatedScripts().some((script) => script.includes(text))) return true;
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+  }
+  return evaluatedScripts().some((script) => script.includes(text));
 }
 
 async function fireWordTap(word: string): Promise<void> {
@@ -313,8 +365,8 @@ describe('ArticleScreen original-page-only surface (#220)', () => {
     await fireParagraphs([{ index: 0, text: 'Only one paragraph here.' }]);
     await settle();
 
-    // Tap/selection script + paragraph probe both ran…
-    expect(mocks.evaluate).toHaveBeenCalledTimes(2);
+    // Tap/selection script + paragraph probe + Dịch actions ran…
+    expect(mocks.evaluate).toHaveBeenCalledTimes(3);
     // …and the page simply stays: no failed surface, no demotion.
     expect(container.textContent).not.toContain(FAILED_TEXT);
   });
@@ -512,6 +564,72 @@ describe('ArticleScreen original-page-only surface (#220)', () => {
 
     expect(await waitForFailed(container)).toBe(true);
     expect(snapshotImg(container)).toBeNull();
+  });
+
+  it('shows a clear reason at the paragraph when translation is insufficient, with no network call (#221)', async () => {
+    await renderArticle();
+    await firePageLoaded(ARTICLE_URL);
+    await fireParagraphs([{ index: 0, text: 'Climate talks resume today.' }]);
+    mocks.evaluate.mockClear();
+
+    await fireParagraphAction({
+      action: 'translate',
+      index: 0,
+      text: 'Climate talks resume today.',
+    });
+
+    expect(await waitForEvaluateContaining('Chưa bật dịch')).toBe(true);
+    expect(mocks.nativeFetch).not.toHaveBeenCalled();
+    expect(mocks.lookupSheetProps).toBeNull();
+  });
+
+  it('caches a paragraph translation for the document session and clears it on the next load (#221)', async () => {
+    await renderArticle(
+      ARTICLE_URL,
+      fakeStorage({
+        settings: { translationEnabled: true, translationSource: 'ai' },
+        aiKey: 'test-key',
+      }),
+    );
+    await firePageLoaded(ARTICLE_URL);
+    await fireParagraphs([{ index: 0, text: 'Climate talks resume today.' }]);
+
+    await fireParagraphAction({
+      action: 'translate',
+      index: 0,
+      text: 'Climate talks resume today.',
+    });
+    expect(await waitForEvaluateContaining('Bản dịch đoạn một.')).toBe(true);
+    expect(mocks.nativeFetch).toHaveBeenCalledTimes(1);
+
+    // Re-tap in the same document: served from the session cache.
+    await fireParagraphAction({
+      action: 'translate',
+      index: 0,
+      text: 'Climate talks resume today.',
+    });
+    await settle();
+    expect(mocks.nativeFetch).toHaveBeenCalledTimes(1);
+
+    // A new document load discards the cache: translating calls again.
+    await firePageLoaded('https://example.com/next');
+    await fireParagraphs([{ index: 0, text: 'Climate talks resume today.' }]);
+    mocks.evaluate.mockClear();
+    await fireParagraphAction({
+      action: 'translate',
+      index: 0,
+      text: 'Climate talks resume today.',
+    });
+    expect(await waitForEvaluateContaining('Bản dịch đoạn một.')).toBe(true);
+    expect(mocks.nativeFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('injects the Dịch actions script on article pages but not on Google results (#221)', async () => {
+    await renderArticle();
+    await firePageLoaded(ARTICLE_URL);
+    const articleScripts = evaluatedScripts().join('\n');
+    expect(articleScripts).toContain('__riffechoShowParagraphTranslation');
+    expect(articleScripts).toContain('riffecho-dich-btn');
   });
 
   it('clears stale paragraphs at the start of the pageLoaded handler (source pin until #221 consumes paragraphsRef)', () => {

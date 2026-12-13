@@ -14,7 +14,9 @@
  * blank container; it resolves empty/null on any failure. Injected page
  * scripts are TS string builders (`state/article-inject`) evaluated
  * through `evaluate`; their bridge messages surface as
- * `wordTap` / `paragraphs` events beside the navigation events.
+ * `wordTap` / `paragraphs` / `paragraphAction` events beside the
+ * navigation events. Unknown page message types are dropped by the
+ * native side, exactly as before.
  *
  * Off-native (browser dev, unit tests) `open` rejects as
  * unavailable so the host shows its failed state, and every other
@@ -41,6 +43,7 @@ export type ArticleBrowserEventMap = {
   loadFailed: { url: string; error: string };
   canGoBackChanged: { canGoBack: boolean };
   paragraphs: { paragraphs: unknown };
+  paragraphAction: { action: string; index: number; text: string };
 };
 
 export type ArticleBrowserEventName =
@@ -81,6 +84,10 @@ interface ArticleBrowserPlugin {
   addListener(
     eventName: 'paragraphs',
     listener: (event: ArticleBrowserEventMap['paragraphs']) => void,
+  ): Promise<PluginListenerHandle>;
+  addListener(
+    eventName: 'paragraphAction',
+    listener: (event: ArticleBrowserEventMap['paragraphAction']) => void,
   ): Promise<PluginListenerHandle>;
 }
 

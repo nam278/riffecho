@@ -16,7 +16,8 @@ owns a sibling WKWebView/WebView framed into the React host container.
 - `evaluate({script})` — run an injected TS-built script string.
 - `openSystemBrowser({url})` — last resort outside the app.
 
-Events: `wordTap {word}`, `paragraphs {paragraphs}`, `urlChanged` /
+Events: `wordTap {word}`, `paragraphs {paragraphs}`,
+`paragraphAction {action, index, text}` (#221), `urlChanged` /
 `pageLoaded {url, title}`, `loadFailed {url, error}`,
 `canGoBackChanged {canGoBack}`.
 

@@ -17,10 +17,14 @@
  * WKScriptMessageHandler on iOS) as JSON `{type, …}` messages.
  *
  * The paragraph probe posts `[{index, text}]` for the page's `<p>`
- * elements; later tickets hook per-paragraph Dịch/loa buttons onto
- * that index/text list — see the probe script's hook comment. The
- * probe never switches surfaces (#220: the original page is the
- * only reading surface).
+ * elements. The Dịch actions script (#221) walks the same `<p>` list
+ * in the same order — tagging each paragraph with its probe index —
+ * and inserts a **Dịch** button row right after it; a tap posts
+ * `{type:'paragraphAction', action:'translate', index, text}` through
+ * the bridge, and the host renders the result under the paragraph
+ * via `buildParagraphTranslationResultScript`. The probe/actions
+ * never switch surfaces (#220: the original page is the only
+ * reading surface).
  */
 import {
   CANCEL_SCROLL_MAX_PX,
@@ -286,11 +290,11 @@ ${POST_HELPER}
 /**
  * Paragraph probe: posts `{type:'paragraphs', paragraphs:[{index,
  * text}]}` for every non-empty `<p>` (whitespace-normalized, capped).
- * HOOK (#221+): per-paragraph Dịch/loa buttons attach per index —
- * tag each `<p>` with its probe index before injecting buttons so a
- * button always posts back the exact paragraph it sits on. A page
- * with few/no paragraphs simply has few/no paragraph actions; the
- * probe result never changes the surface (#220).
+ * The matching index assignment is repeated by the Dịch actions
+ * script below (same traversal, same caps), so index↔text stays the
+ * source of truth across both scripts. A page with few/no paragraphs
+ * simply has few/no paragraph actions; the probe result never
+ * changes the surface (#220).
  */
 export function buildParagraphProbeScript(): string {
   return `
@@ -307,6 +311,156 @@ ${POST_HELPER}
     paragraphs.push({ index: paragraphs.length, text: text });
   }
   postMessage({ type: 'paragraphs', paragraphs: paragraphs });
+})();
+`;
+}
+
+export type ParagraphActionState =
+  | 'loading'
+  | 'done'
+  | 'unavailable'
+  | 'failed';
+
+export type ParagraphAction = {
+  action: 'translate';
+  index: number;
+  text: string;
+};
+
+/**
+ * Sanitize a native `paragraphAction` payload. The message carries
+ * both the probe index and the exact paragraph text captured when
+ * the button was installed: the index locates the button row/result
+ * slot page-side, while the text lets the host detect a stale
+ * mapping (DOM moved between probe and install) instead of
+ * translating whatever paragraph now sits at that index.
+ */
+export function parseParagraphAction(value: unknown): ParagraphAction | null {
+  if (value === null || typeof value !== 'object') return null;
+  const payload = value as {
+    action?: unknown;
+    index?: unknown;
+    text?: unknown;
+  };
+  if (payload.action !== 'translate') return null;
+  if (
+    typeof payload.index !== 'number' ||
+    !Number.isInteger(payload.index) ||
+    payload.index < 0
+  ) {
+    return null;
+  }
+  if (typeof payload.text !== 'string') return null;
+  const text = payload.text.trim().slice(0, MAX_PARAGRAPH_CHARS);
+  if (text.length === 0) return null;
+  return { action: 'translate', index: payload.index, text };
+}
+
+/**
+ * Per-paragraph **Dịch** buttons (#221): walks the same `<p>` list as
+ * the probe (same normalization/caps, so indexes line up), tags each
+ * paragraph with `data-riffecho-index`, and inserts a button row
+ * directly after it. Plain publisher-page CSS (no app tokens exist
+ * there) with a ≥44px-tall tappable button that never covers text —
+ * it sits in normal flow after the paragraph. A tap posts
+ * `{type:'paragraphAction', action:'translate', index, text}`.
+ * Idempotent per paragraph (already-tagged nodes are skipped), so a
+ * re-evaluation never duplicates rows. Buttons are real `<button>`s,
+ * which the tap-word script already treats as interactive (no word
+ * lookup fires from them).
+ *
+ * Also defines `window.__riffechoShowParagraphTranslation(index,
+ * {state, text})`, the single render entry the host's result scripts
+ * call; text is assigned via `textContent` only.
+ */
+export function buildParagraphActionsScript(): string {
+  return `
+(function () {
+${POST_HELPER}
+  var MAX_PARAGRAPHS = 200;
+  var MAX_CHARS = 1000;
+  if (!document.getElementById('riffecho-dich-style')) {
+    var style = document.createElement('style');
+    style.id = 'riffecho-dich-style';
+    style.textContent = [
+      '.riffecho-dich-row{margin:6px 0 12px 0;}',
+      '.riffecho-dich-btn{min-height:44px;min-width:44px;padding:10px 18px;border-radius:999px;border:1px solid #444;background:#ffffff;color:#111111;font:600 15px system-ui,sans-serif;cursor:pointer;}',
+      '.riffecho-dich-btn:disabled{opacity:0.55;}',
+      '.riffecho-dich-result{margin-top:6px;padding:10px 12px;border-radius:10px;border-left:3px solid #2563eb;background:#f3f4f6;color:#111111;font:15px/1.5 system-ui,sans-serif;}',
+      '.riffecho-dich-result[data-state="unavailable"],.riffecho-dich-result[data-state="failed"]{border-left-color:#b91c1c;color:#7f1d1d;}'
+    ].join('\\n');
+    (document.head || document.documentElement).appendChild(style);
+  }
+  window.__riffechoShowParagraphTranslation = function (index, payload) {
+    var row = document.querySelector('[data-riffecho-dich-row="' + index + '"]');
+    if (!row) return;
+    var result = row.querySelector('.riffecho-dich-result');
+    if (!result) {
+      result = document.createElement('div');
+      result.className = 'riffecho-dich-result';
+      row.appendChild(result);
+    }
+    var state = (payload && payload.state) || 'done';
+    result.setAttribute('data-state', state);
+    result.textContent = (payload && payload.text) || '';
+    result.style.display = result.textContent ? '' : 'none';
+    var btn = row.querySelector('button');
+    if (btn) {
+      btn.disabled = state === 'loading';
+      if (state === 'done') btn.textContent = 'Đã dịch';
+    }
+  };
+  var nodes = document.querySelectorAll('p');
+  var index = 0;
+  for (var i = 0; i < nodes.length && index < MAX_PARAGRAPHS; i += 1) {
+    var p = nodes[i];
+    if (p.getAttribute && p.getAttribute('data-riffecho-index') !== null) continue;
+    var text = (p.innerText || p.textContent || '').replace(/\\s+/g, ' ').trim();
+    if (text.length === 0) continue;
+    if (text.length > MAX_CHARS) text = text.slice(0, MAX_CHARS);
+    var capturedIndex = index;
+    var capturedText = text;
+    p.setAttribute('data-riffecho-index', String(capturedIndex));
+    var row = document.createElement('div');
+    row.className = 'riffecho-dich-row';
+    row.setAttribute('data-riffecho-dich-row', String(capturedIndex));
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'riffecho-dich-btn';
+    btn.textContent = 'Dịch';
+    btn.setAttribute('aria-label', 'Dịch đoạn này');
+    btn.addEventListener('click', function (event) {
+      if (event) { event.preventDefault(); event.stopPropagation(); }
+      postMessage({ type: 'paragraphAction', action: 'translate', index: capturedIndex, text: capturedText });
+    });
+    row.appendChild(btn);
+    if (p.parentNode) p.parentNode.insertBefore(row, p.nextSibling);
+    index += 1;
+  }
+})();
+`;
+}
+
+/**
+ * Render one paragraph translation outcome under its paragraph:
+ * evaluates the show-helper the actions script installed. The
+ * payload is JSON-encoded into the script string (never interpolated
+ * raw), and the page helper assigns it via `textContent`.
+ */
+export function buildParagraphTranslationResultScript(input: {
+  index: number;
+  state: ParagraphActionState;
+  text: string;
+}): string {
+  const payload = JSON.stringify({
+    state: input.state,
+    text: input.text.slice(0, MAX_PARAGRAPH_CHARS + 500),
+  });
+  return `
+(function () {
+  if (typeof window.__riffechoShowParagraphTranslation === 'function') {
+    window.__riffechoShowParagraphTranslation(${input.index}, ${payload});
+  }
 })();
 `;
 }

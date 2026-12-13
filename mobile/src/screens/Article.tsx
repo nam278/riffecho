@@ -18,7 +18,14 @@
  * shows the failed state with the system-browser last resort, while
  * a failed script injection or a thin paragraph probe never
  * switches surfaces — the page stays as-is (lookup may be limited).
- * A Google results page gets tap/selection lookup only (no probe).
+ * A paragraph **Dịch** tap (#221) posts back through the bridge and
+ * translates exactly that paragraph EN→VI under Hard rule 11 (AI
+ * only when the effective source is AI; otherwise a visible reason
+ * at the paragraph and zero network), rendered right under the
+ * paragraph on the original page. Translations cache in memory for
+ * the reading session only — a new document load discards them and
+ * nothing is written to storage. A Google results page gets
+ * tap/selection lookup only (no probe, no Dịch buttons).
  * In-page links navigate inside the WebView; the header back walks
  * WebView history first (`canGoBack`), then the route back.
  */
@@ -45,11 +52,19 @@ import {
   type ArticleFrame,
 } from '@/platform/article-browser';
 import {
+  buildParagraphActionsScript,
   buildParagraphProbeScript,
+  buildParagraphTranslationResultScript,
   buildTapWordScript,
   parseArticleParagraphs,
+  parseParagraphAction,
   type ArticleParagraph,
+  type ParagraphActionState,
 } from '@/state/article-inject';
+import {
+  createArticleParagraphCache,
+  translateArticleParagraph,
+} from '@/state/article-translate';
 import {
   createMobileLookup,
   type LookupSettingsSnapshot,
@@ -112,10 +127,14 @@ export function ArticleScreen({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const headerRef = useRef<HTMLElement | null>(null);
   const openedRef = useRef(false);
-  // Latest probed paragraphs, kept for the later per-paragraph
-  // Dịch/loa tickets (#221/#222) to hook onto. The probe result
+  // Latest probed paragraphs (#220 probe; consumed by #221 Dịch
+  // taps to validate the index↔text mapping). The probe result
   // never changes the surface (#220).
   const paragraphsRef = useRef<ArticleParagraph[]>([]);
+  // Reading-session paragraph translations (#221): index+source-text
+  // keyed, cleared on every document load, never persisted.
+  const paragraphCache = useMemo(() => createArticleParagraphCache(), []);
+  const translatingIndexesRef = useRef(new Set<number>());
   // Generation guard for in-flight snapshot captures: bumped by
   // pageLoaded, urlChanged, showFailed and unmount, so a capture
   // that resolves after the page navigated/failed or the screen
@@ -134,8 +153,11 @@ export function ArticleScreen({
   currentUrlRef.current = currentUrl;
   const onBackRef = useRef(onBack);
   onBackRef.current = onBack;
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
 
   const lookupSessionId = useMemo(() => createAiSessionId(), []);
+  const articleTranslateSessionId = useMemo(() => createAiSessionId(), []);
   const lookupFn = useMemo<
     (
       text: string,
@@ -251,6 +273,65 @@ export function ArticleScreen({
     await showArticleAfterSheet();
   }, [showArticleAfterSheet]);
 
+  // Per-paragraph Dịch tap (#221): translate exactly the tapped
+  // paragraph through the rule-11 gated pipeline and render the
+  // outcome right under it on the original page. A re-tap in the
+  // same document serves the session cache without calling the
+  // translator again; results landing after a navigation/unmount
+  // (epoch bump) are dropped instead of painting on the new page.
+  const translateParagraph = useCallback(
+    async (raw: unknown): Promise<void> => {
+      const action = parseParagraphAction(raw);
+      if (action === null) return;
+      if (translatingIndexesRef.current.has(action.index)) return;
+      const probed = paragraphsRef.current[action.index];
+      const sourceText =
+        probed?.text === action.text ? probed.text : action.text;
+      const showResult = async (
+        state: ParagraphActionState,
+        text: string,
+      ): Promise<void> => {
+        await evaluateArticleScript(
+          buildParagraphTranslationResultScript({
+            index: action.index,
+            state,
+            text,
+          }),
+        ).catch(() => undefined);
+      };
+
+      const cached = paragraphCache.get(action.index, sourceText);
+      if (cached !== undefined) {
+        await showResult('done', cached);
+        return;
+      }
+
+      const epoch = sheetEpochRef.current;
+      translatingIndexesRef.current.add(action.index);
+      try {
+        await showResult('loading', 'Đang dịch…');
+        const outcome = await translateArticleParagraph({
+          text: sourceText,
+          settings: settingsRef.current ?? DEFAULT_LOOKUP_SETTINGS,
+          storage,
+          sessionId: articleTranslateSessionId,
+        });
+        if (epoch !== sheetEpochRef.current || !mountedRef.current) return;
+        if (outcome.status === 'done') {
+          paragraphCache.set(action.index, sourceText, outcome.text);
+          await showResult('done', outcome.text);
+        } else {
+          await showResult(outcome.status, outcome.reason);
+        }
+      } finally {
+        translatingIndexesRef.current.delete(action.index);
+      }
+    },
+    [articleTranslateSessionId, paragraphCache, storage],
+  );
+  const translateParagraphRef = useRef(translateParagraph);
+  translateParagraphRef.current = translateParagraph;
+
   // The only non-WebView state (#220): the native page could not be
   // shown at all (load failure / open failure / no host frame).
   // Close the native view so its surface cannot cover the React
@@ -274,6 +355,7 @@ export function ArticleScreen({
     await evaluateArticleScript(buildTapWordScript());
     if (!isGoogleSearchPageUrl(loadedUrl)) {
       await evaluateArticleScript(buildParagraphProbeScript());
+      await evaluateArticleScript(buildParagraphActionsScript());
     }
   }, []);
 
@@ -308,6 +390,8 @@ export function ArticleScreen({
         // an open sheet no longer matches the page.
         sheetEpochRef.current += 1;
         paragraphsRef.current = [];
+        // #221: a new document discards the reading-session cache.
+        paragraphCache.clear();
         setSheetSnapshot(null);
         setWebReady(true);
         const effectiveUrl =
@@ -346,9 +430,14 @@ export function ArticleScreen({
       }),
     );
     track(
+      addArticleBrowserListener('paragraphAction', (payload) => {
+        void translateParagraphRef.current(payload);
+      }),
+    );
+    track(
       addArticleBrowserListener('paragraphs', (payload) => {
-        // Probe readiness for the later per-paragraph tickets only;
-        // the result never changes the surface (#220).
+        // Probe result validates #221 Dịch index↔text mapping; it
+        // never changes the surface (#220).
         paragraphsRef.current = parseArticleParagraphs(payload);
       }),
     );

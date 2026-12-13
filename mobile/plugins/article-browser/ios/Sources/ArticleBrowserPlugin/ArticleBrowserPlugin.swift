@@ -234,6 +234,16 @@ public class ArticleBrowserPlugin: CAPPlugin, CAPBridgedPlugin, WKScriptMessageH
             notifyListeners("wordTap", data: ["word": body["word"] as? String ?? ""])
         case "paragraphs":
             notifyListeners("paragraphs", data: ["paragraphs": body["paragraphs"] ?? []])
+        case "paragraphAction":
+            // Per-paragraph Dịch button tap (#221): forward the probe
+            // index + captured paragraph text; unknown types below
+            // keep being dropped silently.
+            let paragraphIndex = (body["index"] as? NSNumber)?.intValue ?? 0
+            notifyListeners("paragraphAction", data: [
+                "action": body["action"] as? String ?? "",
+                "index": paragraphIndex,
+                "text": body["text"] as? String ?? ""
+            ])
         default:
             break
         }

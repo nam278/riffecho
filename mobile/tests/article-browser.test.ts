@@ -56,6 +56,14 @@ describe('article browser wrapper on a non-native platform', () => {
     await expect(handle.remove()).resolves.toBeUndefined();
   });
 
+  it('returns an inert listener handle for paragraphAction (#221)', async () => {
+    const handle = await addArticleBrowserListener(
+      'paragraphAction',
+      () => undefined,
+    );
+    await expect(handle.remove()).resolves.toBeUndefined();
+  });
+
   it('opens the system browser without throwing', async () => {
     await expect(
       openArticleInSystemBrowser('https://example.com/a'),

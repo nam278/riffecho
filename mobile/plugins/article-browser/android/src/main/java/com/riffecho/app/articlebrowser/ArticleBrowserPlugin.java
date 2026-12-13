@@ -156,6 +156,15 @@ public class ArticleBrowserPlugin extends Plugin {
                         "paragraphs",
                         new JSArray(message.optJSONArray("paragraphs").toString()));
                     getActivity().runOnUiThread(() -> notifyListeners("paragraphs", data));
+                } else if ("paragraphAction".equals(type)) {
+                    // Per-paragraph Dịch button tap (#221): forward the
+                    // probe index + captured paragraph text; unknown
+                    // types keep being dropped silently.
+                    JSObject data = new JSObject();
+                    data.put("action", message.optString("action"));
+                    data.put("index", message.optInt("index"));
+                    data.put("text", message.optString("text"));
+                    getActivity().runOnUiThread(() -> notifyListeners("paragraphAction", data));
                 }
             } catch (Exception ignored) {
                 // Malformed page message: drop it.

@@ -11,9 +11,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  buildParagraphActionsScript,
   buildParagraphProbeScript,
+  buildParagraphTranslationResultScript,
   buildTapWordScript,
   parseArticleParagraphs,
+  parseParagraphAction,
 } from '@/state/article-inject';
 
 type Posted = { type?: unknown; word?: unknown; paragraphs?: unknown };
@@ -276,6 +279,130 @@ describe('paragraph probe injection', () => {
     runScript(buildParagraphProbeScript());
 
     expect(posted).toEqual([{ type: 'paragraphs', paragraphs: [] }]);
+  });
+});
+
+describe('paragraph Dịch buttons injection (#221)', () => {
+  it('adds a Dịch button after each non-empty paragraph, in probe order', () => {
+    document.body.innerHTML =
+      '<article><p>First paragraph text here.</p><p></p>' +
+      '<p>Second paragraph follows it.</p></article>';
+    runScript(buildParagraphActionsScript());
+
+    const buttons = [...document.querySelectorAll('button')];
+    expect(buttons.map((button) => button.textContent)).toEqual([
+      'Dịch',
+      'Dịch',
+    ]);
+    // Each button sits in a row directly after its paragraph.
+    const paragraphs = [...document.querySelectorAll('p')];
+    expect(paragraphs[0]?.nextElementSibling?.contains(buttons[0])).toBe(true);
+    expect(paragraphs[2]?.nextElementSibling?.contains(buttons[1])).toBe(true);
+
+    buttons[1]?.click();
+    expect(posted).toEqual([
+      {
+        type: 'paragraphAction',
+        action: 'translate',
+        index: 1,
+        text: 'Second paragraph follows it.',
+      },
+    ]);
+  });
+
+  it('gives buttons a tappable (>=44px) target via plain injected CSS', () => {
+    document.body.innerHTML = '<p>Some paragraph text here.</p>';
+    runScript(buildParagraphActionsScript());
+
+    const style = document.querySelector('style')?.textContent ?? '';
+    expect(style).toContain('min-height:44px');
+  });
+
+  it('adds no buttons on a page without paragraphs', () => {
+    document.body.innerHTML = '<div>No article body here.</div>';
+    runScript(buildParagraphActionsScript());
+
+    expect(document.querySelectorAll('button')).toHaveLength(0);
+    expect(posted).toEqual([]);
+  });
+
+  it('does not duplicate buttons when evaluated twice on the same DOM', () => {
+    document.body.innerHTML = '<p>Paragraph text here.</p>';
+    runScript(buildParagraphActionsScript());
+    runScript(buildParagraphActionsScript());
+
+    expect(document.querySelectorAll('button')).toHaveLength(1);
+  });
+
+  it('renders a translation result under the paragraph via the result script', () => {
+    document.body.innerHTML = '<p>Paragraph text here.</p>';
+    runScript(buildParagraphActionsScript());
+
+    runScript(
+      buildParagraphTranslationResultScript({
+        index: 0,
+        state: 'done',
+        text: 'Bản dịch đoạn văn.',
+      }),
+    );
+
+    const row = document.querySelector('[data-riffecho-dich-row="0"]');
+    expect(row?.textContent).toContain('Bản dịch đoạn văn.');
+    expect(
+      row?.querySelector('.riffecho-dich-result')?.textContent,
+    ).toBe('Bản dịch đoạn văn.');
+  });
+
+  it('renders result text as text, never as markup', () => {
+    document.body.innerHTML = '<p>Paragraph text here.</p>';
+    runScript(buildParagraphActionsScript());
+
+    runScript(
+      buildParagraphTranslationResultScript({
+        index: 0,
+        state: 'done',
+        text: '<img src=x onerror=alert(1)>',
+      }),
+    );
+
+    const result = document.querySelector('.riffecho-dich-result');
+    expect(result?.querySelector('img')).toBeNull();
+    expect(result?.textContent).toBe('<img src=x onerror=alert(1)>');
+  });
+});
+
+describe('parseParagraphAction', () => {
+  it('accepts a translate action with a valid index and text', () => {
+    expect(
+      parseParagraphAction({
+        action: 'translate',
+        index: 2,
+        text: '  Some paragraph. ',
+      }),
+    ).toEqual({ action: 'translate', index: 2, text: 'Some paragraph.' });
+  });
+
+  it('rejects junk payloads', () => {
+    expect(parseParagraphAction(null)).toBeNull();
+    expect(parseParagraphAction('translate')).toBeNull();
+    expect(
+      parseParagraphAction({ action: 'speak', index: 0, text: 'x' }),
+    ).toBeNull();
+    expect(
+      parseParagraphAction({ action: 'translate', index: -1, text: 'x' }),
+    ).toBeNull();
+    expect(
+      parseParagraphAction({ action: 'translate', index: 1.5, text: 'x' }),
+    ).toBeNull();
+    expect(
+      parseParagraphAction({ action: 'translate', index: '0', text: 'x' }),
+    ).toBeNull();
+    expect(
+      parseParagraphAction({ action: 'translate', index: 0, text: '  ' }),
+    ).toBeNull();
+    expect(
+      parseParagraphAction({ action: 'translate', index: 0 }),
+    ).toBeNull();
   });
 });
 
