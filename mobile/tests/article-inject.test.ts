@@ -310,6 +310,38 @@ describe('paragraph Dịch buttons injection (#221)', () => {
     ]);
   });
 
+  it('posts each button its own paragraph: first and middle taps keep their index/text (#221 fix)', () => {
+    document.body.innerHTML =
+      '<article><p>First paragraph text here.</p>' +
+      '<p>Second paragraph follows it.</p>' +
+      '<p>Third paragraph closes it.</p></article>';
+    runScript(buildParagraphActionsScript());
+
+    const buttons = [...document.querySelectorAll('button')];
+    expect(buttons).toHaveLength(3);
+
+    buttons[0]?.click();
+    expect(posted).toEqual([
+      {
+        type: 'paragraphAction',
+        action: 'translate',
+        index: 0,
+        text: 'First paragraph text here.',
+      },
+    ]);
+
+    posted = [];
+    buttons[1]?.click();
+    expect(posted).toEqual([
+      {
+        type: 'paragraphAction',
+        action: 'translate',
+        index: 1,
+        text: 'Second paragraph follows it.',
+      },
+    ]);
+  });
+
   it('gives buttons a tappable (>=44px) target via plain injected CSS', () => {
     document.body.innerHTML = '<p>Some paragraph text here.</p>';
     runScript(buildParagraphActionsScript());

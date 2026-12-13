@@ -624,6 +624,60 @@ describe('ArticleScreen original-page-only surface (#220)', () => {
     expect(mocks.nativeFetch).toHaveBeenCalledTimes(2);
   });
 
+  it('does not leave a paragraph stuck translating after the epoch moves on (#221)', async () => {
+    await renderArticle(
+      ARTICLE_URL,
+      fakeStorage({
+        settings: { translationEnabled: true, translationSource: 'ai' },
+        aiKey: 'test-key',
+      }),
+    );
+    await firePageLoaded(ARTICLE_URL);
+    await fireParagraphs([{ index: 0, text: 'Climate talks resume today.' }]);
+
+    // The first translate stays in flight forever (epoch-dropped when
+    // it eventually settles); the second fetch answers normally.
+    let fetchCalls = 0;
+    mocks.nativeFetch.mockImplementation(async () => {
+      fetchCalls += 1;
+      if (fetchCalls === 1) {
+        return new Promise<Response>(() => undefined);
+      }
+      return new Response(
+        JSON.stringify({
+          choices: [{ message: { content: 'Bản dịch đoạn một.' } }],
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    });
+    mocks.evaluate.mockClear();
+
+    await fireParagraphAction({
+      action: 'translate',
+      index: 0,
+      text: 'Climate talks resume today.',
+    });
+    // Wait until the first translate is actually in flight.
+    for (let i = 0; i < 200 && mocks.nativeFetch.mock.calls.length < 1; i += 1) {
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      });
+    }
+    expect(mocks.nativeFetch).toHaveBeenCalledTimes(1);
+
+    // Navigation bumps the epoch: the in-flight result will be
+    // dropped, so its index must not stay marked translating.
+    await fireUrlChanged('https://example.com/next');
+    await fireParagraphAction({
+      action: 'translate',
+      index: 0,
+      text: 'Climate talks resume today.',
+    });
+
+    expect(await waitForEvaluateContaining('Bản dịch đoạn một.')).toBe(true);
+    expect(mocks.nativeFetch).toHaveBeenCalledTimes(2);
+  });
+
   it('injects the Dịch actions script on article pages but not on Google results (#221)', async () => {
     await renderArticle();
     await firePageLoaded(ARTICLE_URL);

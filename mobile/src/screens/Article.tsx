@@ -338,6 +338,9 @@ export function ArticleScreen({
   // error state, and offer the system browser as the last resort.
   const showFailed = useCallback((): void => {
     sheetEpochRef.current += 1;
+    // #221: an epoch-dropped in-flight translate must not leave its
+    // paragraph marked translating on the next page.
+    translatingIndexesRef.current.clear();
     setLookupOpen(false);
     setSheetSnapshot(null);
     void closeArticleBrowser().catch(() => undefined);
@@ -392,6 +395,9 @@ export function ArticleScreen({
         paragraphsRef.current = [];
         // #221: a new document discards the reading-session cache.
         paragraphCache.clear();
+        // #221: epoch-dropped in-flight translates die with the old
+        // page — never leave a paragraph stuck translating.
+        translatingIndexesRef.current.clear();
         setSheetSnapshot(null);
         setWebReady(true);
         const effectiveUrl =
@@ -411,6 +417,8 @@ export function ArticleScreen({
     track(
       addArticleBrowserListener('urlChanged', ({ url: changedUrl, title }) => {
         sheetEpochRef.current += 1;
+        // #221: same epoch-drop guard as pageLoaded above.
+        translatingIndexesRef.current.clear();
         setSheetSnapshot(null);
         if (changedUrl.length > 0) {
           currentUrlRef.current = changedUrl;

@@ -418,23 +418,28 @@ ${POST_HELPER}
     var text = (p.innerText || p.textContent || '').replace(/\\s+/g, ' ').trim();
     if (text.length === 0) continue;
     if (text.length > MAX_CHARS) text = text.slice(0, MAX_CHARS);
-    var capturedIndex = index;
-    var capturedText = text;
-    p.setAttribute('data-riffecho-index', String(capturedIndex));
-    var row = document.createElement('div');
-    row.className = 'riffecho-dich-row';
-    row.setAttribute('data-riffecho-dich-row', String(capturedIndex));
-    var btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'riffecho-dich-btn';
-    btn.textContent = 'Dịch';
-    btn.setAttribute('aria-label', 'Dịch đoạn này');
-    btn.addEventListener('click', function (event) {
-      if (event) { event.preventDefault(); event.stopPropagation(); }
-      postMessage({ type: 'paragraphAction', action: 'translate', index: capturedIndex, text: capturedText });
-    });
-    row.appendChild(btn);
-    if (p.parentNode) p.parentNode.insertBefore(row, p.nextSibling);
+    // Per-paragraph closure: the click handler must capture THIS
+    // paragraph's index/text. Plain var bindings are function-
+    // scoped, so every button would share the last paragraph's
+    // values (the #221 dead-button bug: taps painted at the final
+    // paragraph instead of the tapped one).
+    (function (para, capturedIndex, capturedText) {
+      para.setAttribute('data-riffecho-index', String(capturedIndex));
+      var row = document.createElement('div');
+      row.className = 'riffecho-dich-row';
+      row.setAttribute('data-riffecho-dich-row', String(capturedIndex));
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'riffecho-dich-btn';
+      btn.textContent = 'Dịch';
+      btn.setAttribute('aria-label', 'Dịch đoạn này');
+      btn.addEventListener('click', function (event) {
+        if (event) { event.preventDefault(); event.stopPropagation(); }
+        postMessage({ type: 'paragraphAction', action: 'translate', index: capturedIndex, text: capturedText });
+      });
+      row.appendChild(btn);
+      if (para.parentNode) para.parentNode.insertBefore(row, para.nextSibling);
+    })(p, index, text);
     index += 1;
   }
 })();
