@@ -393,6 +393,25 @@ describe('paragraph Dịch buttons injection (#221)', () => {
     ).toBe('Bản dịch đoạn văn.');
   });
 
+  it('keeps the chip SVG icon when the done label replaces Dịch (#221 drive-by)', () => {
+    document.body.innerHTML = '<p>Paragraph text here.</p>';
+    runScript(buildParagraphActionsScript());
+
+    runScript(
+      buildParagraphTranslationResultScript({
+        index: 0,
+        state: 'done',
+        text: 'Bản dịch đoạn văn.',
+      }),
+    );
+
+    const button = document.querySelector('button');
+    expect(button?.textContent).toBe('Đã dịch');
+    // The lucide chip icon must survive the label swap.
+    expect(button?.querySelector('svg')).not.toBeNull();
+    expect(button?.getAttribute('aria-label')).toBe('Dịch đoạn này');
+  });
+
   it('renders result text as text, never as markup', () => {
     document.body.innerHTML = '<p>Paragraph text here.</p>';
     runScript(buildParagraphActionsScript());

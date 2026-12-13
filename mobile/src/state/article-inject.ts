@@ -412,7 +412,16 @@ ${POST_HELPER}
     var btn = row.querySelector('button');
     if (btn) {
       btn.disabled = state === 'loading';
-      if (state === 'done') btn.textContent = 'Đã dịch';
+      if (state === 'done') {
+        // Swap only the label text node so the chip SVG icon
+        // survives (#221 drive-by; textContent would wipe it).
+        var labelNode = null;
+        for (var child = btn.firstChild; child; child = child.nextSibling) {
+          if (child.nodeType === 3) { labelNode = child; break; }
+        }
+        if (labelNode) labelNode.textContent = 'Đã dịch';
+        else btn.appendChild(document.createTextNode('Đã dịch'));
+      }
     }
   };
   var nodes = document.querySelectorAll('p');
