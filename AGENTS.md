@@ -250,9 +250,10 @@ npm test              # mobile Vitest suite
 npm run build         # tsc --noEmit + vite build
 npm run dev -- --host <lan-ip> --port 5173
 NODE_ENV=development SPIKE_SERVER_URL=http://<lan-ip>:5173 npx cap sync ios  # dev origin only
+npx cap sync ios   # default: embedded loopback origin (LocalServer.swift, 127.0.0.1:51823)
 ```
 
-Never set `SPIKE_SERVER_URL` for a release sync, and never commit an ATS exception for it.
+Never set `SPIKE_SERVER_URL` for a release sync, and never commit an ATS exception for it. The default sync points `server.url` at the embedded loopback server started by `AppDelegate`; run `cap sync ios` before every `xcodebuild`.
 
 ## Agent skills
 

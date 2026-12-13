@@ -83,9 +83,29 @@ Gate: median ≤250 ms and p95 ≤500 ms → **pass at all three rates**.
 
 Verdict is **iOS-only**: the Android WebView gate (origin, captions, loop) has not been measured.
 
+## P1.0 — Production origin (2026-12-13, ticket #162)
+
+Variants tried on the default `capacitor://localhost` scheme, same spike screen, iPhone 18 Pro simulator:
+
+| Variant | Result |
+|---|---|
+| `origin: window.location.origin` (`capacitor://localhost`) | YouTube error **153** |
+| `origin` omitted | YouTube error **153** |
+| `origin: 'https://www.youtube.com'` | YouTube error **153** |
+
+No scheme-only variant works. Decision: **embedded loopback HTTP server**.
+
+- `mobile/ios/App/App/LocalServer.swift` (`NWListener`) serves the bundled `public` directory from `http://127.0.0.1:51823`; it binds loopback only and starts in `AppDelegate.didFinishLaunching`. SPA fallback to `index.html`; traversal contained to `public`.
+- `capacitor.config.ts` defaults `server.url` to that origin (`LOCAL_SERVER_ORIGIN`); `SPIKE_SERVER_URL` still overrides only under `NODE_ENV=development`. `cap sync ios` must run before `xcodebuild`.
+- ATS: `NSAllowsLocalNetworking` + an `127.0.0.1` exception (no arbitrary loads).
+
+Verification (no dev server running): app booted from the embedded bundle, captions loaded in 327–387 ms, player mounted with the real thumbnail, and one autoloop pass at segment 255.0 s finished `phase: done · drift: 187ms · time 254.96s`. **Blocker 1 is resolved.**
+
+Residual risks: fixed port 51823 (collision if another process in the simulator host binds it); Android still needs its own origin check (`https://localhost` may just work there, unverified); server lifetime/restart behaviour on backgrounding is P1.5 scope.
+
 ## Blockers for P1
 
-1. **iOS origin (critical).** `capacitor://localhost` cannot host the YouTube IFrame. `server.url` + an ATS web-content exception is a dev-only workaround; the exception was reverted from `Info.plist` after the run and must not ship. P1 needs a production-safe http(s) origin: an embedded localhost HTTP server serving the bundled assets, or a different delivery model. Decide before building product UI.
+1. **iOS origin — resolved by P1.0 (#162, 2026-12-13).** The app now serves its own bundle from `http://127.0.0.1:51823` via an embedded loopback server; no dev server, no arbitrary ATS loads. See the P1.0 section above. Android origin remains unverified.
 2. **Android deferred.** No Android shell/APK is committed on this branch; caption/loop/origin behavior on Android WebView is unverified.
 3. **Caption selection is P0-narrow.** The loader fetches English only. Native-VI selection, `tlang=vi`, and a `translated: true` result path are not implemented or exercised; the bench's native-VI pair succeeds because both videos also carry English. P1 must add and test those branches before translation work.
 4. **Runtime edge checks.** Real ad interruption, rotation, fullscreen, 101/150 and Bluetooth route changes are accepted as unmeasured for P0 (see the controller-acceptance note); background is partial and needs `@capacitor/app` `appStateChange` before P1 playback.

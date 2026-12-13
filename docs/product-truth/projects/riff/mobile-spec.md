@@ -713,6 +713,8 @@ export type PlayerAdapter = {
 
 **Kết quả P0 (2026-12-13):** `capacitor://localhost` bị YouTube từ chối với **error 153**; cùng bundle phục vụ qua http origin (dev-only `server.url`) mount và play được. Caption bench đủ nhóm (21 URL, gồm native VI/tlang/Shorts/>1h/age/live/no-caption) đạt **17/21 = 81%**, toàn bộ 17 video có track EN parse thành công; loop 150 pass ở 0.75×/1×/1.25× có median 190–193 ms, p95 198–199 ms. Origin production là blocker 1; rotation/fullscreen/ad/101-150 được controller chấp nhận là chưa đo trong P0. Chi tiết trong [`mobile-spike-results.md`](mobile-spike-results.md).
 
+**Quyết định origin (P1.0, 2026-12-13, ticket #162):** cả ba biến thể trên scheme mặc định (`origin` = app origin, bỏ trống, `https://www.youtube.com`) đều error 153. App tự phục vụ bundle tại `http://127.0.0.1:51823` bằng HTTP server nội bộ chỉ-bind-loopback (`LocalServer.swift`, khởi động ở `AppDelegate`); `server.url` mặc định trỏ origin này, `SPIKE_SERVER_URL` chỉ override khi `NODE_ENV=development`; ATS chỉ gồm `NSAllowsLocalNetworking` + exception `127.0.0.1`. Đã xác nhận trên simulator không cần dev server: player mount, một lượt loop xong với drift 187 ms.
+
 ### 8.3. Caption
 
 Luồng:
