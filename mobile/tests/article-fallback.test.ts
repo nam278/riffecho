@@ -8,6 +8,8 @@
  * paragraph probe never switches surfaces (the original page stays,
  * tap/selection lookup may simply be limited on that page).
  */
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { act } from 'react-dom/test-utils';
@@ -22,9 +24,14 @@ const mocks = vi.hoisted(() => ({
   goBack: vi.fn(),
   resize: vi.fn(),
   setVisible: vi.fn(),
+  captureSnapshot: vi.fn(),
   openSystemBrowser: vi.fn(),
   addListener: vi.fn(),
   handlers: new Map<string, (payload: PageLoadedPayload) => void>(),
+  lookupSheetProps: null as {
+    onClose: () => void;
+    initialText: string;
+  } | null,
 }));
 
 vi.mock('@/platform/article-browser', () => {
@@ -39,6 +46,7 @@ vi.mock('@/platform/article-browser', () => {
   return {
     ArticleBrowserUnavailableError,
     addArticleBrowserListener: mocks.addListener,
+    captureArticleSnapshot: mocks.captureSnapshot,
     closeArticleBrowser: mocks.close,
     evaluateArticleScript: mocks.evaluate,
     goBackArticleBrowser: mocks.goBack,
@@ -48,7 +56,12 @@ vi.mock('@/platform/article-browser', () => {
     setArticleBrowserVisible: mocks.setVisible,
   };
 });
-vi.mock('@/screens/LookupSheet', () => ({ LookupSheet: () => null }));
+vi.mock('@/screens/LookupSheet', () => ({
+  LookupSheet: (props: { onClose: () => void; initialText: string }) => {
+    mocks.lookupSheetProps = props;
+    return null;
+  },
+}));
 vi.mock('@/platform/speech-synthesis', () => ({
   speakOnDevice: vi.fn(async () => undefined),
   stopOnDeviceSpeech: vi.fn(),
@@ -74,6 +87,7 @@ const ARTICLE_URL = 'https://example.com/story';
 const GUARDIAN_URL = 'https://www.theguardian.com/';
 const GOOGLE_SEARCH_URL = 'https://www.google.com/search?q=climate';
 const FAILED_TEXT = 'Không mở được bài này trong app';
+const SNAPSHOT_DATA_URL = 'data:image/jpeg;base64,FAKEJPEG';
 
 const roots: Root[] = [];
 let rectSpy: ReturnType<typeof vi.spyOn> | undefined;
@@ -113,6 +127,9 @@ function setupMocks(): void {
   mocks.resize.mockResolvedValue(undefined);
   mocks.setVisible.mockReset();
   mocks.setVisible.mockResolvedValue(undefined);
+  mocks.captureSnapshot.mockReset();
+  mocks.captureSnapshot.mockResolvedValue(SNAPSHOT_DATA_URL);
+  mocks.lookupSheetProps = null;
   mocks.openSystemBrowser.mockReset();
   mocks.openSystemBrowser.mockResolvedValue(undefined);
   mocks.addListener.mockReset();
@@ -155,6 +172,48 @@ async function fireParagraphs(paragraphs: unknown[]): Promise<void> {
   await act(async () => {
     onParagraphs?.({ paragraphs } as never);
   });
+}
+
+async function fireWordTap(word: string): Promise<void> {
+  const onWordTap = mocks.handlers.get('wordTap') as unknown as
+    | ((payload: { word: string }) => void)
+    | undefined;
+  expect(onWordTap).toBeDefined();
+  await act(async () => {
+    onWordTap?.({ word });
+  });
+}
+
+async function fireUrlChanged(url: string): Promise<void> {
+  const onUrlChanged = mocks.handlers.get('urlChanged');
+  expect(onUrlChanged).toBeDefined();
+  await act(async () => {
+    onUrlChanged?.({ url, title: 'Some title' });
+  });
+}
+
+function snapshotImg(container: HTMLElement): HTMLImageElement | null {
+  return container.querySelector<HTMLImageElement>(
+    'img[data-article-snapshot]',
+  );
+}
+
+async function waitForHide(): Promise<boolean> {
+  for (let i = 0; i < 200; i += 1) {
+    if (
+      mocks.setVisible.mock.calls.some(
+        (call: unknown[]) => call[0] === false,
+      )
+    ) {
+      return true;
+    }
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+  }
+  return mocks.setVisible.mock.calls.some(
+    (call: unknown[]) => call[0] === false,
+  );
 }
 
 async function settle(): Promise<void> {
@@ -281,5 +340,145 @@ describe('ArticleScreen original-page-only surface (#220)', () => {
     const [onlyScript] = mocks.evaluate.mock.calls[0] as [string];
     expect(onlyScript).toContain('__riffechoTapInstalled');
     expect(container.textContent).not.toContain(FAILED_TEXT);
+  });
+
+  it('captures the snapshot before hiding, shows it while the sheet is open, and drops it after close+reshow', async () => {
+    const container = await renderArticle();
+    await firePageLoaded(ARTICLE_URL);
+    await settle();
+
+    await fireWordTap('climate');
+    await settle();
+
+    // Capture ran, and it ran BEFORE the hide call.
+    expect(mocks.captureSnapshot).toHaveBeenCalledTimes(1);
+    const captureOrder = mocks.captureSnapshot.mock.invocationCallOrder[0];
+    const hideOrder = mocks.setVisible.mock.invocationCallOrder.find(
+      (order: number, index: number) =>
+        (mocks.setVisible.mock.calls[index] as unknown[])[0] === false &&
+        order > 0,
+    );
+    expect(hideOrder).toBeDefined();
+    expect(captureOrder).toBeLessThan(hideOrder as number);
+    expect(mocks.setVisible).toHaveBeenCalledWith(false);
+
+    // Sheet opened with the tapped word; snapshot img sits behind it.
+    expect(mocks.lookupSheetProps?.initialText).toBe('climate');
+    expect(snapshotImg(container)?.getAttribute('src')).toBe(
+      SNAPSHOT_DATA_URL,
+    );
+
+    await act(async () => {
+      mocks.lookupSheetProps?.onClose();
+    });
+    await settle();
+
+    expect(mocks.setVisible).toHaveBeenCalledWith(true);
+    expect(snapshotImg(container)).toBeNull();
+  });
+
+  it('still hides and opens the sheet when snapshot capture fails, with no img and no crash', async () => {
+    mocks.captureSnapshot.mockRejectedValue(new Error('snapshot exploded'));
+    const container = await renderArticle();
+    await firePageLoaded(ARTICLE_URL);
+    await settle();
+
+    await fireWordTap('climate');
+    await settle();
+
+    expect(mocks.setVisible).toHaveBeenCalledWith(false);
+    expect(mocks.lookupSheetProps?.initialText).toBe('climate');
+    expect(snapshotImg(container)).toBeNull();
+    expect(container.textContent).not.toContain(FAILED_TEXT);
+  });
+
+  it('still hides when snapshot capture hangs (timeout guard never blocks hiding)', async () => {
+    mocks.captureSnapshot.mockImplementation(
+      () => new Promise<string | null>(() => undefined),
+    );
+    const container = await renderArticle();
+    await firePageLoaded(ARTICLE_URL);
+    await settle();
+
+    await fireWordTap('climate');
+
+    expect(await waitForHide()).toBe(true);
+    await settle();
+    expect(mocks.lookupSheetProps?.initialText).toBe('climate');
+    expect(snapshotImg(container)).toBeNull();
+  });
+
+  it('clears the snapshot on navigation (urlChanged) while the sheet is open', async () => {
+    const container = await renderArticle();
+    await firePageLoaded(ARTICLE_URL);
+    await settle();
+    await fireWordTap('climate');
+    await settle();
+    expect(snapshotImg(container)).not.toBeNull();
+
+    await fireUrlChanged('https://example.com/other');
+    await settle();
+
+    expect(snapshotImg(container)).toBeNull();
+  });
+
+  it('clears the snapshot on pageLoaded and on the failed surface', async () => {
+    const container = await renderArticle();
+    await firePageLoaded(ARTICLE_URL);
+    await settle();
+    await fireWordTap('climate');
+    await settle();
+    expect(snapshotImg(container)).not.toBeNull();
+
+    await firePageLoaded('https://example.com/next');
+    await settle();
+    expect(snapshotImg(container)).toBeNull();
+
+    // Re-open (fresh snapshot), then a load failure lands on the
+    // failed surface with no snapshot left behind.
+    await fireWordTap('storm');
+    await settle();
+    expect(snapshotImg(container)).not.toBeNull();
+
+    const onLoadFailed = mocks.handlers.get('loadFailed');
+    expect(onLoadFailed).toBeDefined();
+    await act(async () => {
+      onLoadFailed?.({ url: ARTICLE_URL, title: '' });
+    });
+    await settle();
+
+    expect(await waitForFailed(container)).toBe(true);
+    expect(snapshotImg(container)).toBeNull();
+  });
+
+  it('clears stale paragraphs at the start of the pageLoaded handler (source pin until #221 consumes paragraphsRef)', () => {
+    // paragraphsRef has no rendered consumer yet (#221 will read it),
+    // so the lightest honest assertion is a source pin: the clear
+    // must run before the injection/probe for the new page, so a
+    // failed probe cannot leave the previous page's paragraphs.
+    // happy-dom rewrites import.meta.url away from file:, so probe
+    // the two plausible cwds (mobile/ via --prefix, repo root).
+    const candidates = [
+      join(process.cwd(), 'src', 'screens', 'Article.tsx'),
+      join(process.cwd(), 'mobile', 'src', 'screens', 'Article.tsx'),
+    ];
+    const articlePath =
+      candidates.find((candidate) => existsSync(candidate)) ?? candidates[0];
+    const source = readFileSync(articlePath, 'utf8');
+    const handlerStart = source.indexOf(
+      "addArticleBrowserListener('pageLoaded'",
+    );
+    const clearIndex = source.indexOf(
+      'paragraphsRef.current = []',
+      handlerStart,
+    );
+    const injectIndex = source.indexOf(
+      'void injectScripts(effectiveUrl)',
+      handlerStart,
+    );
+    expect(handlerStart).toBeGreaterThan(-1);
+    expect(clearIndex).toBeGreaterThan(handlerStart);
+    expect(injectIndex).toBeGreaterThan(handlerStart);
+    expect(clearIndex).toBeLessThan(injectIndex);
   });
 });

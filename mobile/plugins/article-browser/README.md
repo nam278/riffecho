@@ -10,6 +10,9 @@ owns a sibling WKWebView/WebView framed into the React host container.
 - `resize({frame})` — re-frame on host layout changes.
 - `setVisible({visible})` — hide/show WITHOUT removing the view from
   the hierarchy, so page state and scroll survive LookupSheet trips.
+- `captureSnapshot()` — best-effort JPEG data URL of the visible
+  article page (taken before hiding, painted behind the sheet);
+  resolves `{dataUrl: ""}` on any failure, never rejects.
 - `evaluate({script})` — run an injected TS-built script string.
 - `openSystemBrowser({url})` — last resort outside the app.
 

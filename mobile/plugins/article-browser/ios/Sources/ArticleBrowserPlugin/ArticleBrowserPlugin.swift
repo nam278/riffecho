@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 import Capacitor
 import WebKit
 
@@ -23,6 +24,7 @@ public class ArticleBrowserPlugin: CAPPlugin, CAPBridgedPlugin, WKScriptMessageH
         CAPPluginMethod(name: "goBack", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "resize", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "setVisible", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "captureSnapshot", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "evaluate", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "openSystemBrowser", returnType: CAPPluginReturnPromise)
     ]
@@ -151,6 +153,34 @@ public class ArticleBrowserPlugin: CAPPlugin, CAPBridgedPlugin, WKScriptMessageH
             // (state + scroll) survives the sheet round-trip (#218).
             self.articleWebView?.isHidden = !visible
             call.resolve()
+        }
+    }
+
+    /// JPEG snapshot of the article WebView's visible page, taken
+    /// while it is still shown so the React host can paint it behind
+    /// a sheet after `setVisible(false)` hides the native view (the
+    /// native view sits above the React DOM, so a sheet cannot
+    /// overlay it directly). Best-effort by contract: resolves
+    /// `{dataUrl: ""}` on any failure (no view, snapshot error, JPEG
+    /// encode failure) and never rejects — the host falls back to
+    /// its plain container. Only the article WebView is captured;
+    /// the bridge WebView is never touched.
+    @objc func captureSnapshot(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            guard let webView = self.articleWebView else {
+                call.resolve(["dataUrl": ""])
+                return
+            }
+            webView.takeSnapshot(with: WKSnapshotConfiguration()) { image, error in
+                guard error == nil, let image,
+                      let data = image.jpegData(compressionQuality: 0.7)
+                else {
+                    call.resolve(["dataUrl": ""])
+                    return
+                }
+                let dataUrl = "data:image/jpeg;base64,\(data.base64EncodedString())"
+                call.resolve(["dataUrl": dataUrl])
+            }
         }
     }
 

@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest';
 import {
   addArticleBrowserListener,
   ArticleBrowserUnavailableError,
+  captureArticleSnapshot,
   closeArticleBrowser,
   evaluateArticleScript,
   goBackArticleBrowser,
@@ -44,6 +45,10 @@ describe('article browser wrapper on a non-native platform', () => {
     await expect(goBackArticleBrowser()).resolves.toEqual({
       canGoBack: false,
     });
+  });
+
+  it('resolves a null snapshot outside native instead of throwing', async () => {
+    await expect(captureArticleSnapshot()).resolves.toBeNull();
   });
 
   it('returns an inert listener handle', async () => {

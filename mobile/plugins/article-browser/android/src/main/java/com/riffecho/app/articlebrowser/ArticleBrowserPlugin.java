@@ -1,7 +1,10 @@
 package com.riffecho.app.articlebrowser;
 
 import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import android.net.Uri;
+import android.util.Base64;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.JavascriptInterface;
@@ -20,6 +23,8 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
 import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
 
 /**
  * Second native WebView for the Trình duyệt dịch article host
@@ -246,6 +251,53 @@ public class ArticleBrowserPlugin extends Plugin {
                     webView.setVisibility(show ? View.VISIBLE : View.INVISIBLE);
                 }
                 call.resolve();
+            });
+    }
+
+    /**
+     * JPEG snapshot of the article WebView's visible page, drawn
+     * while it is still shown so the React host can paint it behind
+     * a sheet after {@code setVisible(false)} hides the native view
+     * (the native view sits above the React DOM, so a sheet cannot
+     * overlay it directly). Best-effort by contract: resolves
+     * {@code {dataUrl: ""}} on any failure (no view, zero size,
+     * draw/encode failure) and never rejects — the host falls back
+     * to its plain container. Only the article WebView is drawn;
+     * the bridge WebView is never touched.
+     */
+    @PluginMethod
+    public void captureSnapshot(PluginCall call) {
+        getActivity().runOnUiThread(
+            () -> {
+                String dataUrl = "";
+                Bitmap bitmap = null;
+                try {
+                    if (webView != null
+                        && webView.getWidth() > 0
+                        && webView.getHeight() > 0) {
+                        bitmap = Bitmap.createBitmap(
+                            webView.getWidth(),
+                            webView.getHeight(),
+                            Bitmap.Config.ARGB_8888);
+                        webView.draw(new Canvas(bitmap));
+                        ByteArrayOutputStream stream = new ByteArrayOutputStream();
+                        if (bitmap.compress(Bitmap.CompressFormat.JPEG, 70, stream)) {
+                            dataUrl = "data:image/jpeg;base64,"
+                                + Base64.encodeToString(stream.toByteArray(), Base64.NO_WRAP);
+                        }
+                    }
+                } catch (Throwable ignored) {
+                    // Best-effort snapshot: any draw/encode failure
+                    // resolves empty, never throws into JS.
+                    dataUrl = "";
+                } finally {
+                    if (bitmap != null && !bitmap.isRecycled()) {
+                        bitmap.recycle();
+                    }
+                }
+                JSObject result = new JSObject();
+                result.put("dataUrl", dataUrl);
+                call.resolve(result);
             });
     }
 

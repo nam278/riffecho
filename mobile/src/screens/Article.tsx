@@ -9,7 +9,11 @@
  * through the bridge and opens the existing LookupSheet; while it
  * is open the plugin HIDES the article WebView (the view stays in
  * the hierarchy — never removed) and re-shows it on close with page
- * state and scroll intact. The original page is the only reading
+ * state and scroll intact. Right before hiding, a JPEG snapshot of
+ * the visible page is captured and painted (blurred/dimmed) in this
+ * container behind the sheet, so hiding never leaves a blank grey
+ * area; a failed/timed-out capture simply leaves the plain
+ * container. The original page is the only reading
  * surface (#220): a native load failure or any native open failure
  * shows the failed state with the system-browser last resort, while
  * a failed script injection or a thin paragraph probe never
@@ -30,6 +34,7 @@ import { Button } from '@riff/components/ui/button';
 
 import {
   addArticleBrowserListener,
+  captureArticleSnapshot,
   closeArticleBrowser,
   evaluateArticleScript,
   goBackArticleBrowser,
@@ -71,6 +76,9 @@ const DEFAULT_LOOKUP_SETTINGS: ArticleLookupSettings = {
   aiTtsModel: '',
 };
 
+/** Snapshot capture budget: hiding the WebView never waits longer. */
+const SNAPSHOT_TIMEOUT_MS = 800;
+
 function hostnameOf(url: string): string {
   try {
     return new URL(url).hostname;
@@ -95,6 +103,9 @@ export function ArticleScreen({
   const [currentUrl, setCurrentUrl] = useState(url);
   const [lookupOpen, setLookupOpen] = useState(false);
   const [lookupWord, setLookupWord] = useState('');
+  // Page snapshot painted behind an open sheet (#220 follow-up);
+  // null renders the plain container (capture unavailable).
+  const [sheetSnapshot, setSheetSnapshot] = useState<string | null>(null);
   const [settings, setSettings] =
     useState<ArticleLookupSettings | null>(null);
 
@@ -173,12 +184,59 @@ export function ArticleScreen({
     return { x: rect.left, y: rect.top, width: rect.width, height: rect.height };
   }, []);
 
+  // Sheet-over-WebView pair, centralized so future sheets (Dịch
+  // result #221, explain #222) reuse the same hide/show: capture
+  // FIRST while the native view is still visible, paint the
+  // snapshot behind the sheet, then hide (never remove) the view
+  // so page state and scroll survive. Capture failure or timeout
+  // never blocks or breaks hiding — the plain container shows
+  // instead. Closing re-shows the live WebView, then drops the
+  // snapshot.
+  const hideArticleForSheet = useCallback(async (): Promise<void> => {
+    let snapshot: string | null = null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const timeout = new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), SNAPSHOT_TIMEOUT_MS);
+      });
+      snapshot = await Promise.race([captureArticleSnapshot(), timeout]);
+    } catch {
+      snapshot = null;
+    } finally {
+      if (timer !== undefined) clearTimeout(timer);
+    }
+    setSheetSnapshot(snapshot);
+    await setArticleBrowserVisible(false).catch(() => undefined);
+  }, []);
+
+  const showArticleAfterSheet = useCallback(async (): Promise<void> => {
+    if (surfaceRef.current === 'webview' && openedRef.current) {
+      await setArticleBrowserVisible(true).catch(() => undefined);
+    }
+    setSheetSnapshot(null);
+  }, []);
+
+  const openLookupForWord = useCallback(
+    async (word: string): Promise<void> => {
+      setLookupWord(word);
+      await hideArticleForSheet();
+      setLookupOpen(true);
+    },
+    [hideArticleForSheet],
+  );
+
+  const closeLookupSheet = useCallback(async (): Promise<void> => {
+    setLookupOpen(false);
+    await showArticleAfterSheet();
+  }, [showArticleAfterSheet]);
+
   // The only non-WebView state (#220): the native page could not be
   // shown at all (load failure / open failure / no host frame).
   // Close the native view so its surface cannot cover the React
   // error state, and offer the system browser as the last resort.
   const showFailed = useCallback((): void => {
     setLookupOpen(false);
+    setSheetSnapshot(null);
     void closeArticleBrowser().catch(() => undefined);
     openedRef.current = false;
     setSurface('failed');
@@ -216,12 +274,17 @@ export function ArticleScreen({
     track(
       addArticleBrowserListener('wordTap', ({ word }) => {
         if (word.trim().length === 0) return;
-        setLookupWord(word);
-        setLookupOpen(true);
+        void openLookupForWord(word);
       }),
     );
     track(
       addArticleBrowserListener('pageLoaded', ({ url: loadedUrl, title }) => {
+        // Stale per-page state dies with the old page: a failed
+        // probe on this load must not leave the previous page's
+        // paragraphs for #221 to consume, and any snapshot behind
+        // an open sheet no longer matches the page.
+        paragraphsRef.current = [];
+        setSheetSnapshot(null);
         setWebReady(true);
         const effectiveUrl =
           loadedUrl.length > 0 ? loadedUrl : currentUrlRef.current;
@@ -239,6 +302,7 @@ export function ArticleScreen({
     );
     track(
       addArticleBrowserListener('urlChanged', ({ url: changedUrl, title }) => {
+        setSheetSnapshot(null);
         if (changedUrl.length > 0) {
           currentUrlRef.current = changedUrl;
           setCurrentUrl(changedUrl);
@@ -287,6 +351,7 @@ export function ArticleScreen({
 
     return () => {
       cancelled = true;
+      setSheetSnapshot(null);
       for (const handle of handles) {
         void handle.remove().catch(() => undefined);
       }
@@ -313,16 +378,6 @@ export function ArticleScreen({
     return () => observer.disconnect();
   }, [frameOf, surface]);
 
-  // Sheet over the native WebView: hide (never remove) while open so
-  // the page keeps its scroll/state; re-show on close.
-  useEffect(() => {
-    if (lookupOpen) {
-      void setArticleBrowserVisible(false).catch(() => undefined);
-    } else if (surface === 'webview' && openedRef.current) {
-      void setArticleBrowserVisible(true).catch(() => undefined);
-    }
-  }, [lookupOpen, surface]);
-
   // Android hardware back: sheet first, WebView history second,
   // route back last (no-op listener off-Android).
   useEffect(() => {
@@ -330,7 +385,7 @@ export function ArticleScreen({
     let handle: { remove: () => Promise<void> } | undefined;
     void App.addListener('backButton', () => {
       if (lookupOpenRef.current) {
-        setLookupOpen(false);
+        void closeLookupSheet();
         return;
       }
       if (surfaceRef.current === 'webview' && canGoBackRef.current) {
@@ -401,6 +456,16 @@ export function ArticleScreen({
 
       {surface === 'webview' ? (
         <div className="relative min-h-0 flex-1" ref={containerRef}>
+          {sheetSnapshot !== null ? (
+            <img
+              alt=""
+              aria-hidden="true"
+              className="absolute inset-0 h-full w-full object-cover"
+              data-article-snapshot=""
+              src={sheetSnapshot}
+              style={{ filter: 'blur(2px) brightness(0.85)' }}
+            />
+          ) : null}
           {!webReady ? (
             <div
               aria-busy="true"
@@ -441,7 +506,7 @@ export function ArticleScreen({
           initialText={lookupWord}
           lookup={lookupFn}
           onBtwCommand={null}
-          onClose={() => setLookupOpen(false)}
+          onClose={() => void closeLookupSheet()}
           storage={storage}
           triggerRef={headerRef}
           ttsSettings={{

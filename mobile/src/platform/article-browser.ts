@@ -8,7 +8,10 @@
  * relative to the bridge viewport) with the React header visible;
  * `setVisible` hides it (`isHidden` / `INVISIBLE`, view stays in the
  * hierarchy — never removed) while a React sheet sits above it, so
- * page state and scroll survive a lookup round-trip. Injected page
+ * page state and scroll survive a lookup round-trip. Just before
+ * hiding, `captureSnapshot` grabs a JPEG of the visible page so the
+ * host can show it (blurred/dimmed) behind the sheet instead of a
+ * blank container; it resolves empty/null on any failure. Injected page
  * scripts are TS string builders (`state/article-inject`) evaluated
  * through `evaluate`; their bridge messages surface as
  * `wordTap` / `paragraphs` events beside the navigation events.
@@ -52,6 +55,7 @@ interface ArticleBrowserPlugin {
   goBack(): Promise<{ canGoBack: boolean }>;
   resize(options: { frame: ArticleFrame }): Promise<void>;
   setVisible(options: { visible: boolean }): Promise<void>;
+  captureSnapshot(): Promise<{ dataUrl: string | null }>;
   evaluate(options: { script: string }): Promise<void>;
   openSystemBrowser(options: { url: string }): Promise<void>;
   addListener(
@@ -133,6 +137,28 @@ export async function setArticleBrowserVisible(
 ): Promise<void> {
   if (!isArticleBrowserAvailable()) return;
   await nativePlugin.setVisible({ visible });
+}
+
+/**
+ * Best-effort JPEG snapshot of the article WebView's visible page,
+ * taken while it is still shown (before a React sheet hides it) so
+ * the host can paint the page behind the sheet instead of a blank
+ * container. Resolves `null` on every failure path — non-native,
+ * missing plugin/view, native error (native resolves empty, and a
+ * rejection is swallowed here too) — and never throws: a snapshot
+ * must never block or break hiding the WebView.
+ */
+export async function captureArticleSnapshot(): Promise<string | null> {
+  if (!isArticleBrowserAvailable()) return null;
+  try {
+    const result = await nativePlugin.captureSnapshot();
+    const dataUrl = result?.dataUrl;
+    return typeof dataUrl === 'string' && dataUrl.length > 0
+      ? dataUrl
+      : null;
+  } catch {
+    return null;
+  }
 }
 
 export async function evaluateArticleScript(script: string): Promise<void> {
