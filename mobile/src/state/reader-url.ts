@@ -1,7 +1,7 @@
 /**
  * Article address entry for Trình duyệt dịch (#218, mobile spec §6.10):
  * URL-only in this ticket — keyword search classification over the same
- * input arrives with the omnibox ticket (#219), which will reuse this
+ * input arrives with the omnibox ticket (#220), which will reuse this
  * module's scheme/host rules for the address branch. A missing scheme
  * gets `https://`; only http/https may open; any other scheme is
  * refused at the input with its own copy so the learner sees why.

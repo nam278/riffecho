@@ -1,15 +1,20 @@
 /**
- * Trình duyệt dịch home (#218, mobile spec §6.10): the reader tab's
- * landing surface with the article address entry. URL-only in this
- * ticket — keyword search (GDELT), source presets and reading
- * history land on this same surface in later tickets (#219/#220/
- * #224), reusing `state/reader-url` for the address branch.
+ * Trình duyệt dịch home (#218/#219, mobile spec §6.10): the reader
+ * tab's landing surface with the article address entry. While the
+ * input is empty, the fixed source presets (#219) show as a grid —
+ * tapping one opens its homepage directly in the article WebView
+ * through the same `onOpenArticle` seam as a typed address. Keyword
+ * search and reading history land on this same surface in later
+ * tickets (#220/#224).
  */
 import { useState } from 'react';
+
+import { ChevronRight } from 'lucide-react';
 
 import { Button } from '@riff/components/ui/button';
 import { Input } from '@riff/components/ui/input';
 
+import { READER_PRESETS } from '@/state/reader-presets';
 import {
   articleUrlErrorCopy,
   normalizeArticleUrl,
@@ -76,6 +81,36 @@ export function ReaderHomeScreen({
         <p className="-mt-2 text-sm font-bold text-destructive" role="alert">
           {articleUrlErrorCopy(error)}
         </p>
+      ) : null}
+
+      {draft.trim().length === 0 ? (
+        <section aria-label="Nguồn đọc sẵn" className="flex flex-col gap-2">
+          <h2 className="text-sm font-black">Nguồn đọc sẵn</h2>
+          <div className="grid gap-2">
+            {READER_PRESETS.map((preset) => (
+              <button
+                className="btn-press flex min-h-11 w-full items-center gap-3 rounded-xl border-2 border-foreground bg-card px-3 py-2 text-left text-card-foreground"
+                key={preset.id}
+                onClick={() => onOpenArticle(preset.url)}
+                type="button"
+              >
+                <span
+                  aria-hidden="true"
+                  className="grid size-11 shrink-0 place-items-center rounded-lg border-2 border-foreground bg-secondary text-sm font-black text-secondary-foreground"
+                >
+                  {preset.mark}
+                </span>
+                <span className="min-w-0 flex-1 truncate text-base font-bold">
+                  {preset.label}
+                </span>
+                <ChevronRight
+                  aria-hidden="true"
+                  className="size-5 shrink-0 text-muted-foreground"
+                />
+              </button>
+            ))}
+          </div>
+        </section>
       ) : null}
 
       <p className="text-sm leading-snug text-muted-foreground">
