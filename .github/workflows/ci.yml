@@ -1,0 +1,130 @@
+name: CI
+
+# Ticket 1 of the P4 CI/CD plan: verify on every PR/push — extension
+# gates, mobile tests/build, Android assemble, iOS simulator build.
+# No secrets needed (iOS uses ad-hoc signing for compile-check only);
+# signing/release upload arrives with the store accounts (ticket 3).
+# The repo is public, so standard runners are free.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  extension:
+    name: Extension (compile + test + build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run compile
+      - run: pnpm test
+      - run: pnpm run build
+
+  mobile:
+    name: Mobile (test + build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      # Shared components import root (extension) packages, so mobile
+      # jobs need the root install too — locally it was always present.
+      - uses: pnpm/action-setup@v4
+      - name: Install root deps
+        working-directory: ${{ github.workspace }}
+        run: pnpm install --frozen-lockfile
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+
+  android:
+    name: Android (assembleDebug)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: actions/cache@v4
+        with:
+          path: ~/.gradle/caches
+          key: gradle-${{ runner.os }}-${{ hashFiles('mobile/android/**/*.gradle', 'mobile/android/gradle/wrapper/gradle-wrapper.properties', 'mobile/package-lock.json') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+      - uses: pnpm/action-setup@v4
+      - name: Install root deps
+        working-directory: ${{ github.workspace }}
+        run: pnpm install --frozen-lockfile
+      - run: npm ci
+      - run: npm run build
+      - run: npx cap sync android
+      - name: Assemble debug APK
+        working-directory: mobile/android
+        run: ./gradlew assembleDebug
+      - name: Upload debug APK
+        if: success() && github.event_name == 'push'
+        uses: actions/upload-artifact@v4
+        with:
+          name: riffecho-android-debug-apk
+          path: mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 7
+
+  ios:
+    name: iOS (simulator build)
+    runs-on: macos-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - uses: pnpm/action-setup@v4
+      - name: Install root deps
+        working-directory: ${{ github.workspace }}
+        run: pnpm install --frozen-lockfile
+      - run: npm ci
+      - run: npm run build
+      - run: npx cap sync ios
+      - name: Build for simulator (compile check, ad-hoc signed)
+        run: >-
+          xcodebuild -project ios/App/App.xcodeproj -scheme App
+          -configuration Debug
+          -destination 'generic/platform=iOS Simulator'
+          CODE_SIGN_IDENTITY=- build
