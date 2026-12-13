@@ -64,6 +64,10 @@ Mặc định **không có gì rời máy**. Các đường ra ngoài sau đây 
 | Google TTS | Chữ cần phát âm → Google Gemini | Bật Google TTS rồi bấm loa |
 | Máy nghe bằng AI | Audio của take đang ghi → Google Gemini Live | Bật **Ưu tiên AI** rồi ghi âm |
 | Tìm video trên YouTube (mobile) | Từ khoá bạn gõ → YouTube | Bấm **Tìm** ở Home của app mobile |
+| Trình duyệt dịch — tìm kiếm (mobile) | Từ khoá bạn gõ → trang kết quả Google tải trong WebView của app (không gọi API tìm kiếm nào, không có key) | Gõ từ khoá vào ô thông minh ở tab **Trình duyệt** rồi bấm **Mở** |
+| Trình duyệt dịch — tải bài (mobile) | Trang bài (+ tài nguyên nhúng của trang) tải từ nhà xuất bản trong WebView của app | Chạm kết quả/preset, dán địa chỉ, hoặc mở lại từ lịch sử đọc |
+| Trình duyệt dịch — Dịch đoạn / Giải thích câu (mobile) | Đúng đoạn vừa chạm / đúng câu bạn bôi chọn → provider AI bạn đã cấu hình | Dịch: chỉ khi nguồn hiệu lực là AI theo rule 11 (chọn AI, hoặc Tự động + **Ưu tiên AI**). Giải thích: chỉ khi bạn bấm **Giải thích câu này** và AI đã cấu hình |
+| Trình duyệt dịch — loa từng đoạn (mobile) | Văn bản đoạn bạn chạm → Google Gemini TTS | Chỉ khi bật **Google TTS** trong Cài đặt → Nói rồi bấm chip loa (tắt thì đọc bằng giọng trên máy, không gửi gì) |
 
 Những điều còn lại luôn ở trên máy:
 
@@ -71,6 +75,7 @@ Những điều còn lại luôn ở trên máy:
 - API key AI (nếu có) lưu local, **không sync, không mã hóa** — ai mở được profile Chrome là đọc được; extension không log key.
 - Không lưu audio/transcript/bản ghi; không chấm phát âm bằng AI; không có tài khoản RiffEcho hay máy chủ nào.
 - Panel dock trong trang là iframe cross-origin: trang YouTube không đọc được nội dung panel hay dữ liệu của extension.
+- App mobile: lịch sử đọc của **Trình duyệt dịch** (tiêu đề, URL, nguồn, thời điểm mở; tối đa 30 mục) lưu ngay trên máy và xoá được từng mục/toàn bộ (xoá toàn bộ dữ liệu trong Cài đặt cũng xoá key này); không lưu toàn văn bài, bản dịch đoạn, câu trả lời giải thích hay audio. Ẩn quảng cáo trên trang bài chỉ là `display:none` sau khi tải — không chặn request.
 
 ## Giao diện
 
@@ -93,6 +98,8 @@ Bản **iOS/Android** dùng chung một app trong [`mobile/`](mobile/) (Capacito
 | **Nghe chép: gõ lại + diff từng từ** | **Hành trình Tây Du Ký** |
 | --- | --- |
 | ![Màn Nghe chép trên mobile với kết quả đúng từng từ](store/mobile/nghe-chep.png) | ![Màn Hành trình trên mobile với các chặng và đồng hành](store/mobile/hanh-trinh.png) |
+
+Trên mobile còn có tab **Trình duyệt** (trang đầy đủ: **Trình duyệt dịch**) để đọc báo tiếng Anh trong app: một ô nhập thông minh (gõ từ khoá thì mở trang kết quả Google ngay trong app, dán địa chỉ thì mở thẳng trang gốc trong WebView), 6 nguồn đọc sẵn (VOA Learning English, BBC Learning English, Guardian, Tuổi Trẻ News, Vietnam News, VnExpress International), chạm/bôi đen để tra từ như các màn khác, nút **Dịch** và chip loa theo từng đoạn, **Giải thích câu này** bằng AI khi bạn bôi chọn cả câu và đã cấu hình AI, cùng lịch sử đọc tối đa 30 bài lưu trên máy. Trang gốc là bề mặt đọc duy nhất; bài tải lỗi trong app thì có nút mở bằng trình duyệt hệ thống. Các đường mạng liên quan nằm trong bảng Riêng tư ở trên.
 
 Chi tiết: [`docs/product-truth/projects/riff/mobile-spec.md`](docs/product-truth/projects/riff/mobile-spec.md).
 
@@ -140,7 +147,7 @@ Bộ package để submit nằm trong [`store/`](store/) — thứ tự upload x
 - **Privacy practices:** [`store/privacy-practices.md`](store/privacy-practices.md)
 - **Checklist submit:** [`store/submission-checklist.md`](store/submission-checklist.md)
 
-Package hiện tại là **1.37.0** (`pnpm zip`). Trước khi upload bản mới, kiểm tra trạng thái duyệt trong Chrome Web Store Developer Dashboard.
+Package hiện tại là **1.38.0** (`pnpm zip`). Trước khi upload bản mới, kiểm tra trạng thái duyệt trong Chrome Web Store Developer Dashboard.
 
 ## License
 

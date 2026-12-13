@@ -1,4 +1,4 @@
-# Chrome Web Store submission checklist — RiffEcho 1.35.0
+# Chrome Web Store submission checklist — RiffEcho 1.38.0
 
 The developer account already exists. The `store/` package is merged to `main`,
 and the privacy-policy URL is live.
@@ -16,14 +16,14 @@ pnpm zip
 node -e "console.log(require('./.output/chrome-mv3/manifest.json').version)"
 ```
 
-Expected: typecheck passes, **1443 tests / 74 files** pass, build succeeds,
-manifest `1.35.0`, and `.output/riff-1.35.0-chrome.zip` exists. Do not upload a
+Expected: typecheck passes, **1464 tests / 76 files** pass, build succeeds,
+manifest `1.38.0`, and `.output/riff-1.38.0-chrome.zip` exists. Do not upload a
 zip built from a dirty tree.
 
 ## 1. Create the store item
 
 1. Open <https://chrome.google.com/webstore/devconsole>.
-2. **New item** → upload `.output/riff-1.35.0-chrome.zip`.
+2. **New item** → upload `.output/riff-1.38.0-chrome.zip`.
 3. Copy the **item ID** from the dashboard; keep the tab open.
 4. If prompted, accept the developer agreement and complete any account/2FA
    checks (already done).
@@ -148,7 +148,7 @@ to each item. The automated lane cannot call Gemini Live or Gemini TTS.
   nghe trực tiếp** or **Ưu tiên AI** persists and applies to the next recording.
 - [ ] **Both surfaces:** live text works in Chrome's side panel and the in-page
   panel; mic-policy fallback still works.
-- [ ] **Google TTS:** enable in Settings → AI, choose a voice and each model,
+- [ ] **Google TTS:** enable in Settings → Nói, choose a voice and each model,
   press the speaker in a lookup card; Google audio plays with a loading state;
   turn the toggle off / remove the key / go offline → on-device voice fallback,
   lookup still opens.

@@ -1,0 +1,321 @@
+import Foundation
+import UIKit
+import Capacitor
+import WebKit
+
+/// Second native WebView for the Trình duyệt dịch article host
+/// (#218, mobile spec §6.10). The bridge WebView is NEVER navigated
+/// to an article URL: this view is created lazily by `open`, sized
+/// into the React host container's frame (CSS px == points in the
+/// bridge viewport), and layered above the bridge view while the
+/// React header stays visible. `setVisible(false)` only flips
+/// `isHidden` — the view stays in the hierarchy so page state and
+/// scroll survive a lookup-sheet round-trip; only `close` removes
+/// and releases it. Injected page scripts (pure TS builders in
+/// `mobile/src/state/article-inject.ts`) arrive via `evaluate` and
+/// post back through the `riffechoArticle` script-message handler.
+@objc(ArticleBrowserPlugin)
+public class ArticleBrowserPlugin: CAPPlugin, CAPBridgedPlugin, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate {
+    public let identifier = "ArticleBrowserPlugin"
+    public let jsName = "ArticleBrowser"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "open", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "close", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "goBack", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "resize", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "setVisible", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "captureSnapshot", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "evaluate", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "openSystemBrowser", returnType: CAPPluginReturnPromise)
+    ]
+
+    private var articleWebView: WKWebView?
+    private var lastOpenedUrl = ""
+
+    // MARK: - Frame
+
+    private func number(_ object: JSObject, _ key: String) -> Double? {
+        if let number = object[key] as? NSNumber {
+            return number.doubleValue
+        }
+        if let double = object[key] as? Double {
+            return double
+        }
+        if let int = object[key] as? Int {
+            return Double(int)
+        }
+        return nil
+    }
+
+    private func frame(from call: CAPPluginCall) -> CGRect? {
+        guard let frame = call.getObject("frame") else { return nil }
+        guard let x = number(frame, "x"), let y = number(frame, "y"),
+              let width = number(frame, "width"), let height = number(frame, "height")
+        else { return nil }
+        return CGRect(x: x, y: y, width: width, height: height)
+    }
+
+    private func containerView() -> UIView? {
+        return self.bridge?.viewController?.view
+    }
+
+    private func ensureWebView() -> WKWebView? {
+        if let existing = articleWebView { return existing }
+        guard let container = containerView() else { return nil }
+        let configuration = WKWebViewConfiguration()
+        configuration.userContentController.add(self, name: "riffechoArticle")
+        let webView = WKWebView(frame: container.bounds, configuration: configuration)
+        webView.navigationDelegate = self
+        webView.uiDelegate = self
+        webView.allowsBackForwardNavigationGestures = false
+        container.addSubview(webView)
+        articleWebView = webView
+        return webView
+    }
+
+    private func notifyCanGoBack(_ webView: WKWebView) {
+        notifyListeners("canGoBackChanged", data: ["canGoBack": webView.canGoBack])
+    }
+
+    // MARK: - Plugin methods
+
+    @objc func open(_ call: CAPPluginCall) {
+        guard let urlString = call.getString("url"), let url = URL(string: urlString),
+              url.scheme == "http" || url.scheme == "https"
+        else {
+            call.reject("A valid http(s) url is required")
+            return
+        }
+        guard let frame = frame(from: call) else {
+            call.reject("A frame {x,y,width,height} is required")
+            return
+        }
+        DispatchQueue.main.async {
+            guard let webView = self.ensureWebView() else {
+                call.reject("Article WebView container unavailable")
+                return
+            }
+            webView.frame = frame
+            webView.isHidden = false
+            if urlString != self.lastOpenedUrl || webView.url == nil {
+                self.lastOpenedUrl = urlString
+                webView.load(URLRequest(url: url))
+            }
+            call.resolve(["canGoBack": webView.canGoBack])
+        }
+    }
+
+    @objc func close(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            guard let webView = self.articleWebView else {
+                call.resolve()
+                return
+            }
+            webView.stopLoading()
+            webView.navigationDelegate = nil
+            webView.uiDelegate = nil
+            webView.configuration.userContentController.removeScriptMessageHandler(forName: "riffechoArticle")
+            webView.removeFromSuperview()
+            self.articleWebView = nil
+            self.lastOpenedUrl = ""
+            call.resolve()
+        }
+    }
+
+    @objc func goBack(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            guard let webView = self.articleWebView else {
+                call.resolve(["canGoBack": false])
+                return
+            }
+            if webView.canGoBack {
+                _ = webView.goBack()
+            }
+            call.resolve(["canGoBack": webView.canGoBack])
+        }
+    }
+
+    @objc func resize(_ call: CAPPluginCall) {
+        guard let frame = frame(from: call) else {
+            call.reject("A frame {x,y,width,height} is required")
+            return
+        }
+        DispatchQueue.main.async {
+            self.articleWebView?.frame = frame
+            call.resolve()
+        }
+    }
+
+    @objc func setVisible(_ call: CAPPluginCall) {
+        let visible = call.getBool("visible") ?? true
+        DispatchQueue.main.async {
+            // Hide only: the view stays in the hierarchy so the page
+            // (state + scroll) survives the sheet round-trip (#218).
+            self.articleWebView?.isHidden = !visible
+            call.resolve()
+        }
+    }
+
+    /// JPEG snapshot of the article WebView's visible page, taken
+    /// while it is still shown so the React host can paint it behind
+    /// a sheet after `setVisible(false)` hides the native view (the
+    /// native view sits above the React DOM, so a sheet cannot
+    /// overlay it directly). Best-effort by contract: resolves
+    /// `{dataUrl: ""}` on any failure (no view, snapshot error, JPEG
+    /// encode failure) and never rejects — the host falls back to
+    /// its plain container. Only the article WebView is captured;
+    /// the bridge WebView is never touched.
+    @objc func captureSnapshot(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            guard let webView = self.articleWebView else {
+                call.resolve(["dataUrl": ""])
+                return
+            }
+            webView.takeSnapshot(with: WKSnapshotConfiguration()) { image, error in
+                guard error == nil, let image,
+                      let data = image.jpegData(compressionQuality: 0.7)
+                else {
+                    call.resolve(["dataUrl": ""])
+                    return
+                }
+                let dataUrl = "data:image/jpeg;base64,\(data.base64EncodedString())"
+                call.resolve(["dataUrl": dataUrl])
+            }
+        }
+    }
+
+    @objc func evaluate(_ call: CAPPluginCall) {
+        guard let script = call.getString("script") else {
+            call.reject("A script string is required")
+            return
+        }
+        DispatchQueue.main.async {
+            guard let webView = self.articleWebView else {
+                call.resolve()
+                return
+            }
+            webView.evaluateJavaScript(script) { _, error in
+                if let error {
+                    call.reject(error.localizedDescription)
+                } else {
+                    call.resolve()
+                }
+            }
+        }
+    }
+
+    @objc func openSystemBrowser(_ call: CAPPluginCall) {
+        guard let urlString = call.getString("url"), let url = URL(string: urlString) else {
+            call.reject("A valid url is required")
+            return
+        }
+        DispatchQueue.main.async {
+            UIApplication.shared.open(url) { opened in
+                if opened {
+                    call.resolve()
+                } else {
+                    call.reject("No external browser available")
+                }
+            }
+        }
+    }
+
+    // MARK: - WKScriptMessageHandler (injected page -> plugin)
+
+    public func userContentController(
+        _ userContentController: WKUserContentController,
+        didReceive message: WKScriptMessage
+    ) {
+        guard let body = message.body as? [String: Any],
+              let type = body["type"] as? String
+        else { return }
+        switch type {
+        case "wordTap":
+            notifyListeners("wordTap", data: ["word": body["word"] as? String ?? ""])
+        case "paragraphs":
+            notifyListeners("paragraphs", data: ["paragraphs": body["paragraphs"] ?? []])
+        case "paragraphAction":
+            // Per-paragraph Dịch button tap (#221): forward the probe
+            // index + captured paragraph text; unknown types below
+            // keep being dropped silently.
+            let paragraphIndex = (body["index"] as? NSNumber)?.intValue ?? 0
+            notifyListeners("paragraphAction", data: [
+                "action": body["action"] as? String ?? "",
+                "index": paragraphIndex,
+                "text": body["text"] as? String ?? ""
+            ])
+        default:
+            break
+        }
+    }
+
+    // MARK: - WKNavigationDelegate
+
+    public func webView(
+        _ webView: WKWebView,
+        decidePolicyFor navigationAction: WKNavigationAction,
+        decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
+    ) {
+        if let url = navigationAction.request.url,
+           let scheme = url.scheme,
+           scheme != "http", scheme != "https", scheme != "about" {
+            // mailto:/tel:/app-schemes leave to the OS instead of
+            // wedging the article view on an unloadable load.
+            UIApplication.shared.open(url)
+            decisionHandler(.cancel)
+            return
+        }
+        decisionHandler(.allow)
+    }
+
+    public func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        notifyCanGoBack(webView)
+    }
+
+    public func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        notifyCanGoBack(webView)
+    }
+
+    public func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        let url = webView.url?.absoluteString ?? ""
+        let title = webView.title ?? ""
+        notifyListeners("pageLoaded", data: ["url": url, "title": title])
+        notifyListeners("urlChanged", data: ["url": url, "title": title])
+        notifyCanGoBack(webView)
+    }
+
+    public func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        notifyLoadFailed(webView, error: error)
+    }
+
+    public func webView(
+        _ webView: WKWebView,
+        didFailProvisionalNavigation navigation: WKNavigation!,
+        withError error: Error
+    ) {
+        notifyLoadFailed(webView, error: error)
+    }
+
+    private func notifyLoadFailed(_ webView: WKWebView, error: Error) {
+        let url = webView.url?.absoluteString ?? lastOpenedUrl
+        notifyListeners("loadFailed", data: [
+            "url": url,
+            "error": error.localizedDescription
+        ])
+        notifyCanGoBack(webView)
+    }
+
+    // MARK: - WKUIDelegate (target=_blank stays in this WebView)
+
+    public func webView(
+        _ webView: WKWebView,
+        createWebViewWith configuration: WKWebViewConfiguration,
+        for navigationAction: WKNavigationAction,
+        windowFeatures: WKWindowFeatures
+    ) -> WKWebView? {
+        if let url = navigationAction.request.url {
+            _ = webView.load(URLRequest(url: url))
+        }
+        return nil
+    }
+}

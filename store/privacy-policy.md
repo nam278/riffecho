@@ -1,8 +1,12 @@
 # RiffEcho Privacy Policy
 
-**Last updated:** 10 December 2026
+**Last updated:** 14 December 2026
 
-RiffEcho is a Chrome extension for practising English with YouTube videos. There is
+RiffEcho is a Chrome extension for practising English with YouTube videos. The
+RiffEcho iOS/Android app shares the same learning features and this policy's
+commitments; extension sections describe the Chrome extension, mobile-only
+material is labelled `mobile app`, and the mobile app adds one reading feature the extension does not
+have (**Trình duyệt dịch**, see "Mobile app — reading" below). There is
 no RiffEcho account and no RiffEcho server. This policy explains what data
 RiffEcho handles, where it goes, and the choices you have.
 
@@ -16,6 +20,11 @@ RiffEcho handles, where it goes, and the choices you have.
   microphone audio streams to Google Gemini while you record so the words can
   appear. With the default on-device engine, audio stays on your machine. It is
   not stored in either case.
+- On the mobile app, **Trình duyệt dịch** loads publisher pages (and Google
+  search-result pages for keywords you type) inside the app's own WebView when
+  you open them, and sends a tapped paragraph / a selected sentence to your
+  configured AI provider only under the same conditions as AI translation
+  above — never silently. Details in "Mobile app — reading" below.
 - No analytics, no advertising, and no sale of data.
 - RiffEcho does not read or change page content except to show its own UI and to
   read the text you select for lookup.
@@ -47,6 +56,16 @@ panel memory and popup `/btw` conversations stay in popup memory; neither is
 written to storage, and closing the popup aborts its request. You can delete saved
 videos/progress in the extension, clear the AI cache in Settings, remove the API
 key, or uninstall the extension to remove its local data.
+
+On the mobile app, learning data is stored in the app's on-device storage
+(settings, saved videos/progress, game profile, AI keys in the system
+keychain/keystore). The mobile reading feature additionally stores a local
+reading history (`mobile:reader-history`): for each article opened
+successfully, its title, final URL, source hostname and the time opened —
+at most 30 entries, newest first. No article text and no paragraph
+translations are stored. You can delete entries one at a time or all at
+once in **Trình duyệt dịch**, and **Xoá toàn bộ dữ liệu** in Settings
+removes every local key including this history.
 
 ## Data sent off your device
 
@@ -120,6 +139,64 @@ RiffEcho does not use analytics, telemetry, or advertising. RiffEcho does not se
 data, use it for creditworthiness or lending, or allow humans to read it except as
 needed for security, legal compliance, or with your consent.
 
+## Mobile app — reading (Trình duyệt dịch)
+
+The mobile app's **Trình duyệt** tab (full title **Trình duyệt dịch**) lets
+you read English news inside the app. It is mobile-only; the Chrome
+extension has no equivalent surface and none of the paths below exist in
+the extension. Every path is started by something you type, open or tap;
+nothing goes to a RiffEcho server, and RiffEcho has no search API and no
+search key.
+
+- **Search keywords.** When you type a keyword (rather than an address)
+  into the reading tab's address box and press **Mở**, the app loads
+  `www.google.com/search?q=…` as a normal web page inside the app's
+  WebView — the same thing opening Google Search in a browser does. No
+  search API is called. Tapping a result navigates inside the same
+  WebView.
+- **Article pages.** When you open an address, a preset source, a search
+  result or a history entry, that publisher's page loads inside the app's
+  WebView, including the page's own embedded resources, as in any browser.
+  The app shows the original page as published; its cosmetic ad hiding
+  only sets matched ad containers to `display:none` after loading — it
+  does not block requests, so the page's requests still happen. A page
+  that fails to load inside the app offers a button that hands the same
+  URL to your system browser, only when you tap it.
+- **Word lookup.** Tapping a word or selecting text on a reading page uses
+  the same lookup as elsewhere in the mobile app: the selected word or
+  phrase (up to 500 characters) goes to `dictionaryapi.dev`, and the
+  Vietnamese gloss runs through your configured AI provider only when
+  the effective translation source is AI (see "Word lookup" above). No
+  other page text is sent.
+- **Per-paragraph translation.** Pressing a paragraph's **Dịch** button
+  sends exactly that paragraph to your configured AI provider (OpenCode
+  Go, Google Gemini, or your custom endpoint, with your key) **only**
+  when the effective translation source is AI under the same rule as AI
+  translation above: you selected the AI source, or **Tự động** with
+  **Ưu tiên AI** turned on — and a provider is configured. In every
+  other case the button explains why on the page and nothing is sent.
+  No neighbouring paragraphs are sent. Paragraph translations are kept
+  only in the reading session's memory and are discarded when the page
+  changes; they are not written to storage.
+- **Sentence explanation.** Selecting a sentence on a reading page may
+  offer **Giải thích câu này**. Only when AI is configured and you tap
+  that button is exactly the selected sentence (up to 500 characters,
+  whitespace-collapsed) sent to your configured AI provider for a short
+  explanation. Nothing else from the article is sent, the answer is not
+  stored, and there is no conversation history.
+- **Paragraph pronunciation.** Pressing a paragraph's speaker chip reads
+  that paragraph through the same choice as lookup pronunciation above:
+  only if Google TTS is enabled in Settings → Nói (with a configured
+  Gemini key and voice/model) is the paragraph text (captured up to
+  1,000 characters) sent to Gemini's text-to-speech endpoint; with the
+  toggle off, no TTS request is made at all (not even a key lookup) and
+  the on-device voice reads it instead. Any AI failure also falls back
+  to the on-device voice. Speech is tap-to-play/tap-to-stop only, and
+  neither the audio nor the paragraph text is stored.
+
+Publisher and Google pages have their own privacy policies; what they
+receive is what any browser visit to those pages would send them.
+
 ## Permissions
 
 - **`storage`** — save settings, saved videos, progress, and local caches.
@@ -152,8 +229,9 @@ needed for security, legal compliance, or with your consent.
 
 ## Third parties
 
-YouTube (Google), `dictionaryapi.dev`, Google Gemini, and your configured AI
-provider have their own privacy policies. RiffEcho does not control them. If you use AI features,
+YouTube (Google), `dictionaryapi.dev`, Google Gemini, your configured AI
+provider and — in the mobile app only — Google Search and the news
+publishers whose pages you open have their own privacy policies. RiffEcho does not control them. If you use AI features,
 your text and credentials are processed by that provider (OpenCode Go or Google
 Gemini under your account, or the endpoint you chose) to return the result you
 requested.
@@ -200,4 +278,13 @@ trong panel giữ
 trong bộ nhớ panel; bản trong popup chỉ gửi câu hỏi + lịch sử chat, không kèm bối
 cảnh video, giữ trong bộ nhớ popup và dừng khi đóng popup. Không analytics, không
 quảng cáo, không bán dữ liệu. Tra từ toàn trang bật mặc định và có thể tắt trong
-**Cài đặt → Thiết lập chung**.
+**Cài đặt → Thiết lập chung**. Trên app mobile, tính năng **Trình duyệt dịch**
+chỉ có ở mobile: từ khoá bạn gõ tải trang kết quả Google trong WebView của app
+(không gọi API tìm kiếm nào), trang báo tải từ nhà xuất bản trong WebView khi
+bạn mở (ẩn quảng cáo chỉ là `display:none` sau khi tải, không chặn request),
+đoạn bạn bấm **Dịch** chỉ gửi tới AI đã cấu hình khi nguồn hiệu lực là AI theo
+rule 11, câu bạn bôi chọn chỉ gửi tới AI khi bấm **Giải thích câu này**, và
+đoạn bạn bấm loa chỉ gửi tới Gemini TTS khi đã bật Google TTS trong Cài đặt → Nói
+(tắt thì giọng trên máy đọc, không gửi gì). Lịch sử đọc (tiêu đề, URL, nguồn,
+thời điểm mở; tối đa 30) lưu trên máy, xoá được từng mục/toàn bộ; không lưu
+toàn văn bài, bản dịch hay audio.

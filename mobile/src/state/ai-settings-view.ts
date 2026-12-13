@@ -5,7 +5,7 @@
  * when the catalog still supports it, otherwise fall back to the
  * provider default. Mobile deltas: no usage card, and manual-endpoint
  * errors have no browser-permission case (mobile calls the endpoint
- * directly). The Gemini TTS section lives in the AI tab (#183).
+ * directly). The Gemini TTS section lives in the Nói tab (#183/#226).
  * No React, no storage — unit-tested directly.
  */
 import {

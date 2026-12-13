@@ -36,6 +36,14 @@ export type LookupTtsDeps = {
   settings: LookupTtsSettingsSnapshot;
   fetchImpl: AiFetch;
   timeoutMs?: number;
+  /**
+   * Per-surface cap on the text sent to Gemini. Defaults to the
+   * shared lookup cap (`MAX_LOOKUP_LENGTH`, 500) so lookup behavior
+   * is unchanged; the article paragraph path (#223) passes its
+   * 1000-char capture cap so the AI voice reads the full captured
+   * paragraph instead of the first 500 chars.
+   */
+  maxLength?: number;
 };
 
 /**
@@ -48,7 +56,8 @@ export async function synthesizeMobileLookupTts(
   rawText: string,
   deps: LookupTtsDeps,
 ): Promise<LookupTtsResponse> {
-  const text = rawText.trim().slice(0, MAX_LOOKUP_LENGTH);
+  const maxLength = deps.maxLength ?? MAX_LOOKUP_LENGTH;
+  const text = rawText.trim().slice(0, Math.max(0, Math.floor(maxLength)));
   if (text.length === 0) {
     return { ok: false, reason: 'failed' };
   }
@@ -158,7 +167,12 @@ export async function playLookupPronunciation(
   return speakOnDeviceFallback(text, deps, response.reason);
 }
 
-function stopPlaybackSource(source: unknown): void {
+/**
+ * Stop a started Gemini playback source, tolerating already-ended
+ * sources. Exported for the article paragraph speaker (#223), which
+ * stops the same sources through the same guard instead of copying it.
+ */
+export function stopPlaybackSource(source: unknown): void {
   if (
     source !== null &&
     typeof source === 'object' &&

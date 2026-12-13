@@ -10,9 +10,6 @@ type FakeSettings = {
   aiModel: string;
   aiEffort: string;
   aiManualBaseUrl: string;
-  aiTtsEnabled: boolean;
-  aiTtsVoice: string;
-  aiTtsModel: string;
 };
 
 const fake = vi.hoisted(() => {
@@ -99,9 +96,6 @@ function setStoredSettings(overrides: Partial<FakeSettings> = {}) {
     aiModel: 'glm-5.3',
     aiEffort: 'max',
     aiManualBaseUrl: '',
-    aiTtsEnabled: false,
-    aiTtsVoice: 'Kore',
-    aiTtsModel: 'gemini-3.8-flash-lite-tts',
     ...overrides,
   });
   fake.patches.length = 0;

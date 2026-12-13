@@ -15,6 +15,7 @@ import { speakingSettingsView } from '@/features/ai/settings-view';
 import { LIVE_TRANSCRIBE_MODELS } from '@/lib/live-transcribe';
 
 import type { SpeakingSettings } from '../settings-types';
+import { TtsSettingsSection } from './TtsSettingsSection';
 
 const LIVE_MODEL_ITEMS = LIVE_TRANSCRIBE_MODELS.map((model) => ({
   value: model.id,
@@ -172,6 +173,8 @@ export function SpeakingSettingsSection({
           </div>
         ) : null}
       </div>
+
+      <TtsSettingsSection />
 
       <p className="rounded-md border-2 border-foreground/30 bg-muted/60 px-2 py-1.5 text-[10px] leading-snug font-bold text-muted-foreground">
         Máy nghe không lưu âm thanh hay bản chép. Chế độ trên máy không gửi

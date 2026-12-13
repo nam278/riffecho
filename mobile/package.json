@@ -1,7 +1,7 @@
 {
   "name": "riffecho-mobile",
   "private": true,
-  "version": "1.2.3",
+  "version": "1.3.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -29,6 +29,7 @@
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
     "lucide-react": "^1.91.0",
+    "riffecho-article-browser": "file:plugins/article-browser",
     "react": "18.3.1",
     "react-dom": "18.3.1",
     "shadcn": "^4.24.1",

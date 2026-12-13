@@ -6,7 +6,9 @@
  *
  * v1.33 moved the live Máy nghe settings out of the AI tab into the Nói tab;
  * the engine switch view still resolves here, while the card copy lives with
- * the drill card in `lib/drill-card.ts`.
+ * the drill card in `lib/drill-card.ts`. Ticket #226 moved the Google TTS
+ * controls the same way; their capability gate now lives in
+ * `useTtsSettings` (`providerSupportsTts`), not in this view.
  */
 
 import {
@@ -79,16 +81,12 @@ export type AiSettingsView = {
   showUsage: boolean;
   /** Reasoning-effort controls; manual providers never advertise efforts. */
   showEffort: boolean;
-  /** Google TTS toggle/voice; only a provider with the capability shows them. */
-  showTts: boolean;
 };
 
 export function aiSettingsView(input: {
   isManual: boolean;
   /** Only providers with a usage endpoint show the quota/usage card. */
   hasUsage: boolean;
-  /** Capability gate from `providerSupportsTts`; never a provider id. */
-  supportsTts: boolean;
   modelsStatus: 'idle' | 'loading' | 'ready' | 'error';
   modelCount: number;
   effortCount: number;
@@ -101,7 +99,6 @@ export function aiSettingsView(input: {
       showModelIdInput: false,
       showUsage: false,
       showEffort: false,
-      showTts: input.supportsTts,
     };
   }
   return {
@@ -111,7 +108,6 @@ export function aiSettingsView(input: {
       (input.modelsStatus === 'ready' && input.modelCount === 0),
     showUsage: input.hasUsage,
     showEffort: input.effortCount > 0,
-    showTts: input.supportsTts,
   };
 }
 

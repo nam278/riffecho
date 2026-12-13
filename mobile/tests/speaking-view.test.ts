@@ -30,6 +30,10 @@ describe('geminiKeyStatusView', () => {
     expect(geminiKeyStatusView(null).label).toBe('Đang đọc…');
     expect(geminiKeyStatusView('configured').label).toBe('Đã lưu key');
     expect(geminiKeyStatusView('missing').label).toBe('Chưa có key');
+    // Extension-verbatim missing-key hint (parity audit #226).
+    expect(geminiKeyStatusView('missing').hint).toBe(
+      'Chưa có key Google Gemini; chọn Google Gemini ở tab AI rồi thêm key để bật Ưu tiên AI.',
+    );
     expect(geminiKeyStatusView('read-failed').label).toBe(
       'Không đọc được key',
     );
