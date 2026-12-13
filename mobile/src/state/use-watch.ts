@@ -19,6 +19,7 @@ import {
 } from '@/state/watch';
 
 const POLL_MS = 100;
+const REPOLL_MS = 150;
 const PLAYING = 1;
 
 export type WatchState = {
@@ -44,6 +45,8 @@ export function useWatchPlayer(
   const [adSuspected, setAdSuspected] = useState(false);
   const previousSample = useRef<ClockSample | null>(null);
   const savedIndexRef = useRef(-1);
+  const repollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pollRef = useRef<() => void>(() => undefined);
 
   const adapter = player.status === 'ready' ? player.adapter : null;
   const segments = useMemo<Segment[]>(
@@ -62,12 +65,21 @@ export function useWatchPlayer(
     const jumped = isAdJump(previous, sample);
     previousSample.current = sample;
     // Apply the ad signal BEFORE the paused-skip below: a native-control
-    // seek/duration change while paused flags once, and the next unchanged
-    // paused poll must be able to clear it — otherwise the overlay latches
-    // hidden until play. Only between-poll signals (§8.2) count, so the
-    // stored transcript duration can never latch an ad on its own.
+    // seek/duration change while paused flags once, and a settled re-poll
+    // must be able to clear it — otherwise the overlay latches hidden until
+    // play. Only between-poll signals (§8.2) count, so the stored transcript
+    // duration can never latch an ad on its own.
     setAdSuspected(jumped);
     const paused = adapter.isPaused();
+    // While paused the interval does not run, so a jump caught on the last
+    // settle event would never clear: schedule ONE re-poll shortly after;
+    // the settled sample (unchanged clock) evaluates false and clears it.
+    if (paused && jumped && repollTimerRef.current === null) {
+      repollTimerRef.current = setTimeout(() => {
+        repollTimerRef.current = null;
+        pollRef.current();
+      }, REPOLL_MS);
+    }
     // While paused with an unchanged clock there is nothing new to show;
     // skipping the setState avoids re-rendering the transcript 10x/s.
     if (
@@ -81,6 +93,8 @@ export function useWatchPlayer(
     setTimeMs(sample.timeMs);
     setPlaying(!paused);
   }, [adapter]);
+  // Latest poll for the one-shot re-poll timer (stable identity per adapter).
+  pollRef.current = poll;
 
   useEffect(() => {
     if (!enabled || adapter === null) return;
@@ -90,7 +104,13 @@ export function useWatchPlayer(
       setPlaying(state === PLAYING);
       poll();
     });
-    return unsubscribe;
+    return () => {
+      if (repollTimerRef.current !== null) {
+        clearTimeout(repollTimerRef.current);
+        repollTimerRef.current = null;
+      }
+      unsubscribe();
+    };
   }, [adapter, enabled, poll]);
 
   // Clock poll runs only while playing (spec §8.2/§10: no polling when
