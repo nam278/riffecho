@@ -122,7 +122,6 @@ export function BtwSheet({
       ? 'none'
       : conversation.context;
 
-  const closeRef = useRef<HTMLButtonElement>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
 
@@ -183,7 +182,6 @@ export function BtwSheet({
           aria-label="Đóng"
           className="absolute top-2 right-2 grid min-h-11 min-w-11 place-items-center rounded-md"
           onClick={onClose}
-          ref={closeRef}
           type="button"
         >
           <X aria-hidden="true" className="size-5" />

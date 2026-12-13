@@ -31,7 +31,7 @@ import {
   probeAiConfigured,
   type AiProbeResolution,
 } from '@/state/ai-config';
-import { POPUP_BTW_SYSTEM_PROMPT } from '@/state/btw';
+import { POPUP_BTW_SYSTEM_PROMPT, parseBtwCommand } from '@/state/btw';
 import {
   createMobileLookup,
   type LookupSettingsSnapshot,
@@ -247,11 +247,25 @@ export function HomeScreen({ storage, onOpenPlayer }: HomeProps) {
         </p>
       ) : null}
 
-      {settings !== null && settings.lookupEnabled ? (
+      {/* Row shows while lookup OR `/btw` is on (extension popup
+          parity); the Tra button hides while lookup is off (#184
+          review) and a `/btw …` submit then opens the chat directly. */}
+      {settings !== null &&
+      (settings.lookupEnabled || settings.aiBtwEnabled) ? (
         <form
           className="flex gap-2"
           onSubmit={(event) => {
             event.preventDefault();
+            if (!settings.lookupEnabled) {
+              const btw = parseBtwCommand(lookupDraft);
+              if (btw !== null && btwAvailable) {
+                btwHome.openWith(btw.question);
+                setBtwSheetOpen(true);
+              } else if (btw !== null) {
+                setBtwHintOpen(true);
+              }
+              return;
+            }
             setLookupInitialText(lookupDraft);
             setLookupOpen(true);
           }}
@@ -265,15 +279,17 @@ export function HomeScreen({ storage, onOpenPlayer }: HomeProps) {
             spellCheck={false}
             value={lookupDraft}
           />
-          <Button
-            aria-label="Tra từ/câu"
-            className="min-h-11 shrink-0 rounded-xl px-3"
-            ref={lookupTriggerRef}
-            type="submit"
-          >
-            <Search aria-hidden="true" className="size-4" />
-            Tra
-          </Button>
+          {settings.lookupEnabled ? (
+            <Button
+              aria-label="Tra từ/câu"
+              className="min-h-11 shrink-0 rounded-xl px-3"
+              ref={lookupTriggerRef}
+              type="submit"
+            >
+              <Search aria-hidden="true" className="size-4" />
+              Tra
+            </Button>
+          ) : null}
           <Button
             aria-label={
               btwAvailable

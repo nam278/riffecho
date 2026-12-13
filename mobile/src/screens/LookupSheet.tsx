@@ -141,9 +141,20 @@ export function LookupSheet({
 
   // Mount-only: focus the input for a manual open (a prefilled search
   // runs at once and must not pop the keyboard over the result);
-  // auto-run a prefilled selection; stop speech on unmount.
+  // auto-run a prefilled selection; stop speech on unmount. A prefilled
+  // `/btw …` (Home input or Player selection) hands off to the chat
+  // instead of looking up — never fire a dictionary/AI request with it
+  // (#184 review); while `/btw` is locked it only shows the hint.
   useEffect(() => {
-    if (normalizeLookupText(draft).length > 0) {
+    const btw = parseBtwCommand(draft);
+    if (btw !== null) {
+      if (onBtwCommand !== null) {
+        onBtwCommand(btw.question);
+      } else {
+        setBtwHint(true);
+        inputRef.current?.focus();
+      }
+    } else if (normalizeLookupText(draft).length > 0) {
       closeRef.current?.focus();
       runRef.current(draft);
     } else {

@@ -102,7 +102,8 @@ export function BtwPromptField({ value, onChange, onReset }: BtwPromptFieldProps
       </div>
 
       <p className="text-[10px] leading-snug font-bold text-muted-foreground">
-        Lưu trên máy và gửi cùng mỗi request /btw; áp dụng cho cuộc trò
+        Lưu trên máy và gửi cùng mỗi request /btw trong Player; hỏi
+        nhanh ở Home dùng prompt nhanh cố định. Áp dụng cho cuộc trò
         chuyện mới, chat đã có câu trả lời giữ prompt cũ.
       </p>
     </div>

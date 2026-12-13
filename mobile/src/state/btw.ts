@@ -1,7 +1,8 @@
 /**
  * `/btw` chat prompt and context helpers (#184) — port of the
- * extension's `features/ai/btw.ts` (panel variant semantics; the
- * popup no-video variant has no mobile surface). The shared `lib/ai`
+ * extension's `features/ai/btw.ts`: panel-variant semantics for the
+ * Player, popup no-video variant (`POPUP_BTW_SYSTEM_PROMPT`) for the
+ * Home quick chat. The shared `lib/ai`
  * adapter knows nothing about video or the Player; this module owns
  * the command parser, the context block, the history window and the
  * Vietnamese prompt. The chat hook owns the request lifecycle.

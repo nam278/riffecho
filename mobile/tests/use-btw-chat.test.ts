@@ -226,6 +226,33 @@ describe('useBtwChat', () => {
     expect(latest?.conversation.messages).toEqual([]);
   });
 
+  it('unmount (leaving the Player) aborts the in-flight request', async () => {
+    let capturedSignal: AbortSignal | undefined;
+    mocks.nativeFetch.mockImplementation(
+      (_url: string, init?: { signal?: AbortSignal }) => {
+        capturedSignal = init?.signal;
+        return new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => {
+            reject(new DOMException('Aborted', 'AbortError'));
+          });
+        });
+      },
+    );
+    await render(baseProps());
+    await step(() => latest?.openWith(''));
+    await step(() => latest?.setDraft('Hỏi đang chạy'));
+    await step(() => latest?.send());
+    await until(() => latest?.conversation.status === 'loading');
+    expect(capturedSignal?.aborted).toBe(false);
+
+    const current = root;
+    root = null;
+    await act(async () => {
+      current?.unmount();
+    });
+    expect(capturedSignal?.aborted).toBe(true);
+  });
+
   it('strips a /btw prefix typed in the composer', async () => {
     await render(baseProps());
     await step(() => latest?.openWith(''));

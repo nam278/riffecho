@@ -120,6 +120,21 @@ describe('Home lookup entry', () => {
       container.querySelector('[aria-label="Từ hoặc câu cần tra"]'),
     ).toBeNull();
   });
+
+  it('lookup off + /btw on: row stays for quick chat, Tra hides (#184 review)', async () => {
+    const container = await renderHome(
+      fakeStorage({ lookupEnabled: false, aiBtwEnabled: true }),
+    );
+    expect(
+      container.querySelector('[aria-label="Từ hoặc câu cần tra"]'),
+    ).not.toBeNull();
+    expect(
+      container.querySelector('[aria-label="Tra từ/câu"]'),
+    ).toBeNull();
+    expect(
+      container.querySelector('[aria-label^="Hỏi AI nhanh"]'),
+    ).not.toBeNull();
+  });
 });
 
 describe('mobile PreferenceToggle', () => {
