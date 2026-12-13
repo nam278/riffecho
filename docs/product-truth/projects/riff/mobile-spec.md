@@ -106,7 +106,7 @@ Những thứ này không tồn tại trên mobile. Vì vậy app mobile phải 
 | Chrome on-device Web Speech | OS STT (`SpeechRecognizer` / `SFSpeechRecognizer`) hoặc Gemini Live |
 | Chrome Translator | YouTube native/`tlang` + AI; bỏ on-device |
 | Side panel / in-page / popup | Home + Player + Journey + Settings |
-| Page subtitle | Subtitle overlay trong player |
+| Page subtitle | Không có tương đương trên mobile (bỏ overlay + tab Phụ đề, owner-directed 2026-12-13; câu hiện tại xem ở transcript highlight) |
 | Page-wide lookup | Lookup sheet trong app |
 | Keyboard shortcuts | Touch + back button |
 | `chrome.tabs` | Video context hiện tại trong app |
@@ -345,7 +345,7 @@ type Route =
 
 ### 6.7. Cài đặt
 
-Năm tab, giữ thứ tự và copy như extension:
+Bốn tab trên mobile, giữ thứ tự và copy như extension (tab Phụ đề của extension bị bỏ trên mobile — xem mục 3):
 
 1. **Thiết lập chung**
    - Theme: Sáng / Tối / Hệ thống.
@@ -517,7 +517,9 @@ screens/modes  →  state/controllers  →  platform adapters  →  Capacitor pl
 
 **Import trực tiếp:** chỉ `lib/`.
 
-**Port (copy) có kiểm soát:** các component presentational và game UI. Lý do: `mobile/` là package độc lập; import chéo sẽ kéo theo `@/components/ui`, alias, React và dependency của extension, gây duplicate React/context và build coupling.
+**Deviation owner-directed (2026-12-13, P1/P2 — thay chính sách copy bên dưới cho nhóm này):** mobile import trực tiếp `@riff/components/*` từ repo root (`components/ui/*` shadcn primitives + các component presentational dùng chung như `ModeToggle`, `DictationResultView`, `SentenceNavRow`, `PreferenceToggle`) thay vì copy vào `mobile/`, để parity trình bày/copy/icon luôn khớp extension theo đúng mobile parity rule, không drift theo thời gian. Ràng buộc giữ nguyên: chỉ được import `components/` presentational đã allowlist qua alias `@riff/components` (và `@/components`/`@/lib` trỏ về repo root trong `mobile/vite.config.ts`, `mobile/vitest.config.ts`, `mobile/tsconfig.json` để code extension resolve đúng); cấm `@riff/app`, `@riff/features`, `@riff/entrypoints` và import tương đối ra ngoài `mobile/` (`mobile/tests/boundaries.test.ts` enforce). Điều kiện bắt buộc: `resolve.dedupe` về một bản duy nhất của `react`, `react-dom`, `scheduler`, `@base-ui/react`, `class-variance-authority`, `cn`, `lucide-react`, `zod` trong cả vite và vitest config — thiếu dedupe từng gây duplicate React (hooks dispatcher lệch, màn hình trắng, đã kiểm chứng trên simulator).
+
+**Port (copy) có kiểm soát:** các component presentational và game UI chưa import trực tiếp được. Lý do: `mobile/` là package độc lập; import chéo sẽ kéo theo `@/components/ui`, alias, React và dependency của extension, gây duplicate React/context và build coupling.
 
 Danh sách port:
 
@@ -540,7 +542,7 @@ Danh sách port:
 | `features/ai/btw.ts`, `constants.ts`, `copy.ts`, `settings-view.ts`, `hooks/useBtwChat.ts` | `features/ai/` | bỏ messaging, gọi AI trực tiếp |
 | `features/lookup/components/LookupCard.tsx`, `PanelLookupInput.tsx`, `LookupStack.tsx` | `features/lookup/` | bỏ page overlay |
 | `features/lookup/hooks/useTextLookup.ts`, `useLookupPreference.ts`, `tts-playback.ts`, `ai-gloss.ts`, `copy.ts` | `features/lookup/` | inject native fetch + storage |
-| `features/page-subtitle/components/PageSubtitleSettings.tsx`, `PageSubtitlePreview.tsx` | `features/subtitle/` | đổi copy “overlay” |
+| `features/page-subtitle/components/PageSubtitleSettings.tsx`, `PageSubtitlePreview.tsx` | — (không port) | Mobile không có subtitle overlay lẫn tab Phụ đề (owner-directed 2026-12-13), không có gì để style/preview |
 | `features/dictation-game/components/*` + `art.ts` + `copy.ts` + `rules.ts` + `journey.ts` + `library.ts` + `stage.ts` + `story.ts` + `share*.ts` + CSS + `hooks/*` | `features/game/` | thay `getRiffStorage` bằng `@/platform/storage` |
 | `features/translation/ai-translation*.ts`, `hooks/useRiffTranslation.ts`, `hooks/useTranslationPreference.ts`, `hooks/useSegmentTranslations.ts`, `translation-view.ts`, `youtube-translation.ts` | `features/translation/` | bỏ background messaging; gọi caption/AI trực tiếp |
 | `features/ai/copy.ts`, `features/translation/ai-translation.ts` | `features/translation/` | prompt + copy dùng chung |
@@ -572,9 +574,9 @@ Mỗi file port có header:
 
 - Không còn `chrome.`, `wxt`, `@/entrypoints`, `@/app/`, `@/features/` (extension).
 - Mỗi file ported có header.
-- Không import file ngoài `src/`/`@riff/lib`.
+- Không import file ngoài `src/`/`@riff/lib`/`@riff/components` (allowlist ở deviation §7.4); `boundaries.test.ts` enforce cả ba.
 
-**Viết mới hoàn toàn:** Home, Player shell, navigation, player adapter, subtitle overlay, recorder UI, sheets, settings shell, game tab shell, share integration, permission flow.
+**Viết mới hoàn toàn:** Home, Player shell, navigation, player adapter, recorder UI, sheets, settings shell, game tab shell, share integration, permission flow. (Subtitle overlay không còn tồn tại trên mobile — xem §6.3.)
 
 ### 7.5. State
 
@@ -1122,7 +1124,7 @@ Exit:
 | Caption InnerTube fail/403/PoT | Cao | success < 80% | P0 sớm; cache; manual A/B; cập nhật ANDROID client; chấp nhận best-effort |
 | IFrame API không chạy trong WebView/origin | Cao | player không load | P0 test iOS trước (`capacitor://localhost`, fallback scheme/local https); Android sau; `origin`/scheme; fallback iframe thuần |
 | Loop drift/ads | Trung bình | drift > 500ms | rAF + poll 10Hz; safety; resync; không hứa gapless |
-| Fullscreen mất overlay | Trung bình | user phàn nàn | copy rõ; dùng caption YouTube; không hứa overlay fullscreen |
+| Fullscreen không có phụ đề custom | Trung bình | user phàn nàn/chờ overlay như kỳ vọng cũ | Mobile đã bỏ overlay (§6.3); câu hiện tại luôn có sẵn ở transcript highlight; không hứa phụ đề trong fullscreen |
 | OS STT + recorder tranh mic | Trung bình | STT câm/lỗi | P2 spike; Gemini Live một stream; fallback tự đánh giá |
 | Gemini Live WebSocket trong WebView | Trung bình | connect fail | P2 test; OS mặc định; báo lỗi rõ |
 | iOS WKWebView audio/MediaRecorder | Trung bình | không ghi được | P2 test sớm trên iOS; MIME fallback; plugin native nếu cần |
