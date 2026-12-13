@@ -4,6 +4,7 @@ import type { Segment } from '@riff/lib/messages';
 
 import {
   activeSegmentIndexAt,
+  dictationPreferredSegmentId,
   isAdJump,
   seekTargetMs,
   shouldAutoScroll,
@@ -173,5 +174,47 @@ describe('watchMainView', () => {
     expect(
       watchMainView({ playerStatus: 'ready', watching: true, segmentCount: 3 }),
     ).toBe('transcript');
+  });
+});
+
+describe('dictationPreferredSegmentId', () => {
+  it('starts dictation at the sentence being watched', () => {
+    expect(
+      dictationPreferredSegmentId({
+        segments: SEGMENTS,
+        watchSegmentId: 'seg_4000',
+        resumeSegmentId: 'seg_0',
+      }),
+    ).toBe('seg_4000');
+  });
+
+  it('falls back to the resume segment without a watch sentence', () => {
+    expect(
+      dictationPreferredSegmentId({
+        segments: SEGMENTS,
+        watchSegmentId: null,
+        resumeSegmentId: 'seg_12000',
+      }),
+    ).toBe('seg_12000');
+  });
+
+  it('ignores a stale watch id from another video', () => {
+    expect(
+      dictationPreferredSegmentId({
+        segments: SEGMENTS,
+        watchSegmentId: 'seg_other',
+        resumeSegmentId: 'seg_0',
+      }),
+    ).toBe('seg_0');
+  });
+
+  it('returns null when neither side has a segment', () => {
+    expect(
+      dictationPreferredSegmentId({
+        segments: SEGMENTS,
+        watchSegmentId: null,
+        resumeSegmentId: null,
+      }),
+    ).toBeNull();
   });
 });

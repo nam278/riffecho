@@ -5,7 +5,9 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 const SRC = join(fileURLToPath(new URL('.', import.meta.url)), '..', 'src');
+const ROOT = join(SRC, '..', '..');
 const styles = readFileSync(join(SRC, 'styles.css'), 'utf8');
+const extStyles = readFileSync(join(ROOT, 'app/sidepanel/style.css'), 'utf8');
 
 function walkTsx(dir: string): string[] {
   const out: string[] = [];
@@ -56,6 +58,44 @@ describe('extension theme parity (mobile styles.css mirrors app/sidepanel/style.
     expect(styles).toContain('.comic-panel');
     expect(styles).toContain('.comic-title');
     expect(styles).toContain('.btn-press');
+    // Extension Button focus ring (spec §10 "Focus visible").
+    expect(styles).toContain('.btn-press:focus-visible');
+  });
+
+  it('mirrors every token assignment in the extension stylesheet', () => {
+    const assignments = (css: string): Set<string> => {
+      const out = new Set<string>();
+      for (const match of css.matchAll(/(--[\w-]+)\s*:\s*([^;{}]+);/g)) {
+        out.add(`${match[1]}:${match[2].trim().replace(/\s+/g, ' ')}`);
+      }
+      return out;
+    };
+    const mobile = assignments(styles);
+    const missing = [...assignments(extStyles)].filter(
+      (token) => !mobile.has(token),
+    );
+    expect(missing).toEqual([]);
+  });
+
+  it('keeps DictationCard WORD_CLASS identical to the extension WordDiff', () => {
+    const wordClasses = (source: string): Record<string, string> => {
+      const start = source.indexOf('WORD_CLASS');
+      const block = source.slice(start, source.indexOf('};', start));
+      const out: Record<string, string> = {};
+      for (const kind of ['correct', 'near', 'missing', 'wrong']) {
+        const match = block.match(new RegExp(`${kind}:\\s*'([^']*)'`));
+        expect(match, kind).not.toBeNull();
+        out[kind] = match?.[1] ?? '';
+      }
+      return out;
+    };
+    const mobile = wordClasses(
+      readFileSync(join(SRC, 'screens/DictationCard.tsx'), 'utf8'),
+    );
+    const extension = wordClasses(
+      readFileSync(join(ROOT, 'components/WordDiff.tsx'), 'utf8'),
+    );
+    expect(mobile).toEqual(extension);
   });
 
   it('screens use semantic tokens, not hand-rolled palettes', () => {
@@ -64,9 +104,12 @@ describe('extension theme parity (mobile styles.css mirrors app/sidepanel/style.
       ...walkTsx(join(SRC, 'app')),
     ];
     expect(files.length).toBeGreaterThan(0);
+    const palette =
+      /\b(?:slate|zinc|neutral|gray|orange|amber|yellow|green|emerald|teal|sky|blue|indigo|violet|purple|fuchsia|pink|rose|red|stone)-\d+\b/;
     for (const file of files) {
       const source = readFileSync(file, 'utf8');
-      expect(source, file).not.toMatch(/\b(?:stone|amber|red)-\d+/);
+      expect(source, file).not.toMatch(palette);
+      expect(source, file).not.toMatch(/\[#[0-9a-fA-F]{3,8}\]/);
       expect(source, file).not.toMatch(/\bbg-white\b/);
       // The watch overlay sits on video (Player) — the one place raw
       // white-on-black is intentional; everywhere else tokens rule.

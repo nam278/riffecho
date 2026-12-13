@@ -763,6 +763,12 @@
     box-shadow: none;
   }
 
+  /* Extension Button focus ring (`focus-visible:ring-3 ring-ring/50`, §10). */
+  .btn-press:focus-visible {
+    outline: 3px solid var(--ring);
+    outline-offset: 2px;
+  }
+
   .btn-press:disabled {
     opacity: 0.5;
     pointer-events: none;

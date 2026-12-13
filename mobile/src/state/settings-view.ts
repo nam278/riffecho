@@ -4,6 +4,12 @@
  * No React, no storage — unit-tested directly.
  */
 import type { ThemeMode, ThemeStyle } from '@riff/lib/storage';
+import {
+  resolveTheme,
+  THEME_STYLE_ORDER,
+  themeLabel,
+  themeStyleLabel,
+} from '@riff/lib/theme';
 
 export type SettingsTabId = 'general' | 'translate' | 'subtitle' | 'speak' | 'ai';
 
@@ -15,11 +21,9 @@ export const SETTINGS_TABS: ReadonlyArray<{ id: SettingsTabId; label: string }> 
   { id: 'ai', label: 'AI' },
 ];
 
-export const THEME_OPTIONS: ReadonlyArray<{ value: ThemeMode; label: string }> = [
-  { value: 'light', label: 'Sáng' },
-  { value: 'dark', label: 'Tối' },
-  { value: 'system', label: 'Hệ thống' },
-];
+export const THEME_OPTIONS: ReadonlyArray<{ value: ThemeMode; label: string }> = (
+  ['light', 'dark', 'system'] as const
+).map((value) => ({ value, label: themeLabel(value) }));
 
 /**
  * All five extension skins, extension order (`THEME_STYLE_ORDER` in
@@ -27,19 +31,15 @@ export const THEME_OPTIONS: ReadonlyArray<{ value: ThemeMode; label: string }> =
  * Stored values are used as-is — the mobile token blocks mirror the
  * extension's `[data-theme-style]` sets one-to-one.
  */
-export const SKIN_OPTIONS: ReadonlyArray<{ value: ThemeStyle; label: string }> = [
-  { value: 'notebook', label: 'Sổ tay' },
-  { value: 'comic', label: 'Comic' },
-  { value: 'studio', label: 'Phòng thu' },
-  { value: 'editorial', label: 'Tạp chí' },
-  { value: 'cassette', label: 'Băng từ' },
-];
+export const SKIN_OPTIONS: ReadonlyArray<{ value: ThemeStyle; label: string }> =
+  THEME_STYLE_ORDER.map((value) => ({
+    value,
+    label: themeStyleLabel(value),
+  }));
 
-/** Effective dark: explicit beats system; `system` follows the OS setting. */
+/** Effective dark via the shared `resolveTheme` (explicit beats system). */
 export function resolveDark(theme: ThemeMode, systemDark: boolean): boolean {
-  if (theme === 'dark') return true;
-  if (theme === 'light') return false;
-  return systemDark;
+  return resolveTheme(theme, systemDark) === 'dark';
 }
 
 /** Human storage size for the "Dung lượng đã dùng" row; null reads as '—'. */

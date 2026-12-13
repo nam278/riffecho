@@ -207,7 +207,7 @@ type Route =
 - Nút 🔍 mở Lookup sheet; ⚙️ mở Settings.
 - Không feed, không gợi ý video, không account.
 - Trạng thái rỗng: hướng dẫn dán link + 1 video mẫu? Không có video mẫu hard-code; chỉ copy hướng dẫn.
-- Xoá video: long-press card → action sheet (Mở, Xoá). Xoá hỏi xác nhận; xoá cả transcript/progress/cache của video.
+- Xoá video: nút **Xoá** hiện trên card + xác nhận inline 2 bước (đã triển khai P1; thay cho long-press→action sheet ở bản thảo — nút hiện hữu dễ khám phá hơn và không cần gesture ẩn). Xoá cả transcript/progress/cache của video.
 
 ### 6.3. Player — Xem
 

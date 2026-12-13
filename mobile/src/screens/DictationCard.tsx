@@ -24,6 +24,7 @@ import {
   type DictationResult,
   type DictationWordKind,
 } from '@riff/lib/dictation';
+import { formatTimeMs } from '@riff/lib/format';
 import type { Segment } from '@riff/lib/messages';
 
 /* Verbatim from the extension's components/WordDiff.tsx. */
@@ -57,11 +58,7 @@ type DictationCardProps = {
 };
 
 function formatRange(segment: Segment): string {
-  const fmt = (ms: number) => {
-    const s = Math.floor(ms / 1000);
-    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-  };
-  return `${fmt(segment.startMs)}–${fmt(segment.endMs)}`;
+  return `${formatTimeMs(segment.startMs)}–${formatTimeMs(segment.endMs)}`;
 }
 
 export function DictationCard({

@@ -15,6 +15,7 @@ import {
   MonitorPlay,
 } from 'lucide-react';
 
+import { formatTimeMs } from '@riff/lib/format';
 import {
   PRACTICE_MODE_CAPABILITIES,
   type PracticeMode,
@@ -30,6 +31,7 @@ import { useDictationPlayer } from '@/state/use-dictation-player';
 import { usePlayerMount } from '@/state/use-player';
 import { useWatchPlayer } from '@/state/use-watch';
 import {
+  dictationPreferredSegmentId,
   shouldAutoScroll,
   shouldShowOverlay,
   videoWidthCss,
@@ -43,13 +45,6 @@ type PlayerProps = {
   onBack: () => void;
   onModeChange: (mode: PracticeMode) => void;
 };
-
-function formatClock(ms: number): string {
-  const totalSeconds = Math.floor(ms / 1000);
-  const minutes = Math.floor(totalSeconds / 60);
-  const seconds = totalSeconds % 60;
-  return `${minutes}:${String(seconds).padStart(2, '0')}`;
-}
 
 export function PlayerScreen({
   storage,
@@ -73,9 +68,21 @@ export function PlayerScreen({
   const adapter = player.status === 'ready' ? player.adapter : null;
   const dictationMode = mode === 'dictation';
   const dictationPlayer = useDictationPlayer(adapter, dictationMode);
+  // Switching Xem → Nghe chép starts at the sentence being watched (§6.3);
+  // the stored resume segment is only the fallback (see watch.ts helper).
+  const lastWatchSegmentIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!watching || activeIndex < 0) return;
+    const segment = segments[activeIndex];
+    if (segment) lastWatchSegmentIdRef.current = segment.id;
+  }, [watching, activeIndex, segments]);
   const preferredSegmentId =
     player.status === 'ready'
-      ? (segments[player.resumeIndex]?.id ?? null)
+      ? dictationPreferredSegmentId({
+          segments,
+          watchSegmentId: lastWatchSegmentIdRef.current,
+          resumeSegmentId: segments[player.resumeIndex]?.id ?? null,
+        })
       : null;
   const dictation = useDictationSession(
     storage,
@@ -382,7 +389,7 @@ export function PlayerScreen({
                   type="button"
                 >
                   <span className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
-                    {formatClock(segment.startMs)}
+                    {formatTimeMs(segment.startMs)}
                   </span>
                   <span className="min-w-0">{segment.text}</span>
                 </button>
@@ -470,7 +477,7 @@ function VideoInfoStrip({
         <div className="min-w-0 flex-1">
           <p className="truncate text-[11px] font-bold text-muted-foreground">
             {video.channel || 'Chưa có thông tin kênh'}
-            {video.durationMs > 0 ? ` · ${formatClock(video.durationMs)}` : ''}
+            {video.durationMs > 0 ? ` · ${formatTimeMs(video.durationMs)}` : ''}
           </p>
         </div>
         {badge !== '—' ? (

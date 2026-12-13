@@ -118,6 +118,25 @@ export function videoWidthCss(collapsed: boolean): string {
   return collapsed ? '144px' : 'min(100%, calc(24dvh * 16 / 9))';
 }
 
+/**
+ * Where a first dictation session starts (spec §6.3 "Học câu này"): the
+ * sentence the learner was watching when they switched modes, falling back
+ * to the stored resume segment. A stale watch id (other video) is ignored.
+ */
+export function dictationPreferredSegmentId(input: {
+  segments: readonly Segment[];
+  watchSegmentId: string | null;
+  resumeSegmentId: string | null;
+}): string | null {
+  if (
+    input.watchSegmentId !== null &&
+    input.segments.some((segment) => segment.id === input.watchSegmentId)
+  ) {
+    return input.watchSegmentId;
+  }
+  return input.resumeSegmentId;
+}
+
 /** EN overlay shows only the current sentence: ready, watching, no ad. */
 export function shouldShowOverlay(input: {
   playerStatus: PlayerStatus;
