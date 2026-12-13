@@ -162,3 +162,27 @@ Homepage: https://github.com/nam278/riffecho
    is available when the browser supports the Translator API.
 5. No account, login, payment or invite code is required. The default visual
    skin is Sổ tay; the five skins and five tabs live under **Cài đặt**.
+
+## Mobile app (iOS/Android) — separate declarations, not Chrome answers
+
+Everything above is for the **Chrome extension** only; do not paste the
+blocks below into the Chrome dashboard fields or change the ticked
+categories above for them. The mobile app is declared separately (Apple
+App Store / Google Play) under the same public policy
+(`store/privacy-policy.md`, section "Mobile app — reading"). The mobile-only
+feature is **Trình duyệt dịch** (tab label **Trình duyệt**, #217–#227): the
+extension has no equivalent and none of these paths exist in the extension.
+
+Ready-to-paste declaration text for the mobile stores:
+
+```text
+Single purpose (mobile): practise English reading with real news inside the app, alongside the YouTube video drills. The Trình duyệt dịch tab opens an address or a Google search-results page in an in-app WebView, shows the publisher's original page, and adds per-paragraph translation, tap/selection word lookup, optional AI sentence explanation and tap-to-play paragraph pronunciation on that page. A local reading history (title, URL, source hostname, time opened; at most 30 entries) is stored only on the device and can be deleted per entry or in full. No RiffEcho account, no RiffEcho server, no analytics.
+```
+
+```text
+Website content sent off the device (mobile reading only, all user-initiated): (1) a typed search keyword loads a google.com/search page inside the app's WebView — no search API is called and there is no search key; (2) an opened article page (including its embedded resources) loads from the publisher inside the app's WebView — cosmetic ad hiding only hides matched containers with display:none after load and does not block requests; (3) a tapped paragraph is sent to the learner's configured AI provider only when the effective translation source is AI (explicit AI source, or Auto + Ưu tiên AI) and a provider is configured — otherwise nothing is sent; translations live only in reading-session memory; (4) a selected sentence is sent to the configured AI provider only when the learner taps "Giải thích câu này" with AI configured — exactly that sentence, nothing stored; (5) a tapped paragraph is sent to Gemini text-to-speech only while the learner's Google TTS toggle is on — off means zero TTS network calls and the on-device voice is used; no audio is stored. Word lookup on reading pages reuses the app's existing lookup declaration (dictionaryapi.dev plus AI gloss only when the effective source is AI).
+```
+
+```text
+Local-only mobile reading data: reading-history metadata (title, final URL, source hostname, opened-at time; max 30) in on-device app storage. No article full text, no paragraph translations, no explanation answers and no audio are persisted. Deleting the history entries (or Xoá toàn bộ dữ liệu in Settings) removes them.
+```

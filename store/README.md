@@ -48,4 +48,8 @@ Everything needed to submit **RiffEcho 1.35.0** to the Chrome Web Store.
   upload is `.output/riff-1.35.0-chrome.zip`.
 - The privacy policy is live at
   <https://nam278.github.io/riffecho/store/privacy-policy.html> (GitHub Pages from
-  `main`). Keep that URL in the listing.
+  `main`). Keep that URL in the listing. The policy also covers the mobile app;
+  its **Trình duyệt dịch** reading paths are declared in the "Mobile app —
+  reading" section of `privacy-policy.md`/`privacy-policy.html` (mirrored for
+  the mobile stores at the end of `privacy-practices.md`, kept separate from
+  the Chrome dashboard answers there).
