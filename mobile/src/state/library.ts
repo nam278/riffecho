@@ -15,6 +15,7 @@ import {
   MAX_VIDEOS,
   type Progress,
   type RiffStorage,
+  type Settings,
   type StorageAreaLike,
   type VideoRecord,
 } from '@riff/lib/storage';
@@ -22,6 +23,7 @@ import { parseYouTubeUrl } from '@riff/lib/youtube';
 
 import { loadCaptions } from '@/platform/captions';
 import { mobileStorageArea } from '@/platform/storage';
+import { clearViTranslationCacheForVideo } from '@/platform/vi-translation';
 
 export type RecentItem = {
   videoId: string;
@@ -152,6 +154,23 @@ export type PlayerOpen = {
   resumeIndex: number;
   autoScroll: boolean;
   dictationIgnoreEdgeExtras: boolean;
+  /** Translation settings snapshot for Xem VI (#181/#182). */
+  translationEnabled: boolean;
+  translationSource: Settings['translationSource'];
+  preferVietnameseCaptions: boolean;
+  preferAiOverOnDevice: boolean;
+  aiProvider: string;
+  aiModel: string;
+  aiEffort: string;
+  aiManualBaseUrl: string;
+  /** Lookup + TTS settings snapshot (#183); lookupEnabled defaults on. */
+  lookupEnabled: boolean;
+  aiTtsEnabled: boolean;
+  aiTtsVoice: string;
+  aiTtsModel: string;
+  /** `/btw` settings snapshot (#184). */
+  aiBtwEnabled: boolean;
+  aiBtwSystemPrompt: string;
 };
 
 /**
@@ -182,6 +201,20 @@ export async function loadPlayerOpen(
     resumeIndex: Math.max(activeIndex, 0),
     autoScroll: index.settings.autoScroll,
     dictationIgnoreEdgeExtras: index.settings.dictationIgnoreEdgeExtras,
+    translationEnabled: index.settings.translationEnabled,
+    translationSource: index.settings.translationSource,
+    preferVietnameseCaptions: index.settings.preferVietnameseCaptions,
+    preferAiOverOnDevice: index.settings.preferAiOverOnDevice,
+    aiProvider: index.settings.aiProvider,
+    aiModel: index.settings.aiModel,
+    aiEffort: index.settings.aiEffort,
+    aiManualBaseUrl: index.settings.aiManualBaseUrl,
+    lookupEnabled: index.settings.lookupEnabled ?? true,
+    aiTtsEnabled: index.settings.aiTtsEnabled,
+    aiTtsVoice: index.settings.aiTtsVoice,
+    aiTtsModel: index.settings.aiTtsModel,
+    aiBtwEnabled: index.settings.aiBtwEnabled,
+    aiBtwSystemPrompt: index.settings.aiBtwSystemPrompt,
   };
 }
 
@@ -209,9 +242,10 @@ export async function savePracticeMode(
 }
 
 /**
- * Delete a video with its transcript, progress, translation cache and stored
- * dictation session. The raw area is resolved inside the controller so
- * callers cannot silently orphan the session by omitting it.
+ * Delete a video with its transcript, progress, translation caches and
+ * stored dictation session. The raw area is resolved inside the
+ * controller so callers cannot silently orphan the raw-key records
+ * (`mobile:vi:*`, `mobile:dictation:*`) by omitting them.
  */
 export async function removeVideo(
   storage: RiffStorage,
@@ -219,6 +253,9 @@ export async function removeVideo(
 ): Promise<void> {
   await storage.removeVideo(videoId);
   await removeDictationSession(mobileStorageArea, videoId).catch(
+    () => undefined,
+  );
+  await clearViTranslationCacheForVideo(mobileStorageArea, videoId).catch(
     () => undefined,
   );
 }

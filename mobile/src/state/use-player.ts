@@ -5,7 +5,11 @@
  */
 import { useEffect, useRef, useState, type RefObject } from 'react';
 
-import type { RiffStorage, VideoRecord } from '@riff/lib/storage';
+import type {
+  RiffStorage,
+  Settings,
+  VideoRecord,
+} from '@riff/lib/storage';
 
 import type { PlayerAdapter } from '@/platform/player';
 import { mountYouTubePlayer, YouTubeMountError } from '@/platform/youtube-player';
@@ -19,6 +23,23 @@ export type PlayerState =
       resumeIndex: number;
       autoScroll: boolean;
       dictationIgnoreEdgeExtras: boolean;
+      /** Translation settings snapshot for Xem VI (#181/#182). */
+      translationEnabled: boolean;
+      translationSource: Settings['translationSource'];
+      preferVietnameseCaptions: boolean;
+      preferAiOverOnDevice: boolean;
+      aiProvider: string;
+      aiModel: string;
+      aiEffort: string;
+      aiManualBaseUrl: string;
+      /** Lookup + TTS settings snapshot (#183). */
+      lookupEnabled: boolean;
+      aiTtsEnabled: boolean;
+      aiTtsVoice: string;
+      aiTtsModel: string;
+      /** `/btw` settings snapshot (#184). */
+      aiBtwEnabled: boolean;
+      aiBtwSystemPrompt: string;
       adapter: PlayerAdapter;
     }
   | { status: 'not-found' }
@@ -73,6 +94,20 @@ export function usePlayerMount(
           resumeIndex: opened.resumeIndex,
           autoScroll: opened.autoScroll,
           dictationIgnoreEdgeExtras: opened.dictationIgnoreEdgeExtras,
+          translationEnabled: opened.translationEnabled,
+          translationSource: opened.translationSource,
+          preferVietnameseCaptions: opened.preferVietnameseCaptions,
+          preferAiOverOnDevice: opened.preferAiOverOnDevice,
+          aiProvider: opened.aiProvider,
+          aiModel: opened.aiModel,
+          aiEffort: opened.aiEffort,
+          aiManualBaseUrl: opened.aiManualBaseUrl,
+          lookupEnabled: opened.lookupEnabled,
+          aiTtsEnabled: opened.aiTtsEnabled,
+          aiTtsVoice: opened.aiTtsVoice,
+          aiTtsModel: opened.aiTtsModel,
+          aiBtwEnabled: opened.aiBtwEnabled,
+          aiBtwSystemPrompt: opened.aiBtwSystemPrompt,
           adapter,
         });
       } catch (err) {

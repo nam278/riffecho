@@ -401,13 +401,16 @@ function isLookupDictionary(value: unknown): value is LookupDictionary {
   );
 }
 
-async function fetchJson(url: string): Promise<unknown> {
+async function fetchJson(
+  url: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<unknown> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
   let response: Response;
   try {
-    response = await fetch(url, { signal: controller.signal });
+    response = await fetchImpl(url, { signal: controller.signal });
   } catch (error) {
     throw new LookupError(
       'network',
@@ -530,9 +533,13 @@ function emptyDictionary(text: string): LookupDictionary {
  * dictionary instead of throwing so the gloss (or its actionable hint) can
  * still be shown; transport/quota errors still throw for the card's retry.
  * The content-script path calls this through the background; the panel calls it
- * directly.
+ * directly. Hosts without page `fetch` (mobile spec §8.1) inject their
+ * transport — e.g. Capacitor native HTTP — via `fetchImpl`.
  */
-export async function lookupDictionary(raw: string): Promise<LookupDictionary> {
+export async function lookupDictionary(
+  raw: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<LookupDictionary> {
   const text = normalizeLookupText(raw);
   if (!text) {
     throw new LookupError('empty');
@@ -555,7 +562,10 @@ export async function lookupDictionary(raw: string): Promise<LookupDictionary> {
   let dictionary: LookupDictionary;
   try {
     const entry = parseDictionary(
-      await fetchJson(`${DICTIONARY_ENDPOINT}/${encodeURIComponent(text)}`),
+      await fetchJson(
+        `${DICTIONARY_ENDPOINT}/${encodeURIComponent(text)}`,
+        fetchImpl,
+      ),
     );
     dictionary = {
       text,
@@ -661,6 +671,8 @@ export type LookupTextOptions = {
   ) => Promise<string>;
   /** Content-script lookups relay the dictionary fetch through the background. */
   dictionary?: (text: string) => Promise<LookupDictionary>;
+  /** Dictionary transport when `dictionary` is not relayed (mobile native HTTP). */
+  fetchImpl?: typeof fetch;
   /** Optional provider/model identity so a config change does not reuse AI. */
   cacheKey?: string;
 };
@@ -698,7 +710,10 @@ export async function lookupText(
   // The English dictionary is single-word only; phrases resolve the gloss
   // alone, so no dictionary request (network or background relay) is made.
   const dictionaryPromise = isSingleWord(text)
-    ? (options.dictionary ?? lookupDictionary)(text).then(
+    ? (
+        options.dictionary ??
+        ((value: string) => lookupDictionary(value, options.fetchImpl))
+      )(text).then(
         (dictionary) => ({ ok: true as const, dictionary }),
         (error: unknown) => ({ ok: false as const, error }),
       )

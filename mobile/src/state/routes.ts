@@ -8,6 +8,8 @@ export type Route =
   | { name: 'home' }
   | { name: 'player'; videoId: string; mode: PracticeMode }
   | { name: 'journey' }
+  /** Tàng Kinh Các (#179): full-screen, reachable even with the game off. */
+  | { name: 'library'; from: 'journey' | 'settings' }
   | { name: 'settings'; tab?: string };
 
 export type TabId = 'home' | 'journey' | 'settings';
@@ -34,6 +36,8 @@ export function tabForRoute(route: Route): TabId {
   switch (route.name) {
     case 'journey':
       return 'journey';
+    case 'library':
+      return route.from;
     case 'settings':
       return 'settings';
     default:

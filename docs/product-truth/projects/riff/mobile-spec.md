@@ -152,6 +152,8 @@ Những thứ này không tồn tại trên mobile. Vì vậy app mobile phải 
 | iOS build/test | ✅ | | | simulator từ P0; store ở P4 |
 | Store polish/accessibility | | | | P4 |
 
+Cột P3 nghiệm thu ở exit #185 (2026-12-13): bằng chứng theo từng ticket #178–#184 và mục “Kết quả exit” ở §12.
+
 ## 6. Trải nghiệm
 
 ### 6.1. Navigation
@@ -337,7 +339,7 @@ type Route =
 - Full-screen tab, không drawer.
 - Map dọc 9 chặng/quyển; boss node; tap xem chi tiết.
 - Tàng Kinh Các: chọn quyển, list 9 trang + final; reader full-screen; arrow keys chỉ dành cho tablet có keyboard (optional).
-- Thỉnh Kinh: xác nhận, reset journey, mở quyển kế; giữ level/XP/streak/scripture/ngộ.
+- Thỉnh Kinh: thẻ ghi rõ kết quả ván/quyển kế và áp dụng ngay khi bấm (như extension `PrestigeCard` — không bước xác nhận thứ hai vì Thỉnh Kinh không phá dữ liệu), reset journey, mở quyển kế; giữ level/XP/streak/scripture/ngộ.
 - Xoá hành trình: xác nhận 2 bước; chỉ xoá `game:dictation`.
 - Share: chọn card (chặng/ngộ/tổng kết) → render PNG 1080×1350 → share sheet.
 - Game tắt: tab ẩn; Tàng Kinh Các vẫn mở từ Settings → Thiết lập chung.
@@ -368,7 +370,7 @@ Bốn tab trên mobile, giữ thứ tự và copy như extension (tab Phụ đ�
    - Ngôn ngữ `en-US`.
    - Gemini: key status, model live.
    - Quyền micro: trạng thái + mở Settings hệ thống nếu bị từ chối vĩnh viễn.
-   - Deviation tạm thời (P2, #173): key Gemini nhập ngay tại tab Nói (tab AI chưa có mặt; key vẫn lưu local `ai:key:gemini`, không log) và sẽ chuyển sang tab AI khi tab đó land. Catalog model live hiện có đúng 1 mục (`LIVE_TRANSCRIBE_MODELS`) nên hiển thị tĩnh thay vì picker. Hàng quyền micro chỉ hiển thị trạng thái + hint mở Cài đặt hệ thống thủ công (chưa có cơ chế mở Settings từ app trên mobile); nút mở Settings sẽ bổ sung khi có cơ chế.
+   - Deviation tạm thời (P2, #173) **đã gỡ ở #182**: key Gemini chuyển từ tab Nói sang tab AI (tab Nói chỉ còn trạng thái key + nút “Thêm key ở tab AI”); key cũ lưu plaintext ở IndexedDB được migrate vào Keychain/Keystore ở lần đọc đầu tiên qua secure routing (`ai:key:*`), không bắt nhập lại âm thầm. Catalog model live hiện có đúng 1 mục (`LIVE_TRANSCRIBE_MODELS`) nên hiển thị tĩnh thay vì picker. Hàng quyền micro chỉ hiển thị trạng thái + hint mở Cài đặt hệ thống thủ công (chưa có cơ chế mở Settings từ app trên mobile); nút mở Settings sẽ bổ sung khi có cơ chế.
 5. **AI**
    - Provider: Gemini / OpenCode Go / OpenAI-compatible.
    - Key (masked, secure storage), model, effort.
@@ -634,6 +636,7 @@ API key:
 - `SecureStorageArea` bọc `StorageAreaLike`; key bắt đầu `ai:key:` đi Keychain/Keystore, còn lại đi IndexedDB.
 - `get`/`set`/`remove` xử lý mảng key hỗn hợp.
 - Không log key; mask trong UI; xoá key khi đổi manual endpoint (giống extension).
+- **#182 thực chiến:** key plaintext cũ ở IndexedDB (từ tab Nói thời P2) được migrate vào Keychain ở lần đọc đầu tiên (`createSecureRoutingArea`), không bắt nhập lại. Lưu ý QA simulator: bản build **không ký** (`CODE_SIGNING_ALLOWED=NO`) bị Keychain từ chối ghi (`SecItemAdd` lỗi → UI “Không lưu được key”, migration lặng lẽ giữ plaintext) — bản ký thật (kể cả ad-hoc `CODE_SIGN_IDENTITY=-` trên simulator) ghi/đọc/xoá bình thường; quy trình build simulator cho các ticket đụng secure storage phải ký ad-hoc.
 
 Dung lượng:
 
@@ -845,6 +848,7 @@ Nguồn hiệu lực trên mobile:
 | `auto` + `preferAiOverOnDevice=true` | Native VI → AI → `tlang=vi`; AI lỗi fallback có hint |
 | `on-device` | Không hỗ trợ; hiện hint và xử lý như `auto` |
 
+- **#182 (đã nối AI):** `ai` = AI only (chưa cấu hình/lỗi → hint `aiTranslationFailureCopy`, không fallback); `auto` + Ưu tiên AI + đã cấu hình = native VI → AI → `tlang=vi` kèm hint fallback khi AI lỗi; `auto` không Ưu tiên AI (hoặc chưa cấu hình) không bao giờ gọi AI. Tab AI (mục 5) sở hữu provider/key/model/effort/manual endpoint + Xoá cache AI; key nằm trong Keychain/Keystore qua `capacitor-secure-storage-plugin` (`SecureStorageArea`/`ai:key:*` routing ở §7.5), không log. VI chỉ hiện ở Xem (dưới từng dòng transcript + sheet Dịch); Nghe chép/Luyện không hiện VI.
 - AI chỉ gửi câu đang học + tối đa 3 câu kế tiếp + câu EN trước làm context, giống extension.
 - Cache `ai-translation:<videoId>` 30 ngày, 50 video/2000 entry.
 - Không dịch toàn bộ video trước; chỉ active + prefetch.
@@ -860,6 +864,7 @@ Nguồn hiệu lực trên mobile:
 - Cache trong memory phiên; không lưu storage.
 - Cap 500 ký tự.
 - Không page-wide lookup.
+- **#183 (đã nối):** sheet Tra từ mở từ selection trong transcript (long-press, vùng `[data-lookup-scope]`: dòng Xem, danh sách + thẻ Luyện, thẻ Nghe chép khi đáp án đã hiện sau Kiểm tra/Xem đáp án — hàng đợi ẩn chữ không bao giờ là scope nên selection không rò đáp án) hoặc nút Tra từ ở header Player (dùng selection hiện có nếu có, không thì nhập tay). Dictionary qua native HTTP với parser/cap giống `lib/lookup` (3 nghĩa × 2 định nghĩa); gloss AI-only theo đúng route hiệu lực của #182, không key thì định nghĩa + hint; kết quả ở cache memory của `lib/lookup`, không lưu storage. TTS: nút loa chỉ phát khi bấm — mặc định OS TTS `en-US` qua `@capgo/capacitor-speech-synthesis`, bật “Phát âm bằng Google Gemini” trong tab AI (model/voice như extension) thì gọi Gemini qua native HTTP → Web Audio, mọi lỗi fallback giọng OS kèm hint ngắn như extension.
 
 **TTS:**
 
@@ -870,6 +875,7 @@ Nguồn hiệu lực trên mobile:
 **`/btw`:**
 
 - Chỉ khi `aiBtwEnabled` + provider configured.
+- **#184 (đã nối):** điểm vào là nút Hỏi AI ở header Player (ẩn ở Nghe chép như extension để đáp án không rò qua chat; bấm khi bị khoá hiện hint, không gửi request nào) và gõ `/btw …` trong sheet Tra từ. Context picker Câu này (đóng băng câu ở lúc mở sheet) / Cả video (truncate 12.000 ký tự như extension), khoá sau lượt trả lời đầu; New chat mở khoá và dùng system prompt mới. Custom system prompt + cờ bật/tắt ở tab AI như extension. Hook nằm ở Player: đóng sheet cho lượt đang chạy tiếp, Stop/đổi video (unmount Player) abort; history tối đa 24 tin trong memory, không persist, không storage key nào chứa chat. Parser/prompt/context port nguyên văn từ `features/ai/btw.ts` sang `mobile/src/state/btw.ts`. **Bổ sung theo yêu cầu chủ app (2026-12-13):** Home có ô tra từ/câu (mở sheet Tra từ như Player, khi `lookupEnabled`) và nút Hỏi AI hỏi-nhanh không ngữ cảnh kiểu popup extension (`POPUP_BTW_SYSTEM_PROMPT`, không picker ngữ cảnh, gõ `/btw …` trong sheet Tra từ ở Home cũng mở chat này seeded câu hỏi); nút bật/tắt “Bật/Tắt” trong Settings dùng wrapper mobile cao 44pt (component dùng chung giữ nguyên kích thước extension).
 - Context: Câu này (freeze khi mở) / Cả video (truncate).
 - History tối đa 12 lượt trong memory; không persist.
 - Stop/New chat/video change → abort.
@@ -1100,6 +1106,14 @@ Exit:
 - Share PNG mở được share sheet.
 - Không silent AI; mọi request AI có disclosure.
 - Game content 3 quyển hiển thị đúng.
+
+**Kết quả exit (2026-12-13, ticket #185):**
+
+- Parity matrix P3 xanh: các hàng Game đầy đủ + Hành trình + Tàng Kinh Các (#178/#179), Dịch YouTube + AI + cache (#181/#182), Lookup + `/btw` + TTS (#183/#184), Share PNG (#180), hidden commands (#179) đều ✅ theo bằng chứng từng ticket; smoke lại ở exit trên simulator: Hành trình hiện Quyển 2 “Hậu Thỉnh Kinh” (9 chặng, boss/portrait gốc, thẻ Tôn Ngộ Không) và sheet chặng mở đúng trang kinh.
+- Share PNG mở share sheet thật trên simulator (#180: đủ 3 loại thẻ + chia sẻ theo dòng ngộ); module share không đổi từ #180 tới exit.
+- Disclosure audit (#185): rà toàn bộ egress trong `mobile/src` — chat completions chỉ nằm ở dịch/gloss (kênh AI tường minh hoặc Tự động + Ưu tiên AI, lỗi hiện hint, không silent) và `/btw` (cổng `aiBtwEnabled` + probe cấu hình, khoá thì chỉ hiện hint); TTS chỉ khi `aiTtsEnabled` và nhấn loa; token Gemini Live chỉ khi **Ưu tiên AI** bật; catalog model chỉ tải lười ở lần dùng AI tường minh đầu tiên (OpenCode Go) hoặc khi mở tab AI (probe ở Player/Home chỉ đọc key presence); dictionary chỉ nhận text do người chọn (≤500 ký tự). Không có điểm gọi AI/ngoài nào khác.
+- Extension chỉ bị đụng ở dùng chung đã thống nhất: `lib/lookup.ts` thêm `fetchImpl` tuỳ chọn (#183, mặc định `fetch` — hành vi extension không đổi) và `components/PreferenceToggle` thêm `className` tuỳ chọn (#184). Full lane ở exit: root compile + 75 files/1445 tests xanh; mobile 43 files/363 tests + build xanh.
+- Tồn đọng trung thực, chờ máy thật/P4: transcript OS STT và Gemini Live với giọng thật (simulator không khởi tạo được OS STT, mic mock câm); nghe được thật phát âm OS/Gemini TTS; dedupe game liên-mod end-to-end; hiển thị trực quan video có track VI native; Android và store (P4).
 
 ### P4 — Store (1–2 tuần)
 

@@ -55,16 +55,3 @@ export function formatBytes(bytes: number | null): string {
   return `${mb >= 100 ? Math.round(mb) : mb.toFixed(1)} MB`;
 }
 
-export const SETTINGS_TAB_PLACEHOLDERS: Record<
-  Exclude<SettingsTabId, 'general' | 'speak'>,
-  { title: string; description: string }
-> = {
-  translate: {
-    title: 'Dịch',
-    description: 'Dịch phụ đề EN–VI sẽ có ở giai đoạn tiếp theo.',
-  },
-  ai: {
-    title: 'AI',
-    description: 'Kết nối AI (BYOK) sẽ có ở giai đoạn tiếp theo.',
-  },
-};

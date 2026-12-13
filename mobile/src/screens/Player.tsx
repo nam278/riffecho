@@ -8,20 +8,34 @@
  * → Máy nghe → Kiểm tra) — all over one-pass loop playback. On a video
  * without captions Luyện instead offers the session-only Manual A/B
  * panel (#175); its range feeds the same DrillCard with no target text,
- * so Kiểm tra stays disabled and never commits a game check.
+ * so Kiểm tra stays disabled and never commits a game check. A
+ * transcript selection (or the header Tra từ button) opens the lookup
+ * sheet (#183); the concealed Nghe chép queue never renders text, so
+ * a selection there cannot leak an answer. `/btw` chat (#184) opens
+ * from the header Hỏi AI button (hidden in Nghe chép, like the
+ * extension) or `/btw …` typed in the lookup sheet; context locks
+ * after the first answer and nothing persists.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import {
   ArrowLeft,
   Captions,
   Focus,
   Headphones,
+  Languages,
+  RefreshCw,
+  Search,
+  Sparkles,
+  X,
 } from 'lucide-react';
 
 import { ModeToggle } from '@riff/components/ModeToggle';
+import { Badge } from '@riff/components/ui/badge';
 import { Button } from '@riff/components/ui/button';
 import { Progress } from '@riff/components/ui/progress';
+import { createAiSessionId } from '@riff/lib/ai';
+import { normalizeLookupText } from '@riff/lib/lookup';
 import {
   dictationCheckedIds,
   dictationRevealedIds,
@@ -43,8 +57,11 @@ import { DictationCard } from '@/screens/DictationCard';
 import { DictationSummary } from '@/screens/DictationSummary';
 import { DrillCard } from '@/screens/DrillCard';
 import { GameHud } from '@/screens/GameHud';
+import { BtwSheet } from '@/screens/BtwSheet';
+import { LookupSheet } from '@/screens/LookupSheet';
 import { ManualAbPanel } from '@/screens/ManualAbPanel';
 import { SentenceList } from '@/screens/SentenceList';
+import { TranslationSheet } from '@/screens/TranslationSheet';
 import {
   buildDrillCheckResult,
   drillCheckGate,
@@ -62,6 +79,17 @@ import { useLuyenSession } from '@/state/use-luyen';
 import { useManualAbSession } from '@/state/use-manual-ab';
 import { usePlayerMount } from '@/state/use-player';
 import { useRecorder } from '@/state/use-recorder';
+import {
+  createMobileLookup,
+  type LookupSettingsSnapshot,
+} from '@/state/lookup';
+import {
+  probeAiConfigured,
+  type AiProbeResolution,
+} from '@/state/ai-config';
+import { useBtwChat } from '@/state/use-btw-chat';
+import { viStatusCopy } from '@/state/translation-view';
+import { useViTranslation } from '@/state/use-vi-translation';
 import { useWatchPlayer } from '@/state/use-watch';
 import {
   dictationPreferredSegmentId,
@@ -142,11 +170,164 @@ export function PlayerScreen({
   const luyenMode = mode === 'practice';
   const segmentPlayer = useDictationPlayer(adapter, dictationMode || luyenMode);
 
+  // VI translation (#181/#182): Xem only — the hook stays inert in the
+  // practice modes, so no VI text can leak a dictation answer. The
+  // settings snapshot comes with the mounted player record.
+  const activeWatchSegment =
+    watching && activeIndex >= 0 ? (segments[activeIndex] ?? null) : null;
+  const vi = useViTranslation({
+    storage,
+    videoId,
+    enSegments: segments,
+    activeSegmentId: activeWatchSegment?.id ?? null,
+    enabled: watching,
+    settings:
+      player.status === 'ready'
+        ? {
+            translationEnabled: player.translationEnabled,
+            translationSource: player.translationSource,
+            preferVietnameseCaptions: player.preferVietnameseCaptions,
+            preferAiOverOnDevice: player.preferAiOverOnDevice,
+            aiProvider: player.aiProvider,
+            aiModel: player.aiModel,
+            aiEffort: player.aiEffort,
+            aiManualBaseUrl: player.aiManualBaseUrl,
+          }
+        : {
+            translationEnabled: false,
+            translationSource: 'auto',
+            preferVietnameseCaptions: true,
+            preferAiOverOnDevice: false,
+            aiProvider: 'gemini',
+            aiModel: '',
+            aiEffort: '',
+            aiManualBaseUrl: '',
+          },
+  });
+  const [translationSheetOpen, setTranslationSheetOpen] = useState(false);
+  const translationTriggerRef = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    if (!watching) setTranslationSheetOpen(false);
+  }, [watching]);
+  const activeViText =
+    activeWatchSegment !== null
+      ? (vi.bySegmentId.get(activeWatchSegment.id) ?? null)
+      : null;
+  const translationCopy = viStatusCopy({
+    phase: vi.phase,
+    source: vi.source,
+    translated: vi.translated,
+    failureReason: vi.failureReason,
+    aiFailureKind: vi.aiFailureKind,
+    providerLabel: vi.providerLabel,
+    cueMissing:
+      vi.phase === 'ready' &&
+      activeWatchSegment !== null &&
+      activeViText === null,
+  });
+
+  // Lookup sheet (#183): a transcript selection (long-press) inside a
+  // `[data-lookup-scope]` region — Xem rows, Luyện list/card, the
+  // Nghe chép card once its answer is shown; never the concealed
+  // queue, whose rows render no text — or the header Tra từ button.
+  // Results stay in the shared in-memory session cache only.
+  const readyPlayer = player.status === 'ready' ? player : null;
+  const lookupEnabled = readyPlayer?.lookupEnabled ?? true;
+  const [lookupOpen, setLookupOpen] = useState(false);
+  const [lookupInitialText, setLookupInitialText] = useState('');
+  const lookupTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const lastSelectionRef = useRef('');
+  const lookupSessionId = useMemo(() => createAiSessionId(), []);
+  const lookupSettings = useMemo<LookupSettingsSnapshot>(() => {
+    const ready = readyPlayer;
+    return ready !== null
+      ? {
+          translationEnabled: ready.translationEnabled,
+          translationSource: ready.translationSource,
+          preferAiOverOnDevice: ready.preferAiOverOnDevice,
+          aiProvider: ready.aiProvider,
+          aiModel: ready.aiModel,
+          aiEffort: ready.aiEffort,
+          aiManualBaseUrl: ready.aiManualBaseUrl,
+        }
+      : {
+          translationEnabled: false,
+          translationSource: 'auto',
+          preferAiOverOnDevice: false,
+          aiProvider: 'gemini',
+          aiModel: '',
+          aiEffort: '',
+          aiManualBaseUrl: '',
+        };
+    // Keyed on the primitive snapshot fields, not the state object.
+  }, [
+    readyPlayer?.aiEffort,
+    readyPlayer?.aiManualBaseUrl,
+    readyPlayer?.aiModel,
+    readyPlayer?.aiProvider,
+    readyPlayer?.preferAiOverOnDevice,
+    readyPlayer?.translationEnabled,
+    readyPlayer?.translationSource,
+  ]);
+  const lookupFn = useCallback(
+    (text: string) =>
+      createMobileLookup({
+        storage,
+        settings: lookupSettings,
+        sessionId: lookupSessionId,
+      })(text),
+    [lookupSessionId, lookupSettings, storage],
+  );
+
+  useEffect(() => {
+    if (!lookupEnabled || readyPlayer === null || lookupOpen) return;
+    let timer: number | undefined;
+    const onSelectionChange = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        const selection = window.getSelection();
+        const text = normalizeLookupText(selection?.toString() ?? '');
+        if (text.length === 0) {
+          lastSelectionRef.current = '';
+          return;
+        }
+        const anchor = selection?.anchorNode ?? null;
+        const anchorEl =
+          anchor instanceof Element ? anchor : anchor?.parentElement;
+        if (!anchorEl?.closest('[data-lookup-scope]')) return;
+        if (anchorEl.closest('input, textarea')) return;
+        if (text === lastSelectionRef.current) return;
+        lastSelectionRef.current = text;
+        setLookupInitialText(text);
+        setLookupOpen(true);
+      }, 300);
+    };
+    document.addEventListener('selectionchange', onSelectionChange);
+    return () => {
+      document.removeEventListener('selectionchange', onSelectionChange);
+      window.clearTimeout(timer);
+    };
+  }, [lookupEnabled, lookupOpen, readyPlayer]);
+
+  const openLookupManual = () => {
+    const selectionText = normalizeLookupText(
+      window.getSelection()?.toString() ?? '',
+    );
+    if (selectionText.length > 0) lastSelectionRef.current = selectionText;
+    setLookupInitialText(selectionText);
+    setLookupOpen(true);
+  };
+
   // Tây Du Ký game (#174): the AppShell controller owns one counted set
   // shared by Nghe chép Kiểm tra and Luyện Kiểm tra for the app session.
   const handleGameChecked = useCallback(
     (event: DictationCheckedEvent) => {
-      game.onChecked(event.videoId, event.segment.id, event.result);
+      game.onChecked(
+        event.videoId,
+        event.segment.id,
+        event.result,
+        event.bypassAction,
+      );
     },
     [game.onChecked],
   );
@@ -219,6 +400,71 @@ export function PlayerScreen({
   const effectiveSegment = manualTraining ? manualAb.segment : luyen.segment;
   const effectiveIndex = manualTraining ? 0 : luyen.currentIndex;
   const effectiveTotal = manualTraining ? 1 : segments.length;
+
+  // `/btw` chat (#184): the hook lives in the Player so closing the
+  // sheet never aborts an answer; leaving the Player aborts it. The
+  // entry hides in Nghe chép (extension parity — an answer there
+  // could leak the hidden sentence) and locks with a hint unless
+  // `aiBtwEnabled` is on and the provider is configured (#182 probe:
+  // key presence only, no catalog fetch).
+  const [btwProbe, setBtwProbe] = useState<AiProbeResolution | null>(null);
+  useEffect(() => {
+    if (readyPlayer === null) {
+      setBtwProbe(null);
+      return;
+    }
+    let cancelled = false;
+    void probeAiConfigured({
+      storage,
+      settings: {
+        aiProvider: lookupSettings.aiProvider,
+        aiModel: lookupSettings.aiModel,
+        aiEffort: lookupSettings.aiEffort,
+        aiManualBaseUrl: lookupSettings.aiManualBaseUrl,
+      },
+    }).then((resolution) => {
+      if (!cancelled) setBtwProbe(resolution);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [lookupSettings, readyPlayer, storage]);
+  const btwConfigured = btwProbe?.configured ?? false;
+  const btwProviderLabel = btwProbe?.providerLabel ?? 'AI';
+  const btwAvailable =
+    readyPlayer !== null &&
+    !dictationMode &&
+    readyPlayer.aiBtwEnabled &&
+    btwConfigured;
+  const [btwSheetOpen, setBtwSheetOpen] = useState(false);
+  const [btwHintOpen, setBtwHintOpen] = useState(false);
+  const btwTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const btwActiveSegment = watching
+    ? activeWatchSegment
+    : luyenMode
+      ? effectiveSegment
+      : dictationMode
+        ? dictation.segment
+        : null;
+  const btw = useBtwChat({
+    videoId,
+    storage,
+    aiSettings: {
+      aiProvider: lookupSettings.aiProvider,
+      aiModel: lookupSettings.aiModel,
+      aiEffort: lookupSettings.aiEffort,
+      aiManualBaseUrl: lookupSettings.aiManualBaseUrl,
+    },
+    title: readyPlayer?.video.title ?? null,
+    channel: readyPlayer?.video.channel ?? null,
+    activeSegment: btwActiveSegment,
+    segments: segments.length > 0 ? [...segments] : null,
+    systemPrompt: readyPlayer?.aiBtwSystemPrompt ?? '',
+  });
+  const btwLockedHint =
+    readyPlayer !== null && !readyPlayer.aiBtwEnabled
+      ? 'Chưa bật /btw. Vào Cài đặt → AI và bật “Bật /btw hỏi AI”, rồi cấu hình key/model.'
+      : `Chưa cấu hình ${btwProviderLabel}. Thêm API key (hoặc Base URL + Model ID) trong Cài đặt → AI.`;
 
   const live = useLiveTranscript(storage);
   const liveSupportedRef = useRef(false);
@@ -550,6 +796,49 @@ export function PlayerScreen({
           <ArrowLeft aria-hidden="true" className="size-5" />
         </Button>
         <h1 className="min-w-0 flex-1 truncate font-black">{title}</h1>
+        {readyPlayer !== null && lookupEnabled ? (
+          <Button
+            aria-label="Tra từ"
+            className="size-11 shrink-0"
+            onClick={(event) => {
+              lookupTriggerRef.current = event.currentTarget;
+              openLookupManual();
+            }}
+            ref={lookupTriggerRef}
+            size="icon"
+            type="button"
+            variant="outline"
+          >
+            <Search aria-hidden="true" className="size-5" />
+          </Button>
+        ) : null}
+        {readyPlayer !== null && !dictationMode ? (
+          <Button
+            aria-label={
+              btwAvailable
+                ? 'Hỏi AI về video (/btw)'
+                : 'Hỏi AI về video (/btw) chưa sẵn sàng'
+            }
+            aria-disabled={!btwAvailable}
+            className="size-11 shrink-0"
+            onClick={(event) => {
+              if (!btwAvailable) {
+                setBtwHintOpen(true);
+                return;
+              }
+              btwTriggerRef.current = event.currentTarget;
+              setBtwHintOpen(false);
+              btw.openWith('');
+              setBtwSheetOpen(true);
+            }}
+            ref={btwTriggerRef}
+            size="icon"
+            type="button"
+            variant="outline"
+          >
+            <Sparkles aria-hidden="true" className="size-5" />
+          </Button>
+        ) : null}
         <Button
           aria-label={focus ? 'Thoát tập trung' : 'Chế độ tập trung'}
           aria-pressed={focus}
@@ -562,6 +851,27 @@ export function PlayerScreen({
           <Focus aria-hidden="true" className="size-5" />
         </Button>
       </header>
+
+      {btwHintOpen && readyPlayer !== null && !dictationMode ? (
+        <div
+          className="mx-3 mb-2 flex shrink-0 items-center gap-2 rounded-lg border-2 border-foreground/30 bg-muted/60 px-2.5 py-1.5"
+          role="status"
+        >
+          <p className="min-w-0 flex-1 text-xs leading-snug font-bold text-muted-foreground">
+            {btwLockedHint}
+          </p>
+          <Button
+            aria-label="Đóng gợi ý /btw"
+            className="size-11 shrink-0"
+            onClick={() => setBtwHintOpen(false)}
+            size="icon"
+            type="button"
+            variant="ghost"
+          >
+            <X aria-hidden="true" className="size-4" />
+          </Button>
+        </div>
+      ) : null}
 
       {/* Wrapper owns the 16:9 box: the YouTube API replaces the host div
           with its iframe at mount, so aspect/size must live here (React
@@ -589,6 +899,54 @@ export function PlayerScreen({
           </div>
         </div>
       )}
+
+      {/* Translation bar (#181): Xem only, hidden while dịch is off.
+          Opens the Dịch sheet; retry appears only on a failed load. */}
+      {watching &&
+      player.status === 'ready' &&
+      segments.length > 0 &&
+      player.translationEnabled ? (
+        <div className="flex shrink-0 items-center gap-1.5 px-3 pb-2">
+          <Button
+            className="min-h-11 shrink-0 px-3 text-sm"
+            onClick={(event) => {
+              translationTriggerRef.current = event.currentTarget;
+              setTranslationSheetOpen(true);
+            }}
+            ref={translationTriggerRef}
+            type="button"
+            variant="outline"
+          >
+            <Languages aria-hidden="true" className="size-4" />
+            Dịch
+          </Button>
+          {translationCopy.label.length > 0 ? (
+            <Badge
+              className="shrink-0 border-2 border-foreground bg-secondary text-[10px] font-black text-secondary-foreground"
+              variant="secondary"
+            >
+              {translationCopy.label}
+            </Badge>
+          ) : null}
+          {translationCopy.hint !== null ? (
+            <span className="min-w-0 flex-1 truncate text-[11px] leading-snug font-bold text-muted-foreground">
+              {translationCopy.hint}
+            </span>
+          ) : null}
+          {translationCopy.canRetry ? (
+            <Button
+              aria-label="Thử lại tải bản dịch"
+              className="size-11 shrink-0"
+              onClick={vi.retry}
+              size="icon"
+              type="button"
+              variant="outline"
+            >
+              <RefreshCw aria-hidden="true" className="size-4" />
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
 
       {player.status === 'ready' ? (
         <VideoInfoStrip
@@ -670,7 +1028,10 @@ export function PlayerScreen({
       ) : luyenMode ? (
         manualTraining && drillCard !== null ? (
           <div className="flex min-h-0 flex-1 flex-col">
-            <div className="max-h-full shrink-0 overflow-y-auto px-4 pt-3 pb-3">
+            <div
+              className="max-h-full shrink-0 overflow-y-auto px-4 pt-3 pb-3"
+              data-lookup-scope=""
+            >
               {drillCard}
             </div>
           </div>
@@ -728,10 +1089,16 @@ export function PlayerScreen({
           )
         ) : luyen.loaded && luyen.segment !== null ? (
           <div className="flex min-h-0 flex-1 flex-col">
-            <div className="max-h-full shrink-0 overflow-y-auto px-4 pt-3">
+            <div
+              className="max-h-full shrink-0 overflow-y-auto px-4 pt-3"
+              data-lookup-scope=""
+            >
               {drillCard}
             </div>
-            <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-3">
+            <div
+              className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-3"
+              data-lookup-scope=""
+            >
               <SentenceList
                 currentIndex={luyen.currentIndex}
                 progress={storedProgress}
@@ -752,7 +1119,10 @@ export function PlayerScreen({
           </p>
         ) : dictation.loaded && dictation.segment !== null && dictation.session !== null ? (
           <div className="flex min-h-0 flex-1 flex-col">
-            <div className="max-h-full shrink-0 overflow-y-auto px-4 pt-3">
+            <div
+              className="max-h-full shrink-0 overflow-y-auto px-4 pt-3"
+              data-lookup-scope=""
+            >
             <DictationCard
               currentIndex={dictation.currentIndex}
               disabled={player.status !== 'ready'}
@@ -805,10 +1175,12 @@ export function PlayerScreen({
         <ol
           aria-label="Transcript"
           className="min-h-0 flex-1 overflow-y-auto py-1"
+          data-lookup-scope=""
           onPointerDown={() => setPausedUntilMs(Date.now() + 3_000)}
         >
           {segments.map((segment, index) => {
             const active = index === activeIndex;
+            const rowVi = vi.bySegmentId.get(segment.id) ?? null;
             return (
               <li key={segment.id}>
                 <button
@@ -827,7 +1199,14 @@ export function PlayerScreen({
                   <span className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
                     {formatTimeMs(segment.startMs)}
                   </span>
-                  <span className="min-w-0">{segment.text}</span>
+                  <span className="flex min-w-0 flex-col">
+                    <span>{segment.text}</span>
+                    {rowVi !== null ? (
+                      <span className="text-sm font-normal text-muted-foreground">
+                        {rowVi}
+                      </span>
+                    ) : null}
+                  </span>
                 </button>
               </li>
             );
@@ -837,6 +1216,70 @@ export function PlayerScreen({
           ) : null}
         </ol>
       )}
+
+      {translationSheetOpen && watching ? (
+        <TranslationSheet
+          canClearCache={
+            (vi.phase === 'ready' || vi.phase === 'error') &&
+            vi.source !== 'ai'
+          }
+          copy={translationCopy}
+          enText={activeWatchSegment?.text ?? null}
+          onClearVideoCache={vi.clearVideoCache}
+          onClose={() => setTranslationSheetOpen(false)}
+          onRetry={vi.retry}
+          triggerRef={translationTriggerRef}
+          viText={activeViText}
+        />
+      ) : null}
+
+      {lookupOpen && readyPlayer !== null && lookupEnabled ? (
+        <LookupSheet
+          initialText={lookupInitialText}
+          lookup={lookupFn}
+          onBtwCommand={
+            btwAvailable
+              ? (question) => {
+                  setLookupOpen(false);
+                  btw.openWith(question);
+                  setBtwSheetOpen(true);
+                }
+              : null
+          }
+          onClose={() => {
+            // Clearing the selection + dedup ref lets the same word
+            // reopen the sheet on a later long-press (#183 review).
+            window.getSelection()?.removeAllRanges();
+            lastSelectionRef.current = '';
+            setLookupOpen(false);
+          }}
+          storage={storage}
+          triggerRef={lookupTriggerRef}
+          ttsSettings={{
+            aiProvider: readyPlayer.aiProvider,
+            aiManualBaseUrl: readyPlayer.aiManualBaseUrl,
+            aiTtsEnabled: readyPlayer.aiTtsEnabled,
+            aiTtsVoice: readyPlayer.aiTtsVoice,
+            aiTtsModel: readyPlayer.aiTtsModel,
+          }}
+        />
+      ) : null}
+
+      {btwSheetOpen && readyPlayer !== null ? (
+        <BtwSheet
+          canRiff={btw.canRiff}
+          canVideo={btw.canVideo}
+          conversation={btw.conversation}
+          onClose={() => setBtwSheetOpen(false)}
+          onContextChange={btw.setContext}
+          onDraftChange={btw.setDraft}
+          onNewChat={btw.newChat}
+          onSend={btw.send}
+          onStop={btw.stop}
+          providerLabel={btwProviderLabel}
+          triggerRef={btwTriggerRef}
+        />
+      ) : null}
     </main>
   );
 }

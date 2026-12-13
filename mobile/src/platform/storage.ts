@@ -4,6 +4,11 @@ import {
   type StorageAreaLike,
 } from '@riff/lib/storage';
 
+import {
+  createSecureRoutingArea,
+  pluginSecureStore,
+} from './secure-storage';
+
 const STORE = 'kv';
 const DB_VERSION = 1;
 const DEFAULT_DB_NAME = 'riffecho-mobile';
@@ -159,7 +164,14 @@ export function createMobileStorage(
   return createRiffStorage(area);
 }
 
-/** Shared area so raw-key writers (dictation sessions) hit the same DB. */
-export const mobileStorageArea = createIndexedDbArea();
+/**
+ * Shared area so raw-key writers (dictation sessions) hit the same DB.
+ * `ai:key:*` records route to Keychain/Keystore (spec §7.5); everything
+ * else stays in IndexedDB.
+ */
+export const mobileStorageArea: IndexedDbArea = createSecureRoutingArea(
+  createIndexedDbArea(),
+  pluginSecureStore,
+);
 
 export const mobileStorage = createMobileStorage(mobileStorageArea);
