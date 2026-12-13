@@ -83,7 +83,17 @@ Những điều còn lại luôn ở trên máy:
 
 ## Ứng dụng mobile
 
-Bản **iOS/Android** đang được phát triển trong [`mobile/`](mobile/) (Capacitor, dùng chung logic với extension), hiện ở pha P4 và **chưa phát hành trên store**. Chi tiết: [`docs/product-truth/projects/riff/mobile-spec.md`](docs/product-truth/projects/riff/mobile-spec.md).
+Bản **iOS/Android** dùng chung một app trong [`mobile/`](mobile/) (Capacitor, dùng chung logic và giao diện với extension), hiện ở pha P4 và **chưa phát hành trên store**. Ảnh chụp màn hình mobile (dùng chung cho cả iOS lẫn Android) nằm ở [`store/mobile/`](store/mobile/):
+
+| **Xem: phụ đề EN/VI + highlight** | **Luyện: nghe mẫu / ghi âm** |
+| --- | --- |
+| ![Màn Xem trên mobile với phụ đề song ngữ](store/mobile/xem.png) | ![Màn Luyện trên mobile với thẻ một câu](store/mobile/luyen.png) |
+
+| **Nghe chép: gõ lại + diff từng từ** | **Hành trình Tây Du Ký** |
+| --- | --- |
+| ![Màn Nghe chép trên mobile với kết quả đúng từng từ](store/mobile/nghe-chep.png) | ![Màn Hành trình trên mobile với các chặng và đồng hành](store/mobile/hanh-trinh.png) |
+
+Chi tiết: [`docs/product-truth/projects/riff/mobile-spec.md`](docs/product-truth/projects/riff/mobile-spec.md).
 
 ## Yêu cầu
 
