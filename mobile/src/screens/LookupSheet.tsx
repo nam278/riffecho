@@ -12,7 +12,7 @@
  */
 import { useEffect, useRef, useState, type RefObject } from 'react';
 
-import { Loader2, RefreshCw, Volume2, X } from 'lucide-react';
+import { ChevronLeft, Loader2, RefreshCw, Volume2, X } from 'lucide-react';
 
 import { Button } from '@riff/components/ui/button';
 import { Input } from '@riff/components/ui/input';
@@ -50,14 +50,26 @@ type LookupSheetState =
   | { status: 'ready'; result: LookupResult }
   | { status: 'error'; text: string; error: LookupErrorCode };
 
+/** One level of the nested-lookup stack (tra trên tra từ). */
+type LookupFrame = { state: LookupSheetState; draft: string };
+
+const MAX_NESTED_DEPTH = 5;
+
 type LookupSheetProps = {
   storage: RiffStorage;
   /** Prefilled query (transcript selection or manual open). */
   initialText: string;
   onClose: () => void;
   triggerRef: RefObject<HTMLElement | null>;
-  /** Bound to the Player's settings snapshot (dict + AI gloss). */
-  lookup: (text: string) => Promise<LookupResult>;
+  /**
+   * Bound to the Player's settings snapshot (dict + AI gloss). The
+   * optional callback receives dictionary definitions as soon as they
+   * land, while a slower AI gloss is still pending.
+   */
+  lookup: (
+    text: string,
+    onDictionaryReady?: (partial: LookupResult) => void,
+  ) => Promise<LookupResult>;
   ttsSettings: LookupTtsSettingsSnapshot;
   /**
    * `/btw <question>` typed here opens the chat instead of looking up
@@ -79,7 +91,16 @@ export function LookupSheet({
   const closeRef = useRef<HTMLButtonElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState(initialText);
-  const [state, setState] = useState<LookupSheetState>({ status: 'idle' });
+  // A prefilled query shows its loading row on the very first frame —
+  // the sheet must never mount into the idle hint and only start
+  // working after the mount effect fires.
+  const [state, setState] = useState<LookupSheetState>(() => {
+    const text = normalizeLookupText(initialText);
+    return text.length > 0 && parseBtwCommand(initialText) === null
+      ? { status: 'loading', text }
+      : { status: 'idle' };
+  });
+  const [history, setHistory] = useState<LookupFrame[]>([]);
   const [speakLoading, setSpeakLoading] = useState(false);
   const [speakHint, setSpeakHint] = useState<string | null>(null);
   const [speakFailed, setSpeakFailed] = useState(false);
@@ -129,7 +150,13 @@ export function LookupSheet({
     setState({ status: 'loading', text });
     void (async () => {
       try {
-        const result = await lookupRef.current(text);
+        const result = await lookupRef.current(text, (partial) => {
+          // Dictionary landed while the gloss is still in flight:
+          // show definitions now; the final result replaces this.
+          if (generation === generationRef.current) {
+            setState({ status: 'ready', result: partial });
+          }
+        });
         if (generation !== generationRef.current) return;
         setState({ status: 'ready', result });
       } catch (error) {
@@ -231,6 +258,56 @@ export function LookupSheet({
     })();
   };
 
+  // Nested lookup (tra trên tra từ): tapping a word inside the
+  // definitions/examples pushes the current frame and looks that word
+  // up in place; the back button restores the previous result as-is
+  // (no refetch). Depth is capped so definition chains cannot wander
+  // forever; past the cap a tap simply replaces the current level.
+  const frameText = (frame: LookupFrame): string =>
+    frame.state.status === 'ready'
+      ? frame.state.result.text
+      : frame.state.status === 'loading' || frame.state.status === 'error'
+        ? frame.state.text
+        : normalizeLookupText(frame.draft);
+  const currentText =
+    state.status === 'ready'
+      ? state.result.text
+      : state.status === 'loading' || state.status === 'error'
+        ? state.text
+        : normalizeLookupText(draft);
+  const trail = [...history.map(frameText), currentText]
+    .filter((text) => text.length > 0)
+    .join(' › ');
+  const openNestedLookup = (rawWord: string) => {
+    const word = normalizeLookupText(rawWord);
+    if (word.length === 0 || word.toLowerCase() === currentText.toLowerCase()) {
+      return;
+    }
+    setHistory((frames) =>
+      frames.length >= MAX_NESTED_DEPTH ? frames : [...frames, { state, draft }],
+    );
+    setDraft(word);
+    setBtwHint(false);
+    runLookup(word);
+  };
+  const goBack = () => {
+    const previous = history[history.length - 1];
+    if (previous === undefined) {
+      return;
+    }
+    // Invalidate any in-flight nested lookup/speech before restoring.
+    generationRef.current += 1;
+    speakGenerationRef.current += 1;
+    stopSpeech();
+    setSpeakLoading(false);
+    setSpeakHint(null);
+    setSpeakFailed(false);
+    setBtwHint(false);
+    setHistory((frames) => frames.slice(0, -1));
+    setState(previous.state);
+    setDraft(previous.draft);
+  };
+
   const readyText = state.status === 'ready' ? state.result.text : null;
 
   return (
@@ -261,12 +338,29 @@ export function LookupSheet({
         >
           <X aria-hidden="true" className="size-5" />
         </button>
-        <p
-          className="pr-12 text-base leading-snug font-black"
-          id="lookup-sheet-title"
-        >
-          Tra từ
-        </p>
+        <div className="flex items-center gap-1 pr-12">
+          {history.length > 0 ? (
+            <button
+              aria-label="Quay lại tra từ trước"
+              className="btn-press grid min-h-11 min-w-11 place-items-center rounded-md"
+              onClick={goBack}
+              type="button"
+            >
+              <ChevronLeft aria-hidden="true" className="size-5" />
+            </button>
+          ) : null}
+          <p
+            className="flex-1 text-base leading-snug font-black"
+            id="lookup-sheet-title"
+          >
+            Tra từ
+          </p>
+        </div>
+        {history.length > 0 && trail.length > 0 ? (
+          <p className="mt-1 text-xs leading-snug font-bold text-muted-foreground">
+            {trail}
+          </p>
+        ) : null}
 
         <form
           className="mt-3 flex items-center gap-2"
@@ -314,9 +408,10 @@ export function LookupSheet({
           ) : state.status === 'loading' ? (
             <p
               aria-busy="true"
-              className="text-sm leading-snug font-bold text-muted-foreground"
+              className="flex items-center gap-2 text-sm leading-snug font-bold text-muted-foreground"
               role="status"
             >
+              <Loader2 aria-hidden="true" className="size-4 shrink-0 animate-spin" />
               Đang tra “{state.text}”…
             </p>
           ) : state.status === 'error' ? (
@@ -337,7 +432,10 @@ export function LookupSheet({
               ) : null}
             </div>
           ) : (
-            <LookupResultBody result={state.result} />
+            <LookupResultBody
+              onWordTap={openNestedLookup}
+              result={state.result}
+            />
           )}
         </div>
 
@@ -378,7 +476,52 @@ export function LookupSheet({
   );
 }
 
-function LookupResultBody({ result }: { result: LookupResult }) {
+const LOOKUP_WORD_TOKEN =
+  /^[\p{L}][\p{L}\p{N}'’-]*(?:-[\p{L}][\p{L}\p{N}'’-]*)?$/u;
+
+/**
+ * Definition/example text with every English word tappable for a
+ * nested lookup (tra trên tra từ): words render as dotted-underline
+ * buttons, everything else (spaces, punctuation) stays plain text.
+ */
+function LookupWords({
+  onWordTap,
+  text,
+}: {
+  onWordTap: (word: string) => void;
+  text: string;
+}) {
+  const parts = text.split(
+    /([\p{L}][\p{L}\p{N}'’-]*(?:-[\p{L}][\p{L}\p{N}'’-]*)?)/u,
+  );
+  return (
+    <>
+      {parts.map((part, index) =>
+        part.length === 0 ? null : LOOKUP_WORD_TOKEN.test(part) ? (
+          <button
+            aria-label={`Tra tiếp từ ${part}`}
+            className="underline decoration-dotted underline-offset-2"
+            key={index}
+            onClick={() => onWordTap(part)}
+            type="button"
+          >
+            {part}
+          </button>
+        ) : (
+          <span key={index}>{part}</span>
+        ),
+      )}
+    </>
+  );
+}
+
+function LookupResultBody({
+  onWordTap,
+  result,
+}: {
+  onWordTap: (word: string) => void;
+  result: LookupResult;
+}) {
   const single = isSingleWord(result.text);
   return (
     <div className="flex flex-col gap-2">
@@ -407,10 +550,14 @@ function LookupResultBody({ result }: { result: LookupResult }) {
               <span className="text-[11px] font-black tracking-[0.1em] text-muted-foreground uppercase">
                 {definition.partOfSpeech}
               </span>
-              <span className="font-bold">{definition.definition}</span>
+              <span className="font-bold">
+                <LookupWords onWordTap={onWordTap} text={definition.definition} />
+              </span>
               {definition.example ? (
                 <span className="text-xs text-muted-foreground italic">
-                  “{definition.example}”
+                  “
+                  <LookupWords onWordTap={onWordTap} text={definition.example} />
+                  ”
                 </span>
               ) : null}
             </li>

@@ -35,7 +35,12 @@ import { Badge } from '@riff/components/ui/badge';
 import { Button } from '@riff/components/ui/button';
 import { Progress } from '@riff/components/ui/progress';
 import { createAiSessionId } from '@riff/lib/ai';
-import { expandWordAt, normalizeLookupText } from '@riff/lib/lookup';
+import {
+  expandWordAt,
+  normalizeLookupText,
+  wordAtPointInText,
+  type LookupResult,
+} from '@riff/lib/lookup';
 import {
   dictationCheckedIds,
   dictationRevealedIds,
@@ -248,14 +253,44 @@ export function PlayerScreen({
     }
   }, [adapter]);
   const prevLookupOpenRef = useRef(false);
+  // Resume is deferred briefly: impatient re-taps on the word behind a
+  // closing sheet reopen it within a few hundred ms, and an immediate
+  // play→pause cycle made the YouTube player visibly stutter
+  // (stop/start jitter). Reopening cancels the pending resume and the
+  // video simply stays paused.
+  const resumeTimerRef = useRef<number | null>(null);
   useEffect(() => {
     const wasOpen = prevLookupOpenRef.current;
     prevLookupOpenRef.current = lookupOpen;
-    if (wasOpen && !lookupOpen && pausedByLookupRef.current) {
-      pausedByLookupRef.current = false;
-      void adapter?.play().catch(() => undefined);
+    if (lookupOpen) {
+      if (resumeTimerRef.current !== null) {
+        window.clearTimeout(resumeTimerRef.current);
+        resumeTimerRef.current = null;
+      }
+      return;
+    }
+    if (wasOpen && pausedByLookupRef.current) {
+      if (resumeTimerRef.current !== null) {
+        window.clearTimeout(resumeTimerRef.current);
+      }
+      resumeTimerRef.current = window.setTimeout(() => {
+        resumeTimerRef.current = null;
+        if (pausedByLookupRef.current) {
+          pausedByLookupRef.current = false;
+          void adapter?.play().catch(() => undefined);
+        }
+      }, 350);
     }
   }, [adapter, lookupOpen]);
+  useEffect(
+    () => () => {
+      if (resumeTimerRef.current !== null) {
+        window.clearTimeout(resumeTimerRef.current);
+        resumeTimerRef.current = null;
+      }
+    },
+    [],
+  );
   const lookupSessionId = useMemo(() => createAiSessionId(), []);
   const lookupSettings = useMemo<LookupSettingsSnapshot>(() => {
     const ready = readyPlayer;
@@ -289,12 +324,12 @@ export function PlayerScreen({
     readyPlayer?.translationSource,
   ]);
   const lookupFn = useCallback(
-    (text: string) =>
+    (text: string, onDictionaryReady?: (partial: LookupResult) => void) =>
       createMobileLookup({
         storage,
         settings: lookupSettings,
         sessionId: lookupSessionId,
-      })(text),
+      })(text, onDictionaryReady),
     [lookupSessionId, lookupSettings, storage],
   );
 
@@ -347,12 +382,20 @@ export function PlayerScreen({
   useEffect(() => {
     if (readyPlayer === null || lookupOpen || !lookupEnabled) return;
     const pauseOnLookup = readyPlayer.pauseVideoOnLookup;
-    let downPos: { x: number; y: number } | null = null;
+    // Real finger taps drift: 12px cancelled most first taps (the
+    // "press the same word several times" bug), while scroll drags in
+    // the transcript list move far more than 24px and still fire
+    // pointercancel when the browser takes the gesture over.
+    const TAP_MAX_MOVE_PX = 24;
+    let downPos: { x: number; y: number; el: Element | null } | null = null;
     let downCancelled = false;
-    const isLookupTextTarget = (target: EventTarget | null): boolean =>
+    const lookupTextElement = (target: EventTarget | null): Element | null =>
       target instanceof Element &&
-      target.closest('[data-lookup-text]') !== null &&
-      target.closest('button, a, input, textarea, select') === null;
+      target.closest('button, a, input, textarea, select') === null
+        ? target.closest('[data-lookup-text]')
+        : null;
+    const isLookupTextTarget = (target: EventTarget | null): boolean =>
+      lookupTextElement(target) !== null;
     // Mouse only: a right-click (or non-primary mouse button) must not
     // look up; touch/pen taps report button/isPrimary inconsistently
     // across WKWebView versions, so they are gated by target + movement.
@@ -366,14 +409,18 @@ export function PlayerScreen({
         return;
       }
       downPos = isLookupTextTarget(event.target)
-        ? { x: event.clientX, y: event.clientY }
+        ? {
+            x: event.clientX,
+            y: event.clientY,
+            el: lookupTextElement(event.target),
+          }
         : null;
     };
     const onPointerMove = (event: PointerEvent) => {
       if (
         downPos !== null &&
         Math.hypot(event.clientX - downPos.x, event.clientY - downPos.y) >=
-          12
+          TAP_MAX_MOVE_PX
       ) {
         downCancelled = true;
       }
@@ -382,7 +429,7 @@ export function PlayerScreen({
       downPos = null;
       downCancelled = true;
     };
-    const wordAtPoint = (clientX: number, clientY: number): string => {
+    const wordFromCaret = (clientX: number, clientY: number): string => {
       const doc = document as Document & {
         caretRangeFromPoint?: (x: number, y: number) => Range | null;
       };
@@ -403,6 +450,40 @@ export function PlayerScreen({
       if (parentEl?.closest('[data-lookup-text]') == null) return '';
       return expandWordAt(node.textContent ?? '', offset);
     };
+    // WKWebView caret APIs often return null or an edge caret for a
+    // real finger tap; measuring each character's rect in the tapped
+    // element is deterministic and needs no caret support.
+    const wordByGeometry = (el: Element, clientX: number, clientY: number): string => {
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      const rects: { left: number; right: number; top: number; bottom: number }[] =
+        [];
+      let text = '';
+      let node: Node | null;
+      while ((node = walker.nextNode()) !== null) {
+        const nodeText = node.textContent ?? '';
+        text += nodeText;
+        for (let i = 0; i < nodeText.length; i += 1) {
+          const range = document.createRange();
+          range.setStart(node, i);
+          range.setEnd(node, i + 1);
+          const rect = range.getBoundingClientRect();
+          rects.push({
+            left: rect.left,
+            right: rect.right,
+            top: rect.top,
+            bottom: rect.bottom,
+          });
+        }
+      }
+      return wordAtPointInText(text, rects, clientX, clientY);
+    };
+    const wordAtPoint = (
+      clientX: number,
+      clientY: number,
+      fallbackEl: Element | null,
+    ): string =>
+      wordFromCaret(clientX, clientY) ||
+      (fallbackEl !== null ? wordByGeometry(fallbackEl, clientX, clientY) : '');
     const onPointerUp = (event: PointerEvent) => {
       const start = downPos;
       const cancelled = downCancelled;
@@ -411,7 +492,8 @@ export function PlayerScreen({
       if (!isPrimaryPress(event)) return;
       if (cancelled || start === null) return;
       if (
-        Math.hypot(event.clientX - start.x, event.clientY - start.y) >= 12
+        Math.hypot(event.clientX - start.x, event.clientY - start.y) >=
+        TAP_MAX_MOVE_PX
       ) {
         return;
       }
@@ -424,7 +506,13 @@ export function PlayerScreen({
       ) {
         return;
       }
-      const word = wordAtPoint(event.clientX, event.clientY);
+      const upEl = lookupTextElement(event.target);
+      let word = wordAtPoint(event.clientX, event.clientY, upEl ?? start.el);
+      if (word === '' && start.el !== null) {
+        // The lift point missed (edge of a glyph): retry from where
+        // the finger actually went down.
+        word = wordByGeometry(start.el, start.x, start.y);
+      }
       if (word === '') return;
       if (pauseOnLookup) pauseVideoForLookup();
       lastSelectionRef.current = word;

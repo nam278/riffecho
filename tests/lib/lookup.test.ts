@@ -17,6 +17,7 @@ import {
   lookupDictionary,
   lookupText,
   normalizeLookupText,
+  wordAtPointInText,
   resolveLookupGlossPlan,
   type LookupDictionary,
   type LookupGlossPlan,
@@ -702,5 +703,76 @@ describe('expandWordAt (#210 tap lookup)', () => {
     expect(expandWordAt('hello,  world', 6)).toBe('');
     expect(expandWordAt('...hi', 1)).toBe('');
     expect(expandWordAt('', 0)).toBe('');
+  });
+});
+
+describe('wordAtPointInText (tap geometry fallback)', () => {
+  const text = 'hello world';
+  const rects = [...text].map((_, i) => ({
+    left: i * 10,
+    right: i * 10 + 10,
+    top: 0,
+    bottom: 10,
+  }));
+
+  it('expands the character containing the point', () => {
+    expect(wordAtPointInText(text, rects, 15, 5)).toBe('hello');
+    expect(wordAtPointInText(text, rects, 85, 5)).toBe('world');
+  });
+
+  it('falls back to the nearest character within tolerance', () => {
+    // Just below the line, under the second letter of "world".
+    expect(wordAtPointInText(text, rects, 75, 25)).toBe('world');
+  });
+
+  it('returns empty far from any character or without rects', () => {
+    expect(wordAtPointInText(text, rects, 500, 5)).toBe('');
+    expect(wordAtPointInText(text, [], 15, 5)).toBe('');
+    expect(wordAtPointInText('', rects, 15, 5)).toBe('');
+  });
+});
+
+describe('lookupText dictionary partial', () => {
+  beforeEach(() => {
+    clearLookupCache();
+  });
+
+  afterEach(() => {
+    clearLookupCache();
+  });
+
+  it('fires onDictionaryReady with definitions while the AI gloss is pending', async () => {
+    let resolveGloss: ((value: string) => void) | undefined;
+    const glossPromise = new Promise<string>((resolve) => {
+      resolveGloss = resolve;
+    });
+    const translate = vi.fn(() => glossPromise);
+    const dictionary = vi.fn(async () => DICTIONARY);
+    const onDictionaryReady = vi.fn();
+
+    const pending = lookupText(
+      'try',
+      options({
+        plan: { primary: 'ai', fallback: null, hint: null },
+        dictionary,
+        translate,
+        onDictionaryReady,
+      }),
+    );
+    await vi.waitFor(() => {
+      expect(onDictionaryReady).toHaveBeenCalledTimes(1);
+    });
+    expect(onDictionaryReady.mock.calls[0]?.[0]).toMatchObject({
+      text: 'try',
+      translation: null,
+      phonetic: '/traɪ/',
+      definitions: DICTIONARY.definitions,
+      glossSource: 'none',
+    });
+
+    resolveGloss?.('thử');
+    const result = await pending;
+    expect(result.translation).toBe('thử');
+    expect(result.glossSource).toBe('ai');
   });
 });

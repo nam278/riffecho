@@ -298,6 +298,60 @@ export function expandWordAt(text: string, offset: number): string {
   return text.slice(start, end);
 }
 
+export type LookupCharRect = {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+};
+
+/** Furthest a tap may land from the nearest character and still count. */
+const WORD_AT_POINT_TOLERANCE_PX = 48;
+
+/**
+ * Expand a tap point to its word from per-character rects (mobile tap
+ * lookup geometry fallback): `caretRangeFromPoint` is unreliable in
+ * WKWebView (null or edge-of-word carets on real taps), so the caller
+ * measures each character's rect and this pure helper picks the
+ * character containing the point — or the nearest one within
+ * tolerance — and expands to its word. Returns '' when the point is
+ * not near any character.
+ */
+export function wordAtPointInText(
+  text: string,
+  rects: readonly (LookupCharRect | null)[],
+  x: number,
+  y: number,
+): string {
+  if (text.length === 0 || rects.length === 0) {
+    return '';
+  }
+  let best = -1;
+  let bestDistanceSq = Number.POSITIVE_INFINITY;
+  const count = Math.min(text.length, rects.length);
+  for (let i = 0; i < count; i += 1) {
+    const rect = rects[i];
+    if (rect === null || rect === undefined) {
+      continue;
+    }
+    if (x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom) {
+      best = i;
+      break;
+    }
+    const dx = x < rect.left ? rect.left - x : x > rect.right ? x - rect.right : 0;
+    const dy = y < rect.top ? rect.top - y : y > rect.bottom ? y - rect.bottom : 0;
+    const distanceSq = dx * dx + dy * dy;
+    if (distanceSq < bestDistanceSq) {
+      bestDistanceSq = distanceSq;
+      best = i;
+    }
+  }
+  if (best < 0 || bestDistanceSq > WORD_AT_POINT_TOLERANCE_PX ** 2) {
+    return '';
+  }
+  return expandWordAt(text, best);
+}
+
 type DictionaryCacheEntry = { at: number; dictionary: LookupDictionary };
 const dictionaryCache = new Map<string, DictionaryCacheEntry>();
 
@@ -715,6 +769,13 @@ export type LookupTextOptions = {
   fetchImpl?: typeof fetch;
   /** Optional provider/model identity so a config change does not reuse AI. */
   cacheKey?: string;
+  /**
+   * Fired as soon as the English dictionary resolves while the gloss is
+   * still pending, with the definitions and no translation yet (mobile
+   * shows definitions immediately instead of waiting on a slow AI
+   * gloss). The final result still resolves through the promise.
+   */
+  onDictionaryReady?: (partial: LookupResult) => void;
 };
 
 /**
@@ -762,9 +823,41 @@ export async function lookupText(
         dictionary: emptyDictionary(text),
       });
 
+  // Track gloss settlement so the dictionary callback only fires while
+  // the gloss is genuinely still pending (a fast `none` plan resolves
+  // in a microtask and must not flash a translation-less partial).
+  let glossSettled = false;
+  const glossPromise = resolveGloss(text, options.plan, options.translate).then(
+    (gloss) => {
+      glossSettled = true;
+      return gloss;
+    },
+  );
+  const trackedDictionaryPromise = dictionaryPromise.then((outcome) => {
+    if (
+      outcome.ok &&
+      !glossSettled &&
+      options.onDictionaryReady !== undefined &&
+      isSingleWord(text)
+    ) {
+      const dictionary = outcome.dictionary;
+      if (dictionary.definitions.length > 0 || dictionary.phonetic !== null) {
+        options.onDictionaryReady({
+          text,
+          translation: null,
+          phonetic: dictionary.phonetic,
+          definitions: dictionary.definitions,
+          glossSource: 'none',
+          glossHint: null,
+          aiFallback: false,
+        });
+      }
+    }
+    return outcome;
+  });
   const [dictionaryOutcome, gloss] = await Promise.all([
-    dictionaryPromise,
-    resolveGloss(text, options.plan, options.translate),
+    trackedDictionaryPromise,
+    glossPromise,
   ]);
 
   if (!dictionaryOutcome.ok && gloss.translation === null) {
