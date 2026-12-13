@@ -4,7 +4,6 @@ import {
   SETTINGS_TABS,
   SKIN_OPTIONS,
   THEME_OPTIONS,
-  effectiveSkin,
   formatBytes,
   resolveDark,
 } from '@/state/settings-view';
@@ -29,20 +28,15 @@ describe('SETTINGS_TABS', () => {
 });
 
 describe('theme/skin options', () => {
-  it('offers Sáng/Tối/Hệ thống and Sổ tay/Comic', () => {
+  it('offers Sáng/Tối/Hệ thống and all five extension skins in order', () => {
     expect(THEME_OPTIONS.map((o) => o.label)).toEqual(['Sáng', 'Tối', 'Hệ thống']);
     expect(SKIN_OPTIONS).toEqual([
       { value: 'notebook', label: 'Sổ tay' },
       { value: 'comic', label: 'Comic' },
+      { value: 'studio', label: 'Phòng thu' },
+      { value: 'editorial', label: 'Tạp chí' },
+      { value: 'cassette', label: 'Băng từ' },
     ]);
-  });
-
-  it('maps comic through and every other stored skin to Sổ tay', () => {
-    expect(effectiveSkin('comic')).toBe('comic');
-    expect(effectiveSkin('notebook')).toBe('notebook');
-    expect(effectiveSkin('studio')).toBe('notebook');
-    expect(effectiveSkin('editorial')).toBe('notebook');
-    expect(effectiveSkin('cassette')).toBe('notebook');
   });
 });
 

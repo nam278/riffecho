@@ -198,7 +198,7 @@ export function PlayerScreen({
       <header className="flex items-center gap-2 px-3 py-2.5">
         <button
           aria-label="Quay lại"
-          className="min-h-[44px] rounded-lg border-2 border-stone-800 dark:border-stone-600 bg-white dark:bg-stone-900 px-3 font-black"
+          className="btn-press min-h-[44px] rounded-lg bg-background px-3"
           onClick={onBack}
           type="button"
         >
@@ -208,7 +208,7 @@ export function PlayerScreen({
         <button
           aria-label={videoCollapsed ? 'Mở rộng video' : 'Thu gọn video'}
           aria-pressed={videoCollapsed}
-          className="flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-lg border-2 border-stone-800 dark:border-stone-600 bg-white dark:bg-stone-900"
+          className="btn-press flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-lg bg-background"
           onClick={() => setVideoCollapsed((collapsed) => !collapsed)}
           type="button"
         >
@@ -238,7 +238,7 @@ export function PlayerScreen({
 
       <div
         aria-label="Chế độ học"
-        className="flex shrink-0 gap-1 border-b-2 border-stone-800 dark:border-stone-600 bg-white dark:bg-stone-900 p-1.5"
+        className="flex shrink-0 gap-1 border-b-2 border-foreground bg-card p-1.5"
         role="group"
       >
         <ModeButton
@@ -255,26 +255,26 @@ export function PlayerScreen({
       </div>
 
       {adSuspected ? (
-        <p className="shrink-0 bg-amber-100 px-4 py-2 text-sm font-bold text-amber-900" role="status">
+        <p className="shrink-0 bg-secondary px-4 py-2 text-sm font-bold text-secondary-foreground" role="status">
           Có thể đang quảng cáo — phụ đề tạm ẩn, phát hết quảng cáo sẽ hiện lại.
         </p>
       ) : null}
 
       {mainView === 'not-found' ? (
-        <p className="px-4 py-3 font-bold text-red-700 dark:text-red-400" role="alert">
+        <p className="px-4 py-3 font-bold text-destructive" role="alert">
           Không tìm thấy video này trong thư viện. Quay lại Home và mở lại từ
           danh sách.
         </p>
       ) : mainView === 'load-failed' ? (
         <div className="flex flex-col items-start gap-2 px-4 py-3" role="alert">
-          <p className="font-bold text-red-700 dark:text-red-400">
+          <p className="font-bold text-destructive">
             Không đọc được dữ liệu video trên máy. Thử lại sau ít phút.
           </p>
           <RetryButton onRetry={() => setRetryNonce((n) => n + 1)} />
         </div>
       ) : mainView === 'mount-failed' ? (
         <div className="flex flex-col items-start gap-2 px-4 py-3" role="alert">
-          <p className="font-bold text-red-700 dark:text-red-400">
+          <p className="font-bold text-destructive">
             Video không mở được ngay trong app
             {mountErrorCode !== null ? ` (mã ${mountErrorCode})` : ''}. Chủ video có
             thể không cho nhúng, hoặc mạng đang gián đoạn.
@@ -282,7 +282,7 @@ export function PlayerScreen({
           <div className="flex gap-2">
             <RetryButton onRetry={() => setRetryNonce((n) => n + 1)} />
             <a
-              className="rounded-lg border-2 border-stone-800 dark:border-stone-600 bg-white dark:bg-stone-900 px-3 py-2 font-bold"
+              className="btn-press min-h-[44px] rounded-lg bg-background px-3 text-foreground"
               href={`https://www.youtube.com/watch?v=${videoId}`}
               rel="noreferrer"
               target="_blank"
@@ -293,14 +293,14 @@ export function PlayerScreen({
         </div>
       ) : mainView === 'empty-transcript' ? (
         <div className="flex flex-col items-start gap-2 px-4 py-3" role="alert">
-          <p className="font-bold text-red-700 dark:text-red-400">
+          <p className="font-bold text-destructive">
             Phụ đề của video này trống. Thử tải lại phụ đề hoặc chọn video khác.
           </p>
           <RetryButton onRetry={() => setRetryNonce((n) => n + 1)} />
         </div>
       ) : mainView === 'dictation' ? (
         segments.length === 0 ? (
-          <p className="px-4 py-3 font-bold text-red-700 dark:text-red-400" role="alert">
+          <p className="px-4 py-3 font-bold text-destructive" role="alert">
             Video này không có câu nào để chép.
           </p>
         ) : dictation.loaded && dictation.segment !== null && dictation.session !== null ? (
@@ -337,7 +337,7 @@ export function PlayerScreen({
             ) : null}
           </div>
         ) : (
-          <p className="px-4 py-3 text-sm font-bold text-stone-600 dark:text-stone-400">
+          <p className="px-4 py-3 text-sm font-bold text-muted-foreground">
             Đang tải câu chép…
           </p>
         )
@@ -353,8 +353,10 @@ export function PlayerScreen({
               <li key={segment.id}>
                 <button
                   aria-current={active ? 'true' : undefined}
-                  className={`flex w-full min-h-[44px] items-baseline gap-3 px-4 py-2.5 text-left ${
-                    active ? 'bg-amber-200 font-bold dark:bg-amber-900' : ''
+                  className={`flex w-full min-h-[44px] items-baseline gap-3 border-2 border-transparent px-4 py-2.5 text-left ${
+                    active
+                      ? 'comic-shadow-sm border-foreground bg-secondary/70 font-bold'
+                      : ''
                   }`}
                   onClick={() => seekToSegment(index)}
                   ref={(node) => {
@@ -362,7 +364,7 @@ export function PlayerScreen({
                   }}
                   type="button"
                 >
-                  <span className="shrink-0 text-xs font-black text-stone-500 dark:text-stone-400 tabular-nums">
+                  <span className="shrink-0 text-xs font-black text-muted-foreground tabular-nums">
                     {formatClock(segment.startMs)}
                   </span>
                   <span className="min-w-0">{segment.text}</span>
@@ -371,7 +373,7 @@ export function PlayerScreen({
             );
           })}
           {segments.length === 0 ? (
-            <li className="px-4 py-3 text-sm text-stone-600 dark:text-stone-400">Đang tải phụ đề…</li>
+            <li className="px-4 py-3 text-sm text-muted-foreground">Đang tải phụ đề…</li>
           ) : null}
         </ol>
       )}
@@ -393,11 +395,11 @@ function ModeButton({
   return (
     <button
       aria-pressed={active}
-      className={`min-h-[44px] flex-1 rounded-lg px-3 font-black ${
+      className={`min-h-[44px] flex-1 rounded-lg px-3 font-black disabled:opacity-50 ${
         active
-          ? 'bg-stone-900 text-white dark:bg-amber-300 dark:text-stone-900'
-          : 'bg-stone-100 dark:bg-stone-800'
-      } ${disabled ? 'opacity-40' : ''}`}
+          ? 'bg-primary text-primary-foreground'
+          : 'bg-muted text-foreground'
+      }`}
       disabled={disabled}
       onClick={onClick}
       type="button"
@@ -410,7 +412,7 @@ function ModeButton({
 function RetryButton({ onRetry }: { onRetry: () => void }) {
   return (
     <button
-      className="min-h-[44px] rounded-lg border-2 border-stone-800 dark:border-stone-600 bg-white dark:bg-stone-900 px-3 font-bold"
+      className="btn-press min-h-[44px] rounded-lg bg-background px-3 text-foreground"
       onClick={onRetry}
       type="button"
     >

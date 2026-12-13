@@ -7,6 +7,7 @@ import {
 } from '@/platform/youtube-player';
 
 function fakeApi() {
+  const listeners = new Map<string, Array<(e: { data: number }) => void>>();
   const instance = {
     playVideo: vi.fn(),
     pauseVideo: vi.fn(),
@@ -16,7 +17,11 @@ function fakeApi() {
     getPlayerState: vi.fn(() => 1),
     setPlaybackRate: vi.fn(),
     unloadModule: vi.fn(),
-    addEventListener: vi.fn(),
+    addEventListener: vi.fn(
+      (name: string, cb: (e: { data: number }) => void) => {
+        listeners.set(name, [...(listeners.get(name) ?? []), cb]);
+      },
+    ),
     destroy: vi.fn(),
   } satisfies YouTubePlayerInstance;
 
@@ -45,7 +50,11 @@ function fakeApi() {
     } as never,
   };
 
-  return { api, instance, captured: () => captured };
+  const fireStateChange = (data: number) => {
+    for (const cb of listeners.get('onStateChange') ?? []) cb({ data });
+  };
+
+  return { api, instance, captured: () => captured, fireStateChange };
 }
 
 describe('createYouTubePlayerDriver', () => {
@@ -83,6 +92,18 @@ describe('createYouTubePlayerDriver', () => {
       origin: null,
     });
     expect(captured()?.options.playerVars).not.toHaveProperty('origin');
+  });
+
+  it('unloads captions again on every state change (lazy module load)', async () => {
+    const { api, instance, fireStateChange } = fakeApi();
+    await createYouTubePlayerDriver(document.createElement('div'), 'abc123', {
+      api,
+    });
+    expect(instance.unloadModule).toHaveBeenCalledTimes(1);
+    fireStateChange(1);
+    fireStateChange(2);
+    expect(instance.unloadModule).toHaveBeenCalledTimes(3);
+    expect(instance.unloadModule).toHaveBeenLastCalledWith('captions');
   });
 
   it('delegates transport calls and unsubscribes listeners', async () => {

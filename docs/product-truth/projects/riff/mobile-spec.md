@@ -146,7 +146,7 @@ Những thứ này không tồn tại trên mobile. Vì vậy app mobile phải 
 | Dịch YouTube + AI + cache | | | ✅ | |
 | Subtitle style + preview | | | ✅ | |
 | Lookup + `/btw` | | | ✅ | |
-| 5 skin | ✅ | | ✅ | Sổ tay/Comic ở P1; đủ ở P3 |
+| 5 skin | ✅ | | ✅ | đủ 5 skin ngay P1: token/font mirror nguyên văn extension (chốt 2026-12-13) |
 | Share PNG | | | ✅ | |
 | iOS build/test | ✅ | | | simulator từ P0; store ở P4 |
 | Store polish/accessibility | | | | P4 |
@@ -1053,7 +1053,7 @@ Nếu fail caption < 60% hoặc IFrame không chạy: dừng, đánh giá lại 
 - Home, paste URL, recents, resume.
 - Player shell, Xem, transcript, seek, auto-scroll, overlay EN (VI khi dịch bật ở P3).
 - Nghe chép đầy đủ + diff + summary + lưu session.
-- Settings 5 tab shell + core hoạt động + skin Sổ tay/Comic (5 skin đủ ở P3).
+- Settings 5 tab shell + core hoạt động + đủ 5 skin mirror extension (token oklch, Nunito/Bangers, `.dark` + `[data-theme-style]`; chốt 2026-12-13, thay kế hoạch cũ Sổ tay/Comic ở P1).
 - Progress/storage + xoá video.
 - Error states caption.
 
@@ -1132,7 +1132,7 @@ Exit:
 
 1. **Tên app + bundle id** (`com.riffecho.app`?) và người sở hữu domain.
 2. **Share-target/deep link** (nhận link YouTube từ app khác) có vào v1 không? Đề xuất P4.
-3. **5 skin ngay P1** hay chỉ Sổ tay + Comic rồi P3? Đề xuất P1 Sổ tay + Comic, đủ 5 ở P3.
+3. **5 skin ngay P1** hay chỉ Sổ tay + Comic rồi P3? — **Đã chốt 2026-12-13: đủ 5 skin ngay P1**, mirror nguyên văn hệ theme của extension (token, font, cấu trúc theo `[data-theme-style]`). Lý do: style/theme mobile phải giống extension; token block dùng chung gần như nguyên văn nên chi phí thêm 3 skin là nhỏ.
 4. **Game HUD ở P2, game đầy đủ P3** — giữ hay đẩy game đầy đủ sớm hơn?
 5. **Android**: chạy lại P0 bench/loop trên Android khi máy dev đủ khoẻ; trước Android release. (2026-12-13: iOS simulator là platform test chính.)
 6. **Node 24**: nâng toolchain mobile bằng nvm hay hạ Capacitor 8? Đề xuất Node 24.

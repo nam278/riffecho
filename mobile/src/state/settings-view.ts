@@ -21,17 +21,19 @@ export const THEME_OPTIONS: ReadonlyArray<{ value: ThemeMode; label: string }> =
   { value: 'system', label: 'Hệ thống' },
 ];
 
-/** P1 ships Sổ tay + Comic; the other stored skins resolve to Sổ tay. */
-export type MobileSkin = 'notebook' | 'comic';
-
-export const SKIN_OPTIONS: ReadonlyArray<{ value: MobileSkin; label: string }> = [
+/**
+ * All five extension skins, extension order (`THEME_STYLE_ORDER` in
+ * `lib/theme.ts`): Sổ tay is the default/first skin, Comic the original.
+ * Stored values are used as-is — the mobile token blocks mirror the
+ * extension's `[data-theme-style]` sets one-to-one.
+ */
+export const SKIN_OPTIONS: ReadonlyArray<{ value: ThemeStyle; label: string }> = [
   { value: 'notebook', label: 'Sổ tay' },
   { value: 'comic', label: 'Comic' },
+  { value: 'studio', label: 'Phòng thu' },
+  { value: 'editorial', label: 'Tạp chí' },
+  { value: 'cassette', label: 'Băng từ' },
 ];
-
-export function effectiveSkin(themeStyle: ThemeStyle): MobileSkin {
-  return themeStyle === 'comic' ? 'comic' : 'notebook';
-}
 
 /** Effective dark: explicit beats system; `system` follows the OS setting. */
 export function resolveDark(theme: ThemeMode, systemDark: boolean): boolean {

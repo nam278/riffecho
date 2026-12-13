@@ -1,15 +1,17 @@
 /**
- * Appearance (theme + skin) application: loads the stored preference,
- * follows the OS when theme is `system`, and stamps `dark` class +
- * `data-skin` + `color-scheme` on the document element so Tailwind dark
- * variants and the comic-press skin CSS apply app-wide. Reloads when
- * `reloadKey` changes (tab return), like the shell's game-flag load.
+ * Appearance (theme + skin) application, extension parity: the `.dark`
+ * class is the single light/dark switch and `[data-theme-style]` on
+ * `<html>` picks the skin token block (see `src/styles.css`, mirrored from
+ * `app/sidepanel/style.css`). Loads the stored preference, follows the OS
+ * when theme is `system`, and reloads when `reloadKey` changes (tab
+ * return), like the shell's game-flag load. A load that resolves after a
+ * local edit never clobbers the newer value (generation guard).
  */
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { RiffStorage, ThemeMode, ThemeStyle } from '@riff/lib/storage';
 
-import { effectiveSkin, resolveDark } from '@/state/settings-view';
+import { resolveDark } from '@/state/settings-view';
 
 export type Appearance = {
   theme: ThemeMode;
@@ -30,18 +32,31 @@ export function useAppearance(
   storage: RiffStorage,
   reloadKey: unknown,
 ): Appearance {
-  const [theme, setTheme] = useState<ThemeMode>('system');
-  const [skin, setSkin] = useState<ThemeStyle>('notebook');
+  const [theme, setThemeState] = useState<ThemeMode>('system');
+  const [skin, setSkinState] = useState<ThemeStyle>('notebook');
   const [mediaDark, setMediaDark] = useState<boolean>(systemPrefersDark);
+  const editGenerationRef = useRef(0);
+
+  const setTheme = useCallback((next: ThemeMode) => {
+    editGenerationRef.current += 1;
+    setThemeState(next);
+  }, []);
+  const setSkin = useCallback((next: ThemeStyle) => {
+    editGenerationRef.current += 1;
+    setSkinState(next);
+  }, []);
 
   useEffect(() => {
+    const generationAtLoad = editGenerationRef.current;
     let cancelled = false;
     void storage
       .getIndex()
       .then((index) => {
         if (cancelled) return;
-        setTheme(index.settings.theme);
-        setSkin(index.settings.themeStyle);
+        // A slower load must not overwrite a toggle made in the meantime.
+        if (editGenerationRef.current !== generationAtLoad) return;
+        setThemeState(index.settings.theme);
+        setSkinState(index.settings.themeStyle);
       })
       .catch(() => undefined);
     return () => {
@@ -64,7 +79,7 @@ export function useAppearance(
     const dark = resolveDark(theme, mediaDark);
     const root = document.documentElement;
     root.classList.toggle('dark', dark);
-    root.dataset.skin = effectiveSkin(skin);
+    root.dataset.themeStyle = skin;
     root.style.colorScheme = dark ? 'dark' : 'light';
   }, [mediaDark, skin, theme]);
 

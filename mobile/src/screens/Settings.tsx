@@ -1,8 +1,8 @@
 /**
  * Settings (mobile spec §6.7, ticket #166): five tabs in extension order.
- * Thiết lập chung owns the P1 core — theme, skin (Sổ tay/Comic), auto-scroll,
- * game toggle, edge-extras tolerance, storage usage + two-step wipe. Dịch /
- * Phụ đề / Nói / AI are crash-free shells until their phases land.
+ * Thiết lập chung owns the P1 core — theme, all five extension skins,
+ * auto-scroll, game toggle, edge-extras tolerance, storage usage + two-step
+ * wipe. Dịch / Phụ đề / Nói / AI are crash-free shells until their phases land.
  */
 import { useEffect, useState } from 'react';
 
@@ -19,7 +19,6 @@ import {
   SETTINGS_TABS,
   SKIN_OPTIONS,
   THEME_OPTIONS,
-  effectiveSkin,
   formatBytes,
   type SettingsTabId,
 } from '@/state/settings-view';
@@ -42,7 +41,8 @@ export function SettingsScreen({
   const [usedBytes, setUsedBytes] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirmStep, setConfirmStep] = useState<0 | 1>(0);
-  const [cleared, setCleared] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [loadNonce, setLoadNonce] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -52,13 +52,18 @@ export function SettingsScreen({
         storage.getBytesInUse().catch(() => null),
       ]);
       if (cancelled) return;
-      if (index !== null) setSettings(index.settings);
+      if (index !== null) {
+        setSettings(index.settings);
+        setLoadFailed(false);
+      } else {
+        setLoadFailed(true);
+      }
       setUsedBytes(bytes);
     })();
     return () => {
       cancelled = true;
     };
-  }, [storage]);
+  }, [loadNonce, storage]);
 
   const patchSettings = (patch: Partial<Settings>) => {
     if (settings === null) return;
@@ -71,8 +76,15 @@ export function SettingsScreen({
     if (patch.dictationGame !== undefined) {
       onGameChange?.(patch.dictationGame);
     }
-    void storage.updateSettings(patch).catch(() => {
+    void storage.updateSettings(patch).catch(async () => {
       setError('Không lưu được cài đặt. Thử lại sau ít phút.');
+      // Roll the optimistic state (and shell callbacks) back to stored truth.
+      const index = await storage.getIndex().catch(() => null);
+      if (index !== null) {
+        setSettings(index.settings);
+        onAppearanceChange?.(index.settings.theme, index.settings.themeStyle);
+        onGameChange?.(index.settings.dictationGame);
+      }
     });
   };
 
@@ -83,7 +95,6 @@ export function SettingsScreen({
       if (index !== null) setSettings(index.settings);
       setUsedBytes(await storage.getBytesInUse().catch(() => null));
       setConfirmStep(0);
-      setCleared(true);
       onDataCleared?.();
     } catch {
       setError('Không xoá được dữ liệu. Thử lại sau ít phút.');
@@ -94,20 +105,19 @@ export function SettingsScreen({
     <main className="flex min-h-0 flex-1 flex-col">
       <div
         aria-label="Mục cài đặt"
-        className="flex shrink-0 gap-1 overflow-x-auto border-b-2 border-stone-800 bg-white p-1.5 dark:border-stone-600 dark:bg-stone-900"
-        role="tablist"
+        className="flex shrink-0 gap-1 overflow-x-auto border-b-2 border-foreground bg-card p-1.5"
+        role="group"
       >
         {SETTINGS_TABS.map((entry) => (
           <button
-            aria-selected={tab === entry.id}
+            aria-pressed={tab === entry.id}
             className={`min-h-[44px] shrink-0 rounded-lg px-3 text-sm font-black whitespace-nowrap ${
               tab === entry.id
-                ? 'bg-stone-900 text-white dark:bg-amber-300 dark:text-stone-900'
-                : 'bg-stone-100 dark:bg-stone-800'
+                ? 'bg-primary text-primary-foreground'
+                : 'bg-muted text-foreground'
             }`}
             key={entry.id}
             onClick={() => setTab(entry.id)}
-            role="tab"
             type="button"
           >
             {entry.label}
@@ -117,14 +127,32 @@ export function SettingsScreen({
 
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
         {error !== null ? (
-          <p className="mb-3 font-bold text-red-700 dark:text-red-400" role="alert">
+          <p className="mb-3 font-bold text-destructive" role="alert">
             {error}
           </p>
         ) : null}
 
         {tab === 'general' ? (
           settings === null ? (
-            <p className="font-bold text-stone-500">Đang tải cài đặt…</p>
+            loadFailed ? (
+              <div className="flex flex-col items-start gap-2" role="alert">
+                <p className="font-bold text-destructive">
+                  Không đọc được cài đặt trên máy.
+                </p>
+                <button
+                  className="btn-press min-h-[44px] rounded-lg bg-background px-3 text-foreground"
+                  onClick={() => {
+                    setLoadFailed(false);
+                    setLoadNonce((n) => n + 1);
+                  }}
+                  type="button"
+                >
+                  Thử lại
+                </button>
+              </div>
+            ) : (
+              <p className="font-bold text-muted-foreground">Đang tải cài đặt…</p>
+            )
           ) : (
             <div className="flex flex-col gap-5">
               <section>
@@ -144,7 +172,7 @@ export function SettingsScreen({
                       patchSettings({ themeStyle: value })
                     }
                     options={SKIN_OPTIONS}
-                    value={effectiveSkin(settings.themeStyle)}
+                    value={settings.themeStyle}
                   />
                 </Field>
               </section>
@@ -187,14 +215,9 @@ export function SettingsScreen({
                     {formatBytes(usedBytes)}
                   </span>
                 </div>
-                {cleared ? (
-                  <p className="mb-2 text-sm font-bold text-stone-500" role="status">
-                    Đã xoá toàn bộ dữ liệu. Cài đặt đã về mặc định.
-                  </p>
-                ) : null}
                 {confirmStep === 0 ? (
                   <button
-                    className="min-h-[44px] w-full rounded-lg border-2 border-red-700 bg-white px-3 font-black text-red-700 dark:border-red-400 dark:bg-stone-900 dark:text-red-400"
+                    className="btn-press min-h-[44px] w-full rounded-lg bg-destructive/10 px-3 text-destructive"
                     onClick={() => setConfirmStep(1)}
                     type="button"
                   >
@@ -208,14 +231,14 @@ export function SettingsScreen({
                     </p>
                     <div className="flex gap-2">
                       <button
-                        className="min-h-[44px] flex-1 rounded-lg border-2 border-red-700 bg-red-700 px-3 font-black text-white"
+                        className="btn-press min-h-[44px] flex-1 rounded-lg bg-destructive px-3 text-destructive-foreground"
                         onClick={() => void wipeAll()}
                         type="button"
                       >
                         Xoá vĩnh viễn
                       </button>
                       <button
-                        className="min-h-[44px] flex-1 rounded-lg border-2 border-stone-800 bg-white px-3 font-black dark:border-stone-600 dark:bg-stone-900"
+                        className="btn-press min-h-[44px] flex-1 rounded-lg bg-background px-3 text-foreground"
                         onClick={() => setConfirmStep(0)}
                         type="button"
                       >
@@ -240,7 +263,7 @@ function Placeholder({ tab }: { tab: Exclude<SettingsTabId, 'general'> }) {
   return (
     <div className="flex flex-col items-center gap-2 px-4 py-10 text-center">
       <h2 className="text-xl font-black">{copy.title}</h2>
-      <p className="text-sm text-stone-500">{copy.description}</p>
+      <p className="text-sm text-muted-foreground">{copy.description}</p>
     </div>
   );
 }
@@ -270,14 +293,14 @@ function Segmented<T extends string>({
   onChange: (value: T) => void;
 }) {
   return (
-    <div className="flex gap-1.5" role="group">
+    <div className="flex flex-wrap gap-1.5" role="group">
       {options.map((option) => (
         <button
           aria-pressed={value === option.value}
-          className={`min-h-[44px] flex-1 rounded-lg border-2 border-stone-800 px-2 text-sm font-black dark:border-stone-600 ${
+          className={`btn-press min-h-[44px] flex-1 basis-[100px] rounded-lg px-2 text-sm ${
             value === option.value
-              ? 'bg-stone-900 text-white dark:bg-amber-300 dark:text-stone-900'
-              : 'bg-white dark:bg-stone-900'
+              ? 'bg-primary text-primary-foreground'
+              : 'bg-background text-foreground'
           }`}
           key={option.value}
           onClick={() => onChange(option.value)}
@@ -305,19 +328,27 @@ function ToggleRow({
     <div className="flex min-h-[44px] items-center justify-between gap-3 py-1.5">
       <div className="min-w-0">
         <p className="font-bold">{label}</p>
-        <p className="text-xs leading-snug text-stone-500">{hint}</p>
+        <p className="text-xs leading-snug text-muted-foreground">{hint}</p>
       </div>
       <button
         aria-checked={checked}
         aria-label={label}
-        className={`flex h-8 w-14 shrink-0 items-center rounded-full border-2 border-stone-800 px-0.5 dark:border-stone-500 ${
-          checked ? 'justify-end bg-amber-300' : 'justify-start bg-white dark:bg-stone-900'
-        }`}
+        className="flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center"
         onClick={() => onChange(!checked)}
         role="switch"
         type="button"
       >
-        <span className="h-5 w-5 rounded-full bg-stone-900 dark:bg-stone-100" />
+        <span
+          className={`flex h-8 w-14 items-center rounded-full border-2 border-foreground px-0.5 ${
+            checked ? 'justify-end bg-primary' : 'justify-start bg-background'
+          }`}
+        >
+          <span
+            className={`h-5 w-5 rounded-full ${
+              checked ? 'bg-primary-foreground' : 'bg-foreground'
+            }`}
+          />
+        </span>
       </button>
     </div>
   );

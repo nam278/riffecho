@@ -57,7 +57,10 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
   };
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-[#faf7ef] text-stone-900 dark:bg-stone-950 dark:text-stone-100">
+    <div
+      className="flex h-full min-h-0 flex-col text-foreground"
+      data-skin-surface=""
+    >
       {route.name === 'player' ? (
         <PlayerScreen
           mode={route.mode}
@@ -92,15 +95,15 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
 
       <nav
         aria-label="Điều hướng chính"
-        className="flex shrink-0 border-t-2 border-stone-800 bg-white dark:border-stone-600 dark:bg-stone-900"
+        className="flex shrink-0 border-t-2 border-foreground bg-card"
       >
         {tabs.map((tab) => (
           <button
             aria-current={activeTab === tab ? 'page' : undefined}
             className={`flex-1 px-2 py-3 text-sm font-black ${
               activeTab === tab
-                ? 'bg-amber-200 text-stone-900 dark:bg-amber-300 dark:text-stone-900'
-                : 'text-stone-500 dark:text-stone-400'
+                ? 'bg-secondary text-secondary-foreground'
+                : 'text-muted-foreground'
             }`}
             key={tab}
             onClick={() => selectTab(tab)}

@@ -86,11 +86,12 @@ export function useDictationPlayer(
         setPlaying(false);
         return;
       }
-      // A native pause (state 2/0) that persists past the start grace ends
-      // the pass instead of spinning rAF against a frozen clock. Buffering
-      // (state 3) is not a user pause and never ends the pass.
+      // A native pause (any non-playing, non-buffering state) that persists
+      // past the start grace ends the pass instead of spinning rAF against a
+      // frozen clock. Buffering (state 3) is not a user pause and never ends
+      // the pass; unstarted/cued (5/-1) count as stuck like paused does.
       const rawState = current.getState();
-      if (rawState === 2 || rawState === 0) {
+      if (rawState !== 1 && rawState !== 3) {
         pausedSinceRef.current ??= now;
         const startedAt = startedAtRef.current;
         if (

@@ -103,8 +103,8 @@ export function HomeScreen({ storage, onOpenPlayer }: HomeProps) {
   return (
     <main className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pt-4 pb-4">
       <header>
-        <h1 className="text-2xl font-black tracking-tight">RiffEcho</h1>
-        <p className="text-sm text-stone-500">
+        <h1 className="comic-title text-2xl leading-none">RiffEcho</h1>
+        <p className="text-sm text-muted-foreground">
           Học tiếng Anh bằng video YouTube có phụ đề.
         </p>
       </header>
@@ -118,7 +118,7 @@ export function HomeScreen({ storage, onOpenPlayer }: HomeProps) {
       >
         <input
           aria-label="Link YouTube"
-          className="min-w-0 flex-1 rounded-xl border-2 border-stone-800 dark:border-stone-600 bg-white dark:bg-stone-900 px-3 py-2.5 text-base"
+          className="min-w-0 flex-1 rounded-xl border-2 border-foreground bg-card px-3 py-2.5 text-base text-card-foreground"
           inputMode="url"
           onChange={(event) => {
             setDraft(event.target.value);
@@ -128,7 +128,7 @@ export function HomeScreen({ storage, onOpenPlayer }: HomeProps) {
           value={draft}
         />
         <button
-          className="shrink-0 rounded-xl bg-stone-900 px-4 py-2.5 font-bold text-white dark:bg-amber-300 dark:text-stone-900 disabled:opacity-50"
+          className="btn-press shrink-0 rounded-xl bg-primary px-4 py-2.5 text-primary-foreground"
           disabled={busy || draft.trim().length === 0}
           type="submit"
         >
@@ -136,15 +136,15 @@ export function HomeScreen({ storage, onOpenPlayer }: HomeProps) {
         </button>
       </form>
       {error ? (
-        <p className="-mt-2 text-sm font-bold text-red-700 dark:text-red-400" role="alert">
+        <p className="-mt-2 text-sm font-bold text-destructive" role="alert">
           {error}
         </p>
       ) : null}
 
       {first === undefined ? (
-        <section className="rounded-2xl border-2 border-dashed border-stone-400 bg-white/60 dark:bg-stone-900/60 px-4 py-6 text-center">
+        <section className="rounded-2xl border-2 border-dashed border-border bg-card/60 px-4 py-6 text-center">
           <p className="font-bold">Chưa có video nào</p>
-          <p className="mt-1 text-sm text-stone-600">
+          <p className="mt-1 text-sm text-muted-foreground">
             Dán link một video YouTube có phụ đề tiếng Anh ở trên để bắt đầu.
             Video sẽ hiện ở đây để học tiếp bất cứ lúc nào.
           </p>
@@ -152,7 +152,7 @@ export function HomeScreen({ storage, onOpenPlayer }: HomeProps) {
       ) : (
         <>
           <section>
-            <h2 className="mb-2 text-sm font-black tracking-wide text-stone-500 uppercase">
+            <h2 className="mb-2 text-sm font-black tracking-wide text-muted-foreground uppercase">
               Tiếp tục học
             </h2>
             <RecentCard
@@ -168,7 +168,7 @@ export function HomeScreen({ storage, onOpenPlayer }: HomeProps) {
 
           {rest.length > 0 ? (
             <section>
-              <h2 className="mb-2 text-sm font-black tracking-wide text-stone-500 uppercase">
+              <h2 className="mb-2 text-sm font-black tracking-wide text-muted-foreground uppercase">
                 Gần đây
               </h2>
               <ul className="flex flex-col gap-2">
@@ -212,7 +212,7 @@ function RecentCard({
   onConfirmDelete: () => void;
 }) {
   return (
-    <div className="rounded-2xl border-2 border-stone-800 dark:border-stone-600 bg-white dark:bg-stone-900 p-3 shadow-[3px_3px_0_#1c1917]">
+    <div className="comic-panel p-3">
       <div className="flex items-center gap-3">
         <button
           aria-label={`Mở ${item.title}`}
@@ -222,12 +222,12 @@ function RecentCard({
         >
           <img
             alt=""
-            className="h-12 w-20 shrink-0 rounded-lg bg-stone-200 object-cover dark:bg-stone-800"
+            className="h-12 w-20 shrink-0 rounded-lg bg-muted object-cover"
             src={item.thumbnailUrl}
           />
           <span className="min-w-0">
             <span className="block truncate font-bold">{item.title}</span>
-            <span className="block text-xs text-stone-500">
+            <span className="block text-xs text-muted-foreground">
               {item.channel} · Câu {item.currentSegmentIndex + 1}/
               {item.segmentCount}
               {mode ? ` · ${modeLabel(mode)}` : ''}
@@ -236,7 +236,7 @@ function RecentCard({
         </button>
         <button
           aria-label={`Xoá ${item.title}`}
-          className="min-h-[44px] shrink-0 rounded-lg border-2 border-stone-300 px-3 text-sm font-bold text-red-700 dark:text-red-400"
+          className="btn-press min-h-[44px] shrink-0 rounded-lg bg-destructive/10 px-3 text-sm text-destructive"
           onClick={onDeleteAsk}
           type="button"
         >
@@ -244,19 +244,19 @@ function RecentCard({
         </button>
       </div>
       {confirmDelete ? (
-        <div className="mt-3 flex items-center gap-2 rounded-lg bg-red-50 px-3 py-2 text-sm">
+        <div className="mt-3 flex items-center gap-2 rounded-lg bg-destructive/10 px-3 py-2 text-sm">
           <span className="min-w-0 flex-1 font-bold">
             Xoá video này cùng phụ đề và tiến độ?
           </span>
           <button
-            className="min-h-[44px] shrink-0 rounded-md bg-red-700 px-3 font-bold text-white"
+            className="btn-press min-h-[44px] shrink-0 rounded-md bg-destructive px-3 text-destructive-foreground"
             onClick={onConfirmDelete}
             type="button"
           >
             Xoá
           </button>
           <button
-            className="min-h-[44px] shrink-0 rounded-md border-2 border-stone-400 bg-white dark:bg-stone-900 px-3 font-bold"
+            className="btn-press min-h-[44px] shrink-0 rounded-md bg-background px-3 text-foreground"
             onClick={onDeleteCancel}
             type="button"
           >
