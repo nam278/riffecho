@@ -282,6 +282,8 @@ export function PlayerScreen({
       }, 350);
     }
   }, [adapter, lookupOpen]);
+  // Cleanup also runs when the adapter identity changes, so a pending
+  // resume can never play through a stale adapter into a new video.
   useEffect(
     () => () => {
       if (resumeTimerRef.current !== null) {
@@ -289,7 +291,7 @@ export function PlayerScreen({
         resumeTimerRef.current = null;
       }
     },
-    [],
+    [adapter],
   );
   const lookupSessionId = useMemo(() => createAiSessionId(), []);
   const lookupSettings = useMemo<LookupSettingsSnapshot>(() => {

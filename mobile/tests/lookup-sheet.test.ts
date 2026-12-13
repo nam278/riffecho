@@ -304,3 +304,97 @@ describe('LookupSheet instant feedback + nested lookup', () => {
     expect(helloCalls).toHaveLength(1);
   });
 });
+
+describe('LookupSheet pending partial frame (review fix)', () => {
+  async function waitForText(
+    container: HTMLElement,
+    text: string,
+  ): Promise<void> {
+    for (
+      let i = 0;
+      i < 40 && !(container.textContent ?? '').includes(text);
+      i += 1
+    ) {
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      });
+    }
+  }
+
+  it('backing into a pending partial re-runs it instead of restoring it stuck', async () => {
+    let helloCalls = 0;
+    const partialHello = resultWith([
+      { partOfSpeech: 'noun', definition: 'A greeting.', example: null },
+    ]);
+    const lookup = vi.fn(
+      (
+        text: string,
+        onDictionaryReady?: (partial: LookupResult) => void,
+      ): Promise<LookupResult> => {
+        if (text === 'hello') {
+          helloCalls += 1;
+          if (helloCalls === 1) {
+            onDictionaryReady?.(partialHello);
+            return new Promise<LookupResult>(() => undefined);
+          }
+          return Promise.resolve({
+            ...resultWith([
+              {
+                partOfSpeech: 'noun',
+                definition: 'A greeting.',
+                example: null,
+              },
+            ]),
+            text: 'hello',
+            translation: 'xin chào',
+            glossSource: 'ai' as const,
+          });
+        }
+        return Promise.resolve({
+          ...resultWith([
+            {
+              partOfSpeech: 'noun',
+              definition: 'A salutation.',
+              example: null,
+            },
+          ]),
+          text,
+        });
+      },
+    );
+    const container = await renderSheetCustom({
+      initialText: 'hello',
+      lookup,
+      onBtwCommand: null,
+    });
+    await waitForText(container, 'A greeting.');
+    // While the gloss is pending the sheet must not claim there is none.
+    expect(container.textContent).not.toContain(
+      'Không có nghĩa tiếng Việt cho lựa chọn này.',
+    );
+    expect(container.textContent).toContain('đang tra…');
+
+    const nestedButton = container.querySelector<HTMLElement>(
+      'button[aria-label="Tra tiếp từ greeting"]',
+    );
+    expect(nestedButton).not.toBeNull();
+    await act(async () => {
+      nestedButton?.dispatchEvent(
+        new MouseEvent('click', { bubbles: true, cancelable: true }),
+      );
+    });
+    await waitForText(container, 'A salutation.');
+
+    const backButton = container.querySelector<HTMLElement>(
+      'button[aria-label="Quay lại tra từ trước"]',
+    );
+    await act(async () => {
+      backButton?.dispatchEvent(
+        new MouseEvent('click', { bubbles: true, cancelable: true }),
+      );
+    });
+    await waitForText(container, 'xin chào');
+    expect(container.textContent).toContain('xin chào');
+    expect(helloCalls).toBe(2);
+  });
+});

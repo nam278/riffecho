@@ -842,15 +842,19 @@ export async function lookupText(
     ) {
       const dictionary = outcome.dictionary;
       if (dictionary.definitions.length > 0 || dictionary.phonetic !== null) {
-        options.onDictionaryReady({
-          text,
-          translation: null,
-          phonetic: dictionary.phonetic,
-          definitions: dictionary.definitions,
-          glossSource: 'none',
-          glossHint: null,
-          aiFallback: false,
-        });
+        try {
+          options.onDictionaryReady({
+            text,
+            translation: null,
+            phonetic: dictionary.phonetic,
+            definitions: dictionary.definitions,
+            glossSource: 'none',
+            glossHint: null,
+            aiFallback: false,
+          });
+        } catch {
+          // A throwing UI callback must never fail the lookup itself.
+        }
       }
     }
     return outcome;

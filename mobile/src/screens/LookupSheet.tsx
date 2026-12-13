@@ -51,7 +51,16 @@ type LookupSheetState =
   | { status: 'error'; text: string; error: LookupErrorCode };
 
 /** One level of the nested-lookup stack (tra trên tra từ). */
-type LookupFrame = { state: LookupSheetState; draft: string };
+type LookupFrame = {
+  state: LookupSheetState;
+  draft: string;
+  /**
+   * True when the frame was pushed while only the dictionary partial
+   * was showing (gloss still in flight): backing into it re-runs the
+   * lookup instead of restoring a gloss-less snapshot forever.
+   */
+  pending?: boolean;
+};
 
 const MAX_NESTED_DEPTH = 5;
 
@@ -101,6 +110,8 @@ export function LookupSheet({
       : { status: 'idle' };
   });
   const [history, setHistory] = useState<LookupFrame[]>([]);
+  /** True while the shown result is a dictionary partial (gloss pending). */
+  const [glossPending, setGlossPending] = useState(false);
   const [speakLoading, setSpeakLoading] = useState(false);
   const [speakHint, setSpeakHint] = useState<string | null>(null);
   const [speakFailed, setSpeakFailed] = useState(false);
@@ -143,6 +154,7 @@ export function LookupSheet({
     setSpeakLoading(false);
     setSpeakHint(null);
     setSpeakFailed(false);
+    setGlossPending(false);
     if (text.length === 0) {
       setState({ status: 'error', text, error: 'empty' });
       return;
@@ -154,13 +166,16 @@ export function LookupSheet({
           // Dictionary landed while the gloss is still in flight:
           // show definitions now; the final result replaces this.
           if (generation === generationRef.current) {
+            setGlossPending(true);
             setState({ status: 'ready', result: partial });
           }
         });
         if (generation !== generationRef.current) return;
+        setGlossPending(false);
         setState({ status: 'ready', result });
       } catch (error) {
         if (generation !== generationRef.current) return;
+        setGlossPending(false);
         const code: LookupErrorCode =
           error instanceof LookupError ? error.code : 'failed';
         setState({ status: 'error', text, error: code });
@@ -284,7 +299,9 @@ export function LookupSheet({
       return;
     }
     setHistory((frames) =>
-      frames.length >= MAX_NESTED_DEPTH ? frames : [...frames, { state, draft }],
+      frames.length >= MAX_NESTED_DEPTH
+        ? frames
+        : [...frames, { state, draft, pending: glossPending }],
     );
     setDraft(word);
     setBtwHint(false);
@@ -303,7 +320,16 @@ export function LookupSheet({
     setSpeakHint(null);
     setSpeakFailed(false);
     setBtwHint(false);
+    setGlossPending(false);
     setHistory((frames) => frames.slice(0, -1));
+    if (previous.pending === true) {
+      // The frame was a dictionary partial whose gloss was discarded
+      // when the nested lookup superseded it: re-run instead of
+      // restoring a permanently gloss-less snapshot.
+      setDraft(previous.draft);
+      runLookup(previous.draft);
+      return;
+    }
     setState(previous.state);
     setDraft(previous.draft);
   };
@@ -361,6 +387,15 @@ export function LookupSheet({
             {trail}
           </p>
         ) : null}
+        {speakFailed ? (
+          <p className="mt-1 text-[11px] leading-snug font-bold text-muted-foreground">
+            Máy không phát được âm thanh
+          </p>
+        ) : speakHint !== null ? (
+          <p className="mt-1 text-[11px] leading-snug font-bold text-muted-foreground">
+            {speakHint}
+          </p>
+        ) : null}
 
         <form
           className="mt-3 flex items-center gap-2"
@@ -385,6 +420,24 @@ export function LookupSheet({
             spellCheck={false}
             value={draft}
           />
+          {readyText !== null ? (
+            <Button
+              aria-busy={speakLoading}
+              aria-label={`Nghe phát âm ${readyText}`}
+              className="min-h-11 min-w-11 shrink-0"
+              disabled={speakLoading}
+              onClick={() => speak(readyText)}
+              size="icon"
+              type="button"
+              variant="outline"
+            >
+              {speakLoading ? (
+                <Loader2 aria-hidden="true" className="size-5 animate-spin" />
+              ) : (
+                <Volume2 aria-hidden="true" className="size-5" />
+              )}
+            </Button>
+          ) : null}
           <Button className="min-h-11 shrink-0 px-3 text-sm" type="submit">
             Tra
           </Button>
@@ -433,44 +486,14 @@ export function LookupSheet({
             </div>
           ) : (
             <LookupResultBody
+              glossPending={glossPending}
               onWordTap={openNestedLookup}
               result={state.result}
             />
           )}
         </div>
 
-        {readyText !== null ? (
-          <div className="mt-3 flex items-start gap-2">
-            <Button
-              aria-busy={speakLoading}
-              aria-label={`Nghe phát âm ${readyText}`}
-              className="min-h-11 min-w-11 shrink-0"
-              disabled={speakLoading}
-              onClick={() => speak(readyText)}
-              size="icon"
-              type="button"
-              variant="outline"
-            >
-              {speakLoading ? (
-                <Loader2 aria-hidden="true" className="size-5 animate-spin" />
-              ) : (
-                <Volume2 aria-hidden="true" className="size-5" />
-              )}
-            </Button>
-            <span className="flex min-w-0 flex-col gap-0.5 pt-1">
-              {speakHint !== null ? (
-                <span className="text-[11px] leading-snug font-bold text-muted-foreground">
-                  {speakHint}
-                </span>
-              ) : null}
-              {speakFailed ? (
-                <span className="text-[11px] leading-snug font-bold text-muted-foreground">
-                  Máy không phát được âm thanh
-                </span>
-              ) : null}
-            </span>
-          </div>
-        ) : null}
+
       </div>
     </div>
   );
@@ -516,9 +539,12 @@ function LookupWords({
 }
 
 function LookupResultBody({
+  glossPending = false,
   onWordTap,
   result,
 }: {
+  /** Dictionary partial: no-gloss copy would be a false definitive. */
+  glossPending?: boolean;
   onWordTap: (word: string) => void;
   result: LookupResult;
 }) {
@@ -550,11 +576,11 @@ function LookupResultBody({
               <span className="text-[11px] font-black tracking-[0.1em] text-muted-foreground uppercase">
                 {definition.partOfSpeech}
               </span>
-              <span className="font-bold">
+              <span className="text-base leading-relaxed font-bold">
                 <LookupWords onWordTap={onWordTap} text={definition.definition} />
               </span>
               {definition.example ? (
-                <span className="text-xs text-muted-foreground italic">
+                <span className="text-sm leading-relaxed text-muted-foreground italic">
                   “
                   <LookupWords onWordTap={onWordTap} text={definition.example} />
                   ”
@@ -565,11 +591,11 @@ function LookupResultBody({
         </ul>
       ) : null}
 
-      {!result.translation && result.definitions.length === 0 && single ? (
+      {!result.translation && !glossPending && result.definitions.length === 0 && single ? (
         <p className="text-[11px] leading-snug font-bold text-muted-foreground">
           Không tìm thấy trong từ điển. {lookupGlossHintCopy(result.glossHint)}
         </p>
-      ) : !result.translation ? (
+      ) : !result.translation && !glossPending ? (
         <p className="text-[11px] leading-snug font-bold text-muted-foreground">
           {lookupGlossHintCopy(result.glossHint)}
         </p>
@@ -578,8 +604,10 @@ function LookupResultBody({
       <p className="text-[11px] font-bold text-muted-foreground">
         {single ? 'Tra từ · dictionaryapi.dev' : 'Tra cụm'}
         {' · nghĩa VI: '}
-        {lookupGlossSourceLabel(result.glossSource)} · phát âm theo Cài đặt
-        AI
+        {glossPending
+          ? 'đang tra…'
+          : lookupGlossSourceLabel(result.glossSource)}{' '}
+        · phát âm theo Cài đặt AI
       </p>
     </div>
   );
