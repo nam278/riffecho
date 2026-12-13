@@ -7,9 +7,28 @@ def junitVersion = rootProject.ext.junitVersion
 def androidxJunitVersion = rootProject.ext.androidxJunitVersion
 def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
 
+// Debug builds are signed with a checked-in key so every artifact —
+// CI release APKs and local `assembleDebug` — carries the same
+// certificate. Android only installs an update over the same signer, and
+// the runner-generated debug key changed on every CI run, so each release
+// failed with "App not installed" and forced an uninstall (owner report
+// 2026-12-13, losing the stored journey). Debug only, not a secret: store
+// releases use ticket-3 release signing, never this key.
+def stableDebugKeystore = rootProject.file('riffecho-debug.keystore')
+
 android {
     namespace = "com.riffecho.app"
     compileSdk = rootProject.ext.compileSdkVersion
+    signingConfigs {
+        if (stableDebugKeystore.exists()) {
+            debug {
+                storeFile stableDebugKeystore
+                storePassword 'android'
+                keyAlias 'riffecho-debug'
+                keyPassword 'android'
+            }
+        }
+    }
     defaultConfig {
         applicationId "com.riffecho.app"
         minSdkVersion rootProject.ext.minSdkVersion
