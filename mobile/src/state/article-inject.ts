@@ -33,6 +33,7 @@
  * cosmetic-only stylesheet hiding common ad containers on the
  * publisher page (`display:none` only — no request blocking).
  */
+import { MAX_LOOKUP_LENGTH } from '@riff/lib/lookup';
 import {
   CANCEL_SCROLL_MAX_PX,
   CANCEL_SETTLE_MS,
@@ -206,7 +207,7 @@ ${POST_HELPER}
     return !!(el && el.closest && el.closest('a,button,input,textarea,select,label,[role="button"],audio,video'));
   }
   var SELECTION_SETTLE_MS = 300;
-  var MAX_SELECTION_CHARS = 500;
+  var MAX_SELECTION_CHARS = ${MAX_LOOKUP_LENGTH};
   var selectionTimer = null;
   var lastPostedSelection = '';
   function currentSelection() {
