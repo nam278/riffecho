@@ -71,7 +71,6 @@ export function PanelDialogs({ panel, manualPanel }: PanelDialogsProps) {
         onOpen={lookup.open}
         onRetry={lookup.retry}
         onSubmitQuery={lookup.replaceQuery}
-        onTranslateSentence={lookup.translateSentence}
       />
 
       <DictationGameScriptureDialog

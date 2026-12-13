@@ -94,7 +94,6 @@ export default function App() {
         onOpen={popup.lookup.open}
         onRetry={popup.lookup.retry}
         onSubmitQuery={popup.lookup.replaceQuery}
-        onTranslateSentence={popup.lookup.translateSentence}
       />
 
       <BtwDialog

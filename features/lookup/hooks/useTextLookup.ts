@@ -145,8 +145,6 @@ export function useTextLookup({
   back: () => void;
   close: (id: string) => void;
   closeAll: () => void;
-  /** Example-sentence translation through the same lookup/gloss route. */
-  translateSentence: (text: string) => Promise<LookupResult>;
 } {
   const [cards, dispatch] = useReducer(lookupStackReducer, []);
   const cardsRef = useRef(cards);
@@ -513,11 +511,6 @@ export function useTextLookup({
     closeAll();
   }, [closeAll, videoId]);
 
-  const translateSentence = useCallback(
-    (text: string) => lookupRef.current(text),
-    [],
-  );
-
   return {
     cards,
     activeCard: activeLookupCard(cards),
@@ -529,6 +522,5 @@ export function useTextLookup({
     back,
     close,
     closeAll,
-    translateSentence,
   };
 }
