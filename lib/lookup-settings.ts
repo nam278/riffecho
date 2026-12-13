@@ -16,6 +16,7 @@ export type PageLookupSettings = Pick<
   | 'lookupDoubleClick'
   | 'lookupAutoOpen'
   | 'lookupPage'
+  | 'pauseVideoOnLookup'
   | 'theme'
   | 'themeStyle'
   | 'translationEnabled'
@@ -50,6 +51,7 @@ const PAGE_LOOKUP_FIELDS = [
   'lookupDoubleClick',
   'lookupAutoOpen',
   'lookupPage',
+  'pauseVideoOnLookup',
   'theme',
   'themeStyle',
   'translationEnabled',
@@ -68,6 +70,7 @@ export function pickPageLookupSettings(
     lookupDoubleClick: settings.lookupDoubleClick,
     lookupAutoOpen: settings.lookupAutoOpen,
     lookupPage: settings.lookupPage,
+    pauseVideoOnLookup: settings.pauseVideoOnLookup,
     theme: settings.theme,
     themeStyle: settings.themeStyle,
     translationEnabled: settings.translationEnabled,
@@ -143,6 +146,7 @@ export function isPageLookupSettings(
     typeof value.lookupDoubleClick === 'boolean' &&
     typeof value.lookupAutoOpen === 'boolean' &&
     typeof value.lookupPage === 'boolean' &&
+    typeof value.pauseVideoOnLookup === 'boolean' &&
     (value.theme === 'light' ||
       value.theme === 'dark' ||
       value.theme === 'system') &&

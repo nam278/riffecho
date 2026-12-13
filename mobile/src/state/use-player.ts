@@ -5,12 +5,7 @@
  */
 import { useEffect, useRef, useState, type RefObject } from 'react';
 
-import type {
-  RiffStorage,
-  Settings,
-  TranscriptClickAction,
-  VideoRecord,
-} from '@riff/lib/storage';
+import type { RiffStorage, Settings, VideoRecord } from '@riff/lib/storage';
 
 import type { PlayerAdapter } from '@/platform/player';
 import { mountYouTubePlayer, YouTubeMountError } from '@/platform/youtube-player';
@@ -35,8 +30,8 @@ export type PlayerState =
       aiManualBaseUrl: string;
       /** Lookup + TTS settings snapshot (#183). */
       lookupEnabled: boolean;
-      /** #210 tap/click action on transcript text (mobile-only UI). */
-      transcriptClickAction: TranscriptClickAction;
+      /** #210 pause-on-lookup toggle (mobile-only UI). */
+      pauseVideoOnLookup: boolean;
       aiTtsEnabled: boolean;
       aiTtsVoice: string;
       aiTtsModel: string;
@@ -106,7 +101,7 @@ export function usePlayerMount(
           aiEffort: opened.aiEffort,
           aiManualBaseUrl: opened.aiManualBaseUrl,
           lookupEnabled: opened.lookupEnabled,
-          transcriptClickAction: opened.transcriptClickAction,
+          pauseVideoOnLookup: opened.pauseVideoOnLookup,
           aiTtsEnabled: opened.aiTtsEnabled,
           aiTtsVoice: opened.aiTtsVoice,
           aiTtsModel: opened.aiTtsModel,

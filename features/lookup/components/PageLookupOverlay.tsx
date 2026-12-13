@@ -71,6 +71,8 @@ export function PageLookupOverlay({
   enabled,
   ignoreSelector,
   topLayer = false,
+  onVideoPauseForLookup,
+  onVideoResumeAfterLookup,
 }: {
   settings: PageLookupSettings;
   shadowRoot?: ShadowRoot | null;
@@ -80,6 +82,15 @@ export function PageLookupOverlay({
   enabled?: boolean;
   /** Ignore gestures from another Riff surface (page-wide overlay only). */
   ignoreSelector?: string;
+  /**
+   * #210: pause the host page's video when a card actually opens
+   * (page subtitle strip only). Return true only when it paused a
+   * playing video; closing every card (or unmounting) then resumes it.
+   * The page-wide overlay passes neither callback and never drives the
+   * page's player.
+   */
+  onVideoPauseForLookup?: () => boolean;
+  onVideoResumeAfterLookup?: () => void;
   /**
    * Raise the card stack into the top layer while cards exist. The page
    * subtitle uses this so no player/page stacking context can cover it; the
@@ -118,6 +129,46 @@ export function PageLookupOverlay({
     ignoreSelector,
     lookup: lookupText,
   });
+
+  // #210 pause/resume for the subtitle strip: pause when a card enters
+  // `loading` (preview chips do not count), resume when the last card
+  // closes — only if the pause callback actually paused a playing video.
+  const pauseVideoRef = useRef(onVideoPauseForLookup);
+  pauseVideoRef.current = onVideoPauseForLookup;
+  const resumeVideoRef = useRef(onVideoResumeAfterLookup);
+  resumeVideoRef.current = onVideoResumeAfterLookup;
+  const lookupPauseSeenRef = useRef<Set<string>>(new Set());
+  const pausedByLookupRef = useRef(false);
+  const lookupCards = lookup.cards;
+  useEffect(() => {
+    if (lookupCards.length === 0) {
+      lookupPauseSeenRef.current.clear();
+      if (pausedByLookupRef.current) {
+        pausedByLookupRef.current = false;
+        resumeVideoRef.current?.();
+      }
+      return;
+    }
+    const seen = lookupPauseSeenRef.current;
+    for (const card of lookupCards) {
+      if (card.status !== 'loading') continue;
+      const key = `${card.id}:${card.generation}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      if (pauseVideoRef.current?.() === true) {
+        pausedByLookupRef.current = true;
+      }
+    }
+  }, [lookupCards]);
+  useEffect(
+    () => () => {
+      if (pausedByLookupRef.current) {
+        pausedByLookupRef.current = false;
+        resumeVideoRef.current?.();
+      }
+    },
+    [],
+  );
 
   const { closeAll } = lookup;
   useEffect(() => {

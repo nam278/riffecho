@@ -205,22 +205,25 @@ export const SegmentList = memo(function SegmentList({
             concealed && (revealedIds?.has(segment.id) ?? false);
 
           return (
-            <li data-segment-id={segment.id} key={segment.id}>
+            <li
+              aria-current={active ? 'true' : undefined}
+              aria-label={
+                concealed
+                  ? dictationRowLabel(
+                      index,
+                      segment,
+                      skipped,
+                      checked,
+                      revealed,
+                    )
+                  : `Câu ${index + 1}, ${formatTime(segment.startMs / 1000)} đến ${formatTime(
+                      segment.endMs / 1000,
+                    )}: ${segment.text}${translation ? ` — ${translation}` : ''}`
+              }
+              data-segment-id={segment.id}
+              key={segment.id}
+            >
               <div
-                aria-current={active ? 'true' : undefined}
-                aria-label={
-                  concealed
-                    ? dictationRowLabel(
-                        index,
-                        segment,
-                        skipped,
-                        checked,
-                        revealed,
-                      )
-                    : `Câu ${index + 1}, ${formatTime(segment.startMs / 1000)} đến ${formatTime(
-                        segment.endMs / 1000,
-                      )}: ${segment.text}${translation ? ` — ${translation}` : ''}`
-                }
                 className={cn(
                   'group flex w-full items-start gap-2.5 rounded-lg border-2 px-2.5 py-2 text-left transition-all select-text',
                   active

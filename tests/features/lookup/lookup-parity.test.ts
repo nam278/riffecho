@@ -31,6 +31,7 @@ const SETTINGS: PageLookupSettings = {
   lookupDoubleClick: true,
   lookupAutoOpen: false,
   lookupPage: true,
+  pauseVideoOnLookup: true,
   theme: 'system',
   themeStyle: 'studio',
   translationEnabled: true,

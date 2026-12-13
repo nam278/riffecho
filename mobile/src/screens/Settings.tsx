@@ -335,24 +335,16 @@ export function SettingsScreen({
                 />
               </div>
 
-              <Field label="Bấm vào phụ đề/transcript">
-                <Segmented
-                  ariaLabel="Kiểu bấm vào phụ đề/transcript"
-                  onChange={(value) =>
-                    patchSettings({ transcriptClickAction: value })
+              <div className="[&_[data-slot='toggle']]:min-h-11 [&_[data-slot='toggle']]:min-w-11">
+                <PreferenceToggle
+                  checked={settings.pauseVideoOnLookup}
+                  hint="Bấm một từ trong phụ đề/transcript để tra từ. Bật: video tự dừng khi kết quả mở, phát lại khi đóng. Tắt: không đụng trạng thái phát. Tua/Phát từng câu dùng nút Phát ở mỗi dòng."
+                  label="Dừng video khi tra từ"
+                  onChange={(checked) =>
+                    patchSettings({ pauseVideoOnLookup: checked })
                   }
-                  options={[
-                    { value: 'lookup', label: 'Tra từ' },
-                    { value: 'pause', label: 'Dừng video' },
-                  ]}
-                  value={settings.transcriptClickAction}
                 />
-                <span className="text-xs leading-snug text-muted-foreground">
-                  Bấm một từ để tra từ và dừng video, hoặc chỉ tạm
-                  dừng/phát video. Tua/Phát từng câu dùng nút Phát ở đầu
-                  mỗi dòng.
-                </span>
-              </Field>
+              </div>
 
               <Separator />
 

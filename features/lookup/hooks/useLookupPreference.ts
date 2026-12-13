@@ -12,7 +12,12 @@ import { DEFAULT_SETTINGS, getRiffStorage } from '@/lib/storage';
 
 type LookupValues = Omit<
   LookupPreference,
-  'setEnabled' | 'setSelection' | 'setDoubleClick' | 'setAutoOpen' | 'setPage'
+  | 'setEnabled'
+  | 'setSelection'
+  | 'setDoubleClick'
+  | 'setAutoOpen'
+  | 'setPage'
+  | 'setPauseVideoOnLookup'
 >;
 
 function fromSettings(
@@ -23,6 +28,7 @@ function fromSettings(
     | 'lookupDoubleClick'
     | 'lookupAutoOpen'
     | 'lookupPage'
+    | 'pauseVideoOnLookup'
   >,
 ): LookupValues {
   return {
@@ -31,6 +37,7 @@ function fromSettings(
     doubleClick: settings.lookupDoubleClick,
     autoOpen: settings.lookupAutoOpen,
     page: settings.lookupPage,
+    pauseVideoOnLookup: settings.pauseVideoOnLookup ?? true,
   };
 }
 
@@ -69,6 +76,8 @@ export function useLookupPreference(): LookupPreference {
       doubleClick: partial.lookupDoubleClick ?? previous.doubleClick,
       autoOpen: partial.lookupAutoOpen ?? previous.autoOpen,
       page: partial.lookupPage ?? previous.page,
+      pauseVideoOnLookup:
+        partial.pauseVideoOnLookup ?? previous.pauseVideoOnLookup,
     }));
 
     void (async () => {
@@ -100,6 +109,10 @@ export function useLookupPreference(): LookupPreference {
     (enabled: boolean) => persist({ lookupPage: enabled }),
     [persist],
   );
+  const setPauseVideoOnLookup = useCallback(
+    (enabled: boolean) => persist({ pauseVideoOnLookup: enabled }),
+    [persist],
+  );
 
   return {
     ...preference,
@@ -108,5 +121,6 @@ export function useLookupPreference(): LookupPreference {
     setDoubleClick,
     setAutoOpen,
     setPage,
+    setPauseVideoOnLookup,
   };
 }

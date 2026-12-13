@@ -37,9 +37,11 @@ function lineVariables(
 }
 
 /**
- * Read-only caption strip under the player. The strip follows YouTube's
- * light/dark theme; lookup cards keep the extension theme/skin and reuse the
- * same card/stack as the page-wide overlay for selections inside the strip.
+ * Read-only caption strip under the player (one owner exception: a strip
+ * lookup pauses/resumes the video per `pauseVideoOnLookup`, #210). The
+ * strip follows YouTube's light/dark theme; lookup cards keep the
+ * extension theme/skin and reuse the same card/stack as the page-wide
+ * overlay for selections inside the strip.
  */
 export function PageSubtitleBar({
   settings,
@@ -138,6 +140,25 @@ export function PageSubtitleBar({
           (settings.lookup.lookupSelection ||
             settings.lookup.lookupDoubleClick)
         }
+        onVideoPauseForLookup={() => {
+          // #210 owner exception to the read-only strip: with
+          // pauseVideoOnLookup on, an opening lookup pauses the player
+          // video (and the overlay resumes it on close). Off (or an
+          // already-paused video) leaves playback untouched.
+          if (!settings.lookup.pauseVideoOnLookup) return false;
+          const video = document.querySelector('#movie_player video');
+          if (!(video instanceof HTMLVideoElement) || video.paused) {
+            return false;
+          }
+          video.pause();
+          return true;
+        }}
+        onVideoResumeAfterLookup={() => {
+          const video = document.querySelector('#movie_player video');
+          if (video instanceof HTMLVideoElement) {
+            void video.play().catch(() => undefined);
+          }
+        }}
         selectionRoot={shadowRoot}
         settings={settings.lookup}
         shadowRoot={shadowRoot}

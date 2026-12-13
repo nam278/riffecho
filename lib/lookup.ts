@@ -64,11 +64,14 @@ export type LookupPreference = {
   doubleClick: boolean;
   autoOpen: boolean;
   page: boolean;
+  /** #210: pause the video while a lookup result is open (panel/mobile). */
+  pauseVideoOnLookup: boolean;
   setEnabled: (enabled: boolean) => void;
   setSelection: (enabled: boolean) => void;
   setDoubleClick: (enabled: boolean) => void;
   setAutoOpen: (enabled: boolean) => void;
   setPage: (enabled: boolean) => void;
+  setPauseVideoOnLookup: (enabled: boolean) => void;
 };
 
 export type LookupResult = {

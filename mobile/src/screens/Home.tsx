@@ -217,21 +217,25 @@ export function HomeScreen({ storage, onOpenPlayer }: HomeProps) {
   };
 
   const openSearchResult = async (item: YoutubeSearchItem) => {
+    if (openingVideoId !== null) return;
     setOpeningVideoId(item.videoId);
     setSearchError(null);
-    const result = await prepareUrlOpen(
-      storage,
-      `https://www.youtube.com/watch?v=${item.videoId}`,
-    );
-    setOpeningVideoId(null);
-    if (!result.ok) {
-      setSearchError(
-        FAILURE_COPY[result.reason] ??
-          'Không tải được phụ đề. Kiểm tra mạng rồi thử lại.',
+    try {
+      const result = await prepareUrlOpen(
+        storage,
+        `https://www.youtube.com/watch?v=${item.videoId}`,
       );
-      return;
+      if (!result.ok) {
+        setSearchError(
+          FAILURE_COPY[result.reason] ??
+            'Không tải được phụ đề. Kiểm tra mạng rồi thử lại.',
+        );
+        return;
+      }
+      onOpenPlayer(result.videoId, result.mode);
+    } finally {
+      setOpeningVideoId(null);
     }
-    onOpenPlayer(result.videoId, result.mode);
   };
 
   const openRecent = async (item: RecentItem) => {
@@ -364,7 +368,7 @@ export function HomeScreen({ storage, onOpenPlayer }: HomeProps) {
             {searchItems.map((item) => (
               <li key={item.videoId}>
                 <SearchResultCard
-                  disabled={openingVideoId !== null && openingVideoId !== item.videoId}
+                  disabled={openingVideoId !== null}
                   item={item}
                   onOpen={() => void openSearchResult(item)}
                 />
@@ -584,7 +588,7 @@ function SearchResultCard({
     >
       <button
         aria-label={`Mở ${item.title}`}
-        className="flex min-h-11 min-w-0 items-center gap-3 text-left disabled:opacity-60"
+        className="btn-press flex min-h-11 min-w-0 items-center gap-3 text-left disabled:opacity-60"
         disabled={disabled}
         onClick={onOpen}
         type="button"
@@ -636,7 +640,7 @@ function RecentCard({
       <div className="flex items-center gap-3">
         <button
           aria-label={`Mở ${item.title}`}
-          className="flex min-w-0 flex-1 items-center gap-3 text-left"
+          className="btn-press flex min-w-0 flex-1 items-center gap-3 text-left"
           onClick={onOpen}
           type="button"
         >

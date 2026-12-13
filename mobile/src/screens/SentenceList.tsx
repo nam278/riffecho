@@ -32,6 +32,34 @@ const STATUS_CLASS = {
   good: 'border-foreground bg-accent text-accent-foreground',
 } as const;
 
+/**
+ * Per-row Phát button (#210): 44pt touch target with a smaller visual
+ * circle (owner 2026-12-13, under the row timestamp for a tidier row).
+ * Shared by the Luyện/Nghe chép list and the Xem transcript rows so the
+ * one seek/play activator cannot drift between surfaces.
+ */
+export function RowPlayButton({
+  index,
+  onPlay,
+}: {
+  index: number;
+  onPlay: () => void;
+}) {
+  return (
+    <button
+      aria-label={`Phát câu ${index + 1}`}
+      className="btn-press grid size-11 shrink-0 place-items-center text-foreground"
+      onClick={onPlay}
+      title="Phát câu này"
+      type="button"
+    >
+      <span className="grid size-8 place-items-center rounded-full border-2 border-foreground bg-card">
+        <Play aria-hidden="true" className="size-3.5 fill-current" />
+      </span>
+    </button>
+  );
+}
+
 type SentenceListProps = {
   segments: readonly Segment[];
   currentIndex: number;
@@ -101,14 +129,16 @@ export function SentenceList({
                 : 'bg-card';
 
           return (
-            <li key={segment.id}>
+            <li
+              aria-current={active ? 'true' : undefined}
+              aria-label={
+                concealed
+                  ? dictationRowLabel(index, segment, skipped, checked, revealed)
+                  : `Câu ${index + 1}, ${formatTime(segment.startMs / 1000)} đến ${formatTime(segment.endMs / 1000)}: ${segment.text}`
+              }
+              key={segment.id}
+            >
               <div
-                aria-current={active ? 'true' : undefined}
-                aria-label={
-                  concealed
-                    ? dictationRowLabel(index, segment, skipped, checked, revealed)
-                    : `Câu ${index + 1}, ${formatTime(segment.startMs / 1000)} đến ${formatTime(segment.endMs / 1000)}: ${segment.text}`
-                }
                 className={`flex min-h-11 w-full items-start gap-2.5 rounded-lg border-2 px-2.5 py-2 text-left ${
                   active
                     ? 'comic-shadow-sm border-foreground bg-secondary/70'
@@ -168,22 +198,18 @@ export function SentenceList({
                     ) : null}
                   </span>
 
-                  {concealed ? null : (
-                    <span className="mt-1 block text-sm leading-snug font-bold">
-                      {segment.text}
-                    </span>
-                  )}
+                  <span className="mt-1 flex items-start gap-2">
+                    <RowPlayButton index={index} onPlay={() => onPlay(index)} />
+                    {concealed ? null : (
+                      <span
+                        className="min-w-0 flex-1 pt-2.5 text-sm leading-snug font-bold"
+                        data-lookup-text=""
+                      >
+                        {segment.text}
+                      </span>
+                    )}
+                  </span>
                 </span>
-
-                <button
-                  aria-label={`Phát câu ${index + 1}`}
-                  className="btn-press mt-0.5 grid size-11 shrink-0 place-items-center rounded-full border-2 border-foreground bg-card text-foreground"
-                  onClick={() => onPlay(index)}
-                  title="Phát câu này"
-                  type="button"
-                >
-                  <Play aria-hidden="true" className="size-4 fill-current" />
-                </button>
               </div>
             </li>
           );

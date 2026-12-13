@@ -236,9 +236,8 @@ export function SettingsContent({
                 </div>
               </div>
               <p className="text-[11px] leading-snug font-bold text-muted-foreground">
-                Click thường vẫn phát/chọn câu. Bật click đúp sẽ làm click
-                chọn câu trễ khoảng 200ms để không phát câu trước khi card
-                mở.
+                Click thường vào chữ không phát câu nữa — chỉ nút Phát ở
+                mỗi dòng mới phát/chọn câu (#210).
               </p>
               <PreferenceToggle
                 checked={lookup.page}
@@ -251,6 +250,12 @@ export function SettingsContent({
                 hint="Tắt để hiện nút “Tra” nhỏ cạnh vùng chọn thay vì mở card ngay."
                 label="Tự mở kết quả"
                 onChange={lookup.setAutoOpen}
+              />
+              <PreferenceToggle
+                checked={lookup.pauseVideoOnLookup}
+                hint="Bật: video tự dừng khi kết quả tra mở trong panel và phát lại khi đóng hết card. Tắt: không đụng trạng thái phát."
+                label="Dừng video khi tra từ"
+                onChange={lookup.setPauseVideoOnLookup}
               />
               <p className="rounded-md border-2 border-foreground/30 bg-muted/60 px-2 py-1.5 text-[10px] leading-snug font-bold text-muted-foreground">
                 Tra từ gửi chữ đã chọn tới dictionaryapi.dev. Nghĩa tiếng Việt
