@@ -148,12 +148,16 @@ export function PlayerScreen({
   const luyenMode = mode === 'practice';
   const segmentPlayer = useDictationPlayer(adapter, dictationMode || luyenMode);
 
-  // VI translation (#181): Xem only — the hook stays inert in the
+  // VI translation (#181/#182): Xem only — the hook stays inert in the
   // practice modes, so no VI text can leak a dictation answer. The
   // settings snapshot comes with the mounted player record.
+  const activeWatchSegment =
+    watching && activeIndex >= 0 ? (segments[activeIndex] ?? null) : null;
   const vi = useViTranslation({
+    storage,
     videoId,
     enSegments: segments,
+    activeSegmentId: activeWatchSegment?.id ?? null,
     enabled: watching,
     settings:
       player.status === 'ready'
@@ -162,12 +166,20 @@ export function PlayerScreen({
             translationSource: player.translationSource,
             preferVietnameseCaptions: player.preferVietnameseCaptions,
             preferAiOverOnDevice: player.preferAiOverOnDevice,
+            aiProvider: player.aiProvider,
+            aiModel: player.aiModel,
+            aiEffort: player.aiEffort,
+            aiManualBaseUrl: player.aiManualBaseUrl,
           }
         : {
             translationEnabled: false,
             translationSource: 'auto',
             preferVietnameseCaptions: true,
             preferAiOverOnDevice: false,
+            aiProvider: 'gemini',
+            aiModel: '',
+            aiEffort: '',
+            aiManualBaseUrl: '',
           },
   });
   const [translationSheetOpen, setTranslationSheetOpen] = useState(false);
@@ -175,16 +187,17 @@ export function PlayerScreen({
   useEffect(() => {
     if (!watching) setTranslationSheetOpen(false);
   }, [watching]);
-  const activeWatchSegment =
-    watching && activeIndex >= 0 ? (segments[activeIndex] ?? null) : null;
   const activeViText =
     activeWatchSegment !== null
       ? (vi.bySegmentId.get(activeWatchSegment.id) ?? null)
       : null;
   const translationCopy = viStatusCopy({
     phase: vi.phase,
+    source: vi.source,
     translated: vi.translated,
     failureReason: vi.failureReason,
+    aiFailureKind: vi.aiFailureKind,
+    providerLabel: vi.providerLabel,
     cueMissing:
       vi.phase === 'ready' &&
       activeWatchSegment !== null &&
@@ -950,7 +963,10 @@ export function PlayerScreen({
 
       {translationSheetOpen && watching ? (
         <TranslationSheet
-          canClearCache={vi.phase === 'ready' || vi.phase === 'error'}
+          canClearCache={
+            (vi.phase === 'ready' || vi.phase === 'error') &&
+            vi.source !== 'ai'
+          }
           copy={translationCopy}
           enText={activeWatchSegment?.text ?? null}
           onClearVideoCache={vi.clearVideoCache}

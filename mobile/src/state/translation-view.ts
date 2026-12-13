@@ -1,10 +1,10 @@
 /**
  * Pure mobile translation view-model (mobile spec §6.7 mục 2, §8.6): the
- * effective EN–VI route while AI is not wired yet (#181), the source
- * options (no `on-device` on mobile), and the status copy shared by the
- * Xem translation bar and the Dịch sheet. Copy comes from `@riff/lib`
- * where the extension already owns it; mobile-only strings live here.
- * No React, no storage — unit-tested directly.
+ * effective EN–VI route, the source options (no `on-device` on mobile),
+ * and the status copy shared by the Xem translation bar and the Dịch
+ * sheet. YouTube/AI copy comes from the shared extension strings
+ * (`youtubeTranslationHint`, `aiTranslationFailureCopy`); mobile-only
+ * strings live here. No React, no storage — unit-tested directly.
  */
 import {
   translationSourceLabel,
@@ -13,7 +13,10 @@ import {
   type TranslationSource,
   type YouTubeTranslationFailure,
 } from '@riff/lib/translation';
+import type { AiFailureKind } from '@riff/lib/ai';
 import type { Settings } from '@riff/lib/storage';
+
+import { aiAutoFallbackHint, aiTranslationFailureCopy } from '@/state/ai-translation';
 
 export type MobileTranslationSettings = Pick<
   Settings,
@@ -24,12 +27,13 @@ export type MobileTranslationSettings = Pick<
 >;
 
 /**
- * Where a translation request goes in this phase. `ai-unavailable` is the
- * #181 interim for an explicit AI source: the sheet/settings say so
- * plainly and nothing falls back to YouTube silently. #182 replaces it
- * with the real AI branch.
+ * Where a translation request goes (§8.6): `auto-ai` is `auto` with
+ * Ưu tiên AI on AND a configured AI provider — native VI first, then
+ * AI, then YouTube `tlang=vi` with a disclosed fallback hint. Without
+ * a configured provider (or with Ưu tiên AI off) `auto` is YouTube
+ * only and never calls AI.
  */
-export type MobileTranslationRoute = 'off' | 'youtube' | 'ai-unavailable';
+export type MobileTranslationRoute = 'off' | 'youtube' | 'ai' | 'auto-ai';
 
 export type MobileTranslationResolution = {
   route: MobileTranslationRoute;
@@ -41,6 +45,7 @@ export type MobileTranslationResolution = {
 
 export function resolveMobileTranslation(
   settings: MobileTranslationSettings,
+  aiConfigured: boolean,
 ): MobileTranslationResolution {
   const legacyOnDevice = settings.translationSource === 'on-device';
   const effectiveSource: MobileTranslationResolution['effectiveSource'] =
@@ -52,11 +57,18 @@ export function resolveMobileTranslation(
   if (!settings.translationEnabled) {
     return { route: 'off', effectiveSource, legacyOnDevice };
   }
-  return {
-    route: effectiveSource === 'ai' ? 'ai-unavailable' : 'youtube',
-    effectiveSource,
-    legacyOnDevice,
-  };
+  if (effectiveSource === 'ai') {
+    return { route: 'ai', effectiveSource, legacyOnDevice };
+  }
+  if (effectiveSource === 'auto') {
+    return {
+      route:
+        settings.preferAiOverOnDevice && aiConfigured ? 'auto-ai' : 'youtube',
+      effectiveSource,
+      legacyOnDevice,
+    };
+  }
+  return { route: 'youtube', effectiveSource, legacyOnDevice };
 }
 
 /** Settings source picker options (§6.7 mục 2): never `on-device`. */
@@ -73,19 +85,16 @@ export const TRANSLATION_SOURCE_OPTIONS_MOBILE: ReadonlyArray<{
 /* ------------------------------------------------------------------ */
 
 export const MOBILE_TRANSLATION_ENABLED_HINT =
-  'Bản dịch lấy từ phụ đề YouTube của video — không gửi câu đang học đi nơi khác. Dịch AI sẽ có ở giai đoạn tiếp theo.';
+  'YouTube không gửi text ra ngoài. Nguồn AI gửi câu đang chọn, câu trước đó làm ngữ cảnh và tối đa 3 câu kế tiếp tới nhà cung cấp AI đã chọn. Tự động chỉ gửi text tới AI khi bật Ưu tiên AI trong Tự động.';
 
 export const MOBILE_TRANSLATION_LEGACY_ON_DEVICE_HINT =
   'Nguồn “On-device” không hỗ trợ trên mobile — đang dùng Tự động.';
-
-export const MOBILE_TRANSLATION_AI_UNAVAILABLE_HINT =
-  'Dịch AI chưa sẵn sàng trên mobile ở giai đoạn này. Chọn YouTube hoặc Tự động trong Cài đặt → Dịch để xem bản dịch.';
 
 export const MOBILE_TRANSLATION_PREFER_VI_HINT =
   'Nếu video có track phụ đề tiếng Việt, dùng track đó trước; không có hoặc tải lỗi mới chuyển bước tiếp theo. Với Tự động, đây là bước đầu tiên trước AI.';
 
 export const MOBILE_TRANSLATION_PREFER_AI_HINT =
-  'Thứ tự khi bật: phụ đề VI có sẵn → AI → YouTube tự dịch. Dịch AI sẽ nối ở giai đoạn tiếp theo; hiện tại bước AI được bỏ qua và không có gì được gửi tới AI.';
+  'Thứ tự khi bật: phụ đề VI có sẵn → AI → YouTube tự dịch. AI chỉ chạy khi đã cấu hình trong tab AI và có thể tốn token; lỗi AI sẽ fallback kèm hint, không fallback âm thầm.';
 
 export const MOBILE_TRANSLATION_YOUTUBE_READY_HINT =
   'Sẵn sàng — không cần API key, lấy từ phụ đề của video.';
@@ -97,7 +106,10 @@ export const MOBILE_TRANSLATION_SETTINGS_CLEARED_LINE =
 /* Bar/sheet status copy                                               */
 /* ------------------------------------------------------------------ */
 
-export type ViPhase = 'off' | 'loading' | 'ready' | 'error' | 'ai-unavailable';
+export type ViPhase = 'off' | 'loading' | 'ready' | 'error';
+
+/** Which engine produced the rows currently shown. */
+export type ViRowSource = 'youtube' | 'ai' | 'youtube-fallback';
 
 export type ViStatusCopy = {
   label: string;
@@ -106,34 +118,52 @@ export type ViStatusCopy = {
 };
 
 /**
- * One copy builder for the Xem bar and the Dịch sheet. YouTube copy is
- * the extension's (`translationStatusCopy`/`youtubeTranslationHint`);
- * only the provenance line on `ready` is added here because mobile
- * shows it inline instead of in the panel card.
+ * One copy builder for the Xem bar and the Dịch sheet. AI copy is the
+ * extension's (`aiTranslationFailureCopy`, the auto-fallback line);
+ * YouTube copy likewise. `source: null` means the AI configuration
+ * probe has not settled yet, so no engine is claimed.
  */
 export function viStatusCopy(input: {
   phase: ViPhase;
+  source: ViRowSource | null;
   translated: boolean | null;
   failureReason?: YouTubeTranslationFailure | null;
-  /** Ready track, but the current sentence has no matching VI cue. */
+  aiFailureKind?: AiFailureKind | null;
+  providerLabel?: string;
+  /** Ready rows, but the current sentence has no VI text. */
   cueMissing?: boolean;
 }): ViStatusCopy {
+  const label = input.providerLabel ?? 'AI';
   switch (input.phase) {
     case 'off':
       return { label: '', hint: null, canRetry: false };
     case 'loading':
+      if (input.source === 'ai') {
+        return {
+          label: 'AI',
+          hint: `Đang dịch bằng ${label}…`,
+          canRetry: false,
+        };
+      }
+      if (input.source === null) {
+        return { label: '', hint: 'Đang kiểm tra nguồn dịch…', canRetry: false };
+      }
       return {
         label: 'YouTube',
         hint: 'Đang lấy bản dịch từ YouTube…',
         canRetry: false,
       };
-    case 'ai-unavailable':
-      return {
-        label: 'AI',
-        hint: MOBILE_TRANSLATION_AI_UNAVAILABLE_HINT,
-        canRetry: false,
-      };
     case 'error':
+      if (input.source === 'ai') {
+        return {
+          label: 'Lỗi dịch',
+          hint: aiTranslationFailureCopy(
+            input.aiFailureKind ?? 'failed',
+            label,
+          ),
+          canRetry: true,
+        };
+      }
       return {
         label: 'Lỗi dịch',
         hint: youtubeTranslationHint(input.failureReason ?? 'fetch-failed'),
@@ -144,6 +174,16 @@ export function viStatusCopy(input: {
         return {
           label: 'Chưa khớp',
           hint: youtubeTranslationHint('missing'),
+          canRetry: false,
+        };
+      }
+      if (input.source === 'ai') {
+        return { label: 'AI', hint: null, canRetry: false };
+      }
+      if (input.source === 'youtube-fallback') {
+        return {
+          label: 'YouTube',
+          hint: aiAutoFallbackHint(input.aiFailureKind ?? 'failed', label),
           canRetry: false,
         };
       }

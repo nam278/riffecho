@@ -23,11 +23,15 @@ export type PlayerState =
       resumeIndex: number;
       autoScroll: boolean;
       dictationIgnoreEdgeExtras: boolean;
-      /** Translation settings snapshot for Xem VI (#181). */
+      /** Translation settings snapshot for Xem VI (#181/#182). */
       translationEnabled: boolean;
       translationSource: Settings['translationSource'];
       preferVietnameseCaptions: boolean;
       preferAiOverOnDevice: boolean;
+      aiProvider: string;
+      aiModel: string;
+      aiEffort: string;
+      aiManualBaseUrl: string;
       adapter: PlayerAdapter;
     }
   | { status: 'not-found' }
@@ -86,6 +90,10 @@ export function usePlayerMount(
           translationSource: opened.translationSource,
           preferVietnameseCaptions: opened.preferVietnameseCaptions,
           preferAiOverOnDevice: opened.preferAiOverOnDevice,
+          aiProvider: opened.aiProvider,
+          aiModel: opened.aiModel,
+          aiEffort: opened.aiEffort,
+          aiManualBaseUrl: opened.aiManualBaseUrl,
           adapter,
         });
       } catch (err) {

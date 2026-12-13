@@ -73,7 +73,7 @@ export function geminiKeyStatusView(configured: boolean | null): {
       }
     : {
         label: 'Chưa có key',
-        hint: 'Chưa có key Google Gemini; thêm key bên dưới để bật Ưu tiên AI.',
+        hint: 'Chưa có key Google Gemini; thêm key ở tab AI để bật Ưu tiên AI.',
       };
 }
 

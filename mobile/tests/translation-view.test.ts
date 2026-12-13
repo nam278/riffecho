@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  MOBILE_TRANSLATION_AI_UNAVAILABLE_HINT,
   MOBILE_TRANSLATION_LEGACY_ON_DEVICE_HINT,
   resolveMobileTranslation,
   TRANSLATION_SOURCE_OPTIONS_MOBILE,
@@ -18,58 +17,56 @@ const base = {
 describe('resolveMobileTranslation', () => {
   it('is off when translation is disabled, whatever the source', () => {
     expect(
-      resolveMobileTranslation({ ...base, translationEnabled: false }),
+      resolveMobileTranslation({ ...base, translationEnabled: false }, true),
     ).toEqual({ route: 'off', effectiveSource: 'auto', legacyOnDevice: false });
     expect(
-      resolveMobileTranslation({
-        ...base,
-        translationEnabled: false,
-        translationSource: 'youtube',
-      }).route,
+      resolveMobileTranslation(
+        { ...base, translationEnabled: false, translationSource: 'youtube' },
+        true,
+      ).route,
     ).toBe('off');
   });
 
-  it('auto goes to YouTube in this phase, with or without Ưu tiên AI', () => {
-    expect(resolveMobileTranslation(base).route).toBe('youtube');
+  it('auto without Ưu tiên AI is YouTube even when AI is configured', () => {
+    expect(resolveMobileTranslation(base, true).route).toBe('youtube');
+    expect(resolveMobileTranslation(base, false).route).toBe('youtube');
+  });
+
+  it('auto + Ưu tiên AI is auto-ai only when AI is configured', () => {
+    const preferAi = { ...base, preferAiOverOnDevice: true };
+    expect(resolveMobileTranslation(preferAi, true).route).toBe('auto-ai');
+    expect(resolveMobileTranslation(preferAi, false).route).toBe('youtube');
+  });
+
+  it('explicit youtube stays YouTube; explicit ai is the ai route', () => {
     expect(
-      resolveMobileTranslation({ ...base, preferAiOverOnDevice: true }).route,
-    ).toBe('youtube');
-  });
-
-  it('explicit youtube goes to YouTube', () => {
-    const resolved = resolveMobileTranslation({
-      ...base,
-      translationSource: 'youtube',
-    });
-    expect(resolved).toEqual({
-      route: 'youtube',
-      effectiveSource: 'youtube',
-      legacyOnDevice: false,
-    });
-  });
-
-  it('explicit ai reports ai-unavailable (no silent fallback, #182 wires AI)', () => {
-    const resolved = resolveMobileTranslation({
-      ...base,
-      translationSource: 'ai',
-    });
-    expect(resolved).toEqual({
-      route: 'ai-unavailable',
-      effectiveSource: 'ai',
-      legacyOnDevice: false,
-    });
+      resolveMobileTranslation({ ...base, translationSource: 'youtube' }, true),
+    ).toEqual({ route: 'youtube', effectiveSource: 'youtube', legacyOnDevice: false });
+    expect(
+      resolveMobileTranslation({ ...base, translationSource: 'ai' }, true),
+    ).toEqual({ route: 'ai', effectiveSource: 'ai', legacyOnDevice: false });
+    expect(
+      resolveMobileTranslation({ ...base, translationSource: 'ai' }, false).route,
+    ).toBe('ai');
   });
 
   it('legacy on-device resolves like auto and is flagged for the hint', () => {
-    const resolved = resolveMobileTranslation({
-      ...base,
-      translationSource: 'on-device',
-    });
+    const resolved = resolveMobileTranslation(
+      { ...base, translationSource: 'on-device' },
+      true,
+    );
     expect(resolved).toEqual({
       route: 'youtube',
       effectiveSource: 'auto',
       legacyOnDevice: true,
     });
+    // …and with Ưu tiên AI on, legacy follows the auto chain too.
+    expect(
+      resolveMobileTranslation(
+        { ...base, translationSource: 'on-device', preferAiOverOnDevice: true },
+        true,
+      ).route,
+    ).toBe('auto-ai');
   });
 
   it('offers Tự động/YouTube/AI only — never on-device', () => {
@@ -88,46 +85,78 @@ describe('mobile translation hints', () => {
     );
     expect(MOBILE_TRANSLATION_LEGACY_ON_DEVICE_HINT).toContain('Tự động');
   });
-
-  it('AI-unavailable hint is explicit that nothing falls back silently', () => {
-    expect(MOBILE_TRANSLATION_AI_UNAVAILABLE_HINT).toContain('AI');
-    expect(MOBILE_TRANSLATION_AI_UNAVAILABLE_HINT.length).toBeGreaterThan(0);
-  });
 });
 
 describe('viStatusCopy', () => {
+  const ready = { phase: 'ready' as const, translated: null };
+
   it('off is empty', () => {
-    expect(viStatusCopy({ phase: 'off', translated: null })).toEqual({
+    expect(viStatusCopy({ phase: 'off', source: null, translated: null })).toEqual({
       label: '',
       hint: null,
       canRetry: false,
     });
   });
 
-  it('loading names YouTube with the extension copy', () => {
-    expect(viStatusCopy({ phase: 'loading', translated: null })).toEqual({
+  it('loading names the engine in flight; unresolved probe claims none', () => {
+    expect(
+      viStatusCopy({ phase: 'loading', source: 'youtube', translated: null }),
+    ).toEqual({
       label: 'YouTube',
       hint: 'Đang lấy bản dịch từ YouTube…',
       canRetry: false,
     });
+    expect(
+      viStatusCopy({
+        phase: 'loading',
+        source: 'ai',
+        translated: null,
+        providerLabel: 'Google Gemini',
+      }),
+    ).toEqual({
+      label: 'AI',
+      hint: 'Đang dịch bằng Google Gemini…',
+      canRetry: false,
+    });
+    expect(
+      viStatusCopy({ phase: 'loading', source: null, translated: null }).label,
+    ).toBe('');
   });
 
-  it('ready distinguishes native VI tracks from tlang auto-translation', () => {
-    expect(viStatusCopy({ phase: 'ready', translated: false })).toEqual({
+  it('ready YouTube distinguishes native VI tracks from tlang', () => {
+    expect(
+      viStatusCopy({ phase: 'ready', source: 'youtube', translated: false }),
+    ).toEqual({
       label: 'YouTube',
       hint: 'Đang dùng phụ đề tiếng Việt có sẵn của video.',
       canRetry: false,
     });
-    expect(viStatusCopy({ phase: 'ready', translated: true })).toEqual({
-      label: 'YouTube',
-      hint: 'YouTube tự dịch từ phụ đề tiếng Anh (tlang=vi).',
+    expect(
+      viStatusCopy({ phase: 'ready', source: 'youtube', translated: true }).hint,
+    ).toBe('YouTube tự dịch từ phụ đề tiếng Anh (tlang=vi).');
+  });
+
+  it('ready AI badge has no hint; fallback names YouTube + the AI reason', () => {
+    expect(viStatusCopy({ ...ready, source: 'ai' })).toEqual({
+      label: 'AI',
+      hint: null,
       canRetry: false,
     });
+    const fallback = viStatusCopy({
+      ...ready,
+      source: 'youtube-fallback',
+      aiFailureKind: 'network',
+      providerLabel: 'Google Gemini',
+    });
+    expect(fallback.label).toBe('YouTube');
+    expect(fallback.hint).toContain('Không kết nối được tới Google Gemini');
+    expect(fallback.hint).toContain('Đang dùng bản dịch YouTube.');
   });
 
   it('ready with an unmatched cue says chưa khớp without a retry action', () => {
     const copy = viStatusCopy({
       phase: 'ready',
+      source: 'youtube',
       translated: true,
       cueMissing: true,
     });
@@ -136,9 +165,10 @@ describe('viStatusCopy', () => {
     expect(copy.canRetry).toBe(false);
   });
 
-  it('error carries the reason-specific YouTube hint and a retry', () => {
+  it('YouTube error carries the reason hint and a retry', () => {
     const copy = viStatusCopy({
       phase: 'error',
+      source: 'youtube',
       translated: null,
       failureReason: 'not-translatable',
     });
@@ -147,10 +177,16 @@ describe('viStatusCopy', () => {
     expect(copy.canRetry).toBe(true);
   });
 
-  it('ai-unavailable never offers a YouTube retry (no silent fallback)', () => {
-    const copy = viStatusCopy({ phase: 'ai-unavailable', translated: null });
-    expect(copy.label).toBe('AI');
-    expect(copy.hint).toBe(MOBILE_TRANSLATION_AI_UNAVAILABLE_HINT);
-    expect(copy.canRetry).toBe(false);
+  it('AI error (explicit source) explains itself with no fallback', () => {
+    const copy = viStatusCopy({
+      phase: 'error',
+      source: 'ai',
+      translated: null,
+      aiFailureKind: 'not-configured',
+      providerLabel: 'Google Gemini',
+    });
+    expect(copy.label).toBe('Lỗi dịch');
+    expect(copy.hint).toContain('Chưa cấu hình Google Gemini');
+    expect(copy.canRetry).toBe(true);
   });
 });

@@ -154,11 +154,15 @@ export type PlayerOpen = {
   resumeIndex: number;
   autoScroll: boolean;
   dictationIgnoreEdgeExtras: boolean;
-  /** Translation settings snapshot for Xem VI (#181). */
+  /** Translation settings snapshot for Xem VI (#181/#182). */
   translationEnabled: boolean;
   translationSource: Settings['translationSource'];
   preferVietnameseCaptions: boolean;
   preferAiOverOnDevice: boolean;
+  aiProvider: string;
+  aiModel: string;
+  aiEffort: string;
+  aiManualBaseUrl: string;
 };
 
 /**
@@ -193,6 +197,10 @@ export async function loadPlayerOpen(
     translationSource: index.settings.translationSource,
     preferVietnameseCaptions: index.settings.preferVietnameseCaptions,
     preferAiOverOnDevice: index.settings.preferAiOverOnDevice,
+    aiProvider: index.settings.aiProvider,
+    aiModel: index.settings.aiModel,
+    aiEffort: index.settings.aiEffort,
+    aiManualBaseUrl: index.settings.aiManualBaseUrl,
   };
 }
 

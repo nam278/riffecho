@@ -1,0 +1,148 @@
+import { describe, expect, it, vi } from 'vitest';
+
+import type { StorageAreaLike } from '@riff/lib/storage';
+
+import {
+  createSecureRoutingArea,
+  isSecureKey,
+  type SecureKeyValueStore,
+} from '@/platform/secure-storage';
+
+function fakeBase(initial: Record<string, unknown> = {}) {
+  const data = { ...initial };
+  const area: StorageAreaLike = {
+    get: async (keys) => {
+      if (keys === undefined || keys === null) return { ...data };
+      const out: Record<string, unknown> = {};
+      for (const key of keys) if (key in data) out[key] = data[key];
+      return out;
+    },
+    set: async (items) => {
+      Object.assign(data, items);
+    },
+    remove: async (keys) => {
+      for (const key of keys) delete data[key];
+    },
+    getBytesInUse: async () => 4242,
+  };
+  return { area, data };
+}
+
+function fakeSecure(initial: Record<string, string> = {}): SecureKeyValueStore & {
+  data: Map<string, string>;
+} {
+  const data = new Map(Object.entries(initial));
+  return {
+    data,
+    get: async (key) => data.get(key) ?? null,
+    set: async (key, value) => {
+      data.set(key, value);
+    },
+    remove: async (key) => {
+      data.delete(key);
+    },
+    keys: async () => [...data.keys()],
+  };
+}
+
+describe('isSecureKey', () => {
+  it('routes only ai:key:* to secure storage', () => {
+    expect(isSecureKey('ai:key:gemini')).toBe(true);
+    expect(isSecureKey('ai:key:manual')).toBe(true);
+    expect(isSecureKey('index')).toBe(false);
+    expect(isSecureKey('mobile:vi:abc')).toBe(false);
+    expect(isSecureKey('ai-translation:abc')).toBe(false);
+  });
+});
+
+describe('createSecureRoutingArea', () => {
+  it('writes ai:key:* only to secure storage and everything else to base', async () => {
+    const base = fakeBase();
+    const secure = fakeSecure();
+    const area = createSecureRoutingArea(base.area, secure);
+
+    await area.set({
+      'ai:key:gemini': 'secret-1',
+      index: { version: 1 },
+      'mobile:vi:abc': { version: 1 },
+    });
+
+    expect(secure.data.get('ai:key:gemini')).toBe('secret-1');
+    expect(base.data).toEqual({
+      index: { version: 1 },
+      'mobile:vi:abc': { version: 1 },
+    });
+    await expect(area.get(['ai:key:gemini', 'index'])).resolves.toEqual({
+      'ai:key:gemini': 'secret-1',
+      index: { version: 1 },
+    });
+  });
+
+  it('get() with no keys merges base and secure entries (wipe-all enumerates both)', async () => {
+    const base = fakeBase({ index: { version: 1 } });
+    const secure = fakeSecure({ 'ai:key:gemini': 'secret-1' });
+    const area = createSecureRoutingArea(base.area, secure);
+
+    await expect(area.get()).resolves.toEqual({
+      index: { version: 1 },
+      'ai:key:gemini': 'secret-1',
+    });
+  });
+
+  it('remove splits across both stores', async () => {
+    const base = fakeBase({ index: { version: 1 }, 'video:a': {} });
+    const secure = fakeSecure({ 'ai:key:gemini': 'secret-1' });
+    const area = createSecureRoutingArea(base.area, secure);
+
+    await area.remove(['ai:key:gemini', 'video:a']);
+
+    expect(secure.data.size).toBe(0);
+    expect(base.data).toEqual({ index: { version: 1 } });
+  });
+
+  it('migrates a legacy plaintext key from base on first secure miss', async () => {
+    const base = fakeBase({ 'ai:key:gemini': 'legacy-secret' });
+    const secure = fakeSecure();
+    const area = createSecureRoutingArea(base.area, secure);
+
+    await expect(area.get(['ai:key:gemini'])).resolves.toEqual({
+      'ai:key:gemini': 'legacy-secret',
+    });
+    expect(secure.data.get('ai:key:gemini')).toBe('legacy-secret');
+    expect(base.data).toEqual({});
+  });
+
+  it('secure value wins over a leftover base value without migration churn', async () => {
+    const base = fakeBase({ 'ai:key:gemini': 'legacy-secret' });
+    const secure = fakeSecure({ 'ai:key:gemini': 'new-secret' });
+    const area = createSecureRoutingArea(base.area, secure);
+
+    await expect(area.get(['ai:key:gemini'])).resolves.toEqual({
+      'ai:key:gemini': 'new-secret',
+    });
+    expect(base.data['ai:key:gemini']).toBe('legacy-secret');
+  });
+
+  it('missing secure key resolves to no entry (storage reads null)', async () => {
+    const area = createSecureRoutingArea(fakeBase().area, fakeSecure());
+    await expect(area.get(['ai:key:gemini'])).resolves.toEqual({});
+  });
+
+  it('getBytesInUse delegates to base (secure bytes are not counted)', async () => {
+    const area = createSecureRoutingArea(fakeBase().area, fakeSecure());
+    await expect(area.getBytesInUse?.()).resolves.toBe(4242);
+  });
+
+  it('a failing secure read on one key does not break base reads', async () => {
+    const base = fakeBase({ index: { version: 1 } });
+    const secure = fakeSecure({ 'ai:key:gemini': 'secret-1' });
+    secure.get = vi.fn(async () => {
+      throw new Error('keychain locked');
+    });
+    const area = createSecureRoutingArea(base.area, secure);
+
+    await expect(area.get(['index'])).resolves.toEqual({
+      index: { version: 1 },
+    });
+  });
+});

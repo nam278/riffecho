@@ -1,0 +1,140 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import {
+  resetAiCatalogCache,
+  resolveAiTranslateConfig,
+} from '@/state/ai-config';
+
+function storageWithKey(key: string | null) {
+  return { getAiKey: vi.fn(async () => key) };
+}
+
+const geminiSettings = {
+  aiProvider: 'gemini',
+  aiModel: '',
+  aiEffort: '',
+  aiManualBaseUrl: '',
+};
+
+beforeEach(() => {
+  resetAiCatalogCache();
+});
+
+describe('resolveAiTranslateConfig', () => {
+  it('gemini without a key is not-configured and builds no config', async () => {
+    const resolution = await resolveAiTranslateConfig({
+      storage: storageWithKey(null),
+      settings: geminiSettings,
+      sessionId: 's1',
+    });
+    expect(resolution.configured).toBe(false);
+    expect(resolution.failureKind).toBe('not-configured');
+    expect(resolution.config).toBeNull();
+    expect(resolution.providerLabel).toBe('Google Gemini');
+  });
+
+  it('gemini with a key resolves the static default model without network', async () => {
+    const fetchImpl = vi.fn(async () => {
+      throw new Error('must not fetch a static catalog');
+    });
+    const resolution = await resolveAiTranslateConfig({
+      storage: storageWithKey('secret-key'),
+      settings: geminiSettings,
+      sessionId: 's1',
+      fetchImpl: fetchImpl as never,
+    });
+    expect(resolution.configured).toBe(true);
+    expect(resolution.config?.model.id).toBe('gemini-3.5-flash-lite');
+    // No saved effort: the shared resolver sends '' (the AI settings tab
+    // persists the catalog default 'low' into settings, like extension).
+    expect(resolution.config?.effort).toBe('');
+    expect(resolution.config?.apiKey).toBe('secret-key');
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it('keeps a saved static model and a supported effort', async () => {
+    const resolution = await resolveAiTranslateConfig({
+      storage: storageWithKey('k'),
+      settings: { ...geminiSettings, aiModel: 'gemini-3.8-flash', aiEffort: 'high' },
+      sessionId: 's1',
+    });
+    expect(resolution.config?.model.id).toBe('gemini-3.8-flash');
+    expect(resolution.config?.effort).toBe('high');
+  });
+
+  it('manual endpoint needs Base URL + Model ID; key is optional', async () => {
+    const settings = {
+      aiProvider: 'manual',
+      aiModel: 'my-model',
+      aiEffort: 'low',
+      aiManualBaseUrl: 'https://api.example.com/v1',
+    };
+    const noKey = await resolveAiTranslateConfig({
+      storage: storageWithKey(null),
+      settings,
+      sessionId: 's1',
+    });
+    expect(noKey.configured).toBe(true);
+    expect(noKey.config?.provider.chatBaseUrl).toBe('https://api.example.com/v1');
+    expect(noKey.config?.model.id).toBe('my-model');
+    expect(noKey.config?.effort).toBe('');
+    expect(noKey.config?.apiKey).toBe('');
+
+    const missingUrl = await resolveAiTranslateConfig({
+      storage: storageWithKey('k'),
+      settings: { ...settings, aiManualBaseUrl: '' },
+      sessionId: 's1',
+    });
+    expect(missingUrl.configured).toBe(false);
+    expect(missingUrl.failureKind).toBe('not-configured');
+  });
+
+  it('manual endpoint carries the stored key when present', async () => {
+    const resolution = await resolveAiTranslateConfig({
+      storage: storageWithKey('manual-key'),
+      settings: {
+        aiProvider: 'manual',
+        aiModel: 'm',
+        aiEffort: '',
+        aiManualBaseUrl: 'http://localhost:1234/v1',
+      },
+      sessionId: 's1',
+    });
+    expect(resolution.config?.apiKey).toBe('manual-key');
+  });
+
+  it('a failing key read is treated as not configured, never as a key', async () => {
+    const resolution = await resolveAiTranslateConfig({
+      storage: {
+        getAiKey: vi.fn(async () => {
+          throw new Error('keychain locked');
+        }),
+      },
+      settings: geminiSettings,
+      sessionId: 's1',
+    });
+    expect(resolution.configured).toBe(false);
+    expect(resolution.failureKind).toBe('not-configured');
+  });
+
+  it('opencode catalog failure falls back to the typed/default model when resolvable', async () => {
+    const fetchImpl = vi.fn(async () => {
+      throw new Error('offline');
+    });
+    const resolution = await resolveAiTranslateConfig({
+      storage: storageWithKey('k'),
+      settings: {
+        aiProvider: 'opencode-go',
+        aiModel: 'deepseek-v4.1-flash',
+        aiEffort: '',
+        aiManualBaseUrl: '',
+      },
+      sessionId: 's1',
+      fetchImpl: fetchImpl as never,
+    });
+    // loadCatalog swallows the failure to []; resolveAiModel then keeps the
+    // hand-typed id via manualAiModel (non-static provider).
+    expect(resolution.configured).toBe(true);
+    expect(resolution.config?.model.id).toBe('deepseek-v4.1-flash');
+  });
+});

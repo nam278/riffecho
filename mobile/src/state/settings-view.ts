@@ -55,12 +55,3 @@ export function formatBytes(bytes: number | null): string {
   return `${mb >= 100 ? Math.round(mb) : mb.toFixed(1)} MB`;
 }
 
-export const SETTINGS_TAB_PLACEHOLDERS: Record<
-  'ai',
-  { title: string; description: string }
-> = {
-  ai: {
-    title: 'AI',
-    description: 'Kết nối AI (BYOK) sẽ có ở giai đoạn tiếp theo.',
-  },
-};

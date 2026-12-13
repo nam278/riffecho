@@ -368,7 +368,7 @@ Bốn tab trên mobile, giữ thứ tự và copy như extension (tab Phụ đ�
    - Ngôn ngữ `en-US`.
    - Gemini: key status, model live.
    - Quyền micro: trạng thái + mở Settings hệ thống nếu bị từ chối vĩnh viễn.
-   - Deviation tạm thời (P2, #173): key Gemini nhập ngay tại tab Nói (tab AI chưa có mặt; key vẫn lưu local `ai:key:gemini`, không log) và sẽ chuyển sang tab AI khi tab đó land. Catalog model live hiện có đúng 1 mục (`LIVE_TRANSCRIBE_MODELS`) nên hiển thị tĩnh thay vì picker. Hàng quyền micro chỉ hiển thị trạng thái + hint mở Cài đặt hệ thống thủ công (chưa có cơ chế mở Settings từ app trên mobile); nút mở Settings sẽ bổ sung khi có cơ chế.
+   - Deviation tạm thời (P2, #173) **đã gỡ ở #182**: key Gemini chuyển từ tab Nói sang tab AI (tab Nói chỉ còn trạng thái key + nút “Thêm key ở tab AI”); key cũ lưu plaintext ở IndexedDB được migrate vào Keychain/Keystore ở lần đọc đầu tiên qua secure routing (`ai:key:*`), không bắt nhập lại âm thầm. Catalog model live hiện có đúng 1 mục (`LIVE_TRANSCRIBE_MODELS`) nên hiển thị tĩnh thay vì picker. Hàng quyền micro chỉ hiển thị trạng thái + hint mở Cài đặt hệ thống thủ công (chưa có cơ chế mở Settings từ app trên mobile); nút mở Settings sẽ bổ sung khi có cơ chế.
 5. **AI**
    - Provider: Gemini / OpenCode Go / OpenAI-compatible.
    - Key (masked, secure storage), model, effort.
@@ -634,6 +634,7 @@ API key:
 - `SecureStorageArea` bọc `StorageAreaLike`; key bắt đầu `ai:key:` đi Keychain/Keystore, còn lại đi IndexedDB.
 - `get`/`set`/`remove` xử lý mảng key hỗn hợp.
 - Không log key; mask trong UI; xoá key khi đổi manual endpoint (giống extension).
+- **#182 thực chiến:** key plaintext cũ ở IndexedDB (từ tab Nói thời P2) được migrate vào Keychain ở lần đọc đầu tiên (`createSecureRoutingArea`), không bắt nhập lại. Lưu ý QA simulator: bản build **không ký** (`CODE_SIGNING_ALLOWED=NO`) bị Keychain từ chối ghi (`SecItemAdd` lỗi → UI “Không lưu được key”, migration lặng lẽ giữ plaintext) — bản ký thật (kể cả ad-hoc `CODE_SIGN_IDENTITY=-` trên simulator) ghi/đọc/xoá bình thường; quy trình build simulator cho các ticket đụng secure storage phải ký ad-hoc.
 
 Dung lượng:
 
@@ -845,7 +846,7 @@ Nguồn hiệu lực trên mobile:
 | `auto` + `preferAiOverOnDevice=true` | Native VI → AI → `tlang=vi`; AI lỗi fallback có hint |
 | `on-device` | Không hỗ trợ; hiện hint và xử lý như `auto` |
 
-- Giai đoạn P3 #181 (AI chưa nối): `auto` ở cả hai giá trị Ưu tiên AI đều đi YouTube thẳng (không gửi gì tới AI, hint Ưu tiên AI trong Settings nói rõ bước AI được bỏ qua); `ai` hiện hint “chưa sẵn sàng”, không fallback YouTube im lặng. VI chỉ hiện ở Xem (dưới từng dòng transcript + sheet Dịch); Nghe chép/Luyện không hiện VI.
+- **#182 (đã nối AI):** `ai` = AI only (chưa cấu hình/lỗi → hint `aiTranslationFailureCopy`, không fallback); `auto` + Ưu tiên AI + đã cấu hình = native VI → AI → `tlang=vi` kèm hint fallback khi AI lỗi; `auto` không Ưu tiên AI (hoặc chưa cấu hình) không bao giờ gọi AI. Tab AI (mục 5) sở hữu provider/key/model/effort/manual endpoint + Xoá cache AI; key nằm trong Keychain/Keystore qua `capacitor-secure-storage-plugin` (`SecureStorageArea`/`ai:key:*` routing ở §7.5), không log. VI chỉ hiện ở Xem (dưới từng dòng transcript + sheet Dịch); Nghe chép/Luyện không hiện VI.
 - AI chỉ gửi câu đang học + tối đa 3 câu kế tiếp + câu EN trước làm context, giống extension.
 - Cache `ai-translation:<videoId>` 30 ngày, 50 video/2000 entry.
 - Không dịch toàn bộ video trước; chỉ active + prefetch.
