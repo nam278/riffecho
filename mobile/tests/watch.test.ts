@@ -8,10 +8,8 @@ import {
   isAdJump,
   seekTargetMs,
   shouldAutoScroll,
-  shouldShowOverlay,
   videoWidthCss,
   watchMainView,
-  type PlayerStatus,
 } from '@/state/watch';
 
 const SEGMENTS: Segment[] = [
@@ -119,33 +117,6 @@ describe('videoWidthCss', () => {
 
   it('shrinks the collapsed video to a small thumb', () => {
     expect(videoWidthCss(true)).toBe('192px');
-  });
-});
-
-describe('shouldShowOverlay', () => {
-  const base: {
-    playerStatus: PlayerStatus;
-    watching: boolean;
-    adSuspected: boolean;
-    hasActiveSegment: boolean;
-  } = {
-    playerStatus: 'ready',
-    watching: true,
-    adSuspected: false,
-    hasActiveSegment: true,
-  };
-
-  it('shows only for the current sentence while watching', () => {
-    expect(shouldShowOverlay(base)).toBe(true);
-  });
-
-  it.each([
-    ['not ready', { playerStatus: 'loading' as const }],
-    ['not watching', { watching: false }],
-    ['ad suspected', { adSuspected: true }],
-    ['no active segment', { hasActiveSegment: false }],
-  ])('hides when %s', (_label, override) => {
-    expect(shouldShowOverlay({ ...base, ...override })).toBe(false);
   });
 });
 

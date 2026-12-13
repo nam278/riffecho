@@ -136,18 +136,3 @@ export function dictationPreferredSegmentId(input: {
   }
   return input.resumeSegmentId;
 }
-
-/** EN overlay shows only the current sentence: ready, watching, no ad. */
-export function shouldShowOverlay(input: {
-  playerStatus: PlayerStatus;
-  watching: boolean;
-  adSuspected: boolean;
-  hasActiveSegment: boolean;
-}): boolean {
-  return (
-    input.playerStatus === 'ready' &&
-    input.watching &&
-    !input.adSuspected &&
-    input.hasActiveSegment
-  );
-}

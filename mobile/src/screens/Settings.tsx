@@ -1,10 +1,12 @@
 /**
- * Settings (mobile spec §6.7): five tabs in extension order. Thiết lập
- * chung owns the P1 core — theme, all five extension skins, auto-scroll,
- * game toggle, edge-extras tolerance, storage usage + two-step wipe. Nói
- * owns the Máy nghe engine core (#173): Ưu tiên AI switch, OS STT status,
- * Gemini key status + live model, mic permission status. Dịch / Phụ đề /
- * AI are crash-free shells until their phases land.
+ * Settings (mobile spec §6.7): four tabs in extension order — mobile has
+ * no Phụ đề tab because it has no subtitle overlay/page strip to style
+ * (owner-directed 2026-12-13). Thiết lập chung owns the P1 core — theme,
+ * all five extension skins, auto-scroll, game toggle, edge-extras
+ * tolerance, storage usage + two-step wipe. Nói owns the Máy nghe engine
+ * core (#173): Ưu tiên AI switch, OS STT status, Gemini key status + live
+ * model, mic permission status. Dịch / AI are crash-free shells until
+ * their phases land.
  */
 import { useEffect, useState } from 'react';
 
@@ -166,11 +168,13 @@ export function SettingsScreen({
       >
         <TabsList
           aria-label="Mục cài đặt"
-          className="shrink-0 gap-1 overflow-x-auto rounded-none border-b-2 border-foreground bg-card p-1.5"
+          className="flex w-full shrink-0 gap-1 rounded-none border-b-2 border-foreground bg-card p-1.5"
         >
           {SETTINGS_TABS.map((entry) => (
             <TabsTrigger
-              className="min-h-11 shrink-0 rounded-lg px-3 text-sm font-black whitespace-nowrap data-active:bg-primary data-active:text-primary-foreground"
+              className={`min-h-11 min-w-0 rounded-lg px-2 text-sm font-black whitespace-nowrap data-active:bg-primary data-active:text-primary-foreground ${
+                entry.id === 'general' ? 'flex-[1.45_1_0px]' : 'flex-1'
+              }`}
               key={entry.id}
               value={entry.id}
             >

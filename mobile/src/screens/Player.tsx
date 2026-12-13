@@ -1,8 +1,9 @@
 /**
  * Player — Xem (#164) + Nghe chép (#165) + Luyện (#172): sticky 16:9
  * video, mode row (Xem / Luyện / Nghe chép, extension order). Watch shows
- * the transcript with highlight, tap-to-seek, auto-scroll and the EN
- * overlay; dictation shows the DictationCard (answer hidden until
+ * the transcript with highlight, tap-to-seek and auto-scroll (no
+ * in-video subtitle overlay on mobile — owner-directed, the highlighted
+ * transcript row already shows the current sentence); dictation shows the DictationCard (answer hidden until
  * check/reveal); Luyện shows the one-sentence DrillCard (sample → record
  * → Máy nghe → Kiểm tra) — all over one-pass loop playback. On a video
  * without captions Luyện instead offers the session-only Manual A/B
@@ -64,7 +65,6 @@ import { useWatchPlayer } from '@/state/use-watch';
 import {
   dictationPreferredSegmentId,
   shouldAutoScroll,
-  shouldShowOverlay,
   videoWidthCss,
   watchMainView,
 } from '@/state/watch';
@@ -470,16 +470,6 @@ export function PlayerScreen({
         : player.status === 'loading'
           ? 'Đang tải…'
           : 'Lỗi phát video';
-  const activeSegment =
-    activeIndex >= 0 ? segments[activeIndex] : undefined;
-  const showOverlay =
-    !videoCollapsed &&
-    shouldShowOverlay({
-      playerStatus: player.status,
-      watching,
-      adSuspected,
-      hasActiveSegment: activeSegment !== undefined,
-    });
   const mainView = watchMainView({
     playerStatus: player.status,
     watching,
@@ -579,11 +569,6 @@ export function PlayerScreen({
         }}
       >
         <div ref={hostRef} className="h-full w-full" />
-        {showOverlay && activeSegment ? (
-          <p className="pointer-events-none absolute inset-x-0 bottom-14 mx-auto w-fit max-w-[92%] rounded-lg bg-black/60 px-3 py-1.5 text-center text-sm font-bold text-white">
-            {activeSegment.text}
-          </p>
-        ) : null}
       </div>
 
       {/* Mode tabs hide only in focus mode (the Focus button brings them
