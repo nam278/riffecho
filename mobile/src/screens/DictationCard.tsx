@@ -287,13 +287,16 @@ export function DictationCard({
   );
 }
 
-/* Mirrors the extension's components/DictationResultView.tsx. */
-function DictationResultBlock({
+/* Mirrors the extension's components/DictationResultView.tsx (shared with
+   Luyện Kiểm tra via `extrasLabel`). */
+export function DictationResultBlock({
   result,
   showCounts,
+  extrasLabel = 'Bạn chép',
 }: {
   result: DictationResult;
   showCounts: boolean;
+  extrasLabel?: string;
 }) {
   return (
     <>
@@ -330,7 +333,7 @@ function DictationResultBlock({
         </p>
         {result.extras.length > 0 ? (
           <p className="mt-1 text-[12px] leading-snug font-bold text-muted-foreground">
-            Bạn chép:{' '}
+            {extrasLabel}:{' '}
             <span className="text-destructive line-through decoration-2">
               {result.extras.join(' ')}
             </span>

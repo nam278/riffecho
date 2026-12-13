@@ -18,6 +18,7 @@ export type PlayerState =
       video: VideoRecord;
       resumeIndex: number;
       autoScroll: boolean;
+      dictationIgnoreEdgeExtras: boolean;
       adapter: PlayerAdapter;
     }
   | { status: 'not-found' }
@@ -71,6 +72,7 @@ export function usePlayerMount(
           video: opened.video,
           resumeIndex: opened.resumeIndex,
           autoScroll: opened.autoScroll,
+          dictationIgnoreEdgeExtras: opened.dictationIgnoreEdgeExtras,
           adapter,
         });
       } catch (err) {

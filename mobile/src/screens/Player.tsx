@@ -1,9 +1,10 @@
 /**
- * Player — Xem (#164) + Nghe chép (#165): sticky 16:9 video, mode row
- * (Xem / Luyện / Nghe chép, extension order). Watch shows the transcript
- * with highlight, tap-to-seek, auto-scroll and the EN overlay; dictation
- * shows the DictationCard (answer hidden until check/reveal) over one-pass
- * loop playback. Luyện lands in P2.
+ * Player — Xem (#164) + Nghe chép (#165) + Luyện (#172): sticky 16:9
+ * video, mode row (Xem / Luyện / Nghe chép, extension order). Watch shows
+ * the transcript with highlight, tap-to-seek, auto-scroll and the EN
+ * overlay; dictation shows the DictationCard (answer hidden until
+ * check/reveal); Luyện shows the one-sentence DrillCard (sample → record
+ * → Máy nghe → Kiểm tra) — all over one-pass loop playback.
  */
 import { useEffect, useRef, useState } from 'react';
 
@@ -15,6 +16,7 @@ import {
   MonitorPlay,
 } from 'lucide-react';
 
+import { dictationWordCount, type DictationResult } from '@riff/lib/dictation';
 import { formatTimeMs } from '@riff/lib/format';
 import {
   PRACTICE_MODE_CAPABILITIES,
@@ -26,9 +28,17 @@ import { onAppBackground } from '@/platform/app-lifecycle';
 import type { PlayerAdapter } from '@/platform/player';
 import { DictationCard } from '@/screens/DictationCard';
 import { DictationSummary } from '@/screens/DictationSummary';
+import { DrillCard } from '@/screens/DrillCard';
+import {
+  buildDrillCheckResult,
+  drillCheckGate,
+} from '@/state/drill-check';
 import { useDictationSession } from '@/state/use-dictation';
 import { useDictationPlayer } from '@/state/use-dictation-player';
+import { useLiveTranscript } from '@/state/use-live-transcript';
+import { useLuyenSession } from '@/state/use-luyen';
 import { usePlayerMount } from '@/state/use-player';
+import { useRecorder } from '@/state/use-recorder';
 import { useWatchPlayer } from '@/state/use-watch';
 import {
   dictationPreferredSegmentId,
@@ -67,7 +77,8 @@ export function PlayerScreen({
 
   const adapter = player.status === 'ready' ? player.adapter : null;
   const dictationMode = mode === 'dictation';
-  const dictationPlayer = useDictationPlayer(adapter, dictationMode);
+  const luyenMode = mode === 'practice';
+  const segmentPlayer = useDictationPlayer(adapter, dictationMode || luyenMode);
   // Switching Xem → Nghe chép starts at the sentence being watched (§6.3);
   // the stored resume segment is only the fallback (see watch.ts helper).
   const lastWatchSegmentIdRef = useRef<string | null>(null);
@@ -95,7 +106,7 @@ export function PlayerScreen({
 
   // Changing the dictation sentence ends any running one-pass playback.
   const dictationSegmentId = dictation.segment?.id ?? null;
-  const stopDictationPlayback = dictationPlayer.stop;
+  const stopDictationPlayback = segmentPlayer.stop;
   useEffect(() => {
     stopDictationPlayback();
   }, [dictationSegmentId, stopDictationPlayback]);
@@ -116,11 +127,142 @@ export function PlayerScreen({
     [flushDictation, stopDictationPlayback],
   );
 
+  // Luyện (#172): cursor + recorder + Máy nghe. The video pauses before
+  // capture (never speaker bleed); the transcript session rides the take.
+  const luyen = useLuyenSession(
+    storage,
+    videoId,
+    segments,
+    preferredSegmentId,
+    luyenMode,
+  );
+  const live = useLiveTranscript();
+  const liveSupportedRef = useRef(false);
+  liveSupportedRef.current = live.supported;
+  const liveStartedRef = useRef(false);
+  const recorder = useRecorder({
+    pauseBeforeRecord: async () => {
+      stopDictationPlayback();
+      adapterRef.current?.pause();
+    },
+    onRecordingStart: () => {
+      if (liveSupportedRef.current) {
+        liveStartedRef.current = true;
+        void live.startSession();
+      }
+    },
+    onRecordingStop: () => {
+      if (liveStartedRef.current) {
+        liveStartedRef.current = false;
+        void live.stopSession();
+      }
+    },
+  });
+  const recorderRef = useRef(recorder);
+  recorderRef.current = recorder;
+  const liveRef = useRef(live);
+  liveRef.current = live;
+
+  // Background mid-take: discard the in-progress recording/transcript; the
+  // video pause + loop stop above still apply. Nothing auto-resumes.
+  useEffect(
+    () =>
+      onAppBackground(() => {
+        recorderRef.current.reset();
+        liveStartedRef.current = false;
+        void liveRef.current.resetSession();
+      }),
+    [],
+  );
+
+  const [luyenCheckResult, setLuyenCheckResult] =
+    useState<DictationResult | null>(null);
+  const luyenGate = drillCheckGate({
+    hasTake: recorder.take !== null,
+    hasTarget:
+      luyen.segment !== null && dictationWordCount(luyen.segment.text) > 0,
+    ready: live.ready,
+    supported: live.supported,
+    status: live.status,
+    text: live.text,
+  });
+
+  // Changing the Luyện sentence (or leaving the mode) discards the take,
+  // transcript and any shown diff, and ends sample playback.
+  const luyenSegmentId = luyen.segment?.id ?? null;
+  const prevLuyenSegmentRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!luyenMode || luyenSegmentId === null) return;
+    const previous = prevLuyenSegmentRef.current;
+    prevLuyenSegmentRef.current = luyenSegmentId;
+    if (previous === null || previous === luyenSegmentId) return;
+    stopDictationPlayback();
+    recorderRef.current.reset();
+    liveStartedRef.current = false;
+    void liveRef.current.resetSession();
+    setLuyenCheckResult(null);
+  }, [luyenMode, luyenSegmentId, stopDictationPlayback]);
+  const wasLuyenModeRef = useRef(false);
+  useEffect(() => {
+    if (wasLuyenModeRef.current && !luyenMode) {
+      stopDictationPlayback();
+      recorderRef.current.reset();
+      liveStartedRef.current = false;
+      void liveRef.current.resetSession();
+      setLuyenCheckResult(null);
+      prevLuyenSegmentRef.current = null;
+    }
+    wasLuyenModeRef.current = luyenMode;
+  }, [luyenMode, stopDictationPlayback]);
+
+  const handleLuyenPlaySample = () => {
+    const segment = luyen.segment;
+    if (segment === null) return;
+    segmentPlayer.playSegment(segment, luyen.rate);
+  };
+
+  const handleStopPlayback = () => {
+    stopDictationPlayback();
+    if (recorderRef.current.isPlayingTake) {
+      recorderRef.current.toggleTakePlayback();
+    }
+  };
+
+  const handleStopRecord = () => {
+    if (recorderRef.current.stage === 'recording') {
+      void recorderRef.current.stop();
+    } else {
+      recorderRef.current.reset();
+    }
+  };
+
+  const handleLuyenRetry = () => {
+    recorderRef.current.reset();
+    liveStartedRef.current = false;
+    void liveRef.current.resetSession();
+    setLuyenCheckResult(null);
+  };
+
+  const handleLuyenCheck = () => {
+    const segment = luyen.segment;
+    if (segment === null || !luyenGate.canCheck) return;
+    setLuyenCheckResult(
+      buildDrillCheckResult({
+        target: segment.text,
+        transcript: liveRef.current.text,
+        ignoreEdgeExtras:
+          player.status === 'ready'
+            ? player.dictationIgnoreEdgeExtras
+            : true,
+      }),
+    );
+  };
+
   const handleDictationPlay = () => {
     const segment = dictation.segment;
     if (segment === null || dictation.session === null) return;
     setPlayedSegmentId(segment.id);
-    dictationPlayer.playSegment(segment, dictation.session.rate);
+    segmentPlayer.playSegment(segment, dictation.session.rate);
   };
 
   const handleDictationRetry = () => {
@@ -129,12 +271,12 @@ export function PlayerScreen({
     dictation.retry();
     if (segment !== null && rate !== undefined) {
       setPlayedSegmentId(segment.id);
-      dictationPlayer.playSegment(segment, rate);
+      segmentPlayer.playSegment(segment, rate);
     }
   };
 
   const handleDictationReveal = () => {
-    dictationPlayer.stop();
+    segmentPlayer.stop();
     dictation.reveal();
   };
 
@@ -251,7 +393,11 @@ export function PlayerScreen({
             label="Xem"
             onClick={() => onModeChange('watch')}
           />
-          <ModeButton active={false} disabled label="Luyện" onClick={() => undefined} />
+          <ModeButton
+            active={mode === 'practice'}
+            label="Luyện"
+            onClick={() => onModeChange('practice')}
+          />
           <ModeButton
             active={mode === 'dictation'}
             label="Nghe chép"
@@ -322,6 +468,55 @@ export function PlayerScreen({
           </p>
           <RetryButton onRetry={() => setRetryNonce((n) => n + 1)} />
         </div>
+      ) : luyenMode ? (
+        segments.length === 0 ? (
+          <p className="px-4 py-3 font-bold text-destructive" role="alert">
+            Video này không có câu nào để luyện.
+          </p>
+        ) : luyen.loaded && luyen.segment !== null ? (
+          <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-3">
+            <DrillCard
+              bars={recorder.bars}
+              checkGate={luyenGate}
+              checkResult={luyenCheckResult}
+              currentIndex={luyen.currentIndex}
+              elapsedMs={recorder.elapsedMs}
+              errorKind={recorder.errorKind}
+              hasTake={recorder.take !== null}
+              live={{
+                engineLabel: 'Trên máy',
+                error: live.error,
+                interim: live.interim,
+                ready: live.ready,
+                status: live.status,
+                supported: live.supported,
+                text: live.text,
+              }}
+              permission={recorder.permission}
+              rate={luyen.rate}
+              recorderStage={recorder.stage}
+              samplePlaying={segmentPlayer.playing}
+              segment={luyen.segment}
+              takePlaying={recorder.isPlayingTake}
+              total={segments.length}
+              onCheck={handleLuyenCheck}
+              onNext={luyen.next}
+              onPlaySample={handleLuyenPlaySample}
+              onPrevious={luyen.previous}
+              onRateChange={luyen.setRate}
+              onRecord={() => void recorder.start()}
+              onRetry={handleLuyenRetry}
+              onSkip={luyen.skip}
+              onStopPlayback={handleStopPlayback}
+              onStopRecord={handleStopRecord}
+              onToggleTakePlayback={recorder.toggleTakePlayback}
+            />
+          </div>
+        ) : (
+          <p className="px-4 py-3 text-sm font-bold text-muted-foreground">
+            Đang tải câu luyện…
+          </p>
+        )
       ) : mainView === 'dictation' ? (
         segments.length === 0 ? (
           <p className="px-4 py-3 font-bold text-destructive" role="alert">
@@ -335,7 +530,7 @@ export function PlayerScreen({
               draft={dictation.draft}
               entry={dictation.entry}
               hasPlayed={playedSegmentId === dictation.segment.id}
-              playing={dictationPlayer.playing}
+              playing={segmentPlayer.playing}
               rate={dictation.session.rate}
               segment={dictation.segment}
               total={segments.length}
