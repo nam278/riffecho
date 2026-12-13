@@ -409,6 +409,13 @@ export function dictationGamePrestigeSummaryLine(
   return `Ván ${view.completedRun} xong · Cấp ${view.level} · ${view.pagesOpened}/${view.totalPages} trang · ${view.ngosOpened}/${view.totalNgos} ngộ`;
 }
 
+/** Confirmation line after Thỉnh Kinh: "… · ván 2 · Quyển 2". */
+export function dictationGamePrestigeStartedLine(
+  view: Pick<DictationGamePrestigeView, 'nextRun' | 'nextVolumeNumber'>,
+): string {
+  return `Bắt đầu hành trình mới · ván ${view.nextRun} · ${dictationGameVolumeLabel(view.nextVolumeNumber)}`;
+}
+
 /** The nine-chapter map plus the companion roster, from one stored profile. */
 export function dictationGameJourneyView(
   profile: DictationGameProfile,

@@ -40,6 +40,7 @@ import {
   dictationGameJourneyView,
   dictationGamePrestigeEyebrow,
   dictationGamePrestigeNextLine,
+  dictationGamePrestigeStartedLine,
   dictationGamePrestigeSummaryLine,
   dictationGamePrestigeView,
   type DictationGameJourneyChapterView,
@@ -110,6 +111,7 @@ export function JourneyScreen({
 }) {
   const [selected, setSelected] =
     useState<DictationGameJourneyChapterView | null>(null);
+  const [prestigeStarted, setPrestigeStarted] = useState<string | null>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
 
@@ -461,13 +463,26 @@ export function JourneyScreen({
                 </p>
                 <Button
                   className="mt-1.5 min-h-11 w-full px-3"
-                  onClick={() => onPrestige()}
+                  onClick={() => {
+                    // Capture the started line BEFORE the run resets.
+                    const line = dictationGamePrestigeStartedLine(prestigeView);
+                    if (onPrestige()) setPrestigeStarted(line);
+                  }}
                   type="button"
                 >
                   {DICTATION_GAME_PRESTIGE_ACTION}
                 </Button>
               </div>
             </section>
+          ) : null}
+
+          {prestigeStarted !== null ? (
+            <p
+              className="text-center text-xs leading-snug font-black text-primary"
+              role="status"
+            >
+              {prestigeStarted}
+            </p>
           ) : null}
 
           <ResetJourney onReset={onResetGame} />

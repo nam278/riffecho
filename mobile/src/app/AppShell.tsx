@@ -112,6 +112,7 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
                 : { name: 'settings' },
             )
           }
+          onBackToPractice={() => setRoute({ name: 'home' })}
           storage={storage}
         />
       ) : showJourney ? (

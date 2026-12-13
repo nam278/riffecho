@@ -64,6 +64,8 @@ import {
 type LibraryScreenProps = {
   storage: RiffStorage;
   onBack: () => void;
+  /** "Quay lại luyện" from the empty shelf: back to Học/practice (#179 review). */
+  onBackToPractice: () => void;
 };
 
 const EMPTY_SLICE: DictationGameLibraryProfileSlice = {
@@ -83,10 +85,19 @@ function sliceOf(profile: DictationGameProfile | null): DictationGameLibraryProf
   };
 }
 
-export function LibraryScreen({ storage, onBack }: LibraryScreenProps) {
-  const [profile, setProfile] = useState<DictationGameProfile | null | 'error'>(
-    null,
+export function LibraryScreen({
+  storage,
+  onBack,
+  onBackToPractice,
+}: LibraryScreenProps) {
+  // Load status is tracked apart from the profile: a stored `null` (no
+  // `game:dictation` yet — new install or after a full wipe) is a READY
+  // empty library, never an endless loading state (#179 review Critical,
+  // same split as the extension's useScriptureLibraryProfile).
+  const [loadState, setLoadState] = useState<'loading' | 'ready' | 'error'>(
+    'loading',
   );
+  const [profile, setProfile] = useState<DictationGameProfile | null>(null);
   const [loadNonce, setLoadNonce] = useState(0);
   const [pickedVolume, setPickedVolume] = useState<number | null>(null);
   const [tab, setTab] = useState<'pages' | 'ngos'>('pages');
@@ -101,9 +112,12 @@ export function LibraryScreen({ storage, onBack }: LibraryScreenProps) {
     void (async () => {
       try {
         const stored = await storage.getDictationGame();
-        if (!cancelled) setProfile(stored);
+        if (!cancelled) {
+          setProfile(stored);
+          setLoadState('ready');
+        }
       } catch {
-        if (!cancelled) setProfile('error');
+        if (!cancelled) setLoadState('error');
       }
     })();
     return () => {
@@ -111,10 +125,7 @@ export function LibraryScreen({ storage, onBack }: LibraryScreenProps) {
     };
   }, [loadNonce, storage]);
 
-  const slice = useMemo(
-    () => sliceOf(profile === 'error' ? null : profile),
-    [profile],
-  );
+  const slice = useMemo(() => sliceOf(profile), [profile]);
   const volumes = useMemo(
     () => dictationGameLibraryVolumes(slice),
     [slice],
@@ -184,14 +195,14 @@ export function LibraryScreen({ storage, onBack }: LibraryScreenProps) {
         </div>
       </header>
 
-      {profile === null ? (
+      {loadState === 'loading' ? (
         <p
           className="px-4 py-6 text-sm font-bold text-muted-foreground"
           role="status"
         >
           {DICTATION_GAME_LIBRARY_LOADING}
         </p>
-      ) : profile === 'error' ? (
+      ) : loadState === 'error' ? (
         <div className="flex flex-col items-start gap-3 px-4 py-6">
           <p className="text-sm leading-snug font-bold">
             {DICTATION_GAME_LIBRARY_UNAVAILABLE}
@@ -199,7 +210,7 @@ export function LibraryScreen({ storage, onBack }: LibraryScreenProps) {
           <Button
             className="min-h-11 px-3"
             onClick={() => {
-              setProfile(null);
+              setLoadState('loading');
               setLoadNonce((n) => n + 1);
             }}
             type="button"
@@ -217,6 +228,9 @@ export function LibraryScreen({ storage, onBack }: LibraryScreenProps) {
           >
             {volumes.map((entry) => (
               <button
+                aria-label={
+                  entry.unlocked ? undefined : `${entry.label}, chưa mở`
+                }
                 aria-pressed={entry.number === view.number}
                 className={`flex min-h-11 min-w-0 flex-1 items-center justify-center gap-1 rounded-md px-1 text-sm font-black ${
                   entry.number === view.number
@@ -275,7 +289,7 @@ export function LibraryScreen({ storage, onBack }: LibraryScreenProps) {
             ) : tab === 'pages' ? (
               <LibraryPagesTab
                 emptyShelf={dictationGameLibraryEmptyShelf(view)}
-                onBack={onBack}
+                onBackToPractice={onBackToPractice}
                 onOpen={openReader}
                 view={view}
               />
@@ -301,7 +315,12 @@ export function LibraryScreen({ storage, onBack }: LibraryScreenProps) {
             type="button"
           />
           <div className="relative flex max-h-[92dvh] w-full max-w-[560px] flex-col rounded-t-2xl border-2 border-b-0 border-foreground bg-card">
-            <div className="min-h-0 flex-1 overflow-y-auto p-4 pb-3">
+            {/* key by page id: a page change remounts at the top, like the
+                extension reader (#179 review Important). */}
+            <div
+              className="min-h-0 flex-1 overflow-y-auto p-4 pb-3"
+              key={readerPage.id}
+            >
               <div
                 aria-hidden="true"
                 className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-foreground/30"
@@ -328,15 +347,8 @@ export function LibraryScreen({ storage, onBack }: LibraryScreenProps) {
                 {dictationGameScriptureProgress(readerPage)} ·{' '}
                 {readerPosition.index + 1}/{readerPosition.total}
               </p>
-              {finalStatus !== null ? (
-                <p className="mt-1 text-[11px] leading-snug font-bold text-primary">
-                  {dictationGameFinalProgressLabel(finalStatus)} —{' '}
-                  {dictationGameFinalStatusLine(finalStatus)}
-                </p>
-              ) : null}
-
               <div className="mt-3 flex flex-col gap-3">
-                <div className="flex flex-col gap-2.5 text-sm leading-relaxed font-medium">
+                <div className="flex flex-col gap-2.5 rounded-md border-2 border-dashed border-foreground/20 bg-secondary/20 px-3 py-3 text-sm leading-relaxed font-medium">
                   {dictationGameScriptureParagraphs(readerPage.text).map(
                     (paragraph, index) => (
                       <p key={index}>{paragraph}</p>
@@ -351,6 +363,14 @@ export function LibraryScreen({ storage, onBack }: LibraryScreenProps) {
                     {readerPage.moral}
                   </p>
                 </div>
+                {finalStatus !== null ? (
+                  <div className="rounded-md border-2 border-primary/50 bg-primary/5 px-3 py-2">
+                    <p className="text-xs leading-snug font-bold text-primary">
+                      {dictationGameFinalProgressLabel(finalStatus)} —{' '}
+                      {dictationGameFinalStatusLine(finalStatus)}
+                    </p>
+                  </div>
+                ) : null}
               </div>
             </div>
             <div className="flex shrink-0 gap-2 border-t-2 border-foreground/15 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
@@ -391,77 +411,97 @@ export function LibraryScreen({ storage, onBack }: LibraryScreenProps) {
 type PagesTabProps = {
   view: ReturnType<typeof dictationGameLibraryVolumeSelection>;
   emptyShelf: ReturnType<typeof dictationGameLibraryEmptyShelf>;
-  onBack: () => void;
+  onBackToPractice: () => void;
   onOpen: (
     id: DictationGameScriptureId,
     event: ReactMouseEvent<HTMLButtonElement>,
   ) => void;
 };
 
-function LibraryPagesTab({ view, emptyShelf, onBack, onOpen }: PagesTabProps) {
-  if (emptyShelf === 'practice') {
-    return (
-      <div className="flex flex-col items-start gap-3 rounded-md border-2 border-dashed border-foreground/30 bg-card/60 px-3 py-4">
-        <p className="text-sm leading-snug font-bold">
-          {DICTATION_GAME_LIBRARY_EMPTY}
-        </p>
-        <Button
-          className="min-h-11 px-3"
-          onClick={onBack}
-          type="button"
-          variant="outline"
-        >
-          {DICTATION_GAME_LIBRARY_BACK_TO_PRACTICE}
-        </Button>
-      </div>
-    );
-  }
-  if (emptyShelf === 'neutral') {
-    return (
-      <p className="rounded-md border-2 border-dashed border-foreground/30 bg-card/60 px-3 py-4 text-sm leading-snug font-bold text-muted-foreground">
-        {DICTATION_GAME_LIBRARY_EMPTY_VOLUME}
-      </p>
-    );
-  }
-
+/**
+ * Page shelf (extension ShelfCard parity): rotated chapter badge, boss
+ * portrait medallion ("?" while locked), title lines, the final summary
+ * spanning both columns. Locked cards are groups, never buttons, and
+ * show only their lock hint as the second line.
+ */
+function LibraryPagesTab({
+  view,
+  emptyShelf,
+  onBackToPractice,
+  onOpen,
+}: PagesTabProps) {
   return (
     <div className="flex flex-col gap-2">
-      <p className="text-[11px] font-black text-muted-foreground">
-        {view.pageProgress?.label} · {view.ngoProgress?.label}
-      </p>
+      {view.pageProgress !== null ? (
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-[11px] font-black tracking-[0.08em] text-muted-foreground uppercase">
+            {view.pageProgress.total} trang chặng + 1 trang tổng kết
+          </p>
+          <p
+            aria-live="polite"
+            className="shrink-0 text-xs font-black whitespace-nowrap tabular-nums"
+          >
+            {view.pageProgress.label}
+          </p>
+        </div>
+      ) : null}
+
+      {emptyShelf === 'practice' ? (
+        <div className="flex flex-col items-start gap-2 rounded-md border-2 border-dashed border-foreground/40 bg-secondary/30 px-3 py-2.5">
+          <p className="text-xs leading-snug font-bold">
+            {DICTATION_GAME_LIBRARY_EMPTY}
+          </p>
+          <Button
+            className="min-h-11 px-3"
+            onClick={onBackToPractice}
+            type="button"
+            variant="outline"
+          >
+            {DICTATION_GAME_LIBRARY_BACK_TO_PRACTICE}
+          </Button>
+        </div>
+      ) : null}
+      {emptyShelf === 'neutral' ? (
+        <p className="rounded-md border-2 border-dashed border-foreground/40 bg-secondary/30 px-3 py-2.5 text-xs leading-snug font-bold">
+          {DICTATION_GAME_LIBRARY_EMPTY_VOLUME}
+        </p>
+      ) : null}
+
       <ul className="grid grid-cols-2 gap-2">
-        {view.cards.map((card) =>
-          card.unlocked ? (
-            <li key={card.id}>
-              <button
-                className="flex min-h-11 w-full flex-col gap-1 rounded-md border-2 border-foreground bg-card px-2.5 py-2 text-left shadow-[2px_2px_0_var(--foreground)]"
-                onClick={(event) => onOpen(card.id, event)}
-                type="button"
+        {view.cards.map((card) => {
+          const spanClass = card.kind === 'final' ? 'col-span-2' : 'col-span-1';
+          const accessibleLabel = card.unlocked
+            ? card.kind === 'final'
+              ? 'Đọc trang tổng kết'
+              : `Đọc ${card.chapterName}: ${card.title}`
+            : `${card.kind === 'final' ? 'Tổng kết' : `Chặng ${card.chapter} — ${card.chapterName}`}: ${card.lockedLabel}`;
+          const body = (
+            <>
+              <span className="flex items-center justify-between gap-1">
+                <span className="inline-flex -rotate-2 items-center rounded-sm border border-primary px-1 py-px text-[9px] font-black tracking-[0.08em] text-primary uppercase">
+                  {card.kind === 'chapter' ? `Chặng ${card.chapter}` : 'Tổng kết'}
+                </span>
+                {card.unlocked ? (
+                  <BookOpenText
+                    aria-hidden="true"
+                    className="size-3.5 shrink-0 text-primary"
+                  />
+                ) : (
+                  <Lock
+                    aria-hidden="true"
+                    className="size-3.5 shrink-0 text-muted-foreground"
+                  />
+                )}
+              </span>
+              <span
+                aria-hidden="true"
+                className="relative mx-auto mt-1.5 grid size-12 place-items-center overflow-hidden rounded-full border-2 border-foreground/40 bg-background"
               >
-                <span className="flex items-center gap-1.5 text-[10px] font-black tracking-[0.06em] text-primary uppercase">
-                  {card.kind === 'final' ? (
-                    <BookOpenText aria-hidden="true" className="size-3.5" />
-                  ) : null}
-                  {card.kind === 'final'
-                    ? 'Tổng kết'
-                    : `Chặng ${card.chapter} · ${card.chapterName}`}
-                </span>
-                <span className="text-[13px] leading-snug font-black">
-                  {card.title}
-                </span>
-              </button>
-            </li>
-          ) : (
-            <li
-              aria-label={`${card.title} — ${card.lockedLabel}`}
-              className="flex min-h-11 flex-col gap-1 rounded-md border-2 border-dashed border-foreground/30 bg-card/60 px-2.5 py-2 text-muted-foreground"
-              key={card.id}
-            >
-              <span className="flex items-center gap-1.5">
                 {card.kind === 'chapter' ? (
                   <span
-                    aria-hidden="true"
-                    className="size-7 shrink-0 overflow-hidden rounded-full border border-foreground/40 bg-background opacity-50 grayscale"
+                    className={`block size-full ${
+                      card.unlocked ? '' : 'opacity-25 grayscale'
+                    }`}
                   >
                     <DictationGamePortrait
                       portraitKey={dictationGamePortraitKeyForEntityId(
@@ -470,24 +510,61 @@ function LibraryPagesTab({ view, emptyShelf, onBack, onOpen }: PagesTabProps) {
                     />
                   </span>
                 ) : (
-                  <Lock aria-hidden="true" className="size-4 shrink-0" />
+                  <BookOpenText
+                    aria-hidden="true"
+                    className={`size-5 ${
+                      card.unlocked ? '' : 'opacity-40'
+                    }`}
+                  />
                 )}
-                <span className="text-[10px] font-black tracking-[0.06em] uppercase">
-                  {card.kind === 'final'
-                    ? 'Tổng kết'
-                    : `Chặng ${card.chapter} · ${card.chapterName}`}
+                {!card.unlocked ? (
+                  <span className="absolute inset-0 grid place-items-center text-sm font-black">
+                    ?
+                  </span>
+                ) : null}
+              </span>
+              <span className="mt-1.5 block text-center">
+                <span className="block text-xs leading-tight font-black">
+                  {card.kind === 'chapter' ? card.chapterName : card.title}
+                </span>
+                <span
+                  className={`mt-0.5 block text-[11px] leading-snug font-bold ${
+                    card.unlocked ? 'text-foreground' : 'text-muted-foreground'
+                  }`}
+                >
+                  {card.unlocked
+                    ? card.kind === 'chapter'
+                      ? card.title
+                      : 'Đọc trang tổng kết'
+                    : card.lockedLabel}
                 </span>
               </span>
-              <span className="text-[13px] leading-snug font-black">
-                {card.title}
-              </span>
-              <span className="flex items-center gap-1 text-[11px] leading-snug font-bold">
-                <Lock aria-hidden="true" className="size-3.5" />
-                {card.lockedLabel}
-              </span>
+            </>
+          );
+
+          return card.unlocked ? (
+            <li className={spanClass} key={card.id}>
+              <button
+                aria-label={accessibleLabel}
+                className="flex min-h-11 w-full flex-col rounded-md border-2 border-foreground bg-card px-2.5 py-2 shadow-[2px_2px_0_var(--foreground)]"
+                onClick={(event) => onOpen(card.id, event)}
+                type="button"
+              >
+                {body}
+              </button>
             </li>
-          ),
-        )}
+          ) : (
+            <li className={spanClass} key={card.id}>
+              <div
+                aria-label={accessibleLabel}
+                className="flex min-h-11 flex-col rounded-md border-2 border-dashed border-foreground/30 bg-card/60 px-2.5 py-2 text-muted-foreground"
+                role="group"
+              >
+                {body}
+              </div>
+            </li>
+          );
+        })}
       </ul>
     </div>
   );
@@ -499,24 +576,34 @@ function LibraryNgosTab({
   view: ReturnType<typeof dictationGameLibraryVolumeSelection>;
 }) {
   return (
-    <div className="flex flex-col gap-3">
-      <p className="text-[11px] font-black text-muted-foreground">
-        {view.ngoProgress?.label}
-      </p>
+    <div className="flex flex-col gap-2">
+      {view.ngoProgress !== null ? (
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-[11px] font-black tracking-[0.08em] text-muted-foreground uppercase">
+            {view.ngoProgress.total} dòng ngộ
+          </p>
+          <p
+            aria-live="polite"
+            className="shrink-0 text-xs font-black whitespace-nowrap tabular-nums"
+          >
+            {view.ngoProgress.label}
+          </p>
+        </div>
+      ) : null}
       {view.ngoGroups.map((group) => (
         <section
+          aria-current={group.current ? 'step' : undefined}
           aria-label={`Chặng ${group.chapter}: ${group.chapterName}`}
-          className="flex flex-col gap-1.5"
+          className={`flex flex-col gap-1.5 rounded-md border-2 px-2.5 py-2 ${
+            group.current
+              ? 'border-primary bg-primary/5'
+              : 'border-foreground/20 bg-card/70'
+          }`}
           key={group.chapter}
         >
           <div className="flex items-baseline justify-between gap-2">
-            <h2 className="text-xs font-black">
+            <h2 className="text-xs leading-tight font-black">
               Chặng {group.chapter} · {group.chapterName}
-              {group.current ? (
-                <span className="ml-1.5 rounded-sm border border-primary px-1 py-px text-[9px] font-black tracking-wide text-primary uppercase">
-                  {DICTATION_GAME_LIBRARY_CURRENT_CHAPTER}
-                </span>
-              ) : null}
             </h2>
             <p className="shrink-0 text-[11px] font-black text-muted-foreground tabular-nums">
               {group.openedCount}/{group.total}
@@ -525,6 +612,11 @@ function LibraryNgosTab({
           <p className="text-[11px] leading-snug font-bold text-muted-foreground">
             {group.theme}
           </p>
+          {group.current ? (
+            <p className="inline-flex w-fit rounded-sm border border-primary px-1 py-px text-[9px] font-black tracking-[0.08em] text-primary uppercase">
+              {DICTATION_GAME_LIBRARY_CURRENT_CHAPTER}
+            </p>
+          ) : null}
           <ul className="flex flex-col gap-1.5">
             {group.lines.map((line) => (
               <li

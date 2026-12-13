@@ -4,7 +4,7 @@
  * reset confirmation. Only `game:dictation` is wiped — the parent owns the
  * actual reset through the game hook.
  */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { Button } from '@riff/components/ui/button';
 
@@ -14,20 +14,39 @@ export const DICTATION_GAME_RESET_DESCRIPTION =
   'Toàn bộ hồ sơ game, hành trình, trang kinh và dòng ngộ trên máy sẽ bị xoá. Phiên Nghe chép, bản nháp và tiến trình video không bị đụng.';
 export const DICTATION_GAME_RESET_CANCEL = 'Giữ lại';
 export const DICTATION_GAME_RESET_CONFIRM = 'Xoá hành trình';
+/** Confirmation line after the reset (extension toast copy). */
+export const DICTATION_GAME_RESET_TOAST = 'Đã xoá hành trình';
 
 export function ResetJourney({ onReset }: { onReset: () => void }) {
   const [confirming, setConfirming] = useState(false);
+  const [done, setDone] = useState(false);
+
+  useEffect(() => {
+    if (!done) return;
+    const timer = setTimeout(() => setDone(false), 4000);
+    return () => clearTimeout(timer);
+  }, [done]);
 
   if (!confirming) {
     return (
-      <Button
-        className="min-h-11 w-full bg-destructive/10 px-3 text-destructive"
-        onClick={() => setConfirming(true)}
-        type="button"
-        variant="ghost"
-      >
-        {DICTATION_GAME_RESET_ACTION}
-      </Button>
+      <div className="flex flex-col gap-1.5">
+        <Button
+          className="min-h-11 w-full bg-destructive/10 px-3 text-destructive"
+          onClick={() => setConfirming(true)}
+          type="button"
+          variant="ghost"
+        >
+          {DICTATION_GAME_RESET_ACTION}
+        </Button>
+        {done ? (
+          <p
+            className="text-center text-xs leading-snug font-black text-primary"
+            role="status"
+          >
+            {DICTATION_GAME_RESET_TOAST}
+          </p>
+        ) : null}
+      </div>
     );
   }
 
@@ -45,6 +64,7 @@ export function ResetJourney({ onReset }: { onReset: () => void }) {
           onClick={() => {
             onReset();
             setConfirming(false);
+            setDone(true);
           }}
           type="button"
           variant="destructive"

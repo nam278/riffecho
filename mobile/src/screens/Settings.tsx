@@ -10,6 +10,8 @@
  */
 import { useEffect, useState } from 'react';
 
+import { BookOpenText, ChevronRight } from 'lucide-react';
+
 import { GEMINI_PROVIDER } from '@riff/lib/ai';
 import {
   LIVE_TRANSCRIBE_MODELS,
@@ -299,31 +301,48 @@ export function SettingsScreen({
               </div>
 
               {onOpenLibrary !== undefined ? (
-                <div className="flex flex-col gap-1.5">
-                  <Button
-                    className="min-h-11 w-full justify-between px-3"
-                    onClick={onOpenLibrary}
-                    type="button"
-                    variant="outline"
-                  >
-                    <span>{DICTATION_GAME_LIBRARY_TITLE}</span>
+                <Button
+                  className="min-h-11 w-full justify-between gap-2 px-3"
+                  onClick={onOpenLibrary}
+                  type="button"
+                  variant="outline"
+                >
+                  <span className="flex min-w-0 items-center gap-2 text-left">
+                    <BookOpenText
+                      aria-hidden="true"
+                      className="size-4 shrink-0"
+                    />
+                    <span className="min-w-0">
+                      <span className="block truncate">
+                        {DICTATION_GAME_LIBRARY_TITLE}
+                      </span>
+                      <span className="block text-[11px] leading-snug font-bold whitespace-normal text-muted-foreground">
+                        {DICTATION_GAME_LIBRARY_SETTINGS_HINT}
+                      </span>
+                    </span>
+                  </span>
+                  <span className="flex shrink-0 items-center gap-1">
                     {gameCollections !== null &&
                     dictationGameLibraryHasContent(
                       gameCollections.scriptures,
                       gameCollections.ngos,
                     ) ? (
-                      <span className="text-xs font-black text-muted-foreground tabular-nums">
+                      <span
+                        aria-live="polite"
+                        className="text-xs font-black text-muted-foreground tabular-nums"
+                      >
                         {dictationGameLibrarySummary(
                           gameCollections.scriptures,
                           gameCollections.ngos,
                         )}
                       </span>
                     ) : null}
-                  </Button>
-                  <p className="text-[11px] leading-snug font-bold text-muted-foreground">
-                    {DICTATION_GAME_LIBRARY_SETTINGS_HINT}
-                  </p>
-                </div>
+                    <ChevronRight
+                      aria-hidden="true"
+                      className="size-4 text-muted-foreground"
+                    />
+                  </span>
+                </Button>
               ) : null}
 
               {onResetGame !== undefined ? (
