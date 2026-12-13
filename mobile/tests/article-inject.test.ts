@@ -696,7 +696,10 @@ describe('cosmetic ad hiding injection (#227)', () => {
     ]);
     posted = [];
 
-    // Tap-word still posts (tap script installed by earlier tests).
+    // Tap-word still posts. Installing the tap script here keeps
+    // this test self-contained instead of relying on earlier tests
+    // in the file; the install guard makes it a no-op in full runs.
+    runScript(buildTapWordScript());
     const paragraph = document.querySelector('p') as Element;
     dispatchPointer(paragraph, 'pointerdown', 105, 10);
     dispatchPointer(paragraph, 'pointerup', 105, 10);

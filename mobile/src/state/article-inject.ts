@@ -625,12 +625,15 @@ export function buildParagraphSpeakStateScript(input: {
  * - Irregular exact class names with no delimited segment
  *   (`.adbox`, `.advertisement`, …).
  *
- * The RiffEcho-injected names (`.riffecho-dich-*`,
- * `#riffecho-dich-style`, `#riffecho-cosmetic-ad-style`) contain no
- * delimited `ad` segment and match nothing here — verified by the
- * fixture regression test. Like the Dịch style block, injection
- * is idempotent via the style element id; a failed/absent match
- * leaves the original page exactly as-is.
+ * The RiffEcho-injected Dịch names (`.riffecho-dich-*`,
+ * `#riffecho-dich-style`) contain no delimited `ad` segment and
+ * match nothing here. `#riffecho-cosmetic-ad-style` does self-match
+ * `[id*="-ad-"]` (its own segments are riffecho|cosmetic|ad|style),
+ * but that self-match is inert: `display:none` on a `<style>`
+ * element does not disable its rules, so the sheet still applies —
+ * verified by the fixture regression test. Like the Dịch style
+ * block, injection is idempotent via the style element id; a
+ * failed/absent match leaves the original page exactly as-is.
  */
 const COSMETIC_AD_SELECTORS: readonly string[] = [
   // Google AdSense / GPT programmatic units.
