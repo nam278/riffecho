@@ -2,33 +2,74 @@
 
 Luyện nói tiếng Anh bằng những đoạn lời nói thật, ngắn — ngay trên YouTube.
 
-RiffEcho là extension Chrome: mở video → panel lấy caption và chia câu → nghe một riff → ghi âm nhắc lại → nghe lại và **Kiểm tra** bằng word diff. Panel luyện chạy trong **side panel Chrome** hoặc **dock ngay trong trang YouTube** (popup → **Hiện trên trang**); cả hai là cùng một app, chỉ một surface hoạt động. Bật bản dịch EN–VI để hiểu nghĩa từng câu; chuyển sang **Xem** để phát liên tục với transcript highlight và bấm câu để tua; chuyển sang **Nghe chép** để nghe từng câu và gõ lại, được chấm theo từ. Nghe chép và Luyện cùng chơi một hành trình **Tây Du Ký** local (81 kiếp nạn, 9 chặng, boss mỗi chặng); mỗi lần **Thỉnh Kinh** mở một **quyển** mới — Quyển 1, rồi Quyển 2 "Hậu Thỉnh Kinh", rồi Quyển 3 "Truyền Kinh", mỗi quyển có chặng, boss, truyện và dòng ngộ riêng (Quyển 2 ở v1.34, Quyển 3 ở nhánh v1.35; chưa phát hành). **Luyện** có **Máy nghe**: mặc định Chrome nhận dạng ngay trên máy (audio không rời máy), hoặc bật **Ưu tiên AI** trong Cài đặt → Nói để dùng Google Gemini — chữ hiện theo thời gian thực trong lúc ghi âm, đúng những gì engine nghe được, không phải điểm. Bôi đen một từ/cụm trong transcript, trong thanh phụ đề hoặc trên bất kỳ trang web nào để tra nghĩa ngay tại chỗ. Popup mở bằng icon trên thanh công cụ có ô tra từ nhanh (gõ từ/cụm) và `/btw` hỏi AI không kèm video. Phụ đề trên trang mặc định nằm dưới player; bật **Phụ đề trong video** trong Cài đặt → Phụ đề để đưa vào player như caption YouTube, đồng thời chỉnh font/weight/italic/màu/cỡ/viền cho EN và VI cùng nền.
+RiffEcho lấy phụ đề của video, chia thành từng câu, rồi cho bạn luyện theo vòng lặp:
+
+**Nghe mẫu → ghi âm nhắc lại / gõ lại → Kiểm tra bằng so khớp từng từ.**
+
+Không tài khoản, không backend, không lưu bản ghi âm. Mọi thứ chạy ngay trong Chrome, cạnh video đang xem.
 
 ![RiffEcho trên YouTube: phụ đề song ngữ dưới player, panel trong trang và câu đang luyện](store/assets/screenshot-hero.png)
 
-## Chế độ
+## Tính năng chính
 
-- **Xem** — video phát liên tục bằng control của YouTube; panel hiện transcript + bản dịch, highlight câu đang phát, tự cuộn theo câu (bật/tắt trong Cài đặt), bấm một câu để tua tới đó và phát tiếp. Không ghi âm, không tự lặp. Đây là chế độ mặc định.
-- **Luyện** — repeat-after: nghe một riff đúng một lượt, video dừng, rồi bấm **Ghi âm** để nhắc lại; card một câu cho **Nghe mẫu**, **Nghe giọng mình**, **Thử lại**, **Kiểm tra** cùng hàng **Câu trước / Câu sau / Bỏ qua**, một take mỗi lần. Không caption vẫn luyện được bằng A/B thủ công (không có **Kiểm tra** vì thiếu câu đích). Card có **Máy nghe** hiện chữ trong lúc nói: mặc định Chrome nhận dạng trên máy và audio không rời máy (cần gói tiếng Anh, tải trong Cài đặt → Nói); bật **Ưu tiên AI** + có key Google Gemini thì audio của take stream lên Gemini Live để hiện chữ. Sau khi chữ chốt, **Kiểm tra** so chữ đó với câu đích bằng đúng word-level diff của Nghe chép — text-match, không phải điểm phát âm — và cộng một lượt game Tây Du Ký dùng chung với Nghe chép (dedupe theo video+câu trong phiên panel). Không lưu audio/transcript/diff.
-- **Nghe chép** — nghe một câu rồi gõ lại cả câu; chữ và bản dịch bị ẩn tới khi **Kiểm tra** hoặc **Xem đáp án**. Kết quả là word-level diff với `Đúng X/Y từ`, `gần đúng` và `từ thừa`; chú thích không lời `[music]`/`♪…♪` được bỏ qua khi so khớp nhưng vẫn hiện trong đáp án; **Thử lại**/**Câu sau**, toggle **Bỏ qua từ thừa đầu/cuối** (mặc định bật, trong **Cài đặt → Thiết lập chung**) và **tổng kết** cuối video. Phiên theo video chỉ sống trong bộ nhớ panel: không lưu lịch sử/kết quả, không chấm phát âm, không AI grading.
+### Ba chế độ luyện
 
-**Hai surface:** panel luyện nằm trong **side panel Chrome** hoặc **dock bên phải trang YouTube** bằng **Hiện trên trang** trong popup (chỉ khi tab đang mở là video `/watch`). Panel in-page dùng đúng app side panel, full chiều cao, kéo rộng 320–560px và nhớ width; đóng hoặc rời watch page thì panel tự đóng, không tự mở khi vào video. Chỉ một surface chạy tại một thời điểm: side panel Chrome chuyển sang trạng thái “Đang mở trên trang” khi panel in-page đang dùng. Nếu YouTube chặn micro trong iframe (Permissions-Policy), panel hướng dẫn **Ghi trong side panel Chrome**; on-device translation vẫn chạy trong panel in-page nhờ iframe mang `allow="microphone; translator; on-device-speech-recognition"`.
+- **Xem** (mặc định) — Phát video liên tục như YouTube, transcript được highlight theo câu đang phát. Bấm vào câu để tua tới đó; tự cuộn theo câu (tắt được trong Cài đặt).
+- **Luyện** — Nghe một câu một lượt, video tự dừng, bấm **Ghi âm** để nhắc lại.
+  - **Máy nghe** hiện transcript *đúng những gì engine nghe được* theo thời gian thực: mặc định bằng nhận dạng giọng nói ngay trên máy (audio không rời máy); bật **Ưu tiên AI** trong Cài đặt → Nói để dùng Google Gemini.
+  - Sau khi ghi xong, **Kiểm tra** so transcript với câu gốc bằng word diff — đây là khớp chữ của bản ghi âm, **không phải điểm phát âm**.
+  - Video không có phụ đề vẫn luyện được bằng cách tự đặt đoạn A/B thủ công (khi đó không có Kiểm tra vì thiếu câu đích).
+- **Nghe chép** — Nghe một câu rồi gõ lại cả câu; đáp án hiện sau khi **Kiểm tra** hoặc **Xem đáp án**, kèm diff từng từ (`Đúng X/Y từ`, từ thừa, gần đúng). Chú thích không lời như `[music]` được bỏ qua khi chấm. Cuối video có tổng kết.
 
-Popup từ icon là **Cài đặt nhanh + tra từ/`/btw`**, không phải bản thu nhỏ của panel luyện: không có drill/loop/ghi âm, không điều khiển player. Popup dùng chung năm tab với dialog trong panel — **Thiết lập chung → Dịch → Phụ đề → Nói → AI** — và có hai nút **Mở side panel** / **Hiện trên trang**. Tab **Dịch** chỉ probe readiness khi được mở; mở popup, tra từ hay chat không đọc player/caption.
+### Phụ đề trên trang & tra từ
 
-Bản dịch EN–VI là tuỳ chọn, mặc định tắt; nguồn **Tự động / On-device / YouTube / AI**. **Tự động** thử YouTube trước — track VI có sẵn nếu bật **Ưu tiên phụ đề VI có sẵn** (mặc định bật), không có thì `tlang=vi` — rồi mới fallback on-device khi YouTube lỗi hoặc thiếu cue. Bật **Ưu tiên AI trong Tự động** (mặc định tắt) để chèn AI sau track VI có sẵn và trước `tlang=vi`/on-device; AI lỗi hoặc chưa có key sẽ fallback kèm hint. Nguồn AI là BYOK: mặc định dùng **Google Gemini** với key AI Studio (model `gemini-3.5-flash-lite`), hoặc chuyển sang **OpenCode Go** với API key, hoặc preset **Tự cấu hình (OpenAI-compatible)** với Base URL + Model ID (key tuỳ chọn) trong **Cài đặt → AI**; OpenCode Go có catalog model + effort + usage, Gemini có catalog tĩnh (Flash-Lite/Flash/Hydrogen) + effort nhưng không có usage, endpoint tự cấu hình thì không có catalog/effort. Chỉ câu đang chọn, câu trước đó làm ngữ cảnh và tối đa 3 câu kế tiếp trong panel hoặc trên thanh phụ đề được dịch trước trong một batch (ở Nghe chép, chỉ câu đã kiểm tra/xem đáp án và không gửi câu trước). Năm kiểu giao diện **Sổ tay (mặc định) / Comic / Phòng thu / Tạp chí / Băng từ**, chế độ **Sáng / Tối / Hệ thống**, tự cuộn, bật/tắt + nguồn dịch, trigger tra từ nằm trong **Cài đặt** (bánh răng ở header). Theme, năm tab, lookup và bản dịch áp dụng ngay và lưu trên máy.
+- Thanh phụ đề đọc-only dưới player (mặc định) hoặc lồng trong video như caption YouTube — chỉnh được font, cỡ, màu, viền chữ cho cả EN lẫn VI trong Cài đặt → Phụ đề.
+- Bôi đen (hoặc click đúp) bất kỳ chữ tiếng Anh nào — trong transcript, phụ đề, hay trên mọi trang web — để tra nghĩa ngay tại chỗ. Từ đơn có phiên âm, định nghĩa, ví dụ; cụm/câu dài tới 500 ký tự chỉ lấy nghĩa tiếng Việt. Phát âm bằng giọng đọc trên máy, hoặc Google Gemini nếu bật trong Cài đặt.
+- Dịch EN–VI tuỳ chọn dưới mỗi câu: **Tự động** (phụ đề VI sẵn của YouTube → YouTube tự dịch → trên máy), hoặc chỉ dùng AI khi bạn bật **Ưu tiên AI**.
 
-**Tra từ:** bôi đen text tiếng Anh trong transcript, trong đáp án Nghe chép đã mở, trong thanh phụ đề hoặc trên bất kỳ trang web nào (click đúp một từ cũng tra được; bật/tắt trong Cài đặt); trong popup, gõ từ/cụm vào ô tra nhanh (không bật selection/click đúp). Từ đơn có phiên âm, definition, ví dụ; cụm/câu tới **500 ký tự** chỉ lấy nghĩa VI và bỏ qua dictionary. Phát âm mặc định bằng TTS trên máy; bật **Google TTS** trong Cài đặt → AI để chọn 1 trong 30 giọng và model Flash-Lite/Flash, lỗi hoặc thiếu key tự fallback về giọng máy. Nghĩa VI lấy từ AI khi bạn chọn nguồn AI hoặc bật **Ưu tiên AI trong Tự động**, còn lại chạy on-device nếu gói đã có; không tự tải gói, không gọi AI ngầm. Kết quả cache trong phiên. Chữ đã chọn được gửi tới `dictionaryapi.dev` (và provider AI khi lookup dùng AI); có thể tắt trong **Cài đặt → Thiết lập chung**. Tra trên mọi trang cần quyền đọc trang khi cài; tắt toggle thì card không dựng và không có yêu cầu tra nào từ trang.
+### Hỏi AI (`/btw`)
 
-**Âm thanh Google (tuỳ chọn):** **Máy nghe** mặc định chạy Chrome trên máy; bật **Ưu tiên AI** trong **Cài đặt → Nói** để stream audio take lên Gemini Live, và chọn model `gemini-3.5-transcribe-live` khi engine đó bật. Ngoài live transcript, bật Google TTS trong **Cài đặt → AI** để lookup card phát giọng Gemini; chọn giọng và model tuỳ ý. Cả hai chỉ chạy khi bật/có key; RiffEcho không lưu audio, transcript hay output TTS và không thêm host/permission.
+- Trong panel: chat nối tiếp theo từng video, gửi kèm ngữ cảnh bạn chọn (mặc định chỉ gửi câu hỏi).
+- Trong popup: hỏi nhanh không kèm video.
+- Mặc định **tắt**; không lưu lịch sử chat.
 
-**Bản dịch AI (tuỳ chọn):** khi chọn nguồn AI hoặc bật **Ưu tiên AI trong Tự động**, chỉ text của riff đang chọn, câu EN ngay trước làm ngữ cảnh và tối đa 3 câu kế tiếp trong panel hoặc trên thanh phụ đề được gửi tới provider đang cấu hình (ở Nghe chép, chỉ câu đã kiểm tra/xem đáp án và không gửi câu trước). Provider mặc định là **Google Gemini** (`gemini-3.5-flash-lite`); vẫn chọn được **OpenCode Go** hoặc endpoint **Tự cấu hình** bạn lưu; manifest chỉ xin quyền với đúng origin khi bạn bấm **Lưu endpoint** (OpenCode và Gemini dùng host cố định). API key (nếu có) và Base URL lưu trong `chrome.storage.local` trên máy, không sync và không mã hoá — ai mở được profile Chrome có thể đọc; không bị log. Bản dịch AI cache theo video trên máy (TTL 30 ngày, tối đa 50 video/2.000 entry mỗi video) và xoá được trong **Cài đặt → AI**. Nguồn `Tự động` chỉ dùng AI khi bật **Ưu tiên AI trong Tự động**; nguồn AI tường minh lỗi không tự fallback.
+### Game Tây Du Ký (tuỳ chọn, chạy local)
 
-**Hỏi AI bằng `/btw` (tuỳ chọn, mặc định tắt):** bật trong **Cài đặt → AI**, rồi gõ `/btw` hoặc `/btw câu hỏi` trong ô tra từ. Trong panel, chat nối tiếp **theo từng video**: chọn ngữ cảnh **Không / Câu này / Cả video** một lần cho cả cuộc chat, mặc định chỉ gửi câu hỏi; **System prompt `/btw`** sửa được trong **Cài đặt → AI**, đóng băng theo cuộc chat và **New chat** mới nhận prompt mới. Trong popup, `/btw` là chat nhanh **không kèm video**, dùng prompt nhanh cố định, chỉ gửi câu hỏi + lịch sử chat và sống trong bộ nhớ popup. Cả hai giữ tối đa 12 lượt gần nhất; câu hỏi/trả lời không được lưu vào storage, không dùng cache bản dịch và không nằm trong lịch sử. Dùng đúng provider/key/model/effort AI đang cấu hình; Dừng, Cuộc trò chuyện mới hoặc đổi video sẽ huỷ request trong panel, đóng popup huỷ request popup.
+Nghe chép và Luyện cùng chơi một hành trình trên máy: **3 quyển × 81 kiếp nạn**, boss mỗi 9 kiếp nạn, dòng ngộ sau mỗi câu, trang chân kinh khi hạ boss, **Hành trình**, **Tàng Kinh Các**, **Thỉnh Kinh** mở quyển mới và ảnh chia sẻ PNG. Game chỉ là lớp trình bày trên kết quả Kiểm tra sẵn có — tắt game trong Cài đặt thì mọi thứ vẫn hoạt động, Tàng Kinh Các vẫn đọc được.
 
-Transcript, bản ghi, tiến độ, bản dịch on-device/YouTube vẫn nằm trên máy — không tài khoản RiffEcho, không backend. Bốn đường text ra ngoài — tra từ, bản dịch AI, `/btw` và text Google TTS khi bạn bật rồi bấm loa — đều opt-in và có disclosure (provider AI mặc định là Google Gemini, hoặc OpenCode Go/endpoint bạn tự cấu hình và cấp quyền); prompt `/btw` tuỳ chỉnh trong panel cũng được gửi cùng request và chỉ lưu local. Thêm một đường audio opt-in: chỉ khi bạn bật **Ưu tiên AI** và bấm ghi một take Luyện, micro mới stream tới Gemini Live; engine on-device mặc định không gửi audio và không gọi token. Token ngắn hạn do background mint, key không nằm trong URL WebSocket, không lưu audio/transcript. Panel in-page là iframe extension cross-origin trên `youtube.com`: trang không đọc được nội dung panel hay `chrome.storage.local`, WAR chỉ mở `sidepanel.html` cho YouTube và không thêm permission/host permission/outbound path. Nháp và kết quả Nghe chép chỉ nằm trong bộ nhớ panel, không lưu storage và không gửi đi; bản dịch/tra từ cho câu Nghe chép chỉ chạy sau khi kiểm tra hoặc xem đáp án, và ô tra từ cố định cùng `/btw` không xuất hiện trong mode này. Luyện **Kiểm tra** chỉ so chữ **Máy nghe** đã nghe với câu đích bằng word diff trên máy; kết quả diff, audio và transcript không được lưu hay gửi đi, còn hành trình game chỉ ghi `game:dictation` trong `chrome.storage.local`.
+### Hai cách mở panel
 
-Nói đuổi (shadowing đồng thời) vẫn ở roadmap.
+- **Side panel Chrome** (mặc định), hoặc
+- **Dock ngay trong trang YouTube** qua popup → **Hiện trên trang** (kéo rộng 320–560px).
+
+Chỉ một panel hoạt động tại một thời điểm. Icon trên thanh công cụ mở popup Cài đặt nhanh + tra từ + `/btw`, không phải bản thu nhỏ của panel luyện.
+
+## Cách dùng nhanh
+
+1. Mở một video YouTube có phụ đề tiếng Anh.
+2. Bấm icon RiffEcho → **Mở side panel** (hoặc **Hiện trên trang**).
+3. Chọn chế độ **Xem**, **Luyện** hay **Nghe chép** rồi luyện theo câu hiện tại.
+
+> Chưa có phụ đề? Panel vẫn mở được: chọn **Luyện** và tự đặt đoạn A/B thủ công.
+
+## Riêng tư — tóm tắt
+
+Mặc định **không có gì rời máy**. Các đường ra ngoài sau đây đều opt-in, chỉ gửi đúng nội dung của tính năng đó:
+
+| Tính năng | Gửi đi đâu | Khi nào |
+| --- | --- | --- |
+| Tra từ | Từ/cụm bạn chọn → `dictionaryapi.dev` (nghĩa VI qua AI khi nguồn dịch là AI) | Bạn bôi chọn để tra |
+| Dịch AI | Câu đang xem + câu trước (ngữ cảnh) + tối đa 3 câu kế tiếp → provider AI bạn chọn | Nguồn AI được bật / bật Ưu tiên AI |
+| `/btw` | Câu hỏi + ngữ cảnh bạn chọn (hoặc lịch sử chat trong popup) → provider AI | Bạn bật `/btw` rồi gửi |
+| Google TTS | Chữ cần phát âm → Google Gemini | Bật Google TTS rồi bấm loa |
+| Máy nghe bằng AI | Audio của take đang ghi → Google Gemini Live | Bật **Ưu tiên AI** rồi ghi âm |
+
+Những điều còn lại luôn ở trên máy:
+
+- Transcript, tiến độ, game, bản dịch on-device/YouTube: lưu trong `chrome.storage.local`.
+- API key AI (nếu có) lưu local, **không sync, không mã hóa** — ai mở được profile Chrome là đọc được; extension không log key.
+- Không lưu audio/transcript/bản ghi; không chấm phát âm bằng AI; không có tài khoản RiffEcho hay máy chủ nào.
+- Panel dock trong trang là iframe cross-origin: trang YouTube không đọc được nội dung panel hay dữ liệu của extension.
 
 ## Giao diện
 
@@ -40,60 +81,55 @@ Nói đuổi (shadowing đồng thời) vẫn ở roadmap.
 | --- | --- |
 | ![Gõ lại câu đang nghe và chấm theo từng từ](store/assets/screenshot-dictation.png) | ![Chỉnh font, weight, màu, cỡ và kiểu viền cho phụ đề EN/VI](store/assets/screenshot-style.png) |
 
+## Ứng dụng mobile
+
+Bản **iOS/Android** đang được phát triển trong [`mobile/`](mobile/) (Capacitor, dùng chung logic với extension), hiện ở pha P4 và **chưa phát hành trên store**. Chi tiết: [`docs/product-truth/projects/riff/mobile-spec.md`](docs/product-truth/projects/riff/mobile-spec.md).
+
 ## Yêu cầu
 
-- Chrome / Edge 114+ (cần Side Panel API; **Mở side panel** và handoff mic từ panel in-page cần Chrome 116+; Chrome 141+ có thể tự đóng side panel khi mở panel in-page)
-- Node 20+
+- Chrome / Edge 114+ (cần Side Panel API; một số tính năng panel in-page cần Chrome 116+ trở lên).
+- Khi phát triển extension: Node 20+ và pnpm. Riêng mobile cần Node 24 + JDK 21.
 
-## Dev
+## Phát triển
+
+Extension:
 
 ```bash
 pnpm install
-pnpm dev
-```
-
-Sau đó load extension unpacked từ `.output/chrome-mv3-dev`.
-
-## Build
-
-```bash
-pnpm build
-```
-
-Load từ `.output/chrome-mv3`.
-
-## Test
-
-```bash
-pnpm test
+pnpm dev        # nạp bản dev từ .output/chrome-mv3-dev
+pnpm build      # bản production ở .output/chrome-mv3
+pnpm zip        # đóng gói .output/riff-<version>-chrome.zip
+pnpm test       # Vitest
 pnpm run compile
 ```
 
+Mobile (Node 24):
+
+```bash
+cd mobile
+npm install
+npm test
+npm run build
+```
+
+Mỗi PR/push đều được GitHub Actions kiểm tra tự động (extension + mobile + Android + iOS). Gắn tag `v*` khớp version trong `package.json` sẽ đóng gói zip extension, APK Android và app iOS simulator đính vào GitHub Release.
+
 ## Tài liệu
 
-- Bắt đầu ở `docs/README.md` — bản đồ tài liệu.
-- Design spec: `docs/product-truth/projects/riff/design-spec.md`.
-- Workflow và gate cho agent: `AGENTS.md`.
-- Handoff cũ (lịch sử): `docs/research/handoffs/2026-12-01-riff-handoff.md`.
+- Bản đồ tài liệu: [`docs/README.md`](docs/README.md)
+- Design spec: [`docs/product-truth/projects/riff/design-spec.md`](docs/product-truth/projects/riff/design-spec.md)
+- Workflow và gate cho agent: [`AGENTS.md`](AGENTS.md)
 
 ## Chrome Web Store
 
-Bộ package để submit lên Chrome Web Store nằm trong [`store/`](store/) — xem [`store/README.md`](store/README.md) để biết thứ tự upload.
+Bộ package để submit nằm trong [`store/`](store/) — thứ tự upload xem ở [`store/README.md`](store/README.md):
 
-- **Listing:** [`store/listing-vi.md`](store/listing-vi.md) (mặc định/primary) và [`store/listing-en.md`](store/listing-en.md) (locale phụ).
-- **Privacy policy:** [`store/privacy-policy.md`](store/privacy-policy.md); bản public: <https://nam278.github.io/riffecho/store/privacy-policy.html>.
-- **Privacy practices + quyền:** [`store/privacy-practices.md`](store/privacy-practices.md).
-- **Checklist submit:** [`store/submission-checklist.md`](store/submission-checklist.md).
-- **Assets:** 5 screenshot 1280×800 dùng UI thật với skin Sổ tay, promo tile 440×280 và icon 128×128 trong [`store/assets/`](store/assets/); template/tái tạo nằm trong [`store/assets/source/`](store/assets/source/).
+- **Listing:** [`store/listing-vi.md`](store/listing-vi.md) (chính) và [`store/listing-en.md`](store/listing-en.md)
+- **Privacy policy:** [`store/privacy-policy.md`](store/privacy-policy.md) — bản public: <https://nam278.github.io/riffecho/store/privacy-policy.html>
+- **Privacy practices:** [`store/privacy-practices.md`](store/privacy-practices.md)
+- **Checklist submit:** [`store/submission-checklist.md`](store/submission-checklist.md)
 
-Tạo package để upload:
-
-```bash
-pnpm zip
-# .output/riff-<version>-chrome.zip
-```
-
-Package hiện tại là `1.35.0` (Luyện card một câu + Kiểm tra word diff dùng chung game Tây Du Ký + Máy nghe on-device mặc định/Gemini opt-in + Google TTS + Google Gemini). Các bản trước đã được submit theo thứ tự trong `store/submission-checklist.md`; kiểm tra trạng thái duyệt trong Chrome Web Store Developer Dashboard trước khi upload bản mới.
+Package hiện tại là **1.35.2** (`pnpm zip`). Trước khi upload bản mới, kiểm tra trạng thái duyệt trong Chrome Web Store Developer Dashboard.
 
 ## License
 
