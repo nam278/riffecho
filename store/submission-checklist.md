@@ -148,7 +148,7 @@ to each item. The automated lane cannot call Gemini Live or Gemini TTS.
   nghe trực tiếp** or **Ưu tiên AI** persists and applies to the next recording.
 - [ ] **Both surfaces:** live text works in Chrome's side panel and the in-page
   panel; mic-policy fallback still works.
-- [ ] **Google TTS:** enable in Settings → AI, choose a voice and each model,
+- [ ] **Google TTS:** enable in Settings → Nói, choose a voice and each model,
   press the speaker in a lookup card; Google audio plays with a loading state;
   turn the toggle off / remove the key / go offline → on-device voice fallback,
   lookup still opens.

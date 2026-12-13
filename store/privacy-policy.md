@@ -186,7 +186,7 @@ search key.
   stored, and there is no conversation history.
 - **Paragraph pronunciation.** Pressing a paragraph's speaker chip reads
   that paragraph through the same choice as lookup pronunciation above:
-  only if Google TTS is enabled in Settings → AI (with a configured
+  only if Google TTS is enabled in Settings → Nói (with a configured
   Gemini key and voice/model) is the paragraph text (captured up to
   1,000 characters) sent to Gemini's text-to-speech endpoint; with the
   toggle off, no TTS request is made at all (not even a key lookup) and
@@ -284,7 +284,7 @@ chỉ có ở mobile: từ khoá bạn gõ tải trang kết quả Google trong 
 bạn mở (ẩn quảng cáo chỉ là `display:none` sau khi tải, không chặn request),
 đoạn bạn bấm **Dịch** chỉ gửi tới AI đã cấu hình khi nguồn hiệu lực là AI theo
 rule 11, câu bạn bôi chọn chỉ gửi tới AI khi bấm **Giải thích câu này**, và
-đoạn bạn bấm loa chỉ gửi tới Gemini TTS khi đã bật Google TTS trong Cài đặt
+đoạn bạn bấm loa chỉ gửi tới Gemini TTS khi đã bật Google TTS trong Cài đặt → Nói
 (tắt thì giọng trên máy đọc, không gửi gì). Lịch sử đọc (tiêu đề, URL, nguồn,
 thời điểm mở; tối đa 30) lưu trên máy, xoá được từng mục/toàn bộ; không lưu
 toàn văn bài, bản dịch hay audio.

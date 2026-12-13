@@ -67,7 +67,7 @@ Mặc định **không có gì rời máy**. Các đường ra ngoài sau đây 
 | Trình duyệt dịch — tìm kiếm (mobile) | Từ khoá bạn gõ → trang kết quả Google tải trong WebView của app (không gọi API tìm kiếm nào, không có key) | Gõ từ khoá vào ô thông minh ở tab **Trình duyệt** rồi bấm **Mở** |
 | Trình duyệt dịch — tải bài (mobile) | Trang bài (+ tài nguyên nhúng của trang) tải từ nhà xuất bản trong WebView của app | Chạm kết quả/preset, dán địa chỉ, hoặc mở lại từ lịch sử đọc |
 | Trình duyệt dịch — Dịch đoạn / Giải thích câu (mobile) | Đúng đoạn vừa chạm / đúng câu bạn bôi chọn → provider AI bạn đã cấu hình | Dịch: chỉ khi nguồn hiệu lực là AI theo rule 11 (chọn AI, hoặc Tự động + **Ưu tiên AI**). Giải thích: chỉ khi bạn bấm **Giải thích câu này** và AI đã cấu hình |
-| Trình duyệt dịch — loa từng đoạn (mobile) | Văn bản đoạn bạn chạm → Google Gemini TTS | Chỉ khi bật **Google TTS** trong Cài đặt → AI rồi bấm chip loa (tắt thì đọc bằng giọng trên máy, không gửi gì) |
+| Trình duyệt dịch — loa từng đoạn (mobile) | Văn bản đoạn bạn chạm → Google Gemini TTS | Chỉ khi bật **Google TTS** trong Cài đặt → Nói rồi bấm chip loa (tắt thì đọc bằng giọng trên máy, không gửi gì) |
 
 Những điều còn lại luôn ở trên máy:
 
