@@ -361,8 +361,10 @@ export function parseParagraphAction(value: unknown): ParagraphAction | null {
  * the probe (same normalization/caps, so indexes line up), tags each
  * paragraph with `data-riffecho-index`, and inserts a button row
  * directly after it. Plain publisher-page CSS (no app tokens exist
- * there) with a ≥44px-tall tappable button that never covers text —
- * it sits in normal flow after the paragraph. A tap posts
+ * there) with a compact ~36px chip button (inline lucide
+ * `languages` SVG + nhãn Dịch; owner-requested gọn deviation from
+ * the ≥44px target for this injected chip, #221) that never covers
+ * text — it sits in normal flow after the paragraph. A tap posts
  * `{type:'paragraphAction', action:'translate', index, text}`.
  * Idempotent per paragraph (already-tagged nodes are skipped), so a
  * re-evaluation never duplicates rows. Buttons are real `<button>`s,
@@ -384,7 +386,8 @@ ${POST_HELPER}
     style.id = 'riffecho-dich-style';
     style.textContent = [
       '.riffecho-dich-row{margin:6px 0 12px 0;}',
-      '.riffecho-dich-btn{min-height:44px;min-width:44px;padding:10px 18px;border-radius:999px;border:1px solid #444;background:#ffffff;color:#111111;font:600 15px system-ui,sans-serif;cursor:pointer;}',
+      '.riffecho-dich-btn{display:inline-flex;align-items:center;gap:6px;min-height:36px;min-width:36px;padding:6px 12px;border-radius:8px;border:1px solid #444;background:#ffffff;color:#111111;font:600 13px system-ui,sans-serif;cursor:pointer;}',
+      '.riffecho-dich-btn svg{flex-shrink:0;}',
       '.riffecho-dich-btn:disabled{opacity:0.55;}',
       '.riffecho-dich-result{margin-top:6px;padding:10px 12px;border-radius:10px;border-left:3px solid #2563eb;background:#f3f4f6;color:#111111;font:15px/1.5 system-ui,sans-serif;}',
       '.riffecho-dich-result[data-state="unavailable"],.riffecho-dich-result[data-state="failed"]{border-left-color:#b91c1c;color:#7f1d1d;}'
@@ -431,7 +434,11 @@ ${POST_HELPER}
       var btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'riffecho-dich-btn';
-      btn.textContent = 'Dịch';
+      // Compact chip: inline lucide languages SVG (16px,
+      // currentColor) + nhãn Dịch. Static markup only — no
+      // external assets exist on a publisher page.
+      btn.innerHTML =
+        '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/></svg>Dịch';
       btn.setAttribute('aria-label', 'Dịch đoạn này');
       btn.addEventListener('click', function (event) {
         if (event) { event.preventDefault(); event.stopPropagation(); }

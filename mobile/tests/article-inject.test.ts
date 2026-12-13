@@ -342,12 +342,19 @@ describe('paragraph Dịch buttons injection (#221)', () => {
     ]);
   });
 
-  it('gives buttons a tappable (>=44px) target via plain injected CSS', () => {
+  it('renders a compact icon chip via plain injected CSS (#221 restyle)', () => {
     document.body.innerHTML = '<p>Some paragraph text here.</p>';
     runScript(buildParagraphActionsScript());
 
     const style = document.querySelector('style')?.textContent ?? '';
-    expect(style).toContain('min-height:44px');
+    // Owner-requested gọn deviation from the ≥44px target.
+    expect(style).toContain('min-height:36px');
+    expect(style).toContain('padding:6px 12px');
+
+    const button = document.querySelector('button');
+    expect(button?.querySelector('svg')).not.toBeNull();
+    expect(button?.textContent).toBe('Dịch');
+    expect(button?.getAttribute('aria-label')).toBe('Dịch đoạn này');
   });
 
   it('adds no buttons on a page without paragraphs', () => {
