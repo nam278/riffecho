@@ -118,7 +118,7 @@ describe('videoWidthCss', () => {
   });
 
   it('shrinks the collapsed video to a small thumb', () => {
-    expect(videoWidthCss(true)).toBe('144px');
+    expect(videoWidthCss(true)).toBe('192px');
   });
 });
 

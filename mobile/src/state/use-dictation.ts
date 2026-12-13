@@ -17,6 +17,7 @@ import {
   moveDictation,
   retryDictationSegment,
   revealDictationSegment,
+  selectDictationSegment,
   setDictationDraft,
   setDictationRate,
   skipDictationSegment,
@@ -53,6 +54,8 @@ export type DictationSessionView = {
   skip: () => void;
   previous: () => void;
   next: () => void;
+  /** Jump to a sentence from the queue list; cursor only, no auto-play. */
+  select: (segmentId: string) => void;
   setRate: (rate: DictationRate) => void;
   restart: () => void;
   /** Persist the current session snapshot now (background flush). */
@@ -279,6 +282,15 @@ export function useDictationSession(
     withCurrent((current) => moveDictation(current, segments, 1));
   }, [segments, withCurrent]);
 
+  const select = useCallback(
+    (segmentId: string) => {
+      withCurrent((current) =>
+        selectDictationSegment(current, segmentId, segments),
+      );
+    },
+    [segments, withCurrent],
+  );
+
   const setRate = useCallback(
     (rate: DictationRate) => {
       withCurrent((current) => setDictationRate(current, rate));
@@ -315,6 +327,7 @@ export function useDictationSession(
     skip,
     previous,
     next,
+    select,
     setRate,
     restart,
     flush: flushSave,

@@ -10,6 +10,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import {
   ArrowLeft,
+  Captions,
   ChevronDown,
   ChevronUp,
   Headphones,
@@ -20,19 +21,30 @@ import { ModeToggle } from '@riff/components/ModeToggle';
 import { Badge } from '@riff/components/ui/badge';
 import { Button } from '@riff/components/ui/button';
 import { Progress } from '@riff/components/ui/progress';
-import { dictationWordCount, type DictationResult } from '@riff/lib/dictation';
+import {
+  dictationCheckedIds,
+  dictationRevealedIds,
+  dictationSkippedIds,
+  dictationWordCount,
+  type DictationResult,
+} from '@riff/lib/dictation';
 import { formatTimeMs } from '@riff/lib/format';
 import {
   PRACTICE_MODE_CAPABILITIES,
   type PracticeMode,
 } from '@riff/lib/modes';
-import type { RiffStorage, VideoRecord } from '@riff/lib/storage';
+import type {
+  Progress as StoredProgress,
+  RiffStorage,
+  VideoRecord,
+} from '@riff/lib/storage';
 
 import { onAppBackground } from '@/platform/app-lifecycle';
 import type { PlayerAdapter } from '@/platform/player';
 import { DictationCard } from '@/screens/DictationCard';
 import { DictationSummary } from '@/screens/DictationSummary';
 import { DrillCard } from '@/screens/DrillCard';
+import { SentenceList } from '@/screens/SentenceList';
 import {
   buildDrillCheckResult,
   drillCheckGate,
@@ -69,12 +81,38 @@ export function PlayerScreen({
 }: PlayerProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const [videoCollapsed, setVideoCollapsed] = useState(false);
+
+  // Practice modes open with the mini video (spec §6.4/§6.5 focus mode).
+  // While collapsed the mode tabs hide too (owner-directed in the layout
+  // pass): expanding the video brings both back.
+  useEffect(() => {
+    setVideoCollapsed(mode !== 'watch');
+  }, [mode]);
   const [retryNonce, setRetryNonce] = useState(0);
   const [pausedUntilMs, setPausedUntilMs] = useState(0);
   const [scrollNonce, setScrollNonce] = useState(0);
   const rowRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
+  // Shared progress for the Luyện sentence-list status chips and the
+  // "Đã luyện" strip (attempts written by past practice; read-only here).
+  const [storedProgress, setStoredProgress] =
+    useState<StoredProgress | null>(null);
+
   const player = usePlayerMount(storage, videoId, hostRef, retryNonce);
+
+  useEffect(() => {
+    if (player.status !== 'ready') return;
+    let cancelled = false;
+    void storage
+      .getProgress(videoId)
+      .then((progress) => {
+        if (!cancelled) setStoredProgress(progress);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [player.status, storage, videoId]);
   const watching = mode === 'watch';
   const { segments, playing, activeIndex, adSuspected, seekToSegment } =
     useWatchPlayer(storage, videoId, player, watching);
@@ -284,6 +322,14 @@ export function PlayerScreen({
     dictation.reveal();
   };
 
+  const handleDictationSelect = (index: number) => {
+    const target = segments[index];
+    if (!target) return;
+    stopDictationPlayback();
+    setPlayedSegmentId(null);
+    dictation.select(target.id);
+  };
+
   // Re-run the scroll check when the 3s touch pause expires, not just on
   // the next segment change.
   useEffect(() => {
@@ -339,6 +385,13 @@ export function PlayerScreen({
   const mountErrorCode =
     player.status === 'mount-failed' ? player.code : null;
 
+  const practicedCount = segments.reduce(
+    (total, segment) =>
+      total +
+      ((storedProgress?.riffState[segment.id]?.attempts ?? 0) > 0 ? 1 : 0),
+    0,
+  );
+
   return (
     <main className="flex min-h-0 flex-1 flex-col">
       <header className="flex items-center gap-2 px-3 py-2.5">
@@ -390,19 +443,23 @@ export function PlayerScreen({
         ) : null}
       </div>
 
-      <div className="shrink-0 px-3 py-2">
-        {/* Shared extension ModeToggle. The wrapper overrides keep the
-            mobile ≥44pt targets (spec §10) and the full-width segmented
-            layout that the desktop h-6 / w-fit control does not provide. */}
-        <div className="[&_[data-slot='toggle-group']]:w-full [&_[data-slot='toggle-group-item']]:min-h-11 [&_[data-slot='toggle-group-item']]:min-w-0 [&_[data-slot='toggle-group-item']]:flex-1 [&_[data-slot='toggle-group-item']]:basis-0 [&_[data-slot='toggle-group-item']]:truncate [&_[data-slot='toggle-group-item']]:px-1">
-          <ModeToggle mode={mode} onChange={onModeChange} />
+      {videoCollapsed ? null : (
+        <div className="shrink-0 px-3 py-2">
+          {/* Shared extension ModeToggle. The wrapper overrides keep the
+              mobile ≥44pt targets (spec §10) and the full-width segmented
+              layout that the desktop h-6 / w-fit control does not provide.
+              Hidden while the video is collapsed (layout pass). */}
+          <div className="[&_[data-slot='toggle-group']]:w-full [&_[data-slot='toggle-group-item']]:min-h-11 [&_[data-slot='toggle-group-item']]:min-w-0 [&_[data-slot='toggle-group-item']]:flex-1 [&_[data-slot='toggle-group-item']]:basis-0 [&_[data-slot='toggle-group-item']]:truncate [&_[data-slot='toggle-group-item']]:px-1">
+            <ModeToggle mode={mode} onChange={onModeChange} />
+          </div>
         </div>
-      </div>
+      )}
 
       {player.status === 'ready' ? (
         <div className="shrink-0 px-3 pb-2">
           <VideoInfoStrip
             badge={PRACTICE_MODE_CAPABILITIES[mode].badge}
+            icon={dictationMode ? 'headphones' : 'captions'}
             progress={
               dictationMode && dictation.summary !== null
                 ? {
@@ -410,7 +467,13 @@ export function PlayerScreen({
                     total: dictation.summary.total,
                     value: dictation.summary.attempted,
                   }
-                : null
+                : luyenMode
+                  ? {
+                      label: 'Đã luyện',
+                      total: segments.length,
+                      value: practicedCount,
+                    }
+                  : null
             }
             video={player.video}
           />
@@ -467,7 +530,8 @@ export function PlayerScreen({
             Video này không có câu nào để luyện.
           </p>
         ) : luyen.loaded && luyen.segment !== null ? (
-          <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-3">
+          <div className="flex min-h-0 flex-1 flex-col">
+            <div className="min-h-0 shrink overflow-y-auto px-4 pt-3">
             <DrillCard
               bars={recorder.bars}
               checkGate={luyenGate}
@@ -504,6 +568,15 @@ export function PlayerScreen({
               onStopRecord={handleStopRecord}
               onToggleTakePlayback={recorder.toggleTakePlayback}
             />
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-3">
+              <SentenceList
+                currentIndex={luyen.currentIndex}
+                progress={storedProgress}
+                segments={segments}
+                onSelect={(index) => luyen.select(index)}
+              />
+            </div>
           </div>
         ) : (
           <p className="px-4 py-3 text-sm font-bold text-muted-foreground">
@@ -516,7 +589,8 @@ export function PlayerScreen({
             Video này không có câu nào để chép.
           </p>
         ) : dictation.loaded && dictation.segment !== null && dictation.session !== null ? (
-          <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-3">
+          <div className="flex min-h-0 flex-1 flex-col">
+            <div className="flex min-h-0 shrink flex-col gap-4 overflow-y-auto px-4 pt-3">
             <DictationCard
               currentIndex={dictation.currentIndex}
               disabled={player.status !== 'ready'}
@@ -547,6 +621,18 @@ export function PlayerScreen({
                 }}
               />
             ) : null}
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-3">
+              <SentenceList
+                concealed
+                checkedIds={dictationCheckedIds(dictation.session)}
+                currentIndex={dictation.currentIndex}
+                revealedIds={dictationRevealedIds(dictation.session)}
+                segments={segments}
+                skippedIds={dictationSkippedIds(dictation.session)}
+                onSelect={handleDictationSelect}
+              />
+            </div>
           </div>
         ) : (
           <p className="px-4 py-3 text-sm font-bold text-muted-foreground">
@@ -601,10 +687,13 @@ export function PlayerScreen({
  */
 function VideoInfoStrip({
   badge,
+  icon,
   progress,
   video,
 }: {
   badge: string;
+  /** Extension header-progress icon: Headphones (Nghe chép) / Captions (Luyện). */
+  icon: 'captions' | 'headphones';
   progress: { label: string; total: number; value: number } | null;
   video: VideoRecord;
 }) {
@@ -654,7 +743,11 @@ function VideoInfoStrip({
 
       {progress !== null ? (
         <div className="mt-2 flex items-center gap-2">
-          <Headphones aria-hidden="true" className="size-3.5 shrink-0" />
+          {icon === 'captions' ? (
+            <Captions aria-hidden="true" className="size-3.5 shrink-0" />
+          ) : (
+            <Headphones aria-hidden="true" className="size-3.5 shrink-0" />
+          )}
           <Progress
             aria-label={`${progress.label} ${progress.value} trên ${progress.total} câu`}
             className="min-w-0 flex-1 gap-0 [&_[data-slot=progress-track]]:h-2.5 [&_[data-slot=progress-track]]:rounded-full [&_[data-slot=progress-track]]:border-2 [&_[data-slot=progress-track]]:border-foreground [&_[data-slot=progress-track]]:bg-muted [&_[data-slot=progress-indicator]]:bg-primary"

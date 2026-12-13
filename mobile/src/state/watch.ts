@@ -115,7 +115,7 @@ export function watchMainView(input: {
  * dimensions shrink/grow together on toggle.
  */
 export function videoWidthCss(collapsed: boolean): string {
-  return collapsed ? '144px' : 'min(100%, calc(24dvh * 16 / 9))';
+  return collapsed ? '192px' : 'min(100%, calc(24dvh * 16 / 9))';
 }
 
 /**

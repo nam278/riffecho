@@ -276,6 +276,8 @@ type Route =
 - Queue mặc định từ câu đầu; resume đúng câu đang làm sau khi kill app.
 - Summary: số câu đã check/đúng/tỉ lệ, số ngộ/boss nhận được, nút **Làm lại** / **Về Home**.
 - Câu quá dài: card scroll trong vùng an toàn; không cắt text.
+- Dưới card là danh sách câu **Hàng đợi** dạng ẩn chữ như extension (`SegmentList` concealed): số thứ tự, mốc giờ, chip Đã kiểm tra/Đã xem/Bỏ qua; chạm hàng chuyển câu đang làm (không tự phát). Card ghim trên, danh sách cuộn dưới (một vùng cuộn chính).
+- Vào Nghe chép video thu nhỏ mặc định; nút thu gọn/mở rộng điều khiển cả hàng tab chế độ (ẩn khi video thu gọn, hiện lại khi mở rộng).
 
 ### 6.5. Player — Luyện
 
@@ -311,6 +313,9 @@ type Route =
 - Nếu Gemini lỗi: hiện lỗi + nút thử lại; không tự chuyển engine (không silent fallback).
 - Game HUD hiện reward ngay trên card nếu game bật.
 - Không lưu audio; chỉ giữ trong memory của take hiện tại.
+- Dưới card là danh sách câu như extension (hiện chữ, vòng số, chip Đạt/Luyện lại + attempts theo Progress đã lưu, thẻ Hiện tại); chạm hàng chuyển câu (không tự phát, vẫn theo §8.2). Card ghim trên, danh sách cuộn dưới.
+- Thanh tiến độ "Đã luyện n/total" (icon Captions) như extension; Nghe chép giữ "Đã chép" (Headphones).
+- Vào Luyện video thu nhỏ mặc định; thu gọn video ẩn cả hàng tab chế độ.
 
 ### 6.6. Hành trình
 

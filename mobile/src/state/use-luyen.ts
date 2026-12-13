@@ -23,6 +23,8 @@ export type LuyenSessionView = {
   previous: () => void;
   next: () => void;
   skip: () => void;
+  /** Jump to a sentence from the list; cursor only, never auto-plays. */
+  select: (index: number) => void;
 };
 
 export function useLuyenSession(
@@ -90,6 +92,14 @@ export function useLuyenSession(
   // kept for Luyện, so skip and next differ only in intent).
   const skip = next;
 
+  const select = useCallback(
+    (targetIndex: number) => {
+      if (segments.length === 0) return;
+      setIndex(Math.min(segments.length - 1, Math.max(0, targetIndex)));
+    },
+    [segments.length],
+  );
+
   return {
     loaded,
     currentIndex: clampedIndex,
@@ -99,5 +109,6 @@ export function useLuyenSession(
     previous,
     next,
     skip,
+    select,
   };
 }
