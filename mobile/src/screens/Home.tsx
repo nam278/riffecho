@@ -2,14 +2,14 @@
  * Home (mobile spec §6.2): paste a YouTube link, continue learning, recents.
  * No account and no personalized feed. Owner-directed additions: an
  * in-app YouTube search (#209 — results in session memory only, tapping one
- * reuses the paste-link flow) with the YouTube home page as an external
- * link, plus the no-video lookup + quick `/btw` entry (#184 follow-up):
+ * reuses the paste-link flow), plus the no-video lookup + quick `/btw`
+ * entry (#184 follow-up):
  * type a word/sentence (or `/btw …`) without opening a video — lookup
  * sheet and popup-style chat, nothing persisted.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { ExternalLink, Search, Sparkles, Trash2 } from 'lucide-react';
+import { Search, Sparkles, Trash2 } from 'lucide-react';
 
 import { Button } from '@riff/components/ui/button';
 import { Card } from '@riff/components/ui/card';
@@ -301,9 +301,7 @@ export function HomeScreen({ storage, onOpenPlayer }: HomeProps) {
       ) : null}
 
       {/* YouTube search (#209): results live in session memory only; a tap
-          goes through the same caption-validating paste flow above. The
-          home page opens externally (a personalized feed needs a YouTube
-          account, which the app never has). */}
+          goes through the same caption-validating paste flow above. */}
       <section>
         <h2 className="mb-2 text-sm font-black tracking-wide text-muted-foreground uppercase">
           Tìm trên YouTube
@@ -330,17 +328,6 @@ export function HomeScreen({ storage, onOpenPlayer }: HomeProps) {
             {searchBusy ? 'Đang tìm…' : 'Tìm'}
           </Button>
         </form>
-        <div className="mt-2 flex items-center gap-2">
-          <a
-            className="btn-press inline-flex min-h-11 items-center gap-2 rounded-xl border-2 border-foreground bg-card px-4 text-sm font-bold text-card-foreground"
-            href="https://www.youtube.com/"
-            rel="noreferrer"
-            target="_blank"
-          >
-            <ExternalLink aria-hidden="true" className="size-4" />
-            Trang chủ YouTube
-          </a>
-        </div>
         <p className="mt-1 text-xs leading-snug text-muted-foreground">
           Từ khoá được gửi tới YouTube khi tìm. Bấm một kết quả để mở trong
           RiffEcho.

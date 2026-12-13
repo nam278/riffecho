@@ -142,17 +142,15 @@ afterEach(async () => {
 });
 
 describe('Home YouTube search', () => {
-  it('renders the search row and the external YouTube home link', async () => {
+  it('renders the search row without an external YouTube home link', async () => {
     const container = await renderHome(() => undefined);
     expect(
       container.querySelector('[aria-label="Từ khoá tìm kiếm YouTube"]'),
     ).not.toBeNull();
-    const homeLink = container.querySelector<HTMLAnchorElement>(
-      'a[href="https://www.youtube.com/"]',
-    );
-    expect(homeLink).not.toBeNull();
-    expect(homeLink?.target).toBe('_blank');
-    expect(homeLink?.textContent).toContain('Trang chủ YouTube');
+    expect(
+      container.querySelector('a[href="https://www.youtube.com/"]'),
+    ).toBeNull();
+    expect(container.textContent).not.toContain('Trang chủ YouTube');
   });
 
   it('submitting a search lists results and tapping one opens the Player', async () => {
