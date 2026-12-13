@@ -33,4 +33,13 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Capacitor's BridgeWebChromeClient requests
+         MODIFY_AUDIO_SETTINGS + RECORD_AUDIO together for a WebView
+         audio-capture (getUserMedia) request and grants only when
+         BOTH are granted; without this declaration the recorder is
+         silently denied forever on Android (deep-check 2026-12-13).
+         Normal permission: granted at install, never prompted.
+         RECORD_AUDIO itself merges in from the speech-recognition
+         plugin (see mobile-spec §12 P4). -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
 </manifest>
