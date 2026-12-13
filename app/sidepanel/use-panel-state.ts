@@ -33,7 +33,7 @@ import { useRiffTranslation } from '@/features/translation/hooks/useRiffTranslat
 import { useSegmentTranslations } from '@/features/translation/hooks/useSegmentTranslations';
 import { useTranslationPreference } from '@/features/translation/hooks/useTranslationPreference';
 import { PRACTICE_MODE_CAPABILITIES, playingSegmentId } from '@/lib/modes';
-import { previousSegmentText } from '@/lib/translation';
+import { nextSegmentText, previousSegmentText } from '@/lib/translation';
 
 import { usePracticeModePreference } from './hooks/usePracticeModePreference';
 import { sendRouteMessage } from './messaging';
@@ -331,14 +331,18 @@ export function usePanelState() {
     translationSegment.text.trim().length > 0
       ? translationSegment.text
       : null;
-  // Nghe chép may hide the preceding sentence, so it must never leave the panel
-  // as context. The other modes can use the transcript's previous sentence.
+  // Nghe chép may hide the surrounding sentences, so they must never leave
+  // the panel as context. The other modes can use the transcript's previous
+  // and following sentences.
   const translationContext = modeCapabilities.dictation
     ? ''
     : previousSegmentText(
         view.segments ?? [],
         translationSegment?.id ?? null,
       );
+  const translationContextAfter = modeCapabilities.dictation
+    ? ''
+    : nextSegmentText(view.segments ?? [], translationSegment?.id ?? null);
   const translationRange = translationSegment
     ? {
         startMs: translationSegment.startMs,
@@ -352,6 +356,7 @@ export function usePanelState() {
     source: translationPreference.source,
     text: translationText,
     context: translationContext,
+    contextAfter: translationContextAfter,
     range: translationRange,
     videoId: view.videoId,
     tabId: view.tabId,

@@ -75,8 +75,8 @@ import {
 } from '@/entrypoints/background/ai-translation';
 
 const targets = [
-  { text: 'Hello.', context: '' },
-  { text: 'Next.', context: 'Hello.' },
+  { text: 'Hello.', context: '', contextAfter: 'Next.' },
+  { text: 'Next.', context: 'Hello.', contextAfter: '' },
 ];
 
 function deferred<T>() {
@@ -157,7 +157,7 @@ describe('background AI translation seam', () => {
     cache.translateWithAiCache.mockResolvedValue('Xin chào.');
 
     await expect(
-      translatePageSubtitleWithAi('video-1', 'Hello.', 'Before.'),
+      translatePageSubtitleWithAi('video-1', 'Hello.', 'Before.', 'After.'),
     ).resolves.toBe('Xin chào.');
 
     expect(cache.translateWithAiCache).toHaveBeenCalledWith({
@@ -169,6 +169,7 @@ describe('background AI translation seam', () => {
       sessionId: 'session',
       text: 'Hello.',
       context: 'Before.',
+      contextAfter: 'After.',
     });
     expect(cache.flushAiTranslationWrites).toHaveBeenCalledTimes(1);
   });
@@ -219,14 +220,19 @@ describe('background in-flight dedup', () => {
     cache.translateWithAiCache.mockReturnValue(single.promise);
     cache.translateBatchWithAiCache.mockResolvedValue(['Tiếp.']);
 
-    const first = translatePageSubtitleWithAi('video-1', 'Hello.', '');
+    const first = translatePageSubtitleWithAi(
+      'video-1',
+      'Hello.',
+      '',
+      'Next.',
+    );
     await flushTasks();
     const batched = translatePageSubtitleBatchWithAi('video-1', targets);
     await flushTasks();
 
     expect(cache.translateBatchWithAiCache).toHaveBeenCalledWith(
       expect.objectContaining({
-        targets: [{ text: 'Next.', context: 'Hello.' }],
+        targets: [{ text: 'Next.', context: 'Hello.', contextAfter: '' }],
       }),
     );
 
@@ -241,7 +247,12 @@ describe('background in-flight dedup', () => {
 
     const batched = translatePageSubtitleBatchWithAi('video-1', targets);
     await flushTasks();
-    const single = translatePageSubtitleWithAi('video-1', 'Hello.', '');
+    const single = translatePageSubtitleWithAi(
+      'video-1',
+      'Hello.',
+      '',
+      'Next.',
+    );
     await flushTasks();
 
     expect(cache.translateWithAiCache).not.toHaveBeenCalled();
@@ -306,7 +317,12 @@ describe('background in-flight dedup', () => {
 
     const batched = translatePageSubtitleBatchWithAi('video-1', [targets[0]!]);
     await flushTasks();
-    const joined = translatePageSubtitleWithAi('video-1', 'Hello.', '');
+    const joined = translatePageSubtitleWithAi(
+      'video-1',
+      'Hello.',
+      '',
+      'Next.',
+    );
     await flushTasks();
     expect(cache.translateWithAiCache).not.toHaveBeenCalled();
 

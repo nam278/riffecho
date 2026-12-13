@@ -124,6 +124,7 @@ function translationKey(
   config: PageSubtitleAiConfig,
   text: string,
   context: string,
+  contextAfter = '',
 ): string {
   return aiTranslationCacheKey({
     providerId: config.provider.id,
@@ -132,6 +133,7 @@ function translationKey(
     providerBaseUrl: config.provider.chatBaseUrl,
     text,
     context,
+    contextAfter,
   });
 }
 
@@ -140,8 +142,9 @@ async function translateSingleDeduped(
   config: PageSubtitleAiConfig,
   text: string,
   context: string,
+  contextAfter = '',
 ): Promise<string | null> {
-  const key = translationKey(config, text, context);
+  const key = translationKey(config, text, context, contextAfter);
   const existing = inFlightTranslations.get(key);
   if (existing !== undefined) {
     return existing;
@@ -156,6 +159,7 @@ async function translateSingleDeduped(
       sessionId,
       text,
       context,
+      contextAfter,
     });
     entry.resolve(translation);
     return translation;
@@ -189,7 +193,12 @@ async function translateBatchDeduped(
   }> = [];
 
   targets.forEach((target, index) => {
-    const key = translationKey(config, target.text, target.context);
+    const key = translationKey(
+      config,
+      target.text,
+      target.context,
+      target.contextAfter ?? '',
+    );
     const existing = inFlightTranslations.get(key);
     if (existing !== undefined) {
       waiters.push({ index, promise: existing });
@@ -245,6 +254,7 @@ export async function translatePageSubtitleWithAi(
   videoId: string,
   text: string,
   context: string,
+  contextAfter = '',
 ): Promise<string | null> {
   const config = await resolvePageSubtitleAiConfig();
   if (config === null) {
@@ -256,6 +266,7 @@ export async function translatePageSubtitleWithAi(
     config,
     text,
     context,
+    contextAfter,
   );
 
   // The service worker can be killed between requests; persist right away

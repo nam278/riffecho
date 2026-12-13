@@ -48,6 +48,7 @@ import { DEFAULT_SETTINGS } from '@/lib/storage';
 import {
   allowsOnDeviceFallback,
   nextAiContextTargets,
+  nextSegmentText,
   previousSegmentText,
   readOnDeviceTranslation,
   sharedTranslatorClient,
@@ -732,10 +733,13 @@ export default defineContentScript({
       segment: Pick<Segment, 'id' | 'text'>,
       videoId: string,
       contextOverride?: string,
+      contextAfterOverride?: string,
     ): Promise<string | null> => {
       const context =
         contextOverride ?? previousSegmentText(segments ?? [], segment.id);
-      const pendingKey = `${context}\u0000${segment.text}`;
+      const contextAfter =
+        contextAfterOverride ?? nextSegmentText(segments ?? [], segment.id);
+      const pendingKey = `${context}\u0000${segment.text}\u0000${contextAfter}`;
       const pending = aiPending.get(pendingKey);
       if (pending !== undefined) {
         return pending;
@@ -747,6 +751,7 @@ export default defineContentScript({
             videoId,
             text: segment.text,
             context,
+            contextAfter,
           });
           if (isPageSubtitleAiResponse(response) && response.ok) {
             return response.translation;
@@ -908,7 +913,11 @@ export default defineContentScript({
         const response: unknown = await chrome.runtime.sendMessage({
           type: 'PAGE_SUBTITLE_TRANSLATE_AI_BATCH',
           videoId,
-          targets: targets.map(({ text, context }) => ({ text, context })),
+          targets: targets.map(({ text, context, contextAfter }) => ({
+            text,
+            context,
+            contextAfter,
+          })),
         });
         if (isPageSubtitleAiBatchResponse(response) && response.ok) {
           return response.translations;
@@ -1004,6 +1013,7 @@ export default defineContentScript({
               target,
               videoId,
               target.context,
+              target.contextAfter,
             );
             if (generation !== prefetchGeneration) {
               return;

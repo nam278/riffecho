@@ -25,6 +25,7 @@ import {
   listUsesYouTubeFallback,
   mergeListTranslations,
   nextAiContextTargets,
+  nextSegmentText,
   orderSegmentTranslationQueue,
   previousSegmentText,
   readOnDeviceTranslation,
@@ -102,6 +103,8 @@ type QueueItem = {
   text: string;
   /** Previous English sentence, used only for AI context. */
   context: string;
+  /** Following English sentence, used only for AI context. */
+  contextAfter: string;
 };
 
 type DrainMode = 'ai' | 'ai-then-on-device' | 'on-device';
@@ -471,6 +474,7 @@ export function useSegmentTranslations(
               sessionId: aiRef.current.sessionId,
               text: item.text,
               context: item.context,
+              contextAfter: item.contextAfter,
               signal: controller.signal,
               shouldRecord: () => !stale(),
             });
@@ -697,6 +701,7 @@ export function useSegmentTranslations(
       .map((item) => ({
         ...item,
         context: previousSegmentText(segments, item.id),
+        contextAfter: nextSegmentText(segments, item.id),
       }))
       .filter((item) => !failedRef.current.has(item.id));
 

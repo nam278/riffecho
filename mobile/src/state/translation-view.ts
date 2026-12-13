@@ -85,7 +85,7 @@ export const TRANSLATION_SOURCE_OPTIONS_MOBILE: ReadonlyArray<{
 /* ------------------------------------------------------------------ */
 
 export const MOBILE_TRANSLATION_ENABLED_HINT =
-  'YouTube không gửi text ra ngoài. Nguồn AI gửi câu đang chọn, câu trước đó làm ngữ cảnh và tối đa 3 câu kế tiếp tới nhà cung cấp AI đã chọn. Tự động chỉ gửi text tới AI khi bật Ưu tiên AI trong Tự động.';
+  'YouTube không gửi text ra ngoài. Nguồn AI gửi câu đang chọn, câu trước và câu sau đó làm ngữ cảnh và tối đa 3 câu kế tiếp tới nhà cung cấp AI đã chọn. Tự động chỉ gửi text tới AI khi bật Ưu tiên AI trong Tự động.';
 
 export const MOBILE_TRANSLATION_LEGACY_ON_DEVICE_HINT =
   'Nguồn “On-device” không hỗ trợ trên mobile — đang dùng Tự động.';

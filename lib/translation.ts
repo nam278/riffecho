@@ -351,11 +351,47 @@ export function previousSegmentText(
   return segments[index - 1]?.text.trim() ?? '';
 }
 
+/** First non-empty sentence strictly after `index`, trimmed. */
+function nextNonEmptyTextAfter(
+  segments: readonly Pick<Segment, 'id' | 'text'>[],
+  index: number,
+): string {
+  for (let look = index + 1; look < segments.length; look += 1) {
+    const text = segments[look]?.text.trim() ?? '';
+    if (text.length > 0) {
+      return text;
+    }
+  }
+  return '';
+}
+
+/**
+ * The English sentence immediately after `segmentId` (skipping empty
+ * rows), or an empty string at the end of the transcript. Same sharing
+ * rule as `previousSegmentText`: a prefetched line keeps the same
+ * cache identity when it becomes active.
+ */
+export function nextSegmentText(
+  segments: readonly Pick<Segment, 'id' | 'text'>[],
+  segmentId: string | null,
+): string {
+  if (segmentId === null) {
+    return '';
+  }
+  const index = segments.findIndex((segment) => segment.id === segmentId);
+  if (index < 0) {
+    return '';
+  }
+  return nextNonEmptyTextAfter(segments, index);
+}
+
 export type AiTranslationContextTarget = {
   id: string;
   text: string;
   /** Previous English sentence, or the active sentence for the first target. */
   context: string;
+  /** English sentence immediately after this target; empty at the end. */
+  contextAfter: string;
 };
 
 /**
@@ -365,9 +401,10 @@ export type AiTranslationContextTarget = {
 export const AI_TRANSLATION_BATCH_MAX = 3;
 
 /**
- * The next `count` non-empty sentences after the active one, each carrying the
- * sentence before it. This is the single prefetch planner for the page
- * subtitle and the side panel; it ignores unknown or empty active ids.
+ * The next `count` non-empty sentences after the active one, each carrying
+ * the sentence before it and the sentence after it. This is the single
+ * prefetch planner for the page subtitle and the side panel; it ignores
+ * unknown or empty active ids.
  */
 export function nextAiContextTargets(
   segments: readonly Pick<Segment, 'id' | 'text'>[],
@@ -408,7 +445,12 @@ export function nextAiContextTargets(
       context = text;
       continue;
     }
-    targets.push({ id: segment.id, text: segment.text, context });
+    targets.push({
+      id: segment.id,
+      text: segment.text,
+      context,
+      contextAfter: nextNonEmptyTextAfter(segments, index),
+    });
     context = text;
   }
   return targets;

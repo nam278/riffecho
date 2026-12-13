@@ -67,7 +67,8 @@ services needed for the features you use:
   Lookup results are cached in the page/panel/popup session only.
 - **AI translation (optional).** When you choose the AI source and configure a
   provider, the active riff or current sentence is sent to that provider,
-  together with the immediately preceding sentence as context. In the panel and
+  together with the immediately preceding and immediately following
+  sentences as context (never translated or displayed). In the panel and
   on the page subtitle, up to 3 upcoming sentences are translated ahead of time
   in one batch request to reduce latency. The provider is either OpenCode Go
   (`opencode.ai`) with your key, Google Gemini (`generativelanguage.googleapis.com`)

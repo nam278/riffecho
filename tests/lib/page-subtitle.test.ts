@@ -104,9 +104,9 @@ describe('pageSubtitleAiPrefetchTargets', () => {
     { id: 'c', startMs: 4000, endMs: 6000, text: 'C' },
   ];
   const targets = [
-    { id: 'a', text: 'A', context: '' },
-    { id: 'b', text: 'B', context: 'A' },
-    { id: 'c', text: 'C', context: 'B' },
+    { id: 'a', text: 'A', context: '', contextAfter: 'B' },
+    { id: 'b', text: 'B', context: 'A', contextAfter: 'C' },
+    { id: 'c', text: 'C', context: 'B', contextAfter: '' },
   ];
 
   it('drops targets a native VI track already covers', () => {
@@ -471,6 +471,7 @@ describe('message guards', () => {
         videoId: 'dQw4w9WgXcQ',
         text: 'Hello there.',
         context: '',
+        contextAfter: '',
       }),
     ).toBe(true);
     expect(
@@ -479,6 +480,7 @@ describe('message guards', () => {
         videoId: 'dQw4w9WgXcQ',
         text: 'Hello there.',
         context: 'Hi.',
+        contextAfter: 'Next one.',
       }),
     ).toBe(true);
     expect(
@@ -487,6 +489,7 @@ describe('message guards', () => {
         videoId: 'dQw4w9WgXcQ',
         text: '  ',
         context: '',
+        contextAfter: '',
       }),
     ).toBe(false);
     expect(
@@ -508,12 +511,15 @@ describe('message guards', () => {
   });
 
   it('validates the bounded AI batch seam', () => {
-    const target = { text: 'Hello.', context: '' };
+    const target = { text: 'Hello.', context: '', contextAfter: 'Next.' };
     expect(
       isPageSubtitleAiBatchRequest({
         type: 'PAGE_SUBTITLE_TRANSLATE_AI_BATCH',
         videoId: 'dQw4w9WgXcQ',
-        targets: [target, { text: 'Next.', context: 'Hello.' }],
+        targets: [
+          target,
+          { text: 'Next.', context: 'Hello.', contextAfter: '' },
+        ],
       }),
     ).toBe(true);
     expect(
@@ -534,7 +540,7 @@ describe('message guards', () => {
       isPageSubtitleAiBatchRequest({
         type: 'PAGE_SUBTITLE_TRANSLATE_AI_BATCH',
         videoId: 'dQw4w9WgXcQ',
-        targets: [{ text: '  ', context: '' }],
+        targets: [{ text: '  ', context: '', contextAfter: '' }],
       }),
     ).toBe(false);
     expect(
