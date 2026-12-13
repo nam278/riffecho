@@ -8,7 +8,6 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import type { DictationRate } from '@riff/lib/dictation';
 import type { Segment } from '@riff/lib/messages';
 import type { RiffStorage } from '@riff/lib/storage';
 
@@ -18,8 +17,10 @@ export type LuyenSessionView = {
   loaded: boolean;
   currentIndex: number;
   segment: Segment | null;
-  rate: DictationRate;
-  setRate: (rate: DictationRate) => void;
+  /** Sample-playback rate 0.5–2 (extension LoopBar range; NOT the
+   * Nghe chép [0.75, 1] set — those were coupled by accident). */
+  rate: number;
+  setRate: (rate: number) => void;
   previous: () => void;
   next: () => void;
   skip: () => void;
@@ -36,7 +37,7 @@ export function useLuyenSession(
 ): LuyenSessionView {
   const [index, setIndex] = useState(0);
   const [loaded, setLoaded] = useState(false);
-  const [rate, setRate] = useState<DictationRate>(1);
+  const [rate, setRate] = useState<number>(1);
   const initializedForRef = useRef<string | null>(null);
 
   // Initialize once per video from the preferred (watched/resume) segment.

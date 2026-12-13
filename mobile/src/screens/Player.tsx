@@ -47,11 +47,16 @@ import {
   dictationRevealedIds,
   dictationSkippedIds,
   dictationWordCount,
+  type DictationRate,
   type DictationResult,
 } from '@riff/lib/dictation';
 import { formatTimeMs } from '@riff/lib/format';
 import type { PracticeMode } from '@riff/lib/modes';
-import type { Take } from '@riff/lib/recorder';
+import {
+  PAUSE_POLL_MS,
+  PAUSE_WAIT_TIMEOUT_MS,
+  type Take,
+} from '@riff/lib/recorder';
 import type {
   Progress as StoredProgress,
   RiffStorage,
@@ -805,9 +810,28 @@ export function PlayerScreen({
   });
   const liveStartedRef = useRef(false);
   const recorder = useRecorder({
+    // Auto-stop cap follows the sentence being practised, like the
+    // extension (shared autoStopMs in lib/recorder).
+    riffDurationMs: effectiveSegment
+      ? effectiveSegment.endMs - effectiveSegment.startMs
+      : 0,
     pauseBeforeRecord: async () => {
       stopDictationPlayback();
-      adapterRef.current?.pause();
+      const adapter = adapterRef.current;
+      adapter?.pause();
+      if (adapter === null) return;
+      // Extension parity: capture must not start until the video is
+      // verifiably paused (speaker bleed, Hard rule 6); poll to the
+      // shared 3s budget, then fail with the pause-timeout copy.
+      const deadline = Date.now() + PAUSE_WAIT_TIMEOUT_MS;
+      while (!adapter.isPaused() && Date.now() < deadline) {
+        await new Promise((resolve) => {
+          window.setTimeout(resolve, PAUSE_POLL_MS);
+        });
+      }
+      if (!adapter.isPaused()) {
+        throw new Error('pause-timeout');
+      }
     },
     onRecordingStart: (stream) => {
       if (liveSupportedRef.current) {
@@ -1043,6 +1067,25 @@ export function PlayerScreen({
     dictation.reveal();
   };
 
+  // Extension parity: Kiểm tra stops the pass just like Xem đáp án —
+  // the sentence is being judged, not still playing underneath.
+  const handleDictationCheck = () => {
+    segmentPlayer.stop();
+    dictation.check();
+  };
+
+  // Extension parity: a rate change applies to the pass already
+  // playing, not only to the next one.
+  const handleDictationRateChange = (rate: DictationRate) => {
+    dictation.setRate(rate);
+    adapterRef.current?.setRate(rate);
+  };
+
+  const handleLuyenRateChange = (rate: number) => {
+    luyen.setRate(rate);
+    adapterRef.current?.setRate(rate);
+  };
+
   // Per-row Phát (#210): select the queue sentence and play it once,
   // still concealed; the segment-change effect above yields via ref.
   const handleDictationPlayRow = (index: number) => {
@@ -1116,6 +1159,7 @@ export function PlayerScreen({
         checkGate={luyenGate}
         checkResult={luyenCheckResult}
         currentIndex={effectiveIndex}
+        autoStopMs={recorder.autoStopMs}
         elapsedMs={recorder.elapsedMs}
         errorKind={recorder.errorKind}
         hasTake={recorder.take !== null}
@@ -1134,6 +1178,7 @@ export function PlayerScreen({
         recorderStage={recorder.stage}
         samplePlaying={segmentPlayer.playing}
         segment={effectiveSegment}
+        takePlaybackError={recorder.takePlaybackError}
         takePlaying={recorder.isPlayingTake}
         total={effectiveTotal}
         onCheck={handleLuyenCheck}
@@ -1141,7 +1186,7 @@ export function PlayerScreen({
         onNext={luyen.next}
         onPlaySample={handleLuyenPlaySample}
         onPrevious={luyen.previous}
-        onRateChange={luyen.setRate}
+        onRateChange={handleLuyenRateChange}
         onRecord={() => void recorder.start()}
         onRetry={handleLuyenRetry}
         onSkip={luyen.skip}
@@ -1538,12 +1583,12 @@ export function PlayerScreen({
               rate={dictation.session.rate}
               segment={dictation.segment}
               total={segments.length}
-              onCheck={dictation.check}
+              onCheck={handleDictationCheck}
               onDraftChange={dictation.setDraft}
               onNext={dictation.next}
               onPlay={handleDictationPlay}
               onPrevious={dictation.previous}
-              onRateChange={dictation.setRate}
+              onRateChange={handleDictationRateChange}
               onRetry={handleDictationRetry}
               onReveal={handleDictationReveal}
               onSkip={dictation.skip}

@@ -26,10 +26,16 @@ describe('osSpeechStatusView', () => {
 });
 
 describe('geminiKeyStatusView', () => {
-  it('covers reading, configured, missing', () => {
+  it('covers reading, configured, missing, and read-failed', () => {
     expect(geminiKeyStatusView(null).label).toBe('Đang đọc…');
-    expect(geminiKeyStatusView(true).label).toBe('Đã lưu key');
-    expect(geminiKeyStatusView(false).label).toBe('Chưa có key');
+    expect(geminiKeyStatusView('configured').label).toBe('Đã lưu key');
+    expect(geminiKeyStatusView('missing').label).toBe('Chưa có key');
+    expect(geminiKeyStatusView('read-failed').label).toBe(
+      'Không đọc được key',
+    );
+    expect(geminiKeyStatusView('read-failed').hint).toContain(
+      'Không đọc được key Google Gemini đã lưu',
+    );
   });
 });
 

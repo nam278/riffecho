@@ -73,7 +73,10 @@ import {
   ToggleGroup,
   ToggleGroupItem,
 } from '@riff/components/ui/toggle-group';
-import { geminiKeyConfigured } from '@/platform/gemini-live';
+import {
+  probeGeminiKey,
+  type GeminiKeyProbe,
+} from '@/platform/gemini-live';
 import { nativeFetch } from '@/platform/native-http';
 import { clearViTranslationCaches } from '@/platform/vi-translation';
 import { checkMicPermission } from '@/platform/mic-permission';
@@ -608,7 +611,7 @@ function SpeakingSection({
   const [osAvailability, setOsAvailability] =
     useState<SpeechAvailability | null>(null);
   const [micState, setMicState] = useState<MicPermissionState | null>(null);
-  const [keyConfigured, setKeyConfigured] = useState<boolean | null>(null);
+  const [keyProbe, setKeyProbe] = useState<GeminiKeyProbe | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -618,8 +621,8 @@ function SpeakingSection({
     void checkMicPermission().then((next) => {
       if (!cancelled) setMicState(next);
     });
-    void geminiKeyConfigured(storage).then((next) => {
-      if (!cancelled) setKeyConfigured(next);
+    void probeGeminiKey(storage).then((next) => {
+      if (!cancelled) setKeyProbe(next);
     });
     return () => {
       cancelled = true;
@@ -627,7 +630,7 @@ function SpeakingSection({
   }, [storage]);
 
   const deviceView = osSpeechStatusView(osAvailability);
-  const keyView = geminiKeyStatusView(keyConfigured);
+  const keyView = geminiKeyStatusView(keyProbe);
   const micView = micPermissionView(micState);
   const liveModel =
     LIVE_TRANSCRIBE_MODELS.find(
@@ -681,7 +684,7 @@ function SpeakingSection({
         <p className="text-[10px] leading-snug font-bold text-muted-foreground">
           {keyView.hint}
         </p>
-        {keyConfigured === false ? (
+        {keyProbe === 'missing' ? (
           <Button
             className="min-h-11 w-full px-3 text-sm"
             onClick={onOpenAiTab}
