@@ -50,6 +50,10 @@ jobs:
         with:
           name: extension-zip
           path: .output/*.zip
+          # .output is a hidden directory; upload-artifact's glob
+          # excludes hidden files by default and silently uploaded
+          # nothing (v1.35.2 first attempt shipped without the zip).
+          include-hidden-files: true
           retention-days: 30
 
   android:
@@ -153,6 +157,9 @@ jobs:
           mkdir -p dist
           find release-assets -type f \( -name '*.zip' -o -name '*.apk' \) -exec cp {} dist/ \;
           ls -lh dist
+          find dist -name '*-chrome.zip' | grep -q . || { echo "Missing extension zip asset"; exit 1; }
+          find dist -name '*android-debug.apk' | grep -q . || { echo "Missing Android APK asset"; exit 1; }
+          find dist -name '*ios-simulator-app.zip' | grep -q . || { echo "Missing iOS simulator asset"; exit 1; }
           gh release create "$GITHUB_REF_NAME" dist/* \
             --repo "$GITHUB_REPOSITORY" \
             --title "RiffEcho $GITHUB_REF_NAME" \
