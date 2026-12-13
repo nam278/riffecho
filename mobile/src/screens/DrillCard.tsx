@@ -63,6 +63,12 @@ function disclosureFor(engine: LiveTranscriptEngine): string {
   );
 }
 
+// Before the engine probe settles the chosen engine is not known yet
+// (state defaults to on-device), so the sheet must not claim either
+// routing — use a neutral sentence until `live.ready`.
+const ENGINE_PENDING_DISCLOSURE =
+  'Khi ghi, RiffEcho dùng âm thanh để hiện chữ Máy nghe; RiffEcho không lưu âm thanh hay bản chép.';
+
 export type DrillCardLiveView = {
   ready: boolean;
   supported: boolean;
@@ -154,6 +160,7 @@ export function DrillCard(props: DrillCardProps) {
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [sheetDismissed, setSheetDismissed] = useState(false);
   const recordButtonRef = useRef<HTMLButtonElement>(null);
+  const stopButtonRef = useRef<HTMLButtonElement>(null);
   const laterButtonRef = useRef<HTMLButtonElement>(null);
   const statusId = useId();
   const optionsId = useId();
@@ -176,7 +183,9 @@ export function DrillCard(props: DrillCardProps) {
     micUnexplained && recorderStage === 'idle' && !hasTake && !sheetDismissed;
 
   // Mic sheet focus management: focus lands on "Để sau" when it opens,
-  // Esc dismisses, and closing returns focus to the Ghi âm button.
+  // Esc dismisses, and closing returns focus to the Ghi âm button — or to
+  // the Dừng/Huỷ button when closing because recording just started (the
+  // Ghi âm button is unmounted in the capturing branch).
   useEffect(() => {
     if (!showSheet) return;
     laterButtonRef.current?.focus();
@@ -186,7 +195,7 @@ export function DrillCard(props: DrillCardProps) {
     document.addEventListener('keydown', onKeyDown);
     return () => {
       document.removeEventListener('keydown', onKeyDown);
-      recordButtonRef.current?.focus();
+      (stopButtonRef.current ?? recordButtonRef.current)?.focus();
     };
   }, [showSheet]);
 
@@ -280,6 +289,7 @@ export function DrillCard(props: DrillCardProps) {
           }
           className="min-h-11 w-full px-3 text-sm"
           onClick={onStopRecord}
+          ref={stopButtonRef}
           type="button"
           variant="destructive"
         >
@@ -474,7 +484,9 @@ export function DrillCard(props: DrillCardProps) {
               chữ Máy nghe. Bản ghi chỉ phát lại cho bạn nghe trên máy này.
             </p>
             <p className="mt-1 text-[10px] leading-snug font-bold text-muted-foreground">
-              {disclosureFor(live.engine)}
+              {live.ready
+                ? disclosureFor(live.engine)
+                : ENGINE_PENDING_DISCLOSURE}
             </p>
             <div className="mt-3 grid grid-cols-2 gap-1.5">
               <Button
