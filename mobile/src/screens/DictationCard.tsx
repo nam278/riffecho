@@ -169,10 +169,12 @@ export function DictationCard({
             )}
 
             {/* Replay shares the action row with Thử lại (owner
-                2026-12-13) instead of spending the card bottom. */}
-            <div className="flex items-center gap-2">
+                2026-12-13) instead of spending the card bottom; the two
+                buttons are equal grid halves like the Câu trước / Câu
+                sau / Bỏ qua row below (owner feedback 2026-12-13). */}
+            <div className="grid grid-cols-2 gap-1.5">
               <Button
-                className="min-h-11 min-w-0 flex-1 px-3 text-sm"
+                className="min-h-11 min-w-0 px-3 text-sm"
                 disabled={disabled || playing}
                 onClick={onPlay}
                 type="button"
@@ -184,14 +186,14 @@ export function DictationCard({
                 </span>
               </Button>
               <Button
-                className="min-h-11 shrink-0 px-3 text-sm"
+                className="min-h-11 min-w-0 px-3 text-sm"
                 disabled={disabled}
                 onClick={onRetry}
                 type="button"
                 variant="outline"
               >
-                <RotateCcw aria-hidden="true" className="size-4" />
-                Thử lại
+                <RotateCcw aria-hidden="true" className="size-4 shrink-0" />
+                <span className="truncate">Thử lại</span>
               </Button>
             </div>
           </div>

@@ -97,7 +97,7 @@ export function VideoHeader({
       </div>
 
       {progress !== null ? (
-        <div className="mt-2 flex items-center gap-2">
+        <div className="mt-2.5 flex items-center gap-2">
           <ProgressIcon aria-hidden="true" className="size-3.5 shrink-0" />
           <Progress
             aria-label={progress.ariaLabel}
