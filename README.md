@@ -63,6 +63,7 @@ Mặc định **không có gì rời máy**. Các đường ra ngoài sau đây 
 | `/btw` | Câu hỏi + ngữ cảnh bạn chọn (hoặc lịch sử chat trong popup) → provider AI | Bạn bật `/btw` rồi gửi |
 | Google TTS | Chữ cần phát âm → Google Gemini | Bật Google TTS rồi bấm loa |
 | Máy nghe bằng AI | Audio của take đang ghi → Google Gemini Live | Bật **Ưu tiên AI** rồi ghi âm |
+| Tìm video trên YouTube (mobile) | Từ khoá bạn gõ → YouTube | Bấm **Tìm** ở Home của app mobile |
 
 Những điều còn lại luôn ở trên máy:
 
