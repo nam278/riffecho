@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import config from '../capacitor.config';
+import config, { LOCAL_SERVER_ORIGIN } from '../capacitor.config';
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -22,9 +22,9 @@ describe('capacitor config', () => {
     expect(config.plugins?.CapacitorHttp?.enabled).toBe(false);
   });
 
-  it('never ships a dev server URL by default', () => {
-    expect(config.server?.url).toBeUndefined();
-    expect(config.server?.cleartext).toBeUndefined();
+  it('serves the bundle from the embedded loopback origin by default', () => {
+    expect(config.server?.url).toBe(LOCAL_SERVER_ORIGIN);
+    expect(config.server?.cleartext).toBe(true);
   });
 
   it('honors SPIKE_SERVER_URL only when NODE_ENV=development', async () => {
@@ -45,7 +45,7 @@ describe('capacitor config', () => {
 
     const prod = (await import('../capacitor.config')).default;
 
-    expect(prod.server?.url).toBeUndefined();
-    expect(prod.server?.cleartext).toBeUndefined();
+    expect(prod.server?.url).toBe(LOCAL_SERVER_ORIGIN);
+    expect(prod.server?.cleartext).toBe(true);
   });
 });

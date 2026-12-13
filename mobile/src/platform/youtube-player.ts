@@ -97,16 +97,21 @@ export async function createYouTubePlayerDriver(
   });
 
   let player!: YouTubePlayerInstance;
+  const playerVars: Record<string, unknown> = {
+    controls: 1,
+    rel: 0,
+    modestbranding: 1,
+    playsinline: 1,
+  };
+  // `origin: ''` asks the spike to omit the parameter entirely.
+  if (options.origin !== '') {
+    playerVars.origin = options.origin ?? window.location.origin;
+  }
+
   try {
     player = new api.Player(target, {
       videoId,
-      playerVars: {
-        controls: 1,
-        rel: 0,
-        modestbranding: 1,
-        playsinline: 1,
-        origin: options.origin ?? window.location.origin,
-      },
+      playerVars,
       events: {
         onReady: () => ready(),
         onError: (event: { data: number }) => fail(new YouTubeMountError(event.data)),

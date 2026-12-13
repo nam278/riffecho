@@ -3,18 +3,24 @@ import type { CapacitorConfig } from '@capacitor/cli';
 const spikeServerUrl = process.env.SPIKE_SERVER_URL;
 const allowSpikeServer = process.env.NODE_ENV === 'development';
 
+/**
+ * The iOS app serves its own `public` bundle from this loopback origin
+ * (`AppDelegate.swift`). The YouTube IFrame rejects `capacitor://localhost`
+ * with error 153, so the WebView must load from a real http origin.
+ */
+export const LOCAL_SERVER_ORIGIN = 'http://127.0.0.1:51823';
+
 const config: CapacitorConfig = {
   appId: 'com.riffecho.app',
   appName: 'RiffEcho',
   webDir: 'dist',
   server: {
     androidScheme: 'https',
-    // Dev-only fallback for the P0 origin check. Capacitor documents
-    // `server.url` for live reload; production must not set it, so the URL is
-    // honored only when NODE_ENV=development at `cap sync` time.
+    // The embedded loopback server is the production origin. A live-reload
+    // server replaces it only when NODE_ENV=development at `cap sync` time.
     ...(spikeServerUrl && allowSpikeServer
       ? { url: spikeServerUrl, cleartext: true }
-      : {}),
+      : { url: LOCAL_SERVER_ORIGIN, cleartext: true }),
   },
   plugins: {
     CapacitorHttp: {

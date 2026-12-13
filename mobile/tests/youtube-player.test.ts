@@ -55,7 +55,26 @@ describe('createYouTubePlayerDriver', () => {
     expect(captured()?.element).toBe(host);
     expect(captured()?.options.videoId).toBe('abc123');
     expect(captured()?.options.playerVars.playsinline).toBe(1);
+    expect(captured()?.options.playerVars.origin).toBe(window.location.origin);
     expect(driver.getCurrentTime()).toBe(1.5);
+  });
+
+  it('passes an explicit origin and omits it for the empty string', async () => {
+    const { api, captured } = fakeApi();
+
+    await createYouTubePlayerDriver(document.createElement('div'), 'abc123', {
+      api,
+      origin: 'https://www.youtube.com',
+    });
+    expect(captured()?.options.playerVars.origin).toBe(
+      'https://www.youtube.com',
+    );
+
+    await createYouTubePlayerDriver(document.createElement('div'), 'abc123', {
+      api,
+      origin: '',
+    });
+    expect(captured()?.options.playerVars).not.toHaveProperty('origin');
   });
 
   it('delegates transport calls and unsubscribes listeners', async () => {

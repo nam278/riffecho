@@ -3,6 +3,9 @@ import Capacitor
 
 class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+        // Serve the bundle from http://127.0.0.1:51823 (capacitor.config.ts).
+        // The YouTube IFrame rejects capacitor://localhost with error 153.
+        LocalServer.shared.start()
         return true
     }
 

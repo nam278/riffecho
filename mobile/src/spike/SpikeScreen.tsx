@@ -36,6 +36,23 @@ const MATRIX_SEGMENTS = 10;
 const MATRIX_RUNS = 5;
 const MATRIX_RIFF_MS = 4_000;
 
+type OriginMode = 'app' | 'omit' | 'youtube';
+
+const ORIGIN_MODES: OriginMode[] = ['app', 'omit', 'youtube'];
+const INITIAL_ORIGIN_RAW = import.meta.env.VITE_SPIKE_ORIGIN as
+  | OriginMode
+  | undefined;
+const INITIAL_ORIGIN =
+  INITIAL_ORIGIN_RAW && ORIGIN_MODES.includes(INITIAL_ORIGIN_RAW)
+    ? INITIAL_ORIGIN_RAW
+    : 'app';
+
+function originForMode(mode: OriginMode): string {
+  if (mode === 'omit') return '';
+  if (mode === 'youtube') return 'https://www.youtube.com';
+  return window.location.origin;
+}
+
 function formatTime(ms: number): string {
   return `${(ms / 1000).toFixed(1)}s`;
 }
@@ -55,6 +72,7 @@ export function SpikeScreen() {
   const [driftMs, setDriftMs] = useState<number | null>(null);
   const [phase, setPhase] = useState<LoopPhase>('idle');
   const [playerReady, setPlayerReady] = useState(false);
+  const [originMode, setOriginMode] = useState<OriginMode>(INITIAL_ORIGIN);
   const [currentTimeMs, setCurrentTimeMs] = useState(0);
 
   const hostRef = useRef<HTMLDivElement | null>(null);
@@ -281,7 +299,9 @@ export function SpikeScreen() {
     hostRef.current.appendChild(mountHost);
     setPlayerError(null);
 
-    void mountYouTubePlayer(mountHost, readyVideoId)
+    void mountYouTubePlayer(mountHost, readyVideoId, {
+      origin: originForMode(originMode),
+    })
       .then((mounted) => {
         if (disposed) {
           mounted.destroy();
@@ -331,7 +351,7 @@ export function SpikeScreen() {
       if (playerRef.current === adapter) playerRef.current = null;
       setPlayerReady(false);
     };
-  }, [readyVideoId, cancelAll]);
+  }, [readyVideoId, originMode, cancelAll]);
 
   useEffect(() => {
     const onVisibility = () => {
@@ -561,6 +581,20 @@ export function SpikeScreen() {
               ref={hostRef}
               className="mt-2 aspect-video w-full overflow-hidden bg-black [&_iframe]:h-full [&_iframe]:w-full"
             />
+            <label className="mt-2 flex items-center gap-2 text-xs text-neutral-600">
+              Origin
+              <select
+                className="rounded border border-neutral-300 px-2 py-1"
+                value={originMode}
+                onChange={(event) =>
+                  setOriginMode(event.target.value as OriginMode)
+                }
+              >
+                <option value="app">app ({window.location.origin})</option>
+                <option value="omit">bỏ trống</option>
+                <option value="youtube">https://www.youtube.com</option>
+              </select>
+            </label>
             {playerError && (
               <p className="mt-1 text-xs text-red-600">{playerError}</p>
             )}
