@@ -398,3 +398,58 @@ describe('LookupSheet pending partial frame (review fix)', () => {
     expect(helloCalls).toBe(2);
   });
 });
+
+describe('LookupSheet example translation (dịch câu ví dụ)', () => {
+  async function waitForText(
+    container: HTMLElement,
+    text: string,
+  ): Promise<void> {
+    for (
+      let i = 0;
+      i < 40 && !(container.textContent ?? '').includes(text);
+      i += 1
+    ) {
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      });
+    }
+  }
+
+  it('translates an example sentence under the sentence on button press', async () => {
+    const lookup = vi.fn(async (text: string): Promise<LookupResult> => {
+      if (text === 'Say hello warmly.') {
+        return {
+          ...resultWith([]),
+          text,
+          translation: 'Hãy nói xin chào thật ấm áp.',
+          glossSource: 'ai' as const,
+        };
+      }
+      return resultWith([
+        {
+          partOfSpeech: 'noun',
+          definition: 'A greeting.',
+          example: 'Say hello warmly.',
+        },
+      ]);
+    });
+    const container = await renderSheetCustom({
+      initialText: 'hello',
+      lookup,
+      onBtwCommand: null,
+    });
+    await waitForText(container, 'Say hello warmly.');
+    const button = [...container.querySelectorAll('button')].find((el) =>
+      (el.textContent ?? '').includes('Dịch sang tiếng Việt'),
+    );
+    expect(button).not.toBeUndefined();
+    await act(async () => {
+      button?.dispatchEvent(
+        new MouseEvent('click', { bubbles: true, cancelable: true }),
+      );
+    });
+    await waitForText(container, 'Hãy nói xin chào thật ấm áp.');
+    expect(container.textContent).toContain('Hãy nói xin chào thật ấm áp.');
+    expect(lookup).toHaveBeenCalledWith('Say hello warmly.');
+  });
+});

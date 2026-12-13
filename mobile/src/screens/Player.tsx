@@ -284,11 +284,15 @@ export function PlayerScreen({
   }, [adapter, lookupOpen]);
   // Cleanup also runs when the adapter identity changes, so a pending
   // resume can never play through a stale adapter into a new video.
+  // Clearing the timer must also drop the paused-by-lookup flag:
+  // otherwise it leaks into a later lookup and resumes a video the
+  // learner had paused themselves (#210 review).
   useEffect(
     () => () => {
       if (resumeTimerRef.current !== null) {
         window.clearTimeout(resumeTimerRef.current);
         resumeTimerRef.current = null;
+        pausedByLookupRef.current = false;
       }
     },
     [adapter],

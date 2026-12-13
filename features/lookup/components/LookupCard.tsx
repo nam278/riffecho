@@ -1,4 +1,11 @@
-import { Loader2, RefreshCw, Search, Volume2, X } from 'lucide-react';
+import {
+  Languages,
+  Loader2,
+  RefreshCw,
+  Search,
+  Volume2,
+  X,
+} from 'lucide-react';
 import {
   useCallback,
   useEffect,
@@ -13,9 +20,11 @@ import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   MAX_LOOKUP_LENGTH,
+  LookupError,
   isSingleWord,
   normalizeLookupText,
   type LookupAnchor,
+  type LookupResult,
 } from '@/lib/lookup';
 import {
   lookupErrorCopy,
@@ -37,6 +46,8 @@ type LookupCardProps = {
   onRetry: (id: string) => void;
   onClose: (id: string) => void;
   onSubmitQuery: (id: string, text: string, anchor: LookupAnchor) => void;
+  /** Example-sentence translation under each definition example. */
+  translateSentence?: (text: string) => Promise<LookupResult>;
 };
 
 const CARD_MARGIN = 8;
@@ -298,12 +309,129 @@ function QueryInput({
   );
 }
 
+type ExampleTranslationState =
+  | { status: 'idle' }
+  | { status: 'loading' }
+  | { status: 'ready'; translation: string; shown: boolean }
+  | { status: 'error'; message: string };
+
+/**
+ * Per-example "Dịch sang tiếng Việt" toggle (owner 2026-12-13, both
+ * platforms): translates the example sentence through the lookup's
+ * own gloss route on demand and shows the Vietnamese translation
+ * right under the sentence. Nothing is persisted.
+ */
+function ExampleTranslation({
+  example,
+  translateSentence,
+}: {
+  example: string;
+  translateSentence: (text: string) => Promise<LookupResult>;
+}) {
+  const [state, setState] = useState<ExampleTranslationState>({
+    status: 'idle',
+  });
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  const toggle = () => {
+    if (state.status === 'loading') {
+      return;
+    }
+    if (state.status === 'ready') {
+      setState({ ...state, shown: !state.shown });
+      return;
+    }
+    setState({ status: 'loading' });
+    void (async () => {
+      try {
+        const result = await translateSentence(example);
+        if (!mountedRef.current) {
+          return;
+        }
+        if (result.translation !== null) {
+          setState({
+            status: 'ready',
+            translation: result.translation,
+            shown: true,
+          });
+        } else {
+          setState({
+            status: 'error',
+            message:
+              result.glossHint !== null
+                ? lookupGlossHintCopy(result.glossHint)
+                : 'Chưa dịch được câu này.',
+          });
+        }
+      } catch (error) {
+        if (!mountedRef.current) {
+          return;
+        }
+        setState({
+          status: 'error',
+          message:
+            error instanceof LookupError
+              ? lookupErrorCopy(error.code)
+              : 'Chưa dịch được câu này.',
+        });
+      }
+    })();
+  };
+
+  const label =
+    state.status === 'loading'
+      ? 'Đang dịch…'
+      : state.status === 'ready' && state.shown
+        ? 'Ẩn bản dịch'
+        : state.status === 'ready'
+          ? 'Hiện bản dịch'
+          : 'Dịch sang tiếng Việt';
+
+  return (
+    <div className="mt-0.5 flex flex-col items-start gap-1">
+      <Button
+        className="self-start"
+        disabled={state.status === 'loading'}
+        onClick={toggle}
+        size="xs"
+        type="button"
+        variant="outline"
+      >
+        {state.status === 'loading' ? (
+          <Loader2 aria-hidden="true" className="size-3.5 animate-spin" />
+        ) : (
+          <Languages aria-hidden="true" className="size-3.5" />
+        )}
+        {label}
+      </Button>
+      {state.status === 'ready' && state.shown ? (
+        <p className="text-xs leading-snug font-bold" lang="vi">
+          {state.translation}
+        </p>
+      ) : null}
+      {state.status === 'error' ? (
+        <p className="text-[11px] leading-snug font-bold text-muted-foreground">
+          {state.message}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 function LookupBody({
   card,
   onRetry,
+  translateSentence,
 }: {
   card: LookupCardNode;
   onRetry: () => void;
+  translateSentence?: (text: string) => Promise<LookupResult>;
 }) {
   if (card.status === 'loading') {
     return (
@@ -382,12 +510,21 @@ function LookupBody({
                 {definition.definition}
               </span>
               {definition.example ? (
-                <span
-                  className="text-[11px] text-muted-foreground italic"
-                  data-lookup-text=""
-                >
-                  “{definition.example}”
-                </span>
+                <>
+                  <span
+                    className="text-[11px] text-muted-foreground italic"
+                    data-lookup-text=""
+                  >
+                    “{definition.example}”
+                  </span>
+                  {translateSentence ? (
+                    <ExampleTranslation
+                      example={definition.example}
+                      key={definition.example}
+                      translateSentence={translateSentence}
+                    />
+                  ) : null}
+                </>
               ) : null}
             </li>
           ))}
@@ -435,6 +572,7 @@ export function LookupCard({
   onRetry,
   onClose,
   onSubmitQuery,
+  translateSentence,
 }: LookupCardProps) {
   const { style, maxHeight } = positionFor(card.anchor, depth);
 
@@ -489,7 +627,11 @@ export function LookupCard({
           card.status === 'loading' && 'pb-1',
         )}
       >
-        <LookupBody card={card} onRetry={() => onRetry(card.id)} />
+        <LookupBody
+          card={card}
+          onRetry={() => onRetry(card.id)}
+          translateSentence={translateSentence}
+        />
       </div>
     </Card>
   );

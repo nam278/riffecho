@@ -12,7 +12,14 @@
  */
 import { useEffect, useRef, useState, type RefObject } from 'react';
 
-import { ChevronLeft, Loader2, RefreshCw, Volume2, X } from 'lucide-react';
+import {
+  ChevronLeft,
+  Languages,
+  Loader2,
+  RefreshCw,
+  Volume2,
+  X,
+} from 'lucide-react';
 
 import { Button } from '@riff/components/ui/button';
 import { Input } from '@riff/components/ui/input';
@@ -325,9 +332,11 @@ export function LookupSheet({
     if (previous.pending === true) {
       // The frame was a dictionary partial whose gloss was discarded
       // when the nested lookup superseded it: re-run instead of
-      // restoring a permanently gloss-less snapshot.
-      setDraft(previous.draft);
-      runLookup(previous.draft);
+      // restoring a permanently gloss-less snapshot. Re-run the
+      // framed result's own text, not the (user-editable) draft.
+      const rerunText = frameText(previous);
+      setDraft(rerunText);
+      runLookup(rerunText);
       return;
     }
     setState(previous.state);
@@ -489,6 +498,7 @@ export function LookupSheet({
               glossPending={glossPending}
               onWordTap={openNestedLookup}
               result={state.result}
+              translateSentence={lookup}
             />
           )}
         </div>
@@ -538,15 +548,133 @@ function LookupWords({
   );
 }
 
+type ExampleTranslationState =
+  | { status: 'idle' }
+  | { status: 'loading' }
+  | { status: 'ready'; translation: string; shown: boolean }
+  | { status: 'error'; message: string };
+
+/**
+ * Per-example "Dịch sang tiếng Việt" toggle (owner 2026-12-13, both
+ * platforms): translates the example sentence through the sheet's own
+ * lookup/gloss route on demand and shows the Vietnamese translation
+ * right under the sentence. Nothing is persisted; repeat presses use
+ * the lookup session cache.
+ */
+function ExampleTranslation({
+  example,
+  translateSentence,
+}: {
+  example: string;
+  translateSentence: (text: string) => Promise<LookupResult>;
+}) {
+  const [state, setState] = useState<ExampleTranslationState>({
+    status: 'idle',
+  });
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  const toggle = () => {
+    if (state.status === 'loading') {
+      return;
+    }
+    if (state.status === 'ready') {
+      setState({ ...state, shown: !state.shown });
+      return;
+    }
+    setState({ status: 'loading' });
+    void (async () => {
+      try {
+        const result = await translateSentence(example);
+        if (!mountedRef.current) {
+          return;
+        }
+        if (result.translation !== null) {
+          setState({
+            status: 'ready',
+            translation: result.translation,
+            shown: true,
+          });
+        } else {
+          setState({
+            status: 'error',
+            message:
+              result.glossHint !== null
+                ? lookupGlossHintCopy(result.glossHint)
+                : 'Chưa dịch được câu này.',
+          });
+        }
+      } catch (error) {
+        if (!mountedRef.current) {
+          return;
+        }
+        setState({
+          status: 'error',
+          message:
+            error instanceof LookupError
+              ? lookupErrorCopy(error.code)
+              : 'Chưa dịch được câu này.',
+        });
+      }
+    })();
+  };
+
+  const label =
+    state.status === 'loading'
+      ? 'Đang dịch…'
+      : state.status === 'ready' && state.shown
+        ? 'Ẩn bản dịch'
+        : state.status === 'ready'
+          ? 'Hiện bản dịch'
+          : 'Dịch sang tiếng Việt';
+
+  return (
+    <span className="mt-0.5 flex flex-col items-start gap-1">
+      <Button
+        className="h-8 px-2 text-xs"
+        disabled={state.status === 'loading'}
+        onClick={toggle}
+        size="xs"
+        type="button"
+        variant="outline"
+      >
+        {state.status === 'loading' ? (
+          <Loader2 aria-hidden="true" className="size-3.5 animate-spin" />
+        ) : (
+          <Languages aria-hidden="true" className="size-3.5" />
+        )}
+        {label}
+      </Button>
+      {state.status === 'ready' && state.shown ? (
+        <span className="text-sm leading-relaxed font-bold" lang="vi">
+          {state.translation}
+        </span>
+      ) : null}
+      {state.status === 'error' ? (
+        <span className="text-xs leading-snug font-bold text-muted-foreground">
+          {state.message}
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
 function LookupResultBody({
   glossPending = false,
   onWordTap,
   result,
+  translateSentence,
 }: {
   /** Dictionary partial: no-gloss copy would be a false definitive. */
   glossPending?: boolean;
   onWordTap: (word: string) => void;
   result: LookupResult;
+  translateSentence: (text: string) => Promise<LookupResult>;
 }) {
   const single = isSingleWord(result.text);
   return (
@@ -580,11 +708,21 @@ function LookupResultBody({
                 <LookupWords onWordTap={onWordTap} text={definition.definition} />
               </span>
               {definition.example ? (
-                <span className="text-sm leading-relaxed text-muted-foreground italic">
-                  “
-                  <LookupWords onWordTap={onWordTap} text={definition.example} />
-                  ”
-                </span>
+                <>
+                  <span className="text-sm leading-relaxed text-muted-foreground italic">
+                    “
+                    <LookupWords
+                      onWordTap={onWordTap}
+                      text={definition.example}
+                    />
+                    ”
+                  </span>
+                  <ExampleTranslation
+                    example={definition.example}
+                    key={definition.example}
+                    translateSentence={translateSentence}
+                  />
+                </>
               ) : null}
             </li>
           ))}

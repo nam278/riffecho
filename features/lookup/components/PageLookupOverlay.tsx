@@ -269,6 +269,7 @@ export function PageLookupOverlay({
         onOpen={lookup.open}
         onRetry={lookup.retry}
         onSubmitQuery={lookup.replaceQuery}
+        onTranslateSentence={lookup.translateSentence}
       />
     </div>
   );
