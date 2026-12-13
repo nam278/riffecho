@@ -16,7 +16,7 @@ import {
   type MouseEvent as ReactMouseEvent,
 } from 'react';
 
-import { ArrowLeft, BookOpenText, ChevronLeft, ChevronRight, Lock, X } from 'lucide-react';
+import { ArrowLeft, BookOpenText, ChevronLeft, ChevronRight, Lock, Share2, X } from 'lucide-react';
 
 import {
   dictationGameScriptureParagraphs,
@@ -30,6 +30,16 @@ import { Button } from '@riff/components/ui/button';
 
 import { dictationGamePortraitKeyForEntityId } from '@/game/art';
 import { DictationGamePortrait } from '@/game/DictationGamePortrait';
+import {
+  DICTATION_GAME_SHARE_ACTION,
+  DICTATION_GAME_SHARE_ERROR,
+  DICTATION_GAME_SHARE_SUCCESS,
+  dictationGameNgoShareLabel,
+  dictationGameShareNgoCard,
+  dictationGameSharePageCard,
+  type DictationGameShareCardModel,
+} from '@/game/share-model';
+import { shareDictationGameCard } from '@/platform/share';
 import {
   DICTATION_GAME_LIBRARY_BACK_TO_PRACTICE,
   DICTATION_GAME_LIBRARY_CLOSE_LABEL,
@@ -106,6 +116,21 @@ export function LibraryScreen({
   );
   const readerCloseRef = useRef<HTMLButtonElement>(null);
   const readerTriggerRef = useRef<HTMLButtonElement | null>(null);
+  // Share-card export (#180): one busy/status pair for reader + ngộ lines,
+  // mirroring the extension's useDictationGameShare toast copy.
+  const [shareBusy, setShareBusy] = useState(false);
+  const [shareStatus, setShareStatus] = useState<'success' | 'error' | null>(
+    null,
+  );
+  const exportCard = async (card: DictationGameShareCardModel | null) => {
+    if (card === null || shareBusy) return;
+    setShareBusy(true);
+    setShareStatus(null);
+    const outcome = await shareDictationGameCard(card);
+    setShareBusy(false);
+    if (outcome === 'shared') setShareStatus('success');
+    else if (outcome === 'failed') setShareStatus('error');
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -294,7 +319,11 @@ export function LibraryScreen({
                 view={view}
               />
             ) : (
-              <LibraryNgosTab view={view} />
+              <LibraryNgosTab
+                onShare={(card) => void exportCard(card)}
+                shareBusy={shareBusy}
+                view={view}
+              />
             )}
           </div>
         </div>
@@ -373,33 +402,63 @@ export function LibraryScreen({
                 ) : null}
               </div>
             </div>
-            <div className="flex shrink-0 gap-2 border-t-2 border-foreground/15 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-              <Button
-                className="min-h-11 flex-1 px-3"
-                disabled={readerPosition.previousId === null}
-                onClick={() =>
-                  readerPosition.previousId !== null &&
-                  setReaderId(readerPosition.previousId)
-                }
-                type="button"
-                variant="outline"
-              >
-                <ChevronLeft aria-hidden="true" className="size-4" />
-                {DICTATION_GAME_LIBRARY_PREVIOUS}
-              </Button>
-              <Button
-                className="min-h-11 flex-1 px-3"
-                disabled={readerPosition.nextId === null}
-                onClick={() =>
-                  readerPosition.nextId !== null &&
-                  setReaderId(readerPosition.nextId)
-                }
-                type="button"
-                variant="outline"
-              >
-                {DICTATION_GAME_LIBRARY_NEXT}
-                <ChevronRight aria-hidden="true" className="size-4" />
-              </Button>
+            <div className="flex shrink-0 flex-col gap-2 border-t-2 border-foreground/15 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+              {shareStatus !== null ? (
+                <p
+                  className={`text-center text-xs leading-snug font-black ${
+                    shareStatus === 'success'
+                      ? 'text-primary'
+                      : 'text-destructive'
+                  }`}
+                  role="status"
+                >
+                  {shareStatus === 'success'
+                    ? DICTATION_GAME_SHARE_SUCCESS
+                    : DICTATION_GAME_SHARE_ERROR}
+                </p>
+              ) : null}
+              <div className="flex gap-2">
+                <Button
+                  className="min-h-11 flex-1 px-2"
+                  disabled={readerPosition.previousId === null}
+                  onClick={() =>
+                    readerPosition.previousId !== null &&
+                    setReaderId(readerPosition.previousId)
+                  }
+                  type="button"
+                  variant="outline"
+                >
+                  <ChevronLeft aria-hidden="true" className="size-4" />
+                  {DICTATION_GAME_LIBRARY_PREVIOUS}
+                </Button>
+                <Button
+                  className="min-h-11 flex-1 px-2"
+                  disabled={readerPosition.nextId === null}
+                  onClick={() =>
+                    readerPosition.nextId !== null &&
+                    setReaderId(readerPosition.nextId)
+                  }
+                  type="button"
+                  variant="outline"
+                >
+                  {DICTATION_GAME_LIBRARY_NEXT}
+                  <ChevronRight aria-hidden="true" className="size-4" />
+                </Button>
+                <Button
+                  className="min-h-11 flex-1 px-2"
+                  disabled={shareBusy}
+                  onClick={() =>
+                    void exportCard(
+                      dictationGameSharePageCard(readerPage, slice.scriptures),
+                    )
+                  }
+                  type="button"
+                  variant="outline"
+                >
+                  <Share2 aria-hidden="true" className="size-4" />
+                  {DICTATION_GAME_SHARE_ACTION}
+                </Button>
+              </div>
             </div>
           </div>
         </div>
@@ -572,8 +631,12 @@ function LibraryPagesTab({
 
 function LibraryNgosTab({
   view,
+  onShare,
+  shareBusy,
 }: {
   view: ReturnType<typeof dictationGameLibraryVolumeSelection>;
+  onShare: (card: DictationGameShareCardModel | null) => void;
+  shareBusy: boolean;
 }) {
   return (
     <div className="flex flex-col gap-2">
@@ -620,22 +683,47 @@ function LibraryNgosTab({
           <ul className="flex flex-col gap-1.5">
             {group.lines.map((line) => (
               <li
-                className={`rounded-md border-2 px-2.5 py-2 ${
+                className={`flex items-start gap-1 rounded-md border-2 px-2.5 py-2 ${
                   line.opened
                     ? 'border-foreground/20 bg-card'
                     : 'border-dashed border-foreground/20 bg-card/50 text-muted-foreground'
                 }`}
                 key={line.id}
               >
-                <p className="text-[10px] font-black tracking-[0.08em] uppercase">
-                  Ngộ #{line.tribulation}
-                </p>
-                <p
-                  className="mt-0.5 text-xs leading-snug font-bold"
-                  lang="vi"
-                >
-                  {line.text ?? DICTATION_GAME_LIBRARY_UNREAD_NGO}
-                </p>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[10px] font-black tracking-[0.08em] uppercase">
+                    Ngộ #{line.tribulation}
+                  </p>
+                  <p
+                    className="mt-0.5 text-xs leading-snug font-bold"
+                    lang="vi"
+                  >
+                    {line.text ?? DICTATION_GAME_LIBRARY_UNREAD_NGO}
+                  </p>
+                </div>
+                {line.opened ? (
+                  <button
+                    aria-label={dictationGameNgoShareLabel(line.tribulation)}
+                    className="-my-1.5 grid min-h-11 min-w-11 shrink-0 place-items-center rounded-md text-muted-foreground"
+                    disabled={shareBusy}
+                    onClick={() =>
+                      onShare(
+                        dictationGameShareNgoCard({
+                          volume: view.number,
+                          tribulation: line.tribulation,
+                          chapter: group.chapter,
+                          chapterName: group.chapterName,
+                          opened: line.opened,
+                          text: line.text,
+                        }),
+                      )
+                    }
+                    title={dictationGameNgoShareLabel(line.tribulation)}
+                    type="button"
+                  >
+                    <Share2 aria-hidden="true" className="size-4" />
+                  </button>
+                ) : null}
               </li>
             ))}
           </ul>

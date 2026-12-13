@@ -10,14 +10,28 @@
  */
 import { useEffect, useRef, useState } from 'react';
 
-import { BookOpenText, Lock, X } from 'lucide-react';
+import { BookOpenText, Lock, Share2, X } from 'lucide-react';
 
-import type { DictationGameProfile } from '@riff/lib/dictation-game';
+import {
+  DICTATION_GAME_VOLUMES,
+  chapterNumberForTribulation,
+  dictationGameScripturePage,
+  type DictationGameProfile,
+} from '@riff/lib/dictation-game';
 
 import { Button } from '@riff/components/ui/button';
 
 import { dictationGamePortraitKeyForEntityId } from '@/game/art';
 import { DictationGamePortrait } from '@/game/DictationGamePortrait';
+import {
+  DICTATION_GAME_SHARE_ACTION,
+  DICTATION_GAME_SHARE_ERROR,
+  DICTATION_GAME_SHARE_SUCCESS,
+  dictationGameShareNgoCard,
+  dictationGameSharePageCard,
+  type DictationGameShareCardModel,
+} from '@/game/share-model';
+import { shareDictationGameCard } from '@/platform/share';
 import { ResetJourney } from '@/screens/ResetJourney';
 import {
   DICTATION_GAME_COMPANION_FROM_START_LABEL,
@@ -112,6 +126,25 @@ export function JourneyScreen({
   const [selected, setSelected] =
     useState<DictationGameJourneyChapterView | null>(null);
   const [prestigeStarted, setPrestigeStarted] = useState<string | null>(null);
+  // Share card sheet (#180): busy/status mirror the extension toast copy.
+  const [shareOpen, setShareOpen] = useState(false);
+  const [shareBusy, setShareBusy] = useState(false);
+  const [shareStatus, setShareStatus] = useState<string | null>(null);
+  const shareCloseRef = useRef<HTMLButtonElement>(null);
+  const shareTriggerRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    if (!shareOpen) return;
+    shareCloseRef.current?.focus();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setShareOpen(false);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      shareTriggerRef.current?.focus();
+    };
+  }, [shareOpen]);
   const closeRef = useRef<HTMLButtonElement>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
 
@@ -157,6 +190,108 @@ export function JourneyScreen({
             ngo.tribulation > (selected.number - 1) * 9 &&
             ngo.tribulation <= selected.number * 9,
         );
+
+  // Share-card subjects from Hành trình (#180): the current chapter's page
+  // (chapter 9 once the run is complete), the newest ngộ line, and this
+  // quyển's final summary — each only when already opened.
+  const shareChapter =
+    view.chapters.find((chapter) => chapter.status === 'current') ??
+    view.chapters[view.chapters.length - 1] ??
+    null;
+  const shareChapterPage =
+    shareChapter !== null && shareChapter.scriptureOpened && shareChapter.scriptureId !== null
+      ? dictationGameScripturePage(shareChapter.scriptureId)
+      : null;
+  const shareChapterCard: DictationGameShareCardModel | null =
+    shareChapterPage === null
+      ? null
+      : dictationGameSharePageCard(shareChapterPage, profile.journey.scriptures);
+  const latestNgo = view.recentNgos[0] ?? null;
+  const shareNgoCard =
+    latestNgo === null
+      ? null
+      : dictationGameShareNgoCard({
+          volume: latestNgo.volumeNumber,
+          tribulation: latestNgo.tribulation,
+          chapter: chapterNumberForTribulation(latestNgo.tribulation),
+          chapterName:
+            DICTATION_GAME_VOLUMES.find(
+              (volume) => volume.number === latestNgo.volumeNumber,
+            )?.chapters.find(
+              (chapter) =>
+                chapter.number ===
+                chapterNumberForTribulation(latestNgo.tribulation),
+            )?.name ?? '',
+          opened: true,
+          text: latestNgo.text,
+        });
+  const shareVolume =
+    DICTATION_GAME_VOLUMES.find(
+      (volume) => volume.number === view.volumeNumber,
+    ) ?? null;
+  const shareFinalPage =
+    shareVolume !== null &&
+    profile.journey.scriptures.includes(shareVolume.final.id)
+      ? dictationGameScripturePage(shareVolume.final.id)
+      : null;
+  const shareFinalCard: DictationGameShareCardModel | null =
+    shareFinalPage === null
+      ? null
+      : dictationGameSharePageCard(shareFinalPage, profile.journey.scriptures);
+  const shareOptions: {
+    id: string;
+    label: string;
+    hint: string;
+    card: DictationGameShareCardModel | null;
+  }[] = [
+    {
+      id: 'chapter',
+      label:
+        shareChapter === null
+          ? 'Trang chặng hiện tại'
+          : `Trang chặng ${shareChapter.number}`,
+      hint:
+        shareChapterCard !== null
+          ? shareChapterCard.title
+          : shareChapter === null
+            ? ''
+            : `Hạ boss chặng ${shareChapter.number} để mở trang`,
+      card: shareChapterCard,
+    },
+    {
+      id: 'ngo',
+      label: 'Ngộ mới nhất',
+      hint:
+        shareNgoCard !== null
+          ? `Ngộ #${latestNgo?.tribulation ?? ''}`
+          : 'Chưa có dòng ngộ nào',
+      card: shareNgoCard,
+    },
+    {
+      id: 'final',
+      label: 'Trang tổng kết',
+      hint:
+        shareFinalCard !== null
+          ? shareFinalCard.title
+          : 'Đạt 81 kiếp nạn để nhận',
+      card: shareFinalCard,
+    },
+  ];
+
+  const runShare = async (card: DictationGameShareCardModel | null) => {
+    if (card === null || shareBusy) return;
+    setShareBusy(true);
+    const outcome = await shareDictationGameCard(card);
+    setShareBusy(false);
+    if (outcome === 'shared') {
+      setShareOpen(false);
+      setShareStatus(DICTATION_GAME_SHARE_SUCCESS);
+    } else if (outcome === 'failed') {
+      setShareStatus(DICTATION_GAME_SHARE_ERROR);
+    } else if (outcome === 'cancelled') {
+      setShareOpen(false);
+    }
+  };
 
   return (
     <main className="flex min-h-0 flex-1 flex-col">
@@ -423,15 +558,43 @@ export function JourneyScreen({
             </ul>
           </section>
 
-          <Button
-            className="min-h-11 w-full px-3"
-            onClick={onOpenLibrary}
-            type="button"
-            variant="outline"
-          >
-            <BookOpenText aria-hidden="true" className="size-4" />
-            {DICTATION_GAME_JOURNEY_LIBRARY_OPEN}
-          </Button>
+          <div className="flex gap-2">
+            <Button
+              className="min-h-11 flex-1 px-3"
+              onClick={onOpenLibrary}
+              type="button"
+              variant="outline"
+            >
+              <BookOpenText aria-hidden="true" className="size-4" />
+              {DICTATION_GAME_JOURNEY_LIBRARY_OPEN}
+            </Button>
+            <Button
+              className="min-h-11 flex-1 px-3"
+              onClick={(event) => {
+                shareTriggerRef.current = event.currentTarget;
+                setShareStatus(null);
+                setShareOpen(true);
+              }}
+              type="button"
+              variant="outline"
+            >
+              <Share2 aria-hidden="true" className="size-4" />
+              {DICTATION_GAME_SHARE_ACTION}
+            </Button>
+          </div>
+
+          {shareStatus !== null ? (
+            <p
+              className={`text-center text-xs leading-snug font-black ${
+                shareStatus === DICTATION_GAME_SHARE_SUCCESS
+                  ? 'text-primary'
+                  : 'text-destructive'
+              }`}
+              role="status"
+            >
+              {shareStatus}
+            </p>
+          ) : null}
 
           {prestigeView.eligible ? (
             <section
@@ -596,6 +759,86 @@ export function JourneyScreen({
                   ))}
                 </ul>
               </div>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+
+      {shareOpen ? (
+        <div
+          aria-labelledby="journey-share-title"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-end justify-center"
+          role="dialog"
+        >
+          <button
+            aria-hidden="true"
+            className="absolute inset-0 bg-foreground/40"
+            onClick={() => setShareOpen(false)}
+            tabIndex={-1}
+            type="button"
+          />
+          <div className="relative w-full max-w-[560px] rounded-t-2xl border-2 border-b-0 border-foreground bg-card p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+            <div
+              aria-hidden="true"
+              className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-foreground/30"
+            />
+            <button
+              aria-label="Đóng"
+              className="absolute top-2 right-2 grid min-h-11 min-w-11 place-items-center rounded-md"
+              onClick={() => setShareOpen(false)}
+              ref={shareCloseRef}
+              type="button"
+            >
+              <X aria-hidden="true" className="size-5" />
+            </button>
+            <p
+              className="pr-12 text-base leading-snug font-black"
+              id="journey-share-title"
+            >
+              {DICTATION_GAME_SHARE_ACTION}
+            </p>
+            <p className="mt-1 text-xs leading-snug font-bold text-muted-foreground">
+              Ảnh 1080×1350, chỉ ở trên máy — chọn một card đã mở.
+            </p>
+            <div className="mt-3 flex flex-col gap-2">
+              {shareOptions.map((option) => (
+                <button
+                  className={`flex min-h-11 w-full flex-col rounded-md border-2 px-3 py-2 text-left ${
+                    option.card !== null && !shareBusy
+                      ? 'border-foreground bg-card shadow-[2px_2px_0_var(--foreground)]'
+                      : 'border-dashed border-foreground/30 bg-card/60 text-muted-foreground'
+                  }`}
+                  disabled={option.card === null || shareBusy}
+                  key={option.id}
+                  onClick={() => void runShare(option.card)}
+                  type="button"
+                >
+                  <span className="text-sm leading-tight font-black">
+                    {option.label}
+                  </span>
+                  <span className="text-[11px] leading-snug font-bold">
+                    {option.hint}
+                  </span>
+                </button>
+              ))}
+            </div>
+            {shareStatus !== null &&
+            shareStatus === DICTATION_GAME_SHARE_ERROR ? (
+              <p
+                className="mt-2 text-center text-xs leading-snug font-black text-destructive"
+                role="status"
+              >
+                {shareStatus}
+              </p>
+            ) : null}
+            {shareBusy ? (
+              <p
+                className="mt-2 text-center text-xs leading-snug font-bold text-muted-foreground"
+                role="status"
+              >
+                Đang tạo ảnh…
+              </p>
             ) : null}
           </div>
         </div>
