@@ -960,6 +960,7 @@ export function PlayerScreen({
 
       {player.status === 'ready' ? (
         <VideoInfoStrip
+          focus={focus}
           icon={dictationMode ? 'headphones' : 'captions'}
           progress={
             dictationMode && dictation.summary !== null
@@ -980,7 +981,11 @@ export function PlayerScreen({
       ) : null}
 
       {/* HUD only above the practice cards, like the extension footer:
-          Xem never shows it, and a manual A/B range cannot commit checks. */}
+          Xem never shows it, and a manual A/B range cannot commit checks.
+          Stack rhythm (owner feedback 2026-12-13): each strip carries
+          pb-2 and the practice-card containers add no top padding, so
+          progress → HUD → card gaps stay a uniform 8px whether the HUD
+          is on or off. */}
       {(dictationMode || (luyenMode && segments.length > 0)) &&
       game.enabled &&
       game.profile !== null ? (
@@ -1039,7 +1044,7 @@ export function PlayerScreen({
         manualTraining && drillCard !== null ? (
           <div className="flex min-h-0 flex-1 flex-col">
             <div
-              className="max-h-full shrink-0 overflow-y-auto px-4 pt-3 pb-3"
+              className={`max-h-full shrink-0 overflow-y-auto px-4 pb-3 ${focus ? 'pt-2' : ''}`}
               data-lookup-scope=""
             >
               {drillCard}
@@ -1100,7 +1105,7 @@ export function PlayerScreen({
         ) : luyen.loaded && luyen.segment !== null ? (
           <div className="flex min-h-0 flex-1 flex-col">
             <div
-              className="max-h-full shrink-0 overflow-y-auto px-4 pt-3"
+              className="max-h-full shrink-0 overflow-y-auto px-4"
               data-lookup-scope=""
             >
               {drillCard}
@@ -1130,7 +1135,7 @@ export function PlayerScreen({
         ) : dictation.loaded && dictation.segment !== null && dictation.session !== null ? (
           <div className="flex min-h-0 flex-1 flex-col">
             <div
-              className="max-h-full shrink-0 overflow-y-auto px-4 pt-3"
+              className="max-h-full shrink-0 overflow-y-auto px-4"
               data-lookup-scope=""
             >
             <DictationCard
@@ -1301,9 +1306,14 @@ export function PlayerScreen({
  * only the progress row remains, and it renders nowhere in Xem.
  */
 function VideoInfoStrip({
+  focus,
   icon,
   progress,
 }: {
+  /** In focus mode the mode tabs (and their bottom padding) are gone,
+   *  so the strip needs its own top padding or it hugs the video —
+   *  same fix as the Dịch bar (owner feedback 2026-12-13). */
+  focus: boolean;
   /** Extension header-progress icon: Headphones (Nghe chép) / Captions (Luyện). */
   icon: 'captions' | 'headphones';
   progress: { label: string; total: number; value: number } | null;
@@ -1314,7 +1324,7 @@ function VideoInfoStrip({
   const percent = Math.round((progress.value / progress.total) * 100);
 
   return (
-    <div className="shrink-0 px-3 pb-2">
+    <div className={`shrink-0 px-3 pb-2 ${focus ? 'pt-2' : ''}`}>
       <section className="comic-panel px-3 py-2">
         <div className="flex items-center gap-2">
           {icon === 'captions' ? (
