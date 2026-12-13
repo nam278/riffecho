@@ -32,8 +32,12 @@ export type ViTranslationState = {
   /** EN segment id → VI text for every covered sentence. */
   bySegmentId: ReadonlyMap<string, string>;
   retry: () => void;
-  /** Drop this video's VI cache and refetch (Dịch sheet action). */
-  clearVideoCache: () => Promise<void>;
+  /**
+   * Drop this video's VI cache and refetch (Dịch sheet action). Resolves
+   * `false` when the removal itself failed, so the sheet can surface it
+   * instead of claiming success over a record that is still there.
+   */
+  clearVideoCache: () => Promise<boolean>;
 };
 
 export function useViTranslation(input: {
@@ -80,6 +84,10 @@ export function useViTranslation(input: {
     let cancelled = false;
     setPhase('loading');
     setFailureReason(null);
+    // Never keep showing the previous track while a refetch runs (e.g.
+    // right after the sheet cleared this video's cache).
+    setCues(null);
+    setTranslated(null);
     void loadViTrack(videoId, preferNativeVi).then((load) => {
       if (cancelled) return;
       if (load.ok) {
@@ -105,11 +113,14 @@ export function useViTranslation(input: {
 
   const retry = useCallback(() => setRetryNonce((n) => n + 1), []);
 
-  const clearVideoCache = useCallback(async () => {
-    await clearViTranslationCacheForVideo(mobileStorageArea, videoId).catch(
-      () => undefined,
-    );
+  const clearVideoCache = useCallback(async (): Promise<boolean> => {
+    try {
+      await clearViTranslationCacheForVideo(mobileStorageArea, videoId);
+    } catch {
+      return false;
+    }
     setRetryNonce((n) => n + 1);
+    return true;
   }, [videoId]);
 
   return {

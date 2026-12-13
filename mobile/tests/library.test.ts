@@ -7,12 +7,18 @@ import type { Progress, VideoRecord } from '@riff/lib/storage';
 import { PARSER_VERSION } from '@riff/lib/youtube';
 
 import {
+  dictationSessionKey,
   listRecents,
   prepareUrlOpen,
+  removeVideo,
   resolveResume,
   touchOpened,
 } from '@/state/library';
-import { createIndexedDbArea, createMobileStorage } from '@/platform/storage';
+import {
+  createIndexedDbArea,
+  createMobileStorage,
+  mobileStorageArea,
+} from '@/platform/storage';
 
 let storage: ReturnType<typeof createMobileStorage>;
 
@@ -213,5 +219,27 @@ describe('removeVideo via storage', () => {
     expect((await listRecents(storage)).map((item) => item.videoId)).toEqual([
       'aaaaaaaaaaa',
     ]);
+  });
+
+  it('library removeVideo also drops the raw-area VI cache + dictation session (#181 review)', async () => {
+    const doomed = 'ddddddddddd';
+    const kept = 'eeeeeeeeeee';
+    await seed(doomed, 100);
+    await mobileStorageArea.set({
+      [`mobile:vi:${doomed}`]: { version: 1 },
+      [`mobile:vi:${kept}`]: { version: 1 },
+      [dictationSessionKey(doomed)]: { version: 1 },
+    });
+    try {
+      await removeVideo(storage, doomed);
+
+      const keys = Object.keys(await mobileStorageArea.get());
+      expect(keys).not.toContain(`mobile:vi:${doomed}`);
+      expect(keys).not.toContain(dictationSessionKey(doomed));
+      expect(keys).toContain(`mobile:vi:${kept}`);
+      expect(await storage.getVideo(doomed)).toBeNull();
+    } finally {
+      await mobileStorageArea.remove([`mobile:vi:${kept}`]);
+    }
   });
 });

@@ -469,15 +469,15 @@ export function SettingsScreen({
                   />
                 )}
               </TabsContent>
-            ) : (
+            ) : entry.id === 'ai' ? (
               <TabsContent
                 className="min-h-0 flex-1 overflow-y-auto px-4 py-3"
                 key={entry.id}
-                value={entry.id}
+                value="ai"
               >
                 <Placeholder tab="ai" />
               </TabsContent>
-            ),
+            ) : null,
         )}
       </Tabs>
     </main>

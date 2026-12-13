@@ -23,6 +23,7 @@ import { parseYouTubeUrl } from '@riff/lib/youtube';
 
 import { loadCaptions } from '@/platform/captions';
 import { mobileStorageArea } from '@/platform/storage';
+import { clearViTranslationCacheForVideo } from '@/platform/vi-translation';
 
 export type RecentItem = {
   videoId: string;
@@ -219,9 +220,10 @@ export async function savePracticeMode(
 }
 
 /**
- * Delete a video with its transcript, progress, translation cache and stored
- * dictation session. The raw area is resolved inside the controller so
- * callers cannot silently orphan the session by omitting it.
+ * Delete a video with its transcript, progress, translation caches and
+ * stored dictation session. The raw area is resolved inside the
+ * controller so callers cannot silently orphan the raw-key records
+ * (`mobile:vi:*`, `mobile:dictation:*`) by omitting them.
  */
 export async function removeVideo(
   storage: RiffStorage,
@@ -229,6 +231,9 @@ export async function removeVideo(
 ): Promise<void> {
   await storage.removeVideo(videoId);
   await removeDictationSession(mobileStorageArea, videoId).catch(
+    () => undefined,
+  );
+  await clearViTranslationCacheForVideo(mobileStorageArea, videoId).catch(
     () => undefined,
   );
 }

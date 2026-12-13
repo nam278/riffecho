@@ -18,7 +18,8 @@ import type { ViStatusCopy } from '@/state/translation-view';
 type TranslationSheetProps = {
   onClose: () => void;
   onRetry: () => void;
-  onClearVideoCache: () => Promise<void>;
+  /** Resolves `false` when the removal failed (shown, not swallowed). */
+  onClearVideoCache: () => Promise<boolean>;
   triggerRef: RefObject<HTMLElement | null>;
   enText: string | null;
   viText: string | null;
@@ -40,7 +41,10 @@ export function TranslationSheet({
   const closeRef = useRef<HTMLButtonElement>(null);
   const [confirmClear, setConfirmClear] = useState(false);
   const [clearBusy, setClearBusy] = useState(false);
-  const [clearedLine, setClearedLine] = useState<string | null>(null);
+  const [clearLine, setClearLine] = useState<{
+    kind: 'success' | 'error';
+    text: string;
+  } | null>(null);
 
   useEffect(() => {
     closeRef.current?.focus();
@@ -60,9 +64,19 @@ export function TranslationSheet({
     if (clearBusy) return;
     setClearBusy(true);
     try {
-      await onClearVideoCache();
-      setConfirmClear(false);
-      setClearedLine('Đã xoá cache bản dịch của video này.');
+      const cleared = await onClearVideoCache();
+      if (cleared) {
+        setConfirmClear(false);
+        setClearLine({
+          kind: 'success',
+          text: 'Đã xoá cache bản dịch của video này.',
+        });
+      } else {
+        setClearLine({
+          kind: 'error',
+          text: 'Không xoá được cache bản dịch của video này. Thử lại sau ít phút.',
+        });
+      }
     } finally {
       setClearBusy(false);
     }
@@ -141,12 +155,16 @@ export function TranslationSheet({
           ) : null}
         </div>
 
-        {clearedLine !== null ? (
+        {clearLine !== null ? (
           <p
-            className="mt-2 text-xs leading-snug font-black text-primary"
+            className={`mt-2 text-xs leading-snug font-black ${
+              clearLine.kind === 'success'
+                ? 'text-primary'
+                : 'text-destructive'
+            }`}
             role="status"
           >
-            {clearedLine}
+            {clearLine.text}
           </p>
         ) : null}
 
