@@ -1,15 +1,18 @@
 /**
  * Nghe chép card — mobile port of the extension's DictationCard
  * (`features/dictation/components/DictationCard.tsx`): comic-panel
- * presentation, rate pill and copy. Mobile deltas per spec: explicit
+ * presentation, options-panel rate control and copy. Mobile deltas per spec: explicit
  * first-play tap instead of autoplay on entry (no sentence autofocus),
  * 44pt targets, no Enter shortcuts or translation line (P3), and a
  * compact one-row header (title + time range + status chip; no eyebrow
  * or decorative icon) + shorter textarea once answered (layout review).
+ * Speed lives in the Tuỳ chọn panel and replay is a full-width button
+ * at the card bottom, mirroring the Luyện card (owner 2026-12-13).
  * The answer stays hidden until check or reveal. The checked/revealed diff
  * renders the extension's shared `components/DictationResultView` directly.
  */
-import { Check, Eye, RotateCcw } from 'lucide-react';
+import { Check, Eye, RotateCcw, SlidersHorizontal } from 'lucide-react';
+import { useId, useState } from 'react';
 
 import { DictationResultView } from '@riff/components/DictationResultView';
 import { SentenceNavRow } from '@riff/components/SentenceNavRow';
@@ -89,6 +92,8 @@ export function DictationCard({
   const canCheck = !disabled && !answered && typedWords > 0;
   const canPrevious = currentIndex > 0;
   const canNext = currentIndex < total - 1;
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  const optionsId = useId();
 
   return (
     <Card
@@ -96,7 +101,7 @@ export function DictationCard({
       size="sm"
     >
       <CardHeader className="gap-0 px-3">
-        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <CardTitle
             aria-level={2}
             className="comic-title text-[22px] leading-none"
@@ -120,45 +125,24 @@ export function DictationCard({
               Đã bỏ qua
             </span>
           ) : null}
+          {/* Tuỳ chọn mirrors the Luyện card header (owner 2026-12-13):
+              speed lives in the options panel below, not inline. */}
+          <Button
+            aria-controls={optionsId}
+            aria-expanded={optionsOpen}
+            aria-label={optionsOpen ? 'Đóng tuỳ chọn nghe chép' : 'Mở tuỳ chọn nghe chép'}
+            className="ml-auto min-h-11 shrink-0 px-2 text-[10px] font-black tracking-[0.08em] uppercase"
+            onClick={() => setOptionsOpen((open) => !open)}
+            type="button"
+            variant="ghost"
+          >
+            <SlidersHorizontal aria-hidden="true" className="size-4" />
+            Tuỳ chọn
+          </Button>
         </div>
       </CardHeader>
 
       <CardContent className="flex flex-col gap-2 px-3">
-        <div className="flex items-center justify-between gap-2">
-          <ToggleGroup
-            aria-label="Tốc độ nghe"
-            className="comic-shadow-sm gap-0.5 rounded-lg border-2 border-foreground bg-card p-0.5"
-            disabled={disabled}
-            onValueChange={(values) => {
-              const next = DICTATION_RATES.find(
-                (candidate) => String(candidate) === values[0],
-              );
-              if (next !== undefined) onRateChange(next);
-            }}
-            value={[String(rate)]}
-          >
-            {DICTATION_RATES.map((value) => (
-              <ToggleGroupItem
-                className="min-h-11 min-w-11 rounded-md px-2 text-sm font-black data-[pressed]:bg-primary data-[pressed]:text-primary-foreground"
-                key={value}
-                value={String(value)}
-              >
-                {value}x
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
-          <Button
-            className="min-h-11 px-3 text-sm"
-            disabled={disabled || playing}
-            onClick={onPlay}
-            type="button"
-            variant="outline"
-          >
-            <RotateCcw aria-hidden="true" className="size-4" />
-            {playing ? 'Đang phát…' : hasPlayed ? 'Phát lại' : 'Nghe câu'}
-          </Button>
-        </div>
-
         <Textarea
           aria-label={`Chép câu ${currentIndex + 1}`}
           className={`w-full resize-none rounded-xl border-2 border-foreground bg-card px-3 py-2.5 text-base font-bold text-card-foreground ${answered ? 'min-h-14' : 'min-h-16'}`}
@@ -232,6 +216,56 @@ export function DictationCard({
           onPrevious={onPrevious}
           onSkip={onSkip}
         />
+
+        {/* Replay at the card bottom (owner 2026-12-13): the old
+            speed+play row spent a whole line above the textarea on
+            two small controls once speed moved into Tuỳ chọn. */}
+        <Button
+          className="min-h-11 w-full text-sm"
+          disabled={disabled || playing}
+          onClick={onPlay}
+          type="button"
+          variant="outline"
+        >
+          <RotateCcw aria-hidden="true" className="size-4" />
+          {playing ? 'Đang phát…' : hasPlayed ? 'Phát lại' : 'Nghe câu'}
+        </Button>
+
+        {/* Tuỳ chọn mirrors the Luyện card: the rate segmented control
+            (full-width, like DrillCard's options row) lives here instead
+            of spending a row above the textarea. */}
+        {optionsOpen ? (
+          <div
+            className="space-y-2 border-t-2 border-dashed border-foreground/25 pt-2"
+            id={optionsId}
+          >
+            <p className="text-[10px] font-black tracking-[0.08em] uppercase">
+              Tốc độ nghe
+            </p>
+            <ToggleGroup
+              aria-label="Tốc độ nghe"
+              className="comic-shadow-sm mt-1 w-full gap-0.5 rounded-lg border-2 border-foreground bg-card p-0.5"
+              disabled={disabled}
+              onValueChange={(values) => {
+                const next = DICTATION_RATES.find(
+                  (candidate) => String(candidate) === values[0],
+                );
+                if (next !== undefined) onRateChange(next);
+              }}
+              value={[String(rate)]}
+            >
+              {DICTATION_RATES.map((value) => (
+                <ToggleGroupItem
+                  className="min-h-11 flex-1 rounded-md px-2 text-sm font-black data-[pressed]:bg-primary data-[pressed]:text-primary-foreground"
+                  key={value}
+                  value={String(value)}
+                >
+                  {value}x
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+          </div>
+        ) : null}
       </CardContent>
     </Card>
   );
