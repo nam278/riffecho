@@ -54,8 +54,8 @@ type DictationCardProps = {
  * → Thiết lập chung owns the global edge-extras tolerance; ignored edge extras
  * render in a muted, non-error line. Only the answer area carries lookup hooks
  * once it is exposed. Rate + replay mirror the Luyện card (owner 2026-12-13):
- * speed lives in the Tuỳ chọn panel and replay is a full-width button at the
- * card bottom instead of spending a row above the textarea.
+ * speed lives in the Tuỳ chọn panel and replay shares the action row (with
+ * Thử lại once answered) instead of spending a row above the textarea.
  */
 export function DictationCard({
   currentIndex,
@@ -263,11 +263,24 @@ export function DictationCard({
             ) : null}
 
             <div className="flex items-center justify-between gap-2">
-              <p className="text-[11px] leading-snug font-bold text-muted-foreground">
+              <p className="min-w-0 text-[11px] leading-snug font-bold text-muted-foreground">
                 {checkedEntry !== null
                   ? 'Gần đúng: sai một chữ, không tính là đúng.'
                   : 'Thử lại để chép lại câu này từ đầu.'}
               </p>
+              {/* Replay shares the action row with Thử lại (owner
+                  2026-12-13) instead of spending the card bottom. */}
+              <Button
+                className="shrink-0"
+                disabled={disabled}
+                onClick={onPlay}
+                size="sm"
+                type="button"
+                variant="outline"
+              >
+                <RotateCcw aria-hidden="true" />
+                Phát lại
+              </Button>
               <Button
                 disabled={disabled}
                 onClick={handleRetry}
@@ -288,6 +301,17 @@ export function DictationCard({
                 : 'Câu này chưa có từ để chép.'}
             </p>
             <div className="flex items-center gap-1.5">
+              <Button
+                className="shrink-0"
+                disabled={disabled}
+                onClick={onPlay}
+                size="sm"
+                type="button"
+                variant="outline"
+              >
+                <RotateCcw aria-hidden="true" />
+                Phát lại
+              </Button>
               <Button
                 disabled={disabled}
                 onClick={handleReveal}
@@ -319,21 +343,6 @@ export function DictationCard({
           onSkip={onSkip}
           previousDisabled={!canPrevious}
         />
-
-        {/* Replay at the card bottom (owner 2026-12-13): the old
-            speed+play row spent a whole line above the textarea on
-            two small controls once speed moved into Tuỳ chọn. */}
-        <Button
-          className="w-full"
-          disabled={disabled}
-          onClick={onPlay}
-          size="sm"
-          type="button"
-          variant="outline"
-        >
-          <RotateCcw aria-hidden="true" />
-          Phát lại
-        </Button>
 
         {answered ? null : (
           <p className="text-[11px] leading-snug font-bold text-muted-foreground">

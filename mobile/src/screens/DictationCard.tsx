@@ -6,8 +6,8 @@
  * 44pt targets, no Enter shortcuts or translation line (P3), and a
  * compact one-row header (title + time range + status chip; no eyebrow
  * or decorative icon) + shorter textarea once answered (layout review).
- * Speed lives in the Tuỳ chọn panel and replay is a full-width button
- * at the card bottom, mirroring the Luyện card (owner 2026-12-13).
+ * Speed lives in the Tuỳ chọn panel and replay shares the action row
+ * (with Thử lại once answered), mirroring the Luyện card (owner 2026-12-13).
  * The answer stays hidden until check or reveal. The checked/revealed diff
  * renders the extension's shared `components/DictationResultView` directly.
  */
@@ -168,7 +168,21 @@ export function DictationCard({
               />
             )}
 
-            <div className="flex justify-end">
+            {/* Replay shares the action row with Thử lại (owner
+                2026-12-13) instead of spending the card bottom. */}
+            <div className="flex items-center gap-2">
+              <Button
+                className="min-h-11 min-w-0 flex-1 px-3 text-sm"
+                disabled={disabled || playing}
+                onClick={onPlay}
+                type="button"
+                variant="outline"
+              >
+                <RotateCcw aria-hidden="true" className="size-4 shrink-0" />
+                <span className="truncate">
+                  {playing ? 'Đang phát…' : hasPlayed ? 'Phát lại' : 'Nghe câu'}
+                </span>
+              </Button>
               <Button
                 className="min-h-11 shrink-0 px-3 text-sm"
                 disabled={disabled}
@@ -182,8 +196,20 @@ export function DictationCard({
             </div>
           </div>
         ) : (
-          <div className="flex flex-wrap items-center justify-end gap-2">
-            <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-2">
+            <Button
+              className="min-h-11 min-w-0 flex-1 px-3 text-sm"
+              disabled={disabled || playing}
+              onClick={onPlay}
+              type="button"
+              variant="outline"
+            >
+              <RotateCcw aria-hidden="true" className="size-4 shrink-0" />
+              <span className="truncate">
+                {playing ? 'Đang phát…' : hasPlayed ? 'Phát lại' : 'Nghe câu'}
+              </span>
+            </Button>
+            <div className="flex shrink-0 items-center gap-1.5">
               <Button
                 className="min-h-11 px-3 text-sm"
                 disabled={disabled}
@@ -216,20 +242,6 @@ export function DictationCard({
           onPrevious={onPrevious}
           onSkip={onSkip}
         />
-
-        {/* Replay at the card bottom (owner 2026-12-13): the old
-            speed+play row spent a whole line above the textarea on
-            two small controls once speed moved into Tuỳ chọn. */}
-        <Button
-          className="min-h-11 w-full text-sm"
-          disabled={disabled || playing}
-          onClick={onPlay}
-          type="button"
-          variant="outline"
-        >
-          <RotateCcw aria-hidden="true" className="size-4" />
-          {playing ? 'Đang phát…' : hasPlayed ? 'Phát lại' : 'Nghe câu'}
-        </Button>
 
         {/* Tuỳ chọn mirrors the Luyện card: the rate segmented control
             (full-width, like DrillCard's options row) lives here instead
