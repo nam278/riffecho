@@ -5,6 +5,8 @@
  */
 import { useEffect, useState } from 'react';
 
+import { House, Map, Settings as SettingsIcon } from 'lucide-react';
+
 import type { RiffStorage } from '@riff/lib/storage';
 
 import { savePracticeMode } from '@/state/library';
@@ -20,6 +22,12 @@ const TAB_LABELS: Record<TabId, string> = {
   home: 'Học',
   journey: 'Hành trình',
   settings: 'Cài đặt',
+};
+
+const TAB_ICONS: Record<TabId, typeof House> = {
+  home: House,
+  journey: Map,
+  settings: SettingsIcon,
 };
 
 export function AppShell({ storage }: { storage: RiffStorage }) {
@@ -116,27 +124,42 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
         />
       )}
 
+      {/* Floating iOS-native-style tab pill (owner-directed): icon over
+          label, the active tab sits on its own rounded highlight. It stays
+          in flow (nothing scrolls under it) and keeps ≥44pt targets. */}
       {route.name === 'player' && playerFocus ? null : (
-        <nav
-          aria-label="Điều hướng chính"
-          className="flex shrink-0 border-t-2 border-foreground bg-card"
-        >
-          {tabs.map((tab) => (
-            <button
-              aria-current={activeTab === tab ? 'page' : undefined}
-              className={`flex-1 px-2 py-3 text-sm font-black ${
-                activeTab === tab
-                  ? 'bg-secondary text-secondary-foreground'
-                  : 'text-muted-foreground'
-              }`}
-              key={tab}
-              onClick={() => selectTab(tab)}
-              type="button"
-            >
-              {TAB_LABELS[tab]}
-            </button>
-          ))}
-        </nav>
+        <div className="shrink-0 px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+          <nav
+            aria-label="Điều hướng chính"
+            className="comic-shadow-sm flex items-center gap-1 rounded-full border-2 border-foreground bg-card p-1.5"
+          >
+            {tabs.map((tab) => {
+              const Icon = TAB_ICONS[tab];
+              const active = activeTab === tab;
+              return (
+                <button
+                  aria-current={active ? 'page' : undefined}
+                  className={`flex min-h-[52px] flex-1 flex-col items-center justify-center gap-0.5 rounded-full px-2 py-1.5 ${
+                    active
+                      ? 'bg-secondary text-secondary-foreground'
+                      : 'text-muted-foreground'
+                  }`}
+                  key={tab}
+                  onClick={() => selectTab(tab)}
+                  type="button"
+                >
+                  <Icon
+                    aria-hidden="true"
+                    className={`size-[22px] ${active ? 'fill-current' : ''}`}
+                  />
+                  <span className="text-[10px] leading-none font-black">
+                    {TAB_LABELS[tab]}
+                  </span>
+                </button>
+              );
+            })}
+          </nav>
+        </div>
       )}
     </div>
   );
