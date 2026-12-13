@@ -1,23 +1,38 @@
 /**
- * **Máy nghe** session state for Luyện (mobile spec §6.5): the OS engine's
- * live partials while recording, then the settled transcript for the take.
- * Transcript stays in memory for the current take only — never persisted.
- * The Gemini engine joins in #173 behind this same shape.
+ * **Máy nghe** session state for Luyện (mobile spec §6.5): the live partials
+ * while recording, then the settled transcript for the take. The engine is
+ * the one chosen in Settings → Nói (`settings.aiLivePreferAi`): Chrome/OS
+ * on-device by default, Google Gemini Live when **Ưu tiên AI** is on — a
+ * failure in the chosen engine surfaces as an error, never a silent switch
+ * to the other engine. Transcript stays in memory for the current take
+ * only — never persisted.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import type { LiveTranscriptEngine, LiveTranscriptStatus } from '@riff/lib/live-transcribe';
+import type {
+  LiveTranscriptEngine,
+  LiveTranscriptStatus,
+} from '@riff/lib/live-transcribe';
 
+import {
+  createGeminiLiveSession,
+  GEMINI_ERROR_FAILED,
+  type GeminiTokenStorage,
+} from '@/platform/gemini-live';
 import {
   osSpeechAvailability,
   osSpeechEngine,
   type SpeechAvailability,
-  type SpeechSession,
 } from '@/platform/speech-engine';
 
 export type LiveTranscriptView = {
   /** False until the availability probe finished. */
   ready: boolean;
+  /**
+   * Whether the chosen engine can attempt a session: on-device needs the
+   * OS recognizer available; Gemini is always attemptable (a missing key
+   * or dead network surfaces as the session error, not a silent no-op).
+   */
   supported: boolean;
   status: LiveTranscriptStatus;
   /** Latest live partial while recording. */
@@ -27,23 +42,36 @@ export type LiveTranscriptView = {
   error: string | null;
   engine: LiveTranscriptEngine;
   availability: SpeechAvailability | null;
-  startSession: () => Promise<void>;
+  /** `stream` is the take's own mic stream, required by the Gemini engine. */
+  startSession: (stream?: MediaStream) => Promise<void>;
   stopSession: () => Promise<string>;
   resetSession: () => Promise<void>;
   refreshAvailability: () => Promise<SpeechAvailability>;
 };
 
-export function useLiveTranscript(): LiveTranscriptView {
+type LiveSessionHandle = {
+  stop: () => Promise<string>;
+  cancel: () => Promise<void>;
+};
+
+export function useLiveTranscript(
+  storage: GeminiTokenStorage,
+): LiveTranscriptView {
   const [ready, setReady] = useState(false);
-  const [availability, setAvailability] = useState<SpeechAvailability | null>(null);
+  const [availability, setAvailability] =
+    useState<SpeechAvailability | null>(null);
+  const [engine, setEngine] = useState<LiveTranscriptEngine>('device');
   const [status, setStatus] = useState<LiveTranscriptStatus>('idle');
   const [interim, setInterim] = useState('');
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
 
-  const sessionRef = useRef<SpeechSession | null>(null);
+  const sessionRef = useRef<LiveSessionHandle | null>(null);
   const failedRef = useRef(false);
   const interimRef = useRef('');
+  // Engine chosen by the last probe (Settings → Nói). Player remounts per
+  // route, so the probe at mount is authoritative for the whole screen.
+  const engineRef = useRef<LiveTranscriptEngine>('device');
   // Superseded-start guard: reset/stop/new-start bump this so a late
   // settle of an older startSession (success OR the engine's 'cancelled'
   // sentinel) is swallowed instead of overwriting fresh state or showing
@@ -51,11 +79,20 @@ export function useLiveTranscript(): LiveTranscriptView {
   const startGenerationRef = useRef(0);
 
   const refreshAvailability = useCallback(async () => {
+    let preferAi = false;
+    try {
+      preferAi = (await storage.getIndex()).settings.aiLivePreferAi;
+    } catch {
+      preferAi = false;
+    }
+    const nextEngine: LiveTranscriptEngine = preferAi ? 'gemini' : 'device';
+    engineRef.current = nextEngine;
+    setEngine(nextEngine);
     const next = await osSpeechAvailability();
     setAvailability(next);
     setReady(true);
     return next;
-  }, []);
+  }, [storage]);
 
   useEffect(() => {
     void refreshAvailability();
@@ -69,53 +106,83 @@ export function useLiveTranscript(): LiveTranscriptView {
     };
   }, [refreshAvailability]);
 
-  const startSession = useCallback(async () => {
-    const gen = ++startGenerationRef.current;
-    const isCurrent = () => gen === startGenerationRef.current;
-    failedRef.current = false;
-    interimRef.current = '';
-    setInterim('');
-    setText('');
-    setError(null);
-    setStatus('connecting');
-    const session = osSpeechEngine.createSession();
-    sessionRef.current = session;
-    try {
-      await session.start({
-        language: 'en-US',
-        onPartial: (partial) => {
-          if (!isCurrent()) return;
-          interimRef.current = partial;
-          setInterim(partial);
-          setStatus((current) => (current === 'error' ? current : 'listening'));
-        },
-        onError: (message) => {
-          if (!isCurrent()) return;
-          failedRef.current = true;
-          setError(message);
-          setStatus('error');
-        },
-      });
-      if (!isCurrent()) return;
-      // A successful start (including a legacy-retry recovery) clears any
-      // error latched during the attempt, so Kiểm tra is not blocked by a
-      // path that ultimately worked.
+  const startSession = useCallback(
+    async (stream?: MediaStream) => {
+      const gen = ++startGenerationRef.current;
+      const isCurrent = () => gen === startGenerationRef.current;
       failedRef.current = false;
+      interimRef.current = '';
+      setInterim('');
+      setText('');
       setError(null);
-      setStatus('listening');
-    } catch (sessionError) {
-      // Superseded (reset/stopped/restarted meanwhile): swallow — notably
-      // the engine's 'cancelled' sentinel must never become alert text.
-      if (!isCurrent()) return;
-      failedRef.current = true;
-      setError(
-        sessionError instanceof Error && sessionError.message
-          ? sessionError.message
-          : 'Máy nghe không khởi động được.',
-      );
-      setStatus('error');
-    }
-  }, []);
+      setStatus('connecting');
+
+      const onPartial = (partial: string) => {
+        if (!isCurrent()) return;
+        interimRef.current = partial;
+        setInterim(partial);
+        setStatus((current) =>
+          current === 'error' ? current : 'listening',
+        );
+      };
+      const onError = (message: string) => {
+        if (!isCurrent()) return;
+        failedRef.current = true;
+        setError(message);
+        setStatus('error');
+      };
+      const onLive = () => {
+        if (!isCurrent()) return;
+        setStatus((current) =>
+          current === 'error' ? current : 'listening',
+        );
+      };
+
+      try {
+        if (engineRef.current === 'gemini') {
+          if (stream === undefined) {
+            onError(GEMINI_ERROR_FAILED);
+            return;
+          }
+          const session = createGeminiLiveSession({ storage });
+          sessionRef.current = session;
+          await session.start({
+            stream,
+            onInterim: onPartial,
+            onLive,
+            onError,
+          });
+        } else {
+          const session = osSpeechEngine.createSession();
+          sessionRef.current = session;
+          await session.start({
+            language: 'en-US',
+            onPartial,
+            onError,
+          });
+        }
+        if (!isCurrent()) return;
+        // A successful start (including a legacy-retry recovery) clears any
+        // error latched during the attempt, so Kiểm tra is not blocked by a
+        // path that ultimately worked.
+        failedRef.current = false;
+        setError(null);
+        setStatus('listening');
+      } catch (sessionError) {
+        // Superseded (reset/stopped/restarted meanwhile): swallow — notably
+        // the engine's 'cancelled' sentinel must never become alert text.
+        if (!isCurrent()) return;
+        failedRef.current = true;
+        setError(
+          sessionError instanceof Error && sessionError.message
+            ? sessionError.message
+            : 'Máy nghe không khởi động được.',
+        );
+        setStatus('error');
+      }
+    },
+    [storage],
+  );
 
   const stopSession = useCallback(async (): Promise<string> => {
     startGenerationRef.current += 1;
@@ -154,12 +221,13 @@ export function useLiveTranscript(): LiveTranscriptView {
 
   return {
     ready,
-    supported: availability?.available ?? false,
+    supported:
+      engine === 'gemini' ? true : (availability?.available ?? false),
     status,
     interim,
     text,
     error,
-    engine: 'device',
+    engine,
     availability,
     startSession,
     stopSession,

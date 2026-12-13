@@ -1,11 +1,19 @@
 /**
- * Settings (mobile spec §6.7, ticket #166): five tabs in extension order.
- * Thiết lập chung owns the P1 core — theme, all five extension skins,
- * auto-scroll, game toggle, edge-extras tolerance, storage usage + two-step
- * wipe. Dịch / Phụ đề / Nói / AI are crash-free shells until their phases land.
+ * Settings (mobile spec §6.7): five tabs in extension order. Thiết lập
+ * chung owns the P1 core — theme, all five extension skins, auto-scroll,
+ * game toggle, edge-extras tolerance, storage usage + two-step wipe. Nói
+ * owns the Máy nghe engine core (#173): Ưu tiên AI switch, OS STT status,
+ * Gemini key status + live model, mic permission status. Dịch / Phụ đề /
+ * AI are crash-free shells until their phases land.
  */
 import { useEffect, useState } from 'react';
 
+import { GEMINI_PROVIDER } from '@riff/lib/ai';
+import {
+  LIVE_TRANSCRIBE_MODELS,
+  resolveLiveTranscriptionModel,
+} from '@riff/lib/live-transcribe';
+import type { MicPermissionState } from '@riff/lib/recorder';
 import type {
   RiffStorage,
   Settings,
@@ -14,7 +22,9 @@ import type {
 } from '@riff/lib/storage';
 
 import { PreferenceToggle } from '@riff/components/PreferenceToggle';
+import { Badge } from '@riff/components/ui/badge';
 import { Button } from '@riff/components/ui/button';
+import { Input } from '@riff/components/ui/input';
 import { Separator } from '@riff/components/ui/separator';
 import {
   Tabs,
@@ -26,7 +36,20 @@ import {
   ToggleGroup,
   ToggleGroupItem,
 } from '@riff/components/ui/toggle-group';
+import { geminiKeyConfigured } from '@/platform/gemini-live';
+import { checkMicPermission } from '@/platform/mic-permission';
+import {
+  osSpeechAvailability,
+  type SpeechAvailability,
+} from '@/platform/speech-engine';
 import { clearAllLocalData } from '@/state/library';
+import {
+  geminiKeyStatusView,
+  micPermissionView,
+  osSpeechStatusView,
+  PREFER_AI_HINT,
+  SPEAKING_FOOTER_HINT,
+} from '@/state/speaking-view';
 import {
   SETTINGS_TAB_PLACEHOLDERS,
   SETTINGS_TABS,
@@ -167,26 +190,13 @@ export function SettingsScreen({
           value="general"
         >
           {settings === null ? (
-            loadFailed ? (
-              <div className="flex flex-col items-start gap-2" role="alert">
-                <p className="font-bold text-destructive">
-                  Không đọc được cài đặt trên máy.
-                </p>
-                <Button
-                  className="min-h-11 px-3"
-                  onClick={() => {
-                    setLoadFailed(false);
-                    setLoadNonce((n) => n + 1);
-                  }}
-                  type="button"
-                  variant="outline"
-                >
-                  Thử lại
-                </Button>
-              </div>
-            ) : (
-              <p className="font-bold text-muted-foreground">Đang tải cài đặt…</p>
-            )
+            <SettingsLoadBlock
+              loadFailed={loadFailed}
+              onRetry={() => {
+                setLoadFailed(false);
+                setLoadNonce((n) => n + 1);
+              }}
+            />
           ) : (
             <div className="flex flex-col gap-2.5">
               <Field label="Kiểu">
@@ -295,24 +305,287 @@ export function SettingsScreen({
         </TabsContent>
 
         {SETTINGS_TABS.filter((entry) => entry.id !== 'general').map(
-          (entry) => (
-            <TabsContent
-              className="min-h-0 flex-1 overflow-y-auto px-4 py-3"
-              key={entry.id}
-              value={entry.id}
-            >
-              <Placeholder
-                tab={entry.id as Exclude<SettingsTabId, 'general'>}
-              />
-            </TabsContent>
-          ),
+          (entry) =>
+            entry.id === 'speak' ? (
+              <TabsContent
+                className="min-h-0 flex-1 overflow-y-auto px-4 py-3"
+                key={entry.id}
+                value="speak"
+              >
+                {settings === null ? (
+                  <SettingsLoadBlock
+                    loadFailed={loadFailed}
+                    onRetry={() => {
+                      setLoadFailed(false);
+                      setLoadNonce((n) => n + 1);
+                    }}
+                  />
+                ) : (
+                  <SpeakingSection
+                    onPatch={patchSettings}
+                    settings={settings}
+                    storage={storage}
+                  />
+                )}
+              </TabsContent>
+            ) : (
+              <TabsContent
+                className="min-h-0 flex-1 overflow-y-auto px-4 py-3"
+                key={entry.id}
+                value={entry.id}
+              >
+                <Placeholder
+                  tab={
+                    entry.id as Exclude<SettingsTabId, 'general' | 'speak'>
+                  }
+                />
+              </TabsContent>
+            ),
         )}
       </Tabs>
     </main>
   );
 }
 
-function Placeholder({ tab }: { tab: Exclude<SettingsTabId, 'general'> }) {
+function SettingsLoadBlock({
+  loadFailed,
+  onRetry,
+}: {
+  loadFailed: boolean;
+  onRetry: () => void;
+}) {
+  if (!loadFailed) {
+    return (
+      <p className="font-bold text-muted-foreground">Đang tải cài đặt…</p>
+    );
+  }
+  return (
+    <div className="flex flex-col items-start gap-2" role="alert">
+      <p className="font-bold text-destructive">
+        Không đọc được cài đặt trên máy.
+      </p>
+      <Button
+        className="min-h-11 px-3"
+        onClick={onRetry}
+        type="button"
+        variant="outline"
+      >
+        Thử lại
+      </Button>
+    </div>
+  );
+}
+
+/**
+ * Settings → Nói core (spec §6.7 mục 4): the **Ưu tiên AI** engine switch,
+ * real OS STT status, Gemini key status + live model, mic permission
+ * status. The Gemini key is entered here for now — the AI tab that owns
+ * key entry in the extension is still a shell on mobile (one documented
+ * deviation, to move when the AI tab lands). The key stays local
+ * (`ai:key:gemini` via the shared storage), never logged.
+ */
+function SpeakingSection({
+  storage,
+  settings,
+  onPatch,
+}: {
+  storage: RiffStorage;
+  settings: Settings;
+  onPatch: (patch: Partial<Settings>) => void;
+}) {
+  const [osAvailability, setOsAvailability] =
+    useState<SpeechAvailability | null>(null);
+  const [micState, setMicState] = useState<MicPermissionState | null>(null);
+  const [keyConfigured, setKeyConfigured] = useState<boolean | null>(null);
+  const [keyDraft, setKeyDraft] = useState('');
+  const [keyBusy, setKeyBusy] = useState(false);
+  const [keyError, setKeyError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    void osSpeechAvailability().then((next) => {
+      if (!cancelled) setOsAvailability(next);
+    });
+    void checkMicPermission().then((next) => {
+      if (!cancelled) setMicState(next);
+    });
+    void geminiKeyConfigured(storage).then((next) => {
+      if (!cancelled) setKeyConfigured(next);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [storage]);
+
+  const refreshKey = async () => {
+    setKeyConfigured(await geminiKeyConfigured(storage));
+  };
+
+  const saveKey = async () => {
+    const value = keyDraft.trim();
+    if (value.length === 0 || keyBusy) return;
+    setKeyBusy(true);
+    setKeyError(null);
+    try {
+      await storage.setAiKey(GEMINI_PROVIDER.id, value);
+      setKeyDraft('');
+      await refreshKey();
+    } catch {
+      setKeyError('Không lưu được key. Thử lại sau ít phút.');
+    } finally {
+      setKeyBusy(false);
+    }
+  };
+
+  const deleteKey = async () => {
+    if (keyBusy) return;
+    setKeyBusy(true);
+    setKeyError(null);
+    try {
+      await storage.setAiKey(GEMINI_PROVIDER.id, null);
+      await refreshKey();
+    } catch {
+      setKeyError('Không xoá được key. Thử lại sau ít phút.');
+    } finally {
+      setKeyBusy(false);
+    }
+  };
+
+  const deviceView = osSpeechStatusView(osAvailability);
+  const keyView = geminiKeyStatusView(keyConfigured);
+  const micView = micPermissionView(micState);
+  const liveModel =
+    LIVE_TRANSCRIBE_MODELS.find(
+      (model) =>
+        model.id === resolveLiveTranscriptionModel(settings.aiLiveModel),
+    ) ?? LIVE_TRANSCRIBE_MODELS[0];
+
+  return (
+    <div className="flex flex-col gap-2.5">
+      <div className="[&_[data-slot='toggle']]:min-h-11 [&_[data-slot='toggle']]:min-w-11">
+        <PreferenceToggle
+          checked={settings.aiLivePreferAi}
+          hint={PREFER_AI_HINT}
+          label="Ưu tiên AI"
+          onChange={(checked) => onPatch({ aiLivePreferAi: checked })}
+        />
+      </div>
+
+      <div className="flex flex-col gap-1.5 rounded-lg border-2 border-foreground/20 bg-muted/40 p-2">
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-[11px] font-black tracking-[0.08em] uppercase">
+            Máy nghe trên máy
+          </p>
+          <Badge
+            className="border-2 border-foreground bg-secondary text-[10px] font-black text-secondary-foreground"
+            variant="secondary"
+          >
+            {deviceView.label}
+          </Badge>
+        </div>
+        <p className="text-[10px] leading-snug font-bold text-muted-foreground">
+          {deviceView.hint}
+        </p>
+        <p className="text-[10px] leading-snug font-bold">
+          Ngôn ngữ: English (en-US)
+        </p>
+      </div>
+
+      <div className="flex flex-col gap-1.5 rounded-lg border-2 border-foreground/20 bg-muted/40 p-2">
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-[11px] font-black tracking-[0.08em] uppercase">
+            Google Gemini
+          </p>
+          <Badge
+            className="border-2 border-foreground bg-secondary text-[10px] font-black text-secondary-foreground"
+            variant="secondary"
+          >
+            {keyView.label}
+          </Badge>
+        </div>
+        <p className="text-[10px] leading-snug font-bold text-muted-foreground">
+          {keyView.hint}
+        </p>
+        <div className="flex gap-2">
+          <Input
+            aria-label="API key Google Gemini"
+            autoComplete="off"
+            className="min-h-11 min-w-0 flex-1"
+            onChange={(event) => setKeyDraft(event.target.value)}
+            placeholder="Dán API key Google Gemini…"
+            type="password"
+            value={keyDraft}
+          />
+          <Button
+            className="min-h-11 shrink-0 px-3 text-sm"
+            disabled={keyBusy || keyDraft.trim().length === 0}
+            onClick={() => void saveKey()}
+            type="button"
+          >
+            Lưu key
+          </Button>
+        </div>
+        {keyConfigured ? (
+          <Button
+            className="min-h-11 w-full bg-destructive/10 px-3 text-sm text-destructive"
+            disabled={keyBusy}
+            onClick={() => void deleteKey()}
+            type="button"
+            variant="ghost"
+          >
+            Xoá key
+          </Button>
+        ) : null}
+        {keyError !== null ? (
+          <p
+            className="text-[10px] leading-snug font-bold text-destructive"
+            role="alert"
+          >
+            {keyError}
+          </p>
+        ) : null}
+        {settings.aiLivePreferAi ? (
+          <div className="flex flex-col gap-1">
+            <p className="text-[11px] font-black tracking-[0.08em] uppercase">
+              Model nghe trực tiếp
+            </p>
+            <p className="text-sm font-black">{liveModel.label}</p>
+            <p className="text-[10px] leading-snug font-bold text-muted-foreground">
+              {liveModel.hint}
+            </p>
+          </div>
+        ) : null}
+      </div>
+
+      <div className="flex flex-col gap-1.5 rounded-lg border-2 border-foreground/20 bg-muted/40 p-2">
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-[11px] font-black tracking-[0.08em] uppercase">
+            Quyền micro
+          </p>
+          <Badge
+            className="border-2 border-foreground bg-secondary text-[10px] font-black text-secondary-foreground"
+            variant="secondary"
+          >
+            {micView.label}
+          </Badge>
+        </div>
+        <p className="text-[10px] leading-snug font-bold text-muted-foreground">
+          {micView.hint}
+        </p>
+      </div>
+
+      <p className="rounded-md border-2 border-foreground/30 bg-muted/60 px-2 py-1.5 text-[10px] leading-snug font-bold text-muted-foreground">
+        {SPEAKING_FOOTER_HINT}
+      </p>
+    </div>
+  );
+}
+
+function Placeholder({
+  tab,
+}: {
+  tab: Exclude<SettingsTabId, 'general' | 'speak'>;
+}) {
   const copy = SETTINGS_TAB_PLACEHOLDERS[tab];
   return (
     <div className="flex flex-col items-center gap-2 px-4 py-10 text-center">

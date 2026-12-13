@@ -5,6 +5,8 @@
  */
 import { useCallback, useEffect, useState } from 'react';
 
+import { Trash2 } from 'lucide-react';
+
 import { Button } from '@riff/components/ui/button';
 import { Card } from '@riff/components/ui/card';
 import { Input } from '@riff/components/ui/input';
@@ -242,12 +244,13 @@ function RecentCard({
         </button>
         <Button
           aria-label={`Xoá ${item.title}`}
-          className="min-h-11 shrink-0 bg-destructive/10 px-3 text-sm text-destructive"
+          className="min-h-11 min-w-11 shrink-0 bg-destructive/10 px-0 text-destructive"
           onClick={onDeleteAsk}
+          size="icon"
           type="button"
           variant="ghost"
         >
-          Xoá
+          <Trash2 aria-hidden="true" className="size-5" />
         </Button>
       </div>
       {confirmDelete ? (

@@ -53,7 +53,7 @@ export function formatBytes(bytes: number | null): string {
 }
 
 export const SETTINGS_TAB_PLACEHOLDERS: Record<
-  Exclude<SettingsTabId, 'general'>,
+  Exclude<SettingsTabId, 'general' | 'speak'>,
   { title: string; description: string }
 > = {
   translate: {
@@ -63,10 +63,6 @@ export const SETTINGS_TAB_PLACEHOLDERS: Record<
   subtitle: {
     title: 'Phụ đề',
     description: 'Tuỳ chỉnh kiểu chữ phụ đề sẽ có ở giai đoạn tiếp theo.',
-  },
-  speak: {
-    title: 'Nói',
-    description: 'Giọng đọc và Máy nghe sẽ có ở giai đoạn tiếp theo.',
   },
   ai: {
     title: 'AI',

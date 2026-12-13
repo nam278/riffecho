@@ -362,11 +362,12 @@ Năm tab, giữ thứ tự và copy như extension:
    - Preview trực tiếp trong tab.
    - Không có placement “dưới player” vì không còn trang YouTube.
 4. **Nói**
-   - Engine Máy nghe: **Trên máy** (mặc định) / **Gemini**.
+   - Engine Máy nghe: **Trên máy** (mặc định) / **Gemini** (switch `Ưu tiên AI`).
    - Trạng thái OS STT: available / on-device / cần tải model / không hỗ trợ.
    - Ngôn ngữ `en-US`.
    - Gemini: key status, model live.
    - Quyền micro: trạng thái + mở Settings hệ thống nếu bị từ chối vĩnh viễn.
+   - Deviation tạm thời (P2, #173): key Gemini nhập ngay tại tab Nói (tab AI chưa có mặt; key vẫn lưu local `ai:key:gemini`, không log) và sẽ chuyển sang tab AI khi tab đó land. Catalog model live hiện có đúng 1 mục (`LIVE_TRANSCRIBE_MODELS`) nên hiển thị tĩnh thay vì picker.
 5. **AI**
    - Provider: Gemini / OpenCode Go / OpenAI-compatible.
    - Key (masked, secure storage), model, effort.

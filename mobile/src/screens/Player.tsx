@@ -140,7 +140,7 @@ export function PlayerScreen({
     preferredSegmentId,
     luyenMode,
   );
-  const live = useLiveTranscript();
+  const live = useLiveTranscript(storage);
   const liveSupportedRef = useRef(false);
   liveSupportedRef.current = live.supported;
   const liveStartedRef = useRef(false);
@@ -149,10 +149,10 @@ export function PlayerScreen({
       stopDictationPlayback();
       adapterRef.current?.pause();
     },
-    onRecordingStart: () => {
+    onRecordingStart: (stream) => {
       if (liveSupportedRef.current) {
         liveStartedRef.current = true;
-        void live.startSession();
+        void live.startSession(stream);
       }
     },
     onRecordingStop: () => {
@@ -394,7 +394,7 @@ export function PlayerScreen({
         {/* Shared extension ModeToggle. The wrapper overrides keep the
             mobile ≥44pt targets (spec §10) and the full-width segmented
             layout that the desktop h-6 / w-fit control does not provide. */}
-        <div className="[&_[data-slot='toggle-group']]:w-full [&_[data-slot='toggle-group-item']]:min-h-11 [&_[data-slot='toggle-group-item']]:flex-1">
+        <div className="[&_[data-slot='toggle-group']]:w-full [&_[data-slot='toggle-group-item']]:min-h-11 [&_[data-slot='toggle-group-item']]:min-w-0 [&_[data-slot='toggle-group-item']]:flex-1 [&_[data-slot='toggle-group-item']]:basis-0 [&_[data-slot='toggle-group-item']]:truncate [&_[data-slot='toggle-group-item']]:px-1">
           <ModeToggle mode={mode} onChange={onModeChange} />
         </div>
       </div>
@@ -477,7 +477,7 @@ export function PlayerScreen({
               errorKind={recorder.errorKind}
               hasTake={recorder.take !== null}
               live={{
-                engineLabel: 'Trên máy',
+                engineLabel: live.engine === 'gemini' ? 'Gemini' : 'Trên máy',
                 error: live.error,
                 interim: live.interim,
                 ready: live.ready,
