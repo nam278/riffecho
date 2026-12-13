@@ -4,6 +4,7 @@ import {
   LookupError,
   LookupGlossError,
   clearLookupCache,
+  expandWordAt,
   isLookupAiGlossRequest,
   isLookupAiGlossResponse,
   isLookupDictionaryRequest,
@@ -677,5 +678,29 @@ describe('lookup bridge messages', () => {
         aiFallback: false,
       }),
     ).toBe(false);
+  });
+});
+
+describe('expandWordAt (#210 tap lookup)', () => {
+  it('expands to the word under any caret position inside it', () => {
+    const text = 'hello, world';
+    expect(expandWordAt(text, 0)).toBe('hello');
+    expect(expandWordAt(text, 2)).toBe('hello');
+    expect(expandWordAt(text, 5)).toBe('hello');
+    expect(expandWordAt(text, 8)).toBe('world');
+    expect(expandWordAt(text, text.length)).toBe('world');
+  });
+
+  it('keeps internal apostrophes and hyphens, drops edge glue', () => {
+    expect(expandWordAt("i don't know", 4)).toBe("don't");
+    expect(expandWordAt('a well-known fact', 5)).toBe('well-known');
+    expect(expandWordAt("the dogs' owner", 7)).toBe('dogs');
+    expect(expandWordAt('tiếng Việt', 7)).toBe('Việt');
+  });
+
+  it('returns empty on whitespace/punctuation away from a word', () => {
+    expect(expandWordAt('hello,  world', 6)).toBe('');
+    expect(expandWordAt('...hi', 1)).toBe('');
+    expect(expandWordAt('', 0)).toBe('');
   });
 });

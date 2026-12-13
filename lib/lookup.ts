@@ -64,11 +64,14 @@ export type LookupPreference = {
   doubleClick: boolean;
   autoOpen: boolean;
   page: boolean;
+  /** #210: pause the video while a lookup result is open (panel/mobile). */
+  pauseVideoOnLookup: boolean;
   setEnabled: (enabled: boolean) => void;
   setSelection: (enabled: boolean) => void;
   setDoubleClick: (enabled: boolean) => void;
   setAutoOpen: (enabled: boolean) => void;
   setPage: (enabled: boolean) => void;
+  setPauseVideoOnLookup: (enabled: boolean) => void;
 };
 
 export type LookupResult = {
@@ -256,6 +259,43 @@ export function isLookupTextValid(text: string): boolean {
 /** "don't" and "well-known" count as one word; "give it a try" does not. */
 export function isSingleWord(text: string): boolean {
   return SINGLE_WORD.test(text);
+}
+
+const WORD_CHAR = /[\p{L}\p{N}]/u;
+const WORD_GLUE = new Set(["'", '’', '-']);
+
+/**
+ * Expand a caret offset to the word it sits in (#210 mobile tap lookup):
+ * letters/digits plus internal apostrophes/hyphens ("don't", "well-known").
+ * Returns '' when the offset is on whitespace/punctuation with no word
+ * character immediately before it.
+ */
+export function expandWordAt(text: string, offset: number): string {
+  const at = Math.max(0, Math.min(offset, text.length));
+  const isWordAt = (i: number): boolean =>
+    i >= 0 && i < text.length && WORD_CHAR.test(text[i] as string);
+  let i: number;
+  if (isWordAt(at)) {
+    i = at;
+  } else if (isWordAt(at - 1)) {
+    i = at - 1;
+  } else {
+    return '';
+  }
+  const isWordishAt = (j: number): boolean => {
+    if (j < 0 || j >= text.length) return false;
+    const ch = text[j] as string;
+    if (WORD_CHAR.test(ch)) return true;
+    // Glue only counts between two word characters.
+    return (
+      WORD_GLUE.has(ch) && isWordAt(j - 1) && j + 1 < text.length && isWordAt(j + 1) && WORD_CHAR.test(text[j + 1] as string)
+    );
+  };
+  let start = i;
+  while (start > 0 && isWordishAt(start - 1)) start -= 1;
+  let end = i + 1;
+  while (end < text.length && isWordishAt(end)) end += 1;
+  return text.slice(start, end);
 }
 
 type DictionaryCacheEntry = { at: number; dictionary: LookupDictionary };

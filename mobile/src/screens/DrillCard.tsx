@@ -450,7 +450,10 @@ export function DrillCard(props: DrillCardProps) {
       </div>
 
       {segment.text.trim().length > 0 ? (
-        <p className="mt-1 line-clamp-2 text-[13px] leading-snug font-bold">
+        <p
+          className="mt-1 line-clamp-2 text-[13px] leading-snug font-bold"
+          data-lookup-text=""
+        >
           {segment.text}
         </p>
       ) : null}

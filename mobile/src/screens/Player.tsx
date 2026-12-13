@@ -35,7 +35,7 @@ import { Badge } from '@riff/components/ui/badge';
 import { Button } from '@riff/components/ui/button';
 import { Progress } from '@riff/components/ui/progress';
 import { createAiSessionId } from '@riff/lib/ai';
-import { normalizeLookupText } from '@riff/lib/lookup';
+import { expandWordAt, normalizeLookupText } from '@riff/lib/lookup';
 import {
   dictationCheckedIds,
   dictationRevealedIds,
@@ -60,7 +60,7 @@ import { GameHud } from '@/screens/GameHud';
 import { BtwSheet } from '@/screens/BtwSheet';
 import { LookupSheet } from '@/screens/LookupSheet';
 import { ManualAbPanel } from '@/screens/ManualAbPanel';
-import { SentenceList } from '@/screens/SentenceList';
+import { RowPlayButton, SentenceList } from '@/screens/SentenceList';
 import { TranslationSheet } from '@/screens/TranslationSheet';
 import {
   buildDrillCheckResult,
@@ -129,7 +129,7 @@ export function PlayerScreen({
   const [retryNonce, setRetryNonce] = useState(0);
   const [pausedUntilMs, setPausedUntilMs] = useState(0);
   const [scrollNonce, setScrollNonce] = useState(0);
-  const rowRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const rowRefs = useRef<Array<HTMLElement | null>>([]);
 
   // Shared progress for the Luyện sentence-list status chips and the
   // "Đã luyện" strip (attempts written by past practice; read-only here).
@@ -230,10 +230,32 @@ export function PlayerScreen({
   // Results stay in the shared in-memory session cache only.
   const readyPlayer = player.status === 'ready' ? player : null;
   const lookupEnabled = readyPlayer?.lookupEnabled ?? true;
+  /** #210 owner toggle: pause the video while a lookup result is open. */
+  const pauseVideoOnLookup = readyPlayer?.pauseVideoOnLookup ?? true;
   const [lookupOpen, setLookupOpen] = useState(false);
   const [lookupInitialText, setLookupInitialText] = useState('');
   const lookupTriggerRef = useRef<HTMLButtonElement | null>(null);
   const lastSelectionRef = useRef('');
+  // #210 resume-on-close (owner 2026-12-13): remember whether *lookup*
+  // paused a playing video; closing the sheet then resumes it. A video
+  // the learner had already paused stays paused, and with the toggle
+  // off lookup never pauses (or resumes) anything.
+  const pausedByLookupRef = useRef(false);
+  const pauseVideoForLookup = useCallback(() => {
+    if (adapter?.getState() === 1) {
+      adapter.pause();
+      pausedByLookupRef.current = true;
+    }
+  }, [adapter]);
+  const prevLookupOpenRef = useRef(false);
+  useEffect(() => {
+    const wasOpen = prevLookupOpenRef.current;
+    prevLookupOpenRef.current = lookupOpen;
+    if (wasOpen && !lookupOpen && pausedByLookupRef.current) {
+      pausedByLookupRef.current = false;
+      void adapter?.play().catch(() => undefined);
+    }
+  }, [adapter, lookupOpen]);
   const lookupSessionId = useMemo(() => createAiSessionId(), []);
   const lookupSettings = useMemo<LookupSettingsSnapshot>(() => {
     const ready = readyPlayer;
@@ -295,6 +317,7 @@ export function PlayerScreen({
         if (anchorEl.closest('input, textarea')) return;
         if (text === lastSelectionRef.current) return;
         lastSelectionRef.current = text;
+        if (pauseVideoOnLookup) pauseVideoForLookup();
         setLookupInitialText(text);
         setLookupOpen(true);
       }, 300);
@@ -304,13 +327,128 @@ export function PlayerScreen({
       document.removeEventListener('selectionchange', onSelectionChange);
       window.clearTimeout(timer);
     };
-  }, [lookupEnabled, lookupOpen, readyPlayer]);
+  }, [
+    adapter,
+    lookupEnabled,
+    lookupOpen,
+    pauseVideoForLookup,
+    pauseVideoOnLookup,
+    readyPlayer,
+  ]);
+
+  // Tap/click a word (#210, mobile-only): a short tap on English
+  // transcript text (`[data-lookup-text]` — never timestamps, VI gloss or
+  // UI chrome) looks the word up right away, no long-press selection
+  // needed; `pauseVideoOnLookup` decides whether the video stops while
+  // the result is open. Drag selections still go through the
+  // selectionchange flow above, and buttons (per-row Phát) keep their
+  // own activation. Only a primary-button press that starts and ends on
+  // lookup text without scrolling counts as a tap.
+  useEffect(() => {
+    if (readyPlayer === null || lookupOpen || !lookupEnabled) return;
+    const pauseOnLookup = readyPlayer.pauseVideoOnLookup;
+    let downPos: { x: number; y: number } | null = null;
+    let downCancelled = false;
+    const isLookupTextTarget = (target: EventTarget | null): boolean =>
+      target instanceof Element &&
+      target.closest('[data-lookup-text]') !== null &&
+      target.closest('button, a, input, textarea, select') === null;
+    // Mouse only: a right-click (or non-primary mouse button) must not
+    // look up; touch/pen taps report button/isPrimary inconsistently
+    // across WKWebView versions, so they are gated by target + movement.
+    const isPrimaryPress = (event: PointerEvent): boolean =>
+      event.pointerType !== 'mouse' || (event.isPrimary && event.button === 0);
+    const onPointerDown = (event: PointerEvent) => {
+      downCancelled = false;
+      if (!isPrimaryPress(event)) {
+        downPos = null;
+        downCancelled = true;
+        return;
+      }
+      downPos = isLookupTextTarget(event.target)
+        ? { x: event.clientX, y: event.clientY }
+        : null;
+    };
+    const onPointerMove = (event: PointerEvent) => {
+      if (
+        downPos !== null &&
+        Math.hypot(event.clientX - downPos.x, event.clientY - downPos.y) >=
+          12
+      ) {
+        downCancelled = true;
+      }
+    };
+    const onPointerCancel = () => {
+      downPos = null;
+      downCancelled = true;
+    };
+    const wordAtPoint = (clientX: number, clientY: number): string => {
+      const doc = document as Document & {
+        caretRangeFromPoint?: (x: number, y: number) => Range | null;
+      };
+      let node: Node | null = null;
+      let offset = 0;
+      const range = doc.caretRangeFromPoint?.(clientX, clientY) ?? null;
+      if (range !== null) {
+        node = range.startContainer;
+        offset = range.startOffset;
+      } else if (typeof doc.caretPositionFromPoint === 'function') {
+        const pos = doc.caretPositionFromPoint(clientX, clientY);
+        node = pos?.offsetNode ?? null;
+        offset = pos?.offset ?? 0;
+      }
+      if (node === null || node.nodeType !== 3) return '';
+      const parentEl =
+        node.parentElement ?? (node instanceof Element ? node : null);
+      if (parentEl?.closest('[data-lookup-text]') == null) return '';
+      return expandWordAt(node.textContent ?? '', offset);
+    };
+    const onPointerUp = (event: PointerEvent) => {
+      const start = downPos;
+      const cancelled = downCancelled;
+      downPos = null;
+      downCancelled = false;
+      if (!isPrimaryPress(event)) return;
+      if (cancelled || start === null) return;
+      if (
+        Math.hypot(event.clientX - start.x, event.clientY - start.y) >= 12
+      ) {
+        return;
+      }
+      if (!isLookupTextTarget(event.target)) return;
+      const selection = window.getSelection();
+      if (
+        selection !== null &&
+        !selection.isCollapsed &&
+        selection.toString().trim() !== ''
+      ) {
+        return;
+      }
+      const word = wordAtPoint(event.clientX, event.clientY);
+      if (word === '') return;
+      if (pauseOnLookup) pauseVideoForLookup();
+      lastSelectionRef.current = word;
+      setLookupInitialText(word);
+      setLookupOpen(true);
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('pointermove', onPointerMove);
+    document.addEventListener('pointercancel', onPointerCancel);
+    document.addEventListener('pointerup', onPointerUp);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('pointermove', onPointerMove);
+      document.removeEventListener('pointercancel', onPointerCancel);
+      document.removeEventListener('pointerup', onPointerUp);
+    };
+  }, [adapter, lookupEnabled, lookupOpen, pauseVideoForLookup, readyPlayer]);
 
   const openLookupManual = () => {
     const selectionText = normalizeLookupText(
       window.getSelection()?.toString() ?? '',
     );
     if (selectionText.length > 0) lastSelectionRef.current = selectionText;
+    if (pauseVideoOnLookup) pauseVideoForLookup();
     setLookupInitialText(selectionText);
     setLookupOpen(true);
   };
@@ -354,10 +492,22 @@ export function PlayerScreen({
   );
   const [playedSegmentId, setPlayedSegmentId] = useState<string | null>(null);
 
-  // Changing the dictation sentence ends any running one-pass playback.
+  // Changing the dictation sentence ends any running one-pass playback,
+  // unless the change came from that row's own Phát button (#210), which
+  // already started the pass for the new sentence.
   const dictationSegmentId = dictation.segment?.id ?? null;
   const stopDictationPlayback = segmentPlayer.stop;
+  const dictationRowPlayRef = useRef<string | null>(null);
   useEffect(() => {
+    // Consume any pending row-play marker on every observation: a Phát
+    // tap on the already-current row never changes the segment id, so a
+    // marker left over from it must not suppress a later stop.
+    if (dictationRowPlayRef.current !== null) {
+      const suppress =
+        dictationRowPlayRef.current === dictationSegmentId;
+      dictationRowPlayRef.current = null;
+      if (suppress) return;
+    }
     stopDictationPlayback();
   }, [dictationSegmentId, stopDictationPlayback]);
 
@@ -523,12 +673,28 @@ export function PlayerScreen({
   // the take, transcript and any shown diff, and ends sample playback.
   const luyenSegmentId = effectiveSegment?.id ?? null;
   const prevLuyenSegmentRef = useRef<string | null>(null);
+  const luyenRowPlayRef = useRef<string | null>(null);
   useEffect(() => {
     if (!luyenMode || luyenSegmentId === null) return;
     const previous = prevLuyenSegmentRef.current;
     prevLuyenSegmentRef.current = luyenSegmentId;
-    if (previous === null || previous === luyenSegmentId) return;
-    stopDictationPlayback();
+    // Consume the row-play marker on every observation (see the dictation
+    // effect): a Phát tap on the current row must not leave a stale
+    // marker that suppresses a later segment-change stop.
+    const rowPlaySegmentId = luyenRowPlayRef.current;
+    luyenRowPlayRef.current = null;
+    if (previous === null) {
+      // First Luyện segment (#210): stop any continuous playback carried
+      // over from Xem, unless the row's Phát button just started a pass.
+      if (rowPlaySegmentId !== luyenSegmentId) {
+        adapterRef.current?.pause();
+      }
+      return;
+    }
+    if (previous === luyenSegmentId) return;
+    if (rowPlaySegmentId !== luyenSegmentId) {
+      stopDictationPlayback();
+    }
     recorderRef.current.reset();
     liveStartedRef.current = false;
     void liveRef.current.resetSession();
@@ -543,6 +709,10 @@ export function PlayerScreen({
       void liveRef.current.resetSession();
       setLuyenCheckResult(null);
       prevLuyenSegmentRef.current = null;
+      // Consume any pending row-play marker too: tapping Phát on the
+      // current row, leaving Luyện and re-entering the same segment
+      // must not suppress the first-entry pause (#210 review).
+      luyenRowPlayRef.current = null;
     }
     wasLuyenModeRef.current = luyenMode;
   }, [luyenMode, stopDictationPlayback]);
@@ -571,6 +741,19 @@ export function PlayerScreen({
   const handleLuyenPlaySample = () => {
     const segment = effectiveSegment;
     if (segment === null) return;
+    segmentPlayer.playSegment(segment, luyen.rate);
+  };
+
+  // Per-row Phát (#210): select the sentence and start its one pass; the
+  // segment-change effect above yields via luyenRowPlayRef.
+  const handleLuyenPlayRow = (index: number) => {
+    const segment = segments[index];
+    if (segment === undefined) return;
+    if (recorder.stage === 'recording' || recorder.stage === 'requesting') {
+      return;
+    }
+    luyenRowPlayRef.current = segment.id;
+    luyen.select(index);
     segmentPlayer.playSegment(segment, luyen.rate);
   };
 
@@ -675,12 +858,16 @@ export function PlayerScreen({
     dictation.reveal();
   };
 
-  const handleDictationSelect = (index: number) => {
-    const target = segments[index];
-    if (!target) return;
-    stopDictationPlayback();
-    setPlayedSegmentId(null);
-    dictation.select(target.id);
+  // Per-row Phát (#210): select the queue sentence and play it once,
+  // still concealed; the segment-change effect above yields via ref.
+  const handleDictationPlayRow = (index: number) => {
+    const segment = segments[index];
+    const rate = dictation.session?.rate;
+    if (segment === undefined || rate === undefined) return;
+    dictationRowPlayRef.current = segment.id;
+    setPlayedSegmentId(segment.id);
+    dictation.select(segment.id);
+    segmentPlayer.playSegment(segment, rate);
   };
 
   // Re-run the scroll check when the 3s touch pause expires, not just on
@@ -1113,9 +1300,9 @@ export function PlayerScreen({
             >
               <SentenceList
                 currentIndex={luyen.currentIndex}
+                onPlay={handleLuyenPlayRow}
                 progress={storedProgress}
                 segments={segments}
-                onSelect={(index) => luyen.select(index)}
               />
             </div>
           </div>
@@ -1174,7 +1361,7 @@ export function PlayerScreen({
                 revealedIds={dictationRevealedIds(dictation.session)}
                 segments={segments}
                 skippedIds={dictationSkippedIds(dictation.session)}
-                onSelect={handleDictationSelect}
+                onPlay={handleDictationPlayRow}
               />
             </div>
           </div>
@@ -1194,32 +1381,38 @@ export function PlayerScreen({
             const active = index === activeIndex;
             const rowVi = vi.bySegmentId.get(segment.id) ?? null;
             return (
-              <li key={segment.id}>
-                <button
-                  aria-current={active ? 'true' : undefined}
-                  className={`flex w-full min-h-[44px] items-baseline gap-3 border-2 border-transparent px-4 py-2.5 text-left ${
+              <li
+                aria-current={active ? 'true' : undefined}
+                key={segment.id}
+              >
+                <div
+                  className={`flex w-full min-h-[44px] items-center gap-3 border-2 border-transparent py-2.5 pr-4 pl-4 text-left ${
                     active
                       ? 'comic-shadow-sm border-foreground bg-secondary/70 font-bold'
                       : ''
                   }`}
-                  onClick={() => seekToSegment(index)}
                   ref={(node) => {
                     rowRefs.current[index] = node;
                   }}
-                  type="button"
                 >
-                  <span className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
-                    {formatTimeMs(segment.startMs)}
+                  <span className="flex shrink-0 flex-col items-center gap-2">
+                    <span className="font-mono text-xs tabular-nums text-muted-foreground">
+                      {formatTimeMs(segment.startMs)}
+                    </span>
+                    <RowPlayButton
+                      index={index}
+                      onPlay={() => seekToSegment(index)}
+                    />
                   </span>
-                  <span className="flex min-w-0 flex-col">
-                    <span>{segment.text}</span>
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span data-lookup-text="">{segment.text}</span>
                     {rowVi !== null ? (
                       <span className="text-sm font-normal text-muted-foreground">
                         {rowVi}
                       </span>
                     ) : null}
                   </span>
-                </button>
+                </div>
               </li>
             );
           })}

@@ -12,6 +12,7 @@ import {
   drillCheckGate,
 } from '@/features/drill/drill-check';
 import {
+  drillEntryStopAction,
   hideStopAction,
   sampleStartAction,
   transitionPlayback,
@@ -139,6 +140,39 @@ export function usePanelDrill(
       document.removeEventListener('visibilitychange', stopHiddenPlayback);
     };
   }, [stopHiddenPlayback]);
+
+  // First entry into Luyện (owner recheck 2026-12-13): opening the panel
+  // with Luyện already selected — or an SPA video change while in
+  // Luyện — never crosses the controller's mode-switch STOP, so the
+  // video would play continuously behind the card. Stop it once per
+  // activation/tab/video once the tab is resolved; leaving drill mode
+  // or `/watch` (videoId null) re-arms the guard, while a transient
+  // unresolved tab keeps its key and does not refire. Nghe chép is
+  // excluded: its hook owns the STOP-then-one-pass handshake.
+  const drillEntryStoppedRef = useRef<string | null>(null);
+  const stopRiffRef = useRef(session.stopRiff);
+  stopRiffRef.current = session.stopRiff;
+  const drillActive = modeCapabilities.drill;
+  const drillVideoId = view.videoId;
+  const drillTabId = view.tabId;
+  useEffect(() => {
+    if (!drillActive || drillVideoId === null) {
+      drillEntryStoppedRef.current = null;
+      return;
+    }
+    if (
+      drillEntryStopAction({
+        drill: drillActive,
+        videoId: drillVideoId,
+        tabId: drillTabId,
+        stoppedForKey: drillEntryStoppedRef.current,
+      }) === 'stop' &&
+      drillTabId !== null
+    ) {
+      drillEntryStoppedRef.current = `${drillTabId}:${drillVideoId}`;
+      void stopRiffRef.current();
+    }
+  }, [drillActive, drillTabId, drillVideoId]);
 
   // `playRiff`/`selectRiff` only report `playing` after the PLAY_RIFF
   // round-trip. If the panel hides mid-request, the listener above saw `idle`

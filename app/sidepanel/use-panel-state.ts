@@ -3,7 +3,7 @@
  * values, lookup and translation. No UI actions here.
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 
 import { useAiConfig } from '@/features/ai/hooks/useAiConfig';
@@ -36,6 +36,7 @@ import { PRACTICE_MODE_CAPABILITIES, playingSegmentId } from '@/lib/modes';
 import { previousSegmentText } from '@/lib/translation';
 
 import { usePracticeModePreference } from './hooks/usePracticeModePreference';
+import { sendRouteMessage } from './messaging';
 import {
   countPracticed,
   nextSegmentId,
@@ -258,6 +259,67 @@ export function usePanelState() {
     videoId: view.videoId,
     lookup: lookupText,
   });
+  // #210: with "Dừng video khi tra từ" on, a lookup card that actually
+  // opens (loading — preview chips do not count) pauses the video via
+  // the routed STOP the playback hook already uses. Off leaves a playing
+  // video running behind the card; the popup and the page-wide overlay
+  // never pause (no panel session) — the page-subtitle strip pauses and
+  // resumes on its own per the same toggle (hard rule 16 exception).
+  const lookupPauseSeenRef = useRef<Set<string>>(new Set());
+  // Resume-on-close (#210, owner 2026-12-13): set only when lookup itself
+  // stopped a playing video; cleared (and resumed) when the last card
+  // closes on the same tab/video.
+  const lookupPausedVideoRef =
+    useRef<{ tabId: number; videoId: string | null } | null>(null);
+  const lookupCards = lookup.cards;
+  const pauseVideoOnLookup = lookupPreference.pauseVideoOnLookup;
+  const lookupTabId = view.tabId;
+  const lookupVideoId = view.videoId;
+  useEffect(() => {
+    if (lookupCards.length === 0) {
+      lookupPauseSeenRef.current.clear();
+      const pausedFor = lookupPausedVideoRef.current;
+      lookupPausedVideoRef.current = null;
+      if (
+        pausedFor !== null &&
+        pausedFor.tabId === lookupTabId &&
+        pausedFor.videoId === lookupVideoId &&
+        lookupTabId !== null
+      ) {
+        void sendRouteMessage({
+          type: 'SEEK_TO',
+          tabId: pausedFor.tabId,
+          timeMs: useRiffStore.getState().currentTimeMs,
+          play: true,
+        });
+      }
+      return;
+    }
+    const seen = lookupPauseSeenRef.current;
+    let fresh = false;
+    for (const card of lookupCards) {
+      if (card.status !== 'loading') continue;
+      const key = `${card.id}:${card.generation}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        fresh = true;
+      }
+    }
+    if (!fresh || !pauseVideoOnLookup || lookupTabId === null) {
+      return;
+    }
+    const state = useRiffStore.getState();
+    if (state.loopPhase !== 'idle' || !state.paused) {
+      lookupPausedVideoRef.current = {
+        tabId: lookupTabId,
+        videoId: state.videoId,
+      };
+    }
+    if (state.loopPhase !== 'idle') {
+      state.setLoopPhase('idle');
+    }
+    void sendRouteMessage({ type: 'STOP', tabId: lookupTabId });
+  }, [lookupCards, lookupTabId, lookupVideoId, pauseVideoOnLookup]);
   // Hidden text is never sent to a translator. In Nghe chép only the exposed
   // sentence is a translation source.
   const translationSegment = modeCapabilities.dictation

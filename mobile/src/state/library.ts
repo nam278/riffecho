@@ -165,6 +165,8 @@ export type PlayerOpen = {
   aiManualBaseUrl: string;
   /** Lookup + TTS settings snapshot (#183); lookupEnabled defaults on. */
   lookupEnabled: boolean;
+  /** #210 pause-on-lookup toggle (mobile-only UI). */
+  pauseVideoOnLookup: boolean;
   aiTtsEnabled: boolean;
   aiTtsVoice: string;
   aiTtsModel: string;
@@ -210,6 +212,7 @@ export async function loadPlayerOpen(
     aiEffort: index.settings.aiEffort,
     aiManualBaseUrl: index.settings.aiManualBaseUrl,
     lookupEnabled: index.settings.lookupEnabled ?? true,
+    pauseVideoOnLookup: index.settings.pauseVideoOnLookup ?? true,
     aiTtsEnabled: index.settings.aiTtsEnabled,
     aiTtsVoice: index.settings.aiTtsVoice,
     aiTtsModel: index.settings.aiTtsModel,

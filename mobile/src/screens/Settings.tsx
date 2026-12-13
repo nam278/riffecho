@@ -335,6 +335,17 @@ export function SettingsScreen({
                 />
               </div>
 
+              <div className="[&_[data-slot='toggle']]:min-h-11 [&_[data-slot='toggle']]:min-w-11">
+                <PreferenceToggle
+                  checked={settings.pauseVideoOnLookup}
+                  hint="Bấm một từ trong phụ đề/transcript để tra từ. Bật: video tự dừng khi kết quả mở, phát lại khi đóng. Tắt: không đụng trạng thái phát. Tua/Phát từng câu dùng nút Phát ở mỗi dòng."
+                  label="Dừng video khi tra từ"
+                  onChange={(checked) =>
+                    patchSettings({ pauseVideoOnLookup: checked })
+                  }
+                />
+              </div>
+
               <Separator />
 
               <div className="[&_[data-slot='toggle']]:min-h-11 [&_[data-slot='toggle']]:min-w-11">

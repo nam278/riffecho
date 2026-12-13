@@ -214,6 +214,13 @@ export type Settings = {
   lookupAutoOpen: boolean;
   /** Page-wide lookup, not just the transcript; needs all-sites content access. */
   lookupPage: boolean;
+  /** #210: pause the video when a word lookup opens — mobile tap-word
+   * lookup, the extension panel's drag-select/double-click lookup, and
+   * the page-subtitle strip's own lookup (the one owner exception to
+   * the strip's read-only rule, hard rule 16); the page-wide overlay
+   * and popup never pause. Row seek/play stays behind the per-row
+   * Phát button. */
+  pauseVideoOnLookup: boolean;
 };
 
 export type Index = {
@@ -264,6 +271,7 @@ export const DEFAULT_SETTINGS: Settings = {
   lookupDoubleClick: true,
   lookupAutoOpen: true,
   lookupPage: true,
+  pauseVideoOnLookup: true,
 };
 
 export const TRANSCRIPT_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -674,6 +682,9 @@ const settingsShape = z
     lookupDoubleClick: z.boolean().default(true),
     lookupAutoOpen: z.boolean().default(true),
     lookupPage: z.boolean().default(true),
+    // Optional so older indexes pause on lookup by default (#210, owner
+    // toggle 2026-12-13); the extension never reads this field.
+    pauseVideoOnLookup: z.boolean().default(true),
   })
   .strict();
 

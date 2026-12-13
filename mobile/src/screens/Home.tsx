@@ -1,9 +1,11 @@
 /**
  * Home (mobile spec §6.2): paste a YouTube link, continue learning, recents.
- * No feed, no suggestions, no account. Loads via the library controller.
- * Also hosts the no-video lookup + quick `/btw` entry (#184 follow-up,
- * owner request): type a word/sentence (or `/btw …`) without opening a
- * video — lookup sheet and popup-style chat, nothing persisted.
+ * No account and no personalized feed. Owner-directed additions: an
+ * in-app YouTube search (#209 — results in session memory only, tapping one
+ * reuses the paste-link flow), plus the no-video lookup + quick `/btw`
+ * entry (#184 follow-up):
+ * type a word/sentence (or `/btw …`) without opening a video — lookup
+ * sheet and popup-style chat, nothing persisted.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
@@ -38,6 +40,10 @@ import {
 } from '@/state/lookup';
 import { modeLabel } from '@/state/routes';
 import { useBtwChat } from '@/state/use-btw-chat';
+import {
+  searchYouTubeVideos,
+  type YoutubeSearchItem,
+} from '@/state/youtube-search';
 
 const FAILURE_COPY: Partial<
   Record<TranscriptFailureReason | 'invalid-url', string>
@@ -61,6 +67,13 @@ type HomeProps = {
 export function HomeScreen({ storage, onOpenPlayer }: HomeProps) {
   const [draft, setDraft] = useState('');
   const [error, setError] = useState<string | null>(null);
+  // YouTube search (#209): session-memory only, never persisted.
+  const [searchDraft, setSearchDraft] = useState('');
+  const [searchItems, setSearchItems] = useState<YoutubeSearchItem[]>([]);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchBusy, setSearchBusy] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
+  const [openingVideoId, setOpeningVideoId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [recents, setRecents] = useState<RecentItem[]>([]);
   const [resumeMode, setResumeMode] = useState<PracticeMode | null>(null);
@@ -185,6 +198,46 @@ export function HomeScreen({ storage, onOpenPlayer }: HomeProps) {
     onOpenPlayer(result.videoId, result.mode);
   };
 
+  const submitSearch = async () => {
+    const query = searchDraft.trim();
+    if (query === '') return;
+    setSearchBusy(true);
+    setSearchError(null);
+    try {
+      const items = await searchYouTubeVideos(query);
+      setSearchItems(items);
+      setSearchQuery(query);
+    } catch {
+      setSearchItems([]);
+      setSearchQuery('');
+      setSearchError('Không tìm được video. Kiểm tra mạng rồi thử lại.');
+    } finally {
+      setSearchBusy(false);
+    }
+  };
+
+  const openSearchResult = async (item: YoutubeSearchItem) => {
+    if (openingVideoId !== null) return;
+    setOpeningVideoId(item.videoId);
+    setSearchError(null);
+    try {
+      const result = await prepareUrlOpen(
+        storage,
+        `https://www.youtube.com/watch?v=${item.videoId}`,
+      );
+      if (!result.ok) {
+        setSearchError(
+          FAILURE_COPY[result.reason] ??
+            'Không tải được phụ đề. Kiểm tra mạng rồi thử lại.',
+        );
+        return;
+      }
+      onOpenPlayer(result.videoId, result.mode);
+    } finally {
+      setOpeningVideoId(null);
+    }
+  };
+
   const openRecent = async (item: RecentItem) => {
     const mode = await prepareRecentOpen(storage, item.videoId).catch(
       () => 'watch' as PracticeMode,
@@ -246,6 +299,71 @@ export function HomeScreen({ storage, onOpenPlayer }: HomeProps) {
           {error}
         </p>
       ) : null}
+
+      {/* YouTube search (#209): results live in session memory only; a tap
+          goes through the same caption-validating paste flow above. */}
+      <section>
+        <h2 className="mb-2 text-sm font-black tracking-wide text-muted-foreground uppercase">
+          Tìm trên YouTube
+        </h2>
+        <form
+          className="flex gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void submitSearch();
+          }}
+        >
+          <Input
+            aria-label="Từ khoá tìm kiếm YouTube"
+            className="min-h-11 min-w-0 flex-1 rounded-xl border-2 border-foreground bg-card px-3 text-base text-card-foreground"
+            onChange={(event) => setSearchDraft(event.target.value)}
+            placeholder="Tìm video trên YouTube…"
+            value={searchDraft}
+          />
+          <Button
+            className="min-h-11 shrink-0 rounded-xl px-4"
+            disabled={searchBusy || searchDraft.trim().length === 0}
+            type="submit"
+          >
+            {searchBusy ? 'Đang tìm…' : 'Tìm'}
+          </Button>
+        </form>
+        <p className="mt-1 text-xs leading-snug text-muted-foreground">
+          Từ khoá được gửi tới YouTube khi tìm. Bấm một kết quả để mở trong
+          RiffEcho.
+        </p>
+        {searchError ? (
+          <p
+            className="mt-2 text-sm font-bold text-destructive"
+            role="alert"
+          >
+            {searchError}
+          </p>
+        ) : null}
+        {searchBusy ? (
+          <p className="mt-2 text-sm text-muted-foreground" role="status">
+            Đang tìm video…
+          </p>
+        ) : null}
+        {!searchBusy && searchQuery !== '' && searchItems.length === 0 ? (
+          <p className="mt-2 text-sm text-muted-foreground">
+            Không thấy video nào cho “{searchQuery}”. Thử từ khoá khác nhé.
+          </p>
+        ) : null}
+        {searchItems.length > 0 ? (
+          <ul className="mt-2 flex flex-col gap-2">
+            {searchItems.map((item) => (
+              <li key={item.videoId}>
+                <SearchResultCard
+                  disabled={openingVideoId !== null}
+                  item={item}
+                  onOpen={() => void openSearchResult(item)}
+                />
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </section>
 
       {/* Row shows while lookup OR `/btw` is on (extension popup
           parity); the Tra button hides while lookup is off (#184
@@ -438,6 +556,51 @@ export function HomeScreen({ storage, onOpenPlayer }: HomeProps) {
   );
 }
 
+function SearchResultCard({
+  item,
+  disabled,
+  onOpen,
+}: {
+  item: YoutubeSearchItem;
+  disabled: boolean;
+  onOpen: () => void;
+}) {
+  const meta = [item.channel, item.durationText, item.viewCountText]
+    .filter((part) => part !== undefined && part !== '')
+    .join(' · ');
+  return (
+    <Card
+      className="comic-panel border-2 border-foreground bg-card px-3 ring-0"
+      size="sm"
+    >
+      <button
+        aria-label={`Mở ${item.title}`}
+        className="btn-press flex min-h-11 min-w-0 items-center gap-3 text-left disabled:opacity-60"
+        disabled={disabled}
+        onClick={onOpen}
+        type="button"
+      >
+        {item.thumbnailUrl !== '' ? (
+          <img
+            alt=""
+            className="h-12 w-20 shrink-0 rounded-lg bg-muted object-cover"
+            loading="lazy"
+            src={item.thumbnailUrl}
+          />
+        ) : null}
+        <span className="min-w-0">
+          <span className="block truncate font-bold">{item.title}</span>
+          {meta !== '' ? (
+            <span className="block truncate text-xs text-muted-foreground">
+              {meta}
+            </span>
+          ) : null}
+        </span>
+      </button>
+    </Card>
+  );
+}
+
 function RecentCard({
   item,
   mode,
@@ -464,7 +627,7 @@ function RecentCard({
       <div className="flex items-center gap-3">
         <button
           aria-label={`Mở ${item.title}`}
-          className="flex min-w-0 flex-1 items-center gap-3 text-left"
+          className="btn-press flex min-w-0 flex-1 items-center gap-3 text-left"
           onClick={onOpen}
           type="button"
         >

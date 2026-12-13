@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  drillEntryStopAction,
   hideStopAction,
   playbackDecision,
   sampleStartAction,
@@ -60,5 +61,39 @@ describe('panel hide', () => {
     expect(
       hideStopAction({ drill: false, takeRunning: true, loopPhase: 'idle' }),
     ).toBe('ignore');
+  });
+});
+
+describe('drill entry stop (first-entry continuous playback)', () => {
+  const base = {
+    drill: true,
+    videoId: 'vid1',
+    tabId: 7,
+    stoppedForKey: null,
+  };
+
+  it('stops once per tab+video once the tab is resolved', () => {
+    expect(drillEntryStopAction(base)).toBe('stop');
+    expect(
+      drillEntryStopAction({ ...base, stoppedForKey: '7:vid1' }),
+    ).toBe('ignore');
+    // A new video in the same Luyện activation stops again.
+    expect(
+      drillEntryStopAction({
+        ...base,
+        videoId: 'vid2',
+        stoppedForKey: '7:vid1',
+      }),
+    ).toBe('stop');
+    // The same video on a different tab stops again too.
+    expect(
+      drillEntryStopAction({ ...base, tabId: 8, stoppedForKey: '7:vid1' }),
+    ).toBe('stop');
+  });
+
+  it('waits for a resolved tab and never fires outside drill mode', () => {
+    expect(drillEntryStopAction({ ...base, tabId: null })).toBe('ignore');
+    expect(drillEntryStopAction({ ...base, videoId: null })).toBe('ignore');
+    expect(drillEntryStopAction({ ...base, drill: false })).toBe('ignore');
   });
 });

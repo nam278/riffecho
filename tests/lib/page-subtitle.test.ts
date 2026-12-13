@@ -143,6 +143,7 @@ describe('pickPageSubtitleSettings', () => {
         lookupDoubleClick: true,
         lookupAutoOpen: false,
         lookupPage: false,
+        pauseVideoOnLookup: true,
         theme: 'dark',
         themeStyle: 'studio',
         translationEnabled: true,

@@ -157,11 +157,17 @@ export function DictationCard({
           <div aria-live="polite" className="flex flex-col gap-2">
             {result === null ? (
               <div className="rounded-lg border-2 border-foreground bg-muted/40 p-2">
-                <p className="text-base leading-relaxed font-bold">
+                <p
+                  className="text-base leading-relaxed font-bold"
+                  data-lookup-text=""
+                >
                   {segment.text}
                 </p>
               </div>
             ) : (
+              // No wrapper marker: DictationResultView marks only the
+              // WordDiff block itself, so the VI counts/labels around it
+              // never trigger tap lookup (#210 review).
               <DictationResultView
                 result={result}
                 showCounts={checked !== null}

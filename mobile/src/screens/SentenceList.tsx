@@ -6,15 +6,16 @@
  * shared Progress (`Đạt` / `Luyện lại` + attempts); concealed rows
  * (Nghe chép) never render English text — only the number, time range
  * and `Đã kiểm tra` / `Đã xem` / `Bỏ qua` chips, exactly like the
- * extension queue. Tapping a row only moves the cursor; playback stays
- * behind the card's explicit buttons (spec §8.2), so rows are plain
- * buttons without the extension's per-row Play affordance. The current
- * row scrolls into view when the cursor changes (the list is the scroll
- * region below the pinned card on mobile).
+ * extension queue. Rows are inert text (#210, owner-directed): tapping
+ * row text never seeks/plays (on mobile it is the tap-word lookup
+ * surface instead); only the per-row Phát button — like the extension's
+ * — activates the row (select + one pass). The current row scrolls into
+ * view when the cursor changes (the list is the scroll region below the
+ * pinned card on mobile).
  */
 import { useEffect, useId, useRef } from 'react';
 
-import { Check } from 'lucide-react';
+import { Check, Play } from 'lucide-react';
 
 import { dictationRowLabel } from '@riff/lib/dictation';
 import { formatTime } from '@riff/lib/format';
@@ -31,6 +32,34 @@ const STATUS_CLASS = {
   good: 'border-foreground bg-accent text-accent-foreground',
 } as const;
 
+/**
+ * Per-row Phát button (#210): 44pt touch target with a smaller visual
+ * circle (owner 2026-12-13, under the row timestamp for a tidier row).
+ * Shared by the Luyện/Nghe chép list and the Xem transcript rows so the
+ * one seek/play activator cannot drift between surfaces.
+ */
+export function RowPlayButton({
+  index,
+  onPlay,
+}: {
+  index: number;
+  onPlay: () => void;
+}) {
+  return (
+    <button
+      aria-label={`Phát câu ${index + 1}`}
+      className="btn-press grid size-11 shrink-0 place-items-center text-foreground"
+      onClick={onPlay}
+      title="Phát câu này"
+      type="button"
+    >
+      <span className="grid size-8 place-items-center rounded-full border-2 border-foreground bg-card">
+        <Play aria-hidden="true" className="size-3.5 fill-current" />
+      </span>
+    </button>
+  );
+}
+
 type SentenceListProps = {
   segments: readonly Segment[];
   currentIndex: number;
@@ -41,7 +70,8 @@ type SentenceListProps = {
   skippedIds?: ReadonlySet<string>;
   /** Luyện rows: practiced status + attempts from shared progress. */
   progress?: Progress | null;
-  onSelect: (index: number) => void;
+  /** Per-row Phát button: select that sentence and play it once (#210). */
+  onPlay: (index: number) => void;
 };
 
 export function SentenceList({
@@ -52,10 +82,10 @@ export function SentenceList({
   revealedIds,
   skippedIds,
   progress = null,
-  onSelect,
+  onPlay,
 }: SentenceListProps) {
   const titleId = useId();
-  const rowRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const rowRefs = useRef<Array<HTMLDivElement | null>>([]);
 
   useEffect(() => {
     if (currentIndex < 0) return;
@@ -99,24 +129,24 @@ export function SentenceList({
                 : 'bg-card';
 
           return (
-            <li key={segment.id}>
-              <button
-                aria-current={active ? 'true' : undefined}
-                aria-label={
-                  concealed
-                    ? dictationRowLabel(index, segment, skipped, checked, revealed)
-                    : `Câu ${index + 1}, ${formatTime(segment.startMs / 1000)} đến ${formatTime(segment.endMs / 1000)}: ${segment.text}`
-                }
+            <li
+              aria-current={active ? 'true' : undefined}
+              aria-label={
+                concealed
+                  ? dictationRowLabel(index, segment, skipped, checked, revealed)
+                  : `Câu ${index + 1}, ${formatTime(segment.startMs / 1000)} đến ${formatTime(segment.endMs / 1000)}: ${segment.text}`
+              }
+              key={segment.id}
+            >
+              <div
                 className={`flex min-h-11 w-full items-start gap-2.5 rounded-lg border-2 px-2.5 py-2 text-left ${
                   active
                     ? 'comic-shadow-sm border-foreground bg-secondary/70'
                     : 'border-transparent'
                 }`}
-                onClick={() => onSelect(index)}
                 ref={(node) => {
                   rowRefs.current[index] = node;
                 }}
-                type="button"
               >
                 <span
                   aria-hidden="true"
@@ -168,13 +198,19 @@ export function SentenceList({
                     ) : null}
                   </span>
 
-                  {concealed ? null : (
-                    <span className="mt-1 block text-sm leading-snug font-bold">
-                      {segment.text}
-                    </span>
-                  )}
+                  <span className="mt-1 flex items-start gap-2">
+                    <RowPlayButton index={index} onPlay={() => onPlay(index)} />
+                    {concealed ? null : (
+                      <span
+                        className="min-w-0 flex-1 pt-2.5 text-sm leading-snug font-bold"
+                        data-lookup-text=""
+                      >
+                        {segment.text}
+                      </span>
+                    )}
+                  </span>
                 </span>
-              </button>
+              </div>
             </li>
           );
         })}
