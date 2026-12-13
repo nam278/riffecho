@@ -229,9 +229,7 @@ export function DrillCard(props: DrillCardProps) {
     recorderStage: toLibStage(recorderStage, permission),
     recorderError:
       recorderStage === 'error' && errorKind !== null
-        ? errorKind === 'pause-timeout'
-          ? 'pause-timeout'
-          : toRecorderError(errorKind)
+        ? toRecorderError(errorKind)
         : null,
     micBlocked: permission === 'denied',
     samplePlaying,
@@ -582,7 +580,7 @@ export function DrillCard(props: DrillCardProps) {
             </p>
             <ToggleGroup
               aria-label="Tốc độ nghe mẫu"
-              className="comic-shadow-sm mt-1 w-full gap-0.5 rounded-lg border-2 border-foreground bg-card p-0.5"
+              className="comic-shadow-sm mt-1 w-full flex-wrap gap-0.5 rounded-lg border-2 border-foreground bg-card p-0.5"
               onValueChange={(values) => {
                 const next = LUYEN_RATES.find(
                   (candidate) => String(candidate) === values[0],
@@ -593,7 +591,7 @@ export function DrillCard(props: DrillCardProps) {
             >
               {LUYEN_RATES.map((value) => (
                 <ToggleGroupItem
-                  className="min-h-11 flex-1 rounded-md px-2 text-sm font-black data-[pressed]:bg-primary data-[pressed]:text-primary-foreground"
+                  className="min-h-11 min-w-0 flex-[1_1_30%] rounded-md px-2 text-sm font-black data-[pressed]:bg-primary data-[pressed]:text-primary-foreground"
                   key={value}
                   value={String(value)}
                 >

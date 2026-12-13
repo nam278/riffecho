@@ -79,12 +79,17 @@ function sleep(ms: number): Promise<void> {
   });
 }
 
-export function toRecorderError(kind: MicErrorKind): RecorderError {
+/** Extension copy when the saved take cannot be played back. */
+const TAKE_PLAYBACK_ERROR = 'Không phát được bản ghi — thử lại.';
+
+export function toRecorderError(kind: RecorderUiErrorKind): RecorderError {
   switch (kind) {
     case 'not-found':
       return 'mic-not-found';
     case 'failed':
       return 'mic-failed';
+    case 'pause-timeout':
+      return 'pause-timeout';
     default:
       return 'mic-denied';
   }
@@ -330,7 +335,7 @@ export function useRecorder(options: UseRecorderOptions = {}): RecorderControlle
         audioRef.current = null;
         // Extension parity: a take that cannot play says so instead of
         // silently doing nothing (useDrillPlayback copy).
-        setTakePlaybackError('Không phát được bản ghi — thử lại.');
+        setTakePlaybackError(TAKE_PLAYBACK_ERROR);
       }
       setIsPlayingTake(false);
     };
@@ -339,7 +344,7 @@ export function useRecorder(options: UseRecorderOptions = {}): RecorderControlle
       () => {
         if (audioRef.current === audio) {
           audioRef.current = null;
-          setTakePlaybackError('Không phát được bản ghi — thử lại.');
+          setTakePlaybackError(TAKE_PLAYBACK_ERROR);
         }
         setIsPlayingTake(false);
       },
@@ -353,9 +358,7 @@ export function useRecorder(options: UseRecorderOptions = {}): RecorderControlle
     errorMessage:
       errorKind === null
         ? null
-        : recorderErrorMessage(
-            errorKind === 'pause-timeout' ? 'pause-timeout' : toRecorderError(errorKind),
-          ),
+        : recorderErrorMessage(toRecorderError(errorKind)),
     bars,
     elapsedMs,
     autoStopMs: autoStopStateMs,

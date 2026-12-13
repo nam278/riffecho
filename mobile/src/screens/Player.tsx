@@ -52,7 +52,11 @@ import {
 } from '@riff/lib/dictation';
 import { formatTimeMs } from '@riff/lib/format';
 import type { PracticeMode } from '@riff/lib/modes';
-import { PAUSE_WAIT_TIMEOUT_MS, type Take } from '@riff/lib/recorder';
+import {
+  PAUSE_POLL_MS,
+  PAUSE_WAIT_TIMEOUT_MS,
+  type Take,
+} from '@riff/lib/recorder';
 import type {
   Progress as StoredProgress,
   RiffStorage,
@@ -822,7 +826,7 @@ export function PlayerScreen({
       const deadline = Date.now() + PAUSE_WAIT_TIMEOUT_MS;
       while (!adapter.isPaused() && Date.now() < deadline) {
         await new Promise((resolve) => {
-          window.setTimeout(resolve, 50);
+          window.setTimeout(resolve, PAUSE_POLL_MS);
         });
       }
       if (!adapter.isPaused()) {

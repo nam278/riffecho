@@ -58,7 +58,7 @@ export function osSpeechStatusView(input: OsSpeechStatusInput): {
   }
 }
 
-/** `null`/`'reading'` = key probe still running. */
+/** `null` = key probe still running. */
 export function geminiKeyStatusView(
   status: 'configured' | 'missing' | 'read-failed' | null,
 ): {
