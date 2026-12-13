@@ -174,7 +174,7 @@ export async function evaluateArticleScript(script: string): Promise<void> {
 }
 
 /**
- * Last resort when both in-app surfaces fail: hand the URL to the
+ * When the article surface has failed to load: hand the URL to the
  * system browser natively (never `window.open` in the bridge).
  */
 export async function openArticleInSystemBrowser(url: string): Promise<void> {
