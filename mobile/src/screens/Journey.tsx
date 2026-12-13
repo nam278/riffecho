@@ -27,6 +27,7 @@ import {
   dictationGameJourneyMapLabel,
   dictationGameJourneyNgoLabel,
   dictationGameJourneyNgoStatLabel,
+  dictationGameJourneyRecentNgos,
   dictationGameJourneyView,
   type DictationGameJourneyChapterView,
   type DictationGameJourneyCompanionView,
@@ -90,11 +91,22 @@ export function JourneyScreen({
   const [selected, setSelected] =
     useState<DictationGameJourneyChapterView | null>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
 
+  // Sheet focus management: focus lands on the close button when the
+  // detail opens, Escape dismisses, and closing returns focus to the
+  // chapter row that opened it.
   useEffect(() => {
-    if (selected !== null) {
-      closeRef.current?.focus();
-    }
+    if (selected === null) return;
+    closeRef.current?.focus();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setSelected(null);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      triggerRef.current?.focus();
+    };
   }, [selected]);
 
   if (profile === null) {
@@ -111,6 +123,17 @@ export function JourneyScreen({
   }
 
   const view = dictationGameJourneyView(profile);
+  // Opened ngộ lines of the selected chapter (its 9 tribulations), newest
+  // first; locked lines never reach the view model, so nothing can leak.
+  const selectedNgos =
+    selected === null
+      ? []
+      : dictationGameJourneyRecentNgos(profile.journey.ngos, 81).filter(
+          (ngo) =>
+            ngo.volumeNumber === view.volumeNumber &&
+            ngo.tribulation > (selected.number - 1) * 9 &&
+            ngo.tribulation <= selected.number * 9,
+        );
 
   return (
     <main className="flex min-h-0 flex-1 flex-col">
@@ -184,9 +207,11 @@ export function JourneyScreen({
                 <button
                   aria-current={
                     chapter.status === 'current' ? 'step' : undefined}
-                  aria-label={`Chặng ${chapter.number}: ${chapter.name} — ${chapter.statusLabel}`}
                   className={`min-h-11 w-full rounded-md border-2 px-2.5 py-2 text-left ${STATUS_ROW_CLASS[chapter.status]}`}
-                  onClick={() => setSelected(chapter)}
+                  onClick={(event) => {
+                    triggerRef.current = event.currentTarget;
+                    setSelected(chapter);
+                  }}
                   type="button"
                 >
                   <span className="flex items-center gap-2">
@@ -417,7 +442,9 @@ export function JourneyScreen({
             <div className="mt-3 flex items-center gap-3">
               <span
                 aria-hidden="true"
-                className="size-14 shrink-0 overflow-hidden rounded-full border-2 border-foreground bg-background"
+                className={`size-14 shrink-0 overflow-hidden rounded-full border-2 border-foreground bg-background ${
+                  selected.status === 'upcoming' ? 'opacity-50 grayscale' : ''
+                }`}
               >
                 <DictationGamePortrait
                   portraitKey={dictationGamePortraitKeyForEntityId(
@@ -457,6 +484,31 @@ export function JourneyScreen({
                 {companionStateLabel(selected.companion)} —{' '}
                 {selected.companion.beat}
               </p>
+            ) : null}
+            {selectedNgos.length > 0 ? (
+              <div className="mt-3">
+                <h3 className="text-[11px] font-black tracking-[0.08em] uppercase">
+                  Ngộ chặng này
+                </h3>
+                <ul className="mt-1.5 flex flex-col gap-1.5">
+                  {selectedNgos.map((ngo) => (
+                    <li
+                      className="rounded-md border-2 border-foreground/20 bg-card px-2.5 py-2"
+                      key={ngo.id}
+                    >
+                      <p className="text-[10px] font-black tracking-[0.08em] text-muted-foreground uppercase">
+                        {dictationGameJourneyNgoLabel(ngo.tribulation)}
+                      </p>
+                      <p
+                        className="mt-0.5 text-xs leading-snug font-bold"
+                        lang="vi"
+                      >
+                        {ngo.text}
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+              </div>
             ) : null}
           </div>
         </div>

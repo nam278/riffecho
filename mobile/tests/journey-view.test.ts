@@ -80,6 +80,40 @@ describe('dictationGameJourneyView (mobile port)', () => {
     const view = dictationGameJourneyView(profileWith({ runs: 1 }));
     expect(view.volumeNumber).toBe(2);
     expect(view.runLabel).toBe('Ván 2 · Quyển 2');
+
+    const third = dictationGameJourneyView(profileWith({ runs: 2 }));
+    expect(third.volumeNumber).toBe(3);
+    expect(third.runLabel).toBe('Ván 3 · Quyển 3');
+    expect(third.chapters).toHaveLength(9);
+    expect(third.chapters[0]?.status).toBe('current');
+  });
+
+  it('completed journey: no current chapter, Linh Sơn line', () => {
+    const view = dictationGameJourneyView(
+      profileWith({ tribulation: 81, scriptures: ['chapter-9'] }),
+    );
+    expect(view.complete).toBe(true);
+    expect(view.progressLabel).toBe('81/81 kiếp nạn');
+    expect(
+      view.chapters.every((chapter) => chapter.status !== 'current'),
+    ).toBe(true);
+    expect(view.player.stateLabel).toContain('Linh Sơn');
+  });
+
+  it('companions unlock at their chapter milestones', () => {
+    const fresh = dictationGameJourneyView(createDefaultDictationGameProfile(0));
+    const milestone = fresh.companions.find(
+      (companion) => companion.joinsAfterChapter === 2,
+    );
+    expect(milestone).toBeDefined();
+    expect(milestone?.unlocked).toBe(false);
+
+    const later = dictationGameJourneyView(profileWith({ tribulation: 18 }));
+    expect(
+      later.companions.find(
+        (companion) => companion.joinsAfterChapter === 2,
+      )?.unlocked,
+    ).toBe(true);
   });
 
   it('recent ngộ skips unknown ids and respects the limit', () => {
