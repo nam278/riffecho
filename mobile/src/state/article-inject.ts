@@ -10,14 +10,17 @@
  * word expansion itself mirrors `expandWordAt`/`wordAtPointInText`
  * from `@riff/lib/lookup`. Tap-vs-scroll classification reuses the
  * `tap-gesture` constants (move/time/scroll gates), including the
- * browser-cancelled drifted tap. Results post to the plugin bridge
+ * browser-cancelled drifted tap. A settled text selection (#220)
+ * posts the selected phrase through the same `wordTap` message.
+ * Results post to the plugin bridge
  * (`window.riffechoArticle` on Android, the `riffechoArticle`
  * WKScriptMessageHandler on iOS) as JSON `{type, …}` messages.
  *
  * The paragraph probe posts `[{index, text}]` for the page's `<p>`
- * elements. #218 consumes only the count (reader-fallback trigger);
- * later tickets hook per-paragraph Dịch/loa buttons onto the same
- * index/text list — see the probe script's hook comment.
+ * elements; later tickets hook per-paragraph Dịch/loa buttons onto
+ * that index/text list — see the probe script's hook comment. The
+ * probe never switches surfaces (#220: the original page is the
+ * only reading surface).
  */
 import {
   CANCEL_SCROLL_MAX_PX,
@@ -30,31 +33,6 @@ import {
 export const ARTICLE_BRIDGE_NAME = 'riffechoArticle';
 
 export type ArticleParagraph = { index: number; text: string };
-
-/** Below this many probed paragraphs the original page is treated as blocked/empty. */
-export const MIN_ARTICLE_PARAGRAPHS = 3;
-
-export type ArticleFallbackReason = 'load-failed' | 'probe-empty';
-
-/**
- * Reader-fallback trigger (#218 §6.10): a native load failure always
- * falls back; a successful load whose paragraph probe came back
- * ~empty (bot wall, paywall shell, script-only page) falls back too.
- * `paragraphCount: null` means no probe verdict yet — keep waiting.
- */
-export function articleFallbackReason(input: {
-  loadFailed: boolean;
-  paragraphCount: number | null;
-}): ArticleFallbackReason | null {
-  if (input.loadFailed) return 'load-failed';
-  if (
-    input.paragraphCount !== null &&
-    input.paragraphCount < MIN_ARTICLE_PARAGRAPHS
-  ) {
-    return 'probe-empty';
-  }
-  return null;
-}
 
 const MAX_PARAGRAPHS = 500;
 const MAX_PARAGRAPH_CHARS = 2000;
@@ -99,10 +77,15 @@ const POST_HELPER = `
 `;
 
 /**
- * Tap-a-word script: a short tap (or a browser-cancelled drifted tap
- * that did not scroll) on article text posts `{type:'wordTap', word}`.
- * Link/interactive taps and text selections are left alone so in-page
- * navigation keeps working. Installed once per page load.
+ * Tap-a-word + selection script: a short tap (or a browser-cancelled
+ * drifted tap that did not scroll) on article text posts
+ * `{type:'wordTap', word}`; a text selection that settles (no
+ * `selectionchange` for SELECTION_SETTLE_MS, e.g. after the
+ * magnifier handles stop moving) posts the selected phrase through
+ * the same message (#220), whitespace-collapsed and capped at the
+ * shared lookup length. Link/interactive taps and selections inside
+ * links/controls post nothing so in-page navigation keeps working.
+ * Installed once per page load.
  */
 export function buildTapWordScript(): string {
   return `
@@ -211,6 +194,42 @@ ${POST_HELPER}
   function isInteractive(el) {
     return !!(el && el.closest && el.closest('a,button,input,textarea,select,label,[role="button"],audio,video'));
   }
+  var SELECTION_SETTLE_MS = 300;
+  var MAX_SELECTION_CHARS = 500;
+  var selectionTimer = null;
+  var lastPostedSelection = '';
+  function currentSelection() {
+    return window.getSelection ? window.getSelection() : null;
+  }
+  function selectionInInteractive(sel) {
+    var nodes = [sel.anchorNode, sel.focusNode];
+    for (var i = 0; i < nodes.length; i += 1) {
+      var node = nodes[i];
+      var el = node && node.nodeType === 3 ? node.parentElement : node;
+      if (el && el.closest && el.closest('a,button,input,textarea,select,label,[role="button"],audio,video,script,style,noscript')) return true;
+    }
+    return false;
+  }
+  function postSettledSelection() {
+    selectionTimer = null;
+    var sel = currentSelection();
+    if (!sel || sel.isCollapsed) { lastPostedSelection = ''; return; }
+    var text = (sel.toString() || '').replace(/\\s+/g, ' ').trim();
+    if (text.length === 0) { lastPostedSelection = ''; return; }
+    if (selectionInInteractive(sel)) return;
+    if (text === lastPostedSelection) return;
+    lastPostedSelection = text;
+    postMessage({ type: 'wordTap', word: text.slice(0, MAX_SELECTION_CHARS) });
+  }
+  function scheduleSelectionPost() {
+    if (selectionTimer !== null) clearTimeout(selectionTimer);
+    var sel = currentSelection();
+    if (!sel || sel.isCollapsed || (sel.toString() || '').trim() === '') lastPostedSelection = '';
+    selectionTimer = setTimeout(postSettledSelection, SELECTION_SETTLE_MS);
+  }
+  function onSelectionChange() {
+    scheduleSelectionPost();
+  }
   function scrollTop() {
     var scroller = document.scrollingElement;
     if (scroller && scroller.scrollTop) return scroller.scrollTop;
@@ -236,8 +255,8 @@ ${POST_HELPER}
     var start = gesture;
     gesture = null;
     if (!start) return;
+    if (hasTextSelection()) { scheduleSelectionPost(); return; }
     if (Math.hypot(event.clientX - start.x, event.clientY - start.y) >= TAP_MAX_MOVE_PX) return;
-    if (hasTextSelection()) return;
     var word = start.word || wordAtPoint(event.clientX, event.clientY, start.el);
     if (word) postMessage({ type: 'wordTap', word: word });
   }
@@ -259,6 +278,7 @@ ${POST_HELPER}
   document.addEventListener('pointerdown', onPointerDown, true);
   document.addEventListener('pointerup', onPointerUp, true);
   document.addEventListener('pointercancel', onPointerCancel, true);
+  document.addEventListener('selectionchange', onSelectionChange);
 })();
 `;
 }
@@ -266,9 +286,11 @@ ${POST_HELPER}
 /**
  * Paragraph probe: posts `{type:'paragraphs', paragraphs:[{index,
  * text}]}` for every non-empty `<p>` (whitespace-normalized, capped).
- * HOOK (#219+): per-paragraph Dịch/loa buttons attach per index —
+ * HOOK (#221+): per-paragraph Dịch/loa buttons attach per index —
  * tag each `<p>` with its probe index before injecting buttons so a
- * button always posts back the exact paragraph it sits on.
+ * button always posts back the exact paragraph it sits on. A page
+ * with few/no paragraphs simply has few/no paragraph actions; the
+ * probe result never changes the surface (#220).
  */
 export function buildParagraphProbeScript(): string {
   return `

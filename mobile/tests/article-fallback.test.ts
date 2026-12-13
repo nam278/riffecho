@@ -1,12 +1,12 @@
 // @vitest-environment happy-dom
 /**
- * ArticleScreen native-failure fallback (#218 review fix, mobile spec
- * §6.10): a native `open` rejection of ANY kind (plugin missing /
- * not implemented / container unavailable — not only the typed
- * unavailable error) and a tap/probe `evaluate` injection failure
- * must both drop to the reader extraction instead of stranding the
- * WebView surface on its loading state. The probe-<3 and
- * loadFailed paths are unchanged and covered by article-inject.
+ * ArticleScreen original-page-only surface (#220, mobile spec §6.10):
+ * the article WebView is the only reading surface — there is no
+ * reader-extraction fallback. A native load failure or any native
+ * `open` rejection lands on the failed surface with the
+ * system-browser button; a script-injection failure or a thin
+ * paragraph probe never switches surfaces (the original page stays,
+ * tap/selection lookup may simply be limited on that page).
  */
 import { createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -24,7 +24,6 @@ const mocks = vi.hoisted(() => ({
   setVisible: vi.fn(),
   openSystemBrowser: vi.fn(),
   addListener: vi.fn(),
-  nativeFetch: vi.fn(),
   handlers: new Map<string, (payload: PageLoadedPayload) => void>(),
 }));
 
@@ -49,9 +48,6 @@ vi.mock('@/platform/article-browser', () => {
     setArticleBrowserVisible: mocks.setVisible,
   };
 });
-vi.mock('@/platform/native-http', () => ({
-  nativeFetch: mocks.nativeFetch,
-}));
 vi.mock('@/screens/LookupSheet', () => ({ LookupSheet: () => null }));
 vi.mock('@/platform/speech-synthesis', () => ({
   speakOnDevice: vi.fn(async () => undefined),
@@ -75,9 +71,9 @@ import { ArticleScreen } from '@/screens/Article';
   true;
 
 const ARTICLE_URL = 'https://example.com/story';
-const READER_MARKER =
-  'Reader fallback paragraph carries the article body text.';
-const ARTICLE_HTML = `<!doctype html><html><head><title>Fallback Title</title></head><body><article><h1>Fallback Title</h1><p>${READER_MARKER}</p></article></body></html>`;
+const GUARDIAN_URL = 'https://www.theguardian.com/';
+const GOOGLE_SEARCH_URL = 'https://www.google.com/search?q=climate';
+const FAILED_TEXT = 'Không mở được bài này trong app';
 
 const roots: Root[] = [];
 let rectSpy: ReturnType<typeof vi.spyOn> | undefined;
@@ -126,15 +122,9 @@ function setupMocks(): void {
       return Promise.resolve({ remove: async () => undefined });
     },
   );
-  mocks.nativeFetch.mockReset();
-  mocks.nativeFetch.mockResolvedValue({
-    ok: true,
-    status: 200,
-    text: async () => ARTICLE_HTML,
-  });
 }
 
-async function renderArticle(): Promise<HTMLElement> {
+async function renderArticle(url = ARTICLE_URL): Promise<HTMLElement> {
   const container = document.createElement('div');
   document.body.appendChild(container);
   const root = createRoot(container);
@@ -144,30 +134,49 @@ async function renderArticle(): Promise<HTMLElement> {
       createElement(ArticleScreen, {
         storage: fakeStorage(),
         onBack: () => undefined,
-        url: ARTICLE_URL,
+        url,
       }),
     );
   });
   return container;
 }
 
-async function waitForText(
-  container: HTMLElement,
-  text: string,
-): Promise<boolean> {
+async function firePageLoaded(url: string): Promise<void> {
+  const onPageLoaded = mocks.handlers.get('pageLoaded');
+  expect(onPageLoaded).toBeDefined();
+  await act(async () => {
+    onPageLoaded?.({ url, title: 'Some title' });
+  });
+}
+
+async function fireParagraphs(paragraphs: unknown[]): Promise<void> {
+  const onParagraphs = mocks.handlers.get('paragraphs');
+  expect(onParagraphs).toBeDefined();
+  await act(async () => {
+    onParagraphs?.({ paragraphs } as never);
+  });
+}
+
+async function settle(): Promise<void> {
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 30));
+  });
+}
+
+async function waitForFailed(container: HTMLElement): Promise<boolean> {
   for (let i = 0; i < 80; i += 1) {
-    if (container.textContent?.includes(text)) return true;
+    if (container.textContent?.includes(FAILED_TEXT)) return true;
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 5));
     });
   }
-  return container.textContent?.includes(text) ?? false;
+  return container.textContent?.includes(FAILED_TEXT) ?? false;
 }
 
 beforeEach(() => {
   setupMocks();
   // happy-dom reports zero rects; the host must see a measurable
-  // frame or it takes the frame-null fallback before `open` runs.
+  // frame or it takes the failed surface before `open` runs.
   rectSpy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect');
   rectSpy.mockReturnValue({
     x: 0,
@@ -194,44 +203,83 @@ afterEach(async () => {
   rectSpy = undefined;
 });
 
-describe('ArticleScreen native failure fallback', () => {
-  it('falls back to reader when native open rejects with a generic error', async () => {
+describe('ArticleScreen original-page-only surface (#220)', () => {
+  it('shows the failed surface with the system-browser button when native open rejects', async () => {
     mocks.open.mockRejectedValue(
       new Error('ArticleBrowser plugin is not implemented'),
     );
     const container = await renderArticle();
 
-    expect(await waitForText(container, READER_MARKER)).toBe(true);
-    expect(mocks.nativeFetch).toHaveBeenCalled();
+    expect(await waitForFailed(container)).toBe(true);
+    const button = [...container.querySelectorAll('button')].find((candidate) =>
+      candidate.textContent?.includes('Mở bằng trình duyệt hệ thống'),
+    );
+    expect(button).toBeDefined();
+    await act(async () => {
+      button?.click();
+    });
+    expect(mocks.openSystemBrowser).toHaveBeenCalledWith(ARTICLE_URL);
   });
 
-  it('falls back to reader when tap-script injection rejects', async () => {
+  it('shows the failed surface when the native load fails', async () => {
+    const container = await renderArticle();
+    const onLoadFailed = mocks.handlers.get('loadFailed');
+    expect(onLoadFailed).toBeDefined();
+
+    await act(async () => {
+      onLoadFailed?.({ url: ARTICLE_URL, title: '' });
+    });
+
+    expect(await waitForFailed(container)).toBe(true);
+    expect(container.textContent).toContain(
+      'Mở bằng trình duyệt hệ thống để đọc tiếp',
+    );
+  });
+
+  it('keeps the original page when script injection fails', async () => {
     mocks.evaluate.mockRejectedValue(new Error('evaluate failed'));
     const container = await renderArticle();
-    const onPageLoaded = mocks.handlers.get('pageLoaded');
-    expect(onPageLoaded).toBeDefined();
 
-    await act(async () => {
-      onPageLoaded?.({ url: ARTICLE_URL, title: 'Some title' });
-    });
+    await firePageLoaded(ARTICLE_URL);
+    await settle();
 
-    expect(await waitForText(container, READER_MARKER)).toBe(true);
-    expect(mocks.nativeFetch).toHaveBeenCalled();
+    expect(mocks.evaluate).toHaveBeenCalled();
+    expect(container.textContent).not.toContain(FAILED_TEXT);
   });
 
-  it('falls back to reader when probe-script injection rejects', async () => {
-    mocks.evaluate.mockReset();
-    mocks.evaluate.mockResolvedValueOnce(undefined);
-    mocks.evaluate.mockRejectedValueOnce(new Error('probe failed'));
+  it('keeps a Guardian-like homepage with <3 paragraphs in the WebView', async () => {
+    const container = await renderArticle(GUARDIAN_URL);
+
+    await firePageLoaded(GUARDIAN_URL);
+    await fireParagraphs([{ index: 0, text: 'Only one paragraph here.' }]);
+    await settle();
+
+    // Tap/selection script + paragraph probe both ran…
+    expect(mocks.evaluate).toHaveBeenCalledTimes(2);
+    // …and the page simply stays: no failed surface, no demotion.
+    expect(container.textContent).not.toContain(FAILED_TEXT);
+  });
+
+  it('never switches surface on an empty paragraph probe', async () => {
     const container = await renderArticle();
-    const onPageLoaded = mocks.handlers.get('pageLoaded');
-    expect(onPageLoaded).toBeDefined();
 
-    await act(async () => {
-      onPageLoaded?.({ url: ARTICLE_URL, title: 'Some title' });
-    });
+    await firePageLoaded(ARTICLE_URL);
+    await fireParagraphs([]);
+    await settle();
 
-    expect(await waitForText(container, READER_MARKER)).toBe(true);
-    expect(mocks.nativeFetch).toHaveBeenCalled();
+    expect(container.textContent).not.toContain(FAILED_TEXT);
+  });
+
+  it('injects tap/selection only on a Google results page and stays in the WebView', async () => {
+    const container = await renderArticle(GOOGLE_SEARCH_URL);
+
+    await firePageLoaded(GOOGLE_SEARCH_URL);
+    await fireParagraphs([]);
+    await settle();
+
+    expect(mocks.evaluate).toHaveBeenCalledTimes(1);
+    const [onlyScript] = mocks.evaluate.mock.calls[0] as [string];
+    expect(onlyScript).toContain('__riffechoTapInstalled');
+    expect(container.textContent).not.toContain(FAILED_TEXT);
   });
 });

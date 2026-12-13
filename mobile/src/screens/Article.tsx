@@ -5,17 +5,18 @@
  * visible. The host component itself only does the native handoff —
  * mount opens the plugin WebView, unmount closes it.
  *
- * Tap-a-word posts back through the bridge and opens the existing
- * LookupSheet; while it is open the plugin HIDES the article
- * WebView (the view stays in the hierarchy — never removed) and
- * re-shows it on close with page state and scroll intact. A native
- * load failure, any native open failure, a failed script injection,
- * or a paragraph probe that finds ~no body swaps to the reader
- * extraction fallback; when that
- * also fails the host shows the error state with the system-browser
- * last resort. In-page links navigate inside the WebView; the
- * header back walks WebView history first (`canGoBack`), then the
- * route back.
+ * Tap-a-word (and a settled text selection, #220) posts back
+ * through the bridge and opens the existing LookupSheet; while it
+ * is open the plugin HIDES the article WebView (the view stays in
+ * the hierarchy — never removed) and re-shows it on close with page
+ * state and scroll intact. The original page is the only reading
+ * surface (#220): a native load failure or any native open failure
+ * shows the failed state with the system-browser last resort, while
+ * a failed script injection or a thin paragraph probe never
+ * switches surfaces — the page stays as-is (lookup may be limited).
+ * A Google results page gets tap/selection lookup only (no probe).
+ * In-page links navigate inside the WebView; the header back walks
+ * WebView history first (`canGoBack`), then the route back.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
@@ -38,9 +39,7 @@ import {
   setArticleBrowserVisible,
   type ArticleFrame,
 } from '@/platform/article-browser';
-import { nativeFetch } from '@/platform/native-http';
 import {
-  articleFallbackReason,
   buildParagraphProbeScript,
   buildTapWordScript,
   parseArticleParagraphs,
@@ -51,13 +50,13 @@ import {
   type LookupSettingsSnapshot,
 } from '@/state/lookup';
 import type { LookupTtsSettingsSnapshot } from '@/state/lookup-tts';
-import { loadReaderArticle, type ReaderArticle } from '@/state/reader-extract';
+import { isGoogleSearchPageUrl } from '@/state/reader-url';
 import { LookupSheet } from './LookupSheet';
 
 type ArticleLookupSettings = LookupSettingsSnapshot &
   LookupTtsSettingsSnapshot;
 
-type Surface = 'webview' | 'reader-loading' | 'reader' | 'failed';
+type Surface = 'webview' | 'failed';
 
 const DEFAULT_LOOKUP_SETTINGS: ArticleLookupSettings = {
   translationEnabled: false,
@@ -94,7 +93,6 @@ export function ArticleScreen({
   const [canGoBack, setCanGoBack] = useState(false);
   const [pageTitle, setPageTitle] = useState('');
   const [currentUrl, setCurrentUrl] = useState(url);
-  const [reader, setReader] = useState<ReaderArticle | null>(null);
   const [lookupOpen, setLookupOpen] = useState(false);
   const [lookupWord, setLookupWord] = useState('');
   const [settings, setSettings] =
@@ -103,11 +101,9 @@ export function ArticleScreen({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const headerRef = useRef<HTMLElement | null>(null);
   const openedRef = useRef(false);
-  const probeDecidedRef = useRef(false);
-  const fallbackStartedRef = useRef(false);
   // Latest probed paragraphs, kept for the later per-paragraph
-  // Dịch/loa tickets (#221/#222) to hook onto; #218 only consumes
-  // the count for the fallback decision.
+  // Dịch/loa tickets (#221/#222) to hook onto. The probe result
+  // never changes the surface (#220).
   const paragraphsRef = useRef<ArticleParagraph[]>([]);
   const surfaceRef = useRef(surface);
   surfaceRef.current = surface;
@@ -177,32 +173,28 @@ export function ArticleScreen({
     return { x: rect.left, y: rect.top, width: rect.width, height: rect.height };
   }, []);
 
-  const beginFallback = useCallback(async (): Promise<void> => {
-    if (fallbackStartedRef.current) return;
-    fallbackStartedRef.current = true;
-    probeDecidedRef.current = true;
+  // The only non-WebView state (#220): the native page could not be
+  // shown at all (load failure / open failure / no host frame).
+  // Close the native view so its surface cannot cover the React
+  // error state, and offer the system browser as the last resort.
+  const showFailed = useCallback((): void => {
     setLookupOpen(false);
-    await closeArticleBrowser().catch(() => undefined);
+    void closeArticleBrowser().catch(() => undefined);
     openedRef.current = false;
-    setSurface('reader-loading');
-    const article = await loadReaderArticle({
-      url: currentUrlRef.current,
-      fetchImpl: nativeFetch,
-    });
-    if (article !== null) {
-      setReader(article);
-      setSurface('reader');
-    } else {
-      setSurface('failed');
-    }
+    setSurface('failed');
   }, []);
 
-  // Injection failures propagate to the caller: a rejected tap or
-  // probe script means no tap-word handling and no paragraphs event
-  // will ever arrive, so the page must not stay as-is tap-dead.
-  const injectScripts = useCallback(async (): Promise<void> => {
+  // A Google results page (#220) gets tap/selection lookup only: it
+  // is not an article, so no paragraph probe runs there (no
+  // Dịch/loa readiness to feed). Decided per load from the loaded
+  // URL; tapping a result navigates to the article URL, whose load
+  // then gets the full tap + probe treatment. Injection failures
+  // propagate to the caller, which keeps the original page as-is.
+  const injectScripts = useCallback(async (loadedUrl: string): Promise<void> => {
     await evaluateArticleScript(buildTapWordScript());
-    await evaluateArticleScript(buildParagraphProbeScript());
+    if (!isGoogleSearchPageUrl(loadedUrl)) {
+      await evaluateArticleScript(buildParagraphProbeScript());
+    }
   }, []);
 
   // Native handoff: listeners + open on mount, close on unmount.
@@ -231,17 +223,26 @@ export function ArticleScreen({
     track(
       addArticleBrowserListener('pageLoaded', ({ url: loadedUrl, title }) => {
         setWebReady(true);
-        if (loadedUrl.length > 0) setCurrentUrl(loadedUrl);
+        const effectiveUrl =
+          loadedUrl.length > 0 ? loadedUrl : currentUrlRef.current;
+        if (loadedUrl.length > 0) {
+          currentUrlRef.current = loadedUrl;
+          setCurrentUrl(loadedUrl);
+        }
         if (title.length > 0) setPageTitle(title);
-        void injectScripts().catch(() => {
-          // Injection failure -> reader fallback (ticket #218).
-          void beginFallback();
+        void injectScripts(effectiveUrl).catch(() => {
+          // Injection failure keeps the original page as-is (#220):
+          // tap/selection lookup may be limited on this page, but
+          // the reading surface never switches.
         });
       }),
     );
     track(
       addArticleBrowserListener('urlChanged', ({ url: changedUrl, title }) => {
-        if (changedUrl.length > 0) setCurrentUrl(changedUrl);
+        if (changedUrl.length > 0) {
+          currentUrlRef.current = changedUrl;
+          setCurrentUrl(changedUrl);
+        }
         if (title.length > 0) setPageTitle(title);
       }),
     );
@@ -252,33 +253,22 @@ export function ArticleScreen({
     );
     track(
       addArticleBrowserListener('loadFailed', () => {
-        // Native load failure always swaps to the reader fallback.
-        void beginFallback();
+        showFailed();
       }),
     );
     track(
       addArticleBrowserListener('paragraphs', (payload) => {
-        const paragraphs = parseArticleParagraphs(payload);
-        paragraphsRef.current = paragraphs;
-        if (probeDecidedRef.current) return;
-        if (
-          articleFallbackReason({
-            loadFailed: false,
-            paragraphCount: paragraphs.length,
-          }) === 'probe-empty'
-        ) {
-          void beginFallback();
-        } else {
-          probeDecidedRef.current = true;
-        }
+        // Probe readiness for the later per-paragraph tickets only;
+        // the result never changes the surface (#220).
+        paragraphsRef.current = parseArticleParagraphs(payload);
       }),
     );
 
     const frame = frameOf();
     if (frame === null) {
       // No measurable host frame — nothing to size the native view
-      // into, so go straight to the reader surface.
-      void beginFallback();
+      // into, so go straight to the failed state.
+      showFailed();
     } else {
       void (async () => {
         try {
@@ -286,10 +276,10 @@ export function ArticleScreen({
           openedRef.current = true;
         } catch {
           // ANY native open failure (plugin missing/not implemented,
-          // container unavailable, frame parse) -> reader fallback;
+          // container unavailable, frame parse) -> failed state;
           // stranding on the loading surface can never recover.
           if (!cancelled) {
-            void beginFallback();
+            showFailed();
           }
         }
       })();
@@ -427,54 +417,14 @@ export function ArticleScreen({
             </div>
           ) : null}
         </div>
-      ) : surface === 'reader-loading' ? (
-        <div className="grid min-h-0 flex-1 place-items-center px-4">
-          <p
-            aria-busy="true"
-            className="flex items-center gap-2 text-sm font-bold text-muted-foreground"
-            role="status"
-          >
-            <Loader2
-              aria-hidden="true"
-              className="size-4 shrink-0 animate-spin"
-            />
-            Đang tải bài…
-          </p>
-        </div>
-      ) : surface === 'reader' && reader !== null ? (
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-2 pb-6">
-          <h1 className="text-xl leading-snug font-black">
-            {reader.title.length > 0 ? reader.title : displayTitle}
-          </h1>
-          {reader.images.length > 0 ? (
-            <img
-              alt={reader.images[0]?.alt ?? ''}
-              className="mt-3 w-full rounded-xl border-2 border-foreground object-cover"
-              src={reader.images[0]?.src}
-            />
-          ) : null}
-          {reader.paragraphs.map((paragraph, index) => (
-            <p className="mt-4 text-base leading-relaxed" key={index}>
-              {paragraph}
-            </p>
-          ))}
-          {reader.images.slice(1).map((image) => (
-            <img
-              alt={image.alt}
-              className="mt-4 w-full rounded-xl border-2 border-foreground object-cover"
-              key={image.src}
-              src={image.src}
-            />
-          ))}
-        </div>
       ) : (
         <div className="flex min-h-0 flex-1 flex-col items-start gap-3 px-4 pt-6">
           <p className="text-lg leading-snug font-black" role="alert">
             Không mở được bài này trong app
           </p>
           <p className="text-sm leading-snug font-bold text-muted-foreground">
-            Trang gốc bị chặn hoặc tải lỗi, và bản trích đoạn cũng không
-            lấy được. Mở bằng trình duyệt hệ thống để đọc tiếp.
+            Trang gốc bị chặn hoặc không tải được trong app. Mở bằng
+            trình duyệt hệ thống để đọc tiếp.
           </p>
           <Button
             className="min-h-11 px-4"

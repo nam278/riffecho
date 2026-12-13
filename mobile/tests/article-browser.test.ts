@@ -1,8 +1,8 @@
 /**
  * ArticleBrowser TS wrapper gating (#218): on web/dev (no native
  * Capacitor platform) the second-WebView plugin does not exist —
- * `open` rejects as unavailable so the host drops straight to the
- * reader fallback, while lifecycle calls stay harmless no-ops.
+ * `open` rejects as unavailable so the host shows its failed
+ * state, while lifecycle calls stay harmless no-ops.
  */
 import { describe, expect, it } from 'vitest';
 

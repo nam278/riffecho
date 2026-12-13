@@ -1,10 +1,12 @@
 // @vitest-environment happy-dom
 /**
- * Reader-home preset grid (#219, mobile spec §6.10): while the address
- * input is empty the screen shows the fixed source presets; tapping
- * one opens that publisher homepage through the same `onOpenArticle`
- * seam as a typed address (#218 article WebView). Typing in the input
- * hides the grid so the entry surface stays focused.
+ * Reader-home preset grid (#219) + smart omnibox (#220, mobile spec
+ * §6.10): while the input is empty the screen shows the fixed source
+ * presets; tapping one opens that publisher homepage through the
+ * same `onOpenArticle` seam as a typed address (#218 article
+ * WebView). Typing in the input hides the grid so the entry surface
+ * stays focused; submitting a keyword opens a Google search and a
+ * typed address opens as-is, both through `onOpenArticle`.
  */
 import { createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -37,9 +39,17 @@ function presetButton(container: HTMLElement, label: string): HTMLElement | null
   );
 }
 
+async function submitOmnibox(container: HTMLElement) {
+  const form = container.querySelector('form');
+  expect(form).not.toBeNull();
+  await act(async () => {
+    form?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  });
+}
+
 async function typeInAddressInput(container: HTMLElement, text: string) {
   const input = container.querySelector<HTMLInputElement>(
-    '[aria-label="Địa chỉ bài báo"]',
+    '[aria-label="Địa chỉ web hoặc từ khoá tìm kiếm"]',
   );
   expect(input).not.toBeNull();
   const setter = Object.getOwnPropertyDescriptor(
@@ -104,6 +114,43 @@ describe('ReaderHome preset grid (#219)', () => {
     ]) {
       expect(presetButton(container, label), label).toBeNull();
     }
+  });
+
+  it('opens a typed keyword as a Google search (#220)', async () => {
+    const onOpenArticle = vi.fn<(url: string) => void>();
+    const container = await renderReaderHome(onOpenArticle);
+
+    await typeInAddressInput(container, 'climate change');
+    await submitOmnibox(container);
+
+    expect(onOpenArticle).toHaveBeenCalledTimes(1);
+    expect(onOpenArticle).toHaveBeenCalledWith(
+      'https://www.google.com/search?q=climate%20change',
+    );
+  });
+
+  it('opens a typed address as before (#220)', async () => {
+    const onOpenArticle = vi.fn<(url: string) => void>();
+    const container = await renderReaderHome(onOpenArticle);
+
+    await typeInAddressInput(container, 'voanews.com/science');
+    await submitOmnibox(container);
+
+    expect(onOpenArticle).toHaveBeenCalledTimes(1);
+    expect(onOpenArticle).toHaveBeenCalledWith(
+      'https://voanews.com/science',
+    );
+  });
+
+  it('refuses a non-http(s) scheme at the input instead of opening (#220)', async () => {
+    const onOpenArticle = vi.fn<(url: string) => void>();
+    const container = await renderReaderHome(onOpenArticle);
+
+    await typeInAddressInput(container, 'ftp://example.com/file');
+    await submitOmnibox(container);
+
+    expect(onOpenArticle).not.toHaveBeenCalled();
+    expect(container.textContent).toContain('http');
   });
 
   it('shows the preset grid again when the input is cleared', async () => {

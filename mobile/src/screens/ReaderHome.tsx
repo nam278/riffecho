@@ -1,11 +1,10 @@
 /**
- * Trình duyệt dịch home (#218/#219, mobile spec §6.10): the reader
- * tab's landing surface with the article address entry. While the
- * input is empty, the fixed source presets (#219) show as a grid —
- * tapping one opens its homepage directly in the article WebView
- * through the same `onOpenArticle` seam as a typed address. Keyword
- * search and reading history land on this same surface in later
- * tickets (#220/#224).
+ * Trình duyệt dịch home (#218/#219/#220, mobile spec §6.10): the
+ * reader tab's landing surface with the smart omnibox — an address
+ * opens as-is and a keyword opens a Google search, both in the
+ * article WebView through the same `onOpenArticle` seam. While the
+ * input is empty, the fixed source presets (#219) show as a grid.
+ * Reading history lands on this same surface in #224.
  */
 import { useState } from 'react';
 
@@ -17,7 +16,7 @@ import { Input } from '@riff/components/ui/input';
 import { READER_PRESETS } from '@/state/reader-presets';
 import {
   articleUrlErrorCopy,
-  normalizeArticleUrl,
+  resolveOmniboxInput,
   type ArticleUrlError,
 } from '@/state/reader-url';
 
@@ -30,7 +29,7 @@ export function ReaderHomeScreen({
   const [error, setError] = useState<ArticleUrlError | null>(null);
 
   const submit = () => {
-    const result = normalizeArticleUrl(draft);
+    const result = resolveOmniboxInput(draft);
     if (!result.ok) {
       setError(result.error);
       return;
@@ -56,7 +55,7 @@ export function ReaderHomeScreen({
         }}
       >
         <Input
-          aria-label="Địa chỉ bài báo"
+          aria-label="Địa chỉ web hoặc từ khoá tìm kiếm"
           autoCapitalize="none"
           autoCorrect="off"
           className="min-h-11 min-w-0 flex-1 rounded-xl border-2 border-foreground bg-card px-3 text-base text-card-foreground"
@@ -65,7 +64,7 @@ export function ReaderHomeScreen({
             setDraft(event.target.value);
             setError(null);
           }}
-          placeholder="Dán link bài báo hoặc gõ địa chỉ web…"
+          placeholder="Dán link, gõ địa chỉ web hoặc từ khoá…"
           spellCheck={false}
           value={draft}
         />
@@ -114,8 +113,10 @@ export function ReaderHomeScreen({
       ) : null}
 
       <p className="text-sm leading-snug text-muted-foreground">
-        Dán link một bài báo để mở trang gốc ngay trong app — chạm một từ
-        để tra từ. Bài nào bị chặn sẽ tự hiện bản trích đoạn.
+        Gõ từ khoá để tìm trên Google ngay trong app, hoặc dán link một
+        bài báo để mở trang gốc — chạm hoặc bôi đen một từ để tra từ.
+        Bài nào không mở được trong app sẽ có nút mở bằng trình duyệt
+        hệ thống.
       </p>
     </main>
   );

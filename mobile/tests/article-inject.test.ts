@@ -1,19 +1,18 @@
 // @vitest-environment happy-dom
 /**
- * Injected article-page scripts (#218, mobile spec §6.10): pure TS
- * string builders executed against a fixture article DOM. The native
- * plugin evaluates these strings in the article WebView; tap-word
- * posts `{type:'wordTap', word}` through the bridge and the paragraph
- * probe posts `{type:'paragraphs', paragraphs:[{index,text}]}` used
- * for the reader-fallback decision (and later per-paragraph actions).
+ * Injected article-page scripts (#218/#220, mobile spec §6.10): pure
+ * TS string builders executed against a fixture article DOM. The
+ * native plugin evaluates these strings in the article WebView;
+ * tap-word/selection posts `{type:'wordTap', word}` through the
+ * bridge and the paragraph probe posts
+ * `{type:'paragraphs', paragraphs:[{index,text}]}` for later
+ * per-paragraph actions (#221) — the probe never switches surfaces.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
-  articleFallbackReason,
   buildParagraphProbeScript,
   buildTapWordScript,
-  MIN_ARTICLE_PARAGRAPHS,
   parseArticleParagraphs,
 } from '@/state/article-inject';
 
@@ -76,6 +75,7 @@ beforeEach(() => {
 
 afterEach(() => {
   Range.prototype.getBoundingClientRect = originalRect;
+  window.getSelection()?.removeAllRanges();
   vi.useRealTimers();
 });
 
@@ -156,6 +156,88 @@ describe('tap-word injection', () => {
   });
 });
 
+describe('selection lookup injection (#220)', () => {
+  function selectText(start: number, end: number): void {
+    const text = document.querySelector('p')?.firstChild as Text;
+    const range = document.createRange();
+    range.setStart(text, start);
+    range.setEnd(text, end);
+    const selection = window.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+    document.dispatchEvent(new Event('selectionchange'));
+  }
+
+  it('posts a selected phrase once, after the selection settles', () => {
+    vi.useFakeTimers();
+    document.body.innerHTML = '<p>Climate talks resume today</p>';
+    runScript(buildTapWordScript());
+
+    selectText(0, 20); // "Climate talks resume"
+    // Trailing handle adjustments keep re-firing selectionchange;
+    // the settle debounce must coalesce them into one post.
+    document.dispatchEvent(new Event('selectionchange'));
+    vi.advanceTimersByTime(299);
+    expect(posted).toEqual([]);
+
+    vi.advanceTimersByTime(1);
+    expect(posted).toEqual([{ type: 'wordTap', word: 'Climate talks resume' }]);
+  });
+
+  it('posts nothing for an empty/collapsed selection', () => {
+    vi.useFakeTimers();
+    document.body.innerHTML = '<p>Climate talks resume today</p>';
+    runScript(buildTapWordScript());
+
+    window.getSelection()?.removeAllRanges();
+    document.dispatchEvent(new Event('selectionchange'));
+    vi.advanceTimersByTime(1000);
+
+    expect(posted).toEqual([]);
+  });
+
+  it('posts nothing for a selection inside a link', () => {
+    vi.useFakeTimers();
+    document.body.innerHTML =
+      '<p>Read the <a href="https://example.com/x">full story</a> now</p>';
+    runScript(buildTapWordScript());
+
+    const linkText = document.querySelector('a')?.firstChild as Text;
+    const range = document.createRange();
+    range.setStart(linkText, 0);
+    range.setEnd(linkText, 4);
+    const selection = window.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+    document.dispatchEvent(new Event('selectionchange'));
+    vi.advanceTimersByTime(1000);
+
+    expect(posted).toEqual([]);
+  });
+
+  it('does not repost the same settled selection, but posts it again after a collapse', () => {
+    vi.useFakeTimers();
+    document.body.innerHTML = '<p>Climate talks resume today</p>';
+    runScript(buildTapWordScript());
+
+    selectText(0, 20);
+    vi.advanceTimersByTime(300);
+    document.dispatchEvent(new Event('selectionchange'));
+    vi.advanceTimersByTime(300);
+    expect(posted).toEqual([{ type: 'wordTap', word: 'Climate talks resume' }]);
+
+    window.getSelection()?.removeAllRanges();
+    document.dispatchEvent(new Event('selectionchange'));
+    vi.advanceTimersByTime(300);
+    selectText(0, 20);
+    vi.advanceTimersByTime(300);
+    expect(posted).toEqual([
+      { type: 'wordTap', word: 'Climate talks resume' },
+      { type: 'wordTap', word: 'Climate talks resume' },
+    ]);
+  });
+});
+
 describe('paragraph probe injection', () => {
   it('posts trimmed paragraph texts in document order', () => {
     document.body.innerHTML =
@@ -170,6 +252,21 @@ describe('paragraph probe injection', () => {
           { index: 0, text: 'First paragraph text here.' },
           { index: 1, text: 'Second paragraph follows it.' },
         ],
+      },
+    ]);
+  });
+
+  it('posts only the few paragraphs of a homepage-like page (#220)', () => {
+    const links = Array.from({ length: 25 }, (_, index) =>
+      `<a href="https://example.com/story-${index}">A very important news headline here</a>`,
+    ).join('');
+    document.body.innerHTML = `<main><p>Short intro line.</p>${links}</main>`;
+    runScript(buildParagraphProbeScript());
+
+    expect(posted).toEqual([
+      {
+        type: 'paragraphs',
+        paragraphs: [{ index: 0, text: 'Short intro line.' }],
       },
     ]);
   });
@@ -205,40 +302,5 @@ describe('parseArticleParagraphs', () => {
     expect(parseArticleParagraphs(null)).toEqual([]);
     expect(parseArticleParagraphs('nope')).toEqual([]);
     expect(parseArticleParagraphs({ paragraphs: 'nope' })).toEqual([]);
-  });
-});
-
-describe('articleFallbackReason', () => {
-  it('falls back on a native load failure', () => {
-    expect(
-      articleFallbackReason({ loadFailed: true, paragraphCount: null }),
-    ).toBe('load-failed');
-    expect(
-      articleFallbackReason({ loadFailed: true, paragraphCount: 9 }),
-    ).toBe('load-failed');
-  });
-
-  it('falls back when the probe finds ~no paragraphs', () => {
-    expect(
-      articleFallbackReason({ loadFailed: false, paragraphCount: 0 }),
-    ).toBe('probe-empty');
-    expect(
-      articleFallbackReason({
-        loadFailed: false,
-        paragraphCount: MIN_ARTICLE_PARAGRAPHS - 1,
-      }),
-    ).toBe('probe-empty');
-  });
-
-  it('keeps the original page when the probe is sufficient', () => {
-    expect(
-      articleFallbackReason({
-        loadFailed: false,
-        paragraphCount: MIN_ARTICLE_PARAGRAPHS,
-      }),
-    ).toBeNull();
-    expect(
-      articleFallbackReason({ loadFailed: false, paragraphCount: null }),
-    ).toBeNull();
   });
 });

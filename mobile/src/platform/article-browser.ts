@@ -14,8 +14,8 @@
  * `wordTap` / `paragraphs` events beside the navigation events.
  *
  * Off-native (browser dev, unit tests) `open` rejects as
- * unavailable so the host falls straight to the reader extraction,
- * and every other call is a harmless no-op.
+ * unavailable so the host shows its failed state, and every other
+ * call is a harmless no-op.
  */
 import {
   Capacitor,
