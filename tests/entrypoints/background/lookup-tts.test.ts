@@ -58,15 +58,22 @@ describe('background lookup TTS seam', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('reports a provider without the TTS capability', async () => {
+  it('ignores the AI provider: non-Gemini aiProvider still uses the Gemini key (#232)', async () => {
     const storage = createStorage(settings({ aiProvider: 'opencode-go' }));
-    const fetchMock = vi.fn<AiFetch>();
+    const fetchMock = vi.fn<AiFetch>().mockResolvedValue(ttsResponse());
 
     await expect(
       synthesizeLookupTts('hello', { storage, fetchImpl: fetchMock }),
-    ).resolves.toEqual({ ok: false, reason: 'unsupported' });
-    expect(storage.getAiKey).not.toHaveBeenCalled();
-    expect(fetchMock).not.toHaveBeenCalled();
+    ).resolves.toEqual({
+      ok: true,
+      audioBase64: WAV_BASE64,
+      mimeType: 'audio/wav',
+    });
+    expect(storage.getAiKey).toHaveBeenCalledWith('gemini');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0]?.[0]).toContain(
+      'generativelanguage.googleapis.com',
+    );
   });
 
   it('reports a missing Gemini key without calling the provider', async () => {

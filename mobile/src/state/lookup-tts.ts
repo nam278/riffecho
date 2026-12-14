@@ -1,19 +1,18 @@
 /**
  * Mobile lookup pronunciation (#183, mobile spec §8.7): the speaker
  * asks for Gemini TTS only when the learner pressed it and the global
- * toggle + provider capability + key all allow it; every other outcome
- * falls back to the OS voice. Port of the extension's background
- * `lookup-tts.ts` + card `SpeakButton` orchestration, with transports
- * injected so the fallback matrix is unit-testable without audio
- * hardware. Nothing is persisted; lookup never waits on TTS.
+ * toggle + Gemini key allow it; every other outcome falls back to the
+ * OS voice. Port of the extension's background `lookup-tts.ts` + card
+ * `SpeakButton` orchestration, with transports injected so the fallback
+ * matrix is unit-testable without audio hardware. Nothing is persisted;
+ * lookup never waits on TTS. The TTS engine is the Gemini preset itself,
+ * independent of the AI-tab provider (#232, mirroring Máy nghe Ưu tiên AI).
  */
 import {
-  providerSupportsTts,
-  resolveAiProvider,
+  GEMINI_PROVIDER,
   resolveGeminiTtsModel,
   synthesizeGeminiSpeech,
   type AiFetch,
-  type AiProvider,
 } from '@riff/lib/ai';
 import {
   MAX_LOOKUP_LENGTH,
@@ -28,7 +27,7 @@ export const LOOKUP_TTS_TIMEOUT_MS = 15_000;
 
 export type LookupTtsSettingsSnapshot = Pick<
   Settings,
-  'aiProvider' | 'aiManualBaseUrl' | 'aiTtsEnabled' | 'aiTtsVoice' | 'aiTtsModel'
+  'aiTtsEnabled' | 'aiTtsVoice' | 'aiTtsModel'
 >;
 
 export type LookupTtsDeps = {
@@ -48,9 +47,9 @@ export type LookupTtsDeps = {
 
 /**
  * Gemini native TTS for one looked-up text, gated exactly like the
- * extension background: toggle off → `disabled`, provider without TTS
- * → `unsupported`, missing key → `not-configured`, any transport or
- * provider failure → `failed`. Callers fall back to the OS voice.
+ * extension background: toggle off → `disabled`, missing key →
+ * `not-configured`, any transport or provider failure → `failed`.
+ * Callers fall back to the OS voice.
  */
 export async function synthesizeMobileLookupTts(
   rawText: string,
@@ -65,10 +64,8 @@ export async function synthesizeMobileLookupTts(
   if (!settings.aiTtsEnabled) {
     return { ok: false, reason: 'disabled' };
   }
-  const provider: AiProvider = resolveAiProvider(settings);
-  if (!providerSupportsTts(provider)) {
-    return { ok: false, reason: 'unsupported' };
-  }
+  // Fixed Gemini engine (#232): never depends on the AI-tab provider.
+  const provider = GEMINI_PROVIDER;
 
   let apiKey: string | null;
   try {

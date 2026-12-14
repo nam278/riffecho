@@ -127,7 +127,6 @@ describe('useTtsSettings', () => {
     expect(latest?.ttsEnabled).toBe(true);
     expect(latest?.ttsVoice).toBe('Kore');
     expect(latest?.ttsModel).toBe('gemini-3.8-flash-lite-tts');
-    expect(latest?.supportsTts).toBe(true);
 
     await act(async () => root.unmount());
   });
@@ -193,29 +192,35 @@ describe('useTtsSettings', () => {
     await act(async () => root.unmount());
   });
 
-  it('gates the controls on the stored provider capability', async () => {
+  it('ignores the AI provider: controls load regardless of the AI-tab choice (#232)', async () => {
     setStoredSettings({ aiProvider: 'opencode-go' });
     const root = await mount();
 
-    expect(latest?.supportsTts).toBe(false);
+    expect(latest?.ttsEnabled).toBe(true);
+    expect(latest?.ttsVoice).toBe('Puck');
+    expect(latest?.ttsModel).toBe('gemini-3.8-flash-tts');
+    expect(latest).not.toHaveProperty('supportsTts');
 
     await act(async () => root.unmount());
   });
 
-  it('follows a provider switch written while Settings stays open', async () => {
+  it('follows TTS writes while provider switches pass through harmlessly', async () => {
     const root = await mount();
-    expect(latest?.supportsTts).toBe(true);
+    expect(latest?.ttsEnabled).toBe(true);
 
     await fireIndexChange({
       ...fake.settings,
       aiProvider: 'opencode-go',
       aiTtsEnabled: false,
     });
-    expect(latest?.supportsTts).toBe(false);
     expect(latest?.ttsEnabled).toBe(false);
 
-    await fireIndexChange({ ...fake.settings, aiProvider: 'gemini' });
-    expect(latest?.supportsTts).toBe(true);
+    await fireIndexChange({
+      ...fake.settings,
+      aiProvider: 'gemini',
+      aiTtsEnabled: true,
+    });
+    expect(latest?.ttsEnabled).toBe(true);
 
     await act(async () => root.unmount());
   });
@@ -230,7 +235,6 @@ describe('useTtsSettings', () => {
     });
 
     expect(latest?.ttsEnabled).toBe(true);
-    expect(latest?.supportsTts).toBe(true);
 
     await act(async () => root.unmount());
   });

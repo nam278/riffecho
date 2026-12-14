@@ -22,7 +22,7 @@ The full practice panel runs in Chrome's side panel or docks beside the YouTube 
 
 What RiffEcho does
 
-• Repeat-after practice: play one 4–12 second riff, record yourself, hear your take, then press **Check** to compare what Máy nghe heard with the target using the same word-level diff as Dictation — a text match, not a pronunciation score. **Máy nghe** shows live text while you speak — Chrome's on-device recognition by default, so audio stays on your machine (download the English pack in Settings → Nói), or Google Gemini when **Ưu tiên AI** is on and a key is configured.
+• Repeat-after practice: play one 4–12 second riff, record yourself, hear your take, then press **Check** to compare what Máy nghe heard with the target using the same word-level diff as Dictation — a text match, not a pronunciation score. **Máy nghe** shows live text while you speak — Chrome's on-device recognition by default, so audio stays on your machine (download the English pack in Settings → Nghe & Nói), or Google Gemini when **Ưu tiên AI** is on and a key is configured.
 • Watch: play continuously like YouTube, highlight the current sentence, auto-scroll the transcript and click a sentence to seek.
 • Dictation: hear one sentence, type it, and get a word-level diff with near-miss hints; the typed answer stays in the session and `[music]`/`♪…♪` annotations are ignored in the comparison.
 • A local Tây Du Ký game shared by Dictation and Practice: every checked dictation sentence or Practice Check advances one of 81 tribulations across nine chapters, with a chapter boss, ngộ lines and scripture pages; no server or account.

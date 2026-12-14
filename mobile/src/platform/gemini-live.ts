@@ -137,7 +137,7 @@ export async function mintGeminiLiveToken(deps: {
 }
 
 /**
- * Key-presence probe for the Nói tab: a storage read failure must not
+ * Key-presence probe for the Nghe & Nói tab: a storage read failure must not
  * masquerade as "no key" (extension shows a distinct read-failed state).
  */
 export type GeminiKeyProbe = 'configured' | 'missing' | 'read-failed';

@@ -20,7 +20,7 @@ export type SettingsTabId = 'general' | 'translate' | 'speak' | 'ai';
 export const SETTINGS_TABS: ReadonlyArray<{ id: SettingsTabId; label: string }> = [
   { id: 'general', label: 'Thiết lập chung' },
   { id: 'translate', label: 'Dịch' },
-  { id: 'speak', label: 'Nói' },
+  { id: 'speak', label: 'Nghe & Nói' },
   { id: 'ai', label: 'AI' },
 ];
 

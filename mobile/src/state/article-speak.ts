@@ -3,7 +3,7 @@
  * arbitration for the injected paragraph **Nghe** chips, routed
  * through the exact lookup speak path — `playLookupPronunciation`
  * (`state/lookup-tts`) over `synthesizeMobileLookupTts` (Gemini TTS
- * only when `aiTtsEnabled` + provider capability + stored key allow
+ * only when `aiTtsEnabled` + stored Gemini key allow
  * it, with the shared voice/model settings) and the on-device voice
  * on every fallback. Nothing here forks that matrix: AI off means
  * the Gemini request short-circuits to `disabled` before any key

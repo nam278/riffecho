@@ -36,7 +36,7 @@ export type BtwSettings = {
 };
 
 /**
- * v1.33 Nói tab: the Máy nghe engine switch, its on-device pack and the
+ * v1.33 Nghe & Nói tab: the Máy nghe engine switch, its on-device pack and the
  * Gemini key/model. Settings probes the pack itself because the drill
  * controller reports `availability: null` while Gemini is preferred.
  */
@@ -90,7 +90,7 @@ export type SettingsSectionsProps = {
   translation: TranslationSettings;
   lookup: LookupPreference;
   btw: BtwSettings;
-  /** v1.33 Nói tab; the only place Máy nghe is configured. */
+  /** v1.33 Nghe & Nói tab; the only place Máy nghe is configured. */
   speaking: SpeakingSettings;
   onClearAiCache: () => Promise<void>;
 };

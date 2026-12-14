@@ -186,14 +186,14 @@ export type LookupAiGlossResponse =
   | { ok: false; error: LookupGlossFailure };
 
 /**
- * Native provider TTS for the lookup speaker (v1.30, ticket #109). The card
+ * Gemini TTS for the lookup speaker (v1.30, ticket #109). The card
  * sends only the looked-up text after the speaker is pressed; the background
- * owns the provider/key and returns normalised audio or a fallback reason.
+ * owns the key and returns normalised audio or a fallback reason. The
+ * engine is fixed Gemini, independent of the AI-tab provider (#232).
  */
 export type LookupTtsFailureReason =
   | 'disabled'
-  | 'unsupported'
-  /** Toggle is on, but the selected provider has no key/model config. */
+  /** Toggle is on, but the Gemini key is not configured. */
   | 'not-configured'
   /** Missing audio, quota, network, decode or any provider failure. */
   | 'failed';
@@ -228,7 +228,6 @@ const LOOKUP_GLOSS_SOURCES = new Set<LookupGlossSource>([
 
 const LOOKUP_TTS_FAILURE_REASONS = new Set<LookupTtsFailureReason>([
   'disabled',
-  'unsupported',
   'not-configured',
   'failed',
 ]);

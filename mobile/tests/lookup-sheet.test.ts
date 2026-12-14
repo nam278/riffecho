@@ -60,8 +60,6 @@ async function renderSheet(result: LookupResult): Promise<HTMLElement> {
         lookup: vi.fn(async () => result),
         onBtwCommand: null,
         ttsSettings: {
-          aiProvider: 'gemini',
-          aiManualBaseUrl: '',
           aiTtsEnabled: false,
           aiTtsVoice: 'Kore',
           aiTtsModel: 'gemini-3.8-flash-lite-tts',
@@ -126,8 +124,6 @@ async function renderSheetCustom(props: {
         lookup: props.lookup as (text: string) => Promise<LookupResult>,
         onBtwCommand: props.onBtwCommand,
         ttsSettings: {
-          aiProvider: 'gemini',
-          aiManualBaseUrl: '',
           aiTtsEnabled: false,
           aiTtsVoice: 'Kore',
           aiTtsModel: 'gemini-3.8-flash-lite-tts',

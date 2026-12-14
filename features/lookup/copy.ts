@@ -101,8 +101,6 @@ export function lookupTtsFallbackHint(
   switch (reason) {
     case 'disabled':
       return null;
-    case 'unsupported':
-      return 'Provider này không có Google TTS — đang dùng giọng trên máy.';
     case 'not-configured':
       return 'Chưa có key Google — đang dùng giọng trên máy.';
     case 'failed':

@@ -2,7 +2,7 @@
 
 Use these answers in **Developer Dashboard → Privacy practices**. Paste the text
 inside each block as **plain text**; do not paste Markdown tables into the
-1,000-character fields. They match `store/privacy-policy.md` and the 1.38.0
+1,000-character fields. They match `store/privacy-policy.md` and the 1.39.0
 manifest/code.
 
 ## Single purpose
@@ -143,7 +143,7 @@ Homepage: https://github.com/nam278/riffecho
    diff is not stored. For recording, click **Ghi âm**; Chrome asks for
    microphone permission from the extension's own page. Audio stays on the
    device by default: Chrome's on-device recognition needs the English pack,
-   which the reviewer can download from Settings → Nói only by pressing **Tải
+   which the reviewer can download from Settings → Nghe & Nói only by pressing **Tải
    gói tiếng Anh**. If the reviewer turns on **Ưu tiên AI** and configures a
    Gemini key, a Luyện take streams its audio to Gemini Live for that take only,
    and the transcript is not stored. If YouTube's Permissions-Policy blocks the

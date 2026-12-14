@@ -172,14 +172,14 @@ export function liveTranscriptCardHint(
   switch (input.availability) {
     case 'downloadable':
       return input.inPageFrame
-        ? 'Máy nghe cần gói tiếng Anh — mở side panel Chrome để tải gói trong Cài đặt → Nói.'
-        : 'Máy nghe cần gói tiếng Anh — tải trong Cài đặt → Nói.';
+        ? 'Máy nghe cần gói tiếng Anh — mở side panel Chrome để tải gói trong Cài đặt → Nghe & Nói.'
+        : 'Máy nghe cần gói tiếng Anh — tải trong Cài đặt → Nghe & Nói.';
     case 'downloading':
       return 'Đang tải gói tiếng Anh cho Máy nghe…';
     case 'unavailable':
       return input.inPageFrame
-        ? 'Máy nghe cần gói tiếng Anh — mở side panel Chrome để tải gói trong Cài đặt → Nói.'
-        : 'Chưa kiểm tra được gói tiếng Anh trên máy — mở Cài đặt → Nói để thử tải lại.';
+        ? 'Máy nghe cần gói tiếng Anh — mở side panel Chrome để tải gói trong Cài đặt → Nghe & Nói.'
+        : 'Chưa kiểm tra được gói tiếng Anh trên máy — mở Cài đặt → Nghe & Nói để thử tải lại.';
     default:
       return null;
   }

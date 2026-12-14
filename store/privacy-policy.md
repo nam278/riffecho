@@ -107,7 +107,7 @@ services needed for the features you use:
 - **Live Luyện transcription — Máy nghe (optional).** By default the transcript
   uses Chrome's on-device speech recognition: audio never leaves your machine,
   and RiffEcho asks Chrome to download the English pack only when you press
-  **Tải gói tiếng Anh** in Settings → Nói. If you turn on **Ưu tiên AI** and a
+  **Tải gói tiếng Anh** in Settings → Nghe & Nói. If you turn on **Ưu tiên AI** and a
   Google Gemini key is configured, the microphone audio for that take is
   streamed to `generativelanguage.googleapis.com` (Gemini Live API) so the text
   can appear while you speak. The extension asks its background worker for a
@@ -186,7 +186,7 @@ search key.
   stored, and there is no conversation history.
 - **Paragraph pronunciation.** Pressing a paragraph's speaker chip reads
   that paragraph through the same choice as lookup pronunciation above:
-  only if Google TTS is enabled in Settings → Nói (with a configured
+  only if Google TTS is enabled in Settings → Nghe & Nói (with a configured
   Gemini key and voice/model) is the paragraph text (captured up to
   1,000 characters) sent to Gemini's text-to-speech endpoint; with the
   toggle off, no TTS request is made at all (not even a key lookup) and
@@ -267,7 +267,7 @@ AI khi bật), dịch AI, `/btw`, hoặc phát âm Google TTS khi bật toggle v
 (OpenCode Go hoặc Google Gemini bằng key của bạn, hoặc endpoint
 OpenAI-compatible bạn tự cấu hình và cấp quyền). **Máy nghe** mặc định dùng
 Chrome nhận dạng trên máy: audio không rời máy và gói tiếng Anh chỉ được tải khi
-bạn bấm **Tải gói tiếng Anh** trong Cài đặt → Nói. Khi bạn bật **Ưu tiên AI**, có
+bạn bấm **Tải gói tiếng Anh** trong Cài đặt → Nghe & Nói. Khi bạn bật **Ưu tiên AI**, có
 key Google Gemini và ghi âm trong **Luyện**, audio của take được gửi trực tiếp
 tới Google Gemini Live để hiện chữ trong lúc nói; RiffEcho không lưu audio hay
 transcript, chữ chỉ sống trong bộ nhớ panel cho lần ghi hiện tại. **Kiểm tra** ở
@@ -284,7 +284,7 @@ chỉ có ở mobile: từ khoá bạn gõ tải trang kết quả Google trong 
 bạn mở (ẩn quảng cáo chỉ là `display:none` sau khi tải, không chặn request),
 đoạn bạn bấm **Dịch** chỉ gửi tới AI đã cấu hình khi nguồn hiệu lực là AI theo
 rule 11, câu bạn bôi chọn chỉ gửi tới AI khi bấm **Giải thích câu này**, và
-đoạn bạn bấm loa chỉ gửi tới Gemini TTS khi đã bật Google TTS trong Cài đặt → Nói
+đoạn bạn bấm loa chỉ gửi tới Gemini TTS khi đã bật Google TTS trong Cài đặt → Nghe & Nói
 (tắt thì giọng trên máy đọc, không gửi gì). Lịch sử đọc (tiêu đề, URL, nguồn,
 thời điểm mở; tối đa 30) lưu trên máy, xoá được từng mục/toàn bộ; không lưu
 toàn văn bài, bản dịch hay audio.

@@ -19,7 +19,7 @@ describe('SETTINGS_TABS', () => {
     expect(SETTINGS_TABS.map((tab) => tab.label)).toEqual([
       'Thiết lập chung',
       'Dịch',
-      'Nói',
+      'Nghe & Nói',
       'AI',
     ]);
   });

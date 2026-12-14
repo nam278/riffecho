@@ -1712,8 +1712,6 @@ export function PlayerScreen({
           storage={storage}
           triggerRef={lookupTriggerRef}
           ttsSettings={{
-            aiProvider: readyPlayer.aiProvider,
-            aiManualBaseUrl: readyPlayer.aiManualBaseUrl,
             aiTtsEnabled: readyPlayer.aiTtsEnabled,
             aiTtsVoice: readyPlayer.aiTtsVoice,
             aiTtsModel: readyPlayer.aiTtsModel,

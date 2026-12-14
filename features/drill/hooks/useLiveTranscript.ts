@@ -116,7 +116,7 @@ export type UseLiveTranscriptOptions = {
 };
 
 const ERROR_KEY_MISSING =
-  'Chưa có API key Google Gemini cho Máy nghe. Thêm key trong Cài đặt → AI (chọn Google Gemini), hoặc xem Cài đặt → Nói; bản ghi vẫn nằm trên máy.';
+  'Chưa có API key Google Gemini cho Máy nghe. Thêm key trong Cài đặt → AI (chọn Google Gemini), hoặc xem Cài đặt → Nghe & Nói; bản ghi vẫn nằm trên máy.';
 const ERROR_FAILED =
   'Không kết nối được nghe trực tiếp; bản ghi vẫn nằm trên máy.';
 
