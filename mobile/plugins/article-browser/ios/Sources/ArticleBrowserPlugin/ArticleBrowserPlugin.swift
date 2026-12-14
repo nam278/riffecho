@@ -172,9 +172,28 @@ public class ArticleBrowserPlugin: CAPPlugin, CAPBridgedPlugin, WKScriptMessageH
                 return
             }
             webView.takeSnapshot(with: WKSnapshotConfiguration()) { image, error in
-                guard error == nil, let image,
-                      let data = image.jpegData(compressionQuality: 0.7)
-                else {
+                guard error == nil, let image else {
+                    call.resolve(["dataUrl": ""])
+                    return
+                }
+                // Cap at 1080px wide + JPEG 0.5 (Android: 720px/q50):
+                // the snapshot is only a blurred backdrop behind a
+                // sheet, so a lighter encode keeps the tap instant
+                // and the base64 payload small.
+                let pixelWidth = image.size.width * image.scale
+                var backdrop = image
+                if pixelWidth > 1080 {
+                    let targetSize = CGSize(
+                        width: 1080,
+                        height: image.size.height * image.scale * (1080 / pixelWidth))
+                    let format = UIGraphicsImageRendererFormat()
+                    format.scale = 1
+                    let renderer = UIGraphicsImageRenderer(size: targetSize, format: format)
+                    backdrop = renderer.image { _ in
+                        image.draw(in: CGRect(origin: .zero, size: targetSize))
+                    }
+                }
+                guard let data = backdrop.jpegData(compressionQuality: 0.5) else {
                     call.resolve(["dataUrl": ""])
                     return
                 }

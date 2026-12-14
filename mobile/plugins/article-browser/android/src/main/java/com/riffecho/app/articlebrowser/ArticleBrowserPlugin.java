@@ -492,10 +492,11 @@ public class ArticleBrowserPlugin extends Plugin {
 
     /**
      * Encodes a full-size captured bitmap as a backdrop JPEG:
-     * widths above 1080px are scaled down first (the host blurs
-     * the snapshot, so huge real-device surfaces would otherwise
-     * balloon memory and the base64 payload). Does not recycle
-     * {@code source}; the scaled copy is recycled internally.
+     * widths above 720px are scaled down first and quality is 50
+     * (the host blurs the snapshot behind a sheet, so huge
+     * real-device surfaces would otherwise balloon memory, the
+     * base64 payload and the encode time on the tap). Does not
+     * recycle {@code source}; the scaled copy is recycled internally.
      */
     private String encodeBitmapJpeg(Bitmap source) {
         if (source == null || source.getWidth() <= 0 || source.getHeight() <= 0) {
@@ -503,17 +504,17 @@ public class ArticleBrowserPlugin extends Plugin {
         }
         Bitmap scaled = source;
         try {
-            if (source.getWidth() > 1080) {
-                int targetWidth = 1080;
+            if (source.getWidth() > 720) {
+                int targetWidth = 720;
                 int targetHeight = Math.max(
                     1,
                     Math.round(
-                        source.getHeight() * (1080f / source.getWidth())));
+                        source.getHeight() * (720f / source.getWidth())));
                 scaled = Bitmap.createScaledBitmap(
                     source, targetWidth, targetHeight, true);
             }
             ByteArrayOutputStream stream = new ByteArrayOutputStream();
-            if (scaled.compress(Bitmap.CompressFormat.JPEG, 70, stream)) {
+            if (scaled.compress(Bitmap.CompressFormat.JPEG, 50, stream)) {
                 return "data:image/jpeg;base64,"
                     + Base64.encodeToString(stream.toByteArray(), Base64.NO_WRAP);
             }
@@ -558,13 +559,13 @@ public class ArticleBrowserPlugin extends Plugin {
     /**
      * Draws the target WebView into a JPEG data URL at backdrop
      * size: the host blurs the snapshot behind a sheet, so widths
-     * above 1080px are scaled down (huge real-device surfaces
+     * above 720px are scaled down (huge real-device surfaces
      * otherwise balloon memory and the base64 payload).
      */
     private String drawSnapshotJpeg(WebView target) {
         int sourceWidth = target.getWidth();
         int sourceHeight = target.getHeight();
-        float scale = Math.min(1f, 1080f / sourceWidth);
+        float scale = Math.min(1f, 720f / sourceWidth);
         int targetWidth = Math.max(1, Math.round(sourceWidth * scale));
         int targetHeight = Math.max(1, Math.round(sourceHeight * scale));
         Bitmap bitmap = Bitmap.createBitmap(
