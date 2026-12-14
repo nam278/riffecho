@@ -44,8 +44,11 @@ RiffEcho uses `chrome.storage.local` (and `localStorage` for the theme mirror) t
 - your own AI credentials, if you add them, in the extension's trusted local
   storage: the OpenCode Go or Google Gemini API key and, for a custom
   OpenAI-compatible endpoint, its Base URL and optional API key;
-- AI translation cache (up to 30 days, capped at 50 videos and 2,000 entries per
-  video);
+- AI caches, cleared by **Xoá cache AI** in Settings: subtitle translations
+  (up to 30 days, capped at 50 videos and 2,000 entries per video; on mobile
+  up to 90 days, 100 videos and 10,000 entries per video) and answers for
+  sentence explanations / reader paragraph translations (up to 30 days,
+  500 answers; up to 90 days, 2,000 answers on mobile);
 - the local Tây Du Ký game profile (`game:dictation`): level, XP, streak,
   journey progress, opened ngộ lines and scripture pages, shared by Dictation
   and Practice.
@@ -89,8 +92,10 @@ services needed for the features you use:
   subtitle strip, or on a page where page-wide lookup is on may instead
   offer an optional AI explanation: only that phrase is sent to your
   configured AI provider, only when you tap “Giải thích câu này” and
-  AI is configured; the explanation is not persisted (a small in-memory
-  session cache may reuse it).
+  AI is configured; the explanation is cached locally for reuse while
+  the session is open and in the bounded AI cache (up to 30 days on the
+  extension, 90 days on mobile; at most 500 / 2,000 answers), cleared by
+  **Xoá cache AI**.
 - **AI translation (optional).** When you choose the AI source and configure a
   provider, the active riff or current sentence is sent to that provider,
   together with the immediately preceding and immediately following
@@ -183,8 +188,9 @@ search key.
   **Ưu tiên AI** turned on — and a provider is configured. In every
   other case the button explains why on the page and nothing is sent.
   No neighbouring paragraphs are sent. Paragraph translations are kept
-  only in the reading session's memory and are discarded when the page
-  changes; they are not written to storage.
+  in the reading session's memory for reuse and, once finished, in the
+  same local AI cache as subtitle translations (up to 90 days on mobile,
+  at most 2,000 answers); they are cleared by **Xoá cache AI**.
 - **Sentence explanation.** Selecting a multi-word phrase in the extension
   panel, the page subtitle strip, page-wide lookup or a reading page, or
   tapping **Giải thích** on the sentence being learned in the practice
@@ -194,9 +200,10 @@ search key.
   paragraph captured when its chip was installed, up to 1,000 characters;
   whitespace-collapsed) sent to your configured AI provider for a short
   explanation. Nothing else (no article or page text, no neighbouring
-  sentences) is sent, the answer is not persisted (an in-memory session
-  cache may reuse it for the same text and model), and there is no
-  conversation history.
+  sentences) is sent, the answer is cached locally for reuse for the
+  same text and model (in the bounded AI cache: up to 30 days on the
+  extension, 90 days on mobile, at most 500 / 2,000 answers, cleared by
+  **Xoá cache AI**), and there is no conversation history.
 - **Paragraph pronunciation.** Pressing a paragraph's speaker chip reads
   that paragraph through the same choice as lookup pronunciation above:
   only if Google TTS is enabled in Settings → Nghe & Nói (with a configured
