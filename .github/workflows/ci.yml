@@ -1,21 +1,18 @@
 name: CI
 
 # Tiered CI (optimized 2026-12-13): heavy jobs run only for the areas a
-# change actually touches, instead of the full 4-job lane on every event.
+# change actually touches, instead of the full 3-job lane on every event.
 # - A fast `changes` job classifies the diff (docs-only => all heavy
 #   jobs skip; mobile/**, shared lib/components, lockfiles and .github
 #   changes fan out to the mobile/native jobs).
 # - Draft PRs skip heavy jobs until ready-for-review.
-# - iOS (the slowest, macOS) runs on PRs, the weekly schedule and manual
-#   dispatch only — never on push-to-main, where the merged PR already
-#   verified the same tree. Android stays on push (APK artifact source).
+# - Android stays on push (APK artifact source).
 # - A weekly scheduled run + workflow_dispatch always run the full lane
-#   to catch runner/Xcode/Gradle drift and dependency rot.
+#   to catch runner/Gradle drift and dependency rot.
 # - The aggregate `CI gate` job always runs and fails iff an executed
 #   job failed; use it as the single required status check.
-# No secrets needed (iOS uses ad-hoc signing for compile-check only);
-# signing/release upload arrives with the store accounts (ticket 3).
-# The repo is public, so standard runners are free.
+# No secrets needed; signing/release upload arrives with the store
+# accounts (ticket 3). The repo is public, so standard runners are free.
 
 on:
   pull_request:
@@ -41,7 +38,6 @@ jobs:
       ext: ${{ steps.changes.outputs.ext }}
       mob: ${{ steps.changes.outputs.mob }}
       android: ${{ steps.changes.outputs.android }}
-      ios: ${{ steps.changes.outputs.ios }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -66,14 +62,14 @@ jobs:
                   print(f"{k}={'true' if v else 'false'}")
           event = os.environ.get("EVENT_NAME", "")
           if event in ("schedule", "workflow_dispatch"):
-              emit(ext=True, mob=True, android=True, ios=True)
+              emit(ext=True, mob=True, android=True)
               raise SystemExit
           try:
               files = [l.strip() for l in open("changed.txt") if l.strip()]
           except FileNotFoundError:
               files = []
           if not files:
-              emit(ext=True, mob=True, android=True, ios=True)
+              emit(ext=True, mob=True, android=True)
               raise SystemExit
           def is_docs(f):
               return (f.endswith(".md") or f.startswith("docs/")
@@ -86,16 +82,14 @@ jobs:
                                "app/sidepanel/style.css"))
           code = [f for f in files if not is_docs(f)]
           if not code:
-              emit(ext=False, mob=False, android=False, ios=False)
+              emit(ext=False, mob=False, android=False)
               raise SystemExit
           ext = any(not f.startswith("mobile/") for f in code)
           mob = any(f.startswith("mobile/") or is_shared(f)
                     or f.startswith(".github/") for f in code)
           android = any((f.startswith("mobile/") and not f.startswith("mobile/ios/"))
                         or is_shared(f) or f.startswith(".github/") for f in code)
-          ios = any((f.startswith("mobile/") and not f.startswith("mobile/android/"))
-                    or is_shared(f) or f.startswith(".github/") for f in code)
-          emit(ext=ext, mob=mob, android=android, ios=ios)
+          emit(ext=ext, mob=mob, android=android)
           PY
 
   extension:
@@ -192,41 +186,9 @@ jobs:
           path: mobile/android/app/build/outputs/apk/debug/app-debug.apk
           retention-days: 7
 
-  ios:
-    name: iOS (simulator build)
-    needs: [changes]
-    if: >-
-      needs.changes.outputs.ios == 'true' && github.event_name != 'push'
-      && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
-    runs-on: macos-latest
-    timeout-minutes: 45
-    defaults:
-      run:
-        working-directory: mobile
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: mobile/package-lock.json
-      - uses: pnpm/action-setup@v4
-      - name: Install root deps
-        working-directory: ${{ github.workspace }}
-        run: pnpm install --frozen-lockfile
-      - run: npm ci
-      - run: npm run build
-      - run: npx cap sync ios
-      - name: Build for simulator (compile check, ad-hoc signed)
-        run: >-
-          xcodebuild -project ios/App/App.xcodeproj -scheme App
-          -configuration Debug
-          -destination 'generic/platform=iOS Simulator'
-          CODE_SIGN_IDENTITY=- build
-
   gate:
     name: CI gate
-    needs: [changes, extension, mobile, android, ios]
+    needs: [changes, extension, mobile, android]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -234,7 +196,7 @@ jobs:
       - name: Fail iff an executed job failed or was cancelled
         run: |
           fail=0
-          for r in "${{ needs.changes.result }}" "${{ needs.extension.result }}" "${{ needs.mobile.result }}" "${{ needs.android.result }}" "${{ needs.ios.result }}"; do
+          for r in "${{ needs.changes.result }}" "${{ needs.extension.result }}" "${{ needs.mobile.result }}" "${{ needs.android.result }}"; do
             case "$r" in
               success|skipped) ;;
               *) echo "job result: $r"; fail=1 ;;

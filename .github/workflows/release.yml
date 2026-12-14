@@ -6,8 +6,8 @@ name: Release
 #   GitHub Release with only the extension zip.
 # - Mobile: tag `mobile-v<version>` (must match mobile/package.json) →
 #   GitHub Release with only the Android APK (debug-signed,
-#   installable) and the iOS simulator app. Asset file names carry
-#   the mobile tag, so app version and file name never disagree.
+#   installable). Asset file names carry the mobile tag, so app
+#   version and file name never disagree.
 # Manual dispatch (workflow_dispatch) builds ALL artifacts without
 # publishing. Store signing + TestFlight/Play upload is CI ticket 3
 # (needs the Apple/Google accounts); nothing here is store-signed —
@@ -120,61 +120,17 @@ jobs:
           path: mobile/android/riffecho-*-android-debug.apk
           retention-days: 30
 
-  ios:
-    name: iOS simulator app
-    if: >-
-      github.event_name == 'workflow_dispatch'
-      || startsWith(github.ref, 'refs/tags/mobile-v')
-    runs-on: macos-latest
-    timeout-minutes: 45
-    defaults:
-      run:
-        working-directory: mobile
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: mobile/package-lock.json
-      - uses: pnpm/action-setup@v4
-      - name: Install root deps
-        working-directory: ${{ github.workspace }}
-        run: pnpm install --frozen-lockfile
-      - run: npm ci
-      - run: npm run build
-      - run: npx cap sync ios
-      - name: Build for simulator (ad-hoc signed, not for devices)
-        run: >-
-          xcodebuild -project ios/App/App.xcodeproj -scheme App
-          -configuration Debug
-          -destination 'generic/platform=iOS Simulator'
-          -derivedDataPath ios/App/DerivedData
-          CODE_SIGN_IDENTITY=- build
-      - name: Zip the simulator app
-        run: >-
-          ditto -c -k --keepParent
-          ios/App/DerivedData/Build/Products/Debug-iphonesimulator/App.app
-          riffecho-${GITHUB_REF_NAME}-ios-simulator-app.zip
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ios-simulator-app
-          path: mobile/riffecho-*-ios-simulator-app.zip
-          retention-days: 30
-
   publish:
     name: GitHub Release
-    needs: [extension, android, ios]
+    needs: [extension, android]
     # Skipped jobs are the other track's; publish when every EXECUTED
     # job succeeded (always() + no failure/cancelled in any result).
     if: >-
       always() && startsWith(github.ref, 'refs/tags/')
       && !contains(needs.extension.result, 'failure')
       && !contains(needs.android.result, 'failure')
-      && !contains(needs.ios.result, 'failure')
       && !contains(needs.extension.result, 'cancelled')
       && !contains(needs.android.result, 'cancelled')
-      && !contains(needs.ios.result, 'cancelled')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -192,7 +148,6 @@ jobs:
           ls -lh dist
           if [ "${GITHUB_REF_NAME#mobile-v}" != "$GITHUB_REF_NAME" ]; then
             find dist -name '*android-debug.apk' | grep -q . || { echo "Missing Android APK asset"; exit 1; }
-            find dist -name '*ios-simulator-app.zip' | grep -q . || { echo "Missing iOS simulator asset"; exit 1; }
             title="RiffEcho Mobile ${GITHUB_REF_NAME#mobile-v}"
           else
             find dist -name '*-chrome.zip' | grep -q . || { echo "Missing extension zip asset"; exit 1; }
