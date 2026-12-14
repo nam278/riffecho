@@ -109,6 +109,7 @@ async function renderSheetCustom(props: {
   initialText: string;
   lookup: ReturnType<typeof vi.fn>;
   onBtwCommand: ((question: string) => void) | null;
+  onClose?: () => void;
 }): Promise<HTMLElement> {
   const container = document.createElement('div');
   document.body.appendChild(container);
@@ -119,7 +120,7 @@ async function renderSheetCustom(props: {
       createElement(LookupSheet, {
         storage: { getAiKey: async () => null } as never,
         initialText: props.initialText,
-        onClose: () => undefined,
+        onClose: props.onClose ?? (() => undefined),
         triggerRef: { current: null },
         lookup: props.lookup as (text: string) => Promise<LookupResult>,
         onBtwCommand: props.onBtwCommand,
@@ -392,5 +393,118 @@ describe('LookupSheet pending partial frame (review fix)', () => {
     await waitForText(container, 'xin chào');
     expect(container.textContent).toContain('xin chào');
     expect(helloCalls).toBe(2);
+  });
+});
+
+describe('LookupSheet enter/exit motion', () => {
+  const originalMatchMedia = window.matchMedia;
+
+  function stubMotionPreference(matches: boolean): void {
+    window.matchMedia = ((query: string) => ({
+      matches,
+      media: query,
+      onchange: null,
+      addListener: () => undefined,
+      removeListener: () => undefined,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+      dispatchEvent: () => false,
+    })) as typeof window.matchMedia;
+  }
+
+  function backdropAndPanel(container: HTMLElement): {
+    backdrop: HTMLElement | null;
+    panel: HTMLElement | null;
+  } {
+    const backdrop = container.querySelector<HTMLElement>(
+      'button[aria-hidden="true"]',
+    );
+    return { backdrop, panel: backdrop?.nextElementSibling as HTMLElement | null };
+  }
+
+  afterEach(() => {
+    window.matchMedia = originalMatchMedia;
+  });
+
+  it('mounts with a slide-up/fade enter animation on panel and backdrop', async () => {
+    const container = await renderSheetCustom({
+      initialText: 'hello',
+      lookup: vi.fn(async () => resultWith([])),
+      onBtwCommand: null,
+    });
+    const { backdrop, panel } = backdropAndPanel(container);
+    // Compositor-only motion classes (transform/opacity keyframes in
+    // styles.css) — never the tw-animate enter keyframe, whose
+    // filter/scale animation would repaint the panel every frame.
+    expect(panel?.className).toContain('lookup-sheet-in');
+    expect(panel?.className).not.toContain('animate-in');
+    expect(backdrop?.className).toContain('lookup-backdrop-in');
+  });
+
+  it('close plays the exit animation first, then calls onClose exactly once', async () => {
+    stubMotionPreference(false);
+    const onClose = vi.fn();
+    const container = await renderSheetCustom({
+      initialText: 'hello',
+      lookup: vi.fn(async () => resultWith([])),
+      onBtwCommand: null,
+      onClose,
+    });
+    const closeButton = container.querySelector<HTMLElement>(
+      'button[aria-label="Đóng"]',
+    );
+    expect(closeButton).not.toBeNull();
+    await act(async () => {
+      closeButton?.dispatchEvent(
+        new MouseEvent('click', { bubbles: true, cancelable: true }),
+      );
+    });
+    // Still closing: parent not told yet, panel carries the exit classes.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
+    expect(onClose).not.toHaveBeenCalled();
+    expect(backdropAndPanel(container).panel?.className).toContain(
+      'lookup-sheet-out',
+    );
+    expect(backdropAndPanel(container).backdrop?.className).toContain(
+      'lookup-backdrop-out',
+    );
+    // Panel controls must not fire lookups/speech during the exit.
+    expect(backdropAndPanel(container).panel?.className).toContain(
+      'pointer-events-none',
+    );
+    // A second press during the exit must not double-close.
+    await act(async () => {
+      closeButton?.dispatchEvent(
+        new MouseEvent('click', { bubbles: true, cancelable: true }),
+      );
+    });
+    for (let i = 0; i < 40 && onClose.mock.calls.length === 0; i += 1) {
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      });
+    }
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('reduced-motion closes immediately without the exit delay', async () => {
+    stubMotionPreference(true);
+    const onClose = vi.fn();
+    const container = await renderSheetCustom({
+      initialText: 'hello',
+      lookup: vi.fn(async () => resultWith([])),
+      onBtwCommand: null,
+      onClose,
+    });
+    const closeButton = container.querySelector<HTMLElement>(
+      'button[aria-label="Đóng"]',
+    );
+    await act(async () => {
+      closeButton?.dispatchEvent(
+        new MouseEvent('click', { bubbles: true, cancelable: true }),
+      );
+    });
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });

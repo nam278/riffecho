@@ -475,7 +475,7 @@ describe('ArticleScreen original-page-only surface (#220)', () => {
     );
     expect(hideOrder).toBeDefined();
     expect(captureOrder).toBeLessThan(hideOrder as number);
-    expect(mocks.setVisible).toHaveBeenCalledWith(false);
+    expect(mocks.setVisible).toHaveBeenCalledWith(false, 180);
 
     // Sheet opened with the tapped word; snapshot img sits behind it.
     expect(mocks.lookupSheetProps?.initialText).toBe('climate');
@@ -492,6 +492,72 @@ describe('ArticleScreen original-page-only surface (#220)', () => {
     expect(snapshotImg(container)).toBeNull();
   });
 
+  it('opens the sheet without waiting for the hide bridge round-trip', async () => {
+    // Hide invocation hangs (slow bridge response): the sheet must
+    // still open as soon as the hide is dispatched, or the tap feels
+    // dead until the native round-trip settles.
+    mocks.setVisible.mockImplementation((visible: boolean) =>
+      visible
+        ? Promise.resolve(undefined)
+        : new Promise<void>(() => undefined),
+    );
+    const container = await renderArticle();
+    await firePageLoaded(ARTICLE_URL);
+    await settle();
+
+    await fireWordTap('climate');
+    await settle();
+
+    expect(mocks.setVisible).toHaveBeenCalledWith(false, 180);
+    expect(mocks.lookupSheetProps?.initialText).toBe('climate');
+    expect(snapshotImg(container)?.getAttribute('src')).toBe(
+      SNAPSHOT_DATA_URL,
+    );
+  });
+
+  it('decodes the snapshot before hiding, so no blank gap flashes behind the sheet', async () => {
+    // Controlled Image.decode: while the backdrop JPEG is still
+    // decoding, the native view must stay up (no hide dispatched,
+    // no sheet yet); once decoded, hide + sheet proceed together.
+    const OriginalImage = globalThis.Image;
+    let resolveDecode: () => void = () => undefined;
+    const decodeGate = new Promise<void>((resolve) => {
+      resolveDecode = resolve;
+    });
+    class ControlledImage {
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      src = '';
+      decode(): Promise<void> {
+        return decodeGate;
+      }
+    }
+    (globalThis as { Image: unknown }).Image = ControlledImage;
+    try {
+      const container = await renderArticle();
+      await firePageLoaded(ARTICLE_URL);
+      await settle();
+
+      await fireWordTap('climate');
+      await settle();
+
+      expect(mocks.captureSnapshot).toHaveBeenCalledTimes(1);
+      expect(mocks.setVisible).not.toHaveBeenCalledWith(false);
+      expect(mocks.lookupSheetProps).toBeNull();
+
+      resolveDecode();
+      await settle();
+
+      expect(mocks.setVisible).toHaveBeenCalledWith(false, 180);
+      expect(mocks.lookupSheetProps?.initialText).toBe('climate');
+      expect(snapshotImg(container)?.getAttribute('src')).toBe(
+        SNAPSHOT_DATA_URL,
+      );
+    } finally {
+      (globalThis as { Image: unknown }).Image = OriginalImage;
+    }
+  });
+
   it('still hides and opens the sheet when snapshot capture fails, with no img and no crash', async () => {
     mocks.captureSnapshot.mockRejectedValue(new Error('snapshot exploded'));
     const container = await renderArticle();
@@ -501,7 +567,7 @@ describe('ArticleScreen original-page-only surface (#220)', () => {
     await fireWordTap('climate');
     await settle();
 
-    expect(mocks.setVisible).toHaveBeenCalledWith(false);
+    expect(mocks.setVisible).toHaveBeenCalledWith(false, 180);
     expect(mocks.lookupSheetProps?.initialText).toBe('climate');
     expect(snapshotImg(container)).toBeNull();
     expect(container.textContent).not.toContain(FAILED_TEXT);
@@ -883,7 +949,7 @@ describe('ArticleScreen original-page-only surface (#220)', () => {
     expect(snapshotImg(container)?.getAttribute('src')).toBe(
       SNAPSHOT_DATA_URL,
     );
-    expect(mocks.setVisible).toHaveBeenCalledWith(false);
+    expect(mocks.setVisible).toHaveBeenCalledWith(false, 180);
     expect(mocks.nativeFetch).not.toHaveBeenCalled();
     expect(container.textContent).toContain(sentence);
     const explainButton = buttonByText(container, 'Giải thích câu này');
@@ -1050,7 +1116,7 @@ describe('ArticleScreen original-page-only surface (#220)', () => {
     await fireWordTap(sentence);
     await settle();
     expect(buttonByText(container, 'Giải thích câu này')).toBeDefined();
-    expect(mocks.setVisible).toHaveBeenCalledWith(false);
+    expect(mocks.setVisible).toHaveBeenCalledWith(false, 180);
 
     // urlChanged path: the sheet closes for the old document, so the
     // native WebView must become visible again instead of staying

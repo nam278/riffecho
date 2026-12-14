@@ -148,10 +148,37 @@ public class ArticleBrowserPlugin: CAPPlugin, CAPBridgedPlugin, WKScriptMessageH
 
     @objc func setVisible(_ call: CAPPluginCall) {
         let visible = call.getBool("visible") ?? true
+        let fadeMs = call.getDouble("fadeMs") ?? 0
         DispatchQueue.main.async {
+            guard let webView = self.articleWebView else {
+                call.resolve()
+                return
+            }
             // Hide only: the view stays in the hierarchy so the page
             // (state + scroll) survives the sheet round-trip (#218).
-            self.articleWebView?.isHidden = !visible
+            // Cancel any in-flight fade first so a stale completion
+            // can never hide a view the host just re-showed.
+            webView.layer.removeAllAnimations()
+            if visible {
+                webView.isHidden = false
+                webView.alpha = 1
+            } else if fadeMs > 0 {
+                // Crossfade out while the host fades the snapshot
+                // in beneath: replacing the live page with the
+                // static capture in one cut reads as a flash.
+                UIView.animate(
+                    withDuration: fadeMs / 1000, delay: 0,
+                    options: [.curveEaseOut]
+                ) {
+                    webView.alpha = 0
+                } completion: { _ in
+                    webView.isHidden = true
+                    webView.alpha = 1
+                }
+            } else {
+                webView.isHidden = true
+                webView.alpha = 1
+            }
             call.resolve()
         }
     }
@@ -167,6 +194,11 @@ public class ArticleBrowserPlugin: CAPPlugin, CAPBridgedPlugin, WKScriptMessageH
     /// the bridge WebView is never touched.
     @objc func captureSnapshot(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
+            self.captureSnapshotAttempt(call, attempt: 0)
+        }
+    }
+
+    private func captureSnapshotAttempt(_ call: CAPPluginCall, attempt: Int) {
             guard let webView = self.articleWebView else {
                 call.resolve(["dataUrl": ""])
                 return
@@ -193,6 +225,22 @@ public class ArticleBrowserPlugin: CAPPlugin, CAPBridgedPlugin, WKScriptMessageH
                         image.draw(in: CGRect(origin: .zero, size: targetSize))
                     }
                 }
+                // Mostly-black guard: a capture taken right after a
+                // scroll can catch tiles that have not rasterized
+                // yet, which present as black placeholders. One
+                // delayed retry lets raster catch up; a still-black
+                // frame settles empty (plain container) instead of
+                // flashing a black block behind the sheet.
+                if self.isMostlyBlack(backdrop) {
+                    if attempt == 0 {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                            self.captureSnapshotAttempt(call, attempt: attempt + 1)
+                        }
+                    } else {
+                        call.resolve(["dataUrl": ""])
+                    }
+                    return
+                }
                 guard let data = backdrop.jpegData(compressionQuality: 0.5) else {
                     call.resolve(["dataUrl": ""])
                     return
@@ -200,7 +248,42 @@ public class ArticleBrowserPlugin: CAPPlugin, CAPBridgedPlugin, WKScriptMessageH
                 let dataUrl = "data:image/jpeg;base64,\(data.base64EncodedString())"
                 call.resolve(["dataUrl": dataUrl])
             }
+    }
+
+    /// True when over 55% of a 24×24 thumbnail is near-black.
+    private func isMostlyBlack(_ image: UIImage) -> Bool {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let renderer = UIGraphicsImageRenderer(
+            size: CGSize(width: 24, height: 24), format: format)
+        let thumb = renderer.image { _ in
+            image.draw(in: CGRect(x: 0, y: 0, width: 24, height: 24))
         }
+        guard let cgImage = thumb.cgImage,
+              let provider = cgImage.dataProvider,
+              let cfData = provider.data
+        else { return false }
+        let byteCount = CFDataGetLength(cfData)
+        guard byteCount > 0 else { return false }
+        var buffer = [UInt8](repeating: 0, count: byteCount)
+        CFDataGetBytes(cfData, CFRange(location: 0, length: byteCount), &buffer)
+        var nearBlack = 0
+        var samples = 0
+        let bytesPerRow = cgImage.bytesPerRow
+        let bytesPerPixel = max(1, bytesPerRow / max(1, cgImage.width))
+        for y in 0..<cgImage.height {
+            for x in 0..<cgImage.width {
+                let offset = y * bytesPerRow + x * bytesPerPixel
+                if offset + 2 < buffer.count,
+                   buffer[offset] < 12,
+                   buffer[offset + 1] < 12,
+                   buffer[offset + 2] < 12 {
+                    nearBlack += 1
+                }
+                samples += 1
+            }
+        }
+        return samples > 0 && nearBlack > samples * 55 / 100
     }
 
     @objc func evaluate(_ call: CAPPluginCall) {

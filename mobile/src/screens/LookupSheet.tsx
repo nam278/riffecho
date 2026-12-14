@@ -10,7 +10,13 @@
  * (the shared lookup session cache is memory-only) and opening the
  * sheet never speaks.
  */
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type RefObject,
+} from 'react';
 
 import { ChevronLeft, Loader2, RefreshCw, Volume2, X } from 'lucide-react';
 
@@ -63,6 +69,11 @@ type LookupFrame = {
 };
 
 const MAX_NESTED_DEPTH = 5;
+
+/** Exit-animation budget: the parent is told to unmount only after
+ * the slide-out/fade finishes so the close reads as motion, not a
+ * pop. Reduced-motion closes immediately (no delay, no animation). */
+const SHEET_CLOSE_MS = 160;
 
 type LookupSheetProps = {
   storage: RiffStorage;
@@ -120,10 +131,35 @@ export function LookupSheet({
   const speakGenerationRef = useRef(0);
   const geminiSourceRef = useRef<unknown>(null);
   const lookupRef = useRef(lookup);
+  const onCloseRef = useRef(onClose);
+  const closingRef = useRef(false);
+  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [closing, setClosing] = useState(false);
   // Sync after commit, not during render (#185 review).
   useEffect(() => {
     lookupRef.current = lookup;
+    onCloseRef.current = onClose;
   });
+  // Close path that plays the exit animation before unmounting:
+  // guarded so a second press (backdrop, ✕, Escape) during the exit
+  // cannot double-fire the parent close.
+  const requestClose = useCallback(() => {
+    if (closingRef.current) return;
+    closingRef.current = true;
+    const reducedMotion =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reducedMotion) {
+      onCloseRef.current();
+      return;
+    }
+    setClosing(true);
+    closeTimerRef.current = setTimeout(() => {
+      closeTimerRef.current = null;
+      onCloseRef.current();
+    }, SHEET_CLOSE_MS);
+  }, []);
   const runRef = useRef<(text: string) => void>(() => undefined);
 
   const stopSpeech = () => {
@@ -210,11 +246,15 @@ export function LookupSheet({
       inputRef.current?.focus();
     }
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
+      if (event.key === 'Escape') requestClose();
     };
     document.addEventListener('keydown', onKeyDown);
     return () => {
       document.removeEventListener('keydown', onKeyDown);
+      if (closeTimerRef.current !== null) {
+        clearTimeout(closeTimerRef.current);
+        closeTimerRef.current = null;
+      }
       generationRef.current += 1;
       speakGenerationRef.current += 1;
       stopSpeech();
@@ -347,20 +387,30 @@ export function LookupSheet({
     >
       <button
         aria-hidden="true"
-        className="absolute inset-0 bg-foreground/40"
-        onClick={onClose}
+        data-lookup-backdrop=""
+        className={`absolute inset-0 bg-foreground/40 ${
+          closing ? 'lookup-backdrop-out' : 'lookup-backdrop-in'
+        }`}
+        onClick={requestClose}
         tabIndex={-1}
         type="button"
       />
-      <div className="relative max-h-[85dvh] w-full max-w-[560px] overflow-y-auto rounded-t-2xl border-2 border-b-0 border-foreground bg-card p-4 pb-[max(1rem,env(safe-area-inset-bottom),var(--safe-area-inset-bottom,0px))]">
+      <div
+        className={`relative max-h-[85dvh] w-full max-w-[560px] overflow-y-auto rounded-t-2xl border-2 border-b-0 border-foreground bg-card p-4 pb-[max(1rem,env(safe-area-inset-bottom),var(--safe-area-inset-bottom,0px))] ${
+          closing
+            ? 'lookup-sheet-out pointer-events-none'
+            : 'lookup-sheet-in'
+        }`}
+      >
         <div
           aria-hidden="true"
           className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-foreground/30"
         />
         <button
           aria-label="Đóng"
+          data-lookup-close=""
           className="absolute top-2 right-2 grid min-h-11 min-w-11 place-items-center rounded-md"
-          onClick={onClose}
+          onClick={requestClose}
           ref={closeRef}
           type="button"
         >

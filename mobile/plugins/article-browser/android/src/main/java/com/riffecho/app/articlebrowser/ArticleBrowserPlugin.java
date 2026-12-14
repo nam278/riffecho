@@ -1,5 +1,7 @@
 package com.riffecho.app.articlebrowser;
 
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
 import android.app.Activity;
 import android.content.Intent;
 import android.graphics.Bitmap;
@@ -32,6 +34,8 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
@@ -54,9 +58,26 @@ public class ArticleBrowserPlugin extends Plugin {
     private WebView webView;
     private FrameLayout container;
     private boolean snapshotCaptureInFlight;
+    // Main-thread only: bumped on every setVisible so a fade-out
+    // interrupted by a re-show cannot hide the view afterwards.
+    private int visibleFadeGeneration;
     private boolean snapshotSoftwareLayerActive;
     private int snapshotPreviousLayerType;
     private String lastOpenedUrl = "";
+    // JPEG scale/compress/base64 for snapshot backdrops runs here,
+    // OFF the main thread: doing it in the PixelCopy callback froze
+    // the bridge UI (same main thread) for tens of ms on every
+    // sheet open from the reader. The plugin lives for the app
+    // session, so the single daemon worker is never shut down;
+    // settle-once state is only ever touched back on the main
+    // handler inside encodeAndSettleSnapshot.
+    private final ExecutorService snapshotEncodeExecutor =
+        Executors.newSingleThreadExecutor(runnable -> {
+            Thread thread =
+                new Thread(runnable, "article-snapshot-encode");
+            thread.setDaemon(true);
+            return thread;
+        });
 
     // MARK: - Frame helpers
 
@@ -292,12 +313,41 @@ public class ArticleBrowserPlugin extends Plugin {
     public void setVisible(PluginCall call) {
         Boolean visible = call.getBoolean("visible");
         boolean show = visible == null || visible;
+        Integer fadeMsValue = call.getInt("fadeMs");
+        long fadeMs = fadeMsValue == null ? 0 : fadeMsValue.longValue();
         getActivity().runOnUiThread(
             () -> {
                 // Hide only: the view stays in the hierarchy so the
                 // page (state + scroll) survives the sheet round-trip.
+                // A fade-out crossfades over the snapshot the host
+                // paints beneath; generation-guarded so a re-show
+                // interrupting the fade always wins.
                 if (webView != null) {
-                    webView.setVisibility(show ? View.VISIBLE : View.INVISIBLE);
+                    visibleFadeGeneration += 1;
+                    int generation = visibleFadeGeneration;
+                    webView.animate().cancel();
+                    if (show) {
+                        webView.setAlpha(1f);
+                        webView.setVisibility(View.VISIBLE);
+                    } else if (fadeMs > 0) {
+                        webView.animate()
+                            .alpha(0f)
+                            .setDuration(fadeMs)
+                            .setListener(new AnimatorListenerAdapter() {
+                                @Override
+                                public void onAnimationEnd(Animator animation) {
+                                    if (generation == visibleFadeGeneration
+                                        && webView != null) {
+                                        webView.setVisibility(View.INVISIBLE);
+                                        webView.setAlpha(1f);
+                                    }
+                                }
+                            })
+                            .start();
+                    } else {
+                        webView.setAlpha(1f);
+                        webView.setVisibility(View.INVISIBLE);
+                    }
                 }
                 call.resolve();
             });
@@ -385,18 +435,8 @@ public class ArticleBrowserPlugin extends Plugin {
                             }
                             if (copyResult == PixelCopy.SUCCESS
                                 && !isBlankBitmap(capturedPixels)) {
-                                String dataUrl = "";
-                                try {
-                                    dataUrl = encodeBitmapJpeg(capturedPixels);
-                                } catch (Throwable failure) {
-                                    Log.w(
-                                        "ArticleBrowser",
-                                        "snapshot encode failed",
-                                        failure);
-                                } finally {
-                                    recycleBitmap(capturedPixels);
-                                }
-                                settleSnapshotCapture(call, settled, target, dataUrl);
+                                encodeAndSettleSnapshot(
+                                    call, settled, target, capturedPixels, handler);
                                 return;
                             }
                             Log.w(
@@ -405,13 +445,13 @@ public class ArticleBrowserPlugin extends Plugin {
                                     + copyResult
                                     + ")");
                             recycleBitmap(capturedPixels);
-                            startSoftwareSnapshotFallback(call, target, settled);
+                            startSoftwareSnapshotFallback(call, target, settled, handler);
                         },
                         handler);
                 } catch (Throwable failure) {
                     recycleBitmap(pixels);
                     Log.w("ArticleBrowser", "PixelCopy snapshot failed", failure);
-                    startSoftwareSnapshotFallback(call, target, settled);
+                    startSoftwareSnapshotFallback(call, target, settled, handler);
                 }
             });
     }
@@ -449,13 +489,62 @@ public class ArticleBrowserPlugin extends Plugin {
     }
 
     /**
+     * Encodes {@code source} (ownership transferred: recycled on
+     * every path) on the snapshot worker thread, then settles back
+     * on the main handler. The encode is the expensive part
+     * (scale + JPEG compress + base64), so keeping it off the main
+     * thread is what makes the sheet-open tap feel instant instead
+     * of dropping frames in the bridge UI. If the timeout settles
+     * first, the late post no-ops in settleSnapshotCapture and the
+     * bitmap is still recycled here.
+     */
+    private void encodeAndSettleSnapshot(
+        PluginCall call, AtomicBoolean settled, WebView target,
+        Bitmap source, Handler handler
+    ) {
+        try {
+            snapshotEncodeExecutor.execute(() -> {
+                String dataUrl = "";
+                try {
+                    // A capture taken right after a scroll can be
+                    // mostly black placeholder tiles that have not
+                    // rasterized yet; settle empty (plain container)
+                    // instead of painting that black block behind
+                    // the sheet. The PixelCopy path already fell
+                    // back to a forced software draw before here.
+                    if (!isBlankBitmap(source)) {
+                        dataUrl = encodeBitmapJpeg(source);
+                    }
+                } catch (Throwable failure) {
+                    Log.w(
+                        "ArticleBrowser",
+                        "snapshot encode failed",
+                        failure);
+                } finally {
+                    recycleBitmap(source);
+                }
+                String resolved = dataUrl;
+                handler.post(
+                    () -> settleSnapshotCapture(call, settled, target, resolved));
+            });
+        } catch (Throwable failure) {
+            // Worker rejected the task (shutting down): recycle on
+            // this thread and settle empty on the main handler.
+            Log.w("ArticleBrowser", "snapshot encode dispatch failed", failure);
+            recycleBitmap(source);
+            handler.post(
+                () -> settleSnapshotCapture(call, settled, target, ""));
+        }
+    }
+
+    /**
      * Fallback capture when PixelCopy is unavailable or blank:
      * temporarily switch to a SOFTWARE layer, wait for the next
      * compositor frame, then draw. The settle helper restores the
      * previous layer type on every path.
      */
     private void startSoftwareSnapshotFallback(
-        PluginCall call, WebView target, AtomicBoolean settled
+        PluginCall call, WebView target, AtomicBoolean settled, Handler handler
     ) {
         if (settled.get() || snapshotSoftwareLayerActive) {
             return;
@@ -472,16 +561,21 @@ public class ArticleBrowserPlugin extends Plugin {
                         if (settled.get()) {
                             return;
                         }
-                        String dataUrl = "";
+                        Bitmap drawn = null;
                         try {
-                            dataUrl = drawSnapshotJpeg(target);
+                            drawn = drawSnapshotBitmap(target);
                         } catch (Throwable failure) {
                             Log.w(
                                 "ArticleBrowser",
                                 "snapshot capture failed",
                                 failure);
                         }
-                        settleSnapshotCapture(call, settled, target, dataUrl);
+                        if (drawn == null) {
+                            settleSnapshotCapture(call, settled, target, "");
+                            return;
+                        }
+                        encodeAndSettleSnapshot(
+                            call, settled, target, drawn, handler);
                     }
                 });
         } catch (Throwable failure) {
@@ -526,7 +620,16 @@ public class ArticleBrowserPlugin extends Plugin {
         }
     }
 
-    /** True when every sampled pixel is identical (blank surface). */
+    /**
+     * True for a blank capture: either every sampled pixel is
+     * identical (uniform surface), or most samples are near-black.
+     * The mostly-black case is the right-after-scroll capture —
+     * tiles that have not rasterized yet present as black
+     * placeholders, so the snapshot would paint a black block
+     * behind the sheet for a frame. Rejecting it routes PixelCopy
+     * to the forced software-draw fallback, and a still-black
+     * fallback settles empty onto the plain container.
+     */
     private boolean isBlankBitmap(Bitmap bitmap) {
         try {
             int width = bitmap.getWidth();
@@ -537,14 +640,28 @@ public class ArticleBrowserPlugin extends Plugin {
             int first = bitmap.getPixel(0, 0);
             int stepX = Math.max(1, width / 24);
             int stepY = Math.max(1, height / 24);
+            int samples = 0;
+            int equalToFirst = 0;
+            int nearBlack = 0;
             for (int y = 0; y < height; y += stepY) {
                 for (int x = 0; x < width; x += stepX) {
-                    if (bitmap.getPixel(x, y) != first) {
-                        return false;
+                    int pixel = bitmap.getPixel(x, y);
+                    samples += 1;
+                    if (pixel == first) {
+                        equalToFirst += 1;
+                    }
+                    int red = (pixel >> 16) & 0xFF;
+                    int green = (pixel >> 8) & 0xFF;
+                    int blue = pixel & 0xFF;
+                    if (red < 12 && green < 12 && blue < 12) {
+                        nearBlack += 1;
                     }
                 }
             }
-            return true;
+            if (samples > 0 && equalToFirst == samples) {
+                return true;
+            }
+            return samples > 0 && nearBlack > samples * 55 / 100;
         } catch (Throwable ignored) {
             return false;
         }
@@ -557,12 +674,14 @@ public class ArticleBrowserPlugin extends Plugin {
     }
 
     /**
-     * Draws the target WebView into a JPEG data URL at backdrop
-     * size: the host blurs the snapshot behind a sheet, so widths
-     * above 720px are scaled down (huge real-device surfaces
-     * otherwise balloon memory and the base64 payload).
+     * Draws the target WebView into a backdrop-sized bitmap (the
+     * host blurs the snapshot behind a sheet, so widths above
+     * 720px are scaled down — huge real-device surfaces otherwise
+     * balloon memory and the base64 payload). Runs on the main
+     * thread (the draw must); encoding is handed to
+     * encodeAndSettleSnapshot, which recycles the returned bitmap.
      */
-    private String drawSnapshotJpeg(WebView target) {
+    private Bitmap drawSnapshotBitmap(WebView target) {
         int sourceWidth = target.getWidth();
         int sourceHeight = target.getHeight();
         float scale = Math.min(1f, 720f / sourceWidth);
@@ -576,9 +695,10 @@ public class ArticleBrowserPlugin extends Plugin {
                 canvas.scale(scale, scale);
             }
             target.draw(canvas);
-            return encodeBitmapJpeg(bitmap);
-        } finally {
+            return bitmap;
+        } catch (Throwable failure) {
             bitmap.recycle();
+            throw failure;
         }
     }
 

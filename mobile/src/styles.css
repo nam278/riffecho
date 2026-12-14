@@ -865,3 +865,93 @@
     letter-spacing: 0.04em;
   }
 }
+
+/*
+ * Lookup sheet motion — compositor-only on purpose: the enter/exit
+ * below animates just `transform` + `opacity`, so the panel's text
+ * is rasterized once and the compositor moves the layer for the
+ * ~200ms of motion (no per-frame repaint, no layout). The generic
+ * tw-animate `enter`/`exit` keyframes also animate `filter: blur()`
+ * and scale/rotate, which forces repaints of the whole sheet on
+ * low-end GPUs — exactly the jank this replaces. Reduced-motion
+ * users get no animation at all (and the component closes
+ * immediately); `will-change` is deliberately absent so no layer
+ * is retained for the sheet's lifetime after the motion ends.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  /* Panel motion is slide-led: opacity only ramps in the first
+   * (enter) / last (exit) portion, so the sheet never sits
+   * translucent over the page long enough to read as a ghosting
+   * flash — over the reader's bright snapshot backdrop a full-
+   * duration fade showed the page through the panel. */
+  @keyframes lookup-sheet-in {
+    0% {
+      opacity: 0;
+      transform: translateY(2rem);
+    }
+    45% {
+      opacity: 1;
+    }
+    100% {
+      transform: translateY(0);
+    }
+  }
+
+  @keyframes lookup-sheet-out {
+    0% {
+      opacity: 1;
+      transform: translateY(0);
+    }
+    55% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 0;
+      transform: translateY(2rem);
+    }
+  }
+
+  @keyframes lookup-backdrop-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+
+  @keyframes lookup-backdrop-out {
+    from {
+      opacity: 1;
+    }
+    to {
+      opacity: 0;
+    }
+  }
+
+  .lookup-sheet-in {
+    animation: lookup-sheet-in 200ms ease-out;
+  }
+
+  .lookup-sheet-out {
+    /* `forwards` holds the faded-out end state until the parent
+     * unmounts the sheet (~10ms after the animation ends); without
+     * it the panel snaps back to opacity 1 for a frame — a visible
+     * pop-out flash on every close. */
+    animation: lookup-sheet-out 150ms ease-in forwards;
+  }
+
+  .lookup-backdrop-in {
+    animation: lookup-backdrop-in 200ms ease-out;
+  }
+
+  .lookup-backdrop-out {
+    animation: lookup-backdrop-out 150ms ease-in forwards;
+  }
+
+  /* Reader snapshot crossfade-in, synced with the native view's
+   * alpha fade-out (SNAPSHOT_FADE_MS in Article.tsx). */
+  .article-snapshot-in {
+    animation: lookup-backdrop-in 180ms ease-out;
+  }
+}
