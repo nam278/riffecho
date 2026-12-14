@@ -1122,7 +1122,7 @@ Một **lookup stack** là chuỗi card cùng một nhánh: card gốc từ ô n
 **Host và vị trí.** Content script riêng `entrypoints/page-subtitle.content.tsx`, `matches: *://*.youtube.com/*`, `runAt: document_idle`, `cssInjectionMode: 'ui'`; chỉ hoạt động khi `location.pathname === '/watch'` (Shorts/mobile inert). Host Shadow DOM có hai nhà, chỉ dùng id `#movie_player`/`#below`, không bind class layout:
 
 - `pageSubtitleInVideo = false` (mặc định cho profile mới/thiếu field): host là **first child của `#below`** — row dưới player, trên tiêu đề/metadata, như v1.12.
-- `pageSubtitleInVideo = true` (opt-in; hoặc profile v1.16 đã lưu `true`): host là con của `#movie_player`, absolute full-width, canh giữa, neo sát đáy player (**bottom 0**, padding trong 4px — chủ app 2026-12-15, giống mobile), z 60 (trên chrome 59, dưới settings menu 2300). Vì host nằm trong player nên fullscreen tự hiện.
+- `pageSubtitleInVideo = true` (opt-in; hoặc profile v1.16 đã lưu `true`): host là con của `#movie_player`, absolute full-width, canh giữa, neo sát đáy player (**bottom 0**, padding trong 4px — chủ app 2026-12-15, giống mobile), z 58 (trên video 10, **dưới chrome 59** để thanh điều khiển đang hiện vẫn nhận click/seek, dưới settings menu 2300). Vì host nằm trong player nên fullscreen tự hiện; khi controls hiện, controls nằm trên và điều khiển được, overlay trở lại rõ khi controls ẩn.
 
 Script mount thủ công (không dùng `autoMount`) và một keep-alive 1s đặt `data-riff-page-subtitle-placement` rồi reparent nếu YouTube xoá/di chuyển host; đổi setting reparent ngay. `#movie_player`/`#below` chưa có thì start retry 2s. Đi từ trang chủ sang watch bằng SPA không reload document, nên script match toàn bộ YouTube và bắt đầu bằng `yt-navigate-finish`/poll; rời watch thì stop/remove.
 
