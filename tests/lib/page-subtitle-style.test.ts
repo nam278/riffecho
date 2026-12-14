@@ -38,7 +38,7 @@ describe('page subtitle style defaults', () => {
       vi: {
         fontFamily: 'youtube',
         fontWeight: 400,
-        italic: false,
+        italic: true,
         color: 'auto',
         sizePercent: 100,
         shadow: 'auto',
@@ -109,7 +109,7 @@ describe('resolvePageSubtitleStyle', () => {
         color: '#ffffff',
         fontFamily: PAGE_SUBTITLE_FONT_STACKS.youtube,
         fontWeight: 400,
-        fontStyle: 'normal',
+        fontStyle: 'italic',
         sizeScale: 1,
         edge: 'drop-shadow',
         textShadow: AUTO_OVERLAY_SHADOW,
@@ -421,7 +421,7 @@ describe('samePageSubtitleStyle', () => {
     expect(
       samePageSubtitleStyle(base, {
         ...base,
-        vi: { ...base.vi, italic: true },
+        vi: { ...base.vi, italic: false },
       }),
     ).toBe(false);
     expect(

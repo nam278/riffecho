@@ -74,6 +74,8 @@ describe('createYouTubePlayerDriver', () => {
     expect(captured()?.options.playerVars.playsinline).toBe(1);
     expect(captured()?.options.playerVars.autoplay).toBe(0);
     expect(captured()?.options.playerVars.cc_load_policy).toBe(0);
+    // App-owned fullscreen keeps the Xem subtitle overlay; native fullscreen off.
+    expect(captured()?.options.playerVars.fs).toBe(0);
     expect(captured()?.options.playerVars.origin).toBe(window.location.origin);
     expect(driver.getCurrentTime()).toBe(1.5);
   });

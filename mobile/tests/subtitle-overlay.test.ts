@@ -95,7 +95,7 @@ describe('resolveSubtitleOverlay style', () => {
     expect(view?.viStyle).toMatchObject({
       color: '#ffffff',
       fontWeight: 400,
-      fontStyle: 'normal',
+      fontStyle: 'italic',
       fontSize: 10,
       lineHeight: 1.35,
       opacity: 0.92,
@@ -142,6 +142,7 @@ describe('resolveSubtitleOverlay style', () => {
     expect(view?.viStyle).toMatchObject({
       color: '#ffffff',
       fontWeight: 400,
+      fontStyle: 'normal',
       fontSize: 8,
       opacity: 0.92,
       textShadow: 'none',

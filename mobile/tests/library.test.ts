@@ -273,7 +273,7 @@ describe('loadPlayerOpen subtitle settings', () => {
     await seed('aaaaaaaaaaa', 100);
     const style = createDefaultPageSubtitleStyle();
     style.en.sizePercent = 120;
-    style.vi.italic = true;
+    style.vi.italic = false;
     style.background = { mode: 'custom', color: '#112233', opacity: 40 };
     await storage.updateSettings({
       pageSubtitle: false,

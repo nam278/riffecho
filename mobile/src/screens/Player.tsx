@@ -18,14 +18,24 @@
  * extension) or `/btw …` typed in the lookup sheet; context locks
  * after the first answer and nothing persists.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 
+import { App } from '@capacitor/app';
 import {
   ArrowLeft,
   Captions,
   Focus,
   Headphones,
   Languages,
+  Maximize2,
+  Minimize2,
   Play,
   RefreshCw,
   Search,
@@ -121,6 +131,7 @@ import { resolveSubtitleOverlay } from '@/state/subtitle-overlay';
 import { useWatchPlayer } from '@/state/use-watch';
 import {
   dictationPreferredSegmentId,
+  fullscreenVideoWidthCss,
   shouldAutoScroll,
   videoWidthCss,
   watchMainView,
@@ -139,6 +150,27 @@ type PlayerProps = {
   onModeChange: (mode: PracticeMode) => void;
 };
 
+function FullscreenToggleButton({
+  label,
+  icon,
+  onClick,
+}: {
+  label: string;
+  icon: ReactNode;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      aria-label={label}
+      className="btn-press flex size-11 shrink-0 items-center justify-center rounded-full border-2 border-primary-foreground bg-primary/80 text-primary-foreground shadow-lg active:bg-primary"
+      onClick={onClick}
+      type="button"
+    >
+      {icon}
+    </button>
+  );
+}
+
 export function PlayerScreen({
   storage,
   videoId,
@@ -150,6 +182,7 @@ export function PlayerScreen({
   onModeChange,
 }: PlayerProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
+  const videoFrameRef = useRef<HTMLDivElement | null>(null);
   // Focus hides the chrome only (mode tabs here, bottom nav in
   // AppShell); the video is never shrunk to a thumb (owner 2026-12-13).
   // AppShell seeds the default per entry mode (on in practice, off in
@@ -157,6 +190,40 @@ export function PlayerScreen({
   const [retryNonce, setRetryNonce] = useState(0);
   const [pausedUntilMs, setPausedUntilMs] = useState(0);
   const [scrollNonce, setScrollNonce] = useState(0);
+  // App-owned fullscreen stage (owner request 2026-12-15): keeps the
+  // in-video subtitle overlay visible while the video fills the viewport.
+  const [fullscreen, setFullscreen] = useState(false);
+  // Maximize/minimize affordance overlay: shown briefly on entering the
+  // video, entering/exiting fullscreen and each tap inside the YouTube
+  // iframe (detected via window blur, then refocusing the parent so the
+  // next tap fires blur again — cross-origin frames do not forward clicks),
+  // auto-hidden after 1.5s. The fullscreen exit button uses the same rule,
+  // plus an always-visible fallback if the WebView refuses the refocus.
+  const [fullscreenToggleVisible, setFullscreenToggleVisible] = useState(false);
+  const [fullscreenExitFallback, setFullscreenExitFallback] = useState(false);
+  const fullscreenToggleTimerRef = useRef<number | null>(null);
+  const fullscreenFocusTimerRef = useRef<number | null>(null);
+  const fullscreenExitCheckTimerRef = useRef<number | null>(null);
+  const clearFullscreenFocusTimers = useCallback(() => {
+    if (fullscreenFocusTimerRef.current !== null) {
+      window.clearTimeout(fullscreenFocusTimerRef.current);
+      fullscreenFocusTimerRef.current = null;
+    }
+    if (fullscreenExitCheckTimerRef.current !== null) {
+      window.clearTimeout(fullscreenExitCheckTimerRef.current);
+      fullscreenExitCheckTimerRef.current = null;
+    }
+  }, []);
+  const revealFullscreenToggle = useCallback(() => {
+    setFullscreenToggleVisible(true);
+    if (fullscreenToggleTimerRef.current !== null) {
+      window.clearTimeout(fullscreenToggleTimerRef.current);
+    }
+    fullscreenToggleTimerRef.current = window.setTimeout(() => {
+      fullscreenToggleTimerRef.current = null;
+      setFullscreenToggleVisible(false);
+    }, 1500);
+  }, []);
   const rowRefs = useRef<Array<HTMLElement | null>>([]);
 
   // Shared progress for the Luyện sentence-list status chips and the
@@ -197,6 +264,7 @@ export function PlayerScreen({
     useWatchPlayer(storage, videoId, player, watching);
 
   const adapter = player.status === 'ready' ? player.adapter : null;
+  const fullscreenStage = fullscreen && player.status === 'ready';
   const dictationMode = mode === 'dictation';
   const luyenMode = mode === 'practice';
   const segmentPlayer = useDictationPlayer(adapter, dictationMode || luyenMode);
@@ -839,6 +907,106 @@ export function PlayerScreen({
     [flushDictation, stopDictationPlayback],
   );
 
+  // Fullscreen locks the page scroll and yields Android back to exit the
+  // stage before the app handles the route (same pattern as Article).
+  useEffect(() => {
+    if (!fullscreen) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = previous;
+    };
+  }, [fullscreen]);
+  useEffect(() => {
+    if (!fullscreen) return;
+    let cancelled = false;
+    let handle: { remove: () => Promise<void> } | undefined;
+    void App.addListener('backButton', () => setFullscreen(false))
+      .then((next) => {
+        if (cancelled) {
+          void next.remove().catch(() => undefined);
+        } else {
+          handle = next;
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+      void handle?.remove().catch(() => undefined);
+    };
+  }, [fullscreen]);
+  useEffect(() => {
+    if (player.status !== 'ready' && fullscreen) setFullscreen(false);
+  }, [fullscreen, player.status]);
+
+  useEffect(
+    () => () => {
+      if (fullscreenToggleTimerRef.current !== null) {
+        window.clearTimeout(fullscreenToggleTimerRef.current);
+      }
+      clearFullscreenFocusTimers();
+    },
+    [clearFullscreenFocusTimers],
+  );
+  useEffect(() => {
+    if (!fullscreenStage) setFullscreenExitFallback(false);
+  }, [fullscreenStage]);
+  useEffect(() => {
+    if (player.status !== 'ready') return;
+    revealFullscreenToggle();
+  }, [fullscreenStage, player.status, revealFullscreenToggle]);
+  useEffect(() => {
+    if (player.status !== 'ready') return;
+    const handleWindowBlur = () => {
+      if (document.visibilityState !== 'visible') return;
+      const iframe = videoFrameRef.current?.querySelector('iframe');
+      // Ignore app switches or other blurs; only reflect a tap that gave
+      // focus to the YouTube iframe.
+      if (!iframe || document.activeElement !== iframe) return;
+      revealFullscreenToggle();
+      clearFullscreenFocusTimers();
+      // Return focus to the app so the next tap in the iframe can fire
+      // window blur again. Deferred: focusing synchronously inside blur is
+      // ignored while the iframe is taking focus.
+      fullscreenFocusTimerRef.current = window.setTimeout(() => {
+        fullscreenFocusTimerRef.current = null;
+        try {
+          window.focus();
+        } catch {
+          // Best-effort focus handoff; the timer still revealed the button.
+        }
+        if (!fullscreenStage) return;
+        // WKWebView can ignore programmatic focus; if the parent never
+        // regains focus, keep the exit affordance visible instead of
+        // trapping the learner in fullscreen.
+        fullscreenExitCheckTimerRef.current = window.setTimeout(() => {
+          fullscreenExitCheckTimerRef.current = null;
+          const currentIframe = videoFrameRef.current?.querySelector('iframe');
+          if (
+            fullscreenStage &&
+            currentIframe &&
+            document.activeElement === currentIframe
+          ) {
+            setFullscreenExitFallback(true);
+          }
+        }, 100);
+      }, 0);
+    };
+    const handleWindowFocus = () => setFullscreenExitFallback(false);
+    window.addEventListener('blur', handleWindowBlur);
+    window.addEventListener('focus', handleWindowFocus);
+    return () => {
+      window.removeEventListener('blur', handleWindowBlur);
+      window.removeEventListener('focus', handleWindowFocus);
+      clearFullscreenFocusTimers();
+    };
+  }, [
+    clearFullscreenFocusTimers,
+    fullscreenStage,
+    player.status,
+    revealFullscreenToggle,
+  ]);
+
   // Luyện (#172): cursor + recorder + Máy nghe. The video pauses before
   // capture (never speaker bleed); the transcript session rides the take.
   const luyen = useLuyenSession(
@@ -1458,41 +1626,95 @@ export function PlayerScreen({
 
       {/* Wrapper owns the 16:9 box: the YouTube API replaces the host div
           with its iframe at mount, so aspect/size must live here (React
-          keeps this node) and the iframe fills it via width/height 100%. */}
+          keeps this node) and the iframe fills it via width/height 100%.
+          The outer stage switches between `contents` (normal sticky video)
+          and a fixed fullscreen stage without remounting the iframe, so
+          the subtitle overlay stays on top in fullscreen. Both the
+          maximize and minimize buttons use the same 1.5s tap-revealed
+          overlay; the stage/body/button wrappers always exist in the tree
+          so the iframe's sibling order never changes. */}
       <div
-        className="relative mx-auto aspect-video shrink-0 overflow-hidden bg-black [&>iframe]:block [&>iframe]:h-full [&>iframe]:w-full"
-        style={{
-          width: videoWidthCss(),
-          // Explicit width + centered self/side margins: the thumb stays
-          // centered in both states instead of hugging the left edge.
-          alignSelf: 'center',
-        }}
+        className={
+          fullscreenStage
+            ? 'fixed inset-0 z-50 flex items-center justify-center overflow-hidden bg-black'
+            : 'contents'
+        }
+        onPointerDown={
+          fullscreenStage ? () => revealFullscreenToggle() : undefined
+        }
       >
-        <div ref={hostRef} className="h-full w-full" />
-        {/* Paused-in-Xem play affordance (owner 2026-12-13): entering
-            Xem can leave a black, control-less frame (autoplay refused
-            by the WebView, then YouTube's own chrome fades), so a big
-            centre play button appears whenever playback is stopped.
-            The tap is a real gesture, so play() starts here even when
-            autoplay was refused. Pointer events stay off outside the
-            button so YouTube's seek/volume controls keep working. */}
-        {watching && player.status === 'ready' && paused ? (
-          <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center">
-            <button
-              aria-label="Phát video"
-              className="btn-press pointer-events-auto flex size-16 items-center justify-center rounded-full border-2 border-primary-foreground bg-primary/80 text-primary-foreground shadow-lg active:bg-primary"
-              onClick={() => {
-                void adapter?.play().catch(() => undefined);
-              }}
-              type="button"
-            >
-              <Play aria-hidden="true" className="ml-1 size-8 fill-current" />
-            </button>
+        <div
+          className={
+            fullscreenStage && (fullscreenToggleVisible || fullscreenExitFallback)
+              ? 'absolute z-20'
+              : 'hidden'
+          }
+          style={{
+            top: 'max(8px, env(safe-area-inset-top), var(--safe-area-inset-top, 0px))',
+            right:
+              'max(8px, env(safe-area-inset-right), var(--safe-area-inset-right, 0px))',
+          }}
+        >
+          <FullscreenToggleButton
+            icon={<Minimize2 aria-hidden="true" className="size-5" />}
+            label="Thoát toàn màn hình"
+            onClick={() => setFullscreen(false)}
+          />
+        </div>
+        <div className="contents">
+          <div
+            ref={videoFrameRef}
+            className="relative mx-auto aspect-video shrink-0 overflow-hidden bg-black [&>iframe]:block [&>iframe]:h-full [&>iframe]:w-full"
+            style={{
+              width: fullscreenStage
+                ? fullscreenVideoWidthCss()
+                : videoWidthCss(),
+              // Explicit width + centered self/side margins: the thumb stays
+              // centered in both states instead of hugging the left edge.
+              alignSelf: 'center',
+            }}
+          >
+            <div ref={hostRef} className="h-full w-full" />
+            {/* Paused-in-Xem play affordance (owner 2026-12-13): entering
+                Xem can leave a black, control-less frame (autoplay refused
+                by the WebView, then YouTube's own chrome fades), so a big
+                centre play button appears whenever playback is stopped.
+                The tap is a real gesture, so play() starts here even when
+                autoplay was refused. Pointer events stay off outside the
+                button so YouTube's seek/volume controls keep working. */}
+            {watching && player.status === 'ready' && paused ? (
+              <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center">
+                <button
+                  aria-label="Phát video"
+                  className="btn-press pointer-events-auto flex size-16 items-center justify-center rounded-full border-2 border-primary-foreground bg-primary/80 text-primary-foreground shadow-lg active:bg-primary"
+                  onClick={() => {
+                    void adapter?.play().catch(() => undefined);
+                  }}
+                  type="button"
+                >
+                  <Play
+                    aria-hidden="true"
+                    className="ml-1 size-8 fill-current"
+                  />
+                </button>
+              </div>
+            ) : null}
+            {subtitleOverlay !== null ? (
+              <InVideoSubtitle view={subtitleOverlay} />
+            ) : null}
+            {player.status === 'ready' &&
+            !fullscreenStage &&
+            fullscreenToggleVisible ? (
+              <div className="absolute top-2 right-2 z-20">
+                <FullscreenToggleButton
+                  icon={<Maximize2 aria-hidden="true" className="size-5" />}
+                  label="Phóng to video"
+                  onClick={() => setFullscreen(true)}
+                />
+              </div>
+            ) : null}
           </div>
-        ) : null}
-        {subtitleOverlay !== null ? (
-          <InVideoSubtitle view={subtitleOverlay} />
-        ) : null}
+        </div>
       </div>
 
       {/* Mode tabs hide only in focus mode (the Focus button brings them
