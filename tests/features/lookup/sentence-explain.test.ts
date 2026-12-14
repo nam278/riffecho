@@ -144,6 +144,67 @@ describe('requestSentenceExplanation call', () => {
     expect(completeFn).toHaveBeenCalledTimes(2);
   });
 
+  it('reads a persisted answer without calling the provider', async () => {
+    const completeFn: SentenceExplanationCompleteFn = vi.fn(async () => ({
+      text: 'must not be called',
+    }));
+    const read = vi.fn(async () => 'Nghĩa: bản lưu trên máy.');
+    const outcome = await requestSentenceExplanation({
+      ai: aiConfig(),
+      text: SENTENCE,
+      completeFn,
+      cache: { read, write: vi.fn(async () => undefined) },
+    });
+
+    expect(outcome).toEqual({ status: 'done', text: 'Nghĩa: bản lưu trên máy.' });
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(completeFn).not.toHaveBeenCalled();
+  });
+
+  it('persists a new answer under the model identity', async () => {
+    const completeFn: SentenceExplanationCompleteFn = vi.fn(async () => ({
+      text: 'Nghĩa: đàm phán khí hậu tiếp tục hôm nay.',
+    }));
+    const write = vi.fn(async () => undefined);
+    await requestSentenceExplanation({
+      ai: aiConfig(),
+      text: SENTENCE,
+      completeFn,
+      cache: { read: vi.fn(async () => null), write },
+    });
+
+    expect(write).toHaveBeenCalledTimes(1);
+    const [cacheKey, answer] = write.mock.calls[0] as unknown as [
+      string,
+      string,
+    ];
+    expect(cacheKey).toContain(MODEL.id);
+    expect(cacheKey).toContain(SENTENCE);
+    expect(answer).toBe('Nghĩa: đàm phán khí hậu tiếp tục hôm nay.');
+  });
+
+  it('serves the live answer when the persistent cache fails', async () => {
+    const completeFn: SentenceExplanationCompleteFn = vi.fn(async () => ({
+      text: 'Nghĩa: vẫn trả lời được.',
+    }));
+    const outcome = await requestSentenceExplanation({
+      ai: aiConfig(),
+      text: SENTENCE,
+      completeFn,
+      cache: {
+        read: vi.fn(async () => {
+          throw new Error('storage read failed');
+        }),
+        write: vi.fn(async () => {
+          throw new Error('storage write failed');
+        }),
+      },
+    });
+
+    expect(outcome).toEqual({ status: 'done', text: 'Nghĩa: vẫn trả lời được.' });
+    expect(completeFn).toHaveBeenCalledTimes(1);
+  });
+
   it('maps a provider failure to the failed outcome with copy', async () => {
     const completeFn: SentenceExplanationCompleteFn = vi.fn(async () => {
       throw new Error('socket hang up');

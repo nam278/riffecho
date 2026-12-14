@@ -8,12 +8,13 @@
  *
  * Payload discipline: the user message is exactly the selected
  * sentence (shared prompt + normalized sentence from
- * `lib/sentence-explain`) — no context, no history, nothing
- * persisted, and the per-video translation cache is never touched.
- * Gating re-checks both legs before any transport call: a
- * non-sentence selection does not even read the config, and an
- * unconfigured provider makes zero network calls. A hung provider
- * is cut off at the shared 15s budget.
+ * `lib/sentence-explain`) — no context, no history; answers are
+ * reused in-memory and from the bounded persistent AI answer cache,
+ * and the per-video translation cache is never touched. Gating
+ * re-checks both legs before any transport call: a non-sentence
+ * selection does not even read the config, and an unconfigured
+ * provider makes zero network calls. A hung provider is cut off at
+ * the shared 15s budget.
  */
 
 import type { AiConfig } from '@/features/ai/hooks/useAiConfig';
@@ -24,6 +25,7 @@ import {
 import { aiFailureKind, complete, type AiMessage, type AiModel, type AiProvider } from '@/lib/ai';
 import {
   buildSentenceExplanationMessages,
+  createSentenceExplanationCacheStore,
   isSentenceLikeSelection,
   normalizeSentenceSelection,
   readCachedSentenceExplanation,
@@ -31,7 +33,18 @@ import {
   SENTENCE_EXPLAIN_TIMEOUT_MS,
   SENTENCE_NOT_EXPLAINABLE_COPY,
   writeCachedSentenceExplanation,
+  type SentenceExplanationCacheStore,
 } from '@/lib/sentence-explain';
+import { getRiffStorage } from '@/lib/storage';
+
+/** Storage-backed answers when the runtime provides chrome.storage.local. */
+function defaultPersistentCache(): SentenceExplanationCacheStore | null {
+  try {
+    return createSentenceExplanationCacheStore(getRiffStorage());
+  } catch {
+    return null;
+  }
+}
 
 export type SentenceExplanationOutcome =
   | { status: 'done'; text: string }
@@ -63,6 +76,11 @@ export async function requestSentenceExplanation(input: {
   completeFn?: SentenceExplanationCompleteFn;
   timeoutMs?: number;
   signal?: AbortSignal;
+  /**
+   * Persistent answer seam; `null` disables it (tests). Omitted means
+   * the storage-backed cache when `chrome.storage.local` exists.
+   */
+  cache?: SentenceExplanationCacheStore | null;
 }): Promise<SentenceExplanationOutcome> {
   const sentence = normalizeSentenceSelection(input.text, input.maxChars);
   // Detector leg: never read config or spend a network call on text
@@ -80,9 +98,8 @@ export async function requestSentenceExplanation(input: {
   }
 
   // In-session reuse: same resolved model identity + exact text does
-  // not call the provider twice. Never persisted; the key includes
-  // the model/base URL/effort so a settings change cannot serve a
-  // stale answer.
+  // not call the provider twice. The key includes the model/base
+  // URL/effort so a settings change cannot serve a stale answer.
   const cacheKey = sentenceExplanationCacheKey({
     provider: config.provider.id,
     model: config.model.id,
@@ -93,6 +110,24 @@ export async function requestSentenceExplanation(input: {
   const cached = readCachedSentenceExplanation(cacheKey);
   if (cached !== null) {
     return { status: 'done', text: cached };
+  }
+
+  // Persistent reuse across sessions (owner ask 2026-12-14): the stored
+  // answer is bounded by the 30-day AI answer cache and keyed by the
+  // same model identity, so a change misses instead of showing an old
+  // model's answer. Best-effort: a storage failure still calls AI.
+  const persistentCache =
+    input.cache !== undefined ? input.cache : defaultPersistentCache();
+  if (persistentCache !== null) {
+    try {
+      const stored = await persistentCache.read(cacheKey);
+      if (stored !== null && stored.length > 0) {
+        writeCachedSentenceExplanation(cacheKey, stored);
+        return { status: 'done', text: stored };
+      }
+    } catch {
+      // The live request decides the outcome.
+    }
   }
 
   // Timeout leg: abort the transport at the budget AND race it, so a
@@ -140,6 +175,13 @@ export async function requestSentenceExplanation(input: {
       };
     }
     writeCachedSentenceExplanation(cacheKey, answer);
+    if (persistentCache !== null) {
+      try {
+        await persistentCache.write(cacheKey, answer);
+      } catch {
+        // The answer is still served from memory this session.
+      }
+    }
     return { status: 'done', text: answer };
   } catch (error) {
     return {

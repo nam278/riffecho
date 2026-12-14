@@ -6,7 +6,8 @@
  * owned like AI translation and the AI gloss. It reuses the panel
  * transport (`requestSentenceExplanation`) for the one-shot payload
  * discipline: shared prompt + exactly the selected sentence, 15s
- * cutoff, nothing persisted. The key never leaves the background.
+ * cutoff, answers reused from the bounded AI answer cache. The key
+ * never leaves the background.
  */
 
 import { requestSentenceExplanation } from '@/features/lookup/sentence-explain';

@@ -11,6 +11,7 @@
  */
 import type { AiMessage } from './ai/types';
 import { MAX_LOOKUP_LENGTH } from './lookup';
+import type { RiffStorage } from './storage';
 
 /** Shared selection cap (the lookup selection limit). */
 export const SENTENCE_SELECTION_MAX_CHARS = MAX_LOOKUP_LENGTH;
@@ -28,12 +29,12 @@ export const SENTENCE_NOT_EXPLAINABLE_COPY =
   'Đoạn này chưa đủ dài để giải thích. Chọn ít nhất hai từ rồi thử lại.';
 
 /**
- * In-memory explanation cache (owner ask 2026-12-14): the same
- * sentence/paragraph explained twice in one session should not call
- * the provider again. Keyed by the resolved model identity + the
- * exact normalized text; never written to storage, so the privacy
- * promise stays "not persisted". Each JS context (panel,
- * background, mobile) owns its own instance.
+ * In-memory explanation cache: the same sentence/paragraph explained
+ * twice in one session should not call the provider again. Keyed by
+ * the resolved model identity + the exact normalized text. Each JS
+ * context (panel, background, mobile) owns its own instance; a
+ * transport can also persist answers through `getAiAnswer`/
+ * `putAiAnswer` (see `createSentenceExplanationCacheStore` below).
  */
 const EXPLANATION_CACHE_MAX = 50;
 const explanationCache = new Map<string, string>();
@@ -76,9 +77,29 @@ export function writeCachedSentenceExplanation(
   }
 }
 
-/** Test/clear hook; no product surface calls this yet. */
+/** Test/clear hook; the AI cache clear action also calls this. */
 export function clearSentenceExplanationCache(): void {
   explanationCache.clear();
+}
+
+/**
+ * Persistent seam for explanation answers (owner ask 2026-12-14:
+ * keep them like subtitle translations). Callers pass a storage
+ * handle; this module stays pure. Reads/writes are best-effort at the
+ * transport: a storage failure never blocks or fails an explanation.
+ */
+export type SentenceExplanationCacheStore = {
+  read(cacheKey: string): Promise<string | null>;
+  write(cacheKey: string, answer: string): Promise<void>;
+};
+
+export function createSentenceExplanationCacheStore(
+  storage: Pick<RiffStorage, 'getAiAnswer' | 'putAiAnswer'>,
+): SentenceExplanationCacheStore {
+  return {
+    read: (cacheKey) => storage.getAiAnswer(cacheKey),
+    write: (cacheKey, answer) => storage.putAiAnswer(cacheKey, answer),
+  };
 }
 
 /**
