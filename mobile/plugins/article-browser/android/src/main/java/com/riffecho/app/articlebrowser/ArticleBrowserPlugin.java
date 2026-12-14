@@ -45,6 +45,7 @@ import java.io.ByteArrayOutputStream;
 public class ArticleBrowserPlugin extends Plugin {
 
     private WebView webView;
+    private FrameLayout container;
     private String lastOpenedUrl = "";
 
     // MARK: - Frame helpers
@@ -54,16 +55,28 @@ public class ArticleBrowserPlugin extends Plugin {
     }
 
     private void applyFrame(JSObject frame) {
-        if (webView == null || frame == null) {
+        View target = container != null ? container : webView;
+        if (target == null || frame == null) {
             return;
         }
         float scale = density();
         int width = Math.round((float) frame.optDouble("width", 0) * scale);
         int height = Math.round((float) frame.optDouble("height", 0) * scale);
-        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(width, height);
-        webView.setLayoutParams(params);
-        webView.setX((float) frame.optDouble("x", 0) * scale);
-        webView.setY((float) frame.optDouble("y", 0) * scale);
+        // Mutate the params the PARENT generated for the container
+        // instead of replacing them: the bridge parent is a
+        // CoordinatorLayout, which casts child params to its own
+        // LayoutParams type on measure — handing it
+        // FrameLayout.LayoutParams crashes the app
+        // (ClassCastException in shouldDodge). The WebView lives in
+        // a wrapper FrameLayout so its own params stay FrameLayout's.
+        ViewGroup.LayoutParams params = target.getLayoutParams();
+        if (params != null) {
+            params.width = width;
+            params.height = height;
+            target.setLayoutParams(params);
+        }
+        target.setX((float) frame.optDouble("x", 0) * scale);
+        target.setY((float) frame.optDouble("y", 0) * scale);
     }
 
     private void notifyCanGoBack(WebView view) {
@@ -133,8 +146,19 @@ public class ArticleBrowserPlugin extends Plugin {
                     return true;
                 }
             });
+        // Wrap the WebView in a FrameLayout: the bridge parent is a
+        // CoordinatorLayout, and addView without params lets it
+        // generate its OWN LayoutParams type for the container —
+        // the WebView itself only ever sees FrameLayout params.
+        FrameLayout wrapper = new FrameLayout(getContext());
+        wrapper.addView(
+            created,
+            new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT));
         ViewGroup parent = (ViewGroup) getBridge().getWebView().getParent();
-        parent.addView(created);
+        parent.addView(wrapper);
+        container = wrapper;
         webView = created;
         return created;
     }
@@ -209,12 +233,17 @@ public class ArticleBrowserPlugin extends Plugin {
                     webView.stopLoading();
                     webView.loadUrl("about:blank");
                     webView.removeJavascriptInterface("riffechoArticle");
-                    ViewGroup parent = (ViewGroup) webView.getParent();
+                    View host = container != null ? container : webView;
+                    ViewGroup parent = (ViewGroup) host.getParent();
                     if (parent != null) {
-                        parent.removeView(webView);
+                        parent.removeView(host);
+                    }
+                    if (container != null) {
+                        container.removeView(webView);
                     }
                     webView.destroy();
                     webView = null;
+                    container = null;
                     lastOpenedUrl = "";
                 }
                 call.resolve();

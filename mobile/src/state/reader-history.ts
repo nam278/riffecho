@@ -69,13 +69,20 @@ function homepageKey(parsed: URL): string {
 }
 
 /**
- * Redirect-final preset homepages: the Tuổi Trẻ News preset URL
- * (https://tuoitrenews.vn/) 302-redirects to https://news.tuoitre.vn/,
- * and the WebView reports that FINAL URL on `pageLoaded` — so the
- * canonical target is excluded alongside the literal preset URL.
+ * Redirect-final preset homepages: presets whose root URL
+ * redirects before the WebView reports `pageLoaded` — Tuổi Trẻ News
+ * (tuoitrenews.vn/ → news.tuoitre.vn/) and the Guardian, whose root
+ * 302s to the reader's geo-edition front page (/international from
+ * VN IPs; /uk, /us, /au elsewhere; verified on-device 2026-12-14).
+ * The FINAL URLs are excluded alongside the literal preset URLs;
+ * deeper article paths on those hosts still record.
  */
 const REDIRECT_FINAL_PRESET_HOMEPAGES: readonly string[] = [
   'https://news.tuoitre.vn/',
+  'https://www.theguardian.com/international',
+  'https://www.theguardian.com/uk',
+  'https://www.theguardian.com/us',
+  'https://www.theguardian.com/au',
 ];
 
 const PRESET_HOMEPAGE_KEYS: ReadonlySet<string> = new Set(

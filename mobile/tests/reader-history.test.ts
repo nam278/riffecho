@@ -151,6 +151,42 @@ describe('buildReadingHistoryEntry (#224)', () => {
     }
   });
 
+  it('never records the Guardian geo-edition front pages (redirect-final)', () => {
+    // https://www.theguardian.com/ 302s to the reader's edition front
+    // page (/international from VN IPs; /uk, /us, /au elsewhere), so
+    // the WebView reports that FINAL URL on a preset tap; those front
+    // pages must be excluded too, while deeper articles still record.
+    // (Found on Android emulator QA 2026-12-14: the /international
+    // front page had entered history as an "article".)
+    for (const url of [
+      'https://www.theguardian.com/international',
+      'https://www.theguardian.com/uk',
+      'https://www.theguardian.com/us',
+      'https://www.theguardian.com/au',
+      'https://www.theguardian.com/international?utm_source=preset',
+      'https://www.theguardian.com/uk/',
+    ]) {
+      expect(isPresetHomepageUrl(url), url).toBe(true);
+      expect(
+        buildReadingHistoryEntry({ url, title: 'Latest news, sport and opinion', now: T0 }),
+        url,
+      ).toBeNull();
+    }
+    expect(
+      buildReadingHistoryEntry({
+        url: 'https://www.theguardian.com/international/world/2026/story',
+        title: 'A story',
+        now: T0,
+      }),
+    ).toEqual({
+      title: 'A story',
+      url: 'https://www.theguardian.com/international/world/2026/story',
+      source: 'www.theguardian.com',
+      openedAt: T0,
+    });
+    expect(isPresetHomepageUrl('https://www.theguardian.com/uk/news/2026/story')).toBe(false);
+  });
+
   it('excludes preset homepages by origin+pathname across slash/query/fragment variants', () => {
     for (const url of [
       'https://www.theguardian.com',
