@@ -387,6 +387,7 @@ export function LookupSheet({
     >
       <button
         aria-hidden="true"
+        data-lookup-backdrop=""
         className={`absolute inset-0 bg-foreground/40 ${
           closing ? 'lookup-backdrop-out' : 'lookup-backdrop-in'
         }`}
@@ -407,6 +408,7 @@ export function LookupSheet({
         />
         <button
           aria-label="Đóng"
+          data-lookup-close=""
           className="absolute top-2 right-2 grid min-h-11 min-w-11 place-items-center rounded-md"
           onClick={requestClose}
           ref={closeRef}

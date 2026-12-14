@@ -79,6 +79,7 @@ import {
 } from '@/state/drill-check';
 import { dictationGameHudView } from '@/state/game-hud-view';
 import { appendSegmentAttempt } from '@/state/progress-attempts';
+import { armSheetScrimClickSwallow } from '@/state/tap-click-swallow';
 import {
   CANCEL_SETTLE_MS,
   isCancelledTap,
@@ -425,6 +426,11 @@ export function PlayerScreen({
     let gesture: TapGesture | null = null;
     let downCancelled = false;
     let cancelTimer: number | null = null;
+    // Swallows the compatibility click trailing this tap when it
+    // would land on the just-opened sheet's scrim (see
+    // tap-click-swallow): without it the sheet flashes open and
+    // immediately closes itself on a race with React's mount.
+    let disarmTrailingClick: (() => void) | null = null;
     const clearCancelTimer = (): void => {
       if (cancelTimer === null) return;
       window.clearTimeout(cancelTimer);
@@ -563,6 +569,8 @@ export function PlayerScreen({
       if (pauseOnLookup) pauseVideoForLookup();
       lastSelectionRef.current = word;
       setLookupInitialText(word);
+      disarmTrailingClick?.();
+      disarmTrailingClick = armSheetScrimClickSwallow();
       setLookupOpen(true);
     };
     const onPointerUp = (event: PointerEvent) => {
@@ -625,6 +633,8 @@ export function PlayerScreen({
     document.addEventListener('pointerup', onPointerUp);
     return () => {
       clearCancelTimer();
+      disarmTrailingClick?.();
+      disarmTrailingClick = null;
       document.removeEventListener('pointerdown', onPointerDown);
       document.removeEventListener('pointermove', onPointerMove);
       document.removeEventListener('pointercancel', onCancel);
