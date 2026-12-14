@@ -1,10 +1,11 @@
 /**
  * Persistent AI translation cache seam for mobile (#182): the shared
- * `lib/storage` layer owns validation, the 30-day TTL and LRU caps;
- * this module merges a video's document into the app-session cache
- * (`ai-translation.ts`) and writes new entries back. Loads happen once
- * per video per cache generation; a clear (Settings → AI) resets both
- * layers so stale session entries cannot resurrect cleared rows.
+ * `lib/storage` layer owns validation and the TTL/LRU caps (90 days on
+ * mobile via `RiffStorageOptions.limits`); this module merges a
+ * video's document into the app-session cache (`ai-translation.ts`)
+ * and writes new entries back. Loads happen once per video per cache
+ * generation; a clear (Settings → AI) resets both layers so stale
+ * session entries cannot resurrect cleared rows.
  */
 import type { RiffStorage } from '@riff/lib/storage';
 

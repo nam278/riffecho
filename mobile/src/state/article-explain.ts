@@ -184,8 +184,9 @@ export async function explainArticleSentence(input: {
   }
 
   // Persistent reuse (owner ask 2026-12-14): answers live in the same
-  // bounded 30-day AI answer cache as the extension, keyed by the same
-  // model identity. Best-effort — a storage failure still calls AI.
+  // bounded AI answer cache as the extension, keyed by the same model
+  // identity — 90 days on mobile (30-day extension default).
+  // Best-effort — a storage failure still calls AI.
   const persistentCache = persistentCacheFor(input.storage);
   if (persistentCache !== null) {
     try {

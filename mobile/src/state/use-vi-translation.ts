@@ -4,7 +4,8 @@
  * then loads rows from exactly one engine —
  *   youtube: whole VI track (native VI → `tlang=vi`), cached 7 days;
  *   ai:      active sentence + up to 3 upcoming, per-sentence AI with
- *            the 30-day persistent cache (explicit AI never falls back);
+ *            the 90-day persistent cache on mobile (explicit AI never
+ *            falls back);
  *   auto-ai: native VI track → AI window → `tlang=vi`, with the AI
  *            failure disclosed in the fallback hint.
  *
