@@ -5,7 +5,9 @@ import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.net.Uri;
+import android.os.SystemClock;
 import android.util.Base64;
+import android.util.Log;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.JavascriptInterface;
@@ -298,11 +300,16 @@ public class ArticleBrowserPlugin extends Plugin {
      * while it is still shown so the React host can paint it behind
      * a sheet after {@code setVisible(false)} hides the native view
      * (the native view sits above the React DOM, so a sheet cannot
-     * overlay it directly). Best-effort by contract: resolves
-     * {@code {dataUrl: ""}} on any failure (no view, zero size,
-     * draw/encode failure) and never rejects — the host falls back
-     * to its plain container. Only the article WebView is drawn;
-     * the bridge WebView is never touched.
+     * overlay it directly). The capture temporarily switches the
+     * view to a SOFTWARE layer and waits for the next compositor
+     * frame ({@code postVisualStateCallback}) before drawing: on
+     * real devices the hardware-accelerated WebView draws blank
+     * into a software Bitmap (the emulator's software GL hides
+     * this). Best-effort by contract: resolves {@code {dataUrl: ""}}
+     * on any failure (no view, zero size, draw/encode failure) and
+     * never rejects — the host falls back to its plain container.
+     * Only the article WebView is drawn; the bridge WebView is
+     * never touched.
      */
     @PluginMethod
     public void captureSnapshot(PluginCall call) {
@@ -317,36 +324,70 @@ public class ArticleBrowserPlugin extends Plugin {
         }
         activity.runOnUiThread(
             () -> {
-                String dataUrl = "";
-                Bitmap bitmap = null;
-                try {
-                    if (webView != null
-                        && webView.getWidth() > 0
-                        && webView.getHeight() > 0) {
-                        bitmap = Bitmap.createBitmap(
-                            webView.getWidth(),
-                            webView.getHeight(),
-                            Bitmap.Config.ARGB_8888);
-                        webView.draw(new Canvas(bitmap));
-                        ByteArrayOutputStream stream = new ByteArrayOutputStream();
-                        if (bitmap.compress(Bitmap.CompressFormat.JPEG, 70, stream)) {
-                            dataUrl = "data:image/jpeg;base64,"
-                                + Base64.encodeToString(stream.toByteArray(), Base64.NO_WRAP);
-                        }
-                    }
-                } catch (Throwable ignored) {
-                    // Best-effort snapshot: any draw/encode failure
-                    // resolves empty, never throws into JS.
-                    dataUrl = "";
-                } finally {
-                    if (bitmap != null && !bitmap.isRecycled()) {
-                        bitmap.recycle();
-                    }
+                WebView target = webView;
+                if (target == null || target.getWidth() <= 0 || target.getHeight() <= 0) {
+                    JSObject empty = new JSObject();
+                    empty.put("dataUrl", "");
+                    call.resolve(empty);
+                    return;
                 }
-                JSObject result = new JSObject();
-                result.put("dataUrl", dataUrl);
-                call.resolve(result);
+                int previousLayerType = target.getLayerType();
+                target.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
+                target.postVisualStateCallback(
+                    SystemClock.uptimeMillis(),
+                    new WebView.VisualStateCallback() {
+                        @Override
+                        public void onComplete(long requestId) {
+                            String dataUrl = "";
+                            try {
+                                dataUrl = drawSnapshotJpeg(target);
+                            } catch (Throwable failure) {
+                                // Best-effort snapshot: any draw/encode
+                                // failure resolves empty, never throws
+                                // into JS. Logged (was silently swallowed,
+                                // which hid the gray-backdrop failure).
+                                Log.w("ArticleBrowser", "snapshot capture failed", failure);
+                                dataUrl = "";
+                            } finally {
+                                target.setLayerType(previousLayerType, null);
+                            }
+                            JSObject result = new JSObject();
+                            result.put("dataUrl", dataUrl);
+                            call.resolve(result);
+                        }
+                    });
             });
+    }
+
+    /**
+     * Draws the target WebView into a JPEG data URL at backdrop
+     * size: the host blurs the snapshot behind a sheet, so widths
+     * above 1080px are scaled down (huge real-device surfaces
+     * otherwise balloon memory and the base64 payload).
+     */
+    private String drawSnapshotJpeg(WebView target) {
+        int sourceWidth = target.getWidth();
+        int sourceHeight = target.getHeight();
+        float scale = Math.min(1f, 1080f / sourceWidth);
+        int targetWidth = Math.max(1, Math.round(sourceWidth * scale));
+        int targetHeight = Math.max(1, Math.round(sourceHeight * scale));
+        Bitmap bitmap = Bitmap.createBitmap(
+            targetWidth, targetHeight, Bitmap.Config.ARGB_8888);
+        try {
+            Canvas canvas = new Canvas(bitmap);
+            if (scale != 1f) {
+                canvas.scale(scale, scale);
+            }
+            target.draw(canvas);
+            ByteArrayOutputStream stream = new ByteArrayOutputStream();
+            if (bitmap.compress(Bitmap.CompressFormat.JPEG, 70, stream)) {
+                return "data:image/jpeg;base64,"
+                    + Base64.encodeToString(stream.toByteArray(), Base64.NO_WRAP);
+            }
+            return "";
+        } finally {
+            bitmap.recycle();
+        }
     }
 
     @PluginMethod
