@@ -170,6 +170,7 @@ export function PageLookupOverlay({
     ignoreSelector,
     lookup: lookupText,
     onSelection: routeSelection,
+    explainOpen: sentenceExplain !== null,
   });
 
   // #210 pause/resume for the subtitle strip: pause when a card enters

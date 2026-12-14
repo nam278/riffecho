@@ -3,9 +3,10 @@
  * Selection-hook wiring for the sentence explanation offer (#236
  * review C1): the hook must hand the router the raw selection text.
  * `normalizeLookupText` strips sentence-final punctuation (needed for
- * dictionary queries), and the shared detector requires it — routing
- * after normalization made every sentence selection fall back to a
- * lookup card.
+ * dictionary queries), and the offer shows the selection verbatim —
+ * routing after normalization hid that text. The detector itself no
+ * longer requires punctuation (owner request 2026-12-14); it only
+ * needs 2+ words.
  */
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -25,12 +26,14 @@ const lookup = vi.fn(async () => ({}) as LookupResult);
 
 function Probe({
   onSelection,
+  explainOpen = false,
 }: {
   onSelection: (
     text: string,
     anchor: { left: number; top: number; right: number; bottom: number },
     parentCardId: string | null,
   ) => Promise<'explain' | 'lookup' | 'drop'>;
+  explainOpen?: boolean;
 }) {
   latest = useTextLookup({
     enabled: true,
@@ -41,6 +44,7 @@ function Probe({
     scope: 'panel',
     lookup,
     onSelection,
+    explainOpen,
   });
   return null;
 }
@@ -51,13 +55,14 @@ function renderProbe(
     anchor: { left: number; top: number; right: number; bottom: number },
     parentCardId: string | null,
   ) => Promise<'explain' | 'lookup' | 'drop'>,
+  explainOpen = false,
 ): void {
   const container = document.createElement('div');
   document.body.appendChild(container);
   const root = createRoot(container);
   roots.push(root);
   act(() => {
-    root.render(createElement(Probe, { onSelection }));
+    root.render(createElement(Probe, { onSelection, explainOpen }));
   });
 }
 
@@ -199,5 +204,84 @@ describe('useTextLookup root-selection routing', () => {
       'card-1',
     );
     expect(lookup).not.toHaveBeenCalled();
+  });
+
+  it('keeps the parent lookup card open when the nested offer is tapped', async () => {
+    const onSelection = vi.fn(async () => 'lookup' as const);
+    renderProbe(onSelection);
+    const transcript = selectTranscript();
+    await fireSentenceSelection(transcript);
+
+    const parent = latest?.cards[0];
+    expect(parent).toBeDefined();
+
+    const explainCard = document.createElement('div');
+    explainCard.setAttribute('data-sentence-explain', '');
+    const secondary = document.createElement('button');
+    secondary.textContent = 'Tra từ cụm này';
+    secondary.addEventListener('click', () => {
+      latest?.submitChild(parent?.id ?? '', 'renewable and geopolitical', {
+        left: 10,
+        top: 10,
+        right: 40,
+        bottom: 20,
+      });
+    });
+    explainCard.appendChild(secondary);
+    document.body.appendChild(explainCard);
+
+    await act(async () => {
+      secondary.dispatchEvent(
+        new PointerEvent('pointerdown', {
+          bubbles: true,
+          clientX: 10,
+          clientY: 10,
+        }),
+      );
+      secondary.dispatchEvent(
+        new MouseEvent('click', { bubbles: true, button: 0 }),
+      );
+      await Promise.resolve();
+    });
+
+    expect(latest?.cards).toHaveLength(2);
+    expect(latest?.cards[0]?.id).toBe(parent?.id);
+    expect(latest?.cards[1]?.parentId).toBe(parent?.id);
+  });
+
+  it('does not pop the parent lookup card on Escape while the offer is open', async () => {
+    const onSelection = vi.fn(async () => 'lookup' as const);
+    renderProbe(onSelection, true);
+    const transcript = selectTranscript();
+    await fireSentenceSelection(transcript);
+    expect(latest?.cards).toHaveLength(1);
+
+    await act(async () => {
+      document.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+      );
+    });
+
+    expect(latest?.cards).toHaveLength(1);
+  });
+
+  it('does not close the parent lookup card when the offer answer scrolls', async () => {
+    const onSelection = vi.fn(async () => 'lookup' as const);
+    renderProbe(onSelection);
+    const transcript = selectTranscript();
+    await fireSentenceSelection(transcript);
+    expect(latest?.cards).toHaveLength(1);
+
+    const explainCard = document.createElement('div');
+    explainCard.setAttribute('data-sentence-explain', '');
+    const answer = document.createElement('div');
+    explainCard.appendChild(answer);
+    document.body.appendChild(explainCard);
+
+    await act(async () => {
+      answer.dispatchEvent(new Event('scroll'));
+    });
+
+    expect(latest?.cards).toHaveLength(1);
   });
 });

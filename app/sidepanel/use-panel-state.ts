@@ -333,6 +333,7 @@ export function usePanelState() {
     videoId: view.videoId,
     lookup: lookupText,
     onSelection: routeSelection,
+    explainOpen: sentenceExplain !== null,
   });
   // #210: with "Dừng video khi tra từ" on, a lookup card that actually
   // opens (loading — preview chips do not count) pauses the video via

@@ -66,6 +66,12 @@ type UseTextLookupOptions = {
     anchor: LookupAnchor,
     parentCardId: string | null,
   ) => Promise<'explain' | 'lookup' | 'drop'>;
+  /**
+   * An explanation offer is open above the lookup stack (#236). Its
+   * own Escape handler closes the offer; the lookup stack must not
+   * pop the parent card in the same keystroke.
+   */
+  explainOpen?: boolean;
 };
 
 const TRIGGER_SCOPE = '[data-lookup-scope]';
@@ -140,6 +146,16 @@ function cardIdFor(element: Element | null): string | null {
   return card instanceof Element ? card.getAttribute('data-lookup-card-id') : null;
 }
 
+/** Gestures inside the explanation offer are its chrome, not lookup. */
+function insideExplainCard(event: Event): boolean {
+  return event
+    .composedPath()
+    .some(
+      (node) =>
+        node instanceof Element && node.closest(EXPLAIN_CARD) !== null,
+    );
+}
+
 export function useTextLookup({
   enabled,
   selection: selectionTrigger,
@@ -152,6 +168,7 @@ export function useTextLookup({
   ignoreSelector,
   lookup,
   onSelection,
+  explainOpen = false,
 }: UseTextLookupOptions): {
   cards: LookupCard[];
   activeCard: LookupCard | null;
@@ -331,6 +348,11 @@ export function useTextLookup({
       if (cardId !== null) {
         return;
       }
+      if (insideExplainCard(event)) {
+        // The offer sits above the lookup stack; tapping its buttons
+        // must not tear down the parent card it was opened from.
+        return;
+      }
       // Bump the stack too, so an in-flight lookup cannot reopen a card.
       closeAll();
     };
@@ -352,15 +374,7 @@ export function useTextLookup({
         // must not open a duplicate card for the same gesture.
         return;
       }
-      if (
-        event
-          .composedPath()
-          .some(
-            (node) =>
-              node instanceof Element &&
-              node.closest(EXPLAIN_CARD) !== null,
-          )
-      ) {
+      if (insideExplainCard(event)) {
         // Gestures inside the explanation card are card chrome, not a
         // new root selection (page-wide scope has no text gate).
         return;
@@ -538,13 +552,17 @@ export function useTextLookup({
     };
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
+      if (event.key === 'Escape' && !explainOpen) {
         back();
       }
     };
 
     const handleScroll = (event: Event) => {
       if (cardIdForEvent(event) !== null) {
+        return;
+      }
+      if (insideExplainCard(event)) {
+        // Scrolling a long answer must not close the parent lookup card.
         return;
       }
       closeAll();
@@ -566,6 +584,7 @@ export function useTextLookup({
     closeAll,
     doubleClickTrigger,
     enabled,
+    explainOpen,
     ignoreSelector,
     scope,
     selectionTrigger,
