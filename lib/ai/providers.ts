@@ -226,6 +226,24 @@ export function manualAiRequestConfig(
 }
 
 /**
+ * Key-presence configuration rule shared by the panel probe
+ * (`useAiConfig`) and the background content-script probe (#236): a
+ * manual provider is configured when its Base URL + Model ID resolve,
+ * otherwise the preset must not require a key or a non-empty key must
+ * exist. Reads no storage and fetches nothing.
+ */
+export function isAiProviderConfigured(
+  provider: AiProvider,
+  modelId: string,
+  apiKey: string | null,
+): boolean {
+  if (provider.id === MANUAL_AI_PROVIDER.id) {
+    return manualAiRequestConfig(provider, modelId, apiKey) !== null;
+  }
+  return !provider.requiresKey || (apiKey ?? '').trim().length > 0;
+}
+
+/**
  * Resolve the stored model id against the provider catalog, keeping a manual
  * model usable when the catalog is unavailable.
  *

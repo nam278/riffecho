@@ -71,7 +71,8 @@ import {
 import {
   isSentenceExplainRequest,
   type SentenceExplainResponse,
-} from '../lib/sentence-explain';import { invalidateAiTranslationCacheMemory } from '../features/translation/ai-translation-cache';
+} from '../lib/sentence-explain';
+import { invalidateAiTranslationCacheMemory } from '../features/translation/ai-translation-cache';
 import {
   lookupGlossWithAi,
   translatePageSubtitleBatchWithAi,

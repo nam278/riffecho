@@ -27,6 +27,13 @@ export const SENTENCE_EXPLAIN_TIMEOUT_MS = 15_000;
 export const SENTENCE_NOT_EXPLAINABLE_COPY =
   'Câu này chưa đủ dài để giải thích. Chọn cả câu (ít nhất bốn từ, kết thúc bằng dấu câu) rồi thử lại.';
 
+/**
+ * Fallback when the request never produced a provider outcome at all
+ * (a page runtime message that never reached the background, or a
+ * malformed answer). Provider failures keep their own mapped copy.
+ */
+export const SENTENCE_EXPLAIN_FAILED_COPY = 'Không gọi được AI. Thử lại.';
+
 export const SENTENCE_EXPLANATION_SYSTEM_PROMPT = [
   'Bạn là trợ lý học tiếng Anh trong RiffEcho.',
   'Giải thích đúng một câu tiếng Anh người học gửi, bằng tiếng Việt, ngắn gọn.',

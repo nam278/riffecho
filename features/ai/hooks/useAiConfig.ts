@@ -14,6 +14,7 @@ import {
   createAiSessionId,
   DEFAULT_AI_PROVIDER,
   listModels,
+  isAiProviderConfigured,
   MANUAL_AI_PROVIDER,
   manualAiRequestConfig,
   resolveAiEffort,
@@ -210,13 +211,11 @@ export function useAiConfig({ enabled }: { enabled: boolean }): AiConfig {
       const index = await storage.getIndex();
       const provider = resolveAiProvider(index.settings);
       const apiKey = await storage.getAiKey(provider.id);
-      if (provider.id === MANUAL_AI_PROVIDER.id) {
-        return (
-          manualAiRequestConfig(provider, index.settings.aiModel, apiKey) !==
-          null
-        );
-      }
-      return !provider.requiresKey || (apiKey ?? '').trim().length > 0;
+      return isAiProviderConfigured(
+        provider,
+        index.settings.aiModel,
+        apiKey,
+      );
     } catch {
       return false;
     }

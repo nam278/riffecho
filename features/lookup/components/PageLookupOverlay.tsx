@@ -117,6 +117,7 @@ export function PageLookupOverlay({
   }, []);
 
   const resolved: ResolvedTheme = resolveTheme(settings.theme, prefersDark);
+  const pageLookupEnabled = enabled ?? isPageLookupEnabled(settings);
 
   const lookupText = useCallback(
     (text: string) => lookupForPage(text, settings),
@@ -132,8 +133,7 @@ export function PageLookupOverlay({
     sentence: string;
     anchor: LookupAnchor;
   } | null>(null);
-  const routeRootSelection = useCallback(
-    async (
+  const routeRootSelection = useCallback(    async (
       text: string,
       anchor: LookupAnchor,
     ): Promise<'explain' | 'lookup'> => {
@@ -155,7 +155,7 @@ export function PageLookupOverlay({
   );
 
   const lookup = useTextLookup({
-    enabled: enabled ?? isPageLookupEnabled(settings),
+    enabled: pageLookupEnabled,
     selection: settings.lookupSelection,
     doubleClick: settings.lookupDoubleClick,
     autoOpen: settings.lookupAutoOpen,
@@ -263,11 +263,13 @@ export function PageLookupOverlay({
     return () => window.removeEventListener('scroll', onScroll, true);
   }, [sentenceExplain]);
 
-  // A key/provider change or lookup disable that removes AI config
-  // closes an open offer instead of leaving a dead card on the page.
+  // A key/provider change, lookup disabled or AI config removed closes
+  // an open offer instead of leaving a dead card on the page.
   useEffect(() => {
-    if (!settings.aiConfigured) setSentenceExplain(null);
-  }, [settings.aiConfigured]);
+    if (!settings.aiConfigured || !pageLookupEnabled) {
+      setSentenceExplain(null);
+    }
+  }, [pageLookupEnabled, settings.aiConfigured]);
 
   const { closeAll } = lookup;
   useEffect(() => {

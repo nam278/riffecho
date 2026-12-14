@@ -52,8 +52,10 @@ type UseTextLookupOptions = {
   lookup: (text: string) => Promise<LookupResult>;
   /**
    * Panel-only root-selection routing (#236): consulted for root
-   * selections before a lookup card opens. `'explain'` = the owner
-   * took over (sentence explanation offer); `'lookup'` = proceed to
+   * selections before a lookup card opens. It receives the raw
+   * selected text (sentence-final punctuation intact) because the
+   * sentence detector needs it. `'explain'` = the owner took over
+   * (sentence explanation offer); `'lookup'` = proceed to
    * submitRoot as before; `'drop'` = the world moved during the
    * owner's async probe, open nothing. Absent = every root
    * selection looks up (page paths unchanged).
@@ -382,7 +384,8 @@ export function useTextLookup({
       if (selection === null || selection.isCollapsed) {
         return;
       }
-      const text = normalizeLookupText(selection.toString());
+      const rawText = selection.toString();
+      const text = normalizeLookupText(rawText);
       if (!text) {
         return;
       }
@@ -487,7 +490,9 @@ export function useTextLookup({
           void (async () => {
             let decision: 'explain' | 'lookup' | 'drop' = 'lookup';
             try {
-              decision = await routeRootSelection(text, anchor);
+              // Raw selection text: the sentence detector needs the
+              // final punctuation that `normalizeLookupText` strips.
+              decision = await routeRootSelection(rawText, anchor);
             } catch {
               decision = 'lookup';
             }

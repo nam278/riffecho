@@ -430,7 +430,8 @@ export function PlayerScreen({
       window.clearTimeout(timer);
       timer = window.setTimeout(() => {
         const selection = window.getSelection();
-        const text = normalizeLookupText(selection?.toString() ?? '');
+        const rawText = selection?.toString() ?? '';
+        const text = normalizeLookupText(rawText);
         if (text.length === 0) {
           lastSelectionRef.current = '';
           return;
@@ -442,7 +443,9 @@ export function PlayerScreen({
         if (anchorEl.closest('input, textarea')) return;
         if (text === lastSelectionRef.current) return;
         lastSelectionRef.current = text;
-        if (!isSentenceLikeSelection(text)) {
+        // The detector needs the sentence-final punctuation that
+        // `normalizeLookupText` strips for dictionary lookup.
+        if (!isSentenceLikeSelection(rawText)) {
           if (pauseVideoOnLookup) pauseVideoForLookup();
           setLookupInitialText(text);
           setLookupOpen(true);
@@ -470,9 +473,10 @@ export function PlayerScreen({
           );
           if (current !== text) return;
           if (
-            resolveSelectionRoute({ text, aiConfigured }) === 'explain'
+            resolveSelectionRoute({ text: rawText, aiConfigured }) ===
+            'explain'
           ) {
-            openExplainForSentence(text, null);
+            openExplainForSentence(rawText, null);
           } else {
             if (pauseVideoOnLookup) pauseVideoForLookup();
             setLookupInitialText(text);

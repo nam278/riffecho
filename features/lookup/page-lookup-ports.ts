@@ -27,6 +27,7 @@ import {
 import type { PageLookupSettings } from '@/lib/lookup-settings';
 import {
   isSentenceExplainResponse,
+  SENTENCE_EXPLAIN_FAILED_COPY,
   type SentenceExplainRequest,
 } from '@/lib/sentence-explain';
 
@@ -119,10 +120,10 @@ export async function explainForPage(
   try {
     response = await chrome.runtime.sendMessage(request);
   } catch {
-    return { status: 'failed', reason: 'Không gọi được AI. Thử lại.' };
+    return { status: 'failed', reason: SENTENCE_EXPLAIN_FAILED_COPY };
   }
   if (!isSentenceExplainResponse(response)) {
-    return { status: 'failed', reason: 'Không gọi được AI. Thử lại.' };
+    return { status: 'failed', reason: SENTENCE_EXPLAIN_FAILED_COPY };
   }
   return response.ok
     ? { status: 'done', text: response.text }

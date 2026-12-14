@@ -15,6 +15,7 @@ import { AI_REQUEST_TIMEOUT_MS } from '@/features/ai/constants';
 import {
   createAiSessionId,
   listModels,
+  isAiProviderConfigured,
   MANUAL_AI_PROVIDER,
   manualAiRequestConfig,
   resolveAiEffort,
@@ -71,12 +72,7 @@ export async function probeBackgroundAiConfigured(): Promise<boolean> {
     const index = await storage.getIndex();
     const provider = resolveAiProvider(index.settings);
     const apiKey = await storage.getAiKey(provider.id);
-    if (provider.id === MANUAL_AI_PROVIDER.id) {
-      return (
-        manualAiRequestConfig(provider, index.settings.aiModel, apiKey) !== null
-      );
-    }
-    return !provider.requiresKey || (apiKey ?? '').trim().length > 0;
+    return isAiProviderConfigured(provider, index.settings.aiModel, apiKey);
   } catch {
     return false;
   }

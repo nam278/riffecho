@@ -19,6 +19,7 @@ import { Card } from '@/components/ui/card';
 import type { LookupAnchor } from '@/lib/lookup';
 
 import type { SentenceExplanationOutcome } from '../sentence-explain';
+import { SENTENCE_EXPLAIN_FAILED_COPY } from '@/lib/sentence-explain';
 import { positionFor } from './LookupCard';
 
 type SentenceExplainCardProps = {
@@ -94,7 +95,7 @@ export function SentenceExplainCard({
         outcome = await onExplain(controller.signal);
       } catch {
         if (generation !== generationRef.current) return;
-        setState({ status: 'error', reason: 'Không gọi được AI. Thử lại.' });
+        setState({ status: 'error', reason: SENTENCE_EXPLAIN_FAILED_COPY });
         return;
       }
       if (generation !== generationRef.current) return;
