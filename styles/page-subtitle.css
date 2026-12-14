@@ -167,16 +167,17 @@
 }
 
 /*
- * v1.16 in-player overlay. The host sits at YouTube's caption height, on top
- * of the video but below the player's settings menu. Only the EN line takes
- * pointer events so the empty strip and the VI line click through to
- * play/pause; lookup cards re-enable pointer events for themselves.
+ * v1.16 in-player overlay. The host is anchored to the player bottom (owner
+ * request 2026-12-15, matching mobile), on top of the video but below the
+ * player's settings menu. Only the EN line takes pointer events so the empty
+ * strip and the VI line click through to play/pause; lookup cards re-enable
+ * pointer events for themselves.
  */
 :host([data-riff-page-subtitle-placement="in-video"]) {
   position: absolute !important;
   top: auto !important;
   right: 0 !important;
-  bottom: 64px !important;
+  bottom: 0 !important;
   left: 0 !important;
   width: 100% !important;
   margin: 0 !important;
@@ -203,7 +204,7 @@
   position: relative;
   z-index: 60;
   width: 100%;
-  padding: 0 7%;
+  padding: 0 7% 4px;
   border-bottom: 0;
   background: var(--riff-ps-bg);
   color: var(--riff-ps-en-color);
