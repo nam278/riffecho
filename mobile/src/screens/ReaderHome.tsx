@@ -195,7 +195,7 @@ export function ReaderHomeScreen({
             <div className="grid gap-2">
               {history.map((item) => (
                 <div
-                  className="flex items-center gap-1 rounded-xl border-2 border-foreground bg-card py-1 pr-1 pl-3 text-card-foreground"
+                  className="flex min-w-0 items-center gap-1 rounded-xl border-2 border-foreground bg-card py-1 pr-1 pl-3 text-card-foreground"
                   key={item.url}
                 >
                   <button
@@ -207,7 +207,7 @@ export function ReaderHomeScreen({
                     <span className="block w-full truncate text-base font-bold">
                       {item.title}
                     </span>
-                    <span className="block text-xs text-muted-foreground">
+                    <span className="block truncate text-xs text-muted-foreground">
                       {item.source} ·{' '}
                       {formatReadingHistoryOpenedAt(item.openedAt, Date.now())}
                     </span>

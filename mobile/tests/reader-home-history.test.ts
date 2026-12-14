@@ -140,6 +140,29 @@ describe('ReaderHome reading history (#224)', () => {
     expect(text.indexOf('Newest story')).toBeLessThan(text.indexOf('Older story'));
   });
 
+  it('keeps a very long title inside the row (no horizontal overflow)', async () => {
+    // Regression (device QA 2026-12-14): a long headline blew the
+    // grid row past the screen edge, pushing the delete button out.
+    // The row is a grid item, so it needs min-w-0 to shrink below
+    // content size; title/metadata spans carry truncate.
+    const store = fakeStore();
+    const longTitle =
+      'Singapore couple win court order to force $1.1M flat sale after decade-long family dispute over inherited property rights';
+    await recordReadingHistory(store, {
+      url: 'https://example.com/long-story',
+      title: longTitle,
+      now: Date.now(),
+    });
+    const container = await renderReaderHome(() => undefined, store);
+
+    const titleSpan = [...container.querySelectorAll('span')].find(
+      (span) => span.textContent === longTitle,
+    );
+    expect(titleSpan?.className).toContain('truncate');
+    expect(titleSpan?.closest('div')?.className).toContain('min-w-0');
+    expect(buttonByLabel(container, `Xoá ${longTitle}`)).toBeTruthy();
+  });
+
   it('opens the tapped entry through onOpenArticle', async () => {
     const store = fakeStore();
     await recordReadingHistory(store, {
