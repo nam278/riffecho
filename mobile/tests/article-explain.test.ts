@@ -18,6 +18,7 @@ vi.mock('@/platform/native-http', () => ({
 
 import {
   buildSentenceExplanationMessages,
+  clearSentenceExplanationCache,
   explainArticleSentence,
   isSentenceLikeSelection,
   normalizeSentenceSelection,
@@ -44,6 +45,7 @@ function storageWithKey(key: string | null) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  clearSentenceExplanationCache();
   resetAiCatalogCache();
   mocks.nativeFetch.mockImplementation(async () =>
     new Response(
@@ -73,18 +75,16 @@ describe('isSentenceLikeSelection (pure detector, §6.10)', () => {
     ['What a remarkable achievement for the whole team!', true],
     ['She said "we will win this match today."', true],
     ['The minister announced a new plan on Monday morning.', true],
+    ['Thank you.', true],
+    ['One two three.', true],
+    ['Climate talks', true],
+    ['Climate talks resume', true],
   ])('classifies %j as sentence-like=%s', (text, expected) => {
     expect(isSentenceLikeSelection(text)).toBe(expected);
   });
 
   it.each([
     ['climate', 'single word tap'],
-    ['Climate talks', 'two-word phrase'],
-    // A short phrase keeps the #220 lookup path even with punctuation.
-    ['Thank you.', 'two-word punctuated phrase'],
-    ['One two three.', 'three-word punctuated phrase (below word floor)'],
-    ['Climate talks resume', 'phrase without sentence-final punctuation'],
-    ['Climate talks resume today', 'four words but no final punctuation'],
     ['', 'empty selection'],
     ['   ', 'whitespace only'],
   ])('classifies %j as not sentence-like (%s)', (text) => {
@@ -110,8 +110,8 @@ describe('resolveSelectionRoute (#236 Player transcript selections)', () => {
     ).toBe('lookup');
   });
 
-  it('keeps word/phrase selections on lookup even when AI is configured', () => {
-    for (const text of ['climate', 'climate talks', 'Thank you.']) {
+  it('keeps single-word selections on lookup even when AI is configured', () => {
+    for (const text of ['climate', 'Thanks.', 'hello']) {
       expect(resolveSelectionRoute({ text, aiConfigured: true })).toBe(
         'lookup',
       );
@@ -191,6 +191,33 @@ describe('explainArticleSentence gating: zero network when not applicable', () =
 });
 
 describe('explainArticleSentence with AI configured', () => {
+  it('reuses an in-session answer for the same model identity + normalized text', async () => {
+    const completeFn: AiCompleteFn = vi.fn(async () => ({
+      text: 'Nghĩa: đàm phán khí hậu tiếp tục hôm nay.',
+      model: 'gemini-3.5-flash-lite',
+      usage: null,
+    }));
+    const storage = storageWithKey('test-key');
+
+    const first = await explainArticleSentence({
+      text: SENTENCE,
+      settings: aiSettings(),
+      storage,
+      sessionId: 's1',
+      completeFn,
+    });
+    const second = await explainArticleSentence({
+      text: `  ${SENTENCE}  `,
+      settings: aiSettings(),
+      storage,
+      sessionId: 's1',
+      completeFn,
+    });
+
+    expect(first).toEqual(second);
+    expect(completeFn).toHaveBeenCalledTimes(1);
+  });
+
   it('sends exactly the selected sentence (no context, no history) and returns the answer', async () => {
     const seen: Array<{ role: string; content: string }> = [];
     let calls = 0;

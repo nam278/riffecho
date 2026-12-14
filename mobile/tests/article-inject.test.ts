@@ -292,12 +292,13 @@ describe('paragraph Dịch buttons injection (#221)', () => {
     runScript(buildParagraphActionsScript());
 
     const buttons = [...document.querySelectorAll('button')];
-    // Dịch + loa (Nghe, #223) share the row under each paragraph.
-    expect(buttons.map((button) => button.textContent)).toEqual([
-      'Dịch',
-      'Nghe',
-      'Dịch',
-      'Nghe',
+    // Icon-only Dịch + loa (Nghe, #223) share the row under each
+    // paragraph; the aria-label carries the action.
+    expect(buttons.map((button) => button.getAttribute('aria-label'))).toEqual([
+      'Dịch đoạn này',
+      'Nghe đoạn này',
+      'Dịch đoạn này',
+      'Nghe đoạn này',
     ]);
     // Each button sits in a row directly after its paragraph.
     const paragraphs = [...document.querySelectorAll('p')];
@@ -352,13 +353,14 @@ describe('paragraph Dịch buttons injection (#221)', () => {
     runScript(buildParagraphActionsScript());
 
     const style = document.querySelector('style')?.textContent ?? '';
-    // Owner-requested gọn deviation from the ≥44px target.
-    expect(style).toContain('min-height:36px');
-    expect(style).toContain('padding:6px 12px');
+    // Owner-requested compact icon-only deviation from the ≥44px target.
+    expect(style).toContain('width:34px');
+    expect(style).toContain('height:34px');
+    expect(style).toContain('border-radius:8px');
 
     const button = document.querySelector('button');
     expect(button?.querySelector('svg')).not.toBeNull();
-    expect(button?.textContent).toBe('Dịch');
+    expect(button?.textContent).toBe('');
     expect(button?.getAttribute('aria-label')).toBe('Dịch đoạn này');
   });
 
@@ -462,7 +464,7 @@ describe('paragraph Dịch buttons injection (#221)', () => {
     ).toBe('Bản dịch đoạn văn.');
   });
 
-  it('keeps the chip SVG icon when the done label replaces Dịch (#221 drive-by)', () => {
+  it('marks the done state on the icon chip without adding a label (#221/#236 compact row)', () => {
     document.body.innerHTML = '<p>Paragraph text here.</p>';
     runScript(buildParagraphActionsScript());
 
@@ -475,10 +477,11 @@ describe('paragraph Dịch buttons injection (#221)', () => {
     );
 
     const button = document.querySelector('button');
-    expect(button?.textContent).toBe('Đã dịch');
-    // The lucide chip icon must survive the label swap.
+    expect(button?.textContent).toBe('');
+    // The lucide chip icon must survive the state change.
     expect(button?.querySelector('svg')).not.toBeNull();
-    expect(button?.getAttribute('aria-label')).toBe('Dịch đoạn này');
+    expect(button?.getAttribute('data-translated')).toBe('true');
+    expect(button?.getAttribute('aria-label')).toBe('Đã dịch đoạn này');
   });
 
   it('renders result text as text, never as markup', () => {
@@ -509,14 +512,14 @@ describe('paragraph loa buttons injection (#223)', () => {
     const dich = row?.querySelector('.riffecho-dich-btn');
     expect(dich).not.toBeNull();
     expect(loa).not.toBeNull();
-    expect(loa?.textContent).toBe('Nghe');
+    expect(loa?.textContent).toBe('');
     expect(loa?.getAttribute('aria-label')).toBe('Nghe đoạn này');
     expect(loa?.getAttribute('aria-pressed')).toBe('false');
     expect(loa?.querySelector('svg')).not.toBeNull();
-    // Same compact ~36px chip metrics as Dịch.
+    // Same compact icon-only chip metrics as Dịch.
     const style = document.querySelector('style')?.textContent ?? '';
     expect(style).toContain('.riffecho-loa-btn');
-    expect(style).toContain('min-height:36px');
+    expect(style).toContain('width:34px');
   });
 
   it('posts each loa button its own paragraph: first and middle taps keep their index/text (#221 closure discipline)', () => {
@@ -585,10 +588,10 @@ describe('paragraph loa buttons injection (#223)', () => {
     expect(loaButtons[1]?.getAttribute('aria-pressed')).toBe('true');
     expect(loaButtons[1]?.getAttribute('data-speaking')).toBe('true');
     expect(loaButtons[1]?.getAttribute('aria-label')).toBe('Dừng đọc đoạn này');
-    expect(loaButtons[1]?.textContent).toContain('Đang đọc');
+    expect(loaButtons[1]?.textContent).toBe('');
     expect(loaButtons[0]?.getAttribute('aria-pressed')).toBe('false');
     expect(loaButtons[0]?.hasAttribute('data-speaking')).toBe(false);
-    expect(loaButtons[0]?.textContent).toBe('Nghe');
+    expect(loaButtons[0]?.textContent).toBe('');
 
     runScript(
       buildParagraphSpeakStateScript({ index: 0, state: 'loading' }),
@@ -601,16 +604,16 @@ describe('paragraph loa buttons injection (#223)', () => {
     expect(loading.disabled).toBe(false);
     // The previously playing chip is back to idle.
     expect(loaButtons[1]?.getAttribute('aria-pressed')).toBe('false');
-    expect(loaButtons[1]?.textContent).toBe('Nghe');
+    expect(loaButtons[1]?.textContent).toBe('');
     expect(loaButtons[1]?.hasAttribute('data-speaking')).toBe(false);
 
     runScript(buildParagraphSpeakStateScript({ index: 0, state: 'idle' }));
     expect(loading.getAttribute('aria-pressed')).toBe('false');
     expect(loading.getAttribute('aria-busy')).toBe('false');
     expect(loading.disabled).toBe(false);
-    expect(loading.textContent).toBe('Nghe');
+    expect(loading.textContent).toBe('');
     expect(loading.getAttribute('aria-label')).toBe('Nghe đoạn này');
-    // Chip SVGs survive every label swap.
+    // Chip SVGs survive every state change.
     expect(loaButtons[0]?.querySelector('svg')).not.toBeNull();
     expect(loaButtons[1]?.querySelector('svg')).not.toBeNull();
   });
@@ -620,6 +623,65 @@ describe('paragraph loa buttons injection (#223)', () => {
     runScript(buildParagraphActionsScript());
 
     expect(document.querySelectorAll('.riffecho-loa-btn')).toHaveLength(0);
+  });
+});
+
+describe('paragraph explain chip injection (#236 reader surface)', () => {
+  it('adds the icon-only explain chip between Dịch and Nghe when AI is configured', () => {
+    document.body.innerHTML =
+      '<article><p>First paragraph text here.</p>' +
+      '<p>Second paragraph follows it.</p></article>';
+    runScript(buildParagraphActionsScript({ explain: true }));
+
+    const rows = [
+      ...document.querySelectorAll('[data-riffecho-dich-row]'),
+    ];
+    expect(
+      rows.map((row) =>
+        [...row.querySelectorAll('button')].map((button) =>
+          button.getAttribute('aria-label'),
+        ),
+      ),
+    ).toEqual([
+      ['Dịch đoạn này', 'Giải thích đoạn này', 'Nghe đoạn này'],
+      ['Dịch đoạn này', 'Giải thích đoạn này', 'Nghe đoạn này'],
+    ]);
+    const explain = rows[1]?.querySelector<HTMLButtonElement>(
+      '.riffecho-explain-btn',
+    );
+    expect(explain?.textContent).toBe('');
+    expect(explain?.querySelector('svg')).not.toBeNull();
+  });
+
+  it('posts the paragraph captured at install for the explain tap', () => {
+    document.body.innerHTML =
+      '<article><p>First paragraph text here.</p>' +
+      '<p>Second paragraph follows it.</p></article>';
+    runScript(buildParagraphActionsScript({ explain: true }));
+
+    const explain = document.querySelector<HTMLButtonElement>(
+      '[data-riffecho-dich-row="1"] .riffecho-explain-btn',
+    );
+    explain?.click();
+
+    expect(posted).toEqual([
+      {
+        type: 'paragraphAction',
+        action: 'explain',
+        index: 1,
+        text: 'Second paragraph follows it.',
+      },
+    ]);
+  });
+
+  it('omits the explain chip without the host AI-configured flag', () => {
+    document.body.innerHTML = '<p>Some paragraph text here.</p>';
+    runScript(buildParagraphActionsScript());
+    expect(document.querySelectorAll('.riffecho-explain-btn')).toHaveLength(0);
+
+    document.body.innerHTML = '<p>Some paragraph text here.</p>';
+    runScript(buildParagraphActionsScript({ explain: false }));
+    expect(document.querySelectorAll('.riffecho-explain-btn')).toHaveLength(0);
   });
 });
 
@@ -803,6 +865,20 @@ describe('parseParagraphAction', () => {
         text: '  Listen to this paragraph. ',
       }),
     ).toEqual({ action: 'speak', index: 1, text: 'Listen to this paragraph.' });
+  });
+
+  it('accepts an explain action with a valid index and text (#236 reader)', () => {
+    expect(
+      parseParagraphAction({
+        action: 'explain',
+        index: 3,
+        text: '  Explain this paragraph. ',
+      }),
+    ).toEqual({
+      action: 'explain',
+      index: 3,
+      text: 'Explain this paragraph.',
+    });
   });
 
   it('rejects junk payloads', () => {

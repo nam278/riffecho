@@ -345,7 +345,7 @@ export type ParagraphActionState =
 export type ParagraphSpeakState = 'idle' | 'loading' | 'playing';
 
 export type ParagraphAction = {
-  action: 'translate' | 'speak';
+  action: 'translate' | 'speak' | 'explain';
   index: number;
   text: string;
 };
@@ -357,8 +357,8 @@ export type ParagraphAction = {
  * slot page-side, while the text lets the host detect a stale
  * mapping (DOM moved between probe and install) instead of
  * translating whatever paragraph now sits at that index. Only the
- * two known actions (`translate` #221, `speak` #223) and non-empty
- * text pass; anything else is dropped.
+ * known actions (`translate` #221, `speak` #223, `explain` #236) and
+ * non-empty text pass; anything else is dropped.
  */
 export function parseParagraphAction(value: unknown): ParagraphAction | null {
   if (value === null || typeof value !== 'object') return null;
@@ -367,7 +367,11 @@ export function parseParagraphAction(value: unknown): ParagraphAction | null {
     index?: unknown;
     text?: unknown;
   };
-  if (payload.action !== 'translate' && payload.action !== 'speak') {
+  if (
+    payload.action !== 'translate' &&
+    payload.action !== 'speak' &&
+    payload.action !== 'explain'
+  ) {
     return null;
   }
   if (
@@ -388,25 +392,27 @@ export function parseParagraphAction(value: unknown): ParagraphAction | null {
  * the probe (same normalization/caps, so indexes line up), tags each
  * paragraph with `data-riffecho-index`, and inserts a button row
  * directly after it. Plain publisher-page CSS (no app tokens exist
- * there) with a compact ~36px chip button (inline lucide
- * `languages` SVG + nhãn Dịch; owner-requested gọn deviation from
- * the ≥44px target for this injected chip, #221) that never covers
- * text — it sits in normal flow after the paragraph. A tap posts
- * `{type:'paragraphAction', action:'translate', index, text}`.
- * Idempotent per paragraph (already-tagged nodes are skipped), so a
- * re-evaluation never duplicates rows; paragraphs newly inserted
- * before tagged ones continue after the highest existing index
- * instead of reusing a tagged index (#221). Buttons are real
- * `<button>`s,
- * which the tap-word script already treats as interactive (no word
- * lookup fires from them).
+ * there) with compact icon-only 34px chips (aria-label carries the
+ * action; owner request 2026-12-14: icon buttons, tighter row) that
+ * never cover text — they sit in normal flow after the paragraph. A
+ * tap posts `{type:'paragraphAction', action:'translate', index,
+ * text}`. Idempotent per paragraph (already-tagged nodes are
+ * skipped), so a re-evaluation never duplicates rows; paragraphs
+ * newly inserted before tagged ones continue after the highest
+ * existing index instead of reusing a tagged index (#221). Buttons
+ * are real `<button>`s, which the tap-word script already treats as
+ * interactive (no word lookup fires from them).
  *
  * The same row carries the **loa** chip (#223, same compact metrics,
- * inline lucide `volume-2` SVG + nhãn Nghe): every tap posts
+ * inline lucide `volume-2` SVG): every tap posts
  * `{type:'paragraphAction', action:'speak', index, text}` with the
  * text captured at install and lets the host arbitrate toggle/stop
  * (the page never re-reads a mutated DOM, and a tap never flips the
- * chip by itself — the host pushes the authoritative state).
+ * chip by itself — the host pushes the authoritative state). When
+ * `options.explain` is true (host's no-network AI probe), the row
+ * also carries the **Giải thích** chip (#236 reader surface) posting
+ * `{action:'explain', index, text}`; the host re-checks config at tap
+ * time and opens the shared explanation sheet.
  *
  * Also defines `window.__riffechoShowParagraphTranslation(index,
  * {state, text})`, the single render entry the host's result scripts
@@ -415,25 +421,35 @@ export function parseParagraphAction(value: unknown): ParagraphAction | null {
  * every loa chip to idle and then applies the host-driven state to
  * the active paragraph's chip.
  */
-export function buildParagraphActionsScript(): string {
+export function buildParagraphActionsScript(options?: {
+  /** Add the per-paragraph explain chip when AI is configured. */
+  explain?: boolean;
+}): string {
   return `
 (function () {
 ${POST_HELPER}
   var MAX_PARAGRAPHS = 200;
   var MAX_CHARS = ${ARTICLE_PARAGRAPH_CAPTURE_MAX_CHARS};
+  var EXPLAIN_ENABLED = ${options?.explain === true};
   if (!document.getElementById('riffecho-dich-style')) {
     var style = document.createElement('style');
     style.id = 'riffecho-dich-style';
     style.textContent = [
-      '.riffecho-dich-row{margin:6px 0 12px 0;}',
-      '.riffecho-dich-btn{display:inline-flex;align-items:center;gap:6px;min-height:36px;min-width:36px;padding:6px 12px;border-radius:8px;border:1px solid #444;background:#ffffff;color:#111111;font:600 13px system-ui,sans-serif;cursor:pointer;}',
+      '.riffecho-dich-row{margin:-4px 0 6px 0;}',
+      '.riffecho-dich-btn{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;padding:0;border-radius:8px;border:1px solid #d4d4d8;background:#ffffff;color:#27272a;cursor:pointer;transition:background-color .15s ease,border-color .15s ease,color .15s ease;}',
+      '.riffecho-dich-btn + .riffecho-dich-btn{margin-left:6px;}',
+      '.riffecho-dich-btn:hover{background:#f4f4f5;border-color:#a1a1aa;}',
+      '.riffecho-dich-btn:active{background:#e4e4e7;}',
+      '.riffecho-dich-btn:focus-visible{outline:2px solid #2563eb;outline-offset:2px;}',
+      '.riffecho-dich-btn:disabled{opacity:0.55;cursor:default;}',
       '.riffecho-dich-btn svg{flex-shrink:0;}',
-      '.riffecho-dich-btn:disabled{opacity:0.55;}',
-      '.riffecho-loa-btn{margin-left:6px;}',
-      '.riffecho-loa-btn[data-speaking="true"]{background:#111111;color:#ffffff;border-color:#111111;}',
-      '.riffecho-loa-btn:disabled{opacity:0.55;}',
-      '.riffecho-dich-result{margin-top:6px;padding:10px 12px;border-radius:10px;border-left:3px solid #2563eb;background:#f3f4f6;color:#111111;font:15px/1.5 system-ui,sans-serif;}',
-      '.riffecho-dich-result[data-state="unavailable"],.riffecho-dich-result[data-state="failed"]{border-left-color:#b91c1c;color:#7f1d1d;}'
+      '.riffecho-dich-btn[data-translated="true"]{background:#eff6ff;border-color:#93c5fd;color:#1d4ed8;}',
+      '.riffecho-loa-btn[data-speaking="true"]{background:#111827;color:#ffffff;border-color:#111827;}',
+      '.riffecho-dich-btn[aria-busy="true"] svg{animation:riffecho-chip-pulse 1.1s ease-in-out infinite;}',
+      '@keyframes riffecho-chip-pulse{0%,100%{opacity:1}50%{opacity:.45}}',
+      '.riffecho-dich-result{margin-top:2px;padding:10px 12px;border-radius:8px;border:1px solid #e4e4e7;border-left:3px solid #2563eb;background:#f8fafc;color:#1f2937;font:15px/1.6 system-ui,sans-serif;box-shadow:0 1px 2px rgba(15,23,42,.05);}',
+      '.riffecho-dich-result[data-state="done"]::before{content:"BẢN DỊCH";display:block;margin-bottom:4px;font:700 10px/1.2 system-ui,sans-serif;letter-spacing:.08em;color:#64748b;}',
+      '.riffecho-dich-result[data-state="unavailable"],.riffecho-dich-result[data-state="failed"]{border-color:#fecaca;border-left-color:#dc2626;background:#fef2f2;color:#991b1b;}'
     ].join('\\n');
     (document.head || document.documentElement).appendChild(style);
   }
@@ -453,34 +469,26 @@ ${POST_HELPER}
     var btn = row.querySelector('.riffecho-dich-btn');
     if (btn) {
       btn.disabled = state === 'loading';
+      if (state === 'loading') btn.setAttribute('aria-busy', 'true');
+      else btn.removeAttribute('aria-busy');
       if (state === 'done') {
-        // Swap only the label text node so the chip SVG icon
-        // survives (#221 drive-by; textContent would wipe it).
-        var labelNode = null;
-        for (var child = btn.firstChild; child; child = child.nextSibling) {
-          if (child.nodeType === 3) { labelNode = child; break; }
-        }
-        if (labelNode) labelNode.textContent = 'Đã dịch';
-        else btn.appendChild(document.createTextNode('Đã dịch'));
+        btn.setAttribute('data-translated', 'true');
+        btn.setAttribute('aria-label', 'Đã dịch đoạn này');
+      } else {
+        btn.removeAttribute('data-translated');
+        btn.setAttribute(
+          'aria-label',
+          state === 'loading' ? 'Đang dịch đoạn này' : 'Dịch đoạn này',
+        );
       }
     }
   };
-  function setChipLabel(btn, label) {
-    // Swap only the label text node so the chip SVG icon survives.
-    var labelNode = null;
-    for (var child = btn.firstChild; child; child = child.nextSibling) {
-      if (child.nodeType === 3) { labelNode = child; break; }
-    }
-    if (labelNode) labelNode.textContent = label;
-    else btn.appendChild(document.createTextNode(label));
-  }
   function resetLoaChip(btn) {
     btn.disabled = false;
     btn.setAttribute('aria-pressed', 'false');
     btn.setAttribute('aria-busy', 'false');
     btn.removeAttribute('data-speaking');
     btn.setAttribute('aria-label', 'Nghe đoạn này');
-    setChipLabel(btn, 'Nghe');
   }
   window.__riffechoShowParagraphSpeaking = function (index, payload) {
     var all = document.querySelectorAll('.riffecho-loa-btn');
@@ -497,7 +505,6 @@ ${POST_HELPER}
       btn.setAttribute('aria-busy', 'false');
       btn.setAttribute('aria-label', 'Dừng đọc đoạn này');
       btn.disabled = false;
-      setChipLabel(btn, 'Đang đọc');
     } else if (state === 'loading') {
       // AI voice request in flight: the chip stays enabled
       // (aria-busy) so a re-tap cancels the request host-side
@@ -506,7 +513,6 @@ ${POST_HELPER}
       btn.setAttribute('aria-busy', 'true');
       btn.setAttribute('aria-label', 'Đang tải giọng đọc');
       btn.disabled = false;
-      setChipLabel(btn, 'Đang tải…');
     }
   };
   var nodes = document.querySelectorAll('p');
@@ -549,26 +555,43 @@ ${POST_HELPER}
       var btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'riffecho-dich-btn';
-      // Compact chip: inline lucide languages SVG (16px,
-      // currentColor) + nhãn Dịch. Static markup only — no
-      // external assets exist on a publisher page.
+      // Compact icon-only chip: inline lucide languages SVG (16px,
+      // currentColor), aria-label carries the action. Static markup
+      // only — no external assets exist on a publisher page.
       btn.innerHTML =
-        '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/></svg>Dịch';
+        '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/></svg>';
       btn.setAttribute('aria-label', 'Dịch đoạn này');
       btn.addEventListener('click', function (event) {
         if (event) { event.preventDefault(); event.stopPropagation(); }
         postMessage({ type: 'paragraphAction', action: 'translate', index: capturedIndex, text: capturedText });
       });
       row.appendChild(btn);
-      // Loa chip (#223): same compact metrics, inline lucide
-      // volume-2 SVG + nhãn Nghe, in the same row. Every tap posts
-      // the captured text; the host owns toggle/stop arbitration
-      // and pushes the chip state back.
+      // Explain chip (#236 reader surface): same compact icon-only
+      // metrics, injected only while the host's no-network AI probe
+      // says a provider is configured. The host re-checks config at
+      // tap time and owns the sheet/request.
+      if (EXPLAIN_ENABLED) {
+        var explainBtn = document.createElement('button');
+        explainBtn.type = 'button';
+        explainBtn.className = 'riffecho-dich-btn riffecho-explain-btn';
+        explainBtn.innerHTML =
+          '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/><path d="M20 3v4"/><path d="M22 5h-4"/><path d="M4 17v2"/><path d="M5 18H3"/></svg>';
+        explainBtn.setAttribute('aria-label', 'Giải thích đoạn này');
+        explainBtn.addEventListener('click', function (event) {
+          if (event) { event.preventDefault(); event.stopPropagation(); }
+          postMessage({ type: 'paragraphAction', action: 'explain', index: capturedIndex, text: capturedText });
+        });
+        row.appendChild(explainBtn);
+      }
+      // Loa chip (#223): same compact icon-only metrics, inline
+      // lucide volume-2 SVG. Every tap posts the captured text; the
+      // host owns toggle/stop arbitration and pushes the chip state
+      // back.
       var loaBtn = document.createElement('button');
       loaBtn.type = 'button';
       loaBtn.className = 'riffecho-dich-btn riffecho-loa-btn';
       loaBtn.innerHTML =
-        '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"/><path d="M16 9a5 5 0 0 1 0 6"/><path d="M19.364 18.364a9 9 0 0 0 0-12.728"/></svg>Nghe';
+        '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"/><path d="M16 9a5 5 0 0 1 0 6"/><path d="M19.364 18.364a9 9 0 0 0 0-12.728"/></svg>';
       loaBtn.setAttribute('aria-label', 'Nghe đoạn này');
       loaBtn.setAttribute('aria-pressed', 'false');
       loaBtn.addEventListener('click', function (event) {

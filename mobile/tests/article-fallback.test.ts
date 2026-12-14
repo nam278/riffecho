@@ -90,6 +90,7 @@ vi.mock('@capacitor/app', () => ({
 
 import { ArticleScreen } from '@/screens/Article';
 import { resetAiCatalogCache } from '@/state/ai-config';
+import { clearSentenceExplanationCache } from '@/state/article-explain';
 import {
   loadReadingHistory,
   type ReadingHistoryStore,
@@ -136,6 +137,7 @@ function fakeStorage(
 
 function setupMocks(): void {
   resetAiCatalogCache();
+  clearSentenceExplanationCache();
   mocks.nativeFetch.mockReset();
   mocks.nativeFetch.mockImplementation(async () =>
     new Response(
@@ -813,9 +815,69 @@ describe('ArticleScreen original-page-only surface (#220)', () => {
     const articleScripts = evaluatedScripts().join('\n');
     expect(articleScripts).toContain('__riffechoShowParagraphTranslation');
     expect(articleScripts).toContain('riffecho-dich-btn');
+    // AI is not configured here: the per-paragraph explain chip stays
+    // out of the injected script (#236 reader surface).
+    expect(articleScripts).toContain('var EXPLAIN_ENABLED = false');
     // Cosmetic ad-hide sheet rides along on article pages (#227)…
     expect(articleScripts).toContain('riffecho-cosmetic-ad-style');
     expect(articleScripts).toContain('adsbygoogle');
+  });
+
+  it('injects the per-paragraph explain chip only when AI is configured (#236 reader surface)', async () => {
+    await renderArticle(ARTICLE_URL, fakeStorage({ aiKey: 'test-key' }));
+    await firePageLoaded(ARTICLE_URL);
+
+    expect(
+      await waitForEvaluateContaining('var EXPLAIN_ENABLED = true'),
+    ).toBe(true);
+  });
+
+  it('opens the paragraph explain offer with no lookup action and no network until confirm (#236 reader surface)', async () => {
+    const container = await renderArticle(
+      ARTICLE_URL,
+      fakeStorage({ aiKey: 'test-key' }),
+    );
+    await firePageLoaded(ARTICLE_URL);
+    const paragraph = 'The day immediately before today';
+    await fireParagraphs([{ index: 0, text: paragraph }]);
+
+    await fireParagraphAction({
+      action: 'explain',
+      index: 0,
+      text: paragraph,
+    });
+    await settle();
+
+    // The offer is the whole paragraph, and the secondary lookup
+    // action is hidden: a multi-word lookup of a whole paragraph is
+    // a dead end.
+    expect(buttonByText(container, 'Giải thích câu này')).toBeDefined();
+    expect(buttonByText(container, 'Tra từ cụm này')).toBeUndefined();
+    expect(container.textContent).toContain(paragraph);
+    expect(mocks.lookupSheetProps).toBeNull();
+    expect(mocks.nativeFetch).not.toHaveBeenCalled();
+    expect(mocks.setVisible).toHaveBeenCalledWith(false, 180);
+  });
+
+  it('ignores the paragraph explain action when AI is no longer configured (#236 reader surface)', async () => {
+    const container = await renderArticle();
+    await firePageLoaded(ARTICLE_URL);
+    await fireParagraphs([
+      { index: 0, text: 'The day immediately before today' },
+    ]);
+    mocks.evaluate.mockClear();
+
+    await fireParagraphAction({
+      action: 'explain',
+      index: 0,
+      text: 'The day immediately before today',
+    });
+    await settle();
+
+    expect(buttonByText(container, 'Giải thích câu này')).toBeUndefined();
+    expect(mocks.lookupSheetProps).toBeNull();
+    expect(mocks.nativeFetch).not.toHaveBeenCalled();
+    expect(mocks.setVisible).not.toHaveBeenCalled();
   });
 
   it('clears stale paragraphs at the start of the pageLoaded handler (source pin until #221 consumes paragraphsRef)', () => {
@@ -1035,7 +1097,7 @@ describe('ArticleScreen original-page-only surface (#220)', () => {
     expect(mocks.nativeFetch).not.toHaveBeenCalled();
   });
 
-  it('keeps a short punctuated phrase on the lookup path when AI is configured (#222)', async () => {
+  it('keeps a single punctuated word on the lookup path when AI is configured (#222)', async () => {
     const container = await renderArticle(
       ARTICLE_URL,
       fakeStorage({ aiKey: 'test-key' }),
@@ -1043,10 +1105,10 @@ describe('ArticleScreen original-page-only surface (#220)', () => {
     await firePageLoaded(ARTICLE_URL);
     await settle();
 
-    await fireWordTap('Thank you.');
+    await fireWordTap('Thanks.');
     await settle();
 
-    expect(mocks.lookupSheetProps?.initialText).toBe('Thank you.');
+    expect(mocks.lookupSheetProps?.initialText).toBe('Thanks.');
     expect(buttonByText(container, 'Giải thích câu này')).toBeUndefined();
     expect(mocks.nativeFetch).not.toHaveBeenCalled();
   });

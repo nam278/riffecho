@@ -27,14 +27,18 @@
 import { complete, aiFailureKind, type AiFetch } from '@riff/lib/ai';
 import {
   buildSentenceExplanationMessages,
+  clearSentenceExplanationCache,
   isSentenceLikeSelection,
   normalizeSentenceSelection,
+  readCachedSentenceExplanation,
   resolveSentenceExplainRoute,
+  sentenceExplanationCacheKey,
   SENTENCE_EXPLAIN_FAILED_COPY,
   SENTENCE_EXPLANATION_SYSTEM_PROMPT,
   SENTENCE_EXPLAIN_TIMEOUT_MS,
   SENTENCE_NOT_EXPLAINABLE_COPY,
   SENTENCE_SELECTION_MAX_CHARS,
+  writeCachedSentenceExplanation,
 } from '@riff/lib/sentence-explain';
 import type { RiffStorage } from '@riff/lib/storage';
 
@@ -43,6 +47,7 @@ import type { RiffStorage } from '@riff/lib/storage';
 // definition lives once in `lib/sentence-explain`.
 export {
   buildSentenceExplanationMessages,
+  clearSentenceExplanationCache,
   isSentenceLikeSelection,
   normalizeSentenceSelection,
   SENTENCE_EXPLAIN_FAILED_COPY,
@@ -92,12 +97,14 @@ export async function explainArticleSentence(input: {
   settings: AiSettingsSnapshot;
   storage: Pick<RiffStorage, 'getAiKey'>;
   sessionId: string;
+  /** Larger cap for a captured reader paragraph (default 500). */
+  maxChars?: number;
   completeFn?: AiCompleteFn;
   fetchImpl?: AiFetch;
   timeoutMs?: number;
   signal?: AbortSignal;
 }): Promise<ArticleSentenceExplanationOutcome> {
-  const sentence = normalizeSentenceSelection(input.text);
+  const sentence = normalizeSentenceSelection(input.text, input.maxChars);
   // Detector leg: never spend a key read or a network call on text
   // the host would have routed to plain lookup anyway.
   if (!isSentenceLikeSelection(sentence)) {
@@ -140,6 +147,21 @@ export async function explainArticleSentence(input: {
   }
   const config = resolution.config;
 
+  // In-session reuse (owner ask 2026-12-14): the same resolved model
+  // identity + exact text does not call the provider twice. The
+  // answer stays in memory only — no storage, no cross-session cache.
+  const cacheKey = sentenceExplanationCacheKey({
+    provider: config.provider.id,
+    model: config.model.id,
+    effort: config.effort,
+    baseUrl: config.model.baseUrl,
+    text: sentence,
+  });
+  const cached = readCachedSentenceExplanation(cacheKey);
+  if (cached !== null) {
+    return { status: 'done', text: cached };
+  }
+
   // Timeout leg: abort the transport at the budget AND race it, so
   // even a transport that ignores the signal cannot hang the sheet.
   // The caller's own signal (sheet closed) forwards into the same
@@ -172,7 +194,7 @@ export async function explainArticleSentence(input: {
         apiKey: config.apiKey,
         model: config.model,
         effort: config.effort,
-        messages: buildSentenceExplanationMessages(sentence),
+        messages: buildSentenceExplanationMessages(sentence, input.maxChars),
         sessionId: config.sessionId,
         signal: controller.signal,
       }),
@@ -185,6 +207,7 @@ export async function explainArticleSentence(input: {
         reason: aiTranslationFailureCopy('empty', resolution.providerLabel),
       };
     }
+    writeCachedSentenceExplanation(cacheKey, answer);
     return { status: 'done', text: answer };
   } catch (error) {
     return {
