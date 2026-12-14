@@ -84,6 +84,10 @@ services needed for the features you use:
   language pack and never calls AI silently. The page-wide lookup is optional; it
   is enabled by default and can be turned off in **Settings → Thiết lập chung**.
   Lookup results are cached in the page/panel/popup session only.
+  Selecting a full sentence in the panel transcript may instead offer
+  an optional AI explanation: only that sentence is sent to your
+  configured AI provider, only when you tap “Giải thích câu này” and
+  AI is configured; the explanation is not stored.
 - **AI translation (optional).** When you choose the AI source and configure a
   provider, the active riff or current sentence is sent to that provider,
   together with the immediately preceding and immediately following
@@ -178,12 +182,14 @@ search key.
   No neighbouring paragraphs are sent. Paragraph translations are kept
   only in the reading session's memory and are discarded when the page
   changes; they are not written to storage.
-- **Sentence explanation.** Selecting a sentence on a reading page may
-  offer **Giải thích câu này**. Only when AI is configured and you tap
-  that button is exactly the selected sentence (up to 500 characters,
-  whitespace-collapsed) sent to your configured AI provider for a short
-  explanation. Nothing else from the article is sent, the answer is not
-  stored, and there is no conversation history.
+- **Sentence explanation.** Selecting a sentence on a reading page, or
+  tapping **Giải thích** on the sentence being learned in the practice
+  screens, may offer **Giải thích câu này**. Only when AI is configured
+  and you tap that button is exactly that sentence (up to 500
+  characters, whitespace-collapsed) sent to your configured AI provider
+  for a short explanation. Nothing else (no article text, no
+  neighbouring sentences) is sent, the answer is not stored, and there
+  is no conversation history.
 - **Paragraph pronunciation.** Pressing a paragraph's speaker chip reads
   that paragraph through the same choice as lookup pronunciation above:
   only if Google TTS is enabled in Settings → Nghe & Nói (with a configured

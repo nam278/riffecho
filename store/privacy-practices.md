@@ -27,18 +27,18 @@ RiffEcho's full learning UI runs in Chrome's side panel or, on a YouTube watch p
 
 ### Host permission justification
 
-Paste this as plain text. It is **993/1,000 characters**.
+Paste this as plain text. It is **996/1,000 characters**.
 
 ```text
 youtube.com — reads the current video's captions, player state and metadata to build riffs and the read-only subtitle strip; hosts the optional in-page panel (RiffEcho's own panel iframe); supports page-wide lookup on YouTube.
 
-dictionaryapi.dev — fetches English definitions and phonetics only for text the learner explicitly looks up.
+dictionaryapi.dev — fetches English definitions/phonetics only for looked-up text.
 
-opencode.ai — optional AI translation, lookup gloss and /btw chat with the learner's OpenCode Go key.
+opencode.ai — optional AI translation, lookup gloss, sentence explanation and /btw chat with the learner's OpenCode Go key.
 
-generativelanguage.googleapis.com — optional AI translation, lookup gloss, /btw, Google TTS for lookup, and live Luyện transcription when the learner turns on Ưu tiên AI, with the learner's Google Gemini key.
+generativelanguage.googleapis.com — optional AI translation, lookup gloss, sentence explanation, /btw, Google TTS for lookup, and live Luyện transcription when the learner turns on Ưu tiên AI, with the learner's Google Gemini key.
 
-optional_host_permissions (https://*/*, localhost, 127.0.0.1) — only for a custom OpenAI-compatible endpoint. RiffEcho requests that origin when the learner presses "Lưu endpoint".
+optional_host_permissions (https://*/*, localhost, 127.0.0.1) — only for a custom OpenAI-compatible endpoint. Requested only when the learner presses "Lưu endpoint".
 
 Content script on <all_urls> — page-wide lookup only reacts to a text selection while the feature is enabled; it does not read or change page content otherwise.
 ```
