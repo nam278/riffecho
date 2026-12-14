@@ -435,7 +435,7 @@ ${POST_HELPER}
     var style = document.createElement('style');
     style.id = 'riffecho-dich-style';
     style.textContent = [
-      '.riffecho-dich-row{margin:-4px 0 6px 0;}',
+      '.riffecho-dich-row{margin:0 0 6px 0;padding-top:6px;}',
       '.riffecho-dich-btn{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;padding:0;border-radius:8px;border:1px solid #d4d4d8;background:#ffffff;color:#27272a;cursor:pointer;transition:background-color .15s ease,border-color .15s ease,color .15s ease;}',
       '.riffecho-dich-btn + .riffecho-dich-btn{margin-left:6px;}',
       '.riffecho-dich-btn:hover{background:#f4f4f5;border-color:#a1a1aa;}',
