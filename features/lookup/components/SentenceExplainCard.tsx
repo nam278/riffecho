@@ -60,7 +60,10 @@ export function SentenceExplainCard({
   useEffect(() => {
     const onPointerDown = (event: PointerEvent) => {
       const card = cardRef.current;
-      if (card !== null && !card.contains(event.target as Node)) {
+      // The page surfaces live in a Shadow DOM: a document-level
+      // listener sees the host as the target, so use the composed
+      // path to tell a click inside the card from one outside it.
+      if (card !== null && !event.composedPath().includes(card)) {
         onClose();
       }
     };

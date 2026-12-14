@@ -79,9 +79,7 @@ import {
 } from './background/ai-translation';
 import { mintLiveTranscribeToken } from './background/live-transcribe';
 import { synthesizeLookupTts } from './background/lookup-tts';
-import {
-  probeBackgroundAiConfigured,
-} from './background/ai-request-config';
+import { probeBackgroundAiConfigured } from './background/ai-request-config';
 import { explainSentenceWithAi } from './background/sentence-explain';
 
 let lastLookupSettings: PageLookupSettings | null = null;
