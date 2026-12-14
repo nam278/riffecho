@@ -5,6 +5,8 @@ import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.net.Uri;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.SystemClock;
 import android.util.Base64;
 import android.util.Log;
@@ -28,6 +30,7 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Second native WebView for the Trình duyệt dịch article host
@@ -48,6 +51,7 @@ public class ArticleBrowserPlugin extends Plugin {
 
     private WebView webView;
     private FrameLayout container;
+    private boolean snapshotCaptureInFlight;
     private String lastOpenedUrl = "";
 
     // MARK: - Frame helpers
@@ -325,19 +329,47 @@ public class ArticleBrowserPlugin extends Plugin {
         activity.runOnUiThread(
             () -> {
                 WebView target = webView;
-                if (target == null || target.getWidth() <= 0 || target.getHeight() <= 0) {
+                if (target == null
+                    || target.getWidth() <= 0
+                    || target.getHeight() <= 0
+                    || snapshotCaptureInFlight) {
                     JSObject empty = new JSObject();
                     empty.put("dataUrl", "");
                     call.resolve(empty);
                     return;
                 }
+                snapshotCaptureInFlight = true;
                 int previousLayerType = target.getLayerType();
                 target.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
+                // Settle-once: whichever of the visual-state callback
+                // or a 1s timeout fires first restores the layer type
+                // and resolves; the loser is dropped. Without the
+                // timeout a never-committing frame (detached view,
+                // host already hid it) would strand the call and
+                // leave the view in the software layer indefinitely.
+                AtomicBoolean settled = new AtomicBoolean(false);
+                Handler handler = new Handler(Looper.getMainLooper());
+                Runnable timeout = () -> {
+                    if (settled.compareAndSet(false, true)) {
+                        snapshotCaptureInFlight = false;
+                        target.setLayerType(previousLayerType, null);
+                        Log.w("ArticleBrowser", "snapshot capture timed out");
+                        JSObject result = new JSObject();
+                        result.put("dataUrl", "");
+                        call.resolve(result);
+                    }
+                };
+                handler.postDelayed(timeout, 1000);
                 target.postVisualStateCallback(
                     SystemClock.uptimeMillis(),
                     new WebView.VisualStateCallback() {
                         @Override
                         public void onComplete(long requestId) {
+                            if (!settled.compareAndSet(false, true)) {
+                                return;
+                            }
+                            handler.removeCallbacks(timeout);
+                            snapshotCaptureInFlight = false;
                             String dataUrl = "";
                             try {
                                 dataUrl = drawSnapshotJpeg(target);
