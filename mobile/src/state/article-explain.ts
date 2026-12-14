@@ -11,9 +11,10 @@
  * Payload discipline: the user message is exactly the selected
  * sentence (whitespace-collapsed, capped at the shared 500-char
  * selection limit). No article context, no neighbouring sentences,
- * no history — one request, one short answer, nothing persisted:
- * the storage handle accepted here can only read the AI key
- * (`Pick<RiffStorage, 'getAiKey'>`), so this module cannot write.
+ * no history — one request, one short answer. Answers are reused
+ * in-memory first and then from the bounded AI answer cache
+ * (`getAiAnswer`/`putAiAnswer`, 90 days on mobile) when the host's
+ * storage exposes it; nothing else is written.
  *
  * Gating: the affordance itself is offered by the host only when
  * the detector accepts the selection AND the no-network probe says
@@ -39,6 +40,7 @@ import {
   SENTENCE_NOT_EXPLAINABLE_COPY,
   SENTENCE_SELECTION_MAX_CHARS,
   writeCachedSentenceExplanation,
+  type SentenceExplanationCacheStore,
 } from '@riff/lib/sentence-explain';
 import type { RiffStorage } from '@riff/lib/storage';
 
@@ -92,10 +94,27 @@ export type ArticleSentenceExplanationOutcome =
 const defaultComplete: AiCompleteFn = (provider, input) =>
   complete(provider, input, nativeFetch);
 
+/** Persistent answers when the host's storage exposes the answer API. */
+function persistentCacheFor(storage: {
+  getAiAnswer?: RiffStorage['getAiAnswer'];
+  putAiAnswer?: RiffStorage['putAiAnswer'];
+}): SentenceExplanationCacheStore | null {
+  const read = storage.getAiAnswer;
+  const write = storage.putAiAnswer;
+  if (read === undefined || write === undefined) return null;
+  return {
+    read: (cacheKey) => read.call(storage, cacheKey),
+    write: (cacheKey, answer) => write.call(storage, cacheKey, answer),
+  };
+}
+
 export async function explainArticleSentence(input: {
   text: string;
   settings: AiSettingsSnapshot;
-  storage: Pick<RiffStorage, 'getAiKey'>;
+  storage: Pick<RiffStorage, 'getAiKey'> & {
+    getAiAnswer?: RiffStorage['getAiAnswer'];
+    putAiAnswer?: RiffStorage['putAiAnswer'];
+  };
   sessionId: string;
   /** Larger cap for a captured reader paragraph (default 500). */
   maxChars?: number;
@@ -147,9 +166,9 @@ export async function explainArticleSentence(input: {
   }
   const config = resolution.config;
 
-  // In-session reuse (owner ask 2026-12-14): the same resolved model
-  // identity + exact text does not call the provider twice. The
-  // answer stays in memory only — no storage, no cross-session cache.
+  // In-session reuse: the same resolved model identity + exact text
+  // does not call the provider twice. The key includes the model/base
+  // URL/effort so a settings change cannot serve a stale answer.
   const cacheKey = sentenceExplanationCacheKey({
     provider: config.provider.id,
     model: config.model.id,
@@ -160,6 +179,22 @@ export async function explainArticleSentence(input: {
   const cached = readCachedSentenceExplanation(cacheKey);
   if (cached !== null) {
     return { status: 'done', text: cached };
+  }
+
+  // Persistent reuse (owner ask 2026-12-14): answers live in the same
+  // bounded 30-day AI answer cache as the extension, keyed by the same
+  // model identity. Best-effort — a storage failure still calls AI.
+  const persistentCache = persistentCacheFor(input.storage);
+  if (persistentCache !== null) {
+    try {
+      const stored = await persistentCache.read(cacheKey);
+      if (stored !== null && stored.length > 0) {
+        writeCachedSentenceExplanation(cacheKey, stored);
+        return { status: 'done', text: stored };
+      }
+    } catch {
+      // The live request decides the outcome.
+    }
   }
 
   // Timeout leg: abort the transport at the budget AND race it, so
@@ -208,6 +243,13 @@ export async function explainArticleSentence(input: {
       };
     }
     writeCachedSentenceExplanation(cacheKey, answer);
+    if (persistentCache !== null) {
+      try {
+        await persistentCache.write(cacheKey, answer);
+      } catch {
+        // The answer still serves from memory this session.
+      }
+    }
     return { status: 'done', text: answer };
   } catch (error) {
     return {

@@ -43,6 +43,18 @@ function storageWithKey(key: string | null) {
   return { getAiKey: vi.fn(async () => key) };
 }
 
+function storageWithAnswer(
+  answer: string | null,
+  write: (cacheKey: string, text: string) => Promise<void> = async () =>
+    undefined,
+) {
+  return {
+    getAiKey: vi.fn(async () => 'test-key'),
+    getAiAnswer: vi.fn(async () => answer),
+    putAiAnswer: vi.fn(write),
+  };
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   clearSentenceExplanationCache();
@@ -345,5 +357,62 @@ describe('explainArticleSentence with AI configured', () => {
       expect(outcome.reason).toContain('Kiểm tra mạng rồi thử lại');
     }
     expect(seenSignal?.aborted).toBe(true);
+  });
+
+  it('reuses a persisted answer without calling the provider', async () => {
+    const completeFn: AiCompleteFn = vi.fn(async () => {
+      throw new Error('must not be called');
+    });
+    const outcome = await explainArticleSentence({
+      text: SENTENCE,
+      settings: aiSettings(),
+      storage: storageWithAnswer('Nghĩa: bản lưu trên máy.'),
+      sessionId: 's1',
+      completeFn,
+    });
+
+    expect(outcome).toEqual({ status: 'done', text: 'Nghĩa: bản lưu trên máy.' });
+    expect(completeFn).not.toHaveBeenCalled();
+  });
+
+  it('persists a new answer under the resolved model identity', async () => {
+    const write = vi.fn(async () => undefined);
+    const outcome = await explainArticleSentence({
+      text: SENTENCE,
+      settings: aiSettings(),
+      storage: storageWithAnswer(null, write),
+      sessionId: 's1',
+    });
+
+    expect(outcome.status).toBe('done');
+    expect(write).toHaveBeenCalledTimes(1);
+    const [cacheKey, answer] = write.mock.calls[0] as unknown as [
+      string,
+      string,
+    ];
+    expect(cacheKey).toContain(SENTENCE);
+    expect(answer).toBe('Câu nói về đàm phán khí hậu tiếp tục hôm nay.');
+  });
+
+  it('serves the live answer when the answer cache fails', async () => {
+    const outcome = await explainArticleSentence({
+      text: SENTENCE,
+      settings: aiSettings(),
+      storage: {
+        getAiKey: vi.fn(async () => 'test-key'),
+        getAiAnswer: vi.fn(async () => {
+          throw new Error('read failed');
+        }),
+        putAiAnswer: vi.fn(async () => {
+          throw new Error('write failed');
+        }),
+      },
+      sessionId: 's1',
+    });
+
+    expect(outcome).toEqual({
+      status: 'done',
+      text: 'Câu nói về đàm phán khí hậu tiếp tục hôm nay.',
+    });
   });
 });
