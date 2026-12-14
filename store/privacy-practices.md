@@ -143,7 +143,7 @@ Homepage: https://github.com/nam278/riffecho
    diff is not stored. For recording, click **Ghi âm**; Chrome asks for
    microphone permission from the extension's own page. Audio stays on the
    device by default: Chrome's on-device recognition needs the English pack,
-   which the reviewer can download from Settings → Nói only by pressing **Tải
+   which the reviewer can download from Settings → Nghe & Nói only by pressing **Tải
    gói tiếng Anh**. If the reviewer turns on **Ưu tiên AI** and configures a
    Gemini key, a Luyện take streams its audio to Gemini Live for that take only,
    and the transcript is not stored. If YouTube's Permissions-Policy blocks the

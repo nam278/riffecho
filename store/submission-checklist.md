@@ -104,7 +104,7 @@ Markdown tables into the 1,000-character dashboard fields.
 2. Try **Xem**, **Luyện** and **Nghe chép**. Recording uses the extension's own
    mic-permission page. Audio stays on the device by default (Chrome on-device
    recognition; the English pack downloads only from the **Tải gói tiếng Anh**
-   click in Settings → Nói). If a Gemini key is configured and **Ưu tiên AI** is
+   click in Settings → Nghe & Nói). If a Gemini key is configured and **Ưu tiên AI** is
    on, the take streams to Gemini Live and no transcript is stored. In Luyện,
    record one take and press **Kiểm tra** to see the word-level text-match diff;
    it is not a pronunciation score and no audio/transcript/diff is stored.
@@ -127,7 +127,7 @@ Run with a real Gemini key in a fresh Chrome profile and record the result next
 to each item. The automated lane cannot call Gemini Live or Gemini TTS.
 
 - [ ] **On-device default:** fresh profile → Luyện → **Ghi âm** shows on-device
-  text with no Gemini key; Settings → Nói shows the pack state and downloads the
+  text with no Gemini key; Settings → Nghe & Nói shows the pack state and downloads the
   English pack only from the **Tải gói tiếng Anh** click; audio stays local.
 - [ ] **Engine switch:** turn **Ưu tiên AI** on with a Gemini key → the next take
   uses Gemini Live and its disclosure names Google; turn it off → the next take
@@ -148,7 +148,7 @@ to each item. The automated lane cannot call Gemini Live or Gemini TTS.
   nghe trực tiếp** or **Ưu tiên AI** persists and applies to the next recording.
 - [ ] **Both surfaces:** live text works in Chrome's side panel and the in-page
   panel; mic-policy fallback still works.
-- [ ] **Google TTS:** enable in Settings → Nói, choose a voice and each model,
+- [ ] **Google TTS:** enable in Settings → Nghe & Nói, choose a voice and each model,
   press the speaker in a lookup card; Google audio plays with a loading state;
   turn the toggle off / remove the key / go offline → on-device voice fallback,
   lookup still opens.

@@ -226,7 +226,7 @@ export function resolveDeviceSpeechSupport(
 /**
  * Probe the on-device English pack without downloading anything: `available`
  * only reads Chrome's local state. This is the single probe shared by the
- * drill hook and the Nói tab. A missing engine is `unsupported`; a
+ * drill hook and the Nghe & Nói tab. A missing engine is `unsupported`; a
  * constructor without the static or a rejected reply is `unavailable`; a
  * malformed value normalizes to `unsupported` — never an invented download.
  */
