@@ -159,6 +159,10 @@ describe('ReaderHome reading history (#224)', () => {
       (span) => span.textContent === longTitle,
     );
     expect(titleSpan?.className).toContain('truncate');
+    const metaSpan = [...container.querySelectorAll('span')].find((span) =>
+      span.textContent?.includes('example.com'),
+    );
+    expect(metaSpan?.className).toContain('truncate');
     expect(titleSpan?.closest('div')?.className).toContain('min-w-0');
     expect(buttonByLabel(container, `Xoá ${longTitle}`)).toBeTruthy();
   });
