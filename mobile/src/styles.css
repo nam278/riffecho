@@ -924,7 +924,11 @@
   }
 
   .lookup-sheet-out {
-    animation: lookup-sheet-out 150ms ease-in;
+    /* `forwards` holds the faded-out end state until the parent
+     * unmounts the sheet (~10ms after the animation ends); without
+     * it the panel snaps back to opacity 1 for a frame — a visible
+     * pop-out flash on every close. */
+    animation: lookup-sheet-out 150ms ease-in forwards;
   }
 
   .lookup-backdrop-in {
@@ -932,6 +936,6 @@
   }
 
   .lookup-backdrop-out {
-    animation: lookup-backdrop-out 150ms ease-in;
+    animation: lookup-backdrop-out 150ms ease-in forwards;
   }
 }

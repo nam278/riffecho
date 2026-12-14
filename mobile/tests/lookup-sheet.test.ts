@@ -470,6 +470,10 @@ describe('LookupSheet enter/exit motion', () => {
     expect(backdropAndPanel(container).backdrop?.className).toContain(
       'lookup-backdrop-out',
     );
+    // Panel controls must not fire lookups/speech during the exit.
+    expect(backdropAndPanel(container).panel?.className).toContain(
+      'pointer-events-none',
+    );
     // A second press during the exit must not double-close.
     await act(async () => {
       closeButton?.dispatchEvent(

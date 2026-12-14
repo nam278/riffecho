@@ -396,7 +396,9 @@ export function LookupSheet({
       />
       <div
         className={`relative max-h-[85dvh] w-full max-w-[560px] overflow-y-auto rounded-t-2xl border-2 border-b-0 border-foreground bg-card p-4 pb-[max(1rem,env(safe-area-inset-bottom),var(--safe-area-inset-bottom,0px))] ${
-          closing ? 'lookup-sheet-out' : 'lookup-sheet-in'
+          closing
+            ? 'lookup-sheet-out pointer-events-none'
+            : 'lookup-sheet-in'
         }`}
       >
         <div
