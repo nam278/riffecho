@@ -11,15 +11,20 @@ import {
   themeStyleLabel,
 } from '@riff/lib/theme';
 
-// No Phụ đề tab on mobile (owner-directed 2026-12-13): mobile has no
-// in-video subtitle overlay and no page subtitle strip, so the extension's
-// subtitle-style settings have nothing to style. The schema fields stay
-// for storage compatibility.
-export type SettingsTabId = 'general' | 'translate' | 'speak' | 'ai';
+// Phụ đề tab restored on mobile (owner request 2026-12-15, replacing the
+// 2026-12-13 removal): mobile has the in-video subtitle overlay only, so
+// this tab styles that surface with the extension's shared style fields.
+export type SettingsTabId =
+  | 'general'
+  | 'translate'
+  | 'subtitle'
+  | 'speak'
+  | 'ai';
 
 export const SETTINGS_TABS: ReadonlyArray<{ id: SettingsTabId; label: string }> = [
   { id: 'general', label: 'Thiết lập chung' },
   { id: 'translate', label: 'Dịch' },
+  { id: 'subtitle', label: 'Phụ đề' },
   { id: 'speak', label: 'Nghe & Nói' },
   { id: 'ai', label: 'AI' },
 ];
