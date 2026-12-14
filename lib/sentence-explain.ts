@@ -10,6 +10,7 @@
  * prompt plus exactly the sentence, no context, no history.
  */
 import type { AiMessage } from './ai/types';
+import { aiAnswerCacheKey } from './ai-answer';
 import { MAX_LOOKUP_LENGTH } from './lookup';
 import type { RiffStorage } from './storage';
 
@@ -46,13 +47,7 @@ export function sentenceExplanationCacheKey(input: {
   baseUrl: string;
   text: string;
 }): string {
-  return [
-    input.provider,
-    input.model,
-    input.effort,
-    input.baseUrl,
-    input.text,
-  ].join('\u0000');
+  return aiAnswerCacheKey({ kind: 'explain', ...input });
 }
 
 export function readCachedSentenceExplanation(key: string): string | null {

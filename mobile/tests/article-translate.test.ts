@@ -23,6 +23,7 @@ import {
 } from '@/state/article-translate';
 import type { LookupSettingsSnapshot } from '@/state/lookup';
 import { resetAiCatalogCache } from '@/state/ai-config';
+import { sentenceExplanationCacheKey } from '@riff/lib/sentence-explain';
 
 function baseSettings(
   overrides: Partial<LookupSettingsSnapshot> = {},
@@ -276,18 +277,16 @@ describe('translateArticleParagraph with AI configured', () => {
       text: PARAGRAPH,
     };
     const paragraphKey = articleParagraphAnswerKey(parts);
-    expect(paragraphKey.startsWith('reader-paragraph\u0000')).toBe(true);
+    // The shared identity puts the answer family in the kind slot, so
+    // two families can never reuse each other's answer for the same
+    // provider/model/text.
+    expect(paragraphKey.split('\u0000')[4]).toBe('reader-paragraph');
+    expect(sentenceExplanationCacheKey(parts).split('\u0000')[4]).toBe(
+      'explain',
+    );
     expect(paragraphKey).toContain(parts.model);
     expect(paragraphKey).toContain(PARAGRAPH);
-    expect(paragraphKey).not.toBe(
-      [
-        parts.provider,
-        parts.model,
-        parts.effort,
-        parts.baseUrl,
-        PARAGRAPH,
-      ].join('\u0000'),
-    );
+    expect(paragraphKey).not.toBe(sentenceExplanationCacheKey(parts));
   });
 });
 

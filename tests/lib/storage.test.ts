@@ -1879,9 +1879,9 @@ describe('AI translation cache', () => {
 describe('AI answer cache', () => {
   const CACHE_KEY = 'opencode-go|deepseek-v4.1-flash|high|1234abcd';
   const EXPLAIN_KEY =
-    'opencode-go\u0000model\u0000high\u0000https://api.example/v1\u0000Hello world.';
+    'opencode-go\u0000model\u0000high\u0000https://api.example/v1\u0000explain\u0000Hello world.';
   const READER_KEY =
-    'reader-paragraph\u0000opencode-go\u0000model\u0000high\u0000https://api.example/v1\u0000A paragraph.';
+    'opencode-go\u0000model\u0000high\u0000https://api.example/v1\u0000reader-paragraph\u0000A paragraph.';
 
   it('round-trips one answer per identity', async () => {
     const area = createMemoryArea();

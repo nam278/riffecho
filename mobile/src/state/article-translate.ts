@@ -16,11 +16,12 @@
  * (`createArticleParagraphCache` below): keyed by probe index +
  * exact source text, cleared by the host on every document load. A
  * configured translation is also persisted in the bounded AI answer
- * cache (`getAiAnswer`/`putAiAnswer`, 30 days) so reopening an
+ * cache (`getAiAnswer`/`putAiAnswer`, 90 days on mobile) so reopening an
  * article in a later session can reuse it exactly like the subtitle
  * translation cache.
  */
 import { aiFailureKind, type AiFetch } from '@riff/lib/ai';
+import { aiAnswerCacheKey } from '@riff/lib/ai-answer';
 import type { RiffStorage } from '@riff/lib/storage';
 
 import {
@@ -46,9 +47,10 @@ export type ArticleTranslationOutcome =
 
 /**
  * Persistent identity for one paragraph translation: the exact source
- * text plus the resolved model identity. The `reader-paragraph` kind
- * keeps it in its own slot of the shared AI answer cache, so an
- * explanation for the same text can never be served as a translation.
+ * text plus the resolved model identity through the shared answer key,
+ * with kind `reader-paragraph`. That kind slot keeps it apart from a
+ * sentence explanation for the same text, so one can never be served
+ * as the other.
  */
 export function articleParagraphAnswerKey(input: {
   provider: string;
@@ -57,14 +59,7 @@ export function articleParagraphAnswerKey(input: {
   baseUrl: string;
   text: string;
 }): string {
-  return [
-    'reader-paragraph',
-    input.provider,
-    input.model,
-    input.effort,
-    input.baseUrl,
-    input.text.replace(/\s+/g, ' ').trim(),
-  ].join('\u0000');
+  return aiAnswerCacheKey({ kind: 'reader-paragraph', ...input });
 }
 
 /** Visible reason when the effective route cannot translate article text. */
@@ -138,9 +133,9 @@ export async function translateArticleParagraph(input: {
   }
 
   // Persistent reuse (owner ask 2026-12-14): the same paragraph with
-  // the same model identity is reused across sessions for 30 days,
-  // like subtitle translations. Best-effort — a storage failure still
-  // calls AI.
+  // the same model identity is reused across sessions for 90 days on
+  // mobile, like subtitle translations. Best-effort — a storage
+  // failure still calls AI.
   const answerKey = articleParagraphAnswerKey({
     provider: resolution.config.provider.id,
     model: resolution.config.model.id,
