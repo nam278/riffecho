@@ -50,7 +50,6 @@ import {
   lineShadowMode,
   normalizePageSubtitleHexDraft,
   pageSubtitleFontHint,
-  pageSubtitlePreviewFontSize,
   patchBackground,
   patchLineStyle,
   resetLineStyle,
@@ -65,6 +64,7 @@ import {
 } from '@riff/lib/page-subtitle-settings';
 
 import { PreferenceToggle } from '@/screens/PreferenceToggle';
+import { MOBILE_SUBTITLE_BASE_PX } from '@/state/subtitle-overlay';
 
 const SAMPLE_EN = 'The early bird catches the worm.';
 const SAMPLE_VI = 'Chim dậy sớm bắt được sâu.';
@@ -177,7 +177,7 @@ function previewLineStyle(
     fontFamily: value.fontFamily,
     fontWeight: value.fontWeight,
     fontStyle: value.fontStyle,
-    fontSize: `${pageSubtitlePreviewFontSize('in-video', line, sizeScale)}px`,
+    fontSize: `${Math.round(MOBILE_SUBTITLE_BASE_PX[line] * sizeScale * 100) / 100}px`,
     lineHeight: 1.4,
     textShadow: value.textShadow,
     fontSynthesis: 'weight style',

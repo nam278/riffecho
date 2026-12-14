@@ -19,12 +19,12 @@ import {
 } from '@riff/lib/page-subtitle-style';
 
 /**
- * Base font sizes in px at 100% `sizePercent` (extension in-video overlay
- * floor: 18/14). The responsive extension clamp never grows above these on
- * phone-width viewports, so mobile uses them directly and scales by the
- * learner's size setting.
+ * Base font sizes in px at 100% `sizePercent`. Extension's in-video floor
+ * (18/14) is too large over the mobile app's 24dvh video, so mobile uses
+ * a slightly smaller base (owner feedback 2026-12-15); `sizePercent` still
+ * scales from this base across the shared 75–160% range.
  */
-export const MOBILE_SUBTITLE_BASE_PX = { en: 18, vi: 14 } as const;
+export const MOBILE_SUBTITLE_BASE_PX = { en: 15, vi: 12 } as const;
 
 export type SubtitleOverlayLineStyle = {
   color: string;
