@@ -16,7 +16,10 @@ import { Loader2, Sparkles, X } from 'lucide-react';
 
 import { Button } from '@riff/components/ui/button';
 
-import type { ArticleSentenceExplanationOutcome } from '@/state/article-explain';
+import {
+  SENTENCE_EXPLAIN_FAILED_COPY,
+  type ArticleSentenceExplanationOutcome,
+} from '@/state/article-explain';
 
 type ExplainSheetState =
   | { status: 'offer' }
@@ -115,7 +118,7 @@ export function ArticleExplainSheet({
         // throw here is outside that contract — still surface the
         // generic AI failure shape instead of hanging on loading.
         if (generation !== generationRef.current) return;
-        setState({ status: 'error', reason: 'Không gọi được AI. Thử lại.' });
+        setState({ status: 'error', reason: SENTENCE_EXPLAIN_FAILED_COPY });
         return;
       }
       if (generation !== generationRef.current) return;

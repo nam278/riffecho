@@ -9,6 +9,7 @@
  * the transient request config the translation hook consumes.
  */
 import {
+  isAiProviderConfigured,
   MANUAL_AI_PROVIDER,
   listModels,
   manualAiRequestConfig,
@@ -100,18 +101,9 @@ export async function probeAiConfigured(input: {
     configured: false,
     failureKind,
   });
-  if (provider.id === MANUAL_AI_PROVIDER.id) {
-    return manualAiRequestConfig(provider, input.settings.aiModel, apiKey) !==
-      null
-      ? {
-          provider,
-          providerLabel: provider.label,
-          configured: true,
-          failureKind: null,
-        }
-      : unconfigured('not-configured');
-  }
-  if (provider.requiresKey && (apiKey === null || apiKey.trim().length === 0)) {
+  if (
+    !isAiProviderConfigured(provider, input.settings.aiModel, apiKey)
+  ) {
     return unconfigured('not-configured');
   }
   return {

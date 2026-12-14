@@ -51,14 +51,14 @@ type UseTextLookupOptions = {
    */
   lookup: (text: string) => Promise<LookupResult>;
   /**
-   * Panel-only root-selection routing (#236): consulted for root
-   * selections before a lookup card opens. It receives the raw
-   * selected text (sentence-final punctuation intact) because the
-   * sentence detector needs it. `'explain'` = the owner took over
-   * (sentence explanation offer); `'lookup'` = proceed to
-   * submitRoot as before; `'drop'` = the world moved during the
-   * owner's async probe, open nothing. Absent = every root
-   * selection looks up (page paths unchanged).
+   * Root-selection routing for the explain offer (#236), used by the
+   * panel and both page surfaces: consulted for root selections
+   * before a lookup card opens. It receives the raw selected text
+   * (sentence-final punctuation intact) because the sentence detector
+   * needs it. `'explain'` = the owner took over (sentence explanation
+   * offer); `'lookup'` = proceed to submitRoot as before; `'drop'` =
+   * the world moved during the owner's async probe, open nothing.
+   * Absent = every root selection looks up (e.g. popup paths).
    */
   onRootSelection?: (
     text: string,
@@ -69,6 +69,7 @@ type UseTextLookupOptions = {
 const TRIGGER_SCOPE = '[data-lookup-scope]';
 const TRIGGER_TEXT = '[data-lookup-text]';
 const LOOKUP_CARD_ID = '[data-lookup-card-id]';
+const EXPLAIN_CARD = '[data-sentence-explain]';
 const NON_TEXT_INPUT =
   'input, textarea, select, [contenteditable=""], [contenteditable="true"], [contenteditable="plaintext-only"]';
 const DRAG_THRESHOLD_PX = 4;
@@ -347,6 +348,19 @@ export function useTextLookup({
       ) {
         // The page subtitle runs its own lookup stack; the page-wide overlay
         // must not open a duplicate card for the same gesture.
+        return;
+      }
+      if (
+        event
+          .composedPath()
+          .some(
+            (node) =>
+              node instanceof Element &&
+              node.closest(EXPLAIN_CARD) !== null,
+          )
+      ) {
+        // Gestures inside the explanation card are card chrome, not a
+        // new root selection (page-wide scope has no text gate).
         return;
       }
 

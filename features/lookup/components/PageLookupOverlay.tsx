@@ -133,7 +133,8 @@ export function PageLookupOverlay({
     sentence: string;
     anchor: LookupAnchor;
   } | null>(null);
-  const routeRootSelection = useCallback(    async (
+  const routeRootSelection = useCallback(
+    async (
       text: string,
       anchor: LookupAnchor,
     ): Promise<'explain' | 'lookup'> => {

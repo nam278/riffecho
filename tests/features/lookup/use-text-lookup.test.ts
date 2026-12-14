@@ -150,4 +150,18 @@ describe('useTextLookup root-selection routing', () => {
     );
     expect(lookup).toHaveBeenCalledTimes(1);
   });
+
+  it('ignores gestures inside the open explanation card', async () => {
+    const onRootSelection = vi.fn(async () => 'explain' as const);
+    renderProbe(onRootSelection);
+    const card = document.createElement('div');
+    card.setAttribute('data-sentence-explain', '');
+    card.textContent = SENTENCE;
+    document.body.appendChild(card);
+
+    await fireSentenceSelection(card);
+
+    expect(onRootSelection).not.toHaveBeenCalled();
+    expect(lookup).not.toHaveBeenCalled();
+  });
 });
