@@ -10,9 +10,12 @@
  * is open the plugin HIDES the article WebView (the view stays in
  * the hierarchy — never removed) and re-shows it on close with page
  * state and scroll intact. Right before hiding, a JPEG snapshot of
- * the visible page is captured and painted (blurred/dimmed) in this
- * container behind the sheet, so hiding never leaves a blank grey
- * area; a failed/timed-out capture simply leaves the plain
+ * the visible page is captured, pre-decoded, and painted in this
+ * container behind the sheet (dimmed by the sheet scrim; no CSS
+ * blur filter — its first raster lag flashed the container dark),
+ * so hiding never leaves a blank area; a failed/timed-out or
+ * mostly-black (unrasterized tiles right after a scroll) capture
+ * simply leaves the plain
  * container. The original page is the only reading
  * surface (#220): a native load failure or any native open failure
  * shows the failed state with the system-browser last resort, while
@@ -168,6 +171,15 @@ const SNAPSHOT_TIMEOUT_MS = 2100;
  * on expiry the sheet opens over the plain container as before.
  */
 const SNAPSHOT_DECODE_TIMEOUT_MS = 250;
+
+/**
+ * Crossfade budget for hiding the native view over the snapshot:
+ * the plugin animates the WebView's alpha out over exactly this
+ * long while the snapshot <img> fades in beneath (`.article-
+ * snapshot-in`, same 180ms) — a hard cut from the live page to
+ * the softer capture reads as a flash. Keep the two in sync.
+ */
+const SNAPSHOT_FADE_MS = 180;
 
 /** Resolves once the data URL has decoded (or failed to). Never rejects. */
 function preloadSnapshotImage(dataUrl: string): Promise<void> {
@@ -419,7 +431,9 @@ export function ArticleScreen({
       if (snapshotStale()) return false;
     }
     setSheetSnapshot(snapshot);
-    void setArticleBrowserVisible(false).catch(() => undefined);
+    void setArticleBrowserVisible(false, SNAPSHOT_FADE_MS).catch(
+      () => undefined,
+    );
     return true;
   }, []);
 
@@ -955,10 +969,9 @@ export function ArticleScreen({
             <img
               alt=""
               aria-hidden="true"
-              className="absolute inset-0 h-full w-full object-cover"
+              className="article-snapshot-in absolute inset-0 h-full w-full object-cover"
               data-article-snapshot=""
               src={sheetSnapshot}
-              style={{ filter: 'blur(2px) brightness(0.85)' }}
             />
           ) : null}
           {!webReady ? (

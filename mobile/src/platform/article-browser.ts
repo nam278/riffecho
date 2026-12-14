@@ -10,8 +10,8 @@
  * hierarchy — never removed) while a React sheet sits above it, so
  * page state and scroll survive a lookup round-trip. Just before
  * hiding, `captureSnapshot` grabs a JPEG of the visible page so the
- * host can show it (blurred/dimmed) behind the sheet instead of a
- * blank container; it resolves empty/null on any failure. Injected page
+ * host can crossfade it in behind the sheet instead of a blank
+ * container; it resolves empty/null on any failure. Injected page
  * scripts are TS string builders (`state/article-inject`) evaluated
  * through `evaluate`; their bridge messages surface as
  * `wordTap` / `paragraphs` / `paragraphAction` events beside the
@@ -57,7 +57,10 @@ interface ArticleBrowserPlugin {
   close(): Promise<void>;
   goBack(): Promise<{ canGoBack: boolean }>;
   resize(options: { frame: ArticleFrame }): Promise<void>;
-  setVisible(options: { visible: boolean }): Promise<void>;
+  setVisible(options: {
+    visible: boolean;
+    fadeMs?: number;
+  }): Promise<void>;
   captureSnapshot(): Promise<{ dataUrl: string | null }>;
   evaluate(options: { script: string }): Promise<void>;
   openSystemBrowser(options: { url: string }): Promise<void>;
@@ -141,9 +144,10 @@ export async function resizeArticleBrowser(
 
 export async function setArticleBrowserVisible(
   visible: boolean,
+  fadeMs = 0,
 ): Promise<void> {
   if (!isArticleBrowserAvailable()) return;
-  await nativePlugin.setVisible({ visible });
+  await nativePlugin.setVisible({ visible, fadeMs });
 }
 
 /**

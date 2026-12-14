@@ -1,5 +1,7 @@
 package com.riffecho.app.articlebrowser;
 
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
 import android.app.Activity;
 import android.content.Intent;
 import android.graphics.Bitmap;
@@ -56,6 +58,9 @@ public class ArticleBrowserPlugin extends Plugin {
     private WebView webView;
     private FrameLayout container;
     private boolean snapshotCaptureInFlight;
+    // Main-thread only: bumped on every setVisible so a fade-out
+    // interrupted by a re-show cannot hide the view afterwards.
+    private int visibleFadeGeneration;
     private boolean snapshotSoftwareLayerActive;
     private int snapshotPreviousLayerType;
     private String lastOpenedUrl = "";
@@ -308,12 +313,41 @@ public class ArticleBrowserPlugin extends Plugin {
     public void setVisible(PluginCall call) {
         Boolean visible = call.getBoolean("visible");
         boolean show = visible == null || visible;
+        Integer fadeMsValue = call.getInt("fadeMs");
+        long fadeMs = fadeMsValue == null ? 0 : fadeMsValue.longValue();
         getActivity().runOnUiThread(
             () -> {
                 // Hide only: the view stays in the hierarchy so the
                 // page (state + scroll) survives the sheet round-trip.
+                // A fade-out crossfades over the snapshot the host
+                // paints beneath; generation-guarded so a re-show
+                // interrupting the fade always wins.
                 if (webView != null) {
-                    webView.setVisibility(show ? View.VISIBLE : View.INVISIBLE);
+                    visibleFadeGeneration += 1;
+                    int generation = visibleFadeGeneration;
+                    webView.animate().cancel();
+                    if (show) {
+                        webView.setAlpha(1f);
+                        webView.setVisibility(View.VISIBLE);
+                    } else if (fadeMs > 0) {
+                        webView.animate()
+                            .alpha(0f)
+                            .setDuration(fadeMs)
+                            .setListener(new AnimatorListenerAdapter() {
+                                @Override
+                                public void onAnimationEnd(Animator animation) {
+                                    if (generation == visibleFadeGeneration
+                                        && webView != null) {
+                                        webView.setVisibility(View.INVISIBLE);
+                                        webView.setAlpha(1f);
+                                    }
+                                }
+                            })
+                            .start();
+                    } else {
+                        webView.setAlpha(1f);
+                        webView.setVisibility(View.INVISIBLE);
+                    }
                 }
                 call.resolve();
             });
