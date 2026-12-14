@@ -80,7 +80,7 @@ Practice progress, riff status, loop marks, saved videos and the local game prof
 ### Website content — Yes
 
 ```text
-YouTube captions/transcript, the current sentence, the preceding sentence as AI context, up to 3 upcoming sentences for prefetched AI translation, text selected for lookup (including Google TTS text only when enabled and the speaker is pressed), and (panel /btw only) the chosen video context. Sent only to the service the learner chose for that feature. The Practice Check diff itself is computed locally and is not sent anywhere.
+YouTube captions/transcript, the current sentence, the preceding sentence as AI context, up to 3 upcoming sentences for prefetched AI translation, text selected for lookup (including Google TTS text only when enabled and the speaker is pressed), the one selected sentence when the learner taps "Giải thích câu này" (AI configured), and (panel /btw only) the chosen video context. Sent only to the service the learner chose for that feature. The Practice Check diff itself is computed locally and is not sent anywhere.
 ```
 
 Leave these **unticked**:
@@ -108,8 +108,9 @@ data except for support the learner asks for or security/legal compliance.
 Data reaches third parties only to provide the feature the learner requested:
 YouTube (captions/player), `dictionaryapi.dev` (definitions), and the configured
 AI provider (OpenCode Go, Google Gemini, or the custom OpenAI-compatible endpoint
-the learner saved) for optional AI translation, lookup gloss, `/btw` (panel or
-popup), Google TTS, and Gemini live Luyện transcription when Ưu tiên AI is on.
+the learner saved) for optional AI translation, lookup gloss, sentence
+explanation, `/btw` (panel or popup), Google TTS, and Gemini live Luyện
+transcription when Ưu tiên AI is on.
 Each has its own privacy policy.
 
 ## Privacy policy URL
@@ -153,8 +154,8 @@ Homepage: https://github.com/nam278/riffecho
    popup lookup field to open the lookup card. Lookup is on by default and can
    be disabled in **Cài đặt → Thiết lập chung**. Google pronunciation is off by
    default; without it the card uses on-device speech synthesis.
-4. AI translation, `/btw` chat, Google TTS and Gemini live transcription require
-   a configured provider: a reviewer OpenCode Go or Google Gemini API key, or any
+4. AI translation, sentence explanation, `/btw` chat, Google TTS and Gemini live
+   transcription require a configured provider: a reviewer OpenCode Go or Google Gemini API key, or any
    OpenAI-compatible endpoint (Base URL + Model ID, key optional); they are not
    needed to verify the core learning features. On-device **Máy nghe** works
    without a key once the English pack is installed. The popup `/btw` variant
