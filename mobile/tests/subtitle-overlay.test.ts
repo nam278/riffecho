@@ -83,12 +83,12 @@ describe('resolveSubtitleOverlay translation line', () => {
 describe('resolveSubtitleOverlay style', () => {
   it('uses the extension in-video defaults: white EN/VI, drop shadow, transparent background', () => {
     const view = resolveSubtitleOverlay(baseInput());
-    expect(MOBILE_SUBTITLE_BASE_PX).toEqual({ en: 15, vi: 12 });
+    expect(MOBILE_SUBTITLE_BASE_PX).toEqual({ en: 12, vi: 10 });
     expect(view?.enStyle).toMatchObject({
       color: '#ffffff',
       fontWeight: 500,
       fontStyle: 'normal',
-      fontSize: 15,
+      fontSize: 12,
       lineHeight: 1.35,
       opacity: 1,
     });
@@ -96,7 +96,7 @@ describe('resolveSubtitleOverlay style', () => {
       color: '#ffffff',
       fontWeight: 400,
       fontStyle: 'normal',
-      fontSize: 12,
+      fontSize: 10,
       lineHeight: 1.35,
       opacity: 0.92,
     });
@@ -135,14 +135,14 @@ describe('resolveSubtitleOverlay style', () => {
       color: '#ffcc00',
       fontWeight: 800,
       fontStyle: 'italic',
-      fontSize: 22.5,
+      fontSize: 18,
       opacity: 1,
     });
     expect(view?.enStyle.fontFamily).toContain('Nunito');
     expect(view?.viStyle).toMatchObject({
       color: '#ffffff',
       fontWeight: 400,
-      fontSize: 9.6,
+      fontSize: 8,
       opacity: 0.92,
       textShadow: 'none',
     });

@@ -21,10 +21,10 @@ import {
 /**
  * Base font sizes in px at 100% `sizePercent`. Extension's in-video floor
  * (18/14) is too large over the mobile app's 24dvh video, so mobile uses
- * a slightly smaller base (owner feedback 2026-12-15); `sizePercent` still
- * scales from this base across the shared 75–160% range.
+ * a smaller base (owner feedback 2026-12-15: ~75% of 15/12); `sizePercent`
+ * still scales from this base across the shared 75–160% range.
  */
-export const MOBILE_SUBTITLE_BASE_PX = { en: 15, vi: 12 } as const;
+export const MOBILE_SUBTITLE_BASE_PX = { en: 12, vi: 10 } as const;
 
 export type SubtitleOverlayLineStyle = {
   color: string;

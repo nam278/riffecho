@@ -33,12 +33,11 @@ export function InVideoSubtitle({ view }: { view: SubtitleOverlayView }) {
   return (
     <div
       aria-label="Phụ đề RiffEcho"
-      className="pointer-events-none absolute inset-x-0 z-10 text-center select-none"
+      className="pointer-events-none absolute inset-x-0 bottom-0 z-10 text-center select-none"
       data-riffecho-subtitle=""
-      style={{ bottom: 'clamp(32px, 14%, 56px)' }}
     >
       <div
-        className="px-[7%] text-center"
+        className="px-[7%] pb-1 text-center"
         style={{ background: view.background }}
       >
         <p className="m-0" lang="en" style={lineStyle(view.enStyle)}>

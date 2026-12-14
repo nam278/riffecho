@@ -207,7 +207,7 @@ function SubtitlePreview({
         }}
       >
         <div
-          className="px-3 pb-5 text-center"
+          className="px-3 pb-1 text-center"
           style={{ background: resolved.background.background }}
         >
           <p
