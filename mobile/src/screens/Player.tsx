@@ -1459,6 +1459,25 @@ export function PlayerScreen({
             <Sparkles aria-hidden="true" className="size-5" />
           </Button>
         ) : null}
+        {player.status === 'ready' ? (
+          <Button
+            aria-label={
+              fullscreenStage ? 'Thoát toàn màn hình' : 'Phóng to video'
+            }
+            aria-pressed={fullscreenStage}
+            className="size-11 shrink-0"
+            onClick={() => setFullscreen((value) => !value)}
+            size="icon"
+            type="button"
+            variant="outline"
+          >
+            {fullscreenStage ? (
+              <Minimize2 aria-hidden="true" className="size-5" />
+            ) : (
+              <Maximize2 aria-hidden="true" className="size-5" />
+            )}
+          </Button>
+        ) : null}
         <Button
           aria-label={focus ? 'Thoát tập trung' : 'Chế độ tập trung'}
           aria-pressed={focus}
@@ -1545,30 +1564,20 @@ export function PlayerScreen({
           {subtitleOverlay !== null ? (
             <InVideoSubtitle view={subtitleOverlay} />
           ) : null}
-          {player.status === 'ready' ? (
+          {fullscreenStage ? (
             <button
-              aria-label={
-                fullscreenStage ? 'Thoát toàn màn hình' : 'Phóng to video'
-              }
-              aria-pressed={fullscreenStage}
+              aria-label="Thoát toàn màn hình"
+              aria-pressed
               className="btn-press absolute top-2 right-2 z-20 flex size-11 shrink-0 items-center justify-center rounded-full border-2 border-primary-foreground bg-primary/80 text-primary-foreground shadow-lg active:bg-primary"
-              onClick={() => setFullscreen((value) => !value)}
-              style={
-                fullscreenStage
-                  ? {
-                      top: 'max(8px, env(safe-area-inset-top), var(--safe-area-inset-top, 0px))',
-                      right:
-                        'max(8px, env(safe-area-inset-right), var(--safe-area-inset-right, 0px))',
-                    }
-                  : undefined
-              }
+              onClick={() => setFullscreen(false)}
+              style={{
+                top: 'max(8px, env(safe-area-inset-top), var(--safe-area-inset-top, 0px))',
+                right:
+                  'max(8px, env(safe-area-inset-right), var(--safe-area-inset-right, 0px))',
+              }}
               type="button"
             >
-              {fullscreenStage ? (
-                <Minimize2 aria-hidden="true" className="size-5" />
-              ) : (
-                <Maximize2 aria-hidden="true" className="size-5" />
-              )}
+              <Minimize2 aria-hidden="true" className="size-5" />
             </button>
           ) : null}
         </div>
