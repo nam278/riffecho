@@ -57,7 +57,7 @@ import {
   setLineShadowMode,
   type PageSubtitleCustomMode,
   type PageSubtitleLineId,
-} from '../page-subtitle-settings-view';
+} from '@/lib/page-subtitle-settings';
 import { PageSubtitlePreview } from './PageSubtitlePreview';
 
 type PageSubtitleSettingsProps = {

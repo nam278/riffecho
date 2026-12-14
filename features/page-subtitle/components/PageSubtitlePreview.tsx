@@ -4,7 +4,7 @@ import {
   pageSubtitlePreviewBorderColor,
   pageSubtitlePreviewFontSize,
   type PageSubtitleLineId,
-} from '@/features/page-subtitle/page-subtitle-settings-view';
+} from '@/lib/page-subtitle-settings';
 import {
   PAGE_SUBTITLE_OVERLAY_VI_OPACITY,
   resolvePageSubtitleStyle,

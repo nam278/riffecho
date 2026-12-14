@@ -30,7 +30,7 @@ import {
   setLineColorMode,
   setLineEdge,
   setLineShadowMode,
-} from '@/features/page-subtitle/page-subtitle-settings-view';
+} from '@/lib/page-subtitle-settings';
 import {
   PAGE_SUBTITLE_AUTO_SHADOW,
   PAGE_SUBTITLE_EDGE_SEED,
