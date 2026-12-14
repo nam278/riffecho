@@ -443,8 +443,9 @@ export function PlayerScreen({
         if (anchorEl.closest('input, textarea')) return;
         if (text === lastSelectionRef.current) return;
         lastSelectionRef.current = text;
-        // The detector needs the sentence-final punctuation that
-        // `normalizeLookupText` strips for dictionary lookup.
+        // Keep the raw selection for the explain offer: the detector
+        // only needs 2+ words, while `normalizeLookupText` strips the
+        // punctuation the offer shows verbatim.
         if (!isSentenceLikeSelection(rawText)) {
           if (pauseVideoOnLookup) pauseVideoForLookup();
           setLookupInitialText(text);

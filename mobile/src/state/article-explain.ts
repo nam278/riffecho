@@ -10,11 +10,13 @@
  *
  * Payload discipline: the user message is exactly the selected
  * sentence (whitespace-collapsed, capped at the shared 500-char
- * selection limit). No article context, no neighbouring sentences,
- * no history — one request, one short answer. Answers are reused
- * in-memory first and then from the bounded AI answer cache
- * (`getAiAnswer`/`putAiAnswer`, 90 days on mobile) when the host's
- * storage exposes it; nothing else is written.
+ * selection limit by default; the reader's per-paragraph chip passes
+ * `maxChars: 1_000` for text captured at install). No article
+ * context, no neighbouring sentences, no history — one request, one
+ * short answer. Answers are reused in-memory first and then from the
+ * bounded AI answer cache (`getAiAnswer`/`putAiAnswer`, 90 days on
+ * mobile) when the host's storage exposes it; nothing else is
+ * written.
  *
  * Gating: the affordance itself is offered by the host only when
  * the detector accepts the selection AND the no-network probe says

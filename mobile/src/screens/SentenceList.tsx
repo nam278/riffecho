@@ -161,7 +161,11 @@ export function SentenceList({
 
                 <span className="min-w-0 flex-1">
                   <span className="flex flex-wrap items-center gap-1.5 text-[11px] font-extrabold tracking-[0.1em] uppercase select-none">
-                    <span className="font-mono tabular-nums">
+                    <span
+                      className={`font-mono tabular-nums${
+                        active ? ' text-secondary-foreground' : ''
+                      }`}
+                    >
                       {formatTime(segment.startMs / 1000)}–
                       {formatTime(segment.endMs / 1000)}
                     </span>

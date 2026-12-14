@@ -568,9 +568,11 @@ ${POST_HELPER}
       row.appendChild(btn);
       // Explain chip (#236 reader surface): same compact icon-only
       // metrics, injected only while the host's no-network AI probe
-      // says a provider is configured. The host re-checks config at
-      // tap time and owns the sheet/request.
-      if (EXPLAIN_ENABLED) {
+      // says a provider is configured. One-word paragraphs (bylines,
+      // labels) are not explainable, so they get no chip instead of a
+      // button that silently no-ops. The host re-checks config at tap
+      // time and owns the sheet/request.
+      if (EXPLAIN_ENABLED && text.split(' ').length >= 2) {
         var explainBtn = document.createElement('button');
         explainBtn.type = 'button';
         explainBtn.className = 'riffecho-dich-btn riffecho-explain-btn';

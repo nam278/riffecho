@@ -674,6 +674,23 @@ describe('paragraph explain chip injection (#236 reader surface)', () => {
     ]);
   });
 
+  it('omits the explain chip on a one-word paragraph', () => {
+    document.body.innerHTML = '<p>Photo</p><p>Two words</p>';
+    runScript(buildParagraphActionsScript({ explain: true }));
+
+    expect(document.querySelectorAll('.riffecho-explain-btn')).toHaveLength(1);
+    expect(
+      document.querySelector(
+        '[data-riffecho-dich-row="0"] .riffecho-explain-btn',
+      ),
+    ).toBeNull();
+    expect(
+      document.querySelector(
+        '[data-riffecho-dich-row="1"] .riffecho-explain-btn',
+      ),
+    ).not.toBeNull();
+  });
+
   it('omits the explain chip without the host AI-configured flag', () => {
     document.body.innerHTML = '<p>Some paragraph text here.</p>';
     runScript(buildParagraphActionsScript());
