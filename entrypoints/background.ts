@@ -66,9 +66,9 @@ import {
 import {
   getRiffStorage,
   isAiKeyStorageKey,
-  isAiTranslationKey,
 } from '../lib/storage';
 import {
+  clearSentenceExplanationCache,
   isSentenceExplainRequest,
   type SentenceExplainResponse,
 } from '../lib/sentence-explain';
@@ -78,6 +78,7 @@ import {
   translatePageSubtitleBatchWithAi,
   translatePageSubtitleWithAi,
 } from './background/ai-translation';
+import { aiCacheInvalidation } from './background/cache-invalidation';
 import { mintLiveTranscribeToken } from './background/live-transcribe';
 import { synthesizeLookupTts } from './background/lookup-tts';
 import { probeBackgroundAiConfigured } from './background/ai-request-config';
@@ -109,13 +110,15 @@ export default defineBackground(() => {
       return;
     }
     // The panel owns the clear/delete actions; drop this worker's session
-    // cache so an in-flight response cannot re-seed a cleared document.
-    const removedAiCache = Object.entries(changes).some(
-      ([key, change]) =>
-        isAiTranslationKey(key) && change.newValue === undefined,
-    );
-    if (removedAiCache) {
+    // caches so an in-flight response cannot re-seed a cleared document
+    // (translations) and a cleared explanation is not served from the
+    // worker's in-memory LRU until restart.
+    const invalidated = aiCacheInvalidation(changes);
+    if (invalidated.translations) {
       invalidateAiTranslationCacheMemory();
+    }
+    if (invalidated.answers) {
+      clearSentenceExplanationCache();
     }
     // An AI key changes the page lookup gloss/cache signature without
     // rewriting the index, so it must relay the settings slices too.
