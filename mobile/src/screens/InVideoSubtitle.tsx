@@ -19,7 +19,7 @@ function lineStyle(style: SubtitleOverlayLineStyle): CSSProperties {
     fontFamily: style.fontFamily,
     fontWeight: style.fontWeight,
     fontStyle: style.fontStyle,
-    fontSize: `${style.fontSize}px`,
+    fontSize: style.fontSize,
     lineHeight: style.lineHeight,
     opacity: style.opacity,
     textShadow: style.textShadow,
