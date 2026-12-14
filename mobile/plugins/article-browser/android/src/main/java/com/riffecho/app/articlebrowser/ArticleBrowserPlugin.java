@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.Rect;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
@@ -11,6 +12,7 @@ import android.os.SystemClock;
 import android.util.Base64;
 import android.util.Log;
 import android.view.View;
+import android.view.PixelCopy;
 import android.view.ViewGroup;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
@@ -52,6 +54,8 @@ public class ArticleBrowserPlugin extends Plugin {
     private WebView webView;
     private FrameLayout container;
     private boolean snapshotCaptureInFlight;
+    private boolean snapshotSoftwareLayerActive;
+    private int snapshotPreviousLayerType;
     private String lastOpenedUrl = "";
 
     // MARK: - Frame helpers
@@ -304,16 +308,18 @@ public class ArticleBrowserPlugin extends Plugin {
      * while it is still shown so the React host can paint it behind
      * a sheet after {@code setVisible(false)} hides the native view
      * (the native view sits above the React DOM, so a sheet cannot
-     * overlay it directly). The capture temporarily switches the
-     * view to a SOFTWARE layer and waits for the next compositor
-     * frame ({@code postVisualStateCallback}) before drawing: on
-     * real devices the hardware-accelerated WebView draws blank
-     * into a software Bitmap (the emulator's software GL hides
-     * this). Best-effort by contract: resolves {@code {dataUrl: ""}}
-     * on any failure (no view, zero size, draw/encode failure) and
-     * never rejects — the host falls back to its plain container.
-     * Only the article WebView is drawn; the bridge WebView is
-     * never touched.
+     * overlay it directly). Primary capture is {@code PixelCopy}
+     * from the window surface over the view's rect: drawing a
+     * hardware-accelerated WebView into a software Bitmap comes
+     * back blank/gray on real devices (notably Xiaomi), while the
+     * emulator's software GL hid that. If PixelCopy errors or
+     * returns a blank bitmap, fall back to the temporary SOFTWARE
+     * layer + {@code postVisualStateCallback} draw. A settle-once
+     * timeout bounds the whole attempt. Best-effort by contract:
+     * resolves {@code {dataUrl: ""}} on any failure (no view, zero
+     * size, copy/draw/encode failure) and never rejects — the host
+     * falls back to its plain container. Only the article surface
+     * is copied; the bridge WebView is never touched.
      */
     @PluginMethod
     public void captureSnapshot(PluginCall call) {
@@ -339,56 +345,206 @@ public class ArticleBrowserPlugin extends Plugin {
                     return;
                 }
                 snapshotCaptureInFlight = true;
-                int previousLayerType = target.getLayerType();
-                target.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
-                // Settle-once: whichever of the visual-state callback
-                // or a 1s timeout fires first restores the layer type
-                // and resolves; the loser is dropped. Without the
-                // timeout a never-committing frame (detached view,
-                // host already hid it) would strand the call and
-                // leave the view in the software layer indefinitely.
+                snapshotSoftwareLayerActive = false;
+                // Settle-once across PixelCopy / software-draw
+                // fallback / timeout: whichever path settles first
+                // restores state and resolves; late paths recycle
+                // their bitmaps and drop. The host races this call
+                // with its own budget and falls back to a plain
+                // container on expiry, so a slow capture only ever
+                // costs the backdrop, never the sheet.
                 AtomicBoolean settled = new AtomicBoolean(false);
                 Handler handler = new Handler(Looper.getMainLooper());
                 Runnable timeout = () -> {
-                    if (settled.compareAndSet(false, true)) {
-                        snapshotCaptureInFlight = false;
-                        target.setLayerType(previousLayerType, null);
+                    if (!settled.get()) {
                         Log.w("ArticleBrowser", "snapshot capture timed out");
-                        JSObject result = new JSObject();
-                        result.put("dataUrl", "");
-                        call.resolve(result);
                     }
+                    settleSnapshotCapture(call, settled, target, "");
                 };
-                handler.postDelayed(timeout, 1000);
-                target.postVisualStateCallback(
-                    SystemClock.uptimeMillis(),
-                    new WebView.VisualStateCallback() {
-                        @Override
-                        public void onComplete(long requestId) {
-                            if (!settled.compareAndSet(false, true)) {
+                handler.postDelayed(timeout, 1800);
+                Bitmap pixels = null;
+                try {
+                    int[] location = new int[2];
+                    target.getLocationInWindow(location);
+                    Rect rect = new Rect(
+                        location[0],
+                        location[1],
+                        location[0] + target.getWidth(),
+                        location[1] + target.getHeight());
+                    pixels = Bitmap.createBitmap(
+                        rect.width(), rect.height(), Bitmap.Config.ARGB_8888);
+                    Bitmap capturedPixels = pixels;
+                    PixelCopy.request(
+                        activity.getWindow(),
+                        rect,
+                        capturedPixels,
+                        copyResult -> {
+                            if (settled.get()) {
+                                recycleBitmap(capturedPixels);
                                 return;
                             }
-                            handler.removeCallbacks(timeout);
-                            snapshotCaptureInFlight = false;
-                            String dataUrl = "";
-                            try {
-                                dataUrl = drawSnapshotJpeg(target);
-                            } catch (Throwable failure) {
-                                // Best-effort snapshot: any draw/encode
-                                // failure resolves empty, never throws
-                                // into JS. Logged (was silently swallowed,
-                                // which hid the gray-backdrop failure).
-                                Log.w("ArticleBrowser", "snapshot capture failed", failure);
-                                dataUrl = "";
-                            } finally {
-                                target.setLayerType(previousLayerType, null);
+                            if (copyResult == PixelCopy.SUCCESS
+                                && !isBlankBitmap(capturedPixels)) {
+                                String dataUrl = "";
+                                try {
+                                    dataUrl = encodeBitmapJpeg(capturedPixels);
+                                } catch (Throwable failure) {
+                                    Log.w(
+                                        "ArticleBrowser",
+                                        "snapshot encode failed",
+                                        failure);
+                                } finally {
+                                    recycleBitmap(capturedPixels);
+                                }
+                                settleSnapshotCapture(call, settled, target, dataUrl);
+                                return;
                             }
-                            JSObject result = new JSObject();
-                            result.put("dataUrl", dataUrl);
-                            call.resolve(result);
-                        }
-                    });
+                            Log.w(
+                                "ArticleBrowser",
+                                "PixelCopy snapshot unavailable (result="
+                                    + copyResult
+                                    + ")");
+                            recycleBitmap(capturedPixels);
+                            startSoftwareSnapshotFallback(call, target, settled);
+                        },
+                        handler);
+                } catch (Throwable failure) {
+                    recycleBitmap(pixels);
+                    Log.w("ArticleBrowser", "PixelCopy snapshot failed", failure);
+                    startSoftwareSnapshotFallback(call, target, settled);
+                }
             });
+    }
+
+    /**
+     * Settles a snapshot capture exactly once: clears the in-flight
+     * flag, restores the layer type if the software fallback ran,
+     * and resolves the call. Losers (late callback/timeout) no-op.
+     * All state touched here is main-thread only.
+     */
+    private void settleSnapshotCapture(
+        PluginCall call, AtomicBoolean settled, WebView target, String dataUrl
+    ) {
+        if (!settled.compareAndSet(false, true)) {
+            return;
+        }
+        snapshotCaptureInFlight = false;
+        if (snapshotSoftwareLayerActive) {
+            snapshotSoftwareLayerActive = false;
+            if (target != null) {
+                target.setLayerType(snapshotPreviousLayerType, null);
+            }
+        }
+        JSObject result = new JSObject();
+        result.put("dataUrl", dataUrl);
+        call.resolve(result);
+    }
+
+    /**
+     * Fallback capture when PixelCopy is unavailable or blank:
+     * temporarily switch to a SOFTWARE layer, wait for the next
+     * compositor frame, then draw. The settle helper restores the
+     * previous layer type on every path.
+     */
+    private void startSoftwareSnapshotFallback(
+        PluginCall call, WebView target, AtomicBoolean settled
+    ) {
+        if (settled.get() || snapshotSoftwareLayerActive) {
+            return;
+        }
+        snapshotPreviousLayerType = target.getLayerType();
+        snapshotSoftwareLayerActive = true;
+        target.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
+        try {
+            target.postVisualStateCallback(
+                SystemClock.uptimeMillis(),
+                new WebView.VisualStateCallback() {
+                    @Override
+                    public void onComplete(long requestId) {
+                        if (settled.get()) {
+                            return;
+                        }
+                        String dataUrl = "";
+                        try {
+                            dataUrl = drawSnapshotJpeg(target);
+                        } catch (Throwable failure) {
+                            Log.w(
+                                "ArticleBrowser",
+                                "snapshot capture failed",
+                                failure);
+                        }
+                        settleSnapshotCapture(call, settled, target, dataUrl);
+                    }
+                });
+        } catch (Throwable failure) {
+            Log.w("ArticleBrowser", "software snapshot fallback failed", failure);
+            settleSnapshotCapture(call, settled, target, "");
+        }
+    }
+
+    /**
+     * Encodes a full-size captured bitmap as a backdrop JPEG:
+     * widths above 1080px are scaled down first (the host blurs
+     * the snapshot, so huge real-device surfaces would otherwise
+     * balloon memory and the base64 payload). Does not recycle
+     * {@code source}; the scaled copy is recycled internally.
+     */
+    private String encodeBitmapJpeg(Bitmap source) {
+        if (source == null || source.getWidth() <= 0 || source.getHeight() <= 0) {
+            return "";
+        }
+        Bitmap scaled = source;
+        try {
+            if (source.getWidth() > 1080) {
+                int targetWidth = 1080;
+                int targetHeight = Math.max(
+                    1,
+                    Math.round(
+                        source.getHeight() * (1080f / source.getWidth())));
+                scaled = Bitmap.createScaledBitmap(
+                    source, targetWidth, targetHeight, true);
+            }
+            ByteArrayOutputStream stream = new ByteArrayOutputStream();
+            if (scaled.compress(Bitmap.CompressFormat.JPEG, 70, stream)) {
+                return "data:image/jpeg;base64,"
+                    + Base64.encodeToString(stream.toByteArray(), Base64.NO_WRAP);
+            }
+            return "";
+        } finally {
+            if (scaled != source) {
+                recycleBitmap(scaled);
+            }
+        }
+    }
+
+    /** True when every sampled pixel is identical (blank surface). */
+    private boolean isBlankBitmap(Bitmap bitmap) {
+        try {
+            int width = bitmap.getWidth();
+            int height = bitmap.getHeight();
+            if (width <= 0 || height <= 0) {
+                return true;
+            }
+            int first = bitmap.getPixel(0, 0);
+            int stepX = Math.max(1, width / 24);
+            int stepY = Math.max(1, height / 24);
+            for (int y = 0; y < height; y += stepY) {
+                for (int x = 0; x < width; x += stepX) {
+                    if (bitmap.getPixel(x, y) != first) {
+                        return false;
+                    }
+                }
+            }
+            return true;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private void recycleBitmap(Bitmap bitmap) {
+        if (bitmap != null && !bitmap.isRecycled()) {
+            bitmap.recycle();
+        }
     }
 
     /**
@@ -411,12 +567,7 @@ public class ArticleBrowserPlugin extends Plugin {
                 canvas.scale(scale, scale);
             }
             target.draw(canvas);
-            ByteArrayOutputStream stream = new ByteArrayOutputStream();
-            if (bitmap.compress(Bitmap.CompressFormat.JPEG, 70, stream)) {
-                return "data:image/jpeg;base64,"
-                    + Base64.encodeToString(stream.toByteArray(), Base64.NO_WRAP);
-            }
-            return "";
+            return encodeBitmapJpeg(bitmap);
         } finally {
             bitmap.recycle();
         }

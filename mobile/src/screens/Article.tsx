@@ -146,8 +146,13 @@ const DEFAULT_LOOKUP_SETTINGS: ArticleLookupSettings = {
   aiTtsModel: '',
 };
 
-/** Snapshot capture budget: hiding the WebView never waits longer. */
-const SNAPSHOT_TIMEOUT_MS = 800;
+/**
+ * Snapshot capture budget: hiding the WebView never waits longer.
+ * Sized for the Android PixelCopy + optional fallback path on
+ * slower real devices (native settles at 1.8s too); on expiry the
+ * sheet opens over the plain container exactly as before.
+ */
+const SNAPSHOT_TIMEOUT_MS = 1800;
 
 /**
  * Paragraph TTS cap (#223): the shared capture cap
