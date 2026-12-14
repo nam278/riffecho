@@ -168,10 +168,11 @@
 
 /*
  * v1.16 in-player overlay. The host is anchored to the player bottom (owner
- * request 2026-12-15, matching mobile), on top of the video but below the
- * player's settings menu. Only the EN line takes pointer events so the empty
- * strip and the VI line click through to play/pause; lookup cards re-enable
- * pointer events for themselves.
+ * request 2026-12-15, matching mobile), above the video but below YouTube's
+ * control bar (z 58 vs chrome 59) so a visible control bar keeps seek/click
+ * priority; settings menu (2300) and lookup cards stay above too. Only the
+ * EN line takes pointer events so the empty strip and the VI line click
+ * through to play/pause; lookup cards re-enable pointer events for themselves.
  */
 :host([data-riff-page-subtitle-placement="in-video"]) {
   position: absolute !important;
@@ -202,7 +203,7 @@
 
 :host([data-riff-page-subtitle-placement="in-video"]) .riff-page-subtitle__bar {
   position: relative;
-  z-index: 60;
+  z-index: 58;
   width: 100%;
   padding: 0 7% 4px;
   border-bottom: 0;
