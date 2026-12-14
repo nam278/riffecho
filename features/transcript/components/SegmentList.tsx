@@ -257,7 +257,12 @@ export const SegmentList = memo(function SegmentList({
 
                 <span className="min-w-0 flex-1">
                   <span className="flex flex-wrap items-center gap-1.5 text-[11px] font-extrabold tracking-[0.1em] uppercase select-none">
-                    <span className="font-mono tabular-nums">
+                    <span
+                      className={cn(
+                        'font-mono tabular-nums',
+                        active && 'text-secondary-foreground',
+                      )}
+                    >
                       {formatTime(segment.startMs / 1000)}–{formatTime(segment.endMs / 1000)}
                     </span>
                     {concealed
@@ -297,7 +302,15 @@ export const SegmentList = memo(function SegmentList({
                         carries that state, so only surface a tag once the
                         learner has rated the riff. */}
                     {attempts > 0 ? (
-                      <span className="text-muted-foreground">{attempts} lần</span>
+                      <span
+                        className={
+                          active
+                            ? 'text-secondary-foreground'
+                            : 'text-muted-foreground'
+                        }
+                      >
+                        {attempts} lần
+                      </span>
                     ) : null}
                     {active ? (
                       <span className="ml-auto rounded-sm border border-foreground bg-primary px-1 text-primary-foreground">
@@ -316,14 +329,24 @@ export const SegmentList = memo(function SegmentList({
                       </span>
                       {translation ? (
                         <span
-                          className="mt-0.5 block text-[13px] leading-snug font-bold text-muted-foreground select-none"
+                          className={cn(
+                            'mt-0.5 block text-[13px] leading-snug font-bold select-none',
+                            active
+                              ? 'text-secondary-foreground'
+                              : 'text-muted-foreground',
+                          )}
                           lang="vi"
                         >
                           {translation}
                         </span>
                       ) : translating ? (
                         <span
-                          className="mt-0.5 block text-[11px] font-bold text-muted-foreground italic select-none"
+                          className={cn(
+                            'mt-0.5 block text-[11px] font-bold italic select-none',
+                            active
+                              ? 'text-secondary-foreground'
+                              : 'text-muted-foreground',
+                          )}
                           lang="vi"
                         >
                           Đang dịch…

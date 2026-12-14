@@ -187,7 +187,13 @@ export function SentenceList({
                       </span>
                     ) : null}
                     {attempts > 0 ? (
-                      <span className="text-muted-foreground">
+                      <span
+                        className={
+                          active
+                            ? 'text-secondary-foreground'
+                            : 'text-muted-foreground'
+                        }
+                      >
                         {attempts} lần
                       </span>
                     ) : null}

@@ -1815,7 +1815,13 @@ export function PlayerScreen({
                   }}
                 >
                   <span className="flex shrink-0 flex-col items-center gap-2">
-                    <span className="font-mono text-xs tabular-nums text-muted-foreground">
+                    <span
+                      className={`font-mono text-xs tabular-nums ${
+                        active
+                          ? 'text-secondary-foreground'
+                          : 'text-muted-foreground'
+                      }`}
+                    >
                       {formatTimeMs(segment.startMs)}
                     </span>
                     <RowPlayButton
@@ -1826,7 +1832,13 @@ export function PlayerScreen({
                   <span className="flex min-w-0 flex-1 flex-col">
                     <span data-lookup-text="">{segment.text}</span>
                     {rowVi !== null ? (
-                      <span className="text-sm font-normal text-muted-foreground">
+                      <span
+                        className={`text-sm font-normal ${
+                          active
+                            ? 'text-secondary-foreground'
+                            : 'text-muted-foreground'
+                        }`}
+                      >
                         {rowVi}
                       </span>
                     ) : null}
