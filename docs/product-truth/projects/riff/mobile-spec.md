@@ -566,7 +566,7 @@ Danh sách port:
 | `features/ai/btw.ts`, `constants.ts`, `copy.ts`, `settings-view.ts`, `hooks/useBtwChat.ts` | `features/ai/` | bỏ messaging, gọi AI trực tiếp |
 | `features/lookup/components/LookupCard.tsx`, `PanelLookupInput.tsx`, `LookupStack.tsx` | `features/lookup/` | bỏ page overlay |
 | `features/lookup/hooks/useTextLookup.ts`, `useLookupPreference.ts`, `tts-playback.ts`, `ai-gloss.ts`, `copy.ts` | `features/lookup/` | inject native fetch + storage |
-| `features/page-subtitle/components/PageSubtitleSettings.tsx`, `PageSubtitlePreview.tsx`, `page-subtitle-settings-view.ts` | `mobile/src/screens/PageSubtitleSettings.tsx` (view-model thuần chuyển vào `lib/page-subtitle-settings.ts`) | Port cho mobile (owner 2026-12-15): chỉ surface in-video, bỏ placement toggle + preview/copy thanh dưới, control ≥44pt, preview nằm trong màn Phụ đề; style resolver dùng chung `lib/page-subtitle-style.ts` |
+| `features/page-subtitle/components/PageSubtitleSettings.tsx`, `PageSubtitlePreview.tsx`; `features/page-subtitle/page-subtitle-settings-view.ts` → `lib/page-subtitle-settings.ts` | `mobile/src/screens/PageSubtitleSettings.tsx` (view-model thuần chuyển vào `lib/page-subtitle-settings.ts`) | Port cho mobile (owner 2026-12-15): chỉ surface in-video, bỏ placement toggle + preview/copy thanh dưới, control ≥44pt, preview nằm trong màn Phụ đề; style resolver dùng chung `lib/page-subtitle-style.ts` |
 | `features/dictation-game/components/*` + `art.ts` + `copy.ts` + `rules.ts` + `journey.ts` + `library.ts` + `stage.ts` + `story.ts` + `share*.ts` + CSS + `hooks/*` | `features/game/` | thay `getRiffStorage` bằng `@/platform/storage` |
 | `features/translation/ai-translation*.ts`, `hooks/useRiffTranslation.ts`, `hooks/useTranslationPreference.ts`, `hooks/useSegmentTranslations.ts`, `translation-view.ts`, `youtube-translation.ts` | `features/translation/` | bỏ background messaging; gọi caption/AI trực tiếp |
 | `features/ai/copy.ts`, `features/translation/ai-translation.ts` | `features/translation/` | prompt + copy dùng chung |
@@ -1220,8 +1220,9 @@ Một bản mobile được coi là “xong v1” khi:
 | `translationSource` | Giữ; `on-device` → `auto` + hint |
 | `preferVietnameseCaptions` | Giữ |
 | `preferAiOverOnDevice` | Giữ, đổi label thành “Ưu tiên AI trong Tự động” |
-| `pageSubtitle` / `pageSubtitleInVideo` | Giữ trong schema; không dùng trên mobile (không overlay) |
-| `pageSubtitleStyle` | Giữ trong schema; không dùng trên mobile |
+| `pageSubtitle` | Bật/tắt phụ đề trong video (mặc định bật) |
+| `pageSubtitleInVideo` | Giữ trong schema để tương thích; bỏ qua trên mobile (chỉ có surface in-video) |
+| `pageSubtitleStyle` | Style dùng chung cho overlay phụ đề trong video |
 | `lookupEnabled` | Giữ |
 | `lookupSelection` | Luôn bật trong app |
 | `lookupAutoOpen` | Giữ |

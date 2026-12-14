@@ -31,7 +31,7 @@ function lineStyle(style: SubtitleOverlayLineStyle): CSSProperties {
 
 export function InVideoSubtitle({ view }: { view: SubtitleOverlayView }) {
   return (
-    <div
+    <section
       aria-label="Phụ đề RiffEcho"
       className="pointer-events-none absolute inset-x-0 bottom-0 z-10 text-center select-none"
       data-riffecho-subtitle=""
@@ -58,6 +58,6 @@ export function InVideoSubtitle({ view }: { view: SubtitleOverlayView }) {
           </p>
         ) : null}
       </div>
-    </div>
+    </section>
   );
 }
