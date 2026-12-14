@@ -24,6 +24,7 @@ vi.mock('capacitor-secure-storage-plugin', () => {
 });
 
 import type { PracticeMode } from '@riff/lib/modes';
+import { createDefaultPageSubtitleStyle } from '@riff/lib/page-subtitle-style';
 import type { Progress, VideoRecord } from '@riff/lib/storage';
 
 import { PARSER_VERSION } from '@riff/lib/youtube';
@@ -31,6 +32,7 @@ import { PARSER_VERSION } from '@riff/lib/youtube';
 import {
   dictationSessionKey,
   listRecents,
+  loadPlayerOpen,
   prepareUrlOpen,
   removeVideo,
   resolveResume,
@@ -263,5 +265,24 @@ describe('removeVideo via storage', () => {
     } finally {
       await mobileStorageArea.remove([`mobile:vi:${kept}`]);
     }
+  });
+});
+
+describe('loadPlayerOpen subtitle settings', () => {
+  it('snapshots the master switch and shared style for the in-video overlay', async () => {
+    await seed('aaaaaaaaaaa', 100);
+    const style = createDefaultPageSubtitleStyle();
+    style.en.sizePercent = 120;
+    style.vi.italic = true;
+    style.background = { mode: 'custom', color: '#112233', opacity: 40 };
+    await storage.updateSettings({
+      pageSubtitle: false,
+      pageSubtitleStyle: style,
+    });
+
+    const opened = await loadPlayerOpen(storage, 'aaaaaaaaaaa');
+
+    expect(opened?.pageSubtitle).toBe(false);
+    expect(opened?.pageSubtitleStyle).toEqual(style);
   });
 });

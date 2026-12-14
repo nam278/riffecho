@@ -1,9 +1,11 @@
 /**
  * Player — Xem (#164) + Nghe chép (#165) + Luyện (#172): sticky 16:9
  * video, mode row (Xem / Luyện / Nghe chép, extension order). Watch shows
- * the transcript with highlight, tap-to-seek and auto-scroll (no
- * in-video subtitle overlay on mobile — owner-directed, the highlighted
- * transcript row already shows the current sentence); dictation shows the DictationCard (answer hidden until
+ * the transcript with highlight, tap-to-seek and auto-scroll plus the
+ * in-video subtitle overlay (owner request 2026-12-15: current sentence
+ * EN + VI when translation is on, styled by Settings → Phụ đề; Xem only,
+ * hidden in Nghe chép/Luyện, suspected ads, gaps, or when turned off);
+ * dictation shows the DictationCard (answer hidden until
  * check/reveal); Luyện shows the one-sentence DrillCard (sample → record
  * → Máy nghe → Kiểm tra) — all over one-pass loop playback. On a video
  * without captions Luyện instead offers the session-only Manual A/B
@@ -69,6 +71,7 @@ import { DictationCard } from '@/screens/DictationCard';
 import { DictationSummary } from '@/screens/DictationSummary';
 import { DrillCard } from '@/screens/DrillCard';
 import { GameHud } from '@/screens/GameHud';
+import { InVideoSubtitle } from '@/screens/InVideoSubtitle';
 import { BtwSheet } from '@/screens/BtwSheet';
 import { LookupSheet } from '@/screens/LookupSheet';
 import { ManualAbPanel } from '@/screens/ManualAbPanel';
@@ -114,6 +117,7 @@ import {
 import { useBtwChat } from '@/state/use-btw-chat';
 import { viStatusCopy } from '@/state/translation-view';
 import { useViTranslation } from '@/state/use-vi-translation';
+import { resolveSubtitleOverlay } from '@/state/subtitle-overlay';
 import { useWatchPlayer } from '@/state/use-watch';
 import {
   dictationPreferredSegmentId,
@@ -1282,6 +1286,26 @@ export function PlayerScreen({
       ? dictation.segment
       : null;
 
+  // In-video subtitle overlay (owner request 2026-12-15): Xem only, the
+  // active sentence + its VI translation when available, styled with the
+  // extension's in-video subtitle style. Hidden during Nghe chép/Luyện,
+  // suspected ads, gaps, or when the learner turns subtitles off.
+  const subtitleOverlay =
+    readyPlayer !== null
+      ? resolveSubtitleOverlay({
+          enabled: readyPlayer.pageSubtitle,
+          watching,
+          adSuspected,
+          text: activeWatchSegment?.text ?? null,
+          translation: activeViText,
+          translationEnabled: readyPlayer.translationEnabled,
+          style: readyPlayer.pageSubtitleStyle,
+          theme: document.documentElement.classList.contains('dark')
+            ? 'dark'
+            : 'light',
+        })
+      : null;
+
   // One DrillCard for both range sources: captioned segments and the
   // manual A/B range only differ in the context label/edit affordance.
   const drillCard =
@@ -1465,6 +1489,9 @@ export function PlayerScreen({
               <Play aria-hidden="true" className="ml-1 size-8 fill-current" />
             </button>
           </div>
+        ) : null}
+        {subtitleOverlay !== null ? (
+          <InVideoSubtitle view={subtitleOverlay} />
         ) : null}
       </div>
 
