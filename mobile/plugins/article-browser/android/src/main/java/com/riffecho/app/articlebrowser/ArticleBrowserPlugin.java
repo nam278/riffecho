@@ -472,7 +472,15 @@ public class ArticleBrowserPlugin extends Plugin {
             snapshotEncodeExecutor.execute(() -> {
                 String dataUrl = "";
                 try {
-                    dataUrl = encodeBitmapJpeg(source);
+                    // A capture taken right after a scroll can be
+                    // mostly black placeholder tiles that have not
+                    // rasterized yet; settle empty (plain container)
+                    // instead of painting that black block behind
+                    // the sheet. The PixelCopy path already fell
+                    // back to a forced software draw before here.
+                    if (!isBlankBitmap(source)) {
+                        dataUrl = encodeBitmapJpeg(source);
+                    }
                 } catch (Throwable failure) {
                     Log.w(
                         "ArticleBrowser",
@@ -578,7 +586,16 @@ public class ArticleBrowserPlugin extends Plugin {
         }
     }
 
-    /** True when every sampled pixel is identical (blank surface). */
+    /**
+     * True for a blank capture: either every sampled pixel is
+     * identical (uniform surface), or most samples are near-black.
+     * The mostly-black case is the right-after-scroll capture —
+     * tiles that have not rasterized yet present as black
+     * placeholders, so the snapshot would paint a black block
+     * behind the sheet for a frame. Rejecting it routes PixelCopy
+     * to the forced software-draw fallback, and a still-black
+     * fallback settles empty onto the plain container.
+     */
     private boolean isBlankBitmap(Bitmap bitmap) {
         try {
             int width = bitmap.getWidth();
@@ -589,14 +606,28 @@ public class ArticleBrowserPlugin extends Plugin {
             int first = bitmap.getPixel(0, 0);
             int stepX = Math.max(1, width / 24);
             int stepY = Math.max(1, height / 24);
+            int samples = 0;
+            int equalToFirst = 0;
+            int nearBlack = 0;
             for (int y = 0; y < height; y += stepY) {
                 for (int x = 0; x < width; x += stepX) {
-                    if (bitmap.getPixel(x, y) != first) {
-                        return false;
+                    int pixel = bitmap.getPixel(x, y);
+                    samples += 1;
+                    if (pixel == first) {
+                        equalToFirst += 1;
+                    }
+                    int red = (pixel >> 16) & 0xFF;
+                    int green = (pixel >> 8) & 0xFF;
+                    int blue = pixel & 0xFF;
+                    if (red < 12 && green < 12 && blue < 12) {
+                        nearBlack += 1;
                     }
                 }
             }
-            return true;
+            if (samples > 0 && equalToFirst == samples) {
+                return true;
+            }
+            return samples > 0 && nearBlack > samples * 55 / 100;
         } catch (Throwable ignored) {
             return false;
         }

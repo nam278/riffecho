@@ -159,6 +159,37 @@ const DEFAULT_LOOKUP_SETTINGS: ArticleLookupSettings = {
 const SNAPSHOT_TIMEOUT_MS = 2100;
 
 /**
+ * Snapshot preload budget: the captured JPEG is decoded BEFORE the
+ * native view hides (it still covers the container then, so the
+ * wait is invisible). Without this the hide can win the race
+ * against the <img> decode and the container flashes blank/black
+ * behind the sheet for a frame or two. Decode of a ≤720px JPEG is
+ * normally a few ms; the bound only guards a pathological hang —
+ * on expiry the sheet opens over the plain container as before.
+ */
+const SNAPSHOT_DECODE_TIMEOUT_MS = 250;
+
+/** Resolves once the data URL has decoded (or failed to). Never rejects. */
+function preloadSnapshotImage(dataUrl: string): Promise<void> {
+  return new Promise((resolve) => {
+    let settled = false;
+    const done = (): void => {
+      if (!settled) {
+        settled = true;
+        resolve();
+      }
+    };
+    const img = new Image();
+    img.onload = done;
+    img.onerror = done;
+    img.src = dataUrl;
+    if (typeof img.decode === 'function') {
+      img.decode().then(done, done);
+    }
+  });
+}
+
+/**
  * Paragraph TTS cap (#223): the shared capture cap
  * (`ARTICLE_PARAGRAPH_CAPTURE_MAX_CHARS` in `article-inject.ts`,
  * interpolated into both injected `MAX_CHARS` builders) is passed
@@ -368,12 +399,24 @@ export function ArticleScreen({
     } finally {
       if (timer !== undefined) clearTimeout(timer);
     }
-    if (
+    const snapshotStale = (): boolean =>
       epoch !== sheetEpochRef.current ||
       !mountedRef.current ||
-      surfaceRef.current !== 'webview'
-    ) {
-      return false;
+      surfaceRef.current !== 'webview';
+    if (snapshotStale()) return false;
+    if (snapshot !== null) {
+      // Decode the backdrop while the native view still covers the
+      // container: hiding first would flash the un-decoded gap.
+      let decodeTimer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        const decodeBudget = new Promise<void>((resolve) => {
+          decodeTimer = setTimeout(resolve, SNAPSHOT_DECODE_TIMEOUT_MS);
+        });
+        await Promise.race([preloadSnapshotImage(snapshot), decodeBudget]);
+      } finally {
+        if (decodeTimer !== undefined) clearTimeout(decodeTimer);
+      }
+      if (snapshotStale()) return false;
     }
     setSheetSnapshot(snapshot);
     void setArticleBrowserVisible(false).catch(() => undefined);
@@ -907,7 +950,7 @@ export function ArticleScreen({
       </header>
 
       {surface === 'webview' ? (
-        <div className="relative min-h-0 flex-1" ref={containerRef}>
+        <div className="relative min-h-0 flex-1 bg-background" ref={containerRef}>
           {sheetSnapshot !== null ? (
             <img
               alt=""

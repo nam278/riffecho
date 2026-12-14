@@ -515,6 +515,49 @@ describe('ArticleScreen original-page-only surface (#220)', () => {
     );
   });
 
+  it('decodes the snapshot before hiding, so no blank gap flashes behind the sheet', async () => {
+    // Controlled Image.decode: while the backdrop JPEG is still
+    // decoding, the native view must stay up (no hide dispatched,
+    // no sheet yet); once decoded, hide + sheet proceed together.
+    const OriginalImage = globalThis.Image;
+    let resolveDecode: () => void = () => undefined;
+    const decodeGate = new Promise<void>((resolve) => {
+      resolveDecode = resolve;
+    });
+    class ControlledImage {
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      src = '';
+      decode(): Promise<void> {
+        return decodeGate;
+      }
+    }
+    (globalThis as { Image: unknown }).Image = ControlledImage;
+    try {
+      const container = await renderArticle();
+      await firePageLoaded(ARTICLE_URL);
+      await settle();
+
+      await fireWordTap('climate');
+      await settle();
+
+      expect(mocks.captureSnapshot).toHaveBeenCalledTimes(1);
+      expect(mocks.setVisible).not.toHaveBeenCalledWith(false);
+      expect(mocks.lookupSheetProps).toBeNull();
+
+      resolveDecode();
+      await settle();
+
+      expect(mocks.setVisible).toHaveBeenCalledWith(false);
+      expect(mocks.lookupSheetProps?.initialText).toBe('climate');
+      expect(snapshotImg(container)?.getAttribute('src')).toBe(
+        SNAPSHOT_DATA_URL,
+      );
+    } finally {
+      (globalThis as { Image: unknown }).Image = OriginalImage;
+    }
+  });
+
   it('still hides and opens the sheet when snapshot capture fails, with no img and no crash', async () => {
     mocks.captureSnapshot.mockRejectedValue(new Error('snapshot exploded'));
     const container = await renderArticle();

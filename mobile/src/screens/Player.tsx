@@ -277,6 +277,18 @@ export function PlayerScreen({
   // (stop/start jitter). Reopening cancels the pending resume and the
   // video simply stays paused.
   const resumeTimerRef = useRef<number | null>(null);
+  // Trailing-click guard for tap-opened lookup (tap-click-swallow),
+  // held in a ref so the tap effect's re-runs (lookupOpen flips)
+  // cannot disarm it before the compatibility click arrives; it is
+  // released on unmount, after a scrim click, or on its own expiry.
+  const trailingClickDisarmRef = useRef<(() => void) | null>(null);
+  useEffect(
+    () => () => {
+      trailingClickDisarmRef.current?.();
+      trailingClickDisarmRef.current = null;
+    },
+    [],
+  );
   useEffect(() => {
     const wasOpen = prevLookupOpenRef.current;
     prevLookupOpenRef.current = lookupOpen;
@@ -426,11 +438,9 @@ export function PlayerScreen({
     let gesture: TapGesture | null = null;
     let downCancelled = false;
     let cancelTimer: number | null = null;
-    // Swallows the compatibility click trailing this tap when it
-    // would land on the just-opened sheet's scrim (see
-    // tap-click-swallow): without it the sheet flashes open and
-    // immediately closes itself on a race with React's mount.
-    let disarmTrailingClick: (() => void) | null = null;
+    // The trailing-click guard itself lives in
+    // trailingClickDisarmRef (component scope) so this effect's
+    // re-runs cannot disarm it early — see tap-click-swallow.
     const clearCancelTimer = (): void => {
       if (cancelTimer === null) return;
       window.clearTimeout(cancelTimer);
@@ -569,8 +579,8 @@ export function PlayerScreen({
       if (pauseOnLookup) pauseVideoForLookup();
       lastSelectionRef.current = word;
       setLookupInitialText(word);
-      disarmTrailingClick?.();
-      disarmTrailingClick = armSheetScrimClickSwallow();
+      trailingClickDisarmRef.current?.();
+      trailingClickDisarmRef.current = armSheetScrimClickSwallow();
       setLookupOpen(true);
     };
     const onPointerUp = (event: PointerEvent) => {
@@ -633,8 +643,6 @@ export function PlayerScreen({
     document.addEventListener('pointerup', onPointerUp);
     return () => {
       clearCancelTimer();
-      disarmTrailingClick?.();
-      disarmTrailingClick = null;
       document.removeEventListener('pointerdown', onPointerDown);
       document.removeEventListener('pointermove', onPointerMove);
       document.removeEventListener('pointercancel', onCancel);
