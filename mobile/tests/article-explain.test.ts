@@ -21,6 +21,7 @@ import {
   explainArticleSentence,
   isSentenceLikeSelection,
   normalizeSentenceSelection,
+  resolveSelectionRoute,
   type ArticleSentenceExplanationOutcome,
 } from '@/state/article-explain';
 import type { AiCompleteFn } from '@/state/ai-translation';
@@ -94,6 +95,27 @@ describe('isSentenceLikeSelection (pure detector, §6.10)', () => {
     expect(
       isSentenceLikeSelection('  Dr. Lee said the results were   clear.  '),
     ).toBe(true);
+  });
+});
+
+describe('resolveSelectionRoute (#236 Player transcript selections)', () => {
+  const SENTENCE_LIKE = 'Climate talks resume today in the capital.';
+
+  it('routes a sentence-like selection to explain only when AI is configured', () => {
+    expect(
+      resolveSelectionRoute({ text: SENTENCE_LIKE, aiConfigured: true }),
+    ).toBe('explain');
+    expect(
+      resolveSelectionRoute({ text: SENTENCE_LIKE, aiConfigured: false }),
+    ).toBe('lookup');
+  });
+
+  it('keeps word/phrase selections on lookup even when AI is configured', () => {
+    for (const text of ['climate', 'climate talks', 'Thank you.']) {
+      expect(resolveSelectionRoute({ text, aiConfigured: true })).toBe(
+        'lookup',
+      );
+    }
   });
 });
 

@@ -58,6 +58,23 @@ import {
 } from '@/state/ai-translation';
 
 /**
+ * Routing decision for a settled Player transcript selection
+ * (#236): a sentence-like selection offers the explanation sheet
+ * only when AI is configured; everything else — words, phrases,
+ * unconfigured AI — keeps the plain lookup open exactly as before.
+ * The caller owns the no-network configured probe and the
+ * selection-still-current revalidation around it.
+ */
+export function resolveSelectionRoute(input: {
+  text: string;
+  aiConfigured: boolean;
+}): 'explain' | 'lookup' {
+  return input.aiConfigured && isSentenceLikeSelection(input.text)
+    ? 'explain'
+    : 'lookup';
+}
+
+/**
  * Hard budget for one explanation request, matching the extension's
  * `AI_REQUEST_TIMEOUT_MS` (15s). The shared adapter has no internal
  * timeout, so the caller owns it — a hung provider must surface the

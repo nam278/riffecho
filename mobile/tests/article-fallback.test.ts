@@ -991,10 +991,14 @@ describe('ArticleScreen original-page-only surface (#220)', () => {
     expect(mocks.nativeFetch).toHaveBeenCalledTimes(1);
 
     // Closing returns to the live page (scroll-intact WebView).
+    // The sheet plays its 150ms exit animation before unmounting.
     const closeButton = buttonByText(container, 'Đóng');
     expect(closeButton).toBeDefined();
     await act(async () => {
       closeButton?.click();
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 200));
     });
     await settle();
     expect(mocks.setVisible).toHaveBeenCalledWith(true);
@@ -1183,6 +1187,9 @@ describe('ArticleScreen original-page-only surface (#220)', () => {
     expect(closeButton).not.toBeNull();
     await act(async () => {
       closeButton?.click();
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 200));
     });
     await settle();
 

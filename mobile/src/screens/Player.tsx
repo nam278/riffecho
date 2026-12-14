@@ -64,6 +64,7 @@ import type {
 
 import { onAppBackground } from '@/platform/app-lifecycle';
 import type { PlayerAdapter } from '@/platform/player';
+import { ArticleExplainSheet } from '@/screens/ArticleExplainSheet';
 import { DictationCard } from '@/screens/DictationCard';
 import { DictationSummary } from '@/screens/DictationSummary';
 import { DrillCard } from '@/screens/DrillCard';
@@ -104,6 +105,12 @@ import {
   probeAiConfigured,
   type AiProbeResolution,
 } from '@/state/ai-config';
+import {
+  explainArticleSentence,
+  isSentenceLikeSelection,
+  normalizeSentenceSelection,
+  resolveSelectionRoute,
+} from '@/state/article-explain';
 import { useBtwChat } from '@/state/use-btw-chat';
 import { viStatusCopy } from '@/state/translation-view';
 import { useViTranslation } from '@/state/use-vi-translation';
@@ -259,6 +266,15 @@ export function PlayerScreen({
   const [lookupInitialText, setLookupInitialText] = useState('');
   const lookupTriggerRef = useRef<HTMLButtonElement | null>(null);
   const lastSelectionRef = useRef('');
+  // Sentence explanation (#236): the #222 one-shot offer sheet,
+  // opened from a settled sentence selection or the explicit
+  // per-sentence buttons (mobile selection handles are poor UX in a
+  // scrolling list). The sentence is pinned at open time.
+  const [explainOpen, setExplainOpen] = useState(false);
+  const [explainSentenceText, setExplainSentenceText] = useState('');
+  const explainTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const explainProbeTokenRef = useRef(0);
+  const explainSessionId = useMemo(() => createAiSessionId(), []);
   // #210 resume-on-close (owner 2026-12-13): remember whether *lookup*
   // paused a playing video; closing the sheet then resumes it. A video
   // the learner had already paused stays paused, and with the toggle
@@ -270,12 +286,33 @@ export function PlayerScreen({
       pausedByLookupRef.current = true;
     }
   }, [adapter]);
-  const prevLookupOpenRef = useRef(false);
+  // Opens the explain offer for a pinned sentence (#236). Pauses
+  // exactly like a lookup open when that toggle is on; the sheet
+  // itself never sends anything until its Giải thích button.
+  const openExplainForSentence = useCallback(
+    (sentence: string, trigger: HTMLElement | null) => {
+      if (trigger instanceof HTMLButtonElement) {
+        explainTriggerRef.current = trigger;
+      }
+      if (pauseVideoOnLookup) pauseVideoForLookup();
+      setExplainSentenceText(normalizeSentenceSelection(sentence));
+      setExplainOpen(true);
+    },
+    [pauseVideoForLookup, pauseVideoOnLookup],
+  );
+  const closeExplainSheet = useCallback(() => {
+    setExplainOpen(false);
+    window.getSelection()?.removeAllRanges();
+    lastSelectionRef.current = '';
+  }, []);
+  const prevSheetOpenRef = useRef(false);
   // Resume is deferred briefly: impatient re-taps on the word behind a
   // closing sheet reopen it within a few hundred ms, and an immediate
   // play→pause cycle made the YouTube player visibly stutter
   // (stop/start jitter). Reopening cancels the pending resume and the
-  // video simply stays paused.
+  // video simply stays paused. Lookup and explain sheets count as one
+  // surface here (#236) so swapping explain → lookup never resumes
+  // between the two.
   const resumeTimerRef = useRef<number | null>(null);
   // Trailing-click guard for tap-opened lookup (tap-click-swallow),
   // held in a ref so the tap effect's re-runs (lookupOpen flips)
@@ -290,9 +327,10 @@ export function PlayerScreen({
     [],
   );
   useEffect(() => {
-    const wasOpen = prevLookupOpenRef.current;
-    prevLookupOpenRef.current = lookupOpen;
-    if (lookupOpen) {
+    const sheetOpen = lookupOpen || explainOpen;
+    const wasOpen = prevSheetOpenRef.current;
+    prevSheetOpenRef.current = sheetOpen;
+    if (sheetOpen) {
       if (resumeTimerRef.current !== null) {
         window.clearTimeout(resumeTimerRef.current);
         resumeTimerRef.current = null;
@@ -311,7 +349,7 @@ export function PlayerScreen({
         }
       }, 350);
     }
-  }, [adapter, lookupOpen]);
+  }, [adapter, explainOpen, lookupOpen]);
   // Cleanup also runs when the adapter identity changes, so a pending
   // resume can never play through a stale adapter into a new video.
   // Clearing the timer must also drop the paused-by-lookup flag:
@@ -369,8 +407,24 @@ export function PlayerScreen({
     [lookupSessionId, lookupSettings, storage],
   );
 
+  // One-shot explanation wired into the offer sheet (#236): the
+  // transport re-probes/re-resolves config itself, so an
+  // unconfigured provider makes zero network calls (the button and
+  // the selection route only appear when configured anyway).
+  const requestSentenceExplanation = useCallback(
+    (signal?: AbortSignal) =>
+      explainArticleSentence({
+        text: explainSentenceText,
+        settings: lookupSettings,
+        storage,
+        sessionId: explainSessionId,
+        signal,
+      }),
+    [explainSentenceText, explainSessionId, lookupSettings, storage],
+  );
+
   useEffect(() => {
-    if (!lookupEnabled || readyPlayer === null || lookupOpen) return;
+    if (!lookupEnabled || readyPlayer === null || lookupOpen || explainOpen) return;
     let timer: number | undefined;
     const onSelectionChange = () => {
       window.clearTimeout(timer);
@@ -388,23 +442,62 @@ export function PlayerScreen({
         if (anchorEl.closest('input, textarea')) return;
         if (text === lastSelectionRef.current) return;
         lastSelectionRef.current = text;
-        if (pauseVideoOnLookup) pauseVideoForLookup();
-        setLookupInitialText(text);
-        setLookupOpen(true);
+        if (!isSentenceLikeSelection(text)) {
+          if (pauseVideoOnLookup) pauseVideoForLookup();
+          setLookupInitialText(text);
+          setLookupOpen(true);
+          return;
+        }
+        // Sentence-like selection (#236): offer the explanation
+        // sheet instead of lookup when AI is configured (the
+        // no-network key probe, same gate as the reader). The
+        // token + selection re-check drop the pick if the world
+        // moved during the probe; unconfigured falls through to
+        // the exact lookup open above.
+        const token = ++explainProbeTokenRef.current;
+        void (async () => {
+          let aiConfigured = false;
+          try {
+            aiConfigured = (
+              await probeAiConfigured({ storage, settings: lookupSettings })
+            ).configured;
+          } catch {
+            aiConfigured = false;
+          }
+          if (token !== explainProbeTokenRef.current) return;
+          const current = normalizeLookupText(
+            window.getSelection()?.toString() ?? '',
+          );
+          if (current !== text) return;
+          if (
+            resolveSelectionRoute({ text, aiConfigured }) === 'explain'
+          ) {
+            openExplainForSentence(text, null);
+          } else {
+            if (pauseVideoOnLookup) pauseVideoForLookup();
+            setLookupInitialText(text);
+            setLookupOpen(true);
+          }
+        })();
       }, 300);
     };
     document.addEventListener('selectionchange', onSelectionChange);
     return () => {
+      explainProbeTokenRef.current += 1;
       document.removeEventListener('selectionchange', onSelectionChange);
       window.clearTimeout(timer);
     };
   }, [
     adapter,
+    explainOpen,
     lookupEnabled,
     lookupOpen,
+    lookupSettings,
+    openExplainForSentence,
     pauseVideoForLookup,
     pauseVideoOnLookup,
     readyPlayer,
+    storage,
   ]);
 
   // Tap/click a word (#210, mobile-only): a short tap on English
@@ -416,7 +509,7 @@ export function PlayerScreen({
   // own activation. Only a primary-button press that starts and ends on
   // lookup text without scrolling counts as a tap.
   useEffect(() => {
-    if (readyPlayer === null || lookupOpen || !lookupEnabled) return;
+    if (readyPlayer === null || lookupOpen || explainOpen || !lookupEnabled) return;
     const pauseOnLookup = readyPlayer.pauseVideoOnLookup;
     // The word is resolved on pointerdown, against the layout the
     // learner aimed at. Resolving on pointerup measured the lift point
@@ -649,7 +742,7 @@ export function PlayerScreen({
       document.removeEventListener('touchmove', onTouchMove);
       document.removeEventListener('pointerup', onPointerUp);
     };
-  }, [adapter, lookupEnabled, lookupOpen, pauseVideoForLookup, readyPlayer]);
+  }, [adapter, explainOpen, lookupEnabled, lookupOpen, pauseVideoForLookup, readyPlayer]);
 
   const openLookupManual = () => {
     const selectionText = normalizeLookupText(
@@ -1168,6 +1261,22 @@ export function PlayerScreen({
     0,
   );
 
+  // Xem explain target (#236): the currently playing sentence,
+  // offered only when AI is configured (probe above) and the text
+  // is sentence-like — the same gate as the reader offer.
+  const watchExplainSegment =
+    btwConfigured &&
+    activeWatchSegment !== null &&
+    isSentenceLikeSelection(activeWatchSegment.text)
+      ? activeWatchSegment
+      : null;
+  const explainDictationSegment =
+    btwConfigured &&
+    dictation.segment !== null &&
+    isSentenceLikeSelection(dictation.segment.text)
+      ? dictation.segment
+      : null;
+
   // One DrillCard for both range sources: captioned segments and the
   // manual A/B range only differ in the context label/edit affordance.
   const drillCard =
@@ -1201,6 +1310,14 @@ export function PlayerScreen({
         total={effectiveTotal}
         onCheck={handleLuyenCheck}
         onEditManualRange={manualTraining ? handleEditManualRange : undefined}
+        onExplainSentence={
+          btwConfigured &&
+          effectiveSegment !== null &&
+          isSentenceLikeSelection(effectiveSegment.text)
+            ? (trigger) =>
+                openExplainForSentence(effectiveSegment.text, trigger)
+            : undefined
+        }
         onNext={luyen.next}
         onPlaySample={handleLuyenPlaySample}
         onPrevious={luyen.previous}
@@ -1358,7 +1475,8 @@ export function PlayerScreen({
         </div>
       )}
 
-      {/* Translation bar (#181): Xem only, hidden while dịch is off.
+      {/* Translation bar (#181): Xem only, hidden while dịch is off
+          unless the explain button (#236) has a configured-AI target.
           Opens the Dịch sheet; retry appears only on a failed load.
           In focus mode the mode tabs (and their bottom padding) are
           gone, so the bar needs its own top padding or it hugs the
@@ -1366,23 +1484,42 @@ export function PlayerScreen({
       {watching &&
       player.status === 'ready' &&
       segments.length > 0 &&
-      player.translationEnabled ? (
+      (player.translationEnabled || watchExplainSegment !== null) ? (
         <div
           className={`flex shrink-0 items-center gap-1.5 px-3 pb-2 ${focus ? 'pt-2' : ''}`}
         >
-          <Button
-            className="min-h-11 shrink-0 px-3 text-sm"
-            onClick={(event) => {
-              translationTriggerRef.current = event.currentTarget;
-              setTranslationSheetOpen(true);
-            }}
-            ref={translationTriggerRef}
-            type="button"
-            variant="outline"
-          >
-            <Languages aria-hidden="true" className="size-4" />
-            Dịch
-          </Button>
+          {player.translationEnabled ? (
+            <Button
+              className="min-h-11 shrink-0 px-3 text-sm"
+              onClick={(event) => {
+                translationTriggerRef.current = event.currentTarget;
+                setTranslationSheetOpen(true);
+              }}
+              ref={translationTriggerRef}
+              type="button"
+              variant="outline"
+            >
+              <Languages aria-hidden="true" className="size-4" />
+              Dịch
+            </Button>
+          ) : null}
+          {watchExplainSegment !== null ? (
+            <Button
+              aria-label="Giải thích câu đang phát"
+              className="min-h-11 shrink-0 px-3 text-sm"
+              onClick={(event) =>
+                openExplainForSentence(
+                  watchExplainSegment.text,
+                  event.currentTarget,
+                )
+              }
+              type="button"
+              variant="outline"
+            >
+              <Sparkles aria-hidden="true" className="size-4" />
+              Giải thích
+            </Button>
+          ) : null}
           {translationCopy.label.length > 0 ? (
             <Badge
               className="shrink-0 border-2 border-foreground bg-secondary text-[10px] font-black text-secondary-foreground"
@@ -1609,6 +1746,15 @@ export function PlayerScreen({
               onRateChange={handleDictationRateChange}
               onRetry={handleDictationRetry}
               onReveal={handleDictationReveal}
+              onExplainSentence={
+                explainDictationSegment !== null
+                  ? (trigger) =>
+                      openExplainForSentence(
+                        explainDictationSegment.text,
+                        trigger,
+                      )
+                  : undefined
+              }
               onSkip={dictation.skip}
             />
             {dictation.complete && dictation.summary !== null ? (
@@ -1734,6 +1880,20 @@ export function PlayerScreen({
             aiTtsVoice: readyPlayer.aiTtsVoice,
             aiTtsModel: readyPlayer.aiTtsModel,
           }}
+        />
+      ) : null}
+
+      {explainOpen && readyPlayer !== null ? (
+        <ArticleExplainSheet
+          sentence={explainSentenceText}
+          onClose={closeExplainSheet}
+          onLookup={(sentence) => {
+            setExplainOpen(false);
+            setLookupInitialText(sentence);
+            setLookupOpen(true);
+          }}
+          onExplain={requestSentenceExplanation}
+          triggerRef={explainTriggerRef}
         />
       ) : null}
 
