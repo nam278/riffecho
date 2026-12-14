@@ -16,7 +16,7 @@ pnpm zip
 node -e "console.log(require('./.output/chrome-mv3/manifest.json').version)"
 ```
 
-Expected: typecheck passes, **1466 tests / 77 files** pass, build succeeds,
+Expected: typecheck passes, **1524 tests / 82 files** pass, build succeeds,
 manifest `1.40.0`, and `.output/riff-1.40.0-chrome.zip` exists. Do not upload a
 zip built from a dirty tree.
 

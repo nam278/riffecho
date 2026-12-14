@@ -569,7 +569,7 @@ export function AiSettingsSection({
             Cache AI
           </p>
           <p className="text-[10px] leading-snug font-bold text-muted-foreground">
-            Xoá bản dịch AI, giải thích câu và bản dịch đoạn đã lưu trên máy này.
+            Xoá bản dịch AI và giải thích câu đã lưu trên máy này.
           </p>
         </div>
         <Button
