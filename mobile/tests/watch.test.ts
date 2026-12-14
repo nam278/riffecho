@@ -118,9 +118,9 @@ describe('videoWidthCss', () => {
 });
 
 describe('fullscreenVideoWidthCss', () => {
-  it('fits a 16:9 frame inside the stage body (width in portrait, height in landscape)', () => {
+  it('fits a 16:9 frame inside the viewport (width in portrait, height in landscape)', () => {
     expect(fullscreenVideoWidthCss()).toBe(
-      'min(100cqw, calc(100cqh * 16 / 9))',
+      'min(100vw, calc(100dvh * 16 / 9))',
     );
   });
 });

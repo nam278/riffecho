@@ -164,10 +164,11 @@ export function PlayerScreen({
   // App-owned fullscreen stage (owner request 2026-12-15): keeps the
   // in-video subtitle overlay visible while the video fills the viewport.
   const [fullscreen, setFullscreen] = useState(false);
-  // Maximize affordance overlay: shown briefly on entering the video and
-  // on each tap inside the YouTube iframe (detected via window blur, then
-  // refocusing the parent so the next tap fires blur again — cross-origin
-  // frames do not forward clicks), auto-hidden after 1.5s.
+  // Maximize/minimize affordance overlay: shown briefly on entering the
+  // video, entering/exiting fullscreen and each tap inside the YouTube
+  // iframe (detected via window blur, then refocusing the parent so the
+  // next tap fires blur again — cross-origin frames do not forward clicks),
+  // auto-hidden after 1.5s. The fullscreen exit button uses the same rule.
   const [fullscreenToggleVisible, setFullscreenToggleVisible] = useState(false);
   const fullscreenToggleTimerRef = useRef<number | null>(null);
   const revealFullscreenToggle = useCallback(() => {
@@ -904,11 +905,11 @@ export function PlayerScreen({
     [],
   );
   useEffect(() => {
-    if (player.status !== 'ready' || fullscreenStage) return;
+    if (player.status !== 'ready') return;
     revealFullscreenToggle();
   }, [fullscreenStage, player.status, revealFullscreenToggle]);
   useEffect(() => {
-    if (player.status !== 'ready' || fullscreenStage) return;
+    if (player.status !== 'ready') return;
     const handleWindowBlur = () => {
       revealFullscreenToggle();
       // Return focus to the app so the next tap in the iframe can fire
@@ -1548,51 +1549,39 @@ export function PlayerScreen({
           keeps this node) and the iframe fills it via width/height 100%.
           The outer stage switches between `contents` (normal sticky video)
           and a fixed fullscreen stage without remounting the iframe, so
-          the subtitle overlay stays on top in fullscreen. The fullscreen
-          exit button lives in a top bar outside the video frame (never
-          covers the video); the top bar always exists in the tree so the
-          iframe's sibling order never changes. */}
+          the subtitle overlay stays on top in fullscreen. Both the
+          maximize and minimize buttons use the same 1.5s tap-revealed
+          overlay; the stage/body/button wrappers always exist in the tree
+          so the iframe's sibling order never changes. */}
       <div
         className={
           fullscreenStage
-            ? 'fixed inset-0 z-50 flex flex-col overflow-hidden bg-black'
+            ? 'fixed inset-0 z-50 flex items-center justify-center overflow-hidden bg-black'
             : 'contents'
         }
       >
         <div
-          aria-hidden={!fullscreenStage}
           className={
-            fullscreenStage
-              ? 'flex shrink-0 items-center justify-end px-3 pb-2'
+            fullscreenStage && fullscreenToggleVisible
+              ? 'absolute z-20'
               : 'hidden'
           }
           style={{
-            paddingTop:
-              'max(8px, env(safe-area-inset-top), var(--safe-area-inset-top, 0px))',
-            paddingRight:
-              'max(12px, env(safe-area-inset-right), var(--safe-area-inset-right, 0px))',
-            paddingLeft:
-              'max(12px, env(safe-area-inset-left), var(--safe-area-inset-left, 0px))',
+            top: 'max(8px, env(safe-area-inset-top), var(--safe-area-inset-top, 0px))',
+            right:
+              'max(8px, env(safe-area-inset-right), var(--safe-area-inset-right, 0px))',
           }}
         >
-          <Button
+          <button
             aria-label="Thoát toàn màn hình"
-            className="size-11 shrink-0"
+            className="btn-press flex size-11 shrink-0 items-center justify-center rounded-full border-2 border-primary-foreground bg-primary/80 text-primary-foreground shadow-lg active:bg-primary"
             onClick={() => setFullscreen(false)}
-            size="icon"
             type="button"
-            variant="outline"
           >
             <Minimize2 aria-hidden="true" className="size-5" />
-          </Button>
+          </button>
         </div>
-        <div
-          className={
-            fullscreenStage
-              ? 'flex min-h-0 flex-1 items-center justify-center overflow-hidden [container-type:size]'
-              : 'contents'
-          }
-        >
+        <div className="contents">
           <div
             className="relative mx-auto aspect-video shrink-0 overflow-hidden bg-black [&>iframe]:block [&>iframe]:h-full [&>iframe]:w-full"
             style={{
