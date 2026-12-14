@@ -119,6 +119,16 @@ export function videoWidthCss(): string {
 }
 
 /**
+ * App-owned fullscreen stage (owner request 2026-12-15): fit a 16:9 frame
+ * inside the whole viewport, width-limited in portrait and height-limited
+ * in landscape. The stage centers it; the subtitle overlay stays anchored
+ * to the frame bottom and YouTube's native fullscreen is disabled (`fs: 0`).
+ */
+export function fullscreenVideoWidthCss(): string {
+  return 'min(100vw, calc(100dvh * 16 / 9))';
+}
+
+/**
  * Where a first dictation session starts (spec §6.3 "Học câu này"): the
  * sentence the learner was watching when they switched modes, falling back
  * to the stored resume segment. A stale watch id (other video) is ignored.

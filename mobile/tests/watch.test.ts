@@ -8,6 +8,7 @@ import {
   isAdJump,
   seekTargetMs,
   shouldAutoScroll,
+  fullscreenVideoWidthCss,
   videoWidthCss,
   watchMainView,
 } from '@/state/watch';
@@ -113,6 +114,12 @@ describe('isAdJump', () => {
 describe('videoWidthCss', () => {
   it('caps the video at 24dvh tall (no collapsed thumb state)', () => {
     expect(videoWidthCss()).toBe('min(100%, calc(24dvh * 16 / 9))');
+  });
+});
+
+describe('fullscreenVideoWidthCss', () => {
+  it('fits a 16:9 frame inside the viewport (width in portrait, height in landscape)', () => {
+    expect(fullscreenVideoWidthCss()).toBe('min(100vw, calc(100dvh * 16 / 9))');
   });
 });
 

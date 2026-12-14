@@ -130,12 +130,15 @@ export async function createYouTubePlayerDriver(
     autoplay: options.autoplay === true ? 1 : 0,
     // Native captions stay off (see unloadModule in onReady): in Nghe chép
     // the caption track would leak the answer inside the frame, and mobile
-    // Xem has no in-video subtitle overlay (owner-directed: the highlighted
-    // transcript row below already shows the current sentence). cc_load_policy
-    // alone is not enough — a WebView that previously enabled CC re-renders
-    // captions regardless.
+    // Xem draws its own in-video subtitle overlay. cc_load_policy alone is
+    // not enough — a WebView that previously enabled CC re-renders captions
+    // regardless.
     cc_load_policy: 0,
     controls: 1,
+    // The app owns fullscreen (fixed stage over the iframe) so the in-video
+    // subtitle overlay stays visible; hide YouTube's native fullscreen button
+    // (owner request 2026-12-15).
+    fs: 0,
     rel: 0,
     modestbranding: 1,
     playsinline: 1,
