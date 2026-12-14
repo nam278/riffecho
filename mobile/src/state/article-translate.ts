@@ -14,10 +14,14 @@
  *
  * Results live in a caller-owned session cache
  * (`createArticleParagraphCache` below): keyed by probe index +
- * exact source text, cleared by the host on every document load,
- * never written to storage.
+ * exact source text, cleared by the host on every document load. A
+ * configured translation is also persisted in the bounded AI answer
+ * cache (`getAiAnswer`/`putAiAnswer`, 90 days on mobile) so reopening an
+ * article in a later session can reuse it exactly like the subtitle
+ * translation cache.
  */
 import { aiFailureKind, type AiFetch } from '@riff/lib/ai';
+import { aiAnswerCacheKey } from '@riff/lib/ai-answer';
 import type { RiffStorage } from '@riff/lib/storage';
 
 import {
@@ -41,6 +45,23 @@ export type ArticleTranslationOutcome =
   | { status: 'unavailable'; reason: string }
   | { status: 'failed'; reason: string };
 
+/**
+ * Persistent identity for one paragraph translation: the exact source
+ * text plus the resolved model identity through the shared answer key,
+ * with kind `reader-paragraph`. That kind slot keeps it apart from a
+ * sentence explanation for the same text, so one can never be served
+ * as the other.
+ */
+export function articleParagraphAnswerKey(input: {
+  provider: string;
+  model: string;
+  effort: string;
+  baseUrl: string;
+  text: string;
+}): string {
+  return aiAnswerCacheKey({ kind: 'reader-paragraph', ...input });
+}
+
 /** Visible reason when the effective route cannot translate article text. */
 export function articleTranslationUnavailableReason(
   settings: ArticleTranslateSettings,
@@ -57,7 +78,10 @@ export function articleTranslationUnavailableReason(
 export async function translateArticleParagraph(input: {
   text: string;
   settings: ArticleTranslateSettings;
-  storage: Pick<RiffStorage, 'getAiKey'>;
+  storage: Pick<RiffStorage, 'getAiKey'> & {
+    getAiAnswer?: RiffStorage['getAiAnswer'];
+    putAiAnswer?: RiffStorage['putAiAnswer'];
+  };
   sessionId: string;
   completeFn?: AiCompleteFn;
   fetchImpl?: AiFetch;
@@ -108,6 +132,29 @@ export async function translateArticleParagraph(input: {
     };
   }
 
+  // Persistent reuse (owner ask 2026-12-14): the same paragraph with
+  // the same model identity is reused across sessions for 90 days on
+  // mobile, like subtitle translations. Best-effort — a storage
+  // failure still calls AI.
+  const answerKey = articleParagraphAnswerKey({
+    provider: resolution.config.provider.id,
+    model: resolution.config.model.id,
+    effort: resolution.config.effort,
+    baseUrl: resolution.config.model.baseUrl,
+    text,
+  });
+  const readAnswer = input.storage.getAiAnswer;
+  if (readAnswer !== undefined) {
+    try {
+      const stored = await readAnswer.call(input.storage, answerKey);
+      if (stored !== null && stored.length > 0) {
+        return { status: 'done', text: stored };
+      }
+    } catch {
+      // The live request decides the outcome.
+    }
+  }
+
   try {
     const { translation } = await requestAiTranslation(
       {
@@ -126,6 +173,14 @@ export async function translateArticleParagraph(input: {
         status: 'failed',
         reason: aiTranslationFailureCopy('empty', resolution.providerLabel),
       };
+    }
+    const writeAnswer = input.storage.putAiAnswer;
+    if (writeAnswer !== undefined) {
+      try {
+        await writeAnswer.call(input.storage, answerKey, translation);
+      } catch {
+        // The translation still shows this session.
+      }
     }
     return { status: 'done', text: translation };
   } catch (error) {

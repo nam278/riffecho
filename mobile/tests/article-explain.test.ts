@@ -18,9 +18,11 @@ vi.mock('@/platform/native-http', () => ({
 
 import {
   buildSentenceExplanationMessages,
+  clearSentenceExplanationCache,
   explainArticleSentence,
   isSentenceLikeSelection,
   normalizeSentenceSelection,
+  resolveSelectionRoute,
   type ArticleSentenceExplanationOutcome,
 } from '@/state/article-explain';
 import type { AiCompleteFn } from '@/state/ai-translation';
@@ -41,8 +43,21 @@ function storageWithKey(key: string | null) {
   return { getAiKey: vi.fn(async () => key) };
 }
 
+function storageWithAnswer(
+  answer: string | null,
+  write: (cacheKey: string, text: string) => Promise<void> = async () =>
+    undefined,
+) {
+  return {
+    getAiKey: vi.fn(async () => 'test-key'),
+    getAiAnswer: vi.fn(async () => answer),
+    putAiAnswer: vi.fn(write),
+  };
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
+  clearSentenceExplanationCache();
   resetAiCatalogCache();
   mocks.nativeFetch.mockImplementation(async () =>
     new Response(
@@ -72,18 +87,16 @@ describe('isSentenceLikeSelection (pure detector, §6.10)', () => {
     ['What a remarkable achievement for the whole team!', true],
     ['She said "we will win this match today."', true],
     ['The minister announced a new plan on Monday morning.', true],
+    ['Thank you.', true],
+    ['One two three.', true],
+    ['Climate talks', true],
+    ['Climate talks resume', true],
   ])('classifies %j as sentence-like=%s', (text, expected) => {
     expect(isSentenceLikeSelection(text)).toBe(expected);
   });
 
   it.each([
     ['climate', 'single word tap'],
-    ['Climate talks', 'two-word phrase'],
-    // A short phrase keeps the #220 lookup path even with punctuation.
-    ['Thank you.', 'two-word punctuated phrase'],
-    ['One two three.', 'three-word punctuated phrase (below word floor)'],
-    ['Climate talks resume', 'phrase without sentence-final punctuation'],
-    ['Climate talks resume today', 'four words but no final punctuation'],
     ['', 'empty selection'],
     ['   ', 'whitespace only'],
   ])('classifies %j as not sentence-like (%s)', (text) => {
@@ -94,6 +107,27 @@ describe('isSentenceLikeSelection (pure detector, §6.10)', () => {
     expect(
       isSentenceLikeSelection('  Dr. Lee said the results were   clear.  '),
     ).toBe(true);
+  });
+});
+
+describe('resolveSelectionRoute (#236 Player transcript selections)', () => {
+  const SENTENCE_LIKE = 'Climate talks resume today in the capital.';
+
+  it('routes a sentence-like selection to explain only when AI is configured', () => {
+    expect(
+      resolveSelectionRoute({ text: SENTENCE_LIKE, aiConfigured: true }),
+    ).toBe('explain');
+    expect(
+      resolveSelectionRoute({ text: SENTENCE_LIKE, aiConfigured: false }),
+    ).toBe('lookup');
+  });
+
+  it('keeps single-word selections on lookup even when AI is configured', () => {
+    for (const text of ['climate', 'Thanks.', 'hello']) {
+      expect(resolveSelectionRoute({ text, aiConfigured: true })).toBe(
+        'lookup',
+      );
+    }
   });
 });
 
@@ -169,6 +203,33 @@ describe('explainArticleSentence gating: zero network when not applicable', () =
 });
 
 describe('explainArticleSentence with AI configured', () => {
+  it('reuses an in-session answer for the same model identity + normalized text', async () => {
+    const completeFn: AiCompleteFn = vi.fn(async () => ({
+      text: 'Nghĩa: đàm phán khí hậu tiếp tục hôm nay.',
+      model: 'gemini-3.5-flash-lite',
+      usage: null,
+    }));
+    const storage = storageWithKey('test-key');
+
+    const first = await explainArticleSentence({
+      text: SENTENCE,
+      settings: aiSettings(),
+      storage,
+      sessionId: 's1',
+      completeFn,
+    });
+    const second = await explainArticleSentence({
+      text: `  ${SENTENCE}  `,
+      settings: aiSettings(),
+      storage,
+      sessionId: 's1',
+      completeFn,
+    });
+
+    expect(first).toEqual(second);
+    expect(completeFn).toHaveBeenCalledTimes(1);
+  });
+
   it('sends exactly the selected sentence (no context, no history) and returns the answer', async () => {
     const seen: Array<{ role: string; content: string }> = [];
     let calls = 0;
@@ -296,5 +357,62 @@ describe('explainArticleSentence with AI configured', () => {
       expect(outcome.reason).toContain('Kiểm tra mạng rồi thử lại');
     }
     expect(seenSignal?.aborted).toBe(true);
+  });
+
+  it('reuses a persisted answer without calling the provider', async () => {
+    const completeFn: AiCompleteFn = vi.fn(async () => {
+      throw new Error('must not be called');
+    });
+    const outcome = await explainArticleSentence({
+      text: SENTENCE,
+      settings: aiSettings(),
+      storage: storageWithAnswer('Nghĩa: bản lưu trên máy.'),
+      sessionId: 's1',
+      completeFn,
+    });
+
+    expect(outcome).toEqual({ status: 'done', text: 'Nghĩa: bản lưu trên máy.' });
+    expect(completeFn).not.toHaveBeenCalled();
+  });
+
+  it('persists a new answer under the resolved model identity', async () => {
+    const write = vi.fn(async () => undefined);
+    const outcome = await explainArticleSentence({
+      text: SENTENCE,
+      settings: aiSettings(),
+      storage: storageWithAnswer(null, write),
+      sessionId: 's1',
+    });
+
+    expect(outcome.status).toBe('done');
+    expect(write).toHaveBeenCalledTimes(1);
+    const [cacheKey, answer] = write.mock.calls[0] as unknown as [
+      string,
+      string,
+    ];
+    expect(cacheKey).toContain(SENTENCE);
+    expect(answer).toBe('Câu nói về đàm phán khí hậu tiếp tục hôm nay.');
+  });
+
+  it('serves the live answer when the answer cache fails', async () => {
+    const outcome = await explainArticleSentence({
+      text: SENTENCE,
+      settings: aiSettings(),
+      storage: {
+        getAiKey: vi.fn(async () => 'test-key'),
+        getAiAnswer: vi.fn(async () => {
+          throw new Error('read failed');
+        }),
+        putAiAnswer: vi.fn(async () => {
+          throw new Error('write failed');
+        }),
+      },
+      sessionId: 's1',
+    });
+
+    expect(outcome).toEqual({
+      status: 'done',
+      text: 'Câu nói về đàm phán khí hậu tiếp tục hôm nay.',
+    });
   });
 });

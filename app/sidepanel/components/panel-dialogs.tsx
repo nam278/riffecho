@@ -15,6 +15,7 @@ import { ScriptureLibrary } from '@/features/dictation-game/components/Scripture
 import { dictationGamePrestigeStartedLine } from '@/features/dictation-game/copy';
 import { dictationGamePrestigeView } from '@/features/dictation-game/journey';
 import { LookupStack } from '@/features/lookup/components/LookupStack';
+import { SentenceExplainCard } from '@/features/lookup/components/SentenceExplainCard';
 import { SettingsDialog } from '@/features/settings/components/SettingsDialog';
 
 import type { PanelController } from '../use-panel-controller';
@@ -30,12 +31,15 @@ export function PanelDialogs({ panel, manualPanel }: PanelDialogsProps) {
     autoScrollPreference,
     btw,
     clearAiCache,
+    closeSentenceExplain,
+    explainSentence,
     dictationGame,
     dictationGameLibrary,
     dictationGamePreference,
     dictationIgnoreEdgeExtrasPreference,
     journeyOpen,
     lookup,
+    lookupFromSentenceExplain,
     lookupPreference,
     manualOpen,
     modeCapabilities,
@@ -46,6 +50,7 @@ export function PanelDialogs({ panel, manualPanel }: PanelDialogsProps) {
     setJourneyOpen,
     setManualOpen,
     setScriptureLibraryOpen,
+    sentenceExplain,
     setSettingsOpen,
     setStyle,
     setTheme,
@@ -72,6 +77,17 @@ export function PanelDialogs({ panel, manualPanel }: PanelDialogsProps) {
         onRetry={lookup.retry}
         onSubmitQuery={lookup.replaceQuery}
       />
+
+      {sentenceExplain !== null ? (
+        <SentenceExplainCard
+          anchor={sentenceExplain.anchor}
+          depth={lookup.cards.length}
+          onClose={closeSentenceExplain}
+          onExplain={explainSentence}
+          onLookup={lookupFromSentenceExplain}
+          sentence={sentenceExplain.sentence}
+        />
+      ) : null}
 
       <DictationGameScriptureDialog
         onClose={dictationGame.dismissScripture}

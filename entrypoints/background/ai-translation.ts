@@ -15,89 +15,17 @@ import {
   translateBatchWithAiCache,
   translateWithAiCache,
 } from '@/features/translation/ai-translation-cache';
-import {
-  createAiSessionId,
-  listModels,
-  MANUAL_AI_PROVIDER,
-  manualAiRequestConfig,
-  resolveAiEffort,
-  resolveAiModel,
-  resolveAiProvider,
-  type AiModel,
-  type AiProvider,
-} from '@/lib/ai';
 import { requestAiGloss } from '@/features/lookup/ai-gloss';
 import { LookupGlossError } from '@/lib/lookup';
 import type { PageSubtitleAiBatchTarget } from '@/lib/page-subtitle';
-import { getRiffStorage } from '@/lib/storage';
 
-const CATALOG_TTL_MS = 5 * 60 * 1000;
-const sessionId = createAiSessionId();
+import {
+  backgroundAiSessionId as sessionId,
+  resolveBackgroundAiConfig as resolvePageSubtitleAiConfig,
+  type BackgroundAiConfig,
+} from './ai-request-config';
 
-let catalog: {
-  providerId: string;
-  models: AiModel[];
-  at: number;
-} | null = null;
-
-async function readCatalog(provider: AiProvider): Promise<AiModel[]> {
-  if (
-    catalog !== null &&
-    catalog.providerId === provider.id &&
-    Date.now() - catalog.at < CATALOG_TTL_MS
-  ) {
-    return catalog.models;
-  }
-
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), AI_REQUEST_TIMEOUT_MS);
-  try {
-    const models = await listModels(provider, fetch, controller.signal);
-    catalog = { providerId: provider.id, models, at: Date.now() };
-    return models;
-  } catch {
-    // The catalog is optional; a manual model still has the provider base URL.
-    return [];
-  } finally {
-    clearTimeout(timeout);
-  }
-}
-
-type PageSubtitleAiConfig = {
-  provider: AiProvider;
-  model: AiModel;
-  effort: string;
-  apiKey: string;
-};
-
-/** Resolve the key/model/effort once for a single or batch request. */
-async function resolvePageSubtitleAiConfig(): Promise<PageSubtitleAiConfig | null> {
-  const storage = getRiffStorage();
-  const index = await storage.getIndex();
-  const provider = resolveAiProvider(index.settings);
-
-  const apiKey = await storage.getAiKey(provider.id);
-  if (provider.requiresKey && apiKey === null) {
-    return null;
-  }
-
-  if (provider.id === MANUAL_AI_PROVIDER.id) {
-    return manualAiRequestConfig(provider, index.settings.aiModel, apiKey);
-  }
-
-  const models = await readCatalog(provider);
-  const model = resolveAiModel(provider, models, index.settings.aiModel);
-  if (model === null) {
-    return null;
-  }
-
-  return {
-    provider,
-    model,
-    effort: resolveAiEffort(model, index.settings.aiEffort),
-    apiKey: apiKey ?? '',
-  };
-}
+type PageSubtitleAiConfig = BackgroundAiConfig;
 
 type InFlightTranslation = {
   promise: Promise<string | null>;

@@ -22,9 +22,10 @@ RiffEcho handles, where it goes, and the choices you have.
   not stored in either case.
 - On the mobile app, **Trình duyệt dịch** loads publisher pages (and Google
   search-result pages for keywords you type) inside the app's own WebView when
-  you open them, and sends a tapped paragraph / a selected sentence to your
-  configured AI provider only under the same conditions as AI translation
-  above — never silently. Details in "Mobile app — reading" below.
+  you open them, and sends a tapped paragraph for **Dịch**, or a selected phrase
+  / tapped paragraph for **Giải thích**, to your configured AI provider only on
+  your tap and only when AI is configured — never silently. Details in
+  "Mobile app — reading" below.
 - No analytics, no advertising, and no sale of data.
 - RiffEcho does not read or change page content except to show its own UI and to
   read the text you select for lookup.
@@ -43,8 +44,11 @@ RiffEcho uses `chrome.storage.local` (and `localStorage` for the theme mirror) t
 - your own AI credentials, if you add them, in the extension's trusted local
   storage: the OpenCode Go or Google Gemini API key and, for a custom
   OpenAI-compatible endpoint, its Base URL and optional API key;
-- AI translation cache (up to 30 days, capped at 50 videos and 2,000 entries per
-  video);
+- AI caches, cleared by **Xoá cache AI** in Settings: subtitle translations
+  (up to 30 days, capped at 50 videos and 2,000 entries per video; on mobile
+  up to 90 days, 100 videos and 10,000 entries per video) and answers for
+  sentence explanations / reader paragraph translations (up to 30 days,
+  500 answers; up to 90 days, 2,000 answers on mobile);
 - the local Tây Du Ký game profile (`game:dictation`): level, XP, streak,
   journey progress, opened ngộ lines and scripture pages, shared by Dictation
   and Practice.
@@ -84,6 +88,14 @@ services needed for the features you use:
   language pack and never calls AI silently. The page-wide lookup is optional; it
   is enabled by default and can be turned off in **Settings → Thiết lập chung**.
   Lookup results are cached in the page/panel/popup session only.
+  Selecting a multi-word phrase in the panel transcript, in the page
+  subtitle strip, or on a page where page-wide lookup is on may instead
+  offer an optional AI explanation: only that phrase is sent to your
+  configured AI provider, only when you tap “Giải thích câu này” and
+  AI is configured; the explanation is cached locally for reuse while
+  the session is open and in the bounded AI cache (up to 30 days on the
+  extension, 90 days on mobile; at most 500 / 2,000 answers), cleared by
+  **Xoá cache AI**.
 - **AI translation (optional).** When you choose the AI source and configure a
   provider, the active riff or current sentence is sent to that provider,
   together with the immediately preceding and immediately following
@@ -176,14 +188,22 @@ search key.
   **Ưu tiên AI** turned on — and a provider is configured. In every
   other case the button explains why on the page and nothing is sent.
   No neighbouring paragraphs are sent. Paragraph translations are kept
-  only in the reading session's memory and are discarded when the page
-  changes; they are not written to storage.
-- **Sentence explanation.** Selecting a sentence on a reading page may
-  offer **Giải thích câu này**. Only when AI is configured and you tap
-  that button is exactly the selected sentence (up to 500 characters,
+  in the reading session's memory for reuse and, once finished, in the
+  same local AI cache as subtitle translations (up to 90 days on mobile,
+  at most 2,000 answers); they are cleared by **Xoá cache AI**.
+- **Sentence explanation.** Selecting a multi-word phrase in the extension
+  panel, the page subtitle strip, page-wide lookup or a reading page, or
+  tapping **Giải thích** on the sentence being learned in the practice
+  screens or on a paragraph in the mobile reader, may offer
+  **Giải thích câu này**. Only when AI is configured and you tap that
+  button is exactly that text (the selection, up to 500 characters, or the
+  paragraph captured when its chip was installed, up to 1,000 characters;
   whitespace-collapsed) sent to your configured AI provider for a short
-  explanation. Nothing else from the article is sent, the answer is not
-  stored, and there is no conversation history.
+  explanation. Nothing else (no article or page text, no neighbouring
+  sentences) is sent, the answer is cached locally for reuse for the
+  same text and model (in the bounded AI cache: up to 30 days on the
+  extension, 90 days on mobile, at most 500 / 2,000 answers, cleared by
+  **Xoá cache AI**), and there is no conversation history.
 - **Paragraph pronunciation.** Pressing a paragraph's speaker chip reads
   that paragraph through the same choice as lookup pronunciation above:
   only if Google TTS is enabled in Settings → Nghe & Nói (with a configured
@@ -283,7 +303,7 @@ chỉ có ở mobile: từ khoá bạn gõ tải trang kết quả Google trong 
 (không gọi API tìm kiếm nào), trang báo tải từ nhà xuất bản trong WebView khi
 bạn mở (ẩn quảng cáo chỉ là `display:none` sau khi tải, không chặn request),
 đoạn bạn bấm **Dịch** chỉ gửi tới AI đã cấu hình khi nguồn hiệu lực là AI theo
-rule 11, câu bạn bôi chọn chỉ gửi tới AI khi bấm **Giải thích câu này**, và
+rule 11, cụm bạn bôi chọn hoặc đoạn bạn bấm nút **Giải thích** chỉ gửi tới AI khi AI đã cấu hình, và
 đoạn bạn bấm loa chỉ gửi tới Gemini TTS khi đã bật Google TTS trong Cài đặt → Nghe & Nói
 (tắt thì giọng trên máy đọc, không gửi gì). Lịch sử đọc (tiêu đề, URL, nguồn,
 thời điểm mở; tối đa 30) lưu trên máy, xoá được từng mục/toàn bộ; không lưu

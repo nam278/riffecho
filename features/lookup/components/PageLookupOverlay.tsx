@@ -14,13 +14,19 @@ import {
 } from 'react';
 
 import { LookupStack } from '@/features/lookup/components/LookupStack';
-import { lookupForPage } from '@/features/lookup/page-lookup-ports';
+import { SentenceExplainCard } from '@/features/lookup/components/SentenceExplainCard';
+import { explainForPage, lookupForPage } from '@/features/lookup/page-lookup-ports';
 import { useTextLookup } from '@/features/lookup/hooks/useTextLookup';
 import {
   isPageLookupEnabled,
   type PageLookupSettings,
 } from '@/lib/lookup-settings';
+import type { LookupAnchor } from '@/lib/lookup';
 import { PAGE_SUBTITLE_HOST_MOVED_EVENT } from '@/lib/page-subtitle';
+import {
+  normalizeSentenceSelection,
+  resolveSentenceExplainRoute,
+} from '@/lib/sentence-explain';
 import { resolveTheme, type ResolvedTheme } from '@/lib/theme';
 import { cn } from '@/lib/utils';
 
@@ -111,14 +117,49 @@ export function PageLookupOverlay({
   }, []);
 
   const resolved: ResolvedTheme = resolveTheme(settings.theme, prefersDark);
+  const pageLookupEnabled = enabled ?? isPageLookupEnabled(settings);
 
   const lookupText = useCallback(
     (text: string) => lookupForPage(text, settings),
     [settings],
   );
 
+  // Sentence explanation offer (#236): a settled sentence-like
+  // selection routes to the anchored offer instead of a lookup card,
+  // but only while the background's key-presence probe says AI is
+  // configured. No probe here and no network before the learner taps
+  // "Giải thích câu này" — the background owns the request.
+  const [sentenceExplain, setSentenceExplain] = useState<{
+    sentence: string;
+    anchor: LookupAnchor;
+    parentCardId: string | null;
+  } | null>(null);
+  const routeSelection = useCallback(
+    async (
+      text: string,
+      anchor: LookupAnchor,
+      parentCardId: string | null,
+    ): Promise<'explain' | 'lookup'> => {
+      if (
+        resolveSentenceExplainRoute({
+          text,
+          aiConfigured: settings.aiConfigured,
+        }) === 'lookup'
+      ) {
+        return 'lookup';
+      }
+      setSentenceExplain({
+        sentence: normalizeSentenceSelection(text),
+        anchor,
+        parentCardId,
+      });
+      return 'explain';
+    },
+    [settings.aiConfigured],
+  );
+
   const lookup = useTextLookup({
-    enabled: enabled ?? isPageLookupEnabled(settings),
+    enabled: pageLookupEnabled,
     selection: settings.lookupSelection,
     doubleClick: settings.lookupDoubleClick,
     autoOpen: settings.lookupAutoOpen,
@@ -128,17 +169,23 @@ export function PageLookupOverlay({
     selectionRoot,
     ignoreSelector,
     lookup: lookupText,
+    onSelection: routeSelection,
+    explainOpen: sentenceExplain !== null,
   });
 
   // #210 pause/resume for the subtitle strip: pause when a card enters
   // `loading` (preview chips do not count), resume when the last card
   // closes — only if the pause callback actually paused a playing video.
+  // The explain offer (#236) pauses on open and hands ownership to the
+  // lookup card when the learner switches with "Tra từ cụm này", so
+  // playback never resumes between the two.
   const pauseVideoRef = useRef(onVideoPauseForLookup);
   pauseVideoRef.current = onVideoPauseForLookup;
   const resumeVideoRef = useRef(onVideoResumeAfterLookup);
   resumeVideoRef.current = onVideoResumeAfterLookup;
   const lookupPauseSeenRef = useRef<Set<string>>(new Set());
   const pausedByLookupRef = useRef(false);
+  const pausedByExplainRef = useRef(false);
   const lookupCards = lookup.cards;
   useEffect(() => {
     if (lookupCards.length === 0) {
@@ -160,24 +207,91 @@ export function PageLookupOverlay({
       }
     }
   }, [lookupCards]);
+  useEffect(() => {
+    if (sentenceExplain !== null) {
+      if (!pausedByExplainRef.current && pauseVideoRef.current?.() === true) {
+        pausedByExplainRef.current = true;
+      }
+      return;
+    }
+    if (pausedByExplainRef.current) {
+      pausedByExplainRef.current = false;
+      resumeVideoRef.current?.();
+    }
+  }, [sentenceExplain]);
   useEffect(
     () => () => {
       if (pausedByLookupRef.current) {
         pausedByLookupRef.current = false;
         resumeVideoRef.current?.();
       }
+      if (pausedByExplainRef.current) {
+        pausedByExplainRef.current = false;
+        resumeVideoRef.current?.();
+      }
     },
     [],
   );
 
+  const closeSentenceExplain = useCallback(() => {
+    setSentenceExplain(null);
+  }, []);
+  const lookupFromSentenceExplain = useCallback(() => {
+    if (sentenceExplain === null) return;
+    // Transfer the pause ownership before the offer unmounts, so its
+    // close effect does not resume while the lookup card is opening.
+    if (pausedByExplainRef.current) {
+      pausedByExplainRef.current = false;
+      pausedByLookupRef.current = true;
+    }
+    const { sentence, anchor, parentCardId } = sentenceExplain;
+    setSentenceExplain(null);
+    if (parentCardId === null) {
+      lookup.submitRoot(sentence, anchor, false);
+    } else {
+      lookup.submitChild(parentCardId, sentence, anchor);
+    }
+  }, [lookup, sentenceExplain]);
+
+  // The offer is anchored to a viewport rect, so it must not float
+  // over different text after the page/strip scrolls. Scrolling inside
+  // the card itself (long answer) is allowed.
+  useEffect(() => {
+    if (sentenceExplain === null) return;
+    const onScroll = (event: Event) => {
+      const insideCard = event
+        .composedPath()
+        .some(
+          (node) =>
+            node instanceof HTMLElement &&
+            node.hasAttribute('data-sentence-explain'),
+        );
+      if (!insideCard) setSentenceExplain(null);
+    };
+    window.addEventListener('scroll', onScroll, true);
+    return () => window.removeEventListener('scroll', onScroll, true);
+  }, [sentenceExplain]);
+
+  // A key/provider change, lookup disabled or AI config removed closes
+  // an open offer instead of leaving a dead card on the page.
+  useEffect(() => {
+    if (!settings.aiConfigured || !pageLookupEnabled) {
+      setSentenceExplain(null);
+    }
+  }, [pageLookupEnabled, settings.aiConfigured]);
+
   const { closeAll } = lookup;
   useEffect(() => {
-    window.addEventListener('popstate', closeAll);
+    const closeCards = () => {
+      closeAll();
+      setSentenceExplain(null);
+    };
+    window.addEventListener('popstate', closeCards);
     // YouTube SPA navigation keeps the document alive.
-    document.addEventListener('yt-navigate-finish', closeAll);
+    document.addEventListener('yt-navigate-finish', closeCards);
     return () => {
-      window.removeEventListener('popstate', closeAll);
-      document.removeEventListener('yt-navigate-finish', closeAll);
+      window.removeEventListener('popstate', closeCards);
+      document.removeEventListener('yt-navigate-finish', closeCards);
     };
   }, [closeAll]);
 
@@ -187,12 +301,16 @@ export function PageLookupOverlay({
     }
     // Moving the shadow host closes a showing popover without a `toggle`
     // event, so the content script tells us to clear the invisible card.
-    window.addEventListener(PAGE_SUBTITLE_HOST_MOVED_EVENT, closeAll);
+    const closeCards = () => {
+      closeAll();
+      setSentenceExplain(null);
+    };
+    window.addEventListener(PAGE_SUBTITLE_HOST_MOVED_EVENT, closeCards);
     return () =>
-      window.removeEventListener(PAGE_SUBTITLE_HOST_MOVED_EVENT, closeAll);
+      window.removeEventListener(PAGE_SUBTITLE_HOST_MOVED_EVENT, closeCards);
   }, [closeAll, topLayer]);
 
-  const cardCount = lookup.cards.length;
+  const openCardCount = lookup.cards.length + (sentenceExplain === null ? 0 : 1);
   useLayoutEffect(() => {
     if (!topLayer) {
       return;
@@ -202,8 +320,8 @@ export function PageLookupOverlay({
       return;
     }
     stack.setAttribute('popover', 'manual');
-    syncTopLayer(stack, cardCount > 0);
-  }, [cardCount, topLayer]);
+    syncTopLayer(stack, openCardCount > 0);
+  }, [openCardCount, topLayer]);
 
   useEffect(() => {
     if (!topLayer) {
@@ -270,6 +388,16 @@ export function PageLookupOverlay({
         onRetry={lookup.retry}
         onSubmitQuery={lookup.replaceQuery}
       />
+      {sentenceExplain !== null ? (
+        <SentenceExplainCard
+          anchor={sentenceExplain.anchor}
+          depth={lookup.cards.length}
+          onClose={closeSentenceExplain}
+          onExplain={() => explainForPage(sentenceExplain.sentence)}
+          onLookup={lookupFromSentenceExplain}
+          sentence={sentenceExplain.sentence}
+        />
+      ) : null}
     </div>
   );
 }

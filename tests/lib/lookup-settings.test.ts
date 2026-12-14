@@ -26,6 +26,7 @@ const SETTINGS: PageLookupSettings = {
   translationSource: 'auto',
   preferAiOverOnDevice: false,
   aiSignature: '',
+  aiConfigured: false,
 };
 
 describe('page lookup settings bridge', () => {

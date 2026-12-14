@@ -50,11 +50,34 @@ type UseTextLookupOptions = {
    * orchestrator built from the shared gloss plan.
    */
   lookup: (text: string) => Promise<LookupResult>;
+  /**
+   * Selection routing for the explain offer (#236), used by the panel
+   * and both page surfaces: consulted for root and nested (in-card)
+   * selections before a lookup card opens. It receives the raw
+   * selected text (not the lookup-normalised form) because the
+   * explain offer shows it verbatim. `'explain'` = the owner took over
+   * (sentence explanation offer); `'lookup'` = proceed with submitRoot
+   * (parentCardId null) or submitChild; `'drop'` = the world moved
+   * during the owner's async probe, open nothing. Absent = every
+   * selection looks up (e.g. popup paths).
+   */
+  onSelection?: (
+    text: string,
+    anchor: LookupAnchor,
+    parentCardId: string | null,
+  ) => Promise<'explain' | 'lookup' | 'drop'>;
+  /**
+   * An explanation offer is open above the lookup stack (#236). Its
+   * own Escape handler closes the offer; the lookup stack must not
+   * pop the parent card in the same keystroke.
+   */
+  explainOpen?: boolean;
 };
 
 const TRIGGER_SCOPE = '[data-lookup-scope]';
 const TRIGGER_TEXT = '[data-lookup-text]';
 const LOOKUP_CARD_ID = '[data-lookup-card-id]';
+const EXPLAIN_CARD = '[data-sentence-explain]';
 const NON_TEXT_INPUT =
   'input, textarea, select, [contenteditable=""], [contenteditable="true"], [contenteditable="plaintext-only"]';
 const DRAG_THRESHOLD_PX = 4;
@@ -123,6 +146,16 @@ function cardIdFor(element: Element | null): string | null {
   return card instanceof Element ? card.getAttribute('data-lookup-card-id') : null;
 }
 
+/** Gestures inside the explanation offer are its chrome, not lookup. */
+function insideExplainCard(event: Event): boolean {
+  return event
+    .composedPath()
+    .some(
+      (node) =>
+        node instanceof Element && node.closest(EXPLAIN_CARD) !== null,
+    );
+}
+
 export function useTextLookup({
   enabled,
   selection: selectionTrigger,
@@ -134,6 +167,8 @@ export function useTextLookup({
   selectionRoot = null,
   ignoreSelector,
   lookup,
+  onSelection,
+  explainOpen = false,
 }: UseTextLookupOptions): {
   cards: LookupCard[];
   activeCard: LookupCard | null;
@@ -161,6 +196,8 @@ export function useTextLookup({
   shadowRootRef.current = shadowRoot;
   const selectionRootRef = useRef(selectionRoot);
   selectionRootRef.current = selectionRoot;
+  const onSelectionRef = useRef(onSelection);
+  onSelectionRef.current = onSelection;
 
   const fetchCard = useCallback(
     (id: string, text: string, generation: number) => {
@@ -311,6 +348,11 @@ export function useTextLookup({
       if (cardId !== null) {
         return;
       }
+      if (insideExplainCard(event)) {
+        // The offer sits above the lookup stack; tapping its buttons
+        // must not tear down the parent card it was opened from.
+        return;
+      }
       // Bump the stack too, so an in-flight lookup cannot reopen a card.
       closeAll();
     };
@@ -330,6 +372,11 @@ export function useTextLookup({
       ) {
         // The page subtitle runs its own lookup stack; the page-wide overlay
         // must not open a duplicate card for the same gesture.
+        return;
+      }
+      if (insideExplainCard(event)) {
+        // Gestures inside the explanation card are card chrome, not a
+        // new root selection (page-wide scope has no text gate).
         return;
       }
 
@@ -367,7 +414,8 @@ export function useTextLookup({
       if (selection === null || selection.isCollapsed) {
         return;
       }
-      const text = normalizeLookupText(selection.toString());
+      const rawText = selection.toString();
+      const text = normalizeLookupText(rawText);
       if (!text) {
         return;
       }
@@ -465,20 +513,56 @@ export function useTextLookup({
       }
 
       if (sourceCardId !== null) {
-        submitChild(sourceCardId, text, anchor);
+        const routeSelection = onSelectionRef.current;
+        if (routeSelection) {
+          void (async () => {
+            let decision: 'explain' | 'lookup' | 'drop' = 'lookup';
+            try {
+              decision = await routeSelection(rawText, anchor, sourceCardId);
+            } catch {
+              decision = 'lookup';
+            }
+            if (decision === 'lookup') {
+              submitChild(sourceCardId, text, anchor);
+            }
+          })();
+        } else {
+          submitChild(sourceCardId, text, anchor);
+        }
       } else {
-        submitRoot(text, anchor, false);
+        const routeSelection = onSelectionRef.current;
+        if (routeSelection) {
+          void (async () => {
+            let decision: 'explain' | 'lookup' | 'drop' = 'lookup';
+            try {
+              // Raw selection text: the explain offer shows it verbatim
+              // and decides whether it is worth offering an explanation.
+              decision = await routeSelection(rawText, anchor, null);
+            } catch {
+              decision = 'lookup';
+            }
+            if (decision === 'lookup') {
+              submitRoot(text, anchor, false);
+            }
+          })();
+        } else {
+          submitRoot(text, anchor, false);
+        }
       }
     };
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
+      if (event.key === 'Escape' && !explainOpen) {
         back();
       }
     };
 
     const handleScroll = (event: Event) => {
       if (cardIdForEvent(event) !== null) {
+        return;
+      }
+      if (insideExplainCard(event)) {
+        // Scrolling a long answer must not close the parent lookup card.
         return;
       }
       closeAll();
@@ -500,6 +584,7 @@ export function useTextLookup({
     closeAll,
     doubleClickTrigger,
     enabled,
+    explainOpen,
     ignoreSelector,
     scope,
     selectionTrigger,

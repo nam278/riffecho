@@ -28,6 +28,13 @@ export type PageLookupSettings = Pick<
    * AI key, so the background computes this and a change busts the lookup cache.
    */
   aiSignature: string;
+  /**
+   * Whether a usable AI provider is configured (#236). A content script
+   * cannot read the key, so the background decides this with the same
+   * key-presence probe the panel uses (manual endpoint + Model ID counts;
+   * no catalog fetch). Only used to offer the sentence explanation card.
+   */
+  aiConfigured: boolean;
 };
 
 export type LookupSettingsRequest = { type: 'GET_LOOKUP_SETTINGS' };
@@ -58,11 +65,13 @@ const PAGE_LOOKUP_FIELDS = [
   'translationSource',
   'preferAiOverOnDevice',
   'aiSignature',
+  'aiConfigured',
 ] as const satisfies readonly (keyof PageLookupSettings)[];
 
 export function pickPageLookupSettings(
   settings: Settings,
   aiSignature = '',
+  aiConfigured = false,
 ): PageLookupSettings {
   return {
     lookupEnabled: settings.lookupEnabled,
@@ -77,6 +86,7 @@ export function pickPageLookupSettings(
     translationSource: settings.translationSource,
     preferAiOverOnDevice: settings.preferAiOverOnDevice,
     aiSignature,
+    aiConfigured,
   };
 }
 
@@ -154,7 +164,8 @@ export function isPageLookupSettings(
     typeof value.translationEnabled === 'boolean' &&
     isTranslationSource(value.translationSource) &&
     typeof value.preferAiOverOnDevice === 'boolean' &&
-    typeof value.aiSignature === 'string'
+    typeof value.aiSignature === 'string' &&
+    typeof value.aiConfigured === 'boolean'
   );
 }
 

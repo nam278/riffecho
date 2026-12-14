@@ -11,7 +11,13 @@
  * The answer stays hidden until check or reveal. The checked/revealed diff
  * renders the extension's shared `components/DictationResultView` directly.
  */
-import { Check, Eye, RotateCcw, SlidersHorizontal } from 'lucide-react';
+import {
+  Check,
+  Eye,
+  RotateCcw,
+  SlidersHorizontal,
+  Sparkles,
+} from 'lucide-react';
 import { useId, useState } from 'react';
 
 import { DictationResultView } from '@riff/components/DictationResultView';
@@ -57,6 +63,12 @@ type DictationCardProps = {
   onPrevious: () => void;
   onNext: () => void;
   onSkip: () => void;
+  /**
+   * Sentence explanation (#236): offered only once the sentence is
+   * answered (checked/revealed) so it can never leak the hidden
+   * answer; the trigger element is handed back for focus return.
+   */
+  onExplainSentence?: (trigger: HTMLElement) => void;
 };
 
 function formatRange(segment: Segment): string {
@@ -82,6 +94,7 @@ export function DictationCard({
   onPrevious,
   onNext,
   onSkip,
+  onExplainSentence,
 }: DictationCardProps) {
   const checked = entry?.status === 'checked' ? entry : null;
   const revealed = entry?.status === 'revealed' ? entry : null;
@@ -125,13 +138,25 @@ export function DictationCard({
               Đã bỏ qua
             </span>
           ) : null}
+          {answered && onExplainSentence ? (
+            <Button
+              aria-label="Giải thích câu này"
+              className="ml-auto min-h-11 shrink-0 px-2 text-[10px] font-black tracking-[0.08em] uppercase"
+              onClick={(event) => onExplainSentence(event.currentTarget)}
+              type="button"
+              variant="ghost"
+            >
+              <Sparkles aria-hidden="true" className="size-4" />
+              Giải thích
+            </Button>
+          ) : null}
           {/* Tuỳ chọn mirrors the Luyện card header (owner 2026-12-13):
               speed lives in the options panel below, not inline. */}
           <Button
             aria-controls={optionsId}
             aria-expanded={optionsOpen}
             aria-label={optionsOpen ? 'Đóng tuỳ chọn nghe chép' : 'Mở tuỳ chọn nghe chép'}
-            className="ml-auto min-h-11 shrink-0 px-2 text-[10px] font-black tracking-[0.08em] uppercase"
+            className={`${answered && onExplainSentence ? '' : 'ml-auto '}min-h-11 shrink-0 px-2 text-[10px] font-black tracking-[0.08em] uppercase`}
             onClick={() => setOptionsOpen((open) => !open)}
             type="button"
             variant="ghost"

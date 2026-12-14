@@ -44,7 +44,8 @@ const CARD_WIDTH = 320;
 const MIN_CARD_HEIGHT = 160;
 const DEPTH_OFFSET = 12;
 
-function positionFor(
+/** Anchored-card placement shared with the sentence explain card (#236). */
+export function positionFor(
   anchor: LookupAnchor,
   depth: number,
 ): {

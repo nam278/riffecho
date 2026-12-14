@@ -16,12 +16,14 @@ vi.mock('@/platform/native-http', () => ({
 
 import type { AiCompleteFn } from '@/state/ai-translation';
 import {
+  articleParagraphAnswerKey,
   createArticleParagraphCache,
   translateArticleParagraph,
   type ArticleTranslateSettings,
 } from '@/state/article-translate';
 import type { LookupSettingsSnapshot } from '@/state/lookup';
 import { resetAiCatalogCache } from '@/state/ai-config';
+import { sentenceExplanationCacheKey } from '@riff/lib/sentence-explain';
 
 function baseSettings(
   overrides: Partial<LookupSettingsSnapshot> = {},
@@ -40,6 +42,18 @@ function baseSettings(
 
 function storageWithKey(key: string | null) {
   return { getAiKey: vi.fn(async () => key) };
+}
+
+function storageWithAnswer(
+  answer: string | null,
+  write: (cacheKey: string, text: string) => Promise<void> = async () =>
+    undefined,
+) {
+  return {
+    getAiKey: vi.fn(async () => 'test-key'),
+    getAiAnswer: vi.fn(async () => answer),
+    putAiAnswer: vi.fn(write),
+  };
 }
 
 const PARAGRAPH = 'Climate talks resume today in the capital.';
@@ -194,6 +208,85 @@ describe('translateArticleParagraph with AI configured', () => {
     if (outcome.status === 'failed') {
       expect(outcome.reason.length).toBeGreaterThan(0);
     }
+  });
+
+  it('reuses a persisted paragraph translation without calling the provider', async () => {
+    const completeFn: AiCompleteFn = vi.fn(async () => {
+      throw new Error('must not be called');
+    });
+    const outcome = await translateArticleParagraph({
+      text: PARAGRAPH,
+      settings: baseSettings(),
+      storage: storageWithAnswer('Bản dịch lưu trên máy.'),
+      sessionId: 's1',
+      completeFn,
+    });
+
+    expect(outcome).toEqual({ status: 'done', text: 'Bản dịch lưu trên máy.' });
+    expect(completeFn).not.toHaveBeenCalled();
+  });
+
+  it('persists a new translation under the resolved model identity', async () => {
+    const write = vi.fn(async () => undefined);
+    const outcome = await translateArticleParagraph({
+      text: PARAGRAPH,
+      settings: baseSettings(),
+      storage: storageWithAnswer(null, write),
+      sessionId: 's1',
+    });
+
+    expect(outcome.status).toBe('done');
+    expect(write).toHaveBeenCalledTimes(1);
+    const [cacheKey, text] = write.mock.calls[0] as unknown as [
+      string,
+      string,
+    ];
+    expect(cacheKey).toContain('reader-paragraph');
+    expect(cacheKey).toContain(PARAGRAPH);
+    expect(text).toBe('Các cuộc đàm phán khí hậu tiếp tục hôm nay.');
+  });
+
+  it('serves the live translation when the answer cache fails', async () => {
+    const outcome = await translateArticleParagraph({
+      text: PARAGRAPH,
+      settings: baseSettings(),
+      storage: {
+        getAiKey: vi.fn(async () => 'test-key'),
+        getAiAnswer: vi.fn(async () => {
+          throw new Error('read failed');
+        }),
+        putAiAnswer: vi.fn(async () => {
+          throw new Error('write failed');
+        }),
+      },
+      sessionId: 's1',
+    });
+
+    expect(outcome).toEqual({
+      status: 'done',
+      text: 'Các cuộc đàm phán khí hậu tiếp tục hôm nay.',
+    });
+  });
+
+  it('keeps explanation and paragraph-translation identities apart', () => {
+    const parts = {
+      provider: 'gemini',
+      model: 'gemini-3.5-flash-lite',
+      effort: '',
+      baseUrl: 'https://example.test/v1',
+      text: PARAGRAPH,
+    };
+    const paragraphKey = articleParagraphAnswerKey(parts);
+    // The shared identity puts the answer family in the kind slot, so
+    // two families can never reuse each other's answer for the same
+    // provider/model/text.
+    expect(paragraphKey.split('\u0000')[4]).toBe('reader-paragraph');
+    expect(sentenceExplanationCacheKey(parts).split('\u0000')[4]).toBe(
+      'explain',
+    );
+    expect(paragraphKey).toContain(parts.model);
+    expect(paragraphKey).toContain(PARAGRAPH);
+    expect(paragraphKey).not.toBe(sentenceExplanationCacheKey(parts));
   });
 });
 

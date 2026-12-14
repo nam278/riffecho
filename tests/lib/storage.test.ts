@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  AI_ANSWER_TTL_MS,
   AI_TRANSLATION_TTL_MS,
   DEFAULT_SETTINGS,
   DICTATION_GAME_KEY,
   INDEX_KEY,
+  MAX_AI_ANSWERS,
   MAX_AI_TRANSLATION_ENTRIES,
   MAX_AI_TRANSLATION_VIDEOS,
   MAX_VIDEOS,
@@ -12,11 +14,13 @@ import {
   StorageReadError,
   StorageValidationError,
   TRANSCRIPT_TTL_MS,
+  aiAnswerKey,
   aiKey,
   aiTranslationKey,
   createDefaultIndex,
   createRiffStorage,
   getRiffStorage,
+  isAiAnswerKey,
   isAiKeyStorageKey,
   isTranscriptFresh,
   progressKey,
@@ -1869,6 +1873,190 @@ describe('AI translation cache', () => {
         [CACHE_KEY]: { translation: '', at: NOW },
       }),
     ).rejects.toBeInstanceOf(StorageValidationError);
+  });
+});
+
+describe('AI answer cache', () => {
+  const CACHE_KEY = 'opencode-go|deepseek-v4.1-flash|high|1234abcd';
+  const EXPLAIN_KEY =
+    'opencode-go\u0000model\u0000high\u0000https://api.example/v1\u0000explain\u0000Hello world.';
+  const READER_KEY =
+    'opencode-go\u0000model\u0000high\u0000https://api.example/v1\u0000reader-paragraph\u0000A paragraph.';
+
+  it('round-trips one answer per identity', async () => {
+    const area = createMemoryArea();
+    const storage = createRiffStorage(area, { now: () => NOW });
+
+    await storage.putAiAnswer(EXPLAIN_KEY, 'Nghĩa: xin chào.');
+    await storage.putAiAnswer(READER_KEY, 'Một đoạn văn.');
+
+    expect(area.data.has(aiAnswerKey(EXPLAIN_KEY))).toBe(true);
+    expect(area.data.has(aiAnswerKey(READER_KEY))).toBe(true);
+    expect(isAiAnswerKey(aiAnswerKey(EXPLAIN_KEY))).toBe(true);
+    expect(await storage.getAiAnswer(EXPLAIN_KEY)).toBe('Nghĩa: xin chào.');
+    expect(await storage.getAiAnswer(READER_KEY)).toBe('Một đoạn văn.');
+    expect(
+      await storage.getAiAnswer('another\u0000identity'),
+    ).toBeNull();
+  });
+
+  it('drops answers older than 30 days on read', async () => {
+    const area = createMemoryArea();
+    let clock = NOW;
+    const storage = createRiffStorage(area, { now: () => clock });
+
+    await storage.putAiAnswer(EXPLAIN_KEY, 'Nghĩa: xin chào.');
+    clock = NOW + AI_ANSWER_TTL_MS - 1;
+    expect(await storage.getAiAnswer(EXPLAIN_KEY)).not.toBeNull();
+
+    clock = NOW + AI_ANSWER_TTL_MS;
+    expect(await storage.getAiAnswer(EXPLAIN_KEY)).toBeNull();
+    expect(area.data.has(aiAnswerKey(EXPLAIN_KEY))).toBe(false);
+  });
+
+  it('treats a hash collision as a miss instead of a wrong answer', async () => {
+    const area = createMemoryArea();
+    const storage = createRiffStorage(area, { now: () => NOW });
+    area.data.set(aiAnswerKey(EXPLAIN_KEY), {
+      key: 'some other identity',
+      text: 'Câu trả lời của câu khác.',
+      at: NOW,
+    });
+
+    expect(await storage.getAiAnswer(EXPLAIN_KEY)).toBeNull();
+    expect(area.data.has(aiAnswerKey(EXPLAIN_KEY))).toBe(false);
+  });
+
+  it('caps answers globally, keeping the newest', async () => {
+    const area = createMemoryArea();
+    let clock = NOW;
+    const storage = createRiffStorage(area, { now: () => clock });
+
+    for (let index = 0; index < MAX_AI_ANSWERS; index += 1) {
+      clock += 1;
+      await storage.putAiAnswer(`answer-${index}`, `câu trả lời ${index}`);
+    }
+
+    clock += 1;
+    await storage.putAiAnswer('newest', 'mới nhất');
+
+    const answerKeys = [...area.data.keys()].filter(isAiAnswerKey);
+    expect(answerKeys).toHaveLength(MAX_AI_ANSWERS);
+    expect(area.data.has(aiAnswerKey('answer-0'))).toBe(false);
+    expect(area.data.has(aiAnswerKey('newest'))).toBe(true);
+  });
+
+  it('evicts the oldest answer when the area is at quota', async () => {
+    const area = createMemoryArea();
+    let clock = NOW;
+    const storage = createRiffStorage(area, { now: () => clock });
+
+    await storage.putAiAnswer('old', 'cũ');
+    clock += DAY;
+    area.failNextSetWithQuota = true;
+    await storage.putAiAnswer('new', 'mới');
+
+    expect(area.data.has(aiAnswerKey('old'))).toBe(false);
+    expect(await storage.getAiAnswer('new')).toBe('mới');
+  });
+
+  it('clears only answers', async () => {
+    const area = createMemoryArea();
+    const storage = createRiffStorage(area, { now: () => NOW });
+
+    await storage.setAiKey('opencode-go', 'secret');
+    await storage.putAiTranslations(VIDEO_A, {
+      [CACHE_KEY]: { translation: 'xin chào', at: NOW },
+    });
+    await storage.putAiAnswer(EXPLAIN_KEY, 'Nghĩa: xin chào.');
+
+    await storage.clearAiAnswers();
+
+    expect(area.data.has(aiAnswerKey(EXPLAIN_KEY))).toBe(false);
+    expect(area.data.has(aiTranslationKey(VIDEO_A))).toBe(true);
+    expect(await storage.getAiKey('opencode-go')).toBe('secret');
+  });
+
+  it('rejects an empty key or answer', async () => {
+    const area = createMemoryArea();
+    const storage = createRiffStorage(area, { now: () => NOW });
+
+    await expect(storage.getAiAnswer('   ')).rejects.toBeInstanceOf(
+      StorageValidationError,
+    );
+    await expect(
+      storage.putAiAnswer(EXPLAIN_KEY, ''),
+    ).rejects.toBeInstanceOf(StorageValidationError);
+  });
+});
+
+describe('AI cache limit overrides', () => {
+  const aiVideoId = (index: number) => `v${String(index).padStart(10, '0')}`;
+
+  it('applies caller caps and TTL to translations and answers', async () => {
+    const area = createMemoryArea();
+    let clock = NOW;
+    const storage = createRiffStorage(area, {
+      now: () => clock,
+      limits: {
+        maxAiTranslationVideos: 2,
+        maxAiTranslationEntries: 2,
+        maxAiAnswers: 2,
+        aiCacheTtlMs: DAY,
+      },
+    });
+
+    await storage.putAiTranslations(VIDEO_A, {
+      one: { translation: 'một', at: clock },
+    });
+    clock += 1;
+    await storage.putAiTranslations(VIDEO_A, {
+      two: { translation: 'hai', at: clock },
+    });
+    clock += 1;
+    await storage.putAiTranslations(VIDEO_A, {
+      three: { translation: 'ba', at: clock },
+    });
+    const translations = await storage.getAiTranslations(VIDEO_A);
+    expect(Object.keys(translations?.entries ?? {}).sort()).toEqual([
+      'three',
+      'two',
+    ]);
+
+    clock += 1;
+    await storage.putAiAnswer('one', 'câu một');
+    clock += 1;
+    await storage.putAiAnswer('two', 'câu hai');
+    clock += 1;
+    await storage.putAiAnswer('three', 'câu ba');
+    expect(area.data.has(aiAnswerKey('one'))).toBe(false);
+    expect(await storage.getAiAnswer('three')).toBe('câu ba');
+
+    clock += DAY;
+    expect(await storage.getAiTranslations(VIDEO_A)).toBeNull();
+    expect(await storage.getAiAnswer('three')).toBeNull();
+  });
+
+  it('caps translation documents at the caller limit', async () => {
+    const area = createMemoryArea();
+    let clock = NOW;
+    const storage = createRiffStorage(area, {
+      now: () => clock,
+      limits: { maxAiTranslationVideos: 2 },
+    });
+
+    for (let index = 0; index < 3; index += 1) {
+      clock += 1;
+      await storage.putAiTranslations(aiVideoId(index), {
+        entry: { translation: `bản dịch ${index}`, at: clock },
+      });
+    }
+
+    const cacheKeys = [...area.data.keys()].filter((key) =>
+      key.startsWith('ai-translation:'),
+    );
+    expect(cacheKeys).toHaveLength(2);
+    expect(area.data.has(aiTranslationKey(aiVideoId(0)))).toBe(false);
   });
 });
 

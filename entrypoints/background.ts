@@ -66,16 +66,23 @@ import {
 import {
   getRiffStorage,
   isAiKeyStorageKey,
-  isAiTranslationKey,
 } from '../lib/storage';
+import {
+  clearSentenceExplanationCache,
+  isSentenceExplainRequest,
+  type SentenceExplainResponse,
+} from '../lib/sentence-explain';
 import { invalidateAiTranslationCacheMemory } from '../features/translation/ai-translation-cache';
 import {
   lookupGlossWithAi,
   translatePageSubtitleBatchWithAi,
   translatePageSubtitleWithAi,
 } from './background/ai-translation';
+import { aiCacheInvalidation } from './background/cache-invalidation';
 import { mintLiveTranscribeToken } from './background/live-transcribe';
 import { synthesizeLookupTts } from './background/lookup-tts';
+import { probeBackgroundAiConfigured } from './background/ai-request-config';
+import { explainSentenceWithAi } from './background/sentence-explain';
 
 let lastLookupSettings: PageLookupSettings | null = null;
 let lastPageSubtitleSettings: PageSubtitleSettings | null = null;
@@ -103,13 +110,15 @@ export default defineBackground(() => {
       return;
     }
     // The panel owns the clear/delete actions; drop this worker's session
-    // cache so an in-flight response cannot re-seed a cleared document.
-    const removedAiCache = Object.entries(changes).some(
-      ([key, change]) =>
-        isAiTranslationKey(key) && change.newValue === undefined,
-    );
-    if (removedAiCache) {
+    // caches so an in-flight response cannot re-seed a cleared document
+    // (translations) and a cleared explanation is not served from the
+    // worker's in-memory LRU until restart.
+    const invalidated = aiCacheInvalidation(changes);
+    if (invalidated.translations) {
       invalidateAiTranslationCacheMemory();
+    }
+    if (invalidated.answers) {
+      clearSentenceExplanationCache();
     }
     // An AI key changes the page lookup gloss/cache signature without
     // rewriting the index, so it must relay the settings slices too.
@@ -186,6 +195,22 @@ function handleMessage(
           error:
             error instanceof LookupGlossError ? error.kind : 'failed',
         } satisfies LookupAiGlossResponse),
+    );
+    return true;
+  }
+
+  // Sentence explanation from a page surface (#236): the content script
+  // cannot read the key and the host CSP can block the provider, so the
+  // background owns this one-shot request too. Only the selected sentence
+  // crosses the message boundary.
+  if (isSentenceExplainRequest(message)) {
+    void explainSentenceWithAi(message.text).then(
+      (outcome) =>
+        sendResponse(
+          (outcome.status === 'done'
+            ? { ok: true, text: outcome.text }
+            : { ok: false, reason: outcome.reason }) satisfies SentenceExplainResponse,
+        ),
     );
     return true;
   }
@@ -376,6 +401,7 @@ async function readLookupSettings(): Promise<PageLookupSettings> {
   return pickPageLookupSettings(
     index.settings,
     await readAiSignature(index.settings),
+    await probeBackgroundAiConfigured(),
   );
 }
 
@@ -384,6 +410,7 @@ async function readPageSubtitleSettings(): Promise<PageSubtitleSettings> {
   return pickPageSubtitleSettings(
     index.settings,
     await readAiSignature(index.settings),
+    await probeBackgroundAiConfigured(),
   );
 }
 

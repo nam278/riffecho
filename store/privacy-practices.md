@@ -2,7 +2,7 @@
 
 Use these answers in **Developer Dashboard → Privacy practices**. Paste the text
 inside each block as **plain text**; do not paste Markdown tables into the
-1,000-character fields. They match `store/privacy-policy.md` and the 1.39.0
+1,000-character fields. They match `store/privacy-policy.md` and the 1.40.0
 manifest/code.
 
 ## Single purpose
@@ -27,18 +27,18 @@ RiffEcho's full learning UI runs in Chrome's side panel or, on a YouTube watch p
 
 ### Host permission justification
 
-Paste this as plain text. It is **993/1,000 characters**.
+Paste this as plain text. It is **996/1,000 characters**.
 
 ```text
 youtube.com — reads the current video's captions, player state and metadata to build riffs and the read-only subtitle strip; hosts the optional in-page panel (RiffEcho's own panel iframe); supports page-wide lookup on YouTube.
 
-dictionaryapi.dev — fetches English definitions and phonetics only for text the learner explicitly looks up.
+dictionaryapi.dev — fetches English definitions/phonetics only for looked-up text.
 
-opencode.ai — optional AI translation, lookup gloss and /btw chat with the learner's OpenCode Go key.
+opencode.ai — optional AI translation, lookup gloss, sentence explanation and /btw chat with the learner's OpenCode Go key.
 
-generativelanguage.googleapis.com — optional AI translation, lookup gloss, /btw, Google TTS for lookup, and live Luyện transcription when the learner turns on Ưu tiên AI, with the learner's Google Gemini key.
+generativelanguage.googleapis.com — optional AI translation, lookup gloss, sentence explanation, /btw, Google TTS for lookup, and live Luyện transcription when the learner turns on Ưu tiên AI, with the learner's Google Gemini key.
 
-optional_host_permissions (https://*/*, localhost, 127.0.0.1) — only for a custom OpenAI-compatible endpoint. RiffEcho requests that origin when the learner presses "Lưu endpoint".
+optional_host_permissions (https://*/*, localhost, 127.0.0.1) — only for a custom OpenAI-compatible endpoint. Requested only when the learner presses "Lưu endpoint".
 
 Content script on <all_urls> — page-wide lookup only reacts to a text selection while the feature is enabled; it does not read or change page content otherwise.
 ```
@@ -80,7 +80,7 @@ Practice progress, riff status, loop marks, saved videos and the local game prof
 ### Website content — Yes
 
 ```text
-YouTube captions/transcript, the current sentence, the preceding sentence as AI context, up to 3 upcoming sentences for prefetched AI translation, text selected for lookup (including Google TTS text only when enabled and the speaker is pressed), and (panel /btw only) the chosen video context. Sent only to the service the learner chose for that feature. The Practice Check diff itself is computed locally and is not sent anywhere.
+YouTube captions/transcript, the current sentence, the preceding sentence as AI context, up to 3 upcoming sentences for prefetched AI translation, text selected for lookup (including Google TTS text only when enabled and the speaker is pressed), the selected phrase or tapped reader paragraph when the learner taps "Giải thích câu này" (AI configured), and (panel /btw only) the chosen video context. Sent only to the service the learner chose for that feature. The Practice Check diff itself is computed locally and is not sent anywhere.
 ```
 
 Leave these **unticked**:
@@ -108,8 +108,9 @@ data except for support the learner asks for or security/legal compliance.
 Data reaches third parties only to provide the feature the learner requested:
 YouTube (captions/player), `dictionaryapi.dev` (definitions), and the configured
 AI provider (OpenCode Go, Google Gemini, or the custom OpenAI-compatible endpoint
-the learner saved) for optional AI translation, lookup gloss, `/btw` (panel or
-popup), Google TTS, and Gemini live Luyện transcription when Ưu tiên AI is on.
+the learner saved) for optional AI translation, lookup gloss, sentence
+explanation, `/btw` (panel or popup), Google TTS, and Gemini live Luyện
+transcription when Ưu tiên AI is on.
 Each has its own privacy policy.
 
 ## Privacy policy URL
@@ -153,8 +154,8 @@ Homepage: https://github.com/nam278/riffecho
    popup lookup field to open the lookup card. Lookup is on by default and can
    be disabled in **Cài đặt → Thiết lập chung**. Google pronunciation is off by
    default; without it the card uses on-device speech synthesis.
-4. AI translation, `/btw` chat, Google TTS and Gemini live transcription require
-   a configured provider: a reviewer OpenCode Go or Google Gemini API key, or any
+4. AI translation, sentence explanation, `/btw` chat, Google TTS and Gemini live
+   transcription require a configured provider: a reviewer OpenCode Go or Google Gemini API key, or any
    OpenAI-compatible endpoint (Base URL + Model ID, key optional); they are not
    needed to verify the core learning features. On-device **Máy nghe** works
    without a key once the English pack is installed. The popup `/btw` variant
@@ -180,9 +181,9 @@ Single purpose (mobile): practise English reading with real news inside the app,
 ```
 
 ```text
-Website content sent off the device (mobile reading only, all user-initiated): (1) a typed search keyword loads a google.com/search page inside the app's WebView — no search API is called and there is no search key; (2) an opened article page (including its embedded resources) loads from the publisher inside the app's WebView — cosmetic ad hiding only hides matched containers with display:none after load and does not block requests; (3) a tapped paragraph is sent to the learner's configured AI provider only when the effective translation source is AI (explicit AI source, or Auto + Ưu tiên AI) and a provider is configured — otherwise nothing is sent; translations live only in reading-session memory; (4) a selected sentence is sent to the configured AI provider only when the learner taps "Giải thích câu này" with AI configured — exactly that sentence, nothing stored; (5) a tapped paragraph is sent to Gemini text-to-speech only while the learner's Google TTS toggle is on — off means zero TTS network calls and the on-device voice is used; no audio is stored. Word lookup on reading pages reuses the app's existing lookup declaration (dictionaryapi.dev plus AI gloss only when the effective source is AI).
+Website content sent off the device (mobile reading only, all user-initiated): (1) a typed search keyword loads a google.com/search page inside the app's WebView — no search API is called and there is no search key; (2) an opened article page (including its embedded resources) loads from the publisher inside the app's WebView — cosmetic ad hiding only hides matched containers with display:none after load and does not block requests; (3) a tapped paragraph is sent to the learner's configured AI provider only when the effective translation source is AI (explicit AI source, or Auto + Ưu tiên AI) and a provider is configured — otherwise nothing is sent; finished paragraph translations are cached locally (reading-session memory plus the bounded AI cache: up to 90 days on mobile, capped at 2,000 answers, cleared by Xoá cache AI); (4) a selected phrase (up to 500 characters) or a tapped reader paragraph (captured at install, up to 1,000 characters) is sent to the configured AI provider only when the learner taps "Giải thích câu này" with AI configured — exactly that text, with the answer cached locally for reuse under the same bounded AI cache (up to 90 days on mobile, 2,000 answers; up to 30 days, 500 answers on the extension) and cleared by Xoá cache AI; (5) a tapped paragraph is sent to Gemini text-to-speech only while the learner's Google TTS toggle is on — off means zero TTS network calls and the on-device voice is used; no audio is stored. Word lookup on reading pages reuses the app's existing lookup declaration (dictionaryapi.dev plus AI gloss only when the effective source is AI).
 ```
 
 ```text
-Local-only mobile reading data: reading-history metadata (title, final URL, source hostname, opened-at time; max 30) in on-device app storage. No article full text, no paragraph translations, no explanation answers and no audio are persisted. Deleting the history entries (or Xoá toàn bộ dữ liệu in Settings) removes them.
+Local-only mobile reading data: reading-history metadata (title, final URL, source hostname, opened-at time; max 30) in on-device app storage. No article full text and no audio are persisted; finished paragraph translations and explanation answers live only in the bounded AI answer cache described above (up to 90 days on mobile, at most 2,000 answers, cleared by Xoá cache AI). Deleting the history entries (or Xoá toàn bộ dữ liệu in Settings) removes them.
 ```

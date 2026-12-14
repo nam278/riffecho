@@ -11,6 +11,7 @@
  */
 
 import { getRiffStorage, type AiTranslationEntry } from '@/lib/storage';
+import { clearSentenceExplanationCache } from '@/lib/sentence-explain';
 import type { AiModel, AiProvider } from '@/lib/ai';
 
 import {
@@ -417,9 +418,13 @@ export function flushAiTranslationWrites(): Promise<void> {
  */
 export async function clearPersistentAiTranslationCache(): Promise<void> {
   invalidateAiTranslationCacheMemory();
+  clearSentenceExplanationCache();
 
   // Let an already-running write finish before deleting, otherwise it could
   // recreate the document just after the clear.
   await flushing;
   await getRiffStorage().clearAiTranslations();
+  // Answers (sentence explanations, reader paragraph translations) share the
+  // same 30-day AI cache budget and are cleared by the same action.
+  await getRiffStorage().clearAiAnswers();
 }

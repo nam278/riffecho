@@ -245,6 +245,11 @@ export function ArticleScreen({
   // `handlePickedText` picks exactly one surface per selection.
   const [explainOpen, setExplainOpen] = useState(false);
   const [explainSentence, setExplainSentence] = useState('');
+  // Whether the open offer may switch to lookup. Selection offers can
+  // (the learner picked a phrase); the per-paragraph chip explains a
+  // whole paragraph, where a multi-word lookup of the same text would
+  // be a dead end, so it hides the secondary action.
+  const [explainAllowLookup, setExplainAllowLookup] = useState(true);
   // Page snapshot painted behind an open sheet (#220 follow-up);
   // null renders the plain container (capture unavailable).
   const [sheetSnapshot, setSheetSnapshot] = useState<string | null>(null);
@@ -465,8 +470,9 @@ export function ArticleScreen({
   // the lookup sheet. The detector + probe routing lives in
   // `handlePickedText` below; this only opens/closes the sheet.
   const openExplainForSentence = useCallback(
-    async (sentence: string): Promise<void> => {
+    async (sentence: string, allowLookup = true): Promise<void> => {
       setExplainSentence(sentence);
+      setExplainAllowLookup(allowLookup);
       if (!(await hideArticleForSheet())) return;
       // #223: same stop-on-sheet-open as the lookup sheet above.
       paragraphSpeaker.stop();
@@ -477,6 +483,7 @@ export function ArticleScreen({
 
   const closeExplainSheet = useCallback(async (): Promise<void> => {
     setExplainOpen(false);
+    setExplainAllowLookup(true);
     await showArticleAfterSheet();
   }, [showArticleAfterSheet]);
 
@@ -485,6 +492,7 @@ export function ArticleScreen({
   // needs no show/re-hide round-trip and can never double-open.
   const lookupFromExplain = useCallback((sentence: string): void => {
     setExplainOpen(false);
+    setExplainAllowLookup(true);
     setLookupWord(sentence);
     setLookupOpen(true);
   }, []);
@@ -500,9 +508,15 @@ export function ArticleScreen({
         settings: settingsRef.current ?? DEFAULT_LOOKUP_SETTINGS,
         storage,
         sessionId: articleExplainSessionId,
+        // A paragraph chip explains the full captured paragraph
+        // (1,000-char capture cap); selection offers keep the shared
+        // 500-char selection cap.
+        ...(explainAllowLookup
+          ? {}
+          : { maxChars: ARTICLE_PARAGRAPH_CAPTURE_MAX_CHARS }),
         signal,
       }),
-    [articleExplainSessionId, explainSentence, storage],
+    [articleExplainSessionId, explainAllowLookup, explainSentence, storage],
   );
 
   // Picked-text routing (#222 coexistence with #220): a tap-word
@@ -631,6 +645,38 @@ export function ArticleScreen({
   const translateParagraphRef = useRef(translateParagraph);
   translateParagraphRef.current = translateParagraph;
 
+  // Per-paragraph explain chip (#236 reader surface): the chip is
+  // only injected while the host's load-time probe said AI is
+  // configured, but settings may have changed since that load. Re-
+  // probe (no network) at tap time; unconfigured means no sheet and
+  // no key read beyond the probe. A tap belongs to the document that
+  // rendered the chip, so a navigation during the probe drops it.
+  const explainParagraph = useCallback(
+    async (action: ParagraphAction): Promise<void> => {
+      if (lookupOpenRef.current || explainOpenRef.current) return;
+      if (!isSentenceLikeSelection(action.text)) return;
+      const epoch = sheetEpochRef.current;
+      let configured = false;
+      try {
+        const probe = await probeAiConfigured({
+          storage,
+          settings: settingsRef.current ?? DEFAULT_LOOKUP_SETTINGS,
+        });
+        configured = probe.configured;
+      } catch {
+        configured = false;
+      }
+      if (!configured) return;
+      if (epoch !== sheetEpochRef.current || !mountedRef.current) return;
+      if (lookupOpenRef.current || explainOpenRef.current) return;
+      if (surfaceRef.current !== 'webview') return;
+      await openExplainForSentence(action.text, false);
+    },
+    [openExplainForSentence, storage],
+  );
+  const explainParagraphRef = useRef(explainParagraph);
+  explainParagraphRef.current = explainParagraph;
+
   // Per-paragraph loa tap (#223): speak exactly the text captured
   // at install (never a re-read of the mutated DOM). A speak that
   // arrives while a sheet is open is DROPPED: the WebView is hidden
@@ -664,6 +710,7 @@ export function ArticleScreen({
     // #222: the explanation offer belongs to the old page too.
     setExplainOpen(false);
     setExplainSentence('');
+    setExplainAllowLookup(true);
     setSheetSnapshot(null);
     void closeArticleBrowser().catch(() => undefined);
     openedRef.current = false;
@@ -680,13 +727,26 @@ export function ArticleScreen({
     await evaluateArticleScript(buildTapWordScript());
     if (!isGoogleSearchPageUrl(loadedUrl)) {
       await evaluateArticleScript(buildParagraphProbeScript());
-      await evaluateArticleScript(buildParagraphActionsScript());
+      // No-network key-presence probe: only a configured provider
+      // gets the per-paragraph explain chip (a visible dead button
+      // otherwise). It reads storage, never the catalog/network.
+      let explain = false;
+      try {
+        const probe = await probeAiConfigured({
+          storage,
+          settings: settingsRef.current ?? DEFAULT_LOOKUP_SETTINGS,
+        });
+        explain = probe.configured;
+      } catch {
+        explain = false;
+      }
+      await evaluateArticleScript(buildParagraphActionsScript({ explain }));
       // Cosmetic-only ad hiding (#227) rides last so a sheet
       // failure can never block tap/probe/Dịch above; the sheet
       // itself is idempotent per page load.
       await evaluateArticleScript(buildCosmeticAdHideScript());
     }
-  }, []);
+  }, [storage]);
 
   // Native handoff: listeners + open on mount, close on unmount.
   useEffect(() => {
@@ -743,6 +803,7 @@ export function ArticleScreen({
         }
         setExplainOpen(false);
         setExplainSentence('');
+        setExplainAllowLookup(true);
         setSheetSnapshot(null);
         setWebReady(true);
         const effectiveUrl =
@@ -790,6 +851,7 @@ export function ArticleScreen({
         }
         setExplainOpen(false);
         setExplainSentence('');
+        setExplainAllowLookup(true);
         setSheetSnapshot(null);
         if (changedUrl.length > 0) {
           currentUrlRef.current = changedUrl;
@@ -810,11 +872,14 @@ export function ArticleScreen({
     );
     track(
       addArticleBrowserListener('paragraphAction', (payload) => {
-        // #223: the loa chip shares this channel with Dịch (#221);
-        // the sanitizer decides which lane a payload belongs to.
+        // #223/#236: the loa/explain chips share this channel with
+        // Dịch (#221); the sanitizer decides which lane a payload
+        // belongs to.
         const parsed = parseParagraphAction(payload);
         if (parsed?.action === 'speak') {
           void speakParagraphRef.current(parsed);
+        } else if (parsed?.action === 'explain') {
+          void explainParagraphRef.current(parsed);
         } else {
           void translateParagraphRef.current(payload);
         }
@@ -1013,7 +1078,7 @@ export function ArticleScreen({
         <ArticleExplainSheet
           onClose={() => void closeExplainSheet()}
           onExplain={requestSentenceExplanation}
-          onLookup={lookupFromExplain}
+          onLookup={explainAllowLookup ? lookupFromExplain : undefined}
           sentence={explainSentence}
           triggerRef={headerRef}
         />

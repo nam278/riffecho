@@ -10,10 +10,13 @@
  *
  * Payload discipline: the user message is exactly the selected
  * sentence (whitespace-collapsed, capped at the shared 500-char
- * selection limit). No article context, no neighbouring sentences,
- * no history — one request, one short answer, nothing persisted:
- * the storage handle accepted here can only read the AI key
- * (`Pick<RiffStorage, 'getAiKey'>`), so this module cannot write.
+ * selection limit by default; the reader's per-paragraph chip passes
+ * `maxChars: 1_000` for text captured at install). No article
+ * context, no neighbouring sentences, no history — one request, one
+ * short answer. Answers are reused in-memory first and then from the
+ * bounded AI answer cache (`getAiAnswer`/`putAiAnswer`, 90 days on
+ * mobile) when the host's storage exposes it; nothing else is
+ * written.
  *
  * Gating: the affordance itself is offered by the host only when
  * the detector accepts the selection AND the no-network probe says
@@ -24,9 +27,39 @@
  * `aiTranslationFailureCopy`; a provider that never answers is cut
  * off by `SENTENCE_EXPLAIN_TIMEOUT_MS` instead of hanging the sheet.
  */
-import { complete, aiFailureKind, type AiFetch, type AiMessage } from '@riff/lib/ai';
-import { MAX_LOOKUP_LENGTH } from '@riff/lib/lookup';
+import { complete, aiFailureKind, type AiFetch } from '@riff/lib/ai';
+import {
+  buildSentenceExplanationMessages,
+  clearSentenceExplanationCache,
+  isSentenceLikeSelection,
+  normalizeSentenceSelection,
+  readCachedSentenceExplanation,
+  resolveSentenceExplainRoute,
+  sentenceExplanationCacheKey,
+  SENTENCE_EXPLAIN_FAILED_COPY,
+  SENTENCE_EXPLANATION_SYSTEM_PROMPT,
+  SENTENCE_EXPLAIN_TIMEOUT_MS,
+  SENTENCE_NOT_EXPLAINABLE_COPY,
+  SENTENCE_SELECTION_MAX_CHARS,
+  writeCachedSentenceExplanation,
+  type SentenceExplanationCacheStore,
+} from '@riff/lib/sentence-explain';
 import type { RiffStorage } from '@riff/lib/storage';
+
+// Detector/prompt/messages are the shared pure helpers (#236): the
+// Player routes subtitle selections through the same offer, so the
+// definition lives once in `lib/sentence-explain`.
+export {
+  buildSentenceExplanationMessages,
+  clearSentenceExplanationCache,
+  isSentenceLikeSelection,
+  normalizeSentenceSelection,
+  SENTENCE_EXPLAIN_FAILED_COPY,
+  SENTENCE_EXPLANATION_SYSTEM_PROMPT,
+  SENTENCE_EXPLAIN_TIMEOUT_MS,
+  SENTENCE_NOT_EXPLAINABLE_COPY,
+  SENTENCE_SELECTION_MAX_CHARS,
+};
 
 import { nativeFetch } from '@/platform/native-http';
 import {
@@ -40,58 +73,19 @@ import {
   type AiCompleteFn,
 } from '@/state/ai-translation';
 
-/** Shared selection cap (page script `MAX_SELECTION_CHARS`, lookup cap). */
-export const SENTENCE_SELECTION_MAX_CHARS = MAX_LOOKUP_LENGTH;
-
 /**
- * Hard budget for one explanation request, matching the extension's
- * `AI_REQUEST_TIMEOUT_MS` (15s). The shared adapter has no internal
- * timeout, so the caller owns it — a hung provider must surface the
- * network failure copy instead of stranding the sheet on its
- * loading row.
+ * Routing decision for a settled Player transcript selection
+ * (#236): a sentence-like selection offers the explanation sheet
+ * only when AI is configured; everything else — words, phrases,
+ * unconfigured AI — keeps the plain lookup open exactly as before.
+ * The caller owns the no-network configured probe and the
+ * selection-still-current revalidation around it.
  */
-export const SENTENCE_EXPLAIN_TIMEOUT_MS = 15_000;
-
-export const SENTENCE_EXPLANATION_SYSTEM_PROMPT = [
-  'Bạn là trợ lý học tiếng Anh trong RiffEcho.',
-  'Giải thích đúng một câu tiếng Anh người học gửi, bằng tiếng Việt, ngắn gọn.',
-  'Nêu nghĩa của cả câu, rồi điểm cấu trúc/ngữ pháp đáng chú ý nếu có (thì, dạng câu bị động, mệnh đề, cụm cố định); nếu không có điểm nào nổi bật thì nói ngắn gọn như vậy.',
-  'Không thêm ví dụ dài, không dịch từng từ lan man, không lặp lại nguyên câu, không dùng markdown; trình bày văn bản thuần, xuống dòng đơn giản nếu cần.',
-].join(' ');
-
-/** Collapse whitespace runs and trim, capped at the selection limit. */
-export function normalizeSentenceSelection(text: string): string {
-  return text.replace(/\s+/g, ' ').trim().slice(0, SENTENCE_SELECTION_MAX_CHARS);
-}
-
-const SENTENCE_FINAL_PUNCTUATION = /[.!?]["'”’)\]]*$/u;
-
-/**
- * Sentence-like selection detector (§6.10): at least four words AND
- * sentence-final punctuation (`.`, `?` or `!`, optionally followed
- * by a closing quote/paren/bracket). The word floor keeps short
- * punctuated phrases ("Thank you.") on the #220 lookup path, and
- * the punctuation requirement keeps long unpunctuated phrases and
- * headlines there too — a selection that fails the detector simply
- * behaves exactly as #220 looked it up. Heuristic by design: it
- * routes the *offer*; it never sends anything by itself.
- */
-export function isSentenceLikeSelection(text: string): boolean {
-  const normalized = normalizeSentenceSelection(text);
-  if (!SENTENCE_FINAL_PUNCTUATION.test(normalized)) return false;
-  return normalized.split(' ').filter((word) => word.length > 0).length >= 4;
-}
-
-/**
- * The one-shot request: system instructions + the sentence alone.
- * The user content is exactly the normalized selected sentence —
- * no label, no context block, no history.
- */
-export function buildSentenceExplanationMessages(sentence: string): AiMessage[] {
-  return [
-    { role: 'system', content: SENTENCE_EXPLANATION_SYSTEM_PROMPT },
-    { role: 'user', content: normalizeSentenceSelection(sentence) },
-  ];
+export function resolveSelectionRoute(input: {
+  text: string;
+  aiConfigured: boolean;
+}): 'explain' | 'lookup' {
+  return resolveSentenceExplainRoute(input);
 }
 
 export type ArticleSentenceExplanationOutcome =
@@ -102,24 +96,42 @@ export type ArticleSentenceExplanationOutcome =
 const defaultComplete: AiCompleteFn = (provider, input) =>
   complete(provider, input, nativeFetch);
 
+/** Persistent answers when the host's storage exposes the answer API. */
+function persistentCacheFor(storage: {
+  getAiAnswer?: RiffStorage['getAiAnswer'];
+  putAiAnswer?: RiffStorage['putAiAnswer'];
+}): SentenceExplanationCacheStore | null {
+  const read = storage.getAiAnswer;
+  const write = storage.putAiAnswer;
+  if (read === undefined || write === undefined) return null;
+  return {
+    read: (cacheKey) => read.call(storage, cacheKey),
+    write: (cacheKey, answer) => write.call(storage, cacheKey, answer),
+  };
+}
+
 export async function explainArticleSentence(input: {
   text: string;
   settings: AiSettingsSnapshot;
-  storage: Pick<RiffStorage, 'getAiKey'>;
+  storage: Pick<RiffStorage, 'getAiKey'> & {
+    getAiAnswer?: RiffStorage['getAiAnswer'];
+    putAiAnswer?: RiffStorage['putAiAnswer'];
+  };
   sessionId: string;
+  /** Larger cap for a captured reader paragraph (default 500). */
+  maxChars?: number;
   completeFn?: AiCompleteFn;
   fetchImpl?: AiFetch;
   timeoutMs?: number;
   signal?: AbortSignal;
 }): Promise<ArticleSentenceExplanationOutcome> {
-  const sentence = normalizeSentenceSelection(input.text);
+  const sentence = normalizeSentenceSelection(input.text, input.maxChars);
   // Detector leg: never spend a key read or a network call on text
   // the host would have routed to plain lookup anyway.
   if (!isSentenceLikeSelection(sentence)) {
     return {
       status: 'unavailable',
-      reason:
-        'Câu này chưa đủ dài để giải thích. Chọn cả câu (ít nhất bốn từ, kết thúc bằng dấu câu) rồi thử lại.',
+      reason: SENTENCE_NOT_EXPLAINABLE_COPY,
     };
   }
 
@@ -156,6 +168,38 @@ export async function explainArticleSentence(input: {
   }
   const config = resolution.config;
 
+  // In-session reuse: the same resolved model identity + exact text
+  // does not call the provider twice. The key includes the model/base
+  // URL/effort so a settings change cannot serve a stale answer.
+  const cacheKey = sentenceExplanationCacheKey({
+    provider: config.provider.id,
+    model: config.model.id,
+    effort: config.effort,
+    baseUrl: config.model.baseUrl,
+    text: sentence,
+  });
+  const cached = readCachedSentenceExplanation(cacheKey);
+  if (cached !== null) {
+    return { status: 'done', text: cached };
+  }
+
+  // Persistent reuse (owner ask 2026-12-14): answers live in the same
+  // bounded AI answer cache as the extension, keyed by the same model
+  // identity — 90 days on mobile (30-day extension default).
+  // Best-effort — a storage failure still calls AI.
+  const persistentCache = persistentCacheFor(input.storage);
+  if (persistentCache !== null) {
+    try {
+      const stored = await persistentCache.read(cacheKey);
+      if (stored !== null && stored.length > 0) {
+        writeCachedSentenceExplanation(cacheKey, stored);
+        return { status: 'done', text: stored };
+      }
+    } catch {
+      // The live request decides the outcome.
+    }
+  }
+
   // Timeout leg: abort the transport at the budget AND race it, so
   // even a transport that ignores the signal cannot hang the sheet.
   // The caller's own signal (sheet closed) forwards into the same
@@ -188,7 +232,7 @@ export async function explainArticleSentence(input: {
         apiKey: config.apiKey,
         model: config.model,
         effort: config.effort,
-        messages: buildSentenceExplanationMessages(sentence),
+        messages: buildSentenceExplanationMessages(sentence, input.maxChars),
         sessionId: config.sessionId,
         signal: controller.signal,
       }),
@@ -200,6 +244,14 @@ export async function explainArticleSentence(input: {
         status: 'failed',
         reason: aiTranslationFailureCopy('empty', resolution.providerLabel),
       };
+    }
+    writeCachedSentenceExplanation(cacheKey, answer);
+    if (persistentCache !== null) {
+      try {
+        await persistentCache.write(cacheKey, answer);
+      } catch {
+        // The answer still serves from memory this session.
+      }
     }
     return { status: 'done', text: answer };
   } catch (error) {

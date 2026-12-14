@@ -18,6 +18,7 @@ import {
   RotateCcw,
   Scissors,
   SlidersHorizontal,
+  Sparkles,
   Square,
   Volume2,
 } from 'lucide-react';
@@ -119,6 +120,12 @@ export type DrillCardProps = {
   rangeSource?: 'segment' | 'manual';
   /** Manual ranges only: reopen the A/B panel from the card header. */
   onEditManualRange?: () => void;
+  /**
+   * Sentence explanation (#236): when provided, a ghost button in
+   * the card header offers the one-shot AI explanation for this
+   * sentence. The trigger element is handed back for focus return.
+   */
+  onExplainSentence?: (trigger: HTMLElement) => void;
 };
 
 function toLibStage(
@@ -167,6 +174,7 @@ export function DrillCard(props: DrillCardProps) {
     onSkip,
     rangeSource = 'segment',
     onEditManualRange,
+    onExplainSentence,
   } = props;
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [sheetDismissed, setSheetDismissed] = useState(false);
@@ -436,6 +444,19 @@ export function DrillCard(props: DrillCardProps) {
           {drillRangeSummary(segment) ?? '—'}
         </span>
         <div className="ml-auto flex shrink-0 items-center gap-1">
+          {onExplainSentence ? (
+            <Button
+              aria-label="Giải thích câu này"
+              className="min-h-11 shrink-0 px-2 text-[10px] font-black tracking-[0.08em] uppercase"
+              disabled={busy}
+              onClick={(event) => onExplainSentence(event.currentTarget)}
+              type="button"
+              variant="ghost"
+            >
+              <Sparkles aria-hidden="true" className="size-4" />
+              Giải thích
+            </Button>
+          ) : null}
           {onEditManualRange ? (
             <Button
               aria-label="Chỉnh A/B thủ công"

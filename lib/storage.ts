@@ -6,6 +6,8 @@
  *   progress:<videoId> -> Progress
  *   index              -> Index
  *   game:dictation     -> DictationGameProfile
+ *   ai-translation:<videoId> -> AiTranslationCache
+ *   ai-answer:<hash>   -> AiAnswerEntry
  *
  * This is the only `lib/` module allowed to touch `chrome.*`, and even here
  * the dependency is injected as a `StorageAreaLike`. Logic is exercised by
@@ -25,6 +27,7 @@
 
 import { z } from 'zod';
 
+import { fnv1a } from './hash';
 import {
   DEFAULT_AI_EFFORT,
   DEFAULT_AI_MODEL_ID,
@@ -131,6 +134,21 @@ export type AiTranslationCache = {
   /** Epoch ms of the last write, used for per-video LRU eviction. */
   updatedAt: number;
   entries: Record<string, AiTranslationEntry>;
+};
+
+/**
+ * One persisted AI answer (sentence explanation or reader paragraph
+ * translation). Answers are not grouped per video — the same text with
+ * the same model identity is reusable anywhere — so each entry lives
+ * under its own `ai-answer:<hash>` key and `key` keeps the full
+ * identity, making a hash collision a miss instead of a wrong answer.
+ */
+export type AiAnswerEntry = {
+  /** Full cache identity that produced this answer. */
+  key: string;
+  text: string;
+  /** Epoch ms when the answer was produced. */
+  at: number;
 };
 
 export type GapMode = 'short' | 'normal' | 'long';
@@ -284,6 +302,10 @@ export const AI_TRANSLATION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 export const MAX_AI_TRANSLATION_VIDEOS = 50;
 /** Per-video entry cap; oldest entries are evicted first. */
 export const MAX_AI_TRANSLATION_ENTRIES = 2000;
+/** Persisted AI answers expire with the translation cache (30 days). */
+export const AI_ANSWER_TTL_MS = AI_TRANSLATION_TTL_MS;
+/** Global LRU cap across `ai-answer:*` entries. */
+export const MAX_AI_ANSWERS = 500;
 /**
  * Byte cap for the `video:*` records only. `chrome.storage.local` also has a
  * whole-area budget (`QUOTA_BYTES`, ~10 MB by default); when the area exposes
@@ -296,6 +318,7 @@ const VIDEO_KEY_PREFIX = 'video:';
 const PROGRESS_KEY_PREFIX = 'progress:';
 const AI_KEY_PREFIX = 'ai:key:';
 const AI_TRANSLATION_KEY_PREFIX = 'ai-translation:';
+const AI_ANSWER_KEY_PREFIX = 'ai-answer:';
 const YOUTUBE_VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
 
 export function videoKey(videoId: string): string {
@@ -324,6 +347,20 @@ export function aiTranslationKey(videoId: string): string {
 /** True for any per-video AI translation cache document key. */
 export function isAiTranslationKey(key: string): boolean {
   return key.startsWith(AI_TRANSLATION_KEY_PREFIX);
+}
+
+/**
+ * Storage key for one persisted AI answer. The full identity is hashed
+ * to keep keys short; the entry stores the identity itself so a
+ * collision reads as a miss.
+ */
+export function aiAnswerKey(cacheKey: string): string {
+  return `${AI_ANSWER_KEY_PREFIX}${fnv1a(cacheKey)}`;
+}
+
+/** True for any persisted AI answer key. */
+export function isAiAnswerKey(key: string): boolean {
+  return key.startsWith(AI_ANSWER_KEY_PREFIX);
 }
 
 /** `Segment.id` is derived from the start time, so a re-fetch keeps it. */
@@ -455,6 +492,14 @@ const progressSchema = z
 const aiTranslationEntrySchema = z
   .object({
     translation: z.string().min(1),
+    at: epochMs,
+  })
+  .strict();
+
+const aiAnswerEntrySchema = z
+  .object({
+    key: z.string().min(1),
+    text: z.string().min(1),
     at: epochMs,
   })
   .strict();
@@ -752,6 +797,14 @@ export type RiffStorageOptions = {
   limits?: {
     maxVideos?: number;
     maxVideoBytes?: number;
+    /** Per-video AI translation documents (default 50). */
+    maxAiTranslationVideos?: number;
+    /** Entries kept per video translation document (default 2000). */
+    maxAiTranslationEntries?: number;
+    /** Persisted AI answers across all texts (default 500). */
+    maxAiAnswers?: number;
+    /** Age at which AI translation/answer entries expire (default 30 days). */
+    aiCacheTtlMs?: number;
   };
 };
 
@@ -781,6 +834,18 @@ export type RiffStorage = {
   ): Promise<void>;
   /** Remove every `ai-translation:*` document; API keys and videos stay. */
   clearAiTranslations(): Promise<void>;
+  /**
+   * Read one persisted AI answer (sentence explanation or reader
+   * paragraph translation). Expired entries are dropped.
+   */
+  getAiAnswer(cacheKey: string): Promise<string | null>;
+  /**
+   * Persist one AI answer. Expired siblings are pruned, the global entry
+   * cap evicts the oldest, and a quota write evicts older answers first.
+   */
+  putAiAnswer(cacheKey: string, text: string): Promise<void>;
+  /** Remove every `ai-answer:*` entry; translations, keys and videos stay. */
+  clearAiAnswers(): Promise<void>;
   getVideo(videoId: string): Promise<VideoRecord | null>;
   putVideo(video: VideoRecord): Promise<void>;
   removeVideo(videoId: string): Promise<void>;
@@ -825,10 +890,11 @@ export function isTranscriptFresh(
 function freshAiEntries(
   entries: Record<string, AiTranslationEntry>,
   at: number,
+  ttlMs: number = AI_TRANSLATION_TTL_MS,
 ): Record<string, AiTranslationEntry> {
   return Object.fromEntries(
     Object.entries(entries).filter(
-      ([, entry]) => entry.at <= at && at - entry.at < AI_TRANSLATION_TTL_MS,
+      ([, entry]) => entry.at <= at && at - entry.at < ttlMs,
     ),
   );
 }
@@ -869,12 +935,21 @@ export function createRiffStorage(
   const nowMs = options.now ?? Date.now;
   const maxVideos = options.limits?.maxVideos ?? MAX_VIDEOS;
   const maxVideoBytes = options.limits?.maxVideoBytes ?? MAX_VIDEO_BYTES;
+  const maxAiTranslationVideos =
+    options.limits?.maxAiTranslationVideos ?? MAX_AI_TRANSLATION_VIDEOS;
+  const maxAiTranslationEntries =
+    options.limits?.maxAiTranslationEntries ?? MAX_AI_TRANSLATION_ENTRIES;
+  const maxAiAnswers = options.limits?.maxAiAnswers ?? MAX_AI_ANSWERS;
+  const aiCacheTtlMs =
+    options.limits?.aiCacheTtlMs ?? AI_TRANSLATION_TTL_MS;
 
   let configured: Promise<void> | null = null;
   let writeChain: Promise<void> = Promise.resolve();
   const queued = new Map<string, unknown>();
   /** Cache storage key -> updatedAt, loaded once per storage instance. */
   let aiCacheIndex: Map<string, number> | null = null;
+  /** `ai-answer:<hash>` storage key -> produced-at, loaded once. */
+  let aiAnswerIndex: Map<string, number> | null = null;
 
   function ensureConfigured(): Promise<void> {
     if (configured === null) {
@@ -944,6 +1019,44 @@ export function createRiffStorage(
       index.set(storageKey, parsed.data.updatedAt);
     }
     aiCacheIndex = index;
+    return index;
+  }
+
+  /**
+   * Enumerate the persisted AI answers once, dropping corrupt or expired
+   * entries. Later writes update this map; the oldest timestamp is the
+   * eviction order (and the quota fallback).
+   */
+  async function loadAiAnswerIndex(): Promise<Map<string, number> | null> {
+    if (aiAnswerIndex !== null) {
+      return aiAnswerIndex;
+    }
+    const all = await readAll();
+    if (all === null) {
+      return null;
+    }
+    const at = nowMs();
+    const index = new Map<string, number>();
+    for (const [storageKey, value] of Object.entries(all)) {
+      if (!storageKey.startsWith(AI_ANSWER_KEY_PREFIX)) {
+        continue;
+      }
+      const parsed = aiAnswerEntrySchema.safeParse(value);
+      if (
+        !parsed.success ||
+        parsed.data.at > at ||
+        at - parsed.data.at >= aiCacheTtlMs
+      ) {
+        try {
+          await area.remove(storageKey);
+        } catch {
+          // Best effort; the write below still decides the outcome.
+        }
+        continue;
+      }
+      index.set(storageKey, parsed.data.at);
+    }
+    aiAnswerIndex = index;
     return index;
   }
 
@@ -1331,7 +1444,7 @@ export function createRiffStorage(
         return null;
       }
 
-      const entries = freshAiEntries(parsed.data.entries, nowMs());
+      const entries = freshAiEntries(parsed.data.entries, nowMs(), aiCacheTtlMs);
       if (Object.keys(entries).length === 0) {
         try {
           await area.remove(key);
@@ -1366,7 +1479,7 @@ export function createRiffStorage(
       }
       // Clamp future timestamps and skip entries that are already expired.
       const stamped = Math.min(parsed.data.at, at);
-      if (at - stamped >= AI_TRANSLATION_TTL_MS) {
+      if (at - stamped >= aiCacheTtlMs) {
         continue;
       }
       incoming.set(cacheKey, {
@@ -1391,7 +1504,7 @@ export function createRiffStorage(
       const merged = new Map<string, AiTranslationEntry>();
       if (current.success) {
         for (const [cacheKey, entry] of Object.entries(
-          freshAiEntries(current.data.entries, at),
+          freshAiEntries(current.data.entries, at, aiCacheTtlMs),
         )) {
           merged.set(cacheKey, entry);
         }
@@ -1402,7 +1515,7 @@ export function createRiffStorage(
 
       const capped = [...merged.entries()]
         .sort(([, left], [, right]) => right.at - left.at)
-        .slice(0, MAX_AI_TRANSLATION_ENTRIES);
+        .slice(0, maxAiTranslationEntries);
 
       const cache: AiTranslationCache = {
         version: AI_TRANSLATION_VERSION,
@@ -1426,7 +1539,7 @@ export function createRiffStorage(
 
         const projected =
           cacheIndex.size + (cacheIndex.has(key) ? 0 : 1);
-        const excess = projected - MAX_AI_TRANSLATION_VIDEOS;
+        const excess = projected - maxAiTranslationVideos;
         for (let index = 0; index < excess; index += 1) {
           const victim = victims.shift();
           if (victim === undefined) {
@@ -1482,6 +1595,132 @@ export function createRiffStorage(
         await area.remove(keys);
       }
       aiCacheIndex = new Map();
+    });
+  }
+
+  async function getAiAnswer(cacheKey: string): Promise<string | null> {
+    await ensureConfigured();
+    if (cacheKey.trim().length === 0) {
+      throw new StorageValidationError('invalid AI answer cache key');
+    }
+    const key = aiAnswerKey(cacheKey);
+
+    return serialize(async () => {
+      let raw: unknown;
+      try {
+        raw = await readValue(key);
+      } catch (error) {
+        throw new StorageReadError(key, error);
+      }
+
+      const parsed = aiAnswerEntrySchema.safeParse(raw);
+      if (!parsed.success || parsed.data.key !== cacheKey) {
+        if (raw !== undefined) {
+          try {
+            await area.remove(key);
+            aiAnswerIndex?.delete(key);
+          } catch {
+            // Best effort; the next read retries the cleanup.
+          }
+        }
+        return null;
+      }
+
+      const at = nowMs();
+      if (parsed.data.at > at || at - parsed.data.at >= aiCacheTtlMs) {
+        try {
+          await area.remove(key);
+          aiAnswerIndex?.delete(key);
+        } catch {
+          // Best effort; the next read retries the cleanup.
+        }
+        return null;
+      }
+      return parsed.data.text;
+    });
+  }
+
+  async function putAiAnswer(cacheKey: string, text: string): Promise<void> {
+    await ensureConfigured();
+    if (cacheKey.trim().length === 0) {
+      throw new StorageValidationError('invalid AI answer cache key');
+    }
+    const entry: AiAnswerEntry = {
+      key: cacheKey,
+      text,
+      // Clamp future clocks so the LRU order cannot be poisoned.
+      at: nowMs(),
+    };
+    const parsedEntry = aiAnswerEntrySchema.safeParse(entry);
+    if (!parsedEntry.success) {
+      throw new StorageValidationError('invalid AI answer entry');
+    }
+
+    await serialize(async () => {
+      const key = aiAnswerKey(cacheKey);
+      const cacheIndex = await loadAiAnswerIndex();
+      const victims: string[] = [];
+      if (cacheIndex !== null) {
+        const siblings = [...cacheIndex.entries()]
+          .filter(([storageKey]) => storageKey !== key)
+          .sort(([, left], [, right]) => left - right);
+        victims.push(...siblings.map(([storageKey]) => storageKey));
+
+        const projected = cacheIndex.size + (cacheIndex.has(key) ? 0 : 1);
+        const excess = projected - maxAiAnswers;
+        for (let index = 0; index < excess; index += 1) {
+          const victim = victims.shift();
+          if (victim === undefined) {
+            break;
+          }
+          try {
+            await area.remove(victim);
+            cacheIndex.delete(victim);
+          } catch {
+            // Keep it in the index; the document still occupies storage.
+          }
+        }
+      }
+
+      for (;;) {
+        try {
+          await area.set({ [key]: parsedEntry.data });
+          cacheIndex?.set(key, entry.at);
+          return;
+        } catch (error) {
+          if (!isQuotaError(error)) {
+            throw error;
+          }
+          // Answers are expendable: evict the oldest sibling and retry
+          // before reporting a quota failure to the caller.
+          const victim = victims.shift();
+          if (victim === undefined) {
+            throw new StorageQuotaError('chrome.storage.local quota exceeded');
+          }
+          try {
+            await area.remove(victim);
+            cacheIndex?.delete(victim);
+          } catch {
+            // Retry the write; the next quota error consumes the next
+            // victim or reports the failure.
+          }
+        }
+      }
+    });
+  }
+
+  async function clearAiAnswers(): Promise<void> {
+    await ensureConfigured();
+    await serialize(async () => {
+      const all = await readAll();
+      if (all === null) {
+        throw new StorageReadError(`${AI_ANSWER_KEY_PREFIX}*`);
+      }
+      const keys = Object.keys(all).filter(isAiAnswerKey);
+      if (keys.length > 0) {
+        await area.remove(keys);
+      }
+      aiAnswerIndex = new Map();
     });
   }
 
@@ -1753,6 +1992,9 @@ export function createRiffStorage(
     getAiTranslations,
     putAiTranslations,
     clearAiTranslations,
+    getAiAnswer,
+    putAiAnswer,
+    clearAiAnswers,
     getVideo,
     putVideo,
     removeVideo,

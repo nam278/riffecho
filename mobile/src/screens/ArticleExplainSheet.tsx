@@ -16,7 +16,10 @@ import { Loader2, Sparkles, X } from 'lucide-react';
 
 import { Button } from '@riff/components/ui/button';
 
-import type { ArticleSentenceExplanationOutcome } from '@/state/article-explain';
+import {
+  SENTENCE_EXPLAIN_FAILED_COPY,
+  type ArticleSentenceExplanationOutcome,
+} from '@/state/article-explain';
 
 type ExplainSheetState =
   | { status: 'offer' }
@@ -32,8 +35,10 @@ type ArticleExplainSheetProps = {
   /**
    * Switch to the #220 lookup sheet for the same text instead of
    * explaining (the host swaps sheets without un-hiding the page).
+   * Omitted when lookup is disabled on this surface: the button
+   * hides, so the sheet can never dead-end with no destination.
    */
-  onLookup: (sentence: string) => void;
+  onLookup?: (sentence: string) => void;
   /**
    * Run the one-shot explanation for `sentence`; resolves an
    * outcome (never throws for provider failures). The host wires
@@ -52,8 +57,27 @@ export function ArticleExplainSheet({
 }: ArticleExplainSheetProps) {
   const closeRef = useRef<HTMLButtonElement>(null);
   const [state, setState] = useState<ExplainSheetState>({ status: 'offer' });
+  const [closing, setClosing] = useState(false);
   const generationRef = useRef(0);
   const controllerRef = useRef<AbortController | null>(null);
+  const closeTimerRef = useRef<number | null>(null);
+
+  // Exit animation (#236, mirroring LookupSheet): play the out
+  // keyframes, then hand over to the host's unmount. Reduced-motion
+  // closes immediately (the keyframes are media-gated, so no
+  // animationend would ever fire).
+  const requestClose = () => {
+    if (closing || closeTimerRef.current !== null) return;
+    const reduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduced) {
+      onClose();
+      return;
+    }
+    setClosing(true);
+    closeTimerRef.current = window.setTimeout(onClose, 150);
+  };
 
   // Mount-only: focus the close button so keyboard users land in the
   // dialog; Escape closes; unmount aborts any in-flight request,
@@ -61,11 +85,15 @@ export function ArticleExplainSheet({
   useEffect(() => {
     closeRef.current?.focus();
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
+      if (event.key === 'Escape') requestClose();
     };
     document.addEventListener('keydown', onKeyDown);
     return () => {
       document.removeEventListener('keydown', onKeyDown);
+      if (closeTimerRef.current !== null) {
+        window.clearTimeout(closeTimerRef.current);
+        closeTimerRef.current = null;
+      }
       generationRef.current += 1;
       controllerRef.current?.abort();
       controllerRef.current = null;
@@ -90,7 +118,7 @@ export function ArticleExplainSheet({
         // throw here is outside that contract — still surface the
         // generic AI failure shape instead of hanging on loading.
         if (generation !== generationRef.current) return;
-        setState({ status: 'error', reason: 'Không gọi được AI. Thử lại.' });
+        setState({ status: 'error', reason: SENTENCE_EXPLAIN_FAILED_COPY });
         return;
       }
       if (generation !== generationRef.current) return;
@@ -111,12 +139,14 @@ export function ArticleExplainSheet({
     >
       <button
         aria-hidden="true"
-        className="absolute inset-0 bg-foreground/40"
-        onClick={onClose}
+        className={`${closing ? 'lookup-backdrop-out' : 'lookup-backdrop-in'} absolute inset-0 bg-foreground/40`}
+        onClick={requestClose}
         tabIndex={-1}
         type="button"
       />
-      <div className="relative max-h-[85dvh] w-full max-w-[560px] overflow-y-auto rounded-t-2xl border-2 border-b-0 border-foreground bg-card p-4 pb-[max(1rem,env(safe-area-inset-bottom),var(--safe-area-inset-bottom,0px))]">
+      <div
+        className={`${closing ? 'lookup-sheet-out pointer-events-none' : 'lookup-sheet-in'} relative max-h-[85dvh] w-full max-w-[560px] overflow-y-auto rounded-t-2xl border-2 border-b-0 border-foreground bg-card p-4 pb-[max(1rem,env(safe-area-inset-bottom),var(--safe-area-inset-bottom,0px))]`}
+      >
         <div
           aria-hidden="true"
           className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-foreground/30"
@@ -124,7 +154,7 @@ export function ArticleExplainSheet({
         <button
           aria-label="Đóng"
           className="absolute top-2 right-2 grid min-h-11 min-w-11 place-items-center rounded-md"
-          onClick={onClose}
+          onClick={requestClose}
           ref={closeRef}
           type="button"
         >
@@ -163,14 +193,16 @@ export function ArticleExplainSheet({
               <Sparkles aria-hidden="true" className="size-4" />
               Giải thích câu này
             </Button>
-            <Button
-              className="min-h-11 px-4 text-sm"
-              onClick={() => onLookup(sentence)}
-              type="button"
-              variant="outline"
-            >
-              Tra từ cụm này
-            </Button>
+            {onLookup !== undefined ? (
+              <Button
+                className="min-h-11 px-4 text-sm"
+                onClick={() => onLookup(sentence)}
+                type="button"
+                variant="outline"
+              >
+                Tra từ cụm này
+              </Button>
+            ) : null}
           </div>
         ) : state.status === 'loading' ? (
           <p
@@ -194,7 +226,7 @@ export function ArticleExplainSheet({
             </p>
             <Button
               className="min-h-11 px-4 text-sm"
-              onClick={onClose}
+              onClick={requestClose}
               type="button"
               variant="outline"
             >
@@ -208,7 +240,7 @@ export function ArticleExplainSheet({
             </p>
             <Button
               className="min-h-11 px-4 text-sm"
-              onClick={onClose}
+              onClick={requestClose}
               type="button"
               variant="outline"
             >

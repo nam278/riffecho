@@ -7,6 +7,7 @@ const storage = vi.hoisted(() => ({
   getAiTranslations: vi.fn(),
   putAiTranslations: vi.fn(),
   clearAiTranslations: vi.fn(),
+  clearAiAnswers: vi.fn(),
 }));
 
 const request = vi.hoisted(() => ({
@@ -132,6 +133,7 @@ beforeEach(async () => {
   storage.getAiTranslations.mockReset().mockResolvedValue(null);
   storage.putAiTranslations.mockReset().mockResolvedValue(undefined);
   storage.clearAiTranslations.mockReset().mockResolvedValue(undefined);
+  storage.clearAiAnswers.mockReset().mockResolvedValue(undefined);
   request.requestAiTranslation.mockReset();
   request.requestAiTranslationBatch.mockReset();
   await clearPersistentAiTranslationCache();

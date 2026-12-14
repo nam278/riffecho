@@ -156,7 +156,7 @@ export function AiSettingsSection({
     setCacheBusy(true);
     try {
       await onClearCache();
-      toast.success('Đã xoá cache bản dịch AI.');
+      toast.success('Đã xoá cache AI.');
     } catch {
       toast.error('Không xoá được cache AI — thử lại.');
     } finally {
@@ -566,14 +566,14 @@ export function AiSettingsSection({
       <div className="flex items-center justify-between gap-2 rounded-lg border-2 border-foreground/20 bg-muted/40 p-2">
         <div className="min-w-0">
           <p className="text-[11px] font-black tracking-[0.08em] uppercase">
-            Cache bản dịch
+            Cache AI
           </p>
           <p className="text-[10px] leading-snug font-bold text-muted-foreground">
-            Xoá bản dịch AI đã lưu cho mọi video trên máy này.
+            Xoá bản dịch AI và giải thích câu đã lưu trên máy này.
           </p>
         </div>
         <Button
-          aria-label="Xoá cache bản dịch AI"
+          aria-label="Xoá cache AI"
           disabled={cacheBusy}
           onClick={() => {
             void clearCache();

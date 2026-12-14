@@ -1,9 +1,16 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  MOBILE_AI_CACHE_LIMITS,
   createIndexedDbArea,
   createMobileStorage,
 } from '@/platform/storage';
+import {
+  AI_TRANSLATION_TTL_MS,
+  MAX_AI_ANSWERS,
+  MAX_AI_TRANSLATION_ENTRIES,
+  MAX_AI_TRANSLATION_VIDEOS,
+} from '@riff/lib/storage';
 
 let dbName: string;
 
@@ -77,6 +84,21 @@ describe('createIndexedDbArea', () => {
 });
 
 describe('createMobileStorage', () => {
+  it('keeps AI caches wider than the extension defaults', () => {
+    expect(MOBILE_AI_CACHE_LIMITS.maxAiTranslationVideos).toBeGreaterThan(
+      MAX_AI_TRANSLATION_VIDEOS,
+    );
+    expect(MOBILE_AI_CACHE_LIMITS.maxAiTranslationEntries).toBeGreaterThan(
+      MAX_AI_TRANSLATION_ENTRIES,
+    );
+    expect(MOBILE_AI_CACHE_LIMITS.maxAiAnswers).toBeGreaterThan(
+      MAX_AI_ANSWERS,
+    );
+    expect(MOBILE_AI_CACHE_LIMITS.aiCacheTtlMs).toBeGreaterThan(
+      AI_TRANSLATION_TTL_MS,
+    );
+  });
+
   it('creates the default index and persists settings updates', async () => {
     const area = createIndexedDbArea(dbName);
     const storage = createMobileStorage(area);

@@ -115,6 +115,7 @@ import {
   aiTranslationFailureCopy,
 } from '@/state/ai-translation';
 import { resetAiTranslationCacheMemory } from '@/state/ai-translation-cache';
+import { clearSentenceExplanationCache } from '@/state/article-explain';
 import {
   aiModelPrice,
   aiSettingsView,
@@ -1333,11 +1334,13 @@ function AiSection({
     setCacheError(null);
     try {
       await storage.clearAiTranslations();
+      await storage.clearAiAnswers();
       resetAiTranslationCacheMemory();
+      clearSentenceExplanationCache();
       setCacheStep(0);
-      setCacheLine('Đã xoá cache bản dịch AI.');
+      setCacheLine('Đã xoá cache AI.');
     } catch {
-      setCacheError('Không xoá được cache bản dịch AI. Thử lại.');
+      setCacheError('Không xoá được cache AI. Thử lại.');
     } finally {
       setCacheBusy(false);
     }
@@ -1695,13 +1698,13 @@ function AiSection({
             type="button"
             variant="ghost"
           >
-            Xoá cache bản dịch AI
+            Xoá cache AI
           </Button>
         ) : (
           <div className="flex flex-col gap-2" role="alert">
             <p className="text-sm leading-snug font-bold">
-              Xoá mọi bản dịch AI đã lưu trên máy này? Câu sẽ được dịch lại
-              khi bạn xem video.
+              Xoá mọi bản dịch AI, giải thích câu và bản dịch đoạn đã lưu trên
+              máy này? Nội dung sẽ được tạo lại khi bạn dùng tiếp.
             </p>
             <div className="flex gap-2">
               <Button
