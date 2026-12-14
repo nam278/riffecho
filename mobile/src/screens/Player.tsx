@@ -920,8 +920,9 @@ export function PlayerScreen({
   }, [fullscreen]);
   // Hide Android's status + navigation/gesture bars (and iOS's status +
   // home indicator) while the app-owned fullscreen stage is active; show
-  // them again on exit or unmount. Hiding the bars also resizes the
-  // viewport, so the 16:9 frame and its `cqw` subtitle adapt automatically.
+  // them again on exit or unmount. The 16:9 frame and its `cqw` subtitle
+  // adapt on rotation/window resize independently of bar hiding (the app
+  // is already edge-to-edge, so bar visibility does not resize the viewport).
   useEffect(() => {
     if (!fullscreenStage) return;
     void setSystemBarsHidden(true);
