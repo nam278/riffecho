@@ -88,7 +88,7 @@ describe('resolveSubtitleOverlay style', () => {
       color: '#ffffff',
       fontWeight: 500,
       fontStyle: 'normal',
-      fontSize: 12,
+      fontSize: 'clamp(10px, 3.333cqw, 28px)',
       lineHeight: 1.35,
       opacity: 1,
     });
@@ -96,7 +96,7 @@ describe('resolveSubtitleOverlay style', () => {
       color: '#ffffff',
       fontWeight: 400,
       fontStyle: 'italic',
-      fontSize: 10,
+      fontSize: 'clamp(8px, 2.778cqw, 20px)',
       lineHeight: 1.35,
       opacity: 0.92,
     });
@@ -135,7 +135,7 @@ describe('resolveSubtitleOverlay style', () => {
       color: '#ffcc00',
       fontWeight: 800,
       fontStyle: 'italic',
-      fontSize: 18,
+      fontSize: 'clamp(15px, 5cqw, 42px)',
       opacity: 1,
     });
     expect(view?.enStyle.fontFamily).toContain('Nunito');
@@ -143,7 +143,7 @@ describe('resolveSubtitleOverlay style', () => {
       color: '#ffffff',
       fontWeight: 400,
       fontStyle: 'normal',
-      fontSize: 8,
+      fontSize: 'clamp(6.4px, 2.222cqw, 16px)',
       opacity: 0.92,
       textShadow: 'none',
     });

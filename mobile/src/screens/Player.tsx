@@ -76,6 +76,7 @@ import type {
 
 import { onAppBackground } from '@/platform/app-lifecycle';
 import type { PlayerAdapter } from '@/platform/player';
+import { setSystemBarsHidden } from '@/platform/system-bars';
 import { ArticleExplainSheet } from '@/screens/ArticleExplainSheet';
 import { DictationCard } from '@/screens/DictationCard';
 import { DictationSummary } from '@/screens/DictationSummary';
@@ -917,6 +918,17 @@ export function PlayerScreen({
       document.body.style.overflow = previous;
     };
   }, [fullscreen]);
+  // Hide Android's status + navigation/gesture bars (and iOS's status +
+  // home indicator) while the app-owned fullscreen stage is active; show
+  // them again on exit or unmount. Hiding the bars also resizes the
+  // viewport, so the 16:9 frame and its `cqw` subtitle adapt automatically.
+  useEffect(() => {
+    if (!fullscreenStage) return;
+    void setSystemBarsHidden(true);
+    return () => {
+      void setSystemBarsHidden(false);
+    };
+  }, [fullscreenStage]);
   useEffect(() => {
     if (!fullscreen) return;
     let cancelled = false;
@@ -1664,7 +1676,7 @@ export function PlayerScreen({
         <div className="contents">
           <div
             ref={videoFrameRef}
-            className="relative mx-auto aspect-video shrink-0 overflow-hidden bg-black [&>iframe]:block [&>iframe]:h-full [&>iframe]:w-full"
+            className="relative mx-auto aspect-video shrink-0 overflow-hidden bg-black [container-type:inline-size] [&>iframe]:block [&>iframe]:h-full [&>iframe]:w-full"
             style={{
               width: fullscreenStage
                 ? fullscreenVideoWidthCss()
@@ -1694,7 +1706,7 @@ export function PlayerScreen({
                 >
                   <Play
                     aria-hidden="true"
-                    className="ml-1 size-8 fill-current"
+                    className="ml-0.5 size-8 fill-current"
                   />
                 </button>
               </div>

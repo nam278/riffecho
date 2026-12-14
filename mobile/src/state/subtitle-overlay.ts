@@ -19,19 +19,47 @@ import {
 } from '@riff/lib/page-subtitle-style';
 
 /**
- * Base font sizes in px at 100% `sizePercent`. Extension's in-video floor
- * (18/14) is too large over the mobile app's 24dvh video, so mobile uses
- * a smaller base (owner feedback 2026-12-15: ~75% of 15/12); `sizePercent`
- * still scales from this base across the shared 75–160% range.
+ * Reference sizes at 100% `sizePercent` at a ~360px-wide video frame (and
+ * the value the Settings preview uses). The live overlay scales adaptively
+ * with its frame width so fullscreen, rotation and tablets grow up to the
+ * extension's 28/20px ceiling while small landscape frames keep a legible
+ * floor; `sizePercent` still multiplies the whole clamp.
  */
 export const MOBILE_SUBTITLE_BASE_PX = { en: 12, vi: 10 } as const;
+
+const MOBILE_SUBTITLE_RESPONSIVE = {
+  en: {
+    minPx: 10,
+    preferredCqw: (MOBILE_SUBTITLE_BASE_PX.en / 360) * 100,
+    maxPx: 28,
+  },
+  vi: {
+    minPx: 8,
+    preferredCqw: (MOBILE_SUBTITLE_BASE_PX.vi / 360) * 100,
+    maxPx: 20,
+  },
+} as const;
+
+function roundCss(value: number): number {
+  return Math.round(value * 1000) / 1000;
+}
+
+/** Container-query font size string (`cqw` against the video frame). */
+export function mobileSubtitleFontSize(
+  id: 'en' | 'vi',
+  sizeScale: number,
+): string {
+  const { minPx, preferredCqw, maxPx } = MOBILE_SUBTITLE_RESPONSIVE[id];
+  return `clamp(${roundCss(minPx * sizeScale)}px, ${roundCss(preferredCqw * sizeScale)}cqw, ${roundCss(maxPx * sizeScale)}px)`;
+}
 
 export type SubtitleOverlayLineStyle = {
   color: string;
   fontFamily: string;
   fontWeight: number;
   fontStyle: 'normal' | 'italic';
-  fontSize: number;
+  /** CSS font-size (container-query clamp, scaled by `sizePercent`). */
+  fontSize: string;
   lineHeight: number;
   opacity: number;
   textShadow: string;
@@ -99,8 +127,7 @@ function lineStyle(
     fontFamily: line.fontFamily,
     fontWeight: line.fontWeight,
     fontStyle: line.fontStyle,
-    fontSize:
-      Math.round(MOBILE_SUBTITLE_BASE_PX[id] * line.sizeScale * 100) / 100,
+    fontSize: mobileSubtitleFontSize(id, line.sizeScale),
     // Extension in-video overlay lines use line-height 1.35.
     lineHeight: 1.35,
     opacity: id === 'vi' ? PAGE_SUBTITLE_OVERLAY_VI_OPACITY : 1,
