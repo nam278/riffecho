@@ -131,7 +131,7 @@ npm test
 npm run build
 ```
 
-Mỗi PR/push đều được GitHub Actions kiểm tra tự động (extension + mobile + Android + iOS). Gắn tag `v*` khớp version trong `package.json` sẽ đóng gói zip extension, APK Android và app iOS simulator đính vào GitHub Release.
+Mỗi PR/push đều được GitHub Actions kiểm tra tự động (extension + mobile + Android). Gắn tag `v*` khớp version trong `package.json` sẽ đóng gói zip extension; tag `mobile-v*` khớp version `mobile/package.json` sẽ đóng gói APK Android — mỗi tag tạo GitHub Release riêng.
 
 ## Tài liệu
 
