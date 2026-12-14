@@ -50,6 +50,18 @@ type UseTextLookupOptions = {
    * orchestrator built from the shared gloss plan.
    */
   lookup: (text: string) => Promise<LookupResult>;
+  /**
+   * Panel-only root-selection routing (#236): consulted for root
+   * selections before a lookup card opens. `'explain'` = the owner
+   * took over (sentence explanation offer); `'lookup'` = proceed to
+   * submitRoot as before; `'drop'` = the world moved during the
+   * owner's async probe, open nothing. Absent = every root
+   * selection looks up (page paths unchanged).
+   */
+  onRootSelection?: (
+    text: string,
+    anchor: LookupAnchor,
+  ) => Promise<'explain' | 'lookup' | 'drop'>;
 };
 
 const TRIGGER_SCOPE = '[data-lookup-scope]';
@@ -134,6 +146,7 @@ export function useTextLookup({
   selectionRoot = null,
   ignoreSelector,
   lookup,
+  onRootSelection,
 }: UseTextLookupOptions): {
   cards: LookupCard[];
   activeCard: LookupCard | null;
@@ -161,6 +174,8 @@ export function useTextLookup({
   shadowRootRef.current = shadowRoot;
   const selectionRootRef = useRef(selectionRoot);
   selectionRootRef.current = selectionRoot;
+  const onRootSelectionRef = useRef(onRootSelection);
+  onRootSelectionRef.current = onRootSelection;
 
   const fetchCard = useCallback(
     (id: string, text: string, generation: number) => {
@@ -467,7 +482,22 @@ export function useTextLookup({
       if (sourceCardId !== null) {
         submitChild(sourceCardId, text, anchor);
       } else {
-        submitRoot(text, anchor, false);
+        const routeRootSelection = onRootSelectionRef.current;
+        if (routeRootSelection) {
+          void (async () => {
+            let decision: 'explain' | 'lookup' | 'drop' = 'lookup';
+            try {
+              decision = await routeRootSelection(text, anchor);
+            } catch {
+              decision = 'lookup';
+            }
+            if (decision === 'lookup') {
+              submitRoot(text, anchor, false);
+            }
+          })();
+        } else {
+          submitRoot(text, anchor, false);
+        }
       }
     };
 

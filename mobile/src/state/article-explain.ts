@@ -30,6 +30,8 @@ import {
   isSentenceLikeSelection,
   normalizeSentenceSelection,
   SENTENCE_EXPLANATION_SYSTEM_PROMPT,
+  SENTENCE_EXPLAIN_TIMEOUT_MS,
+  SENTENCE_NOT_EXPLAINABLE_COPY,
   SENTENCE_SELECTION_MAX_CHARS,
 } from '@riff/lib/sentence-explain';
 import type { RiffStorage } from '@riff/lib/storage';
@@ -42,6 +44,8 @@ export {
   isSentenceLikeSelection,
   normalizeSentenceSelection,
   SENTENCE_EXPLANATION_SYSTEM_PROMPT,
+  SENTENCE_EXPLAIN_TIMEOUT_MS,
+  SENTENCE_NOT_EXPLAINABLE_COPY,
   SENTENCE_SELECTION_MAX_CHARS,
 };
 
@@ -74,15 +78,6 @@ export function resolveSelectionRoute(input: {
     : 'lookup';
 }
 
-/**
- * Hard budget for one explanation request, matching the extension's
- * `AI_REQUEST_TIMEOUT_MS` (15s). The shared adapter has no internal
- * timeout, so the caller owns it — a hung provider must surface the
- * network failure copy instead of stranding the sheet on its
- * loading row.
- */
-export const SENTENCE_EXPLAIN_TIMEOUT_MS = 15_000;
-
 export type ArticleSentenceExplanationOutcome =
   | { status: 'done'; text: string }
   | { status: 'unavailable'; reason: string }
@@ -107,8 +102,7 @@ export async function explainArticleSentence(input: {
   if (!isSentenceLikeSelection(sentence)) {
     return {
       status: 'unavailable',
-      reason:
-        'Câu này chưa đủ dài để giải thích. Chọn cả câu (ít nhất bốn từ, kết thúc bằng dấu câu) rồi thử lại.',
+      reason: SENTENCE_NOT_EXPLAINABLE_COPY,
     };
   }
 

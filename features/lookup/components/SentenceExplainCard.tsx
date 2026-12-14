@@ -1,0 +1,216 @@
+/**
+ * "Giải thích câu này" offer card (#236): anchored at a settled
+ * sentence selection in the panel transcript, mirroring the mobile
+ * reader/Player offer sheet. States: offer (the selected sentence
+ * plus the explicit Giải thích / Tra từ choice) → loading → answer
+ * or the AI failure copy. Tapping Giải thích fires exactly one
+ * BYOK request carrying only that sentence (the host wires
+ * `onExplain` to the panel transport); closing aborts it and drops
+ * any late result. Nothing here persists anything. The card closes
+ * on Escape or a pointer-down outside it, like the lookup cards'
+ * outside-gesture rule.
+ */
+
+import { Loader2, Sparkles, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import type { LookupAnchor } from '@/lib/lookup';
+
+import type { SentenceExplanationOutcome } from '../sentence-explain';
+import { positionFor } from './LookupCard';
+
+type SentenceExplainCardProps = {
+  /** The exact selected sentence being explained (display only). */
+  sentence: string;
+  anchor: LookupAnchor;
+  onClose: () => void;
+  /** Switch to the lookup card for the same text instead. */
+  onLookup: () => void;
+  /**
+   * Run the one-shot explanation; resolves an outcome (never throws
+   * for provider failures).
+   */
+  onExplain: (
+    signal?: AbortSignal,
+  ) => Promise<SentenceExplanationOutcome>;
+};
+
+type ExplainCardState =
+  | { status: 'offer' }
+  | { status: 'loading' }
+  | { status: 'done'; text: string }
+  | { status: 'error'; reason: string };
+
+export function SentenceExplainCard({
+  sentence,
+  anchor,
+  onClose,
+  onLookup,
+  onExplain,
+}: SentenceExplainCardProps) {
+  const [state, setState] = useState<ExplainCardState>({ status: 'offer' });
+  const generationRef = useRef(0);
+  const controllerRef = useRef<AbortController | null>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
+
+  // Outside pointer-down or Escape closes; unmount aborts any
+  // in-flight request and invalidates its late result.
+  useEffect(() => {
+    const onPointerDown = (event: PointerEvent) => {
+      const card = cardRef.current;
+      if (card !== null && !card.contains(event.target as Node)) {
+        onClose();
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+      generationRef.current += 1;
+      controllerRef.current?.abort();
+      controllerRef.current = null;
+    };
+  }, [onClose]);
+
+  const runExplain = () => {
+    if (state.status === 'loading') return;
+    const generation = ++generationRef.current;
+    controllerRef.current?.abort();
+    const controller = new AbortController();
+    controllerRef.current = controller;
+    setState({ status: 'loading' });
+    void (async () => {
+      let outcome: SentenceExplanationOutcome;
+      try {
+        outcome = await onExplain(controller.signal);
+      } catch {
+        if (generation !== generationRef.current) return;
+        setState({ status: 'error', reason: 'Không gọi được AI. Thử lại.' });
+        return;
+      }
+      if (generation !== generationRef.current) return;
+      if (outcome.status === 'done') {
+        setState({ status: 'done', text: outcome.text });
+      } else {
+        setState({ status: 'error', reason: outcome.reason });
+      }
+    })();
+  };
+
+  const { style, maxHeight } = positionFor(anchor, 0);
+
+  return (
+    <div
+      className="fixed z-50"
+      ref={cardRef}
+      style={{ ...style, maxHeight }}
+    >
+      <Card
+        aria-label="Giải thích câu này"
+        className="pointer-events-auto h-full gap-2 border-2 border-foreground py-2 shadow-[4px_4px_0_0_var(--foreground)]"
+        data-sentence-explain=""
+        role="dialog"
+        size="sm"
+      >
+      <div className="flex items-start justify-between gap-2 px-2.5">
+        <p className="text-sm leading-snug font-black">Giải thích câu này</p>
+        <Button
+          aria-label="Đóng"
+          className="shrink-0"
+          onClick={onClose}
+          size="icon-xs"
+          type="button"
+          variant="ghost"
+        >
+          <X aria-hidden="true" />
+        </Button>
+      </div>
+      <div className="min-h-0 overflow-y-auto px-2.5">
+        <p className="text-[11px] font-black tracking-[0.1em] text-muted-foreground uppercase">
+          Câu đã chọn
+        </p>
+        <p
+          className="mt-1 border-2 border-foreground bg-accent px-2 py-1.5 text-sm leading-snug font-bold"
+          lang="en"
+        >
+          {sentence}
+        </p>
+
+        {state.status === 'offer' ? (
+          <div className="mt-2.5 flex flex-col items-start gap-2 pb-1">
+            <p className="text-xs leading-snug font-bold text-muted-foreground">
+              Chỉ câu này được gửi tới nhà cung cấp AI đã cấu hình để
+              giải thích nghĩa và điểm ngữ pháp đáng chú ý.
+            </p>
+            <Button
+              className="min-h-9 px-3 text-sm"
+              onClick={runExplain}
+              type="button"
+            >
+              <Sparkles aria-hidden="true" className="size-4" />
+              Giải thích câu này
+            </Button>
+            <Button
+              className="min-h-9 px-3 text-sm"
+              onClick={onLookup}
+              type="button"
+              variant="outline"
+            >
+              Tra từ cụm này
+            </Button>
+          </div>
+        ) : state.status === 'loading' ? (
+          <p
+            aria-busy="true"
+            className="mt-2.5 flex items-center gap-2 pb-1 text-sm leading-snug font-bold text-muted-foreground"
+            role="status"
+          >
+            <Loader2
+              aria-hidden="true"
+              className="size-4 shrink-0 animate-spin"
+            />
+            Đang giải thích…
+          </p>
+        ) : state.status === 'done' ? (
+          <div className="mt-2.5 flex flex-col items-start gap-3 pb-1">
+            <p
+              className="text-sm leading-relaxed font-bold whitespace-pre-line"
+              lang="vi"
+            >
+              {state.text}
+            </p>
+            <Button
+              className="min-h-9 px-3 text-sm"
+              onClick={onClose}
+              type="button"
+              variant="outline"
+            >
+              Đóng
+            </Button>
+          </div>
+        ) : (
+          <div className="mt-2.5 flex flex-col items-start gap-3 pb-1">
+            <p className="text-sm leading-snug font-bold" role="alert">
+              {state.reason}
+            </p>
+            <Button
+              className="min-h-9 px-3 text-sm"
+              onClick={onClose}
+              type="button"
+              variant="outline"
+            >
+              Đóng
+            </Button>
+          </div>
+        )}
+      </div>
+      </Card>
+    </div>
+  );
+}

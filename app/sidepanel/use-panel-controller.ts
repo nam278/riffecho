@@ -32,6 +32,7 @@ export function usePanelController(options: { inPageFrame: boolean }) {
 
   const {
     btw,
+    closeSentenceExplain,
     dictation,
     lookup,
     mode,
@@ -73,6 +74,7 @@ export function usePanelController(options: { inPageFrame: boolean }) {
     recorder.reset();
     drillState.cancel();
     lookup.closeAll();
+    closeSentenceExplain();
     btw.setOpen(false);
     setJourneyOpen(false);
     setManualOpen(false);

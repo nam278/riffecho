@@ -18,6 +18,7 @@ import { useDictationGamePreference } from '@/features/dictation-game/hooks/useD
 import { useLookupPreference } from '@/features/lookup/hooks/useLookupPreference';
 import { useTextLookup } from '@/features/lookup/hooks/useTextLookup';
 import { createPanelLookup } from '@/features/lookup/panel-lookup';
+import { requestSentenceExplanation } from '@/features/lookup/sentence-explain';
 import { usePageSubtitlePreference } from '@/features/page-subtitle/hooks/usePageSubtitlePreference';
 import { usePageSubtitleStylePreference } from '@/features/page-subtitle/hooks/usePageSubtitleStylePreference';
 import { useProgressPersistence } from '@/features/session/hooks/useProgressPersistence';
@@ -33,6 +34,11 @@ import { useRiffTranslation } from '@/features/translation/hooks/useRiffTranslat
 import { useSegmentTranslations } from '@/features/translation/hooks/useSegmentTranslations';
 import { useTranslationPreference } from '@/features/translation/hooks/useTranslationPreference';
 import { PRACTICE_MODE_CAPABILITIES, playingSegmentId } from '@/lib/modes';
+import { normalizeLookupText, type LookupAnchor } from '@/lib/lookup';
+import {
+  isSentenceLikeSelection,
+  normalizeSentenceSelection,
+} from '@/lib/sentence-explain';
 import { nextSegmentText, previousSegmentText } from '@/lib/translation';
 
 import { usePracticeModePreference } from './hooks/usePracticeModePreference';
@@ -230,6 +236,68 @@ export function usePanelState() {
     }
   }, [btwChat.setOpen, btwPreference.enabled]);
 
+  // Sentence explanation offer (#236): sentence-like transcript
+  // selections route here instead of a lookup card when AI is
+  // configured. Pause/resume mirrors the lookup-card #210 refs
+  // below so the explain → lookup swap transfers ownership instead
+  // of resuming between the two sheets.
+  const [sentenceExplain, setSentenceExplain] = useState<{
+    sentence: string;
+    anchor: LookupAnchor;
+  } | null>(null);
+  const explainPausedVideoRef =
+    useRef<{ tabId: number; videoId: string | null } | null>(null);
+  const lookupPauseSeenRef = useRef<Set<string>>(new Set());
+  // Resume-on-close (#210, owner 2026-12-13): set only when lookup itself
+  // stopped a playing video; cleared (and resumed) when the last card
+  // closes on the same tab/video.
+  const lookupPausedVideoRef =
+    useRef<{ tabId: number; videoId: string | null } | null>(null);
+  const closeSentenceExplain = useCallback(() => {
+    setSentenceExplain(null);
+  }, []);
+  const routeRootSelection = useCallback(
+    async (
+      text: string,
+      anchor: LookupAnchor,
+    ): Promise<'explain' | 'lookup' | 'drop'> => {
+      if (!isSentenceLikeSelection(text)) return 'lookup';
+      let configured = false;
+      try {
+        configured = (await aiConfig.getRequestConfig()) !== null;
+      } catch {
+        configured = false;
+      }
+      const current = normalizeLookupText(
+        window.getSelection()?.toString() ?? '',
+      );
+      if (current !== normalizeLookupText(text)) return 'drop';
+      if (!configured) return 'lookup';
+      if (lookupPreference.pauseVideoOnLookup && view.tabId !== null) {
+        const state = useRiffStore.getState();
+        if (state.loopPhase !== 'idle' || !state.paused) {
+          explainPausedVideoRef.current = {
+            tabId: view.tabId,
+            videoId: state.videoId,
+          };
+        }
+        if (state.loopPhase !== 'idle') {
+          state.setLoopPhase('idle');
+        }
+        void sendRouteMessage({ type: 'STOP', tabId: view.tabId });
+      }
+      setSentenceExplain({
+        sentence: normalizeSentenceSelection(text),
+        anchor,
+      });
+      return 'explain';
+    },
+    [aiConfig, lookupPreference.pauseVideoOnLookup, view.tabId],
+  );
+  const lookupHookEnabled =
+    lookupPreference.enabled &&
+    (!modeCapabilities.dictation || dictationExposed);
+
   const lookupText = useCallback(
     (text: string) =>
       createPanelLookup(
@@ -250,14 +318,13 @@ export function usePanelState() {
   const lookup = useTextLookup({
     // Nghe chép exposes lookup only on the answer area after checking or
     // revealing; hidden sentences never get a lookup hook.
-    enabled:
-      lookupPreference.enabled &&
-      (!modeCapabilities.dictation || dictationExposed),
+    enabled: lookupHookEnabled,
     selection: lookupPreference.selection,
     doubleClick: lookupPreference.doubleClick,
     autoOpen: lookupPreference.autoOpen,
     videoId: view.videoId,
     lookup: lookupText,
+    onRootSelection: routeRootSelection,
   });
   // #210: with "Dừng video khi tra từ" on, a lookup card that actually
   // opens (loading — preview chips do not count) pauses the video via
@@ -265,13 +332,60 @@ export function usePanelState() {
   // video running behind the card; the popup and the page-wide overlay
   // never pause (no panel session) — the page-subtitle strip pauses and
   // resumes on its own per the same toggle (hard rule 16 exception).
-  const lookupPauseSeenRef = useRef<Set<string>>(new Set());
-  // Resume-on-close (#210, owner 2026-12-13): set only when lookup itself
-  // stopped a playing video; cleared (and resumed) when the last card
-  // closes on the same tab/video.
-  const lookupPausedVideoRef =
-    useRef<{ tabId: number; videoId: string | null } | null>(null);
   const lookupCards = lookup.cards;
+  // Explain → lookup swap (#236): hand the pause ownership to the
+  // lookup resume path before closing, so playback never resumes
+  // between the two cards.
+  const lookupFromSentenceExplain = useCallback(() => {
+    if (sentenceExplain === null) return;
+    if (
+      explainPausedVideoRef.current !== null &&
+      lookupPausedVideoRef.current === null
+    ) {
+      lookupPausedVideoRef.current = explainPausedVideoRef.current;
+    }
+    explainPausedVideoRef.current = null;
+    const { sentence, anchor } = sentenceExplain;
+    setSentenceExplain(null);
+    lookup.submitRoot(sentence, anchor, false);
+  }, [lookup, sentenceExplain]);
+  const explainSentence = useCallback(
+    (signal?: AbortSignal) =>
+      requestSentenceExplanation({
+        ai: aiConfig,
+        text: sentenceExplain?.sentence ?? '',
+        signal,
+      }),
+    [aiConfig, sentenceExplain],
+  );
+  useEffect(() => {
+    setSentenceExplain(null);
+  }, [view.videoId]);
+  useEffect(() => {
+    if (!lookupHookEnabled) setSentenceExplain(null);
+  }, [lookupHookEnabled]);
+  const prevExplainOpenRef = useRef(false);
+  useEffect(() => {
+    const open = sentenceExplain !== null;
+    const wasOpen = prevExplainOpenRef.current;
+    prevExplainOpenRef.current = open;
+    if (open || !wasOpen) return;
+    const pausedFor = explainPausedVideoRef.current;
+    explainPausedVideoRef.current = null;
+    if (
+      pausedFor !== null &&
+      pausedFor.tabId === view.tabId &&
+      pausedFor.videoId === view.videoId &&
+      view.tabId !== null
+    ) {
+      void sendRouteMessage({
+        type: 'SEEK_TO',
+        tabId: pausedFor.tabId,
+        timeMs: useRiffStore.getState().currentTimeMs,
+        play: true,
+      });
+    }
+  }, [sentenceExplain, view.tabId, view.videoId]);
   const pauseVideoOnLookup = lookupPreference.pauseVideoOnLookup;
   const lookupTabId = view.tabId;
   const lookupVideoId = view.videoId;
@@ -456,6 +570,10 @@ export function usePanelState() {
     manualDisabled,
     watchSegmentId,
     lookup,
+    sentenceExplain,
+    closeSentenceExplain,
+    lookupFromSentenceExplain,
+    explainSentence,
     translation,
     segmentTranslations,
     riffDurationMs,

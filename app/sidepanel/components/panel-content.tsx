@@ -33,6 +33,7 @@ export function PanelContent({
     lookup,
     lookupPreference,
     modeCapabilities,
+    sentenceExplain,
     segmentTranslations,
     session,
     view,
@@ -152,7 +153,8 @@ export function PanelContent({
             autoScroll={
               modeCapabilities.continuousPlayback &&
               autoScrollPreference.enabled &&
-              lookup.cards.length === 0
+              lookup.cards.length === 0 &&
+              sentenceExplain === null
             }
             onSelect={handleSegmentSelect}
             onVisibleChange={handleVisibleChange}

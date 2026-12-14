@@ -15,6 +15,18 @@ import { MAX_LOOKUP_LENGTH } from './lookup';
 /** Shared selection cap (the lookup selection limit). */
 export const SENTENCE_SELECTION_MAX_CHARS = MAX_LOOKUP_LENGTH;
 
+/**
+ * Hard budget for one explanation request (15s, matching the AI
+ * request timeout elsewhere). The shared adapter has no internal
+ * timeout, so each caller races it — a hung provider must surface
+ * the failure copy instead of stranding the offer on its spinner.
+ */
+export const SENTENCE_EXPLAIN_TIMEOUT_MS = 15_000;
+
+/** Copy for a selection the detector would not route to explain. */
+export const SENTENCE_NOT_EXPLAINABLE_COPY =
+  'Câu này chưa đủ dài để giải thích. Chọn cả câu (ít nhất bốn từ, kết thúc bằng dấu câu) rồi thử lại.';
+
 export const SENTENCE_EXPLANATION_SYSTEM_PROMPT = [
   'Bạn là trợ lý học tiếng Anh trong RiffEcho.',
   'Giải thích đúng một câu tiếng Anh người học gửi, bằng tiếng Việt, ngắn gọn.',
