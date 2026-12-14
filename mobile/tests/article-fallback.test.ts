@@ -292,7 +292,9 @@ function snapshotImg(container: HTMLElement): HTMLImageElement | null {
 }
 
 async function waitForHide(): Promise<boolean> {
-  for (let i = 0; i < 200; i += 1) {
+  // Window must exceed the host snapshot budget (2.1s) so the
+  // hanging-capture test observes the hide when the budget expires.
+  for (let i = 0; i < 400; i += 1) {
     if (
       mocks.setVisible.mock.calls.some(
         (call: unknown[]) => call[0] === false,
