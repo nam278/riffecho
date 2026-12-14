@@ -120,12 +120,13 @@ export function videoWidthCss(): string {
 
 /**
  * App-owned fullscreen stage (owner request 2026-12-15): fit a 16:9 frame
- * inside the whole viewport, width-limited in portrait and height-limited
- * in landscape. The stage centers it; the subtitle overlay stays anchored
- * to the frame bottom and YouTube's native fullscreen is disabled (`fs: 0`).
+ * inside the stage body (the area below the exit top bar) using container
+ * query units, width-limited in portrait and height-limited in landscape.
+ * The subtitle overlay stays anchored to the frame bottom and YouTube's
+ * native fullscreen is disabled (`fs: 0`).
  */
 export function fullscreenVideoWidthCss(): string {
-  return 'min(100vw, calc(100dvh * 16 / 9))';
+  return 'min(100cqw, calc(100cqh * 16 / 9))';
 }
 
 /**

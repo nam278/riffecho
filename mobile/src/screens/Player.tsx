@@ -164,6 +164,22 @@ export function PlayerScreen({
   // App-owned fullscreen stage (owner request 2026-12-15): keeps the
   // in-video subtitle overlay visible while the video fills the viewport.
   const [fullscreen, setFullscreen] = useState(false);
+  // Maximize affordance overlay: shown briefly on entering the video and
+  // on each tap inside the YouTube iframe (detected via window blur, then
+  // refocusing the parent so the next tap fires blur again — cross-origin
+  // frames do not forward clicks), auto-hidden after 1.5s.
+  const [fullscreenToggleVisible, setFullscreenToggleVisible] = useState(false);
+  const fullscreenToggleTimerRef = useRef<number | null>(null);
+  const revealFullscreenToggle = useCallback(() => {
+    setFullscreenToggleVisible(true);
+    if (fullscreenToggleTimerRef.current !== null) {
+      window.clearTimeout(fullscreenToggleTimerRef.current);
+    }
+    fullscreenToggleTimerRef.current = window.setTimeout(() => {
+      fullscreenToggleTimerRef.current = null;
+      setFullscreenToggleVisible(false);
+    }, 1500);
+  }, []);
   const rowRefs = useRef<Array<HTMLElement | null>>([]);
 
   // Shared progress for the Luyện sentence-list status chips and the
@@ -879,6 +895,37 @@ export function PlayerScreen({
     if (player.status !== 'ready' && fullscreen) setFullscreen(false);
   }, [fullscreen, player.status]);
 
+  useEffect(
+    () => () => {
+      if (fullscreenToggleTimerRef.current !== null) {
+        window.clearTimeout(fullscreenToggleTimerRef.current);
+      }
+    },
+    [],
+  );
+  useEffect(() => {
+    if (player.status !== 'ready' || fullscreenStage) return;
+    revealFullscreenToggle();
+  }, [fullscreenStage, player.status, revealFullscreenToggle]);
+  useEffect(() => {
+    if (player.status !== 'ready' || fullscreenStage) return;
+    const handleWindowBlur = () => {
+      revealFullscreenToggle();
+      // Return focus to the app so the next tap in the iframe can fire
+      // window blur again. Deferred: focusing synchronously inside blur is
+      // ignored while the iframe is taking focus.
+      window.setTimeout(() => {
+        try {
+          window.focus();
+        } catch {
+          // Best-effort focus handoff; the timer still reveals the button.
+        }
+      }, 0);
+    };
+    window.addEventListener('blur', handleWindowBlur);
+    return () => window.removeEventListener('blur', handleWindowBlur);
+  }, [fullscreenStage, player.status, revealFullscreenToggle]);
+
   // Luyện (#172): cursor + recorder + Máy nghe. The video pauses before
   // capture (never speaker bleed); the transcript session rides the take.
   const luyen = useLuyenSession(
@@ -1459,25 +1506,6 @@ export function PlayerScreen({
             <Sparkles aria-hidden="true" className="size-5" />
           </Button>
         ) : null}
-        {player.status === 'ready' ? (
-          <Button
-            aria-label={
-              fullscreenStage ? 'Thoát toàn màn hình' : 'Phóng to video'
-            }
-            aria-pressed={fullscreenStage}
-            className="size-11 shrink-0"
-            onClick={() => setFullscreen((value) => !value)}
-            size="icon"
-            type="button"
-            variant="outline"
-          >
-            {fullscreenStage ? (
-              <Minimize2 aria-hidden="true" className="size-5" />
-            ) : (
-              <Maximize2 aria-hidden="true" className="size-5" />
-            )}
-          </Button>
-        ) : null}
         <Button
           aria-label={focus ? 'Thoát tập trung' : 'Chế độ tập trung'}
           aria-pressed={focus}
@@ -1520,66 +1548,103 @@ export function PlayerScreen({
           keeps this node) and the iframe fills it via width/height 100%.
           The outer stage switches between `contents` (normal sticky video)
           and a fixed fullscreen stage without remounting the iframe, so
-          the subtitle overlay stays on top in fullscreen. */}
+          the subtitle overlay stays on top in fullscreen. The fullscreen
+          exit button lives in a top bar outside the video frame (never
+          covers the video); the top bar always exists in the tree so the
+          iframe's sibling order never changes. */}
       <div
         className={
           fullscreenStage
-            ? 'fixed inset-0 z-50 flex items-center justify-center overflow-hidden bg-black'
+            ? 'fixed inset-0 z-50 flex flex-col overflow-hidden bg-black'
             : 'contents'
         }
       >
         <div
-          className="relative mx-auto aspect-video shrink-0 overflow-hidden bg-black [&>iframe]:block [&>iframe]:h-full [&>iframe]:w-full"
+          aria-hidden={!fullscreenStage}
+          className={
+            fullscreenStage
+              ? 'flex shrink-0 items-center justify-end px-3 pb-2'
+              : 'hidden'
+          }
           style={{
-            width: fullscreenStage
-              ? fullscreenVideoWidthCss()
-              : videoWidthCss(),
-            // Explicit width + centered self/side margins: the thumb stays
-            // centered in both states instead of hugging the left edge.
-            alignSelf: 'center',
+            paddingTop:
+              'max(8px, env(safe-area-inset-top), var(--safe-area-inset-top, 0px))',
+            paddingRight:
+              'max(12px, env(safe-area-inset-right), var(--safe-area-inset-right, 0px))',
+            paddingLeft:
+              'max(12px, env(safe-area-inset-left), var(--safe-area-inset-left, 0px))',
           }}
         >
-          <div ref={hostRef} className="h-full w-full" />
-          {/* Paused-in-Xem play affordance (owner 2026-12-13): entering
-              Xem can leave a black, control-less frame (autoplay refused
-              by the WebView, then YouTube's own chrome fades), so a big
-              centre play button appears whenever playback is stopped.
-              The tap is a real gesture, so play() starts here even when
-              autoplay was refused. Pointer events stay off outside the
-              button so YouTube's seek/volume controls keep working. */}
-          {watching && player.status === 'ready' && paused ? (
-            <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center">
+          <Button
+            aria-label="Thoát toàn màn hình"
+            className="size-11 shrink-0"
+            onClick={() => setFullscreen(false)}
+            size="icon"
+            type="button"
+            variant="outline"
+          >
+            <Minimize2 aria-hidden="true" className="size-5" />
+          </Button>
+        </div>
+        <div
+          className={
+            fullscreenStage
+              ? 'flex min-h-0 flex-1 items-center justify-center overflow-hidden [container-type:size]'
+              : 'contents'
+          }
+        >
+          <div
+            className="relative mx-auto aspect-video shrink-0 overflow-hidden bg-black [&>iframe]:block [&>iframe]:h-full [&>iframe]:w-full"
+            style={{
+              width: fullscreenStage
+                ? fullscreenVideoWidthCss()
+                : videoWidthCss(),
+              // Explicit width + centered self/side margins: the thumb stays
+              // centered in both states instead of hugging the left edge.
+              alignSelf: 'center',
+            }}
+          >
+            <div ref={hostRef} className="h-full w-full" />
+            {/* Paused-in-Xem play affordance (owner 2026-12-13): entering
+                Xem can leave a black, control-less frame (autoplay refused
+                by the WebView, then YouTube's own chrome fades), so a big
+                centre play button appears whenever playback is stopped.
+                The tap is a real gesture, so play() starts here even when
+                autoplay was refused. Pointer events stay off outside the
+                button so YouTube's seek/volume controls keep working. */}
+            {watching && player.status === 'ready' && paused ? (
+              <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center">
+                <button
+                  aria-label="Phát video"
+                  className="btn-press pointer-events-auto flex size-16 items-center justify-center rounded-full border-2 border-primary-foreground bg-primary/80 text-primary-foreground shadow-lg active:bg-primary"
+                  onClick={() => {
+                    void adapter?.play().catch(() => undefined);
+                  }}
+                  type="button"
+                >
+                  <Play
+                    aria-hidden="true"
+                    className="ml-1 size-8 fill-current"
+                  />
+                </button>
+              </div>
+            ) : null}
+            {subtitleOverlay !== null ? (
+              <InVideoSubtitle view={subtitleOverlay} />
+            ) : null}
+            {player.status === 'ready' &&
+            !fullscreenStage &&
+            fullscreenToggleVisible ? (
               <button
-                aria-label="Phát video"
-                className="btn-press pointer-events-auto flex size-16 items-center justify-center rounded-full border-2 border-primary-foreground bg-primary/80 text-primary-foreground shadow-lg active:bg-primary"
-                onClick={() => {
-                  void adapter?.play().catch(() => undefined);
-                }}
+                aria-label="Phóng to video"
+                className="btn-press absolute top-2 right-2 z-20 flex size-11 shrink-0 items-center justify-center rounded-full border-2 border-primary-foreground bg-primary/80 text-primary-foreground shadow-lg active:bg-primary"
+                onClick={() => setFullscreen(true)}
                 type="button"
               >
-                <Play aria-hidden="true" className="ml-1 size-8 fill-current" />
+                <Maximize2 aria-hidden="true" className="size-5" />
               </button>
-            </div>
-          ) : null}
-          {subtitleOverlay !== null ? (
-            <InVideoSubtitle view={subtitleOverlay} />
-          ) : null}
-          {fullscreenStage ? (
-            <button
-              aria-label="Thoát toàn màn hình"
-              aria-pressed
-              className="btn-press absolute top-2 right-2 z-20 flex size-11 shrink-0 items-center justify-center rounded-full border-2 border-primary-foreground bg-primary/80 text-primary-foreground shadow-lg active:bg-primary"
-              onClick={() => setFullscreen(false)}
-              style={{
-                top: 'max(8px, env(safe-area-inset-top), var(--safe-area-inset-top, 0px))',
-                right:
-                  'max(8px, env(safe-area-inset-right), var(--safe-area-inset-right, 0px))',
-              }}
-              type="button"
-            >
-              <Minimize2 aria-hidden="true" className="size-5" />
-            </button>
-          ) : null}
+            ) : null}
+          </div>
         </div>
       </div>
 
