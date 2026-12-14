@@ -107,8 +107,8 @@
       "models": {
         "deepseek-v4.1-flash": {
           "limit": {
-            "context": 332768,
-            "input": 300000,
+            "context": 432768,
+            "input": 400000,
             "output": 32768
           }
         }
