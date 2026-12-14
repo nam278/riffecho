@@ -241,7 +241,7 @@ describe('samePageSubtitleSettings', () => {
       samePageSubtitleSettings(
         SETTINGS,
         nested({
-          vi: { ...SETTINGS.style.vi, italic: true },
+          vi: { ...SETTINGS.style.vi, italic: false },
         }),
       ),
     ).toBe(false);

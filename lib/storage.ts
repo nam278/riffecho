@@ -583,8 +583,11 @@ const pageSubtitleHexColor = z
   .string()
   .regex(PAGE_SUBTITLE_HEX_COLOR_PATTERN, 'expected a #rrggbb colour');
 
-/** EN defaults to 500 and VI to 400, so each line needs its own schema. */
-function pageSubtitleLineStyleSchema(defaultWeight: number) {
+/** EN defaults to 500/normal and VI to 400/italic, so each line needs its own schema. */
+function pageSubtitleLineStyleSchema(
+  defaultWeight: number,
+  defaultItalic: boolean,
+) {
   return z
     .object({
       fontFamily: z.enum(PAGE_SUBTITLE_FONT_FAMILIES).default('youtube'),
@@ -594,7 +597,7 @@ function pageSubtitleLineStyleSchema(defaultWeight: number) {
         .min(PAGE_SUBTITLE_WEIGHT_MIN)
         .max(PAGE_SUBTITLE_WEIGHT_MAX)
         .default(defaultWeight),
-      italic: z.boolean().default(false),
+      italic: z.boolean().default(defaultItalic),
       color: z
         .union([z.literal('auto'), pageSubtitleHexColor])
         .default('auto'),
@@ -617,8 +620,8 @@ function pageSubtitleLineStyleSchema(defaultWeight: number) {
     .strict();
 }
 
-const pageSubtitleEnStyleSchema = pageSubtitleLineStyleSchema(500);
-const pageSubtitleViStyleSchema = pageSubtitleLineStyleSchema(400);
+const pageSubtitleEnStyleSchema = pageSubtitleLineStyleSchema(500, false);
+const pageSubtitleViStyleSchema = pageSubtitleLineStyleSchema(400, true);
 
 const pageSubtitleBackgroundSchema = z
   .object({

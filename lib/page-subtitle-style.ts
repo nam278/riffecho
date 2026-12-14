@@ -113,7 +113,8 @@ export const DEFAULT_PAGE_SUBTITLE_STYLE: PageSubtitleStyle = {
   vi: {
     fontFamily: 'youtube',
     fontWeight: 400,
-    italic: false,
+    // Owner request 2026-12-15: Vietnamese subtitles default to italic.
+    italic: true,
     color: 'auto',
     sizePercent: 100,
     shadow: 'auto',
