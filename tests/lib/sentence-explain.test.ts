@@ -10,8 +10,11 @@ import { describe, expect, it } from 'vitest';
 import {
   SENTENCE_EXPLANATION_SYSTEM_PROMPT,
   buildSentenceExplanationMessages,
+  isSentenceExplainRequest,
+  isSentenceExplainResponse,
   isSentenceLikeSelection,
   normalizeSentenceSelection,
+  resolveSentenceExplainRoute,
 } from '@/lib/sentence-explain';
 import { MAX_LOOKUP_LENGTH } from '@/lib/lookup';
 
@@ -71,5 +74,57 @@ describe('buildSentenceExplanationMessages', () => {
       { role: 'system', content: SENTENCE_EXPLANATION_SYSTEM_PROMPT },
       { role: 'user', content: 'Climate talks resume today.' },
     ]);
+  });
+});
+
+describe('resolveSentenceExplainRoute', () => {
+  it('offers the explanation only for a sentence-like selection with AI configured', () => {
+    expect(
+      resolveSentenceExplainRoute({
+        text: 'Climate talks resume today.',
+        aiConfigured: true,
+      }),
+    ).toBe('explain');
+    expect(
+      resolveSentenceExplainRoute({
+        text: 'Climate talks resume today.',
+        aiConfigured: false,
+      }),
+    ).toBe('lookup');
+    expect(
+      resolveSentenceExplainRoute({ text: 'climate', aiConfigured: true }),
+    ).toBe('lookup');
+    expect(
+      resolveSentenceExplainRoute({
+        text: 'climate talks resume today',
+        aiConfigured: true,
+      }),
+    ).toBe('lookup');
+  });
+});
+
+describe('runtime message guards', () => {
+  it('accepts only a sentence payload on the request', () => {
+    expect(
+      isSentenceExplainRequest({
+        type: 'SENTENCE_EXPLAIN',
+        text: 'Climate talks resume today.',
+      }),
+    ).toBe(true);
+    expect(isSentenceExplainRequest({ type: 'SENTENCE_EXPLAIN' })).toBe(false);
+    expect(
+      isSentenceExplainRequest({ type: 'LOOKUP_AI_GLOSS', text: 'x' }),
+    ).toBe(false);
+    expect(isSentenceExplainRequest(null)).toBe(false);
+  });
+
+  it('guards both response shapes', () => {
+    expect(isSentenceExplainResponse({ ok: true, text: 'Nghĩa…' })).toBe(true);
+    expect(isSentenceExplainResponse({ ok: true })).toBe(false);
+    expect(
+      isSentenceExplainResponse({ ok: false, reason: 'Chưa cấu hình AI.' }),
+    ).toBe(true);
+    expect(isSentenceExplainResponse({ ok: false })).toBe(false);
+    expect(isSentenceExplainResponse('done')).toBe(false);
   });
 });

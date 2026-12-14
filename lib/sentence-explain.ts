@@ -67,3 +67,54 @@ export function buildSentenceExplanationMessages(sentence: string): AiMessage[] 
     { role: 'user', content: normalizeSentenceSelection(sentence) },
   ];
 }
+
+/**
+ * Pure routing decision shared by every explain offer (#236): a
+ * sentence-like selection offers the explanation only when AI is
+ * configured; everything else keeps the plain lookup path. The caller
+ * owns the configured probe (and, where a probe is awaited, the
+ * selection-still-current revalidation).
+ */
+export function resolveSentenceExplainRoute(input: {
+  text: string;
+  aiConfigured: boolean;
+}): 'explain' | 'lookup' {
+  return input.aiConfigured && isSentenceLikeSelection(input.text)
+    ? 'explain'
+    : 'lookup';
+}
+
+/**
+ * Runtime bridge for page/content-script surfaces (#236): a page script
+ * cannot read the key and YouTube's CSP can block the provider, so the
+ * background owns the request. The message carries exactly the
+ * selected sentence; the response carries only the answer or the
+ * failure copy — nothing is persisted on either side.
+ */
+export type SentenceExplainRequest = { type: 'SENTENCE_EXPLAIN'; text: string };
+
+export type SentenceExplainResponse =
+  | { ok: true; text: string }
+  | { ok: false; reason: string };
+
+export function isSentenceExplainRequest(
+  value: unknown,
+): value is SentenceExplainRequest {
+  return (
+    isRecord(value) &&
+    value.type === 'SENTENCE_EXPLAIN' &&
+    typeof value.text === 'string'
+  );
+}
+
+export function isSentenceExplainResponse(
+  value: unknown,
+): value is SentenceExplainResponse {
+  if (!isRecord(value)) return false;
+  if (value.ok === true) return typeof value.text === 'string';
+  return value.ok === false && typeof value.reason === 'string';
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}

@@ -68,7 +68,10 @@ import {
   isAiKeyStorageKey,
   isAiTranslationKey,
 } from '../lib/storage';
-import { invalidateAiTranslationCacheMemory } from '../features/translation/ai-translation-cache';
+import {
+  isSentenceExplainRequest,
+  type SentenceExplainResponse,
+} from '../lib/sentence-explain';import { invalidateAiTranslationCacheMemory } from '../features/translation/ai-translation-cache';
 import {
   lookupGlossWithAi,
   translatePageSubtitleBatchWithAi,
@@ -76,6 +79,10 @@ import {
 } from './background/ai-translation';
 import { mintLiveTranscribeToken } from './background/live-transcribe';
 import { synthesizeLookupTts } from './background/lookup-tts';
+import {
+  probeBackgroundAiConfigured,
+} from './background/ai-request-config';
+import { explainSentenceWithAi } from './background/sentence-explain';
 
 let lastLookupSettings: PageLookupSettings | null = null;
 let lastPageSubtitleSettings: PageSubtitleSettings | null = null;
@@ -186,6 +193,22 @@ function handleMessage(
           error:
             error instanceof LookupGlossError ? error.kind : 'failed',
         } satisfies LookupAiGlossResponse),
+    );
+    return true;
+  }
+
+  // Sentence explanation from a page surface (#236): the content script
+  // cannot read the key and the host CSP can block the provider, so the
+  // background owns this one-shot request too. Only the selected sentence
+  // crosses the message boundary.
+  if (isSentenceExplainRequest(message)) {
+    void explainSentenceWithAi(message.text).then(
+      (outcome) =>
+        sendResponse(
+          (outcome.status === 'done'
+            ? { ok: true, text: outcome.text }
+            : { ok: false, reason: outcome.reason }) satisfies SentenceExplainResponse,
+        ),
     );
     return true;
   }
@@ -376,6 +399,7 @@ async function readLookupSettings(): Promise<PageLookupSettings> {
   return pickPageLookupSettings(
     index.settings,
     await readAiSignature(index.settings),
+    await probeBackgroundAiConfigured(),
   );
 }
 
@@ -384,6 +408,7 @@ async function readPageSubtitleSettings(): Promise<PageSubtitleSettings> {
   return pickPageSubtitleSettings(
     index.settings,
     await readAiSignature(index.settings),
+    await probeBackgroundAiConfigured(),
   );
 }
 

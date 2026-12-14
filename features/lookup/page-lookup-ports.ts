@@ -25,6 +25,12 @@ import {
   type LookupTextOptions,
 } from '@/lib/lookup';
 import type { PageLookupSettings } from '@/lib/lookup-settings';
+import {
+  isSentenceExplainResponse,
+  type SentenceExplainRequest,
+} from '@/lib/sentence-explain';
+
+import type { SentenceExplanationOutcome } from './sentence-explain';
 
 async function dictionaryViaBackground(text: string): Promise<LookupDictionary> {
   const request: LookupDictionaryRequest = {
@@ -96,4 +102,29 @@ export async function lookupForPage(
     // this cache exactly like the panel revision does.
     cacheKey: plan.primary === 'ai' ? settings.aiSignature : undefined,
   });
+}
+
+/**
+ * One-shot sentence explanation for the page-wide overlay and the page
+ * subtitle strip (#236). Only the selected sentence crosses the runtime
+ * message; the background owns the key, provider request and 15s
+ * cutoff. The offer card's generation guard discards a late answer
+ * after close, so no abort signal is needed here.
+ */
+export async function explainForPage(
+  text: string,
+): Promise<SentenceExplanationOutcome> {
+  const request: SentenceExplainRequest = { type: 'SENTENCE_EXPLAIN', text };
+  let response: unknown;
+  try {
+    response = await chrome.runtime.sendMessage(request);
+  } catch {
+    return { status: 'failed', reason: 'Không gọi được AI. Thử lại.' };
+  }
+  if (!isSentenceExplainResponse(response)) {
+    return { status: 'failed', reason: 'Không gọi được AI. Thử lại.' };
+  }
+  return response.ok
+    ? { status: 'done', text: response.text }
+    : { status: 'failed', reason: response.reason };
 }

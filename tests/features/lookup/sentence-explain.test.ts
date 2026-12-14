@@ -24,6 +24,7 @@ function aiConfig(
     sessionId: 'session-1',
     providerLabel: OPENCODE_GO_PROVIDER.label,
     revision: 1,
+    probeConfigured: async () => true,
     getRequestConfig: async () => ({
       provider: OPENCODE_GO_PROVIDER,
       model: MODEL,

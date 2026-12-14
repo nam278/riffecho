@@ -46,6 +46,14 @@ export type AiConfig = {
   revision: number;
   /** Read the current settings and key; null means the AI config is incomplete. */
   getRequestConfig: () => Promise<AiRequestConfig | null>;
+  /**
+   * Cheap "is AI configured" probe for routing decisions (sentence
+   * explanation offer, #236): key presence (or manual Base URL + Model
+   * ID) only. It never fetches a catalog and never awaits one, so a
+   * routing decision cannot be delayed by the model list and a saved
+   * catalog model id still reads as configured while the list is cold.
+   */
+  probeConfigured: () => Promise<boolean>;
 };
 
 function settingsSignature(value: unknown): string | null {
@@ -196,6 +204,24 @@ export function useAiConfig({ enabled }: { enabled: boolean }): AiConfig {
     };
   }, []);
 
+  const probeConfigured = useCallback(async (): Promise<boolean> => {
+    try {
+      const storage = getRiffStorage();
+      const index = await storage.getIndex();
+      const provider = resolveAiProvider(index.settings);
+      const apiKey = await storage.getAiKey(provider.id);
+      if (provider.id === MANUAL_AI_PROVIDER.id) {
+        return (
+          manualAiRequestConfig(provider, index.settings.aiModel, apiKey) !==
+          null
+        );
+      }
+      return !provider.requiresKey || (apiKey ?? '').trim().length > 0;
+    } catch {
+      return false;
+    }
+  }, []);
+
   const getRequestConfig = useCallback(async (): Promise<AiRequestConfig | null> => {
     try {
       const storage = getRiffStorage();
@@ -243,7 +269,13 @@ export function useAiConfig({ enabled }: { enabled: boolean }): AiConfig {
   }, []);
 
   return useMemo(
-    () => ({ sessionId, getRequestConfig, providerLabel, revision }),
-    [getRequestConfig, providerLabel, revision, sessionId],
+    () => ({
+      sessionId,
+      getRequestConfig,
+      probeConfigured,
+      providerLabel,
+      revision,
+    }),
+    [getRequestConfig, probeConfigured, providerLabel, revision, sessionId],
   );
 }

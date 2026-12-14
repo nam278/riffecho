@@ -38,6 +38,7 @@ import { normalizeLookupText, type LookupAnchor } from '@/lib/lookup';
 import {
   isSentenceLikeSelection,
   normalizeSentenceSelection,
+  resolveSentenceExplainRoute,
 } from '@/lib/sentence-explain';
 import { nextSegmentText, previousSegmentText } from '@/lib/translation';
 
@@ -262,17 +263,20 @@ export function usePanelState() {
       anchor: LookupAnchor,
     ): Promise<'explain' | 'lookup' | 'drop'> => {
       if (!isSentenceLikeSelection(text)) return 'lookup';
-      let configured = false;
-      try {
-        configured = (await aiConfig.getRequestConfig()) !== null;
-      } catch {
-        configured = false;
-      }
+      // Routing probe only: key presence (or manual endpoint + model),
+      // never the model catalog — no network is initiated before the
+      // learner taps Giải thích (#236 review).
+      const configured = await aiConfig.probeConfigured();
       const current = normalizeLookupText(
         window.getSelection()?.toString() ?? '',
       );
       if (current !== normalizeLookupText(text)) return 'drop';
-      if (!configured) return 'lookup';
+      if (
+        resolveSentenceExplainRoute({ text, aiConfigured: configured }) ===
+        'lookup'
+      ) {
+        return 'lookup';
+      }
       if (lookupPreference.pauseVideoOnLookup && view.tabId !== null) {
         const state = useRiffStore.getState();
         if (state.loopPhase !== 'idle' || !state.paused) {

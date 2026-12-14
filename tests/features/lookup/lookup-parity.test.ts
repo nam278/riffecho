@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createPanelLookup } from '@/features/lookup/panel-lookup';
-import { lookupForPage } from '@/features/lookup/page-lookup-ports';
+import {
+  explainForPage,
+  lookupForPage,
+} from '@/features/lookup/page-lookup-ports';
 import {
   LookupGlossError,
   clearLookupCache,
@@ -38,6 +41,7 @@ const SETTINGS: PageLookupSettings = {
   translationSource: 'auto',
   preferAiOverOnDevice: false,
   aiSignature: 'opencode-go|model|low|key',
+  aiConfigured: true,
 };
 
 const MODEL = manualAiModel(OPENCODE_GO_PROVIDER, 'model')!;
@@ -46,6 +50,7 @@ const AI_CONFIG: AiConfig = {
   sessionId: 'session',
   providerLabel: OPENCODE_GO_PROVIDER.label,
   revision: 1,
+  probeConfigured: async () => true,
   getRequestConfig: async () => ({
     provider: OPENCODE_GO_PROVIDER,
     model: MODEL,
@@ -177,5 +182,56 @@ describe('panel and page lookup parity', () => {
     expect(page).toEqual(panel);
     expect(page.glossSource).toBe('none');
     expect(page.glossHint).toBe('ai-failed');
+  });
+});
+
+describe('page sentence explanation port', () => {
+  const sentence = 'Climate talks resume today in the capital.';
+
+  beforeEach(() => {
+    sendMessage.mockReset();
+    vi.stubGlobal('chrome', { runtime: { sendMessage } });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('sends exactly the selected sentence and maps the answer', async () => {
+    sendMessage.mockResolvedValueOnce({ ok: true, text: 'Nghĩa…' });
+
+    await expect(explainForPage(sentence)).resolves.toEqual({
+      status: 'done',
+      text: 'Nghĩa…',
+    });
+    expect(sendMessage).toHaveBeenCalledWith({
+      type: 'SENTENCE_EXPLAIN',
+      text: sentence,
+    });
+  });
+
+  it('passes the background failure copy through unchanged', async () => {
+    sendMessage.mockResolvedValueOnce({
+      ok: false,
+      reason: 'Chưa cấu hình AI.',
+    });
+
+    await expect(explainForPage(sentence)).resolves.toEqual({
+      status: 'failed',
+      reason: 'Chưa cấu hình AI.',
+    });
+  });
+
+  it('maps a thrown message and a malformed response to failure copy', async () => {
+    sendMessage.mockRejectedValueOnce(new Error('worker gone'));
+    const thrown = await explainForPage(sentence);
+    expect(thrown.status).toBe('failed');
+    if (thrown.status === 'failed') {
+      expect(thrown.reason.length).toBeGreaterThan(0);
+    }
+
+    sendMessage.mockResolvedValueOnce({ ok: true });
+    const malformed = await explainForPage(sentence);
+    expect(malformed.status).toBe('failed');
   });
 });
