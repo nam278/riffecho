@@ -1887,11 +1887,15 @@ export function PlayerScreen({
         <ArticleExplainSheet
           sentence={explainSentenceText}
           onClose={closeExplainSheet}
-          onLookup={(sentence) => {
-            setExplainOpen(false);
-            setLookupInitialText(sentence);
-            setLookupOpen(true);
-          }}
+          onLookup={
+            lookupEnabled
+              ? (sentence) => {
+                  setExplainOpen(false);
+                  setLookupInitialText(sentence);
+                  setLookupOpen(true);
+                }
+              : undefined
+          }
           onExplain={requestSentenceExplanation}
           triggerRef={explainTriggerRef}
         />

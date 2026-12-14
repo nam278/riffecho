@@ -32,8 +32,10 @@ type ArticleExplainSheetProps = {
   /**
    * Switch to the #220 lookup sheet for the same text instead of
    * explaining (the host swaps sheets without un-hiding the page).
+   * Omitted when lookup is disabled on this surface: the button
+   * hides, so the sheet can never dead-end with no destination.
    */
-  onLookup: (sentence: string) => void;
+  onLookup?: (sentence: string) => void;
   /**
    * Run the one-shot explanation for `sentence`; resolves an
    * outcome (never throws for provider failures). The host wires
@@ -188,14 +190,16 @@ export function ArticleExplainSheet({
               <Sparkles aria-hidden="true" className="size-4" />
               Giải thích câu này
             </Button>
-            <Button
-              className="min-h-11 px-4 text-sm"
-              onClick={() => onLookup(sentence)}
-              type="button"
-              variant="outline"
-            >
-              Tra từ cụm này
-            </Button>
+            {onLookup !== undefined ? (
+              <Button
+                className="min-h-11 px-4 text-sm"
+                onClick={() => onLookup(sentence)}
+                type="button"
+                variant="outline"
+              >
+                Tra từ cụm này
+              </Button>
+            ) : null}
           </div>
         ) : state.status === 'loading' ? (
           <p

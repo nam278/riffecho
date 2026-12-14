@@ -29,6 +29,7 @@ import {
   buildSentenceExplanationMessages,
   isSentenceLikeSelection,
   normalizeSentenceSelection,
+  resolveSentenceExplainRoute,
   SENTENCE_EXPLANATION_SYSTEM_PROMPT,
   SENTENCE_EXPLAIN_TIMEOUT_MS,
   SENTENCE_NOT_EXPLAINABLE_COPY,
@@ -73,9 +74,7 @@ export function resolveSelectionRoute(input: {
   text: string;
   aiConfigured: boolean;
 }): 'explain' | 'lookup' {
-  return input.aiConfigured && isSentenceLikeSelection(input.text)
-    ? 'explain'
-    : 'lookup';
+  return resolveSentenceExplainRoute(input);
 }
 
 export type ArticleSentenceExplanationOutcome =
