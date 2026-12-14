@@ -432,7 +432,15 @@ public class ArticleBrowserPlugin extends Plugin {
         if (snapshotSoftwareLayerActive) {
             snapshotSoftwareLayerActive = false;
             if (target != null) {
-                target.setLayerType(snapshotPreviousLayerType, null);
+                try {
+                    target.setLayerType(snapshotPreviousLayerType, null);
+                } catch (Throwable failure) {
+                    // Best-effort restore must never lose the resolve.
+                    Log.w(
+                        "ArticleBrowser",
+                        "snapshot layer restore failed",
+                        failure);
+                }
             }
         }
         JSObject result = new JSObject();
@@ -452,10 +460,10 @@ public class ArticleBrowserPlugin extends Plugin {
         if (settled.get() || snapshotSoftwareLayerActive) {
             return;
         }
-        snapshotPreviousLayerType = target.getLayerType();
-        snapshotSoftwareLayerActive = true;
-        target.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
         try {
+            snapshotPreviousLayerType = target.getLayerType();
+            snapshotSoftwareLayerActive = true;
+            target.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
             target.postVisualStateCallback(
                 SystemClock.uptimeMillis(),
                 new WebView.VisualStateCallback() {
