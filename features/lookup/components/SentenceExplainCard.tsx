@@ -26,6 +26,14 @@ type SentenceExplainCardProps = {
   /** The exact selected sentence being explained (display only). */
   sentence: string;
   anchor: LookupAnchor;
+  /**
+   * Stack depth for the anchored placement. The page overlay and the
+   * panel pass the open lookup-card count so this offer always paints
+   * above the card whose nested selection opened it (lookup cards use
+   * `zIndex: 50 + depth`; an explain card pinned at 50 could sit
+   * under a nested card at 51+).
+   */
+  depth?: number;
   onClose: () => void;
   /** Switch to the lookup card for the same text instead. */
   onLookup: () => void;
@@ -47,6 +55,7 @@ type ExplainCardState =
 export function SentenceExplainCard({
   sentence,
   anchor,
+  depth = 0,
   onClose,
   onLookup,
   onExplain,
@@ -107,7 +116,7 @@ export function SentenceExplainCard({
     })();
   };
 
-  const { style, maxHeight } = positionFor(anchor, 0);
+  const { style, maxHeight } = positionFor(anchor, depth);
 
   return (
     <div

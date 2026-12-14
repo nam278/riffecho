@@ -25,7 +25,61 @@ export const SENTENCE_EXPLAIN_TIMEOUT_MS = 15_000;
 
 /** Copy for a selection the detector would not route to explain. */
 export const SENTENCE_NOT_EXPLAINABLE_COPY =
-  'Câu này chưa đủ dài để giải thích. Chọn cả câu (ít nhất bốn từ, kết thúc bằng dấu câu) rồi thử lại.';
+  'Đoạn này chưa đủ dài để giải thích. Chọn ít nhất hai từ rồi thử lại.';
+
+/**
+ * In-memory explanation cache (owner ask 2026-12-14): the same
+ * sentence/paragraph explained twice in one session should not call
+ * the provider again. Keyed by the resolved model identity + the
+ * exact normalized text; never written to storage, so the privacy
+ * promise stays "not persisted". Each JS context (panel,
+ * background, mobile) owns its own instance.
+ */
+const EXPLANATION_CACHE_MAX = 50;
+const explanationCache = new Map<string, string>();
+
+export function sentenceExplanationCacheKey(input: {
+  provider: string;
+  model: string;
+  effort: string;
+  baseUrl: string;
+  text: string;
+}): string {
+  return [
+    input.provider,
+    input.model,
+    input.effort,
+    input.baseUrl,
+    input.text,
+  ].join('\u0000');
+}
+
+export function readCachedSentenceExplanation(key: string): string | null {
+  const cached = explanationCache.get(key);
+  if (cached === undefined) return null;
+  // Touch on read so the LRU keeps recently reused answers.
+  explanationCache.delete(key);
+  explanationCache.set(key, cached);
+  return cached;
+}
+
+export function writeCachedSentenceExplanation(
+  key: string,
+  text: string,
+): void {
+  explanationCache.delete(key);
+  explanationCache.set(key, text);
+  while (explanationCache.size > EXPLANATION_CACHE_MAX) {
+    const oldest = explanationCache.keys().next().value;
+    if (oldest === undefined) break;
+    explanationCache.delete(oldest);
+  }
+}
+
+/** Test/clear hook; no product surface calls this yet. */
+export function clearSentenceExplanationCache(): void {
+  explanationCache.clear();
+}
 
 /**
  * Fallback when the request never produced a provider outcome at all
@@ -41,26 +95,28 @@ export const SENTENCE_EXPLANATION_SYSTEM_PROMPT = [
   'Không thêm ví dụ dài, không dịch từng từ lan man, không lặp lại nguyên câu, không dùng markdown; trình bày văn bản thuần, xuống dòng đơn giản nếu cần.',
 ].join(' ');
 
-/** Collapse whitespace runs and trim, capped at the selection limit. */
-export function normalizeSentenceSelection(text: string): string {
-  return text.replace(/\s+/g, ' ').trim().slice(0, SENTENCE_SELECTION_MAX_CHARS);
+/**
+ * Collapse whitespace runs and trim, capped at the selection limit
+ * (or a caller-supplied cap for a captured reader paragraph).
+ */
+export function normalizeSentenceSelection(
+  text: string,
+  maxChars: number = SENTENCE_SELECTION_MAX_CHARS,
+): string {
+  return text.replace(/\s+/g, ' ').trim().slice(0, maxChars);
 }
 
-const SENTENCE_FINAL_PUNCTUATION = /[.!?]["'”’)\]]*$/u;
-
 /**
- * Sentence-like selection detector: at least four words AND
- * sentence-final punctuation (`.`, `?` or `!`, optionally followed
- * by a closing quote/paren/bracket). The word floor keeps short
- * punctuated phrases ("Thank you.") on the plain lookup path, and
- * the punctuation requirement keeps long unpunctuated phrases and
- * headlines there too. Heuristic by design: it routes the *offer*;
+ * Explainable-selection detector: at least two words. The earlier
+ * sentence-final punctuation rule was dropped on owner request
+ * (2026-12-14) — learners pick a phrase and choose "Giải thích" when
+ * they want it. The two-word floor keeps a single-word tap on the
+ * plain lookup path. Heuristic by design: it only routes the *offer*;
  * it never sends anything by itself.
  */
 export function isSentenceLikeSelection(text: string): boolean {
   const normalized = normalizeSentenceSelection(text);
-  if (!SENTENCE_FINAL_PUNCTUATION.test(normalized)) return false;
-  return normalized.split(' ').filter((word) => word.length > 0).length >= 4;
+  return normalized.split(' ').filter((word) => word.length > 0).length >= 2;
 }
 
 /**
@@ -68,10 +124,13 @@ export function isSentenceLikeSelection(text: string): boolean {
  * The user content is exactly the normalized sentence — no label,
  * no context block, no history.
  */
-export function buildSentenceExplanationMessages(sentence: string): AiMessage[] {
+export function buildSentenceExplanationMessages(
+  sentence: string,
+  maxChars: number = SENTENCE_SELECTION_MAX_CHARS,
+): AiMessage[] {
   return [
     { role: 'system', content: SENTENCE_EXPLANATION_SYSTEM_PROMPT },
-    { role: 'user', content: normalizeSentenceSelection(sentence) },
+    { role: 'user', content: normalizeSentenceSelection(sentence, maxChars) },
   ];
 }
 

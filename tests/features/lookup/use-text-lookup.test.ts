@@ -24,11 +24,12 @@ const roots: Root[] = [];
 const lookup = vi.fn(async () => ({}) as LookupResult);
 
 function Probe({
-  onRootSelection,
+  onSelection,
 }: {
-  onRootSelection: (
+  onSelection: (
     text: string,
     anchor: { left: number; top: number; right: number; bottom: number },
+    parentCardId: string | null,
   ) => Promise<'explain' | 'lookup' | 'drop'>;
 }) {
   latest = useTextLookup({
@@ -39,15 +40,16 @@ function Probe({
     videoId: 'video-1',
     scope: 'panel',
     lookup,
-    onRootSelection,
+    onSelection,
   });
   return null;
 }
 
 function renderProbe(
-  onRootSelection: (
+  onSelection: (
     text: string,
     anchor: { left: number; top: number; right: number; bottom: number },
+    parentCardId: string | null,
   ) => Promise<'explain' | 'lookup' | 'drop'>,
 ): void {
   const container = document.createElement('div');
@@ -55,7 +57,7 @@ function renderProbe(
   const root = createRoot(container);
   roots.push(root);
   act(() => {
-    root.render(createElement(Probe, { onRootSelection }));
+    root.render(createElement(Probe, { onSelection }));
   });
 }
 
@@ -122,38 +124,40 @@ afterEach(async () => {
 
 describe('useTextLookup root-selection routing', () => {
   it('hands the router the raw sentence with its final punctuation', async () => {
-    const onRootSelection = vi.fn(async () => 'explain' as const);
-    renderProbe(onRootSelection);
+    const onSelection = vi.fn(async () => 'explain' as const);
+    renderProbe(onSelection);
     const transcript = selectTranscript();
 
     await fireSentenceSelection(transcript);
 
-    expect(onRootSelection).toHaveBeenCalledTimes(1);
-    expect(onRootSelection).toHaveBeenCalledWith(
+    expect(onSelection).toHaveBeenCalledTimes(1);
+    expect(onSelection).toHaveBeenCalledWith(
       SENTENCE,
       expect.objectContaining({ left: 10, top: 10 }),
+      null,
     );
     expect(lookup).not.toHaveBeenCalled();
     expect(latest?.cards).toHaveLength(0);
   });
 
   it('opens the lookup card for the router\'s "lookup" decision', async () => {
-    const onRootSelection = vi.fn(async () => 'lookup' as const);
-    renderProbe(onRootSelection);
+    const onSelection = vi.fn(async () => 'lookup' as const);
+    renderProbe(onSelection);
     const transcript = selectTranscript();
 
     await fireSentenceSelection(transcript);
 
-    expect(onRootSelection).toHaveBeenCalledWith(
+    expect(onSelection).toHaveBeenCalledWith(
       SENTENCE,
       expect.anything(),
+      null,
     );
     expect(lookup).toHaveBeenCalledTimes(1);
   });
 
   it('ignores gestures inside the open explanation card', async () => {
-    const onRootSelection = vi.fn(async () => 'explain' as const);
-    renderProbe(onRootSelection);
+    const onSelection = vi.fn(async () => 'explain' as const);
+    renderProbe(onSelection);
     const card = document.createElement('div');
     card.setAttribute('data-sentence-explain', '');
     card.textContent = SENTENCE;
@@ -161,7 +165,39 @@ describe('useTextLookup root-selection routing', () => {
 
     await fireSentenceSelection(card);
 
-    expect(onRootSelection).not.toHaveBeenCalled();
+    expect(onSelection).not.toHaveBeenCalled();
+    expect(lookup).not.toHaveBeenCalled();
+  });
+
+  it('routes a selection nested inside an open lookup card with its parent id', async () => {
+    const onSelection = vi.fn(async () => 'explain' as const);
+    renderProbe(onSelection);
+    const card = document.createElement('div');
+    card.setAttribute('data-lookup-card-id', 'card-1');
+    const textEl = document.createElement('span');
+    textEl.setAttribute('data-lookup-text', '');
+    textEl.textContent = 'renewable and geopolitical';
+    card.appendChild(textEl);
+    document.body.appendChild(card);
+
+    const range = {
+      getClientRects: () => [{ left: 10, top: 10, right: 220, bottom: 24 }],
+    };
+    vi.spyOn(window, 'getSelection').mockReturnValue({
+      isCollapsed: false,
+      toString: () => 'renewable and geopolitical',
+      anchorNode: textEl,
+      focusNode: textEl,
+      getRangeAt: () => range,
+    } as unknown as Selection);
+
+    await fireSentenceSelection(card);
+
+    expect(onSelection).toHaveBeenCalledWith(
+      'renewable and geopolitical',
+      expect.anything(),
+      'card-1',
+    );
     expect(lookup).not.toHaveBeenCalled();
   });
 });

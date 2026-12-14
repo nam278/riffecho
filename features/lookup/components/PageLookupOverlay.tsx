@@ -132,11 +132,13 @@ export function PageLookupOverlay({
   const [sentenceExplain, setSentenceExplain] = useState<{
     sentence: string;
     anchor: LookupAnchor;
+    parentCardId: string | null;
   } | null>(null);
-  const routeRootSelection = useCallback(
+  const routeSelection = useCallback(
     async (
       text: string,
       anchor: LookupAnchor,
+      parentCardId: string | null,
     ): Promise<'explain' | 'lookup'> => {
       if (
         resolveSentenceExplainRoute({
@@ -149,6 +151,7 @@ export function PageLookupOverlay({
       setSentenceExplain({
         sentence: normalizeSentenceSelection(text),
         anchor,
+        parentCardId,
       });
       return 'explain';
     },
@@ -166,7 +169,7 @@ export function PageLookupOverlay({
     selectionRoot,
     ignoreSelector,
     lookup: lookupText,
-    onRootSelection: routeRootSelection,
+    onSelection: routeSelection,
   });
 
   // #210 pause/resume for the subtitle strip: pause when a card enters
@@ -240,9 +243,13 @@ export function PageLookupOverlay({
       pausedByExplainRef.current = false;
       pausedByLookupRef.current = true;
     }
-    const { sentence, anchor } = sentenceExplain;
+    const { sentence, anchor, parentCardId } = sentenceExplain;
     setSentenceExplain(null);
-    lookup.submitRoot(sentence, anchor, false);
+    if (parentCardId === null) {
+      lookup.submitRoot(sentence, anchor, false);
+    } else {
+      lookup.submitChild(parentCardId, sentence, anchor);
+    }
   }, [lookup, sentenceExplain]);
 
   // The offer is anchored to a viewport rect, so it must not float
@@ -383,6 +390,7 @@ export function PageLookupOverlay({
       {sentenceExplain !== null ? (
         <SentenceExplainCard
           anchor={sentenceExplain.anchor}
+          depth={lookup.cards.length}
           onClose={closeSentenceExplain}
           onExplain={() => explainForPage(sentenceExplain.sentence)}
           onLookup={lookupFromSentenceExplain}

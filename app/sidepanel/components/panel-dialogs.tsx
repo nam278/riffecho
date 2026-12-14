@@ -81,6 +81,7 @@ export function PanelDialogs({ panel, manualPanel }: PanelDialogsProps) {
       {sentenceExplain !== null ? (
         <SentenceExplainCard
           anchor={sentenceExplain.anchor}
+          depth={lookup.cards.length}
           onClose={closeSentenceExplain}
           onExplain={explainSentence}
           onLookup={lookupFromSentenceExplain}

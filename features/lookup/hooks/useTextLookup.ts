@@ -51,18 +51,20 @@ type UseTextLookupOptions = {
    */
   lookup: (text: string) => Promise<LookupResult>;
   /**
-   * Root-selection routing for the explain offer (#236), used by the
-   * panel and both page surfaces: consulted for root selections
-   * before a lookup card opens. It receives the raw selected text
-   * (sentence-final punctuation intact) because the sentence detector
-   * needs it. `'explain'` = the owner took over (sentence explanation
-   * offer); `'lookup'` = proceed to submitRoot as before; `'drop'` =
-   * the world moved during the owner's async probe, open nothing.
-   * Absent = every root selection looks up (e.g. popup paths).
+   * Selection routing for the explain offer (#236), used by the panel
+   * and both page surfaces: consulted for root and nested (in-card)
+   * selections before a lookup card opens. It receives the raw
+   * selected text (not the lookup-normalised form) because the
+   * explain offer shows it verbatim. `'explain'` = the owner took over
+   * (sentence explanation offer); `'lookup'` = proceed with submitRoot
+   * (parentCardId null) or submitChild; `'drop'` = the world moved
+   * during the owner's async probe, open nothing. Absent = every
+   * selection looks up (e.g. popup paths).
    */
-  onRootSelection?: (
+  onSelection?: (
     text: string,
     anchor: LookupAnchor,
+    parentCardId: string | null,
   ) => Promise<'explain' | 'lookup' | 'drop'>;
 };
 
@@ -149,7 +151,7 @@ export function useTextLookup({
   selectionRoot = null,
   ignoreSelector,
   lookup,
-  onRootSelection,
+  onSelection,
 }: UseTextLookupOptions): {
   cards: LookupCard[];
   activeCard: LookupCard | null;
@@ -177,8 +179,8 @@ export function useTextLookup({
   shadowRootRef.current = shadowRoot;
   const selectionRootRef = useRef(selectionRoot);
   selectionRootRef.current = selectionRoot;
-  const onRootSelectionRef = useRef(onRootSelection);
-  onRootSelectionRef.current = onRootSelection;
+  const onSelectionRef = useRef(onSelection);
+  onSelectionRef.current = onSelection;
 
   const fetchCard = useCallback(
     (id: string, text: string, generation: number) => {
@@ -497,16 +499,31 @@ export function useTextLookup({
       }
 
       if (sourceCardId !== null) {
-        submitChild(sourceCardId, text, anchor);
-      } else {
-        const routeRootSelection = onRootSelectionRef.current;
-        if (routeRootSelection) {
+        const routeSelection = onSelectionRef.current;
+        if (routeSelection) {
           void (async () => {
             let decision: 'explain' | 'lookup' | 'drop' = 'lookup';
             try {
-              // Raw selection text: the sentence detector needs the
-              // final punctuation that `normalizeLookupText` strips.
-              decision = await routeRootSelection(rawText, anchor);
+              decision = await routeSelection(rawText, anchor, sourceCardId);
+            } catch {
+              decision = 'lookup';
+            }
+            if (decision === 'lookup') {
+              submitChild(sourceCardId, text, anchor);
+            }
+          })();
+        } else {
+          submitChild(sourceCardId, text, anchor);
+        }
+      } else {
+        const routeSelection = onSelectionRef.current;
+        if (routeSelection) {
+          void (async () => {
+            let decision: 'explain' | 'lookup' | 'drop' = 'lookup';
+            try {
+              // Raw selection text: the explain offer shows it verbatim
+              // and decides whether it is worth offering an explanation.
+              decision = await routeSelection(rawText, anchor, null);
             } catch {
               decision = 'lookup';
             }

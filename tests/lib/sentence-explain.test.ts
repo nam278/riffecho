@@ -26,19 +26,20 @@ describe('isSentenceLikeSelection', () => {
     ['What a remarkable achievement for the whole team!', true],
     ['She said "we will win this match today."', true],
     ['The minister announced a new plan on Monday morning.', true],
+    ['Thank you.', true],
+    ['Two words.', true],
+    ['Climate talks', true],
+    ['climate talks resume today', true],
   ])('classifies %j as sentence-like=%s', (text, expected) => {
     expect(isSentenceLikeSelection(text)).toBe(expected);
   });
 
-  it.each([
-    'climate', // single word tap
-    'Thank you.', // punctuated but under the four-word floor
-    'climate talks resume today', // long but unpunctuated headline
-    'two words.',
-    '',
-    '   ',
-  ])('classifies %j as not sentence-like', (text) => {
+  it.each(['climate', ''])('classifies %j as not sentence-like', (text) => {
     expect(isSentenceLikeSelection(text)).toBe(false);
+  });
+
+  it('treats whitespace-only text as empty', () => {
+    expect(isSentenceLikeSelection('   ')).toBe(false);
   });
 });
 
@@ -54,6 +55,11 @@ describe('normalizeSentenceSelection', () => {
     const normalized = normalizeSentenceSelection(long);
     expect(normalized.length).toBeLessThanOrEqual(MAX_LOOKUP_LENGTH);
     expect(normalized.startsWith('word word word ')).toBe(true);
+  });
+
+  it('honors a larger caller cap for a captured reader paragraph', () => {
+    const long = `${'word '.repeat(300)}end.`;
+    expect(normalizeSentenceSelection(long, 1000).length).toBe(1000);
   });
 });
 
@@ -75,10 +81,16 @@ describe('buildSentenceExplanationMessages', () => {
       { role: 'user', content: 'Climate talks resume today.' },
     ]);
   });
+
+  it('passes the paragraph cap through to the user message', () => {
+    const long = `${'word '.repeat(300)}end.`;
+    const messages = buildSentenceExplanationMessages(long, 1000);
+    expect(messages[1]?.content.length).toBe(1000);
+  });
 });
 
 describe('resolveSentenceExplainRoute', () => {
-  it('offers the explanation only for a sentence-like selection with AI configured', () => {
+  it('offers the explanation for any multi-word selection with AI configured', () => {
     expect(
       resolveSentenceExplainRoute({
         text: 'Climate talks resume today.',
@@ -99,7 +111,7 @@ describe('resolveSentenceExplainRoute', () => {
         text: 'climate talks resume today',
         aiConfigured: true,
       }),
-    ).toBe('lookup');
+    ).toBe('explain');
   });
 });
 

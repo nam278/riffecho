@@ -5,7 +5,7 @@
  * does not even read the config); a configured call sends exactly
  * the selected sentence through the shared prompt.
  */
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   requestSentenceExplanation,
@@ -13,6 +13,11 @@ import {
 } from '@/features/lookup/sentence-explain';
 import type { AiConfig } from '@/features/ai/hooks/useAiConfig';
 import { OPENCODE_GO_PROVIDER, manualAiModel } from '@/lib/ai';
+import { clearSentenceExplanationCache } from '@/lib/sentence-explain';
+
+beforeEach(() => {
+  clearSentenceExplanationCache();
+});
 
 const SENTENCE = 'Climate talks resume today in the capital.';
 const MODEL = manualAiModel(OPENCODE_GO_PROVIDER, 'model')!;
@@ -64,7 +69,7 @@ describe('requestSentenceExplanation gating', () => {
     });
     const outcome = await requestSentenceExplanation({
       ai: aiConfig({ getRequestConfig }),
-      text: 'climate talks',
+      text: 'climate',
       completeFn,
     });
     expect(outcome.status).toBe('unavailable');
@@ -100,6 +105,43 @@ describe('requestSentenceExplanation call', () => {
     expect(messages[0]?.role).toBe('system');
     expect(messages[0]?.content).toContain('ngữ pháp');
     expect(messages[1]).toEqual({ role: 'user', content: SENTENCE });
+  });
+
+  it('reuses an in-session answer for the same model identity + normalized text', async () => {
+    const completeFn: SentenceExplanationCompleteFn = vi.fn(async () => ({
+      text: 'Nghĩa: đàm phán khí hậu tiếp tục hôm nay.',
+    }));
+    const ai = aiConfig();
+
+    const first = await requestSentenceExplanation({
+      ai,
+      text: SENTENCE,
+      completeFn,
+    });
+    const second = await requestSentenceExplanation({
+      ai,
+      text: `  ${SENTENCE}  `,
+      completeFn,
+    });
+
+    expect(first).toEqual(second);
+    expect(completeFn).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not reuse an answer for a different sentence', async () => {
+    const completeFn: SentenceExplanationCompleteFn = vi.fn(async () => ({
+      text: 'Nghĩa: một câu khác.',
+    }));
+    const ai = aiConfig();
+
+    await requestSentenceExplanation({ ai, text: SENTENCE, completeFn });
+    await requestSentenceExplanation({
+      ai,
+      text: 'The minister announced a new plan today.',
+      completeFn,
+    });
+
+    expect(completeFn).toHaveBeenCalledTimes(2);
   });
 
   it('maps a provider failure to the failed outcome with copy', async () => {

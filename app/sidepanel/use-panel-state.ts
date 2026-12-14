@@ -237,14 +237,16 @@ export function usePanelState() {
     }
   }, [btwChat.setOpen, btwPreference.enabled]);
 
-  // Sentence explanation offer (#236): sentence-like transcript
+  // Sentence explanation offer (#236): multi-word transcript
   // selections route here instead of a lookup card when AI is
-  // configured. Pause/resume mirrors the lookup-card #210 refs
+  // configured, including selections nested inside an existing
+  // lookup card. Pause/resume mirrors the lookup-card #210 refs
   // below so the explain → lookup swap transfers ownership instead
   // of resuming between the two sheets.
   const [sentenceExplain, setSentenceExplain] = useState<{
     sentence: string;
     anchor: LookupAnchor;
+    parentCardId: string | null;
   } | null>(null);
   const explainPausedVideoRef =
     useRef<{ tabId: number; videoId: string | null } | null>(null);
@@ -257,10 +259,11 @@ export function usePanelState() {
   const closeSentenceExplain = useCallback(() => {
     setSentenceExplain(null);
   }, []);
-  const routeRootSelection = useCallback(
+  const routeSelection = useCallback(
     async (
       text: string,
       anchor: LookupAnchor,
+      parentCardId: string | null,
     ): Promise<'explain' | 'lookup' | 'drop'> => {
       if (!isSentenceLikeSelection(text)) return 'lookup';
       // Routing probe only: key presence (or manual endpoint + model),
@@ -293,6 +296,7 @@ export function usePanelState() {
       setSentenceExplain({
         sentence: normalizeSentenceSelection(text),
         anchor,
+        parentCardId,
       });
       return 'explain';
     },
@@ -328,7 +332,7 @@ export function usePanelState() {
     autoOpen: lookupPreference.autoOpen,
     videoId: view.videoId,
     lookup: lookupText,
-    onRootSelection: routeRootSelection,
+    onSelection: routeSelection,
   });
   // #210: with "Dừng video khi tra từ" on, a lookup card that actually
   // opens (loading — preview chips do not count) pauses the video via
@@ -349,9 +353,13 @@ export function usePanelState() {
       lookupPausedVideoRef.current = explainPausedVideoRef.current;
     }
     explainPausedVideoRef.current = null;
-    const { sentence, anchor } = sentenceExplain;
+    const { sentence, anchor, parentCardId } = sentenceExplain;
     setSentenceExplain(null);
-    lookup.submitRoot(sentence, anchor, false);
+    if (parentCardId === null) {
+      lookup.submitRoot(sentence, anchor, false);
+    } else {
+      lookup.submitChild(parentCardId, sentence, anchor);
+    }
   }, [lookup, sentenceExplain]);
   const explainSentence = useCallback(
     (signal?: AbortSignal) =>
