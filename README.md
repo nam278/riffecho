@@ -61,13 +61,13 @@ Mặc định **không có gì rời máy**. Các đường ra ngoài sau đây 
 | Tra từ | Từ/cụm bạn chọn → `dictionaryapi.dev` (nghĩa VI qua AI khi nguồn dịch là AI) | Bạn bôi chọn để tra |
 | Dịch AI | Câu đang xem + câu trước và câu sau (ngữ cảnh) + tối đa 3 câu kế tiếp → provider AI bạn chọn | Nguồn AI được bật / bật Ưu tiên AI |
 | `/btw` | Câu hỏi + ngữ cảnh bạn chọn (hoặc lịch sử chat trong popup) → provider AI | Bạn bật `/btw` rồi gửi |
-| Giải thích câu (extension) | Đúng câu bạn bôi chọn trong panel Học, thanh phụ đề dưới player hoặc trên trang đang bật tra từ toàn trang → provider AI bạn đã cấu hình | Chỉ khi bạn bấm **Giải thích câu này** và AI đã cấu hình (chưa cấu hình thì bôi chọn vẫn tra từ như cũ) |
+| Giải thích câu (extension) | Đúng cụm từ hai từ trở lên bạn bôi chọn trong panel Học, thanh phụ đề dưới player hoặc trên trang đang bật tra từ toàn trang (kể cả cụm nằm trong thẻ tra từ đang mở) → provider AI bạn đã cấu hình | Chỉ khi bạn bấm **Giải thích câu này** và AI đã cấu hình (chưa cấu hình thì bôi chọn vẫn tra từ như cũ) |
 | Google TTS | Chữ cần phát âm → Google Gemini | Bật Google TTS rồi bấm loa |
 | Máy nghe bằng AI | Audio của take đang ghi → Google Gemini Live | Bật **Ưu tiên AI** rồi ghi âm |
 | Tìm video trên YouTube (mobile) | Từ khoá bạn gõ → YouTube | Bấm **Tìm** ở Home của app mobile |
 | Trình duyệt dịch — tìm kiếm (mobile) | Từ khoá bạn gõ → trang kết quả Google tải trong WebView của app (không gọi API tìm kiếm nào, không có key) | Gõ từ khoá vào ô thông minh ở tab **Trình duyệt** rồi bấm **Mở** |
 | Trình duyệt dịch — tải bài (mobile) | Trang bài (+ tài nguyên nhúng của trang) tải từ nhà xuất bản trong WebView của app | Chạm kết quả/preset, dán địa chỉ, hoặc mở lại từ lịch sử đọc |
-| Trình duyệt dịch — Dịch đoạn / Giải thích câu (mobile) | Đúng đoạn vừa chạm / đúng câu bạn bôi chọn / câu đang học ở phần Học → provider AI bạn đã cấu hình | Dịch: chỉ khi nguồn hiệu lực là AI theo rule 11 (chọn AI, hoặc Tự động + **Ưu tiên AI**). Giải thích: chỉ khi bạn bấm **Giải thích câu này** (nút trên câu đang học, hoặc bôi chọn cả câu) và AI đã cấu hình |
+| Trình duyệt dịch — Dịch đoạn / Giải thích câu (mobile) | Đúng đoạn vừa chạm / đúng cụm từ hai từ trở lên bạn bôi chọn / câu đang học ở phần Học / đúng đoạn đã chụp khi bấm chip Giải thích → provider AI bạn đã cấu hình | Dịch: chỉ khi nguồn hiệu lực là AI theo rule 11 (chọn AI, hoặc Tự động + **Ưu tiên AI**). Giải thích: chỉ khi bạn bấm **Giải thích câu này** (nút trên câu đang học, chip Giải thích ở từng đoạn đọc, hoặc bôi chọn cụm từ hai từ trở lên) và AI đã cấu hình |
 | Trình duyệt dịch — loa từng đoạn (mobile) | Văn bản đoạn bạn chạm → Google Gemini TTS | Chỉ khi bật **Google TTS** trong Cài đặt → Nghe & Nói rồi bấm chip loa (tắt thì đọc bằng giọng trên máy, không gửi gì) |
 
 Những điều còn lại luôn ở trên máy:
@@ -100,7 +100,7 @@ Bản **iOS/Android** dùng chung một app trong [`mobile/`](mobile/) (Capacito
 | --- | --- |
 | ![Màn Nghe chép trên mobile với kết quả đúng từng từ](store/mobile/nghe-chep.png) | ![Màn Hành trình trên mobile với các chặng và đồng hành](store/mobile/hanh-trinh.png) |
 
-Trên mobile còn có tab **Trình duyệt** (trang đầy đủ: **Trình duyệt dịch**) để đọc báo tiếng Anh trong app: một ô nhập thông minh (gõ từ khoá thì mở trang kết quả Google ngay trong app, dán địa chỉ thì mở thẳng trang gốc trong WebView), 6 nguồn đọc sẵn (VOA Learning English, BBC Learning English, Guardian, Tuổi Trẻ News, Vietnam News, VnExpress International), chạm/bôi đen để tra từ như các màn khác, nút **Dịch** và chip loa theo từng đoạn, **Giải thích câu này** bằng AI khi bạn bôi chọn cả câu và đã cấu hình AI, cùng lịch sử đọc tối đa 30 bài lưu trên máy. Trang gốc là bề mặt đọc duy nhất; bài tải lỗi trong app thì có nút mở bằng trình duyệt hệ thống. Các đường mạng liên quan nằm trong bảng Riêng tư ở trên.
+Trên mobile còn có tab **Trình duyệt** (trang đầy đủ: **Trình duyệt dịch**) để đọc báo tiếng Anh trong app: một ô nhập thông minh (gõ từ khoá thì mở trang kết quả Google ngay trong app, dán địa chỉ thì mở thẳng trang gốc trong WebView), 6 nguồn đọc sẵn (VOA Learning English, BBC Learning English, Guardian, Tuổi Trẻ News, Vietnam News, VnExpress International), chạm/bôi đen để tra từ như các màn khác, nút **Dịch**, chip loa và chip **Giải thích** theo từng đoạn (khi AI đã cấu hình), cùng **Giải thích câu này** khi bạn bôi chọn cụm từ hai từ trở lên và đã cấu hình AI, cùng lịch sử đọc tối đa 30 bài lưu trên máy. Trang gốc là bề mặt đọc duy nhất; bài tải lỗi trong app thì có nút mở bằng trình duyệt hệ thống. Các đường mạng liên quan nằm trong bảng Riêng tư ở trên.
 
 Chi tiết: [`docs/product-truth/projects/riff/mobile-spec.md`](docs/product-truth/projects/riff/mobile-spec.md).
 

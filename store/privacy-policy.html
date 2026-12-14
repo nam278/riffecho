@@ -203,9 +203,10 @@
           <li>
             On the mobile app, <strong>Trình duyệt dịch</strong> loads publisher pages (and Google
             search-result pages for keywords you type) inside the app's own WebView when
-            you open them, and sends a tapped paragraph / a selected sentence to your
-            configured AI provider only under the same conditions as AI translation
-            above — never silently. Details in "Mobile app — reading" below.
+            you open them, and sends a tapped paragraph for <strong>Dịch</strong>, or a selected
+            phrase / tapped paragraph for <strong>Giải thích</strong>, to your configured AI
+            provider only on your tap and only when AI is configured — never silently.
+            Details in "Mobile app — reading" below.
           </li>
           <li>No analytics, no advertising, and no sale of data.</li>
           <li>
@@ -295,12 +296,13 @@
           pack and never calls AI silently. The page-wide lookup is optional; it
           is enabled by default and can be turned off in
           <strong>Settings → Thiết lập chung</strong>. Lookup results are cached in
-          the page/panel/popup session only. Selecting a full sentence
+          the page/panel/popup session only. Selecting a multi-word phrase
           in the panel transcript, in the page subtitle strip, or on a
           page where page-wide lookup is on may instead offer an
-          optional AI explanation: only that sentence is sent to your
+          optional AI explanation: only that phrase is sent to your
           configured AI provider, only when you tap “Giải thích câu
-          này” and AI is configured; the explanation is not stored.
+          này” and AI is configured; the explanation is not persisted
+          (a small in-memory session cache may reuse it).
         </li>
         <li>
           <strong>AI translation (optional).</strong> When you choose the AI
@@ -428,15 +430,18 @@
           changes; they are not written to storage.
         </li>
         <li>
-          <strong>Sentence explanation.</strong> Selecting a full sentence in the
+          <strong>Sentence explanation.</strong> Selecting a multi-word phrase in the
           extension panel, the page subtitle strip, page-wide lookup or a reading
           page, or tapping <strong>Giải thích</strong> on the sentence being learned in the
-          practice screens, may offer <strong>Giải thích câu này</strong>. Only when AI
-          is configured and you tap that button is exactly that sentence (up to 500
-          characters, whitespace-collapsed) sent to your configured AI provider for
-          a short explanation. Nothing else (no article or page text, no
-          neighbouring sentences) is sent, the answer is not stored, and there is
-          no conversation history.
+          practice screens or on a paragraph in the mobile reader, may offer
+          <strong>Giải thích câu này</strong>. Only when AI is configured and you tap that
+          button is exactly that text (the selection, up to 500 characters, or the
+          paragraph captured when its chip was installed, up to 1,000 characters;
+          whitespace-collapsed) sent to your configured AI provider for a short
+          explanation. Nothing else (no article or page text, no neighbouring
+          sentences) is sent, the answer is not persisted (an in-memory session
+          cache may reuse it for the same text and model), and there is no
+          conversation history.
         </li>
         <li>
           <strong>Paragraph pronunciation.</strong> Pressing a paragraph's speaker chip reads
@@ -587,7 +592,7 @@
         (không gọi API tìm kiếm nào), trang báo tải từ nhà xuất bản trong WebView khi
         bạn mở (ẩn quảng cáo chỉ là <code>display:none</code> sau khi tải, không chặn request),
         đoạn bạn bấm <strong>Dịch</strong> chỉ gửi tới AI đã cấu hình khi nguồn hiệu lực là AI theo
-        rule 11, câu bạn bôi chọn chỉ gửi tới AI khi bấm <strong>Giải thích câu này</strong>, và
+        rule 11, cụm bạn bôi chọn hoặc đoạn bạn bấm nút <strong>Giải thích</strong> chỉ gửi tới AI khi AI đã cấu hình, và
         đoạn bạn bấm loa chỉ gửi tới Gemini TTS khi đã bật Google TTS trong Cài đặt → Nghe & Nói
         (tắt thì giọng trên máy đọc, không gửi gì). Lịch sử đọc (tiêu đề, URL, nguồn,
         thời điểm mở; tối đa 30) lưu trên máy, xoá được từng mục/toàn bộ; không lưu

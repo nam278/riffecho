@@ -22,9 +22,10 @@ RiffEcho handles, where it goes, and the choices you have.
   not stored in either case.
 - On the mobile app, **Trình duyệt dịch** loads publisher pages (and Google
   search-result pages for keywords you type) inside the app's own WebView when
-  you open them, and sends a tapped paragraph / a selected sentence to your
-  configured AI provider only under the same conditions as AI translation
-  above — never silently. Details in "Mobile app — reading" below.
+  you open them, and sends a tapped paragraph for **Dịch**, or a selected phrase
+  / tapped paragraph for **Giải thích**, to your configured AI provider only on
+  your tap and only when AI is configured — never silently. Details in
+  "Mobile app — reading" below.
 - No analytics, no advertising, and no sale of data.
 - RiffEcho does not read or change page content except to show its own UI and to
   read the text you select for lookup.
@@ -84,11 +85,12 @@ services needed for the features you use:
   language pack and never calls AI silently. The page-wide lookup is optional; it
   is enabled by default and can be turned off in **Settings → Thiết lập chung**.
   Lookup results are cached in the page/panel/popup session only.
-  Selecting a full sentence in the panel transcript, in the page
+  Selecting a multi-word phrase in the panel transcript, in the page
   subtitle strip, or on a page where page-wide lookup is on may instead
-  offer an optional AI explanation: only that sentence is sent to your
+  offer an optional AI explanation: only that phrase is sent to your
   configured AI provider, only when you tap “Giải thích câu này” and
-  AI is configured; the explanation is not stored.
+  AI is configured; the explanation is not persisted (a small in-memory
+  session cache may reuse it).
 - **AI translation (optional).** When you choose the AI source and configure a
   provider, the active riff or current sentence is sent to that provider,
   together with the immediately preceding and immediately following
@@ -183,15 +185,18 @@ search key.
   No neighbouring paragraphs are sent. Paragraph translations are kept
   only in the reading session's memory and are discarded when the page
   changes; they are not written to storage.
-- **Sentence explanation.** Selecting a full sentence in the extension
+- **Sentence explanation.** Selecting a multi-word phrase in the extension
   panel, the page subtitle strip, page-wide lookup or a reading page, or
   tapping **Giải thích** on the sentence being learned in the practice
-  screens, may offer **Giải thích câu này**. Only when AI is configured
-  and you tap that button is exactly that sentence (up to 500
-  characters, whitespace-collapsed) sent to your configured AI provider
-  for a short explanation. Nothing else (no article or page text, no
-  neighbouring sentences) is sent, the answer is not stored, and there
-  is no conversation history.
+  screens or on a paragraph in the mobile reader, may offer
+  **Giải thích câu này**. Only when AI is configured and you tap that
+  button is exactly that text (the selection, up to 500 characters, or the
+  paragraph captured when its chip was installed, up to 1,000 characters;
+  whitespace-collapsed) sent to your configured AI provider for a short
+  explanation. Nothing else (no article or page text, no neighbouring
+  sentences) is sent, the answer is not persisted (an in-memory session
+  cache may reuse it for the same text and model), and there is no
+  conversation history.
 - **Paragraph pronunciation.** Pressing a paragraph's speaker chip reads
   that paragraph through the same choice as lookup pronunciation above:
   only if Google TTS is enabled in Settings → Nghe & Nói (with a configured
@@ -291,7 +296,7 @@ chỉ có ở mobile: từ khoá bạn gõ tải trang kết quả Google trong 
 (không gọi API tìm kiếm nào), trang báo tải từ nhà xuất bản trong WebView khi
 bạn mở (ẩn quảng cáo chỉ là `display:none` sau khi tải, không chặn request),
 đoạn bạn bấm **Dịch** chỉ gửi tới AI đã cấu hình khi nguồn hiệu lực là AI theo
-rule 11, câu bạn bôi chọn chỉ gửi tới AI khi bấm **Giải thích câu này**, và
+rule 11, cụm bạn bôi chọn hoặc đoạn bạn bấm nút **Giải thích** chỉ gửi tới AI khi AI đã cấu hình, và
 đoạn bạn bấm loa chỉ gửi tới Gemini TTS khi đã bật Google TTS trong Cài đặt → Nghe & Nói
 (tắt thì giọng trên máy đọc, không gửi gì). Lịch sử đọc (tiêu đề, URL, nguồn,
 thời điểm mở; tối đa 30) lưu trên máy, xoá được từng mục/toàn bộ; không lưu
