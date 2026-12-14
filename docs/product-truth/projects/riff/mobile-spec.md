@@ -240,9 +240,9 @@ type Route =
 - Câu đang phát highlight; seek bằng nút **Phát** riêng từng dòng (`startMs + 50ms` qua `seekToSegment`) — bấm vào chữ không seek nữa (#210, quyết định chủ app 2026-12-13: hàng thụ động để chừa mặt cho tra từ bằng tap).
 - Auto-scroll bật/tắt trong Settings → Thiết lập chung; tạm dừng auto-scroll 3s sau khi người dùng chạm transcript.
 - Nút loa từng câu đọc câu đó bằng TTS (OS TTS mặc định).
-- **Phụ đề trong video** (owner request 2026-12-15, thay quyết định bỏ overlay 2026-12-13): khi `Settings.pageSubtitle` bật, Player vẽ overlay ngay trên video ở chế độ **Xem** — câu đang phát (EN) và bản dịch VI của chính câu đó khi bật dịch (đang tải thì giữ dòng VI trống cho khỏi nhảy chiều cao, giống extension). Overlay nằm trong wrapper video của app (trên iframe YouTube, `pointer-events: none` để không chặn điều khiển video) và neo sát đáy video (`bottom: 0`, padding trong 4px — theo yêu cầu chủ app 2026-12-15), theo đúng `activeIndex` của transcript (ẩn ở khoảng trống/trước câu đầu/sau câu cuối), ẩn khi `adSuspected`, khi video đang ở Nghe chép hoặc Luyện (card bài tập đã hiện câu mục tiêu; không lộ đáp án), khi transcript rỗng. Không có content script hay thanh dưới video trên mobile; luôn dùng surface `in-video` của `lib/page-subtitle-style` (`resolvePageSubtitleStyle`), cùng field style `Settings.pageSubtitleStyle` với extension: chữ EN/VI mặc định trắng, viền tự động Drop Shadow, VI opacity 0.92, nền trong suốt; cỡ chữ cơ sở 12px/10px nhân `sizePercent` (nhỏ hơn mức sàn 18px/14px của extension theo phản hồi chủ app 2026-12-15 vì video mobile chỉ cao 24dvh, tương đương ~75% mức 15/12 trước đó), line-height 1.35, font/weight/italic/màu/cỡ/kiểu viền/độ đậm viền/nền tuỳ chỉnh giống extension. Caption gốc của YouTube vẫn tắt (`cc_load_policy: 0`) để không lộ đáp án ở Nghe chép. Overlay là lớp app nên không hiện khi nút fullscreen của iframe YouTube chiếm toàn màn hình.
+- **Phụ đề trong video** (owner request 2026-12-15, thay quyết định bỏ overlay 2026-12-13): khi `Settings.pageSubtitle` bật, Player vẽ overlay ngay trên video ở chế độ **Xem** — câu đang phát (EN) và bản dịch VI của chính câu đó khi bật dịch (đang tải thì giữ dòng VI trống cho khỏi nhảy chiều cao, giống extension). Overlay nằm trong wrapper video của app (trên iframe YouTube, `pointer-events: none` để không chặn điều khiển video) và neo sát đáy video (`bottom: 0`, padding trong 4px — theo yêu cầu chủ app 2026-12-15), theo đúng `activeIndex` của transcript (ẩn ở khoảng trống/trước câu đầu/sau câu cuối), ẩn khi `adSuspected`, khi video đang ở Nghe chép hoặc Luyện (card bài tập đã hiện câu mục tiêu; không lộ đáp án), khi transcript rỗng. Không có content script hay thanh dưới video trên mobile; luôn dùng surface `in-video` của `lib/page-subtitle-style` (`resolvePageSubtitleStyle`), cùng field style `Settings.pageSubtitleStyle` với extension: chữ EN/VI mặc định trắng, viền tự động Drop Shadow, VI opacity 0.92, nền trong suốt; cỡ chữ cơ sở 12px/10px nhân `sizePercent` (nhỏ hơn mức sàn 18px/14px của extension theo phản hồi chủ app 2026-12-15 vì video mobile chỉ cao 24dvh, tương đương ~75% mức 15/12 trước đó), line-height 1.35, font/weight/italic/màu/cỡ/kiểu viền/độ đậm viền/nền tuỳ chỉnh giống extension. Caption gốc của YouTube vẫn tắt (`cc_load_policy: 0`) để không lộ đáp án ở Nghe chép. Overlay là lớp app nên đi cùng app fullscreen stage (§8.2): vẫn phủ trên video khi phóng to; nút fullscreen native của YouTube bị tắt (`fs: 0`) để không mất overlay.
 - “⋮” mở Video actions: Dịch, Tra từ, `/btw`, Lưu/Xoá video.
-- Xoay ngang: player fullscreen theo IFrame (xem 8.2).
+- Xoay ngang: app fullscreen stage giữ khung 16:9 vừa viewport, overlay vẫn hiện (xem §8.2).
 - “Học câu này” trên row → chuyển mode, giữ segment.
 
 ### 6.4. Player — Nghe chép
@@ -720,7 +720,7 @@ export type PlayerAdapter = {
 };
 ```
 
-- `playerVars`: `controls: 1`, `rel: 0`, `modestbranding: 1`, `playsinline: 1`, `origin: window.location.origin`.
+- `playerVars`: `controls: 1`, `rel: 0`, `modestbranding: 1`, `playsinline: 1`, `fs: 0` (tắt fullscreen native của YouTube để app tự làm fullscreen giữ overlay), `origin: window.location.origin`.
 - Poll `getCurrentTime()` bằng `requestAnimationFrame`, throttle 100ms; khi pause/background dừng poll. Poll chỉ ghi state khi câu đang phát (hoặc play/pause) thực sự đổi — không re-render cả transcript 10 lần/giây khi Xem đang chạy (chủ app 2026-12-13: chạm chữ trên Android bị chậm/khó ăn vì churn này; Luyện video đứng nên mượt hơn).
 - `getDuration()` thay đổi hoặc time nhảy > 1.5s → nghi ad/seek ngoài ý muốn.
 - Autoplay: vào trang Xem tự phát một lần khi player sẵn sàng (mỗi adapter một lần; quay lại Xem sau Luyện/Nghe chép không phát lại nếu đã tự phát trước đó trong cùng lần mở video — chủ app 2026-12-13). WKWebView có thể từ chối autoplay có tiếng (đã xác nhận trên simulator: cả `playVideo()` sau cue lẫn `autoplay: 1` đều bị chặn, khung hình đen và chrome của YouTube mờ đi) nên khi đang dừng ở Xem luôn có nút Play nổi giữa khung video để bấm phát ngay bằng một chạm thật. Nghe chép/Luyện không autoplay liên tục: vẫn cần bấm “Nghe câu”/nút Phát từng hàng.
@@ -734,8 +734,8 @@ export type PlayerAdapter = {
   - IFrame API không cho biết ad như DOM. Dùng heuristic: duration thay đổi, time nhảy, state buffering kéo dài.
   - Không chặn ad. Khi nghi ad: pause loop, banner “Đang quảng cáo”, cho người học bấm **Tiếp tục câu** sau ad.
 - Fullscreen:
-  - Nút fullscreen của IFrame chiếm toàn bộ màn hình, nên overlay phụ đề trong video của app (§6.3) không hiện trong iframe fullscreen — giới hạn đã biết, ghi trung thực; ở chế độ thường overlay phủ trên video.
-  - Không tự tạo fullscreen riêng bằng CSS vì không thể overlay lên iframe native fullscreen.
+  - App tự làm fullscreen (owner request 2026-12-15): nút tròn góc trên-phải wrapper video (Maximize2/Minimize2, ≥44pt) bật stage `fixed inset-0 z-50` nền đen, khung video 16:9 căn giữa vừa viewport (`width: min(100vw, 100dvh * 16 / 9)`), overlay phụ đề vẫn phủ trên video (§6.3). Ẩn nút fullscreen gốc của YouTube bằng `fs: 0` để mọi lối phóng to đều qua stage của app; khoá scroll body khi fullscreen; nút góc trên (vùng an toàn) hoặc back Android thoát fullscreen; rời Player tự đóng. Xoay máy chỉ đổi kích thước stage (portrait width-limited, landscape height-limited), không reload iframe.
+  - Stage đổi class trên wrapper ngoài cùng, không đổi cây DOM quanh iframe, nên player không remount.
 - Background: `@capacitor/app` `appStateChange` → pause + `loopStop('hidden')`.
 - Lỗi embed (`101/150`) → card “Video không cho nhúng”; cho mở YouTube ngoài.
 
@@ -916,7 +916,7 @@ Nguồn hiệu lực trên mobile:
 - **Clipboard:** `navigator.clipboard.readText()` trong gesture; fallback plugin nếu WebView chặn.
 - **External link:** mở YouTube bằng `window.open(url, '_system')` hoặc `Browser` plugin nếu cần.
 - **Network:** `navigator.onLine` + lỗi fetch; banner offline.
-- **Orientation:** cho phép xoay; player 16:9; fullscreen do IFrame.
+- **Orientation:** cho phép xoay; player 16:9; fullscreen stage của app (không dùng fullscreen native của IFrame; `fs: 0`).
 - **Notifications/background audio:** không.
 
 ### 8.9. Native notes
@@ -1168,7 +1168,7 @@ Exit:
 | Caption InnerTube fail/403/PoT | Cao | success < 80% | P0 sớm; cache; manual A/B; cập nhật ANDROID client; chấp nhận best-effort |
 | IFrame API không chạy trong WebView/origin | Cao | player không load | P0 test iOS trước (`capacitor://localhost`, fallback scheme/local https); Android sau; `origin`/scheme; fallback iframe thuần |
 | Loop drift/ads | Trung bình | drift > 500ms | rAF + poll 10Hz; safety; resync; không hứa gapless |
-| Fullscreen không có phụ đề custom | Trung bình | user phàn nàn/chờ overlay như kỳ vọng cũ | Overlay trong video là lớp app trong Player nên không hiện khi iframe YouTube vào fullscreen (§6.3); câu hiện tại luôn có sẵn ở transcript highlight; không hứa phụ đề trong iframe fullscreen |
+| Fullscreen không có phụ đề | Thấp | user phàn nàn/chờ overlay như kỳ vọng cũ | Đã xử lý 2026-12-15: app fullscreen stage giữ overlay (§6.3/§8.2); nút fullscreen native của YouTube tắt (`fs: 0`) |
 | OS STT + recorder tranh mic | Trung bình | STT câm/lỗi | P2 spike; Gemini Live một stream; fallback tự đánh giá |
 | Gemini Live WebSocket trong WebView | Trung bình | connect fail | P2 test; OS mặc định; báo lỗi rõ |
 | iOS WKWebView audio/MediaRecorder | Trung bình | không ghi được | P2 test sớm trên iOS; MIME fallback; plugin native nếu cần |
