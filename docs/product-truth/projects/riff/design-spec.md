@@ -1117,7 +1117,7 @@ Một **lookup stack** là chuỗi card cùng một nhánh: card gốc từ ô n
 
 ## 20. Thanh phụ đề trên trang (v1.12; placement + style v1.17)
 
-**Mục đích.** Một strip **đọc-only** trên watch page để người học thấy câu đang phát mà không phải liếc sang panel. Mặc định là **row full-width ngay dưới player** như v1.12; bật **Phụ đề trong video** thì thành overlay trong player ở vị trí caption YouTube. v1.16 từng đặt overlay làm mặc định; v1.17 đổi **current default** về row cho profile mới/thiếu setting, còn overlay là opt-in (profile v1.16 đã lưu `true` được giữ nguyên). Đây là strip đọc-only duy nhất trên trang YouTube; panel in-page (§21) là surface điều khiển riêng, còn mọi thao tác vẫn nằm trong panel. Thanh chạy độc lập: đóng panel không remove nó.
+**Mục đích.** Một strip **đọc-only** trên watch page để người học thấy câu đang phát mà không phải liếc sang panel. Mặc định là **row full-width ngay dưới player** như v1.12; bật **Phụ đề trong video** thì thành overlay trong player neo sát đáy (`bottom: 0`, padding trong 4px), dưới thanh điều khiển. v1.16 từng đặt overlay làm mặc định; v1.17 đổi **current default** về row cho profile mới/thiếu setting, còn overlay là opt-in (profile v1.16 đã lưu `true` được giữ nguyên). Đây là strip đọc-only duy nhất trên trang YouTube; panel in-page (§21) là surface điều khiển riêng, còn mọi thao tác vẫn nằm trong panel. Thanh chạy độc lập: đóng panel không remove nó.
 
 **Host và vị trí.** Content script riêng `entrypoints/page-subtitle.content.tsx`, `matches: *://*.youtube.com/*`, `runAt: document_idle`, `cssInjectionMode: 'ui'`; chỉ hoạt động khi `location.pathname === '/watch'` (Shorts/mobile inert). Host Shadow DOM có hai nhà, chỉ dùng id `#movie_player`/`#below`, không bind class layout:
 

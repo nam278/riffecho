@@ -18,7 +18,14 @@
  * extension) or `/btw …` typed in the lookup sheet; context locks
  * after the first answer and nothing persists.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 
 import { App } from '@capacitor/app';
 import {
@@ -143,6 +150,27 @@ type PlayerProps = {
   onModeChange: (mode: PracticeMode) => void;
 };
 
+function FullscreenToggleButton({
+  label,
+  icon,
+  onClick,
+}: {
+  label: string;
+  icon: ReactNode;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      aria-label={label}
+      className="btn-press flex size-11 shrink-0 items-center justify-center rounded-full border-2 border-primary-foreground bg-primary/80 text-primary-foreground shadow-lg active:bg-primary"
+      onClick={onClick}
+      type="button"
+    >
+      {icon}
+    </button>
+  );
+}
+
 export function PlayerScreen({
   storage,
   videoId,
@@ -154,6 +182,7 @@ export function PlayerScreen({
   onModeChange,
 }: PlayerProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
+  const videoFrameRef = useRef<HTMLDivElement | null>(null);
   // Focus hides the chrome only (mode tabs here, bottom nav in
   // AppShell); the video is never shrunk to a thumb (owner 2026-12-13).
   // AppShell seeds the default per entry mode (on in practice, off in
@@ -168,9 +197,23 @@ export function PlayerScreen({
   // video, entering/exiting fullscreen and each tap inside the YouTube
   // iframe (detected via window blur, then refocusing the parent so the
   // next tap fires blur again — cross-origin frames do not forward clicks),
-  // auto-hidden after 1.5s. The fullscreen exit button uses the same rule.
+  // auto-hidden after 1.5s. The fullscreen exit button uses the same rule,
+  // plus an always-visible fallback if the WebView refuses the refocus.
   const [fullscreenToggleVisible, setFullscreenToggleVisible] = useState(false);
+  const [fullscreenExitFallback, setFullscreenExitFallback] = useState(false);
   const fullscreenToggleTimerRef = useRef<number | null>(null);
+  const fullscreenFocusTimerRef = useRef<number | null>(null);
+  const fullscreenExitCheckTimerRef = useRef<number | null>(null);
+  const clearFullscreenFocusTimers = useCallback(() => {
+    if (fullscreenFocusTimerRef.current !== null) {
+      window.clearTimeout(fullscreenFocusTimerRef.current);
+      fullscreenFocusTimerRef.current = null;
+    }
+    if (fullscreenExitCheckTimerRef.current !== null) {
+      window.clearTimeout(fullscreenExitCheckTimerRef.current);
+      fullscreenExitCheckTimerRef.current = null;
+    }
+  }, []);
   const revealFullscreenToggle = useCallback(() => {
     setFullscreenToggleVisible(true);
     if (fullscreenToggleTimerRef.current !== null) {
@@ -901,9 +944,13 @@ export function PlayerScreen({
       if (fullscreenToggleTimerRef.current !== null) {
         window.clearTimeout(fullscreenToggleTimerRef.current);
       }
+      clearFullscreenFocusTimers();
     },
-    [],
+    [clearFullscreenFocusTimers],
   );
+  useEffect(() => {
+    if (!fullscreenStage) setFullscreenExitFallback(false);
+  }, [fullscreenStage]);
   useEffect(() => {
     if (player.status !== 'ready') return;
     revealFullscreenToggle();
@@ -911,21 +958,54 @@ export function PlayerScreen({
   useEffect(() => {
     if (player.status !== 'ready') return;
     const handleWindowBlur = () => {
+      if (document.visibilityState !== 'visible') return;
+      const iframe = videoFrameRef.current?.querySelector('iframe');
+      // Ignore app switches or other blurs; only reflect a tap that gave
+      // focus to the YouTube iframe.
+      if (!iframe || document.activeElement !== iframe) return;
       revealFullscreenToggle();
+      clearFullscreenFocusTimers();
       // Return focus to the app so the next tap in the iframe can fire
       // window blur again. Deferred: focusing synchronously inside blur is
       // ignored while the iframe is taking focus.
-      window.setTimeout(() => {
+      fullscreenFocusTimerRef.current = window.setTimeout(() => {
+        fullscreenFocusTimerRef.current = null;
         try {
           window.focus();
         } catch {
-          // Best-effort focus handoff; the timer still reveals the button.
+          // Best-effort focus handoff; the timer still revealed the button.
         }
+        if (!fullscreenStage) return;
+        // WKWebView can ignore programmatic focus; if the parent never
+        // regains focus, keep the exit affordance visible instead of
+        // trapping the learner in fullscreen.
+        fullscreenExitCheckTimerRef.current = window.setTimeout(() => {
+          fullscreenExitCheckTimerRef.current = null;
+          const currentIframe = videoFrameRef.current?.querySelector('iframe');
+          if (
+            fullscreenStage &&
+            currentIframe &&
+            document.activeElement === currentIframe
+          ) {
+            setFullscreenExitFallback(true);
+          }
+        }, 100);
       }, 0);
     };
+    const handleWindowFocus = () => setFullscreenExitFallback(false);
     window.addEventListener('blur', handleWindowBlur);
-    return () => window.removeEventListener('blur', handleWindowBlur);
-  }, [fullscreenStage, player.status, revealFullscreenToggle]);
+    window.addEventListener('focus', handleWindowFocus);
+    return () => {
+      window.removeEventListener('blur', handleWindowBlur);
+      window.removeEventListener('focus', handleWindowFocus);
+      clearFullscreenFocusTimers();
+    };
+  }, [
+    clearFullscreenFocusTimers,
+    fullscreenStage,
+    player.status,
+    revealFullscreenToggle,
+  ]);
 
   // Luyện (#172): cursor + recorder + Máy nghe. The video pauses before
   // capture (never speaker bleed); the transcript session rides the take.
@@ -1559,10 +1639,13 @@ export function PlayerScreen({
             ? 'fixed inset-0 z-50 flex items-center justify-center overflow-hidden bg-black'
             : 'contents'
         }
+        onPointerDown={
+          fullscreenStage ? () => revealFullscreenToggle() : undefined
+        }
       >
         <div
           className={
-            fullscreenStage && fullscreenToggleVisible
+            fullscreenStage && (fullscreenToggleVisible || fullscreenExitFallback)
               ? 'absolute z-20'
               : 'hidden'
           }
@@ -1572,17 +1655,15 @@ export function PlayerScreen({
               'max(8px, env(safe-area-inset-right), var(--safe-area-inset-right, 0px))',
           }}
         >
-          <button
-            aria-label="Thoát toàn màn hình"
-            className="btn-press flex size-11 shrink-0 items-center justify-center rounded-full border-2 border-primary-foreground bg-primary/80 text-primary-foreground shadow-lg active:bg-primary"
+          <FullscreenToggleButton
+            icon={<Minimize2 aria-hidden="true" className="size-5" />}
+            label="Thoát toàn màn hình"
             onClick={() => setFullscreen(false)}
-            type="button"
-          >
-            <Minimize2 aria-hidden="true" className="size-5" />
-          </button>
+          />
         </div>
         <div className="contents">
           <div
+            ref={videoFrameRef}
             className="relative mx-auto aspect-video shrink-0 overflow-hidden bg-black [&>iframe]:block [&>iframe]:h-full [&>iframe]:w-full"
             style={{
               width: fullscreenStage
@@ -1624,14 +1705,13 @@ export function PlayerScreen({
             {player.status === 'ready' &&
             !fullscreenStage &&
             fullscreenToggleVisible ? (
-              <button
-                aria-label="Phóng to video"
-                className="btn-press absolute top-2 right-2 z-20 flex size-11 shrink-0 items-center justify-center rounded-full border-2 border-primary-foreground bg-primary/80 text-primary-foreground shadow-lg active:bg-primary"
-                onClick={() => setFullscreen(true)}
-                type="button"
-              >
-                <Maximize2 aria-hidden="true" className="size-5" />
-              </button>
+              <div className="absolute top-2 right-2 z-20">
+                <FullscreenToggleButton
+                  icon={<Maximize2 aria-hidden="true" className="size-5" />}
+                  label="Phóng to video"
+                  onClick={() => setFullscreen(true)}
+                />
+              </div>
             ) : null}
           </div>
         </div>
