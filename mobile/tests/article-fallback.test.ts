@@ -492,6 +492,29 @@ describe('ArticleScreen original-page-only surface (#220)', () => {
     expect(snapshotImg(container)).toBeNull();
   });
 
+  it('opens the sheet without waiting for the hide bridge round-trip', async () => {
+    // Hide invocation hangs (slow bridge response): the sheet must
+    // still open as soon as the hide is dispatched, or the tap feels
+    // dead until the native round-trip settles.
+    mocks.setVisible.mockImplementation((visible: boolean) =>
+      visible
+        ? Promise.resolve(undefined)
+        : new Promise<void>(() => undefined),
+    );
+    const container = await renderArticle();
+    await firePageLoaded(ARTICLE_URL);
+    await settle();
+
+    await fireWordTap('climate');
+    await settle();
+
+    expect(mocks.setVisible).toHaveBeenCalledWith(false);
+    expect(mocks.lookupSheetProps?.initialText).toBe('climate');
+    expect(snapshotImg(container)?.getAttribute('src')).toBe(
+      SNAPSHOT_DATA_URL,
+    );
+  });
+
   it('still hides and opens the sheet when snapshot capture fails, with no img and no crash', async () => {
     mocks.captureSnapshot.mockRejectedValue(new Error('snapshot exploded'));
     const container = await renderArticle();

@@ -343,7 +343,10 @@ export function ArticleScreen({
   // result #221, explain #222) reuse the same hide/show: capture
   // FIRST while the native view is still visible, paint the
   // snapshot behind the sheet, then hide (never remove) the view
-  // so page state and scroll survive. Capture failure or timeout
+  // so page state and scroll survive. The hide is dispatched but
+  // NOT awaited: awaiting the bridge round-trip only delayed the
+  // sheet past the native view actually hiding, so the tap felt
+  // dead (and the sheet then popped). Capture failure or timeout
   // never blocks or breaks hiding — the plain container shows
   // instead. Closing re-shows the live WebView, then drops the
   // snapshot.
@@ -373,7 +376,7 @@ export function ArticleScreen({
       return false;
     }
     setSheetSnapshot(snapshot);
-    await setArticleBrowserVisible(false).catch(() => undefined);
+    void setArticleBrowserVisible(false).catch(() => undefined);
     return true;
   }, []);
 

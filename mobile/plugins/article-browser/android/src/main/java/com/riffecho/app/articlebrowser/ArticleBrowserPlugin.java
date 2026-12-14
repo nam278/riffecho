@@ -32,6 +32,8 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
@@ -57,6 +59,20 @@ public class ArticleBrowserPlugin extends Plugin {
     private boolean snapshotSoftwareLayerActive;
     private int snapshotPreviousLayerType;
     private String lastOpenedUrl = "";
+    // JPEG scale/compress/base64 for snapshot backdrops runs here,
+    // OFF the main thread: doing it in the PixelCopy callback froze
+    // the bridge UI (same main thread) for tens of ms on every
+    // sheet open from the reader. The plugin lives for the app
+    // session, so the single daemon worker is never shut down;
+    // settle-once state is only ever touched back on the main
+    // handler inside encodeAndSettleSnapshot.
+    private final ExecutorService snapshotEncodeExecutor =
+        Executors.newSingleThreadExecutor(runnable -> {
+            Thread thread =
+                new Thread(runnable, "article-snapshot-encode");
+            thread.setDaemon(true);
+            return thread;
+        });
 
     // MARK: - Frame helpers
 
@@ -385,18 +401,8 @@ public class ArticleBrowserPlugin extends Plugin {
                             }
                             if (copyResult == PixelCopy.SUCCESS
                                 && !isBlankBitmap(capturedPixels)) {
-                                String dataUrl = "";
-                                try {
-                                    dataUrl = encodeBitmapJpeg(capturedPixels);
-                                } catch (Throwable failure) {
-                                    Log.w(
-                                        "ArticleBrowser",
-                                        "snapshot encode failed",
-                                        failure);
-                                } finally {
-                                    recycleBitmap(capturedPixels);
-                                }
-                                settleSnapshotCapture(call, settled, target, dataUrl);
+                                encodeAndSettleSnapshot(
+                                    call, settled, target, capturedPixels, handler);
                                 return;
                             }
                             Log.w(
@@ -405,13 +411,13 @@ public class ArticleBrowserPlugin extends Plugin {
                                     + copyResult
                                     + ")");
                             recycleBitmap(capturedPixels);
-                            startSoftwareSnapshotFallback(call, target, settled);
+                            startSoftwareSnapshotFallback(call, target, settled, handler);
                         },
                         handler);
                 } catch (Throwable failure) {
                     recycleBitmap(pixels);
                     Log.w("ArticleBrowser", "PixelCopy snapshot failed", failure);
-                    startSoftwareSnapshotFallback(call, target, settled);
+                    startSoftwareSnapshotFallback(call, target, settled, handler);
                 }
             });
     }
@@ -449,13 +455,54 @@ public class ArticleBrowserPlugin extends Plugin {
     }
 
     /**
+     * Encodes {@code source} (ownership transferred: recycled on
+     * every path) on the snapshot worker thread, then settles back
+     * on the main handler. The encode is the expensive part
+     * (scale + JPEG compress + base64), so keeping it off the main
+     * thread is what makes the sheet-open tap feel instant instead
+     * of dropping frames in the bridge UI. If the timeout settles
+     * first, the late post no-ops in settleSnapshotCapture and the
+     * bitmap is still recycled here.
+     */
+    private void encodeAndSettleSnapshot(
+        PluginCall call, AtomicBoolean settled, WebView target,
+        Bitmap source, Handler handler
+    ) {
+        try {
+            snapshotEncodeExecutor.execute(() -> {
+                String dataUrl = "";
+                try {
+                    dataUrl = encodeBitmapJpeg(source);
+                } catch (Throwable failure) {
+                    Log.w(
+                        "ArticleBrowser",
+                        "snapshot encode failed",
+                        failure);
+                } finally {
+                    recycleBitmap(source);
+                }
+                String resolved = dataUrl;
+                handler.post(
+                    () -> settleSnapshotCapture(call, settled, target, resolved));
+            });
+        } catch (Throwable failure) {
+            // Worker rejected the task (shutting down): recycle on
+            // this thread and settle empty on the main handler.
+            Log.w("ArticleBrowser", "snapshot encode dispatch failed", failure);
+            recycleBitmap(source);
+            handler.post(
+                () -> settleSnapshotCapture(call, settled, target, ""));
+        }
+    }
+
+    /**
      * Fallback capture when PixelCopy is unavailable or blank:
      * temporarily switch to a SOFTWARE layer, wait for the next
      * compositor frame, then draw. The settle helper restores the
      * previous layer type on every path.
      */
     private void startSoftwareSnapshotFallback(
-        PluginCall call, WebView target, AtomicBoolean settled
+        PluginCall call, WebView target, AtomicBoolean settled, Handler handler
     ) {
         if (settled.get() || snapshotSoftwareLayerActive) {
             return;
@@ -472,16 +519,21 @@ public class ArticleBrowserPlugin extends Plugin {
                         if (settled.get()) {
                             return;
                         }
-                        String dataUrl = "";
+                        Bitmap drawn = null;
                         try {
-                            dataUrl = drawSnapshotJpeg(target);
+                            drawn = drawSnapshotBitmap(target);
                         } catch (Throwable failure) {
                             Log.w(
                                 "ArticleBrowser",
                                 "snapshot capture failed",
                                 failure);
                         }
-                        settleSnapshotCapture(call, settled, target, dataUrl);
+                        if (drawn == null) {
+                            settleSnapshotCapture(call, settled, target, "");
+                            return;
+                        }
+                        encodeAndSettleSnapshot(
+                            call, settled, target, drawn, handler);
                     }
                 });
         } catch (Throwable failure) {
@@ -557,12 +609,14 @@ public class ArticleBrowserPlugin extends Plugin {
     }
 
     /**
-     * Draws the target WebView into a JPEG data URL at backdrop
-     * size: the host blurs the snapshot behind a sheet, so widths
-     * above 720px are scaled down (huge real-device surfaces
-     * otherwise balloon memory and the base64 payload).
+     * Draws the target WebView into a backdrop-sized bitmap (the
+     * host blurs the snapshot behind a sheet, so widths above
+     * 720px are scaled down — huge real-device surfaces otherwise
+     * balloon memory and the base64 payload). Runs on the main
+     * thread (the draw must); encoding is handed to
+     * encodeAndSettleSnapshot, which recycles the returned bitmap.
      */
-    private String drawSnapshotJpeg(WebView target) {
+    private Bitmap drawSnapshotBitmap(WebView target) {
         int sourceWidth = target.getWidth();
         int sourceHeight = target.getHeight();
         float scale = Math.min(1f, 720f / sourceWidth);
@@ -576,9 +630,10 @@ public class ArticleBrowserPlugin extends Plugin {
                 canvas.scale(scale, scale);
             }
             target.draw(canvas);
-            return encodeBitmapJpeg(bitmap);
-        } finally {
+            return bitmap;
+        } catch (Throwable failure) {
             bitmap.recycle();
+            throw failure;
         }
     }
 

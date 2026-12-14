@@ -865,3 +865,73 @@
     letter-spacing: 0.04em;
   }
 }
+
+/*
+ * Lookup sheet motion — compositor-only on purpose: the enter/exit
+ * below animates just `transform` + `opacity`, so the panel's text
+ * is rasterized once and the compositor moves the layer for the
+ * ~200ms of motion (no per-frame repaint, no layout). The generic
+ * tw-animate `enter`/`exit` keyframes also animate `filter: blur()`
+ * and scale/rotate, which forces repaints of the whole sheet on
+ * low-end GPUs — exactly the jank this replaces. Reduced-motion
+ * users get no animation at all (and the component closes
+ * immediately); `will-change` is deliberately absent so no layer
+ * is retained for the sheet's lifetime after the motion ends.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes lookup-sheet-in {
+    from {
+      opacity: 0;
+      transform: translateY(1rem);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  @keyframes lookup-sheet-out {
+    from {
+      opacity: 1;
+      transform: translateY(0);
+    }
+    to {
+      opacity: 0;
+      transform: translateY(1rem);
+    }
+  }
+
+  @keyframes lookup-backdrop-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+
+  @keyframes lookup-backdrop-out {
+    from {
+      opacity: 1;
+    }
+    to {
+      opacity: 0;
+    }
+  }
+
+  .lookup-sheet-in {
+    animation: lookup-sheet-in 200ms ease-out;
+  }
+
+  .lookup-sheet-out {
+    animation: lookup-sheet-out 150ms ease-in;
+  }
+
+  .lookup-backdrop-in {
+    animation: lookup-backdrop-in 200ms ease-out;
+  }
+
+  .lookup-backdrop-out {
+    animation: lookup-backdrop-out 150ms ease-in;
+  }
+}
