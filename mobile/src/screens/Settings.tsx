@@ -1,7 +1,9 @@
 /**
- * Settings (mobile spec §6.7): four tabs in extension order — mobile has
- * no Phụ đề tab because it has no subtitle overlay/page strip to style
- * (owner-directed 2026-12-13). Thiết lập chung owns the P1 core — theme,
+ * Settings (mobile spec §6.7): five tabs in extension order — Thiết lập
+ * chung, Dịch, Phụ đề, Nghe & Nói, AI. Phụ đề (owner request
+ * 2026-12-15) styles mobile's in-video subtitle overlay with the same
+ * style fields as the extension; there is no under-player row or
+ * placement toggle on mobile. Thiết lập chung owns the P1 core — theme,
  * all five extension skins, auto-scroll, game toggle, edge-extras
  * tolerance, storage usage + two-step wipe. Nói owns the Máy nghe engine
  * core (#173): Ưu tiên AI switch, OS STT status, Gemini key status + live
@@ -95,6 +97,7 @@ import {
   dictationGameLibrarySummary,
 } from '@/state/library-view';
 import { BtwPromptField } from '@/screens/BtwPromptField';
+import { PageSubtitleSettings } from '@/screens/PageSubtitleSettings';
 import { ResetJourney } from '@/screens/ResetJourney';
 import {
   geminiKeyStatusView,
@@ -108,6 +111,7 @@ import {
   SKIN_OPTIONS,
   THEME_OPTIONS,
   formatBytes,
+  resolveDark,
   type SettingsTabId,
 } from '@/state/settings-view';
 import {
@@ -509,6 +513,43 @@ export function SettingsScreen({
                     onPatch={patchSettings}
                     settings={settings}
                     storage={storage}
+                  />
+                )}
+              </TabsContent>
+            ) : entry.id === 'subtitle' ? (
+              <TabsContent
+                className="min-h-0 flex-1 overflow-y-auto px-4 py-3"
+                key={entry.id}
+                value="subtitle"
+              >
+                {settings === null ? (
+                  <SettingsLoadBlock
+                    loadFailed={loadFailed}
+                    onRetry={() => {
+                      setLoadFailed(false);
+                      setLoadNonce((n) => n + 1);
+                    }}
+                  />
+                ) : (
+                  <PageSubtitleSettings
+                    onPageSubtitleChange={(enabled) =>
+                      patchSettings({ pageSubtitle: enabled })
+                    }
+                    onStyleChange={(style) =>
+                      patchSettings({ pageSubtitleStyle: style })
+                    }
+                    pageSubtitle={settings.pageSubtitle}
+                    style={settings.pageSubtitleStyle}
+                    theme={
+                      resolveDark(
+                        settings.theme,
+                        typeof window !== 'undefined' &&
+                          window.matchMedia('(prefers-color-scheme: dark)')
+                            .matches,
+                      )
+                        ? 'dark'
+                        : 'light'
+                    }
                   />
                 )}
               </TabsContent>

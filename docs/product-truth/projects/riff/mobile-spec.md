@@ -20,7 +20,7 @@ Làm một app mobile **mới**, không phải bản port của extension:
 - Reuse **`lib/`** (parse YouTube, caption, loop, dictation, game, AI, storage schema) — khoảng 15,5k dòng logic thuần.
 - UI mobile viết mới cho shell; **port có kiểm soát** các component presentational (diff, dictation card, drill card, transcript, settings, game) — không import chéo vào `app/`/`entrypoints/`.
 - **Không server, không account.** Caption lấy qua InnerTube ANDROID bằng HTTP native; player dùng YouTube IFrame API chính thức.
-- Ba mode **Xem / Nghe chép / Luyện**, đủ game Tây Du Ký, dịch EN–VI, tra từ, `/btw`, 5 skin, settings 4 tab (mobile không có tab Phụ đề — xem §6.3/§6.7).
+- Ba mode **Xem / Nghe chép / Luyện**, đủ game Tây Du Ký, dịch EN–VI, tra từ, `/btw`, 5 skin, settings 5 tab (có tab **Phụ đề** — chỉ style cho phụ đề trong video, xem §6.3/§6.7).
 - **iOS simulator trước** (iPhone 18 Pro, iOS 27.2); Android cùng codebase, build/test sau khi máy dev đủ khoẻ.
 - Ước lượng: **7–9 tuần** cho full parity, gồm 2–3 ngày spike P0 trên máy thật.
 
@@ -43,7 +43,7 @@ Những thứ này không tồn tại trên mobile. Vì vậy app mobile phải 
    - **Nghe chép** từng câu, gõ lại, word-level diff, reveal/retry, summary.
    - **Luyện** nghe mẫu → ghi âm → nghe lại → Máy nghe → Kiểm tra → câu tiếp.
    - Game Tây Du Ký 3 quyển, HUD, Hành trình, Tàng Kinh Các, Thỉnh Kinh, share.
-   - Dịch EN–VI, tra từ, `/btw`, 5 skin, settings 4 tab (không tab Phụ đề).
+   - Dịch EN–VI, tra từ, `/btw`, 5 skin, settings 5 tab (tab Phụ đề chỉnh phụ đề trong video).
 3. Cảm giác “RiffEcho”: cùng token, skin, card, diff, HUD, copy tiếng Việt.
 4. Mobile-first: một tay, touch target ≥ 44pt, bottom sheet thay dialog, không layout desktop.
 5. Local-first: không account, không backend, không sync; API key nằm trong secure storage.
@@ -55,7 +55,7 @@ Những thứ này không tồn tại trên mobile. Vì vậy app mobile phải 
 - Không tải video/audio khỏi YouTube, không chặn quảng cáo, không phát nền, không PiP.
 - Không account, cloud sync, PvP, leaderboard, backend RiffEcho.
 - Không chấm điểm phát âm. **Kiểm tra** vẫn là text-match của những gì engine nghe được.
-- Không port Chrome Web Speech, Chrome Translator, `chrome.*`, side panel, popup, page subtitle, page-wide lookup.
+- Không port Chrome Web Speech, Chrome Translator, `chrome.*`, side panel, popup, page-subtitle content script/strip ngoài trang, page-wide lookup. (Phụ đề trong video của app là lớp overlay vẽ trong Player trên iframe — xem §6.3.)
 - Không hỗ trợ keyboard shortcut desktop.
 - Không hứa gapless loop; chấp nhận sai số của IFrame.
 - Không hỗ trợ video không có caption trong Nghe chép; chỉ manual A/B cho Luyện.
@@ -91,7 +91,7 @@ Những thứ này không tồn tại trên mobile. Vì vậy app mobile phải 
 | Dịch | EN–VI: track VI có sẵn → `tlang=vi` → AI (theo lựa chọn); cache theo video |
 | Tra từ | Chọn text trong app → card definition + nghĩa VI + phát âm |
 | `/btw` | Chat sheet, context Câu này / Cả video, history trong phiên |
-| Settings | 4 tab: Thiết lập chung, Dịch, Nói, AI (không tab Phụ đề trên mobile) |
+| Settings | 5 tab: Thiết lập chung, Dịch, Phụ đề, Nghe & Nói, AI |
 | Skin | Sổ tay (mặc định), Comic, Phòng thu, Tạp chí, Băng từ |
 | Share | PNG 1080×1350 qua share sheet của OS |
 | Lệnh ẩn | `RIFFECHO`, `RIFFECHO_PERFECT`, `RIFFECHO_BOSS`, `RIFFECHO_QUYEN` trong Nghe chép |
@@ -106,7 +106,7 @@ Những thứ này không tồn tại trên mobile. Vì vậy app mobile phải 
 | Chrome on-device Web Speech | OS STT (`SpeechRecognizer` / `SFSpeechRecognizer`) hoặc Gemini Live |
 | Chrome Translator | YouTube native/`tlang` + AI; bỏ on-device |
 | Side panel / in-page / popup | Home + Player + Journey + Settings |
-| Page subtitle | Không có tương đương trên mobile (bỏ overlay + tab Phụ đề, owner-directed 2026-12-13; câu hiện tại xem ở transcript highlight) |
+| Page subtitle | Mobile chỉ có **phụ đề trong video** vẽ trong Player (Xem, EN/VI, style dùng chung với extension; owner 2026-12-15); không có content script, không có thanh dưới video, không có placement toggle — xem §6.3/§6.7 |
 | Page-wide lookup | Lookup sheet trong app |
 | Keyboard shortcuts | Touch + back button |
 | `chrome.tabs` | Video context hiện tại trong app |
@@ -135,7 +135,7 @@ Những thứ này không tồn tại trên mobile. Vì vậy app mobile phải 
 | Dán URL + Home + recents | ✅ | | | |
 | Caption + cache + lỗi | ✅ | | | manual A/B ở P2 |
 | Xem + transcript + seek + auto-scroll | ✅ | | | |
-| Phụ đề overlay trong video | ➖ | | | Bỏ ở P2 (owner-directed 2026-12-13): không overlay, không tab Phụ đề |
+| Phụ đề overlay trong video | ✅ | | | Owner 2026-12-15 (thay quyết định bỏ P2): overlay trong video ở Xem + tab Phụ đề, style như extension; chỉ in-video |
 | Nghe chép + diff + summary | ✅ | | | |
 | Progress/resume | ✅ | | | |
 | Settings core (theme, skin, game, auto-scroll) | ✅ | | | |
@@ -145,7 +145,7 @@ Những thứ này không tồn tại trên mobile. Vì vậy app mobile phải 
 | Manual A/B | | ✅ | | |
 | Game đầy đủ + Hành trình + Tàng Kinh Các | | | ✅ | |
 | Dịch YouTube + AI + cache | | | ✅ | |
-| Subtitle style + preview | | | ➖ | Bỏ cùng overlay trên mobile |
+| Subtitle style + preview | ✅ | | | Khôi phục cùng overlay (owner 2026-12-15): style dùng chung `pageSubtitleStyle`, preview chỉ in-video |
 | Lookup + `/btw` | | | ✅ | |
 | 5 skin | ✅ | | ✅ | đủ 5 skin ngay P1: token/font mirror nguyên văn extension (chốt 2026-12-13) |
 | Share PNG | | | ✅ | |
@@ -167,7 +167,7 @@ Bottom tabs:
 - **Học**: Home → Player.
 - **Hành trình**: game; ẩn nếu `dictationGame` tắt. Tàng Kinh Các vẫn mở được từ Settings.
 - **Trình duyệt** (tiêu đề trang “Trình duyệt dịch”): đọc báo tiếng Anh trong app (§6.10, #217/#218); luôn hiện kể cả khi game tắt.
-- **Cài đặt**: 4 tab (không Phụ đề).
+- **Cài đặt**: 5 tab (Thiết lập chung, Dịch, Phụ đề, Nghe & Nói, AI).
 
 Route stack tối giản, không URL:
 
@@ -240,7 +240,7 @@ type Route =
 - Câu đang phát highlight; seek bằng nút **Phát** riêng từng dòng (`startMs + 50ms` qua `seekToSegment`) — bấm vào chữ không seek nữa (#210, quyết định chủ app 2026-12-13: hàng thụ động để chừa mặt cho tra từ bằng tap).
 - Auto-scroll bật/tắt trong Settings → Thiết lập chung; tạm dừng auto-scroll 3s sau khi người dùng chạm transcript.
 - Nút loa từng câu đọc câu đó bằng TTS (OS TTS mặc định).
-- Mobile **không vẽ overlay phụ đề trong video** (owner-directed 2026-12-13, thay quyết định P1): câu hiện tại đã được highlight trong transcript ngay dưới video; overlay chỉ trùng lặp, che hình và gây nhầm với nút CC của YouTube (nút CC không điều khiển overlay của app). Caption gốc của YouTube vẫn tắt trong player để không lộ đáp án ở Nghe chép.
+- **Phụ đề trong video** (owner request 2026-12-15, thay quyết định bỏ overlay 2026-12-13): khi `Settings.pageSubtitle` bật, Player vẽ overlay ngay trên video ở chế độ **Xem** — câu đang phát (EN) và bản dịch VI của chính câu đó khi bật dịch (đang tải thì giữ dòng VI trống cho khỏi nhảy chiều cao, giống extension). Overlay nằm trong wrapper video của app (trên iframe YouTube, `pointer-events: none` để không chặn điều khiển video) và neo sát đáy video (`bottom: 0`, padding trong 4px — theo yêu cầu chủ app 2026-12-15), theo đúng `activeIndex` của transcript (ẩn ở khoảng trống/trước câu đầu/sau câu cuối), ẩn khi `adSuspected`, khi video đang ở Nghe chép hoặc Luyện (card bài tập đã hiện câu mục tiêu; không lộ đáp án), khi transcript rỗng. Không có content script hay thanh dưới video trên mobile; luôn dùng surface `in-video` của `lib/page-subtitle-style` (`resolvePageSubtitleStyle`), cùng field style `Settings.pageSubtitleStyle` với extension: chữ EN/VI mặc định trắng, viền tự động Drop Shadow, VI opacity 0.92, nền trong suốt; cỡ chữ cơ sở 12px/10px nhân `sizePercent` (nhỏ hơn mức sàn 18px/14px của extension theo phản hồi chủ app 2026-12-15 vì video mobile chỉ cao 24dvh, tương đương ~75% mức 15/12 trước đó), line-height 1.35, font/weight/italic/màu/cỡ/kiểu viền/độ đậm viền/nền tuỳ chỉnh giống extension. Caption gốc của YouTube vẫn tắt (`cc_load_policy: 0`) để không lộ đáp án ở Nghe chép. Overlay là lớp app nên không hiện khi nút fullscreen của iframe YouTube chiếm toàn màn hình.
 - “⋮” mở Video actions: Dịch, Tra từ, `/btw`, Lưu/Xoá video.
 - Xoay ngang: player fullscreen theo IFrame (xem 8.2).
 - “Học câu này” trên row → chuyển mode, giữ segment.
@@ -351,7 +351,7 @@ type Route =
 
 ### 6.7. Cài đặt
 
-Bốn tab trên mobile, giữ thứ tự và copy như extension (tab Phụ đề của extension bị bỏ trên mobile — xem mục 3):
+Năm tab trên mobile, giữ thứ tự và copy như extension:
 
 1. **Thiết lập chung**
    - Theme: Sáng / Tối / Hệ thống.
@@ -367,7 +367,7 @@ Bốn tab trên mobile, giữ thứ tự và copy như extension (tab Phụ đ�
    - Ưu tiên AI trong Tự động (trên mobile: bật AI fallback có disclosure).
    - Xoá cache bản dịch.
    - Hint trạng thái: YouTube khả dụng / AI thiếu key.
-3. **Phụ đề** — **không có tab này trên mobile** (owner-directed 2026-12-13, cùng quyết định bỏ overlay ở §6.3): mobile không có subtitle overlay lẫn page-subtitle strip nên không có gì để tuỳ chỉnh style/preview; Settings mobile còn 4 tab.
+3. **Phụ đề** (owner request 2026-12-15, khôi phục tab đã bỏ 2026-12-13): bật/tắt **Phụ đề trong video** (`Settings.pageSubtitle`), xem trước chỉ surface **trong video**, và toàn bộ style dùng chung với extension — hai card **Tiếng Anh**/**Tiếng Việt** (phông chữ, độ đậm, nghiêng, màu chữ tự động/tuỳ chỉnh + hex, cỡ chữ 75–160%, kiểu viền tự động/không/đổ bóng/nổi/chìm/viền, độ đậm viền tự động/tuỳ chỉnh), card **Nền** (tự động trong suốt / tuỳ chỉnh màu + độ mờ), **Khôi phục mặc định** từng dòng và **Khôi phục tất cả**. Mobile **không có** placement toggle, preview thanh dưới video hay copy nhắc thanh dưới của extension (chỉ phụ đề trong video). Style lưu vào `Settings.pageSubtitleStyle` (cùng schema, cùng resolver `lib/page-subtitle-style`), áp ngay cho overlay lần mở Player kế tiếp; nút reset chỉ đổi style, không đổi bật/tắt.
 4. **Nghe & Nói**
    - Engine Máy nghe: **Trên máy** (mặc định) / **Gemini** (switch `Ưu tiên AI`).
    - Trạng thái OS STT: available / on-device / cần tải model / không hỗ trợ.
@@ -387,7 +387,7 @@ Lưu ý mobile:
 
 - `panelSurface`, `inPagePanelWidth`, `lookupPage`, `lookupDoubleClick` bị ẩn; giá trị vẫn tồn tại trong schema để tương thích.
 - `translationSource: 'on-device'` cũ được hiển thị là “Không hỗ trợ trên mobile” và xử lý như `auto`.
-- `pageSubtitle`/`pageSubtitleInVideo`/`pageSubtitleStyle` giữ trong schema để tương thích dữ liệu nhưng không dùng trên mobile (không overlay, không tab Phụ đề).
+- `pageSubtitle` là bật/tắt phụ đề trong video trên mobile (mặc định bật như extension); `pageSubtitleStyle` là style dùng chung (mặc định và bounds giữ nguyên). `pageSubtitleInVideo` vẫn nằm trong schema để tương thích dữ liệu và bị **bỏ qua** trên mobile vì mobile chỉ có surface trong video.
 
 ### 6.8. Bottom sheet
 
@@ -397,7 +397,7 @@ Các tác vụ phụ đều là sheet:
 - **Tra từ**: input + kết quả; selection từ transcript mở sẵn text.
 - **`/btw`**: context picker (Câu này / Cả video), chat history, stop/new chat.
 - **Video actions**: lưu/xoá, style phụ đề, chuyển mode, mở YouTube (external browser).
-- **Subtitle style**: có thể là full-screen trong Settings, nhưng mở nhanh từ player.
+- **Subtitle style**: đầy đủ trong Cài đặt → Phụ đề (chỉ in-video); chưa có sheet mở nhanh từ player.
 - **Game detail**: boss/ngộ/trang.
 
 Sheet phải:
@@ -566,7 +566,7 @@ Danh sách port:
 | `features/ai/btw.ts`, `constants.ts`, `copy.ts`, `settings-view.ts`, `hooks/useBtwChat.ts` | `features/ai/` | bỏ messaging, gọi AI trực tiếp |
 | `features/lookup/components/LookupCard.tsx`, `PanelLookupInput.tsx`, `LookupStack.tsx` | `features/lookup/` | bỏ page overlay |
 | `features/lookup/hooks/useTextLookup.ts`, `useLookupPreference.ts`, `tts-playback.ts`, `ai-gloss.ts`, `copy.ts` | `features/lookup/` | inject native fetch + storage |
-| `features/page-subtitle/components/PageSubtitleSettings.tsx`, `PageSubtitlePreview.tsx` | — (không port) | Mobile không có subtitle overlay lẫn tab Phụ đề (owner-directed 2026-12-13), không có gì để style/preview |
+| `features/page-subtitle/components/PageSubtitleSettings.tsx`, `PageSubtitlePreview.tsx`; `features/page-subtitle/page-subtitle-settings-view.ts` → `lib/page-subtitle-settings.ts` | `mobile/src/screens/PageSubtitleSettings.tsx` (view-model thuần chuyển vào `lib/page-subtitle-settings.ts`) | Port cho mobile (owner 2026-12-15): chỉ surface in-video, bỏ placement toggle + preview/copy thanh dưới, control ≥44pt, preview nằm trong màn Phụ đề; style resolver dùng chung `lib/page-subtitle-style.ts` |
 | `features/dictation-game/components/*` + `art.ts` + `copy.ts` + `rules.ts` + `journey.ts` + `library.ts` + `stage.ts` + `story.ts` + `share*.ts` + CSS + `hooks/*` | `features/game/` | thay `getRiffStorage` bằng `@/platform/storage` |
 | `features/translation/ai-translation*.ts`, `hooks/useRiffTranslation.ts`, `hooks/useTranslationPreference.ts`, `hooks/useSegmentTranslations.ts`, `translation-view.ts`, `youtube-translation.ts` | `features/translation/` | bỏ background messaging; gọi caption/AI trực tiếp |
 | `features/ai/copy.ts`, `features/translation/ai-translation.ts` | `features/translation/` | prompt + copy dùng chung |
@@ -600,7 +600,7 @@ Mỗi file port có header:
 - Mỗi file ported có header.
 - Không import file ngoài `src/`/`@riff/lib`/`@riff/components` (allowlist ở deviation §7.4); `boundaries.test.ts` enforce cả ba.
 
-**Viết mới hoàn toàn:** Home, Player shell, navigation, player adapter, recorder UI, sheets, settings shell, game tab shell, share integration, permission flow. (Subtitle overlay không còn tồn tại trên mobile — xem §6.3.)
+**Viết mới hoàn toàn:** Home, Player shell, navigation, player adapter, recorder UI, sheets, settings shell, game tab shell, share integration, permission flow. (Overlay phụ đề trong video là lớp app vẽ trong Player trên iframe, chỉ ở Xem — xem §6.3; dùng `lib/page-subtitle-style`.)
 
 ### 7.5. State
 
@@ -734,7 +734,7 @@ export type PlayerAdapter = {
   - IFrame API không cho biết ad như DOM. Dùng heuristic: duration thay đổi, time nhảy, state buffering kéo dài.
   - Không chặn ad. Khi nghi ad: pause loop, banner “Đang quảng cáo”, cho người học bấm **Tiếp tục câu** sau ad.
 - Fullscreen:
-  - Nút fullscreen của IFrame chiếm toàn bộ màn hình; mobile không vẽ overlay phụ đề (§6.3) nên không có lớp nào bị mất trong fullscreen.
+  - Nút fullscreen của IFrame chiếm toàn bộ màn hình, nên overlay phụ đề trong video của app (§6.3) không hiện trong iframe fullscreen — giới hạn đã biết, ghi trung thực; ở chế độ thường overlay phủ trên video.
   - Không tự tạo fullscreen riêng bằng CSS vì không thể overlay lên iframe native fullscreen.
 - Background: `@capacitor/app` `appStateChange` → pause + `loopStop('hidden')`.
 - Lỗi embed (`101/150`) → card “Video không cho nhúng”; cho mở YouTube ngoài.
@@ -1168,7 +1168,7 @@ Exit:
 | Caption InnerTube fail/403/PoT | Cao | success < 80% | P0 sớm; cache; manual A/B; cập nhật ANDROID client; chấp nhận best-effort |
 | IFrame API không chạy trong WebView/origin | Cao | player không load | P0 test iOS trước (`capacitor://localhost`, fallback scheme/local https); Android sau; `origin`/scheme; fallback iframe thuần |
 | Loop drift/ads | Trung bình | drift > 500ms | rAF + poll 10Hz; safety; resync; không hứa gapless |
-| Fullscreen không có phụ đề custom | Trung bình | user phàn nàn/chờ overlay như kỳ vọng cũ | Mobile đã bỏ overlay (§6.3); câu hiện tại luôn có sẵn ở transcript highlight; không hứa phụ đề trong fullscreen |
+| Fullscreen không có phụ đề custom | Trung bình | user phàn nàn/chờ overlay như kỳ vọng cũ | Overlay trong video là lớp app trong Player nên không hiện khi iframe YouTube vào fullscreen (§6.3); câu hiện tại luôn có sẵn ở transcript highlight; không hứa phụ đề trong iframe fullscreen |
 | OS STT + recorder tranh mic | Trung bình | STT câm/lỗi | P2 spike; Gemini Live một stream; fallback tự đánh giá |
 | Gemini Live WebSocket trong WebView | Trung bình | connect fail | P2 test; OS mặc định; báo lỗi rõ |
 | iOS WKWebView audio/MediaRecorder | Trung bình | không ghi được | P2 test sớm trên iOS; MIME fallback; plugin native nếu cần |
@@ -1200,7 +1200,7 @@ Một bản mobile được coi là “xong v1” khi:
 - [ ] Game 3 quyển, HUD, Hành trình, Tàng Kinh Các, share hoạt động.
 - [ ] Dịch YouTube + AI đúng nguồn; không silent AI.
 - [ ] Lookup + `/btw` hoạt động; không lưu chat/lookup.
-- [ ] Settings 4 tab (không Phụ đề); 5 skin; theme đúng sau restart.
+- [ ] Settings 5 tab (có Phụ đề — chỉ in-video); 5 skin; theme đúng sau restart.
 - [ ] Không có `chrome.*` trong bundle; không import extension UI.
 - [ ] API key trong secure storage; không log.
 - [ ] iOS TestFlight trước; Android AAB sau.
@@ -1220,8 +1220,9 @@ Một bản mobile được coi là “xong v1” khi:
 | `translationSource` | Giữ; `on-device` → `auto` + hint |
 | `preferVietnameseCaptions` | Giữ |
 | `preferAiOverOnDevice` | Giữ, đổi label thành “Ưu tiên AI trong Tự động” |
-| `pageSubtitle` / `pageSubtitleInVideo` | Giữ trong schema; không dùng trên mobile (không overlay) |
-| `pageSubtitleStyle` | Giữ trong schema; không dùng trên mobile |
+| `pageSubtitle` | Bật/tắt phụ đề trong video (mặc định bật) |
+| `pageSubtitleInVideo` | Giữ trong schema để tương thích; bỏ qua trên mobile (chỉ có surface in-video) |
+| `pageSubtitleStyle` | Style dùng chung cho overlay phụ đề trong video |
 | `lookupEnabled` | Giữ |
 | `lookupSelection` | Luôn bật trong app |
 | `lookupAutoOpen` | Giữ |

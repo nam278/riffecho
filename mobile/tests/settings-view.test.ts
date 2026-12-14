@@ -9,16 +9,18 @@ import {
 } from '@/state/settings-view';
 
 describe('SETTINGS_TABS', () => {
-  it('lists the mobile tabs in extension order (no Phụ đề tab)', () => {
+  it('lists the five mobile tabs in extension order (Phụ đề restored 2026-12-15)', () => {
     expect(SETTINGS_TABS.map((tab) => tab.id)).toEqual([
       'general',
       'translate',
+      'subtitle',
       'speak',
       'ai',
     ]);
     expect(SETTINGS_TABS.map((tab) => tab.label)).toEqual([
       'Thiết lập chung',
       'Dịch',
+      'Phụ đề',
       'Nghe & Nói',
       'AI',
     ]);

@@ -157,6 +157,9 @@ export type PlayerOpen = {
   /** Translation settings snapshot for Xem VI (#181/#182). */
   translationEnabled: boolean;
   translationSource: Settings['translationSource'];
+  /** Mobile in-video subtitle overlay (owner 2026-12-15). */
+  pageSubtitle: boolean;
+  pageSubtitleStyle: Settings['pageSubtitleStyle'];
   preferVietnameseCaptions: boolean;
   preferAiOverOnDevice: boolean;
   aiProvider: string;
@@ -205,6 +208,8 @@ export async function loadPlayerOpen(
     dictationIgnoreEdgeExtras: index.settings.dictationIgnoreEdgeExtras,
     translationEnabled: index.settings.translationEnabled,
     translationSource: index.settings.translationSource,
+    pageSubtitle: index.settings.pageSubtitle,
+    pageSubtitleStyle: index.settings.pageSubtitleStyle,
     preferVietnameseCaptions: index.settings.preferVietnameseCaptions,
     preferAiOverOnDevice: index.settings.preferAiOverOnDevice,
     aiProvider: index.settings.aiProvider,

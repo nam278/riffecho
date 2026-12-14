@@ -1,5 +1,6 @@
 /**
- * Pure view-model for Settings → Phụ đề (v1.17, issue #60).
+ * Pure view-model for Settings → Phụ đề (v1.17, issue #60; shared with
+ * mobile's in-video subtitle settings 2026-12-15).
  *
  * Keeps the control labels, bounds, preview constants and full-style patches
  * out of the React component so they are testable without the DOM. Persistence
@@ -29,7 +30,7 @@ import {
   type PageSubtitleResolvedTheme,
   type PageSubtitleStyle,
   type PageSubtitleSurface,
-} from '@/lib/page-subtitle-style';
+} from './page-subtitle-style';
 
 export type PageSubtitleLineId = 'en' | 'vi';
 export type PageSubtitleCustomMode = 'auto' | 'custom';
