@@ -52,7 +52,6 @@ describe('lookup TTS fallback copy', () => {
   });
 
   it('names the fallback for every actionable failure', () => {
-    expect(lookupTtsFallbackHint('unsupported')).toContain('giọng trên máy');
     expect(lookupTtsFallbackHint('not-configured')).toContain('giọng trên máy');
     expect(lookupTtsFallbackHint('not-configured')).toContain('key');
     expect(lookupTtsFallbackHint('failed')).toContain('giọng trên máy');

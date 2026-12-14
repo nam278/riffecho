@@ -302,7 +302,7 @@ export function ArticleScreen({
   }, [lookupSessionId, settings, storage]);
 
   // Settings snapshot for the lookup sheet (same fields the Player
-  // binds): dictionary + optional AI gloss, TTS per Cài đặt → Nói.
+  // binds): dictionary + optional AI gloss, TTS per Cài đặt → Nghe & Nói.
   useEffect(() => {
     let cancelled = false;
     void storage
@@ -969,8 +969,6 @@ export function ArticleScreen({
           storage={storage}
           triggerRef={headerRef}
           ttsSettings={{
-            aiProvider: settings.aiProvider,
-            aiManualBaseUrl: settings.aiManualBaseUrl,
             aiTtsEnabled: settings.aiTtsEnabled,
             aiTtsVoice: settings.aiTtsVoice,
             aiTtsModel: settings.aiTtsModel,

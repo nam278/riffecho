@@ -521,8 +521,6 @@ export function HomeScreen({ storage, onOpenPlayer }: HomeProps) {
           storage={storage}
           triggerRef={lookupTriggerRef}
           ttsSettings={{
-            aiProvider: settings.aiProvider,
-            aiManualBaseUrl: settings.aiManualBaseUrl,
             aiTtsEnabled: settings.aiTtsEnabled,
             aiTtsVoice: settings.aiTtsVoice,
             aiTtsModel: settings.aiTtsModel,

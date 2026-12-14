@@ -1,6 +1,6 @@
 /**
  * Mobile lookup pronunciation (#183): the Gemini gate matrix
- * (disabled / unsupported / not-configured / failed / ok) and the
+ * (disabled / not-configured / failed / ok) and the
  * speaker fallback orchestration (Gemini first, OS voice on any
  * fallback, failed note only when the OS voice also refuses). Open
  * sheet never auto-speaks — only `playLookupPronunciation` sounds.
@@ -19,8 +19,6 @@ function settings(
   overrides: Partial<LookupTtsSettingsSnapshot> = {},
 ): LookupTtsSettingsSnapshot {
   return {
-    aiProvider: 'gemini',
-    aiManualBaseUrl: '',
     aiTtsEnabled: true,
     aiTtsVoice: 'Kore',
     aiTtsModel: 'gemini-3.8-flash-lite-tts',
@@ -60,13 +58,22 @@ describe('synthesizeMobileLookupTts', () => {
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
-  it('provider without TTS is unsupported', async () => {
+  it('uses the Gemini key: the snapshot carries no AI-tab provider at all (#232)', async () => {
+    const storage = storageWithKey('test-key');
+    const fetchImpl = vi.fn(async () =>
+      new Response(JSON.stringify(geminiAudioPayload), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      }),
+    );
     const response = await synthesizeMobileLookupTts('hello', {
-      storage: storageWithKey('test-key'),
-      settings: settings({ aiProvider: 'opencode-go' }),
-      fetchImpl: vi.fn(async () => new Response('{}')),
+      storage,
+      settings: settings(),
+      fetchImpl,
     });
-    expect(response).toEqual({ ok: false, reason: 'unsupported' });
+    expect(response.ok).toBe(true);
+    expect(storage.getAiKey).toHaveBeenCalledWith('gemini');
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 
   it('enabled Gemini without a key is not-configured', async () => {

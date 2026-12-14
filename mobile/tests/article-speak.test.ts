@@ -317,8 +317,6 @@ function ttsSettings(
   overrides: Partial<LookupTtsSettingsSnapshot> = {},
 ): LookupTtsSettingsSnapshot {
   return {
-    aiProvider: 'gemini',
-    aiManualBaseUrl: '',
     aiTtsEnabled: true,
     aiTtsVoice: 'Kore',
     aiTtsModel: 'gemini-3.8-flash-lite-tts',

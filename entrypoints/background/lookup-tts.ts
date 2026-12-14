@@ -2,17 +2,17 @@
  * Background-side lookup pronunciation (v1.30, ticket #109).
  *
  * A page lookup card cannot read the trusted AI key, so the background owns
- * this request for every surface: it checks the global toggle, the selected
- * provider capability, the key and the stored voice/model, then returns
- * normalised audio (base64 + mime) over runtime messaging. Failures are
- * fallback reasons, never dispatches to the on-device voice, which stays in
- * the card.
+ * this request for every surface: it checks the global toggle, the Gemini
+ * key and the stored voice/model, then returns normalised audio (base64 +
+ * mime) over runtime messaging. Failures are fallback reasons, never
+ * dispatches to the on-device voice, which stays in the card. The TTS
+ * engine is the Gemini preset itself, independent of the provider selected
+ * in the AI tab (#232, mirroring the Máy nghe Ưu tiên AI engine).
  */
 
 import { AI_REQUEST_TIMEOUT_MS } from '@/features/ai/constants';
 import {
-  providerSupportsTts,
-  resolveAiProvider,
+  GEMINI_PROVIDER,
   resolveGeminiTtsModel,
   synthesizeGeminiSpeech,
   type AiFetch,
@@ -53,10 +53,9 @@ export async function synthesizeLookupTts(
   if (!settings.aiTtsEnabled) {
     return { ok: false, reason: 'disabled' };
   }
-  const provider = resolveAiProvider(settings);
-  if (!providerSupportsTts(provider)) {
-    return { ok: false, reason: 'unsupported' };
-  }
+  // Fixed Gemini engine (#232): pronunciation never depends on the
+  // provider selected in the AI tab, exactly like Máy nghe Ưu tiên AI.
+  const provider = GEMINI_PROVIDER;
 
   let apiKey: string | null;
   try {
