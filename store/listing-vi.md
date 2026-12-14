@@ -22,7 +22,7 @@ Panel luyện chạy trong side panel Chrome hoặc dock thẳng bên phải vid
 
 Điều RiffEcho làm được
 
-• Luyện nhắc lại (repeat-after): phát một riff 4–12 giây, ghi âm giọng bạn, nghe lại, rồi **Kiểm tra** để so chữ Máy nghe nghe được với câu đích bằng đúng word-level diff của Nghe chép — text-match, không phải điểm phát âm. **Máy nghe** hiện chữ theo thời gian thực trong lúc nói — mặc định Chrome nhận dạng trên máy và audio không rời máy (cần gói tiếng Anh, tải trong Cài đặt → Nói); bật **Ưu tiên AI** với key Google Gemini thì audio của take mới gửi tới Gemini Live.
+• Luyện nhắc lại (repeat-after): phát một riff 4–12 giây, ghi âm giọng bạn, nghe lại, rồi **Kiểm tra** để so chữ Máy nghe nghe được với câu đích bằng đúng word-level diff của Nghe chép — text-match, không phải điểm phát âm. **Máy nghe** hiện chữ theo thời gian thực trong lúc nói — mặc định Chrome nhận dạng trên máy và audio không rời máy (cần gói tiếng Anh, tải trong Cài đặt → Nghe & Nói); bật **Ưu tiên AI** với key Google Gemini thì audio của take mới gửi tới Gemini Live.
 • Xem: phát liên tục như YouTube, highlight câu đang phát, tự cuộn transcript và bấm câu để tua.
 • Nghe chép: nghe một câu, gõ lại, chấm word-level diff với gợi ý từ gần đúng; bài gõ chỉ nằm trong phiên và chú thích `[music]`/`♪…♪` được bỏ qua khi so khớp.
 • Game Tây Du Ký local dùng chung Nghe chép và Luyện: mỗi câu đã chép hoặc đã Kiểm tra tiến một kiếp nạn trong 81 kiếp nạn / 9 chặng, boss mỗi chặng, mở dòng ngộ và trang chân kinh; không server, không tài khoản.

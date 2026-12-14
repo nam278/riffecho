@@ -16,7 +16,7 @@ Không tài khoản, không backend, không lưu bản ghi âm. Mọi thứ ch�
 
 - **Xem** (mặc định) — Phát video liên tục như YouTube, transcript được highlight theo câu đang phát. Bấm vào câu để tua tới đó; tự cuộn theo câu (tắt được trong Cài đặt).
 - **Luyện** — Nghe một câu một lượt, video tự dừng, bấm **Ghi âm** để nhắc lại.
-  - **Máy nghe** hiện transcript *đúng những gì engine nghe được* theo thời gian thực: mặc định bằng nhận dạng giọng nói ngay trên máy (audio không rời máy); bật **Ưu tiên AI** trong Cài đặt → Nói để dùng Google Gemini.
+  - **Máy nghe** hiện transcript *đúng những gì engine nghe được* theo thời gian thực: mặc định bằng nhận dạng giọng nói ngay trên máy (audio không rời máy); bật **Ưu tiên AI** trong Cài đặt → Nghe & Nói để dùng Google Gemini.
   - Sau khi ghi xong, **Kiểm tra** so transcript với câu gốc bằng word diff — đây là khớp chữ của bản ghi âm, **không phải điểm phát âm**.
   - Video không có phụ đề vẫn luyện được bằng cách tự đặt đoạn A/B thủ công (khi đó không có Kiểm tra vì thiếu câu đích).
 - **Nghe chép** — Nghe một câu rồi gõ lại cả câu; đáp án hiện sau khi **Kiểm tra** hoặc **Xem đáp án**, kèm diff từng từ (`Đúng X/Y từ`, từ thừa, gần đúng). Chú thích không lời như `[music]` được bỏ qua khi chấm. Cuối video có tổng kết.
@@ -67,7 +67,7 @@ Mặc định **không có gì rời máy**. Các đường ra ngoài sau đây 
 | Trình duyệt dịch — tìm kiếm (mobile) | Từ khoá bạn gõ → trang kết quả Google tải trong WebView của app (không gọi API tìm kiếm nào, không có key) | Gõ từ khoá vào ô thông minh ở tab **Trình duyệt** rồi bấm **Mở** |
 | Trình duyệt dịch — tải bài (mobile) | Trang bài (+ tài nguyên nhúng của trang) tải từ nhà xuất bản trong WebView của app | Chạm kết quả/preset, dán địa chỉ, hoặc mở lại từ lịch sử đọc |
 | Trình duyệt dịch — Dịch đoạn / Giải thích câu (mobile) | Đúng đoạn vừa chạm / đúng câu bạn bôi chọn → provider AI bạn đã cấu hình | Dịch: chỉ khi nguồn hiệu lực là AI theo rule 11 (chọn AI, hoặc Tự động + **Ưu tiên AI**). Giải thích: chỉ khi bạn bấm **Giải thích câu này** và AI đã cấu hình |
-| Trình duyệt dịch — loa từng đoạn (mobile) | Văn bản đoạn bạn chạm → Google Gemini TTS | Chỉ khi bật **Google TTS** trong Cài đặt → Nói rồi bấm chip loa (tắt thì đọc bằng giọng trên máy, không gửi gì) |
+| Trình duyệt dịch — loa từng đoạn (mobile) | Văn bản đoạn bạn chạm → Google Gemini TTS | Chỉ khi bật **Google TTS** trong Cài đặt → Nghe & Nói rồi bấm chip loa (tắt thì đọc bằng giọng trên máy, không gửi gì) |
 
 Những điều còn lại luôn ở trên máy:
 

@@ -1,5 +1,5 @@
 /**
- * On-device English pack probe for the Nói tab (v1.33, ticket #131).
+ * On-device English pack probe for the Nghe & Nói tab (v1.33, ticket #131).
  *
  * Settings must not depend on the drill controller: that controller reports
  * `availability: null` while Gemini is preferred, and the learner still needs

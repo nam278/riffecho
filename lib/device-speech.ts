@@ -349,7 +349,7 @@ export type DeviceSpeechErrorKind =
 
 /** Shown when the English pack is not installed yet. */
 export const DEVICE_SPEECH_PACK_MISSING_COPY =
-  'Chưa có gói tiếng Anh trên máy; tải gói trong Cài đặt → Nói; bản ghi vẫn nằm trên máy.';
+  'Chưa có gói tiếng Anh trên máy; tải gói trong Cài đặt → Nghe & Nói; bản ghi vẫn nằm trên máy.';
 /** Shown when Chrome has no local recognition engine at all. */
 export const DEVICE_SPEECH_UNSUPPORTED_COPY =
   'Chrome này chưa hỗ trợ nhận dạng giọng nói trên máy; bản ghi vẫn nằm trên máy.';

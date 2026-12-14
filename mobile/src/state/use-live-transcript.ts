@@ -1,7 +1,7 @@
 /**
  * **Máy nghe** session state for Luyện (mobile spec §6.5): the live partials
  * while recording, then the settled transcript for the take. The engine is
- * the one chosen in Settings → Nói (`settings.aiLivePreferAi`): Chrome/OS
+ * the one chosen in Settings → Nghe & Nói (`settings.aiLivePreferAi`): Chrome/OS
  * on-device by default, Google Gemini Live when **Ưu tiên AI** is on — a
  * failure in the chosen engine surfaces as an error, never a silent switch
  * to the other engine. Transcript stays in memory for the current take
@@ -70,7 +70,7 @@ export function useLiveTranscript(
   // the default device engine while Ưu tiên AI may be on — surface instead.
   const probeFailedRef = useRef(false);
   const interimRef = useRef('');
-  // Engine chosen by the last probe (Settings → Nói). Player remounts per
+  // Engine chosen by the last probe (Settings → Nghe & Nói). Player remounts per
   // route, so the probe at mount is authoritative for the whole screen.
   const engineRef = useRef<LiveTranscriptEngine>('device');
   // Superseded-start guard: reset/stop/new-start bump this so a late
@@ -146,7 +146,7 @@ export function useLiveTranscript(
 
       if (probeFailedRef.current) {
         onError(
-          'Không đọc được lựa chọn Máy nghe trong Cài đặt — hãy kiểm tra lại trong Cài đặt → Nói.',
+          'Không đọc được lựa chọn Máy nghe trong Cài đặt — hãy kiểm tra lại trong Cài đặt → Nghe & Nói.',
         );
         return;
       }

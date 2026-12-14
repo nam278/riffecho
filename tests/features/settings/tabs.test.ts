@@ -7,7 +7,7 @@ import {
 } from '@/features/settings/tabs';
 
 describe('settings tabs', () => {
-  it('keeps the five Vietnamese tabs in order with Nói before AI', () => {
+  it('keeps the five Vietnamese tabs in order with Nghe & Nói before AI', () => {
     expect(SETTINGS_TABS.map((tab) => tab.value)).toEqual([
       'general',
       'translation',
@@ -19,7 +19,7 @@ describe('settings tabs', () => {
       'Thiết lập chung',
       'Dịch',
       'Phụ đề',
-      'Nói',
+      'Nghe & Nói',
       'AI',
     ]);
   });

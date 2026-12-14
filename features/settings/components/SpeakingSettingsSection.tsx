@@ -29,7 +29,7 @@ export type SpeakingSettingsSectionProps = {
 };
 
 /**
- * Settings → Nói (v1.33): the only place Máy nghe is configured. The engine
+ * Settings → Nghe & Nói (v1.33): the only place Máy nghe is configured. The engine
  * is `Ưu tiên AI` (device by default, Gemini opt-in); the English pack is
  * probed here, so it works while Gemini is selected too.
  */

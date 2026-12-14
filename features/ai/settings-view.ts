@@ -4,11 +4,11 @@
  * Manual model IDs stay selected but clear effort because their capabilities
  * are unknown.
  *
- * v1.33 moved the live Máy nghe settings out of the AI tab into the Nói tab;
+ * v1.33 moved the live Máy nghe settings out of the AI tab into the Nghe & Nói tab;
  * the engine switch view still resolves here, while the card copy lives with
  * the drill card in `lib/drill-card.ts`. Ticket #226 moved the Google TTS
- * controls the same way; their capability gate now lives in
- * `useTtsSettings` (`providerSupportsTts`), not in this view.
+ * controls the same way; #232 made their engine fixed Gemini (like the
+ * Máy nghe Ưu tiên AI switch), so no provider capability gate remains.
  */
 
 import {
@@ -200,7 +200,7 @@ const DEVICE_STATUS_COPY: Record<
 };
 
 /**
- * Resolve the Nói tab: the engine switch, the on-device pack row and the
+ * Resolve the Nghe & Nói tab: the engine switch, the on-device pack row and the
  * Gemini key/model row. The pack download is offered only from a click, and
  * never on an engine that cannot install it.
  */
@@ -215,7 +215,7 @@ export function speakingSettingsView(
   const status = needsSidePanel
     ? {
         label: 'Cần tải gói trong side panel Chrome',
-        hint: 'Panel nhúng trên YouTube không tải được gói tiếng Anh. Mở side panel Chrome, vào Cài đặt → Nói và bấm Tải gói tiếng Anh một lần.',
+        hint: 'Panel nhúng trên YouTube không tải được gói tiếng Anh. Mở side panel Chrome, vào Cài đặt → Nghe & Nói và bấm Tải gói tiếng Anh một lần.',
       }
     : checking
       ? DEVICE_CHECKING_COPY

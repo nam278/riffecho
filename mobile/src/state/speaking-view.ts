@@ -1,7 +1,7 @@
 /**
- * Pure view-model for Settings → Nói (mobile spec §6.7 mục 4, ticket #173):
+ * Pure view-model for Settings → Nghe & Nói (mobile spec §6.7 mục 4, ticket #173):
  * engine status copy for the OS on-device recognizer, the Gemini key row,
- * and the microphone-permission row. Copy follows the extension's Nói tab
+ * and the microphone-permission row. Copy follows the extension's Nghe & Nói tab
  * (`speakingSettingsView`), adapted to the mobile status vocabulary
  * (available / on-device / cần tải model / không hỗ trợ) — there is no
  * downloadable-pack install button on mobile.
@@ -77,7 +77,7 @@ export function geminiKeyStatusView(
     case 'read-failed':
       return {
         label: 'Không đọc được key',
-        hint: 'Không đọc được key Google Gemini đã lưu; rời tab Nói rồi quay lại để thử lại.',
+        hint: 'Không đọc được key Google Gemini đã lưu; rời tab Nghe & Nói rồi quay lại để thử lại.',
       };
     default:
       return {

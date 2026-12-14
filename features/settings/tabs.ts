@@ -1,6 +1,6 @@
 /**
  * Shared Settings tab order for the side panel dialog and the toolbar popup.
- * General first, Nói before AI; both surfaces render the same
+ * General first, Nghe & Nói before AI; both surfaces render the same
  * `SettingsContent`.
  */
 
@@ -8,7 +8,7 @@ export const SETTINGS_TABS = [
   { value: 'general', label: 'Thiết lập chung' },
   { value: 'translation', label: 'Dịch' },
   { value: 'subtitle', label: 'Phụ đề' },
-  { value: 'speaking', label: 'Nói' },
+  { value: 'speaking', label: 'Nghe & Nói' },
   { value: 'ai', label: 'AI' },
 ] as const;
 

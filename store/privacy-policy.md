@@ -267,7 +267,7 @@ AI khi bật), dịch AI, `/btw`, hoặc phát âm Google TTS khi bật toggle v
 (OpenCode Go hoặc Google Gemini bằng key của bạn, hoặc endpoint
 OpenAI-compatible bạn tự cấu hình và cấp quyền). **Máy nghe** mặc định dùng
 Chrome nhận dạng trên máy: audio không rời máy và gói tiếng Anh chỉ được tải khi
-bạn bấm **Tải gói tiếng Anh** trong Cài đặt → Nói. Khi bạn bật **Ưu tiên AI**, có
+bạn bấm **Tải gói tiếng Anh** trong Cài đặt → Nghe & Nói. Khi bạn bật **Ưu tiên AI**, có
 key Google Gemini và ghi âm trong **Luyện**, audio của take được gửi trực tiếp
 tới Google Gemini Live để hiện chữ trong lúc nói; RiffEcho không lưu audio hay
 transcript, chữ chỉ sống trong bộ nhớ panel cho lần ghi hiện tại. **Kiểm tra** ở
@@ -284,7 +284,7 @@ chỉ có ở mobile: từ khoá bạn gõ tải trang kết quả Google trong 
 bạn mở (ẩn quảng cáo chỉ là `display:none` sau khi tải, không chặn request),
 đoạn bạn bấm **Dịch** chỉ gửi tới AI đã cấu hình khi nguồn hiệu lực là AI theo
 rule 11, câu bạn bôi chọn chỉ gửi tới AI khi bấm **Giải thích câu này**, và
-đoạn bạn bấm loa chỉ gửi tới Gemini TTS khi đã bật Google TTS trong Cài đặt → Nói
+đoạn bạn bấm loa chỉ gửi tới Gemini TTS khi đã bật Google TTS trong Cài đặt → Nghe & Nói
 (tắt thì giọng trên máy đọc, không gửi gì). Lịch sử đọc (tiêu đề, URL, nguồn,
 thời điểm mở; tối đa 30) lưu trên máy, xoá được từng mục/toàn bộ; không lưu
 toàn văn bài, bản dịch hay audio.

@@ -1,33 +1,28 @@
 /**
- * Lookup-pronunciation TTS preference (ticket #226).
+ * Lookup-pronunciation TTS preference (ticket #226; #232 independence).
  *
- * The TTS controls moved from the AI tab to the Nói tab, so they no longer
- * ride on `useAiSettings` (which would fetch a model catalog just to show
- * them). This hook loads only the fields the group needs — the stored
- * provider (for the capability gate) and `aiTtsEnabled`/`aiTtsVoice`/
- * `aiTtsModel` — resolves unknown voice/model values to the documented
+ * The TTS controls moved from the AI tab to the Nghe & Nói tab, so they no
+ * longer ride on `useAiSettings` (which would fetch a model catalog just
+ * to show them). The pronunciation engine is fixed Gemini — like the
+ * Máy nghe Ưu tiên AI engine, it never depends on the provider selected
+ * in the AI tab — so this hook loads only `aiTtsEnabled`/`aiTtsVoice`/
+ * `aiTtsModel`, resolves unknown voice/model values to the documented
  * defaults, persists through the same storage keys, and follows index
- * writes so switching provider in the AI tab updates the gate while
- * Settings stays open.
+ * writes for those fields while Settings stays open.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import {
-  DEFAULT_AI_PROVIDER_ID,
   DEFAULT_GEMINI_TTS_VOICE,
   GEMINI_TTS_MODEL_ID,
-  providerSupportsTts,
-  resolveAiProvider,
   resolveGeminiTtsModel,
   resolveGeminiTtsVoice,
 } from '@/lib/ai';
 import { getRiffStorage, INDEX_KEY, type Settings } from '@/lib/storage';
 
 export type TtsSettingsController = {
-  /** True only for a provider with native TTS (Gemini today). */
-  supportsTts: boolean;
-  /** Lookup pronunciation through the provider's native TTS. */
+  /** Lookup pronunciation through Gemini TTS (fixed engine, #232). */
   ttsEnabled: boolean;
   /** Prebuilt Gemini voice name, resolved to Kore when unknown. */
   ttsVoice: string;
@@ -39,31 +34,17 @@ export type TtsSettingsController = {
 };
 
 type TtsSettingsState = {
-  supportsTts: boolean;
   ttsEnabled: boolean;
   ttsVoice: string;
   ttsModel: string;
 };
 
 function stateFromSettings(settings: {
-  aiProvider?: unknown;
-  aiManualBaseUrl?: unknown;
   aiTtsEnabled?: unknown;
   aiTtsVoice?: unknown;
   aiTtsModel?: unknown;
 }): TtsSettingsState {
-  const provider = resolveAiProvider({
-    aiProvider:
-      typeof settings.aiProvider === 'string'
-        ? settings.aiProvider
-        : DEFAULT_AI_PROVIDER_ID,
-    aiManualBaseUrl:
-      typeof settings.aiManualBaseUrl === 'string'
-        ? settings.aiManualBaseUrl
-        : '',
-  });
   return {
-    supportsTts: providerSupportsTts(provider),
     ttsEnabled: settings.aiTtsEnabled === true,
     ttsVoice: resolveGeminiTtsVoice(
       typeof settings.aiTtsVoice === 'string'
@@ -180,7 +161,6 @@ export function useTtsSettings(): TtsSettingsController {
   }, []);
 
   return {
-    supportsTts: state.supportsTts,
     ttsEnabled: state.ttsEnabled,
     ttsVoice: state.ttsVoice,
     ttsModel: state.ttsModel,

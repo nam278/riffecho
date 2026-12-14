@@ -33,7 +33,6 @@ import {
   MANUAL_AI_PROVIDER,
   manualAiModel,
   normalizeManualBaseUrl,
-  providerSupportsTts,
   resolveAiProvider,
   resolveGeminiTtsModel,
   resolveGeminiTtsVoice,
@@ -593,7 +592,7 @@ function SettingsLoadBlock({
 }
 
 /**
- * Settings → Nói core (spec §6.7 mục 4): the **Ưu tiên AI** engine switch,
+ * Settings → Nghe & Nói core (spec §6.7 mục 4): the **Ưu tiên AI** engine switch,
  * real OS STT status, Gemini key status + live model, mic permission
  * status. Key entry lives in the AI tab (#182 ended the P2 deviation):
  * this box only reports status and routes there. The key stays local
@@ -761,12 +760,13 @@ function SpeakingSection({
 }
 
 /**
- * Settings → Nói: lookup pronunciation through Google Gemini TTS
- * (#183, moved here from the AI tab in #226; pure UI relocation — same
- * storage keys, labels, copy/order and `providerSupportsTts` gating as
- * the extension group, with the mobile sheet wording and ≥44pt selects).
- * The group renders after the Máy nghe rows; a provider without TTS
- * keeps the on-device voice and says so.
+ * Settings → Nghe & Nói: lookup pronunciation through Google Gemini TTS
+ * (#183, moved here from the AI tab in #226; #232). Mirrors the Máy nghe
+ * arrangement above it: an `Ưu tiên AI` toggle, with the model/voice
+ * selects shown only while it is on (mobile sheet wording, ≥44pt
+ * selects). The engine is fixed Gemini and never depends on the provider
+ * selected in the AI tab; off, a missing key or any failure keeps the
+ * on-device voice.
  */
 function TtsSection({
   settings,
@@ -775,24 +775,23 @@ function TtsSection({
   settings: Settings;
   onPatch: (patch: Partial<Settings>) => void;
 }) {
-  const provider = resolveAiProvider(settings);
-
   return (
     <div className="flex flex-col gap-1.5">
       <span className="text-[11px] font-black tracking-[0.08em] text-muted-foreground uppercase">
-        Âm thanh
+        Phát âm
       </span>
-      {providerSupportsTts(provider) ? (
+      <div className="[&_[data-slot='toggle']]:min-h-11 [&_[data-slot='toggle']]:min-w-11">
+        <PreferenceToggle
+          checked={settings.aiTtsEnabled}
+          hint="Dùng cho nút loa trong sheet Tra từ, không đổi bản dịch."
+          label="Ưu tiên AI"
+          onChange={(checked) => onPatch({ aiTtsEnabled: checked })}
+        />
+      </div>
+      {settings.aiTtsEnabled ? (
         <div className="flex flex-col gap-2 rounded-lg border-2 border-foreground/20 bg-muted/40 p-2">
-          <PreferenceToggle
-            checked={settings.aiTtsEnabled}
-            hint="Dùng cho nút loa trong sheet Tra từ, không đổi bản dịch."
-            label="Phát âm bằng Google Gemini"
-            onChange={(checked) => onPatch({ aiTtsEnabled: checked })}
-          />
           <Field label="Model phát âm">
             <Select
-              disabled={!settings.aiTtsEnabled}
               items={GEMINI_TTS_MODELS.map((model) => ({
                 value: model.id,
                 label: model.label,
@@ -834,7 +833,6 @@ function TtsSection({
           </Field>
           <Field label="Giọng đọc">
             <Select
-              disabled={!settings.aiTtsEnabled}
               items={GEMINI_TTS_VOICES.map((voice) => ({
                 value: voice,
                 label: voice,
@@ -872,12 +870,7 @@ function TtsSection({
             máy và hiện gợi ý ngắn. Cần key Google ở trên.
           </p>
         </div>
-      ) : (
-        <p className="rounded-md border-2 border-foreground/30 bg-muted/60 px-2 py-1.5 text-[10px] leading-snug font-bold text-muted-foreground">
-          Provider này không có Google TTS; nút loa trong sheet Tra từ
-          vẫn phát âm bằng giọng trên máy.
-        </p>
-      )}
+      ) : null}
     </div>
   );
 }
