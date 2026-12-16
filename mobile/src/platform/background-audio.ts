@@ -56,7 +56,10 @@ export function stopBackgroundAudio(): Promise<void> {
  * Android 13+ needs POST_NOTIFICATIONS before the foreground-service
  * notification shows its "Dừng" action. Called when the learner turns
  * the opt-in setting on (a real tap); a denial never blocks playback.
- * Resolves true off Android/iOS or when already granted.
+ * Resolves true only when native reports the permission already granted
+ * (always true on iOS and Android < 13); resolves false off-native or on
+ * a first Android 13+ request while the system prompt is still pending.
+ * Callers must not gate playback on this value.
  */
 export async function requestBackgroundAudioNotificationPermission(): Promise<boolean> {
   if (!isNative()) return false;

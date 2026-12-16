@@ -90,6 +90,13 @@ public class BackgroundAudioPlugin extends Plugin {
         }
     }
 
+    /**
+     * Requests POST_NOTIFICATIONS on Android 13+ from the setting-toggle
+     * tap. Resolves the permission state observed before launching the
+     * system prompt, not the user's eventual answer (JS never gates on
+     * this value): a first request resolves {@code granted=false} while
+     * the dialog is still open; a later toggle sees the stored decision.
+     */
     @PluginMethod
     public void requestNotificationPermission(PluginCall call) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
