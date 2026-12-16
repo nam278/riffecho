@@ -13,6 +13,9 @@ import android.os.PowerManager;
 
 import androidx.core.app.NotificationCompat;
 
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+
 /**
  * Foreground mediaPlayback service for the opt-in Xem background audio
  * setting (mobile spec §8.8). The audio itself stays in the YouTube IFrame
@@ -36,6 +39,35 @@ public class BackgroundAudioService extends Service {
     private static final int STOP_REQUEST_CODE = 4103;
 
     private PowerManager.WakeLock wakeLock;
+    private static volatile boolean active = false;
+    private static final List<Runnable> activeChangedListeners =
+            new CopyOnWriteArrayList<>();
+
+    /** True while the mediaPlayback foreground service is running. */
+    public static boolean isActive() {
+        return active;
+    }
+
+    /** Register a main-thread callback for service active state changes. */
+    public static void addActiveChangedListener(Runnable listener) {
+        if (listener != null && !activeChangedListeners.contains(listener)) {
+            activeChangedListeners.add(listener);
+        }
+    }
+
+    /** Unregister a callback registered with addActiveChangedListener. */
+    public static void removeActiveChangedListener(Runnable listener) {
+        if (listener != null) activeChangedListeners.remove(listener);
+    }
+
+    private static void setActive(boolean next) {
+        boolean changed = active != next;
+        active = next;
+        if (!changed) return;
+        for (Runnable listener : activeChangedListeners) {
+            listener.run();
+        }
+    }
 
     @Override
     public void onCreate() {
@@ -62,6 +94,7 @@ public class BackgroundAudioService extends Service {
 
     @Override
     public void onDestroy() {
+        setActive(false);
         releaseWakeLock();
         stopForegroundCompat();
         super.onDestroy();
@@ -73,6 +106,7 @@ public class BackgroundAudioService extends Service {
     }
 
     private void stopPlaybackFromNotification() {
+        setActive(false);
         stopForegroundCompat();
         sendBroadcast(new Intent(ACTION_STOPPED).setPackage(getPackageName()));
         stopSelf();
@@ -127,6 +161,7 @@ public class BackgroundAudioService extends Service {
         } else {
             startForeground(NOTIFICATION_ID, notification);
         }
+        setActive(true);
     }
 
     private void createNotificationChannel() {

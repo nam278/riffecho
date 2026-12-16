@@ -19,7 +19,7 @@ vi.mock('@capacitor/app', () => ({
 
 import { App } from '@capacitor/app';
 
-import { onAppBackground } from '@/platform/app-lifecycle';
+import { onAppBackground, onAppStateChange } from '@/platform/app-lifecycle';
 
 describe('onAppBackground', () => {
   beforeEach(() => {
@@ -36,6 +36,14 @@ describe('onAppBackground', () => {
 
     stateListener?.({ isActive: false });
     expect(onBackground).toHaveBeenCalledTimes(1);
+  });
+
+  it('passes both background and foreground transitions through onAppStateChange', () => {
+    const onChange = vi.fn();
+    onAppStateChange(onChange);
+    stateListener?.({ isActive: false });
+    stateListener?.({ isActive: true });
+    expect(onChange.mock.calls).toEqual([[false], [true]]);
   });
 
   it('unsubscribe removes the native listener', async () => {

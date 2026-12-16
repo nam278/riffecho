@@ -35,6 +35,33 @@ describe('background audio native wiring', () => {
     expect(manifest).toContain('BackgroundAudioService');
   });
 
+  it('keeps the Android WebView page visible while the background-audio service is active', () => {
+    const mainActivity = read(
+      'android/app/src/main/java/com/riffecho/app/MainActivity.java',
+    );
+    expect(mainActivity).toContain('protected void load()');
+    expect(
+      mainActivity.indexOf('replaceWithBackgroundAudioWebView()'),
+    ).toBeLessThan(mainActivity.indexOf('super.load()'));
+
+    const webView = read(
+      'android/app/src/main/java/com/riffecho/app/BackgroundAudioWebView.java',
+    );
+    expect(webView).toContain('extends CapacitorWebView');
+    expect(webView).toContain('dispatchWindowVisibilityChanged');
+    expect(webView).toContain('onWindowVisibilityChanged');
+    expect(webView).toContain('BackgroundAudioService.isActive()');
+    expect(webView).toContain('addActiveChangedListener');
+
+    const service = read(
+      'plugins/background-audio/android/src/main/java/com/riffecho/app/backgroundaudio/BackgroundAudioService.java',
+    );
+    expect(service).toContain('addActiveChangedListener');
+    expect(service).toContain('setActive(true)');
+    expect(service).toContain('setActive(false)');
+    expect(webView).toContain('syncVisibility()');
+  });
+
   it('ships the local plugin dependency and native plugin registration', () => {
     const pkg = JSON.parse(read('package.json')) as {
       dependencies: Record<string, string>;

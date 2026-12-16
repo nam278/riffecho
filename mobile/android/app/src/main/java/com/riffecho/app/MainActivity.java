@@ -2,6 +2,8 @@ package com.riffecho.app;
 
 import android.os.Bundle;
 import android.view.View;
+import android.view.ViewGroup;
+import android.view.ViewParent;
 import android.webkit.WebView;
 
 import androidx.activity.EdgeToEdge;
@@ -10,6 +12,7 @@ import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 
 import com.getcapacitor.BridgeActivity;
+import com.getcapacitor.CapacitorWebView;
 
 import java.util.Locale;
 
@@ -17,6 +20,47 @@ public class MainActivity extends BridgeActivity {
 
     /** Last injected `--safe-area-inset-*` values, to avoid JS spam per dispatch. */
     private String lastInjectedInsets = "";
+
+    /**
+     * Swaps the XML-inflated CapacitorWebView for the window-visibility-aware
+     * subclass before Bridge.Builder resolves {@code R.id.webview}. The
+     * background-audio foreground service keeps the page visible while it
+     * runs so Android WebView does not pause the YouTube {@code <video>}
+     * when the Activity goes to the background (mobile spec §8.8).
+     */
+    @Override
+    protected void load() {
+        replaceWithBackgroundAudioWebView();
+        super.load();
+    }
+
+    private void replaceWithBackgroundAudioWebView() {
+        View content = findViewById(android.R.id.content);
+        if (!(content instanceof ViewGroup)) return;
+        CapacitorWebView current = findCapacitorWebView(content);
+        if (current == null || current instanceof BackgroundAudioWebView) return;
+        ViewParent parent = current.getParent();
+        if (!(parent instanceof ViewGroup group)) return;
+
+        BackgroundAudioWebView replacement = new BackgroundAudioWebView(this);
+        replacement.setId(current.getId());
+        replacement.setLayoutParams(current.getLayoutParams());
+        int index = group.indexOfChild(current);
+        group.removeView(current);
+        group.addView(replacement, index);
+        current.destroy();
+    }
+
+    private static CapacitorWebView findCapacitorWebView(View view) {
+        if (view instanceof CapacitorWebView webView) return webView;
+        if (view instanceof ViewGroup group) {
+            for (int index = 0; index < group.getChildCount(); index++) {
+                CapacitorWebView found = findCapacitorWebView(group.getChildAt(index));
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {

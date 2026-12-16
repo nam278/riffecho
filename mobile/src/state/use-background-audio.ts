@@ -9,14 +9,17 @@
  * the current adapter and stops the native session.
  *
  * Android WebView also pauses an HTML `<video>` (the YouTube IFrame's
- * media element) as soon as the page becomes hidden, even while the
- * foreground service keeps the process alive; audio-only elements keep
- * running. When the hidden transition starts from PLAYING/BUFFERING this
- * hook keeps the native session up and calls `play()` again to undo that
- * platform pause (once per background transition), so Xem audio keeps
- * playing while backgrounded/locked. If the resume never reaches an
- * active state the session stops; a later pause while backgrounded is a
- * normal stop, never another resume.
+ * media element) and fires visibilitychange as soon as the page becomes
+ * hidden, even while the foreground service keeps the process alive; with
+ * real YouTube the player pauses too. The Android app prevents that state
+ * while the service is active (`BackgroundAudioWebView`: page stays
+ * visible). This hook keeps a fallback for any WebView that still hides
+ * during a transition (race before the service starts, other platform):
+ * when the hidden transition starts from PLAYING/BUFFERING it keeps the
+ * native session up and calls `play()` again to undo that platform pause
+ * (once per background transition). If the resume never reaches an active
+ * state the session stops; a later pause while backgrounded is a normal
+ * stop, never another resume.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 

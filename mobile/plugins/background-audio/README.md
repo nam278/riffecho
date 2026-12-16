@@ -8,7 +8,11 @@ native audio session / foreground service alive while Xem is playing with
 - `start({title})` — iOS: set the `AVAudioSession` category to `.playback`
   and activate it (Info.plist declares `UIBackgroundModes: audio`).
   Android: start the `mediaPlayback` foreground service with an ongoing
-  notification ("Mở ứng dụng"/"Dừng") and a partial wake lock.
+  notification ("Mở ứng dụng"/"Dừng") and a partial wake lock. While the
+  service is active, `BackgroundAudioService.isActive()` + active-change
+  listeners let the app's `BackgroundAudioWebView` keep Chromium's page
+  visibility "visible" so the YouTube IFrame does not pause on background;
+  stopping the service restores the real window visibility.
 - `stop()` — iOS: deactivate + restore the previous session category.
   Android: stop the service + remove the notification.
 - `requestNotificationPermission()` — Android 13+: request
