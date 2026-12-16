@@ -286,3 +286,17 @@ describe('loadPlayerOpen subtitle settings', () => {
     expect(opened?.pageSubtitleStyle).toEqual(style);
   });
 });
+
+describe('loadPlayerOpen background audio setting', () => {
+  it('snapshots the mobile opt-in toggle, defaulting off', async () => {
+    await seed('aaaaaaaaaaa', 100);
+    expect((await loadPlayerOpen(storage, 'aaaaaaaaaaa'))?.backgroundAudio).toBe(
+      false,
+    );
+
+    await storage.updateSettings({ backgroundAudio: true });
+    expect((await loadPlayerOpen(storage, 'aaaaaaaaaaa'))?.backgroundAudio).toBe(
+      true,
+    );
+  });
+});

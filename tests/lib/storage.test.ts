@@ -958,6 +958,39 @@ describe('index migration', () => {
     expect((await storage.getIndex()).settings.autoScroll).toBe(false);
   });
 
+  it('defaults mobile background audio off for older indexes', async () => {
+    const area = createMemoryArea();
+    const legacySettings: Record<string, unknown> = {
+      ...DEFAULT_SETTINGS,
+      uiLang: 'en',
+    };
+    delete legacySettings.backgroundAudio;
+    area.data.set(INDEX_KEY, {
+      version: 1,
+      videoIds: [],
+      settings: legacySettings,
+    });
+
+    const storage = createRiffStorage(area);
+    const index = await storage.getIndex();
+
+    expect(index.settings.backgroundAudio).toBe(false);
+    expect(index.settings).toEqual({ ...DEFAULT_SETTINGS, uiLang: 'en' });
+  });
+
+  it('persists mobile background audio and rejects a non-boolean', async () => {
+    const area = createMemoryArea();
+    const storage = createRiffStorage(area);
+
+    await storage.updateSettings({ backgroundAudio: true });
+    expect((await storage.getIndex()).settings.backgroundAudio).toBe(true);
+
+    await expect(
+      storage.updateSettings({ backgroundAudio: 'yes' as never }),
+    ).rejects.toBeInstanceOf(StorageValidationError);
+    expect((await storage.getIndex()).settings.backgroundAudio).toBe(true);
+  });
+
   it('defaults the page subtitle bar on, below the video, for older indexes', async () => {
     const area = createMemoryArea();
     const legacySettings: Record<string, unknown> = {

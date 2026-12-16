@@ -18,7 +18,8 @@ let package = Package(
         .package(name: "CapgoCapacitorSpeechRecognition", path: "../../../node_modules/@capgo/capacitor-speech-recognition"),
         .package(name: "CapgoCapacitorSpeechSynthesis", path: "../../../node_modules/@capgo/capacitor-speech-synthesis"),
         .package(name: "CapacitorSecureStoragePlugin", path: "../../../node_modules/capacitor-secure-storage-plugin"),
-        .package(name: "RiffechoArticleBrowser", path: "../../../plugins/article-browser")
+        .package(name: "RiffechoArticleBrowser", path: "../../../plugins/article-browser"),
+        .package(name: "RiffechoBackgroundAudio", path: "../../../plugins/background-audio")
     ],
     targets: [
         .target(
@@ -31,7 +32,8 @@ let package = Package(
                 .product(name: "CapgoCapacitorSpeechRecognition", package: "CapgoCapacitorSpeechRecognition"),
                 .product(name: "CapgoCapacitorSpeechSynthesis", package: "CapgoCapacitorSpeechSynthesis"),
                 .product(name: "CapacitorSecureStoragePlugin", package: "CapacitorSecureStoragePlugin"),
-                .product(name: "RiffechoArticleBrowser", package: "RiffechoArticleBrowser")
+                .product(name: "RiffechoArticleBrowser", package: "RiffechoArticleBrowser"),
+                .product(name: "RiffechoBackgroundAudio", package: "RiffechoBackgroundAudio")
             ]
         )
     ]

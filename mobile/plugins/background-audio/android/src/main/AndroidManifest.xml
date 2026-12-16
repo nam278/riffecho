@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Opt-in Xem background audio (mobile spec §8.8): mediaPlayback
+         foreground service + ongoing notification ("Mở ứng dụng"/"Dừng").
+         FOREGROUND_SERVICE_MEDIA_PLAYBACK is required on Android 14+;
+         POST_NOTIFICATIONS is requested when the learner enables the
+         setting on Android 13+; WAKE_LOCK keeps audio going while the
+         screen is locked (held only for the service lifetime). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
+    <application>
+        <service
+            android:name="com.riffecho.app.backgroundaudio.BackgroundAudioService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback"
+            android:stopWithTask="true" />
+    </application>
+</manifest>

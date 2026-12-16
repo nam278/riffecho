@@ -173,6 +173,13 @@ App Store / Google Play) under the same public policy
 (`store/privacy-policy.md`, section "Mobile app — reading"). The mobile-only
 feature is **Trình duyệt dịch** (tab label **Trình duyệt**, #217–#227): the
 extension has no equivalent and none of these paths exist in the extension.
+Mobile also has an opt-in **Phát nền ở Xem** setting (default off, mobile
+spec §8.8) using iOS `UIBackgroundModes: audio` + `AVAudioSession` playback
+and an Android `mediaPlayback` foreground service + ongoing notification
+(`FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, `WAKE_LOCK`, and
+`POST_NOTIFICATIONS` requested on Android 13+ only when the setting is
+turned on). It only keeps the local YouTube player audio running in Xem; no
+data is collected or transmitted.
 
 Ready-to-paste declaration text for the mobile stores:
 

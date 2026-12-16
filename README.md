@@ -76,7 +76,7 @@ Những điều còn lại luôn ở trên máy:
 - API key AI (nếu có) lưu local, **không sync, không mã hóa** — ai mở được profile Chrome là đọc được; extension không log key.
 - Không lưu audio/transcript/bản ghi; không chấm phát âm bằng AI; không có tài khoản RiffEcho hay máy chủ nào.
 - Panel dock trong trang là iframe cross-origin: trang YouTube không đọc được nội dung panel hay dữ liệu của extension.
-- App mobile: lịch sử đọc của **Trình duyệt dịch** (tiêu đề, URL, nguồn, thời điểm mở; tối đa 30 mục) lưu ngay trên máy và xoá được từng mục/toàn bộ (xoá toàn bộ dữ liệu trong Cài đặt cũng xoá key này); toàn văn bài và audio không được lưu. Bản dịch đoạn và câu trả lời giải thích đã xong nằm trong **cache AI** có giới hạn trên máy (90 ngày, tối đa 2.000 câu trả lời), xoá bằng **Xoá cache AI** trong Cài đặt. Ẩn quảng cáo trên trang bài chỉ là `display:none` sau khi tải — không chặn request.
+- App mobile: lịch sử đọc của **Trình duyệt dịch** (tiêu đề, URL, nguồn, thời điểm mở; tối đa 30 mục) lưu ngay trên máy và xoá được từng mục/toàn bộ (xoá toàn bộ dữ liệu trong Cài đặt cũng xoá key này); toàn văn bài và audio không được lưu. Bản dịch đoạn và câu trả lời giải thích đã xong nằm trong **cache AI** có giới hạn trên máy (90 ngày, tối đa 2.000 câu trả lời), xoá bằng **Xoá cache AI** trong Cài đặt. Ẩn quảng cáo trên trang bài chỉ là `display:none` sau khi tải — không chặn request. **Phát nền ở Xem** là tùy chọn opt-in mặc định tắt, chỉ giữ audio local (audio session iOS / foreground service + thông báo Android, xin quyền thông báo khi bật) — không gửi dữ liệu đi.
 
 ## Giao diện
 
@@ -101,6 +101,8 @@ Bản **iOS/Android** dùng chung một app trong [`mobile/`](mobile/) (Capacito
 | ![Màn Nghe chép trên mobile với kết quả đúng từng từ](store/mobile/nghe-chep.png) | ![Màn Hành trình trên mobile với các chặng và đồng hành](store/mobile/hanh-trinh.png) |
 
 Trên mobile còn có tab **Trình duyệt** (trang đầy đủ: **Trình duyệt dịch**) để đọc báo tiếng Anh trong app: một ô nhập thông minh (gõ từ khoá thì mở trang kết quả Google ngay trong app, dán địa chỉ thì mở thẳng trang gốc trong WebView), 6 nguồn đọc sẵn (VOA Learning English, BBC Learning English, Guardian, Tuổi Trẻ News, Vietnam News, VnExpress International), chạm/bôi đen để tra từ như các màn khác, nút **Dịch**, chip loa và chip **Giải thích** theo từng đoạn (khi AI đã cấu hình), cùng **Giải thích câu này** khi bạn bôi chọn cụm từ hai từ trở lên và đã cấu hình AI, cùng lịch sử đọc tối đa 30 bài lưu trên máy. Trang gốc là bề mặt đọc duy nhất; bài tải lỗi trong app thì có nút mở bằng trình duyệt hệ thống. Các đường mạng liên quan nằm trong bảng Riêng tư ở trên.
+
+Mobile còn có tùy chọn **Phát nền ở Xem** (Cài đặt → Thiết lập chung, mặc định tắt): bật để video đang phát ở Xem tiếp tục ra tiếng khi ẩn app/khoá máy; trên Android có thông báo **Mở ứng dụng**/**Dừng** và xin quyền thông báo khi bật. Luyện và Nghe chép vẫn dừng khi xuống nền.
 
 Chi tiết: [`docs/product-truth/projects/riff/mobile-spec.md`](docs/product-truth/projects/riff/mobile-spec.md).
 

@@ -15,6 +15,7 @@ dependencies {
     implementation project(':capgo-capacitor-speech-synthesis')
     implementation project(':capacitor-secure-storage-plugin')
     implementation project(':riffecho-article-browser')
+    implementation project(':riffecho-background-audio')
 
 }
 

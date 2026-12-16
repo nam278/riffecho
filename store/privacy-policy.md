@@ -1,12 +1,12 @@
 # RiffEcho Privacy Policy
 
-**Last updated:** 14 December 2026
+**Last updated:** 16 December 2026
 
 RiffEcho is a Chrome extension for practising English with YouTube videos. The
 RiffEcho iOS/Android app shares the same learning features and this policy's
 commitments; extension sections describe the Chrome extension, mobile-only
 material is labelled `mobile app`, and the mobile app adds one reading feature the extension does not
-have (**Trình duyệt dịch**, see "Mobile app — reading" below). There is
+have (**Trình duyệt dịch**, see "Mobile app — reading" below) and an opt-in local background-audio setting (see "Mobile app — local background audio" below). There is
 no RiffEcho account and no RiffEcho server. This policy explains what data
 RiffEcho handles, where it goes, and the choices you have.
 
@@ -26,6 +26,8 @@ RiffEcho handles, where it goes, and the choices you have.
   / tapped paragraph for **Giải thích**, to your configured AI provider only on
   your tap and only when AI is configured — never silently. Details in
   "Mobile app — reading" below.
+- On the mobile app, the opt-in **Phát nền ở Xem** setting (off by default)
+  keeps audio playing locally in the background; it collects and sends no data.
 - No analytics, no advertising, and no sale of data.
 - RiffEcho does not read or change page content except to show its own UI and to
   read the text you select for lookup.
@@ -217,6 +219,21 @@ search key.
 Publisher and Google pages have their own privacy policies; what they
 receive is what any browser visit to those pages would send them.
 
+## Mobile app — local background audio (opt-in)
+
+On the mobile app only, **Cài đặt → Thiết lập chung → Phát nền ở Xem** is
+off by default. When you turn it on and watch a video in **Xem**, the app
+keeps the YouTube player's audio playing while the app is in the
+background or the screen is locked: iOS uses the app's audio background
+mode (`AVAudioSession` playback), and Android runs a local media-playback
+foreground service with an ongoing notification showing the video title
+and **Mở ứng dụng** / **Dừng** actions (Android 13+ asks for notification
+permission when you enable the setting). This is local playback only: no
+audio or usage data is sent to RiffEcho or any third party, and no audio
+is stored. Turning the setting off, pausing, leaving the player,
+switching to Luyện/Nghe chép or closing the app stops it; those other
+modes and the default setting still stop audio in the background.
+
 ## Permissions
 
 - **`storage`** — save settings, saved videos, progress, and local caches.
@@ -307,4 +324,7 @@ rule 11, cụm bạn bôi chọn hoặc đoạn bạn bấm nút **Giải thích
 đoạn bạn bấm loa chỉ gửi tới Gemini TTS khi đã bật Google TTS trong Cài đặt → Nghe & Nói
 (tắt thì giọng trên máy đọc, không gửi gì). Lịch sử đọc (tiêu đề, URL, nguồn,
 thời điểm mở; tối đa 30) lưu trên máy, xoá được từng mục/toàn bộ; không lưu
-toàn văn bài, bản dịch hay audio.
+toàn văn bài, bản dịch hay audio. Trên mobile, tùy chọn **Phát nền ở Xem**
+(mặc định tắt) chỉ giữ audio local qua audio session iOS hoặc foreground
+service + thông báo Android (xin quyền thông báo khi bật); không gửi dữ liệu đi
+và không lưu audio.

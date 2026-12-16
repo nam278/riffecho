@@ -153,6 +153,8 @@ export type PlayerOpen = {
   video: VideoRecord;
   resumeIndex: number;
   autoScroll: boolean;
+  /** Mobile-only opt-in Xem background audio (mobile spec §8.8). */
+  backgroundAudio: boolean;
   dictationIgnoreEdgeExtras: boolean;
   /** Translation settings snapshot for Xem VI (#181/#182). */
   translationEnabled: boolean;
@@ -205,6 +207,7 @@ export async function loadPlayerOpen(
     video,
     resumeIndex: Math.max(activeIndex, 0),
     autoScroll: index.settings.autoScroll,
+    backgroundAudio: index.settings.backgroundAudio ?? false,
     dictationIgnoreEdgeExtras: index.settings.dictationIgnoreEdgeExtras,
     translationEnabled: index.settings.translationEnabled,
     translationSource: index.settings.translationSource,

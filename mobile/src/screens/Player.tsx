@@ -88,6 +88,7 @@ import { LookupSheet } from '@/screens/LookupSheet';
 import { ManualAbPanel } from '@/screens/ManualAbPanel';
 import { RowPlayButton, SentenceList } from '@/screens/SentenceList';
 import { TranslationSheet } from '@/screens/TranslationSheet';
+import { shouldKeepVideoPlayingInBackground } from '@/state/background-audio';
 import {
   buildDrillCheckResult,
   drillCheckGate,
@@ -106,6 +107,7 @@ import {
 } from '@/state/use-dictation';
 import type { DictationGameView } from '@/state/use-dictation-game';
 import { useDictationPlayer } from '@/state/use-dictation-player';
+import { useBackgroundAudio } from '@/state/use-background-audio';
 import { useLiveTranscript } from '@/state/use-live-transcript';
 import { useLuyenSession } from '@/state/use-luyen';
 import { useManualAbSession } from '@/state/use-manual-ab';
@@ -269,6 +271,14 @@ export function PlayerScreen({
   const dictationMode = mode === 'dictation';
   const luyenMode = mode === 'practice';
   const segmentPlayer = useDictationPlayer(adapter, dictationMode || luyenMode);
+  // Opt-in background audio (mobile spec §8.8): native session/service
+  // lives only while Xem is playing with the setting on.
+  useBackgroundAudio({
+    adapter,
+    title: player.status === 'ready' ? player.video.title : 'RiffEcho',
+    watching,
+    enabled: player.status === 'ready' && player.backgroundAudio,
+  });
 
   // VI translation (#181/#182): Xem only — the hook stays inert in the
   // practice modes, so no VI text can leak a dictation answer. The
@@ -891,18 +901,34 @@ export function PlayerScreen({
   }, [dictationSegmentId, stopDictationPlayback]);
 
   // Background (ticket #167): pause the video, end any dictation pass and
-  // flush the dictation save before the OS suspends the WebView. Nothing
+  // flush the dictation save before the OS suspends the WebView. The one
+  // opt-in exception (mobile spec §8.8) is Xem with Settings.backgroundAudio
+  // on while the player is playing/buffering — the native plugin keeps
+  // audio alive and this handler leaves the video running. Nothing
   // auto-resumes when the app returns to the foreground.
   const adapterRef = useRef<PlayerAdapter | null>(null);
+  const watchingRef = useRef(watching);
+  const backgroundAudioEnabledRef = useRef(false);
   useEffect(() => {
     adapterRef.current = adapter;
+    watchingRef.current = watching;
+    backgroundAudioEnabledRef.current =
+      player.status === 'ready' && player.backgroundAudio;
   });
   const flushDictation = dictation.flush;
   useEffect(
     () =>
       onAppBackground(() => {
-        adapterRef.current?.pause();
-        stopDictationPlayback();
+        const current = adapterRef.current;
+        const keepPlaying = shouldKeepVideoPlayingInBackground({
+          watching: watchingRef.current,
+          backgroundAudioEnabled: backgroundAudioEnabledRef.current,
+          playerState: current?.getState() ?? -1,
+        });
+        if (!keepPlaying) {
+          current?.pause();
+          stopDictationPlayback();
+        }
         flushDictation();
       }),
     [flushDictation, stopDictationPlayback],

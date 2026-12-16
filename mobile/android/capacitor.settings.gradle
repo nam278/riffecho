@@ -23,3 +23,6 @@ project(':capacitor-secure-storage-plugin').projectDir = new File('../node_modul
 
 include ':riffecho-article-browser'
 project(':riffecho-article-browser').projectDir = new File('../plugins/article-browser/android')
+
+include ':riffecho-background-audio'
+project(':riffecho-background-audio').projectDir = new File('../plugins/background-audio/android')
