@@ -4,8 +4,9 @@
  * 2026-12-15) styles mobile's in-video subtitle overlay with the same
  * style fields as the extension; there is no under-player row or
  * placement toggle on mobile. Thiết lập chung owns the P1 core — theme,
- * all five extension skins, auto-scroll, game toggle, edge-extras
- * tolerance, storage usage + two-step wipe. Nói owns the Máy nghe engine
+ * all five extension skins, auto-scroll, opt-in **Phát nền ở Xem**
+ * (mobile spec §8.8), game toggle, edge-extras tolerance, storage usage +
+ * two-step wipe. Nói owns the Máy nghe engine
  * core (#173): Ưu tiên AI switch, OS STT status, Gemini key status + live
  * model, mic permission status, and the Google TTS pronunciation group
  * (#226, moved here from the AI tab). Dịch owns the EN–VI translation
@@ -76,6 +77,7 @@ import {
   ToggleGroup,
   ToggleGroupItem,
 } from '@riff/components/ui/toggle-group';
+import { requestBackgroundAudioNotificationPermission } from '@/platform/background-audio';
 import {
   probeGeminiKey,
   type GeminiKeyProbe,
@@ -352,6 +354,20 @@ export function SettingsScreen({
                   onChange={(checked) =>
                     patchSettings({ pauseVideoOnLookup: checked })
                   }
+                />
+              </div>
+
+              <div className="[&_[data-slot='toggle']]:min-h-11 [&_[data-slot='toggle']]:min-w-11">
+                <PreferenceToggle
+                  checked={settings.backgroundAudio}
+                  hint="Ở Xem, video đang phát tiếp tục ra tiếng khi ẩn app hoặc khoá máy. Luyện và Nghe chép vẫn dừng; Android hiện thông báo có nút Mở ứng dụng/Dừng."
+                  label="Phát nền ở Xem"
+                  onChange={(checked) => {
+                    if (checked) {
+                      void requestBackgroundAudioNotificationPermission();
+                    }
+                    patchSettings({ backgroundAudio: checked });
+                  }}
                 />
               </div>
 

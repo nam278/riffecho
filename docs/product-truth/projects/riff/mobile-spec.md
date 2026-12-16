@@ -52,7 +52,7 @@ Những thứ này không tồn tại trên mobile. Vì vậy app mobile phải 
 ## 3. Không mục tiêu
 
 - Không overlay lên app YouTube hoặc trang YouTube.
-- Không tải video/audio khỏi YouTube, không chặn quảng cáo, không phát nền, không PiP.
+- Không tải video/audio khỏi YouTube, không chặn quảng cáo, không PiP. Phát nền chỉ là tùy chọn opt-in mặc định tắt ở Xem (§8.8).
 - Không account, cloud sync, PvP, leaderboard, backend RiffEcho.
 - Không chấm điểm phát âm. **Kiểm tra** vẫn là text-match của những gì engine nghe được.
 - Không port Chrome Web Speech, Chrome Translator, `chrome.*`, side panel, popup, page-subtitle content script/strip ngoài trang, page-wide lookup. (Phụ đề trong video của app là lớp overlay vẽ trong Player trên iframe — xem §6.3.)
@@ -71,7 +71,7 @@ Những thứ này không tồn tại trên mobile. Vì vậy app mobile phải 
 7. **Game là lớp trình bày.** Game đọc diff có sẵn, không chấm lại, không tạo đường học thứ hai.
 8. **Text-match, không pronunciation score.** Copy và UI không được ám chỉ điểm phát âm.
 9. **Một surface.** Không còn “panel vs in-page”; chỉ có app.
-10. **Không giữ state trong native background.** App xuống background thì video dừng; state nằm trong storage.
+10. **Không giữ state trong native background.** State nằm trong storage; app xuống background thì video dừng, trừ tùy chọn opt-in **Phát nền ở Xem** (§8.8) chỉ giữ audio session/foreground service cho đúng phiên Xem đang phát (không lưu state native, không tự phát lại khi quay foreground).
 11. **Parity trình bày với extension (chốt 2026-12-13).** Tính năng, bố cục/trình bày, copy, icon lucide và theme của mobile theo cùng kiểu với extension; nguồn thật là component extension tương ứng và `app/sidepanel/style.css`. Chỉ lệch khi spec này bắt buộc (tap phát lần đầu ở Nghe chép, target ≥44pt, bottom tab/Home, tính năng theo phase P2/P3); mọi khác biệt thấy được khác phải ghi justification ở ticket/spec, không tự chế trong code. Luật vận hành chi tiết nằm ở mục “Mobile parity rule” trong `AGENTS.md`.
 
 ## 5. Phạm vi chức năng
@@ -239,6 +239,7 @@ type Route =
 - Video sticky trên cùng; transcript cuộn dưới.
 - Câu đang phát highlight; seek bằng nút **Phát** riêng từng dòng (`startMs + 50ms` qua `seekToSegment`) — bấm vào chữ không seek nữa (#210, quyết định chủ app 2026-12-13: hàng thụ động để chừa mặt cho tra từ bằng tap).
 - Auto-scroll bật/tắt trong Settings → Thiết lập chung; tạm dừng auto-scroll 3s sau khi người dùng chạm transcript.
+- **Phát nền ở Xem** (`Settings.backgroundAudio`, mobile-only, mặc định tắt): bật thì video đang phát/buffering ở Xem tiếp tục ra tiếng khi ẩn app hoặc khoá máy; chi tiết §8.8.
 - Nút loa từng câu đọc câu đó bằng TTS (OS TTS mặc định).
 - **Phụ đề trong video** (owner request 2026-12-15, thay quyết định bỏ overlay 2026-12-13): khi `Settings.pageSubtitle` bật, Player vẽ overlay ngay trên video ở chế độ **Xem** — câu đang phát (EN) và bản dịch VI của chính câu đó khi bật dịch (đang tải thì giữ dòng VI trống cho khỏi nhảy chiều cao, giống extension). Overlay nằm trong wrapper video của app (trên iframe YouTube, `pointer-events: none` để không chặn điều khiển video) và neo sát đáy video (`bottom: 0`, padding trong 4px — theo yêu cầu chủ app 2026-12-15), theo đúng `activeIndex` của transcript (ẩn ở khoảng trống/trước câu đầu/sau câu cuối), ẩn khi `adSuspected`, khi video đang ở Nghe chép hoặc Luyện (card bài tập đã hiện câu mục tiêu; không lộ đáp án), khi transcript rỗng. Không có content script hay thanh dưới video trên mobile; luôn dùng surface `in-video` của `lib/page-subtitle-style` (`resolvePageSubtitleStyle`), cùng field style `Settings.pageSubtitleStyle` với extension: chữ EN/VI mặc định trắng, viền tự động Drop Shadow, VI opacity 0.92, nền trong suốt; cỡ chữ adaptive theo bề rộng khung video qua container query `cqw`: EN `clamp(10px, 3.333cqw, 28px)`, VI `clamp(8px, 2.778cqw, 20px)`, nhân `sizePercent` (đạt ~12px/10px ở khung ~360px như look trước, tự phình tới trần 28px/20px của extension ở fullscreen landscape/tablet, còn khung ngang nhỏ ngoài fullscreen (24dvh cap) chạm sàn 10px/8px; preview Phụ đề vẫn dùng 12/10px đại diện), line-height 1.35, font/weight/italic/màu/cỡ/kiểu viền/độ đậm viền/nền tuỳ chỉnh giống extension (VI mặc định italic theo style dùng chung, owner 2026-12-15). Caption gốc của YouTube vẫn tắt (`cc_load_policy: 0`) để không lộ đáp án ở Nghe chép. Overlay là lớp app nên đi cùng app fullscreen stage (§8.2): vẫn phủ trên video khi phóng to; nút fullscreen native của YouTube bị tắt (`fs: 0`) để không mất overlay.
 - “⋮” mở Video actions: Dịch, Tra từ, `/btw`, Lưu/Xoá video.
@@ -357,6 +358,7 @@ Năm tab trên mobile, giữ thứ tự và copy như extension:
    - Theme: Sáng / Tối / Hệ thống.
    - Skin: Sổ tay / Comic / Phòng thu / Tạp chí / Băng từ.
    - Tự cuộn transcript.
+   - **Phát nền ở Xem** (`Settings.backgroundAudio`, mặc định tắt; chi tiết §8.8).
    - Game bật/tắt; Tàng Kinh Các; Xoá hành trình.
    - Bỏ qua từ thừa đầu/cuối.
    - Dữ liệu: dung lượng đã dùng, xoá toàn bộ dữ liệu (2 bước).
@@ -919,14 +921,17 @@ Nguồn hiệu lực trên mobile:
 - **External link:** mở YouTube bằng `window.open(url, '_system')` hoặc `Browser` plugin nếu cần.
 - **Network:** `navigator.onLine` + lỗi fetch; banner offline.
 - **Orientation:** cho phép xoay; player 16:9; fullscreen stage của app (không dùng fullscreen native của IFrame; `fs: 0`).
-- **Notifications/background audio:** không.
+- **Notifications/background audio (mobile-only opt-in, owner 2026-12-16):** `Settings.backgroundAudio` mặc định tắt, toggle **Phát nền ở Xem** ở Cài đặt → Thiết lập chung. Khi bật, chỉ ở **Xem** và khi YouTube player đang PLAYING (1) hoặc BUFFERING (3), video tiếp tục phát khi app xuống nền/khoá máy; thiếu một điều kiện (Luyện/Nghe chép, pause/end/cued/unstarted, tắt toggle) thì vẫn xử lý như ticket #167: pause video, dừng pass dictation, flush save. Rời Player/đổi video/tắt toggle dừng native session; quay lại foreground không tự play/resume (chỉ đọc lại state player để đồng bộ). Poll Xem vẫn 0 tick khi background; buffering giữ nguyên một session, không stop/start. Không có đường mạng/audio rời máy; không lưu audio/transcript.
+  - **iOS:** plugin local `mobile/plugins/background-audio` bật `AVAudioSession` `.playback` + active khi session Xem chạy, lưu category/mode/options cũ và khôi phục khi stop; `Info.plist` khai báo `UIBackgroundModes: audio` (feature opt-in, không tự bật âm thanh). Không cần runtime notification permission.
+  - **Android:** cùng plugin chạy foreground service `mediaPlayback` (khai báo + merge quyền `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, `POST_NOTIFICATIONS`, `WAKE_LOCK`) với ongoing notification (tiêu đề video, “Đang phát trong nền”, action **Mở ứng dụng** + **Dừng**, tap notification mở app), partial wake lock giữ khi khoá máy, `stopWithTask` dọn khi gạt app. **Dừng** dừng service, broadcast `stopRequested` → JS pause adapter. Toggle bật lần đầu xin `POST_NOTIFICATIONS` (Android 13+); từ chối không chặn phát, chỉ có thể ẩn notification. Notification hiện trong lúc bật toggle + Xem đang phát kể cả foreground (yêu cầu foreground service) và mất khi pause/end/rời Player/đổi mode/tắt toggle/app bị gạt.
+  - Manifest app cuối cùng thêm các quyền trên từ plugin (không xin thừa); plugin đăng ký qua `cap sync` như `article-browser`. **Manual QA còn mở trên máy thật:** hành vi YouTube IFrame/WKWebView/WebView khi background/khoá máy và âm thanh thực tế (simulator/emulator chỉ xác nhận build + unit test hook/session; chưa có thiết bị thật trong phiên này).
 
 ### 8.9. Native notes
 
 **Android:**
 
 - `minSdk 26`, `compileSdk 37`, `targetSdk` theo Capacitor 9.
-- Permissions: `INTERNET`, `RECORD_AUDIO`; không xin quyền thừa.
+- Permissions: `INTERNET`, `RECORD_AUDIO` (merge từ plugin nhận dạng), `MODIFY_AUDIO_SETTINGS` (manifest app), và từ plugin background-audio: `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, `POST_NOTIFICATIONS`, `WAKE_LOCK`; không xin quyền thừa. (`POST_NOTIFICATIONS` chỉ hỏi khi bật **Phát nền ở Xem**.)
 - `android:allowBackup="false"` hoặc backup rules loại trừ secure storage.
 - `usesCleartextTraffic=false` (trừ dev localhost).
 - `configChanges` cho rotation/keyboard để WebView không recreate.
@@ -937,8 +942,7 @@ Nguồn hiệu lực trên mobile:
 **iOS:**
 
 - iOS 16+; Swift Package Manager hoặc CocoaPods theo template Capacitor 9.
-- `Info.plist`: `NSMicrophoneUsageDescription`, `NSSpeechRecognitionUsageDescription`.
-- Không bật background audio mode.
+- `Info.plist`: `NSMicrophoneUsageDescription`, `NSSpeechRecognitionUsageDescription`, `UIBackgroundModes: audio` (chỉ active `AVAudioSession` `.playback` qua plugin `background-audio` khi bật **Phát nền ở Xem** và Xem đang phát; mặc định tắt).
 - Safe area: notch/Dynamic Island; bottom home indicator.
 - WKWebView: test `capacitor://localhost` với IFrame API; `iosScheme` không thể là http/https, nên fallback là `server.url` local https (dev-only) hoặc chấp nhận giới hạn.
 - MediaRecorder MIME: `audio/mp4` fallback.
@@ -967,7 +971,7 @@ type StorageError = 'quota' | 'invalid' | 'unavailable';
 
 - App khởi động < 2s trên máy Android tầm trung (không tính video).
 - Bundle initial < 450KB gzip; lazy-load Journey/game/lookup.
-- Poll player 10Hz khi active, 0 khi pause/background.
+- Poll player 10Hz khi active, 0 khi pause/background (kể cả lúc phát nền opt-in — native session giữ audio, poll Xem dừng khi `document.hidden`).
 - Scroll transcript dùng `content-visibility: auto` nếu list dài; không render 1000 row cùng lúc.
 - Ghi settings debounce 300ms; progress 1s; flush khi background.
 
@@ -993,7 +997,7 @@ type StorageError = 'quota' | 'invalid' | 'unavailable';
 
 ### Store / ToS
 
-- Dùng IFrame Player chính thức; không chặn ad; không tải stream; không phát nền.
+- Dùng IFrame Player chính thức; không chặn ad; không tải stream; không phát nền trừ tùy chọn opt-in **Phát nền ở Xem** (§8.8).
 - Không dùng logo/thương hiệu YouTube gây nhầm lẫn.
 - App name/icon riêng; mô tả “học tiếng Anh với video YouTube”.
 - Chuẩn bị privacy manifest iOS, microphone/speech usage descriptions.
@@ -1215,6 +1219,7 @@ Một bản mobile được coi là “xong v1” khi:
 |---|---|
 | `theme`, `themeStyle` | Giữ |
 | `autoScroll` | Giữ |
+| `backgroundAudio` | Mobile-only, mặc định tắt: **Phát nền ở Xem** (§8.8) |
 | `dictationGame` | Giữ |
 | `dictationIgnoreEdgeExtras` | Giữ |
 | `practiceMode` | Giữ (mode gần nhất) |

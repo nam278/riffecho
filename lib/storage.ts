@@ -213,6 +213,8 @@ export type Settings = {
   dictationIgnoreEdgeExtras: boolean;
   /** v1.3 watch mode follows the playing riff; can be turned off in the panel. */
   autoScroll: boolean;
+  /** Mobile-only: keep Xem video audio playing while the app is backgrounded; opt-in, off by default. */
+  backgroundAudio: boolean;
   /** v1.11 read-only subtitle strip on the YouTube watch page. */
   pageSubtitle: boolean;
   /** v1.17 in-player overlay is opt-in; absent/old indexes default below. */
@@ -279,6 +281,7 @@ export const DEFAULT_SETTINGS: Settings = {
   dictationGame: true,
   dictationIgnoreEdgeExtras: true,
   autoScroll: true,
+  backgroundAudio: false,
   pageSubtitle: true,
   pageSubtitleInVideo: false,
   pageSubtitleStyle: createDefaultPageSubtitleStyle(),
@@ -710,6 +713,8 @@ const settingsShape = z
     dictationIgnoreEdgeExtras: z.boolean().default(true),
     // Optional so indexes written before watch auto-scroll existed keep it on.
     autoScroll: z.boolean().default(true),
+    // Mobile-only opt-in: older indexes and the extension default it off.
+    backgroundAudio: z.boolean().default(false),
     // Optional so indexes written before v1.11 default the page bar on.
     pageSubtitle: z.boolean().default(true),
     // Optional so pre-v1.16 indexes default below; explicit v1.16 values survive.
