@@ -3,8 +3,11 @@
  * yields the active sentence, play/pause and the ad heuristic; taps seek;
  * the active segment is saved for resume. Inert unless `enabled` (watch
  * mode) so dictation/practice modes do not poll or overwrite progress.
- * The 100ms clock lives in a ref: state is written only when the active
- * sentence (or play/pause) actually changes, because a 10x/s setState
+ * The clock poll is skipped while the app is backgrounded (document hidden
+ * or Capacitor appStateChange inactive, since background audio keeps the
+ * Android WebView page visible). The 100ms clock lives in a ref: state is
+ * written only when the active sentence (or play/pause) actually changes,
+ * because a 10x/s setState
  * re-rendered the whole 158-row transcript and made taps sluggish on
  * Android while Xem played (Luyện, where the clock is inert, stayed
  * responsive — owner report 2026-12-13).
@@ -20,6 +23,7 @@ import type { Segment } from '@riff/lib/messages';
 import type { RiffStorage } from '@riff/lib/storage';
 
 import type { PlayerAdapter } from '@/platform/player';
+import { onAppStateChange } from '@/platform/app-lifecycle';
 import { saveActiveSegment } from '@/state/library';
 import type { PlayerState } from '@/state/use-player';
 import {
@@ -89,6 +93,10 @@ export function useWatchPlayer(
   const savedIndexRef = useRef(-1);
   const repollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pollRef = useRef<() => void>(() => undefined);
+  // While opt-in background audio plays in Xem, Android keeps the WebView
+  // page visible (so YouTube does not pause), so document.hidden cannot
+  // gate background work. Track Capacitor's Activity lifecycle instead.
+  const appActiveRef = useRef(true);
 
   const adapter = player.status === 'ready' ? player.adapter : null;
   const segments = useMemo<Segment[]>(
@@ -99,6 +107,7 @@ export function useWatchPlayer(
   const poll = useCallback(() => {
     if (adapter === null) return;
     if (typeof document !== 'undefined' && document.hidden) return;
+    if (!appActiveRef.current) return;
     const sample: ClockSample = {
       timeMs: adapter.getTimeMs(),
       durationMs: adapter.getDurationMs(),
@@ -141,6 +150,14 @@ export function useWatchPlayer(
   }, [adapter, segments]);
   // Latest poll for the one-shot re-poll timer (stable identity per adapter).
   pollRef.current = poll;
+
+  useEffect(
+    () =>
+      onAppStateChange((isActive) => {
+        appActiveRef.current = isActive;
+      }),
+    [],
+  );
 
   // Autoplay once per adapter on entering Xem (see header). The
   // adapter is marked attempted up front — not when PLAYING is seen —

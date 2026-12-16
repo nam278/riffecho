@@ -9,6 +9,22 @@ import { createRoot, type Root } from 'react-dom/client';
 import { act } from 'react-dom/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+const lifecycleMocks = vi.hoisted(() => ({
+  listeners: new Set<(isActive: boolean) => void>(),
+  setActive(isActive: boolean) {
+    for (const listener of [...this.listeners]) listener(isActive);
+  },
+}));
+
+vi.mock('@/platform/app-lifecycle', () => ({
+  onAppStateChange: (onChange: (isActive: boolean) => void) => {
+    lifecycleMocks.listeners.add(onChange);
+    return () => {
+      lifecycleMocks.listeners.delete(onChange);
+    };
+  },
+}));
+
 import type { PlayerAdapter } from '@/platform/player';
 import { useWatchPlayer, type WatchState } from '@/state/use-watch';
 import type { PlayerState } from '@/state/use-player';
@@ -87,6 +103,7 @@ afterEach(() => {
   container?.remove();
   root = null;
   container = null;
+  lifecycleMocks.listeners.clear();
 });
 
 describe('useWatchPlayer autoplay', () => {
@@ -172,6 +189,33 @@ describe('useWatchPlayer autoplay', () => {
     adapter.emitState(1);
     expect(latest?.activeIndex).toBe(1);
     expect(renderCount).toBe(afterFirstTick + 1);
+  });
+
+  it('skips clock polling while the app is backgrounded', () => {
+    let clock = 0;
+    const adapter = fakeAdapter(() => clock);
+    const segments = [
+      { id: 'a', startMs: 0, endMs: 1_000, text: 'one' },
+      { id: 'b', startMs: 1_000, endMs: 2_000, text: 'two' },
+    ];
+    mount();
+    render(readyPlayer(adapter, segments), true);
+    adapter.isPaused = () => false;
+    clock = 100;
+    adapter.emitState(1);
+    expect(latest?.activeIndex).toBe(0);
+
+    // Native background audio keeps the Android WebView page visible, so
+    // document.hidden is false; Capacitor's appStateChange still gates the
+    // clock while the Activity is stopped.
+    act(() => lifecycleMocks.setActive(false));
+    clock = 1_500;
+    adapter.emitState(1);
+    expect(latest?.activeIndex).toBe(0);
+
+    act(() => lifecycleMocks.setActive(true));
+    adapter.emitState(1);
+    expect(latest?.activeIndex).toBe(1);
   });
 
   it('plays again for a remounted adapter (retry)', () => {
