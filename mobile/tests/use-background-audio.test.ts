@@ -397,6 +397,32 @@ describe('useBackgroundAudio', () => {
     expect(handle.current?.()).toBe(false);
   });
 
+  it('keeps the session when playback became active silently before the resume timeout', () => {
+    vi.useFakeTimers();
+    const { adapter, emit, setStateSilently } = fakeAdapter(1);
+    const handle: { current: (() => boolean) | null } = { current: null };
+    mount();
+    render({
+      adapter,
+      watching: true,
+      enabled: true,
+      onHandle: (fn) => {
+        handle.current = fn;
+      },
+    });
+    setDocumentHidden(true);
+    emit(2);
+    expect(adapter.play).toHaveBeenCalledTimes(1);
+    // Playback recovered without emitting a PLAYING/BUFFERING event.
+    setStateSilently(1);
+
+    act(() => {
+      vi.advanceTimersByTime(2_050);
+    });
+    expect(mocks.stop).not.toHaveBeenCalled();
+    expect(handle.current?.()).toBe(false);
+  });
+
   it('expires an unused hidden-pause window without stopping playback', () => {
     vi.useFakeTimers();
     const { adapter, emit } = fakeAdapter(1);
