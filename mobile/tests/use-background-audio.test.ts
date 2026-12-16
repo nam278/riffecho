@@ -95,18 +95,21 @@ function Probe(props: {
   title?: string;
   watching: boolean;
   enabled: boolean;
+  onHandle?: (isResumingAfterHiddenPause: () => boolean) => void;
 }) {
-  useBackgroundAudio({
+  const isResumingAfterHiddenPause = useBackgroundAudio({
     adapter: props.adapter,
     title: props.title ?? 'Video title',
     watching: props.watching,
     enabled: props.enabled,
   });
+  props.onHandle?.(isResumingAfterHiddenPause);
   return null;
 }
 
 let root: Root | null = null;
 let container: HTMLDivElement | null = null;
+let documentHidden = false;
 
 function mount(): void {
   container = document.createElement('div');
@@ -119,9 +122,17 @@ function render(props: {
   title?: string;
   watching: boolean;
   enabled: boolean;
+  onHandle?: (isResumingAfterHiddenPause: () => boolean) => void;
 }): void {
   act(() => {
     root?.render(createElement(Probe, props));
+  });
+}
+
+function setDocumentHidden(next: boolean): void {
+  documentHidden = next;
+  act(() => {
+    document.dispatchEvent(new Event('visibilitychange'));
   });
 }
 
@@ -132,6 +143,11 @@ beforeEach(() => {
   mocks.addAppListener.mockClear();
   mocks.appListeners.clear();
   mocks.stopListener.current = null;
+  documentHidden = false;
+  Object.defineProperty(document, 'hidden', {
+    configurable: true,
+    get: () => documentHidden,
+  });
 });
 
 afterEach(() => {
@@ -141,6 +157,8 @@ afterEach(() => {
   container?.remove();
   root = null;
   container = null;
+  delete (document as unknown as { hidden?: boolean }).hidden;
+  vi.useRealTimers();
 });
 
 describe('useBackgroundAudio', () => {
@@ -230,5 +248,205 @@ describe('useBackgroundAudio', () => {
     });
     expect(mocks.start).toHaveBeenCalledTimes(2);
     expect(adapter.play).not.toHaveBeenCalled();
+  });
+
+  it('resumes once when the platform pauses the video on hidden', () => {
+    const { adapter, emit } = fakeAdapter(1);
+    const handle: { current: (() => boolean) | null } = { current: null };
+    mount();
+    render({
+      adapter,
+      watching: true,
+      enabled: true,
+      onHandle: (fn) => {
+        handle.current = fn;
+      },
+    });
+    expect(mocks.start).toHaveBeenCalledTimes(1);
+    expect(handle.current?.()).toBe(false);
+
+    setDocumentHidden(true);
+    expect(handle.current?.()).toBe(true);
+    expect(mocks.stop).not.toHaveBeenCalled();
+
+    // Android WebView pauses the <video> right after visibilitychange hidden.
+    emit(2);
+    expect(adapter.play).toHaveBeenCalledTimes(1);
+    expect(mocks.stop).not.toHaveBeenCalled();
+    expect(handle.current?.()).toBe(true);
+
+    // The resumed PLAYING state ends the hidden-resume window.
+    emit(1);
+    expect(handle.current?.()).toBe(false);
+    expect(mocks.stop).not.toHaveBeenCalled();
+    expect(mocks.start).toHaveBeenCalledTimes(1);
+
+    // A later pause while still backgrounded is a genuine stop.
+    emit(2);
+    expect(adapter.play).toHaveBeenCalledTimes(1);
+    expect(mocks.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it('resumes via the fallback check when a hidden pause emits no state event', () => {
+    vi.useFakeTimers();
+    const { adapter, setStateSilently, emit } = fakeAdapter(1);
+    const handle: { current: (() => boolean) | null } = { current: null };
+    mount();
+    render({
+      adapter,
+      watching: true,
+      enabled: true,
+      onHandle: (fn) => {
+        handle.current = fn;
+      },
+    });
+
+    setDocumentHidden(true);
+    setStateSilently(2);
+    expect(adapter.play).not.toHaveBeenCalled();
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+    expect(adapter.play).toHaveBeenCalledTimes(1);
+    expect(mocks.stop).not.toHaveBeenCalled();
+
+    emit(1);
+    expect(handle.current?.()).toBe(false);
+    expect(mocks.stop).not.toHaveBeenCalled();
+  });
+
+  it('resumes from the App background event when hidden events were missed', () => {
+    const { adapter, setStateSilently } = fakeAdapter(1);
+    mount();
+    render({ adapter, watching: true, enabled: true });
+    expect(mocks.start).toHaveBeenCalledTimes(1);
+
+    documentHidden = true;
+    setStateSilently(2);
+    act(() => {
+      for (const cb of [...mocks.appListeners]) cb({ isActive: false });
+    });
+    expect(adapter.play).toHaveBeenCalledTimes(1);
+    expect(mocks.stop).not.toHaveBeenCalled();
+  });
+
+  it('does not resume when backgrounded while already paused', () => {
+    const { adapter, emit } = fakeAdapter(2);
+    mount();
+    render({ adapter, watching: true, enabled: true });
+    expect(mocks.start).not.toHaveBeenCalled();
+
+    setDocumentHidden(true);
+    emit(2);
+    expect(adapter.play).not.toHaveBeenCalled();
+    expect(mocks.start).not.toHaveBeenCalled();
+    expect(mocks.stop).not.toHaveBeenCalled();
+  });
+
+  it('cancels the hidden-pause resume when notification "Dừng" fires', () => {
+    const { adapter, emit } = fakeAdapter(1);
+    mount();
+    render({ adapter, watching: true, enabled: true });
+    setDocumentHidden(true);
+
+    act(() => {
+      mocks.stopListener.current?.();
+    });
+    expect(adapter.pause).toHaveBeenCalledTimes(1);
+    expect(mocks.stop).toHaveBeenCalledTimes(1);
+
+    emit(2);
+    expect(adapter.play).not.toHaveBeenCalled();
+    expect(mocks.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it('clears a pending resume on foreground return without playing', () => {
+    const { adapter, setStateSilently } = fakeAdapter(1);
+    mount();
+    render({ adapter, watching: true, enabled: true });
+    setDocumentHidden(true);
+    setStateSilently(2);
+    setDocumentHidden(false);
+    expect(adapter.play).not.toHaveBeenCalled();
+    expect(mocks.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops the session when the hidden-pause resume fails', () => {
+    vi.useFakeTimers();
+    const { adapter, emit } = fakeAdapter(1);
+    const handle: { current: (() => boolean) | null } = { current: null };
+    mount();
+    render({
+      adapter,
+      watching: true,
+      enabled: true,
+      onHandle: (fn) => {
+        handle.current = fn;
+      },
+    });
+    setDocumentHidden(true);
+    emit(2);
+    expect(adapter.play).toHaveBeenCalledTimes(1);
+    expect(mocks.stop).not.toHaveBeenCalled();
+    expect(handle.current?.()).toBe(true);
+
+    act(() => {
+      vi.advanceTimersByTime(2_050);
+    });
+    expect(mocks.stop).toHaveBeenCalledTimes(1);
+    expect(handle.current?.()).toBe(false);
+  });
+
+  it('keeps the session when playback became active silently before the resume timeout', () => {
+    vi.useFakeTimers();
+    const { adapter, emit, setStateSilently } = fakeAdapter(1);
+    const handle: { current: (() => boolean) | null } = { current: null };
+    mount();
+    render({
+      adapter,
+      watching: true,
+      enabled: true,
+      onHandle: (fn) => {
+        handle.current = fn;
+      },
+    });
+    setDocumentHidden(true);
+    emit(2);
+    expect(adapter.play).toHaveBeenCalledTimes(1);
+    // Playback recovered without emitting a PLAYING/BUFFERING event.
+    setStateSilently(1);
+
+    act(() => {
+      vi.advanceTimersByTime(2_050);
+    });
+    expect(mocks.stop).not.toHaveBeenCalled();
+    expect(handle.current?.()).toBe(false);
+  });
+
+  it('expires an unused hidden-pause window without stopping playback', () => {
+    vi.useFakeTimers();
+    const { adapter, emit } = fakeAdapter(1);
+    const handle: { current: (() => boolean) | null } = { current: null };
+    mount();
+    render({
+      adapter,
+      watching: true,
+      enabled: true,
+      onHandle: (fn) => {
+        handle.current = fn;
+      },
+    });
+    setDocumentHidden(true);
+    expect(handle.current?.()).toBe(true);
+    act(() => {
+      vi.advanceTimersByTime(1_600);
+    });
+    expect(handle.current?.()).toBe(false);
+    expect(mocks.stop).not.toHaveBeenCalled();
+    expect(adapter.play).not.toHaveBeenCalled();
+
+    emit(2);
+    expect(adapter.play).not.toHaveBeenCalled();
+    expect(mocks.stop).toHaveBeenCalledTimes(1);
   });
 });
