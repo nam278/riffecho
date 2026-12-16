@@ -102,6 +102,49 @@ describe('background audio rules', () => {
       }),
     ).toBe(false);
   });
+
+  it('keeps the video alive while a hidden platform pause is being undone', () => {
+    expect(
+      shouldKeepVideoPlayingInBackground({
+        watching: true,
+        backgroundAudioEnabled: true,
+        playerState: 2,
+        hiddenResumePending: true,
+      }),
+    ).toBe(true);
+    expect(
+      shouldKeepVideoPlayingInBackground({
+        watching: true,
+        backgroundAudioEnabled: true,
+        playerState: 1,
+        hiddenResumePending: true,
+      }),
+    ).toBe(true);
+    expect(
+      shouldKeepVideoPlayingInBackground({
+        watching: false,
+        backgroundAudioEnabled: true,
+        playerState: 2,
+        hiddenResumePending: true,
+      }),
+    ).toBe(false);
+    expect(
+      shouldKeepVideoPlayingInBackground({
+        watching: true,
+        backgroundAudioEnabled: false,
+        playerState: 2,
+        hiddenResumePending: true,
+      }),
+    ).toBe(false);
+    expect(
+      shouldKeepVideoPlayingInBackground({
+        watching: true,
+        backgroundAudioEnabled: true,
+        playerState: 2,
+        hiddenResumePending: false,
+      }),
+    ).toBe(false);
+  });
 });
 
 describe('background audio plugin wrapper', () => {

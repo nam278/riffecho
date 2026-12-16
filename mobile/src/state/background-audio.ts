@@ -21,10 +21,13 @@ export function shouldKeepVideoPlayingInBackground(input: {
   watching: boolean;
   backgroundAudioEnabled: boolean;
   playerState: number;
+  /** A platform hidden-pause is being undone while backgrounding. */
+  hiddenResumePending?: boolean;
 }): boolean {
   return (
     input.watching &&
     input.backgroundAudioEnabled &&
-    isBackgroundAudioPlaybackState(input.playerState)
+    (isBackgroundAudioPlaybackState(input.playerState) ||
+      input.hiddenResumePending === true)
   );
 }

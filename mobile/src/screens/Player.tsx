@@ -272,8 +272,10 @@ export function PlayerScreen({
   const luyenMode = mode === 'practice';
   const segmentPlayer = useDictationPlayer(adapter, dictationMode || luyenMode);
   // Opt-in background audio (mobile spec §8.8): native session/service
-  // lives only while Xem is playing with the setting on.
-  useBackgroundAudio({
+  // lives only while Xem is playing with the setting on. The returned
+  // check tells the background handler when a platform hidden-pause is
+  // being undone so it must leave the video running.
+  const isResumingAfterHiddenPause = useBackgroundAudio({
     adapter,
     title: player.status === 'ready' ? player.video.title : 'RiffEcho',
     watching,
@@ -903,7 +905,8 @@ export function PlayerScreen({
   // Background (ticket #167): pause the video, end any dictation pass and
   // flush the dictation save before the OS suspends the WebView. The one
   // opt-in exception (mobile spec §8.8) is Xem with Settings.backgroundAudio
-  // on while the player is playing/buffering — the native plugin keeps
+  // on while the player is playing/buffering — or while the hook is undoing
+  // Android WebView's hidden-page `<video>` pause. The native plugin keeps
   // audio alive and this handler leaves the video running. Nothing
   // auto-resumes when the app returns to the foreground.
   const adapterRef = useRef<PlayerAdapter | null>(null);
@@ -924,6 +927,7 @@ export function PlayerScreen({
           watching: watchingRef.current,
           backgroundAudioEnabled: backgroundAudioEnabledRef.current,
           playerState: current?.getState() ?? -1,
+          hiddenResumePending: isResumingAfterHiddenPause(),
         });
         if (!keepPlaying) {
           current?.pause();
@@ -931,7 +935,7 @@ export function PlayerScreen({
         }
         flushDictation();
       }),
-    [flushDictation, stopDictationPlayback],
+    [flushDictation, isResumingAfterHiddenPause, stopDictationPlayback],
   );
 
   // Fullscreen locks the page scroll and yields Android back to exit the
