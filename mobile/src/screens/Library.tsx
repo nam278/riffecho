@@ -293,7 +293,7 @@ export function LibraryScreen({
             ))}
           </div>
 
-          <div className="mt-3 min-h-0 flex-1 overflow-y-auto overscroll-contain">
+          <div className="mt-3 min-h-0 flex-1 overflow-y-auto overscroll-contain pb-[var(--tab-bar-clearance)]">
             {!view.unlocked ? (
               <p className="rounded-md border-2 border-dashed border-foreground/30 bg-card/60 px-3 py-4 text-center text-sm font-bold text-muted-foreground">
                 <Lock

@@ -55,3 +55,33 @@ export function tabForRoute(route: Route): TabId {
       return 'home';
   }
 }
+
+/** Root route for a bottom tab; nested screens push their own routes. */
+export function routeForTab(tab: TabId): Route {
+  switch (tab) {
+    case 'journey':
+      return { name: 'journey' };
+    case 'reader':
+      return { name: 'reader' };
+    case 'settings':
+      return { name: 'settings' };
+    default:
+      return { name: 'home' };
+  }
+}
+
+/** The screen behind a pushed route; null on a root tab (swipe/back history handles those). */
+export function parentRoute(route: Route): Route | null {
+  switch (route.name) {
+    case 'player':
+      return { name: 'home' };
+    case 'library':
+      return route.from === 'journey'
+        ? { name: 'journey' }
+        : { name: 'settings' };
+    case 'article':
+      return { name: 'reader' };
+    default:
+      return null;
+  }
+}

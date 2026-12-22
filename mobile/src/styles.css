@@ -955,3 +955,104 @@
     animation: lookup-backdrop-in 180ms ease-out;
   }
 }
+
+/*
+ * Floating glass tab bar (owner-directed 2026-12-22, VMS mobile
+ * reference): the workspace runs under the bar to the bottom edge, so the
+ * shell drops the body's bottom inset and every screen clears
+ * `--tab-bar-clearance` at its end. Colors derive from the active skin's
+ * semantic tokens so all five skins and light/dark stay in sync.
+ */
+:root {
+  --safe-bottom: max(
+    env(safe-area-inset-bottom, 0px),
+    var(--safe-area-inset-bottom, 0px)
+  );
+  --tab-bar-height: 3.75rem;
+  --tab-bar-gap: 0.5rem;
+
+  --glass-bg: color-mix(in srgb, var(--card) 74%, transparent);
+  --glass-solid: var(--card);
+  --glass-border: color-mix(in srgb, var(--foreground) 10%, transparent);
+  --glass-edge: rgb(255 255 255 / 0.9);
+  --glass-shadow:
+    0 8px 24px -8px color-mix(in srgb, var(--foreground) 28%, transparent),
+    0 2px 6px -2px color-mix(in srgb, var(--foreground) 12%, transparent);
+  --glass-pill: color-mix(in srgb, var(--primary) 15%, transparent);
+  --glass-text: var(--muted-foreground);
+  --glass-on-text: var(--primary);
+  --glass-on-icon: var(--primary);
+}
+
+.dark {
+  --glass-bg: color-mix(in srgb, var(--card) 72%, transparent);
+  --glass-border: color-mix(in srgb, var(--foreground) 18%, transparent);
+  --glass-edge: rgb(255 255 255 / 0.14);
+  --glass-shadow:
+    0 8px 24px -8px rgb(0 0 0 / 0.6),
+    0 2px 6px -2px rgb(0 0 0 / 0.4);
+  --glass-pill: color-mix(in srgb, var(--primary) 22%, transparent);
+  --glass-text: var(--muted-foreground);
+  --glass-on-text: var(--foreground);
+  --glass-on-icon: var(--primary);
+}
+
+body:has([data-app-shell]) {
+  padding-bottom: 0;
+}
+
+[data-app-shell] {
+  --tab-bar-clearance: var(--safe-bottom);
+}
+
+[data-app-shell][data-tab-bar] {
+  --tab-bar-clearance: calc(
+    var(--tab-bar-height) + var(--tab-bar-gap) + var(--safe-bottom)
+  );
+}
+
+@layer utilities {
+  /* One blurred element only: the highlight on it is a plain translucent layer. */
+  .glass-bar {
+    background: var(--glass-bg);
+    -webkit-backdrop-filter: blur(20px) saturate(180%);
+    backdrop-filter: blur(20px) saturate(180%);
+    border: 1px solid var(--glass-border);
+    box-shadow:
+      inset 0 1px 0 var(--glass-edge),
+      var(--glass-shadow);
+  }
+
+  .glass-pill {
+    background: var(--glass-pill);
+    box-shadow: inset 0 1px 0 var(--glass-edge);
+  }
+
+  .glass-tab {
+    color: var(--glass-text);
+  }
+
+  .glass-tab[data-on] {
+    color: var(--glass-on-text);
+  }
+
+  .glass-tab[data-on] > svg {
+    color: var(--glass-on-icon);
+  }
+
+  @supports not (
+    (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))
+  ) {
+    .glass-bar {
+      background: var(--glass-solid);
+    }
+  }
+
+  @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+    .glass-bar {
+      background: var(--glass-solid);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+  }
+}

@@ -303,7 +303,7 @@ export function SettingsScreen({
         ) : null}
 
         <TabsContent
-          className="min-h-0 flex-1 overflow-y-auto px-4 py-3"
+          className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-[calc(0.75rem+var(--tab-bar-clearance))]"
           value="general"
         >
           {settings === null ? (
@@ -511,7 +511,7 @@ export function SettingsScreen({
           (entry) =>
             entry.id === 'speak' ? (
               <TabsContent
-                className="min-h-0 flex-1 overflow-y-auto px-4 py-3"
+                className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-[calc(0.75rem+var(--tab-bar-clearance))]"
                 key={entry.id}
                 value="speak"
               >
@@ -534,7 +534,7 @@ export function SettingsScreen({
               </TabsContent>
             ) : entry.id === 'subtitle' ? (
               <TabsContent
-                className="min-h-0 flex-1 overflow-y-auto px-4 py-3"
+                className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-[calc(0.75rem+var(--tab-bar-clearance))]"
                 key={entry.id}
                 value="subtitle"
               >
@@ -571,7 +571,7 @@ export function SettingsScreen({
               </TabsContent>
             ) : entry.id === 'translate' ? (
               <TabsContent
-                className="min-h-0 flex-1 overflow-y-auto px-4 py-3"
+                className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-[calc(0.75rem+var(--tab-bar-clearance))]"
                 key={entry.id}
                 value="translate"
               >
@@ -593,7 +593,7 @@ export function SettingsScreen({
               </TabsContent>
             ) : entry.id === 'ai' ? (
               <TabsContent
-                className="min-h-0 flex-1 overflow-y-auto px-4 py-3"
+                className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-[calc(0.75rem+var(--tab-bar-clearance))]"
                 key={entry.id}
                 value="ai"
               >

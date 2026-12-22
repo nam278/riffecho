@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { tabForRoute, visibleTabs } from '@/state/routes';
+import {
+  parentRoute,
+  routeForTab,
+  tabForRoute,
+  visibleTabs,
+} from '@/state/routes';
 
 describe('visibleTabs', () => {
   it('shows Journey while the dictation game is on', () => {
@@ -42,5 +47,33 @@ describe('tabForRoute', () => {
     expect(tabForRoute({ name: 'library', from: 'settings' })).toBe(
       'settings',
     );
+  });
+});
+
+describe('routeForTab', () => {
+  it('maps each bottom tab to its root route', () => {
+    expect(routeForTab('home')).toEqual({ name: 'home' });
+    expect(routeForTab('journey')).toEqual({ name: 'journey' });
+    expect(routeForTab('reader')).toEqual({ name: 'reader' });
+    expect(routeForTab('settings')).toEqual({ name: 'settings' });
+  });
+});
+
+describe('parentRoute', () => {
+  it('goes back from pushed screens to their root tab', () => {
+    expect(parentRoute({ name: 'home' })).toBeNull();
+    expect(parentRoute({ name: 'settings' })).toBeNull();
+    expect(parentRoute({ name: 'player', videoId: 'a', mode: 'watch' })).toEqual({
+      name: 'home',
+    });
+    expect(parentRoute({ name: 'library', from: 'journey' })).toEqual({
+      name: 'journey',
+    });
+    expect(parentRoute({ name: 'library', from: 'settings' })).toEqual({
+      name: 'settings',
+    });
+    expect(
+      parentRoute({ name: 'article', url: 'https://www.voanews.com/a/1' }),
+    ).toEqual({ name: 'reader' });
   });
 });
