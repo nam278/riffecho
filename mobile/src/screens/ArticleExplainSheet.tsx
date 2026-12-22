@@ -16,6 +16,7 @@ import { Loader2, Sparkles, X } from 'lucide-react';
 
 import { Button } from '@riff/components/ui/button';
 
+import { useBackDismiss } from '@/app/use-back';
 import {
   SENTENCE_EXPLAIN_FAILED_COPY,
   type ArticleSentenceExplanationOutcome,
@@ -78,6 +79,7 @@ export function ArticleExplainSheet({
     setClosing(true);
     closeTimerRef.current = window.setTimeout(onClose, 150);
   };
+  useBackDismiss(true, requestClose);
 
   // Mount-only: focus the close button so keyboard users land in the
   // dialog; Escape closes; unmount aborts any in-flight request,

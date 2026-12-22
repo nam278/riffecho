@@ -7,6 +7,7 @@ import android.view.ViewParent;
 import android.webkit.WebView;
 
 import androidx.activity.EdgeToEdge;
+import androidx.activity.OnBackPressedCallback;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
@@ -69,6 +70,36 @@ public class MainActivity extends BridgeActivity {
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
         drawBehindSystemBars();
+        handleBack();
+    }
+
+    /**
+     * Android back (button and edge gesture from either side): the web app
+     * closes its top open layer (sheet/dialog/fullscreen/WebView history),
+     * pops a pushed route, or returns to the previously visited tab, and
+     * answers true. When nothing is left, the press goes on to the system
+     * default (leave the app), as VMS mobile does. Capacitor's App plugin
+     * back handler stays off in capacitor.config.ts so this is the only
+     * dispatcher.
+     */
+    private void handleBack() {
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                OnBackPressedCallback callback = this;
+                getBridge().getWebView().evaluateJavascript(
+                        "!!window.__riffBack && window.__riffBack()",
+                        handled -> {
+                            if ("true".equals(handled)) {
+                                return;
+                            }
+                            // Step aside for this press only, then listen again.
+                            callback.setEnabled(false);
+                            getOnBackPressedDispatcher().onBackPressed();
+                            callback.setEnabled(true);
+                        });
+            }
+        });
     }
 
     /**

@@ -31,6 +31,7 @@ import {
   ToggleGroup,
   ToggleGroupItem,
 } from '@riff/components/ui/toggle-group';
+import { useBackDismiss } from '@/app/use-back';
 import type { DictationResult } from '@riff/lib/dictation';
 import {
   drillCardStatus,
@@ -200,6 +201,8 @@ export function DrillCard(props: DrillCardProps) {
   const micUnexplained = permission === 'prompt' || permission === 'unknown';
   const showSheet =
     micUnexplained && recorderStage === 'idle' && !hasTake && !sheetDismissed;
+
+  useBackDismiss(showSheet, () => setSheetDismissed(true));
 
   // Mic sheet focus management: focus lands on "Để sau" when it opens,
   // Esc dismisses, and closing returns focus to the Ghi âm button — or to

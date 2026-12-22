@@ -2,8 +2,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  isIosBackEdge,
-  isSystemEdge,
+  isLeftEdge,
   lockSwipe,
   ownsDrag,
   releaseVelocity,
@@ -63,14 +62,33 @@ describe('swipe geometry', () => {
     ).toBeCloseTo(78 / 50);
   });
 
-  it('leaves both edges to Android, and reads the left edge as back on iOS', () => {
-    expect(isSystemEdge(10, 400, 'android')).toBe(true);
-    expect(isSystemEdge(390, 400, 'android')).toBe(true);
-    expect(isSystemEdge(200, 400, 'android')).toBe(false);
-    expect(isSystemEdge(10, 400, 'ios')).toBe(false);
-    expect(isIosBackEdge(10, 'ios')).toBe(true);
-    expect(isIosBackEdge(40, 'ios')).toBe(false);
-    expect(isIosBackEdge(10, 'android')).toBe(false);
+  it('reads the left edge as back on iOS and Android, for right-edge next and left-edge back', () => {
+    expect(isLeftEdge(10, 'ios')).toBe(true);
+    expect(isLeftEdge(10, 'android')).toBe(true);
+    expect(isLeftEdge(40, 'ios')).toBe(false);
+    expect(isLeftEdge(40, 'android')).toBe(false);
+    expect(isLeftEdge(10, 'web')).toBe(false);
+    // Right edge has no special start block: dragging it left opens the next tab if there is one.
+    expect(
+      planSwipe({
+        direction: 'left',
+        hasLayers: false,
+        fromBackEdge: false,
+        tabs: ['home', 'reader', 'settings'],
+        active: 'home',
+        trail: [],
+      }),
+    ).toEqual({ tab: 'reader' });
+    expect(
+      planSwipe({
+        direction: 'left',
+        hasLayers: false,
+        fromBackEdge: false,
+        tabs: ['home', 'reader', 'settings'],
+        active: 'settings',
+        trail: [],
+      }),
+    ).toBe('resist');
   });
 
   it('leaves the finger to controls that drag sideways themselves', () => {

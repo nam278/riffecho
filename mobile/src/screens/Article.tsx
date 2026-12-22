@@ -63,7 +63,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { App } from '@capacitor/app';
+import { useBackDismiss } from '@/app/use-back';
 import { createAiSessionId } from '@riff/lib/ai';
 import type { LookupResult } from '@riff/lib/lookup';
 import type { RiffStorage } from '@riff/lib/storage';
@@ -277,16 +277,12 @@ export function ArticleScreen({
   const mountedRef = useRef(false);
   const surfaceRef = useRef(surface);
   surfaceRef.current = surface;
-  const canGoBackRef = useRef(canGoBack);
-  canGoBackRef.current = canGoBack;
   const lookupOpenRef = useRef(lookupOpen);
   lookupOpenRef.current = lookupOpen;
   const explainOpenRef = useRef(explainOpen);
   explainOpenRef.current = explainOpen;
   const currentUrlRef = useRef(currentUrl);
   currentUrlRef.current = currentUrl;
-  const onBackRef = useRef(onBack);
-  onBackRef.current = onBack;
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
   const historyAreaRef = useRef(historyArea);
@@ -948,41 +944,14 @@ export function ArticleScreen({
     return () => observer.disconnect();
   }, [frameOf, surface]);
 
-  // Android hardware back: sheet first, WebView history second,
-  // route back last (no-op listener off-Android).
-  useEffect(() => {
-    let cancelled = false;
-    let handle: { remove: () => Promise<void> } | undefined;
-    void App.addListener('backButton', () => {
-      if (explainOpenRef.current) {
-        void closeExplainSheet();
-        return;
-      }
-      if (lookupOpenRef.current) {
-        void closeLookupSheet();
-        return;
-      }
-      if (surfaceRef.current === 'webview' && canGoBackRef.current) {
-        void goBackArticleBrowser()
-          .then((result) => setCanGoBack(result.canGoBack))
-          .catch(() => undefined);
-        return;
-      }
-      onBackRef.current();
-    })
-      .then((next) => {
-        if (cancelled) {
-          void next.remove().catch(() => undefined);
-        } else {
-          handle = next;
-        }
-      })
+  // Android hardware back: open sheets register themselves on the back
+  // stack, so the WebView history layer is next, and AppShell's route
+  // fallback returns to the reader once WebView history is exhausted.
+  useBackDismiss(surface === 'webview' && canGoBack, () => {
+    void goBackArticleBrowser()
+      .then((result) => setCanGoBack(result.canGoBack))
       .catch(() => undefined);
-    return () => {
-      cancelled = true;
-      void handle?.remove().catch(() => undefined);
-    };
-  }, []);
+  });
 
   const handleBack = () => {
     if (surface === 'webview' && canGoBack) {
