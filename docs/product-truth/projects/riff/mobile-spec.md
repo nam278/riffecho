@@ -1,7 +1,7 @@
 ---
 title: RiffEcho Mobile — Spec
 status: approved
-last_updated: 2026-12-14
+last_updated: 2026-12-22
 document_type: product-spec
 ---
 
