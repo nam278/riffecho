@@ -10,8 +10,9 @@ import { Capacitor } from '@capacitor/core';
 
 import type { RiffStorage } from '@riff/lib/storage';
 
+import { installAppBack } from '@/app/back';
 import { MobileTabBar } from '@/app/MobileTabBar';
-import { isIosBackEdge } from '@/app/swipe';
+import { isLeftEdge } from '@/app/swipe';
 import { previousTab, planSwipe, visitTab } from '@/app/tab-history';
 import { useSwipe } from '@/app/use-swipe';
 import { mobileStorageArea } from '@/platform/storage';
@@ -100,19 +101,29 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
 
   // Swipe right on a pushed screen (Player, Library, Article) goes back to
   // its parent; on a root tab from the iOS left edge it returns to the
-  // previous tab visited.
-  const goBack = (): void => {
-    const parent = parentRoute(route);
-    if (parent !== null) {
-      setRoute(parent);
-      return;
-    }
+  // previous tab visited. Android back and the VMS back stack share this
+  // route/tab fallback once no layer (sheet, fullscreen, article history)
+  // takes the press; false at the start of history lets Android exit.
+  const goToPreviousTab = (): boolean => {
     const step = previousTab(trail.current, tabs);
-    if (step === null) return;
+    if (step === null) return false;
     trail.current = step.trail;
     shownTab.current = step.tab;
     setRoute(routeForTab(step.tab));
+    return true;
   };
+
+  const goBack = (): boolean => {
+    const parent = parentRoute(route);
+    if (parent !== null) {
+      setRoute(parent);
+      return true;
+    }
+    return goToPreviousTab();
+  };
+  const backFallbackRef = useRef(goBack);
+  backFallbackRef.current = goBack;
+  useEffect(() => installAppBack(() => backFallbackRef.current()), []);
 
   // Middle-of-screen horizontal drag switches to the neighbouring tab or
   // goes back (reference useSwipe): the screen follows the finger and
@@ -123,13 +134,17 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
     const plan = planSwipe({
       direction,
       hasLayers: parentRoute(route) !== null,
-      fromBackEdge: isIosBackEdge(startX, Capacitor.getPlatform()),
+      fromBackEdge: isLeftEdge(startX, Capacitor.getPlatform()),
       tabs,
       active: activeTab,
       trail: trail.current,
     });
     if (plan === 'back') {
-      return { run: goBack };
+      return {
+        run: () => {
+          goBack();
+        },
+      };
     }
     if (plan === null || plan === 'resist') return plan;
     return { run: () => setRoute(routeForTab(plan.tab)) };

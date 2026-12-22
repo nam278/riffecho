@@ -13,6 +13,7 @@ import { X } from 'lucide-react';
 import { Badge } from '@riff/components/ui/badge';
 import { Button } from '@riff/components/ui/button';
 
+import { useBackDismiss } from '@/app/use-back';
 import type { ViStatusCopy } from '@/state/translation-view';
 
 type TranslationSheetProps = {
@@ -45,6 +46,8 @@ export function TranslationSheet({
     kind: 'success' | 'error';
     text: string;
   } | null>(null);
+
+  useBackDismiss(true, onClose);
 
   useEffect(() => {
     closeRef.current?.focus();

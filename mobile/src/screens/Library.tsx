@@ -28,6 +28,7 @@ import type { RiffStorage } from '@riff/lib/storage';
 
 import { Button } from '@riff/components/ui/button';
 
+import { useBackDismiss } from '@/app/use-back';
 import { dictationGamePortraitKeyForEntityId } from '@/game/art';
 import { DictationGamePortrait } from '@/game/DictationGamePortrait';
 import {
@@ -160,6 +161,8 @@ export function LibraryScreen({
     readerId === null
       ? null
       : dictationGameLibraryReaderPosition(readerPages, readerId);
+  // Android back closes the reader sheet before leaving the Library route.
+  useBackDismiss(readerId !== null, () => setReaderId(null));
 
   // Reader sheet: Escape closes, focus lands on Close and returns to the
   // card that opened it (same pattern as the Journey chapter sheet).

@@ -31,6 +31,7 @@ import {
 } from '@riff/lib/lookup';
 import type { RiffStorage } from '@riff/lib/storage';
 
+import { useBackDismiss } from '@/app/use-back';
 import { nativeFetch } from '@/platform/native-http';
 import {
   speakOnDevice,
@@ -160,6 +161,7 @@ export function LookupSheet({
       onCloseRef.current();
     }, SHEET_CLOSE_MS);
   }, []);
+  useBackDismiss(true, requestClose);
   const runRef = useRef<(text: string) => void>(() => undefined);
 
   const stopSpeech = () => {

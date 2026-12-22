@@ -12,7 +12,7 @@ export type DragSample = { time: number; position: number };
 const LOCK_PX = 10;
 /** Sideways has to beat up and down by this much, so a sloppy scroll stays a scroll. */
 const SIDEWAYS_RATIO = 1.5;
-/** Android's gesture navigation takes drags starting here; iOS's back gesture starts here. */
+/** Left-edge back zone on iOS/Android when the system gesture does not take the touch itself. */
 const EDGE_PX = 24;
 const COMMIT_SHARE = 0.25;
 /** px per ms. */
@@ -60,11 +60,15 @@ export function shouldCommit({
   );
 }
 
-export const isSystemEdge = (x: number, width: number, platform: string) =>
-  platform === 'android' && (x < EDGE_PX || x > width - EDGE_PX);
-
-export const isIosBackEdge = (x: number, platform: string) =>
-  platform === 'ios' && x < EDGE_PX;
+/**
+ * A left-edge drag right goes back through the visited tab history on iOS
+ * and Android when the system gesture does not take the touch itself.
+ * Android's system edge gesture still triggers the same back stack through
+ * `window.__riffBack`; the right edge dragged left opens the next tab when
+ * there is one. A right edge at the last tab simply resists.
+ */
+export const isLeftEdge = (x: number, platform: string) =>
+  (platform === 'ios' || platform === 'android') && x < EDGE_PX;
 
 /**
  * What uses a sideways drag itself. `data-own-drag` marks the app's own

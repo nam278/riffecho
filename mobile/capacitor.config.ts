@@ -25,6 +25,12 @@ const config: CapacitorConfig = {
       : { url: LOCAL_SERVER_ORIGIN }),
   },
   plugins: {
+    // Android back (button + edge gesture) is routed through MainActivity →
+    // window.__riffBack (app/back.ts); the plugin's own handler would swallow
+    // the press once no Capacitor backButton listener is registered.
+    App: {
+      disableBackButtonHandler: true,
+    },
     CapacitorHttp: {
       enabled: false,
     },

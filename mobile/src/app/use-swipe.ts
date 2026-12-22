@@ -4,11 +4,9 @@
  * and runs what `plan` decides on release. Only `transform` is written,
  * and nothing is left on it at rest.
  */
-import { Capacitor } from '@capacitor/core';
 import { useEffect, useRef, type RefObject } from 'react';
 
 import {
-  isSystemEdge,
   lockSwipe,
   ownsDrag,
   releaseVelocity,
@@ -122,7 +120,6 @@ export function useSwipe(
         touch === undefined ||
         event.touches.length > 1 ||
         !(target instanceof Element) ||
-        isSystemEdge(touch.clientX, window.innerWidth, Capacitor.getPlatform()) ||
         ownsDrag(target, surface)
       ) {
         settle();

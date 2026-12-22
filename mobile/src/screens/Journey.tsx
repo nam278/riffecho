@@ -21,6 +21,7 @@ import {
 
 import { Button } from '@riff/components/ui/button';
 
+import { useBackDismiss } from '@/app/use-back';
 import { dictationGamePortraitKeyForEntityId } from '@/game/art';
 import { DictationGamePortrait } from '@/game/DictationGamePortrait';
 import {
@@ -166,6 +167,10 @@ export function JourneyScreen({
       triggerRef.current?.focus();
     };
   }, [selected]);
+
+  // Android back closes the share sheet first, then the chapter detail.
+  useBackDismiss(selected !== null, () => setSelected(null));
+  useBackDismiss(shareOpen, () => setShareOpen(false));
 
   if (profile === null) {
     return (

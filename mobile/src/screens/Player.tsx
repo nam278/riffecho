@@ -27,7 +27,6 @@ import {
   type ReactNode,
 } from 'react';
 
-import { App } from '@capacitor/app';
 import {
   ArrowLeft,
   Captions,
@@ -74,6 +73,7 @@ import type {
   RiffStorage,
 } from '@riff/lib/storage';
 
+import { useBackDismiss } from '@/app/use-back';
 import { onAppBackground } from '@/platform/app-lifecycle';
 import type { PlayerAdapter } from '@/platform/player';
 import { setSystemBarsHidden } from '@/platform/system-bars';
@@ -960,24 +960,8 @@ export function PlayerScreen({
       void setSystemBarsHidden(false);
     };
   }, [fullscreenStage]);
-  useEffect(() => {
-    if (!fullscreen) return;
-    let cancelled = false;
-    let handle: { remove: () => Promise<void> } | undefined;
-    void App.addListener('backButton', () => setFullscreen(false))
-      .then((next) => {
-        if (cancelled) {
-          void next.remove().catch(() => undefined);
-        } else {
-          handle = next;
-        }
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-      void handle?.remove().catch(() => undefined);
-    };
-  }, [fullscreen]);
+  // Android back leaves fullscreen before AppShell pops the Player route.
+  useBackDismiss(fullscreen, () => setFullscreen(false));
   useEffect(() => {
     if (player.status !== 'ready' && fullscreen) setFullscreen(false);
   }, [fullscreen, player.status]);

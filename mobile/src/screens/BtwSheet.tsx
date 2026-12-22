@@ -24,6 +24,7 @@ import { Textarea } from '@riff/components/ui/textarea';
 import { ToggleGroup, ToggleGroupItem } from '@riff/components/ui/toggle-group';
 import { cn } from '@/lib/utils';
 
+import { useBackDismiss } from '@/app/use-back';
 import {
   BTW_HISTORY_MAX_MESSAGES,
   BTW_QUESTION_MAX_LENGTH,
@@ -124,6 +125,8 @@ export function BtwSheet({
 
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
+
+  useBackDismiss(true, onClose);
 
   // Mount-only: focus the composer; Escape dismisses; focus returns
   // to the Hỏi AI trigger on close.

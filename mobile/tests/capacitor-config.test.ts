@@ -22,6 +22,10 @@ describe('capacitor config', () => {
     expect(config.plugins?.CapacitorHttp?.enabled).toBe(false);
   });
 
+  it('disables the Capacitor App back handler so MainActivity owns Android back', () => {
+    expect(config.plugins?.App?.disableBackButtonHandler).toBe(true);
+  });
+
   it('serves the bundle from the embedded loopback origin by default', () => {
     expect(config.server?.url).toBe(LOCAL_SERVER_ORIGIN);
     // cleartext is an unscoped Android-wide flag; only the dev override sets it.
