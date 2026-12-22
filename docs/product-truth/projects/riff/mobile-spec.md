@@ -1,7 +1,7 @@
 ---
 title: RiffEcho Mobile — Spec
 status: approved
-last_updated: 2026-12-14
+last_updated: 2026-12-22
 document_type: product-spec
 ---
 
@@ -169,6 +169,11 @@ Bottom tabs:
 - **Trình duyệt** (tiêu đề trang “Trình duyệt dịch”): đọc báo tiếng Anh trong app (§6.10, #217/#218); luôn hiện kể cả khi game tắt.
 - **Cài đặt**: 5 tab (Thiết lập chung, Dịch, Phụ đề, Nghe & Nói, AI).
 
+**Thanh tab & vuốt chuyển màn (owner-directed 2026-12-22, tham khảo VMS mobile):**
+
+- Thanh tab nổi dạng viên kính ở đáy, đè trên nội dung cuộn tới mép dưới (owner-directed 2026-12-22, làm giống VMS mobile): `glass-bar` rounded-full, nền kính mờ `--glass-bg` + `backdrop-filter: blur(20px) saturate(180%)`, viền `--glass-border`, viền sáng trong `--glass-edge` + shadow `--glass-shadow` (fallback `--glass-solid` khi không hỗ trợ backdrop-filter hoặc `prefers-reduced-transparency/contrast`); màu dẫn từ token skin/mode hiện tại (`--card`/`--foreground`/`--primary`/`--muted-foreground`) nên đủ 5 skin, sáng/tối. Một pill highlight `glass-pill` trượt tới tab đang mở (280ms + squash nhẹ, tôn trọng reduced motion), kéo được dọc thanh: quá 8px thì pill bám ngón tay, thả trong hàng mở tab dưới pill (thả ngoài hàng huỷ), click ngay sau kéo bị nuốt. Icon trên nhãn 11px, target ≥44pt, vẫn `aria-label="Điều hướng chính"` + `aria-current="page"`. Body bỏ padding-bottom khi có shell; thanh chừa `--tab-bar-gap` + `--safe-bottom`; mọi vùng cuộn của màn thêm `--tab-bar-clearance` ở cuối để nội dung cuối cuộn lên trên thanh.
+- Kéo ngang giữa màn nội dung: màn đi theo ngón tay; thả quá 25% bề rộng hoặc flick ≥0,5 px/ms (tối thiểu 30px) thì chuyển, không thì spring về; ở đầu/cuối hàng tab chỉ nhún 25% rồi về. Root tab: kéo trái mở tab kế tiếp đang hiện, kéo phải mở tab trước đó. Màn đẩy (Player, Library, Article): kéo phải quay về route cha, kéo trái không làm gì. iOS: kéo phải từ mép trái (≤24px) quay về tab vừa xem trước đó theo lịch sử tab nếu có, nếu không thì tab lân cận; Android chừa 24px sát mép cho gesture hệ thống. Input/textarea/contenteditable, thanh cuộn ngang, slider, video controls, sheet/dialog (role=dialog) và fullscreen video tự giữ gesture của chúng (`data-own-drag`/`ownsDrag`). Reduced motion: chuyển ngay không animation; cú click theo sau cú vuốt bị nuốt.
+
 Route stack tối giản, không URL:
 
 ```ts
@@ -182,7 +187,7 @@ type Route =
 ```
 
 - Android back: đóng sheet → pop route → thoát app.
-- iOS: back button trong header; không có gesture edge-pop tự động.
+- iOS: back button trong header; không có gesture edge-pop native — vuốt phải trong nội dung (hoặc từ mép trái) là gesture của app như trên.
 - Deep link/share-target để P4.
 
 ### 6.2. Home

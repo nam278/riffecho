@@ -4,12 +4,16 @@
  * lands on Home; recents + resume come from the library controller
  * over IndexedDB.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
-import { House, Map, Newspaper, Settings as SettingsIcon } from 'lucide-react';
+import { Capacitor } from '@capacitor/core';
 
 import type { RiffStorage } from '@riff/lib/storage';
 
+import { MobileTabBar } from '@/app/MobileTabBar';
+import { isIosBackEdge } from '@/app/swipe';
+import { previousTab, planSwipe, visitTab } from '@/app/tab-history';
+import { useSwipe } from '@/app/use-swipe';
 import { mobileStorageArea } from '@/platform/storage';
 import { savePracticeMode } from '@/state/library';
 import { useDictationGame } from '@/state/use-dictation-game';
@@ -20,22 +24,15 @@ import { LibraryScreen } from '@/screens/Library';
 import { PlayerScreen } from '@/screens/Player';
 import { ReaderHomeScreen } from '@/screens/ReaderHome';
 import { SettingsScreen } from '@/screens/Settings';
-import { tabForRoute, visibleTabs, type Route, type TabId } from '@/state/routes';
+import {
+  parentRoute,
+  routeForTab,
+  tabForRoute,
+  visibleTabs,
+  type Route,
+  type TabId,
+} from '@/state/routes';
 import { useAppearance } from '@/state/use-appearance';
-
-const TAB_LABELS: Record<TabId, string> = {
-  home: 'Học',
-  journey: 'Hành trình',
-  reader: 'Trình duyệt',
-  settings: 'Cài đặt',
-};
-
-const TAB_ICONS: Record<TabId, typeof House> = {
-  home: House,
-  journey: Map,
-  reader: Newspaper,
-  settings: SettingsIcon,
-};
 
 export function AppShell({ storage }: { storage: RiffStorage }) {
   const [route, setRoute] = useState<Route>({ name: 'home' });
@@ -77,18 +74,66 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
     }
   }, [route.name]);
 
-  const tabs = visibleTabs(dictationGame ?? false);
+  const tabs = useMemo(
+    () => visibleTabs(dictationGame ?? false),
+    [dictationGame],
+  );
   const activeTab = tabForRoute(route);
+  // Tabs the user came from, for swipe-back from the left edge (reference
+  // tab history); hidden tabs drop out through visitTab/previousTab.
+  const trail = useRef<readonly TabId[]>([]);
+  const shownTab = useRef<TabId>(activeTab);
+  useEffect(() => {
+    const from = shownTab.current;
+    shownTab.current = activeTab;
+    if (from !== activeTab) {
+      trail.current = visitTab(trail.current, from, activeTab, tabs);
+    }
+  }, [activeTab, tabs]);
   // If the game is off (e.g. toggled in a future Settings), never strand the
   // user on the hidden Journey route.
   const showJourney = route.name === 'journey' && dictationGame === true;
 
   const selectTab = (tab: TabId) => {
-    if (tab === 'home') setRoute({ name: 'home' });
-    else if (tab === 'journey') setRoute({ name: 'journey' });
-    else if (tab === 'reader') setRoute({ name: 'reader' });
-    else setRoute({ name: 'settings' });
+    setRoute(routeForTab(tab));
   };
+
+  // Swipe right on a pushed screen (Player, Library, Article) goes back to
+  // its parent; on a root tab from the iOS left edge it returns to the
+  // previous tab visited.
+  const goBack = (): void => {
+    const parent = parentRoute(route);
+    if (parent !== null) {
+      setRoute(parent);
+      return;
+    }
+    const step = previousTab(trail.current, tabs);
+    if (step === null) return;
+    trail.current = step.trail;
+    shownTab.current = step.tab;
+    setRoute(routeForTab(step.tab));
+  };
+
+  // Middle-of-screen horizontal drag switches to the neighbouring tab or
+  // goes back (reference useSwipe): the screen follows the finger and
+  // slides in/out as the route changes. Sheets/dialogs, inputs,
+  // horizontal scrollers, sliders and fullscreen video keep their drags.
+  const surfaceRef = useRef<HTMLDivElement>(null);
+  useSwipe(surfaceRef, (direction, startX) => {
+    const plan = planSwipe({
+      direction,
+      hasLayers: parentRoute(route) !== null,
+      fromBackEdge: isIosBackEdge(startX, Capacitor.getPlatform()),
+      tabs,
+      active: activeTab,
+      trail: trail.current,
+    });
+    if (plan === 'back') {
+      return { run: goBack };
+    }
+    if (plan === null || plan === 'resist') return plan;
+    return { run: () => setRoute(routeForTab(plan.tab)) };
+  });
 
   // The article host's native WebView owns the frame while shown:
   // the tab pill hides so the container (and the native frame
@@ -98,117 +143,99 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
 
   return (
     <div
-      className="flex h-full min-h-0 flex-col text-foreground"
+      className="relative flex h-full min-h-0 flex-col overflow-hidden text-foreground"
+      data-app-shell=""
       data-skin-surface=""
+      data-tab-bar={hideTabBar ? undefined : ''}
     >
-      {route.name === 'player' ? (
-        <PlayerScreen
-          focus={playerFocus}
-          game={game}
-          mode={route.mode}
-          onBack={() => setRoute({ name: 'home' })}
-          onFocusChange={setPlayerFocus}
-          onModeChange={(mode) => {
-            setRoute({ name: 'player', videoId: route.videoId, mode });
-            setPlayerFocus(mode !== 'watch');
-            void savePracticeMode(storage, mode).catch(() => undefined);
-          }}
-          storage={storage}
-          videoId={route.videoId}
-        />
-      ) : route.name === 'library' ? (
-        <LibraryScreen
-          onBack={() =>
-            setRoute(
-              route.from === 'journey'
-                ? { name: 'journey' }
-                : { name: 'settings' },
-            )
-          }
-          onBackToPractice={() => setRoute({ name: 'home' })}
-          storage={storage}
-        />
-      ) : showJourney ? (
-        <JourneyScreen
-          onOpenLibrary={() => setRoute({ name: 'library', from: 'journey' })}
-          onPrestige={game.prestige}
-          onResetGame={game.resetGame}
-          profile={game.profile}
-        />
-      ) : route.name === 'settings' ? (
-        <SettingsScreen
-          onAppearanceChange={(theme, skin) => {
-            appearance.setTheme(theme);
-            appearance.setSkin(skin);
-          }}
-          onDataCleared={() => setRoute({ name: 'home' })}
-          onGameChange={setDictationGame}
-          onOpenLibrary={() =>
-            setRoute({ name: 'library', from: 'settings' })
-          }
-          onResetGame={game.resetGame}
-          storage={storage}
-        />
-      ) : route.name === 'reader' ? (
-        <ReaderHomeScreen
-          historyArea={mobileStorageArea}
-          onOpenArticle={(url) => setRoute({ name: 'article', url })}
-        />
-      ) : route.name === 'article' ? (
-        <ArticleScreen
-          historyArea={mobileStorageArea}
-          onBack={() => setRoute({ name: 'reader' })}
-          storage={storage}
-          url={route.url}
-        />
-      ) : (
-        <HomeScreen
-          onOpenPlayer={(videoId, mode) => {
-            setRoute({ name: 'player', videoId, mode });
-            setPlayerFocus(mode !== 'watch');
-          }}
-          storage={storage}
-        />
-      )}
+      <div
+        className="relative flex min-h-0 flex-1 touch-pan-y flex-col"
+        ref={surfaceRef}
+      >
+        {route.name === 'player' ? (
+          <PlayerScreen
+            focus={playerFocus}
+            game={game}
+            mode={route.mode}
+            onBack={() => setRoute({ name: 'home' })}
+            onFocusChange={setPlayerFocus}
+            onModeChange={(mode) => {
+              setRoute({ name: 'player', videoId: route.videoId, mode });
+              setPlayerFocus(mode !== 'watch');
+              void savePracticeMode(storage, mode).catch(() => undefined);
+            }}
+            storage={storage}
+            videoId={route.videoId}
+          />
+        ) : route.name === 'library' ? (
+          <LibraryScreen
+            onBack={() =>
+              setRoute(
+                route.from === 'journey'
+                  ? { name: 'journey' }
+                  : { name: 'settings' },
+              )
+            }
+            onBackToPractice={() => setRoute({ name: 'home' })}
+            storage={storage}
+          />
+        ) : showJourney ? (
+          <JourneyScreen
+            onOpenLibrary={() =>
+              setRoute({ name: 'library', from: 'journey' })
+            }
+            onPrestige={game.prestige}
+            onResetGame={game.resetGame}
+            profile={game.profile}
+          />
+        ) : route.name === 'settings' ? (
+          <SettingsScreen
+            onAppearanceChange={(theme, skin) => {
+              appearance.setTheme(theme);
+              appearance.setSkin(skin);
+            }}
+            onDataCleared={() => setRoute({ name: 'home' })}
+            onGameChange={setDictationGame}
+            onOpenLibrary={() =>
+              setRoute({ name: 'library', from: 'settings' })
+            }
+            onResetGame={game.resetGame}
+            storage={storage}
+          />
+        ) : route.name === 'reader' ? (
+          <ReaderHomeScreen
+            historyArea={mobileStorageArea}
+            onOpenArticle={(url) => setRoute({ name: 'article', url })}
+          />
+        ) : route.name === 'article' ? (
+          <ArticleScreen
+            historyArea={mobileStorageArea}
+            onBack={() => setRoute({ name: 'reader' })}
+            storage={storage}
+            url={route.url}
+          />
+        ) : (
+          <HomeScreen
+            onOpenPlayer={(videoId, mode) => {
+              setRoute({ name: 'player', videoId, mode });
+              setPlayerFocus(mode !== 'watch');
+            }}
+            storage={storage}
+          />
+        )}
+      </div>
 
-      {/* Floating iOS-native-style tab pill (owner-directed): icon over
-          label, the active tab sits on its own rounded highlight. It stays
-          in flow (nothing scrolls under it) and keeps ≥44pt targets. No
-          env(safe-area-inset-bottom) here: body already pads it in
-          styles.css, adding it again lifted the pill ~34pt too high. */}
+      {/* Floating tab row in flow (mobile spec §6.1, owner 2026-12-22):
+          transparent bar with a sliding highlight, no bar background or
+          blur; keeps ≥44pt targets and keeps content from scrolling
+          underneath. No env(safe-area-inset-bottom) here: body already
+          pads it in styles.css. */}
       {hideTabBar ? null : (
-        <div className="shrink-0 px-3 pt-2 pb-2">
-          <nav
-            aria-label="Điều hướng chính"
-            className="comic-shadow-sm flex items-center gap-1 rounded-full border-2 border-foreground bg-card p-1.5"
-          >
-            {tabs.map((tab) => {
-              const Icon = TAB_ICONS[tab];
-              const active = activeTab === tab;
-              return (
-                <button
-                  aria-current={active ? 'page' : undefined}
-                  className={`flex min-h-11 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-full px-2 py-1 ${
-                    active
-                      ? 'bg-secondary text-secondary-foreground'
-                      : 'text-muted-foreground'
-                  }`}
-                  key={tab}
-                  onClick={() => selectTab(tab)}
-                  type="button"
-                >
-                  <Icon
-                    aria-hidden="true"
-                    className={`size-[22px] ${active ? 'fill-current' : ''}`}
-                  />
-                  <span className="text-center text-[10px] leading-tight font-black">
-                    {TAB_LABELS[tab]}
-                  </span>
-                </button>
-              );
-            })}
-          </nav>
-        </div>
+        <MobileTabBar
+          activeTab={activeTab}
+          onTabChange={selectTab}
+          tabs={tabs}
+        />
       )}
     </div>
   );

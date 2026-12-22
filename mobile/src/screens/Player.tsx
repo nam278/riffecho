@@ -1682,6 +1682,7 @@ export function PlayerScreen({
             ? 'fixed inset-0 z-50 flex items-center justify-center overflow-hidden bg-black'
             : 'contents'
         }
+        data-own-drag={fullscreenStage ? '' : undefined}
         onPointerDown={
           fullscreenStage ? () => revealFullscreenToggle() : undefined
         }
@@ -1931,7 +1932,7 @@ export function PlayerScreen({
         manualTraining && drillCard !== null ? (
           <div className="flex min-h-0 flex-1 flex-col">
             <div
-              className={`max-h-full shrink-0 overflow-y-auto px-4 pb-3 ${focus ? 'pt-2' : ''}`}
+              className={`max-h-full shrink-0 overflow-y-auto px-4 pb-[calc(0.75rem+var(--tab-bar-clearance))] ${focus ? 'pt-2' : ''}`}
               data-lookup-scope=""
             >
               {drillCard}
@@ -1943,7 +1944,7 @@ export function PlayerScreen({
               Đang tải…
             </p>
           ) : manualAb.panelOpen ? (
-            <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-4">
+            <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-[calc(1rem+var(--tab-bar-clearance))]">
               <ManualAbPanel
                 currentTimeMs={manualAb.currentTimeMs}
                 draft={manualAb.draft}
@@ -1957,7 +1958,7 @@ export function PlayerScreen({
               />
             </div>
           ) : (
-            <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-4">
+            <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-[calc(1rem+var(--tab-bar-clearance))]">
               <section
                 aria-label="Không có phụ đề"
                 className="comic-panel p-3"
@@ -1992,13 +1993,13 @@ export function PlayerScreen({
         ) : luyen.loaded && luyen.segment !== null ? (
           <div className="flex min-h-0 flex-1 flex-col">
             <div
-              className="max-h-full shrink-0 overflow-y-auto px-4"
+              className="max-h-full shrink-0 overflow-y-auto px-4 pb-[var(--tab-bar-clearance)]"
               data-lookup-scope=""
             >
               {drillCard}
             </div>
             <div
-              className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-3"
+              className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-[calc(0.75rem+var(--tab-bar-clearance))]"
               data-lookup-scope=""
             >
               <SentenceList
@@ -2022,7 +2023,7 @@ export function PlayerScreen({
         ) : dictation.loaded && dictation.segment !== null && dictation.session !== null ? (
           <div className="flex min-h-0 flex-1 flex-col">
             <div
-              className="max-h-full shrink-0 overflow-y-auto px-4"
+              className="max-h-full shrink-0 overflow-y-auto px-4 pb-[var(--tab-bar-clearance)]"
               data-lookup-scope=""
             >
             <DictationCard
@@ -2065,7 +2066,7 @@ export function PlayerScreen({
               />
             ) : null}
             </div>
-            <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-3">
+            <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-[calc(0.75rem+var(--tab-bar-clearance))]">
               <SentenceList
                 concealed
                 checkedIds={dictationCheckedIds(dictation.session)}
@@ -2085,7 +2086,7 @@ export function PlayerScreen({
       ) : (
         <ol
           aria-label="Transcript"
-          className="min-h-0 flex-1 overflow-y-auto py-1"
+          className="min-h-0 flex-1 overflow-y-auto pt-1 pb-[calc(0.25rem+var(--tab-bar-clearance))]"
           data-lookup-scope=""
           onPointerDown={() => setPausedUntilMs(Date.now() + 3_000)}
         >

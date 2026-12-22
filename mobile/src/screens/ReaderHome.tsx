@@ -69,7 +69,7 @@ export function ReaderHomeScreen({
   };
 
   return (
-    <main className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pt-4 pb-4">
+    <main className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pt-4 pb-[calc(1rem+var(--tab-bar-clearance))]">
       <header>
         <h1 className="text-2xl leading-none font-black">Trình duyệt dịch</h1>
         <p className="mt-1 text-sm text-muted-foreground">
