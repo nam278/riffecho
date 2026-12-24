@@ -672,6 +672,7 @@ type Index = {
 - `themeStyle` là preference toàn cục từ v1.5, tách khỏi `theme` (Sáng/Tối/Hệ thống); mặc định **`notebook`** từ v1.28, mirror `localStorage` để tránh nháy skin. Từ v1.25 có năm giá trị `comic`/`studio`/`notebook`/`editorial`/`cassette`; giá trị `minimal` cũ được migrate sang `studio` khi đọc index và khi đọc mirror.
 - `done` suy ra từ `status === 'good'`; progress bar tính theo số riff **đã có ít nhất 1 take**, không theo `good`.
 - `parserVersion` tăng mỗi lần đổi merge (hiện **3**); cache chỉ dùng nếu khớp. Vị trí theo id cũ được map theo thời gian (§6.4).
+- **Tương phản token (2026-12-24, ticket I1; hai app như nhau):** chữ trên `primary` và chữ `primary` trên `card` đạt ≥4.5:1 ở Phòng thu sáng (`--primary` 0.59 → 0.57) và Băng từ sáng (0.624 → 0.545); chữ `destructive` đạt ≥4.5:1 ở Comic tối, Sổ tay tối, Băng từ sáng/tối; `--input` của Comic tối là xám 0.52 thay vì gần trắng, nên ô nhập và nút viền không còn nền xám nhạt dưới chữ sáng. Màu thanh panel in-page (`lib/in-page-panel.ts`) đi theo `--primary`.
 - Cache transcript 7 ngày; mở panel dùng cache ngay, refresh nền.
 - `chrome.storage.local` ~10MB; cap 50 video hoặc 5MB, LRU + nút xoá; xử lý `QUOTA_BYTES`.
 - Chỉ debounce ghi `progress:<id>`; flush khi `pagehide`/`visibilitychange`/click riff; serialize write queue.
