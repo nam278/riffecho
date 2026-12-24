@@ -122,6 +122,17 @@ describe('useWatchPlayer segments', () => {
 });
 
 describe('useWatchPlayer autoplay', () => {
+  it('forgets a halt from a practice mode on the way back into Xem', () => {
+    const adapter = fakeAdapter();
+    mount();
+    render({ status: 'loading' } as never, false);
+    act(() => latest?.halt());
+
+    render(readyPlayer(adapter), true);
+
+    expect(adapter.play).toHaveBeenCalledTimes(1);
+  });
+
   it('plays once when Xem is entered with a ready adapter', () => {
     const adapter = fakeAdapter();
     mount();

@@ -145,7 +145,7 @@ public class BackgroundAudioService extends Service {
                     title == null || title.isEmpty() ? "RiffEcho" : title);
             if (started()) {
                 stopForegroundCompat();
-                stopSelf();
+                stopSelf(startId);
                 return START_NOT_STICKY;
             }
             setActive(true);

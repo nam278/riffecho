@@ -302,7 +302,9 @@ export function useWatchPlayer(
   // A halt set in a practice mode does not reach into Xem. Ahead of the
   // entry below, which may halt anew.
   useEffect(() => {
-    if (enabled) releaseHaltRef.current();
+    if (!enabled) return;
+    haltNextRef.current = false;
+    releaseHaltRef.current();
   }, [enabled]);
 
   // Autoplay once per adapter on entering Xem (see header). The

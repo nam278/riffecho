@@ -92,6 +92,8 @@ describe('background audio native wiring', () => {
     expect(plugin).toContain('BackgroundAudioService.requestStop(');
     expect(plugin).not.toMatch(/\.stopService\(/);
     expect(service).toMatch(/\.notify\(NOTIFICATION_ID/);
+    // A stop owed by one start does not take a later one with it.
+    expect(service).toContain('stopSelf(startId)');
   });
 
   it('ships the local plugin dependency and native plugin registration', () => {

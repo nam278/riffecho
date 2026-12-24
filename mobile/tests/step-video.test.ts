@@ -112,6 +112,16 @@ describe('a list picked in again', () => {
     expect([...kept.lists.values()][0]!.videos).toHaveLength(3);
   });
 
+  it('takes a shorter view with a row the longer list lacks', () => {
+    const kept = session(['a', 'b', 'c']);
+
+    rememberView(kept, view(['d', 'a']));
+
+    expect(
+      [...kept.lists.values()][0]!.videos.map((item) => item.videoId),
+    ).toEqual(['d', 'a'].map(videoId));
+  });
+
   it('takes a view with as many or more', () => {
     const kept = session(['a', 'b']);
 

@@ -136,6 +136,8 @@ export function useAutoNext(input: {
    * the change off does not stop that video from starting.
    */
   const comingRef = useRef(false);
+  /** Past this, a take no longer waits for the video that has not come. */
+  const comingUntilRef = useRef(0);
   /** The app was out of sight while the next video was on its way. */
   const unseenRef = useRef(false);
   const appActiveRef = useRef(true);
@@ -191,6 +193,7 @@ export function useAutoNext(input: {
   /** The next video is in the player: wait for its first sound. */
   const awaitStart = (waitedBefore = false) => {
     comingRef.current = true;
+    comingUntilRef.current = Date.now() + HOLD_LIMIT_MS;
     if (!waitedBefore) {
       unseenRef.current = away();
       setArriving(true);
@@ -421,6 +424,8 @@ export function useAutoNext(input: {
 
   // A video the app chose that the player refuses is passed over.
   useEffect(() => {
+    // A video the player refused is not on its way.
+    if (errorCode !== null) comingRef.current = false;
     const now = latest.current;
     if (
       errorCode === null ||
@@ -505,7 +510,7 @@ export function useAutoNext(input: {
     /** Another caller put the next video in the player (a step). */
     awaitStart: () => awaitStart(),
     /** A video put in the player may still start by itself. */
-    coming: () => comingRef.current,
+    coming: () => comingRef.current && Date.now() < comingUntilRef.current,
     holding: card !== null || arriving,
     playNow,
     recheckEnd,

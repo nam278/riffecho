@@ -138,6 +138,7 @@ import type { DictationGameView } from '@/state/use-dictation-game';
 import { useDictationPlayer } from '@/state/use-dictation-player';
 import { COUNTDOWN_MS, useAutoNext } from '@/state/use-auto-next';
 import { useBackgroundAudio } from '@/state/use-background-audio';
+import { useBackgroundPlace } from '@/state/use-background-place';
 import { useLiveTranscript } from '@/state/use-live-transcript';
 import { useLuyenSession } from '@/state/use-luyen';
 import { useQueued } from '@/state/play-queue';
@@ -549,6 +550,8 @@ export function PlayerScreen({
       if (autoNext.arriving) haltWatch();
       autoNext.callOff();
       steps.cancel();
+      // Before the pause: the service is gone, the page may go to sleep.
+      void flushBackgroundPlace();
     },
   });
 
@@ -562,6 +565,15 @@ export function PlayerScreen({
     durationMs: opened?.video.durationMs ?? 0,
     resumeMs: player.status === 'ready' ? player.resumePositionMs : 0,
     enabled: watching && uncaptioned,
+  });
+  // With sentences the Xem poll saves the place, but not in the background.
+  const flushBackgroundPlace = useBackgroundPlace({
+    storage,
+    adapter,
+    videoId: opened?.video.videoId ?? videoId,
+    segments,
+    durationMs: opened?.video.durationMs ?? 0,
+    enabled: watching && backgroundAudioOn,
   });
 
   // VI translation (#181/#182): Xem only — the hook stays inert in the
@@ -1639,6 +1651,7 @@ export function PlayerScreen({
       stopDictationPlayback();
       dictation.flush();
       await flushWatchPosition();
+      await flushBackgroundPlace();
       await storage.flush();
     },
     onSwitch: (next, from, captioned) => {

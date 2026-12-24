@@ -130,8 +130,17 @@ export function rememberView(
   if (view === null || view.status !== 'ready') return;
   const key = listKey(view.kind, viewId(view));
   // Read further before (a long playlist): the fewer rows would lose that.
+  // A row it lacks (a new upload) means the list has changed since.
   const known = session.lists.get(key);
-  if (known && known.videos.length > view.videos.length) return;
+  if (
+    known &&
+    known.videos.length > view.videos.length &&
+    view.videos.every((video) =>
+      known.videos.some((kept) => kept.videoId === video.videoId),
+    )
+  ) {
+    return;
+  }
   session.lists.set(key, {
     videos: view.videos,
     continuation: view.continuation,

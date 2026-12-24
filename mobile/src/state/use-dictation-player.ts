@@ -53,7 +53,7 @@ const LANDING_TIMEOUT_MS = 3_000;
 /** A playing clock unchanged this long is not moving. */
 const FROZEN_MS = 1_000;
 /** A duration this far short of the video's means an ad. */
-const AD_DURATION_DELTA_MS = 1_500;
+export const AD_DURATION_DELTA_MS = 1_500;
 /** No progress for this long shows the loading state. */
 const LOADING_AFTER_MS = 700;
 /** No progress for this long ends the pass as a slow load. */

@@ -36,7 +36,6 @@ const env = vi.hoisted(() => ({
   driver: null as unknown,
   mounts: 0,
   background: new Set<() => void>(),
-  appState: new Set<(state: { isActive: boolean }) => void>(),
   stopListener: null as null | (() => void),
   mic: 'prompt',
   service: [] as string[],
@@ -91,17 +90,6 @@ vi.mock('@/platform/app-lifecycle', () => ({
   onAppBackground: (handler: () => void) => {
     env.background.add(handler);
     return () => env.background.delete(handler);
-  },
-}));
-vi.mock('@capacitor/app', () => ({
-  App: {
-    addListener: async (
-      _event: string,
-      handler: (state: { isActive: boolean }) => void,
-    ) => {
-      env.appState.add(handler);
-      return { remove: async () => env.appState.delete(handler) };
-    },
   },
 }));
 vi.mock('@/platform/background-audio', () => ({
@@ -443,7 +431,6 @@ beforeEach(async () => {
   forgetChannels();
   env.mounts = 0;
   env.background.clear();
-  env.appState.clear();
   env.stopListener = null;
   env.mic = 'prompt';
   env.service = [];
@@ -1310,7 +1297,6 @@ describe('with Phát nền on', () => {
     });
     await act(async () => {
       document.dispatchEvent(new Event('visibilitychange'));
-      for (const handler of [...env.appState]) handler({ isActive: false });
       for (const handler of [...env.states]) handler(false);
       for (const handler of [...env.background]) handler();
     });
@@ -1324,7 +1310,6 @@ describe('with Phát nền on', () => {
     });
     await act(async () => {
       document.dispatchEvent(new Event('visibilitychange'));
-      for (const handler of [...env.appState]) handler({ isActive: true });
       for (const handler of [...env.states]) handler(true);
     });
     await settle();
@@ -1568,6 +1553,102 @@ describe('with Phát nền on', () => {
     expect(player.media.state).toBe(1);
   });
 
+  describe('the place reached while locked', () => {
+    const saved = async (videoId = A) =>
+      (await storage.getProgress(videoId))?.activeSegmentId;
+
+    async function lockedInTheFirst() {
+      await open();
+      player.media.time = 1;
+      await emit(1);
+      await advance(1_200);
+      await hide();
+      env.scrolled.length = 0;
+    }
+
+    async function playOn(seconds: number, ms = 1_200) {
+      player.media.time = seconds;
+      await advance(ms);
+    }
+
+    it('is saved as the video plays on, with nothing scrolled', async () => {
+      await lockedInTheFirst();
+      expect(await saved()).toBe('seg_0');
+
+      await playOn(6, 6_000);
+
+      expect(await saved()).toBe('seg_5000');
+      expect(env.scrolled).toEqual([]);
+    });
+
+    it('is written at most every five seconds', async () => {
+      await lockedInTheFirst();
+      const writes = vi.spyOn(storage, 'enqueueProgress');
+
+      for (let second = 0; second < 14; second += 1) {
+        await playOn(second % 2 ? 6 : 295, 1_000);
+      }
+
+      expect(writes.mock.calls.length).toBeGreaterThanOrEqual(2);
+      expect(writes.mock.calls.length).toBeLessThanOrEqual(3);
+    });
+
+    it('is saved at once on a pause', async () => {
+      await lockedInTheFirst();
+      player.media.time = 6;
+
+      await emit(2);
+
+      expect(await saved()).toBe('seg_5000');
+    });
+
+    it('is saved at once on the notification Dừng', async () => {
+      await lockedInTheFirst();
+      player.media.time = 6;
+
+      await act(async () => env.stopListener?.());
+      await advance(200);
+
+      expect(await saved()).toBe('seg_5000');
+    });
+
+    it('is saved when the timer stops the video', async () => {
+      session.sleep.set(15);
+      await lockedInTheFirst();
+      player.media.time = 6;
+      vi.setSystemTime(Date.now() + 15 * 60_000);
+      await act(async () => env.ring?.());
+      await playOn(9.95, 300);
+
+      expect(player.media.state).toBe(2);
+      expect(await saved()).toBe('seg_5000');
+    });
+
+    it('is never read off an ad', async () => {
+      await lockedInTheFirst();
+      player.media.duration = 15;
+
+      await playOn(6, 7_000);
+      await emit(2);
+
+      expect(await saved()).toBe('seg_0');
+    });
+
+    it('stays with its own video when the next one starts', async () => {
+      await lockedInTheFirst();
+      player.media.time = 300;
+      await emit(0);
+      await advance(300);
+      expect(player.loads).toEqual([[B, 0]]);
+      await emit(3);
+      await emit(1);
+      await playOn(6, 7_000);
+
+      expect(await saved(A)).toBe('seg_290000');
+      expect(await saved(B)).toBe('seg_5000');
+    });
+  });
+
   describe('and Hẹn giờ tắt', () => {
     const fifteen = async () => {
       await tap(document.querySelector('[data-sleep-button]'));
@@ -1615,7 +1696,6 @@ describe('with Phát nền on', () => {
       vi.setSystemTime(Date.now() + 15 * 60_000 - 1_000);
       // Locked: the pause the platform would make is to be undone.
       await act(async () => {
-        for (const handler of [...env.appState]) handler({ isActive: false });
         for (const handler of [...env.states]) handler(false);
       });
 
@@ -2568,6 +2648,25 @@ describe('the queue with Tự chuyển video off', () => {
 });
 
 describe('Hẹn giờ tắt in Xem (#256)', () => {
+  it('saves no place in the background without Phát nền', async () => {
+    await open();
+    player.media.time = 1;
+    await emit(1);
+    await advance(1_200);
+    await act(async () => {
+      for (const handler of [...env.states]) handler(false);
+      for (const handler of [...env.background]) handler();
+    });
+
+    // Heard playing again all the same.
+    player.media.time = 6;
+    await emit(1);
+    await advance(7_000);
+    await emit(2);
+
+    expect((await storage.getProgress(A))?.activeSegmentId).toBe('seg_0');
+  });
+
   it('sets no app clock without Phát nền', async () => {
     await open();
     session.sleep.set(15);
@@ -3158,6 +3257,44 @@ describe('a video still on its way when the screen moves on', () => {
 
     await emit(2);
     await advance(1_000);
+    expect(microphone).toHaveBeenCalled();
+  });
+
+  function aMicrophone() {
+    env.mic = 'granted';
+    const microphone = vi.fn(async () => {
+      throw new Error('no microphone here');
+    });
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: { getUserMedia: microphone },
+    });
+    return microphone;
+  }
+
+  it('can be recorded after the video stepped to was refused', async () => {
+    const microphone = aMicrophone();
+    await open();
+    await tap(button('Video kế tiếp'));
+    await advance(500);
+    await act(async () => player.fail(150));
+    await toMode('practice');
+
+    await tap(button('Ghi âm'));
+    await advance(1_000);
+
+    expect(microphone).toHaveBeenCalled();
+  });
+
+  it('can be recorded once a silent video has had its time', async () => {
+    const microphone = aMicrophone();
+    await loadingB();
+    await toMode('practice');
+    await advance(21_000);
+
+    await tap(button('Ghi âm'));
+    await advance(1_000);
+
     expect(microphone).toHaveBeenCalled();
   });
 
