@@ -10,12 +10,19 @@ import { cn } from '@/lib/utils';
 type ModeToggleProps = {
   mode: PracticeMode;
   onChange: (mode: PracticeMode) => void;
+  /** The tabs the app has a view for. */
+  modes?: readonly PracticeMode[];
   /** Extra classes on the group (the side panel stretches it full width). */
   className?: string;
 };
 
-/** Segmented Xem / Luyện / Nghe chép control in the panel header. */
-export function ModeToggle({ mode, onChange, className }: ModeToggleProps) {
+/** Segmented mode control in the panel header. */
+export function ModeToggle({
+  mode,
+  onChange,
+  modes = TOGGLE_MODES,
+  className,
+}: ModeToggleProps) {
   return (
     <ToggleGroup
       aria-label="Chế độ học"
@@ -31,7 +38,7 @@ export function ModeToggle({ mode, onChange, className }: ModeToggleProps) {
       }}
       value={[mode]}
     >
-      {TOGGLE_MODES.map((value) => (
+      {modes.map((value) => (
         <ToggleGroupItem
           className="h-6 rounded-md px-2 text-[11px] font-black data-[pressed]:bg-primary data-[pressed]:text-primary-foreground"
           key={value}

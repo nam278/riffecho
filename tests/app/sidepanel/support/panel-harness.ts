@@ -240,6 +240,7 @@ export async function startExtension(options: ExtensionOptions = {}) {
   const contentListeners: Listener[] = [];
   const panelListeners: Listener[] = [];
   const activated: Listener[] = [];
+  const changed: Listener[] = [];
   let registering = contentListeners;
   const world = {
     /** The active tab of each window; the panel lives in window 1. */
@@ -365,7 +366,7 @@ export async function startExtension(options: ExtensionOptions = {}) {
 
   vi.stubGlobal('chrome', {
     sidePanel: { setPanelBehavior: async () => {} },
-    storage: { local: storageArea, onChanged: listenerPort([]) },
+    storage: { local: storageArea, onChanged: listenerPort(changed) },
     runtime: {
       id: 'x',
       getURL: (path: string) => `chrome-extension://x/${path}`,
@@ -460,7 +461,17 @@ export async function startExtension(options: ExtensionOptions = {}) {
   await act(async () => root?.render(createElement(Probe)));
   await wait(400);
 
+  /** Another window writes a key, or removes it, and Chrome says so. */
+  const writeElsewhere = (key: string, value?: unknown) =>
+    run(() => {
+      const change = { oldValue: store[key], newValue: value };
+      if (value === undefined) delete store[key];
+      else store[key] = structuredClone(value);
+      for (const listener of [...changed]) listener({ [key]: change }, 'local');
+    });
+
   return {
+    writeElsewhere,
     panel: () => {
       if (!controller) throw new Error('panel not rendered');
       return controller;
@@ -478,6 +489,17 @@ export async function startExtension(options: ExtensionOptions = {}) {
     showTab,
     activate,
     setHidden: (hidden: boolean) => run(() => setVisibility(hidden)),
+    /** The side panel alone is closed to view: the YouTube tab stays in front. */
+    hidePanel: () =>
+      run(() => {
+        for (const listener of tabVisibility) {
+          document.removeEventListener('visibilitychange', listener);
+        }
+        setVisibility(true);
+        for (const listener of tabVisibility) {
+          document.addEventListener('visibilitychange', listener);
+        }
+      }),
     async dispose() {
       await act(async () => root?.unmount());
       root = null;

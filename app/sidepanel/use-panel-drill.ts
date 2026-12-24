@@ -598,6 +598,8 @@ export function usePanelDrill(
     previousRiffId,
     handleCheck,
     handleSelectRiff,
+    /** Open a sentence without playing it. */
+    handleFocusRiff: navigateToRiff,
     handlePlay,
     handlePlayTake,
     handleRecord,

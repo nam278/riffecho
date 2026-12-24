@@ -2,6 +2,7 @@ import { Clapperboard, Eye, Radio } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import { EmptyState } from '@/components/EmptyState';
+import { LessonView } from '@/components/lesson/LessonView';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { DictationEmptyState } from '@/features/dictation/components/DictationEmptyState';
@@ -31,6 +32,7 @@ export function PanelContent({
     dictation,
     handleSegmentSelect,
     handleVisibleChange,
+    lesson,
     lookup,
     lookupPreference,
     modeCapabilities,
@@ -87,9 +89,21 @@ export function PanelContent({
     if (view.status === 'loading' || view.transcriptLoading) {
       return <LoadingRiffs />;
     }
-    // The lesson view lands here with its tab (#261).
     if (modeCapabilities.phrases) {
-      return null;
+      return (
+        <LessonView
+          actions={lesson.actions}
+          captions={lesson.captions}
+          copyPrompt={lesson.copyPrompt}
+          onOpenSettings={panel.openLessonSettings}
+          onPlay={lesson.togglePlay}
+          onPractise={lesson.practise}
+          playDisabled={lesson.playDisabled}
+          playingKey={lesson.playingKey}
+          setup={lesson.setup}
+          state={lesson.state}
+        />
+      );
     }
     if (view.status === 'manual') {
       if (modeCapabilities.dictation) {
@@ -198,7 +212,9 @@ export function PanelContent({
             <Clapperboard aria-hidden="true" />
             <AlertTitle className="text-sm font-black">Đang quảng cáo</AlertTitle>
             <AlertDescription className="text-sm">
-              {modeCapabilities.drill
+              {modeCapabilities.phrases
+                ? 'Bài học vẫn mở. Nghe lại được sau quảng cáo.'
+                : modeCapabilities.drill
                 ? 'Tạm dừng luyện. Panel sẽ chạy lại sau quảng cáo.'
                 : modeCapabilities.dictation
                   ? 'Video tiếp tục sau quảng cáo. Panel giữ nguyên câu đang nghe.'

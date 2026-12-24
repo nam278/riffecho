@@ -65,6 +65,15 @@ import { useRiffStore } from './store';
 export function usePanelState() {
   const [manualOpen, setManualOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  // Where Cài đặt opens; the Mẫu câu tab sends the learner to its group.
+  const [settingsTarget, setSettingsTarget] = useState<'lesson' | null>(null);
+  const openLessonSettings = useCallback(() => {
+    setSettingsTarget('lesson');
+    setSettingsOpen(true);
+  }, []);
+  useEffect(() => {
+    if (!settingsOpen) setSettingsTarget(null);
+  }, [settingsOpen]);
   const [scriptureLibraryOpen, setScriptureLibraryOpen] = useState(false);
   const [journeyOpen, setJourneyOpen] = useState(false);
   const modePreference = usePracticeModePreference();
@@ -628,6 +637,8 @@ export function usePanelState() {
     setManualOpen,
     settingsOpen,
     setSettingsOpen,
+    settingsTarget,
+    openLessonSettings,
     view,
     away,
     presentVideoId,

@@ -583,7 +583,7 @@ describe('the game in the side panel', () => {
   });
 });
 
-describe('Mẫu câu in the side panel, before its tab is drawn', () => {
+describe('Mẫu câu in the side panel', () => {
   it('stops the video on entry and draws no footer or game', async () => {
     const stop = vi.mocked(useRiffSession('phrases').stopRiff);
     stop.mockClear();

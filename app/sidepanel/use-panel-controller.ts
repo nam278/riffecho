@@ -7,13 +7,16 @@
 import { useCallback } from 'react';
 import { toast } from 'sonner';
 
+import type { LessonPlace } from '@/lib/lesson';
 import {
   PRACTICE_MODE_CAPABILITIES,
+  resolveSegmentId,
   type PracticeMode,
 } from '@/lib/modes';
 import { captionTrackLabel } from '@/features/session/caption-track-label';
 import { useSpeakingSettings } from '@/features/ai/hooks/useSpeakingSettings';
 import { useDeviceSpeech } from '@/features/settings/hooks/useDeviceSpeech';
+import { useLesson } from '@/features/lesson/hooks/useLesson';
 import { useMicPolicyHandoff } from './hooks/useMicPolicyHandoff';
 import { transcriptFailureCopy } from './rules';
 import { usePanelDrill } from './use-panel-drill';
@@ -51,6 +54,7 @@ export function usePanelController(options: { inPageFrame: boolean }) {
   const {
     clearLiveTranscript,
     drill: drillState,
+    handleFocusRiff,
     handleSelectRiff,
     recorder,
     takePlayback,
@@ -108,6 +112,31 @@ export function usePanelController(options: { inPageFrame: boolean }) {
         session.setVideoRate(view.rate);
       }
     }
+  };
+
+  // The player's name for the video of the session, also while away from it.
+  const named =
+    view.playerName?.videoId === view.videoId ? view.playerName : null;
+  const lesson = useLesson({
+    active: modeCapabilities.phrases,
+    videoId: view.videoId,
+    title: named?.title || view.video?.title || null,
+    channel: named?.channel || view.video?.channel || null,
+    segments: view.segments,
+    ai: state.aiConfig,
+    loopPhase: view.loopPhase,
+    isAd: view.isAd,
+    playDisabled: state.controlsDisabled,
+    rate: view.rate,
+    playRangeOnce: session.playRangeOnce,
+    stopRiff: session.stopRiff,
+  });
+
+  /** **Luyện nói**: that sentence in Luyện, silent and not recording. */
+  const practise = (place: LessonPlace) => {
+    const segmentId = resolveSegmentId(view.segments ?? [], place.segmentId);
+    handleModeChange('practice');
+    if (segmentId !== null) handleFocusRiff(segmentId);
   };
 
   const handleSegmentSelect = useCallback(
@@ -187,6 +216,7 @@ export function usePanelController(options: { inPageFrame: boolean }) {
   return {
     ...state,
     ...drill,
+    lesson: { ...lesson, practise },
     inPageFrame: options.inPageFrame,
     speaking: {
       preferAi: speakingSettings.preferAi,

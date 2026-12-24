@@ -37,17 +37,17 @@ function header(mode: PracticeMode) {
 }
 
 describe('the panel header', () => {
-  it.each(['watch', 'practice', 'dictation'] as const)(
+  it.each(['watch', 'practice', 'dictation', 'phrases'] as const)(
     'names the %s mode only on its tab, with no badge or hint',
     (mode) => {
       const node = header(mode);
       const tabs = node.querySelector('[aria-label="Chế độ học"]')!;
 
-      expect(tabs.textContent).toBe('XemLuyệnNghe chép');
+      expect(tabs.textContent).toBe('XemLuyệnNghe chépMẫu câu');
       // Nothing else in the header repeats the mode or explains it.
       tabs.remove();
       expect(node.textContent).not.toMatch(
-        /Đang xem|Luyện|Nghe chép|Phát liên tục|Nghe một câu/,
+        /Đang xem|Luyện|Nghe chép|Mẫu câu|Phát liên tục|Nghe một câu/,
       );
     },
   );

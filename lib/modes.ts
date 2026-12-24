@@ -20,7 +20,7 @@ export const PRACTICE_MODES = [
 
 export type PracticeMode = (typeof PRACTICE_MODES)[number];
 
-/** The modes with a tab. Mẫu câu joins once both apps draw it (#261). */
+/** The tabs both apps have. Mẫu câu joins once mobile draws it too (#261). */
 export const TOGGLE_MODES: readonly PracticeMode[] = [
   'watch',
   'practice',
