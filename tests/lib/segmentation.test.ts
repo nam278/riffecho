@@ -383,3 +383,47 @@ describe('cue timing kept by the parsers', () => {
     ]);
   });
 });
+
+describe('labels in all-caps tracks', () => {
+  it.each([
+    'MAN',
+    'WOMAN 2',
+    'BOY',
+    'GIRL',
+    'HOST',
+    'NARRATOR',
+    'ANNOUNCER',
+    'REPORTER',
+    'AUDIENCE',
+    'ALL',
+    'BOTH',
+  ])('removes %s: at a cue start and cuts there', (label) => {
+    const body = doc(
+      human(0, 4000, 'WE ARE GOING HOME RIGHT NOW'),
+      human(4000, 4000, `${label}: NOT WITHOUT THE OTHERS TODAY`),
+    );
+    expect(texts(body)).toEqual([
+      'WE ARE GOING HOME RIGHT NOW',
+      'NOT WITHOUT THE OTHERS TODAY',
+    ]);
+  });
+
+  it('removes a label behind a speaker marker or a dash', () => {
+    expect(
+      texts(doc(human(0, 4000, '&gt;&gt; MAN 1: STOP RIGHT THERE NOW'))),
+    ).toEqual(['STOP RIGHT THERE NOW']);
+    expect(
+      texts(doc(human(0, 4000, '- HOST: WELCOME TO THE SHOW'))),
+    ).toEqual(['WELCOME TO THE SHOW']);
+  });
+
+  it('keeps other capitals and a listed word further into the cue', () => {
+    for (const text of [
+      'PLAN B: WE GO HOME TODAY',
+      'WE ASKED THE MAN: WHERE IS IT',
+      'TO ONE AND ALL: GOOD NIGHT',
+    ]) {
+      expect(texts(doc(human(0, 4000, text)))).toEqual([text]);
+    }
+  });
+});

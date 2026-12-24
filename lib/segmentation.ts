@@ -98,6 +98,12 @@ const SPEAKER_LABEL = new RegExp(
   `${LINE_START}([-–—]?\\s*[A-Z][A-Z.'&#-]+(?: [A-Z0-9.'&#-]+){0,3}:)(?!\\s*[a-z])`,
   'g',
 );
+/**
+ * In an all-caps cue capitals prove nothing, so only these labels are dropped,
+ * and only where the cue starts.
+ */
+const CAPS_LABEL =
+  /^(\s*(?:>>+\s*)?)((?:[-–—]\s*)?(?:MAN|WOMAN|BOY|GIRL|HOST|NARRATOR|ANNOUNCER|REPORTER|AUDIENCE|ALL|BOTH)(?: \d+)?:)/;
 const SPEAKER_CHANGE = />>+/g;
 /** A token with none of these is punctuation, not a word. */
 const SPOKEN = new RegExp(`[\\p{L}\\p{N}&%$€£${CENSOR_MARK}]`, 'u');
@@ -127,15 +133,13 @@ function removeNoise(raw: string): { clean: string; breaks: number[] } {
     )
     .replace(MUSIC_NOTE, ' ');
   // Capitals before a colon are a label only in a mixed-case cue.
-  if (/\p{Ll}/u.test(clean)) {
-    clean = clean.replace(
-      SPEAKER_LABEL,
-      (_match, lead: string, label: string, offset: number) => {
-        breaks.push(offset + lead.length);
-        return lead + blank(label);
-      },
-    );
-  }
+  clean = clean.replace(
+    /\p{Ll}/u.test(clean) ? SPEAKER_LABEL : CAPS_LABEL,
+    (_match, lead: string, label: string, offset: number) => {
+      breaks.push(offset + lead.length);
+      return lead + blank(label);
+    },
+  );
   clean = clean
     .replace(
       DIALOGUE_DASH,
