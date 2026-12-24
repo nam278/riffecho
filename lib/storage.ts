@@ -1935,6 +1935,9 @@ export function createRiffStorage(
         if (victim === undefined) {
           break;
         }
+        // Sizes add up per key, so only the one going is read again: sizing
+        // every other video once more is slow with a full library.
+        otherBytes -= await measureKeysBytes([videoKey(victim)]);
         await area.remove([
           videoKey(victim),
           progressKey(victim),
@@ -1943,9 +1946,6 @@ export function createRiffStorage(
         aiCacheIndex?.delete(aiTranslationKey(victim));
         videoIds = videoIds.filter((id) => id !== victim);
         projectedCount -= 1;
-        otherBytes = await measureKeysBytes(
-          videoIds.filter((id) => id !== value.videoId).map(videoKey),
-        );
         if (quotaBytes !== undefined) {
           totalBytes = await measureTotalBytes();
         }
