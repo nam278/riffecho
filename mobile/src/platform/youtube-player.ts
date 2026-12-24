@@ -53,6 +53,11 @@ const SECOND_PLAYER_DELAY_MS = 5_000;
 const CAPTION_UNLOAD_DELAYS_MS = [250, 1_000, 2_500];
 /** It can also load in the middle of a long pass, with no event at all. */
 const CAPTION_REPEAT_MS = 2_000;
+/**
+ * And after a mount or a stop: a cold start's module can finish loading on the
+ * paused frame, so the repeat runs this much longer and ends.
+ */
+const CAPTION_SETTLE_MS = 5_000;
 const PLAYING = 1;
 const BUFFERING = 3;
 
@@ -145,9 +150,12 @@ export async function createYouTubePlayerDriver(
   let dead = false;
   let captionTimers: ReturnType<typeof setTimeout>[] = [];
   let captionRepeat: ReturnType<typeof setInterval> | null = null;
+  let captionSettle: ReturnType<typeof setTimeout> | undefined;
+  let playing = false;
   const stopCaptionRepeat = () => {
     if (captionRepeat !== null) clearInterval(captionRepeat);
     captionRepeat = null;
+    clearTimeout(captionSettle);
   };
   const clearCaptionTimers = () => {
     captionTimers.forEach(clearTimeout);
@@ -162,14 +170,26 @@ export async function createYouTubePlayerDriver(
       // Module may not be loaded yet; the next event retries.
     }
   };
+  /** For as long as the video plays. */
+  const repeatUnload = () => {
+    clearTimeout(captionSettle);
+    captionRepeat ??= setInterval(unloadCaptions, CAPTION_REPEAT_MS);
+  };
+  const repeatUnloadAndEnd = () => {
+    repeatUnload();
+    captionSettle = setTimeout(() => {
+      unloadCaptions();
+      stopCaptionRepeat();
+    }, CAPTION_SETTLE_MS);
+  };
   const followPlayback = (event: { data: number }) => {
     if (dead) return;
     unloadCaptions();
-    if (event.data === PLAYING) {
-      captionRepeat ??= setInterval(unloadCaptions, CAPTION_REPEAT_MS);
-    } else if (event.data !== BUFFERING) {
-      stopCaptionRepeat();
-    }
+    // Buffering changes nothing: it sits inside a pass or a stop.
+    if (event.data === BUFFERING) return;
+    playing = event.data === PLAYING;
+    if (playing) repeatUnload();
+    else repeatUnloadAndEnd();
   };
   const discard = (error: unknown) => {
     dead = true;
@@ -237,6 +257,8 @@ export async function createYouTubePlayerDriver(
           // Older API builds may not expose unloadModule; cc_load_policy
           // above still covers the default case.
           unloadCaptions();
+          // Autoplay can report playing before ready.
+          if (!dead && !playing) repeatUnloadAndEnd();
           ready();
         },
         onError: (event: { data: number }) => {

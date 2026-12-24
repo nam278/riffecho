@@ -155,6 +155,8 @@ describe('createYouTubePlayerDriver', () => {
       await createYouTubePlayerDriver(document.createElement('div'), 'abc123', {
         api,
       });
+      // Past the repeat that follows a mount.
+      await vi.advanceTimersByTimeAsync(5_000);
       instance.unloadModule.mockClear();
 
       fireApiChange();
@@ -211,7 +213,9 @@ describe('createYouTubePlayerDriver', () => {
       await vi.advanceTimersByTimeAsync(2_000);
       expect(instance.unloadModule).toHaveBeenCalledTimes(1);
 
+      // Paused, the repeat runs on for 5 s and ends.
       fireStateChange(2);
+      await vi.advanceTimersByTimeAsync(5_000);
       instance.unloadModule.mockClear();
       await vi.advanceTimersByTimeAsync(10_000);
       expect(instance.unloadModule).not.toHaveBeenCalled();
@@ -233,6 +237,114 @@ describe('createYouTubePlayerDriver', () => {
       instance.unloadModule.mockClear();
       await vi.advanceTimersByTimeAsync(10_000);
       expect(instance.unloadModule).toHaveBeenCalledTimes(5);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  /** Calls in the 10 s that follow, and no timer left behind. */
+  const settle = async (unload: ReturnType<typeof vi.fn>) => {
+    unload.mockClear();
+    await vi.advanceTimersByTimeAsync(4_999);
+    const before = unload.mock.calls.length;
+    // The last one, at 5 s, catches a module that finished loading late.
+    await vi.advanceTimersByTimeAsync(1);
+    const atEnd = unload.mock.calls.length - before;
+    await vi.advanceTimersByTimeAsync(5_000);
+    return { calls: unload.mock.calls.length, atEnd };
+  };
+
+  it('keeps captions off for 5 s after a cold mount, then stops', async () => {
+    vi.useFakeTimers();
+    try {
+      const { api, instance } = fakeApi();
+      await createYouTubePlayerDriver(document.createElement('div'), 'abc123', {
+        api,
+      });
+
+      expect(await settle(instance.unloadModule)).toEqual({
+        calls: 3,
+        atEnd: 1,
+      });
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([
+    ['paused', 2],
+    ['ended', 0],
+    ['cued', 5],
+    ['unstarted', -1],
+  ])('keeps captions off for 5 s after it is %s', async (_name, state) => {
+    vi.useFakeTimers();
+    try {
+      const { api, instance, fireStateChange } = fakeApi();
+      await createYouTubePlayerDriver(document.createElement('div'), 'abc123', {
+        api,
+      });
+      fireStateChange(1);
+      await vi.advanceTimersByTimeAsync(20_000);
+
+      fireStateChange(state);
+
+      expect(await settle(instance.unloadModule)).toEqual({
+        calls: 3,
+        atEnd: 1,
+      });
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([
+    ['played on after a pause', false],
+    ['played before it was ready', true],
+  ])('keeps repeating in a video that %s', async (_name, beforeReady) => {
+    vi.useFakeTimers();
+    try {
+      const { api, instance, fireStateChange } = fakeApi();
+      const mounting = createYouTubePlayerDriver(
+        document.createElement('div'),
+        'abc123',
+        { api },
+      );
+      if (beforeReady) fireStateChange(1);
+      await mounting;
+      if (!beforeReady) {
+        fireStateChange(2);
+        await vi.advanceTimersByTimeAsync(1_000);
+        fireStateChange(1);
+      }
+      await vi.advanceTimersByTimeAsync(10_000);
+      instance.unloadModule.mockClear();
+
+      await vi.advanceTimersByTimeAsync(10_000);
+
+      expect(instance.unloadModule).toHaveBeenCalledTimes(5);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('leaves no timer behind when destroyed while paused', async () => {
+    vi.useFakeTimers();
+    try {
+      const { api, instance, fireStateChange } = fakeApi();
+      const driver = await createYouTubePlayerDriver(
+        document.createElement('div'),
+        'abc123',
+        { api },
+      );
+      fireStateChange(2);
+      driver.destroy();
+      instance.unloadModule.mockClear();
+
+      expect(vi.getTimerCount()).toBe(0);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(instance.unloadModule).not.toHaveBeenCalled();
     } finally {
       vi.useRealTimers();
     }
