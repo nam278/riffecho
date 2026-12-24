@@ -164,6 +164,10 @@ vi.mock('@riff/lib/ai', async (original) => ({
   ...(await original<typeof import('@riff/lib/ai')>()),
   complete: (...args: unknown[]) => env.complete(...args),
 }));
+// No test reaches the network: a lookup gets an empty dictionary.
+vi.mock('@/platform/native-http', () => ({
+  nativeFetch: async () => new Response('[]', { status: 404 }),
+}));
 vi.mock('@/platform/captions', () => ({
   loadCaptions: (videoId: string, deps: { getVideo?: unknown }) =>
     env.loadCaptions(videoId, deps),
@@ -2810,6 +2814,40 @@ describe('Mẫu câu', () => {
     root = null;
 
     expect(signal().aborted).toBe(true);
+  });
+
+  it('looks up a word of an English line, pausing its sentence', async () => {
+    await withLesson();
+    await tap(inCard('the second one', /^Nghe/));
+    const line = card('the second one').querySelector('[data-lookup-text]')!;
+    const range = document.createRange();
+    range.setStart(line.firstChild!, 4);
+    range.setEnd(line.firstChild!, 10);
+    window.getSelection()!.removeAllRanges();
+    window.getSelection()!.addRange(range);
+
+    await act(async () => {
+      document.dispatchEvent(new Event('selectionchange'));
+    });
+    await advance(500);
+
+    expect(
+      document.querySelector<HTMLInputElement>('[role="dialog"] input')?.value,
+    ).toBe('second');
+    expect(adapter.media.state).toBe(2);
+  });
+
+  it('copies a sentence, capital first', async () => {
+    const writeText = vi.fn(async () => undefined);
+    vi.stubGlobal('navigator', {
+      ...navigator,
+      clipboard: { writeText },
+    });
+    await withLesson();
+
+    await tap(inCard('the second one', /^Chép/));
+
+    expect(writeText).toHaveBeenCalledWith('The second one');
   });
 
   it('leads to its settings while no AI is set up', async () => {
