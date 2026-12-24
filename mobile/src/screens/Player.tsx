@@ -2083,6 +2083,7 @@ export function PlayerScreen({
               hasPlayed={playedIds.has(dictation.segment.id)}
               summaryShown={dictation.complete && dictation.summary !== null}
               playing={segmentPlayer.playing}
+              gapElsewhere={dictation.gapElsewhere}
               rate={dictation.session.rate}
               segment={dictation.segment}
               total={segments.length}
@@ -2090,6 +2091,7 @@ export function PlayerScreen({
               onDraftChange={dictation.setDraft}
               onNext={dictation.next}
               onPlay={handleDictationPlay}
+              onStop={stopDictationPlayback}
               onPrevious={dictation.previous}
               onRateChange={handleDictationRateChange}
               onRetry={handleDictationRetry}

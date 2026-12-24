@@ -18,6 +18,7 @@ import {
   RotateCcw,
   SlidersHorizontal,
   Sparkles,
+  Square,
 } from 'lucide-react';
 import { useId, useState } from 'react';
 
@@ -45,7 +46,7 @@ import {
 import { formatTimeMs } from '@riff/lib/format';
 import type { Segment } from '@riff/lib/messages';
 
-import { QUIET_NAV_ROW } from '@/screens/nav-row';
+import { FILLED_NEXT, QUIET_NAV_ROW } from '@/screens/nav-row';
 
 type DictationCardProps = {
   segment: Segment;
@@ -59,7 +60,11 @@ type DictationCardProps = {
   hasPlayed: boolean;
   /** The end-of-queue summary is showing: its action is the next step. */
   summaryShown?: boolean;
+  /** Another sentence is still unanswered: Câu sau can leave the last one. */
+  gapElsewhere?: boolean;
   onPlay: () => void;
+  /** Dừng, which the play button becomes during a pass. */
+  onStop: () => void;
   onRateChange: (rate: DictationRate) => void;
   onDraftChange: (text: string) => void;
   onCheck: () => void;
@@ -95,7 +100,9 @@ export function DictationCard({
   playing,
   hasPlayed,
   summaryShown = false,
+  gapElsewhere = false,
   onPlay,
+  onStop,
   onRateChange,
   onDraftChange,
   onCheck,
@@ -114,16 +121,15 @@ export function DictationCard({
   const typedWords = dictationWordCount(draft);
   const canCheck = !disabled && !answered && typedWords > 0;
   const canPrevious = currentIndex > 0;
-  const canNext = currentIndex < total - 1;
+  const canNext = currentIndex < total - 1 || gapElsewhere;
   const [optionsOpen, setOptionsOpen] = useState(false);
   const optionsId = useId();
-  // One filled button: Nghe câu until this sentence was heard, then Kiểm tra.
-  const PlayIcon = hasPlayed ? RotateCcw : Play;
-  const playLabel = playing
-    ? 'Đang phát…'
-    : hasPlayed
-      ? 'Phát lại'
-      : 'Nghe câu';
+  // One filled button: Nghe câu until this sentence was heard, then Kiểm
+  // tra, then (once answered) Câu sau in the row below.
+  const PlayIcon = playing ? Square : hasPlayed ? RotateCcw : Play;
+  const playLabel = playing ? 'Dừng' : hasPlayed ? 'Phát lại' : 'Nghe câu';
+  const playAction = playing ? onStop : onPlay;
+  const nextIsStep = answered && !summaryShown && canNext && !disabled;
 
   return (
     <Card
@@ -192,6 +198,9 @@ export function DictationCard({
           className={`w-full resize-none rounded-xl border-2 border-foreground bg-card px-3 py-2.5 text-base font-bold text-card-foreground ${answered ? 'min-h-14' : 'min-h-16'}`}
           disabled={disabled}
           onChange={(event) => onDraftChange(event.target.value)}
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
           placeholder="Gõ lại cả câu bạn nghe được…"
           readOnly={answered}
           value={draft}
@@ -225,8 +234,8 @@ export function DictationCard({
             <div className="grid grid-cols-2 gap-1.5">
               <Button
                 className="min-h-11 min-w-0 px-3 text-sm font-bold"
-                disabled={disabled || playing}
-                onClick={onPlay}
+                disabled={disabled && !playing}
+                onClick={playAction}
                 type="button"
                 variant="outline"
               >
@@ -252,10 +261,12 @@ export function DictationCard({
                 button used to stretch this row out of balance. */}
             <Button
               className={THIRD_ACTION}
-              disabled={disabled || playing}
-              onClick={onPlay}
+              disabled={disabled && !playing}
+              onClick={playAction}
               type="button"
-              variant={hasPlayed || summaryShown ? 'outline' : 'default'}
+              variant={
+                playing || hasPlayed || summaryShown ? 'outline' : 'default'
+              }
             >
               <PlayIcon aria-hidden="true" className="size-3.5 shrink-0" />
               <span className="truncate">{playLabel}</span>
@@ -284,7 +295,9 @@ export function DictationCard({
         )}
 
         <SentenceNavRow
-          className={QUIET_NAV_ROW}
+          className={
+            nextIsStep ? `${QUIET_NAV_ROW} ${FILLED_NEXT}` : QUIET_NAV_ROW
+          }
           disabled={disabled}
           nextDisabled={!canNext}
           previousDisabled={!canPrevious}

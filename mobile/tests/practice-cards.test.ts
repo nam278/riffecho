@@ -116,6 +116,7 @@ function dictation(
     playing: false,
     hasPlayed: false,
     onPlay: vi.fn(),
+    onStop: vi.fn(),
     onRateChange: vi.fn(),
     onDraftChange: vi.fn(),
     onCheck: vi.fn(),
@@ -284,6 +285,59 @@ describe('DrillCard while audio plays', () => {
     const target = container.querySelector('[data-lookup-text]');
     expect(target?.textContent).toBe(segment.text);
     expect(target?.className).not.toContain('line-clamp');
+  });
+});
+
+describe('DictationCard after a check', () => {
+  const answered = { status: 'revealed', result: null } as never;
+  const FILL = '[&>button:nth-child(2)]:bg-primary!';
+  const navRow = (container: HTMLElement) =>
+    button(container, 'Câu sau').parentElement?.className ?? '';
+
+  it('fills Câu sau as the next step, leaving the answer row outline', async () => {
+    const { container } = await render(dictation({ entry: answered }));
+    expect(navRow(container)).toContain(FILL);
+    expect(filled(container)).toEqual([]);
+  });
+
+  it.each([
+    ['the sentence is unanswered', {}],
+    ['the summary leads', { entry: answered, summaryShown: true }],
+    ['there is nowhere to go', { entry: answered, currentIndex: 2 }],
+  ])('keeps Câu sau quiet when %s', async (_name, props) => {
+    const { container } = await render(dictation(props));
+    expect(navRow(container)).not.toContain(FILL);
+  });
+
+  it('offers Câu sau on the last sentence while there are gaps', async () => {
+    const { container } = await render(
+      dictation({ currentIndex: 2, gapElsewhere: true }),
+    );
+    expect(button(container, 'Câu sau').disabled).toBe(false);
+  });
+
+  it.each([
+    ['unanswered', null],
+    ['answered', answered],
+  ])('turns the play button into Dừng during a pass (%s)', async (_name, entry) => {
+    const onStop = vi.fn();
+    const { container } = await render(
+      dictation({ entry, playing: true, hasPlayed: true, onStop }),
+    );
+    const stop = button(container, 'Dừng');
+    expect(stop.disabled).toBe(false);
+    await act(async () => {
+      stop.click();
+    });
+    expect(onStop).toHaveBeenCalledTimes(1);
+  });
+
+  it('types what was heard without keyboard corrections', async () => {
+    const { container } = await render(dictation());
+    const box = container.querySelector('textarea');
+    expect(box?.getAttribute('autocorrect')).toBe('off');
+    expect(box?.getAttribute('autocapitalize')).toBe('none');
+    expect(box?.getAttribute('spellcheck')).toBe('false');
   });
 });
 

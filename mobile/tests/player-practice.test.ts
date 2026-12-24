@@ -518,6 +518,33 @@ describe('a pass cut by an ad or a jump (§8.2)', () => {
   });
 });
 
+describe('the last sentence with gaps', () => {
+  const heading = () =>
+    container.querySelector('[role="heading"][aria-level="2"]')?.textContent;
+
+  /** Answer the first sentence only and walk to the last one. */
+  async function toLast() {
+    await mount('dictation');
+    await tap(textButton('Xem đáp án'));
+    await tap(textButton('Câu sau'));
+    await tap(textButton('Câu sau'));
+    expect(heading()).toBe('Câu 3/3');
+  }
+
+  it.each(['Câu sau', 'Bỏ qua'])(
+    '%s goes to the first unanswered one, up to the summary',
+    async (label) => {
+      await toLast();
+      await tap(textButton(label));
+      expect(heading()).toBe('Câu 2/3');
+
+      await tap(textButton('Bỏ qua'));
+      if (label === 'Câu sau') await tap(textButton('Bỏ qua'));
+      expect(textButton('Làm lại từ đầu')).toBeTruthy();
+    },
+  );
+});
+
 describe('pinned practice card', () => {
   it.each(['practice', 'dictation'] as const)(
     'stops short of the tab bar without padding for it (%s)',
