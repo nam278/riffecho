@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { DictationCard } from '@/screens/DictationCard';
 import { DrillCard, type DrillCardProps } from '@/screens/DrillCard';
+import { ManualAbPanel } from '@/screens/ManualAbPanel';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT =
   true;
@@ -239,5 +240,32 @@ describe('DrillCard mic sheet focus', () => {
     expect(document.activeElement).toBe(
       button(container, 'Dừng ghi âm bản nói'),
     );
+  });
+});
+
+describe('ManualAbPanel preview', () => {
+  it('turns into an enabled Dừng while the range plays', async () => {
+    const onStopPreview = vi.fn();
+    const { container } = await render(
+      createElement(ManualAbPanel, {
+        currentTimeMs: 0,
+        draft: { aMs: 0, bMs: 5_000 },
+        playing: true,
+        onSetA: vi.fn(),
+        onSetB: vi.fn(),
+        onNudge: vi.fn(),
+        onPlayPreview: vi.fn(),
+        onStopPreview,
+        onStartTraining: vi.fn(),
+      }),
+    );
+    const stop = [...container.querySelectorAll('button')].find(
+      (node) => node.textContent?.trim() === 'Dừng',
+    );
+    expect(stop?.disabled).toBe(false);
+    await act(async () => {
+      stop?.click();
+    });
+    expect(onStopPreview).toHaveBeenCalledTimes(1);
   });
 });

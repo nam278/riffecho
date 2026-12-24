@@ -1338,6 +1338,14 @@ export function PlayerScreen({
     }
   };
 
+  /** **Tiếp tục câu** after an ad or a jump cut the pass (§8.2). */
+  const handleResumePass = () => {
+    handleStopPlayback();
+    segmentPlayer.resume(
+      dictationMode ? (dictation.session?.rate ?? 1) : luyen.rate,
+    );
+  };
+
   const handleStopRecord = () => {
     if (recorderRef.current.stage === 'recording') {
       void recorderRef.current.stop();
@@ -1911,6 +1919,25 @@ export function PlayerScreen({
         }
       />
 
+      {(dictationMode || luyenMode) && segmentPlayer.interrupted ? (
+        <div
+          className={`mx-4 mb-2 flex shrink-0 items-center gap-2 rounded-lg border-2 border-foreground/30 bg-muted/60 px-2.5 py-1.5 ${manualAbAvailable && focus ? 'mt-2' : ''}`}
+          role="status"
+        >
+          <p className="min-w-0 flex-1 text-xs leading-snug font-bold">
+            Video đã nhảy khỏi câu, có thể do quảng cáo.
+          </p>
+          <Button
+            className="min-h-11 shrink-0 px-3 text-sm font-bold"
+            onClick={handleResumePass}
+            type="button"
+            variant="outline"
+          >
+            Tiếp tục câu
+          </Button>
+        </div>
+      ) : null}
+
       {adSuspected ? (
         <p className="shrink-0 bg-secondary px-4 py-2 text-sm font-bold text-secondary-foreground" role="status">
           Có thể đang quảng cáo — phụ đề tạm ẩn, phát hết quảng cáo sẽ hiện lại.
@@ -1979,6 +2006,7 @@ export function PlayerScreen({
                 playing={segmentPlayer.playing}
                 onNudge={handleManualNudge}
                 onPlayPreview={handleManualPreview}
+                onStopPreview={stopDictationPlayback}
                 onSetA={handleManualSetA}
                 onSetB={handleManualSetB}
                 onStartTraining={handleStartManualTraining}

@@ -456,6 +456,56 @@ describe('Nghe chép review fixes', () => {
   });
 });
 
+describe('a pass cut by an ad or a jump (§8.2)', () => {
+  const banner = () => textButton('Tiếp tục câu');
+
+  async function jumpAway() {
+    await advance(200);
+    adapter.media.time = 100_000;
+    await advance(200);
+  }
+
+  it('says so in Nghe chép and replays the sentence on request', async () => {
+    await mount('dictation');
+    await tap(textButton('Nghe câu'));
+    await jumpAway();
+    expect(adapter.media.state).toBe(2);
+    expect(banner()).toBeTruthy();
+
+    adapter.seekTo.mockClear();
+    await tap(banner());
+    await advance(100);
+    expect(adapter.seekTo).toHaveBeenCalledWith(0);
+    expect(adapter.media.state).toBe(1);
+    expect(banner()).toBeUndefined();
+  });
+
+  it('does not play the take and the sample together', async () => {
+    await mount('practice');
+    await recordTake();
+    await tap(button('Nghe mẫu'));
+    await jumpAway();
+    await tap(button('Nghe giọng mình'));
+    await tap(banner());
+    expect(env.audios[0]?.pause).toHaveBeenCalled();
+  });
+
+  it('drops the notice with the sentence or the mode', async () => {
+    await mount('practice');
+    await tap(button('Nghe mẫu một lượt'));
+    await jumpAway();
+    await tap(textButton('Câu sau'));
+    expect(banner()).toBeUndefined();
+
+    await tap(button('Nghe mẫu một lượt'));
+    await jumpAway();
+    mode = 'watch';
+    await renderPlayer();
+    await advance(100);
+    expect(banner()).toBeUndefined();
+  });
+});
+
 describe('pinned practice card', () => {
   it.each(['practice', 'dictation'] as const)(
     'stops short of the tab bar without padding for it (%s)',

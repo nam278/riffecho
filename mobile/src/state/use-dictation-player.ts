@@ -7,7 +7,9 @@
  *
  * The IFrame `getCurrentTime()` is a cache that keeps the old position for a
  * while after a seek, so the runner is not fed until the clock lands near the
- * sentence start; otherwise a jump backwards reads as a finished pass.
+ * sentence start; otherwise a jump backwards reads as a finished pass. That
+ * wait has no limit while an ad is likely. Once landed, a clock that leaves
+ * the sentence stops the pass and marks it interrupted (spec §8.2).
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -26,14 +28,34 @@ const BUFFERING = 3;
 const LANDED_BEFORE_MS = 650;
 const LANDED_AFTER_MS = 1_000;
 const LANDING_TIMEOUT_MS = 3_000;
+/** A playing clock unchanged this long is an ad or a stall, not a bad seek. */
+const FROZEN_MS = 1_000;
+/** A duration this far from the one the pass started with means an ad. */
+const AD_DURATION_DELTA_MS = 1_500;
+/** Clock window around the sentence that a landed pass must stay in. */
+const DRIFT_BEFORE_MS = 500;
+const DRIFT_AFTER_MS = 1_500;
 
-/** The pending start seek; `since` is null until the runner has sent it. */
-type Landing = { startMs: number; endMs: number; since: number | null };
+/**
+ * The pending start seek; `since` is null until the runner has sent it.
+ * `clockMs`/`movedAt` track when the reported clock last changed.
+ */
+type Landing = {
+  startMs: number;
+  endMs: number;
+  since: number | null;
+  clockMs: number;
+  movedAt: number;
+};
 
 export type DictationPlayer = {
   playing: boolean;
   playSegment: (segment: Segment, rate: number) => void;
   stop: () => void;
+  /** The last pass was cut because the clock left its sentence. */
+  interrupted: boolean;
+  /** Play that sentence again from its start (**Tiếp tục câu**). */
+  resume: (rate: number) => void;
   /** Whether a pass is still running (read at call time, never stale). */
   isActive: () => boolean;
 };
@@ -71,7 +93,11 @@ export function useDictationPlayer(
   const startedAtRef = useRef<number | null>(null);
   const pausedSinceRef = useRef<number | null>(null);
   const landingRef = useRef<Landing | null>(null);
+  const boundsRef = useRef<{ minMs: number; maxMs: number } | null>(null);
+  const durationRef = useRef(0);
+  const segmentRef = useRef<Segment | null>(null);
   const [playing, setPlaying] = useState(false);
+  const [interrupted, setInterrupted] = useState(false);
 
   const stop = useCallback(() => {
     if (rafRef.current !== null) {
@@ -84,6 +110,7 @@ export function useDictationPlayer(
     adapterRef.current?.pause();
     runnerRef.current?.stop('user');
     setPlaying(false);
+    setInterrupted(false);
   }, []);
 
   const tick = useCallback(
@@ -100,25 +127,58 @@ export function useDictationPlayer(
       lastNowRef.current = now;
       const timeMs = current.getTimeMs();
       const rawState = current.getState();
+      const durationMs = current.getDurationMs();
+      if (durationRef.current <= 0) durationRef.current = durationMs;
+      const adSuspected =
+        Math.abs(durationMs - durationRef.current) > AD_DURATION_DELTA_MS;
       const landing = landingRef.current;
       if (landing === null) {
+        const bounds = boundsRef.current;
+        if (
+          bounds !== null &&
+          rawState !== BUFFERING &&
+          runner.getState()?.phase === 'playing' &&
+          (timeMs < bounds.minMs || timeMs > bounds.maxMs)
+        ) {
+          stop();
+          setInterrupted(true);
+          return;
+        }
         runner.tick(now, timeMs, frameMs);
       } else if (landing.since === null) {
         // The first tick only sends the start seek and play.
         runner.tick(now, timeMs, frameMs);
         landing.since = now;
+        landing.clockMs = timeMs;
+        landing.movedAt = now;
       } else if (
+        !adSuspected &&
         timeMs >= landing.startMs - LANDED_BEFORE_MS &&
         timeMs <= landing.startMs + LANDED_AFTER_MS &&
         timeMs < landing.endMs
       ) {
         landingRef.current = null;
+        boundsRef.current = {
+          // A landing slightly early still plays forward into the sentence.
+          minMs: Math.min(landing.startMs - DRIFT_BEFORE_MS, timeMs),
+          maxMs: landing.endMs + DRIFT_AFTER_MS,
+        };
         runner.tick(now, timeMs, frameMs);
-      } else if (rawState === BUFFERING) {
-        landing.since = now;
-      } else if (now - landing.since > LANDING_TIMEOUT_MS) {
-        stop();
-        return;
+      } else {
+        if (timeMs !== landing.clockMs) {
+          landing.clockMs = timeMs;
+          landing.movedAt = now;
+        }
+        const waiting =
+          rawState === BUFFERING ||
+          adSuspected ||
+          (rawState === 1 && now - landing.movedAt >= FROZEN_MS);
+        if (waiting) {
+          landing.since = now;
+        } else if (now - landing.since > LANDING_TIMEOUT_MS) {
+          stop();
+          return;
+        }
       }
       const state = runner.getState();
       if (state === null || state.phase === 'done' || state.phase === 'idle') {
@@ -130,7 +190,7 @@ export function useDictationPlayer(
       // past the start grace ends the pass instead of spinning rAF against a
       // frozen clock. Buffering (state 3) is not a user pause and never ends
       // the pass; unstarted/cued (5/-1) count as stuck like paused does.
-      if (rawState !== 1 && rawState !== BUFFERING) {
+      if (rawState !== 1 && rawState !== BUFFERING && !adSuspected) {
         pausedSinceRef.current ??= now;
         const startedAt = startedAtRef.current;
         if (
@@ -172,11 +232,25 @@ export function useDictationPlayer(
         startMs: segment.startMs,
         endMs: segment.endMs,
         since: null,
+        clockMs: 0,
+        movedAt: 0,
       };
+      boundsRef.current = null;
+      durationRef.current = current.getDurationMs();
+      segmentRef.current = segment;
       setPlaying(true);
+      setInterrupted(false);
       rafRef.current = requestAnimationFrame(tick);
     },
     [tick],
+  );
+
+  const resume = useCallback(
+    (rate: number) => {
+      const segment = segmentRef.current;
+      if (segment !== null) playSegment(segment, rate);
+    },
+    [playSegment],
   );
 
   // Entering a practice mode pauses whatever Xem was playing and leaving it
@@ -199,5 +273,5 @@ export function useDictationPlayer(
 
   const isActive = useCallback(() => rafRef.current !== null, []);
 
-  return { playing, playSegment, stop, isActive };
+  return { playing, playSegment, stop, interrupted, resume, isActive };
 }

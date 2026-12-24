@@ -6,7 +6,7 @@
  * ≥44pt (spec §10). `Nghe thử` plays the range once, like a captioned
  * sentence; `Luyện đoạn này` hands the range to the shared DrillCard.
  */
-import { Minus, Play, Plus, Scissors } from 'lucide-react';
+import { Minus, Play, Plus, Scissors, Square } from 'lucide-react';
 
 import { Badge } from '@riff/components/ui/badge';
 import { Button } from '@riff/components/ui/button';
@@ -34,6 +34,7 @@ type ManualAbPanelProps = {
   onSetB: () => void;
   onNudge: (which: 'a' | 'b', deltaMs: number) => void;
   onPlayPreview: () => void;
+  onStopPreview: () => void;
   onStartTraining: () => void;
 };
 
@@ -110,6 +111,7 @@ export function ManualAbPanel({
   onSetB,
   onNudge,
   onPlayPreview,
+  onStopPreview,
   onStartTraining,
 }: ManualAbPanelProps) {
   const valid = isManualRangeValid(draft);
@@ -170,15 +172,19 @@ export function ManualAbPanel({
 
         <div className="grid grid-cols-2 gap-1.5">
           <Button
-            aria-label="Nghe thử đoạn A/B một lượt"
+            aria-label={playing ? 'Dừng phát' : 'Nghe thử đoạn A/B một lượt'}
             className="min-h-11 min-w-0 px-3 text-sm"
-            disabled={disabled || !valid || playing}
-            onClick={onPlayPreview}
+            disabled={!playing && (disabled || !valid)}
+            onClick={playing ? onStopPreview : onPlayPreview}
             type="button"
             variant="outline"
           >
-            <Play aria-hidden="true" className="size-4 fill-current" />
-            {playing ? 'Đang phát…' : 'Nghe thử'}
+            {playing ? (
+              <Square aria-hidden="true" className="size-4 fill-current" />
+            ) : (
+              <Play aria-hidden="true" className="size-4 fill-current" />
+            )}
+            {playing ? 'Dừng' : 'Nghe thử'}
           </Button>
           <Button
             aria-label="Luyện đoạn A/B vừa đặt"

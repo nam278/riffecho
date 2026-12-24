@@ -448,7 +448,7 @@ Sheet phải:
 | Caption bị chặn/login | Copy rõ; gợi ý video khác; không retry vô hạn |
 | Live | “Chưa hỗ trợ video live” |
 | Mất mạng | Banner offline; dùng transcript cache nếu có |
-| Ad đang chạy | Banner “Đang quảng cáo”; loop tạm dừng |
+| Ad đang chạy | Xem: dải “Có thể đang quảng cáo”, phụ đề tạm ẩn. Nghe chép/Luyện: lượt bị cắt khi đồng hồ rời câu, dải có nút **Tiếp tục câu** (§8.2) |
 | Micro bị từ chối | Sheet giải thích + mở Settings; vẫn cho nghe mẫu |
 | STT unavailable | Hint; Kiểm tra disabled |
 | Gemini lỗi | Lỗi + thử lại; không fallback im lặng |
@@ -757,7 +757,8 @@ export type PlayerAdapter = {
 - Poll `getCurrentTime()` bằng `requestAnimationFrame`, throttle 100ms; khi pause/background dừng poll. Poll chỉ ghi state khi câu đang phát (hoặc play/pause) thực sự đổi — không re-render cả transcript 10 lần/giây khi Xem đang chạy (chủ app 2026-12-13: chạm chữ trên Android bị chậm/khó ăn vì churn này; Luyện video đứng nên mượt hơn).
 - `getDuration()` thay đổi hoặc time nhảy > 1.5s → nghi ad/seek ngoài ý muốn.
 - **Mở player thử lại một lần (2026-12-24):** lần đầu chờ tối đa 8 s (gồm cả tải IFrame API), quá hạn hoặc tải API hỏng thì huỷ player, tạo lại phần tử đích và thử lần hai với 15 s, rồi mới hiện lỗi như cũ. Lỗi có mã từ player (`101/150/153`…) không thử lại; rời Player giữa chừng thì huỷ luôn.
-- **Chờ seek tới nơi (2026-12-24):** `getCurrentTime()` của IFrame là bản cache, còn giữ vị trí cũ một lúc sau khi seek. Sau seek đầu lượt, loop chỉ nhận đồng hồ khi nó vào khoảng `[start-650, start+1000]`; quá 3 s (không tính lúc buffering) thì dừng lượt.
+- **Chờ seek tới nơi (2026-12-24):** `getCurrentTime()` của IFrame là bản cache, còn giữ vị trí cũ một lúc sau khi seek. Sau seek đầu lượt, loop chỉ nhận đồng hồ khi nó vào khoảng `[start-650, start+1000]`; quá 3 s (không tính lúc buffering) thì dừng lượt. Đang nghi quảng cáo thì không tính giờ (2026-12-24): player báo đang phát mà đồng hồ đứng yên quá 1 s, hoặc duration lệch hơn 1,5 s so với lúc bắt đầu lượt (cờ `adSuspected` của Xem không chạy ở hai mode luyện tập); lúc đó **Dừng** vẫn dừng được.
+- **Lượt bị cắt (2026-12-24):** sau khi seek đã tới, đồng hồ ra ngoài `[start-500, end+1500]` (lần hạ cánh sớm hơn thì lấy mốc đó; bỏ qua lúc buffering) thì dừng lượt và hiện dải “Video đã nhảy khỏi câu, có thể do quảng cáo.” với nút **Tiếp tục câu** phát lại câu từ đầu; dải mất khi đổi câu, đổi chế độ, phát lượt mới hay ghi âm. Nghe thử A/B đang phát thì nút thành **Dừng**.
 - Vào Nghe chép/Luyện thì dừng video, rời hai mode đó thì kết thúc lượt; mở player ở Xem không bị tạm dừng.
 - Autoplay: vào trang Xem tự phát một lần khi player sẵn sàng (mỗi adapter một lần; quay lại Xem sau Luyện/Nghe chép không phát lại nếu đã tự phát trước đó trong cùng lần mở video — chủ app 2026-12-13). WKWebView có thể từ chối autoplay có tiếng (đã xác nhận trên simulator: cả `playVideo()` sau cue lẫn `autoplay: 1` đều bị chặn, khung hình đen và chrome của YouTube mờ đi) nên khi đang dừng ở Xem luôn có nút Play nổi giữa khung video để bấm phát ngay bằng một chạm thật. Nghe chép/Luyện không autoplay liên tục: vẫn cần bấm “Nghe câu”/nút Phát từng hàng.
 - Loop:
@@ -765,10 +766,10 @@ export type PlayerAdapter = {
   - Tick: `loopTick(state, performance.now(), player.getTimeMs(), { frameMs })`.
   - Action `seek` → `seekTo`; `play`/`pause` → adapter.
   - Stop threshold dùng `stopAtMs`/`frameMs`; pause tại `end - safety` (12–30ms) rồi seek về start.
-  - Nếu `currentTime` lệch khỏi `[start-500, end+1500]` khi đang loop → `loopStop('ad' | 'video-changed')`, hiện banner, không tự chạy lại.
+  - Nếu `currentTime` lệch khỏi `[start-500, end+1500]` khi đang loop → `loopStop('ad' | 'video-changed')`, hiện banner, không tự chạy lại (cách áp dụng: bullet **Lượt bị cắt** ở trên).
 - Ads:
   - IFrame API không cho biết ad như DOM. Dùng heuristic: duration thay đổi, time nhảy, state buffering kéo dài.
-  - Không chặn ad. Khi nghi ad: pause loop, banner “Đang quảng cáo”, cho người học bấm **Tiếp tục câu** sau ad.
+  - Không chặn ad. Khi nghi ad: pause loop, hiện banner, cho người học bấm **Tiếp tục câu** sau ad.
 - Fullscreen:
   - App tự làm fullscreen (owner request 2026-12-15): nút Maximize2 (≥44pt) nổi ở góc trên-phải khung video, hiện ~1.5s khi vào video hoặc mỗi lần chạm video rồi tự ẩn; không nằm ở header. Cross-origin iframe không gửi click/hover sang parent nên tap được bắt qua `window.blur`, chỉ khi `document.activeElement` là iframe YouTube và trang đang hiện (bỏ qua lúc đổi app/ẩn), rồi focus lại parent để lần chạm sau còn bắt; không dùng lớp phủ chặn video vì sẽ làm mất tap vào controls YouTube.
   - Nút bật stage `fixed inset-0 z-50` nền đen, khung video 16:9 căn giữa vừa viewport (`width: min(100vw, calc(100dvh * 16 / 9))`), overlay phụ đề vẫn phủ trên video (§6.3); không có top bar cố định.
