@@ -196,7 +196,7 @@ export function LibraryScreen({
 
   return (
     <main className="flex min-h-0 flex-1 flex-col">
-      <header className="flex items-start gap-1 px-4 pt-2">
+      <header className="flex items-start gap-3 px-4 pt-2">
         <button
           aria-label="Quay lại"
           className="grid min-h-11 min-w-11 shrink-0 place-items-center rounded-md"

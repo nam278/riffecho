@@ -420,7 +420,7 @@ export function LookupSheet({
         >
           <X aria-hidden="true" className="size-5" />
         </button>
-        <div className="flex items-center gap-1 pr-12">
+        <div className="flex items-center gap-3 pr-12">
           {history.length > 0 ? (
             <button
               aria-label="Quay lại tra từ trước"

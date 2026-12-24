@@ -190,7 +190,7 @@ type Route =
 - iOS: back button trong header; không có gesture edge-pop native — vuốt phải trong nội dung (hoặc từ mép trái) là gesture của app như trên.
 - Deep link/share-target để P4.
 
-**Lề màn hình (2026-12-24):** lề ngang 16px ở mọi màn. Vạch lề đỏ của skin Sổ tay nằm ở 7–8px, trong lề (lệch có chủ đích khỏi extension vẽ ở 22px, vì cắt ngang chữ trên mobile).
+**Lề màn hình (2026-12-24):** lề ngang 16px ở mọi màn; hàng đầu màn phụ (nút quay lại + tiêu đề) cách nhau ≥12px ở mọi skin để bóng cứng của nút không chạm chữ. Vạch lề đỏ của skin Sổ tay nằm ở 7–8px, trong lề (lệch có chủ đích khỏi extension vẽ ở 22px, vì cắt ngang chữ trên mobile).
 
 ### 6.2. Home
 
