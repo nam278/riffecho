@@ -188,15 +188,11 @@ export function useBtwChat(input: BtwChatInput): BtwChat {
     [updateConversation],
   );
 
-  // Leaving the Player (back / video switch unmounts it) aborts any
-  // in-flight turn; there is no memory to restore state into.
+  // A change of video, which the Player can make in place, or leaving it
+  // aborts the turn in flight; its question goes back to that video's draft.
   useEffect(
-    () => () => {
-      requestRef.current += 1;
-      pendingRef.current?.controller.abort();
-      pendingRef.current = null;
-    },
-    [],
+    () => () => abortPending(videoKey, true),
+    [abortPending, videoKey],
   );
 
   const openWith = useCallback(
