@@ -303,14 +303,14 @@ export function SettingsScreen({
         {/* Extension SettingsContent tab strip: boxed comic-shadow list,
             equal flex-1 triggers. Mobile deltas: 44pt triggers (spec §10)
             instead of the desktop h-6, and 12px instead of the desktop
-            11px — all five tabs show at 360px. */}
+            11px — all five tabs show at 360px, and at 320px with 11px. */}
         <TabsList
           aria-label="Mục cài đặt"
           className="comic-shadow-sm mx-4 mt-3 flex h-auto! min-h-11 w-[calc(100%-2rem)] min-w-0 shrink-0 justify-start overflow-x-auto overscroll-x-contain rounded-lg border-2 border-foreground bg-muted/60 p-0.5 [scrollbar-width:thin]"
         >
           {SETTINGS_TABS.map((entry) => (
             <TabsTrigger
-              className="min-h-11 min-w-fit flex-1 rounded-md px-1 text-xs font-black"
+              className="min-h-11 min-w-fit flex-1 rounded-md px-1 text-xs font-black max-[359px]:px-0.5 max-[359px]:text-[11px]"
               key={entry.id}
               value={entry.id}
             >
