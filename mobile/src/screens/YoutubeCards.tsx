@@ -2,7 +2,7 @@
  * Rows of the YouTube results on Home (mobile spec §6.2): a video card, the
  * same in the results and the list views, a compact channel row and a
  * playlist row. One border each, the whole row being the tap surface; a video
- * card has **Phát tiếp theo** beside it.
+ * card has **Thêm vào hàng chờ** beside it.
  */
 import { useId, useState, type ReactNode } from 'react';
 
@@ -43,12 +43,11 @@ export type VideoOpening = {
 /** The one row of a list to point out, and what it is called. */
 export type CurrentRow = { videoId: string; label: string };
 
-/** What **Phát tiếp theo** needs beside each row. */
+/** What **Thêm vào hàng chờ** needs beside each row. */
 export type Queueing = {
-  /** 1 = plays next; 0 = not queued. */
-  place: (videoId: string) => number;
+  queued: (videoId: string) => boolean;
   toggle: (item: YoutubeSearchItem) => void;
-  /** A line under one row: the queue is full, or auto-next is off. */
+  /** A line under one row: the queue is full. */
   note: (videoId: string) => ReactNode;
   /** A row without the button: the video playing now. */
   hidden?: string;
@@ -84,7 +83,7 @@ export function VideoList({
                 : () => queueing.toggle(item)
             }
             opening={openingId === item.videoId}
-            place={queueing.place(item.videoId)}
+            queued={queueing.queued(item.videoId)}
           />
         </li>
       ))}
@@ -98,7 +97,7 @@ function VideoCard({
   opening,
   error,
   onOpen,
-  place,
+  queued,
   onQueue,
   note,
   current,
@@ -108,7 +107,7 @@ function VideoCard({
   opening: boolean;
   error: string | null;
   onOpen: () => void;
-  place: number;
+  queued: boolean;
   onQueue: (() => void) | undefined;
   note: ReactNode;
   /** Set on the learner's own row: **Đang học**. */
@@ -164,27 +163,24 @@ function VideoCard({
           ) : null}
         </span>
       </button>
-      {/* Beside the tap surface, never inside it. Queued: its place. 44px
+      {/* Beside the tap surface, never inside it. A check once queued. 44px
           whatever the text size, so large text leaves room for the title. */}
       {onQueue ? (
-      <Button
-        aria-label={`${place > 0 ? 'Bỏ khỏi hàng chờ' : 'Phát tiếp theo'}: ${item.title}`}
-        className="mr-1 size-[44px] shrink-0 flex-col gap-0 text-[11px] leading-none font-bold tabular-nums"
-        data-queue-add={item.videoId}
-        onClick={onQueue}
-        size="icon"
-        type="button"
-        variant={place > 0 ? 'default' : 'ghost'}
-      >
-        {place > 0 ? (
-          <>
-            <Check aria-hidden="true" className="size-4" />
-            {place}
-          </>
-        ) : (
-          <ListPlus aria-hidden="true" className="size-5" />
-        )}
-      </Button>
+        <Button
+          aria-label={`${queued ? 'Bỏ khỏi hàng chờ' : 'Thêm vào hàng chờ'}: ${item.title}`}
+          className="mr-1 size-[44px] shrink-0"
+          data-queue-add={item.videoId}
+          onClick={onQueue}
+          size="icon"
+          type="button"
+          variant={queued ? 'default' : 'ghost'}
+        >
+          {queued ? (
+            <Check aria-hidden="true" className="size-5" />
+          ) : (
+            <ListPlus aria-hidden="true" className="size-5" />
+          )}
+        </Button>
       ) : null}
       {note !== null ? (
         <div className="flex w-full px-2 pb-2">{note}</div>

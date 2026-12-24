@@ -211,8 +211,8 @@
           <li>
             On the mobile app, Home's YouTube search sends the keywords you search and
             the channel or playlist you open to YouTube, when you ask; with
-            <strong>Tự chuyển video</strong> on (off by default) it also asks YouTube for the
-            next video by itself at the end of one. Details in
+            <strong>Tự chuyển video</strong> on (off by default), or videos in your queue, it
+            also asks YouTube for the next video by itself at the end of one. Details in
             "Mobile app — YouTube search, channels and playlists" below.
           </li>
           <li>
@@ -411,7 +411,7 @@
         The mobile app's Home screen can search YouTube and open a channel or a
         playlist. It is
         mobile-only, and every request is started by your tap, except those of
-        <strong>Tự chuyển video</strong> below:
+        <strong>Tự chuyển video</strong> and the queue below:
       </p>
       <ul>
         <li>
@@ -427,16 +427,24 @@
         <li>
           <strong>A playlist you open</strong> — from the results, from a playlist link you
           paste or from its row in your recents — is sent to YouTube as its playlist id, as
-          is <strong>Xem thêm</strong>. Nothing else of a pasted link is sent.
+          is <strong>Xem thêm</strong>, and when you tap previous, next or the list under the
+          video. Nothing else of a pasted link is sent.
         </li>
         <li>Thumbnails and channel pictures load from YouTube's image servers.</li>
         <li>
           <strong>Tự chuyển video</strong> (Cài đặt, off by default). While it is on, when a
           video ends in <strong>Xem</strong> the app asks YouTube by itself for the list of the
           playlist you are in, or else of the video's channel, with its next pages, and for the
-          captions of the next video. When the app does not yet know which channel the video
-          is from, it first asks YouTube about that video by its id. While it is off, none of
-          this is sent.
+          captions of the next video. Queued videos (below) play first; after them the list
+          is that of the video you were watching before them. When the app does not yet know
+          which channel that video is from, it first asks YouTube about it by its id. While
+          it is off, no list is asked for by itself.
+        </li>
+        <li>
+          <strong>The queue</strong> (<strong>Thêm vào hàng chờ</strong>, kept only while the
+          app runs). Queueing a video sends nothing. When a video ends in
+          <strong>Xem</strong>, the app loads the next queued video by itself (its captions
+          and player reply, by its id), also while <strong>Tự chuyển video</strong> is off.
         </li>
       </ul>
       <p>
@@ -689,7 +697,10 @@
         kênh (mã kênh hoặc <code>@handle</code>) hay playlist (mã playlist) bạn mở tới YouTube, khi
         bạn bấm; riêng <strong>Tự chuyển video</strong> (mặc định tắt), khi bật, lúc hết video ở
         Xem app tự hỏi YouTube danh sách playlist hoặc kênh và phụ đề video kế tiếp (kèm mã video
-        đang xem nếu chưa biết kênh của nó). Kết quả chỉ nằm trong bộ nhớ app. Playlist đang học được nhớ trên
+        đang xem nếu chưa biết kênh của nó; sau hàng chờ thì là video xem trước hàng chờ). Video
+        bạn <strong>Thêm vào hàng chờ</strong> (chỉ giữ khi app đang mở, lúc thêm không gửi gì)
+        thì hết video ở Xem app tự tải video kế trong hàng (phụ đề theo mã video), cả khi công
+        tắc tắt. Kết quả chỉ nằm trong bộ nhớ app. Playlist đang học được nhớ trên
         máy (mã, tên, kênh, số video, video đang học, lần mở cuối; tối đa 10, không lưu
         danh sách video) và xoá được. Trên app mobile, tính năng <strong>Trình duyệt dịch</strong>
         chỉ có ở mobile: từ khoá bạn gõ tải trang kết quả Google trong WebView của app

@@ -1,9 +1,12 @@
 // @vitest-environment happy-dom
 /**
- * **Phát tiếp theo** on Home's result rows (mobile spec §6.3): it lines a
- * video up, never opens it and sends nothing.
+ * The queue on Home (mobile spec §6.3): **Thêm vào hàng chờ** on a result row
+ * lines a video up, never opens it and sends nothing; the bar over the tabs
+ * shows the queue and plays it.
  */
+import type { PracticeMode } from '@riff/lib/modes';
 import { createElement } from 'react';
+import { act } from 'react-dom/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/platform/storage', () => ({
@@ -34,7 +37,17 @@ const loadCaptionsMock = vi.fn(
 vi.mock('@/platform/captions', () => ({
   loadCaptions: () => loadCaptionsMock(),
 }));
-type PlayerProbe = { autoNext: AutoNextSession };
+type PlayerProbe = {
+  autoNext: AutoNextSession;
+  videoId: string;
+  mode: PracticeMode;
+  onModeChange: (mode: PracticeMode) => void;
+  onAdvance: (
+    videoId: string,
+    source?: undefined,
+    mode?: PracticeMode,
+  ) => void;
+};
 let player: PlayerProbe | null = null;
 vi.mock('@/screens/Player', () => ({
   PlayerScreen: (props: PlayerProbe) => {
@@ -112,14 +125,19 @@ async function home(
 }
 
 const add = (container: HTMLElement, title: string) =>
-  button(container, `Phát tiếp theo: ${title}`);
+  button(container, `Thêm vào hàng chờ: ${title}`);
 const remove = (container: HTMLElement, title: string) =>
   button(container, `Bỏ khỏi hàng chờ: ${title}`);
 const ids = (queue: PlayQueue) => queue.items().map((item) => item.videoId);
-const offLines = (container: HTMLElement) =>
-  [...container.querySelectorAll('[data-auto-next-off]')].map(
-    (node) => node.textContent,
-  );
+const bar = (container: HTMLElement) =>
+  container.querySelector<HTMLElement>('[data-home-queue]');
+const sheet = () => document.querySelector<HTMLElement>('[role="dialog"]');
+const barList = (container: HTMLElement) =>
+  bar(container)?.querySelector<HTMLButtonElement>('[data-home-queue-list]');
+const barPlay = (container: HTMLElement) =>
+  button(container, 'Phát video đầu hàng chờ');
+const search = (container: HTMLElement) =>
+  container.querySelector<HTMLInputElement>('input')!;
 
 afterEach(async () => {
   await unmountAll();
@@ -144,9 +162,7 @@ describe('a search row', () => {
     expect(onOpenPlayer).not.toHaveBeenCalled();
     expect(loadCaptionsMock).not.toHaveBeenCalled();
     expect(nativeFetchMock.mock.calls).toHaveLength(asked);
-    expect(said(container)).toBe(
-      'Đã thêm “Lesson One” vào hàng chờ, vị trí 2.',
-    );
+    expect(said(container)).toBe('Đã thêm “Lesson One” vào hàng chờ.');
   });
 
   it('shows that it is in, and takes it out on a second tap', async () => {
@@ -159,7 +175,8 @@ describe('a search row', () => {
     expect(add(container, 'Lesson One')).toBeNull();
     expect(remove(container, 'Lesson One')).toBe(control);
     expect(document.activeElement).toBe(control);
-    expect(control.textContent).toBe('1');
+    // A check, without an order number.
+    expect(control.textContent).toBe('');
     await click(control);
     expect(ids(queue)).toEqual([]);
     expect(add(container, 'Lesson One')).toBe(control);
@@ -218,44 +235,110 @@ describe('the list views', () => {
     const rows = container.querySelectorAll('button[aria-label^="Mở "]');
     expect(rows.length).toBeGreaterThan(1);
     expect(
-      container.querySelectorAll('button[aria-label^="Phát tiếp theo: "]'),
+      container.querySelectorAll('button[aria-label^="Thêm vào hàng chờ: "]'),
     ).toHaveLength(rows.length);
   });
 });
 
-describe('with Tự chuyển video off', () => {
-  it('says so under the first video queued, once, and switches it on', async () => {
-    const { container, storage } = await home(createPlayQueue(), {
-      autoNext: false,
-    });
-    expect(offLines(container)).toEqual([]);
+describe('the bar over the tabs', () => {
+  it('is there only while something is queued', async () => {
+    const { container } = await home(createPlayQueue(), { autoNext: false });
+    expect(bar(container)).toBeNull();
 
     await click(add(container, 'Lesson One'));
     await click(add(container, 'Lesson Two'));
 
-    expect(offLines(container)).toEqual(['Tự chuyển video đang tắt.Bật']);
-    expect((await storage.getIndex()).settings.autoNext).toBe(false);
-    await click(button(container, 'Bật Tự chuyển video'));
-    expect((await storage.getIndex()).settings.autoNext).toBe(true);
-    expect(offLines(container)).toEqual([]);
-    expect(said(container)).toBe('Đã bật Tự chuyển video.');
-    expect(document.activeElement).toBe(remove(container, 'Lesson One'));
-  });
-
-  it('drops the line when nothing is queued any more', async () => {
-    const { container } = await home(createPlayQueue(), { autoNext: false });
-
-    await click(add(container, 'Lesson One'));
+    expect(barList(container)?.textContent).toBe('Hàng chờ · 2');
+    expect(barPlay(container)?.textContent).toContain('Phát');
+    // No switch line: the queue plays by itself either way.
+    expect(container.textContent).not.toContain('Tự chuyển video');
+    // The list keeps room under its last row.
+    expect(container.querySelector('main')?.className).toContain('+4rem)]');
     await click(remove(container, 'Lesson One'));
-
-    expect(offLines(container)).toEqual([]);
+    await click(remove(container, 'Lesson Two'));
+    expect(bar(container)).toBeNull();
+    expect(container.querySelector('main')?.className).not.toContain('+4rem');
   });
 
-  it('has no line while it is on', async () => {
+  it('is out of the way while the search field has the focus', async () => {
     const { container } = await home();
     await click(add(container, 'Lesson One'));
 
-    expect(offLines(container)).toEqual([]);
+    await act(async () => search(container).focus());
+    expect(bar(container)).toBeNull();
+
+    await act(async () => search(container).blur());
+    expect(bar(container)).toBeTruthy();
+  });
+
+  it('opens the head in Xem with Phát', async () => {
+    const { container, queue, onOpenPlayer } = await home();
+    await click(add(container, 'Lesson Two'));
+    await click(add(container, 'Lesson One'));
+    expect(onOpenPlayer).not.toHaveBeenCalled();
+
+    await click(barPlay(container));
+
+    expect(onOpenPlayer).toHaveBeenCalledExactlyOnceWith(
+      'def456XYZ-_',
+      'watch',
+      { kind: 'queue' },
+    );
+    expect(ids(queue)).toEqual(['abc123XYZ-_']);
+  });
+
+  it('opens a sheet with the queue only', async () => {
+    const { container, queue, onOpenPlayer } = await home();
+    await click(add(container, 'Lesson Two'));
+    await click(add(container, 'Lesson One'));
+
+    await click(barList(container));
+
+    expect(sheet()?.textContent).toContain('Hàng chờ · 2');
+    expect(sheet()?.querySelector('[data-sheet-list]')).toBeNull();
+    expect(sheet()?.querySelector('[role="switch"]')).toBeNull();
+    // A tapped row plays now and leaves the others.
+    await click(button(document.body, 'Phát ngay: Lesson One'));
+    expect(onOpenPlayer).toHaveBeenCalledWith('abc123XYZ-_', 'watch', {
+      kind: 'queue',
+    });
+    expect(ids(queue)).toEqual(['def456XYZ-_']);
+    // After the sheet's way out.
+    await act(async () => new Promise((done) => setTimeout(done, 400)));
+    expect(sheet()).toBeNull();
+  });
+
+  it('keeps the sheet, saying so, when the queue is emptied there', async () => {
+    const { container } = await home();
+    await click(add(container, 'Lesson One'));
+    await click(barList(container));
+
+    await click(
+      sheet()?.querySelector<HTMLElement>(
+        'button[aria-label="Bỏ khỏi hàng chờ: Lesson One"]',
+      ),
+    );
+
+    expect(sheet()?.textContent).toContain('Hàng chờ trống.');
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Đóng');
+    expect(bar(container)).toBeNull();
+  });
+
+  it('says when the head cannot be played, and keeps it', async () => {
+    loadCaptionsMock.mockResolvedValueOnce({
+      ok: false,
+      reason: 'login-required',
+    });
+    const { container, queue, onOpenPlayer } = await home();
+    await click(add(container, 'Lesson One'));
+
+    await click(barPlay(container));
+
+    expect(onOpenPlayer).not.toHaveBeenCalled();
+    expect(ids(queue)).toEqual(['abc123XYZ-_']);
+    expect(bar(container)?.querySelector('[role="alert"]')?.textContent).toBe(
+      'Video này cần đăng nhập để mở phụ đề.',
+    );
   });
 });
 
@@ -273,5 +356,28 @@ describe('the app', () => {
     expect(player?.autoNext.queue.items().map((item) => item.title)).toEqual([
       'Lesson Two',
     ]);
+  });
+
+  it('keeps the mode the bar under the video was tapped in', async () => {
+    youtube();
+    const container = await render(
+      createElement(AppShell, { storage: memoryStorage() }),
+    );
+    await typeAndSubmit(container, 'lessons');
+    await click(button(container, 'Mở Lesson One'));
+    await settle();
+    await act(async () => player!.onModeChange('dictation'));
+
+    await act(async () =>
+      player!.onAdvance('def456XYZ-_', undefined, 'dictation'),
+    );
+
+    expect([player?.videoId, player?.mode]).toEqual([
+      'def456XYZ-_',
+      'dictation',
+    ]);
+    // Auto-next names no mode, and only moves a video being watched.
+    await act(async () => player!.onAdvance('abc123XYZ-_'));
+    expect(player?.videoId).toBe('def456XYZ-_');
   });
 });

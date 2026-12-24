@@ -1,8 +1,8 @@
 /**
- * **Phát tiếp theo** (mobile spec §6.3): the videos the learner lined up, in
- * the order of the taps, played before the open playlist or channel. Only what
- * a result row showed is held, in app-session memory: nothing is stored and
- * lining a video up sends nothing.
+ * The queue (**Thêm vào hàng chờ**, mobile spec §6.3): the videos the learner
+ * lined up, in the order of the taps, played before the open playlist or
+ * channel. Only what a row showed is held, in app-session memory: nothing is
+ * stored and lining a video up sends nothing.
  */
 import { useSyncExternalStore } from 'react';
 
@@ -12,32 +12,20 @@ export const MAX_QUEUE = 50;
 
 type Videos = readonly YoutubeSearchItem[];
 
-/** `video` one place up (-1) or down; the same list when it cannot move. */
-export function moved(queue: Videos, videoId: string, step: -1 | 1): Videos {
-  const from = queue.findIndex((video) => video.videoId === videoId);
-  const to = from + step;
-  if (from < 0 || to < 0 || to >= queue.length) return queue;
-  const next = [...queue];
-  [next[from], next[to]] = [next[to]!, next[from]!];
-  return next;
-}
-
 export type PlayQueue = {
   /** The same array until something changes. */
   items: () => Videos;
   /** Line a video up, or take it out when it is in already. */
   toggle: (video: YoutubeSearchItem) => 'added' | 'removed' | 'full';
-  move: (videoId: string, step: -1 | 1) => void;
+  /** Play this one next; the others keep their order. */
+  toFront: (videoId: string) => void;
   remove: (videoId: string) => void;
   clear: () => void;
   subscribe: (listener: () => void) => () => void;
-  /** True the first time only: the offer to switch **Tự chuyển video** on. */
-  takeSwitchOffer: () => boolean;
 };
 
 export function createPlayQueue(): PlayQueue {
   let queue: Videos = [];
-  let offered = false;
   const listeners = new Set<() => void>();
   const put = (next: Videos) => {
     if (next === queue) return;
@@ -59,7 +47,11 @@ export function createPlayQueue(): PlayQueue {
       put([...queue, video]);
       return 'added';
     },
-    move: (videoId, step) => put(moved(queue, videoId, step)),
+    toFront(videoId) {
+      const at = queue.findIndex((video) => video.videoId === videoId);
+      if (at <= 0) return;
+      put([queue[at]!, ...queue.slice(0, at), ...queue.slice(at + 1)]);
+    },
     remove,
     clear: () => {
       if (queue.length > 0) put([]);
@@ -69,11 +61,6 @@ export function createPlayQueue(): PlayQueue {
       return () => {
         listeners.delete(listener);
       };
-    },
-    takeSwitchOffer() {
-      const first = !offered;
-      offered = true;
-      return first;
     },
   };
 }

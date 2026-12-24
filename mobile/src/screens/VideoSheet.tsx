@@ -2,14 +2,9 @@
  * The sheet behind the bar under the video (mobile spec §6.3, owner
  * 2026-12-24): the queue, then the list being studied with **Tự chuyển
  * video** on its heading line. A tapped video plays and the sheet closes.
+ * A lone video has the queue alone.
  */
-import {
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 
 import { Loader2 } from 'lucide-react';
 
@@ -18,6 +13,7 @@ import { Switch } from '@riff/components/ui/switch';
 
 import { BottomSheet } from '@/app/BottomSheet';
 import { QueuePanel } from '@/screens/QueuePanel';
+import { QueueSheet } from '@/screens/QueueSheet';
 import { scrollToCurrentRow } from '@/screens/scroll-to-row';
 import { SECTION_TITLE } from '@/screens/SearchResults';
 import { VideoList } from '@/screens/YoutubeCards';
@@ -105,27 +101,25 @@ export function VideoSheet({
         ? `Hàng chờ đã đủ ${MAX_QUEUE} video.`
         : done === 'removed'
           ? `Đã bỏ “${item.title}” khỏi hàng chờ.`
-          : `Đã thêm “${item.title}” vào hàng chờ, vị trí ${session.queue.items().length}.`,
+          : `Đã thêm “${item.title}” vào hàng chờ.`,
     );
   };
 
-  // The last one gone takes its controls along: the focus stays in the sheet.
-  const countRef = useRef(queued.length);
-  useEffect(() => {
-    const before = countRef.current;
-    countRef.current = queued.length;
-    if (queued.length > 0 || before === 0) return;
-    if (document.activeElement !== document.body) return;
-    document
-      .querySelector<HTMLElement>('[role="dialog"] button[aria-label="Đóng"]')
-      ?.focus();
-  }, [queued.length]);
+  if (listed === undefined || !copy) {
+    return (
+      <QueueSheet
+        onClose={onClose}
+        onPlay={(video) => onPick(fromQueue(video, { videoId, source }))}
+        queue={session.queue}
+        returnFocus={returnFocus}
+      />
+    );
+  }
 
-  const queueOnly = listed === undefined;
   return (
     <BottomSheet
       fixed={
-        !queueOnly && place !== '' ? (
+        place !== '' ? (
           <p className="text-xs font-bold text-muted-foreground tabular-nums">
             {place}
           </p>
@@ -133,28 +127,21 @@ export function VideoSheet({
       }
       onClose={onClose}
       returnFocus={returnFocus}
-      title={queueOnly ? `Hàng chờ · ${queued.length}` : name}
+      title={name}
     >
       {(close) => (
         <div className="flex flex-col gap-3">
           <p className="sr-only" data-queue-announcement="" role="status">
             {said}
           </p>
-          {queued.length > 0 ? (
-            <QueuePanel
-              onAnnounce={setSaid}
-              onPlay={(video) => {
-                close();
-                onPick(fromQueue(video, { videoId, source }));
-              }}
-              queue={session.queue}
-              titled={!queueOnly}
-            />
-          ) : null}
-          {queueOnly && queued.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Hàng chờ trống.</p>
-          ) : null}
-          {listed && copy ? (
+          <QueuePanel
+            onAnnounce={setSaid}
+            onPlay={(video) => {
+              close();
+              onPick(fromQueue(video, { videoId, source }));
+            }}
+            queue={session.queue}
+          />
             <section
               aria-label={copy.section}
               className="flex flex-col gap-2"
@@ -183,8 +170,8 @@ export function VideoSheet({
                   </span>
                 </div>
                 <p className="text-[11px] leading-snug font-bold text-muted-foreground">
-                  Hết video ở Xem thì phát video kế; app tự hỏi YouTube danh
-                  sách và video đó.
+                  Hết video ở Xem thì phát video kế trong danh sách; app tự hỏi
+                  YouTube danh sách và video đó. Hàng chờ tự phát cả khi tắt.
                 </p>
               </div>
               {status === 'loading' ? (
@@ -230,8 +217,8 @@ export function VideoSheet({
                     openingId={null}
                     queueing={{
                       hidden: videoId,
-                      place: (id) =>
-                        queued.findIndex((video) => video.videoId === id) + 1,
+                      queued: (id) =>
+                        queued.some((video) => video.videoId === id),
                       toggle,
                       note: (id) =>
                         fullFor === id ? (
@@ -269,7 +256,6 @@ export function VideoSheet({
                 </>
               )}
             </section>
-          ) : null}
         </div>
       )}
     </BottomSheet>

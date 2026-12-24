@@ -10,7 +10,7 @@
 export type VideoSource =
   | ListSource
   | {
-      /** Played from the queue (**Phát tiếp theo**), not from a list. */
+      /** Played from the queue (**Thêm vào hàng chờ**), not from a list. */
       kind: 'queue';
       /**
        * The video that was playing before the queue began: its playlist or

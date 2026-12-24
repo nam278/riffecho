@@ -1,6 +1,6 @@
 /**
  * What plays after a video ends in Xem (mobile spec §6.3, **Tự chuyển
- * video**): what was queued (**Phát tiếp theo**), else the row after it in the
+ * video**): what was queued (**Thêm vào hàng chờ**), else the row after it in the
  * open playlist, else in its channel. A finished playlist stops. List pages and the videos already played live in
  * app-session memory only, and a request is made only for what is missing to
  * answer. Every request here is sent only while the learner's switch is on.

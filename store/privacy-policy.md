@@ -177,16 +177,19 @@ chuyển video** below:
   more of its videos. Nothing else of a pasted link is sent.
 - **A playlist you open** — from the results, from a playlist link you paste or
   from its row in your recents — is sent to YouTube as its playlist id, as is
-  **Xem thêm**. Nothing else of a pasted link is sent.
+  **Xem thêm**, and when you tap previous, next or the list under the video. Nothing else of a pasted link is sent.
 - Thumbnails and channel pictures load from YouTube's image servers.
 - **Tự chuyển video** (Cài đặt, off by default). While it is on, when a video
   ends in **Xem** the app asks YouTube by itself for the list of the playlist
   you are in, or else of the video's channel, with its next pages, and for the
-  captions of the next video. Videos you queued with **Phát tiếp theo** play
-  first, so only their captions are asked; after them the list is that of the
-  video you were watching before them. When the app does not yet know which
-  channel that video is from, it first asks YouTube about it by its id. While it
-  is off, none of this is sent. Queueing a video sends nothing.
+  captions of the next video. Queued videos (below) play first; after them the
+  list is that of the video you were watching before them. When the app does not
+  yet know which channel that video is from, it first asks YouTube about it by
+  its id. While it is off, no list is asked for by itself.
+- **The queue** (**Thêm vào hàng chờ**, kept only while the app runs). Queueing a
+  video sends nothing. When a video ends in **Xem**, the app loads the next
+  queued video by itself (its captions and player reply, by its id), also while
+  **Tự chuyển video** is off.
 
 Results are kept in memory while the app runs and are never stored; RiffEcho
 keeps no search history. A video you open is kept in **Gần đây** on the device
@@ -371,8 +374,10 @@ quảng cáo, không bán dữ liệu. Tra từ toàn trang bật mặc định 
 kênh (mã kênh hoặc `@handle`) hay playlist (mã playlist) bạn mở tới YouTube, khi
 bạn bấm; riêng **Tự chuyển video** (mặc định tắt), khi bật, lúc hết video ở Xem
 app tự hỏi YouTube danh sách playlist hoặc kênh và phụ đề video kế tiếp (kèm mã
-video đang xem nếu chưa biết kênh của nó; sau hàng chờ **Phát tiếp theo** thì là
-video xem trước hàng chờ). Kết quả chỉ nằm trong bộ nhớ app. Playlist đang học được nhớ trên
+video đang xem nếu chưa biết kênh của nó; sau hàng chờ thì là video xem trước
+hàng chờ). Video bạn **Thêm vào hàng chờ** (chỉ giữ khi app đang mở, lúc thêm
+không gửi gì) thì hết video ở Xem app tự tải video kế trong hàng (phụ đề theo mã
+video), cả khi công tắc tắt. Kết quả chỉ nằm trong bộ nhớ app. Playlist đang học được nhớ trên
 máy (mã, tên, kênh, số video, video đang học, lần mở cuối; tối đa 10, không lưu
 danh sách video) và xoá được. Trên app mobile, tính năng **Trình duyệt dịch**
 chỉ có ở mobile: từ khoá bạn gõ tải trang kết quả Google trong WebView của app

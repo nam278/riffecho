@@ -66,7 +66,8 @@ Mặc định **không có gì rời máy**. Các đường ra ngoài sau đây 
 | Google TTS | Chữ cần phát âm → Google Gemini | Bật Google TTS rồi bấm loa |
 | Máy nghe bằng AI | Audio của take đang ghi → Google Gemini Live | Bật **Ưu tiên AI** rồi ghi âm |
 | Tìm video, kênh và playlist trên YouTube (mobile) | Từ khoá bạn gõ; mã kênh hoặc `@handle` của kênh, mã của playlist bạn mở → YouTube (ảnh thu nhỏ và avatar tải từ máy chủ ảnh của YouTube) | Ở Home của app mobile: bấm **Tìm**, chọn **Kênh** hoặc **Playlist**, chạm một kênh hay playlist, **Xem thêm**, mở link kênh/playlist bạn dán, hoặc chạm một playlist đang học trong Gần đây |
-| Tự chuyển video (mobile, mặc định tắt) | Mã kênh hoặc mã playlist của video đang xem (sau hàng chờ **Phát tiếp theo**: của video xem trước hàng chờ), mã video tiếp theo (để lấy phụ đề); mã video đang xem (hoặc video xem trước hàng chờ) khi app chưa biết kênh của nó → YouTube | Chỉ khi bật **Tự chuyển video**: hết video ở Xem thì app **tự hỏi**, không cần chạm |
+| Tự chuyển video (mobile, mặc định tắt) | Mã kênh hoặc mã playlist của video đang xem (sau hàng chờ: của video xem trước hàng chờ), mã video tiếp theo (để lấy phụ đề); mã video đang xem (hoặc video xem trước hàng chờ) khi app chưa biết kênh của nó → YouTube | Chỉ khi bật **Tự chuyển video**: hết video ở Xem thì app **tự hỏi**, không cần chạm |
+| Hàng chờ (mobile) | Mã video đầu hàng chờ (để lấy phụ đề) → YouTube | Bạn tự xếp video bằng **Thêm vào hàng chờ** (lúc xếp không gửi gì): hết video ở Xem thì app **tự tải** video kế trong hàng, cả khi **Tự chuyển video** đang tắt |
 | Trình duyệt dịch — tìm kiếm (mobile) | Từ khoá bạn gõ → trang kết quả Google tải trong WebView của app (không gọi API tìm kiếm nào, không có key) | Gõ từ khoá vào ô thông minh ở tab **Trình duyệt** rồi bấm **Mở** |
 | Trình duyệt dịch — tải bài (mobile) | Trang bài (+ tài nguyên nhúng của trang) tải từ nhà xuất bản trong WebView của app | Chạm kết quả/preset, dán địa chỉ, hoặc mở lại từ lịch sử đọc |
 | Trình duyệt dịch — Dịch đoạn / Giải thích câu (mobile) | Đúng đoạn vừa chạm / đúng cụm từ hai từ trở lên bạn bôi chọn / câu đang học ở phần Học / đúng đoạn đã chụp khi bấm chip Giải thích → provider AI bạn đã cấu hình | Dịch: chỉ khi nguồn hiệu lực là AI theo rule 11 (chọn AI, hoặc Tự động + **Ưu tiên AI**). Giải thích: chỉ khi bạn bấm **Giải thích câu này** (nút trên câu đang học, chip Giải thích ở từng đoạn đọc, hoặc bôi chọn cụm từ hai từ trở lên) và AI đã cấu hình |
@@ -107,7 +108,7 @@ Trên mobile còn có tab **Trình duyệt** (trang đầy đủ: **Trình duy�
 
 Mobile còn có tùy chọn **Phát nền ở Xem** (Cài đặt → Thiết lập chung, mặc định tắt): bật để video đang phát ở Xem tiếp tục ra tiếng khi ẩn app/khoá máy; trên Android có thông báo **Mở ứng dụng**/**Dừng** và xin quyền thông báo khi bật. Luyện và Nghe chép vẫn dừng khi xuống nền.
 
-Mobile còn có **Tự chuyển video** (Cài đặt → Thiết lập chung, mặc định tắt): hết video ở Xem thì sau 5 giây phát video kế tiếp của playlist, hoặc của cùng kênh; bấm **Huỷ** để ở lại. Hết playlist thì dừng.
+Mobile còn có **Tự chuyển video** (Cài đặt → Thiết lập chung, mặc định tắt): hết video ở Xem thì sau 5 giây phát video kế tiếp của playlist, hoặc của cùng kênh; bấm **Huỷ** để ở lại. Hết playlist thì dừng. Video bạn đã **Thêm vào hàng chờ** (chỉ giữ trong phiên mở app, tối đa 50) được phát trước, cả khi công tắc đang tắt.
 
 Chi tiết: [`docs/product-truth/projects/riff/mobile-spec.md`](docs/product-truth/projects/riff/mobile-spec.md).
 

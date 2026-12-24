@@ -188,9 +188,12 @@ playlist row, with its next pages, are sent to YouTube on their tap. With the
 opt-in **Tự chuyển video** setting (default off) the app also asks by itself, at
 the end of a video in Xem, for that playlist's or channel's list, the next
 video's captions and, if it does not know the current video's channel, that
-video's player reply; off, none of it is sent. Videos queued with **Phát tiếp
-theo** (app-session memory only; queueing sends nothing) play first, and after
-them the list is that of the video watched before them. Thumbnails
+video's player reply; off, no list is read by itself. Videos the learner queued
+with **Thêm vào hàng chờ** (app-session memory only; queueing sends nothing)
+play first, and after them the list is that of the video watched before them;
+the next queued video (captions, player reply) is loaded by itself at the end of
+a video in Xem, also while the setting is off. Previous, next and the list under
+the video read the open playlist or channel on the learner's tap. Thumbnails
 and channel avatars load from YouTube's image servers. Results are memory-only;
 no search history is stored. A video the learner opens is kept in **Gần đây** on
 the device until deleted (up to 200 videos / 30 MB, the oldest removed first;

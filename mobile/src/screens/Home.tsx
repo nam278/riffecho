@@ -17,7 +17,15 @@ import {
   useState,
 } from 'react';
 
-import { Search, Sparkles, Trash2 } from 'lucide-react';
+import {
+  ChevronUp,
+  ListVideo,
+  Loader2,
+  Play,
+  Search,
+  Sparkles,
+  Trash2,
+} from 'lucide-react';
 
 import { Button } from '@riff/components/ui/button';
 import { Input } from '@riff/components/ui/input';
@@ -47,13 +55,13 @@ import {
 } from '@/state/play-queue';
 import { clockMs, listPlace } from '@/state/youtube-format';
 import { useBackDismiss } from '@/app/use-back';
-import { AutoNextOffer } from '@/screens/AutoNextOffer';
 import { BtwSheet } from '@/screens/BtwSheet';
 import { ROW_CARD, ROW_DELETE, ROW_TAP } from '@/screens/card-row';
 import { LookupSheet } from '@/screens/LookupSheet';
 import { ProgressBar } from '@/screens/ProgressBar';
 import { ListPanel } from '@/screens/ListPanel';
 import { PlaylistResumeBar } from '@/screens/PlaylistResume';
+import { QueueSheet } from '@/screens/QueueSheet';
 import { SearchResults, SECTION_TITLE } from '@/screens/SearchResults';
 import { ROW_THUMB, type VideoOpening } from '@/screens/YoutubeCards';
 import {
@@ -194,7 +202,8 @@ type Pending =
   | { kind: 'search' }
   | { kind: 'recent' }
   | { kind: 'playlist'; playlistId: string }
-  | { kind: 'result'; videoId: string };
+  | { kind: 'result'; videoId: string }
+  | { kind: 'queued'; videoId: string };
 
 type HomeProps = {
   storage: RiffStorage;
@@ -207,7 +216,7 @@ type HomeProps = {
   ) => void;
   /** Results and list view kept for the app session (never stored). */
   memory?: BrowseMemory;
-  /** What **Phát tiếp theo** fills: the app session's queue. */
+  /** What **Thêm vào hàng chờ** fills: the app session's queue. */
   queue?: PlayQueue;
 };
 
@@ -381,7 +390,7 @@ export function HomeScreen({
       ? 'Chưa bật /btw. Vào Cài đặt → AI và bật “Bật /btw hỏi AI”, rồi cấu hình key/model.'
       : `Chưa cấu hình ${btwProviderLabel}. Thêm API key (hoặc Base URL + Model ID) trong Cài đặt → AI.`;
 
-  // What the last tap on **Phát tiếp theo** did.
+  // What the last tap on **Thêm vào hàng chờ** did.
   const [queueSaid, setQueueSaid] = useState('');
   const input = classifyHomeInput(draft);
   const isLink =
@@ -413,7 +422,9 @@ export function HomeScreen({
       ? 'Đang tìm video…'
       : pending?.kind === 'link'
         ? 'Đang tải…'
-        : pending?.kind === 'result' || pending?.kind === 'playlist'
+        : pending?.kind === 'result' ||
+            pending?.kind === 'playlist' ||
+            pending?.kind === 'queued'
           ? 'Đang mở…'
           : btwHintOpen && settings !== null
             ? btwLockedHint
@@ -763,78 +774,85 @@ export function HomeScreen({
     onDeleteCancel: () => setConfirmDeleteId(null),
     onOpen: () => void openRecent(item),
   });
-  // **Phát tiếp theo** (§6.3): only memory changes; nothing is sent.
+  // The queue (§6.3): lining up only changes memory; nothing is sent.
   const [ownQueue] = useState(createPlayQueue);
   const queue = keptQueue ?? ownQueue;
   const queued = useQueued(queue);
-  const [queueNote, setQueueNote] = useState<{
-    videoId: string;
-    kind: 'full' | 'off';
-  } | null>(null);
+  /** The row whose video did not fit. */
+  const [fullFor, setFullFor] = useState<string | null>(null);
   const toggleQueued = (item: YoutubeSearchItem) => {
     setBtwHintOpen(false);
+    setQueueError(null);
     const done = queue.toggle({
       ...item,
       // A list view's rows do not repeat the channel its header names.
       channel: item.channel || viewChannel(kept.browse.view),
     });
-    if (done === 'full') {
-      setQueueNote({ videoId: item.videoId, kind: 'full' });
-      setQueueSaid(`Hàng chờ đã đủ ${MAX_QUEUE} video.`);
-      return;
-    }
-    if (done === 'removed') {
-      setQueueSaid(`Đã bỏ “${item.title}” khỏi hàng chờ.`);
-    } else {
-      setQueueSaid(
-        `Đã thêm “${item.title}” vào hàng chờ, vị trí ${queue.items().length}.`,
-      );
-      if (settings !== null && !settings.autoNext && queue.takeSwitchOffer()) {
-        setQueueNote({ videoId: item.videoId, kind: 'off' });
-        return;
-      }
-    }
-    // The offer stays where it was made.
-    setQueueNote((note) => (note?.kind === 'full' ? null : note));
-  };
-  const switchAutoNextOn = (videoId: string) => {
-    void storage.updateSettings({ autoNext: true }).then(
-      () => {
-        // The line goes with its button: back to the row it was under.
-        mainRef.current
-          ?.querySelector<HTMLElement>(`[data-queue-add="${videoId}"]`)
-          ?.focus();
-        setSettings((now) => now && { ...now, autoNext: true });
-        setQueueNote(null);
-        setQueueSaid('Đã bật Tự chuyển video.');
-      },
-      () => setQueueSaid('Chưa bật được Tự chuyển video.'),
+    setFullFor(done === 'full' ? item.videoId : null);
+    setQueueSaid(
+      done === 'full'
+        ? `Hàng chờ đã đủ ${MAX_QUEUE} video.`
+        : done === 'removed'
+          ? `Đã bỏ “${item.title}” khỏi hàng chờ.`
+          : `Đã thêm “${item.title}” vào hàng chờ.`,
     );
   };
   const videoOpening: VideoOpening = {
     queueing: {
-      place: (videoId) =>
-        queued.findIndex((video) => video.videoId === videoId) + 1,
+      queued: (videoId) => queued.some((video) => video.videoId === videoId),
       toggle: toggleQueued,
-      note: (videoId) => {
-        if (queueNote?.videoId !== videoId) return null;
-        if (queueNote.kind === 'full') {
-          return (
-            <p aria-hidden="true" className="text-xs font-bold">
-              Hàng chờ đã đủ {MAX_QUEUE} video.
-            </p>
-          );
-        }
-        if (queued.length === 0 || settings === null || settings.autoNext) {
-          return null;
-        }
-        return <AutoNextOffer onSwitchOn={() => switchAutoNextOn(videoId)} />;
-      },
+      note: (videoId) =>
+        fullFor === videoId ? (
+          <p aria-hidden="true" className="text-xs font-bold">
+            Hàng chờ đã đủ {MAX_QUEUE} video.
+          </p>
+        ) : null,
     },
     inert,
     openingId: pending?.kind === 'result' ? pending.videoId : null,
     openError,
     onOpen: (item) => void openSearchResult(item),
+  };
+
+  // The bar over the tabs: the queue, and **Phát** for its head.
+  const [queueSheetOpen, setQueueSheetOpen] = useState(false);
+  // The keyboard takes the room the bar sits in.
+  const [typing, setTyping] = useState(false);
+  const [queueError, setQueueError] = useState<string | null>(null);
+  const queueBarShown = queued.length > 0 && !typing;
+  /** Open a queued video in Xem; it leaves the queue once it can play. */
+  const playQueued = async (item: YoutubeSearchItem) => {
+    if (pendingRef.current?.kind === 'search') cancelSearch();
+    if (pendingRef.current !== null) return;
+    setPending({ kind: 'queued', videoId: item.videoId });
+    setQueueError(null);
+    setQueueSaid('');
+    const leave = leaveRef.current.signal;
+    try {
+      const result = await prepareUrlOpen(
+        storage,
+        `https://www.youtube.com/watch?v=${item.videoId}`,
+        leave,
+        {
+          videoId: item.videoId,
+          title: item.title,
+          channel: item.channel,
+          durationMs: clockMs(item.durationText),
+          thumbnailUrl: item.thumbnailUrl,
+        },
+      );
+      if (leave.aborted) return;
+      if (!result.ok) {
+        setQueueError(failureCopy(result.reason));
+        return;
+      }
+      queue.remove(item.videoId);
+      onOpenPlayer(result.videoId, 'watch', { kind: 'queue' });
+    } catch {
+      setQueueError(failureCopy('fetch-failed'));
+    } finally {
+      setPending(null);
+    }
   };
 
   // **Học tiếp** over the list of a studied playlist, from what is stored.
@@ -858,8 +876,14 @@ export function HomeScreen({
           : '';
 
   return (
+    <>
     <main
-      className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pt-4 pb-[calc(1rem+var(--tab-bar-clearance))]"
+      className={`flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pt-4 ${
+        // Room under the last row for the queue bar.
+        queueBarShown
+          ? 'pb-[calc(1rem+var(--tab-bar-clearance)+4rem)]'
+          : 'pb-[calc(1rem+var(--tab-bar-clearance))]'
+      }`}
       onScroll={(event) => {
         kept.scrollTop = event.currentTarget.scrollTop;
       }}
@@ -953,6 +977,8 @@ export function HomeScreen({
             autoCorrect="off"
             className="min-h-11 min-w-0 flex-1 rounded-xl border-2 border-foreground bg-card px-3 text-base text-ellipsis text-card-foreground placeholder:text-sm"
             enterKeyHint={isLink ? 'go' : 'search'}
+            onBlur={() => setTyping(false)}
+            onFocus={() => setTyping(true)}
             onChange={(event) => {
               setDraft(event.target.value);
               setError(null);
@@ -1138,6 +1164,76 @@ export function HomeScreen({
         />
       ) : null}
     </main>
+
+    {queueBarShown ? (
+      <div
+        className="absolute inset-x-0 bottom-[calc(var(--tab-bar-clearance)+0.25rem)] z-10 px-3"
+        data-home-queue=""
+      >
+        <div className="mx-auto flex max-w-md flex-col gap-1 rounded-2xl border-2 border-foreground bg-card p-1.5 text-card-foreground">
+          {queueError !== null ? (
+            <p
+              className="px-2 text-xs font-bold text-destructive"
+              role="alert"
+            >
+              {queueError}
+            </p>
+          ) : null}
+          <div className="flex gap-2">
+            <Button
+              aria-haspopup="dialog"
+              className="min-h-11 min-w-0 flex-1 justify-start gap-2 rounded-xl px-3 text-sm font-bold"
+              data-home-queue-list=""
+              onClick={() => setQueueSheetOpen(true)}
+              type="button"
+              variant="ghost"
+            >
+              <ListVideo aria-hidden="true" className="size-5 shrink-0" />
+              <span className="truncate">Hàng chờ · {queued.length}</span>
+              <ChevronUp
+                aria-hidden="true"
+                className="size-4 shrink-0 text-muted-foreground"
+              />
+            </Button>
+            <Button
+              aria-busy={pending?.kind === 'queued' || undefined}
+              aria-disabled={inert || undefined}
+              aria-label="Phát video đầu hàng chờ"
+              className="min-h-11 shrink-0 gap-2 rounded-xl px-4"
+              onClick={() => {
+                const [head] = queue.items();
+                if (head) void playQueued(head);
+              }}
+              type="button"
+            >
+              {pending?.kind === 'queued' ? (
+                <Loader2
+                  aria-hidden="true"
+                  className="size-5 animate-spin motion-reduce:animate-none"
+                />
+              ) : (
+                <Play aria-hidden="true" className="size-5" />
+              )}
+              Phát
+            </Button>
+          </div>
+        </div>
+      </div>
+    ) : null}
+
+    {queueSheetOpen ? (
+      <QueueSheet
+        onClose={() => setQueueSheetOpen(false)}
+        onPlay={(video) => void playQueued(video)}
+        queue={queue}
+        returnFocus={() =>
+          document.querySelector<HTMLElement>('[data-home-queue-list]') ??
+          recentsHeadingRef.current ??
+          mainRef.current?.querySelector<HTMLElement>('[data-results-heading]')
+        }
+      />
+    ) : null}
+    </>
   );
 }
 

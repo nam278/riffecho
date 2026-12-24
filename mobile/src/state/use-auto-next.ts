@@ -2,7 +2,8 @@
  * **Tự chuyển video** over the mounted player (mobile spec §6.3, owner
  * 2026-12-24): at the video's own end in Xem it finds the next one, counts
  * down to a deadline and opens it, then hands the route the new video. The
- * same player takes it (see `use-player`). Off, it asks for nothing.
+ * same player takes it (see `use-player`). Off, only the queue plays, the same
+ * way (owner 2026-12-24); with nothing queued it asks for nothing.
  *
  * A change at the head of the queue while a next video is being chosen,
  * counted down to or opened chooses again.
@@ -52,13 +53,14 @@ const PLAYING = 1;
 const PAUSED = 2;
 const BUFFERING = 3;
 
-const STOP_COPY: Record<StopReason, string> = {
+const STOP_COPY: Record<StopReason | 'queue-unplayable', string> = {
   'playlist-end': 'Đã hết playlist.',
   'channel-end': 'Kênh không còn video nào chưa phát.',
   'no-channel': 'Chưa biết kênh của video này nên không tự chuyển.',
   failed: 'Chưa tải được video tiếp theo.',
   gone: 'Không mở được danh sách video tiếp theo.',
   unplayable: `${MAX_FAILURES} video liền không phát được nên đã dừng.`,
+  'queue-unplayable': 'Video trong hàng chờ không phát được.',
 };
 
 type From = { videoId: string; source: VideoSource | undefined };
@@ -90,8 +92,10 @@ export function useAutoNext(input: {
   source: VideoSource | undefined;
   /** The stored length, which tells an ad from the video. */
   durationMs: number;
-  /** The switch is on and the screen is in Xem. */
+  /** The screen is in Xem and can be moved on. */
   enabled: boolean;
+  /** **Tự chuyển video** is on: after the queue, the list goes on. */
+  listed: boolean;
   backgroundAudio: boolean;
   /** The next video is not to start now: a sheet is open (ticket 256's timer
    * joins here). */
@@ -110,6 +114,8 @@ export function useAutoNext(input: {
   const holdRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   /** The video this hook switched to and has not seen playing. */
   const chosenRef = useRef<string | null>(null);
+  /** A change under way was called off since the video last played. */
+  const calledOffRef = useRef(false);
 
   const endRun = useCallback(() => {
     const run = runRef.current;
@@ -123,22 +129,28 @@ export function useAutoNext(input: {
     clearTimeout(holdRef.current);
     setArriving(false);
   }, []);
-  const cancel = useCallback(() => {
+  const abandon = useCallback(() => {
     // Nor is another video opened when the player refuses the chosen one.
     chosenRef.current = null;
     endRun();
     release();
   }, [endRun, release]);
+  const cancel = useCallback(() => {
+    if (runRef.current !== null) calledOffRef.current = true;
+    abandon();
+  }, [abandon]);
   const stop = useCallback(
-    (reason: StopReason) => {
-      cancel();
+    (reason: keyof typeof STOP_COPY) => {
+      abandon();
       setMessage(STOP_COPY[reason]);
     },
-    [cancel],
+    [abandon],
   );
 
   const queueHead = () =>
     latest.current.session.queue.items()[0]?.videoId ?? null;
+  /** Off, only what the learner lined up plays: nothing is left of it. */
+  const nothingToPlay = () => !latest.current.listed && queueHead() === null;
 
   /** True when that makes too many in a row. */
   const countUnplayable = (videoId: string) => {
@@ -188,6 +200,8 @@ export function useAutoNext(input: {
     fromEnd = countdown,
   ) => {
     endRun();
+    calledOffRef.current = false;
+    if (nothingToPlay()) return;
     const run: Run = {
       abort: new AbortController(),
       fromEnd,
@@ -229,6 +243,10 @@ export function useAutoNext(input: {
       run.head = undefined;
       if (countUnplayable(next.video.videoId)) {
         stop('unplayable');
+        return;
+      }
+      if (nothingToPlay()) {
+        stop('queue-unplayable');
         return;
       }
       after = { videoId: next.video.videoId, source: next.source };
@@ -285,6 +303,7 @@ export function useAutoNext(input: {
     };
     const follow = (state: number) => {
       if (state === PLAYING) {
+        calledOffRef.current = false;
         release();
         setMessage(null);
         look();
@@ -350,11 +369,18 @@ export function useAutoNext(input: {
       stop('unplayable');
       return;
     }
+    if (nothingToPlay()) {
+      stop('queue-unplayable');
+      return;
+    }
     void change({ videoId: now.videoId, source: now.source }, false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [errorCode, videoId]);
 
-  useEffect(() => setMessage(null), [videoId]);
+  useEffect(() => {
+    calledOffRef.current = false;
+    setMessage(null);
+  }, [videoId]);
   useEffect(() => {
     if (enabled) return;
     cancel();
@@ -370,7 +396,8 @@ export function useAutoNext(input: {
   useEffect(() => cancel, [cancel]);
 
   const playNow = useCallback(() => runRef.current?.go?.(), []);
-  /** The switch was just turned on: a video that has ended moves on now. */
+  const calledOff = useCallback(() => calledOffRef.current, []);
+  /** A video that has ended moves on now, if there is something to play. */
   const recheckEnd = useCallback(() => {
     if (latest.current.adapter?.getState() === ENDED) {
       followRef.current?.(ENDED);
@@ -385,6 +412,7 @@ export function useAutoNext(input: {
     holding: card !== null || arriving,
     playNow,
     recheckEnd,
+    calledOff,
     cancel,
   };
 }

@@ -515,7 +515,8 @@ export function PlayerScreen({
     videoId: opened?.video.videoId ?? videoId,
     source,
     durationMs: opened?.video.durationMs ?? 0,
-    enabled: watching && autoNextOn && onAdvance !== undefined,
+    enabled: watching && onAdvance !== undefined,
+    listed: autoNextOn,
     backgroundAudio: backgroundAudioOn,
     blocked: () => sheetOpenRef.current || steppingRef.current(),
     errorCode:
@@ -1563,12 +1564,10 @@ export function PlayerScreen({
       .catch(() => setAutoNextSet(!on));
   };
   // Nothing changes under a sheet, and this one only waits: shut without a
-  // pick, a video that has ended moves on, unless **Huỷ** had stopped it.
+  // pick, a video that has ended moves on, unless it had been called off.
   const recheckOnShutRef = useRef(false);
   const openVideoSheet = () => {
-    recheckOnShutRef.current = !(
-      adapter?.getState() === 0 && autoNext.card === null
-    );
+    recheckOnShutRef.current = !autoNext.calledOff();
     setVideoSheetOpen(true);
   };
   const { recheckEnd } = autoNext;

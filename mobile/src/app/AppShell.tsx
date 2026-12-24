@@ -230,10 +230,18 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
             focus={playerFocus}
             game={game}
             mode={route.mode}
-            onAdvance={(videoId, source) =>
+            // Auto-next names no mode and only moves a watched video; the
+            // bar under the video keeps the mode it was tapped in.
+            onAdvance={(videoId, source, mode) =>
               setRoute((current) =>
-                current.name === 'player' && current.mode === 'watch'
-                  ? { name: 'player', videoId, mode: 'watch', source }
+                current.name === 'player' &&
+                (mode !== undefined || current.mode === 'watch')
+                  ? {
+                      name: 'player',
+                      videoId,
+                      mode: mode ?? 'watch',
+                      source,
+                    }
                   : current,
               )
             }

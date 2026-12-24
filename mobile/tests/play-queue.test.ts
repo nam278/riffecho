@@ -1,10 +1,10 @@
 /**
- * **Phát tiếp theo** (mobile spec §6.3): the videos lined up by the learner,
+ * **Thêm vào hàng chờ** (mobile spec §6.3): the videos lined up by the learner,
  * in the order of the taps, for this app run only.
  */
 import { describe, expect, it, vi } from 'vitest';
 
-import { createPlayQueue, MAX_QUEUE, moved } from '@/state/play-queue';
+import { createPlayQueue, MAX_QUEUE } from '@/state/play-queue';
 import type { YoutubeSearchItem } from '@/state/youtube-search';
 
 const video = (videoId: string): YoutubeSearchItem => ({
@@ -59,26 +59,22 @@ describe('adding and taking out', () => {
 });
 
 describe('the order', () => {
-  const rows = ['a', 'b', 'c'].map(video);
-  const order = (list: readonly YoutubeSearchItem[]) =>
-    list.map((item) => item.videoId);
-
-  it('moves one place up or down', () => {
-    expect(order(moved(rows, 'b', -1))).toEqual(['b', 'a', 'c']);
-    expect(order(moved(rows, 'b', 1))).toEqual(['a', 'c', 'b']);
-  });
-
-  it('stays at either end, and for a video that is not queued', () => {
-    expect(moved(rows, 'a', -1)).toBe(rows);
-    expect(moved(rows, 'c', 1)).toBe(rows);
-    expect(moved(rows, 'z', 1)).toBe(rows);
-  });
-
-  it('is changed in the queue', () => {
+  it('puts one video first, the others keeping theirs', () => {
     const queue = filled('a', 'b', 'c');
 
-    queue.move('c', -1);
-    expect(ids(queue)).toEqual(['a', 'c', 'b']);
+    queue.toFront('c');
+
+    expect(ids(queue)).toEqual(['c', 'a', 'b']);
+  });
+
+  it('stays as it is for the first one and for a video not queued', () => {
+    const queue = filled('a', 'b');
+    const before = queue.items();
+
+    queue.toFront('a');
+    queue.toFront('z');
+
+    expect(queue.items()).toBe(before);
   });
 });
 
@@ -90,12 +86,12 @@ describe('who is told', () => {
     const before = queue.items();
 
     queue.remove('z');
-    queue.move('a', -1);
+    queue.toFront('a');
     expect(heard).not.toHaveBeenCalled();
     // The same list until it changes, for React.
     expect(queue.items()).toBe(before);
 
-    queue.move('b', -1);
+    queue.toFront('b');
     queue.remove('a');
     queue.clear();
     queue.clear();
@@ -103,12 +99,5 @@ describe('who is told', () => {
     stop();
     queue.toggle(video('c'));
     expect(heard).toHaveBeenCalledTimes(3);
-  });
-
-  it('offers to switch auto-next on once an app run', () => {
-    const queue = createPlayQueue();
-
-    expect(queue.takeSwitchOffer()).toBe(true);
-    expect(queue.takeSwitchOffer()).toBe(false);
   });
 });
