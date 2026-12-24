@@ -784,7 +784,7 @@ riff/
 │   ├── SentenceNavRow.tsx       # hàng Câu trước / Câu sau / Bỏ qua dùng chung hai mode
 │   ├── EmptyState.tsx
 │   ├── ModeToggle.tsx
-│   ├── PreferenceToggle.tsx     # toggle bật/tắt dùng chung cho các tab Cài đặt
+│   ├── PreferenceToggle.tsx     # hàng công tắc của Cài đặt, chung extension + mobile
 │   ├── TranslationBar.tsx       # dùng chung bởi panel + SettingsDialog
 │   └── WordDiff.tsx             # token-level diff dùng cho cả hai mode
 ├── public/theme-init.js         # áp theme + skin trước paint (CSP-safe)
