@@ -11,6 +11,7 @@ import {
   PRACTICE_MODE_CAPABILITIES,
   type PracticeMode,
 } from '@/lib/modes';
+import { captionTrackLabel } from '@/features/session/caption-track-label';
 import { useSpeakingSettings } from '@/features/ai/hooks/useSpeakingSettings';
 import { useDeviceSpeech } from '@/features/settings/hooks/useDeviceSpeech';
 import { useMicPolicyHandoff } from './hooks/useMicPolicyHandoff';
@@ -146,14 +147,10 @@ export function usePanelController(options: { inPageFrame: boolean }) {
     !view.video && (view.status === 'loading' || view.transcriptLoading);
   const showVideoHeader =
     view.video !== null || view.videoId !== null || headerLoading;
-  const badge =
-    view.status === 'manual'
-      ? 'A/B'
-      : view.video
-        ? view.video.track === 'asr'
-          ? 'EN · ASR'
-          : 'EN · thủ công'
-        : '—';
+  const captionLabel = captionTrackLabel(
+    view.status,
+    view.video?.track ?? null,
+  );
   const thumbnailUrl =
     view.video?.thumbnailUrl ??
     (view.videoId ? `https://i.ytimg.com/vi/${view.videoId}/mqdefault.jpg` : null);
@@ -207,7 +204,7 @@ export function usePanelController(options: { inPageFrame: boolean }) {
     disabledReason,
     headerLoading,
     showVideoHeader,
-    badge,
+    captionLabel,
     thumbnailUrl,
     failureCopy,
     showTranslationStatus,

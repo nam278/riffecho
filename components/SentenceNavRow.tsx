@@ -3,6 +3,14 @@ import { ChevronLeft, ChevronRight, SkipForward } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
+/**
+ * The row on the practice cards of both apps: no border, fill or shadow, so
+ * the card's own actions lead. Passed as `className`. The `!` beats the skins'
+ * unlayered `shadow-[` / border rules.
+ */
+export const QUIET_NAV_ROW_CLASS =
+  '[&>button]:border-transparent! [&>button]:bg-transparent! [&>button]:shadow-none!';
+
 export type SentenceNavRowProps = {
   className?: string;
   /** Disables the whole row while a take is recording or playback is busy. */

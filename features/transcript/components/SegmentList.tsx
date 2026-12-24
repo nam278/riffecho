@@ -268,19 +268,19 @@ export const SegmentList = memo(function SegmentList({
                     {concealed
                       ? checked
                         ? (
-                            <span className="rounded-sm border border-foreground bg-accent px-1 text-[11px] tracking-normal">
+                            <span className="rounded-sm border border-foreground bg-accent px-1 text-[11px] tracking-normal text-accent-foreground">
                               Đã kiểm tra
                             </span>
                           )
                         : revealed
                           ? (
-                              <span className="rounded-sm border border-foreground bg-secondary px-1 text-[11px] tracking-normal">
+                              <span className="rounded-sm border border-foreground bg-secondary px-1 text-[11px] tracking-normal text-secondary-foreground">
                                 Đã xem
                               </span>
                             )
                           : skipped
                             ? (
-                                <span className="rounded-sm border border-foreground bg-secondary px-1 text-[11px] tracking-normal">
+                                <span className="rounded-sm border border-foreground bg-secondary px-1 text-[11px] tracking-normal text-secondary-foreground">
                                   Bỏ qua
                                 </span>
                               )
@@ -322,7 +322,12 @@ export const SegmentList = memo(function SegmentList({
                   {concealed ? null : (
                     <>
                       <span
-                        className="mt-1 block text-sm leading-snug font-bold select-text"
+                        className={cn(
+                          'mt-1 block text-sm leading-snug font-bold select-text',
+                          // The current row is a secondary tint; in the dark
+                          // skins the card's light ink does not read on it.
+                          active && 'text-secondary-foreground',
+                        )}
                         data-lookup-text=""
                       >
                         {segment.text}

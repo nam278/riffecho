@@ -2,11 +2,13 @@ import { Check, Eye, RotateCcw, SlidersHorizontal } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Textarea } from '@/components/ui/textarea';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { DictationResultView } from '@/components/DictationResultView';
-import { SentenceNavRow } from '@/components/SentenceNavRow';
+import {
+  QUIET_NAV_ROW_CLASS,
+  SentenceNavRow,
+} from '@/components/SentenceNavRow';
 import {
   DICTATION_RATES,
   dictationWordCount,
@@ -44,10 +46,22 @@ type DictationCardProps = {
   onPrevious: () => void;
   onNext: () => void;
   onSkip: () => void;
+  /** True while the field holds text, has the focus and waits for a check. */
+  onTypingChange?: (typing: boolean) => void;
 };
 
+/** One of the three unanswered actions; compact so "Xem đáp án" fits 320px. */
+const THIRD_ACTION = 'w-full min-w-0 px-1 text-[11px] font-black';
+
+/** A Kiểm tra with nothing to check stays readable instead of fading. */
+const IDLE_CHECK =
+  'disabled:border-dashed disabled:text-muted-foreground disabled:opacity-100';
+
 /**
- * Nghe chép card (v1.10, issues #48–#52). The sentence and translation stay
+ * Nghe chép card (v1.10, issues #48–#52). Since ticket I1 it follows the
+ * mobile card: one head row (Câu n/N, time, status), no eyebrow and no frame
+ * of its own, one filled button, and the text part of an answered card
+ * scrolls so the actions stay on screen. The sentence and translation stay
  * hidden until the learner checks or reveals the answer. Checking shows the
  * original sentence with an inline per-word diff and accuracy; Xem đáp án shows
  * the same diff without counting it and locks checking until Thử lại. Settings
@@ -82,6 +96,7 @@ export function DictationCard({
   onPrevious,
   onNext,
   onSkip,
+  onTypingChange,
 }: DictationCardProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const [optionsOpen, setOptionsOpen] = useState(false);
@@ -91,6 +106,22 @@ export function DictationCard({
   const answered = checkedEntry !== null || revealedEntry !== null;
   const result = checkedEntry?.result ?? revealedEntry?.result ?? null;
   const canCheck = !disabled && !answered && dictationWordCount(draft) > 0;
+  const [focused, setFocused] = useState(false);
+  const typing = focused && !answered && !disabled && draft.trim() !== '';
+  const typingRef = useRef(onTypingChange);
+  typingRef.current = onTypingChange;
+  useEffect(() => {
+    typingRef.current?.(typing);
+    return () => typingRef.current?.(false);
+  }, [typing]);
+  const status =
+    checkedEntry !== null
+      ? { text: 'Đã kiểm tra', tone: 'bg-accent text-accent-foreground' }
+      : revealedEntry !== null
+        ? { text: 'Đã xem đáp án', tone: 'bg-secondary text-secondary-foreground' }
+        : skipped
+          ? { text: 'Đã bỏ qua', tone: 'bg-secondary text-secondary-foreground' }
+          : null;
 
   // Entering another sentence (row click, Câu sau, Bỏ qua or restart) returns
   // the learner to the input without a click; Thử lại and the action buttons
@@ -155,246 +186,244 @@ export function DictationCard({
   };
 
   return (
-    <Card
-      aria-live="polite"
-      className="comic-panel gap-3 border-2 border-foreground bg-card ring-0"
-      size="sm"
-    >
-      <CardHeader className="gap-1">
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0">
-            <span className="text-[11px] font-black tracking-[0.12em] text-muted-foreground uppercase">
-              Nghe chép
-            </span>
-            <CardTitle className="comic-title mt-0.5 text-2xl leading-none">
-              Câu {currentIndex + 1}/{total}
-            </CardTitle>
-            <p className="mt-1 font-mono text-[11px] font-extrabold tracking-[0.1em] text-muted-foreground">
-              {formatTime(startMs / 1000)}–{formatTime(endMs / 1000)}
-            </p>
-          </div>
-          {/* Tuỳ chọn mirrors the Luyện card header (owner 2026-12-13):
-              speed lives in the options panel below, not inline. */}
-          <Button
-            aria-controls={optionsId}
-            aria-expanded={optionsOpen}
-            aria-label={optionsOpen ? 'Đóng tuỳ chọn nghe chép' : 'Mở tuỳ chọn nghe chép'}
-            className="ml-auto h-7 shrink-0 px-1.5 text-[10px] font-black tracking-[0.08em] uppercase"
-            onClick={() => setOptionsOpen((open) => !open)}
-            type="button"
-            variant="ghost"
+    <div aria-live="polite" className="flex min-h-0 flex-col gap-1.5">
+      <div
+        className="flex shrink-0 items-center gap-1.5"
+        data-slot="dictation-head"
+      >
+        <p className="comic-title text-xl leading-none whitespace-nowrap">
+          Câu {currentIndex + 1}/{total}
+        </p>
+        <span className="min-w-0 truncate font-mono text-[11px] font-extrabold text-muted-foreground tabular-nums">
+          {formatTime(startMs / 1000)}–{formatTime(endMs / 1000)}
+        </span>
+        {status !== null ? (
+          <span
+            className={`shrink-0 rounded-sm border border-foreground px-1 text-[11px] font-extrabold uppercase ${status.tone}`}
           >
-            <SlidersHorizontal aria-hidden="true" />
-            Tuỳ chọn
+            {status.text}
+          </span>
+        ) : null}
+        {/* Tuỳ chọn mirrors the Luyện card header (owner 2026-12-13):
+            speed lives in the options panel below, not inline. Beside a
+            status it is the icon alone, so the row stays one row. */}
+        <Button
+          aria-controls={optionsId}
+          aria-expanded={optionsOpen}
+          aria-label={optionsOpen ? 'Đóng tuỳ chọn nghe chép' : 'Mở tuỳ chọn nghe chép'}
+          className="ml-auto h-7 shrink-0 px-1.5 text-[11px] font-black tracking-[0.08em] uppercase"
+          onClick={() => setOptionsOpen((open) => !open)}
+          type="button"
+          variant="ghost"
+        >
+          <SlidersHorizontal aria-hidden="true" />
+          {status === null ? 'Tuỳ chọn' : null}
+        </Button>
+      </div>
+
+      {/* Column-reverse opens the scroller at its end, the diff. */}
+      <div
+        className={
+          answered
+            ? 'flex min-h-14 flex-col-reverse overflow-y-auto overscroll-contain'
+            : 'contents'
+        }
+        data-answer-scroll={answered ? '' : undefined}
+      >
+        <div className={answered ? 'flex shrink-0 flex-col gap-1.5' : 'contents'}>
+          {/* Stays once answered: Enter and Ctrl/Cmd+Enter act from here. */}
+          <Textarea
+            aria-label={`Chép câu ${currentIndex + 1}`}
+            className={`shrink-0 resize-none font-bold ${answered ? 'min-h-9 py-1.5' : 'min-h-16'}`}
+            disabled={disabled}
+            onBlur={() => setFocused(false)}
+            onChange={(event) => onDraftChange(event.target.value)}
+            onFocus={() => setFocused(true)}
+            onKeyDown={handleKeyDown}
+            placeholder={
+              answered
+                ? 'Enter để sang câu sau'
+                : wordCount > 0
+                  ? `Gõ lại cả câu bạn nghe được (${wordCount} từ)…`
+                  : 'Gõ lại cả câu bạn nghe được…'
+            }
+            readOnly={answered}
+            ref={textareaRef}
+            value={draft}
+          />
+
+          {answered ? (
+            <>
+              {result === null ? (
+                <div className="rounded-lg border-2 border-foreground bg-muted/40 p-2">
+                  <p
+                    className="text-base leading-relaxed font-bold"
+                    data-lookup-scope=""
+                    data-lookup-text=""
+                  >
+                    {sentence}
+                  </p>
+                </div>
+              ) : (
+                <DictationResultView
+                  result={result}
+                  showCounts={checkedEntry !== null}
+                />
+              )}
+
+              {translation !== null ? (
+                <p
+                  className="text-[13px] leading-snug font-bold text-muted-foreground select-none"
+                  lang="vi"
+                >
+                  {translation}
+                </p>
+              ) : translating ? (
+                <p
+                  className="text-[11px] font-bold text-muted-foreground italic select-none"
+                  lang="vi"
+                >
+                  Đang dịch…
+                </p>
+              ) : null}
+
+              {checkedEntry !== null && checkedEntry.result.near > 0 ? (
+                <p className="text-[11px] leading-snug font-bold text-muted-foreground">
+                  Gần đúng chỉ được tính khi ít nhất nửa câu đúng hẳn.
+                </p>
+              ) : null}
+            </>
+          ) : null}
+        </div>
+      </div>
+
+      {answered ? (
+        /* Replay shares the action row with Thử lại (owner 2026-12-13); the
+           two are equal grid halves like the row below. */
+        <div className="grid shrink-0 grid-cols-2 gap-1.5">
+          <Button
+            className="w-full font-black"
+            disabled={disabled}
+            onClick={onPlay}
+            size="sm"
+            title="Ctrl/Cmd+Enter"
+            type="button"
+            variant="outline"
+          >
+            <RotateCcw aria-hidden="true" />
+            Phát lại
+          </Button>
+          <Button
+            className="w-full font-black"
+            disabled={disabled}
+            onClick={handleRetry}
+            size="sm"
+            type="button"
+            variant="outline"
+          >
+            <RotateCcw aria-hidden="true" />
+            Thử lại
           </Button>
         </div>
-        <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] font-extrabold tracking-[0.1em] uppercase">
-          {checkedEntry !== null ? (
-            <span className="rounded-sm border border-foreground bg-accent px-1 tracking-normal">
-              Đã kiểm tra
-            </span>
-          ) : revealedEntry !== null ? (
-            <span className="rounded-sm border border-foreground bg-secondary px-1 tracking-normal">
-              Đã xem đáp án
-            </span>
-          ) : skipped ? (
-            <span className="rounded-sm border border-foreground bg-secondary px-1 tracking-normal">
-              Đã bỏ qua
-            </span>
-          ) : null}
-          {answered ? null : (
-            <span className="text-muted-foreground">Tự phát một lượt</span>
+      ) : (
+        <>
+          {wordCount > 0 ? null : (
+            <p className="text-[11px] leading-snug font-bold text-muted-foreground">
+              Câu này chưa có từ để chép.
+            </p>
           )}
-        </div>
-      </CardHeader>
-
-      <CardContent className="flex flex-col gap-2.5">
-        <Textarea
-          aria-label={`Chép câu ${currentIndex + 1}`}
-          className="min-h-20 resize-none font-bold"
-          disabled={disabled}
-          onChange={(event) => onDraftChange(event.target.value)}
-          onKeyDown={handleKeyDown}
-          placeholder="Gõ lại cả câu bạn nghe được…"
-          readOnly={answered}
-          ref={textareaRef}
-          value={draft}
-        />
-
-        {answered ? (
-          <div className="flex flex-col gap-2">
-            {result === null ? (
-              <div className="rounded-lg border-2 border-foreground bg-muted/40 p-2">
-                <p
-                  className="text-base leading-relaxed font-bold"
-                  data-lookup-scope=""
-                  data-lookup-text=""
-                >
-                  {sentence}
-                </p>
-              </div>
-            ) : (
-              <DictationResultView
-                result={result}
-                showCounts={checkedEntry !== null}
-              />
-            )}
-
-            {revealedEntry !== null ? (
-              <p className="text-[11px] leading-snug font-bold text-muted-foreground">
-                Đã xem đáp án — không tính điểm.
-              </p>
-            ) : null}
-
-            {translation !== null ? (
-              <p
-                className="text-[13px] leading-snug font-bold text-muted-foreground select-none"
-                lang="vi"
-              >
-                {translation}
-              </p>
-            ) : translating ? (
-              <p
-                className="text-[11px] font-bold text-muted-foreground italic select-none"
-                lang="vi"
-              >
-                Đang dịch…
-              </p>
-            ) : null}
-
-            <p className="text-[11px] leading-snug font-bold text-muted-foreground">
-              {checkedEntry !== null
-                ? 'Gần đúng chỉ được tính khi ít nhất nửa câu đúng hẳn.'
-                : 'Thử lại để chép lại câu này từ đầu.'}
-            </p>
-            {/* Replay shares the action row with Thử lại (owner
-                2026-12-13) instead of spending the card bottom; the two
-                buttons are equal grid halves like the Câu trước / Câu
-                sau / Bỏ qua row below (owner feedback 2026-12-13). */}
-            <div className="grid grid-cols-2 gap-1.5">
-              <Button
-                className="w-full"
-                disabled={disabled}
-                onClick={onPlay}
-                size="sm"
-                type="button"
-                variant="outline"
-              >
-                <RotateCcw aria-hidden="true" />
-                Phát lại
-              </Button>
-              <Button
-                className="w-full"
-                disabled={disabled}
-                onClick={handleRetry}
-                size="sm"
-                type="button"
-                variant="outline"
-              >
-                <RotateCcw aria-hidden="true" />
-                Thử lại
-              </Button>
-            </div>
-          </div>
-        ) : (
-          <div className="flex flex-col gap-1.5">
-            <p className="text-[11px] leading-snug font-bold text-muted-foreground">
-              {wordCount > 0
-                ? `${wordCount} từ cần chép · Enter để kiểm tra`
-                : 'Câu này chưa có từ để chép.'}
-            </p>
-            {/* Equal thirds like the Câu trước / Câu sau / Bỏ qua row below
-                (owner feedback 2026-12-13); nav-row sizing keeps the labels
-                inside a narrow panel instead of clustering at the right. */}
-            <div className="grid grid-cols-3 gap-1.5">
-              <Button
-                className="w-full min-w-0 px-1 text-[11px] font-black"
-                disabled={disabled}
-                onClick={onPlay}
-                size="sm"
-                type="button"
-                variant="outline"
-              >
-                <RotateCcw aria-hidden="true" />
-                <span className="truncate">Phát lại</span>
-              </Button>
-              <Button
-                className="w-full min-w-0 px-1 text-[11px] font-black"
-                disabled={disabled}
-                onClick={handleReveal}
-                size="sm"
-                type="button"
-                variant="outline"
-              >
-                <Eye aria-hidden="true" />
-                <span className="truncate">Xem đáp án</span>
-              </Button>
-              <Button
-                className="w-full min-w-0 px-1 text-[11px] font-black"
-                disabled={!canCheck}
-                onClick={handleCheck}
-                size="sm"
-                type="button"
-              >
-                <Check aria-hidden="true" />
-                <span className="truncate">Kiểm tra</span>
-              </Button>
-            </div>
-          </div>
-        )}
-
-        <SentenceNavRow
-          disabled={disabled}
-          nextDisabled={!canNext}
-          onNext={onNext}
-          onPrevious={onPrevious}
-          onSkip={onSkip}
-          previousDisabled={!canPrevious}
-        />
-
-        {answered ? null : (
-          <p className="text-[11px] leading-snug font-bold text-muted-foreground">
-            Toàn bộ chữ và bản dịch đang được ẩn cho tới khi bạn kiểm tra hoặc
-            xem đáp án. Ctrl/Cmd+Enter để nghe lại.
-          </p>
-        )}
-
-        {/* Tuỳ chọn mirrors the Luyện card: the rate segmented control
-            (full-width, like LoopBar's options row) lives here instead
-            of spending a row above the textarea. */}
-        {optionsOpen ? (
-          <div
-            className="space-y-2 border-t-2 border-dashed border-foreground/25 pt-2"
-            id={optionsId}
-          >
-            <p className="text-[10px] font-black tracking-[0.08em] uppercase">
-              Tốc độ nghe
-            </p>
-            <ToggleGroup
-              aria-label="Tốc độ nghe"
-              className="comic-shadow-sm flex w-full gap-0.5 rounded-lg border-2 border-foreground bg-card p-0.5"
+          {/* Equal thirds like the Câu trước / Câu sau / Bỏ qua row below
+              (owner feedback 2026-12-13). */}
+          <div className="grid shrink-0 grid-cols-3 gap-1.5">
+            <Button
+              className={THIRD_ACTION}
               disabled={disabled}
-              onValueChange={(values) => {
-                const next = Number(values[0]);
-                if (isDictationRate(next)) {
-                  onRateChange(next);
-                }
-              }}
-              value={[String(rate)]}
+              onClick={onPlay}
+              size="sm"
+              title="Ctrl/Cmd+Enter"
+              type="button"
+              variant="outline"
             >
-              {DICTATION_RATES.map((value) => (
-                <ToggleGroupItem
-                  className="h-7 flex-1 px-2 text-[11px] font-black data-[pressed]:bg-primary data-[pressed]:text-primary-foreground"
-                  key={value}
-                  value={String(value)}
-                >
-                  {value}x
-                </ToggleGroupItem>
-              ))}
-            </ToggleGroup>
+              <RotateCcw aria-hidden="true" />
+              <span className="truncate">Phát lại</span>
+            </Button>
+            <Button
+              className={THIRD_ACTION}
+              disabled={disabled}
+              onClick={handleReveal}
+              size="sm"
+              type="button"
+              variant="outline"
+            >
+              <Eye aria-hidden="true" />
+              <span className="truncate">Xem đáp án</span>
+            </Button>
+            <Button
+              className={`${THIRD_ACTION} ${IDLE_CHECK}`}
+              disabled={!canCheck}
+              onClick={handleCheck}
+              size="sm"
+              title="Enter"
+              type="button"
+              variant={canCheck ? 'default' : 'outline'}
+            >
+              <Check aria-hidden="true" />
+              <span className="truncate">Kiểm tra</span>
+            </Button>
           </div>
-        ) : null}
-      </CardContent>
-    </Card>
+        </>
+      )}
+
+      <SentenceNavRow
+        className={`shrink-0 ${QUIET_NAV_ROW_CLASS}`}
+        disabled={disabled}
+        nextDisabled={!canNext}
+        onNext={onNext}
+        onPrevious={onPrevious}
+        onSkip={onSkip}
+        previousDisabled={!canPrevious}
+      />
+
+      {/* Tuỳ chọn mirrors the Luyện card: the rate segmented control
+          (full-width, like LoopBar's options row) lives here instead
+          of spending a row above the textarea. */}
+      {optionsOpen ? (
+        <div
+          className="shrink-0 space-y-2 border-t-2 border-dashed border-foreground/25 pt-2"
+          id={optionsId}
+        >
+          <p className="text-[11px] font-black tracking-[0.08em] uppercase">
+            Tốc độ nghe
+          </p>
+          <ToggleGroup
+            aria-label="Tốc độ nghe"
+            className="comic-shadow-sm flex w-full gap-0.5 rounded-lg border-2 border-foreground bg-card p-0.5"
+            disabled={disabled}
+            onValueChange={(values) => {
+              const next = Number(values[0]);
+              if (isDictationRate(next)) {
+                onRateChange(next);
+              }
+            }}
+            value={[String(rate)]}
+          >
+            {DICTATION_RATES.map((value) => (
+              <ToggleGroupItem
+                className="h-7 flex-1 px-2 text-[11px] font-black data-[pressed]:bg-primary data-[pressed]:text-primary-foreground"
+                key={value}
+                value={String(value)}
+              >
+                {value}x
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+          <p className="text-[11px] leading-snug font-bold text-muted-foreground">
+            Enter: kiểm tra, rồi sang câu sau. Ctrl/Cmd+Enter: nghe lại. Câu
+            mới tự phát một lượt; chữ và bản dịch ẩn tới khi bạn kiểm tra hoặc
+            xem đáp án.
+          </p>
+        </div>
+      ) : null}
+    </div>
   );
 }

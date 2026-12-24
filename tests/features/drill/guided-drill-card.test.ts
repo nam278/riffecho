@@ -1,0 +1,151 @@
+// @vitest-environment happy-dom
+/** The Luyện card (ticket I1): one filled button at a time, quiet navigation. */
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+
+import {
+  GuidedDrillCard,
+  type GuidedDrillCardProps,
+} from '@/features/drill/components/GuidedDrillCard';
+import { checkDictation } from '@/lib/dictation';
+
+const noop = () => {};
+const TARGET = 'we went to the beach';
+
+const base: GuidedDrillCardProps = {
+  range: { startMs: 0, endMs: 4_000, source: 'segment' },
+  activeIndex: 0,
+  total: 6,
+  sentenceText: TARGET,
+  sentenceTranslation: null,
+  loopPhase: 'idle',
+  take: null,
+  live: {
+    ready: true,
+    supported: true,
+    status: 'idle',
+    interim: '',
+    finals: [],
+    text: '',
+    error: null,
+    engine: 'device',
+    availability: 'available',
+    policyBlocked: false,
+  },
+  inPageFrame: false,
+  checkGate: { canCheck: false, reason: 'no-take', hint: null },
+  checkResult: null,
+  recorder: {
+    stage: 'idle',
+    elapsedMs: 0,
+    autoStopMs: 6_000,
+    error: null,
+    micBlocked: false,
+    audioWarning: null,
+  },
+  playback: { stage: 'idle', running: false, error: null },
+  rate: 1,
+  controlsDisabled: false,
+  disabledReason: null,
+  manualDisabled: false,
+  canRecord: true,
+  nextAvailable: true,
+  previousAvailable: true,
+  onPlay: noop,
+  onStop: noop,
+  onRecord: noop,
+  onStopRecord: noop,
+  onPlayTake: noop,
+  onRetry: noop,
+  onCheck: noop,
+  onNext: noop,
+  onPrevious: noop,
+  onSkip: noop,
+  onOpenManual: noop,
+  onOpenMicSettings: noop,
+  onRecordInSidePanel: null,
+  onRateChange: noop,
+  onRateCommit: noop,
+};
+
+const take = { id: 't', url: 'blob:t', durationMs: 1_000 } as never;
+const ready = { canCheck: true, reason: 'ready', hint: null } as const;
+
+function render(patch: Partial<GuidedDrillCardProps>) {
+  const node = document.createElement('div');
+  node.innerHTML = renderToStaticMarkup(
+    createElement(GuidedDrillCard, { ...base, ...patch }),
+  );
+  return node;
+}
+
+const filled = (node: HTMLElement) =>
+  [...node.querySelectorAll('button')]
+    .filter((button) =>
+      /(^|\s)bg-(primary|secondary)(\s|$)/.test(button.className),
+    )
+    .map((button) => button.textContent?.trim());
+
+const status = (node: HTMLElement) => node.querySelector('[role="status"]')!;
+
+describe('the Luyện card', () => {
+  it.each([
+    ['before a take', {}, ['Ghi âm']],
+    ['with a take that cannot be checked yet', { take }, []],
+    ['with a take to check', { take, checkGate: ready }, ['Kiểm tra']],
+    [
+      'after the check',
+      { take, checkResult: checkDictation(TARGET, 'we went to beach') },
+      ['Thử lại'],
+    ],
+    [
+      'with the microphone blocked after a take',
+      {
+        take,
+        checkGate: ready,
+        recorder: { ...base.recorder, micBlocked: true },
+      },
+      ['Kiểm tra'],
+    ],
+  ])('has at most one filled button %s', (_name, patch, expected) => {
+    expect(filled(render(patch as Partial<GuidedDrillCardProps>))).toEqual(expected);
+  });
+
+  it('keeps the navigation row quiet', () => {
+    const next = render({}).querySelector('[aria-label="Câu sau"]')!;
+
+    expect(next.parentElement!.className).toContain('bg-transparent');
+  });
+
+  it('shows the recording disclosure before the take, then in Tuỳ chọn', () => {
+    const disclosure = 'RiffEcho không lưu âm thanh hay bản chép';
+
+    expect(render({}).textContent).toContain(disclosure);
+    expect(render({ take }).textContent).not.toContain(disclosure);
+  });
+
+  it('shows the status line only when it says something new', () => {
+    expect(status(render({})).className).toContain('sr-only');
+    expect(
+      status(
+        render({ controlsDisabled: true, disabledReason: 'Đang quảng cáo.' }),
+      ).className,
+    ).not.toContain('sr-only');
+    expect(
+      status(render({ recorder: { ...base.recorder, stage: 'recording' } }))
+        .className,
+    ).not.toContain('sr-only');
+  });
+
+  it('scrolls the words of a checked card, never its actions', () => {
+    const node = render({
+      take,
+      checkResult: checkDictation(TARGET, 'we went to beach'),
+    });
+    const scroller = node.querySelector('[data-answer-scroll]')!;
+
+    expect(scroller.textContent).toContain(TARGET);
+    expect(scroller.querySelector('button')).toBeNull();
+  });
+});

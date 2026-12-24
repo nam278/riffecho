@@ -5,18 +5,24 @@ import {
   isPracticeMode,
   type PracticeMode,
 } from '@/lib/modes';
+import { cn } from '@/lib/utils';
 
 type ModeToggleProps = {
   mode: PracticeMode;
   onChange: (mode: PracticeMode) => void;
+  /** Extra classes on the group (the side panel stretches it full width). */
+  className?: string;
 };
 
 /** Segmented Xem / Luyện / Nghe chép control in the panel header. */
-export function ModeToggle({ mode, onChange }: ModeToggleProps) {
+export function ModeToggle({ mode, onChange, className }: ModeToggleProps) {
   return (
     <ToggleGroup
       aria-label="Chế độ học"
-      className="comic-shadow-sm gap-0 rounded-lg border-2 border-foreground bg-card p-0.5"
+      className={cn(
+        'comic-shadow-sm gap-0 rounded-lg border-2 border-foreground bg-card p-0.5',
+        className,
+      )}
       onValueChange={(values) => {
         const next = values[0];
         if (isPracticeMode(next)) {

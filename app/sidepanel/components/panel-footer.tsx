@@ -1,12 +1,22 @@
+import { useState } from 'react';
+
 import { GuidedDrillCard } from '@/features/drill/components/GuidedDrillCard';
 import { DictationCard } from '@/features/dictation/components/DictationCard';
 import { DictationGameHud } from '@/features/dictation-game/components/DictationGameHud';
+import { PracticeProgress } from '@/features/session/components/PracticeProgress';
+import { headerProgress } from '@/features/session/header-progress';
+import { isRecorderActive } from '@/lib/recorder';
 
 import type { PanelController } from '../use-panel-controller';
 
 type PanelFooterProps = {
   panel: PanelController;
 };
+
+/** The pinned practice area: it gives way before the header does, and only
+ *  scrolls itself when even its cards' own scrollers are at their limit. */
+const PINNED =
+  'flex min-h-0 flex-col gap-1.5 overflow-y-auto border-t-2 border-foreground bg-card px-3 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))]';
 
 export function PanelFooter({ panel }: PanelFooterProps) {
   const {
@@ -36,15 +46,56 @@ export function PanelFooter({ panel }: PanelFooterProps) {
     nextRiffId,
     onRecordInSidePanel,
     openScriptureLibrary,
+    practiced,
     previousRiffId,
     range,
     recorder,
+    riffCount,
     session,
     setJourneyOpen,
     takePlayback,
     translation,
     view,
   } = panel;
+  const [typing, setTyping] = useState(false);
+
+  const progress = headerProgress({
+    drill: modeCapabilities.drill,
+    dictation: modeCapabilities.dictation,
+    practiced,
+    riffCount,
+    attempted: dictation.summary.attempted,
+    total: dictation.summary.total,
+  });
+  // One row while the learner types or a take records, so the card's field
+  // and buttons stay on screen.
+  const compact = modeCapabilities.dictation
+    ? typing
+    : isRecorderActive(recorder.stage);
+
+  // The shared Tây Du Ký journey between Nghe chép and Luyện: one panel of
+  // progress and fight above the card; the panel dialogs (scripture/Hành
+  // trình) are already panel-level. Game off keeps the progress and the diff.
+  const practicePanel =
+    dictationGame.enabled &&
+    dictationGame.profile !== null &&
+    dictationGame.play !== null ? (
+      <DictationGameHud
+        armedSkill={dictationGame.armedSkill}
+        compact={compact}
+        onArm={dictationGame.arm}
+        onOpenJourney={() => setJourneyOpen(true)}
+        onOpenLibrary={openScriptureLibrary}
+        play={dictationGame.play}
+        profile={dictationGame.profile}
+        progress={progress}
+        reward={sentenceReward}
+      />
+    ) : !compact && progress !== null && progress.total > 0 ? (
+      <div className="comic-panel flex shrink-0 rounded-lg border-2 border-foreground bg-card px-2 py-1">
+        <PracticeProgress progress={progress} />
+      </div>
+    ) : null;
 
   // Nghe chép pins its input card at the bottom so the queue can scroll and
   // auto-centre the current sentence without dragging the card away.
@@ -57,26 +108,8 @@ export function PanelFooter({ panel }: PanelFooterProps) {
       translation.status === 'checking' ||
       translation.status === 'downloading';
     return (
-      <section
-        aria-label="Nghe chép câu này"
-        className="shrink-0 border-t-2 border-foreground bg-card/95 px-3 pt-2 pb-[max(0.6rem,env(safe-area-inset-bottom))]"
-      >
-        {/* Tây Du Ký battle panel. Fixed height: a check and its story
-            banners never move the pinned input card. */}
-        {dictationGame.enabled &&
-        dictationGame.profile !== null &&
-        dictationGame.play !== null ? (
-          <DictationGameHud
-            armedSkill={dictationGame.armedSkill}
-            onArm={dictationGame.arm}
-            onOpenJourney={() => setJourneyOpen(true)}
-            onOpenLibrary={openScriptureLibrary}
-            play={dictationGame.play}
-            profile={dictationGame.profile}
-            reward={sentenceReward}
-          />
-        ) : null}
-        <div className="max-h-[60vh] overflow-y-auto overscroll-contain px-1 pb-1">
+      <section aria-label="Nghe chép câu này" className={PINNED}>
+        {practicePanel}
           <DictationCard
             canNext={dictation.canNext}
             canPrevious={dictation.canPrevious}
@@ -94,6 +127,7 @@ export function PanelFooter({ panel }: PanelFooterProps) {
             onRetry={dictation.retry}
             onReveal={dictation.reveal}
             onSkip={dictation.skip}
+            onTypingChange={setTyping}
             rate={dictation.rate}
             sentence={currentSegment.text}
             skipped={dictation.skipped}
@@ -103,7 +137,6 @@ export function PanelFooter({ panel }: PanelFooterProps) {
             translation={translation.translation}
             wordCount={dictation.wordCount}
           />
-        </div>
       </section>
     );
   }
@@ -128,26 +161,8 @@ export function PanelFooter({ panel }: PanelFooterProps) {
   const segmentRange = range?.source === 'segment' ? range : null;
 
   return (
-    <section
-      aria-label="Luyện câu này"
-      className="shrink-0 border-t-2 border-foreground bg-card/95 px-3 pt-2 pb-[max(0.6rem,env(safe-area-inset-bottom))]"
-    >
-      {/* The shared Tây Du Ký journey between Nghe chép and Luyện: the HUD
-          sits above the card and the panel dialogs (scripture/Hành trình) are
-          already panel-level. Game off keeps the diff, only the HUD hides. */}
-      {dictationGame.enabled &&
-      dictationGame.profile !== null &&
-      dictationGame.play !== null ? (
-        <DictationGameHud
-          armedSkill={dictationGame.armedSkill}
-          onArm={dictationGame.arm}
-          onOpenJourney={() => setJourneyOpen(true)}
-          onOpenLibrary={openScriptureLibrary}
-          play={dictationGame.play}
-          profile={dictationGame.profile}
-          reward={sentenceReward}
-        />
-      ) : null}
+    <section aria-label="Luyện câu này" className={PINNED}>
+      {practicePanel}
       <GuidedDrillCard
         activeIndex={activeIndex}
         canRecord={canRecord}

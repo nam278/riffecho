@@ -55,11 +55,11 @@ export function LiveTranscriptPanel({
       className="mt-1.5 rounded-lg border-2 border-dashed border-foreground/40 bg-card/70 p-2"
     >
       <div className="flex items-center gap-2">
-        <p className="text-[10px] font-black tracking-[0.08em] uppercase">
+        <p className="text-[11px] font-black tracking-[0.08em] uppercase">
           Máy nghe
         </p>
         {status === 'connecting' || status === 'listening' ? (
-          <span className="ml-auto inline-flex items-center gap-1 text-[9px] font-black tracking-[0.08em] text-muted-foreground uppercase">
+          <span className="ml-auto inline-flex items-center gap-1 text-[11px] font-black tracking-[0.08em] text-muted-foreground uppercase">
             <span
               aria-hidden="true"
               className={cn(
@@ -109,7 +109,7 @@ export function LiveTranscriptPanel({
 
       {status === 'error' && hasText ? (
         <p
-          className="mt-0.5 text-[10px] leading-snug font-bold text-destructive"
+          className="mt-0.5 text-[11px] leading-snug font-bold text-destructive"
           role="alert"
         >
           {error ?? EMPTY_TEXT}

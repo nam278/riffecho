@@ -174,7 +174,7 @@ export function PanelContent({
   })();
 
   return (
-    <main className="flex min-h-0 flex-1 flex-col">
+    <main className="flex min-h-0 flex-1 flex-col overflow-hidden">
       {view.isAd ? (
         <div className="shrink-0 px-3 pt-2">
           <Alert className="comic-panel border-2 border-foreground bg-secondary/60">

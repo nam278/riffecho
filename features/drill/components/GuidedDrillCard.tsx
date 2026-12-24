@@ -10,13 +10,16 @@ import {
   Square,
   Volume2,
 } from 'lucide-react';
-import { useId, useState, type ReactNode } from 'react';
+import { useId, useState } from 'react';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { DictationResultView } from '@/components/DictationResultView';
-import { SentenceNavRow } from '@/components/SentenceNavRow';
+import {
+  QUIET_NAV_ROW_CLASS,
+  SentenceNavRow,
+} from '@/components/SentenceNavRow';
 import { LoopBar } from '@/features/drill/components/LoopBar';
 import { LiveTranscriptPanel } from '@/features/drill/components/LiveTranscriptPanel';
 import type { DrillCheckGate } from '@/features/drill/drill-check';
@@ -133,8 +136,15 @@ export type GuidedDrillCardProps = {
   onRateCommit: (rate: number) => void;
 };
 
+/** The stop button's word in ink: red on its own red tint misses 4.5:1. */
+const STOP = 'w-full text-foreground [&_svg]:text-destructive';
+
 const actionClass =
-  'h-10 min-w-0 px-1 text-[11px] font-black tracking-[0.06em] uppercase';
+  'h-9 min-w-0 px-1 text-[11px] font-black tracking-[0.06em] uppercase';
+
+/** A Kiểm tra that cannot run yet stays readable instead of fading. */
+const IDLE_CHECK =
+  'disabled:border-dashed disabled:text-muted-foreground disabled:opacity-100';
 
 /**
  * Sticky one-sentence Luyện card (v1.33): hear the sample, record, hear your
@@ -243,6 +253,17 @@ export function GuidedDrillCard({
       : 'text-muted-foreground';
 
   const stopLabel = recorder.stage === 'recording' ? 'Dừng' : 'Huỷ';
+  // The line is always read out; it takes room only when it says something
+  // the buttons do not: a recording stage, a problem, or no sentence yet.
+  const statusShown =
+    !hasRange ||
+    recorder.stage !== 'idle' ||
+    statusTone === 'text-destructive';
+  const canCheck = !busy && !controlsDisabled && checkGate.canCheck;
+  const disclosure =
+    live.ready && live.supported
+      ? liveTranscriptDisclosure(live.engine)
+      : null;
   // A Permissions-Policy block cannot be granted away inside the iframe, so
   // this card replaces the mic-settings path instead of looking fixable.
   const policyHandoff = micPolicyBlocked ? (
@@ -256,6 +277,7 @@ export function GuidedDrillCard({
           className={cn(actionClass, 'mt-1.5 w-full')}
           onClick={onRecordInSidePanel}
           type="button"
+          variant={hasTake ? 'outline' : 'default'}
         >
           <PanelRight aria-hidden="true" />
           Ghi trong side panel Chrome
@@ -271,7 +293,7 @@ export function GuidedDrillCard({
         className={cn(actionClass, 'w-full')}
         onClick={onOpenMicSettings}
         type="button"
-        variant="secondary"
+        variant={hasTake ? 'outline' : 'secondary'}
       >
         <ShieldAlert aria-hidden="true" />
         Mở cài đặt micro
@@ -289,6 +311,7 @@ export function GuidedDrillCard({
           className={cn(actionClass, 'w-full')}
           onClick={onRecordInSidePanel}
           type="button"
+          variant="outline"
         >
           <PanelRight aria-hidden="true" />
           Ghi trong side panel Chrome
@@ -308,7 +331,7 @@ export function GuidedDrillCard({
                   ? 'Dừng ghi âm bản nói'
                   : 'Huỷ bản ghi đang chuẩn bị'
               }
-              className={cn(actionClass, 'w-full')}
+              className={cn(actionClass, STOP)}
               onClick={onStopRecord}
               type="button"
               variant="destructive"
@@ -354,7 +377,7 @@ export function GuidedDrillCard({
         <div className="mt-2">
           <Button
             aria-label="Dừng phát"
-            className={cn(actionClass, 'w-full')}
+            className={cn(actionClass, STOP)}
             onClick={onStop}
             type="button"
             variant="destructive"
@@ -418,20 +441,13 @@ export function GuidedDrillCard({
           disabled={!canRecord}
           onClick={onRetry}
           type="button"
-          variant="secondary"
+          // Before the check it is the side step, so Kiểm tra stays the one
+          // filled button.
+          variant={checked ? 'secondary' : 'outline'}
         >
           <RotateCcw aria-hidden="true" />
           Thử lại
         </Button>
-      );
-
-      // Thử lại + the primary action (Kiểm tra). Navigation lives in the
-      // shared Câu trước / Câu sau / Bỏ qua row below, like Nghe chép.
-      const takeActionGrid = (primary: ReactNode) => (
-        <div className="grid grid-cols-2 gap-1.5">
-          {retryAction}
-          {primary}
-        </div>
       );
 
       // A saved take must stay playable/advanceable even when the mic is
@@ -445,22 +461,6 @@ export function GuidedDrillCard({
       if (checkResult !== null) {
         return (
           <div className="mt-2 space-y-1.5">
-            <div>
-              <p className="text-[10px] font-black tracking-[0.08em] uppercase">
-                Máy nghe nghe được
-              </p>
-              {/* The counted diff keeps the card's primary actions on screen
-                  even for a long sentence at panel width. */}
-              <div className="max-h-[28vh] overflow-y-auto overscroll-contain">
-                <DictationResultView
-                  extrasLabel="Máy nghe thêm"
-                  result={checkResult}
-                />
-              </div>
-              <p className="mt-1 text-[10px] leading-snug font-bold text-muted-foreground">
-                Đây là chữ Máy nghe nghe được, không phải điểm phát âm.
-              </p>
-            </div>
             {playbackActions}
             {retryAction}
             {micHandoff}
@@ -468,24 +468,28 @@ export function GuidedDrillCard({
         );
       }
 
+      // Thử lại + Kiểm tra. Navigation lives in the shared Câu trước / Câu sau
+      // / Bỏ qua row below, like Nghe chép.
       return (
         <div className="mt-2 space-y-1.5">
           {playbackActions}
-          {takeActionGrid(
+          <div className="grid grid-cols-2 gap-1.5">
+            {retryAction}
             <Button
               aria-describedby={statusId}
               aria-label="Kiểm tra — so chữ Máy nghe với câu đích"
-              className={actionClass}
-              disabled={busy || controlsDisabled || !checkGate.canCheck}
+              className={cn(actionClass, IDLE_CHECK)}
+              disabled={!canCheck}
               onClick={onCheck}
               type="button"
+              variant={canCheck ? 'default' : 'outline'}
             >
               <Check aria-hidden="true" />
               Kiểm tra
-            </Button>,
-          )}
+            </Button>
+          </div>
           {checkGate.hint !== null ? (
-            <p className="text-[10px] leading-snug font-bold text-muted-foreground">
+            <p className="text-[11px] leading-snug font-bold text-muted-foreground">
               {checkGate.hint}
             </p>
           ) : null}
@@ -532,10 +536,10 @@ export function GuidedDrillCard({
   })();
 
   return (
-    <div>
-      <div className="flex items-center gap-2">
+    <div className="flex min-h-0 flex-col">
+      <div className="flex shrink-0 items-center gap-2">
         <Badge
-          className="comic-shadow-sm border-2 border-foreground bg-secondary text-[10px] font-black"
+          className="comic-shadow-sm border-2 border-foreground bg-secondary text-[11px] font-black"
           variant="secondary"
         >
           {contextLabel}
@@ -547,7 +551,7 @@ export function GuidedDrillCard({
           aria-controls={optionsId}
           aria-expanded={optionsOpen}
           aria-label={optionsOpen ? 'Đóng tuỳ chọn luyện' : 'Mở tuỳ chọn luyện'}
-          className="ml-auto h-7 shrink-0 px-1.5 text-[10px] font-black tracking-[0.08em] uppercase"
+          className="ml-auto h-7 shrink-0 px-1.5 text-[11px] font-black tracking-[0.08em] uppercase"
           onClick={() => setOptionsOpen((open) => !open)}
           type="button"
           variant="ghost"
@@ -557,42 +561,70 @@ export function GuidedDrillCard({
         </Button>
       </div>
 
-      {sentenceText ? (
-        <p className="mt-1 line-clamp-2 text-[13px] leading-snug font-bold">
-          {sentenceText}
-        </p>
-      ) : null}
-      {sentenceTranslation ? (
-        <p className="line-clamp-1 text-[11px] leading-snug text-muted-foreground">
-          {sentenceTranslation}
-        </p>
-      ) : null}
+      {/* With a take the words scroll and the buttons stay. Column-reverse
+          opens the scroller at its end: the diff, or what was just heard. */}
+      <div
+        className={
+          hasTake
+            ? 'flex min-h-14 flex-col-reverse overflow-y-auto overscroll-contain'
+            : 'contents'
+        }
+        data-answer-scroll={hasTake ? '' : undefined}
+      >
+        <div className={hasTake ? 'shrink-0' : 'contents'}>
+          {sentenceText ? (
+            <p className="mt-1 line-clamp-2 shrink-0 text-[13px] leading-snug font-bold">
+              {sentenceText}
+            </p>
+          ) : null}
+          {sentenceTranslation ? (
+            <p className="line-clamp-1 shrink-0 text-[11px] leading-snug text-muted-foreground">
+              {sentenceTranslation}
+            </p>
+          ) : null}
 
-      {showLive ? (
-        <LiveTranscriptPanel
-          error={live.error}
-          finals={live.finals}
-          interim={live.interim}
-          status={live.status}
-          text={live.text}
-        />
-      ) : null}
+          {showLive ? (
+            <LiveTranscriptPanel
+              error={live.error}
+              finals={live.finals}
+              interim={live.interim}
+              status={live.status}
+              text={live.text}
+            />
+          ) : null}
 
-      {speechPolicyHandoff}
+          {speechPolicyHandoff}
 
-      {liveHint !== null ? (
-        <p className="mt-1.5 text-[10px] leading-snug font-bold text-muted-foreground">
-          {liveHint}
-        </p>
-      ) : null}
+          {liveHint !== null ? (
+            <p className="mt-1.5 text-[11px] leading-snug font-bold text-muted-foreground">
+              {liveHint}
+            </p>
+          ) : null}
 
-      {recordActions}
+          {hasTake && checkResult !== null && !capturing && !saving ? (
+            <div className="mt-1.5">
+              <p className="text-[11px] font-black tracking-[0.08em] uppercase">
+                Máy nghe nghe được
+              </p>
+              <DictationResultView
+                extrasLabel="Máy nghe thêm"
+                result={checkResult}
+              />
+              <p className="mt-1 text-[11px] leading-snug font-bold text-muted-foreground">
+                Đây là chữ Máy nghe nghe được, không phải điểm phát âm.
+              </p>
+            </div>
+          ) : null}
+        </div>
+      </div>
+
+      <div className="shrink-0">{recordActions}</div>
 
       {/* Same three-button row as Nghe chép, so Luyện can move backwards,
           skip, or advance from any state. Navigation never auto-plays and
           never commits a Kiểm tra/game check. */}
       <SentenceNavRow
-        className="mt-1.5"
+        className={`mt-1.5 shrink-0 ${QUIET_NAV_ROW_CLASS}`}
         disabled={controlsDisabled || busy}
         nextDisabled={!nextAvailable}
         onNext={onNext}
@@ -601,15 +633,23 @@ export function GuidedDrillCard({
         previousDisabled={!previousAvailable}
       />
 
-      {live.ready && live.supported ? (
-        <p className="mt-1.5 text-[10px] leading-snug font-bold text-muted-foreground">
-          {liveTranscriptDisclosure(live.engine)}
+      {/* Where the audio goes, before the first take; then in Tuỳ chọn. */}
+      {disclosure !== null && !hasTake ? (
+        <p className="mt-1 shrink-0 text-[11px] leading-snug font-bold text-muted-foreground">
+          {disclosure}
         </p>
       ) : null}
 
       <p
         aria-live="polite"
-        className={cn('mt-1.5 text-[11px] leading-snug font-bold', statusTone)}
+        className={
+          statusShown
+            ? cn(
+                'mt-1 shrink-0 text-[11px] leading-snug font-bold',
+                statusTone,
+              )
+            : 'sr-only'
+        }
         id={statusId}
         role="status"
       >
@@ -618,7 +658,7 @@ export function GuidedDrillCard({
 
       {optionsOpen ? (
         <div
-          className="mt-2 max-h-[45vh] space-y-2 overflow-y-auto border-t-2 border-dashed border-foreground/25 pt-2"
+          className="mt-2 max-h-[30vh] shrink-0 space-y-2 overflow-y-auto border-t-2 border-dashed border-foreground/25 pt-2"
           id={optionsId}
         >
           <LoopBar
@@ -631,7 +671,7 @@ export function GuidedDrillCard({
           <Button
             aria-label="Chỉnh A/B thủ công"
             aria-pressed={range?.source === 'manual'}
-            className="h-8 w-full text-[10px] font-black tracking-[0.08em] uppercase"
+            className="h-8 w-full text-[11px] font-black tracking-[0.08em] uppercase"
             disabled={manualDisabled || busy}
             onClick={onOpenManual}
             type="button"
@@ -642,18 +682,23 @@ export function GuidedDrillCard({
           </Button>
 
           {recorder.audioWarning ? (
-            <p className="text-[10px] font-bold text-muted-foreground">
+            <p className="text-[11px] font-bold text-muted-foreground">
               {recorder.audioWarning}
             </p>
           ) : null}
 
           {playback.error ? (
-            <p className="text-[10px] font-bold text-destructive" role="alert">
+            <p className="text-[11px] font-bold text-destructive" role="alert">
               {playback.error}
             </p>
           ) : null}
 
-          <p className="text-[10px] leading-snug font-bold text-muted-foreground">
+          {disclosure !== null && hasTake ? (
+            <p className="text-[11px] leading-snug font-bold text-muted-foreground">
+              {disclosure}
+            </p>
+          ) : null}
+          <p className="text-[11px] leading-snug font-bold text-muted-foreground">
             Bản ghi đã lưu chỉ nằm trên máy và mất khi đóng panel.
           </p>
         </div>

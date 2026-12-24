@@ -17,9 +17,6 @@ export type PracticeMode = (typeof PRACTICE_MODES)[number];
 
 export type PracticeModeCapabilities = {
   label: string;
-  /** Panel header badge copy. */
-  badge: string;
-  hint: string;
   /** Show the drill transport, recorder and manual A/B. */
   drill: boolean;
   /** The video plays continuously; Riff never owns the loop. */
@@ -34,24 +31,18 @@ export const PRACTICE_MODE_CAPABILITIES: Record<
 > = {
   practice: {
     label: 'Luyện',
-    badge: 'Luyện nói',
-    hint: 'Nghe một câu rồi nhắc lại',
     drill: true,
     continuousPlayback: false,
     dictation: false,
   },
   watch: {
     label: 'Xem',
-    badge: 'Đang xem',
-    hint: 'Phát liên tục · bấm câu để tua',
     drill: false,
     continuousPlayback: true,
     dictation: false,
   },
   dictation: {
     label: 'Nghe chép',
-    badge: 'Nghe chép',
-    hint: 'Nghe một câu rồi gõ lại',
     drill: false,
     continuousPlayback: false,
     dictation: true,

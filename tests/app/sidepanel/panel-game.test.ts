@@ -19,6 +19,7 @@ const env = vi.hoisted(() => ({
   record: vi.fn(),
   drillEvent: null as null | ((event: { type: string }) => void),
   recording: false,
+  stage: 'idle' as string,
   narrow: false,
 }));
 
@@ -41,7 +42,7 @@ vi.mock('@/features/drill/hooks/useRecorder', () => ({
   useRecorder: (options: { onDrillEvent: typeof env.drillEvent }) => ({
     activeTake: { id: 'take', url: 'blob:take', durationMs: 1_000 },
     active: env.recording,
-    stage: 'idle',
+    stage: env.stage,
     elapsedMs: 0,
     autoStopMs: 0,
     error: null,
@@ -160,6 +161,7 @@ beforeEach(() => {
   env.heard = '';
   env.record.mockClear();
   env.recording = false;
+  env.stage = 'idle';
   env.narrow = false;
   // A new video each time: checked sentences are remembered per video.
   videos += 1;
@@ -179,7 +181,11 @@ const advance = (ms: number) =>
     await vi.advanceTimersByTimeAsync(ms);
   });
 
-async function open(mode: 'dictation' | 'practice', state = game()) {
+async function open(
+  mode: 'dictation' | 'practice',
+  state = game(),
+  settings: object = {},
+) {
   stubChrome({
     index: {
       version: 1,
@@ -191,6 +197,7 @@ async function open(mode: 'dictation' | 'practice', state = game()) {
         uiLang: 'vi',
         practiceMode: mode,
         translationEnabled: false,
+        ...settings,
       },
     },
     ...state,
@@ -257,6 +264,39 @@ describe('the game in the side panel', () => {
     await press(chips()[0]!);
 
     expect(chips()[0]!.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  const progressBar = () =>
+    hud().querySelector('[aria-label^="Đã chép"], [aria-label^="Đã luyện"]');
+
+  it('folds to the one row of the fight while the learner types', async () => {
+    await open('dictation');
+    expect(progressBar()).not.toBeNull();
+
+    await type('we went');
+    expect(chips()).toHaveLength(0);
+    expect(progressBar()).toBeNull();
+
+    await act(async () => document.querySelector('textarea')!.blur());
+    expect(chips()).toHaveLength(3);
+    expect(progressBar()).not.toBeNull();
+  });
+
+  it('folds to that row while a take records', async () => {
+    env.stage = 'recording';
+    await open('practice');
+
+    expect(chips()).toHaveLength(0);
+    expect(progressBar()).toBeNull();
+  });
+
+  it('keeps the progress row when the game is off', async () => {
+    await open('dictation', game(), { dictationGame: false });
+
+    expect(hud()).toBeNull();
+    expect(
+      document.querySelector('[aria-label^="Đã chép"]'),
+    ).not.toBeNull();
   });
 
   it.each(['dictation', 'practice'] as const)(
