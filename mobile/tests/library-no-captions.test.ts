@@ -256,6 +256,55 @@ describe('asking again when a kept video is opened', () => {
 });
 
 describe('captions that fail to load', () => {
+  it.each([
+    ['its download fails', null],
+    ['its file is empty', '<timedtext format="3"><body></body></timedtext>'],
+    ['its file cannot be read', 'not captions'],
+  ])('beat an older "no captions" once a track is listed and %s', async (_name, track) => {
+    await prepareUrlOpen(storage, URL_OF_ID);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.now() + 25 * 60 * 60 * 1000);
+    net.reply = reply('Has words', 1);
+    net.track = track;
+
+    const opened = await loadPlayerOpen(storage, ID);
+
+    expect(opened?.captionGap).not.toBe('no-captions');
+  });
+
+  it('leave "no captions" standing when the newer answer is a block', async () => {
+    await prepareUrlOpen(storage, URL_OF_ID);
+    net.reply = {
+      ...(reply('No words', 1) as object),
+      playabilityStatus: { status: 'UNPLAYABLE' },
+    };
+
+    await rereadCaptions(storage, ID);
+
+    expect((await loadPlayerOpen(storage, ID))?.captionGap).toBe(
+      'no-captions',
+    );
+  });
+
+  it.each([
+    ['a pasted link', () => prepareUrlOpen(storage, URL_OF_ID)],
+    ['Thử lại', () => rereadCaptions(storage, ID)],
+  ])('are still due after %s got no reply', async (_name, ask) => {
+    net.reply = reply('Has words', 1);
+    await prepareUrlOpen(storage, URL_OF_ID);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.now() + 120_000);
+    net.reply = null;
+    await ask();
+    net.reply = reply('Has words', 1);
+    net.asked = [];
+
+    // No minute has passed since that try: the last answer is still old.
+    await loadPlayerOpen(storage, ID);
+
+    expect(playerRequests()).toBe(1);
+  });
+
   it('open in Xem marked as failed, not as a video without captions', async () => {
     net.reply = reply('Has words', 1);
 

@@ -213,12 +213,19 @@ export async function prepareUrlOpen(
   };
 }
 
-/** A known reply of "no captions" outlives a later request that fails. */
+/**
+ * A known "no captions" outlives a try that learned nothing newer: no reply
+ * naming the video, or a refusal. A reply that lists an English track ends it,
+ * whatever then went wrong with the track.
+ */
 function nextCaptionGap(
   known: CaptionGap | undefined,
   answer: CaptionGap,
+  replied: boolean,
 ): CaptionGap {
-  return known === 'no-captions' ? known : answer;
+  return known === 'no-captions' && (!replied || answer === 'blocked')
+    ? known
+    : answer;
 }
 
 /**
@@ -239,9 +246,10 @@ async function keepForWatching(
   await putWatchOnly(mobileStorageArea, {
     ...details,
     videoId,
-    captionGap: nextCaptionGap(known?.captionGap, gap),
+    captionGap: nextCaptionGap(known?.captionGap, gap, !!failure.video),
     lastOpenedAt: now,
-    checkedAt: now,
+    // A try that got no reply is not a check: the last answer keeps its age.
+    checkedAt: failure.video ? now : (known?.checkedAt ?? now),
   });
   return true;
 }
@@ -380,8 +388,12 @@ export async function rereadCaptions(
     ...kept,
     // The reply that names the video is the newer word on embedding.
     ...(loaded.video && { playableInEmbed: undefined, ...loaded.video }),
-    captionGap: nextCaptionGap(kept.captionGap, answer ?? kept.captionGap),
-    checkedAt: Date.now(),
+    captionGap: nextCaptionGap(
+      kept.captionGap,
+      answer ?? kept.captionGap,
+      !!loaded.video,
+    ),
+    checkedAt: loaded.video ? Date.now() : kept.checkedAt,
   }));
   const kept = await getWatchOnly(mobileStorageArea, videoId);
   return kept?.captionGap ?? answer;
