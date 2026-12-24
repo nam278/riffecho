@@ -90,9 +90,19 @@ const NOT_NARRATOR_ONG = new RegExp(
     'ông (?:bà|nội|ngoại|bạn|bố|Thọ|cụ|già|lão|chồng|thứ|ngân hàng)',
     'hai ông cháu',
     '(?:ba|bốn|mấy|các|một) ông',
-    // The banker in Quyển 2's mortgage page ("ở nhờ ông ấy"), the grandpa
-    // title in Quyển 3 ("lên chức ông") and the three bus passengers.
-    'ông ấy',
+    // Third persons: the banker ("ở nhờ ông ấy", the drawn "ông to to"), a
+    // king, the fortune tellers, the bus passengers and the park friends.
+    'ở nhờ ông ấy',
+    'ông to to đội mũ',
+    'ông vua',
+    'ông (?:nhất|hai|ba) đoán',
+    'hai ông (?:kia|nói)',
+    'ông sợ (?:lạnh|nóng|bụi)',
+    'ông bịt kín',
+    'ông rủ (?:cờ|thơ|đánh pickleball|chơi cây cảnh)',
+    // The grandpa title itself ("lên chức ông", a child calling others "ông").
+    'chức ông',
+    'là ông, trừ bần tăng',
     'chức ông',
     'ông sợ (?:lạnh|nóng|bụi)',
   ].join('|'),
