@@ -471,7 +471,7 @@ describe('the channel view', () => {
     );
 
     expect(area.get('mobile:watch-only')).toMatchObject([
-      { videoId: 'ngjMB3Cq8tk', channel: 'TED-Ed' },
+      { videoId: 'ngjMB3Cq8tk', channel: 'TED-Ed', durationMs: 314_000 },
     ]);
   });
 
