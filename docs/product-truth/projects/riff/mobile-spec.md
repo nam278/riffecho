@@ -232,14 +232,14 @@ type Route =
   - **Nguồn của video đang mở** (`state/video-source.ts`, nằm trên route Player, chỉ trong memory): mở từ màn kênh hoặc màn playlist, từ link video kèm playlist, hay từ dòng playlist đã lưu → nhớ id, tên (link dán thì chưa biết) và vị trí (hàng trong danh sách đã đọc, hoặc `index` của link — `index` tính cả video ẩn nên ghi riêng; tìm lại video thì theo mã video); mở bằng cách khác thì không có nguồn. Đổi mode giữ nguồn; rời Player thì mất.
   - InnerTube: `browse` với `VL<id>`; trang kế lấy token **nằm trong danh sách video** (token cạnh section là playlist gợi ý, không dùng).
 - “Tiếp tục học” lấy video có `progress.lastOpenedAt` mới nhất; hiển thị mode gần nhất + câu hiện tại.
-- “Gần đây” sắp theo `lastOpenedAt`, tối đa 50 video đã lưu (schema `MAX_VIDEOS`).
+- “Gần đây” sắp theo `lastOpenedAt`, hiện tối đa 50 video đã lưu mở gần nhất; máy giữ tới 200 (§7.6), video cũ hơn hiện lại khi dòng mới hơn bị xoá.
 - **Playlist trong danh sách gần đây (owner 2026-12-24, #253):**
   - Video mở từ một playlist (màn playlist, link video kèm `list=`, hay dòng đã lưu) gộp vào **một dòng cho mỗi playlist**; video mở riêng (link, tìm kiếm, kênh, dòng video) có dòng riêng. Một video vừa mở riêng vừa học trong playlist có cả hai dòng, dùng chung tiến độ (vẫn lưu theo video); dòng video sắp theo lần mở riêng cuối. Dữ liệu cũ hiện nguyên là video. “Tiếp tục học” lấy dòng mới nhất của cả hai loại.
   - Ảnh mỗi dòng gắn chữ **Video** hoặc **Playlist** (11px trở lên) và aria-label bắt đầu bằng “Mở video …” / “Mở playlist …”. Dòng playlist: tên playlist (link dán chưa có tên thì “Playlist YouTube”), tên video đang học, “Video 5/33 · Câu 3/40” (thẻ Tiếp tục học thêm mode và thanh tiến độ); không biết vị trí thì bỏ phần đó.
   - Chạm dòng playlist mới tải danh sách (đọc tiếp trang khi chưa thấy video), rồi mở đúng video ở câu đang dở, kèm nguồn playlist. Video đã bị gỡ → mở video đang đứng ở vị trí cũ (quá cuối thì video cuối). Không tải được → vẫn mở video đã lưu, trên video có một dòng “Chưa tải được playlist.” + **Thử lại**; playlist riêng tư/không còn hoặc trống thì chỉ có dòng báo. Video đã xoá mà không có gì để mở thì báo lỗi ngay trên dòng.
   - Xoá dòng playlist hỏi “Xoá playlist này? Tiến độ video vẫn giữ.”, không đụng video nào; video chỉ mở qua playlist không tự hiện thành dòng riêng. Xoá dòng video không xoá dòng playlist (mở lại thì tải phụ đề lại).
   - Lưu trên máy (§7.6), tối đa 10 playlist; không lưu danh sách video.
-- **Video không có câu (owner 2026-12-24):** video không có phụ đề, hoặc phụ đề chưa tải được (§6.3), cũng ở Tiếp tục học và Gần đây, sắp chung theo `lastOpenedAt`. Loại này giữ nhiều nhất 20 video mới nhất, ngoài 50 video đã lưu, nên không bao giờ đẩy một video có tiến độ ra khỏi danh sách. Vị trí là thời gian: thẻ Tiếp tục học ghi “3:05 / 10:00 · Xem” kèm thanh tiến độ theo thời gian, hàng Gần đây ghi “3:05 / 10:00 · kênh”. Bấm vào mở ở Xem, bất kể mode dùng lần trước (mode đó không bị ghi đè). Xoá hỏi “Xoá video này cùng chỗ đang xem?”.
+- **Video không có câu (owner 2026-12-24):** video không có phụ đề, hoặc phụ đề chưa tải được (§6.3), cũng ở Tiếp tục học và Gần đây, sắp chung theo `lastOpenedAt`. Loại này giữ nhiều nhất 20 video mới nhất, ngoài các video đã lưu, nên không bao giờ đẩy một video có tiến độ ra khỏi danh sách. Vị trí là thời gian: thẻ Tiếp tục học ghi “3:05 / 10:00 · Xem” kèm thanh tiến độ theo thời gian, hàng Gần đây ghi “3:05 / 10:00 · kênh”. Bấm vào mở ở Xem, bất kể mode dùng lần trước (mode đó không bị ghi đè). Xoá hỏi “Xoá video này cùng chỗ đang xem?”.
 - Cài đặt mở từ tab ở bottom bar.
 - Không feed cá nhân hoá, không account (tìm kiếm chủ động do người dùng gõ (#209) không phải feed/suggestion bị động; xem bullet tìm kiếm ở trên).
 - Trạng thái rỗng: một tiêu đề + một câu hướng dẫn; không có video mẫu hard-code.
@@ -747,7 +747,7 @@ API key:
 
 Dung lượng:
 
-- Giữ `MAX_VIDEOS=50`, `MAX_VIDEO_BYTES=5MB`, TTL 7 ngày của `lib/storage`.
+- Video đã lưu: **200 video, 30 MB** trên mobile (2026-12-24, `MOBILE_STORAGE_LIMITS` qua `RiffStorageOptions.limits`), để video **Tự chuyển video** mở không đẩy video đang học và tiến độ của nó ra khỏi máy; extension giữ 50 video / 5 MB. Đầy thì bỏ video mở lâu nhất cùng tiến độ. TTL 7 ngày của `lib/storage`.
 - Hiển thị dung lượng trong Settings; xoá video theo LRU khi đầy.
 - Không cache video/audio.
 
@@ -1346,7 +1346,7 @@ Một bản mobile được coi là “xong v1” khi:
 | Key | Nội dung | TTL/cap |
 |---|---|---|
 | `index` | `Index` (videos + settings) | — |
-| `video:<id>` | `VideoRecord` (EN transcript) | 7 ngày, 50 video, 5MB/video |
+| `video:<id>` | `VideoRecord` (EN transcript) | 7 ngày; tổng 200 video, 30 MB (extension: 50, 5 MB) |
 | `progress:<id>` | `Progress` | — |
 | `ai:key:<provider>` | API key (secure) | — |
 | `ai-translation:<id>` | `AiTranslationCache` | 90 ngày, 100 video/10.000 entry |

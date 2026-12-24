@@ -14,6 +14,7 @@ import type { TranscriptVideoDetails } from '@riff/lib/background-transcript';
 import { resolveSegmentId, type PracticeMode } from '@riff/lib/modes';
 import type { Segment, TranscriptFailureReason } from '@riff/lib/messages';
 import {
+  MAX_VIDEOS,
   type Progress,
   type RiffStorage,
   type Settings,
@@ -96,14 +97,50 @@ async function watchOnlyVideo(
     : null;
 }
 
+/**
+ * Video rows listed. Storage keeps more (200 on mobile); an older one is
+ * listed again once a newer one is deleted.
+ */
+const RECENT_VIDEO_ROWS = MAX_VIDEOS;
+
 async function loadRecentItems(storage: RiffStorage): Promise<RecentItem[]> {
   const index = await storage.getIndex();
+  const saved = await readPlaylists(mobileStorageArea).catch(() => ({
+    playlists: [],
+    videos: [],
+  }));
+  // Progress is small: it says which records are worth reading.
+  const progresses = new Map(
+    await Promise.all(
+      index.videoIds.map(
+        async (videoId) =>
+          [videoId, await storage.getProgress(videoId)] as const,
+      ),
+    ),
+  );
+  const openedAlone = (videoId: string): number | null => {
+    const mark = saved.videos.find((entry) => entry.videoId === videoId);
+    return mark === undefined
+      ? (progresses.get(videoId)?.lastOpenedAt ?? 0)
+      : mark.aloneAt;
+  };
+  const listed = index.videoIds
+    .flatMap((videoId) => {
+      const at = openedAlone(videoId);
+      return at === null ? [] : [{ videoId, at }];
+    })
+    .sort((a, b) => b.at - a.at)
+    .slice(0, RECENT_VIDEO_ROWS)
+    .map((row) => row.videoId);
+  // Plus the video each playlist row is on.
+  const onPlaylists = saved.playlists.map((playlist) => playlist.videoId);
+  const wanted = index.videoIds.filter(
+    (videoId) => listed.includes(videoId) || onPlaylists.includes(videoId),
+  );
   const items = await Promise.all(
-    index.videoIds.map(async (videoId) => {
-      const [video, progress] = await Promise.all([
-        storage.getVideo(videoId),
-        storage.getProgress(videoId),
-      ]);
+    wanted.map(async (videoId) => {
+      const video = await storage.getVideo(videoId);
+      const progress = progresses.get(videoId) ?? null;
       if (video === null) {
         return null;
       }
@@ -148,13 +185,12 @@ async function loadRecentItems(storage: RiffStorage): Promise<RecentItem[]> {
           currentSegmentIndex: 0,
         }) satisfies RecentItem,
     );
-  const saved = await readPlaylists(mobileStorageArea).catch(() => ({
-    playlists: [],
-    videos: [],
-  }));
   // Each list has its own cap, so neither pushes the other's videos out.
   return [
-    ...ownRows([...stored, ...watchOnly], saved.videos),
+    ...ownRows(
+      [...stored.filter((item) => listed.includes(item.videoId)), ...watchOnly],
+      saved.videos,
+    ),
     ...playlistRows([...stored, ...watchOnly], saved.playlists),
   ].sort((a, b) => b.lastOpenedAt - a.lastOpenedAt);
 }

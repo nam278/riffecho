@@ -159,14 +159,15 @@ export function createIndexedDbArea(
 }
 
 /**
- * Mobile AI cache limits (owner decision 2026-12-14): IndexedDB has far
- * more room than the extension's ~10 MB local storage area, so mobile
- * keeps AI translations and answers wider — 100 videos, 10,000
+ * Mobile storage limits: IndexedDB has far more room than the extension's
+ * ~10 MB local storage area. Videos: 200 and 30 MB, so that videos **Tự
+ * chuyển video** opens unattended do not push studied ones and their progress
+ * out (2026-12-24). AI caches (owner decision 2026-12-14): 100 videos, 10,000
  * entries per video, 2,000 persisted answers and a 90-day TTL.
- * Transcript caps (`maxVideos`/`maxVideoBytes`) stay at the shared
- * defaults because `video:*` records are the heavy part.
  */
-export const MOBILE_AI_CACHE_LIMITS = {
+export const MOBILE_STORAGE_LIMITS = {
+  maxVideos: 200,
+  maxVideoBytes: 30 * 1024 * 1024,
   maxAiTranslationVideos: 100,
   maxAiTranslationEntries: 10_000,
   maxAiAnswers: 2_000,
@@ -176,7 +177,7 @@ export const MOBILE_AI_CACHE_LIMITS = {
 export function createMobileStorage(
   area: StorageAreaLike = createIndexedDbArea(),
 ): RiffStorage {
-  return createRiffStorage(area, { limits: MOBILE_AI_CACHE_LIMITS });
+  return createRiffStorage(area, { limits: MOBILE_STORAGE_LIMITS });
 }
 
 /**
