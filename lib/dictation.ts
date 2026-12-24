@@ -7,7 +7,7 @@
  *
  * The engine is pure: normalization, tokenization, word alignment, near-miss
  * detection and counts. A session lives in side-panel memory only: the current
- * sentence, the local 0.75x/1x rate, the edge-extras tolerance, per-sentence
+ * sentence, its own listening rate, the edge-extras tolerance, per-sentence
  * drafts and entries. Nothing here touches storage, Chrome or React.
  */
 
@@ -22,10 +22,9 @@ import { formatTime } from './format';
 import { lruSet } from './lru';
 import type { Segment } from './messages';
 import { resolveSegmentId } from './modes';
+import { isPlaybackRate, type PlaybackRate } from './playback-rate';
 
-export const DICTATION_RATES = [0.75, 1] as const;
-
-export type DictationRate = (typeof DICTATION_RATES)[number];
+export type DictationRate = PlaybackRate;
 
 export const DEFAULT_DICTATION_RATE: DictationRate = 1;
 
@@ -515,9 +514,8 @@ export const MAX_DICTATION_SESSIONS = 10;
 /** Session-map key for a panel that has no active video yet. */
 export const DICTATION_NO_VIDEO_KEY = 'no-video';
 
-export function isDictationRate(value: unknown): value is DictationRate {
-  return DICTATION_RATES.some((rate) => rate === value);
-}
+/** Guards a stored session's rate. */
+export const isDictationRate = isPlaybackRate;
 
 export function createDictationSession(
   segments: readonly Pick<Segment, 'id' | 'startMs'>[],

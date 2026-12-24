@@ -31,6 +31,7 @@ import {
 } from 'react';
 
 import { DictationResultView } from '@riff/components/DictationResultView';
+import { RateToggle } from '@riff/components/RateToggle';
 import { SentenceNavRow } from '@riff/components/SentenceNavRow';
 import { Button } from '@riff/components/ui/button';
 import {
@@ -41,11 +42,6 @@ import {
 } from '@riff/components/ui/card';
 import { Textarea } from '@riff/components/ui/textarea';
 import {
-  ToggleGroup,
-  ToggleGroupItem,
-} from '@riff/components/ui/toggle-group';
-import {
-  DICTATION_RATES,
   dictationWordCount,
   type DictationEntry,
   type DictationRate,
@@ -428,39 +424,19 @@ export function DictationCard({
           onSkip={onSkip}
         />
 
-        {/* Tuỳ chọn mirrors the Luyện card: the rate segmented control
-            (full-width, like DrillCard's options row) lives here instead
-            of spending a row above the textarea. */}
+        {/* Tuỳ chọn mirrors the Luyện card: speed lives here instead of
+            spending a row above the textarea. */}
         {optionsOpen ? (
           <div
             className="space-y-2 border-t-2 border-dashed border-foreground/25 pt-2"
             id={optionsId}
           >
-            <p className="text-[10px] font-black tracking-[0.08em] uppercase">
-              Tốc độ nghe
-            </p>
-            <ToggleGroup
-              aria-label="Tốc độ nghe"
-              className="comic-shadow-sm mt-1 w-full gap-0.5 rounded-lg border-2 border-foreground bg-card p-0.5"
+            <RateToggle
               disabled={disabled}
-              onValueChange={(values) => {
-                const next = DICTATION_RATES.find(
-                  (candidate) => String(candidate) === values[0],
-                );
-                if (next !== undefined) onRateChange(next);
-              }}
-              value={[String(rate)]}
-            >
-              {DICTATION_RATES.map((value) => (
-                <ToggleGroupItem
-                  className="min-h-11 flex-1 rounded-md px-2 text-sm font-black data-[pressed]:bg-primary data-[pressed]:text-primary-foreground"
-                  key={value}
-                  value={String(value)}
-                >
-                  {value}x
-                </ToggleGroupItem>
-              ))}
-            </ToggleGroup>
+              onChange={onRateChange}
+              rate={rate}
+              size="touch"
+            />
           </div>
         ) : null}
       </CardContent>

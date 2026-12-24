@@ -242,4 +242,150 @@ describe('a strip lookup in Xem', () => {
     expect(ext.clock.paused).toBe(false);
     expect(ext.clock.now()).toBeCloseTo(stoppedAt + 0.5, 1);
   });
+
+  const lookUpInPanel = async () => {
+    await ext.run(() => ext.panel().lookup.submitRoot('climate', anchor));
+    await ext.wait(300);
+  };
+  const closeInPanel = async () => {
+    await ext.run(() => ext.panel().lookup.closeAll());
+    await ext.wait(500);
+  };
+  const closeOnStrip = async () => {
+    await closeCard();
+    await ext.wait(500);
+  };
+  const playingXem = async () => {
+    await mountStrip();
+    await ext.run(() => ext.panel().session.seekToSegment('seg_1000'));
+    await ext.wait(200);
+    expect(ext.clock.paused).toBe(false);
+  };
+  const openOnStrip = async () => {
+    await openCard();
+    await ext.wait(500);
+  };
+
+  const OPENED = [
+    ['the strip card, then the panel card', [openOnStrip, lookUpInPanel]],
+    ['the panel card, then the strip card', [lookUpInPanel, openOnStrip]],
+  ] as const;
+  const CLOSED = [
+    ['the strip card closes first', [closeOnStrip, closeInPanel]],
+    ['the panel card closes first', [closeInPanel, closeOnStrip]],
+  ] as const;
+
+  describe.each(OPENED)('with %s open', (_opened, [openOne, openOther]) => {
+    it.each(CLOSED)(
+      'plays on only at the second close, when %s',
+      async (_closed, [closeOne, closeOther]) => {
+        await playingXem();
+        await openOne();
+        await openOther();
+        expect(ext.clock.paused).toBe(true);
+
+        await closeOne();
+        expect(ext.clock.paused).toBe(true);
+
+        await closeOther();
+        expect(ext.clock.paused).toBe(false);
+      },
+    );
+  });
+
+  /** Both cards were open and the panel's closed first: the strip holds it. */
+  const heldByStripCard = async () => {
+    await playingXem();
+    await openOnStrip();
+    await lookUpInPanel();
+    await closeInPanel();
+  };
+
+  it('stays stopped after Dừng, whatever is looked up next', async () => {
+    await playingXem();
+    await openOnStrip();
+    await ext.run(() => ext.panel().session.stopRiff());
+    await lookUpInPanel();
+
+    await closeOnStrip();
+    await closeInPanel();
+
+    expect(ext.clock.paused).toBe(true);
+  });
+
+  it('stays stopped after Dừng once only the strip card is left', async () => {
+    await heldByStripCard();
+    await ext.run(() => ext.panel().session.stopRiff());
+
+    await closeOnStrip();
+
+    expect(ext.clock.paused).toBe(true);
+  });
+
+  it('stays stopped once the learner has left Xem', async () => {
+    await heldByStripCard();
+    await ext.run(() => ext.panel().handleModeChange('practice'));
+    await ext.wait(500);
+
+    await closeOnStrip();
+
+    expect(ext.clock.paused).toBe(true);
+  });
+
+  it('is not held for later when an ad shows at the panel close', async () => {
+    await playingXem();
+    await openOnStrip();
+    await lookUpInPanel();
+    ext.player.classList.add('ad-showing');
+    await closeInPanel();
+    ext.player.classList.remove('ad-showing');
+
+    await closeOnStrip();
+
+    expect(ext.clock.paused).toBe(true);
+  });
+
+  it('is not played by a card that closes under an ad', async () => {
+    await heldByStripCard();
+    ext.player.classList.add('ad-showing');
+
+    await closeOnStrip();
+
+    expect(ext.clock.paused).toBe(true);
+  });
+
+  it('plays on when the strip goes with its card still open', async () => {
+    await heldByStripCard();
+
+    await act(async () => unmountStrip());
+    await ext.wait(500);
+
+    expect(ext.clock.paused).toBe(false);
+  });
+
+  it('does not wait for a strip that went before the panel card closed', async () => {
+    await playingXem();
+    await lookUpInPanel();
+    await openOnStrip();
+    await act(async () => unmountStrip());
+
+    await closeInPanel();
+
+    expect(ext.clock.paused).toBe(false);
+  });
+
+  it('stays paused by hand after the video played under the strip card', async () => {
+    await playingXem();
+    await openOnStrip();
+    // Play on YouTube with the card still open, then pause again.
+    await ext.run(() => ext.video.play());
+    await ext.wait(300);
+    await pauseOnPage();
+
+    await lookUpInPanel();
+    await closeOnStrip();
+    await closeInPanel();
+
+    expect(ext.clock.paused).toBe(true);
+  });
 });

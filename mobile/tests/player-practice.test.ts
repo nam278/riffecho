@@ -783,6 +783,21 @@ describe('re-render cost (§10)', () => {
     expect(adapter.setRate).toHaveBeenLastCalledWith(0.75);
   });
 
+  it.each([0.5, 1.5])(
+    'offers %sx in Nghe chép, at once and for the next pass',
+    async (rate) => {
+      await mount('dictation');
+      await tap(button('Mở tuỳ chọn nghe chép'));
+      adapter.setRate.mockClear();
+      await tap(textButton(`${rate}x`));
+      expect(adapter.setRate).toHaveBeenLastCalledWith(rate);
+
+      adapter.setRate.mockClear();
+      await tap(button('Phát câu 2'));
+      expect(adapter.setRate).toHaveBeenLastCalledWith(rate);
+    },
+  );
+
   it.each([
     ['dictation', 'li'],
     ['watch', 'ol[aria-label="Transcript"] li'],

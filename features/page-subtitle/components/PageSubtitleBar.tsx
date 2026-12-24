@@ -2,6 +2,7 @@ import { useEffect, useState, type CSSProperties } from 'react';
 
 import { PageLookupOverlay } from '@/features/lookup/components/PageLookupOverlay';
 import {
+  PAGE_SUBTITLE_LOOKUP_OPEN_ATTRIBUTE,
   PAGE_SUBTITLE_LOOKUP_PAUSE_ATTRIBUTE,
   type PageSubtitleSettings,
 } from '@/lib/page-subtitle';
@@ -87,8 +88,24 @@ export function PageSubtitleBar({
     return null;
   }
 
-  const unmarkLookupPause = () =>
-    shadowRoot?.host.removeAttribute(PAGE_SUBTITLE_LOOKUP_PAUSE_ATTRIBUTE);
+  // The mark says a lookup still holds the video. No mark, no play: a STOP
+  // took it, or the video played again. Never into an ad.
+  const giveBackLookupPause = () => {
+    const host = shadowRoot?.host;
+    if (!host?.hasAttribute(PAGE_SUBTITLE_LOOKUP_PAUSE_ATTRIBUTE)) return;
+    host.removeAttribute(PAGE_SUBTITLE_LOOKUP_PAUSE_ATTRIBUTE);
+    if (
+      document.querySelector(
+        '#movie_player.ad-showing, #movie_player.ad-interrupting',
+      )
+    ) {
+      return;
+    }
+    const video = document.querySelector('#movie_player video');
+    if (video instanceof HTMLVideoElement) {
+      void video.play().catch(() => undefined);
+    }
+  };
 
   const resolvedStyle = resolvePageSubtitleStyle(
     settings.style,
@@ -146,7 +163,13 @@ export function PageSubtitleBar({
           (settings.lookup.lookupSelection ||
             settings.lookup.lookupDoubleClick)
         }
-        onCardsGone={unmarkLookupPause}
+        onCardsGone={() => {
+          shadowRoot?.host.removeAttribute(PAGE_SUBTITLE_LOOKUP_OPEN_ATTRIBUTE);
+          giveBackLookupPause();
+        }}
+        onCardsOpen={() =>
+          shadowRoot?.host.setAttribute(PAGE_SUBTITLE_LOOKUP_OPEN_ATTRIBUTE, '')
+        }
         onVideoPauseForLookup={() => {
           // #210 owner exception to the read-only strip: with
           // pauseVideoOnLookup on, an opening lookup pauses the player
@@ -164,21 +187,7 @@ export function PageSubtitleBar({
           video.pause();
           return true;
         }}
-        onVideoResumeAfterLookup={() => {
-          // No mark, no resume: a STOP took it, or the video played again.
-          if (
-            !shadowRoot?.host.hasAttribute(
-              PAGE_SUBTITLE_LOOKUP_PAUSE_ATTRIBUTE,
-            )
-          ) {
-            return;
-          }
-          unmarkLookupPause();
-          const video = document.querySelector('#movie_player video');
-          if (video instanceof HTMLVideoElement) {
-            void video.play().catch(() => undefined);
-          }
-        }}
+        onVideoResumeAfterLookup={giveBackLookupPause}
         selectionRoot={shadowRoot}
         settings={settings.lookup}
         shadowRoot={shadowRoot}

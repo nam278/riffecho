@@ -51,6 +51,12 @@ export const PAGE_SUBTITLE_HOST_MOVED_EVENT =
  */
 export const PAGE_SUBTITLE_LOOKUP_PAUSE_ATTRIBUTE = 'data-riff-lookup-pause';
 
+/**
+ * On the strip's host while it has a lookup card open. A RESUME that finds it
+ * leaves the video paused and marks it, so the last card to close plays it.
+ */
+export const PAGE_SUBTITLE_LOOKUP_OPEN_ATTRIBUTE = 'data-riff-lookup-open';
+
 export type PageSubtitleSettings = {
   /** `Settings.pageSubtitle`; the only on/off switch. */
   enabled: boolean;

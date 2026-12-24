@@ -4,7 +4,7 @@
  * One session per video in an LRU map capped at 10, mirroring `/btw`:
  * switching videos swaps sessions, switching to Xem/Luyện preserves them, and
  * closing the panel drops them. The hook owns one-pass auto-play, replay, the
- * local 0.75x/1x rate and previous/next/skip; it never touches the
+ * local listening rate and previous/next/skip; it never touches the
  * drill/recorder path, `useRiffStore.state.rate` or storage.
  *
  * Playback is serialized: every request queues a STOP before its PLAY so a

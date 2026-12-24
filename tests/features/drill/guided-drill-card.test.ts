@@ -66,7 +66,6 @@ const base: GuidedDrillCardProps = {
   onOpenMicSettings: noop,
   onRecordInSidePanel: null,
   onRateChange: noop,
-  onRateCommit: noop,
 };
 
 const take = { id: 't', url: 'blob:t', durationMs: 1_000 } as never;
