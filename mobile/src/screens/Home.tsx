@@ -204,13 +204,18 @@ export function HomeScreen({ storage, onOpenPlayer }: HomeProps) {
 
   const openLink = async (url: string) => {
     setBusy(true);
-    const result = await prepareUrlOpen(storage, url);
-    setBusy(false);
-    if (!result.ok) {
-      setError(failureCopy(result.reason));
-      return;
+    try {
+      const result = await prepareUrlOpen(storage, url);
+      if (!result.ok) {
+        setError(failureCopy(result.reason));
+        return;
+      }
+      onOpenPlayer(result.videoId, result.mode);
+    } catch {
+      setError(failureCopy('fetch-failed'));
+    } finally {
+      setBusy(false);
     }
-    onOpenPlayer(result.videoId, result.mode);
   };
 
   const clearResults = () => {
@@ -377,7 +382,7 @@ export function HomeScreen({ storage, onOpenPlayer }: HomeProps) {
             autoCapitalize="none"
             autoComplete="off"
             autoCorrect="off"
-            className="min-h-11 min-w-0 flex-1 rounded-xl border-2 border-foreground bg-card px-3 text-base text-card-foreground"
+            className="min-h-11 min-w-0 flex-1 rounded-xl border-2 border-foreground bg-card px-3 text-base text-ellipsis text-card-foreground placeholder:text-sm"
             enterKeyHint={isLink ? 'go' : 'search'}
             onChange={(event) => {
               setDraft(event.target.value);

@@ -262,6 +262,19 @@ describe('Home smart input', () => {
     expect(nativeFetchMock).not.toHaveBeenCalled();
   });
 
+  it('recovers when opening a link throws', async () => {
+    loadCaptionsMock.mockImplementationOnce(async () => {
+      throw new Error('storage failed');
+    });
+    const container = await renderHome();
+    await typeAndSubmit(container, 'https://youtu.be/abc123XYZ-_');
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain(
+      'Không tải được phụ đề',
+    );
+    expect(submitButton(container).textContent).toBe('Mở');
+    expect(submitButton(container).disabled).toBe(false);
+  });
+
   it('refuses a non-YouTube address without searching it', async () => {
     const container = await renderHome();
     await typeAndSubmit(container, 'vnexpress.net/abc');
