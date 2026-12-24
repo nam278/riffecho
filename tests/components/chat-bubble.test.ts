@@ -211,6 +211,14 @@ describe('ChatBubble', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it('keeps its hidden status inside itself', async () => {
+    await render({ role: 'assistant', content: 'two' });
+    const status = document.querySelector('[role="status"]')!;
+
+    // Unpositioned, it lands outside a scrolling chat and stretches the dialog.
+    expect(status.parentElement!.className.split(' ')).toContain('relative');
+  });
+
   it('keeps the wording of a message as text', async () => {
     await render({ role: 'assistant', content: ANSWER });
 

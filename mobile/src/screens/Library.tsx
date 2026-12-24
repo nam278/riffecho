@@ -107,6 +107,10 @@ function sliceOf(profile: DictationGameProfile | null): DictationGameLibraryProf
   };
 }
 
+/** Three across a 320px reader; large text wraps inside instead of cutting. */
+const READER_ACTION =
+  'h-auto min-h-11 min-w-0 flex-auto gap-1 px-1.5 whitespace-normal';
+
 export function LibraryScreen({
   storage,
   onBack,
@@ -411,9 +415,9 @@ export function LibraryScreen({
                     : DICTATION_GAME_SHARE_ERROR}
                 </p>
               ) : null}
-              <div className="flex gap-2">
+              <div className="flex gap-1.5">
                 <Button
-                  className="min-h-11 flex-1 px-2"
+                  className={READER_ACTION}
                   disabled={readerPosition.previousId === null}
                   onClick={() =>
                     readerPosition.previousId !== null &&
@@ -426,7 +430,7 @@ export function LibraryScreen({
                   {DICTATION_GAME_LIBRARY_PREVIOUS}
                 </Button>
                 <Button
-                  className="min-h-11 flex-1 px-2"
+                  className={READER_ACTION}
                   disabled={readerPosition.nextId === null}
                   onClick={() =>
                     readerPosition.nextId !== null &&
@@ -439,7 +443,7 @@ export function LibraryScreen({
                   <ChevronRight aria-hidden="true" className="size-4" />
                 </Button>
                 <Button
-                  className="min-h-11 flex-1 px-2"
+                  className={READER_ACTION}
                   disabled={shareBusy}
                   onClick={() =>
                     void exportCard(
@@ -455,7 +459,7 @@ export function LibraryScreen({
               </div>
             </>
           }
-          footerClassName="flex flex-col gap-2 border-t-2 border-foreground/15 px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom),var(--safe-area-inset-bottom,0px))]"
+          footerClassName="flex flex-col gap-2 border-t-2 border-foreground/15 px-2 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom),var(--safe-area-inset-bottom,0px))]"
           onClose={() => setReaderId(null)}
           panelClassName="max-h-[92dvh]"
           returnFocus={() => readerTriggerRef.current}

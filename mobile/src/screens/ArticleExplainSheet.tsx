@@ -100,7 +100,6 @@ export function ArticleExplainSheet({
 
   return (
     <BottomSheet
-      motion
       onClose={onClose}
       returnFocus={() => triggerRef.current}
       title="Giải thích câu này"

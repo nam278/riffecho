@@ -106,6 +106,8 @@ describe('the sheet', () => {
     expect(body.contains(el('text'))).toBe(true);
     expect(body.className).toContain('overflow-y-auto');
     expect(body.className).toContain('overscroll-contain');
+    // Holds what is absolute in the content, so it cannot stretch the sheet.
+    expect(body.className.split(' ')).toContain('relative');
     expect(footer?.textContent).toBe('Chân');
     expect(body.contains(footer)).toBe(false);
     expect(close.className).toContain('min-h-11');
@@ -118,6 +120,7 @@ describe('the sheet', () => {
     const { trigger } = await open();
     expect(document.activeElement).toBe(parts().close);
     await act(async () => parts().close.click());
+    await run();
     expect(dialog()).toBeNull();
     expect(document.activeElement).toBe(trigger);
   });
@@ -163,16 +166,23 @@ describe('every way out runs the one close path once', () => {
     ['Android Back', () => void runBackLayer()],
   ];
 
+  it('slides in', async () => {
+    await open();
+    expect(parts().panel.className).toContain('lookup-sheet-in');
+    expect(parts().backdrop.className).toContain('lookup-backdrop-in');
+  });
+
   for (const [name, leave] of ways) {
-    it(`closes from ${name}`, async () => {
+    it(`closes at once from ${name} under reduced motion`, async () => {
+      reduceMotion(true);
       const { onClose } = await open();
       await act(async () => leave());
       expect(onClose).toHaveBeenCalledTimes(1);
       expect(runBackLayer()).toBe(false);
     });
 
-    it(`slides out first where the sheet moves, from ${name}`, async () => {
-      const { onClose } = await open({ motion: true });
+    it(`slides out first from ${name}`, async () => {
+      const { onClose } = await open();
       await act(async () => leave());
       await act(async () => leave());
       expect(onClose).not.toHaveBeenCalled();
@@ -194,6 +204,7 @@ describe('every way out runs the one close path once', () => {
         ),
     });
     await act(async () => el('done').click());
+    await run();
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 });
@@ -230,6 +241,27 @@ describe('dragging it down', () => {
     expect(onClose).not.toHaveBeenCalled();
     expect(panel.style.transform).toBe('');
     expect(backdrop.style.opacity).toBe('');
+  });
+
+  it('caught on its way back, carries on from where it is', async () => {
+    const { onClose } = await open();
+    const { header, panel } = parts();
+    await drag(header, 80);
+    // Part of the way home, as a browser has it mid-transition.
+    panel.style.transform = 'translate3d(0, 60px, 0)';
+
+    await act(async () => {
+      finger(header, 'touchstart', 100);
+      finger(header, 'touchmove', 120);
+    });
+    expect(panel.style.transform).toBe('translate3d(0, 80px, 0)');
+    // 110px down in all is past the quarter, though the finger moved only 50.
+    await act(async () => {
+      finger(header, 'touchmove', 150);
+      finger(header, 'touchend', 150);
+    });
+    await run();
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it('closes on a flick, short as it is', async () => {
@@ -410,7 +442,7 @@ describe('dragging it down', () => {
   });
 
   it('closes once, though Đóng is pressed while it slides out', async () => {
-    const { onClose } = await open({ motion: true });
+    const { onClose } = await open();
     await drag(parts().header, 300);
     // Past the drag's own click, still sliding.
     await run(80);
@@ -423,7 +455,7 @@ describe('dragging it down', () => {
   });
 
   it('can be closed by Đóng after it sprang back', async () => {
-    const { onClose } = await open({ motion: true });
+    const { onClose } = await open();
     await drag(parts().header, 40);
     await run(80);
     await act(async () => parts().close.click());
@@ -472,7 +504,7 @@ describe('a drag is not a tap', () => {
 describe('reduced motion', () => {
   it('follows the finger without sliding, and closes at once', async () => {
     reduceMotion(true);
-    const { onClose } = await open({ motion: true });
+    const { onClose } = await open();
     const { header, panel } = parts();
     await act(async () => {
       finger(header, 'touchstart', 100);

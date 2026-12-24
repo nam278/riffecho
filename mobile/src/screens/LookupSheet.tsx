@@ -435,7 +435,6 @@ export function LookupSheet({
           </button>
         ) : null
       }
-      motion
       onClose={onClose}
       returnFocus={() => triggerRef.current}
       title="Tra từ"

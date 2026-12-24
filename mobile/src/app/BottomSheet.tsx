@@ -52,8 +52,6 @@ export type BottomSheetProps = {
   footer?: ReactNode;
   /** The scrolling part; a function is handed the close path. */
   children: ReactNode | ((close: () => void) => ReactNode);
-  /** Slides in and out; without it only a drag moves the sheet. */
-  motion?: boolean;
   /** A new value starts the body at its top and takes the focus again. */
   scrollKey?: string;
   /** Takes the focus instead of Đóng. */
@@ -77,7 +75,6 @@ export function BottomSheet({
   fixed,
   footer,
   children,
-  motion = false,
   scrollKey,
   initialFocus,
   returnFocus,
@@ -101,7 +98,7 @@ export function BottomSheet({
     const backdrop = backdropRef.current;
     if (closingRef.current || panel === null || backdrop === null) return;
     closingRef.current = true;
-    if (prefersReducedMotion() || (!dragged && !motion)) {
+    if (prefersReducedMotion()) {
       latest.current.onClose();
       return;
     }
@@ -157,7 +154,7 @@ export function BottomSheet({
         aria-hidden="true"
         className={cn(
           'absolute inset-0 bg-foreground/40',
-          motion && (closing ? 'lookup-backdrop-out' : 'lookup-backdrop-in'),
+          closing ? 'lookup-backdrop-out' : 'lookup-backdrop-in',
         )}
         onClick={() => close()}
         ref={backdropRef}
@@ -168,10 +165,9 @@ export function BottomSheet({
         className={cn(
           'relative flex max-h-[85dvh] w-full max-w-[560px] flex-col overflow-hidden rounded-t-2xl border-2 border-b-0 border-foreground bg-card',
           panelClassName,
-          motion &&
-            (closing
-              ? 'lookup-sheet-out pointer-events-none'
-              : 'lookup-sheet-in'),
+          closing
+            ? 'lookup-sheet-out pointer-events-none'
+            : 'lookup-sheet-in',
         )}
         ref={panelRef}
       >
@@ -204,7 +200,8 @@ export function BottomSheet({
         </div>
         <div
           className={cn(
-            'min-h-0 flex-1 overflow-y-auto overscroll-contain px-4',
+            // `relative`: nothing absolute in the content escapes the scroll.
+            'relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-4',
             footer === undefined ? SAFE_BOTTOM : 'pb-3',
             bodyClassName,
           )}

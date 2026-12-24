@@ -28,6 +28,8 @@ type Gesture = {
   fromHeader: boolean;
   atTop: boolean;
   dragging: boolean;
+  /** How far down the sheet already was when the drag took hold. */
+  from: number;
   samples: DragSample[];
 };
 
@@ -175,6 +177,7 @@ export function useSheetDrag(
           target === panel || target.closest('[data-sheet-header]') !== null,
         atTop: isScrolledToTop(target, panel),
         dragging: false,
+        from: 0,
         samples: [{ time: event.timeStamp, position: touch.clientY }],
       };
     };
@@ -212,17 +215,22 @@ export function useSheetDrag(
         }
         gesture.dragging = true;
         window.clearTimeout(rest);
+        // Caught on its way back: carry on from where it is.
+        gesture.from = new DOMMatrixReadOnly(
+          getComputedStyle(panel).transform || 'none',
+        ).m42;
         // The entry animation would hold what is written from here on.
         panel.style.animation = 'none';
         backdrop.style.animation = 'none';
       }
       if (event.cancelable) event.preventDefault();
       gesture.samples.push({ time: event.timeStamp, position: touch.clientY });
+      const down = gesture.from + dy;
       place(
         panel,
         backdrop,
-        Math.max(0, dy),
-        dy < 0 ? stretchSheet(-dy) : 0,
+        Math.max(0, down),
+        down < 0 ? stretchSheet(-down) : 0,
         0,
       );
     };
@@ -238,7 +246,7 @@ export function useSheetDrag(
       swallowDragClick();
       gesture.samples.push({ time: event.timeStamp, position: touch.clientY });
       const close = shouldCloseSheet({
-        distance: touch.clientY - gesture.y,
+        distance: gesture.from + touch.clientY - gesture.y,
         height: panel.offsetHeight || window.innerHeight,
         velocity: releaseVelocity(gesture.samples),
       });

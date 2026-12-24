@@ -63,8 +63,14 @@ export function ChatBubble({
 
   const Icon = state === 'copied' ? Check : Copy;
 
+  // `relative` keeps the absolute status below inside the scrolling chat.
   return (
-    <div className={cn('flex flex-col', user ? 'items-end' : 'items-start')}>
+    <div
+      className={cn(
+        'relative flex flex-col',
+        user ? 'items-end' : 'items-start',
+      )}
+    >
       <div
         className={cn(
           'max-w-[85%] rounded-lg border-2 px-2.5 py-1.5 text-sm leading-relaxed wrap-anywhere whitespace-pre-wrap',
