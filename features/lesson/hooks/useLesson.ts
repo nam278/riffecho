@@ -1,26 +1,14 @@
 /**
- * The Mẫu câu lesson of the video on screen (#261): one runner per panel, what
- * the AI settings allow, and the one sentence **Nghe** plays.
+ * The Mẫu câu lesson of the video on screen (#261) in the side panel: the shared
+ * session over `chrome.storage` and the riff player.
  */
 
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from 'react';
+import { useEffect, useRef } from 'react';
 import { toast } from 'sonner';
 
-import type { LessonViewProps } from '@/components/lesson/LessonView';
+import { useLessonSession } from '@/components/lesson/use-lesson-session';
 import type { AiLessonAccess } from '@/features/ai/hooks/useAiConfig';
 import { complete } from '@/lib/ai';
-import {
-  lessonCopyPrompt,
-  lessonPlaceNow,
-  type LessonSaid,
-} from '@/lib/lesson';
-import { createLessonRunner } from '@/lib/lesson-runner';
 import type { LoopPhase } from '@/lib/loop';
 import type { Segment } from '@/lib/messages';
 import {
@@ -53,30 +41,33 @@ export type UseLessonInput = {
 };
 
 export function useLesson(input: UseLessonInput) {
-  const { active, videoId, title, channel, segments, ai, loopPhase } = input;
+  const { ai, loopPhase } = input;
   const latest = useRef(input);
   latest.current = input;
 
-  const [runner] = useState(() =>
-    createLessonRunner({
-      storage: getRiffStorage(),
-      config: (signal) => latest.current.ai.getLessonConfig(signal),
-      complete,
-    }),
-  );
-  const state = useSyncExternalStore(runner.subscribe, runner.getState);
-  useEffect(() => () => runner.dispose(), [runner]);
-
-  // The lesson is read once the tab is opened, and follows the video from
-  // then on: other tabs keep a request running, another video ends it.
-  useEffect(() => {
-    const held = runner.getState().videoId;
-    if (videoId !== null && (active || held === videoId)) {
-      runner.setSource({ videoId, title, channel, segments });
-    } else if (held !== videoId) {
-      runner.setSource(null);
-    }
-  }, [runner, active, videoId, title, channel, segments]);
+  const session = useLessonSession({
+    active: input.active,
+    videoId: input.videoId,
+    title: input.title,
+    channel: input.channel,
+    segments: input.segments,
+    storage: getRiffStorage(),
+    config: (signal) => latest.current.ai.getLessonConfig(signal),
+    complete,
+    probe: () => latest.current.ai.probeLessonConfigured(),
+    revision: ai.lessonRevision,
+    playing: loopPhase === 'playing',
+    play: (place) => {
+      const now = latest.current;
+      if (now.isAd) {
+        toast.info('Đang quảng cáo — thử lại sau vài giây.');
+        return false;
+      }
+      return now.playRangeOnce(place.startMs, place.endMs, now.rate);
+    },
+    stop: () => void latest.current.stopRiff(),
+  });
+  const { actions: runner, state, held, heldKey, release, ended } = session;
 
   // Another window may write or remove the same lesson.
   useEffect(() => {
@@ -96,38 +87,9 @@ export function useLesson(input: UseLessonInput) {
     return () => events.onChanged.removeListener(listener);
   }, [runner, state.videoId]);
 
-  const [setup, setSetup] = useState<LessonViewProps['setup']>(null);
   useEffect(() => {
-    if (!active) return;
-    let cancelled = false;
-    latest.current.ai.probeLessonConfigured().then(
-      (probed) => {
-        if (!cancelled) setSetup(probed);
-      },
-      () => {
-        // Unreadable settings: the request says what is wrong.
-        if (!cancelled) setSetup({ configured: true, providerLabel: 'AI' });
-      },
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [active, ai.lessonRevision]);
-
-  /** The card whose sentence was last sent to the player. */
-  const [heldKey, setHeldKey] = useState<string | null>(null);
-  const held = useRef(heldKey);
-  const hold = useCallback((key: string | null) => {
-    held.current = key;
-    setHeldKey(key);
-  }, []);
-  useEffect(() => hold(null), [active, videoId, hold]);
-  /** Plays asked of the player and not yet answered. */
-  const asking = useRef(0);
-  useEffect(() => {
-    // A pass that ends while another is asked for is the earlier one.
-    if (loopPhase === 'done' && asking.current === 0) hold(null);
-  }, [loopPhase, hold]);
+    if (loopPhase === 'done') ended();
+  }, [loopPhase, ended]);
 
   // A hidden panel plays nothing. A pass not yet ended is stopped even when it
   // reads as idle: an ad holds it back and would replay it.
@@ -136,54 +98,13 @@ export function useLesson(input: UseLessonInput) {
       if (document.visibilityState !== 'hidden' || held.current === null) {
         return;
       }
-      hold(null);
+      release();
       void latest.current.stopRiff();
     };
     stopHidden();
     document.addEventListener('visibilitychange', stopHidden);
     return () => document.removeEventListener('visibilitychange', stopHidden);
-  }, [loopPhase, heldKey, hold]);
+  }, [loopPhase, heldKey, held, release]);
 
-  const togglePlay = useCallback(
-    (key: string, item: LessonSaid) => {
-      const now = latest.current;
-      if (held.current === key && now.loopPhase === 'playing') {
-        hold(null);
-        void now.stopRiff();
-        return;
-      }
-      if (now.isAd) {
-        toast.info('Đang quảng cáo — thử lại sau vài giây.');
-        return;
-      }
-      hold(key);
-      asking.current += 1;
-      const at = lessonPlaceNow(now.segments ?? [], item) ?? item;
-      void now.playRangeOnce(at.startMs, at.endMs, now.rate).finally(() => {
-        asking.current -= 1;
-      });
-    },
-    [hold],
-  );
-
-  const copyPrompt = useCallback(() => {
-    const now = latest.current;
-    return lessonCopyPrompt({
-      videoId: now.videoId,
-      title: now.title,
-      channel: now.channel,
-      segments: now.segments,
-    });
-  }, []);
-
-  return {
-    state,
-    actions: runner,
-    setup,
-    captions: (segments?.length ?? 0) > 0,
-    playingKey: loopPhase === 'playing' ? heldKey : null,
-    playDisabled: input.playDisabled,
-    togglePlay,
-    copyPrompt,
-  };
+  return { ...session, playDisabled: input.playDisabled };
 }
