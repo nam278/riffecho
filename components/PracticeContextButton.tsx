@@ -28,13 +28,14 @@ export function PracticeContextButton({
           'h-auto max-w-full py-1 font-black whitespace-normal',
           size === 'touch' ? 'min-h-11 px-3 text-sm' : 'min-h-7 text-xs',
         )}
+        disabled={practice.loading}
         onClick={() => practice.start()}
         size="sm"
         type="button"
         variant="outline"
       >
         <MessagesSquare aria-hidden="true" />
-        {PRACTICE_LABEL}
+        {practice.loading ? 'Đang tải phụ đề…' : PRACTICE_LABEL}
       </Button>
       {explain ? (
         <p className="text-[11px] leading-snug font-bold text-muted-foreground">

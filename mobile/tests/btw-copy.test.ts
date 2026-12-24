@@ -35,6 +35,7 @@ async function render(onClose = vi.fn()) {
           draft: '',
           context: 'none',
           locked: true,
+          practice: { video: true, start: () => {} },
         } as never,
         canRiff: true,
         canVideo: true,

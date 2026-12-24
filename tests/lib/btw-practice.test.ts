@@ -143,7 +143,7 @@ describe('the answer about a video', () => {
 
   it('is left alone when the exact link is in it', () => {
     const answer = `Talk about ${LINK} with me.`;
-    expect(turn.finish(answer, false)).toBe(answer);
+    expect(turn.finish(answer)).toBe(answer);
   });
 
   it.each([
@@ -151,17 +151,11 @@ describe('the answer about a video', () => {
     ['another link', 'See https://www.youtube.com/watch?v=aaaaaaaaaaa now.'],
     ['a longer id', `See ${LINK}XYZ now.`],
   ])('gets one line with title and link: %s', (_name, answer) => {
-    expect(turn.finish(answer, false)).toBe(
+    expect(turn.finish(answer)).toBe(
       `${answer}\n\nVideo: "A long weekend by the sea" - ${LINK}`,
     );
   });
 
-  it('says so when the provider cut it off', () => {
-    const shown = turn.finish(`Half of ${LINK} and`, true);
-
-    expect(shown).toContain('Chưa đầy đủ');
-    expect(shown.startsWith(`Half of ${LINK} and`)).toBe(true);
-  });
 });
 
 describe('the request without a video', () => {
@@ -176,7 +170,7 @@ describe('the request without a video', () => {
       expect(request).not.toMatch(/video|youtube|transcript|captions/i);
       expect(request).not.toContain('long weekend');
       expect(turn.historyNote).not.toMatch(/video|link/i);
-      expect(turn.finish('Hello.', false)).toBe('Hello.');
+      expect(turn.finish('Hello.')).toBe('Hello.');
     }
   });
 
@@ -210,7 +204,11 @@ describe('the request without a video', () => {
       PRACTICE_SITUATIONS.length,
     );
     for (const { en } of PRACTICE_SITUATIONS) {
-      expect(en).toMatch(/^.+\. You: .+\. Partner: .+\. Twist: .+\.$/);
+      // The message is read by the other AI: "you" would be it.
+      expect(en).toMatch(
+        /^.+\. Learner: .+\. Partner \(the other AI\): .+\. Twist: .+\.$/,
+      );
+      expect(en).not.toMatch(/\byou(r|rs)?\b/i);
       expect(en).not.toMatch(/video|youtube|transcript/i);
     }
   });
@@ -225,5 +223,59 @@ describe('the request without a video', () => {
     expect(picked[2]).toBe(PRACTICE_SITUATIONS[0]);
     expect(picked[3]).toBe(PRACTICE_SITUATIONS.at(-1));
     expect(picked[4]).not.toBe(picked[3]);
+  });
+});
+
+describe('who plays whom, and what is claimed', () => {
+  const situation = () => sent(practiceTurn({ ...video(), videoId: null }));
+
+  it('is said in both requests', () => {
+    expect(situation()).toContain(
+      'the learner plays the Learner and the other AI plays the Partner',
+    );
+  });
+
+  it('starts a situation with the choice, a video with a question', () => {
+    expect(situation()).not.toContain('ask the first easy question');
+    expect(situation()).toContain(
+      'Start now: greet the learner and, as the first question, offer that choice.',
+    );
+    expect(sent(practiceTurn(video()))).toContain(
+      'Start now: greet the learner and ask the first easy question.',
+    );
+  });
+
+  it('claims no content for a video without captions', () => {
+    const request = sent(practiceTurn(video({ segments: null })));
+
+    expect(request).not.toContain("the video's content");
+    expect(request).not.toContain('everything it needs is in this message');
+    expect(request).toContain('ask the learner what the video is about');
+    expect(sent(practiceTurn(video()))).toContain("the video's content");
+  });
+
+  it.each([[null], [sentences(2)]])(
+    'sends the other AI to the link when the title is unknown (%s)',
+    (segments) => {
+      const request = sent(
+        practiceTurn(video({ title: null, channel: null, segments })),
+      );
+
+      expect(request).toContain('Title: (unknown)');
+      expect(request).toContain(
+        'The title is unknown here: the message tells the other AI to open the link or ask the learner what the video is about.',
+      );
+      expect(request).not.toContain('the topic of its title');
+      expect(sent(practiceTurn(video({ segments })))).not.toContain(
+        'The title is unknown here',
+      );
+    },
+  );
+
+  it('keeps health talk to language practice', () => {
+    for (const vi of ['mua thuốc cảm', 'đặt lịch khám']) {
+      const found = PRACTICE_SITUATIONS.find((item) => item.vi === vi)!;
+      expect(found.en).toContain('language practice only, no medical advice');
+    }
   });
 });

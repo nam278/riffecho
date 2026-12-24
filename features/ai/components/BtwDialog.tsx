@@ -26,7 +26,10 @@ import {
 } from '@/components/ui/drawer';
 import { Textarea } from '@/components/ui/textarea';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-import type { BtwPractice } from '@/lib/btw-practice';
+import {
+  PRACTICE_SENDS_NOTE,
+  type BtwPractice,
+} from '@/lib/btw-practice';
 import { cn } from '@/lib/utils';
 
 import {
@@ -229,6 +232,7 @@ export function BtwDialog({
         {conversation.messages.map((message) => (
           <ChatBubble
             content={message.content}
+            cut={message.cut}
             key={message.id}
             role={message.role}
           />
@@ -371,7 +375,7 @@ export function BtwDialog({
 
       <p className="text-[11px] leading-snug font-bold text-muted-foreground">
         {footerNote ??
-          `Chỉ gửi câu hỏi + ngữ cảnh đã chọn tới ${providerLabel}. Chat chỉ trong phiên panel · giữ ${BTW_HISTORY_MAX_MESSAGES / 2} lượt gần nhất.`}
+          `Chỉ gửi câu hỏi + ngữ cảnh đã chọn tới ${providerLabel}; ${PRACTICE_SENDS_NOTE}. Chat chỉ trong phiên panel · giữ ${BTW_HISTORY_MAX_MESSAGES / 2} lượt gần nhất.`}
       </p>
     </>
   );

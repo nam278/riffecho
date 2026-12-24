@@ -39,6 +39,8 @@ export type BtwChatMessage = BtwHistoryMessage & {
   id: number;
   /** Sent in place of `content` on later turns. */
   sent?: string;
+  /** The provider stopped this answer before its end. */
+  cut?: boolean;
 };
 
 export type BtwConversation = {
@@ -89,6 +91,8 @@ export type BtwChatInput = {
   channel: string | null;
   activeSegment: Segment | null;
   segments: Segment[] | null;
+  /** True until the video's captions have arrived or failed. */
+  captionsLoading?: boolean;
   /** Custom prompt from Settings; empty uses the built-in default. */
   systemPrompt: string;
 };
@@ -403,8 +407,8 @@ export function useBtwChat(input: BtwChatInput): BtwChat {
         const assistantMessage: BtwChatMessage = {
           id: ++idRef.current,
           role: 'assistant',
-          content:
-            practice?.finish(answer, completion.truncated === true) ?? answer,
+          content: practice?.finish(answer) ?? answer,
+          ...(completion.truncated === true && { cut: true }),
         };
         pendingRef.current = null;
         updateConversation(videoKey, (latest) => ({
@@ -443,10 +447,19 @@ export function useBtwChat(input: BtwChatInput): BtwChat {
     (again?: PracticeAsk) => {
       // A turn in flight: nothing is sent, so nothing is picked either.
       if (pendingRef.current !== null) return;
+      // Sent now, the chat would lock without its transcript.
+      if (input.videoId !== null && input.captionsLoading) return;
       const { videoId, title, channel, segments } = input;
       run(practiceTurn({ videoId, title, channel, segments }, again));
     },
-    [input.channel, input.segments, input.title, input.videoId, run],
+    [
+      input.captionsLoading,
+      input.channel,
+      input.segments,
+      input.title,
+      input.videoId,
+      run,
+    ],
   );
 
   const stop = useCallback(() => {
@@ -470,6 +483,10 @@ export function useBtwChat(input: BtwChatInput): BtwChat {
     send,
     stop,
     newChat,
-    practice: { video: input.videoId !== null, start: startPractice },
+    practice: {
+      video: input.videoId !== null,
+      loading: input.videoId !== null && input.captionsLoading === true,
+      start: startPractice,
+    },
   };
 }

@@ -156,7 +156,12 @@ describe('practice context in the Player chat', () => {
     await render(player);
     await press(PRACTICE_LABEL);
 
-    expect(bubbles()[1]).toContain('Chưa đầy đủ');
+    // Beside the bubble, so neither copied nor sent on.
+    expect(bubbles()[1]).not.toContain('Chưa đầy đủ');
+    expect(document.body.textContent).toContain('Chưa đầy đủ');
+    expect(document.body.textContent).toContain(
+      'riêng Tạo context luyện nói (cả khi đang chat) gửi tiêu đề, kênh, link, trích phụ đề hoặc một tình huống',
+    );
   });
 
   it('repeats the same request on Thử lại', async () => {

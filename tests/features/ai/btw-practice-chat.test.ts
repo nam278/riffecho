@@ -185,18 +185,37 @@ describe('panel chat only', () => {
     );
   });
 
-  it('says a cut answer is cut', async () => {
-    mocks.complete.mockResolvedValueOnce({
-      text: 'Half of it',
-      model: 'm',
-      usage: null,
-      truncated: true,
-    });
-    const chat = await hook(() => useBtwChat(input));
-    await step(() => chat.now.practice.start());
+  it.each([
+    ['panel', () => useBtwChat(input)],
+    ['popup', () => usePopupBtwChat({ ai })],
+  ])(
+    '%s chat marks a cut answer, the first and a later one, and no text',
+    async (_name, use) => {
+      const cut = (answer: string) =>
+        mocks.complete.mockResolvedValueOnce({
+          text: answer,
+          model: 'm',
+          usage: null,
+          truncated: true,
+        });
+      const chat = await hook(use);
+      cut(`Half of ${LINK} it`);
+      await step(() => chat.now.practice.start());
+      cut('And half of');
+      await step(() => chat.now.setDraft('ngắn hơn'));
+      await step(() => chat.now.send());
+      await step(() => chat.now.setDraft('tiếp'));
+      await step(() => chat.now.send());
 
-    expect(chat.now.conversation.messages[1]!.content).toContain('Chưa đầy đủ');
-  });
+      const messages = chat.now.conversation.messages;
+      expect(messages.map((message) => message.cut === true)).toEqual([
+        false, true, false, true, false, false,
+      ]);
+      expect(messages[1]!.content).toBe(`Half of ${LINK} it`);
+      expect(messages[3]!.content).toBe('And half of');
+      expect(text(2)).not.toContain('Chưa đầy đủ');
+    },
+  );
 
   it('leaves a locked chat with its lock', async () => {
     const chat = await hook(() => useBtwChat(input));

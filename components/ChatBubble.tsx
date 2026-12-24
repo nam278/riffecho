@@ -9,6 +9,9 @@ import { copyText } from './copy-text';
 
 const SHOWN_MS = 1500;
 
+const CUT_NOTE =
+  'Chưa đầy đủ: nhà cung cấp cắt câu trả lời giữa chừng. Nhắn “ngắn hơn” để có bản trọn vẹn.';
+
 type CopyState = 'idle' | 'copied' | 'failed';
 
 const STATE_TEXT: Record<CopyState, string> = {
@@ -24,6 +27,8 @@ let clearPrevious: (() => void) | null = null;
 type ChatBubbleProps = {
   role: 'user' | 'assistant';
   content: string;
+  /** The provider stopped this answer early; said beside it, never copied. */
+  cut?: boolean;
   /** `touch` gives phones a 44pt target. */
   size?: 'panel' | 'touch';
 };
@@ -31,6 +36,7 @@ type ChatBubbleProps = {
 export function ChatBubble({
   role,
   content,
+  cut = false,
   size = 'panel',
 }: ChatBubbleProps) {
   const user = role === 'user';
@@ -81,6 +87,11 @@ export function ChatBubble({
       >
         {content}
       </div>
+      {cut ? (
+        <p className="max-w-[85%] pt-0.5 text-[11px] leading-snug font-bold text-muted-foreground">
+          {CUT_NOTE}
+        </p>
+      ) : null}
       <Button
         aria-label={user ? 'Chép câu hỏi' : 'Chép câu trả lời'}
         className={cn(

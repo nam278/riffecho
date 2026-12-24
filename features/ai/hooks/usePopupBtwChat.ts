@@ -227,8 +227,8 @@ export function usePopupBtwChat(input: { ai: AiConfig }): PopupBtwChat {
         const assistantMessage: BtwChatMessage = {
           id: ++idRef.current,
           role: 'assistant',
-          content:
-            practice?.finish(answer, completion.truncated === true) ?? answer,
+          content: practice?.finish(answer) ?? answer,
+          ...(completion.truncated === true && { cut: true }),
         };
         pendingRef.current = null;
         setConversation((latest) => ({

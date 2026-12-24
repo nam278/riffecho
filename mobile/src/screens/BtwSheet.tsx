@@ -16,6 +16,7 @@ import { PracticeContextButton } from '@riff/components/PracticeContextButton';
 import { Button } from '@riff/components/ui/button';
 import { Textarea } from '@riff/components/ui/textarea';
 import { ToggleGroup, ToggleGroupItem } from '@riff/components/ui/toggle-group';
+import { PRACTICE_SENDS_NOTE } from '@/lib/btw-practice';
 import { cn } from '@/lib/utils';
 
 import { BottomSheet } from '@/app/BottomSheet';
@@ -147,7 +148,7 @@ export function BtwSheet({
   const note = (
     <p className="mt-2 shrink-0 text-[10px] leading-snug font-bold text-muted-foreground">
       {footerNote ??
-        `Chỉ gửi câu hỏi + ngữ cảnh đã chọn tới ${providerLabel}. Chat chỉ trong phiên app · giữ ${BTW_HISTORY_MAX_MESSAGES / 2} lượt gần nhất.`}
+        `Chỉ gửi câu hỏi + ngữ cảnh đã chọn tới ${providerLabel}; ${PRACTICE_SENDS_NOTE}. Chat chỉ trong phiên app · giữ ${BTW_HISTORY_MAX_MESSAGES / 2} lượt gần nhất.`}
     </p>
   );
 
@@ -256,6 +257,7 @@ export function BtwSheet({
         {conversation.messages.map((message) => (
           <ChatBubble
             content={message.content}
+            cut={message.cut}
             key={message.id}
             role={message.role}
             size="touch"

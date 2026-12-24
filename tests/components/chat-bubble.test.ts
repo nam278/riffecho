@@ -47,7 +47,11 @@ afterEach(async () => {
 });
 
 async function render(
-  ...messages: { role: 'user' | 'assistant'; content: string }[]
+  ...messages: {
+    role: 'user' | 'assistant';
+    content: string;
+    cut?: boolean;
+  }[]
 ) {
   root = createRoot(document.body.appendChild(document.createElement('div')));
   await act(async () =>
@@ -81,6 +85,22 @@ const later = (ms: number) =>
   });
 
 describe('ChatBubble', () => {
+  it('says a cut answer is cut, outside the bubble and the copy', async () => {
+    await render(
+      { role: 'assistant', content: 'Half of it', cut: true },
+      { role: 'assistant', content: 'Whole.' },
+    );
+    const note = Array.from(document.querySelectorAll('p')).filter((node) =>
+      node.textContent?.startsWith('Chưa đầy đủ'),
+    );
+    expect(note).toHaveLength(1);
+    const bubble = document.querySelector('.whitespace-pre-wrap')!;
+    expect(bubble.textContent).not.toContain('Chưa đầy đủ');
+
+    await tap(button('Chép câu trả lời'));
+    expect(writeText).toHaveBeenCalledWith('Half of it');
+  });
+
   it('copies the answer exactly as received and names whose it is', async () => {
     await render(
       { role: 'user', content: 'Câu hỏi\ncủa tôi' },

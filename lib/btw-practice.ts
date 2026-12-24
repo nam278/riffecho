@@ -8,6 +8,9 @@ import type { AiMessage } from './ai';
 import { isVideoId } from './youtube';
 
 export const PRACTICE_LABEL = 'Tạo context luyện nói';
+/** Said after "Chỉ gửi …" where a chat has a video: the button sends more. */
+export const PRACTICE_SENDS_NOTE =
+  'riêng Tạo context luyện nói (cả khi đang chat) gửi tiêu đề, kênh, link, trích phụ đề hoặc một tình huống';
 /** Most of a transcript that goes into the request. */
 export const PRACTICE_TRANSCRIPT_MAX_CHARS = 12_000;
 
@@ -24,54 +27,58 @@ const situation = (
   you: string,
   partner: string,
   twist: string,
+  note = '',
 ): PracticeSituation => ({
   vi,
-  en: `${scene}. You: ${you}. Partner: ${partner}. Twist: ${twist}.`,
+  // Read by the other AI, so nothing here says "you" of the learner.
+  en: `${scene}. Learner: ${you}. Partner (the other AI): ${partner}. Twist: ${twist}.${note}`,
 });
 
+const NO_MEDICAL = ' This is language practice only, no medical advice.';
+
 export const PRACTICE_SITUATIONS: readonly PracticeSituation[] = [
-  situation('gọi món ở quán ăn', 'Lunch at a small restaurant', 'a hungry customer', 'the server', 'the dish you want has just run out'),
-  situation('mua cà phê mang đi', 'A busy coffee shop in the morning', 'a customer in a hurry', 'the barista', 'they got your name and your drink wrong'),
-  situation('đổi món đồ mới mua', 'The counter of a clothes shop', 'a customer with a shirt that does not fit', 'the shop assistant', 'you cannot find the receipt'),
+  situation('gọi món ở quán ăn', 'Lunch at a small restaurant', 'a hungry customer', 'the server', 'the dish the learner wants has just run out'),
+  situation('mua cà phê mang đi', 'A busy coffee shop in the morning', 'a customer in a hurry', 'the barista', 'the name and the drink on the cup are both wrong'),
+  situation('đổi món đồ mới mua', 'The counter of a clothes shop', 'a customer with a shirt that does not fit', 'the shop assistant', 'the receipt cannot be found'),
   situation('trả giá ở chợ', 'A stall at a weekend market', 'a shopper with a small budget', 'the seller', 'another shopper wants the same thing'),
-  situation('nhầm tiền thối', 'The till of a supermarket', 'a customer who was given the wrong change', 'the cashier', 'the queue behind you is getting long'),
-  situation('làm thủ tục ở sân bay', 'An airport check-in desk', 'a passenger', 'the airline agent', 'your bag is two kilos too heavy'),
+  situation('nhầm tiền thối', 'The till of a supermarket', 'a customer who was given the wrong change', 'the cashier', 'the queue behind the learner is getting long'),
+  situation('làm thủ tục ở sân bay', 'An airport check-in desk', 'a passenger', 'the airline agent', 'the learner’s bag is two kilos too heavy'),
   situation('chuyến bay bị hoãn', 'A departure gate', 'a passenger with a connection to catch', 'the gate agent', 'the delay has just become longer'),
-  situation('nhận phòng khách sạn', 'A hotel front desk late at night', 'a tired guest', 'the receptionist', 'there is no booking under your name'),
-  situation('hỏi đường', 'A street corner in a city you do not know', 'a visitor looking for a station', 'a local passer-by', 'your phone battery is almost dead'),
+  situation('nhận phòng khách sạn', 'A hotel front desk late at night', 'a tired guest', 'the receptionist', 'there is no booking under the learner’s name'),
+  situation('hỏi đường', 'A street corner in an unfamiliar city', 'a visitor looking for a station', 'a local passer-by', 'the learner’s phone battery is almost dead'),
   situation('đi taxi', 'The back seat of a taxi', 'a passenger going to an important meeting', 'the driver', 'the usual road is closed'),
-  situation('thuê xe máy', 'A motorbike rental shop', 'a traveller', 'the owner', 'the bike has a scratch you did not make'),
-  situation('mua vé tàu', 'A ticket window at a railway station', 'a traveller', 'the ticket seller', 'the train you want is full'),
-  situation('để quên đồ', 'A lost property office', 'someone who left a bag on the bus', 'the officer', 'another bag looks exactly like yours'),
-  situation('mua thuốc cảm', 'A pharmacy counter', 'a customer with a sore throat', 'the pharmacist', 'you cannot swallow big tablets'),
-  situation('đặt lịch khám', 'A phone call to a clinic reception', 'a patient asking for an appointment', 'the receptionist', 'the only free time clashes with work'),
+  situation('thuê xe máy', 'A motorbike rental shop', 'a traveller', 'the owner', 'the bike has an old scratch the learner did not make'),
+  situation('mua vé tàu', 'A ticket window at a railway station', 'a traveller', 'the ticket seller', 'the train the learner wants is full'),
+  situation('để quên đồ', 'A lost property office', 'someone who left a bag on the bus', 'the officer', 'another bag looks exactly the same'),
+  situation('mua thuốc cảm', 'A pharmacy counter', 'a customer with a sore throat', 'the pharmacist', 'the customer cannot swallow big tablets', NO_MEDICAL),
+  situation('đặt lịch khám', 'A phone call to a clinic reception', 'a patient asking for an appointment', 'the receptionist', 'the only free time clashes with work', NO_MEDICAL),
   situation('đăng ký phòng gym', 'The front desk of a gym', 'a new member', 'the trainer on duty', 'the offer on the poster ended yesterday'),
-  situation('cắt tóc', 'A hair salon', 'a customer with a photo of a haircut', 'the hairdresser', 'your hair is too short for that style'),
-  situation('nhờ hàng xóm', 'The hallway of an apartment building', 'someone who needs a parcel kept safe', 'a new neighbour', 'their dog does not like you'),
+  situation('cắt tóc', 'A hair salon', 'a customer with a photo of a haircut', 'the hairdresser', 'the learner’s hair is too short for that style'),
+  situation('nhờ hàng xóm', 'The hallway of an apartment building', 'someone who needs a parcel kept safe', 'a new neighbour', 'their dog does not like the learner'),
   situation('hàng xóm ồn ào', 'A knock on the door next door at night', 'a neighbour who cannot sleep', 'the person having a party', 'it is their birthday'),
-  situation('báo sửa nhà', 'A phone call about your flat', 'a tenant with a leaking tap', 'the landlord', 'the landlord is away until next week'),
-  situation('mạng ở nhà bị hỏng', 'A call to an internet provider', 'a customer with no connection', 'the support agent', 'you have an online meeting in ten minutes'),
-  situation('mở tài khoản ngân hàng', 'A desk at a bank', 'a new customer', 'the clerk', 'one of your documents is out of date'),
+  situation('báo sửa nhà', 'A phone call about a rented flat', 'a tenant with a leaking tap', 'the landlord', 'the landlord is away until next week'),
+  situation('mạng ở nhà bị hỏng', 'A call to an internet provider', 'a customer with no connection', 'the support agent', 'the learner has an online meeting in ten minutes'),
+  situation('mở tài khoản ngân hàng', 'A desk at a bank', 'a new customer', 'the clerk', 'one of the documents is out of date'),
   situation('gửi bưu phẩm', 'A post office counter', 'someone sending a present abroad', 'the postal worker', 'something in the box cannot be sent by air'),
-  situation('sửa điện thoại', 'A phone repair shop', 'a customer with a cracked screen', 'the technician', 'the repair costs more than you expected'),
+  situation('sửa điện thoại', 'A phone repair shop', 'a customer with a cracked screen', 'the technician', 'the repair costs more than the learner expected'),
   situation('giúp bạn cài ứng dụng', 'A living room with a new phone', 'someone explaining an app', 'a friend who is not good with technology', 'they have forgotten their password'),
-  situation('rủ bạn đi chơi', 'A chat with a friend on Friday afternoon', 'the one making weekend plans', 'your friend', 'you want very different things'),
-  situation('hẹn bị trễ', 'A phone call on the way to meet someone', 'the one running late', 'your waiting friend', 'it is the third time this month'),
-  situation('từ chối lời mời', 'A break at work', 'someone who cannot join the party', 'the colleague who invited you', 'they have already bought your ticket'),
-  situation('chuyện phiếm ở công ty', 'The office kitchen on Monday', 'a new employee', 'a friendly colleague', 'you do not know their name and it is too late to ask'),
+  situation('rủ bạn đi chơi', 'A chat with a friend on Friday afternoon', 'the one making weekend plans', 'the learner’s friend', 'the two want very different things'),
+  situation('hẹn bị trễ', 'A phone call on the way to meet someone', 'the one running late', 'the friend who is waiting', 'it is the third time this month'),
+  situation('từ chối lời mời', 'A break at work', 'someone who cannot join the party', 'the colleague who sent the invitation', 'they have already bought the learner a ticket'),
+  situation('chuyện phiếm ở công ty', 'The office kitchen on Monday', 'a new employee', 'a friendly colleague', 'the learner does not know their name and it is too late to ask'),
   situation('xin nghỉ phép', 'A short talk in the office', 'an employee asking for two days off', 'the manager', 'a deadline falls on one of them'),
-  situation('phỏng vấn xin việc', 'A first job interview', 'the applicant', 'the interviewer', 'they ask about a gap in your work history'),
+  situation('phỏng vấn xin việc', 'A first job interview', 'the applicant', 'the interviewer', 'they ask about a gap in the learner’s work history'),
   situation('gọi điện cho khách', 'A work phone call', 'someone who must move a meeting', 'a busy customer', 'the line keeps cutting out'),
   situation('góp ý công việc', 'A quiet room after a team meeting', 'a colleague with a concern', 'the author of the plan', 'they worked on it all weekend'),
-  situation('phàn nàn món ăn', 'A table in a restaurant', 'a guest whose soup is cold', 'the manager', 'the friend you are with loves the place'),
+  situation('phàn nàn món ăn', 'A table in a restaurant', 'a guest whose soup is cold', 'the manager', 'the friend at the table loves the place'),
   situation('giao hàng nhầm', 'A call to a delivery service', 'a customer who received the wrong parcel', 'the support agent', 'the right one is a gift needed tonight'),
   situation('mượn đồ chưa trả', 'A coffee with an old friend', 'the one who lent a camera months ago', 'the friend who still has it', 'they have lent it to somebody else'),
-  situation('đón khách nước ngoài', 'A walk around your own town', 'the local guide', 'a visitor from abroad', 'the visitor does not eat meat'),
-  situation('kể về Tết', 'A dinner with a foreign friend', 'someone explaining Tet', 'your curious friend', 'they ask why something is done and you are not sure'),
-  situation('mua quà sinh nhật', 'A gift shop', 'a customer choosing a present', 'the shop assistant', 'you know very little about the person'),
+  situation('đón khách nước ngoài', 'A walk around the learner’s own town', 'the local guide', 'a visitor from abroad', 'the visitor does not eat meat'),
+  situation('kể về Tết', 'A dinner with a foreign friend', 'someone explaining Tet', 'a curious foreign friend', 'they ask why something is done and the learner is not sure'),
+  situation('mua quà sinh nhật', 'A gift shop', 'a customer choosing a present', 'the shop assistant', 'the learner knows very little about the person'),
   situation('xem phim cuối tuần', 'The ticket counter of a cinema', 'someone buying two seats', 'the person selling tickets', 'only seats far apart are left'),
-  situation('làm quen ở lớp học', 'The first evening of a cooking class', 'a shy new student', 'the person at the next table', 'you have to cook together'),
-  situation('nhận nuôi mèo', 'A small animal shelter', 'someone hoping to adopt a cat', 'the volunteer', 'your building has a rule about pets'),
+  situation('làm quen ở lớp học', 'The first evening of a cooking class', 'a shy new student', 'the person at the next table', 'the two have to cook together'),
+  situation('nhận nuôi mèo', 'A small animal shelter', 'someone hoping to adopt a cat', 'the volunteer', 'the learner’s building has a rule about pets'),
 ];
 
 /** Random, never the same one twice in a row. */
@@ -126,11 +133,11 @@ const SYSTEM_PROMPT = [
   'Output only the message: no comment before or after it, no code fence, no markdown.',
 ].join(' ');
 
-const GOALS = (four: string) =>
-  `Its role: a friendly speaking partner for a Vietnamese learner, by voice or text. The goal is to speak and also to learn four things on the way: ${four}.`;
+const GOALS = (count: 'three' | 'four', things: string) =>
+  `Its role: a friendly speaking partner for a Vietnamese learner, by voice or text. The goal is to speak and also to learn ${count} things on the way: ${things}.`;
 
 const TALK_RULES =
-  'Rules of the talk: ask one short question at a time and wait for the reply; keep turns short, in natural spoken English; after each reply correct at most one or two important mistakes and show the more natural way to say it, then go on; now and then add one small real-life fact; bring the phrases and grammar into use; explain in Vietnamese only when the learner asks or is stuck; after about ten turns give a short recap of what was learned. Start now: greet the learner and ask the first easy question.';
+  'Rules of the talk: ask one short question at a time and wait for the reply; keep turns short, in natural spoken English; after each reply correct at most one or two important mistakes and show the more natural way to say it, then go on; now and then add one small real-life fact; bring the phrases and grammar into use; explain in Vietnamese only when the learner asks or is stuck; after about ten turns give a short recap of what was learned.';
 
 const numbered = (parts: readonly string[]) =>
   parts.map((part, index) => `${index + 1}. ${part}`).join('\n');
@@ -146,6 +153,9 @@ function videoRequest(
   );
   const known = transcript.text.length > 0;
 
+  const topic = title
+    ? 'the topic of its title; do not invent what the video says. Then 3 to 5 search topics worth looking up.'
+    : 'what the learner says the video is about; do not invent what the video says.';
   const content = known
     ? [
         'A short summary of the video, faithful to the captions below, 5 to 8 lines, then 3 to 5 search topics worth looking up.',
@@ -153,19 +163,28 @@ function videoRequest(
         '2 or 3 grammar points that really occur in the captions, each with its sentence from the video and a one-line pattern to reuse.',
       ]
     : [
-        'Say that the content of the video is unknown here, so the talk is built around the topic of its title; do not invent what the video says. Then 3 to 5 search topics worth looking up.',
+        `Say that the content of the video is unknown here, so the talk is built around ${topic}`,
         '8 to 12 everyday phrases useful for that topic, each with a short meaning in Vietnamese and when people say it, not presented as quotes from the video.',
         '2 or 3 grammar points useful for that topic, each with an example and a one-line pattern to reuse.',
       ];
+  const without = known
+    ? 'if it cannot, everything it needs is in this message. The link is the main source for anything not summed up here.'
+    : 'if it cannot, say so and ask the learner what the video is about. The link is the only source of what the video says.';
 
   const parts = [
-    GOALS(
-      "the video's content, everyday life knowledge around it, grammar, and phrases people really say every day",
-    ),
-    "The video's title, channel and link (copy the link exactly) and what to do with them: if it can open links or search the web, look up the video and its topic first for more background and fresh facts; say when something comes from outside the video, and never claim to have watched it if it could not open it; if it cannot, everything it needs is in this message. The link is the main source for anything not summed up here.",
+    known
+      ? GOALS(
+          'four',
+          "the video's content, everyday life knowledge around it, grammar, and phrases people really say every day",
+        )
+      : GOALS(
+          'three',
+          'everyday life knowledge around its topic, grammar, and phrases people really say every day',
+        ),
+    `The video's title, channel and link (copy the link exactly) and what to do with them: if it can open links or search the web, look up the video and its topic first for more background and fresh facts; say when something comes from outside the video, and never claim to have watched it if it could not open it; ${without}`,
     ...content,
     '6 to 8 talking points from easier to harder: the video, daily-life situations tied to it (with one short role-play), life in Vietnam compared with it, and the learner’s own opinion.',
-    TALK_RULES,
+    `${TALK_RULES} Start now: greet the learner and ask the first easy question.`,
   ];
 
   const material = [
@@ -188,6 +207,11 @@ function videoRequest(
   return [
     'Write the message from the material at the end. It must cover, in this order:',
     numbered(parts),
+    ...(title
+      ? []
+      : [
+          'The title is unknown here: the message tells the other AI to open the link or ask the learner what the video is about.',
+        ]),
     known
       ? 'Take parts 3 to 5 from the captions only and invent nothing. Do not paste the transcript or long quotes into the message.'
       : 'Do not invent anything about the video.',
@@ -201,14 +225,15 @@ function situationRequest({ en }: PracticeSituation): string {
     'Write the message from the situation below. It must cover, in this order:',
     numbered([
       GOALS(
+        'four',
         'how to handle the situation, everyday life knowledge around it, grammar, and phrases people really say every day',
       ),
-      'The situation, with both roles and the twist. At the start it offers the learner a choice: this situation, or a surprise one that it makes up. Whenever the learner says "new situation", it makes up a new one, using web search for current topics if it can.',
+      'The situation and who plays whom, said plainly: the learner plays the Learner and the other AI plays the Partner, with the twist. At the start it offers the learner a choice: this situation, or a surprise one that it makes up. Whenever the learner says "new situation", it makes up a new one, using web search for current topics if it can.',
       '8 to 12 everyday phrases for it, each with a short meaning in Vietnamese and when people say it.',
       '2 or 3 grammar points that fit it, each with an example and a one-line pattern to reuse.',
       'Then one or two real-life or cultural facts that go with it.',
       'Talking points that grow harder, the situation first and the learner’s own experience and opinion last.',
-      TALK_RULES,
+      `${TALK_RULES} Start now: greet the learner and, as the first question, offer that choice.`,
     ]),
     '',
     `Situation: ${en}`,
@@ -232,6 +257,8 @@ export type PracticeAsk = { situation: PracticeSituation | null };
 export type BtwPractice = {
   /** Whether this chat has a video to talk about. */
   video: boolean;
+  /** Its captions are still on the way: the request waits for them. */
+  loading?: boolean;
   /** Sends the one request; `again` repeats a failed one. */
   start: (again?: PracticeAsk) => void;
 };
@@ -244,12 +271,9 @@ export type PracticeTurn = {
   historyNote: string;
   /** The request: its own prompt, no history, no custom prompt. */
   messages: AiMessage[];
-  /** The answer as shown: the link added when missing, a cut one said so. */
-  finish: (answer: string, truncated: boolean) => string;
+  /** The answer as shown and copied: the link added when missing. */
+  finish: (answer: string) => string;
 };
-
-const CUT_NOTE =
-  '(Chưa đầy đủ: nhà cung cấp cắt câu trả lời giữa chừng. Nhắn “ngắn hơn” để có bản trọn vẹn.)';
 
 const escaped = (text: string) =>
   text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -284,7 +308,7 @@ export function practiceTurn(
             : situationRequest(picked),
       },
     ],
-    finish: (answer, truncated) => {
+    finish: (answer) => {
       let shown = answer;
       if (
         link !== null &&
@@ -293,7 +317,7 @@ export function practiceTurn(
         const name = title.length > 0 ? `"${title}" - ` : '';
         shown += `\n\nVideo: ${name}${link}`;
       }
-      return truncated ? `${shown}\n\n${CUT_NOTE}` : shown;
+      return shown;
     },
   };
 }

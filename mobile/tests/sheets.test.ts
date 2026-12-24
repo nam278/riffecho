@@ -232,6 +232,7 @@ describe('Hỏi AI', () => {
           draft: 'half typed',
           context: 'none',
           locked: true,
+          practice: { video: true, start: () => {} },
         } as never,
         canRiff: true,
         canVideo: true,

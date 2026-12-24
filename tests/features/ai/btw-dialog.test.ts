@@ -203,3 +203,13 @@ describe('BtwDialog practice context', () => {
     expect(start).not.toHaveBeenCalled();
   });
 });
+
+describe('BtwDialog footnote', () => {
+  it('does not claim the practice button sends only question and context', async () => {
+    await render();
+
+    expect(document.body.textContent).toContain(
+      'riêng Tạo context luyện nói (cả khi đang chat) gửi tiêu đề, kênh, link, trích phụ đề hoặc một tình huống',
+    );
+  });
+});

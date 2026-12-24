@@ -48,6 +48,8 @@ export type BtwChatMessage = BtwHistoryMessage & {
   id: number;
   /** Sent in place of `content` on later turns. */
   sent?: string;
+  /** The provider stopped this answer before its end. */
+  cut?: boolean;
 };
 
 export type BtwConversation = {
@@ -419,8 +421,8 @@ export function useBtwChat(input: BtwChatInput): BtwChat {
         const assistantMessage: BtwChatMessage = {
           id: ++idRef.current,
           role: 'assistant',
-          content:
-            practice?.finish(answer, completion.truncated === true) ?? answer,
+          content: practice?.finish(answer) ?? answer,
+          ...(completion.truncated === true && { cut: true }),
         };
         pendingRef.current = null;
         updateConversation(videoKey, (latest) => ({
