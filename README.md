@@ -82,7 +82,7 @@ Mặc định **không có gì rời máy**. Các đường ra ngoài sau đây 
 Những điều còn lại luôn ở trên máy:
 
 - Transcript, tiến độ, game, bản dịch on-device/YouTube: lưu trong `chrome.storage.local`.
-- Bài học **Mẫu câu** chỉ lưu trên máy: tối đa 50 video (mobile 100), bài lâu không mở nhất bị bỏ trước, không hết hạn theo ngày; xoá bằng **Xoá bài học** hoặc khi xoá video. **Xoá cache AI** không đụng tới bài học.
+- Bài học **Mẫu câu** chỉ lưu trên máy: tối đa 50 video (mobile 100), bài lâu không mở nhất bị bỏ trước, không hết hạn theo ngày; xoá bằng **Xoá bài học** hoặc khi xoá video, kể cả khi app bỏ video đã lưu lâu không mở nhất để lấy chỗ. **Xoá cache AI** không đụng tới bài học.
 - API key AI (nếu có) lưu local, **không sync, không mã hóa** — ai mở được profile Chrome là đọc được; extension không log key.
 - Không lưu audio/transcript/bản ghi; không chấm phát âm bằng AI; không có tài khoản RiffEcho hay máy chủ nào.
 - Panel dock trong trang là iframe cross-origin: trang YouTube không đọc được nội dung panel hay dữ liệu của extension.

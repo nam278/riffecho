@@ -62,7 +62,8 @@ RiffEcho uses `chrome.storage.local` (and `localStorage` for the theme mirror) t
   them. They stay on this device only, for up to 50 videos (100 on the mobile
   app). At the limit, or when storage is full, the lesson opened longest ago is
   removed first; none expires by date. **Xoá bài học** removes one, and so does
-  removing its video; **Xoá cache AI** does not;
+  removing its video, including when the app drops the saved video opened
+  longest ago to make room; **Xoá cache AI** does not;
 - the local Tây Du Ký game profile (`game:dictation`): level, XP, streak,
   journey progress, opened ngộ lines and scripture pages, shared by Dictation
   and Practice;
@@ -404,7 +405,8 @@ bạn bấm **Tạo bài học**, **Thêm câu**, **Tạo lại** hoặc **Thử
 kênh và tối đa 12.000 ký tự phụ đề, riêng **Thêm câu** kèm câu và mẫu ngữ pháp
 bài đã có ở phần đó, tới provider AI chọn cho Mẫu câu (có thể khác provider
 dịch). Bài học chỉ lưu trên máy (tối đa 50 video, mobile 100; không hết hạn;
-xoá bằng **Xoá bài học** hoặc khi xoá video, **Xoá cache AI** không xoá).
+xoá bằng **Xoá bài học** hoặc khi xoá video, kể cả khi app bỏ video đã lưu
+lâu không mở nhất để lấy chỗ, **Xoá cache AI** không xoá).
 **Chép prompt cho AI khác** không gửi gì. Không analytics, không
 quảng cáo, không bán dữ liệu. Tra từ toàn trang bật mặc định và có thể tắt trong
 **Cài đặt → Thiết lập chung**. Trên app mobile, tìm YouTube ở Home gửi từ khoá và
