@@ -86,6 +86,8 @@ export type BattleResultView = {
   outcome: 'defeated' | 'hit' | 'fled' | null;
   /** Null when the check earned nothing. */
   xp: string | null;
+  /** The check reached a new level, which `xp` then says. */
+  levelUp: boolean;
   comboUp: boolean;
   /** The skill this check used up. */
   used: DictationGameSkill | null;
@@ -351,6 +353,7 @@ function resultView(
     outcome,
     // A new level takes the place of what was earned.
     xp: reward.levelsGained > 0 ? `Lên cấp ${level}` : xpLabel(reward),
+    levelUp: reward.levelsGained > 0,
     comboUp: reward.streak > reward.comboBefore,
     used,
     card,

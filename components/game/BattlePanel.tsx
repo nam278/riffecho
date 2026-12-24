@@ -147,15 +147,18 @@ function FightRow({ view, hero, foe }: FightProps) {
             <span className="tabular-nums">{result.xp}</span>
           ) : null}
           <span className="flex min-w-0 items-center gap-1 tabular-nums">
-            <span
-              aria-hidden="true"
-              className="h-2 w-10 min-w-4 overflow-hidden rounded-full border border-foreground bg-muted"
-            >
+            {/* At 320px "Lên cấp N" needs the bar's room; the number stays. */}
+            {result?.levelUp ? null : (
               <span
-                className={cn('riff-game__rage block h-full', INK_FILL)}
-                style={{ width: `${view.rage}%` }}
-              />
-            </span>
+                aria-hidden="true"
+                className="h-2 w-10 min-w-4 overflow-hidden rounded-full border border-foreground bg-muted"
+              >
+                <span
+                  className={cn('riff-game__rage block h-full', INK_FILL)}
+                  style={{ width: `${view.rage}%` }}
+                />
+              </span>
+            )}
             Nộ {view.rage}
           </span>
         </div>

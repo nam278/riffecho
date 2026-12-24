@@ -135,6 +135,22 @@ describe('BattlePanel', () => {
     ).toBe(true);
   });
 
+  // "Lên cấp N" is wider than "+N XP"; at 320px the bar makes room for it.
+  it('keeps the rage number and drops its bar while a level-up shows', async () => {
+    const next = checked();
+    const withXp = (xp: string, levelUp: boolean) => ({
+      ...next,
+      result: { ...next.result!, xp, levelUp },
+    });
+    const plain = await mount({ view: withXp('+160 XP', false) });
+    expect(plain.host.querySelector('.riff-game__rage')).not.toBeNull();
+    await act(async () => root?.unmount());
+
+    const { host } = await mount({ view: withXp('Lên cấp 99', true) });
+    expect(host.querySelector('.riff-game__rage')).toBeNull();
+    expect(host.textContent).toContain(`Nộ ${next.rage}`);
+  });
+
   it('opens the card the check dropped', async () => {
     const view = checked();
     const { host, all } = await mount({ view });
