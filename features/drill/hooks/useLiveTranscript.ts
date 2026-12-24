@@ -61,6 +61,7 @@ import {
   type LiveTranscriptEngine,
   type LiveTranscriptStatus,
 } from '@/lib/live-transcribe';
+import { AUTO_STOP_MAX_MS } from '@/lib/recorder';
 
 import {
   LIVE_TRANSCRIPT_UNSUPPORTED_COPY,
@@ -70,8 +71,11 @@ import {
 export const LIVE_TRANSCRIBE_WORKLET_FILE = 'live-transcribe-worklet.js';
 export const LIVE_TRANSCRIBE_PROCESSOR = 'riff-live-transcribe';
 
-/** ~3 seconds at one 100 ms chunk. */
-export const LIVE_TRANSCRIBE_PENDING_MAX_CHUNKS = 30;
+/**
+ * Audio held until setup completes: the longest take, at one 100 ms chunk, so
+ * a slow setup never drops the start of the sentence.
+ */
+export const LIVE_TRANSCRIBE_PENDING_MAX_CHUNKS = AUTO_STOP_MAX_MS / 100;
 /** Let the server finish the last sentence after `audioStreamEnd`. */
 export const LIVE_TRANSCRIBE_STOP_WAIT_MS = 1_500;
 /** A socket that never completes setup is a visible fallback, not a hang. */

@@ -9,6 +9,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  LIVE_TRANSCRIBE_SETUP_TIMEOUT_MS,
   LIVE_TRANSCRIBE_STOP_WAIT_MS,
   useLiveTranscript,
   type LiveTranscriptController,
@@ -26,10 +27,13 @@ class FakeSocket {
   onmessage: ((event: { data: string }) => void) | null = null;
   onerror: (() => void) | null = null;
   onclose: (() => void) | null = null;
+  sent: string[] = [];
   constructor() {
     FakeSocket.current = this;
   }
-  send() {}
+  send(data: string) {
+    this.sent.push(data);
+  }
   close() {}
 }
 
@@ -45,7 +49,13 @@ class FakeAudioContext {
   close = async () => {};
 }
 class FakeWorkletNode {
-  port = { onmessage: null };
+  static current: FakeWorkletNode;
+  port: { onmessage: ((event: { data: ArrayBuffer }) => void) | null } = {
+    onmessage: null,
+  };
+  constructor() {
+    FakeWorkletNode.current = this;
+  }
   connect() {}
   disconnect() {}
 }
@@ -120,5 +130,22 @@ describe('Gemini words after Dừng', () => {
 
     expect(live.status).toBe('error');
     expect(live.text).toBe('');
+  });
+});
+
+describe('audio captured before the session is set up', () => {
+  it('is all sent, as long as setup is still allowed to take', async () => {
+    await act(async () => live.start({} as MediaStream));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    const chunks = LIVE_TRANSCRIBE_SETUP_TIMEOUT_MS / 100;
+    for (let index = 0; index < chunks; index += 1) {
+      FakeWorkletNode.current.port.onmessage?.({ data: new ArrayBuffer(2) });
+    }
+
+    await server({ setupComplete: true });
+
+    expect(
+      FakeSocket.current.sent.filter((data) => data.includes('"audio"')),
+    ).toHaveLength(chunks);
   });
 });
