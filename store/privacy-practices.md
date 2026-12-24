@@ -179,7 +179,9 @@ and an Android `mediaPlayback` foreground service + ongoing notification
 (`FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, `WAKE_LOCK`, and
 `POST_NOTIFICATIONS` requested on Android 13+ only when the setting is
 turned on). It only keeps the local YouTube player audio running in Xem; no
-data is collected or transmitted.
+data is collected or transmitted by it. The next video's list and captions are
+asked for while the app is in the background too: see **Tự chuyển video** and
+the queue below.
 
 Mobile Home also searches YouTube (InnerTube over the native HTTP bridge): the
 keywords the learner submits, and the channel (channel id or `@handle`) or

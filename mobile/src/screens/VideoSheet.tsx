@@ -22,28 +22,14 @@ import {
   type AutoNextSession,
   type NextVideo,
 } from '@/state/next-video';
+import { LIST_COPY } from '@/screens/ListPanel';
 import { MAX_QUEUE, useQueued } from '@/state/play-queue';
 import { useSheetList } from '@/state/use-sheet-list';
 import type { VideoSource } from '@/state/video-source';
 import type { YoutubeSearchItem } from '@/state/youtube-search';
 
-const COPY = {
-  channel: {
-    section: 'Video mới nhất',
-    heading: 'Mới nhất',
-    loading: 'Đang tải video…',
-    missing: 'Không tìm thấy kênh này.',
-    error: 'Không tải được video của kênh.',
-  },
-  playlist: {
-    section: 'Video trong playlist',
-    // Short, so the switch shares its line.
-    heading: 'Playlist',
-    loading: 'Đang tải playlist…',
-    missing: 'Playlist này riêng tư hoặc không còn nữa.',
-    error: 'Không tải được playlist.',
-  },
-};
+/** Short, so the switch shares its line. */
+const HEADING = { channel: 'Mới nhất', playlist: 'Playlist' };
 
 export function VideoSheet({
   name,
@@ -80,7 +66,7 @@ export function VideoSheet({
   const switchId = useId();
   const [fullFor, setFullFor] = useState<string | null>(null);
   const listRefElement = useRef<HTMLElement | null>(null);
-  const copy = listed && COPY[listed.kind];
+  const copy = listed && LIST_COPY[listed.kind];
   // Once, when the list is first there; with a queue the sheet opens at it.
   const shownRef = useRef(false);
   useLayoutEffect(() => {
@@ -155,7 +141,7 @@ export function VideoSheet({
             <div>
               {/* The switch governs this list only. */}
               <div className="flex flex-wrap items-center justify-between gap-x-3">
-                <h3 className={SECTION_TITLE}>{copy.heading}</h3>
+                <h3 className={SECTION_TITLE}>{HEADING[listed.kind]}</h3>
                 <span className="ml-auto flex min-h-11 items-center gap-2">
                   {/* Beside the switch, not around it: one tap, one turn. */}
                   <label
@@ -180,6 +166,8 @@ export function VideoSheet({
             </div>
             {status !== 'ready' ? (
               <ListWaiting copy={copy} onRetry={retry} status={status} />
+            ) : rows.length === 0 && !list?.continuation ? (
+              <p className="text-sm text-muted-foreground">{copy.empty}</p>
             ) : (
               <>
                 <VideoList

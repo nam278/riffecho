@@ -87,6 +87,42 @@ function session(names: string[], continuation: string | null = null) {
   return kept;
 }
 
+describe('a list picked in again', () => {
+  const view = (names: string[]) =>
+    ({
+      kind: 'playlist',
+      playlist: {
+        playlistId: LIST,
+        title: 'Daily English',
+        channel: 'Lauren',
+        videoCountText: '155 videos',
+        thumbnailUrl: '',
+      },
+      status: 'ready',
+      more: 'idle',
+      continuation: null,
+      videos: names.map(video),
+    }) as ListView;
+
+  it('keeps the pages already read when the view has fewer', () => {
+    const kept = session(['a', 'b', 'c']);
+
+    rememberView(kept, view(['a', 'b']));
+
+    expect([...kept.lists.values()][0]!.videos).toHaveLength(3);
+  });
+
+  it('takes a view with as many or more', () => {
+    const kept = session(['a', 'b']);
+
+    rememberView(kept, view(['b', 'a', 'd']));
+
+    expect(
+      [...kept.lists.values()][0]!.videos.map((item) => item.videoId),
+    ).toEqual(['b', 'a', 'd'].map(videoId));
+  });
+});
+
 describe('what the bar says', () => {
   it('names the playlist and the place in it', () => {
     const bar = videoBarOf(

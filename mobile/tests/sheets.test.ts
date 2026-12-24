@@ -107,7 +107,10 @@ function expectFixedHeader(title: string): void {
 async function dragShut(): Promise<void> {
   sizeSheet();
   await drag(parts().header, 300);
-  await wait(260);
+  // The way out takes a while, longer on a busy machine.
+  for (let i = 0; i < 100 && document.querySelector('[role="dialog"]'); i += 1) {
+    await wait();
+  }
 }
 
 const lookupResult: LookupResult = {

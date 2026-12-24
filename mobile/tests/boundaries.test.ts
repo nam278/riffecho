@@ -38,6 +38,21 @@ describe('mobile package boundaries', () => {
     expect(offenders).toEqual([]);
   });
 
+  it('reaches native plugins only through src/platform', () => {
+    const native =
+      /^import(?! type)[^;]*?from\s*['"]@(capacitor|capgo|capawesome|aparajita)[^'"]*['"]/gm;
+    const offenders = sources
+      .filter(
+        (file) =>
+          file.path.startsWith(join(MOBILE_ROOT, 'src') + sep) &&
+          !file.path.startsWith(join(MOBILE_ROOT, 'src', 'platform') + sep),
+      )
+      .filter((file) => file.text.match(native) !== null)
+      .map((file) => file.path);
+
+    expect(offenders).toEqual([]);
+  });
+
   it('imports only lib + allowlisted shared components from the extension, never app/entrypoints/features', () => {
     const specifier =
       /(?:from\s*|import\s*\(\s*|require\s*\(\s*)['"]([^'"]+)['"]/g;

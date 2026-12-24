@@ -17,6 +17,7 @@ const lifecycleMocks = vi.hoisted(() => ({
 }));
 
 vi.mock('@/platform/app-lifecycle', () => ({
+  platformName: () => 'web',
   onAppStateChange: (onChange: (isActive: boolean) => void) => {
     lifecycleMocks.listeners.add(onChange);
     return () => {

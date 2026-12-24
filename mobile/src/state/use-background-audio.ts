@@ -28,7 +28,6 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { App } from '@capacitor/app';
 import type { PluginListenerHandle } from '@capacitor/core';
 
 import {
@@ -37,6 +36,7 @@ import {
   startBackgroundAudio,
   stopBackgroundAudio,
 } from '@/platform/background-audio';
+import { onAppStateChange } from '@/platform/app-lifecycle';
 import type { PlayerAdapter } from '@/platform/player';
 import { isBackgroundAudioPlaybackState } from '@/state/background-audio';
 
@@ -238,14 +238,12 @@ export function useBackgroundAudio(input: {
   // return re-reads the player without ever playing it.
   useEffect(() => {
     if (adapter === null) return;
-    let cancelled = false;
-    let handle: PluginListenerHandle | undefined;
     const onVisibility = () => {
       if (document.hidden) noteBackgroundIntent();
       else handleForeground();
     };
     document.addEventListener('visibilitychange', onVisibility, true);
-    void App.addListener('appStateChange', ({ isActive }) => {
+    const unlisten = onAppStateChange((isActive) => {
       if (isActive) {
         handleForeground();
         return;
@@ -259,19 +257,10 @@ export function useBackgroundAudio(input: {
       ) {
         attemptResume();
       }
-    })
-      .then((next) => {
-        if (cancelled) {
-          void next.remove().catch(() => undefined);
-        } else {
-          handle = next;
-        }
-      })
-      .catch(() => undefined);
+    });
     return () => {
-      cancelled = true;
       document.removeEventListener('visibilitychange', onVisibility, true);
-      void handle?.remove().catch(() => undefined);
+      unlisten();
     };
     // Same refs-only handlers as the adapter subscription.
     // eslint-disable-next-line react-hooks/exhaustive-deps

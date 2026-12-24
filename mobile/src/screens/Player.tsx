@@ -403,6 +403,7 @@ export function PlayerScreen({
     cancelPlay,
     halt: haltWatch,
     holdEntry,
+    releaseHalt,
     seekToSegment,
   } = useWatchPlayer(storage, videoId, player, watching);
 
@@ -435,6 +436,8 @@ export function PlayerScreen({
     dictationMode || luyenMode,
     opened?.video.durationMs ?? 0,
     saveDuration,
+    // Its own first sound is not the one halted.
+    releaseHalt,
   );
   // A video that cannot play here: the captions reply may already know it
   // cannot be embedded; otherwise the player says so (§8.2).
@@ -504,10 +507,6 @@ export function PlayerScreen({
       await rereadCaptions(storage, videoId, signal).catch(() => undefined);
       if (!signal.aborted) retryPlayer();
     });
-  // Opt-in background audio (mobile spec §8.8): native session/service
-  // lives only while Xem is playing with the setting on. The returned
-  // check tells the background handler when a platform hidden-pause is
-  // being undone so it must leave the video running.
   // Set below, where the sheets and the bar are; read when a video ends.
   const sheetOpenRef = useRef(false);
   const takeEndRef = useRef<() => boolean>(() => false);
@@ -533,6 +532,10 @@ export function PlayerScreen({
         : null,
     onAdvance: (next, from) => onAdvance?.(next, from),
   });
+  // Opt-in background audio (mobile spec §8.8): native session/service
+  // lives only while Xem is playing with the setting on. The returned
+  // check tells the background handler when a platform hidden-pause is
+  // being undone so it must leave the video running.
   const { isResumingAfterHiddenPause, stayPaused } = useBackgroundAudio({
     adapter,
     title:
@@ -1254,13 +1257,11 @@ export function PlayerScreen({
   const watchingRef = useRef(watching);
   const backgroundAudioEnabledRef = useRef(false);
   const changingVideoRef = useRef(false);
-  const arrivingRef = useRef(false);
   useEffect(() => {
     adapterRef.current = adapter;
     watchingRef.current = watching;
     backgroundAudioEnabledRef.current = backgroundAudioOn;
     changingVideoRef.current = autoNext.holding || stepping;
-    arrivingRef.current = autoNext.arriving;
   });
   const flushDictation = dictation.flush;
   useEffect(
@@ -1276,14 +1277,12 @@ export function PlayerScreen({
         });
         if (!keepPlaying) {
           current?.pause();
-          if (arrivingRef.current) haltWatch();
           stopDictationPlayback();
         }
         flushDictation();
       }),
     [
       flushDictation,
-      haltWatch,
       isResumingAfterHiddenPause,
       stopDictationPlayback,
     ],
@@ -1514,16 +1513,23 @@ export function PlayerScreen({
       const adapter = adapterRef.current;
       adapter?.pause();
       if (adapter === null) return;
+      // A video still loading reads as not playing and can start after all.
+      const still = () => {
+        const state = adapter.getState();
+        return autoNext.coming()
+          ? state !== UNSTARTED && state !== BUFFERING && adapter.isPaused()
+          : adapter.isPaused();
+      };
       // Extension parity: capture must not start until the video is
       // verifiably paused (speaker bleed, Hard rule 6); poll to the
       // shared 3s budget, then fail with the pause-timeout copy.
       const deadline = Date.now() + PAUSE_WAIT_TIMEOUT_MS;
-      while (!adapter.isPaused() && Date.now() < deadline) {
+      while (!still() && Date.now() < deadline) {
         await new Promise((resolve) => {
           window.setTimeout(resolve, PAUSE_POLL_MS);
         });
       }
-      if (!adapter.isPaused()) {
+      if (!still()) {
         throw new Error('pause-timeout');
       }
     },
@@ -1571,6 +1577,8 @@ export function PlayerScreen({
     onDeadline: () => {
       autoNext.callOff();
       steps.cancel();
+      // A sheet that paused the video is not to play it again on closing.
+      cancelLookupResume();
     },
     halt: haltWatch,
     holdEntry,
@@ -3071,6 +3079,9 @@ export function PlayerScreen({
     </main>
   );
 }
+
+const UNSTARTED = -1;
+const BUFFERING = 3;
 
 const SLOW_LOAD_COPY = 'Video tải chậm. Thử lại?';
 

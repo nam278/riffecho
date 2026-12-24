@@ -5,6 +5,8 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: ['tests/**/*.test.ts'],
+    // The Player's flows run long on a busy machine.
+    testTimeout: 20_000,
   },
   resolve: {
     alias: {

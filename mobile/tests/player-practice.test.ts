@@ -74,6 +74,7 @@ vi.mock('@/platform/storage', () => ({
   },
 }));
 vi.mock('@/platform/app-lifecycle', () => ({
+  platformName: () => 'web',
   onAppStateChange: () => () => undefined,
   onAppBackground: (handler: () => void) => {
     env.background.add(handler);

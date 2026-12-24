@@ -14,7 +14,6 @@ import {
   type SetStateAction,
 } from 'react';
 
-import { Capacitor } from '@capacitor/core';
 
 import type { RiffStorage } from '@riff/lib/storage';
 
@@ -24,6 +23,8 @@ import { isLeftEdge } from '@/app/swipe';
 import { previousTab, planSwipe, visitTab } from '@/app/tab-history';
 import { useSwipe } from '@/app/use-swipe';
 import { mobileStorageArea } from '@/platform/storage';
+import { platformName } from '@/platform/app-lifecycle';
+import { forgetChannels } from '@/state/channel-ids';
 import { createBrowseMemory } from '@/state/browse';
 import { savePracticeMode } from '@/state/library';
 import { createAutoNextSession, rememberView } from '@/state/next-video';
@@ -191,7 +192,7 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
     const plan = planSwipe({
       direction,
       hasLayers: parentRoute(route) !== null,
-      fromBackEdge: isLeftEdge(startX, Capacitor.getPlatform()),
+      fromBackEdge: isLeftEdge(startX, platformName()),
       tabs,
       active: activeTab,
       trail: trail.current,
@@ -289,6 +290,7 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
               void game.resetGame();
               setHomeBrowse(createBrowseMemory());
               setAutoNext(createAutoNextSession());
+              forgetChannels();
               setRoute({ name: 'home' });
             }}
             onGameChange={setDictationGame}

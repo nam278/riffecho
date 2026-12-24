@@ -77,9 +77,21 @@ describe('background audio native wiring', () => {
     expect(java).toContain('notifyListeners("deadline"');
     // Out of sight and unanswered, the app pauses the video itself.
     expect(swift).toContain('pauseAllMediaPlayback');
-    expect(java).toContain('stopService');
+    expect(java).toContain('BackgroundAudioService.requestStop(');
     expect(swift).toContain('beginBackgroundTask');
     expect(swift).toContain('endBackgroundTask');
+  });
+
+  it('renames a running service without starting it again, and stops no earlier than its start', () => {
+    const base =
+      'plugins/background-audio/android/src/main/java/com/riffecho/app/backgroundaudio';
+    const plugin = read(`${base}/BackgroundAudioPlugin.java`);
+    const service = read(`${base}/BackgroundAudioService.java`);
+
+    expect(plugin).toContain('BackgroundAudioService.rename(');
+    expect(plugin).toContain('BackgroundAudioService.requestStop(');
+    expect(plugin).not.toMatch(/\.stopService\(/);
+    expect(service).toMatch(/\.notify\(NOTIFICATION_ID/);
   });
 
   it('ships the local plugin dependency and native plugin registration', () => {

@@ -22,7 +22,7 @@ import {
 } from '@/screens/YoutubeCards';
 import { viewId, type ListView } from '@/state/browse';
 
-const COPY = {
+export const LIST_COPY = {
   channel: {
     section: 'Video mới nhất',
     loading: 'Đang tải video…',
@@ -61,7 +61,7 @@ export function ListPanel({
   current?: CurrentRow;
 }) {
   const { kind, status, videos, continuation, more } = view;
-  const copy = COPY[kind];
+  const copy = LIST_COPY[kind];
   const name =
     view.kind === 'channel'
       ? view.channel.name

@@ -86,6 +86,8 @@ export type WatchState = {
   halt: () => void;
   /** The next entry into Xem leaves the video as it is. */
   holdEntry: () => void;
+  /** Lets a halted player start again. */
+  releaseHalt: () => void;
   seekToSegment: (index: number) => void;
 };
 
@@ -155,6 +157,7 @@ export function useWatchPlayer(
   }, []);
   /** Lets the halted player start again. */
   const releaseHaltRef = useRef<() => void>(() => undefined);
+  const releaseHalt = useCallback(() => releaseHaltRef.current(), []);
   const savedIndexRef = useRef(-1);
   const repollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pollRef = useRef<() => void>(() => undefined);
@@ -295,6 +298,12 @@ export function useWatchPlayer(
     if (current === null) haltNextRef.current = true;
     else keepPaused(current);
   }, [keepPaused]);
+
+  // A halt set in a practice mode does not reach into Xem. Ahead of the
+  // entry below, which may halt anew.
+  useEffect(() => {
+    if (enabled) releaseHaltRef.current();
+  }, [enabled]);
 
   // Autoplay once per adapter on entering Xem (see header). The
   // adapter is marked attempted up front — not when PLAYING is seen —
@@ -498,6 +507,7 @@ export function useWatchPlayer(
     cancelPlay,
     halt,
     holdEntry,
+    releaseHalt,
     seekToSegment,
   };
 }

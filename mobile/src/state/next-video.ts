@@ -128,7 +128,11 @@ export function rememberView(
   view: ListView | null,
 ): void {
   if (view === null || view.status !== 'ready') return;
-  session.lists.set(listKey(view.kind, viewId(view)), {
+  const key = listKey(view.kind, viewId(view));
+  // Read further before (a long playlist): the fewer rows would lose that.
+  const known = session.lists.get(key);
+  if (known && known.videos.length > view.videos.length) return;
+  session.lists.set(key, {
     videos: view.videos,
     continuation: view.continuation,
     ...(view.kind === 'channel'

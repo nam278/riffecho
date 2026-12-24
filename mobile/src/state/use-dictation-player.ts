@@ -124,7 +124,11 @@ export function useDictationPlayer(
   videoDurationMs = 0,
   /** The player showed the stored length is wrong: save this one. */
   onDurationProven?: (durationMs: number) => void,
+  /** A sentence pass is about to play. */
+  onPass?: () => void,
 ): DictationPlayer {
+  const passRef = useRef(onPass);
+  passRef.current = onPass;
   const storedDurationRef = useRef(0);
   storedDurationRef.current = videoDurationMs;
   const provenRef = useRef(onDurationProven);
@@ -374,6 +378,7 @@ export function useDictationPlayer(
         cancelAnimationFrame(rafRef.current);
         rafRef.current = null;
       }
+      passRef.current?.();
       current.setRate(rate);
       runnerRef.current?.start({
         startMs: segment.startMs,

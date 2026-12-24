@@ -289,7 +289,9 @@ foreground service with an ongoing notification showing the video title
 and **Mở ứng dụng** / **Dừng** actions (Android 13+ asks for notification
 permission when you enable the setting). This is local playback only: no
 audio or usage data is sent to RiffEcho or any third party, and no audio
-is stored. Turning the setting off, pausing, leaving the player,
+is stored. The next video's list and captions are asked for while the app
+is in the background too: see **Tự chuyển video** and the queue under
+"Mobile app — YouTube search, channels and playlists". Turning the setting off, pausing, leaving the player,
 switching to Luyện/Nghe chép or closing the app stops it; those other
 modes and the default setting still stop audio in the background.
 
@@ -400,4 +402,5 @@ thời điểm mở; tối đa 30) lưu trên máy, xoá được từng mục/t
 toàn văn bài, bản dịch hay audio. Trên mobile, tùy chọn **Phát nền ở Xem**
 (mặc định tắt) chỉ giữ audio local qua audio session iOS hoặc foreground
 service + thông báo Android (xin quyền thông báo khi bật); không gửi dữ liệu đi
-và không lưu audio.
+và không lưu audio. Danh sách và phụ đề của video kế được hỏi YouTube cả khi app ở nền: xem
+**Tự chuyển video** và hàng chờ.

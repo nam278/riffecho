@@ -252,19 +252,17 @@ type Route =
 
 ```
 ┌──────────────────────────────┐
-│ ←  Tên video            ⋮    │
+│ [←] Tên video  [Tra][AI][⛶]  │
 │ ┌──────────────────────────┐ │
 │ │   YouTube 16:9           │ │
 │ └──────────────────────────┘ │
-│ [ Xem ] [ Nghe chép ] [Luyện]│
+│ [⏮][Tên danh sách · 2/155][⏭]│
+│ [ Xem ] [ Luyện ] [Nghe chép]│
+│ Dịch  Giải thích         [☾] │
 │                              │
-│ EN: I've been meaning...     │
-│ VI: Tôi đã định...           │
-│ 🔊  ▸ Dịch   ▸ Tra từ        │
-│                              │
-│ Transcript                   │
-│ ▸ 00:12 I've been...    🔊   │
-│ ▸ 00:18 to tell you...  🔊   │
+│ 00:12 I've been...      (▶)  │
+│       Tôi đã...              │
+│ 00:18 to tell you...    (▶)  │
 │ ...                          │
 └──────────────────────────────┘
 ```
@@ -317,7 +315,7 @@ type Route =
   - **Khoá máy:** bật **Phát nền** thì app giữ thêm một đồng hồ native (§8.8, mục khoá máy). Tắt **Phát nền** thì video đã dừng khi app xuống nền.
 - Nút loa từng câu đọc câu đó bằng TTS (OS TTS mặc định).
 - **Phụ đề trong video** (owner request 2026-12-15, thay quyết định bỏ overlay 2026-12-13): khi `Settings.pageSubtitle` bật, Player vẽ overlay ngay trên video ở chế độ **Xem** — câu đang phát (EN) và bản dịch VI của chính câu đó khi bật dịch (đang tải thì giữ dòng VI trống cho khỏi nhảy chiều cao, giống extension). Overlay nằm trong wrapper video của app (trên iframe YouTube, `pointer-events: none` để không chặn điều khiển video) và neo sát đáy video (`bottom: 0`, padding trong 4px — theo yêu cầu chủ app 2026-12-15), theo đúng `activeIndex` của transcript (ẩn ở khoảng trống dài hơn 1,5s/trước câu đầu/sau câu cuối), ẩn khi `adSuspected`, khi video đang ở Nghe chép hoặc Luyện (card bài tập đã hiện câu mục tiêu; không lộ đáp án), khi transcript rỗng. Không có content script hay thanh dưới video trên mobile; luôn dùng surface `in-video` của `lib/page-subtitle-style` (`resolvePageSubtitleStyle`), cùng field style `Settings.pageSubtitleStyle` với extension: chữ EN/VI mặc định trắng, viền tự động Drop Shadow, VI opacity 0.92, nền trong suốt; cỡ chữ adaptive theo bề rộng khung video qua container query `cqw`: EN `clamp(10px, 3.333cqw, 28px)`, VI `clamp(8px, 2.778cqw, 20px)`, nhân `sizePercent` (đạt ~12px/10px ở khung ~360px như look trước, tự phình tới trần 28px/20px của extension ở fullscreen landscape/tablet, còn khung ngang nhỏ ngoài fullscreen (24dvh cap) chạm sàn 10px/8px; preview Phụ đề vẫn dùng 12/10px đại diện), line-height 1.35, font/weight/italic/màu/cỡ/kiểu viền/độ đậm viền/nền tuỳ chỉnh giống extension (VI mặc định italic theo style dùng chung, owner 2026-12-15). Caption gốc của YouTube vẫn tắt (`cc_load_policy: 0`) để không lộ đáp án ở Nghe chép. Overlay là lớp app nên đi cùng app fullscreen stage (§8.2): vẫn phủ trên video khi phóng to; nút fullscreen native của YouTube bị tắt (`fs: 0`) để không mất overlay.
-- “⋮” mở Video actions: Dịch, Tra từ, `/btw`, Lưu/Xoá video.
+- Header: **Quay lại**, tên video, **Tra từ**, **Hỏi AI** (`/btw`; chỉ khi bật, ẩn ở Nghe chép), **Chế độ tập trung**; **Dịch**, **Giải thích** và nút trăng (hẹn giờ) ở hàng Xem dưới tab chế độ. Không có menu “⋮”.
 - Xoay ngang: app fullscreen stage giữ khung 16:9 vừa viewport, overlay vẫn hiện (xem §8.2).
 - “Học câu này” trên row → chuyển mode, giữ segment.
 - **Gọn hàng transcript (2026-12-24, lệch extension):** hàng đang phát là khung bo góc thụt trong lề 16px như danh sách ở Luyện (không còn dải viền tràn mép); nút **Phát** từng hàng chỉ là vòng tròn (mục tiêu 44pt, vòng focus, đổ nền khi nhấn), không khung vuông `.btn-press`. Header, tab chế độ, các thanh, card và danh sách của Player dùng chung lề 16px.
@@ -495,21 +493,25 @@ Lưu ý mobile:
 
 ### 6.8. Bottom sheet
 
-Các tác vụ phụ đều là sheet:
+Các tác vụ phụ đều là sheet, mười một cái:
 
-- **Dịch**: câu hiện tại, nguồn, trạng thái, retry, xoá cache.
+- **Bản dịch**: câu hiện tại, nguồn, trạng thái, retry, xoá cache.
 - **Tra từ**: input + kết quả; selection từ transcript mở sẵn text.
-- **`/btw`**: context picker (Câu này / Cả video), chat history, stop/new chat.
-- **Video actions**: lưu/xoá, style phụ đề, chuyển mode, mở YouTube (external browser).
-- **Subtitle style**: đầy đủ trong Cài đặt → Phụ đề (chỉ in-video); chưa có sheet mở nhanh từ player.
-- **Game detail**: boss/ngộ/trang.
+- **Giải thích câu**: ở Player và Trình duyệt dịch.
+- **Hỏi AI** (`/btw`): context picker (Câu này / Cả video), chat history, stop/new chat.
+- **Danh sách video** và **Hàng chờ** (§6.3).
+- **Hẹn giờ tắt** (§6.3).
+- **Cho phép dùng micro?** (lần ghi âm đầu).
+- **Hành trình**: chặng đang chọn, chia sẻ, và trang chân kinh.
+
+Style phụ đề nằm đầy đủ trong Cài đặt → Phụ đề; không có sheet mở nhanh từ player.
 
 Sheet phải:
 
 - Dùng chung một component (`mobile/src/app/BottomSheet.tsx`, owner 2026-12-24, theo app VMS mobile): tay nắm, tiêu đề, **Đóng** (và **Quay lại** + ô tìm của Tra từ) đứng yên; chỉ phần thân cuộn, footer (ô hỏi của Hỏi AI, nút trang của chân kinh) nằm dưới.
 - Kéo xuống để đóng, từ header hoặc từ thân đang ở đầu trang: sheet theo ngón tay, backdrop mờ dần; thả quá 1/4 chiều cao hoặc vuốt nhanh thì đóng, còn lại bật về. Không bắt đầu từ input/textarea/select/slider/footer, khi đang chọn chữ trong sheet, hay khi vuốt ngang; ngón thứ hai huỷ. Kéo không tính là chạm.
 - Backdrop là lớp đen 40 % ở cả sáng và tối (theo dialog overlay của extension dùng màu đen), nên trang phía sau luôn tối đi.
-- Có drag handle + backdrop; đóng bằng kéo/backdrop/**Đóng**/Escape/back, cùng một đường đóng, chạy một lần. Cả tám sheet mở và đóng cùng một kiểu trượt. Reduced motion: vẫn theo ngón tay, không trượt.
+- Có drag handle + backdrop; đóng bằng kéo/backdrop/**Đóng**/Escape/back, cùng một đường đóng, chạy một lần. Cả mười một sheet mở và đóng cùng một kiểu trượt. Reduced motion: vẫn theo ngón tay, không trượt.
 - Nhường bàn phím (2026-12-24, lỗi trên iOS): sheet giữ trong phần màn hình còn thấy theo `window.visualViewport` (`app/use-visible-viewport.ts`), vì bàn phím iOS chỉ thu visual viewport; chiều cao tối đa tính theo lớp sheet (`%`, không `dvh`) nên thân cuộn thay vì đẩy tiêu đề ra ngoài màn hình. Android (thu cả layout viewport) không đổi. Kèm `env(safe-area-inset-bottom)`.
 - Không che nút điều khiển player khi đang phát; pause khi mở sheet? Không bắt buộc, nhưng sheet toàn màn hình thì pause.
 
@@ -1057,7 +1059,7 @@ Nguồn hiệu lực trên mobile:
 - **External link:** mở YouTube bằng `window.open(url, '_system')` hoặc `Browser` plugin nếu cần.
 - **Network:** `navigator.onLine` + lỗi fetch; banner offline.
 - **Orientation:** cho phép xoay; player 16:9; fullscreen stage của app (không dùng fullscreen native của IFrame; `fs: 0`).
-- **Notifications/background audio (mobile-only opt-in, owner 2026-12-16):** `Settings.backgroundAudio` mặc định tắt, toggle **Phát nền ở Xem** ở Cài đặt → Thiết lập chung. Khi bật, chỉ ở **Xem** và khi YouTube player đang PLAYING (1) hoặc BUFFERING (3), video tiếp tục phát khi app xuống nền/khoá máy; thiếu một điều kiện (Luyện/Nghe chép, pause/end/cued/unstarted, tắt toggle) thì vẫn xử lý như ticket #167: pause video, dừng pass dictation, flush save. Rời Player/đổi video/tắt toggle dừng native session; quay lại foreground không tự play/resume (chỉ đọc lại state player để đồng bộ). Poll Xem vẫn 0 tick khi background; buffering giữ nguyên một session, không stop/start. Không có đường mạng/audio rời máy; không lưu audio/transcript.
+- **Notifications/background audio (mobile-only opt-in, owner 2026-12-16):** `Settings.backgroundAudio` mặc định tắt, toggle **Phát nền ở Xem** ở Cài đặt → Thiết lập chung. Khi bật, chỉ ở **Xem** và khi YouTube player đang PLAYING (1) hoặc BUFFERING (3), video tiếp tục phát khi app xuống nền/khoá máy; thiếu một điều kiện (Luyện/Nghe chép, pause/end/cued/unstarted, tắt toggle) thì vẫn xử lý như ticket #167: pause video, dừng pass dictation, flush save. Rời Player hoặc tắt toggle dừng native session; đổi video trong Player (tự chuyển, thanh, sheet) giữ nguyên session đang chạy (mục khoá máy dưới đây); quay lại foreground không tự play/resume (chỉ đọc lại state player để đồng bộ). Poll Xem vẫn 0 tick khi background; buffering giữ nguyên một session, không stop/start. Không có đường mạng/audio rời máy; không lưu audio/transcript.
   - **Android WebView giữ page visible khi phát nền:** khi service active, `BackgroundAudioWebView` (subclass `CapacitorWebView`, được `MainActivity.load()` thay vào trước khi Bridge tạo) ánh xạ window-visibility ẩn thành `VISIBLE`, nên Chromium và YouTube IFrame không nhận `visibilitychange` và không pause `<video>`; khi service dừng nó áp lại visibility thật (kể cả lúc app đang nền), và nếu service bật lại lúc app đã nền thì áp `VISIBLE` trở lại. Poll Xem vẫn dừng khi app nền nhờ `appStateChange` của Capacitor (vì page không còn `document.hidden`). Nếu WebView vẫn bị ẩn trong một chuyển cảnh (race trước khi service active, iOS/WebView khác), hook vẫn có fallback: nhận `visibilitychange` ẩn (capture) từ PLAYING/BUFFERING, giữ nguyên native session và gọi lại `play()` **đúng một lần** cho mỗi lần chuyển nền (cửa sổ chờ 1,5s; resume không lên PLAYING/BUFFERING trong 2s thì dừng session; pause sau đó trong nền là dừng thật); handler background của Player bỏ qua pause khi resume đang chờ; **Dừng** trên notification huỷ resume đang chờ; `appStateChange`/`onStop` + timer 250ms là fallback nếu state event bị lỡ.
   - **iOS:** plugin local `mobile/plugins/background-audio` bật `AVAudioSession` `.playback` + active khi session Xem chạy, lưu category/mode/options cũ và khôi phục khi stop; `Info.plist` khai báo `UIBackgroundModes: audio` (feature opt-in, không tự bật âm thanh). Không cần runtime notification permission.
   - **Android:** cùng plugin chạy foreground service `mediaPlayback` (khai báo + merge quyền `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, `POST_NOTIFICATIONS`, `WAKE_LOCK`) với ongoing notification (tiêu đề video, “Đang phát trong nền”, action **Mở ứng dụng** + **Dừng**, tap notification mở app), partial wake lock giữ khi khoá máy, `stopWithTask` dọn khi gạt app. **Dừng** dừng service, broadcast `stopRequested` → JS pause adapter; service báo active/inactive qua listener tĩnh để `BackgroundAudioWebView` áp lại visibility và Chromium tự pause. Toggle bật lần đầu xin `POST_NOTIFICATIONS` (Android 13+); từ chối không chặn phát, chỉ có thể ẩn notification. Notification hiện trong lúc bật toggle + Xem đang phát kể cả foreground (yêu cầu foreground service) và mất khi pause/end/rời Player/đổi mode/tắt toggle/app bị gạt.

@@ -41,8 +41,7 @@ public class BackgroundAudioPlugin extends Plugin {
     private volatile boolean visible = true;
     private final Runnable stopUnseen = () -> {
         if (visible) return;
-        getContext().stopService(
-                new Intent(getContext(), BackgroundAudioService.class));
+        BackgroundAudioService.requestStop(getContext());
     };
     private final Runnable ring = () -> {
         notifyListeners("deadline", new JSObject());
@@ -102,14 +101,17 @@ public class BackgroundAudioPlugin extends Plugin {
 
     @PluginMethod
     public void start(PluginCall call) {
-        String title = call.getString("title", "RiffEcho");
+        String asked = call.getString("title", "RiffEcho");
+        String title = asked == null || asked.isEmpty() ? "RiffEcho" : asked;
+        if (BackgroundAudioService.rename(getContext(), title)) {
+            call.resolve();
+            return;
+        }
         Intent intent = new Intent(getContext(), BackgroundAudioService.class)
                 .setAction(BackgroundAudioService.ACTION_START)
-                .putExtra(
-                        BackgroundAudioService.EXTRA_TITLE,
-                        title == null || title.isEmpty() ? "RiffEcho" : title);
+                .putExtra(BackgroundAudioService.EXTRA_TITLE, title);
         try {
-            ContextCompat.startForegroundService(getContext(), intent);
+            BackgroundAudioService.requestStart(getContext(), intent);
             call.resolve();
         } catch (RuntimeException error) {
             call.reject("Could not start background audio", error);
@@ -119,8 +121,7 @@ public class BackgroundAudioPlugin extends Plugin {
     @PluginMethod
     public void stop(PluginCall call) {
         try {
-            getContext().stopService(
-                    new Intent(getContext(), BackgroundAudioService.class));
+            BackgroundAudioService.requestStop(getContext());
             call.resolve();
         } catch (RuntimeException error) {
             call.reject("Could not stop background audio", error);

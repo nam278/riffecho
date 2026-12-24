@@ -19,13 +19,12 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { Capacitor } from '@capacitor/core';
-
 import type { RiffStorage } from '@riff/lib/storage';
 
 import {
   onAppBackground,
   onAppStateChange,
+  platformName,
 } from '@/platform/app-lifecycle';
 import type { PlayerAdapter } from '@/platform/player';
 import {
@@ -56,6 +55,7 @@ const MAX_FAILURES = 3;
 const MOVED_BACK_MS = 5_000;
 /** Player errors that say the video cannot be played here (§8.2). */
 const UNPLAYABLE_CODES: readonly number[] = [100, 101, 150];
+const UNSTARTED = -1;
 const ENDED = 0;
 const PLAYING = 1;
 const PAUSED = 2;
@@ -131,6 +131,11 @@ export function useAutoNext(input: {
   const calledOffRef = useRef(false);
   /** This video was stopped for good (timer, Dừng): nothing follows it. */
   const stoppedRef = useRef(false);
+  /**
+   * A video put in the player has yet to be heard or seen at rest. Calling
+   * the change off does not stop that video from starting.
+   */
+  const comingRef = useRef(false);
   /** The app was out of sight while the next video was on its way. */
   const unseenRef = useRef(false);
   const appActiveRef = useRef(true);
@@ -140,7 +145,7 @@ export function useAutoNext(input: {
    */
   const away = () =>
     document.hidden ||
-    (!appActiveRef.current && Capacitor.getPlatform() !== 'ios');
+    (!appActiveRef.current && platformName() !== 'ios');
 
   const endRun = useCallback(() => {
     const run = runRef.current;
@@ -185,6 +190,7 @@ export function useAutoNext(input: {
 
   /** The next video is in the player: wait for its first sound. */
   const awaitStart = (waitedBefore = false) => {
+    comingRef.current = true;
     if (!waitedBefore) {
       unseenRef.current = away();
       setArriving(true);
@@ -361,6 +367,7 @@ export function useAutoNext(input: {
       stopLooking();
     };
     const follow = (state: number) => {
+      if (state !== BUFFERING && state !== UNSTARTED) comingRef.current = false;
       if (state === PLAYING) {
         calledOffRef.current = false;
         stoppedRef.current = false;
@@ -445,13 +452,18 @@ export function useAutoNext(input: {
   }, [videoId]);
   useEffect(() => {
     if (enabled) return;
+    // Left Xem with a video still loading: it is not to start elsewhere.
+    if (comingRef.current) latest.current.halt();
     cancel();
     setMessage(null);
   }, [cancel, enabled]);
   useEffect(
     () =>
       onAppBackground(() => {
-        if (!latest.current.backgroundAudio) cancel();
+        if (latest.current.backgroundAudio) return;
+        // Halted here: cancelling forgets that one was on its way.
+        if (comingRef.current) latest.current.halt();
+        cancel();
       }),
     [cancel],
   );
@@ -492,6 +504,8 @@ export function useAutoNext(input: {
     arriving,
     /** Another caller put the next video in the player (a step). */
     awaitStart: () => awaitStart(),
+    /** A video put in the player may still start by itself. */
+    coming: () => comingRef.current,
     holding: card !== null || arriving,
     playNow,
     recheckEnd,

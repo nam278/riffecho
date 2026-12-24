@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const background = vi.hoisted(() => new Set<() => void>());
 vi.mock('@/platform/app-lifecycle', () => ({
+  platformName: () => 'web',
   onAppBackground: (handler: () => void) => {
     background.add(handler);
     return () => background.delete(handler);

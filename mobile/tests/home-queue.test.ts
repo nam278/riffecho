@@ -304,7 +304,9 @@ describe('the bar over the tabs', () => {
     });
     expect(ids(queue)).toEqual(['def456XYZ-_']);
     // After the sheet's way out.
-    await act(async () => new Promise((done) => setTimeout(done, 400)));
+    for (let i = 0; i < 100 && sheet(); i += 1) {
+      await act(async () => new Promise((done) => setTimeout(done, 20)));
+    }
     expect(sheet()).toBeNull();
   });
 

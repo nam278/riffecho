@@ -38,6 +38,7 @@ const env = vi.hoisted(() => ({
   background: new Set<() => void>(),
   appState: new Set<(state: { isActive: boolean }) => void>(),
   stopListener: null as null | (() => void),
+  mic: 'prompt',
   service: [] as string[],
   /** The app's clock for **Hẹn giờ tắt**: what it is set to, and its ring. */
   clock: [] as Array<number | 'off'>,
@@ -82,6 +83,7 @@ vi.mock('@/platform/vi-translation', () => ({
   clearViTranslationCacheForVideo: async () => true,
 }));
 vi.mock('@/platform/app-lifecycle', () => ({
+  platformName: () => 'web',
   onAppStateChange: (handler: (isActive: boolean) => void) => {
     env.states.add(handler);
     return () => env.states.delete(handler);
@@ -127,10 +129,13 @@ vi.mock('@/platform/background-audio', () => ({
     return { remove: async () => undefined };
   },
 }));
-// A take waits for the microphone permission for ever.
+// A take waits for the microphone permission for ever, unless a test says.
 vi.mock('@/platform/mic-permission', () => ({
-  checkMicPermission: async () => 'prompt',
-  requestMicPermission: () => new Promise(() => undefined),
+  checkMicPermission: async () => env.mic,
+  requestMicPermission: () =>
+    env.mic === 'granted'
+      ? Promise.resolve('granted')
+      : new Promise(() => undefined),
 }));
 vi.mock('@/platform/system-bars', () => ({
   setSystemBarsHidden: async () => undefined,
@@ -397,6 +402,8 @@ async function leave() {
 }
 
 function listed(names: string[]) {
+  // In place of what was there: a shorter view would be turned down.
+  session.lists.clear();
   rememberView(session, {
     kind: 'channel',
     channel: {
@@ -438,6 +445,7 @@ beforeEach(async () => {
   env.background.clear();
   env.appState.clear();
   env.stopListener = null;
+  env.mic = 'prompt';
   env.service = [];
   env.clock = [];
   env.ring = null;
@@ -1608,6 +1616,7 @@ describe('with Phát nền on', () => {
       // Locked: the pause the platform would make is to be undone.
       await act(async () => {
         for (const handler of [...env.appState]) handler({ isActive: false });
+        for (const handler of [...env.states]) handler(false);
       });
 
       vi.setSystemTime(Date.now() + 1_000);
@@ -2293,12 +2302,26 @@ describe('the sheet of the bar', () => {
 
     await tap(middle());
 
-    expect(sheet()?.textContent).toContain('Không tải được playlist.');
+    expect(sheet()?.textContent).toContain(
+      'Không tải được playlist. Kiểm tra mạng rồi thử lại.',
+    );
     replies.set('list', playlistReply(['a', 'b'], { count: '2 videos' }));
     await tap(button('Thử lại'));
 
     expect(rows()).toEqual(['Mở Video a', 'Mở Video b']);
     expect(listsAsked).toHaveLength(2);
+  });
+
+  it('says so when the list has nothing to play', async () => {
+    session = createAutoNextSession();
+    replies.set('list', playlistReply([], { count: '0 videos' }));
+    await open({ source: PLAYLIST });
+
+    await tap(middle());
+
+    expect(sheet()?.textContent).toContain(
+      'Playlist này chưa có video nào xem được.',
+    );
   });
 
   it('opens at the playing row only with nothing queued', async () => {
@@ -2922,9 +2945,8 @@ describe('Hẹn giờ tắt: the awkward moments (#256 review)', () => {
     await pick('15 phút');
     await playAt(100);
 
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(15 * 60_000 - 2_000);
-    });
+    // Two seconds are left when the timer is set anew.
+    await pass(15 * 60_000 - 2_000);
     // The clock is set back a little: the timeout fires ahead of the time.
     vi.setSystemTime(Date.now() - 50);
     await act(async () => {
@@ -3052,3 +3074,136 @@ describe('Hẹn giờ tắt: the awkward moments (#256 review)', () => {
     expect(retry?.className).toContain('border-destructive');
   });
 });
+
+describe('a video still on its way when the screen moves on', () => {
+  const toMode = async (mode: PracticeMode) => {
+    await act(async () => setRoute((now) => ({ ...now, mode })));
+    await advance(500);
+  };
+
+  /** B is in the player, loading, and has made no sound. */
+  async function loadingB() {
+    await open();
+    await playToEnd();
+    await advance(5_300);
+    expect(player.loads).toEqual([[B, 0]]);
+    expect(player.media.state).toBe(-1);
+  }
+
+  async function arrives() {
+    await emit(3);
+    await emit(1);
+    await advance(300);
+  }
+
+  async function sentencePass() {
+    await act(async () => {
+      player.media.state = 5;
+    });
+    await tap(button('Nghe câu'));
+    await advance(300);
+  }
+
+  it('does not play in Nghe chép', async () => {
+    await loadingB();
+
+    await toMode('dictation');
+    await arrives();
+
+    expect(player.media.state).toBe(2);
+    // A sentence asked for afterwards plays.
+    await sentencePass();
+    expect(player.media.state).toBe(1);
+  });
+
+  it('does not stop the sentence asked for when it never started', async () => {
+    await loadingB();
+    await toMode('dictation');
+
+    await sentencePass();
+
+    expect(player.media.state).toBe(1);
+  });
+
+  it('does not play in Luyện after a step', async () => {
+    await open();
+    await tap(button('Video kế tiếp'));
+    await advance(500);
+    expect(player.loads).toEqual([[B, 0]]);
+
+    await toMode('practice');
+    await arrives();
+
+    expect(player.media.state).toBe(2);
+  });
+
+  it('is not recorded over while it has yet to be paused', async () => {
+    env.mic = 'granted';
+    const microphone = vi.fn(async () => {
+      throw new Error('no microphone here');
+    });
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: { getUserMedia: microphone },
+    });
+    await loadingB();
+    await toMode('practice');
+    // Buffering, and deaf to the pause for now.
+    player.driver.pause = () => undefined;
+    await emit(3);
+
+    await tap(button('Ghi âm'));
+    await advance(1_000);
+    expect(microphone).not.toHaveBeenCalled();
+
+    await emit(2);
+    await advance(1_000);
+    expect(microphone).toHaveBeenCalled();
+  });
+
+  it('stays paused when the app leaves, one listener at a time', async () => {
+    await loadingB();
+
+    for (const handler of [...env.background]) {
+      await act(async () => handler());
+    }
+    await arrives();
+
+    expect(player.media.state).toBe(2);
+  });
+});
+
+describe('the timer while a sheet has paused the video', () => {
+  async function deadlineUnderSheet(openSheet: () => Promise<void>) {
+    session.sleep.set(15);
+    await open();
+    player.media.time = 1;
+    await emit(1);
+    await advance(300);
+    await openSheet();
+    expect(player.media.state).toBe(2);
+
+    vi.setSystemTime(Date.now() + 15 * 60_000);
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await advance(300);
+    await tap(button('Đóng'));
+    await advance(1_000);
+
+    expect(session.sleep.get()).toBeNull();
+    expect(player.media.state).toBe(2);
+  }
+
+  it('does not play on after a lookup', async () => {
+    await deadlineUnderSheet(() => tap(button('Tra từ')));
+  });
+
+  it('does not play on after Giải thích', async () => {
+    await storage.setAiKey('gemini', 'test-key-not-real');
+    await deadlineUnderSheet(async () => {
+      await tap(button('Giải thích câu đang phát'));
+    });
+  });
+});
+
