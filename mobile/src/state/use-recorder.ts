@@ -50,6 +50,12 @@ export type UseRecorderOptions = {
   riffDurationMs?: number;
   /** Awaited (plus the shared settle) right before capture starts. */
   pauseBeforeRecord?: () => Promise<void> | void;
+  /**
+   * Watches for the video playing under a take, from the pause above to the
+   * end of capture; `heard` throws the take away (Hard rule 6). Returns how
+   * to stop watching.
+   */
+  watchPlayback?: (heard: () => void) => () => void;
   /** Fired with the take stream when capture starts (live transcript). */
   onRecordingStart?: (stream: MediaStream) => void;
   /** Fired after capture stops and the take is saved. */
@@ -118,6 +124,7 @@ export function useRecorder(options: UseRecorderOptions = {}): RecorderControlle
   const timerRef = useRef<number | null>(null);
   const autoStopTimerRef = useRef<number | null>(null);
   const unsubscribeLevelRef = useRef<(() => void) | null>(null);
+  const unwatchRef = useRef<(() => void) | null>(null);
   const takeIdRef = useRef(0);
   const optionsRef = useRef(options);
   useEffect(() => {
@@ -139,10 +146,16 @@ export function useRecorder(options: UseRecorderOptions = {}): RecorderControlle
     }
   }, []);
 
+  const endWatch = useCallback(() => {
+    unwatchRef.current?.();
+    unwatchRef.current = null;
+  }, []);
+
   /** Tear down the live capture (timer, level feed, recorder, tracks). */
   const stopLiveCapture = useCallback(
     (handle?: RecordingHandle | null) => {
       clearTimer();
+      endWatch();
       unsubscribeLevelRef.current?.();
       unsubscribeLevelRef.current = null;
       const target = handle ?? handleRef.current;
@@ -151,7 +164,7 @@ export function useRecorder(options: UseRecorderOptions = {}): RecorderControlle
       }
       target?.cancel();
     },
-    [clearTimer],
+    [clearTimer, endWatch],
   );
 
   const stopPlayback = useCallback(() => {
@@ -220,10 +233,19 @@ export function useRecorder(options: UseRecorderOptions = {}): RecorderControlle
         return;
       }
       await optionsRef.current.pauseBeforeRecord?.();
+      if (!isCurrent()) return;
+      unwatchRef.current =
+        optionsRef.current.watchPlayback?.(() => {
+          generationRef.current += 1;
+          stopLiveCapture();
+          setErrorKind('pause-timeout');
+          setStage('error');
+        }) ?? null;
       await sleep(PAUSE_SETTLE_MS);
       if (!isCurrent()) return;
       // The app may have left the screen behind a permission prompt.
       if (document.hidden) {
+        endWatch();
         setStage('idle');
         return;
       }
@@ -237,6 +259,7 @@ export function useRecorder(options: UseRecorderOptions = {}): RecorderControlle
       // It may also have left while the recorder was starting.
       if (document.hidden) {
         handle.cancel();
+        endWatch();
         setStage('idle');
         return;
       }
@@ -273,7 +296,7 @@ export function useRecorder(options: UseRecorderOptions = {}): RecorderControlle
       }
       setStage('error');
     }
-  }, [discardTake, meter, permission, stage, stopLiveCapture]);
+  }, [discardTake, endWatch, meter, permission, stage, stopLiveCapture]);
 
   const stop = useCallback(async () => {
     const handle = handleRef.current;
@@ -291,12 +314,14 @@ export function useRecorder(options: UseRecorderOptions = {}): RecorderControlle
       result = await handle.stop();
     } catch {
       if (!isCurrent()) return;
+      endWatch();
       optionsRef.current.onRecordingStop?.();
       setErrorKind('failed');
       setStage('error');
       return;
     }
     if (!isCurrent()) return;
+    endWatch();
     optionsRef.current.onRecordingStop?.();
     if (result.blob.size === 0) {
       setErrorKind('failed');
@@ -313,7 +338,7 @@ export function useRecorder(options: UseRecorderOptions = {}): RecorderControlle
     takeRef.current = nextTake;
     setTake(nextTake);
     setStage('recorded');
-  }, [clearTimer, stage]);
+  }, [clearTimer, endWatch, stage]);
 
   useEffect(() => {
     stopRef.current = stop;

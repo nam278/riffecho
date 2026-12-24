@@ -398,6 +398,7 @@ type Route =
 - **Kiểm tra** chỉ bật khi có transcript không rỗng; diff target vs transcript; text-match.
 - **Thử lại** xoá take + transcript, không commit game.
 - **App chuyển nền (2026-12-24):** iOS báo inactive cả khi hiện hộp xin quyền và khi kéo Control Centre, nên chỉ bỏ take đang ghi (hoặc đang chuẩn bị ghi khi đã có quyền); take đã xong được giữ (đang phát thì dừng), kết quả Kiểm tra đang hiện bị xoá. Take mới không bao giờ mang kết quả của take cũ. Trang đã ẩn khi recorder vừa mở xong thì huỷ luôn, không ghi.
+- **Video chạy giữa lúc ghi (2026-12-24):** video còn đang tải lúc bấm **Ghi âm** thì được giữ không cho tự chạy, ghi âm không phải chờ. Nếu video vẫn phát trong lúc ghi thì dừng ngay, bỏ bản ghi (kể cả chữ Máy nghe) và hiện “Không dừng được video trước khi thu — bấm Ghi âm để thử lại.” Khi app trở lại, chỉ Xem thả lệnh giữ đó; Luyện và Nghe chép giữ (hộp xin quyền micro cũng làm app rời rồi quay lại).
 - **Phát** ở một hàng dừng việc nghe lại bản ghi trước khi phát mẫu.
 - Đang phát mẫu / nghe lại: dòng trạng thái chỉ dành cho trình đọc màn hình (nút **Dừng** đã nói), card không đổi chiều cao.
 - **Câu trước / Câu sau / Bỏ qua** như extension.

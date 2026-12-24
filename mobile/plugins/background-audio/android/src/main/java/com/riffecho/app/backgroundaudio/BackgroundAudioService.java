@@ -45,8 +45,8 @@ public class BackgroundAudioService extends Service {
     // The three below are read and written under the class lock.
     /** startForeground has run and no stop was asked: a title may change. */
     private static boolean foreground = false;
-    /** startForegroundService was asked and startForeground has yet to run. */
-    private static boolean starting = false;
+    /** Starts asked whose startForeground has yet to run. */
+    private static int pendingStarts = 0;
     /** A stop came in while starting: it waits for startForeground. */
     private static boolean stopAsked = false;
     private static final List<Runnable> activeChangedListeners =
@@ -86,7 +86,7 @@ public class BackgroundAudioService extends Service {
 
     static synchronized void requestStart(Context context, Intent intent) {
         ContextCompat.startForegroundService(context, intent);
-        starting = true;
+        pendingStarts += 1;
         stopAsked = false;
     }
 
@@ -97,7 +97,7 @@ public class BackgroundAudioService extends Service {
      */
     static synchronized void requestStop(Context context) {
         foreground = false;
-        if (starting) {
+        if (pendingStarts > 0) {
             stopAsked = true;
             return;
         }
@@ -106,10 +106,10 @@ public class BackgroundAudioService extends Service {
 
     /** After startForeground: true when a stop is owed. */
     private static synchronized boolean started() {
-        starting = false;
+        pendingStarts = Math.max(0, pendingStarts - 1);
         foreground = !stopAsked;
         boolean stop = stopAsked;
-        stopAsked = false;
+        if (pendingStarts == 0) stopAsked = false;
         return stop;
     }
 

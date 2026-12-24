@@ -1526,24 +1526,31 @@ export function PlayerScreen({
       adapter?.pause();
       if (adapter === null) return;
       // A video still loading reads as not playing and can start after all.
-      const still = () => {
-        const state = adapter.getState();
-        return autoNext.coming()
-          ? state !== UNSTARTED && state !== BUFFERING && adapter.isPaused()
-          : adapter.isPaused();
-      };
+      const state = adapter.getState();
+      if (state === UNSTARTED || state === BUFFERING) haltWatch();
       // Extension parity: capture must not start until the video is
       // verifiably paused (speaker bleed, Hard rule 6); poll to the
       // shared 3s budget, then fail with the pause-timeout copy.
       const deadline = Date.now() + PAUSE_WAIT_TIMEOUT_MS;
-      while (!still() && Date.now() < deadline) {
+      while (!adapter.isPaused() && Date.now() < deadline) {
         await new Promise((resolve) => {
           window.setTimeout(resolve, PAUSE_POLL_MS);
         });
       }
-      if (!still()) {
+      if (!adapter.isPaused()) {
         throw new Error('pause-timeout');
       }
+    },
+    watchPlayback: (heard) => {
+      const adapter = adapterRef.current;
+      const unwatch = adapter?.onStateChange((state) => {
+        if (state !== PLAYING) return;
+        adapter.pause();
+        heard();
+        liveStartedRef.current = false;
+        void liveRef.current.resetSession();
+      });
+      return () => unwatch?.();
     },
     onRecordingStart: (stream) => {
       // A new take never carries the previous take's diff.
@@ -3094,6 +3101,7 @@ export function PlayerScreen({
 }
 
 const UNSTARTED = -1;
+const PLAYING = 1;
 const BUFFERING = 3;
 
 const SLOW_LOAD_COPY = 'Video tải chậm. Thử lại?';

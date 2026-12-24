@@ -266,12 +266,15 @@ export function useWatchPlayer(
   // Latest poll for the one-shot re-poll timer (stable identity per adapter).
   pollRef.current = poll;
 
+  const enabledRef = useRef(enabled);
+  enabledRef.current = enabled;
   useEffect(
     () =>
       onAppStateChange((isActive) => {
         appActiveRef.current = isActive;
-        // Back on screen, the learner's own taps count again.
-        if (isActive) releaseHaltRef.current();
+        // Back in Xem, the learner's own taps count again. Practice keeps
+        // the halt: the phone's microphone prompt leaves and returns too.
+        if (isActive && enabledRef.current) releaseHaltRef.current();
       }),
     [],
   );
@@ -486,12 +489,19 @@ export function useWatchPlayer(
     (index: number) => {
       const segment = segments[index];
       if (adapter === null || segment === undefined) return;
+      // The save above does not run for a sentence already lit, and the
+      // background may have saved another since.
+      if (index === trackedIndexRef.current) {
+        void saveActiveSegment(storage, videoId, segment.id).catch(
+          () => undefined,
+        );
+      }
       previousSample.current = null;
       commitAd(false);
       adapter.seekTo(seekTargetMs(segment));
       play();
     },
-    [adapter, play, segments],
+    [adapter, play, segments, storage, videoId],
   );
 
   return {

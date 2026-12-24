@@ -19,7 +19,7 @@ import { PARSER_VERSION } from '@riff/lib/youtube';
 
 import { createPlayerAdapter, type PlayerDriver } from '@/platform/player';
 import { forgetChannels } from '@/state/channel-ids';
-import { listRecents } from '@/state/library';
+import { listRecents, saveActiveSegment } from '@/state/library';
 import {
   createAutoNextSession,
   rememberView,
@@ -476,6 +476,7 @@ afterEach(async () => {
   if (root !== null) await leave();
   document.body.innerHTML = '';
   vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
 
 describe('the end of a video in Xem', () => {
@@ -1630,6 +1631,19 @@ describe('with Phát nền on', () => {
 
       await playOn(6, 7_000);
       await emit(2);
+
+      expect(await saved()).toBe('seg_0');
+    });
+
+    it('is not written over what the screen saved since', async () => {
+      await lockedInTheFirst();
+      await playOn(6);
+      // Reached, and not yet due to be written.
+      await playOn(295);
+      await show();
+      await act(async () => saveActiveSegment(storage, A, 'seg_0'));
+
+      await leave();
 
       expect(await saved()).toBe('seg_0');
     });
@@ -3236,30 +3250,6 @@ describe('a video still on its way when the screen moves on', () => {
     expect(player.media.state).toBe(2);
   });
 
-  it('is not recorded over while it has yet to be paused', async () => {
-    env.mic = 'granted';
-    const microphone = vi.fn(async () => {
-      throw new Error('no microphone here');
-    });
-    Object.defineProperty(navigator, 'mediaDevices', {
-      configurable: true,
-      value: { getUserMedia: microphone },
-    });
-    await loadingB();
-    await toMode('practice');
-    // Buffering, and deaf to the pause for now.
-    player.driver.pause = () => undefined;
-    await emit(3);
-
-    await tap(button('Ghi âm'));
-    await advance(1_000);
-    expect(microphone).not.toHaveBeenCalled();
-
-    await emit(2);
-    await advance(1_000);
-    expect(microphone).toHaveBeenCalled();
-  });
-
   function aMicrophone() {
     env.mic = 'granted';
     const microphone = vi.fn(async () => {
@@ -3286,16 +3276,126 @@ describe('a video still on its way when the screen moves on', () => {
     expect(microphone).toHaveBeenCalled();
   });
 
-  it('can be recorded once a silent video has had its time', async () => {
-    const microphone = aMicrophone();
+  /** A microphone and a recorder that do record. */
+  function aRecorder() {
+    env.mic = 'granted';
+    const takes = { started: 0, released: 0 };
+    vi.stubGlobal(
+      'MediaRecorder',
+      class {
+        state = 'inactive';
+        mimeType = 'audio/webm';
+        ondataavailable: ((event: { data: Blob }) => void) | null = null;
+        onstop: (() => void) | null = null;
+        start() {
+          this.state = 'recording';
+          takes.started += 1;
+        }
+        stop() {
+          this.state = 'inactive';
+          this.ondataavailable?.({ data: new Blob(['a']) });
+          this.onstop?.();
+        }
+      },
+    );
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: {
+        getUserMedia: async () => ({
+          getTracks: () => [{ stop: () => void (takes.released += 1) }],
+        }),
+      },
+    });
+    return takes;
+  }
+
+  const stopTake = () => button('Dừng ghi âm bản nói');
+  /** Nghe mẫu, then its Dừng: Ghi âm is back. */
+  async function sample() {
+    await tap(button('Nghe mẫu'));
+    await advance(300);
+    await tap(button('Dừng phát') ?? button('Đang tải… Chạm để dừng'));
+    await advance(300);
+  }
+  const takeKept = () => button('Nghe giọng mình') !== undefined;
+
+  it('keeps no take of a video that starts under it', async () => {
+    const takes = aRecorder();
     await loadingB();
     await toMode('practice');
     await advance(21_000);
+    // Silent still: asking for the sentence does not get a sound out of it.
+    await sample();
+    expect(player.media.state).toBe(-1);
 
     await tap(button('Ghi âm'));
     await advance(1_000);
+    expect(stopTake()).toBeTruthy();
 
-    expect(microphone).toHaveBeenCalled();
+    await arrives();
+
+    expect(player.media.state).toBe(2);
+    expect(takes.released).toBe(1);
+    expect(stopTake()).toBeUndefined();
+    expect(takeKept()).toBe(false);
+    expect(document.body.textContent).toContain(
+      'Không dừng được video trước khi thu — bấm Ghi âm để thử lại.',
+    );
+    // Paused now: the next take is an ordinary one.
+    await tap(button('Ghi âm'));
+    await advance(1_000);
+    await tap(stopTake());
+    await advance(300);
+    expect(takeKept()).toBe(true);
+  });
+
+  it('drops the take even if nothing else is holding the video', async () => {
+    aRecorder();
+    await open({ mode: 'practice' });
+
+    await tap(button('Ghi âm'));
+    await advance(1_000);
+    await emit(1);
+    await advance(300);
+
+    expect(player.media.state).toBe(2);
+    expect(stopTake()).toBeUndefined();
+    expect(takeKept()).toBe(false);
+  });
+
+  it('does not let a silent video start after the take either', async () => {
+    aRecorder();
+    await loadingB();
+    await toMode('practice');
+    await sample();
+    await tap(button('Ghi âm'));
+    await advance(1_000);
+    await tap(stopTake());
+    await advance(300);
+    expect(takeKept()).toBe(true);
+
+    await arrives();
+
+    expect(player.media.state).toBe(2);
+    expect(takeKept()).toBe(true);
+  });
+
+  it('leaves a take recorded over Nghe mẫu alone', async () => {
+    const takes = aRecorder();
+    await open({ mode: 'practice' });
+    await tap(button('Nghe mẫu'));
+    await advance(300);
+    expect(player.media.state).toBe(1);
+    await tap(button('Dừng phát'));
+
+    await tap(button('Ghi âm'));
+    await advance(1_000);
+    expect(player.media.state).toBe(2);
+    await tap(stopTake());
+    await advance(300);
+
+    expect(takes.started).toBe(1);
+    expect(takeKept()).toBe(true);
   });
 
   it('stays paused when the app leaves, one listener at a time', async () => {

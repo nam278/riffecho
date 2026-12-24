@@ -78,9 +78,7 @@ export function useBackgroundPlace({
       played ||= video && adapter.getState() === PLAYING;
       // The same test by which the Xem poll stands still.
       if (!document.hidden && appActiveRef.current) {
-        // The poll has it from here; what was written may be behind by now.
-        reached = null;
-        written = null;
+        forget();
         return;
       }
       if (!video || !played) return;
@@ -92,6 +90,15 @@ export function useBackgroundPlace({
       written = reached;
       writtenAt = Date.now();
       await saveActiveSegment(storage, videoId, reached).catch(() => undefined);
+    };
+    // Back on screen the poll saves from here on, and the learner may move:
+    // what was read before must not be written over that later.
+    const forget = () => {
+      reached = null;
+      written = null;
+    };
+    const back = () => {
+      if (!document.hidden) forget();
     };
     const saveNow = () => {
       look();
@@ -117,9 +124,15 @@ export function useBackgroundPlace({
     flushRef.current = saveNow;
     follow(adapter.getState());
     const unsubscribe = adapter.onStateChange(follow);
+    document.addEventListener('visibilitychange', back);
+    const unlisten = onAppStateChange((isActive) => {
+      if (isActive) forget();
+    });
     return () => {
       stop();
       unsubscribe();
+      document.removeEventListener('visibilitychange', back);
+      unlisten();
       flushRef.current = nothing;
       // The player may hold the next video by now: save what was last seen.
       void write();

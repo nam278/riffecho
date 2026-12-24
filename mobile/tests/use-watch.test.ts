@@ -16,6 +16,8 @@ const lifecycleMocks = vi.hoisted(() => ({
   },
 }));
 
+const saves = vi.hoisted(() => ({ segment: vi.fn(async () => undefined) }));
+vi.mock('@/state/library', () => ({ saveActiveSegment: saves.segment }));
 vi.mock('@/platform/app-lifecycle', () => ({
   platformName: () => 'web',
   onAppStateChange: (onChange: (isActive: boolean) => void) => {
@@ -607,5 +609,62 @@ describe('useWatchPlayer play feedback', () => {
     expect(latest?.starting).toBe(false);
     tick(13_000);
     expect(latest?.slow).toBe(false);
+  });
+});
+
+describe('useWatchPlayer on the way back to the app', () => {
+  it('leaves a video halted in a practice mode', () => {
+    const { media, adapter, emit, player } = steeredAdapter();
+    media.state = -1;
+    mount();
+    render(player, false);
+    act(() => latest?.halt());
+
+    act(() => lifecycleMocks.setActive(true));
+    media.state = 1;
+    emit(1);
+
+    expect(media.state).toBe(2);
+    expect(adapter.pause).toHaveBeenCalled();
+  });
+
+  it('gives Xem back to the learner', () => {
+    const { media, emit, player } = steeredAdapter();
+    media.state = -1;
+    mount();
+    render(player, true);
+    act(() => latest?.halt());
+
+    act(() => lifecycleMocks.setActive(true));
+    media.state = 1;
+    emit(1);
+
+    expect(media.state).toBe(1);
+  });
+
+  it('saves a tap on the sentence lit when the app left', () => {
+    const { media, emit, player } = steeredAdapter();
+    const segments = [
+      { id: 'a', startMs: 0, endMs: 1_000, text: 'one' },
+      { id: 'b', startMs: 1_000, endMs: 2_000, text: 'two' },
+    ];
+    const withSegments = {
+      ...(player as unknown as object),
+      video: { durationMs: 428_000, transcript: { segments } },
+    } as never;
+    mount();
+    render(withSegments, true);
+    media.time = 100;
+    emit(1);
+    expect(latest?.activeIndex).toBe(0);
+    saves.segment.mockClear();
+    // Away and back with the video paused: nothing moves the light, while
+    // the storage may have gone on without it.
+    act(() => lifecycleMocks.setActive(false));
+    act(() => lifecycleMocks.setActive(true));
+
+    act(() => latest?.seekToSegment(0));
+
+    expect(saves.segment).toHaveBeenCalledWith({}, 'video-1', 'a');
   });
 });
