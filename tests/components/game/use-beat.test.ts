@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   BATTLE_STRIKE_MS,
+  useAfterStrike,
   useSentenceReward,
   useStrike,
 } from '@/components/game/use-beat';
@@ -66,6 +67,35 @@ describe('useStrike', () => {
     const probe = mount(useStrike, null as object | null);
     probe.render(first);
     expect(probe.get()).toBe(false);
+  });
+});
+
+describe('useAfterStrike', () => {
+  const use = (id: string | null) => useAfterStrike(id);
+
+  it('holds a new page back for the strike that won it', () => {
+    const probe = mount(use, null as string | null);
+    probe.render('chapter-1');
+    expect(probe.get()).toBeNull();
+    act(() => void vi.advanceTimersByTime(BATTLE_STRIKE_MS - 1));
+    probe.render('chapter-1');
+    expect(probe.get()).toBeNull();
+    act(() => void vi.advanceTimersByTime(1));
+    expect(probe.get()).toBe('chapter-1');
+    probe.render(null);
+    expect(probe.get()).toBeNull();
+  });
+
+  it('does not wait under reduced motion', () => {
+    reducedMotion(true);
+    const probe = mount(use, null as string | null);
+    probe.render('chapter-1');
+    expect(probe.get()).toBe('chapter-1');
+  });
+
+  it('shows a page it was mounted with at once', () => {
+    const probe = mount(use, 'chapter-1' as string | null);
+    expect(probe.get()).toBe('chapter-1');
   });
 });
 

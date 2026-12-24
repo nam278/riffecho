@@ -7,6 +7,7 @@
 
 import { BattlePageDialog } from '@/components/game/BattleDialogs';
 import { dictationGameBattlePage } from '@/components/game/battle-view';
+import { useAfterStrike } from '@/components/game/use-beat';
 import {
   dictationGameScripturePage,
   type DictationGameReward,
@@ -49,12 +50,11 @@ export function DictationGameBossPage({
   onPrestige,
   onClose,
 }: DictationGameBossPageProps) {
+  const shownId = useAfterStrike(scriptureId);
   const page =
-    scriptureId === null
-      ? null
-      : dictationGameBattlePage(scriptureId, reward);
+    shownId === null ? null : dictationGameBattlePage(shownId, reward);
   const scripture =
-    scriptureId === null ? null : dictationGameScripturePage(scriptureId);
+    shownId === null ? null : dictationGameScripturePage(shownId);
   const finalStatus =
     scripture === null
       ? null

@@ -81,6 +81,7 @@ import {
   dictationGameBattlePage,
   dictationGameBattleView,
 } from '@riff/components/game/battle-view';
+import { useAfterStrike } from '@riff/components/game/use-beat';
 import { onAppBackground } from '@/platform/app-lifecycle';
 import type { Segment } from '@riff/lib/messages';
 import type { PlayerAdapter } from '@/platform/player';
@@ -1365,10 +1366,11 @@ export function PlayerScreen({
   const openedCard = cardOpen ? (gameView?.result?.card ?? null) : null;
   if (cardOpen && openedCard === null) setCardOpen(false);
   useBackDismiss(openedCard !== null, () => setCardOpen(false));
+  const shownScripture = useAfterStrike(game.enabled ? game.scripture : null);
   const bossPage =
-    game.enabled && game.scripture !== null
-      ? dictationGameBattlePage(game.scripture, game.reward)
-      : null;
+    shownScripture === null
+      ? null
+      : dictationGameBattlePage(shownScripture, game.reward);
   useBackDismiss(bossPage !== null, game.dismissScripture);
 
   // Background mid-take: discard the in-progress recording/transcript; the

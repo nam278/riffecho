@@ -3,7 +3,7 @@
  * a card opened by a tap, and the full-screen page a fallen boss leaves.
  */
 
-import type { MouseEvent, ReactNode } from 'react';
+import { useEffect, useRef, type MouseEvent, type ReactNode } from 'react';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -16,7 +16,11 @@ import { cn } from '@/lib/utils';
 
 import './battle.css';
 import { BATTLE_TIER_FRAMES, BATTLE_TIER_MARKS } from './BattlePanel';
-import type { BattleCardView, BattlePageView } from './battle-view';
+import {
+  BATTLE_DEFEATED_STAMP,
+  type BattleCardView,
+  type BattlePageView,
+} from './battle-view';
 
 export function BattleCardDialog({
   card,
@@ -63,6 +67,9 @@ export function BattleCardDialog({
   );
 }
 
+/** A tap this soon after the page opens was meant for what it covered. */
+const PAGE_TAP_GUARD_MS = 400;
+
 export function BattlePageDialog({
   page,
   portrait,
@@ -77,11 +84,25 @@ export function BattlePageDialog({
   /** Extra cards of the app under the page (the extension's Thỉnh Kinh). */
   children?: ReactNode;
 }) {
-  // A tap anywhere closes, except on something of its own to press.
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const openedAt = useRef(0);
+  const open = page !== null;
+  useEffect(() => {
+    if (open) openedAt.current = Date.now();
+  }, [open]);
+
+  // A tap anywhere closes, except on something of its own to press, a tap too
+  // early to be meant, or the end of a text selection. Đóng, Escape and back
+  // are never held up.
   const handleTap = (event: MouseEvent<HTMLDivElement>) => {
-    if ((event.target as Element).closest('button, a, input') === null) {
-      onClose();
+    if (
+      (event.target as Element).closest('button, a, input') !== null ||
+      Date.now() - openedAt.current < PAGE_TAP_GUARD_MS ||
+      window.getSelection()?.isCollapsed === false
+    ) {
+      return;
     }
+    onClose();
   };
 
   return (
@@ -94,22 +115,23 @@ export function BattlePageDialog({
       <DialogContent
         className="riff-game-page top-0 left-0 flex h-dvh max-h-none w-screen max-w-none translate-x-0 translate-y-0 flex-col items-center gap-0 overflow-x-hidden overflow-y-auto rounded-none bg-accent p-0 text-center text-accent-foreground ring-0 sm:max-w-none"
         data-testid="battle-page"
-        // Focus the page, not a button further down: it opens at its title.
-        initialFocus={false}
+        // The title, not a button further down: the page opens at its top and
+        // Enter or Page Down act on it, not on what it covers.
+        initialFocus={titleRef}
         onClick={handleTap}
         showCloseButton={false}
       >
         {page !== null ? (
           <div className="mx-auto flex w-full max-w-md flex-col items-center gap-2 px-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))]">
-            <DialogTitle className="font-display text-5xl leading-none tracking-wide uppercase">
+            <DialogTitle
+              className="font-display text-5xl leading-none tracking-wide uppercase outline-none"
+              render={<h2 ref={titleRef} tabIndex={-1} />}
+            >
               {page.heading}
             </DialogTitle>
-            <span
-              aria-hidden="true"
-              className="riff-game__trophy block size-32 shrink-0 overflow-hidden rounded-full border-4 border-foreground bg-background"
-            >
-              {portrait}
-            </span>
+            {page.bossId !== null ? (
+              <BeatenBoss portrait={portrait} />
+            ) : null}
             {page.bossLine !== null ? (
               <p className="text-base font-black">{page.bossLine}</p>
             ) : null}
@@ -147,5 +169,26 @@ export function BattlePageDialog({
         ) : null}
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** The fallen boss as the panel leaves a beaten foe: grey under its stamp. */
+function BeatenBoss({ portrait }: { portrait: ReactNode }) {
+  return (
+    <div
+      aria-hidden="true"
+      className="relative shrink-0"
+      data-outcome="defeated"
+    >
+      <span className="riff-game__foe block size-32 overflow-hidden rounded-full border-4 border-foreground bg-background">
+        {portrait}
+      </span>
+      <span
+        className="riff-game__stamp absolute bottom-0 left-1/2 -translate-x-1/2 rounded-md border-2 border-foreground bg-card px-2 font-display text-3xl leading-9 whitespace-nowrap text-card-foreground"
+        data-testid="battle-stamp"
+      >
+        {BATTLE_DEFEATED_STAMP}
+      </span>
+    </div>
   );
 }

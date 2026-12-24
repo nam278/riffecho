@@ -19,7 +19,7 @@ function prefersReducedMotion(): boolean {
  * True while the strike for a new reward plays. A panel mounted with a reward
  * shows where it ended, and so does reduced motion.
  */
-export function useStrike(key: object | null): boolean {
+export function useStrike(key: object | string | null): boolean {
   const [state, setState] = useState({ key, striking: false });
   if (state.key !== key) {
     setState({ key, striking: key !== null && !prefersReducedMotion() });
@@ -35,6 +35,16 @@ export function useStrike(key: object | null): boolean {
   }, [state.key, state.striking]);
 
   return state.striking;
+}
+
+/**
+ * A boss page waits out the strike that won it (ruling R2): `id` once that
+ * beat is over, at once under reduced motion or when mounted with it. It
+ * follows the page, not the sentence, so moving on never loses it. Hand the
+ * result to whatever shows the page and takes back for it.
+ */
+export function useAfterStrike<T extends string>(id: T | null): T | null {
+  return useStrike(id) ? null : id;
 }
 
 /**

@@ -45,6 +45,9 @@ const SKILL_EFFECTS: Record<
 
 const SKILL_ORDER: readonly DictationGameSkill[] = ['shield', 'eyes', 'clone'];
 
+/** Stamped over a beaten foe, in the panel and on the boss page. */
+export const BATTLE_DEFEATED_STAMP = 'Hạ!';
+
 export const BATTLE_TIER_NAMES: Record<DictationGameTier, string> = {
   common: 'Thường',
   rare: 'Hiếm',
@@ -306,7 +309,7 @@ function resultView(
           ? 'Chạy!'
           : outcome === 'hit' && damage !== undefined
             ? `−${damage}`
-            : 'Hạ!',
+            : BATTLE_DEFEATED_STAMP,
     outcome,
     xp: xpLabel(reward),
     comboUp: reward.streak > reward.comboBefore,

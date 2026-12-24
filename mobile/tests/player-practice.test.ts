@@ -16,6 +16,8 @@ import {
 import { createRiffStorage, type StorageAreaLike } from '@riff/lib/storage';
 import type { PracticeMode } from '@riff/lib/modes';
 
+import { runBackLayer } from '@/app/back';
+
 const env = vi.hoisted(() => ({
   player: null as unknown,
   background: new Set<() => void>(),
@@ -1237,5 +1239,38 @@ describe('the reward line of a check', () => {
     expect(container.textContent).not.toContain('+25 XP');
     await tap(textButton('Câu trước'));
     expect(container.textContent).not.toContain('+25 XP');
+  });
+});
+
+describe('the page of a fallen boss', () => {
+  const page = () => document.querySelector('[data-testid="battle-page"]');
+  const fallen = () => ({
+    ...noGame,
+    enabled: true,
+    profile: createDefaultDictationGameProfile(),
+    play: createDefaultDictationGamePlay(),
+    arm: vi.fn(),
+    dismissScripture: vi.fn(),
+  });
+
+  it('opens once the strike has played, even after the sentence changes', async () => {
+    const stub = fallen();
+    game = stub;
+    await mount('dictation');
+    game = { ...stub, scripture: 'chapter-1' };
+    await renderPlayer();
+    await tap(textButton('Câu sau'));
+    expect(page()).toBeNull();
+    // Android back during the strike is not spent on a page nobody has seen.
+    expect(runBackLayer()).toBe(false);
+
+    await advance(900);
+
+    expect(page()).not.toBeNull();
+    expect(stub.dismissScripture).not.toHaveBeenCalled();
+    await act(async () => {
+      expect(runBackLayer()).toBe(true);
+    });
+    expect(stub.dismissScripture).toHaveBeenCalledTimes(1);
   });
 });
