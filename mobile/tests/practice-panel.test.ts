@@ -53,6 +53,7 @@ const game = {
   streak: 4,
   tribulation: 7,
   tribulationTotal: 81,
+  boss: null,
   rewardLine: 'Qua một kiếp nạn',
 };
 
@@ -113,6 +114,17 @@ describe('PracticePanel rows', () => {
     );
     expect(meta?.textContent).toBe('XP 15/40 · Chuỗi 4 · Kiếp 7/81');
     expect(meta?.className).not.toContain('uppercase');
+  });
+
+  it('shows the boss HP instead of the kiếp count while a boss stands', async () => {
+    const container = await render({
+      game: { ...game, boss: { hp: 180, hpMax: 300 } },
+    });
+
+    const meta = [...container.querySelectorAll('span')].find((node) =>
+      node.textContent?.startsWith('XP '),
+    );
+    expect(meta?.textContent).toBe('XP 15/40 · Chuỗi 4 · Boss 180/300');
   });
 
   it('keeps the live region mounted, empty and unspaced, before a reward', async () => {

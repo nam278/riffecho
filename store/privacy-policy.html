@@ -259,13 +259,18 @@
         <li>
           the local Tây Du Ký game profile (<code>game:dictation</code>): level,
           XP, streak, journey progress, opened ngộ lines and scripture pages,
-          shared by Dictation and Practice.
+          shared by Dictation and Practice;
+        </li>
+        <li>
+          the local game play state (<code>game:play</code>): rage, damage on the
+          current boss, card tiers, the number of days studied with the last
+          seven dates, and today's quest progress.
         </li>
       </ul>
       <p>
         Dictation sessions stay in the panel's memory. Practice takes, live
         transcripts, Check diffs and attempts also stay in panel memory; they are
-        not written to storage. The game profile is the only game-related record
+        not written to storage. The game profile and play state are the only game-related records
         saved locally. Panel <code>/btw</code>
         conversations stay in panel memory and popup <code>/btw</code>
         conversations stay in popup memory; neither is written to storage, and
@@ -637,7 +642,7 @@
         <strong>Kiểm tra</strong> ở Luyện so chữ Máy nghe nghe được với câu đích
         bằng word-level diff trên máy — chỉ là text-match, không phải điểm phát
         âm, không gửi đi và không lưu; hành trình game Tây Du Ký lưu local ở
-        <code>game:dictation</code>. Chat
+        <code>game:dictation</code> và <code>game:play</code>. Chat
         <code>/btw</code>
         trong panel giữ trong bộ nhớ panel; bản trong popup chỉ gửi câu hỏi +
         lịch sử chat, không kèm bối cảnh video, giữ trong bộ nhớ popup và dừng

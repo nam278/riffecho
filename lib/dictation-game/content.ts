@@ -7,8 +7,8 @@
  *   `ngo-1`…`ngo-81` and themed around that chapter's everyday story
  *   (office, relatives, communication, growing up);
  * - nine chapter scriptures (`chapter-1`…`chapter-9`) opened only when the
- *   chapter boss falls, plus one final page (`final`) that opens at 81 whether
- *   or not the final boss survives. Each page is a short story — paragraphs
+ *   chapter boss falls, plus one final page (`final`) that opens when the
+ *   boss of 81 falls. Each page is a short story — paragraphs
  *   separated by a blank line — narrated by "bần tăng" with a recurring cast
  *   (anh Bát, anh Tĩnh, sếp, mẹ, dì Ba), closed by a one-line `moral` (tâm
  *   pháp) that the share PNG uses because the whole story does not fit.

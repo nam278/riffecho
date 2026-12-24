@@ -171,7 +171,7 @@ to each item. The automated lane cannot call Gemini Live or Gemini TTS.
 - [ ] **Privacy:** DevTools network shows the Live token call goes to
   `generativelanguage.googleapis.com` with no key in the WebSocket URL; no
   audio/transcript/diff appears in `chrome.storage.local`; only the local
-  `game:dictation` game profile is written.
+  `game:dictation` and `game:play` game records are written.
 
 Result: **not run yet** — needs the maintainer's Gemini key and manual pass. Do
 not claim v1.33 is QA-complete until every box is checked.

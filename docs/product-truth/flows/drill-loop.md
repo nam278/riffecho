@@ -240,7 +240,7 @@ sequenceDiagram
     participant U as Người học
     participant P as Side panel (Nghe chép / Luyện)
     participant E as lib/dictation-game (thuần)
-    participant S as chrome.storage.local (game:dictation)
+    participant S as chrome.storage.local (game:dictation + game:play)
 
     U->>P: Nghe chép check (Enter / RIFFECHO / RIFFECHO_PERFECT / RIFFECHO_BOSS / RIFFECHO_QUYEN) hoặc Luyện Kiểm tra
     P->>P: diff word-level + entry checked (nguồn sự thật)
@@ -248,25 +248,25 @@ sequenceDiagram
     alt key video+segment đã có trong counted set của game
         E-->>P: không thưởng lại
     else lần đầu trong phiên (hoặc sau Xoá hành trình)
-        E-->>P: profile + reward (XP, streak, tribulation, battle, ngộ/scripture)
-        P->>S: ghi cả profile (write chain tuần tự)
+        E-->>P: profile + play + reward (XP, combo, nộ, đòn/boss, thẻ, nhiệm vụ, ngộ/scripture)
+        P->>S: đọc lại, áp check, ghi hai key một lần (Web Lock)
         P->>P: HUD/stage/banner + reward line
-        opt Boss chặng gục hoặc kiếp nạn 81
+        opt Boss chặng gục
             P->>P: mở dialog trang chân kinh / trang tổng kết (đã persist trước)
         end
     end
     U->>P: mở Hành trình / Tàng Kinh Các
     P->>S: đọc profile read-only
     U->>P: Thỉnh Kinh (ở 81) hoặc Xoá hành trình
-    P->>S: ghi profile mới (giữ hoặc xoá collection)
+    P->>S: ghi hai key (giữ hoặc xoá collection)
     U->>P: Chia sẻ trang/dòng ngộ
     P->>P: canvas 1080×1350 → tải PNG local (không network)
 ```
 
-1. **Check → kiếp nạn/XP.** Sau một check thành công, `useDictation` gọi `onChecked` một lần (listener chạy cuối); reveal/skip/check rỗng/check trên câu đã reveal không gọi. Ở Luyện, chỉ **Kiểm tra** gọi `onChecked` với cùng diff vừa hiện; **Thử lại** trước/sau Kiểm tra, **Câu trước**/**Câu sau**/**Bỏ qua** và STT trống/lỗi/unavailable không gọi. `useDictationGame` dedupe theo `videoId|segmentId` trong phiên panel — dùng chung cho cả hai mode — rồi áp `applyDictationGameCheck`: XP câu + perfect/boss, streak, `tribulation + 1` (0→81), mở dòng ngộ tương ứng **của quyển đang chơi** (`min(runs + 1, số quyển)`: ván 1 Quyển 1, ván 2 Quyển 2, ván 3+ chơi lại Quyển 2 và chỉ mở id chưa có), và trả reward cho HUD/stage.
-2. **Boss và trang.** Kiếp nạn 9, 18, …, 81 là boss chặng. Boss gục → mở trang `chapter-N` của quyển đang chơi (`q2-chapter-N` / `q3-chapter-N` ở Quyển 2 / 3); boss sống → counterattack, không mở trang nhưng vẫn tính kiếp nạn + ngộ. Check 81 luôn mở `final` / `q2-final` / `q3-final` (full/partial theo trang của quyển đó) và dừng hành trình tới khi Thỉnh Kinh.
-3. **HUD/battle.** HUD gọn trên card pinned (Nghe chép và cả card Luyện) hiện cấp/XP/chuỗi/kiếp nạn/chặng/foe kế và portrait companion; stage theo lượt (player/foe/hòa/victory), banner chặng/boss, stamp; stage `aria-hidden`, text thật, reduced motion tắt chuyển động. Trang mới tự mở dialog một lần, đã persist trước khi mở.
+1. **Check → kiếp nạn/XP.** Sau một check thành công, `useDictation` gọi `onChecked` một lần (listener chạy cuối); reveal/skip/check rỗng/check trên câu đã reveal không gọi. Ở Luyện, chỉ **Kiểm tra** gọi `onChecked` với cùng diff vừa hiện; **Thử lại** trước/sau Kiểm tra, **Câu trước**/**Câu sau**/**Bỏ qua** và STT trống/lỗi/unavailable không gọi. Store trong `lib/dictation-game` dedupe theo `videoId|segmentId` trong phiên panel — dùng chung cho cả hai mode — rồi áp `applyDictationGameCheck` lên bản vừa đọc từ storage: XP chỉ tăng, combo, nộ, đòn vào boss, thẻ, nhiệm vụ ngày; ở kiếp tiểu yêu `tribulation + 1`, ở kiếp boss chỉ tăng khi boss gục; mở dòng ngộ **của quyển đang chơi** (`min(runs + 1, số quyển)`) và trả reward cho HUD/stage.
+2. **Boss và trang.** Kiếp nạn 9, 18, …, 81 là boss chặng, 300 HP cộng dồn qua câu/video/lần mở lại. Boss gục → mở trang `chapter-N` của quyển đang chơi (`q2-chapter-N` / `q3-chapter-N` ở Quyển 2 / 3); boss còn đứng thì chưa đi tiếp, không trừ gì. Hạ boss 81 mở `final` / `q2-final` / `q3-final` (full/partial theo trang của quyển đó) và dừng hành trình tới khi Thỉnh Kinh.
+3. **HUD/battle.** HUD gọn trên card pinned (Nghe chép và cả card Luyện) hiện cấp/XP/chuỗi/kiếp nạn/chặng/foe kế và portrait companion; stage theo câu (đánh/chạy mất/hạ gục), banner chặng/boss, stamp; stage `aria-hidden`, text thật, reduced motion tắt chuyển động. Trang mới tự mở dialog một lần, đã persist trước khi mở.
 4. **Tàng Kinh Các.** Mở từ HUD, Hành trình hoặc Cài đặt; hai tab Trang kinh/Ngộ, bộ chọn quyển (mặc định quyển đang chơi; quyển chưa mở không lộ chữ), reader chỉ trang đã mở theo thứ tự quyển → chặng → tổng kết, read-only; đọc profile trực tiếp nên vẫn mở khi game tắt. Không cộng XP, không đụng phiên Nghe chép/Luyện.
-5. **Hành trình → Thỉnh Kinh/reset.** Drawer hiện 9 chặng + boss + companion + stats của quyển đang chơi. Ở 81, **Thỉnh Kinh** đưa `tribulation` về 0, `runs + 1` (mở quyển kế, hoặc chơi lại quyển cuối là Quyển 3), giữ level/XP/streak/scriptures/ngộ của mọi quyển và counted set phiên panel; **Xoá hành trình** xoá sạch profile game, không đụng phiên Nghe chép/Luyện/draft/video progress.
+5. **Hành trình → Thỉnh Kinh/reset.** Drawer hiện 9 chặng + boss + companion + stats của quyển đang chơi. Ở 81, **Thỉnh Kinh** đưa `tribulation` về 0, `runs + 1` (mở quyển kế, hoặc chơi lại quyển cuối là Quyển 3), giữ level/XP/streak/scriptures/ngộ của mọi quyển và counted set phiên panel; **Xoá hành trình** xoá sạch hai key game, không đụng phiên Nghe chép/Luyện/draft/video progress.
 6. **Share.** Share card render local 1080×1350 rồi tải PNG; không URL, không tên video, không server/permission.
-7. **Lỗi.** Đọc storage lỗi giữ hook unloaded và buffer check (không ghi default); ghi lỗi giữ profile trong bộ nhớ cho lần check sau; record hỏng bị drop và lần đọc sau trả `null`. Không lỗi game nào chặn việc kiểm tra câu.
+7. **Lỗi.** Đọc storage lỗi giữ HUD chưa tải và thao tác nằm chờ (không ghi default); ghi lỗi vẫn hiện phần vừa đạt và chạy lại cùng lần ghi sau; `game:dictation` hỏng bị drop và lần đọc sau trả `null`; `game:play` hỏng chỉ về mặc định, không đụng hành trình. Hai panel mở cùng lúc đọc lại trước mỗi lần ghi và cập nhật qua `storage.onChanged`. Không lỗi game nào chặn việc kiểm tra câu.

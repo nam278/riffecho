@@ -1,71 +1,53 @@
 /**
- * Turn-based battle adapter (v1.32, issues #118/#119).
+ * Battle maths of one counted sentence (ticket H1, owner 2026-12-24).
  *
- * The adapter is pure and replaces only two decisions: which foe a
- * tribulation faces and which side takes the turn. Damage, boss HP and the
- * journey cadence stay in the engine, so a future ghost/PvP adapter can swap
- * the foe and turn without forking the HUD or the profile math.
- *
- * Turn threshold: accuracy > 50% the player attacks, < 50% the foe attacks,
- * exactly 50% is a draw. Accuracy is `(correct + near) / total`: a near miss
- * is a right word, though it deals less damage and breaks a perfect sentence.
+ * A chapter has eight minions and one boss. A minion lasts one sentence: it
+ * falls from half right and runs away below that, and the journey moves on
+ * either way. A boss has 300 HP that carries over until it falls; every
+ * sentence takes at least 20 of it, more with accuracy and combo. Nothing
+ * ever hits back.
  */
 
-import { foeForTribulation, type DictationGameFoe } from './journey';
-import type { DictationGameVolume } from './volume';
+import type { DictationGameFoe } from './journey';
+import {
+  DICTATION_GAME_BOSS_MIN_DAMAGE,
+  type DictationGameSkill,
+} from './play';
 
-export type DictationGameTurn = 'player' | 'foe' | 'draw';
+/** Share of right words that beats a minion. */
+export const DICTATION_GAME_MINION_ACCURACY = 0.5;
+/** Combo counted by the damage multiplier: +10% each, up to this many. */
+export const DICTATION_GAME_DAMAGE_COMBO_CAP = 10;
 
-export const DICTATION_GAME_TURN_THRESHOLD = 0.5;
-
-export type DictationGameBattleAdapterInput = {
-  /** The tribulation that was just completed, 1-based (1–81). */
-  tribulation: number;
-  /** `(correct + near) / total` for the checked sentence. */
-  accuracy: number;
-  /** `correct * 10 + near * 4`. */
+export type DictationGameBossHit = {
   damage: number;
-  /** `total * 8`. */
-  hp: number;
+  /** Combo bonus, doubled by Phân Thân: 1 to 4. */
+  multiplier: number;
+  hpBefore: number;
+  hpAfter: number;
+  hpMax: number;
 };
 
-export type DictationGameBattleResolution = {
+export type DictationGameBattle = {
   foe: DictationGameFoe;
-  turn: DictationGameTurn;
+  /** `hit`: the boss still stands. `fled`: a minion ran away. */
+  outcome: 'defeated' | 'hit' | 'fled';
+  /** Null for a minion, which has no HP. */
+  boss: DictationGameBossHit | null;
 };
 
-export interface DictationGameBattleAdapter {
-  readonly id: string;
-  resolveBattle(
-    input: DictationGameBattleAdapterInput,
-  ): DictationGameBattleResolution;
-}
-
-export function dictationGameTurnForAccuracy(
+/** `combo` is the combo after the sentence. */
+export function dictationGameBossDamage(
   accuracy: number,
-): DictationGameTurn {
-  if (accuracy > DICTATION_GAME_TURN_THRESHOLD) {
-    return 'player';
-  }
-  if (accuracy < DICTATION_GAME_TURN_THRESHOLD) {
-    return 'foe';
-  }
-  return 'draw';
-}
-
-/**
- * The ship-ready Tây Du Ký adapter for one volume: the volume's chapter boss on
- * every ninth tribulation, the shared minions otherwise. The engine builds it
- * from the run's volume for every check that brings no custom adapter.
- */
-export function dictationGameBattleAdapterForVolume(
-  volume: DictationGameVolume,
-): DictationGameBattleAdapter {
-  return {
-    id: 'tay-du-ky',
-    resolveBattle: ({ tribulation, accuracy }) => ({
-      foe: foeForTribulation(tribulation, volume),
-      turn: dictationGameTurnForAccuracy(accuracy),
-    }),
-  };
+  combo: number,
+  skill: DictationGameSkill | null,
+): { damage: number; multiplier: number } {
+  const tenths = 10 + Math.min(combo, DICTATION_GAME_DAMAGE_COMBO_CAP);
+  const clone = skill === 'clone' ? 2 : 1;
+  // Whole tenths keep 100 * 0.9 * 1.5 at exactly 135.
+  const damage = Math.max(
+    DICTATION_GAME_BOSS_MIN_DAMAGE,
+    Math.round((100 * accuracy * tenths) / 10),
+  );
+  return { damage: damage * clone, multiplier: (tenths * clone) / 10 };
 }

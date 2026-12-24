@@ -86,7 +86,7 @@ Những thứ này không tồn tại trên mobile. Vì vậy app mobile phải 
 | Nghe chép | Queue tuần tự, ẩn đáp án, word diff, reveal/retry/skip, bỏ qua `[music]`/`♪…♪`, summary |
 | Luyện | Card một câu: Nghe mẫu / Ghi âm / Nghe giọng mình / Thử lại / Kiểm tra + Câu trước / Câu sau / Bỏ qua |
 | Diff | Word-level, phân loại correct/missing/wrong/near/không tính điểm, bỏ qua từ lệch đầu/cuối (design spec “Chấm và diff”, 2026-12-24) |
-| Game | 3 quyển, 81 kiếp nạn/quyển, boss mỗi 9, 243 ngộ, 30 trang, final summary, Thỉnh Kinh, Xoá hành trình |
+| Game | 3 quyển, 81 kiếp nạn/quyển, boss 300 HP mỗi 9, 243 ngộ (thẻ ba bậc), 30 trang, final summary, combo/nộ/nhiệm vụ ngày, Thỉnh Kinh, Xoá hành trình |
 | Game HUD | Hiện reward/ngộ/boss ngay trong Nghe chép + Luyện khi game bật |
 | Dịch | EN–VI: track VI có sẵn → `tlang=vi` → AI (theo lựa chọn); cache theo video |
 | Tra từ | Chọn text trong app → card definition + nghĩa VI + phát âm |
@@ -375,7 +375,8 @@ type Route =
 - Map dọc 9 chặng/quyển; boss node; tap xem chi tiết.
 - Tàng Kinh Các: chọn quyển, list 9 trang + final; reader full-screen; arrow keys chỉ dành cho tablet có keyboard (optional).
 - Thỉnh Kinh: thẻ ghi rõ kết quả ván/quyển kế và áp dụng ngay khi bấm (như extension `PrestigeCard` — không bước xác nhận thứ hai vì Thỉnh Kinh không phá dữ liệu), reset journey, mở quyển kế; giữ level/XP/streak/scripture/ngộ.
-- Xoá hành trình: xác nhận 2 bước; chỉ xoá `game:dictation`.
+- Xoá hành trình: xác nhận 2 bước; chỉ xoá `game:dictation` + `game:play`.
+- **Luật game mới (2026-12-24, cùng engine `lib/dictation-game` và storage với extension, design spec §22):** XP không bao giờ giảm; boss 300 HP cần nhiều câu; ở kiếp boss, hàng game thay “Kiếp n/81” bằng “Boss hp/300”, dòng thưởng ghi “Boss mất D HP” hoặc tên tiểu yêu chạy mất; chặng đã qua mà thiếu trang ghi “Đã qua kiếp nạn · Chưa mở trang”.
 - Share: chọn card (chặng/ngộ/tổng kết) → render PNG 1080×1350 → share sheet.
 - Game tắt: tab ẩn; Tàng Kinh Các vẫn mở từ Settings → Thiết lập chung.
 - Reduced motion: tắt shake/lunge/particle; stage `aria-hidden`, text thật cho screen reader.
@@ -681,6 +682,7 @@ progress:<videoId>
 ai:key:<providerId>
 ai-translation:<videoId>
 game:dictation
+game:play
 ```
 
 Key mobile thêm:
@@ -1305,6 +1307,7 @@ Một bản mobile được coi là “xong v1” khi:
 | `ai-translation:<id>` | `AiTranslationCache` | 90 ngày, 100 video/10.000 entry |
 | `ai-answer:<hash>` | `AiAnswerEntry` | 90 ngày, 2.000 entry |
 | `game:dictation` | `DictationGameProfile` | — |
+| `game:play` | `DictationGamePlay` | tuần: 7 ngày |
 | `mobile:vi:<id>` | VI transcript | 7 ngày |
 | `mobile:dictation:<id>` | `DictationSession` | LRU 20 |
 | `mobile:practice:<id>` | `{ index, updatedAt }` | LRU 20 |

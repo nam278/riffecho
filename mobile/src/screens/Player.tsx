@@ -1950,8 +1950,9 @@ export function PlayerScreen({
         game={
           (dictationMode || (luyenMode && segments.length > 0)) &&
           game.enabled &&
-          game.profile !== null
-            ? dictationGameHudView(game.profile, game.reward)
+          game.profile !== null &&
+          game.play !== null
+            ? dictationGameHudView(game.profile, game.play, game.reward)
             : null
         }
         icon={dictationMode ? 'headphones' : 'captions'}

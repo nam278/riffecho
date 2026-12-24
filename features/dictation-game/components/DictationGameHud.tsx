@@ -67,7 +67,7 @@ export function DictationGameHud({
           id: battle.foe.id,
           kind: battle.foe.kind,
           name: battle.foe.name,
-          hp: battle.hp,
+          hp: battle.boss?.hpAfter ?? null,
         }
       : hud.foe;
 

@@ -10,7 +10,18 @@ import type {
   DictationGameReward,
 } from '@/lib/dictation-game';
 
-function battle(overrides: Partial<DictationGameBattle> = {}): DictationGameBattle {
+const BOSS = {
+  kind: 'boss' as const,
+  id: 'boss-hon-the-ma-vuong',
+  chapter: 1,
+  name: 'Hỗn Thế Ma Vương',
+  title: 'Ma Vương Thử Việc',
+  taunt: 'Thử việc lương 85%, nhiệt huyết phải 100%. Còn thắc mắc gì không em?',
+};
+
+function battle(
+  overrides: Partial<DictationGameBattle> = {},
+): DictationGameBattle {
   return {
     foe: {
       kind: 'minion',
@@ -18,11 +29,23 @@ function battle(overrides: Partial<DictationGameBattle> = {}): DictationGameBatt
       name: 'Tiểu Yêu Cà Phê',
       title: 'Quái Vật Thức Khuya',
     },
-    turn: 'player',
-    damage: 32,
-    hp: 40,
-    defeated: false,
+    outcome: 'defeated',
+    boss: null,
     ...overrides,
+  };
+}
+
+function bossBattle(damage: number, hpAfter: number): DictationGameBattle {
+  return {
+    foe: BOSS,
+    outcome: hpAfter === 0 ? 'defeated' : 'hit',
+    boss: {
+      damage,
+      multiplier: 1,
+      hpBefore: hpAfter + damage,
+      hpAfter,
+      hpMax: 300,
+    },
   };
 }
 
@@ -34,28 +57,23 @@ function reward(
     xpDelta: 32,
     perfect: false,
     accuracy: 0.8,
+    comboBefore: 0,
     streak: 1,
     bestStreak: 1,
     levelsGained: 0,
-    levelsLost: 0,
     tribulation: 1,
     chapter: 1,
     battle: battle(),
     bossDefeated: false,
     ngoId: 'ngo-1',
     scriptureId: null,
+    card: null,
+    rage: { before: 0, after: 12, gained: 12, spent: 0 },
+    skill: null,
+    quests: [],
     ...overrides,
   };
 }
-
-const BOSS = {
-  kind: 'boss' as const,
-  id: 'boss-hon-the-ma-vuong',
-  chapter: 1,
-  name: 'Hỗn Thế Ma Vương',
-  title: 'Ma Vương Thử Việc',
-  taunt: 'Thử việc lương 85%, nhiệt huyết phải 100%. Còn thắc mắc gì không em?',
-};
 
 describe('dictation game stage beat', () => {
   it('is idle before the first counted check', () => {
@@ -63,34 +81,26 @@ describe('dictation game stage beat', () => {
     expect(DICTATION_GAME_STAGE_BATTLE_MS).toBe(1500);
   });
 
-  it('lunges the player and shakes the foe on a player turn', () => {
-    const beat = dictationGameStageBeat(reward());
+  it('lunges at a standing boss and shows the HP it lost', () => {
+    const beat = dictationGameStageBeat(
+      reward({ battle: bossBattle(88, 212) }),
+    );
 
-    expect(beat).toMatchObject({
+    expect(beat).toEqual({
       turn: 'player',
       playerPose: 'attack',
       foePose: 'hurt',
       stamp: 'VẢ!',
-      damageText: '-32',
-      damageTarget: 'foe',
-      playerHit: false,
+      damageText: '-88',
       foeHit: true,
       foeDefeated: false,
+      bossDefeated: false,
     });
   });
 
   it('marks a fallen boss with the defeat stamp and pose', () => {
     const beat = dictationGameStageBeat(
-      reward({
-        xpDelta: 180,
-        bossDefeated: true,
-        battle: battle({
-          foe: BOSS,
-          damage: 80,
-          hp: 64,
-          defeated: true,
-        }),
-      }),
+      reward({ bossDefeated: true, battle: bossBattle(88, 0) }),
     );
 
     expect(beat).toMatchObject({
@@ -98,66 +108,34 @@ describe('dictation game stage beat', () => {
       playerPose: 'attack',
       foePose: 'defeat',
       stamp: 'HẠ GỤC!',
-      damageText: '-80',
-      damageTarget: 'foe',
+      damageText: '-88',
       foeDefeated: true,
       bossDefeated: true,
     });
   });
 
-  it('keeps the attack stamp for a defeated minion', () => {
-    const beat = dictationGameStageBeat(
-      reward({
-        battle: battle({ damage: 40, hp: 40, defeated: true }),
-      }),
-    );
-
-    expect(beat.stamp).toBe('VẢ!');
-    expect(beat.foePose).toBe('defeat');
-    expect(beat.foeDefeated).toBe(true);
-    expect(beat.bossDefeated).toBe(false);
-  });
-
-  it('recoils the player on a foe turn', () => {
-    const beat = dictationGameStageBeat(
-      reward({
-        xpDelta: -40,
-        accuracy: 0.4,
-        battle: battle({ turn: 'foe', damage: 40 }),
-      }),
-    );
+  it('beats a minion with the attack stamp and no HP number', () => {
+    const beat = dictationGameStageBeat(reward());
 
     expect(beat).toMatchObject({
-      turn: 'foe',
-      playerPose: 'hurt',
-      foePose: 'attack',
-      stamp: 'BỊ VẢ!',
-      damageText: '-40 XP',
-      damageTarget: 'player',
-      playerHit: true,
-      foeHit: false,
-      foeDefeated: false,
+      turn: 'player',
+      stamp: 'VẢ!',
+      foePose: 'defeat',
+      damageText: null,
+      foeDefeated: true,
+      bossDefeated: false,
     });
   });
 
-  it('freezes both sides on an exact draw', () => {
+  it('lets a minion run away without hitting anyone', () => {
     const beat = dictationGameStageBeat(
-      reward({
-        xpDelta: 0,
-        accuracy: 0.5,
-        battle: battle({ turn: 'draw', damage: 32 }),
-      }),
+      reward({ accuracy: 0.2, battle: battle({ outcome: 'fled' }) }),
     );
 
-    expect(beat).toMatchObject({
-      turn: 'draw',
-      playerPose: 'idle',
-      foePose: 'idle',
-      stamp: 'HÒA!',
-      damageText: null,
-      damageTarget: null,
-      playerHit: false,
-      foeHit: false,
+    expect(beat).toEqual({
+      ...DICTATION_GAME_STAGE_IDLE,
+      turn: 'fled',
+      stamp: 'CHẠY MẤT!',
     });
   });
 

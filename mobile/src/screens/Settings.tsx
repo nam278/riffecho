@@ -382,7 +382,7 @@ export function SettingsScreen({
               />
               <PreferenceToggle
                 checked={settings.dictationGame}
-                hint="Mỗi câu chép là một kiếp nạn Tây Du Ký. Tắt sẽ ẩn tab Hành trình, hồ sơ vẫn giữ."
+                hint="Chép câu để đi hành trình Tây Du Ký. Tắt sẽ ẩn tab Hành trình, hồ sơ vẫn giữ."
                 label="Game Nghe chép"
                 onChange={(checked) =>
                   patchSettings({ dictationGame: checked })

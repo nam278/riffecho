@@ -1,10 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   AI_ANSWER_TTL_MS,
   AI_TRANSLATION_TTL_MS,
   DEFAULT_SETTINGS,
   DICTATION_GAME_KEY,
+  DICTATION_GAME_PLAY_KEY,
   INDEX_KEY,
   MAX_AI_ANSWERS,
   MAX_AI_TRANSLATION_ENTRIES,
@@ -29,6 +30,7 @@ import {
   type AiTranslationEntry,
   type Index,
   type Progress,
+  type RiffStorage,
   type StorageAreaLike,
   type TranscriptRecord,
   type VideoRecord,
@@ -36,8 +38,10 @@ import {
 import {
   DICTATION_GAME_VOLUME_COUNT,
   DICTATION_GAME_VOLUMES,
+  createDefaultDictationGamePlay,
   createDefaultDictationGameProfile,
   unlockAllDictationGameProfile,
+  type DictationGamePlay,
   type DictationGameProfile,
 } from '@/lib/dictation-game';
 import {
@@ -2093,6 +2097,15 @@ describe('AI cache limit overrides', () => {
   });
 });
 
+/** A journey written the only way there is: with its play half. */
+function putGame(
+  storage: RiffStorage,
+  profile: DictationGameProfile,
+  play: DictationGamePlay = createDefaultDictationGamePlay(),
+): Promise<void> {
+  return storage.updateDictationGame(() => ({ profile, play }));
+}
+
 describe('dictation game profile', () => {
   function gameProfile(
     overrides: Partial<DictationGameProfile> = {},
@@ -2120,7 +2133,7 @@ describe('dictation game profile', () => {
     const storage = createRiffStorage(area);
     const profile = gameProfile();
 
-    await storage.putDictationGame(profile);
+    await putGame(storage, profile);
 
     expect(DICTATION_GAME_KEY).toBe('game:dictation');
     expect(await storage.getDictationGame()).toEqual(profile);
@@ -2177,7 +2190,7 @@ describe('dictation game profile', () => {
       },
     });
 
-    await storage.putDictationGame(profile);
+    await putGame(storage, profile);
 
     expect(await storage.getDictationGame()).toEqual(profile);
   });
@@ -2200,7 +2213,7 @@ describe('dictation game profile', () => {
       },
     });
 
-    await storage.putDictationGame(profile);
+    await putGame(storage, profile);
 
     expect(await storage.getDictationGame()).toEqual(profile);
   });
@@ -2237,7 +2250,7 @@ describe('dictation game profile', () => {
 
     expect(full.journey.scriptures).toHaveLength(pageCount);
     expect(full.journey.ngos).toHaveLength(ngoCount);
-    await storage.putDictationGame(full);
+    await putGame(storage, full);
 
     expect(await storage.getDictationGame()).toEqual(full);
   });
@@ -2286,7 +2299,7 @@ describe('dictation game profile', () => {
       expect(await storage.getDictationGame()).toBeNull();
       expect(area.data.has(DICTATION_GAME_KEY)).toBe(false);
       await expect(
-        storage.putDictationGame(value as DictationGameProfile),
+        putGame(storage, value as DictationGameProfile),
       ).rejects.toBeInstanceOf(StorageValidationError);
     }
   });
@@ -2295,13 +2308,13 @@ describe('dictation game profile', () => {
     const area = createMemoryArea();
     const storage = createRiffStorage(area);
     const profile = gameProfile();
-    await storage.putDictationGame(profile);
+    await putGame(storage, profile);
 
     await expect(
-      storage.putDictationGame({ ...profile, level: 100 }),
+      putGame(storage, { ...profile, level: 100 }),
     ).rejects.toBeInstanceOf(StorageValidationError);
     await expect(
-      storage.putDictationGame({
+      putGame(storage, {
         ...profile,
         journey: { ...profile.journey, tribulation: -1 },
       }),
@@ -2313,7 +2326,7 @@ describe('dictation game profile', () => {
   it('reports a failed read instead of pretending the profile is missing', async () => {
     const area = createMemoryArea();
     const storage = createRiffStorage(area);
-    await storage.putDictationGame(gameProfile());
+    await putGame(storage, gameProfile());
 
     const originalGet = area.get;
     area.get = async (keys?: string | string[] | null) => {
@@ -2327,6 +2340,188 @@ describe('dictation game profile', () => {
       StorageReadError,
     );
     expect(area.data.has(DICTATION_GAME_KEY)).toBe(true);
+  });
+});
+
+describe('dictation game play state', () => {
+  const profile = (): DictationGameProfile => ({
+    ...createDefaultDictationGameProfile(NOW),
+    level: 7,
+    xp: 120,
+    journey: {
+      tribulation: 8,
+      runs: 0,
+      scriptures: ['chapter-1'],
+      ngos: ['ngo-1', 'ngo-2'],
+    },
+  });
+  const play = (): DictationGamePlay => ({
+    version: 1,
+    rage: 55,
+    bossDamage: 120,
+    tiers: { 'ngo-1': 'rare', 'ngo-2': 'epic' },
+    days: 12,
+    week: ['2026-11-30', '2026-12-01'],
+    quests: { day: '2026-12-01', sentences: 4, combo: 5, cards: 1 },
+  });
+
+  it('loads a journey stored before the play state unchanged, writing nothing', async () => {
+    const area = createMemoryArea();
+    const storage = createRiffStorage(area);
+    area.data.set(DICTATION_GAME_KEY, profile());
+
+    expect(await storage.getDictationGameState()).toEqual({
+      profile: profile(),
+      play: createDefaultDictationGamePlay(),
+    });
+    expect(area.setCalls).toEqual([]);
+  });
+
+  it('round-trips the play state, written with the journey in one set', async () => {
+    const area = createMemoryArea();
+    const storage = createRiffStorage(area);
+
+    await putGame(storage, profile(), play());
+
+    expect(DICTATION_GAME_PLAY_KEY).toBe('game:play');
+    expect(area.setCalls).toEqual([
+      [DICTATION_GAME_KEY, DICTATION_GAME_PLAY_KEY],
+    ]);
+    expect(await storage.getDictationGameState()).toEqual({
+      profile: profile(),
+      play: play(),
+    });
+  });
+
+  it('keeps game:dictation in the exact shape an older build reads', async () => {
+    const area = createMemoryArea();
+    const storage = createRiffStorage(area);
+
+    await putGame(storage, profile(), play());
+    const stored = area.data.get(DICTATION_GAME_KEY) as DictationGameProfile;
+
+    expect(Object.keys(stored).sort()).toEqual([
+      'bestStreak',
+      'journey',
+      'level',
+      'streak',
+      'totalPerfect',
+      'totalSentences',
+      'updatedAt',
+      'version',
+      'xp',
+    ]);
+    expect(Object.keys(stored.journey).sort()).toEqual([
+      'ngos',
+      'runs',
+      'scriptures',
+      'tribulation',
+    ]);
+    expect(stored.version).toBe(1);
+  });
+
+  it('reads a broken game:play as fresh and never touches the journey', async () => {
+    const area = createMemoryArea();
+    const storage = createRiffStorage(area);
+    const broken: unknown[] = [
+      null,
+      'play',
+      { ...play(), version: 2 },
+      { ...play(), armed: 'clone' },
+      { ...play(), rage: 101 },
+      { ...play(), bossDamage: 300 },
+      { ...play(), days: -1 },
+      { ...play(), tiers: { 'orb-1': 'rare' } },
+      { ...play(), tiers: { 'ngo-1': 'common' } },
+      { ...play(), week: ['today'] },
+      { ...play(), week: Array(8).fill('2026-12-01') },
+      { ...play(), quests: { ...play().quests, cards: 4 } },
+    ];
+
+    for (const value of broken) {
+      area.data.set(DICTATION_GAME_KEY, profile());
+      area.data.set(DICTATION_GAME_PLAY_KEY, value);
+
+      expect(await storage.getDictationGameState()).toEqual({
+        profile: profile(),
+        play: createDefaultDictationGamePlay(),
+      });
+      expect(area.data.get(DICTATION_GAME_KEY)).toEqual(profile());
+      expect(area.setCalls).toEqual([]);
+    }
+  });
+
+  it('keeps tiers only for cards the journey holds', async () => {
+    const area = createMemoryArea();
+    const storage = createRiffStorage(area);
+    const stray: DictationGamePlay = {
+      ...play(),
+      tiers: { 'ngo-1': 'rare', 'ngo-40': 'epic' },
+    };
+
+    await putGame(storage, profile(), stray);
+    expect(
+      (area.data.get(DICTATION_GAME_PLAY_KEY) as DictationGamePlay).tiers,
+    ).toEqual({ 'ngo-1': 'rare' });
+
+    area.data.set(DICTATION_GAME_PLAY_KEY, stray);
+    expect((await storage.getDictationGameState()).play.tiers).toEqual({
+      'ngo-1': 'rare',
+    });
+    // An older build's Xoá hành trình leaves game:play behind.
+    area.data.delete(DICTATION_GAME_KEY);
+    expect((await storage.getDictationGameState()).play.tiers).toEqual({});
+  });
+
+  it('writes neither key when either half is invalid or the update declines', async () => {
+    const area = createMemoryArea();
+    const storage = createRiffStorage(area);
+
+    await expect(
+      putGame(storage, profile(), { ...play(), rage: 200 }),
+    ).rejects.toBeInstanceOf(StorageValidationError);
+    await storage.updateDictationGame(() => null);
+
+    expect(area.setCalls).toEqual([]);
+  });
+
+  it('writes nothing when the play state cannot be read', async () => {
+    const area = createMemoryArea();
+    const storage = createRiffStorage(area);
+    const originalGet = area.get;
+    area.get = async (keys?: string | string[] | null) => {
+      if (keys === DICTATION_GAME_PLAY_KEY) {
+        throw new Error('transient storage failure');
+      }
+      return originalGet(keys);
+    };
+    const update = vi.fn(() => null);
+
+    await expect(storage.updateDictationGame(update)).rejects.toBeInstanceOf(
+      StorageReadError,
+    );
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('tells watchers about either game key and nothing else', () => {
+    const area = createMemoryArea();
+    const listeners = new Set<(changes: Record<string, unknown>) => void>();
+    area.onChanged = {
+      addListener: (listener) => listeners.add(listener),
+      removeListener: (listener) => listeners.delete(listener),
+    };
+    const heard = vi.fn();
+    const stop = createRiffStorage(area).watchDictationGame(heard);
+
+    for (const listener of listeners) {
+      listener({ [INDEX_KEY]: {} });
+      listener({ [DICTATION_GAME_KEY]: {} });
+      listener({ [DICTATION_GAME_PLAY_KEY]: {} });
+    }
+
+    expect(heard).toHaveBeenCalledTimes(2);
+    stop();
+    expect(listeners.size).toBe(0);
   });
 });
 

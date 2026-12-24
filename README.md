@@ -35,7 +35,7 @@ Không tài khoản, không backend, không lưu bản ghi âm. Mọi thứ ch�
 
 ### Game Tây Du Ký (tuỳ chọn, chạy local)
 
-Nghe chép và Luyện cùng chơi một hành trình trên máy: **3 quyển × 81 kiếp nạn**, boss mỗi 9 kiếp nạn, dòng ngộ sau mỗi câu, trang chân kinh khi hạ boss, **Hành trình**, **Tàng Kinh Các**, **Thỉnh Kinh** mở quyển mới và ảnh chia sẻ PNG. Game chỉ là lớp trình bày trên kết quả Kiểm tra sẵn có — tắt game trong Cài đặt thì mọi thứ vẫn hoạt động, Tàng Kinh Các vẫn đọc được.
+Nghe chép và Luyện cùng chơi một hành trình trên máy: **3 quyển × 81 kiếp nạn**, boss mỗi 9 kiếp nạn cần nhiều câu mới hạ, mỗi kiếp một thẻ ngộ, trang chân kinh khi hạ boss, XP không bao giờ giảm, **Hành trình**, **Tàng Kinh Các**, **Thỉnh Kinh** mở quyển mới và ảnh chia sẻ PNG. Game chỉ là lớp trình bày trên kết quả Kiểm tra sẵn có — tắt game trong Cài đặt thì mọi thứ vẫn hoạt động, Tàng Kinh Các vẫn đọc được.
 
 ### Hai cách mở panel
 

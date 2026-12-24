@@ -53,7 +53,7 @@ describe('dictationGameJourneyView (mobile port)', () => {
     expect(view.player.formLabel.length).toBeGreaterThan(0);
   });
 
-  it('passed chapter with page is cleared; without page the boss survived', () => {
+  it('passed chapter with page is cleared; without page it only says so', () => {
     const cleared = dictationGameJourneyView(
       profileWith({
         tribulation: 12,
@@ -76,6 +76,9 @@ describe('dictationGameJourneyView (mobile port)', () => {
       profileWith({ tribulation: 9 }),
     );
     expect(survived.chapters[0]?.status).toBe('survived');
+    expect(survived.chapters[0]?.statusLabel).toBe(
+      'Đã qua kiếp nạn · Chưa mở trang',
+    );
     expect(survived.chapters[0]?.boss.defeated).toBe(false);
     expect(survived.chapters[1]?.status).toBe('current');
   });

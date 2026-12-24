@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { dictationGameHud } from '@/features/dictation-game/rules';
 import {
+  createDefaultDictationGamePlay,
   createDefaultDictationGameProfile,
   DICTATION_GAME_MAX_LEVEL,
   type DictationGameProfile,
@@ -21,11 +22,13 @@ function profileAt(
   };
 }
 
+const PLAY = createDefaultDictationGamePlay();
+
 describe('dictation game HUD model', () => {
-  it('shows level, XP, streak and the upcoming boss with its HP', () => {
+  it('shows level, XP, streak and the upcoming boss with the HP it has left', () => {
     const hud = dictationGameHud(
       profileAt(8, { level: 3, xp: 120, streak: 5, bestStreak: 9 }),
-      12,
+      { ...PLAY, bossDamage: 120 },
     );
 
     expect(hud).toMatchObject({
@@ -44,12 +47,12 @@ describe('dictation game HUD model', () => {
       id: 'boss-hon-the-ma-vuong',
       kind: 'boss',
       name: 'Hỗn Thế Ma Vương',
-      hp: 96,
+      hp: 180,
     });
   });
 
   it('moves to the next chapter after the ninth tribulation', () => {
-    const hud = dictationGameHud(profileAt(9), 8);
+    const hud = dictationGameHud(profileAt(9), PLAY);
 
     expect(hud.chapterNumber).toBe(2);
     expect(hud.chapterName).toBe('Ngũ Hành Sơn');
@@ -57,12 +60,12 @@ describe('dictation game HUD model', () => {
       id: 'minion-tieu-yeu-ca-phe',
       kind: 'minion',
       name: 'Tiểu Yêu Cà Phê',
-      hp: 64,
+      hp: null,
     });
   });
 
-  it('starts at chapter 1 with the first minion before any check', () => {
-    const hud = dictationGameHud(profileAt(0), 4);
+  it('starts at chapter 1 with the first minion, which has no HP', () => {
+    const hud = dictationGameHud(profileAt(0), { ...PLAY, bossDamage: 50 });
 
     expect(hud.tribulation).toBe(0);
     expect(hud.chapterNumber).toBe(1);
@@ -70,23 +73,12 @@ describe('dictation game HUD model', () => {
       id: 'minion-tieu-yeu-ca-phe',
       kind: 'minion',
       name: 'Tiểu Yêu Cà Phê',
-      hp: 32,
-    });
-  });
-
-  it('omits HP when the current sentence is already answered', () => {
-    const hud = dictationGameHud(profileAt(4), 0);
-
-    expect(hud.foe).toEqual({
-      id: 'minion-tieu-yeu-deadline',
-      kind: 'minion',
-      name: 'Tiểu Yêu Hạn Chót',
       hp: null,
     });
   });
 
   it('has no foe and marks the journey complete at 81', () => {
-    const hud = dictationGameHud(profileAt(81), 10);
+    const hud = dictationGameHud(profileAt(81), PLAY);
 
     expect(hud.complete).toBe(true);
     expect(hud.foe).toBeNull();
@@ -98,7 +90,7 @@ describe('dictation game HUD model', () => {
   it('floors the level cap without inventing a next level', () => {
     const hud = dictationGameHud(
       profileAt(12, { level: DICTATION_GAME_MAX_LEVEL, xp: 0 }),
-      10,
+      PLAY,
     );
 
     expect(hud.maxLevel).toBe(true);
@@ -111,12 +103,12 @@ describe('dictation game HUD model', () => {
       journey: { ...profileAt(4).journey, runs },
     });
 
-    expect(dictationGameHud(withRuns(0), 6).volumeNumber).toBe(1);
-    expect(dictationGameHud(withRuns(1), 6).volumeNumber).toBe(2);
-    expect(dictationGameHud(withRuns(2), 6).volumeNumber).toBe(3);
+    expect(dictationGameHud(withRuns(0), PLAY).volumeNumber).toBe(1);
+    expect(dictationGameHud(withRuns(1), PLAY).volumeNumber).toBe(2);
+    expect(dictationGameHud(withRuns(2), PLAY).volumeNumber).toBe(3);
     // Runs past the last volume replay Quyển 3.
-    expect(dictationGameHud(withRuns(3), 6).volumeNumber).toBe(3);
-    expect(dictationGameHud(withRuns(9), 6).volumeNumber).toBe(3);
+    expect(dictationGameHud(withRuns(3), PLAY).volumeNumber).toBe(3);
+    expect(dictationGameHud(withRuns(9), PLAY).volumeNumber).toBe(3);
   });
 });
 
@@ -126,7 +118,7 @@ describe('dictation game HUD model on Quyển 2', () => {
       ...profileAt(8),
       journey: { ...profileAt(8).journey, runs: 1 },
     };
-    const hud = dictationGameHud(secondRun, 6);
+    const hud = dictationGameHud(secondRun, PLAY);
 
     expect(hud.volumeNumber).toBe(2);
     expect(hud.chapterName).toBe('Bình Đỉnh Sơn');
@@ -144,7 +136,7 @@ describe('dictation game HUD model on Quyển 3', () => {
       ...profileAt(8),
       journey: { ...profileAt(8).journey, runs: 2 },
     };
-    const hud = dictationGameHud(thirdRun, 6);
+    const hud = dictationGameHud(thirdRun, PLAY);
 
     expect(hud.volumeNumber).toBe(3);
     expect(hud.chapterName).toBe('Hoàng Phong Lĩnh');
@@ -161,7 +153,7 @@ describe('dictation game HUD model on Quyển 3', () => {
         ...profileAt(80),
         journey: { ...profileAt(80).journey, runs: 2 },
       },
-      6,
+      PLAY,
     );
 
     expect(hud.chapterName).toBe('Kinh Cức Lĩnh');

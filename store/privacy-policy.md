@@ -56,11 +56,14 @@ RiffEcho uses `chrome.storage.local` (and `localStorage` for the theme mirror) t
   500 answers; up to 90 days, 2,000 answers on mobile);
 - the local Tây Du Ký game profile (`game:dictation`): level, XP, streak,
   journey progress, opened ngộ lines and scripture pages, shared by Dictation
-  and Practice.
+  and Practice;
+- the local game play state (`game:play`): rage, damage on the current boss,
+  card tiers, the number of days studied with the last seven dates, and today's
+  quest progress.
 
 Dictation sessions stay in the panel's memory. Practice takes, live transcripts,
 Check diffs and attempts also stay in panel memory; they are not written to
-storage. The game profile is the only game-related record saved locally. Panel `/btw` conversations stay in
+storage. The game profile and play state are the only game-related records saved locally. Panel `/btw` conversations stay in
 panel memory and popup `/btw` conversations stay in popup memory; neither is
 written to storage, and closing the popup aborts its request. You can delete saved
 videos/progress in the extension, clear the AI cache in Settings, remove the API
@@ -327,7 +330,7 @@ tới Google Gemini Live để hiện chữ trong lúc nói; RiffEcho không lư
 transcript, chữ chỉ sống trong bộ nhớ panel cho lần ghi hiện tại. **Kiểm tra** ở
 Luyện so chữ Máy nghe nghe được với câu đích bằng word-level diff trên máy — chỉ
 là text-match, không phải điểm phát âm, không gửi đi và không lưu; hành trình game
-Tây Du Ký lưu local ở `game:dictation`. Chat `/btw`
+Tây Du Ký lưu local ở `game:dictation` và `game:play`. Chat `/btw`
 trong panel giữ
 trong bộ nhớ panel; bản trong popup chỉ gửi câu hỏi + lịch sử chat, không kèm bối
 cảnh video, giữ trong bộ nhớ popup và dừng khi đóng popup. Không analytics, không

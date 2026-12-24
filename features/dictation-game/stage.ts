@@ -1,10 +1,11 @@
 /**
- * Battle-stage beat for the Tây Du Ký HUD (v1.32, issue #121).
+ * Battle-stage beat for the Tây Du Ký HUD (v1.32, issue #121; ticket H1).
  *
  * Pure: the latest `DictationGameReward` is the only input, so React never
- * re-derives the engine's turn, damage or defeat rules. The stage renders one
- * beat per counted check: player lunge, foe lunge, a frozen draw or the final
- * victory pose. CSS owns all motion; reduced motion keeps the stamp and pose.
+ * re-derives the engine's damage or defeat rules. The stage renders one beat
+ * per counted check: the player strikes, a minion runs away, or the final
+ * victory pose. Nothing ever hits the player. CSS owns all motion; reduced
+ * motion keeps the stamp and pose.
  */
 
 import type { DictationGameReward } from '@/lib/dictation-game';
@@ -14,12 +15,7 @@ import {
   type DictationGameStamp,
 } from './copy';
 
-export type DictationGameStageTurn =
-  | 'idle'
-  | 'player'
-  | 'foe'
-  | 'draw'
-  | 'victory';
+export type DictationGameStageTurn = 'idle' | 'player' | 'fled' | 'victory';
 
 export type DictationGameStagePose =
   | 'idle'
@@ -28,18 +24,14 @@ export type DictationGameStagePose =
   | 'defeat'
   | 'victory';
 
-export type DictationGameDamageTarget = 'player' | 'foe';
-
 export type DictationGameStageBeat = {
   turn: DictationGameStageTurn;
   playerPose: DictationGameStagePose;
   foePose: DictationGameStagePose;
   /** Static stamp; also the reduced-motion fallback. */
   stamp: DictationGameStamp | null;
-  /** Floating number, formatted from the reward only. */
+  /** HP a boss just lost, floating over it. */
   damageText: string | null;
-  damageTarget: DictationGameDamageTarget | null;
-  playerHit: boolean;
   foeHit: boolean;
   foeDefeated: boolean;
   /** True only when the fallen foe was a chapter boss. */
@@ -49,7 +41,7 @@ export type DictationGameStageBeat = {
 /**
  * How long the stage keeps the resolved encounter before returning to the
  * upcoming foe. Shared with the banner scheduler so the boss intro waits for
- * the minion's attack to settle.
+ * the minion fight to settle.
  */
 export const DICTATION_GAME_STAGE_BATTLE_MS = 1500;
 
@@ -59,17 +51,14 @@ export const DICTATION_GAME_STAGE_IDLE: DictationGameStageBeat = {
   foePose: 'idle',
   stamp: null,
   damageText: null,
-  damageTarget: null,
-  playerHit: false,
   foeHit: false,
   foeDefeated: false,
   bossDefeated: false,
 };
 
 /**
- * One beat per reward. Accuracy decides the turn (owned by the battle
- * adapter); this helper only lays the animation out and formats the floating
- * number. `battle === null` means the journey is complete at Linh Sơn.
+ * One beat per reward. `battle === null` means the journey is complete at
+ * Linh Sơn.
  */
 export function dictationGameStageBeat(
   reward: DictationGameReward | null,
@@ -86,42 +75,28 @@ export function dictationGameStageBeat(
     };
   }
 
-  const { battle } = reward;
+  const { outcome, boss } = reward.battle;
 
-  if (battle.turn === 'draw') {
+  if (outcome === 'fled') {
     return {
       ...DICTATION_GAME_STAGE_IDLE,
-      turn: 'draw',
-      stamp: DICTATION_GAME_STAMP.draw,
+      turn: 'fled',
+      stamp: DICTATION_GAME_STAMP.fled,
     };
   }
 
-  if (battle.turn === 'foe') {
-    return {
-      ...DICTATION_GAME_STAGE_IDLE,
-      turn: 'foe',
-      playerPose: 'hurt',
-      foePose: 'attack',
-      stamp: DICTATION_GAME_STAMP.foeAttack,
-      damageText:
-        reward.xpDelta < 0 ? `-${Math.abs(reward.xpDelta)} XP` : null,
-      damageTarget: 'player',
-      playerHit: true,
-    };
-  }
-
+  const defeated = outcome === 'defeated';
   return {
     ...DICTATION_GAME_STAGE_IDLE,
     turn: 'player',
     playerPose: 'attack',
-    foePose: battle.defeated ? 'defeat' : 'hurt',
+    foePose: defeated ? 'defeat' : 'hurt',
     stamp: reward.bossDefeated
       ? DICTATION_GAME_STAMP.bossDefeat
       : DICTATION_GAME_STAMP.playerAttack,
-    damageText: battle.damage > 0 ? `-${battle.damage}` : null,
-    damageTarget: 'foe',
+    damageText: boss === null ? null : `-${boss.damage}`,
     foeHit: true,
-    foeDefeated: battle.defeated,
+    foeDefeated: defeated,
     bossDefeated: reward.bossDefeated,
   };
 }

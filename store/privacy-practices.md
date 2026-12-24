@@ -74,7 +74,7 @@ Optional /btw questions and, in the panel, the video context the learner chooses
 ### User activity — Yes
 
 ```text
-Practice progress, riff status, loop marks, saved videos and the local game profile (`game:dictation`) stored in Chrome storage. Attempts and check results otherwise stay in panel memory. Not transmitted.
+Practice progress, riff status, loop marks, saved videos and the local game profile and play state (`game:dictation`, `game:play`) stored in Chrome storage. Attempts and check results otherwise stay in panel memory. Not transmitted.
 ```
 
 ### Website content — Yes

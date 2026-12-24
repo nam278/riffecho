@@ -745,11 +745,7 @@ export function JourneyScreen({
                   {selected.boss.title}
                 </p>
                 <p className="mt-1 text-xs leading-snug font-bold">
-                  {selected.boss.defeated
-                    ? 'Đã hạ boss'
-                    : selected.status === 'survived'
-                      ? 'Boss còn sống'
-                      : 'Chưa hạ boss'}
+                  {selected.boss.defeated ? 'Đã hạ boss' : 'Chưa hạ boss'}
                 </p>
               </div>
             </div>

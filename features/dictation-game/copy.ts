@@ -17,6 +17,7 @@ import {
   type DictationGameFinalStatus,
   type DictationGameFoe,
   type DictationGameReward,
+  type DictationGameSaveStatus,
   type DictationGameScripturePage,
   type DictationGameVolume,
 } from '@/lib/dictation-game';
@@ -25,7 +26,7 @@ import type { DictationGamePrestigeView } from './journey';
 
 export const DICTATION_GAME_SETTINGS_LABEL = 'Game Nghe chép';
 export const DICTATION_GAME_SETTINGS_HINT =
-  'Mỗi câu chép là một kiếp nạn trên hành trình Tây Du Ký: XP, cấp, chuỗi, boss mỗi 9 kiếp nạn. Tắt để ẩn HUD; hồ sơ vẫn giữ trên máy.';
+  'Chép câu để đi hành trình Tây Du Ký: XP, cấp, chuỗi; cuối mỗi chặng là một boss nhiều máu. Tắt để ẩn HUD; hồ sơ vẫn giữ trên máy.';
 
 /** Tàng Kinh Các reading page (v1.32, issue #123). */
 export const DICTATION_GAME_LIBRARY_TITLE = 'Tàng Kinh Các';
@@ -68,8 +69,7 @@ export function dictationGameNgoShareLabel(tribulation: number): string {
 /** Battle stamps; the only text inside the aria-hidden stage (#121). */
 export const DICTATION_GAME_STAMP = {
   playerAttack: 'VẢ!',
-  foeAttack: 'BỊ VẢ!',
-  draw: 'HÒA!',
+  fled: 'CHẠY MẤT!',
   bossDefeat: 'HẠ GỤC!',
 } as const;
 
@@ -114,7 +114,6 @@ export function dictationGameBossBannerLabel(
 }
 
 /** Save-state note under a scripture page (#122); the write is best-effort. */
-export type DictationGameSaveStatus = 'idle' | 'saving' | 'saved' | 'error';
 
 export function dictationGameScriptureSaveNote(
   status: DictationGameSaveStatus,
@@ -254,29 +253,32 @@ export function dictationGameFoeKindLabel(
   return kind === 'boss' ? 'Boss' : 'Tiểu yêu';
 }
 
+/** What the sentence did to the foe in front. */
+function battleOutcomeLine(
+  battle: NonNullable<DictationGameReward['battle']>,
+): string {
+  const { foe, boss, outcome } = battle;
+  if (outcome === 'fled') return `${foe.name} chạy mất`;
+  if (boss === null) return `${foe.name} gục`;
+  return outcome === 'defeated'
+    ? `Hạ gục ${foe.name}!`
+    : `${foe.name} mất ${boss.damage} HP, còn ${boss.hpAfter}`;
+}
+
 /**
- * One counted check, written as one reward line: XP delta, perfect marker,
- * the blow (damage/HP), the outcome and a level-up marker when one happened.
+ * One counted check, written as one reward line: XP, perfect marker, what
+ * happened to the foe, a finished daily quest and a level-up.
  */
 export function dictationGameRewardLine(reward: DictationGameReward): string {
-  const parts = [`${reward.xpDelta > 0 ? '+' : ''}${reward.xpDelta} XP`];
+  const parts = [`+${reward.xpDelta} XP`];
   if (reward.perfect) {
     parts.push('Hoàn hảo');
   }
   if (reward.battle !== null) {
-    const { battle } = reward;
-    parts.push(`đòn ${battle.damage}/${battle.hp}`);
-    if (reward.bossDefeated) {
-      parts.push(`Hạ gục ${battle.foe.name}!`);
-    } else if (battle.foe.kind === 'boss' && reward.xpDelta === 0) {
-      parts.push(`${battle.foe.name} cầm hoà`);
-    } else if (battle.foe.kind === 'boss') {
-      parts.push(`${battle.foe.name} phản đòn`);
-    } else if (battle.defeated) {
-      parts.push(`${battle.foe.name} gục`);
-    } else {
-      parts.push(`${battle.foe.name} còn sống`);
-    }
+    parts.push(battleOutcomeLine(reward.battle));
+  }
+  if (reward.quests.length > 0) {
+    parts.push('xong nhiệm vụ ngày');
   }
   if (reward.levelsGained > 0) {
     parts.push('lên cấp!');
@@ -308,7 +310,7 @@ export const DICTATION_GAME_JOURNEY_TITLE = 'Hành trình';
 export const DICTATION_GAME_JOURNEY_CHAPTER_CLEARED_LABEL =
   'Đã qua kiếp nạn · Đã hạ boss';
 export const DICTATION_GAME_JOURNEY_CHAPTER_SURVIVED_LABEL =
-  'Đã qua kiếp nạn · Boss còn sống';
+  'Đã qua kiếp nạn · Chưa mở trang';
 export const DICTATION_GAME_JOURNEY_CHAPTER_UPCOMING_LABEL = 'Chưa tới';
 export const DICTATION_GAME_JOURNEY_NGOS_LABEL = 'Ngộ gần đây';
 export const DICTATION_GAME_COMPANION_FROM_START_LABEL = 'Đi cùng từ đầu';

@@ -4,13 +4,11 @@
  * The compact text strip reads everything from the stored profile; React only
  * lays it out. The upcoming foe and chapter come from the next tribulation, so
  * the strip points at the encounter the next check will start, not the one just
- * finished. HP is `words * 8` for the sentence currently in the card; when the
- * sentence is already answered the caller passes 0 and the strip omits HP (the
- * reward line carries the finished battle).
+ * finished. Only a boss has HP: what is left of its 300.
  */
 
 import {
-  DICTATION_GAME_HP_PER_WORD,
+  DICTATION_GAME_BOSS_HP,
   DICTATION_GAME_JOURNEY_TRIBULATIONS,
   DICTATION_GAME_MAX_LEVEL,
   DICTATION_GAME_VOLUMES,
@@ -19,6 +17,7 @@ import {
   dictationGameXpForNextLevel,
   foeForTribulation,
   type DictationGameFoe,
+  type DictationGamePlay,
   type DictationGameProfile,
   type DictationGameVolume,
 } from '@/lib/dictation-game';
@@ -28,7 +27,7 @@ export type DictationGameHudFoe = {
   id: string;
   kind: DictationGameFoe['kind'];
   name: string;
-  /** HP for the sentence in the card; null when it is already answered. */
+  /** HP the boss has left; null for a minion. */
   hp: number | null;
 };
 
@@ -54,7 +53,7 @@ export type DictationGameHudModel = {
 /** `volumes` is the shipped list; tests inject a longer one. */
 export function dictationGameHud(
   profile: DictationGameProfile,
-  wordCount: number,
+  play: DictationGamePlay,
   volumes: readonly DictationGameVolume[] = DICTATION_GAME_VOLUMES,
 ): DictationGameHudModel {
   const tribulation = profile.journey.tribulation;
@@ -85,7 +84,10 @@ export function dictationGameHud(
             id: foe.id,
             kind: foe.kind,
             name: foe.name,
-            hp: wordCount > 0 ? wordCount * DICTATION_GAME_HP_PER_WORD : null,
+            hp:
+              foe.kind === 'boss'
+                ? DICTATION_GAME_BOSS_HP - play.bossDamage
+                : null,
           },
   };
 }

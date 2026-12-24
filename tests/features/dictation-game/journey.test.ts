@@ -156,6 +156,10 @@ describe('journey drawer map', () => {
       scriptureOpened: false,
     });
     expect(survived.chapters[0]!.boss.defeated).toBe(false);
+    // The boss cannot outlive its chapter any more: only the page is missing.
+    expect(survived.chapters[0]!.statusLabel).toBe(
+      'Đã qua kiếp nạn · Chưa mở trang',
+    );
   });
 
   it('keeps pages collected in earlier runs without marking the chapter passed', () => {

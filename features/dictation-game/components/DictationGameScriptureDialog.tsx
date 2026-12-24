@@ -27,6 +27,7 @@ import {
 import {
   dictationGameScripturePage,
   type DictationGameScriptureId,
+  type DictationGameSaveStatus,
 } from '@/lib/dictation-game';
 
 import '../scripture-dialog.css';
@@ -38,7 +39,6 @@ import {
   dictationGameScriptureProgress,
   dictationGameScriptureSaveNote,
   dictationGameScriptureStamp,
-  type DictationGameSaveStatus,
 } from '../copy';
 import type { DictationGamePrestigeView } from '../journey';
 import { PrestigeCard } from './PrestigeCard';

@@ -1,10 +1,10 @@
 /**
  * One panel above the practice cards (mobile spec §6.4/§6.5): the progress
  * row ("Đã chép" / "Đã luyện") over the Tây Du Ký row (ticket #174: level,
- * XP, streak/tribulation and the last reward line). Only the rows that apply
- * render, and without a row there is no panel. The panel pads its own bottom
- * and the practice-card containers add no top padding, so the stack keeps a
- * uniform 8px rhythm.
+ * XP, streak, tribulation or the boss's HP, and the last reward line). Only
+ * the rows that apply render, and without a row there is no panel. The panel
+ * pads its own bottom and the practice-card containers add no top padding, so
+ * the stack keeps a uniform 8px rhythm.
  */
 import { Captions, Headphones } from 'lucide-react';
 
@@ -66,8 +66,10 @@ export function PracticePanel({
                 value={game.xpPercent}
               />
               <span className="shrink-0 text-[11px] font-bold text-muted-foreground tabular-nums">
-                XP {game.xp}/{game.xpNext} · Chuỗi {game.streak} · Kiếp{' '}
-                {game.tribulation}/{game.tribulationTotal}
+                XP {game.xp}/{game.xpNext} · Chuỗi {game.streak} ·{' '}
+                {game.boss !== null
+                  ? `Boss ${game.boss.hp}/${game.boss.hpMax}`
+                  : `Kiếp ${game.tribulation}/${game.tribulationTotal}`}
               </span>
             </div>
             {/* Always mounted so the first reward is announced. */}

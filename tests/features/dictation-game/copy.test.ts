@@ -62,6 +62,15 @@ const VOLUME_1 = DICTATION_GAME_VOLUME_1;
 const VOLUME_2 = DICTATION_GAME_VOLUME_2;
 const VOLUME_3 = DICTATION_GAME_VOLUME_3;
 
+const BOSS = {
+  kind: 'boss' as const,
+  id: 'boss-hon-the-ma-vuong',
+  chapter: 1,
+  name: 'Hỗn Thế Ma Vương',
+  title: 'Ma Vương Thử Việc',
+  taunt: 'Thử việc lương 85%, nhiệt huyết phải 100%. Còn thắc mắc gì không em?',
+};
+
 function battle(
   overrides: Partial<DictationGameBattle> = {},
 ): DictationGameBattle {
@@ -72,11 +81,23 @@ function battle(
       name: 'Tiểu Yêu Cà Phê',
       title: 'Quái Vật Thức Khuya',
     },
-    turn: 'player',
-    damage: 12,
-    hp: 40,
-    defeated: false,
+    outcome: 'defeated',
+    boss: null,
     ...overrides,
+  };
+}
+
+function bossBattle(damage: number, hpAfter: number): DictationGameBattle {
+  return {
+    foe: BOSS,
+    outcome: hpAfter === 0 ? 'defeated' : 'hit',
+    boss: {
+      damage,
+      multiplier: 1,
+      hpBefore: hpAfter + damage,
+      hpAfter,
+      hpMax: 300,
+    },
   };
 }
 
@@ -87,36 +108,33 @@ function reward(
     baseXp: 12,
     xpDelta: 12,
     perfect: false,
-    accuracy: 0.75,
-    streak: 1,
-    bestStreak: 1,
+    accuracy: 0.6,
+    comboBefore: 0,
+    streak: 0,
+    bestStreak: 0,
     levelsGained: 0,
-    levelsLost: 0,
     tribulation: 1,
     chapter: 1,
     battle: battle(),
     bossDefeated: false,
     ngoId: 'ngo-1',
     scriptureId: null,
+    card: null,
+    rage: { before: 0, after: 9, gained: 9, spent: 0 },
+    skill: null,
+    quests: [],
     ...overrides,
   };
 }
-
-const BOSS = {
-  kind: 'boss' as const,
-  id: 'boss-hon-the-ma-vuong',
-  chapter: 1,
-  name: 'Hỗn Thế Ma Vương',
-  title: 'Ma Vương Thử Việc',
-  taunt: 'Thử việc lương 85%, nhiệt huyết phải 100%. Còn thắc mắc gì không em?',
-};
 
 describe('dictation game settings copy', () => {
   it('labels the shared game toggle and says the profile survives', () => {
     expect(DICTATION_GAME_SETTINGS_LABEL).toBe('Game Nghe chép');
     expect(DICTATION_GAME_SETTINGS_HINT).toContain('Tây Du Ký');
     expect(DICTATION_GAME_SETTINGS_HINT).toContain('hồ sơ');
-    expect(DICTATION_GAME_SETTINGS_HINT).toContain('9 kiếp nạn');
+    expect(DICTATION_GAME_SETTINGS_HINT).toContain('boss');
+    // A boss takes several sentences: one sentence is not one kiếp nạn.
+    expect(DICTATION_GAME_SETTINGS_HINT).not.toContain('Mỗi câu chép là');
   });
 });
 
@@ -144,82 +162,53 @@ describe('dictation game ngộ line', () => {
 });
 
 describe('dictation game reward line', () => {
-  it('formats a perfect boss defeat with damage and HP', () => {
+  it('formats a perfect boss defeat', () => {
     const line = dictationGameRewardLine(
       reward({
-        baseXp: 80,
         xpDelta: 230,
         perfect: true,
-        accuracy: 1,
         tribulation: 9,
-        chapter: 1,
-        battle: battle({
-          foe: BOSS,
-          damage: 80,
-          hp: 64,
-          defeated: true,
-        }),
+        battle: bossBattle(88, 0),
         bossDefeated: true,
       }),
     );
 
-    expect(line).toBe(
-      '+230 XP · Hoàn hảo · đòn 80/64 · Hạ gục Hỗn Thế Ma Vương!',
-    );
+    expect(line).toBe('+230 XP · Hoàn hảo · Hạ gục Hỗn Thế Ma Vương!');
   });
 
-  it('formats a boss counterattack as a negative reward', () => {
+  it('says how much HP a standing boss lost and keeps', () => {
     const line = dictationGameRewardLine(
-      reward({
-        baseXp: 40,
-        xpDelta: -40,
-        accuracy: 0.4,
-        streak: 0,
-        battle: battle({
-          foe: BOSS,
-          turn: 'foe',
-          damage: 40,
-          hp: 64,
-          defeated: false,
-        }),
-      }),
+      reward({ xpDelta: 40, accuracy: 0.4, battle: bossBattle(40, 260) }),
     );
 
-    expect(line).toBe('-40 XP · đòn 40/64 · Hỗn Thế Ma Vương phản đòn');
+    expect(line).toBe('+40 XP · Hỗn Thế Ma Vương mất 40 HP, còn 260');
   });
 
-  it('formats a zero-delta boss draw without claiming a counterattack', () => {
-    const line = dictationGameRewardLine(
-      reward({
-        baseXp: 0,
-        xpDelta: 0,
-        accuracy: 0.5,
-        battle: battle({
-          foe: BOSS,
-          turn: 'draw',
-          damage: 32,
-          hp: 64,
-          defeated: false,
-        }),
-      }),
+  it('formats a beaten and a fleeing minion', () => {
+    expect(dictationGameRewardLine(reward())).toBe(
+      '+12 XP · Tiểu Yêu Cà Phê gục',
     );
-
-    expect(line).toBe('0 XP · đòn 32/64 · Hỗn Thế Ma Vương cầm hoà');
-  });
-
-  it('formats a minion fight without boss copy', () => {
-    expect(
-      dictationGameRewardLine(reward()),
-    ).toBe('+12 XP · đòn 12/40 · Tiểu Yêu Cà Phê còn sống');
-
     expect(
       dictationGameRewardLine(
-        reward({
-          xpDelta: 18,
-          battle: battle({ damage: 40, hp: 40, defeated: true }),
-        }),
+        reward({ xpDelta: 0, battle: battle({ outcome: 'fled' }) }),
       ),
-    ).toBe('+18 XP · đòn 40/40 · Tiểu Yêu Cà Phê gục');
+    ).toBe('+0 XP · Tiểu Yêu Cà Phê chạy mất');
+  });
+
+  it('never announces a counterattack or lost XP', () => {
+    for (const outcome of [bossBattle(20, 280), battle({ outcome: 'fled' })]) {
+      const line = dictationGameRewardLine(
+        reward({ xpDelta: 0, accuracy: 0, battle: outcome }),
+      );
+
+      expect(line).not.toMatch(/phản đòn|cầm hoà|còn sống|-\d+ XP|tụt|mất cấp/);
+    }
+  });
+
+  it('says when a daily quest paid into the XP', () => {
+    expect(
+      dictationGameRewardLine(reward({ xpDelta: 62, quests: ['combo'] })),
+    ).toBe('+62 XP · Tiểu Yêu Cà Phê gục · xong nhiệm vụ ngày');
   });
 
   it('keeps a completed-journey reward line without a battle', () => {
@@ -428,11 +417,10 @@ describe('dictation game foe labels', () => {
 });
 
 describe('dictation game battle stamps', () => {
-  it('keeps the four static stamps readable without motion', () => {
+  it('keeps the three static stamps readable without motion', () => {
     expect(DICTATION_GAME_STAMP).toEqual({
       playerAttack: 'VẢ!',
-      foeAttack: 'BỊ VẢ!',
-      draw: 'HÒA!',
+      fled: 'CHẠY MẤT!',
       bossDefeat: 'HẠ GỤC!',
     });
   });

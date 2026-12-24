@@ -2,7 +2,6 @@ import { GuidedDrillCard } from '@/features/drill/components/GuidedDrillCard';
 import { DictationCard } from '@/features/dictation/components/DictationCard';
 import { DictationGameHud } from '@/features/dictation-game/components/DictationGameHud';
 import { dictationGameHud } from '@/features/dictation-game/rules';
-import { dictationWordCount } from '@/lib/dictation';
 
 import type { PanelController } from '../use-panel-controller';
 
@@ -64,12 +63,11 @@ export function PanelFooter({ panel }: PanelFooterProps) {
       >
         {/* Tây Du Ký text HUD + battle stage (#120/#121). Fixed height:
             attacks and story banners never move the pinned input card. */}
-        {dictationGame.enabled && dictationGame.profile !== null ? (
+        {dictationGame.enabled &&
+        dictationGame.profile !== null &&
+        dictationGame.play !== null ? (
           <DictationGameHud
-            hud={dictationGameHud(
-              dictationGame.profile,
-              dictation.exposed ? 0 : dictation.wordCount,
-            )}
+            hud={dictationGameHud(dictationGame.profile, dictationGame.play)}
             onOpenJourney={() => setJourneyOpen(true)}
             onOpenLibrary={openScriptureLibrary}
             reward={dictationGame.reward}
@@ -125,15 +123,6 @@ export function PanelFooter({ panel }: PanelFooterProps) {
       (segment) => segment.id === view.activeSegmentId,
     ) ?? -1;
   const segmentRange = range?.source === 'segment' ? range : null;
-  // Before Kiểm tra the HUD foe carries the target sentence's HP; after it the
-  // reward line owns the finished battle (0 hides HP), like Nghe chép. A manual
-  // A/B range has no target sentence.
-  const hudWordCount =
-    checkResult === null &&
-    segmentRange !== null &&
-    activeSegment !== null
-      ? dictationWordCount(activeSegment.text)
-      : 0;
 
   return (
     <section
@@ -143,9 +132,11 @@ export function PanelFooter({ panel }: PanelFooterProps) {
       {/* The shared Tây Du Ký journey between Nghe chép and Luyện: the HUD
           sits above the card and the panel dialogs (scripture/Hành trình) are
           already panel-level. Game off keeps the diff, only the HUD hides. */}
-      {dictationGame.enabled && dictationGame.profile !== null ? (
+      {dictationGame.enabled &&
+      dictationGame.profile !== null &&
+      dictationGame.play !== null ? (
         <DictationGameHud
-          hud={dictationGameHud(dictationGame.profile, hudWordCount)}
+          hud={dictationGameHud(dictationGame.profile, dictationGame.play)}
           onOpenJourney={() => setJourneyOpen(true)}
           onOpenLibrary={openScriptureLibrary}
           reward={dictationGame.reward}

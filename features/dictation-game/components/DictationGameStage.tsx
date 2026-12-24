@@ -1,5 +1,5 @@
 /**
- * Turn-based battle stage for the Tây Du Ký HUD (v1.32, issue #121).
+ * Battle stage for the Tây Du Ký HUD (v1.32, issue #121).
  *
  * Player left, foe right, VS in the middle. The art layer is `aria-hidden`;
  * the names, level and HP next to it stay real text. Every animation is a
@@ -63,9 +63,6 @@ export function DictationGameStage({
               <div className="riff-battle__portrait h-9 w-9 overflow-hidden rounded-full border-2 border-foreground bg-background">
                 <DictationGamePortrait portraitKey="te-thien" />
               </div>
-              {beat.playerHit ? (
-                <span className="riff-battle__flash riff-battle__flash--player" />
-              ) : null}
             </div>
           </div>
           <p className="mt-0.5 truncate text-[9px] leading-tight font-black">
@@ -96,7 +93,7 @@ export function DictationGameStage({
                   <DictationGamePortrait portraitKey={foePortraitKey} />
                 </div>
                 {beat.foeHit ? (
-                  <span className="riff-battle__flash riff-battle__flash--foe" />
+                  <span className="riff-battle__flash" />
                 ) : null}
               </div>
             ) : (
@@ -125,25 +122,11 @@ export function DictationGameStage({
         key={`fx-${seq}`}
       >
         {beat.turn === 'player' ? <SpeedLines /> : null}
-        {beat.turn === 'player' || beat.turn === 'foe' ? (
-          <span
-            className={cn(
-              'riff-battle__impact',
-              beat.turn === 'foe'
-                ? 'riff-battle__impact--player'
-                : 'riff-battle__impact--foe',
-            )}
-          />
+        {beat.turn === 'player' ? (
+          <span className="riff-battle__impact" />
         ) : null}
         {beat.damageText !== null ? (
-          <span
-            className={cn(
-              'riff-battle__damage absolute font-display',
-              beat.damageTarget === 'player'
-                ? 'top-2 left-9 text-primary'
-                : 'top-2 right-9 text-primary',
-            )}
-          >
+          <span className="riff-battle__damage absolute top-2 right-9 font-display text-primary">
             {beat.damageText}
           </span>
         ) : null}
