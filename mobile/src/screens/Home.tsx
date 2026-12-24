@@ -38,6 +38,7 @@ import {
 } from '@/state/library';
 import { classifyHomeInput, type ChannelLink } from '@/state/home-input';
 import { asCaptionGap } from '@/state/watch-only';
+import { rememberChannel } from '@/state/channel-ids';
 import { clockMs, videoCount } from '@/state/youtube-format';
 import { useBackDismiss } from '@/app/use-back';
 import { BtwSheet } from '@/screens/BtwSheet';
@@ -588,6 +589,7 @@ export function HomeScreen({ storage, onOpenPlayer, memory }: HomeProps) {
     if (pendingRef.current !== null) return;
     setPending({ kind: 'result', videoId: item.videoId });
     setOpenError(null);
+    rememberChannel(item.videoId, item.channelId);
     const leave = leaveRef.current.signal;
     // Read at the tap: the row is what the learner picked from.
     const list = kept.browse.view;

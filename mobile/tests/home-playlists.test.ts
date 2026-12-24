@@ -53,6 +53,7 @@ vi.mock('@/screens/Player', () => ({
 import { AppShell } from '@/app/AppShell';
 import { runBackLayer } from '@/app/back';
 import { createBrowseMemory, type BrowseMemory } from '@/state/browse';
+import { knownChannel } from '@/state/channel-ids';
 import type { AutoNextSession } from '@/state/next-video';
 
 import channelReply from './fixtures/youtube-channel.json';
@@ -519,6 +520,40 @@ describe('what a video was opened from', () => {
       linkIndex: 5,
     });
     expect(sent()).toEqual([]);
+  });
+
+  it('keeps the channel a search row links to for the video it opens', async () => {
+    const channelId = 'UCsooa4yRKGN_zEE8iknghZA';
+    youtube({
+      search: {
+        contents: [
+          {
+            videoRenderer: {
+              videoId: 'abc123XYZ-_',
+              title: { runs: [{ text: 'Search Video' }] },
+              ownerText: {
+                runs: [
+                  {
+                    text: 'TED-Ed',
+                    navigationEndpoint: {
+                      browseEndpoint: { browseId: channelId },
+                    },
+                  },
+                ],
+              },
+            },
+          },
+        ],
+      },
+    });
+    const container = await render(
+      createElement(AppShell, { storage: memoryStorage() }),
+    );
+    await typeAndSubmit(container, 'listening');
+    await click(button(container, 'Mở Search Video'));
+
+    expect(player?.videoId).toBe('abc123XYZ-_');
+    expect(knownChannel('abc123XYZ-_')).toBe(channelId);
   });
 
   it('gives the Player the open list and follows it to the next video', async () => {

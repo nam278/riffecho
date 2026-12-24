@@ -80,7 +80,8 @@ export function useAutoNext(input: {
   /** The switch is on and the screen is in Xem. */
   enabled: boolean;
   backgroundAudio: boolean;
-  /** The next video is not to start now (a sheet is open). */
+  /** The next video is not to start now: a sheet is open (ticket 256's timer
+   * joins here). */
   blocked: () => boolean;
   /** The player's error on this video, if any. */
   errorCode: number | null;
