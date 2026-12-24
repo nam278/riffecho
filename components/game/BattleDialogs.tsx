@@ -12,6 +12,7 @@ import {
   DialogDescription,
   DialogTitle,
 } from '@/components/ui/dialog';
+import type { DictationGameTier } from '@/lib/dictation-game';
 import { cn } from '@/lib/utils';
 
 import './battle.css';
@@ -21,6 +22,20 @@ import {
   type BattleCardView,
   type BattlePageView,
 } from './battle-view';
+
+/** What a tier adds to the large card: the tint of its small card, laid over
+ *  an opaque surface, and the colours of its medal. */
+const TIER_LARGE: Record<DictationGameTier, { tint: string; medal: string }> = {
+  common: { tint: '', medal: 'bg-card text-card-foreground' },
+  rare: {
+    tint: 'bg-linear-to-b from-accent/25 to-accent/25',
+    medal: 'bg-accent text-accent-foreground',
+  },
+  epic: {
+    tint: 'bg-linear-to-b from-secondary/40 to-secondary/40',
+    medal: 'bg-secondary text-secondary-foreground',
+  },
+};
 
 export function BattleCardDialog({
   card,
@@ -38,25 +53,45 @@ export function BattleCardDialog({
       }}
       open={card !== null}
     >
+      {/* The dialog is the card: the small card's frame, and its tint over an
+          opaque surface. */}
       <DialogContent
         className={cn(
           'riff-game-page gap-3 p-4 text-center',
           card !== null && BATTLE_TIER_FRAMES[card.tier],
           'bg-popover',
+          card !== null && TIER_LARGE[card.tier].tint,
         )}
         data-testid="battle-card-dialog"
+        data-tier={card?.tier}
         showCloseButton={false}
       >
         {card !== null && Mark !== null ? (
           <>
-            <DialogTitle className="flex items-center justify-center gap-1.5 text-lg font-black">
-              <Mark aria-hidden="true" className="size-5" />
+            <span
+              aria-hidden="true"
+              className={cn(
+                'mx-auto flex size-16 items-center justify-center rounded-full border-2 border-foreground',
+                TIER_LARGE[card.tier].medal,
+              )}
+              data-testid="battle-medal"
+            >
+              <Mark
+                className={cn(
+                  'size-8',
+                  card.tier !== 'common' && 'fill-current',
+                )}
+              />
+            </span>
+            <DialogTitle className="text-2xl leading-none font-black">
               Thẻ {card.tierName}
             </DialogTitle>
-            <p className="text-lg leading-snug font-bold">{card.text}</p>
-            <DialogDescription className="text-xs font-bold text-muted-foreground">
+            <DialogDescription className="-mt-1 text-xs font-bold text-popover-foreground">
               {card.changeName} · {card.place}
             </DialogDescription>
+            <p className="border-t-2 border-dashed border-foreground/30 pt-3 text-lg leading-snug font-bold">
+              {card.text}
+            </p>
             <Button className="min-h-11" onClick={onClose} type="button">
               Đóng
             </Button>
@@ -136,7 +171,7 @@ export function BattlePageDialog({
               <p className="text-base font-black">{page.bossLine}</p>
             ) : null}
             <article className="comic-panel w-full rounded-xl border-2 border-foreground bg-card p-4 text-card-foreground">
-              <p className="text-[11px] font-black tracking-wide text-primary uppercase">
+              <p className="text-[11px] font-black tracking-wide text-card-foreground uppercase">
                 {page.stamp}
               </p>
               <h3 className="mt-1 text-2xl leading-tight font-black">

@@ -129,6 +129,18 @@ describe('BattlePageDialog taps', () => {
   });
 });
 
+describe('BattlePageDialog stamp line', () => {
+  it('is written in the colour of the card it sits on', async () => {
+    const view = await mount();
+    await view.render(page);
+
+    const stamp = dialog()!.querySelector('article p')!;
+    expect(stamp.textContent).toBe(page.stamp);
+    expect(stamp.className.split(/\s+/)).toContain('text-card-foreground');
+    expect(stamp.className).not.toContain('text-primary');
+  });
+});
+
 describe('BattlePageDialog boss', () => {
   it.each([
     ['a chapter page', page],

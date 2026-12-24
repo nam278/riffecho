@@ -1,0 +1,69 @@
+// @vitest-environment happy-dom
+/** The large card wears the small card's tier look (ruling D2). */
+import { act, createElement } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+
+import { BattleCardDialog } from '@/components/game/BattleDialogs';
+import { BATTLE_TIER_FRAMES } from '@/components/game/BattlePanel';
+import {
+  BATTLE_TIER_NAMES,
+  type BattleCardView,
+} from '@/components/game/battle-view';
+import type { DictationGameTier } from '@/lib/dictation-game';
+
+beforeAll(() => {
+  (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
+});
+
+let root: Root | null = null;
+afterEach(async () => {
+  await act(async () => root?.unmount());
+  root = null;
+  document.body.innerHTML = '';
+});
+
+async function open(tier: DictationGameTier) {
+  const card: BattleCardView = {
+    tier,
+    tierName: BATTLE_TIER_NAMES[tier],
+    changeName: 'Thẻ mới',
+    text: 'một dòng ngộ',
+    place: 'Quyển 1 · Chặng 2',
+  };
+  root = createRoot(document.body.appendChild(document.createElement('div')));
+  await act(async () =>
+    root!.render(createElement(BattleCardDialog, { card, onClose: vi.fn() })),
+  );
+  return document.querySelector<HTMLElement>(
+    '[data-testid="battle-card-dialog"]',
+  )!;
+}
+
+describe('BattleCardDialog', () => {
+  it.each([
+    ['common', null],
+    ['rare', 'from-accent/25'],
+    ['epic', 'from-secondary/40'],
+  ] as const)('wears the %s frame and tint', async (tier, tint) => {
+    const dialog = await open(tier);
+    const classes = dialog.className.split(/\s+/);
+
+    expect(dialog.getAttribute('data-tier')).toBe(tier);
+    // The frame of the small card, border for border.
+    expect(classes).toEqual(
+      expect.arrayContaining(
+        BATTLE_TIER_FRAMES[tier]
+          .split(' ')
+          .filter((name) => name.startsWith('border-')),
+      ),
+    );
+    // Its tint lies on an opaque surface, so the backdrop stays behind.
+    expect(classes).toContain('bg-popover');
+    if (tint !== null) expect(classes).toContain(tint);
+    expect(dialog.querySelector('[data-testid="battle-medal"] svg')).not.toBe(
+      null,
+    );
+    expect(dialog.textContent).toContain(`Thẻ ${BATTLE_TIER_NAMES[tier]}`);
+  });
+});

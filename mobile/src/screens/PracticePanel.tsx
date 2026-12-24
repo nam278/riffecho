@@ -48,8 +48,13 @@ export function PracticePanel({
   const Icon = icon === 'captions' ? Captions : Headphones;
   // The game's rows are sized to the panel's height budget (≤112px, ≤40px
   // folded), so its frame is tighter than a lone progress row's.
+  // Băng từ rules the top of a panel 4px thick, so the padding leaves it room.
   const frame =
-    game === null ? 'px-3 py-2' : game.compact ? 'px-2 py-1' : 'px-2 py-[3px]';
+    game === null
+      ? 'px-3 py-2'
+      : game.compact
+        ? 'px-2 pt-[3px] pb-1'
+        : 'px-2 pt-0.5 pb-[3px]';
 
   return (
     <div className={`shrink-0 px-4 pb-2 ${focus ? 'pt-2' : ''}`}>

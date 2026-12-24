@@ -52,6 +52,10 @@ export const BATTLE_TIER_FRAMES: Record<DictationGameTier, string> = {
   epic: 'border-4 border-double border-foreground bg-secondary/40',
 };
 
+/** The bars that are not a foe's HP. Ink clears 3:1 on the track in every
+ *  skin, which no accent does. */
+const INK_FILL = 'bg-foreground';
+
 export type BattlePanelProps = {
   view: BattleView;
   /** The player's portrait. */
@@ -148,7 +152,7 @@ function FightRow({ view, hero, foe }: FightProps) {
               className="h-2 w-10 min-w-4 overflow-hidden rounded-full border border-foreground bg-muted"
             >
               <span
-                className="riff-game__rage block h-full bg-secondary"
+                className={cn('riff-game__rage block h-full', INK_FILL)}
                 style={{ width: `${view.rage}%` }}
               />
             </span>
@@ -197,7 +201,7 @@ function Meter({
       <span
         className={cn(
           'riff-game__fill absolute inset-y-0 left-0',
-          road ? 'bg-secondary' : 'bg-destructive',
+          road ? INK_FILL : 'bg-destructive',
         )}
         style={{ width: `${meter.percent}%` }}
       />
@@ -246,16 +250,24 @@ function Hero({
       >
         {portrait}
       </span>
+      {/* Both hang off the corners on the far side, clear of the face, the
+          foe's name and the bars. */}
       {Badge !== null ? (
         <span
           aria-hidden="true"
-          className="absolute -top-0.5 -right-1.5 flex size-4 items-center justify-center rounded-full border border-foreground bg-primary text-primary-foreground"
+          className="absolute top-0 -left-1.5 flex size-4 items-center justify-center rounded-full border border-foreground bg-primary text-primary-foreground"
+          data-testid="battle-badge"
         >
           <Badge className="size-2.5" />
         </span>
       ) : null}
-      <span className="absolute -bottom-0.5 left-1/2 -translate-x-1/2 rounded-sm border border-foreground bg-card px-0.5 text-[11px] leading-[11px] font-black whitespace-nowrap tabular-nums">
-        Cấp {view.level}
+      <span
+        className="absolute bottom-0 -left-1.5 flex h-4 min-w-4 items-center justify-center rounded-full border border-foreground bg-card px-0.5 text-[11px] leading-none font-black tabular-nums"
+        data-testid="battle-level"
+        title={`Cấp ${view.level}`}
+      >
+        <span className="sr-only">Cấp </span>
+        {view.level}
       </span>
     </div>
   );

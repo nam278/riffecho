@@ -104,6 +104,21 @@ describe('BattlePanel', () => {
     expect(host.textContent).toContain(view.foe.name);
   });
 
+  it('keeps the level and the skill badge off the face and the foe name', async () => {
+    const { host } = await mount({ view: ahead(100, 'shield') });
+
+    const level = host.querySelector<HTMLElement>('[data-testid="battle-level"]')!;
+    // The number alone on the rim; a screen reader still hears the word.
+    expect(level.textContent).toBe('Cấp 1');
+    expect(level.querySelector('.sr-only')!.textContent).toBe('Cấp ');
+    const badge = host.querySelector<HTMLElement>('[data-testid="battle-badge"]')!;
+    // Both hang off the far side from the name and the bar.
+    for (const corner of [level, badge]) {
+      expect(corner.className).toContain('-left-1.5');
+      expect(corner.className).not.toContain('right-');
+    }
+  });
+
   it('opens the card the check dropped', async () => {
     const view = checked();
     const { host, all } = await mount({ view });

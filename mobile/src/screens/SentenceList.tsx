@@ -179,29 +179,29 @@ export const SentenceList = memo(function SentenceList({
             <span
               className={`flex items-center text-[11px] font-extrabold uppercase select-none ${
                 concealed
-                  ? 'min-w-0 flex-1 gap-1 whitespace-nowrap'
+                  ? 'min-w-0 flex-1 gap-1 overflow-hidden tracking-normal! whitespace-nowrap'
                   : 'flex-wrap gap-1.5 tracking-[0.1em]'
               }`}
             >
               <span
                 className={`font-mono tabular-nums${
-                  active ? ' text-secondary-foreground' : ''
-                }`}
+                  concealed ? ' min-w-0 truncate' : ''
+                }${active ? ' text-secondary-foreground' : ''}`}
               >
                 {formatTime(segment.startMs / 1000)}–
                 {formatTime(segment.endMs / 1000)}
               </span>
               {concealed ? (
                 checked ? (
-                  <span className="rounded-sm border border-foreground bg-accent px-1 text-[11px] tracking-normal">
+                  <span className="shrink-0 rounded-sm border border-foreground bg-accent px-1 text-[11px] tracking-normal">
                     Đã kiểm tra
                   </span>
                 ) : revealed ? (
-                  <span className="rounded-sm border border-foreground bg-secondary px-1 text-[11px] tracking-normal">
+                  <span className="shrink-0 rounded-sm border border-foreground bg-secondary px-1 text-[11px] tracking-normal">
                     Đã xem
                   </span>
                 ) : skipped ? (
-                  <span className="rounded-sm border border-foreground bg-secondary px-1 text-[11px] tracking-normal">
+                  <span className="shrink-0 rounded-sm border border-foreground bg-secondary px-1 text-[11px] tracking-normal">
                     Bỏ qua
                   </span>
                 ) : null
@@ -224,7 +224,7 @@ export const SentenceList = memo(function SentenceList({
                 </span>
               ) : null}
               {active ? (
-                <span className="ml-auto rounded-sm border border-foreground bg-primary px-1 text-primary-foreground">
+                <span className="ml-auto shrink-0 rounded-sm border border-foreground bg-primary px-1 text-primary-foreground">
                   Hiện tại
                 </span>
               ) : null}

@@ -100,6 +100,20 @@ describe('SentenceList Phát button (#210)', () => {
     expect(meta?.className).not.toContain('flex-wrap');
   });
 
+  // Băng từ spaces capitals out: the queue line keeps them tight and, when
+  // it is still too long, the time gives way, never the chips or Phát.
+  it('cannot run into Phát', async () => {
+    const container = await renderList(true, vi.fn());
+    const meta = container.querySelector('li > div > span:not([aria-hidden])')!;
+    const [time, chip] = [...meta.children];
+
+    expect(meta.className).toContain('tracking-normal!');
+    expect(meta.className).toContain('overflow-hidden');
+    expect(time?.className).toContain('truncate');
+    expect(time?.className).toContain('min-w-0');
+    expect(chip?.className).toContain('shrink-0');
+  });
+
   // A queue row holds no text, so number, time, chips and Phát share a line.
   it('keeps a concealed row on one line', async () => {
     const container = await renderList(true, vi.fn());
