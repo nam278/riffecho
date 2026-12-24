@@ -344,6 +344,7 @@ type Route =
 - Vào Luyện video thu nhỏ mặc định; nút Tập trung như §6.4.
 - Video không có caption (#175): thẻ lỗi + **Thử video khác** + **Luyện A/B thủ công** (§6.9). Panel Tự đặt A/B đặt điểm tại thời điểm hiện tại (nudge ±0,1 giây, tối thiểu 0,5 giây), **Nghe thử** phát đoạn một lượt; **Luyện đoạn này** dùng chính DrillCard ở trên với nhãn “A/B thủ công”, nút **A/B** ở header quay lại panel. Draft là state của phiên app, reset khi đổi video, không lưu mốc/không ghi transcript. Đoạn thủ công không có câu đích nên **Kiểm tra** tắt (gate `no-target` như extension), không commit game/attempt; ghi + Máy nghe + nghe giọng mình vẫn dùng như câu thường.
 - **Thứ bậc nút (2026-12-24, lệch extension):** như §6.4 (nhãn đậm, hàng điều hướng mờ, header card gọn). Chưa có take: chỉ **Ghi âm** tô. Có take: chỉ **Kiểm tra** tô khi kiểm tra được, **Nghe mẫu / Nghe giọng mình / Thử lại** viền; đã kiểm tra thì **Thử lại** là nút tô.
+- **Phát lại trên card (2026-12-24):** khi **Nghe mẫu / Nghe giọng mình** đang chạy mà đã có take, chỉ hàng hai nút đó đổi thành **Dừng**; diff, **Thử lại** và **Kiểm tra** giữ nguyên chỗ (**Thử lại** dừng luôn lượt phát). Câu đích hiện đầy đủ, không cắt hai dòng (card cuộn nếu dài).
 
 ### 6.6. Hành trình
 

@@ -1355,6 +1355,7 @@ export function PlayerScreen({
   };
 
   const handleLuyenRetry = () => {
+    stopDictationPlayback();
     recorderRef.current.reset();
     liveStartedRef.current = false;
     void liveRef.current.resetSession();
@@ -1392,7 +1393,6 @@ export function PlayerScreen({
   };
 
   const handleEditManualRange = () => {
-    stopDictationPlayback();
     handleLuyenRetry();
     manualAb.editRange();
   };

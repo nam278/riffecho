@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DictationCard } from '@/screens/DictationCard';
 import { DrillCard, type DrillCardProps } from '@/screens/DrillCard';
 import { ManualAbPanel } from '@/screens/ManualAbPanel';
+import { buildDrillCheckResult } from '@/state/drill-check';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT =
   true;
@@ -240,6 +241,49 @@ describe('DrillCard mic sheet focus', () => {
     expect(document.activeElement).toBe(
       button(container, 'Dừng ghi âm bản nói'),
     );
+  });
+});
+
+describe('DrillCard while audio plays', () => {
+  const names = (container: HTMLElement) =>
+    [...container.querySelectorAll('button')].map(
+      (node) => node.textContent?.trim() ?? '',
+    );
+  const checkResult = buildDrillCheckResult({
+    target: segment.text,
+    transcript: 'a short',
+    ignoreEdgeExtras: true,
+  });
+
+  it.each([
+    ['the sample', { samplePlaying: true }],
+    ['the take', { takePlaying: true }],
+  ])(
+    'keeps the diff and swaps only the playback row for Dừng (%s)',
+    async (_name, playing) => {
+      const { container } = await render(
+        drill({ hasTake: true, checkResult, ...playing }),
+      );
+      expect(container.textContent).toContain('Máy nghe nghe được');
+      expect(names(container)).toContain('Dừng');
+      expect(names(container)).toContain('Thử lại');
+      expect(names(container)).not.toContain('Nghe mẫu');
+    },
+  );
+
+  it('keeps Kiểm tra under Dừng before the check', async () => {
+    const { container } = await render(
+      drill({ hasTake: true, samplePlaying: true }),
+    );
+    expect(names(container)).toContain('Dừng');
+    expect(names(container)).toContain('Kiểm tra');
+  });
+
+  it('shows the whole target sentence', async () => {
+    const { container } = await render(drill());
+    const target = container.querySelector('[data-lookup-text]');
+    expect(target?.textContent).toBe(segment.text);
+    expect(target?.className).not.toContain('line-clamp');
   });
 });
 

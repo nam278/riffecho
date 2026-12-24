@@ -266,7 +266,24 @@ export function DrillCard(props: DrillCardProps) {
     capturing ||
     activePlaying;
 
-  const playbackActions = (
+  const stopButton = (
+    <Button
+      aria-label="Dừng phát"
+      className="min-h-11 w-full px-3 text-sm font-bold"
+      onClick={onStopPlayback}
+      type="button"
+      variant="destructive"
+    >
+      <Square aria-hidden="true" className="size-4 fill-current" />
+      Dừng
+    </Button>
+  );
+
+  // With a take, only this row turns into Dừng: the diff and the actions
+  // under it stay where they are while the audio plays.
+  const playbackActions = activePlaying ? (
+    stopButton
+  ) : (
     <div className="grid grid-cols-2 gap-1.5">
       <Button
         aria-label="Nghe mẫu"
@@ -348,21 +365,6 @@ export function DrillCard(props: DrillCardProps) {
         ) : null}
       </div>
     );
-  } else if (activePlaying) {
-    recordActions = (
-      <div className="mt-2">
-        <Button
-          aria-label="Dừng phát"
-          className="min-h-11 w-full px-3 text-sm font-bold"
-          onClick={onStopPlayback}
-          type="button"
-          variant="destructive"
-        >
-          <Square aria-hidden="true" className="size-4 fill-current" />
-          Dừng
-        </Button>
-      </div>
-    );
   } else if (hasTake && checked) {
     recordActions = (
       <div className="mt-2 flex flex-col gap-1.5">
@@ -405,6 +407,8 @@ export function DrillCard(props: DrillCardProps) {
         ) : null}
       </div>
     );
+  } else if (activePlaying) {
+    recordActions = <div className="mt-2">{stopButton}</div>;
   } else {
     recordActions = (
       <div className="mt-2 grid grid-cols-2 gap-1.5">
@@ -499,7 +503,7 @@ export function DrillCard(props: DrillCardProps) {
 
       {segment.text.trim().length > 0 ? (
         <p
-          className="mt-1 line-clamp-2 text-[13px] leading-snug font-bold"
+          className="mt-1 text-[13px] leading-snug font-bold"
           data-lookup-text=""
         >
           {segment.text}

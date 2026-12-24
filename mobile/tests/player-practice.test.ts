@@ -404,6 +404,18 @@ describe('row Phát in Luyện', () => {
   });
 });
 
+describe('Thử lại during the sample', () => {
+  it('stops the pass it was tapped over', async () => {
+    await mount('practice');
+    await recordTake();
+    await tap(button('Nghe mẫu'));
+    expect(adapter.media.state).toBe(1);
+    await tap(button('Thử lại — ghi đè bản ghi hiện tại'));
+    expect(adapter.media.state).toBe(2);
+    expect(button('Dừng phát')).toBeNull();
+  });
+});
+
 describe('Xem', () => {
   it('does not pause the player when it mounts', async () => {
     adapter.media.state = 1;
