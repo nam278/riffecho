@@ -76,6 +76,8 @@ export const LIVE_TRANSCRIBE_PENDING_MAX_CHUNKS = 30;
 export const LIVE_TRANSCRIBE_STOP_WAIT_MS = 1_500;
 /** A socket that never completes setup is a visible fallback, not a hang. */
 export const LIVE_TRANSCRIBE_SETUP_TIMEOUT_MS = 5_000;
+/** The on-device engine's `end` after `stop()`; without it, settle anyway. */
+export const DEVICE_SPEECH_STOP_WAIT_MS = 2_000;
 
 export type LiveTranscriptSessionState = {
   status: LiveTranscriptStatus;
@@ -160,6 +162,7 @@ type DeviceSession = {
   /** Consecutive restarts without a result; guards an instant end/start loop. */
   restarts: number;
   restartTimer: number | null;
+  stopTimer: number | null;
 };
 
 type DeviceRuntime = {
@@ -637,6 +640,10 @@ function closeDeviceSession(
   }
   session.closed = true;
   clearDeviceTimer(session);
+  if (session.stopTimer !== null) {
+    window.clearTimeout(session.stopTimer);
+    session.stopTimer = null;
+  }
 
   const recognition = session.recognition;
   recognition.onstart = null;
@@ -913,6 +920,7 @@ export function useLiveTranscript({
           stopping: false,
           restarts: 0,
           restartTimer: null,
+          stopTimer: null,
         };
         deviceRef.current = session;
         setState({
@@ -972,12 +980,24 @@ export function useLiveTranscript({
       // Keep the finals already heard; `end` settles the status. An engine
       // that cannot stop cleanly is treated as done instead of hanging.
       session.stopping = true;
+      // Between an `end` and the restart there is no engine session to stop,
+      // so no `end` would ever come.
+      const betweenSessions = session.restartTimer !== null;
       clearDeviceTimer(session);
+      if (betweenSessions) {
+        settleDeviceDone(deviceRuntime, session);
+        return;
+      }
       try {
         session.recognition.stop();
       } catch {
         settleDeviceDone(deviceRuntime, session);
+        return;
       }
+      session.stopTimer = window.setTimeout(() => {
+        session.stopTimer = null;
+        settleDeviceDone(deviceRuntime, session);
+      }, DEVICE_SPEECH_STOP_WAIT_MS);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [preferAi]);
