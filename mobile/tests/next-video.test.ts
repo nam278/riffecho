@@ -148,6 +148,14 @@ describe('pickNext', () => {
     expect(pickNext(rows, 'z', new Set(['a']))).toBe(1);
   });
 
+  it('goes on from the place the current one had when it is gone', () => {
+    expect(pickNext(rows, 'z', new Set(), 2)).toBe(1);
+    expect(pickNext(rows, 'z', new Set(['b']), 2)).toBe(2);
+    expect(pickNext(rows, 'z', new Set(), 4)).toBe(-1);
+    // A current video that is listed is where the list goes on from.
+    expect(pickNext(rows, 'a', new Set(), 3)).toBe(1);
+  });
+
   it('never goes back up the list, and never to the current video', () => {
     expect(pickNext(rows, 'c', new Set())).toBe(-1);
     expect(pickNext(rows, 'b', new Set(['c']))).toBe(-1);
@@ -333,6 +341,37 @@ describe('the next video of a playlist', () => {
       },
     });
     expect(asked()).toEqual([`browse VL${LIST}`, 'browse page-2']);
+  });
+
+  it.each([
+    ['its row', { row: 3 }, 'c'],
+    ['the place a pasted link named', { linkIndex: 2 }, 'b'],
+    ['its row over the link', { row: 3, linkIndex: 2 }, 'c'],
+  ])(
+    'goes on from %s when the current video is not in the list',
+    async (_name, place, next) => {
+      replies[`VL${LIST}`] = playlistReply(['a', 'b', 'c', 'd']);
+
+      const step = await findNext(
+        createAutoNextSession(),
+        { videoId: videoId('gone'), source: { ...playlistSource, ...place } },
+        signal(),
+      );
+
+      expect(idOf(step)).toBe(videoId(next));
+    },
+  );
+
+  it('has ended when the place of a gone video is past its end', async () => {
+    replies[`VL${LIST}`] = playlistReply(['a', 'b']);
+
+    const step = await findNext(
+      createAutoNextSession(),
+      { videoId: videoId('gone'), source: { ...playlistSource, row: 3 } },
+      signal(),
+    );
+
+    expect(step).toEqual({ stop: 'playlist-end' });
   });
 
   it('stops at its end and never goes on to a channel', async () => {

@@ -118,14 +118,18 @@ export function rememberView(
 
 /**
  * Where the next video is in a list: the first one not done after the current
- * video, or from the top when the list does not have it. -1 when none is left.
+ * video. A list that does not have it is taken up at `place`, the place it
+ * had (1 = first), where what followed it now is; else from the top. -1 when
+ * none is left.
  */
 export function pickNext(
   videos: readonly { videoId: string }[],
   afterId: string,
   done: ReadonlySet<string>,
+  place?: number,
 ): number {
-  const from = videos.findIndex((video) => video.videoId === afterId) + 1;
+  const listed = videos.findIndex((video) => video.videoId === afterId);
+  const from = listed >= 0 ? listed + 1 : place ? place - 1 : 0;
   return videos.findIndex(
     (video, index) =>
       index >= from && video.videoId !== afterId && !done.has(video.videoId),
@@ -205,6 +209,7 @@ async function placeAfter(
   kind: ListKind,
   id: string,
   videoId: string,
+  place: number | undefined,
   signal: AbortSignal,
 ): Promise<{ list: List; index: number }> {
   const key = listKey(kind, id);
@@ -222,9 +227,9 @@ async function placeAfter(
   // channel without it on its first page starts from the newest.
   const listed = () => list.videos.some((video) => video.videoId === videoId);
   while (kind === 'playlist' && !listed() && (await more()));
-  let index = pickNext(list.videos, videoId, session.done);
+  let index = pickNext(list.videos, videoId, session.done, place);
   while (index < 0 && (await more())) {
-    index = pickNext(list.videos, videoId, session.done);
+    index = pickNext(list.videos, videoId, session.done, place);
   }
   return { list, index };
 }
@@ -258,7 +263,19 @@ export async function findNext(
           ? source.channelId
           : source.playlistId;
     if (id === null) return { stop: 'no-channel' };
-    const { list, index } = await placeAfter(session, kind, id, videoId, signal);
+    // A playlist has places; a channel without the video starts from the top.
+    const place =
+      source?.kind === 'playlist'
+        ? (source.row || source.linkIndex) ?? undefined
+        : undefined;
+    const { list, index } = await placeAfter(
+      session,
+      kind,
+      id,
+      videoId,
+      place,
+      signal,
+    );
     const video = list.videos[index];
     if (video === undefined) {
       return { stop: kind === 'playlist' ? 'playlist-end' : 'channel-end' };
@@ -270,7 +287,7 @@ export async function findNext(
       durationMs: clockMs(video.durationText),
       thumbnailUrl: video.thumbnailUrl,
     };
-    const place = index + 1;
+    const row1 = index + 1;
     if (kind === 'channel') {
       rememberChannel(video.videoId, id);
       const name = list.channel || (source?.kind === 'channel' ? source.name : '');
@@ -278,7 +295,7 @@ export async function findNext(
         next: {
           video,
           row,
-          source: { kind: 'channel', channelId: id, name, row: place },
+          source: { kind: 'channel', channelId: id, name, row: row1 },
         },
       };
     }
@@ -292,7 +309,7 @@ export async function findNext(
           kind: 'playlist',
           playlistId: id,
           title: title || null,
-          row: place,
+          row: row1,
           linkIndex: null,
         },
         playlist: {
@@ -300,7 +317,7 @@ export async function findNext(
           title,
           channel: list.channel,
           videoCount: videoCount(list.videoCountText),
-          position: place,
+          position: row1,
         },
       },
     };
