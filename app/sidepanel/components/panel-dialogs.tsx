@@ -97,6 +97,12 @@ export function PanelDialogs({ panel, manualPanel }: PanelDialogsProps) {
           }
         }}
         prestige={prestige}
+        checked={
+          modeCapabilities.dictation
+            ? panel.dictation.entry?.status === 'checked'
+            : modeCapabilities.drill && panel.checkResult !== null
+        }
+        sentence={panel.sentenceName}
         recording={panel.recorder.active}
         reward={dictationGame.reward}
         shownReward={panel.sentenceReward}

@@ -44,6 +44,7 @@ export function usePanelDrill(
     nextRiffId,
     range,
     riffDurationMs,
+    sentenceReward,
     session,
     view,
   } = state;
@@ -415,7 +416,14 @@ export function usePanelDrill(
     takePlayback.cancel();
     liveTranscript.clear();
     setCheckResult(null);
-    void recorder.start();
+    // A boss page still behind its strike opens on this tap (ruling W2), and
+    // nothing records under it: Thử lại records once the page is closed.
+    const pageOpensNow =
+      checkResult !== null &&
+      dictationGame.enabled &&
+      dictationGame.scripture !== null &&
+      sentenceReward?.scriptureId === dictationGame.scripture;
+    if (!pageOpensNow) void recorder.start();
   };
 
   /** Câu sau: the shared nav row; the next riff stays silent. */

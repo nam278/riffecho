@@ -43,30 +43,67 @@ export function useStrike(key: object | string | null): boolean {
   return striking;
 }
 
+const TYPED_FIELDS = new Set(['email', 'password', 'search', 'tel', 'text', 'url']);
+
+/** A field the learner has typed into and is still in. */
+function typingNow(): boolean {
+  const field = document.activeElement;
+  if (
+    !(field instanceof HTMLTextAreaElement) &&
+    !(field instanceof HTMLInputElement && TYPED_FIELDS.has(field.type))
+  ) {
+    return false;
+  }
+  return !field.readOnly && field.value.trim() !== '';
+}
+
 /**
- * A boss page waits out the strike that won it (ruling R2): `id` once that
- * beat is over, at once under reduced motion or when mounted with it. When
- * the strike leaves the screen first (the learner moved on), the page opens
- * at that moment; it never opens over a running take. Once open it stays
- * open. Hand the result to whatever shows the page and takes back for it.
+ * When the page of a fallen boss opens (rulings R2 and W2): `id` once it is
+ * due. While the check that won it is the one in front, the page waits out its
+ * strike. Once that is not so (the learner left the sentence, tried it again,
+ * or the save landed late) it opens at once, unless the learner is typing or
+ * recording: then it waits until that sentence is checked or left. It never
+ * opens over a running take, and once open it stays open. Hand the result to
+ * whatever shows the page and takes back for it.
  */
 export function useAfterStrike<T extends string>(
   id: T | null,
   {
     onScreen,
+    checked,
+    sentence,
     recording,
   }: {
     /** The reward that opened the page is the one the panel is showing. */
     onScreen: boolean;
+    /** The sentence on screen shows its check. */
+    checked: boolean;
+    /** The name of the sentence on screen (`rewardSentenceKey`). */
+    sentence: string;
     /** A take runs or is being asked for. */
     recording: boolean;
   },
 ): T | null {
   const striking = useStrike(id);
+  const inFront = onScreen && checked;
   const [opened, setOpened] = useState<T | null>(null);
-  const due = id !== null && !recording && (!striking || !onScreen);
+  // Settled once per page, when it is first not behind its own strike: the
+  // sentence the learner is at work on, or null.
+  const [wait, setWait] = useState<{ id: T; on: string | null } | null>(null);
+  const settled = wait !== null && wait.id === id;
+  let heldOn = settled ? wait.on : null;
+  if (id !== null && !settled && !inFront) {
+    heldOn = recording || typingNow() ? sentence : null;
+    setWait({ id, on: heldOn });
+  } else if (settled && heldOn !== null && (heldOn !== sentence || checked)) {
+    heldOn = null;
+    setWait({ id: wait.id, on: null });
+  }
+  const due =
+    id !== null && heldOn === null && !recording && (!striking || !inFront);
   if (due && opened !== id) setOpened(id);
   if (id === null && opened !== null) setOpened(null);
+  if (id === null && wait !== null) setWait(null);
   return due || opened === id ? id : null;
 }
 

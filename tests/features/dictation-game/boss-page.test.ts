@@ -30,7 +30,11 @@ async function mount() {
   );
   const render = (
     scriptureId: DictationGameScriptureId | null,
-    seen: { shownReward?: DictationGameReward | null; recording?: boolean } = {},
+    seen: {
+      shownReward?: DictationGameReward | null;
+      recording?: boolean;
+      checked?: boolean;
+    } = {},
   ) =>
     act(async () =>
       root.render(
@@ -38,6 +42,8 @@ async function mount() {
           scriptureId,
           reward: killing,
           shownReward: killing,
+          checked: true,
+          sentence: 'a',
           recording: false,
           scriptures: [],
           saveStatus: 'saved',

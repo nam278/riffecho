@@ -1219,13 +1219,12 @@ export function PlayerScreen({
   const effectiveSegment = manualTraining ? manualAb.segment : luyen.segment;
   const effectiveIndex = manualTraining ? 0 : luyen.currentIndex;
   const effectiveTotal = manualTraining ? 1 : segments.length;
-  const shownReward = rewardShownOn(
-    rewardSentenceKey(
-      videoId,
-      dictationMode ? dictationSegmentId : effectiveSegment?.id,
-      mode,
-    ),
+  const sentenceName = rewardSentenceKey(
+    videoId,
+    dictationMode ? dictationSegmentId : effectiveSegment?.id,
+    mode,
   );
+  const shownReward = rewardShownOn(sentenceName);
 
   // `/btw` chat (#184): the hook lives in the Player so closing the
   // sheet never aborts an answer; leaving the Player aborts it. The
@@ -1371,6 +1370,10 @@ export function PlayerScreen({
   useBackDismiss(openedCard !== null, () => setCardOpen(false));
   const shownScripture = useAfterStrike(game.enabled ? game.scripture : null, {
     onScreen: shownReward?.scriptureId === game.scripture,
+    checked: dictationMode
+      ? dictation.entry?.status === 'checked'
+      : luyenMode && luyenCheckResult !== null,
+    sentence: sentenceName,
     recording: takeRecording,
   });
   const bossPage =

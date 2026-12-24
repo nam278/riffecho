@@ -72,9 +72,20 @@ describe('useStrike', () => {
 });
 
 describe('useAfterStrike', () => {
-  type Props = { id: string | null; onScreen?: boolean; recording?: boolean };
-  const use = ({ id, onScreen = true, recording = false }: Props) =>
-    useAfterStrike(id, { onScreen, recording });
+  type Props = {
+    id: string | null;
+    onScreen?: boolean;
+    checked?: boolean;
+    sentence?: string;
+    recording?: boolean;
+  };
+  const use = ({
+    id,
+    onScreen = true,
+    checked = true,
+    sentence = 'a',
+    recording = false,
+  }: Props) => useAfterStrike(id, { onScreen, checked, sentence, recording });
   const start = () => mount(use, { id: null } as Props);
   const beat = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
 
@@ -131,6 +142,104 @@ describe('useAfterStrike', () => {
     probe.render({ id: 'chapter-1' });
     beat(BATTLE_STRIKE_MS);
     probe.render({ id: 'chapter-1', recording: true });
+    expect(probe.get()).toBe('chapter-1');
+  });
+
+  it('opens at once when the sentence is tried again during the strike', () => {
+    const probe = start();
+    probe.render({ id: 'chapter-1' });
+    beat(100);
+    probe.render({ id: 'chapter-1', checked: false });
+    expect(probe.get()).toBe('chapter-1');
+  });
+
+  /** The save landed late: the learner is on 'b', nothing of 'a' in front. */
+  const late = { id: 'chapter-1', onScreen: false, sentence: 'b' };
+  const unfinished = { ...late, checked: false };
+
+  /** A focused field of the page, as the learner left it. */
+  function field(
+    value: string,
+    make: () => HTMLTextAreaElement | HTMLInputElement = () =>
+      document.createElement('textarea'),
+  ): HTMLTextAreaElement | HTMLInputElement {
+    const node = document.body.appendChild(make());
+    node.value = value;
+    node.focus();
+    return node;
+  }
+  afterEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  it.each([
+    ['typing', () => { field('the water'); }, {}],
+    ['recording', () => {}, { recording: true }],
+  ] as const)(
+    'holds a late page from a learner who is %s until the sentence is checked',
+    (_name, work, state) => {
+      const probe = start();
+      work();
+      probe.render({ ...unfinished, ...state });
+      expect(probe.get()).toBeNull();
+      // Out of the field and the take over: the sentence is still unfinished.
+      document.body.innerHTML = '';
+      probe.render(unfinished);
+      beat(BATTLE_STRIKE_MS * 2);
+      expect(probe.get()).toBeNull();
+      probe.render({ ...late, checked: true });
+      expect(probe.get()).toBe('chapter-1');
+      probe.render({ ...unfinished, sentence: 'c' });
+      expect(probe.get()).toBe('chapter-1');
+    },
+  );
+
+  it('opens a held page when the learner leaves the sentence', () => {
+    const probe = start();
+    field('the water');
+    probe.render(unfinished);
+    expect(probe.get()).toBeNull();
+    probe.render({ ...unfinished, sentence: 'c' });
+    expect(probe.get()).toBe('chapter-1');
+    // The same page of a wiped and replayed journey is held anew.
+    probe.render({ ...unfinished, id: null as unknown as string });
+    probe.render(unfinished);
+    expect(probe.get()).toBeNull();
+  });
+
+  it('keeps a released page off a take until it ends', () => {
+    const probe = start();
+    field('the water');
+    probe.render(unfinished);
+    probe.render({ ...unfinished, sentence: 'c', recording: true });
+    expect(probe.get()).toBeNull();
+    // Back on 'b' before the page showed: it was left, so it holds no more.
+    probe.render(unfinished);
+    expect(probe.get()).toBe('chapter-1');
+  });
+
+  it.each([
+    ['an empty field', () => { field('  '); }],
+    [
+      'the answered field',
+      () => {
+        field('the water').readOnly = true;
+      },
+    ],
+    [
+      'a box that is not typed into',
+      () => {
+        field('on', () => {
+          const box = document.createElement('input');
+          box.type = 'checkbox';
+          return box;
+        });
+      },
+    ],
+  ] as const)('does not hold a late page for %s', (_name, focus) => {
+    const probe = start();
+    focus();
+    probe.render(unfinished);
     expect(probe.get()).toBe('chapter-1');
   });
 

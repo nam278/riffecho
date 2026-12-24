@@ -14,7 +14,11 @@ import { PanelFooter } from '@/app/sidepanel/components/panel-footer';
 import { useRiffStore } from '@/app/sidepanel/store';
 import { usePanelController } from '@/app/sidepanel/use-panel-controller';
 
-const env = vi.hoisted(() => ({ heard: '' }));
+const env = vi.hoisted(() => ({
+  heard: '',
+  record: vi.fn(),
+  drillEvent: null as null | ((event: { type: string }) => void),
+}));
 
 vi.mock('@/features/translation/hooks/useRiffTranslation', () => ({
   useRiffTranslation: () => ({ activeSource: null, status: 'idle' }),
@@ -28,7 +32,7 @@ vi.mock('@/features/session/hooks/useRiffSession', () => {
   return { useRiffSession: () => stub };
 });
 vi.mock('@/features/drill/hooks/useRecorder', () => ({
-  useRecorder: () => ({
+  useRecorder: (options: { onDrillEvent: typeof env.drillEvent }) => ({
     activeTake: { id: 'take', url: 'blob:take', durationMs: 1_000 },
     active: false,
     stage: 'idle',
@@ -37,7 +41,7 @@ vi.mock('@/features/drill/hooks/useRecorder', () => ({
     error: null,
     micBlocked: false,
     audioWarning: null,
-    start: vi.fn(),
+    start: ((env.drillEvent = options.onDrillEvent), env.record),
     stop: vi.fn(),
     reset: vi.fn(),
     openSettings: vi.fn(),
@@ -148,6 +152,7 @@ let controller: ReturnType<typeof usePanelController> | null = null;
 
 beforeEach(() => {
   env.heard = '';
+  env.record.mockClear();
   // A new video each time: checked sentences are remembered per video.
   videos += 1;
   vi.useFakeTimers();
@@ -312,6 +317,96 @@ describe('the game in the side panel', () => {
 
     expect(page()).not.toBeNull();
   });
+
+  const fallen = () => game({ tribulation: 8, bossDamage: 390 });
+  const next = async () => {
+    await press(button('Câu sau'));
+    await act(async () => useRiffStore.setState({ activeSegmentId: 'b' }));
+    await advance(50);
+  };
+
+  it('opens the page on Thử lại during the strike in Nghe chép', async () => {
+    await open('dictation', fallen());
+    await check('dictation', SEGMENTS[0]!.text);
+    expect(page()).toBeNull();
+
+    await press(button('Thử lại'));
+
+    expect(page()).not.toBeNull();
+  });
+
+  it('opens the page on Thử lại during the strike in Luyện, with no take under it', async () => {
+    env.heard = SEGMENTS[0]!.text;
+    await open('practice', fallen());
+    // A saved take under review, which is what Thử lại records over.
+    await act(async () => controller!.handlePlay());
+    await act(async () => env.drillEvent!({ type: 'RECORD_START' }));
+    await act(async () => env.drillEvent!({ type: 'TAKE_READY' }));
+    await check('practice', SEGMENTS[0]!.text);
+    expect(page()).toBeNull();
+
+    await press(button('Thử lại'));
+
+    expect(page()).not.toBeNull();
+    expect(env.record).not.toHaveBeenCalled();
+    await press(
+      [...page()!.querySelectorAll('button')].find(
+        (node) => node.textContent === 'Đóng',
+      )!,
+    );
+    await advance(500);
+    await press(button('Thử lại'));
+    expect(env.record).toHaveBeenCalledTimes(1);
+  });
+
+  it('records on Thử lại while a late page is held on the same sentence', async () => {
+    env.heard = SEGMENTS[0]!.text;
+    await open('practice', fallen());
+    await act(async () => controller!.handlePlay());
+    await act(async () => env.drillEvent!({ type: 'RECORD_START' }));
+    await act(async () => env.drillEvent!({ type: 'TAKE_READY' }));
+    let write = () => {};
+    stored.hold = new Promise<void>((resolve) => {
+      write = resolve;
+    });
+    await check('practice', SEGMENTS[0]!.text);
+    await press(button('Thử lại'));
+    const field = document.body.appendChild(document.createElement('textarea'));
+    field.value = 'a question';
+    field.focus();
+    await act(async () => write());
+    await advance(2_000);
+    expect(page()).toBeNull();
+
+    await press(button('Thử lại'));
+
+    expect(env.record).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(['checked', 'left'] as const)(
+    'holds a late page while the next answer is typed, until it is %s',
+    async (end) => {
+      await open('dictation', fallen());
+      let write = () => {};
+      stored.hold = new Promise<void>((resolve) => {
+        write = resolve;
+      });
+      await check('dictation', SEGMENTS[0]!.text);
+      await next();
+      document.querySelector('textarea')!.focus();
+      await type('the water');
+      await act(async () => write());
+      await advance(2_000);
+      expect(page()).toBeNull();
+
+      // Left for a sentence with no check of its own: another mode's.
+      if (end === 'checked') await press(button('Kiểm tra'));
+      else await act(async () => controller!.handleModeChange('practice'));
+      await advance(100);
+
+      expect(page()).not.toBeNull();
+    },
+  );
 
   it('opens the page of a fallen boss once the strike has played', async () => {
     await open('dictation', game({ tribulation: 8, bossDamage: 390 }));

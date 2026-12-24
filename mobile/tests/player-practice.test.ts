@@ -1896,16 +1896,19 @@ describe('the page of a fallen boss', () => {
       };
     }),
   });
-  const checkDictation = async () => {
+  const typeAnswer = async (text: string) => {
     const field = document.querySelector('textarea')!;
     const set = Object.getOwnPropertyDescriptor(
       HTMLTextAreaElement.prototype,
       'value',
     )!.set!;
     await act(async () => {
-      set.call(field, 'the first');
+      set.call(field, text);
       field.dispatchEvent(new Event('input', { bubbles: true }));
     });
+  };
+  const checkDictation = async () => {
+    await typeAnswer('the first');
     await tap(textButton('Kiểm tra'));
     await renderPlayer();
   };
@@ -1938,6 +1941,63 @@ describe('the page of a fallen boss', () => {
       expect(runBackLayer()).toBe(true);
     });
     expect(stub.dismissScripture).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens on Thử lại during the strike in Nghe chép', async () => {
+    game = killing(fallen());
+    await mount('dictation');
+    await checkDictation();
+    expect(page()).toBeNull();
+
+    await tap(textButton('Thử lại'));
+
+    expect(page()).not.toBeNull();
+  });
+
+  it('opens on Thử lại during the strike in Luyện', async () => {
+    game = killing(fallen());
+    await mount('practice');
+    await recordTake();
+    await advance(500);
+    await tap(textButton('Kiểm tra'));
+    await renderPlayer();
+    expect(page()).toBeNull();
+
+    await tap(textButton('Thử lại'));
+
+    expect(page()).not.toBeNull();
+  });
+
+  it('waits for the next answer being typed when the save is late', async () => {
+    const stub = fallen();
+    let land = () => {};
+    game = {
+      ...stub,
+      onChecked: vi.fn((...args: unknown[]) => {
+        const later = killing(stub);
+        land = () => {
+          game = later;
+          later.onChecked(...args);
+        };
+      }),
+    };
+    await mount('dictation');
+    await checkDictation();
+    await tap(textButton('Câu sau'));
+    const field = document.querySelector('textarea')!;
+    await act(async () => field.focus());
+    await typeAnswer('the second');
+
+    land();
+    await renderPlayer();
+    await advance(2_000);
+    expect(page()).toBeNull();
+
+    // Left for Luyện, which has no check of its own.
+    mode = 'practice';
+    await renderPlayer();
+    await advance(50);
+    expect(page()).not.toBeNull();
   });
 
   it('closes on Đóng', async () => {

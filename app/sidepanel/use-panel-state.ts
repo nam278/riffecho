@@ -240,15 +240,14 @@ export function usePanelState() {
         : null,
     [displayActiveId, view.segments],
   );
-  const sentenceReward = rewardShownOn(
-    rewardSentenceKey(
-      view.videoId,
-      modeCapabilities.dictation
-        ? dictation.currentSegment?.id
-        : activeSegment?.id,
-      mode,
-    ),
+  const sentenceName = rewardSentenceKey(
+    view.videoId,
+    modeCapabilities.dictation
+      ? dictation.currentSegment?.id
+      : activeSegment?.id,
+    mode,
   );
+  const sentenceReward = rewardShownOn(sentenceName);
   const btwChat = useBtwChat({
     videoId: view.videoId,
     ai: aiConfig,
@@ -594,6 +593,7 @@ export function usePanelState() {
     dictation,
     dictationGame,
     markChecked,
+    sentenceName,
     sentenceReward,
     dictationGamePreference,
     dictationGameLibrary,

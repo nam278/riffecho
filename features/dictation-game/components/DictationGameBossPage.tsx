@@ -32,6 +32,10 @@ type DictationGameBossPageProps = {
   reward: DictationGameReward | null;
   /** The reward the battle panel is showing, with its strike. */
   shownReward: DictationGameReward | null;
+  /** The sentence on screen shows its check. */
+  checked: boolean;
+  /** The name of the sentence on screen. */
+  sentence: string;
   /** A take runs or is being asked for. */
   recording: boolean;
   /** Stored `journey.scriptures`, used for the final page's completeness. */
@@ -49,6 +53,8 @@ export function DictationGameBossPage({
   scriptureId,
   reward,
   shownReward,
+  checked,
+  sentence,
   recording,
   scriptures,
   saveStatus,
@@ -58,6 +64,8 @@ export function DictationGameBossPage({
 }: DictationGameBossPageProps) {
   const shownId = useAfterStrike(scriptureId, {
     onScreen: shownReward?.scriptureId === scriptureId,
+    checked,
+    sentence,
     recording,
   });
   const page =
