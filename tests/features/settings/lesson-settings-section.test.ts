@@ -220,6 +220,19 @@ describe('Mẫu câu settings', () => {
   });
 
   it('scrolls its pane to itself when the Mẫu câu tab sent the learner', async () => {
+    let scrolledWith = false;
+    Object.defineProperty(HTMLElement.prototype, 'scrollTop', {
+      configurable: true,
+      get(this: HTMLElement) {
+        return Number(this.dataset.scrolled ?? 0);
+      },
+      set(this: HTMLElement, value: number) {
+        this.dataset.scrolled = String(value);
+        scrolledWith = !!this.querySelector(
+          '[aria-label="Model cho Mẫu câu"]',
+        );
+      },
+    });
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(
       function (this: Element) {
         return { top: this.id === 'settings-lesson' ? 340 : 100 } as DOMRect;
@@ -228,8 +241,11 @@ describe('Mẫu câu settings', () => {
 
     await show({}, {}, true);
 
+    // Once, and only when the fields that make the pane tall are there.
     expect(host.scrollTop).toBe(240);
+    expect(scrolledWith).toBe(true);
     vi.restoreAllMocks();
+    Reflect.deleteProperty(HTMLElement.prototype, 'scrollTop');
   });
 
   it('says that nothing is sent until asked', async () => {

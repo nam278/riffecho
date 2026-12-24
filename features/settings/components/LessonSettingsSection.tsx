@@ -35,17 +35,23 @@ export function LessonSettingsSection({
   revealed?: boolean;
 }) {
   const lesson = useAiLessonSettings();
+  const { provider, isManual, keys } = lesson;
+  const efforts = lesson.model?.efforts ?? [];
   const host = useRef<HTMLDivElement>(null);
+  // The group grows as the key and the models arrive: scroll once they have,
+  // or the pane is still too short to bring it to the top.
+  const complete =
+    lesson.loaded &&
+    keys.known &&
+    (lesson.catalog.status === 'ready' || lesson.catalog.status === 'error');
   useEffect(() => {
     const pane = host.current?.closest('[data-slot="tabs-content"]');
-    if (!revealed || !lesson.loaded || !pane || !host.current) return;
+    if (!revealed || !complete || !pane || !host.current) return;
     // Only the pane scrolls: `scrollIntoView` would move the dialog too.
     pane.scrollTop +=
       host.current.getBoundingClientRect().top -
       pane.getBoundingClientRect().top;
-  }, [revealed, lesson.loaded]);
-  const { provider, isManual, keys } = lesson;
-  const efforts = lesson.model?.efforts ?? [];
+  }, [revealed, complete]);
 
   return (
     <div className="flex flex-col gap-2.5" id="settings-lesson" ref={host}>
