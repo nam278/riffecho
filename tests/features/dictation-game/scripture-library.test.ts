@@ -110,7 +110,10 @@ describe('the card collection in the side panel', () => {
       'epic',
     ]);
     expect(document.body.textContent).toContain('· 2/9');
-    expect(document.body.textContent).toContain('2/81 ngộ');
+    expect(document.body.textContent).toContain('Đã có 2/81 thẻ');
+    // One line says it, not two.
+    expect(document.body.textContent).not.toContain('81 thẻ ngộ');
+    expect(document.body.textContent).not.toContain('2/81 ngộ');
   });
 
   it('opens a card large and shares it from there', async () => {
@@ -140,6 +143,34 @@ describe('the card collection in the side panel', () => {
 
     expect(document.querySelectorAll('button[data-tier]')).toHaveLength(0);
     expect(document.body.textContent).toContain('Chưa có thẻ nào');
-    expect(document.body.textContent).toContain('0/81 ngộ');
+    expect(document.body.textContent).toContain('Đã có 0/81 thẻ');
+  });
+});
+
+describe('the card collection opened from Hành trình', () => {
+  it('lands on the Ngộ tab of the quyển asked for', async () => {
+    journey(['ngo-1']);
+    root = createRoot(document.body.appendChild(document.createElement('div')));
+    const render = (open: boolean, cardsOf: number | null) =>
+      act(async () =>
+        root!.render(
+          createElement(ScriptureLibrary, {
+            open,
+            cardsOf,
+            onOpenChange: vi.fn(),
+          }),
+        ),
+      );
+    await render(false, null);
+
+    await render(true, 2);
+    await settle();
+
+    expect(
+      button('Ngộ').getAttribute('aria-selected'),
+    ).toBe('true');
+    expect(
+      document.querySelector('[aria-pressed="true"]')!.textContent,
+    ).toContain('Quyển 2');
   });
 });

@@ -4,6 +4,11 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
+const env = vi.hoisted(() => ({ narrow: false }));
+vi.mock('@/features/ai/hooks/useNarrowPanel', () => ({
+  useNarrowPanel: () => env.narrow,
+}));
+
 import { JourneyDrawer } from '@/features/dictation-game/components/JourneyDrawer';
 import {
   createDefaultDictationGamePlay,
@@ -19,13 +24,15 @@ afterEach(async () => {
   await act(async () => root?.unmount());
   root = null;
   document.body.innerHTML = '';
+  env.narrow = false;
 });
 
-describe('Hành trình card counts', () => {
-  it('counts the cards of the quyển by tier in place of the ngộ number', async () => {
-    const base = createDefaultDictationGameProfile(0);
-    root = createRoot(document.body.appendChild(document.createElement('div')));
-    await act(async () =>
+async function mount(focusCards = false) {
+  const base = createDefaultDictationGameProfile(0);
+  const onOpenCards = vi.fn();
+  const onOpenChange = vi.fn();
+  root = createRoot(document.body.appendChild(document.createElement('div')));
+  await act(async () =>
       root!.render(
         createElement(JourneyDrawer, {
           open: true,
@@ -41,20 +48,60 @@ describe('Hành trình card counts', () => {
             ...createDefaultDictationGamePlay(),
             tiers: { 'ngo-1': 'rare', 'ngo-2': 'epic' },
           },
-          onOpenChange: vi.fn(),
+          onOpenChange,
           onOpenLibrary: vi.fn(),
+          onOpenCards,
+          focusCards,
           onPrestige: () => false,
           onReset: vi.fn(),
         }),
       ),
-    );
-    const counts = document.querySelector('[data-testid="tier-counts"]')!;
+  );
+  const counts = document.querySelector<HTMLElement>(
+    '[data-testid="tier-counts"]',
+  )!;
+  return { counts, onOpenCards, onOpenChange };
+}
+
+describe('Hành trình card counts', () => {
+  it('counts the cards of the quyển by tier in place of the ngộ number', async () => {
+    const { counts } = await mount();
 
     expect(counts.textContent).toContain('Thẻ Quyển 1');
     expect(counts.textContent).toContain('3/81');
     expect(
-      [...counts.querySelectorAll('li')].map((item) => item.textContent),
+      [...counts.querySelectorAll('[data-tier]')].map((item) => item.textContent),
     ).toEqual(['Thường 1', 'Hiếm 1', 'Cực phẩm 1']);
     expect(document.body.textContent).not.toContain('Ngộ Q1');
+  });
+
+  it('opens the collection of the quyển from one button holding the block', async () => {
+    const { counts, onOpenCards, onOpenChange } = await mount();
+
+    expect(counts.tagName).toBe('BUTTON');
+    expect(counts.className).toContain('min-h-11');
+    expect(counts.querySelector('button')).toBeNull();
+    expect(counts.querySelector('svg.lucide-chevron-right')).not.toBeNull();
+    expect(counts.getAttribute('aria-label')).toBe(
+      'Thẻ Quyển 1: 3/81. Thường 1, Hiếm 1, Cực phẩm 1. Mở Tàng Kinh Các',
+    );
+
+    await act(async () => counts.click());
+
+    expect(onOpenCards).toHaveBeenCalledWith(1);
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it.each([
+    ['the sheet of a narrow panel', true],
+    ['the dialog of a wide one', false],
+  ])('takes the focus back in %s when the collection closes', async (_name, narrow) => {
+    env.narrow = narrow;
+    const { counts } = await mount(true);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+
+    expect(document.activeElement).toBe(counts);
   });
 });

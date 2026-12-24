@@ -433,3 +433,14 @@ export function dictationGameBattlePage(
     gain: reward?.scriptureId === scriptureId ? gainLine(reward) : null,
   };
 }
+
+/** The one line counting the cards of a quyển in Tàng Kinh Các. */
+export function dictationGameCardCountLine({
+  opened,
+  total,
+}: {
+  opened: number;
+  total: number;
+}): string {
+  return `Đã có ${opened}/${total} thẻ`;
+}

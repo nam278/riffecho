@@ -144,7 +144,7 @@ const CHAPTER_SURVIVED_LABEL = 'Đã qua kiếp nạn · Chưa mở trang';
 const CHAPTER_UPCOMING_LABEL = 'Chưa tới';
 const JOURNEY_PLAYER_COMPLETE = `Đã tới Linh Sơn · ${DICTATION_GAME_JOURNEY_TRIBULATIONS}/${DICTATION_GAME_JOURNEY_TRIBULATIONS} kiếp nạn`;
 const COMPANIONS_HINT =
-  'Companion gia nhập sau mốc chặng, chỉ là nhịp truyện và không đổi cách chấm.';
+  'Bạn đồng hành gia nhập khi bạn qua chặng. Không đổi cách chấm.';
 const COMPANIONS_CARRIED_HINT =
   'Các đồng hành đã đi cùng từ quyển trước, nên có mặt ngay từ đầu quyển này. Chỉ là nhịp truyện, không đổi cách chấm.';
 

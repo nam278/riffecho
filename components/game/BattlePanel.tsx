@@ -231,13 +231,13 @@ function Hero({
         <>
           <span
             aria-hidden="true"
-            className="riff-game__clone absolute inset-0 translate-x-4 -translate-y-1.5 scale-90 overflow-hidden rounded-full border-2 border-accent opacity-70"
+            className="riff-game__clone absolute inset-0 translate-x-1.5 -translate-y-1.5 scale-90 overflow-hidden rounded-full border-2 border-accent opacity-70"
           >
             {portrait}
           </span>
           <span
             aria-hidden="true"
-            className="riff-game__clone absolute inset-0 -translate-x-2.5 translate-y-1 scale-90 overflow-hidden rounded-full border-2 border-accent opacity-60"
+            className="riff-game__clone absolute inset-0 -translate-x-2.5 translate-y-1.5 scale-90 overflow-hidden rounded-full border-2 border-accent opacity-60"
           >
             {portrait}
           </span>

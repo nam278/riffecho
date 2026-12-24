@@ -158,8 +158,33 @@ export function usePanelState() {
   const openScriptureLibrary = useCallback(() => {
     setJourneyOpen(false);
     setSettingsOpen(false);
+    setLibraryCardsOf(null);
     setScriptureLibraryOpen(true);
   }, []);
+  // Hành trình's tier block opens the cards of its quyển; closing them goes
+  // back there, with the focus on the block.
+  const [libraryCardsOf, setLibraryCardsOf] = useState<number | null>(null);
+  const [backFromCards, setBackFromCards] = useState(false);
+  useEffect(() => {
+    if (!journeyOpen) setBackFromCards(false);
+  }, [journeyOpen]);
+  const openScriptureCards = useCallback((volumeNumber: number) => {
+    setJourneyOpen(false);
+    setLibraryCardsOf(volumeNumber);
+    setScriptureLibraryOpen(true);
+  }, []);
+  const changeScriptureLibraryOpen = useCallback(
+    (open: boolean) => {
+      setScriptureLibraryOpen(open);
+      if (!open && libraryCardsOf !== null) {
+        setLibraryCardsOf(null);
+        setBackFromCards(true);
+        setJourneyOpen(true);
+      }
+    },
+    [libraryCardsOf],
+  );
+
   const dictationGameLibrary = {
     available: dictationGameLibraryAvailability.available,
     summary: dictationGameLibraryAvailability.summary,
@@ -601,7 +626,10 @@ export function usePanelState() {
     journeyOpen,
     setJourneyOpen,
     scriptureLibraryOpen,
-    setScriptureLibraryOpen,
+    changeScriptureLibraryOpen,
+    libraryCardsOf,
+    openScriptureCards,
+    backFromCards,
     openScriptureLibrary,
     range,
     practiced,

@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  DICTATION_GAME_SHARE_BRAND,
-} from '@/features/dictation-game/copy';
-import {
-  DICTATION_GAME_SHARE_HEIGHT,
-  DICTATION_GAME_SHARE_WIDTH,
   dictationGameShareNgoCard,
   dictationGameSharePageCard,
-  wrapShareText,
 } from '@/features/dictation-game/share';
+import {
+  DICTATION_GAME_SHARE_BRAND,
+  DICTATION_GAME_SHARE_HEIGHT,
+  DICTATION_GAME_SHARE_WIDTH,
+  wrapShareText,
+} from '@/lib/share-text';
 import {
   DICTATION_GAME_CHAPTER_SCRIPTURES,
   dictationGameScripturePage,

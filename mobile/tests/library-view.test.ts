@@ -28,7 +28,7 @@ describe('dictationGameLibraryVolumes (mobile port)', () => {
     expect(views).toHaveLength(3);
 
     const [q1, q2, q3] = views;
-    expect(q1?.active).toBe(true);
+    expect(q1?.run).toBe('now');
     expect(q1?.unlocked).toBe(true);
     expect(q1?.lockedLabel).toBeNull();
     expect(q1?.cards).toHaveLength(10);
@@ -45,7 +45,7 @@ describe('dictationGameLibraryVolumes (mobile port)', () => {
 
     for (const locked of [q2, q3]) {
       expect(locked?.unlocked).toBe(false);
-      expect(locked?.active).toBe(false);
+      expect(locked?.run).toBe('later');
       expect(locked?.cards).toEqual([]);
       expect(locked?.ngoGroups).toEqual([]);
       expect(locked?.pageProgress).toBeNull();
@@ -93,7 +93,7 @@ describe('dictationGameLibraryVolumes (mobile port)', () => {
     const views = dictationGameLibraryVolumes(
       slice({ runs: 1, scriptures: ['q2-chapter-1'] }),
     );
-    expect(views[1]?.active).toBe(true);
+    expect(views.map((view) => view.run)).toEqual(['past', 'now', 'later']);
     expect(views[1]?.unlocked).toBe(true);
     expect(views[1]?.pageProgress?.label).toBe('1/9 trang');
     // Quyển 3 stays locked: nothing held and the run has not reached it.
@@ -103,7 +103,7 @@ describe('dictationGameLibraryVolumes (mobile port)', () => {
       slice({ ngos: ['q3-ngo-5'] }),
     );
     expect(held[2]?.unlocked).toBe(true);
-    expect(held[2]?.active).toBe(false);
+    expect(held[2]?.run).toBe('later');
     expect(held[2]?.ngoProgress?.label).toBe('1/81 ngộ');
   });
 

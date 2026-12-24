@@ -8,7 +8,7 @@
  * card sheet are included. Mobile text sizes are bumped from the drawer's
  * desktop-tiny scale for phone readability; targets stay ≥44pt.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { BookOpenText, Lock, Share2, X } from 'lucide-react';
 
@@ -125,6 +125,8 @@ export function JourneyScreen({
   onPrestige,
   onResetGame,
   onOpenLibrary,
+  onOpenCards,
+  focusCards = false,
 }: {
   profile: DictationGameProfile | null;
   /** Card tiers; null until loaded. */
@@ -133,7 +135,19 @@ export function JourneyScreen({
   onPrestige: () => Promise<boolean>;
   onResetGame: () => Promise<boolean>;
   onOpenLibrary: () => void;
+  /** The same library, on the cards of one quyển. */
+  onOpenCards: (volumeNumber: number) => void;
+  /** Coming back from those cards: the tier block takes the focus. */
+  focusCards?: boolean;
 }) {
+  // Focus only as the block mounts, never again on a re-render.
+  const focusOnMount = useRef(focusCards);
+  const cardsRef = useCallback((node: HTMLButtonElement | null) => {
+    if (node !== null && focusOnMount.current) {
+      focusOnMount.current = false;
+      node.focus();
+    }
+  }, []);
   const [selected, setSelected] =
     useState<DictationGameJourneyChapterView | null>(null);
   const [prestigeStarted, setPrestigeStarted] = useState<string | null>(null);
@@ -241,10 +255,10 @@ export function JourneyScreen({
             )?.name ?? '',
           opened: true,
           text: latestNgo.text,
-          tier: dictationGameCardTier(
-            cards,
-            latestNgo.id as DictationGameNgoId,
-          ),
+        tier: dictationGameCardTier(
+          cards,
+          latestNgo.id as DictationGameNgoId,
+        ),
         });
   const shareVolume =
     DICTATION_GAME_VOLUMES.find(
@@ -342,8 +356,10 @@ export function JourneyScreen({
             <Stat label="Chuỗi" value={String(view.streak)} />
             <div className="col-span-3 border-t-2 border-foreground/20 pt-1">
               <TierCounts
+                buttonRef={cardsRef}
                 heldNgoIds={profile.journey.ngos}
                 label={dictationGameJourneyNgoStatLabel(view.volumeNumber)}
+                onOpen={onOpenCards}
                 play={cards}
                 value={`${view.ngosOpened}/${view.totalNgos}`}
                 volumeNumber={view.volumeNumber}

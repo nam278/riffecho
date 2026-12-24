@@ -215,8 +215,8 @@ export type DictationGameLibraryVolumeView = {
   number: number;
   /** "Quyển 2". */
   label: string;
-  /** True for the quyển of the run in progress. */
-  active: boolean;
+  /** Against the run: the quyển in play, one walked already, or not reached. */
+  run: 'now' | 'past' | 'later';
   unlocked: boolean;
   /** The lock hint; null once unlocked. */
   lockedLabel: string | null;
@@ -400,7 +400,7 @@ export function dictationGameLibraryNgoGroups(
           tribulation: ngo.tribulation,
           opened: lineOpened,
           text: lineOpened ? ngo.text : null,
-        tier: lineOpened ? (tiers[ngo.id] ?? 'common') : null,
+          tier: lineOpened ? (tiers[ngo.id] ?? 'common') : null,
         };
       });
 
@@ -443,7 +443,7 @@ export function dictationGameLibraryVolumes(
       return {
         number: volume.number,
         label,
-        active: false,
+        run: 'later',
         unlocked: false,
         lockedLabel: dictationGameVolumeLockLabel(volume.number),
         pageProgress: null,
@@ -455,7 +455,12 @@ export function dictationGameLibraryVolumes(
     return {
       number: volume.number,
       label,
-      active: volume.number === active.number,
+      run:
+        volume.number === active.number
+          ? 'now'
+          : volume.number < active.number
+            ? 'past'
+            : 'later',
       unlocked: true,
       lockedLabel: null,
       pageProgress: dictationGameLibraryPageProgress(
@@ -489,7 +494,7 @@ export function dictationGameLibraryEmptyShelf(
   if (!view.unlocked || view.cards.some((card) => card.unlocked)) {
     return null;
   }
-  return view.active ? 'practice' : 'neutral';
+  return view.run === 'now' ? 'practice' : 'neutral';
 }
 
 /** The quyển on screen: the learner's pick when it exists, else the active one. */
@@ -499,7 +504,7 @@ export function dictationGameLibraryVolumeSelection(
 ): DictationGameLibraryVolumeView {
   const view =
     views.find((entry) => entry.number === picked) ??
-    views.find((entry) => entry.active) ??
+    views.find((entry) => entry.run === 'now') ??
     views[0];
   if (view === undefined) {
     throw new Error('dictation game: the library has no quyển');

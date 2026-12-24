@@ -23,14 +23,6 @@ import {
 import { dictationGameVolumeLabel } from '@/state/journey-view';
 import { dictationGameFinalStatusLine } from '@/state/library-view';
 
-export {
-  DICTATION_GAME_SHARE_BRAND,
-  DICTATION_GAME_SHARE_HEIGHT,
-  DICTATION_GAME_SHARE_WIDTH,
-  wrapShareText,
-  type DictationGameShareTextBlock,
-} from '@riff/lib/share-text';
-
 export const DICTATION_GAME_SHARE_ACTION = 'Chia sẻ';
 export const DICTATION_GAME_SHARE_SUCCESS = 'Đã tạo ảnh chia sẻ.';
 export const DICTATION_GAME_SHARE_ERROR =

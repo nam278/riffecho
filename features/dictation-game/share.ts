@@ -25,13 +25,6 @@ import {
   dictationGameVolumeLabel,
 } from './copy';
 
-export {
-  DICTATION_GAME_SHARE_HEIGHT,
-  DICTATION_GAME_SHARE_WIDTH,
-  wrapShareText,
-  type DictationGameShareTextBlock,
-} from '@/lib/share-text';
-
 export type DictationGameShareCardKind = 'chapter' | 'final' | 'ngo';
 
 export type DictationGameShareCardModel = {

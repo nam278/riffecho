@@ -28,7 +28,10 @@ import {
 import type { RiffStorage } from '@riff/lib/storage';
 
 import { BattleCardDialog } from '@riff/components/game/BattleDialogs';
-import { dictationGameNgoCardView } from '@riff/components/game/battle-view';
+import {
+  dictationGameCardCountLine,
+  dictationGameNgoCardView,
+} from '@riff/components/game/battle-view';
 import {
   NgoCardGrid,
   type NgoCardChapter,
@@ -83,6 +86,8 @@ type LibraryScreenProps = {
   onBack: () => void;
   /** "Quay lại luyện" from the empty shelf: back to Học/practice (#179 review). */
   onBackToPractice: () => void;
+  /** Opens on the cards of this quyển, for Hành trình's tier block. */
+  cardsOf?: number;
 };
 
 const EMPTY_SLICE: DictationGameLibraryProfileSlice = {
@@ -106,6 +111,7 @@ export function LibraryScreen({
   storage,
   onBack,
   onBackToPractice,
+  cardsOf,
 }: LibraryScreenProps) {
   // Load status is tracked apart from the profile: a stored `null` (no
   // `game:dictation` yet — new install or after a full wipe) is a READY
@@ -121,8 +127,12 @@ export function LibraryScreen({
     chapter: NgoCardChapter;
   } | null>(null);
   const [loadNonce, setLoadNonce] = useState(0);
-  const [pickedVolume, setPickedVolume] = useState<number | null>(null);
-  const [tab, setTab] = useState<'pages' | 'ngos'>('pages');
+  const [pickedVolume, setPickedVolume] = useState<number | null>(
+    cardsOf ?? null,
+  );
+  const [tab, setTab] = useState<'pages' | 'ngos'>(
+    cardsOf === undefined ? 'pages' : 'ngos',
+  );
   const [readerId, setReaderId] = useState<DictationGameScriptureId | null>(
     null,
   );
@@ -344,9 +354,6 @@ export function LibraryScreen({
                   clearShareStatus();
                   setOpenedCard({ line, chapter });
                 }}
-                playing={
-                  volumes.find((entry) => entry.active)?.number ?? view.number
-                }
                 view={view}
               />
             )}
@@ -695,35 +702,25 @@ function LibraryPagesTab({
 
 function LibraryNgosTab({
   view,
-  playing,
   onOpen,
 }: {
   view: ReturnType<typeof dictationGameLibraryVolumeSelection>;
-  /** The quyển the journey is in. */
-  playing: number;
   onOpen: (line: NgoCardLine, chapter: NgoCardChapter) => void;
 }) {
   return (
     <div className="flex flex-col gap-2">
       {view.ngoProgress !== null ? (
-        <div className="flex items-center justify-between gap-2">
-          <p className="text-[11px] font-black tracking-[0.08em] text-muted-foreground uppercase">
-            {view.ngoProgress.total} thẻ ngộ
-          </p>
-          <p
-            aria-live="polite"
-            className="shrink-0 text-xs font-black whitespace-nowrap tabular-nums"
-          >
-            {view.ngoProgress.label}
-          </p>
-        </div>
+        <p aria-live="polite" className="text-xs font-black tabular-nums">
+          {dictationGameCardCountLine(view.ngoProgress)}
+        </p>
       ) : null}
       <NgoCardGrid
         chapters={view.ngoGroups}
         currentLabel={DICTATION_GAME_LIBRARY_CURRENT_CHAPTER}
         headingLevel="h2"
         onOpen={onOpen}
-        run={view.active ? 'now' : view.number < playing ? 'past' : 'later'}
+        run={view.run}
+        volumeNumber={view.number}
       />
     </div>
   );

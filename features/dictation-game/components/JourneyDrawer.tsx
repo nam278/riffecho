@@ -14,7 +14,7 @@
  */
 
 import { BookOpenText, Lock, X } from 'lucide-react';
-import { type ElementType } from 'react';
+import { useRef, type ElementType } from 'react';
 import { toast } from 'sonner';
 
 import {
@@ -94,6 +94,10 @@ type JourneyDrawerProps = {
   onOpenChange: (open: boolean) => void;
   /** The panel's existing Tàng Kinh Các opener; never a forked library. */
   onOpenLibrary: () => void;
+  /** The same library, on the cards of one quyển. */
+  onOpenCards: (volumeNumber: number) => void;
+  /** Coming back from those cards: the tier block takes the focus. */
+  focusCards?: boolean;
   /** Returns false when the journey is not at 81. */
   onPrestige: () => boolean;
   onReset: () => void;
@@ -141,10 +145,14 @@ export function JourneyDrawer({
   play,
   onOpenChange,
   onOpenLibrary,
+  onOpenCards,
+  focusCards = false,
   onPrestige,
   onReset,
 }: JourneyDrawerProps) {
   const narrow = useNarrowPanel();
+  const cardsRef = useRef<HTMLButtonElement>(null);
+  const initialFocus = focusCards ? cardsRef : undefined;
 
   if (profile === null) {
     return null;
@@ -156,6 +164,11 @@ export function JourneyDrawer({
   const handleOpenLibrary = () => {
     onOpenChange(false);
     onOpenLibrary();
+  };
+
+  const handleOpenCards = (volumeNumber: number) => {
+    onOpenChange(false);
+    onOpenCards(volumeNumber);
   };
 
   const handlePrestige = () => {
@@ -204,8 +217,10 @@ export function JourneyDrawer({
         <Stat label="Chuỗi" value={String(view.streak)} />
         <div className="col-span-3 border-t-2 border-foreground/20 pt-1">
           <TierCounts
+            buttonRef={cardsRef}
             heldNgoIds={profile.journey.ngos}
             label={dictationGameJourneyNgoStatLabel(view.volumeNumber)}
+            onOpen={handleOpenCards}
             play={play ?? createDefaultDictationGamePlay()}
             value={`${view.ngosOpened}/${view.totalNgos}`}
             volumeNumber={view.volumeNumber}
@@ -369,7 +384,10 @@ export function JourneyDrawer({
   if (narrow) {
     return (
       <Drawer onOpenChange={onOpenChange} open={open} showSwipeHandle>
-        <DrawerContent className="h-[92dvh] max-h-[92dvh] border-2 border-foreground bg-card text-card-foreground">
+        <DrawerContent
+          className="h-[92dvh] max-h-[92dvh] border-2 border-foreground bg-card text-card-foreground"
+          initialFocus={initialFocus}
+        >
           <DrawerClose
             render={
               <Button
@@ -397,7 +415,9 @@ export function JourneyDrawer({
 
   return (
     <Dialog onOpenChange={onOpenChange} open={open}>
-      <DialogContent className="grid h-[85dvh] max-h-[640px] grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto] gap-2 overflow-hidden border-2 border-foreground bg-card text-card-foreground shadow-[6px_6px_0_var(--foreground)] sm:max-w-lg">
+      <DialogContent
+        initialFocus={initialFocus}
+        className="grid h-[85dvh] max-h-[640px] grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto] gap-2 overflow-hidden border-2 border-foreground bg-card text-card-foreground shadow-[6px_6px_0_var(--foreground)] sm:max-w-lg">
         {renderHeader(DialogTitle, DialogDescription)}
         <div className="min-h-0 overflow-y-auto pr-0.5">{content}</div>
         {footer}

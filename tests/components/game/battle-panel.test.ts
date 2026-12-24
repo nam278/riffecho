@@ -119,6 +119,25 @@ describe('BattlePanel', () => {
     }
   });
 
+  it('keeps the Phân Thân clones clear of the foe name and meter', async () => {
+    const view = checked();
+    const { host } = await mount({
+      view: { ...view, result: { ...view.result!, used: 'clone' } },
+    });
+    const clones = [...host.querySelectorAll('.riff-game__clone')];
+    expect(clones).toHaveLength(2);
+
+    // In px of the 40px portrait; the column beside it starts after the gap.
+    const column = 40 + 8;
+    expect(host.querySelector('.riff-game__hero')!.parentElement!.parentElement!.className).toContain('gap-2');
+    for (const clone of clones) {
+      const [, sign, step] = /(-?)translate-x-([\d.]+)/.exec(clone.className)!;
+      const scale = Number(/scale-(\d+)/.exec(clone.className)![1]) / 100;
+      const right = 20 + (sign === '-' ? -1 : 1) * Number(step) * 4 + 20 * scale;
+      expect(right).toBeLessThanOrEqual(column - 1);
+    }
+  });
+
   it.each([
     ['common', 'circle'],
     ['rare', 'diamond'],

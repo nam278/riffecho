@@ -52,7 +52,6 @@ export const DICTATION_GAME_LIBRARY_VOLUME_SELECTOR_LABEL = 'Chọn quyển';
 
 /** Local PNG share card (v1.32, issue #125). */
 export const DICTATION_GAME_SHARE_ACTION = 'Chia sẻ';
-export { DICTATION_GAME_SHARE_BRAND } from '@/lib/share-text';
 export const DICTATION_GAME_SHARE_SUCCESS = 'Đã tạo ảnh chia sẻ.';
 export const DICTATION_GAME_SHARE_ERROR =
   'Không xuất được ảnh chia sẻ — thử lại.';
@@ -318,7 +317,7 @@ export const DICTATION_GAME_JOURNEY_MAP_LABEL = 'Bản đồ 9 chặng';
 export const DICTATION_GAME_JOURNEY_STATS_LABEL = 'Hồ sơ giữ qua các ván';
 export const DICTATION_GAME_JOURNEY_COMPANIONS_LABEL = 'Đồng hành';
 export const DICTATION_GAME_JOURNEY_COMPANIONS_HINT =
-  'Companion gia nhập sau mốc chặng, chỉ là nhịp truyện và không đổi cách chấm.';
+  'Bạn đồng hành gia nhập khi bạn qua chặng. Không đổi cách chấm.';
 export const DICTATION_GAME_JOURNEY_COMPANIONS_CARRIED_HINT =
   'Các đồng hành đã đi cùng từ quyển trước, nên có mặt ngay từ đầu quyển này. Chỉ là nhịp truyện, không đổi cách chấm.';
 

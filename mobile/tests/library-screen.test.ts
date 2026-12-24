@@ -45,7 +45,11 @@ const settle = () =>
     await new Promise((resolve) => setTimeout(resolve, 20));
   });
 
-async function open(ngos: string[], tiers: DictationGamePlay['tiers'] = {}) {
+async function open(
+  ngos: string[],
+  tiers: DictationGamePlay['tiers'] = {},
+  cardsOf?: number,
+) {
   const base = createDefaultDictationGameProfile(0);
   const profile = {
     ...base,
@@ -64,11 +68,12 @@ async function open(ngos: string[], tiers: DictationGamePlay['tiers'] = {}) {
         storage,
         onBack: () => undefined,
         onBackToPractice: () => undefined,
+        cardsOf,
       }),
     ),
   );
   await settle();
-  await press(button('Ngộ'));
+  if (cardsOf === undefined) await press(button('Ngộ'));
 }
 
 const button = (text: string) =>
@@ -130,5 +135,17 @@ describe('the card collection on mobile', () => {
 
     expect(document.querySelectorAll('button[data-tier]')).toHaveLength(0);
     expect(document.body.textContent).toContain('Chưa có thẻ nào');
+    expect(document.body.textContent).toContain('Đã có 0/81 thẻ');
+  });
+});
+
+describe('the card collection opened from Hành trình on mobile', () => {
+  it('lands on the Ngộ tab of the quyển asked for, counted in one line', async () => {
+    await open(['ngo-1', 'q2-ngo-1'], {}, 2);
+
+    expect(button('Ngộ').getAttribute('aria-pressed')).toBe('true');
+    expect(button('Quyển 2').getAttribute('aria-pressed')).toBe('true');
+    expect(document.body.textContent).toContain('Đã có 1/81 thẻ');
+    expect(document.body.textContent).not.toContain('81 thẻ ngộ');
   });
 });

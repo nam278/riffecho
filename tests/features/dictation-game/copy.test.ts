@@ -330,7 +330,7 @@ describe('dictation game journey and endgame copy', () => {
     expect(dictationGameRunLabel(3, 3)).toBe('Ván 3 · Quyển 3');
     expect(dictationGameJourneyMapLabel(3)).toBe('Bản đồ 9 chặng · Quyển 3');
     expect(dictationGameCompanionsHint(VOLUME_1)).toContain(
-      'gia nhập sau mốc chặng',
+      'gia nhập khi bạn qua chặng',
     );
     // Derived from the roster: a quyển with a mid-journey recruit recruits.
     expect(
@@ -338,14 +338,14 @@ describe('dictation game journey and endgame copy', () => {
         ...VOLUME_2,
         companions: VOLUME_1.companions,
       }),
-    ).toContain('gia nhập sau mốc chặng');
+    ).toContain('gia nhập khi bạn qua chặng');
     expect(dictationGameCompanionsHint(VOLUME_2)).not.toContain(
-      'gia nhập sau mốc chặng',
+      'gia nhập khi bạn qua chặng',
     );
     expect(dictationGameCompanionsHint(VOLUME_2)).toContain('đi cùng');
     expect(dictationGameCompanionsHint(VOLUME_3)).toContain('đi cùng');
     expect(dictationGameCompanionsHint(VOLUME_3)).not.toContain(
-      'gia nhập sau mốc chặng',
+      'gia nhập khi bạn qua chặng',
     );
   });
 
@@ -379,5 +379,13 @@ describe('dictation game journey and endgame copy', () => {
     expect(DICTATION_GAME_RESET_DESCRIPTION).toContain('Nghe chép');
     expect(DICTATION_GAME_RESET_DESCRIPTION).toContain('tiến trình video');
     expect(DICTATION_GAME_RESET_TOAST).toBe('Đã xoá hành trình');
+  });
+});
+
+describe('the companions hint', () => {
+  it('says it plainly for a quyển that recruits along the way', () => {
+    expect(dictationGameCompanionsHint(DICTATION_GAME_VOLUME_1)).toBe(
+      'Bạn đồng hành gia nhập khi bạn qua chặng. Không đổi cách chấm.',
+    );
   });
 });

@@ -189,18 +189,17 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
           />
         ) : route.name === 'library' ? (
           <LibraryScreen
-            onBack={() =>
-              setRoute(
-                route.from === 'journey'
-                  ? { name: 'journey' }
-                  : { name: 'settings' },
-              )
-            }
+            cardsOf={route.cardsOf}
+            onBack={() => setRoute(parentRoute(route) ?? { name: 'settings' })}
             onBackToPractice={() => setRoute({ name: 'home' })}
             storage={storage}
           />
         ) : showJourney ? (
           <JourneyScreen
+            focusCards={route.name === 'journey' && route.focusCards}
+            onOpenCards={(volume) =>
+              setRoute({ name: 'library', from: 'journey', cardsOf: volume })
+            }
             onOpenLibrary={() =>
               setRoute({ name: 'library', from: 'journey' })
             }

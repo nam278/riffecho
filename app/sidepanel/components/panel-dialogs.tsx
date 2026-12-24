@@ -49,7 +49,10 @@ export function PanelDialogs({ panel, manualPanel }: PanelDialogsProps) {
     scriptureLibraryOpen,
     setJourneyOpen,
     setManualOpen,
-    setScriptureLibraryOpen,
+    changeScriptureLibraryOpen,
+    libraryCardsOf,
+    openScriptureCards,
+    backFromCards,
     sentenceExplain,
     setSettingsOpen,
     setStyle,
@@ -164,6 +167,8 @@ export function PanelDialogs({ panel, manualPanel }: PanelDialogsProps) {
       />
 
       <JourneyDrawer
+        focusCards={backFromCards}
+        onOpenCards={openScriptureCards}
         onOpenChange={setJourneyOpen}
         onOpenLibrary={openScriptureLibrary}
         onPrestige={dictationGame.prestige}
@@ -174,7 +179,9 @@ export function PanelDialogs({ panel, manualPanel }: PanelDialogsProps) {
       />
 
       <ScriptureLibrary
-        onOpenChange={setScriptureLibraryOpen}
+        cardsOf={libraryCardsOf}
+        onBackToPractice={() => setJourneyOpen(false)}
+        onOpenChange={changeScriptureLibraryOpen}
         open={scriptureLibraryOpen}
       />
 

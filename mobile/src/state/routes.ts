@@ -8,9 +8,10 @@ import type { PracticeMode } from '@riff/lib/modes';
 export type Route =
   | { name: 'home' }
   | { name: 'player'; videoId: string; mode: PracticeMode }
-  | { name: 'journey' }
+  /** `focusCards`: back from the cards, so the tier block takes the focus. */
+  | { name: 'journey'; focusCards?: boolean }
   /** Tàng Kinh Các (#179): full-screen, reachable even with the game off. */
-  | { name: 'library'; from: 'journey' | 'settings' }
+  | { name: 'library'; from: 'journey' | 'settings'; cardsOf?: number }
   | { name: 'settings'; tab?: string }
   /** Trình duyệt dịch home (#218): address entry for the in-app reader. */
   | { name: 'reader' }
@@ -76,9 +77,10 @@ export function parentRoute(route: Route): Route | null {
     case 'player':
       return { name: 'home' };
     case 'library':
-      return route.from === 'journey'
+      if (route.from === 'settings') return { name: 'settings' };
+      return route.cardsOf === undefined
         ? { name: 'journey' }
-        : { name: 'settings' };
+        : { name: 'journey', focusCards: true };
     case 'article':
       return { name: 'reader' };
     default:

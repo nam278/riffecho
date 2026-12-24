@@ -30,7 +30,12 @@ const profile = createDefaultDictationGameProfile(0);
 const view = dictationGameJourneyView(profile);
 
 async function renderJourney(
-  props: { profile?: typeof profile; play?: DictationGamePlay } = {},
+  props: {
+    profile?: typeof profile;
+    play?: DictationGamePlay;
+    focusCards?: boolean;
+    onOpenCards?: (volume: number) => void;
+  } = {},
 ) {
   const container = document.createElement('div');
   document.body.appendChild(container);
@@ -44,6 +49,8 @@ async function renderJourney(
         onPrestige: async () => true,
         onResetGame: async () => true,
         onOpenLibrary: () => undefined,
+        onOpenCards: props.onOpenCards ?? (() => undefined),
+        focusCards: props.focusCards,
       }),
     );
   });
@@ -134,8 +141,42 @@ describe('Hành trình card counts', () => {
     expect(counts.textContent).toContain('Thẻ Quyển 1');
     expect(counts.textContent).toContain('3/81');
     expect(
-      [...counts.querySelectorAll('li')].map((item) => item.textContent),
+      [...counts.querySelectorAll('[data-tier]')].map((item) => item.textContent),
     ).toEqual(['Thường 2', 'Hiếm 0', 'Cực phẩm 1']);
     expect(container.textContent).not.toContain('Ngộ Q1');
+  });
+
+  it('opens the collection of the quyển from one button holding the block', async () => {
+    const onOpenCards = vi.fn();
+    const container = await renderJourney({ onOpenCards });
+    const counts = container.querySelector<HTMLElement>(
+      '[data-testid="tier-counts"]',
+    )!;
+
+    expect(counts.tagName).toBe('BUTTON');
+    expect(counts.className).toContain('min-h-11');
+    expect(document.activeElement).not.toBe(counts);
+    await act(async () => counts.click());
+
+    expect(onOpenCards).toHaveBeenCalledWith(1);
+  });
+
+  it('takes the focus back on the way back from the collection', async () => {
+    const container = await renderJourney({ focusCards: true });
+
+    expect(document.activeElement).toBe(
+      container.querySelector('[data-testid="tier-counts"]'),
+    );
+  });
+});
+
+describe('the companions hint', () => {
+  it('says it plainly', async () => {
+    const container = await renderJourney();
+
+    expect(container.textContent).toContain(
+      'Bạn đồng hành gia nhập khi bạn qua chặng. Không đổi cách chấm.',
+    );
+    expect(container.textContent).not.toContain('Companion');
   });
 });

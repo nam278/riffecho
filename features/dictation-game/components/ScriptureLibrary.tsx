@@ -19,7 +19,10 @@ import { BookOpenText, Lock, Share2, X } from 'lucide-react';
 import { useMemo, useState, type ElementType } from 'react';
 
 import { BattleCardDialog } from '@/components/game/BattleDialogs';
-import { dictationGameNgoCardView } from '@/components/game/battle-view';
+import {
+  dictationGameCardCountLine,
+  dictationGameNgoCardView,
+} from '@/components/game/battle-view';
 import {
   NgoCardGrid,
   type NgoCardChapter,
@@ -80,6 +83,10 @@ import {
 type ScriptureLibraryProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Opens on the cards of this quyển, for Hành trình's tier block. */
+  cardsOf?: number | null;
+  /** After the close, when Về luyện tập asked for it. */
+  onBackToPractice?: () => void;
 };
 
 const EMPTY_IDS: readonly string[] = [];
@@ -91,7 +98,12 @@ const SHELF_UNLOCKED_CLASS =
 const SHELF_LOCKED_CLASS =
   'border-dashed border-foreground/40 bg-card/60 text-muted-foreground';
 
-export function ScriptureLibrary({ open, onOpenChange }: ScriptureLibraryProps) {
+export function ScriptureLibrary({
+  open,
+  onOpenChange,
+  cardsOf = null,
+  onBackToPractice,
+}: ScriptureLibraryProps) {
   const narrow = useNarrowPanel();
   const { status, profile, tiers, retry } = useScriptureLibraryProfile(open);
   const { busy: sharing, exportCard } = useDictationGameShare();
@@ -103,6 +115,14 @@ export function ScriptureLibrary({ open, onOpenChange }: ScriptureLibraryProps) 
     line: NgoCardLine;
     chapter: NgoCardChapter;
   } | null>(null);
+  const [wasOpen, setWasOpen] = useState(false);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open && cardsOf !== null) {
+      setTab('ngos');
+      setPickedVolume(cardsOf);
+    }
+  }
 
   const scriptures = profile?.journey.scriptures ?? EMPTY_IDS;
   const ngos = profile?.journey.ngos ?? EMPTY_IDS;
@@ -124,7 +144,6 @@ export function ScriptureLibrary({ open, onOpenChange }: ScriptureLibraryProps) 
   );
   const volume = dictationGameLibraryVolumeSelection(volumes, pickedVolume);
   const { cards, ngoGroups, pageProgress, ngoProgress } = volume;
-  const playing = volumes.find((entry) => entry.active)?.number ?? volume.number;
   const readerPages = useMemo(
     () => dictationGameLibraryReaderPages(scriptures),
     [scriptures],
@@ -224,7 +243,10 @@ export function ScriptureLibrary({ open, onOpenChange }: ScriptureLibraryProps) 
                     {DICTATION_GAME_LIBRARY_EMPTY}
                   </p>
                   <Button
-                    onClick={() => handleOpenChange(false)}
+                    onClick={() => {
+                      handleOpenChange(false);
+                      onBackToPractice?.();
+                    }}
                     size="xs"
                     type="button"
                     variant="outline"
@@ -258,14 +280,9 @@ export function ScriptureLibrary({ open, onOpenChange }: ScriptureLibraryProps) 
                 <ScriptureVolumeLocked label={volume.lockedLabel} />
               ) : null}
               {ngoProgress !== null ? (
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-[11px] font-black tracking-[0.08em] text-muted-foreground uppercase">
-                    {ngoProgress.total} thẻ ngộ
-                  </p>
-                  <p aria-live="polite" className="shrink-0 text-xs font-black whitespace-nowrap">
-                    {ngoProgress.label}
-                  </p>
-                </div>
+                <p aria-live="polite" className="text-xs font-black tabular-nums">
+                  {dictationGameCardCountLine(ngoProgress)}
+                </p>
               ) : null}
 
               {ngoGroups.length > 0 ? (
@@ -275,13 +292,8 @@ export function ScriptureLibrary({ open, onOpenChange }: ScriptureLibraryProps) 
                   headingLevel="h3"
                   key={volume.number}
                   onOpen={(line, chapter) => setOpenedCard({ line, chapter })}
-                  run={
-                    volume.active
-                      ? 'now'
-                      : volume.number < playing
-                        ? 'past'
-                        : 'later'
-                  }
+                  run={volume.run}
+                  volumeNumber={volume.number}
                 />
               ) : null}
             </div>

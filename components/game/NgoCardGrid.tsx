@@ -39,9 +39,13 @@ export type NgoCardChapter = {
 export type NgoCardRun = 'now' | 'past' | 'later';
 
 const EMPTY_HINT = 'Chưa có thẻ nào. Qua một kiếp nạn để lật thẻ đầu tiên.';
+const EMPTY_HINT_LATER_QUYEN =
+  'Quyển này chưa có thẻ nào. Qua một kiếp nạn để lật thẻ đầu tiên.';
+
+const GONE = 'quyển này đã qua, không nhận được nữa';
 
 function lockedReason(run: NgoCardRun, tribulation: number): string {
-  if (run === 'past') return 'quyển này đã qua, không nhận được nữa';
+  if (run === 'past') return GONE;
   if (run === 'later') return 'chưa tới quyển này';
   return `qua kiếp nạn ${tribulation} của quyển này để nhận`;
 }
@@ -49,6 +53,7 @@ function lockedReason(run: NgoCardRun, tribulation: number): string {
 export type NgoCardGridProps = {
   chapters: readonly NgoCardChapter[];
   run: NgoCardRun;
+  volumeNumber: number;
   currentLabel: string;
   /** The level under the screen's own title. */
   headingLevel: 'h2' | 'h3';
@@ -58,6 +63,7 @@ export type NgoCardGridProps = {
 export function NgoCardGrid({
   chapters,
   run,
+  volumeNumber,
   currentLabel,
   headingLevel,
   onOpen,
@@ -72,7 +78,13 @@ export function NgoCardGrid({
     <div className="flex flex-col gap-2">
       {run === 'now' && chapters.every((entry) => entry.openedCount === 0) ? (
         <p className="rounded-md border-2 border-dashed border-foreground/40 bg-secondary/30 px-3 py-2 text-xs leading-snug font-bold">
-          {EMPTY_HINT}
+          {volumeNumber > 1 ? EMPTY_HINT_LATER_QUYEN : EMPTY_HINT}
+        </p>
+      ) : null}
+      {run === 'past' &&
+      chapters.some((entry) => entry.openedCount < entry.total) ? (
+        <p className="px-1 text-[11px] leading-snug font-bold">
+          {`Thẻ chưa mở: ${GONE}.`}
         </p>
       ) : null}
       {chapters.map((chapter) => (
@@ -108,7 +120,7 @@ function Chapter({
   chapter: NgoCardChapter;
   open: boolean;
   onToggle: (open: boolean) => void;
-} & Omit<NgoCardGridProps, 'chapters'>) {
+} & Omit<NgoCardGridProps, 'chapters' | 'volumeNumber'>) {
   const body = useId();
   return (
     <section
@@ -142,11 +154,17 @@ function Chapter({
       </Heading>
       {open ? (
         <div className="flex flex-col gap-1.5 pb-1.5" id={body}>
-          <p className="px-1 text-[11px] leading-snug font-bold text-muted-foreground">
+          {/* Muted text misses 4.5:1 on the walked chapter's tint. */}
+          <p
+            className={cn(
+              'px-1 text-[11px] leading-snug font-bold',
+              chapter.current ? 'text-foreground' : 'text-muted-foreground',
+            )}
+          >
             {chapter.theme}
           </p>
           {chapter.current ? (
-            <p className="mx-1 w-fit rounded-sm border border-primary px-1 text-[11px] leading-4 font-black text-primary">
+            <p className="mx-1 w-fit rounded-sm border border-primary px-1 text-[11px] leading-4 font-black text-foreground">
               {currentLabel}
             </p>
           ) : null}

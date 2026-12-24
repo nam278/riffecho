@@ -64,6 +64,7 @@ async function mount(
       createElement(NgoCardGrid, {
         chapters,
         run: 'now',
+        volumeNumber: 1,
         currentLabel: 'Đang ở chặng này',
         headingLevel: 'h3',
         onOpen,
@@ -175,9 +176,49 @@ describe('NgoCardGrid', () => {
     expect(host.textContent).toContain('Chưa có thẻ nào');
   });
 
+  it('says "Quyển này" when the empty quyển in play is a later one', async () => {
+    const { host } = await mount([chapter(1)], { volumeNumber: 2 });
+
+    expect(host.textContent).toContain(
+      'Quyển này chưa có thẻ nào. Qua một kiếp nạn để lật thẻ đầu tiên.',
+    );
+  });
+
   it('gives no way to start where no card can be earned', async () => {
     const { host } = await mount([chapter(1)], { run: 'past' });
 
+    expect(host.textContent).not.toContain('chưa có thẻ nào');
     expect(host.textContent).not.toContain('Chưa có thẻ nào');
+  });
+
+  const GONE = 'Thẻ chưa mở: quyển này đã qua, không nhận được nữa.';
+  const visible = (host: HTMLElement) =>
+    [...host.querySelectorAll('p')].filter((p) => p.textContent === GONE);
+  const full = Object.fromEntries(
+    Array.from({ length: 9 }, (_, i) => [i + 1, 'common' as const]),
+  );
+
+  it('says once, above a past quyển, that its missing cards are gone', async () => {
+    const { host } = await mount(
+      [chapter(1, { 1: 'common' }), chapter(2)],
+      { run: 'past' },
+    );
+
+    expect(visible(host)).toHaveLength(1);
+    expect(visible(host)[0]!.className).not.toContain('sr-only');
+    // Above the first chapter.
+    expect(host.querySelector('section')!.previousElementSibling).toBe(
+      visible(host)[0],
+    );
+  });
+
+  it.each([
+    ['a past quyển holding every card', { run: 'past' }, full],
+    ['the quyển in play', { run: 'now' }, { 1: 'common' }],
+    ['a quyển not reached', { run: 'later' }, { 1: 'common' }],
+  ] as const)('says nothing of the kind for %s', async (_name, props, held) => {
+    const { host } = await mount([chapter(1, held)], props);
+
+    expect(visible(host)).toHaveLength(0);
   });
 });

@@ -15,6 +15,8 @@ import {
   BattlePanel,
 } from '@/components/game/BattlePanel';
 import { dictationGameBattleView } from '@/components/game/battle-view';
+import { NgoCardGrid } from '@/components/game/NgoCardGrid';
+import { TierCounts } from '@/components/game/TierCounts';
 import {
   createDefaultDictationGamePlay,
   createDefaultDictationGameProfile,
@@ -163,6 +165,127 @@ describe('tier tints', () => {
           ratio(linear(colours[`${surface}-foreground`]!), ground),
           `${tier} on ${surface}`,
         ).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+});
+
+/** Renders `element` for as long as `read` looks at it. */
+async function rendered<T>(
+  element: ReturnType<typeof createElement>,
+  read: (host: HTMLElement) => T,
+): Promise<T> {
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  await act(async () => root.render(element));
+  const result = read(host);
+  await act(async () => root.unmount());
+  return result;
+}
+
+const background = (element: Element) =>
+  /(?:^|\s)bg-([a-z-]+)(?:\/(\d+))?(?:\s|$)/.exec(element.className);
+
+const textToken = (element: Element) =>
+  /(?:^|\s)text-(foreground|muted-foreground|primary|card-foreground)(?:\s|$)/.exec(
+    element.className,
+  )![1]!;
+
+describe('tier counts', () => {
+  it('lie on an opaque card, so a tier has the colour it has in the grid', async () => {
+    const tiles = await rendered(
+      createElement(TierCounts, {
+        label: 'Thẻ Quyển 1',
+        value: '0/81',
+        play: createDefaultDictationGamePlay(),
+        heldNgoIds: [],
+        volumeNumber: 1,
+        onOpen: vi.fn(),
+      }),
+      (host) =>
+        [...host.querySelectorAll('[data-tier]')].map((tile) => ({
+          tier: tile.getAttribute('data-tier')!,
+          frame: tile.className,
+          ground: background(tile.parentElement!)?.slice(1) ?? [],
+          text: textToken(tile),
+        })),
+    );
+
+    expect(tiles.map((tile) => tile.tier)).toEqual(['common', 'rare', 'epic']);
+    for (const tile of tiles) {
+      // The card colour itself, not a tint of it.
+      expect(tile.ground, tile.tier).toEqual(['card', undefined]);
+      expect(tile.frame).toContain(
+        BATTLE_TIER_FRAMES[tile.tier as 'common'],
+      );
+      const [, token, alpha = '100'] = background({
+        className: tile.frame,
+      } as Element)!;
+      for (const [skin, mode] of COMBINATIONS) {
+        const colours = tokens(skin!, mode!);
+        const ground = tinted(
+          linear(colours[token!]!),
+          linear(colours.card!),
+          Number(alpha) / 100,
+        );
+        expect(
+          ratio(linear(colours[tile.text]!), ground),
+          `${tile.tier} in ${skin} ${mode}`,
+        ).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+});
+
+describe('the chapter being walked', () => {
+  it('writes its theme and its label at 4.5:1 in all ten pairs', async () => {
+    const read = await rendered(
+      createElement(NgoCardGrid, {
+        chapters: [
+          {
+            chapter: 1,
+            chapterName: 'tên chặng',
+            theme: 'chủ đề',
+            current: true,
+            openedCount: 0,
+            total: 9,
+            lines: [],
+          },
+        ],
+        run: 'now',
+        volumeNumber: 1,
+        currentLabel: 'Đang ở chặng này',
+        headingLevel: 'h3',
+        onOpen: vi.fn(),
+      }),
+      (host) => {
+        const section = host.querySelector('section')!;
+        const [theme, label] = [...section.querySelectorAll('p')];
+        return {
+          tint: background(section)!.slice(1),
+          texts: [textToken(theme!), textToken(label!)],
+          border: label!.className,
+        };
+      },
+    );
+
+    expect(read.border).toContain('border-primary');
+    const [token, alpha] = read.tint;
+    for (const [skin, mode] of COMBINATIONS) {
+      const colours = tokens(skin!, mode!);
+      // The extension's drawer is a card, the mobile screen the background.
+      for (const surface of ['card', 'background']) {
+        const ground = tinted(
+          linear(colours[token!]!),
+          linear(colours[surface]!),
+          Number(alpha) / 100,
+        );
+        for (const text of read.texts) {
+          expect(
+            ratio(linear(colours[text]!), ground),
+            `${text} on ${surface} in ${skin} ${mode}`,
+          ).toBeGreaterThanOrEqual(4.5);
+        }
       }
     }
   });

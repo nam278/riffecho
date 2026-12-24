@@ -6,10 +6,12 @@ import {
   DICTATION_GAME_SHARE_BRAND,
   DICTATION_GAME_SHARE_HEIGHT,
   DICTATION_GAME_SHARE_WIDTH,
+  wrapShareText,
+} from '@riff/lib/share-text';
+import {
   dictationGameNgoShareLabel,
   dictationGameShareNgoCard,
   dictationGameSharePageCard,
-  wrapShareText,
 } from '@/game/share-model';
 
 function page(id: string) {

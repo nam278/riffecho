@@ -408,6 +408,27 @@ describe('the game in the side panel', () => {
     },
   );
 
+  it('opens the card collection from Hành trình and hands the focus back', async () => {
+    await open('dictation');
+    await act(async () => controller!.setJourneyOpen(true));
+    await advance(500);
+    const block = () =>
+      document.querySelector<HTMLElement>('[data-testid="tier-counts"]');
+
+    await press(block()!);
+    await advance(500);
+
+    expect(block()).toBeNull();
+    expect(button('Ngộ').getAttribute('aria-selected')).toBe('true');
+
+    // The wide panel shows the dialog, with its own close button.
+    await press(button('Close'));
+    await advance(500);
+
+    expect(block()).not.toBeNull();
+    expect(document.activeElement).toBe(block());
+  });
+
   it('opens the page of a fallen boss once the strike has played', async () => {
     await open('dictation', game({ tribulation: 8, bossDamage: 390 }));
 
