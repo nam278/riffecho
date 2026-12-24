@@ -704,7 +704,7 @@ mobile:meta                  # { version: 1, installedAt, lastVersion }
 mobile:reader-history        # Trình duyệt dịch (§6.10): { version: 1, entries: [{ title, url, source, openedAt }] }, tối đa 30 mục, validate nghiêm toàn bộ-khi-đọc
 ```
 
-Không lưu: audio, take, chat history, kết quả lookup, toàn văn bài báo hay bản dịch đoạn của Trình duyệt dịch (chỉ metadata lịch sử đọc ở key trên). Xoá toàn bộ dữ liệu trong Cài đặt xoá mọi key trong storage area dùng chung (gồm `mobile:reader-history`); lịch sử đọc còn xoá được từng mục và toàn bộ ngay trên trang chủ Trình duyệt dịch (§6.10).
+Không lưu: audio, take, chat history, kết quả lookup, toàn văn bài báo hay bản dịch đoạn của Trình duyệt dịch (chỉ metadata lịch sử đọc ở key trên). Xoá toàn bộ dữ liệu trong Cài đặt xoá mọi key trong storage area dùng chung (gồm `mobile:reader-history`) và đưa trò chơi đang giữ trong bộ nhớ (hành trình, trạng thái, câu đã tính) về đầu; lịch sử đọc còn xoá được từng mục và toàn bộ ngay trên trang chủ Trình duyệt dịch (§6.10).
 
 API key:
 
@@ -836,7 +836,7 @@ Không dùng YouTube Data API chính thức (`captions.download` cần OAuth ch�
 
 Track selection / parse: `lib/youtube.ts`; gộp câu: `lib/segmentation.ts` (design spec §6.4).
 
-**Cache theo parser (2026-12-24):** video đã lưu có `parserVersion` cũ được tải và gộp lại khi mở (lỗi/offline thì dùng tiếp bản cũ); cache `mobile:vi:<id>` cũng bỏ qua bản khác `parserVersion`. Câu đang làm map theo thời gian; câu trả lời Nghe chép không còn khớp bị bỏ.
+**Cache theo parser (2026-12-24):** video đã lưu có `parserVersion` cũ được tải và gộp lại khi mở (lỗi/offline hoặc quá 3,5 giây chưa có trả lời thì mở bằng bản cũ; trả lời về muộn chỉ được lưu cho lần mở sau, không đổi màn đang mở; dán link hay chọn kết quả tìm khi tải lỗi cũng mở bản đã lưu); cache `mobile:vi:<id>` cũng bỏ qua bản khác `parserVersion`. Câu đang làm map theo thời gian; câu trả lời Nghe chép không còn khớp bị bỏ.
 
 Lỗi và copy:
 

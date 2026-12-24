@@ -215,6 +215,8 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
               appearance.setSkin(skin);
             }}
             onDataCleared={() => {
+              // The game still holds the wiped journey and counted set.
+              void game.resetGame();
               setHomeBrowse(createBrowseMemory());
               setRoute({ name: 'home' });
             }}

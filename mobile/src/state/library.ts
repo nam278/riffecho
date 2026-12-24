@@ -132,7 +132,11 @@ export async function prepareUrlOpen(
     putVideo: (video) => storage.putVideo(video),
     signal,
   });
-  if (!loaded.ok) {
+  // Offline or a failed fetch opens the stored sentences, as the recents do.
+  if (
+    !loaded.ok &&
+    (await storage.getVideo(parsed.videoId).catch(() => null)) === null
+  ) {
     return { ok: false, reason: loaded.reason };
   }
   await touchOpened(storage, parsed.videoId).catch(() => undefined);
@@ -216,9 +220,13 @@ export type PlayerOpenDeps = {
   signal?: AbortSignal;
 };
 
+/** How long a re-read of older sentences may hold the Player back. */
+const REREAD_WAIT_MS = 3_500;
+
 /**
  * Sentences cut by an older parser are fetched again before the Player opens
- * them. Offline or a failed fetch keeps the stored ones.
+ * them. Offline, a failed fetch or no answer in `REREAD_WAIT_MS` keeps the
+ * stored ones; a later answer is stored for the next open.
  */
 async function currentVideo(
   storage: RiffStorage,
@@ -229,11 +237,18 @@ async function currentVideo(
   if (video.transcript.parserVersion === PARSER_VERSION) {
     return video;
   }
-  const loaded = await load(video.videoId, {
-    getVideo: (id) => storage.getVideo(id),
-    putVideo: (next) => storage.putVideo(next),
-    signal,
-  }).catch(() => null);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const loaded = await Promise.race([
+    load(video.videoId, {
+      getVideo: (id) => storage.getVideo(id),
+      putVideo: (next) => storage.putVideo(next),
+      signal,
+    }).catch(() => null),
+    new Promise<null>((resolve) => {
+      timer = setTimeout(resolve, REREAD_WAIT_MS, null);
+    }),
+  ]);
+  clearTimeout(timer);
   return loaded?.ok ? loaded.video : video;
 }
 

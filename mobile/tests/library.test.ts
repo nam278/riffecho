@@ -23,6 +23,13 @@ vi.mock('capacitor-secure-storage-plugin', () => {
   };
 });
 
+// No network: whatever asks YouTube is offline.
+vi.mock('@/platform/native-http', () => ({
+  nativeFetch: async () => {
+    throw new TypeError('offline');
+  },
+}));
+
 import type { PracticeMode } from '@riff/lib/modes';
 import { createDefaultPageSubtitleStyle } from '@riff/lib/page-subtitle-style';
 import type { Progress, VideoRecord } from '@riff/lib/storage';
@@ -37,7 +44,9 @@ import {
   removeVideo,
   resolveResume,
   touchOpened,
+  type PlayerOpen,
 } from '@/state/library';
+import type { CaptionDeps, CaptionLoad } from '@/platform/captions';
 import {
   createIndexedDbArea,
   createMobileStorage,
@@ -217,6 +226,25 @@ describe('prepareUrlOpen', () => {
     expect(await listRecents(storage)).toEqual([]);
   });
 
+  it('opens the stored sentences of a video when offline', async () => {
+    const stored = video('bbbbbbbbbbb');
+    stored.transcript.fetchedAt = Date.now();
+    stored.transcript.parserVersion = PARSER_VERSION - 1;
+    await storage.putVideo(stored);
+
+    const result = await prepareUrlOpen(storage, 'https://youtu.be/bbbbbbbbbbb');
+
+    expect(result).toEqual({ ok: true, videoId: 'bbbbbbbbbbb', mode: 'watch' });
+    expect((await storage.getProgress('bbbbbbbbbbb'))?.lastOpenedAt).toBeGreaterThan(0);
+  });
+
+  it('says why when offline and nothing is stored', async () => {
+    expect(
+      await prepareUrlOpen(storage, 'https://youtu.be/bbbbbbbbbbb'),
+    ).toEqual({ ok: false, reason: 'fetch-failed' });
+    expect(await listRecents(storage)).toEqual([]);
+  });
+
   it('opens a fresh cached video at the saved mode and stamps it', async () => {
     const fresh = video('bbbbbbbbbbb');
     fresh.transcript.fetchedAt = Date.now();
@@ -352,6 +380,42 @@ describe('a video cached by an older parser', () => {
     });
 
     expect(opened?.video.transcript.segments).toHaveLength(3);
+  });
+
+  it('opens the stored ones after 3.5 s; a late answer waits for the next open', async () => {
+    await storage.putVideo(older());
+    const next = video(ID, 2);
+    let answer = async () => {};
+    const load = vi.fn(
+      (_id: string, deps: CaptionDeps = {}) =>
+        new Promise<CaptionLoad>((resolve) => {
+          answer = async () => {
+            await deps.putVideo?.(next);
+            resolve({ ok: true, video: next, cached: false });
+          };
+        }),
+    );
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      let opened: PlayerOpen | null | undefined;
+      const opening = loadPlayerOpen(storage, ID, { loadCaptions: load }).then(
+        (result) => {
+          opened = result;
+        },
+      );
+      await vi.waitFor(() => expect(load).toHaveBeenCalled());
+      await vi.advanceTimersByTimeAsync(3_499);
+      expect(opened).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(1);
+      await opening;
+
+      await answer();
+
+      expect(opened?.video.transcript.segments).toHaveLength(3);
+      expect((await storage.getVideo(ID))?.transcript.segments).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('does not refetch a current one', async () => {
