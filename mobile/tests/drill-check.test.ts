@@ -44,6 +44,14 @@ describe('drillCheckGate (mobile port of features/drill/drill-check)', () => {
     expect(drillCheckGate({ ...base, text: '...' }).reason).toBe('empty');
   });
 
+  it('shows an error raised after the text was heard as a hint only', () => {
+    expect(drillCheckGate({ ...base, error: 'Máy nghe gặp lỗi.' })).toEqual({
+      canCheck: true,
+      reason: 'ready',
+      hint: 'Máy nghe gặp lỗi.',
+    });
+  });
+
   it('blocks unavailable engines and missing targets', () => {
     expect(drillCheckGate({ ...base, supported: false }).reason).toBe(
       'unavailable',

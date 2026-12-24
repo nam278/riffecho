@@ -34,6 +34,8 @@ export type DrillCheckGateInput = {
   supported: boolean;
   status: LiveTranscriptStatus;
   text: string;
+  /** Engine error that did not block the check (raised while stopping). */
+  error?: string | null;
 };
 
 export function drillCheckGate(input: DrillCheckGateInput): DrillCheckGate {
@@ -75,7 +77,7 @@ export function drillCheckGate(input: DrillCheckGateInput): DrillCheckGate {
       hint: 'Máy nghe chưa nghe được từ nào — Thử lại hoặc Câu sau.',
     };
   }
-  return { canCheck: true, reason: 'ready', hint: null };
+  return { canCheck: true, reason: 'ready', hint: input.error ?? null };
 }
 
 export type DrillCheckResultInput = {

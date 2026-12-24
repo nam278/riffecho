@@ -9,6 +9,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { dictationWordCount } from '@riff/lib/dictation';
 import type {
   LiveTranscriptEngine,
   LiveTranscriptStatus,
@@ -188,7 +189,8 @@ export function useLiveTranscript(
       } catch (sessionError) {
         // Superseded (reset/stopped/restarted meanwhile): swallow — notably
         // the engine's 'cancelled' sentinel must never become alert text.
-        // A real failure while stopping already arrived through onError.
+        // A real failure cut short by stop() is reported by the engine's
+        // stop() through onError.
         if (!isStarting()) return;
         failedRef.current = true;
         setError(
@@ -204,6 +206,7 @@ export function useLiveTranscript(
 
   const stopSession = useCallback(async (): Promise<string> => {
     const gen = startGenerationRef.current;
+    const failedBeforeStop = failedRef.current;
     stoppedRef.current = true;
     const session = sessionRef.current;
     sessionRef.current = null;
@@ -215,11 +218,12 @@ export function useLiveTranscript(
     setText(finalText);
     setInterim('');
     interimRef.current = '';
-    if (failedRef.current) {
-      setStatus('error');
-    } else {
-      setStatus('done');
-    }
+    // An error raised while stopping leaves heard text checkable: it stays
+    // in `error` as a hint.
+    const failed =
+      failedRef.current &&
+      (failedBeforeStop || dictationWordCount(finalText) === 0);
+    setStatus(failed ? 'error' : 'done');
     failedRef.current = false;
     return finalText;
   }, []);

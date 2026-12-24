@@ -97,6 +97,37 @@ describe('createOsSpeechSession cancel races', () => {
     expect(onError).not.toHaveBeenCalled();
   });
 
+  it('stop reports a start that had already failed, event or rejection', async () => {
+    for (const fail of ['rejection', 'event'] as const) {
+      start.mockClear();
+      if (fail === 'rejection') {
+        start.mockRejectedValueOnce(new Error('modern dead'));
+      }
+      const session = createOsSpeechSession();
+      const onError = vi.fn();
+      const settled = expect(
+        session.start({ language: 'en-US', onPartial: vi.fn(), onError }),
+      ).rejects.toThrow('cancelled');
+      await vi.waitFor(() => expect(start).toHaveBeenCalledTimes(1));
+      if (fail === 'event') {
+        listeners.get('error')?.({ code: 'E7', message: 'x' } as never);
+      }
+      await new Promise((resolve) => {
+        setTimeout(resolve, 10);
+      });
+      expect(onError).not.toHaveBeenCalled();
+      await session.stop();
+      listeners.get('readyForNextSession')?.({} as never);
+      await settled;
+      expect(onError).toHaveBeenCalledTimes(1);
+      expect(onError).toHaveBeenCalledWith(
+        fail === 'event'
+          ? 'Máy nghe không khởi động được (E7).'
+          : 'Máy nghe không khởi động được.',
+      );
+    }
+  });
+
   it('healthy start still resolves after the grace window', async () => {
     const session = createOsSpeechSession();
     const onError = vi.fn();

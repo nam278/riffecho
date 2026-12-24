@@ -40,6 +40,7 @@ const LANGUAGE = 'en-US' as const;
 
 /** How long an init-death `error` event may take to arrive after `start()`. */
 const START_GRACE_MS = 400;
+const START_FAILED = 'Máy nghe không khởi động được.';
 
 class SpeechStartError extends Error {}
 
@@ -96,6 +97,8 @@ export function createOsSpeechSession(): SpeechSession {
   let handles: PluginListenerHandle[] = [];
   let lastText = '';
   let failedMessage: string | null = null;
+  /** First failure of this start, rejections included (kept over the retry). */
+  let startFailure: string | null = null;
   let onPartial: ((text: string) => void) | null = null;
   let onError: ((message: string) => void) | null = null;
   let started = false;
@@ -107,11 +110,13 @@ export function createOsSpeechSession(): SpeechSession {
    * Errors arriving while a start (or its legacy retry) is in flight are
    * buffered in `failedMessage`, not reported — reporting the modern
    * attempt's death would latch the caller's error state even when the
-   * retry then succeeds. Only a total failure or a post-start error
-   * reaches `onError`.
+   * retry then succeeds. Only a total failure, a post-start error, or a
+   * `stop()` that cuts a failed start short reaches `onError`.
    */
   const reportError = (message: string) => {
-    if (!starting) {
+    if (starting) {
+      startFailure ??= message;
+    } else {
       onError?.(message);
     }
   };
@@ -178,6 +183,7 @@ export function createOsSpeechSession(): SpeechSession {
       onError = options.onError ?? null;
       lastText = '';
       failedMessage = null;
+      startFailure = null;
       const gen = ++generation;
       await detach();
       // Push each handle as it lands: if a later addListener rejects, the
@@ -238,6 +244,7 @@ export function createOsSpeechSession(): SpeechSession {
           started = false;
           throw new SpeechStartError('cancelled');
         }
+        startFailure ??= failedMessage ?? START_FAILED;
         await waitForReady(1_500);
         try {
           await attemptStart(true, gen);
@@ -248,7 +255,7 @@ export function createOsSpeechSession(): SpeechSession {
             started = false;
             throw new SpeechStartError('cancelled');
           }
-          const message = failedMessage ?? 'Máy nghe không khởi động được.';
+          const message = failedMessage ?? START_FAILED;
           starting = false;
           await detach();
           started = false;
@@ -265,6 +272,13 @@ export function createOsSpeechSession(): SpeechSession {
       if (!started) {
         // Still starting (or already dead): supersede the attempt so it
         // never starts or retries, and still stop the native recognizer.
+        // A start that had already failed must not read as a silent take;
+        // once text was heard only the running attempt's error counts.
+        const failure = !starting
+          ? null
+          : lastText === ''
+            ? startFailure
+            : failedMessage;
         generation += 1;
         try {
           await SpeechRecognition.stop();
@@ -272,6 +286,9 @@ export function createOsSpeechSession(): SpeechSession {
           // Nothing was running.
         }
         await detach();
+        if (failure !== null) {
+          onError?.(failure);
+        }
         return lastText;
       }
       started = false;

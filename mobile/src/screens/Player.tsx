@@ -1239,6 +1239,7 @@ export function PlayerScreen({
     supported: live.supported,
     status: live.status,
     text: live.text,
+    error: live.error,
   });
 
   // Changing the Luyện sentence — or the manual A/B range (#175) — discards

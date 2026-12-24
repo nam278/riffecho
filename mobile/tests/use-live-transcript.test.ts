@@ -135,6 +135,39 @@ describe('useLiveTranscript stop', () => {
     expect(view.error).toBe('Key không đúng');
   });
 
+  it('keeps heard text done when the error is raised while stopping', async () => {
+    await start();
+    let done!: Promise<string>;
+    await act(async () => {
+      done = view.stopSession();
+    });
+    await act(async () => {
+      engine(0).options.onError('Key không đúng');
+      engine(0).settle('the words');
+      await done;
+    });
+    expect(view.status).toBe('done');
+    expect(view.text).toBe('the words');
+    expect(view.error).toBe('Key không đúng');
+  });
+
+  it('stays in error when the session failed before stop', async () => {
+    await start();
+    await act(async () => {
+      engine(0).options.onInterim('half a');
+      engine(0).options.onError('Mất kết nối');
+    });
+    let done!: Promise<string>;
+    await act(async () => {
+      done = view.stopSession();
+    });
+    await act(async () => {
+      engine(0).settle('half a');
+      await done;
+    });
+    expect(view.status).toBe('error');
+  });
+
   it('ignores partials that arrive after stop', async () => {
     await start();
     await act(async () => {
