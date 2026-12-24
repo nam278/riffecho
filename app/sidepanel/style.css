@@ -2,6 +2,9 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
+/* The promo videos are not UI: keep words in them from becoming classes. */
+@source not "../../promo";
+
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {

@@ -73,7 +73,8 @@ jobs:
               raise SystemExit
           def is_docs(f):
               return (f.endswith(".md") or f.startswith("docs/")
-                      or f.startswith("store/") or f.startswith(".agents/skills/")
+                      or f.startswith("store/")
+                      or f.startswith("promo/") or f.startswith(".agents/skills/")
                       or f.startswith(".claude/skills/")
                       or f in ("LICENSE", "_config.yml"))
           def is_shared(f):

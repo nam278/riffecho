@@ -5,6 +5,7 @@
 # dangles on a clean checkout and crashed Jekyll's realpath walk.
 exclude:
   - mobile/
+  - promo/
   - node_modules/
   - .output/
   - .wxt/

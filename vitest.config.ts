@@ -11,8 +11,8 @@ export default defineConfig({
     // override with VITEST_MAX_WORKERS or --maxWorkers on an idle machine/CI.
     maxWorkers: 5,
     // mobile/ is an independent npm package with its own vitest config and
-    // alias; the root suite must not collect it.
-    exclude: [...configDefaults.exclude, 'mobile/**'],
+    // alias; the root suite must not collect it. promo/ is a Rust crate.
+    exclude: [...configDefaults.exclude, 'mobile/**', 'promo/**'],
   },
   resolve: {
     alias: {
