@@ -8,22 +8,25 @@ import type { PracticeMode } from '@riff/lib/modes';
 import type { PlaylistNotice } from '@/state/playlist-resume';
 import type { VideoSource } from '@/state/video-source';
 
+export type PlayerRoute = {
+  name: 'player';
+  videoId: string;
+  mode: PracticeMode;
+  /** The list it was opened from; absent for any other way in. */
+  source?: VideoSource;
+  /** Why the source's playlist could not be loaded on the way in. */
+  playlistNotice?: PlaylistNotice;
+};
+
 export type Route =
   | { name: 'home' }
-  | {
-      name: 'player';
-      videoId: string;
-      mode: PracticeMode;
-      /** The list it was opened from; absent for any other way in. */
-      source?: VideoSource;
-      /** Why the source's playlist could not be loaded on the way in. */
-      playlistNotice?: PlaylistNotice;
-    }
+  | PlayerRoute
   /** `focusCards`: back from the cards, so the tier block takes the focus. */
   | { name: 'journey'; focusCards?: boolean }
   /** Tàng Kinh Các (#179): full-screen, reachable even with the game off. */
   | { name: 'library'; from: 'journey' | 'settings'; cardsOf?: number }
-  | { name: 'settings'; tab?: string }
+  /** `returnTo`: the Mẫu câu tab that sent the learner to its settings. */
+  | { name: 'settings'; tab?: string; returnTo?: PlayerRoute }
   /** Trình duyệt dịch home (#218): address entry for the in-app reader. */
   | { name: 'reader' }
   /** Article host (#218): the original page in the second native WebView. */
@@ -95,6 +98,8 @@ export function parentRoute(route: Route): Route | null {
         : { name: 'journey', focusCards: true };
     case 'article':
       return { name: 'reader' };
+    case 'settings':
+      return route.returnTo ?? null;
     default:
       return null;
   }

@@ -1,48 +1,39 @@
 /**
  * Settings (mobile spec §6.7): five tabs in extension order — Thiết lập
- * chung, Dịch, Phụ đề, Nghe & Nói, AI. Phụ đề (owner request
+ * chung, Dịch, Phụ đề, Luyện tập, AI. Phụ đề (owner request
  * 2026-12-15) styles mobile's in-video subtitle overlay with the same
  * style fields as the extension; there is no under-player row or
  * placement toggle on mobile. Thiết lập chung owns the P1 core — theme,
  * all five extension skins, auto-scroll, opt-in **Phát nền ở Xem**
  * (mobile spec §8.8), game toggle, edge-extras tolerance, storage usage +
- * two-step wipe. Nói owns the Máy nghe engine
+ * two-step wipe. Luyện tập owns the Máy nghe engine
  * core (#173): Ưu tiên AI switch, OS STT status, Gemini key status + live
- * model, mic permission status, and the Google TTS pronunciation group
- * (#226, moved here from the AI tab). Dịch owns the EN–VI translation
+ * model, mic permission status, the Google TTS pronunciation group
+ * (#226, moved here from the AI tab) and the AI of Mẫu câu (#261). Dịch owns the EN–VI translation
  * settings (#181 YouTube, #182 AI branch). AI owns the BYOK provider
  * config (#182): provider, key (Keychain/Keystore), model, effort,
  * manual endpoint, and the AI translation cache clear.
  */
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 import {
+  ArrowLeft,
   BookOpenText,
   ChevronRight,
-  Eye,
-  EyeOff,
-  RefreshCw,
-  Trash2,
 } from 'lucide-react';
 
 import {
   AI_PROVIDERS,
-  aiFailureKind,
   GEMINI_TTS_MODEL_ID,
   GEMINI_TTS_MODELS,
   GEMINI_TTS_VOICES,
   getAiProvider,
   lessonResetForAiProvider,
-  listModels,
   MANUAL_AI_PROVIDER,
   manualAiModel,
-  normalizeManualBaseUrl,
   resolveAiProvider,
   resolveGeminiTtsModel,
   resolveGeminiTtsVoice,
-  type AiFailureKind,
-  type AiModel,
-  type ManualEndpointError,
 } from '@riff/lib/ai';
 import {
   LIVE_TRANSCRIBE_MODELS,
@@ -59,7 +50,6 @@ import type {
 import { PreferenceToggle } from '@riff/components/PreferenceToggle';
 import { Badge } from '@riff/components/ui/badge';
 import { Button } from '@riff/components/ui/button';
-import { Input } from '@riff/components/ui/input';
 import { Separator } from '@riff/components/ui/separator';
 import {
   Select,
@@ -83,7 +73,6 @@ import {
   probeGeminiKey,
   type GeminiKeyProbe,
 } from '@/platform/gemini-live';
-import { nativeFetch } from '@/platform/native-http';
 import { clearViTranslationCaches } from '@/platform/vi-translation';
 import { checkMicPermission } from '@/platform/mic-permission';
 import {
@@ -99,7 +88,17 @@ import {
   dictationGameLibraryHasContent,
   dictationGameLibrarySummary,
 } from '@riff/lib/dictation-game/library';
+import {
+  ApiKeyField,
+  BaseUrlField,
+  EffortField,
+  Field,
+  ModelField,
+  ProviderField,
+  saveEndpoint,
+} from '@/screens/AiFields';
 import { BtwPromptField } from '@/screens/BtwPromptField';
+import { LessonSettings } from '@/screens/LessonSettings';
 import { PageSubtitleSettings } from '@/screens/PageSubtitleSettings';
 import { ResetJourney } from '@/screens/ResetJourney';
 import {
@@ -117,20 +116,15 @@ import {
   resolveDark,
   type SettingsTabId,
 } from '@/state/settings-view';
-import {
-  aiFailureCopy,
-  aiTranslationFailureCopy,
-} from '@/state/ai-translation';
+import { aiTranslationFailureCopy } from '@/state/ai-translation';
 import { resetAiTranslationCacheMemory } from '@/state/ai-translation-cache';
 import { clearSentenceExplanationCache } from '@/state/article-explain';
 import {
-  aiModelPrice,
   aiSettingsView,
-  effortLabel,
-  manualEndpointErrorCopy,
   pickEffortFor,
   resolveAiSelection,
 } from '@/state/ai-settings-view';
+import { useKeyPresence, useModelCatalog } from '@/state/use-ai-fields';
 import {
   MOBILE_TRANSLATION_ENABLED_HINT,
   MOBILE_TRANSLATION_LEGACY_ON_DEVICE_HINT,
@@ -142,6 +136,11 @@ import {
   TRANSLATION_SOURCE_OPTIONS_MOBILE,
 } from '@/state/translation-view';
 
+const AI_PROVIDER_ITEMS = AI_PROVIDERS.map((provider) => ({
+  value: provider.id,
+  label: provider.label,
+}));
+
 type SettingsScreenProps = {
   storage: RiffStorage;
   onAppearanceChange?: (theme: ThemeMode, skin: ThemeStyle) => void;
@@ -151,6 +150,10 @@ type SettingsScreenProps = {
   onOpenLibrary?: () => void;
   /** Xoá hành trình (#179): fresh game profile through the shell hook; resolves true only when persisted (#185 review). */
   onResetGame?: () => Promise<boolean>;
+  /** Opened from the Mẫu câu tab: show its group, once. */
+  openAtLesson?: boolean;
+  /** Back to the screen that sent the learner here. */
+  onBack?: () => void;
 };
 
 export function SettingsScreen({
@@ -160,8 +163,14 @@ export function SettingsScreen({
   onDataCleared,
   onOpenLibrary,
   onResetGame,
+  openAtLesson = false,
+  onBack,
 }: SettingsScreenProps) {
-  const [tab, setTab] = useState<SettingsTabId>('general');
+  const [tab, setTab] = useState<SettingsTabId>(
+    openAtLesson ? 'speak' : 'general',
+  );
+  const [reveal, setReveal] = useState(openAtLesson);
+  const revealed = useCallback(() => setReveal(false), []);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [usedBytes, setUsedBytes] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -269,7 +278,17 @@ export function SettingsScreen({
 
   return (
     <main className="flex min-h-0 flex-1 flex-col">
-      <header className="shrink-0 px-4 pt-4">
+      <header className="flex shrink-0 items-center gap-2 px-4 pt-4">
+        {onBack === undefined ? null : (
+          <button
+            aria-label="Quay lại"
+            className="-my-2 -ml-2 grid min-h-11 min-w-11 shrink-0 place-items-center rounded-md"
+            onClick={onBack}
+            type="button"
+          >
+            <ArrowLeft aria-hidden="true" className="size-5" />
+          </button>
+        )}
         <h1 className="comic-title text-2xl leading-none">Cài đặt</h1>
       </header>
       <Tabs
@@ -523,6 +542,8 @@ export function SettingsScreen({
                   <SpeakingSection
                     onOpenAiTab={() => setTab('ai')}
                     onPatch={patchSettings}
+                    onRevealed={revealed}
+                    reveal={reveal}
                     settings={settings}
                     storage={storage}
                   />
@@ -646,7 +667,7 @@ function SettingsLoadBlock({
 }
 
 /**
- * Settings → Nghe & Nói core (spec §6.7 mục 4): the **Ưu tiên AI** engine switch,
+ * Settings → Luyện tập core (spec §6.7 mục 4): the **Ưu tiên AI** engine switch,
  * real OS STT status, Gemini key status + live model, mic permission
  * status. Key entry lives in the AI tab (#182 ended the P2 deviation):
  * this box only reports status and routes there. The key stays local
@@ -657,16 +678,22 @@ function SpeakingSection({
   settings,
   onPatch,
   onOpenAiTab,
+  reveal,
+  onRevealed,
 }: {
   storage: RiffStorage;
   settings: Settings;
   onPatch: (patch: Partial<Settings>) => void;
   onOpenAiTab: () => void;
+  reveal: boolean;
+  onRevealed: () => void;
 }) {
   const [osAvailability, setOsAvailability] =
     useState<SpeechAvailability | null>(null);
   const [micState, setMicState] = useState<MicPermissionState | null>(null);
   const [keyProbe, setKeyProbe] = useState<GeminiKeyProbe | null>(null);
+  /** A key saved below is read again. */
+  const [keyNonce, setKeyNonce] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -676,13 +703,20 @@ function SpeakingSection({
     void checkMicPermission().then((next) => {
       if (!cancelled) setMicState(next);
     });
+    return () => {
+      cancelled = true;
+    };
+  }, [storage]);
+
+  useEffect(() => {
+    let cancelled = false;
     void probeGeminiKey(storage).then((next) => {
       if (!cancelled) setKeyProbe(next);
     });
     return () => {
       cancelled = true;
     };
-  }, [storage]);
+  }, [keyNonce, storage]);
 
   const deviceView = osSpeechStatusView(osAvailability);
   const keyView = geminiKeyStatusView(keyProbe);
@@ -807,12 +841,28 @@ function SpeakingSection({
       <p className="rounded-md border-2 border-foreground/30 bg-muted/60 px-2 py-1.5 text-[10px] leading-snug font-bold text-muted-foreground">
         {SPEAKING_FOOTER_HINT}
       </p>
+
+      <Separator />
+
+      <LessonSettings
+        onKeySaved={() => setKeyNonce((n) => n + 1)}
+        onPatch={onPatch}
+        onRevealed={onRevealed}
+        reveal={
+          reveal &&
+          osAvailability !== null &&
+          micState !== null &&
+          keyProbe !== null
+        }
+        settings={settings}
+        storage={storage}
+      />
     </div>
   );
 }
 
 /**
- * Settings → Nghe & Nói: lookup pronunciation through Google Gemini TTS
+ * Settings → Luyện tập: lookup pronunciation through Google Gemini TTS
  * (#183, moved here from the AI tab in #226; #232). Mirrors the Máy nghe
  * arrangement above it: an `Ưu tiên AI` toggle, with the model/voice
  * selects shown only while it is on (mobile sheet wording, ≥44pt
@@ -1156,91 +1206,14 @@ function AiSection({
   const providerId = provider.id;
   const isManual = providerId === MANUAL_AI_PROVIDER.id;
 
-  const [keyDraft, setKeyDraft] = useState('');
-  const [showKey, setShowKey] = useState(false);
-  const [keyBusy, setKeyBusy] = useState(false);
-  const [keyError, setKeyError] = useState<string | null>(null);
-  const [keyConfigured, setKeyConfigured] = useState<boolean | null>(null);
-  const [keyReadFailed, setKeyReadFailed] = useState(false);
-
-  const [models, setModels] = useState<AiModel[]>([]);
-  const [modelsStatus, setModelsStatus] =
-    useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
-  const [modelsError, setModelsError] = useState<AiFailureKind | null>(null);
-  const [refreshNonce, setRefreshNonce] = useState(0);
-
-  const [endpointDraft, setEndpointDraft] = useState(settings.aiManualBaseUrl);
-  const [manualSaveBusy, setManualSaveBusy] = useState(false);
-  const [manualSaveError, setManualSaveError] =
-    useState<ManualEndpointError | 'failed' | null>(null);
-  const [manualId, setManualId] = useState('');
+  const keys = useKeyPresence(storage, providerId);
+  const catalog = useModelCatalog(provider);
+  const { models, status: modelsStatus } = catalog;
 
   const [cacheStep, setCacheStep] = useState<0 | 1>(0);
   const [cacheBusy, setCacheBusy] = useState(false);
   const [cacheLine, setCacheLine] = useState<string | null>(null);
   const [cacheError, setCacheError] = useState<string | null>(null);
-
-  useEffect(() => {
-    setEndpointDraft(settings.aiManualBaseUrl);
-  }, [settings.aiManualBaseUrl]);
-
-  useEffect(() => {
-    if (isManual) setManualId(settings.aiModel);
-  }, [isManual, settings.aiModel]);
-
-  // Key presence for the selected provider; a failed read is never
-  // presented as a configured key (extension rule).
-  useEffect(() => {
-    let cancelled = false;
-    setKeyConfigured(null);
-    setKeyReadFailed(false);
-    void storage
-      .getAiKey(providerId)
-      .then((key) => {
-        if (cancelled) return;
-        setKeyConfigured(key !== null && key.trim().length > 0);
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setKeyConfigured(false);
-          setKeyReadFailed(true);
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [providerId, storage]);
-
-  // Model catalog (static for Gemini, fetched otherwise). Manual
-  // providers have no catalog.
-  useEffect(() => {
-    if (isManual) {
-      setModels([]);
-      setModelsStatus('idle');
-      setModelsError(null);
-      return;
-    }
-    let cancelled = false;
-    setModelsStatus('loading');
-    setModelsError(null);
-    void listModels(resolveAiProvider(settings), nativeFetch)
-      .then((loaded) => {
-        if (cancelled) return;
-        setModels(loaded);
-        setModelsStatus('ready');
-      })
-      .catch((error: unknown) => {
-        if (cancelled) return;
-        setModels([]);
-        setModelsError(aiFailureKind(error));
-        setModelsStatus('error');
-      });
-    return () => {
-      cancelled = true;
-    };
-    // settings identity changes on every patch; provider + refresh drive.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isManual, providerId, refreshNonce]);
 
   const selection =
     !isManual && modelsStatus === 'ready'
@@ -1271,11 +1244,6 @@ function AiSection({
     (displayModelId.trim().length > 0
       ? manualAiModel(provider, displayModelId)
       : null);
-  const modelOptions =
-    selectedModel !== null &&
-    !models.some((model) => model.id === selectedModel.id)
-      ? [...models, selectedModel]
-      : models;
   const efforts = selectedModel?.efforts ?? [];
   const view = aiSettingsView({
     isManual,
@@ -1283,21 +1251,9 @@ function AiSection({
     modelCount: models.length,
     effortCount: efforts.length,
   });
-  const manualModel =
-    !isManual &&
-    modelsStatus === 'ready' &&
-    displayModelId.trim().length > 0 &&
-    !models.some((model) => model.id === displayModelId);
 
   const selectProvider = (nextProviderId: string) => {
     if (getAiProvider(nextProviderId) === null) return;
-    setKeyDraft('');
-    setKeyError(null);
-    setKeyConfigured(false);
-    setKeyReadFailed(false);
-    setModels([]);
-    setModelsStatus('idle');
-    setModelsError(null);
     onPatch({
       aiProvider: nextProviderId,
       aiModel: '',
@@ -1311,68 +1267,6 @@ function AiSection({
     if (id.length === 0) return;
     const known = models.find((model) => model.id === id) ?? null;
     onPatch({ aiModel: id, aiEffort: pickEffortFor(known, settings.aiEffort) });
-  };
-
-  const saveKey = async () => {
-    const value = keyDraft.trim();
-    if (value.length === 0 || keyBusy) return;
-    setKeyBusy(true);
-    setKeyError(null);
-    try {
-      await storage.setAiKey(providerId, value);
-      setKeyDraft('');
-      setShowKey(false);
-      setKeyConfigured(true);
-      setKeyReadFailed(false);
-    } catch {
-      setKeyError('Không lưu được key. Thử lại.');
-    } finally {
-      setKeyBusy(false);
-    }
-  };
-
-  const deleteKey = async () => {
-    if (keyBusy) return;
-    setKeyBusy(true);
-    setKeyError(null);
-    try {
-      await storage.setAiKey(providerId, null);
-      setKeyDraft('');
-      setKeyConfigured(false);
-      setKeyReadFailed(false);
-    } catch {
-      setKeyError('Không xoá được key. Thử lại.');
-    } finally {
-      setKeyBusy(false);
-    }
-  };
-
-  const saveEndpoint = async () => {
-    const normalized = normalizeManualBaseUrl(endpointDraft);
-    if (!normalized.ok) {
-      setManualSaveError(normalized.reason);
-      return;
-    }
-    setManualSaveBusy(true);
-    setManualSaveError(null);
-    try {
-      const changed =
-        normalized.endpoint.baseUrl !== settings.aiManualBaseUrl;
-      // Remove the old credential before exposing the new host, so a
-      // concurrent reader can never pair the new URL with the old key.
-      if (changed) {
-        await storage.setAiKey(MANUAL_AI_PROVIDER.id, null);
-      }
-      onPatch({ aiManualBaseUrl: normalized.endpoint.baseUrl });
-      if (changed) {
-        setKeyConfigured(false);
-        setKeyDraft('');
-      }
-    } catch {
-      setManualSaveError('failed');
-    } finally {
-      setManualSaveBusy(false);
-    }
   };
 
   const clearAiCache = async () => {
@@ -1394,8 +1288,6 @@ function AiSection({
     }
   };
 
-  const endpointErrorCopy = manualEndpointErrorCopy(manualSaveError);
-
   return (
     <div className="flex flex-col gap-2.5">
       {/* `/btw` (#184) first, like the extension AI tab: toggle +
@@ -1414,32 +1306,12 @@ function AiSection({
         />
       ) : null}
       <Separator />
-      <Field label="Provider">
-        <Select
-          items={AI_PROVIDERS.map((entry) => ({
-            value: entry.id,
-            label: entry.label,
-          }))}
-          onValueChange={(value) => {
-            if (typeof value === 'string') selectProvider(value);
-          }}
-          value={providerId}
-        >
-          <SelectTrigger
-            aria-label="AI provider"
-            className="min-h-11 w-full border-2 border-foreground text-sm font-bold"
-          >
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {AI_PROVIDERS.map((entry) => (
-              <SelectItem key={entry.id} value={entry.id}>
-                {entry.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </Field>
+      <ProviderField
+        ariaLabel="AI provider"
+        items={AI_PROVIDER_ITEMS}
+        onChange={selectProvider}
+        value={providerId}
+      />
       {provider.note !== undefined ? (
         <p className="text-[10px] leading-snug font-bold text-muted-foreground">
           {provider.note}
@@ -1447,295 +1319,62 @@ function AiSection({
       ) : null}
 
       {isManual ? (
-        <div className="flex flex-col gap-1.5">
-          <span className="text-[11px] font-black tracking-[0.08em] text-muted-foreground uppercase">
-            Base URL
-          </span>
-          <div className="flex items-center gap-1">
-            <Input
-              aria-label="Base URL của endpoint AI"
-              autoComplete="off"
-              className="min-h-11 min-w-0 flex-1 border-2 border-foreground text-base font-bold"
-              onChange={(event) => setEndpointDraft(event.target.value)}
-              placeholder="https://api.example.com/v1"
-              spellCheck={false}
-              value={endpointDraft}
-            />
-            <Button
-              className="min-h-11 shrink-0 px-3 text-sm"
-              disabled={manualSaveBusy || endpointDraft.trim().length === 0}
-              onClick={() => void saveEndpoint()}
-              type="button"
-            >
-              Lưu endpoint
-            </Button>
-          </div>
-          <p className="text-[10px] leading-snug font-bold text-muted-foreground">
-            Client tự nối <code>/chat/completions</code>. HTTPS bắt buộc; HTTP
-            chỉ dùng được với localhost/127.0.0.1. Đổi endpoint sẽ xoá key cũ.
-          </p>
-          {endpointErrorCopy !== null ? (
-            <p className="text-[10px] leading-snug font-bold text-destructive">
-              {endpointErrorCopy}
-            </p>
-          ) : null}
-        </div>
+        <BaseUrlField
+          baseUrl={settings.aiManualBaseUrl}
+          onSave={async (raw) => {
+            const result = await saveEndpoint(storage, raw, (baseUrl) =>
+              onPatch({ aiManualBaseUrl: baseUrl }),
+            );
+            if (result.ok && result.changed) keys.update(false);
+            return result;
+          }}
+        />
       ) : null}
 
-      <div className="flex flex-col gap-1.5">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-[11px] font-black tracking-[0.08em] text-muted-foreground uppercase">
-            API key
-          </span>
-          {keyConfigured ? (
-            <Badge
-              className="border-2 border-foreground bg-secondary text-[10px] font-black text-secondary-foreground"
-              variant="secondary"
-            >
-              Đã lưu
-            </Badge>
-          ) : null}
-        </div>
-        <div className="flex items-center gap-1">
-          <Input
-            aria-label={`API key ${provider.label}`}
-            autoComplete="off"
-            className="min-h-11 min-w-0 flex-1 border-2 border-foreground text-base font-bold"
-            onChange={(event) => setKeyDraft(event.target.value)}
-            placeholder={
-              keyConfigured
-                ? 'Dán key mới để thay key đã lưu'
-                : isManual
-                  ? 'Dán key nếu endpoint cần (tuỳ chọn)'
-                  : `Dán API key ${provider.label}`
-            }
-            spellCheck={false}
-            type={showKey ? 'text' : 'password'}
-            value={keyDraft}
-          />
-          <Button
-            aria-label={showKey ? 'Ẩn API key' : 'Hiện API key'}
-            className="min-h-11 min-w-11 shrink-0 px-2"
-            onClick={() => setShowKey((visible) => !visible)}
-            type="button"
-            variant="ghost"
-          >
-            {showKey ? (
-              <EyeOff aria-hidden="true" className="size-4" />
-            ) : (
-              <Eye aria-hidden="true" className="size-4" />
-            )}
-          </Button>
-          <Button
-            className="min-h-11 shrink-0 px-3 text-sm"
-            disabled={keyDraft.trim().length === 0 || keyBusy}
-            onClick={() => void saveKey()}
-            type="button"
-          >
-            Lưu
-          </Button>
-          {keyConfigured ? (
-            <Button
-              aria-label="Xoá API key"
-              className="min-h-11 min-w-11 shrink-0 px-2"
-              disabled={keyBusy}
-              onClick={() => void deleteKey()}
-              type="button"
-              variant="destructive"
-            >
-              <Trash2 aria-hidden="true" className="size-4" />
-            </Button>
-          ) : null}
-        </div>
-        {keyReadFailed ? (
-          <p className="text-[10px] leading-snug font-bold text-destructive">
-            Không đọc được key đã lưu. Đóng rồi mở lại Cài đặt để thử lại.
-          </p>
-        ) : (
-          <p className="text-[10px] leading-snug font-bold text-muted-foreground">
-            {keyConfigured
-              ? 'Key đã được lưu trên máy. Nhập key mới nếu muốn thay.'
-              : isManual
-                ? 'Key tuỳ chọn: local server có thể không cần. Có key thì gửi dạng Bearer.'
-                : `Chưa có key. Lấy key từ ${provider.label} rồi dán vào đây.`}
-          </p>
-        )}
-        {keyError !== null ? (
-          <p className="text-[10px] leading-snug font-bold text-destructive">
-            {keyError}
-          </p>
-        ) : null}
-      </div>
+      <ApiKeyField
+        configured={keys.configured}
+        isManual={isManual}
+        key={providerId}
+        onDelete={async () => {
+          await storage.setAiKey(providerId, null);
+          keys.update(false);
+        }}
+        onSave={async (key) => {
+          await storage.setAiKey(providerId, key);
+          keys.update(true);
+        }}
+        providerLabel={provider.label}
+        readFailed={keys.readFailed}
+      />
 
-      <div className="flex flex-col gap-1.5">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-[11px] font-black tracking-[0.08em] text-muted-foreground uppercase">
-            Model
-          </span>
-          {view.showCatalog && modelsStatus === 'ready' ? (
-            <Button
-              aria-label="Tải lại danh sách model"
-              className="min-h-11 min-w-11 px-2"
-              onClick={() => setRefreshNonce((n) => n + 1)}
-              type="button"
-              variant="ghost"
-            >
-              <RefreshCw aria-hidden="true" className="size-4" />
-            </Button>
-          ) : null}
-        </div>
-
-        {isManual ? (
-          <div className="flex flex-col gap-1">
-            <div className="flex items-center gap-1">
-              <Input
-                aria-label="Model ID tự cấu hình"
-                autoComplete="off"
-                className="min-h-11 min-w-0 flex-1 border-2 border-foreground text-base font-bold"
-                onChange={(event) => setManualId(event.target.value)}
-                placeholder="model-id"
-                spellCheck={false}
-                value={manualId}
-              />
-              <Button
-                className="min-h-11 shrink-0 px-3 text-sm"
-                disabled={manualId.trim().length === 0}
-                onClick={() => chooseModel(manualId)}
-                type="button"
-              >
-                Dùng
-              </Button>
-            </div>
-            <p className="text-[10px] leading-snug font-bold text-muted-foreground">
-              Provider tự cấu hình không có catalog; nhập đúng Model ID mà
-              endpoint chấp nhận.
-            </p>
-          </div>
-        ) : null}
-
-        {!isManual && modelsStatus === 'loading' ? (
-          <p className="text-[11px] font-bold text-muted-foreground">
-            Đang tải danh sách model…
-          </p>
-        ) : null}
-
-        {!isManual && modelsStatus === 'ready' && models.length > 0 ? (
-          <Select
-            items={modelOptions.map((model) => ({
-              value: model.id,
-              label: model.name,
-            }))}
-            onValueChange={(value) => {
-              if (typeof value === 'string') chooseModel(value);
-            }}
-            value={displayModelId}
-          >
-            <SelectTrigger
-              aria-label="AI model"
-              className="min-h-11 w-full border-2 border-foreground text-sm font-bold"
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {modelOptions.map((model) => (
-                <SelectItem
-                  className="items-start whitespace-normal"
-                  key={model.id}
-                  value={model.id}
-                >
-                  <span className="flex min-w-0 flex-col">
-                    <span className="truncate">{model.name}</span>
-                    <span className="text-[10px] font-bold text-muted-foreground">
-                      {aiModelPrice(model)}
-                    </span>
-                  </span>
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        ) : null}
-
-        {!isManual && modelsStatus === 'error' ? (
-          <p className="text-[10px] leading-snug font-bold text-destructive">
-            {aiFailureCopy(modelsError ?? 'failed', provider.label)}
-          </p>
-        ) : null}
-
-        {!isManual && modelsStatus === 'ready' && models.length === 0 ? (
-          <p className="text-[10px] leading-snug font-bold text-muted-foreground">
-            Catalog không trả về model chat. Nhập ID thủ công hoặc thử lại.
-          </p>
-        ) : null}
-
-        {!isManual && selectedModel !== null ? (
-          <p className="text-[10px] leading-snug font-bold text-muted-foreground">
-            {aiModelPrice(selectedModel)}
-            {manualModel ? ' · ID thủ công' : ''}
-          </p>
-        ) : null}
-
-        {view.showModelIdInput ? (
-          <div className="flex items-center gap-1">
-            <Input
-              aria-label="Model ID thủ công"
-              autoComplete="off"
-              className="min-h-11 min-w-0 flex-1 border-2 border-foreground text-base font-bold"
-              onChange={(event) => setManualId(event.target.value)}
-              placeholder="model-id"
-              spellCheck={false}
-              value={manualId}
-            />
-            <Button
-              className="min-h-11 shrink-0 px-3 text-sm"
-              disabled={manualId.trim().length === 0}
-              onClick={() => chooseModel(manualId)}
-              type="button"
-            >
-              Dùng
-            </Button>
-            <Button
-              className="min-h-11 shrink-0 px-3 text-sm"
-              onClick={() => setRefreshNonce((n) => n + 1)}
-              type="button"
-              variant="outline"
-            >
-              <RefreshCw aria-hidden="true" className="size-4" />
-              Thử lại
-            </Button>
-          </div>
-        ) : null}
-      </div>
+      <ModelField
+        ariaLabel="AI model"
+        error={catalog.error}
+        isManual={isManual}
+        key={providerId}
+        manualInputLabel="Model ID tự cấu hình"
+        modelId={displayModelId}
+        models={models}
+        note="Dùng cho dịch, giải thích và Hỏi AI. Mẫu câu chọn model riêng trong Luyện tập."
+        onChoose={chooseModel}
+        onRefresh={catalog.refresh}
+        providerLabel={provider.label}
+        selectedModel={selectedModel}
+        status={modelsStatus}
+      />
 
       {view.showEffort ? (
-        <div className="flex flex-col gap-1.5">
-          <span className="text-[11px] font-black tracking-[0.08em] text-muted-foreground uppercase">
-            Mức suy luận
-          </span>
-          <ToggleGroup
-            aria-label="AI effort"
-            className="comic-shadow-sm w-full rounded-lg border-2 border-foreground bg-card p-0.5"
-            onValueChange={(values) => {
-              const next = values[0];
-              if (next !== undefined) onPatch({ aiEffort: next });
-            }}
-            value={displayEffort.length > 0 ? [displayEffort] : []}
-          >
-            {efforts.map((effort) => (
-              <ToggleGroupItem
-                className="min-h-11 flex-1 rounded-md px-1 text-sm font-black data-[pressed]:bg-primary data-[pressed]:text-primary-foreground"
-                key={effort}
-                value={effort}
-              >
-                {effortLabel(effort)}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
-          {efforts.includes('none') ? (
-            <p className="text-[10px] font-bold text-muted-foreground">
-              Tắt = không thinking, dịch nhanh hơn; chất lượng có thể giảm.
-            </p>
-          ) : null}
-        </div>
+        <EffortField
+          ariaLabel="AI effort"
+          efforts={efforts}
+          hint={
+            efforts.includes('none')
+              ? 'Tắt = không thinking, dịch nhanh hơn; chất lượng có thể giảm.'
+              : null
+          }
+          onChange={(effort) => onPatch({ aiEffort: effort })}
+          value={displayEffort}
+        />
       ) : null}
 
       <Separator />
@@ -1795,23 +1434,6 @@ function AiSection({
           </p>
         ) : null}
       </div>
-    </div>
-  );
-}
-
-function Field({
-  label,
-  children,
-}: {
-  label: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="flex flex-col gap-1.5">
-      <span className="text-[11px] font-black tracking-[0.08em] text-muted-foreground uppercase">
-        {label}
-      </span>
-      {children}
     </div>
   );
 }

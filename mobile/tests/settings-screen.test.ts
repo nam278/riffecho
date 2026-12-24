@@ -33,9 +33,10 @@ vi.mock('@/platform/mic-permission', () => ({
   checkMicPermission: vi.fn(async () => 'prompt'),
 }));
 vi.mock('@/platform/speech-engine', () => ({
-  osSpeechAvailability: vi.fn(async () => 'available'),
+  osSpeechAvailability: vi.fn(async () => ({ available: true })),
 }));
 
+import { probeGeminiKey } from '@/platform/gemini-live';
 import { PreferenceToggle } from '@riff/components/PreferenceToggle';
 import { SettingsScreen } from '@/screens/Settings';
 
@@ -44,7 +45,10 @@ import { SettingsScreen } from '@/screens/Settings';
 
 const roots: Root[] = [];
 
-function fakeStorage(overrides: Partial<Settings> = {}) {
+function fakeStorage(
+  overrides: Partial<Settings> = {},
+  keys: Record<string, string> = {},
+) {
   let settings: Settings = { ...DEFAULT_SETTINGS, ...overrides };
   const storage = {
     getIndex: vi.fn(async () => ({ videoIds: [], settings })),
@@ -53,7 +57,11 @@ function fakeStorage(overrides: Partial<Settings> = {}) {
     }),
     getBytesInUse: vi.fn(async () => 1024),
     getDictationGame: vi.fn(async () => null),
-    getAiKey: vi.fn(async () => null),
+    getAiKey: vi.fn(async (provider: string) => keys[provider] ?? null),
+    setAiKey: vi.fn(async (provider: string, key: string | null) => {
+      if (key === null) delete keys[provider];
+      else keys[provider] = key;
+    }),
   };
   return storage;
 }
@@ -318,5 +326,172 @@ describe('switching the AI provider', () => {
       expect.objectContaining({ aiProvider: 'opencode-go' }),
     );
     expect((await storage.getIndex()).settings).toMatchObject(expected);
+  });
+});
+
+describe('the Mẫu câu group of Luyện tập', () => {
+  async function renderGroup(storage = fakeStorage()) {
+    const container = await renderSettings(storage);
+    await click(tab(container, 'Luyện tập'));
+    const group = container.querySelector<HTMLElement>('#settings-lesson')!;
+    return { container, group };
+  }
+  const labelled = (label: string) =>
+    document.querySelector<HTMLInputElement>(`[aria-label="${label}"]`);
+  const inGroup = (label: string) =>
+    document.querySelector<HTMLInputElement>(
+      `#settings-lesson [aria-label="${label}"]`,
+    );
+  const button = (name: string) =>
+    [...document.querySelectorAll('#settings-lesson button')].find(
+      (node) => node.textContent?.trim() === name,
+    );
+  async function type(input: HTMLInputElement, value: string) {
+    const set = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      'value',
+    )!.set!;
+    await act(async () => {
+      set.call(input, value);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  }
+
+  it('comes after the pronunciation rows and says what is sent', async () => {
+    const { group } = await renderGroup();
+
+    const text = group.parentElement!.textContent!;
+    expect(text.indexOf('Phát âm')).toBeLessThan(text.indexOf('Mẫu câu'));
+    expect(group.nextElementSibling).toBeNull();
+    expect(group.textContent).toContain(
+      'Chỉ gửi khi bạn bấm tạo, thêm hoặc thử lại',
+    );
+  });
+
+  it('follows the AI tab with its own model and thinking level', async () => {
+    const storage = fakeStorage({}, { gemini: 'k' });
+    const { group } = await renderGroup(storage);
+
+    expect(inGroup('Provider cho Mẫu câu')!.textContent).toContain(
+      'Giống tab AI',
+    );
+    expect(group.textContent).toContain('Đang dùng Google Gemini');
+    expect(inGroup('Model cho Mẫu câu')!.textContent).toContain(
+      'Gemini 3.8 Flash',
+    );
+    expect(group.textContent).toContain('Mức suy nghĩ');
+    expect(inGroup('API key Google Gemini')).toBeNull();
+    // Nothing is written by looking.
+    expect(storage.updateSettings).not.toHaveBeenCalled();
+
+    const levels = [
+      ...inGroup('Mức suy nghĩ cho Mẫu câu')!.querySelectorAll('button'),
+    ];
+    await click(levels[0]);
+    expect((await storage.getIndex()).settings.aiLessonEffort).not.toBe('');
+    expect((await storage.getIndex()).settings.aiEffort).toBe(
+      DEFAULT_SETTINGS.aiEffort,
+    );
+  });
+
+  it('takes the key the chosen provider lacks, at touch size', async () => {
+    const storage = fakeStorage();
+    await renderGroup(storage);
+    const probes = vi.mocked(probeGeminiKey).mock.calls.length;
+
+    await type(inGroup('API key Google Gemini')!, 'new-key');
+    expect(button('Lưu')!.className).toContain('min-h-11');
+    await click(button('Lưu'));
+
+    expect(storage.setAiKey).toHaveBeenCalledWith('gemini', 'new-key');
+    expect(inGroup('API key Google Gemini')).toBeNull();
+    // The Gemini box above reads the key again.
+    expect(vi.mocked(probeGeminiKey).mock.calls.length).toBeGreaterThan(probes);
+  });
+
+  it('takes the endpoint here, leaving the AI tab as it was', async () => {
+    const keys = { manual: 'old' };
+    const storage = fakeStorage({ aiLessonProvider: 'manual' }, keys);
+    const { group } = await renderGroup(storage);
+    expect(inGroup('Model ID cho Mẫu câu')).toBeNull();
+    expect(group.textContent).not.toContain('Dùng chung với tab AI');
+
+    await type(inGroup('Base URL của endpoint AI')!, 'https://a.example/v1');
+    await click(button('Lưu endpoint'));
+
+    expect((await storage.getIndex()).settings).toMatchObject({
+      aiManualBaseUrl: 'https://a.example/v1',
+      aiProvider: DEFAULT_SETTINGS.aiProvider,
+      aiModel: DEFAULT_SETTINGS.aiModel,
+    });
+    expect(keys.manual).toBeUndefined();
+    await type(inGroup('Model ID cho Mẫu câu')!, 'qwen');
+    await click(button('Dùng'));
+    expect((await storage.getIndex()).settings.aiLessonModel).toBe('qwen');
+  });
+
+  it('says when the AI tab shares that endpoint', async () => {
+    const { group } = await renderGroup(
+      fakeStorage({
+        aiProvider: 'manual',
+        aiManualBaseUrl: 'http://localhost:1234/v1',
+      }),
+    );
+
+    expect(inGroup('Base URL của endpoint AI')!.value).toBe(
+      'http://localhost:1234/v1',
+    );
+    expect(group.textContent).toContain('Dùng chung với tab AI');
+  });
+
+  it('keeps the model and level names the AI tab uses', async () => {
+    const container = await renderSettings(fakeStorage({}, { gemini: 'k' }));
+    await click(tab(container, 'AI'));
+
+    expect(container.textContent).toContain('Mức suy nghĩ');
+    expect(container.textContent).toContain(
+      'Mẫu câu chọn model riêng trong Luyện tập.',
+    );
+    expect(labelled('AI model')).not.toBeNull();
+  });
+});
+
+describe('Cài đặt opened from the Mẫu câu tab', () => {
+  it('lands on the group, once, and leads back', async () => {
+    let scrolls = 0;
+    Object.defineProperty(HTMLElement.prototype, 'scrollTop', {
+      configurable: true,
+      get: () => 0,
+      set(this: HTMLElement) {
+        // The tab strip scrolls itself; only the pane is of interest.
+        if (this.dataset.slot === 'tabs-content') scrolls += 1;
+      },
+    });
+    const onBack = vi.fn();
+    const container = await mount(
+      createElement(SettingsScreen, {
+        storage: fakeStorage({}, { gemini: 'k' }) as never,
+        openAtLesson: true,
+        onBack,
+      }),
+    );
+
+    expect(
+      container.querySelector('[role="tab"][aria-selected="true"]')?.textContent,
+    ).toBe('Luyện tập');
+    expect(scrolls).toBe(1);
+    await click(tab(container, 'AI'));
+    await click(tab(container, 'Luyện tập'));
+    expect(scrolls).toBe(1);
+
+    await click(container.querySelector('[aria-label="Quay lại"]'));
+    expect(onBack).toHaveBeenCalledTimes(1);
+    Reflect.deleteProperty(HTMLElement.prototype, 'scrollTop');
+  });
+
+  it('has no back button on the tab of its own', async () => {
+    const container = await renderSettings();
+
+    expect(container.querySelector('[aria-label="Quay lại"]')).toBeNull();
   });
 });

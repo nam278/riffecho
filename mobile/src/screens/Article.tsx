@@ -346,7 +346,7 @@ export function ArticleScreen({
   }, [lookupSessionId, settings, storage]);
 
   // Settings snapshot for the lookup sheet (same fields the Player
-  // binds): dictionary + optional AI gloss, TTS per Cài đặt → Nghe & Nói.
+  // binds): dictionary + optional AI gloss, TTS per Cài đặt → Luyện tập.
   useEffect(() => {
     let cancelled = false;
     void storage

@@ -76,6 +76,9 @@ describe('parentRoute', () => {
     expect(
       parentRoute({ name: 'library', from: 'journey', cardsOf: 2 }),
     ).toEqual({ name: 'journey', focusCards: true });
+    // Cài đặt opened from a Mẫu câu tab leads back to that video.
+    const player = { name: 'player', videoId: 'a', mode: 'phrases' } as const;
+    expect(parentRoute({ name: 'settings', returnTo: player })).toEqual(player);
     expect(
       parentRoute({ name: 'article', url: 'https://www.voanews.com/a/1' }),
     ).toEqual({ name: 'reader' });
