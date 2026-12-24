@@ -502,6 +502,64 @@ describe('near misses', () => {
     }
   });
 
+  it.each([
+    ['which', 'wich'],
+    ['there', 'ther'],
+    ['their', 'ther'],
+    ['with', 'whith'],
+    ['which', 'whith'],
+    ['should', 'shoud'],
+    ['would', 'woud'],
+    ['could', 'coud'],
+    ['before', 'befor'],
+    ['through', 'throught'],
+    ['thought', 'throught'],
+    ['between', 'betwen'],
+    ['another', 'anothr'],
+    ['without', 'witout'],
+    ['never', 'nver'],
+    ['because', 'becase'],
+    ['nothing', 'nothin'],
+    ['their', 'thier'],
+    ['because', 'becuase'],
+    ['friend', 'freind'],
+    ['receive', 'recieve'],
+    ['believe', 'beleive'],
+    ['weird', 'wierd'],
+    ['definitely', 'definately'],
+    ['until', 'untill'],
+    ['tomorrow', 'tommorow'],
+    ['really', 'realy'],
+  ])('takes the slip of the finger %s ~ %s as near', (original, typed) => {
+    const result = check(`we see ${original} now`, `we see ${typed} now`);
+    expect(kinds(result)).toEqual(['correct', 'correct', 'near', 'correct']);
+    expect(dictationRightWords(result)).toBe(4);
+  });
+
+  it('takes alot for a lot as near, not exact', () => {
+    const result = check('we see a lot now', 'we see alot now');
+    expect(kinds(result)).toEqual(['correct', 'correct', 'near', 'near', 'correct']);
+    expect(result.extras).toEqual([]);
+    expect(dictationRightWords(result)).toBe(5);
+    // Written properly it is exact.
+    expectAllCorrect('we see a lot now', 'we see a lot now');
+  });
+
+  it.each([
+    // Real words next to a listed slip stay plain mistakes.
+    ['their', 'the'],
+    ['which', 'witch'],
+    ['never', 'ever'],
+    ['nothing', 'noting'],
+    ['with', 'without'],
+    // A slip is only near the word it is a slip of.
+    ['never', 'nothin'],
+    ['nothing', 'nver'],
+    ['could', 'shoud'],
+  ])('does not stretch the slips to %s ~ %s', (original, typed) => {
+    expect(kinds(check(`on ${original}`, `on ${typed}`))[1]).toBe('wrong');
+  });
+
   it('counts near words only once half the graded words are exact', () => {
     const half = check('green planets orbit quickly', 'green planets orbits quickl');
     expect(half).toMatchObject({ correct: 2, near: 2, total: 4 });

@@ -10,6 +10,7 @@ import {
   isNearMiss,
   numberReadings,
   readings,
+  isMisspelling,
 } from './dictation-words';
 
 export type AlignWord = {
@@ -203,10 +204,17 @@ export function alignWords(
           consider(1, 1, 'near', SCORE.near);
         }
 
+        // `alot`: the letters of `a lot` run together, but a slip, not exact.
+        const slipOfTwo =
+          i + 1 < n &&
+          isMisspelling(`${word.key} ${original[i + 1]!.key}`, typed[j]!.key);
+        if (slipOfTwo) consider(2, 1, 'near', SCORE.near * 2);
+
         for (let a = 1; a <= MAX_NUMBER_GROUP && i + a <= n; a += 1) {
           for (let b = 1; b <= MAX_NUMBER_GROUP && j + b <= m; b += 1) {
             const long = a > MAX_GROUP || b > MAX_GROUP;
             if ((a === 1 && b === 1) || (long && a > 1 && b > 1)) continue;
+            if (slipOfTwo && a === 2 && b === 1) continue;
             // A long run only ever stands for one number in digits.
             if (long && !isDigits(a === 1 ? word : typed[j]!)) continue;
             if (sameRun(originalRun(i, a), typedRun(j, b), a, b)) {

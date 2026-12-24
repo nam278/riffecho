@@ -434,6 +434,47 @@ export function numberReadings(words: readonly string[]): string[] {
 
 /* Near misses --------------------------------------------------------------- */
 
+/**
+ * Common slips of the finger (owner decision 2026-12-24): a closed list of
+ * non-words, each near only the word or words it is a slip of. Never add a real
+ * word, or a slip that would cross a negation or an opposite.
+ */
+const MISSPELLINGS: Readonly<Record<string, readonly string[]>> = {
+  wich: ['which'],
+  ther: ['there', 'their'],
+  whith: ['with', 'which'],
+  shoud: ['should'],
+  woud: ['would'],
+  coud: ['could'],
+  befor: ['before'],
+  throught: ['through', 'thought'],
+  betwen: ['between'],
+  anothr: ['another'],
+  witout: ['without'],
+  nver: ['never'],
+  becase: ['because'],
+  nothin: ['nothing'],
+  thier: ['their'],
+  becuase: ['because'],
+  freind: ['friend'],
+  recieve: ['receive'],
+  beleive: ['believe'],
+  wierd: ['weird'],
+  definately: ['definitely'],
+  untill: ['until'],
+  tommorow: ['tomorrow'],
+  realy: ['really'],
+  alot: ['a lot'],
+};
+
+/** Whether `typed` is a listed slip for `original` (words space-separated). */
+export function isMisspelling(original: string, typed: string): boolean {
+  return (
+    Object.hasOwn(MISSPELLINGS, typed) &&
+    MISSPELLINGS[typed]!.includes(original)
+  );
+}
+
 /** Words that sound like a number but are not one. */
 const NUMBER_SOUNDALIKES: ReadonlySet<string> = new Set([
   'for', 'fore', 'to', 'too', 'won', 'ate',
@@ -534,8 +575,8 @@ function editDistance(first: string, second: string): number {
 }
 
 /**
- * A slip worth highlighting but not marking wrong: an inflection of the same
- * word, one edit from 4 letters, two from 8, or up to a third of a name's
+ * A slip worth highlighting but not marking wrong: a listed misspelling, an
+ * inflection of the same word, one edit from 4 letters, two from 8, or up to a third of a name's
  * letters. Never for numbers, negations or opposites, and no edits at all when
  * either word is a common one.
  */
@@ -545,6 +586,7 @@ export function isNearMiss(
   isName: boolean,
 ): boolean {
   if (/\p{N}/u.test(original + typed)) return false;
+  if (isMisspelling(original, typed)) return true;
   if (isNegation(original) || isNegation(typed)) return false;
   if (isOpposite(original, typed)) return false;
   if (
