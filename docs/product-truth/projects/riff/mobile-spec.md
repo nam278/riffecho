@@ -397,7 +397,7 @@ Năm tab trên mobile, giữ thứ tự và copy như extension:
    - Skin: Sổ tay / Comic / Phòng thu / Tạp chí / Băng từ.
    - Tự cuộn transcript.
    - **Phát nền ở Xem** (`Settings.backgroundAudio`, mặc định tắt; chi tiết §8.8).
-   - Game bật/tắt; Tàng Kinh Các; Xoá hành trình.
+   - Game bật/tắt; Tàng Kinh Các (ô xếp dọc: tên, số trang · ngộ, gợi ý; số đếm không nằm cạnh chữ nên không ép chữ ở màn hẹp hay chữ lớn); Xoá hành trình.
    - Bỏ qua từ lệch đầu/cuối.
    - Dữ liệu: dung lượng đã dùng, xoá toàn bộ dữ liệu (2 bước).
 2. **Dịch**
@@ -427,7 +427,7 @@ Năm tab trên mobile, giữ thứ tự và copy như extension:
 
 - Tiêu đề trang “Cài đặt” cùng cỡ các tab khác; dải tab lề 16px, chữ 12px để đủ năm tab ở 360px (mỗi tab ≥44×44pt).
 - Mỗi tuỳ chọn là một hàng nhãn + gợi ý + **switch** (copy-in shadcn `components/ui/switch.tsx`; chạm chữ cũng đổi), thay nút Bật/Tắt của extension. Trạng thái tắt: rãnh `--muted` có viền, núm `--muted-foreground`.
-- **Kiểu**: năm skin trên một hàng năm cột đều.
+- **Kiểu**: năm skin trên một hàng năm cột đều; tên dài xuống dòng trong ô của nó khi màn hẹp hoặc chữ lớn, không đè ô bên.
 - Gợi ý ngắn hơn extension ở Dừng video khi tra từ, Phát nền ở Xem, Game Nghe chép; gợi ý nói về dữ liệu gửi đi/lưu lại giữ nguyên.
 - Tab AI: ô system prompt `/btw` chỉ hiện khi `/btw` bật (bản nháp chưa lưu bị bỏ, prompt đã lưu không đổi).
 
