@@ -12,14 +12,13 @@ import { FakeRecognition, installMedia, microphone } from './support/media-fakes
 import {
   setVisibility,
   startExtension,
+  storedIndex,
   type Extension,
 } from './support/panel-harness';
 
 const ELSEWHERE = { id: 7, url: 'https://docs.example.com/' };
-const DEVICE = () => ({});
-const GEMINI = () => ({
-  index: { version: 1, videoIds: [], settings: { aiLivePreferAi: true } },
-});
+const DEVICE = (): { index?: object } => ({});
+const GEMINI = () => ({ index: storedIndex({ aiLivePreferAi: true }) });
 
 let ext: Extension;
 let recognizers = 0;
@@ -94,6 +93,10 @@ describe.each([
 
     expect(microphone.recorders).toBe(1);
     expect(microphone.recording).toBe(1);
+    // The engine the row is named after is the one that listened.
+    expect([recognizers, tokens()]).toEqual(
+      stored().index ? [0, 1] : [1, 0],
+    );
   });
 });
 

@@ -143,6 +143,21 @@ export function setVisibility(hidden: boolean) {
   document.dispatchEvent(new Event('visibilitychange'));
 }
 
+/** A stored index with these settings; the four without a default are filled. */
+export function storedIndex(settings: Record<string, unknown>) {
+  return {
+    version: 1,
+    videoIds: [],
+    settings: {
+      defaultRepeats: 3,
+      defaultRate: 1,
+      gapMode: 'normal',
+      uiLang: 'vi',
+      ...settings,
+    },
+  };
+}
+
 export type ExtensionOptions = {
   inPageFrame?: boolean;
   /** Stored values the panel finds when it opens. */
