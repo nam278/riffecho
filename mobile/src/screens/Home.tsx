@@ -1157,7 +1157,6 @@ export function HomeScreen({
           conversation={btwHome.conversation}
           description="Hỏi nhanh, không kèm video. Chat chỉ nằm trong phiên app."
           emptyHint="Hỏi bất cứ điều gì về tiếng Anh hoặc câu hỏi nhanh. Chat chỉ nằm trong phiên app."
-          footerNote={`Chỉ gửi câu hỏi + lịch sử tới ${btwProviderLabel}; riêng Tạo context luyện nói (cả khi đang chat) gửi một tình huống ngẫu nhiên. Chat chỉ trong phiên app, không lưu lịch sử.`}
           onClose={() => setBtwSheetOpen(false)}
           onContextChange={() => {
             // Quick Home chat never attaches video context.

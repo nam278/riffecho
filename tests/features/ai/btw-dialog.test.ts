@@ -205,11 +205,19 @@ describe('BtwDialog practice context', () => {
 });
 
 describe('BtwDialog footnote', () => {
-  it('does not claim the practice button sends only question and context', async () => {
+  it('says what a video chat and its practice button send', async () => {
     await render();
 
     expect(document.body.textContent).toContain(
-      'riêng Tạo context luyện nói (cả khi đang chat) gửi tiêu đề, kênh, link, trích phụ đề hoặc một tình huống',
+      'Gửi câu hỏi, lịch sử và ngữ cảnh đã chọn tới Gemini; Tạo context luyện nói gửi thêm tiêu đề, kênh, link, phụ đề. RiffEcho không lưu lại.',
+    );
+  });
+
+  it('speaks of a situation where there is no video', async () => {
+    await render({ practice: { video: false, start: () => {} } });
+
+    expect(document.body.textContent).toContain(
+      'Gửi câu hỏi và lịch sử chat tới Gemini; Tạo context luyện nói gửi thêm một tình huống. RiffEcho không lưu lại.',
     );
   });
 });

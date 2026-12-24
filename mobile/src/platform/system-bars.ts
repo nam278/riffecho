@@ -8,11 +8,14 @@ import {
 import type { ThemeMode } from '@riff/lib/storage';
 
 /**
- * App-local iOS plugin (`ios/App/App/CapacitorView.swift`): overrides the
- * window's interface style; `system` clears the override.
+ * App-local plugin (`ios/App/App/CapacitorView.swift`, Android's
+ * `AppAppearancePlugin.java`). `setStyle` (iOS only) overrides the window's
+ * interface style; `system` clears the override.
  */
 interface AppAppearancePlugin {
   setStyle(options: { style: ThemeMode }): Promise<void>;
+  /** Answers once nothing native covers the page. */
+  whenUncovered(): Promise<void>;
 }
 
 const appAppearance = registerPlugin<AppAppearancePlugin>('AppAppearance');
@@ -66,4 +69,16 @@ export async function setSystemBarsStyle(
   }
   // A failure leaves that part on the device style.
   await Promise.allSettled(calls);
+}
+
+/** Resolves once the native launch screen is off the page; at once on web. */
+export async function whenUncovered(): Promise<void> {
+  if (!Capacitor.isNativePlatform()) {
+    return;
+  }
+  try {
+    await appAppearance.whenUncovered();
+  } catch {
+    // No native cover to wait for.
+  }
 }

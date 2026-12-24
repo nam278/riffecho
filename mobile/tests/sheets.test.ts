@@ -101,7 +101,7 @@ function expectFixedHeader(title: string): void {
   expect(sheet.header.contains(sheet.close)).toBe(true);
   expect(sheet.body.contains(sheet.title)).toBe(false);
   expect(sheet.body.className).toContain('overflow-y-auto');
-  expect(sheet.panel.className).toMatch(/max-h-\[(85|92)dvh\]/);
+  expect(sheet.panel.className).toMatch(/max-h-\[(85|92)%\]/);
 }
 
 async function dragShut(): Promise<void> {
@@ -252,7 +252,9 @@ describe('Hỏi AI', () => {
     const composer = document.querySelector('textarea') as HTMLTextAreaElement;
     expect(document.activeElement).toBe(composer);
     expect(footer?.contains(composer)).toBe(true);
-    expect(footer?.textContent).toContain('Chỉ gửi câu hỏi');
+    expect(footer?.textContent).toContain('Gửi câu hỏi');
+    // A rule above the field: what scrolls ends at a line, not mid-sentence.
+    expect(footer?.className).toContain('border-t-2');
     expect(header.contains(button('Cuộc trò chuyện mới'))).toBe(true);
     expect(body.textContent).toContain('an answer');
     await drag(composer, 300);
@@ -329,7 +331,7 @@ describe('Đọc chân kinh', () => {
     await press(card);
     const first = parts().title?.textContent ?? '';
     expectFixedHeader(first);
-    expect(parts().panel.className).toContain('max-h-[92dvh]');
+    expect(parts().panel.className).toContain('max-h-[92%]');
     expect(parts().footer?.textContent).toContain('Trang trước');
     expect(parts().footer?.textContent).toContain('Trang sau');
     parts().body.scrollTop = 80;

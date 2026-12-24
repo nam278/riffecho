@@ -19,6 +19,8 @@ import {
 } from '@/lib/player-relay';
 import {
   canReusePlayerLiveCache,
+  isPlayerNameSettled,
+  PLAYER_CHANNEL_ASKS,
   hasAdStateClass,
   pickLargestVisibleVideo,
   type VideoLayoutCandidate,
@@ -578,5 +580,24 @@ describe('player live cache', () => {
   it('never reuses a cache for another video', () => {
     expect(canReusePlayerLiveCache(cache(true, 10_000), 'live-2', 10_500)).toBe(false);
     expect(canReusePlayerLiveCache(null, 'live-1', 10_500)).toBe(false);
+  });
+});
+
+describe('asking the player for a name', () => {
+  const name = (channel: string, asked: number) => ({
+    videoId: 'vid-1',
+    channel,
+    asked,
+  });
+
+  it('is done once title and channel are both known', () => {
+    expect(isPlayerNameSettled(name('A channel', 1), 'vid-1')).toBe(true);
+    expect(isPlayerNameSettled(name('A channel', 1), 'vid-2')).toBe(false);
+    expect(isPlayerNameSettled(null, 'vid-1')).toBe(false);
+  });
+
+  it('goes on for a missing channel, but not for ever', () => {
+    expect(isPlayerNameSettled(name('', 1), 'vid-1')).toBe(false);
+    expect(isPlayerNameSettled(name('', PLAYER_CHANNEL_ASKS), 'vid-1')).toBe(true);
   });
 });

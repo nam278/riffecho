@@ -40,6 +40,9 @@ const config: CapacitorConfig = {
       // the framework injection needs WebView >= 140; the stylesheet
       // maxes vars with env() (owner feedback 2026-12-13).
       insetsHandling: 'css',
+      // Dark icons over the cream launch screen, whatever the device mode,
+      // until the page asks for the app theme's own (both platforms).
+      style: 'LIGHT',
     },
   },
 };

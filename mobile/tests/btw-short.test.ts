@@ -88,7 +88,7 @@ async function open() {
 const log = () => document.querySelector<HTMLElement>('[role="region"]')!;
 const note = () =>
   Array.from(document.querySelectorAll('p')).find((node) =>
-    node.textContent?.startsWith('Chỉ gửi câu hỏi + ngữ cảnh'),
+    node.textContent?.startsWith('Gửi câu hỏi, lịch sử và ngữ cảnh'),
   )!;
 
 describe('Hỏi AI when space is short', () => {
@@ -128,6 +128,26 @@ describe('Hỏi AI when space is short', () => {
     expect(log().className).toContain('overflow-y-auto');
   });
 
+  it('does not flip back and forth where the heights round apart', async () => {
+    await open();
+    const resize = async (height: number) => {
+      await act(async () => {
+        room = height;
+        resized.forEach((callback) => callback());
+      });
+    };
+    const short = () => !log().className.includes('overflow-y-auto');
+    await resize(100);
+    // Every block but the chat is 80px; the empty chat asks for nothing.
+    const needed = 80 * (parts().body.children.length - 1);
+
+    await resize(needed + 2);
+    expect(short()).toBe(true);
+    await resize(needed + 5);
+    expect(short()).toBe(false);
+    room = 1000;
+  });
+
   it('counts only what a small chat holds, not a full one', async () => {
     let held = 100;
     Object.defineProperty(HTMLElement.prototype, 'scrollHeight', {
@@ -151,6 +171,8 @@ describe('Hỏi AI when space is short', () => {
   it('may use the whole height of a short screen', async () => {
     await open();
 
-    expect(parts().panel.className).toContain('[@media(max-height:500px)]:max-h-');
+    expect(parts().panel.className).toContain(
+      '[@container(max-height:500px)]:max-h-',
+    );
   });
 });

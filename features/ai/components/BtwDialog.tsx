@@ -27,13 +27,12 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import {
-  PRACTICE_SENDS_NOTE,
+  btwDisclosure,
   type BtwPractice,
 } from '@/lib/btw-practice';
 import { cn } from '@/lib/utils';
 
 import {
-  BTW_HISTORY_MAX_MESSAGES,
   BTW_QUESTION_MAX_LENGTH,
   btwFailureCopy,
   type BtwContext,
@@ -60,7 +59,6 @@ export type BtwDialogProps = {
   description?: string;
   emptyHint?: string;
   placeholder?: string;
-  footerNote?: string;
 };
 
 const CONTEXT_LABELS: Record<BtwContext, string> = {
@@ -140,7 +138,6 @@ export function BtwDialog({
   description = BTW_DESCRIPTION,
   emptyHint = 'Hỏi nối tiếp về video hoặc câu đang học. Chat chỉ nằm trong phiên panel.',
   placeholder,
-  footerNote,
 }: BtwDialogProps) {
   const narrow = useNarrowPanel();
   const loading = conversation.status === 'loading';
@@ -374,8 +371,7 @@ export function BtwDialog({
       </div>
 
       <p className="text-[11px] leading-snug font-bold text-muted-foreground">
-        {footerNote ??
-          `Chỉ gửi câu hỏi + ngữ cảnh đã chọn tới ${providerLabel}; ${PRACTICE_SENDS_NOTE}. Chat chỉ trong phiên panel · giữ ${BTW_HISTORY_MAX_MESSAGES / 2} lượt gần nhất.`}
+        {btwDisclosure(providerLabel, practice.video)}
       </p>
     </>
   );

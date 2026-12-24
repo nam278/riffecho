@@ -40,6 +40,7 @@ import {
 import {
   canReusePlayerLiveCache,
   PLAYER_LIVE_CACHE_TTL_MS,
+  isPlayerNameSettled,
   hasAdStateClass,
   isLiveDuration,
   isVisibleVideoLayout,
@@ -91,9 +92,13 @@ let announcedPhase: LoopState['phase'] | null = null;
 let announcedRepeatIndex = 0;
 let lastKnownVideoId: string | null = null;
 let playerLiveCache: PlayerLiveCache | null = null;
-/** Title and channel of the last video the player named. */
-let playerName: { videoId: string; title: string; channel: string } | null =
-  null;
+/** Title and channel of the last video the player named, and how often. */
+let playerName: {
+  videoId: string;
+  title: string;
+  channel: string;
+  asked: number;
+} | null = null;
 let requestCounter = 0;
 const pendingMainRequests = new Map<
   string,
@@ -257,7 +262,14 @@ function handleMainMessage(event: MessageEvent): void {
   };
   const { title, channel } = playerData.metadata;
   if (playerData.videoId && title) {
-    playerName = { videoId: playerData.videoId, title, channel };
+    const known =
+      playerName?.videoId === playerData.videoId ? playerName : null;
+    playerName = {
+      videoId: playerData.videoId,
+      title,
+      channel: channel || (known?.channel ?? ''),
+      asked: (known?.asked ?? 0) + 1,
+    };
   }
   pendingMainRequests.delete(data.requestId);
   window.clearTimeout(pending.timeoutId);
@@ -324,10 +336,10 @@ async function readVideoState(): Promise<ContentVideoState> {
  */
 async function readPlayerIsLive(): Promise<boolean> {
   const videoId = readCurrentVideoId();
-  // A video the player has not named yet is asked about again after a while.
+  // A video the player has not fully named is asked about again after a while.
   if (
     canReusePlayerLiveCache(playerLiveCache, videoId, Date.now()) &&
-    (playerName?.videoId === videoId ||
+    (isPlayerNameSettled(playerName, videoId) ||
       Date.now() - (playerLiveCache?.checkedAt ?? 0) < PLAYER_LIVE_CACHE_TTL_MS)
   ) {
     return playerLiveCache?.isLive ?? false;

@@ -461,7 +461,7 @@ export function LibraryScreen({
           }
           footerClassName="flex flex-col gap-2 border-t-2 border-foreground/15 px-2 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom),var(--safe-area-inset-bottom,0px))]"
           onClose={() => setReaderId(null)}
-          panelClassName="max-h-[92dvh]"
+          panelClassName="max-h-[92%]"
           returnFocus={() => readerTriggerRef.current}
           // A page change starts at the top, like the extension reader
           // (#179 review Important).

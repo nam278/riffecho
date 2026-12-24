@@ -4,9 +4,127 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>RiffEcho Mobile</title>
+    <style>
+      /* The launch screen (mobile spec §8.8): the icon's cream and mark, as
+         on the native screen before it, the same for every skin and for light
+         and dark. Until the app stamps its skin the page is that cream too. */
+      html:not([data-theme-style]) {
+        background: #f7ebd2;
+      }
+      #launch {
+        position: fixed;
+        inset: 0;
+        z-index: 2147483647;
+        background: #f7ebd2;
+        transition: opacity 0.2s ease-out;
+      }
+      #launch.is-done {
+        opacity: 0;
+        pointer-events: none;
+      }
+      /* In the middle of the whole screen, where the native ones draw it. */
+      #launch svg {
+        position: absolute;
+        top: calc(50% - 64px);
+        left: calc(50% - 64px);
+      }
+      .launch-bar {
+        position: absolute;
+        top: calc(50% + 72px);
+        left: calc(50% - 60px);
+        width: 120px;
+        height: 4px;
+        overflow: hidden;
+        border-radius: 4px;
+        background: #2f5d8a33;
+        /* Late, so that a fast start does not flash it. */
+        animation: launch-in 0.2s 0.3s both;
+      }
+      .launch-bar i {
+        display: block;
+        width: 40%;
+        height: 100%;
+        border-radius: 4px;
+        background: #2f5d8a;
+        animation: launch-slide 1.2s ease-in-out infinite;
+      }
+      /* For screen readers only. */
+      #launch-status {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        margin: -1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+      @keyframes launch-in {
+        from {
+          opacity: 0;
+        }
+      }
+      @keyframes launch-slide {
+        from {
+          transform: translateX(-100%);
+        }
+        to {
+          transform: translateX(250%);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #launch {
+          transition: none;
+        }
+        /* Still late, but there at once. */
+        .launch-bar {
+          animation-duration: 0s;
+        }
+        .launch-bar i {
+          margin: 0 auto;
+          animation: none;
+        }
+      }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <!-- Held back until the launch screen is gone. -->
+    <div id="root" inert></div>
+    <!-- Outside #root: one element from the first paint until
+         `app/launch-screen.ts` removes it. The mark is inline, so it is in
+         the first paint; it is `public/icon/icon.svg` without its square and
+         frame, which the background stands for, moved to the middle. -->
+    <div id="launch">
+      <svg width="128" height="128" viewBox="3 7 128 128" aria-hidden="true">
+        <path d="M18 104h92M18 113h64" stroke="#8FB0D2" stroke-width="3" stroke-linecap="round" opacity="0.65"/>
+        <path d="M24 42c0-5 4-9 9-9h50c5 0 9 4 9 9v24c0 5-4 9-9 9H55L36 92V75h-3c-5 0-9-4-9-9Z" fill="#F2C94C" opacity="0.92" transform="rotate(-4 58 58)"/>
+        <path d="M40 96C40 82 41 58 43 36c9-5 22-4 27 4 5 8 0 18-12 18H43m14 0c8 5 16 20 22 38" fill="none" stroke="#1B1A17" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+        <g fill="none" stroke="#2F5D8A" stroke-width="8" stroke-linecap="round">
+          <path d="M92 78c9-7 12-19 8-29"/>
+          <path d="M105 86c9-9 12-23 7-34"/>
+        </g>
+        <circle cx="100" cy="99" r="5" fill="#D6422B"/>
+      </svg>
+      <div class="launch-bar" aria-hidden="true"><i></i></div>
+      <p id="launch-status" role="status"></p>
+    </div>
+    <script>
+      // Written by script, so a screen reader says it, once.
+      setTimeout(function () {
+        var status = document.getElementById('launch-status');
+        if (status) status.textContent = 'Đang mở RiffEcho…';
+      }, 100);
+      // The last way out, should the app's script never run.
+      setTimeout(function () {
+        var screen = document.getElementById('launch');
+        if (screen) screen.remove();
+        var root = document.getElementById('root');
+        root.removeAttribute('inert');
+        if (!root.hasChildNodes()) {
+          root.innerHTML =
+            '<p role="alert" style="margin:0;padding:45vh 24px;text-align:center;font:700 14px system-ui;color:#1b1a17">RiffEcho gặp lỗi. Hãy đóng hẳn app rồi mở lại.</p>';
+        }
+      }, 15000);
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

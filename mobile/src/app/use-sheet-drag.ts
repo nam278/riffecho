@@ -6,6 +6,7 @@
  */
 import { useEffect, useRef, type RefObject } from 'react';
 
+import { prefersReducedMotion } from '@/app/reduced-motion';
 import {
   decideSheetDrag,
   shouldCloseSheet,
@@ -32,9 +33,6 @@ type Gesture = {
   from: number;
   samples: DragSample[];
 };
-
-export const prefersReducedMotion = (): boolean =>
-  window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
 
 function place(
   panel: HTMLElement,

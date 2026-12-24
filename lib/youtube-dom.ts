@@ -98,3 +98,18 @@ export function canReusePlayerLiveCache(
   }
   return !cache.isLive || now - cache.checkedAt < ttlMs;
 }
+
+/** Replies that may lack a channel before the content script stops asking. */
+export const PLAYER_CHANNEL_ASKS = 3;
+
+/** Whether what the player said about `videoId` is all it is going to say. */
+export function isPlayerNameSettled(
+  name: { videoId: string; channel: string; asked: number } | null,
+  videoId: string | null,
+): boolean {
+  return (
+    name !== null &&
+    name.videoId === videoId &&
+    (name.channel !== '' || name.asked >= PLAYER_CHANNEL_ASKS)
+  );
+}
