@@ -127,8 +127,8 @@ function sixWordRuns(text: string): string[] {
 }
 
 describe('dictation game ngộ and pages', () => {
-  // A ngộ never gives away its page's joke. Quyển 1 predates the rule.
-  it.each(DICTATION_GAME_VOLUMES.slice(1))(
+  // A ngộ never gives away its page's joke.
+  it.each(DICTATION_GAME_VOLUMES)(
     'shares no 6 consecutive words between a ngộ and a page: $name',
     (volume) => {
       const onPages = new Set(
