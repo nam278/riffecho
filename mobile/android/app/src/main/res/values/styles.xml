@@ -13,7 +13,6 @@
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
         <item name="android:background">@null</item>
-        <item name="android:windowBackground">@color/launch_paper</item>
     </style>
 
 
@@ -21,10 +20,11 @@
         <item name="windowSplashScreenBackground">@color/launch_paper</item>
         <item name="windowSplashScreenAnimatedIcon">@drawable/launch_icon</item>
         <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>
-        <!-- Below Android 12 the system bars are not coloured from the splash background. -->
+        <!-- Below Android 12 the system bars are not coloured from the splash background.
+             Dark icons on the cream, whatever the device mode. -->
         <item name="android:statusBarColor">@color/launch_paper</item>
         <item name="android:navigationBarColor">@color/launch_paper</item>
-        <item name="android:windowLightStatusBar">@bool/launch_dark_icons</item>
-        <item name="android:windowLightNavigationBar" tools:targetApi="27">@bool/launch_dark_icons</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="27">true</item>
     </style>
 </resources>

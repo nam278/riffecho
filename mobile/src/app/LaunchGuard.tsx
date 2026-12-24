@@ -27,7 +27,7 @@ export class LaunchGuard extends Component<
         className="flex h-full items-center justify-center p-6 text-center text-sm font-bold"
         role="alert"
       >
-        Không mở được RiffEcho. Hãy đóng hẳn app rồi mở lại.
+        RiffEcho gặp lỗi. Hãy đóng hẳn app rồi mở lại.
       </main>
     );
   }

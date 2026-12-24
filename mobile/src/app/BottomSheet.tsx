@@ -19,8 +19,8 @@ import { X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 import { useBackDismiss } from '@/app/use-back';
+import { prefersReducedMotion } from '@/app/reduced-motion';
 import {
-  prefersReducedMotion,
   releaseSheetStyles,
   SHEET_SLIDE_MS,
   slideSheetAway,

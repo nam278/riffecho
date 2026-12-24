@@ -12,7 +12,6 @@ public struct CapacitorView: UIViewControllerRepresentable {
         // the page has painted: paper under it, the launch screen over it.
         controller.loadViewIfNeeded()
         let paper = UIColor(named: "LaunchPaper") ?? .systemBackground
-        controller.webView?.isOpaque = false
         controller.webView?.backgroundColor = paper
         controller.webView?.scrollView.backgroundColor = paper
         controller.coverUntilLoaded()
@@ -27,7 +26,7 @@ public struct CapacitorView: UIViewControllerRepresentable {
 /// the launch screen up while the page loads.
 class AppBridgeViewController: CAPBridgeViewController {
     /// The cover never outlives this, whatever happens to the page.
-    private static let launchLimit: TimeInterval = 5
+    private static let launchLimit: TimeInterval = 10
     /// From a frame of the page to the same frame on the screen.
     private static let drawTime: TimeInterval = 0.1
 
@@ -70,6 +69,13 @@ class AppBridgeViewController: CAPBridgeViewController {
         )
     }
     #endif
+
+    /// The page has asked for its own bar style: its paper follows the app
+    /// again, not the launch screen's cream.
+    func pageTookOver() {
+        webView?.backgroundColor = .systemBackground
+        webView?.scrollView.backgroundColor = .systemBackground
+    }
 
     /// Puts the launch storyboard's view over the web view, so that nothing
     /// changes until the page has loaded and drawn. Call with the view loaded.
@@ -173,6 +179,7 @@ class AppAppearancePlugin: CAPPlugin, CAPBridgedPlugin {
                 return
             }
             controller.appearance = style
+            controller.pageTookOver()
             call.resolve()
         }
     }

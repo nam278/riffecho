@@ -6,12 +6,12 @@
 import { useEffect } from 'react';
 
 import { whenUncovered } from '@/platform/system-bars';
-import { prefersReducedMotion } from '@/app/use-sheet-drag';
+import { prefersReducedMotion } from '@/app/reduced-motion';
 
 /** A start that takes longer than this shows whatever the app has. */
-export const LAUNCH_LIMIT_MS = 8000;
-/** The native side gives up its cover after 5 s; past this, stop asking. */
-const UNCOVER_LIMIT_MS = 6000;
+export const LAUNCH_LIMIT_MS = 12_000;
+/** The native side gives up its cover after 10 s; past this, stop asking. */
+const UNCOVER_LIMIT_MS = 11_000;
 /** Past the fade in index.html, should `transitionend` never come. */
 const REMOVE_AFTER_MS = 300;
 

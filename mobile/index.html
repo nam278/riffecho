@@ -5,18 +5,17 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>RiffEcho Mobile</title>
     <style>
-      /* The launch screen (mobile spec §8.8): the paper and mark of the
-         native one before it, following the device and not the app's theme,
-         which the native screen cannot know. Until the app stamps its skin
-         the page itself is the same paper. */
+      /* The launch screen (mobile spec §8.8): the icon's cream and mark, as
+         on the native screen before it, the same for every skin and for light
+         and dark. Until the app stamps its skin the page is that cream too. */
       html:not([data-theme-style]) {
-        background: #fbf6e9;
+        background: #f7ebd2;
       }
       #launch {
         position: fixed;
         inset: 0;
         z-index: 2147483647;
-        background: #fbf6e9;
+        background: #f7ebd2;
         transition: opacity 0.2s ease-out;
       }
       #launch.is-done {
@@ -31,13 +30,13 @@
       }
       .launch-bar {
         position: absolute;
-        top: calc(50% + 96px);
+        top: calc(50% + 72px);
         left: calc(50% - 60px);
         width: 120px;
         height: 4px;
         overflow: hidden;
         border-radius: 4px;
-        background: #2b4c7e33;
+        background: #2f5d8a33;
         /* Late, so that a fast start does not flash it. */
         animation: launch-in 0.2s 0.3s both;
       }
@@ -46,7 +45,7 @@
         width: 40%;
         height: 100%;
         border-radius: 4px;
-        background: #2b4c7e;
+        background: #2f5d8a;
         animation: launch-slide 1.2s ease-in-out infinite;
       }
       /* For screen readers only. */
@@ -72,21 +71,13 @@
           transform: translateX(250%);
         }
       }
-      @media (prefers-color-scheme: dark) {
-        html:not([data-theme-style]),
-        #launch {
-          background: #1e2420;
-        }
-        .launch-bar {
-          background: #8fb3d933;
-        }
-        .launch-bar i {
-          background: #8fb3d9;
-        }
-      }
       @media (prefers-reduced-motion: reduce) {
         #launch {
           transition: none;
+        }
+        /* Still late, but there at once. */
+        .launch-bar {
+          animation-duration: 0s;
         }
         .launch-bar i {
           margin: 0 auto;
@@ -100,10 +91,10 @@
     <div id="root" inert></div>
     <!-- Outside #root: one element from the first paint until
          `app/launch-screen.ts` removes it. The mark is inline, so it is in
-         the first paint; it is `public/icon/icon.svg`. -->
+         the first paint; it is `public/icon/icon.svg` without its square and
+         frame, which the background stands for, moved to the middle. -->
     <div id="launch">
-      <svg width="128" height="128" viewBox="0 0 128 128" aria-hidden="true">
-        <rect x="4" y="4" width="120" height="120" rx="24" fill="#F7EBD2" stroke="#1B1A17" stroke-width="6"/>
+      <svg width="128" height="128" viewBox="3 7 128 128" aria-hidden="true">
         <path d="M18 104h92M18 113h64" stroke="#8FB0D2" stroke-width="3" stroke-linecap="round" opacity="0.65"/>
         <path d="M24 42c0-5 4-9 9-9h50c5 0 9 4 9 9v24c0 5-4 9-9 9H55L36 92V75h-3c-5 0-9-4-9-9Z" fill="#F2C94C" opacity="0.92" transform="rotate(-4 58 58)"/>
         <path d="M40 96C40 82 41 58 43 36c9-5 22-4 27 4 5 8 0 18-12 18H43m14 0c8 5 16 20 22 38" fill="none" stroke="#1B1A17" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
@@ -126,8 +117,13 @@
       setTimeout(function () {
         var screen = document.getElementById('launch');
         if (screen) screen.remove();
-        document.getElementById('root').removeAttribute('inert');
-      }, 10000);
+        var root = document.getElementById('root');
+        root.removeAttribute('inert');
+        if (!root.hasChildNodes()) {
+          root.innerHTML =
+            '<p role="alert" style="margin:0;padding:45vh 24px;text-align:center;font:700 14px system-ui;color:#1b1a17">RiffEcho gặp lỗi. Hãy đóng hẳn app rồi mở lại.</p>';
+        }
+      }, 15000);
     </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>

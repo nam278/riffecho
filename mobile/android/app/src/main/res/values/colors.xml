@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The launch screen follows the device: Sổ tay paper, and its dark twin. -->
+<!-- The launch screen wears the app icon's paper, in light and in dark. -->
 <resources>
-    <color name="launch_paper">#fbf6e9</color>
-    <bool name="launch_dark_icons">true</bool>
+    <color name="launch_paper">#f7ebd2</color>
 </resources>

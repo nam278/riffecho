@@ -1,5 +1,6 @@
 package com.riffecho.app;
 
+import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -11,6 +12,7 @@ import android.webkit.WebView;
 
 import androidx.activity.EdgeToEdge;
 import androidx.activity.OnBackPressedCallback;
+import androidx.activity.SystemBarStyle;
 import androidx.core.content.ContextCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.splashscreen.SplashScreen;
@@ -26,7 +28,7 @@ import java.util.Locale;
 public class MainActivity extends BridgeActivity {
 
     /** The system splash never outlives this, whatever happens to the page. */
-    private static final long LAUNCH_LIMIT_MS = 5000;
+    private static final long LAUNCH_LIMIT_MS = 10_000;
 
     /** Android 12 hands the released splash over for its exit well within this. */
     private static final long SPLASH_EXIT_MS = 1000;
@@ -34,7 +36,13 @@ public class MainActivity extends BridgeActivity {
     /** The longest a loaded page is waited on to say that it has drawn. */
     private static final long DRAW_LIMIT_MS = 300;
 
+    /** Whether this process has opened the app before. */
+    private static boolean opened;
+
     private boolean splashReleased;
+
+    /** Created again in place, by the system: it gets no splash screen. */
+    private boolean recreated;
 
     /** Last injected `--safe-area-inset-*` values, to avoid JS spam per dispatch. */
     private String lastInjectedInsets = "";
@@ -84,6 +92,8 @@ public class MainActivity extends BridgeActivity {
     protected void onCreate(Bundle savedInstanceState) {
         // Bind the loopback origin before the bridge loads server.url.
         LocalServer.start(this);
+        recreated = opened && savedInstanceState != null;
+        opened = true;
         registerPlugin(AppAppearancePlugin.class);
         // Before super: the launch theme is the splash theme until this.
         SplashScreen splash = SplashScreen.installSplashScreen(this);
@@ -104,9 +114,13 @@ public class MainActivity extends BridgeActivity {
         });
         super.onCreate(savedInstanceState);
         holdSplash(splash);
-        EdgeToEdge.enable(this);
-        // Without it the WebView is white until the page has painted.
-        getBridge().getWebView().setBackgroundColor(ContextCompat.getColor(this, R.color.launch_paper));
+        drawEdgeToEdge();
+        // Cream under the page until it has painted: the WebView is white otherwise.
+        int cream = ContextCompat.getColor(this, R.color.launch_paper);
+        getBridge().getWebView().setBackgroundColor(cream);
+        // The window too. Posted to run after the bar plugin's first styling,
+        // which paints the window; the page's own bar style paints it again.
+        new Handler(Looper.getMainLooper()).post(() -> getWindow().getDecorView().setBackgroundColor(cream));
         drawBehindSystemBars();
         handleBack();
     }
@@ -120,10 +134,19 @@ public class MainActivity extends BridgeActivity {
             splash.setOnExitAnimationListener(provider -> {
                 provider.remove();
                 // Its exit puts the theme's bar colours back.
-                EdgeToEdge.enable(this);
+                drawEdgeToEdge();
+                // And the icons: the bar plugin gives them again what was last
+                // asked for, dark at launch and the app's own afterwards.
+                getBridge().onConfigurationChanged(getResources().getConfiguration());
                 appAppearance().setUncovered();
             });
         }
+    }
+
+    /** Transparent bars with no scrim; the bar plugin colours the icons. */
+    private void drawEdgeToEdge() {
+        SystemBarStyle bars = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT);
+        EdgeToEdge.enable(this, bars, bars);
     }
 
     private void releaseSplash() {
@@ -131,8 +154,9 @@ public class MainActivity extends BridgeActivity {
             return;
         }
         splashReleased = true;
-        // An activity started without a splash gets no exit call, so the page is not left waiting for one.
-        long exit = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ? SPLASH_EXIT_MS : 0;
+        // A splash screen on Android 12+ has an exit to wait for. Without one, and
+        // should its call never come, the page is not left waiting.
+        long exit = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !recreated ? SPLASH_EXIT_MS : 0;
         new Handler(Looper.getMainLooper()).postDelayed(() -> appAppearance().setUncovered(), exit);
     }
 

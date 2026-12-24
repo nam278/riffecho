@@ -1,19 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- public/icon/icon.svg for the splash screen: 288dp as Android draws it,
-     the 128 unit mark in the middle, inside the 192dp circle it masks to. -->
+<!-- public/icon/icon.svg for the splash screen, without its square and frame:
+     the background stands for them. 288dp as Android draws it, the mark in the
+     middle, well inside the 192dp circle it masks to. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="288dp"
     android:height="288dp"
     android:viewportWidth="288"
     android:viewportHeight="288">
     <group
-        android:translateX="80"
-        android:translateY="80">
-        <path
-            android:fillColor="#F7EBD2"
-            android:pathData="M28,4H100A24,24 0 0 1 124,28V100A24,24 0 0 1 100,124H28A24,24 0 0 1 4,100V28A24,24 0 0 1 28,4Z"
-            android:strokeColor="#1B1A17"
-            android:strokeWidth="6" />
+        android:translateX="77"
+        android:translateY="73">
         <path
             android:pathData="M18 104h92M18 113h64"
             android:strokeAlpha="0.65"

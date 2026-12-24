@@ -1,5 +1,8 @@
 // @vitest-environment happy-dom
 /** The launch screen in the page (mobile spec §8.8): when it goes, and how. */
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -149,6 +152,26 @@ describe('the launch screen', () => {
     expect(behind().hasAttribute('inert')).toBe(false);
   });
 
+  it('runs the script’s last resort: a sentence where the app never came', async () => {
+    const page = readFileSync(resolve(__dirname, '../index.html'), 'utf8');
+    const script = [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)][0]![1]!;
+    const run = () => new Function(script)();
+
+    run();
+    await tick(20_000);
+    expect(screen()).toBeNull();
+    expect(behind().hasAttribute('inert')).toBe(false);
+    expect(behind().querySelector('[role="alert"]')?.textContent).toContain(
+      'RiffEcho gặp lỗi',
+    );
+
+    // An app that did come is left alone.
+    document.body.innerHTML = '<div id="root"><main>app</main></div>';
+    run();
+    await tick(20_000);
+    expect(behind().textContent).toBe('app');
+  });
+
   it('goes and says so when the start crashes', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     await start(() => {
@@ -158,7 +181,7 @@ describe('the launch screen', () => {
 
     expect(screen()).toBeNull();
     expect(behind().querySelector('[role="alert"]')?.textContent).toContain(
-      'Không mở được RiffEcho',
+      'RiffEcho gặp lỗi. Hãy đóng hẳn app rồi mở lại.',
     );
   });
 
@@ -188,12 +211,15 @@ describe('the launch screen', () => {
     expect(task).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps the system bars the system’s until it is gone', async () => {
+  it.each([
+    ['dark', 'DARK'],
+    ['system', 'DEFAULT'],
+  ])('leaves the launch bar icons until it is gone, then the app’s (%s)', async (theme, style) => {
     native.platform = 'android';
     const { useAppearance } = await import('@/state/use-appearance');
     const storage = {
       getIndex: async () => ({
-        settings: { theme: 'dark', themeStyle: 'notebook' },
+        settings: { theme, themeStyle: 'notebook' },
       }),
     };
     await start(function Themed() {
@@ -206,6 +232,6 @@ describe('the launch screen', () => {
     const done = launch.finishLaunch();
     await act(async () => native.uncover!());
     await done;
-    expect(native.styled.at(-1)).toBe('DARK');
+    expect(native.styled.at(-1)).toBe(style);
   });
 });
