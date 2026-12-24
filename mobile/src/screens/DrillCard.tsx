@@ -57,7 +57,6 @@ import {
   type RecorderUiStage,
 } from '@/state/use-recorder';
 
-
 // The disclosure must follow the actual engine (lib copy branches on it):
 // on-device keeps audio on the machine, Gemini streams it to Google —
 // showing the on-device sentence while Ưu tiên AI is on would be a

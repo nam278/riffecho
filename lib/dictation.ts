@@ -7,7 +7,7 @@
  *
  * The engine is pure: normalization, tokenization, word alignment, near-miss
  * detection and counts. A session lives in side-panel memory only: the current
- * sentence, the local 0.75x/1x rate, the edge-extras tolerance, per-sentence
+ * sentence, its own listening rate, the edge-extras tolerance, per-sentence
  * drafts and entries. Nothing here touches storage, Chrome or React.
  */
 

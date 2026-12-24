@@ -95,7 +95,7 @@ export function useRiffPlayback() {
   /**
    * Play a riff exactly once without the learner gap. A/B/A uses this for the
    * two original passes; completion is still reported as `LOOP_PHASE done`.
-   * `rateOverride` lets Nghe chép keep its local 0.75x/1x without touching the
+   * `rateOverride` lets Nghe chép keep its own speed without touching the
    * saved Luyện rate.
    */
   const playRangeOnce = useCallback(
