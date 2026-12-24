@@ -10,6 +10,8 @@ export type PlayerDriver = {
   setPlaybackRate(rate: number): void;
   subscribeState(cb: (state: number) => void): () => void;
   subscribeError(cb: (code: number) => void): () => void;
+  /** Take another video in the same player and play it from here. */
+  load?(videoId: string, startSeconds: number): void;
   destroy(): void;
 };
 
@@ -26,53 +28,85 @@ export type PlayerAdapter = {
   isPaused(): boolean;
   onStateChange(cb: (state: number) => void): () => void;
   onError(cb: (code: number) => void): () => void;
+  /**
+   * Play another video in the same player, so it can start with the app in
+   * the background. Returns the new video's adapter; this one is done with and
+   * neither reads nor drives the player again.
+   */
+  switchVideo?(videoId: string, startMs: number): PlayerAdapter;
   destroy(): void;
 };
 
 const PLAYING = 1;
+const UNSTARTED = -1;
 
 export function createPlayerAdapter(driver: PlayerDriver): PlayerAdapter {
   let destroyed = false;
+  /** Another adapter has the player now. */
+  let retired = false;
+  const subscriptions = new Set<() => void>();
+
+  function subscribe(start: () => () => void): () => void {
+    if (retired) return () => undefined;
+    const stop = start();
+    subscriptions.add(stop);
+    return () => {
+      subscriptions.delete(stop);
+      stop();
+    };
+  }
 
   function seekTo(ms: number): void {
+    if (retired) return;
     // No upper clamp: during an ad the duration is the ad's, and the player
     // already stops at the end of the video.
     driver.seekTo(Math.max(ms, 0) / 1000);
   }
 
-  return {
+  const getState = () => (retired ? UNSTARTED : driver.getPlayerState());
+
+  const adapter: PlayerAdapter = {
     async play() {
-      driver.play();
+      if (!retired) driver.play();
     },
     pause() {
-      driver.pause();
+      if (!retired) driver.pause();
     },
     seekTo,
     setRate(rate) {
+      if (retired) return;
       driver.setPlaybackRate(Math.min(Math.max(rate, MIN_RATE), MAX_RATE));
     },
     getTimeMs() {
-      return Math.round(driver.getCurrentTime() * 1000);
+      return retired ? 0 : Math.round(driver.getCurrentTime() * 1000);
     },
     getDurationMs() {
-      return Math.round(driver.getDuration() * 1000);
+      return retired ? 0 : Math.round(driver.getDuration() * 1000);
     },
-    getState() {
-      return driver.getPlayerState();
-    },
+    getState,
     isPaused() {
-      return driver.getPlayerState() !== PLAYING;
+      return getState() !== PLAYING;
     },
     onStateChange(cb) {
-      return driver.subscribeState(cb);
+      return subscribe(() => driver.subscribeState(cb));
     },
     onError(cb) {
-      return driver.subscribeError(cb);
+      return subscribe(() => driver.subscribeError(cb));
     },
     destroy() {
-      if (destroyed) return;
+      if (destroyed || retired) return;
       destroyed = true;
       driver.destroy();
     },
   };
+  if (driver.load !== undefined) {
+    adapter.switchVideo = (videoId, startMs) => {
+      retired = true;
+      for (const stop of subscriptions) stop();
+      subscriptions.clear();
+      driver.load?.(videoId, Math.max(startMs, 0) / 1000);
+      return createPlayerAdapter(driver);
+    };
+  }
+  return adapter;
 }

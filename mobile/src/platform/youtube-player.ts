@@ -13,6 +13,8 @@ export type YouTubePlayerInstance = {
   getPlayerState(): number;
   setPlaybackRate(rate: number): void;
   unloadModule?(name: string): void;
+  loadVideoById?(videoId: string, startSeconds: number): void;
+  getVideoData?(): { video_id?: string } | undefined;
   addEventListener(
     event: string,
     cb: (event: { data: number }) => void,
@@ -60,6 +62,7 @@ const CAPTION_REPEAT_MS = 2_000;
 const CAPTION_SETTLE_MS = 5_000;
 const PLAYING = 1;
 const BUFFERING = 3;
+const UNSTARTED = -1;
 
 /** A timeout or a failed API load: worth one more attempt. */
 export class YouTubeLoadError extends Error {}
@@ -152,6 +155,20 @@ export async function createYouTubePlayerDriver(
   let captionRepeat: ReturnType<typeof setInterval> | null = null;
   let captionSettle: ReturnType<typeof setTimeout> | undefined;
   let playing = false;
+  /**
+   * A video loaded over another, until the player is seen to be on it: until
+   * then it still answers for the last one.
+   */
+  let pending: { videoId: string; startSeconds: number } | null = null;
+  const arrived = (event?: number): boolean => {
+    if (pending === null) return true;
+    const reported = player?.getVideoData?.()?.video_id;
+    // A player that names no video reports the new one as unstarted first.
+    if (reported ? reported === pending.videoId : event === UNSTARTED) {
+      pending = null;
+    }
+    return pending === null;
+  };
   const stopCaptionRepeat = () => {
     if (captionRepeat !== null) clearInterval(captionRepeat);
     captionRepeat = null;
@@ -184,6 +201,7 @@ export async function createYouTubePlayerDriver(
   };
   const followPlayback = (event: { data: number }) => {
     if (dead) return;
+    arrived(event.data);
     unloadCaptions();
     // Buffering changes nothing: it sits inside a pass or a stop.
     if (event.data === BUFFERING) return;
@@ -262,6 +280,8 @@ export async function createYouTubePlayerDriver(
           ready();
         },
         onError: (event: { data: number }) => {
+          // It is the loaded video's answer.
+          pending = null;
           lastError = event.data;
           fail(new YouTubeMountError(event.data));
         },
@@ -300,14 +320,18 @@ export async function createYouTubePlayerDriver(
       mountedPlayer.seekTo(seconds, true);
       unloadCaptions();
     },
-    getCurrentTime: () => mountedPlayer.getCurrentTime(),
-    getDuration: () => mountedPlayer.getDuration(),
-    getPlayerState: () => mountedPlayer.getPlayerState(),
+    getCurrentTime: () =>
+      arrived()
+        ? mountedPlayer.getCurrentTime()
+        : (pending?.startSeconds ?? 0),
+    getDuration: () => (arrived() ? mountedPlayer.getDuration() : 0),
+    getPlayerState: () =>
+      arrived() ? mountedPlayer.getPlayerState() : UNSTARTED,
     setPlaybackRate: (rate) => mountedPlayer.setPlaybackRate(rate),
     subscribeState(cb) {
       let active = true;
       mountedPlayer.addEventListener('onStateChange', (event) => {
-        if (active) cb(event.data);
+        if (active && arrived(event.data)) cb(event.data);
       });
       return () => {
         active = false;
@@ -322,6 +346,14 @@ export async function createYouTubePlayerDriver(
       return () => {
         active = false;
       };
+    },
+    load: (videoId, startSeconds) => {
+      pending = { videoId, startSeconds };
+      lastError = null;
+      mountedPlayer.loadVideoById?.(videoId, startSeconds);
+      // Its captions module loads lazily, like the first video's.
+      unloadCaptions();
+      repeatUnloadAndEnd();
     },
     destroy: () => {
       dead = true;

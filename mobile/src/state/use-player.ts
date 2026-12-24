@@ -1,7 +1,8 @@
 /**
  * Player lifecycle hook: loads the video via the library controller, mounts
  * the YouTube player into the host element, seeks to the resumed segment,
- * and destroys the adapter on unmount. Screens only render its state.
+ * and destroys the adapter on unmount. A change of video keeps the mounted
+ * player and loads into it (auto-next). Screens only render its state.
  */
 import { useEffect, useRef, useState, type RefObject } from 'react';
 
@@ -62,6 +63,8 @@ export type PlayerState =
   | { status: 'load-failed' }
   | { status: 'mount-failed'; code: number | null };
 
+const LOADING: PlayerState = { status: 'loading' };
+
 export function usePlayerMount(
   storage: RiffStorage,
   videoId: string,
@@ -69,13 +72,25 @@ export function usePlayerMount(
   retryNonce = 0,
   mountOptions: { autoplay?: boolean } = {},
 ): PlayerState {
-  const [state, setState] = useState<PlayerState>({ status: 'loading' });
+  /** The state and the video it is of. */
+  const [held, setHeld] = useState({ videoId, player: LOADING });
   const adapterRef = useRef<PlayerAdapter | null>(null);
+
+  // The player outlives a change of video: destroyed on leaving or before a
+  // retry. Declared first, so that it is gone before the next load starts.
+  useEffect(
+    () => () => {
+      adapterRef.current?.destroy();
+      adapterRef.current = null;
+    },
+    [hostRef, mountOptions.autoplay, retryNonce, storage],
+  );
 
   useEffect(() => {
     let cancelled = false;
     const mount = new AbortController();
-    setState({ status: 'loading' });
+    const setState = (player: PlayerState) => setHeld({ videoId, player });
+    setState(LOADING);
 
     void (async () => {
       let opened: Awaited<ReturnType<typeof loadPlayerOpen>>;
@@ -106,20 +121,28 @@ export function usePlayerMount(
         return;
       }
       try {
-        const adapter = await mountYouTubePlayer(host, videoId, {
-          autoplay: mountOptions.autoplay ?? false,
-          signal: mount.signal,
-        });
-        if (cancelled) {
-          adapter.destroy();
-          return;
-        }
-        adapterRef.current = adapter;
         const segment = opened.video.transcript.segments[opened.resumeIndex];
-        if (segment) {
-          adapter.seekTo(segment.startMs);
-        } else if (opened.resumePositionMs > 0) {
-          adapter.seekTo(opened.resumePositionMs);
+        const startMs = segment
+          ? segment.startMs
+          : (opened.resumePositionMs ?? 0);
+        const live = adapterRef.current;
+        let adapter: PlayerAdapter;
+        if (live?.switchVideo) {
+          adapter = live.switchVideo(videoId, startMs);
+          adapterRef.current = adapter;
+        } else {
+          live?.destroy();
+          adapterRef.current = null;
+          adapter = await mountYouTubePlayer(host, videoId, {
+            autoplay: mountOptions.autoplay ?? false,
+            signal: mount.signal,
+          });
+          if (cancelled) {
+            adapter.destroy();
+            return;
+          }
+          adapterRef.current = adapter;
+          if (segment || startMs > 0) adapter.seekTo(startMs);
         }
         setState({
           status: 'ready',
@@ -162,10 +185,9 @@ export function usePlayerMount(
     return () => {
       cancelled = true;
       mount.abort();
-      adapterRef.current?.destroy();
-      adapterRef.current = null;
     };
   }, [hostRef, mountOptions.autoplay, retryNonce, storage, videoId]);
 
-  return state;
+  // Never the last video's state under the new one's id.
+  return held.videoId === videoId ? held.player : LOADING;
 }
