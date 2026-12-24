@@ -27,7 +27,7 @@
  * collections intact across checks and prestige.
  */
 
-import type { DictationResult } from '../dictation';
+import { dictationRightWords, type DictationResult } from '../dictation';
 import {
   dictationGameBattleAdapterForVolume,
   type DictationGameBattleAdapter,
@@ -214,11 +214,11 @@ export function dictationGameXpForNextLevel(level: number): number {
   return 100 + (clamped - 1) * 50;
 }
 
-/** Right words (near-misses included) over graded words. */
+/** Right words (`dictationRightWords`) over graded words. */
 export function dictationGameAccuracy(
   result: Pick<DictationResult, 'correct' | 'near' | 'total'>,
 ): number {
-  return result.total > 0 ? (result.correct + result.near) / result.total : 0;
+  return result.total > 0 ? dictationRightWords(result) / result.total : 0;
 }
 
 export function isPerfectDictationResult(

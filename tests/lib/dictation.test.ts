@@ -1239,13 +1239,13 @@ describe('dictation reveal', () => {
     const start = setDictationDraft(
       createDictationSession(SEGMENTS, 'seg_0'),
       'seg_0',
-      'Hello theme',
+      'Hello theres',
     );
     const revealed = revealDictationSegment(
       start,
       'seg_0',
       SEGMENTS[0]!.text,
-      'Hello theme',
+      'Hello theres',
     );
     const entry = dictationEntry(revealed, 'seg_0');
 
@@ -1253,12 +1253,12 @@ describe('dictation reveal', () => {
     if (entry?.status !== 'revealed') {
       throw new Error('expected a revealed entry');
     }
-    expect(entry.typed).toBe('Hello theme');
+    expect(entry.typed).toBe('Hello theres');
     expect(entry.result?.correct).toBe(1);
     expect(entry.result?.near).toBe(1);
     expect(dictationRevealedIds(revealed)).toEqual(new Set(['seg_0']));
     expect(dictationCheckedIds(revealed)).toEqual(new Set());
-    expect(dictationDraft(revealed, 'seg_0')).toBe('Hello theme');
+    expect(dictationDraft(revealed, 'seg_0')).toBe('Hello theres');
   });
 
   it('reveals an empty draft without inventing a result', () => {

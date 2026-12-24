@@ -25,6 +25,12 @@ describe('DictationResultView', () => {
     expect(shown).toContain('1 gần đúng');
   });
 
+  it('names near words without counting them below half exact', () => {
+    const shown = text(render('huge red rockets', 'hug red rocket'));
+    expect(shown).toContain('Đúng 1/3 từ');
+    expect(shown).toContain('2 gần đúng');
+  });
+
   it('explains muted words only when there are any', () => {
     const muted = render('Um, we left.', 'we left');
     expect(text(muted)).toContain('Um, we left.');

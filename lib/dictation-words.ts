@@ -379,6 +379,64 @@ const NUMBER_SOUNDALIKES: ReadonlySet<string> = new Set([
 const isNumberWord = (key: string) =>
   cardinal([key]) !== null || has(ORDINALS, key);
 
+const words = (list: string): ReadonlySet<string> => new Set(list.split(' '));
+
+/**
+ * Short words that carry the grammar, and the commonest verb forms: one letter
+ * apart is a different word, not a slip.
+ */
+const COMMON_WORDS = words(
+  'a about above after again all also am an and another any are around as at ' +
+    'back be because been before being below between both but by came can ' +
+    'come could did do does done down each either else even ever every few ' +
+    'for from gave get give go gone got had has have he her here hers him ' +
+    'his how i if in into is it its just less like made make many may me ' +
+    'might mine more most much must my near neither never next no none nor ' +
+    'not now of off on once one only onto or other our ours out over own ' +
+    'quite rather said same saw say see shall she should since so some such ' +
+    'take than that the their theirs them then there these they thing this ' +
+    'those though through thus till to too took under until up upon us very ' +
+    'want was way we well went were what when where whether which while who ' +
+    'whom whose why will with within without would yes yet you your yours',
+);
+
+const NEGATIVE_PREFIXES = ['un', 'in', 'im', 'ir', 'il', 'dis', 'non'];
+const INCREASE = words('increase increases increased increasing');
+const DECREASE = words('decrease decreases decreased decreasing');
+/** Members of one of these are different things, however alike they look. */
+const CALENDAR = [
+  words('monday tuesday wednesday thursday friday saturday sunday'),
+  words(
+    'january february march april may june july august september october ' +
+      'november december',
+  ),
+];
+
+/** Two words that say something else, however few letters apart. */
+function isOpposite(first: string, second: string): boolean {
+  const negates = (long: string, short: string) =>
+    NEGATIVE_PREFIXES.some((prefix) => {
+      if (!long.startsWith(prefix) || long.length < prefix.length + 3) {
+        return false;
+      }
+      const rest = stems(long.slice(prefix.length));
+      return [...stems(short)].some((stem) => rest.has(stem));
+    });
+  const singular = (word: string) => word.replace(/s$/u, '');
+  return (
+    negates(first, second) ||
+    negates(second, first) ||
+    (INCREASE.has(first) && DECREASE.has(second)) ||
+    (DECREASE.has(first) && INCREASE.has(second)) ||
+    CALENDAR.some(
+      (names) =>
+        names.has(singular(first)) &&
+        names.has(singular(second)) &&
+        singular(first) !== singular(second),
+    )
+  );
+}
+
 /** The word and what is left without an inflection ending, 3 letters or more. */
 function stems(word: string): Set<string> {
   const found = new Set([word]);
@@ -415,7 +473,8 @@ function editDistance(first: string, second: string): number {
 /**
  * A slip worth highlighting but not marking wrong: an inflection of the same
  * word, one edit from 4 letters, two from 8, or up to a third of a name's
- * letters. Never for numbers, and never across a negation (`can`/`can't`).
+ * letters. Never for numbers, negations or opposites, and no edits at all when
+ * either word is a common one.
  */
 export function isNearMiss(
   original: string,
@@ -423,7 +482,8 @@ export function isNearMiss(
   isName: boolean,
 ): boolean {
   if (/\p{N}/u.test(original + typed)) return false;
-  if (has(NEGATIONS, original) || has(NEGATIONS, typed)) return false;
+  if (isNegation(original) || isNegation(typed)) return false;
+  if (isOpposite(original, typed)) return false;
   if (
     isNumberWord(original) &&
     (isNumberWord(typed) || NUMBER_SOUNDALIKES.has(typed))
@@ -435,6 +495,7 @@ export function isNearMiss(
   if ([...stems(original)].some((stem) => stem.length >= 3 && typedStems.has(stem))) {
     return true;
   }
+  if (COMMON_WORDS.has(original) || COMMON_WORDS.has(typed)) return false;
   const length = original.length;
   const allowed = Math.max(
     length >= 8 ? 2 : length >= 4 ? 1 : 0,

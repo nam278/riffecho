@@ -9,12 +9,14 @@ import {
   checkDictation,
   checkDictationSegment,
   createDictationSession,
+  dictationRightWords,
   dictationSummary,
   dictationWordCount,
   type DictationResult,
   type DictationWordKind,
 } from '@/lib/dictation';
 import {
+  dictationGameAccuracy,
   dictationGameCheckedResult,
   isPerfectDictationResult,
 } from '@/lib/dictation-game/profile';
@@ -412,20 +414,131 @@ describe('near misses', () => {
     expect(kinds(check(original, typed))).toEqual(['wrong']);
   });
 
+  it.each([
+    ['they', 'then'],
+    ['them', 'then'],
+    ['than', 'that'],
+    ['these', 'those'],
+    ['there', 'where'],
+    ['were', 'where'],
+    ['when', 'then'],
+    ['this', 'his'],
+    ['would', 'could'],
+    ['some', 'same'],
+    ['more', 'mode'],
+    ['most', 'must'],
+    ['went', 'want'],
+    ['with', 'wish'],
+    ['will', 'well'],
+    ['here', 'hero'],
+    ['have', 'gave'],
+    ['ever', 'even'],
+    ['came', 'come'],
+    ['give', 'gave'],
+  ])('the common word %s is not near %s', (original, typed) => {
+    expect(kinds(check(original, typed))).toEqual(['wrong']);
+    expect(kinds(check(typed, original))).toEqual(['wrong']);
+  });
+
+  it.each([
+    ['want', 'wants'],
+    ['wanted', 'want'],
+    ['thing', 'things'],
+    ['live', 'living'],
+  ])('keeps the inflection %s ~ %s', (original, typed) => {
+    expect(kinds(check(original, typed))).toEqual(['near']);
+  });
+
+  it.each([
+    ['possible', 'impossible'],
+    ['expected', 'unexpected'],
+    ['important', 'unimportant'],
+    ['legal', 'illegal'],
+    ['regular', 'irregular'],
+    ['correct', 'incorrect'],
+    ['agreed', 'disagreed'],
+    ['stop', 'nonstop'],
+    ['increase', 'decrease'],
+    ['increased', 'decreased'],
+    ['increasing', 'decreases'],
+    ['Tuesday', 'Thursday'],
+    ['Sunday', 'Monday'],
+    ['June', 'July'],
+    ['never', 'ever'],
+    ['none', 'gone'],
+    ['nothing', 'noting'],
+    ['cannot', 'carrot'],
+  ])('%s is never near %s', (original, typed) => {
+    // After another word, so a capitalised one also gets the name allowance.
+    expect(kinds(check(`on ${original}`, `on ${typed}`))[1]).toBe('wrong');
+    expect(kinds(check(`on ${typed}`, `on ${original}`))[1]).toBe('wrong');
+  });
+
+  it('still forgives a slip in a weekday or a month', () => {
+    expect(kinds(check('on Thursday', 'on Thursdy'))).toEqual([
+      'correct',
+      'near',
+    ]);
+    expect(kinds(check('in September', 'in Septembr'))).toEqual([
+      'correct',
+      'near',
+    ]);
+  });
+
+  it.each([
+    [
+      'I think they would want these there when this went well',
+      'I think then could went those where then his want well',
+    ],
+    [
+      'They would never give them some more love',
+      'Then could ever gave then same mode live',
+    ],
+  ])('fails a sentence of look-alike words: %s', (original, typed) => {
+    for (const edge of [false, true]) {
+      const result = check(original, typed, edge);
+      expect(dictationRightWords(result) * 2).toBeLessThan(result.total);
+      expect(dictationGameAccuracy(result)).toBeLessThan(0.5);
+    }
+  });
+
+  it('counts near words only once half the graded words are exact', () => {
+    const half = check('green planets orbit quickly', 'green planets orbits quickl');
+    expect(half).toMatchObject({ correct: 2, near: 2, total: 4 });
+    expect(dictationRightWords(half)).toBe(4);
+    expect(dictationGameAccuracy(half)).toBe(1);
+
+    const less = check('green planets orbit quickly', 'green planet orbits quickl');
+    expect(less).toMatchObject({ correct: 1, near: 3, total: 4 });
+    expect(dictationRightWords(less)).toBe(1);
+    expect(dictationGameAccuracy(less)).toBe(0.25);
+    expect(kinds(less)).toEqual(['correct', 'near', 'near', 'near']);
+  });
+
   it('counts a near word as correct in the summary', () => {
     const segments = [
       { id: 'seg_0', startMs: 0, endMs: 2000, text: 'two green planets' },
+      { id: 'seg_2000', startMs: 2000, endMs: 4000, text: 'huge red rockets' },
     ];
-    const session = checkDictationSegment(
-      createDictationSession(segments, null),
+    let session = createDictationSession(segments, null);
+    session = checkDictationSegment(
+      session,
       'seg_0',
       segments[0]!.text,
       'two green planet',
     );
+    session = checkDictationSegment(
+      session,
+      'seg_2000',
+      segments[1]!.text,
+      'hug red rocket',
+    );
+    // The second sentence has one exact word of three: its near words are
+    // counted as near, not as right.
     expect(dictationSummary(session, segments)).toMatchObject({
-      correct: 3,
-      words: 3,
-      near: 1,
+      correct: 4,
+      words: 6,
+      near: 3,
     });
   });
 });

@@ -1,8 +1,8 @@
 import { WordDiff } from '@/components/WordDiff';
-import type { DictationResult } from '@/lib/dictation';
+import { dictationRightWords, type DictationResult } from '@/lib/dictation';
 
 /**
- * Shared answer block for the one `DictationResult`: right (near included),
+ * Shared answer block for the one `DictationResult`: right (near usually included),
  * near, missing and wrong counts, the per-word diff with its ungraded words
  * muted, and the tolerated vs. real extras. Nghe chép and
  * Luyện **Kiểm tra** render the same markup so the two modes cannot drift, and
@@ -28,7 +28,7 @@ export function DictationResultView({
       {showCounts ? (
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span className="text-sm font-black">
-            Đúng {result.correct + result.near}/{result.total} từ
+            Đúng {dictationRightWords(result)}/{result.total} từ
           </span>
           {result.near > 0 ? (
             <span className="rounded-sm border border-foreground bg-secondary px-1 text-[11px] font-extrabold">

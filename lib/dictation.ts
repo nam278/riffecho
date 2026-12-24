@@ -97,6 +97,18 @@ export type DictationResult = {
   edgeForgiven?: boolean;
 };
 
+/**
+ * Words that count as right. Near misses count only when at least half of the
+ * graded words are exact, so a sentence of look-alikes does not pass.
+ */
+export function dictationRightWords(
+  result: Pick<DictationResult, 'correct' | 'near' | 'total'>,
+): number {
+  return result.correct * 2 >= result.total
+    ? result.correct + result.near
+    : result.correct;
+}
+
 export type DictationCheckOptions = {
   /**
    * The audio may run a word or two off the caption: tolerate typed words
@@ -311,7 +323,7 @@ function forgiveEdges(
  * Compare a typed sentence with the original (design spec "Chấm và diff").
  * Words align by meaning, not only spelling: contractions, joined or split
  * words, numbers, abbreviations and UK/US spelling count as correct, and a
- * small slip is `near` (highlighted, counted as right by the views).
+ * small slip is `near` (highlighted; see `dictationRightWords`).
  * Fillers, repeats, bleeped words and, with `ignoreEdgeExtras`, a word or two
  * at either end are `ignored`: not graded and not penalised. Closed
  * non-speech annotations (`[music]`, `♪ ... ♪`) are not words at all.
@@ -453,7 +465,7 @@ export type DictationSummary = {
   /** Checked + revealed sentences. */
   attempted: number;
   total: number;
-  /** Right words, near-misses included, aggregated over checked entries. */
+  /** Words counted as right (`dictationRightWords`), over checked entries. */
   correct: number;
   /** Graded words aggregated over checked entries only. */
   words: number;
@@ -942,7 +954,7 @@ export function dictationSummary(
     }
     if (entry.status === 'checked') {
       checked += 1;
-      correct += entry.result.correct + entry.result.near;
+      correct += dictationRightWords(entry.result);
       words += entry.result.total;
       near += entry.result.near;
     } else if (entry.status === 'revealed') {
