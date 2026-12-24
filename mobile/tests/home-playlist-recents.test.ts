@@ -54,6 +54,7 @@ import { AppShell } from '@/app/AppShell';
 import { prepareUrlOpen, saveActiveSegment } from '@/state/library';
 import type { PlaylistOpen } from '@/state/playlist-recents';
 import { createBrowseMemory } from '@/state/browse';
+import { getWatchOnly } from '@/state/watch-only';
 
 import {
   alertText,
@@ -258,7 +259,8 @@ describe('a tap on a playlist row', () => {
       kind: 'playlist',
       playlistId: LIST,
       title: 'Daily English',
-      position: 2,
+      row: 2,
+      linkIndex: null,
     });
     expect(nativeFetchMock).toHaveBeenCalledTimes(1);
   });
@@ -342,6 +344,28 @@ describe('opening from a playlist', () => {
     expect(rows(again).map((row) => row.getAttribute('aria-label'))).toEqual([
       'Mở playlist Daily English, Video 2/33: Video one',
     ]);
+  });
+
+  it("keeps the channel of a row that shares the playlist's", async () => {
+    nativeFetchMock.mockImplementation(async (url: unknown) =>
+      String(url).includes('/browse')
+        ? ok(playlistReply(['one'], { rowChannel: 'Lauren' }))
+        : ok({ contents: [] }),
+    );
+    const container = await renderHome(undefined, undefined, storage);
+    await typeAndSubmit(
+      container,
+      `https://www.youtube.com/playlist?list=${LIST}`,
+    );
+    // The header names the owner, so the row does not repeat it.
+    const row = button(container, 'Mở Video one')!;
+    expect(row.textContent).not.toContain('Lauren');
+
+    // Captions that do not load: the row is all that is known of the video.
+    await click(row);
+
+    const kept = await getWatchOnly(env.area as StorageAreaLike, videoId('one'));
+    expect(kept?.channel).toBe('Lauren');
   });
 
   it('saves the row from a video link that names a playlist', async () => {

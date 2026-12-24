@@ -113,7 +113,7 @@ function isRetryable(reason: 'invalid-url' | TranscriptFailureReason) {
 
 const CLOSED_PLAYLIST_COPY = {
   login: 'Playlist này cần đăng nhập YouTube nên không mở được.',
-  mix: 'Mix của YouTube dài vô tận nên không mở được.',
+  mix: 'Playlist mix này chưa mở được trong app.',
 };
 
 /** A playlist known only by its link; the reply fills the rest in. */
@@ -144,6 +144,12 @@ function linkedChannel(channelId: string, handle: string): YoutubeChannel {
   };
 }
 
+/** The channel named over a list view's rows. */
+function viewChannel(view: ListView | null): string {
+  if (view === null) return '';
+  return view.kind === 'channel' ? view.channel.name : view.playlist.channel;
+}
+
 /** What a video opened from a playlist is remembered with. */
 function playlistOpen(
   source: VideoSource | undefined,
@@ -156,7 +162,7 @@ function playlistOpen(
     title: source.title ?? '',
     channel: listed?.channel ?? '',
     videoCount: videoCount(listed?.videoCountText ?? ''),
-    position: source.position || null,
+    position: source.row ?? source.linkIndex,
   };
 }
 
@@ -562,8 +568,10 @@ export function HomeScreen({ storage, onOpenPlayer, memory }: HomeProps) {
         input.url,
         input.playlist && {
           kind: 'playlist',
+          playlistId: input.playlist.playlistId,
           title: null,
-          ...input.playlist,
+          row: null,
+          linkIndex: input.playlist.position,
         },
       );
     } else if (input.kind === 'channel') void openChannelLink(input.link);
@@ -592,9 +600,8 @@ export function HomeScreen({ storage, onOpenPlayer, memory }: HomeProps) {
         {
           videoId: item.videoId,
           title: item.title,
-          // A channel view's rows do not repeat the channel.
-          channel:
-            item.channel || (source?.kind === 'channel' ? source.name : ''),
+          // A list view's rows do not repeat the channel its header names.
+          channel: item.channel || viewChannel(list),
           durationMs: clockMs(item.durationText),
           thumbnailUrl: item.thumbnailUrl,
         },

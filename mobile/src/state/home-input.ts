@@ -25,7 +25,7 @@ import {
 
 export type ChannelLink = { channelId: string } | { handle: string };
 
-/** The playlist a video link was in, and its place there (1 = first). */
+/** The playlist a video link was in, and the link's own `index` (1 = first). */
 export type PlaylistRef = { playlistId: string; position: number | null };
 
 export type HomeInput =

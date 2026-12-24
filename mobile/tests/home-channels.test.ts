@@ -452,7 +452,7 @@ describe('the channel view', () => {
       kind: 'channel',
       channelId: TED,
       name: 'TED-Ed',
-      position: 1,
+      row: 1,
     });
   });
 

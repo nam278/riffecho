@@ -89,12 +89,15 @@ export function isChannelId(value: unknown): value is string {
   return typeof value === 'string' && /^UC[\w-]{22}$/.test(value);
 }
 
-/** Why a list cannot be opened: it needs a login, or it never ends. */
+/** Why a list cannot be opened: it needs a login, or it is a mix. */
 export type ClosedPlaylist = 'login' | 'mix';
 
-/** Watch later and Liked videos need a login; `RD…` ids are endless mixes. */
+/**
+ * Watch later, Liked videos and Liked music need a login; `RD…` ids are
+ * mixes, which are not asked for.
+ */
 export function closedPlaylist(id: string): ClosedPlaylist | null {
-  if (id === 'WL' || id === 'LL') return 'login';
+  if (id === 'WL' || id === 'LL' || id === 'LM') return 'login';
   return id.startsWith('RD') ? 'mix' : null;
 }
 

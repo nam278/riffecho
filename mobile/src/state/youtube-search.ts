@@ -7,8 +7,8 @@
  * reads or writes storage; what is sent is the query text, only when the
  * learner searches (disclosed in mobile-spec/README).
  *
- * Tapping a video reuses the paste-link flow (`prepareUrlOpen`), so a
- * video without English captions fails there exactly like a pasted link.
+ * Tapping a video reuses the paste-link flow (`prepareUrlOpen`), so a video
+ * without English captions opens in Xem there exactly like a pasted link.
  */
 import {
   findAll,

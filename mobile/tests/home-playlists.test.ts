@@ -431,7 +431,9 @@ describe('a pasted playlist link', () => {
   it.each([
     ['WL', 'Playlist này cần đăng nhập YouTube nên không mở được.'],
     ['LL', 'Playlist này cần đăng nhập YouTube nên không mở được.'],
-    ['RDmGmI9kGA_fA', 'Mix của YouTube dài vô tận nên không mở được.'],
+    ['LM', 'Playlist này cần đăng nhập YouTube nên không mở được.'],
+    ['RDmGmI9kGA_fA', 'Playlist mix này chưa mở được trong app.'],
+    ['RDCLAK5uy_abcdefghij', 'Playlist mix này chưa mở được trong app.'],
   ])('refuses list=%s with one message and no request', async (list, message) => {
     youtube();
     const container = await renderHome();
@@ -454,7 +456,8 @@ describe('what a video was opened from', () => {
       kind: 'playlist',
       playlistId: LIST,
       title: LIST_TITLE,
-      position: 2,
+      row: 2,
+      linkIndex: null,
     });
   });
 
@@ -470,7 +473,7 @@ describe('what a video was opened from', () => {
       kind: 'channel',
       channelId: TED,
       name: 'TED-Ed',
-      position: 1,
+      row: 1,
     });
   });
 
@@ -508,7 +511,8 @@ describe('what a video was opened from', () => {
       kind: 'playlist',
       playlistId: LIST,
       title: null,
-      position: 5,
+      row: null,
+      linkIndex: 5,
     });
     expect(sent()).toEqual([]);
   });
@@ -522,7 +526,8 @@ describe('what a video was opened from', () => {
       kind: 'playlist',
       playlistId: LIST,
       title: null,
-      position: null,
+      row: null,
+      linkIndex: null,
     };
     expect(player?.source).toEqual(source);
     await act(async () => player?.onModeChange('dictation'));

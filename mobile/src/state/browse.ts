@@ -65,20 +65,20 @@ export function viewId(target: ViewTarget): string {
 
 /** The source of a video picked in this view. */
 export function sourceFrom(view: ListView, videoId: string): VideoSource {
-  const position =
-    view.videos.findIndex((video) => video.videoId === videoId) + 1;
+  const row = view.videos.findIndex((video) => video.videoId === videoId) + 1;
   return view.kind === 'channel'
     ? {
         kind: 'channel',
         channelId: view.channel.channelId,
         name: view.channel.name,
-        position,
+        row,
       }
     : {
         kind: 'playlist',
         playlistId: view.playlist.playlistId,
         title: view.playlist.title || null,
-        position,
+        row,
+        linkIndex: null,
       };
 }
 

@@ -187,7 +187,30 @@ describe('fetchPlaylistVideos', () => {
     expect(page.continuation).toBeNull();
   });
 
-  it.each(['WL', 'LL', 'RDmGmI9kGA_fAabc', 'short', 'PL../../etc/passwd'])(
+  const listed = (...contents: unknown[]) => ({
+    contents: { list: [{ itemSectionRenderer: { contents } }] },
+    metadata: { playlistMetadataRenderer: { title: 'Daily English' } },
+  });
+
+  it('asks again for rows it cannot read rather than call a list empty', async () => {
+    const failure = await fetchPlaylistVideos(LIST_ID, {
+      fetchImpl: answer(listed({ newVideoRowViewModel: {} })) as never,
+    }).catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(Error);
+    expect(failure).not.toBeInstanceOf(PlaylistUnavailableError);
+  });
+
+  it('believes a list that says it has no videos', async () => {
+    const page = await fetchPlaylistVideos(LIST_ID, {
+      fetchImpl: answer(
+        listed({ messageRenderer: { text: { simpleText: 'No videos' } } }),
+      ) as never,
+    });
+    expect(page.videos).toEqual([]);
+  });
+
+  it.each(['WL', 'LL', 'LM', 'RDmGmI9kGA_fAabc', 'short', 'PL../../etc/passwd'])(
     'sends nothing for %s',
     async (playlistId) => {
       const fetchImpl = answer(listReply);

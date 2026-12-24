@@ -339,7 +339,7 @@ describe('going back to a playlist', () => {
         kind: 'playlist',
         playlistId: LIST,
         title: 'Daily English 2',
-        position: 3,
+        row: 3,
       },
     });
     // The stored sentences are opened: no captions asked for.
@@ -361,7 +361,7 @@ describe('going back to a playlist', () => {
       ok: true,
       videoId: videoId('three'),
       notice: null,
-      source: { position: 2 },
+      source: { row: 2 },
     });
     expect(await rows()).toEqual([`${LIST} @ three`]);
   });
@@ -380,7 +380,7 @@ describe('going back to a playlist', () => {
 
     expect(await resume()).toMatchObject({
       videoId: videoId('far'),
-      source: { position: 4 },
+      source: { row: 4 },
     });
   });
 
@@ -392,7 +392,8 @@ describe('going back to a playlist', () => {
       ok: true,
       videoId: videoId('two'),
       notice: 'failed',
-      source: { playlistId: LIST, title: 'Daily English', position: 2 },
+      // The list was not read, so no row of it is known.
+      source: { playlistId: LIST, title: 'Daily English', row: null },
     });
     expect((await playlistRow())?.playlist).toMatchObject({ position: 2 });
   });

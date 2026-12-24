@@ -3,18 +3,31 @@
 /** An 11-character video id for a short name. */
 export const videoId = (name: string) => name.padEnd(11, '_');
 
-const lockup = (name: string) => ({
+const lockup = (name: string, channel?: string) => ({
   lockupViewModel: {
     contentType: 'LOCKUP_CONTENT_TYPE_VIDEO',
     contentId: videoId(name),
     metadata: {
-      lockupMetadataViewModel: { title: { content: `Video ${name}` } },
+      lockupMetadataViewModel: {
+        title: { content: `Video ${name}` },
+        ...(channel === undefined
+          ? {}
+          : {
+              metadata: {
+                contentMetadataViewModel: {
+                  metadataRows: [
+                    { metadataParts: [{ text: { content: channel } }] },
+                  ],
+                },
+              },
+            }),
+      },
     },
   },
 });
 
-const rows = (names: string[], next?: string) => [
-  ...names.map(lockup),
+const rows = (names: string[], next?: string, channel?: string) => [
+  ...names.map((name) => lockup(name, channel)),
   ...(next === undefined
     ? []
     : [
@@ -33,15 +46,22 @@ export function playlistReply(
     channel = 'Lauren',
     count = `${names.length} videos`,
     next,
+    rowChannel,
   }: {
     title?: string;
     channel?: string;
     count?: string;
     next?: string;
+    /** The channel each row names, when rows name one. */
+    rowChannel?: string;
   } = {},
 ) {
   return {
-    contents: { list: [{ itemSectionRenderer: { contents: rows(names, next) } }] },
+    contents: {
+      list: [
+        { itemSectionRenderer: { contents: rows(names, next, rowChannel) } },
+      ],
+    },
     metadata: { playlistMetadataRenderer: { title } },
     header: {
       pageHeaderViewModel: {

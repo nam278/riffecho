@@ -141,7 +141,8 @@ export async function resumePlaylist(
     kind: 'playlist',
     playlistId: entry.playlistId,
     title: open.title || null,
-    position,
+    row: row === undefined ? null : position,
+    linkIndex: null,
   };
   const kept = await openKeptFromPlaylist(storage, videoId, open).catch(
     () => null,
@@ -157,7 +158,7 @@ export async function resumePlaylist(
     row && {
       videoId,
       title: row.title,
-      channel: row.channel,
+      channel: row.channel || open.channel,
       durationMs: clockMs(row.durationText),
       thumbnailUrl: row.thumbnailUrl,
     },

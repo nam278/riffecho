@@ -59,6 +59,20 @@ function listItems(contents: unknown): unknown[] {
   );
 }
 
+/** Rows that are neither the next-page one nor YouTube saying it is empty. */
+function hasUnknownRows(items: unknown[]): boolean {
+  const rows = items.filter(
+    (item) =>
+      isRecord(item) &&
+      !item.continuationItemRenderer &&
+      !item.continuationItemViewModel,
+  );
+  return (
+    rows.length > 0 &&
+    !rows.some((item) => isRecord(item) && item.messageRenderer)
+  );
+}
+
 export async function fetchPlaylistVideos(
   playlistId: string,
   options: YoutubeRequestOptions = {},
@@ -74,9 +88,14 @@ export async function fetchPlaylistVideos(
     throw new Error('unreadable playlist reply');
   }
   const playlist = playlistOf(reply, playlistId);
-  const page = readVideoItems(listItems(reply.contents), { rowChannel: true });
-  // Neither a video nor a name: not an empty list, a reply to retry.
-  if (page.videos.length === 0 && playlist.title === '') {
+  const items = listItems(reply.contents);
+  const page = readVideoItems(items, { rowChannel: true });
+  // Neither a video nor a name, or rows of which none is known: not an empty
+  // list, a reply to retry.
+  if (
+    page.videos.length === 0 &&
+    (playlist.title === '' || hasUnknownRows(items))
+  ) {
     throw new Error('unreadable playlist reply');
   }
   return { playlist, ...page };

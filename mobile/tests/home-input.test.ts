@@ -256,7 +256,7 @@ describe('a pasted playlist link', () => {
     },
   );
 
-  it.each(['RDmGmI9kGA_fA', 'WL', 'LL', 'a b', '../x'])(
+  it.each(['RDmGmI9kGA_fA', 'WL', 'LL', 'LM', 'a b', '../x'])(
     'just opens the video for list=%s',
     (list) => {
       const input = `https://youtube.com/watch?v=mGmI9kGA_fA&list=${encodeURIComponent(list)}`;
@@ -270,6 +270,7 @@ describe('a pasted playlist link', () => {
   it.each([
     ['WL', 'login'],
     ['LL', 'login'],
+    ['LM', 'login'],
     ['RDmGmI9kGA_fA', 'mix'],
     ['RDCLAK5uy_abcdefghij', 'mix'],
   ])('refuses playlist?list=%s (%s)', (list, reason) => {
