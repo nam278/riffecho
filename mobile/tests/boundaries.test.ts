@@ -46,10 +46,15 @@ describe('mobile package boundaries', () => {
     for (const file of sources) {
       for (const match of file.text.matchAll(specifier)) {
         const target = match[1];
+        // The helpers the two apps' tests share, never the app itself.
+        const testHelper =
+          target.startsWith('@riff/tests-support/') &&
+          file.path.startsWith(join(MOBILE_ROOT, 'tests') + sep);
         if (
           target.startsWith('@riff/') &&
           !target.startsWith('@riff/lib/') &&
-          !target.startsWith('@riff/components/')
+          !target.startsWith('@riff/components/') &&
+          !testHelper
         ) {
           offenders.push(`${file.path}: ${target}`);
           continue;

@@ -15,7 +15,7 @@ import {
   createDefaultDictationGamePlay,
   createDefaultDictationGameProfile,
 } from '@/lib/dictation-game';
-import { mutedMisses } from '@/lib/theme-contrast';
+import { mutedMisses } from '@/tests/support/theme-contrast';
 
 beforeAll(() => {
   (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;

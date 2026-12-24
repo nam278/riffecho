@@ -15,7 +15,7 @@ import {
   createDefaultDictationGameProfile,
   type DictationGamePlay,
 } from '@riff/lib/dictation-game';
-import { mutedMisses } from '@riff/lib/theme-contrast';
+import { mutedMisses } from '@riff/tests-support/theme-contrast';
 
 const shared = vi.hoisted(() => ({ cards: [] as unknown[] }));
 vi.mock('@/platform/share', () => ({
