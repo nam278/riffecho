@@ -179,17 +179,21 @@ export async function createYouTubePlayerDriver(
   }
 
   // The captions module loads lazily at first play/cue, so unloading at
-  // onReady alone can miss it; unload again on every state change (cheap,
-  // idempotent) so a stored CC-on preference can never surface captions.
-  // Optional chaining: when the constructor threw, `player` is undefined and
-  // the mount must reject with that error instead of a masking TypeError.
-  player?.addEventListener('onStateChange', () => {
+  // onReady alone can miss it; unload again on every state change, and on
+  // onApiChange (fires when a module loads, which can happen later while
+  // paused). Cheap and idempotent, so a stored CC-on preference can never
+  // surface captions. Optional chaining: when the constructor threw,
+  // `player` is undefined and the mount must reject with that error instead
+  // of a masking TypeError.
+  const unloadCaptions = () => {
     try {
       player.unloadModule?.('captions');
     } catch {
-      // Module may not be loaded yet for this state; next change retries.
+      // Module may not be loaded yet; the next event retries.
     }
-  });
+  };
+  player?.addEventListener('onStateChange', unloadCaptions);
+  player?.addEventListener('onApiChange', unloadCaptions);
 
   await mounted;
 

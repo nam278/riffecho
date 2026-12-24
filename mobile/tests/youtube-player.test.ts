@@ -54,8 +54,17 @@ function fakeApi() {
   const fireStateChange = (data: number) => {
     for (const cb of listeners.get('onStateChange') ?? []) cb({ data });
   };
+  const fireApiChange = () => {
+    for (const cb of listeners.get('onApiChange') ?? []) cb({ data: 0 });
+  };
 
-  return { api, instance, captured: () => captured, fireStateChange };
+  return {
+    api,
+    instance,
+    captured: () => captured,
+    fireStateChange,
+    fireApiChange,
+  };
 }
 
 describe('createYouTubePlayerDriver', () => {
@@ -118,6 +127,18 @@ describe('createYouTubePlayerDriver', () => {
     fireStateChange(2);
     expect(instance.unloadModule).toHaveBeenCalledTimes(3);
     expect(instance.unloadModule).toHaveBeenLastCalledWith('captions');
+  });
+
+  it('unloads captions when a module loads later, even while paused', async () => {
+    const { api, instance, fireApiChange } = fakeApi();
+    await createYouTubePlayerDriver(document.createElement('div'), 'abc123', {
+      api,
+    });
+    instance.unloadModule.mockClear();
+    // No state change: the caption module finishing its load only fires
+    // onApiChange.
+    fireApiChange();
+    expect(instance.unloadModule).toHaveBeenCalledExactlyOnceWith('captions');
   });
 
   it('delegates transport calls and unsubscribes listeners', async () => {
