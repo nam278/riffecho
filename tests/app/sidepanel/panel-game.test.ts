@@ -18,6 +18,7 @@ const env = vi.hoisted(() => ({
   heard: '',
   record: vi.fn(),
   drillEvent: null as null | ((event: { type: string }) => void),
+  recording: false,
 }));
 
 vi.mock('@/features/translation/hooks/useRiffTranslation', () => ({
@@ -34,7 +35,7 @@ vi.mock('@/features/session/hooks/useRiffSession', () => {
 vi.mock('@/features/drill/hooks/useRecorder', () => ({
   useRecorder: (options: { onDrillEvent: typeof env.drillEvent }) => ({
     activeTake: { id: 'take', url: 'blob:take', durationMs: 1_000 },
-    active: false,
+    active: env.recording,
     stage: 'idle',
     elapsedMs: 0,
     autoStopMs: 0,
@@ -153,6 +154,7 @@ let controller: ReturnType<typeof usePanelController> | null = null;
 beforeEach(() => {
   env.heard = '';
   env.record.mockClear();
+  env.recording = false;
   // A new video each time: checked sentences are remembered per video.
   videos += 1;
   vi.useFakeTimers();
@@ -407,6 +409,41 @@ describe('the game in the side panel', () => {
       expect(page()).not.toBeNull();
     },
   );
+
+  it('keeps a late page off a take being recorded', async () => {
+    env.heard = SEGMENTS[0]!.text;
+    await open('practice', fallen());
+    let write = () => {};
+    stored.hold = new Promise<void>((resolve) => {
+      write = resolve;
+    });
+    await check('practice', SEGMENTS[0]!.text);
+    env.recording = true;
+    await next();
+
+    await act(async () => write());
+    await advance(2_000);
+    expect(page()).toBeNull();
+
+    // Still on that sentence once the take stops: the page waits for it to be
+    // checked or left.
+    env.recording = false;
+    await act(async () => controller!.handleModeChange('dictation'));
+    await advance(100);
+    expect(page()).not.toBeNull();
+  });
+
+  it('counts the held tiers in Hành trình', async () => {
+    const state = game();
+    state['game:play'].tiers = { 'ngo-1': 'epic' } as never;
+    await open('dictation', state);
+    await act(async () => controller!.setJourneyOpen(true));
+    await advance(500);
+
+    expect(
+      document.querySelector('[data-testid="tier-counts"]')!.textContent,
+    ).toContain('Cực phẩm 1');
+  });
 
   it('opens the card collection from Hành trình and hands the focus back', async () => {
     await open('dictation');

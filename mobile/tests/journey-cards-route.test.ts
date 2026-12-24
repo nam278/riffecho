@@ -43,7 +43,10 @@ function memoryArea(): StorageAreaLike {
       ...base,
       journey: { ...base.journey, runs: 1, ngos: ['ngo-1', 'q2-ngo-1'] },
     },
-    'game:play': createDefaultDictationGamePlay(),
+    'game:play': {
+      ...createDefaultDictationGamePlay(),
+      tiers: { 'q2-ngo-1': 'epic' },
+    },
   };
   return {
     get: async (keys?: string | string[] | null) =>
@@ -77,6 +80,7 @@ describe('Hành trình to the cards and back', () => {
     await act(async () => root!.render(createElement(AppShell, { storage })));
     await settle();
     await press(button('Hành trình'));
+    expect(block()!.textContent).toContain('Cực phẩm 1');
 
     await press(block()!);
 

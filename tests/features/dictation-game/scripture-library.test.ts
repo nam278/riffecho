@@ -61,7 +61,11 @@ const settle = () =>
     await new Promise((resolve) => setTimeout(resolve, 20));
   });
 
-function journey(ngos: string[], tiers: Record<string, string> = {}) {
+function journey(
+  ngos: string[],
+  tiers: Record<string, string> = {},
+  runs = 0,
+) {
   data['game:dictation'] = {
     version: 1,
     level: 2,
@@ -70,7 +74,7 @@ function journey(ngos: string[], tiers: Record<string, string> = {}) {
     bestStreak: 0,
     totalSentences: ngos.length,
     totalPerfect: 0,
-    journey: { tribulation: ngos.length, runs: 0, scriptures: [], ngos },
+    journey: { tribulation: ngos.length, runs, scriptures: [], ngos },
     updatedAt: 1,
   };
   data['game:play'] = { version: 1, rage: 0, bossDamage: 0, tiers };
@@ -131,6 +135,7 @@ describe('the card collection in the side panel', () => {
         kind: 'ngo',
         filename: 'riffecho-ngo-2.png',
         body: line.text,
+        tier: 'rare',
       } satisfies Partial<DictationGameShareCardModel>),
     ]);
 
@@ -172,5 +177,56 @@ describe('the card collection opened from Hành trình', () => {
     expect(
       document.querySelector('[aria-pressed="true"]')!.textContent,
     ).toContain('Quyển 2');
+  });
+});
+
+const chapterHeader = () =>
+  document.querySelector<HTMLButtonElement>('section button[aria-expanded]')!;
+const GONE = 'Thẻ chưa mở: quyển này đã qua, không nhận được nữa.';
+
+describe('the card collection across quyển', () => {
+  it('says which quyển is walked and which one is in play', async () => {
+    journey(['ngo-1', 'q2-ngo-1'], {}, 1);
+    await open();
+    expect(document.body.textContent).not.toContain(GONE);
+    expect(document.body.textContent).toContain('qua kiếp nạn 2 của quyển này');
+
+    await press(button('Quyển 1'));
+
+    expect(document.body.textContent).toContain(GONE);
+    expect(document.body.textContent).not.toContain('qua kiếp nạn 2 của');
+  });
+
+  it('forgets what was folded in the quyển left behind', async () => {
+    journey(['ngo-1', 'q2-ngo-1'], {}, 1);
+    await open();
+    await press(button('Quyển 1'));
+    await press(chapterHeader());
+    expect(chapterHeader().getAttribute('aria-expanded')).toBe('false');
+
+    await press(button('Quyển 2'));
+
+    expect(chapterHeader().getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('lets a long card scroll', async () => {
+    journey(['ngo-1']);
+    await open();
+    await press(document.querySelector('button[data-tier]')!);
+
+    expect(card()!.className).toContain('overflow-y-auto');
+    expect(card()!.className).toContain('max-h-[calc(100dvh-2rem)]');
+  });
+
+  it('puts the large card away with the library', async () => {
+    journey(['ngo-1']);
+    await open();
+    await press(document.querySelector('button[data-tier]')!);
+    expect(card()).not.toBeNull();
+
+    // The parent is a stub and keeps the library open.
+    await press(button('Close'));
+
+    expect(card()).toBeNull();
   });
 });

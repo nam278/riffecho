@@ -26,6 +26,7 @@ vi.mock('@/platform/share', () => ({
 
 import { runBackLayer } from '@/app/back';
 import { LibraryScreen } from '@/screens/Library';
+import { DICTATION_GAME_SHARE_SUCCESS } from '@/game/share-model';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT =
   true;
@@ -49,11 +50,19 @@ async function open(
   ngos: string[],
   tiers: DictationGamePlay['tiers'] = {},
   cardsOf?: number,
+  runs = 0,
+  scriptures: string[] = [],
 ) {
   const base = createDefaultDictationGameProfile(0);
   const profile = {
     ...base,
-    journey: { ...base.journey, tribulation: ngos.length, ngos },
+    journey: {
+      ...base.journey,
+      tribulation: ngos.length,
+      ngos,
+      runs,
+      scriptures,
+    },
   } as typeof base;
   const storage = {
     getDictationGameState: async () => ({
@@ -110,7 +119,7 @@ describe('the card collection on mobile', () => {
 
     await press(button('Chia sẻ'));
     expect(shared.cards).toEqual([
-      expect.objectContaining({ kind: 'ngo', body: line.text }),
+      expect.objectContaining({ kind: 'ngo', body: line.text, tier: 'rare' }),
     ]);
     // The outcome is said where the button is.
     expect(card()!.querySelector('[role="status"]')!.textContent).toBe(
@@ -147,5 +156,46 @@ describe('the card collection opened from Hành trình on mobile', () => {
     expect(button('Quyển 2').getAttribute('aria-pressed')).toBe('true');
     expect(document.body.textContent).toContain('Đã có 1/81 thẻ');
     expect(document.body.textContent).not.toContain('81 thẻ ngộ');
+  });
+});
+
+const chapterHeader = () =>
+  document.querySelector<HTMLButtonElement>('section button[aria-expanded]')!;
+const GONE = 'Thẻ chưa mở: quyển này đã qua, không nhận được nữa.';
+
+describe('the card collection across quyển on mobile', () => {
+  it('says which quyển is walked and which one is in play', async () => {
+    await open(['ngo-1', 'q2-ngo-1'], {}, 2, 1);
+    expect(document.body.textContent).not.toContain(GONE);
+    expect(document.body.textContent).toContain('qua kiếp nạn 2 của quyển này');
+
+    await press(button('Quyển 1'));
+
+    expect(document.body.textContent).toContain(GONE);
+    expect(document.body.textContent).not.toContain('qua kiếp nạn 2 của');
+  });
+
+  it('forgets what was folded in the quyển left behind', async () => {
+    await open(['ngo-1', 'q2-ngo-1'], {}, 1, 1);
+    await press(chapterHeader());
+    expect(chapterHeader().getAttribute('aria-expanded')).toBe('false');
+
+    await press(button('Quyển 2'));
+
+    expect(chapterHeader().getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('leaves no share line of a closed card for the page reader', async () => {
+    await open(['ngo-1'], {}, undefined, 0, ['chapter-1']);
+    await press(document.querySelector('button[data-tier]')!);
+    await press(button('Chia sẻ'));
+    expect(card()!.querySelector('[role="status"]')).not.toBeNull();
+    await press(button('Đóng'));
+
+    await press(button('Trang kinh'));
+    await press(document.querySelector('[aria-label^="Đọc "]')!);
+
+    expect(document.body.textContent).toContain('Trang trước');
+    expect(document.body.textContent).not.toContain(DICTATION_GAME_SHARE_SUCCESS);
   });
 });

@@ -1968,6 +1968,43 @@ describe('the page of a fallen boss', () => {
     expect(page()).not.toBeNull();
   });
 
+  it('keeps a late page off a take being recorded', async () => {
+    const stub = fallen();
+    let land = () => {};
+    game = {
+      ...stub,
+      onChecked: vi.fn((...args: unknown[]) => {
+        const later = killing(stub);
+        land = () => {
+          game = later;
+          later.onChecked(...args);
+        };
+      }),
+    };
+    await mount('practice');
+    await recordTake();
+    await advance(500);
+    await tap(textButton('Kiểm tra'));
+    await renderPlayer();
+    await tap(textButton('Câu sau'));
+    await tap(button('Ghi âm bản của bạn'));
+    await advance(300);
+
+    land();
+    await renderPlayer();
+    await advance(2_000);
+    expect(page()).toBeNull();
+
+    // Still on that sentence once the take stops: the page waits for it to be
+    // checked or left.
+    await tap(button('Dừng ghi âm bản nói'));
+    await advance(100);
+    expect(page()).toBeNull();
+
+    await tap(textButton('Câu trước'));
+    expect(page()).not.toBeNull();
+  });
+
   it('waits for the next answer being typed when the save is late', async () => {
     const stub = fallen();
     let land = () => {};

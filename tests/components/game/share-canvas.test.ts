@@ -175,3 +175,22 @@ describe('the share image of a ngộ card', () => {
     expect(texts().join(' ')).not.toMatch(/https?:|www\./);
   });
 });
+
+describe('a long ngộ line', () => {
+  it('stops above the tier medal', async () => {
+    await renderDictationGameShareBlob({
+      ...image('epic'),
+      body: 'chữ '.repeat(400),
+    });
+
+    const baselines = calls
+      .filter(
+        (call) => call.op === 'fillText' && String(call.args[0]).includes('chữ'),
+      )
+      .map((call) => call.args[2] as number);
+
+    expect(baselines.length).toBeGreaterThan(3);
+    // The medal's disc is centred at 1020 with a radius of 56.
+    expect(Math.max(...baselines)).toBeLessThan(1020 - 56);
+  });
+});

@@ -15,8 +15,13 @@ import {
   type DictationGamePlay,
 } from '@riff/lib/dictation-game';
 
+const shared = vi.hoisted(() => ({ cards: [] as unknown[] }));
 vi.mock('@/platform/share', () => ({
   shareImageBlob: vi.fn(async () => 'shared'),
+  shareDictationGameCard: vi.fn(async (card: unknown) => {
+    shared.cards.push(card);
+    return 'shared';
+  }),
 }));
 
 import { JourneyScreen } from '@/screens/Journey';
@@ -178,5 +183,33 @@ describe('the companions hint', () => {
       'Bạn đồng hành gia nhập khi bạn qua chặng. Không đổi cách chấm.',
     );
     expect(container.textContent).not.toContain('Companion');
+  });
+});
+
+describe('sharing the newest ngộ line from Hành trình', () => {
+  it('carries its tier', async () => {
+    const container = await renderJourney({
+      profile: {
+        ...profile,
+        journey: { ...profile.journey, tribulation: 2, ngos: ['ngo-1', 'ngo-2'] },
+      },
+      play: {
+        ...createDefaultDictationGamePlay(),
+        tiers: { 'ngo-2': 'epic' },
+      },
+    });
+    const press = async (text: string) => {
+      const target = [...container.querySelectorAll('button')].find((node) =>
+        node.textContent?.trim().startsWith(text),
+      )!;
+      await act(async () => target.click());
+    };
+
+    await press('Chia sẻ');
+    await press('Ngộ mới nhất');
+
+    expect(shared.cards).toEqual([
+      expect.objectContaining({ kind: 'ngo', tier: 'epic' }),
+    ]);
   });
 });
