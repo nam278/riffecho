@@ -58,6 +58,11 @@ function fakeApi() {
   const fireApiChange = () => {
     for (const cb of listeners.get('onApiChange') ?? []) cb({ data: 0 });
   };
+  /** An error after ready, to every listener as the API does it. */
+  const fireError = (data: number) => {
+    captured?.options.events.onError({ data });
+    for (const cb of listeners.get('onError') ?? []) cb({ data });
+  };
 
   return {
     api,
@@ -65,6 +70,7 @@ function fakeApi() {
     captured: () => captured,
     fireStateChange,
     fireApiChange,
+    fireError,
   };
 }
 
@@ -217,6 +223,24 @@ describe('createYouTubePlayerDriver', () => {
     expect(instance.destroy).toHaveBeenCalledOnce();
     unsubState();
     unsubError();
+  });
+
+  it('tells a late subscriber about an error that came after ready', async () => {
+    const { api, fireError } = fakeApi();
+    const driver = await createYouTubePlayerDriver(
+      document.createElement('div'),
+      'abc123',
+      { api },
+    );
+    const early = vi.fn();
+    driver.subscribeError(early);
+    expect(early).not.toHaveBeenCalled();
+
+    fireError(150);
+    expect(early).toHaveBeenCalledWith(150);
+    const late = vi.fn();
+    driver.subscribeError(late);
+    expect(late).toHaveBeenCalledWith(150);
   });
 
   it('rejects the mount when the player errors before ready', async () => {

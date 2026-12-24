@@ -32,6 +32,7 @@ import {
   ArrowLeft,
   Focus,
   Languages,
+  LoaderCircle,
   Maximize2,
   Minimize2,
   Play,
@@ -141,6 +142,7 @@ import {
   shouldAutoScroll,
   videoWidthCss,
   watchMainView,
+  playerErrorNotice,
 } from '@/state/watch';
 
 /**
@@ -287,8 +289,18 @@ export function PlayerScreen({
   }, [storage, videoId, videoOpened]);
 
   const watching = mode === 'watch';
-  const { segments, playing, paused, activeIndex, adSuspected, seekToSegment } =
-    useWatchPlayer(storage, videoId, player, watching);
+  const {
+    segments,
+    playing,
+    paused,
+    activeIndex,
+    adSuspected,
+    starting,
+    slow: watchSlow,
+    play: playWatch,
+    cancelPlay,
+    seekToSegment,
+  } = useWatchPlayer(storage, videoId, player, watching);
 
   const adapter = player.status === 'ready' ? player.adapter : null;
   // Opened into Xem the player autoplays; the learner may have switched to a
@@ -302,7 +314,33 @@ export function PlayerScreen({
   const fullscreenStage = fullscreen && player.status === 'ready';
   const dictationMode = mode === 'dictation';
   const luyenMode = mode === 'practice';
-  const segmentPlayer = useDictationPlayer(adapter, dictationMode || luyenMode);
+  const segmentPlayer = useDictationPlayer(
+    adapter,
+    dictationMode || luyenMode,
+    opened?.video.durationMs ?? 0,
+  );
+  // A video that cannot play here: the captions reply may already know it
+  // cannot be embedded; otherwise the player says so (§8.2).
+  const [playerError, setPlayerError] = useState<{
+    adapter: PlayerAdapter;
+    code: number;
+  } | null>(null);
+  useEffect(
+    () => adapter?.onError((code) => setPlayerError({ adapter, code })),
+    [adapter],
+  );
+  const errorNotice =
+    opened?.video.playableInEmbed === false
+      ? playerErrorNotice(101)
+      : playerError !== null && playerError.adapter === adapter
+        ? playerErrorNotice(playerError.code)
+        : null;
+  /** Nothing that needs the video's sound may pretend to work. */
+  const soundBlocked = errorNotice !== null;
+  const retryPlayer = () => {
+    setPlayerError(null);
+    setRetryNonce((n) => n + 1);
+  };
   // Opt-in background audio (mobile spec §8.8): native session/service
   // lives only while Xem is playing with the setting on. The returned
   // check tells the background handler when a platform hidden-pause is
@@ -956,6 +994,12 @@ export function PlayerScreen({
     stopDictationPlayback();
   }, [dictationSegmentId, stopDictationPlayback]);
 
+  useEffect(() => {
+    if (!soundBlocked) return;
+    stopDictationPlayback();
+    setFullscreen(false);
+  }, [soundBlocked, stopDictationPlayback]);
+
   // Background (ticket #167): pause the video, end any dictation pass and
   // flush the dictation save before the OS suspends the WebView. The one
   // opt-in exception (mobile spec §8.8) is Xem with Settings.backgroundAudio
@@ -1453,7 +1497,7 @@ export function PlayerScreen({
     const segment = dictation.segment;
     const rate = dictation.session?.rate;
     dictation.retry();
-    if (segment !== null && rate !== undefined) {
+    if (segment !== null && rate !== undefined && !soundBlocked) {
       markPlayed(segment.id);
       segmentPlayer.playSegment(segment, rate);
     }
@@ -1568,8 +1612,10 @@ export function PlayerScreen({
     watching,
     segmentCount: segments.length,
   });
-  const mountErrorCode =
-    player.status === 'mount-failed' ? player.code : null;
+  const mountNotice =
+    player.status === 'mount-failed' && player.code !== null
+      ? playerErrorNotice(player.code)
+      : null;
 
   const practicedCount = segments.reduce(
     (total, segment) =>
@@ -1641,6 +1687,8 @@ export function PlayerScreen({
         rate={luyen.rate}
         recorderStage={recorder.stage}
         samplePlaying={segmentPlayer.playing}
+        sampleLoading={segmentPlayer.loading}
+        soundDisabled={soundBlocked}
         segment={effectiveSegment}
         takePlaybackError={recorder.takePlaybackError}
         takePlaying={recorder.isPlayingTake}
@@ -1823,28 +1871,63 @@ export function PlayerScreen({
                 The tap is a real gesture, so play() starts here even when
                 autoplay was refused. Pointer events stay off outside the
                 button so YouTube's seek/volume controls keep working. */}
-            {watching && player.status === 'ready' && paused ? (
-              <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center">
+            {watching &&
+            player.status === 'ready' &&
+            errorNotice === null &&
+            (paused || starting) ? (
+              <div className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center gap-1.5">
                 <button
-                  aria-label="Phát video"
+                  aria-busy={starting || undefined}
+                  aria-label={
+                    starting ? 'Đang tải… Chạm để dừng' : 'Phát video'
+                  }
                   className="btn-press pointer-events-auto flex size-16 items-center justify-center rounded-full border-2 border-primary-foreground bg-primary/80 text-primary-foreground shadow-lg active:bg-primary"
-                  onClick={() => {
-                    void adapter?.play().catch(() => undefined);
-                  }}
+                  onClick={starting ? cancelPlay : playWatch}
                   type="button"
                 >
-                  <Play
-                    aria-hidden="true"
-                    className="ml-0.5 size-8 fill-current"
-                  />
+                  {starting ? (
+                    <LoaderCircle
+                      aria-hidden="true"
+                      className="size-8 animate-spin motion-reduce:animate-none"
+                    />
+                  ) : (
+                    <Play
+                      aria-hidden="true"
+                      className="ml-0.5 size-8 fill-current"
+                    />
+                  )}
                 </button>
+                {starting ? (
+                  <span className="rounded-md bg-card px-2 py-0.5 text-xs font-bold text-card-foreground">
+                    Đang tải…
+                  </span>
+                ) : null}
               </div>
             ) : null}
-            {subtitleOverlay !== null ? (
+            {errorNotice !== null ? (
+              // Covers YouTube's own "Video unavailable" card.
+              <div
+                className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-card p-3 text-center text-card-foreground"
+                role="alert"
+              >
+                <p className="text-sm leading-snug font-bold">
+                  {errorNotice.text}
+                </p>
+                <Button
+                  className="min-h-11 px-3 text-sm font-bold"
+                  onClick={errorNotice.retry ? retryPlayer : onBack}
+                  type="button"
+                  variant="outline"
+                >
+                  {errorNotice.retry ? 'Thử lại' : 'Chọn video khác'}
+                </Button>
+              </div>
+            ) : subtitleOverlay !== null ? (
               <InVideoSubtitle view={subtitleOverlay} />
             ) : null}
             {player.status === 'ready' &&
             !fullscreenStage &&
+            errorNotice === null &&
             fullscreenToggleVisible ? (
               <div className="absolute top-2 right-2 z-20">
                 <FullscreenToggleButton
@@ -1975,26 +2058,28 @@ export function PlayerScreen({
         }
       />
 
-      {(dictationMode || luyenMode) && segmentPlayer.interrupted ? (
-        <div
-          className={`mx-4 mb-2 flex shrink-0 items-center gap-2 rounded-lg border-2 border-foreground/30 bg-muted/60 px-2.5 py-1.5 ${manualAbAvailable && focus ? 'mt-2' : ''}`}
-          role="status"
-        >
-          <p className="min-w-0 flex-1 text-xs leading-snug font-bold">
-            Video đã nhảy khỏi câu, có thể do quảng cáo.
-          </p>
-          <Button
-            className="min-h-11 shrink-0 px-3 text-sm font-bold"
-            onClick={handleResumePass}
-            type="button"
-            variant="outline"
-          >
-            Tiếp tục câu
-          </Button>
-        </div>
+      {soundBlocked ? null : (dictationMode || luyenMode) &&
+        (segmentPlayer.interrupted || segmentPlayer.slow) ? (
+        <PlaybackNotice
+          action={segmentPlayer.slow ? 'Thử lại' : 'Tiếp tục câu'}
+          className={manualAbAvailable && focus ? 'mt-2' : ''}
+          onAction={handleResumePass}
+          text={
+            segmentPlayer.slow
+              ? SLOW_LOAD_COPY
+              : 'Video đã nhảy khỏi câu, có thể do quảng cáo.'
+          }
+        />
+      ) : watching && watchSlow ? (
+        <PlaybackNotice
+          action="Thử lại"
+          className={focus ? 'mt-2' : ''}
+          onAction={playWatch}
+          text={SLOW_LOAD_COPY}
+        />
       ) : null}
 
-      {adSuspected ? (
+      {adSuspected && !soundBlocked ? (
         <p className="shrink-0 bg-secondary px-4 py-2 text-sm font-bold text-secondary-foreground" role="status">
           Có thể đang quảng cáo — phụ đề tạm ẩn, phát hết quảng cáo sẽ hiện lại.
         </p>
@@ -2015,12 +2100,22 @@ export function PlayerScreen({
       ) : mainView === 'mount-failed' ? (
         <div className="flex flex-col items-start gap-2 px-4 py-3" role="alert">
           <p className="font-bold text-destructive">
-            Video không mở được ngay trong app
-            {mountErrorCode !== null ? ` (mã ${mountErrorCode})` : ''}. Chủ video có
-            thể không cho nhúng, hoặc mạng đang gián đoạn.
+            {mountNotice?.text ??
+              'Video không mở được ngay trong app. Chủ video có thể không cho nhúng, hoặc mạng đang gián đoạn.'}
           </p>
           <div className="flex gap-2">
-            <RetryButton onRetry={() => setRetryNonce((n) => n + 1)} />
+            {mountNotice !== null && !mountNotice.retry ? (
+              <Button
+                className="min-h-11 px-3"
+                onClick={onBack}
+                type="button"
+                variant="outline"
+              >
+                Chọn video khác
+              </Button>
+            ) : (
+              <RetryButton onRetry={retryPlayer} />
+            )}
             <a
               className="btn-press min-h-[44px] rounded-lg bg-background px-3 text-foreground"
               href={`https://www.youtube.com/watch?v=${videoId}`}
@@ -2060,6 +2155,8 @@ export function PlayerScreen({
                 draft={manualAb.draft}
                 disabled={player.status !== 'ready'}
                 playing={segmentPlayer.playing}
+                loading={segmentPlayer.loading}
+                soundDisabled={soundBlocked}
                 onNudge={handleManualNudge}
                 onPlayPreview={handleManualPreview}
                 onStopPreview={stopDictationPlayback}
@@ -2113,7 +2210,7 @@ export function PlayerScreen({
               <SentenceList
                 currentIndex={luyen.currentIndex}
                 onPlay={playLuyenRow}
-                playDisabled={player.status !== 'ready'}
+                playDisabled={player.status !== 'ready' || soundBlocked}
                 progress={storedProgress}
                 segments={segments}
               />
@@ -2140,6 +2237,8 @@ export function PlayerScreen({
               hasPlayed={playedIds.has(dictation.segment.id)}
               summaryShown={dictation.complete && dictation.summary !== null}
               playing={segmentPlayer.playing}
+              loading={segmentPlayer.loading}
+              soundDisabled={soundBlocked}
               gapElsewhere={dictation.gapElsewhere}
               rate={dictation.session.rate}
               segment={dictation.segment}
@@ -2184,7 +2283,7 @@ export function PlayerScreen({
                 segments={segments}
                 skippedIds={queueIds.skipped}
                 onPlay={playDictationRow}
-                playDisabled={player.status !== 'ready'}
+                playDisabled={player.status !== 'ready' || soundBlocked}
               />
             </div>
           </div>
@@ -2228,7 +2327,7 @@ export function PlayerScreen({
                       {formatTimeMs(segment.startMs)}
                     </span>
                     <RowPlayButton
-                      disabled={player.status !== 'ready'}
+                      disabled={player.status !== 'ready' || soundBlocked}
                       index={index}
                       onPlay={() => seekToSegment(index)}
                     />
@@ -2337,6 +2436,38 @@ export function PlayerScreen({
         />
       ) : null}
     </main>
+  );
+}
+
+const SLOW_LOAD_COPY = 'Video tải chậm. Thử lại?';
+
+/** A pass or a play that did not happen, with the way to try again. */
+function PlaybackNotice({
+  text,
+  action,
+  onAction,
+  className,
+}: {
+  text: string;
+  action: string;
+  onAction: () => void;
+  className: string;
+}) {
+  return (
+    <div
+      className={`mx-4 mb-2 flex shrink-0 items-center gap-2 rounded-lg border-2 border-foreground/30 bg-muted/60 px-2.5 py-1.5 ${className}`}
+      role="status"
+    >
+      <p className="min-w-0 flex-1 text-xs leading-snug font-bold">{text}</p>
+      <Button
+        className="min-h-11 shrink-0 px-3 text-sm font-bold"
+        onClick={onAction}
+        type="button"
+        variant="outline"
+      >
+        {action}
+      </Button>
+    </div>
   );
 }
 

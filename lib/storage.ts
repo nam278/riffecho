@@ -133,6 +133,8 @@ export type VideoRecord = {
   channel: string;
   durationMs: number;
   thumbnailUrl: string;
+  /** Present only when the owner blocks playing outside YouTube. */
+  playableInEmbed?: false;
   transcript: TranscriptRecord;
 };
 
@@ -827,6 +829,7 @@ const videoRecordSchema = z
     channel: z.string(),
     durationMs: nonNegativeInt,
     thumbnailUrl: z.string(),
+    playableInEmbed: z.literal(false).optional(),
     transcript: transcriptSchema,
   })
   .strict();

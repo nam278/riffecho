@@ -103,6 +103,34 @@ function mockFetch(options: MockFetchOptions = {}) {
 }
 
 describe('fetchAndroidTranscript', () => {
+  it('reports a video its owner does not allow to be embedded', async () => {
+    const fetchMock = mockFetch({
+      player: androidPlayer({
+        playabilityStatus: { status: 'OK', playableInEmbed: false },
+      }),
+    });
+
+    const result = await fetchAndroidTranscript(VIDEO_ID, {
+      fetch: fetchMock,
+      timeoutMs: 1000,
+    });
+
+    expect(result).toMatchObject({ ok: true, playableInEmbed: false });
+  });
+
+  it.each([{ status: 'OK', playableInEmbed: true }, { status: 'OK' }])(
+    'says nothing about embedding for %o',
+    async (playabilityStatus) => {
+      const result = await fetchAndroidTranscript(VIDEO_ID, {
+        fetch: mockFetch({ player: androidPlayer({ playabilityStatus }) }),
+        timeoutMs: 1000,
+      });
+
+      expect(result.ok).toBe(true);
+      expect(result).not.toHaveProperty('playableInEmbed');
+    },
+  );
+
   it('returns a parsed srv3 transcript from the ANDROID player response', async () => {
     const fetchMock = mockFetch();
 

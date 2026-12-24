@@ -56,6 +56,17 @@ describe('loadCaptions', () => {
     expect(putVideo).toHaveBeenCalledWith(load.video);
   });
 
+  it('keeps the no-embedding flag on the video record', async () => {
+    const load = await loadCaptions('abc', {
+      fetchTranscript: vi
+        .fn()
+        .mockResolvedValue({ ...result, playableInEmbed: false }),
+      getVideo: async () => null,
+    });
+
+    expect(load.ok && load.video.playableInEmbed).toBe(false);
+  });
+
   it('treats a cache read failure as a miss', async () => {
     const fetchTranscript = vi.fn().mockResolvedValue(result);
 

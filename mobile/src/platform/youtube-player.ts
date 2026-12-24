@@ -135,6 +135,8 @@ export async function createYouTubePlayerDriver(
   mounted.catch(() => undefined);
 
   let player: YouTubePlayerInstance | undefined;
+  // An error can arrive before anyone subscribes; late subscribers get it.
+  let lastError: number | null = null;
   // Set once the player is given up on: its late events must do nothing.
   let dead = false;
   let captionTimers: ReturnType<typeof setTimeout>[] = [];
@@ -219,6 +221,7 @@ export async function createYouTubePlayerDriver(
           ready();
         },
         onError: (event: { data: number }) => {
+          lastError = event.data;
           fail(new YouTubeMountError(event.data));
         },
       },
@@ -271,6 +274,7 @@ export async function createYouTubePlayerDriver(
       mountedPlayer.addEventListener('onError', (event) => {
         if (active) cb(event.data);
       });
+      if (lastError !== null) cb(lastError);
       return () => {
         active = false;
       };

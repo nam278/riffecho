@@ -77,6 +77,35 @@ export function isAdJump(
   return Math.abs(current.timeMs - previous.timeMs) > 1_500;
 }
 
+/** A reported duration this far from the stored one is not this video's. */
+const STORED_DURATION_DELTA_MS = 2_000;
+
+/**
+ * Whether the player is showing something other than the video (an ad): it
+ * reports a duration that is not the stored one. False while either is
+ * unknown (§8.2).
+ */
+export function isForeignDuration(
+  storedMs: number,
+  reportedMs: number,
+): boolean {
+  if (storedMs <= 0 || reportedMs <= 0) return false;
+  return Math.abs(reportedMs - storedMs) > STORED_DURATION_DELTA_MS;
+}
+
+export type PlayerErrorNotice = { text: string; retry: boolean };
+
+/** What an IFrame player error code means to the learner. */
+export function playerErrorNotice(code: number): PlayerErrorNotice {
+  if (code === 101 || code === 150) {
+    return { text: 'Chủ video không cho phát ngoài YouTube.', retry: false };
+  }
+  if (code === 100) {
+    return { text: 'Video đã bị gỡ hoặc để riêng tư.', retry: false };
+  }
+  return { text: 'Không phát được video này.', retry: true };
+}
+
 export type PlayerStatus =
   | 'loading'
   | 'ready'

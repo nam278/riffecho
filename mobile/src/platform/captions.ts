@@ -62,6 +62,7 @@ export async function loadCaptions(
     channel: result.channel,
     durationMs: result.durationMs,
     thumbnailUrl: result.thumbnailUrl,
+    ...(result.playableInEmbed === false ? { playableInEmbed: false } : {}),
     transcript: {
       segments: result.segments,
       track: result.track,

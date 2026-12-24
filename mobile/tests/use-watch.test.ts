@@ -230,3 +230,127 @@ describe('useWatchPlayer autoplay', () => {
     expect(first.play).toHaveBeenCalledTimes(1);
   });
 });
+
+/** A player whose clock, duration and state the test sets. */
+function steeredAdapter() {
+  const media = { time: 0, duration: 428_000, state: 1 };
+  const listeners = new Set<(state: number) => void>();
+  const adapter = {
+    play: vi.fn(async () => undefined),
+    pause: vi.fn(() => {
+      media.state = 2;
+    }),
+    seekTo: vi.fn(),
+    setRate: vi.fn(),
+    getTimeMs: () => media.time,
+    getDurationMs: () => media.duration,
+    getState: () => media.state,
+    isPaused: () => media.state !== 1,
+    onStateChange: (cb: (state: number) => void) => {
+      listeners.add(cb);
+      return () => {
+        listeners.delete(cb);
+      };
+    },
+    destroy: vi.fn(),
+  } as unknown as PlayerAdapter;
+  const emit = (state: number) => {
+    act(() => {
+      for (const cb of [...listeners]) cb(state);
+    });
+  };
+  const player = {
+    status: 'ready',
+    adapter,
+    video: { durationMs: 428_000, transcript: { segments: [] } },
+  } as never;
+  return { media, adapter, emit, player };
+}
+
+function tick(ms: number): void {
+  act(() => {
+    vi.advanceTimersByTime(ms);
+  });
+}
+
+describe('useWatchPlayer ad notice', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('stays quiet when the clock only jumps', () => {
+    vi.useFakeTimers();
+    const { media, player } = steeredAdapter();
+    mount();
+    render(player, true);
+    media.time = 8_000;
+    tick(100);
+    expect(latest?.adSuspected).toBe(false);
+  });
+
+  it('shows while another duration plays and leaves with it', () => {
+    vi.useFakeTimers();
+    const { media, emit, player } = steeredAdapter();
+    mount();
+    render(player, true);
+    media.duration = 15_000;
+    tick(100);
+    expect(latest?.adSuspected).toBe(true);
+
+    // The state event arrives while the cached state is still buffering.
+    media.state = 3;
+    emit(1);
+    media.state = 1;
+    media.duration = 428_000;
+    media.time = 8_000;
+    tick(200);
+    expect(latest?.adSuspected).toBe(false);
+  });
+});
+
+describe('useWatchPlayer play feedback', () => {
+  afterEach(() => vi.useRealTimers());
+
+  function stuck() {
+    vi.useFakeTimers();
+    const steered = steeredAdapter();
+    steered.media.state = 3;
+    mount();
+    render(steered.player, true);
+    act(() => latest?.play());
+    return steered;
+  }
+
+  it('shows a tap is being worked on until the video plays', () => {
+    const { adapter, media, emit } = stuck();
+    expect(adapter.play).toHaveBeenCalled();
+    expect(latest?.starting).toBe(true);
+
+    media.state = 1;
+    emit(1);
+    expect(latest?.starting).toBe(false);
+    expect(latest?.slow).toBe(false);
+  });
+
+  it('offers another try after 12 s without playing', () => {
+    const { media, emit } = stuck();
+    tick(11_000);
+    expect(latest?.starting).toBe(true);
+    expect(latest?.slow).toBe(false);
+    tick(1_500);
+    expect(latest?.starting).toBe(false);
+    expect(latest?.slow).toBe(true);
+
+    // It arrives after all.
+    media.state = 1;
+    emit(1);
+    expect(latest?.slow).toBe(false);
+  });
+
+  it('stops waiting when the learner taps again', () => {
+    const { adapter } = stuck();
+    act(() => latest?.cancelPlay());
+    expect(adapter.pause).toHaveBeenCalled();
+    expect(latest?.starting).toBe(false);
+    tick(13_000);
+    expect(latest?.slow).toBe(false);
+  });
+});

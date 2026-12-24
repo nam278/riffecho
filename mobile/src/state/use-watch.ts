@@ -3,6 +3,10 @@
  * yields the active sentence, play/pause and the ad heuristic; taps seek;
  * the active segment is saved for resume. Inert unless `enabled` (watch
  * mode) so dictation/practice modes do not poll or overwrite progress.
+ * The ad notice compares the reported duration with the stored one; only a
+ * video whose length is unknown falls back to the clock-jump heuristic.
+ * A tap on play shows `starting` until the video runs, and `slow` after
+ * `START_LIMIT_MS` without it (spec §8.2).
  * The clock poll is skipped while the app is backgrounded (document hidden
  * or Capacitor appStateChange inactive, since background audio keeps the
  * Android WebView page visible). The 100ms clock lives in a ref: state is
@@ -29,12 +33,14 @@ import type { PlayerState } from '@/state/use-player';
 import {
   activeSegmentIndexAt,
   isAdJump,
+  isForeignDuration,
   seekTargetMs,
   type ClockSample,
 } from '@/state/watch';
 
 const POLL_MS = 100;
 const REPOLL_MS = 150;
+const START_LIMIT_MS = 12_000;
 const PLAYING = 1;
 const PAUSED = 2;
 const BUFFERING = 3;
@@ -48,6 +54,13 @@ export type WatchState = {
   paused: boolean;
   activeIndex: number;
   adSuspected: boolean;
+  /** A tapped play has not started yet. */
+  starting: boolean;
+  /** A tapped play never started. */
+  slow: boolean;
+  play: () => void;
+  /** Give up on the play being started. */
+  cancelPlay: () => void;
   seekToSegment: (index: number) => void;
 };
 
@@ -99,7 +112,25 @@ export function useWatchPlayer(
   // gate background work. Track Capacitor's Activity lifecycle instead.
   const appActiveRef = useRef(true);
 
+  const [starting, setStartingState] = useState(false);
+  const [slow, setSlowState] = useState(false);
+  // Mirrored like the values above: a same-value write would still render.
+  const startRef = useRef({ starting: false, slow: false });
+  const setStarting = useCallback((next: boolean) => {
+    if (startRef.current.starting === next) return;
+    startRef.current.starting = next;
+    setStartingState(next);
+  }, []);
+  const setSlow = useCallback((next: boolean) => {
+    if (startRef.current.slow === next) return;
+    startRef.current.slow = next;
+    setSlowState(next);
+  }, []);
+  const startTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   const adapter = player.status === 'ready' ? player.adapter : null;
+  const storedDurationMs =
+    player.status === 'ready' ? (player.video.durationMs ?? 0) : 0;
   const segments = useMemo<Segment[]>(() => {
     const video =
       player.status === 'ready'
@@ -120,13 +151,13 @@ export function useWatchPlayer(
       durationMs: adapter.getDurationMs(),
     };
     const previous = previousSample.current;
-    const jumped = isAdJump(previous, sample);
+    const jumped =
+      storedDurationMs > 0
+        ? isForeignDuration(storedDurationMs, sample.durationMs)
+        : isAdJump(previous, sample);
     previousSample.current = sample;
-    // Apply the ad signal BEFORE the paused-skip below: a native-control
-    // seek/duration change while paused flags once, and a settled re-poll
-    // must be able to clear it — otherwise the overlay latches hidden until
-    // play. Only between-poll signals (§8.2) count, so the stored transcript
-    // duration can never latch an ad on its own.
+    // Apply the ad signal BEFORE the paused-skip below, so a settled poll
+    // can clear it — otherwise the overlay latches hidden until play.
     commitAd(jumped);
     const paused = adapter.isPaused();
     commitPaused(paused);
@@ -154,7 +185,7 @@ export function useWatchPlayer(
     // an equal boolean too), never on every 100ms tick.
     commitIndex(activeSegmentIndexAt(segments, sample.timeMs));
     commitPlaying(!paused);
-  }, [adapter, segments]);
+  }, [adapter, segments, storedDurationMs]);
   // Latest poll for the one-shot re-poll timer (stable identity per adapter).
   pollRef.current = poll;
 
@@ -222,12 +253,56 @@ export function useWatchPlayer(
   }, [adapter, enabled, poll]);
 
   // Clock poll runs only while playing (spec §8.2/§10: no polling when
-  // paused or backgrounded); play resumes it via onStateChange above.
+  // paused or backgrounded); play resumes it via onStateChange above. It
+  // also runs while the ad notice is up: the cached player state can lag the
+  // event, and the notice must leave when the video is back.
   useEffect(() => {
-    if (!enabled || adapter === null || !playing) return;
+    if (!enabled || adapter === null || !(playing || adSuspected)) return;
     const timer = setInterval(poll, POLL_MS);
     return () => clearInterval(timer);
-  }, [adapter, enabled, playing, poll]);
+  }, [adapter, adSuspected, enabled, playing, poll]);
+
+  const endStarting = useCallback(() => {
+    if (startTimerRef.current !== null) {
+      clearTimeout(startTimerRef.current);
+      startTimerRef.current = null;
+    }
+    setStarting(false);
+  }, [setStarting]);
+  const awaitPlaying = useCallback(() => {
+    if (adapter === null) return;
+    endStarting();
+    setSlow(false);
+    if (adapter.getState() === PLAYING) return;
+    setStarting(true);
+    startTimerRef.current = setTimeout(() => {
+      startTimerRef.current = null;
+      setStarting(false);
+      if (adapter.getState() !== PLAYING) setSlow(true);
+    }, START_LIMIT_MS);
+  }, [adapter, endStarting, setSlow, setStarting]);
+  useEffect(() => {
+    if (!enabled || adapter === null) return;
+    const unsubscribe = adapter.onStateChange((state) => {
+      if (state !== PLAYING) return;
+      endStarting();
+      setSlow(false);
+    });
+    return () => {
+      unsubscribe();
+      endStarting();
+      setSlow(false);
+    };
+  }, [adapter, enabled, endStarting, setSlow]);
+  const play = useCallback(() => {
+    if (adapter === null) return;
+    void adapter.play().catch(() => undefined);
+    awaitPlaying();
+  }, [adapter, awaitPlaying]);
+  const cancelPlay = useCallback(() => {
+    adapter?.pause();
+    endStarting();
+  }, [adapter, endStarting]);
 
   const activeIndex = enabled ? trackedIndex : -1;
 
@@ -249,9 +324,9 @@ export function useWatchPlayer(
       previousSample.current = null;
       commitAd(false);
       adapter.seekTo(seekTargetMs(segment));
-      void adapter.play().catch(() => undefined);
+      play();
     },
-    [adapter, segments],
+    [adapter, play, segments],
   );
 
   return {
@@ -261,6 +336,10 @@ export function useWatchPlayer(
     paused,
     activeIndex,
     adSuspected: enabled && adSuspected,
+    starting,
+    slow,
+    play,
+    cancelPlay,
     seekToSegment,
   };
 }

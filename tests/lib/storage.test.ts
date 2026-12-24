@@ -234,6 +234,13 @@ describe('storage keys and segment ids', () => {
 });
 
 describe('createRiffStorage', () => {
+  it('keeps the no-embedding flag of a video', async () => {
+    const storage = createRiffStorage(createMemoryArea(), { now: () => NOW });
+    await storage.putVideo({ ...video(VIDEO_A), playableInEmbed: false });
+
+    expect((await storage.getVideo(VIDEO_A))?.playableInEmbed).toBe(false);
+  });
+
   it('stores video, progress, and index under separate keys', async () => {
     const area = createMemoryArea();
     const storage = createRiffStorage(area, { now: () => NOW });

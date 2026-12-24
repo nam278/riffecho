@@ -15,6 +15,7 @@
 import {
   Check,
   Eye,
+  LoaderCircle,
   Play,
   RotateCcw,
   SlidersHorizontal,
@@ -59,6 +60,10 @@ type DictationCardProps = {
   entry: DictationEntry | null;
   disabled: boolean;
   playing: boolean;
+  /** The pass is running but the video has not moved yet. */
+  loading?: boolean;
+  /** This video cannot play here. */
+  soundDisabled?: boolean;
   hasPlayed: boolean;
   /** The end-of-queue summary is showing: its action is the next step. */
   summaryShown?: boolean;
@@ -100,6 +105,8 @@ export function DictationCard({
   entry,
   disabled,
   playing,
+  loading = false,
+  soundDisabled = false,
   hasPlayed,
   summaryShown = false,
   gapElsewhere = false,
@@ -129,9 +136,26 @@ export function DictationCard({
   // One filled button: Nghe câu until this sentence was heard or something is
   // typed, then Kiểm tra, then (once answered) Câu sau in the row below.
   const checkIsStep = (hasPlayed || typedWords > 0) && !summaryShown;
-  const PlayIcon = playing ? Square : hasPlayed ? RotateCcw : Play;
-  const playLabel = playing ? 'Dừng' : hasPlayed ? 'Phát lại' : 'Nghe câu';
+  const busyLoading = playing && loading;
+  const PlayIcon = busyLoading
+    ? LoaderCircle
+    : playing
+      ? Square
+      : hasPlayed
+        ? RotateCcw
+        : Play;
+  const playIconMotion = busyLoading
+    ? 'animate-spin motion-reduce:animate-none'
+    : '';
+  const playLabel = busyLoading
+    ? 'Đang tải…'
+    : playing
+      ? 'Dừng'
+      : hasPlayed
+        ? 'Phát lại'
+        : 'Nghe câu';
   const playAction = playing ? onStop : onPlay;
+  const playDisabled = (disabled || soundDisabled) && !playing;
   const nextIsStep = answered && !summaryShown && canNext && !disabled;
   const fieldRef = useRef<HTMLTextAreaElement>(null);
   const actionsRef = useRef<HTMLDivElement>(null);
@@ -259,12 +283,16 @@ export function DictationCard({
             <div className="grid grid-cols-2 gap-1.5">
               <Button
                 className="min-h-11 min-w-0 px-3 text-sm font-bold"
-                disabled={disabled && !playing}
+                aria-busy={busyLoading || undefined}
+                disabled={playDisabled}
                 onClick={playAction}
                 type="button"
                 variant="outline"
               >
-                <PlayIcon aria-hidden="true" className="size-4 shrink-0" />
+                <PlayIcon
+                  aria-hidden="true"
+                  className={`size-4 shrink-0 ${playIconMotion}`}
+                />
                 <span className="truncate">{playLabel}</span>
               </Button>
               <Button
@@ -286,14 +314,18 @@ export function DictationCard({
                 button used to stretch this row out of balance. */}
             <Button
               className={THIRD_ACTION}
-              disabled={disabled && !playing}
+              aria-busy={busyLoading || undefined}
+                disabled={playDisabled}
               onClick={playAction}
               type="button"
               variant={
                 playing || checkIsStep || summaryShown ? 'outline' : 'default'
               }
             >
-              <PlayIcon aria-hidden="true" className="size-3.5 shrink-0" />
+              <PlayIcon
+                aria-hidden="true"
+                className={`size-3.5 shrink-0 ${playIconMotion}`}
+              />
               <span className="truncate">{playLabel}</span>
             </Button>
             <Button

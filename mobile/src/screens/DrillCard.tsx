@@ -13,6 +13,7 @@
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import {
   Check,
+  LoaderCircle,
   Mic,
   Play,
   RotateCcw,
@@ -104,6 +105,10 @@ export type DrillCardProps = {
   /** Last take-playback failure copy (extension parity); null when fine. */
   takePlaybackError: string | null;
   samplePlaying: boolean;
+  /** The sample pass is running but the video has not moved yet. */
+  sampleLoading?: boolean;
+  /** This video cannot play here. */
+  soundDisabled?: boolean;
   live: DrillCardLiveView;
   checkGate: DrillCheckGate;
   checkResult: DictationResult | null;
@@ -210,6 +215,8 @@ export function DrillCard(props: DrillCardProps) {
     onEditManualRange,
     onExplainSentence,
     disabled = false,
+    sampleLoading = false,
+    soundDisabled = false,
   } = props;
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [sheetDismissed, setSheetDismissed] = useState(false);
@@ -303,16 +310,25 @@ export function DrillCard(props: DrillCardProps) {
     capturing ||
     activePlaying;
 
+  const busyLoading = samplePlaying && sampleLoading;
   const stopButton = (
     <Button
-      aria-label="Dừng phát"
+      aria-busy={busyLoading || undefined}
+      aria-label={busyLoading ? 'Đang tải… Chạm để dừng' : 'Dừng phát'}
       className="min-h-11 w-full px-3 text-sm font-bold"
       onClick={onStopPlayback}
       type="button"
       variant="destructive"
     >
-      <Square aria-hidden="true" className="size-4 fill-current" />
-      Dừng
+      {busyLoading ? (
+        <LoaderCircle
+          aria-hidden="true"
+          className="size-4 animate-spin motion-reduce:animate-none"
+        />
+      ) : (
+        <Square aria-hidden="true" className="size-4 fill-current" />
+      )}
+      {busyLoading ? 'Đang tải…' : 'Dừng'}
     </Button>
   );
 
@@ -325,7 +341,7 @@ export function DrillCard(props: DrillCardProps) {
       <Button
         aria-label="Nghe mẫu"
         className="min-h-11 min-w-0 px-3 text-sm font-bold"
-        disabled={busy}
+        disabled={busy || soundDisabled}
         onClick={onPlaySample}
         type="button"
         variant="outline"
@@ -436,7 +452,7 @@ export function DrillCard(props: DrillCardProps) {
         <Button
           aria-label="Nghe mẫu một lượt"
           className="min-h-11 min-w-0 px-3 text-sm font-bold"
-          disabled={busy}
+          disabled={busy || soundDisabled}
           onClick={onPlaySample}
           type="button"
           variant="outline"

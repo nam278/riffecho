@@ -18,6 +18,7 @@ const env = vi.hoisted(() => ({
   permission: 'granted',
   grant: null as null | (() => void),
   transcript: 'the first sentence here',
+  onBack: null as unknown,
   /** An engine error raised while the take is being stopped. */
   stopError: null as null | string,
   level: null as null | ((level: number) => void),
@@ -114,11 +115,21 @@ const segments = [
 
 /** A player that obeys instantly. */
 function fakeAdapter() {
-  const media = { time: 0, state: 2 };
+  const media = {
+    time: 0,
+    state: 2,
+    duration: 600_000,
+    /** What a play() leads to: 3 = a load that never finishes. */
+    playsAs: 1,
+  };
+  const errors = new Set<(code: number) => void>();
   return {
     media,
+    emitError: (code: number) => {
+      for (const cb of [...errors]) cb(code);
+    },
     play: vi.fn(async () => {
-      media.state = 1;
+      media.state = media.playsAs;
     }),
     pause: vi.fn(() => {
       media.state = 2;
@@ -128,11 +139,14 @@ function fakeAdapter() {
     }),
     setRate: vi.fn(),
     getTimeMs: () => media.time,
-    getDurationMs: () => 600_000,
+    getDurationMs: () => media.duration,
     getState: () => media.state,
     isPaused: () => media.state !== 1,
     onStateChange: () => () => undefined,
-    onError: () => () => undefined,
+    onError: (cb: (code: number) => void) => {
+      errors.add(cb);
+      return () => errors.delete(cb);
+    },
     destroy: () => undefined,
   };
 }
@@ -190,7 +204,7 @@ async function renderPlayer() {
         game: { enabled: false, profile: null, reward: null, onChecked: vi.fn() },
         focus: true,
         onFocusChange: vi.fn(),
-        onBack: vi.fn(),
+        onBack: env.onBack,
         onModeChange: vi.fn(),
       } as never),
     );
@@ -263,6 +277,7 @@ beforeEach(() => {
   URL.revokeObjectURL = () => undefined;
   Element.prototype.scrollIntoView = () => undefined;
   env.permission = 'granted';
+  env.onBack = vi.fn();
   env.stopError = null;
   env.grant = null;
   env.audios = [];
@@ -832,4 +847,131 @@ describe('pinned practice card', () => {
       expect(card).not.toContain('pb-[');
     },
   );
+});
+
+describe('a load that is slow, not an ad (§8.2)', () => {
+  const loadingButton = () => textButton('Đang tải…');
+  const retry = () => textButton('Thử lại');
+  const notice = () => container.textContent ?? '';
+
+  it('shows loading on the Nghe chép button, then offers another try', async () => {
+    adapter.media.playsAs = 3;
+    await mount('dictation');
+    await tap(textButton('Nghe câu'));
+    await advance(2_000);
+    expect(loadingButton()?.disabled).toBe(false);
+    expect(notice()).not.toContain('quảng cáo');
+
+    await advance(11_000);
+    expect(notice()).toContain('Video tải chậm. Thử lại?');
+    expect(notice()).not.toContain('quảng cáo');
+
+    adapter.media.playsAs = 1;
+    adapter.play.mockClear();
+    await tap(retry());
+    expect(adapter.play).toHaveBeenCalled();
+    expect(notice()).not.toContain('Video tải chậm');
+  });
+
+  it('can be stopped while loading in Luyện', async () => {
+    adapter.media.playsAs = 3;
+    await mount('practice');
+    await tap(button('Nghe mẫu một lượt'));
+    await advance(2_000);
+    await tap(loadingButton());
+    expect(adapter.media.state).toBe(2);
+    expect(loadingButton()).toBeUndefined();
+  });
+
+  it('answers a tap on the Xem play button', async () => {
+    adapter.media.playsAs = 3;
+    adapter.media.state = 3;
+    await mount('watch');
+    await tap(button('Phát video'));
+    expect(button('Đang tải… Chạm để dừng')).toBeTruthy();
+
+    await advance(13_000);
+    expect(notice()).toContain('Video tải chậm. Thử lại?');
+    adapter.play.mockClear();
+    await tap(retry());
+    expect(adapter.play).toHaveBeenCalled();
+  });
+
+  it('waits out an ad using the stored duration of the video', async () => {
+    (env.player as { video: { durationMs: number } }).video.durationMs = 600_000;
+    adapter.media.duration = 700_000;
+    await mount('dictation');
+    await tap(textButton('Nghe câu'));
+    adapter.media.time = 6_000;
+    await advance(4_000);
+    // The ad's clock is past the sentence, and the sentence has not played.
+    expect(textButton('Dừng')).toBeTruthy();
+  });
+});
+
+describe('a video that cannot play here (§8.2)', () => {
+  const blocked = 'Chủ video không cho phát ngoài YouTube.';
+  const rowPlay = () => button('Phát câu 1');
+
+  async function fail(code: number) {
+    await act(async () => {
+      adapter.emitError(code);
+    });
+    await advance(50);
+  }
+
+  it.each(['watch', 'dictation', 'practice'] as const)(
+    'says so in %s and leads back',
+    async (next) => {
+      await mount(next);
+      await fail(101);
+      expect(container.textContent).toContain(blocked);
+      expect(button('Phát video')).toBeNull();
+      expect(rowPlay()?.disabled).toBe(true);
+      await tap(textButton('Chọn video khác'));
+      expect(env.onBack).toHaveBeenCalled();
+    },
+  );
+
+  it('disables the sentence buttons', async () => {
+    await mount('dictation');
+    await tap(textButton('Nghe câu'));
+    await fail(150);
+    expect(adapter.media.state).toBe(2);
+    expect(textButton('Phát lại')?.disabled).toBe(true);
+  });
+
+  it('disables Nghe mẫu but not recording', async () => {
+    await mount('practice');
+    await fail(101);
+    expect(button('Nghe mẫu một lượt')?.disabled).toBe(true);
+    expect(button('Ghi âm bản của bạn')?.disabled).toBe(false);
+  });
+
+  it('says so at once when the captions reply already knew', async () => {
+    (env.player as { video: { playableInEmbed?: false } }).video.playableInEmbed =
+      false;
+    await mount('watch');
+    expect(container.textContent).toContain(blocked);
+    expect(button('Phát video')).toBeNull();
+  });
+
+  it('offers another try for a player fault', async () => {
+    await mount('watch');
+    await fail(5);
+    expect(container.textContent).toContain('Không phát được video này.');
+    expect(textButton('Thử lại')).toBeTruthy();
+    expect(textButton('Chọn video khác')).toBeUndefined();
+  });
+
+  it.each([
+    [101, blocked, 'Chọn video khác'],
+    [100, 'Video đã bị gỡ hoặc để riêng tư.', 'Chọn video khác'],
+    [5, 'Không phát được video này.', 'Thử lại'],
+  ])('explains a mount that failed with %i', async (code, text, action) => {
+    env.player = { status: 'mount-failed', code };
+    await mount('watch');
+    expect(container.textContent).toContain(text);
+    expect(textButton(action)).toBeTruthy();
+  });
 });

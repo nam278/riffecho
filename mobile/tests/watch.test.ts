@@ -6,6 +6,8 @@ import {
   activeSegmentIndexAt,
   dictationPreferredSegmentId,
   isAdJump,
+  isForeignDuration,
+  playerErrorNotice,
   seekTargetMs,
   shouldAutoScroll,
   fullscreenVideoWidthCss,
@@ -119,6 +121,42 @@ describe('isAdJump', () => {
     expect(
       isAdJump({ timeMs: 0, durationMs: 0 }, { timeMs: 100, durationMs: 60_000 }),
     ).toBe(false);
+  });
+});
+
+describe('isForeignDuration', () => {
+  it('compares the reported duration with the stored one', () => {
+    expect(isForeignDuration(428_000, 428_900)).toBe(false);
+    expect(isForeignDuration(428_000, 430_100)).toBe(true);
+    expect(isForeignDuration(428_000, 15_000)).toBe(true);
+  });
+
+  it('says nothing while a duration is missing', () => {
+    expect(isForeignDuration(428_000, 0)).toBe(false);
+    expect(isForeignDuration(0, 15_000)).toBe(false);
+  });
+});
+
+describe('playerErrorNotice', () => {
+  it.each([101, 150])('says the owner blocks embedding for %i', (code) => {
+    expect(playerErrorNotice(code)).toEqual({
+      text: 'Chủ video không cho phát ngoài YouTube.',
+      retry: false,
+    });
+  });
+
+  it('says a removed or private video is gone', () => {
+    expect(playerErrorNotice(100)).toEqual({
+      text: 'Video đã bị gỡ hoặc để riêng tư.',
+      retry: false,
+    });
+  });
+
+  it.each([2, 5, 153, 999])('offers another try for %i', (code) => {
+    expect(playerErrorNotice(code)).toEqual({
+      text: 'Không phát được video này.',
+      retry: true,
+    });
   });
 });
 
