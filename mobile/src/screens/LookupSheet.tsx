@@ -2,8 +2,8 @@
  * Tra từ sheet (#183, mobile spec §6.8/§8.7): manual query input plus
  * the looked-up word/phrase — opened from a transcript selection or
  * the header Tra từ button, with the picked text prefilled and already
- * running. Same bottom-sheet pattern as the Dịch sheet (drag handle,
- * backdrop close, Escape dismisses, focus returns to the trigger).
+ * running. On the shared bottom sheet: title, Quay lại and the search
+ * row stay put while the result scrolls.
  * The speaker only sounds on press: Gemini TTS when the AI-tab toggle,
  * provider and stored key allow it, otherwise the OS en-US voice, with
  * one short hint after a fallback. `#183` results are never persisted
@@ -11,14 +11,13 @@
  * sheet never speaks.
  */
 import {
-  useCallback,
   useEffect,
   useRef,
   useState,
   type RefObject,
 } from 'react';
 
-import { ChevronLeft, Loader2, RefreshCw, Volume2, X } from 'lucide-react';
+import { ChevronLeft, Loader2, RefreshCw, Volume2 } from 'lucide-react';
 
 import { Button } from '@riff/components/ui/button';
 import { Input } from '@riff/components/ui/input';
@@ -31,7 +30,7 @@ import {
 } from '@riff/lib/lookup';
 import type { RiffStorage } from '@riff/lib/storage';
 
-import { useBackDismiss } from '@/app/use-back';
+import { BottomSheet } from '@/app/BottomSheet';
 import { nativeFetch } from '@/platform/native-http';
 import {
   speakOnDevice,
@@ -71,11 +70,6 @@ type LookupFrame = {
 
 const MAX_NESTED_DEPTH = 5;
 
-/** Exit-animation budget: the parent is told to unmount only after
- * the slide-out/fade finishes so the close reads as motion, not a
- * pop. Reduced-motion closes immediately (no delay, no animation). */
-const SHEET_CLOSE_MS = 160;
-
 type LookupSheetProps = {
   storage: RiffStorage;
   /** Prefilled query (transcript selection or manual open). */
@@ -109,7 +103,6 @@ export function LookupSheet({
   ttsSettings,
   onBtwCommand,
 }: LookupSheetProps) {
-  const closeRef = useRef<HTMLButtonElement>(null);
   // The shared Input is a function component (React 18 drops its `ref`),
   // so the field is reached through the native form element.
   const formRef = useRef<HTMLFormElement>(null);
@@ -134,36 +127,10 @@ export function LookupSheet({
   const speakGenerationRef = useRef(0);
   const geminiSourceRef = useRef<unknown>(null);
   const lookupRef = useRef(lookup);
-  const onCloseRef = useRef(onClose);
-  const closingRef = useRef(false);
-  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [closing, setClosing] = useState(false);
   // Sync after commit, not during render (#185 review).
   useEffect(() => {
     lookupRef.current = lookup;
-    onCloseRef.current = onClose;
   });
-  // Close path that plays the exit animation before unmounting:
-  // guarded so a second press (backdrop, ✕, Escape) during the exit
-  // cannot double-fire the parent close.
-  const requestClose = useCallback(() => {
-    if (closingRef.current) return;
-    closingRef.current = true;
-    const reducedMotion =
-      typeof window !== 'undefined' &&
-      typeof window.matchMedia === 'function' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (reducedMotion) {
-      onCloseRef.current();
-      return;
-    }
-    setClosing(true);
-    closeTimerRef.current = setTimeout(() => {
-      closeTimerRef.current = null;
-      onCloseRef.current();
-    }, SHEET_CLOSE_MS);
-  }, []);
-  useBackDismiss(true, requestClose);
   const runRef = useRef<(text: string) => void>(() => undefined);
 
   const stopSpeech = () => {
@@ -228,10 +195,8 @@ export function LookupSheet({
     runRef.current = runLookup;
   });
 
-  // Mount-only: focus the input for a manual open (a prefilled search
-  // runs at once and must not pop the keyboard over the result);
-  // auto-run a prefilled selection; stop speech on unmount. A prefilled
-  // `/btw …` (Player selection) hands off to the chat
+  // Mount-only: auto-run a prefilled selection; stop speech on unmount.
+  // A prefilled `/btw …` (Player selection) hands off to the chat
   // instead of looking up — never fire a dictionary/AI request with it
   // (#184 review); while `/btw` is locked it only shows the hint.
   useEffect(() => {
@@ -241,28 +206,14 @@ export function LookupSheet({
         onBtwCommand(btw.question);
       } else {
         setBtwHint(true);
-        formRef.current?.querySelector('input')?.focus();
       }
     } else if (normalizeLookupText(draft).length > 0) {
-      closeRef.current?.focus();
       runRef.current(draft);
-    } else {
-      formRef.current?.querySelector('input')?.focus();
     }
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') requestClose();
-    };
-    document.addEventListener('keydown', onKeyDown);
     return () => {
-      document.removeEventListener('keydown', onKeyDown);
-      if (closeTimerRef.current !== null) {
-        clearTimeout(closeTimerRef.current);
-        closeTimerRef.current = null;
-      }
       generationRef.current += 1;
       speakGenerationRef.current += 1;
       stopSpeech();
-      triggerRef.current?.focus();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -382,176 +333,153 @@ export function LookupSheet({
 
   const readyText = state.status === 'ready' ? state.result.text : null;
 
+  // A manual open or a locked `/btw` lands in the field; a prefilled
+  // search runs at once and must not pop the keyboard over the result.
+  const initialFocus = () => {
+    const btw = parseBtwCommand(initialText);
+    const typing =
+      btw !== null
+        ? onBtwCommand === null
+        : normalizeLookupText(initialText).length === 0;
+    return typing ? formRef.current?.querySelector('input') : null;
+  };
+
   return (
-    <div
-      aria-labelledby="lookup-sheet-title"
-      aria-modal="true"
-      className="fixed inset-0 z-50 flex items-end justify-center"
-      role="dialog"
-    >
-      <button
-        aria-hidden="true"
-        data-lookup-backdrop=""
-        className={`absolute inset-0 bg-foreground/40 ${
-          closing ? 'lookup-backdrop-out' : 'lookup-backdrop-in'
-        }`}
-        onClick={requestClose}
-        tabIndex={-1}
-        type="button"
-      />
-      <div
-        className={`relative max-h-[85dvh] w-full max-w-[560px] overflow-y-auto rounded-t-2xl border-2 border-b-0 border-foreground bg-card p-4 pb-[max(1rem,env(safe-area-inset-bottom),var(--safe-area-inset-bottom,0px))] ${
-          closing
-            ? 'lookup-sheet-out pointer-events-none'
-            : 'lookup-sheet-in'
-        }`}
-      >
-        <div
-          aria-hidden="true"
-          className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-foreground/30"
-        />
-        <button
-          aria-label="Đóng"
-          data-lookup-close=""
-          className="absolute top-2 right-2 grid min-h-11 min-w-11 place-items-center rounded-md"
-          onClick={requestClose}
-          ref={closeRef}
-          type="button"
-        >
-          <X aria-hidden="true" className="size-5" />
-        </button>
-        <div className="flex items-center gap-3 pr-12">
-          {history.length > 0 ? (
-            <button
-              aria-label="Quay lại tra từ trước"
-              className="btn-press grid min-h-11 min-w-11 place-items-center rounded-md"
-              onClick={goBack}
-              type="button"
-            >
-              <ChevronLeft aria-hidden="true" className="size-5" />
-            </button>
-          ) : null}
-          <p
-            className="flex-1 text-base leading-snug font-black"
-            id="lookup-sheet-title"
-          >
-            Tra từ
-          </p>
-        </div>
-        {history.length > 0 && trail.length > 0 ? (
-          <p className="mt-1 text-xs leading-snug font-bold text-muted-foreground">
-            {trail}
-          </p>
-        ) : null}
-        {speakFailed ? (
-          <p className="mt-1 text-[11px] leading-snug font-bold text-muted-foreground">
-            Máy không phát được âm thanh
-          </p>
-        ) : speakHint !== null ? (
-          <p className="mt-1 text-[11px] leading-snug font-bold text-muted-foreground">
-            {speakHint}
-          </p>
-        ) : null}
-
-        <form
-          className="mt-3 flex items-center gap-2"
-          onSubmit={(event) => {
-            event.preventDefault();
-            submit();
-          }}
-          ref={formRef}
-        >
-          <Input
-            aria-label="Từ hoặc cụm cần tra"
-            autoComplete="off"
-            className="min-h-11 min-w-0 flex-1 border-2 border-foreground text-base font-bold"
-            onChange={(event) => {
-              setDraft(event.target.value);
-              setBtwHint(false);
-            }}
-            onFocus={(event) =>
-              event.currentTarget.scrollIntoView({ block: 'nearest' })
-            }
-            placeholder="Nhập từ hoặc cụm tiếng Anh…"
-            spellCheck={false}
-            value={draft}
-          />
-          {readyText !== null ? (
-            <Button
-              aria-busy={speakLoading}
-              aria-label={`Nghe phát âm ${readyText}`}
-              className="min-h-11 min-w-11 shrink-0"
-              disabled={speakLoading}
-              onClick={() => speak(readyText)}
-              size="icon"
-              type="button"
-              variant="outline"
-            >
-              {speakLoading ? (
-                <Loader2 aria-hidden="true" className="size-5 animate-spin" />
-              ) : (
-                <Volume2 aria-hidden="true" className="size-5" />
-              )}
-            </Button>
-          ) : null}
-          <Button className="min-h-11 shrink-0 px-3 text-sm" type="submit">
-            Tra
-          </Button>
-        </form>
-
-        {btwHint ? (
-          <p
-            className="mt-2 text-xs leading-snug font-bold text-muted-foreground"
-            role="status"
-          >
-            Chưa mở được /btw ở đây — kiểm tra Cài đặt → AI (bật “Bật /btw
-            hỏi AI”, key và model).
-          </p>
-        ) : null}
-
-        <div className="mt-3">
-          {state.status === 'idle' ? (
-            <p className="text-sm leading-snug font-bold text-muted-foreground" role="status">
-              Chọn một từ trong transcript hoặc nhập tay rồi bấm Tra.
+    <BottomSheet
+      backdropProps={{ 'data-lookup-backdrop': '' }}
+      closeProps={{ 'data-lookup-close': '' }}
+      fixed={
+        <>
+          {history.length > 0 && trail.length > 0 ? (
+            <p className="mt-1 text-xs leading-snug font-bold text-muted-foreground">
+              {trail}
             </p>
-          ) : state.status === 'loading' ? (
+          ) : null}
+          {speakFailed ? (
+            <p className="mt-1 text-[11px] leading-snug font-bold text-muted-foreground">
+              Máy không phát được âm thanh
+            </p>
+          ) : speakHint !== null ? (
+            <p className="mt-1 text-[11px] leading-snug font-bold text-muted-foreground">
+              {speakHint}
+            </p>
+          ) : null}
+
+          <form
+            className="mt-3 flex items-center gap-2"
+            onSubmit={(event) => {
+              event.preventDefault();
+              submit();
+            }}
+            ref={formRef}
+          >
+            <Input
+              aria-label="Từ hoặc cụm cần tra"
+              autoComplete="off"
+              className="min-h-11 min-w-0 flex-1 border-2 border-foreground text-base font-bold"
+              onChange={(event) => {
+                setDraft(event.target.value);
+                setBtwHint(false);
+              }}
+              onFocus={(event) =>
+                event.currentTarget.scrollIntoView({ block: 'nearest' })
+              }
+              placeholder="Nhập từ hoặc cụm tiếng Anh…"
+              spellCheck={false}
+              value={draft}
+            />
+            {readyText !== null ? (
+              <Button
+                aria-busy={speakLoading}
+                aria-label={`Nghe phát âm ${readyText}`}
+                className="min-h-11 min-w-11 shrink-0"
+                disabled={speakLoading}
+                onClick={() => speak(readyText)}
+                size="icon"
+                type="button"
+                variant="outline"
+              >
+                {speakLoading ? (
+                  <Loader2 aria-hidden="true" className="size-5 animate-spin" />
+                ) : (
+                  <Volume2 aria-hidden="true" className="size-5" />
+                )}
+              </Button>
+            ) : null}
+            <Button className="min-h-11 shrink-0 px-3 text-sm" type="submit">
+              Tra
+            </Button>
+          </form>
+
+          {btwHint ? (
             <p
-              aria-busy="true"
-              className="flex items-center gap-2 text-sm leading-snug font-bold text-muted-foreground"
+              className="mt-2 text-xs leading-snug font-bold text-muted-foreground"
               role="status"
             >
-              <Loader2 aria-hidden="true" className="size-4 shrink-0 animate-spin" />
-              Đang tra “{state.text}”…
+              Chưa mở được /btw ở đây — kiểm tra Cài đặt → AI (bật “Bật /btw
+              hỏi AI”, key và model).
             </p>
-          ) : state.status === 'error' ? (
-            <div className="flex flex-col items-start gap-2">
-              <p className="text-sm leading-snug font-bold" role="alert">
-                {lookupErrorCopy(state.error)}
-              </p>
-              {lookupErrorRetryable(state.error) ? (
-                <Button
-                  className="min-h-11 px-3 text-sm"
-                  onClick={() => runLookup(state.text)}
-                  type="button"
-                  variant="outline"
-                >
-                  <RefreshCw aria-hidden="true" className="size-4" />
-                  Thử lại
-                </Button>
-              ) : null}
-            </div>
-          ) : (
-            <LookupResultBody
-              glossPending={glossPending}
-              onWordTap={openNestedLookup}
-              result={state.result}
-            />
-          )}
-        </div>
-
-
+          ) : null}
+        </>
+      }
+      initialFocus={initialFocus}
+      leading={
+        history.length > 0 ? (
+          <button
+            aria-label="Quay lại tra từ trước"
+            className="btn-press grid min-h-11 min-w-11 place-items-center rounded-md"
+            onClick={goBack}
+            type="button"
+          >
+            <ChevronLeft aria-hidden="true" className="size-5" />
+          </button>
+        ) : null
+      }
+      motion
+      onClose={onClose}
+      returnFocus={() => triggerRef.current}
+      title="Tra từ"
+    >
+      <div className="mt-1">
+        {state.status === 'idle' ? (
+          <p className="text-sm leading-snug font-bold text-muted-foreground" role="status">
+            Chọn một từ trong transcript hoặc nhập tay rồi bấm Tra.
+          </p>
+        ) : state.status === 'loading' ? (
+          <p
+            aria-busy="true"
+            className="flex items-center gap-2 text-sm leading-snug font-bold text-muted-foreground"
+            role="status"
+          >
+            <Loader2 aria-hidden="true" className="size-4 shrink-0 animate-spin" />
+            Đang tra “{state.text}”…
+          </p>
+        ) : state.status === 'error' ? (
+          <div className="flex flex-col items-start gap-2">
+            <p className="text-sm leading-snug font-bold" role="alert">
+              {lookupErrorCopy(state.error)}
+            </p>
+            {lookupErrorRetryable(state.error) ? (
+              <Button
+                className="min-h-11 px-3 text-sm"
+                onClick={() => runLookup(state.text)}
+                type="button"
+                variant="outline"
+              >
+                <RefreshCw aria-hidden="true" className="size-4" />
+                Thử lại
+              </Button>
+            ) : null}
+          </div>
+        ) : (
+          <LookupResultBody
+            glossPending={glossPending}
+            onWordTap={openNestedLookup}
+            result={state.result}
+          />
+        )}
       </div>
-    </div>
+    </BottomSheet>
   );
 }
 

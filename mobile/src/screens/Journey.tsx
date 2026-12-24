@@ -8,9 +8,9 @@
  * card sheet are included. Mobile text sizes are bumped from the drawer's
  * desktop-tiny scale for phone readability; targets stay ≥44pt.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 
-import { BookOpenText, Lock, Share2, X } from 'lucide-react';
+import { BookOpenText, Lock, Share2 } from 'lucide-react';
 
 import {
   DICTATION_GAME_VOLUMES,
@@ -26,7 +26,7 @@ import {
 import { TierCounts } from '@riff/components/game/TierCounts';
 import { Button } from '@riff/components/ui/button';
 
-import { useBackDismiss } from '@/app/use-back';
+import { BottomSheet } from '@/app/BottomSheet';
 import { dictationGamePortraitKeyForEntityId } from '@/game/art';
 import { DictationGamePortrait } from '@/game/DictationGamePortrait';
 import {
@@ -158,43 +158,9 @@ export function JourneyScreen({
   // toast copy rendered inline (mobile has no toast surface).
   const share = useShareCard();
   const [shareOpen, setShareOpen] = useState(false);
-  const shareCloseRef = useRef<HTMLButtonElement>(null);
   const shareTriggerRef = useRef<HTMLButtonElement | null>(null);
 
-  useEffect(() => {
-    if (!shareOpen) return;
-    shareCloseRef.current?.focus();
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setShareOpen(false);
-    };
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('keydown', onKeyDown);
-      shareTriggerRef.current?.focus();
-    };
-  }, [shareOpen]);
-  const closeRef = useRef<HTMLButtonElement>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
-
-  // Sheet focus management: focus lands on the close button when the
-  // detail opens, Escape dismisses, and closing returns focus to the
-  // chapter row that opened it.
-  useEffect(() => {
-    if (selected === null) return;
-    closeRef.current?.focus();
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setSelected(null);
-    };
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('keydown', onKeyDown);
-      triggerRef.current?.focus();
-    };
-  }, [selected]);
-
-  // Android back closes the share sheet first, then the chapter detail.
-  useBackDismiss(selected !== null, () => setSelected(null));
-  useBackDismiss(shareOpen, () => setShareOpen(false));
 
   if (profile === null) {
     return (
@@ -728,190 +694,132 @@ export function JourneyScreen({
       </div>
 
       {selected !== null ? (
-        <div
-          aria-labelledby="journey-chapter-detail-title"
-          aria-modal="true"
-          className="fixed inset-0 z-50 flex items-end justify-center"
-          role="dialog"
+        <BottomSheet
+          onClose={() => setSelected(null)}
+          returnFocus={() => triggerRef.current}
+          title={`Chặng ${selected.number} · ${selected.name}`}
         >
-          <button
-            aria-hidden="true"
-            className="absolute inset-0 bg-foreground/40"
-            onClick={() => setSelected(null)}
-            tabIndex={-1}
-            type="button"
-          />
-          <div className="relative w-full max-w-[560px] rounded-t-2xl border-2 border-b-0 border-foreground bg-card p-4 pb-[max(1rem,env(safe-area-inset-bottom),var(--safe-area-inset-bottom,0px))]">
-            <div
+          <p className="text-xs leading-snug font-bold text-muted-foreground">
+            {selected.theme}
+          </p>
+          <div className="mt-3 flex items-center gap-3">
+            <span
               aria-hidden="true"
-              className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-foreground/30"
-            />
-            <button
-              aria-label="Đóng"
-              className="absolute top-2 right-2 grid min-h-11 min-w-11 place-items-center rounded-md"
-              onClick={() => setSelected(null)}
-              ref={closeRef}
-              type="button"
+              className={`size-14 shrink-0 overflow-hidden rounded-full border-2 border-foreground bg-background ${
+                selected.status === 'upcoming' ? 'opacity-50 grayscale' : ''
+              }`}
             >
-              <X aria-hidden="true" className="size-5" />
-            </button>
-            <p
-              className="pr-12 text-base leading-snug font-black"
-              id="journey-chapter-detail-title"
-            >
-              Chặng {selected.number} · {selected.name}
-            </p>
-            <p className="mt-1 text-xs leading-snug font-bold text-muted-foreground">
-              {selected.theme}
-            </p>
-            <div className="mt-3 flex items-center gap-3">
-              <span
-                aria-hidden="true"
-                className={`size-14 shrink-0 overflow-hidden rounded-full border-2 border-foreground bg-background ${
-                  selected.status === 'upcoming' ? 'opacity-50 grayscale' : ''
-                }`}
-              >
-                <DictationGamePortrait
-                  portraitKey={dictationGamePortraitKeyForEntityId(
-                    selected.boss.id,
-                  )}
-                />
-              </span>
-              <div className="min-w-0">
-                <p className="text-sm leading-tight font-black">
-                  {selected.boss.name}
-                </p>
-                <p className="text-xs leading-tight font-bold text-muted-foreground">
-                  {selected.boss.title}
-                </p>
-                <p className="mt-1 text-xs leading-snug font-bold">
-                  {selected.boss.defeated ? 'Đã hạ boss' : 'Chưa hạ boss'}
-                </p>
-              </div>
-            </div>
-            <p className="mt-3 text-xs leading-snug font-bold">
-              {selected.status === 'current'
-                ? selected.statusLabel
-                : `${selected.statusLabel} · ${selected.completedTribulations}/${selected.totalTribulations} kiếp nạn`}
-            </p>
-            <p className="mt-1 text-xs leading-snug font-bold text-primary">
-              {selected.scriptureOpened
-                ? DICTATION_GAME_JOURNEY_PAGE_HELD
-                : 'Chưa có trang kinh'}
-            </p>
-            {selected.companion !== null ? (
-              <p className="mt-1 text-xs leading-snug font-bold text-muted-foreground">
-                {selected.companion.name} ·{' '}
-                {companionStateLabel(selected.companion)} —{' '}
-                {selected.companion.beat}
+              <DictationGamePortrait
+                portraitKey={dictationGamePortraitKeyForEntityId(
+                  selected.boss.id,
+                )}
+              />
+            </span>
+            <div className="min-w-0">
+              <p className="text-sm leading-tight font-black">
+                {selected.boss.name}
               </p>
-            ) : null}
-            {selectedNgos.length > 0 ? (
-              <div className="mt-3">
-                <h3 className="text-[11px] font-black tracking-[0.08em] uppercase">
-                  Ngộ chặng này
-                </h3>
-                <ul className="mt-1.5 flex flex-col gap-1.5">
-                  {selectedNgos.map((ngo) => (
-                    <li
-                      className="rounded-md border-2 border-foreground/20 bg-card px-2.5 py-2"
-                      key={ngo.id}
-                    >
-                      <p className="text-[10px] font-black tracking-[0.08em] text-muted-foreground uppercase">
-                        {dictationGameJourneyNgoLabel(ngo.tribulation)}
-                      </p>
-                      <p
-                        className="mt-0.5 text-xs leading-snug font-bold"
-                        lang="vi"
-                      >
-                        {ngo.text}
-                      </p>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ) : null}
+              <p className="text-xs leading-tight font-bold text-muted-foreground">
+                {selected.boss.title}
+              </p>
+              <p className="mt-1 text-xs leading-snug font-bold">
+                {selected.boss.defeated ? 'Đã hạ boss' : 'Chưa hạ boss'}
+              </p>
+            </div>
           </div>
-        </div>
+          <p className="mt-3 text-xs leading-snug font-bold">
+            {selected.status === 'current'
+              ? selected.statusLabel
+              : `${selected.statusLabel} · ${selected.completedTribulations}/${selected.totalTribulations} kiếp nạn`}
+          </p>
+          <p className="mt-1 text-xs leading-snug font-bold text-primary">
+            {selected.scriptureOpened
+              ? DICTATION_GAME_JOURNEY_PAGE_HELD
+              : 'Chưa có trang kinh'}
+          </p>
+          {selected.companion !== null ? (
+            <p className="mt-1 text-xs leading-snug font-bold text-muted-foreground">
+              {selected.companion.name} ·{' '}
+              {companionStateLabel(selected.companion)} —{' '}
+              {selected.companion.beat}
+            </p>
+          ) : null}
+          {selectedNgos.length > 0 ? (
+            <div className="mt-3">
+              <h3 className="text-[11px] font-black tracking-[0.08em] uppercase">
+                Ngộ chặng này
+              </h3>
+              <ul className="mt-1.5 flex flex-col gap-1.5">
+                {selectedNgos.map((ngo) => (
+                  <li
+                    className="rounded-md border-2 border-foreground/20 bg-card px-2.5 py-2"
+                    key={ngo.id}
+                  >
+                    <p className="text-[10px] font-black tracking-[0.08em] text-muted-foreground uppercase">
+                      {dictationGameJourneyNgoLabel(ngo.tribulation)}
+                    </p>
+                    <p
+                      className="mt-0.5 text-xs leading-snug font-bold"
+                      lang="vi"
+                    >
+                      {ngo.text}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+        </BottomSheet>
       ) : null}
 
       {shareOpen ? (
-        <div
-          aria-labelledby="journey-share-title"
-          aria-modal="true"
-          className="fixed inset-0 z-50 flex items-end justify-center"
-          role="dialog"
+        <BottomSheet
+          onClose={() => setShareOpen(false)}
+          returnFocus={() => shareTriggerRef.current}
+          title={DICTATION_GAME_SHARE_ACTION}
         >
-          <button
-            aria-hidden="true"
-            className="absolute inset-0 bg-foreground/40"
-            onClick={() => setShareOpen(false)}
-            tabIndex={-1}
-            type="button"
-          />
-          <div className="relative w-full max-w-[560px] rounded-t-2xl border-2 border-b-0 border-foreground bg-card p-4 pb-[max(1rem,env(safe-area-inset-bottom),var(--safe-area-inset-bottom,0px))]">
-            <div
-              aria-hidden="true"
-              className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-foreground/30"
-            />
-            <button
-              aria-label="Đóng"
-              className="absolute top-2 right-2 grid min-h-11 min-w-11 place-items-center rounded-md"
-              onClick={() => setShareOpen(false)}
-              ref={shareCloseRef}
-              type="button"
-            >
-              <X aria-hidden="true" className="size-5" />
-            </button>
-            <p
-              className="pr-12 text-base leading-snug font-black"
-              id="journey-share-title"
-            >
-              {DICTATION_GAME_SHARE_ACTION}
-            </p>
-            <p className="mt-1 text-xs leading-snug font-bold text-muted-foreground">
-              Ảnh 1080×1350, chỉ ở trên máy — chọn một card đã mở.
-            </p>
-            <div className="mt-3 flex flex-col gap-2">
-              {shareOptions.map((option) => (
-                <button
-                  className={`flex min-h-11 w-full flex-col rounded-md border-2 px-3 py-2 text-left ${
-                    option.card !== null && !share.busy
-                      ? 'border-foreground bg-card shadow-[2px_2px_0_var(--foreground)]'
-                      : 'border-dashed border-foreground/30 bg-card/60 text-muted-foreground'
-                  }`}
-                  disabled={option.card === null || share.busy}
-                  key={option.id}
-                  onClick={() => void runShare(option.card)}
-                  type="button"
-                >
-                  <span className="text-sm leading-tight font-black">
-                    {option.label}
-                  </span>
-                  <span className="text-[11px] leading-snug font-bold">
-                    {option.hint}
-                  </span>
-                </button>
-              ))}
-            </div>
-            {share.status === 'error' ? (
-              <p
-                className="mt-2 text-center text-xs leading-snug font-black text-destructive"
-                role="status"
+          <p className="text-xs leading-snug font-bold text-muted-foreground">
+            Ảnh 1080×1350, chỉ ở trên máy — chọn một card đã mở.
+          </p>
+          <div className="mt-3 flex flex-col gap-2">
+            {shareOptions.map((option) => (
+              <button
+                className={`flex min-h-11 w-full flex-col rounded-md border-2 px-3 py-2 text-left ${
+                  option.card !== null && !share.busy
+                    ? 'border-foreground bg-card shadow-[2px_2px_0_var(--foreground)]'
+                    : 'border-dashed border-foreground/30 bg-card/60 text-muted-foreground'
+                }`}
+                disabled={option.card === null || share.busy}
+                key={option.id}
+                onClick={() => void runShare(option.card)}
+                type="button"
               >
-                {DICTATION_GAME_SHARE_ERROR}
-              </p>
-            ) : null}
-            {share.busy ? (
-              <p
-                className="mt-2 text-center text-xs leading-snug font-bold text-muted-foreground"
-                role="status"
-              >
-                Đang tạo ảnh…
-              </p>
-            ) : null}
+                <span className="text-sm leading-tight font-black">
+                  {option.label}
+                </span>
+                <span className="text-[11px] leading-snug font-bold">
+                  {option.hint}
+                </span>
+              </button>
+            ))}
           </div>
-        </div>
+          {share.status === 'error' ? (
+            <p
+              className="mt-2 text-center text-xs leading-snug font-black text-destructive"
+              role="status"
+            >
+              {DICTATION_GAME_SHARE_ERROR}
+            </p>
+          ) : null}
+          {share.busy ? (
+            <p
+              className="mt-2 text-center text-xs leading-snug font-bold text-muted-foreground"
+              role="status"
+            >
+              Đang tạo ảnh…
+            </p>
+          ) : null}
+        </BottomSheet>
       ) : null}
     </main>
   );

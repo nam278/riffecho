@@ -16,7 +16,7 @@ import {
   type MouseEvent as ReactMouseEvent,
 } from 'react';
 
-import { ArrowLeft, BookOpenText, ChevronLeft, ChevronRight, Lock, Share2, X } from 'lucide-react';
+import { ArrowLeft, BookOpenText, ChevronLeft, ChevronRight, Lock, Share2 } from 'lucide-react';
 
 import {
   dictationGameScriptureParagraphs,
@@ -39,6 +39,7 @@ import {
 } from '@riff/components/game/NgoCardGrid';
 import { Button } from '@riff/components/ui/button';
 
+import { BottomSheet } from '@/app/BottomSheet';
 import { useBackDismiss } from '@/app/use-back';
 import { dictationGamePortraitKeyForEntityId } from '@/game/art';
 import { DictationGamePortrait } from '@/game/DictationGamePortrait';
@@ -53,7 +54,6 @@ import {
 import { useShareCard } from '@/state/use-share-card';
 import {
   DICTATION_GAME_LIBRARY_BACK_TO_PRACTICE,
-  DICTATION_GAME_LIBRARY_CLOSE_LABEL,
   DICTATION_GAME_LIBRARY_CURRENT_CHAPTER,
   DICTATION_GAME_LIBRARY_DESCRIPTION,
   DICTATION_GAME_LIBRARY_EMPTY,
@@ -136,7 +136,6 @@ export function LibraryScreen({
   const [readerId, setReaderId] = useState<DictationGameScriptureId | null>(
     null,
   );
-  const readerCloseRef = useRef<HTMLButtonElement>(null);
   const readerTriggerRef = useRef<HTMLButtonElement | null>(null);
   // Share-card export (#180): the shared controller (extension's
   // useDictationGameShare parity) for reader + ngộ lines.
@@ -187,8 +186,6 @@ export function LibraryScreen({
     readerId === null
       ? null
       : dictationGameLibraryReaderPosition(readerPages, readerId);
-  // Android back closes the reader sheet before leaving the Library route.
-  useBackDismiss(readerId !== null, () => setReaderId(null));
   const largeCard =
     openedCard !== null && openedCard.line.tier !== null
       ? dictationGameNgoCardView(openedCard.line.id, openedCard.line.tier)
@@ -198,21 +195,6 @@ export function LibraryScreen({
     clearShareStatus();
   };
   useBackDismiss(largeCard !== null, closeCard);
-
-  // Reader sheet: Escape closes, focus lands on Close and returns to the
-  // card that opened it (same pattern as the Journey chapter sheet).
-  useEffect(() => {
-    if (readerId === null) return;
-    readerCloseRef.current?.focus();
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setReaderId(null);
-    };
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('keydown', onKeyDown);
-      readerTriggerRef.current?.focus();
-    };
-  }, [readerId]);
 
   const openReader = (
     id: DictationGameScriptureId,
@@ -401,79 +383,20 @@ export function LibraryScreen({
       </BattleCardDialog>
 
       {readerPage !== null && readerPosition !== null ? (
-        <div
-          aria-labelledby="library-reader-title"
-          aria-modal="true"
-          className="fixed inset-0 z-50 flex items-end justify-center"
-          role="dialog"
-        >
-          <button
-            aria-hidden="true"
-            className="absolute inset-0 bg-foreground/40"
-            onClick={() => setReaderId(null)}
-            tabIndex={-1}
-            type="button"
-          />
-          <div className="relative flex max-h-[92dvh] w-full max-w-[560px] flex-col rounded-t-2xl border-2 border-b-0 border-foreground bg-card">
-            {/* key by page id: a page change remounts at the top, like the
-                extension reader (#179 review Important). */}
-            <div
-              className="min-h-0 flex-1 overflow-y-auto p-4 pb-3"
-              key={readerPage.id}
-            >
-              <div
-                aria-hidden="true"
-                className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-foreground/30"
-              />
-              <button
-                aria-label={DICTATION_GAME_LIBRARY_CLOSE_LABEL}
-                className="absolute top-2 right-2 grid min-h-11 min-w-11 place-items-center rounded-md"
-                onClick={() => setReaderId(null)}
-                ref={readerCloseRef}
-                type="button"
-              >
-                <X aria-hidden="true" className="size-5" />
-              </button>
-              <p className="pr-12 text-[10px] font-black tracking-[0.08em] text-primary uppercase">
-                {dictationGameScriptureStamp(readerPage)}
-              </p>
-              <h2
-                className="comic-title mt-1 pr-12 text-xl leading-tight"
-                id="library-reader-title"
-              >
-                {readerPage.title}
-              </h2>
-              <p className="mt-1 text-[11px] font-black text-muted-foreground">
-                {dictationGameScriptureProgress(readerPage)} ·{' '}
-                {readerPosition.index + 1}/{readerPosition.total}
-              </p>
-              <div className="mt-3 flex flex-col gap-3">
-                <div className="flex flex-col gap-2.5 rounded-md border-2 border-dashed border-foreground/20 bg-secondary/20 px-3 py-3 text-sm leading-relaxed font-medium">
-                  {dictationGameScriptureParagraphs(readerPage.text).map(
-                    (paragraph, index) => (
-                      <p key={index}>{paragraph}</p>
-                    ),
-                  )}
-                </div>
-                <div className="rounded-md border-l-4 border-primary bg-secondary/50 px-3 py-2">
-                  <p className="text-[9px] font-black tracking-widest text-primary uppercase">
-                    {DICTATION_GAME_SCRIPTURE_MORAL_LABEL}
-                  </p>
-                  <p className="mt-0.5 text-xs leading-snug font-bold" lang="vi">
-                    {readerPage.moral}
-                  </p>
-                </div>
-                {finalStatus !== null ? (
-                  <div className="rounded-md border-2 border-primary/50 bg-primary/5 px-3 py-2">
-                    <p className="text-xs leading-snug font-bold text-primary">
-                      {dictationGameFinalProgressLabel(finalStatus)} —{' '}
-                      {dictationGameFinalStatusLine(finalStatus)}
-                    </p>
-                  </div>
-                ) : null}
-              </div>
-            </div>
-            <div className="flex shrink-0 flex-col gap-2 border-t-2 border-foreground/15 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom),var(--safe-area-inset-bottom,0px))]">
+        <BottomSheet
+          eyebrow={
+            <p className="text-[10px] font-black tracking-[0.08em] text-primary uppercase">
+              {dictationGameScriptureStamp(readerPage)}
+            </p>
+          }
+          fixed={
+            <p className="mt-1 text-[11px] font-black text-muted-foreground">
+              {dictationGameScriptureProgress(readerPage)} ·{' '}
+              {readerPosition.index + 1}/{readerPosition.total}
+            </p>
+          }
+          footer={
+            <>
               {shareStatus !== null ? (
                 <p
                   className={`text-center text-xs leading-snug font-black ${
@@ -530,9 +453,44 @@ export function LibraryScreen({
                   {DICTATION_GAME_SHARE_ACTION}
                 </Button>
               </div>
+            </>
+          }
+          footerClassName="flex flex-col gap-2 border-t-2 border-foreground/15 px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom),var(--safe-area-inset-bottom,0px))]"
+          onClose={() => setReaderId(null)}
+          panelClassName="max-h-[92dvh]"
+          returnFocus={() => readerTriggerRef.current}
+          // A page change starts at the top, like the extension reader
+          // (#179 review Important).
+          scrollKey={readerPage.id}
+          title={readerPage.title}
+          titleClassName="comic-title mt-1 text-xl leading-tight"
+        >
+          <div className="mt-1 flex flex-col gap-3">
+            <div className="flex flex-col gap-2.5 rounded-md border-2 border-dashed border-foreground/20 bg-secondary/20 px-3 py-3 text-sm leading-relaxed font-medium">
+              {dictationGameScriptureParagraphs(readerPage.text).map(
+                (paragraph, index) => (
+                  <p key={index}>{paragraph}</p>
+                ),
+              )}
             </div>
+            <div className="rounded-md border-l-4 border-primary bg-secondary/50 px-3 py-2">
+              <p className="text-[9px] font-black tracking-widest text-primary uppercase">
+                {DICTATION_GAME_SCRIPTURE_MORAL_LABEL}
+              </p>
+              <p className="mt-0.5 text-xs leading-snug font-bold" lang="vi">
+                {readerPage.moral}
+              </p>
+            </div>
+            {finalStatus !== null ? (
+              <div className="rounded-md border-2 border-primary/50 bg-primary/5 px-3 py-2">
+                <p className="text-xs leading-snug font-bold text-primary">
+                  {dictationGameFinalProgressLabel(finalStatus)} —{' '}
+                  {dictationGameFinalStatusLine(finalStatus)}
+                </p>
+              </div>
+            ) : null}
           </div>
-        </div>
+        </BottomSheet>
       ) : null}
     </main>
   );
