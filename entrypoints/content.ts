@@ -751,6 +751,14 @@ function stopFromMessage(keepPlaying: boolean): boolean {
   const video = findVideo();
   // An ad is never paused here, so nothing is taken away while one plays.
   const wasPlaying = video !== null && !video.paused && !isAdShowing();
+  // The video is to stay stopped, so a strip lookup may no longer give it back.
+  if (!keepPlaying) {
+    for (const host of document.querySelectorAll(
+      `[${PAGE_SUBTITLE_LOOKUP_PAUSE_ATTRIBUTE}]`,
+    )) {
+      host.removeAttribute(PAGE_SUBTITLE_LOOKUP_PAUSE_ATTRIBUTE);
+    }
+  }
   // A user STOP during an ad also cancels the automatic resume.
   const suspended = pendingAdResume;
   cancelAdResume();

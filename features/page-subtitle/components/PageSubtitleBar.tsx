@@ -165,6 +165,14 @@ export function PageSubtitleBar({
           return true;
         }}
         onVideoResumeAfterLookup={() => {
+          // No mark, no resume: a STOP took it, or the video played again.
+          if (
+            !shadowRoot?.host.hasAttribute(
+              PAGE_SUBTITLE_LOOKUP_PAUSE_ATTRIBUTE,
+            )
+          ) {
+            return;
+          }
           unmarkLookupPause();
           const video = document.querySelector('#movie_player video');
           if (video instanceof HTMLVideoElement) {

@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { LookupCard } from '@/lib/lookup-stack';
 
+import { installMedia, microphone } from './support/media-fakes';
 import { anchor, startExtension, type Extension } from './support/panel-harness';
 
 type Selection = (
@@ -68,8 +69,8 @@ afterEach(async () => {
   await ext.dispose();
 });
 
-/** The real strip over the page, and a Luyện sample playing under it. */
-async function playSampleUnderStrip() {
+/** The real strip over the page the panel is watching. */
+async function mountStrip() {
   ext = await startExtension();
   const { PageSubtitleBar } = await import(
     '@/features/page-subtitle/components/PageSubtitleBar'
@@ -94,7 +95,12 @@ async function playSampleUnderStrip() {
       }),
     ),
   );
+  return host;
+}
 
+/** The strip, and a Luyện sample playing under it. */
+async function playSampleUnderStrip() {
+  const host = await mountStrip();
   await ext.run(() => ext.panel().handleModeChange('practice'));
   await ext.wait(1500);
   await ext.run(() => ext.panel().handlePlay());
@@ -124,6 +130,51 @@ describe('a strip lookup while a sample plays', () => {
 
     expect(ext.clock.paused).toBe(true);
     expect(ext.clock.now()).toBeLessThan(2);
+  });
+
+  it('stays stopped after Dừng', async () => {
+    await playSampleUnderStrip();
+    await openCard();
+    await ext.run(() => ext.panel().session.stopRiff());
+
+    await closeCard();
+    await ext.wait(1500);
+
+    expect(ext.clock.paused).toBe(true);
+  });
+
+  it('never plays into a take started with the card open', async () => {
+    installMedia();
+    await mountStrip();
+    await ext.run(() => ext.panel().handleModeChange('practice'));
+    await ext.wait(1500);
+    // Played on YouTube: while a sample runs, Ghi âm is off.
+    await ext.run(() => ext.video.play());
+    await openCard();
+    expect(ext.clock.paused).toBe(true);
+    await ext.run(() => ext.panel().handleRecord());
+    await ext.wait(1000);
+    expect(microphone.recording).toBe(1);
+
+    await closeCard();
+    await ext.wait(500);
+
+    expect(ext.clock.paused).toBe(true);
+    expect(microphone.recording).toBe(1);
+  });
+
+  it('stays stopped once the pass has ended with the card open', async () => {
+    await playSampleUnderStrip();
+    await openCard();
+    // Play on YouTube with the card still open, to the end of the sentence.
+    await ext.run(() => ext.video.play());
+    await ext.wait(3000);
+    expect(ext.clock.paused).toBe(true);
+
+    await closeCard();
+    await ext.wait(500);
+
+    expect(ext.clock.paused).toBe(true);
   });
 
   it('ends the pass at a pause on the page once the video has played again', async () => {
@@ -172,5 +223,23 @@ describe('a strip lookup while a sample plays', () => {
     await act(async () => unmountStrip());
 
     expect(host.hasAttribute(MARK)).toBe(false);
+  });
+});
+
+describe('a strip lookup in Xem', () => {
+  it('plays the video on when the card closes', async () => {
+    await mountStrip();
+    await ext.run(() => ext.panel().session.seekToSegment('seg_1000'));
+    await ext.wait(200);
+    await openCard();
+    await ext.wait(1500);
+    expect(ext.clock.paused).toBe(true);
+    const stoppedAt = ext.clock.now();
+
+    await closeCard();
+    await ext.wait(500);
+
+    expect(ext.clock.paused).toBe(false);
+    expect(ext.clock.now()).toBeCloseTo(stoppedAt + 0.5, 1);
   });
 });
