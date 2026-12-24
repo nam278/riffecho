@@ -460,6 +460,7 @@ export function PlayerScreen({
   const flushWatchPosition = useWatchPosition({
     adapter,
     durationMs: opened?.video.durationMs ?? 0,
+    resumeMs: player.status === 'ready' ? player.resumePositionMs : 0,
     enabled: watching && uncaptioned,
     save: saveWatchPositionHere,
   });

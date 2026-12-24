@@ -2,8 +2,10 @@
  * Where Xem is in a video without sentences, which resumes by time (mobile
  * spec §6.3). A look every `SAMPLE_MS` while it plays, in the foreground or
  * not, and a save at most every `SAVE_EVERY_MS`; pausing, going to the
- * background and leaving save at once. Nothing is read before the video has
- * played (the 0 before the resume seek) or off an ad's clock.
+ * background and leaving save at once. Nothing is read before the video itself
+ * has played (an ad does not count) or off an ad's clock. A pre-roll can
+ * swallow the resume seek, so it is sent once more when the video then starts
+ * from the top.
  */
 import { useCallback, useEffect, useRef } from 'react';
 
@@ -13,6 +15,8 @@ import { isForeignDuration } from '@/state/watch';
 
 const SAMPLE_MS = 1_000;
 const SAVE_EVERY_MS = 5_000;
+/** A first look this early is a video that started from the top. */
+const FROM_THE_TOP_MS = 5_000;
 const PLAYING = 1;
 const BUFFERING = 3;
 
@@ -21,12 +25,15 @@ const nothing = async () => undefined;
 export function useWatchPosition({
   adapter,
   durationMs,
+  resumeMs,
   enabled,
   save,
 }: {
   adapter: PlayerAdapter | null;
   /** The stored length: a player reporting another one is showing an ad. */
   durationMs: number;
+  /** Where the video was sought to when it was mounted; 0 = its start. */
+  resumeMs: number;
   enabled: boolean;
   save: (positionMs: number) => Promise<void>;
 }): () => Promise<void> {
@@ -37,16 +44,32 @@ export function useWatchPosition({
   useEffect(() => {
     if (!enabled || adapter === null || durationMs <= 0) return;
     let played = false;
+    let adFirst = false;
     let seen: number | null = null;
     let written: number | null = null;
     let writtenAt = Date.now();
     let timer: ReturnType<typeof setInterval> | undefined;
 
     const look = () => {
-      if (adapter.getState() === PLAYING) played = true;
+      const playing = adapter.getState() === PLAYING;
       const reported = adapter.getDurationMs();
-      if (!played || reported <= 0) return;
-      if (isForeignDuration(durationMs, reported)) return;
+      if (reported <= 0) return;
+      if (isForeignDuration(durationMs, reported)) {
+        adFirst ||= playing && !played;
+        return;
+      }
+      if (!played) {
+        if (!playing) return;
+        played = true;
+        if (
+          adFirst &&
+          resumeMs > 0 &&
+          adapter.getTimeMs() < FROM_THE_TOP_MS
+        ) {
+          adapter.seekTo(resumeMs);
+          return;
+        }
+      }
       seen = adapter.getTimeMs();
     };
     const write = async () => {
@@ -65,7 +88,7 @@ export function useWatchPosition({
     };
     const follow = (state: number) => {
       if (state === PLAYING) {
-        played = true;
+        look();
         timer ??= setInterval(() => {
           look();
           if (Date.now() - writtenAt >= SAVE_EVERY_MS) void write();
@@ -88,7 +111,7 @@ export function useWatchPosition({
       // The player may be destroyed by now: save what was last seen.
       void write();
     };
-  }, [adapter, durationMs, enabled]);
+  }, [adapter, durationMs, enabled, resumeMs]);
 
   return useCallback(() => flushRef.current(), []);
 }

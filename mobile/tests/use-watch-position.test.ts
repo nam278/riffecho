@@ -26,6 +26,8 @@ const DURATION = 600_000;
 const PLAYING = 1;
 const PAUSED = 2;
 const ENDED = 0;
+const UNSTARTED = -1;
+const AD = 15_000;
 
 /** A player whose clock runs with the fake timers while it plays. */
 function fakeAdapter() {
@@ -37,6 +39,10 @@ function fakeAdapter() {
     getTimeMs: vi.fn(time),
     getDurationMs: () => media.duration,
     getState: () => media.state,
+    seekTo: vi.fn((ms: number) => {
+      media.at = ms;
+      media.since = Date.now();
+    }),
     onStateChange: (cb: (state: number) => void) => {
       listeners.add(cb);
       return () => listeners.delete(cb);
@@ -58,18 +64,21 @@ let player: ReturnType<typeof fakeAdapter>;
 let save: ReturnType<typeof vi.fn<(positionMs: number) => Promise<void>>>;
 let flush: () => Promise<void>;
 
-function Probe({ enabled }: { enabled: boolean }) {
+type ProbeProps = { enabled: boolean; resumeMs: number };
+
+function Probe({ enabled, resumeMs }: ProbeProps) {
   flush = useWatchPosition({
     adapter: player.adapter,
     durationMs: DURATION,
+    resumeMs,
     enabled,
     save,
   });
   return null;
 }
 
-const render = (enabled = true) =>
-  act(() => root.render(createElement(Probe, { enabled })));
+const render = (enabled = true, resumeMs = 0) =>
+  act(() => root.render(createElement(Probe, { enabled, resumeMs })));
 const advance = (ms: number) => act(() => vi.advanceTimersByTime(ms));
 const saved = () => save.mock.calls.map(([positionMs]) => positionMs);
 
@@ -158,6 +167,61 @@ describe('useWatchPosition', () => {
     player.set(PAUSED);
 
     expect(saved().every((positionMs) => positionMs >= 100_000)).toBe(true);
+  });
+
+  /** A pre-roll, then the video itself takes its place in the player. */
+  function preRoll(state: number, at: number) {
+    player.media.duration = AD;
+    player.set(PLAYING, 0);
+    advance(5_000);
+    player.media.duration = DURATION;
+    player.set(state, at);
+  }
+
+  it('does not count an ad as the video having played', () => {
+    render(true, 185_000);
+    preRoll(UNSTARTED, 0);
+    advance(10_000);
+    render(false, 185_000);
+
+    expect(saved()).toEqual([]);
+  });
+
+  it('sends the resume seek again when the video starts over after an ad', () => {
+    render(true, 185_000);
+    preRoll(PLAYING, 0);
+    advance(6_000);
+    player.set(PAUSED);
+
+    expect(vi.mocked(player.adapter.seekTo).mock.calls).toEqual([[185_000]]);
+    expect(saved().every((positionMs) => positionMs >= 185_000)).toBe(true);
+    expect(saved().length).toBeGreaterThan(0);
+  });
+
+  it('leaves the video alone when the resume seek held through the ad', () => {
+    render(true, 185_000);
+    preRoll(PLAYING, 185_000);
+    advance(3_000);
+
+    expect(player.adapter.seekTo).not.toHaveBeenCalled();
+  });
+
+  it('does not seek a video that starts near 0 with no ad before it', () => {
+    render(true, 185_000);
+    player.set(PLAYING, 0);
+    advance(3_000);
+
+    expect(player.adapter.seekTo).not.toHaveBeenCalled();
+  });
+
+  it('does not seek again for a mid-roll', () => {
+    render(true, 185_000);
+    player.set(PLAYING, 185_000);
+    advance(2_000);
+    preRoll(PLAYING, 0);
+    advance(3_000);
+
+    expect(player.adapter.seekTo).not.toHaveBeenCalled();
   });
 
   it('saves nothing before the video has played', () => {

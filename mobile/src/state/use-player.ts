@@ -28,6 +28,8 @@ export type PlayerState =
       resumeIndex: number;
       /** Null with sentences; else why there are none. */
       captionGap: CaptionGap | null;
+      /** Where a video without sentences was sought to; 0 = its start. */
+      resumePositionMs: number;
       autoScroll: boolean;
       /** Mobile-only opt-in Xem background audio (mobile spec §8.8). */
       backgroundAudio: boolean;
@@ -124,6 +126,7 @@ export function usePlayerMount(
           video: opened.video,
           resumeIndex: opened.resumeIndex,
           captionGap: opened.captionGap,
+          resumePositionMs: opened.resumePositionMs,
           autoScroll: opened.autoScroll,
           backgroundAudio: opened.backgroundAudio,
           dictationIgnoreEdgeExtras: opened.dictationIgnoreEdgeExtras,
