@@ -603,8 +603,11 @@ export function useDictation(input: UseDictationInput): DictationController {
     videoKey,
   ]);
 
+  // Reads the stored session, not the rendered one: a keystroke replaces that
+  // one, and a new callback would re-render the whole queue.
   const select = useCallback(
     (segmentId: string) => {
+      const session = sessionsRef.current.get(videoKey) ?? null;
       if (!active || segments === null || session === null) {
         return;
       }
@@ -619,7 +622,7 @@ export function useDictation(input: UseDictationInput): DictationController {
         segments,
       );
     },
-    [active, playSessionSegment, segments, session, videoKey, writeSession],
+    [active, playSessionSegment, segments, videoKey, writeSession],
   );
 
   const step = useCallback(
@@ -682,10 +685,8 @@ export function useDictation(input: UseDictationInput): DictationController {
     segments !== null && currentIndex >= 0
       ? (segments[currentIndex] ?? null)
       : null;
-  // A keystroke replaces the session (drafts) but keeps `entries` and
-  // `drafts` object identity. Depend on those slices so typing does not
-  // rebuild the concealed queue's id sets. (`onSelect` still changes with the
-  // session, so SegmentList itself may re-render while typing.)
+  // A keystroke replaces the session (drafts) but keeps `entries`. Depend on
+  // those slices so typing does not rebuild the concealed queue's id sets.
   const entries = session?.entries;
   const drafts = session?.drafts;
   const currentSegmentId = session?.currentSegmentId ?? null;
