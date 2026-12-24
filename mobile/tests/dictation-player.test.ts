@@ -670,6 +670,22 @@ describe('useDictationPlayer with the stored video duration', () => {
     expectPlayed(player, segment);
     player.dispose();
   });
+
+  it('forgets a duration learned from an ad once it gives up on it', async () => {
+    const player = adPlayer({ duration: 60_000 });
+    await render(player.adapter, true);
+    // Nothing stored: the longer ad passes for the video, then the video
+    // itself looks like the ad.
+    player.startAd(110_000, 1_000);
+    await play();
+    await advance(95_000);
+    expect(current?.interrupted).toBe(true);
+    player.video.maxTime = 0;
+    await play();
+    await advance(10_000);
+    expectPlayed(player, segment);
+    player.dispose();
+  });
 });
 
 describe('useDictationPlayer on a slow load', () => {

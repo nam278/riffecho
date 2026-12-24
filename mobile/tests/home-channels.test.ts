@@ -39,6 +39,18 @@ vi.mock('@/platform/captions', () => ({
   loadCaptions: (...args: unknown[]) => loadCaptionsMock(...(args as [])),
 }));
 
+vi.mock('@/screens/Settings', () => ({
+  SettingsScreen: (props: { onDataCleared: () => void }) =>
+    createElement(
+      'button',
+      { onClick: props.onDataCleared, type: 'button' },
+      'Xoá hết',
+    ),
+}));
+
+import { createRiffStorage, type StorageAreaLike } from '@riff/lib/storage';
+
+import { AppShell } from '@/app/AppShell';
 import { runBackLayer } from '@/app/back';
 import { HomeScreen } from '@/screens/Home';
 import { createBrowseMemory, type BrowseMemory } from '@/state/browse';
@@ -282,9 +294,11 @@ describe('search results with channels', () => {
       'Mở Search Video',
     ]);
     const row = button(container, 'Mở kênh TED-Ed');
-    expect(row?.textContent).toContain('@TEDEd · 2M subscribers');
+    expect(row?.textContent).toContain('@TEDEd · 2 Tr người đăng ký');
     expect(row?.className).toContain('min-h-11');
-    expect(row?.querySelector('img')?.className).toContain('rounded-full');
+    expect(row?.querySelector('img')?.parentElement?.className).toContain(
+      'rounded-full',
+    );
     const filter = container.querySelector('[aria-label="Loại kết quả"]');
     expect(filter?.textContent).toBe('VideoKênh');
     expect(byText(container, 'Video')?.getAttribute('aria-pressed')).toBe(
@@ -363,9 +377,9 @@ describe('the channel view', () => {
     expect(requests[1]?.body).toMatchObject({ browseId: TED });
     const heading = container.querySelector('h2');
     expect(heading?.textContent).toBe('TED-Ed');
-    expect(container.textContent).toContain('@TEDEd · 23.1M subscribers');
+    expect(container.textContent).toContain('@TEDEd · 23,1 Tr người đăng ký');
     expect(container.textContent).toContain('Video mới nhất');
-    expect(container.textContent).toContain('5:14 · 542K views · 1 day ago');
+    expect(container.textContent).toContain('5:14 · 542 N lượt xem · 1 ngày trước');
     expect(button(container, 'Mở Search Video')).toBeNull();
     expect(backButton(container)?.className).toContain('size-11');
     expect(sent()).toEqual(['search', 'browse']);
@@ -432,7 +446,14 @@ describe('the channel view', () => {
   });
 
   it('shows an empty channel and a missing one', async () => {
-    youtube({ browse: { contents: {} } });
+    youtube({
+      browse: {
+        contents: {},
+        metadata: {
+          channelMetadataRenderer: { externalId: TED, title: 'TED-Ed' },
+        },
+      },
+    });
     const container = await searched();
     await openTed(container);
     expect(container.textContent).toContain('Kênh này chưa có video');
@@ -443,6 +464,14 @@ describe('the channel view', () => {
     await openTed(container);
     expect(alertText(container)).toContain('Không tìm thấy kênh này');
     expect(byText(container, 'Thử lại')).toBeUndefined();
+  });
+
+  it('offers a retry for a channel reply it cannot read', async () => {
+    youtube({ browse: { contents: {} } });
+    const container = await searched();
+    await openTed(container);
+    expect(container.textContent).not.toContain('Kênh này chưa có video');
+    expect(byText(container, 'Thử lại')).toBeDefined();
   });
 
   it('ignores the reply of a channel that was left', async () => {
@@ -658,5 +687,242 @@ describe('leaving in the middle of things', () => {
     expect(main.scrollTop).toBe(0);
     await click(backButton(container));
     expect(main.scrollTop).toBe(120);
+  });
+});
+
+describe('a channel avatar', () => {
+  const avatar = (container: HTMLElement) =>
+    button(container, 'Mở kênh TED-Ed')!.querySelector('span')!;
+
+  it('shows the first letter until the image arrives, and if it never does', async () => {
+    youtube();
+    const container = await searched();
+    const img = avatar(container).querySelector('img')!;
+    expect(avatar(container).textContent).toBe('T');
+    expect(img.className).toContain('opacity-0');
+
+    await act(async () => {
+      img.dispatchEvent(new Event('error'));
+    });
+    expect(avatar(container).querySelector('img')).toBeNull();
+    expect(avatar(container).textContent).toBe('T');
+  });
+
+  it('shows the image once loaded', async () => {
+    youtube();
+    const container = await searched();
+    await act(async () => {
+      avatar(container).querySelector('img')!.dispatchEvent(new Event('load'));
+    });
+    expect(avatar(container).querySelector('img')!.className).not.toContain(
+      'opacity-0',
+    );
+  });
+});
+
+describe('a search from the keyboard', () => {
+  it('closes the keyboard over the results', async () => {
+    youtube();
+    const container = await renderHome();
+    const input = container.querySelector('input')!;
+    input.focus();
+    await typeAndSubmit(container, 'ted ed');
+    expect(document.activeElement).not.toBe(input);
+  });
+
+  it('keeps it for a link that has to be corrected', async () => {
+    youtube();
+    const container = await renderHome();
+    const input = container.querySelector('input')!;
+    input.focus();
+    await typeAndSubmit(container, 'https://example.com/a');
+    expect(document.activeElement).toBe(input);
+  });
+});
+
+describe('a search that fails', () => {
+  it('keeps what was on screen and adds the error', async () => {
+    youtube();
+    const container = await searched();
+    await openTed(container);
+    youtube({ search: fail });
+    await typeAndSubmit(container, 'another');
+    expect(alertText(container)).toContain('Không tìm được video');
+    expect(container.querySelector('h2')?.textContent).toBe('TED-Ed');
+    await click(backButton(container));
+    expect(button(container, 'Mở Search Video')).not.toBeNull();
+  });
+});
+
+describe('leaving Home while a video is opening', () => {
+  it.each([
+    ['a result', (container: HTMLElement) =>
+      click(button(container, 'Mở Search Video'))],
+    ['a pasted link', (container: HTMLElement) =>
+      typeAndSubmit(container, 'https://youtu.be/abc123XYZ-_')],
+  ])('does not pull the learner into the Player later (%s)', async (_name, open) => {
+    youtube();
+    const slow = held();
+    loadCaptionsMock.mockImplementationOnce(slow.reply as never);
+    const onOpenPlayer = vi.fn();
+    const container = await renderHome(undefined, onOpenPlayer);
+    await typeAndSubmit(container, 'ted ed');
+    await open(container);
+    expect(loadCaptionsMock).toHaveBeenCalled();
+    await unmountAll();
+    await act(async () => slow.release({ ok: true, cached: false }));
+    await settle();
+    expect(onOpenPlayer).not.toHaveBeenCalled();
+  });
+});
+
+describe('a reply that was overtaken', () => {
+  it('leaves no channel list behind for the next search', async () => {
+    const slow = held();
+    let asked = 0;
+    youtube({
+      'channel-search': () => (asked++ === 0 ? slow.reply() : CHANNEL_SEARCH),
+    });
+    const container = await searched();
+    await click(byText(container, 'Kênh'));
+    await typeAndSubmit(container, 'another');
+    await act(async () => slow.release(CHANNEL_SEARCH));
+    await settle();
+    await click(byText(container, 'Kênh'));
+    expect(sent()).toEqual([
+      'search',
+      'channel-search',
+      'search',
+      'channel-search',
+    ]);
+  });
+
+  it.each([
+    ['videos', pageReply as unknown],
+    ['failure', 'fail'],
+  ])("drops a next page of a channel that was left (%s)", async (_name, late) => {
+    const slow = held();
+    let asked = 0;
+    youtube({ page: () => (asked++ === 0 ? slow.reply() : pageReply) });
+    const container = await searched();
+    await openTed(container);
+    await click(byText(container, 'Xem thêm'));
+    await click(backButton(container));
+    await click(button(container, 'Mở kênh BBC Learning'));
+    await act(async () => slow.release(late === 'fail' ? fail() : late));
+    await settle();
+    expect(labels(container)).toHaveLength(2);
+    expect(alertText(container)).toBe('');
+
+    // The other channel's next page is not blocked by the one left behind.
+    await click(byText(container, 'Xem thêm'));
+    expect(asked).toBe(2);
+    expect(labels(container)).toHaveLength(4);
+  });
+
+  it('adds no video a second time from the next page', async () => {
+    const appended = pageReply.onResponseReceivedActions[0]!
+      .appendContinuationItemsAction.continuationItems as unknown[];
+    const first = (
+      channelReply.contents.twoColumnBrowseResultsRenderer.tabs
+        .flatMap(
+          (tab) =>
+            (tab as { tabRenderer?: { content?: { richGridRenderer?: { contents: unknown[] } } } })
+              .tabRenderer?.content?.richGridRenderer?.contents ?? [],
+        )
+    )[0];
+    youtube({
+      page: {
+        onResponseReceivedActions: [
+          {
+            appendContinuationItemsAction: {
+              continuationItems: [first, ...appended],
+            },
+          },
+        ],
+      },
+    });
+    const container = await searched();
+    await openTed(container);
+    await click(byText(container, 'Xem thêm'));
+    expect(labels(container)).toHaveLength(4);
+  });
+
+  it('opens no channel for a handle that resolves after Home was left', async () => {
+    const slow = held();
+    youtube({ resolve: slow.reply });
+    const memory = createBrowseMemory();
+    const container = await renderHome(memory);
+    await typeAndSubmit(container, 'youtube.com/@TEDEd');
+    await unmountAll();
+    await act(async () =>
+      slow.release({ endpoint: { browseEndpoint: { browseId: TED } } }),
+    );
+    await settle();
+    expect(memory.browse.view).toBeNull();
+    expect(sent()).toEqual(['resolve']);
+  });
+});
+
+describe('results kept by the app shell', () => {
+  function storage() {
+    const data = new Map<string, unknown>();
+    const area: StorageAreaLike = {
+      get: async (keys) => {
+        const names =
+          keys == null ? [...data.keys()] : Array.isArray(keys) ? keys : [keys];
+        return Object.fromEntries(
+          names
+            .filter((name) => data.has(name as string))
+            .map((name) => [name, data.get(name as string)]),
+        );
+      },
+      set: async (items) => {
+        for (const [key, value] of Object.entries(items)) data.set(key, value);
+      },
+      remove: async (keys) => {
+        for (const key of Array.isArray(keys) ? keys : [keys]) data.delete(key);
+      },
+    };
+    return createRiffStorage(area);
+  }
+
+  async function renderShell() {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    roots.push(root);
+    await act(async () => {
+      root.render(createElement(AppShell, { storage: storage() }));
+    });
+    await settle();
+    return container;
+  }
+
+  const tab = (container: HTMLElement, name: string) =>
+    click(
+      [...container.querySelectorAll('nav button, [role="tablist"] button')].find(
+        (node) => node.textContent?.trim() === name,
+      ),
+    );
+
+  it('come back after a visit to another tab', async () => {
+    youtube();
+    const container = await renderShell();
+    await typeAndSubmit(container, 'ted ed');
+    await tab(container, 'Cài đặt');
+    await tab(container, 'Học');
+    expect(button(container, 'Mở Search Video')).not.toBeNull();
+    expect(sent()).toEqual(['search']);
+  });
+
+  it('are forgotten when the data is cleared', async () => {
+    youtube();
+    const container = await renderShell();
+    await typeAndSubmit(container, 'ted ed');
+    await tab(container, 'Cài đặt');
+    await click(byText(container, 'Xoá hết'));
+    expect(button(container, 'Mở Search Video')).toBeNull();
+    expect(container.textContent).toContain('Chưa có video nào');
   });
 });

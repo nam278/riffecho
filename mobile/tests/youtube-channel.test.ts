@@ -108,9 +108,38 @@ describe('fetchChannelVideos', () => {
 
   it('is empty for a channel without a video grid', async () => {
     const page = await fetchChannelVideos(CHANNEL_ID, {
-      fetchImpl: answer({ contents: { tabs: [] } }) as never,
+      fetchImpl: answer({
+        contents: { tabs: [] },
+        metadata: {
+          channelMetadataRenderer: { externalId: CHANNEL_ID, title: 'Quiet' },
+        },
+      }) as never,
     });
-    expect(page).toEqual({ channel: null, videos: [], continuation: null });
+    expect(page.channel?.name).toBe('Quiet');
+    expect(page.videos).toEqual([]);
+    expect(page.continuation).toBeNull();
+  });
+
+  it('cannot read a reply with neither a grid nor a channel', async () => {
+    await expect(
+      fetchChannelVideos(CHANNEL_ID, {
+        fetchImpl: answer({ contents: { tabs: [] } }) as never,
+      }),
+    ).rejects.toThrow('unreadable');
+  });
+
+  it('lists a video once even when the grid repeats it', async () => {
+    const item = {
+      richItemRenderer: {
+        content: {
+          videoRenderer: { videoId: 'abc123XYZ-_', title: { simpleText: 'A' } },
+        },
+      },
+    };
+    const page = await fetchChannelVideos(CHANNEL_ID, {
+      fetchImpl: answer(grid(item, item)) as never,
+    });
+    expect(page.videos).toHaveLength(1);
   });
 
   it('says a channel that does not exist was not found', async () => {

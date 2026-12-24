@@ -138,13 +138,16 @@ export function HomeScreen({ storage, onOpenPlayer, memory }: HomeProps) {
   } = useBrowse(kept);
   const searchAbortRef = useRef<AbortController | null>(null);
   const linkAbortRef = useRef<AbortController | null>(null);
-  useEffect(
-    () => () => {
+  // A video still opening when Home is left must not open the Player later.
+  const goneRef = useRef(false);
+  useEffect(() => {
+    goneRef.current = false;
+    return () => {
+      goneRef.current = true;
       searchAbortRef.current?.abort();
       linkAbortRef.current?.abort();
-    },
-    [],
-  );
+    };
+  }, []);
   const [openError, setOpenError] = useState<{
     videoId: string;
     message: string;
@@ -381,6 +384,7 @@ export function HomeScreen({ storage, onOpenPlayer, memory }: HomeProps) {
     setPending({ kind: 'link' });
     try {
       const result = await prepareUrlOpen(storage, url);
+      if (goneRef.current) return;
       if (!result.ok) {
         setError(failureCopy(result.reason));
         return;
@@ -422,7 +426,8 @@ export function HomeScreen({ storage, onOpenPlayer, memory }: HomeProps) {
       setPending(null);
     } catch {
       if (abort.signal.aborted) return;
-      clearResults();
+      // What is on screen stays; only the error is added.
+      setPending(null);
       setError('Không tìm được video. Kiểm tra mạng rồi thử lại.');
     }
   };
@@ -436,6 +441,10 @@ export function HomeScreen({ storage, onOpenPlayer, memory }: HomeProps) {
   const submit = () => {
     if (pendingRef.current !== null || input.kind === 'empty') return;
     setError(null);
+    // The keyboard would cover what comes next; a bad link stays to be fixed.
+    if (input.kind !== 'invalid-link') {
+      (document.activeElement as HTMLElement | null)?.blur();
+    }
     if (input.kind === 'btw') {
       if (settings === null) {
         setError('Chưa đọc được cài đặt. Thử lại sau ít phút.');
@@ -467,6 +476,7 @@ export function HomeScreen({ storage, onOpenPlayer, memory }: HomeProps) {
         storage,
         `https://www.youtube.com/watch?v=${item.videoId}`,
       );
+      if (goneRef.current) return;
       if (!result.ok) {
         setOpenError({
           videoId: item.videoId,
@@ -493,6 +503,7 @@ export function HomeScreen({ storage, onOpenPlayer, memory }: HomeProps) {
     const mode = await prepareRecentOpen(storage, item.videoId).catch(
       () => 'watch' as PracticeMode,
     );
+    if (goneRef.current) return;
     setPending(null);
     onOpenPlayer(item.videoId, mode);
   };

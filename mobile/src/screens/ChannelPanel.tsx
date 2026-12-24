@@ -54,7 +54,7 @@ export function ChannelPanel({
         >
           <ArrowLeft aria-hidden="true" className="size-5" />
         </Button>
-        <ChannelAvatar url={channel.avatarUrl} />
+        <ChannelAvatar name={channel.name} url={channel.avatarUrl} />
         <div className="min-w-0 flex-1">
           <h2
             className="truncate text-base font-black outline-none"

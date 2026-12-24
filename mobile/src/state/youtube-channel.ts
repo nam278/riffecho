@@ -103,7 +103,7 @@ function videoFromLockup(
 
 /** The videos and next-page token of one grid's direct children. */
 function readGrid(items: unknown[]): Omit<ChannelPage, 'channel'> {
-  const videos: YoutubeSearchItem[] = [];
+  const videos = new Map<string, YoutubeSearchItem>();
   let continuation: string | null = null;
   for (const item of items) {
     if (!isRecord(item)) continue;
@@ -125,9 +125,9 @@ function readGrid(items: unknown[]): Omit<ChannelPage, 'channel'> {
       : isRecord(content.videoRenderer)
         ? videoFromRenderer(content.videoRenderer)
         : null;
-    if (video !== null) videos.push(video);
+    if (video !== null) videos.set(video.videoId, video);
   }
-  return { videos, continuation };
+  return { videos: [...videos.values()], continuation };
 }
 
 export async function fetchChannelVideos(
@@ -150,8 +150,13 @@ export async function fetchChannelVideos(
     throw new Error('unreadable channel reply');
   }
   const grid = findAll(reply.contents, 'richGridRenderer')[0];
+  const channel = channelOf(reply);
+  // Neither a grid nor a channel: not an empty channel, a reply to retry.
+  if (grid === undefined && channel === null) {
+    throw new Error('unreadable channel reply');
+  }
   return {
-    channel: channelOf(reply),
+    channel,
     ...readGrid(Array.isArray(grid?.contents) ? grid.contents : []),
   };
 }

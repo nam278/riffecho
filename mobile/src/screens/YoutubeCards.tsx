@@ -3,9 +3,16 @@
  * same in the results and the channel view, and a compact channel row. One
  * border each, the whole row being the tap surface.
  */
-import { ChevronRight, Loader2, UserRound } from 'lucide-react';
+import { useState } from 'react';
+
+import { ChevronRight, Loader2 } from 'lucide-react';
 
 import { ROW_CARD, ROW_TAP } from '@/screens/card-row';
+import {
+  viPublished,
+  viSubscribers,
+  viViews,
+} from '@/state/youtube-format';
 import type {
   YoutubeChannel,
   YoutubeSearchItem,
@@ -65,8 +72,8 @@ function VideoCard({
   const meta = [
     item.channel,
     item.durationText,
-    item.viewCountText,
-    item.publishedText,
+    viViews(item.viewCountText ?? ''),
+    viPublished(item.publishedText ?? ''),
   ]
     .filter((part) => part !== undefined && part !== '')
     .join(' · ');
@@ -120,27 +127,37 @@ function VideoCard({
   );
 }
 
-export function ChannelAvatar({ url }: { url: string }) {
-  return url !== '' ? (
-    <img
-      alt=""
-      className="size-11 shrink-0 rounded-full bg-muted object-cover"
-      loading="lazy"
-      src={url}
-    />
-  ) : (
+/**
+ * The first letter on a muted circle, and the channel's image over it once it
+ * has loaded: a slow or broken image never shows the broken-picture icon.
+ */
+export function ChannelAvatar({ name, url }: { name: string; url: string }) {
+  const [loaded, setLoaded] = useState('');
+  const [failed, setFailed] = useState('');
+  const [letter = ''] = Array.from(name.replace(/^@/, '').trim());
+  return (
     <span
       aria-hidden="true"
-      className="grid size-11 shrink-0 place-items-center rounded-full bg-muted text-muted-foreground"
+      className="relative grid size-11 shrink-0 place-items-center overflow-hidden rounded-full bg-muted text-lg font-black text-muted-foreground uppercase"
     >
-      <UserRound className="size-5" />
+      {letter}
+      {url !== '' && failed !== url ? (
+        <img
+          alt=""
+          className={`absolute inset-0 size-full object-cover ${loaded === url ? '' : 'opacity-0'}`}
+          loading="lazy"
+          onError={() => setFailed(url)}
+          onLoad={() => setLoaded(url)}
+          src={url}
+        />
+      ) : null}
     </span>
   );
 }
 
-/** `@handle · 2M subscribers`, whichever the reply had. */
+/** `@handle · 2 Tr người đăng ký`, whichever the reply had. */
 export function channelMeta(channel: YoutubeChannel): string {
-  return [channel.handle, channel.subscribersText]
+  return [channel.handle, viSubscribers(channel.subscribersText)]
     .filter((part) => part !== '')
     .join(' · ');
 }
@@ -171,7 +188,7 @@ export function ChannelList({
               }}
               type="button"
             >
-              <ChannelAvatar url={channel.avatarUrl} />
+              <ChannelAvatar name={channel.name} url={channel.avatarUrl} />
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-bold">
                   {channel.name}

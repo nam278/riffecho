@@ -201,3 +201,15 @@ describe('a pasted channel link', () => {
     });
   });
 });
+
+describe('local and www hosts', () => {
+  it.each([
+    'www.something',
+    'WWW.example',
+    'router.lan',
+    'nas.local',
+    'jira.internal',
+  ])('are addresses, never searched: %s', (input) => {
+    expect(classifyHomeInput(input)).toEqual({ kind: 'invalid-link' });
+  });
+});

@@ -43,7 +43,8 @@ const COMMON_ENDINGS = new Set(
     'com net org edu gov mil int info biz io co ai app dev me tv cc xyz ' +
     'online site tech store shop blog news page link live club pro cloud ' +
     'wiki vn uk us de fr jp kr cn tw hk sg th id my ph in au nz ca br mx ' +
-    'ar es it pt nl be ch at se no dk fi pl cz ru ua tr za eu gg ly to so fm'
+    'ar es it pt nl be ch at se no dk fi pl cz ru ua tr za eu gg ly to so fm ' +
+    'internal local lan'
   ).split(' '),
 );
 
@@ -53,7 +54,7 @@ function isBareAddress(host: string): boolean {
   const ending = host.slice(host.lastIndexOf('.') + 1).toLowerCase();
   return (
     !/\p{L}/u.test(ending) ||
-    host.toLowerCase() === 'localhost' ||
+    /^(?:localhost$|www\.)/i.test(host) ||
     host.startsWith('[') ||
     ending.startsWith('xn--') ||
     COMMON_ENDINGS.has(ending)
