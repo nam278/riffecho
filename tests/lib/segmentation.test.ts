@@ -57,8 +57,8 @@ function expectWellFormed(segments: readonly Segment[]) {
 }
 
 describe('parser version', () => {
-  it('is 7, so cached transcripts re-segment', () => {
-    expect(PARSER_VERSION).toBe(7);
+  it('is 8, so cached transcripts re-segment', () => {
+    expect(PARSER_VERSION).toBe(8);
   });
 });
 
@@ -90,6 +90,9 @@ describe('credit cues', () => {
     'Reviewer: April May',
     'Người dịch: Trần Thị Thu, 2020',
     'Reviewer: Lupita D’Angelo',
+    // Xuân, thu and đông are given names; a season only on their own.
+    'Người dịch: Lê Xuân 2020',
+    'Biên dịch: Đỗ Đông, 2021',
   ])('drops %j', (credit) => {
     expect(isCreditCue(credit)).toBe(true);
   });
@@ -137,6 +140,18 @@ describe('credit cues', () => {
     // A year after a preposition, a month or a season is a date being said.
     'Editor: In 2020.',
     'Editor: Since 2010',
+    'Editor: By 2020.',
+    'Editor: Within 2020',
+    'Editor: Through 2020',
+    'Người dịch: Trước 2020',
+    'Người dịch: Sau 2015',
+    'Người dịch: Khoảng 2010',
+    'Người dịch: Tới 2010',
+    'Người dịch: Hồi 2015',
+    'Người dịch: Hè 2019',
+    'Người dịch: Xuân 2020',
+    'Người dịch: Thu 2020',
+    'Người dịch: Đông 2020',
     'Reviewer: March 2019',
     'Translator: Summer 2020.',
     'Editor: Christmas 1999',

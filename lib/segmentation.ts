@@ -191,13 +191,16 @@ const NOT_NAMES = new Set(
 const DATE_WORDS = new Set(
   (
     'in on at of since from until till during before after around circa for ' +
-    'to with about near between ' +
+    'to with about near between by within through ' +
     'january february march april may june july august september october ' +
     'november december jan feb mar apr jun jul aug sep sept oct nov dec ' +
     'spring summer autumn fall winter christmas easter ' +
-    'vào trong từ đến cuối đầu giữa tháng mùa năm ngày tết'
+    'vào trong từ đến cuối đầu giữa tháng mùa năm ngày tết ' +
+    'trước sau khoảng tới hồi hè'
   ).split(' '),
 );
+/** Seasons that are also given names: a date only as the word before a year. */
+const SEASONS_OR_NAMES = new Set('xuân thu đông'.split(' '));
 /** Said, not signed: "Go!", "Really?", "I'm", "Let's". Not "O'Brien". */
 const SPOKEN_FORM = /[!?]|['’](?:m|s|t|d|re|ve|ll)$/iu;
 
@@ -236,7 +239,11 @@ export function isCreditCue(text: string): boolean {
     // "ZDF, 2020": a year closes a credit, but is nobody on its own.
     if (tokens.length > 1 && YEAR.test(tokens.at(-1)!)) {
       tokens.pop();
-      if (tokens.some((token) => DATE_WORDS.has(token.toLowerCase()))) {
+      if (
+        tokens.some((token) => DATE_WORDS.has(token.toLowerCase())) ||
+        (tokens.length === 1 &&
+          SEASONS_OR_NAMES.has(tokens[0]!.toLowerCase()))
+      ) {
         return false;
       }
     }
