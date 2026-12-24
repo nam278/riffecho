@@ -412,7 +412,7 @@ Năm tab trên mobile, giữ thứ tự và copy như extension:
 - Tiêu đề trang “Cài đặt” cùng cỡ các tab khác; dải tab lề 16px, chữ 12px để đủ năm tab ở 360px (mỗi tab ≥44×44pt).
 - Mỗi tuỳ chọn là một hàng nhãn + gợi ý + **switch** (copy-in shadcn `components/ui/switch.tsx`; chạm chữ cũng đổi), thay nút Bật/Tắt của extension.
 - **Kiểu**: năm skin trên một hàng năm cột đều.
-- Gợi ý ngắn hơn extension ở Dừng video khi tra từ, Phát nền ở Xem, Bỏ qua từ lệch đầu/cuối, Game Nghe chép; gợi ý nói về dữ liệu gửi đi/lưu lại giữ nguyên.
+- Gợi ý ngắn hơn extension ở Dừng video khi tra từ, Phát nền ở Xem, Game Nghe chép; gợi ý nói về dữ liệu gửi đi/lưu lại giữ nguyên.
 - Tab AI: ô system prompt `/btw` chỉ hiện khi `/btw` bật (bản nháp chưa lưu bị bỏ, prompt đã lưu không đổi).
 
 Lưu ý mobile:
