@@ -782,7 +782,6 @@ export function HomeScreen({
   const [fullFor, setFullFor] = useState<string | null>(null);
   const toggleQueued = (item: YoutubeSearchItem) => {
     setBtwHintOpen(false);
-    setQueueError(null);
     const done = queue.toggle({
       ...item,
       // A list view's rows do not repeat the channel its header names.
@@ -818,7 +817,11 @@ export function HomeScreen({
   const [queueSheetOpen, setQueueSheetOpen] = useState(false);
   // The keyboard takes the room the bar sits in.
   const [typing, setTyping] = useState(false);
-  const [queueError, setQueueError] = useState<string | null>(null);
+  /** Why a queued video did not open, said while it is still queued. */
+  const [queueError, setQueueError] = useState<{
+    videoId: string;
+    message: string;
+  } | null>(null);
   const queueBarShown = queued.length > 0 && !typing;
   /** Open a queued video in Xem; it leaves the queue once it can play. */
   const playQueued = async (item: YoutubeSearchItem) => {
@@ -843,13 +846,19 @@ export function HomeScreen({
       );
       if (leave.aborted) return;
       if (!result.ok) {
-        setQueueError(failureCopy(result.reason));
+        setQueueError({
+          videoId: item.videoId,
+          message: failureCopy(result.reason),
+        });
         return;
       }
       queue.remove(item.videoId);
       onOpenPlayer(result.videoId, 'watch', { kind: 'queue' });
     } catch {
-      setQueueError(failureCopy('fetch-failed'));
+      setQueueError({
+        videoId: item.videoId,
+        message: failureCopy('fetch-failed'),
+      });
     } finally {
       setPending(null);
     }
@@ -1171,12 +1180,12 @@ export function HomeScreen({
         data-home-queue=""
       >
         <div className="mx-auto flex max-w-md flex-col gap-1 rounded-2xl border-2 border-foreground bg-card p-1.5 text-card-foreground">
-          {queueError !== null ? (
+          {queued.some((video) => video.videoId === queueError?.videoId) ? (
             <p
               className="px-2 text-xs font-bold text-destructive"
               role="alert"
             >
-              {queueError}
+              {queueError?.message}
             </p>
           ) : null}
           <div className="flex gap-2">

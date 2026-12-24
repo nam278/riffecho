@@ -339,6 +339,10 @@ describe('the bar over the tabs', () => {
     expect(bar(container)?.querySelector('[role="alert"]')?.textContent).toBe(
       'Video này cần đăng nhập để mở phụ đề.',
     );
+    // The reason goes with its video.
+    await click(add(container, 'Lesson Two'));
+    await click(remove(container, 'Lesson One'));
+    expect(bar(container)?.querySelector('[role="alert"]')).toBeNull();
   });
 });
 
