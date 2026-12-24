@@ -4,7 +4,6 @@ import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
-import { IDLE_CHECK_CLASS } from '@/components/idle-check';
 import { DictationCard } from '@/features/dictation/components/DictationCard';
 import { checkDictation } from '@/lib/dictation';
 
@@ -131,9 +130,7 @@ describe('DictationCard', () => {
     )!;
 
     expect(check.disabled).toBe(true);
-    for (const name of IDLE_CHECK_CLASS.split(' ')) {
-      expect(check.classList).toContain(name);
-    }
+    expect(check.hasAttribute('data-idle-check')).toBe(true);
   });
 
   it('reports typing only while the field holds text and has the focus', async () => {
@@ -437,7 +434,7 @@ describe('DictationCard during an ad', () => {
 const buttons = (node: HTMLElement) =>
   [...node.querySelectorAll('button')].map((item) => item.textContent?.trim());
 const navRow = (node: HTMLElement) =>
-  node.querySelector('[aria-label="Câu sau"]')!.parentElement!.className;
+  node.querySelector('[aria-label="Câu sau"]')!.parentElement!;
 const answered = {
   draft: 'two green planets',
   entry: {
@@ -460,12 +457,10 @@ describe('DictationCard while the sentence plays', () => {
 });
 
 describe('the next step after an answer', () => {
-  const filledNext = '[&>button:nth-child(2)]:bg-primary!';
-
   it('fills Câu sau, and nothing else', () => {
     const node = render(answered);
 
-    expect(navRow(node)).toContain(filledNext);
+    expect(navRow(node).hasAttribute('data-next-step')).toBe(true);
     expect(filled(node)).toEqual([]);
   });
 
@@ -475,7 +470,10 @@ describe('the next step after an answer', () => {
     ['with nowhere to go', { ...answered, canNext: false }],
     ['during an ad', { ...answered, disabled: true }],
   ])('leaves the row quiet %s', (_name, patch) => {
-    expect(navRow(render(patch))).not.toContain(filledNext);
+    const row = navRow(render(patch));
+
+    expect(row.hasAttribute('data-quiet')).toBe(true);
+    expect(row.hasAttribute('data-next-step')).toBe(false);
   });
 });
 

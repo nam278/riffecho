@@ -4,7 +4,6 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
-import { QUIET_NAV_ROW_CLASS } from '@/components/SentenceNavRow';
 import {
   GuidedDrillCard,
   type GuidedDrillCardProps,
@@ -118,23 +117,21 @@ describe('the Luyện card', () => {
       take,
       checkResult: checkDictation(TARGET, 'we went to beach'),
     };
-    const row = (patch: Partial<GuidedDrillCardProps>) =>
-      render(patch).querySelector('[aria-label="Câu sau"]')!.parentElement!
-        .className;
-    const filledNext = '[&>button:nth-child(2)]:bg-primary!';
+    const nextIsStep = (patch: Partial<GuidedDrillCardProps>) =>
+      render(patch)
+        .querySelector('[aria-label="Câu sau"]')!
+        .parentElement!.hasAttribute('data-next-step');
 
-    expect(row(checked)).toContain(filledNext);
-    expect(row({ take, checkGate: ready })).not.toContain(filledNext);
-    expect(row({ ...checked, nextAvailable: false })).not.toContain(filledNext);
-    expect(row({ ...checked, controlsDisabled: true })).not.toContain(filledNext);
+    expect(nextIsStep(checked)).toBe(true);
+    expect(nextIsStep({ take, checkGate: ready })).toBe(false);
+    expect(nextIsStep({ ...checked, nextAvailable: false })).toBe(false);
+    expect(nextIsStep({ ...checked, controlsDisabled: true })).toBe(false);
   });
 
   it('keeps the navigation row quiet', () => {
     const next = render({}).querySelector('[aria-label="Câu sau"]')!;
 
-    for (const name of QUIET_NAV_ROW_CLASS.split(' ')) {
-      expect(next.parentElement!.classList).toContain(name);
-    }
+    expect(next.parentElement!.hasAttribute('data-quiet')).toBe(true);
   });
 
   it('shows the recording disclosure before the take, then in Tuỳ chọn', () => {

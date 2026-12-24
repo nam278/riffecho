@@ -16,12 +16,8 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { DictationResultView } from '@/components/DictationResultView';
-import { IDLE_CHECK_CLASS } from '@/components/idle-check';
-import {
-  FILLED_NEXT,
-  QUIET_NAV_ROW_CLASS,
-  SentenceNavRow,
-} from '@/components/SentenceNavRow';
+import { idleCheck } from '@/components/idle-check';
+import { SentenceNavRow } from '@/components/SentenceNavRow';
 import { LoopBar } from '@/features/drill/components/LoopBar';
 import { LiveTranscriptPanel } from '@/features/drill/components/LiveTranscriptPanel';
 import type { DrillCheckGate } from '@/features/drill/drill-check';
@@ -476,7 +472,7 @@ export function GuidedDrillCard({
             <Button
               aria-describedby={statusId}
               aria-label="Kiểm tra — so chữ Máy nghe với câu đích"
-              className={cn(actionClass, IDLE_CHECK_CLASS)}
+              {...idleCheck(actionClass)}
               disabled={!canCheck}
               onClick={onCheck}
               type="button"
@@ -621,21 +617,17 @@ export function GuidedDrillCard({
           skip, or advance from any state. Navigation never auto-plays and
           never commits a Kiểm tra/game check. */}
       <SentenceNavRow
-        className={cn(
-          'mt-1.5 shrink-0',
-          QUIET_NAV_ROW_CLASS,
-          checkResult !== null &&
-            nextAvailable &&
-            !controlsDisabled &&
-            !busy &&
-            FILLED_NEXT,
-        )}
+        className="mt-1.5 shrink-0"
         disabled={controlsDisabled || busy}
         nextDisabled={!nextAvailable}
+        nextIsStep={
+          checkResult !== null && nextAvailable && !controlsDisabled && !busy
+        }
         onNext={onNext}
         onPrevious={onPrevious}
         onSkip={onSkip}
         previousDisabled={!previousAvailable}
+        quiet
       />
 
       {/* Where the audio goes, before the first take; then in Tuỳ chọn. */}

@@ -12,12 +12,8 @@ import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { DictationResultView } from '@/components/DictationResultView';
-import { IDLE_CHECK_CLASS } from '@/components/idle-check';
-import {
-  FILLED_NEXT,
-  QUIET_NAV_ROW_CLASS,
-  SentenceNavRow,
-} from '@/components/SentenceNavRow';
+import { idleCheck } from '@/components/idle-check';
+import { SentenceNavRow } from '@/components/SentenceNavRow';
 import {
   DICTATION_RATES,
   dictationWordCount,
@@ -467,7 +463,7 @@ export function DictationCard({
               <span className="truncate">Xem đáp án</span>
             </Button>
             <Button
-              className={`${THIRD_ACTION} ${IDLE_CHECK_CLASS}`}
+              {...idleCheck(THIRD_ACTION)}
               disabled={!canCheck}
               onClick={handleCheck}
               size="sm"
@@ -483,13 +479,15 @@ export function DictationCard({
       )}
 
       <SentenceNavRow
-        className={`shrink-0 ${QUIET_NAV_ROW_CLASS} ${nextIsStep ? FILLED_NEXT : ''}`}
+        className="shrink-0"
         disabled={disabled}
         nextDisabled={!canNext}
+        nextIsStep={nextIsStep}
         onNext={onNext}
         onPrevious={onPrevious}
         onSkip={onSkip}
         previousDisabled={!canPrevious}
+        quiet
       />
 
       {/* Tuỳ chọn mirrors the Luyện card: the rate segmented control

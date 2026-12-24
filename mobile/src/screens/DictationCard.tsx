@@ -54,7 +54,7 @@ import {
 import { formatTimeMs } from '@riff/lib/format';
 import type { Segment } from '@riff/lib/messages';
 
-import { FILLED_NEXT, QUIET_NAV_ROW } from '@/screens/nav-row';
+import { TOUCH_NAV_ROW } from '@/screens/nav-row';
 import { PassButton } from '@/screens/PassButton';
 import { useKeyboardReveal } from '@/state/use-keyboard-reveal';
 
@@ -411,11 +411,11 @@ export function DictationCard({
         )}
 
         <SentenceNavRow
-          className={
-            nextIsStep ? `${QUIET_NAV_ROW} ${FILLED_NEXT}` : QUIET_NAV_ROW
-          }
+          className={TOUCH_NAV_ROW}
           disabled={disabled}
           nextDisabled={!canNext}
+          nextIsStep={nextIsStep}
+          quiet
           previousDisabled={!canPrevious}
           onNext={onNext}
           onPrevious={onPrevious}

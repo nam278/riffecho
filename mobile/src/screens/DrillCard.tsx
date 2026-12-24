@@ -50,7 +50,7 @@ import type { Segment } from '@riff/lib/messages';
 import type { MicPermissionState, RecorderStage } from '@riff/lib/recorder';
 
 import { LiveTranscriptPanel } from '@/screens/LiveTranscriptPanel';
-import { QUIET_NAV_ROW } from '@/screens/nav-row';
+import { TOUCH_NAV_ROW } from '@/screens/nav-row';
 import { PassButton } from '@/screens/PassButton';
 import type { DrillCheckGate } from '@/state/drill-check';
 import type { RecorderMeterStore } from '@/state/recorder-meter';
@@ -648,7 +648,8 @@ export function DrillCard(props: DrillCardProps) {
 
       {rangeSource === 'manual' ? null : (
         <SentenceNavRow
-          className={`mt-1.5 ${QUIET_NAV_ROW}`}
+          className={`mt-1.5 ${TOUCH_NAV_ROW}`}
+          quiet
           disabled={busy}
           nextDisabled={!canNext}
           previousDisabled={!canPrevious}

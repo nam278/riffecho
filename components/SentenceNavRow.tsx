@@ -4,18 +4,17 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
 /**
- * The row on the practice cards of both apps: no border, fill or shadow, so
- * the card's own actions lead. Passed as `className`. The `!` beats the skins'
- * unlayered `shadow-[` / border rules.
+ * `quiet`: no border, fill or shadow, so the card's own actions lead. The `!`
+ * beats the skins' unlayered `shadow-[` / border rules.
  */
-export const QUIET_NAV_ROW_CLASS =
+const QUIET_CLASS =
   '[&>button]:border-transparent! [&>button]:bg-transparent! [&>button]:shadow-none!';
 
 /**
- * Fills the middle button (Câu sau) of that row: the next step after an
+ * `nextIsStep`: fills the middle button (Câu sau), the next step after an
  * answer. The extra `nth-child` beats the quiet rules above.
  */
-export const FILLED_NEXT =
+const NEXT_STEP_CLASS =
   '[&>button:nth-child(2)]:border-foreground! [&>button:nth-child(2)]:bg-primary! [&>button:nth-child(2)]:text-primary-foreground! [&>button:nth-child(2):active]:bg-primary/80!';
 
 export type SentenceNavRowProps = {
@@ -24,6 +23,8 @@ export type SentenceNavRowProps = {
   disabled?: boolean;
   previousDisabled?: boolean;
   nextDisabled?: boolean;
+  quiet?: boolean;
+  nextIsStep?: boolean;
   onPrevious: () => void;
   onNext: () => void;
   onSkip: () => void;
@@ -37,13 +38,24 @@ export function SentenceNavRow({
   className,
   disabled = false,
   nextDisabled = false,
+  nextIsStep = false,
   onNext,
   onPrevious,
   onSkip,
   previousDisabled = false,
+  quiet = false,
 }: SentenceNavRowProps) {
   return (
-    <div className={cn('grid grid-cols-3 gap-1.5', className)}>
+    <div
+      className={cn(
+        'grid grid-cols-3 gap-1.5',
+        quiet && QUIET_CLASS,
+        className,
+        nextIsStep && NEXT_STEP_CLASS,
+      )}
+      data-next-step={nextIsStep ? '' : undefined}
+      data-quiet={quiet ? '' : undefined}
+    >
       <Button
         aria-label="Câu trước"
         className="px-1 text-[11px] font-black"
