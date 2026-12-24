@@ -138,7 +138,7 @@ export type GuidedDrillCardProps = {
 const STOP = 'w-full text-foreground [&_svg]:text-destructive';
 
 const actionClass =
-  'h-9 min-w-0 px-1 text-[11px] font-black tracking-[0.06em] uppercase';
+  'h-9 min-w-0 gap-1 px-0.5 text-[11px] font-black tracking-[0.06em] uppercase';
 
 /**
  * Sticky one-sentence Luyện card (v1.33): hear the sample, record, hear your

@@ -80,7 +80,7 @@ function ChatBubble({ message }: { message: BtwChatMessage }) {
     <div className={cn('flex', user ? 'justify-end' : 'justify-start')}>
       <div
         className={cn(
-          'max-w-[85%] rounded-lg border-2 px-2.5 py-1.5 text-sm leading-relaxed whitespace-pre-wrap',
+          'max-w-[85%] rounded-lg border-2 px-2.5 py-1.5 text-sm leading-relaxed wrap-anywhere whitespace-pre-wrap',
           user
             ? 'border-foreground bg-primary text-primary-foreground'
             : 'border-foreground/20 bg-card text-card-foreground',

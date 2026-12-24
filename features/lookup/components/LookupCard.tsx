@@ -460,7 +460,7 @@ export function LookupCard({
   return (
     <Card
       aria-label={`Tra từ: ${card.text}`}
-      className="pointer-events-auto fixed z-50 gap-2 border-2 border-foreground py-2 shadow-[4px_4px_0_0_var(--foreground)]"
+      className="pointer-events-auto fixed z-50 gap-2 border-2 border-foreground py-2 wrap-anywhere shadow-[4px_4px_0_0_var(--foreground)]"
       data-lookup-card=""
       data-lookup-card-id={card.id}
       role="dialog"

@@ -126,7 +126,7 @@ export function SentenceExplainCard({
     >
       <Card
         aria-label="Giải thích câu này"
-        className="pointer-events-auto h-full gap-2 border-2 border-foreground py-2 shadow-[4px_4px_0_0_var(--foreground)]"
+        className="pointer-events-auto h-full gap-2 border-2 border-foreground py-2 wrap-anywhere shadow-[4px_4px_0_0_var(--foreground)]"
         data-sentence-explain=""
         role="dialog"
         size="sm"

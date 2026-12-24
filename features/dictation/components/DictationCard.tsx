@@ -64,7 +64,7 @@ type DictationCardProps = {
 };
 
 /** One of the three unanswered actions; compact so "Xem đáp án" fits 320px. */
-const THIRD_ACTION = 'w-full min-w-0 px-1 text-[11px] font-black';
+const THIRD_ACTION = 'w-full min-w-0 gap-0.5 px-0.5 text-[11px] font-black';
 
 /**
  * Nghe chép card (v1.10, issues #48–#52). Since ticket I1 it follows the

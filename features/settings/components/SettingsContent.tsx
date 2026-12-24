@@ -80,12 +80,12 @@ export function SettingsContent({
       value={tab}
     >
       <TabsList
-        className="comic-shadow-sm flex h-auto! min-h-8 w-full min-w-0 justify-start overflow-x-auto overscroll-x-contain rounded-lg border-2 border-foreground bg-muted/60 p-0.5 [scrollbar-width:thin]"
+        className="comic-shadow-sm flex h-auto! min-h-8 w-full min-w-0 justify-start overflow-x-auto overflow-y-hidden overscroll-x-contain rounded-lg border-2 border-foreground bg-muted/60 p-0.5 [scrollbar-width:none]"
         id="settings-tabs"
       >
         {SETTINGS_TABS.map((settingsTab) => (
           <TabsTrigger
-            className="h-6 min-w-fit flex-1 rounded-md px-1 text-[11px] font-black text-foreground/80 dark:text-foreground/80"
+            className="h-6 min-w-fit flex-1 rounded-md px-0.5 text-[11px] font-black text-foreground/80 dark:text-foreground/80"
             key={settingsTab.value}
             value={settingsTab.value}
           >
@@ -102,7 +102,7 @@ export function SettingsContent({
             </span>
             <ToggleGroup
               aria-label="Kiểu giao diện"
-              className="comic-shadow-sm grid w-full grid-cols-5 gap-0.5 rounded-lg border-2 border-foreground bg-card p-0.5"
+              className="comic-shadow-sm grid w-full grid-cols-[repeat(5,auto)] gap-0.5 rounded-lg border-2 border-foreground bg-card p-0.5"
               onValueChange={(values) => {
                 const next = values[0];
                 if (isThemeStyle(next)) {
