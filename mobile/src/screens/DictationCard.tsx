@@ -3,7 +3,8 @@
  * (`features/dictation/components/DictationCard.tsx`): comic-panel
  * presentation, options-panel rate control and copy. Mobile deltas per spec: explicit
  * first-play tap instead of autoplay on entry (no sentence autofocus),
- * 44pt targets, no Enter shortcuts or translation line (P3), and a
+ * 44pt targets, Enter only checks (none of the extension's other Enter
+ * shortcuts), no translation line (P3), and a
  * compact one-row header (title + time range + status chip; no eyebrow
  * or decorative icon) + shorter textarea once answered (layout review).
  * Speed lives in the Tuỳ chọn panel and replay shares the action row
@@ -20,7 +21,7 @@ import {
   Sparkles,
   Square,
 } from 'lucide-react';
-import { useId, useState } from 'react';
+import { useId, useRef, useState, type KeyboardEvent } from 'react';
 
 import { DictationResultView } from '@riff/components/DictationResultView';
 import { SentenceNavRow } from '@riff/components/SentenceNavRow';
@@ -47,6 +48,7 @@ import { formatTimeMs } from '@riff/lib/format';
 import type { Segment } from '@riff/lib/messages';
 
 import { FILLED_NEXT, QUIET_NAV_ROW } from '@/screens/nav-row';
+import { useKeyboardReveal } from '@/state/use-keyboard-reveal';
 
 type DictationCardProps = {
   segment: Segment;
@@ -124,12 +126,32 @@ export function DictationCard({
   const canNext = currentIndex < total - 1 || gapElsewhere;
   const [optionsOpen, setOptionsOpen] = useState(false);
   const optionsId = useId();
-  // One filled button: Nghe câu until this sentence was heard, then Kiểm
-  // tra, then (once answered) Câu sau in the row below.
+  // One filled button: Nghe câu until this sentence was heard or something is
+  // typed, then Kiểm tra, then (once answered) Câu sau in the row below.
+  const checkIsStep = (hasPlayed || typedWords > 0) && !summaryShown;
   const PlayIcon = playing ? Square : hasPlayed ? RotateCcw : Play;
   const playLabel = playing ? 'Dừng' : hasPlayed ? 'Phát lại' : 'Nghe câu';
   const playAction = playing ? onStop : onPlay;
   const nextIsStep = answered && !summaryShown && canNext && !disabled;
+  const fieldRef = useRef<HTMLTextAreaElement>(null);
+  const actionsRef = useRef<HTMLDivElement>(null);
+  useKeyboardReveal(fieldRef, actionsRef, draft);
+  // A dictation answer is one sentence: Enter checks it and never adds a line.
+  const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    // An IME composition Enter confirms a candidate. `keyCode` 229 covers
+    // keyboards that only report it that way.
+    if (
+      event.key !== 'Enter' ||
+      event.nativeEvent.isComposing ||
+      event.keyCode === 229
+    ) {
+      return;
+    }
+    event.preventDefault();
+    if (event.repeat || !canCheck) return;
+    onCheck();
+    event.currentTarget.blur();
+  };
 
   return (
     <Card
@@ -197,7 +219,10 @@ export function DictationCard({
           aria-label={`Chép câu ${currentIndex + 1}`}
           className={`w-full resize-none rounded-xl border-2 border-foreground bg-card px-3 py-2.5 text-base font-bold text-card-foreground ${answered ? 'min-h-14' : 'min-h-16'}`}
           disabled={disabled}
+          enterKeyHint="done"
           onChange={(event) => onDraftChange(event.target.value)}
+          onKeyDown={handleKeyDown}
+          ref={fieldRef}
           autoCapitalize="none"
           autoCorrect="off"
           spellCheck={false}
@@ -255,7 +280,7 @@ export function DictationCard({
             </div>
           </div>
         ) : (
-          <div className="grid grid-cols-3 gap-1.5">
+          <div className="grid scroll-mb-2 grid-cols-3 gap-1.5" ref={actionsRef}>
             {/* Equal thirds like the Câu trước / Câu sau / Bỏ qua row below
                 (owner feedback 2026-12-13): the natural-width Xem đáp án
                 button used to stretch this row out of balance. */}
@@ -265,7 +290,7 @@ export function DictationCard({
               onClick={playAction}
               type="button"
               variant={
-                playing || hasPlayed || summaryShown ? 'outline' : 'default'
+                playing || checkIsStep || summaryShown ? 'outline' : 'default'
               }
             >
               <PlayIcon aria-hidden="true" className="size-3.5 shrink-0" />
@@ -286,7 +311,7 @@ export function DictationCard({
               disabled={!canCheck}
               onClick={onCheck}
               type="button"
-              variant={hasPlayed && !summaryShown ? 'default' : 'outline'}
+              variant={checkIsStep ? 'default' : 'outline'}
             >
               <Check aria-hidden="true" className="size-3.5 shrink-0" />
               <span className="truncate">Kiểm tra</span>

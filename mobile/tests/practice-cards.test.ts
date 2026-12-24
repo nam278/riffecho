@@ -6,7 +6,7 @@
 import { createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { act } from 'react-dom/test-utils';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DictationCard } from '@/screens/DictationCard';
 import { DictationSummary } from '@/screens/DictationSummary';
@@ -147,10 +147,22 @@ const icon = (node: HTMLElement) =>
 
 describe('DictationCard next step (one filled button)', () => {
   it('before the sentence was played, Nghe câu is the primary with Play', async () => {
-    const { container } = await render(dictation({ draft: 'typed early' }));
+    const { container } = await render(dictation());
     expect(filled(container)).toEqual(['Nghe câu']);
     expect(icon(button(container, 'Nghe câu'))).toContain('lucide-play');
+  });
+
+  it('hands the fill to Kiểm tra once the field holds text', async () => {
+    const { container } = await render(dictation({ draft: 'typed early' }));
+    expect(filled(container)).toEqual(['Kiểm tra']);
     expect(button(container, 'Kiểm tra').disabled).toBe(false);
+  });
+
+  it('keeps every action outline while the summary leads, text or not', async () => {
+    const { container } = await render(
+      dictation({ draft: 'typed early', summaryShown: true }),
+    );
+    expect(filled(container)).toEqual([]);
   });
 
   it('after playing, Phát lại is outline and Kiểm tra takes over', async () => {
@@ -339,6 +351,150 @@ describe('DictationCard after a check', () => {
     expect(box?.getAttribute('autocorrect')).toBe('off');
     expect(box?.getAttribute('autocapitalize')).toBe('none');
     expect(box?.getAttribute('spellcheck')).toBe('false');
+  });
+});
+
+/** A keydown on the dictation field; false when the line break was stopped. */
+async function press(
+  container: HTMLElement,
+  init: KeyboardEventInit & { keyCode?: number },
+): Promise<boolean> {
+  const box = container.querySelector('textarea') as HTMLTextAreaElement;
+  let passed = true;
+  await act(async () => {
+    passed = box.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        bubbles: true,
+        cancelable: true,
+        key: 'Enter',
+        ...init,
+      }),
+    );
+  });
+  return passed;
+}
+
+describe('the dictation keyboard', () => {
+  it('asks for a Done key', async () => {
+    const { container } = await render(dictation());
+    expect(
+      container.querySelector('textarea')?.getAttribute('enterkeyhint'),
+    ).toBe('done');
+  });
+
+  it('checks on Enter, without a line break, and closes the keyboard', async () => {
+    const onCheck = vi.fn();
+    const { container } = await render(
+      dictation({ draft: 'a short sentence', onCheck }),
+    );
+    const box = container.querySelector('textarea') as HTMLTextAreaElement;
+    box.focus();
+    expect(await press(container, {})).toBe(false);
+    expect(onCheck).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).not.toBe(box);
+  });
+
+  it.each([
+    ['nothing is typed', { draft: '  ' }, {}],
+    ['the key is held', { draft: 'a short sentence' }, { repeat: true }],
+  ])('does nothing on Enter when %s', async (_name, props, init) => {
+    const onCheck = vi.fn();
+    const { container } = await render(dictation({ ...props, onCheck }));
+    expect(await press(container, init)).toBe(false);
+    expect(onCheck).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['is composing', { isComposing: true }],
+    ['reports the composition key code', { keyCode: 229 }],
+  ])('leaves Enter to the keyboard while it %s', async (_name, init) => {
+    const onCheck = vi.fn();
+    const { container } = await render(
+      dictation({ draft: 'a short sentence', onCheck }),
+    );
+    expect(await press(container, init)).toBe(true);
+    expect(onCheck).not.toHaveBeenCalled();
+  });
+});
+
+describe('the keyboard over Nghe chép', () => {
+  const vv = Object.assign(new EventTarget(), { height: 640, offsetTop: 0 });
+  let rowBottom = 500;
+  let scrolled: Array<[Element, unknown]> = [];
+  const original = window.visualViewport;
+
+  beforeEach(() => {
+    vv.height = 640;
+    vv.offsetTop = 0;
+    rowBottom = 500;
+    scrolled = [];
+    Object.defineProperty(window, 'visualViewport', {
+      configurable: true,
+      value: vv,
+    });
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(
+      () => ({ bottom: rowBottom }) as DOMRect,
+    );
+    Element.prototype.scrollIntoView = function (arg?: unknown) {
+      scrolled.push([this, arg]);
+    };
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    Object.defineProperty(window, 'visualViewport', {
+      configurable: true,
+      value: original,
+    });
+  });
+
+  /** Let the reveal wait for the layout it follows. */
+  const frame = () =>
+    act(async () => {
+      await new Promise((resolve) => requestAnimationFrame(() => resolve(null)));
+    });
+
+  async function keyboard(height: number) {
+    vv.height = height;
+    await act(async () => {
+      vv.dispatchEvent(new Event('resize'));
+    });
+    await frame();
+  }
+
+  const actionRow = (container: HTMLElement) =>
+    button(container, 'Kiểm tra').parentElement;
+
+  it('scrolls the whole button row above it once the field has focus', async () => {
+    const { container } = await render(dictation());
+    container.querySelector('textarea')?.focus();
+    await keyboard(340);
+    expect(scrolled.at(-1)).toEqual([actionRow(container), { block: 'end' }]);
+    // Room under the row, so its border and shadow clear the keyboard too.
+    expect(actionRow(container)?.className).toContain('scroll-mb-2');
+  });
+
+  it('follows the row down when the text wraps', async () => {
+    const { container, rerender } = await render(dictation({ draft: 'one' }));
+    container.querySelector('textarea')?.focus();
+    rowBottom = 300;
+    await keyboard(340);
+    expect(scrolled).toEqual([]);
+
+    rowBottom = 360;
+    await rerender(dictation({ draft: 'one two three four five six' }));
+    await frame();
+    expect(scrolled.at(-1)?.[0]).toBe(actionRow(container));
+  });
+
+  it('leaves the screen alone while the row is visible or the field is not focused', async () => {
+    const { container } = await render(dictation());
+    await keyboard(340);
+    expect(scrolled).toEqual([]);
+
+    container.querySelector('textarea')?.focus();
+    await keyboard(640);
+    expect(scrolled).toEqual([]);
   });
 });
 
