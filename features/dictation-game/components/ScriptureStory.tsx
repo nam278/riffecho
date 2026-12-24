@@ -5,8 +5,7 @@
  */
 
 import { dictationGameScriptureParagraphs } from '@/lib/dictation-game';
-
-import { DICTATION_GAME_SCRIPTURE_MORAL_LABEL } from '../copy';
+import { DICTATION_GAME_SCRIPTURE_MORAL_LABEL } from '@/lib/dictation-game/library';
 
 type ScriptureStoryProps = {
   text: string;

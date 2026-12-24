@@ -1,5 +1,3 @@
-
-
 /**
  * Vietnamese copy for the Tây Du Ký game layer (v1.32, issues #118/#120).
  *
@@ -26,36 +24,6 @@ import {
   dictationGameVolumeLabel,
 } from '@/lib/dictation-game/library';
 import type { DictationGamePrestigeView } from './journey';
-
-// The library words live with the shared view model.
-export {
-  DICTATION_GAME_LIBRARY_BACK_TO_PRACTICE,
-  DICTATION_GAME_LIBRARY_CLOSE_LABEL,
-  DICTATION_GAME_LIBRARY_CURRENT_CHAPTER,
-  DICTATION_GAME_LIBRARY_DESCRIPTION,
-  DICTATION_GAME_LIBRARY_EMPTY,
-  DICTATION_GAME_LIBRARY_EMPTY_VOLUME,
-  DICTATION_GAME_LIBRARY_LOADING,
-  DICTATION_GAME_LIBRARY_NEXT,
-  DICTATION_GAME_LIBRARY_NGOS_TAB,
-  DICTATION_GAME_LIBRARY_PAGES_TAB,
-  DICTATION_GAME_LIBRARY_PREVIOUS,
-  DICTATION_GAME_LIBRARY_RETRY,
-  DICTATION_GAME_LIBRARY_SETTINGS_HINT,
-  DICTATION_GAME_LIBRARY_TITLE,
-  DICTATION_GAME_LIBRARY_UNAVAILABLE,
-  DICTATION_GAME_LIBRARY_VOLUME_SELECTOR_LABEL,
-  DICTATION_GAME_SCRIPTURE_MORAL_LABEL,
-  dictationGameChapterHeading,
-  dictationGameChapterLine,
-  dictationGameFinalProgressLabel,
-  dictationGameFinalStatusForPage,
-  dictationGameFinalStatusLine,
-  dictationGamePrestigeMissingLine,
-  dictationGameScriptureProgress,
-  dictationGameScriptureStamp,
-  dictationGameVolumeLabel,
-} from '@/lib/dictation-game/library';
 
 export const DICTATION_GAME_SETTINGS_LABEL = 'Game Nghe chép';
 

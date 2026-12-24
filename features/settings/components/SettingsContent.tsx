@@ -10,8 +10,6 @@ import { TranslationBar } from '@/components/TranslationBar';
 import { AiSettingsSection } from '@/features/ai/components/AiSettingsSection';
 import { BtwPromptField } from '@/features/ai/components/BtwPromptField';
 import {
-  DICTATION_GAME_LIBRARY_SETTINGS_HINT,
-  DICTATION_GAME_LIBRARY_TITLE,
   DICTATION_GAME_SETTINGS_HINT,
   DICTATION_GAME_SETTINGS_LABEL,
 } from '@/features/dictation-game/copy';
@@ -25,6 +23,10 @@ import {
   THEME_ORDER,
   THEME_STYLE_ORDER,
 } from '@/lib/theme';
+import {
+  DICTATION_GAME_LIBRARY_SETTINGS_HINT,
+  DICTATION_GAME_LIBRARY_TITLE,
+} from '@/lib/dictation-game/library';
 
 import type { SettingsSectionsProps } from '../settings-types';
 import { SETTINGS_TABS, type SettingsTab } from '../tabs';

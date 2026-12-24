@@ -17,13 +17,12 @@ import {
   type DictationGameScripturePage,
   type DictationGameTier,
 } from '@/lib/dictation-game';
-
 import {
   dictationGameChapterLine,
   dictationGameFinalStatusForPage,
   dictationGameFinalStatusLine,
   dictationGameVolumeLabel,
-} from './copy';
+} from '@/lib/dictation-game/library';
 
 export type DictationGameShareCardKind = 'chapter' | 'final' | 'ngo';
 

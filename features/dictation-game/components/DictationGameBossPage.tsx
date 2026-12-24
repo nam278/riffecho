@@ -14,14 +14,14 @@ import {
   type DictationGameSaveStatus,
   type DictationGameScriptureId,
 } from '@/lib/dictation-game';
-
-import { dictationGamePortraitKeyForEntityId } from '../art';
 import {
   dictationGameFinalProgressLabel,
   dictationGameFinalStatusForPage,
   dictationGameFinalStatusLine,
-  dictationGameScriptureSaveNote,
-} from '../copy';
+} from '@/lib/dictation-game/library';
+
+import { dictationGamePortraitKeyForEntityId } from '../art';
+import { dictationGameScriptureSaveNote } from '../copy';
 import type { DictationGamePrestigeView } from '../journey';
 import { DictationGamePortrait } from './DictationGamePortrait';
 import { PrestigeCard } from './PrestigeCard';

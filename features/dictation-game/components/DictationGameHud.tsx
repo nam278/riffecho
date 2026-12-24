@@ -23,13 +23,13 @@ import type {
   DictationGameSkill,
 } from '@/lib/dictation-game';
 import { cn } from '@/lib/utils';
-
-import { dictationGamePortraitKeyForEntityId } from '../art';
 import {
-  DICTATION_GAME_JOURNEY_OPEN,
   DICTATION_GAME_LIBRARY_TITLE,
   dictationGameChapterLine,
-} from '../copy';
+} from '@/lib/dictation-game/library';
+
+import { dictationGamePortraitKeyForEntityId } from '../art';
+import { DICTATION_GAME_JOURNEY_OPEN } from '../copy';
 import { useDictationGameBanners } from '../hooks/useDictationGameBanners';
 import { dictationGameHud } from '../rules';
 import { DictationGamePortrait } from './DictationGamePortrait';

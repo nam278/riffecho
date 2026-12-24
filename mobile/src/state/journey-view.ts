@@ -149,8 +149,6 @@ const COMPANIONS_HINT =
 const COMPANIONS_CARRIED_HINT =
   'Các đồng hành đã đi cùng từ quyển trước, nên có mặt ngay từ đầu quyển này. Chỉ là nhịp truyện, không đổi cách chấm.';
 
-export { dictationGameVolumeLabel };
-
 /** Heading of the card counts: the cards of the quyển being played. */
 export function dictationGameJourneyNgoStatLabel(volumeNumber: number): string {
   return `Thẻ Quyển ${volumeNumber}`;

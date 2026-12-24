@@ -58,7 +58,6 @@ import {
   dictationGameJourneyNgoStatLabel,
   dictationGameJourneyRecentNgos,
   dictationGameJourneyView,
-  dictationGameVolumeLabel,
   dictationGamePrestigeEyebrow,
   dictationGamePrestigeNextLine,
   dictationGamePrestigeStartedLine,
@@ -68,7 +67,10 @@ import {
   type DictationGameJourneyCompanionView,
   type DictationGameJourneyPlayerView,
 } from '@/state/journey-view';
-import { dictationGamePrestigeMissingLine } from '@riff/lib/dictation-game/library';
+import {
+  dictationGamePrestigeMissingLine,
+  dictationGameVolumeLabel,
+} from '@riff/lib/dictation-game/library';
 
 /** The protagonist frame changes at chapter-boundary form milestones. */
 const PLAYER_FRAME_CLASS: Record<

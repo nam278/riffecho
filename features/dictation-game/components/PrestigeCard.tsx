@@ -9,6 +9,7 @@
 
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import { dictationGamePrestigeMissingLine } from '@/lib/dictation-game/library';
 
 import '../journey-drawer.css';
 import {
@@ -16,7 +17,6 @@ import {
   DICTATION_GAME_PRESTIGE_DESCRIPTION,
   DICTATION_GAME_PRESTIGE_HEADING,
   DICTATION_GAME_PRESTIGE_TITLE,
-  dictationGamePrestigeMissingLine,
   dictationGamePrestigeEyebrow,
   dictationGamePrestigeNextLine,
   dictationGamePrestigeSummaryLine,

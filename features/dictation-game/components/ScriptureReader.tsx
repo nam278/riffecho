@@ -30,22 +30,20 @@ import { cn } from '@/lib/utils';
 import type { DictationGameScriptureId } from '@/lib/dictation-game';
 
 import '../scripture-dialog.css';
-import {
-  DICTATION_GAME_LIBRARY_CLOSE_LABEL,
-  DICTATION_GAME_LIBRARY_NEXT,
-  DICTATION_GAME_LIBRARY_PREVIOUS,
-  DICTATION_GAME_SHARE_ACTION,
-  dictationGameFinalProgressLabel,
-  dictationGameFinalStatusForPage,
-  dictationGameFinalStatusLine,
-  dictationGameScriptureProgress,
-  dictationGameScriptureStamp,
-} from '../copy';
+import { DICTATION_GAME_SHARE_ACTION } from '../copy';
 import { useDictationGameShare } from '../hooks/useDictationGameShare';
 import { dictationGameTargetOwnsArrowKeys } from '../keys';
 import {
   dictationGameLibraryReaderPosition,
   type DictationGameLibraryReaderPage,
+  DICTATION_GAME_LIBRARY_CLOSE_LABEL,
+  DICTATION_GAME_LIBRARY_NEXT,
+  DICTATION_GAME_LIBRARY_PREVIOUS,
+  dictationGameFinalProgressLabel,
+  dictationGameFinalStatusForPage,
+  dictationGameFinalStatusLine,
+  dictationGameScriptureProgress,
+  dictationGameScriptureStamp,
 } from '@/lib/dictation-game/library';
 import { dictationGameSharePageCard } from '../share';
 import { ScriptureStory } from './ScriptureStory';
