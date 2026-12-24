@@ -1351,7 +1351,7 @@ function AiSection({
         ariaLabel="AI model"
         error={catalog.error}
         isManual={isManual}
-        key={providerId}
+        key={`model:${providerId}`}
         manualInputLabel="Model ID tự cấu hình"
         modelId={displayModelId}
         models={models}

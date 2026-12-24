@@ -302,6 +302,23 @@ describe('Cài đặt layout', () => {
 });
 
 describe('switching the AI provider', () => {
+  it('draws the key and model fields once, however often the tab redraws', async () => {
+    const warn = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const container = await renderSettings();
+    await click(tab(container, 'AI'));
+    await click(tab(container, 'Dịch'));
+    await click(tab(container, 'AI'));
+
+    expect(
+      container.querySelectorAll('[aria-label="API key Google Gemini"]'),
+    ).toHaveLength(1);
+    expect(container.querySelectorAll('[aria-label="AI model"]')).toHaveLength(1);
+    expect(
+      warn.mock.calls.filter(([text]) => String(text).includes('same key')),
+    ).toEqual([]);
+    warn.mockRestore();
+  });
+
   const lesson = {
     aiLessonModel: 'gemini-4-hydrogen',
     aiLessonEffort: 'low',
