@@ -4,12 +4,15 @@ import type { Segment } from '@riff/lib/messages';
 
 import {
   activeSegmentIndexAt,
+  spokenSegmentIndexAt,
   dictationPreferredSegmentId,
   isAdJump,
   isForeignDuration,
   playerErrorNotice,
+  nearEnd,
   seekTargetMs,
   shouldAutoScroll,
+  startsOver,
   fullscreenVideoWidthCss,
   videoWidthCss,
   watchMainView,
@@ -20,6 +23,71 @@ const SEGMENTS: Segment[] = [
   { id: 'seg_4000', startMs: 4_000, endMs: 9_000, text: 'Two' },
   { id: 'seg_12000', startMs: 12_000, endMs: 15_000, text: 'Three' },
 ];
+
+describe('a place at or near the end (§6.3)', () => {
+  it.each([
+    // 5 s of a short video, 2 % of a long one, whichever is larger.
+    [60_000, 54_999, false],
+    [60_000, 55_000, true],
+    [600_000, 587_999, false],
+    [600_000, 588_000, true],
+    [600_000, 700_000, true],
+    [0, 55_000, false],
+  ])('of %i ms: %i is %s', (durationMs, positionMs, expected) => {
+    expect(nearEnd(positionMs, durationMs)).toBe(expected);
+  });
+
+  const rows = [
+    { startMs: 0, endMs: 5_000 },
+    { startMs: 280_000, endMs: 289_000 },
+    { startMs: 290_000, endMs: 300_000 },
+  ];
+
+  it('starts over from the last sentence when it closes the video', () => {
+    expect(startsOver(rows, 2, 300_000)).toBe(true);
+    // Its start is 10 s from the end; its end is what closes the video.
+    expect(startsOver(rows, 1, 300_000)).toBe(false);
+  });
+
+  it('starts over from any sentence that begins in the tail', () => {
+    const late = [...rows, { startMs: 299_000, endMs: 300_000 }];
+    expect(startsOver(late, 3, 300_000)).toBe(true);
+    expect(startsOver(late, 2, 300_000)).toBe(false);
+  });
+
+  it('keeps the last sentence of a video that goes on long after it', () => {
+    expect(startsOver(rows, 2, 600_000)).toBe(false);
+  });
+
+  it('starts over across a silent outro of up to a minute', () => {
+    const outro = [
+      { startMs: 0, endMs: 5_000 },
+      { startMs: 280_000, endMs: 285_000 },
+    ];
+    // Five minutes with 15 s of outro.
+    expect(startsOver(outro, 1, 300_000)).toBe(true);
+    expect(startsOver(outro, 1, 345_000)).toBe(true);
+    expect(startsOver(outro, 1, 345_001)).toBe(false);
+    // Only the last sentence reaches that far.
+    expect(startsOver(outro, 0, 60_000)).toBe(false);
+  });
+
+  it('keeps the place when there is no sentence or no length', () => {
+    expect(startsOver([], 0, 300_000)).toBe(false);
+    expect(startsOver(rows, 2, 0)).toBe(false);
+  });
+});
+
+describe('spokenSegmentIndexAt', () => {
+  it('is the last sentence that has started, lit or not', () => {
+    expect(spokenSegmentIndexAt(SEGMENTS, -1)).toBe(-1);
+    expect(spokenSegmentIndexAt(SEGMENTS, 0)).toBe(0);
+    // In the long gap, and after the last sentence.
+    expect(spokenSegmentIndexAt(SEGMENTS, 10_000)).toBe(1);
+    expect(spokenSegmentIndexAt(SEGMENTS, 999_000)).toBe(SEGMENTS.length - 1);
+    expect(spokenSegmentIndexAt([], 5_000)).toBe(-1);
+  });
+});
 
 describe('activeSegmentIndexAt', () => {
   it('returns -1 before the first segment', () => {

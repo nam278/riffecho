@@ -11,6 +11,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { RiffStorage, ThemeMode, ThemeStyle } from '@riff/lib/storage';
 
+import { afterLaunch } from '@/app/launch-screen';
 import { setSystemBarsStyle } from '@/platform/system-bars';
 import { resolveDark } from '@/state/settings-view';
 
@@ -82,7 +83,8 @@ export function useAppearance(
     root.classList.toggle('dark', dark);
     root.dataset.themeStyle = skin;
     root.style.colorScheme = dark ? 'dark' : 'light';
-    void setSystemBarsStyle(theme, dark);
+    // The launch screen follows the device, and so do the bars over it.
+    afterLaunch(() => void setSystemBarsStyle(theme, dark));
   }, [mediaDark, skin, theme]);
 
   return { theme, skin, setTheme, setSkin };

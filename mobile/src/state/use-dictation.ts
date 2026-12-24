@@ -182,6 +182,7 @@ export function useDictationSession(
   // flush points below own immediate writes).
   useEffect(() => {
     if (!loaded || session === null) return;
+    if (loadedForRef.current !== videoId) return;
     const timer = setTimeout(() => {
       enqueueSave(videoId, session);
     }, SAVE_DEBOUNCE_MS);
@@ -224,6 +225,8 @@ export function useDictationSession(
   const currentSegmentId = session?.currentSegmentId ?? null;
   useEffect(() => {
     if (!enabled || !loaded || currentSegmentId === null) return;
+    // A render behind a change of video, this is still the last one's sentence.
+    if (loadedForRef.current !== videoId) return;
     void saveActiveSegment(storage, videoId, currentSegmentId).catch(
       () => undefined,
     );

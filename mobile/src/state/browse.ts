@@ -1,33 +1,57 @@
 /**
  * What Home shows in place of the recents (mobile spec §6.2): the search
- * results with their Video | Kênh filter, and the channel view on top. Kept
- * in memory for the app session so a trip to the Player returns here; never
- * stored. Each request follows a tap, and a reply that was superseded is
- * dropped (its `AbortSignal` is the generation).
+ * results with their Video | Kênh | Playlist filter, and one channel or
+ * playlist view on top. Kept in memory for the app session so a trip to the
+ * Player returns here; never stored. Each request follows a tap, and a reply
+ * that was superseded is dropped (its `AbortSignal` is the generation).
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import type { PlaylistOpen } from '@/state/playlist-recents';
+import type { VideoSource } from '@/state/video-source';
 import {
   ChannelNotFoundError,
   fetchChannelVideos,
   fetchMoreChannelVideos,
-  type ChannelPage,
 } from '@/state/youtube-channel';
+import { videoCount } from '@/state/youtube-format';
+import {
+  fetchMorePlaylistVideos,
+  fetchPlaylistVideos,
+  PlaylistUnavailableError,
+} from '@/state/youtube-playlist';
 import {
   searchYouTubeChannels,
+  searchYouTubePlaylists,
   type YoutubeChannel,
+  type YoutubePlaylist,
   type YoutubeSearchItem,
   type YoutubeSearchResults,
 } from '@/state/youtube-search';
 
-export type ResultFilter = 'video' | 'channel';
+export type ResultFilter = 'video' | 'channel' | 'playlist';
 
-export type ChannelList =
+/** The filters that have a search of their own, sent when first picked. */
+type ListFilter = Exclude<ResultFilter, 'video'>;
+type Found = { channel: YoutubeChannel; playlist: YoutubePlaylist };
+
+export type SearchList<T> =
   | { status: 'loading' | 'error' }
-  | { status: 'ready'; channels: YoutubeChannel[] };
+  | { status: 'ready'; items: T[] };
 
-export type ChannelView = {
-  channel: YoutubeChannel;
+type SearchLists = { [K in ListFilter]: SearchList<Found[K]> | null };
+
+const SEARCHES = {
+  channel: searchYouTubeChannels,
+  playlist: searchYouTubePlaylists,
+};
+
+/** What a list view is of. */
+export type ViewTarget =
+  | { kind: 'channel'; channel: YoutubeChannel }
+  | { kind: 'playlist'; playlist: YoutubePlaylist };
+
+export type ListView = ViewTarget & {
   status: 'loading' | 'ready' | 'error' | 'missing';
   videos: YoutubeSearchItem[];
   continuation: string | null;
@@ -35,13 +59,54 @@ export type ChannelView = {
   more: 'idle' | 'loading' | 'error';
 };
 
+export function viewId(target: ViewTarget): string {
+  return target.kind === 'channel'
+    ? target.channel.channelId
+    : target.playlist.playlistId;
+}
+
+/** What a video opened from a playlist is remembered with. */
+export function playlistOpen(
+  source: VideoSource | undefined,
+  view: ListView | null = null,
+): PlaylistOpen | undefined {
+  if (source?.kind !== 'playlist') return undefined;
+  const listed = view?.kind === 'playlist' ? view.playlist : null;
+  return {
+    playlistId: source.playlistId,
+    title: source.title ?? '',
+    channel: listed?.channel ?? '',
+    videoCount: videoCount(listed?.videoCountText ?? ''),
+    // A row of 0 is a video the list did not have.
+    position: source.row || source.linkIndex,
+  };
+}
+
+/** The source of a video picked in this view. */
+export function sourceFrom(view: ListView, videoId: string): VideoSource {
+  const row = view.videos.findIndex((video) => video.videoId === videoId) + 1;
+  return view.kind === 'channel'
+    ? {
+        kind: 'channel',
+        channelId: view.channel.channelId,
+        name: view.channel.name,
+        row,
+      }
+    : {
+        kind: 'playlist',
+        playlistId: view.playlist.playlistId,
+        title: view.playlist.title || null,
+        row,
+        linkIndex: null,
+      };
+}
+
 export type Browse = YoutubeSearchResults & {
   /** '' while there are no search results. */
   query: string;
   filter: ResultFilter;
-  /** The channels-only search, asked for when "Kênh" is picked. */
-  channelList: ChannelList | null;
-  view: ChannelView | null;
+  lists: SearchLists;
+  view: ListView | null;
 };
 
 const NOTHING: Browse = {
@@ -49,7 +114,7 @@ const NOTHING: Browse = {
   videos: [],
   channels: [],
   filter: 'video',
-  channelList: null,
+  lists: { channel: null, playlist: null },
   view: null,
 };
 
@@ -70,11 +135,15 @@ export function createBrowseMemory(): BrowseMemory {
  * with its retry, rather than sending it again unasked.
  */
 function settled(browse: Browse): Browse {
-  const { channelList, view } = browse;
+  const { lists, view } = browse;
+  const stopped = <T,>(list: SearchList<T> | null): SearchList<T> | null =>
+    list?.status === 'loading' ? { status: 'error' } : list;
   return {
     ...browse,
-    channelList:
-      channelList?.status === 'loading' ? { status: 'error' } : channelList,
+    lists: {
+      channel: stopped(lists.channel),
+      playlist: stopped(lists.playlist),
+    },
     view:
       view === null
         ? null
@@ -86,19 +155,29 @@ function settled(browse: Browse): Browse {
   };
 }
 
-/** The reply's channel details, over what the tapped row already showed. */
-function mergeChannel(
-  shown: YoutubeChannel,
-  read: ChannelPage['channel'],
-): YoutubeChannel {
+/** The reply's details, over what the tapped row already showed. */
+function merged<T extends object>(shown: T, read: T | null): T {
   if (read === null) return shown;
-  return {
-    channelId: shown.channelId,
-    name: read.name || shown.name,
-    handle: read.handle || shown.handle,
-    subscribersText: read.subscribersText || shown.subscribersText,
-    avatarUrl: read.avatarUrl || shown.avatarUrl,
-  };
+  return Object.fromEntries(
+    Object.entries(shown).map(([key, value]) => [
+      key,
+      read[key as keyof T] || value,
+    ]),
+  ) as T;
+}
+
+/** The first page of a view, with what its reply says about the list. */
+async function firstPage(target: ViewTarget, signal: AbortSignal) {
+  if (target.kind === 'channel') {
+    const page = await fetchChannelVideos(target.channel.channelId, { signal });
+    const channel = merged(target.channel, page.channel);
+    return { page, target: { kind: target.kind, channel } };
+  }
+  const page = await fetchPlaylistVideos(target.playlist.playlistId, {
+    signal,
+  });
+  const playlist = merged(target.playlist, page.playlist);
+  return { page, target: { kind: target.kind, playlist } };
 }
 
 export function useBrowse(memory: BrowseMemory) {
@@ -114,20 +193,25 @@ export function useBrowse(memory: BrowseMemory) {
     },
     [memory],
   );
-  const listRequest = useRef<AbortController | null>(null);
+  // One per filter: picking Playlist does not cut off the channel search.
+  const listRequests = useRef<Partial<Record<ListFilter, AbortController>>>({});
   const viewRequest = useRef<AbortController | null>(null);
   const pageBusy = useRef(false);
 
+  const abortListSearches = useCallback(() => {
+    for (const request of Object.values(listRequests.current)) request.abort();
+  }, []);
+
   useEffect(
     () => () => {
-      listRequest.current?.abort();
+      abortListSearches();
       viewRequest.current?.abort();
     },
-    [],
+    [abortListSearches],
   );
 
   const patchView = useCallback(
-    (change: (view: ChannelView) => ChannelView) => {
+    (change: (view: ListView) => ListView) => {
       update((current) =>
         current.view === null
           ? current
@@ -137,7 +221,7 @@ export function useBrowse(memory: BrowseMemory) {
     [update],
   );
 
-  /** A new request for the channel view; whatever ran for it is dropped. */
+  /** A new request for the list view; whatever ran for it is dropped. */
   const startViewRequest = () => {
     viewRequest.current?.abort();
     pageBusy.current = false;
@@ -145,75 +229,90 @@ export function useBrowse(memory: BrowseMemory) {
     return viewRequest.current;
   };
 
-  const loadChannelList = async () => {
+  const loadList = async <K extends ListFilter>(filter: K) => {
     const { query } = browseRef.current;
-    listRequest.current?.abort();
+    listRequests.current[filter]?.abort();
     const request = new AbortController();
-    listRequest.current = request;
-    update((current) => ({ ...current, channelList: { status: 'loading' } }));
-    let channelList: ChannelList;
+    listRequests.current[filter] = request;
+    const show = (list: SearchList<Found[K]>) =>
+      update((current) => ({
+        ...current,
+        lists: { ...current.lists, [filter]: list },
+      }));
+    show({ status: 'loading' });
+    let list: SearchList<Found[K]>;
     try {
-      const channels = await searchYouTubeChannels(query, {
-        signal: request.signal,
-      });
-      channelList = { status: 'ready', channels };
+      const search = SEARCHES[filter] as (
+        words: string,
+        options: { signal: AbortSignal },
+      ) => Promise<Found[K][]>;
+      list = {
+        status: 'ready',
+        items: await search(query, { signal: request.signal }),
+      };
     } catch {
-      channelList = { status: 'error' };
+      list = { status: 'error' };
     }
-    if (request.signal.aborted) return;
-    update((current) => ({ ...current, channelList }));
+    if (!request.signal.aborted) show(list);
   };
 
-  const loadChannel = async (channel: YoutubeChannel) => {
+  const openView = async (target: ViewTarget) => {
     const request = startViewRequest();
+    const shown = {
+      status: 'loading' as const,
+      videos: [],
+      continuation: null,
+      more: 'idle' as const,
+    };
     update((current) => ({
       ...current,
-      view: {
-        channel,
-        status: 'loading',
-        videos: [],
-        continuation: null,
-        more: 'idle',
-      },
+      view:
+        target.kind === 'channel'
+          ? { kind: target.kind, channel: target.channel, ...shown }
+          : { kind: target.kind, playlist: target.playlist, ...shown },
     }));
     try {
-      const page = await fetchChannelVideos(channel.channelId, {
-        signal: request.signal,
-      });
+      const read = await firstPage(target, request.signal);
       if (request.signal.aborted) return;
       patchView((view) => ({
         ...view,
-        channel: mergeChannel(view.channel, page.channel),
+        ...read.target,
         status: 'ready',
-        videos: page.videos,
-        continuation: page.continuation,
+        videos: read.page.videos,
+        continuation: read.page.continuation,
       }));
     } catch (error) {
       if (request.signal.aborted) return;
       const status =
-        error instanceof ChannelNotFoundError ? 'missing' : 'error';
+        error instanceof ChannelNotFoundError ||
+        error instanceof PlaylistUnavailableError
+          ? 'missing'
+          : 'error';
       patchView((view) => ({ ...view, status }));
     }
   };
 
   const loadMore = async () => {
-    const token = browseRef.current.view?.continuation;
+    const view = browseRef.current.view;
+    const token = view?.continuation;
     const request = viewRequest.current ?? new AbortController();
     viewRequest.current = request;
     if (!token || pageBusy.current) return;
     pageBusy.current = true;
-    patchView((view) => ({ ...view, more: 'loading' }));
+    patchView((current) => ({ ...current, more: 'loading' }));
     try {
-      const page = await fetchMoreChannelVideos(token, {
-        signal: request.signal,
-      });
+      const fetchMore =
+        view.kind === 'channel'
+          ? fetchMoreChannelVideos
+          : fetchMorePlaylistVideos;
+      const page = await fetchMore(token, { signal: request.signal });
       if (request.signal.aborted) return;
-      patchView((view) => {
-        const seen = new Set(view.videos.map((video) => video.videoId));
+      patchView((current) => {
+        const seen = new Set(current.videos.map((video) => video.videoId));
         return {
-          ...view,
+          ...current,
           videos: [
-            ...view.videos,
+            ...current.videos,
             ...page.videos.filter((video) => !seen.has(video.videoId)),
           ],
           continuation: page.continuation,
@@ -222,7 +321,7 @@ export function useBrowse(memory: BrowseMemory) {
       });
     } catch {
       if (request.signal.aborted) return;
-      patchView((view) => ({ ...view, more: 'error' }));
+      patchView((current) => ({ ...current, more: 'error' }));
     }
     pageBusy.current = false;
   };
@@ -231,24 +330,24 @@ export function useBrowse(memory: BrowseMemory) {
     browse,
     /** New search results replace everything shown before them. */
     showResults(query: string, results: YoutubeSearchResults) {
-      listRequest.current?.abort();
+      abortListSearches();
       startViewRequest();
       update(() => ({ ...NOTHING, query, ...results }));
     },
     clear() {
-      listRequest.current?.abort();
+      abortListSearches();
       startViewRequest();
       update(() => NOTHING);
     },
     setFilter(filter: ResultFilter) {
       update((current) => ({ ...current, filter }));
-      if (filter === 'channel' && browseRef.current.channelList === null) {
-        void loadChannelList();
+      if (filter !== 'video' && browseRef.current.lists[filter] === null) {
+        void loadList(filter);
       }
     },
-    retryChannelList: () => void loadChannelList(),
-    openChannel: (channel: YoutubeChannel) => void loadChannel(channel),
-    closeChannel() {
+    retryList: (filter: ListFilter) => void loadList(filter),
+    openView: (target: ViewTarget) => void openView(target),
+    closeView() {
       startViewRequest();
       update((current) => ({ ...current, view: null }));
     },

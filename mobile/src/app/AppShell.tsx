@@ -4,9 +4,16 @@
  * lands on Home; recents + resume come from the library controller
  * over IndexedDB.
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type Dispatch,
+  type ReactNode,
+  type SetStateAction,
+} from 'react';
 
-import { Capacitor } from '@capacitor/core';
 
 import type { RiffStorage } from '@riff/lib/storage';
 
@@ -16,14 +23,19 @@ import { isLeftEdge } from '@/app/swipe';
 import { previousTab, planSwipe, visitTab } from '@/app/tab-history';
 import { useSwipe } from '@/app/use-swipe';
 import { mobileStorageArea } from '@/platform/storage';
+import { platformName } from '@/platform/app-lifecycle';
+import { forgetChannels } from '@/state/channel-ids';
 import { createBrowseMemory } from '@/state/browse';
 import { savePracticeMode } from '@/state/library';
+import { createAutoNextSession, rememberView } from '@/state/next-video';
+import type { PlaylistReload } from '@/state/playlist-resume';
 import { useDictationGame } from '@/state/use-dictation-game';
 import { ArticleScreen } from '@/screens/Article';
 import { HomeScreen } from '@/screens/Home';
 import { JourneyScreen } from '@/screens/Journey';
 import { LibraryScreen } from '@/screens/Library';
-import { PlayerScreen } from '@/screens/Player';
+import { PlayerScreen, type NoticeSlot } from '@/screens/Player';
+import { PlaylistNoticeBar } from '@/screens/PlaylistNotice';
 import { ReaderHomeScreen } from '@/screens/ReaderHome';
 import { SettingsScreen } from '@/screens/Settings';
 import {
@@ -35,6 +47,43 @@ import {
   type TabId,
 } from '@/state/routes';
 import { useAppearance } from '@/state/use-appearance';
+
+/** The playlist line of the Player, which places it (mobile spec §6.2). */
+function playlistNoticeFor(
+  route: Extract<Route, { name: 'player' }>,
+  setRoute: Dispatch<SetStateAction<Route>>,
+): ((slot: NoticeSlot) => ReactNode) | undefined {
+  const { playlistNotice: kind, source, videoId } = route;
+  if (!kind || source?.kind !== 'playlist') return undefined;
+  const change = (found: PlaylistReload) =>
+    setRoute((current) => {
+      if (current.name !== 'player') return current;
+      const now = current.source;
+      return {
+        ...current,
+        playlistNotice: found.notice ?? undefined,
+        // **Tự chuyển video** goes down the list from here.
+        ...(found.notice === null && now?.kind === 'playlist'
+          ? {
+              source: {
+                ...now,
+                title: found.title ?? now.title,
+                row: found.row ?? now.row,
+              },
+            }
+          : {}),
+      };
+    });
+  return (slot) => (
+    <PlaylistNoticeBar
+      {...slot}
+      kind={kind}
+      onChange={change}
+      playlistId={source.playlistId}
+      videoId={videoId}
+    />
+  );
+}
 
 export function AppShell({ storage }: { storage: RiffStorage }) {
   const [route, setRoute] = useState<Route>({ name: 'home' });
@@ -68,6 +117,10 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
   // Home's search results and channel view outlive the Home screen, so the
   // Player returns to them; memory only, never stored (mobile spec §6.2).
   const [homeBrowse, setHomeBrowse] = useState(createBrowseMemory);
+
+  // **Tự chuyển video** (§6.3): what was played and the lists it goes down,
+  // for this app run only.
+  const [autoNext, setAutoNext] = useState(createAutoNextSession);
 
   // Player focus mode (layout review): while in a video, the Focus button
   // can hide this bottom nav (the Player hides the mode tabs itself).
@@ -139,7 +192,7 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
     const plan = planSwipe({
       direction,
       hasLayers: parentRoute(route) !== null,
-      fromBackEdge: isLeftEdge(startX, Capacitor.getPlatform()),
+      fromBackEdge: isLeftEdge(startX, platformName()),
       tabs,
       active: activeTab,
       trail: trail.current,
@@ -174,16 +227,34 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
       >
         {route.name === 'player' ? (
           <PlayerScreen
+            autoNext={autoNext}
             focus={playerFocus}
             game={game}
             mode={route.mode}
+            // Auto-next names no mode and only moves a watched video; the
+            // bar under the video keeps the mode it was tapped in.
+            onAdvance={(videoId, source, mode) =>
+              setRoute((current) =>
+                current.name === 'player' &&
+                (mode !== undefined || current.mode === 'watch')
+                  ? {
+                      name: 'player',
+                      videoId,
+                      mode: mode ?? 'watch',
+                      source,
+                    }
+                  : current,
+              )
+            }
             onBack={() => setRoute({ name: 'home' })}
             onFocusChange={setPlayerFocus}
             onModeChange={(mode) => {
-              setRoute({ name: 'player', videoId: route.videoId, mode });
+              setRoute({ ...route, mode });
               setPlayerFocus(mode !== 'watch');
               void savePracticeMode(storage, mode).catch(() => undefined);
             }}
+            notice={playlistNoticeFor(route, setRoute)}
+            source={route.source}
             storage={storage}
             videoId={route.videoId}
           />
@@ -218,6 +289,8 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
               // The game still holds the wiped journey and counted set.
               void game.resetGame();
               setHomeBrowse(createBrowseMemory());
+              setAutoNext(createAutoNextSession());
+              forgetChannels();
               setRoute({ name: 'home' });
             }}
             onGameChange={setDictationGame}
@@ -242,8 +315,16 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
         ) : (
           <HomeScreen
             memory={homeBrowse}
-            onOpenPlayer={(videoId, mode) => {
-              setRoute({ name: 'player', videoId, mode });
+            queue={autoNext.queue}
+            onOpenPlayer={(videoId, mode, source, playlistNotice) => {
+              rememberView(autoNext, homeBrowse.browse.view);
+              setRoute({
+                name: 'player',
+                videoId,
+                mode,
+                source,
+                playlistNotice,
+              });
               setPlayerFocus(mode !== 'watch');
             }}
             storage={storage}

@@ -37,6 +37,11 @@ export type RiffData = {
   permissionPageOpen: boolean;
   videoId: string | null;
   video: VideoMeta | null;
+  /**
+   * The player's own title and channel for one video id, kept when captions
+   * fail and `video` stays null. Read only for the id it names.
+   */
+  playerName: { videoId: string; title: string; channel: string } | null;
   segments: Segment[] | null;
   failure: TranscriptFailureReason | null;
   routeError: RouteErrorCode | null;

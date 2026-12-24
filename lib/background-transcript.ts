@@ -49,6 +49,24 @@ export type BackgroundTranscriptDeps = {
   translateTo?: 'vi';
   /** Prefer an existing Vietnamese caption track before `tlang=vi`. */
   preferNativeVi?: boolean;
+  /**
+   * Told what the video is as soon as the player reply is read, so a caller
+   * can still name a video whose captions do not load.
+   */
+  onDetails?: (details: TranscriptVideoDetails) => void;
+};
+
+/** The video as the player reply describes it, captions or not. */
+export type TranscriptVideoDetails = {
+  videoId: string;
+  title: string;
+  channel: string;
+  durationMs: number;
+  thumbnailUrl: string;
+  /** Present only when the owner blocks playing outside YouTube. */
+  playableInEmbed?: false;
+  /** The channel's id, when the reply carries one. Never stored. */
+  channelId?: string;
 };
 
 type ResolvedDeps = {
@@ -95,6 +113,16 @@ export async function fetchAndroidTranscript(
     ...readVideoDetails(payload.videoDetails, videoId),
     embedBlocked: readObject(payload.playabilityStatus).playableInEmbed === false,
   };
+  const channelId = readChannelId(payload.videoDetails);
+  overrides.onDetails?.({
+    videoId,
+    ...(channelId ? { channelId } : {}),
+    title: details.title,
+    channel: details.channel,
+    durationMs: details.durationMs,
+    thumbnailUrl: details.thumbnailUrl,
+    ...(details.embedBlocked ? { playableInEmbed: false as const } : {}),
+  });
   const playabilityStatus = readPlayabilityStatus(payload.playabilityStatus);
   const tracks = readCaptionTracks(payload.captions);
 
@@ -146,6 +174,33 @@ export async function fetchAndroidTranscript(
     lastFailure = result;
   }
   return lastFailure;
+}
+
+/**
+ * The channel of a video, from the same player reply the captions are read
+ * from; no caption track is asked for. Null when there is none to tell.
+ */
+export async function fetchVideoChannelId(
+  videoId: string,
+  overrides: BackgroundTranscriptDeps = {},
+): Promise<string | null> {
+  if (!videoId) return null;
+  const player = await requestText(
+    ANDROID_PLAYER_URL,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(createAndroidPlayerBody(videoId)),
+    },
+    resolveDeps(overrides),
+  );
+  if (!player.ok) return null;
+  return readChannelId(parseJsonObject(player.body)?.videoDetails);
+}
+
+function readChannelId(videoDetails: unknown): string | null {
+  const id = readString(readObject(videoDetails).channelId);
+  return /^UC[\w-]{22}$/.test(id) ? id : null;
 }
 
 type AndroidTranscriptCandidate = {

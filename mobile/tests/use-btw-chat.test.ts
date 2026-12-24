@@ -253,6 +253,44 @@ describe('useBtwChat', () => {
     expect(capturedSignal?.aborted).toBe(true);
   });
 
+  it('a change of video aborts the in-flight request and frees the chat', async () => {
+    let capturedSignal: AbortSignal | undefined;
+    mocks.nativeFetch.mockImplementationOnce(
+      (_url: string, init?: { signal?: AbortSignal }) => {
+        capturedSignal = init?.signal;
+        return new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => {
+            reject(new DOMException('Aborted', 'AbortError'));
+          });
+        });
+      },
+    );
+    await render(baseProps());
+    await step(() => latest?.openWith(''));
+    await step(() => latest?.setDraft('Hỏi video A'));
+    await step(() => latest?.send());
+    await until(() => capturedSignal !== undefined);
+
+    // The Player takes the next video in place: nothing unmounts.
+    await render(baseProps({ videoId: 'video-2' }));
+    expect(capturedSignal?.aborted).toBe(true);
+
+    await step(() => latest?.openWith(''));
+    await step(() => latest?.setDraft('Hỏi video B'));
+    await step(() => latest?.send());
+    await until(() => latest?.conversation.locked === true);
+    expect(latest?.conversation.messages.map((m) => m.content)).toEqual([
+      'Hỏi video B',
+      'Câu trả lời mẫu.',
+    ]);
+
+    // The question of the first video waits in its composer.
+    await render(baseProps());
+    expect(latest?.conversation.status).toBe('idle');
+    expect(latest?.conversation.draft).toBe('Hỏi video A');
+    expect(latest?.conversation.messages).toEqual([]);
+  });
+
   it('strips a /btw prefix typed in the composer', async () => {
     await render(baseProps());
     await step(() => latest?.openWith(''));

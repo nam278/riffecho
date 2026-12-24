@@ -96,11 +96,14 @@ import { DictationCard } from '@/screens/DictationCard';
 import { DictationSummary } from '@/screens/DictationSummary';
 import { DrillCard } from '@/screens/DrillCard';
 import { PracticePanel } from '@/screens/PracticePanel';
+import { VideoBar } from '@/screens/VideoBar';
+import { VideoSheet } from '@/screens/VideoSheet';
 import { DictationGamePortrait } from '@/game/DictationGamePortrait';
 import { dictationGamePortraitKeyForEntityId } from '@/game/art';
 import { useHeldUntilTapEnds } from '@/state/use-held-until-tap-ends';
 import { InVideoSubtitle } from '@/screens/InVideoSubtitle';
 import { BtwSheet } from '@/screens/BtwSheet';
+import { UpNextCard } from '@/screens/UpNextCard';
 import { LookupSheet } from '@/screens/LookupSheet';
 import { ManualAbPanel } from '@/screens/ManualAbPanel';
 import {
@@ -109,13 +112,17 @@ import {
   SKIP_OFFSCREEN_ROW,
   transcriptRowClass,
 } from '@/screens/SentenceList';
+import { SleepButton, SleepSheet } from '@/screens/SleepSheet';
 import { TranslationSheet } from '@/screens/TranslationSheet';
 import { shouldKeepVideoPlayingInBackground } from '@/state/background-audio';
 import {
   buildDrillCheckResult,
   drillCheckGate,
 } from '@/state/drill-check';
-import { rereadCaptions, saveVideoDuration } from '@/state/library';
+import {
+  rereadCaptions,
+  saveVideoDuration,
+} from '@/state/library';
 import { appendSegmentAttempt } from '@/state/progress-attempts';
 import { armSheetScrimClickSwallow } from '@/state/tap-click-swallow';
 import {
@@ -129,11 +136,19 @@ import {
 } from '@/state/use-dictation';
 import type { DictationGameView } from '@/state/use-dictation-game';
 import { useDictationPlayer } from '@/state/use-dictation-player';
+import { COUNTDOWN_MS, useAutoNext } from '@/state/use-auto-next';
 import { useBackgroundAudio } from '@/state/use-background-audio';
+import { useBackgroundPlace } from '@/state/use-background-place';
 import { useLiveTranscript } from '@/state/use-live-transcript';
 import { useLuyenSession } from '@/state/use-luyen';
+import { useQueued } from '@/state/play-queue';
+import { mobileStorageArea } from '@/platform/storage';
+import { readPlaylists } from '@/state/playlist-recents';
+import { videoBarOf } from '@/state/step-video';
+import { SLEPT_COPY, useSleepStop } from '@/state/use-sleep-stop';
+import { useStepVideo } from '@/state/use-step-video';
 import { useManualAbSession } from '@/state/use-manual-ab';
-import { usePlayerMount } from '@/state/use-player';
+import { usePlayerMount, type PlayerState } from '@/state/use-player';
 import { useRecorder } from '@/state/use-recorder';
 import {
   createMobileLookup,
@@ -154,6 +169,8 @@ import { viStatusCopy } from '@/state/translation-view';
 import { useViTranslation } from '@/state/use-vi-translation';
 import { resolveSubtitleOverlay } from '@/state/subtitle-overlay';
 import { useWatchPlayer } from '@/state/use-watch';
+import { useWatchPosition } from '@/state/use-watch-position';
+import type { CaptionGap } from '@/state/watch-only';
 import {
   dictationPreferredSegmentId,
   fullscreenVideoWidthCss,
@@ -162,6 +179,8 @@ import {
   playerErrorNotice,
 } from '@/state/watch';
 import { useXemScroll } from '@/state/use-xem-scroll';
+import { createAutoNextSession, type AutoNextSession } from '@/state/next-video';
+import type { VideoSource } from '@/state/video-source';
 
 /**
  * The practice card pinned above the sentence list. It stops short of the
@@ -175,6 +194,15 @@ const PINNED_CARD =
 const LIST_UNDER_CARD =
   'min-h-0 flex-1 overflow-y-auto px-4 pt-1 pb-[calc(0.75rem+var(--tab-bar-clearance))]';
 
+/** Why there are no sentences, as the learner reads it. */
+const CAPTION_GAP_COPY: Record<CaptionGap, string> = {
+  'no-captions': 'Video này không có phụ đề tiếng Anh.',
+  blocked: 'YouTube chặn tải phụ đề của video này.',
+  'empty-track': 'Phụ đề tải về bị trống.',
+  'parse-failed': 'Không đọc được phụ đề của video này.',
+  'fetch-failed': 'Chưa tải được phụ đề.',
+};
+
 type PlayerProps = {
   storage: RiffStorage;
   videoId: string;
@@ -186,6 +214,26 @@ type PlayerProps = {
   onFocusChange: (focus: boolean) => void;
   onBack: () => void;
   onModeChange: (mode: PracticeMode) => void;
+  /** The list the video was opened from, for **Tự chuyển video**. */
+  source?: VideoSource;
+  /** Played videos and list pages; the app shell keeps them for the session. */
+  autoNext?: AutoNextSession;
+  /** **Tự chuyển video** chose this one: show it in place of the last. */
+  onAdvance?: (
+    videoId: string,
+    source?: VideoSource,
+    /** Set when the learner chose it: the mode it is shown in. */
+    mode?: PracticeMode,
+  ) => void;
+  /** A line under the header about where the video came from. */
+  notice?: (slot: NoticeSlot) => ReactNode;
+};
+
+export type NoticeSlot = {
+  /** The layout may not move now: typing, or a take records. */
+  hold: boolean;
+  /** Focus the video's title, for a line that removes itself. */
+  refocus: () => void;
 };
 
 function FullscreenToggleButton({
@@ -218,7 +266,12 @@ export function PlayerScreen({
   onFocusChange,
   onBack,
   onModeChange,
+  notice,
+  source,
+  autoNext: keptSession,
+  onAdvance,
 }: PlayerProps) {
+  const [ownSession] = useState(createAutoNextSession);
   const hostRef = useRef<HTMLDivElement | null>(null);
   const videoFrameRef = useRef<HTMLDivElement | null>(null);
   // Focus hides the chrome only (mode tabs here, bottom nav in
@@ -276,6 +329,7 @@ export function PlayerScreen({
   const mountModeRef = useRef(mode);
   const player = usePlayerMount(storage, videoId, hostRef, retryNonce, {
     autoplay: mountModeRef.current === 'watch',
+    watching: mode === 'watch',
   });
 
   // What the captions give before the player does (cold start).
@@ -286,6 +340,29 @@ export function PlayerScreen({
         ? player.opened
         : undefined;
   const videoOpened = opened !== undefined;
+  // **Tự chuyển video** changes `videoId` under this screen. The settings hold
+  // over the gap while the next video loads.
+  const readyRef = useRef<Extract<PlayerState, { status: 'ready' }> | null>(
+    null,
+  );
+  if (player.status === 'ready') readyRef.current = player;
+  const backgroundAudioOn = readyRef.current?.backgroundAudio ?? false;
+  const [autoNextSet, setAutoNextSet] = useState<boolean | null>(null);
+  const autoNextOn = autoNextSet ?? readyRef.current?.autoNext ?? false;
+  const session = keptSession ?? ownSession;
+  const queued = useQueued(session.queue);
+  // A video on screen is not to come next as well.
+  useEffect(() => {
+    session.queue.remove(videoId);
+  }, [session, videoId]);
+  const firstVideoRef = useRef(videoId);
+  useEffect(
+    () => () => {
+      setStoredProgress(null);
+      setProgressLoaded(false);
+    },
+    [videoId],
+  );
 
   useEffect(() => {
     if (!videoOpened) return;
@@ -304,18 +381,30 @@ export function PlayerScreen({
     };
   }, [storage, videoId, videoOpened]);
 
+  /** A retry's newer reason for there being no sentences. */
+  const [rereadGap, setRereadGap] = useState<CaptionGap | null>(null);
+  /** Read only where there are no sentences. */
+  const captionGap: CaptionGap =
+    rereadGap ?? opened?.captionGap ?? 'no-captions';
+  /** A request that failed, not a video without captions. */
+  const captionsFailed = captionGap !== 'no-captions';
+
   const watching = mode === 'watch';
   const {
     segments,
     playing,
     paused,
     activeIndex,
+    spokenIndex,
     adSuspected,
     videoSeen,
     starting,
     slow: watchSlow,
     play: playWatch,
     cancelPlay,
+    halt: haltWatch,
+    holdEntry,
+    releaseHalt,
     seekToSegment,
   } = useWatchPlayer(storage, videoId, player, watching);
 
@@ -325,10 +414,14 @@ export function PlayerScreen({
   const watchingAtArrivalRef = useRef(watching);
   watchingAtArrivalRef.current = watching;
   useEffect(() => {
-    if (mountModeRef.current !== 'watch' || watchingAtArrivalRef.current) return;
+    const stayedCued =
+      mountModeRef.current !== 'watch' && videoId === firstVideoRef.current;
+    if (stayedCued || watchingAtArrivalRef.current) return;
     adapter?.pause();
   }, [adapter]);
-  const fullscreenStage = fullscreen && player.status === 'ready';
+  // A change of video stays in fullscreen.
+  const fullscreenStage =
+    fullscreen && (player.status === 'ready' || player.status === 'loading');
   const dictationMode = mode === 'dictation';
   const luyenMode = mode === 'practice';
   const saveDuration = useCallback(
@@ -344,6 +437,8 @@ export function PlayerScreen({
     dictationMode || luyenMode,
     opened?.video.durationMs ?? 0,
     saveDuration,
+    // Its own first sound is not the one halted.
+    releaseHalt,
   );
   // A video that cannot play here: the captions reply may already know it
   // cannot be embedded; otherwise the player says so (§8.2).
@@ -365,32 +460,120 @@ export function PlayerScreen({
   const soundBlocked = errorNotice !== null;
   const retryPlayer = () => {
     setPlayerError(null);
+    setRereadGap(null);
     setRetryNonce((n) => n + 1);
   };
-  // The owner may have allowed embedding since the record was saved: read
-  // the captions reply again, then mount the player anew.
+  // One captions re-read at a time; leaving the video drops it.
   const [rereading, setRereading] = useState(false);
   const rereadLeaveRef = useRef<AbortController | null>(null);
-  useEffect(() => () => rereadLeaveRef.current?.abort(), [videoId]);
-  const rereadAndRetry = () => {
+  /** Captions came: the player is to be mounted anew (see below). */
+  const [captionsArrived, setCaptionsArrived] = useState(false);
+  useEffect(
+    () => () => {
+      rereadLeaveRef.current?.abort();
+      setRereading(false);
+      setRereadGap(null);
+      setCaptionsArrived(false);
+    },
+    [videoId],
+  );
+  const reread = (run: (signal: AbortSignal) => Promise<void>) => {
+    const request = new AbortController();
+    rereadLeaveRef.current = request;
     setRereading(true);
-    rereadLeaveRef.current = new AbortController();
-    void rereadCaptions(storage, videoId, rereadLeaveRef.current.signal)
+    void run(request.signal)
       .catch(() => undefined)
       .finally(() => {
-        setRereading(false);
-        retryPlayer();
+        if (!request.signal.aborted) setRereading(false);
       });
   };
+  const cancelReread = () => {
+    rereadLeaveRef.current?.abort();
+    setRereading(false);
+  };
+  /** Ask for captions that failed. Only their arrival opens the video again. */
+  const retryCaptions = () =>
+    reread(async (signal) => {
+      // Captions that now load take over at the place saved here.
+      await flushWatchPosition();
+      const gap = await rereadCaptions(storage, videoId, signal);
+      if (signal.aborted) return;
+      if (gap === null) setCaptionsArrived(true);
+      else setRereadGap(gap);
+    });
+  // The owner may have allowed embedding since the record was saved: read
+  // the captions reply again, then mount the player anew.
+  const rereadAndRetry = () =>
+    reread(async (signal) => {
+      await rereadCaptions(storage, videoId, signal).catch(() => undefined);
+      if (!signal.aborted) retryPlayer();
+    });
+  // Set below, where the sheets and the bar are; read when a video ends.
+  const sheetOpenRef = useRef(false);
+  const takeEndRef = useRef<() => boolean>(() => false);
+  const steppingRef = useRef<() => boolean>(() => false);
+  /** A step of the bar or its sheet is still loading. */
+  const [stepping, setStepping] = useState(false);
+  const autoNext = useAutoNext({
+    session,
+    storage,
+    adapter,
+    videoId: opened?.video.videoId ?? videoId,
+    source,
+    durationMs: opened?.video.durationMs ?? 0,
+    enabled: watching && onAdvance !== undefined,
+    listed: autoNextOn,
+    backgroundAudio: backgroundAudioOn,
+    blocked: () => sheetOpenRef.current || steppingRef.current(),
+    stopsHere: () => takeEndRef.current(),
+    halt: haltWatch,
+    errorCode:
+      playerError !== null && playerError.adapter === adapter
+        ? playerError.code
+        : null,
+    onAdvance: (next, from) => onAdvance?.(next, from),
+  });
   // Opt-in background audio (mobile spec §8.8): native session/service
   // lives only while Xem is playing with the setting on. The returned
   // check tells the background handler when a platform hidden-pause is
   // being undone so it must leave the video running.
-  const isResumingAfterHiddenPause = useBackgroundAudio({
+  const { isResumingAfterHiddenPause, stayPaused } = useBackgroundAudio({
     adapter,
-    title: player.status === 'ready' ? player.video.title : 'RiffEcho',
+    title:
+      opened?.video.title ?? readyRef.current?.video.title ?? 'RiffEcho',
     watching,
-    enabled: player.status === 'ready' && player.backgroundAudio,
+    enabled: backgroundAudioOn,
+    holding: autoNext.holding || stepping,
+    onStopRequested: () => {
+      // The next video is still on its way: it is not to start either.
+      // The queue stays as it is.
+      if (autoNext.arriving) haltWatch();
+      autoNext.callOff();
+      steps.cancel();
+      // Before the pause: the service is gone, the page may go to sleep.
+      void flushBackgroundPlace();
+    },
+  });
+
+  /** The video is read and has no sentences to work with. */
+  const uncaptioned = videoOpened && segments.length === 0;
+  // Without sentences there is no sentence to resume at: keep the minute.
+  const flushWatchPosition = useWatchPosition({
+    adapter,
+    // The one the player holds: `videoId` can be a render ahead of it.
+    videoId: opened?.video.videoId ?? videoId,
+    durationMs: opened?.video.durationMs ?? 0,
+    resumeMs: player.status === 'ready' ? player.resumePositionMs : 0,
+    enabled: watching && uncaptioned,
+  });
+  // With sentences the Xem poll saves the place, but not in the background.
+  const flushBackgroundPlace = useBackgroundPlace({
+    storage,
+    adapter,
+    videoId: opened?.video.videoId ?? videoId,
+    segments,
+    durationMs: opened?.video.durationMs ?? 0,
+    enabled: watching && backgroundAudioOn,
   });
 
   // VI translation (#181/#182): Xem only — the hook stays inert in the
@@ -403,7 +586,8 @@ export function PlayerScreen({
     videoId,
     enSegments: segments,
     activeSegmentId: activeWatchSegment?.id ?? null,
-    enabled: watching,
+    // Nothing to translate, so nothing is asked for.
+    enabled: watching && !uncaptioned,
     settings:
       player.status === 'ready'
         ? {
@@ -443,6 +627,10 @@ export function PlayerScreen({
       ? (vi.bySegmentId.get(heldWatchSegment.id) ?? null)
       : null;
   const [translationSheetOpen, setTranslationSheetOpen] = useState(false);
+  // The sheet behind the middle of the bar under the video (§6.3).
+  const [videoSheetOpen, setVideoSheetOpen] = useState(false);
+  const [sleepSheetOpen, setSleepSheetOpen] = useState(false);
+  const sleepTriggerRef = useRef<HTMLElement | null>(null);
   const translationTriggerRef = useRef<HTMLButtonElement | null>(null);
   useEffect(() => {
     if (!watching) setTranslationSheetOpen(false);
@@ -1006,6 +1194,13 @@ export function PlayerScreen({
   // Switching Xem → Nghe chép starts at the sentence being watched (§6.3);
   // the stored resume segment is only the fallback (see watch.ts helper).
   const lastWatchSegmentIdRef = useRef<string | null>(null);
+  // Sentence ids are start times: another video's may match by chance.
+  useEffect(
+    () => () => {
+      lastWatchSegmentIdRef.current = null;
+    },
+    [videoId],
+  );
   useEffect(() => {
     if (!watching || activeIndex < 0) return;
     const segment = segments[activeIndex];
@@ -1073,11 +1268,12 @@ export function PlayerScreen({
   const adapterRef = useRef<PlayerAdapter | null>(null);
   const watchingRef = useRef(watching);
   const backgroundAudioEnabledRef = useRef(false);
+  const changingVideoRef = useRef(false);
   useEffect(() => {
     adapterRef.current = adapter;
     watchingRef.current = watching;
-    backgroundAudioEnabledRef.current =
-      player.status === 'ready' && player.backgroundAudio;
+    backgroundAudioEnabledRef.current = backgroundAudioOn;
+    changingVideoRef.current = autoNext.holding || stepping;
   });
   const flushDictation = dictation.flush;
   useEffect(
@@ -1089,6 +1285,7 @@ export function PlayerScreen({
           backgroundAudioEnabled: backgroundAudioEnabledRef.current,
           playerState: current?.getState() ?? -1,
           hiddenResumePending: isResumingAfterHiddenPause(),
+          changingVideo: changingVideoRef.current,
         });
         if (!keepPlaying) {
           current?.pause();
@@ -1096,7 +1293,11 @@ export function PlayerScreen({
         }
         flushDictation();
       }),
-    [flushDictation, isResumingAfterHiddenPause, stopDictationPlayback],
+    [
+      flushDictation,
+      isResumingAfterHiddenPause,
+      stopDictationPlayback,
+    ],
   );
 
   // Fullscreen locks the page scroll and yields Android back to exit the
@@ -1124,7 +1325,13 @@ export function PlayerScreen({
   // Android back leaves fullscreen before AppShell pops the Player route.
   useBackDismiss(fullscreen, () => setFullscreen(false));
   useEffect(() => {
-    if (player.status !== 'ready' && fullscreen) setFullscreen(false);
+    if (
+      player.status !== 'ready' &&
+      player.status !== 'loading' &&
+      fullscreen
+    ) {
+      setFullscreen(false);
+    }
   }, [fullscreen, player.status]);
 
   useEffect(
@@ -1258,8 +1465,9 @@ export function PlayerScreen({
   const [btwSheetOpen, setBtwSheetOpen] = useState(false);
   const [btwHintOpen, setBtwHintOpen] = useState(false);
   const btwTriggerRef = useRef<HTMLButtonElement | null>(null);
+  // Between two sentences, "Câu này" is the one just spoken.
   const btwActiveSegment = watching
-    ? activeWatchSegment
+    ? (activeWatchSegment ?? segments[spokenIndex] ?? null)
     : luyenMode
       ? effectiveSegment
       : dictationMode
@@ -1280,6 +1488,19 @@ export function PlayerScreen({
     segments: segments.length > 0 ? [...segments] : null,
     systemPrompt: readyPlayer?.aiBtwSystemPrompt ?? '',
   });
+  // A sheet over an ended video: the learner is busy, nothing changes under it.
+  const sheetOpen =
+    lookupOpen ||
+    explainOpen ||
+    translationSheetOpen ||
+    btwSheetOpen ||
+    videoSheetOpen ||
+    sleepSheetOpen;
+  const cancelAutoNext = autoNext.cancel;
+  useEffect(() => {
+    sheetOpenRef.current = sheetOpen;
+    if (sheetOpen) cancelAutoNext();
+  }, [cancelAutoNext, sheetOpen]);
   const btwLockedHint =
     readyPlayer !== null && !readyPlayer.aiBtwEnabled
       ? 'Chưa bật /btw. Vào Cài đặt → AI và bật “Bật /btw hỏi AI”, rồi cấu hình key/model.'
@@ -1304,6 +1525,9 @@ export function PlayerScreen({
       const adapter = adapterRef.current;
       adapter?.pause();
       if (adapter === null) return;
+      // A video still loading reads as not playing and can start after all.
+      const state = adapter.getState();
+      if (state === UNSTARTED || state === BUFFERING) haltWatch();
       // Extension parity: capture must not start until the video is
       // verifiably paused (speaker bleed, Hard rule 6); poll to the
       // shared 3s budget, then fail with the pause-timeout copy.
@@ -1316,6 +1540,17 @@ export function PlayerScreen({
       if (!adapter.isPaused()) {
         throw new Error('pause-timeout');
       }
+    },
+    watchPlayback: (heard) => {
+      const adapter = adapterRef.current;
+      const unwatch = adapter?.onStateChange((state) => {
+        if (state !== PLAYING) return;
+        adapter.pause();
+        heard();
+        liveStartedRef.current = false;
+        void liveRef.current.resetSession();
+      });
+      return () => unwatch?.();
     },
     onRecordingStart: (stream) => {
       // A new take never carries the previous take's diff.
@@ -1346,8 +1581,152 @@ export function PlayerScreen({
     luyenMode &&
     (recorder.stage === 'recording' || recorder.stage === 'requesting');
   const gameFolded = useHeldUntilTapEnds(fieldTyping || takeRecording);
+  const titleRef = useRef<HTMLHeadingElement | null>(null);
+  const refocusTitle = useCallback(() => titleRef.current?.focus(), []);
+
+  // Hẹn giờ tắt (§6.3). Its deadline calls off what would play next.
+  const sleep = useSleepStop({
+    timer: session.sleep,
+    adapter,
+    videoId,
+    watching,
+    segments,
+    durationMs: opened?.video.durationMs ?? 0,
+    adSuspected,
+    onDeadline: () => {
+      autoNext.callOff();
+      steps.cancel();
+      // A sheet that paused the video is not to play it again on closing.
+      cancelLookupResume();
+    },
+    halt: haltWatch,
+    holdEntry,
+    nativeClock: backgroundAudioOn,
+    stayPaused,
+  });
+  takeEndRef.current = sleep.takeEnd;
+  /** Why Xem stopped, or why nothing followed. */
+  const stopLine = sleep.slept ? SLEPT_COPY : autoNext.message;
+  // The line under the video is out of sight in fullscreen: it is shown
+  // over the video too, for a while.
+  const [stageLine, setStageLine] = useState<string | null>(null);
+  useEffect(() => {
+    setStageLine(stopLine);
+    if (stopLine === null) return;
+    const timer = window.setTimeout(() => setStageLine(null), STAGE_LINE_MS);
+    return () => window.clearTimeout(timer);
+  }, [stopLine]);
+  if (sleepSheetOpen && !watching) setSleepSheetOpen(false);
+
+  // Over the setting read with the video.
+  const setAutoNext = (on: boolean) => {
+    setAutoNextSet(on);
+    if (on) recheckOnShutRef.current = true;
+    void storage
+      .updateSettings({ autoNext: on })
+      .catch(() => setAutoNextSet(!on));
+  };
+  // Nothing changes under a sheet, and this one only waits: shut without a
+  // pick, a video that has ended moves on, unless it had been called off.
+  const recheckOnShutRef = useRef(false);
+  const openVideoSheet = () => {
+    recheckOnShutRef.current = !autoNext.calledOff();
+    setVideoSheetOpen(true);
+  };
+  const openSleepSheet = (trigger: HTMLElement) => {
+    recheckOnShutRef.current = !autoNext.calledOff();
+    sleepTriggerRef.current = trigger;
+    setSleepSheetOpen(true);
+  };
+  const { recheckEnd } = autoNext;
+  const waitingSheetOpen = videoSheetOpen || sleepSheetOpen;
+  useEffect(() => {
+    if (waitingSheetOpen || !recheckOnShutRef.current) return;
+    recheckOnShutRef.current = false;
+    recheckEnd();
+  }, [recheckEnd, waitingSheetOpen]);
+
+  // The bar under the video (§6.3): previous, the list, next.
+  const steps = useStepVideo({
+    session,
+    storage,
+    videoId,
+    source,
+    onStart: autoNext.cancel,
+    onBusy: setStepping,
+    beforeSwitch: async () => {
+      stopDictationPlayback();
+      dictation.flush();
+      await flushWatchPosition();
+      await flushBackgroundPlace();
+      await storage.flush();
+    },
+    onSwitch: (next, from, captioned) => {
+      // In Xem it plays by itself: waited for like the next video.
+      if (watching || !captioned) autoNext.awaitStart();
+      // Without captions there is only Xem.
+      onAdvance?.(next, from, captioned ? mode : 'watch');
+    },
+  });
+  steppingRef.current = steps.running;
+  // A step still loading gives way to the learner's own work: an answer
+  // being typed, a take. Without Phát nền nothing new starts out of sight.
+  const cancelStep = steps.cancel;
+  useEffect(() => {
+    if (fieldTyping || takeRecording) cancelStep();
+  }, [cancelStep, fieldTyping, takeRecording]);
+  useEffect(
+    () =>
+      onAppBackground(() => {
+        if (!backgroundAudioEnabledRef.current || !watchingRef.current) {
+          cancelStep();
+        }
+      }),
+    [cancelStep],
+  );
+  // The saved playlist knows the count before the list is read.
+  const [savedCount, setSavedCount] = useState<number | null>(null);
+  const playlistId = source?.kind === 'playlist' ? source.playlistId : null;
+  useEffect(() => {
+    let cancelled = false;
+    setSavedCount(null);
+    if (playlistId === null) return;
+    void readPlaylists(mobileStorageArea)
+      .then(({ playlists }) => {
+        const saved = playlists.find((item) => item.playlistId === playlistId);
+        if (!cancelled) setSavedCount(saved?.videoCount ?? null);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [playlistId]);
+  const barInfo = videoBarOf(
+    session,
+    { videoId, source },
+    queued,
+    savedCount,
+  );
+  // Out of the way in Focus, while typing or recording, and in fullscreen.
+  const videoBar = focus || gameFolded || fullscreenStage ? null : barInfo;
+
+  // A/B work is not pulled from under the learner: starting it drops a retry
+  // still waiting, and captions already here wait until it is off screen.
+  // An A/B panel left open in another mode is not on screen.
+  const abPanelShown = manualAbAvailable && manualAb.panelOpen;
+  const abStarted = abPanelShown || takeRecording;
+  useEffect(() => {
+    if (abStarted) cancelReread();
+  }, [abStarted]);
+  const abOnScreen = abPanelShown || manualTraining;
+  useEffect(() => {
+    if (!captionsArrived || abOnScreen || takeRecording) return;
+    setCaptionsArrived(false);
+    // The player is mounted anew: it starts from what is saved now.
+    void flushWatchPosition().then(retryPlayer);
+  }, [abOnScreen, captionsArrived, takeRecording]);
   const gameView =
-    (dictationMode || (luyenMode && segments.length > 0)) &&
+    ((dictationMode && !uncaptioned) || (luyenMode && segments.length > 0)) &&
     game.enabled &&
     game.profile !== null &&
     game.play !== null
@@ -1398,6 +1777,20 @@ export function PlayerScreen({
       }),
     [],
   );
+
+  // Another video under this screen: the last one's take and results go.
+  const takeVideoRef = useRef(videoId);
+  useEffect(() => {
+    if (takeVideoRef.current === videoId) return;
+    takeVideoRef.current = videoId;
+    recorderRef.current.reset();
+    liveStartedRef.current = false;
+    void liveRef.current.resetSession();
+    setLuyenCheckResult(null);
+    prevLuyenSegmentRef.current = null;
+    luyenRowPlayRef.current = null;
+    dictationRowPlayRef.current = null;
+  }, [videoId]);
 
   const luyenGate = drillCheckGate({
     hasTake: recorder.take !== null,
@@ -1717,6 +2110,7 @@ export function PlayerScreen({
     playerStatus: player.status,
     watching,
     segmentCount: segments.length,
+    captionsRead: videoOpened,
   });
   const mountNotice =
     player.status === 'mount-failed' && player.code !== null
@@ -1835,7 +2229,13 @@ export function PlayerScreen({
         >
           <ArrowLeft aria-hidden="true" className="size-5" />
         </Button>
-        <h1 className="min-w-0 flex-1 truncate font-black">{title}</h1>
+        <h1
+          className="min-w-0 flex-1 truncate font-black"
+          ref={titleRef}
+          tabIndex={-1}
+        >
+          {title}
+        </h1>
         {readyPlayer !== null && lookupEnabled ? (
           <Button
             aria-label="Tra từ"
@@ -1894,6 +2294,8 @@ export function PlayerScreen({
         </Button>
       </header>
 
+      {notice?.({ hold: gameFolded, refocus: refocusTitle })}
+
       {btwHintOpen &&
       readyPlayer !== null &&
       readyPlayer.aiBtwEnabled &&
@@ -1939,8 +2341,13 @@ export function PlayerScreen({
         }
       >
         <div
+          // The end card covers the video, so no tap on it could bring the
+          // button back: it stays while the card is up.
           className={
-            fullscreenStage && (fullscreenToggleVisible || fullscreenExitFallback)
+            fullscreenStage &&
+            (fullscreenToggleVisible ||
+              fullscreenExitFallback ||
+              autoNext.card !== null)
               ? 'absolute z-20'
               : 'hidden'
           }
@@ -1956,101 +2363,151 @@ export function PlayerScreen({
             onClick={() => setFullscreen(false)}
           />
         </div>
-        <div className="contents">
-          <div
-            ref={videoFrameRef}
-            className="relative mx-auto aspect-video shrink-0 overflow-hidden bg-black [container-type:inline-size] [&_iframe]:block [&_iframe]:h-full [&_iframe]:w-full"
+        {fullscreenStage && stageLine !== null ? (
+          <p
+            aria-hidden="true"
+            className="video-scrim pointer-events-none absolute inset-x-0 bottom-0 z-20 px-4 pt-2 text-center text-sm font-bold"
             style={{
-              width: fullscreenStage
-                ? fullscreenVideoWidthCss()
-                : videoWidthCss(),
-              // Explicit width + centered self/side margins: the thumb stays
-              // centered in both states instead of hugging the left edge.
-              alignSelf: 'center',
+              paddingBottom:
+                'max(8px, env(safe-area-inset-bottom), var(--safe-area-inset-bottom, 0px))',
             }}
           >
-            <div ref={hostRef} className="h-full w-full" />
-            {/* Paused-in-Xem play affordance (owner 2026-12-13): entering
-                Xem can leave a black, control-less frame (autoplay refused
-                by the WebView, then YouTube's own chrome fades), so a big
-                centre play button appears whenever playback is stopped.
-                The tap is a real gesture, so play() starts here even when
-                autoplay was refused. Pointer events stay off outside the
-                button so YouTube's seek/volume controls keep working. */}
-            {watching &&
-            player.status === 'ready' &&
-            errorNotice === null &&
-            (paused || starting) ? (
-              <div className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center gap-1.5">
-                <button
-                  aria-busy={starting || undefined}
-                  aria-label={
-                    starting ? 'Đang tải… Chạm để dừng' : 'Phát video'
-                  }
-                  className="btn-press pointer-events-auto flex size-16 items-center justify-center rounded-full border-2 border-primary-foreground bg-primary/80 text-primary-foreground shadow-lg active:bg-primary"
-                  onClick={starting ? cancelPlay : playWatch}
-                  type="button"
-                >
-                  {starting ? (
-                    <LoaderCircle
-                      aria-hidden="true"
-                      className="size-8 animate-spin motion-reduce:animate-none"
-                    />
-                  ) : (
-                    <Play
-                      aria-hidden="true"
-                      className="ml-0.5 size-8 fill-current"
-                    />
-                  )}
-                </button>
-                {starting ? (
-                  <span className="rounded-md bg-card px-2 py-0.5 text-xs font-bold text-card-foreground">
-                    Đang tải…
-                  </span>
-                ) : null}
-              </div>
-            ) : null}
-            {errorNotice !== null ? (
-              // Covers YouTube's own "Video unavailable" card.
-              <div
-                className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-card p-3 text-center text-card-foreground"
-                role="alert"
+            {stageLine}
+          </p>
+        ) : null}
+        <div
+          ref={videoFrameRef}
+          className="relative mx-auto aspect-video shrink-0 overflow-hidden bg-black [container-type:inline-size] [&_iframe]:block [&_iframe]:h-full [&_iframe]:w-full"
+          style={{
+            width: fullscreenStage
+              ? fullscreenVideoWidthCss()
+              : videoWidthCss(),
+            // Explicit width + centered self/side margins: the thumb stays
+            // centered in both states instead of hugging the left edge.
+            alignSelf: 'center',
+          }}
+        >
+          <div ref={hostRef} className="h-full w-full" />
+          {/* Paused-in-Xem play affordance (owner 2026-12-13): entering
+              Xem can leave a black, control-less frame (autoplay refused
+              by the WebView, then YouTube's own chrome fades), so a big
+              centre play button appears whenever playback is stopped.
+              The tap is a real gesture, so play() starts here even when
+              autoplay was refused. Pointer events stay off outside the
+              button so YouTube's seek/volume controls keep working. */}
+          {watching &&
+          player.status === 'ready' &&
+          errorNotice === null &&
+          autoNext.card === null &&
+          (paused || starting) ? (
+            <div className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center gap-1.5">
+              <button
+                aria-busy={starting || undefined}
+                aria-label={
+                  starting ? 'Đang tải… Chạm để dừng' : 'Phát video'
+                }
+                className="btn-press pointer-events-auto flex size-16 items-center justify-center rounded-full border-2 border-primary-foreground bg-primary/80 text-primary-foreground shadow-lg active:bg-primary"
+                onClick={starting ? cancelPlay : playWatch}
+                type="button"
               >
-                <p className="text-sm leading-snug font-bold">
-                  {errorNotice.text}
-                </p>
-                <div className="flex flex-wrap items-center justify-center gap-1">
-                  <Button
-                    className="min-h-11 px-3 text-sm font-bold"
-                    onClick={errorNotice.retry ? retryPlayer : onBack}
-                    type="button"
-                    variant="outline"
-                  >
-                    {errorNotice.retry ? 'Thử lại' : 'Chọn video khác'}
-                  </Button>
-                  {errorNotice.retry ? null : (
-                    <RereadButton busy={rereading} onRetry={rereadAndRetry} />
-                  )}
-                </div>
+                {starting ? (
+                  <LoaderCircle
+                    aria-hidden="true"
+                    className="size-8 animate-spin motion-reduce:animate-none"
+                  />
+                ) : (
+                  <Play
+                    aria-hidden="true"
+                    className="ml-0.5 size-8 fill-current"
+                  />
+                )}
+              </button>
+              {starting ? (
+                <span className="rounded-md bg-card px-2 py-0.5 text-xs font-bold text-card-foreground">
+                  Đang tải…
+                </span>
+              ) : null}
+            </div>
+          ) : null}
+          {errorNotice !== null ? (
+            // Covers YouTube's own "Video unavailable" card.
+            <div
+              className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-card p-3 text-center text-card-foreground"
+              role="alert"
+            >
+              <p className="text-sm leading-snug font-bold">
+                {errorNotice.text}
+              </p>
+              <div className="flex flex-wrap items-center justify-center gap-1">
+                <Button
+                  className="min-h-11 px-3 text-sm font-bold"
+                  onClick={errorNotice.retry ? retryPlayer : onBack}
+                  type="button"
+                  variant="outline"
+                >
+                  {errorNotice.retry ? 'Thử lại' : 'Chọn video khác'}
+                </Button>
+                {errorNotice.retry ? null : (
+                  <RereadButton busy={rereading} onRetry={rereadAndRetry} />
+                )}
               </div>
-            ) : subtitleOverlay !== null ? (
-              <InVideoSubtitle view={subtitleOverlay} />
-            ) : null}
-            {player.status === 'ready' &&
-            !fullscreenStage &&
-            errorNotice === null &&
-            fullscreenToggleVisible ? (
-              <div className="absolute top-2 right-2 z-20">
-                <FullscreenToggleButton
-                  icon={<Maximize2 aria-hidden="true" className="size-5" />}
-                  label="Phóng to video"
-                  onClick={() => setFullscreen(true)}
-                />
-              </div>
-            ) : null}
-          </div>
+            </div>
+          ) : subtitleOverlay !== null && autoNext.card === null ? (
+            <InVideoSubtitle view={subtitleOverlay} />
+          ) : null}
+          {autoNext.card !== null ? (
+            <UpNextCard
+              card={autoNext.card}
+              onCancel={autoNext.cancel}
+              onPlayNow={autoNext.playNow}
+            />
+          ) : null}
+          {/* Above the end card (z-20 over z-15), where it does not wait for
+              a tap on the video. */}
+          {!fullscreenStage &&
+          (autoNext.card !== null ||
+            (player.status === 'ready' &&
+              errorNotice === null &&
+              fullscreenToggleVisible)) ? (
+            <div className="absolute top-2 right-2 z-20">
+              <FullscreenToggleButton
+                icon={<Maximize2 aria-hidden="true" className="size-5" />}
+                label="Phóng to video"
+                onClick={() => setFullscreen(true)}
+              />
+            </div>
+          ) : null}
         </div>
       </div>
+
+      {/* Says the card once, and why auto-next stopped. */}
+      <p className="sr-only" data-up-next-announcement="" role="status">
+        {autoNext.card?.phase === 'counting'
+          ? `Tiếp theo: ${autoNext.card.title}. Tự phát sau ${COUNTDOWN_MS / 1000} giây.`
+          : (stopLine ?? '')}
+      </p>
+      {stopLine !== null ? (
+        // The status above says it; this is for the eye.
+        <p
+          aria-hidden="true"
+          className="shrink-0 px-4 pt-1.5 text-xs leading-snug font-bold text-muted-foreground"
+          data-auto-next-message=""
+        >
+          {stopLine}
+        </p>
+      ) : null}
+
+      {videoBar === null ? null : (
+        <VideoBar
+          busy={steps.busy !== null}
+          ended={steps.ended}
+          failed={steps.failed}
+          info={videoBar}
+          onList={openVideoSheet}
+          onStep={steps.step}
+          videoId={videoId}
+        />
+      )}
 
       {/* Mode tabs hide only in focus mode (the Focus button brings them
           back); AppShell hides the bottom nav in the same state. Wrapper
@@ -2070,70 +2527,83 @@ export function PlayerScreen({
           In focus mode the mode tabs (and their bottom padding) are
           gone, so the bar needs its own top padding or it hugs the
           video (owner feedback 2026-12-13). */}
-      {watching &&
-      player.status === 'ready' &&
-      segments.length > 0 &&
-      (player.translationEnabled || watchExplainSegment !== null) ? (
-        <div
-          className={`flex shrink-0 items-center gap-1.5 px-4 pb-2 ${focus ? 'pt-2' : ''}`}
-        >
-          {player.translationEnabled ? (
-            <Button
-              className="min-h-11 shrink-0 px-3 text-sm"
-              onClick={(event) => {
-                translationTriggerRef.current = event.currentTarget;
-                setTranslationSheetOpen(true);
-              }}
-              ref={translationTriggerRef}
-              type="button"
-              variant="outline"
-            >
-              <Languages aria-hidden="true" className="size-4" />
-              Dịch
-            </Button>
-          ) : null}
-          {watchExplainSegment !== null ? (
-            <Button
-              aria-label="Giải thích câu đang phát"
-              className="min-h-11 shrink-0 px-3 text-sm"
-              onClick={(event) =>
-                openExplainForSentence(
-                  watchExplainSegment.text,
-                  event.currentTarget,
-                )
-              }
-              type="button"
-              variant="outline"
-            >
-              <Sparkles aria-hidden="true" className="size-4" />
-              Giải thích
-            </Button>
-          ) : null}
-          {translationCopy.label.length > 0 ? (
-            <Badge
-              className="shrink-0 border-2 border-foreground bg-secondary text-[10px] font-black text-secondary-foreground"
-              variant="secondary"
-            >
-              {translationCopy.label}
-            </Badge>
-          ) : null}
-          {translationCopy.hint !== null ? (
-            <span className="min-w-0 flex-1 truncate text-[11px] leading-snug font-bold text-muted-foreground">
-              {translationCopy.hint}
-            </span>
-          ) : null}
-          {translationCopy.canRetry ? (
-            <Button
-              aria-label="Thử lại tải bản dịch"
-              className="size-11 shrink-0"
-              onClick={vi.retry}
-              size="icon"
-              type="button"
-              variant="outline"
-            >
-              <RefreshCw aria-hidden="true" className="size-4" />
-            </Button>
-          ) : null}
+      {watching && player.status === 'ready' ? (
+        // Sized against the text: one line on a narrow screen with large
+        // text too, the status giving way first.
+        <div className="@container shrink-0">
+          <div
+            className={`flex items-center gap-1.5 px-4 pb-2 @max-[17rem]:gap-1 @max-[17rem]:px-[12px] ${focus ? 'pt-2' : ''}`}
+          >
+            {segments.length > 0 && player.translationEnabled ? (
+              <Button
+                className="min-h-11 shrink-0 px-3 text-sm @max-[23rem]:px-2"
+                onClick={(event) => {
+                  translationTriggerRef.current = event.currentTarget;
+                  setTranslationSheetOpen(true);
+                }}
+                ref={translationTriggerRef}
+                type="button"
+                variant="outline"
+              >
+                <Languages
+                  aria-hidden="true"
+                  className="size-4 @max-[23rem]:hidden"
+                />
+                Dịch
+              </Button>
+            ) : null}
+            {watchExplainSegment !== null ? (
+              <Button
+                aria-label="Giải thích câu đang phát"
+                className="min-h-11 shrink-0 px-3 text-sm @max-[23rem]:px-2"
+                onClick={(event) =>
+                  openExplainForSentence(
+                    watchExplainSegment.text,
+                    event.currentTarget,
+                  )
+                }
+                type="button"
+                variant="outline"
+              >
+                <Sparkles
+                  aria-hidden="true"
+                  className="size-4 @max-[23rem]:hidden"
+                />
+                Giải thích
+              </Button>
+            ) : null}
+            {/* Its own width decides what of the status is drawn: whole, or
+                left to screen readers. */}
+            <div className="@container flex min-w-0 flex-1 items-center gap-1.5">
+              {segments.length > 0 && translationCopy.label.length > 0 ? (
+                <Badge
+                  className="shrink-0 @max-[3.75rem]:sr-only border-2 border-foreground bg-secondary text-[10px] font-black text-secondary-foreground"
+                  variant="secondary"
+                >
+                  {translationCopy.label}
+                </Badge>
+              ) : null}
+              {segments.length > 0 && translationCopy.hint !== null ? (
+                <span className="min-w-0 truncate @max-[7rem]:sr-only text-[11px] leading-snug font-bold text-muted-foreground">
+                  {translationCopy.hint}
+                </span>
+              ) : null}
+            </div>
+            {segments.length > 0 && translationCopy.canRetry ? (
+              <Button
+                // Says the failure where the status has no room.
+                aria-label={`${translationCopy.label}. Thử lại tải bản dịch`}
+                className="size-[44px] shrink-0 border-destructive text-destructive"
+                onClick={vi.retry}
+                size="icon"
+                type="button"
+                variant="outline"
+              >
+                <RefreshCw aria-hidden="true" className="size-4" />
+              </Button>
+            ) : null}
+            <SleepButton onOpen={openSleepSheet} timer={session.sleep} />
+          </div>
         </div>
       ) : null}
 
@@ -2194,7 +2664,9 @@ export function PlayerScreen({
 
       {adSuspected && !soundBlocked ? (
         <p className="shrink-0 bg-secondary px-4 py-2 text-sm font-bold text-secondary-foreground" role="status">
-          Có thể đang quảng cáo — phụ đề tạm ẩn, phát hết quảng cáo sẽ hiện lại.
+          {segments.length === 0
+            ? 'Có thể đang quảng cáo.'
+            : 'Có thể đang quảng cáo — phụ đề tạm ẩn, phát hết quảng cáo sẽ hiện lại.'}
         </p>
       ) : null}
 
@@ -2243,11 +2715,18 @@ export function PlayerScreen({
           </div>
         </div>
       ) : mainView === 'empty-transcript' ? (
-        <div className="flex flex-col items-start gap-2 px-4 py-3" role="alert">
-          <p className="font-bold text-destructive">
-            Phụ đề của video này trống. Thử tải lại phụ đề hoặc chọn video khác.
+        // The video plays on: one quiet line where the sentences would be.
+        <div className="flex min-h-0 flex-1 flex-col items-start gap-2 overflow-y-auto px-4 pt-1 pb-[calc(0.25rem+var(--tab-bar-clearance))]">
+          <p className="text-sm text-muted-foreground" role="status">
+            {CAPTION_GAP_COPY[captionGap]}
           </p>
-          <RetryButton onRetry={() => setRetryNonce((n) => n + 1)} />
+          {captionsFailed ? (
+            <RereadButton
+              busy={rereading}
+              onRetry={retryCaptions}
+              variant="outline"
+            />
+          ) : null}
         </div>
       ) : luyenMode ? (
         manualTraining && drillCard !== null ? (
@@ -2289,20 +2768,31 @@ export function PlayerScreen({
                 role="alert"
               >
                 <p className="font-bold text-destructive">
-                  Video này không có phụ đề.
+                  {captionsFailed
+                    ? CAPTION_GAP_COPY[captionGap]
+                    : 'Video này không có phụ đề.'}
                 </p>
                 <p className="mt-1 text-[11px] leading-snug font-bold text-muted-foreground">
                   Tự đặt đoạn A/B để luyện một lượt như câu thường.
                 </p>
-                <div className="mt-2 grid grid-cols-2 gap-1.5">
-                  <Button
-                    className="min-h-11 min-w-0 px-3 text-sm"
-                    onClick={onBack}
-                    type="button"
-                    variant="outline"
-                  >
-                    Thử video khác
-                  </Button>
+                {/* Labels wrap at large text; the two stay one height. */}
+                <div className="mt-2 grid grid-cols-2 gap-1.5 [&>button]:h-auto [&>button]:py-2 [&>button]:leading-tight [&>button]:whitespace-normal">
+                  {captionsFailed ? (
+                    <RereadButton
+                      busy={rereading}
+                      onRetry={retryCaptions}
+                      variant="outline"
+                    />
+                  ) : (
+                    <Button
+                      className="min-h-11 min-w-0 px-3 text-sm"
+                      onClick={onBack}
+                      type="button"
+                      variant="outline"
+                    >
+                      Thử video khác
+                    </Button>
+                  )}
                   <Button
                     className="min-h-11 min-w-0 px-3 text-sm"
                     onClick={manualAb.openPanel}
@@ -2339,9 +2829,20 @@ export function PlayerScreen({
         )
       ) : mainView === 'dictation' ? (
         segments.length === 0 ? (
-          <p className="px-4 py-3 font-bold text-destructive" role="alert">
-            Video này không có câu nào để chép.
-          </p>
+          <div className="flex flex-col items-start gap-2 px-4 py-3">
+            <p className="font-bold text-destructive" role="alert">
+              {captionsFailed
+                ? 'Nghe chép cần phụ đề. Chưa tải được phụ đề của video này.'
+                : 'Nghe chép cần phụ đề tiếng Anh. Video này không có.'}
+            </p>
+            {captionsFailed ? (
+              <RereadButton
+                busy={rereading}
+                onRetry={retryCaptions}
+                variant="outline"
+              />
+            ) : null}
+          </div>
         ) : dictation.loaded && dictation.segment !== null && dictation.session !== null ? (
           <div className="flex min-h-0 flex-1 flex-col">
             <div className={PINNED_CARD} data-lookup-scope="">
@@ -2473,6 +2974,36 @@ export function PlayerScreen({
         </ol>
       )}
 
+      {videoSheetOpen ? (
+        <VideoSheet
+          autoNext={autoNextOn}
+          name={barInfo?.name ?? 'Hàng chờ'}
+          onAutoNext={setAutoNext}
+          onClose={() => setVideoSheetOpen(false)}
+          onPick={(next) => {
+            recheckOnShutRef.current = false;
+            steps.open(next);
+          }}
+          onStay={steps.cancel}
+          place={barInfo?.place ?? ''}
+          returnFocus={() =>
+            document.querySelector<HTMLElement>('[data-bar-list]') ??
+            titleRef.current
+          }
+          session={session}
+          source={source}
+          videoId={videoId}
+        />
+      ) : null}
+
+      {sleepSheetOpen && watching ? (
+        <SleepSheet
+          onClose={() => setSleepSheetOpen(false)}
+          returnFocus={() => sleepTriggerRef.current}
+          timer={session.sleep}
+        />
+      ) : null}
+
       {translationSheetOpen && watching ? (
         <TranslationSheet
           canClearCache={
@@ -2569,7 +3100,14 @@ export function PlayerScreen({
   );
 }
 
+const UNSTARTED = -1;
+const PLAYING = 1;
+const BUFFERING = 3;
+
 const SLOW_LOAD_COPY = 'Video tải chậm. Thử lại?';
+
+/** How long auto-next's reason for stopping stays over a fullscreen video. */
+const STAGE_LINE_MS = 5_000;
 
 /** A pass or a play that did not happen, with the way to try again. */
 function PlaybackNotice({
@@ -2601,13 +3139,15 @@ function PlaybackNotice({
   );
 }
 
-/** The quiet second way out beside **Chọn video khác**. */
+/** **Thử lại** for the captions reply; quiet beside **Chọn video khác**. */
 function RereadButton({
   busy,
   onRetry,
+  variant = 'ghost',
 }: {
   busy: boolean;
   onRetry: () => void;
+  variant?: 'ghost' | 'outline';
 }) {
   return (
     <Button
@@ -2615,7 +3155,7 @@ function RereadButton({
       disabled={busy}
       onClick={onRetry}
       type="button"
-      variant="ghost"
+      variant={variant}
     >
       {busy ? 'Đang tải…' : 'Thử lại'}
     </Button>

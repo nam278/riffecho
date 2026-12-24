@@ -138,6 +138,35 @@ describe('loadCaptions', () => {
     }
   });
 
+  it('names the video whose captions did not come', async () => {
+    const reply = {
+      playabilityStatus: { status: 'OK', playableInEmbed: false },
+      videoDetails: {
+        title: 'No words',
+        author: 'A channel',
+        lengthSeconds: '90',
+        thumbnail: { thumbnails: [{ url: 'https://i.ytimg.com/a.jpg' }] },
+      },
+    };
+
+    const load = await loadCaptions('abc', {
+      fetchImpl: async () => new Response(JSON.stringify(reply)),
+    });
+
+    expect(load).toEqual({
+      ok: false,
+      reason: 'no-captions',
+      video: {
+        videoId: 'abc',
+        title: 'No words',
+        channel: 'A channel',
+        durationMs: 90_000,
+        thumbnailUrl: 'https://i.ytimg.com/a.jpg',
+        playableInEmbed: false,
+      },
+    });
+  });
+
   it('maps a throwing fetch to fetch-failed', async () => {
     const load = await loadCaptions('abc', {
       fetchTranscript: vi.fn().mockRejectedValue(new Error('boom')),

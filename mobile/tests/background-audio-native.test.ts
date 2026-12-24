@@ -62,6 +62,43 @@ describe('background audio native wiring', () => {
     expect(webView).toContain('syncVisibility()');
   });
 
+  it('keeps a clock for the sleep timer, and background time over a gap', () => {
+    const swift = read(
+      'plugins/background-audio/ios/Sources/BackgroundAudioPlugin/BackgroundAudioPlugin.swift',
+    );
+    const java = read(
+      'plugins/background-audio/android/src/main/java/com/riffecho/app/backgroundaudio/BackgroundAudioPlugin.java',
+    );
+    for (const name of ['setDeadline', 'clearDeadline', 'hold']) {
+      expect(swift).toContain(`CAPPluginMethod(name: "${name}"`);
+      expect(java).toMatch(new RegExp(`public void ${name}\\(PluginCall`));
+    }
+    expect(swift).toContain('notifyListeners("deadline"');
+    expect(java).toContain('notifyListeners("deadline"');
+    // Out of sight and unanswered, the app pauses the video itself.
+    expect(swift).toContain('pauseAllMediaPlayback');
+    expect(java).toContain('BackgroundAudioService.requestStop(');
+    expect(swift).toContain('beginBackgroundTask');
+    expect(swift).toContain('endBackgroundTask');
+  });
+
+  it('renames a running service without starting it again, and stops no earlier than its start', () => {
+    const base =
+      'plugins/background-audio/android/src/main/java/com/riffecho/app/backgroundaudio';
+    const plugin = read(`${base}/BackgroundAudioPlugin.java`);
+    const service = read(`${base}/BackgroundAudioService.java`);
+
+    expect(plugin).toContain('BackgroundAudioService.rename(');
+    expect(plugin).toContain('BackgroundAudioService.requestStop(');
+    expect(plugin).not.toMatch(/\.stopService\(/);
+    expect(service).toMatch(/\.notify\(NOTIFICATION_ID/);
+    // A stop owed by one start does not take a later one with it.
+    expect(service).toContain('stopSelf(startId)');
+    // Start, start, stop: owed until the last start has been answered.
+    expect(service).toContain('pendingStarts += 1;');
+    expect(service).toMatch(/if \(pendingStarts == 0\) stopAsked = false;/);
+  });
+
   it('ships the local plugin dependency and native plugin registration', () => {
     const pkg = JSON.parse(read('package.json')) as {
       dependencies: Record<string, string>;

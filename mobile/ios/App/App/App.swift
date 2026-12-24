@@ -9,6 +9,8 @@ struct CapacitorApp: App {
         WindowGroup {
             CapacitorView()
                 .ignoresSafeArea()
+                // Nothing black shows between the launch screen and the page.
+                .background(Color("LaunchPaper").ignoresSafeArea())
                 .onOpenURL { url in
                     SceneDelegateProxy.shared.handle(openURL: url)
                 }

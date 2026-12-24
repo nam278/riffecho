@@ -1,5 +1,5 @@
 /**
- * Channel and card meta in Vietnamese. The InnerTube requests ask for English
+ * Channel, playlist and card meta in Vietnamese. The InnerTube requests ask for English
  * (`hl: 'en'`) because the reply parsers go by what a text says, so the app
  * translates the few shapes it shows. An unknown text stays as it came.
  */
@@ -28,6 +28,39 @@ export function viViews(text: string): string {
   return noun === 'watching'
     ? `${viCount(amount, unit)} người đang xem`
     : text;
+}
+
+/** A row's `12:34` or `1:02:03` badge in ms; 0 when there is none. */
+export function clockMs(text: string | undefined): number {
+  return /^\d+(:\d{2})+$/.test(text ?? '')
+    ? (text ?? '')
+        .split(':')
+        .reduce((total, part) => total * 60 + Number(part), 0) * 1000
+    : 0;
+}
+
+/** `33 videos`, `107 episodes`, `51 lessons` → `33 video`. */
+export function viVideoCount(text: string): string {
+  const [, amount, unit, noun] = COUNTED.exec(text) ?? [];
+  return amount !== undefined && /^(videos?|episodes?|lessons?)$/.test(noun ?? '')
+    ? `${viCount(amount, unit)} video`
+    : text;
+}
+
+/** `33 videos` as a number; null for a rounded one (`1.2K`) or none. */
+export function videoCount(text: string): number | null {
+  const [, amount, unit] = COUNTED.exec(text) ?? [];
+  if (amount === undefined || unit) return null;
+  return Number(amount.replace(/[.,]/g, '')) || null;
+}
+
+/** `Video 5/33`, without the count when it is unknown; '' without a place. */
+export function listPlace(position: number | null, count: number | null): string {
+  if (position === null) return '';
+  // A count below the place is not the count of this list.
+  return count !== null && position <= count
+    ? `Video ${position}/${count}`
+    : `Video ${position}`;
 }
 
 const UNITS: Record<string, string> = {

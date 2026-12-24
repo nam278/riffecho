@@ -73,6 +73,7 @@ import {
 import { createRiffStorage, type StorageAreaLike } from '@riff/lib/storage';
 
 import { AppShell } from '@/app/AppShell';
+import { knownChannel, rememberChannel } from '@/state/channel-ids';
 import type { DictationGameView } from '@/state/use-dictation-game';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT =
@@ -136,9 +137,11 @@ describe('Xoá toàn bộ dữ liệu', () => {
     await check();
     expect(game().reward).not.toBeNull();
 
+    rememberChannel('abcdefghijk', `UC${'c'.repeat(22)}`);
     await press('Cài đặt');
     await press('Xoá toàn bộ dữ liệu');
     await press('Xoá vĩnh viễn');
+    expect(knownChannel('abcdefghijk')).toBeNull();
 
     expect(game().profile).toMatchObject({
       level: 1,

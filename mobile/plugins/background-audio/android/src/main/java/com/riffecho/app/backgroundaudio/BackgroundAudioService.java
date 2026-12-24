@@ -5,6 +5,7 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
 import android.os.Build;
@@ -12,6 +13,7 @@ import android.os.IBinder;
 import android.os.PowerManager;
 
 import androidx.core.app.NotificationCompat;
+import androidx.core.content.ContextCompat;
 
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -40,6 +42,13 @@ public class BackgroundAudioService extends Service {
 
     private PowerManager.WakeLock wakeLock;
     private static volatile boolean active = false;
+    // The three below are read and written under the class lock.
+    /** startForeground has run and no stop was asked: a title may change. */
+    private static boolean foreground = false;
+    /** Starts asked whose startForeground has yet to run. */
+    private static int pendingStarts = 0;
+    /** A stop came in while starting: it waits for startForeground. */
+    private static boolean stopAsked = false;
     private static final List<Runnable> activeChangedListeners =
             new CopyOnWriteArrayList<>();
 
@@ -58,6 +67,54 @@ public class BackgroundAudioService extends Service {
     /** Unregister a callback registered with addActiveChangedListener. */
     public static void removeActiveChangedListener(Runnable listener) {
         if (listener != null) activeChangedListeners.remove(listener);
+    }
+
+    /**
+     * Renames a running service's notification. A second
+     * startForegroundService is not needed, and could not be answered if a
+     * stop followed at once. False when there is nothing to rename.
+     */
+    static synchronized boolean rename(Context context, String title) {
+        if (!foreground) return false;
+        NotificationManager manager = (NotificationManager)
+                context.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (manager != null) {
+            manager.notify(NOTIFICATION_ID, buildNotification(context, title));
+        }
+        return true;
+    }
+
+    static synchronized void requestStart(Context context, Intent intent) {
+        ContextCompat.startForegroundService(context, intent);
+        pendingStarts += 1;
+        stopAsked = false;
+    }
+
+    /**
+     * Stopping a service that has not called startForeground yet crashes
+     * the app ("did not then call startForeground"): it then stops itself
+     * right after that call.
+     */
+    static synchronized void requestStop(Context context) {
+        foreground = false;
+        if (pendingStarts > 0) {
+            stopAsked = true;
+            return;
+        }
+        context.stopService(new Intent(context, BackgroundAudioService.class));
+    }
+
+    /** After startForeground: true when a stop is owed. */
+    private static synchronized boolean started() {
+        pendingStarts = Math.max(0, pendingStarts - 1);
+        foreground = !stopAsked;
+        boolean stop = stopAsked;
+        if (pendingStarts == 0) stopAsked = false;
+        return stop;
+    }
+
+    private static synchronized void ended() {
+        foreground = false;
     }
 
     private static void setActive(boolean next) {
@@ -86,6 +143,12 @@ public class BackgroundAudioService extends Service {
             String title = intent == null ? null : intent.getStringExtra(EXTRA_TITLE);
             startForegroundWithNotification(
                     title == null || title.isEmpty() ? "RiffEcho" : title);
+            if (started()) {
+                stopForegroundCompat();
+                stopSelf(startId);
+                return START_NOT_STICKY;
+            }
+            setActive(true);
             acquireWakeLock();
             return START_NOT_STICKY;
         }
@@ -94,6 +157,7 @@ public class BackgroundAudioService extends Service {
 
     @Override
     public void onDestroy() {
+        ended();
         setActive(false);
         releaseWakeLock();
         stopForegroundCompat();
@@ -106,40 +170,42 @@ public class BackgroundAudioService extends Service {
     }
 
     private void stopPlaybackFromNotification() {
+        ended();
         setActive(false);
         stopForegroundCompat();
         sendBroadcast(new Intent(ACTION_STOPPED).setPackage(getPackageName()));
         stopSelf();
     }
 
-    private void startForegroundWithNotification(String title) {
+    private static Notification buildNotification(Context context, String title) {
         // Resolve the launcher activity by package so this plugin library
         // does not compile against the app module's MainActivity class.
-        Intent openIntent = getPackageManager().getLaunchIntentForPackage(getPackageName());
+        Intent openIntent = context.getPackageManager()
+                .getLaunchIntentForPackage(context.getPackageName());
         if (openIntent == null) {
             openIntent = new Intent(Intent.ACTION_MAIN)
                     .addCategory(Intent.CATEGORY_LAUNCHER)
-                    .setPackage(getPackageName());
+                    .setPackage(context.getPackageName());
         }
         openIntent.addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK
                         | Intent.FLAG_ACTIVITY_SINGLE_TOP
                         | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         PendingIntent openPending = PendingIntent.getActivity(
-                this,
+                context,
                 OPEN_REQUEST_CODE,
                 openIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
-        Intent stopIntent = new Intent(this, BackgroundAudioService.class)
+        Intent stopIntent = new Intent(context, BackgroundAudioService.class)
                 .setAction(ACTION_STOP);
         PendingIntent stopPending = PendingIntent.getService(
-                this,
+                context,
                 STOP_REQUEST_CODE,
                 stopIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
-        Notification notification = new NotificationCompat.Builder(this, CHANNEL_ID)
+        return new NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(android.R.drawable.ic_media_play)
                 .setContentTitle(title)
                 .setContentText("Đang phát trong nền")
@@ -152,6 +218,10 @@ public class BackgroundAudioService extends Service {
                 .addAction(0, "Mở ứng dụng", openPending)
                 .addAction(0, "Dừng", stopPending)
                 .build();
+    }
+
+    private void startForegroundWithNotification(String title) {
+        Notification notification = buildNotification(this, title);
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(
@@ -161,7 +231,6 @@ public class BackgroundAudioService extends Service {
         } else {
             startForeground(NOTIFICATION_ID, notification);
         }
-        setActive(true);
     }
 
     private void createNotificationChannel() {

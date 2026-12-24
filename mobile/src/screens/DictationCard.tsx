@@ -93,9 +93,12 @@ type DictationCardProps = {
   onTypingChange?: (typing: boolean) => void;
 };
 
-/** One of the three unanswered actions; compact so "Xem đáp án" fits 360px. */
+/**
+ * One of the three unanswered actions. A label is never cut: in a narrow row
+ * the icons give way, and large text wraps.
+ */
 const THIRD_ACTION =
-  'min-h-11 min-w-0 gap-1 px-0 text-[13px] font-bold min-[375px]:text-sm';
+  'h-auto min-h-11 min-w-0 gap-1 px-0 py-1 text-[13px] leading-tight font-bold min-[375px]:text-sm @max-[18rem]:[&>svg]:hidden [&>span]:text-balance [&>span]:whitespace-normal';
 
 function formatRange(segment: Segment): string {
   return `${formatTimeMs(segment.startMs)}–${formatTimeMs(segment.endMs)}`;
@@ -367,7 +370,10 @@ export function DictationCard({
             </Button>
           </div>
         ) : (
-          <div className="grid scroll-mb-2 grid-cols-3 gap-1.5" ref={actionsRef}>
+          <div
+            className="@container grid scroll-mb-2 grid-cols-3 gap-1.5"
+            ref={actionsRef}
+          >
             {/* Equal thirds like the Câu trước / Câu sau / Bỏ qua row below
                 (owner feedback 2026-12-13): the natural-width Xem đáp án
                 button used to stretch this row out of balance. */}

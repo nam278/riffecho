@@ -31,6 +31,7 @@ Không tài khoản, không backend, không lưu bản ghi âm. Mọi thứ ch�
 
 - Trong panel: chat nối tiếp theo từng video, gửi kèm ngữ cảnh bạn chọn (mặc định chỉ gửi câu hỏi).
 - Trong popup: hỏi nhanh không kèm video.
+- **Tạo context luyện nói**: AI viết một message để bạn chép và dán vào ChatGPT, Gemini hay Claude rồi luyện nói. Trong chat về video, nút này gửi tiêu đề, kênh, link video và trích transcript; trong chat không có video, nó gửi một tình huống đời thường ngẫu nhiên.
 - Mặc định **tắt**; không lưu lịch sử chat.
 
 ### Game Tây Du Ký (tuỳ chọn, chạy local)
@@ -60,11 +61,13 @@ Mặc định **không có gì rời máy**. Các đường ra ngoài sau đây 
 | --- | --- | --- |
 | Tra từ | Từ/cụm bạn chọn → `dictionaryapi.dev` (nghĩa VI qua AI khi nguồn dịch là AI) | Bạn bôi chọn để tra |
 | Dịch AI | Câu đang xem + câu trước và câu sau (ngữ cảnh) + tối đa 3 câu kế tiếp → provider AI bạn chọn | Nguồn AI được bật / bật Ưu tiên AI |
-| `/btw` | Câu hỏi + ngữ cảnh bạn chọn (hoặc lịch sử chat trong popup) → provider AI | Bạn bật `/btw` rồi gửi |
+| `/btw` | Câu hỏi + ngữ cảnh bạn chọn (hoặc lịch sử chat trong popup) → provider AI; nút **Tạo context luyện nói** gửi tiêu đề, kênh, link video và trích transcript (không có video thì một tình huống ngẫu nhiên) | Bạn bật `/btw` rồi gửi hoặc bấm nút |
 | Giải thích câu (extension) | Đúng cụm từ hai từ trở lên bạn bôi chọn trong panel Học, thanh phụ đề dưới player hoặc trên trang đang bật tra từ toàn trang (kể cả cụm nằm trong thẻ tra từ đang mở) → provider AI bạn đã cấu hình | Chỉ khi bạn bấm **Giải thích câu này** và AI đã cấu hình (chưa cấu hình thì bôi chọn vẫn tra từ như cũ) |
 | Google TTS | Chữ cần phát âm → Google Gemini | Bật Google TTS rồi bấm loa |
 | Máy nghe bằng AI | Audio của take đang ghi → Google Gemini Live | Bật **Ưu tiên AI** rồi ghi âm |
-| Tìm video và kênh trên YouTube (mobile) | Từ khoá bạn gõ; mã kênh hoặc `@handle` của kênh bạn mở → YouTube (ảnh thu nhỏ và avatar tải từ máy chủ ảnh của YouTube) | Ở Home của app mobile: bấm **Tìm**, chọn **Kênh**, chạm một kênh, **Xem thêm**, hoặc mở link kênh bạn dán |
+| Tìm video, kênh và playlist trên YouTube (mobile) | Từ khoá bạn gõ; mã kênh hoặc `@handle` của kênh, mã của playlist bạn mở → YouTube (ảnh thu nhỏ và avatar tải từ máy chủ ảnh của YouTube) | Ở Home của app mobile: bấm **Tìm**, chọn **Kênh** hoặc **Playlist**, chạm một kênh hay playlist, **Xem thêm**, bấm video trước/kế hoặc danh sách dưới video trong Player, mở link kênh/playlist bạn dán, hoặc chạm một playlist đang học trong Gần đây |
+| Tự chuyển video (mobile, mặc định tắt) | Mã kênh hoặc mã playlist của video đang xem (sau hàng chờ: của video xem trước hàng chờ), mã video tiếp theo (để lấy phụ đề); mã video đang xem (hoặc video xem trước hàng chờ) khi app chưa biết kênh của nó → YouTube | Chỉ khi bật **Tự chuyển video**: hết video ở Xem thì app **tự hỏi**, không cần chạm |
+| Hàng chờ (mobile) | Mã video đầu hàng chờ (để lấy phụ đề) → YouTube | Bạn tự xếp video bằng **Thêm vào hàng chờ** (lúc xếp không gửi gì): hết video ở Xem thì app **tự tải** video kế trong hàng, cả khi **Tự chuyển video** đang tắt |
 | Trình duyệt dịch — tìm kiếm (mobile) | Từ khoá bạn gõ → trang kết quả Google tải trong WebView của app (không gọi API tìm kiếm nào, không có key) | Gõ từ khoá vào ô thông minh ở tab **Trình duyệt** rồi bấm **Mở** |
 | Trình duyệt dịch — tải bài (mobile) | Trang bài (+ tài nguyên nhúng của trang) tải từ nhà xuất bản trong WebView của app | Chạm kết quả/preset, dán địa chỉ, hoặc mở lại từ lịch sử đọc |
 | Trình duyệt dịch — Dịch đoạn / Giải thích câu (mobile) | Đúng đoạn vừa chạm / đúng cụm từ hai từ trở lên bạn bôi chọn / câu đang học ở phần Học / đúng đoạn đã chụp khi bấm chip Giải thích → provider AI bạn đã cấu hình | Dịch: chỉ khi nguồn hiệu lực là AI theo rule 11 (chọn AI, hoặc Tự động + **Ưu tiên AI**). Giải thích: chỉ khi bạn bấm **Giải thích câu này** (nút trên câu đang học, chip Giải thích ở từng đoạn đọc, hoặc bôi chọn cụm từ hai từ trở lên) và AI đã cấu hình |
@@ -76,6 +79,7 @@ Những điều còn lại luôn ở trên máy:
 - API key AI (nếu có) lưu local, **không sync, không mã hóa** — ai mở được profile Chrome là đọc được; extension không log key.
 - Không lưu audio/transcript/bản ghi; không chấm phát âm bằng AI; không có tài khoản RiffEcho hay máy chủ nào.
 - Panel dock trong trang là iframe cross-origin: trang YouTube không đọc được nội dung panel hay dữ liệu của extension.
+- App mobile: mỗi playlist đang học được nhớ trên máy (mã và tên playlist, kênh, số video, video đang học cùng vị trí, lần mở cuối; tối đa 10, không lưu danh sách video), xoá ở dòng của nó hoặc bằng **Xoá toàn bộ dữ liệu**.
 - App mobile: lịch sử đọc của **Trình duyệt dịch** (tiêu đề, URL, nguồn, thời điểm mở; tối đa 30 mục) lưu ngay trên máy và xoá được từng mục/toàn bộ (xoá toàn bộ dữ liệu trong Cài đặt cũng xoá key này); toàn văn bài và audio không được lưu. Bản dịch đoạn và câu trả lời giải thích đã xong nằm trong **cache AI** có giới hạn trên máy (90 ngày, tối đa 2.000 câu trả lời), xoá bằng **Xoá cache AI** trong Cài đặt. Ẩn quảng cáo trên trang bài chỉ là `display:none` sau khi tải — không chặn request. **Phát nền ở Xem** là tùy chọn opt-in mặc định tắt, chỉ giữ audio local (audio session iOS / foreground service + thông báo Android, xin quyền thông báo khi bật) — không gửi dữ liệu đi.
 
 ## Giao diện
@@ -102,7 +106,11 @@ Bản **iOS/Android** dùng chung một app trong [`mobile/`](mobile/) (Capacito
 
 Trên mobile còn có tab **Trình duyệt** (trang đầy đủ: **Trình duyệt dịch**) để đọc báo tiếng Anh trong app: một ô nhập thông minh (gõ từ khoá thì mở trang kết quả Google ngay trong app, dán địa chỉ thì mở thẳng trang gốc trong WebView), 6 nguồn đọc sẵn (VOA Learning English, BBC Learning English, Guardian, Tuổi Trẻ News, Vietnam News, VnExpress International), chạm/bôi đen để tra từ như các màn khác, nút **Dịch**, chip loa và chip **Giải thích** theo từng đoạn (khi AI đã cấu hình), cùng **Giải thích câu này** khi bạn bôi chọn cụm từ hai từ trở lên và đã cấu hình AI, cùng lịch sử đọc tối đa 30 bài lưu trên máy. Trang gốc là bề mặt đọc duy nhất; bài tải lỗi trong app thì có nút mở bằng trình duyệt hệ thống. Các đường mạng liên quan nằm trong bảng Riêng tư ở trên.
 
-Mobile còn có tùy chọn **Phát nền ở Xem** (Cài đặt → Thiết lập chung, mặc định tắt): bật để video đang phát ở Xem tiếp tục ra tiếng khi ẩn app/khoá máy; trên Android có thông báo **Mở ứng dụng**/**Dừng** và xin quyền thông báo khi bật. Luyện và Nghe chép vẫn dừng khi xuống nền.
+Mobile còn có tùy chọn **Phát nền ở Xem** (Cài đặt → Thiết lập chung, mặc định tắt): bật để video đang phát ở Xem tiếp tục ra tiếng khi ẩn app/khoá máy; trên Android có thông báo **Mở ứng dụng**/**Dừng** và xin quyền thông báo khi bật. Luyện và Nghe chép vẫn dừng khi xuống nền. Khi đang bật, app cũng cố chuyển sang video tiếp và giữ hẹn giờ tắt lúc khoá máy; phần này chưa kiểm trên máy thật, điện thoại chặn phát video tiếp thì app dừng và báo khi bạn mở lại.
+
+Mobile còn có **Tự chuyển video** (Cài đặt → Thiết lập chung, mặc định tắt): hết video ở Xem thì sau 5 giây phát video kế tiếp của playlist, hoặc của cùng kênh; bấm **Huỷ** để ở lại. Hết playlist thì dừng. Video bạn đã **Thêm vào hàng chờ** (chỉ giữ trong phiên mở app, tối đa 50) được phát trước, cả khi công tắc đang tắt.
+
+**Hẹn giờ tắt** (mobile, ở Xem): nút trăng cạnh **Dịch**/**Giải thích** hẹn 15, 30, 45, 60 phút hoặc hết video này; tới giờ thì dừng ở cuối câu và không sang video kế. Giờ hẹn chỉ giữ trong phiên mở app.
 
 Chi tiết: [`docs/product-truth/projects/riff/mobile-spec.md`](docs/product-truth/projects/riff/mobile-spec.md).
 
@@ -150,7 +158,7 @@ Bộ package để submit nằm trong [`store/`](store/) — thứ tự upload x
 - **Privacy practices:** [`store/privacy-practices.md`](store/privacy-practices.md)
 - **Checklist submit:** [`store/submission-checklist.md`](store/submission-checklist.md)
 
-Package hiện tại là **1.41.1** (`pnpm zip`). Trước khi upload bản mới, kiểm tra trạng thái duyệt trong Chrome Web Store Developer Dashboard.
+Package hiện tại là **1.42.0** (`pnpm zip`). Trước khi upload bản mới, kiểm tra trạng thái duyệt trong Chrome Web Store Developer Dashboard.
 
 ## License
 

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The launch screen wears the app icon's paper, in light and in dark. -->
+<resources>
+    <color name="launch_paper">#f7ebd2</color>
+</resources>

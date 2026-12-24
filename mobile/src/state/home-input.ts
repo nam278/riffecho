@@ -2,8 +2,9 @@
  * Home smart input (mobile spec §6.2): one box for a YouTube link, search
  * words or a `/btw` question. `/btw` goes to the quick chat and is never
  * searched. A YouTube video link opens the Player, also when it is the
- * only video linked inside a longer text; a channel link (`/@handle`,
- * `/channel/UC…`) opens that channel the same way, unless the text also
+ * only video linked inside a longer text, with the playlist it was linked
+ * in; a channel link (`/@handle`, `/channel/UC…`) or a playlist link
+ * (`/playlist?list=…`) opens that list the same way, unless the text also
  * links a video. Anything else carrying an address
  * is refused at the input and is NEVER sent as a search query (a pasted URL
  * may carry tokens): a `://` or `https:/` link, a dotted host with a
@@ -15,15 +16,25 @@
 import { parseYouTubeUrl } from '@riff/lib/youtube';
 
 import { parseBtwCommand } from '@/state/btw';
-import { isChannelId } from '@/state/innertube';
+import {
+  closedPlaylist,
+  isChannelId,
+  isPlaylistId,
+  type ClosedPlaylist,
+} from '@/state/innertube';
 
 export type ChannelLink = { channelId: string } | { handle: string };
+
+/** The playlist a video link was in, and the link's own `index` (1 = first). */
+export type PlaylistRef = { playlistId: string; position: number | null };
 
 export type HomeInput =
   | { kind: 'empty' }
   | { kind: 'btw'; question: string }
-  | { kind: 'video'; url: string }
+  | { kind: 'video'; url: string; playlist?: PlaylistRef }
   | { kind: 'channel'; link: ChannelLink }
+  | { kind: 'playlist'; playlistId: string }
+  | { kind: 'closed-playlist'; reason: ClosedPlaylist }
   | { kind: 'invalid-link' }
   | { kind: 'search'; query: string };
 
@@ -108,15 +119,36 @@ function videoUrl(token: string): string | null {
   return parseYouTubeUrl(url) !== null ? url : null;
 }
 
+/** A video link, with the playlist it names when that one can be opened. */
+function videoInput(url: string): HomeInput {
+  const params = new URL(withScheme(url)).searchParams;
+  const playlistId = params.get('list');
+  if (!isPlaylistId(playlistId)) return { kind: 'video', url };
+  const index = params.get('index') ?? '';
+  return {
+    kind: 'video',
+    url,
+    playlist: {
+      playlistId,
+      position: /^[1-9]\d{0,4}$/.test(index) ? Number(index) : null,
+    },
+  };
+}
+
 const CHANNEL_HOST = /^(?:(?:www|m|music)\.)?youtube\.com$/;
 const CHANNEL_PATH =
   /^\/(?:(@[^/]+)|channel\/([^/]+))(?:\/(?:videos|featured|about|streams|shorts|playlists|community|posts))?\/?$/;
 
+type ListInput = Extract<
+  HomeInput,
+  { kind: 'channel' | 'playlist' | 'closed-playlist' }
+>;
+
 /**
- * The channel a token links to. Only the handle or id is kept, so nothing
- * else of a pasted link is ever sent.
+ * The channel or playlist a token links to. Only the handle or id is kept, so
+ * nothing else of a pasted link is ever sent.
  */
-function channelLink(token: string): ChannelLink | null {
+function listLink(token: string): ListInput | null {
   let url: URL;
   try {
     url = new URL(withScheme(token));
@@ -126,9 +158,26 @@ function channelLink(token: string): ChannelLink | null {
   if (!/^https?:$/.test(url.protocol) || !CHANNEL_HOST.test(url.hostname)) {
     return null;
   }
+  if (/^\/playlist\/?$/.test(url.pathname)) {
+    const id = url.searchParams.get('list') ?? '';
+    const reason = closedPlaylist(id);
+    if (reason !== null) return { kind: 'closed-playlist', reason };
+    return isPlaylistId(id) ? { kind: 'playlist', playlistId: id } : null;
+  }
   const [, handle, channelId] = CHANNEL_PATH.exec(url.pathname) ?? [];
-  if (handle !== undefined) return { handle };
-  return isChannelId(channelId) ? { channelId } : null;
+  if (handle !== undefined) return { kind: 'channel', link: { handle } };
+  return isChannelId(channelId)
+    ? { kind: 'channel', link: { channelId } }
+    : null;
+}
+
+/** The same list, however it was linked. */
+function listKey(input: ListInput): string {
+  if (input.kind === 'playlist') return input.playlistId;
+  if (input.kind === 'closed-playlist') return input.reason;
+  return 'handle' in input.link
+    ? input.link.handle.toLowerCase()
+    : input.link.channelId;
 }
 
 export function classifyHomeInput(rawInput: string): HomeInput {
@@ -139,7 +188,7 @@ export function classifyHomeInput(rawInput: string): HomeInput {
   // With a space in it the whole box is not one URL, whatever URL parsing
   // makes of it.
   if (!/\s/.test(input) && parseYouTubeUrl(input) !== null) {
-    return { kind: 'video', url: input };
+    return videoInput(input);
   }
 
   const tokens = input.split(/\s+/).map(unwrap);
@@ -154,18 +203,18 @@ export function classifyHomeInput(rawInput: string): HomeInput {
     }),
   );
   if (videos.size === 1) {
-    return { kind: 'video', url: [...videos.values()][0] as string };
+    return videoInput([...videos.values()][0] as string);
   }
-  // One channel, however many times it is linked.
-  const channels = new Map<string, ChannelLink>();
+  // One channel or playlist, however many times it is linked.
+  const lists = new Map<string, ListInput>();
   for (const token of links) {
-    const link = channelLink(token);
-    if (link === null) continue;
-    const key = 'handle' in link ? link.handle.toLowerCase() : link.channelId;
-    if (!channels.has(key)) channels.set(key, link);
+    const list = listLink(token);
+    if (list === null) continue;
+    const key = listKey(list);
+    if (!lists.has(key)) lists.set(key, list);
   }
-  if (videos.size === 0 && channels.size === 1) {
-    return { kind: 'channel', link: [...channels.values()][0] as ChannelLink };
+  if (videos.size === 0 && lists.size === 1) {
+    return [...lists.values()][0] as ListInput;
   }
   if (links.length > 0) return { kind: 'invalid-link' };
   // A lone address or URI without a path (`vnexpress.net`, `mailto:…`).

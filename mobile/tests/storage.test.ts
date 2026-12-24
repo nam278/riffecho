@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  MOBILE_AI_CACHE_LIMITS,
+  MOBILE_STORAGE_LIMITS,
   createIndexedDbArea,
   createMobileStorage,
 } from '@/platform/storage';
@@ -85,18 +85,44 @@ describe('createIndexedDbArea', () => {
 
 describe('createMobileStorage', () => {
   it('keeps AI caches wider than the extension defaults', () => {
-    expect(MOBILE_AI_CACHE_LIMITS.maxAiTranslationVideos).toBeGreaterThan(
+    expect(MOBILE_STORAGE_LIMITS.maxAiTranslationVideos).toBeGreaterThan(
       MAX_AI_TRANSLATION_VIDEOS,
     );
-    expect(MOBILE_AI_CACHE_LIMITS.maxAiTranslationEntries).toBeGreaterThan(
+    expect(MOBILE_STORAGE_LIMITS.maxAiTranslationEntries).toBeGreaterThan(
       MAX_AI_TRANSLATION_ENTRIES,
     );
-    expect(MOBILE_AI_CACHE_LIMITS.maxAiAnswers).toBeGreaterThan(
+    expect(MOBILE_STORAGE_LIMITS.maxAiAnswers).toBeGreaterThan(
       MAX_AI_ANSWERS,
     );
-    expect(MOBILE_AI_CACHE_LIMITS.aiCacheTtlMs).toBeGreaterThan(
+    expect(MOBILE_STORAGE_LIMITS.aiCacheTtlMs).toBeGreaterThan(
       AI_TRANSLATION_TTL_MS,
     );
+  });
+
+  it('keeps up to 200 videos and 30 MB of them', async () => {
+    const storage = createMobileStorage(createIndexedDbArea(dbName));
+    // About 200 KB each: 40 of them are past the extension's 5 MB.
+    const record = (n: number) => ({
+      videoId: String(n).padStart(11, '0'),
+      title: 'x'.repeat(200_000),
+      channel: '',
+      durationMs: 1_000,
+      thumbnailUrl: '',
+      transcript: {
+        segments: [{ id: 'seg_0', startMs: 0, endMs: 1_000, text: 'one' }],
+        track: 'asr' as const,
+        format: 'srv3' as const,
+        lang: 'en',
+        fetchedAt: 0,
+        parserVersion: 1,
+      },
+    });
+
+    for (let n = 0; n < 40; n += 1) await storage.putVideo(record(n));
+
+    expect((await storage.getIndex()).videoIds).toHaveLength(40);
+    expect(MOBILE_STORAGE_LIMITS.maxVideos).toBe(200);
+    expect(MOBILE_STORAGE_LIMITS.maxVideoBytes).toBe(30 * 1024 * 1024);
   });
 
   it('creates the default index and persists settings updates', async () => {

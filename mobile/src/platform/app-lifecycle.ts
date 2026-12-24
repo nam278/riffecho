@@ -7,6 +7,12 @@
  * registration settles.
  */
 import { App } from '@capacitor/app';
+import { Capacitor } from '@capacitor/core';
+
+/** 'ios', 'android' or 'web'. */
+export function platformName(): string {
+  return Capacitor.getPlatform();
+}
 
 export function onAppStateChange(
   onChange: (isActive: boolean) => void,

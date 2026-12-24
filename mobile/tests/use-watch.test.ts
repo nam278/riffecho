@@ -16,7 +16,10 @@ const lifecycleMocks = vi.hoisted(() => ({
   },
 }));
 
+const saves = vi.hoisted(() => ({ segment: vi.fn(async () => undefined) }));
+vi.mock('@/state/library', () => ({ saveActiveSegment: saves.segment }));
 vi.mock('@/platform/app-lifecycle', () => ({
+  platformName: () => 'web',
   onAppStateChange: (onChange: (isActive: boolean) => void) => {
     lifecycleMocks.listeners.add(onChange);
     return () => {
@@ -121,6 +124,17 @@ describe('useWatchPlayer segments', () => {
 });
 
 describe('useWatchPlayer autoplay', () => {
+  it('forgets a halt from a practice mode on the way back into Xem', () => {
+    const adapter = fakeAdapter();
+    mount();
+    render({ status: 'loading' } as never, false);
+    act(() => latest?.halt());
+
+    render(readyPlayer(adapter), true);
+
+    expect(adapter.play).toHaveBeenCalledTimes(1);
+  });
+
   it('plays once when Xem is entered with a ready adapter', () => {
     const adapter = fakeAdapter();
     mount();
@@ -350,6 +364,26 @@ describe('useWatchPlayer highlight and the ad notice (§8.2)', () => {
     expect(latest?.videoSeen).toBe(false);
   });
 
+  it('keeps the sentence just spoken through a gap and a jumped clock', () => {
+    vi.useFakeTimers();
+    const { media, emit, player } = steeredAdapter();
+    (player as { video: unknown }).video = { transcript: { segments: two } };
+    media.state = 2;
+    media.time = 6_000;
+    mount();
+    render(player, true);
+    expect([latest?.activeIndex, latest?.spokenIndex]).toEqual([-1, 0]);
+
+    // A jump that may be an ad says nothing about the video yet.
+    media.time = 61_000;
+    emit(2);
+    expect(latest?.spokenIndex).toBe(0);
+    tick(500);
+    expect(latest?.spokenIndex).toBe(1);
+    render(player, false);
+    expect(latest?.spokenIndex).toBe(-1);
+  });
+
   it('lights the sentence again after a paused jump of unknown length', () => {
     vi.useFakeTimers();
     const { media, emit, player } = steeredAdapter();
@@ -575,5 +609,62 @@ describe('useWatchPlayer play feedback', () => {
     expect(latest?.starting).toBe(false);
     tick(13_000);
     expect(latest?.slow).toBe(false);
+  });
+});
+
+describe('useWatchPlayer on the way back to the app', () => {
+  it('leaves a video halted in a practice mode', () => {
+    const { media, adapter, emit, player } = steeredAdapter();
+    media.state = -1;
+    mount();
+    render(player, false);
+    act(() => latest?.halt());
+
+    act(() => lifecycleMocks.setActive(true));
+    media.state = 1;
+    emit(1);
+
+    expect(media.state).toBe(2);
+    expect(adapter.pause).toHaveBeenCalled();
+  });
+
+  it('gives Xem back to the learner', () => {
+    const { media, emit, player } = steeredAdapter();
+    media.state = -1;
+    mount();
+    render(player, true);
+    act(() => latest?.halt());
+
+    act(() => lifecycleMocks.setActive(true));
+    media.state = 1;
+    emit(1);
+
+    expect(media.state).toBe(1);
+  });
+
+  it('saves a tap on the sentence lit when the app left', () => {
+    const { media, emit, player } = steeredAdapter();
+    const segments = [
+      { id: 'a', startMs: 0, endMs: 1_000, text: 'one' },
+      { id: 'b', startMs: 1_000, endMs: 2_000, text: 'two' },
+    ];
+    const withSegments = {
+      ...(player as unknown as object),
+      video: { durationMs: 428_000, transcript: { segments } },
+    } as never;
+    mount();
+    render(withSegments, true);
+    media.time = 100;
+    emit(1);
+    expect(latest?.activeIndex).toBe(0);
+    saves.segment.mockClear();
+    // Away and back with the video paused: nothing moves the light, while
+    // the storage may have gone on without it.
+    act(() => lifecycleMocks.setActive(false));
+    act(() => lifecycleMocks.setActive(true));
+
+    act(() => latest?.seekToSegment(0));
+
+    expect(saves.segment).toHaveBeenCalledWith({}, 'video-1', 'a');
   });
 });

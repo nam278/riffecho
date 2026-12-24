@@ -18,6 +18,12 @@ import {
   isAiAbortError,
   type AiFailureKind,
 } from '@riff/lib/ai';
+import {
+  practiceTurn,
+  type BtwPractice,
+  type PracticeAsk,
+  type PracticeTurn,
+} from '@riff/lib/btw-practice';
 import { lruSet } from '@riff/lib/lru';
 import type { Segment } from '@riff/lib/messages';
 import type { RiffStorage } from '@riff/lib/storage';
@@ -38,7 +44,13 @@ import {
   type AiSettingsSnapshot,
 } from '@/state/ai-config';
 
-export type BtwChatMessage = BtwHistoryMessage & { id: number };
+export type BtwChatMessage = BtwHistoryMessage & {
+  id: number;
+  /** Sent in place of `content` on later turns. */
+  sent?: string;
+  /** The provider stopped this answer before its end. */
+  cut?: boolean;
+};
 
 export type BtwConversation = {
   messages: BtwChatMessage[];
@@ -55,6 +67,8 @@ export type BtwConversation = {
   draft: string;
   status: 'idle' | 'loading' | 'error';
   failure: AiFailureKind | null;
+  /** The practice request that failed, so Thử lại repeats it. */
+  failedPractice: PracticeAsk | null;
 };
 
 type PendingTurn = {
@@ -64,8 +78,13 @@ type PendingTurn = {
   question: string;
 };
 
+/** What the sheet is given: the chat and the one request it starts itself. */
+export type BtwSheetConversation = BtwConversation & {
+  practice: BtwPractice;
+};
+
 export type BtwChat = {
-  conversation: BtwConversation;
+  conversation: BtwSheetConversation;
   canRiff: boolean;
   canVideo: boolean;
   /** Seed a question (e.g. from `/btw …`) and pin the current sentence. */
@@ -103,6 +122,7 @@ const EMPTY_CONVERSATION: BtwConversation = {
   draft: '',
   status: 'idle',
   failure: null,
+  failedPractice: null,
 };
 
 function createConversation(
@@ -183,20 +203,17 @@ export function useBtwChat(input: BtwChatInput): BtwChat {
         draft: pending.question,
         status: 'idle',
         failure: null,
+        failedPractice: null,
       }));
     },
     [updateConversation],
   );
 
-  // Leaving the Player (back / video switch unmounts it) aborts any
-  // in-flight turn; there is no memory to restore state into.
+  // A change of video, which the Player can make in place, or leaving it
+  // aborts the turn in flight; its question goes back to that video's draft.
   useEffect(
-    () => () => {
-      requestRef.current += 1;
-      pendingRef.current?.controller.abort();
-      pendingRef.current = null;
-    },
-    [],
+    () => () => abortPending(videoKey, true),
+    [abortPending, videoKey],
   );
 
   const openWith = useCallback(
@@ -218,6 +235,7 @@ export function useBtwChat(input: BtwChatInput): BtwChat {
           ...base,
           draft: seed,
           failure: null,
+          failedPractice: null,
           status: latest.status === 'error' ? 'idle' : latest.status,
         };
       });
@@ -235,6 +253,7 @@ export function useBtwChat(input: BtwChatInput): BtwChat {
           ...latest,
           draft,
           failure: null,
+          failedPractice: null,
           status: latest.status === 'error' ? 'idle' : latest.status,
         };
       });
@@ -262,13 +281,15 @@ export function useBtwChat(input: BtwChatInput): BtwChat {
     );
   }, [abortPending, updateConversation, videoKey]);
 
-  const send = useCallback(() => {
+  const run = useCallback((practice: PracticeTurn | null) => {
     const snapshot = conversations.get(videoKey) ?? EMPTY_CONVERSATION;
     // A composer draft typed as `/btw <question>` sends just the
     // question (the lookup-box parse stays the primary entry).
-    const question = normalizeBtwQuestion(
-      parseBtwCommand(snapshot.draft)?.question ?? snapshot.draft,
-    );
+    const question =
+      practice?.label ??
+      normalizeBtwQuestion(
+        parseBtwCommand(snapshot.draft)?.question ?? snapshot.draft,
+      );
     if (
       question.length === 0 ||
       snapshot.status === 'loading' ||
@@ -280,9 +301,14 @@ export function useBtwChat(input: BtwChatInput): BtwChat {
     const current = inputRef.current;
     const pinnedSegment = snapshot.pinnedSegment;
     const systemPrompt = snapshot.systemPrompt ?? current.systemPrompt;
+    // In a new chat the practice request is about the whole video.
     const activeContext = snapshot.locked
       ? snapshot.context
-      : effectiveContext(snapshot.context, pinnedSegment, current.segments);
+      : practice === null
+        ? effectiveContext(snapshot.context, pinnedSegment, current.segments)
+        : practice.ask.situation === null
+          ? 'video'
+          : 'none';
     const contextBlock = snapshot.locked
       ? snapshot.contextBlock
       : buildBtwContextBlock({
@@ -292,31 +318,35 @@ export function useBtwChat(input: BtwChatInput): BtwChat {
           activeSegment: pinnedSegment,
           segments: current.segments,
         });
-    const history = snapshot.messages.map(({ role, content }) => ({
+    const history = snapshot.messages.map(({ role, content, sent }) => ({
       role,
-      content,
+      content: sent ?? content,
     }));
     const userMessage: BtwChatMessage = {
       id: ++idRef.current,
       role: 'user',
       content: question,
+      ...(practice !== null && { sent: practice.historyNote }),
     };
+    // What the composer goes back to: the practice button leaves it alone.
+    const typed = practice === null ? question : snapshot.draft;
     const request = ++requestRef.current;
     const controller = new AbortController();
     pendingRef.current = {
       key: videoKey,
       controller,
       previous: snapshot,
-      question,
+      question: typed,
     };
 
     updateConversation(videoKey, (latest) => ({
       ...latest,
       systemPrompt,
       messages: [...latest.messages, userMessage],
-      draft: '',
+      draft: practice === null ? '' : snapshot.draft,
       status: 'loading',
       failure: null,
+      failedPractice: null,
     }));
 
     void (async () => {
@@ -333,9 +363,10 @@ export function useBtwChat(input: BtwChatInput): BtwChat {
         // Roll back to the turn before the optimistic user bubble.
         updateConversation(videoKey, () => ({
           ...snapshot,
-          draft: question,
+          draft: typed,
           status: 'error',
           failure,
+          failedPractice: practice?.ask ?? null,
         }));
       };
 
@@ -360,12 +391,14 @@ export function useBtwChat(input: BtwChatInput): BtwChat {
             apiKey: config.apiKey,
             model: config.model,
             effort: config.effort,
-            messages: buildBtwMessages({
-              question,
-              history,
-              contextBlock,
-              systemPrompt,
-            }),
+            messages:
+              practice?.messages ??
+              buildBtwMessages({
+                question,
+                history,
+                contextBlock,
+                systemPrompt,
+              }),
             sessionId: config.sessionId,
             signal: pending.controller.signal,
           },
@@ -384,7 +417,8 @@ export function useBtwChat(input: BtwChatInput): BtwChat {
         const assistantMessage: BtwChatMessage = {
           id: ++idRef.current,
           role: 'assistant',
-          content: answer,
+          content: practice?.finish(answer) ?? answer,
+          ...(completion.truncated === true && { cut: true }),
         };
         pendingRef.current = null;
         updateConversation(videoKey, (latest) => ({
@@ -395,7 +429,7 @@ export function useBtwChat(input: BtwChatInput): BtwChat {
           contextBlock,
           systemPrompt,
           locked: true,
-          draft: '',
+          draft: practice === null ? '' : latest.draft,
           status: 'idle',
           failure: null,
         }));
@@ -408,6 +442,18 @@ export function useBtwChat(input: BtwChatInput): BtwChat {
     })();
   }, [conversations, sessionId, updateConversation, videoKey]);
 
+  const send = useCallback(() => run(null), [run]);
+
+  const startPractice = useCallback(
+    (again?: PracticeAsk) => {
+      // A turn in flight: nothing is sent, so nothing is picked either.
+      if (pendingRef.current !== null) return;
+      const { videoId, title, channel, segments } = inputRef.current;
+      run(practiceTurn({ videoId, title, channel, segments }, again));
+    },
+    [run],
+  );
+
   const stop = useCallback(() => {
     abortPending(videoKey, true);
   }, [abortPending, videoKey]);
@@ -418,7 +464,11 @@ export function useBtwChat(input: BtwChatInput): BtwChat {
   const canVideo = input.segments !== null && input.segments.length > 0;
 
   return {
-    conversation,
+    // Inside the conversation, which Home and Player already hand the sheet.
+    conversation: {
+      ...conversation,
+      practice: { video: input.videoId !== '', start: startPractice },
+    },
     canRiff,
     canVideo,
     openWith,

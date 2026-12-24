@@ -12,7 +12,7 @@
  * sheet opens on the first Ghi âm, never on arrival; once a take is
  * checked the action rows stay pinned and only the text above scrolls.
  */
-import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
+import { useId, useRef, useState, useSyncExternalStore } from 'react';
 import {
   Check,
   Mic,
@@ -30,7 +30,7 @@ import { RateToggle } from '@riff/components/RateToggle';
 import { SentenceNavRow } from '@riff/components/SentenceNavRow';
 import { Badge } from '@riff/components/ui/badge';
 import { Button } from '@riff/components/ui/button';
-import { useBackDismiss } from '@/app/use-back';
+import { BottomSheet } from '@/app/BottomSheet';
 import type { DictationResult } from '@riff/lib/dictation';
 import {
   drillCardStatus,
@@ -221,7 +221,6 @@ export function DrillCard(props: DrillCardProps) {
   const cardRef = useRef<HTMLElement>(null);
   const statusId = useId();
   const optionsId = useId();
-  const sheetTitleId = useId();
 
   const capturing = recorderStage === 'requesting' || recorderStage === 'recording';
   const activePlaying = samplePlaying || takePlaying;
@@ -245,27 +244,12 @@ export function DrillCard(props: DrillCardProps) {
     recorderStage === 'idle' &&
     !hasTake;
 
-  useBackDismiss(showSheet, () => setSheetOpen(false));
-
-  // Mic sheet focus management: focus lands on "Để sau" when it opens,
-  // Esc dismisses, and closing returns focus to the Ghi âm button — or to
-  // the Dừng/Huỷ button when closing because recording just started (the
-  // Ghi âm button is unmounted in the capturing branch).
-  useEffect(() => {
-    if (!showSheet) return;
-    const card = cardRef.current;
-    const target = (name: 'later' | 'record' | 'stop') =>
-      card?.querySelector<HTMLButtonElement>(`[data-drill-focus='${name}']`);
-    target('later')?.focus();
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setSheetOpen(false);
-    };
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('keydown', onKeyDown);
-      (target('stop') ?? target('record'))?.focus();
-    };
-  }, [showSheet]);
+  // The mic sheet lands on "Để sau"; closing it goes back to Ghi âm, or
+  // to Dừng/Huỷ when recording just started (Ghi âm is unmounted then).
+  const focusTarget = (name: 'later' | 'record' | 'stop') =>
+    cardRef.current?.querySelector<HTMLButtonElement>(
+      `[data-drill-focus='${name}']`,
+    );
 
   const handleRecordPress = () => {
     // First run: Ghi âm explains before the OS asks.
@@ -555,60 +539,47 @@ export function DrillCard(props: DrillCardProps) {
           ) : null}
 
           {showSheet ? (
-            <div
-              aria-labelledby={sheetTitleId}
-              aria-modal="true"
-              className="fixed inset-0 z-50 flex items-end justify-center"
-              role="dialog"
+            <BottomSheet
+              initialFocus={() => focusTarget('later')}
+              onClose={() => setSheetOpen(false)}
+              returnFocus={() => focusTarget('stop') ?? focusTarget('record')}
+              title="Cho phép dùng micro?"
+              titleClassName="text-sm leading-snug font-black"
             >
-              <button
-                aria-label="Đóng"
-                className="absolute inset-0 bg-foreground/40"
-                onClick={() => setSheetOpen(false)}
-                type="button"
-              />
-              <div className="relative w-full max-w-[560px] rounded-t-2xl border-2 border-b-0 border-foreground bg-card p-4 pb-[max(1rem,env(safe-area-inset-bottom),var(--safe-area-inset-bottom,0px))]">
-                <div
-                  aria-hidden="true"
-                  className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-foreground/30"
-                />
-                <p
-                  className="text-sm leading-snug font-black"
-                  id={sheetTitleId}
-                >
-                  Cho phép dùng micro?
-                </p>
-                <p className="mt-1 text-[11px] leading-snug font-bold">
-                  RiffEcho cần quyền micro để ghi âm phần luyện nói của bạn và hiện
-                  chữ Máy nghe. Bản ghi chỉ phát lại cho bạn nghe trên máy này.
-                </p>
-                <p className="mt-1 text-[10px] leading-snug font-bold text-muted-foreground">
-                  {live.ready
-                    ? disclosureFor(live.engine)
-                    : ENGINE_PENDING_DISCLOSURE}
-                </p>
-                <div className="mt-3 grid grid-cols-2 gap-1.5">
-                  <Button
-                    className="min-h-11 px-3 text-sm"
-                    onClick={() => setSheetOpen(false)}
-                    data-drill-focus="later"
-                    type="button"
-                    variant="outline"
-                  >
-                    Để sau
-                  </Button>
-                  <Button
-                    aria-label="Cho phép micro và ghi âm"
-                    className="min-h-11 px-3 text-sm"
-                    onClick={onRecord}
-                    type="button"
-                  >
-                    <Mic aria-hidden="true" className="size-4" />
-                    Cho phép
-                  </Button>
-                </div>
-              </div>
-            </div>
+              {(close) => (
+                <>
+                  <p className="text-[11px] leading-snug font-bold">
+                    RiffEcho cần quyền micro để ghi âm phần luyện nói của bạn và hiện
+                    chữ Máy nghe. Bản ghi chỉ phát lại cho bạn nghe trên máy này.
+                  </p>
+                  <p className="mt-1 text-[10px] leading-snug font-bold text-muted-foreground">
+                    {live.ready
+                      ? disclosureFor(live.engine)
+                      : ENGINE_PENDING_DISCLOSURE}
+                  </p>
+                  <div className="mt-3 grid grid-cols-2 gap-1.5">
+                    <Button
+                      className="min-h-11 px-3 text-sm"
+                      onClick={close}
+                      data-drill-focus="later"
+                      type="button"
+                      variant="outline"
+                    >
+                      Để sau
+                    </Button>
+                    <Button
+                      aria-label="Cho phép micro và ghi âm"
+                      className="min-h-11 px-3 text-sm"
+                      onClick={onRecord}
+                      type="button"
+                    >
+                      <Mic aria-hidden="true" className="size-4" />
+                      Cho phép
+                    </Button>
+                  </div>
+                </>
+              )}
+            </BottomSheet>
           ) : null}
 
           {showLive ? (

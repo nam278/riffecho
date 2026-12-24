@@ -2,7 +2,7 @@
 
 Use these answers in **Developer Dashboard → Privacy practices**. Paste the text
 inside each block as **plain text**; do not paste Markdown tables into the
-1,000-character fields. They match `store/privacy-policy.md` and the 1.41.1
+1,000-character fields. They match `store/privacy-policy.md` and the 1.42.0
 manifest/code.
 
 ## Single purpose
@@ -68,7 +68,7 @@ Optional OpenCode Go or Google Gemini API key and optional key for a custom Open
 ### Personal communications — Yes
 
 ```text
-Optional /btw questions and, in the panel, the video context the learner chooses. The popup variant sends only the question and its in-popup history. When the learner turns on Ưu tiên AI and records Luyện, that take's microphone audio streams to Gemini Live for the current take only; with the default on-device engine, audio stays on the machine. The token request contains no learner content, and RiffEcho stores neither the audio nor the transcript. Practice Check compares the settled transcript with the target on the device; the diff is transient and never stored. Chat is kept in memory at most 12 turns; never persisted.
+Optional /btw questions and, in the panel, the video context the learner chooses. The popup variant sends only the question and its in-popup history. The "Tạo context luyện nói" button sends, on press, the video title, channel, link and transcript excerpts, or a built-in everyday situation when the chat has no video. When the learner turns on Ưu tiên AI and records Luyện, that take's microphone audio streams to Gemini Live for the current take only; with the default on-device engine, audio stays on the machine. The token request contains no learner content, and RiffEcho stores neither the audio nor the transcript. Practice Check compares the settled transcript with the target on the device; the diff is transient and never stored. Chat is kept in memory at most 12 turns; never persisted.
 ```
 
 ### User activity — Yes
@@ -80,7 +80,7 @@ Practice progress, riff status, loop marks, saved videos and the local game prof
 ### Website content — Yes
 
 ```text
-YouTube captions/transcript, the current sentence, the preceding sentence as AI context, up to 3 upcoming sentences for prefetched AI translation, text selected for lookup (including Google TTS text only when enabled and the speaker is pressed), the selected phrase or tapped reader paragraph when the learner taps "Giải thích câu này" (AI configured), and (panel /btw only) the chosen video context. Sent only to the service the learner chose for that feature. The Practice Check diff itself is computed locally and is not sent anywhere.
+YouTube captions/transcript, the current sentence, the preceding sentence as AI context, up to 3 upcoming sentences for prefetched AI translation, text selected for lookup (including Google TTS text only when enabled and the speaker is pressed), the selected phrase or tapped reader paragraph when the learner taps "Giải thích câu này" (AI configured), and (panel /btw only) the chosen video context, or the video title, channel, link and transcript excerpts when the learner presses "Tạo context luyện nói". Sent only to the service the learner chose for that feature. The Practice Check diff itself is computed locally and is not sent anywhere.
 ```
 
 Leave these **unticked**:
@@ -179,13 +179,31 @@ and an Android `mediaPlayback` foreground service + ongoing notification
 (`FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, `WAKE_LOCK`, and
 `POST_NOTIFICATIONS` requested on Android 13+ only when the setting is
 turned on). It only keeps the local YouTube player audio running in Xem; no
-data is collected or transmitted.
+data is collected or transmitted by it. The next video's list and captions are
+asked for while the app is in the background too: see **Tự chuyển video** and
+the queue below.
 
 Mobile Home also searches YouTube (InnerTube over the native HTTP bridge): the
-keywords the learner submits, and the channel they open (channel id or
-`@handle`, from a result or a pasted channel link) with its next pages, are
-sent to YouTube on their tap. Thumbnails and channel avatars load from
-YouTube's image servers. Results are memory-only; no search history is stored.
+keywords the learner submits, and the channel (channel id or `@handle`) or
+playlist (playlist id) they open, from a result, a pasted link or a saved
+playlist row, with its next pages, are sent to YouTube on their tap. With the
+opt-in **Tự chuyển video** setting (default off) the app also asks by itself, at
+the end of a video in Xem, for that playlist's or channel's list, the next
+video's captions and, if it does not know the current video's channel, that
+video's player reply; off, no list is read by itself. Videos the learner queued
+with **Thêm vào hàng chờ** (app-session memory only; queueing sends nothing)
+play first, and after them the list is that of the video watched before them;
+the next queued video (captions, player reply) is loaded by itself at the end of
+a video in Xem, also while the setting is off. Previous, next and the list under
+the video read the open playlist or channel on the learner's tap. Thumbnails
+and channel avatars load from YouTube's image servers. Results are memory-only;
+no search history is stored. A video the learner opens is kept in **Gần đây** on
+the device until deleted (up to 200 videos / 30 MB, the oldest removed first;
+the 50 most recent are listed). A video studied only inside a playlist has no
+row of its own: deleting the playlist row keeps it, **Xoá toàn bộ dữ liệu**
+removes it, and so does the limit. A studied playlist is kept on the device as one
+entry (id, title, channel, video count, current video with its title, thumbnail
+address and place, last opened; at most 10, never its video list).
 
 Ready-to-paste declaration text for the mobile stores:
 

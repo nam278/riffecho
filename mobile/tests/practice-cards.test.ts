@@ -256,6 +256,8 @@ describe('DrillCard mic sheet focus', () => {
 
     await act(async () => {
       button(container, 'Để sau').click();
+      // Past the sheet's slide out.
+      await new Promise((resolve) => setTimeout(resolve, 200));
     });
     expect(document.activeElement).toBe(
       button(container, 'Ghi âm bản của bạn'),

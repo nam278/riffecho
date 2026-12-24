@@ -10,8 +10,17 @@ import { createRoot, type Root } from 'react-dom/client';
 import { act } from 'react-dom/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+/** The raw store behind videos kept without sentences. */
+const area = vi.hoisted(() => new Map<string, unknown>());
 vi.mock('@/platform/storage', () => ({
-  mobileStorageArea: { remove: vi.fn(async () => undefined) },
+  mobileStorageArea: {
+    get: async (key: string) =>
+      area.has(key) ? { [key]: area.get(key) } : {},
+    set: async (items: Record<string, unknown>) => {
+      for (const [key, value] of Object.entries(items)) area.set(key, value);
+    },
+    remove: vi.fn(async () => undefined),
+  },
 }));
 vi.mock('@/platform/vi-translation', () => ({
   clearViTranslationCacheForVideo: vi.fn(async () => undefined),
@@ -220,6 +229,7 @@ function buttonByText(container: HTMLElement, text: string) {
 }
 
 afterEach(async () => {
+  area.clear();
   while (roots.length > 0) {
     const root = roots.pop() as Root;
     await act(async () => {
@@ -238,7 +248,7 @@ describe('Home smart input', () => {
       'Dán link hoặc tìm video YouTube…',
     );
     expect(container.textContent).toContain(
-      'Từ khoá và kênh bạn mở được gửi tới YouTube.',
+      'Từ khoá, kênh và playlist bạn mở được gửi tới YouTube.',
     );
     expect(
       container.querySelector('a[href="https://www.youtube.com/"]'),
@@ -266,7 +276,7 @@ describe('Home smart input', () => {
     const onOpenPlayer = vi.fn();
     const container = await renderHome(onOpenPlayer);
     await typeAndSubmit(container, 'youtu.be/abc123XYZ-_');
-    expect(onOpenPlayer).toHaveBeenCalledWith('abc123XYZ-_', 'watch');
+    expect(onOpenPlayer).toHaveBeenCalledWith('abc123XYZ-_', 'watch', undefined);
     expect(nativeFetchMock).not.toHaveBeenCalled();
   });
 
@@ -310,6 +320,34 @@ describe('Home smart input', () => {
     );
     expect(submitButton(container).textContent).toBe('Mở');
     expect(submitButton(container).disabled).toBe(false);
+  });
+
+  it('offers Thử lại under a pasted link that could not be asked about', async () => {
+    loadCaptionsMock.mockImplementationOnce(async () => ({
+      ok: false,
+      reason: 'fetch-failed',
+    }));
+    const onOpenPlayer = vi.fn();
+    const container = await renderHome(onOpenPlayer);
+    await typeAndSubmit(container, 'https://youtu.be/abc123XYZ-_');
+    expect(loadCaptionsMock).toHaveBeenCalledTimes(1);
+
+    await click(buttonByText(container, 'Thử lại'));
+
+    expect(loadCaptionsMock).toHaveBeenCalledTimes(2);
+    expect(onOpenPlayer).toHaveBeenCalledWith('abc123XYZ-_', 'watch', undefined);
+  });
+
+  it('offers no retry where asking again cannot help', async () => {
+    loadCaptionsMock.mockImplementationOnce(async () => ({
+      ok: false,
+      reason: 'login-required',
+    }));
+    const container = await renderHome();
+    await typeAndSubmit(container, 'https://youtu.be/abc123XYZ-_');
+
+    expect(container.querySelector('[role="alert"]')).not.toBeNull();
+    expect(buttonByText(container, 'Thử lại')).toBeFalsy();
   });
 
   it('refuses a non-YouTube address without searching it', async () => {
@@ -397,7 +435,7 @@ describe('Home YouTube search', () => {
       finish({ ok: true, cached: false });
     });
     await settle();
-    expect(onOpenPlayer).toHaveBeenCalledWith('abc123XYZ-_', 'watch');
+    expect(onOpenPlayer).toHaveBeenCalledWith('abc123XYZ-_', 'watch', undefined);
     expect(onOpenPlayer).toHaveBeenCalledTimes(1);
   });
 
@@ -441,7 +479,7 @@ describe('Home YouTube search', () => {
     const onOpenPlayer = vi.fn();
     const container = await renderHome(onOpenPlayer, ['v1']);
     await typeAndSubmit(container, 'learn english');
-    const recent = button(container, 'Mở Video v1');
+    const recent = button(container, 'Mở video Video v1');
     expect(recent?.getAttribute('aria-disabled')).toBeNull();
     await click(recent);
     expect(onOpenPlayer.mock.calls).toEqual([['v1', 'watch']]);
@@ -499,13 +537,13 @@ describe('Home YouTube search', () => {
     expect(container.querySelector('[role="status"]')?.textContent).toBe(
       'Đang tải…',
     );
-    await click(button(container, 'Mở Video v1'));
+    await click(button(container, 'Mở video Video v1'));
     expect(onOpenPlayer).not.toHaveBeenCalled();
     await act(async () => {
       finish({ ok: true, cached: false });
     });
     await settle();
-    expect(onOpenPlayer.mock.calls).toEqual([['abc123XYZ-_', 'watch']]);
+    expect(onOpenPlayer.mock.calls).toEqual([['abc123XYZ-_', 'watch', undefined]]);
   });
 
   it('Đóng moves focus to the recents heading, not into the keyboard', async () => {
@@ -528,11 +566,29 @@ describe('Home YouTube search', () => {
     expect(document.activeElement?.getAttribute('tabindex')).toBe('-1');
   });
 
+  it('opens a tapped result whose captions request fails', async () => {
+    answerSearch();
+    loadCaptionsMock.mockImplementationOnce(async () => ({
+      ok: false,
+      reason: 'fetch-failed',
+    }));
+    const onOpenPlayer = vi.fn();
+    const container = await renderHome(onOpenPlayer);
+    await typeAndSubmit(container, 'learn english');
+    await click(button(container, 'Mở Second Lesson'));
+
+    expect(onOpenPlayer).toHaveBeenCalledWith(
+      'def456XYZ-_',
+      'watch',
+      undefined,
+    );
+  });
+
   it('shows an open error inside the tapped card', async () => {
     answerSearch();
     loadCaptionsMock.mockImplementationOnce(async () => ({
       ok: false,
-      reason: 'no-captions',
+      reason: 'login-required',
     }));
     const container = await renderHome();
     await typeAndSubmit(container, 'learn english');
@@ -541,7 +597,7 @@ describe('Home YouTube search', () => {
 
     const alerts = container.querySelectorAll('[role="alert"]');
     expect(alerts).toHaveLength(1);
-    expect(alerts[0]?.textContent).toContain('không có phụ đề');
+    expect(alerts[0]?.textContent).toContain('cần đăng nhập');
     expect(second?.parentElement?.contains(alerts[0] as Node)).toBe(true);
     expect(second?.getAttribute('aria-disabled')).toBeNull();
   });
@@ -617,7 +673,7 @@ describe('Home `/btw` before settings load', () => {
 describe('Home recents', () => {
   it('puts the position before the channel', async () => {
     const container = await renderHome(undefined, ['v1', 'v2']);
-    expect(button(container, 'Mở Video v2')?.textContent).toContain(
+    expect(button(container, 'Mở video Video v2')?.textContent).toContain(
       'Câu 2/4 · Kênh A',
     );
   });
@@ -640,14 +696,14 @@ describe('Home recents', () => {
 
   it('continue card shows the progress bar and position', async () => {
     const container = await renderHome(undefined, ['v1', 'v2']);
-    const first = button(container, 'Mở Video v1');
+    const first = button(container, 'Mở video Video v1');
     expect(first?.textContent).toContain('Câu 2/4 · Xem');
     const bar = first?.querySelector('.riff-progress');
     expect(bar).not.toBeNull();
     expect(bar?.className).not.toContain('border');
     expect(bar?.getAttribute('aria-valuenow')).toBe('50');
     // Recent rows stay compact: no bar.
-    const other = button(container, 'Mở Video v2');
+    const other = button(container, 'Mở video Video v2');
     expect(other?.querySelector('.riff-progress')).toBeNull();
     expect(other?.textContent).toContain('Câu 2/4 · Kênh A');
   });

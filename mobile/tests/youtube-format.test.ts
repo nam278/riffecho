@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  clockMs,
   viPublished,
   viSubscribers,
   viViews,
@@ -48,5 +49,16 @@ describe('YouTube meta in Vietnamese', () => {
     expect(viViews('Members only')).toBe('Members only');
     expect(viPublished('Premieres tomorrow')).toBe('Premieres tomorrow');
     expect(viViews('')).toBe('');
+  });
+});
+
+describe('clockMs', () => {
+  it.each([
+    ['8:38', 518_000],
+    ['1:02:03', 3_723_000],
+    ['LIVE', 0],
+    [undefined, 0],
+  ])('reads %s as %i ms', (text, ms) => {
+    expect(clockMs(text)).toBe(ms);
   });
 });

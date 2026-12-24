@@ -27,8 +27,10 @@ RiffEcho handles, where it goes, and the choices you have.
   your tap and only when AI is configured — never silently. Details in
   "Mobile app — reading" below.
 - On the mobile app, Home's YouTube search sends the keywords you search and
-  the channel you open to YouTube, only when you ask. Details in "Mobile app —
-  YouTube search and channels" below.
+  the channel or playlist you open to YouTube, when you ask; with **Tự chuyển
+  video** on (off by default), or videos in your queue, it also asks YouTube for
+  the next video by itself at the end of one. Details in "Mobile app — YouTube search, channels and
+  playlists" below.
 - On the mobile app, the opt-in **Phát nền ở Xem** setting (off by default)
   keeps audio playing locally in the background; it collects and sends no data.
 - No analytics, no advertising, and no sale of data.
@@ -120,9 +122,14 @@ services needed for the features you use:
   truncated), and an optional custom system prompt are sent to the configured AI
   provider (OpenCode Go, Google Gemini or your custom endpoint). The popup
   variant sends only your question and its popup conversation history, with no
-  video context and the fixed quick-chat prompt. Panel conversations stay in
-  panel memory; popup conversations stay in popup memory and are aborted when
-  the popup closes. Neither is stored.
+  video context and the fixed quick-chat prompt. The **Tạo context luyện nói**
+  button sends, only when you press it, the video's title, channel, link and
+  excerpts of its transcript (at most 12,000 characters) whatever context is
+  selected, or a built-in everyday situation in a chat without a video. If you
+  press it in a new chat, later questions in that chat are sent with the
+  whole-video context (title, channel and transcript, truncated). Panel
+  conversations stay in panel memory; popup conversations stay in popup memory
+  and are aborted when the popup closes. Neither is stored.
 - **Live Luyện transcription — Máy nghe (optional).** By default the transcript
   uses Chrome's on-device speech recognition: audio never leaves your machine,
   and RiffEcho asks Chrome to download the English pack only when you press
@@ -158,19 +165,52 @@ RiffEcho does not use analytics, telemetry, or advertising. RiffEcho does not se
 data, use it for creditworthiness or lending, or allow humans to read it except as
 needed for security, legal compliance, or with your consent.
 
-## Mobile app — YouTube search and channels
+## Mobile app — YouTube search, channels and playlists
 
-The mobile app's Home screen can search YouTube and open a channel. It is
-mobile-only, and every request is started by your tap:
+The mobile app's Home screen can search YouTube and open a channel or a
+playlist. It is
+mobile-only, and every request is started by your tap, except those of **Tự
+chuyển video** and the queue below:
 
-- **Keywords** you submit (again when you choose **Kênh**) are sent to YouTube.
+- **Keywords** you submit (again when you choose **Kênh** or **Playlist**) are
+  sent to YouTube.
 - **A channel you open** — from the results or from a channel link you paste —
   is sent to YouTube as its channel id or `@handle`, as is **Xem thêm** for
-  more of its videos. Nothing else of a pasted link is sent.
+  more of its videos, and when you tap previous, next or the list under the
+  video in the Player. Nothing else of a pasted link is sent.
+- **A playlist you open** — from the results, from a playlist link you paste or
+  from its row in your recents — is sent to YouTube as its playlist id, as is
+  **Xem thêm**, and when you tap previous, next or the list under the video.
+  Nothing else of a pasted link is sent.
 - Thumbnails and channel pictures load from YouTube's image servers.
+- **Tự chuyển video** (Cài đặt, off by default). While it is on, when a video
+  ends in **Xem** the app asks YouTube by itself for the list of the playlist
+  you are in, or else of the video's channel, with its next pages, and for the
+  captions of the next video. Queued videos (below) play first; after them the
+  list is that of the video you were watching before them. When the app does not
+  yet know which channel that video is from, it first asks YouTube about it by
+  its id. While it is off, no list is asked for by itself.
+- **The queue** (**Thêm vào hàng chờ**, kept only while the app runs). Queueing a
+  video sends nothing. When a video ends in **Xem**, the app loads the next
+  queued video by itself (its captions and player reply, by its id), also while
+  **Tự chuyển video** is off.
 
 Results are kept in memory while the app runs and are never stored; RiffEcho
-keeps no search history.
+keeps no search history. A video you open is kept in **Gần đây** on the device
+(title, channel, thumbnail address and where you are in it) until you delete
+it. The device keeps up to 200 videos with their captions and progress (30 MB);
+at the limit the one opened longest ago is removed. **Gần đây** lists the 50
+most recent; older ones are listed again as you delete newer rows.
+
+A playlist you study is remembered on the device as one entry: its id, title,
+channel and video count, the video you are on (id, title, thumbnail address and
+place in the list) and when you last opened it, up to 10 playlists. The list of
+its videos is not stored. Delete the entry from its row, or use **Xoá toàn bộ
+dữ liệu**.
+
+A video you only studied inside a playlist is kept on the device (captions and
+progress) without a row of its own. Deleting the playlist's row does not remove
+it: **Xoá toàn bộ dữ liệu** does, or the limit above once it is the oldest.
 
 ## Mobile app — reading (Trình duyệt dịch)
 
@@ -249,7 +289,9 @@ foreground service with an ongoing notification showing the video title
 and **Mở ứng dụng** / **Dừng** actions (Android 13+ asks for notification
 permission when you enable the setting). This is local playback only: no
 audio or usage data is sent to RiffEcho or any third party, and no audio
-is stored. Turning the setting off, pausing, leaving the player,
+is stored. The next video's list and captions are asked for while the app
+is in the background too: see **Tự chuyển video** and the queue under
+"Mobile app — YouTube search, channels and playlists". Turning the setting off, pausing, leaving the player,
 switching to Luyện/Nghe chép or closing the app stops it; those other
 modes and the default setting still stop audio in the background.
 
@@ -271,7 +313,8 @@ modes and the default setting still stop audio in the background.
   with your own OpenCode Go key.
 - **`generativelanguage.googleapis.com`** — optional AI translation, lookup
   gloss, `/btw`, Google TTS for lookup, and live Luyện transcription with your
-  own Google Gemini (AI Studio) key. Live audio and TTS output are not stored.
+  own Google Gemini (AI Studio) key. Live audio and TTS output are not stored. Practice
+  Check runs its word-level diff locally and sends nothing.
 - **Custom OpenAI-compatible endpoint (optional)** — declared through
   `optional_host_permissions` for HTTPS hosts and local HTTP (`localhost`,
   `127.0.0.1`). RiffEcho asks for one origin when you press **Lưu endpoint**; the
@@ -332,11 +375,22 @@ là text-match, không phải điểm phát âm, không gửi đi và không lư
 Tây Du Ký lưu local ở `game:dictation` và `game:play`. Chat `/btw`
 trong panel giữ
 trong bộ nhớ panel; bản trong popup chỉ gửi câu hỏi + lịch sử chat, không kèm bối
-cảnh video, giữ trong bộ nhớ popup và dừng khi đóng popup. Không analytics, không
+cảnh video, giữ trong bộ nhớ popup và dừng khi đóng popup. Nút **Tạo context
+luyện nói** chỉ gửi khi bạn bấm: trong panel gửi tiêu đề, kênh, link và trích
+phụ đề của video dù đang chọn ngữ cảnh nào; ở popup và khi không có video thì
+gửi một tình huống có sẵn. Không analytics, không
 quảng cáo, không bán dữ liệu. Tra từ toàn trang bật mặc định và có thể tắt trong
 **Cài đặt → Thiết lập chung**. Trên app mobile, tìm YouTube ở Home gửi từ khoá và
-kênh bạn mở (mã kênh hoặc `@handle`) tới YouTube, chỉ khi bạn bấm; kết quả chỉ
-nằm trong bộ nhớ app. Trên app mobile, tính năng **Trình duyệt dịch**
+kênh (mã kênh hoặc `@handle`) hay playlist (mã playlist) bạn mở tới YouTube, khi
+bạn bấm; nút video trước, video kế và danh sách dưới video trong Player cũng
+đọc playlist hoặc kênh đó khi bạn bấm; riêng **Tự chuyển video** (mặc định tắt), khi bật, lúc hết video ở Xem
+app tự hỏi YouTube danh sách playlist hoặc kênh và phụ đề video kế tiếp (kèm mã
+video đang xem nếu chưa biết kênh của nó; sau hàng chờ thì là video xem trước
+hàng chờ). Video bạn **Thêm vào hàng chờ** (chỉ giữ khi app đang mở, lúc thêm
+không gửi gì) thì hết video ở Xem app tự tải video kế trong hàng (phụ đề theo mã
+video), cả khi công tắc tắt. Kết quả chỉ nằm trong bộ nhớ app. Playlist đang học được nhớ trên
+máy (mã, tên, kênh, số video, video đang học, lần mở cuối; tối đa 10, không lưu
+danh sách video) và xoá được. Trên app mobile, tính năng **Trình duyệt dịch**
 chỉ có ở mobile: từ khoá bạn gõ tải trang kết quả Google trong WebView của app
 (không gọi API tìm kiếm nào), trang báo tải từ nhà xuất bản trong WebView khi
 bạn mở (ẩn quảng cáo chỉ là `display:none` sau khi tải, không chặn request),
@@ -348,4 +402,5 @@ thời điểm mở; tối đa 30) lưu trên máy, xoá được từng mục/t
 toàn văn bài, bản dịch hay audio. Trên mobile, tùy chọn **Phát nền ở Xem**
 (mặc định tắt) chỉ giữ audio local qua audio session iOS hoặc foreground
 service + thông báo Android (xin quyền thông báo khi bật); không gửi dữ liệu đi
-và không lưu audio.
+và không lưu audio. Danh sách và phụ đề của video kế được hỏi YouTube cả khi app ở nền: xem
+**Tự chuyển video** và hàng chờ.

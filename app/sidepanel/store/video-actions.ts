@@ -5,6 +5,8 @@
 
 import type { StoreApi } from 'zustand';
 
+import type { VideoState } from '@/lib/messages';
+
 import { defaultManualDraft, isAwayStatus, type PanelStatus } from '../rules';
 import {
   metaFromRecord,
@@ -58,7 +60,22 @@ function setAside(
 }
 
 export function createVideoActions(set: Set, get: Get): VideoActions {
-  return {
+  // After the state itself, whose reset for a new video clears the name.
+  const rememberName = ({ videoId, title, channel }: VideoState) => {
+    if (!videoId || !title) return;
+    const known = get().playerName;
+    const next = { videoId, title, channel: channel ?? '' };
+    if (
+      known?.videoId === videoId &&
+      known.title === title &&
+      known.channel === next.channel
+    ) {
+      return;
+    }
+    set({ playerName: next });
+  };
+
+  const actions: VideoActions = {
     applyVideoState(videoState) {
       const state = get();
       const tabId = videoState.tabId;
@@ -313,6 +330,15 @@ export function createVideoActions(set: Set, get: Get): VideoActions {
         loopPhase: 'idle',
         progress: { ...state.progress, activeSegmentId: null },
       });
+    },
+  };
+
+  return {
+    ...actions,
+    applyVideoState(videoState) {
+      const result = actions.applyVideoState(videoState);
+      rememberName(videoState);
+      return result;
     },
   };
 }

@@ -22,8 +22,17 @@ describe('sub-screen header rows', () => {
     ['Article.tsx', 'header'],
     ['Library.tsx', 'header'],
     ['Player.tsx', 'header'],
-    ['LookupSheet.tsx', 'div className="flex items-center'],
   ])('%s leaves a 12px gap beside the back button', (file, tag) => {
     expect(rowClasses(file, tag).split(' ')).toContain('gap-3');
+  });
+
+  // Tra từ's Quay lại sits in the shared sheet's title row.
+  it('BottomSheet leaves a 12px gap beside the back button', () => {
+    const text = readFileSync(
+      new URL('../src/app/BottomSheet.tsx', import.meta.url),
+      'utf8',
+    );
+    const row = /<div className="([^"]*)">\s*\{leading\}/.exec(text)?.[1] ?? '';
+    expect(row.split(' ')).toContain('gap-3');
   });
 });

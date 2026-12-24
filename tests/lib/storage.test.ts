@@ -1002,6 +1002,25 @@ describe('index migration', () => {
     expect((await storage.getIndex()).settings.backgroundAudio).toBe(true);
   });
 
+  it('keeps mobile auto-next off until it is turned on', async () => {
+    const area = createMemoryArea();
+    const legacySettings: Record<string, unknown> = { ...DEFAULT_SETTINGS };
+    delete legacySettings.autoNext;
+    area.data.set(INDEX_KEY, {
+      version: 1,
+      videoIds: [],
+      settings: legacySettings,
+    });
+    const storage = createRiffStorage(area);
+
+    expect((await storage.getIndex()).settings.autoNext).toBe(false);
+    await storage.updateSettings({ autoNext: true });
+    expect((await storage.getIndex()).settings.autoNext).toBe(true);
+    await expect(
+      storage.updateSettings({ autoNext: 'yes' as never }),
+    ).rejects.toBeInstanceOf(StorageValidationError);
+  });
+
   it('defaults the page subtitle bar on, below the video, for older indexes', async () => {
     const area = createMemoryArea();
     const legacySettings: Record<string, unknown> = {
@@ -2693,6 +2712,34 @@ describe('quota eviction', () => {
     expect(await storage.getVideo(VIDEO_A)).toBeNull();
     expect(await storage.getVideo(VIDEO_B)).not.toBeNull();
     expect(await storage.getVideo(VIDEO_C)).not.toBeNull();
+  });
+
+  it('sizes the videos once per write, however many it evicts', async () => {
+    const area = createMemoryArea();
+    const unit = videoKey(VIDEO_A).length + JSON.stringify(video(VIDEO_A)).length;
+    const storage = createRiffStorage(area, {
+      limits: { maxVideoBytes: unit * 2 },
+    });
+    await saveWithLastOpened(storage, VIDEO_A, NOW - 2 * DAY);
+    await saveWithLastOpened(storage, VIDEO_B, NOW - DAY);
+
+    const sizeOf = area.getBytesInUse!;
+    const sized: string[] = [];
+    area.getBytesInUse = async (keys) => {
+      sized.push(...[keys ?? []].flat());
+      return sizeOf(keys);
+    };
+    // Twice the size of the others: both have to go.
+    const big = video(VIDEO_C, {
+      title: 'x'.repeat(Math.floor(unit / 2)),
+    });
+    await storage.putVideo(big);
+
+    expect((await storage.getIndex()).videoIds).toEqual([VIDEO_C]);
+    // Each stored video is sized once, and once more only if it is removed.
+    for (const videoId of [VIDEO_A, VIDEO_B]) {
+      expect(sized.filter((key) => key === videoKey(videoId))).toHaveLength(2);
+    }
   });
 
   it('rejects a single video over the byte budget', async () => {

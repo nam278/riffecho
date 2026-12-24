@@ -229,6 +229,8 @@ export type Settings = {
   autoScroll: boolean;
   /** Mobile-only: keep Xem video audio playing while the app is backgrounded; opt-in, off by default. */
   backgroundAudio: boolean;
+  /** Mobile-only: play the next video when one ends in Xem; opt-in, off by default. */
+  autoNext: boolean;
   /** v1.11 read-only subtitle strip on the YouTube watch page. */
   pageSubtitle: boolean;
   /** v1.17 in-player overlay is opt-in; absent/old indexes default below. */
@@ -299,6 +301,7 @@ export const DEFAULT_SETTINGS: Settings = {
   dictationIgnoreEdgeExtras: true,
   autoScroll: true,
   backgroundAudio: false,
+  autoNext: false,
   pageSubtitle: true,
   pageSubtitleInVideo: false,
   pageSubtitleStyle: createDefaultPageSubtitleStyle(),
@@ -781,6 +784,8 @@ const settingsShape = z
     autoScroll: z.boolean().default(true),
     // Mobile-only opt-in: older indexes and the extension default it off.
     backgroundAudio: z.boolean().default(false),
+    // Mobile-only opt-in: it sends requests nobody tapped for.
+    autoNext: z.boolean().default(false),
     // Optional so indexes written before v1.11 default the page bar on.
     pageSubtitle: z.boolean().default(true),
     // Optional so pre-v1.16 indexes default below; explicit v1.16 values survive.
@@ -1930,6 +1935,9 @@ export function createRiffStorage(
         if (victim === undefined) {
           break;
         }
+        // Sizes add up per key, so only the one going is read again: sizing
+        // every other video once more is slow with a full library.
+        otherBytes -= await measureKeysBytes([videoKey(victim)]);
         await area.remove([
           videoKey(victim),
           progressKey(victim),
@@ -1938,9 +1946,6 @@ export function createRiffStorage(
         aiCacheIndex?.delete(aiTranslationKey(victim));
         videoIds = videoIds.filter((id) => id !== victim);
         projectedCount -= 1;
-        otherBytes = await measureKeysBytes(
-          videoIds.filter((id) => id !== value.videoId).map(videoKey),
-        );
         if (quotaBytes !== undefined) {
           totalBytes = await measureTotalBytes();
         }

@@ -22,6 +22,7 @@ export function createInitialRiffData(): RiffData {
     permissionPageOpen: false,
     videoId: null,
     video: null,
+    playerName: null,
     segments: null,
     failure: null,
     routeError: null,

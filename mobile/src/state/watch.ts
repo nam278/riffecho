@@ -33,6 +33,24 @@ export function activeSegmentIndexAt(
   return -1;
 }
 
+/**
+ * The sentence just spoken: the last one that had started by `timeMs`, lit or
+ * not. -1 before the first.
+ */
+export function spokenSegmentIndexAt(
+  segments: readonly Segment[],
+  timeMs: number,
+): number {
+  let spoken = -1;
+  while (
+    spoken + 1 < segments.length &&
+    segments[spoken + 1]!.startMs <= timeMs
+  ) {
+    spoken += 1;
+  }
+  return spoken;
+}
+
 /** Tap-to-seek lands just inside the sentence (spec §6.3). */
 export function seekTargetMs(segment: Segment): number {
   return segment.startMs + 50;
@@ -130,6 +148,8 @@ export function watchMainView(input: {
   playerStatus: PlayerStatus;
   watching: boolean;
   segmentCount: number;
+  /** The video is read, so no sentences means it has none. */
+  captionsRead?: boolean;
 }): WatchMainView {
   switch (input.playerStatus) {
     case 'not-found':
@@ -140,8 +160,11 @@ export function watchMainView(input: {
       return 'mount-failed';
     case 'loading':
       // The captions are known before the player is: show the sentences.
-      if (input.segmentCount === 0) return 'loading';
-      return input.watching ? 'transcript' : 'dictation';
+      if (input.segmentCount === 0 && input.captionsRead !== true) {
+        return 'loading';
+      }
+      if (!input.watching) return 'dictation';
+      return input.segmentCount === 0 ? 'empty-transcript' : 'transcript';
     case 'ready':
       if (!input.watching) return 'dictation';
       return input.segmentCount === 0 ? 'empty-transcript' : 'transcript';
@@ -166,6 +189,39 @@ export function videoWidthCss(): string {
  */
 export function fullscreenVideoWidthCss(): string {
   return 'min(100vw, calc(100dvh * 16 / 9))';
+}
+
+/** A place this close to the end starts a video over: 5 s, or 2 %. */
+const END_TAIL_MS = 5_000;
+const END_TAIL_SHARE = 0.02;
+
+export function nearEnd(positionMs: number, durationMs: number): boolean {
+  const tail = Math.max(END_TAIL_MS, durationMs * END_TAIL_SHARE);
+  return durationMs > 0 && positionMs >= durationMs - tail;
+}
+
+/** Silence and end cards after the last sentence still count as its end. */
+const OUTRO_MS = 60_000;
+
+/**
+ * Whether Xem starts over instead of resuming at this sentence: it begins at
+ * or near the end, or it is the last one and only an outro follows it.
+ * Resuming there would end the video, and move on, within seconds.
+ */
+export function startsOver(
+  segments: readonly Pick<Segment, 'startMs' | 'endMs'>[],
+  index: number,
+  durationMs: number,
+): boolean {
+  const segment = segments[index];
+  if (segment === undefined) return false;
+  if (nearEnd(segment.startMs, durationMs)) return true;
+  return (
+    index === segments.length - 1 &&
+    durationMs > 0 &&
+    (nearEnd(segment.endMs, durationMs) ||
+      durationMs - segment.endMs <= OUTRO_MS)
+  );
 }
 
 /**

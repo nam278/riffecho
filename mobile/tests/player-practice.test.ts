@@ -18,9 +18,14 @@ import type { PracticeMode } from '@riff/lib/modes';
 
 import { runBackLayer } from '@/app/back';
 import { saveActiveSegment } from '@/state/library';
+import { getWatchOnly, putWatchOnly } from '@/state/watch-only';
 
 const env = vi.hoisted(() => ({
   player: null as unknown,
+  /** What the Player passes to the mount hook. */
+  mountArgs: [] as unknown[],
+  /** The raw store behind videos kept without sentences. */
+  area: null as unknown,
   background: new Set<() => void>(),
   permission: 'granted',
   grant: null as null | (() => void),
@@ -46,15 +51,30 @@ const env = vi.hoisted(() => ({
     Promise<unknown>,
 }));
 
+const playlist = vi.hoisted(() => ({
+  reload: (): Promise<unknown> => new Promise(() => undefined),
+}));
+vi.mock('@/state/playlist-resume', () => ({
+  reloadPlaylist: () => playlist.reload(),
+}));
 vi.mock('@/platform/vi-translation', () => ({
   loadViTrack: () => env.viTrack(),
   clearViTranslationCacheForVideo: async () => true,
 }));
 
 vi.mock('@/state/use-player', () => ({
-  usePlayerMount: () => env.player,
+  usePlayerMount: (...args: unknown[]) => {
+    env.mountArgs = args;
+    return env.player;
+  },
+}));
+vi.mock('@/platform/storage', () => ({
+  get mobileStorageArea() {
+    return env.area;
+  },
 }));
 vi.mock('@/platform/app-lifecycle', () => ({
+  platformName: () => 'web',
   onAppStateChange: () => () => undefined,
   onAppBackground: (handler: () => void) => {
     env.background.add(handler);
@@ -66,7 +86,10 @@ vi.mock('@/platform/system-bars', () => ({
   setSystemBarsStyle: async () => undefined,
 }));
 vi.mock('@/state/use-background-audio', () => ({
-  useBackgroundAudio: () => () => false,
+  useBackgroundAudio: () => ({
+    isResumingAfterHiddenPause: () => false,
+    stayPaused: () => false,
+  }),
 }));
 vi.mock('@/platform/mic-permission', () => ({
   checkMicPermission: async () => env.permission,
@@ -131,6 +154,7 @@ vi.mock('@/platform/captions', () => ({
 }));
 
 import { PlayerScreen } from '@/screens/Player';
+import { PlaylistNoticeBar } from '@/screens/PlaylistNotice';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT =
   true;
@@ -232,6 +256,7 @@ const noGame = {
   onChecked: vi.fn(),
 };
 let game: Record<string, unknown> = noGame;
+let notice: unknown;
 
 async function renderPlayer() {
   await act(async () => {
@@ -245,6 +270,7 @@ async function renderPlayer() {
         onFocusChange: vi.fn(),
         onBack: env.onBack,
         onModeChange: vi.fn(),
+        notice,
       } as never),
     );
   });
@@ -300,6 +326,7 @@ async function recordTake() {
 
 beforeEach(() => {
   game = noGame;
+  notice = undefined;
   vi.useFakeTimers({
     toFake: [
       'setTimeout',
@@ -323,6 +350,7 @@ beforeEach(() => {
   env.audios = [];
   env.loadCaptions = async () => ({ ok: false, reason: 'fetch-failed' });
   env.background.clear();
+  env.area = memoryArea();
   videoId = 'video-1';
   adapter = fakeAdapter();
   storage = createRiffStorage(memoryArea());
@@ -2106,5 +2134,426 @@ describe('the page of a fallen boss', () => {
     );
 
     expect(stub.dismissScripture).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a video without sentences (§6.3)', () => {
+  const NONE = 'Video này không có phụ đề tiếng Anh.';
+
+  function without(captionGap: string) {
+    const ready = env.player as { video: Record<string, unknown> };
+    env.player = {
+      ...ready,
+      captionGap,
+      resumePositionMs: 0,
+      video: {
+        ...ready.video,
+        videoId,
+        durationMs: 600_000,
+        transcript: { segments: [] },
+      },
+    };
+  }
+
+  const alert = () => document.querySelector('main [role="alert"]');
+
+  it('plays in Xem with one quiet line and no error card', async () => {
+    without('no-captions');
+    await mount('watch');
+
+    expect(adapter.media.state).toBe(1);
+    expect(container.textContent).toContain(NONE);
+    expect(alert()).toBeNull();
+    expect(textButton('Thử lại')).toBeUndefined();
+  });
+
+  it('says so while the player is still loading', async () => {
+    without('no-captions');
+    const ready = env.player as { video: unknown };
+    env.player = {
+      status: 'loading',
+      opened: { video: ready.video, resumeIndex: 0, captionGap: 'no-captions' },
+    };
+    mode = 'watch';
+    await renderPlayer();
+    await advance(50);
+
+    expect(container.textContent).toContain(NONE);
+    expect(container.textContent).not.toContain('Đang tải phụ đề');
+  });
+
+  it('keeps the manual A/B range in Luyện', async () => {
+    without('no-captions');
+    await mount('practice');
+
+    expect(alert()?.textContent).toContain('Video này không có phụ đề.');
+    await tap(textButton('Luyện A/B thủ công'));
+    expect(button('Đặt điểm bắt đầu tại thời điểm hiện tại')).toBeTruthy();
+  });
+
+  it('says Nghe chép needs captions', async () => {
+    without('no-captions');
+    await mount('dictation');
+
+    expect(container.textContent).toContain(
+      'Nghe chép cần phụ đề tiếng Anh. Video này không có.',
+    );
+    expect(textButton('Thử lại')).toBeUndefined();
+  });
+
+  it.each([
+    ['watch', 'Chưa tải được phụ đề.'],
+    ['practice', 'Chưa tải được phụ đề.'],
+    ['dictation', 'Nghe chép cần phụ đề. Chưa tải được phụ đề của video này.'],
+  ] as const)('tells a failed request apart in %s, with another try', async (next, copy) => {
+    without('fetch-failed');
+    const load = vi.fn(async () => ({ ok: false, reason: 'fetch-failed' }));
+    env.loadCaptions = load;
+    await mount(next);
+
+    expect(container.textContent).toContain(copy);
+    expect(container.textContent).not.toContain('không có phụ đề');
+    expect(container.textContent).not.toContain('Video này không có');
+    await tap(textButton('Thử lại'));
+    expect(load).toHaveBeenCalledOnce();
+    expect(textButton('Thử lại')?.disabled).toBe(false);
+  });
+
+  it('keeps A/B beside the retry in Luyện', async () => {
+    without('fetch-failed');
+    await mount('practice');
+    await tap(textButton('Luyện A/B thủ công'));
+    expect(button('Đặt điểm bắt đầu tại thời điểm hiện tại')).toBeTruthy();
+  });
+
+  it('shows no sentence progress or speaking claims without sentences', async () => {
+    without('no-captions');
+    await mount('practice');
+    expect(container.textContent).not.toContain('Đã luyện');
+  });
+
+  it('asks for no Vietnamese track of a video without captions', async () => {
+    without('no-captions');
+    (env.player as { translationEnabled: boolean }).translationEnabled = true;
+    const viTrack = vi.fn(env.viTrack);
+    env.viTrack = viTrack;
+    await mount('watch');
+    await advance(500);
+
+    expect(viTrack).not.toHaveBeenCalled();
+    env.viTrack = async () => ({ ok: false, reason: 'fetch-failed' });
+  });
+
+  it('puts no battle panel over a Nghe chép that cannot start', async () => {
+    without('no-captions');
+    game = {
+      ...noGame,
+      enabled: true,
+      profile: createDefaultDictationGameProfile(),
+      play: createDefaultDictationGamePlay(),
+      onArm: vi.fn(),
+    };
+    await mount('dictation');
+
+    expect(
+      document.querySelector('[aria-label="Hành trình Tây Du Ký"]'),
+    ).toBeNull();
+  });
+
+  it('does not promise the captions back during an ad', async () => {
+    without('no-captions');
+    adapter.media.duration = 15_000;
+    await mount('watch');
+    await advance(500);
+
+    expect(container.textContent).toContain('Có thể đang quảng cáo.');
+    expect(container.textContent).not.toContain('phụ đề tạm ẩn');
+  });
+
+  /** The retry's passing count: a change mounts the player anew. */
+  const nonce = () => env.mountArgs[3];
+
+  const arrive: typeof env.loadCaptions = async (id, deps) => {
+    const video = {
+      videoId: id,
+      title: 'Talk',
+      channel: 'Channel',
+      durationMs: 600_000,
+      thumbnailUrl: '',
+      transcript: {
+        segments,
+        track: 'asr',
+        format: 'srv3',
+        lang: 'en',
+        fetchedAt: 1,
+        parserVersion: 1,
+      },
+    };
+    await deps.putVideo?.(video);
+    return { ok: true, video, cached: false };
+  };
+
+  /** Captions that arrive when the test says so. */
+  function heldCaptions() {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    env.loadCaptions = async (id, deps) => {
+      await gate;
+      return arrive(id, deps);
+    };
+    return async () => {
+      await act(async () => release());
+      await advance(100);
+    };
+  }
+
+  async function show(next: PracticeMode) {
+    mode = next;
+    await renderPlayer();
+    await advance(50);
+  }
+
+  async function startedRetry() {
+    videoId = 'abc123XYZ-_';
+    without('fetch-failed');
+    await keep('fetch-failed');
+    await mount('practice');
+  }
+
+  it('keeps the player when the retry only learns a new reason', async () => {
+    videoId = 'abc123XYZ-_';
+    without('fetch-failed');
+    await keep('fetch-failed');
+    env.loadCaptions = async () => ({
+      ok: false,
+      reason: 'no-captions',
+      video: {
+        videoId,
+        title: 'Talk',
+        channel: 'Channel',
+        durationMs: 600_000,
+        thumbnailUrl: '',
+      },
+    });
+    await mount('watch');
+    const before = nonce();
+
+    await tap(textButton('Thử lại'));
+
+    expect(nonce()).toBe(before);
+    expect(container.textContent).toContain(NONE);
+    expect(textButton('Thử lại')).toBeUndefined();
+  });
+
+  it('moves to the sentence being watched when a retry brings captions', async () => {
+    videoId = 'abc123XYZ-_';
+    without('fetch-failed');
+    await keep('fetch-failed');
+    env.loadCaptions = arrive;
+    await mount('watch');
+    adapter.media.time = 9_000;
+    const before = nonce();
+
+    await tap(textButton('Thử lại'));
+
+    expect((await storage.getProgress(videoId))?.activeSegmentId).toBe(
+      'seg_5000',
+    );
+    expect(nonce()).not.toBe(before);
+  });
+
+  it('drops a retry still waiting when the A/B panel opens', async () => {
+    await startedRetry();
+    const release = heldCaptions();
+    const before = nonce();
+
+    await tap(textButton('Thử lại'));
+    await tap(textButton('Luyện A/B thủ công'));
+    await release();
+
+    expect(nonce()).toBe(before);
+    expect(await storage.getVideo(videoId)).toBeNull();
+    expect(button('Đặt điểm bắt đầu tại thời điểm hiện tại')).toBeTruthy();
+  });
+
+  /** An A/B range in training, and a retry pressed from Xem. */
+  async function retryBehindTraining() {
+    await startedRetry();
+    await tap(textButton('Luyện A/B thủ công'));
+    await tap(button('Luyện đoạn A/B vừa đặt'));
+    const release = heldCaptions();
+    await show('watch');
+    await tap(textButton('Thử lại'));
+    await show('practice');
+    return release;
+  }
+
+  it('drops a retry still waiting when a recording starts', async () => {
+    const release = await retryBehindTraining();
+    const before = nonce();
+
+    await tap(button('Ghi âm bản của bạn'));
+    await release();
+
+    expect(nonce()).toBe(before);
+    expect(await storage.getVideo(videoId)).toBeNull();
+    expect(button('Dừng ghi âm bản nói')).toBeTruthy();
+  });
+
+  it('holds captions that arrive over an A/B range until it is left', async () => {
+    const release = await retryBehindTraining();
+    const before = nonce();
+
+    await release();
+
+    expect(await storage.getVideo(videoId)).not.toBeNull();
+    expect(nonce()).toBe(before);
+    expect(button('Ghi âm bản của bạn')).toBeTruthy();
+
+    await show('watch');
+    expect(nonce()).not.toBe(before);
+  });
+
+  it('takes in captions while an opened A/B panel is off screen', async () => {
+    await startedRetry();
+    await tap(textButton('Luyện A/B thủ công'));
+    env.loadCaptions = arrive;
+    await show('watch');
+    const before = nonce();
+
+    await tap(textButton('Thử lại'));
+
+    expect(nonce()).not.toBe(before);
+  });
+
+  it('takes held captions up once a take and its range are left', async () => {
+    const release = await retryBehindTraining();
+    const before = nonce();
+    await release();
+    await tap(button('Ghi âm bản của bạn'));
+    expect(nonce()).toBe(before);
+
+    await show('watch');
+
+    expect(nonce()).not.toBe(before);
+  });
+
+  it('saves the minute watched, and the seek target is left alone', async () => {
+    videoId = 'abc123XYZ-_';
+    without('no-captions');
+    await keep('no-captions');
+    const listeners = new Set<(state: number) => void>();
+    adapter.onStateChange = ((cb: (state: number) => void) => {
+      listeners.add(cb);
+      return () => listeners.delete(cb);
+    }) as unknown as typeof adapter.onStateChange;
+    await mount('watch');
+
+    adapter.media.time = 42_000;
+    adapter.media.state = 2;
+    await act(async () => {
+      for (const cb of [...listeners]) cb(2);
+    });
+    await advance(100);
+
+    expect((await kept())?.positionMs).toBe(42_000);
+    expect(adapter.seekTo).not.toHaveBeenCalled();
+  });
+
+  async function keep(captionGap: 'no-captions' | 'fetch-failed') {
+    await putWatchOnly(env.area as StorageAreaLike, {
+      videoId,
+      title: 'Talk',
+      channel: 'Channel',
+      durationMs: 600_000,
+      thumbnailUrl: '',
+      captionGap,
+      lastOpenedAt: 1,
+      checkedAt: 1,
+    });
+  }
+
+  const kept = () => getWatchOnly(env.area as StorageAreaLike, videoId);
+});
+
+describe('a playlist retried from the Player', () => {
+  const changed = vi.fn();
+  let answer: (found: unknown) => void;
+
+  beforeEach(() => {
+    changed.mockReset();
+    playlist.reload = () =>
+      new Promise((resolve) => {
+        answer = resolve;
+      });
+    notice = (slot: { hold: boolean; refocus: () => void }) =>
+      createElement(PlaylistNoticeBar, {
+        kind: 'failed',
+        playlistId: 'PL_daily_english',
+        videoId,
+        onChange: changed,
+        ...slot,
+      });
+  });
+
+  const listed = { notice: null, title: 'Daily English', row: 2 };
+
+  async function found(reply: unknown = listed) {
+    await act(async () => answer(reply));
+    await advance(100);
+  }
+
+  it('changes nothing under a learner who is typing', async () => {
+    await mount('dictation');
+    await tap(textButton('Thử lại'));
+    const field = document.querySelector('textarea')!;
+    await act(async () => field.focus());
+
+    await found();
+    expect(changed).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(field);
+
+    await act(async () => field.blur());
+    await advance(600);
+    expect(changed).toHaveBeenCalledExactlyOnceWith(listed);
+  });
+
+  it('waits for a take to end, so the stop button stays put', async () => {
+    await mount('practice');
+    await tap(textButton('Thử lại'));
+    await tap(button('Ghi âm bản của bạn'));
+    await advance(300);
+
+    await found();
+    expect(changed).not.toHaveBeenCalled();
+
+    await tap(button('Dừng ghi âm bản nói'));
+    await advance(600);
+    expect(changed).toHaveBeenCalledExactlyOnceWith(listed);
+  });
+
+  it('hands the focus to the video title when the line goes', async () => {
+    await mount('watch');
+    const retry = textButton('Thử lại')!;
+    await act(async () => retry.focus());
+    await tap(retry);
+
+    await found();
+
+    expect(changed).toHaveBeenCalledExactlyOnceWith(listed);
+    expect(document.activeElement).toBe(document.querySelector('h1'));
+  });
+
+  it('keeps the focus on the line when only the button goes', async () => {
+    await mount('watch');
+    const retry = textButton('Thử lại')!;
+    await act(async () => retry.focus());
+    await tap(retry);
+
+    await found({ notice: 'missing' });
+
+    expect(document.activeElement?.textContent).toBe('Chưa tải được playlist.');
   });
 });

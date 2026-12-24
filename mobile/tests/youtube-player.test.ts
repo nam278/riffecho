@@ -780,3 +780,116 @@ describe('mountYouTubePlayer retry', () => {
     expect(target.children).toHaveLength(0);
   });
 });
+
+/** The same player taking another video (mobile spec §6.3, auto-next). */
+describe('a change of video in the same player', () => {
+  async function loaded(named: boolean) {
+    const fake = fakeApi();
+    const loadVideoById = vi.fn();
+    const cueVideoById = vi.fn();
+    const video = { video_id: 'abc123' };
+    Object.assign(fake.instance, {
+      loadVideoById,
+      cueVideoById,
+      ...(named ? { getVideoData: () => ({ ...video }) } : {}),
+    });
+    const driver = await createYouTubePlayerDriver(
+      document.createElement('div'),
+      'abc123',
+      { api: fake.api },
+    );
+    return { ...fake, driver, video, loadVideoById, cueVideoById };
+  }
+
+  it('cues it, without playing, when asked to', async () => {
+    const { driver, loadVideoById, cueVideoById } = await loaded(true);
+
+    driver.load?.('nextVideo01', 12, false);
+
+    expect(cueVideoById).toHaveBeenCalledExactlyOnceWith('nextVideo01', 12);
+    expect(loadVideoById).not.toHaveBeenCalled();
+    expect(driver.getPlayerState()).toBe(-1);
+  });
+
+  it('loads it from the given second and unloads captions again', async () => {
+    vi.useFakeTimers();
+    try {
+      const { driver, loadVideoById, instance, fireStateChange } =
+        await loaded(true);
+      await vi.advanceTimersByTimeAsync(6_000);
+      instance.unloadModule.mockClear();
+
+      driver.load?.('nextVideo01', 12);
+
+      expect(loadVideoById).toHaveBeenCalledExactlyOnceWith('nextVideo01', 12);
+      expect(instance.unloadModule).toHaveBeenCalledWith('captions');
+      instance.unloadModule.mockClear();
+      fireStateChange(1);
+      await vi.advanceTimersByTimeAsync(4_000);
+      // The state change and two repeats of the playing video.
+      expect(instance.unloadModule.mock.calls).toEqual([
+        ['captions'],
+        ['captions'],
+        ['captions'],
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('reports nothing of the last video until the new one is there', async () => {
+    const { driver, video, fireStateChange } = await loaded(true);
+    const states: number[] = [];
+    driver.subscribeState((state) => states.push(state));
+
+    driver.load?.('nextVideo01', 12);
+
+    // The player still answers for the last video.
+    expect([
+      driver.getCurrentTime(),
+      driver.getDuration(),
+      driver.getPlayerState(),
+    ]).toEqual([12, 0, -1]);
+    fireStateChange(0);
+    expect(states).toEqual([]);
+
+    video.video_id = 'nextVideo01';
+    expect([
+      driver.getCurrentTime(),
+      driver.getDuration(),
+      driver.getPlayerState(),
+    ]).toEqual([1.5, 10, 1]);
+    fireStateChange(1);
+    expect(states).toEqual([1]);
+  });
+
+  it('goes by the unstarted event when the player names no video', async () => {
+    const { driver, fireStateChange } = await loaded(false);
+    const states: number[] = [];
+    driver.subscribeState((state) => states.push(state));
+
+    driver.load?.('nextVideo01', 0);
+    fireStateChange(0);
+    expect(driver.getPlayerState()).toBe(-1);
+    fireStateChange(-1);
+    fireStateChange(1);
+
+    expect(states).toEqual([-1, 1]);
+    expect(driver.getDuration()).toBe(10);
+  });
+
+  it('does not hand the last video its error', async () => {
+    const { driver, fireError } = await loaded(true);
+    fireError(150);
+
+    driver.load?.('nextVideo01', 0);
+    const errors: number[] = [];
+    driver.subscribeError((code) => errors.push(code));
+    expect(errors).toEqual([]);
+
+    // The new one's own error ends the wait for it.
+    fireError(101);
+    expect(errors).toEqual([101]);
+    expect(driver.getDuration()).toBe(10);
+  });
+});

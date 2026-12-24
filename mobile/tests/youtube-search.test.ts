@@ -236,3 +236,34 @@ describe('a stalled InnerTube request', () => {
     await expect(request).rejects.toThrow();
   });
 });
+
+describe('the channel of a result row', () => {
+  const row = (browseId: unknown) => ({
+    videoRenderer: {
+      videoId: 'ngjMB3Cq8tk',
+      title: { simpleText: 'A talk' },
+      ownerText: {
+        runs: [
+          {
+            text: 'TED-Ed',
+            navigationEndpoint: { browseEndpoint: { browseId } },
+          },
+        ],
+      },
+    },
+  });
+
+  it('is told by the id the row links to', () => {
+    const channelId = 'UCsooa4yRKGN_zEE8iknghZA';
+
+    expect(parseYoutubeSearchResponse(row(channelId)).videos[0]).toMatchObject({
+      channelId,
+    });
+  });
+
+  it('is left out when the link is not a channel id', () => {
+    expect(
+      parseYoutubeSearchResponse(row('FEsubscriptions')).videos[0],
+    ).not.toHaveProperty('channelId');
+  });
+});

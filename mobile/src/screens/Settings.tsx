@@ -370,6 +370,13 @@ export function SettingsScreen({
                 }}
               />
 
+              <PreferenceToggle
+                checked={settings.autoNext}
+                hint="Hết video ở Xem thì phát video kế tiếp của playlist hoặc kênh; app tự hỏi YouTube danh sách và video đó. Hàng chờ tự phát cả khi tắt: app tải video đã xếp."
+                label="Tự chuyển video"
+                onChange={(checked) => patchSettings({ autoNext: checked })}
+              />
+
               <Separator />
 
               <PreferenceToggle

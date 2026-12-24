@@ -5,6 +5,9 @@ const mocks = vi.hoisted(() => {
     start: vi.fn(async (_options: { title: string }): Promise<void> => {}),
     stop: vi.fn(async (): Promise<void> => {}),
     requestNotificationPermission: vi.fn(async () => ({ granted: true })),
+    hold: vi.fn(async (_options: { on: boolean }): Promise<void> => {}),
+    setDeadline: vi.fn(async (_options: { at: number }): Promise<void> => {}),
+    clearDeadline: vi.fn(async (): Promise<void> => {}),
     addListener: vi.fn(
       async (_event: string, _listener: () => void) => ({
         remove: async () => undefined,
@@ -27,8 +30,12 @@ vi.mock('@capacitor/core', () => ({
 }));
 
 import {
+  addBackgroundAudioDeadlineListener,
   addBackgroundAudioStopListener,
+  clearBackgroundAudioDeadline,
   requestBackgroundAudioNotificationPermission,
+  setBackgroundAudioDeadline,
+  setBackgroundAudioHold,
   startBackgroundAudio,
   stopBackgroundAudio,
 } from '@/platform/background-audio';
@@ -232,5 +239,40 @@ describe('background audio plugin wrapper', () => {
     listener?.();
     expect(stop).toHaveBeenCalledTimes(1);
     await expect(handle.remove()).resolves.toBeUndefined();
+  });
+});
+
+describe('background audio over a video change and a sleep timer', () => {
+  it('passes the hold and the deadline to the app, in order', async () => {
+    mocks.plugin.hold.mockClear();
+    mocks.plugin.setDeadline.mockClear();
+    mocks.plugin.clearDeadline.mockClear();
+
+    await setBackgroundAudioHold(true);
+    await setBackgroundAudioDeadline(123);
+    await clearBackgroundAudioDeadline();
+    await addBackgroundAudioDeadlineListener(() => undefined);
+
+    expect(mocks.plugin.hold).toHaveBeenCalledWith({ on: true });
+    expect(mocks.plugin.setDeadline).toHaveBeenCalledWith({ at: 123 });
+    expect(mocks.plugin.clearDeadline).toHaveBeenCalledTimes(1);
+    expect(mocks.plugin.addListener).toHaveBeenCalledWith(
+      'deadline',
+      expect.any(Function),
+    );
+  });
+
+  it('does nothing off the native app', async () => {
+    mocks.native.value = false;
+    mocks.plugin.hold.mockClear();
+    mocks.plugin.setDeadline.mockClear();
+
+    await setBackgroundAudioHold(true);
+    await setBackgroundAudioDeadline(123);
+    const handle = await addBackgroundAudioDeadlineListener(() => undefined);
+    await handle.remove();
+
+    expect(mocks.plugin.hold).not.toHaveBeenCalled();
+    expect(mocks.plugin.setDeadline).not.toHaveBeenCalled();
   });
 });

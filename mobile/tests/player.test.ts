@@ -109,3 +109,53 @@ describe('createPlayerAdapter', () => {
     expect(destroy).toHaveBeenCalledOnce();
   });
 });
+
+describe('switchVideo', () => {
+  it('loads the video in the same driver and retires the old adapter', () => {
+    const listeners = new Set<(state: number) => void>();
+    const d = driver({
+      load: vi.fn(),
+      subscribeState: (cb) => {
+        listeners.add(cb);
+        return () => listeners.delete(cb);
+      },
+    });
+    const first = createPlayerAdapter(d);
+    const heard = vi.fn();
+    first.onStateChange(heard);
+
+    const next = first.switchVideo?.('nextVideo01', 12_500);
+
+    expect(d.load).toHaveBeenCalledExactlyOnceWith('nextVideo01', 12.5, true);
+    expect(listeners.size).toBe(0);
+    // Whoever still holds it can neither read nor drive the new video.
+    void first.play();
+    first.pause();
+    first.seekTo(1_000);
+    first.setRate(2);
+    first.destroy();
+    expect(d.play).not.toHaveBeenCalled();
+    expect(d.pause).not.toHaveBeenCalled();
+    expect(d.seekTo).not.toHaveBeenCalled();
+    expect(d.setPlaybackRate).not.toHaveBeenCalled();
+    expect(d.destroy).not.toHaveBeenCalled();
+    expect([first.getState(), first.getTimeMs(), first.getDurationMs()]).toEqual(
+      [-1, 0, 0],
+    );
+    expect(next?.getTimeMs()).toBe(12_345);
+    next?.destroy();
+    expect(d.destroy).toHaveBeenCalledOnce();
+  });
+
+  it('only cues the video when it is not to play', () => {
+    const d = driver({ load: vi.fn() });
+
+    createPlayerAdapter(d).switchVideo?.('nextVideo01', 0, false);
+
+    expect(d.load).toHaveBeenCalledExactlyOnceWith('nextVideo01', 0, false);
+  });
+
+  it('is not offered by a driver that cannot load', () => {
+    expect(createPlayerAdapter(driver()).switchVideo).toBeUndefined();
+  });
+});

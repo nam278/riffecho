@@ -303,6 +303,13 @@ export function extractAiText(payload: unknown): string | null {
   return null;
 }
 
+/** `finish_reason: length`: the answer is only the first part. */
+function cutAtLimit(payload: unknown): boolean {
+  if (!isRecord(payload) || !Array.isArray(payload.choices)) return false;
+  const first: unknown = payload.choices[0];
+  return isRecord(first) && first.finish_reason === 'length';
+}
+
 export function extractAiUsage(payload: unknown): AiUsage | null {
   if (!isRecord(payload) || !isRecord(payload.usage)) {
     return null;
@@ -423,6 +430,7 @@ export async function complete(
     text,
     model: input.model.id,
     usage: extractAiUsage(payload),
+    ...(cutAtLimit(payload) && { truncated: true }),
   };
 }
 

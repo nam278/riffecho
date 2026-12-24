@@ -10,6 +10,7 @@ import {
   setDictationIgnoreEdgeExtras,
   type DictationSession,
 } from '@riff/lib/dictation';
+import type { TranscriptVideoDetails } from '@riff/lib/background-transcript';
 import { resolveSegmentId, type PracticeMode } from '@riff/lib/modes';
 import type { Segment, TranscriptFailureReason } from '@riff/lib/messages';
 import {
@@ -22,20 +23,49 @@ import {
 } from '@riff/lib/storage';
 import { PARSER_VERSION, parseYouTubeUrl } from '@riff/lib/youtube';
 
-import { loadCaptions } from '@/platform/captions';
+import { loadCaptions, type CaptionLoad } from '@/platform/captions';
 import { mobileStorageArea } from '@/platform/storage';
 import { clearViTranslationCacheForVideo } from '@/platform/vi-translation';
+import {
+  readPlaylists,
+  recordAloneOpen,
+  recordPlaylistOpen,
+  removePlaylist,
+  removeVideoMark,
+  type BeforeOpen,
+  type PlaylistEntry,
+  type PlaylistOpen,
+} from '@/state/playlist-recents';
+import {
+  asCaptionGap,
+  getWatchOnly,
+  listWatchOnly,
+  putWatchOnly,
+  removeWatchOnly,
+  resumePositionMs,
+  updateWatchOnly,
+  watchOnlyRecord,
+  type CaptionGap,
+  type WatchOnlyVideo,
+} from '@/state/watch-only';
 
 export type RecentItem = {
   videoId: string;
   title: string;
   channel: string;
   thumbnailUrl: string;
+  /** 0 for a video without sentences, which resumes by time. */
   segmentCount: number;
+  durationMs: number;
+  positionMs: number;
   lastOpenedAt: number;
   /** Saved active segment, or null when none/unknown anymore. */
   currentSegmentId: string | null;
   currentSegmentIndex: number;
+  /** A playlist's row: the fields above are of the video it is on. */
+  playlist?: PlaylistEntry;
+  /** That video was deleted: there is no place in it to tell. */
+  unsaved?: true;
 };
 
 export type ResumeTarget = {
@@ -54,14 +84,63 @@ function emptyProgress(): Progress {
   };
 }
 
+/** The kept entry of a video that has no stored sentences, else null. */
+async function watchOnlyVideo(
+  storage: RiffStorage,
+  videoId: string,
+): Promise<WatchOnlyVideo | null> {
+  const kept = await getWatchOnly(mobileStorageArea, videoId).catch(
+    () => null,
+  );
+  return kept !== null && (await storage.getVideo(videoId)) === null
+    ? kept
+    : null;
+}
+
+/**
+ * Video rows listed. Storage keeps more (200 on mobile); an older one is
+ * listed again once a newer one is deleted.
+ */
+const RECENT_VIDEO_ROWS = MAX_VIDEOS;
+
 async function loadRecentItems(storage: RiffStorage): Promise<RecentItem[]> {
   const index = await storage.getIndex();
+  const saved = await readPlaylists(mobileStorageArea).catch(() => ({
+    playlists: [],
+    videos: [],
+  }));
+  // Progress is small: it says which records are worth reading.
+  const progresses = new Map(
+    await Promise.all(
+      index.videoIds.map(
+        async (videoId) =>
+          [videoId, await storage.getProgress(videoId)] as const,
+      ),
+    ),
+  );
+  const openedAlone = (videoId: string): number | null => {
+    const mark = saved.videos.find((entry) => entry.videoId === videoId);
+    return mark === undefined
+      ? (progresses.get(videoId)?.lastOpenedAt ?? 0)
+      : mark.aloneAt;
+  };
+  const listed = index.videoIds
+    .flatMap((videoId) => {
+      const at = openedAlone(videoId);
+      return at === null ? [] : [{ videoId, at }];
+    })
+    .sort((a, b) => b.at - a.at)
+    .slice(0, RECENT_VIDEO_ROWS)
+    .map((row) => row.videoId);
+  // Plus the video each playlist row is on.
+  const onPlaylists = saved.playlists.map((playlist) => playlist.videoId);
+  const wanted = index.videoIds.filter(
+    (videoId) => listed.includes(videoId) || onPlaylists.includes(videoId),
+  );
   const items = await Promise.all(
-    index.videoIds.map(async (videoId) => {
-      const [video, progress] = await Promise.all([
-        storage.getVideo(videoId),
-        storage.getProgress(videoId),
-      ]);
+    wanted.map(async (videoId) => {
+      const video = await storage.getVideo(videoId);
+      const progress = progresses.get(videoId) ?? null;
       if (video === null) {
         return null;
       }
@@ -79,19 +158,84 @@ async function loadRecentItems(storage: RiffStorage): Promise<RecentItem[]> {
         channel: video.channel,
         thumbnailUrl: video.thumbnailUrl,
         segmentCount: segments.length,
+        durationMs: video.durationMs,
+        positionMs: 0,
         lastOpenedAt: progress?.lastOpenedAt ?? 0,
         currentSegmentId: activeIndex >= 0 ? activeId : null,
         currentSegmentIndex: Math.max(activeIndex, 0),
       } satisfies RecentItem;
     }),
   );
-  return items
-    .filter((item): item is RecentItem => item !== null)
-    .sort((a, b) => b.lastOpenedAt - a.lastOpenedAt)
-    .slice(0, MAX_VIDEOS);
+  const stored = items.filter((item): item is RecentItem => item !== null);
+  const kept = await listWatchOnly(mobileStorageArea).catch(() => []);
+  const watchOnly = kept
+    .filter((video) => !stored.some((item) => item.videoId === video.videoId))
+    .map(
+      (video) =>
+        ({
+          videoId: video.videoId,
+          title: video.title,
+          channel: video.channel,
+          thumbnailUrl: video.thumbnailUrl,
+          segmentCount: 0,
+          durationMs: video.durationMs,
+          positionMs: video.positionMs,
+          lastOpenedAt: video.lastOpenedAt,
+          currentSegmentId: null,
+          currentSegmentIndex: 0,
+        }) satisfies RecentItem,
+    );
+  // Each list has its own cap, so neither pushes the other's videos out.
+  return [
+    ...ownRows(
+      [...stored.filter((item) => listed.includes(item.videoId)), ...watchOnly],
+      saved.videos,
+    ),
+    ...playlistRows([...stored, ...watchOnly], saved.playlists),
+  ].sort((a, b) => b.lastOpenedAt - a.lastOpenedAt);
 }
 
-/** Videos newest-first by `lastOpenedAt`, capped at `MAX_VIDEOS`. */
+/** A video opened from a playlist has a row only if opened by itself too. */
+function ownRows(
+  videos: RecentItem[],
+  marks: { videoId: string; aloneAt: number | null }[],
+): RecentItem[] {
+  return videos.flatMap((item) => {
+    const mark = marks.find((entry) => entry.videoId === item.videoId);
+    if (mark === undefined) return [item];
+    return mark.aloneAt === null
+      ? []
+      : [{ ...item, lastOpenedAt: mark.aloneAt }];
+  });
+}
+
+/** One row per playlist, with the progress of the video it is on. */
+function playlistRows(
+  videos: RecentItem[],
+  playlists: PlaylistEntry[],
+): RecentItem[] {
+  return playlists.map((playlist) => {
+    const video = videos.find((item) => item.videoId === playlist.videoId);
+    return {
+      ...(video ?? {
+        videoId: playlist.videoId,
+        title: playlist.videoTitle,
+        channel: '',
+        thumbnailUrl: playlist.thumbnailUrl,
+        segmentCount: 0,
+        durationMs: 0,
+        positionMs: 0,
+        currentSegmentId: null,
+        currentSegmentIndex: 0,
+        unsaved: true,
+      }),
+      lastOpenedAt: playlist.lastOpenedAt,
+      playlist,
+    };
+  });
+}
+
+/** Videos newest-first by `lastOpenedAt`. */
 export async function listRecents(
   storage: RiffStorage,
 ): Promise<RecentItem[]> {
@@ -104,6 +248,13 @@ export async function touchOpened(
   videoId: string,
   nowMs: number = Date.now(),
 ): Promise<void> {
+  if ((await watchOnlyVideo(storage, videoId)) !== null) {
+    await updateWatchOnly(mobileStorageArea, videoId, (video) => ({
+      ...video,
+      lastOpenedAt: nowMs,
+    }));
+    return;
+  }
   const existing = (await storage.getProgress(videoId)) ?? emptyProgress();
   storage.enqueueProgress(videoId, { ...existing, lastOpenedAt: nowMs });
   await storage.flush();
@@ -113,35 +264,116 @@ export type UrlOpenResult =
   | { ok: true; videoId: string; mode: PracticeMode }
   | { ok: false; reason: 'invalid-url' | TranscriptFailureReason };
 
+/** Whether the video is kept already, and when it was last opened. */
+async function beforeOpen(
+  storage: RiffStorage,
+  videoId: string,
+): Promise<BeforeOpen> {
+  if ((await storage.getVideo(videoId)) !== null) {
+    const progress = await storage.getProgress(videoId);
+    return { stored: true, openedAt: progress?.lastOpenedAt ?? 0 };
+  }
+  const kept = await getWatchOnly(mobileStorageArea, videoId);
+  return { stored: kept !== null, openedAt: kept?.lastOpenedAt ?? 0 };
+}
+
 /**
- * Home paste flow: validate the URL, load captions (cache-first), stamp the
+ * Which row of the recents an open belongs to (spec §6.2). Nothing is written
+ * once the open is left: a row deleted meanwhile does not come back.
+ */
+async function recordOpen(
+  storage: RiffStorage,
+  videoId: string,
+  before: BeforeOpen,
+  playlist: PlaylistOpen | undefined,
+  signal?: AbortSignal,
+): Promise<void> {
+  if (signal?.aborted) return;
+  if (playlist === undefined) {
+    await recordAloneOpen(mobileStorageArea, videoId, Date.now());
+    return;
+  }
+  const video =
+    (await storage.getVideo(videoId)) ??
+    (await getWatchOnly(mobileStorageArea, videoId));
+  if (video === null || signal?.aborted) return;
+  await recordPlaylistOpen(
+    mobileStorageArea,
+    playlist,
+    video,
+    before,
+    Date.now(),
+  );
+}
+
+/**
+ * Home open flow: validate the URL, load captions (cache-first), stamp the
  * open, and resolve the mode to enter the Player with. Never navigates —
- * the screen decides from the returned result.
+ * the screen decides from the returned result. `row` is what a tapped result
+ * showed: a request that got no reply still has a video to watch. `playlist`
+ * is the one it is opened from, if any.
  */
 export async function prepareUrlOpen(
   storage: RiffStorage,
   rawUrl: string,
   signal?: AbortSignal,
+  row?: TranscriptVideoDetails,
+  playlist?: PlaylistOpen,
+  /** Auto-next: keep nothing of a video that cannot play, or once left. */
+  { playableOnly = false }: { playableOnly?: boolean } = {},
 ): Promise<UrlOpenResult> {
   const parsed = parseYouTubeUrl(rawUrl);
   if (parsed === null) {
     return { ok: false, reason: 'invalid-url' };
   }
+  // Read before the captions load stores the video.
+  const before = await beforeOpen(storage, parsed.videoId).catch(() => ({
+    stored: false,
+    openedAt: 0,
+  }));
   const loaded = await loadCaptions(parsed.videoId, {
     getVideo: (id) => storage.getVideo(id),
-    putVideo: (video) => storage.putVideo(video),
+    putVideo: async (video) => {
+      if (playableOnly && (signal?.aborted || video.playableInEmbed === false)) {
+        return;
+      }
+      await storage.putVideo(video);
+    },
     signal,
   });
-  // Offline or a failed fetch opens the stored sentences, as the recents do.
+  if (playableOnly) {
+    if (signal?.aborted) return { ok: false, reason: 'fetch-failed' };
+    if (loaded.video?.playableInEmbed === false) {
+      return { ok: false, reason: 'blocked' };
+    }
+  }
   // A load cut short because the learner left opens nothing.
-  if (
-    !loaded.ok &&
-    (signal?.aborted ||
-      (await storage.getVideo(parsed.videoId).catch(() => null)) === null)
-  ) {
-    return { ok: false, reason: loaded.reason };
+  if (signal?.aborted) return { ok: false, reason: 'fetch-failed' };
+  // Offline or a failed fetch opens the stored sentences, as the recents do.
+  if (loaded.ok) {
+    await adoptCaptions(storage, loaded.video).catch(() => undefined);
+  } else {
+    const stored = await storage.getVideo(parsed.videoId).catch(() => null);
+    if (stored === null) {
+      // No sentences to practise with: Xem plays it all the same.
+      const kept = await keepForWatching(parsed.videoId, loaded, row).catch(
+        () => false,
+      );
+      if (!kept) return { ok: false, reason: loaded.reason };
+      await recordOpen(
+        storage,
+        parsed.videoId,
+        before,
+        playlist,
+        signal,
+      ).catch(() => undefined);
+      return { ok: true, videoId: parsed.videoId, mode: 'watch' };
+    }
   }
   await touchOpened(storage, parsed.videoId).catch(() => undefined);
+  await recordOpen(storage, parsed.videoId, before, playlist, signal).catch(
+    () => undefined,
+  );
   const index = await storage.getIndex().catch(() => null);
   return {
     ok: true,
@@ -150,12 +382,118 @@ export async function prepareUrlOpen(
   };
 }
 
-/** Recents tap: stamp the open and resolve the Player mode. */
+/**
+ * A known "no captions" outlives a try that learned nothing newer: no reply
+ * naming the video, or a refusal. A reply that lists an English track ends it,
+ * whatever then went wrong with the track.
+ */
+function nextCaptionGap(
+  known: CaptionGap | undefined,
+  answer: CaptionGap,
+  replied: boolean,
+): CaptionGap {
+  return known === 'no-captions' && (!replied || answer === 'blocked')
+    ? known
+    : answer;
+}
+
+/**
+ * Remember a video that can be watched without sentences. False when there is
+ * nothing to show: the reply did not name it, it was never kept and no row
+ * was tapped, or the failure means it cannot play.
+ */
+async function keepForWatching(
+  videoId: string,
+  failure: Extract<CaptionLoad, { ok: false }>,
+  row: TranscriptVideoDetails | undefined,
+): Promise<boolean> {
+  const gap = asCaptionGap(failure.reason);
+  if (gap === null) return false;
+  const known = await getWatchOnly(mobileStorageArea, videoId);
+  const details = failure.video ?? known ?? row;
+  if (details === undefined) return false;
+  const now = Date.now();
+  await putWatchOnly(mobileStorageArea, {
+    ...details,
+    videoId,
+    captionGap: nextCaptionGap(known?.captionGap, gap, !!failure.video),
+    lastOpenedAt: now,
+    // A try that got no reply is not a check: the last answer keeps its age.
+    checkedAt: failure.video ? now : (known?.checkedAt ?? now),
+  });
+  return true;
+}
+
+/**
+ * Captions arrived for a video kept without them: it is a stored video from
+ * now on, at the sentence where watching stopped.
+ */
+async function adoptCaptions(
+  storage: RiffStorage,
+  video: VideoRecord,
+  /** The video is on screen: its minute is kept, however near the end. */
+  { live = false }: { live?: boolean } = {},
+): Promise<void> {
+  const kept = await getWatchOnly(mobileStorageArea, video.videoId);
+  // A record that could not be stored keeps the entry.
+  if (kept === null || (await storage.getVideo(video.videoId)) === null) {
+    return;
+  }
+  const positionMs = live
+    ? kept.positionMs
+    : resumePositionMs(kept.positionMs, video.durationMs);
+  const progress =
+    (await storage.getProgress(video.videoId)) ?? emptyProgress();
+  const segment = video.transcript.segments
+    .filter((candidate) => candidate.startMs <= positionMs)
+    .at(-1);
+  storage.enqueueProgress(video.videoId, {
+    ...progress,
+    activeSegmentId: progress.activeSegmentId ?? segment?.id ?? null,
+    lastOpenedAt: Math.max(progress.lastOpenedAt, kept.lastOpenedAt),
+  });
+  await storage.flush();
+  await removeWatchOnly(mobileStorageArea, video.videoId);
+}
+
+/** A video row's tap: the video is opened by itself. */
 export async function prepareRecentOpen(
   storage: RiffStorage,
   videoId: string,
 ): Promise<PracticeMode> {
+  await recordAloneOpen(mobileStorageArea, videoId, Date.now()).catch(
+    () => undefined,
+  );
+  return openKept(storage, videoId);
+}
+
+/**
+ * Open a video that is kept from a playlist, without asking for anything:
+ * null when it is not kept.
+ */
+export async function openKeptFromPlaylist(
+  storage: RiffStorage,
+  videoId: string,
+  playlist: PlaylistOpen,
+  signal?: AbortSignal,
+): Promise<PracticeMode | null> {
+  const before = await beforeOpen(storage, videoId);
+  if (!before.stored) return null;
+  await recordOpen(storage, videoId, before, playlist, signal).catch(
+    () => undefined,
+  );
+  return openKept(storage, videoId);
+}
+
+/** Stamp the open and resolve the Player mode. */
+async function openKept(
+  storage: RiffStorage,
+  videoId: string,
+): Promise<PracticeMode> {
   await touchOpened(storage, videoId).catch(() => undefined);
+  if ((await watchOnlyVideo(storage, videoId).catch(() => null)) !== null) {
+    return 'watch';
+  }
   const index = await storage.getIndex().catch(() => null);
   return index?.settings.practiceMode ?? 'watch';
 }
@@ -163,9 +501,15 @@ export async function prepareRecentOpen(
 export type PlayerOpen = {
   video: VideoRecord;
   resumeIndex: number;
+  /** Null with sentences; else why there are none. */
+  captionGap: CaptionGap | null;
+  /** Where to seek a video without sentences; 0 = its start. */
+  resumePositionMs: number;
   autoScroll: boolean;
   /** Mobile-only opt-in Xem background audio (mobile spec §8.8). */
   backgroundAudio: boolean;
+  /** Mobile-only opt-in **Tự chuyển video** (mobile spec §6.3). */
+  autoNext: boolean;
   dictationIgnoreEdgeExtras: boolean;
   /** Translation settings snapshot for Xem VI (#181/#182). */
   translationEnabled: boolean;
@@ -198,32 +542,125 @@ export async function saveVideoDuration(
   durationMs: number,
 ): Promise<void> {
   const video = await storage.getVideo(videoId);
-  if (video !== null) await storage.putVideo({ ...video, durationMs });
+  if (video !== null) {
+    await storage.putVideo({ ...video, durationMs });
+    return;
+  }
+  await updateWatchOnly(mobileStorageArea, videoId, (kept) => ({
+    ...kept,
+    durationMs,
+  }));
+}
+
+/** Where Xem is in a video without sentences. */
+export async function saveWatchPosition(
+  videoId: string,
+  positionMs: number,
+): Promise<void> {
+  await updateWatchOnly(mobileStorageArea, videoId, (video) => ({
+    ...video,
+    positionMs: Math.round(positionMs),
+    lastOpenedAt: Date.now(),
+  }));
 }
 
 /**
- * Ask for the captions reply again, past the stored record: the owner may
- * have allowed playing outside YouTube since. A failed read keeps the record.
+ * Ask for the captions reply again, past anything stored: captions may exist
+ * now, or the owner may have allowed playing outside YouTube since. A failed
+ * read keeps what is stored. Returns why there are still no sentences, null
+ * once there are.
  */
 export async function rereadCaptions(
   storage: RiffStorage,
   videoId: string,
   signal?: AbortSignal,
-): Promise<void> {
-  await loadCaptions(videoId, {
-    putVideo: (video) => storage.putVideo(video),
+  load: typeof loadCaptions = loadCaptions,
+): Promise<CaptionGap | null> {
+  const loaded = await load(videoId, {
+    putVideo: async (video) => {
+      if (!signal?.aborted) await storage.putVideo(video);
+    },
     signal,
   });
+  // Left, or too late to matter: nothing is kept from it.
+  if (signal?.aborted) return null;
+  if (loaded.ok) {
+    await adoptCaptions(storage, loaded.video, { live: true });
+    return null;
+  }
+  const answer = asCaptionGap(loaded.reason);
+  await updateWatchOnly(mobileStorageArea, videoId, (kept) => ({
+    ...kept,
+    // The reply that names the video is the newer word on embedding.
+    ...(loaded.video && { playableInEmbed: undefined, ...loaded.video }),
+    captionGap: nextCaptionGap(
+      kept.captionGap,
+      answer ?? kept.captionGap,
+      !!loaded.video,
+    ),
+    checkedAt: loaded.video ? Date.now() : kept.checkedAt,
+  }));
+  const kept = await getWatchOnly(mobileStorageArea, videoId);
+  return kept?.captionGap ?? answer;
 }
 
 export type PlayerOpenDeps = {
   loadCaptions?: typeof loadCaptions;
   /** Aborted when the screen being opened is left. */
   signal?: AbortSignal;
+  /** The same video mounted again (**Thử lại**): no start from the top. */
+  again?: boolean;
 };
 
 /** How long a re-read of older sentences may hold the Player back. */
 const REREAD_WAIT_MS = 3_500;
+/**
+ * How long an answer stands before a video without sentences is asked about
+ * again on open: a failed request soon, "no captions" only the next day.
+ */
+const RECHECK_AFTER_MS = {
+  failed: 60_000,
+  none: 24 * 60 * 60 * 1000,
+};
+
+/**
+ * Ask again for a video being opened without sentences. An answer that comes
+ * after `REREAD_WAIT_MS`, or once the screen is left, counts for nothing:
+ * the Player is already on the kept video, and the next open asks again.
+ */
+async function askOnOpen(
+  storage: RiffStorage,
+  kept: WatchOnlyVideo,
+  load: typeof loadCaptions,
+  signal: AbortSignal | undefined,
+): Promise<void> {
+  const after =
+    kept.captionGap === 'no-captions'
+      ? RECHECK_AFTER_MS.none
+      : RECHECK_AFTER_MS.failed;
+  if (Date.now() - kept.checkedAt < after) return;
+  const asking = new AbortController();
+  const leave = () => asking.abort();
+  signal?.addEventListener('abort', leave, { once: true });
+  await withinRereadWait(
+    rereadCaptions(storage, kept.videoId, asking.signal, load),
+  );
+  asking.abort();
+  signal?.removeEventListener('abort', leave);
+}
+
+/** Null past `REREAD_WAIT_MS`; the request still runs and stores its answer. */
+async function withinRereadWait<T>(task: Promise<T>): Promise<T | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const settled = await Promise.race([
+    task.catch(() => null),
+    new Promise<null>((resolve) => {
+      timer = setTimeout(resolve, REREAD_WAIT_MS, null);
+    }),
+  ]);
+  clearTimeout(timer);
+  return settled;
+}
 
 /**
  * Sentences cut by an older parser are fetched again before the Player opens
@@ -239,18 +676,13 @@ async function currentVideo(
   if (video.transcript.parserVersion === PARSER_VERSION) {
     return video;
   }
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const loaded = await Promise.race([
+  const loaded = await withinRereadWait(
     load(video.videoId, {
       getVideo: (id) => storage.getVideo(id),
       putVideo: (next) => storage.putVideo(next),
       signal,
-    }).catch(() => null),
-    new Promise<null>((resolve) => {
-      timer = setTimeout(resolve, REREAD_WAIT_MS, null);
     }),
-  ]);
-  clearTimeout(timer);
+  );
   return loaded?.ok ? loaded.video : video;
 }
 
@@ -263,20 +695,31 @@ export async function loadPlayerOpen(
   videoId: string,
   deps: PlayerOpenDeps = {},
 ): Promise<PlayerOpen | null> {
-  const [stored, progress, index] = await Promise.all([
+  const [stored, index] = await Promise.all([
     storage.getVideo(videoId),
-    storage.getProgress(videoId),
     storage.getIndex(),
   ]);
-  if (stored === null) {
-    return null;
+  const load = deps.loadCaptions ?? loadCaptions;
+  let video: VideoRecord;
+  let kept: WatchOnlyVideo | null = null;
+  if (stored !== null) {
+    video = await currentVideo(storage, stored, load, deps.signal);
+    // Sentences may have been stored with a minute still kept beside them.
+    await adoptCaptions(storage, video).catch(() => undefined);
+  } else {
+    kept = await watchOnlyVideo(storage, videoId);
+    if (kept === null) return null;
+    await askOnOpen(storage, kept, load, deps.signal);
+    const captioned = await storage.getVideo(videoId);
+    if (captioned !== null) {
+      video = captioned;
+      kept = null;
+    } else {
+      kept = (await watchOnlyVideo(storage, videoId)) ?? kept;
+      video = watchOnlyRecord(kept);
+    }
   }
-  const video = await currentVideo(
-    storage,
-    stored,
-    deps.loadCaptions ?? loadCaptions,
-    deps.signal,
-  );
+  const progress = await storage.getProgress(videoId);
   const segments = video.transcript.segments;
   const activeId = resolveSegmentId(
     segments,
@@ -287,8 +730,16 @@ export async function loadPlayerOpen(
   return {
     video,
     resumeIndex: Math.max(activeIndex, 0),
+    captionGap: kept?.captionGap ?? null,
+    resumePositionMs:
+      kept === null
+        ? 0
+        : deps.again
+          ? kept.positionMs
+          : resumePositionMs(kept.positionMs, kept.durationMs),
     autoScroll: index.settings.autoScroll,
     backgroundAudio: index.settings.backgroundAudio ?? false,
+    autoNext: index.settings.autoNext ?? false,
     dictationIgnoreEdgeExtras: index.settings.dictationIgnoreEdgeExtras,
     translationEnabled: index.settings.translationEnabled,
     translationSource: index.settings.translationSource,
@@ -344,12 +795,20 @@ export async function removeVideo(
   videoId: string,
 ): Promise<void> {
   await storage.removeVideo(videoId);
+  await removeWatchOnly(mobileStorageArea, videoId).catch(() => undefined);
   await removeDictationSession(mobileStorageArea, videoId).catch(
     () => undefined,
   );
   await clearViTranslationCacheForVideo(mobileStorageArea, videoId).catch(
     () => undefined,
   );
+  // A playlist row stays: it can open the video again.
+  await removeVideoMark(mobileStorageArea, videoId).catch(() => undefined);
+}
+
+/** A playlist row's delete: the videos and their progress are not touched. */
+export function removeRecentPlaylist(playlistId: string): Promise<void> {
+  return removePlaylist(mobileStorageArea, playlistId);
 }
 
 /**
@@ -369,7 +828,7 @@ export async function resolveResume(
   }
   return {
     videoId: first.videoId,
-    mode: index.settings.practiceMode,
+    mode: first.segmentCount === 0 ? 'watch' : index.settings.practiceMode,
     segmentId: first.currentSegmentId,
     segmentIndex: first.currentSegmentIndex,
   };

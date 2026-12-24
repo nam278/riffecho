@@ -20,17 +20,23 @@
  * (once per background transition). If the resume never reaches an active
  * state the session stops; a later pause while backgrounded is a normal
  * stop, never another resume.
+ *
+ * `holding` keeps the session over the gap between one video and the next
+ * (**Tự chuyển video**, a step still loading): it is never stopped and
+ * started again there, which Android refuses from the background. Over that
+ * gap background time is asked for too, which iOS needs with no sound.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { App } from '@capacitor/app';
 import type { PluginListenerHandle } from '@capacitor/core';
 
 import {
   addBackgroundAudioStopListener,
+  setBackgroundAudioHold,
   startBackgroundAudio,
   stopBackgroundAudio,
 } from '@/platform/background-audio';
+import { onAppStateChange } from '@/platform/app-lifecycle';
 import type { PlayerAdapter } from '@/platform/player';
 import { isBackgroundAudioPlaybackState } from '@/state/background-audio';
 
@@ -46,8 +52,19 @@ export function useBackgroundAudio(input: {
   title: string;
   watching: boolean;
   enabled: boolean;
-}): () => boolean {
-  const { adapter, title, watching, enabled } = input;
+  /** The next video is coming: keep a running session. */
+  holding?: boolean;
+  /** The notification's "Dừng", for whatever else would play on. */
+  onStopRequested?: () => void;
+}): {
+  /** A platform hidden-pause is being undone. */
+  isResumingAfterHiddenPause: () => boolean;
+  /** A pause on its way is meant: true when a resume was to undo it. */
+  stayPaused: () => boolean;
+} {
+  const { adapter, title, watching, enabled, holding = false } = input;
+  const stopRequestedRef = useRef(input.onStopRequested);
+  stopRequestedRef.current = input.onStopRequested;
   const [playbackActive, setPlaybackActive] = useState(false);
   const adapterRef = useRef<PlayerAdapter | null>(adapter);
   const watchingRef = useRef(watching);
@@ -221,14 +238,12 @@ export function useBackgroundAudio(input: {
   // return re-reads the player without ever playing it.
   useEffect(() => {
     if (adapter === null) return;
-    let cancelled = false;
-    let handle: PluginListenerHandle | undefined;
     const onVisibility = () => {
       if (document.hidden) noteBackgroundIntent();
       else handleForeground();
     };
     document.addEventListener('visibilitychange', onVisibility, true);
-    void App.addListener('appStateChange', ({ isActive }) => {
+    const unlisten = onAppStateChange((isActive) => {
       if (isActive) {
         handleForeground();
         return;
@@ -242,19 +257,10 @@ export function useBackgroundAudio(input: {
       ) {
         attemptResume();
       }
-    })
-      .then((next) => {
-        if (cancelled) {
-          void next.remove().catch(() => undefined);
-        } else {
-          handle = next;
-        }
-      })
-      .catch(() => undefined);
+    });
     return () => {
-      cancelled = true;
       document.removeEventListener('visibilitychange', onVisibility, true);
-      void handle?.remove().catch(() => undefined);
+      unlisten();
     };
     // Same refs-only handlers as the adapter subscription.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -270,6 +276,7 @@ export function useBackgroundAudio(input: {
     let handle: PluginListenerHandle | undefined;
     void addBackgroundAudioStopListener(() => {
       endHiddenResume();
+      stopRequestedRef.current?.();
       adapterRef.current?.pause();
       setActive(false);
     })
@@ -297,15 +304,44 @@ export function useBackgroundAudio(input: {
     [],
   );
 
-  const active = watching && enabled && playbackActive;
+  // Refs and setState only, so the first render's closure stays right.
+  const stayPaused = useCallback(() => {
+    const resuming = hiddenResumeRef.current;
+    endHiddenResume();
+    setActive(false);
+    return resuming;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
+  // Holding only keeps a session that playback started.
+  const startedRef = useRef(false);
+  const active =
+    watching &&
+    enabled &&
+    (playbackActive || (holding && startedRef.current));
+
+  // Ahead of the session's effect: given back before the session is stopped.
+  const changing = active && holding;
+  useEffect(() => {
+    if (!changing) return;
+    void setBackgroundAudioHold(true).catch(() => undefined);
+    return () => {
+      void setBackgroundAudioHold(false).catch(() => undefined);
+    };
+  }, [changing]);
+  useEffect(() => {
+    if (!active) return;
+    startedRef.current = true;
+    return () => {
+      startedRef.current = false;
+      void stopBackgroundAudio().catch(() => undefined);
+    };
+  }, [active]);
+  // A new title renames the running session.
   useEffect(() => {
     if (!active) return;
     void startBackgroundAudio(title || 'RiffEcho').catch(() => undefined);
-    return () => {
-      void stopBackgroundAudio().catch(() => undefined);
-    };
   }, [active, title]);
 
-  return isResumingAfterHiddenPause;
+  return { isResumingAfterHiddenPause, stayPaused };
 }

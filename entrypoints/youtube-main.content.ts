@@ -121,11 +121,13 @@ function readPlayerData(): PlayerData {
       ? videoData?.isLive === true || details?.isLive === true
       : videoData?.isLive === true,
     metadata: {
+      // Never the page title: during an SPA change it can still be the
+      // previous video's. Callers that may use it fall back themselves.
       title:
         firstString(
           initialMatches ? details?.title : undefined,
           videoData?.title,
-        ) ?? stripYouTubeSuffix(document.title),
+        ) ?? '',
       channel:
         firstString(
           initialMatches ? details?.author : undefined,
@@ -230,8 +232,4 @@ function readThumbnailUrl(
   }
 
   return best?.url ?? null;
-}
-
-function stripYouTubeSuffix(title: string): string {
-  return title.replace(/\s*-\s*YouTube\s*$/i, '').trim();
 }

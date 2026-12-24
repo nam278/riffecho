@@ -47,6 +47,7 @@ import {
   isAdJump,
   isForeignDuration,
   seekTargetMs,
+  spokenSegmentIndexAt,
   type ClockSample,
 } from '@/state/watch';
 
@@ -66,6 +67,8 @@ export type WatchState = {
   playing: boolean;
   paused: boolean;
   activeIndex: number;
+  /** The last sentence that started, in a gap too; -1 before the first. */
+  spokenIndex: number;
   adSuspected: boolean;
   /** The video itself (not an ad) has played since Xem was entered. */
   videoSeen: boolean;
@@ -76,6 +79,15 @@ export type WatchState = {
   play: () => void;
   /** Give up on the play being started. */
   cancelPlay: () => void;
+  /**
+   * A video on its way in is not to start by itself: stop asking it to play,
+   * and pause it, whether the player has it yet or not.
+   */
+  halt: () => void;
+  /** The next entry into Xem leaves the video as it is. */
+  holdEntry: () => void;
+  /** Lets a halted player start again. */
+  releaseHalt: () => void;
   seekToSegment: (index: number) => void;
 };
 
@@ -86,6 +98,13 @@ export function useWatchPlayer(
   enabled: boolean,
 ): WatchState {
   const [trackedIndex, setTrackedIndex] = useState(-1);
+  const [spokenIndex, setSpokenIndex] = useState(-1);
+  const spokenIndexRef = useRef(-1);
+  const commitSpoken = (next: number): void => {
+    if (spokenIndexRef.current === next) return;
+    spokenIndexRef.current = next;
+    setSpokenIndex(next);
+  };
   const [playing, setPlaying] = useState(false);
   const [paused, setPaused] = useState(false);
   const [adSuspected, setAdSuspected] = useState(false);
@@ -128,6 +147,17 @@ export function useWatchPlayer(
   /** The player that showed an ad and has not played the video since. */
   const adSeenRef = useRef<PlayerAdapter | null>(null);
   const autoStartedAdapterRef = useRef<PlayerAdapter | null>(null);
+  /** Stops the autoplay retries of the current adapter. */
+  const endAttemptsRef = useRef<() => void>(() => undefined);
+  /** `halt` came before the player did. */
+  const haltNextRef = useRef(false);
+  const holdEntryRef = useRef(false);
+  const holdEntry = useCallback(() => {
+    holdEntryRef.current = true;
+  }, []);
+  /** Lets the halted player start again. */
+  const releaseHaltRef = useRef<() => void>(() => undefined);
+  const releaseHalt = useCallback(() => releaseHaltRef.current(), []);
   const savedIndexRef = useRef(-1);
   const repollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pollRef = useRef<() => void>(() => undefined);
@@ -227,18 +257,58 @@ export function useWatchPlayer(
     // state solely when the active sentence changes (React bails out on
     // an equal boolean too), never on every 100ms tick.
     commitIndex(jumped ? -1 : activeSegmentIndexAt(segments, sample.timeMs));
+    // An ad's clock says nothing about the video: keep what was spoken.
+    if (!jumped) {
+      commitSpoken(spokenSegmentIndexAt(segments, sample.timeMs));
+    }
     commitPlaying(!paused);
   }, [adapter, segments, storedDurationMs]);
   // Latest poll for the one-shot re-poll timer (stable identity per adapter).
   pollRef.current = poll;
 
+  const enabledRef = useRef(enabled);
+  enabledRef.current = enabled;
   useEffect(
     () =>
       onAppStateChange((isActive) => {
         appActiveRef.current = isActive;
+        // Back in Xem, the learner's own taps count again. Practice keeps
+        // the halt: the phone's microphone prompt leaves and returns too.
+        if (isActive && enabledRef.current) releaseHaltRef.current();
       }),
     [],
   );
+
+  const keepPaused = useCallback((target: PlayerAdapter) => {
+    releaseHaltRef.current();
+    target.pause();
+    // A video still loading can start in spite of that: once more, then.
+    const stop = target.onStateChange((state) => {
+      if (state !== PLAYING && state !== PAUSED) return;
+      releaseHaltRef.current();
+      if (state === PLAYING) target.pause();
+    });
+    releaseHaltRef.current = () => {
+      releaseHaltRef.current = () => undefined;
+      stop();
+    };
+  }, []);
+  const adapterRef = useRef(adapter);
+  adapterRef.current = adapter;
+  const halt = useCallback(() => {
+    endAttemptsRef.current();
+    const current = adapterRef.current;
+    if (current === null) haltNextRef.current = true;
+    else keepPaused(current);
+  }, [keepPaused]);
+
+  // A halt set in a practice mode does not reach into Xem. Ahead of the
+  // entry below, which may halt anew.
+  useEffect(() => {
+    if (!enabled) return;
+    haltNextRef.current = false;
+    releaseHaltRef.current();
+  }, [enabled]);
 
   // Autoplay once per adapter on entering Xem (see header). The
   // adapter is marked attempted up front — not when PLAYING is seen —
@@ -252,9 +322,20 @@ export function useWatchPlayer(
   // seen. Attempts are capped; a play the WebView policy rejects
   // leaves the native controls (and the overlay Play) in charge.
   useEffect(() => {
+    if (!enabled) haltNextRef.current = false;
     if (!enabled || adapter === null) return;
+    if (holdEntryRef.current) {
+      holdEntryRef.current = false;
+      autoStartedAdapterRef.current = adapter;
+      return;
+    }
     if (autoStartedAdapterRef.current === adapter) return;
     autoStartedAdapterRef.current = adapter;
+    if (haltNextRef.current) {
+      haltNextRef.current = false;
+      keepPaused(adapter);
+      return;
+    }
     // `autoplay: 1` may already be PLAYING before this subscription
     // exists (state changes are not replayed to new listeners).
     if (adapter.getState() === PLAYING) return;
@@ -274,8 +355,9 @@ export function useWatchPlayer(
         attempt();
       }
     });
+    endAttemptsRef.current = unsubscribe;
     return unsubscribe;
-  }, [adapter, enabled]);
+  }, [adapter, enabled, keepPaused]);
 
   useEffect(() => {
     if (!enabled) {
@@ -366,6 +448,7 @@ export function useWatchPlayer(
   }, [adapter, enabled, endStarting, setSlow]);
   const play = useCallback(() => {
     if (adapter === null) return;
+    releaseHaltRef.current();
     void adapter.play().catch(() => undefined);
     awaitPlaying();
   }, [adapter, awaitPlaying]);
@@ -373,6 +456,16 @@ export function useWatchPlayer(
     adapter?.pause();
     endStarting();
   }, [adapter, endStarting]);
+
+  // Another video in the same player starts with nothing lit or saved.
+  const shownVideoRef = useRef(videoId);
+  useEffect(() => {
+    if (shownVideoRef.current === videoId) return;
+    shownVideoRef.current = videoId;
+    commitIndex(-1);
+    commitSpoken(-1);
+    savedIndexRef.current = -1;
+  }, [videoId]);
 
   const activeIndex = enabled ? trackedIndex : -1;
   const videoSeen = enabled && adapter !== null && seenAdapter === adapter;
@@ -396,12 +489,19 @@ export function useWatchPlayer(
     (index: number) => {
       const segment = segments[index];
       if (adapter === null || segment === undefined) return;
+      // The save above does not run for a sentence already lit, and the
+      // background may have saved another since.
+      if (index === trackedIndexRef.current) {
+        void saveActiveSegment(storage, videoId, segment.id).catch(
+          () => undefined,
+        );
+      }
       previousSample.current = null;
       commitAd(false);
       adapter.seekTo(seekTargetMs(segment));
       play();
     },
-    [adapter, play, segments],
+    [adapter, play, segments, storage, videoId],
   );
 
   return {
@@ -410,12 +510,16 @@ export function useWatchPlayer(
     playing,
     paused,
     activeIndex,
+    spokenIndex: enabled ? spokenIndex : -1,
     adSuspected: enabled && adSuspected,
     videoSeen,
     starting,
     slow,
     play,
     cancelPlay,
+    halt,
+    holdEntry,
+    releaseHalt,
     seekToSegment,
   };
 }

@@ -20,9 +20,9 @@ describe('app appearance native wiring', () => {
       /class AppBridgeViewController: CAPBridgeViewController/,
     );
     expect(swift).toContain('override func capacitorDidLoad()');
-    expect(swift).toContain(
-      'bridge?.registerPluginInstance(AppAppearancePlugin())',
-    );
+    // Held on the controller, which also tells it when the launch cover goes.
+    expect(swift).toContain('let appAppearance = AppAppearancePlugin()');
+    expect(swift).toContain('bridge?.registerPluginInstance(appAppearance)');
   });
 
   it('exposes AppAppearance.setStyle and rejects an unknown style', () => {

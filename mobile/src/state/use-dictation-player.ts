@@ -53,7 +53,7 @@ const LANDING_TIMEOUT_MS = 3_000;
 /** A playing clock unchanged this long is not moving. */
 const FROZEN_MS = 1_000;
 /** A duration this far short of the video's means an ad. */
-const AD_DURATION_DELTA_MS = 1_500;
+export const AD_DURATION_DELTA_MS = 1_500;
 /** No progress for this long shows the loading state. */
 const LOADING_AFTER_MS = 700;
 /** No progress for this long ends the pass as a slow load. */
@@ -124,7 +124,11 @@ export function useDictationPlayer(
   videoDurationMs = 0,
   /** The player showed the stored length is wrong: save this one. */
   onDurationProven?: (durationMs: number) => void,
+  /** A sentence pass is about to play. */
+  onPass?: () => void,
 ): DictationPlayer {
+  const passRef = useRef(onPass);
+  passRef.current = onPass;
   const storedDurationRef = useRef(0);
   storedDurationRef.current = videoDurationMs;
   const provenRef = useRef(onDurationProven);
@@ -374,6 +378,7 @@ export function useDictationPlayer(
         cancelAnimationFrame(rafRef.current);
         rafRef.current = null;
       }
+      passRef.current?.();
       current.setRate(rate);
       runnerRef.current?.start({
         startMs: segment.startMs,

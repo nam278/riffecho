@@ -146,6 +146,24 @@ describe('listRecents', () => {
     expect(recents[0].lastOpenedAt).toBe(55);
   });
 
+  it('keeps what was studied past the 50th video, off the list', async () => {
+    await seed('first_video', 1, 'seg_4000');
+    for (let i = 0; i < 50; i += 1) {
+      await seed(String(i).padStart(11, '0'), i + 2);
+    }
+
+    expect((await storage.getProgress('first_video'))?.activeSegmentId).toBe(
+      'seg_4000',
+    );
+    expect(await storage.getVideo('first_video')).not.toBeNull();
+    const listed = await listRecents(storage);
+    expect(listed).toHaveLength(50);
+    expect(listed.map((item) => item.videoId)).not.toContain('first_video');
+
+    await removeVideo(storage, String(49).padStart(11, '0'));
+    expect((await listRecents(storage)).at(-1)?.videoId).toBe('first_video');
+  });
+
   it('falls back to segment 0 when the saved id carries no time', async () => {
     await seed('aaaaaaaaaaa', 100, 'mark_gone');
 

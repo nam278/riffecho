@@ -94,6 +94,7 @@ export function usePanelState() {
       tabId: state.tabId,
       videoId: state.videoId,
       video: state.video,
+      playerName: state.playerName,
       segments: state.segments,
       failure: state.failure,
       routeError: state.routeError,
@@ -284,11 +285,15 @@ export function usePanelState() {
     mode,
   );
   const sentenceReward = rewardShownOn(sentenceName);
+  // The player's name for this very video: it is there when captions fail.
+  const playerName =
+    view.playerName?.videoId === presentVideoId ? view.playerName : null;
   const btwChat = useBtwChat({
     videoId: presentVideoId,
     ai: aiConfig,
-    title: view.video?.title ?? null,
-    channel: view.video?.channel ?? null,
+    title: playerName?.title || view.video?.title || null,
+    channel: playerName?.channel || view.video?.channel || null,
+    captionsLoading: view.transcriptLoading && view.segments === null,
     activeSegment: displayActiveSegment,
     segments: view.segments,
     systemPrompt: btwPreference.systemPrompt,
