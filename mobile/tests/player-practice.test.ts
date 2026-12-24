@@ -2594,7 +2594,7 @@ describe('a playlist retried from the Player', () => {
   });
 });
 
-describe('the Mẫu câu mode, before its tab is drawn', () => {
+describe('the Mẫu câu mode in the Player', () => {
   const cards = () => ({
     dictation: textButton('Kiểm tra'),
     transcript: document.querySelector('ol[aria-label="Transcript"]'),
