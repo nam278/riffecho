@@ -349,6 +349,8 @@ const COST = {
   pauseMax: 8,
   /** Penalties for what a sentence swallows. */
   innerPause: 8,
+  /** On top, for long laughter or music held inside one sentence. */
+  innerPausePerSecond: 10,
   innerSpeaker: 8,
   innerSentenceEnd: 1.5,
 };
@@ -394,7 +396,10 @@ function cutCost(
     const opener = bare(next.text);
     if (STRONG_OPENERS.has(opener)) cost += COST.strongOpener;
     else if (SOFT_OPENERS.has(opener)) cost += COST.softOpener;
-    if (DANGLING.has(bare(word.text))) cost += COST.dangling;
+    // A long pause ends an utterance, whatever word it stops on.
+    if (pause < PAUSE_MS && DANGLING.has(bare(word.text))) {
+      cost += COST.dangling;
+    }
   }
   cost -= Math.min(COST.pauseMax, Math.max(0, pause) / 100);
   if (!next.anchored) cost += COST.unanchored;
@@ -451,7 +456,12 @@ function chooseRanges(words: readonly Word[]): Array<[number, number]> {
       const durationMs = last.endMs - words[start]!.startMs;
       if (length > MAX_WORDS || (durationMs > MAX_MS && length > 1)) break;
       if (length > 1) {
-        if (pauseAfter(start) > PAUSE_MS) inner += COST.innerPause;
+        const swallowed = pauseAfter(start);
+        if (swallowed >= PAUSE_MS) {
+          inner +=
+            COST.innerPause +
+            ((swallowed - PAUSE_MS) / 1000) * COST.innerPausePerSecond;
+        }
         if (words[start + 1]!.speakerBreak) inner += COST.innerSpeaker;
         else if (endsSentence(words[start]!)) inner += COST.innerSentenceEnd;
       }

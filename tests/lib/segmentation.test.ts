@@ -201,6 +201,34 @@ describe('noise inside captions', () => {
 });
 
 describe('cut choice', () => {
+  it('cuts at long laughter even after a dangling word', () => {
+    const body = doc(
+      run(0, 'so then I told him all about the'),
+      asr(7800, [
+        ['whole', 0],
+        ['silly', 400],
+        ['thing', 800],
+      ]),
+    );
+    expect(texts(body)).toEqual([
+      'so then I told him all about the',
+      'whole silly thing',
+    ]);
+  });
+
+  it('leaves a lone word on its own rather than spanning a long silence', () => {
+    const body = doc(
+      run(0, 'we were waiting there for such a long time'),
+      run(7000, 'wow'),
+      run(12_000, 'and then the doors finally opened for all of us'),
+    );
+    expect(texts(body)).toEqual([
+      'we were waiting there for such a long time',
+      'wow',
+      'and then the doors finally opened for all of us',
+    ]);
+  });
+
   it('does not treat titles, initials or decimals as sentence ends', () => {
     const body = doc(
       human(
