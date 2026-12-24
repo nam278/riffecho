@@ -64,10 +64,11 @@ type PendingPlay = {
 /**
  * Snapshot taken when an ad interrupts an active loop. The design spec (§7.3,
  * §12.2) requires the loop to pause for the ad and then seek back to the riff
- * start and resume on its own.
+ * start and resume on its own. A STOP during that ad ends the pass: `config`
+ * becomes null and the video is paused once the ad is over.
  */
 type PendingAdResume = {
-  config: ResolvedLoopConfig;
+  config: ResolvedLoopConfig | null;
   videoId: string | null;
 };
 
@@ -163,7 +164,9 @@ function handleRuntimeMessage(
     case 'STOP':
       sendResponse({
         ok: true,
-        wasPlaying: stopFromMessage(),
+        wasPlaying: stopFromMessage(
+          (msg as { keepPlaying?: unknown }).keepPlaying === true,
+        ),
       } satisfies CommandResponse);
       return undefined;
 
@@ -463,6 +466,7 @@ async function resumeVideo(): Promise<CommandResponse> {
     return { ok: false, error: 'ad' };
   }
 
+  cancelAdResume();
   return playFromHere(video);
 }
 
@@ -711,17 +715,20 @@ function handlePlayFailure(error: unknown, generation: number): void {
 }
 
 /** Returns whether a playing video is what this stopped. */
-function stopFromMessage(): boolean {
+function stopFromMessage(keepPlaying: boolean): boolean {
   const video = findVideo();
   // An ad is never paused here, so nothing is taken away while one plays.
   const wasPlaying = video !== null && !video.paused && !isAdShowing();
   // A user STOP during an ad also cancels the automatic resume.
+  const suspended = pendingAdResume;
   cancelAdResume();
   const state = loopState;
   if (!state || state.phase === 'idle' || state.phase === 'done') {
     cancelLoop();
     if (!isAdShowing()) {
-      findVideo()?.pause();
+      if (!keepPlaying) video?.pause();
+    } else if (suspended && !keepPlaying) {
+      armAdResume({ ...suspended, config: null });
     }
     return wasPlaying;
   }
@@ -822,7 +829,7 @@ function setRate(rate: unknown): CommandResponse {
     } catch {
       return { ok: false, error: 'invalid-rate' };
     }
-  } else if (pendingAdResume) {
+  } else if (pendingAdResume?.config) {
     // Ad pause has no loopState; the resumed loop must use the new rate.
     pendingAdResume = {
       ...pendingAdResume,
@@ -870,7 +877,10 @@ function handleVisibilityChange(): void {
   if (!document.hidden) {
     return;
   }
-  cancelAdResume();
+  // A stopped pass keeps its pause: only an automatic replay is dropped.
+  if (pendingAdResume?.config) {
+    cancelAdResume();
+  }
   const state = loopState;
   if (!state || state.phase === 'idle' || state.phase === 'done') {
     return;
@@ -952,15 +962,19 @@ function resumeAfterAd(): void {
   disconnectAdObserver();
   pendingAdResume = null;
 
-  if (loopState || document.hidden) {
-    return;
-  }
-  if (readCurrentVideoId() !== resume.videoId) {
+  if (loopState || readCurrentVideoId() !== resume.videoId) {
     return;
   }
 
   const video = findVideo();
   if (!video || isLiveVideo(video)) {
+    return;
+  }
+  if (resume.config === null) {
+    video.pause();
+    return;
+  }
+  if (document.hidden) {
     return;
   }
 

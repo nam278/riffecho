@@ -143,12 +143,25 @@ export function useRiffPlayback() {
     void persistProgressNow();
   }, [persistProgressNow]);
 
+  /**
+   * End a pass without pausing a video no pass is playing. An ad reports the
+   * running pass as stopped while the content script still means to replay it,
+   * so `idle` does not mean there is nothing to end.
+   */
   const stopLoopIfNeeded = useCallback(async () => {
     const state = useRiffStore.getState();
-    if (state.loopPhase === 'idle') {
+    if (state.loopPhase !== 'idle') {
+      await stopRiff();
       return;
     }
-    await stopRiff();
+    if (state.tabId === null) {
+      return;
+    }
+    await sendRouteMessage({
+      type: 'STOP',
+      tabId: state.tabId,
+      keepPlaying: true,
+    });
   }, [stopRiff]);
 
   /**
@@ -163,9 +176,8 @@ export function useRiffPlayback() {
         return;
       }
 
-      if (state.loopPhase !== 'idle') {
-        await stopRiff();
-      }
+      // Always: a pass an ad suspended reads as idle here.
+      await stopRiff();
       useRiffStore.getState().selectRiff(segmentId);
       await persistProgressNow();
     },
@@ -193,9 +205,7 @@ export function useRiffPlayback() {
         return;
       }
 
-      if (state.loopPhase !== 'idle') {
-        await stopRiff();
-      }
+      await stopLoopIfNeeded();
       useRiffStore.getState().selectRiff(segmentId);
       await persistProgressNow();
 
@@ -234,7 +244,7 @@ export function useRiffPlayback() {
         toast.error(commandErrorMessage(response.error));
       }
     },
-    [stopRiff],
+    [stopLoopIfNeeded],
   );
 
   const setRate = useCallback((rate: number) => {

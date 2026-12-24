@@ -130,7 +130,15 @@ export type Msg =
       /** Time for the learner to speak; v1.2 sends 0. */
       gapMs: number;
     }
-  | { type: 'STOP'; tabId?: number }
+  | {
+      type: 'STOP';
+      tabId?: number;
+      /**
+       * End the pass, including one an ad has suspended, and leave a video no
+       * pass is playing as it is.
+       */
+      keepPlaying?: boolean;
+    }
   /** Play on from where the video stopped: no seek, no riff loop. */
   | { type: 'RESUME'; tabId?: number }
   | { type: 'SET_RATE'; tabId?: number; rate: number }

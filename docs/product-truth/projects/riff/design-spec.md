@@ -199,7 +199,7 @@ export type Msg =
       repeats: number;   // engine vẫn hỗ trợ 1..9; v1.2 luôn gửi 1
       gapMs: number;     // engine vẫn hỗ trợ gap; v1.2 luôn gửi 0
     }
-  | { type: 'STOP'; tabId?: number }
+  | { type: 'STOP'; tabId?: number; keepPlaying?: boolean } // true: chỉ kết thúc lượt, không pause video không thuộc lượt
   | { type: 'RESUME'; tabId?: number } // play tiếp chỗ đang dừng, không seek
   | { type: 'SET_RATE'; tabId?: number; rate: number }
   | {
@@ -409,7 +409,7 @@ idle → playing → gap(0) → done        (v1.2: một lượt)
 
 - **Tab ẩn:** Chrome không gọi rAF khi tab background, nhưng video vẫn phát. Nghe `visibilitychange`, pause video + loop, phát `LOOP_STOPPED reason:'hidden'`.
 - **Video selection:** dùng `#movie_player video` + `getVideoData().video_id`; fallback video visible lớn nhất. Không dùng `document.querySelector('video')` trơn vì có thể trúng ad/miniplayer/preview.
-- **Ads:** `#movie_player` state class `ad-showing`/`ad-interrupting` là ngoại lệ có tài liệu của hard rule “không bám class”; hoặc so `duration` với `videoDetails.lengthSeconds`. Khi ad: pause loop; sau ad: seek lại start.
+- **Ads:** `#movie_player` state class `ad-showing`/`ad-interrupting` là ngoại lệ có tài liệu của hard rule “không bám class”; hoặc so `duration` với `videoDetails.lengthSeconds`. Khi ad: pause loop; sau ad: seek lại start. Lượt đang tạm dừng vì ad vẫn tính là đang chạy (2026-12-24): rời câu, rời Luyện, ghi âm hay tra từ trong lúc ad chạy đều gửi `STOP` và lượt đó không được phát lại. Sau ad video dừng hẳn; riêng chuyển sang Xem hoặc đặt mốc A/B gửi `STOP { keepPlaying: true }` để video chạy tiếp như YouTube (`keepPlaying` cũng không pause một video không có lượt nào đang giữ).
 - **SPA:** nghe `yt-navigate-finish`/`yt-page-data-updated`; fallback poll `location.href` + videoId mỗi 1s khi tab hiển thị; reset state, clear loop, refetch transcript. Kiểm tra `videoId` trước khi render.
 - **Shorts/live:** live → `live-unsupported`; `isLive` lấy từ `duration === Infinity` **hoặc** `#movie_player.getVideoData().isLive` (stream có DVR báo duration hữu hạn). Shorts best-effort, nếu không chắc thì báo “Shorts chưa hỗ trợ” thay vì loop sai.
 - **Video đổi khi đang record:** dừng recorder, huỷ take, reset panel.
