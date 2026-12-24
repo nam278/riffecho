@@ -6,6 +6,8 @@ export default defineConfig({
   modules: ['@wxt-dev/module-react'],
   vite: () => ({
     plugins: [tailwindcss()],
+    // promo/ is a Rust crate with a multi-GB target/; `pnpm dev` must not watch it.
+    server: { watch: { ignored: ['**/promo/**'] } },
   }),
   manifest: {
     name: 'RiffEcho — Luyện nói tiếng Anh cho người Việt',

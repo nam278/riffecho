@@ -15,5 +15,5 @@
       "~~/*": ["./*"]
     }
   },
-  "exclude": ["**/node_modules", ".output", "mobile"]
+  "exclude": ["**/node_modules", ".output", "mobile", "promo"]
 }
