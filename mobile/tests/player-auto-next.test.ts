@@ -107,6 +107,11 @@ vi.mock('@/platform/background-audio', () => ({
     return { remove: async () => undefined };
   },
 }));
+// A take waits for the microphone permission for ever.
+vi.mock('@/platform/mic-permission', () => ({
+  checkMicPermission: async () => 'prompt',
+  requestMicPermission: () => new Promise(() => undefined),
+}));
 vi.mock('@/platform/system-bars', () => ({
   setSystemBarsHidden: async () => undefined,
   setSystemBarsStyle: async () => undefined,
@@ -1575,7 +1580,11 @@ describe('the bar under the video', () => {
     document.querySelector<HTMLButtonElement>('[data-bar-list]');
   const previous = () => button('Video trước') as HTMLButtonElement;
   const next = () => button('Video kế tiếp') as HTMLButtonElement;
-  const failed = () => bar()?.querySelector('[role="alert"]')?.textContent;
+  const failed = () =>
+    bar()?.querySelector('[data-bar-failed]')?.textContent;
+  const barSaid = () => bar()?.querySelector('[role="status"]')?.textContent;
+  const off = (control: HTMLButtonElement) =>
+    control.getAttribute('aria-disabled') === 'true';
   const channel = (row: number) => ({
     kind: 'channel' as const,
     channelId: CHANNEL,
@@ -1591,7 +1600,9 @@ describe('the bar under the video', () => {
     expect(middle()?.getAttribute('aria-label')).toBe(
       'Mở danh sách: Lauren, Video của kênh',
     );
-    expect(previous().disabled).toBe(true);
+    expect(off(previous())).toBe(true);
+    await tap(previous());
+    expect(player.loads).toEqual([]);
 
     await tap(next());
 
@@ -1725,21 +1736,195 @@ describe('the bar under the video', () => {
 
     expect(player.loads).toEqual([]);
     expect(failed()).toBe('Chưa tải được video kế. Bấm lại để thử.');
+    expect(barSaid()).toBe(failed());
     replies.set('list', channelList(['a', 'b']));
     await tap(next());
 
     expect(player.loads).toEqual([[B, 0]]);
   });
 
-  it('turns the button off at the end of the list', async () => {
+  it('turns the button off at the end of the list, keeping the focus', async () => {
     listed([A, B]);
     await open();
-    expect(next().disabled).toBe(false);
+    expect(off(next())).toBe(false);
+    next().focus();
 
     await tap(next());
 
-    expect(next().disabled).toBe(true);
-    expect(previous().disabled).toBe(false);
+    expect(off(next())).toBe(true);
+    expect(next().disabled).toBe(false);
+    expect(document.activeElement).toBe(next());
+    expect(off(previous())).toBe(false);
+  });
+
+  it('says once that a step found no video', async () => {
+    session = createAutoNextSession();
+    replies.set('list', channelList(['a']));
+    await open();
+    next().focus();
+
+    await tap(next());
+
+    expect(off(next())).toBe(true);
+    expect(document.activeElement).toBe(next());
+    expect(barSaid()).toBe('Không còn video kế tiếp.');
+  });
+
+  /** Holds every list reply until called. */
+  function holdLists() {
+    let release = () => {};
+    const gate = new Promise<void>((done) => {
+      release = done;
+    });
+    const answer = env.nativeFetch;
+    env.nativeFetch = async (url) => {
+      await gate;
+      return answer(url);
+    };
+    return async () => {
+      await act(async () => release());
+      await advance(1_000);
+    };
+  }
+
+  /** A list not read yet, so a step waits for it. */
+  async function slowStep(start: Partial<Route> = {}) {
+    session = createAutoNextSession();
+    replies.set('list', channelList(['a', 'b', 'c']));
+    const release = holdLists();
+    await open(start);
+    return release;
+  }
+
+  const background = async () => {
+    await act(async () => {
+      for (const handler of [...env.background]) handler();
+    });
+    await settle();
+  };
+
+  it('cancels the countdown at the tap, before the list is read', async () => {
+    session = createAutoNextSession();
+    replies.set('list', channelList(['a', 'b', 'c']));
+    session.queue.toggle({
+      videoId: E,
+      title: 'Video E',
+      channel: 'Lauren',
+      durationText: '5:00',
+      thumbnailUrl: '',
+    });
+    const release = holdLists();
+    await storage.putVideo(record(B));
+    await open({ videoId: B, source: channel(2) });
+    await playToEnd();
+    expect(card()?.textContent).toContain('Video E');
+
+    await tap(previous());
+
+    expect(card()).toBeNull();
+    await advance(8_000);
+    expect(player.loads).toEqual([]);
+    await release();
+    expect(player.loads).toEqual([[A, 0]]);
+  });
+
+  it('drops a step still loading when typing starts', async () => {
+    const release = await slowStep({ mode: 'dictation' });
+    await tap(next());
+
+    const answer = document.querySelector<HTMLTextAreaElement>('textarea')!;
+    await act(async () => answer.focus());
+    await settle();
+    await release();
+
+    expect(player.loads).toEqual([]);
+    expect(route.videoId).toBe(A);
+    expect(document.querySelector('textarea')).toBe(answer);
+  });
+
+  it('drops a step still loading when a take starts', async () => {
+    const release = await slowStep({ mode: 'practice' });
+    await tap(next());
+
+    await tap(button('Ghi âm bản của bạn'));
+    // The microphone explainer comes first.
+    await tap(
+      [...document.querySelectorAll('button')].find(
+        (node) => node.textContent === 'Cho phép',
+      ),
+    );
+    await release();
+
+    expect(player.loads).toEqual([]);
+    expect(route.videoId).toBe(A);
+  });
+
+  it('drops a step still loading when the app leaves without Phát nền', async () => {
+    const release = await slowStep();
+    await tap(next());
+
+    await background();
+    await release();
+
+    expect(player.loads).toEqual([]);
+    expect(route.videoId).toBe(A);
+    // And it can be asked for again.
+    await tap(next());
+    expect(player.loads).toEqual([[B, 0]]);
+  });
+
+  it('lets a step run on in the background with Phát nền', async () => {
+    await storage.updateSettings({ backgroundAudio: true });
+    const release = await slowStep();
+    await tap(next());
+
+    await background();
+    await release();
+
+    expect(route.videoId).toBe(B);
+  });
+
+  /** The captions of `held` do not come until called. */
+  function holdCaptions(held: string) {
+    let release = () => {};
+    const gate = new Promise<void>((done) => {
+      release = done;
+    });
+    const read = env.loadCaptions;
+    env.loadCaptions = async (videoId, deps) => {
+      if (videoId === held) await gate;
+      return read(videoId, deps);
+    };
+    return async () => {
+      await act(async () => release());
+      await advance(1_000);
+    };
+  }
+
+  it('gives way to a video picked in the sheet', async () => {
+    const release = holdCaptions(B);
+    await open();
+    await tap(next());
+
+    await tap(middle());
+    await tap(button('Mở Video C'));
+    await release();
+
+    expect(player.loads).toEqual([[C, 0]]);
+    expect(route.videoId).toBe(C);
+  });
+
+  it('gives way to the video playing, tapped in the sheet', async () => {
+    const release = holdCaptions(B);
+    await open();
+    await tap(next());
+
+    await tap(middle());
+    await tap(button('Mở Video A'));
+    await release();
+
+    expect(player.loads).toEqual([]);
+    expect(route.videoId).toBe(A);
   });
 
   it('takes the head of the queue, and goes back to the list from it', async () => {

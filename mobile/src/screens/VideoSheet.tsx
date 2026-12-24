@@ -6,12 +6,10 @@
  */
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 
-import { Loader2 } from 'lucide-react';
-
-import { Button } from '@riff/components/ui/button';
 import { Switch } from '@riff/components/ui/switch';
 
 import { BottomSheet } from '@/app/BottomSheet';
+import { ListMore, ListWaiting } from '@/screens/ListStatus';
 import { QueuePanel } from '@/screens/QueuePanel';
 import { QueueSheet } from '@/screens/QueueSheet';
 import { scrollToCurrentRow } from '@/screens/scroll-to-row';
@@ -56,6 +54,7 @@ export function VideoSheet({
   autoNext,
   onAutoNext,
   onPick,
+  onStay,
   onClose,
   returnFocus,
 }: {
@@ -68,6 +67,8 @@ export function VideoSheet({
   autoNext: boolean;
   onAutoNext: (on: boolean) => void;
   onPick: (next: NextVideo) => void;
+  /** The video already playing was tapped. */
+  onStay: () => void;
   onClose: () => void;
   returnFocus: () => HTMLElement | null | undefined;
 }) {
@@ -145,120 +146,80 @@ export function VideoSheet({
             }}
             queue={session.queue}
           />
-            <section
-              aria-label={copy.section}
-              className="flex flex-col gap-2"
-              data-sheet-list=""
-              ref={listRefElement}
-            >
-              <div>
-                {/* The switch governs this list only. */}
-                <div className="flex flex-wrap items-center justify-between gap-x-3">
-                  <h3 className={SECTION_TITLE}>{copy.heading}</h3>
-                  <span className="ml-auto flex min-h-11 items-center gap-2">
-                    {/* Beside the switch, not around it: one tap, one turn. */}
-                    <label
-                      className="flex min-h-11 items-center text-sm font-black"
-                      htmlFor={switchId}
-                    >
-                      Tự chuyển video
-                    </label>
-                    <Switch
-                      aria-label="Tự chuyển video"
-                      id={switchId}
-                      checked={autoNext}
-                      className="after:right-0 motion-reduce:transition-none data-unchecked:border-foreground/40 data-unchecked:bg-muted dark:data-unchecked:bg-muted [&>[data-slot=switch-thumb]]:data-unchecked:bg-muted-foreground! data-[size=default]:h-7 data-[size=default]:w-12 [&>[data-slot=switch-thumb]]:size-6! [&>[data-slot=switch-thumb]]:motion-reduce:transition-none"
-                      onCheckedChange={(on) => onAutoNext(on)}
-                    />
-                  </span>
-                </div>
-                <p className="text-[11px] leading-snug font-bold text-muted-foreground">
-                  Hết video ở Xem thì phát video kế trong danh sách; app tự hỏi
-                  YouTube danh sách và video đó. Hàng chờ tự phát cả khi tắt.
-                </p>
-              </div>
-              {status === 'loading' ? (
-                <p className="flex items-center gap-2 text-sm text-muted-foreground">
-                  <Loader2
-                    aria-hidden="true"
-                    className="size-4 animate-spin motion-reduce:animate-none"
-                  />
-                  {copy.loading}
-                </p>
-              ) : status === 'missing' ? (
-                <p className="text-sm font-bold text-destructive" role="alert">
-                  {copy.missing}
-                </p>
-              ) : status === 'error' ? (
-                <div className="flex flex-col items-start gap-2">
-                  <p className="text-sm font-bold text-destructive" role="alert">
-                    {copy.error}
-                  </p>
-                  <Button
-                    className="min-h-11 px-3"
-                    onClick={retry}
-                    type="button"
-                    variant="outline"
+          <section
+            aria-label={copy.section}
+            className="flex flex-col gap-2"
+            data-sheet-list=""
+            ref={listRefElement}
+          >
+            <div>
+              {/* The switch governs this list only. */}
+              <div className="flex flex-wrap items-center justify-between gap-x-3">
+                <h3 className={SECTION_TITLE}>{copy.heading}</h3>
+                <span className="ml-auto flex min-h-11 items-center gap-2">
+                  {/* Beside the switch, not around it: one tap, one turn. */}
+                  <label
+                    className="flex min-h-11 items-center text-sm font-black"
+                    htmlFor={switchId}
                   >
-                    Thử lại
-                  </Button>
-                </div>
-              ) : (
-                <>
-                  <VideoList
-                    current={{ videoId, label: 'Đang phát' }}
-                    inert={false}
-                    onOpen={(item) => {
-                      close();
-                      const index = list!.videos.findIndex(
-                        (video) => video.videoId === item.videoId,
-                      );
-                      if (item.videoId === videoId) return;
-                      onPick(fromList(listRef(listed), list!, index));
-                    }}
-                    openError={null}
-                    openingId={null}
-                    queueing={{
-                      hidden: videoId,
-                      queued: (id) =>
-                        queued.some((video) => video.videoId === id),
-                      toggle,
-                      note: (id) =>
-                        fullFor === id ? (
-                          <p aria-hidden="true" className="text-xs font-bold">
-                            Hàng chờ đã đủ {MAX_QUEUE} video.
-                          </p>
-                        ) : null,
-                    }}
-                    videos={rows}
+                    Tự chuyển video
+                  </label>
+                  <Switch
+                    aria-label="Tự chuyển video"
+                    id={switchId}
+                    checked={autoNext}
+                    className="after:right-0 motion-reduce:transition-none data-unchecked:border-foreground/40 data-unchecked:bg-muted dark:data-unchecked:bg-muted [&>[data-slot=switch-thumb]]:data-unchecked:bg-muted-foreground! data-[size=default]:h-7 data-[size=default]:w-12 [&>[data-slot=switch-thumb]]:size-6! [&>[data-slot=switch-thumb]]:motion-reduce:transition-none"
+                    onCheckedChange={(on) => onAutoNext(on)}
                   />
-                  {more === 'error' ? (
-                    <p
-                      className="text-sm font-bold text-destructive"
-                      role="alert"
-                    >
-                      Không tải thêm được. Kiểm tra mạng rồi thử lại.
-                    </p>
-                  ) : null}
-                  {list && list.continuation !== null ? (
-                    // `aria-disabled`: the focus stays while loading.
-                    <Button
-                      aria-disabled={more === 'loading' || undefined}
-                      className="min-h-11 w-full"
-                      onClick={readMore}
-                      type="button"
-                      variant="outline"
-                    >
-                      {more === 'loading'
-                        ? 'Đang tải…'
-                        : more === 'error'
-                          ? 'Thử lại'
-                          : 'Xem thêm'}
-                    </Button>
-                  ) : null}
-                </>
-              )}
-            </section>
+                </span>
+              </div>
+              <p className="text-[11px] leading-snug font-bold text-muted-foreground">
+                Hết video ở Xem thì phát video kế trong danh sách; app tự hỏi
+                YouTube danh sách và video đó. Hàng chờ tự phát cả khi tắt.
+              </p>
+            </div>
+            {status !== 'ready' ? (
+              <ListWaiting copy={copy} onRetry={retry} status={status} />
+            ) : (
+              <>
+                <VideoList
+                  current={{ videoId, label: 'Đang phát' }}
+                  inert={false}
+                  onOpen={(item) => {
+                    close();
+                    if (item.videoId === videoId) {
+                      onStay();
+                      return;
+                    }
+                    const index = list!.videos.findIndex(
+                      (video) => video.videoId === item.videoId,
+                    );
+                    onPick(fromList(listRef(listed), list!, index));
+                  }}
+                  openError={null}
+                  openingId={null}
+                  queueing={{
+                    hidden: videoId,
+                    queued: (id) =>
+                      queued.some((video) => video.videoId === id),
+                    toggle,
+                    note: (id) =>
+                      fullFor === id ? (
+                        <p aria-hidden="true" className="text-xs font-bold">
+                          Hàng chờ đã đủ {MAX_QUEUE} video.
+                        </p>
+                      ) : null,
+                  }}
+                  videos={rows}
+                />
+                <ListMore
+                  continuation={list?.continuation ?? null}
+                  more={more}
+                  onMore={readMore}
+                />
+              </>
+            )}
+          </section>
         </div>
       )}
     </BottomSheet>

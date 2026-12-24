@@ -1,9 +1,9 @@
 /**
  * Going to another video on the learner's tap (mobile spec §6.3): a step of
  * the bar under the video, or a row of its sheet. One change at a time; it is
- * dropped when the video changes by itself or the Player is left.
+ * dropped by `cancel`, when the video changes by itself or the Player is left.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { RiffStorage } from '@riff/lib/storage';
 
@@ -36,6 +36,8 @@ export function useStepVideo(input: {
   storage: RiffStorage;
   videoId: string;
   source: VideoSource | undefined;
+  /** At the tap, before anything is read. */
+  onStart: () => void;
   /** Saves the current place and stops what runs on the current video. */
   beforeSwitch: () => Promise<void>;
   /** `captioned` false: the new video has no sentences. */
@@ -52,23 +54,23 @@ export function useStepVideo(input: {
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const { videoId } = input;
 
-  useEffect(
-    () => () => {
-      runRef.current?.abort();
-      runRef.current = null;
-      setBusy(null);
-    },
-    [videoId],
-  );
+  /** A change still on its way is not to happen. */
+  const cancel = useCallback(() => {
+    runRef.current?.abort();
+    runRef.current = null;
+    setBusy(null);
+  }, []);
+  useEffect(() => cancel, [cancel, videoId]);
 
   const run = async (
     way: Step | 'open',
     find: (signal: AbortSignal) => Promise<NextVideo | null>,
   ) => {
-    // A second tap while the first one runs does nothing.
+    // A second tap on a step while one runs does nothing.
     if (runRef.current !== null) return;
     const abort = new AbortController();
     runRef.current = abort;
+    latest.current.onStart();
     const { signal } = abort;
     const from = latest.current.videoId;
     const found = (failed: string | null, ended?: Step) =>
@@ -117,6 +119,7 @@ export function useStepVideo(input: {
   const shown = outcome?.videoId === videoId ? outcome : null;
   return {
     busy,
+    cancel,
     /** True from the tap until the change is done. */
     running: () => runRef.current !== null,
     failed: shown?.failed ?? null,
@@ -126,7 +129,10 @@ export function useStepVideo(input: {
         const { session, videoId: at, source } = latest.current;
         return findStep(session, { videoId: at, source }, way, signal);
       }),
-    /** A video picked from the sheet. */
-    open: (next: NextVideo) => void run('open', async () => next),
+    /** A video picked from the sheet: it wins over a change still running. */
+    open: (next: NextVideo) => {
+      cancel();
+      void run('open', async () => next);
+    },
   };
 }

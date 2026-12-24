@@ -6,7 +6,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ListView } from '@/state/browse';
-import { createAutoNextSession, rememberView } from '@/state/next-video';
+import {
+  createAutoNextSession,
+  findNext,
+  rememberView,
+} from '@/state/next-video';
 import { findStep, videoBarOf } from '@/state/step-video';
 import type { ListSource, VideoSource } from '@/state/video-source';
 
@@ -93,6 +97,7 @@ describe('what the bar says', () => {
     );
 
     expect(bar).toEqual({
+      kind: 'playlist',
       name: 'Daily English',
       place: 'Video 2/155',
       previous: true,
@@ -120,6 +125,7 @@ describe('what the bar says', () => {
     );
 
     expect(bar).toEqual({
+      kind: 'playlist',
       name: 'Playlist YouTube',
       place: '',
       previous: true,
@@ -156,6 +162,7 @@ describe('what the bar says', () => {
     );
 
     expect(bar).toEqual({
+      kind: 'channel',
       name: 'Lauren',
       place: 'Video của kênh',
       previous: true,
@@ -168,6 +175,7 @@ describe('what the bar says', () => {
 
     expect(videoBarOf(kept, at('a'), [], null)).toBeNull();
     expect(videoBarOf(kept, at('a'), [video('q'), video('r')], null)).toEqual({
+      kind: 'queue',
       name: 'Hàng chờ',
       place: '2 video',
       previous: false,
@@ -184,6 +192,7 @@ describe('what the bar says', () => {
     expect(
       videoBarOf(createAutoNextSession(), at('q', queued), [], null),
     ).toEqual({
+      kind: 'queue',
       name: 'Hàng chờ',
       place: 'Video cuối trong hàng chờ',
       previous: true,
@@ -335,5 +344,41 @@ describe('a step with a queue', () => {
     );
 
     expect(next?.source).toEqual({ kind: 'queue' });
+  });
+});
+
+describe('a list longer than one read goes', () => {
+  /** `count` pages after the first, one video each. */
+  function pages(count: number) {
+    replies[`VL${LIST}`] = playlistReply(['v0'], { next: 'p1' });
+    for (let i = 1; i <= count; i += 1) {
+      replies[`p${i}`] = nextPageReply(
+        [`v${i}`],
+        i < count ? `p${i + 1}` : undefined,
+      );
+    }
+  }
+
+  it('is a failure, not the end, and reads on when tried again', async () => {
+    pages(14);
+    const kept = createAutoNextSession();
+    const step = () =>
+      findStep(kept, at('v12', playlist(13)), 'next', signal());
+
+    await expect(step()).rejects.toThrow();
+
+    expect((await step())?.video.videoId).toBe(videoId('v13'));
+  });
+
+  it('does not tell auto-next that the playlist ended', async () => {
+    pages(14);
+
+    const step = await findNext(
+      createAutoNextSession(),
+      at('v12', playlist(13)),
+      signal(),
+    );
+
+    expect(step).toEqual({ stop: 'failed' });
   });
 });

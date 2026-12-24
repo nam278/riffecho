@@ -23,6 +23,7 @@ export type Step = 'previous' | 'next';
 export type Playing = { videoId: string; source?: VideoSource };
 
 export type VideoBarInfo = {
+  kind: 'queue' | 'playlist' | 'channel';
   /** The list's name, or **Hàng chờ**. */
   name: string;
   /** `Video 2/155` and the like; '' when nothing is known. */
@@ -73,12 +74,19 @@ export function videoBarOf(
   if (source === undefined) {
     return queued.length === 0
       ? null
-      : { name: 'Hàng chờ', place: waiting, previous: false, next: true };
+      : {
+          kind: 'queue',
+          name: 'Hàng chờ',
+          place: waiting,
+          previous: false,
+          next: true,
+        };
   }
   if (source.kind === 'queue') {
     const { after } = source;
     if (after === undefined && queued.length === 0) return null;
     return {
+      kind: 'queue',
       name: 'Hàng chờ',
       place: queued.length > 0 ? waiting : 'Video cuối trong hàng chờ',
       previous: after !== undefined,
@@ -92,6 +100,7 @@ export function videoBarOf(
   const ends = { previous, next: queued.length > 0 || next };
   if (source.kind === 'channel') {
     return {
+      kind: 'channel',
       name: source.name || list?.channel || 'Kênh YouTube',
       place: 'Video của kênh',
       ...ends,
@@ -99,6 +108,7 @@ export function videoBarOf(
   }
   const count = (list && videoCount(list.videoCountText)) ?? savedCount;
   return {
+    kind: 'playlist',
     name: source.title || list?.title || 'Playlist YouTube',
     place: listPlace(position, count),
     ...ends,

@@ -2,6 +2,8 @@
  * The bar under the video (mobile spec §6.3, owner 2026-12-24): the previous
  * video, the list or queue it belongs to (a tap shows it), and the next one.
  */
+import { useState } from 'react';
+
 import { ChevronUp, SkipBack, SkipForward } from 'lucide-react';
 
 import { Button } from '@riff/components/ui/button';
@@ -10,6 +12,11 @@ import type { Step, VideoBarInfo } from '@/state/step-video';
 
 // 44px whatever the text size, so large text leaves room for the place.
 const STEP_BUTTON = 'size-[44px] shrink-0 self-center aria-disabled:opacity-50';
+
+const END_COPY: Record<Step, string> = {
+  previous: 'Không còn video trước đó.',
+  next: 'Không còn video kế tiếp.',
+};
 
 export function VideoBar({
   info,
@@ -27,18 +34,26 @@ export function VideoBar({
   onStep: (step: Step) => void;
   onList: () => void;
 }) {
-  const queue = info.name === 'Hàng chờ';
+  const queue = info.kind === 'queue';
   const line = busy ? 'Đang chuyển…' : info.place;
   const label = [queue ? '' : info.name, info.place].filter(Boolean).join(', ');
   const can = (step: Step) => info[step] && !ended.includes(step);
-  // `aria-disabled` while switching, not `disabled`: the focus stays.
+  // The way last tapped: said once if it turns out to have no more.
+  const [tapped, setTapped] = useState<Step | null>(null);
+  const status = busy
+    ? 'Đang chuyển video…'
+    : (failed ?? (tapped && !can(tapped) ? END_COPY[tapped] : ''));
+  // `aria-disabled`, not `disabled`: the focus stays.
   const stepButton = (step: Step, name: string, Icon: typeof SkipBack) => (
     <Button
-      aria-disabled={busy || undefined}
+      aria-disabled={busy || !can(step) || undefined}
       aria-label={name}
       className={STEP_BUTTON}
-      disabled={!can(step)}
-      onClick={() => onStep(step)}
+      onClick={() => {
+        if (busy || !can(step)) return;
+        setTapped(step);
+        onStep(step);
+      }}
       size="icon"
       type="button"
       variant="outline"
@@ -58,7 +73,10 @@ export function VideoBar({
         aria-label={`${queue ? 'Mở hàng chờ' : 'Mở danh sách'}: ${label}`}
         className="h-auto min-h-11 min-w-0 flex-1 justify-between gap-2 px-2 py-1 text-left whitespace-normal min-[360px]:px-3"
         data-bar-list=""
-        onClick={onList}
+        onClick={() => {
+          setTapped(null);
+          onList();
+        }}
         type="button"
         variant="outline"
       >
@@ -67,9 +85,11 @@ export function VideoBar({
             {info.name}
           </span>
           {failed !== null && !busy ? (
+            // Heard from the status line below.
             <span
+              aria-hidden="true"
               className="block text-xs leading-tight font-bold text-destructive"
-              role="alert"
+              data-bar-failed=""
             >
               {failed}
             </span>
@@ -86,7 +106,7 @@ export function VideoBar({
       </Button>
       {stepButton('next', 'Video kế tiếp', SkipForward)}
       <p className="sr-only" role="status">
-        {busy ? 'Đang chuyển video…' : ''}
+        {status}
       </p>
     </nav>
   );

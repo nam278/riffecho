@@ -236,7 +236,8 @@
       <ul>
         <li>
           settings such as practice mode, translation source, lookup toggles,
-          subtitle placement and style, theme, and the optional TTS/live audio
+          subtitle placement and style, visual skin and theme, and the optional TTS/live
+          audio
           choices (TTS on/off, voice, TTS model, whether <strong>Máy nghe</strong>
           prefers Google Gemini over the on-device engine, and the Gemini live
           model);
@@ -423,8 +424,9 @@
         <li>
           <strong>A channel you open</strong> — from the results or from a channel link you
           paste — is sent to YouTube as its channel id or <code>@handle</code>, as is
-          <strong>Xem thêm</strong> for more of its videos. Nothing else of a pasted link
-          is sent.
+          <strong>Xem thêm</strong> for more of its videos, and when you tap previous, next
+          or the list under the video in the Player. Nothing else of a pasted link is
+          sent.
         </li>
         <li>
           <strong>A playlist you open</strong> — from the results, from a playlist link you
@@ -617,7 +619,7 @@
           hosts and local HTTP (<code>localhost</code>,
           <code>127.0.0.1</code>). RiffEcho asks for one origin when you press
           <strong>Lưu endpoint</strong>; nothing is requested until you approve
-          it.
+          it, and requests go only to that saved origin.
         </li>
         <li>
           <strong>Content script on all sites</strong> — optional page-wide
@@ -700,7 +702,8 @@
         từ toàn trang bật mặc định và có thể tắt trong
         <strong>Cài đặt → Thiết lập chung</strong>. Trên app mobile, tìm YouTube ở Home gửi từ khoá và
         kênh (mã kênh hoặc <code>@handle</code>) hay playlist (mã playlist) bạn mở tới YouTube, khi
-        bạn bấm; riêng <strong>Tự chuyển video</strong> (mặc định tắt), khi bật, lúc hết video ở
+        bạn bấm; nút video trước, video kế và danh sách dưới video trong
+        Player cũng đọc playlist hoặc kênh đó khi bạn bấm; riêng <strong>Tự chuyển video</strong> (mặc định tắt), khi bật, lúc hết video ở
         Xem app tự hỏi YouTube danh sách playlist hoặc kênh và phụ đề video kế tiếp (kèm mã video
         đang xem nếu chưa biết kênh của nó; sau hàng chờ thì là video xem trước hàng chờ). Video
         bạn <strong>Thêm vào hàng chờ</strong> (chỉ giữ khi app đang mở, lúc thêm không gửi gì)

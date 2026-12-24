@@ -5,10 +5,11 @@
  */
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 
-import { ArrowLeft, Loader2 } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 
 import { Button } from '@riff/components/ui/button';
 
+import { ListMore, ListWaiting } from '@/screens/ListStatus';
 import { scrollToCurrentRow } from '@/screens/scroll-to-row';
 import { SECTION_TITLE } from '@/screens/SearchResults';
 import {
@@ -135,32 +136,8 @@ export function ListPanel({
       {pinned}
 
       <h3 className={SECTION_TITLE}>{copy.section}</h3>
-      {status === 'loading' ? (
-        <p
-          aria-hidden="true"
-          className="flex items-center gap-2 text-sm text-muted-foreground"
-        >
-          <Loader2 className="size-4 animate-spin motion-reduce:animate-none" />
-          {copy.loading}
-        </p>
-      ) : status === 'missing' ? (
-        <p className="text-sm font-bold text-destructive" role="alert">
-          {copy.missing}
-        </p>
-      ) : status === 'error' ? (
-        <div className="flex flex-col items-start gap-2">
-          <p className="text-sm font-bold text-destructive" role="alert">
-            {copy.error}
-          </p>
-          <Button
-            className="min-h-11 px-3"
-            onClick={onRetry}
-            type="button"
-            variant="outline"
-          >
-            Thử lại
-          </Button>
-        </div>
+      {status !== 'ready' ? (
+        <ListWaiting copy={copy} onRetry={onRetry} silent status={status} />
       ) : (
         <>
           {videos.length === 0 ? (
@@ -168,27 +145,11 @@ export function ListPanel({
           ) : (
             <VideoList current={current} videos={rows} {...videoOpening} />
           )}
-          {more === 'error' ? (
-            <p className="text-sm font-bold text-destructive" role="alert">
-              Không tải thêm được. Kiểm tra mạng rồi thử lại.
-            </p>
-          ) : null}
-          {continuation !== null ? (
-            // `aria-disabled`, not `disabled`: the focus stays while loading.
-            <Button
-              aria-disabled={more === 'loading' || undefined}
-              className="min-h-11 w-full"
-              onClick={onMore}
-              type="button"
-              variant="outline"
-            >
-              {more === 'loading'
-                ? 'Đang tải…'
-                : more === 'error'
-                  ? 'Thử lại'
-                  : 'Xem thêm'}
-            </Button>
-          ) : null}
+          <ListMore
+            continuation={continuation}
+            more={more}
+            onMore={onMore}
+          />
         </>
       )}
     </section>

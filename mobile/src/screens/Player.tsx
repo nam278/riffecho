@@ -1583,8 +1583,8 @@ export function PlayerScreen({
     storage,
     videoId,
     source,
+    onStart: autoNext.cancel,
     beforeSwitch: async () => {
-      autoNext.cancel();
       stopDictationPlayback();
       dictation.flush();
       await flushWatchPosition();
@@ -1595,6 +1595,21 @@ export function PlayerScreen({
       onAdvance?.(next, from, captioned ? mode : 'watch'),
   });
   steppingRef.current = steps.running;
+  // A step still loading gives way to the learner's own work: an answer
+  // being typed, a take. Without Phát nền nothing new starts out of sight.
+  const cancelStep = steps.cancel;
+  useEffect(() => {
+    if (fieldTyping || takeRecording) cancelStep();
+  }, [cancelStep, fieldTyping, takeRecording]);
+  useEffect(
+    () =>
+      onAppBackground(() => {
+        if (!backgroundAudioEnabledRef.current || !watchingRef.current) {
+          cancelStep();
+        }
+      }),
+    [cancelStep],
+  );
   // The saved playlist knows the count before the list is read.
   const [savedCount, setSavedCount] = useState<number | null>(null);
   const playlistId = source?.kind === 'playlist' ? source.playlistId : null;
@@ -2881,6 +2896,7 @@ export function PlayerScreen({
             recheckOnShutRef.current = false;
             steps.open(next);
           }}
+          onStay={steps.cancel}
           place={barInfo?.place ?? ''}
           returnFocus={() =>
             document.querySelector<HTMLElement>('[data-bar-list]') ??

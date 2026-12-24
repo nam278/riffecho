@@ -1,9 +1,11 @@
 /**
- * What plays after a video ends in Xem (mobile spec §6.3, **Tự chuyển
- * video**): what was queued (**Thêm vào hàng chờ**), else the row after it in the
- * open playlist, else in its channel. A finished playlist stops. List pages and the videos already played live in
- * app-session memory only, and a request is made only for what is missing to
- * answer. Every request here is sent only while the learner's switch is on.
+ * The videos around the one playing (mobile spec §6.3): what plays after a
+ * video ends in Xem (**Tự chuyển video**) — the queue (**Thêm vào hàng chờ**),
+ * else the row after it in the open playlist, else in its channel; a finished
+ * playlist stops — and the lists the bar and its sheet read on the learner's
+ * tap. List pages and the videos already played live in app-session memory
+ * only, and a request is made only for what is missing to answer. What runs
+ * by itself asks only while the switch is on; the queue also plays with it off.
  */
 import {
   fetchVideoChannelId,
@@ -224,8 +226,9 @@ async function withNextPage(
 }
 
 /**
- * A list, from the session or its first page, and a way to read on, at most
- * `MAX_PAGES` further pages. Both go back into the session.
+ * A list, from the session or its first page, and a way to read on. Both go
+ * back into the session. Past `MAX_PAGES` further pages `more` rejects: the
+ * list has not ended, and the next call reads on from there.
  */
 export async function openList(
   session: AutoNextSession,
@@ -241,9 +244,10 @@ export async function openList(
     get: () => list,
     has: (videoId: string) =>
       list.videos.some((video) => video.videoId === videoId),
-    /** False when there is nothing more to read. */
+    /** False when the list has no more pages. */
     async more(): Promise<boolean> {
-      if (list.continuation === null || pages >= MAX_PAGES) return false;
+      if (list.continuation === null) return false;
+      if (pages >= MAX_PAGES) throw new Error('list-too-long');
       pages += 1;
       list = await withNextPage(kind, list, list.continuation, signal);
       session.lists.set(key, list);

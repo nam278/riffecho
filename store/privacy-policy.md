@@ -28,8 +28,8 @@ RiffEcho handles, where it goes, and the choices you have.
   "Mobile app — reading" below.
 - On the mobile app, Home's YouTube search sends the keywords you search and
   the channel or playlist you open to YouTube, when you ask; with **Tự chuyển
-  video** on (off by default) it also asks YouTube for the next video by itself
-  at the end of one. Details in "Mobile app — YouTube search, channels and
+  video** on (off by default), or videos in your queue, it also asks YouTube for
+  the next video by itself at the end of one. Details in "Mobile app — YouTube search, channels and
   playlists" below.
 - On the mobile app, the opt-in **Phát nền ở Xem** setting (off by default)
   keeps audio playing locally in the background; it collects and sends no data.
@@ -170,16 +170,18 @@ needed for security, legal compliance, or with your consent.
 The mobile app's Home screen can search YouTube and open a channel or a
 playlist. It is
 mobile-only, and every request is started by your tap, except those of **Tự
-chuyển video** below:
+chuyển video** and the queue below:
 
 - **Keywords** you submit (again when you choose **Kênh** or **Playlist**) are
   sent to YouTube.
 - **A channel you open** — from the results or from a channel link you paste —
   is sent to YouTube as its channel id or `@handle`, as is **Xem thêm** for
-  more of its videos. Nothing else of a pasted link is sent.
+  more of its videos, and when you tap previous, next or the list under the
+  video in the Player. Nothing else of a pasted link is sent.
 - **A playlist you open** — from the results, from a playlist link you paste or
   from its row in your recents — is sent to YouTube as its playlist id, as is
-  **Xem thêm**, and when you tap previous, next or the list under the video. Nothing else of a pasted link is sent.
+  **Xem thêm**, and when you tap previous, next or the list under the video.
+  Nothing else of a pasted link is sent.
 - Thumbnails and channel pictures load from YouTube's image servers.
 - **Tự chuyển video** (Cài đặt, off by default). While it is on, when a video
   ends in **Xem** the app asks YouTube by itself for the list of the playlist
@@ -309,7 +311,8 @@ modes and the default setting still stop audio in the background.
   with your own OpenCode Go key.
 - **`generativelanguage.googleapis.com`** — optional AI translation, lookup
   gloss, `/btw`, Google TTS for lookup, and live Luyện transcription with your
-  own Google Gemini (AI Studio) key. Live audio and TTS output are not stored.
+  own Google Gemini (AI Studio) key. Live audio and TTS output are not stored. Practice
+  Check runs its word-level diff locally and sends nothing.
 - **Custom OpenAI-compatible endpoint (optional)** — declared through
   `optional_host_permissions` for HTTPS hosts and local HTTP (`localhost`,
   `127.0.0.1`). RiffEcho asks for one origin when you press **Lưu endpoint**; the
@@ -377,7 +380,8 @@ gửi một tình huống có sẵn. Không analytics, không
 quảng cáo, không bán dữ liệu. Tra từ toàn trang bật mặc định và có thể tắt trong
 **Cài đặt → Thiết lập chung**. Trên app mobile, tìm YouTube ở Home gửi từ khoá và
 kênh (mã kênh hoặc `@handle`) hay playlist (mã playlist) bạn mở tới YouTube, khi
-bạn bấm; riêng **Tự chuyển video** (mặc định tắt), khi bật, lúc hết video ở Xem
+bạn bấm; nút video trước, video kế và danh sách dưới video trong Player cũng
+đọc playlist hoặc kênh đó khi bạn bấm; riêng **Tự chuyển video** (mặc định tắt), khi bật, lúc hết video ở Xem
 app tự hỏi YouTube danh sách playlist hoặc kênh và phụ đề video kế tiếp (kèm mã
 video đang xem nếu chưa biết kênh của nó; sau hàng chờ thì là video xem trước
 hàng chờ). Video bạn **Thêm vào hàng chờ** (chỉ giữ khi app đang mở, lúc thêm
