@@ -223,7 +223,7 @@ type Route =
   - Trên kết quả có bộ lọc **Video | Kênh** (ToggleGroup, ≥44pt); mỗi lượt tìm mới bắt đầu ở **Video**. **Video:** tối đa 2 kênh khớp đứng đầu dưới dạng hàng gọn (avatar tròn, tên, `@handle · số người đăng ký`, chevron), rồi tới video. **Kênh:** chỉ danh sách kênh, từ một lượt tìm riêng (`params` chỉ-kênh) chỉ gửi khi người học chọn **Kênh**, giữ trong memory cho đúng từ khoá đó; lỗi có **Thử lại**.
   - Chạm một kênh → màn kênh ngay trong vùng kết quả: nút quay lại 44pt (**Quay lại kết quả**; mở từ link dán khi chưa có kết quả thì là **Quay lại** về danh sách gần đây), avatar, tên, “Video mới nhất” với cùng thẻ video (thời lượng · lượt xem · thời điểm đăng), **Xem thêm** cho trang kế (không cuộn vô hạn). Có trạng thái đang tải / chưa có video / không tìm thấy kênh / lỗi + **Thử lại** (reply không có cả lưới video lẫn thông tin kênh là lỗi, không phải kênh trống).
   - Avatar kênh đang tải hoặc lỗi hiện chữ cái đầu trên nền tròn muted, không bao giờ hiện icon ảnh vỡ. Số người đăng ký, lượt xem và thời điểm đăng hiện bằng tiếng Việt (`23,1 Tr người đăng ký`, `542 N lượt xem`, `1 ngày trước`; `mobile/src/state/youtube-format.ts`): request vẫn xin `hl=en` vì parser dựa vào chữ tiếng Anh, app tự dịch; dạng lạ giữ nguyên. Nút quay lại và Android back trở về kết quả giữ nguyên bộ lọc và vị trí cuộn (`useBackDismiss`); đang mở một video thì đứng yên. Tên kênh trên thẻ video của kết quả **không** phải vùng chạm riêng.
-  - InnerTube (WEB client, cùng host): `search`, `browse` (tab Videos) + continuation ở cuối lưới, `navigation/resolve_url` cho `@handle`; chỉ path `@handle`/id kênh được gửi, không gửi query/fragment của link dán. Id kênh/video được kiểm (`UC`+22, 11 ký tự); mọi request timeout 12 s; reply đã bị thay thế thì bỏ.
+  - InnerTube (WEB client, cùng host): `search`, `browse` (tab Videos) + continuation ở cuối lưới, `navigation/resolve_url` cho `@handle`; chỉ path `@handle`/id kênh được gửi, không gửi query/fragment của link dán. Id kênh/video được kiểm (`UC`+22, 11 ký tự); mọi request timeout 12 s; reply đã bị thay thế thì bỏ. **Reply treo giữa chừng (2026-12-24):** sau 3,5 s chưa có reply trọn vẹn (hoặc mạng rớt sớm hơn thì ngay lúc đó) app gửi lại đúng request ấy một lần; reply trọn vẹn đầu tiên thắng, cái kia bị huỷ; lỗi HTTP không gửi lại; tổng vẫn 12 s, tối đa hai request cho một lần chạm, huỷ thì dừng cả hai (`mobile/src/platform/hedge.ts`).
   - Kết quả, bộ lọc, màn kênh và vị trí cuộn giữ **trong memory suốt phiên app** (kể cả sau khi mở Player hay đổi tab), không bao giờ ghi storage; cái gì đang tải dở khi rời Home hiện lại thành lỗi + **Thử lại**, không tự gửi lại. **Đóng** hoặc Xoá toàn bộ dữ liệu bỏ chúng đi.
 - “Tiếp tục học” lấy video có `progress.lastOpenedAt` mới nhất; hiển thị mode gần nhất + câu hiện tại.
 - “Gần đây” sắp theo `lastOpenedAt`, tối đa 50 video (schema `MAX_VIDEOS`).
@@ -748,7 +748,7 @@ export function nativeFetch(input: RequestInfo | URL, init?: RequestInit): Promi
   - `fetchAndroidTranscript(id, { fetch: nativeFetch })`
   - `createAiClient`/`requestAiTranslation` nhận `fetchImpl`
   - `lib/lookup.ts` thêm tham số `fetchImpl` (thay đổi nhỏ, giữ default `fetch` để test extension).
-- Mọi request có timeout 10s (caption) / 30s (AI) / 8s (dictionary).
+- Mọi request có timeout 10s (caption) / 30s (AI) / 8s (dictionary). Lấy phụ đề tiếng Anh lúc mở video (reply ANDROID và track) cũng gửi lại một lần sau 3,5 s như InnerTube ở §6.2, trong cùng 10 s; riêng lượt lấy bản dịch `tlang=vi` không gửi lại vì YouTube giới hạn tần suất đường đó.
 
 ### 8.2. Player
 

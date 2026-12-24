@@ -6,6 +6,7 @@ import type { TranscriptFailureReason } from '@riff/lib/messages';
 import { isTranscriptFresh, type VideoRecord } from '@riff/lib/storage';
 import { PARSER_VERSION } from '@riff/lib/youtube';
 
+import { hedgedFetch } from './hedge';
 import { nativeFetch } from './native-http';
 
 export type CaptionLoad =
@@ -43,7 +44,8 @@ export async function loadCaptions(
     deps.fetchTranscript ??
     ((id: string) =>
       fetchAndroidTranscript(id, {
-        fetch: deps.fetchImpl ?? nativeFetch,
+        // A stalled reply is sent once more, inside the same time limit.
+        fetch: hedgedFetch(deps.fetchImpl ?? nativeFetch),
         timeoutMs: TRANSCRIPT_FETCH_TIMEOUT_MS,
       }));
 

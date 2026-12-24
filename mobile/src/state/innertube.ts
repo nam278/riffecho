@@ -1,9 +1,11 @@
 /**
  * The InnerTube WEB calls behind Home's YouTube search and channel view
  * (mobile spec §6.2): one POST with a timeout over the native HTTP bridge
- * (plain WebView fetch is CORS-blocked against youtube.com), plus the small
- * readers shared by the reply parsers. Replies are session memory only.
+ * (plain WebView fetch is CORS-blocked against youtube.com), sent once more
+ * when it stalls (`hedge`), plus the small readers shared by the reply
+ * parsers. Replies are session memory only.
  */
+import { hedged } from '@/platform/hedge';
 import { nativeFetch } from '@/platform/native-http';
 
 const API = 'https://www.youtube.com/youtubei/v1';
@@ -38,29 +40,37 @@ export async function postInnerTube(
   if (options.signal?.aborted) cancel();
   options.signal?.addEventListener('abort', cancel, { once: true });
   const timer = setTimeout(cancel, REQUEST_TIMEOUT_MS);
-  try {
-    const response = await fetchImpl(
-      `${API}/${endpoint}?key=${KEY}&prettyPrint=false`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          context: {
-            client: {
-              hl: 'en',
-              gl: 'US',
-              clientName: 'WEB',
-              clientVersion: CLIENT_VERSION,
-              platform: 'DESKTOP',
-            },
-          },
-          ...body,
-        }),
-        signal: abort.signal,
+  const request = {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      context: {
+        client: {
+          hl: 'en',
+          gl: 'US',
+          clientName: 'WEB',
+          clientVersion: CLIENT_VERSION,
+          platform: 'DESKTOP',
+        },
       },
-    );
-    if (!response.ok) throw new InnerTubeHttpError(response.status);
-    return await response.json();
+      ...body,
+    }),
+  };
+  try {
+    const reply = await hedged(async (signal) => {
+      const response = await fetchImpl(
+        `${API}/${endpoint}?key=${KEY}&prettyPrint=false`,
+        { ...request, signal },
+      );
+      // An HTTP error is YouTube's answer; a cut body is not one.
+      return response.ok
+        ? { status: response.status, data: (await response.json()) as unknown }
+        : { status: response.status, data: null };
+    }, abort.signal);
+    if (reply.status < 200 || reply.status > 299) {
+      throw new InnerTubeHttpError(reply.status);
+    }
+    return reply.data;
   } finally {
     clearTimeout(timer);
     options.signal?.removeEventListener('abort', cancel);
