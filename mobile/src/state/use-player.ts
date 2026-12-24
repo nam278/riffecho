@@ -11,6 +11,7 @@ import type { RiffStorage, Settings, VideoRecord } from '@riff/lib/storage';
 import type { PlayerAdapter } from '@/platform/player';
 import { mountYouTubePlayer, YouTubeMountError } from '@/platform/youtube-player';
 import { loadPlayerOpen } from '@/state/library';
+import { startsOver } from '@/state/watch';
 import type { CaptionGap } from '@/state/watch-only';
 
 export type PlayerState =
@@ -72,8 +73,15 @@ export function usePlayerMount(
   videoId: string,
   hostRef: RefObject<HTMLDivElement | null>,
   retryNonce = 0,
-  mountOptions: { autoplay?: boolean } = {},
+  mountOptions: {
+    autoplay?: boolean;
+    /** The screen is in Xem, where a video left at its end starts over. */
+    watching?: boolean;
+  } = {},
 ): PlayerState {
+  // Read when the player is sought, not a reason to load again.
+  const watchingRef = useRef(false);
+  watchingRef.current = mountOptions.watching ?? false;
   /** The state and the video it is of. */
   const [held, setHeld] = useState({ videoId, player: LOADING });
   const adapterRef = useRef<PlayerAdapter | null>(null);
@@ -123,9 +131,15 @@ export function usePlayerMount(
         return;
       }
       try {
-        const segment = opened.video.transcript.segments[opened.resumeIndex];
+        const { segments } = opened.video.transcript;
+        const segment = segments[opened.resumeIndex];
+        const startOver =
+          watchingRef.current &&
+          startsOver(segments, opened.resumeIndex, opened.video.durationMs);
         const startMs = segment
-          ? segment.startMs
+          ? startOver
+            ? 0
+            : segment.startMs
           : (opened.resumePositionMs ?? 0);
         const live = adapterRef.current;
         let adapter: PlayerAdapter;

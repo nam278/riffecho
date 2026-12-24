@@ -139,8 +139,8 @@ describe('a video without English captions', () => {
   });
 
   it.each([
-    [589_999, 589_999],
-    [590_000, 0],
+    [587_999, 587_999],
+    [588_000, 0],
     [600_000, 0],
   ])('left at %i ms of 600 s resumes at %i', async (left, resumed) => {
     await prepareUrlOpen(storage, URL_OF_ID);

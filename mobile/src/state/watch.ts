@@ -173,6 +173,33 @@ export function fullscreenVideoWidthCss(): string {
   return 'min(100vw, calc(100dvh * 16 / 9))';
 }
 
+/** A place this close to the end starts a video over: 5 s, or 2 %. */
+const END_TAIL_MS = 5_000;
+const END_TAIL_SHARE = 0.02;
+
+export function nearEnd(positionMs: number, durationMs: number): boolean {
+  const tail = Math.max(END_TAIL_MS, durationMs * END_TAIL_SHARE);
+  return durationMs > 0 && positionMs >= durationMs - tail;
+}
+
+/**
+ * Whether Xem starts over instead of resuming at this sentence: it begins at
+ * or near the end, or it is the last one and closes the video. Resuming there
+ * would end the video, and move on, within seconds.
+ */
+export function startsOver(
+  segments: readonly Pick<Segment, 'startMs' | 'endMs'>[],
+  index: number,
+  durationMs: number,
+): boolean {
+  const segment = segments[index];
+  if (segment === undefined) return false;
+  return (
+    nearEnd(segment.startMs, durationMs) ||
+    (index === segments.length - 1 && nearEnd(segment.endMs, durationMs))
+  );
+}
+
 /**
  * Where a first dictation session starts (spec §6.3 "Học câu này"): the
  * sentence the learner was watching when they switched modes, falling back

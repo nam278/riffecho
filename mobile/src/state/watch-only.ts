@@ -15,12 +15,11 @@ import {
 import { PARSER_VERSION } from '@riff/lib/youtube';
 
 import { turns, validEntries } from '@/state/kept-list';
+import { nearEnd } from '@/state/watch';
 
 export const WATCH_ONLY_KEY = 'mobile:watch-only';
 /** Few, beside the stored videos: those never give way to these. */
 export const MAX_WATCH_ONLY = 20;
-/** A position this close to the end starts the video over. */
-const RESUME_TAIL_MS = 10_000;
 
 /**
  * Why there are no sentences. `no-captions` is what YouTube answered; every
@@ -140,9 +139,7 @@ export function resumePositionMs(
   positionMs: number,
   durationMs: number,
 ): number {
-  return durationMs > 0 && positionMs >= durationMs - RESUME_TAIL_MS
-    ? 0
-    : positionMs;
+  return nearEnd(positionMs, durationMs) ? 0 : positionMs;
 }
 
 /** The record the Player reads, with no sentences; never written to `video:*`. */

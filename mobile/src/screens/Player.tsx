@@ -314,6 +314,7 @@ export function PlayerScreen({
   const mountModeRef = useRef(mode);
   const player = usePlayerMount(storage, videoId, hostRef, retryNonce, {
     autoplay: mountModeRef.current === 'watch',
+    watching: mode === 'watch',
   });
 
   // What the captions give before the player does (cold start).
@@ -2133,8 +2134,13 @@ export function PlayerScreen({
         }
       >
         <div
+          // The end card covers the video, so no tap on it could bring the
+          // button back: it stays while the card is up.
           className={
-            fullscreenStage && (fullscreenToggleVisible || fullscreenExitFallback)
+            fullscreenStage &&
+            (fullscreenToggleVisible ||
+              fullscreenExitFallback ||
+              autoNext.card !== null)
               ? 'absolute z-20'
               : 'hidden'
           }
@@ -2235,12 +2241,13 @@ export function PlayerScreen({
                   )}
                 </div>
               </div>
-            ) : subtitleOverlay !== null ? (
+            ) : subtitleOverlay !== null && autoNext.card === null ? (
               <InVideoSubtitle view={subtitleOverlay} />
             ) : null}
             {player.status === 'ready' &&
             !fullscreenStage &&
             errorNotice === null &&
+            autoNext.card === null &&
             fullscreenToggleVisible ? (
               <div className="absolute top-2 right-2 z-20">
                 <FullscreenToggleButton
@@ -2257,6 +2264,16 @@ export function PlayerScreen({
               onCancel={autoNext.cancel}
               onPlayNow={autoNext.playNow}
             />
+          ) : null}
+          {autoNext.card !== null && !fullscreenStage ? (
+            // Outside the frame, so that it stays above the card.
+            <div className="absolute top-2 right-2 z-20">
+              <FullscreenToggleButton
+                icon={<Maximize2 aria-hidden="true" className="size-5" />}
+                label="Phóng to video"
+                onClick={() => setFullscreen(true)}
+              />
+            </div>
           ) : null}
         </div>
       </div>

@@ -1071,3 +1071,10 @@ body:has([data-app-shell]) {
     }
   }
 }
+
+/* Over the video (Tự chuyển video): black and white in every skin, like the
+   subtitles, so the last frame still shows. */
+.video-scrim {
+  background: rgb(0 0 0 / 70%);
+  color: #fff;
+}

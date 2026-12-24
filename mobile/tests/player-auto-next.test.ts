@@ -3,6 +3,7 @@
  * **Tự chuyển video** in the Player (mobile spec §6.3): at the video's own
  * end in Xem, the end card, then the next video in the same player.
  */
+import { readFileSync } from 'node:fs';
 import { createElement, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { act } from 'react-dom/test-utils';
@@ -601,6 +602,112 @@ describe('the end of a video in Xem', () => {
 
     expect(route.videoId).toBe(B);
     expect(container.querySelector('.fixed.inset-0')).toBeTruthy();
+  });
+});
+
+describe('the end card', () => {
+  const stage = () => container.querySelector('.fixed.inset-0');
+  const hidden = (node: Element | null | undefined) =>
+    node?.closest('.hidden') !== null;
+
+  it('is a dark layer over the last frame, windowed and fullscreen', async () => {
+    await open();
+    await playToEnd();
+
+    expect(card()?.classList.contains('video-scrim')).toBe(true);
+    expect(card()?.className).not.toContain('bg-card');
+    await tap(button('Phóng to video'));
+    expect(stage()).toBeTruthy();
+    expect(card()?.classList.contains('video-scrim')).toBe(true);
+  });
+
+  it('has light text at 4.5:1 or more, even over a white frame', () => {
+    const styles = readFileSync('src/styles.css', 'utf8');
+    const rule = /\.video-scrim\s*\{([^}]*)\}/.exec(styles)?.[1] ?? '';
+    const alpha = Number(
+      /background:\s*rgb\(0 0 0 \/ (\d+)%\)/.exec(rule)?.[1] ?? 0,
+    );
+    expect(rule).toMatch(/color:\s*#fff\b/);
+    // White text on the layer over white, sRGB relative luminance.
+    const behind = 1 - alpha / 100;
+    const onWhite = ((behind + 0.055) / 1.055) ** 2.4;
+    expect(1.05 / (onWhite + 0.05)).toBeGreaterThanOrEqual(4.5);
+    // The last frame still shows.
+    expect(alpha).toBeLessThan(90);
+  });
+
+  it('keeps maximize and the fullscreen exit reachable', async () => {
+    await open();
+    await playToEnd();
+    await advance(2_000);
+
+    // The card covers the video: the button cannot wait for a tap on it.
+    const maximize = button('Phóng to video');
+    expect(maximize).toBeTruthy();
+    expect(maximize?.closest('[class*="container-type"]')).toBeNull();
+    await tap(maximize);
+
+    const exit = button('Thoát toàn màn hình');
+    expect(hidden(exit)).toBe(false);
+    await advance(1_800);
+    expect(hidden(exit)).toBe(false);
+    await tap(exit);
+    expect(stage()).toBeNull();
+    expect(button('Phóng to video')).toBeTruthy();
+  });
+
+  it('takes the subtitle overlay off the frame under it', async () => {
+    await open();
+    player.media.time = 295;
+    await emit(1);
+    await advance(1_200);
+    expect(document.querySelector('[data-riffecho-subtitle]')).toBeTruthy();
+    // A real player can report its end a moment short of the last cue's.
+    player.media.time = 299.5;
+    await emit(0);
+
+    expect(card()).toBeTruthy();
+    expect(document.querySelector('[data-riffecho-subtitle]')).toBeNull();
+  });
+});
+
+describe('a video left at its end', () => {
+  async function leftAt(videoId: string, segmentId: string) {
+    await storage.putVideo(record(videoId));
+    storage.enqueueProgress(videoId, {
+      activeSegmentId: segmentId,
+      loopMarks: [],
+      riffState: {},
+      lastOpenedAt: 1,
+    });
+    await storage.flush();
+  }
+
+  it('starts from the beginning when opened in Xem', async () => {
+    await leftAt(A, 'seg_290000');
+    player.media.time = 99;
+    await open();
+
+    expect(player.media.time).toBe(0);
+  });
+
+  it.each(['practice', 'dictation'] as const)(
+    'keeps its place in %s',
+    async (mode) => {
+      await leftAt(A, 'seg_290000');
+      await open({ mode });
+
+      expect(player.media.time).toBe(290);
+    },
+  );
+
+  it('starts from the beginning when auto-next reaches it', async () => {
+    await leftAt(B, 'seg_290000');
+    await open();
+    await playToEnd();
+    await advance(5_300);
+
+    expect(player.loads).toEqual([[B, 0]]);
   });
 });
 

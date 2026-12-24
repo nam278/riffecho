@@ -8,8 +8,10 @@ import {
   isAdJump,
   isForeignDuration,
   playerErrorNotice,
+  nearEnd,
   seekTargetMs,
   shouldAutoScroll,
+  startsOver,
   fullscreenVideoWidthCss,
   videoWidthCss,
   watchMainView,
@@ -20,6 +22,47 @@ const SEGMENTS: Segment[] = [
   { id: 'seg_4000', startMs: 4_000, endMs: 9_000, text: 'Two' },
   { id: 'seg_12000', startMs: 12_000, endMs: 15_000, text: 'Three' },
 ];
+
+describe('a place at or near the end (§6.3)', () => {
+  it.each([
+    // 5 s of a short video, 2 % of a long one, whichever is larger.
+    [60_000, 54_999, false],
+    [60_000, 55_000, true],
+    [600_000, 587_999, false],
+    [600_000, 588_000, true],
+    [600_000, 700_000, true],
+    [0, 55_000, false],
+  ])('of %i ms: %i is %s', (durationMs, positionMs, expected) => {
+    expect(nearEnd(positionMs, durationMs)).toBe(expected);
+  });
+
+  const rows = [
+    { startMs: 0, endMs: 5_000 },
+    { startMs: 280_000, endMs: 289_000 },
+    { startMs: 290_000, endMs: 300_000 },
+  ];
+
+  it('starts over from the last sentence when it closes the video', () => {
+    expect(startsOver(rows, 2, 300_000)).toBe(true);
+    // Its start is 10 s from the end; its end is what closes the video.
+    expect(startsOver(rows, 1, 300_000)).toBe(false);
+  });
+
+  it('starts over from any sentence that begins in the tail', () => {
+    const late = [...rows, { startMs: 299_000, endMs: 300_000 }];
+    expect(startsOver(late, 3, 300_000)).toBe(true);
+    expect(startsOver(late, 2, 300_000)).toBe(false);
+  });
+
+  it('keeps the last sentence of a video that goes on long after it', () => {
+    expect(startsOver(rows, 2, 600_000)).toBe(false);
+  });
+
+  it('keeps the place when there is no sentence or no length', () => {
+    expect(startsOver([], 0, 300_000)).toBe(false);
+    expect(startsOver(rows, 2, 0)).toBe(false);
+  });
+});
 
 describe('activeSegmentIndexAt', () => {
   it('returns -1 before the first segment', () => {

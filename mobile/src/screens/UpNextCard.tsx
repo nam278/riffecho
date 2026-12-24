@@ -1,8 +1,9 @@
 /**
- * The end card of **Tự chuyển video** (mobile spec §6.3): over the video, the
- * next title, the seconds left, **Phát ngay** and **Huỷ**. It has to fit a
- * 24dvh video in landscape, so the title keeps one line there. The seconds are
- * not announced; the Player says the card once.
+ * The end card of **Tự chuyển video** (mobile spec §6.3): a dark layer over
+ * the last frame with the next title, the seconds left, **Phát ngay** and
+ * **Huỷ**. It has to fit a 24dvh video in landscape, so the title keeps one
+ * line there. The text stays clear of the corner, where the fullscreen button
+ * is. The seconds are not announced; the Player says the card once.
  */
 import { Play, X } from 'lucide-react';
 
@@ -22,11 +23,11 @@ export function UpNextCard({
   return (
     <div
       aria-label="Video tiếp theo"
-      className="absolute inset-0 z-[15] flex flex-col items-center justify-center gap-0.5 overflow-hidden bg-card px-3 text-center text-card-foreground"
+      className="video-scrim absolute inset-0 z-[15] flex flex-col items-center justify-center gap-0.5 overflow-hidden px-3 text-center"
       data-up-next=""
       role="group"
     >
-      <p className="text-xs leading-tight font-bold text-muted-foreground">
+      <p className="px-11 text-xs leading-tight font-bold">
         {card.phase === 'counting'
           ? `Phát sau ${card.seconds} giây`
           : card.phase === 'opening'
@@ -34,7 +35,7 @@ export function UpNextCard({
             : 'Đang tìm video tiếp theo…'}
       </p>
       {card.phase === 'finding' ? null : (
-        <p className="line-clamp-2 max-w-full text-sm leading-tight font-black break-words landscape:line-clamp-1">
+        <p className="line-clamp-2 max-w-full px-11 text-sm leading-tight font-black break-words landscape:line-clamp-1">
           {card.title}
         </p>
       )}
@@ -50,7 +51,7 @@ export function UpNextCard({
           </Button>
         ) : null}
         <Button
-          className="min-h-11 min-w-11 px-3 font-bold"
+          className="min-h-11 min-w-11 px-3 font-bold text-foreground"
           onClick={onCancel}
           type="button"
           variant="outline"
