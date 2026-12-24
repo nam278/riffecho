@@ -180,7 +180,21 @@ const NOT_NAMES = new Set(
   (
     'yes no ok okay we i you she they it this that these those thank thanks ' +
     'what why how is are was were not very here there now so well please ' +
-    'sorry hello nothing never our your their vâng'
+    'sorry hello nothing never our your their vâng viva vive hasta'
+  ).split(' '),
+);
+/**
+ * Prepositions, months and seasons: before a year they make a date somebody
+ * says, not a signature. Without one, `April` or `May` is still a name.
+ */
+const DATE_WORDS = new Set(
+  (
+    'in on at of since from until till during before after around circa for ' +
+    'to with about near between ' +
+    'january february march april may june july august september october ' +
+    'november december jan feb mar apr jun jul aug sep sept oct nov dec ' +
+    'spring summer autumn fall winter christmas easter ' +
+    'vào trong từ đến cuối đầu giữa tháng mùa năm ngày tết'
   ).split(' '),
 );
 /** Said, not signed: "Go!", "Really?", "I'm", "Let's". Not "O'Brien". */
@@ -219,7 +233,12 @@ export function isCreditCue(text: string): boolean {
       )
       .filter(Boolean);
     // "ZDF, 2020": a year closes a credit, but is nobody on its own.
-    if (tokens.length > 1 && YEAR.test(tokens.at(-1)!)) tokens.pop();
+    if (tokens.length > 1 && YEAR.test(tokens.at(-1)!)) {
+      tokens.pop();
+      if (tokens.some((token) => DATE_WORDS.has(token.toLowerCase()))) {
+        return false;
+      }
+    }
     if (
       tokens.length > MAX_CREDIT_NAMES ||
       NAME_PARTICLES.has(tokens.at(-1) ?? '') ||

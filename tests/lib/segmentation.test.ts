@@ -57,8 +57,8 @@ function expectWellFormed(segments: readonly Segment[]) {
 }
 
 describe('parser version', () => {
-  it('is 6, so cached transcripts re-segment', () => {
-    expect(PARSER_VERSION).toBe(6);
+  it('is 7, so cached transcripts re-segment', () => {
+    expect(PARSER_VERSION).toBe(7);
   });
 });
 
@@ -85,6 +85,10 @@ describe('credit cues', () => {
     'Subtitles by: ZDF, 2020',
     'Captioning by CaptionMax (2019)',
     "Translator: Conan O'Brien",
+    // A calendar word is a name where no year follows, and a name may be
+    // signed before one.
+    'Reviewer: April May',
+    'Người dịch: Trần Thị Thu, 2020',
     'Reviewer: Lupita D’Angelo',
   ])('drops %j', (credit) => {
     expect(isCreditCue(credit)).toBe(true);
@@ -123,6 +127,19 @@ describe('credit cues', () => {
     "Editor: Let's Go",
     "Editor: Can't Stop",
     'Người dịch: Vâng',
+    // A year after a preposition, a month or a season is a date being said.
+    'Editor: In 2020.',
+    'Editor: Since 2010',
+    'Reviewer: March 2019',
+    'Translator: Summer 2020.',
+    'Editor: Christmas 1999',
+    'Người dịch: Tháng Ba 2020',
+    'Người dịch: Mùa Thu 2020',
+    'Người dịch: Từ Năm 2020',
+    // Sayings that look like signed names.
+    'Editor: Viva la Vida',
+    'Editor: Vive la France',
+    'Translator: Hasta la Vista',
   ])('keeps %j', (speech) => {
     expect(isCreditCue(speech)).toBe(false);
   });
