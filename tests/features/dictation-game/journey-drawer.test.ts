@@ -122,3 +122,40 @@ describe('the chapters walked', () => {
     ).toEqual([]);
   });
 });
+
+describe('the chapters ahead', () => {
+  const rows = () => [...document.querySelectorAll('ol > li')];
+
+  it('take one row each until the learner opens one', async () => {
+    await mount();
+    const ahead = rows()[3]!;
+    const toggle = ahead.querySelector('button')!;
+
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(ahead.textContent).toContain('Chặng 4');
+    expect(ahead.textContent).toContain('0/9');
+    expect(ahead.querySelector('[aria-label="Chưa tới"]')).not.toBeNull();
+    const shut = ahead.textContent!.length;
+
+    await act(async () => toggle.click());
+
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(ahead.textContent!.length).toBeGreaterThan(shut + 40);
+    // The chapter being played stays open and is not a button.
+    expect(rows()[0]!.querySelector('button')).toBeNull();
+  });
+
+  it('leave the level to the stats row', async () => {
+    await mount();
+
+    expect(document.body.textContent).not.toContain('Cấp 1');
+  });
+
+  it('write the current row in ink, not in the primary colour', async () => {
+    await mount();
+    const current = document.querySelector('ol > li[aria-current="step"]')!;
+
+    expect(current.querySelectorAll('p.text-primary')).toHaveLength(0);
+    expect(current.className).toContain('border-primary');
+  });
+});

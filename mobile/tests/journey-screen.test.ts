@@ -233,6 +233,8 @@ describe('the chapters walked', () => {
     const rows = chapterRows(container);
 
     expect(rows[2]!.getAttribute('aria-current')).toBe('step');
+    // Primary text misses 4.5:1 on the card in Băng từ and Phòng thu light.
+    expect(rows[2]!.querySelectorAll('span.text-primary')).toHaveLength(0);
     expect(
       mutedMisses(readFileSync('src/styles.css', 'utf8'), rows),
     ).toEqual([]);

@@ -474,17 +474,19 @@ export function JourneyScreen({
                         </span>
                       </span>
 
-                      <span
-                        className={`mt-1.5 block text-[11px] leading-snug font-bold ${
-                          chapter.status === 'current' ? 'text-primary' : ''
-                        }`}
-                      >
+                      {/* Ink on the current row: primary text misses 4.5:1
+                          on the card in Băng từ and Phòng thu light. */}
+                      <span className="mt-1.5 block text-[11px] leading-snug font-bold">
                         {chapter.statusLabel}
                       </span>
 
                       {chapter.scriptureOpened &&
                       chapter.status !== 'cleared' ? (
-                        <span className="mt-0.5 block text-[11px] leading-snug font-bold text-primary">
+                        <span
+                          className={`mt-0.5 block text-[11px] leading-snug font-bold ${
+                            chapter.status === 'current' ? '' : 'text-primary'
+                          }`}
+                        >
                           {DICTATION_GAME_JOURNEY_PAGE_HELD}
                         </span>
                       ) : null}
