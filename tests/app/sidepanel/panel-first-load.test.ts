@@ -46,3 +46,28 @@ describe('a tab flip during the first transcript load', () => {
     });
   });
 });
+
+describe('the quiet refresh of a cached video', () => {
+  it('leaves the A mark and the chosen sentence alone', async () => {
+    ext = await startExtension();
+    await ext.run(() => ext.panel().handleModeChange('practice'));
+    await ext.wait(1500);
+    await ext.navigate(`/watch?v=${NEXT}`);
+    await ext.wait(1500);
+    ext.world.transcriptDelayMs = 6000;
+    await ext.navigate(`/watch?v=vidvidvid01`);
+    const fetches = ext.world.transcriptFetches;
+    expect(ext.panel().view.status).toBe('ready');
+
+    await ext.run(() => ext.panel().handleSegmentSelect('seg_5000'));
+    await ext.wait(1500);
+    await ext.run(() => ext.panel().session.setPointA());
+    const mark = ext.panel().view.manualDraft.aMs;
+    expect(mark).not.toBeNull();
+    await ext.wait(8000);
+
+    expect(ext.world.transcriptFetches).toBe(fetches);
+    expect(ext.panel().view.manualDraft.aMs).toBe(mark);
+    expect(ext.panel().view.activeSegmentId).toBe('seg_5000');
+  });
+});

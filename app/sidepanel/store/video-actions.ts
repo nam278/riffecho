@@ -210,19 +210,35 @@ export function createVideoActions(set: Set, get: Get): VideoActions {
         return;
       }
 
+      const fresh = {
+        segments: result.segments,
+        video: metaFromTranscript(result),
+        durationMs:
+          result.durationMs > 0 ? Math.round(result.durationMs) : state.durationMs,
+      };
+      // A quiet refresh of what is already shown changes the text only: the
+      // sentence, the A/B marks and the running pass are the learner's.
+      if (state.segments !== null) {
+        set({
+          ...fresh,
+          activeSegmentId: pickActiveSegmentId(
+            result.segments,
+            state.activeSegmentId,
+          ),
+        });
+        return;
+      }
+
       const activeSegmentId = pickActiveSegmentId(
         result.segments,
         state.progress.activeSegmentId,
       );
       set({
+        ...fresh,
         status: 'ready',
-        segments: result.segments,
-        video: metaFromTranscript(result),
         failure: null,
         routeError: null,
         transcriptLoading: false,
-        durationMs:
-          result.durationMs > 0 ? Math.round(result.durationMs) : state.durationMs,
         activeSegmentId,
         activeMarkId: null,
         rangeSource: 'segment',
