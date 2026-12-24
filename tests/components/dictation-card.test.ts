@@ -371,3 +371,49 @@ describe('DictationCard Enter', () => {
     node.remove();
   });
 });
+
+describe('DictationCard during an ad', () => {
+  it('leaves the field readable and focused, and acts on no key', async () => {
+    const onCheck = vi.fn();
+    const onPlay = vi.fn();
+    const onNext = vi.fn();
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    const show = (patch: object) =>
+      act(async () => {
+        root.render(
+          createElement(DictationCard, {
+            ...unanswered,
+            draft: 'two green',
+            onCheck,
+            onPlay,
+            onNext,
+            ...patch,
+          }),
+        );
+      });
+    await show({});
+    const field = host.querySelector('textarea')!;
+    field.focus();
+
+    await show({ disabled: true });
+
+    expect(field.disabled).toBe(false);
+    expect(field.readOnly).toBe(true);
+    expect(document.activeElement).toBe(field);
+    for (const init of [{}, { ctrlKey: true }]) {
+      await act(async () => {
+        field.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, ...init }),
+        );
+      });
+    }
+    expect(onCheck).not.toHaveBeenCalled();
+    expect(onPlay).not.toHaveBeenCalled();
+    expect(onNext).not.toHaveBeenCalled();
+
+    await act(async () => root.unmount());
+    host.remove();
+  });
+});

@@ -120,7 +120,7 @@ export function DictationCard({
   const [engaged, setEngaged] = useState(false);
   const cardRef = useRef<HTMLDivElement>(null);
   const pressingRef = useRef(false);
-  const typing = engaged && !answered && !disabled && draft.trim() !== '';
+  const typing = engaged && !answered && draft.trim() !== '';
   const typingRef = useRef(onTypingChange);
   typingRef.current = onTypingChange;
   useEffect(() => {
@@ -163,6 +163,11 @@ export function DictationCard({
     // A held key repeats: only the press itself acts, so the check's result
     // is not skipped past.
     if (event.repeat) {
+      event.preventDefault();
+      return;
+    }
+    // An ad or a missing video: the field stays, its keys do nothing.
+    if (disabled) {
       event.preventDefault();
       return;
     }
@@ -303,7 +308,6 @@ export function DictationCard({
           <Textarea
             aria-label={`Chép câu ${currentIndex + 1}`}
             className={`shrink-0 resize-none font-bold ${answered ? 'min-h-9 py-1.5' : 'min-h-16'}`}
-            disabled={disabled}
             onChange={(event) => onDraftChange(event.target.value)}
             onFocus={() => setEngaged(true)}
             onKeyDown={handleKeyDown}
@@ -314,7 +318,8 @@ export function DictationCard({
                   ? `Gõ lại cả câu bạn nghe được (${wordCount} từ)… Enter để kiểm tra`
                   : 'Gõ lại cả câu bạn nghe được… Enter để kiểm tra'
             }
-            readOnly={answered}
+            // Disabling would drop the focus, and an ad ends on its own.
+            readOnly={answered || disabled}
             ref={textareaRef}
             value={draft}
           />
