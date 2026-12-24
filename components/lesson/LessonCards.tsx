@@ -92,6 +92,13 @@ function Frame({
   );
 }
 
+/** Captions often start mid-sentence; a name like iPhone stays as it is. */
+export const capitalised = (text: string) =>
+  text.replace(
+    /^([^\p{L}\p{N}]*)(\p{Ll})(?!\p{Lu})/u,
+    (_, lead: string, first: string) => lead + first.toUpperCase(),
+  );
+
 const ENGLISH = 'min-w-0 text-base leading-snug font-black break-words';
 const ACTIONS = '-mx-1 mt-1 flex flex-wrap items-center gap-x-1 select-none';
 
@@ -121,7 +128,7 @@ export function PhraseCard({
     <Frame
       heading={
         <p className={ENGLISH} data-lookup-text="">
-          {phrase.en}
+          {capitalised(phrase.en)}
         </p>
       }
       isNew={isNew}
@@ -191,14 +198,14 @@ export function GrammarCard({
       </p>
       <blockquote className="mt-1.5 border-l-4 border-primary pl-2">
         <p className={ENGLISH} data-lookup-text="">
-          {grammar.quote}
+          {capitalised(grammar.quote)}
         </p>
       </blockquote>
       <p className="mt-1.5 text-[11px] font-black text-muted-foreground uppercase select-none">
         Ví dụ khác
       </p>
       <p className="text-sm leading-snug font-bold" data-lookup-text="">
-        {grammar.example}
+        {capitalised(grammar.example)}
       </p>
       <div className={ACTIONS}>
         <PlayAction

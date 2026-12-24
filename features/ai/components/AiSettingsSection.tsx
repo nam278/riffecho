@@ -146,7 +146,7 @@ export function AiSettingsSection({
               ? 'Tắt = không thinking, dịch nhanh hơn; chất lượng có thể giảm.'
               : null
           }
-          label="Mức suy luận"
+          label="Mức suy nghĩ"
           onChange={ai.chooseEffort}
           value={ai.effort}
         />

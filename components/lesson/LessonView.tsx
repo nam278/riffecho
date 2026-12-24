@@ -24,7 +24,12 @@ import type { LessonRunner, LessonState } from '@/lib/lesson-runner';
 import { cn } from '@/lib/utils';
 
 import { lessonFailureCopy } from './copy';
-import { GrammarCard, PhraseCard, type LessonSize } from './LessonCards';
+import {
+  capitalised,
+  GrammarCard,
+  PhraseCard,
+  type LessonSize,
+} from './LessonCards';
 import { LessonFailureNote, LessonLoading, lessonButton } from './LessonStates';
 import {
   AFTER_REMOVAL,
@@ -250,7 +255,7 @@ export function LessonView({
               copied={copied?.key === key && copied.ok}
               isNew={index >= newPhrase}
               key={key}
-              onCopy={(near) => copy(key, phrase.en, near)}
+              onCopy={(near) => copy(key, capitalised(phrase.en), near)}
               onPlay={() => onPlay(key, phrase)}
               onPractise={captions ? () => onPractise(phrase) : undefined}
               phrase={phrase}

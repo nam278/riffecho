@@ -121,7 +121,7 @@ const text = () => document.body.textContent!;
 const status = () => document.querySelector('[role="status"]')!.textContent;
 const card = (english: string) =>
   [...document.querySelectorAll('article')].find((node) =>
-    node.textContent!.includes(english),
+    node.textContent!.toLowerCase().includes(english.toLowerCase()),
   )!;
 
 describe('before a lesson', () => {
@@ -215,8 +215,25 @@ describe('a lesson', () => {
       expect.objectContaining({ segmentId: 'seg_65000' }),
     );
     await click(named('Chép', phrase)[0]!);
-    expect(t.write).toHaveBeenCalledWith('get back to you');
+    expect(t.write).toHaveBeenCalledWith('Get back to you');
     expect(named('Đã chép', phrase)).toHaveLength(1);
+  });
+
+  it('starts an English line with a capital, past its quote mark', async () => {
+    await show({
+      state: ready({
+        lesson: {
+          ...LESSON,
+          phrases: [
+            { ...LESSON.phrases[0]!, en: '“no way, not now”' },
+            { ...LESSON.phrases[1]!, en: 'iPhone or nothing' },
+          ],
+        },
+      }),
+    });
+
+    expect(text()).toContain('“No way, not now”');
+    expect(text()).toContain('iPhone or nothing');
   });
 
   it('turns only the playing card into Dừng', async () => {
@@ -247,9 +264,9 @@ describe('a lesson', () => {
       ...document.querySelectorAll('[data-lookup-scope] [data-lookup-text]'),
     ].map((node) => node.textContent);
     expect(lookup).toEqual([
-      'worth it',
-      'get back to you',
-      'we ended up staying home',
+      'Worth it',
+      'Get back to you',
+      'We ended up staying home',
       'I ended up walking.',
     ]);
   });
@@ -277,7 +294,7 @@ describe('a lesson', () => {
     expect(card('end up + V-ing').textContent).toContain('mới');
     expect(card('worth it').textContent).not.toContain('mới');
     expect(scrolled).toHaveLength(1);
-    expect(scrolled[0]).toContain('get back to you');
+    expect(scrolled[0]).toContain('Get back to you');
     expect(status()).toContain('Đã thêm 1 câu, 1 mẫu ngữ pháp');
   });
 
@@ -401,7 +418,7 @@ describe('where the focus goes', () => {
       state: ready({ lesson: MORE, added: { phrases: 1, grammar: 0 } }),
     });
 
-    expect(active()).toContain('no big deal');
+    expect(active()).toContain('No big deal');
     expect(document.activeElement).toBe(card('no big deal'));
   });
 
