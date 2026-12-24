@@ -21,7 +21,7 @@ import {
 } from '@riff/lib/dictation-game';
 
 import { dictationGameVolumeLabel } from '@/state/journey-view';
-import { dictationGameFinalStatusLine } from '@/state/library-view';
+import { dictationGameFinalStatusLine } from '@riff/lib/dictation-game/library';
 
 export const DICTATION_GAME_SHARE_ACTION = 'Chia sẻ';
 export const DICTATION_GAME_SHARE_SUCCESS = 'Đã tạo ảnh chia sẻ.';

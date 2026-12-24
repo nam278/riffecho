@@ -13,7 +13,7 @@ import {
   dictationGameLibraryVolumes,
   dictationGamePrestigeMissingLine,
   type DictationGameLibraryProfileSlice,
-} from '@/state/library-view';
+} from '@riff/lib/dictation-game/library';
 import { DICTATION_GAME_VOLUMES } from '@riff/lib/dictation-game';
 
 function slice(

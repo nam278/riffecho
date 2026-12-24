@@ -49,7 +49,7 @@ import {
   dictationGameLibraryAllPageProgress,
   dictationGameLibraryNgoProgress,
   dictationGameLibraryPageProgress,
-} from './library';
+} from '@/lib/dictation-game/library';
 import {
   DICTATION_GAME_JOURNEY_CHAPTER_CLEARED_LABEL,
   DICTATION_GAME_JOURNEY_CHAPTER_SURVIVED_LABEL,

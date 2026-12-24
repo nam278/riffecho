@@ -97,7 +97,7 @@ import {
   DICTATION_GAME_LIBRARY_TITLE,
   dictationGameLibraryHasContent,
   dictationGameLibrarySummary,
-} from '@/state/library-view';
+} from '@riff/lib/dictation-game/library';
 import { BtwPromptField } from '@/screens/BtwPromptField';
 import { PageSubtitleSettings } from '@/screens/PageSubtitleSettings';
 import { ResetJourney } from '@/screens/ResetJourney';

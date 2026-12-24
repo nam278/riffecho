@@ -71,7 +71,7 @@ import {
   dictationGameLibraryVolumeSelection,
   dictationGameLibraryVolumes,
   type DictationGameLibraryPageCard,
-} from '../library';
+} from '@/lib/dictation-game/library';
 import { dictationGameShareNgoCard } from '../share';
 import { DictationGamePortrait } from './DictationGamePortrait';
 import { ScriptureReader } from './ScriptureReader';

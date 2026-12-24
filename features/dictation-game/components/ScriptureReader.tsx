@@ -46,7 +46,7 @@ import { dictationGameTargetOwnsArrowKeys } from '../keys';
 import {
   dictationGameLibraryReaderPosition,
   type DictationGameLibraryReaderPage,
-} from '../library';
+} from '@/lib/dictation-game/library';
 import { dictationGameSharePageCard } from '../share';
 import { ScriptureStory } from './ScriptureStory';
 

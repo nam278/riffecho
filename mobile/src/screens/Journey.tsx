@@ -68,7 +68,7 @@ import {
   type DictationGameJourneyCompanionView,
   type DictationGameJourneyPlayerView,
 } from '@/state/journey-view';
-import { dictationGamePrestigeMissingLine } from '@/state/library-view';
+import { dictationGamePrestigeMissingLine } from '@riff/lib/dictation-game/library';
 
 /** The protagonist frame changes at chapter-boundary form milestones. */
 const PLAYER_FRAME_CLASS: Record<

@@ -14,7 +14,7 @@ import {
   dictationGameLibrarySummary,
   dictationGameLibraryVolumeSelection,
   dictationGameLibraryVolumes,
-} from '@/features/dictation-game/library';
+} from '@/lib/dictation-game/library';
 import {
   DICTATION_GAME_CHAPTERS,
   DICTATION_GAME_NGOS,

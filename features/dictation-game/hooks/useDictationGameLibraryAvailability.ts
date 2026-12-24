@@ -15,7 +15,7 @@ import { getRiffStorage } from '@/lib/storage';
 import {
   dictationGameLibraryHasContent,
   dictationGameLibrarySummary,
-} from '../library';
+} from '@/lib/dictation-game/library';
 
 export type DictationGameLibraryAvailability = {
   available: boolean;
