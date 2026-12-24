@@ -18,6 +18,7 @@ export function PanelFooter({ panel }: PanelFooterProps) {
     controlsDisabled,
     dictation,
     dictationGame,
+    sentenceReward,
     disabledReason,
     handleCheck,
     handleNext,
@@ -72,8 +73,7 @@ export function PanelFooter({ panel }: PanelFooterProps) {
             onOpenLibrary={openScriptureLibrary}
             play={dictationGame.play}
             profile={dictationGame.profile}
-            reward={dictationGame.reward}
-            sentence={`dictation|${currentSegment.id}`}
+            reward={sentenceReward}
           />
         ) : null}
         <div className="max-h-[60vh] overflow-y-auto overscroll-contain px-1 pb-1">
@@ -145,8 +145,7 @@ export function PanelFooter({ panel }: PanelFooterProps) {
           onOpenLibrary={openScriptureLibrary}
           play={dictationGame.play}
           profile={dictationGame.profile}
-          reward={dictationGame.reward}
-          sentence={`luyen|${activeSegment?.id ?? 'manual'}`}
+          reward={sentenceReward}
         />
       ) : null}
       <GuidedDrillCard

@@ -1242,6 +1242,160 @@ describe('the reward line of a check', () => {
   });
 });
 
+/** A game that is on, with rage for a skill. */
+const playing = () => ({
+  ...noGame,
+  enabled: true,
+  profile: createDefaultDictationGameProfile(),
+  play: { ...createDefaultDictationGamePlay(), rage: 100 },
+  arm: vi.fn(),
+  dismissScripture: vi.fn(),
+});
+
+describe('the battle panel in the Player', () => {
+  const panel = () =>
+    document.querySelector('[aria-label="Hành trình Tây Du Ký"]');
+  const chips = () =>
+    document.querySelectorAll('[aria-label="Chiêu"] button');
+  const cardDialog = () =>
+    document.querySelector('[data-testid="battle-card-dialog"]');
+
+  it('folds while the answer field has focus and opens again after', async () => {
+    game = playing();
+    await mount('dictation');
+    expect(chips()).toHaveLength(3);
+    const field = document.querySelector('textarea')!;
+
+    await act(async () => field.focus());
+    expect(panel()).not.toBeNull();
+    expect(chips()).toHaveLength(0);
+
+    await act(async () => field.blur());
+    await advance(200);
+    expect(chips()).toHaveLength(3);
+  });
+
+  it('folds while a take records', async () => {
+    game = playing();
+    await mount('practice');
+
+    await tap(button('Ghi âm bản của bạn'));
+    await advance(300);
+    expect(panel()).not.toBeNull();
+    expect(chips()).toHaveLength(0);
+
+    await tap(button('Dừng ghi âm bản nói'));
+    await advance(300);
+    expect(chips()).toHaveLength(3);
+  });
+
+  it('arms the tapped skill', async () => {
+    const stub = playing();
+    game = stub;
+    await mount('dictation');
+
+    await tap(chips()[0]);
+
+    expect(stub.arm).toHaveBeenCalledWith('shield');
+  });
+
+  it('opens the card a check dropped, and back closes it', async () => {
+    const stub = playing();
+    game = {
+      ...stub,
+      onChecked: vi.fn(() => {
+        game = {
+          ...stub,
+          reward: {
+            xpDelta: 25,
+            perfect: false,
+            bossDefeated: false,
+            battle: null,
+            quests: [],
+            levelsGained: 0,
+            ngoId: 'ngo-1',
+            scriptureId: null,
+            words: { right: 2, total: 2 },
+            comboBefore: 0,
+            streak: 0,
+            card: { id: 'ngo-1', tier: 'rare', change: 'new' },
+            skill: null,
+          },
+        };
+      }),
+    };
+    await mount('dictation');
+    const field = document.querySelector('textarea')!;
+    const set = Object.getOwnPropertyDescriptor(
+      HTMLTextAreaElement.prototype,
+      'value',
+    )!.set!;
+    await act(async () => {
+      set.call(field, 'the first');
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await tap(textButton('Kiểm tra'));
+    await renderPlayer();
+    await advance(900);
+
+    await tap(document.querySelector('[data-tier="rare"]'));
+    expect(cardDialog()).not.toBeNull();
+
+    await act(async () => {
+      expect(runBackLayer()).toBe(true);
+    });
+    await advance(500);
+    expect(cardDialog()).toBeNull();
+  });
+
+  it('shows what a Luyện check earned on its sentence', async () => {
+    const stub = playing();
+    game = {
+      ...stub,
+      onChecked: vi.fn(() => {
+        game = {
+          ...stub,
+          reward: {
+            xpDelta: 25,
+            perfect: false,
+            bossDefeated: false,
+            battle: null,
+            quests: [],
+            levelsGained: 0,
+            ngoId: null,
+            scriptureId: null,
+            words: { right: 4, total: 4 },
+            comboBefore: 0,
+            streak: 0,
+            card: null,
+            skill: null,
+          },
+        };
+      }),
+    };
+    await mount('practice');
+    await recordTake();
+    await advance(500);
+
+    await tap(textButton('Kiểm tra'));
+    await renderPlayer();
+    await advance(900);
+
+    expect(panel()!.textContent).toContain('+25 XP');
+  });
+
+  it('is gone with the game off, page and all', async () => {
+    game = { ...playing(), enabled: false, scripture: 'chapter-1' };
+    await mount('dictation');
+    await advance(1_000);
+
+    expect(panel()).toBeNull();
+    expect(chips()).toHaveLength(0);
+    expect(document.querySelector('[data-testid="battle-page"]')).toBeNull();
+    expect(runBackLayer()).toBe(false);
+  });
+});
+
 describe('the page of a fallen boss', () => {
   const page = () => document.querySelector('[data-testid="battle-page"]');
   const fallen = () => ({
@@ -1271,6 +1425,20 @@ describe('the page of a fallen boss', () => {
     await act(async () => {
       expect(runBackLayer()).toBe(true);
     });
+    expect(stub.dismissScripture).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes on Đóng', async () => {
+    const stub = fallen();
+    game = { ...stub, scripture: 'chapter-1' };
+    await mount('dictation');
+
+    await tap(
+      [...page()!.querySelectorAll('button')].find(
+        (node) => node.textContent === 'Đóng',
+      ),
+    );
+
     expect(stub.dismissScripture).toHaveBeenCalledTimes(1);
   });
 });

@@ -100,22 +100,48 @@ describe('useAfterStrike', () => {
 });
 
 describe('useSentenceReward', () => {
-  const reward = { xp: 1 };
-  type Props = { reward: { xp: number } | null; sentence: string };
-  const use = (props: Props) => useSentenceReward(props.reward, props.sentence);
+  type Reward = { xp: number } | null;
+  type Props = { reward: Reward; sentence: string };
 
-  it('shows a reward on the sentence it was checked on only', () => {
-    const probe = mount(use, { reward: null, sentence: 'a' } as Props);
-    probe.render({ reward, sentence: 'a' });
-    expect(probe.get()).toBe(reward);
-    probe.render({ reward, sentence: 'b' });
+  function start(first: Props) {
+    const seen: { mark?: (sentence: string) => void } = {};
+    const probe = mount((props: Props) => {
+      const { mark, shownOn } = useSentenceReward(props.reward);
+      seen.mark = mark;
+      return shownOn(props.sentence);
+    }, first);
+    return {
+      ...probe,
+      check: (sentence: string) => act(() => seen.mark!(sentence)),
+    };
+  }
+
+  const earned = { xp: 1 };
+
+  it('shows the reward of a check on the sentence it was sent from', () => {
+    const probe = start({ reward: null, sentence: 'a' });
+    probe.check('a');
     expect(probe.get()).toBeNull();
-    probe.render({ reward, sentence: 'a' });
+    probe.render({ reward: earned, sentence: 'a' });
+    expect(probe.get()).toBe(earned);
+    probe.render({ reward: earned, sentence: 'b' });
+    expect(probe.get()).toBeNull();
+    probe.render({ reward: earned, sentence: 'a' });
     expect(probe.get()).toBeNull();
   });
 
-  it('keeps an older reward out of a panel mounted after it', () => {
-    const probe = mount(use, { reward, sentence: 'a' });
+  it('keeps a reward written after the learner moved on to itself', () => {
+    const probe = start({ reward: null, sentence: 'a' });
+    probe.check('a');
+    probe.render({ reward: null, sentence: 'b' });
+    probe.render({ reward: earned, sentence: 'b' });
+    expect(probe.get()).toBeNull();
+  });
+
+  it('keeps the reward of an earlier check off a check that did not count', () => {
+    const probe = start({ reward: earned, sentence: 'a' });
+    expect(probe.get()).toBeNull();
+    probe.check('a');
     expect(probe.get()).toBeNull();
   });
 });

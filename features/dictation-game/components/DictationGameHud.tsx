@@ -11,7 +11,6 @@ import { useState } from 'react';
 import { BattleCardDialog } from '@/components/game/BattleDialogs';
 import { BattlePanel } from '@/components/game/BattlePanel';
 import { dictationGameBattleView } from '@/components/game/battle-view';
-import { useSentenceReward } from '@/components/game/use-beat';
 import { Button } from '@/components/ui/button';
 import type {
   DictationGamePlay,
@@ -35,10 +34,8 @@ import { StoryBanner } from './StoryBanner';
 type DictationGameHudProps = {
   profile: DictationGameProfile;
   play: DictationGamePlay;
-  /** Last counted reward in this panel session; null before the first check. */
+  /** The reward of the check on the sentence on screen; null otherwise. */
   reward: DictationGameReward | null;
-  /** The sentence on screen: a reward is shown only on the one it came from. */
-  sentence: string;
   armedSkill: DictationGameSkill | null;
   onArm: (skill: DictationGameSkill | null) => void;
   /** Opens the read-only Tàng Kinh Các library from the book icon. */
@@ -51,17 +48,15 @@ export function DictationGameHud({
   profile,
   play,
   reward,
-  sentence,
   armedSkill,
   onArm,
   onOpenLibrary,
   onOpenJourney,
 }: DictationGameHudProps) {
-  const shown = useSentenceReward(reward, sentence);
   const view = dictationGameBattleView({
     profile,
     play,
-    reward: shown,
+    reward,
     armedSkill,
   });
   const hud = dictationGameHud(profile);

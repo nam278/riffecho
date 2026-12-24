@@ -81,7 +81,10 @@ import {
   dictationGameBattlePage,
   dictationGameBattleView,
 } from '@riff/components/game/battle-view';
-import { useAfterStrike } from '@riff/components/game/use-beat';
+import {
+  useAfterStrike,
+  useSentenceReward,
+} from '@riff/components/game/use-beat';
 import { onAppBackground } from '@/platform/app-lifecycle';
 import type { Segment } from '@riff/lib/messages';
 import type { PlayerAdapter } from '@/platform/player';
@@ -981,20 +984,14 @@ export function PlayerScreen({
 
   // Tây Du Ký game (#174): the AppShell controller owns one counted set
   // shared by Nghe chép Kiểm tra and Luyện Kiểm tra for the app session.
-  // The reward line belongs to the sentence just checked, in this mode:
-  // any other sentence or mode drops it.
-  const [rewardFor, setRewardFor] = useState<{
-    sentence: string;
-    before: typeof game.reward;
-  } | null>(null);
-  const rewardRef = useRef(game.reward);
-  rewardRef.current = game.reward;
+  // The reward belongs to the sentence just checked, in this mode: any other
+  // sentence or mode drops it.
+  const { mark: markChecked, shownOn: rewardShownOn } = useSentenceReward(
+    game.reward,
+  );
   const handleGameChecked = useCallback(
     (event: DictationCheckedEvent) => {
-      setRewardFor({
-        sentence: `dictation|${event.segment.id}`,
-        before: rewardRef.current,
-      });
+      markChecked(`dictation|${event.segment.id}`);
       game.onChecked(
         event.videoId,
         event.segment.id,
@@ -1002,7 +999,7 @@ export function PlayerScreen({
         event.bypassAction,
       );
     },
-    [game.onChecked],
+    [game.onChecked, markChecked],
   );
   // Switching Xem → Nghe chép starts at the sentence being watched (§6.3);
   // the stored resume segment is only the fallback (see watch.ts helper).
@@ -1217,12 +1214,7 @@ export function PlayerScreen({
   const rewardSentence = dictationMode
     ? `dictation|${dictationSegmentId}`
     : `${mode}|${effectiveSegment?.id}`;
-  if (rewardFor !== null && rewardFor.sentence !== rewardSentence) {
-    setRewardFor(null);
-  }
-  // `before`: a check that did not count leaves the old reward in place.
-  const shownReward =
-    rewardFor !== null && game.reward !== rewardFor.before ? game.reward : null;
+  const shownReward = rewardShownOn(rewardSentence);
 
   // `/btw` chat (#184): the hook lives in the Player so closing the
   // sheet never aborts an answer; leaving the Player aborts it. The
@@ -1585,7 +1577,7 @@ export function PlayerScreen({
     // Only Kiểm tra commits to the game (#174): retry/skip/next never
     // reach onChecked, and the shared counted set dedupes per sentence.
     if (result !== null) {
-      setRewardFor({ sentence: `practice|${segment.id}`, before: game.reward });
+      markChecked(`practice|${segment.id}`);
       game.onChecked(videoId, segment.id, result);
     }
   };

@@ -3,7 +3,7 @@
  * sentence a reward belongs to. No rule of the game lives here.
  */
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 /** Words land, the HP drops and the combo pops within this; then the card. */
 export const BATTLE_STRIKE_MS = 900;
@@ -48,23 +48,34 @@ export function useAfterStrike<T extends string>(id: T | null): T | null {
 }
 
 /**
- * The reward, while the sentence it arrived on is on screen. Once the learner
- * moves on, the panel returns to the foe ahead and its skills.
+ * The reward of the check sent from the sentence on screen, for both apps.
+ *
+ * `mark` names that sentence as the check is sent: the reward the game writes
+ * next is its own, however late it arrives. `shownOn`, called once per render
+ * with the sentence now on screen, gives that reward only there; once the
+ * learner moves on it is dropped for good. A check that did not count leaves
+ * the earlier reward in place, which is not shown again.
  */
-export function useSentenceReward<T extends object>(
-  reward: T | null,
-  sentence: string,
-): T | null {
-  const [state, setState] = useState<{
-    reward: T | null;
-    sentence: string | null;
-  }>({ reward, sentence: null });
+export function useSentenceReward<T extends object>(reward: T | null) {
+  const [checked, setChecked] = useState<{
+    sentence: string;
+    before: T | null;
+  } | null>(null);
+  const latest = useRef(reward);
+  latest.current = reward;
 
-  if (state.reward !== reward) {
-    setState({ reward, sentence });
-  } else if (state.sentence !== null && state.sentence !== sentence) {
-    setState({ reward, sentence: null });
-  }
+  const mark = useCallback((sentence: string) => {
+    setChecked({ sentence, before: latest.current });
+  }, []);
 
-  return state.reward === reward && state.sentence === sentence ? reward : null;
+  const shownOn = (sentence: string): T | null => {
+    if (checked === null) return null;
+    if (checked.sentence !== sentence) {
+      setChecked(null);
+      return null;
+    }
+    return reward !== checked.before ? reward : null;
+  };
+
+  return { mark, shownOn };
 }

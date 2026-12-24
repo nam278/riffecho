@@ -37,6 +37,7 @@ export function usePanelDrill(
     controlsDisabled,
     dictationGame,
     dictationIgnoreEdgeExtrasPreference,
+    markChecked,
     mode,
     modeCapabilities,
     nextRiffId,
@@ -368,6 +369,7 @@ export function usePanelDrill(
       return;
     }
     setCheckResult(result);
+    markChecked(`${mode}|${activeSegment.id}`);
     // The single panel-level useDictationGame instance dedupes by
     // `videoId + segment.id`, so a sentence already counted in Nghe chép does
     // not count again here (and vice versa) in this panel session.
@@ -384,6 +386,8 @@ export function usePanelDrill(
     dictationGame.onChecked,
     dictationIgnoreEdgeExtrasPreference.ignoreEdgeExtras,
     liveTranscript.text,
+    markChecked,
+    mode,
     range,
     view.videoId,
   ]);

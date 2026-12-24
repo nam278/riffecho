@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 
+import { useSentenceReward } from '@/components/game/use-beat';
 import { useAiConfig } from '@/features/ai/hooks/useAiConfig';
 import { useAiProviderPreference } from '@/features/ai/hooks/useAiProviderPreference';
 import { useBtwChat } from '@/features/ai/hooks/useBtwChat';
@@ -130,6 +131,10 @@ export function usePanelState() {
   const dictationGame = useDictationGame({
     enabled: dictationGamePreference.enabled,
   });
+  // The panel names the sentence as it sends a check; the reward belongs to it.
+  const { mark: markChecked, shownOn: rewardShownOn } = useSentenceReward(
+    dictationGame.reward,
+  );
 
   // The journey drawer only exists while the game is on and its profile is
   // loaded; turning the game off never leaves a modal over the panel.
@@ -167,7 +172,10 @@ export function usePanelState() {
     stopRiff: session.stopRiff,
     setVideoRate: session.setVideoRate,
     isAd: view.isAd,
-    onChecked: dictationGame.onChecked,
+    onChecked: (event) => {
+      markChecked(`dictation|${event.segment.id}`);
+      dictationGame.onChecked(event);
+    },
   });
 
   // Nghe chép hides every sentence until it is checked or revealed. Only that
@@ -225,6 +233,11 @@ export function usePanelState() {
           null)
         : null,
     [displayActiveId, view.segments],
+  );
+  const sentenceReward = rewardShownOn(
+    modeCapabilities.dictation
+      ? `dictation|${dictation.currentSegment?.id}`
+      : `${mode}|${activeSegment?.id}`,
   );
   const btwChat = useBtwChat({
     videoId: view.videoId,
@@ -570,6 +583,8 @@ export function usePanelState() {
     view,
     dictation,
     dictationGame,
+    markChecked,
+    sentenceReward,
     dictationGamePreference,
     dictationGameLibrary,
     dictationIgnoreEdgeExtrasPreference,
