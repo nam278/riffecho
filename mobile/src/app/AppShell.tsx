@@ -272,7 +272,11 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
             }}
             notice={playlistNoticeFor(route, setRoute)}
             onOpenSettings={() =>
-              setRoute({ name: 'settings', returnTo: route })
+              setRoute({
+                name: 'settings',
+                openAtLesson: true,
+                returnTo: route,
+              })
             }
             source={route.source}
             storage={storage}
@@ -302,9 +306,7 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
         ) : route.name === 'settings' ? (
           <SettingsScreen
             onBack={route.returnTo === undefined ? undefined : goBack}
-            openAtLesson={
-              route.returnTo !== undefined && route.tab === undefined
-            }
+            openAtLesson={route.openAtLesson}
             onAppearanceChange={(theme, skin) => {
               appearance.setTheme(theme);
               appearance.setSkin(skin);

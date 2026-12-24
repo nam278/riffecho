@@ -220,7 +220,7 @@ type PlayerProps = {
   onBack: () => void;
   onModeChange: (mode: PracticeMode) => void;
   /** To the Mẫu câu group of Cài đặt. */
-  onOpenSettings?: () => void;
+  onOpenSettings: () => void;
   /** The list the video was opened from, for **Tự chuyển video**. */
   source?: VideoSource;
   /** Played videos and list pages; the app shell keeps them for the session. */
@@ -2887,7 +2887,7 @@ export function PlayerScreen({
               </div>
             ) : null
           }
-          onOpenSettings={() => onOpenSettings?.()}
+          onOpenSettings={onOpenSettings}
           onPractise={practisePhrase}
           playDisabled={soundBlocked || adapter === null}
         />

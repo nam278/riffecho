@@ -33,8 +33,11 @@ export type Route =
       cardsOf?: number;
       returnTo?: PlayerRoute;
     }
-  /** `returnTo`: the Mẫu câu tab that sent the learner to its settings. */
-  | { name: 'settings'; tab?: string; returnTo?: PlayerRoute }
+  /**
+   * `openAtLesson`: opened from the Mẫu câu tab, at its group. `returnTo`:
+   * that Player, the way back.
+   */
+  | { name: 'settings'; openAtLesson?: true; returnTo?: PlayerRoute }
   /** Trình duyệt dịch home (#218): address entry for the in-app reader. */
   | { name: 'reader' }
   /** Article host (#218): the original page in the second native WebView. */
@@ -102,9 +105,7 @@ export function parentRoute(route: Route): Route | null {
     case 'library':
       if (route.from === 'settings') {
         // Back on the tab that links to the library, not at the lesson group.
-        return route.returnTo === undefined
-          ? { name: 'settings' }
-          : { name: 'settings', tab: 'general', returnTo: route.returnTo };
+        return { name: 'settings', returnTo: route.returnTo };
       }
       return route.cardsOf === undefined
         ? { name: 'journey' }
