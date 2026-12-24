@@ -251,11 +251,8 @@ export function useRiffPlayback() {
     [stopLoopIfNeeded],
   );
 
+  /** The Luyện speed, sent at once so a playing pass takes it. */
   const setRate = useCallback((rate: number) => {
-    useRiffStore.getState().setRate(rate);
-  }, []);
-
-  const commitRate = useCallback((rate: number) => {
     useRiffStore.getState().setRate(rate);
     const state = useRiffStore.getState();
     if (state.videoId === null || state.tabId === null) {
@@ -308,7 +305,6 @@ export function useRiffPlayback() {
       seekToSegment,
       recordAttempt,
       setRate,
-      commitRate,
       setVideoRate,
     }),
     [
@@ -322,7 +318,6 @@ export function useRiffPlayback() {
       seekToSegment,
       recordAttempt,
       setRate,
-      commitRate,
       setVideoRate,
     ],
   );

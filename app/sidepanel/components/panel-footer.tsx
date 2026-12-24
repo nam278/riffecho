@@ -193,7 +193,6 @@ export function PanelFooter({ panel }: PanelFooterProps) {
         onPlayTake={handlePlayTake}
         onPrevious={handlePrevious}
         onRateChange={session.setRate}
-        onRateCommit={session.commitRate}
         onRecord={handleRecord}
         onRetry={handleRetry}
         onSkip={handleSkip}

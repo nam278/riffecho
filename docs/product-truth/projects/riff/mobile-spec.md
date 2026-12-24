@@ -292,7 +292,7 @@ type Route =
 - Focus mode: video thu nhỏ, card câu hỏi chiếm phần lớn màn hình.
 - Không autofocus input để tránh bật bàn phím ngoài ý muốn; tap input mới mở bàn phím.
 - **Nghe câu** phát một lượt (repeats 1, gap 0); replay bằng nút.
-- Rate 0.75/1 như extension.
+- **Tốc độ nghe:** một control chung với Luyện và extension, sáu bước 0.5x–2x (44pt, hẹp thì 3+3; 2026-12-24).
 - **Kiểm tra**:
   - Đúng/không đúng đều hiện diff từng từ.
   - Đáp án đúng hiện sau khi check hoặc reveal.
@@ -608,7 +608,7 @@ Danh sách port:
 | `components/EmptyState*` | `components/` | |
 | `components/ui/*` (21 file) | `components/ui/` | shadcn copy-in |
 | `features/dictation/components/DictationCard.tsx`, `DictationSummary.tsx`, `DictationEmptyState.tsx` | `features/dictation/` | layout mobile |
-| `features/drill/components/GuidedDrillCard.tsx`, `LiveTranscriptPanel.tsx`, `LoopBar.tsx`, `ManualAbPanel.tsx` | `features/drill/` | |
+| `features/drill/components/GuidedDrillCard.tsx`, `LiveTranscriptPanel.tsx`, `ManualAbPanel.tsx` | `features/drill/` | |
 | `features/transcript/components/SegmentList.tsx` | `features/transcript/` | |
 | `features/session/components/VideoHeader.tsx` | `components/` | |
 | `features/settings/components/SettingsContent.tsx`, `SpeakingSettingsSection.tsx` | `features/settings/` | bỏ prop extension-only |
@@ -919,7 +919,7 @@ export type SpeechEngine = {
 - Lưu blob trong memory; playback bằng `<audio>` + object URL; revoke khi xong.
 - Waveform: `AnalyserNode` (fftSize 256) → 24 bars, cập nhật 10Hz.
 - **Pause video trước khi ghi** (hard rule): mobile chờ video dừng thật (poll `isPaused`, trần 3s dùng chung `PAUSE_WAIT_TIMEOUT_MS`) trước khi mở micro; không dừng được thì không ghi và hiện copy `pause-timeout` của extension (chủ app 2026-12-13/14 — trước đây chỉ `pause()` rồi chờ settle 150ms không kiểm chứng).
-- **Tự dừng theo trần như extension:** take tự dừng ở `autoStopMs(câu)` = min(15s, max(6s, thời lượng câu + 2s)) dùng chung `lib/recorder`; đồng hồ trên thẻ hiện `đã ghi / trần`. Nghe chép: Kiểm tra cũng dừng lượt phát như Xem đáp án, và tốc độ chọn áp dụng ngay cho lượt đang phát (không chỉ lượt sau) — parity extension 2026-12-14. Tốc độ nghe mẫu ở Luyện là dải riêng 0.5–2 (chips), không dùng tập `[0.75, 1]` của Nghe chép. Phát lại bản ghi lỗi hiện copy “Không phát được bản ghi — thử lại.” như extension (trước đây im lặng).
+- **Tự dừng theo trần như extension:** take tự dừng ở `autoStopMs(câu)` = min(15s, max(6s, thời lượng câu + 2s)) dùng chung `lib/recorder`; đồng hồ trên thẻ hiện `đã ghi / trần`. Nghe chép: Kiểm tra cũng dừng lượt phát như Xem đáp án, và tốc độ chọn áp dụng ngay cho lượt đang phát (không chỉ lượt sau) — parity extension 2026-12-14. Luyện và Nghe chép dùng cùng control **Tốc độ nghe** (0.5x–2x), mỗi mode giữ tốc độ riêng (2026-12-24). Phát lại bản ghi lỗi hiện copy “Không phát được bản ghi — thử lại.” như extension (trước đây im lặng).
 - Không lưu take.
 - **Từ chối nhận dạng giọng nói vẫn ghi được (2026-12-24):** trạng thái quyền trên iOS gộp cả nhận dạng giọng nói, nên gặp `denied` app vẫn thử `getUserMedia` và để lỗi của nó quyết định; mở được micro thì coi là `granted`. Trang đang ẩn sau hộp xin quyền thì không bắt đầu ghi.
 - **Dừng Máy nghe (2026-12-24):** text về muộn của lượt cũ bị bỏ; lỗi xảy ra lúc đang dừng vẫn hiện; dừng khi engine OS còn đang khởi động vẫn gọi native stop, và lần khởi động đã hỏng trước đó được báo (không kết thúc im lặng với chữ rỗng); lỗi xảy ra lúc dừng mà đã nghe được chữ thì chỉ là dòng gợi ý, **Kiểm tra** vẫn bật (lỗi giữa chừng take vẫn chặn như cũ); recorder dừng lỗi vẫn kết thúc phiên Máy nghe.

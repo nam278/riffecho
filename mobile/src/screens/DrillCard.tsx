@@ -26,13 +26,10 @@ import {
 } from 'lucide-react';
 
 import { DictationResultView } from '@riff/components/DictationResultView';
+import { RateToggle } from '@riff/components/RateToggle';
 import { SentenceNavRow } from '@riff/components/SentenceNavRow';
 import { Badge } from '@riff/components/ui/badge';
 import { Button } from '@riff/components/ui/button';
-import {
-  ToggleGroup,
-  ToggleGroupItem,
-} from '@riff/components/ui/toggle-group';
 import { useBackDismiss } from '@/app/use-back';
 import type { DictationResult } from '@riff/lib/dictation';
 import {
@@ -60,8 +57,6 @@ import {
   type RecorderUiStage,
 } from '@/state/use-recorder';
 
-/** Luyện sample rates: the extension LoopBar range (0.5–2) as chips. */
-const LUYEN_RATES = [0.5, 0.75, 1, 1.25, 1.5, 2] as const;
 
 // The disclosure must follow the actual engine (lib copy branches on it):
 // on-device keeps audio on the machine, Gemini streams it to Google —
@@ -114,7 +109,7 @@ export type DrillCardProps = {
   live: DrillCardLiveView;
   checkGate: DrillCheckGate;
   checkResult: DictationResult | null;
-  /** Sample rate 0.5–2 (extension LoopBar range; not Nghe chép rates). */
+  /** Luyện's own speed; Nghe chép keeps another. */
   rate: number;
   onRateChange: (rate: number) => void;
   onPlaySample: () => void;
@@ -679,32 +674,7 @@ export function DrillCard(props: DrillCardProps) {
           className="mt-2 space-y-2 border-t-2 border-dashed border-foreground/25 pt-2"
           id={optionsId}
         >
-          <div>
-            <p className="text-[10px] font-black tracking-[0.08em] uppercase">
-              Tốc độ nghe mẫu
-            </p>
-            <ToggleGroup
-              aria-label="Tốc độ nghe mẫu"
-              className="comic-shadow-sm mt-1 w-full flex-wrap gap-0.5 rounded-lg border-2 border-foreground bg-card p-0.5"
-              onValueChange={(values) => {
-                const next = LUYEN_RATES.find(
-                  (candidate) => String(candidate) === values[0],
-                );
-                if (next !== undefined) onRateChange(next);
-              }}
-              value={[String(rate)]}
-            >
-              {LUYEN_RATES.map((value) => (
-                <ToggleGroupItem
-                  className="min-h-11 min-w-0 flex-[1_1_30%] rounded-md px-2 text-sm font-black data-[pressed]:bg-primary data-[pressed]:text-primary-foreground min-[360px]:flex-[1_1_0%]"
-                  key={value}
-                  value={String(value)}
-                >
-                  {value}x
-                </ToggleGroupItem>
-              ))}
-            </ToggleGroup>
-          </div>
+          <RateToggle onChange={onRateChange} rate={rate} size="touch" />
           <p className="text-[10px] leading-snug font-bold text-muted-foreground">
             Bản ghi chỉ nằm trên máy và mất khi đổi câu, đổi chế độ hoặc rời video này.
           </p>

@@ -8,6 +8,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { act } from 'react-dom/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { PLAYBACK_RATES } from '@riff/lib/playback-rate';
+
 import { DictationCard } from '@/screens/DictationCard';
 import { DictationSummary } from '@/screens/DictationSummary';
 import { DrillCard, type DrillCardProps } from '@/screens/DrillCard';
@@ -771,4 +773,54 @@ describe('a diff taller than the room it has', () => {
     expect(scroller.children).toHaveLength(1);
     expect(scroller.firstElementChild?.className).toContain('shrink-0');
   });
+});
+
+describe('one speed control for Luyện and Nghe chép (owner 2026-12-24)', () => {
+  const cards = [
+    [
+      'Nghe chép',
+      'Mở tuỳ chọn nghe chép',
+      (rate: number, onRateChange: (rate: number) => void) =>
+        dictation({ rate: rate as never, onRateChange }),
+    ],
+    [
+      'Luyện',
+      'Mở tuỳ chọn luyện',
+      (rate: number, onRateChange: (rate: number) => void) =>
+        drill({ rate, onRateChange }),
+    ],
+  ] as const;
+
+  it.each(cards)(
+    'offers the shared steps at 44pt first in Tuỳ chọn (%s)',
+    async (_name, open, card) => {
+      const onRateChange = vi.fn();
+      const { container } = await render(card(1, onRateChange));
+      await act(async () => button(container, open).click());
+      const trigger = container.querySelector('[aria-controls]')!;
+      const panel = document.getElementById(
+        trigger.getAttribute('aria-controls')!,
+      )!;
+      const group = panel.querySelector('[role="group"]')!;
+      const steps = [...group.querySelectorAll('button')];
+
+      expect(panel.firstElementChild!.contains(group)).toBe(true);
+      expect(
+        document.getElementById(group.getAttribute('aria-labelledby')!)
+          ?.textContent,
+      ).toBe('Tốc độ nghe');
+      expect(steps.map((step) => step.textContent)).toEqual(
+        PLAYBACK_RATES.map((rate) => `${rate}x`),
+      );
+      expect(
+        steps.every((step) => step.classList.contains('min-h-11')),
+      ).toBe(true);
+
+      await act(async () => button(container, '1x').click());
+      expect(onRateChange).not.toHaveBeenCalled();
+      expect(button(container, '1x').getAttribute('aria-pressed')).toBe(
+        'true',
+      );
+    },
+  );
 });

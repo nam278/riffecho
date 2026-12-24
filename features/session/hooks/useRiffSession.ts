@@ -39,7 +39,6 @@ export type RiffSession = {
   /** One saved take = one attempt; never changes the legacy status. */
   recordAttempt: (riffId: string) => void;
   setRate: (rate: number) => void;
-  commitRate: (rate: number) => void;
   /** Change the video rate without changing the saved riff-speed setting. */
   setVideoRate: (rate: number) => void;
   setPointA: () => Promise<void>;

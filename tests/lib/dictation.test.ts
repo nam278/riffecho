@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  DICTATION_RATES,
   MAX_DICTATION_SESSIONS,
   checkedDictationResult,
   checkDictation,
@@ -164,18 +163,18 @@ describe('dictation session', () => {
     expect(skipped.rate).toBe(last.rate);
   });
 
-  it('clamps the local play rate to 0.75x/1x only', () => {
-    expect(DICTATION_RATES).toEqual([0.75, 1]);
+  it('takes the shared listening speeds as its local play rate', () => {
     expect(isDictationRate(0.75)).toBe(true);
     expect(isDictationRate(1)).toBe(true);
-    expect(isDictationRate(0.5)).toBe(false);
+    expect(isDictationRate(0.5)).toBe(true);
+    expect(isDictationRate(0.9)).toBe(false);
     expect(isDictationRate('1')).toBe(false);
 
     const session = createDictationSession(SEGMENTS, 'seg_1');
     const slower = setDictationRate(session, 0.75);
     expect(slower.rate).toBe(0.75);
     expect(slower.currentSegmentId).toBe('seg_1');
-    expect(setDictationRate(session, 0.5)).toBe(session);
+    expect(setDictationRate(session, 0.9 as never)).toBe(session);
   });
 
   it('builds a concealed row label that never leaks the sentence text', () => {
