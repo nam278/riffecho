@@ -337,6 +337,9 @@ export function DictationCard({
             // Disabling would drop the focus, and an ad ends on its own.
             readOnly={answered || disabled}
             ref={textareaRef}
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
             value={draft}
           />
 

@@ -468,3 +468,14 @@ describe('the next step after an answer', () => {
     expect(navRow(render(patch))).not.toContain(filledNext);
   });
 });
+
+describe('the dictation field', () => {
+  // A spelling hint or an autocorrection would give the answer away.
+  it('lets the browser neither check nor correct the words', () => {
+    const field = render({}).querySelector('textarea')!;
+
+    expect(field.getAttribute('spellcheck')).toBe('false');
+    expect(field.getAttribute('autocorrect')).toBe('off');
+    expect(field.getAttribute('autocapitalize')).toBe('none');
+  });
+});
