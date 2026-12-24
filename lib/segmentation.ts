@@ -180,7 +180,8 @@ const NOT_NAMES = new Set(
   (
     'yes no ok okay we i you she they it this that these those thank thanks ' +
     'what why how is are was were not very here there now so well please ' +
-    'sorry hello nothing never our your their vâng viva vive hasta'
+    'sorry hello nothing never our your their goodbye great ' +
+    'vâng dạ không có chào viva vive hasta'
   ).split(' '),
 );
 /**

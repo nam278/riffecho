@@ -38,7 +38,7 @@ export type DictationGameView = {
   enabled: boolean;
   /** Null until the first read resolves; the HUD stays hidden meanwhile. */
   profile: DictationGameProfile | null;
-  /** Rage, boss damage, card tiers and daily progress; null like `profile`. */
+  /** Rage, boss damage and card tiers; null like `profile`. */
   play: DictationGamePlay | null;
   /** Skill waiting for the next counted check. */
   armedSkill: DictationGameSkill | null;

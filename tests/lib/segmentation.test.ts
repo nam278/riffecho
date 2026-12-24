@@ -127,6 +127,13 @@ describe('credit cues', () => {
     "Editor: Let's Go",
     "Editor: Can't Stop",
     'Người dịch: Vâng',
+    // Answers and greetings, with nothing to mark them as said.
+    'Người dịch: Dạ',
+    'Người dịch: Không',
+    'Người dịch: Có',
+    'Người dịch: Chào',
+    'Translator: Goodbye',
+    'Editor: Great.',
     // A year after a preposition, a month or a season is a date being said.
     'Editor: In 2020.',
     'Editor: Since 2010',

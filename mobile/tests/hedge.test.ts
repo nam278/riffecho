@@ -5,6 +5,8 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { TRANSCRIPT_FETCH_TIMEOUT_MS } from '@riff/lib/background-transcript';
+
 import { loadCaptions } from '@/platform/captions';
 import { createNativeFetch, type NativeHttpResponse } from '@/platform/http';
 import { searchYouTube } from '@/state/youtube-search';
@@ -223,6 +225,22 @@ describe('the caption fetch', () => {
     expect(loaded).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ ok: true }),
     );
+  });
+
+  it('still gives up in time for a caller who could leave', async () => {
+    const { calls, signals, fetchImpl } = bridge();
+    const loaded = vi.fn();
+    void loadCaptions('dQw4w9WgXcQ', {
+      fetchImpl,
+      signal: new AbortController().signal,
+    }).then(loaded);
+    await tick(TRANSCRIPT_FETCH_TIMEOUT_MS + 100);
+    expect(loaded).toHaveBeenCalledExactlyOnceWith({
+      ok: false,
+      reason: 'fetch-failed',
+    });
+    expect(calls).toHaveLength(2);
+    expect(signals.every((signal) => signal.aborted)).toBe(true);
   });
 
   it('sends nothing more once the caller has left', async () => {

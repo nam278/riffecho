@@ -1548,6 +1548,17 @@ describe('Xem keeps the active row in view (§6.3)', () => {
     expect(await resume()).toBe('seg_300000');
   });
 
+  it('is past entering once the video has left the row, even back on it', async () => {
+    const emit = heard();
+    await playOn();
+    scrolled.length = 0;
+    // Paused, and seeked back to the sentence Xem was entered on.
+    Object.assign(adapter.media, { state: 2, time: 6_000 });
+    await emit(2);
+    await advance(700);
+    expect(scrolled).toEqual([]);
+  });
+
   it('does not wait for a scroll the learner had no hand in', async () => {
     useLongList();
     adapter.media.playsAs = 1;
