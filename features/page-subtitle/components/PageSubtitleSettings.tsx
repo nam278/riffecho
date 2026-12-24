@@ -557,7 +557,7 @@ export function PageSubtitleSettings({
 
       <PreferenceToggle
         checked={pageSubtitle}
-        hint="Hiện câu đang phát (EN + VI nếu bật dịch) trên trang YouTube, cả khi panel đóng."
+        hint="Hiện câu đang phát (EN + VI nếu bật dịch) trên trang YouTube, cả khi panel đóng. Chọn chữ trên thanh để tra."
         label="Phụ đề trên trang"
         onChange={onPageSubtitleChange}
       />

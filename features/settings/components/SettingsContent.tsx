@@ -304,7 +304,7 @@ export function SettingsContent({
           {translation.enabled && translation.source === 'auto' ? (
             <PreferenceToggle
               checked={translation.preferAiOverOnDevice}
-              hint="Thứ tự: phụ đề tiếng Việt có sẵn → AI → YouTube tự dịch → dịch trên máy. AI cần key và có thể tốn token; AI lỗi thì sang bước sau và báo cho bạn."
+              hint="Thứ tự khi bật: phụ đề tiếng Việt có sẵn → AI → YouTube tự dịch → On-device. AI cần key và có thể tốn token; AI lỗi thì sang bước sau và báo cho bạn."
               label="Ưu tiên AI trong Tự động"
               onChange={translation.setPreferAiOverOnDevice}
             />
