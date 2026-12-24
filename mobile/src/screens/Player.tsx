@@ -322,8 +322,11 @@ export function PlayerScreen({
     };
   }, [storage, videoId, videoOpened]);
 
+  /** A retry's newer reason for there being no sentences. */
+  const [rereadGap, setRereadGap] = useState<CaptionGap | null>(null);
   /** Read only where there are no sentences. */
-  const captionGap: CaptionGap = opened?.captionGap ?? 'no-captions';
+  const captionGap: CaptionGap =
+    rereadGap ?? opened?.captionGap ?? 'no-captions';
   /** A request that failed, not a video without captions. */
   const captionsFailed = captionGap !== 'no-captions';
 
@@ -388,40 +391,54 @@ export function PlayerScreen({
   const soundBlocked = errorNotice !== null;
   const retryPlayer = () => {
     setPlayerError(null);
+    setRereadGap(null);
     setRetryNonce((n) => n + 1);
   };
-  // The owner may have allowed embedding since the record was saved: read
-  // the captions reply again, then mount the player anew.
+  // One captions re-read at a time; leaving the video drops it.
   const [rereading, setRereading] = useState(false);
   const rereadLeaveRef = useRef<AbortController | null>(null);
-  useEffect(() => () => rereadLeaveRef.current?.abort(), [videoId]);
-  /** Ask for captions that failed; a new answer opens the video again. */
-  const retryCaptions = () => {
+  /** Captions came: the player is to be mounted anew (see below). */
+  const [captionsArrived, setCaptionsArrived] = useState(false);
+  useEffect(
+    () => () => {
+      rereadLeaveRef.current?.abort();
+      setRereading(false);
+      setRereadGap(null);
+      setCaptionsArrived(false);
+    },
+    [videoId],
+  );
+  const reread = (run: (signal: AbortSignal) => Promise<void>) => {
+    const request = new AbortController();
+    rereadLeaveRef.current = request;
     setRereading(true);
-    rereadLeaveRef.current = new AbortController();
-    const { signal } = rereadLeaveRef.current;
-    // Captions that now load take over at the place saved here.
-    void flushWatchPosition()
-      .then(() => rereadCaptions(storage, videoId, signal))
-      .then(async (gap) => {
-        if (signal.aborted || gap === captionGap) return;
-        // The player is mounted anew: it starts from what is saved now.
-        await flushWatchPosition();
-        retryPlayer();
-      })
-      .catch(() => undefined)
-      .finally(() => setRereading(false));
-  };
-  const rereadAndRetry = () => {
-    setRereading(true);
-    rereadLeaveRef.current = new AbortController();
-    void rereadCaptions(storage, videoId, rereadLeaveRef.current.signal)
+    void run(request.signal)
       .catch(() => undefined)
       .finally(() => {
-        setRereading(false);
-        retryPlayer();
+        if (!request.signal.aborted) setRereading(false);
       });
   };
+  const cancelReread = () => {
+    rereadLeaveRef.current?.abort();
+    setRereading(false);
+  };
+  /** Ask for captions that failed. Only their arrival opens the video again. */
+  const retryCaptions = () =>
+    reread(async (signal) => {
+      // Captions that now load take over at the place saved here.
+      await flushWatchPosition();
+      const gap = await rereadCaptions(storage, videoId, signal);
+      if (signal.aborted) return;
+      if (gap === null) setCaptionsArrived(true);
+      else setRereadGap(gap);
+    });
+  // The owner may have allowed embedding since the record was saved: read
+  // the captions reply again, then mount the player anew.
+  const rereadAndRetry = () =>
+    reread(async (signal) => {
+      await rereadCaptions(storage, videoId, signal).catch(() => undefined);
+      if (!signal.aborted) retryPlayer();
+    });
   // Opt-in background audio (mobile spec §8.8): native session/service
   // lives only while Xem is playing with the setting on. The returned
   // check tells the background handler when a platform hidden-pause is
@@ -1401,6 +1418,20 @@ export function PlayerScreen({
     luyenMode &&
     (recorder.stage === 'recording' || recorder.stage === 'requesting');
   const gameFolded = useHeldUntilTapEnds(fieldTyping || takeRecording);
+
+  // A/B work is not pulled from under the learner: starting it drops a retry
+  // still waiting, and captions already here wait until it is off screen.
+  const abStarted = manualAb.panelOpen || takeRecording;
+  useEffect(() => {
+    if (abStarted) cancelReread();
+  }, [abStarted]);
+  const abOnScreen = manualAb.panelOpen || manualTraining;
+  useEffect(() => {
+    if (!captionsArrived || abOnScreen || takeRecording) return;
+    setCaptionsArrived(false);
+    // The player is mounted anew: it starts from what is saved now.
+    void flushWatchPosition().then(retryPlayer);
+  }, [abOnScreen, captionsArrived, takeRecording]);
   const gameView =
     ((dictationMode && !uncaptioned) || (luyenMode && segments.length > 0)) &&
     game.enabled &&

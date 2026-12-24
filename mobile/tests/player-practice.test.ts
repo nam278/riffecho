@@ -2240,52 +2240,150 @@ describe('a video without sentences (§6.3)', () => {
     expect(container.textContent).not.toContain('phụ đề tạm ẩn');
   });
 
-  it('opens the video again once the retry learns something new', async () => {
+  /** The retry's passing count: a change mounts the player anew. */
+  const nonce = () => env.mountArgs[3];
+
+  const arrive: typeof env.loadCaptions = async (id, deps) => {
+    const video = {
+      videoId: id,
+      title: 'Talk',
+      channel: 'Channel',
+      durationMs: 600_000,
+      thumbnailUrl: '',
+      transcript: {
+        segments,
+        track: 'asr',
+        format: 'srv3',
+        lang: 'en',
+        fetchedAt: 1,
+        parserVersion: 1,
+      },
+    };
+    await deps.putVideo?.(video);
+    return { ok: true, video, cached: false };
+  };
+
+  /** Captions that arrive when the test says so. */
+  function heldCaptions() {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    env.loadCaptions = async (id, deps) => {
+      await gate;
+      return arrive(id, deps);
+    };
+    return async () => {
+      await act(async () => release());
+      await advance(100);
+    };
+  }
+
+  async function show(next: PracticeMode) {
+    mode = next;
+    await renderPlayer();
+    await advance(50);
+  }
+
+  async function startedRetry() {
     videoId = 'abc123XYZ-_';
     without('fetch-failed');
-    env.loadCaptions = async () => ({ ok: false, reason: 'no-captions' });
-    await mount('watch');
-    const nonce = () => env.mountArgs[3];
-    const before = nonce();
-    // The kept entry is what says the answer changed.
     await keep('fetch-failed');
+    await mount('practice');
+  }
+
+  it('keeps the player when the retry only learns a new reason', async () => {
+    videoId = 'abc123XYZ-_';
+    without('fetch-failed');
+    await keep('fetch-failed');
+    env.loadCaptions = async () => ({
+      ok: false,
+      reason: 'no-captions',
+      video: {
+        videoId,
+        title: 'Talk',
+        channel: 'Channel',
+        durationMs: 600_000,
+        thumbnailUrl: '',
+      },
+    });
+    await mount('watch');
+    const before = nonce();
 
     await tap(textButton('Thử lại'));
 
-    expect(nonce()).not.toBe(before);
+    expect(nonce()).toBe(before);
+    expect(container.textContent).toContain(NONE);
+    expect(textButton('Thử lại')).toBeUndefined();
   });
 
   it('moves to the sentence being watched when a retry brings captions', async () => {
     videoId = 'abc123XYZ-_';
     without('fetch-failed');
     await keep('fetch-failed');
-    env.loadCaptions = async (id, deps) => {
-      const video = {
-        videoId: id,
-        title: 'Talk',
-        channel: 'Channel',
-        durationMs: 600_000,
-        thumbnailUrl: '',
-        transcript: {
-          segments,
-          track: 'asr',
-          format: 'srv3',
-          lang: 'en',
-          fetchedAt: 1,
-          parserVersion: 1,
-        },
-      };
-      await deps.putVideo?.(video);
-      return { ok: true, video, cached: false };
-    };
+    env.loadCaptions = arrive;
     await mount('watch');
     adapter.media.time = 9_000;
+    const before = nonce();
 
     await tap(textButton('Thử lại'));
 
     expect((await storage.getProgress(videoId))?.activeSegmentId).toBe(
       'seg_5000',
     );
+    expect(nonce()).not.toBe(before);
+  });
+
+  it('drops a retry still waiting when the A/B panel opens', async () => {
+    await startedRetry();
+    const release = heldCaptions();
+    const before = nonce();
+
+    await tap(textButton('Thử lại'));
+    await tap(textButton('Luyện A/B thủ công'));
+    await release();
+
+    expect(nonce()).toBe(before);
+    expect(await storage.getVideo(videoId)).toBeNull();
+    expect(button('Đặt điểm bắt đầu tại thời điểm hiện tại')).toBeTruthy();
+  });
+
+  /** An A/B range in training, and a retry pressed from Xem. */
+  async function retryBehindTraining() {
+    await startedRetry();
+    await tap(textButton('Luyện A/B thủ công'));
+    await tap(button('Luyện đoạn A/B vừa đặt'));
+    const release = heldCaptions();
+    await show('watch');
+    await tap(textButton('Thử lại'));
+    await show('practice');
+    return release;
+  }
+
+  it('drops a retry still waiting when a recording starts', async () => {
+    const release = await retryBehindTraining();
+    const before = nonce();
+
+    await tap(button('Ghi âm bản của bạn'));
+    await release();
+
+    expect(nonce()).toBe(before);
+    expect(await storage.getVideo(videoId)).toBeNull();
+    expect(button('Dừng ghi âm bản nói')).toBeTruthy();
+  });
+
+  it('holds captions that arrive over an A/B range until it is left', async () => {
+    const release = await retryBehindTraining();
+    const before = nonce();
+
+    await release();
+
+    expect(await storage.getVideo(videoId)).not.toBeNull();
+    expect(nonce()).toBe(before);
+    expect(button('Ghi âm bản của bạn')).toBeTruthy();
+
+    await show('watch');
+    expect(nonce()).not.toBe(before);
   });
 
   it('saves the minute watched, and the seek target is left alone', async () => {
