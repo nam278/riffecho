@@ -268,3 +268,22 @@ describe('leaving while the take records', () => {
     expect(ext.panel().liveTranscript.text).toBe(SENTENCE);
   });
 });
+
+describe('the in-page panel, through the background', () => {
+  it('keeps its own tab while another one is in front', async () => {
+    ext = await startExtension({ inPageFrame: true, background: true });
+    await ext.run(() => ext.panel().handleModeChange('practice'));
+    await ext.wait(1200);
+    await ext.run(() => ext.panel().handlePlay());
+    await ext.wait(300);
+    expect(ext.clock.paused).toBe(false);
+
+    await ext.showTab(ELSEWHERE);
+    await ext.wait(1500);
+
+    // The pass stops with the hidden tab; the session is still that video's.
+    expect(ext.clock.paused).toBe(true);
+    expect(ext.panel().view.status).toBe('ready');
+    expect(ext.panel().view.videoId).toBe(VIDEO_ID);
+  });
+});

@@ -1,6 +1,7 @@
 /**
- * The side panel as it runs: the real `usePanelController`, `routeMessage` and
- * `entrypoints/content.ts` together, with fakes only at the edges (`<video>`,
+ * The side panel as it runs: the real `usePanelController`, `routeMessage`,
+ * optionally `entrypoints/background.ts`, and `entrypoints/content.ts`
+ * together, with fakes only at the edges (`<video>`,
  * microphone, recognizer, `chrome`). Time is faked, so a test waits for exactly
  * as long as it says and a looping bug cannot make it hang.
  *
@@ -143,6 +144,32 @@ export function setVisibility(hidden: boolean) {
   document.dispatchEvent(new Event('visibilitychange'));
 }
 
+/**
+ * The YouTube tab goes behind another one while the side panel stays in view:
+ * only the content script's page is hidden. The two share one document here,
+ * so it is hidden just for the content script's own listeners.
+ */
+function tellTabHidden(listeners: EventListenerOrEventListenerObject[]) {
+  const before = document.visibilityState === 'hidden';
+  const show = (hidden: boolean) => {
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      get: () => (hidden ? 'hidden' : 'visible'),
+    });
+    Object.defineProperty(document, 'hidden', {
+      configurable: true,
+      get: () => hidden,
+    });
+  };
+  show(true);
+  const event = new Event('visibilitychange');
+  for (const listener of listeners) {
+    if (typeof listener === 'function') listener(event);
+    else listener.handleEvent(event);
+  }
+  show(before);
+}
+
 /** A stored index with these settings; the four without a default are filled. */
 export function storedIndex(settings: Record<string, unknown>) {
   return {
@@ -160,6 +187,8 @@ export function storedIndex(settings: Record<string, unknown>) {
 
 export type ExtensionOptions = {
   inPageFrame?: boolean;
+  /** Send the panel's messages through `entrypoints/background.ts`. */
+  background?: boolean;
   /** Stored values the panel finds when it opens. */
   stored?: Record<string, unknown>;
 };
@@ -178,6 +207,8 @@ export async function startExtension(options: ExtensionOptions = {}) {
     ],
   });
   vi.resetModules();
+  // An earlier test may have left the shared document hidden.
+  setVisibility(false);
   document.body.replaceChildren();
   history.replaceState(null, '', `/watch?v=${VIDEO_ID}`);
 
@@ -230,10 +261,18 @@ export async function startExtension(options: ExtensionOptions = {}) {
   /** Chrome says a tab became active; nothing else has noticed yet. */
   const activate = (tabId: number, windowId = 1) =>
     run(() => activated.forEach((listener) => listener({ tabId, windowId })));
+  /** The content script's own `visibilitychange` listeners. */
+  const tabVisibility: EventListenerOrEventListenerObject[] = [];
   /** Window 1 shows something else, or the YouTube tab again. */
   const showTab = async (tab: { id: number; url: string }) => {
     world.windows[1] = tab;
     await activate(tab.id);
+    const away = tab.id !== YOUTUBE_TAB.id;
+    await run(() => {
+      // The in-page panel lives in that tab, so it is hidden with it.
+      if (options.inPageFrame) setVisibility(away);
+      else if (away) tellTabHidden(tabVisibility);
+    });
     await wait(1200);
   };
   /** Everything the panel sent besides the polls, in order. */
@@ -307,7 +346,26 @@ export async function startExtension(options: ExtensionOptions = {}) {
     },
   });
 
+  let backgroundListener: Listener | null = null;
+  const inPageSender = {
+    url: 'chrome-extension://x/sidepanel.html?surface=in-page',
+    tab: { id: YOUTUBE_TAB.id },
+  };
+  const fromPanel = (message: Msg) =>
+    backgroundListener
+      ? new Promise((resolve) =>
+          backgroundListener?.(
+            message,
+            options.inPageFrame
+              ? inPageSender
+              : { url: 'chrome-extension://x/sidepanel.html' },
+            resolve,
+          ),
+        )
+      : routeMessage(message, ports);
+
   vi.stubGlobal('chrome', {
+    sidePanel: { setPanelBehavior: async () => {} },
     storage: { local: storageArea, onChanged: listenerPort([]) },
     runtime: {
       id: 'x',
@@ -331,7 +389,7 @@ export async function startExtension(options: ExtensionOptions = {}) {
         if (message.type !== 'GET_VIDEO_STATE' && message.type !== 'FETCH_TRANSCRIPT') {
           commands.push(message);
         }
-        return routeMessage(message, ports);
+        return fromPanel(message);
       },
     },
     windows: { getCurrent: async () => ({ id: 1 }) },
@@ -340,7 +398,17 @@ export async function startExtension(options: ExtensionOptions = {}) {
       onRemoved: listenerPort([]),
       create: async () => ({ id: 99 }),
       remove: async () => {},
-      query: async () => [world.windows[1]],
+      get: (id: number) => ports.getTab(id),
+      query: async (query: { windowId?: number }) => [
+        world.windows[query?.windowId ?? world.focusedWindow],
+      ],
+      sendMessage: (
+        tabId: number,
+        message: Msg,
+        reply: (response: unknown) => void,
+      ) => {
+        void ports.sendToTab(tabId, message).then(reply, () => reply(undefined));
+      },
     },
   });
   vi.stubGlobal('fetch', vi.fn(async () => new Response('[]', { status: 404 })));
@@ -349,7 +417,24 @@ export async function startExtension(options: ExtensionOptions = {}) {
   const content = (await import('@/entrypoints/content')).default as unknown as {
     main(): void;
   };
+  const add = document.addEventListener.bind(document);
+  const spy = vi
+    .spyOn(document, 'addEventListener')
+    .mockImplementation((type, listener, opts) => {
+      if (type === 'visibilitychange') tabVisibility.push(listener);
+      add(type, listener, opts);
+    });
   content.main();
+  spy.mockRestore();
+  if (options.background) {
+    vi.stubGlobal('defineBackground', (main: () => void) => main());
+    const registerContent = registering;
+    const port: Listener[] = [];
+    registering = port;
+    await import('@/entrypoints/background');
+    backgroundListener = port[0] ?? null;
+    registering = registerContent;
+  }
   registering = panelListeners;
 
   const { usePanelController } = await import(
