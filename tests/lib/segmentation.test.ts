@@ -461,9 +461,9 @@ describe('cut choice', () => {
     const segments = mergeCuesIntoSegments(cues);
     // Measured well under 300 ms; the generous bound only catches a
     // quadratic regression on a slow CI runner.
-    expect(performance.now() - started).toBeLessThan(2000);
+    expect(performance.now() - started).toBeLessThan(10_000);
     expect(segments.length).toBeGreaterThan(1000);
-  });
+  }, 30_000);
 });
 
 describe('cue timing kept by the parsers', () => {

@@ -185,14 +185,6 @@ export function dictationGameNgoEntryById(
   return null;
 }
 
-/** Resolve a stored ngộ id in any listed volume; null for unknown ids. */
-export function dictationGameNgoById(
-  id: string,
-  volumes: readonly DictationGameVolume[] = DICTATION_GAME_VOLUMES,
-): DictationGameNgo | null {
-  return dictationGameNgoEntryById(id, volumes)?.ngo ?? null;
-}
-
 /** Resolve a boss id in any listed volume; null for unknown ids. */
 export function dictationGameBossById(
   id: string,

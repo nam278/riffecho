@@ -118,9 +118,9 @@ const PLAYER_FRAME_CLASS: Record<
 
 const STATUS_ROW_CLASS = {
   cleared: 'border-foreground bg-card',
-  survived: 'border-primary/70 bg-primary/5',
-  current:
-    'border-primary bg-secondary/50 shadow-[2px_2px_0_var(--primary)]',
+  survived: 'border-primary/70 bg-card',
+  // No tint: muted words miss 4.5:1 on it in some skins.
+  current: 'border-primary bg-card shadow-[2px_2px_0_var(--primary)]',
   upcoming: 'border-dashed border-foreground/30 bg-card/60',
 } as const;
 
@@ -416,8 +416,9 @@ export function JourneyDrawer({
   return (
     <Dialog onOpenChange={onOpenChange} open={open}>
       <DialogContent
+        className="grid h-[85dvh] max-h-[640px] grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto] gap-2 overflow-hidden border-2 border-foreground bg-card text-card-foreground shadow-[6px_6px_0_var(--foreground)] sm:max-w-lg"
         initialFocus={initialFocus}
-        className="grid h-[85dvh] max-h-[640px] grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto] gap-2 overflow-hidden border-2 border-foreground bg-card text-card-foreground shadow-[6px_6px_0_var(--foreground)] sm:max-w-lg">
+      >
         {renderHeader(DialogTitle, DialogDescription)}
         <div className="min-h-0 overflow-y-auto pr-0.5">{content}</div>
         {footer}

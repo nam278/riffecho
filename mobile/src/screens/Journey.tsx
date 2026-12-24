@@ -85,9 +85,9 @@ const PLAYER_FRAME_CLASS: Record<
 
 const STATUS_ROW_CLASS = {
   cleared: 'border-foreground bg-card',
-  survived: 'border-primary/70 bg-primary/5',
-  current:
-    'border-primary bg-secondary/50 shadow-[2px_2px_0_var(--primary)]',
+  survived: 'border-primary/70 bg-card',
+  // No tint: muted words miss 4.5:1 on it in some skins.
+  current: 'border-primary bg-card shadow-[2px_2px_0_var(--primary)]',
   upcoming: 'border-dashed border-foreground/30 bg-card/60',
 } as const;
 
@@ -255,10 +255,10 @@ export function JourneyScreen({
             )?.name ?? '',
           opened: true,
           text: latestNgo.text,
-        tier: dictationGameCardTier(
-          cards,
-          latestNgo.id as DictationGameNgoId,
-        ),
+          tier: dictationGameCardTier(
+            cards,
+            latestNgo.id as DictationGameNgoId,
+          ),
         });
   const shareVolume =
     DICTATION_GAME_VOLUMES.find(
@@ -404,7 +404,8 @@ export function JourneyScreen({
               <li key={chapter.number}>
                 <button
                   aria-current={
-                    chapter.status === 'current' ? 'step' : undefined}
+                    chapter.status === 'current' ? 'step' : undefined
+                  }
                   className={`min-h-11 w-full rounded-md border-2 px-2.5 py-2 text-left ${STATUS_ROW_CLASS[chapter.status]}`}
                   onClick={(event) => {
                     triggerRef.current = event.currentTarget;

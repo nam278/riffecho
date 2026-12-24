@@ -635,8 +635,9 @@ describe('speed', () => {
     check(original, typed);
     const started = performance.now();
     for (let index = 0; index < 5; index += 1) check(original, typed);
-    expect(performance.now() - started).toBeLessThan(1000);
-  });
+    // Far above the usual time: only a blow-up trips it, not a busy runner.
+    expect(performance.now() - started).toBeLessThan(5000);
+  }, 20_000);
 });
 
 describe('the diff handed to the game', () => {

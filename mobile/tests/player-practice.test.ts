@@ -1286,6 +1286,29 @@ describe('Xem keeps the active row in view (§6.3)', () => {
     await advance(700);
   }
 
+  async function leave() {
+    await act(async () => root?.unmount());
+    root = null;
+  }
+
+  it('leaves no second look behind when the screen is left', async () => {
+    await mount('watch');
+    await advance(100);
+    await leave();
+    await advance(1_000);
+    expect(blocks()).toEqual(['center']);
+  });
+
+  it('leaves no wait running when the screen is left after a touch', async () => {
+    await mount('watch');
+    await advance(700);
+    await touchList();
+    const waiting = vi.getTimerCount();
+    await leave();
+    expect(waiting).toBeGreaterThan(0);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it('jumps to it on entering, paused too, and checks again once laid out', async () => {
     await mount('watch');
     await advance(100);

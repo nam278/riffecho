@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 /** Hành trình of the side panel: card counts by tier (ticket H3). */
+import { readFileSync } from 'node:fs';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -15,6 +16,8 @@ import {
   createDefaultDictationGameProfile,
 } from '@/lib/dictation-game';
 
+import { mutedMisses } from '../../components/game/contrast';
+
 beforeAll(() => {
   (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
 });
@@ -27,7 +30,7 @@ afterEach(async () => {
   env.narrow = false;
 });
 
-async function mount(focusCards = false) {
+async function mount(focusCards = false, journey: object = {}) {
   const base = createDefaultDictationGameProfile(0);
   const onOpenCards = vi.fn();
   const onOpenChange = vi.fn();
@@ -42,6 +45,7 @@ async function mount(focusCards = false) {
               ...base.journey,
               tribulation: 3,
               ngos: ['ngo-1', 'ngo-2', 'ngo-3'],
+              ...journey,
             },
           },
           play: {
@@ -103,5 +107,19 @@ describe('Hành trình card counts', () => {
     });
 
     expect(document.activeElement).toBe(counts);
+  });
+});
+
+describe('the chapters walked', () => {
+  it('keep their muted words at 4.5:1 in all ten pairs', async () => {
+    // Chapter 1 cleared, chapter 2 passed without its page, chapter 3 current.
+    await mount(false, { tribulation: 18, scriptures: ['chapter-1'] });
+    const rows = [...document.querySelectorAll('ol > li')];
+
+    expect(rows[2]!.getAttribute('aria-current')).toBe('step');
+    expect(rows[1]!.textContent).not.toBe(rows[0]!.textContent);
+    expect(
+      mutedMisses(readFileSync('app/sidepanel/style.css', 'utf8'), rows),
+    ).toEqual([]);
   });
 });

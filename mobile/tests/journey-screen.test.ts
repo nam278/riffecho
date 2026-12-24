@@ -4,6 +4,7 @@
  * repeated level in the subtitle, upcoming chapters as one compact row
  * with their details in the sheet.
  */
+import { readFileSync } from 'node:fs';
 import { createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { act } from 'react-dom/test-utils';
@@ -25,6 +26,8 @@ vi.mock('@/platform/share', () => ({
 }));
 
 import { JourneyScreen } from '@/screens/Journey';
+
+import { mutedMisses } from '../../tests/components/game/contrast';
 import { dictationGameJourneyView } from '@/state/journey-view';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT =
@@ -211,5 +214,27 @@ describe('sharing the newest ngộ line from Hành trình', () => {
     expect(shared.cards).toEqual([
       expect.objectContaining({ kind: 'ngo', tier: 'epic' }),
     ]);
+  });
+});
+
+describe('the chapters walked', () => {
+  it('keep their muted words at 4.5:1 in all ten pairs', async () => {
+    // Chapter 1 cleared, chapter 2 passed without its page, chapter 3 current.
+    const container = await renderJourney({
+      profile: {
+        ...profile,
+        journey: {
+          ...profile.journey,
+          tribulation: 18,
+          scriptures: ['chapter-1'],
+        },
+      },
+    });
+    const rows = chapterRows(container);
+
+    expect(rows[2]!.getAttribute('aria-current')).toBe('step');
+    expect(
+      mutedMisses(readFileSync('src/styles.css', 'utf8'), rows),
+    ).toEqual([]);
   });
 });
