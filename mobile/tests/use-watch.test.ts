@@ -344,6 +344,34 @@ describe('useWatchPlayer stored length that is wrong (§8.2)', () => {
     expect(latest?.adSuspected).toBe(true);
   });
 
+  it('counts only the time the ad was playing', () => {
+    vi.useFakeTimers();
+    const { media, emit, player } = steeredAdapter();
+    mount();
+    render(player, true);
+    media.duration = 300_000;
+    tick(100);
+    media.state = 2;
+    emit(2);
+    tick(100_000);
+    expect(latest?.adSuspected).toBe(true);
+  });
+
+  it('counts a gap between two looks as a moment, not as the whole', () => {
+    vi.useFakeTimers();
+    const { media, player } = steeredAdapter();
+    mount();
+    render(player, true);
+    media.duration = 300_000;
+    tick(1_000);
+    // The app was away, the ad still up when it came back.
+    act(() => lifecycleMocks.setActive(false));
+    tick(100_000);
+    act(() => lifecycleMocks.setActive(true));
+    tick(200);
+    expect(latest?.adSuspected).toBe(true);
+  });
+
   it('follows the practice side having given up on it', () => {
     vi.useFakeTimers();
     const { adapter, media, player } = steeredAdapter();
@@ -368,6 +396,36 @@ describe('useWatchPlayer slow notice and ads (§8.2)', () => {
     act(() => latest?.play());
     return steered;
   }
+
+  it('is not held back by a length that is no longer believed', () => {
+    vi.useFakeTimers();
+    const { adapter, media, player } = steeredAdapter();
+    doubtDuration(adapter);
+    media.duration = 15_000;
+    media.state = 3;
+    mount();
+    render(player, true);
+    act(() => latest?.play());
+    tick(13_000);
+    expect(latest?.slow).toBe(true);
+  });
+
+  it('forgets the ad once the video has played again', () => {
+    vi.useFakeTimers();
+    const { media, emit, player } = steeredAdapter();
+    mount();
+    render(player, true);
+    media.duration = 15_000;
+    tick(500);
+    media.duration = 428_000;
+    tick(500);
+    media.state = 2;
+    emit(2);
+    media.state = -1;
+    act(() => latest?.play());
+    tick(13_000);
+    expect(latest?.slow).toBe(true);
+  });
 
   it('stays quiet while the ad signs are on', () => {
     const { media } = tapped();

@@ -6,6 +6,8 @@
  * than two. The caller's signal ends both, so its time limit still covers the
  * whole.
  */
+import { EMPTY_BODY_STATUSES } from './http';
+
 export const HEDGE_AFTER_MS = 3_500;
 
 /**
@@ -66,9 +68,6 @@ export function hedged<T>(
     timer = setTimeout(send, HEDGE_AFTER_MS);
   });
 }
-
-/** Statuses a `Response` may not carry a body for. */
-const EMPTY_BODY_STATUSES = new Set([204, 205, 304]);
 
 /** `fetchImpl` hedged; the reply resolves only once its body is complete. */
 export function hedgedFetch(fetchImpl: typeof fetch): typeof fetch {

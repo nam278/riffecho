@@ -15,6 +15,7 @@ import {
   type PlayerAdapter,
   type PlayerDriver,
 } from '@/platform/player';
+import { doubtDuration } from '@/state/stored-duration';
 import {
   useDictationPlayer,
   type DictationPlayer,
@@ -27,6 +28,8 @@ import {
 function laggingPlayer(startMs: number, { seeks = true, state = 2 } = {}) {
   const real = { time: startMs, state, frozen: false, duration: 600_000 };
   const cache = { ...real };
+  /** A player that no longer answers `play()`. */
+  const options = { deaf: false };
   const later = (apply: () => void) =>
     setTimeout(() => {
       apply();
@@ -43,6 +46,7 @@ function laggingPlayer(startMs: number, { seeks = true, state = 2 } = {}) {
   });
   const adapter = {
     play: async () => {
+      if (options.deaf) return;
       later(() => {
         real.state = 1;
       });
@@ -63,6 +67,8 @@ function laggingPlayer(startMs: number, { seeks = true, state = 2 } = {}) {
   return {
     adapter,
     real,
+    cache,
+    options,
     pause,
     dispose: () => {
       clearInterval(clock);
@@ -200,6 +206,10 @@ function adPlayer({
     seeks,
     adLeft: () => ad.leftMs,
     state: () => state,
+    setState: (next: number) => {
+      state = next;
+      refresh();
+    },
     dispose: () => {
       clearInterval(clock);
       clearInterval(report);
@@ -883,6 +893,95 @@ describe('useDictationPlayer with a stored length that is wrong (§8.2)', () => 
     player.dispose();
   });
 
+  async function playTarget(target: typeof segment) {
+    await act(async () => {
+      current?.playSegment(target, 1);
+    });
+  }
+
+  it('saves nothing after an ad that sat paused past the cap', async () => {
+    const player = adPlayer({
+      duration: STORED,
+      preroll: { reportedMs: 30_000, lengthMs: 30_000 },
+      variant: 'cued',
+    });
+    const proven = await renderProving(player.adapter);
+    const target = { ...segment, startMs: 2_500, endMs: 7_000 };
+
+    await playTarget(target);
+    await advance(2_240);
+    player.setState(2);
+    await advance(92_000);
+    // The pass still ends: only the stored length keeps being believed.
+    expect(current?.interrupted).toBe(true);
+
+    await playTarget(target);
+    await advance(45_000);
+    expectPlayed(player, target);
+    expect(proven).not.toHaveBeenCalled();
+    player.dispose();
+  });
+
+  it('replaces a length it saved wrong with the true one', async () => {
+    const player = adPlayer({ duration: STORED });
+    const proven = await renderProving(player.adapter);
+    const target = { ...segment, startMs: 93_000, endMs: 98_000 };
+    // An ad long enough for its clock to run through the sentence start.
+    player.startAd(180_000, 180_000);
+    await playTarget(target);
+    await advance(92_000);
+    await playTarget(target);
+    await advance(9_000);
+    expect(proven.mock.calls).toEqual([[180_000]]);
+
+    player.startAd(180_000, 0);
+    await playTarget(target);
+    await advance(95_000);
+    await playTarget(target);
+    await advance(9_000);
+    expect(proven.mock.calls).toEqual([[180_000], [STORED]]);
+    player.dispose();
+  });
+
+  it('believes it again once the video shows it', async () => {
+    const player = adPlayer({ duration: STORED });
+    const proven = await renderProving(player.adapter);
+    player.startAd(15_000, 200_000);
+    await giveUp();
+    await play();
+    await advance(5_000);
+    player.startAd(15_000, 0);
+
+    player.video.maxTime = 0;
+    await play();
+    await advance(10_000);
+    expectPlayed(player, segment);
+
+    // A longer ad is an ad again, not a longer video.
+    player.startAd(700_000, 20_000);
+    player.video.maxTime = 0;
+    await play();
+    await advance(30_000);
+    expectPlayed(player, segment);
+    expect(proven).not.toHaveBeenCalled();
+    player.dispose();
+  });
+
+  it('learns from the press on a player whose length is doubted', async () => {
+    const player = laggingPlayer(10_000, { seeks: false });
+    player.real.duration = 500_000;
+    player.cache.duration = 500_000;
+    doubtDuration(player.adapter);
+    const proven = await renderProving(player.adapter);
+    await play();
+    // A shorter ad before the first look at the player.
+    player.real.duration = 400_000;
+    player.cache.duration = 400_000;
+    await advance(500);
+    expect(proven).not.toHaveBeenCalled();
+    player.dispose();
+  });
+
   it('takes no proof from a length too short for the sentence', async () => {
     const player = adPlayer({ duration: STORED });
     const proven = await renderProving(player.adapter);
@@ -910,12 +1009,33 @@ describe('useDictationPlayer around a known ad (§8.2)', () => {
     player.real.state = -1;
     await advance(20_000);
     expect(current?.playing).toBe(true);
+    expect(current?.loading).toBe(true);
     expect(current?.slow).toBe(false);
     expect(current?.interrupted).toBe(false);
     // It still does not wait for ever.
     await advance(75_000);
     expect(current?.playing).toBe(false);
     expect(current?.interrupted).toBe(true);
+    player.dispose();
+  });
+
+  it('forgets the ad once a sentence is reached', async () => {
+    const player = laggingPlayer(0);
+    await render(player.adapter, true, 600_000);
+    await play();
+    player.real.duration = 15_000;
+    await advance(1_000);
+    player.real.duration = 600_000;
+    await advance(10_000);
+    expect(current?.playing).toBe(false);
+    expect(current?.interrupted).toBe(false);
+
+    // Unstarted now is a slow load like any other.
+    player.options.deaf = true;
+    player.real.state = -1;
+    await play();
+    await advance(13_000);
+    expect(current?.slow).toBe(true);
     player.dispose();
   });
 });

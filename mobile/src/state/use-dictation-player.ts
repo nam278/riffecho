@@ -13,8 +13,9 @@
  * What the player reports is read two ways (spec §8.2). Something else on the
  * screen (a duration that is not the stored one, or a running clock away from
  * the sentence) is an ad or a jump: an ad, with the unstarted moment after it,
- * is waited out for at most `AD_WAIT_LIMIT_MS` (see `stored-duration`), the
- * rest is cut and marked `interrupted`. Nothing
+ * is waited out for at most `AD_WAIT_LIMIT_MS` (loading once the ad is gone),
+ * the rest is cut and marked `interrupted`. Only that long of the ad playing
+ * stops the stored length being believed (see `stored-duration`). Nothing
  * moving (buffering, unstarted, a frozen clock, no duration yet) is a slow
  * load: `loading`, then cut and marked `slow` after `STALL_LIMIT_MS`.
  */
@@ -30,6 +31,7 @@ import {
 import type { PlayerAdapter } from '@/platform/player';
 import {
   AD_WAIT_LIMIT_MS,
+  countAdPlaying,
   doubtDuration,
   proveDuration,
   trustedDurationMs,
@@ -229,6 +231,10 @@ export function useDictationPlayer(
       if (moved) clockRef.current = { ms: timeMs, at: now };
       const running =
         rawState === PLAYING && now - clockRef.current.at < FROZEN_MS;
+      if (countAdPlaying(current, onAd && storedMs > 0, rawState === PLAYING)) {
+        doubtDuration(current);
+        videoDurationRef.current.ms = 0;
+      }
       if (onAd) adSeenRef.current = current;
       // Between an ad and the video the player can report itself unstarted.
       const waitingOnAd =
@@ -312,10 +318,8 @@ export function useDictationPlayer(
       if (waitingOnAd) {
         adWaitRef.current += frameMs ?? 0;
         if (adWaitRef.current > AD_WAIT_LIMIT_MS) {
-          // Also covers an ad longer than the video: learn the duration anew,
-          // and stop believing a stored one that says "ad" this long.
+          // Also covers an ad longer than the video: learn the duration anew.
           videoDurationRef.current.ms = 0;
-          if (onAd && storedMs > 0) doubtDuration(current);
           cut('jumped');
           return;
         }
@@ -353,7 +357,10 @@ export function useDictationPlayer(
         cut('slow');
         return;
       }
-      setLoading(!paused && !onAd && stalledMs > LOADING_AFTER_MS);
+      // Unstarted after an ad is waited out, and still a load to the learner.
+      setLoading(
+        !paused && !onAd && (waitingOnAd || stalledMs > LOADING_AFTER_MS),
+      );
       rafRef.current = requestAnimationFrame(tick);
     },
     [cut, stop],

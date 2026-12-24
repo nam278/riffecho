@@ -163,6 +163,7 @@ export async function createYouTubePlayerDriver(
     }
   };
   const followPlayback = (event: { data: number }) => {
+    if (dead) return;
     unloadCaptions();
     if (event.data === PLAYING) {
       captionRepeat ??= setInterval(unloadCaptions, CAPTION_REPEAT_MS);

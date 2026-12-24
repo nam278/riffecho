@@ -220,6 +220,41 @@ describe('createYouTubePlayerDriver', () => {
     }
   });
 
+  it('keeps repeating through a module load in a long pass', async () => {
+    vi.useFakeTimers();
+    try {
+      const { api, instance, fireStateChange, fireApiChange } = fakeApi();
+      await createYouTubePlayerDriver(document.createElement('div'), 'abc123', {
+        api,
+      });
+      fireStateChange(1);
+      fireApiChange();
+      await vi.advanceTimersByTimeAsync(3_000);
+      instance.unloadModule.mockClear();
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(instance.unloadModule).toHaveBeenCalledTimes(5);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('starts no timer for a player that was given up on', async () => {
+    vi.useFakeTimers();
+    try {
+      const { api, fireStateChange } = fakeApi();
+      const driver = await createYouTubePlayerDriver(
+        document.createElement('div'),
+        'abc123',
+        { api },
+      );
+      driver.destroy();
+      fireStateChange(1);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('stops the caption timer on destroy', async () => {
     vi.useFakeTimers();
     try {

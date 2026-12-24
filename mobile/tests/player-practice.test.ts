@@ -929,6 +929,18 @@ describe('a load that is slow, not an ad (§8.2)', () => {
     expect(adapter.play).toHaveBeenCalled();
   });
 
+  it('keeps the Xem slow notice away while an ad is on the screen', async () => {
+    (env.player as { video: { durationMs?: number } }).video.durationMs =
+      600_000;
+    adapter.media.duration = 15_000;
+    adapter.media.playsAs = 3;
+    await mount('watch');
+    await tap(button('Phát video'));
+    await advance(125_000);
+    expect(container.textContent).toContain('Có thể đang quảng cáo');
+    expect(container.textContent).not.toContain('Video tải chậm');
+  });
+
   it('waits out an ad using the stored duration of the video', async () => {
     (env.player as { video: { durationMs: number } }).video.durationMs = 600_000;
     adapter.media.duration = 700_000;
@@ -1055,6 +1067,58 @@ describe('a video that cannot play here (§8.2)', () => {
     await tap(textButton('Tiếp tục câu'));
     await advance(1_000);
     expect((await storage.getVideo(videoId))?.durationMs).toBe(500_000);
+
+    // That was not the video after all: the true length is written over it.
+    // The fake's clock stands still, so the button offers to stop a load.
+    await tap(button('Đang tải… Chạm để dừng'));
+    adapter.media.duration = 600_000;
+    await tap(button('Nghe mẫu một lượt'));
+    await advance(92_000);
+    await tap(textButton('Tiếp tục câu'));
+    await advance(1_000);
+    expect((await storage.getVideo(videoId))?.durationMs).toBe(600_000);
+  });
+
+  it('adds up the ad time of Xem and of practice', async () => {
+    videoId = 'dQw4w9WgXcQ';
+    const video = {
+      videoId,
+      title: 'Talk',
+      channel: 'Channel',
+      durationMs: 600_000,
+      thumbnailUrl: 'https://example.com/thumb.jpg',
+      transcript: {
+        segments,
+        track: 'manual' as const,
+        format: 'srv3' as const,
+        lang: 'en',
+        fetchedAt: 1,
+        parserVersion: 1,
+      },
+    };
+    await storage.putVideo(video);
+    (env.player as { video: unknown }).video = video;
+    adapter.media.duration = 500_000;
+    adapter.media.state = 1;
+    await mount('watch');
+    await advance(50_000);
+    mode = 'practice';
+    await renderPlayer();
+    await advance(50);
+    await tap(button('Nghe mẫu một lượt'));
+    await advance(45_000);
+    // 95 s of playing in all: the stored length is no longer believed.
+    expect((await storage.getVideo(videoId))?.durationMs).toBe(500_000);
+  });
+
+  it('says it is busy while the captions reply is read again', async () => {
+    const reread = vi.fn(() => new Promise<never>(() => undefined));
+    env.loadCaptions = reread;
+    (env.player as { video: { playableInEmbed?: false } }).video.playableInEmbed =
+      false;
+    await mount('watch');
+    await tap(textButton('Thử lại'));
+    expect(textButton('Đang tải…')?.disabled).toBe(true);
   });
 
   it('offers another try for a player fault', async () => {

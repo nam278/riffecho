@@ -5,8 +5,8 @@
  * mode) so dictation/practice modes do not poll or overwrite progress.
  * The ad notice compares the reported duration with the stored one; only a
  * video whose length is unknown falls back to the clock-jump heuristic.
- * A notice that lasts `AD_WAIT_LIMIT_MS` of playback stops the stored length
- * being believed on that player (see `stored-duration`).
+ * `AD_WAIT_LIMIT_MS` of the ad playing, here or in a practice pass, stops the
+ * stored length being believed on that player (see `stored-duration`).
  * A tap on play shows `starting` until the video runs, and `slow` after
  * `START_LIMIT_MS` without it (spec §8.2); not while an ad is up, or while
  * the player is unstarted right after one.
@@ -34,6 +34,7 @@ import { onAppStateChange } from '@/platform/app-lifecycle';
 import { saveActiveSegment } from '@/state/library';
 import {
   AD_WAIT_LIMIT_MS,
+  countAdPlaying,
   doubtDuration,
   trustedDurationMs,
 } from '@/state/stored-duration';
@@ -49,8 +50,6 @@ import {
 const POLL_MS = 100;
 const REPOLL_MS = 150;
 const START_LIMIT_MS = 12_000;
-/** A longer gap between two polls is not time spent watching an ad. */
-const MAX_AD_STEP_MS = 1_000;
 const UNSTARTED = -1;
 const PLAYING = 1;
 const PAUSED = 2;
@@ -114,12 +113,6 @@ export function useWatchPlayer(
     setAdSuspected(next);
   };
   const previousSample = useRef<ClockSample | null>(null);
-  /** How long this player has been playing something that looks like an ad. */
-  const adTimeRef = useRef<{
-    adapter: PlayerAdapter | null;
-    ms: number;
-    at: number | null;
-  }>({ adapter: null, ms: 0, at: null });
   /** The player that showed an ad and has not played the video since. */
   const adSeenRef = useRef<PlayerAdapter | null>(null);
   const autoStartedAdapterRef = useRef<PlayerAdapter | null>(null);
@@ -175,25 +168,16 @@ export function useWatchPlayer(
       storedMs > 0
         ? isForeignDuration(storedMs, sample.durationMs)
         : isAdJump(previous, sample);
-    const adTime = adTimeRef.current;
-    if (adTime.adapter !== adapter || !jumped || storedMs <= 0) {
-      adTimeRef.current = { adapter, ms: 0, at: null };
-    }
-    if (jumped && storedMs > 0) {
+    const playingNow = adapter.getState() === PLAYING;
+    const onAd = jumped && storedMs > 0;
+    if (onAd) {
       adSeenRef.current = adapter;
-      const waited = adTimeRef.current;
-      const now = performance.now();
-      const playingNow = adapter.getState() === PLAYING;
-      if (playingNow && waited.at !== null) {
-        waited.ms += Math.min(now - waited.at, MAX_AD_STEP_MS);
-      }
-      waited.at = playingNow ? now : null;
-      if (waited.ms > AD_WAIT_LIMIT_MS) {
-        doubtDuration(adapter);
-        jumped = false;
-      }
-    } else if (!jumped && adapter.getState() === PLAYING) {
+    } else if (!jumped && playingNow) {
       adSeenRef.current = null;
+    }
+    if (countAdPlaying(adapter, onAd, playingNow)) {
+      doubtDuration(adapter);
+      jumped = false;
     }
     previousSample.current = sample;
     // Apply the ad signal BEFORE the paused-skip below, so a settled poll

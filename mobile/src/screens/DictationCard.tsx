@@ -293,54 +293,54 @@ export function DictationCard({
           data-answer-scroll={answered ? '' : undefined}
         >
           <div className={answered ? 'shrink-0 space-y-2' : 'contents'}>
-              {answered && draft.trim() === '' ? null : (
-                <Textarea
-                  aria-label={`Chép câu ${currentIndex + 1}`}
-                  className={`w-full resize-none rounded-xl border-2 border-foreground bg-card px-3 text-base font-bold text-card-foreground ${answered ? 'min-h-11 py-2' : 'min-h-16 py-2.5'}`}
-                  disabled={disabled}
-                  enterKeyHint="done"
-                  onChange={(event) => {
-                    enterHandledRef.current = false;
-                    onDraftChange(event.target.value);
-                  }}
-                  onBlur={() => setFieldFocused(false)}
-                  onFocus={() => setFieldFocused(true)}
-                  onKeyDown={handleKeyDown}
-                  onKeyUp={() => {
-                    enterHandledRef.current = false;
-                  }}
-                  ref={fieldRef}
-                  autoCapitalize="none"
-                  autoCorrect="off"
-                  spellCheck={false}
-                  placeholder="Gõ lại cả câu bạn nghe được…"
-                  readOnly={answered}
-                  value={draft}
-                />
-              )}
+            {answered && draft.trim() === '' ? null : (
+              <Textarea
+                aria-label={`Chép câu ${currentIndex + 1}`}
+                className={`w-full resize-none rounded-xl border-2 border-foreground bg-card px-3 text-base font-bold text-card-foreground ${answered ? 'min-h-11 py-2' : 'min-h-16 py-2.5'}`}
+                disabled={disabled}
+                enterKeyHint="done"
+                onChange={(event) => {
+                  enterHandledRef.current = false;
+                  onDraftChange(event.target.value);
+                }}
+                onBlur={() => setFieldFocused(false)}
+                onFocus={() => setFieldFocused(true)}
+                onKeyDown={handleKeyDown}
+                onKeyUp={() => {
+                  enterHandledRef.current = false;
+                }}
+                ref={fieldRef}
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                placeholder="Gõ lại cả câu bạn nghe được…"
+                readOnly={answered}
+                value={draft}
+              />
+            )}
 
-              {answered ? (
-                <div aria-live="polite" className="flex flex-col gap-2">
-                  {result === null ? (
-                    <div className="rounded-lg border-2 border-foreground bg-muted/40 p-2">
-                      <p
-                        className="text-base leading-relaxed font-bold"
-                        data-lookup-text=""
-                      >
-                        {segment.text}
-                      </p>
-                    </div>
-                  ) : (
-                    // No wrapper marker: DictationResultView marks only the
-                    // WordDiff block itself, so the VI counts/labels around it
-                    // never trigger tap lookup (#210 review).
-                    <DictationResultView
-                      result={result}
-                      showCounts={checked !== null}
-                    />
-                  )}
-                </div>
-              ) : null}
+            {answered ? (
+              <div aria-live="polite" className="flex flex-col gap-2">
+                {result === null ? (
+                  <div className="rounded-lg border-2 border-foreground bg-muted/40 p-2">
+                    <p
+                      className="text-base leading-relaxed font-bold"
+                      data-lookup-text=""
+                    >
+                      {segment.text}
+                    </p>
+                  </div>
+                ) : (
+                  // No wrapper marker: DictationResultView marks only the
+                  // WordDiff block itself, so the VI counts/labels around it
+                  // never trigger tap lookup (#210 review).
+                  <DictationResultView
+                    result={result}
+                    showCounts={checked !== null}
+                  />
+                )}
+              </div>
+            ) : null}
           </div>
         </div>
 
