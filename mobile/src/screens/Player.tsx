@@ -152,7 +152,7 @@ import {
  * the list follows directly. `pb-2` leaves room for the card's shadow.
  */
 const PINNED_CARD =
-  'max-h-[calc(100%-var(--tab-bar-clearance))] shrink-0 overflow-y-auto px-4 pb-2';
+  'flex max-h-[calc(100%-var(--tab-bar-clearance))] shrink-0 flex-col overflow-y-auto px-4 pb-2';
 
 /** The scrolling list under the pinned card. */
 const LIST_UNDER_CARD =
@@ -945,8 +945,20 @@ export function PlayerScreen({
 
   // Tây Du Ký game (#174): the AppShell controller owns one counted set
   // shared by Nghe chép Kiểm tra and Luyện Kiểm tra for the app session.
+  // The reward line belongs to the sentence just checked, in this mode:
+  // any other sentence or mode drops it.
+  const [rewardFor, setRewardFor] = useState<{
+    sentence: string;
+    before: typeof game.reward;
+  } | null>(null);
+  const rewardRef = useRef(game.reward);
+  rewardRef.current = game.reward;
   const handleGameChecked = useCallback(
     (event: DictationCheckedEvent) => {
+      setRewardFor({
+        sentence: `dictation|${event.segment.id}`,
+        before: rewardRef.current,
+      });
       game.onChecked(
         event.videoId,
         event.segment.id,
@@ -1166,6 +1178,15 @@ export function PlayerScreen({
   const effectiveSegment = manualTraining ? manualAb.segment : luyen.segment;
   const effectiveIndex = manualTraining ? 0 : luyen.currentIndex;
   const effectiveTotal = manualTraining ? 1 : segments.length;
+  const rewardSentence = dictationMode
+    ? `dictation|${dictationSegmentId}`
+    : `${mode}|${effectiveSegment?.id}`;
+  if (rewardFor !== null && rewardFor.sentence !== rewardSentence) {
+    setRewardFor(null);
+  }
+  // `before`: a check that did not count leaves the old reward in place.
+  const shownReward =
+    rewardFor !== null && game.reward !== rewardFor.before ? game.reward : null;
 
   // `/btw` chat (#184): the hook lives in the Player so closing the
   // sheet never aborts an answer; leaving the Player aborts it. The
@@ -1498,6 +1519,7 @@ export function PlayerScreen({
     // Only Kiểm tra commits to the game (#174): retry/skip/next never
     // reach onChecked, and the shared counted set dedupes per sentence.
     if (result !== null) {
+      setRewardFor({ sentence: `practice|${segment.id}`, before: game.reward });
       game.onChecked(videoId, segment.id, result);
     }
   };
@@ -2051,7 +2073,7 @@ export function PlayerScreen({
           game.enabled &&
           game.profile !== null &&
           game.play !== null
-            ? dictationGameHudView(game.profile, game.play, game.reward)
+            ? dictationGameHudView(game.profile, game.play, shownReward)
             : null
         }
         icon={dictationMode ? 'headphones' : 'captions'}

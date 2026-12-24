@@ -301,7 +301,7 @@ type Route =
 - Queue mặc định từ câu đầu; resume đúng câu đang làm sau khi kill app.
 - Summary: số câu đã check/đúng/tỉ lệ, số ngộ/boss nhận được, nút **Làm lại** / **Về Home**.
 - Câu quá dài: card scroll trong vùng an toàn; không cắt text.
-- Dưới card là danh sách câu **Hàng đợi** dạng ẩn chữ như extension (`SegmentList` concealed): số thứ tự, mốc giờ, chip Đã kiểm tra/Đã xem/Bỏ qua; hàng thụ động — chỉ nút **Phát** từng hàng mới chọn câu đang làm + phát 1 lượt (#210). Mỗi hàng ẩn chữ là một dòng: số, mốc giờ, chip, rồi nút **Phát** ở cuối (2026-12-24, lệch extension). Card ghim trên theo chiều cao tự nhiên đã thu gọn (cao hơn khoảng trống thì cuộn trong card, xem **Card ghim** bên dưới), danh sách bên dưới là vùng cuộn chính. Riêng card Nghe chép thu gọn một hàng header (Câu x/y + mốc giờ + chip trạng thái trên cùng một hàng, bỏ eyebrow/vòng icon của extension) và textarea thấp xuống khi đã có kết quả.
+- Dưới card là danh sách câu **Hàng đợi** dạng ẩn chữ như extension (`SegmentList` concealed): số thứ tự, mốc giờ, chip Đã kiểm tra/Đã xem/Bỏ qua; hàng thụ động — chỉ nút **Phát** từng hàng mới chọn câu đang làm + phát 1 lượt (#210). Mỗi hàng ẩn chữ là một dòng: số, mốc giờ, chip, rồi nút **Phát** ở cuối (2026-12-24, lệch extension). Card ghim trên theo chiều cao tự nhiên đã thu gọn (cao hơn khoảng trống thì cuộn trong card, xem **Card ghim** bên dưới), danh sách bên dưới là vùng cuộn chính. Header card Nghe chép và Luyện luôn là **một hàng** ở 360px (2026-12-24): Nghe chép xếp tiêu đề Câu x/y trên dòng mốc giờ + chip trạng thái (bỏ eyebrow/vòng icon của extension), nút ở bên phải; khi có thêm **Giải thích** (hoặc **A/B** ở Luyện) thì các nút header chỉ còn icon 44pt có `aria-label`.
 - Vào Nghe chép video thu nhỏ mặc định. Nút **Tập trung** ở header (thay nút thu gọn cũ, review bố cục theo yêu cầu chủ sản phẩm) bật/tắt chế độ tập trung: bật thì ẩn hàng tab chế độ **và** thanh điều hướng dưới cùng, video thu nhỏ ở hai mode luyện tập (ở Xem video vẫn mở rộng, chỉ ẩn chrome); tắt thì hiện lại tất cả. Mặc định bật khi vào Luyện/Nghe chép, tắt ở Xem; rời Player luôn tắt (nav hiện lại). Strip thông tin chỉ còn thanh tiến độ + nhãn (bỏ thumbnail/kênh/badge trùng tab của extension VideoHeader), ẩn hẳn ở Xem.
 - Mobile bỏ các dòng hướng dẫn tĩnh của extension cho gọn trên màn hình nhỏ (hint dưới card Nghe chép, disclosure thường trực và câu hướng dẫn trạng thái lúc rỗi ở Luyện); trạng thái động, lỗi và lý do nút Kiểm tra tắt vẫn hiện.
 - **Thứ bậc nút (2026-12-24, lệch extension):** mỗi card chỉ một nút tô đặc. Chưa nghe câu thì **Nghe câu** (icon Play) là nút chính và **Kiểm tra** viền; đã nghe thì **Phát lại** (RotateCcw) viền và **Kiểm tra** là nút chính. Nhãn nút chính đậm; hàng Câu trước / Câu sau / Bỏ qua cùng lưới nhưng mờ (không nền/viền/bóng, 13px); thu khoảng trống trên header card. “Đã nghe” nhớ theo từng câu, xoá khi **Làm lại từ đầu** hoặc đổi video; khi bảng tổng kết đang hiện thì nút trên card đều viền.
@@ -309,6 +309,8 @@ type Route =
 - **Bàn phím (2026-12-24, lỗi trên Android):** ô gõ có `enterKeyHint="done"`; **Enter** kiểm tra câu rồi đóng bàn phím, không xuống dòng (bỏ qua khi đang ghép chữ IME, khi giữ phím hoặc ô trống). Ô đã có chữ thì **Kiểm tra** là nút tô và **Nghe câu** viền, kể cả khi chưa nghe. Khi ô đang có focus, cả hàng nút (Nghe câu / Xem đáp án / Kiểm tra) được cuộn lên trên bàn phím theo `visualViewport`, lại cuộn khi chữ xuống dòng.
 - **Một panel trạng thái (2026-12-24, lệch extension):** thanh tiến độ và HUD game gộp vào một panel hai hàng mảnh trên card (hàng tiến độ, hàng game; ngăn bằng một đường kẻ, không thêm khung), dòng reward vẫn `aria-live` trong panel, chữ meta viết thường. Game tắt hoặc không có caption thì chỉ còn hàng áp dụng được; không hàng nào thì không có panel. Áp dụng cho cả §6.5.
 - **Card ghim (2026-12-24):** card (Nghe chép, Luyện, A/B thủ công) cao tối đa tới mép trên thanh tab (cao hơn thì cuộn trong card), không còn đệm trống dưới card trước danh sách.
+- **Card đã trả lời (2026-12-24):** sau **Kiểm tra** / **Xem đáp án** (cả Luyện sau Kiểm tra), các hàng nút đứng yên, chỉ phần chữ phía trên cuộn và mở sẵn ở cuối (chỗ diff). Ô gõ thấp lại; không gõ gì thì không vẽ ô trống. Mở **Tuỳ chọn** hoặc có bảng tổng kết thì cả card cuộn như trên.
+- **Dòng reward theo câu (2026-12-24):** chỉ hiện ở đúng câu và đúng chế độ vừa kiểm tra; đổi câu hoặc đổi chế độ là bỏ, quay lại không hiện lại.
 - **Đóng tra từ / Giải thích (2026-12-24):** ở Nghe chép/Luyện chỉ phát tiếp khi lượt phát còn sống (sheet mở quá khoảng 2 s thì lượt đã kết thúc, bấm phát lại); dừng phát hoặc bắt đầu ghi âm huỷ lệnh phát tiếp đang chờ; đổi chế độ trong lúc chờ cũng huỷ. Xem giữ như cũ. Áp dụng cho cả §6.5.
 
 ### 6.5. Player — Luyện
@@ -334,7 +336,7 @@ type Route =
 
 - **Nghe mẫu** phát một lượt; pause trước khi ghi.
 - Bấm **Ghi âm**:
-  - Lần đầu: sheet giải thích quyền micro + disclosure; xin quyền.
+  - Lần đầu: sheet giải thích quyền micro + disclosure; xin quyền. Sheet chỉ mở khi bấm **Ghi âm**, không tự mở khi vào Luyện (2026-12-24).
   - Đang ghi: timer + waveform từ `AnalyserNode`; nút **Dừng**.
   - Dừng: tạo blob, hiện **Nghe giọng mình**; STT chạy live trong lúc ghi hoặc kết thúc khi dừng.
 - **Máy nghe** hiện partial transcript; badge engine **Trên máy** / **Gemini**.
@@ -342,6 +344,7 @@ type Route =
 - **Thử lại** xoá take + transcript, không commit game.
 - **App chuyển nền (2026-12-24):** iOS báo inactive cả khi hiện hộp xin quyền và khi kéo Control Centre, nên chỉ bỏ take đang ghi (hoặc đang chuẩn bị ghi khi đã có quyền); take đã xong được giữ (đang phát thì dừng), kết quả Kiểm tra đang hiện bị xoá. Take mới không bao giờ mang kết quả của take cũ. Trang đã ẩn khi recorder vừa mở xong thì huỷ luôn, không ghi.
 - **Phát** ở một hàng dừng việc nghe lại bản ghi trước khi phát mẫu.
+- Đang phát mẫu / nghe lại: dòng trạng thái chỉ dành cho trình đọc màn hình (nút **Dừng** đã nói), card không đổi chiều cao.
 - **Câu trước / Câu sau / Bỏ qua** như extension.
 - Nếu STT unavailable/denied: vẫn ghi/nghe lại; hiện hint “Không có Máy nghe — tự nghe và so sánh”; **Kiểm tra** disabled; không commit game.
 - Nếu Gemini lỗi: hiện lỗi + nút thử lại; không tự chuyển engine (không silent fallback).

@@ -233,8 +233,23 @@ describe('practice card weight', () => {
 });
 
 describe('DrillCard mic sheet focus', () => {
+  const press = async (node: HTMLElement) => {
+    await act(async () => {
+      node.click();
+    });
+  };
+
+  it('asks nothing on arrival: the sheet opens on the first Ghi âm', async () => {
+    const { container } = await render(drill({ permission: 'prompt' }));
+    expect(container.querySelector('[role="dialog"]')).toBeNull();
+
+    await press(button(container, 'Ghi âm bản của bạn'));
+    expect(container.querySelector('[role="dialog"]')).not.toBeNull();
+  });
+
   it('focuses Để sau on open and returns focus to Ghi âm on close', async () => {
     const { container } = await render(drill({ permission: 'prompt' }));
+    await press(button(container, 'Ghi âm bản của bạn'));
     expect(document.activeElement).toBe(button(container, 'Để sau'));
 
     await act(async () => {
@@ -249,12 +264,16 @@ describe('DrillCard mic sheet focus', () => {
     const { container, rerender } = await render(
       drill({ permission: 'prompt' }),
     );
+    await press(button(container, 'Ghi âm bản của bạn'));
     await rerender(
       drill({ permission: 'granted', recorderStage: 'recording' }),
     );
     expect(document.activeElement).toBe(
       button(container, 'Dừng ghi âm bản nói'),
     );
+    // The take is over and the OS still says "ask": no sheet by itself.
+    await rerender(drill({ permission: 'prompt' }));
+    expect(container.querySelector('[role="dialog"]')).toBeNull();
   });
 });
 
@@ -548,5 +567,141 @@ describe('DictationSummary counts', () => {
       'Đã chép 2/3 · đã xem 2 · bỏ qua 1',
     );
     expect(container.textContent).not.toContain('0/0');
+  });
+});
+
+describe('card header on one row', () => {
+  const checkedEntry = {
+    status: 'checked',
+    typed: 'a short',
+    result: buildDrillCheckResult({
+      target: segment.text,
+      transcript: 'a short',
+      ignoreEdgeExtras: true,
+    }),
+  } as never;
+
+  it('drops the button words when Giải thích joins Tuỳ chọn', async () => {
+    const { container } = await render(
+      dictation({ entry: checkedEntry, onExplainSentence: vi.fn() }),
+    );
+    for (const label of ['Giải thích câu này', 'Mở tuỳ chọn nghe chép']) {
+      const node = button(container, label);
+      expect(node.textContent).toBe('');
+      expect(node.className).toContain('size-11');
+    }
+  });
+
+  it('keeps the word on a lone Tuỳ chọn', async () => {
+    const { container } = await render(dictation({ entry: checkedEntry }));
+    expect(button(container, 'Mở tuỳ chọn nghe chép').textContent).toBe(
+      'Tuỳ chọn',
+    );
+  });
+
+  it.each([
+    ['Giải thích', { onExplainSentence: vi.fn() }],
+    ['A/B', { onEditManualRange: vi.fn(), rangeSource: 'manual' as const }],
+  ])('does the same in Luyện beside %s', async (_name, extra) => {
+    const { container } = await render(drill(extra));
+    const options = button(container, 'Mở tuỳ chọn luyện');
+    expect(options.textContent).toBe('');
+    for (const node of options.parentElement!.querySelectorAll('button')) {
+      expect(node.textContent).toBe('');
+      expect(node.className).toContain('size-11');
+    }
+  });
+});
+
+describe('answered card keeps its actions in view', () => {
+  const result = buildDrillCheckResult({
+    target: segment.text,
+    transcript: 'a short',
+    ignoreEdgeExtras: true,
+  });
+  const scroller = (container: HTMLElement) =>
+    container.querySelector('[data-answer-scroll]')!;
+
+  it('scrolls only the text part of a checked sentence', async () => {
+    const { container } = await render(
+      dictation({
+        draft: 'a short',
+        entry: { status: 'checked', typed: 'a short', result } as never,
+      }),
+    );
+    const text = scroller(container);
+    expect(text.querySelector('textarea')).not.toBeNull();
+    expect(text.querySelector('[data-lookup-text]')).not.toBeNull();
+    expect(text.querySelector('button')).toBeNull();
+    for (const label of ['Nghe câu', 'Thử lại', 'Câu sau']) {
+      expect(container.textContent).toContain(label);
+    }
+  });
+
+  it('draws no empty answer box after Xem đáp án with nothing typed', async () => {
+    const { container } = await render(
+      dictation({ entry: { status: 'revealed', result: null } as never }),
+    );
+    expect(container.querySelector('textarea')).toBeNull();
+  });
+
+  it('keeps the field while unanswered', async () => {
+    const { container } = await render(dictation());
+    expect(container.querySelector('textarea')).not.toBeNull();
+  });
+
+  it('scrolls only the text part of a checked take', async () => {
+    const { container } = await render(
+      drill({ hasTake: true, checkResult: result }),
+    );
+    const text = scroller(container);
+    expect(text.textContent).toContain('Máy nghe nghe được');
+    expect(text.querySelector('button')).toBeNull();
+    for (const label of ['Nghe mẫu', 'Nghe giọng mình']) {
+      expect(button(container, label)).toBeTruthy();
+    }
+  });
+});
+
+describe('the sample status line', () => {
+  const status = (container: HTMLElement) =>
+    container.querySelector('[role="status"]');
+
+  it('is read out but takes no room while audio plays', async () => {
+    const { container } = await render(drill({ samplePlaying: true }));
+    expect(status(container)?.textContent).toContain('Đang phát mẫu');
+    expect(status(container)?.className).toContain('sr-only');
+  });
+
+  it('stays visible for a problem', async () => {
+    const { container } = await render(drill({ permission: 'denied' }));
+    expect(status(container)?.className).not.toContain('sr-only');
+  });
+});
+
+describe('a diff taller than the room it has', () => {
+  const result = buildDrillCheckResult({
+    target: segment.text,
+    transcript: 'a short',
+    ignoreEdgeExtras: true,
+  });
+
+  // A column-reverse scroller starts at its end, where the diff is.
+  it.each([
+    [
+      'Nghe chép',
+      () =>
+        dictation({
+          draft: 'a short',
+          entry: { status: 'checked', typed: 'a short', result } as never,
+        }),
+    ],
+    ['Luyện', () => drill({ hasTake: true, checkResult: result })],
+  ])('opens the text part at its end (%s)', async (_name, card) => {
+    const { container } = await render(card());
+    const scroller = container.querySelector('[data-answer-scroll]')!;
+    expect(scroller.className).toContain('flex-col-reverse');
+    expect(scroller.children).toHaveLength(1);
+    expect(scroller.firstElementChild?.className).toContain('shrink-0');
   });
 });

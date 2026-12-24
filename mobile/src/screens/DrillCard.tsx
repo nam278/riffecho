@@ -8,7 +8,9 @@
  * and transcript live in memory for the current sentence only. A manual
  * A/B range (#175) reuses the card with the extension `A/B thủ công`
  * context label, no sentence text/nav row, and a header shortcut back to
- * the A/B panel; Kiểm tra stays disabled there (no target text).
+ * the A/B panel; Kiểm tra stays disabled there (no target text). The mic
+ * sheet opens on the first Ghi âm, never on arrival; once a take is
+ * checked the action rows stay pinned and only the text above scrolls.
  */
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import {
@@ -219,7 +221,7 @@ export function DrillCard(props: DrillCardProps) {
     soundDisabled = false,
   } = props;
   const [optionsOpen, setOptionsOpen] = useState(false);
-  const [sheetDismissed, setSheetDismissed] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState(false);
   // Focus targets are found through the card node: React 18 drops `ref` on
   // the shared Button (a plain function component).
   const cardRef = useRef<HTMLElement>(null);
@@ -240,14 +242,16 @@ export function DrillCard(props: DrillCardProps) {
   // 'unknown' (probe pending, or the probe itself failed) must explain
   // too: recording from there would fire an unexplained OS prompt.
   const micUnexplained = permission === 'prompt' || permission === 'unknown';
+  // A recording that started answers the sheet: it must not come back.
+  if (sheetOpen && recorderStage !== 'idle') setSheetOpen(false);
   const showSheet =
+    sheetOpen &&
     !disabled &&
     micUnexplained &&
     recorderStage === 'idle' &&
-    !hasTake &&
-    !sheetDismissed;
+    !hasTake;
 
-  useBackDismiss(showSheet, () => setSheetDismissed(true));
+  useBackDismiss(showSheet, () => setSheetOpen(false));
 
   // Mic sheet focus management: focus lands on "Để sau" when it opens,
   // Esc dismisses, and closing returns focus to the Ghi âm button — or to
@@ -260,7 +264,7 @@ export function DrillCard(props: DrillCardProps) {
       card?.querySelector<HTMLButtonElement>(`[data-drill-focus='${name}']`);
     target('later')?.focus();
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setSheetDismissed(true);
+      if (event.key === 'Escape') setSheetOpen(false);
     };
     document.addEventListener('keydown', onKeyDown);
     return () => {
@@ -270,10 +274,9 @@ export function DrillCard(props: DrillCardProps) {
   }, [showSheet]);
 
   const handleRecordPress = () => {
-    // First run: tapping Ghi âm again re-opens the explanation sheet
-    // instead of requesting permission unexplained after "Để sau".
+    // First run: Ghi âm explains before the OS asks.
     if (micUnexplained && !hasTake && recorderStage === 'idle') {
-      setSheetDismissed(false);
+      setSheetOpen(true);
       return;
     }
     onRecord();
@@ -309,8 +312,24 @@ export function DrillCard(props: DrillCardProps) {
     takePlaybackError !== null ||
     capturing ||
     activePlaying;
+  // While audio only plays, the Dừng button already says so: the line is for
+  // screen readers, so the card keeps its height.
+  const statusHidden =
+    errorKind === null &&
+    permission !== 'denied' &&
+    takePlaybackError === null &&
+    !capturing;
 
   const busyLoading = samplePlaying && sampleLoading;
+  // Two or three buttons beside the range do not fit 360px with their words.
+  const tightHeader =
+    onExplainSentence !== undefined || onEditManualRange !== undefined;
+  const headerButton = tightHeader
+    ? 'size-11 shrink-0'
+    : 'min-h-11 shrink-0 px-2 text-[10px] font-black tracking-[0.08em] uppercase';
+  const headerSize = tightHeader ? 'icon' : 'default';
+  // Once checked, the diff is the tall part: it scrolls, the actions do not.
+  const reviewed = hasTake && checked && !capturing;
   const stopButton = (
     <Button
       aria-busy={busyLoading || undefined}
@@ -402,18 +421,9 @@ export function DrillCard(props: DrillCardProps) {
         ) : null}
       </div>
     );
-  } else if (hasTake && checked) {
+  } else if (reviewed) {
     recordActions = (
       <div className="mt-2 flex flex-col gap-1.5">
-        <div>
-          <p className="text-[10px] font-black tracking-[0.08em] uppercase">
-            Máy nghe nghe được
-          </p>
-          <DictationResultView
-            extrasLabel="Máy nghe thêm"
-            result={checkResult}
-          />
-        </div>
         {playbackActions}
         {retryAction}
       </div>
@@ -478,7 +488,9 @@ export function DrillCard(props: DrillCardProps) {
 
   return (
     <section
-      className="comic-panel flex flex-col gap-1 px-3 pt-1 pb-3"
+      className={`comic-panel flex flex-col gap-1 px-3 pt-1 pb-3 ${
+        reviewed && !optionsOpen ? 'min-h-64' : ''
+      }`}
       ref={cardRef}
     >
       <div className="flex items-center gap-2">
@@ -500,44 +512,53 @@ export function DrillCard(props: DrillCardProps) {
           {onExplainSentence ? (
             <Button
               aria-label="Giải thích câu này"
-              className="min-h-11 shrink-0 px-2 text-[10px] font-black tracking-[0.08em] uppercase"
+              className={headerButton}
               disabled={busy}
               onClick={(event) => onExplainSentence(event.currentTarget)}
+              size={headerSize}
               type="button"
               variant="ghost"
             >
               <Sparkles aria-hidden="true" className="size-4" />
-              Giải thích
             </Button>
           ) : null}
           {onEditManualRange ? (
             <Button
               aria-label="Chỉnh A/B thủ công"
-              className="min-h-11 shrink-0 px-2 text-[10px] font-black tracking-[0.08em] uppercase"
+              className={headerButton}
               disabled={busy}
               onClick={onEditManualRange}
+              size={headerSize}
               type="button"
               variant="ghost"
             >
               <Scissors aria-hidden="true" className="size-4" />
-              A/B
             </Button>
           ) : null}
           <Button
             aria-controls={optionsId}
             aria-expanded={optionsOpen}
             aria-label={optionsOpen ? 'Đóng tuỳ chọn luyện' : 'Mở tuỳ chọn luyện'}
-            className="min-h-11 shrink-0 px-2 text-[10px] font-black tracking-[0.08em] uppercase"
+            className={headerButton}
             onClick={() => setOptionsOpen((open) => !open)}
+            size={headerSize}
             type="button"
             variant="ghost"
           >
             <SlidersHorizontal aria-hidden="true" className="size-4" />
-            Tuỳ chọn
+            {tightHeader ? null : 'Tuỳ chọn'}
           </Button>
         </div>
       </div>
 
+      {/* Column-reverse opens the scroller at its end, the diff. */}
+      <div
+        className={
+          reviewed ? 'flex min-h-0 flex-col-reverse overflow-y-auto' : 'contents'
+        }
+        data-answer-scroll={reviewed ? '' : undefined}
+      >
+      <div className={reviewed ? 'shrink-0' : 'contents'}>
       {segment.text.trim().length > 0 ? (
         <p
           className="mt-1 text-[13px] leading-snug font-bold"
@@ -557,7 +578,7 @@ export function DrillCard(props: DrillCardProps) {
           <button
             aria-label="Đóng"
             className="absolute inset-0 bg-foreground/40"
-            onClick={() => setSheetDismissed(true)}
+            onClick={() => setSheetOpen(false)}
             type="button"
           />
           <div className="relative w-full max-w-[560px] rounded-t-2xl border-2 border-b-0 border-foreground bg-card p-4 pb-[max(1rem,env(safe-area-inset-bottom),var(--safe-area-inset-bottom,0px))]">
@@ -583,7 +604,7 @@ export function DrillCard(props: DrillCardProps) {
             <div className="mt-3 grid grid-cols-2 gap-1.5">
               <Button
                 className="min-h-11 px-3 text-sm"
-                onClick={() => setSheetDismissed(true)}
+                onClick={() => setSheetOpen(false)}
                 data-drill-focus="later"
                 type="button"
                 variant="outline"
@@ -617,6 +638,19 @@ export function DrillCard(props: DrillCardProps) {
           Không có Máy nghe — tự nghe và so sánh.
         </p>
       ) : null}
+      {reviewed && checkResult !== null ? (
+        <div className="mt-2">
+          <p className="text-[10px] font-black tracking-[0.08em] uppercase">
+            Máy nghe nghe được
+          </p>
+          <DictationResultView
+            extrasLabel="Máy nghe thêm"
+            result={checkResult}
+          />
+        </div>
+      ) : null}
+      </div>
+      </div>
 
       {recordActions}
 
@@ -635,7 +669,11 @@ export function DrillCard(props: DrillCardProps) {
       {showStatus ? (
         <p
           aria-live="polite"
-          className={`mt-1.5 text-[11px] leading-snug font-bold ${statusTone}`}
+          className={
+            statusHidden
+              ? 'sr-only'
+              : `mt-1.5 text-[11px] leading-snug font-bold ${statusTone}`
+          }
           id={statusId}
           role="status"
         >

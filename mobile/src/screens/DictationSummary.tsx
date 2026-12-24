@@ -30,7 +30,7 @@ export function DictationSummary({
   return (
     <Card
       aria-live="polite"
-      className="comic-panel gap-3 border-2 border-foreground bg-card ring-0"
+      className="comic-panel shrink-0 gap-3 border-2 border-foreground bg-card ring-0"
       size="sm"
     >
       <CardHeader className="gap-1 px-3">

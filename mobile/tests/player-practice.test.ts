@@ -9,6 +9,10 @@ import { createRoot, type Root } from 'react-dom/client';
 import { act } from 'react-dom/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import {
+  createDefaultDictationGamePlay,
+  createDefaultDictationGameProfile,
+} from '@riff/lib/dictation-game';
 import { createRiffStorage, type StorageAreaLike } from '@riff/lib/storage';
 import type { PracticeMode } from '@riff/lib/modes';
 
@@ -194,6 +198,15 @@ let storage: ReturnType<typeof createRiffStorage>;
 let videoId = 'video-1';
 let mode: PracticeMode = 'practice';
 
+const noGame = {
+  enabled: false,
+  profile: null,
+  play: null,
+  reward: null,
+  onChecked: vi.fn(),
+};
+let game: Record<string, unknown> = noGame;
+
 async function renderPlayer() {
   await act(async () => {
     root?.render(
@@ -201,7 +214,7 @@ async function renderPlayer() {
         storage,
         videoId,
         mode,
-        game: { enabled: false, profile: null, reward: null, onChecked: vi.fn() },
+        game,
         focus: true,
         onFocusChange: vi.fn(),
         onBack: env.onBack,
@@ -260,6 +273,7 @@ async function recordTake() {
 }
 
 beforeEach(() => {
+  game = noGame;
   vi.useFakeTimers({
     toFake: [
       'setTimeout',
@@ -996,5 +1010,68 @@ describe('a silent gap in Xem', () => {
     adapter.media.time = 10_000;
     await advance(200);
     expect(explain()).toBeTruthy();
+  });
+});
+
+describe('the reward line of a check', () => {
+  /** A game whose next check pays 25 XP. */
+  const paying = () => {
+    const stub = {
+      enabled: true,
+      profile: createDefaultDictationGameProfile(),
+      play: createDefaultDictationGamePlay(),
+      reward: null as unknown,
+      onChecked: vi.fn(() => {
+        game = {
+          ...stub,
+          reward: {
+            xpDelta: 25,
+            perfect: false,
+            bossDefeated: false,
+            battle: null,
+            quests: [],
+            levelsGained: 0,
+            ngoId: null,
+            scriptureId: null,
+          },
+        };
+      }),
+    };
+    return stub;
+  };
+  const type = async (text: string) => {
+    const field = document.querySelector('textarea') as HTMLTextAreaElement;
+    const set = Object.getOwnPropertyDescriptor(
+      HTMLTextAreaElement.prototype,
+      'value',
+    )!.set!;
+    await act(async () => {
+      set.call(field, text);
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  };
+  const checkDictation = async () => {
+    game = paying();
+    await mount('dictation');
+    await type('the first');
+    await tap(textButton('Kiểm tra'));
+    await renderPlayer();
+    expect(container.textContent).toContain('+25 XP');
+  };
+
+  it('goes away on a change of mode', async () => {
+    await checkDictation();
+    mode = 'practice';
+    await renderPlayer();
+    await advance(100);
+    expect(container.textContent).not.toContain('+25 XP');
+  });
+
+  it('goes away on a change of sentence and does not come back', async () => {
+    await checkDictation();
+    await tap(textButton('Câu sau'));
+    expect(container.textContent).not.toContain('+25 XP');
+    await tap(textButton('Câu trước'));
+    expect(container.textContent).not.toContain('+25 XP');
   });
 });

@@ -4,9 +4,10 @@
  * presentation, options-panel rate control and copy. Mobile deltas per spec: explicit
  * first-play tap instead of autoplay on entry (no sentence autofocus),
  * 44pt targets, Enter only checks (none of the extension's other Enter
- * shortcuts), no translation line (P3), and a
- * compact one-row header (title + time range + status chip; no eyebrow
- * or decorative icon) + shorter textarea once answered (layout review).
+ * shortcuts), no translation line (P3), and a compact one-row header
+ * (title over time range + status chip, beside the buttons; no eyebrow or
+ * decorative icon). Once answered the action rows stay pinned and only the
+ * text above them scrolls; the field shrinks and an empty one is dropped.
  * Speed lives in the Tuỳ chọn panel and replay shares the action row
  * (with Thử lại once answered), mirroring the Luyện card (owner 2026-12-13).
  * The answer stays hidden until check or reveal. The checked/revealed diff
@@ -131,6 +132,8 @@ export function DictationCard({
   const canCheck = !disabled && !answered && typedWords > 0;
   const canPrevious = currentIndex > 0;
   const canNext = currentIndex < total - 1 || gapElsewhere;
+  // Two buttons and a status chip do not fit 360px with their words.
+  const explainable = answered && onExplainSentence !== undefined;
   const [optionsOpen, setOptionsOpen] = useState(false);
   const optionsId = useId();
   // One filled button: Nghe câu until this sentence was heard or something is
@@ -179,133 +182,158 @@ export function DictationCard({
 
   return (
     <Card
-      className="comic-panel gap-2 border-2 border-foreground bg-card pt-1 ring-0"
+      className={`comic-panel gap-2 border-2 border-foreground bg-card pt-1 ring-0 ${
+        // Answered: the card may shrink, and the text part gives way first.
+        answered && !optionsOpen && !summaryShown ? 'min-h-56' : 'shrink-0'
+      }`}
       size="sm"
     >
       <CardHeader className="gap-0 px-3">
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <CardTitle
-            aria-level={2}
-            className="comic-title text-[22px] leading-none"
-            role="heading"
-          >
-            Câu {currentIndex + 1}/{total}
-          </CardTitle>
-          {/* min-h keeps the title off the card edge when the answered header
-              wraps (on the title itself it would detach the skin underline). */}
-          <p className="flex min-h-8 items-center font-mono text-[11px] font-extrabold tracking-[0.1em] text-muted-foreground tabular-nums">
-            {formatRange(segment)}
-          </p>
-          {checked !== null ? (
-            <span className="rounded-sm border border-foreground bg-accent px-1 text-[11px] font-extrabold tracking-normal uppercase">
-              Đã kiểm tra
-            </span>
-          ) : revealed !== null ? (
-            <span className="rounded-sm border border-foreground bg-secondary px-1 text-[11px] font-extrabold tracking-normal uppercase">
-              Đã xem đáp án
-            </span>
-          ) : entry?.status === 'skipped' ? (
-            <span className="rounded-sm border border-foreground bg-secondary px-1 text-[11px] font-extrabold tracking-normal uppercase">
-              Đã bỏ qua
-            </span>
-          ) : null}
-          {answered && onExplainSentence ? (
+        <div className="flex items-center gap-2">
+          <div className="flex min-w-0 flex-col items-start">
+            <CardTitle
+              aria-level={2}
+              className="comic-title text-[22px] leading-none"
+              role="heading"
+            >
+              Câu {currentIndex + 1}/{total}
+            </CardTitle>
+            <p className="mt-0.5 flex max-w-full items-center gap-1 font-mono text-[11px] font-extrabold whitespace-nowrap text-muted-foreground tabular-nums">
+              <span>{formatRange(segment)}</span>
+              {checked !== null ? (
+                <span className="truncate rounded-sm border border-foreground bg-accent px-1 font-sans text-accent-foreground uppercase">
+                  Đã kiểm tra
+                </span>
+              ) : revealed !== null ? (
+                <span className="truncate rounded-sm border border-foreground bg-secondary px-1 font-sans text-secondary-foreground uppercase">
+                  Đã xem đáp án
+                </span>
+              ) : entry?.status === 'skipped' ? (
+                <span className="truncate rounded-sm border border-foreground bg-secondary px-1 font-sans text-secondary-foreground uppercase">
+                  Đã bỏ qua
+                </span>
+              ) : null}
+            </p>
+          </div>
+          <div className="ml-auto flex shrink-0 items-center gap-1">
+            {explainable ? (
+              <Button
+                aria-label="Giải thích câu này"
+                className="size-11 shrink-0"
+                onClick={(event) => onExplainSentence(event.currentTarget)}
+                size="icon"
+                type="button"
+                variant="ghost"
+              >
+                <Sparkles aria-hidden="true" className="size-4" />
+              </Button>
+            ) : null}
+            {/* Tuỳ chọn mirrors the Luyện card header (owner 2026-12-13):
+                speed lives in the options panel below, not inline. */}
             <Button
-              aria-label="Giải thích câu này"
-              className="ml-auto min-h-11 shrink-0 px-2 text-[10px] font-black tracking-[0.08em] uppercase"
-              onClick={(event) => onExplainSentence(event.currentTarget)}
+              aria-controls={optionsId}
+              aria-expanded={optionsOpen}
+              aria-label={optionsOpen ? 'Đóng tuỳ chọn nghe chép' : 'Mở tuỳ chọn nghe chép'}
+              className={
+                explainable
+                  ? 'size-11 shrink-0'
+                  : 'min-h-11 shrink-0 px-2 text-[10px] font-black tracking-[0.08em] uppercase'
+              }
+              onClick={() => setOptionsOpen((open) => !open)}
+              size={explainable ? 'icon' : 'default'}
               type="button"
               variant="ghost"
             >
-              <Sparkles aria-hidden="true" className="size-4" />
-              Giải thích
+              <SlidersHorizontal aria-hidden="true" className="size-4" />
+              {explainable ? null : 'Tuỳ chọn'}
             </Button>
-          ) : null}
-          {/* Tuỳ chọn mirrors the Luyện card header (owner 2026-12-13):
-              speed lives in the options panel below, not inline. */}
-          <Button
-            aria-controls={optionsId}
-            aria-expanded={optionsOpen}
-            aria-label={optionsOpen ? 'Đóng tuỳ chọn nghe chép' : 'Mở tuỳ chọn nghe chép'}
-            className={`${answered && onExplainSentence ? '' : 'ml-auto '}min-h-11 shrink-0 px-2 text-[10px] font-black tracking-[0.08em] uppercase`}
-            onClick={() => setOptionsOpen((open) => !open)}
-            type="button"
-            variant="ghost"
-          >
-            <SlidersHorizontal aria-hidden="true" className="size-4" />
-            Tuỳ chọn
-          </Button>
+          </div>
         </div>
       </CardHeader>
 
-      <CardContent className="flex flex-col gap-2 px-3">
-        <Textarea
-          aria-label={`Chép câu ${currentIndex + 1}`}
-          className={`w-full resize-none rounded-xl border-2 border-foreground bg-card px-3 py-2.5 text-base font-bold text-card-foreground ${answered ? 'min-h-14' : 'min-h-16'}`}
-          disabled={disabled}
-          enterKeyHint="done"
-          onChange={(event) => onDraftChange(event.target.value)}
-          onKeyDown={handleKeyDown}
-          ref={fieldRef}
-          autoCapitalize="none"
-          autoCorrect="off"
-          spellCheck={false}
-          placeholder="Gõ lại cả câu bạn nghe được…"
-          readOnly={answered}
-          value={draft}
-        />
+      <CardContent className="flex min-h-0 flex-col gap-2 px-3">
+        {/* The text part of an answered card scrolls. Column-reverse opens
+            it at its end, the diff, and keeps it there as the card resizes. */}
+        <div
+          className={
+            answered ? 'flex min-h-0 flex-col-reverse overflow-y-auto' : 'contents'
+          }
+          data-answer-scroll={answered ? '' : undefined}
+        >
+        <div className={answered ? 'shrink-0 space-y-2' : 'contents'}>
+          {answered && draft.trim() === '' ? null : (
+            <Textarea
+              aria-label={`Chép câu ${currentIndex + 1}`}
+              className={`w-full resize-none rounded-xl border-2 border-foreground bg-card px-3 text-base font-bold text-card-foreground ${answered ? 'min-h-11 py-2' : 'min-h-16 py-2.5'}`}
+              disabled={disabled}
+              enterKeyHint="done"
+              onChange={(event) => onDraftChange(event.target.value)}
+              onKeyDown={handleKeyDown}
+              ref={fieldRef}
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              placeholder="Gõ lại cả câu bạn nghe được…"
+              readOnly={answered}
+              value={draft}
+            />
+          )}
+
+          {answered ? (
+            <div aria-live="polite" className="flex flex-col gap-2">
+              {result === null ? (
+                <div className="rounded-lg border-2 border-foreground bg-muted/40 p-2">
+                  <p
+                    className="text-base leading-relaxed font-bold"
+                    data-lookup-text=""
+                  >
+                    {segment.text}
+                  </p>
+                </div>
+              ) : (
+                // No wrapper marker: DictationResultView marks only the
+                // WordDiff block itself, so the VI counts/labels around it
+                // never trigger tap lookup (#210 review).
+                <DictationResultView
+                  result={result}
+                  showCounts={checked !== null}
+                />
+              )}
+            </div>
+          ) : null}
+        </div>
+        </div>
 
         {answered ? (
-          <div aria-live="polite" className="flex flex-col gap-2">
-            {result === null ? (
-              <div className="rounded-lg border-2 border-foreground bg-muted/40 p-2">
-                <p
-                  className="text-base leading-relaxed font-bold"
-                  data-lookup-text=""
-                >
-                  {segment.text}
-                </p>
-              </div>
-            ) : (
-              // No wrapper marker: DictationResultView marks only the
-              // WordDiff block itself, so the VI counts/labels around it
-              // never trigger tap lookup (#210 review).
-              <DictationResultView
-                result={result}
-                showCounts={checked !== null}
+          /* Replay shares the action row with Thử lại (owner 2026-12-13)
+             instead of spending the card bottom; the two buttons are equal
+             grid halves like the Câu trước / Câu sau / Bỏ qua row below
+             (owner feedback 2026-12-13). */
+          <div className="grid grid-cols-2 gap-1.5">
+            <Button
+              className="min-h-11 min-w-0 px-3 text-sm font-bold"
+              aria-busy={busyLoading || undefined}
+              disabled={playDisabled}
+              onClick={playAction}
+              type="button"
+              variant="outline"
+            >
+              <PlayIcon
+                aria-hidden="true"
+                className={`size-4 shrink-0 ${playIconMotion}`}
               />
-            )}
-
-            {/* Replay shares the action row with Thử lại (owner
-                2026-12-13) instead of spending the card bottom; the two
-                buttons are equal grid halves like the Câu trước / Câu
-                sau / Bỏ qua row below (owner feedback 2026-12-13). */}
-            <div className="grid grid-cols-2 gap-1.5">
-              <Button
-                className="min-h-11 min-w-0 px-3 text-sm font-bold"
-                aria-busy={busyLoading || undefined}
-                disabled={playDisabled}
-                onClick={playAction}
-                type="button"
-                variant="outline"
-              >
-                <PlayIcon
-                  aria-hidden="true"
-                  className={`size-4 shrink-0 ${playIconMotion}`}
-                />
-                <span className="truncate">{playLabel}</span>
-              </Button>
-              <Button
-                className="min-h-11 min-w-0 px-3 text-sm font-bold"
-                disabled={disabled}
-                onClick={onRetry}
-                type="button"
-                variant="outline"
-              >
-                <RotateCcw aria-hidden="true" className="size-4 shrink-0" />
-                <span className="truncate">Thử lại</span>
-              </Button>
-            </div>
+              <span className="truncate">{playLabel}</span>
+            </Button>
+            <Button
+              className="min-h-11 min-w-0 px-3 text-sm font-bold"
+              disabled={disabled}
+              onClick={onRetry}
+              type="button"
+              variant="outline"
+            >
+              <RotateCcw aria-hidden="true" className="size-4 shrink-0" />
+              <span className="truncate">Thử lại</span>
+            </Button>
           </div>
         ) : (
           <div className="grid scroll-mb-2 grid-cols-3 gap-1.5" ref={actionsRef}>
@@ -315,7 +343,7 @@ export function DictationCard({
             <Button
               className={THIRD_ACTION}
               aria-busy={busyLoading || undefined}
-                disabled={playDisabled}
+              disabled={playDisabled}
               onClick={playAction}
               type="button"
               variant={
