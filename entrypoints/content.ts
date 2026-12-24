@@ -54,7 +54,6 @@ const MAIN_REPLY_TIMEOUT_MS = 800;
 const SEEK_FALLBACK_MS = 200;
 const SEEK_TIMEOUT_MS = 2000;
 
-
 type PendingPlay = {
   video: HTMLVideoElement;
   startedAtMs: number;
