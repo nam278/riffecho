@@ -1,0 +1,264 @@
+/**
+ * The life of the lesson on screen (#261), shared by both apps: the stored
+ * lesson of the video, and one AI request at a time that only ever lands on the
+ * video it was asked for. Storage, config and the AI call are injected; a view
+ * reads it with `useSyncExternalStore(runner.subscribe, runner.getState)`.
+ */
+import {
+  AiError,
+  aiFailureKind,
+  type AiCompleteInput,
+  type AiCompletion,
+  type AiFailureKind,
+  type AiLessonConfig,
+  type AiProvider,
+} from './ai';
+import {
+  canAddToLesson,
+  extendLesson,
+  lessonMessages,
+  lessonParts,
+  readLessonAnswer,
+  startLesson,
+  type Lesson,
+  type LessonSentence,
+} from './lesson';
+import type { RiffStorage } from './storage';
+
+export type LessonSource = {
+  videoId: string;
+  title: string | null;
+  channel: string | null;
+  /** Null without captions, or until they arrive. */
+  segments: readonly LessonSentence[] | null;
+};
+
+export type LessonFailure =
+  | AiFailureKind
+  /** The reply was not the JSON asked for. */
+  | 'unreadable'
+  /** The reply was cut at the provider's length limit. */
+  | 'truncated'
+  /** No sentence of the reply is in the video. */
+  | 'no-phrases'
+  | 'remove-failed';
+
+export type LessonState = {
+  videoId: string | null;
+  status: 'idle' | 'loading' | 'ready' | 'error';
+  /** The stored lesson is still being read; requests wait. */
+  restoring: boolean;
+  /** Stays through a request and a failure. */
+  lesson: Lesson | null;
+  error: LessonFailure | null;
+  /**
+   * What the last **Thêm câu** appended to the lists; both zero = this part had
+   * nothing new. Null otherwise.
+   */
+  added: { phrases: number; grammar: number } | null;
+  canAddMore: boolean;
+  /** The lesson on screen could not be stored. */
+  unsaved: boolean;
+};
+
+export type LessonRunnerDeps = {
+  storage: Pick<RiffStorage, 'getLesson' | 'putLesson' | 'removeLesson'>;
+  /** The lesson config; null when lessons are not set up. */
+  config: (signal: AbortSignal) => Promise<AiLessonConfig | null>;
+  complete: (
+    provider: AiProvider,
+    input: AiCompleteInput,
+  ) => Promise<AiCompletion>;
+};
+
+export type LessonRunner = {
+  getState: () => LessonState;
+  subscribe: (listener: () => void) => () => void;
+  /**
+   * The video on screen. Another video aborts the request and reads that
+   * video's lesson; the same one only refreshes title and sentences.
+   */
+  setSource: (source: LessonSource | null) => void;
+  /** **Tạo bài học**, and **Tạo lại**: replaces the held one on success only. */
+  create: () => void;
+  /** **Thêm câu**. */
+  more: () => void;
+  /** **Dừng**. */
+  stop: () => void;
+  /** **Xoá bài học**. */
+  remove: () => void;
+  /** The panel closes. */
+  dispose: () => void;
+};
+
+const emptyState = (videoId: string | null): LessonState => ({
+  videoId,
+  status: 'idle',
+  restoring: false,
+  lesson: null,
+  error: null,
+  added: null,
+  canAddMore: false,
+  unsaved: false,
+});
+
+export function createLessonRunner(deps: LessonRunnerDeps): LessonRunner {
+  let source: LessonSource | null = null;
+  let state = emptyState(null);
+  /** The running request; anything it brings after it left here is dropped. */
+  let active: AbortController | null = null;
+  /** Bumped per video, so a late storage read cannot land on another one. */
+  let visit = 0;
+  const listeners = new Set<() => void>();
+
+  function set(patch: Partial<LessonState>): void {
+    const next = { ...state, ...patch };
+    next.canAddMore =
+      next.lesson !== null &&
+      canAddToLesson(next.lesson, lessonParts(source?.segments ?? []).length);
+    state = next;
+    for (const listener of listeners) listener();
+  }
+
+  function abort(): void {
+    active?.abort();
+    active = null;
+  }
+
+  /** The video changed: nothing of the last one stays. */
+  function leave(next: LessonSource | null): void {
+    abort();
+    visit += 1;
+    source = next;
+    state = emptyState(next?.videoId ?? null);
+    set({ restoring: next !== null });
+  }
+
+  function setSource(next: LessonSource | null): void {
+    if (next?.videoId === source?.videoId) {
+      source = next;
+      set({});
+      return;
+    }
+    leave(next);
+    if (next === null) return;
+    const at = visit;
+    deps.storage.getLesson(next.videoId).then(
+      (lesson) => {
+        if (at !== visit) return;
+        set({
+          restoring: false,
+          lesson,
+          status: lesson === null ? 'idle' : 'ready',
+        });
+      },
+      () => {
+        if (at === visit) set({ restoring: false });
+      },
+    );
+  }
+
+  async function save(videoId: string, lesson: Lesson): Promise<void> {
+    try {
+      await deps.storage.putLesson(videoId, lesson);
+    } catch {
+      if (state.lesson === lesson) set({ unsaved: true });
+    }
+  }
+
+  async function request(
+    asked: LessonSource,
+    parts: LessonSentence[][],
+    held: Lesson | null,
+    controller: AbortController,
+  ): Promise<void> {
+    const fail = (error: LessonFailure) => {
+      active = null;
+      set({ status: 'error', error });
+    };
+    try {
+      const config = await deps.config(controller.signal);
+      if (active !== controller) return;
+      if (config === null) throw new AiError('not-configured');
+      const part = parts[held === null ? 0 : held.nextPart % parts.length]!;
+      const completion = await deps.complete(config.provider, {
+        apiKey: config.apiKey,
+        model: config.model,
+        effort: config.effort,
+        sessionId: config.sessionId,
+        signal: controller.signal,
+        messages: lessonMessages({
+          title: asked.title,
+          channel: asked.channel,
+          part,
+          held,
+        }),
+      });
+      if (active !== controller) return;
+
+      const cut = completion.truncated === true;
+      const answer = readLessonAnswer(completion.text);
+      if (answer === null) return fail(cut ? 'truncated' : 'unreadable');
+      const label = `${config.providerLabel} · ${config.model.name}`;
+      let lesson: Lesson;
+      let added: LessonState['added'] = null;
+      if (held === null) {
+        const made = startLesson(answer, part, parts.length, label);
+        if (made === null) return fail(cut ? 'truncated' : 'no-phrases');
+        lesson = made;
+      } else {
+        const more = extendLesson(held, answer, parts, label);
+        if (cut && more.added.phrases + more.added.grammar === 0) {
+          return fail('truncated');
+        }
+        ({ lesson, added } = more);
+      }
+      active = null;
+      set({ status: 'ready', lesson, added, unsaved: false });
+      await save(asked.videoId, lesson);
+    } catch (error) {
+      if (active === controller) fail(aiFailureKind(error));
+    }
+  }
+
+  function run(more: boolean): void {
+    if (source === null || active !== null || state.restoring) return;
+    const parts = lessonParts(source.segments ?? []);
+    if (parts.length === 0 || (more && !state.canAddMore)) return;
+    active = new AbortController();
+    set({ status: 'loading', error: null, added: null });
+    void request(source, parts, more ? state.lesson : null, active);
+  }
+
+  return {
+    getState: () => state,
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    setSource,
+    create: () => run(false),
+    more: () => run(true),
+    stop: () => {
+      if (active === null) return;
+      abort();
+      set({ status: state.lesson === null ? 'idle' : 'ready' });
+    },
+    remove: () => {
+      const videoId = source?.videoId;
+      if (videoId === undefined || state.restoring) return;
+      abort();
+      const at = visit;
+      deps.storage.removeLesson(videoId).then(
+        () => {
+          if (at !== visit) return;
+          set({ ...emptyState(videoId) });
+        },
+        () => {
+          if (at === visit) set({ status: 'error', error: 'remove-failed' });
+        },
+      );
+    },
+    dispose: () => leave(null),
+  };
+}
