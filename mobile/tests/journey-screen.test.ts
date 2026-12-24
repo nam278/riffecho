@@ -15,7 +15,7 @@ import {
   createDefaultDictationGameProfile,
   type DictationGamePlay,
 } from '@riff/lib/dictation-game';
-import { mutedMisses } from '@riff/lib/theme-contrast';
+import { mutedMisses } from '@riff/tests-support/theme-contrast';
 
 const shared = vi.hoisted(() => ({ cards: [] as unknown[] }));
 vi.mock('@/platform/share', () => ({
@@ -233,6 +233,8 @@ describe('the chapters walked', () => {
     const rows = chapterRows(container);
 
     expect(rows[2]!.getAttribute('aria-current')).toBe('step');
+    // Primary text misses 4.5:1 on the card in Băng từ and Phòng thu light.
+    expect(rows[2]!.querySelectorAll('span.text-primary')).toHaveLength(0);
     expect(
       mutedMisses(readFileSync('src/styles.css', 'utf8'), rows),
     ).toEqual([]);

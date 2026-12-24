@@ -35,6 +35,7 @@ import {
   dictationSkippedIds,
   dictationSummary,
   dictationWordCount,
+  hasDictationGapElsewhere,
   isDictationComplete,
   moveDictation,
   retryDictationSegment,
@@ -44,6 +45,7 @@ import {
   setDictationIgnoreEdgeExtras,
   setDictationRate,
   skipDictationSegment,
+  toFirstUnanswered,
   writeDictationSession,
   type DictationBypassAction,
   type DictationEntry,
@@ -113,10 +115,15 @@ export type DictationController = {
   check: () => void;
   /** Xem đáp án: mark revealed, stop audio and lock checking until Thử lại. */
   reveal: () => void;
-  /** Thử lại: clear the entry and draft, then replay one pass. */
-  retry: () => void;
+  /**
+   * Thử lại: clear the entry and draft, then replay one pass. `silent` opens
+   * the sentence again without playing it.
+   */
+  retry: (options?: { silent?: boolean }) => void;
   /** Làm lại từ đầu: fresh session at the first sentence, then one pass. */
   restart: () => void;
+  /** Dừng: silence the running pass without asking for another. */
+  stop: () => void;
   /** Invalidate queued/in-flight playback before leaving the mode. */
   cancel: () => void;
 };
@@ -551,7 +558,7 @@ export function useDictation(input: UseDictationInput): DictationController {
     autoPlayedRef.current = `${videoKey}|${segment.id}`;
   }, [resolveCurrentTarget, stopPlayback, videoKey, writeSession]);
 
-  const retry = useCallback(() => {
+  const retry = useCallback((options?: { silent?: boolean }) => {
     const target = resolveCurrentTarget();
     if (target === null) {
       return;
@@ -566,8 +573,18 @@ export function useDictation(input: UseDictationInput): DictationController {
     // Claim the auto-play key before the explicit pass so a retry effect can
     // never start a second one.
     autoPlayedRef.current = playKey;
+    if (options?.silent) {
+      stopPlayback();
+      return;
+    }
     playSessionSegment(playKey, next, list);
-  }, [playSessionSegment, resolveCurrentTarget, videoKey, writeSession]);
+  }, [
+    playSessionSegment,
+    resolveCurrentTarget,
+    stopPlayback,
+    videoKey,
+    writeSession,
+  ]);
 
   const restart = useCallback(() => {
     if (!active || segments === null || segments.length === 0) {
@@ -603,8 +620,11 @@ export function useDictation(input: UseDictationInput): DictationController {
     videoKey,
   ]);
 
+  // Reads the stored session, not the rendered one: a keystroke replaces that
+  // one, and a new callback would re-render the whole queue.
   const select = useCallback(
     (segmentId: string) => {
+      const session = sessionsRef.current.get(videoKey) ?? null;
       if (!active || segments === null || session === null) {
         return;
       }
@@ -619,7 +639,7 @@ export function useDictation(input: UseDictationInput): DictationController {
         segments,
       );
     },
-    [active, playSessionSegment, segments, session, videoKey, writeSession],
+    [active, playSessionSegment, segments, videoKey, writeSession],
   );
 
   const step = useCallback(
@@ -627,7 +647,12 @@ export function useDictation(input: UseDictationInput): DictationController {
       if (!active || segments === null || session === null) {
         return;
       }
-      const next = moveDictation(session, segments, delta);
+      const moved = moveDictation(session, segments, delta);
+      // `moveDictation` keeps the same session at the last sentence.
+      const next =
+        moved === session && delta === 1
+          ? toFirstUnanswered(session, segments)
+          : moved;
       if (next === session) {
         return;
       }
@@ -648,9 +673,13 @@ export function useDictation(input: UseDictationInput): DictationController {
     if (!active || segments === null || session === null) {
       return;
     }
-    const next = skipDictationSegment(session, segments);
+    const skippedSession = skipDictationSegment(session, segments);
+    const next =
+      dictationCurrentIndex(session, segments) === segments.length - 1
+        ? toFirstUnanswered(skippedSession, segments)
+        : skippedSession;
     writeSession(videoKey, next);
-    // Skipping the last sentence marks it but has nowhere to advance to.
+    // With no gap left, skipping the last sentence has nowhere to advance to.
     if (next.currentSegmentId !== session.currentSegmentId) {
       playSessionSegment(
         `${videoKey}|${next.currentSegmentId}`,
@@ -682,10 +711,8 @@ export function useDictation(input: UseDictationInput): DictationController {
     segments !== null && currentIndex >= 0
       ? (segments[currentIndex] ?? null)
       : null;
-  // A keystroke replaces the session (drafts) but keeps `entries` and
-  // `drafts` object identity. Depend on those slices so typing does not
-  // rebuild the concealed queue's id sets. (`onSelect` still changes with the
-  // session, so SegmentList itself may re-render while typing.)
+  // A keystroke replaces the session (drafts) but keeps `entries`. Depend on
+  // those slices so typing does not rebuild the concealed queue's id sets.
   const entries = session?.entries;
   const drafts = session?.drafts;
   const currentSegmentId = session?.currentSegmentId ?? null;
@@ -738,7 +765,11 @@ export function useDictation(input: UseDictationInput): DictationController {
     [currentSegment],
   );
 
+  /** Dừng: silence the running pass without asking for another. */
+  const stop = useCallback(() => stopPlayback(), [stopPlayback]);
+
   return {
+    stop,
     session,
     currentSegment,
     currentIndex,
@@ -755,7 +786,12 @@ export function useDictation(input: UseDictationInput): DictationController {
     wordCount,
     rate: session?.rate ?? DEFAULT_DICTATION_RATE,
     canPrevious: currentIndex > 0,
-    canNext: currentIndex >= 0 && segments !== null && currentIndex < segments.length - 1,
+    canNext:
+      currentIndex >= 0 &&
+      segments !== null &&
+      (currentIndex < segments.length - 1 ||
+        (session !== null &&
+          hasDictationGapElsewhere(session, segments, currentIndex))),
     play,
     select,
     next,

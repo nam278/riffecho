@@ -239,12 +239,12 @@ function SpeakButton({ text }: { text: string }) {
         )}
       </Button>
       {hint ? (
-        <span className="max-w-28 text-right text-[9px] leading-tight font-bold text-muted-foreground">
+        <span className="max-w-28 text-right text-[11px] leading-tight font-bold text-muted-foreground">
           {hint}
         </span>
       ) : null}
       {failed ? (
-        <span className="max-w-24 text-right text-[9px] leading-tight font-bold text-muted-foreground">
+        <span className="max-w-24 text-right text-[11px] leading-tight font-bold text-muted-foreground">
           Máy không phát được âm thanh
         </span>
       ) : null}
@@ -376,7 +376,7 @@ function LookupBody({
               className="flex flex-col gap-0.5 text-xs leading-snug"
               key={`${definition.partOfSpeech}-${index}`}
             >
-              <span className="text-[10px] font-black tracking-[0.1em] text-muted-foreground uppercase">
+              <span className="text-[11px] font-black tracking-[0.1em] text-muted-foreground uppercase">
                 {definition.partOfSpeech}
               </span>
               <span className="font-bold" data-lookup-text="">
@@ -418,7 +418,7 @@ function LookupBody({
         </p>
       ) : null}
 
-      <p className="text-[10px] font-bold text-muted-foreground">
+      <p className="text-[11px] font-bold text-muted-foreground">
         {isSingleWord(result.text) ? 'Tra từ · dictionaryapi.dev' : 'Tra cụm'}
         {' · nghĩa VI: '}
         {lookupGlossSourceLabel(result.glossSource)} · phát âm theo Cài đặt AI

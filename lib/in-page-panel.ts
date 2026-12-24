@@ -83,7 +83,7 @@ const HOST_PALETTE: Record<
     light: {
       background: 'oklch(0.954 0.013 82.4)',
       foreground: 'oklch(0.232 0.006 78.2)',
-      accent: 'oklch(0.59 0.188 31.6)',
+      accent: 'oklch(0.57 0.188 31.6)',
     },
     dark: {
       background: 'oklch(0.196 0 89.9)',
@@ -119,7 +119,7 @@ const HOST_PALETTE: Record<
     light: {
       background: 'oklch(0.92 0.042 83.9)',
       foreground: 'oklch(0.313 0.019 39.3)',
-      accent: 'oklch(0.624 0.142 50.4)',
+      accent: 'oklch(0.545 0.142 50.4)',
     },
     dark: {
       background: 'oklch(0.257 0.017 50.7)',

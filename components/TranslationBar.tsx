@@ -63,7 +63,7 @@ export function TranslationBar({
       aria-label="Bản dịch"
       className="comic-panel mt-2 flex flex-wrap items-center gap-1.5 px-2 py-1.5"
     >
-      <span className="shrink-0 text-[10px] font-black tracking-[0.12em] uppercase">
+      <span className="shrink-0 text-[11px] font-black tracking-[0.12em] uppercase">
         Dịch
       </span>
 
@@ -97,7 +97,7 @@ export function TranslationBar({
       {showLabel ? (
         <Badge
           className={cn(
-            'comic-shadow-sm border-2 border-foreground text-[10px] font-black',
+            'comic-shadow-sm border-2 border-foreground text-[11px] font-black',
             status === 'error' ||
               status === 'unsupported' ||
               status === 'not-translatable'
@@ -124,7 +124,7 @@ export function TranslationBar({
       ) : null}
 
       {hint ? (
-        <p className="min-w-0 flex-1 text-[10px] leading-snug font-bold text-muted-foreground">
+        <p className="min-w-0 flex-1 text-[11px] leading-snug font-bold text-muted-foreground">
           {hint}
         </p>
       ) : null}

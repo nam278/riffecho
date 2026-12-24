@@ -143,13 +143,30 @@ export function useRiffPlayback() {
     void persistProgressNow();
   }, [persistProgressNow]);
 
-  const stopLoopIfNeeded = useCallback(async () => {
-    const state = useRiffStore.getState();
-    if (state.loopPhase === 'idle') {
+  /**
+   * STOP that pauses nothing. During an ad it also withdraws the pause an
+   * earlier STOP left waiting for the end of the ad.
+   */
+  const releaseVideo = useCallback(async () => {
+    const { tabId } = useRiffStore.getState();
+    if (tabId === null) {
       return;
     }
-    await stopRiff();
-  }, [stopRiff]);
+    await sendRouteMessage({ type: 'STOP', tabId, keepPlaying: true });
+  }, []);
+
+  /**
+   * End a pass without pausing a video no pass is playing. An ad reports the
+   * running pass as stopped while the content script still means to replay it,
+   * so `idle` does not mean there is nothing to end.
+   */
+  const stopLoopIfNeeded = useCallback(async () => {
+    if (useRiffStore.getState().loopPhase !== 'idle') {
+      await stopRiff();
+      return;
+    }
+    await releaseVideo();
+  }, [releaseVideo, stopRiff]);
 
   /**
    * Select and persist a sentence without playing it. The guided card uses
@@ -163,9 +180,8 @@ export function useRiffPlayback() {
         return;
       }
 
-      if (state.loopPhase !== 'idle') {
-        await stopRiff();
-      }
+      // Always: a pass an ad suspended reads as idle here.
+      await stopRiff();
       useRiffStore.getState().selectRiff(segmentId);
       await persistProgressNow();
     },
@@ -193,9 +209,7 @@ export function useRiffPlayback() {
         return;
       }
 
-      if (state.loopPhase !== 'idle') {
-        await stopRiff();
-      }
+      await stopLoopIfNeeded();
       useRiffStore.getState().selectRiff(segmentId);
       await persistProgressNow();
 
@@ -234,7 +248,7 @@ export function useRiffPlayback() {
         toast.error(commandErrorMessage(response.error));
       }
     },
-    [stopRiff],
+    [stopLoopIfNeeded],
   );
 
   const setRate = useCallback((rate: number) => {
@@ -288,6 +302,7 @@ export function useRiffPlayback() {
       playRangeOnce,
       stopRiff,
       stopLoopIfNeeded,
+      releaseVideo,
       focusRiff,
       selectRiff,
       seekToSegment,
@@ -301,6 +316,7 @@ export function useRiffPlayback() {
       playRangeOnce,
       stopRiff,
       stopLoopIfNeeded,
+      releaseVideo,
       focusRiff,
       selectRiff,
       seekToSegment,

@@ -1,8 +1,7 @@
 /**
  * WCAG contrast of the theme tokens, read from the stylesheet text (the mobile
- * app mirrors the extension's blocks). Only the tests of both apps use it; it
- * lives here because mobile may import nothing else of the root but
- * `components/`.
+ * app mirrors the extension's blocks). For the tests of both apps only: the
+ * app's build has no alias for this folder.
  */
 const SKINS = ['comic', 'studio', 'notebook', 'editorial', 'cassette'];
 

@@ -32,6 +32,7 @@ import {
   type DictationGameProfile,
   type DictationGameVolume,
 } from '@riff/lib/dictation-game';
+import { dictationGameVolumeLabel } from '@riff/lib/dictation-game/library';
 
 export type DictationGameJourneyChapterStatus =
   | 'cleared'
@@ -147,10 +148,6 @@ const COMPANIONS_HINT =
   'Bạn đồng hành gia nhập khi bạn qua chặng. Không đổi cách chấm.';
 const COMPANIONS_CARRIED_HINT =
   'Các đồng hành đã đi cùng từ quyển trước, nên có mặt ngay từ đầu quyển này. Chỉ là nhịp truyện, không đổi cách chấm.';
-
-export function dictationGameVolumeLabel(volumeNumber: number): string {
-  return `Quyển ${volumeNumber}`;
-}
 
 /** Heading of the card counts: the cards of the quyển being played. */
 export function dictationGameJourneyNgoStatLabel(volumeNumber: number): string {

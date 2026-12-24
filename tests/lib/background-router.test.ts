@@ -93,6 +93,9 @@ describe('routeMessage', () => {
       routeMessage({ type: 'STOP', tabId: 'seven' }, ports),
     ).resolves.toEqual({ ok: false, error: 'invalid-message' });
     await expect(
+      routeMessage({ type: 'STOP', windowId: 'one' }, ports),
+    ).resolves.toEqual({ ok: false, error: 'invalid-message' });
+    await expect(
       routeMessage({ type: 'SEEK_TO', timeMs: -1 }, ports),
     ).resolves.toEqual({ ok: false, error: 'invalid-message' });
     await expect(

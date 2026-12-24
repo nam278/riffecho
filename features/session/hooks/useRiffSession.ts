@@ -29,6 +29,8 @@ export type RiffSession = {
   ) => Promise<boolean>;
   stopRiff: () => Promise<void>;
   stopLoopIfNeeded: () => Promise<void>;
+  /** STOP that pauses nothing; withdraws a pause waiting for an ad to end. */
+  releaseVideo: () => Promise<void>;
   /** Select and persist a sentence without playing it (guided card). */
   focusRiff: (segmentId: string) => Promise<void>;
   selectRiff: (segmentId: string) => Promise<void>;

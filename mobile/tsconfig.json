@@ -21,7 +21,8 @@
       "@/components/*": ["../components/*"],
       "@/lib/*": ["../lib/*"],
       "@riff/components/*": ["../components/*"],
-      "@riff/lib/*": ["../lib/*"]
+      "@riff/lib/*": ["../lib/*"],
+      "@riff/tests-support/*": ["../tests/support/*"]
     }
   },
   "include": ["src", "tests", "vite.config.ts", "vitest.config.ts", "capacitor.config.ts"]

@@ -79,7 +79,7 @@ import {
   dictationGameScriptureProgress,
   dictationGameScriptureStamp,
   type DictationGameLibraryProfileSlice,
-} from '@/state/library-view';
+} from '@riff/lib/dictation-game/library';
 
 type LibraryScreenProps = {
   storage: RiffStorage;

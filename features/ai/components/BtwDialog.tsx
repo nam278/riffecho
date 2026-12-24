@@ -321,7 +321,7 @@ export function BtwDialog({
               Cả video
             </ToggleGroupItem>
           </ToggleGroup>
-          <p className="text-[10px] leading-snug font-bold text-muted-foreground">
+          <p className="text-[11px] leading-snug font-bold text-muted-foreground">
             {CONTEXT_HINTS[selectedContext]}
           </p>
         </div>
@@ -369,7 +369,7 @@ export function BtwDialog({
         )}
       </div>
 
-      <p className="text-[10px] leading-snug font-bold text-muted-foreground">
+      <p className="text-[11px] leading-snug font-bold text-muted-foreground">
         {footerNote ??
           `Chỉ gửi câu hỏi + ngữ cảnh đã chọn tới ${providerLabel}. Chat chỉ trong phiên panel · giữ ${BTW_HISTORY_MAX_MESSAGES / 2} lượt gần nhất.`}
       </p>

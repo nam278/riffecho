@@ -200,9 +200,31 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
     return stream;
   }, []);
 
+  /** Closes the microphone; the next take opens it again. */
+  const releaseStream = useCallback(() => {
+    streamRef.current?.getTracks().forEach((track) => track.stop());
+    streamRef.current = null;
+  }, []);
+
+  /** Give up a run that must not record: no take, attempt or speech. */
+  const abandon = useCallback(() => {
+    runIdRef.current += 1;
+    clearTimers();
+    releaseStream();
+    dispatch({ type: 'CANCEL' });
+  }, [clearTimers, releaseStream]);
+
   const stop = useCallback(() => {
     const stage = stateRef.current.stage;
     const recorder = recorderRef.current;
+
+    // Still asking whether the microphone may be used: no stage shows it.
+    if (busyRef.current && !isRecorderActive(stage)) {
+      cancelPermissionWait();
+      closePermissionPage();
+      abandon();
+      return;
+    }
 
     /** Abandon the run; stop the recorder now or when a late `start` fires. */
     const discardRun = () => {
@@ -218,6 +240,7 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
     if (stage === 'permission' || stage === 'waiting-pause' || stage === 'arming') {
       cancelPermissionWait();
       discardRun();
+      releaseStream();
       dispatch({ type: 'CANCEL' });
       clearTimers();
       closePermissionPage();
@@ -237,7 +260,13 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
       // An already-inactive recorder means `stop()` was requested and its
       // `stop` event will save the take; never discard those chunks here.
     }
-  }, [cancelPermissionWait, clearTimers, closePermissionPage]);
+  }, [
+    abandon,
+    cancelPermissionWait,
+    clearTimers,
+    closePermissionPage,
+    releaseStream,
+  ]);
 
   const clearTakes = useCallback(() => {
     for (const take of takesRef.current) {
@@ -261,6 +290,10 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
     discardRef.current = true;
     chunksRef.current = [];
     stopRecorder(recorder);
+    // A run still getting ready has no take to keep the microphone for.
+    if (busyRef.current) {
+      releaseStream();
+    }
     recordingStartedAtRef.current = null;
     setAudioWarning(null);
     dispatch({ type: 'RESET' });
@@ -272,6 +305,7 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
     clearTakes,
     clearTimers,
     closePermissionPage,
+    releaseStream,
   ]);
 
   const start = useCallback(async () => {
@@ -302,8 +336,13 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
     let permissionPageOpened = false;
 
     try {
-      const permissionResult = await requestPermission();
-      if (runId !== runIdRef.current) {
+      const permissionResult = await requestPermission(
+        () => runId === runIdRef.current,
+      );
+      if (
+        runId !== runIdRef.current ||
+        permissionResult.kind === 'cancelled'
+      ) {
         return;
       }
       if (permissionResult.kind === 'denied') {
@@ -366,6 +405,9 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
         return;
       }
       if (runId !== runIdRef.current) {
+        // The stream arrived after the run was given up on. No newer run can
+        // own it: `busyRef` holds Ghi âm off until this one returns.
+        releaseStream();
         return;
       }
 
@@ -383,6 +425,7 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
         return;
       }
       if (!paused) {
+        releaseStream();
         dispatch({ type: 'FAILED', error: 'pause-timeout' });
         toast.error(recorderErrorMessage('pause-timeout'));
         return;
@@ -393,8 +436,12 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
       // so the learner sees the panel when recording starts. Already-granted
       // runs record without this extra wait.
       if (permissionPageOpened) {
-        await waitForYouTubeTabActive();
+        const back = await waitForYouTubeTabActive();
         if (runId !== runIdRef.current) {
+          return;
+        }
+        if (!back) {
+          abandon();
           return;
         }
       }
@@ -403,6 +450,10 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
       // catches the tail of the original.
       await sleep(PAUSE_SETTLE_MS);
       if (runId !== runIdRef.current) {
+        return;
+      }
+      if (!optionsRef.current.mayCapture()) {
+        abandon();
         return;
       }
 
@@ -422,6 +473,7 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
       try {
         recorder = new MediaRecorder(stream, recorderOptions);
       } catch {
+        releaseStream();
         dispatch({ type: 'FAILED', error: 'start-failed' });
         toast.error(recorderErrorMessage('start-failed'));
         return;
@@ -468,6 +520,10 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
         stopRecorder(recorder);
         dispatch({ type: 'FAILED', error: 'start-failed' });
         optionsRef.current.onRecordingAborted(takesRef.current.length > 0);
+        // A held take keeps the microphone for Thử lại; a newer run owns it.
+        if (runId === runIdRef.current && takesRef.current.length === 0) {
+          releaseStream();
+        }
         toast.error(recorderErrorMessage('start-failed'));
       });
       recorder.addEventListener('stop', () => {
@@ -479,33 +535,39 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
       try {
         recorder.start(RECORDER_CHUNK_MS);
       } catch {
+        releaseStream();
         dispatch({ type: 'FAILED', error: 'start-failed' });
         toast.error(recorderErrorMessage('start-failed'));
         return;
       }
 
       const didStart = await started;
+      /** Drops the recorder of a run that will not save a take. */
+      const discardRecorder = () => {
+        discardRef.current = true;
+        chunksRef.current = [];
+        if (recorderRef.current === recorder) {
+          recorderRef.current = null;
+        }
+        stopRecorder(recorder);
+      };
       if (runId !== runIdRef.current) {
         // The learner cancelled/changed riff while `start()` was arming. The
         // recorder may still be live even though we are abandoning the run.
-        discardRef.current = true;
-        chunksRef.current = [];
-        if (recorderRef.current === recorder) {
-          recorderRef.current = null;
-        }
-        stopRecorder(recorder);
+        discardRecorder();
         return;
       }
       if (!didStart) {
-        discardRef.current = true;
-        chunksRef.current = [];
-        if (recorderRef.current === recorder) {
-          recorderRef.current = null;
-        }
         // `start` may still fire after the timeout; stop it then.
-        stopRecorder(recorder);
+        discardRecorder();
+        releaseStream();
         dispatch({ type: 'FAILED', error: 'start-failed' });
         toast.error(recorderErrorMessage('start-failed'));
+        return;
+      }
+      if (!optionsRef.current.mayCapture()) {
+        discardRecorder();
+        abandon();
         return;
       }
 
@@ -540,8 +602,10 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
       busyRef.current = false;
     }
   }, [
+    abandon,
     clearTimers,
     ensureStream,
+    releaseStream,
     requestPermission,
     saveTake,
     setPermission,
@@ -577,14 +641,13 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
       chunksRef.current = [];
       stopRecorder(recorder);
       optionsRef.current.onRecordingStop?.();
-      streamRef.current?.getTracks().forEach((track) => track.stop());
-      streamRef.current = null;
+      releaseStream();
       for (const take of takesRef.current) {
         URL.revokeObjectURL(take.url);
       }
       takesRef.current = [];
     };
-  }, [cancelPermissionWait, clearTimers]);
+  }, [cancelPermissionWait, clearTimers, releaseStream]);
 
   const activeTake = takes.at(-1) ?? null;
 

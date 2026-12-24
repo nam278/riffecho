@@ -36,7 +36,7 @@ vi.mock('@/platform/speech-engine', () => ({
   osSpeechAvailability: vi.fn(async () => 'available'),
 }));
 
-import { PreferenceToggle } from '@/screens/PreferenceToggle';
+import { PreferenceToggle } from '@riff/components/PreferenceToggle';
 import { SettingsScreen } from '@/screens/Settings';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT =
@@ -93,8 +93,12 @@ async function click(element: Element | null | undefined) {
 }
 
 function switchFor(container: HTMLElement, label: string) {
-  return container.querySelector<HTMLElement>(
-    `[role="switch"][aria-label="${label}"]`,
+  return (
+    [...container.querySelectorAll<HTMLElement>('[role="switch"]')].find(
+      (control) =>
+        document.getElementById(control.getAttribute('aria-labelledby') ?? '')
+          ?.textContent === label,
+    ) ?? null
   );
 }
 

@@ -5,10 +5,8 @@
  */
 
 import './story-banner.css';
-import {
-  dictationGameBossBannerLabel,
-  dictationGameChapterHeading,
-} from '../copy';
+import { dictationGameChapterHeading } from '@/lib/dictation-game/library';
+import { dictationGameBossBannerLabel } from '../copy';
 import type { DictationGameStoryBanner } from '../story';
 
 export function StoryBanner({ banner }: { banner: DictationGameStoryBanner }) {

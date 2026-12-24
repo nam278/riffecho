@@ -22,7 +22,13 @@ import {
   type LoopStopReason,
   type ResolvedLoopConfig,
 } from '../lib/loop';
-import type { ContentVideoState, LoopEvent, Msg } from '../lib/messages';
+import type {
+  CommandResponse,
+  ContentVideoState,
+  LoopEvent,
+  Msg,
+} from '../lib/messages';
+import { PAGE_SUBTITLE_LOOKUP_PAUSE_ATTRIBUTE } from '../lib/page-subtitle';
 import {
   createPlayerDataRequest,
   readPlayerDataReply,
@@ -48,8 +54,8 @@ const SPA_POLL_MS = 1000;
 const MAIN_REPLY_TIMEOUT_MS = 800;
 const SEEK_FALLBACK_MS = 200;
 const SEEK_TIMEOUT_MS = 2000;
-
-type CommandResponse = { ok: true } | { ok: false; error: string };
+/** YouTube can pause a few frames before it marks an ad. */
+const PAGE_PAUSE_GRACE_MS = 250;
 
 type PendingPlay = {
   video: HTMLVideoElement;
@@ -60,10 +66,11 @@ type PendingPlay = {
 /**
  * Snapshot taken when an ad interrupts an active loop. The design spec (§7.3,
  * §12.2) requires the loop to pause for the ad and then seek back to the riff
- * start and resume on its own.
+ * start and resume on its own. A STOP during that ad ends the pass: `config`
+ * becomes null and the video is paused once the ad is over.
  */
 type PendingAdResume = {
-  config: ResolvedLoopConfig;
+  config: ResolvedLoopConfig | null;
   videoId: string | null;
 };
 
@@ -72,6 +79,8 @@ let loopGeneration = 0;
 let rafId: number | null = null;
 let lastFrameAtMs = 0;
 let pendingPlay: PendingPlay | null = null;
+/** When the running pass was first seen paused from the page. */
+let pagePausedAtMs: number | null = null;
 let pendingAdResume: PendingAdResume | null = null;
 let adObserver: MutationObserver | null = null;
 let announcedPhase: LoopState['phase'] | null = null;
@@ -157,9 +166,17 @@ function handleRuntimeMessage(
       return undefined;
 
     case 'STOP':
-      stopFromMessage();
-      sendResponse({ ok: true } satisfies CommandResponse);
+      sendResponse({
+        ok: true,
+        wasPlaying: stopFromMessage(
+          (msg as { keepPlaying?: unknown }).keepPlaying === true,
+        ),
+      } satisfies CommandResponse);
       return undefined;
+
+    case 'RESUME':
+      void resumeVideo().then(sendResponse);
+      return true;
 
     case 'SET_RATE':
       sendResponse(
@@ -185,6 +202,7 @@ function readMessage(value: unknown): Msg | null {
     case 'GET_VIDEO_STATE':
     case 'PLAY_RIFF':
     case 'STOP':
+    case 'RESUME':
     case 'SET_RATE':
     case 'SEEK_TO':
     case 'FETCH_TRANSCRIPT':
@@ -432,6 +450,31 @@ async function seekTo(
     return { ok: true };
   }
 
+  return playFromHere(video);
+}
+
+/** Give a playing video back after the panel stopped it: no seek. */
+async function resumeVideo(): Promise<CommandResponse> {
+  if (document.hidden) {
+    return { ok: false, error: 'hidden' };
+  }
+
+  const video = findVideo();
+  if (!video) {
+    return { ok: false, error: 'no-video' };
+  }
+  if (isLiveVideo(video)) {
+    return { ok: false, error: 'live-unsupported' };
+  }
+  if (isAdShowing()) {
+    return { ok: false, error: 'ad' };
+  }
+
+  cancelAdResume();
+  return playFromHere(video);
+}
+
+async function playFromHere(video: HTMLVideoElement): Promise<CommandResponse> {
   try {
     await video.play();
   } catch (error) {
@@ -545,8 +588,31 @@ function tick(timestamp: number): void {
     return;
   }
 
+  // The loop's own pauses leave the playing phase or arm a new play, so this
+  // one came from the page: YouTube, the learner on it, or a lookup in the
+  // subtitle strip, which gives the video back when its card closes. It ends
+  // the pass only once it has lasted: an ad in that time suspends it instead.
+  if (state.phase === 'playing' && state.phaseStartedAtMs !== null) {
+    const lookupPause = stripLookupPause();
+    if (video.paused && !video.ended) {
+      pagePausedAtMs = lookupPause ? null : (pagePausedAtMs ?? timestamp);
+      if (
+        pagePausedAtMs !== null &&
+        timestamp - pagePausedAtMs >= PAGE_PAUSE_GRACE_MS
+      ) {
+        stopLoop('user', { pauseVideo: false });
+      } else {
+        scheduleTick();
+      }
+      return;
+    }
+    pagePausedAtMs = null;
+    lookupPause?.removeAttribute(PAGE_SUBTITLE_LOOKUP_PAUSE_ATTRIBUTE);
+  }
+
   const result = loopTick(state, timestamp, video.currentTime * 1000, {
     frameMs,
+    durationMs: video.duration * 1000,
   });
   loopState = result.state;
   executeActions(result.actions, video);
@@ -557,6 +623,11 @@ function tick(timestamp: number): void {
   }
 
   scheduleTick();
+}
+
+/** The subtitle strip's host while its lookup holds the video paused. */
+function stripLookupPause(): Element | null {
+  return document.querySelector(`[${PAGE_SUBTITLE_LOOKUP_PAUSE_ATTRIBUTE}]`);
 }
 
 function scheduleTick(): void {
@@ -675,16 +746,31 @@ function handlePlayFailure(error: unknown, generation: number): void {
   stopLoop('user');
 }
 
-function stopFromMessage(): void {
+/** Returns whether a playing video is what this stopped. */
+function stopFromMessage(keepPlaying: boolean): boolean {
+  const video = findVideo();
+  // An ad is never paused here, so nothing is taken away while one plays.
+  const wasPlaying = video !== null && !video.paused && !isAdShowing();
+  // The video is to stay stopped, so a strip lookup may no longer give it back.
+  if (!keepPlaying) {
+    for (const host of document.querySelectorAll(
+      `[${PAGE_SUBTITLE_LOOKUP_PAUSE_ATTRIBUTE}]`,
+    )) {
+      host.removeAttribute(PAGE_SUBTITLE_LOOKUP_PAUSE_ATTRIBUTE);
+    }
+  }
   // A user STOP during an ad also cancels the automatic resume.
+  const suspended = pendingAdResume;
   cancelAdResume();
   const state = loopState;
   if (!state || state.phase === 'idle' || state.phase === 'done') {
     cancelLoop();
     if (!isAdShowing()) {
-      findVideo()?.pause();
+      if (!keepPlaying) video?.pause();
+    } else if (suspended && !keepPlaying) {
+      armAdResume({ ...suspended, config: null });
     }
-    return;
+    return wasPlaying;
   }
 
   const result = loopStop(state, 'user');
@@ -695,6 +781,7 @@ function stopFromMessage(): void {
     type: 'LOOP_STOPPED',
     reason: result.state.stopReason ?? 'user',
   });
+  return wasPlaying;
 }
 
 function stopLoop(
@@ -734,6 +821,7 @@ function cancelLoop(): void {
   }
   loopState = null;
   pendingPlay = null;
+  pagePausedAtMs = null;
   lastFrameAtMs = 0;
   announcedPhase = null;
   announcedRepeatIndex = 0;
@@ -782,7 +870,7 @@ function setRate(rate: unknown): CommandResponse {
     } catch {
       return { ok: false, error: 'invalid-rate' };
     }
-  } else if (pendingAdResume) {
+  } else if (pendingAdResume?.config) {
     // Ad pause has no loopState; the resumed loop must use the new rate.
     pendingAdResume = {
       ...pendingAdResume,
@@ -830,7 +918,10 @@ function handleVisibilityChange(): void {
   if (!document.hidden) {
     return;
   }
-  cancelAdResume();
+  // A stopped pass keeps its pause: only an automatic replay is dropped.
+  if (pendingAdResume?.config) {
+    cancelAdResume();
+  }
   const state = loopState;
   if (!state || state.phase === 'idle' || state.phase === 'done') {
     return;
@@ -912,15 +1003,19 @@ function resumeAfterAd(): void {
   disconnectAdObserver();
   pendingAdResume = null;
 
-  if (loopState || document.hidden) {
-    return;
-  }
-  if (readCurrentVideoId() !== resume.videoId) {
+  if (loopState || readCurrentVideoId() !== resume.videoId) {
     return;
   }
 
   const video = findVideo();
   if (!video || isLiveVideo(video)) {
+    return;
+  }
+  if (resume.config === null) {
+    video.pause();
+    return;
+  }
+  if (document.hidden) {
     return;
   }
 

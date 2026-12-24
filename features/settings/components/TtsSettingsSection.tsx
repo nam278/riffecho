@@ -78,7 +78,7 @@ export function TtsSettingsSection() {
                   <SelectItem key={model.value} value={model.value}>
                     <span className="flex min-w-0 flex-col">
                       <span className="truncate">{model.label}</span>
-                      <span className="text-[10px] font-bold text-muted-foreground">
+                      <span className="text-[11px] font-bold text-muted-foreground">
                         {model.hint}
                       </span>
                     </span>
@@ -86,7 +86,7 @@ export function TtsSettingsSection() {
                 ))}
               </SelectContent>
             </Select>
-            <p className="text-[10px] leading-snug font-bold text-muted-foreground">
+            <p className="text-[11px] leading-snug font-bold text-muted-foreground">
               Mặc định: {GEMINI_TTS_MODEL_ID} · nhanh, rẻ. Chọn Flash TTS khi
               cần chất lượng cao hơn.
             </p>
@@ -124,7 +124,7 @@ export function TtsSettingsSection() {
               </SelectContent>
             </Select>
           </div>
-          <p className="text-[10px] leading-snug font-bold text-muted-foreground">
+          <p className="text-[11px] leading-snug font-bold text-muted-foreground">
             Khi bật và bấm loa trong thẻ tra từ, chỉ văn bản đang tra được gửi
             tới Google Gemini để tạo âm thanh; âm thanh không được lưu. Tắt,
             thiếu key hoặc lỗi thì thẻ dùng giọng trên máy và hiện gợi ý ngắn.

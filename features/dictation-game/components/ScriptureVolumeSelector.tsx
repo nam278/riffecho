@@ -12,8 +12,8 @@ import { Lock } from 'lucide-react';
 
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 
-import { DICTATION_GAME_LIBRARY_VOLUME_SELECTOR_LABEL } from '../copy';
-import type { DictationGameLibraryVolumeView } from '../library';
+import type { DictationGameLibraryVolumeView } from '@/lib/dictation-game/library';
+import { DICTATION_GAME_LIBRARY_VOLUME_SELECTOR_LABEL } from '@/lib/dictation-game/library';
 
 type ScriptureVolumeSelectorProps = {
   volumes: readonly DictationGameLibraryVolumeView[];

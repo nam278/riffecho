@@ -9,6 +9,7 @@ import { DictationSummary } from '@/features/dictation/components/DictationSumma
 import { PanelLookupInput } from '@/features/lookup/components/PanelLookupInput';
 import { SegmentList } from '@/features/transcript/components/SegmentList';
 
+import { useSquashed } from '../hooks/useSquashed';
 import type { PanelController } from '../use-panel-controller';
 import { LoadingRiffs } from './loading-riffs';
 
@@ -39,6 +40,9 @@ export function PanelContent({
     view,
     watchSegmentId,
   } = panel;
+
+  // The pinned practice card can take the whole panel height.
+  const [mainRef, squashed] = useSquashed();
 
   // Nghe chép hides the persistent lookup/`/btw` input for the whole mode.
   const showLookupInput =
@@ -174,7 +178,16 @@ export function PanelContent({
   })();
 
   return (
-    <main className="flex min-h-0 flex-1 flex-col">
+    <main
+      className="flex min-h-0 flex-1 flex-col overflow-hidden data-recap:min-h-28"
+      // The recap is in here: the pinned card gives it room by scrolling its
+      // own answer.
+      data-recap={
+        modeCapabilities.dictation && dictation.complete ? '' : undefined
+      }
+      ref={mainRef}
+      {...(squashed ? { inert: '' } : {})}
+    >
       {view.isAd ? (
         <div className="shrink-0 px-3 pt-2">
           <Alert className="comic-panel border-2 border-foreground bg-secondary/60">

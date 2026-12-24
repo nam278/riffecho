@@ -78,6 +78,7 @@ jobs:
                       or f in ("LICENSE", "_config.yml"))
           def is_shared(f):
               return (f.startswith("lib/") or f.startswith("components/")
+                      or f.startswith("tests/support/")
                       or f in ("package.json", "pnpm-lock.yaml",
                                "app/sidepanel/style.css"))
           code = [f for f in files if not is_docs(f)]

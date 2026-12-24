@@ -903,6 +903,29 @@ export function skipDictationSegment(
   };
 }
 
+/**
+ * From the last sentence, go back to the first one with no entry, so the gaps
+ * and the summary stay reachable. No gap keeps the session.
+ */
+export function toFirstUnanswered(
+  session: DictationSession,
+  segments: readonly Pick<Segment, 'id' | 'startMs'>[],
+): DictationSession {
+  const gap = segments.find((segment) => !session.entries[segment.id]);
+  return gap ? selectDictationSegment(session, gap.id, segments) : session;
+}
+
+/** Whether a sentence other than the current one is still unanswered. */
+export function hasDictationGapElsewhere(
+  session: Pick<DictationSession, 'entries'>,
+  segments: readonly Pick<Segment, 'id'>[],
+  currentIndex: number,
+): boolean {
+  return segments.some(
+    (segment, index) => index !== currentIndex && !session.entries[segment.id],
+  );
+}
+
 export function setDictationRate(
   session: DictationSession,
   rate: unknown,

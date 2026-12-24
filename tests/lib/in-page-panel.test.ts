@@ -74,7 +74,7 @@ describe('host chrome theme', () => {
       style: 'studio',
       background: 'oklch(0.954 0.013 82.4)',
       foreground: 'oklch(0.232 0.006 78.2)',
-      accent: 'oklch(0.59 0.188 31.6)',
+      accent: 'oklch(0.57 0.188 31.6)',
     });
     expect(resolveInPagePanelHostTheme('system', 'studio', true)).toMatchObject({
       mode: 'dark',

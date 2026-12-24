@@ -29,7 +29,13 @@ import { dictationWordCount, type DictationResult } from '@/lib/dictation';
 import { resolveDeviceSpeechSupport } from '@/lib/device-speech';
 import type { Take } from '@/lib/recorder';
 
-import { canStartRecording, previousSegmentId } from './rules';
+import { getOwnWindowId } from './messaging';
+import {
+  canStartRecording,
+  isAwayStatus,
+  previousSegmentId,
+} from './rules';
+import { useRiffStore } from './store';
 import type { PanelState } from './use-panel-state';
 
 export function usePanelDrill(
@@ -38,13 +44,16 @@ export function usePanelDrill(
 ) {
   const {
     activeSegment,
+    away,
     controlsDisabled,
     dictationGame,
+    dictation,
     dictationIgnoreEdgeExtrasPreference,
     markChecked,
     mode,
     modeCapabilities,
     nextRiffId,
+    presentVideoId,
     range,
     riffDurationMs,
     sentenceReward,
@@ -79,6 +88,9 @@ export function usePanelDrill(
     riffDurationMs,
     disabled: controlsDisabled || range === null,
     inPageFrame: options.inPageFrame,
+    mayCapture: () =>
+      document.visibilityState !== 'hidden' &&
+      !isAwayStatus(useRiffStore.getState().status),
     onDrillEvent: drill.dispatch,
     onRecordingAborted: drill.rearm,
     onRecordingStart: (stream) => {
@@ -112,15 +124,14 @@ export function usePanelDrill(
   const lastVideoIdRef = useRef(view.videoId);
 
   // Chrome can hide the side panel without unmounting it. Drill playback (the
-  // sample or the take) must stop then; Xem keeps its continuous video because
-  // the panel owns no drill playback there.
+  // sample or the take) and Máy nghe must stop then; Xem keeps its continuous
+  // video because the panel owns no drill playback there.
   const stopHiddenPlayback = useCallback(() => {
     if (document.visibilityState !== 'hidden') {
       return;
     }
-    // Live transcript is a panel-surface affordance: a hidden panel closes the
-    // socket and drops the current text, while the local take keeps recording.
-    liveTranscript.clear();
+    // A hidden panel stops listening and keeps what was heard for the take.
+    liveTranscript.stop();
     if (
       hideStopAction({
         drill: modeCapabilities.drill,
@@ -132,7 +143,7 @@ export function usePanelDrill(
       void session.stopRiff();
     }
   }, [
-    liveTranscript.clear,
+    liveTranscript.stop,
     modeCapabilities.drill,
     session.stopRiff,
     takePlayback.cancel,
@@ -159,7 +170,7 @@ export function usePanelDrill(
   const stopRiffRef = useRef(session.stopRiff);
   stopRiffRef.current = session.stopRiff;
   const drillActive = modeCapabilities.drill;
-  const drillVideoId = view.videoId;
+  const drillVideoId = presentVideoId;
   const drillTabId = view.tabId;
   useEffect(() => {
     if (!drillActive || drillVideoId === null) {
@@ -187,6 +198,54 @@ export function usePanelDrill(
   useEffect(() => {
     stopHiddenPlayback();
   }, [stopHiddenPlayback]);
+
+  // The learner left the video: a running take is stopped and kept, one still
+  // getting ready is cancelled. Nothing records in the background.
+  useEffect(() => {
+    if (!away) {
+      return;
+    }
+    takePlayback.cancel();
+    recorder.stop();
+  }, [away, takePlayback.cancel, recorder.stop]);
+
+  // The same when the panel itself is hidden (in-page, on a tab switch). The
+  // microphone permission tab hides it on purpose, so that one does not count.
+  useEffect(() => {
+    const stopTake = () => {
+      if (
+        document.visibilityState === 'hidden' &&
+        !useRiffStore.getState().permissionPageOpen
+      ) {
+        recorder.stop();
+      }
+    };
+    document.addEventListener('visibilitychange', stopTake);
+    return () => document.removeEventListener('visibilitychange', stopTake);
+  }, [recorder.stop]);
+
+  // Another tab of this window coming forward says so before any poll does.
+  // The permission tab is one the panel opened itself.
+  useEffect(() => {
+    const tabs = typeof chrome === 'undefined' ? null : chrome.tabs;
+    if (!tabs?.onActivated) {
+      return;
+    }
+    const stopTake = (info: { tabId: number; windowId: number }) => {
+      void getOwnWindowId().then((windowId) => {
+        const { tabId, permissionPageOpen } = useRiffStore.getState();
+        if (
+          !permissionPageOpen &&
+          info.windowId === windowId &&
+          info.tabId !== tabId
+        ) {
+          recorder.stop();
+        }
+      });
+    };
+    tabs.onActivated.addListener(stopTake);
+    return () => tabs.onActivated.removeListener(stopTake);
+  }, [recorder.stop]);
 
   useEffect(() => {
     if (lastVideoIdRef.current === view.videoId) {
@@ -347,6 +406,7 @@ export function usePanelDrill(
     supported: liveSupported,
     status: liveTranscript.status,
     text: liveTranscript.text,
+    error: liveTranscript.error,
   });
 
   /**
@@ -356,6 +416,8 @@ export function usePanelDrill(
    */
   const handleCheck = useCallback(() => {
     if (
+      // An engine error makes the words checkable while the take still runs.
+      recorder.active ||
       !checkGate.canCheck ||
       checkResult !== null ||
       range === null ||
@@ -397,6 +459,7 @@ export function usePanelDrill(
     markChecked,
     mode,
     range,
+    recorder.active,
     view.videoId,
   ]);
 
@@ -407,14 +470,20 @@ export function usePanelDrill(
    * and diff are cleared here.
    */
   const handleRetry = () => {
+    // A retry that failed on the microphone keeps the take; like Ghi âm, it
+    // can simply be tried again.
+    const recovering = drill.state.phase === 'error' && !recorder.micBlocked;
     if (
       !canRecord ||
       recorder.active ||
       range === null ||
-      drill.state.phase !== 'reviewing' ||
+      (drill.state.phase !== 'reviewing' && !recovering) ||
       activeTake === null
     ) {
       return;
+    }
+    if (recovering) {
+      drill.micGranted();
     }
     takePlayback.cancel();
     liveTranscript.clear();
@@ -427,6 +496,17 @@ export function usePanelDrill(
       checkResult !== null,
     );
     if (!pageOpensNow) void recorder.start();
+  };
+
+  /** Nghe chép's Thử lại: no replay under a boss page that opens on it. */
+  const handleDictationRetry = () => {
+    dictation.retry({
+      silent: bossPageOpensNow(
+        dictationGame.enabled ? dictationGame.scripture : null,
+        sentenceReward,
+        dictation.entry?.status === 'checked',
+      ),
+    });
   };
 
   /** Câu sau: the shared nav row; the next riff stays silent. */
@@ -522,6 +602,7 @@ export function usePanelDrill(
     handlePlayTake,
     handleRecord,
     handleRetry,
+    handleDictationRetry,
     handleNext,
     handlePrevious,
     handleSkip,

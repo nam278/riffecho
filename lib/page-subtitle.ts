@@ -44,6 +44,13 @@ import {
 export const PAGE_SUBTITLE_HOST_MOVED_EVENT =
   'riff:page-subtitle-host-moved';
 
+/**
+ * On the strip's host while its lookup card holds the video paused. The
+ * content script reads it so that pause does not end a pass, and takes it
+ * away once the video plays again.
+ */
+export const PAGE_SUBTITLE_LOOKUP_PAUSE_ATTRIBUTE = 'data-riff-lookup-pause';
+
 export type PageSubtitleSettings = {
   /** `Settings.pageSubtitle`; the only on/off switch. */
   enabled: boolean;

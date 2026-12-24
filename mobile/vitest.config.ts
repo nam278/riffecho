@@ -17,6 +17,10 @@ export default defineConfig({
         new URL('../components', import.meta.url),
       ),
       '@riff/lib': fileURLToPath(new URL('../lib', import.meta.url)),
+      // Test helpers both apps share; tests only, so vite.config.ts has none.
+      '@riff/tests-support': fileURLToPath(
+        new URL('../tests/support', import.meta.url),
+      ),
     },
     dedupe: [
       'react',

@@ -215,13 +215,50 @@ describe('session transitions', () => {
     expect(store.getState().permissionPageOpen).toBe(true);
   });
 
-  it('renders no-video when the tab has no player', () => {
+  it('sets the session aside when the tab has no player', () => {
     const store = readyStore();
     store.getState().applyVideoState(videoState({ hasVideo: false, videoId: null }));
 
     expect(store.getState().status).toBe('no-video');
-    expect(store.getState().videoId).toBeNull();
-    expect(store.getState().segments).toBeNull();
+    expect(store.getState().videoId).toBe(VIDEO_ID);
+    expect(store.getState().segments).toEqual(SEGMENTS);
+  });
+
+  it('starts clean with no player and no session to keep', () => {
+    const store = createRiffStore();
+    store.getState().applyVideoState(videoState());
+    store.getState().applyVideoState(videoState({ hasVideo: false, videoId: null }));
+    store.getState().markNoYouTubeTab();
+
+    expect(store.getState().status).toBe('no-youtube-tab');
+    // Still loading when it left: nothing to show again, so it loads anew.
+    expect(store.getState().applyVideoState(videoState())).toEqual({ reset: true });
+  });
+
+  it.each([
+    ['another tab', () => 'markNoYouTubeTab' as const],
+    ['a dead content script', () => 'markContentUnavailable' as const],
+  ])('shows the session again after %s', (_, leave) => {
+    const store = readyStore();
+    const active = store.getState().activeSegmentId;
+    store.getState()[leave()]();
+
+    expect(store.getState().applyVideoState(videoState())).toEqual({ reset: false });
+    expect(store.getState().status).toBe('ready');
+    expect(store.getState().activeSegmentId).toBe(active);
+  });
+
+  it('keeps the manual A/B fallback through a routing error', () => {
+    const store = createRiffStore();
+    store.getState().applyVideoState(videoState());
+    store.getState().applyTranscriptFailure('no-captions');
+    const draft = store.getState().manualDraft;
+    store.getState().markRouteError('route-failed');
+
+    expect(store.getState().applyVideoState(videoState())).toEqual({ reset: false });
+    expect(store.getState().status).toBe('manual');
+    expect(store.getState().routeError).toBeNull();
+    expect(store.getState().manualDraft).toEqual(draft);
   });
 
   it('turns a live video into live-unsupported without loading captions', () => {

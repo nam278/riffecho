@@ -61,6 +61,7 @@ import {
   type LiveTranscriptEngine,
   type LiveTranscriptStatus,
 } from '@/lib/live-transcribe';
+import { AUTO_STOP_MAX_MS } from '@/lib/recorder';
 
 import {
   LIVE_TRANSCRIPT_UNSUPPORTED_COPY,
@@ -70,12 +71,17 @@ import {
 export const LIVE_TRANSCRIBE_WORKLET_FILE = 'live-transcribe-worklet.js';
 export const LIVE_TRANSCRIBE_PROCESSOR = 'riff-live-transcribe';
 
-/** ~3 seconds at one 100 ms chunk. */
-export const LIVE_TRANSCRIBE_PENDING_MAX_CHUNKS = 30;
+/**
+ * Audio held until setup completes: the longest take, at one 100 ms chunk, so
+ * a slow setup never drops the start of the sentence.
+ */
+export const LIVE_TRANSCRIBE_PENDING_MAX_CHUNKS = AUTO_STOP_MAX_MS / 100;
 /** Let the server finish the last sentence after `audioStreamEnd`. */
 export const LIVE_TRANSCRIBE_STOP_WAIT_MS = 1_500;
 /** A socket that never completes setup is a visible fallback, not a hang. */
 export const LIVE_TRANSCRIBE_SETUP_TIMEOUT_MS = 5_000;
+/** The on-device engine's `end` after `stop()`; without it, settle anyway. */
+export const DEVICE_SPEECH_STOP_WAIT_MS = 2_000;
 
 export type LiveTranscriptSessionState = {
   status: LiveTranscriptStatus;
@@ -160,6 +166,7 @@ type DeviceSession = {
   /** Consecutive restarts without a result; guards an instant end/start loop. */
   restarts: number;
   restartTimer: number | null;
+  stopTimer: number | null;
 };
 
 type DeviceRuntime = {
@@ -260,6 +267,43 @@ function closeSession(runtime: LiveRuntime, session: LiveSession): void {
   }
 }
 
+/** A partial the engine never made final was still heard. */
+function keepHeard(state: LiveTranscriptSessionState): LiveTranscriptSessionState {
+  const interim = state.interim.trim();
+  return {
+    ...state,
+    finals: interim === '' ? state.finals : [...state.finals, interim],
+    interim: '',
+  };
+}
+
+/**
+ * A session that ended because it should. An error raised on the way out is a
+ * hint when words were heard; with none, it is why the take has no words.
+ */
+function settled(
+  state: LiveTranscriptSessionState,
+): LiveTranscriptSessionState {
+  if (state.status === 'error') {
+    return state;
+  }
+  const heard = keepHeard(state);
+  return {
+    ...heard,
+    status: heard.error !== null && heard.finals.length === 0 ? 'error' : 'done',
+  };
+}
+
+function failed(
+  state: LiveTranscriptSessionState,
+  message: string,
+  /** The learner had already stopped the take. */
+  stopped: boolean,
+): LiveTranscriptSessionState {
+  const heard = keepHeard({ ...state, error: message });
+  return stopped ? settled(heard) : { ...heard, status: 'error' };
+}
+
 function failSession(
   runtime: LiveRuntime,
   session: LiveSession,
@@ -269,12 +313,8 @@ function failSession(
     return;
   }
   if (isCurrent(runtime, session)) {
-    runtime.setState((previous) => ({
-      ...previous,
-      status: 'error',
-      interim: '',
-      error: message,
-    }));
+    const stopped = session.finishing;
+    runtime.setState((previous) => failed(previous, message, stopped));
   }
   closeSession(runtime, session);
 }
@@ -288,11 +328,7 @@ function settleDone(runtime: LiveRuntime, session: LiveSession): void {
     runtime.mountedRef.current &&
     runtime.runIdRef.current === session.id
   ) {
-    runtime.setState((previous) =>
-      previous.status === 'error'
-        ? previous
-        : { ...previous, status: 'done', interim: '' },
-    );
+    runtime.setState(settled);
   }
 }
 
@@ -637,6 +673,10 @@ function closeDeviceSession(
   }
   session.closed = true;
   clearDeviceTimer(session);
+  if (session.stopTimer !== null) {
+    window.clearTimeout(session.stopTimer);
+    session.stopTimer = null;
+  }
 
   const recognition = session.recognition;
   recognition.onstart = null;
@@ -664,11 +704,9 @@ function failDeviceSession(
     return;
   }
   if (isCurrentDevice(runtime, session)) {
+    const stopped = session.stopping;
     runtime.setState((previous) => ({
-      ...previous,
-      status: 'error',
-      interim: '',
-      error: message,
+      ...failed(previous, message, stopped),
       policyBlocked,
     }));
   }
@@ -688,11 +726,7 @@ function settleDeviceDone(
     runtime.mountedRef.current &&
     runtime.runIdRef.current === session.id
   ) {
-    runtime.setState((previous) =>
-      previous.status === 'error'
-        ? previous
-        : { ...previous, status: 'done', interim: '' },
-    );
+    runtime.setState(settled);
   }
   closeDeviceSession(runtime, session);
 }
@@ -764,7 +798,7 @@ function startDeviceSession(
   };
 
   recognition.onerror = (event: DeviceSpeechErrorEvent) => {
-    if (!isCurrentDevice(runtime, session) || session.stopping) {
+    if (!isCurrentDevice(runtime, session)) {
       return;
     }
     const code = typeof event?.error === 'string' ? event.error : '';
@@ -775,16 +809,22 @@ function startDeviceSession(
     // Inside the in-page iframe, `not-allowed`/`service-not-allowed` is the
     // page's Permissions-Policy block: retrying cannot grant it, so the card
     // switches to the Chrome side panel instead of falling back silently.
-    if (runtime.inPageFrame && isDeviceSpeechPolicyBlocked(code)) {
-      failDeviceSession(
-        runtime,
-        session,
-        DEVICE_SPEECH_POLICY_BLOCKED_COPY,
-        true,
-      );
+    const policyBlocked =
+      runtime.inPageFrame && isDeviceSpeechPolicyBlocked(code);
+    const message = policyBlocked
+      ? DEVICE_SPEECH_POLICY_BLOCKED_COPY
+      : deviceFailureMessage(code);
+    if (session.stopping) {
+      // Keep the session: a last result may still come before `end`, which
+      // settles with this error.
+      runtime.setState((previous) => ({
+        ...previous,
+        error: message,
+        policyBlocked,
+      }));
       return;
     }
-    failDeviceSession(runtime, session, deviceFailureMessage(code));
+    failDeviceSession(runtime, session, message, policyBlocked);
   };
 
   recognition.onend = () => {
@@ -796,6 +836,9 @@ function startDeviceSession(
       return;
     }
     clearDeviceTimer(session);
+    // The next engine session starts from nothing: what was still partial
+    // would be overwritten by its first result.
+    runtime.setState(keepHeard);
     session.restartTimer = window.setTimeout(() => {
       session.restartTimer = null;
       restartDeviceSession(runtime, session);
@@ -913,6 +956,7 @@ export function useLiveTranscript({
           stopping: false,
           restarts: 0,
           restartTimer: null,
+          stopTimer: null,
         };
         deviceRef.current = session;
         setState({
@@ -972,12 +1016,24 @@ export function useLiveTranscript({
       // Keep the finals already heard; `end` settles the status. An engine
       // that cannot stop cleanly is treated as done instead of hanging.
       session.stopping = true;
+      // Between an `end` and the restart there is no engine session to stop,
+      // so no `end` would ever come.
+      const betweenSessions = session.restartTimer !== null;
       clearDeviceTimer(session);
+      if (betweenSessions) {
+        settleDeviceDone(deviceRuntime, session);
+        return;
+      }
       try {
         session.recognition.stop();
       } catch {
         settleDeviceDone(deviceRuntime, session);
+        return;
       }
+      session.stopTimer = window.setTimeout(() => {
+        session.stopTimer = null;
+        settleDeviceDone(deviceRuntime, session);
+      }, DEVICE_SPEECH_STOP_WAIT_MS);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [preferAi]);

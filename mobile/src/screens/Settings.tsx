@@ -55,7 +55,7 @@ import type {
   ThemeStyle,
 } from '@riff/lib/storage';
 
-import { PreferenceToggle } from '@/screens/PreferenceToggle';
+import { PreferenceToggle } from '@riff/components/PreferenceToggle';
 import { Badge } from '@riff/components/ui/badge';
 import { Button } from '@riff/components/ui/button';
 import { Input } from '@riff/components/ui/input';
@@ -97,7 +97,7 @@ import {
   DICTATION_GAME_LIBRARY_TITLE,
   dictationGameLibraryHasContent,
   dictationGameLibrarySummary,
-} from '@/state/library-view';
+} from '@riff/lib/dictation-game/library';
 import { BtwPromptField } from '@/screens/BtwPromptField';
 import { PageSubtitleSettings } from '@/screens/PageSubtitleSettings';
 import { ResetJourney } from '@/screens/ResetJourney';

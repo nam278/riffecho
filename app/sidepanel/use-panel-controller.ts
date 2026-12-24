@@ -11,6 +11,7 @@ import {
   PRACTICE_MODE_CAPABILITIES,
   type PracticeMode,
 } from '@/lib/modes';
+import { captionTrackLabel } from '@/features/session/caption-track-label';
 import { useSpeakingSettings } from '@/features/ai/hooks/useSpeakingSettings';
 import { useDeviceSpeech } from '@/features/settings/hooks/useDeviceSpeech';
 import { useMicPolicyHandoff } from './hooks/useMicPolicyHandoff';
@@ -31,6 +32,7 @@ export function usePanelController(options: { inPageFrame: boolean }) {
   const deviceSpeech = useDeviceSpeech();
 
   const {
+    away,
     btw,
     closeSentenceExplain,
     dictation,
@@ -38,6 +40,7 @@ export function usePanelController(options: { inPageFrame: boolean }) {
     mode,
     modeCapabilities,
     modePreference,
+    presentVideoId,
     session,
     setJourneyOpen,
     setManualOpen,
@@ -91,6 +94,9 @@ export function usePanelController(options: { inPageFrame: boolean }) {
         // Luyện → Xem: stop its loop if one is running.
         void session.stopLoopIfNeeded();
       }
+      // The last STOP: one sent during an ad would otherwise leave Xem
+      // paused when the ad ends.
+      void session.releaseVideo();
       // Xem should feel like YouTube, not inherit the riff practice speed.
       session.setVideoRate(1);
     } else {
@@ -138,22 +144,18 @@ export function usePanelController(options: { inPageFrame: boolean }) {
     ? 'Đang quảng cáo — tạm dừng luyện.'
     : view.isLive || view.status === 'live-unsupported'
       ? 'Video live chưa hỗ trợ.'
-      : view.videoId === null
+      : presentVideoId === null
         ? 'Mở một video YouTube để bắt đầu.'
         : null;
 
   const headerLoading =
     !view.video && (view.status === 'loading' || view.transcriptLoading);
   const showVideoHeader =
-    view.video !== null || view.videoId !== null || headerLoading;
-  const badge =
-    view.status === 'manual'
-      ? 'A/B'
-      : view.video
-        ? view.video.track === 'asr'
-          ? 'EN · ASR'
-          : 'EN · thủ công'
-        : '—';
+    !away && (view.video !== null || view.videoId !== null || headerLoading);
+  const captionLabel = captionTrackLabel(
+    view.status,
+    view.video?.track ?? null,
+  );
   const thumbnailUrl =
     view.video?.thumbnailUrl ??
     (view.videoId ? `https://i.ytimg.com/vi/${view.videoId}/mqdefault.jpg` : null);
@@ -164,6 +166,7 @@ export function usePanelController(options: { inPageFrame: boolean }) {
   const dictationExposed =
     modeCapabilities.dictation && dictation.exposed;
   const showTranslationStatus =
+    !away &&
     (!modeCapabilities.dictation || dictationExposed) &&
     translationPreference.enabled &&
     (translation.action !== null ||
@@ -207,7 +210,7 @@ export function usePanelController(options: { inPageFrame: boolean }) {
     disabledReason,
     headerLoading,
     showVideoHeader,
-    badge,
+    captionLabel,
     thumbnailUrl,
     failureCopy,
     showTranslationStatus,

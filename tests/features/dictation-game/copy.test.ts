@@ -4,10 +4,6 @@ import {
   DICTATION_GAME_JOURNEY_DESCRIPTION,
   DICTATION_GAME_JOURNEY_LIBRARY_OPEN,
   DICTATION_GAME_JOURNEY_TITLE,
-  DICTATION_GAME_LIBRARY_DESCRIPTION,
-  DICTATION_GAME_LIBRARY_EMPTY,
-  DICTATION_GAME_LIBRARY_EMPTY_VOLUME,
-  DICTATION_GAME_LIBRARY_SETTINGS_HINT,
   DICTATION_GAME_PRESTIGE_ACTION,
   DICTATION_GAME_PRESTIGE_TITLE,
   DICTATION_GAME_RESET_ACTION,
@@ -19,24 +15,16 @@ import {
   DICTATION_GAME_SETTINGS_HINT,
   DICTATION_GAME_SETTINGS_LABEL,
   dictationGameBossBannerLabel,
-  dictationGameChapterLine,
-  dictationGameChapterHeading,
   dictationGameJourneyNgoStatLabel,
-  dictationGamePrestigeMissingLine,
   dictationGameCompanionsHint,
   dictationGameJourneyMapLabel,
   dictationGamePrestigeEyebrow,
   dictationGamePrestigeNextLine,
   dictationGameRunLabel,
-  dictationGameFinalProgressLabel,
-  dictationGameFinalStatusForPage,
-  dictationGameFinalStatusLine,
   dictationGameJourneyNgoLabel,
   dictationGamePrestigeStartedLine,
   dictationGamePrestigeSummaryLine,
-  dictationGameScriptureProgress,
   dictationGameScriptureSaveNote,
-  dictationGameScriptureStamp,
 } from '@/features/dictation-game/copy';
 import { dictationGamePrestigeView } from '@/features/dictation-game/journey';
 import {
@@ -50,6 +38,20 @@ import {
   dictationGameFinalStatus,
   dictationGameScripturePage,
 } from '@/lib/dictation-game';
+import {
+  DICTATION_GAME_LIBRARY_DESCRIPTION,
+  DICTATION_GAME_LIBRARY_EMPTY,
+  DICTATION_GAME_LIBRARY_EMPTY_VOLUME,
+  DICTATION_GAME_LIBRARY_SETTINGS_HINT,
+  dictationGameChapterLine,
+  dictationGameChapterHeading,
+  dictationGamePrestigeMissingLine,
+  dictationGameFinalProgressLabel,
+  dictationGameFinalStatusForPage,
+  dictationGameFinalStatusLine,
+  dictationGameScriptureProgress,
+  dictationGameScriptureStamp,
+} from '@/lib/dictation-game/library';
 
 const VOLUME_1 = DICTATION_GAME_VOLUME_1;
 const VOLUME_2 = DICTATION_GAME_VOLUME_2;

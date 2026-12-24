@@ -26,10 +26,10 @@ export function SettingsDialog({
 
   return (
     <Dialog onOpenChange={onOpenChange} open={open}>
-      <DialogContent className="grid h-[85dvh] max-h-[580px] grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] gap-3 overflow-hidden">
-        <DialogHeader>
+      <DialogContent className="grid h-[85dvh] max-h-[580px] max-w-[calc(100%-1rem)] grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] gap-2 overflow-hidden p-3">
+        <DialogHeader className="gap-1 pr-8">
           <DialogTitle className="comic-title text-2xl">Cài đặt</DialogTitle>
-          <DialogDescription className="text-sm">
+          <DialogDescription className="text-[11px] leading-snug font-bold">
             Áp dụng ngay và lưu trên máy. Không có tài khoản, không đồng bộ.
           </DialogDescription>
         </DialogHeader>

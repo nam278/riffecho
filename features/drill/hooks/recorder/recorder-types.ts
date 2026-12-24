@@ -16,6 +16,11 @@ export type UseRecorderOptions = {
   riffDurationMs: number;
   disabled: boolean;
   /**
+   * Asked right before the recorder is made and again before anything listens:
+   * false while the learner is away or the panel is hidden.
+   */
+  mayCapture: () => boolean;
+  /**
    * v1.24: the host's `sidepanel.html?surface=in-page` iframe. Only there can
    * a page Permissions-Policy block the mic, so only there does the recorder
    * classify that separate failure.

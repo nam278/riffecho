@@ -13,8 +13,8 @@
  * return; the golden Thỉnh Kinh wash is static under reduced motion.
  */
 
-import { BookOpenText, Lock, X } from 'lucide-react';
-import { useRef, type ElementType } from 'react';
+import { BookOpenText, ChevronDown, Lock, X } from 'lucide-react';
+import { useId, useRef, useState, type ElementType } from 'react';
 import { toast } from 'sonner';
 
 import {
@@ -189,14 +189,14 @@ export function JourneyDrawer({
 
   const renderHeader = (Title: ElementType, Description: ElementType) => (
     <div className="flex flex-col gap-1 pr-8">
-      <span className="inline-flex w-fit -rotate-2 items-center rounded-sm border-2 border-primary px-1.5 py-0.5 text-[8px] font-black tracking-[0.1em] text-primary uppercase">
+      <span className="inline-flex w-fit -rotate-2 items-center rounded-sm border-2 border-primary px-1.5 py-0.5 text-[11px] font-black tracking-[0.1em] text-primary uppercase">
         Tây Du Ký
       </span>
       <Title className="comic-title text-2xl leading-none">
         {DICTATION_GAME_JOURNEY_TITLE}
       </Title>
       <Description className="text-xs font-bold text-muted-foreground">
-        {view.progressLabel} · {view.runLabel} · Cấp {view.level}
+        {view.progressLabel} · {view.runLabel}
       </Description>
     </div>
   );
@@ -243,22 +243,22 @@ export function JourneyDrawer({
           <DictationGamePortrait portraitKey="te-thien" />
         </span>
         <div className="min-w-0">
-          <p className="text-[8px] leading-none font-black tracking-[0.1em] text-primary uppercase">
+          <p className="text-[11px] leading-none font-black tracking-[0.1em] text-primary uppercase">
             {DICTATION_GAME_JOURNEY_PLAYER_LABEL}
           </p>
           <p className="mt-0.5 truncate text-xs leading-tight font-black">
             {view.player.name}
           </p>
-          <p className="truncate text-[9px] leading-tight font-bold text-muted-foreground">
+          <p className="truncate text-[11px] leading-tight font-bold text-muted-foreground">
             {view.player.formLabel}
           </p>
-          <p className="text-[9px] leading-tight font-bold">
+          <p className="text-[11px] leading-tight font-bold">
             {view.player.stateLabel}
           </p>
         </div>
       </section>
 
-      <p className="text-[10px] leading-snug font-black">{view.volumeName}</p>
+      <p className="text-[11px] leading-snug font-black">{view.volumeName}</p>
 
       <ol
         aria-label={dictationGameJourneyMapLabel(view.volumeNumber)}
@@ -275,10 +275,10 @@ export function JourneyDrawer({
           className="flex flex-col gap-1"
         >
           <div className="flex items-baseline justify-between gap-2">
-            <h4 className="text-[10px] font-black tracking-[0.08em] uppercase">
+            <h4 className="text-[11px] font-black tracking-[0.08em] uppercase">
               {DICTATION_GAME_JOURNEY_NGOS_LABEL}
             </h4>
-            <p className="text-[9px] font-black text-muted-foreground">
+            <p className="text-[11px] font-black text-muted-foreground">
               {view.ngosOpened}/{view.totalNgos}
             </p>
           </div>
@@ -288,10 +288,10 @@ export function JourneyDrawer({
                 className="rounded-md border-2 border-foreground/20 bg-card px-2 py-1"
                 key={ngo.id}
               >
-                <p className="text-[8px] font-black tracking-[0.08em] text-muted-foreground uppercase">
+                <p className="text-[11px] font-black tracking-[0.08em] text-muted-foreground uppercase">
                   {dictationGameJourneyNgoLabel(ngo.tribulation, ngo.volumeNumber)}
                 </p>
-                <p className="text-[10px] leading-snug font-bold" lang="vi">
+                <p className="text-[11px] leading-snug font-bold" lang="vi">
                   {ngo.text}
                 </p>
               </li>
@@ -305,15 +305,15 @@ export function JourneyDrawer({
         className="flex flex-col gap-1"
       >
         <div className="flex items-baseline justify-between gap-2">
-          <h4 className="text-[10px] font-black tracking-[0.08em] uppercase">
+          <h4 className="text-[11px] font-black tracking-[0.08em] uppercase">
             {DICTATION_GAME_JOURNEY_COMPANIONS_LABEL}
           </h4>
-          <p className="text-[9px] font-black text-muted-foreground">
+          <p className="text-[11px] font-black text-muted-foreground">
             {view.companions.filter((companion) => companion.unlocked).length}/
             {view.companions.length}
           </p>
         </div>
-        <p className="text-[9px] leading-snug font-bold text-muted-foreground">
+        <p className="text-[11px] leading-snug font-bold text-muted-foreground">
           {view.companionsHint}
         </p>
         <ul className="grid grid-cols-2 gap-1.5">
@@ -430,98 +430,139 @@ export function JourneyDrawer({
 function Stat({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex min-w-0 flex-col items-center text-center">
-      <span className="text-[8px] font-black tracking-[0.08em] text-muted-foreground uppercase">
+      <span className="text-[11px] font-black tracking-[0.08em] uppercase">
         {label}
       </span>
-      <span className="w-full truncate text-[10px] leading-tight font-black tabular-nums">
+      <span className="w-full truncate text-[11px] leading-tight font-black tabular-nums">
         {value}
       </span>
     </div>
   );
 }
 
+/** A chapter not reached yet is one row until the learner opens it. */
 function JourneyChapterRow({
   chapter,
 }: {
   chapter: DictationGameJourneyChapterView;
 }) {
+  const upcoming = chapter.status === 'upcoming';
+  const current = chapter.status === 'current';
+  const [open, setOpen] = useState(false);
+  const detailsId = useId();
+  const head = (
+    <>
+      <span className="grid size-6 shrink-0 place-items-center rounded-full border-2 border-foreground bg-background text-[11px] font-black">
+        {chapter.number}
+      </span>
+      <span
+        className={cn(
+          'min-w-0 flex-1 truncate text-[11px] leading-tight font-black',
+          upcoming && 'text-muted-foreground',
+        )}
+      >
+        Chặng {chapter.number} · {chapter.name}
+      </span>
+      {chapter.scriptureOpened ? (
+        <BookOpenText
+          aria-label={DICTATION_GAME_JOURNEY_PAGE_HELD}
+          className="size-3.5 shrink-0 text-primary"
+          role="img"
+        />
+      ) : null}
+      {upcoming ? (
+        <Lock
+          aria-label={chapter.statusLabel}
+          className="size-3.5 shrink-0 text-muted-foreground"
+          role="img"
+        />
+      ) : null}
+      <span className="shrink-0 text-[11px] font-black text-muted-foreground tabular-nums">
+        {chapter.completedTribulations}/{chapter.totalTribulations}
+      </span>
+    </>
+  );
+
   return (
     <li
-      aria-current={chapter.status === 'current' ? 'step' : undefined}
+      aria-current={current ? 'step' : undefined}
       className={cn(
         'rounded-md border-2 px-2 py-1.5',
         STATUS_ROW_CLASS[chapter.status],
       )}
     >
-      <div className="flex items-center gap-1.5">
-        <span className="grid size-6 shrink-0 place-items-center rounded-full border-2 border-foreground bg-background text-[10px] font-black">
-          {chapter.number}
-        </span>
-        <p
-          className={cn(
-            'min-w-0 flex-1 truncate text-[11px] leading-tight font-black',
-            chapter.status === 'upcoming' && 'text-muted-foreground',
-          )}
+      {upcoming ? (
+        <button
+          aria-controls={open ? detailsId : undefined}
+          aria-expanded={open}
+          className="flex min-h-7 w-full items-center gap-1.5 rounded-sm text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+          onClick={() => setOpen((shown) => !shown)}
+          type="button"
         >
-          Chặng {chapter.number} · {chapter.name}
-        </p>
-        {chapter.scriptureOpened ? (
-          <BookOpenText
-            aria-label={DICTATION_GAME_JOURNEY_PAGE_HELD}
-            className="size-3.5 shrink-0 text-primary"
-            role="img"
+          {head}
+          <ChevronDown
+            aria-hidden="true"
+            className={cn('size-3.5 shrink-0', open && 'rotate-180')}
           />
-        ) : null}
-        <span className="shrink-0 text-[9px] font-black text-muted-foreground tabular-nums">
-          {chapter.completedTribulations}/{chapter.totalTribulations}
-        </span>
-      </div>
+        </button>
+      ) : (
+        <div className="flex items-center gap-1.5">{head}</div>
+      )}
 
-      <p className="mt-0.5 text-[9px] leading-snug font-bold text-muted-foreground">
-        {chapter.theme}
-      </p>
+      {!upcoming || open ? (
+        <div id={detailsId}>
+          <p className="mt-0.5 text-[11px] leading-snug font-bold text-muted-foreground">
+            {chapter.theme}
+          </p>
 
-      <div className="mt-1 flex items-center gap-1.5">
-        <span
-          aria-hidden="true"
-          className={cn(
-            'size-7 shrink-0 overflow-hidden rounded-full border-2 border-foreground/50 bg-background',
-            chapter.status === 'upcoming' && 'opacity-50 grayscale',
-          )}
-        >
-          <DictationGamePortrait
-            portraitKey={dictationGamePortraitKeyForEntityId(chapter.boss.id)}
-          />
-        </span>
-        <div className="min-w-0">
-          <p className="truncate text-[10px] leading-tight font-black">
-            {chapter.boss.name}
+          <div className="mt-1 flex items-center gap-1.5">
+            <span
+              aria-hidden="true"
+              className={cn(
+                'size-7 shrink-0 overflow-hidden rounded-full border-2 border-foreground/50 bg-background',
+                upcoming && 'opacity-50 grayscale',
+              )}
+            >
+              <DictationGamePortrait
+                portraitKey={dictationGamePortraitKeyForEntityId(
+                  chapter.boss.id,
+                )}
+              />
+            </span>
+            <div className="min-w-0">
+              <p className="truncate text-[11px] leading-tight font-black">
+                {chapter.boss.name}
+              </p>
+              <p className="truncate text-[11px] leading-tight text-muted-foreground">
+                {chapter.boss.title}
+              </p>
+            </div>
+          </div>
+
+          {/* Ink on the current row: primary text misses 4.5:1 on the card
+              in Băng từ and Phòng thu light. Its border says "current". */}
+          <p className="mt-1 text-[11px] leading-snug font-bold">
+            {chapter.statusLabel}
           </p>
-          <p className="truncate text-[9px] leading-tight text-muted-foreground">
-            {chapter.boss.title}
-          </p>
+
+          {chapter.scriptureOpened && chapter.status !== 'cleared' ? (
+            <p
+              className={cn(
+                'text-[11px] leading-snug font-bold',
+                !current && 'text-primary',
+              )}
+            >
+              {DICTATION_GAME_JOURNEY_PAGE_HELD}
+            </p>
+          ) : null}
+
+          {chapter.companion !== null ? (
+            <p className="text-[11px] leading-snug font-bold text-muted-foreground">
+              {chapter.companion.name} ·{' '}
+              {companionStateLabel(chapter.companion)}
+            </p>
+          ) : null}
         </div>
-      </div>
-
-      <p
-        className={cn(
-          'mt-1 text-[10px] leading-snug font-bold',
-          chapter.status === 'current' && 'text-primary',
-        )}
-      >
-        {chapter.statusLabel}
-      </p>
-
-      {chapter.scriptureOpened && chapter.status !== 'cleared' ? (
-        <p className="text-[9px] leading-snug font-bold text-primary">
-          {DICTATION_GAME_JOURNEY_PAGE_HELD}
-        </p>
-      ) : null}
-
-      {chapter.companion !== null ? (
-        <p className="text-[9px] leading-snug font-bold text-muted-foreground">
-          {chapter.companion.name} · {companionStateLabel(chapter.companion)}
-        </p>
       ) : null}
     </li>
   );
@@ -554,10 +595,10 @@ function CompanionCard({
           />
         </span>
         <div className="min-w-0">
-          <p className="truncate text-[10px] leading-tight font-black">
+          <p className="truncate text-[11px] leading-tight font-black">
             {companion.name}
           </p>
-          <p className="truncate text-[9px] leading-tight">
+          <p className="truncate text-[11px] leading-tight">
             {companion.title}
           </p>
         </div>
@@ -565,10 +606,10 @@ function CompanionCard({
           <Lock aria-hidden="true" className="ml-auto size-3 shrink-0" />
         ) : null}
       </div>
-      <p className="mt-1 text-[9px] leading-snug font-bold">
+      <p className="mt-1 text-[11px] leading-snug font-bold">
         {companionStateLabel(companion)}
       </p>
-      <p className="text-[9px] leading-snug">{companion.beat}</p>
+      <p className="text-[11px] leading-snug">{companion.beat}</p>
     </li>
   );
 }

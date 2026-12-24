@@ -59,7 +59,7 @@ export function BtwPromptField({
           System prompt /btw
         </Label>
         <Badge
-          className="border-2 border-foreground bg-secondary text-[10px] font-black text-secondary-foreground"
+          className="border-2 border-foreground bg-secondary text-[11px] font-black text-secondary-foreground"
           variant="secondary"
         >
           {custom ? 'Tuỳ chỉnh' : 'Mặc định'}
@@ -76,7 +76,7 @@ export function BtwPromptField({
       />
 
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[10px] font-bold text-muted-foreground">
+        <span className="text-[11px] font-bold text-muted-foreground">
           {draft.length}/{BTW_SYSTEM_PROMPT_MAX_LENGTH}
         </span>
         <div className="flex items-center gap-1">
@@ -95,7 +95,7 @@ export function BtwPromptField({
         </div>
       </div>
 
-      <p className="text-[10px] leading-snug font-bold text-muted-foreground">
+      <p className="text-[11px] leading-snug font-bold text-muted-foreground">
         Lưu trên máy và gửi cùng mỗi request /btw trong panel; popup dùng
         prompt nhanh cố định. Áp dụng cho cuộc trò chuyện mới; chat đã có câu
         trả lời giữ prompt cũ.

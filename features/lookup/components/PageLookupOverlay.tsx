@@ -79,6 +79,7 @@ export function PageLookupOverlay({
   topLayer = false,
   onVideoPauseForLookup,
   onVideoResumeAfterLookup,
+  onCardsGone,
 }: {
   settings: PageLookupSettings;
   shadowRoot?: ShadowRoot | null;
@@ -97,6 +98,8 @@ export function PageLookupOverlay({
    */
   onVideoPauseForLookup?: () => boolean;
   onVideoResumeAfterLookup?: () => void;
+  /** No card is open, whether or not the video was given back. */
+  onCardsGone?: () => void;
   /**
    * Raise the card stack into the top layer while cards exist. The page
    * subtitle uses this so no player/page stacking context can cover it; the
@@ -311,6 +314,13 @@ export function PageLookupOverlay({
   }, [closeAll, topLayer]);
 
   const openCardCount = lookup.cards.length + (sentenceExplain === null ? 0 : 1);
+  const cardsGoneRef = useRef(onCardsGone);
+  cardsGoneRef.current = onCardsGone;
+  useEffect(() => {
+    if (openCardCount === 0) {
+      cardsGoneRef.current?.();
+    }
+  }, [openCardCount]);
   useLayoutEffect(() => {
     if (!topLayer) {
       return;

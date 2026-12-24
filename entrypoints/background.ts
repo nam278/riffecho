@@ -145,16 +145,33 @@ async function broadcastSettings(): Promise<void> {
 
 const ports: RouterPorts = {
   getTab: (tabId) => chrome.tabs.get(tabId),
-  queryActiveTab: async () => {
-    const [tab] = await chrome.tabs.query({
-      active: true,
-      lastFocusedWindow: true,
-    });
+  queryActiveTab: async (windowId) => {
+    const [tab] = await chrome.tabs.query(
+      windowId === undefined
+        ? { active: true, lastFocusedWindow: true }
+        : { active: true, windowId },
+    );
     return tab ? { id: tab.id, url: tab.url } : undefined;
   },
   sendToTab,
   fetchFallback: fetchAndroidTranscript,
 };
+
+/**
+ * The in-page panel drives the page it is docked on, whatever tab or window has
+ * the focus. Its own host tab outranks anything the message names.
+ */
+function pinToHostTab(
+  message: unknown,
+  sender: chrome.runtime.MessageSender,
+): unknown {
+  const tabId = sender.url?.startsWith(chrome.runtime.getURL('sidepanel.html'))
+    ? sender.tab?.id
+    : undefined;
+  return tabId === undefined || typeof message !== 'object' || message === null
+    ? message
+    : { ...message, tabId };
+}
 
 function handleMessage(
   message: unknown,
@@ -358,7 +375,7 @@ function handleMessage(
     return undefined;
   }
 
-  void routeMessage(message, ports).then(
+  void routeMessage(pinToHostTab(message, sender), ports).then(
     (response) => sendResponse(response),
     () =>
       sendResponse({ ok: false, error: 'route-failed' } satisfies RouteError),
