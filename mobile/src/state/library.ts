@@ -11,7 +11,11 @@ import {
   type DictationSession,
 } from '@riff/lib/dictation';
 import type { TranscriptVideoDetails } from '@riff/lib/background-transcript';
-import { resolveSegmentId, type PracticeMode } from '@riff/lib/modes';
+import {
+  captionlessMode,
+  resolveSegmentId,
+  type PracticeMode,
+} from '@riff/lib/modes';
 import type { Segment, TranscriptFailureReason } from '@riff/lib/messages';
 import {
   MAX_VIDEOS,
@@ -367,7 +371,11 @@ export async function prepareUrlOpen(
         playlist,
         signal,
       ).catch(() => undefined);
-      return { ok: true, videoId: parsed.videoId, mode: 'watch' };
+      return {
+        ok: true,
+        videoId: parsed.videoId,
+        mode: await savedCaptionlessMode(storage),
+      };
     }
   }
   await touchOpened(storage, parsed.videoId).catch(() => undefined);
@@ -485,6 +493,13 @@ export async function openKeptFromPlaylist(
   return openKept(storage, videoId);
 }
 
+async function savedCaptionlessMode(
+  storage: RiffStorage,
+): Promise<PracticeMode> {
+  const index = await storage.getIndex().catch(() => null);
+  return captionlessMode(index?.settings.practiceMode ?? 'watch');
+}
+
 /** Stamp the open and resolve the Player mode. */
 async function openKept(
   storage: RiffStorage,
@@ -492,7 +507,7 @@ async function openKept(
 ): Promise<PracticeMode> {
   await touchOpened(storage, videoId).catch(() => undefined);
   if ((await watchOnlyVideo(storage, videoId).catch(() => null)) !== null) {
-    return 'watch';
+    return savedCaptionlessMode(storage);
   }
   const index = await storage.getIndex().catch(() => null);
   return index?.settings.practiceMode ?? 'watch';
@@ -828,7 +843,10 @@ export async function resolveResume(
   }
   return {
     videoId: first.videoId,
-    mode: first.segmentCount === 0 ? 'watch' : index.settings.practiceMode,
+    mode:
+      first.segmentCount === 0
+        ? captionlessMode(index.settings.practiceMode)
+        : index.settings.practiceMode,
     segmentId: first.currentSegmentId,
     segmentIndex: first.currentSegmentIndex,
   };

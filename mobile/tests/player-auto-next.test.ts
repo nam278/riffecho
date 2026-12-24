@@ -2093,6 +2093,39 @@ describe('the bar under the video', () => {
     expect(route).toMatchObject({ videoId: B, mode: 'watch' });
   });
 
+  it('keeps Mẫu câu, for a video without captions too', async () => {
+    await open({ mode: 'phrases' });
+
+    await tap(next());
+    await advance(1_000);
+
+    expect(route).toMatchObject({ videoId: B, mode: 'phrases' });
+    expect(player.cued).toEqual([B]);
+    expect(player.media.state).not.toBe(1);
+
+    env.loadCaptions = async (videoId) => ({
+      ok: false,
+      reason: 'no-captions',
+      video: {
+        videoId,
+        title: 'Silent',
+        channel: 'Lauren',
+        durationMs: DURATION_MS,
+        thumbnailUrl: '',
+      },
+    });
+    await tap(next());
+    await advance(1_000);
+
+    expect(route).toMatchObject({ mode: 'phrases' });
+    expect(route.videoId).not.toBe(B);
+    expect(
+      [...document.querySelectorAll('button')].map((node) =>
+        node.textContent?.trim(),
+      ),
+    ).toContain('Chép prompt cho AI khác');
+  });
+
   it('is out of the way in Focus, while typing and in fullscreen', async () => {
     shellFocus = true;
     await open();

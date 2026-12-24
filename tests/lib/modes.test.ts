@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   PRACTICE_MODES,
   PRACTICE_MODE_CAPABILITIES,
+  captionlessMode,
   isPracticeMode,
   playingSegmentId,
   resolveSegmentId,
@@ -28,6 +29,15 @@ describe('practice modes', () => {
       phrases: true,
     });
     expect(isPracticeMode('phrases')).toBe(true);
+  });
+
+  it('opens a video without captions in Xem, or in Mẫu câu', () => {
+    expect(PRACTICE_MODES.map(captionlessMode)).toEqual([
+      'watch',
+      'watch',
+      'watch',
+      'phrases',
+    ]);
   });
 
   it('accepts only the implemented modes', () => {

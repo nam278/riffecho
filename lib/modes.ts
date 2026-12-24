@@ -20,6 +20,11 @@ export const PRACTICE_MODES = [
 
 export type PracticeMode = (typeof PRACTICE_MODES)[number];
 
+/** The mode a video without captions opens in: Mẫu câu has its prompt. */
+export function captionlessMode(mode: PracticeMode): PracticeMode {
+  return mode === 'phrases' ? 'phrases' : 'watch';
+}
+
 export type PracticeModeCapabilities = {
   label: string;
   /** Show the drill transport, recorder and manual A/B. */

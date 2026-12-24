@@ -116,6 +116,18 @@ describe('a video without English captions', () => {
     expect(playerRequests()).toBe(1);
   });
 
+  it('opens in Mẫu câu when that was the last mode, its prompt to copy', async () => {
+    await storage.updateSettings({ practiceMode: 'phrases' });
+
+    expect(await prepareUrlOpen(storage, URL_OF_ID)).toEqual({
+      ok: true,
+      videoId: ID,
+      mode: 'phrases',
+    });
+    expect(await prepareRecentOpen(storage, ID)).toBe('phrases');
+    expect(await resolveResume(storage)).toMatchObject({ mode: 'phrases' });
+  });
+
   it('is in Gần đây and Tiếp tục học at the minute it was left', async () => {
     await storage.updateSettings({ practiceMode: 'practice' });
     await prepareUrlOpen(storage, URL_OF_ID);
