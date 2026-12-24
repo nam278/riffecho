@@ -238,6 +238,19 @@ describe('prepareUrlOpen', () => {
     expect((await storage.getProgress('bbbbbbbbbbb'))?.lastOpenedAt).toBeGreaterThan(0);
   });
 
+  it('does not stamp a stored video once the learner has left', async () => {
+    await storage.putVideo(video('bbbbbbbbbbb'));
+
+    const result = await prepareUrlOpen(
+      storage,
+      'https://youtu.be/bbbbbbbbbbb',
+      AbortSignal.abort(),
+    );
+
+    expect(result).toEqual({ ok: false, reason: 'fetch-failed' });
+    expect(await storage.getProgress('bbbbbbbbbbb')).toBeNull();
+  });
+
   it('says why when offline and nothing is stored', async () => {
     expect(
       await prepareUrlOpen(storage, 'https://youtu.be/bbbbbbbbbbb'),

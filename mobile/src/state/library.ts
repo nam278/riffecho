@@ -133,9 +133,11 @@ export async function prepareUrlOpen(
     signal,
   });
   // Offline or a failed fetch opens the stored sentences, as the recents do.
+  // A load cut short because the learner left opens nothing.
   if (
     !loaded.ok &&
-    (await storage.getVideo(parsed.videoId).catch(() => null)) === null
+    (signal?.aborted ||
+      (await storage.getVideo(parsed.videoId).catch(() => null)) === null)
   ) {
     return { ok: false, reason: loaded.reason };
   }

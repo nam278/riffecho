@@ -183,6 +183,7 @@ function fakeStorage() {
   return {
     getIndex: vi.fn(async () => ({ videoIds: [], settings })),
     getAiKey: vi.fn(async () => null),
+    getVideo: vi.fn(async () => null),
   } as never;
 }
 
