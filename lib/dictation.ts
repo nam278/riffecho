@@ -368,6 +368,21 @@ export function checkDictation(
       return false;
     });
 
+  /** The same for a pair of words said twice over. */
+  const repeatsMatchedPair = (index: number) =>
+    [index - 1, index].some(
+      (start) =>
+        alignment.typed[start] === 'unused' &&
+        alignment.typed[start + 1] === 'unused' &&
+        [-2, 2].some((offset) =>
+          [start, start + 1].every(
+            (at) =>
+              alignment.typed[at + offset] === 'matched' &&
+              answer[at + offset]!.key === answer[at]!.key,
+          ),
+        ),
+    );
+
   const tolerateEdge = options.ignoreEdgeExtras === true;
   const first = alignment.typed.indexOf('matched');
   const last = alignment.typed.lastIndexOf('matched');
@@ -376,7 +391,11 @@ export function checkDictation(
   /** A typed word over at an edge: what is missing there was said otherwise. */
   const leftOver = { start: false, end: false };
   answer.forEach((word, index) => {
-    if (alignment.typed[index] !== 'unused' || repeatsMatch(index)) {
+    if (
+      alignment.typed[index] !== 'unused' ||
+      repeatsMatch(index) ||
+      repeatsMatchedPair(index)
+    ) {
       return;
     }
     const start = first < 0 || index < first;

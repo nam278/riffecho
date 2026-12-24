@@ -151,8 +151,17 @@ export function alignWords(
   const originalRun = runCache(original);
   const typedRun = runCache(typed);
   const isDigits = (word: AlignWord) => /\p{N}/u.test(word.key);
+  /** `end` closes a pair of words that says the pair before it again. */
+  const pairAgain = (end: number) =>
+    end >= 3 &&
+    end < n &&
+    original[end]!.key === original[end - 2]!.key &&
+    original[end - 1]!.key === original[end - 3]!.key;
   const repeat = original.map(
-    (word, index) => index > 0 && original[index - 1]!.key === word.key,
+    (word, index) =>
+      (index > 0 && original[index - 1]!.key === word.key) ||
+      pairAgain(index) ||
+      pairAgain(index + 1),
   );
 
   const best = Array.from({ length: n + 1 }, () =>

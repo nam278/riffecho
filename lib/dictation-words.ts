@@ -148,6 +148,13 @@ const EXPANSIONS: Readonly<Record<string, readonly string[]>> = {
   outta: ['out of'],
   cause: ['because'],
   cuz: ['because'],
+  cos: ['because'],
+  coz: ['because'],
+  till: ['until'],
+  til: ['until'],
+  alright: ['all right'],
+  /** `rock 'n' roll`. */
+  n: ['and'],
   em: ['them'],
   lemme: ['let me'],
   gimme: ['give me'],
@@ -210,6 +217,10 @@ const ORDINALS: Readonly<Record<string, number>> = {
   fiftieth: 50, sixtieth: 60, seventieth: 70, eightieth: 80, ninetieth: 90,
   hundredth: 100, thousandth: 1_000, millionth: 1_000_000,
 };
+const DECADES: Readonly<Record<string, number>> = {
+  tens: 10, twenties: 20, thirties: 30, forties: 40, fifties: 50,
+  sixties: 60, seventies: 70, eighties: 80, nineties: 90,
+};
 const CURRENCY_WORDS: Readonly<Record<string, string>> = {
   dollar: '$', dollars: '$', pound: '£', pounds: '£', euro: '€', euros: '€',
 };
@@ -265,7 +276,8 @@ function cardinal(words: readonly string[]): number | null {
     }
   }
 
-  return state === 'start' ? null : total + current;
+  // Digits times a scale (`1.1 million`) must not keep float noise.
+  return state === 'start' ? null : Math.round((total + current) * 1e3) / 1e3;
 }
 
 /** 10 to 99, said as one group. */
@@ -312,6 +324,47 @@ function decimal(words: readonly string[]): number | null {
   return Number(`${whole}.${digits.join('')}`);
 }
 
+/** `one point five million`. */
+function scaledDecimal(words: readonly string[]): number | null {
+  const scale = SCALES[words[words.length - 1] ?? ''];
+  const value = scale === undefined ? null : decimal(words.slice(0, -1));
+  return value === null ? null : Math.round(value * scale!);
+}
+
+const amount = (words: readonly string[]): number | null =>
+  cardinal(words) ?? decimal(words) ?? scaledDecimal(words);
+
+/** Decades written out in full; a 1900s one is also said short (`the 90s`). */
+function decadeKeys(year: number): string[] {
+  const short = year % 100;
+  return Math.floor(year / 100) === 19 && short >= 10
+    ? [`d:${year}`, `d:${short}`]
+    : [`d:${year}`];
+}
+
+/** `nineties`, `nineteen nineties`, `eighteen hundreds`, `two thousands`. */
+function decadeReadings(words: readonly string[]): string[] {
+  const last = words[words.length - 1]!;
+  const head = words.slice(0, -1);
+  if (last === 'thousands') {
+    return head.length === 1 && head[0] === 'two' ? ['d:2000'] : [];
+  }
+  const value = last === 'hundreds' ? 0 : DECADES[last];
+  if (value === undefined) return [];
+  if (head.length === 0) return value >= 20 ? [`d:${value}`] : [];
+  const century = twoDigits(head);
+  return century === null ? [] : decadeKeys(century * 100 + value);
+}
+
+/** A number read out digit by digit: `nine one one`, `one oh one`. */
+function spelledDigits(words: readonly string[]): number | null {
+  if (words.length < 3) return null;
+  const digits = words.map((word) => (word === 'oh' ? 0 : UNITS.indexOf(word)));
+  return digits[0]! > 0 && digits.every((digit) => digit >= 0 && digit <= 9)
+    ? Number(digits.join(''))
+    : null;
+}
+
 function digitKeys(word: string): string[] {
   let match = /^([$£€])(\d+(?:\.\d+)?)$/u.exec(word);
   if (match) return [`${match[1]}:${Number(match[2])}`];
@@ -319,6 +372,10 @@ function digitKeys(word: string): string[] {
   if (match) return [`%:${Number(match[1])}`];
   match = /^(\d{1,2}):(\d{2})$/u.exec(word);
   if (match) return [`t:${Number(match[1])}:${match[2]}`];
+  match = /^(\d{4})s$/u.exec(word);
+  if (match) return decadeKeys(Number(match[1]));
+  match = /^(\d{2})s$/u.exec(word);
+  if (match) return [`d:${Number(match[1])}`];
   match = /^(\d+)(?:st|nd|rd|th)$/u.exec(word);
   if (match) return [`o:${Number(match[1])}`];
   return /^\d+(?:\.\d+)?$/u.test(word) ? [`n:${Number(word)}`] : [];
@@ -326,7 +383,8 @@ function digitKeys(word: string): string[] {
 
 /**
  * The numbers a run of words can mean, tagged by kind (`n` plain or year, `o`
- * ordinal, `t` time, `%`, currency). Runs that share a tag are the same.
+ * ordinal, `t` time, `d` decade, `%`, currency). Runs that share a tag are the
+ * same.
  */
 export function numberReadings(words: readonly string[]): string[] {
   const found = words.length === 1 ? digitKeys(words[0]!) : [];
@@ -334,7 +392,7 @@ export function numberReadings(words: readonly string[]): string[] {
   const head = words.slice(0, -1);
 
   if (has(CURRENCY_WORDS, last) && head.length > 0) {
-    const value = cardinal(head) ?? decimal(head);
+    const value = amount(head);
     if (value !== null) found.push(`${CURRENCY_WORDS[last]}:${value}`);
   }
   const symbol = /^([$£€])(\d+(?:\.\d+)?)$/u.exec(words[0]!);
@@ -345,14 +403,19 @@ export function numberReadings(words: readonly string[]): string[] {
     last === 'percent' ? 1 : last === 'cent' && words.at(-2) === 'per' ? 2 : 0;
   if (percentWords > 0 && words.length > percentWords) {
     const rest = words.slice(0, -percentWords);
-    const value = cardinal(rest) ?? decimal(rest);
+    const value = amount(rest);
     if (value !== null) found.push(`%:${value}`);
   }
 
-  const plain = cardinal(words) ?? decimal(words);
+  const plain = amount(words) ?? spelledDigits(words);
   if (plain !== null) found.push(`n:${plain}`);
   const nth = ordinal(words);
   if (nth !== null) found.push(`o:${nth}`);
+  found.push(...decadeReadings(words));
+  if (last === 'oclock' && head.length > 0) {
+    const hour = cardinal(head);
+    if (hour !== null && hour >= 1 && hour <= 24) found.push(`t:${hour}:00`);
+  }
 
   for (let split = 1; split <= 2 && split < words.length; split += 1) {
     const first = words.slice(0, split);

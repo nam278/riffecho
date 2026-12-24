@@ -601,3 +601,74 @@ describe('the diff handed to the game', () => {
     expect(isPerfectDictationResult(handed)).toBe(false);
   });
 });
+
+describe('spoken forms of digits, times and short words', () => {
+  bothWays([
+    ['it began in the 1990s here', 'it began in the nineteen nineties here'],
+    ['born in the 1930s there', 'born in the thirties there'],
+    ['back in the 90s', 'back in the nineties'],
+    ["back in the '90s", 'back in the 1990s'],
+    ['in the 1800s', 'in the eighteen hundreds'],
+    ['in the 2000s', 'in the two thousands'],
+    ['since the 2010s', 'since the twenty tens'],
+    ['we made $1.5 million', 'we made one point five million dollars'],
+    ['we made $1.5 million', 'we made 1.5 million dollars'],
+    ['a $2.5 billion deal', 'a two point five billion dollars deal'],
+    ['be there at 5:00 today', "be there at five o'clock today"],
+    ["at 5 o'clock", 'at 5:00'],
+    ['call 911 now', 'call nine one one now'],
+    ['room 101 please', 'room one oh one please'],
+    ['wait till then', 'wait until then'],
+    ["wait 'til then", 'wait till then'],
+    ["it's alright now", "it's all right now"],
+    ['cos I said so', 'because I said so'],
+    ['cuz I said so', 'cos I said so'],
+    ["rock 'n' roll", 'rock and roll'],
+  ]);
+
+  it.each([
+    ['in the 1890s', 'in the nineties'],
+    ['in the 1890s', 'in the 1990s'],
+    ['in the 1990s', 'in 1990'],
+    ['pay $1.5 million', 'pay one point five billion dollars'],
+    ['at 5:00 sharp', "at four o'clock sharp"],
+    ['call 911 now', 'call nine eleven now'],
+    ['call 12 now', 'call one two now'],
+  ])('keeps %s apart from %s', (original, typed) => {
+    const result = check(original, typed);
+    expect(result.correct + result.near).toBeLessThan(result.total);
+  });
+
+  it.each([
+    ['I was I was going home', 'I was going home', 4],
+    ['because I I think I think so', 'because I think so', 4],
+    ['uh I I mean I mean it', 'I mean it', 3],
+    ['he said he said that', 'he said that', 3],
+  ])('forgives a repeated pair of words in %s', (original, typed, total) => {
+    const result = check(original, typed);
+    expect(result).toMatchObject({
+      total,
+      correct: total,
+      missing: 0,
+      wrong: 0,
+      extras: [],
+    });
+    expect(isPerfectDictationResult(result)).toBe(true);
+  });
+
+  it('forgives a repeated pair of words in the answer', () => {
+    expect(check('I was going home', 'I was I was going home')).toMatchObject({
+      total: 4,
+      correct: 4,
+      extras: [],
+      ignoredExtras: [],
+    });
+  });
+
+  it('does not take words that merely recur as a stutter', () => {
+    expect(check('day by day we try', 'day by we try')).toMatchObject({
+      total: 5,
+      missing: 1,
+    });
+  });
+});
