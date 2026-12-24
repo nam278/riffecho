@@ -227,10 +227,13 @@ export async function startExtension(options: ExtensionOptions = {}) {
     history.pushState(null, '', path);
     await wait(1500);
   };
+  /** Chrome says a tab became active; nothing else has noticed yet. */
+  const activate = (tabId: number, windowId = 1) =>
+    run(() => activated.forEach((listener) => listener({ tabId, windowId })));
   /** Window 1 shows something else, or the YouTube tab again. */
   const showTab = async (tab: { id: number; url: string }) => {
     world.windows[1] = tab;
-    await run(() => activated.forEach((listener) => listener()));
+    await activate(tab.id);
     await wait(1200);
   };
   /** Everything the panel sent besides the polls, in order. */
@@ -389,6 +392,7 @@ export async function startExtension(options: ExtensionOptions = {}) {
     run,
     navigate,
     showTab,
+    activate,
     setHidden: (hidden: boolean) => run(() => setVisibility(hidden)),
     async dispose() {
       await act(async () => root?.unmount());

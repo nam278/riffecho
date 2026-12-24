@@ -239,6 +239,24 @@ describe('leaving while the take records', () => {
     expect(ext.panel().view.progress.riffState.seg_5000?.attempts).toBe(1);
   });
 
+  it('stops the moment another tab of its window is activated', async () => {
+    await recordingSecondSentence();
+
+    // The next poll still reports the video.
+    await ext.activate(ELSEWHERE.id);
+
+    expect(microphone.recording).toBe(0);
+  });
+
+  it('records on when a tab of another window is activated', async () => {
+    await recordingSecondSentence();
+
+    await ext.activate(ELSEWHERE.id, 2);
+    await ext.activate(YOUTUBE_TAB.id);
+
+    expect(microphone.recording).toBe(1);
+  });
+
   it('stops it too when the in-page panel is hidden', async () => {
     await recordingSecondSentence();
 

@@ -29,6 +29,7 @@ import { dictationWordCount, type DictationResult } from '@/lib/dictation';
 import { resolveDeviceSpeechSupport } from '@/lib/device-speech';
 import type { Take } from '@/lib/recorder';
 
+import { getOwnWindowId } from './messaging';
 import {
   canStartRecording,
   isAwayStatus,
@@ -220,6 +221,29 @@ export function usePanelDrill(
     };
     document.addEventListener('visibilitychange', stopTake);
     return () => document.removeEventListener('visibilitychange', stopTake);
+  }, [recorder.stop]);
+
+  // Another tab of this window coming forward says so before any poll does.
+  // The permission tab is one the panel opened itself.
+  useEffect(() => {
+    const tabs = typeof chrome === 'undefined' ? null : chrome.tabs;
+    if (!tabs?.onActivated) {
+      return;
+    }
+    const stopTake = (info: { tabId: number; windowId: number }) => {
+      void getOwnWindowId().then((windowId) => {
+        const { tabId, permissionPageOpen } = useRiffStore.getState();
+        if (
+          !permissionPageOpen &&
+          info.windowId === windowId &&
+          info.tabId !== tabId
+        ) {
+          recorder.stop();
+        }
+      });
+    };
+    tabs.onActivated.addListener(stopTake);
+    return () => tabs.onActivated.removeListener(stopTake);
   }, [recorder.stop]);
 
   useEffect(() => {

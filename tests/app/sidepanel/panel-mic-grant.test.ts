@@ -84,6 +84,8 @@ describe.each([
 
   it('records once when the learner is back within the wait', async () => {
     await asking({ inPageFrame: true, stored: stored() });
+    // The permission tab is the panel's own doing, not the learner leaving.
+    await ext.activate(99);
     await ext.setHidden(true);
     vi.spyOn(chrome.tabs, 'remove').mockImplementation(async () => {
       window.setTimeout(() => void act(async () => setVisibility(false)), 400);
