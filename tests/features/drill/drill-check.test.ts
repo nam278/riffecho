@@ -53,17 +53,40 @@ describe('drill check gate', () => {
     }
   });
 
-  it('disables checking on an engine error and keeps the take usable', () => {
+  it('disables checking on an engine error with nothing heard', () => {
     const gate = drillCheckGate({
       ...baseGate,
       status: 'error',
-      text: 'hello',
+      text: '',
     });
 
     expect(gate.canCheck).toBe(false);
     expect(gate.reason).toBe('error');
     expect(gate.hint).toContain('lỗi');
     expect(gate.hint).toContain('Thử lại');
+  });
+
+  it('checks words heard before an engine error, which the panel shows', () => {
+    const gate = drillCheckGate({
+      ...baseGate,
+      status: 'error',
+      error: 'Nhận dạng trên máy gặp lỗi mạng.',
+      text: 'hello',
+    });
+
+    expect(gate).toEqual({ canCheck: true, reason: 'ready', hint: null });
+  });
+
+  it('hints at an error the panel no longer shows', () => {
+    const gate = drillCheckGate({
+      ...baseGate,
+      status: 'done',
+      error: 'Nhận dạng trên máy gặp lỗi mạng.',
+      text: 'hello',
+    });
+
+    expect(gate.canCheck).toBe(true);
+    expect(gate.hint).toBe('Nhận dạng trên máy gặp lỗi mạng.');
   });
 
   it('disables checking when the engine never heard a word', () => {

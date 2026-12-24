@@ -263,6 +263,43 @@ function closeSession(runtime: LiveRuntime, session: LiveSession): void {
   }
 }
 
+/** A partial the engine never made final was still heard. */
+function keepHeard(state: LiveTranscriptSessionState): LiveTranscriptSessionState {
+  const interim = state.interim.trim();
+  return {
+    ...state,
+    finals: interim === '' ? state.finals : [...state.finals, interim],
+    interim: '',
+  };
+}
+
+/**
+ * A session that ended because it should. An error raised on the way out is a
+ * hint when words were heard; with none, it is why the take has no words.
+ */
+function settled(
+  state: LiveTranscriptSessionState,
+): LiveTranscriptSessionState {
+  if (state.status === 'error') {
+    return state;
+  }
+  const heard = keepHeard(state);
+  return {
+    ...heard,
+    status: heard.error !== null && heard.finals.length === 0 ? 'error' : 'done',
+  };
+}
+
+function failed(
+  state: LiveTranscriptSessionState,
+  message: string,
+  /** The learner had already stopped the take. */
+  stopped: boolean,
+): LiveTranscriptSessionState {
+  const heard = keepHeard({ ...state, error: message });
+  return stopped ? settled(heard) : { ...heard, status: 'error' };
+}
+
 function failSession(
   runtime: LiveRuntime,
   session: LiveSession,
@@ -272,12 +309,8 @@ function failSession(
     return;
   }
   if (isCurrent(runtime, session)) {
-    runtime.setState((previous) => ({
-      ...previous,
-      status: 'error',
-      interim: '',
-      error: message,
-    }));
+    const stopped = session.finishing;
+    runtime.setState((previous) => failed(previous, message, stopped));
   }
   closeSession(runtime, session);
 }
@@ -291,11 +324,7 @@ function settleDone(runtime: LiveRuntime, session: LiveSession): void {
     runtime.mountedRef.current &&
     runtime.runIdRef.current === session.id
   ) {
-    runtime.setState((previous) =>
-      previous.status === 'error'
-        ? previous
-        : { ...previous, status: 'done', interim: '' },
-    );
+    runtime.setState(settled);
   }
 }
 
@@ -671,11 +700,9 @@ function failDeviceSession(
     return;
   }
   if (isCurrentDevice(runtime, session)) {
+    const stopped = session.stopping;
     runtime.setState((previous) => ({
-      ...previous,
-      status: 'error',
-      interim: '',
-      error: message,
+      ...failed(previous, message, stopped),
       policyBlocked,
     }));
   }
@@ -695,11 +722,7 @@ function settleDeviceDone(
     runtime.mountedRef.current &&
     runtime.runIdRef.current === session.id
   ) {
-    runtime.setState((previous) =>
-      previous.status === 'error'
-        ? previous
-        : { ...previous, status: 'done', interim: '' },
-    );
+    runtime.setState(settled);
   }
   closeDeviceSession(runtime, session);
 }
@@ -771,7 +794,7 @@ function startDeviceSession(
   };
 
   recognition.onerror = (event: DeviceSpeechErrorEvent) => {
-    if (!isCurrentDevice(runtime, session) || session.stopping) {
+    if (!isCurrentDevice(runtime, session)) {
       return;
     }
     const code = typeof event?.error === 'string' ? event.error : '';
@@ -782,16 +805,22 @@ function startDeviceSession(
     // Inside the in-page iframe, `not-allowed`/`service-not-allowed` is the
     // page's Permissions-Policy block: retrying cannot grant it, so the card
     // switches to the Chrome side panel instead of falling back silently.
-    if (runtime.inPageFrame && isDeviceSpeechPolicyBlocked(code)) {
-      failDeviceSession(
-        runtime,
-        session,
-        DEVICE_SPEECH_POLICY_BLOCKED_COPY,
-        true,
-      );
+    const policyBlocked =
+      runtime.inPageFrame && isDeviceSpeechPolicyBlocked(code);
+    const message = policyBlocked
+      ? DEVICE_SPEECH_POLICY_BLOCKED_COPY
+      : deviceFailureMessage(code);
+    if (session.stopping) {
+      // Keep the session: a last result may still come before `end`, which
+      // settles with this error.
+      runtime.setState((previous) => ({
+        ...previous,
+        error: message,
+        policyBlocked,
+      }));
       return;
     }
-    failDeviceSession(runtime, session, deviceFailureMessage(code));
+    failDeviceSession(runtime, session, message, policyBlocked);
   };
 
   recognition.onend = () => {

@@ -45,6 +45,8 @@ export type DrillCheckGateInput = {
   status: LiveTranscriptStatus;
   /** Finals plus interim for the current take only. */
   text: string;
+  /** The engine's failure, if it had one during or after this take. */
+  error?: string | null;
 };
 
 /**
@@ -77,21 +79,27 @@ export function drillCheckGate(input: DrillCheckGateInput): DrillCheckGate {
       hint: 'Đang nghe… đợi Máy nghe xong rồi bấm Kiểm tra.',
     };
   }
-  if (input.status === 'error') {
-    return {
-      canCheck: false,
-      reason: 'error',
-      hint: 'Máy nghe gặp lỗi — bản ghi vẫn dùng được; Thử lại hoặc Câu sau.',
-    };
-  }
   if (dictationWordCount(input.text) === 0) {
+    if (input.status === 'error') {
+      return {
+        canCheck: false,
+        reason: 'error',
+        hint: 'Máy nghe gặp lỗi — bản ghi vẫn dùng được; Thử lại hoặc Câu sau.',
+      };
+    }
     return {
       canCheck: false,
       reason: 'empty',
       hint: 'Máy nghe chưa nghe được từ nào — Thử lại hoặc Câu sau.',
     };
   }
-  return { canCheck: true, reason: 'ready', hint: null };
+  // Words heard stay checkable. The Máy nghe block shows the error itself
+  // while its status is `error`; otherwise it is hinted here.
+  return {
+    canCheck: true,
+    reason: 'ready',
+    hint: input.status === 'error' ? null : (input.error ?? null),
+  };
 }
 
 export type DrillCheckResultInput = {

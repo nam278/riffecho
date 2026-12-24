@@ -61,3 +61,80 @@ describe('Dừng while Máy nghe is between two engine sessions', () => {
     expect(ext.panel().checkGate.canCheck).toBe(true);
   });
 });
+
+const SENTENCE = 'climate talks resume today';
+
+describe('what Máy nghe heard', () => {
+  it('can be checked when the engine fails after a full sentence', async () => {
+    await openPractice();
+    await startTake(SENTENCE);
+    await ext.run(() => FakeRecognition.current.fail('network'));
+
+    await stopTake();
+
+    expect(ext.panel().liveTranscript.text).toBe(SENTENCE);
+    expect(ext.panel().checkGate.canCheck).toBe(true);
+    await ext.run(() => ext.panel().handleCheck());
+    expect(ext.panel().checkResult?.correct).toBe(4);
+  });
+
+  it('reports an error raised while stopping instead of an empty take', async () => {
+    await openPractice();
+    await startTake();
+    FakeRecognition.beforeEnd = (engine) => engine.fail('network');
+
+    await stopTake();
+
+    expect(ext.panel().liveTranscript.status).toBe('error');
+    expect(ext.panel().liveTranscript.error).toContain('lỗi mạng');
+    expect(ext.panel().checkGate.reason).toBe('error');
+  });
+
+  it('hints at an error raised while stopping, with the words still checkable', async () => {
+    await openPractice();
+    await startTake(SENTENCE);
+    FakeRecognition.beforeEnd = (engine) => engine.fail('network');
+
+    await stopTake();
+
+    expect(ext.panel().liveTranscript.status).toBe('done');
+    expect(ext.panel().checkGate.canCheck).toBe(true);
+    expect(ext.panel().checkGate.hint).toContain('lỗi mạng');
+  });
+
+  it('keeps a partial the engine never made final', async () => {
+    await openPractice();
+    await startTake('climate talks', false);
+
+    await stopTake();
+
+    expect(ext.panel().liveTranscript.text).toBe('climate talks');
+    expect(ext.panel().checkGate.canCheck).toBe(true);
+  });
+
+  it('survives the panel being hidden and shown again', async () => {
+    await openPractice({ inPageFrame: true });
+    await startTake(SENTENCE);
+    await stopTake();
+
+    await ext.setHidden(true);
+    await ext.wait(100);
+    await ext.setHidden(false);
+    await ext.wait(300);
+
+    expect(ext.panel().activeTake).not.toBeNull();
+    expect(ext.panel().liveTranscript.text).toBe(SENTENCE);
+    expect(ext.panel().checkGate.canCheck).toBe(true);
+  });
+
+  it('stops listening, and keeps what it heard, when hidden during a take', async () => {
+    await openPractice({ inPageFrame: true });
+    await startTake(SENTENCE);
+
+    await ext.setHidden(true);
+    await ext.wait(300);
+
+    expect(FakeRecognition.current.running).toBe(false);
+    expect(ext.panel().liveTranscript.text).toBe(SENTENCE);
+  });
+});

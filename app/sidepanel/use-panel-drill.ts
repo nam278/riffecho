@@ -112,15 +112,14 @@ export function usePanelDrill(
   const lastVideoIdRef = useRef(view.videoId);
 
   // Chrome can hide the side panel without unmounting it. Drill playback (the
-  // sample or the take) must stop then; Xem keeps its continuous video because
-  // the panel owns no drill playback there.
+  // sample or the take) and Máy nghe must stop then; Xem keeps its continuous
+  // video because the panel owns no drill playback there.
   const stopHiddenPlayback = useCallback(() => {
     if (document.visibilityState !== 'hidden') {
       return;
     }
-    // Live transcript is a panel-surface affordance: a hidden panel closes the
-    // socket and drops the current text, while the local take keeps recording.
-    liveTranscript.clear();
+    // A hidden panel stops listening and keeps what was heard for the take.
+    liveTranscript.stop();
     if (
       hideStopAction({
         drill: modeCapabilities.drill,
@@ -132,7 +131,7 @@ export function usePanelDrill(
       void session.stopRiff();
     }
   }, [
-    liveTranscript.clear,
+    liveTranscript.stop,
     modeCapabilities.drill,
     session.stopRiff,
     takePlayback.cancel,
@@ -347,6 +346,7 @@ export function usePanelDrill(
     supported: liveSupported,
     status: liveTranscript.status,
     text: liveTranscript.text,
+    error: liveTranscript.error,
   });
 
   /**
@@ -356,6 +356,8 @@ export function usePanelDrill(
    */
   const handleCheck = useCallback(() => {
     if (
+      // An engine error makes the words checkable while the take still runs.
+      recorder.active ||
       !checkGate.canCheck ||
       checkResult !== null ||
       range === null ||
@@ -397,6 +399,7 @@ export function usePanelDrill(
     markChecked,
     mode,
     range,
+    recorder.active,
     view.videoId,
   ]);
 
