@@ -526,7 +526,7 @@ export function usePanelState() {
   const translationRange = translationSegment
     ? sentenceCell(view.segments ?? [], translationSegment)
     : null;
-  const translation = useRiffTranslation({
+  const activeCard = {
     enabled:
       translationPreference.enabled &&
       (!modeCapabilities.dictation || dictationExposed),
@@ -541,7 +541,11 @@ export function usePanelState() {
     preferVietnameseCaptions:
       translationPreference.preferVietnameseCaptions,
     preferAiOverOnDevice: translationPreference.preferAiOverOnDevice,
-  });
+  };
+  // Nothing new is asked for while away: the card keeps the request it had.
+  const activeCardRef = useRef(activeCard);
+  if (!away) activeCardRef.current = activeCard;
+  const translation = useRiffTranslation(activeCardRef.current);
   const [visibleIds, setVisibleIds] = useState<string[]>([]);
   const handleVisibleChange = useCallback((ids: string[]) => {
     setVisibleIds(ids);
@@ -553,6 +557,7 @@ export function usePanelState() {
     await forgetAiTranslationVideoCache(videoId);
   }, []);
   const segmentTranslations = useSegmentTranslations({
+    paused: away,
     enabled: translationPreference.enabled && !modeCapabilities.dictation,
     source: translationPreference.source,
     preferAiOverOnDevice: translationPreference.preferAiOverOnDevice,

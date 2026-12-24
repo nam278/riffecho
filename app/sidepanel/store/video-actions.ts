@@ -40,8 +40,6 @@ function setAside(
 ): Partial<RiffData> {
   const away: Partial<RiffData> = {
     routeError: null,
-    currentTimeMs: 0,
-    durationMs: 0,
     paused: true,
     isAd: false,
     isLive: false,
@@ -49,9 +47,14 @@ function setAside(
     loopPhase: 'idle',
     ...overrides,
   };
-  return state.videoId === null
-    ? resetRiffDataForVideoChange(state, away)
-    : away;
+  if (state.videoId === null) {
+    return resetRiffDataForVideoChange(state, away);
+  }
+  // The clock stays where the learner left it, whatever the tab in front says:
+  // a clock back at zero would move the session to another sentence.
+  delete away.currentTimeMs;
+  delete away.durationMs;
+  return away;
 }
 
 export function createVideoActions(set: Set, get: Get): VideoActions {
@@ -79,7 +82,11 @@ export function createVideoActions(set: Set, get: Get): VideoActions {
           isLive: videoState.isLive,
         };
         if (state.status === 'no-video' && state.tabId === tabId) {
-          set(player);
+          set(
+            state.videoId === null
+              ? player
+              : { ...player, currentTimeMs: state.currentTimeMs, durationMs: state.durationMs },
+          );
           return { reset: false };
         }
 

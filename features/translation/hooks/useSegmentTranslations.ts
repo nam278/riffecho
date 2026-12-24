@@ -46,6 +46,8 @@ import {
 
 type UseSegmentTranslationsInput = {
   enabled: boolean;
+  /** No new row is requested; the rows already translated stay. */
+  paused?: boolean;
   source: TranslationSource;
   /** v1.21: `auto` uses AI before `tlang=vi` and on-device. */
   preferAiOverOnDevice: boolean;
@@ -114,6 +116,7 @@ export function useSegmentTranslations(
 ): SegmentTranslations {
   const {
     enabled,
+    paused = false,
     source,
     preferAiOverOnDevice,
     preferVietnameseCaptions,
@@ -146,6 +149,8 @@ export function useSegmentTranslations(
   const drainModeRef = useRef<DrainMode>('on-device');
   const sourceRef = useRef(source);
   sourceRef.current = source;
+  const pausedRef = useRef(paused);
+  pausedRef.current = paused;
 
   const [translated, setTranslated] = useState<ReadonlyMap<string, string>>(
     new Map(),
@@ -317,7 +322,7 @@ export function useSegmentTranslations(
   }, [activeId, activeTranslation, enabled, resolvedSource, segments, videoId]);
 
   const drain = useCallback(() => {
-    if (drainingRef.current) {
+    if (drainingRef.current || pausedRef.current) {
       return;
     }
 
@@ -354,7 +359,7 @@ export function useSegmentTranslations(
         }
 
         const runGeneration = generationRef.current;
-        while (true) {
+        while (!pausedRef.current) {
           const item = queueRef.current.shift();
           if (!item) {
             break;
@@ -448,7 +453,7 @@ export function useSegmentTranslations(
           return;
         }
 
-        while (queueRef.current.length > 0) {
+        while (queueRef.current.length > 0 && !pausedRef.current) {
           const itemGeneration = generationRef.current;
           const item = queueRef.current.shift();
           if (!item) {
@@ -636,7 +641,7 @@ export function useSegmentTranslations(
   }, [ensureYoutubeFallback, hasVisibleNativeGap, youtubeFallbackPending]);
 
   useEffect(() => {
-    if (!enabled || !videoId || segments.length === 0) {
+    if (!enabled || paused || !videoId || segments.length === 0) {
       return;
     }
     const aiRows = rowsUseAi;
@@ -735,6 +740,7 @@ export function useSegmentTranslations(
     aiFellBack,
     drain,
     enabled,
+    paused,
     resolvedSource,
     rowsUseAi,
     segments,
@@ -756,6 +762,9 @@ export function useSegmentTranslations(
   useEffect(() => {
     if (!enabled || !videoId || !activeId || !rowsUseAi) {
       clearPrefetchBatch();
+      return;
+    }
+    if (paused) {
       return;
     }
     if (resolvedSource === 'ai' && activeStatus === 'checking') {
@@ -919,6 +928,7 @@ export function useSegmentTranslations(
     autoPreferAi,
     clearPrefetchBatch,
     enabled,
+    paused,
     resolvedSource,
     rowsUseAi,
     segments,
