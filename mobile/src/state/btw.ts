@@ -10,8 +10,7 @@
 import type { Segment } from '@riff/lib/messages';
 import { formatTimeMs } from '@riff/lib/format';
 import type { AiFailureKind, AiMessage } from '@riff/lib/ai';
-
-import { aiFailureCopy } from '@/state/ai-translation';
+import { aiFailureCopy } from '@riff/lib/ai/copy';
 
 export const BTW_QUESTION_MAX_LENGTH = 2_000;
 export const BTW_SYSTEM_PROMPT_MAX_LENGTH = 4_000;

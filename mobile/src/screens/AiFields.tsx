@@ -36,7 +36,7 @@ import {
   effortLabel,
   manualEndpointErrorCopy,
 } from '@/state/ai-settings-view';
-import { aiFailureCopy } from '@/state/ai-translation';
+import { aiFailureCopy } from '@riff/lib/ai/copy';
 import type { CatalogStatus } from '@/state/use-ai-fields';
 
 const FIELD_LABEL =
