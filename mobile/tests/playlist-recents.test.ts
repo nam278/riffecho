@@ -13,6 +13,7 @@ const net = vi.hoisted(() => ({
   pages: {} as Record<string, unknown>,
   captions: true,
   asked: [] as string[],
+  stalled: '',
 }));
 
 vi.mock('capacitor-secure-storage-plugin', () => ({
@@ -31,6 +32,10 @@ vi.mock('@/platform/native-http', () => ({
     const body = init?.body ? JSON.parse(String(init.body)) : {};
     if (url.includes('/youtubei/v1/browse')) {
       net.asked.push(body.continuation ?? 'list');
+      // A reply that never comes.
+      if (net.stalled === (body.continuation ?? 'list')) {
+        return new Promise<Response>(() => undefined);
+      }
       const reply = body.continuation
         ? net.pages[body.continuation]
         : net.playlist;
@@ -155,6 +160,7 @@ beforeEach(async () => {
   net.playlist = playlistReply(['one', 'two', 'three', 'four', 'five']);
   net.pages = {};
   net.asked = [];
+  net.stalled = '';
 });
 
 afterEach(() => {
@@ -486,5 +492,43 @@ describe('an open that is left before it lands', () => {
 
     expect(await load).toEqual({ ok: false, reason: 'fetch-failed' });
     expect(await playlistRow()).toBeUndefined();
+  });
+});
+
+describe('a playlist that takes too long', () => {
+  /** Resume while the clock runs, and say how long it took. */
+  async function timed() {
+    const row = (await playlistRow())!.playlist!;
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    const from = Date.now();
+    let done: { result: unknown; after: number } | null = null;
+    void resumePlaylist(storage, row).then((result) => {
+      done = { result, after: Date.now() - from };
+    });
+    for (let step = 0; step < 300 && done === null; step += 1) {
+      await vi.advanceTimersByTimeAsync(100);
+      // IndexedDB answers on its own turn.
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    return done as { result: unknown; after: number } | null;
+  }
+
+  it.each([
+    ['the first page', 'list', 'two'],
+    ['a later page', 'p2', 'four'],
+  ])('opens the stored video after a few seconds: %s', async (_n, stall, on) => {
+    net.playlist = playlistReply(['one', 'two'], { next: 'p2' });
+    net.pages = { p2: nextPageReply(['three', 'four']) };
+    await open(on, from());
+    net.stalled = stall;
+
+    const done = await timed();
+
+    expect(done?.result).toMatchObject({
+      ok: true,
+      videoId: videoId(on),
+      notice: 'failed',
+    });
+    expect(done?.after).toBeLessThanOrEqual(7_000);
   });
 });

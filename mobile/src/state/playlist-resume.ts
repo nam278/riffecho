@@ -32,6 +32,8 @@ export type PlaylistNotice = 'failed' | 'missing' | 'empty';
 const PAST_PLACE = 100;
 /** Most pages asked for on one tap: about a thousand videos. */
 const MAX_PAGES = 10;
+/** All those pages on a tap; past it the video opens without the list. */
+const LIST_DEADLINE_MS = 6_000;
 
 type List = {
   playlist: NonNullable<PlaylistPage['playlist']>;
@@ -63,6 +65,26 @@ async function readList(
     videos,
     settled: token === null || past(),
   };
+}
+
+/** `readList`, given up after the deadline or when the learner leaves. */
+async function readListInTime(
+  playlistId: string,
+  videoId: string,
+  position: number | null,
+  leave: AbortSignal | undefined,
+): Promise<List> {
+  const wait = new AbortController();
+  const giveUp = () => wait.abort();
+  const timer = setTimeout(giveUp, LIST_DEADLINE_MS);
+  leave?.addEventListener('abort', giveUp, { once: true });
+  if (leave?.aborted) giveUp();
+  try {
+    return await readList(playlistId, videoId, position, wait.signal);
+  } finally {
+    clearTimeout(timer);
+    leave?.removeEventListener('abort', giveUp);
+  }
 }
 
 function noticeOf(error: unknown): PlaylistNotice {
@@ -99,7 +121,7 @@ export async function resumePlaylist(
   let list: List | null = null;
   let notice: PlaylistNotice | null = null;
   try {
-    list = await readList(
+    list = await readListInTime(
       entry.playlistId,
       entry.videoId,
       entry.position,
