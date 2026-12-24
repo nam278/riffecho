@@ -323,8 +323,15 @@ export function usePanelState() {
   const resumableMode = modeCapabilities.continuousPlayback;
   const pauseForLookup = useCallback(() => {
     const tabId = view.tabId;
-    if (!lookupPreference.pauseVideoOnLookup || tabId === null) return;
     const state = useRiffStore.getState();
+    // While away the video is not the learner's to stop: they are elsewhere.
+    if (
+      !lookupPreference.pauseVideoOnLookup ||
+      tabId === null ||
+      isAwayStatus(state.status)
+    ) {
+      return;
+    }
     if (state.loopPhase !== 'idle') {
       state.setLoopPhase('idle');
     }

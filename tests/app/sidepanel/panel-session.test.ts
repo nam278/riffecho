@@ -198,6 +198,27 @@ describe('leaving Xem with a lookup open', () => {
   });
 });
 
+describe('looking a word up while away', () => {
+  it('leaves the video in the other tab playing', async () => {
+    ext = await startExtension();
+    await ext.run(() => ext.panel().handleModeChange('watch'));
+    await ext.wait(2500);
+    await ext.run(() => ext.video.play());
+    await ext.showTab(ELSEWHERE);
+    const sent = ext.commands.length;
+    const before = ext.clock.now();
+
+    await ext.run(() => ext.panel().lookup.submitRoot('brave', anchor, false));
+    await ext.wait(2000);
+    await ext.run(() => ext.panel().lookup.closeAll());
+    await ext.wait(500);
+
+    expect(ext.commands.slice(sent).map((command) => command.type)).toEqual([]);
+    expect(ext.video.paused).toBe(false);
+    expect(ext.clock.now()).toBeGreaterThan(before + 2);
+  });
+});
+
 describe('leaving while the take records', () => {
   it('stops the microphone and keeps what was recorded', async () => {
     await recordingSecondSentence();
