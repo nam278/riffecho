@@ -58,7 +58,7 @@ export function SpeakingSettingsSection({
       />
 
       <div className="flex flex-col gap-1.5 rounded-lg border-2 border-foreground/20 bg-muted/40 p-2">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
           <p className="text-[11px] font-black tracking-[0.08em] uppercase">
             Máy nghe trên máy
           </p>
@@ -106,7 +106,7 @@ export function SpeakingSettingsSection({
       </div>
 
       <div className="flex flex-col gap-1.5 rounded-lg border-2 border-foreground/20 bg-muted/40 p-2">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
           <p className="text-[11px] font-black tracking-[0.08em] uppercase">
             Google Gemini
           </p>

@@ -65,7 +65,7 @@ describe('parseDictationSession', () => {
 
   it.each([
     ['non-object', 'nope'],
-    ['bad rate', { ...valid, rate: 0.5 }],
+    ['bad rate', { ...valid, rate: 0.9 }],
     ['bad current id', { ...valid, currentSegmentId: 42 }],
     ['non-boolean tolerance', { ...valid, ignoreEdgeExtras: 'yes' }],
     ['entries not a record', { ...valid, entries: [] }],

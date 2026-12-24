@@ -703,6 +703,15 @@
     color-scheme: light;
   }
 
+  /* Every scrollbar of the app, where the system shows them: thin, and mixed
+     from the text of its own surface, so a skin or a tinted page keeps it
+     visible without a rule of its own. */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in oklch, currentColor 55%, transparent)
+      transparent;
+  }
+
   /* Tailwind v4 resets buttons to the default arrow; every Riff action is a
      button, so keep the click affordance explicit across skins. */
   button:not(:disabled),
@@ -725,6 +734,12 @@
     );
     background-size: 8px 8px;
   }
+}
+
+/* The scroll areas that draw their own thumb match it. Unlayered, to win over
+   the component's utility. */
+[data-slot="scroll-area-thumb"] {
+  background-color: color-mix(in oklch, currentColor 55%, transparent);
 }
 
 @layer utilities {

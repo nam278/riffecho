@@ -25,11 +25,11 @@ export default function App() {
       data-skin-surface=""
     >
       <header className="shrink-0 border-b-2 border-foreground px-3 py-2.5">
-        {/* Wraps in the wide-lettered skins instead of passing the edge. */}
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h1 className="comic-title shrink-0 text-2xl leading-none">RIFF ECHO!</h1>
+        {/* One row in every skin: the title is sized for the widest, Băng từ. */}
+        <div className="flex items-center justify-between gap-1.5">
+          <h1 className="comic-title shrink-0 text-lg leading-none">RIFF ECHO!</h1>
 
-          <div className="ml-auto flex shrink-0 items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-1">
             <Button
               onClick={popup.openSidePanel}
               size="xs"

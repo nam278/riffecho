@@ -95,7 +95,7 @@ export function useRiffPlayback() {
   /**
    * Play a riff exactly once without the learner gap. A/B/A uses this for the
    * two original passes; completion is still reported as `LOOP_PHASE done`.
-   * `rateOverride` lets Nghe chép keep its local 0.75x/1x without touching the
+   * `rateOverride` lets Nghe chép keep its own speed without touching the
    * saved Luyện rate.
    */
   const playRangeOnce = useCallback(
@@ -251,11 +251,8 @@ export function useRiffPlayback() {
     [stopLoopIfNeeded],
   );
 
+  /** The Luyện speed, sent at once so a playing pass takes it. */
   const setRate = useCallback((rate: number) => {
-    useRiffStore.getState().setRate(rate);
-  }, []);
-
-  const commitRate = useCallback((rate: number) => {
     useRiffStore.getState().setRate(rate);
     const state = useRiffStore.getState();
     if (state.videoId === null || state.tabId === null) {
@@ -308,7 +305,6 @@ export function useRiffPlayback() {
       seekToSegment,
       recordAttempt,
       setRate,
-      commitRate,
       setVideoRate,
     }),
     [
@@ -322,7 +318,6 @@ export function useRiffPlayback() {
       seekToSegment,
       recordAttempt,
       setRate,
-      commitRate,
       setVideoRate,
     ],
   );

@@ -17,8 +17,8 @@ import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { DictationResultView } from '@/components/DictationResultView';
 import { idleCheck } from '@/components/idle-check';
+import { RateToggle } from '@/components/RateToggle';
 import { SentenceNavRow } from '@/components/SentenceNavRow';
-import { LoopBar } from '@/features/drill/components/LoopBar';
 import { LiveTranscriptPanel } from '@/features/drill/components/LiveTranscriptPanel';
 import type { DrillCheckGate } from '@/features/drill/drill-check';
 import type { DeviceSpeechAvailability } from '@/lib/device-speech';
@@ -131,14 +131,13 @@ export type GuidedDrillCardProps = {
    */
   onRecordInSidePanel: (() => void) | null;
   onRateChange: (rate: number) => void;
-  onRateCommit: (rate: number) => void;
 };
 
 /** The stop button's word in ink: red on its own red tint misses 4.5:1. */
 const STOP = 'w-full text-foreground [&_svg]:text-destructive';
 
 const actionClass =
-  'h-9 min-w-0 px-1 text-[11px] font-black tracking-[0.06em] uppercase';
+  'h-9 min-w-0 gap-1 px-0.5 text-[11px] font-black tracking-[0.02em] uppercase';
 
 /**
  * Sticky one-sentence Luyện card (v1.33): hear the sample, record, hear your
@@ -183,7 +182,6 @@ export function GuidedDrillCard({
   onOpenMicSettings,
   onRecordInSidePanel,
   onRateChange,
-  onRateCommit,
 }: GuidedDrillCardProps) {
   const [optionsOpen, setOptionsOpen] = useState(false);
   const statusId = useId();
@@ -655,13 +653,12 @@ export function GuidedDrillCard({
 
       {optionsOpen ? (
         <div
-          className="mt-2 max-h-[30vh] shrink-0 space-y-2 overflow-y-auto border-t-2 border-dashed border-foreground/25 pt-2"
+          className="mt-2 max-h-[30vh] shrink-0 space-y-2 overflow-y-auto pr-0.5 border-t-2 border-dashed border-foreground/25 pt-2"
           id={optionsId}
         >
-          <LoopBar
+          <RateToggle
             disabled={controlsDisabled}
-            onRateChange={onRateChange}
-            onRateCommit={onRateCommit}
+            onChange={onRateChange}
             rate={rate}
           />
 

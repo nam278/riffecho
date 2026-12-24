@@ -114,6 +114,8 @@ function createVideo() {
         clock.at = performance.now();
         clock.paused = false;
         armEnd();
+        // Queued, as the media element's own.
+        window.setTimeout(() => video.dispatchEvent(new Event('play')));
       },
     },
     pause: {

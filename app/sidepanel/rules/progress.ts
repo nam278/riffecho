@@ -3,6 +3,7 @@
  */
 
 import type { Segment } from '@/lib/messages';
+import { nearestPlaybackRate, type PlaybackRate } from '@/lib/playback-rate';
 import type { Progress, RiffState } from '@/lib/storage';
 
 export function createDefaultProgress(now: number = Date.now()): Progress {
@@ -25,13 +26,9 @@ export function countPracticed(progress: Progress, segments: Segment[] | null): 
   );
 }
 
-/** Rate slider: 0.5..2.0 in 0.05 steps; null for non-finite input. */
-export function clampRate(rate: number): number | null {
-  if (!Number.isFinite(rate)) {
-    return null;
-  }
-  const clamped = Math.min(2, Math.max(0.5, rate));
-  return Math.round(clamped * 20) / 20;
+/** The Luyện speed: the nearest step; null for non-finite input. */
+export function clampRate(rate: number): PlaybackRate | null {
+  return Number.isFinite(rate) ? nearestPlaybackRate(rate) : null;
 }
 
 /**

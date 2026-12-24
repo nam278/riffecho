@@ -10,14 +10,12 @@ import {
 
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { DictationResultView } from '@/components/DictationResultView';
 import { idleCheck } from '@/components/idle-check';
+import { RateToggle } from '@/components/RateToggle';
 import { SentenceNavRow } from '@/components/SentenceNavRow';
 import {
-  DICTATION_RATES,
   dictationWordCount,
-  isDictationRate,
   type DictationEntry,
   type DictationRate,
 } from '@/lib/dictation';
@@ -64,7 +62,7 @@ type DictationCardProps = {
 };
 
 /** One of the three unanswered actions; compact so "Xem đáp án" fits 320px. */
-const THIRD_ACTION = 'w-full min-w-0 px-1 text-[11px] font-black';
+const THIRD_ACTION = 'w-full min-w-0 gap-0.5 px-0.5 text-[11px] font-black';
 
 /**
  * Nghe chép card (v1.10, issues #48–#52). Since ticket I1 it follows the
@@ -490,39 +488,18 @@ export function DictationCard({
         quiet
       />
 
-      {/* Tuỳ chọn mirrors the Luyện card: the rate segmented control
-          (full-width, like LoopBar's options row) lives here instead
-          of spending a row above the textarea. */}
+      {/* Tuỳ chọn mirrors the Luyện card: speed lives here instead of
+          spending a row above the textarea. */}
       {optionsOpen ? (
         <div
           className="shrink-0 space-y-2 border-t-2 border-dashed border-foreground/25 pt-2"
           id={optionsId}
         >
-          <p className="text-[11px] font-black tracking-[0.08em] uppercase">
-            Tốc độ nghe
-          </p>
-          <ToggleGroup
-            aria-label="Tốc độ nghe"
-            className="comic-shadow-sm flex w-full gap-0.5 rounded-lg border-2 border-foreground bg-card p-0.5"
+          <RateToggle
             disabled={disabled}
-            onValueChange={(values) => {
-              const next = Number(values[0]);
-              if (isDictationRate(next)) {
-                onRateChange(next);
-              }
-            }}
-            value={[String(rate)]}
-          >
-            {DICTATION_RATES.map((value) => (
-              <ToggleGroupItem
-                className="h-7 flex-1 px-2 text-[11px] font-black data-[pressed]:bg-primary data-[pressed]:text-primary-foreground"
-                key={value}
-                value={String(value)}
-              >
-                {value}x
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
+            onChange={onRateChange}
+            rate={rate}
+          />
           <p className="text-[11px] leading-snug font-bold text-muted-foreground">
             Enter: kiểm tra, rồi sang câu sau. Ctrl/Cmd+Enter: nghe lại. Câu
             mới tự phát một lượt; chữ và bản dịch ẩn tới khi bạn kiểm tra hoặc

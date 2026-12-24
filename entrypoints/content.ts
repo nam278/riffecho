@@ -28,7 +28,10 @@ import type {
   LoopEvent,
   Msg,
 } from '../lib/messages';
-import { PAGE_SUBTITLE_LOOKUP_PAUSE_ATTRIBUTE } from '../lib/page-subtitle';
+import {
+  PAGE_SUBTITLE_LOOKUP_OPEN_ATTRIBUTE,
+  PAGE_SUBTITLE_LOOKUP_PAUSE_ATTRIBUTE,
+} from '../lib/page-subtitle';
 import {
   createPlayerDataRequest,
   readPlayerDataReply,
@@ -104,6 +107,7 @@ export default defineContentScript({
     document.addEventListener('visibilitychange', handleVisibilityChange);
     document.addEventListener('ratechange', handleRateChange, true);
     document.addEventListener('ended', handleEnded, true);
+    document.addEventListener('play', handlePlay, true);
     window.addEventListener('yt-navigate-finish', handleNavigate);
     document.addEventListener('yt-navigate-finish', handleNavigate);
     document.addEventListener('yt-page-data-updated', handleNavigate);
@@ -471,6 +475,14 @@ async function resumeVideo(): Promise<CommandResponse> {
   }
 
   cancelAdResume();
+  // A card is still open on the subtitle strip: it takes the pause over.
+  const openStrip = document.querySelector(
+    `[${PAGE_SUBTITLE_LOOKUP_OPEN_ATTRIBUTE}]`,
+  );
+  if (openStrip && video.paused) {
+    openStrip.setAttribute(PAGE_SUBTITLE_LOOKUP_PAUSE_ATTRIBUTE, '');
+    return { ok: true };
+  }
   return playFromHere(video);
 }
 
@@ -625,6 +637,14 @@ function tick(timestamp: number): void {
   scheduleTick();
 }
 
+/** A video that plays again has taken back a strip lookup's pause. */
+function handlePlay(event: Event): void {
+  const video = findVideo();
+  if (video && event.target === video && !video.paused) {
+    stripLookupPause()?.removeAttribute(PAGE_SUBTITLE_LOOKUP_PAUSE_ATTRIBUTE);
+  }
+}
+
 /** The subtitle strip's host while its lookup holds the video paused. */
 function stripLookupPause(): Element | null {
   return document.querySelector(`[${PAGE_SUBTITLE_LOOKUP_PAUSE_ATTRIBUTE}]`);
@@ -746,19 +766,25 @@ function handlePlayFailure(error: unknown, generation: number): void {
   stopLoop('user');
 }
 
-/** Returns whether a playing video is what this stopped. */
+/**
+ * Returns whether this stopped a playing video, or took over one a strip
+ * lookup holds paused: whoever sent the STOP then owns the resume.
+ */
 function stopFromMessage(keepPlaying: boolean): boolean {
   const video = findVideo();
-  // An ad is never paused here, so nothing is taken away while one plays.
-  const wasPlaying = video !== null && !video.paused && !isAdShowing();
   // The video is to stay stopped, so a strip lookup may no longer give it back.
+  let tookStripPause = false;
   if (!keepPlaying) {
     for (const host of document.querySelectorAll(
       `[${PAGE_SUBTITLE_LOOKUP_PAUSE_ATTRIBUTE}]`,
     )) {
       host.removeAttribute(PAGE_SUBTITLE_LOOKUP_PAUSE_ATTRIBUTE);
+      tookStripPause = true;
     }
   }
+  // An ad is never paused here, so nothing is taken away while one plays.
+  const wasPlaying =
+    video !== null && (!video.paused || tookStripPause) && !isAdShowing();
   // A user STOP during an ad also cancels the automatic resume.
   const suspended = pendingAdResume;
   cancelAdResume();

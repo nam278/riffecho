@@ -17,8 +17,7 @@ export type LuyenSessionView = {
   loaded: boolean;
   currentIndex: number;
   segment: Segment | null;
-  /** Sample-playback rate 0.5–2 (extension LoopBar range; NOT the
-   * Nghe chép [0.75, 1] set — those were coupled by accident). */
+  /** Luyện's own sample speed; Nghe chép keeps another in its session. */
   rate: number;
   setRate: (rate: number) => void;
   previous: () => void;
