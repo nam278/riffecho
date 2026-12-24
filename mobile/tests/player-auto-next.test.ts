@@ -155,16 +155,24 @@ function fakeDriver() {
   const states = new Set<(state: number) => void>();
   const errors = new Set<(code: number) => void>();
   const loads: Array<[string, number]> = [];
-  const emit = (state: number) => {
-    media.state = state;
+  /** What happens while the next video is still on its way in. */
+  const onLoad: { run?: () => void } = {};
+  /** An event ahead of the state the player still reports, as a real one. */
+  const emitAhead = (state: number) => {
     for (const cb of [...states]) cb(state);
   };
+  const emit = (state: number) => {
+    media.state = state;
+    emitAhead(state);
+  };
   const driver: PlayerDriver = {
-    // A video still loading does not play the moment it is asked to.
+    // A video still loading does not play or pause the moment it is asked to.
     play: () => {
       if (media.state !== -1) emit(1);
     },
-    pause: () => emit(2),
+    pause: () => {
+      if (media.state !== -1) emit(2);
+    },
     seekTo: (seconds) => {
       media.time = seconds;
     },
@@ -175,6 +183,7 @@ function fakeDriver() {
         state: -1,
         duration: DURATION_MS / 1000,
       });
+      onLoad.run?.();
     },
     getCurrentTime: () => media.time,
     getDuration: () => media.duration,
@@ -194,7 +203,9 @@ function fakeDriver() {
     driver,
     media,
     loads,
+    onLoad,
     emit,
+    emitAhead,
     fail: (code: number) => {
       for (const cb of [...errors]) cb(code);
     },
@@ -467,6 +478,21 @@ describe('the end of a video in Xem', () => {
     expect(status()?.getAttribute('role')).toBe('status');
     await advance(3_000);
     expect(status()?.textContent).toBe(said);
+  });
+
+  it('is seen when the event runs ahead of the cached state', async () => {
+    await open();
+    player.media.time = 1;
+    await emit(1);
+    await advance(1_200);
+    player.media.time = player.media.duration;
+    // The player still answers "playing" while it reports the end.
+    await act(async () => {
+      player.emitAhead(0);
+    });
+    await settle();
+
+    expect(card()?.textContent).toContain('Video B');
   });
 
   it('plays it at once on Phát ngay', async () => {
@@ -797,6 +823,72 @@ describe('with Phát nền on', () => {
   });
 });
 
+describe('stopped while the next video is on its way in', () => {
+  /** The player then buffers it and, on its own, starts it. */
+  async function thePlayerTriesToStart() {
+    await settle();
+    await emit(3);
+    expect(player.media.state).not.toBe(1);
+    await emit(1);
+  }
+
+  async function changesVideo(stop: () => void) {
+    await open();
+    await playToEnd();
+    player.onLoad.run = () => {
+      player.onLoad.run = undefined;
+      stop();
+    };
+    await advance(5_300);
+    expect(player.loads).toEqual([[B, 0]]);
+  }
+
+  it('by the notification Dừng, it stays paused', async () => {
+    await storage.updateSettings({ backgroundAudio: true });
+    await changesVideo(() => env.stopListener?.());
+
+    await thePlayerTriesToStart();
+
+    expect(player.media.state).toBe(2);
+  });
+
+  it('by the app going to the background without Phát nền', async () => {
+    await changesVideo(() => {
+      for (const handler of [...env.background]) handler();
+    });
+
+    await thePlayerTriesToStart();
+
+    expect(player.media.state).toBe(2);
+  });
+
+  it('by Dừng once the player has it but before it plays', async () => {
+    await storage.updateSettings({ backgroundAudio: true });
+    await open();
+    await playToEnd();
+    await advance(5_300);
+    await act(async () => {
+      env.stopListener?.();
+    });
+
+    await thePlayerTriesToStart();
+
+    expect(player.media.state).toBe(2);
+  });
+
+  it('the learner can still play it afterwards', async () => {
+    await changesVideo(() => {
+      for (const handler of [...env.background]) handler();
+    });
+    await thePlayerTriesToStart();
+
+    await tap(button('Phát video'));
+    await emit(1);
+
+    expect(player.media.state).toBe(1);
+  });
+});
+
 describe('a next video that cannot be played', () => {
   it('is skipped, and nothing is kept of it', async () => {
     catalog.delete(B);
@@ -842,6 +934,42 @@ describe('a next video that cannot be played', () => {
 
     expect(player.loads).toHaveLength(3);
     expect(stopLine()).toBe('3 video liền không phát được nên đã dừng.');
+  });
+
+  it('is left on screen while a sheet is open', async () => {
+    await open();
+    await playToEnd();
+    await advance(5_300);
+    await tap(button('Tra từ'));
+
+    await act(async () => {
+      player.fail(150);
+    });
+    await advance(2_000);
+
+    expect(player.loads.map(([videoId]) => videoId)).toEqual([B]);
+    expect(card()).toBeNull();
+  });
+
+  it('is left on screen in the background without Phát nền', async () => {
+    await open();
+    await playToEnd();
+    await advance(5_300);
+    Object.defineProperty(document, 'hidden', {
+      configurable: true,
+      get: () => true,
+    });
+
+    await act(async () => {
+      player.fail(150);
+    });
+    await advance(2_000);
+    Object.defineProperty(document, 'hidden', {
+      configurable: true,
+      get: () => false,
+    });
+
+    expect(player.loads.map(([videoId]) => videoId)).toEqual([B]);
   });
 
   it('is left on screen when the learner opened it', async () => {

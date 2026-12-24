@@ -255,21 +255,16 @@ export function useAutoNext(input: {
           (state === PAUSED || state === BUFFERING));
       if (left) endRun();
       if (state !== ENDED) return;
+      // The event's state: the player's cached one can lag behind it.
       const ended = isVideoEnd({
-        state: adapter.getState(),
+        state,
         played,
         storedMs: storedMs(),
         reportedMs: adapter.getDurationMs(),
         timeMs: adapter.getTimeMs(),
       });
       const now = latest.current;
-      if (
-        !ended ||
-        !now.enabled ||
-        runRef.current !== null ||
-        now.blocked() ||
-        (document.hidden && !now.backgroundAudio)
-      ) {
+      if (!ended || !now.enabled || runRef.current !== null || mayNotChange()) {
         return;
       }
       void change({ videoId: now.videoId, source: now.source }, true);
@@ -286,6 +281,11 @@ export function useAutoNext(input: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [adapter]);
 
+  /** A sheet is open, or the app is away without Phát nền. */
+  const mayNotChange = () =>
+    latest.current.blocked() ||
+    (document.hidden && !latest.current.backgroundAudio);
+
   // A video the app chose that the player refuses is passed over.
   useEffect(() => {
     const now = latest.current;
@@ -298,6 +298,8 @@ export function useAutoNext(input: {
       return;
     }
     chosenRef.current = null;
+    // Not under the learner's hands: the video stays, with its own notice.
+    if (mayNotChange()) return;
     if (countUnplayable(now.videoId)) {
       stop('unplayable');
       return;
@@ -326,6 +328,8 @@ export function useAutoNext(input: {
   return {
     card,
     message,
+    /** The next video is chosen and has not played yet. */
+    arriving,
     holding: card !== null || arriving,
     playNow,
     cancel,

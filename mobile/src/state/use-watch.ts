@@ -76,6 +76,11 @@ export type WatchState = {
   play: () => void;
   /** Give up on the play being started. */
   cancelPlay: () => void;
+  /**
+   * A video on its way in is not to start by itself: stop asking it to play,
+   * and pause it, whether the player has it yet or not.
+   */
+  halt: () => void;
   seekToSegment: (index: number) => void;
 };
 
@@ -128,6 +133,12 @@ export function useWatchPlayer(
   /** The player that showed an ad and has not played the video since. */
   const adSeenRef = useRef<PlayerAdapter | null>(null);
   const autoStartedAdapterRef = useRef<PlayerAdapter | null>(null);
+  /** Stops the autoplay retries of the current adapter. */
+  const endAttemptsRef = useRef<() => void>(() => undefined);
+  /** `halt` came before the player did. */
+  const haltNextRef = useRef(false);
+  /** Lets the halted player start again. */
+  const releaseHaltRef = useRef<() => void>(() => undefined);
   const savedIndexRef = useRef(-1);
   const repollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pollRef = useRef<() => void>(() => undefined);
@@ -236,9 +247,34 @@ export function useWatchPlayer(
     () =>
       onAppStateChange((isActive) => {
         appActiveRef.current = isActive;
+        // Back on screen, the learner's own taps count again.
+        if (isActive) releaseHaltRef.current();
       }),
     [],
   );
+
+  const keepPaused = useCallback((target: PlayerAdapter) => {
+    releaseHaltRef.current();
+    target.pause();
+    // A video still loading can start in spite of that: once more, then.
+    const stop = target.onStateChange((state) => {
+      if (state !== PLAYING && state !== PAUSED) return;
+      releaseHaltRef.current();
+      if (state === PLAYING) target.pause();
+    });
+    releaseHaltRef.current = () => {
+      releaseHaltRef.current = () => undefined;
+      stop();
+    };
+  }, []);
+  const adapterRef = useRef(adapter);
+  adapterRef.current = adapter;
+  const halt = useCallback(() => {
+    endAttemptsRef.current();
+    const current = adapterRef.current;
+    if (current === null) haltNextRef.current = true;
+    else keepPaused(current);
+  }, [keepPaused]);
 
   // Autoplay once per adapter on entering Xem (see header). The
   // adapter is marked attempted up front — not when PLAYING is seen —
@@ -252,9 +288,15 @@ export function useWatchPlayer(
   // seen. Attempts are capped; a play the WebView policy rejects
   // leaves the native controls (and the overlay Play) in charge.
   useEffect(() => {
+    if (!enabled) haltNextRef.current = false;
     if (!enabled || adapter === null) return;
     if (autoStartedAdapterRef.current === adapter) return;
     autoStartedAdapterRef.current = adapter;
+    if (haltNextRef.current) {
+      haltNextRef.current = false;
+      keepPaused(adapter);
+      return;
+    }
     // `autoplay: 1` may already be PLAYING before this subscription
     // exists (state changes are not replayed to new listeners).
     if (adapter.getState() === PLAYING) return;
@@ -274,8 +316,9 @@ export function useWatchPlayer(
         attempt();
       }
     });
+    endAttemptsRef.current = unsubscribe;
     return unsubscribe;
-  }, [adapter, enabled]);
+  }, [adapter, enabled, keepPaused]);
 
   useEffect(() => {
     if (!enabled) {
@@ -366,6 +409,7 @@ export function useWatchPlayer(
   }, [adapter, enabled, endStarting, setSlow]);
   const play = useCallback(() => {
     if (adapter === null) return;
+    releaseHaltRef.current();
     void adapter.play().catch(() => undefined);
     awaitPlaying();
   }, [adapter, awaitPlaying]);
@@ -425,6 +469,7 @@ export function useWatchPlayer(
     slow,
     play,
     cancelPlay,
+    halt,
     seekToSegment,
   };
 }

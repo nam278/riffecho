@@ -378,6 +378,7 @@ export function PlayerScreen({
     slow: watchSlow,
     play: playWatch,
     cancelPlay,
+    halt: haltWatch,
     seekToSegment,
   } = useWatchPlayer(storage, videoId, player, watching);
 
@@ -508,7 +509,11 @@ export function PlayerScreen({
     watching,
     enabled: backgroundAudioOn,
     holding: autoNext.holding,
-    onStopRequested: autoNext.cancel,
+    onStopRequested: () => {
+      // The next video is still on its way: it is not to start either.
+      if (autoNext.arriving) haltWatch();
+      autoNext.cancel();
+    },
   });
 
   /** The video is read and has no sentences to work with. */
@@ -1212,11 +1217,13 @@ export function PlayerScreen({
   const watchingRef = useRef(watching);
   const backgroundAudioEnabledRef = useRef(false);
   const changingVideoRef = useRef(false);
+  const arrivingRef = useRef(false);
   useEffect(() => {
     adapterRef.current = adapter;
     watchingRef.current = watching;
     backgroundAudioEnabledRef.current = backgroundAudioOn;
     changingVideoRef.current = autoNext.holding;
+    arrivingRef.current = autoNext.arriving;
   });
   const flushDictation = dictation.flush;
   useEffect(
@@ -1232,11 +1239,17 @@ export function PlayerScreen({
         });
         if (!keepPlaying) {
           current?.pause();
+          if (arrivingRef.current) haltWatch();
           stopDictationPlayback();
         }
         flushDictation();
       }),
-    [flushDictation, isResumingAfterHiddenPause, stopDictationPlayback],
+    [
+      flushDictation,
+      haltWatch,
+      isResumingAfterHiddenPause,
+      stopDictationPlayback,
+    ],
   );
 
   // Fullscreen locks the page scroll and yields Android back to exit the
