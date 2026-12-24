@@ -123,9 +123,11 @@ services needed for the features you use:
   video context and the fixed quick-chat prompt. The **Tạo context luyện nói**
   button sends, only when you press it, the video's title, channel, link and
   excerpts of its transcript (at most 12,000 characters) whatever context is
-  selected, or a built-in everyday situation in a chat without a video. Panel conversations stay in
-  panel memory; popup conversations stay in popup memory and are aborted when
-  the popup closes. Neither is stored.
+  selected, or a built-in everyday situation in a chat without a video. If you
+  press it in a new chat, later questions in that chat are sent with the
+  whole-video context (title, channel and transcript, truncated). Panel
+  conversations stay in panel memory; popup conversations stay in popup memory
+  and are aborted when the popup closes. Neither is stored.
 - **Live Luyện transcription — Máy nghe (optional).** By default the transcript
   uses Chrome's on-device speech recognition: audio never leaves your machine,
   and RiffEcho asks Chrome to download the English pack only when you press
@@ -335,9 +337,12 @@ là text-match, không phải điểm phát âm, không gửi đi và không lư
 Tây Du Ký lưu local ở `game:dictation` và `game:play`. Chat `/btw`
 trong panel giữ
 trong bộ nhớ panel; bản trong popup chỉ gửi câu hỏi + lịch sử chat, không kèm bối
-cảnh video, giữ trong bộ nhớ popup và dừng khi đóng popup. Không analytics, không
-quảng cáo, không bán dữ liệu. Tra từ toàn trang bật mặc định và có thể tắt trong
-**Cài đặt → Thiết lập chung**. Trên app mobile, tìm YouTube ở Home gửi từ khoá và
+cảnh video, giữ trong bộ nhớ popup và dừng khi đóng popup. Nút **Tạo context
+luyện nói** chỉ gửi khi bạn bấm: trong panel gửi tiêu đề, kênh, link và trích
+phụ đề của video dù đang chọn ngữ cảnh nào; ở popup và khi không có video thì
+gửi một tình huống có sẵn. Không analytics, không quảng cáo, không bán dữ liệu.
+Tra từ toàn trang bật mặc định và có thể tắt trong **Cài đặt → Thiết lập
+chung**. Trên app mobile, tìm YouTube ở Home gửi từ khoá và
 kênh bạn mở (mã kênh hoặc `@handle`) tới YouTube, chỉ khi bạn bấm; kết quả chỉ
 nằm trong bộ nhớ app. Trên app mobile, tính năng **Trình duyệt dịch**
 chỉ có ở mobile: từ khoá bạn gõ tải trang kết quả Google trong WebView của app

@@ -522,7 +522,7 @@ Plugin:
 |---|---|---|
 | HTTP native | `@capacitor/core` → `CapacitorHttp` | 9.2.x |
 | Back button / app state | `@capacitor/app` | 9.0.x |
-| Keyboard | `@capacitor/keyboard` | 9.0.x |
+| Keyboard | không plugin (`visualViewport`) | — |
 | Share | `@capacitor/share` | 9.0.x |
 | Ghi file tạm cho share | `@capacitor/filesystem` | 9.0.x |
 | OS STT | `@capgo/capacitor-speech-recognition` | 9.0.x |
@@ -981,7 +981,7 @@ Nguồn hiệu lực trên mobile:
 
 - **Share:** game canvas `toBlob` → `Filesystem.writeFile` vào `Cache` → `Share.share({ files: [uri] })`; fallback `navigator.share` nếu có.
 - **Back:** `@capacitor/app` `backButton` → `navigation.back()`.
-- **Keyboard:** `@capacitor/keyboard` `resize: 'body'`; input trong sheet dùng `scrollIntoView` khi focus.
+- **Keyboard:** không dùng plugin bàn phím; bottom sheet tự nằm trong phần nhìn thấy phía trên bàn phím theo `visualViewport` (§6.8).
 - **Safe area:** CSS `env(safe-area-inset-*)`; status bar style theo theme **của app**, không theo thiết bị (2026-12-24): `setSystemBarsStyle` — theme `system` → `Default`, tối → `Dark`, sáng → `Light` (best-effort). Trên iOS chỉ đổi màu chữ status bar là chưa đủ (máy tối + app sáng vẫn có dải mờ xám, bàn phím tối, vùng đen sau bàn phím), nên plugin nội bộ `AppAppearance` (`ios/App/App/CapacitorView.swift`) đặt `overrideUserInterfaceStyle` cho view controller và window theo theme app; `system` gỡ override để `prefers-color-scheme` lại theo thiết bị. Android không đổi.
 - **Splash (một màn hình mở app, owner 2026-12-24):** từ lúc chạm icon tới màn hình đầu tiên chỉ có một bức tranh: icon app 128 (`public/icon/icon.svg`) giữa màn hình trên giấy Sổ tay, `#fbf6e9` sáng / `#1e2420` tối, theo **theme của hệ thống** (màn của OS không biết theme trong app); không có chữ. Ba chỗ vẽ giống nhau: `LaunchScreen.storyboard` (`LaunchMark`, `LaunchPaper`), splash Android (`drawable/launch_icon.xml` trong vùng tròn 192dp, `values[-night]/colors.xml`) và `#launch` trong `index.html` (SVG inline, có ngay ở frame đầu).
   - Native giữ màn của mình tới khi trang đã load và vẽ: iOS phủ view của storyboard lên WebView (tối đa 5 s), Android giữ splash (tối đa 5 s); plugin `AppAppearance.whenUncovered` báo lúc đã gỡ.

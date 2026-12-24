@@ -160,7 +160,7 @@ describe('practice context in the Player chat', () => {
     expect(bubbles()[1]).not.toContain('Chưa đầy đủ');
     expect(document.body.textContent).toContain('Chưa đầy đủ');
     expect(document.body.textContent).toContain(
-      'Tạo context luyện nói gửi thêm tiêu đề, kênh, link, phụ đề. Không lưu lại.',
+      'Tạo context luyện nói gửi thêm tiêu đề, kênh, link, phụ đề. RiffEcho không lưu lại.',
     );
   });
 

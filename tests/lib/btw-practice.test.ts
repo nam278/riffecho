@@ -278,4 +278,15 @@ describe('who plays whom, and what is claimed', () => {
       expect(found.en).toContain('language practice only, no medical advice');
     }
   });
+
+  it('keeps that note in the message the other AI gets', () => {
+    for (const situation of PRACTICE_SITUATIONS) {
+      const request = sent(
+        practiceTurn({ ...video(), videoId: null }, { situation }),
+      );
+      expect(request.includes('it gives no medical advice')).toBe(
+        situation.en.includes('no medical advice'),
+      );
+    }
+  });
 });

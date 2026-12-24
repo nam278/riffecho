@@ -45,6 +45,11 @@ describe('side-panel route guards', () => {
     expect(isVideoState({ ...VIDEO_STATE, hasVideo: undefined })).toBe(false);
     expect(isVideoState({ ...VIDEO_STATE, tabVisible: undefined })).toBe(false);
     expect(isVideoState(null)).toBe(false);
+    expect(
+      isVideoState({ ...VIDEO_STATE, title: 'A talk', channel: '' }),
+    ).toBe(true);
+    expect(isVideoState({ ...VIDEO_STATE, title: 5 })).toBe(false);
+    expect(isVideoState({ ...VIDEO_STATE, channel: null })).toBe(false);
   });
 
   it('accepts transcript success and failure variants', () => {

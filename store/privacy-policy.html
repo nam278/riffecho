@@ -347,13 +347,15 @@
           prompt are sent to the configured AI provider (OpenCode Go, Google
           Gemini or your custom endpoint). The popup variant sends only your
           question and its popup conversation history, with no video context and
-          the fixed quick-chat prompt. The <strong>Tạo context luyện nói</strong>
-          button sends, only when you press it, the video's title, channel, link
-          and excerpts of its transcript (at most 12,000 characters) whatever
-          context is selected, or a built-in everyday situation in a chat
-          without a video. Panel conversations stay in panel memory; popup
-          conversations stay in popup memory and are aborted when the popup
-          closes. Neither is stored.
+          the fixed quick-chat prompt. The <strong>Tạo context luyện
+          nói</strong> button sends, only when you press it, the video's title,
+          channel, link and excerpts of its transcript (at most 12,000
+          characters) whatever context is selected, or a built-in everyday
+          situation in a chat without a video. If you press it in a new chat,
+          later questions in that chat are sent with the whole-video context
+          (title, channel and transcript, truncated). Panel conversations stay
+          in panel memory; popup conversations stay in popup memory and are
+          aborted when the popup closes. Neither is stored.
         </li>
         <li>
           <strong>Live Luyện transcription — Máy nghe (optional).</strong> By
@@ -649,9 +651,13 @@
         <code>/btw</code>
         trong panel giữ trong bộ nhớ panel; bản trong popup chỉ gửi câu hỏi +
         lịch sử chat, không kèm bối cảnh video, giữ trong bộ nhớ popup và dừng
-        khi đóng popup. Không analytics, không quảng cáo, không bán dữ liệu. Tra
-        từ toàn trang bật mặc định và có thể tắt trong
-        <strong>Cài đặt → Thiết lập chung</strong>. Trên app mobile, tìm YouTube ở Home gửi từ khoá và
+        khi đóng popup. Nút <strong>Tạo context luyện nói</strong> chỉ gửi khi
+        bạn bấm: trong panel gửi tiêu đề, kênh, link và trích phụ đề của video
+        dù đang chọn ngữ cảnh nào; ở popup và khi không có video thì gửi một
+        tình huống có sẵn. Không analytics, không quảng cáo, không bán dữ liệu.
+        Tra từ toàn trang bật mặc định và có thể tắt trong <strong>Cài đặt →
+        Thiết lập chung</strong>. Trên app mobile, tìm YouTube ở Home gửi từ
+        khoá và
         kênh bạn mở (mã kênh hoặc <code>@handle</code>) tới YouTube, chỉ khi bạn bấm; kết quả chỉ
         nằm trong bộ nhớ app. Trên app mobile, tính năng <strong>Trình duyệt dịch</strong>
         chỉ có ở mobile: từ khoá bạn gõ tải trang kết quả Google trong WebView của app

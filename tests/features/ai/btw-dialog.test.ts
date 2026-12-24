@@ -209,7 +209,7 @@ describe('BtwDialog footnote', () => {
     await render();
 
     expect(document.body.textContent).toContain(
-      'Gửi câu hỏi, lịch sử và ngữ cảnh đã chọn tới Gemini; Tạo context luyện nói gửi thêm tiêu đề, kênh, link, phụ đề. Không lưu lại.',
+      'Gửi câu hỏi, lịch sử và ngữ cảnh đã chọn tới Gemini; Tạo context luyện nói gửi thêm tiêu đề, kênh, link, phụ đề. RiffEcho không lưu lại.',
     );
   });
 
@@ -217,7 +217,7 @@ describe('BtwDialog footnote', () => {
     await render({ practice: { video: false, start: () => {} } });
 
     expect(document.body.textContent).toContain(
-      'Gửi câu hỏi và lịch sử chat tới Gemini; Tạo context luyện nói gửi thêm một tình huống. Không lưu lại.',
+      'Gửi câu hỏi và lịch sử chat tới Gemini; Tạo context luyện nói gửi thêm một tình huống. RiffEcho không lưu lại.',
     );
   });
 });
