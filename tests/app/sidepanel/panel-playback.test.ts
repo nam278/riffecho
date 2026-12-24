@@ -44,7 +44,10 @@ describe('pausing on YouTube in the middle of a sample', () => {
     expect(ext.store.getState().loopPhase).toBe('playing');
 
     await ext.run(() => ext.video.pause());
+    // An ad may be about to be marked: the pass waits a moment for it.
     await ext.wait(100);
+    expect(ext.store.getState().loopPhase).toBe('playing');
+    await ext.wait(300);
 
     expect(ext.store.getState().loopPhase).toBe('idle');
 

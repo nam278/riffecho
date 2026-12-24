@@ -54,6 +54,8 @@ const SPA_POLL_MS = 1000;
 const MAIN_REPLY_TIMEOUT_MS = 800;
 const SEEK_FALLBACK_MS = 200;
 const SEEK_TIMEOUT_MS = 2000;
+/** YouTube can pause a few frames before it marks an ad. */
+const PAGE_PAUSE_GRACE_MS = 250;
 
 type PendingPlay = {
   video: HTMLVideoElement;
@@ -77,6 +79,8 @@ let loopGeneration = 0;
 let rafId: number | null = null;
 let lastFrameAtMs = 0;
 let pendingPlay: PendingPlay | null = null;
+/** When the running pass was first seen paused from the page. */
+let pagePausedAtMs: number | null = null;
 let pendingAdResume: PendingAdResume | null = null;
 let adObserver: MutationObserver | null = null;
 let announcedPhase: LoopState['phase'] | null = null;
@@ -586,17 +590,23 @@ function tick(timestamp: number): void {
 
   // The loop's own pauses leave the playing phase or arm a new play, so this
   // one came from the page: YouTube, the learner on it, or a lookup in the
-  // subtitle strip, which gives the video back when its card closes.
+  // subtitle strip, which gives the video back when its card closes. It ends
+  // the pass only once it has lasted: an ad in that time suspends it instead.
   if (state.phase === 'playing' && state.phaseStartedAtMs !== null) {
     const lookupPause = stripLookupPause();
     if (video.paused && !video.ended) {
-      if (lookupPause) {
-        scheduleTick();
-      } else {
+      pagePausedAtMs = lookupPause ? null : (pagePausedAtMs ?? timestamp);
+      if (
+        pagePausedAtMs !== null &&
+        timestamp - pagePausedAtMs >= PAGE_PAUSE_GRACE_MS
+      ) {
         stopLoop('user', { pauseVideo: false });
+      } else {
+        scheduleTick();
       }
       return;
     }
+    pagePausedAtMs = null;
     lookupPause?.removeAttribute(PAGE_SUBTITLE_LOOKUP_PAUSE_ATTRIBUTE);
   }
 
@@ -803,6 +813,7 @@ function cancelLoop(): void {
   }
   loopState = null;
   pendingPlay = null;
+  pagePausedAtMs = null;
   lastFrameAtMs = 0;
   announcedPhase = null;
   announcedRepeatIndex = 0;

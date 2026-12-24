@@ -35,6 +35,23 @@ async function endAd() {
 }
 
 describe('a pass an ad suspended', () => {
+  it('is replayed when YouTube paused a moment before it marked the ad', async () => {
+    ext = await startExtension();
+    await ext.run(() => ext.panel().handleModeChange('practice'));
+    await ext.wait(300);
+    await ext.run(() => ext.panel().handlePlay());
+    await ext.wait(400);
+    await ext.run(() => ext.video.pause());
+    await ext.wait(100);
+    ext.player.classList.add('ad-showing');
+    await ext.wait(500);
+
+    await endAd();
+
+    expect(ext.clock.now()).toBeLessThan(1.8);
+    expect(ext.clock.paused).toBe(true);
+  });
+
   it('is replayed when the learner stayed', async () => {
     await adDuringSample();
 
