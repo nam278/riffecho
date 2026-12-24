@@ -329,7 +329,9 @@ export function DictationCard({
             onKeyDown={handleKeyDown}
             placeholder={
               answered
-                ? 'Enter để sang câu sau'
+                ? canNext
+                  ? 'Enter để sang câu sau'
+                  : ''
                 : wordCount > 0
                   ? `Gõ lại cả câu bạn nghe được (${wordCount} từ)… Enter để kiểm tra`
                   : 'Gõ lại cả câu bạn nghe được… Enter để kiểm tra'

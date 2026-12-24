@@ -192,6 +192,16 @@ describe('DictationCard head row', () => {
     expect(count.getAttribute('aria-live')).toBe('off');
   });
 
+  it('promises Enter for the next sentence only when there is one', () => {
+    const revealed = (canNext: boolean) =>
+      render({ canNext, entry: { status: 'revealed' } })
+        .querySelector('textarea')!
+        .getAttribute('placeholder');
+
+    expect(revealed(true)).toBe('Enter để sang câu sau');
+    expect(revealed(false)).toBe('');
+  });
+
   it('says that Enter checks, on the field and on the button', () => {
     const node = render({});
 
