@@ -46,10 +46,14 @@ export function DictationSummary({
       <CardContent className="flex flex-col gap-3">
         <p className="text-base leading-snug font-black">
           Đã chép {summary.attempted}/{summary.total}
-          {' · '}
-          Đúng {summary.correct}/{summary.words} từ
-          {' · '}
-          gần đúng {summary.near}
+          {summary.words > 0 ? (
+            <>
+              {' · '}
+              Đúng {summary.correct}/{summary.words} từ
+              {' · '}
+              gần đúng {summary.near}
+            </>
+          ) : null}
           {' · '}
           đã xem {summary.revealed}
           {' · '}

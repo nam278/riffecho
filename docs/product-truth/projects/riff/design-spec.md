@@ -312,7 +312,7 @@ Không hardcode một client/version. Thứ tự:
 
 ### 6.4. Gộp thành câu
 
-**Owner decision 2026-12-24** (phụ đề tự động chèn `[music]`, câu gãy, tiếng lệch chữ một hai từ) — thay quy tắc cắt theo gap 700ms / 90 ký tự / ranh giới cue của v1. Code: `lib/segmentation.ts`; `PARSER_VERSION = 3`.
+**Owner decision 2026-12-24** (phụ đề tự động chèn `[music]`, câu gãy, tiếng lệch chữ một hai từ) — thay quy tắc cắt theo gap 700ms / 90 ký tự / ranh giới cue của v1. Code: `lib/segmentation.ts`; `PARSER_VERSION = 4` (4: sau các sửa cắt câu sau review, để transcript đã cache theo bản 3 cũ được cắt lại).
 
 - Parse srv3 `<p t d>`; bỏ `<p a="1">` rỗng; `end = next.t`. Fallback json3: bỏ event `aAppend`/newline, dedupe rolling window, `end = next start`; **không dùng `dDurationMs` làm end** — đó là thời gian hiển thị (chỉ dùng làm chặn trên khi trải từ của cue không có mốc từng từ).
 - **Mốc từng từ:** srv3 `<s t>`, json3 `segs[].tOffsetMs`; nhiều từ trong một `<s>`, hoặc cue không có `<s>` (track người làm), nội suy theo số ký tự.
@@ -1117,7 +1117,7 @@ Từ sai được ghép với một từ đã gõ để không bị tính đúp 
 
 **Dịch, tra từ và AI.** Chừng nào câu chưa checked/revealed, toàn bộ chữ, diff và bản dịch bị ẩn; chỉ câu đã `exposed` mới được dịch (cả active lẫn row translation bị suppress khi ẩn) và mới bật selection lookup. Hàng đợi không bao giờ được dịch. Vùng đáp án trong card mang `data-lookup-scope`/`data-lookup-text`; dòng từ thừa, `Ngoài câu (bỏ qua)` và bản dịch không mang hook. Ô tra từ cố định và `/btw` **không xuất hiện trong suốt mode**; `/btw` vẫn dùng ở Xem/Luyện. Bản dịch AI theo đúng opt-in/privacy hiện có và chỉ nhận text của câu đã mở; draft và kết quả Nghe chép không được lưu hay gửi đi. Không thêm đường text ra ngoài riêng cho Nghe chép.
 
-**Tổng kết.** Khi **mọi câu hiện tại** đều có entry (checked/revealed/skipped), summary hiện ở **cuối vùng cuộn của hàng đợi**, ngay trên card nhập cố định — card cuối không bị thay, nên diff cuối và **Thử lại** vẫn dùng được. Recap: `Đã chép X/Y` (attempted/total), `Đúng A/B từ`, `gần đúng`, `đã xem`, `bỏ qua`; `attempted = checked + revealed`; accuracy (gồm gần đúng theo luật trên, xét từng câu) và near chỉ cộng từ checked; revealed/skipped đứng riêng và bị loại khỏi accuracy. Entry của segment không còn trong transcript bị bỏ qua. **Làm lại từ đầu** tạo phiên mới ở câu đầu, rate 1, toggle từ thừa theo setting hiện tại, và phát một lượt.
+**Tổng kết.** Khi **mọi câu hiện tại** đều có entry (checked/revealed/skipped), summary hiện ở **cuối vùng cuộn của hàng đợi**, ngay trên card nhập cố định — card cuối không bị thay, nên diff cuối và **Thử lại** vẫn dùng được. Recap: `Đã chép X/Y` (attempted/total), `Đúng A/B từ`, `gần đúng`, `đã xem`, `bỏ qua`; `attempted = checked + revealed`; khi không có từ nào được chấm (mọi câu đã xem/bỏ qua) thì bỏ `Đúng A/B từ` và `gần đúng`; accuracy (gồm gần đúng theo luật trên, xét từng câu) và near chỉ cộng từ checked; revealed/skipped đứng riêng và bị loại khỏi accuracy. Entry của segment không còn trong transcript bị bỏ qua. **Làm lại từ đầu** tạo phiên mới ở câu đầu, rate 1, toggle từ thừa theo setting hiện tại, và phát một lượt.
 
 **Empty state.** Video không có transcript giữ nguyên Nghe chép và hiện **“Nghe chép cần phụ đề”** với mô tả + nút **Chuyển sang Luyện** (manual A/B). Không bao giờ để panel trống hoặc tự đổi mode.
 

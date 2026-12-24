@@ -27,7 +27,7 @@ export type {
   TranscriptTrackKind,
 } from './messages';
 
-export const PARSER_VERSION = 3;
+export const PARSER_VERSION = 4;
 
 /**
  * Android InnerTube client constants from the 2026-12-01 caption spike.

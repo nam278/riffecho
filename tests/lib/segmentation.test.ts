@@ -56,8 +56,8 @@ function expectWellFormed(segments: readonly Segment[]) {
 }
 
 describe('parser version', () => {
-  it('is 3, so cached transcripts re-segment', () => {
-    expect(PARSER_VERSION).toBe(3);
+  it('is 4, so cached transcripts re-segment', () => {
+    expect(PARSER_VERSION).toBe(4);
   });
 });
 

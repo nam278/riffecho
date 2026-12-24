@@ -9,6 +9,7 @@ import { act } from 'react-dom/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { DictationCard } from '@/screens/DictationCard';
+import { DictationSummary } from '@/screens/DictationSummary';
 import { DrillCard, type DrillCardProps } from '@/screens/DrillCard';
 import { ManualAbPanel } from '@/screens/ManualAbPanel';
 import { buildDrillCheckResult } from '@/state/drill-check';
@@ -365,5 +366,31 @@ describe('ManualAbPanel preview', () => {
       stop?.click();
     });
     expect(onStopPreview).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('DictationSummary counts', () => {
+  const summary = {
+    total: 3,
+    attempted: 2,
+    correct: 0,
+    words: 0,
+    near: 0,
+    revealed: 2,
+    skipped: 1,
+  };
+
+  it('leaves the word count out when nothing was graded', async () => {
+    const { container } = await render(
+      createElement(DictationSummary, {
+        summary,
+        onRestart: vi.fn(),
+        onHome: vi.fn(),
+      }),
+    );
+    expect(container.textContent).toContain(
+      'Đã chép 2/3 · đã xem 2 · bỏ qua 1',
+    );
+    expect(container.textContent).not.toContain('0/0');
   });
 });
