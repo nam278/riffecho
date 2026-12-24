@@ -80,6 +80,9 @@ describe('parentRoute', () => {
     const player = { name: 'player', videoId: 'a', mode: 'phrases' } as const;
     expect(parentRoute({ name: 'settings', returnTo: player })).toEqual(player);
     expect(
+      parentRoute({ name: 'library', from: 'settings', returnTo: player }),
+    ).toEqual({ name: 'settings', tab: 'general', returnTo: player });
+    expect(
       parentRoute({ name: 'article', url: 'https://www.voanews.com/a/1' }),
     ).toEqual({ name: 'reader' });
   });

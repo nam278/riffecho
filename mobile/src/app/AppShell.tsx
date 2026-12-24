@@ -52,10 +52,13 @@ import {
 } from '@/state/routes';
 import { useAppearance } from '@/state/use-appearance';
 
-/** Focus starts on where the learner works through sentences. */
+/**
+ * Focus starts on where the learner works through sentences one at a time.
+ * Xem and Mẫu câu are lists to read, so they keep the bars.
+ */
 function focusByDefault(mode: PracticeMode): boolean {
-  const { drill, dictation, phrases } = PRACTICE_MODE_CAPABILITIES[mode];
-  return drill || dictation || phrases;
+  const { drill, dictation } = PRACTICE_MODE_CAPABILITIES[mode];
+  return drill || dictation;
 }
 
 /** The playlist line of the Player, which places it (mobile spec §6.2). */
@@ -134,7 +137,7 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
 
   // Player focus mode (layout review): while in a video, the Focus button
   // can hide this bottom nav (the Player hides the mode tabs itself).
-  // Default on in the practice modes, off in Xem; leaving the Player
+  // Default on in Luyện and Nghe chép (`focusByDefault`); leaving the Player
   // always restores the nav.
   const [playerFocus, setPlayerFocus] = useState(false);
   useEffect(() => {
@@ -299,7 +302,9 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
         ) : route.name === 'settings' ? (
           <SettingsScreen
             onBack={route.returnTo === undefined ? undefined : goBack}
-            openAtLesson={route.returnTo !== undefined}
+            openAtLesson={
+              route.returnTo !== undefined && route.tab === undefined
+            }
             onAppearanceChange={(theme, skin) => {
               appearance.setTheme(theme);
               appearance.setSkin(skin);
@@ -314,7 +319,11 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
             }}
             onGameChange={setDictationGame}
             onOpenLibrary={() =>
-              setRoute({ name: 'library', from: 'settings' })
+              setRoute({
+                name: 'library',
+                from: 'settings',
+                returnTo: route.returnTo,
+              })
             }
             onResetGame={game.resetGame}
             storage={storage}

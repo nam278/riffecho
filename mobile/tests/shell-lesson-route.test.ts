@@ -39,7 +39,9 @@ vi.mock('@/screens/Player', async () => {
         null,
         h('p', null, `${props.mode} focus=${props.focus}`),
         h('button', { onClick: props.onOpenSettings }, 'settings'),
-        h('button', { onClick: () => props.onModeChange('watch') }, 'watch'),
+        ['watch', 'practice', 'dictation', 'phrases'].map((mode) =>
+          h('button', { key: mode, onClick: () => props.onModeChange(mode) }, mode),
+        ),
       ),
   };
 });
@@ -49,15 +51,24 @@ vi.mock('@/screens/Settings', async () => {
     SettingsScreen: (props: {
       openAtLesson?: boolean;
       onBack?: () => void;
+      onOpenLibrary?: () => void;
     }) =>
       h(
         'div',
         null,
         h('p', null, `lesson=${props.openAtLesson === true}`),
+        h('button', { onClick: props.onOpenLibrary }, 'library'),
         props.onBack
           ? h('button', { onClick: props.onBack }, 'back')
           : null,
       ),
+  };
+});
+vi.mock('@/screens/Library', async () => {
+  const { createElement: h } = await import('react');
+  return {
+    LibraryScreen: (props: { onBack: () => void }) =>
+      h('button', { onClick: props.onBack }, 'leave library'),
   };
 });
 
@@ -105,15 +116,28 @@ async function openFromHome() {
 }
 
 describe('Mẫu câu in the app shell', () => {
-  it('opens its video in Focus, with no bottom bar', async () => {
+  it('keeps the tab bar, like Xem: it is a list to read', async () => {
     await openFromHome();
 
-    expect(says('phrases focus=true')).toBe(true);
-    expect(tabBar()).toBeNull();
-    await press('watch');
-    expect(says('watch focus=false')).toBe(true);
+    expect(says('phrases focus=false')).toBe(true);
     expect(tabBar()).not.toBeNull();
   });
+
+  it.each(['practice', 'dictation'])(
+    'leaves Focus when the learner comes to it from %s',
+    async (mode) => {
+      await openFromHome();
+      await press(mode);
+      expect(says(`${mode} focus=true`)).toBe(true);
+      expect(tabBar()).toBeNull();
+
+      // In the app the mode tabs need Focus off; the shell takes any change.
+      await press('phrases');
+
+      expect(says('phrases focus=false')).toBe(true);
+      expect(tabBar()).not.toBeNull();
+    },
+  );
 
   it.each(['back', 'Android back'])(
     'leads to its settings and, on %s, to the video again',
@@ -125,7 +149,20 @@ describe('Mẫu câu in the app shell', () => {
       if (way === 'back') await press('back');
       else await act(async () => void window.__riffBack!());
 
-      expect(says('phrases focus=true')).toBe(true);
+      expect(says('phrases focus=false')).toBe(true);
     },
   );
+
+  it('keeps the way back to the video through Tàng Kinh Các', async () => {
+    await openFromHome();
+    await press('settings');
+    await press('library');
+
+    await press('leave library');
+    // The link is on the first tab, not at the Mẫu câu group.
+    expect(says('lesson=false')).toBe(true);
+    await press('back');
+
+    expect(says('phrases focus=false')).toBe(true);
+  });
 });

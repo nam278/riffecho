@@ -23,8 +23,16 @@ export type Route =
   | PlayerRoute
   /** `focusCards`: back from the cards, so the tier block takes the focus. */
   | { name: 'journey'; focusCards?: boolean }
-  /** Tàng Kinh Các (#179): full-screen, reachable even with the game off. */
-  | { name: 'library'; from: 'journey' | 'settings'; cardsOf?: number }
+  /**
+   * Tàng Kinh Các (#179): full-screen, reachable even with the game off.
+   * `returnTo` is carried through from the settings it was opened from.
+   */
+  | {
+      name: 'library';
+      from: 'journey' | 'settings';
+      cardsOf?: number;
+      returnTo?: PlayerRoute;
+    }
   /** `returnTo`: the Mẫu câu tab that sent the learner to its settings. */
   | { name: 'settings'; tab?: string; returnTo?: PlayerRoute }
   /** Trình duyệt dịch home (#218): address entry for the in-app reader. */
@@ -92,7 +100,12 @@ export function parentRoute(route: Route): Route | null {
     case 'player':
       return { name: 'home' };
     case 'library':
-      if (route.from === 'settings') return { name: 'settings' };
+      if (route.from === 'settings') {
+        // Back on the tab that links to the library, not at the lesson group.
+        return route.returnTo === undefined
+          ? { name: 'settings' }
+          : { name: 'settings', tab: 'general', returnTo: route.returnTo };
+      }
       return route.cardsOf === undefined
         ? { name: 'journey' }
         : { name: 'journey', focusCards: true };
