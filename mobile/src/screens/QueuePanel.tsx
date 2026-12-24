@@ -21,12 +21,34 @@ type Target = 'clear' | 'keep' | `remove:${string}`;
 // 44px whatever the text size, so large text leaves room for the title.
 const ICON_BUTTON = 'size-[44px] shrink-0';
 
+/** **Xoá hết**: it asks first. */
+export function ClearQueueButton({
+  className = '',
+  onClick,
+}: {
+  className?: string;
+  onClick: () => void;
+}) {
+  return (
+    <Button
+      className={`min-h-11 px-3 text-sm font-bold ${className}`}
+      data-queue-control="clear"
+      onClick={onClick}
+      type="button"
+      variant="ghost"
+    >
+      Xoá hết
+    </Button>
+  );
+}
+
 export function QueuePanel({
   queue,
   onAnnounce,
   onPlay,
   titled = true,
   emptyText,
+  held,
 }: {
   queue: PlayQueue;
   onAnnounce: (text: string) => void;
@@ -35,17 +57,30 @@ export function QueuePanel({
   titled?: boolean;
   /** Shown once nothing is queued; without it nothing is. */
   emptyText?: string;
+  /**
+   * For whoever draws **Xoá hết** elsewhere, marked
+   * `data-queue-control="clear"`: whether the question is up.
+   */
+  held?: { asked: boolean; setAsked: (asked: boolean) => void };
 }) {
   const videos = useQueued(queue);
-  const [confirming, setConfirming] = useState(false);
+  const [askedHere, setAskedHere] = useState(false);
+  const confirming = held ? held.asked : askedHere;
+  const setConfirming = held ? held.setAsked : setAskedHere;
   const rootRef = useRef<HTMLDivElement>(null);
   const focusRef = useRef<Target | null>(null);
+  // The question takes the focus, on the answer that changes nothing.
+  const askedRef = useRef(confirming);
+  useLayoutEffect(() => {
+    if (confirming && !askedRef.current) focusRef.current = 'keep';
+    askedRef.current = confirming;
+  }, [confirming]);
   // A moved row can drop the focus, a removed one always does.
   useLayoutEffect(() => {
     const target = focusRef.current;
     if (target === null) return;
     focusRef.current = null;
-    rootRef.current
+    (rootRef.current?.closest('[role="dialog"]') ?? rootRef.current)
       ?.querySelector<HTMLElement>(`[data-queue-control="${target}"]`)
       ?.focus();
   });
@@ -83,7 +118,14 @@ export function QueuePanel({
 
   return (
     <div className="flex flex-col gap-2" data-queue="" ref={rootRef}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div
+        className={
+          // With the name and the button drawn elsewhere, nothing is here.
+          held && !titled && !confirming
+            ? 'sr-only'
+            : 'flex flex-wrap items-center justify-between gap-2'
+        }
+      >
         {/* The question takes the heading's place: on a small screen with
             large text its buttons would end up under the tab bar. */}
         <h2 className={confirming || !titled ? 'sr-only' : SECTION_TITLE}>
@@ -101,6 +143,8 @@ export function QueuePanel({
                 className="min-h-11 px-3 text-sm font-bold"
                 onClick={() => {
                   queue.clear();
+                  // A queue filled anew is not asked about.
+                  setConfirming(false);
                   onAnnounce('Đã xoá hết hàng chờ.');
                 }}
                 type="button"
@@ -122,19 +166,11 @@ export function QueuePanel({
               </Button>
             </span>
           </div>
-        ) : (
-          <Button
-            className="ml-auto min-h-11 px-3 text-sm font-bold"
-            data-queue-control="clear"
-            onClick={() => {
-              focusRef.current = 'keep';
-              setConfirming(true);
-            }}
-            type="button"
-            variant="ghost"
-          >
-            Xoá hết
-          </Button>
+        ) : held ? null : (
+          <ClearQueueButton
+            className="ml-auto"
+            onClick={() => setConfirming(true)}
+          />
         )}
       </div>
       <ol aria-label="Hàng chờ" className="flex flex-col gap-2">

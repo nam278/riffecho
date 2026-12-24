@@ -80,14 +80,14 @@ export function VideoSheet({
   const [fullFor, setFullFor] = useState<string | null>(null);
   const listRefElement = useRef<HTMLElement | null>(null);
   const copy = listed && COPY[listed.kind];
-  // Once, when the list is first there.
+  // Once, when the list is first there; with a queue the sheet opens at it.
   const shownRef = useRef(false);
   useLayoutEffect(() => {
     const section = listRefElement.current;
     if (status !== 'ready' || shownRef.current || section === null) return;
     shownRef.current = true;
-    scrollToCurrentRow(section);
-  }, [status]);
+    if (session.queue.items().length === 0) scrollToCurrentRow(section);
+  }, [session, status]);
 
   const rows = (list?.videos ?? []).map((video) =>
     // The list's own channel is named by the list.

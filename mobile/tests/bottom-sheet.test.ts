@@ -166,6 +166,13 @@ describe('every way out runs the one close path once', () => {
     ['Android Back', () => void runBackLayer()],
   ];
 
+  it('darkens the page in light and in dark', async () => {
+    await open();
+    // As the extension's dialog overlay: black, never the ink of the theme.
+    expect(parts().backdrop.className).toContain('bg-black/40');
+    expect(parts().backdrop.className).not.toContain('bg-foreground');
+  });
+
   it('slides in', async () => {
     await open();
     expect(parts().panel.className).toContain('lookup-sheet-in');

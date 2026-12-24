@@ -324,6 +324,36 @@ describe('the bar over the tabs', () => {
     expect(bar(container)).toBeNull();
   });
 
+  it('has Xoá hết on the title line, asking once', async () => {
+    const { container, queue } = await home();
+    await click(add(container, 'Lesson One'));
+    await click(barList(container));
+    const header = () =>
+      sheet()!.querySelector<HTMLElement>('[data-sheet-header]')!;
+    const inSheet = (name: string) =>
+      [...sheet()!.querySelectorAll('button')].find(
+        (node) => (node.getAttribute('aria-label') ?? node.textContent) === name,
+      );
+    expect(header().textContent).toContain('Xoá hết');
+
+    await click(inSheet('Xoá hết'));
+
+    expect(sheet()?.textContent).toContain('Xoá hết hàng chờ?');
+    expect(header().textContent).not.toContain('Xoá hết');
+    expect(document.activeElement?.textContent).toBe('Giữ lại');
+    await click(inSheet('Giữ lại'));
+    expect(document.activeElement).toBe(inSheet('Xoá hết'));
+    expect(header().contains(document.activeElement)).toBe(true);
+
+    await click(inSheet('Xoá hết'));
+    await click(inSheet('Xác nhận xoá hết hàng chờ'));
+
+    expect(ids(queue)).toEqual([]);
+    expect(sheet()?.textContent).toContain('Hàng chờ trống.');
+    expect(header().textContent).not.toContain('Xoá hết');
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Đóng');
+  });
+
   it('says when the head cannot be played, and keeps it', async () => {
     loadCaptionsMock.mockResolvedValueOnce({
       ok: false,

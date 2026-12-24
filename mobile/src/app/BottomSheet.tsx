@@ -159,7 +159,7 @@ export function BottomSheet({
         {...backdropProps}
         aria-hidden="true"
         className={cn(
-          'absolute inset-0 bg-foreground/40',
+          'absolute inset-0 bg-black/40',
           closing ? 'lookup-backdrop-out' : 'lookup-backdrop-in',
         )}
         onClick={() => close()}

@@ -5,7 +5,7 @@
 import { useState } from 'react';
 
 import { BottomSheet } from '@/app/BottomSheet';
-import { QueuePanel } from '@/screens/QueuePanel';
+import { ClearQueueButton, QueuePanel } from '@/screens/QueuePanel';
 import { useQueued, type PlayQueue } from '@/state/play-queue';
 import type { YoutubeSearchItem } from '@/state/youtube-search';
 
@@ -23,8 +23,18 @@ export function QueueSheet({
 }) {
   const count = useQueued(queue).length;
   const [said, setSaid] = useState('');
+  const [asked, setAsked] = useState(false);
   return (
     <BottomSheet
+      action={
+        count > 0 && !asked ? (
+          <ClearQueueButton
+            // Narrower on a small phone, so the title stays on one line.
+            className="shrink-0 px-1 text-xs min-[360px]:px-3 min-[360px]:text-sm"
+            onClick={() => setAsked(true)}
+          />
+        ) : undefined
+      }
       onClose={onClose}
       returnFocus={returnFocus}
       title={`Hàng chờ · ${count}`}
@@ -36,6 +46,7 @@ export function QueueSheet({
           </p>
           <QueuePanel
             emptyText="Hàng chờ trống."
+            held={{ asked, setAsked }}
             onAnnounce={setSaid}
             onPlay={(video) => {
               close();

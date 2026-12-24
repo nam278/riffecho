@@ -40,6 +40,8 @@ const env = vi.hoisted(() => ({
   stopListener: null as null | (() => void),
   service: [] as string[],
   nativeFetch: null as unknown as (url: unknown) => Promise<Response>,
+  /** The lists scrolled to their playing row. */
+  scrolled: [] as HTMLElement[],
   loadCaptions: null as unknown as (
     videoId: string,
     deps: {
@@ -49,6 +51,9 @@ const env = vi.hoisted(() => ({
   ) => Promise<unknown>,
 }));
 
+vi.mock('@/screens/scroll-to-row', () => ({
+  scrollToCurrentRow: (list: HTMLElement) => env.scrolled.push(list),
+}));
 vi.mock('@/platform/youtube-player', () => ({
   YouTubeMountError: class extends Error {},
   mountYouTubePlayer: async () => {
@@ -1821,6 +1826,42 @@ describe('the sheet of the bar', () => {
 
     expect(rows()).toEqual(['Mở Video a', 'Mở Video b']);
     expect(listsAsked).toHaveLength(2);
+  });
+
+  it('opens at the playing row only with nothing queued', async () => {
+    env.scrolled.length = 0;
+    await open();
+    await tap(middle());
+
+    expect(env.scrolled).toHaveLength(1);
+
+    await tap(button('Đóng'));
+    expect(sheet()).toBeNull();
+    env.scrolled.length = 0;
+    session.queue.toggle({
+      videoId: E,
+      title: 'Video E',
+      channel: 'Lauren',
+      durationText: '5:00',
+      thumbnailUrl: '',
+    });
+    await tap(middle());
+
+    // The queue is at the top, and stays in view.
+    expect(env.scrolled).toEqual([]);
+  });
+
+  it('does not ask about Xoá hết again for a queue filled anew', async () => {
+    await open();
+    await tap(middle());
+    await tap(button('Thêm vào hàng chờ: Video B'));
+    await tap(button('Xoá hết'));
+    await tap(button('Xác nhận xoá hết hàng chờ'));
+
+    await tap(button('Thêm vào hàng chờ: Video C'));
+
+    expect(sheet()?.textContent).not.toContain('Xoá hết hàng chờ?');
+    expect(button('Xoá hết')).toBeTruthy();
   });
 
   it('plays the video tapped and closes', async () => {
