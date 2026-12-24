@@ -244,7 +244,7 @@ export function AiSettingsSection({
         {ai.providerLabel}; prompt
         `/btw` tuỳ chỉnh được gửi
         cùng mỗi request
-        `/btw`.
+        `/btw`. Mẫu câu gửi riêng khi bạn bấm, xem Luyện tập.
         {ai.providerNote ? ` ${ai.providerNote}` : ''}
       </p>
 
