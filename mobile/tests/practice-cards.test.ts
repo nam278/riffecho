@@ -8,6 +8,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { act } from 'react-dom/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { DictationCard } from '@/screens/DictationCard';
 import { DrillCard, type DrillCardProps } from '@/screens/DrillCard';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT =
@@ -98,6 +99,122 @@ function button(container: HTMLElement, label: string): HTMLButtonElement {
   if (found === undefined) throw new Error(`no button "${label}"`);
   return found;
 }
+
+function dictation(
+  overrides: Partial<React.ComponentProps<typeof DictationCard>> = {},
+) {
+  return createElement(DictationCard, {
+    segment,
+    currentIndex: 1,
+    total: 3,
+    rate: 1,
+    draft: '',
+    entry: null,
+    disabled: false,
+    playing: false,
+    hasPlayed: false,
+    onPlay: vi.fn(),
+    onRateChange: vi.fn(),
+    onDraftChange: vi.fn(),
+    onCheck: vi.fn(),
+    onReveal: vi.fn(),
+    onRetry: vi.fn(),
+    onPrevious: vi.fn(),
+    onNext: vi.fn(),
+    onSkip: vi.fn(),
+    ...overrides,
+  });
+}
+
+/** Buttons drawn with a solid fill (the card's "do this next"). */
+function filled(container: HTMLElement): string[] {
+  return [...container.querySelectorAll('button')]
+    .filter((node) => {
+      const classes = node.className.split(/\s+/);
+      return (
+        classes.includes('bg-primary') || classes.includes('bg-secondary')
+      );
+    })
+    .map((node) => node.textContent?.trim() ?? '');
+}
+
+const icon = (node: HTMLElement) =>
+  node.querySelector('svg')?.getAttribute('class') ?? '';
+
+describe('DictationCard next step (one filled button)', () => {
+  it('before the sentence was played, Nghe câu is the primary with Play', async () => {
+    const { container } = await render(dictation({ draft: 'typed early' }));
+    expect(filled(container)).toEqual(['Nghe câu']);
+    expect(icon(button(container, 'Nghe câu'))).toContain('lucide-play');
+    expect(button(container, 'Kiểm tra').disabled).toBe(false);
+  });
+
+  it('after playing, Phát lại is outline and Kiểm tra takes over', async () => {
+    const { container } = await render(dictation({ hasPlayed: true }));
+    expect(filled(container)).toEqual(['Kiểm tra']);
+    expect(icon(button(container, 'Phát lại'))).toContain('lucide-rotate-ccw');
+    expect(button(container, 'Kiểm tra').disabled).toBe(true);
+  });
+
+  it('fills nothing once answered; an unplayed replay still reads Play', async () => {
+    const { container } = await render(
+      dictation({ entry: { status: 'revealed', result: null } as never }),
+    );
+    expect(filled(container)).toEqual([]);
+    expect(icon(button(container, 'Nghe câu'))).toContain('lucide-play');
+  });
+});
+
+describe('DrillCard next step (one filled button)', () => {
+  const canCheck = { canCheck: true, hint: null } as DrillCardProps['checkGate'];
+
+  it('fills only Ghi âm before there is a take', async () => {
+    const { container } = await render(drill());
+    expect(filled(container)).toEqual(['Ghi âm']);
+  });
+
+  it('fills only Kiểm tra once a take can be checked', async () => {
+    const { container } = await render(
+      drill({ hasTake: true, checkGate: canCheck }),
+    );
+    expect(filled(container)).toEqual(['Kiểm tra']);
+  });
+
+  it('leaves Kiểm tra outline while the take cannot be checked', async () => {
+    const { container } = await render(drill({ hasTake: true }));
+    expect(filled(container)).toEqual([]);
+    expect(button(container, 'Kiểm tra — so chữ Máy nghe với câu đích')).toBeTruthy();
+  });
+});
+
+describe('practice card weight', () => {
+  const NAV = ['Câu trước', 'Câu sau', 'Bỏ qua câu này'];
+
+  it.each([
+    ['Nghe chép', () => dictation(), ['Nghe câu', 'Xem đáp án', 'Kiểm tra']],
+    ['Luyện', () => drill(), ['Nghe mẫu một lượt', 'Ghi âm bản của bạn']],
+  ])(
+    '%s: bold main actions over a quiet nav row',
+    async (_mode, card, actions) => {
+      const { container } = await render(card());
+      for (const label of actions) {
+        expect(button(container, label).className).toContain('font-bold');
+      }
+      const row = button(container, NAV[0] as string).parentElement;
+      expect(row).toBe(button(container, NAV[2] as string).parentElement);
+      for (const rule of [
+        'grid-cols-3',
+        '[&>button]:min-h-11',
+        '[&>button]:border-transparent!',
+        '[&>button]:bg-transparent!',
+        '[&>button]:shadow-none!',
+        '[&>button]:text-[13px]',
+      ]) {
+        expect(row?.className).toContain(rule);
+      }
+    },
+  );
+});
 
 describe('DrillCard mic sheet focus', () => {
   it('focuses Để sau on open and returns focus to Ghi âm on close', async () => {

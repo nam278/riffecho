@@ -14,6 +14,7 @@
 import {
   Check,
   Eye,
+  Play,
   RotateCcw,
   SlidersHorizontal,
   Sparkles,
@@ -43,6 +44,8 @@ import {
 } from '@riff/lib/dictation';
 import { formatTimeMs } from '@riff/lib/format';
 import type { Segment } from '@riff/lib/messages';
+
+import { QUIET_NAV_ROW } from '@/screens/nav-row';
 
 type DictationCardProps = {
   segment: Segment;
@@ -107,10 +110,17 @@ export function DictationCard({
   const canNext = currentIndex < total - 1;
   const [optionsOpen, setOptionsOpen] = useState(false);
   const optionsId = useId();
+  // One filled button: Nghe câu until this sentence was heard, then Kiểm tra.
+  const PlayIcon = hasPlayed ? RotateCcw : Play;
+  const playLabel = playing
+    ? 'Đang phát…'
+    : hasPlayed
+      ? 'Phát lại'
+      : 'Nghe câu';
 
   return (
     <Card
-      className="comic-panel gap-2 border-2 border-foreground bg-card ring-0"
+      className="comic-panel gap-2 border-2 border-foreground bg-card pt-1 ring-0"
       size="sm"
     >
       <CardHeader className="gap-0 px-3">
@@ -205,19 +215,17 @@ export function DictationCard({
                 sau / Bỏ qua row below (owner feedback 2026-12-13). */}
             <div className="grid grid-cols-2 gap-1.5">
               <Button
-                className="min-h-11 min-w-0 px-3 text-sm"
+                className="min-h-11 min-w-0 px-3 text-sm font-bold"
                 disabled={disabled || playing}
                 onClick={onPlay}
                 type="button"
                 variant="outline"
               >
-                <RotateCcw aria-hidden="true" className="size-4 shrink-0" />
-                <span className="truncate">
-                  {playing ? 'Đang phát…' : hasPlayed ? 'Phát lại' : 'Nghe câu'}
-                </span>
+                <PlayIcon aria-hidden="true" className="size-4 shrink-0" />
+                <span className="truncate">{playLabel}</span>
               </Button>
               <Button
-                className="min-h-11 min-w-0 px-3 text-sm"
+                className="min-h-11 min-w-0 px-3 text-sm font-bold"
                 disabled={disabled}
                 onClick={onRetry}
                 type="button"
@@ -234,19 +242,17 @@ export function DictationCard({
                 (owner feedback 2026-12-13): the natural-width Xem đáp án
                 button used to stretch this row out of balance. */}
             <Button
-              className="min-h-11 min-w-0 px-1 text-sm"
+              className="min-h-11 min-w-0 px-1 text-sm font-bold"
               disabled={disabled || playing}
               onClick={onPlay}
               type="button"
-              variant="outline"
+              variant={hasPlayed ? 'outline' : 'default'}
             >
-              <RotateCcw aria-hidden="true" className="size-4 shrink-0" />
-              <span className="truncate">
-                {playing ? 'Đang phát…' : hasPlayed ? 'Phát lại' : 'Nghe câu'}
-              </span>
+              <PlayIcon aria-hidden="true" className="size-4 shrink-0" />
+              <span className="truncate">{playLabel}</span>
             </Button>
             <Button
-              className="min-h-11 min-w-0 px-1 text-sm"
+              className="min-h-11 min-w-0 px-1 text-sm font-bold"
               disabled={disabled}
               onClick={onReveal}
               type="button"
@@ -256,10 +262,11 @@ export function DictationCard({
               <span className="truncate">Xem đáp án</span>
             </Button>
             <Button
-              className="min-h-11 min-w-0 px-1 text-sm"
+              className="min-h-11 min-w-0 px-1 text-sm font-bold"
               disabled={!canCheck}
               onClick={onCheck}
               type="button"
+              variant={hasPlayed ? 'default' : 'outline'}
             >
               <Check aria-hidden="true" className="size-4 shrink-0" />
               <span className="truncate">Kiểm tra</span>
@@ -268,7 +275,7 @@ export function DictationCard({
         )}
 
         <SentenceNavRow
-          className="[&>button]:min-h-11"
+          className={QUIET_NAV_ROW}
           disabled={disabled}
           nextDisabled={!canNext}
           previousDisabled={!canPrevious}

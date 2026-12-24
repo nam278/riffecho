@@ -48,6 +48,7 @@ import type { Segment } from '@riff/lib/messages';
 import type { MicPermissionState, RecorderStage } from '@riff/lib/recorder';
 
 import { LiveTranscriptPanel } from '@/screens/LiveTranscriptPanel';
+import { QUIET_NAV_ROW } from '@/screens/nav-row';
 import type { DrillCheckGate } from '@/state/drill-check';
 import {
   toRecorderError,
@@ -269,7 +270,7 @@ export function DrillCard(props: DrillCardProps) {
     <div className="grid grid-cols-2 gap-1.5">
       <Button
         aria-label="Nghe mẫu"
-        className="min-h-11 min-w-0 px-3 text-sm"
+        className="min-h-11 min-w-0 px-3 text-sm font-bold"
         disabled={busy}
         onClick={onPlaySample}
         type="button"
@@ -280,7 +281,7 @@ export function DrillCard(props: DrillCardProps) {
       </Button>
       <Button
         aria-label="Nghe giọng mình"
-        className="min-h-11 min-w-0 px-3 text-sm"
+        className="min-h-11 min-w-0 px-3 text-sm font-bold"
         disabled={busy || !hasTake}
         onClick={onToggleTakePlayback}
         type="button"
@@ -295,11 +296,12 @@ export function DrillCard(props: DrillCardProps) {
   const retryAction = (
     <Button
       aria-label="Thử lại — ghi đè bản ghi hiện tại"
-      className="min-h-11 w-full px-3 text-sm"
+      className="min-h-11 w-full px-3 text-sm font-bold"
       disabled={busy}
       onClick={onRetry}
       type="button"
-      variant="secondary"
+      // Before the check it is the side step, so Kiểm tra stays the one fill.
+      variant={checked ? 'secondary' : 'outline'}
     >
       <RotateCcw aria-hidden="true" className="size-4" />
       Thử lại
@@ -316,7 +318,7 @@ export function DrillCard(props: DrillCardProps) {
               ? 'Dừng ghi âm bản nói'
               : 'Huỷ bản ghi đang chuẩn bị'
           }
-          className="min-h-11 w-full px-3 text-sm"
+          className="min-h-11 w-full px-3 text-sm font-bold"
           data-drill-focus="stop"
           onClick={onStopRecord}
           type="button"
@@ -351,7 +353,7 @@ export function DrillCard(props: DrillCardProps) {
       <div className="mt-2">
         <Button
           aria-label="Dừng phát"
-          className="min-h-11 w-full px-3 text-sm"
+          className="min-h-11 w-full px-3 text-sm font-bold"
           onClick={onStopPlayback}
           type="button"
           variant="destructive"
@@ -386,10 +388,11 @@ export function DrillCard(props: DrillCardProps) {
           <Button
             aria-describedby={statusId}
             aria-label="Kiểm tra — so chữ Máy nghe với câu đích"
-            className="min-h-11 px-3 text-sm"
+            className="min-h-11 px-3 text-sm font-bold"
             disabled={busy || !checkGate.canCheck}
             onClick={onCheck}
             type="button"
+            variant={checkGate.canCheck ? 'default' : 'outline'}
           >
             <Check aria-hidden="true" className="size-4" />
             Kiểm tra
@@ -407,7 +410,7 @@ export function DrillCard(props: DrillCardProps) {
       <div className="mt-2 grid grid-cols-2 gap-1.5">
         <Button
           aria-label="Nghe mẫu một lượt"
-          className="min-h-11 min-w-0 px-3 text-sm"
+          className="min-h-11 min-w-0 px-3 text-sm font-bold"
           disabled={busy}
           onClick={onPlaySample}
           type="button"
@@ -420,7 +423,7 @@ export function DrillCard(props: DrillCardProps) {
           aria-haspopup={micUnexplained ? 'dialog' : undefined}
           aria-label="Ghi âm bản của bạn"
           data-drill-focus="record"
-          className="min-h-11 min-w-0 px-3 text-sm"
+          className="min-h-11 min-w-0 px-3 text-sm font-bold"
           disabled={busy}
           onClick={handleRecordPress}
           type="button"
@@ -433,7 +436,10 @@ export function DrillCard(props: DrillCardProps) {
   }
 
   return (
-    <section className="comic-panel flex flex-col gap-1 p-3" ref={cardRef}>
+    <section
+      className="comic-panel flex flex-col gap-1 px-3 pt-1 pb-3"
+      ref={cardRef}
+    >
       <div className="flex items-center gap-2">
         <Badge
           className="comic-shadow-sm border-2 border-foreground bg-secondary text-[10px] font-black"
@@ -575,7 +581,7 @@ export function DrillCard(props: DrillCardProps) {
 
       {rangeSource === 'manual' ? null : (
         <SentenceNavRow
-          className="mt-1.5 [&>button]:min-h-11"
+          className={`mt-1.5 ${QUIET_NAV_ROW}`}
           disabled={busy}
           nextDisabled={!canNext}
           previousDisabled={!canPrevious}

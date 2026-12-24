@@ -295,6 +295,7 @@ type Route =
 - Dưới card là danh sách câu **Hàng đợi** dạng ẩn chữ như extension (`SegmentList` concealed): số thứ tự, mốc giờ, chip Đã kiểm tra/Đã xem/Bỏ qua; hàng thụ động — chỉ nút **Phát** từng hàng mới chọn câu đang làm + phát 1 lượt (#210). Card ghim trên theo chiều cao tự nhiên đã thu gọn (không cắt ở layout thường; lưới an toàn cuộn trong card chỉ khi video mở rộng + card đã-check vượt chiều cao khả dụng), danh sách bên dưới là vùng cuộn chính. Riêng card Nghe chép thu gọn một hàng header (Câu x/y + mốc giờ + chip trạng thái trên cùng một hàng, bỏ eyebrow/vòng icon của extension) và textarea thấp xuống khi đã có kết quả.
 - Vào Nghe chép video thu nhỏ mặc định. Nút **Tập trung** ở header (thay nút thu gọn cũ, review bố cục theo yêu cầu chủ sản phẩm) bật/tắt chế độ tập trung: bật thì ẩn hàng tab chế độ **và** thanh điều hướng dưới cùng, video thu nhỏ ở hai mode luyện tập (ở Xem video vẫn mở rộng, chỉ ẩn chrome); tắt thì hiện lại tất cả. Mặc định bật khi vào Luyện/Nghe chép, tắt ở Xem; rời Player luôn tắt (nav hiện lại). Strip thông tin chỉ còn thanh tiến độ + nhãn (bỏ thumbnail/kênh/badge trùng tab của extension VideoHeader), ẩn hẳn ở Xem.
 - Mobile bỏ các dòng hướng dẫn tĩnh của extension cho gọn trên màn hình nhỏ (hint dưới card Nghe chép, disclosure thường trực và câu hướng dẫn trạng thái lúc rỗi ở Luyện); trạng thái động, lỗi và lý do nút Kiểm tra tắt vẫn hiện.
+- **Thứ bậc nút (2026-12-24, lệch extension):** mỗi card chỉ một nút tô đặc. Chưa nghe câu thì **Nghe câu** (icon Play) là nút chính và **Kiểm tra** viền; đã nghe thì **Phát lại** (RotateCcw) viền và **Kiểm tra** là nút chính. Nhãn nút chính đậm; hàng Câu trước / Câu sau / Bỏ qua cùng lưới nhưng mờ (không nền/viền/bóng, 13px); thu khoảng trống trên header card.
 
 ### 6.5. Player — Luyện
 
@@ -334,6 +335,7 @@ type Route =
 - Thanh tiến độ "Đã luyện n/total" (icon Captions) như extension; Nghe chép giữ "Đã chép" (Headphones). Strip đã thu gọn ở §6.4 (chỉ thanh tiến độ).
 - Vào Luyện video thu nhỏ mặc định; nút Tập trung như §6.4.
 - Video không có caption (#175): thẻ lỗi + **Thử video khác** + **Luyện A/B thủ công** (§6.9). Panel Tự đặt A/B đặt điểm tại thời điểm hiện tại (nudge ±0,1 giây, tối thiểu 0,5 giây), **Nghe thử** phát đoạn một lượt; **Luyện đoạn này** dùng chính DrillCard ở trên với nhãn “A/B thủ công”, nút **A/B** ở header quay lại panel. Draft là state của phiên app, reset khi đổi video, không lưu mốc/không ghi transcript. Đoạn thủ công không có câu đích nên **Kiểm tra** tắt (gate `no-target` như extension), không commit game/attempt; ghi + Máy nghe + nghe giọng mình vẫn dùng như câu thường.
+- **Thứ bậc nút (2026-12-24, lệch extension):** như §6.4 (nhãn đậm, hàng điều hướng mờ, header card gọn). Chưa có take: chỉ **Ghi âm** tô. Có take: chỉ **Kiểm tra** tô khi kiểm tra được, **Nghe mẫu / Nghe giọng mình / Thử lại** viền; đã kiểm tra thì **Thử lại** là nút tô.
 
 ### 6.6. Hành trình
 
