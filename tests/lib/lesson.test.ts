@@ -541,6 +541,36 @@ describe('Thêm câu', () => {
   });
 });
 
+describe('which phrases are asked for', () => {
+  const asked = [
+    [
+      'the lesson request',
+      () =>
+        lessonMessages({ title: null, channel: null, part: TALK, held: null })[1]!
+          .content,
+    ],
+    [
+      'the copied prompt',
+      () =>
+        lessonCopyPrompt({
+          videoId: 'dQw4w9WgXcQ',
+          title: null,
+          channel: null,
+          segments: TALK,
+        }),
+    ],
+  ] as const;
+
+  it.each(asked)('asks in %s for what serves another subject', (_, ask) => {
+    const sent = ask();
+
+    expect(sent).toContain('about another subject');
+    expect(sent).toContain('only states the topic');
+    expect(sent).toContain('an empty list is a fine answer');
+    expect(sent).toContain('exactly as');
+  });
+});
+
 describe('the prompt to copy', () => {
   const input = {
     videoId: 'dQw4w9WgXcQ',

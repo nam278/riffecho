@@ -126,7 +126,7 @@ function wantedCounts(part: readonly LessonSentence[], held: Lesson | null) {
   };
 }
 
-const PHRASE_RULES = `Sentences or chunks people can reuse in daily talk, ${PHRASE_MIN_WORDS} to ${PHRASE_MAX_WORDS} words, understandable on their own. Skip proper names, figures, broken fragments, channel greetings and ads.`;
+const PHRASE_RULES = `Only what people could say again in a talk about another subject, ${PHRASE_MIN_WORDS} to ${PHRASE_MAX_WORDS} words, understandable on their own: prefer the short reusable chunk ("I have to say", "I'm interested to know", "feel a bit down") to the whole sentence that holds this video's topic. Skip a sentence that only states the topic, proper names, figures, broken fragments, channel greetings and ads; an empty list is a fine answer.`;
 const GRAMMAR_RULES =
   'patterns that really occur in the captions, common in speech first.';
 const FEWER =
