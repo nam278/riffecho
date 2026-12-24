@@ -49,6 +49,7 @@ const COMMAND_TYPES = new Set<Msg['type']>([
   'GET_VIDEO_STATE',
   'PLAY_RIFF',
   'STOP',
+  'RESUME',
   'SET_RATE',
   'SEEK_TO',
   'FETCH_TRANSCRIPT',

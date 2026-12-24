@@ -100,8 +100,14 @@ export type MicPermissionMessage =
   | { type: 'MIC_PERMISSION_GRANTED' }
   | { type: 'MIC_PERMISSION_DENIED'; reason: MicPermissionFailureReason };
 
-/** Content script acknowledgement for `PLAY_RIFF` / `STOP` / `SET_RATE` / `SEEK_TO`. */
-export type CommandResponse = { ok: true } | { ok: false; error: string };
+/**
+ * Content script acknowledgement for `PLAY_RIFF` / `STOP` / `RESUME` /
+ * `SET_RATE` / `SEEK_TO`. `wasPlaying` answers `STOP` only: the video was
+ * playing and this command is what stopped it.
+ */
+export type CommandResponse =
+  | { ok: true; wasPlaying?: boolean }
+  | { ok: false; error: string };
 
 /** What the background router resolves any side-panel command to. */
 export type RouteResponse =
@@ -125,6 +131,8 @@ export type Msg =
       gapMs: number;
     }
   | { type: 'STOP'; tabId?: number }
+  /** Play on from where the video stopped: no seek, no riff loop. */
+  | { type: 'RESUME'; tabId?: number }
   | { type: 'SET_RATE'; tabId?: number; rate: number }
   | {
       /** Xem mode: jump the video clock without starting a riff loop. */

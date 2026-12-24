@@ -50,6 +50,7 @@ import {
   sentenceCell,
 } from '@/lib/translation';
 
+import { isCommandResponse } from './guards';
 import { usePracticeModePreference } from './hooks/usePracticeModePreference';
 import { sendRouteMessage } from './messaging';
 import {
@@ -304,14 +305,41 @@ export function usePanelState() {
     anchor: LookupAnchor;
     parentCardId: string | null;
   } | null>(null);
-  const explainPausedVideoRef =
-    useRef<{ tabId: number; videoId: string | null } | null>(null);
   const lookupPauseSeenRef = useRef<Set<string>>(new Set());
-  // Resume-on-close (#210, owner 2026-12-13): set only when lookup itself
-  // stopped a playing video; cleared (and resumed) when the last card
-  // closes on the same tab/video.
-  const lookupPausedVideoRef =
-    useRef<{ tabId: number; videoId: string | null } | null>(null);
+  // Resume-on-close (#210, owner 2026-12-13). Only Xem gets its video back:
+  // in the practice modes the STOP ends the pass, and nothing may play
+  // without that pass's end. Cards and the explain offer count as one
+  // surface. The content script says whether the STOP took a playing video.
+  const lookupPauseRef = useRef<{
+    tabId: number;
+    videoId: string | null;
+    wasPlaying: Promise<boolean>;
+  } | null>(null);
+  const resumableMode = modeCapabilities.continuousPlayback;
+  const pauseForLookup = useCallback(() => {
+    const tabId = view.tabId;
+    if (!lookupPreference.pauseVideoOnLookup || tabId === null) return;
+    const state = useRiffStore.getState();
+    if (state.loopPhase !== 'idle') {
+      state.setLoopPhase('idle');
+    }
+    const stopped = sendRouteMessage({ type: 'STOP', tabId }).then(
+      (reply) =>
+        isCommandResponse(reply) && reply.ok && reply.wasPlaying === true,
+    );
+    if (!resumableMode) return;
+    const earlier = lookupPauseRef.current;
+    lookupPauseRef.current = {
+      tabId,
+      videoId: state.videoId,
+      wasPlaying:
+        earlier?.tabId === tabId && earlier.videoId === state.videoId
+          ? Promise.all([earlier.wasPlaying, stopped]).then(
+              ([first, second]) => first || second,
+            )
+          : stopped,
+    };
+  }, [lookupPreference.pauseVideoOnLookup, resumableMode, view.tabId]);
   const closeSentenceExplain = useCallback(() => {
     setSentenceExplain(null);
   }, []);
@@ -336,19 +364,7 @@ export function usePanelState() {
       ) {
         return 'lookup';
       }
-      if (lookupPreference.pauseVideoOnLookup && view.tabId !== null) {
-        const state = useRiffStore.getState();
-        if (state.loopPhase !== 'idle' || !state.paused) {
-          explainPausedVideoRef.current = {
-            tabId: view.tabId,
-            videoId: state.videoId,
-          };
-        }
-        if (state.loopPhase !== 'idle') {
-          state.setLoopPhase('idle');
-        }
-        void sendRouteMessage({ type: 'STOP', tabId: view.tabId });
-      }
+      pauseForLookup();
       setSentenceExplain({
         sentence: normalizeSentenceSelection(text),
         anchor,
@@ -356,7 +372,7 @@ export function usePanelState() {
       });
       return 'explain';
     },
-    [aiConfig, lookupPreference.pauseVideoOnLookup, view.tabId],
+    [aiConfig, pauseForLookup],
   );
   const lookupHookEnabled =
     lookupPreference.enabled &&
@@ -398,18 +414,10 @@ export function usePanelState() {
   // never pause (no panel session) — the page-subtitle strip pauses and
   // resumes on its own per the same toggle (hard rule 16 exception).
   const lookupCards = lookup.cards;
-  // Explain → lookup swap (#236): hand the pause ownership to the
-  // lookup resume path before closing, so playback never resumes
-  // between the two cards.
+  // Explain → lookup swap (#236): both happen in one update, so the video
+  // never resumes between the two cards.
   const lookupFromSentenceExplain = useCallback(() => {
     if (sentenceExplain === null) return;
-    if (
-      explainPausedVideoRef.current !== null &&
-      lookupPausedVideoRef.current === null
-    ) {
-      lookupPausedVideoRef.current = explainPausedVideoRef.current;
-    }
-    explainPausedVideoRef.current = null;
     const { sentence, anchor, parentCardId } = sentenceExplain;
     setSentenceExplain(null);
     if (parentCardId === null) {
@@ -433,49 +441,9 @@ export function usePanelState() {
   useEffect(() => {
     if (!lookupHookEnabled) setSentenceExplain(null);
   }, [lookupHookEnabled]);
-  const prevExplainOpenRef = useRef(false);
-  useEffect(() => {
-    const open = sentenceExplain !== null;
-    const wasOpen = prevExplainOpenRef.current;
-    prevExplainOpenRef.current = open;
-    if (open || !wasOpen) return;
-    const pausedFor = explainPausedVideoRef.current;
-    explainPausedVideoRef.current = null;
-    if (
-      pausedFor !== null &&
-      pausedFor.tabId === view.tabId &&
-      pausedFor.videoId === view.videoId &&
-      view.tabId !== null
-    ) {
-      void sendRouteMessage({
-        type: 'SEEK_TO',
-        tabId: pausedFor.tabId,
-        timeMs: useRiffStore.getState().currentTimeMs,
-        play: true,
-      });
-    }
-  }, [sentenceExplain, view.tabId, view.videoId]);
-  const pauseVideoOnLookup = lookupPreference.pauseVideoOnLookup;
-  const lookupTabId = view.tabId;
-  const lookupVideoId = view.videoId;
   useEffect(() => {
     if (lookupCards.length === 0) {
       lookupPauseSeenRef.current.clear();
-      const pausedFor = lookupPausedVideoRef.current;
-      lookupPausedVideoRef.current = null;
-      if (
-        pausedFor !== null &&
-        pausedFor.tabId === lookupTabId &&
-        pausedFor.videoId === lookupVideoId &&
-        lookupTabId !== null
-      ) {
-        void sendRouteMessage({
-          type: 'SEEK_TO',
-          tabId: pausedFor.tabId,
-          timeMs: useRiffStore.getState().currentTimeMs,
-          play: true,
-        });
-      }
       return;
     }
     const seen = lookupPauseSeenRef.current;
@@ -488,21 +456,36 @@ export function usePanelState() {
         fresh = true;
       }
     }
-    if (!fresh || !pauseVideoOnLookup || lookupTabId === null) {
-      return;
-    }
-    const state = useRiffStore.getState();
-    if (state.loopPhase !== 'idle' || !state.paused) {
-      lookupPausedVideoRef.current = {
-        tabId: lookupTabId,
-        videoId: state.videoId,
-      };
-    }
-    if (state.loopPhase !== 'idle') {
-      state.setLoopPhase('idle');
-    }
-    void sendRouteMessage({ type: 'STOP', tabId: lookupTabId });
-  }, [lookupCards, lookupTabId, lookupVideoId, pauseVideoOnLookup]);
+    if (fresh) pauseForLookup();
+  }, [lookupCards, pauseForLookup]);
+  const sheetOpen = lookupCards.length > 0 || sentenceExplain !== null;
+  // Read when the STOP reply lands, which is after the render that closed.
+  const resumeNow = {
+    sheetOpen,
+    resumableMode,
+    tabId: view.tabId,
+    videoId: view.videoId,
+  };
+  const resumeNowRef = useRef(resumeNow);
+  resumeNowRef.current = resumeNow;
+  useEffect(() => {
+    const pause = lookupPauseRef.current;
+    if (sheetOpen || pause === null) return;
+    void pause.wasPlaying.then((wasPlaying) => {
+      const now = resumeNowRef.current;
+      // A card opened meanwhile takes the pause over.
+      if (now.sheetOpen || lookupPauseRef.current !== pause) return;
+      lookupPauseRef.current = null;
+      if (
+        wasPlaying &&
+        now.resumableMode &&
+        now.tabId === pause.tabId &&
+        now.videoId === pause.videoId
+      ) {
+        void sendRouteMessage({ type: 'RESUME', tabId: pause.tabId });
+      }
+    });
+  }, [sheetOpen]);
   // Hidden text is never sent to a translator. In Nghe chép only the exposed
   // sentence is a translation source.
   const translationSegment = modeCapabilities.dictation

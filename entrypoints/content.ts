@@ -22,7 +22,12 @@ import {
   type LoopStopReason,
   type ResolvedLoopConfig,
 } from '../lib/loop';
-import type { ContentVideoState, LoopEvent, Msg } from '../lib/messages';
+import type {
+  CommandResponse,
+  ContentVideoState,
+  LoopEvent,
+  Msg,
+} from '../lib/messages';
 import {
   createPlayerDataRequest,
   readPlayerDataReply,
@@ -49,7 +54,6 @@ const MAIN_REPLY_TIMEOUT_MS = 800;
 const SEEK_FALLBACK_MS = 200;
 const SEEK_TIMEOUT_MS = 2000;
 
-type CommandResponse = { ok: true } | { ok: false; error: string };
 
 type PendingPlay = {
   video: HTMLVideoElement;
@@ -157,9 +161,15 @@ function handleRuntimeMessage(
       return undefined;
 
     case 'STOP':
-      stopFromMessage();
-      sendResponse({ ok: true } satisfies CommandResponse);
+      sendResponse({
+        ok: true,
+        wasPlaying: stopFromMessage(),
+      } satisfies CommandResponse);
       return undefined;
+
+    case 'RESUME':
+      void resumeVideo().then(sendResponse);
+      return true;
 
     case 'SET_RATE':
       sendResponse(
@@ -185,6 +195,7 @@ function readMessage(value: unknown): Msg | null {
     case 'GET_VIDEO_STATE':
     case 'PLAY_RIFF':
     case 'STOP':
+    case 'RESUME':
     case 'SET_RATE':
     case 'SEEK_TO':
     case 'FETCH_TRANSCRIPT':
@@ -432,6 +443,30 @@ async function seekTo(
     return { ok: true };
   }
 
+  return playFromHere(video);
+}
+
+/** Give a playing video back after the panel stopped it: no seek. */
+async function resumeVideo(): Promise<CommandResponse> {
+  if (document.hidden) {
+    return { ok: false, error: 'hidden' };
+  }
+
+  const video = findVideo();
+  if (!video) {
+    return { ok: false, error: 'no-video' };
+  }
+  if (isLiveVideo(video)) {
+    return { ok: false, error: 'live-unsupported' };
+  }
+  if (isAdShowing()) {
+    return { ok: false, error: 'ad' };
+  }
+
+  return playFromHere(video);
+}
+
+async function playFromHere(video: HTMLVideoElement): Promise<CommandResponse> {
   try {
     await video.play();
   } catch (error) {
@@ -675,7 +710,11 @@ function handlePlayFailure(error: unknown, generation: number): void {
   stopLoop('user');
 }
 
-function stopFromMessage(): void {
+/** Returns whether a playing video is what this stopped. */
+function stopFromMessage(): boolean {
+  const video = findVideo();
+  // An ad is never paused here, so nothing is taken away while one plays.
+  const wasPlaying = video !== null && !video.paused && !isAdShowing();
   // A user STOP during an ad also cancels the automatic resume.
   cancelAdResume();
   const state = loopState;
@@ -684,7 +723,7 @@ function stopFromMessage(): void {
     if (!isAdShowing()) {
       findVideo()?.pause();
     }
-    return;
+    return wasPlaying;
   }
 
   const result = loopStop(state, 'user');
@@ -695,6 +734,7 @@ function stopFromMessage(): void {
     type: 'LOOP_STOPPED',
     reason: result.state.stopReason ?? 'user',
   });
+  return wasPlaying;
 }
 
 function stopLoop(
