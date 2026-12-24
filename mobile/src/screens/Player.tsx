@@ -1421,11 +1421,13 @@ export function PlayerScreen({
 
   // A/B work is not pulled from under the learner: starting it drops a retry
   // still waiting, and captions already here wait until it is off screen.
-  const abStarted = manualAb.panelOpen || takeRecording;
+  // An A/B panel left open in another mode is not on screen.
+  const abPanelShown = manualAbAvailable && manualAb.panelOpen;
+  const abStarted = abPanelShown || takeRecording;
   useEffect(() => {
     if (abStarted) cancelReread();
   }, [abStarted]);
-  const abOnScreen = manualAb.panelOpen || manualTraining;
+  const abOnScreen = abPanelShown || manualTraining;
   useEffect(() => {
     if (!captionsArrived || abOnScreen || takeRecording) return;
     setCaptionsArrived(false);

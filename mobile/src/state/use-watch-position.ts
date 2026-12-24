@@ -5,7 +5,7 @@
  * background and leaving save at once. Nothing is read before the video itself
  * has played (an ad does not count) or off an ad's clock. A pre-roll can
  * swallow the resume seek, so it is sent once more when the video then starts
- * from the top.
+ * from the top, and the clock is not read until it lands.
  */
 import { useCallback, useEffect, useRef } from 'react';
 
@@ -19,6 +19,8 @@ const SAMPLE_MS = 1_000;
 const SAVE_EVERY_MS = 5_000;
 /** A first look this early is a video that started from the top. */
 const FROM_THE_TOP_MS = 5_000;
+/** How long that second seek is given to land. */
+const SEEK_LAND_MS = 5_000;
 const PLAYING = 1;
 const BUFFERING = 3;
 
@@ -48,6 +50,7 @@ export function useWatchPosition({
     if (!enabled || adapter === null || durationMs <= 0) return;
     let played = false;
     let adFirst = false;
+    let landBy = 0;
     let seen: number | null = null;
     let written: number | null = null;
     let writtenAt = Date.now();
@@ -57,9 +60,10 @@ export function useWatchPosition({
       const playing = adapter.getState() === PLAYING;
       const reported = adapter.getDurationMs();
       if (reported <= 0) return;
-      if (
-        isForeignDuration(trustedDurationMs(adapter, durationMs), reported)
-      ) {
+      // A length the player proved wins; a doubted one is no reason to read
+      // an ad's clock.
+      const trusted = trustedDurationMs(adapter, durationMs) || durationMs;
+      if (isForeignDuration(trusted, reported)) {
         adFirst ||= playing && !played;
         return;
       }
@@ -72,9 +76,12 @@ export function useWatchPosition({
           adapter.getTimeMs() < FROM_THE_TOP_MS
         ) {
           adapter.seekTo(resumeMs);
+          landBy = Date.now() + SEEK_LAND_MS;
           return;
         }
       }
+      if (Date.now() < landBy && adapter.getTimeMs() < resumeMs) return;
+      landBy = 0;
       seen = adapter.getTimeMs();
     };
     const write = async () => {

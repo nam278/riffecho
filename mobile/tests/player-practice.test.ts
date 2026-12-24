@@ -2387,6 +2387,30 @@ describe('a video without sentences (§6.3)', () => {
     expect(nonce()).not.toBe(before);
   });
 
+  it('takes in captions while an opened A/B panel is off screen', async () => {
+    await startedRetry();
+    await tap(textButton('Luyện A/B thủ công'));
+    env.loadCaptions = arrive;
+    await show('watch');
+    const before = nonce();
+
+    await tap(textButton('Thử lại'));
+
+    expect(nonce()).not.toBe(before);
+  });
+
+  it('takes held captions up once a take and its range are left', async () => {
+    const release = await retryBehindTraining();
+    const before = nonce();
+    await release();
+    await tap(button('Ghi âm bản của bạn'));
+    expect(nonce()).toBe(before);
+
+    await show('watch');
+
+    expect(nonce()).not.toBe(before);
+  });
+
   it('saves the minute watched, and the seek target is left alone', async () => {
     videoId = 'abc123XYZ-_';
     without('no-captions');

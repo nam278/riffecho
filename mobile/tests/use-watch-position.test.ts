@@ -33,7 +33,8 @@ const AD = 15_000;
 /** A player whose clock runs with the fake timers while it plays. */
 function fakeAdapter() {
   const listeners = new Set<(state: number) => void>();
-  const media = { state: 5, at: 0, since: 0, duration: DURATION };
+  /** `seekLag`: how long a seek takes to show on the clock. */
+  const media = { state: 5, at: 0, since: 0, duration: DURATION, seekLag: 0 };
   const time = () =>
     media.state === PLAYING ? media.at + (Date.now() - media.since) : media.at;
   const adapter = {
@@ -41,8 +42,12 @@ function fakeAdapter() {
     getDurationMs: () => media.duration,
     getState: () => media.state,
     seekTo: vi.fn((ms: number) => {
-      media.at = ms;
-      media.since = Date.now();
+      const land = () => {
+        media.at = ms;
+        media.since = Date.now();
+      };
+      if (media.seekLag === 0) land();
+      else if (Number.isFinite(media.seekLag)) setTimeout(land, media.seekLag);
     }),
     onStateChange: (cb: (state: number) => void) => {
       listeners.add(cb);
@@ -186,14 +191,15 @@ describe('useWatchPosition', () => {
     expect(saved()).toEqual([100_000]);
   });
 
-  it('believes a doubted stored length no longer', () => {
+  it('keeps to the stored length while it is only doubted', () => {
     player.media.duration = 300_000;
     render();
     player.set(PLAYING, 100_000);
     doubtDuration(player.adapter);
     advance(6_000);
+    player.set(PAUSED);
 
-    expect(saved().at(-1)).toBeGreaterThan(100_000);
+    expect(saved()).toEqual([]);
   });
 
   it('writes a place to the video it was read from', () => {
@@ -233,6 +239,53 @@ describe('useWatchPosition', () => {
     expect(vi.mocked(player.adapter.seekTo).mock.calls).toEqual([[185_000]]);
     expect(saved().every((positionMs) => positionMs >= 185_000)).toBe(true);
     expect(saved().length).toBeGreaterThan(0);
+  });
+
+  it('keeps the saved place through a pre-roll of minutes', () => {
+    render(true, 185_000);
+    player.media.duration = AD;
+    player.set(PLAYING, 0);
+    advance(5_000);
+    // Xem gives up on the stored length after 90 s of this.
+    doubtDuration(player.adapter);
+    advance(100_000);
+    player.set(PAUSED);
+    expect(saved()).toEqual([]);
+
+    player.media.duration = DURATION;
+    player.set(PLAYING, 0);
+    advance(6_000);
+
+    expect(vi.mocked(player.adapter.seekTo).mock.calls).toEqual([[185_000]]);
+    expect(saved().every((positionMs) => positionMs >= 185_000)).toBe(true);
+    expect(saved().length).toBeGreaterThan(0);
+  });
+
+  it('waits for a resume seek that lands late', () => {
+    player.media.seekLag = 3_000;
+    render(true, 185_000);
+    preRoll(PLAYING, 0);
+    advance(2_000);
+    player.set(PAUSED);
+    expect(saved()).toEqual([]);
+
+    player.set(PLAYING);
+    advance(8_000);
+    player.set(PAUSED);
+
+    expect(saved().every((positionMs) => positionMs >= 185_000)).toBe(true);
+    expect(saved().length).toBeGreaterThan(0);
+  });
+
+  it('goes by the clock again when the seek never lands', () => {
+    player.media.seekLag = Infinity;
+    render(true, 185_000);
+    preRoll(PLAYING, 0);
+    advance(20_000);
+    player.set(PAUSED);
+
+    expect(saved().at(-1)).toBeGreaterThan(5_000);
+    expect(saved().at(-1)).toBeLessThan(185_000);
   });
 
   it('leaves the video alone when the resume seek held through the ad', () => {
