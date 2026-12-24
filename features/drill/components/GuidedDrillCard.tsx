@@ -18,6 +18,7 @@ import { Progress } from '@/components/ui/progress';
 import { DictationResultView } from '@/components/DictationResultView';
 import { IDLE_CHECK_CLASS } from '@/components/idle-check';
 import {
+  FILLED_NEXT,
   QUIET_NAV_ROW_CLASS,
   SentenceNavRow,
 } from '@/components/SentenceNavRow';
@@ -439,9 +440,8 @@ export function GuidedDrillCard({
           disabled={!canRecord}
           onClick={onRetry}
           type="button"
-          // Before the check it is the side step, so Kiểm tra stays the one
-          // filled button.
-          variant={checked ? 'secondary' : 'outline'}
+          // The side step: Kiểm tra leads before the check, Câu sau after it.
+          variant="outline"
         >
           <RotateCcw aria-hidden="true" />
           Thử lại
@@ -621,7 +621,15 @@ export function GuidedDrillCard({
           skip, or advance from any state. Navigation never auto-plays and
           never commits a Kiểm tra/game check. */}
       <SentenceNavRow
-        className={`mt-1.5 shrink-0 ${QUIET_NAV_ROW_CLASS}`}
+        className={cn(
+          'mt-1.5 shrink-0',
+          QUIET_NAV_ROW_CLASS,
+          checkResult !== null &&
+            nextAvailable &&
+            !controlsDisabled &&
+            !busy &&
+            FILLED_NEXT,
+        )}
         disabled={controlsDisabled || busy}
         nextDisabled={!nextAvailable}
         onNext={onNext}

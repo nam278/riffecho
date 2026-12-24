@@ -98,7 +98,7 @@ describe('the Luyện card', () => {
     [
       'after the check',
       { take, checkResult: checkDictation(TARGET, 'we went to beach') },
-      ['Thử lại'],
+      [],
     ],
     [
       'with the microphone blocked after a take',
@@ -111,6 +111,22 @@ describe('the Luyện card', () => {
     ],
   ])('has at most one filled button %s', (_name, patch, expected) => {
     expect(filled(render(patch as Partial<GuidedDrillCardProps>))).toEqual(expected);
+  });
+
+  it('fills Câu sau once checked, when there is one to go to', () => {
+    const checked = {
+      take,
+      checkResult: checkDictation(TARGET, 'we went to beach'),
+    };
+    const row = (patch: Partial<GuidedDrillCardProps>) =>
+      render(patch).querySelector('[aria-label="Câu sau"]')!.parentElement!
+        .className;
+    const filledNext = '[&>button:nth-child(2)]:bg-primary!';
+
+    expect(row(checked)).toContain(filledNext);
+    expect(row({ take, checkGate: ready })).not.toContain(filledNext);
+    expect(row({ ...checked, nextAvailable: false })).not.toContain(filledNext);
+    expect(row({ ...checked, controlsDisabled: true })).not.toContain(filledNext);
   });
 
   it('keeps the navigation row quiet', () => {
