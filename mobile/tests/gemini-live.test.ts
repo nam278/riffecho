@@ -1,11 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import {
+  createGeminiLiveSession,
   mintGeminiLiveToken,
   probeGeminiKey,
   readServerText,
   type GeminiTokenStorage,
 } from '@/platform/gemini-live';
+
+vi.mock('@/platform/native-http', () => ({
+  nativeFetch: async () => new Response('{"name":"auth_tokens/t"}'),
+}));
 
 function fakeStorage(input: {
   preferAi: boolean;
@@ -165,5 +170,76 @@ describe('readServerText', () => {
     await expect(readServerText(42)).resolves.toBeNull();
     await expect(readServerText(null)).resolves.toBeNull();
     await expect(readServerText({})).resolves.toBeNull();
+  });
+});
+
+describe('createGeminiLiveSession prebuffer', () => {
+  it('sends the whole 15 s take when setup completes only at the end', async () => {
+    const port: { onmessage?: (event: { data: ArrayBuffer }) => void } = {};
+    const node = () => ({ connect: () => undefined, disconnect: () => undefined });
+    class FakeContext {
+      state = 'running';
+      sampleRate = 16_000;
+      destination = {};
+      audioWorklet = { addModule: async () => undefined };
+      createMediaStreamSource = node;
+      createGain = () => ({ ...node(), gain: { value: 1 } });
+      resume = async () => undefined;
+      close = async () => undefined;
+    }
+    class FakeSocket {
+      static OPEN = 1;
+      static current: FakeSocket;
+      readyState = 1;
+      sent: string[] = [];
+      onopen?: () => void;
+      onmessage?: (event: { data: string }) => void;
+      constructor() {
+        FakeSocket.current = this;
+      }
+      send(data: string) {
+        this.sent.push(data);
+      }
+      close() {}
+    }
+    vi.stubGlobal('window', {
+      AudioContext: FakeContext,
+      setTimeout,
+      clearTimeout,
+    });
+    vi.stubGlobal('AudioWorkletNode', function () {
+      return { ...node(), port };
+    });
+    vi.stubGlobal('WebSocket', FakeSocket);
+    try {
+      const session = createGeminiLiveSession({
+        storage: fakeStorage({ preferAi: true, key: 'k' }),
+      });
+      await session.start({
+        stream: {} as MediaStream,
+        onInterim: vi.fn(),
+        onLive: vi.fn(),
+        onError: vi.fn(),
+      });
+      // 100 ms chunks up to the recorder's cap, the first one marked.
+      for (let index = 0; index < 150; index += 1) {
+        port.onmessage?.({
+          data: new Uint8Array([index === 0 ? 7 : 0, 0]).buffer,
+        });
+      }
+      FakeSocket.current.onopen?.();
+      FakeSocket.current.onmessage?.({ data: '{"setupComplete":{}}' });
+      await vi.waitFor(() =>
+        expect(FakeSocket.current.sent.length).toBeGreaterThan(1),
+      );
+      const audio = FakeSocket.current.sent
+        .map((message) => JSON.parse(message) as Record<string, never>)
+        .filter((message) => 'realtimeInput' in message);
+      expect(audio).toHaveLength(150);
+      expect(JSON.stringify(audio[0])).toContain('BwA=');
+      await session.cancel();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

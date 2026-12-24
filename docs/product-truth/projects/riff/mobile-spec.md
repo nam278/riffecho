@@ -885,6 +885,7 @@ export type SpeechEngine = {
 - WebSocket `LIVE_TRANSCRIBE_WS_URL`, setup message từ `lib/live-transcribe`.
 - Audio: `getUserMedia` → `AudioContext` → `AudioWorklet` 16kHz PCM16 → chunk 100ms → base64.
 - Reuse `live-transcribe-worklet.js`, `buildLiveAudioMessage`, `applyLiveServerEvent`.
+- **Đệm trước setup (2026-12-24):** audio ghi được trong lúc xin token/mở socket được giữ đủ trần một take (15 s, 150 chunk) rồi gửi khi setup xong, nên mạng chậm không làm mất đầu câu.
 - Kết nối lỗi → báo lỗi; không tự chuyển OS.
 
 **Recording:**
