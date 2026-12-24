@@ -91,4 +91,20 @@ describe('SentenceList Phát button (#210)', () => {
     });
     expect(onPlay).toHaveBeenCalledWith(0);
   });
+
+  // A queue row holds no text, so number, time, chips and Phát share a line.
+  it('keeps a concealed row on one line', async () => {
+    const container = await renderList(true, vi.fn());
+    for (const row of container.querySelectorAll('li > div')) {
+      const play = row.querySelector('button');
+      expect(play?.parentElement).toBe(row);
+      expect(row.className).toContain('items-center');
+      expect(row.textContent).toMatch(/\d:\d\d–\d:\d\d/);
+    }
+    expect(container.querySelectorAll('li > div')).toHaveLength(2);
+    // The placeholder height of a skipped row matches the shorter row.
+    expect(container.querySelectorAll('li')[1]?.className).toContain(
+      'contain-intrinsic-size:auto_3.75rem',
+    );
+  });
 });
