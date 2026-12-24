@@ -159,6 +159,27 @@ export async function createYouTubePlayerDriver(
     fail(error);
   };
 
+  const playerVars: Record<string, unknown> = {
+    autoplay: options.autoplay === true ? 1 : 0,
+    // Native captions stay off (see unloadModule in onReady): in Nghe chép
+    // the caption track would leak the answer inside the frame, and mobile
+    // Xem draws its own in-video subtitle overlay. cc_load_policy alone is
+    // not enough — a WebView that previously enabled CC re-renders captions
+    // regardless.
+    cc_load_policy: 0,
+    controls: 1,
+    // The app owns fullscreen (fixed stage over the iframe) so the in-video
+    // subtitle overlay stays visible; hide YouTube's native fullscreen button
+    // (owner request 2026-12-15).
+    fs: 0,
+    rel: 0,
+    modestbranding: 1,
+    playsinline: 1,
+  };
+  if (options.origin !== null) {
+    playerVars.origin = options.origin ?? window.location.origin;
+  }
+
   // Loading starts before the mount timer so a stalled script is dropped
   // first and a retry appends a fresh one.
   const loading = options.api
@@ -180,27 +201,6 @@ export async function createYouTubePlayerDriver(
         loading as Promise<YouTubeApi>,
         mounted as Promise<never>,
       ]));
-  const playerVars: Record<string, unknown> = {
-    autoplay: options.autoplay === true ? 1 : 0,
-    // Native captions stay off (see unloadModule in onReady): in Nghe chép
-    // the caption track would leak the answer inside the frame, and mobile
-    // Xem draws its own in-video subtitle overlay. cc_load_policy alone is
-    // not enough — a WebView that previously enabled CC re-renders captions
-    // regardless.
-    cc_load_policy: 0,
-    controls: 1,
-    // The app owns fullscreen (fixed stage over the iframe) so the in-video
-    // subtitle overlay stays visible; hide YouTube's native fullscreen button
-    // (owner request 2026-12-15).
-    fs: 0,
-    rel: 0,
-    modestbranding: 1,
-    playsinline: 1,
-  };
-    if (options.origin !== null) {
-      playerVars.origin = options.origin ?? window.location.origin;
-    }
-
     player = new api.Player(target, {
       // The API replaces `target` with the iframe and fixes its size at
       // mount; percentage sizing lets the wrapper (aspect-video) drive the
