@@ -1,13 +1,13 @@
 ---
 title: RiffEcho Drill Flow
 status: current
-last_updated: 2026-12-12
+last_updated: 2026-12-25
 document_type: flow
 ---
 
 # RiffEcho Drill Flow
 
-Luồng drill end-to-end của v1.33 (và lớp game Tây Du Ký v1.32 dùng chung Nghe chép + Luyện ở §3): từ video YouTube đến một lượt so giọng. **Luyện** dạy **Nhắc lại (repeat-after)**: riff phát **một lượt**, người học bấm **Nghe mẫu** khi cần; một **Guided drill card** một câu sticky với **Nghe mẫu / Ghi âm / Nghe giọng mình / Thử lại / Kiểm tra** + hàng **Câu trước / Câu sau / Bỏ qua** (không còn ba bước, A/B/A, take 2, Đạt/Luyện lại hay gate nghe trước). **Máy nghe** mặc định chạy Chrome nhận dạng trên máy (audio không rời máy); bật **Ưu tiên AI** + có key Google Gemini thì bước **Ghi âm** stream audio của take lên Gemini Live và hiện đúng chữ model nghe được (interim khi nói, final sau khi dừng) — transcript tự nó không chấm điểm. Sau khi transcript chốt, **Kiểm tra** so nó với câu đích bằng đúng word-level diff của Nghe chép — text-match của chữ engine nghe được, không phải điểm phát âm — và commit một lượt game trên cùng hành trình `game:dictation`; không lưu audio/transcript/diff. **Xem** phát video liên tục như YouTube, highlight câu đang phát và bấm câu để tua. Thanh **phụ đề trên trang** (v1.12) mặc định là row full-width dưới player; bật **Phụ đề trong video** (v1.17) để đưa nó vào player như caption YouTube, tự chạy kể cả khi panel đóng; chỉ đọc, không điều khiển, tra từ được trong thanh. Style EN/VI + nền chỉnh trong **Cài đặt → Phụ đề**, áp cho cả hai surface. Bản dịch EN–VI là tuỳ chọn, mặc định tắt; nguồn AI là BYOK opt-in. Nói đuổi để sau.
+Luồng drill end-to-end của v1.33 (và lớp game Tây Du Ký v1.32 dùng chung Nghe chép + Luyện ở §3): từ video YouTube đến một lượt so giọng. **Luyện** dạy **Nhắc lại (repeat-after)**: riff phát **một lượt**, người học bấm **Nghe mẫu** khi cần; một **Guided drill card** một câu sticky với **Nghe mẫu / Ghi âm / Nghe giọng mình / Thử lại / Kiểm tra** + hàng **Câu trước / Câu sau / Bỏ qua** (không còn ba bước, A/B/A, take 2, Đạt/Luyện lại hay gate nghe trước). **Máy nghe** mặc định chạy Chrome nhận dạng trên máy (audio không rời máy); bật **Ưu tiên AI** + có key Google Gemini thì bước **Ghi âm** stream audio của take lên Gemini Live và hiện đúng chữ model nghe được (interim khi nói, final sau khi dừng) — transcript tự nó không chấm điểm. Sau khi transcript chốt, **Kiểm tra** so nó với câu đích bằng đúng word-level diff của Nghe chép — text-match của chữ engine nghe được, không phải điểm phát âm — và commit một lượt game trên cùng hành trình `game:dictation`; không lưu audio/transcript/diff. **Xem** phát video liên tục như YouTube, highlight câu đang phát và bấm câu để tua. **Mẫu câu** hiện bài học AI rút từ phụ đề (§1.10). Thanh **phụ đề trên trang** (v1.12) mặc định là row full-width dưới player; bật **Phụ đề trong video** (v1.17) để đưa nó vào player như caption YouTube, tự chạy kể cả khi panel đóng; chỉ đọc, không điều khiển, tra từ được trong thanh. Style EN/VI + nền chỉnh trong **Cài đặt → Phụ đề**, áp cho cả hai surface. Bản dịch EN–VI là tuỳ chọn, mặc định tắt; nguồn AI là BYOK opt-in. Nói đuổi để sau.
 
 ```mermaid
 sequenceDiagram
@@ -152,7 +152,7 @@ Chế độ mặc định `repeat-after`: video đã pause trước khi thu, nê
 - Đợi `pause` + 150ms; pre-warm stream; `MediaRecorder.start(1000)`; đợi `onstart` rồi thu ngay, không countdown.
 - Auto-stop `min(15s, max(6s, segmentDuration + 2s))`.
 - Giữ một take trong session; **Thử lại** ghi lại cùng câu và **giữ take cũ tới khi take mới lưu xong** (mic/permission/hardware lỗi giữa chừng không làm mất bản ghi cũ), **Câu trước**/**Câu sau**/**Bỏ qua** luôn có sau khi có range; rời câu xoá take/diff và không commit game; không persist audio.
-- **Máy nghe (v1.30; engine v1.33):** mặc định Chrome on-device (`processLocally = true`, `en-US`, quality `dictation`) tự mở micro, audio không rời máy, cần gói tiếng Anh tải từ Cài đặt → Nghe & Nói. Khi bật **Ưu tiên AI** và có key Gemini, panel xin background mint token ngắn hạn (`LIVE_TRANSCRIBE_TOKEN`; key chỉ nằm trong header `x-goog-api-key`, không vào URL WebSocket), mở phiên Gemini Live constrained bằng chính `MediaStream` của take, stream PCM16 mono 16 kHz ~100 ms/chunk và hiện `Đang kết nối…` → interim text → final text sau khi dừng. Dừng/huỷ/đổi riff/đổi video/đóng panel abort socket/recognition + audio graph; lỗi provider chỉ hiện một hint ngắn, không chặn, không làm mất bản ghi local, không fallback ngầm giữa hai engine. Transcript chỉ thuộc lần ghi hiện tại, không vào storage.
+- **Máy nghe (v1.30; engine v1.33):** mặc định Chrome on-device (`processLocally = true`, `en-US`, quality `dictation`) tự mở micro, audio không rời máy, cần gói tiếng Anh tải từ Cài đặt → Luyện tập. Khi bật **Ưu tiên AI** và có key Gemini, panel xin background mint token ngắn hạn (`LIVE_TRANSCRIBE_TOKEN`; key chỉ nằm trong header `x-goog-api-key`, không vào URL WebSocket), mở phiên Gemini Live constrained bằng chính `MediaStream` của take, stream PCM16 mono 16 kHz ~100 ms/chunk và hiện `Đang kết nối…` → interim text → final text sau khi dừng. Dừng/huỷ/đổi riff/đổi video/đóng panel abort socket/recognition + audio graph; lỗi provider chỉ hiện một hint ngắn, không chặn, không làm mất bản ghi local, không fallback ngầm giữa hai engine. Transcript chỉ thuộc lần ghi hiện tại, không vào storage.
 
 ### 1.6. Nghe lại, Kiểm tra và đi tiếp
 
@@ -200,13 +200,24 @@ Side panel ghi `progress:<videoId>` vào `chrome.storage.local`, debounce 500ms,
 
 Khi `Settings.pageSubtitle` bật, content script `page-subtitle.content.tsx` tự chạy trên watch page — không cần panel mở. Nó xin settings slice từ background (`GET_PAGE_SUBTITLE_SETTINGS`, broadcast `PAGE_SUBTITLE_SETTINGS_CHANGED`), tự fetch caption qua `PAGE_SUBTITLE_TRANSCRIPT`, theo dõi `#movie_player video`, và dựng strip Shadow DOM với EN và (nếu bản dịch sẵn sàng) VI. `Settings.pageSubtitleInVideo` mặc định `false` cho profile mới/thiếu field: host là first child của `#below` — row full-width ngay dưới player, trên tiêu đề, theo theme YouTube. Bật **Phụ đề trong video** (opt-in) đưa host vào `#movie_player` neo sát đáy player (`bottom: 0`, padding trong 4px — chủ app 2026-12-15), z 58 dưới thanh điều khiển YouTube (59), chữ trắng, bóng đen mềm; profile v1.16 đã lưu `true` giữ overlay, không bị migration lật. Cả hai toggle nằm trong **Cài đặt → Phụ đề**.
 
-- Xem/Luyện: câu theo player clock. Nghe chép: không có bar vì mode ẩn đáp án. Manual A/B/không transcript: không có câu nên bar ẩn.
+- Xem/Luyện/Mẫu câu: câu theo player clock. Nghe chép: không có bar vì mode ẩn đáp án. Manual A/B/không transcript: không có câu nên bar ẩn.
 - Dịch: YouTube dùng track VI có sẵn nếu bật ưu tiên và có track, ngược lại map cue `tlang=vi`; on-device dùng `Translator` API trong trang; AI gửi `PAGE_SUBTITLE_TRANSLATE_AI` cho câu đang hiện rồi `PAGE_SUBTITLE_TRANSLATE_AI_BATCH` cho tối đa 3 câu kế tiếp (key/cache ở background, mỗi câu có câu trước làm context; batch lỗi fallback từng câu). Background dedup request in-flight theo v2 cache key giữa các tab cùng câu; panel↔subtitle không dedup vì panel gọi provider trực tiếp. `Tự động` chỉ dùng AI khi bật **Ưu tiên AI trong Tự động**, và chỉ prefetch khi track VI không phải nguồn chính. Đổi câu nhanh được debounce 250ms; prefetch bắt đầu sau 500ms.
 - Row dưới (mặc định): theme sáng/tối của YouTube (`--yt-spec-*` + `<html dark>`), EN text-primary, VI text-secondary, font Roboto/YouTube Sans, full-width, viền dưới 1px; fullscreen ẩn vì host ngoài player. Overlay (khi bật **Phụ đề trong video**): chữ trắng, bóng đen mềm, không nền; host/bar `pointer-events: none`, chỉ dòng EN nhận chuột để bôi đen, vùng trống click xuyên qua play/pause; fullscreen vẫn thấy.
 - Bôi đen/click đúp dòng EN mở card tra từ ngay trong bar; page-wide lookup bỏ qua gesture trong bar. Không click-to-seek, không điều khiển player.
 - Style đọc từ `Settings.pageSubtitleStyle` (toàn cục): tab **Phụ đề** có preview **Trong video / Dưới video**, card EN/VI (font, weight, italic, màu, cỡ, shadow) và nền auto/custom; preview đổi ngay, page đổi sau debounce ~150ms. Custom background áp cả hai surface, chữ auto thành trắng, row mất viền; màu dòng đã chọn vẫn thắng. **Khôi phục mặc định** từng dòng / **Khôi phục tất cả** không đổi master/placement. Style giữ qua reload panel và đổi video.
 - Tắt **Phụ đề trên trang** hoặc **Phụ đề trong video** trong **Cài đặt → Phụ đề**, hoặc chuyển sang Nghe chép → broadcast làm content script remove/reparent bar; đóng panel không ảnh hưởng. Ad → bar ẩn, giữ script sống.
 - Đổi video SPA → content script clear + fetch lại; `matches: *://*.youtube.com/*` + gate `/watch` để bắt được navigation không reload.
+
+### 1.10. Chế độ Mẫu câu
+
+Chọn **Mẫu câu** thì video dừng tại chỗ, mọi lượt đang phát hoặc đang thu dừng theo, không tua. Panel hiện bài học thay transcript. Mở tab, đổi video hay mở lại app không gọi AI.
+
+- **Tạo bài học** (cần cấu hình AI cho Mẫu câu) gửi một phần phụ đề; **Thêm câu** gửi phần kế tiếp; **Tạo lại** thay bài cũ chỉ khi có bài mới; **Dừng** huỷ yêu cầu đang chạy, bài cũ còn nguyên. Đổi video thì yêu cầu bị huỷ; chuyển tab trong cùng video thì không.
+- **Nghe** phát đúng câu một lượt theo tốc độ của Luyện; **Luyện nói** mở câu đó trong Luyện, không tự phát, không tự ghi; **Chép** chép câu.
+- **Chép prompt cho AI khác** chép một prompt do app ghép (tên, kênh, link, trích phụ đề), không gửi gì; dùng được khi chưa cài AI. Video không có phụ đề chỉ còn nút này.
+- **Xoá bài học** hỏi lại rồi mới xoá.
+
+Chi tiết: design spec §23.
 
 ## 2. Đường lui và trạng thái lỗi
 

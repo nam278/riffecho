@@ -8,7 +8,7 @@ manifest/code.
 ## Single purpose
 
 ```text
-RiffEcho helps people practise English with YouTube videos: it turns captions into short speaking riffs, supports repeat-after (with live transcription — Chrome on-device by default, optional Gemini) including an on-demand text-match Check against the target, watch and dictation practice, shows a bilingual subtitle strip, looks up selected words, and offers optional Google pronunciation, AI translation and /btw chat. The local Tây Du Ký game layer is presentation only over the practice diffs. Subtitle styling, page-wide lookup, the compact toolbar popup (settings plus quick lookup/chat) and the optional in-page panel (the same learning UI docked beside the video) are part of that same learning experience, not separate purposes.
+RiffEcho helps people practise English with YouTube videos: it turns captions into short speaking riffs, supports repeat-after (with live transcription — Chrome on-device by default, optional Gemini) including an on-demand text-match Check against the target, watch and dictation practice, shows a bilingual subtitle strip, makes on tap an AI lesson of phrases and grammar from the captions (Mẫu câu), looks up selected words, and offers optional Google pronunciation, AI translation and /btw chat. The local Tây Du Ký game layer is presentation only over the practice diffs. Subtitle styling, page-wide lookup, the compact toolbar popup (settings plus quick lookup/chat) and the optional in-page panel (the same learning UI docked beside the video) are part of that same learning experience, not separate purposes.
 ```
 
 ## Permission justifications
@@ -16,7 +16,7 @@ RiffEcho helps people practise English with YouTube videos: it turns captions in
 ### `storage`
 
 ```text
-Saves settings, saved videos, progress, riff status, loop marks, transcript cache, the optional BYOK API key and the custom AI Base URL in chrome.storage.local. No cloud sync, no RiffEcho account, no remote copy.
+Saves settings, saved videos, progress, riff status, loop marks, transcript cache, Mẫu câu lessons, the optional BYOK API key and the custom AI Base URL in chrome.storage.local. No cloud sync, no RiffEcho account, no remote copy.
 ```
 
 ### `sidePanel`
@@ -34,13 +34,13 @@ youtube.com — reads the current video's captions, player state and metadata to
 
 dictionaryapi.dev — fetches English definitions/phonetics only for looked-up text.
 
-opencode.ai — optional AI translation, lookup gloss, sentence explanation and /btw chat with the learner's OpenCode Go key.
+opencode.ai — optional AI translation, lookup gloss, sentence explanation, /btw chat and Mẫu câu lessons with the learner's OpenCode Go key.
 
-generativelanguage.googleapis.com — optional AI translation, lookup gloss, sentence explanation, /btw, Google TTS for lookup, and live Luyện transcription when the learner turns on Ưu tiên AI, with the learner's Google Gemini key.
+generativelanguage.googleapis.com — optional AI translation, lookup gloss, explanation, /btw, Mẫu câu lessons, Google TTS for lookup, and live Luyện transcription (Ưu tiên AI on), with the learner's Google Gemini key.
 
 optional_host_permissions (https://*/*, localhost, 127.0.0.1) — only for a custom OpenAI-compatible endpoint. Requested only when the learner presses "Lưu endpoint".
 
-Content script on <all_urls> — page-wide lookup only reacts to a text selection while the feature is enabled; it does not read or change page content otherwise.
+Content script on <all_urls> — page-wide lookup only reacts to a text selection while enabled; it does not read or change page content otherwise.
 ```
 
 RiffEcho requests no `tabs`, `webRequest`, `cookies`, `history`, `bookmarks`,
@@ -80,7 +80,7 @@ Practice progress, riff status, loop marks, saved videos and the local game prof
 ### Website content — Yes
 
 ```text
-YouTube captions/transcript, the current sentence, the preceding sentence as AI context, up to 3 upcoming sentences for prefetched AI translation, text selected for lookup (including Google TTS text only when enabled and the speaker is pressed), the selected phrase or tapped reader paragraph when the learner taps "Giải thích câu này" (AI configured), and (panel /btw only) the chosen video context, or the video title, channel, link and transcript excerpts when the learner presses "Tạo context luyện nói". Sent only to the service the learner chose for that feature. The Practice Check diff itself is computed locally and is not sent anywhere.
+YouTube captions/transcript, the current sentence, the preceding sentence as AI context, up to 3 upcoming sentences for prefetched AI translation, text selected for lookup (including Google TTS text only when enabled and the speaker is pressed), the selected phrase or tapped reader paragraph when the learner taps "Giải thích câu này" (AI configured), (panel /btw only) the chosen video context, or the video title, channel, link and transcript excerpts when the learner presses "Tạo context luyện nói", and, on a Mẫu câu tap ("Tạo bài học", "Thêm câu", "Tạo lại", "Thử lại"), the video title, channel and up to 12,000 caption characters, plus for "Thêm câu" the lesson's lines from that part, to the AI provider chosen for Mẫu câu (may differ from translation). Lessons stay on the device (50 videos, no expiry). Sent only to the service the learner chose for that feature. The Practice Check diff itself is computed locally and is not sent anywhere.
 ```
 
 Leave these **unticked**:
@@ -109,8 +109,9 @@ Data reaches third parties only to provide the feature the learner requested:
 YouTube (captions/player), `dictionaryapi.dev` (definitions), and the configured
 AI provider (OpenCode Go, Google Gemini, or the custom OpenAI-compatible endpoint
 the learner saved) for optional AI translation, lookup gloss, sentence
-explanation, `/btw` (panel or popup), Google TTS, and Gemini live Luyện
-transcription when Ưu tiên AI is on.
+explanation, `/btw` (panel or popup), Mẫu câu lessons (their provider is chosen
+separately and may differ from the translation one), Google TTS, and Gemini live
+Luyện transcription when Ưu tiên AI is on.
 Each has its own privacy policy.
 
 ## Privacy policy URL
@@ -138,13 +139,14 @@ Homepage: https://github.com/nam278/riffecho
    panel** for Chrome's side panel, or **Hiện trên trang** to dock the same panel
    beside the video; the in-page panel can be resized from its left edge and
    closed with its × button.
-2. Try **Xem** (watch), **Luyện** (repeat-after) and **Nghe chép** (dictation)
+2. Try **Xem** (watch), **Luyện** (repeat-after), **Nghe chép** (dictation) and,
+   with a configured provider, **Mẫu câu** (a lesson of phrases and grammar)
    in either surface. In Luyện, record one take and press **Kiểm tra** to see
    the word-level text-match diff; it is not a pronunciation score, and the
    diff is not stored. For recording, click **Ghi âm**; Chrome asks for
    microphone permission from the extension's own page. Audio stays on the
    device by default: Chrome's on-device recognition needs the English pack,
-   which the reviewer can download from Settings → Nghe & Nói only by pressing **Tải
+   which the reviewer can download from Settings → Luyện tập only by pressing **Tải
    gói tiếng Anh**. If the reviewer turns on **Ưu tiên AI** and configures a
    Gemini key, a Luyện take streams its audio to Gemini Live for that take only,
    and the transcript is not stored. If YouTube's Permissions-Policy blocks the
@@ -154,13 +156,16 @@ Homepage: https://github.com/nam278/riffecho
    popup lookup field to open the lookup card. Lookup is on by default and can
    be disabled in **Cài đặt → Thiết lập chung**. Google pronunciation is off by
    default; without it the card uses on-device speech synthesis.
-4. AI translation, sentence explanation, `/btw` chat, Google TTS and Gemini live
-   transcription require a configured provider: a reviewer OpenCode Go or Google Gemini API key, or any
+4. AI translation, sentence explanation, `/btw` chat, Mẫu câu lessons, Google TTS
+   and Gemini live transcription require a configured provider: a reviewer
+   OpenCode Go or Google Gemini API key, or any
    OpenAI-compatible endpoint (Base URL + Model ID, key optional); they are not
    needed to verify the core learning features. On-device **Máy nghe** works
    without a key once the English pack is installed. The popup `/btw` variant
-   never attaches video context. On-device translation inside the in-page panel
-   is available when the browser supports the Translator API.
+   never attaches video context. Without a provider, Mẫu câu still offers **Chép
+   prompt cho AI khác**, which is built on the device and sends nothing.
+   On-device translation inside the in-page panel is available when the browser
+   supports the Translator API.
 5. No account, login, payment or invite code is required. The default visual
    skin is Sổ tay; the five skins and five tabs live under **Cài đặt**.
 
@@ -173,6 +178,9 @@ App Store / Google Play) under the same public policy
 (`store/privacy-policy.md`, section "Mobile app — reading"). The mobile-only
 feature is **Trình duyệt dịch** (tab label **Trình duyệt**, #217–#227): the
 extension has no equivalent and none of these paths exist in the extension.
+**Mẫu câu** is in both apps and sends the same data on the same taps, to the
+provider chosen for it; mobile keeps up to 100 lessons on the device and adds
+no permission.
 Mobile also has an opt-in **Phát nền ở Xem** setting (default off, mobile
 spec §8.8) using iOS `UIBackgroundModes: audio` + `AVAudioSession` playback
 and an Android `mediaPlayback` foreground service + ongoing notification
