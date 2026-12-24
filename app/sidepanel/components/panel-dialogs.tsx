@@ -53,6 +53,7 @@ export function PanelDialogs({ panel, manualPanel }: PanelDialogsProps) {
     libraryCardsOf,
     openScriptureCards,
     backFromCards,
+    backToPracticeFromLibrary,
     sentenceExplain,
     setSettingsOpen,
     setStyle,
@@ -180,7 +181,7 @@ export function PanelDialogs({ panel, manualPanel }: PanelDialogsProps) {
 
       <ScriptureLibrary
         cardsOf={libraryCardsOf}
-        onBackToPractice={() => setJourneyOpen(false)}
+        onBackToPractice={backToPracticeFromLibrary}
         onOpenChange={changeScriptureLibraryOpen}
         open={scriptureLibraryOpen}
       />

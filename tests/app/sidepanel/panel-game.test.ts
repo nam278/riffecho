@@ -19,6 +19,11 @@ const env = vi.hoisted(() => ({
   record: vi.fn(),
   drillEvent: null as null | ((event: { type: string }) => void),
   recording: false,
+  narrow: false,
+}));
+
+vi.mock('@/features/ai/hooks/useNarrowPanel', () => ({
+  useNarrowPanel: () => env.narrow,
 }));
 
 vi.mock('@/features/translation/hooks/useRiffTranslation', () => ({
@@ -155,6 +160,7 @@ beforeEach(() => {
   env.heard = '';
   env.record.mockClear();
   env.recording = false;
+  env.narrow = false;
   // A new video each time: checked sentences are remembered per video.
   videos += 1;
   vi.useFakeTimers();
@@ -445,25 +451,60 @@ describe('the game in the side panel', () => {
     ).toContain('Cực phẩm 1');
   });
 
-  it('opens the card collection from Hành trình and hands the focus back', async () => {
-    await open('dictation');
+  const tierBlock = () =>
+    document.querySelector<HTMLElement>('[data-testid="tier-counts"]');
+
+  async function openCards() {
     await act(async () => controller!.setJourneyOpen(true));
     await advance(500);
-    const block = () =>
-      document.querySelector<HTMLElement>('[data-testid="tier-counts"]');
-
-    await press(block()!);
+    await press(tierBlock()!);
     await advance(500);
-
-    expect(block()).toBeNull();
+    expect(tierBlock()).toBeNull();
     expect(button('Ngộ').getAttribute('aria-selected')).toBe('true');
+  }
 
-    // The wide panel shows the dialog, with its own close button.
-    await press(button('Close'));
+  async function reopenJourney() {
+    await act(async () => controller!.setJourneyOpen(false));
+    await advance(500);
+    await act(async () => controller!.setJourneyOpen(true));
+    await advance(500);
+  }
+
+  it('hands the focus back to the tier block, that once', async () => {
+    // The narrow sheet does not focus the block by itself.
+    env.narrow = true;
+    await open('dictation');
+    await openCards();
+
+    await press(
+      document.querySelector<HTMLElement>('[aria-label="Đóng Tàng Kinh Các"]')!,
+    );
     await advance(500);
 
-    expect(block()).not.toBeNull();
-    expect(document.activeElement).toBe(block());
+    expect(document.activeElement).toBe(tierBlock());
+
+    await reopenJourney();
+
+    expect(tierBlock()).not.toBeNull();
+    expect(document.activeElement).not.toBe(tierBlock());
+  });
+
+  it('goes back to practice from the cards and drops the hand-back', async () => {
+    env.narrow = true;
+    await open('dictation');
+    await openCards();
+
+    await press(button('Trang kinh'));
+    await press(button('Quay lại luyện'));
+    await advance(500);
+
+    expect(tierBlock()).toBeNull();
+
+    await act(async () => controller!.setJourneyOpen(true));
+    await advance(500);
+
+    expect(tierBlock()).not.toBeNull();
+    expect(document.activeElement).not.toBe(tierBlock());
   });
 
   it('opens the page of a fallen boss once the strike has played', async () => {

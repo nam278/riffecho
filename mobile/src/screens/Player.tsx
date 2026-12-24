@@ -82,6 +82,7 @@ import {
   dictationGameBattleView,
 } from '@riff/components/game/battle-view';
 import {
+  bossPageOpensNow,
   rewardSentenceKey,
   useAfterStrike,
   useSentenceReward,
@@ -1615,8 +1616,20 @@ export function PlayerScreen({
   const handleDictationRetry = () => {
     const segment = dictation.segment;
     const rate = dictation.session?.rate;
+    // A boss page still behind its strike opens on this tap: no replay
+    // under it.
+    const pageOpensNow = bossPageOpensNow(
+      game.enabled ? game.scripture : null,
+      shownReward,
+      dictation.entry?.status === 'checked',
+    );
     dictation.retry();
-    if (segment !== null && rate !== undefined && !soundBlocked) {
+    if (
+      segment !== null &&
+      rate !== undefined &&
+      !soundBlocked &&
+      !pageOpensNow
+    ) {
       markPlayed(segment.id);
       segmentPlayer.playSegment(segment, rate);
     }

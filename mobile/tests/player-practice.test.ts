@@ -1943,15 +1943,34 @@ describe('the page of a fallen boss', () => {
     expect(stub.dismissScripture).toHaveBeenCalledTimes(1);
   });
 
-  it('opens on Thử lại during the strike in Nghe chép', async () => {
+  it('opens on Thử lại during the strike in Nghe chép, with no replay under it', async () => {
     game = killing(fallen());
     await mount('dictation');
     await checkDictation();
     expect(page()).toBeNull();
+    adapter.play.mockClear();
+
+    await tap(textButton('Thử lại'));
+    await advance(900);
+
+    expect(page()).not.toBeNull();
+    expect(adapter.play).not.toHaveBeenCalled();
+  });
+
+  it('replays on Thử lại once the page has had its turn', async () => {
+    const stub = fallen();
+    game = killing(stub);
+    await mount('dictation');
+    await checkDictation();
+    await advance(900);
+    // Closed: the store takes the page down.
+    game = { ...game, scripture: null };
+    await renderPlayer();
+    adapter.play.mockClear();
 
     await tap(textButton('Thử lại'));
 
-    expect(page()).not.toBeNull();
+    expect(adapter.play).toHaveBeenCalled();
   });
 
   it('opens on Thử lại during the strike in Luyện', async () => {

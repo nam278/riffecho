@@ -107,6 +107,19 @@ export function useAfterStrike<T extends string>(
   return due || opened === id ? id : null;
 }
 
+/**
+ * Whether leaving the check on screen (Thử lại) opens the page of a fallen
+ * boss at once, so nothing may play or record under it. Asked before the
+ * check is cleared.
+ */
+export function bossPageOpensNow(
+  id: string | null,
+  reward: { scriptureId: string | null } | null,
+  checked: boolean,
+): boolean {
+  return checked && id !== null && reward?.scriptureId === id;
+}
+
 /** The name of the sentence a check is sent from; it is built only here. */
 export function rewardSentenceKey(
   videoId: string | null,

@@ -184,6 +184,11 @@ export function usePanelState() {
     },
     [libraryCardsOf],
   );
+  // Quay lại luyện from those cards goes to practice: no hand-back.
+  const backToPracticeFromLibrary = useCallback(() => {
+    setJourneyOpen(false);
+    setBackFromCards(false);
+  }, []);
 
   const dictationGameLibrary = {
     available: dictationGameLibraryAvailability.available,
@@ -630,6 +635,7 @@ export function usePanelState() {
     libraryCardsOf,
     openScriptureCards,
     backFromCards,
+    backToPracticeFromLibrary,
     openScriptureLibrary,
     range,
     practiced,
