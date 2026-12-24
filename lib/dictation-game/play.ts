@@ -12,7 +12,7 @@ import type { DictationGameNgoId } from './data';
 export const DICTATION_GAME_PLAY_VERSION = 1;
 
 /** A chapter boss's HP; damage carries over until it falls. */
-export const DICTATION_GAME_BOSS_HP = 300;
+export const DICTATION_GAME_BOSS_HP = 400;
 /** A boss loses at least this much on any counted sentence. */
 export const DICTATION_GAME_BOSS_MIN_DAMAGE = 20;
 export const DICTATION_GAME_RAGE_MAX = 100;

@@ -118,7 +118,7 @@ describe('dictationGameHudView', () => {
 
     expect(
       dictationGameHudView(atBoss, { ...PLAY, bossDamage: 120 }, null).boss,
-    ).toEqual({ hp: 180, hpMax: 300 });
+    ).toEqual({ hp: 280, hpMax: 400 });
     expect(dictationGameHudView(base, PLAY, null).boss).toBeNull();
   });
 

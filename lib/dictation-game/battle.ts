@@ -3,7 +3,7 @@
  *
  * A chapter has eight minions and one boss. A minion lasts one sentence: it
  * falls from half right and runs away below that, and the journey moves on
- * either way. A boss has 300 HP that carries over until it falls; every
+ * either way. A boss has 400 HP that carries over until it falls; every
  * sentence takes at least 20 of it, more with accuracy and combo. Nothing
  * ever hits back.
  */
@@ -16,12 +16,12 @@ import {
 
 /** Share of right words that beats a minion. */
 export const DICTATION_GAME_MINION_ACCURACY = 0.5;
-/** Combo counted by the damage multiplier: +10% each, up to this many. */
+/** Combo counted by the damage multiplier: +5% each, up to this many. */
 export const DICTATION_GAME_DAMAGE_COMBO_CAP = 10;
 
 export type DictationGameBossHit = {
   damage: number;
-  /** Combo bonus, doubled by Phân Thân: 1 to 4. */
+  /** Combo bonus, doubled by Phân Thân: 1 to 3. */
   multiplier: number;
   hpBefore: number;
   hpAfter: number;
@@ -42,12 +42,12 @@ export function dictationGameBossDamage(
   combo: number,
   skill: DictationGameSkill | null,
 ): { damage: number; multiplier: number } {
-  const tenths = 10 + Math.min(combo, DICTATION_GAME_DAMAGE_COMBO_CAP);
+  const twentieths = 20 + Math.min(combo, DICTATION_GAME_DAMAGE_COMBO_CAP);
   const clone = skill === 'clone' ? 2 : 1;
-  // Whole tenths keep 100 * 0.9 * 1.5 at exactly 135.
+  // Whole twentieths keep the product exact until the one rounding.
   const damage = Math.max(
     DICTATION_GAME_BOSS_MIN_DAMAGE,
-    Math.round((100 * accuracy * tenths) / 10),
+    Math.round((100 * accuracy * twentieths) / 20),
   );
-  return { damage: damage * clone, multiplier: (tenths * clone) / 10 };
+  return { damage: damage * clone, multiplier: (twentieths * clone) / 20 };
 }

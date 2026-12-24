@@ -2436,7 +2436,7 @@ describe('dictation game play state', () => {
       { ...play(), version: 2 },
       { ...play(), armed: 'clone' },
       { ...play(), rage: 101 },
-      { ...play(), bossDamage: 300 },
+      { ...play(), bossDamage: 400 },
       { ...play(), days: -1 },
       { ...play(), tiers: { 'orb-1': 'rare' } },
       { ...play(), tiers: { 'ngo-1': 'common' } },

@@ -66,22 +66,22 @@ function run(right: number) {
 }
 
 describe('a whole run of 81 tribulations', () => {
-  it('takes an 80% learner 90 sentences', () => {
+  it('takes an 80% learner 108 sentences, 4 per boss', () => {
     const outcome = run(8);
     console.info('80%', JSON.stringify(outcome));
 
-    expect(outcome.sentences).toBe(90);
-    expect(outcome.perBoss).toEqual([2, 2, 2, 2, 2, 2, 2, 2, 2]);
+    expect(outcome.sentences).toBe(108);
+    expect(outcome.perBoss).toEqual([4, 4, 4, 4, 4, 4, 4, 4, 4]);
     expect(outcome.ngos).toBe(81);
     expect(outcome.pages).toBe(10);
   });
 
-  it('takes a 50% learner 126 sentences', () => {
+  it('takes a 50% learner 144 sentences, 8 per boss', () => {
     const outcome = run(5);
     console.info('50%', JSON.stringify(outcome));
 
-    expect(outcome.sentences).toBe(126);
-    expect(outcome.perBoss).toEqual([6, 6, 6, 6, 6, 6, 6, 6, 6]);
+    expect(outcome.sentences).toBe(144);
+    expect(outcome.perBoss).toEqual([8, 8, 8, 8, 8, 8, 8, 8, 8]);
     expect(outcome.ngos).toBe(81);
     expect(outcome.pages).toBe(10);
   });

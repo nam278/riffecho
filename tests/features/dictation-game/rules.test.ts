@@ -47,7 +47,7 @@ describe('dictation game HUD model', () => {
       id: 'boss-hon-the-ma-vuong',
       kind: 'boss',
       name: 'Hỗn Thế Ma Vương',
-      hp: 180,
+      hp: 280,
     });
   });
 

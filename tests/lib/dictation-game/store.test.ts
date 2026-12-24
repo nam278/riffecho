@@ -308,7 +308,7 @@ describe('dictation game store', () => {
 
   it('opens a page once and lets the learner close it', async () => {
     const shared = sharedArea();
-    seed(shared, { tribulation: 8 }, { bossDamage: 280 });
+    seed(shared, { tribulation: 8 }, { bossDamage: 380 });
     const store = open(shared);
 
     store.check('vid', 'seg_1', right());
@@ -370,7 +370,7 @@ describe('dictation game store', () => {
 
   it('Thỉnh Kinh keeps the counted sentences and forgets the boss damage', async () => {
     const shared = sharedArea();
-    seed(shared, { tribulation: 80 }, { bossDamage: 280 });
+    seed(shared, { tribulation: 80 }, { bossDamage: 380 });
     const store = open(shared);
     store.check('vid', 'seg_1', right());
     await settle();

@@ -295,18 +295,18 @@ describe('dictation game minions', () => {
 describe('dictation game bosses', () => {
   const atBoss = (streak = 0) => profile({ streak, journey: journeyAt(8) });
 
-  it('meets the chapter boss with 300 HP on every ninth tribulation', () => {
+  it('meets the chapter boss with 400 HP on every ninth tribulation', () => {
     const { profile: next, reward } = check(atBoss(), tenWords(5));
 
     expect(reward.battle?.foe.kind).toBe('boss');
     expect(reward.battle?.foe.name).toBe('Hỗn Thế Ma Vương');
-    expect(DICTATION_GAME_BOSS_HP).toBe(300);
+    expect(DICTATION_GAME_BOSS_HP).toBe(400);
     expect(reward.battle?.boss).toEqual({
       damage: 50,
       multiplier: 1,
-      hpBefore: 300,
-      hpAfter: 250,
-      hpMax: 300,
+      hpBefore: 400,
+      hpAfter: 350,
+      hpMax: 400,
     });
     expect(reward.battle?.outcome).toBe('hit');
     expect(next.journey.tribulation).toBe(8);
@@ -319,15 +319,16 @@ describe('dictation game bosses', () => {
     const { reward } = check(atBoss(4), tenWords(9));
 
     expect(reward.streak).toBe(5);
-    expect(reward.battle?.boss?.multiplier).toBe(1.5);
-    expect(reward.battle?.boss?.damage).toBe(135);
+    expect(reward.battle?.boss?.multiplier).toBe(1.25);
+    // 100 * 0.9 * 1.25 = 112.5, rounded.
+    expect(reward.battle?.boss?.damage).toBe(113);
   });
 
   it('stops counting the combo at 10', () => {
     const { reward } = check(atBoss(20), tenWords(10));
 
-    expect(reward.battle?.boss?.multiplier).toBe(2);
-    expect(reward.battle?.boss?.damage).toBe(200);
+    expect(reward.battle?.boss?.multiplier).toBe(1.5);
+    expect(reward.battle?.boss?.damage).toBe(150);
   });
 
   it('always takes at least 20 HP', () => {
@@ -340,16 +341,16 @@ describe('dictation game bosses', () => {
   it('carries the damage over until the boss falls, then opens its rewards', () => {
     let current = check(atBoss(), tenWords(7));
     expect(current.play.bossDamage).toBe(70);
-    for (let index = 0; index < 3; index += 1) {
+    for (let index = 0; index < 4; index += 1) {
       current = check(current, tenWords(7));
     }
-    expect(current.play.bossDamage).toBe(280);
+    expect(current.play.bossDamage).toBe(350);
     expect(current.profile.journey.tribulation).toBe(8);
 
     const fall = check(current, tenWords(7));
 
     expect(fall.reward.battle?.outcome).toBe('defeated');
-    expect(fall.reward.battle?.boss?.hpBefore).toBe(20);
+    expect(fall.reward.battle?.boss?.hpBefore).toBe(50);
     expect(fall.reward.battle?.boss?.hpAfter).toBe(0);
     expect(fall.reward.bossDefeated).toBe(true);
     expect(fall.reward.xpDelta).toBe(70 + DICTATION_GAME_BOSS_XP);
@@ -419,9 +420,9 @@ describe('dictation game skills', () => {
     });
 
     expect(outcome.reward.battle?.boss).toMatchObject({
-      damage: 270,
-      multiplier: 3,
-      hpAfter: 30,
+      damage: 226,
+      multiplier: 2.5,
+      hpAfter: 174,
     });
     expect(outcome.reward.skill).toEqual({ id: 'clone', used: true });
     expect(outcome.reward.rage).toEqual({
@@ -508,7 +509,7 @@ describe('dictation game skills', () => {
     });
 
     expect(outcome.reward.skill).toEqual({ id: 'clone', used: false });
-    expect(outcome.reward.battle?.boss?.damage).toBe(99);
+    expect(outcome.reward.battle?.boss?.damage).toBe(95);
     expect(outcome.play.rage).toBe(73);
   });
 
