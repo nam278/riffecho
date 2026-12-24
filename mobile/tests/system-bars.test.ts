@@ -3,15 +3,24 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   hide: vi.fn(async () => undefined),
   show: vi.fn(async () => undefined),
+  setStyle: vi.fn(async () => undefined),
   native: { value: true },
 }));
 
 vi.mock('@capacitor/core', () => ({
   Capacitor: { isNativePlatform: () => mocks.native.value },
-  SystemBars: { hide: mocks.hide, show: mocks.show },
+  SystemBars: {
+    hide: mocks.hide,
+    show: mocks.show,
+    setStyle: mocks.setStyle,
+  },
+  SystemBarsStyle: { Dark: 'DARK', Light: 'LIGHT', Default: 'DEFAULT' },
 }));
 
-import { setSystemBarsHidden } from '@/platform/system-bars';
+import {
+  setSystemBarsHidden,
+  setSystemBarsStyle,
+} from '@/platform/system-bars';
 
 describe('setSystemBarsHidden', () => {
   beforeEach(() => {
@@ -42,5 +51,43 @@ describe('setSystemBarsHidden', () => {
     mocks.show.mockRejectedValue(new Error('unavailable'));
     await expect(setSystemBarsHidden(true)).resolves.toBeUndefined();
     await expect(setSystemBarsHidden(false)).resolves.toBeUndefined();
+  });
+});
+
+describe('setSystemBarsStyle', () => {
+  beforeEach(() => {
+    mocks.setStyle.mockClear();
+    mocks.setStyle.mockResolvedValue(undefined);
+    mocks.native.value = true;
+  });
+
+  it('follows the app theme, not the device appearance', async () => {
+    // App light on a dark device still needs dark status text.
+    await setSystemBarsStyle('light', false);
+    await setSystemBarsStyle('dark', true);
+    expect(mocks.setStyle.mock.calls).toEqual([
+      [{ style: 'LIGHT' }],
+      [{ style: 'DARK' }],
+    ]);
+  });
+
+  it('leaves the `system` theme to the device', async () => {
+    await setSystemBarsStyle('system', true);
+    await setSystemBarsStyle('system', false);
+    expect(mocks.setStyle.mock.calls).toEqual([
+      [{ style: 'DEFAULT' }],
+      [{ style: 'DEFAULT' }],
+    ]);
+  });
+
+  it('is a no-op on the web/test platform', async () => {
+    mocks.native.value = false;
+    await setSystemBarsStyle('light', false);
+    expect(mocks.setStyle).not.toHaveBeenCalled();
+  });
+
+  it('swallows native failures', async () => {
+    mocks.setStyle.mockRejectedValue(new Error('unavailable'));
+    await expect(setSystemBarsStyle('dark', true)).resolves.toBeUndefined();
   });
 });

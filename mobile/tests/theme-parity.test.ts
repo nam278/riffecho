@@ -62,6 +62,15 @@ describe('extension theme parity (mobile styles.css mirrors app/sidepanel/style.
     expect(styles).toContain('.btn-press:focus-visible');
   });
 
+  it('keeps the Sổ tay margin line inside the 16px gutter', () => {
+    const rule = styles.slice(
+      styles.indexOf('[data-theme-style="notebook"] [data-skin-surface] {'),
+    );
+    expect(rule.slice(0, rule.indexOf('repeating-linear-gradient'))).toContain(
+      'var(--destructive) 32%, transparent) 7px 8px',
+    );
+  });
+
   it('mirrors every token assignment in the extension stylesheet', () => {
     const assignments = (css: string): Set<string> => {
       const out = new Set<string>();

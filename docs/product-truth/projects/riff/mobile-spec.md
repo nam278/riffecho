@@ -190,6 +190,8 @@ type Route =
 - iOS: back button trong header; không có gesture edge-pop native — vuốt phải trong nội dung (hoặc từ mép trái) là gesture của app như trên.
 - Deep link/share-target để P4.
 
+**Lề màn hình (2026-12-24):** lề ngang 16px ở mọi màn. Vạch lề đỏ của skin Sổ tay nằm ở 7–8px, trong lề (lệch có chủ đích khỏi extension vẽ ở 22px, vì cắt ngang chữ trên mobile).
+
 ### 6.2. Home
 
 ```
@@ -919,7 +921,7 @@ Nguồn hiệu lực trên mobile:
 - **Share:** game canvas `toBlob` → `Filesystem.writeFile` vào `Cache` → `Share.share({ files: [uri] })`; fallback `navigator.share` nếu có.
 - **Back:** `@capacitor/app` `backButton` → `navigation.back()`.
 - **Keyboard:** `@capacitor/keyboard` `resize: 'body'`; input trong sheet dùng `scrollIntoView` khi focus.
-- **Safe area:** CSS `env(safe-area-inset-*)`; status bar style theo theme.
+- **Safe area:** CSS `env(safe-area-inset-*)`; status bar style theo theme **của app**, không theo thiết bị (2026-12-24): `setSystemBarsStyle` — theme `system` → `Default`, tối → `Dark`, sáng → `Light` (best-effort).
 - **Splash:** ẩn sau khi load index + apply theme.
 - **Theme boot:** đọc theme từ IDB trước render (hoặc inline script đọc localStorage mirror) để tránh flash; mirror theme vào `localStorage` như extension.
 - **Clipboard:** `navigator.clipboard.readText()` trong gesture; fallback plugin nếu WebView chặn.
