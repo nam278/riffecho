@@ -16,8 +16,10 @@ import { PracticeContextButton } from '@riff/components/PracticeContextButton';
 import { Button } from '@riff/components/ui/button';
 import { Textarea } from '@riff/components/ui/textarea';
 import { ToggleGroup, ToggleGroupItem } from '@riff/components/ui/toggle-group';
+import { cn } from '@/lib/utils';
 
 import { BottomSheet } from '@/app/BottomSheet';
+import { useShortBody } from '@/app/use-short-body';
 import {
   BTW_HISTORY_MAX_MESSAGES,
   BTW_QUESTION_MAX_LENGTH,
@@ -102,11 +104,32 @@ export function BtwSheet({
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
 
+  // Short of space, the whole middle scrolls and the chat has no box.
+  const short = useShortBody(scrollRef);
+
   useEffect(() => {
     const node = scrollRef.current;
     if (node === null) return;
-    node.scrollTop = node.scrollHeight;
-  }, [conversation.failure, conversation.messages, conversation.status]);
+    if (!short) {
+      node.scrollTop = node.scrollHeight;
+      return;
+    }
+    // An empty chat starts at the top; else show the newest of it, which
+    // the practice button follows.
+    const body = node.parentElement;
+    if (body === null) return;
+    if (conversation.messages.length === 0 && conversation.failure === null) {
+      return;
+    }
+    const newest =
+      conversation.status === 'loading'
+        ? node.lastElementChild
+        : node.lastElementChild?.previousElementSibling;
+    if (!newest) return;
+    body.scrollTop +=
+      newest.getBoundingClientRect().bottom -
+      body.getBoundingClientRect().bottom;
+  }, [conversation.failure, conversation.messages, conversation.status, short]);
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key !== 'Enter' || event.shiftKey) {
@@ -120,6 +143,13 @@ export function BtwSheet({
       onSend();
     }
   };
+
+  const note = (
+    <p className="mt-2 shrink-0 text-[10px] leading-snug font-bold text-muted-foreground">
+      {footerNote ??
+        `Chỉ gửi câu hỏi + ngữ cảnh đã chọn tới ${providerLabel}. Chat chỉ trong phiên app · giữ ${BTW_HISTORY_MAX_MESSAGES / 2} lượt gần nhất.`}
+    </p>
+  );
 
   return (
     <BottomSheet
@@ -186,14 +216,13 @@ export function BtwSheet({
             )}
           </div>
 
-          <p className="mt-2 text-[10px] leading-snug font-bold text-muted-foreground">
-            {footerNote ??
-              `Chỉ gửi câu hỏi + ngữ cảnh đã chọn tới ${providerLabel}. Chat chỉ trong phiên app · giữ ${BTW_HISTORY_MAX_MESSAGES / 2} lượt gần nhất.`}
-          </p>
+          {short ? null : note}
         </>
       }
       initialFocus={() => inputRef.current}
       onClose={onClose}
+      // With the keyboard up there is no page worth showing above the sheet.
+      panelClassName="[@media(max-height:500px)]:max-h-[calc(100dvh-max(env(safe-area-inset-top),var(--safe-area-inset-top,0px)))]"
       returnFocus={() => triggerRef.current}
       title="Hỏi AI"
       titleClassName="comic-title text-2xl leading-none"
@@ -202,7 +231,10 @@ export function BtwSheet({
 
       <div
         aria-label="Cuộc trò chuyện"
-        className="mt-3 flex min-h-24 flex-1 flex-col gap-2 overflow-y-auto rounded-lg border-2 border-foreground/20 bg-muted/20 p-2 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+        className={cn(
+          'mt-3 flex min-h-24 flex-col gap-2 rounded-lg border-2 border-foreground/20 bg-muted/20 p-2 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
+          short ? 'shrink-0 grow' : 'flex-1 overflow-y-auto',
+        )}
         ref={scrollRef}
         role="region"
         tabIndex={0}
@@ -322,6 +354,8 @@ export function BtwSheet({
           </p>
         </div>
       )}
+
+      {short ? note : null}
     </BottomSheet>
   );
 }
