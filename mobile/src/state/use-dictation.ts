@@ -20,6 +20,7 @@ import {
   hasDictationGapElsewhere,
   isDictationComplete,
   moveDictation,
+  reconcileDictationSession,
   retryDictationSegment,
   revealDictationSegment,
   selectDictationSegment,
@@ -97,6 +98,8 @@ export function useDictationSession(
   const [session, setSession] = useState<DictationSession | null>(null);
   const [loaded, setLoaded] = useState(false);
   const loadedForRef = useRef<string | null>(null);
+  /** The sentences the loaded session was fitted to. */
+  const fittedToRef = useRef<readonly Segment[] | null>(null);
   const sessionRef = useRef<DictationSession | null>(null);
   const videoIdRef = useRef(videoId);
   // Latest game listener via ref so check() stays stable across renders.
@@ -129,7 +132,19 @@ export function useDictationSession(
   // instead of stranding the card on "Đang tải…".
   useEffect(() => {
     if (!enabled || segments.length === 0) return;
-    if (loadedForRef.current === videoId) return;
+    if (loadedForRef.current === videoId) {
+      // Same video, new sentences (a stored copy, then a fresh fetch): fit the
+      // session in memory to them, as a stored one is when it loads.
+      if (fittedToRef.current !== segments) {
+        fittedToRef.current = segments;
+        setSession((previous) =>
+          previous === null
+            ? previous
+            : reconcileDictationSession(previous, segments),
+        );
+      }
+      return;
+    }
     let cancelled = false;
     void (async () => {
       const [stored, index] = await Promise.all([
@@ -138,6 +153,7 @@ export function useDictationSession(
       ]);
       if (cancelled) return;
       loadedForRef.current = videoId;
+      fittedToRef.current = segments;
       setSession(
         resolveDictationSession(
           segments,

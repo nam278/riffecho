@@ -300,7 +300,7 @@ type Route =
   - Hidden command được nhận diện trước khi check.
 - **Gợi ý** reveal đáp án; đánh dấu `revealed`.
 - **Bỏ qua** đánh dấu `skipped`; không commit game.
-- Queue mặc định từ câu đầu; resume đúng câu đang làm sau khi kill app.
+- Queue mặc định từ câu đầu; resume đúng câu đang làm sau khi kill app. Câu chữ của cùng video đổi (bản lưu rồi bản tải lại) thì phiên đang mở bỏ đáp án và nháp của câu không còn khớp, như khi nạp phiên đã lưu (2026-12-24).
 - Summary: số câu đã check/đúng/tỉ lệ, số ngộ/boss nhận được, nút **Làm lại** / **Về Home**.
 - Câu quá dài: card scroll trong vùng an toàn; không cắt text.
 - Dưới card là danh sách câu **Hàng đợi** dạng ẩn chữ như extension (`SegmentList` concealed): số thứ tự, mốc giờ, chip Đã kiểm tra/Đã xem/Bỏ qua; hàng thụ động — chỉ nút **Phát** từng hàng mới chọn câu đang làm + phát 1 lượt (#210). Mỗi hàng ẩn chữ là một dòng: số, mốc giờ, chip, rồi nút **Phát** ở cuối (2026-12-24, lệch extension). Card ghim trên theo chiều cao tự nhiên đã thu gọn (cao hơn khoảng trống thì cuộn trong card, xem **Card ghim** bên dưới), danh sách bên dưới là vùng cuộn chính. Header card Nghe chép và Luyện luôn là **một hàng** ở 360px (2026-12-24): Nghe chép xếp tiêu đề Câu x/y trên dòng mốc giờ + chip trạng thái (bỏ eyebrow/vòng icon của extension), nút ở bên phải; khi có thêm **Giải thích** (hoặc **A/B** ở Luyện) thì các nút header chỉ còn icon 44pt có `aria-label`.
