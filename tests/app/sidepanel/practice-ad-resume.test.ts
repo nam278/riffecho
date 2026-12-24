@@ -130,3 +130,29 @@ describe('leaving Luyện with no pass running', () => {
     expect(ext.clock.paused).toBe(false);
   });
 });
+
+describe('the clock during an ad', () => {
+  it('stays the video’s, not the ad’s', async () => {
+    ext = await startExtension();
+    await ext.run(() => {
+      ext.video.currentTime = 9.2;
+    });
+    await ext.wait(5000);
+    expect(ext.store.getState().currentTimeMs).toBe(9200);
+
+    await ext.run(() => {
+      ext.player.classList.add('ad-showing');
+      ext.video.currentTime = 1.2;
+      ext.clock.duration = 15;
+    });
+    await ext.wait(5000);
+
+    expect(ext.store.getState().currentTimeMs).toBe(9200);
+    expect(ext.store.getState().durationMs).toBe(100_000);
+
+    await ext.run(() => ext.panel().handleModeChange('dictation'));
+    await ext.wait(500);
+
+    expect(ext.panel().dictation.currentSegment?.id).toBe('seg_9000');
+  });
+});

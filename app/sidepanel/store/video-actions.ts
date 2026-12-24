@@ -121,8 +121,8 @@ export function createVideoActions(set: Set, get: Get): VideoActions {
 
       set({
         tabId,
-        currentTimeMs,
-        durationMs,
+        // During an ad the element reports the ad's own clock.
+        ...(videoState.isAd ? {} : { currentTimeMs, durationMs }),
         paused: videoState.paused,
         isAd: videoState.isAd,
         isLive: videoState.isLive,
