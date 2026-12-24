@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The launch screen follows the device: Sổ tay paper, and its dark twin. -->
+<resources>
+    <color name="launch_paper">#fbf6e9</color>
+    <bool name="launch_dark_icons">true</bool>
+</resources>

@@ -1,6 +1,9 @@
 package com.riffecho.app;
 
+import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewParent;
@@ -8,16 +11,30 @@ import android.webkit.WebView;
 
 import androidx.activity.EdgeToEdge;
 import androidx.activity.OnBackPressedCallback;
+import androidx.core.content.ContextCompat;
 import androidx.core.graphics.Insets;
+import androidx.core.splashscreen.SplashScreen;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.CapacitorWebView;
+import com.getcapacitor.WebViewListener;
 
 import java.util.Locale;
 
 public class MainActivity extends BridgeActivity {
+
+    /** The system splash never outlives this, whatever happens to the page. */
+    private static final long LAUNCH_LIMIT_MS = 5000;
+
+    /** Android 12 hands the released splash over for its exit well within this. */
+    private static final long SPLASH_EXIT_MS = 1000;
+
+    /** The longest a loaded page is waited on to say that it has drawn. */
+    private static final long DRAW_LIMIT_MS = 300;
+
+    private boolean splashReleased;
 
     /** Last injected `--safe-area-inset-*` values, to avoid JS spam per dispatch. */
     private String lastInjectedInsets = "";
@@ -67,10 +84,60 @@ public class MainActivity extends BridgeActivity {
     protected void onCreate(Bundle savedInstanceState) {
         // Bind the loopback origin before the bridge loads server.url.
         LocalServer.start(this);
+        registerPlugin(AppAppearancePlugin.class);
+        // Before super: the launch theme is the splash theme until this.
+        SplashScreen splash = SplashScreen.installSplashScreen(this);
+        // Before super: the bridge starts loading the page there.
+        bridgeBuilder.addWebViewListener(new WebViewListener() {
+            @Override
+            public void onPageLoaded(WebView webView) {
+                // Loaded is not yet drawn: the mark would blink. A WebView held back
+                // from drawing may never say it has, so that wait is bounded.
+                new Handler(Looper.getMainLooper()).postDelayed(MainActivity.this::releaseSplash, DRAW_LIMIT_MS);
+                webView.postVisualStateCallback(0, new WebView.VisualStateCallback() {
+                    @Override
+                    public void onComplete(long requestId) {
+                        releaseSplash();
+                    }
+                });
+            }
+        });
         super.onCreate(savedInstanceState);
+        holdSplash(splash);
         EdgeToEdge.enable(this);
+        // Without it the WebView is white until the page has painted.
+        getBridge().getWebView().setBackgroundColor(ContextCompat.getColor(this, R.color.launch_paper));
         drawBehindSystemBars();
         handleBack();
+    }
+
+    /** Keeps the system splash until the page is drawn, which shows the same. */
+    private void holdSplash(SplashScreen splash) {
+        splash.setKeepOnScreenCondition(() -> !splashReleased);
+        new Handler(Looper.getMainLooper()).postDelayed(this::releaseSplash, LAUNCH_LIMIT_MS);
+        // Without a listener Android 12 animates the splash away; below it there is no animation.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            splash.setOnExitAnimationListener(provider -> {
+                provider.remove();
+                // Its exit puts the theme's bar colours back.
+                EdgeToEdge.enable(this);
+                appAppearance().setUncovered();
+            });
+        }
+    }
+
+    private void releaseSplash() {
+        if (splashReleased) {
+            return;
+        }
+        splashReleased = true;
+        // An activity started without a splash gets no exit call, so the page is not left waiting for one.
+        long exit = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ? SPLASH_EXIT_MS : 0;
+        new Handler(Looper.getMainLooper()).postDelayed(() -> appAppearance().setUncovered(), exit);
+    }
+
+    private AppAppearancePlugin appAppearance() {
+        return (AppAppearancePlugin) getBridge().getPlugin("AppAppearance").getInstance();
     }
 
     /**

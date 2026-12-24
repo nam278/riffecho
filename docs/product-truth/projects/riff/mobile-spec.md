@@ -983,7 +983,13 @@ Nguồn hiệu lực trên mobile:
 - **Back:** `@capacitor/app` `backButton` → `navigation.back()`.
 - **Keyboard:** `@capacitor/keyboard` `resize: 'body'`; input trong sheet dùng `scrollIntoView` khi focus.
 - **Safe area:** CSS `env(safe-area-inset-*)`; status bar style theo theme **của app**, không theo thiết bị (2026-12-24): `setSystemBarsStyle` — theme `system` → `Default`, tối → `Dark`, sáng → `Light` (best-effort). Trên iOS chỉ đổi màu chữ status bar là chưa đủ (máy tối + app sáng vẫn có dải mờ xám, bàn phím tối, vùng đen sau bàn phím), nên plugin nội bộ `AppAppearance` (`ios/App/App/CapacitorView.swift`) đặt `overrideUserInterfaceStyle` cho view controller và window theo theme app; `system` gỡ override để `prefers-color-scheme` lại theo thiết bị. Android không đổi.
-- **Splash:** ẩn sau khi load index + apply theme.
+- **Splash (một màn hình mở app, owner 2026-12-24):** từ lúc chạm icon tới màn hình đầu tiên chỉ có một bức tranh: icon app 128 (`public/icon/icon.svg`) giữa màn hình trên giấy Sổ tay, `#fbf6e9` sáng / `#1e2420` tối, theo **theme của hệ thống** (màn của OS không biết theme trong app); không có chữ. Ba chỗ vẽ giống nhau: `LaunchScreen.storyboard` (`LaunchMark`, `LaunchPaper`), splash Android (`drawable/launch_icon.xml` trong vùng tròn 192dp, `values[-night]/colors.xml`) và `#launch` trong `index.html` (SVG inline, có ngay ở frame đầu).
+  - Native giữ màn của mình tới khi trang đã load và vẽ: iOS phủ view của storyboard lên WebView (tối đa 5 s), Android giữ splash (tối đa 5 s); plugin `AppAppearance.whenUncovered` báo lúc đã gỡ.
+  - `#launch` mờ đi (0,2 s) khi màn đầu tiên đã có nội dung, tức là mọi lần đọc storage lúc mở đã xong (`app/launch-screen.ts`, không phải hẹn giờ cố định), rồi bị xoá khỏi trang; không hiện lại khi chuyển màn hay quay lại từ nền. Không thêm thời gian chờ tối thiểu.
+  - Thanh tiến trình mảnh chỉ hiện sau 300 ms. Giảm chuyển động: không mờ, thanh đứng yên. Trình đọc màn hình: đọc “Đang mở RiffEcho…” một lần, `#root` bị `inert` cho tới khi màn mở app đi.
+  - Kẹt quá 8 s hoặc React lỗi lúc mở: gỡ màn mở app, hiện màn của app (lỗi: “Không mở được RiffEcho. Hãy đóng hẳn app rồi mở lại.”); script của app không chạy được thì `index.html` tự gỡ sau 10 s.
+  - Theme của app (class, skin, màu thanh hệ thống) chỉ áp lên thanh hệ thống sau khi màn mở app bắt đầu đi.
+  - iOS **cache launch screen** cho tới khi gỡ app: đổi hình thì phải cài lại (không chỉ cài đè) mới thấy.
 - **Theme boot:** đọc theme từ IDB trước render (hoặc inline script đọc localStorage mirror) để tránh flash; mirror theme vào `localStorage` như extension.
 - **Clipboard:** `navigator.clipboard.readText()` trong gesture; fallback plugin nếu WebView chặn.
 - **External link:** mở YouTube bằng `window.open(url, '_system')` hoặc `Browser` plugin nếu cần.
