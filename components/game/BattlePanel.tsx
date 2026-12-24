@@ -330,7 +330,7 @@ function SkillRow({
             aria-label={skill.label}
             aria-pressed={skill.state === 'armed'}
             className={cn(
-              'h-full min-w-0 flex-col gap-0 rounded-lg border-2 px-0 py-0 shadow-[2px_2px_0_var(--foreground)]',
+              'h-full min-w-0 flex-col gap-0 rounded-lg border-2 px-0 py-0 tracking-tight shadow-[2px_2px_0_var(--foreground)]',
               skill.state === 'armed' &&
                 'translate-x-0.5 translate-y-0.5 border-foreground bg-primary text-primary-foreground shadow-none hover:bg-primary hover:text-primary-foreground dark:hover:bg-primary',
               skill.state === 'ready' && 'border-foreground bg-card',
