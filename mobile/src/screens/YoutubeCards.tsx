@@ -28,7 +28,7 @@ export const ROW_THUMB =
 
 /** Narrower on a small screen, so a title fits beside the queue button. */
 const ROW_THUMB_BESIDE =
-  'aspect-video w-[min(6rem,28vw)] shrink-0 rounded-md bg-muted object-cover';
+  'aspect-video w-[min(6rem,22vw)] shrink-0 rounded-md bg-muted object-cover';
 
 /** What a video list needs from Home's one-open-at-a-time state. */
 export type VideoOpening = {
@@ -135,10 +135,11 @@ function VideoCard({
           ) : null}
         </span>
       </button>
-      {/* Beside the tap surface, never inside it. Queued: its place. */}
+      {/* Beside the tap surface, never inside it. Queued: its place. 44px
+          whatever the text size, so large text leaves room for the title. */}
       <Button
         aria-label={`${place > 0 ? 'Bỏ khỏi hàng chờ' : 'Phát tiếp theo'}: ${item.title}`}
-        className="mr-1 size-11 shrink-0 flex-col gap-0 text-[11px] leading-none font-bold tabular-nums"
+        className="mr-1 size-[44px] shrink-0 flex-col gap-0 text-[11px] leading-none font-bold tabular-nums"
         data-queue-add={item.videoId}
         onClick={onQueue}
         size="icon"

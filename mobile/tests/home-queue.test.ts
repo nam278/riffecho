@@ -152,7 +152,7 @@ describe('a search row', () => {
   it('shows that it is in, and takes it out on a second tap', async () => {
     const { container, queue } = await home();
     const control = add(container, 'Lesson One')!;
-    expect(control.className).toContain('size-11');
+    expect(control.className).toContain('size-[44px]');
     control.focus();
     await click(control);
 

@@ -62,36 +62,41 @@ export function QueuePanel({
   return (
     <div className="flex flex-col gap-2" data-queue="" ref={rootRef}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className={SECTION_TITLE}>Hàng chờ</h2>
+        {/* The question takes the heading's place: on a small screen with
+            large text its buttons would end up under the tab bar. */}
+        <h2 className={confirming ? 'sr-only' : SECTION_TITLE}>Hàng chờ</h2>
         {confirming ? (
           <div className="flex flex-wrap items-center justify-end gap-2">
             <p className="text-sm font-bold text-destructive">
               Xoá hết hàng chờ?
             </p>
-            <Button
-              aria-label="Xác nhận xoá hết hàng chờ"
-              className="min-h-11 px-3 text-sm font-bold"
-              onClick={() => {
-                queue.clear();
-                onAnnounce('Đã xoá hết hàng chờ.');
-              }}
-              type="button"
-              variant="destructive"
-            >
-              Xoá hết
-            </Button>
-            <Button
-              className="min-h-11 px-3 text-sm font-bold"
-              data-queue-control="keep"
-              onClick={() => {
-                focusRef.current = 'clear';
-                setConfirming(false);
-              }}
-              type="button"
-              variant="outline"
-            >
-              Giữ lại
-            </Button>
+            {/* The two answers stay side by side when the line wraps. */}
+            <span className="flex gap-2">
+              <Button
+                aria-label="Xác nhận xoá hết hàng chờ"
+                className="min-h-11 px-3 text-sm font-bold"
+                onClick={() => {
+                  queue.clear();
+                  onAnnounce('Đã xoá hết hàng chờ.');
+                }}
+                type="button"
+                variant="destructive"
+              >
+                Xoá hết
+              </Button>
+              <Button
+                className="min-h-11 px-3 text-sm font-bold"
+                data-queue-control="keep"
+                onClick={() => {
+                  focusRef.current = 'clear';
+                  setConfirming(false);
+                }}
+                type="button"
+                variant="outline"
+              >
+                Giữ lại
+              </Button>
+            </span>
           </div>
         ) : (
           <Button
@@ -121,7 +126,7 @@ export function QueuePanel({
               {video.thumbnailUrl !== '' ? (
                 <img
                   alt=""
-                  className="aspect-video w-20 shrink-0 rounded-md bg-muted object-cover"
+                  className="aspect-video w-[min(5rem,20vw)] shrink-0 rounded-md bg-muted object-cover"
                   loading="lazy"
                   src={video.thumbnailUrl}
                 />
