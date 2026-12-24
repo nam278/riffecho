@@ -25,8 +25,10 @@ export function PlaylistResumeBar({
   onResume: () => void;
 }) {
   return (
+    // Covers the rows that scroll under it: `-top-4` takes back the page's
+    // `pt-4`, and `pr-2` the hard shadow a row draws past its right edge.
     <div
-      className="sticky top-0 z-10 flex flex-col gap-1 bg-background py-2"
+      className="sticky -top-4 z-10 -mr-2 flex flex-col gap-1 bg-background py-2 pr-2"
       data-resume=""
     >
       {/* `aria-disabled`, not `disabled`: the focus stays while opening. */}
