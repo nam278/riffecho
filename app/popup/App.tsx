@@ -25,10 +25,11 @@ export default function App() {
       data-skin-surface=""
     >
       <header className="shrink-0 border-b-2 border-foreground px-3 py-2.5">
-        <div className="flex items-center justify-between gap-2">
+        {/* Wraps in the wide-lettered skins instead of passing the edge. */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h1 className="comic-title shrink-0 text-2xl leading-none">RIFF ECHO!</h1>
 
-          <div className="flex shrink-0 items-center gap-1.5">
+          <div className="ml-auto flex shrink-0 items-center gap-1.5">
             <Button
               onClick={popup.openSidePanel}
               size="xs"
@@ -50,19 +51,19 @@ export default function App() {
           </div>
         </div>
 
-        <p className="mt-1 text-[10px] font-bold text-muted-foreground">
+        <p className="mt-1 text-[11px] font-bold text-muted-foreground">
           Cài đặt nhanh — lưu ngay trên máy.
         </p>
 
         {popup.inPageGate.hint !== null ? (
-          <p className="mt-1.5 text-[10px] leading-snug font-bold text-muted-foreground">
+          <p className="mt-1.5 text-[11px] leading-snug font-bold text-muted-foreground">
             {popup.inPageGate.hint}
           </p>
         ) : null}
 
         {popup.surfaceError !== null ? (
           <p
-            className="mt-2 rounded-md border-2 border-foreground/30 bg-destructive/15 px-2 py-1 text-[10px] leading-snug font-bold text-destructive"
+            className="mt-2 rounded-md border-2 border-foreground/30 bg-destructive/15 px-2 py-1 text-[11px] leading-snug font-bold text-destructive"
             role="alert"
           >
             {popup.surfaceError}

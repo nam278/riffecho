@@ -204,13 +204,13 @@ export function ScriptureLibrary({
         >
           <TabsList className="comic-shadow-sm flex h-auto! min-h-8 w-full min-w-0 justify-start rounded-lg border-2 border-foreground bg-muted/60 p-0.5">
             <TabsTrigger
-              className="h-6 min-w-fit flex-1 rounded-md px-1 text-[11px] font-black"
+              className="h-6 min-w-fit flex-1 rounded-md px-1 text-[11px] font-black text-foreground/80 dark:text-foreground/80"
               value="pages"
             >
               {DICTATION_GAME_LIBRARY_PAGES_TAB}
             </TabsTrigger>
             <TabsTrigger
-              className="h-6 min-w-fit flex-1 rounded-md px-1 text-[11px] font-black"
+              className="h-6 min-w-fit flex-1 rounded-md px-1 text-[11px] font-black text-foreground/80 dark:text-foreground/80"
               value="ngos"
             >
               {DICTATION_GAME_LIBRARY_NGOS_TAB}
@@ -228,7 +228,7 @@ export function ScriptureLibrary({
               ) : null}
               {pageProgress !== null ? (
                 <div className="flex items-center justify-between gap-2">
-                  <p className="text-[10px] font-black tracking-[0.08em] text-muted-foreground uppercase">
+                  <p className="text-[11px] font-black tracking-[0.08em] text-muted-foreground uppercase">
                     {pageProgress.total} trang chặng + 1 trang tổng kết
                   </p>
                   <p aria-live="polite" className="shrink-0 text-xs font-black whitespace-nowrap">
@@ -305,7 +305,7 @@ export function ScriptureLibrary({
 
   const renderHeader = (Title: ElementType, Description: ElementType) => (
     <div className="flex flex-col gap-1 pr-8">
-      <span className="inline-flex w-fit -rotate-2 items-center rounded-sm border-2 border-primary px-1.5 py-0.5 text-[8px] font-black tracking-[0.1em] text-primary uppercase">
+      <span className="inline-flex w-fit -rotate-2 items-center rounded-sm border-2 border-primary px-1.5 py-0.5 text-[11px] font-black tracking-[0.1em] text-primary uppercase">
         Chỉ đọc
       </span>
       <Title className="comic-title text-2xl leading-none">
@@ -434,7 +434,7 @@ function ShelfCard({
   const body = (
     <>
       <div className="flex items-center justify-between gap-1">
-        <span className="inline-flex -rotate-2 items-center rounded-sm border border-primary px-1 text-[8px] font-black tracking-[0.08em] text-primary uppercase">
+        <span className="inline-flex -rotate-2 items-center rounded-sm border border-primary px-1 text-[11px] font-black tracking-[0.08em] text-primary uppercase">
           {card.kind === 'chapter' ? `Chặng ${card.chapter}` : 'Tổng kết'}
         </span>
         {card.unlocked ? (
@@ -475,7 +475,7 @@ function ShelfCard({
       </p>
       <p
         className={cn(
-          'text-[10px] leading-snug font-bold',
+          'text-[11px] leading-snug font-bold',
           card.unlocked ? 'text-foreground' : 'text-muted-foreground',
         )}
       >

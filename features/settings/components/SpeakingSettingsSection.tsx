@@ -63,18 +63,18 @@ export function SpeakingSettingsSection({
             Máy nghe trên máy
           </p>
           <Badge
-            className="border-2 border-foreground bg-secondary text-[10px] font-black text-secondary-foreground"
+            className="border-2 border-foreground bg-secondary text-[11px] font-black text-secondary-foreground"
             variant="secondary"
           >
             {view.device.label}
           </Badge>
         </div>
-        <p className="text-[10px] leading-snug font-bold text-muted-foreground">
+        <p className="text-[11px] leading-snug font-bold text-muted-foreground">
           {view.device.hint}
         </p>
         {view.device.installError !== null ? (
           <p
-            className="text-[10px] leading-snug font-bold text-destructive"
+            className="text-[11px] leading-snug font-bold text-destructive"
             role="alert"
           >
             {view.device.installError}
@@ -82,7 +82,7 @@ export function SpeakingSettingsSection({
         ) : null}
         {view.device.showInstall ? (
           <Button
-            className="h-8 w-full text-[10px] font-black tracking-[0.08em] uppercase"
+            className="h-8 w-full text-[11px] font-black tracking-[0.08em] uppercase"
             disabled={view.device.installDisabled}
             onClick={speaking.install}
             type="button"
@@ -94,7 +94,7 @@ export function SpeakingSettingsSection({
         ) : null}
         {view.device.showSidePanelAction && speaking.onOpenSidePanel ? (
           <Button
-            className="h-8 w-full text-[10px] font-black tracking-[0.08em] uppercase"
+            className="h-8 w-full text-[11px] font-black tracking-[0.08em] uppercase"
             onClick={speaking.onOpenSidePanel}
             type="button"
             variant="outline"
@@ -111,18 +111,18 @@ export function SpeakingSettingsSection({
             Google Gemini
           </p>
           <Badge
-            className="border-2 border-foreground bg-secondary text-[10px] font-black text-secondary-foreground"
+            className="border-2 border-foreground bg-secondary text-[11px] font-black text-secondary-foreground"
             variant="secondary"
           >
             {view.gemini.keyConfigured ? 'Đã lưu key' : 'Chưa có key'}
           </Badge>
         </div>
-        <p className="text-[10px] leading-snug font-bold text-muted-foreground">
+        <p className="text-[11px] leading-snug font-bold text-muted-foreground">
           {view.gemini.hint}
         </p>
         {view.gemini.showKeyAction ? (
           <Button
-            className="h-8 w-full text-[10px] font-black tracking-[0.08em] uppercase"
+            className="h-8 w-full text-[11px] font-black tracking-[0.08em] uppercase"
             onClick={onOpenAiTab}
             type="button"
             variant="outline"
@@ -162,7 +162,7 @@ export function SpeakingSettingsSection({
                   <SelectItem key={model.id} value={model.id}>
                     <span className="flex min-w-0 flex-col">
                       <span className="truncate">{model.label}</span>
-                      <span className="text-[10px] font-bold text-muted-foreground">
+                      <span className="text-[11px] font-bold text-muted-foreground">
                         {model.hint}
                       </span>
                     </span>
@@ -176,7 +176,7 @@ export function SpeakingSettingsSection({
 
       <TtsSettingsSection />
 
-      <p className="rounded-md border-2 border-foreground/30 bg-muted/60 px-2 py-1.5 text-[10px] leading-snug font-bold text-muted-foreground">
+      <p className="rounded-md border-2 border-foreground/30 bg-muted/60 px-2 py-1.5 text-[11px] leading-snug font-bold text-muted-foreground">
         Máy nghe không lưu âm thanh hay bản chép. Chế độ trên máy không gửi
         audio ra ngoài; bật Ưu tiên AI thì audio được gửi tới Google Gemini
         trong lúc ghi và cần key Google Gemini.

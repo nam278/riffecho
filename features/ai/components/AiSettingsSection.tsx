@@ -45,7 +45,7 @@ function UsageMeterRow({
 }) {
   return (
     <div className="flex flex-col gap-1">
-      <div className="flex items-center justify-between gap-2 text-[10px] font-bold">
+      <div className="flex items-center justify-between gap-2 text-[11px] font-bold">
         <span>{usageMeterLabel(meterKey)}</span>
         <span
           className={cn(
@@ -226,13 +226,13 @@ export function AiSettingsSection({
               Lưu endpoint
             </Button>
           </div>
-          <p className="text-[10px] leading-snug font-bold text-muted-foreground">
+          <p className="text-[11px] leading-snug font-bold text-muted-foreground">
             Client tự nối <code>/chat/completions</code>. HTTPS bắt buộc; HTTP
             chỉ dùng được với localhost/127.0.0.1. Quyền chỉ xin cho origin của
             endpoint này.
           </p>
           {manualEndpointErrorCopy(ai.manualSaveError) ? (
-            <p className="text-[10px] leading-snug font-bold text-destructive">
+            <p className="text-[11px] leading-snug font-bold text-destructive">
               {manualEndpointErrorCopy(ai.manualSaveError)}
             </p>
           ) : null}
@@ -249,7 +249,7 @@ export function AiSettingsSection({
           </Label>
           {ai.keyConfigured ? (
             <Badge
-              className="border-2 border-foreground bg-secondary text-[10px] font-black text-secondary-foreground"
+              className="border-2 border-foreground bg-secondary text-[11px] font-black text-secondary-foreground"
               variant="secondary"
             >
               Đã lưu
@@ -305,11 +305,11 @@ export function AiSettingsSection({
           ) : null}
         </div>
         {ai.keyReadFailed ? (
-          <p className="text-[10px] leading-snug font-bold text-destructive">
+          <p className="text-[11px] leading-snug font-bold text-destructive">
             Không đọc được key đã lưu. Đóng rồi mở lại Cài đặt để thử lại.
           </p>
         ) : (
-          <p className="text-[10px] leading-snug font-bold text-muted-foreground">
+          <p className="text-[11px] leading-snug font-bold text-muted-foreground">
             {ai.keyConfigured
               ? 'Key đã được lưu trên máy. Nhập key mới nếu muốn thay.'
               : ai.isManual
@@ -318,7 +318,7 @@ export function AiSettingsSection({
           </p>
         )}
         {keyError ? (
-          <p className="text-[10px] leading-snug font-bold text-destructive">
+          <p className="text-[11px] leading-snug font-bold text-destructive">
             {keyError}
           </p>
         ) : null}
@@ -363,7 +363,7 @@ export function AiSettingsSection({
                 Dùng
               </Button>
             </div>
-            <p className="text-[10px] leading-snug font-bold text-muted-foreground">
+            <p className="text-[11px] leading-snug font-bold text-muted-foreground">
               Provider tự cấu hình không có catalog; nhập đúng Model ID mà
               endpoint chấp nhận.
             </p>
@@ -408,7 +408,7 @@ export function AiSettingsSection({
                 >
                   <span className="flex min-w-0 flex-col">
                     <span className="truncate">{model.name}</span>
-                    <span className="text-[10px] font-bold text-muted-foreground">
+                    <span className="text-[11px] font-bold text-muted-foreground">
                       {aiModelPrice(model)}
                     </span>
                   </span>
@@ -419,7 +419,7 @@ export function AiSettingsSection({
         ) : null}
 
         {!ai.isManual && ai.modelsStatus === 'error' ? (
-          <p className="text-[10px] leading-snug font-bold text-destructive">
+          <p className="text-[11px] leading-snug font-bold text-destructive">
             {aiFailureCopy(ai.modelsError ?? 'failed', ai.providerLabel)}
           </p>
         ) : null}
@@ -427,13 +427,13 @@ export function AiSettingsSection({
         {!ai.isManual &&
         ai.modelsStatus === 'ready' &&
         ai.models.length === 0 ? (
-          <p className="text-[10px] leading-snug font-bold text-muted-foreground">
+          <p className="text-[11px] leading-snug font-bold text-muted-foreground">
             Catalog không trả về model chat. Nhập ID thủ công hoặc thử lại.
           </p>
         ) : null}
 
         {!ai.isManual && ai.selectedModel ? (
-          <p className="text-[10px] leading-snug font-bold text-muted-foreground">
+          <p className="text-[11px] leading-snug font-bold text-muted-foreground">
             {aiModelPrice(ai.selectedModel)}
             {manualModel ? ' · ID thủ công' : ''}
           </p>
@@ -498,7 +498,7 @@ export function AiSettingsSection({
             ))}
           </ToggleGroup>
           {efforts.includes('none') ? (
-            <p className="text-[10px] font-bold text-muted-foreground">
+            <p className="text-[11px] font-bold text-muted-foreground">
               Tắt = không thinking, dịch nhanh hơn; chất lượng có thể giảm.
             </p>
           ) : null}
@@ -524,16 +524,16 @@ export function AiSettingsSection({
         </div>
 
         {!ai.keyConfigured ? (
-          <p className="text-[10px] leading-snug font-bold text-muted-foreground">
+          <p className="text-[11px] leading-snug font-bold text-muted-foreground">
             Lưu key để xem giới hạn 5 giờ, tuần và tháng của {ai.providerLabel}.
           </p>
         ) : ai.usageStatus === 'loading' ? (
-          <p className="text-[10px] font-bold text-muted-foreground">
+          <p className="text-[11px] font-bold text-muted-foreground">
             Đang kiểm tra key…
           </p>
         ) : ai.usageStatus === 'error' ? (
           <div className="flex flex-col gap-1">
-            <p className="text-[10px] leading-snug font-bold text-destructive">
+            <p className="text-[11px] leading-snug font-bold text-destructive">
               {aiFailureCopy(ai.usageError ?? 'failed', ai.providerLabel)}
             </p>
             <Button
@@ -548,7 +548,7 @@ export function AiSettingsSection({
             </Button>
           </div>
         ) : usageMeters.length === 0 ? (
-          <p className="text-[10px] leading-snug font-bold text-muted-foreground">
+          <p className="text-[11px] leading-snug font-bold text-muted-foreground">
             Provider này không trả về số liệu usage. Key vẫn dùng được nếu
             model chạy.
           </p>
@@ -568,7 +568,7 @@ export function AiSettingsSection({
           <p className="text-[11px] font-black tracking-[0.08em] uppercase">
             Cache AI
           </p>
-          <p className="text-[10px] leading-snug font-bold text-muted-foreground">
+          <p className="text-[11px] leading-snug font-bold text-muted-foreground">
             Xoá bản dịch AI và giải thích câu đã lưu trên máy này.
           </p>
         </div>
@@ -578,6 +578,7 @@ export function AiSettingsSection({
           onClick={() => {
             void clearCache();
           }}
+          className="text-foreground [&_svg]:text-destructive"
           size="xs"
           type="button"
           variant="destructive"
@@ -587,7 +588,7 @@ export function AiSettingsSection({
         </Button>
       </div>
 
-      <p className="rounded-md border-2 border-foreground/30 bg-muted/60 px-2 py-1.5 text-[10px] leading-snug font-bold text-muted-foreground">
+      <p className="rounded-md border-2 border-foreground/30 bg-muted/60 px-2 py-1.5 text-[11px] leading-snug font-bold text-muted-foreground">
         Key và system prompt tuỳ chỉnh chỉ lưu trong chrome.storage.local trên
         máy này, không đồng bộ và không được mã hoá — ai mở được profile Chrome
         có thể đọc chúng. Chỉ khi bật nguồn dịch AI, câu đang chọn, câu trước đó
@@ -601,7 +602,7 @@ export function AiSettingsSection({
       </p>
 
       {ai.isManual ? (
-        <p className="rounded-md border-2 border-foreground/30 bg-muted/60 px-2 py-1.5 text-[10px] leading-snug font-bold text-muted-foreground">
+        <p className="rounded-md border-2 border-foreground/30 bg-muted/60 px-2 py-1.5 text-[11px] leading-snug font-bold text-muted-foreground">
           Base URL và key (nếu có) chỉ lưu trên máy này. Request đi thẳng tới
           origin bạn đã cấp quyền; đổi endpoint sẽ xoá key manual cũ để không
           gửi credential sang host mới.

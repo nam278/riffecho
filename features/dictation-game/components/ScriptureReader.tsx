@@ -172,10 +172,10 @@ export function ScriptureReader({
     >
       <div className="border-b-2 border-foreground/20 bg-secondary/40 px-3 pt-3 pb-2">
         <div className="flex items-start justify-between gap-2 pr-8">
-          <span className="riff-scripture__stamp inline-flex -rotate-2 items-center rounded-sm border-2 border-primary px-1.5 py-0.5 text-[9px] font-black tracking-[0.08em] text-primary uppercase">
+          <span className="riff-scripture__stamp inline-flex -rotate-2 items-center rounded-sm border-2 border-primary px-1.5 py-0.5 text-[11px] font-black tracking-[0.08em] text-primary uppercase">
             {dictationGameScriptureStamp(page.page)}
           </span>
-          <span className="shrink-0 text-[9px] font-black tracking-widest text-muted-foreground uppercase">
+          <span className="shrink-0 text-[11px] font-black tracking-widest text-muted-foreground uppercase">
             {dictationGameScriptureProgress(page.page)}
           </span>
         </div>
@@ -202,7 +202,7 @@ export function ScriptureReader({
 
         {finalStatus !== null ? (
           <div className="rounded-md border-2 border-foreground/30 bg-secondary/40 px-3 py-2">
-            <p className="text-[9px] font-black tracking-widest text-muted-foreground uppercase">
+            <p className="text-[11px] font-black tracking-widest text-muted-foreground uppercase">
               {dictationGameFinalProgressLabel(finalStatus)}
             </p>
             <p

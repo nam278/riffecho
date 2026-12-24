@@ -36,27 +36,27 @@ export function PrestigeCard({ prestige, onPrestige }: PrestigeCardProps) {
     >
       <span aria-hidden="true" className="riff-prestige__sweep" />
       <div className="relative z-10 flex flex-col gap-1">
-        <p className="text-[9px] font-black tracking-widest text-primary uppercase">
+        <p className="text-[11px] font-black tracking-widest text-primary uppercase">
           {dictationGamePrestigeEyebrow(prestige)}
         </p>
         <p className="comic-title text-lg leading-none">
           {DICTATION_GAME_PRESTIGE_HEADING}
         </p>
-        <p className="text-[10px] leading-snug font-bold">
+        <p className="text-[11px] leading-snug font-bold">
           {dictationGamePrestigeSummaryLine(prestige)}
         </p>
         <p
           className={cn(
-            'text-[10px] leading-snug font-bold',
+            'text-[11px] leading-snug font-bold',
             !prestige.finalStatus.complete && 'text-primary',
           )}
         >
           {dictationGamePrestigeMissingLine(prestige.finalStatus)}
         </p>
-        <p className="text-[10px] leading-snug font-bold">
+        <p className="text-[11px] leading-snug font-bold">
           {dictationGamePrestigeNextLine(prestige)}
         </p>
-        <p className="text-[9px] leading-snug text-muted-foreground">
+        <p className="text-[11px] leading-snug text-muted-foreground">
           {DICTATION_GAME_PRESTIGE_DESCRIPTION}
         </p>
         <Button
