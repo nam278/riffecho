@@ -88,7 +88,7 @@ async function open() {
 const log = () => document.querySelector<HTMLElement>('[role="region"]')!;
 const note = () =>
   Array.from(document.querySelectorAll('p')).find((node) =>
-    node.textContent?.startsWith('Chỉ gửi câu hỏi + ngữ cảnh'),
+    node.textContent?.startsWith('Gửi câu hỏi, lịch sử và ngữ cảnh'),
   )!;
 
 describe('Hỏi AI when space is short', () => {

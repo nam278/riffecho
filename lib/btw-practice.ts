@@ -8,9 +8,12 @@ import type { AiMessage } from './ai';
 import { isVideoId } from './youtube';
 
 export const PRACTICE_LABEL = 'Tạo context luyện nói';
-/** Said after "Chỉ gửi …" where a chat has a video: the button sends more. */
-export const PRACTICE_SENDS_NOTE =
-  'riêng Tạo context luyện nói (cả khi đang chat) gửi tiêu đề, kênh, link, trích phụ đề hoặc một tình huống';
+/** The line under a chat: what goes out, to whom, and that nothing is kept. */
+export function btwDisclosure(providerLabel: string, video: boolean): string {
+  return video
+    ? `Gửi câu hỏi, lịch sử và ngữ cảnh đã chọn tới ${providerLabel}; ${PRACTICE_LABEL} gửi thêm tiêu đề, kênh, link, phụ đề. Không lưu lại.`
+    : `Gửi câu hỏi và lịch sử chat tới ${providerLabel}; ${PRACTICE_LABEL} gửi thêm một tình huống. Không lưu lại.`;
+}
 /** Most of a transcript that goes into the request. */
 export const PRACTICE_TRANSCRIPT_MAX_CHARS = 12_000;
 

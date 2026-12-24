@@ -252,7 +252,9 @@ describe('Hỏi AI', () => {
     const composer = document.querySelector('textarea') as HTMLTextAreaElement;
     expect(document.activeElement).toBe(composer);
     expect(footer?.contains(composer)).toBe(true);
-    expect(footer?.textContent).toContain('Chỉ gửi câu hỏi');
+    expect(footer?.textContent).toContain('Gửi câu hỏi');
+    // A rule above the field: what scrolls ends at a line, not mid-sentence.
+    expect(footer?.className).toContain('border-t-2');
     expect(header.contains(button('Cuộc trò chuyện mới'))).toBe(true);
     expect(body.textContent).toContain('an answer');
     await drag(composer, 300);

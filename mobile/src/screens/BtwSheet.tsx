@@ -16,13 +16,12 @@ import { PracticeContextButton } from '@riff/components/PracticeContextButton';
 import { Button } from '@riff/components/ui/button';
 import { Textarea } from '@riff/components/ui/textarea';
 import { ToggleGroup, ToggleGroupItem } from '@riff/components/ui/toggle-group';
-import { PRACTICE_SENDS_NOTE } from '@/lib/btw-practice';
+import { btwDisclosure } from '@/lib/btw-practice';
 import { cn } from '@/lib/utils';
 
 import { BottomSheet } from '@/app/BottomSheet';
 import { useShortBody } from '@/app/use-short-body';
 import {
-  BTW_HISTORY_MAX_MESSAGES,
   BTW_QUESTION_MAX_LENGTH,
   btwFailureCopy,
   type BtwContext,
@@ -46,7 +45,6 @@ type BtwSheetProps = {
   description?: string;
   emptyHint?: string;
   placeholder?: string;
-  footerNote?: string;
 };
 
 const CONTEXT_LABELS: Record<BtwContext, string> = {
@@ -81,7 +79,6 @@ export function BtwSheet({
   description = BTW_DESCRIPTION,
   emptyHint = 'Hỏi nối tiếp về video hoặc câu đang học. Chat chỉ nằm trong phiên app.',
   placeholder,
-  footerNote,
 }: BtwSheetProps) {
   const loading = conversation.status === 'loading';
   const lastMessage =
@@ -147,8 +144,7 @@ export function BtwSheet({
 
   const note = (
     <p className="mt-2 shrink-0 text-[10px] leading-snug font-bold text-muted-foreground">
-      {footerNote ??
-        `Chỉ gửi câu hỏi + ngữ cảnh đã chọn tới ${providerLabel}; ${PRACTICE_SENDS_NOTE}. Chat chỉ trong phiên app · giữ ${BTW_HISTORY_MAX_MESSAGES / 2} lượt gần nhất.`}
+      {btwDisclosure(providerLabel, conversation.practice.video)}
     </p>
   );
 
@@ -169,6 +165,7 @@ export function BtwSheet({
         ) : null
       }
       bodyClassName="flex flex-col"
+      footerClassName="border-t-2 border-foreground/20 pt-2"
       footer={
         <>
           <div className="flex items-end gap-1.5">
