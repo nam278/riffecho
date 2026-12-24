@@ -263,6 +263,14 @@ export function createOsSpeechSession(): SpeechSession {
     },
     stop: async () => {
       if (!started) {
+        // Still starting (or already dead): supersede the attempt so it
+        // never starts or retries, and still stop the native recognizer.
+        generation += 1;
+        try {
+          await SpeechRecognition.stop();
+        } catch {
+          // Nothing was running.
+        }
         await detach();
         return lastText;
       }

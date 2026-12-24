@@ -42,9 +42,14 @@ vi.mock('@/platform/recorder', () => ({
   pushLevel: (prev: number[], level: number) => [...prev, level],
 }));
 
+const mic = vi.hoisted(() => ({
+  check: vi.fn(async () => 'granted'),
+  request: vi.fn(async () => 'granted'),
+}));
+
 vi.mock('@/platform/mic-permission', () => ({
-  checkMicPermission: async () => 'granted',
-  requestMicPermission: async () => 'granted',
+  checkMicPermission: () => mic.check(),
+  requestMicPermission: () => mic.request(),
 }));
 
 let root: Root | null = null;
@@ -78,6 +83,8 @@ beforeEach(() => {
   stopHandle.mockClear();
   cancelHandle.mockClear();
   startRecordingMock.mockClear();
+  mic.check.mockImplementation(async () => 'granted');
+  mic.request.mockImplementation(async () => 'granted');
   if (typeof URL.createObjectURL !== 'function') {
     URL.createObjectURL = () => 'blob:fake';
   }
@@ -189,6 +196,57 @@ describe('useRecorder auto-stop (extension parity)', () => {
       );
     } finally {
       (globalThis as { Audio: typeof Audio }).Audio = originalAudio;
+    }
+  });
+});
+
+describe('useRecorder stop and permission edges', () => {
+  it('still ends the live session when the recorder fails to stop', async () => {
+    const onRecordingStop = vi.fn();
+    stopHandle.mockRejectedValueOnce(new Error('MediaRecorder failed'));
+    mount({ onRecordingStop });
+    await startAndSettle();
+    await act(async () => {
+      await controller?.stop();
+    });
+    expect(controller?.stage).toBe('error');
+    expect(onRecordingStop).toHaveBeenCalledTimes(1);
+  });
+
+  it('records when only speech recognition is denied', async () => {
+    mic.check.mockImplementation(async () => 'denied');
+    mic.request.mockImplementation(async () => 'denied');
+    mount({});
+    await startAndSettle();
+    expect(controller?.stage).toBe('recording');
+    expect(controller?.permission).toBe('granted');
+  });
+
+  it('reports denied when the microphone itself refuses', async () => {
+    mic.check.mockImplementation(async () => 'denied');
+    mic.request.mockImplementation(async () => 'denied');
+    startRecordingMock.mockRejectedValueOnce(
+      Object.assign(new Error('no'), { name: 'NotAllowedError' }),
+    );
+    mount({});
+    await startAndSettle();
+    expect(controller?.stage).toBe('error');
+    expect(controller?.errorKind).toBe('denied');
+    expect(controller?.permission).toBe('denied');
+  });
+
+  it('does not start recording when the page is hidden after the prompt', async () => {
+    mic.check.mockImplementation(async () => 'prompt');
+    mount({});
+    const hidden = vi
+      .spyOn(document, 'hidden', 'get')
+      .mockReturnValue(true);
+    try {
+      await startAndSettle();
+      expect(startRecordingMock).not.toHaveBeenCalled();
+      expect(controller?.stage).toBe('idle');
+    } finally {
+      hidden.mockRestore();
     }
   });
 });

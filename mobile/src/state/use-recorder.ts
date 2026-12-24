@@ -210,14 +210,21 @@ export function useRecorder(options: UseRecorderOptions = {}): RecorderControlle
         if (!isCurrent()) return;
         setPermission(next);
       }
-      if (next !== 'granted') {
-        setErrorKind(next === 'denied' ? 'denied' : 'failed');
+      // The iOS status also covers speech recognition, so `denied` may
+      // still have a usable microphone: let getUserMedia decide.
+      if (next !== 'granted' && next !== 'denied') {
+        setErrorKind('failed');
         setStage('error');
         return;
       }
       await optionsRef.current.pauseBeforeRecord?.();
       await sleep(PAUSE_SETTLE_MS);
       if (!isCurrent()) return;
+      // The app may have left the screen behind a permission prompt.
+      if (document.hidden) {
+        setStage('idle');
+        return;
+      }
       const handle = await startRecording();
       if (!isCurrent()) {
         // Cancelled while arming (reset/unmount): never orphan-record.
@@ -225,6 +232,7 @@ export function useRecorder(options: UseRecorderOptions = {}): RecorderControlle
         return;
       }
       handleRef.current = handle;
+      setPermission('granted');
       unsubscribeLevelRef.current = handle.onLevel((level) => {
         setBars((prev) => pushLevel(prev, level));
       });
@@ -275,6 +283,7 @@ export function useRecorder(options: UseRecorderOptions = {}): RecorderControlle
       result = await handle.stop();
     } catch {
       if (!isCurrent()) return;
+      optionsRef.current.onRecordingStop?.();
       setErrorKind('failed');
       setStage('error');
       return;

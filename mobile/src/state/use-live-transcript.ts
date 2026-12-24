@@ -73,11 +73,13 @@ export function useLiveTranscript(
   // Engine chosen by the last probe (Settings → Nghe & Nói). Player remounts per
   // route, so the probe at mount is authoritative for the whole screen.
   const engineRef = useRef<LiveTranscriptEngine>('device');
-  // Superseded-start guard: reset/stop/new-start bump this so a late
-  // settle of an older startSession (success OR the engine's 'cancelled'
-  // sentinel) is swallowed instead of overwriting fresh state or showing
-  // the sentinel as an alert.
+  // Superseded-session guard: reset/new-start/unmount bump this so a late
+  // settle of an older session (start, stop or callback) is swallowed
+  // instead of landing on the next sentence.
   const startGenerationRef = useRef(0);
+  // Stop keeps the session current (its errors and final text still count)
+  // but its pending start and live partials no longer matter.
+  const stoppedRef = useRef(false);
 
   const refreshAvailability = useCallback(async () => {
     let preferAi = false;
@@ -117,14 +119,16 @@ export function useLiveTranscript(
       const gen = ++startGenerationRef.current;
       const isCurrent = () => gen === startGenerationRef.current;
       failedRef.current = false;
+      stoppedRef.current = false;
       interimRef.current = '';
       setInterim('');
       setText('');
       setError(null);
       setStatus('connecting');
+      const isStarting = () => isCurrent() && !stoppedRef.current;
 
       const onPartial = (partial: string) => {
-        if (!isCurrent()) return;
+        if (!isStarting()) return;
         interimRef.current = partial;
         setInterim(partial);
         setStatus((current) =>
@@ -138,7 +142,7 @@ export function useLiveTranscript(
         setStatus('error');
       };
       const onLive = () => {
-        if (!isCurrent()) return;
+        if (!isStarting()) return;
         setStatus((current) =>
           current === 'error' ? current : 'listening',
         );
@@ -174,7 +178,7 @@ export function useLiveTranscript(
             onError,
           });
         }
-        if (!isCurrent()) return;
+        if (!isStarting()) return;
         // A successful start (including a legacy-retry recovery) clears any
         // error latched during the attempt, so Kiểm tra is not blocked by a
         // path that ultimately worked.
@@ -184,7 +188,8 @@ export function useLiveTranscript(
       } catch (sessionError) {
         // Superseded (reset/stopped/restarted meanwhile): swallow — notably
         // the engine's 'cancelled' sentinel must never become alert text.
-        if (!isCurrent()) return;
+        // A real failure while stopping already arrived through onError.
+        if (!isStarting()) return;
         failedRef.current = true;
         setError(
           sessionError instanceof Error && sessionError.message
@@ -198,13 +203,15 @@ export function useLiveTranscript(
   );
 
   const stopSession = useCallback(async (): Promise<string> => {
-    startGenerationRef.current += 1;
+    const gen = startGenerationRef.current;
+    stoppedRef.current = true;
     const session = sessionRef.current;
     sessionRef.current = null;
     let finalText = interimRef.current;
     if (session !== null) {
       finalText = (await session.stop()) || finalText;
     }
+    if (gen !== startGenerationRef.current) return finalText;
     setText(finalText);
     setInterim('');
     interimRef.current = '';

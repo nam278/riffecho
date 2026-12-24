@@ -80,6 +80,23 @@ describe('createOsSpeechSession cancel races', () => {
     expect(onError).not.toHaveBeenCalled();
   });
 
+  it('stop while still starting stops the native recognizer and never retries', async () => {
+    const session = createOsSpeechSession();
+    const onError = vi.fn();
+    const startPromise = session.start({
+      language: 'en-US',
+      onPartial: vi.fn(),
+      onError,
+    });
+    const settled = expect(startPromise).rejects.toThrow('cancelled');
+    await vi.waitFor(() => expect(start).toHaveBeenCalledTimes(1));
+    await session.stop();
+    expect(stop).toHaveBeenCalledTimes(1);
+    await settled;
+    expect(start).toHaveBeenCalledTimes(1);
+    expect(onError).not.toHaveBeenCalled();
+  });
+
   it('healthy start still resolves after the grace window', async () => {
     const session = createOsSpeechSession();
     const onError = vi.fn();
