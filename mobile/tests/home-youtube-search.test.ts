@@ -80,7 +80,11 @@ function answerSearch() {
   );
 }
 
-function fakeStorage(videos: string[] = []) {
+function fakeStorage(
+  videos: string[] = [],
+  overrides: Record<string, unknown> = {},
+  aiKey: string | null = null,
+) {
   const settings = {
     lookupEnabled: true,
     translationEnabled: true,
@@ -96,6 +100,7 @@ function fakeStorage(videos: string[] = []) {
     aiBtwEnabled: false,
     aiBtwSystemPrompt: '',
     practiceMode: 'watch',
+    ...overrides,
   };
   const ids = [...videos];
   return {
@@ -118,7 +123,7 @@ function fakeStorage(videos: string[] = []) {
       activeSegmentId: 's2',
       lastOpenedAt: 100 - ids.indexOf(id),
     })),
-    getAiKey: vi.fn(async () => null),
+    getAiKey: vi.fn(async () => aiKey),
     removeVideo: vi.fn(async (id: string) => {
       ids.splice(ids.indexOf(id), 1);
     }),
@@ -138,6 +143,8 @@ async function settle(): Promise<void> {
 async function renderHome(
   onOpenPlayer: (id: string, mode: string) => void = () => undefined,
   videos: string[] = [],
+  overrides: Record<string, unknown> = {},
+  aiKey: string | null = null,
 ) {
   const container = document.createElement('div');
   document.body.appendChild(container);
@@ -146,7 +153,7 @@ async function renderHome(
   await act(async () => {
     root.render(
       createElement(HomeScreen, {
-        storage: fakeStorage(videos),
+        storage: fakeStorage(videos, overrides, aiKey),
         onOpenPlayer: onOpenPlayer as never,
       }),
     );
@@ -330,23 +337,120 @@ describe('Home YouTube search', () => {
     );
     const onOpenPlayer = vi.fn();
     const container = await renderHome(onOpenPlayer);
+    // The live region is mounted before it has anything to say.
+    const status = container.querySelector('[role="status"]');
+    expect(status?.textContent).toBe('');
     await typeAndSubmit(container, 'learn english');
     const first = button(container, 'Mở Learn English Speaking');
     const second = button(container, 'Mở Second Lesson');
+    first?.focus();
     await click(first);
 
-    const status = container.querySelectorAll('[role="status"]');
-    expect(status).toHaveLength(1);
-    expect(status[0]?.textContent).toBe('Đang mở…');
-    expect(first?.parentElement?.contains(status[0] as Node)).toBe(true);
-    expect(second?.disabled).toBe(true);
+    expect(container.querySelectorAll('[role="status"]')).toHaveLength(1);
+    expect(container.querySelector('[role="status"]')).toBe(status);
+    expect(status?.textContent).toBe('Đang mở…');
+    expect(first?.parentElement?.textContent).toContain('Đang mở…');
+    expect(second?.parentElement?.textContent).not.toContain('Đang mở…');
+    // aria-disabled, not disabled: the tapped card keeps focus.
+    expect(first?.disabled).toBe(false);
+    expect(first?.getAttribute('aria-disabled')).toBe('true');
+    expect(first?.getAttribute('aria-busy')).toBe('true');
+    expect(document.activeElement).toBe(first);
+    expect(second?.getAttribute('aria-disabled')).toBe('true');
+    expect(second?.getAttribute('aria-busy')).toBeNull();
     expect(second?.className).not.toContain('opacity');
+
+    await click(second);
+    expect(loadCaptionsMock).toHaveBeenCalledTimes(1);
 
     await act(async () => {
       finish({ ok: true, cached: false });
     });
     await settle();
     expect(onOpenPlayer).toHaveBeenCalledWith('abc123XYZ-_', 'watch');
+    expect(onOpenPlayer).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens nothing else while a new search is in flight', async () => {
+    answerSearch();
+    const onOpenPlayer = vi.fn();
+    const container = await renderHome(onOpenPlayer, ['v1']);
+    await typeAndSubmit(container, 'learn english');
+
+    let answer: (response: Response) => void = () => undefined;
+    nativeFetchMock.mockImplementation(
+      () => new Promise((resolve) => (answer = resolve)),
+    );
+    await typeAndSubmit(container, 'second lesson');
+    const card = button(container, 'Mở Learn English Speaking');
+    expect(card?.getAttribute('aria-disabled')).toBe('true');
+    expect(container.querySelector('[role="status"]')?.textContent).toBe(
+      'Đang tìm video…',
+    );
+    await click(card);
+    expect(loadCaptionsMock).not.toHaveBeenCalled();
+    expect(onOpenPlayer).not.toHaveBeenCalled();
+
+    await act(async () => {
+      answer(new Response(JSON.stringify(SEARCH_FIXTURE), { status: 200 }));
+    });
+    await settle();
+    expect(
+      button(container, 'Mở Learn English Speaking')?.getAttribute(
+        'aria-disabled',
+      ),
+    ).toBeNull();
+    expect(container.querySelector('[role="status"]')?.textContent).toBe('');
+  });
+
+  it('keeps recents inert while a search or a pasted link loads', async () => {
+    let answer: (response: Response) => void = () => undefined;
+    nativeFetchMock.mockImplementation(
+      () => new Promise((resolve) => (answer = resolve)),
+    );
+    const onOpenPlayer = vi.fn();
+    const container = await renderHome(onOpenPlayer, ['v1']);
+    await typeAndSubmit(container, 'learn english');
+    await click(button(container, 'Mở Video v1'));
+    expect(onOpenPlayer).not.toHaveBeenCalled();
+    await act(async () => {
+      answer(new Response(JSON.stringify(SEARCH_FIXTURE), { status: 200 }));
+    });
+    await settle();
+    await click(buttonByText(container, 'Đóng'));
+
+    let finish: (value: unknown) => void = () => undefined;
+    loadCaptionsMock.mockImplementationOnce(
+      () => new Promise((resolve) => (finish = resolve)),
+    );
+    await typeAndSubmit(container, 'https://youtu.be/abc123XYZ-_');
+    await click(button(container, 'Mở Video v1'));
+    expect(onOpenPlayer).not.toHaveBeenCalled();
+    await act(async () => {
+      finish({ ok: true, cached: false });
+    });
+    await settle();
+    expect(onOpenPlayer.mock.calls).toEqual([['abc123XYZ-_', 'watch']]);
+  });
+
+  it('Đóng moves focus to the recents heading, not into the keyboard', async () => {
+    answerSearch();
+    const container = await renderHome(undefined, ['v1']);
+    await typeAndSubmit(container, 'learn english');
+    await click(buttonByText(container, 'Đóng'));
+    const focused = document.activeElement as HTMLElement;
+    expect(focused.tagName).toBe('H2');
+    expect(focused.textContent).toBe('Tiếp tục học');
+    expect(focused.getAttribute('tabindex')).toBe('-1');
+  });
+
+  it('Đóng without recents focuses the empty-state title', async () => {
+    answerSearch();
+    const container = await renderHome();
+    await typeAndSubmit(container, 'learn english');
+    await click(buttonByText(container, 'Đóng'));
+    expect(document.activeElement?.textContent).toBe('Chưa có video nào');
+    expect(document.activeElement?.getAttribute('tabindex')).toBe('-1');
   });
 
   it('shows an open error inside the tapped card', async () => {
@@ -364,7 +468,7 @@ describe('Home YouTube search', () => {
     expect(alerts).toHaveLength(1);
     expect(alerts[0]?.textContent).toContain('không có phụ đề');
     expect(second?.parentElement?.contains(alerts[0] as Node)).toBe(true);
-    expect(second?.disabled).toBe(false);
+    expect(second?.getAttribute('aria-disabled')).toBeNull();
   });
 
   it('shows an inline error when the search request fails', async () => {
@@ -377,7 +481,55 @@ describe('Home YouTube search', () => {
   });
 });
 
+describe('Home `/btw` in the smart input', () => {
+  it('opens the quick chat with the question instead of searching', async () => {
+    const container = await renderHome(
+      undefined,
+      [],
+      { aiBtwEnabled: true },
+      'key',
+    );
+    await typeAndSubmit(container, '/btw what is a riff');
+    expect(container.textContent).toContain('không kèm video');
+    expect(
+      [...container.querySelectorAll('textarea')].map((node) => node.value),
+    ).toContain('what is a riff');
+    expect(field(container).value).toBe('');
+    expect(nativeFetchMock).not.toHaveBeenCalled();
+    expect(loadCaptionsMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [{ aiBtwEnabled: true }, 'Chưa cấu hình'],
+    [{ aiBtwEnabled: false }, 'Chưa bật /btw'],
+  ])('only shows the locked hint while /btw is unavailable %o', async (overrides, hint) => {
+    const container = await renderHome(undefined, [], overrides);
+    await typeAndSubmit(container, '/btw what is a riff');
+    expect(container.textContent).toContain(hint);
+    expect(container.textContent).not.toContain('không kèm video');
+    expect(field(container).value).toBe('/btw what is a riff');
+    expect(nativeFetchMock).not.toHaveBeenCalled();
+  });
+});
+
 describe('Home recents', () => {
+  it('puts the position before the channel', async () => {
+    const container = await renderHome(undefined, ['v1', 'v2']);
+    expect(button(container, 'Mở Video v2')?.textContent).toContain(
+      'Câu 2/4 · Kênh A',
+    );
+  });
+
+  it('a search clears an armed delete confirm', async () => {
+    answerSearch();
+    const container = await renderHome(undefined, ['v1']);
+    await click(button(container, 'Xoá Video v1'));
+    expect(container.textContent).toContain('Xoá video này');
+    await typeAndSubmit(container, 'learn english');
+    await click(buttonByText(container, 'Đóng'));
+    expect(container.textContent).not.toContain('Xoá video này');
+  });
+
   it('shows one short empty state', async () => {
     const container = await renderHome();
     expect(container.textContent).toContain('Chưa có video nào');
@@ -395,7 +547,7 @@ describe('Home recents', () => {
     // Recent rows stay compact: no bar.
     const other = button(container, 'Mở Video v2');
     expect(other?.querySelector('.riff-progress')).toBeNull();
-    expect(other?.textContent).toContain('Kênh A · Câu 2/4');
+    expect(other?.textContent).toContain('Câu 2/4 · Kênh A');
   });
 
   it('delete is a quiet icon with a destructive two-step confirm', async () => {

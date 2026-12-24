@@ -72,6 +72,13 @@ const SECTION_TITLE =
 
 const ROW_THUMB = 'aspect-video w-24 shrink-0 rounded-md bg-muted object-cover';
 
+/** The one open or search in flight; nothing else starts until it settles. */
+type Pending =
+  | { kind: 'link' }
+  | { kind: 'search' }
+  | { kind: 'recent' }
+  | { kind: 'result'; videoId: string };
+
 type HomeProps = {
   storage: RiffStorage;
   onOpenPlayer: (videoId: string, mode: PracticeMode) => void;
@@ -83,14 +90,23 @@ export function HomeScreen({ storage, onOpenPlayer }: HomeProps) {
   // YouTube search (#209): session-memory only, never persisted.
   const [searchItems, setSearchItems] = useState<YoutubeSearchItem[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
-  const [searchBusy, setSearchBusy] = useState(false);
   const searchGenerationRef = useRef(0);
   const [openError, setOpenError] = useState<{
     videoId: string;
     message: string;
   } | null>(null);
-  const [openingVideoId, setOpeningVideoId] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [pending, setPendingState] = useState<Pending | null>(null);
+  // The ref settles two taps in one frame before state has re-rendered.
+  const pendingRef = useRef<Pending | null>(null);
+  const setPending = (next: Pending | null) => {
+    pendingRef.current = next;
+    setPendingState(next);
+  };
+  // Đóng removes itself: focus moves to the heading that replaces the
+  // results (never the input, which would pop the keyboard).
+  const recentsHeadingRef = useRef<HTMLHeadingElement | null>(null);
+  const focusRecentsRef = useRef(false);
+  const headerActionsRef = useRef<HTMLDivElement | null>(null);
   const [recents, setRecents] = useState<RecentItem[]>([]);
   const [resumeMode, setResumeMode] = useState<PracticeMode | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -199,11 +215,25 @@ export function HomeScreen({ storage, onOpenPlayer }: HomeProps) {
 
   const input = classifyHomeInput(draft);
   const isLink = input.kind === 'video' || input.kind === 'invalid-link';
-  const pending = busy || searchBusy || openingVideoId !== null;
+  const inert = pending !== null;
   const showResults = searchQuery !== '';
+  const announcement =
+    pending?.kind === 'search'
+      ? 'Đang tìm video…'
+      : pending?.kind === 'result'
+        ? 'Đang mở…'
+        : btwHintOpen && settings !== null
+          ? btwLockedHint
+          : '';
+
+  useEffect(() => {
+    if (showResults || !focusRecentsRef.current) return;
+    focusRecentsRef.current = false;
+    recentsHeadingRef.current?.focus();
+  }, [showResults]);
 
   const openLink = async (url: string) => {
-    setBusy(true);
+    setPending({ kind: 'link' });
     try {
       const result = await prepareUrlOpen(storage, url);
       if (!result.ok) {
@@ -214,7 +244,7 @@ export function HomeScreen({ storage, onOpenPlayer }: HomeProps) {
     } catch {
       setError(failureCopy('fetch-failed'));
     } finally {
-      setBusy(false);
+      setPending(null);
     }
   };
 
@@ -222,20 +252,21 @@ export function HomeScreen({ storage, onOpenPlayer }: HomeProps) {
     searchGenerationRef.current += 1;
     setSearchItems([]);
     setSearchQuery('');
-    setSearchBusy(false);
+    if (pendingRef.current?.kind === 'search') setPending(null);
     setOpenError(null);
   };
 
   const submitSearch = async (query: string) => {
     const generation = ++searchGenerationRef.current;
-    setSearchBusy(true);
+    setPending({ kind: 'search' });
     setOpenError(null);
+    setConfirmDeleteId(null);
     try {
       const items = await searchYouTubeVideos(query);
       if (generation !== searchGenerationRef.current) return;
       setSearchItems(items);
       setSearchQuery(query);
-      setSearchBusy(false);
+      setPending(null);
     } catch {
       if (generation !== searchGenerationRef.current) return;
       clearResults();
@@ -243,17 +274,35 @@ export function HomeScreen({ storage, onOpenPlayer }: HomeProps) {
     }
   };
 
+  const openQuickChat = (question: string) => {
+    setBtwHintOpen(false);
+    btwHome.openWith(question);
+    setBtwSheetOpen(true);
+  };
+
   const submit = () => {
-    if (pending || input.kind === 'empty') return;
+    if (pendingRef.current !== null || input.kind === 'empty') return;
     setError(null);
-    if (input.kind === 'video') void openLink(input.url);
+    if (input.kind === 'btw') {
+      if (!btwAvailable) {
+        setBtwHintOpen(true);
+        return;
+      }
+      // Closing the chat returns to the header button, not the keyboard.
+      btwTriggerRef.current =
+        headerActionsRef.current?.querySelector<HTMLButtonElement>(
+          '[data-home-btw]',
+        ) ?? null;
+      setDraft('');
+      openQuickChat(input.question);
+    } else if (input.kind === 'video') void openLink(input.url);
     else if (input.kind === 'search') void submitSearch(input.query);
     else setError(failureCopy('invalid-url'));
   };
 
   const openSearchResult = async (item: YoutubeSearchItem) => {
-    if (openingVideoId !== null) return;
-    setOpeningVideoId(item.videoId);
+    if (pendingRef.current !== null) return;
+    setPending({ kind: 'result', videoId: item.videoId });
     setOpenError(null);
     try {
       const result = await prepareUrlOpen(
@@ -274,14 +323,17 @@ export function HomeScreen({ storage, onOpenPlayer }: HomeProps) {
         message: failureCopy('fetch-failed'),
       });
     } finally {
-      setOpeningVideoId(null);
+      setPending(null);
     }
   };
 
   const openRecent = async (item: RecentItem) => {
+    if (pendingRef.current !== null) return;
+    setPending({ kind: 'recent' });
     const mode = await prepareRecentOpen(storage, item.videoId).catch(
       () => 'watch' as PracticeMode,
     );
+    setPending(null);
     onOpenPlayer(item.videoId, mode);
   };
 
@@ -309,7 +361,7 @@ export function HomeScreen({ storage, onOpenPlayer }: HomeProps) {
           </p>
         </div>
         {settings !== null ? (
-          <div className="flex shrink-0 gap-2">
+          <div className="flex shrink-0 gap-2" ref={headerActionsRef}>
             {settings.lookupEnabled ? (
               <Button
                 aria-label="Tra từ/câu"
@@ -339,15 +391,14 @@ export function HomeScreen({ storage, onOpenPlayer }: HomeProps) {
                 }
                 aria-disabled={!btwAvailable}
                 className="size-11 rounded-xl"
+                data-home-btw
                 onClick={(event) => {
                   if (!btwAvailable) {
                     setBtwHintOpen(true);
                     return;
                   }
                   btwTriggerRef.current = event.currentTarget;
-                  setBtwHintOpen(false);
-                  btwHome.openWith('');
-                  setBtwSheetOpen(true);
+                  openQuickChat('');
                 }}
                 size="icon"
                 type="button"
@@ -360,10 +411,16 @@ export function HomeScreen({ storage, onOpenPlayer }: HomeProps) {
         ) : null}
       </header>
 
+      {/* Always mounted: screen readers announce changes, not mounts. The
+          visible copies below are hidden from them. */}
+      <p className="sr-only" role="status">
+        {announcement}
+      </p>
+
       {btwHintOpen && settings !== null ? (
         <p
+          aria-hidden="true"
           className="-mt-2 text-xs leading-snug font-bold text-muted-foreground"
-          role="status"
         >
           {btwLockedHint}
         </p>
@@ -387,6 +444,7 @@ export function HomeScreen({ storage, onOpenPlayer }: HomeProps) {
             onChange={(event) => {
               setDraft(event.target.value);
               setError(null);
+              setBtwHintOpen(false);
             }}
             placeholder="Dán link hoặc tìm video YouTube…"
             spellCheck={false}
@@ -394,12 +452,12 @@ export function HomeScreen({ storage, onOpenPlayer }: HomeProps) {
           />
           <Button
             className="min-h-11 min-w-24 shrink-0 rounded-xl px-3"
-            disabled={pending || input.kind === 'empty'}
+            disabled={inert || input.kind === 'empty'}
             type="submit"
           >
-            {busy
+            {pending?.kind === 'link'
               ? 'Đang tải…'
-              : searchBusy
+              : pending?.kind === 'search'
                 ? 'Đang tìm…'
                 : isLink
                   ? 'Mở'
@@ -411,8 +469,8 @@ export function HomeScreen({ storage, onOpenPlayer }: HomeProps) {
             {error}
           </p>
         ) : null}
-        {searchBusy ? (
-          <p className="text-sm text-muted-foreground" role="status">
+        {pending?.kind === 'search' ? (
+          <p aria-hidden="true" className="text-sm text-muted-foreground">
             Đang tìm video…
           </p>
         ) : null}
@@ -430,8 +488,11 @@ export function HomeScreen({ storage, onOpenPlayer }: HomeProps) {
             <h2 className={SECTION_TITLE}>Kết quả</h2>
             <Button
               className="min-h-11 shrink-0 px-3"
-              disabled={openingVideoId !== null}
-              onClick={clearResults}
+              disabled={pending?.kind === 'result'}
+              onClick={() => {
+                focusRecentsRef.current = true;
+                clearResults();
+              }}
               type="button"
               variant="ghost"
             >
@@ -447,15 +508,18 @@ export function HomeScreen({ storage, onOpenPlayer }: HomeProps) {
               {searchItems.map((item) => (
                 <li key={item.videoId}>
                   <SearchResultCard
-                    disabled={openingVideoId !== null}
                     error={
                       openError?.videoId === item.videoId
                         ? openError.message
                         : null
                     }
+                    inert={inert}
                     item={item}
                     onOpen={() => void openSearchResult(item)}
-                    opening={openingVideoId === item.videoId}
+                    opening={
+                      pending?.kind === 'result' &&
+                      pending.videoId === item.videoId
+                    }
                   />
                 </li>
               ))}
@@ -464,7 +528,13 @@ export function HomeScreen({ storage, onOpenPlayer }: HomeProps) {
         </section>
       ) : first === undefined ? (
         <section className="rounded-2xl border-2 border-dashed border-border bg-card/60 px-4 py-6 text-center">
-          <p className="font-bold">Chưa có video nào</p>
+          <h2
+            className="font-bold outline-none"
+            ref={recentsHeadingRef}
+            tabIndex={-1}
+          >
+            Chưa có video nào
+          </h2>
           <p className="mt-1 text-sm text-muted-foreground">
             Dán link hoặc tìm một video YouTube có phụ đề tiếng Anh để bắt đầu.
           </p>
@@ -472,10 +542,17 @@ export function HomeScreen({ storage, onOpenPlayer }: HomeProps) {
       ) : (
         <>
           <section>
-            <h2 className={`mb-2 ${SECTION_TITLE}`}>Tiếp tục học</h2>
+            <h2
+              className={`mb-2 outline-none ${SECTION_TITLE}`}
+              ref={recentsHeadingRef}
+              tabIndex={-1}
+            >
+              Tiếp tục học
+            </h2>
             <RecentCard
               confirmDelete={confirmDeleteId === first.videoId}
               continueCard
+              inert={inert}
               item={first}
               mode={resumeMode ?? undefined}
               onConfirmDelete={() => void deleteVideo(first.videoId)}
@@ -493,6 +570,7 @@ export function HomeScreen({ storage, onOpenPlayer }: HomeProps) {
                   <li key={item.videoId}>
                     <RecentCard
                       confirmDelete={confirmDeleteId === item.videoId}
+                      inert={inert}
                       item={item}
                       onConfirmDelete={() => void deleteVideo(item.videoId)}
                       onDeleteAsk={() => setConfirmDeleteId(item.videoId)}
@@ -560,13 +638,14 @@ export function HomeScreen({ storage, onOpenPlayer }: HomeProps) {
 
 function SearchResultCard({
   item,
-  disabled,
+  inert,
   opening,
   error,
   onOpen,
 }: {
   item: YoutubeSearchItem;
-  disabled: boolean;
+  /** Something is loading: taps are ignored, focus stays. */
+  inert: boolean;
   opening: boolean;
   error: string | null;
   onOpen: () => void;
@@ -577,9 +656,10 @@ function SearchResultCard({
   return (
     <div className={ROW_CARD}>
       <button
+        aria-busy={opening || undefined}
+        aria-disabled={inert || undefined}
         aria-label={`Mở ${item.title}`}
         className={ROW_TAP}
-        disabled={disabled}
         onClick={onOpen}
         type="button"
       >
@@ -604,8 +684,8 @@ function SearchResultCard({
       </button>
       {opening ? (
         <p
+          aria-hidden="true"
           className="flex items-center gap-2 px-2 pb-2 text-xs font-bold text-muted-foreground"
-          role="status"
         >
           <Loader2
             aria-hidden="true"
@@ -628,6 +708,7 @@ function RecentCard({
   mode,
   continueCard = false,
   confirmDelete,
+  inert,
   onOpen,
   onDeleteAsk,
   onDeleteCancel,
@@ -638,6 +719,7 @@ function RecentCard({
   /** Tiếp tục học: progress bar and saved mode; rows stay compact. */
   continueCard?: boolean;
   confirmDelete: boolean;
+  inert: boolean;
   onOpen: () => void;
   onDeleteAsk: () => void;
   onDeleteCancel: () => void;
@@ -646,7 +728,7 @@ function RecentCard({
   const position = `Câu ${item.currentSegmentIndex + 1}/${item.segmentCount}`;
   const meta = continueCard
     ? [position, mode ? modeLabel(mode) : null].filter(Boolean).join(' · ')
-    : `${item.channel} · ${position}`;
+    : `${position} · ${item.channel}`;
   const percent =
     item.segmentCount > 0
       ? Math.round(
@@ -657,6 +739,7 @@ function RecentCard({
     <div className={ROW_CARD}>
       <div className="flex items-center">
         <button
+          aria-disabled={inert || undefined}
           aria-label={`Mở ${item.title}`}
           className={ROW_TAP}
           onClick={onOpen}

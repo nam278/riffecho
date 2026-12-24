@@ -36,6 +36,41 @@ describe('classifyHomeInput', () => {
   });
 
   it.each([
+    ['/btw what is a riff', 'what is a riff'],
+    ['  /BTW   giải thích "kick off" ', 'giải thích "kick off"'],
+    ['/btw https://youtu.be/dQw4w9WgXcQ', 'https://youtu.be/dQw4w9WgXcQ'],
+    ['/btw see vnexpress.net/abc', 'see vnexpress.net/abc'],
+    ['/btw', ''],
+  ])('reads %s as a quick-chat command, never a search', (input, question) => {
+    expect(classifyHomeInput(input)).toEqual({ kind: 'btw', question });
+  });
+
+  it.each([
+    ['watch this https://youtu.be/dQw4w9WgXcQ', 'https://youtu.be/dQw4w9WgXcQ'],
+    ['My lesson youtu.be/dQw4w9WgXcQ', 'https://youtu.be/dQw4w9WgXcQ'],
+    [
+      'xem (https://www.youtube.com/watch?v=dQw4w9WgXcQ).',
+      'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+    ],
+    [
+      'https://youtu.be/dQw4w9WgXcQ via https://example.com/x',
+      'https://youtu.be/dQw4w9WgXcQ',
+    ],
+  ])('opens the one YouTube link inside %s', (input, url) => {
+    expect(classifyHomeInput(input)).toEqual({ kind: 'video', url });
+  });
+
+  it.each([
+    'see vnexpress.net/abc please',
+    'đọc (vnexpress.net/abc)',
+    'open example.com?token=abc now',
+    'router 192.168.1.10/admin password',
+    'go to localhost:5173/x',
+    'two https://youtu.be/dQw4w9WgXcQ https://youtu.be/abc123XYZ-_',
+    'my channel https://www.youtube.com/ here',
+    'riff://open/this',
+    'file:/etc/passwd',
+    'tel:0901234567',
     'https://vnexpress.net/abc',
     'https://www.youtube.com/',
     'https://www.youtube.com/watch?v=short',
@@ -64,6 +99,12 @@ describe('classifyHomeInput', () => {
     'learn english speaking',
     'TED talk: how to learn',
     'what does vnexpress.net mean',
+    'what is node.js?',
+    'do you say and/or in speech',
+    'open 24/7',
+    'Re:Zero',
+    'Re:Zero opening',
+    'TED:talks',
     'e.g.',
     'u.s.',
     '3.5',

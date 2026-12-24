@@ -231,7 +231,7 @@ export function LookupSheet({
   // Mount-only: focus the input for a manual open (a prefilled search
   // runs at once and must not pop the keyboard over the result);
   // auto-run a prefilled selection; stop speech on unmount. A prefilled
-  // `/btw …` (Home input or Player selection) hands off to the chat
+  // `/btw …` (Player selection) hands off to the chat
   // instead of looking up — never fire a dictionary/AI request with it
   // (#184 review); while `/btw` is locked it only shows the hint.
   useEffect(() => {
