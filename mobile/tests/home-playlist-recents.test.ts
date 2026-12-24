@@ -58,7 +58,6 @@ import { createBrowseMemory } from '@/state/browse';
 import { getWatchOnly } from '@/state/watch-only';
 
 import {
-  alertText,
   button,
   byText,
   click,
@@ -156,64 +155,6 @@ async function history() {
 const rows = (container: HTMLElement) =>
   [...container.querySelectorAll('button[aria-label^="Mở "]')];
 
-describe('a playlist row while it opens', () => {
-  const releaseList = async (hold: ReturnType<typeof held>) => {
-    await act(async () => {
-      hold.release(ok(playlistReply(['one', 'two'], { count: '33 videos' })));
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    });
-  };
-
-  async function opening() {
-    await history();
-    const hold = held();
-    list = hold.reply;
-    const opened = vi.fn();
-    const container = await renderHome(undefined, opened, storage);
-    await click(button(container, rowLabel));
-    return { container, hold, opened };
-  }
-
-  it('stays deleted, and nothing opens', async () => {
-    const { container, hold, opened } = await opening();
-
-    await click(button(container, 'Xoá playlist Daily English'));
-    await click(byText(container, 'Xoá'));
-    await releaseList(hold);
-
-    expect(opened).not.toHaveBeenCalled();
-    expect(container.querySelector('[aria-label^="Mở playlist"]')).toBeNull();
-    expect(container.textContent).not.toContain('Đang mở…');
-    // Other rows take taps again.
-    expect(
-      button(container, 'Mở video Video one')?.getAttribute('aria-disabled'),
-    ).toBeNull();
-  });
-
-  it('opens nothing and records nothing once Home is left', async () => {
-    const { hold, opened } = await opening();
-    const before = await storage.getProgress(videoId('two'));
-
-    await unmountAll();
-    now += 60_000;
-    vi.setSystemTime(now);
-    await releaseList(hold);
-
-    expect(opened).not.toHaveBeenCalled();
-    expect(await storage.getProgress(videoId('two'))).toEqual(before);
-  });
-
-  it('asks and opens once on a double tap', async () => {
-    const { container, hold, opened } = await opening();
-
-    await click(button(container, rowLabel));
-    await releaseList(hold);
-
-    expect(nativeFetchMock).toHaveBeenCalledTimes(1);
-    expect(opened).toHaveBeenCalledTimes(1);
-  });
-});
-
 describe('the recents', () => {
   it('say in words which row is a playlist and which a video', async () => {
     await history();
@@ -296,35 +237,237 @@ describe('the recents', () => {
   });
 });
 
+const resume = (container: HTMLElement) =>
+  container.querySelector<HTMLButtonElement>('[data-resume] button')!;
+const pinned = (container: HTMLElement) =>
+  container.querySelector('[data-resume]')?.textContent ?? '';
+const current = (container: HTMLElement) =>
+  [...container.querySelectorAll('[aria-current="true"]')];
+
+const reply = () => playlistReply(['one', 'two'], { count: '33 videos' });
+
+const release = async (hold: ReturnType<typeof held>, body = reply()) => {
+  await act(async () => {
+    hold.release(body);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  });
+};
+
+/** A list reply the test lets go of. */
+function slowList() {
+  const hold = held();
+  list = () => hold.reply().then(ok);
+  return hold;
+}
+
+/** The playlist view, opened from its row in the recents. */
+async function inList(memory = createBrowseMemory()) {
+  const opened = vi.fn();
+  const container = await renderHome(memory, opened as never, storage);
+  await click(button(container, rowLabel));
+  return { container, opened };
+}
+
+const source = {
+  kind: 'playlist',
+  playlistId: LIST,
+  title: 'Daily English',
+  row: 2,
+  linkIndex: null,
+};
+
 describe('a tap on a playlist row', () => {
-  it('loads the list, then opens the video with its playlist', async () => {
+  it('opens its list, with the saved place on top from the first moment', async () => {
     await history();
-    const slow = held();
-    list = () => slow.reply().then(ok);
-    const onOpen = vi.fn();
-    const container = await renderHome(undefined, onOpen as never, storage);
+    const slow = slowList();
+    const { container, opened } = await inList();
 
-    await click(button(container, rowLabel));
-    expect(status(container)).toBe('Đang mở…');
-    expect(button(container, rowLabel)?.getAttribute('aria-busy')).toBe('true');
-    expect(onOpen).not.toHaveBeenCalled();
-
-    await act(async () =>
-      slow.release(playlistReply(['one', 'two'], { count: '33 videos' })),
+    // From what is stored, before the list has answered.
+    expect(resume(container).textContent).toBe('Học tiếp video 5');
+    expect(pinned(container)).toContain('Câu 3/4 · Xem');
+    expect(container.querySelector('[data-resume]')?.className).toContain(
+      'sticky',
     );
-    await click(container);
+    expect(container.textContent).toContain('Đang tải playlist…');
 
-    expect(onOpen).toHaveBeenCalledWith(videoId('two'), 'watch', {
-      kind: 'playlist',
-      playlistId: LIST,
-      title: 'Daily English',
-      row: 2,
-      linkIndex: null,
-    });
+    await release(slow);
+
+    // The list knows where the video is now.
+    expect(resume(container).textContent).toBe('Học tiếp video 2');
+    expect(opened).not.toHaveBeenCalled();
     expect(nativeFetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it('says on the row when nothing can be opened', async () => {
+  it('marks the video the learner is on in words', async () => {
+    await history();
+    const { container } = await inList();
+
+    expect(current(container).map((row) => row.getAttribute('aria-label')))
+      .toEqual(['Mở Video two']);
+    const row = current(container)[0]!;
+    expect(row.textContent).toContain('Đang học');
+    expect(
+      document.getElementById(row.getAttribute('aria-describedby') ?? '')
+        ?.textContent,
+    ).toBe('Đang học');
+  });
+
+  it('scrolls that row below the stuck part', async () => {
+    await history();
+    const slow = slowList();
+    const { container } = await inList();
+    const main = container.querySelector('main')!;
+    const box = (top: number, height: number) =>
+      ({ top, bottom: top + height, height }) as DOMRect;
+    const measure = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        if (this === main) return box(0, 600);
+        if (this.matches('[data-resume]')) return box(0, 80);
+        return this.querySelector('[aria-current="true"]')
+          ? box(900, 80)
+          : box(100, 80);
+      });
+
+    await release(slow);
+
+    expect(main.scrollTop).toBe(900 - 80 - 8);
+    measure.mockRestore();
+  });
+
+  it('reads no further page to find the video', async () => {
+    await history();
+    list = () => ok(playlistReply(['one'], { next: 'page2' }));
+    const { container } = await inList();
+
+    expect(current(container)).toEqual([]);
+    expect(resume(container).textContent).toBe('Học tiếp video 5');
+    expect(nativeFetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('goes back to the row, with its focus and scroll place', async () => {
+    await history();
+    await open('two');
+    const opened = vi.fn();
+    const container = await renderHome(undefined, opened as never, storage);
+    const main = container.querySelector('main')!;
+    main.scrollTop = 120;
+
+    await click(button(container, rowLabel));
+    expect(main.scrollTop).toBe(0);
+    main.scrollTop = 400;
+    await click(button(container, 'Quay lại'));
+
+    expect(main.scrollTop).toBe(120);
+    expect(document.activeElement).toBe(button(container, rowLabel));
+  });
+
+  it('shows no button for a playlist the learner has not studied', async () => {
+    const container = await renderHome(undefined, undefined, storage);
+
+    await typeAndSubmit(
+      container,
+      `https://www.youtube.com/playlist?list=${LIST}`,
+    );
+
+    expect(container.querySelector('[data-resume]')).toBeNull();
+    expect(current(container)).toEqual([]);
+  });
+
+  it('shows the button for a studied playlist however it was reached', async () => {
+    await history();
+    const container = await renderHome(undefined, undefined, storage);
+
+    await typeAndSubmit(
+      container,
+      `https://www.youtube.com/playlist?list=${LIST}`,
+    );
+
+    expect(resume(container).textContent).toBe('Học tiếp video 2');
+    expect(current(container)).toHaveLength(1);
+  });
+});
+
+describe('Học tiếp', () => {
+  it('opens the saved video with its playlist, on the list already read', async () => {
+    await history();
+    const { container, opened } = await inList();
+
+    await click(resume(container));
+
+    expect(opened).toHaveBeenCalledWith(videoId('two'), 'watch', source);
+    expect(nativeFetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('loads the list first when it has not answered yet, and opens once', async () => {
+    await history();
+    const slow = slowList();
+    const { container, opened } = await inList();
+
+    await click(resume(container));
+    await click(resume(container));
+    expect(status(container)).toBe('Đang mở…');
+    expect(resume(container).getAttribute('aria-busy')).toBe('true');
+    expect(opened).not.toHaveBeenCalled();
+    await release(slow);
+    await click(container);
+
+    expect(opened).toHaveBeenCalledExactlyOnceWith(
+      videoId('two'),
+      'watch',
+      source,
+    );
+    // The view's own request, and one for the tap.
+    expect(nativeFetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('opens nothing and records nothing once Home is left', async () => {
+    await history();
+    const slow = slowList();
+    const { container, opened } = await inList();
+    await click(resume(container));
+    const before = await storage.getProgress(videoId('two'));
+
+    await unmountAll();
+    now += 60_000;
+    vi.setSystemTime(now);
+    await release(slow);
+
+    expect(opened).not.toHaveBeenCalled();
+    expect(await storage.getProgress(videoId('two'))).toEqual(before);
+  });
+
+  it('is given up by going back', async () => {
+    await history();
+    const slow = slowList();
+    const { container, opened } = await inList();
+    await click(resume(container));
+
+    await click(button(container, 'Quay lại'));
+    await release(slow);
+
+    expect(opened).not.toHaveBeenCalled();
+    expect(container.textContent).not.toContain('Đang mở…');
+    expect(
+      button(container, rowLabel)?.getAttribute('aria-disabled'),
+    ).toBeNull();
+  });
+
+  it('opens the video that took the place of a removed one', async () => {
+    await open('one');
+    await open('gone', { position: 2 });
+    const opened = vi.fn();
+    const container = await renderHome(undefined, opened as never, storage);
+    await click(
+      button(container, 'Mở playlist Daily English, Video 2/33: Video gone'),
+    );
+
+    await click(resume(container));
+
+    expect(opened).toHaveBeenCalledWith(videoId('two'), 'watch', source);
+  });
+
+  it('says so when nothing can be opened', async () => {
     await history();
     const container = await renderHome(undefined, undefined, storage);
     await click(button(container, 'Xoá Video two'));
@@ -334,11 +477,16 @@ describe('a tap on a playlist row', () => {
     };
 
     await click(button(container, rowLabel));
+    // The place in a deleted video is not known.
+    expect(pinned(container)).not.toContain('Câu');
+    await click(resume(container));
 
-    expect(alertText(container)).toContain('Không tải được phụ đề');
+    expect(
+      container.querySelector('[data-resume] [role="alert"]')?.textContent,
+    ).toContain('Không tải được phụ đề');
   });
 
-  it('opens the video and says the list did not load, with Thử lại', async () => {
+  it('still opens the video when the list cannot load, with Thử lại', async () => {
     await history();
     let failing = true;
     list = () =>
@@ -348,6 +496,8 @@ describe('a tap on a playlist row', () => {
     const container = await render(createElement(AppShell, { storage }));
 
     await click(button(container, rowLabel));
+    expect(resume(container).textContent).toBe('Học tiếp video 5');
+    await click(resume(container));
 
     expect(player?.videoId).toBe(videoId('two'));
     expect(notice(container)?.textContent).toContain('Chưa tải được playlist.');
@@ -363,17 +513,12 @@ describe('a tap on a playlist row', () => {
     await click(byText(container, 'Thử lại'));
     expect(notice(container)).toBeNull();
     // What the Player goes down from now knows the video's place.
-    expect(player?.source).toMatchObject({
-      kind: 'playlist',
-      title: 'Daily English',
-      row: 2,
-    });
+    expect(player?.source).toMatchObject(source);
 
     await act(async () => player?.onBack());
     await click(container);
-    expect(
-      button(container, 'Mở playlist Daily English, Video 2/34: Video two'),
-    ).not.toBeNull();
+    // Home shows the list the video was opened from.
+    expect(resume(container)).not.toBeNull();
   });
 
   it('offers no retry for a private or removed playlist', async () => {
@@ -382,6 +527,7 @@ describe('a tap on a playlist row', () => {
     const container = await render(createElement(AppShell, { storage }));
 
     await click(button(container, rowLabel));
+    await click(resume(container));
 
     expect(notice(container)?.textContent).toBe(
       'Playlist này riêng tư hoặc không còn nữa.',

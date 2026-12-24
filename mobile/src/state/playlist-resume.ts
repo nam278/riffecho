@@ -113,20 +113,35 @@ export type PlaylistResume =
     }
   | { ok: false; reason: 'invalid-url' | TranscriptFailureReason };
 
+/** The pages of the list the screen already shows. */
+export type ShownList = Pick<List, 'playlist' | 'videos'> & {
+  continuation: string | null;
+};
+
+/**
+ * `shown` is used as it is when it answers for the video: it lists it, or it
+ * is the whole list. Else the list is read.
+ */
 export async function resumePlaylist(
   storage: RiffStorage,
   entry: PlaylistEntry,
   signal?: AbortSignal,
+  shown?: ShownList,
 ): Promise<PlaylistResume> {
   let list: List | null = null;
   let notice: PlaylistNotice | null = null;
+  const whole = shown?.continuation === null;
   try {
-    list = await readListInTime(
-      entry.playlistId,
-      entry.videoId,
-      entry.position,
-      signal,
-    );
+    list =
+      shown &&
+      (whole || shown.videos.some((video) => video.videoId === entry.videoId))
+        ? { ...shown, settled: whole }
+        : await readListInTime(
+            entry.playlistId,
+            entry.videoId,
+            entry.position,
+            signal,
+          );
     if (list.videos.length === 0) notice = 'empty';
   } catch (error) {
     notice = noticeOf(error);

@@ -3,18 +3,20 @@
  * 2026-12-24): back, what the list is, its videos as the same cards as the
  * results, and "Xem thêm" for the next page — never an endless scroll.
  */
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 
 import { ArrowLeft, Loader2 } from 'lucide-react';
 
 import { Button } from '@riff/components/ui/button';
 
+import { scrollToCurrentRow } from '@/screens/scroll-to-row';
 import { SECTION_TITLE } from '@/screens/SearchResults';
 import {
   ChannelAvatar,
   channelMeta,
   playlistMeta,
   VideoList,
+  type CurrentRow,
   type VideoOpening,
 } from '@/screens/YoutubeCards';
 import { viewId, type ListView } from '@/state/browse';
@@ -43,6 +45,8 @@ export function ListPanel({
   onRetry,
   onMore,
   videoOpening,
+  pinned,
+  current,
 }: {
   view: ListView;
   backLabel: string;
@@ -50,6 +54,10 @@ export function ListPanel({
   onRetry: () => void;
   onMore: () => void;
   videoOpening: VideoOpening;
+  /** Stays on top while the list scrolls. */
+  pinned?: ReactNode;
+  /** The learner's own video, shown once the list that has it arrives. */
+  current?: CurrentRow;
 }) {
   const { kind, status, videos, continuation, more } = view;
   const copy = COPY[kind];
@@ -76,11 +84,22 @@ export function ListPanel({
   useEffect(() => {
     headingRef.current?.focus({ preventScroll: true });
   }, [id]);
+  // Once per reply: coming back to a list keeps the place left.
+  const sectionRef = useRef<HTMLElement>(null);
+  const awaitedRef = useRef(false);
+  useLayoutEffect(() => {
+    if (status === 'loading') awaitedRef.current = true;
+    else if (status === 'ready' && awaitedRef.current) {
+      awaitedRef.current = false;
+      if (sectionRef.current) scrollToCurrentRow(sectionRef.current);
+    }
+  }, [status]);
 
   return (
     <section
       aria-label={`${kind === 'channel' ? 'Kênh' : 'Playlist'} ${name}`}
       className="flex flex-col gap-2"
+      ref={sectionRef}
     >
       <div className="flex items-center gap-3">
         <Button
@@ -112,6 +131,8 @@ export function ListPanel({
           ) : null}
         </div>
       </div>
+
+      {pinned}
 
       <h3 className={SECTION_TITLE}>{copy.section}</h3>
       {status === 'loading' ? (
@@ -145,7 +166,7 @@ export function ListPanel({
           {videos.length === 0 ? (
             <p className="text-sm text-muted-foreground">{copy.empty}</p>
           ) : (
-            <VideoList videos={rows} {...videoOpening} />
+            <VideoList current={current} videos={rows} {...videoOpening} />
           )}
           {more === 'error' ? (
             <p className="text-sm font-bold text-destructive" role="alert">

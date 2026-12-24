@@ -17,7 +17,7 @@ import {
   useState,
 } from 'react';
 
-import { Loader2, Search, Sparkles, Trash2 } from 'lucide-react';
+import { Search, Sparkles, Trash2 } from 'lucide-react';
 
 import { Button } from '@riff/components/ui/button';
 import { Input } from '@riff/components/ui/input';
@@ -45,7 +45,7 @@ import {
   useQueued,
   type PlayQueue,
 } from '@/state/play-queue';
-import { clockMs } from '@/state/youtube-format';
+import { clockMs, listPlace } from '@/state/youtube-format';
 import { useBackDismiss } from '@/app/use-back';
 import { AutoNextOffer } from '@/screens/AutoNextOffer';
 import { BtwSheet } from '@/screens/BtwSheet';
@@ -53,6 +53,7 @@ import { ROW_CARD, ROW_DELETE, ROW_TAP } from '@/screens/card-row';
 import { LookupSheet } from '@/screens/LookupSheet';
 import { ProgressBar } from '@/screens/ProgressBar';
 import { ListPanel } from '@/screens/ListPanel';
+import { PlaylistResumeBar } from '@/screens/PlaylistResume';
 import { SearchResults, SECTION_TITLE } from '@/screens/SearchResults';
 import { ROW_THUMB, type VideoOpening } from '@/screens/YoutubeCards';
 import {
@@ -78,6 +79,7 @@ import {
   resumePlaylist,
   type PlaylistNotice,
 } from '@/state/playlist-resume';
+import type { PlaylistEntry } from '@/state/playlist-recents';
 import { modeLabel } from '@/state/routes';
 import type { VideoSource } from '@/state/video-source';
 import { useBtwChat } from '@/state/use-btw-chat';
@@ -150,6 +152,29 @@ function linkedChannel(channelId: string, handle: string): YoutubeChannel {
     subscribersText: '',
     avatarUrl: '',
   };
+}
+
+/** A studied playlist as a list row shows it, until its reply comes. */
+function savedPlaylist(entry: PlaylistEntry): YoutubePlaylist {
+  return {
+    playlistId: entry.playlistId,
+    title: entry.title,
+    channel: entry.channel,
+    videoCountText:
+      entry.videoCount === null ? '' : `${entry.videoCount} videos`,
+    thumbnailUrl: entry.thumbnailUrl,
+  };
+}
+
+/**
+ * Where the learner stopped in a row's video: a sentence, or a time when it
+ * has none; '' for a video that was deleted.
+ */
+function savedPlace(item: RecentItem): string {
+  if (item.unsaved) return '';
+  return item.segmentCount === 0
+    ? `${formatTimeMs(item.positionMs)} / ${formatTimeMs(item.durationMs)}`
+    : `Câu ${item.currentSegmentIndex + 1}/${item.segmentCount}`;
 }
 
 /** The channel named over a list view's rows. */
@@ -249,16 +274,10 @@ export function HomeScreen({
   const [recents, setRecents] = useState<RecentItem[]>([]);
   const [resumeMode, setResumeMode] = useState<PracticeMode | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
-  // The playlist row being opened; deleting it drops the open.
-  const openingRef = useRef<{
-    playlistId: string;
-    abort: AbortController;
-  } | null>(null);
-  // A playlist row that could not open anything says so on itself.
-  const [rowError, setRowError] = useState<{
-    id: string;
-    message: string;
-  } | null>(null);
+  // **Học tiếp** in flight; going back drops it.
+  const resumeRef = useRef<AbortController | null>(null);
+  // Why it could not open anything.
+  const [resumeError, setResumeError] = useState<string | null>(null);
   // Settings snapshot for the Home lookup/quick-chat entry (#184
   // follow-up): loaded with the recents; the buttons hide until known.
   const [settings, setSettings] = useState<Settings | null>(null);
@@ -425,9 +444,11 @@ export function HomeScreen({
     const row = returnRowRef.current;
     if (shownId !== null || row === null) return;
     returnRowRef.current = null;
+    const found = main.querySelector<HTMLElement>(`[data-list-row="${row}"]`);
+    // With its row there, the heading of the recents takes no focus.
+    if (found !== null) focusRecentsRef.current = false;
     (
-      main.querySelector<HTMLElement>(`[data-list-row="${row}"]`) ??
-      main.querySelector<HTMLElement>('[data-results-heading]')
+      found ?? main.querySelector<HTMLElement>('[data-results-heading]')
     )?.focus({ preventScroll: true });
   }, [kept, shownId]);
 
@@ -437,6 +458,7 @@ export function HomeScreen({
       kept.resultsScrollTop = mainRef.current?.scrollTop ?? 0;
     }
     setOpenError(null);
+    setResumeError(null);
     setQueueSaid('');
     openView(target);
   };
@@ -448,6 +470,11 @@ export function HomeScreen({
   const leaveList = () => {
     // A video still opening keeps its card on screen.
     if (pendingRef.current?.kind === 'result') return;
+    if (resumeRef.current !== null) {
+      resumeRef.current.abort();
+      resumeRef.current = null;
+      setPending(null);
+    }
     returnRowRef.current = shownId;
     focusRecentsRef.current = browse.query === '';
     setOpenError(null);
@@ -640,9 +667,9 @@ export function HomeScreen({
     // A tapped video wins over a search still loading; nothing else does.
     if (pendingRef.current?.kind === 'search') cancelSearch();
     if (pendingRef.current !== null) return;
-    setRowError(null);
+    // Its list, to choose from; **Học tiếp** there goes back to the video.
     if (item.playlist !== undefined) {
-      await openPlaylistRow(item.playlist);
+      showPlaylist(savedPlaylist(item.playlist));
       return;
     }
     setPending({ kind: 'recent' });
@@ -655,25 +682,36 @@ export function HomeScreen({
     onOpenPlayer(item.videoId, mode);
   };
 
-  const openPlaylistRow = async (
-    playlist: NonNullable<RecentItem['playlist']>,
-  ) => {
+  const resumeSaved = async (playlist: PlaylistEntry) => {
+    if (pendingRef.current !== null) return;
+    setOpenError(null);
+    setResumeError(null);
+    setQueueSaid('');
     setPending({ kind: 'playlist', playlistId: playlist.playlistId });
     const leave = leaveRef.current.signal;
     const abort = new AbortController();
     const left = () => abort.abort();
     leave.addEventListener('abort', left);
-    openingRef.current = { playlistId: playlist.playlistId, abort };
-    const failed = (reason: 'invalid-url' | TranscriptFailureReason) =>
-      setRowError({
-        id: playlist.playlistId,
-        message: failureCopy(reason),
-      });
+    resumeRef.current = abort;
+    const list = kept.browse.view;
+    const shown =
+      list?.kind === 'playlist' && list.status === 'ready'
+        ? {
+            playlist: list.playlist,
+            videos: list.videos,
+            continuation: list.continuation,
+          }
+        : undefined;
     try {
-      const result = await resumePlaylist(storage, playlist, abort.signal);
+      const result = await resumePlaylist(
+        storage,
+        playlist,
+        abort.signal,
+        shown,
+      );
       if (abort.signal.aborted) return;
       if (!result.ok) {
-        failed(result.reason);
+        setResumeError(failureCopy(result.reason));
       } else if (result.notice === null) {
         onOpenPlayer(result.videoId, result.mode, result.source);
       } else {
@@ -685,21 +723,18 @@ export function HomeScreen({
         );
       }
     } catch {
-      failed('fetch-failed');
+      if (!abort.signal.aborted) setResumeError(failureCopy('fetch-failed'));
     } finally {
       leave.removeEventListener('abort', left);
-      openingRef.current = null;
-      setPending(null);
+      // Given up by going back: another open may be running by now.
+      if (resumeRef.current === abort) {
+        resumeRef.current = null;
+        setPending(null);
+      }
     }
   };
 
   const deleteRow = async (item: RecentItem) => {
-    if (
-      item.playlist &&
-      openingRef.current?.playlistId === item.playlist.playlistId
-    ) {
-      openingRef.current.abort.abort();
-    }
     try {
       await (item.playlist
         ? removeRecentPlaylist(item.playlist.playlistId)
@@ -721,12 +756,8 @@ export function HomeScreen({
   const recentsInert = pending !== null && pending.kind !== 'search';
   const rowProps = (item: RecentItem) => ({
     confirmDelete: confirmDeleteId === rowId(item),
-    error: rowError?.id === rowId(item) ? rowError.message : null,
     inert: recentsInert,
     item,
-    opening:
-      pending?.kind === 'playlist' &&
-      pending.playlistId === item.playlist?.playlistId,
     onConfirmDelete: () => void deleteRow(item),
     onDeleteAsk: () => setConfirmDeleteId(rowId(item)),
     onDeleteCancel: () => setConfirmDeleteId(null),
@@ -805,6 +836,26 @@ export function HomeScreen({
     openError,
     onOpen: (item) => void openSearchResult(item),
   };
+
+  // **Học tiếp** over the list of a studied playlist, from what is stored.
+  const studied =
+    view?.kind === 'playlist'
+      ? recents.find(
+          (item) => item.playlist?.playlistId === view.playlist.playlistId,
+        )
+      : undefined;
+  const entry = studied?.playlist;
+  // The list, once read, knows better where the video is now.
+  const listedAt =
+    view?.videos.findIndex((video) => video.videoId === entry?.videoId) ?? -1;
+  const studiedMode =
+    studied === undefined || studied.unsaved
+      ? ''
+      : studied.segmentCount === 0
+        ? modeLabel('watch')
+        : settings
+          ? modeLabel(settings.practiceMode)
+          : '';
 
   return (
     <main
@@ -958,9 +1009,26 @@ export function HomeScreen({
       {view !== null ? (
         <ListPanel
           backLabel={browse.query !== '' ? 'Quay lại kết quả' : 'Quay lại'}
+          current={
+            entry && { videoId: entry.videoId, label: 'Đang học' }
+          }
           onBack={leaveList}
           onMore={loadMore}
           onRetry={() => openView(view)}
+          pinned={
+            studied && entry ? (
+              <PlaylistResumeBar
+                error={resumeError}
+                inert={inert}
+                onResume={() => void resumeSaved(entry)}
+                opening={pending?.kind === 'playlist'}
+                place={[savedPlace(studied), studiedMode]
+                  .filter(Boolean)
+                  .join(' · ')}
+                position={listedAt >= 0 ? listedAt + 1 : entry.position}
+              />
+            ) : null
+          }
           videoOpening={videoOpening}
           view={view}
         />
@@ -1074,15 +1142,10 @@ export function HomeScreen({
 }
 
 /** `Video 5/33`, or what of it is known; '' for neither. */
-function playlistPlace(
-  playlist: NonNullable<RecentItem['playlist']>,
-): string {
+function playlistPlace(playlist: PlaylistEntry): string {
   const { position, videoCount: count } = playlist;
   if (position === null) return count === null ? '' : `${count} video`;
-  // A count below the place is not the count of this list.
-  return count !== null && position <= count
-    ? `Video ${position}/${count}`
-    : `Video ${position}`;
+  return listPlace(position, count);
 }
 
 /** The kind in words, on the picture: never told by colour or icon alone. */
@@ -1114,9 +1177,7 @@ function RecentCard({
   mode,
   continueCard = false,
   confirmDelete,
-  error,
   inert,
-  opening,
   onOpen,
   onDeleteAsk,
   onDeleteCancel,
@@ -1127,10 +1188,7 @@ function RecentCard({
   /** Tiếp tục học: progress bar and saved mode; rows stay compact. */
   continueCard?: boolean;
   confirmDelete: boolean;
-  error: string | null;
   inert: boolean;
-  /** The playlist is being loaded for this row. */
-  opening: boolean;
   onOpen: () => void;
   onDeleteAsk: () => void;
   onDeleteCancel: () => void;
@@ -1139,11 +1197,7 @@ function RecentCard({
   const { playlist } = item;
   // Without sentences the place is a time, not a sentence number.
   const timed = item.segmentCount === 0;
-  const position = item.unsaved
-    ? ''
-    : timed
-      ? `${formatTimeMs(item.positionMs)} / ${formatTimeMs(item.durationMs)}`
-      : `Câu ${item.currentSegmentIndex + 1}/${item.segmentCount}`;
+  const position = savedPlace(item);
   const resumeMode = continueCard && mode ? modeLabel(mode) : '';
   const meta = playlist
     ? [playlistPlace(playlist), position, resumeMode]
@@ -1166,11 +1220,11 @@ function RecentCard({
     <div className={ROW_CARD}>
       <div className="flex items-center">
         <button
-          aria-busy={opening || undefined}
           aria-disabled={inert || undefined}
           aria-label={openLabel}
           // Large text on a small phone: the words move under the picture.
           className={`${ROW_TAP} flex-wrap`}
+          data-list-row={playlist?.playlistId}
           onClick={onOpen}
           type="button"
         >
@@ -1222,20 +1276,6 @@ function RecentCard({
           <Trash2 aria-hidden="true" className="size-5" />
         </Button>
       </div>
-      {opening ? (
-        <p
-          aria-hidden="true"
-          className="flex items-center gap-2 px-2 pb-2 text-xs font-bold text-muted-foreground"
-        >
-          <Loader2 className="size-4 animate-spin motion-reduce:animate-none" />
-          Đang mở…
-        </p>
-      ) : null}
-      {error !== null ? (
-        <p className="px-2 pb-2 text-xs font-bold text-destructive" role="alert">
-          {error}
-        </p>
-      ) : null}
       {confirmDelete ? (
         <div className="mx-2 mb-2 flex items-center gap-2 rounded-lg bg-destructive/10 px-3 py-2 text-sm">
           <span className="min-w-0 flex-1 font-bold">

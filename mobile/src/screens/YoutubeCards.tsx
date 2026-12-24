@@ -4,7 +4,7 @@
  * playlist row. One border each, the whole row being the tap surface; a video
  * card has **Phát tiếp theo** beside it.
  */
-import { useState, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 
 import { Check, ChevronRight, ListPlus, Loader2 } from 'lucide-react';
 
@@ -40,6 +40,9 @@ export type VideoOpening = {
   queueing: Queueing;
 };
 
+/** The one row of a list to point out, and what it is called. */
+export type CurrentRow = { videoId: string; label: string };
+
 /** What **Phát tiếp theo** needs beside each row. */
 export type Queueing = {
   /** 1 = plays next; 0 = not queued. */
@@ -56,12 +59,16 @@ export function VideoList({
   openError,
   onOpen,
   queueing,
-}: VideoOpening & { videos: YoutubeSearchItem[] }) {
+  current,
+}: VideoOpening & { videos: YoutubeSearchItem[]; current?: CurrentRow }) {
   return (
     <ul className="flex flex-col gap-2">
       {videos.map((item) => (
         <li key={item.videoId}>
           <VideoCard
+            current={
+              current?.videoId === item.videoId ? current.label : undefined
+            }
             error={
               openError?.videoId === item.videoId ? openError.message : null
             }
@@ -88,6 +95,7 @@ function VideoCard({
   place,
   onQueue,
   note,
+  current,
 }: {
   item: YoutubeSearchItem;
   inert: boolean;
@@ -97,7 +105,10 @@ function VideoCard({
   place: number;
   onQueue: () => void;
   note: ReactNode;
+  /** Set on the learner's own row: **Đang học**. */
+  current?: string;
 }) {
+  const currentId = useId();
   const meta = [
     item.channel,
     item.durationText,
@@ -107,9 +118,13 @@ function VideoCard({
     .filter((part) => part !== undefined && part !== '')
     .join(' · ');
   return (
-    <div className={`${ROW_CARD} flex flex-wrap items-center`}>
+    <div
+      className={`${ROW_CARD} flex flex-wrap items-center ${current ? 'bg-muted' : ''}`}
+    >
       <button
         aria-busy={opening || undefined}
+        aria-current={current ? 'true' : undefined}
+        aria-describedby={current ? currentId : undefined}
         aria-disabled={inert || undefined}
         aria-label={`Mở ${item.title}`}
         className={ROW_TAP}
@@ -125,6 +140,14 @@ function VideoCard({
           />
         ) : null}
         <span className="min-w-0 flex-1">
+          {current ? (
+            <span
+              className="mb-0.5 inline-block rounded bg-primary px-1 text-[0.6875rem] leading-4 font-bold text-primary-foreground"
+              id={currentId}
+            >
+              {current}
+            </span>
+          ) : null}
           <span className="line-clamp-2 text-sm leading-snug font-bold break-words">
             {item.title}
           </span>

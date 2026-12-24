@@ -54,6 +54,15 @@ export function videoCount(text: string): number | null {
   return Number(amount.replace(/[.,]/g, '')) || null;
 }
 
+/** `Video 5/33`, without the count when it is unknown; '' without a place. */
+export function listPlace(position: number | null, count: number | null): string {
+  if (position === null) return '';
+  // A count below the place is not the count of this list.
+  return count !== null && position <= count
+    ? `Video ${position}/${count}`
+    : `Video ${position}`;
+}
+
 const UNITS: Record<string, string> = {
   second: 'giây',
   minute: 'phút',
