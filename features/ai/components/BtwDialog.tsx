@@ -7,6 +7,7 @@ import {
 } from 'react';
 
 import { ChatBubble } from '@/components/ChatBubble';
+import { PracticeContextButton } from '@/components/PracticeContextButton';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -25,6 +26,7 @@ import {
 } from '@/components/ui/drawer';
 import { Textarea } from '@/components/ui/textarea';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import type { BtwPractice } from '@/lib/btw-practice';
 import { cn } from '@/lib/utils';
 
 import {
@@ -48,6 +50,8 @@ export type BtwDialogProps = {
   onSend: () => void;
   onStop: () => void;
   onNewChat: () => void;
+  /** "Tạo context luyện nói". */
+  practice: BtwPractice;
   /** Chat without video context (toolbar popup). */
   showContext?: boolean;
   description?: string;
@@ -128,6 +132,7 @@ export function BtwDialog({
   onSend,
   onStop,
   onNewChat,
+  practice,
   showContext = true,
   description = BTW_DESCRIPTION,
   emptyHint = 'Hỏi nối tiếp về video hoặc câu đang học. Chat chỉ nằm trong phiên panel.',
@@ -150,6 +155,9 @@ export function BtwDialog({
         (conversation.context === 'video' && !canVideo)
       ? 'none'
       : conversation.context;
+
+  const failed = conversation.failedPractice;
+  const retry = () => (failed === null ? onSend() : practice.start(failed));
 
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
@@ -245,7 +253,7 @@ export function BtwDialog({
             </p>
             <Button
               className="self-start"
-              onClick={onSend}
+              onClick={retry}
               size="xs"
               type="button"
               variant="outline"
@@ -253,6 +261,14 @@ export function BtwDialog({
               Thử lại
             </Button>
           </div>
+        ) : null}
+
+        {!loading ? (
+          <PracticeContextButton
+            explain={conversation.messages.length === 0}
+            practice={practice}
+            providerLabel={providerLabel}
+          />
         ) : null}
       </div>
 

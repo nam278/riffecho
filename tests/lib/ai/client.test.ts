@@ -355,6 +355,29 @@ describe('buildAiChatRequest', () => {
 });
 
 describe('complete', () => {
+  it.each([
+    ['length', true],
+    ['stop', undefined],
+  ])('reports whether finish_reason %s cut the answer', async (reason, cut) => {
+    const fetchMock = vi.fn<AiFetch>().mockResolvedValue(
+      jsonResponse({
+        choices: [{ message: { content: 'half' }, finish_reason: reason }],
+      }),
+    );
+
+    const result = await complete(
+      OPENCODE_GO_PROVIDER,
+      {
+        apiKey: 'sk-test',
+        model: model(),
+        messages: [{ role: 'user', content: 'hello' }],
+      },
+      fetchMock,
+    );
+
+    expect(result.truncated).toBe(cut);
+  });
+
   it('posts an OpenAI-compatible request and returns text and usage', async () => {
     const fetchMock = vi.fn<AiFetch>().mockResolvedValue(
       jsonResponse({

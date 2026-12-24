@@ -114,6 +114,7 @@ export default function App() {
         onStop={popup.popupBtw.stop}
         open={popup.popupBtw.open}
         placeholder={POPUP_BTW_PLACEHOLDER}
+        practice={popup.popupBtw.practice}
         providerLabel={popup.aiConfig.providerLabel}
         showContext={false}
       />

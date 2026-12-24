@@ -35,6 +35,7 @@ export const chat = (
   draft: '',
   status: 'idle',
   failure: null,
+  failedPractice: null,
   ...patch,
 });
 
@@ -55,6 +56,7 @@ async function render(patch: Partial<BtwDialogProps> = {}) {
         onSend: noop,
         onStop: noop,
         onNewChat: noop,
+        practice: { video: true, start: noop },
         ...patch,
       }),
     ),
@@ -111,5 +113,93 @@ describe('BtwDialog copy buttons', () => {
 
     expect(document.querySelector('[role="alert"]')).not.toBeNull();
     expect(copyNames()).toEqual([]);
+  });
+});
+
+const PRACTICE = 'Tạo context luyện nói';
+const byText = (label: string) =>
+  Array.from(document.querySelectorAll('button')).filter(
+    (button) => button.textContent?.trim() === label,
+  );
+const press = (label: string) =>
+  act(async () => byText(label)[0]!.click());
+const empty = () => chat({ messages: [], locked: false });
+
+describe('BtwDialog practice context', () => {
+  it('offers it in an empty chat and says what goes to whom', async () => {
+    const start = vi.fn();
+    await render({
+      conversation: empty(),
+      practice: { video: true, start },
+    });
+
+    const log = document.querySelector('[role="region"]')!;
+    expect(log.textContent).toContain(
+      'Gửi tiêu đề, kênh, link và trích transcript tới Gemini',
+    );
+    expect(log.textContent).toContain('ChatGPT, Gemini, Claude');
+    expect(start).not.toHaveBeenCalled();
+    await press(PRACTICE);
+    expect(start.mock.calls).toEqual([[]]);
+  });
+
+  it('speaks of a situation in a chat without a video', async () => {
+    await render({
+      conversation: empty(),
+      showContext: false,
+      practice: { video: false, start: () => {} },
+    });
+
+    expect(document.body.textContent).toContain(
+      'Gửi một tình huống ngẫu nhiên tới Gemini',
+    );
+    expect(document.body.textContent).not.toContain('trích transcript');
+  });
+
+  it('keeps one button at the end of a running chat, none while waiting', async () => {
+    await render();
+    const log = document.querySelector('[role="region"]')!;
+    expect(byText(PRACTICE)).toHaveLength(1);
+    expect(log.lastElementChild?.contains(byText(PRACTICE)[0]!)).toBe(true);
+    expect(log.textContent).not.toContain('trích transcript');
+    await act(async () => root?.unmount());
+    document.body.innerHTML = '';
+
+    await render({ conversation: chat({ status: 'loading' }) });
+    expect(byText(PRACTICE)).toHaveLength(0);
+  });
+
+  it('retries a failed practice request as itself', async () => {
+    const start = vi.fn();
+    const onSend = vi.fn();
+    const failed = { situation: null };
+    await render({
+      conversation: chat({
+        status: 'error',
+        failure: 'server',
+        failedPractice: failed,
+        draft: 'half typed',
+      }),
+      onSend,
+      practice: { video: true, start },
+    });
+
+    await press('Thử lại');
+    expect(start).toHaveBeenCalledWith(failed);
+    expect(onSend).not.toHaveBeenCalled();
+  });
+
+  it('retries a failed question by sending it again', async () => {
+    const start = vi.fn();
+    const onSend = vi.fn();
+    await render({
+      conversation: chat({ status: 'error', failure: 'server', draft: 'why' }),
+      onSend,
+      practice: { video: true, start },
+    });
+
+    await press('Thử lại');
+    expect(onSend).toHaveBeenCalled();
+    expect(start).not.toHaveBeenCalled();
   });
 });

@@ -12,6 +12,7 @@ import { useEffect, useRef, type RefObject } from 'react';
 import { Loader2, RotateCcw, Send, Sparkles, Square } from 'lucide-react';
 
 import { ChatBubble } from '@riff/components/ChatBubble';
+import { PracticeContextButton } from '@riff/components/PracticeContextButton';
 import { Button } from '@riff/components/ui/button';
 import { Textarea } from '@riff/components/ui/textarea';
 import { ToggleGroup, ToggleGroupItem } from '@riff/components/ui/toggle-group';
@@ -23,10 +24,10 @@ import {
   btwFailureCopy,
   type BtwContext,
 } from '@/state/btw';
-import type { BtwConversation } from '@/state/use-btw-chat';
+import type { BtwSheetConversation } from '@/state/use-btw-chat';
 
 type BtwSheetProps = {
-  conversation: BtwConversation;
+  conversation: BtwSheetConversation;
   canRiff: boolean;
   canVideo: boolean;
   providerLabel: string;
@@ -93,6 +94,10 @@ export function BtwSheet({
         (conversation.context === 'video' && !canVideo)
       ? 'none'
       : conversation.context;
+
+  const { practice, failedPractice } = conversation;
+  const retry = () =>
+    failedPractice === null ? onSend() : practice.start(failedPractice);
 
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
@@ -244,13 +249,22 @@ export function BtwSheet({
             </p>
             <Button
               className="min-h-11 px-3 text-sm"
-              onClick={onSend}
+              onClick={retry}
               type="button"
               variant="outline"
             >
               Thử lại
             </Button>
           </div>
+        ) : null}
+
+        {!loading ? (
+          <PracticeContextButton
+            explain={conversation.messages.length === 0}
+            practice={practice}
+            providerLabel={providerLabel}
+            size="touch"
+          />
         ) : null}
       </div>
 

@@ -973,6 +973,7 @@ Nguồn hiệu lực trên mobile:
 - Context: Câu này (freeze khi mở) / Cả video (truncate).
 - History tối đa 12 lượt trong memory; không persist.
 - Mỗi tin có nút chép (≥44pt) như extension, dùng chung `components/ChatBubble.tsx`; không cần plugin Capacitor, không kéo được sheet từ nút này (owner 2026-12-24).
+- **Tạo context luyện nói** như extension (design spec §18), trong sheet Hỏi AI ở Player (về video) và ở Home (tình huống ngẫu nhiên); request và chữ dùng chung `lib/btw-practice.ts`, nút dùng chung `components/PracticeContextButton.tsx` (owner 2026-12-24).
 - Stop/New chat/video change → abort.
 - Custom system prompt từ Settings; freeze ở lượt đầu.
 

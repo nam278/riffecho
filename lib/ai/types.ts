@@ -128,6 +128,8 @@ export type AiCompletion = {
   text: string;
   model: string;
   usage: AiUsage | null;
+  /** Set when the provider stopped at its length limit. */
+  truncated?: boolean;
 };
 
 export type AiUsageMeter = {

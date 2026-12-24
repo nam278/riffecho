@@ -197,6 +197,7 @@ export function PanelDialogs({ panel, manualPanel }: PanelDialogsProps) {
         onSend={btw.send}
         onStop={btw.stop}
         open={btw.open}
+        practice={btw.practice}
         providerLabel={aiConfig.providerLabel}
       />
 

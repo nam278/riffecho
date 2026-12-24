@@ -68,7 +68,7 @@ Optional OpenCode Go or Google Gemini API key and optional key for a custom Open
 ### Personal communications — Yes
 
 ```text
-Optional /btw questions and, in the panel, the video context the learner chooses. The popup variant sends only the question and its in-popup history. When the learner turns on Ưu tiên AI and records Luyện, that take's microphone audio streams to Gemini Live for the current take only; with the default on-device engine, audio stays on the machine. The token request contains no learner content, and RiffEcho stores neither the audio nor the transcript. Practice Check compares the settled transcript with the target on the device; the diff is transient and never stored. Chat is kept in memory at most 12 turns; never persisted.
+Optional /btw questions and, in the panel, the video context the learner chooses. The popup variant sends only the question and its in-popup history. The "Tạo context luyện nói" button sends, on press, the video title, channel, link and transcript excerpts, or a built-in everyday situation when the chat has no video. When the learner turns on Ưu tiên AI and records Luyện, that take's microphone audio streams to Gemini Live for the current take only; with the default on-device engine, audio stays on the machine. The token request contains no learner content, and RiffEcho stores neither the audio nor the transcript. Practice Check compares the settled transcript with the target on the device; the diff is transient and never stored. Chat is kept in memory at most 12 turns; never persisted.
 ```
 
 ### User activity — Yes
@@ -80,7 +80,7 @@ Practice progress, riff status, loop marks, saved videos and the local game prof
 ### Website content — Yes
 
 ```text
-YouTube captions/transcript, the current sentence, the preceding sentence as AI context, up to 3 upcoming sentences for prefetched AI translation, text selected for lookup (including Google TTS text only when enabled and the speaker is pressed), the selected phrase or tapped reader paragraph when the learner taps "Giải thích câu này" (AI configured), and (panel /btw only) the chosen video context. Sent only to the service the learner chose for that feature. The Practice Check diff itself is computed locally and is not sent anywhere.
+YouTube captions/transcript, the current sentence, the preceding sentence as AI context, up to 3 upcoming sentences for prefetched AI translation, text selected for lookup (including Google TTS text only when enabled and the speaker is pressed), the selected phrase or tapped reader paragraph when the learner taps "Giải thích câu này" (AI configured), and (panel /btw only) the chosen video context, or the video title, channel, link and transcript excerpts when the learner presses "Tạo context luyện nói". Sent only to the service the learner chose for that feature. The Practice Check diff itself is computed locally and is not sent anywhere.
 ```
 
 Leave these **unticked**:
