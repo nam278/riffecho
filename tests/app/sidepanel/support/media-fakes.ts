@@ -135,7 +135,14 @@ export function installMedia() {
         if (microphone.error) {
           throw Object.assign(new Error('mic'), { name: microphone.error });
         }
-        const track = { readyState: 'live', getSettings: () => ({}), stop() {} };
+        // A microphone that went wrong has ended the tracks it gave out.
+        const track = {
+          get readyState() {
+            return microphone.error ? 'ended' : 'live';
+          },
+          getSettings: () => ({}),
+          stop() {},
+        };
         return { getAudioTracks: () => [track], getTracks: () => [track] };
       },
     },

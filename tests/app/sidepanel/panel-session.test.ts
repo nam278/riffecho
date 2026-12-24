@@ -287,3 +287,19 @@ describe('the in-page panel, through the background', () => {
     expect(ext.panel().view.videoId).toBe(VIDEO_ID);
   });
 });
+
+describe('Thử lại after the microphone failed', () => {
+  it('records once the microphone is back', async () => {
+    await checkedTake();
+    microphone.error = 'NotFoundError';
+    await ext.run(() => ext.panel().handleRetry());
+    await ext.wait(1500);
+    expect(microphone.recording).toBe(0);
+
+    microphone.error = null;
+    await ext.run(() => ext.panel().handleRetry());
+    await ext.wait(1500);
+
+    expect(microphone.recording).toBe(1);
+  });
+});

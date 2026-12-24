@@ -469,14 +469,20 @@ export function usePanelDrill(
    * and diff are cleared here.
    */
   const handleRetry = () => {
+    // A retry that failed on the microphone keeps the take; like Ghi âm, it
+    // can simply be tried again.
+    const recovering = drill.state.phase === 'error' && !recorder.micBlocked;
     if (
       !canRecord ||
       recorder.active ||
       range === null ||
-      drill.state.phase !== 'reviewing' ||
+      (drill.state.phase !== 'reviewing' && !recovering) ||
       activeTake === null
     ) {
       return;
+    }
+    if (recovering) {
+      drill.micGranted();
     }
     takePlayback.cancel();
     liveTranscript.clear();
