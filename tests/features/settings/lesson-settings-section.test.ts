@@ -41,7 +41,7 @@ const area = {
   },
 };
 
-const onOpenAiTab = vi.fn();
+const request = vi.fn(async (_: { origins: string[] }) => true);
 let root: Root;
 let host: HTMLElement;
 
@@ -51,7 +51,8 @@ const settings = () =>
 beforeEach(() => {
   vi.resetModules();
   listeners.clear();
-  onOpenAiTab.mockReset();
+  request.mockReset();
+  request.mockResolvedValue(true);
   store = {
     index: {
       version: 1,
@@ -67,6 +68,7 @@ beforeEach(() => {
     },
   };
   vi.stubGlobal('chrome', {
+    permissions: { request },
     storage: {
       local: area,
       onChanged: {
@@ -109,9 +111,19 @@ async function show(
   root = createRoot(host);
   await act(async () =>
     root.render(
-      createElement(LessonSettingsSection, { onOpenAiTab, revealed }),
+      createElement(LessonSettingsSection, { revealed }),
     ),
   );
+  await settle();
+}
+
+/** Another section or window changes a setting. */
+async function changeSettings(patch: Record<string, string>) {
+  await act(async () => {
+    const before = structuredClone(store.index);
+    Object.assign(settings(), patch);
+    emit('index', before, store.index);
+  });
   await settle();
 }
 
@@ -194,12 +206,66 @@ describe('Mẫu câu settings', () => {
     expect(byLabel('API key OpenCode Go')).not.toBeNull();
   });
 
-  it('asks for the endpoint on the AI tab before anything else', async () => {
+  const baseUrl = () =>
+    byLabel('Base URL của endpoint AI') as HTMLInputElement;
+  const saveEndpoint = async (value: string) => {
+    await type(baseUrl(), value);
+    await act(async () => button('Lưu endpoint')!.click());
+    await settle();
+  };
+
+  it('takes the endpoint here, before anything else', async () => {
+    await show({ aiLessonProvider: 'manual' });
+    expect(byLabel('Model ID cho Mẫu câu')).toBeNull();
+    expect(host.textContent).not.toContain('Dùng chung với tab AI');
+
+    await saveEndpoint('http://localhost:1234/v1');
+
+    expect(request).toHaveBeenCalledWith({
+      origins: ['http://localhost/*'],
+    });
+    expect(settings().aiManualBaseUrl).toBe('http://localhost:1234/v1');
+    // The AI tab keeps its provider and translation model.
+    expect(settings()).toMatchObject({
+      aiProvider: 'gemini',
+      aiModel: 'gemini-3.5-flash-lite',
+    });
+    expect(byLabel('Model ID cho Mẫu câu')).not.toBeNull();
+  });
+
+  it('drops the endpoint key when the endpoint changes', async () => {
+    await show(
+      {
+        aiLessonProvider: 'manual',
+        aiManualBaseUrl: 'http://localhost:1234/v1',
+      },
+      { 'ai:key:manual': 'old' },
+    );
+
+    await saveEndpoint('https://other.example/v1');
+
+    expect(store['ai:key:manual']).toBeUndefined();
+    expect(byLabel('API key Tự cấu hình (OpenAI-compatible)')).not.toBeNull();
+  });
+
+  it('keeps the endpoint without the permission of its origin', async () => {
+    request.mockResolvedValue(false);
     await show({ aiLessonProvider: 'manual' });
 
-    expect(byLabel('Model ID cho Mẫu câu')).toBeNull();
-    await act(async () => button('Nhập Base URL trong tab AI')!.click());
-    expect(onOpenAiTab).toHaveBeenCalledTimes(1);
+    await saveEndpoint('https://other.example/v1');
+
+    expect(settings().aiManualBaseUrl ?? '').toBe('');
+    expect(host.textContent).toContain('Chưa được cấp quyền');
+  });
+
+  it('says when the AI tab shares that endpoint', async () => {
+    await show({
+      aiProvider: 'manual',
+      aiManualBaseUrl: 'http://localhost:1234/v1',
+    });
+
+    expect(baseUrl().value).toBe('http://localhost:1234/v1');
+    expect(host.textContent).toContain('Dùng chung với tab AI');
   });
 
   it('takes a Model ID for the endpoint, with no thinking level', async () => {
@@ -244,13 +310,39 @@ describe('Mẫu câu settings', () => {
     // Once, and only when the fields that make the pane tall are there.
     expect(host.scrollTop).toBe(240);
     expect(scrolledWith).toBe(true);
+
+    host.scrollTop = 0;
+    // The fields leave and come back, as for another provider.
+    await changeSettings({ aiLessonProvider: 'opencode-go' });
+
+    expect(host.scrollTop).toBe(0);
     vi.restoreAllMocks();
+    Reflect.deleteProperty(HTMLElement.prototype, 'scrollTop');
+  });
+
+  it('does not move the pane under a field being typed in', async () => {
+    let scrolled = false;
+    Object.defineProperty(HTMLElement.prototype, 'scrollTop', {
+      configurable: true,
+      get: () => 0,
+      set: () => {
+        scrolled = true;
+      },
+    });
+    const field = document.body.appendChild(document.createElement('input'));
+    field.focus();
+
+    await show({}, {}, true);
+
+    expect(scrolled).toBe(false);
     Reflect.deleteProperty(HTMLElement.prototype, 'scrollTop');
   });
 
   it('says that nothing is sent until asked', async () => {
     await show();
 
-    expect(host.textContent).toContain('Tạo bài học hoặc Thêm câu');
+    expect(host.textContent).toContain(
+      'Chỉ gửi khi bạn bấm tạo, thêm hoặc thử lại',
+    );
   });
 });

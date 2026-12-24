@@ -19,13 +19,18 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import type { LessonPlace } from '@/lib/lesson';
+import type { LessonSaid } from '@/lib/lesson';
 import type { LessonRunner, LessonState } from '@/lib/lesson-runner';
 import { cn } from '@/lib/utils';
 
 import { lessonFailureCopy } from './copy';
 import { GrammarCard, PhraseCard, type LessonSize } from './LessonCards';
 import { LessonFailureNote, LessonLoading, lessonButton } from './LessonStates';
+import {
+  AFTER_REMOVAL,
+  useLessonFocus,
+  type LessonAction,
+} from './use-lesson-focus';
 
 export type { LessonSize };
 
@@ -46,8 +51,8 @@ export type LessonViewProps = {
   /** The prompt for another AI, built at the tap. */
   copyPrompt: () => string;
   /** Play the sentence, or stop it when `key` is the playing one. */
-  onPlay: (key: string, place: LessonPlace) => void;
-  onPractise: (place: LessonPlace) => void;
+  onPlay: (key: string, item: LessonSaid) => void;
+  onPractise: (item: LessonSaid) => void;
   size?: LessonSize;
 };
 
@@ -75,6 +80,11 @@ export function LessonView({
   );
   const [confirming, setConfirming] = useState(false);
   const host = useRef<HTMLDivElement>(null);
+  const { press, removed } = useLessonFocus(state, host);
+  const ask = (action: LessonAction, run: () => void) => () => {
+    press(action);
+    run();
+  };
 
   useEffect(() => {
     if (copied === null) return;
@@ -110,6 +120,7 @@ export function LessonView({
       : null;
 
   const announcement = [
+    removed ? 'Đã xoá bài học' : null,
     loading ? 'Đang soạn bài' : null,
     failure?.message,
     note,
@@ -128,6 +139,7 @@ export function LessonView({
   const promptButton = (
     <Button
       className={lessonButton(size)}
+      data-lesson-focus="prompt"
       onClick={(event) => copy('prompt', copyPrompt(), event.currentTarget)}
       type="button"
       variant="outline"
@@ -141,7 +153,12 @@ export function LessonView({
     </Button>
   );
   const setupButton = (
-    <Button className={lessonButton(size)} onClick={onOpenSettings} type="button">
+    <Button
+      className={lessonButton(size)}
+      data-lesson-focus="setup"
+      onClick={onOpenSettings}
+      type="button"
+    >
       <Settings2 aria-hidden="true" />
       Cài AI cho Mẫu câu
     </Button>
@@ -194,8 +211,9 @@ export function LessonView({
             ) : (
               <Button
                 className={lessonButton(size)}
+                data-lesson-focus="create"
                 disabled={setup === null}
-                onClick={actions.create}
+                onClick={ask('create', actions.create)}
                 type="button"
               >
                 <Sparkles aria-hidden="true" />
@@ -222,7 +240,9 @@ export function LessonView({
 
     return (
       <>
-        <h2 className={HEADING}>Câu giao tiếp · {lesson.phrases.length}</h2>
+        <h2 className={HEADING} data-lesson-focus="heading" tabIndex={-1}>
+          Câu giao tiếp · {lesson.phrases.length}
+        </h2>
         {lesson.phrases.map((phrase, index) => {
           const key = `phrase:${phrase.en}`;
           return (
@@ -271,8 +291,9 @@ export function LessonView({
           ) : canAsk && state.canAddMore ? (
             <Button
               className={lessonButton(size)}
+              data-lesson-focus="more"
               disabled={setup === null || restoring}
-              onClick={actions.more}
+              onClick={ask('more', actions.more)}
               type="button"
             >
               <Plus aria-hidden="true" />
@@ -292,8 +313,9 @@ export function LessonView({
                   'font-black text-muted-foreground',
                   size === 'touch' && 'h-auto min-h-11',
                 )}
+                data-lesson-focus="redo"
                 disabled={setup === null || restoring}
-                onClick={actions.create}
+                onClick={ask('redo', actions.create)}
                 size="xs"
                 type="button"
                 variant="ghost"
@@ -307,6 +329,7 @@ export function LessonView({
                 'font-black text-muted-foreground',
                 size === 'touch' && 'h-auto min-h-11',
               )}
+              data-lesson-focus="remove"
               disabled={restoring}
               onClick={() => setConfirming(true)}
               size="xs"
@@ -330,7 +353,15 @@ export function LessonView({
       </p>
       {body()}
       <AlertDialog onOpenChange={setConfirming} open={confirming}>
-        <AlertDialogContent size="sm">
+        <AlertDialogContent
+          // Gone by now with the lesson: what took its place gets the focus.
+          finalFocus={() =>
+            (state.lesson === null
+              ? host.current?.querySelector<HTMLElement>(AFTER_REMOVAL.join())
+              : null) ?? true
+          }
+          size="sm"
+        >
           <AlertDialogHeader>
             <AlertDialogTitle className="font-black">
               Xoá bài học này?
@@ -345,7 +376,7 @@ export function LessonView({
             </AlertDialogCancel>
             <AlertDialogAction
               className={cn(size === 'touch' && 'h-11')}
-              onClick={actions.remove}
+              onClick={ask('remove', actions.remove)}
               variant="destructive"
             >
               Xoá

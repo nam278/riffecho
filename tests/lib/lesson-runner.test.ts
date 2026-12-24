@@ -59,6 +59,7 @@ function setup(stored = new Map<string, Lesson>()) {
     removeLesson: vi.fn(async (id: string) => {
       stored.delete(id);
     }),
+    touchLesson: vi.fn(async (_id: string) => {}),
   };
   videos.add('aaaaaaaaaaa');
   const requests: {
@@ -125,6 +126,22 @@ describe('the lesson runner', () => {
       canAddMore: true,
     });
     expect(again.complete).not.toHaveBeenCalled();
+  });
+
+  it('stamps a lesson when the video opens, not on later reads', async () => {
+    const t = setup();
+    await t.open();
+    await t.create();
+    expect(t.storage.touchLesson).not.toHaveBeenCalled();
+    const again = setup(t.stored);
+
+    await again.open();
+    again.runner.sync();
+    await again.settle();
+    again.runner.more();
+    await again.settle();
+
+    expect(again.storage.touchLesson.mock.calls).toEqual([['aaaaaaaaaaa']]);
   });
 
   it('asks once, with the lesson config, and saves the lesson', async () => {

@@ -3,21 +3,24 @@ import { RefreshCw, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Progress } from '@/components/ui/progress';
 import { AI_PROVIDERS, type AiUsageMeter } from '@/lib/ai';
 import { cn } from '@/lib/utils';
 
 import {
   aiFailureCopy,
-  manualEndpointErrorCopy,
   usageMeterCopy,
   usageMeterLabel,
 } from '../copy';
 import { aiSettingsView } from '../settings-view';
 import { useAiSettings } from '../hooks/useAiSettings';
-import { ApiKeyField, EffortField, ModelField, ProviderField } from './AiFields';
+import {
+  ApiKeyField,
+  BaseUrlField,
+  EffortField,
+  ModelField,
+  ProviderField,
+} from './AiFields';
 
 const PROVIDER_ITEMS = AI_PROVIDERS.map((provider) => ({
   value: provider.id,
@@ -66,12 +69,7 @@ export function AiSettingsSection({
   onClearCache: () => Promise<void>;
 }) {
   const ai = useAiSettings();
-  const [endpointDraft, setEndpointDraft] = useState('');
   const [cacheBusy, setCacheBusy] = useState(false);
-
-  useEffect(() => {
-    setEndpointDraft(ai.manualBaseUrl);
-  }, [ai.manualBaseUrl]);
 
   const efforts = ai.selectedModel?.efforts ?? [];
   const view = aiSettingsView({
@@ -85,13 +83,6 @@ export function AiSettingsSection({
     const meter = ai.usage?.[key] ?? null;
     return meter === null ? [] : [{ key, meter }];
   });
-
-  const saveEndpoint = async () => {
-    const result = await ai.saveManualBaseUrl(endpointDraft);
-    if (result.ok) {
-      toast.success('Đã lưu endpoint tự cấu hình.');
-    }
-  };
 
   const clearCache = async () => {
     setCacheBusy(true);
@@ -115,46 +106,10 @@ export function AiSettingsSection({
       />
 
       {ai.isManual ? (
-        <div className="flex flex-col gap-1.5">
-          <Label
-            className="text-[11px] font-black tracking-[0.08em] text-muted-foreground uppercase"
-            htmlFor="ai-base-url"
-          >
-            Base URL
-          </Label>
-          <div className="flex items-center gap-1">
-            <Input
-              aria-label="Base URL của endpoint AI"
-              autoComplete="off"
-              className="h-7 border-2 border-foreground text-sm font-bold"
-              id="ai-base-url"
-              onChange={(event) => setEndpointDraft(event.target.value)}
-              placeholder="https://api.example.com/v1"
-              spellCheck={false}
-              value={endpointDraft}
-            />
-            <Button
-              disabled={
-                ai.manualSaveBusy || endpointDraft.trim().length === 0
-              }
-              onClick={() => void saveEndpoint()}
-              size="xs"
-              type="button"
-            >
-              Lưu endpoint
-            </Button>
-          </div>
-          <p className="text-[11px] leading-snug font-bold text-muted-foreground">
-            Client tự nối <code>/chat/completions</code>. HTTPS bắt buộc; HTTP
-            chỉ dùng được với localhost/127.0.0.1. Quyền chỉ xin cho origin của
-            endpoint này.
-          </p>
-          {manualEndpointErrorCopy(ai.manualSaveError) ? (
-            <p className="text-[11px] leading-snug font-bold text-destructive">
-              {manualEndpointErrorCopy(ai.manualSaveError)}
-            </p>
-          ) : null}
-        </div>
+        <BaseUrlField
+          baseUrl={ai.manualBaseUrl}
+          onSave={ai.saveManualBaseUrl}
+        />
       ) : null}
 
       <ApiKeyField

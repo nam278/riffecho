@@ -1,9 +1,10 @@
 /**
- * The provider, key, model and effort fields of an AI choice, used by the AI
- * tab and by the Mẫu câu group.
+ * The provider, endpoint, key, model and effort fields of an AI choice, used by
+ * the AI tab and by the Mẫu câu group.
  */
 import { useEffect, useId, useState } from 'react';
 import { Eye, EyeOff, RefreshCw, Trash2 } from 'lucide-react';
+import { toast } from 'sonner';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -19,7 +20,14 @@ import {
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import type { AiFailureKind, AiModel } from '@/lib/ai';
 
-import { aiFailureCopy, aiModelPrice, effortLabel } from '../copy';
+import {
+  aiFailureCopy,
+  aiModelPrice,
+  effortLabel,
+  manualEndpointErrorCopy,
+  type ManualEndpointSaveError,
+} from '../copy';
+import type { ManualEndpointSaveResult } from '../manual-endpoint';
 import { aiSettingsView } from '../settings-view';
 import type { LoadStatus } from '../hooks/useAiCatalog';
 
@@ -70,6 +78,73 @@ export function ProviderField({
   );
 }
 
+export function BaseUrlField({
+  baseUrl,
+  onSave,
+  note = null,
+}: {
+  /** The saved endpoint. */
+  baseUrl: string;
+  onSave: (raw: string) => Promise<ManualEndpointSaveResult>;
+  /** Added to the hint. */
+  note?: string | null;
+}) {
+  const id = useId();
+  const [draft, setDraft] = useState(baseUrl);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<ManualEndpointSaveError | null>(null);
+  useEffect(() => setDraft(baseUrl), [baseUrl]);
+
+  const save = async () => {
+    setBusy(true);
+    setError(null);
+    const result = await onSave(draft);
+    if (result.ok) {
+      setDraft(result.baseUrl);
+      toast.success('Đã lưu endpoint tự cấu hình.');
+    } else {
+      setError(result.reason);
+    }
+    setBusy(false);
+  };
+
+  return (
+    <div className="flex flex-col gap-1.5">
+      <Label className={FIELD_LABEL} htmlFor={id}>
+        Base URL
+      </Label>
+      <div className="flex items-center gap-1">
+        <Input
+          aria-label="Base URL của endpoint AI"
+          autoComplete="off"
+          className="h-7 border-2 border-foreground text-sm font-bold"
+          id={id}
+          onChange={(event) => setDraft(event.target.value)}
+          placeholder="https://api.example.com/v1"
+          spellCheck={false}
+          value={draft}
+        />
+        <Button
+          disabled={busy || draft.trim().length === 0}
+          onClick={() => void save()}
+          size="xs"
+          type="button"
+        >
+          Lưu endpoint
+        </Button>
+      </div>
+      <p className={NOTE}>
+        Client tự nối <code>/chat/completions</code>. HTTPS bắt buộc; HTTP chỉ
+        dùng được với localhost/127.0.0.1. Quyền chỉ xin cho origin của endpoint
+        này.{note === null ? null : ` ${note}`}
+      </p>
+      {error === null ? null : (
+        <p className={FAILURE}>{manualEndpointErrorCopy(error)}</p>
+      )}
+    </div>
+  );
+}
+
 export function ApiKeyField({
   providerLabel,
   isManual,
@@ -83,7 +158,8 @@ export function ApiKeyField({
   configured: boolean;
   readFailed: boolean;
   onSave: (key: string) => Promise<void>;
-  onDelete: () => Promise<void>;
+  /** Absent where a stored key cannot be removed. */
+  onDelete?: () => Promise<void>;
 }) {
   const id = useId();
   const [draft, setDraft] = useState('');
@@ -160,7 +236,7 @@ export function ApiKeyField({
         >
           Lưu
         </Button>
-        {configured ? (
+        {configured && onDelete ? (
           <Button
             aria-label="Xoá API key"
             disabled={busy}

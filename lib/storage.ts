@@ -1021,8 +1021,13 @@ export type RiffStorage = {
   putAiAnswer(cacheKey: string, text: string): Promise<void>;
   /** Remove every `ai-answer:*` entry; translations, keys and videos stay. */
   clearAiAnswers(): Promise<void>;
-  /** Read a video's lesson and mark it opened; invalid data is dropped. */
+  /** Read a video's lesson, writing nothing; invalid data is dropped. */
   getLesson(videoId: string): Promise<Lesson | null>;
+  /**
+   * The video was opened: keep its lesson longest. Best effort, apart from the
+   * read so that a re-read never writes over another window.
+   */
+  touchLesson(videoId: string): Promise<void>;
   /**
    * Write a video's lesson. Over the cap, or on a full area, the lessons not
    * opened for the longest go first. The AI cache actions never touch them.
@@ -1986,13 +1991,24 @@ export function createRiffStorage(
         }
         return null;
       }
+      const { version: _version, openedAt: _openedAt, ...lesson } = parsed.data;
+      return lesson;
+    });
+  }
+
+  async function touchLesson(videoId: string): Promise<void> {
+    await ensureConfigured();
+    const key = checkedLessonKey(videoId);
+
+    await serialize(async () => {
       try {
-        await area.set({ [key]: { ...parsed.data, openedAt: nowMs() } });
+        const parsed = lessonRecordSchema.safeParse(await readValue(key));
+        if (parsed.success) {
+          await area.set({ [key]: { ...parsed.data, openedAt: nowMs() } });
+        }
       } catch {
         // Only the eviction order is out of date.
       }
-      const { version: _version, openedAt: _openedAt, ...lesson } = parsed.data;
-      return lesson;
     });
   }
 
@@ -2333,6 +2349,7 @@ export function createRiffStorage(
     putAiAnswer,
     clearAiAnswers,
     getLesson,
+    touchLesson,
     putLesson,
     removeLesson,
     getVideo,

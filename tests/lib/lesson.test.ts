@@ -10,6 +10,7 @@ import {
   lessonCounts,
   lessonMessages,
   lessonParts,
+  lessonPlaceNow,
   readLessonAnswer,
   startLesson,
   type Lesson,
@@ -341,6 +342,74 @@ describe('duplicates and caps', () => {
 
     expect(lesson.phrases).toHaveLength(3);
     expect(lesson.grammar).toHaveLength(1);
+  });
+});
+
+describe('where an item is said in today’s sentences', () => {
+  const cut = (...lines: [number, string][]): LessonSentence[] =>
+    lines.map(([startMs, text], index) => ({
+      id: `seg_${startMs}`,
+      startMs,
+      endMs: lines[index + 1]?.[0] ?? startMs + 2000,
+      text,
+    }));
+  const held = { segmentId: 'seg_4000', startMs: 4000, endMs: 8000 };
+  const at = (sentences: LessonSentence[], en = 'get back to you') =>
+    lessonPlaceNow(sentences, { ...held, en });
+
+  it('follows the words when the cuts moved', () => {
+    const recut = cut(
+      [0, 'well let me think'],
+      [3000, 'about that for a while'],
+      [6500, 'and get back to you'],
+      [9000, 'tomorrow'],
+    );
+
+    expect(at(recut)).toEqual({
+      segmentId: 'seg_6500',
+      startMs: 6500,
+      endMs: 9000,
+    });
+  });
+
+  it('takes both sentences the words now run across', () => {
+    const recut = cut([4000, 'let me get back'], [6000, 'to you soon']);
+
+    expect(at(recut)).toEqual({
+      segmentId: 'seg_4000',
+      startMs: 4000,
+      endMs: 8000,
+    });
+  });
+
+  it('prefers the saying at its own time over one far away', () => {
+    const twice = cut(
+      [0, 'i will get back to you'],
+      [2000, 'filler'],
+      [4000, 'we get back to you'],
+      [6000, 'filler'],
+    );
+
+    expect(at(twice)?.segmentId).toBe('seg_4000');
+  });
+
+  it('falls back to the time, then to the id', () => {
+    const other = cut([0, 'one two'], [3500, 'three four'], [9000, 'five']);
+    expect(at(other)).toEqual({
+      segmentId: 'seg_3500',
+      startMs: 3500,
+      endMs: 9000,
+    });
+
+    const away = [
+      { id: 'seg_4000', startMs: 90_000, endMs: 91_000, text: 'moved' },
+    ];
+    expect(at(away)?.startMs).toBe(90_000);
+  });
+
+  it('knows nothing without a sentence near or named', () => {
+    expect(at([])).toBeNull();
+    expect(at(cut([90_000, 'something else']))).toBeNull();
   });
 });
 

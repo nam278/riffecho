@@ -152,11 +152,32 @@ describe('the lesson cap', () => {
     const { storage, held } = setup({ maxLessons: 2 });
     await storage.putLesson(A, lesson());
     await storage.putLesson(B, lesson());
-    await storage.getLesson(A);
+    await storage.touchLesson(A);
 
     await storage.putLesson(C, lesson());
 
     expect(held()).toEqual([lessonKey(A), lessonKey(C)]);
+  });
+
+  it('is not moved by a read, so one window cannot undo another', async () => {
+    const { storage, data } = setup();
+    await storage.putLesson(A, lesson());
+    const stored = structuredClone(data.get(lessonKey(A)));
+
+    await storage.getLesson(A);
+    expect(data.get(lessonKey(A))).toEqual(stored);
+
+    await storage.touchLesson(A);
+    expect(data.get(lessonKey(A))).not.toEqual(stored);
+    expect(await storage.getLesson(A)).toEqual(lesson());
+  });
+
+  it('never brings back a removed lesson by stamping it', async () => {
+    const { storage, held } = setup();
+
+    await storage.touchLesson(A);
+
+    expect(held()).toEqual([]);
   });
 
   it('keeps the others when a held lesson is written again', async () => {

@@ -189,7 +189,6 @@ export function SpeakingSettingsSection({
       <Separator />
 
       <LessonSettingsSection
-        onOpenAiTab={onOpenAiTab}
         revealed={revealLesson}
       />
     </div>

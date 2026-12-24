@@ -26,17 +26,16 @@ import {
   type AiProvider,
   type AiUsageSnapshot,
 } from '@/lib/ai';
-import type { ManualEndpointSaveError } from '../copy';
-import { getRiffStorage, type Settings } from '@/lib/storage';
+import {
+  saveManualEndpoint,
+  type ManualEndpointSaveResult,
+} from '../manual-endpoint';
+import { getRiffStorage, INDEX_KEY, type Settings } from '@/lib/storage';
 
 import { AI_REQUEST_TIMEOUT_MS } from '../constants';
 import { pickEffortFor, resolveAiSelection } from '../settings-view';
 import { useAiCatalog, type LoadStatus } from './useAiCatalog';
 import { useAiKeyPresence } from './useAiKeyPresence';
-
-export type ManualEndpointSaveResult =
-  | { ok: true; baseUrl: string }
-  | { ok: false; reason: ManualEndpointSaveError };
 
 export type AiSettingsController = {
   provider: AiProvider;
@@ -47,8 +46,6 @@ export type AiSettingsController = {
   isManual: boolean;
   /** Saved manual base URL, empty until the learner grants its origin. */
   manualBaseUrl: string;
-  manualSaveBusy: boolean;
-  manualSaveError: ManualEndpointSaveError | null;
   /** Optional provider disclosure/policy line. */
   providerNote: string | null;
   modelId: string;
@@ -101,9 +98,6 @@ export function useAiSettings(): AiSettingsController {
   const [modelId, setModelId] = useState(DEFAULT_AI_MODEL_ID);
   const [effort, setEffort] = useState(DEFAULT_AI_EFFORT);
   const [manualBaseUrl, setManualBaseUrl] = useState('');
-  const [manualSaveBusy, setManualSaveBusy] = useState(false);
-  const [manualSaveError, setManualSaveError] =
-    useState<ManualEndpointSaveError | null>(null);
   const [settingsLoaded, setSettingsLoaded] = useState(false);
   const [usage, setUsage] = useState<AiUsageSnapshot | null>(null);
   const [usageStatus, setUsageStatus] = useState<LoadStatus>('idle');
@@ -156,6 +150,26 @@ export function useAiSettings(): AiSettingsController {
     return () => {
       cancelled = true;
     };
+  }, []);
+
+  // The Mẫu câu group, the popup and the side panel save the same endpoint.
+  useEffect(() => {
+    const events =
+      typeof chrome === 'undefined' ? undefined : chrome.storage?.onChanged;
+    const listener = (
+      changes: Record<string, chrome.storage.StorageChange>,
+      area: string,
+    ) => {
+      if (area !== 'local' || !(INDEX_KEY in changes)) return;
+      void getRiffStorage()
+        .getIndex()
+        .then(({ settings }) => setManualBaseUrl(settings.aiManualBaseUrl))
+        .catch(() => {
+          // Keep what is shown.
+        });
+    };
+    events?.addListener(listener);
+    return () => events?.removeListener(listener);
   }, []);
 
   useEffect(() => {
@@ -300,50 +314,14 @@ export function useAiSettings(): AiSettingsController {
 
   const saveManualBaseUrl = useCallback(
     async (raw: string): Promise<ManualEndpointSaveResult> => {
-      const normalized = normalizeManualBaseUrl(raw);
-      if (!normalized.ok) {
-        setManualSaveError(normalized.reason);
-        return normalized;
-      }
-
-      setManualSaveBusy(true);
-      setManualSaveError(null);
-      try {
-        const granted = await chrome.permissions.request({
-          origins: [normalized.endpoint.permissionPattern],
-        });
-        if (!granted) {
-          setManualSaveError('permission');
-          return { ok: false, reason: 'permission' };
-        }
-
-        const storage = getRiffStorage();
-        // Compare against storage, not this hook's state: the popup and the
-        // side panel can both be mounted, and the other surface may have
-        // saved a newer endpoint.
-        const index = await storage.getIndex();
-        const changed =
-          index.settings.aiManualBaseUrl !== normalized.endpoint.baseUrl;
-        if (changed) {
-          // Remove the old credential before exposing the new host. If the
-          // settings write then fails the key is gone, but a concurrent
-          // reader can never pair the new URL with the old key.
-          await storage.setAiKey(MANUAL_AI_PROVIDER.id, null);
-        }
-        await storage.updateSettings({
-          aiManualBaseUrl: normalized.endpoint.baseUrl,
-        });
-        if (changed) {
+      const result = await saveManualEndpoint(raw);
+      if (result.ok) {
+        if (result.changed) {
           keyPresence.update({ configured: false });
         }
-        setManualBaseUrl(normalized.endpoint.baseUrl);
-        return { ok: true, baseUrl: normalized.endpoint.baseUrl };
-      } catch {
-        setManualSaveError('failed');
-        return { ok: false, reason: 'failed' };
-      } finally {
-        setManualSaveBusy(false);
+        setManualBaseUrl(result.baseUrl);
       }
+      return result;
     },
     [keyPresence.update],
   );
@@ -418,7 +396,5 @@ export function useAiSettings(): AiSettingsController {
     refreshUsage,
     isManual,
     manualBaseUrl,
-    manualSaveBusy,
-    manualSaveError,
   };
 }

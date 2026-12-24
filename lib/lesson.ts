@@ -40,6 +40,9 @@ export type LessonPlace = {
   endMs: number;
 };
 
+/** A place with the words said there: a phrase's, or a grammar quote. */
+export type LessonSaid = LessonPlace & { en?: string; quote?: string };
+
 export type LessonPhrase = LessonPlace & {
   en: string;
   /** Meaning, in Vietnamese. */
@@ -294,33 +297,70 @@ function words(text: string): string[] {
 const contains = (outer: readonly string[], inner: readonly string[]) =>
   ` ${outer.join(' ')} `.includes(` ${inner.join(' ')} `);
 
+/** The place from the start of one sentence to the end of another. */
+const placeOf = (
+  first: LessonSentence,
+  last: LessonSentence = first,
+): LessonPlace => ({
+  segmentId: first.id,
+  startMs: first.startMs,
+  endMs: last.endMs,
+});
+
 /**
- * Where a quote is said: inside one sentence, else across two neighbours. Null
- * for anything the sent sentences do not say.
+ * Where a quote is said: every sentence that holds it, else every two
+ * neighbours it runs across.
  */
-function findQuote(
+function saidIn(
   quote: string,
-  part: readonly LessonSentence[],
-): LessonPlace | null {
+  sentences: readonly LessonSentence[],
+): LessonPlace[] {
   const wanted = words(quote);
-  if (wanted.length === 0) return null;
-  const spoken = part.map((sentence) => words(sentence.text));
-  const one = spoken.findIndex((said) => contains(said, wanted));
-  const first =
-    one >= 0
-      ? one
-      : spoken.findIndex(
-          (said, index) =>
-            index + 1 < spoken.length &&
-            contains([...said, ...spoken[index + 1]!], wanted),
-        );
-  if (first < 0) return null;
-  const last = one >= 0 ? first : first + 1;
-  return {
-    segmentId: part[first]!.id,
-    startMs: part[first]!.startMs,
-    endMs: part[last]!.endMs,
-  };
+  if (wanted.length === 0) return [];
+  const spoken = sentences.map((sentence) => words(sentence.text));
+  const inOne = sentences.filter((_, index) =>
+    contains(spoken[index]!, wanted),
+  );
+  if (inOne.length > 0) return inOne.map((sentence) => placeOf(sentence));
+  return sentences.slice(1).flatMap((next, index) =>
+    contains([...spoken[index]!, ...spoken[index + 1]!], wanted)
+      ? [placeOf(sentences[index]!, next)]
+      : [],
+  );
+}
+
+/** How far from its old time a sentence is still taken for the same saying. */
+const MOVED_MS = 10_000;
+
+/**
+ * Where a lesson item is said in the sentences of today, which may be cut
+ * differently than when it was made: its words near its time, else the
+ * sentence at that time, else the one of its id.
+ */
+export function lessonPlaceNow(
+  sentences: readonly LessonSentence[],
+  item: LessonSaid,
+): LessonPlace | null {
+  const off = (place: LessonPlace) => Math.abs(place.startMs - item.startMs);
+  const near = sentences.filter(
+    (sentence) =>
+      sentence.endMs > item.startMs - MOVED_MS &&
+      sentence.startMs < item.endMs + MOVED_MS,
+  );
+  const said = saidIn(item.en ?? item.quote ?? '', near).sort(
+    (a, b) => off(a) - off(b),
+  )[0];
+  if (said) return said;
+
+  const overlap = (sentence: LessonSentence) =>
+    Math.min(sentence.endMs, item.endMs) -
+    Math.max(sentence.startMs, item.startMs);
+  const timed =
+    sentences
+      .filter((sentence) => overlap(sentence) > 0)
+      .sort((a, b) => overlap(b) - overlap(a))[0] ??
+    sentences.find((sentence) => sentence.id === item.segmentId);
+  return timed ? placeOf(timed) : null;
 }
 
 /** The same sentence, or one inside the other at the same place. */
@@ -348,8 +388,8 @@ function merged<T extends object, I extends LessonPlace & T>(
   const all = [...held];
   for (const item of items) {
     if (all.length - held.length >= wanted) break;
-    const place = findQuote(quote(item), part);
-    if (place === null) continue;
+    const place = saidIn(quote(item), part)[0];
+    if (place === undefined) continue;
     const next = { ...item, ...place } as I;
     if (!all.some((other) => same(other, next))) all.push(next);
   }
@@ -416,7 +456,7 @@ export function extendLesson(
   const quotesPart = [
     ...answer.phrases.map((item) => item.en),
     ...answer.grammar.map((item) => item.quote),
-  ].some((quote) => findQuote(quote, part) !== null);
+  ].some((quote) => saidIn(quote, part).length > 0);
   if (nothingNew && answer.given > 0 && !quotesPart) return null;
   const nextPart = (index + 1) % parts.length;
   return {

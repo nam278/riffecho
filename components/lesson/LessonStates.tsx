@@ -32,6 +32,7 @@ export function LessonLoading({
       </p>
       <Button
         className={cn(lessonButton(size), 'mt-1')}
+        data-lesson-focus="stop"
         onClick={onStop}
         type="button"
         variant="outline"
@@ -66,6 +67,7 @@ export function LessonFailureNote({
       </p>
       <Button
         className={lessonButton(size)}
+        data-lesson-focus="retry"
         onClick={onRetry}
         type="button"
         variant="outline"

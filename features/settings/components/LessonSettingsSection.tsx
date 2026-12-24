@@ -1,9 +1,8 @@
-import { Sparkles } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 
-import { Button } from '@/components/ui/button';
 import {
   ApiKeyField,
+  BaseUrlField,
   EffortField,
   ModelField,
   ProviderField,
@@ -26,27 +25,32 @@ const NOTE = 'text-[11px] leading-snug font-bold text-muted-foreground';
 
 /** Settings → Luyện tập → Mẫu câu: the AI that writes lessons (#261). */
 export function LessonSettingsSection({
-  onOpenAiTab,
   revealed = false,
 }: {
-  /** The endpoint's Base URL is set on the AI tab. */
-  onOpenAiTab: () => void;
-  /** The learner came for this group: scroll the tab to it. */
+  /** The learner came for this group: scroll the tab to it, once. */
   revealed?: boolean;
 }) {
   const lesson = useAiLessonSettings();
   const { provider, isManual, keys } = lesson;
   const efforts = lesson.model?.efforts ?? [];
   const host = useRef<HTMLDivElement>(null);
+  const shown = useRef(false);
   // The group grows as the key and the models arrive: scroll once they have,
-  // or the pane is still too short to bring it to the top.
+  // or the pane is still too short to bring it to the top. An endpoint without
+  // a URL asks for no models, so it is as tall as it gets.
   const complete =
     lesson.loaded &&
     keys.known &&
     (lesson.catalog.status === 'ready' || lesson.catalog.status === 'error');
   useEffect(() => {
     const pane = host.current?.closest('[data-slot="tabs-content"]');
-    if (!revealed || !complete || !pane || !host.current) return;
+    if (!revealed || !complete || shown.current || !pane || !host.current) {
+      return;
+    }
+    // Once per opening: the group lives as long as the surface is open.
+    shown.current = true;
+    // Never move the pane under a field the learner is already in.
+    if (document.activeElement?.matches('input, textarea, select')) return;
     // Only the pane scrolls: `scrollIntoView` would move the dialog too.
     pane.scrollTop +=
       host.current.getBoundingClientRect().top -
@@ -59,8 +63,8 @@ export function LessonSettingsSection({
         Mẫu câu
       </p>
       <p className={NOTE}>
-        AI soạn câu giao tiếp và ngữ pháp từ phụ đề. Chỉ gửi khi bạn bấm Tạo bài
-        học hoặc Thêm câu: tiêu đề, kênh và một phần phụ đề.
+        AI soạn câu giao tiếp và ngữ pháp từ phụ đề. Chỉ gửi khi bạn bấm tạo,
+        thêm hoặc thử lại: tiêu đề, kênh và một phần phụ đề.
       </p>
 
       {lesson.loaded ? (
@@ -77,24 +81,25 @@ export function LessonSettingsSection({
             <p className={NOTE}>Đang dùng {provider.label}.</p>
           ) : null}
 
-          {lesson.needsBaseUrl ? (
-            <Button
-              className="h-8 w-full text-[11px] font-black"
-              onClick={onOpenAiTab}
-              type="button"
-              variant="outline"
-            >
-              <Sparkles aria-hidden="true" />
-              Nhập Base URL trong tab AI
-            </Button>
-          ) : (
+          {isManual ? (
+            <BaseUrlField
+              baseUrl={lesson.baseUrl}
+              note={
+                lesson.sharesTabModel
+                  ? 'Dùng chung với tab AI: đổi ở đây là đổi cả tab AI.'
+                  : null
+              }
+              onSave={lesson.saveBaseUrl}
+            />
+          ) : null}
+
+          {lesson.needsBaseUrl ? null : (
             <>
               {keys.known && !keys.configured ? (
                 <ApiKeyField
                   configured={false}
                   isManual={isManual}
                   key={provider.id}
-                  onDelete={async () => {}}
                   onSave={lesson.saveKey}
                   providerLabel={provider.label}
                   readFailed={keys.readFailed}

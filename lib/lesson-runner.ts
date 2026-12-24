@@ -67,7 +67,7 @@ export type LessonState = {
 export type LessonRunnerDeps = {
   storage: Pick<
     RiffStorage,
-    'getVideo' | 'getLesson' | 'putLesson' | 'removeLesson'
+    'getVideo' | 'getLesson' | 'touchLesson' | 'putLesson' | 'removeLesson'
   >;
   /** The lesson config; null when lessons are not set up. */
   config: (signal: AbortSignal) => Promise<AiLessonConfig | null>;
@@ -163,6 +163,10 @@ export function createLessonRunner(deps: LessonRunnerDeps): LessonRunner {
           lesson,
           status: lesson === null ? 'idle' : 'ready',
         });
+        // Best effort: it only orders which lessons are dropped first.
+        if (lesson !== null) {
+          deps.storage.touchLesson(videoId).catch(() => {});
+        }
       },
       () => {
         if (at === visit) fail('read-failed', () => restore(videoId));

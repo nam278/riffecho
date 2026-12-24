@@ -40,6 +40,7 @@ vi.mock('@/lib/storage', () => ({
   getRiffStorage: () => fake.storage,
   INDEX_KEY: 'riff:index',
   isAiKeyStorageKey: (key: string) => key.startsWith('ai:key:'),
+  aiKey: (provider: string) => `ai:key:${provider}`,
 }));
 
 import { useAiSettings } from '@/features/ai/hooks/useAiSettings';
@@ -173,5 +174,32 @@ describe('useAiSettings persistence', () => {
     expect(latest?.modelId).toBe('glm-5.3');
     expect(latest?.effort).toBe('high');
     expect(fake.settings.aiEffort).toBe('high');
+  });
+});
+
+describe('the endpoint saved elsewhere', () => {
+  it('shows on the AI tab, as when the Mẫu câu group saves it', async () => {
+    const listeners = new Set<(changes: object, area: string) => void>();
+    vi.stubGlobal('chrome', {
+      storage: {
+        onChanged: {
+          addListener: listeners.add.bind(listeners),
+          removeListener: listeners.delete.bind(listeners),
+        },
+      },
+    });
+    const root = await mount();
+
+    fake.settings.aiManualBaseUrl = 'http://localhost:1234/v1';
+    await act(async () => {
+      for (const listener of [...listeners]) {
+        listener({ 'riff:index': {} }, 'local');
+      }
+    });
+    await flush();
+
+    expect(latest!.manualBaseUrl).toBe('http://localhost:1234/v1');
+    await act(async () => root.unmount());
+    vi.unstubAllGlobals();
   });
 });

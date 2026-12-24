@@ -15,7 +15,11 @@ import { toast } from 'sonner';
 import type { LessonViewProps } from '@/components/lesson/LessonView';
 import type { AiLessonAccess } from '@/features/ai/hooks/useAiConfig';
 import { complete } from '@/lib/ai';
-import { lessonCopyPrompt, type LessonPlace } from '@/lib/lesson';
+import {
+  lessonCopyPrompt,
+  lessonPlaceNow,
+  type LessonSaid,
+} from '@/lib/lesson';
 import { createLessonRunner } from '@/lib/lesson-runner';
 import type { LoopPhase } from '@/lib/loop';
 import type { Segment } from '@/lib/messages';
@@ -118,8 +122,11 @@ export function useLesson(input: UseLessonInput) {
     setHeldKey(key);
   }, []);
   useEffect(() => hold(null), [active, videoId, hold]);
+  /** Plays asked of the player and not yet answered. */
+  const asking = useRef(0);
   useEffect(() => {
-    if (loopPhase === 'done') hold(null);
+    // A pass that ends while another is asked for is the earlier one.
+    if (loopPhase === 'done' && asking.current === 0) hold(null);
   }, [loopPhase, hold]);
 
   // A hidden panel plays nothing. A pass not yet ended is stopped even when it
@@ -138,7 +145,7 @@ export function useLesson(input: UseLessonInput) {
   }, [loopPhase, heldKey, hold]);
 
   const togglePlay = useCallback(
-    (key: string, place: LessonPlace) => {
+    (key: string, item: LessonSaid) => {
       const now = latest.current;
       if (held.current === key && now.loopPhase === 'playing') {
         hold(null);
@@ -150,7 +157,11 @@ export function useLesson(input: UseLessonInput) {
         return;
       }
       hold(key);
-      void now.playRangeOnce(place.startMs, place.endMs, now.rate);
+      asking.current += 1;
+      const at = lessonPlaceNow(now.segments ?? [], item) ?? item;
+      void now.playRangeOnce(at.startMs, at.endMs, now.rate).finally(() => {
+        asking.current -= 1;
+      });
     },
     [hold],
   );

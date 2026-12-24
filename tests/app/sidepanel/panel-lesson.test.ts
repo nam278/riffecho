@@ -14,7 +14,11 @@ import {
   type ExtensionOptions,
 } from './support/panel-harness';
 
-const mocks = vi.hoisted(() => ({ complete: vi.fn() }));
+const mocks = vi.hoisted(() => ({ complete: vi.fn(), info: vi.fn() }));
+vi.mock('sonner', async (original) => {
+  const sonner = await original<typeof import('sonner')>();
+  return { ...sonner, toast: { ...sonner.toast, info: mocks.info } };
+});
 vi.mock('@/lib/ai', async (original) => ({
   ...(await original<typeof import('@/lib/ai')>()),
   complete: mocks.complete,
@@ -45,6 +49,7 @@ let ext: Extension;
 beforeEach(() => {
   installMedia();
   mocks.complete.mockReset();
+  mocks.info.mockReset();
   mocks.complete.mockResolvedValue(reply('brave new world'));
 });
 
@@ -278,6 +283,58 @@ describe('Nghe', () => {
     expect(ext.clock.paused).toBe(true);
   });
 
+  it('keeps the Dừng of a card tapped as another one’s pass ends', async () => {
+    await ready();
+    await tap('a');
+    await ext.wait(500);
+
+    await ext.run(() => {
+      lesson().togglePlay('b', {
+        segmentId: 'seg_9000',
+        startMs: 9000,
+        endMs: 9700,
+      });
+      // The end of the pass of `a` arrives before the answer for `b`.
+      ext.store.getState().applyLoopEvent({
+        type: 'LOOP_PHASE',
+        phase: 'done',
+        repeatIndex: 1,
+        repeats: 1,
+      });
+    });
+    await ext.wait(100);
+
+    expect(lesson().playingKey).toBe('b');
+  });
+
+  it('plays where the words are now said, whatever the stored time', async () => {
+    await ready();
+
+    await tap('a', {
+      en: 'brave new world',
+      segmentId: 'seg_1000',
+      startMs: 1000,
+      endMs: 1700,
+    } as typeof PLACE);
+
+    expect(sent('PLAY_RIFF')).toMatchObject([{ startMs: 5000, endMs: 5700 }]);
+  });
+
+  it('says of an ad what Luyện says, not Xem', async () => {
+    await ready();
+    await tap();
+
+    await ext.run(() => ext.player.classList.add('ad-showing'));
+    await ext.wait(3000);
+
+    expect(mocks.info).toHaveBeenCalledWith(
+      'Đang quảng cáo — loop sẽ tạm dừng.',
+    );
+    expect(mocks.info).not.toHaveBeenCalledWith(
+      'Đang quảng cáo — video tiếp tục sau quảng cáo.',
+    );
+  });
+
   it('writes no progress and counts no game', async () => {
     await ready();
     const before = JSON.stringify(ext.stored[`progress:${VIDEO_ID}`]);
@@ -362,6 +419,28 @@ describe('Nghe', () => {
 });
 
 describe('Luyện nói', () => {
+  it('opens the sentence that says the words now', async () => {
+    await open({
+      stored: {
+        'ai:key:gemini': 'k',
+        riff: storedIndex({ practiceMode: 'phrases' }),
+      },
+    });
+    await ext.wait(500);
+
+    await ext.run(() =>
+      lesson().practise({
+        en: 'third sentence',
+        segmentId: 'seg_5000',
+        startMs: 5000,
+        endMs: 5700,
+      } as typeof PLACE),
+    );
+    await ext.wait(500);
+
+    expect(ext.panel().view.activeSegmentId).toBe('seg_9000');
+  });
+
   it('opens that sentence in Luyện without playing or recording', async () => {
     await open({
       stored: {

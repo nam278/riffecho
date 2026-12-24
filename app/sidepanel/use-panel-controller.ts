@@ -7,12 +7,8 @@
 import { useCallback } from 'react';
 import { toast } from 'sonner';
 
-import type { LessonPlace } from '@/lib/lesson';
-import {
-  PRACTICE_MODE_CAPABILITIES,
-  resolveSegmentId,
-  type PracticeMode,
-} from '@/lib/modes';
+import { lessonPlaceNow, type LessonSaid } from '@/lib/lesson';
+import { PRACTICE_MODE_CAPABILITIES, type PracticeMode } from '@/lib/modes';
 import { captionTrackLabel } from '@/features/session/caption-track-label';
 import { useSpeakingSettings } from '@/features/ai/hooks/useSpeakingSettings';
 import { useDeviceSpeech } from '@/features/settings/hooks/useDeviceSpeech';
@@ -133,10 +129,10 @@ export function usePanelController(options: { inPageFrame: boolean }) {
   });
 
   /** **Luyện nói**: that sentence in Luyện, silent and not recording. */
-  const practise = (place: LessonPlace) => {
-    const segmentId = resolveSegmentId(view.segments ?? [], place.segmentId);
+  const practise = (item: LessonSaid) => {
+    const place = lessonPlaceNow(view.segments ?? [], item);
     handleModeChange('practice');
-    if (segmentId !== null) handleFocusRiff(segmentId);
+    if (place !== null) handleFocusRiff(place.segmentId);
   };
 
   const handleSegmentSelect = useCallback(

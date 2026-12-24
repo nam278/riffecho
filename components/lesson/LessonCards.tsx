@@ -74,6 +74,7 @@ function Frame({
     <article
       className="rounded-lg border-2 border-foreground/25 bg-card px-2.5 py-2 select-text"
       data-lesson-new={isNew ? '' : undefined}
+      tabIndex={-1}
     >
       <div className="flex items-start justify-between gap-2">
         {heading}

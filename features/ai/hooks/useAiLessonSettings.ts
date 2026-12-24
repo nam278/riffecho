@@ -16,6 +16,7 @@ import {
 } from '@/lib/ai';
 import { getRiffStorage, INDEX_KEY, type Settings } from '@/lib/storage';
 
+import { saveManualEndpoint } from '../manual-endpoint';
 import { useAiCatalog } from './useAiCatalog';
 import { useAiKeyPresence } from './useAiKeyPresence';
 
@@ -102,6 +103,10 @@ export function useAiLessonSettings() {
     provider,
     isManual,
     needsBaseUrl: isManual && baseUrl.length === 0,
+    /** The endpoint of the OpenAI-compatible provider, shared with the AI tab. */
+    baseUrl,
+    /** The stored settings say what was saved, and the key that went with it. */
+    saveBaseUrl: saveManualEndpoint,
     /** '' follows the AI tab. */
     chosenProvider: getAiProvider(lessonProvider) ? lessonProvider : '',
     keys,

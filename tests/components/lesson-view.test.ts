@@ -372,3 +372,92 @@ describe('a failed request', () => {
     expect(t.retry).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('where the focus goes', () => {
+  const MORE: Lesson = {
+    ...LESSON,
+    phrases: [...LESSON.phrases, { ...LESSON.phrases[0]!, en: 'no big deal' }],
+  };
+  const active = () => document.activeElement!.textContent!.trim();
+  const loading = () => state({ status: 'loading' });
+
+  it('is Dừng once a request starts, then the heading of the new lesson', async () => {
+    await show();
+    await click(named('Tạo bài học')[0]!);
+
+    await show({ state: loading() });
+    expect(active()).toBe('Dừng');
+
+    await show({ state: ready() });
+    expect(active()).toBe('Câu giao tiếp · 2');
+  });
+
+  it('is the first new card after Thêm câu', async () => {
+    await show({ state: ready() });
+    await click(named('Thêm câu')[0]!);
+    await show({ state: ready({ status: 'loading' }) });
+
+    await show({
+      state: ready({ lesson: MORE, added: { phrases: 1, grammar: 0 } }),
+    });
+
+    expect(active()).toContain('no big deal');
+    expect(document.activeElement).toBe(card('no big deal'));
+  });
+
+  it.each([
+    ['stopping', ready(), 'Thêm câu'],
+    ['a failure', ready({ status: 'error', error: 'network' }), 'Thêm câu'],
+  ])('goes back to the pressed action after %s', async (_why, after, name) => {
+    await show({ state: ready() });
+    await click(named('Thêm câu')[0]!);
+    await show({ state: ready({ status: 'loading' }) });
+
+    await show({ state: after });
+
+    expect(active()).toBe(name);
+  });
+
+  it('is Thử lại when the pressed action is gone', async () => {
+    await show();
+    await click(named('Tạo bài học')[0]!);
+    await show({ state: loading() });
+
+    await show({ state: state({ status: 'error', error: 'network' }) });
+
+    expect(active()).toBe('Thử lại');
+  });
+
+  it('is Tạo bài học after a removal, which is announced', async () => {
+    await show({ state: ready() });
+    await click(named('Xoá bài học')[0]!);
+    const dialog = document.querySelector('[role="alertdialog"]')!;
+    await click(named('Xoá', dialog)[0]!);
+    await show({ state: ready({ restoring: true }) });
+
+    await show();
+
+    expect(active()).toBe('Tạo bài học');
+    expect(status()).toContain('Đã xoá bài học');
+  });
+
+  it('stays where the learner moved it', async () => {
+    const field = document.body.appendChild(document.createElement('input'));
+    await show();
+    await click(named('Tạo bài học')[0]!);
+    await show({ state: loading() });
+
+    await act(async () => field.focus());
+    await show({ state: ready() });
+
+    expect(document.activeElement).toBe(field);
+  });
+
+  it('is left alone when nothing was pressed here', async () => {
+    await show({ state: state({ restoring: true }) });
+
+    await show({ state: ready() });
+
+    expect(document.activeElement).toBe(document.body);
+  });
+});
