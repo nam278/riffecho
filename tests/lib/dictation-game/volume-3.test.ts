@@ -90,9 +90,9 @@ const NOT_NARRATOR_ONG = new RegExp(
     'ông (?:bà|nội|ngoại|bạn|bố|Thọ|cụ|già|lão|chồng|thứ|ngân hàng)',
     'hai ông cháu',
     '(?:ba|bốn|mấy|các|một) ông',
-    // The drawn man in Quyển 2's mortgage ngộ ("hỏi ông đó là ai"), the
-    // grandpa title in Quyển 3 ("lên chức ông") and the three bus passengers.
-    'ông đó',
+    // The banker in Quyển 2's mortgage page ("ở nhờ ông ấy"), the grandpa
+    // title in Quyển 3 ("lên chức ông") and the three bus passengers.
+    'ông ấy',
     'chức ông',
     'ông sợ (?:lạnh|nóng|bụi)',
   ].join('|'),
