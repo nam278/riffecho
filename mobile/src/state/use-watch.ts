@@ -259,7 +259,12 @@ export function useWatchPlayer(
   }, [adapter, enabled]);
 
   useEffect(() => {
-    if (!enabled || adapter === null) return;
+    if (!enabled) {
+      // The next visit starts where the video is then, not at this sentence.
+      commitIndex(-1);
+      return;
+    }
+    if (adapter === null) return;
     previousSample.current = null;
     poll();
     const unsubscribe = adapter.onStateChange((state) => {

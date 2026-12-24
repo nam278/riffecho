@@ -1678,7 +1678,7 @@ export function PlayerScreen({
   }, [pausedUntilMs]);
 
   // The row shown on entering Xem, paused or not; -1 once the learner has
-  // touched the list.
+  // touched the list or the video has moved on.
   const entryRowRef = useRef<number | null>(null);
   useEffect(() => {
     if (!watching) entryRowRef.current = null;
@@ -1698,11 +1698,19 @@ export function PlayerScreen({
     const row = rowRefs.current[activeIndex];
     if (!row) return;
     if (entryRowRef.current === null) entryRowRef.current = activeIndex;
-    row.scrollIntoView({ block: 'center', behavior: 'smooth' });
-    // Rows off screen have estimated heights and translations arrive late:
-    // once laid out, bring the whole row into view if it is not.
+    else if (!entering) entryRowRef.current = -1;
+    // Only the step to the next sentence glides. On entering, rows off screen
+    // still have estimated heights, and a smooth scroll would aim wrong.
+    const behavior: ScrollBehavior =
+      entering ||
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+        ? 'auto'
+        : 'smooth';
+    row.scrollIntoView({ block: 'center', behavior });
+    // Translations arrive late: once laid out, bring the whole row into view
+    // if it is not.
     const settle = setTimeout(
-      () => row.scrollIntoView({ block: 'nearest', behavior: 'smooth' }),
+      () => row.scrollIntoView({ block: 'nearest', behavior }),
       SCROLL_SETTLE_MS,
     );
     return () => clearTimeout(settle);

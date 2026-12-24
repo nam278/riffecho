@@ -40,6 +40,14 @@ const env = vi.hoisted(() => ({
       putVideo?: (video: unknown) => Promise<void>;
     },
   ) => Promise<unknown>,
+  /** The Vietnamese caption track of Xem. */
+  viTrack: (async () => ({ ok: false, reason: 'fetch-failed' })) as () =>
+    Promise<unknown>,
+}));
+
+vi.mock('@/platform/vi-translation', () => ({
+  loadViTrack: () => env.viTrack(),
+  clearViTranslationCacheForVideo: async () => true,
 }));
 
 vi.mock('@/state/use-player', () => ({
@@ -1165,29 +1173,160 @@ describe('a silent gap in Xem', () => {
 });
 
 describe('Xem keeps the active row in view (§6.3)', () => {
-  const scrolled: Array<{ text: string; block: unknown }> = [];
+  const scrolled: Array<{ text: string; block: unknown; behavior: unknown }> =
+    [];
 
   beforeEach(() => {
     scrolled.length = 0;
     Element.prototype.scrollIntoView = function (this: Element, options) {
-      scrolled.push({
-        text: this.textContent ?? '',
-        block: (options as ScrollIntoViewOptions | undefined)?.block,
-      });
+      const { block, behavior } = (options ?? {}) as ScrollIntoViewOptions;
+      scrolled.push({ text: this.textContent ?? '', block, behavior });
     };
     adapter.media.playsAs = 2;
     adapter.media.time = 6_000;
   });
 
-  const rows = () =>
-    scrolled.filter((call) => call.text.includes('the second one'));
+  const rows = (text = 'the second one') =>
+    scrolled.filter((call) => call.text.includes(text));
+  const blocks = () => rows().map((call) => call.block);
 
-  it('scrolls to it on entering, paused too, and checks again once laid out', async () => {
+  async function touchList() {
+    await act(async () => {
+      document
+        .querySelector('ol[aria-label="Transcript"]')
+        ?.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    });
+    await advance(50);
+  }
+
+  async function switchTo(next: PracticeMode) {
+    mode = next;
+    await renderPlayer();
+    await advance(50);
+  }
+
+  /** Playing in the second sentence, then on into the third. */
+  async function playOn() {
+    adapter.media.playsAs = 1;
+    await mount('watch');
+    await advance(700);
+    adapter.media.time = 11_000;
+    await advance(700);
+  }
+
+  it('jumps to it on entering, paused too, and checks again once laid out', async () => {
     await mount('watch');
     await advance(100);
-    expect(rows().map((call) => call.block)).toEqual(['center']);
+    expect(blocks()).toEqual(['center']);
     await advance(600);
-    expect(rows().map((call) => call.block)).toEqual(['center', 'nearest']);
+    expect(blocks()).toEqual(['center', 'nearest']);
+    expect(rows().map((call) => call.behavior)).toEqual(['auto', 'auto']);
+  });
+
+  it('glides from one sentence to the next', async () => {
+    await playOn();
+    expect(rows('and a third one').map((call) => call.behavior)).toEqual([
+      'smooth',
+      'smooth',
+    ]);
+  });
+
+  it('jumps there too under reduced motion', async () => {
+    const reduced = vi.spyOn(window, 'matchMedia').mockImplementation(
+      (query) =>
+        ({
+          matches: query.includes('prefers-reduced-motion'),
+          addEventListener: () => undefined,
+          removeEventListener: () => undefined,
+        }) as unknown as MediaQueryList,
+    );
+    try {
+      await playOn();
+      expect(rows('and a third one').map((call) => call.behavior)).toEqual([
+        'auto',
+        'auto',
+      ]);
+    } finally {
+      reduced.mockRestore();
+    }
+  });
+
+  it('jumps to where the video is now on coming back to Xem', async () => {
+    await mount('watch');
+    await advance(700);
+    await switchTo('practice');
+    adapter.media.time = 11_000;
+    scrolled.length = 0;
+    await switchTo('watch');
+    await advance(700);
+    expect(rows()).toEqual([]);
+    expect(rows('and a third one').map((call) => call.behavior)).toEqual([
+      'auto',
+      'auto',
+    ]);
+  });
+
+  it('leaves a learner who scrolls where they are', async () => {
+    await mount('watch');
+    await advance(700);
+    await touchList();
+    scrolled.length = 0;
+    await advance(5_000);
+    expect(scrolled).toEqual([]);
+  });
+
+  it('drops the second look when the list is touched first', async () => {
+    await mount('watch');
+    await touchList();
+    await advance(700);
+    expect(blocks()).toEqual(['center']);
+  });
+
+  it('starts over after Xem was left', async () => {
+    await mount('watch');
+    await touchList();
+    // Past the pause a touch asks for.
+    await advance(3_500);
+    await switchTo('practice');
+    scrolled.length = 0;
+    await switchTo('watch');
+    await advance(100);
+    expect(blocks()).toContain('center');
+  });
+
+  it('looks again when the translation arrives', async () => {
+    let arrive = () => undefined as void;
+    env.viTrack = () =>
+      new Promise((resolve) => {
+        arrive = () =>
+          resolve({
+            ok: true,
+            record: {
+              translated: false,
+              segments: [
+                {
+                  id: 'vi_5000',
+                  startMs: 5_000,
+                  endMs: 10_000,
+                  text: 'câu thứ hai',
+                },
+              ],
+            },
+          });
+      });
+    Object.assign(env.player as object, {
+      translationEnabled: true,
+      translationSource: 'youtube',
+    });
+    await mount('watch');
+    await advance(700);
+    scrolled.length = 0;
+    await act(async () => {
+      arrive();
+    });
+    await advance(100);
+    expect(blocks()).toContain('center');
+    env.viTrack = async () => ({ ok: false, reason: 'fetch-failed' });
   });
 
   it('keeps the list scroll clear of the floating tab bar', async () => {
