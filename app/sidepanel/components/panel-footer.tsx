@@ -38,6 +38,7 @@ export function PanelFooter({ panel }: PanelFooterProps) {
     handlePrevious,
     handleRecord,
     handleRetry,
+    handleDictationRetry,
     handleSkip,
     inPageFrame,
     liveTranscript,
@@ -128,7 +129,7 @@ export function PanelFooter({ panel }: PanelFooterProps) {
           onPlay={dictation.play}
           onPrevious={dictation.previous}
           onRateChange={dictation.setRate}
-          onRetry={dictation.retry}
+          onRetry={handleDictationRetry}
           onReveal={dictation.reveal}
           onSkip={dictation.skip}
           onStop={dictation.stop}

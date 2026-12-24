@@ -13,6 +13,7 @@ import { PanelDialogs } from '@/app/sidepanel/components/panel-dialogs';
 import { PanelFooter } from '@/app/sidepanel/components/panel-footer';
 import { useRiffStore } from '@/app/sidepanel/store';
 import { usePanelController } from '@/app/sidepanel/use-panel-controller';
+import { useRiffSession } from '@/features/session/hooks/useRiffSession';
 
 const env = vi.hoisted(() => ({
   heard: '',
@@ -373,14 +374,32 @@ describe('the game in the side panel', () => {
     await advance(50);
   };
 
-  it('opens the page on Thử lại during the strike in Nghe chép', async () => {
+  it('opens the page on Thử lại during the strike in Nghe chép, silently', async () => {
     await open('dictation', fallen());
     await check('dictation', SEGMENTS[0]!.text);
     expect(page()).toBeNull();
+    const play = vi.mocked(useRiffSession().playRangeOnce);
+    play.mockClear();
 
     await press(button('Thử lại'));
+    await advance(100);
 
     expect(page()).not.toBeNull();
+    // Nothing plays under the page; the sentence is open again behind it.
+    expect(play).not.toHaveBeenCalled();
+    expect(controller!.dictation.entry).toBeNull();
+  });
+
+  it('replays the sentence on Thử lại when no page opens', async () => {
+    await open('dictation');
+    await check('dictation', SEGMENTS[0]!.text);
+    const play = vi.mocked(useRiffSession().playRangeOnce);
+    play.mockClear();
+
+    await press(button('Thử lại'));
+    await advance(100);
+
+    expect(play).toHaveBeenCalledTimes(1);
   });
 
   it('opens the page on Thử lại during the strike in Luyện, with no take under it', async () => {

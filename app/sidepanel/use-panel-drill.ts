@@ -47,6 +47,7 @@ export function usePanelDrill(
     away,
     controlsDisabled,
     dictationGame,
+    dictation,
     dictationIgnoreEdgeExtrasPreference,
     markChecked,
     mode,
@@ -497,6 +498,17 @@ export function usePanelDrill(
     if (!pageOpensNow) void recorder.start();
   };
 
+  /** Nghe chép's Thử lại: no replay under a boss page that opens on it. */
+  const handleDictationRetry = () => {
+    dictation.retry({
+      silent: bossPageOpensNow(
+        dictationGame.enabled ? dictationGame.scripture : null,
+        sentenceReward,
+        dictation.entry?.status === 'checked',
+      ),
+    });
+  };
+
   /** Câu sau: the shared nav row; the next riff stays silent. */
   const handleNext = () => {
     if (nextRiffId === null) {
@@ -590,6 +602,7 @@ export function usePanelDrill(
     handlePlayTake,
     handleRecord,
     handleRetry,
+    handleDictationRetry,
     handleNext,
     handlePrevious,
     handleSkip,

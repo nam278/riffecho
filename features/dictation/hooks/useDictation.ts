@@ -116,7 +116,8 @@ export type DictationController = {
   /** Xem đáp án: mark revealed, stop audio and lock checking until Thử lại. */
   reveal: () => void;
   /** Thử lại: clear the entry and draft, then replay one pass. */
-  retry: () => void;
+  /** `silent`: open the sentence again without playing it. */
+  retry: (options?: { silent?: boolean }) => void;
   /** Làm lại từ đầu: fresh session at the first sentence, then one pass. */
   restart: () => void;
   stop: () => void;
@@ -554,7 +555,7 @@ export function useDictation(input: UseDictationInput): DictationController {
     autoPlayedRef.current = `${videoKey}|${segment.id}`;
   }, [resolveCurrentTarget, stopPlayback, videoKey, writeSession]);
 
-  const retry = useCallback(() => {
+  const retry = useCallback((options?: { silent?: boolean }) => {
     const target = resolveCurrentTarget();
     if (target === null) {
       return;
@@ -569,8 +570,18 @@ export function useDictation(input: UseDictationInput): DictationController {
     // Claim the auto-play key before the explicit pass so a retry effect can
     // never start a second one.
     autoPlayedRef.current = playKey;
+    if (options?.silent) {
+      stopPlayback();
+      return;
+    }
     playSessionSegment(playKey, next, list);
-  }, [playSessionSegment, resolveCurrentTarget, videoKey, writeSession]);
+  }, [
+    playSessionSegment,
+    resolveCurrentTarget,
+    stopPlayback,
+    videoKey,
+    writeSession,
+  ]);
 
   const restart = useCallback(() => {
     if (!active || segments === null || segments.length === 0) {
