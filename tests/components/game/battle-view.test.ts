@@ -278,6 +278,16 @@ describe('after a counted check', () => {
     );
     expect(model.result!.announce).toMatch(/, lên cấp \d+\.$/);
   });
+
+  it('says the new level where the XP stands', () => {
+    const model = after(
+      profileAt(0, { level: 1, xp: 99 }),
+      playWith({}),
+      result(),
+    );
+    expect(model.level).toBeGreaterThan(1);
+    expect(model.result!.xp).toBe(`Lên cấp ${model.level}`);
+  });
 });
 
 describe('the page a fallen boss leaves', () => {
@@ -300,7 +310,7 @@ describe('the page a fallen boss leaves', () => {
 
   it('says nothing about a combo or XP the check did not have', () => {
     const model = after(
-      profileAt(8),
+      profileAt(8, { level: 5 }),
       playWith({ bossDamage: 399 }),
       result({ correct: 0, wrong: 10 }),
     );

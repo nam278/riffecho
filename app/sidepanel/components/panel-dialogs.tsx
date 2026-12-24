@@ -97,7 +97,9 @@ export function PanelDialogs({ panel, manualPanel }: PanelDialogsProps) {
           }
         }}
         prestige={prestige}
+        recording={panel.recorder.active}
         reward={dictationGame.reward}
+        shownReward={panel.sentenceReward}
         saveStatus={dictationGame.saveStatus}
         scriptureId={dictationGame.enabled ? dictationGame.scripture : null}
         scriptures={dictationGame.profile?.journey.scriptures ?? []}

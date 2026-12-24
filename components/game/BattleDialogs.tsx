@@ -126,17 +126,25 @@ export function BattlePageDialog({
     if (open) openedAt.current = Date.now();
   }, [open]);
 
+  const tooEarly = () => Date.now() - openedAt.current < PAGE_TAP_GUARD_MS;
+
   // A tap anywhere closes, except on something of its own to press, a tap too
-  // early to be meant, or the end of a text selection. Đóng, Escape and back
-  // are never held up.
+  // early to be meant, or the end of a text selection.
   const handleTap = (event: MouseEvent<HTMLDivElement>) => {
     if (
       (event.target as Element).closest('button, a, input') !== null ||
-      Date.now() - openedAt.current < PAGE_TAP_GUARD_MS ||
+      tooEarly() ||
       window.getSelection()?.isCollapsed === false
     ) {
       return;
     }
+    onClose();
+  };
+
+  // Đóng is only held against such a tap (`detail` counts pointer presses):
+  // Enter, Space, Escape and back are never held up.
+  const handleClose = (event: MouseEvent<HTMLButtonElement>) => {
+    if (event.detail > 0 && tooEarly()) return;
     onClose();
   };
 
@@ -193,7 +201,7 @@ export function BattlePageDialog({
               ) : null}
               <Button
                 className="min-h-11 w-full"
-                onClick={onClose}
+                onClick={handleClose}
                 type="button"
                 variant="secondary"
               >

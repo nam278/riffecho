@@ -30,6 +30,10 @@ type DictationGameBossPageProps = {
   /** Page just unlocked by the engine; null keeps it closed. */
   scriptureId: DictationGameScriptureId | null;
   reward: DictationGameReward | null;
+  /** The reward the battle panel is showing, with its strike. */
+  shownReward: DictationGameReward | null;
+  /** A take runs or is being asked for. */
+  recording: boolean;
   /** Stored `journey.scriptures`, used for the final page's completeness. */
   scriptures: readonly string[];
   /** Best-effort persistence state of the latest counted check. */
@@ -44,13 +48,18 @@ type DictationGameBossPageProps = {
 export function DictationGameBossPage({
   scriptureId,
   reward,
+  shownReward,
+  recording,
   scriptures,
   saveStatus,
   prestige,
   onPrestige,
   onClose,
 }: DictationGameBossPageProps) {
-  const shownId = useAfterStrike(scriptureId);
+  const shownId = useAfterStrike(scriptureId, {
+    onScreen: shownReward?.scriptureId === scriptureId,
+    recording,
+  });
   const page =
     shownId === null ? null : dictationGameBattlePage(shownId, reward);
   const scripture =

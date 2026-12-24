@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
+import { rewardSentenceKey } from '@/components/game/use-beat';
 import {
   buildDrillCheckResult,
   drillCheckGate,
@@ -369,16 +370,19 @@ export function usePanelDrill(
       return;
     }
     setCheckResult(result);
-    markChecked(`${mode}|${activeSegment.id}`);
+    markChecked();
     // The single panel-level useDictationGame instance dedupes by
     // `videoId + segment.id`, so a sentence already counted in Nghe chép does
     // not count again here (and vice versa) in this panel session.
-    dictationGame.onChecked({
-      videoId: view.videoId,
-      segment: activeSegment,
-      result,
-      bypass: null,
-    });
+    dictationGame.onChecked(
+      {
+        videoId: view.videoId,
+        segment: activeSegment,
+        result,
+        bypass: null,
+      },
+      rewardSentenceKey(view.videoId, activeSegment.id, mode),
+    );
   }, [
     activeSegment,
     checkGate.canCheck,

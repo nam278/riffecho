@@ -310,7 +310,8 @@ function resultView(
             ? `−${damage}`
             : BATTLE_DEFEATED_STAMP,
     outcome,
-    xp: xpLabel(reward),
+    // A new level takes the place of what was earned.
+    xp: reward.levelsGained > 0 ? `Lên cấp ${level}` : xpLabel(reward),
     comboUp: reward.streak > reward.comboBefore,
     used,
     card,

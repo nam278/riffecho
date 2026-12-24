@@ -119,6 +119,22 @@ describe('BattlePanel', () => {
     }
   });
 
+  it.each([
+    ['common', 'circle'],
+    ['rare', 'diamond'],
+    ['epic', 'star'],
+  ] as const)('marks the small %s card with a %s', async (tier, mark) => {
+    const view = checked();
+    const card = { ...view.result!.card!, tier };
+    const { host } = await mount({
+      view: { ...view, result: { ...view.result!, card } },
+    });
+
+    expect(
+      host.querySelector(`[data-tier] svg`)!.classList.contains(`lucide-${mark}`),
+    ).toBe(true);
+  });
+
   it('opens the card the check dropped', async () => {
     const view = checked();
     const { host, all } = await mount({ view });

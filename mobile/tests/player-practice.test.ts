@@ -1372,10 +1372,11 @@ describe('the reward line of a check', () => {
       reward: null as unknown,
       scripture: null,
       armedSkill: null,
-      onChecked: vi.fn(() => {
+      onChecked: vi.fn((...args: unknown[]) => {
         game = {
           ...stub,
           reward: {
+            sentence: args[4],
             xpDelta: 25,
             perfect: false,
             bossDefeated: false,
@@ -1522,10 +1523,11 @@ describe('the battle panel in the Player', () => {
     const stub = playing();
     game = {
       ...stub,
-      onChecked: vi.fn(() => {
+      onChecked: vi.fn((...args: unknown[]) => {
         game = {
           ...stub,
           reward: {
+            sentence: args[4],
             xpDelta: 25,
             perfect: false,
             bossDefeated: false,
@@ -1570,10 +1572,11 @@ describe('the battle panel in the Player', () => {
     const stub = playing();
     game = {
       ...stub,
-      onChecked: vi.fn(() => {
+      onChecked: vi.fn((...args: unknown[]) => {
         game = {
           ...stub,
           reward: {
+            sentence: args[4],
             xpDelta: 25,
             perfect: false,
             bossDefeated: false,
@@ -1624,18 +1627,66 @@ describe('the page of a fallen boss', () => {
     dismissScripture: vi.fn(),
   });
 
-  it('opens once the strike has played, even after the sentence changes', async () => {
-    const stub = fallen();
-    game = stub;
-    await mount('dictation');
-    game = { ...stub, scripture: 'chapter-1' };
+  /** A check that brings a boss down on the sentence it is sent from. */
+  const killing = (stub: ReturnType<typeof fallen>) => ({
+    ...stub,
+    onChecked: vi.fn((...args: unknown[]) => {
+      game = {
+        ...stub,
+        scripture: 'chapter-1',
+        reward: {
+          xpDelta: 100,
+          perfect: false,
+          bossDefeated: true,
+          battle: null,
+          levelsGained: 0,
+          ngoId: null,
+          scriptureId: 'chapter-1',
+          words: { right: 2, total: 2 },
+          comboBefore: 0,
+          streak: 0,
+          card: null,
+          skill: null,
+          sentence: args[4],
+        },
+      };
+    }),
+  });
+  const checkDictation = async () => {
+    const field = document.querySelector('textarea')!;
+    const set = Object.getOwnPropertyDescriptor(
+      HTMLTextAreaElement.prototype,
+      'value',
+    )!.set!;
+    await act(async () => {
+      set.call(field, 'the first');
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await tap(textButton('Kiểm tra'));
     await renderPlayer();
-    await tap(textButton('Câu sau'));
+  };
+
+  it('opens once the strike has played', async () => {
+    game = killing(fallen());
+    await mount('dictation');
+    await checkDictation();
     expect(page()).toBeNull();
     // Android back during the strike is not spent on a page nobody has seen.
     expect(runBackLayer()).toBe(false);
 
     await advance(900);
+
+    expect(page()).not.toBeNull();
+  });
+
+  it('opens at once when the learner leaves during the strike', async () => {
+    const stub = fallen();
+    game = killing(stub);
+    await mount('dictation');
+    await checkDictation();
+    expect(page()).toBeNull();
+
+    await tap(textButton('Câu sau'));
 
     expect(page()).not.toBeNull();
     expect(stub.dismissScripture).not.toHaveBeenCalled();

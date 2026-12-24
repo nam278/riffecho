@@ -90,11 +90,15 @@ export type DictationGameStore = {
   load(): Promise<void>;
   /** Follow writes by other panels. Returns the unsubscribe. */
   watch(): () => void;
-  /** One checked sentence; a repeat or an ungraded one is ignored. */
+  /**
+   * One checked sentence; a repeat or an ungraded one is ignored. `sentence`
+   * comes back on the reward.
+   */
   check(
     videoId: string | null,
     segmentId: string,
     result: DictationGameCheckedResult,
+    sentence?: string,
   ): void;
   /** A hidden command (`RIFFECHO_PERFECT`, `_BOSS`, `_QUYEN`). */
   command(action: DictationGameCommand['action']): void;
@@ -274,7 +278,7 @@ export function createDictationGameStore({
         if (snapshot.profile !== null) chain = chain.then(read);
       });
     },
-    check(videoId, segmentId, result) {
+    check(videoId, segmentId, result, sentence) {
       const key = dictationGameCheckKey(videoId, segmentId);
       // Nothing graded (a sentence of fillers) is not a check.
       if (result.total === 0 || counted.has(key)) return;
@@ -288,7 +292,7 @@ export function createDictationGameStore({
             now: at,
             skill,
           });
-          return { state: next, reward };
+          return { state: next, reward: { ...reward, sentence } };
         },
       });
     },

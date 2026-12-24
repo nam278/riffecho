@@ -62,6 +62,7 @@ export type DictationGameView = {
     segmentId: string,
     result: DictationResult,
     bypassAction?: DictationBypassAction | null,
+    sentence?: string,
   ) => void;
   /**
    * Thỉnh Kinh at 81: next run, counted set kept. Resolves true only
@@ -109,13 +110,19 @@ export function useDictationGame(
       segmentId: string,
       result: DictationResult,
       bypassAction?: DictationBypassAction | null,
+      sentence?: string,
     ) => {
       if (isGameCommand(bypassAction)) {
         store.command(bypassAction);
         return;
       }
       if (!enabledRef.current) return;
-      store.check(videoId, segmentId, dictationGameCheckedResult(result));
+      store.check(
+        videoId,
+        segmentId,
+        dictationGameCheckedResult(result),
+        sentence,
+      );
     },
     [store],
   );

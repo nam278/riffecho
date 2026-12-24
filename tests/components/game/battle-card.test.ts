@@ -40,6 +40,8 @@ async function open(tier: DictationGameTier) {
   )!;
 }
 
+const MARKS = { common: 'circle', rare: 'diamond', epic: 'star' } as const;
+
 describe('BattleCardDialog', () => {
   it.each([
     ['common', null],
@@ -61,9 +63,11 @@ describe('BattleCardDialog', () => {
     // Its tint lies on an opaque surface, so the backdrop stays behind.
     expect(classes).toContain('bg-popover');
     if (tint !== null) expect(classes).toContain(tint);
-    expect(dialog.querySelector('[data-testid="battle-medal"] svg')).not.toBe(
-      null,
-    );
+    expect(
+      dialog
+        .querySelector('[data-testid="battle-medal"] svg')!
+        .classList.contains(`lucide-${MARKS[tier]}`),
+    ).toBe(true);
     expect(dialog.textContent).toContain(`Thẻ ${BATTLE_TIER_NAMES[tier]}`);
   });
 });

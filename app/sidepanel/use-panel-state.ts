@@ -6,7 +6,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 
-import { useSentenceReward } from '@/components/game/use-beat';
+import {
+  rewardSentenceKey,
+  useSentenceReward,
+} from '@/components/game/use-beat';
 import { useAiConfig } from '@/features/ai/hooks/useAiConfig';
 import { useAiProviderPreference } from '@/features/ai/hooks/useAiProviderPreference';
 import { useBtwChat } from '@/features/ai/hooks/useBtwChat';
@@ -131,7 +134,7 @@ export function usePanelState() {
   const dictationGame = useDictationGame({
     enabled: dictationGamePreference.enabled,
   });
-  // The panel names the sentence as it sends a check; the reward belongs to it.
+  // A check carries its sentence's name, so its reward is shown only there.
   const { mark: markChecked, shownOn: rewardShownOn } = useSentenceReward(
     dictationGame.reward,
   );
@@ -173,8 +176,11 @@ export function usePanelState() {
     setVideoRate: session.setVideoRate,
     isAd: view.isAd,
     onChecked: (event) => {
-      markChecked(`dictation|${event.segment.id}`);
-      dictationGame.onChecked(event);
+      markChecked();
+      dictationGame.onChecked(
+        event,
+        rewardSentenceKey(event.videoId, event.segment.id, 'dictation'),
+      );
     },
   });
 
@@ -235,9 +241,13 @@ export function usePanelState() {
     [displayActiveId, view.segments],
   );
   const sentenceReward = rewardShownOn(
-    modeCapabilities.dictation
-      ? `dictation|${dictation.currentSegment?.id}`
-      : `${mode}|${activeSegment?.id}`,
+    rewardSentenceKey(
+      view.videoId,
+      modeCapabilities.dictation
+        ? dictation.currentSegment?.id
+        : activeSegment?.id,
+      mode,
+    ),
   );
   const btwChat = useBtwChat({
     videoId: view.videoId,

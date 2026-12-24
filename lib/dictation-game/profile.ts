@@ -153,6 +153,8 @@ export type DictationGameCard = {
 };
 
 export type DictationGameReward = {
+  /** The caller's name for the sentence checked; no rule reads it. */
+  sentence?: string;
   /** Sentence XP before the perfect and boss bonuses. */
   baseXp: number;
   /** XP added to the profile; never negative. */

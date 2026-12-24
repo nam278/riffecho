@@ -82,6 +82,7 @@ import {
   dictationGameBattleView,
 } from '@riff/components/game/battle-view';
 import {
+  rewardSentenceKey,
   useAfterStrike,
   useSentenceReward,
 } from '@riff/components/game/use-beat';
@@ -987,19 +988,20 @@ export function PlayerScreen({
 
   // Tây Du Ký game (#174): the AppShell controller owns one counted set
   // shared by Nghe chép Kiểm tra and Luyện Kiểm tra for the app session.
-  // The reward belongs to the sentence just checked, in this mode: any other
-  // sentence or mode drops it.
+  // A check carries its sentence and mode into its reward: any other sentence
+  // or mode drops it.
   const { mark: markChecked, shownOn: rewardShownOn } = useSentenceReward(
     game.reward,
   );
   const handleGameChecked = useCallback(
     (event: DictationCheckedEvent) => {
-      markChecked(`dictation|${event.segment.id}`);
+      markChecked();
       game.onChecked(
         event.videoId,
         event.segment.id,
         event.result,
         event.bypassAction,
+        rewardSentenceKey(event.videoId, event.segment.id, 'dictation'),
       );
     },
     [game.onChecked, markChecked],
@@ -1214,10 +1216,13 @@ export function PlayerScreen({
   const effectiveSegment = manualTraining ? manualAb.segment : luyen.segment;
   const effectiveIndex = manualTraining ? 0 : luyen.currentIndex;
   const effectiveTotal = manualTraining ? 1 : segments.length;
-  const rewardSentence = dictationMode
-    ? `dictation|${dictationSegmentId}`
-    : `${mode}|${effectiveSegment?.id}`;
-  const shownReward = rewardShownOn(rewardSentence);
+  const shownReward = rewardShownOn(
+    rewardSentenceKey(
+      videoId,
+      dictationMode ? dictationSegmentId : effectiveSegment?.id,
+      mode,
+    ),
+  );
 
   // `/btw` chat (#184): the hook lives in the Player so closing the
   // sheet never aborts an answer; leaving the Player aborts it. The
@@ -1361,7 +1366,10 @@ export function PlayerScreen({
   const openedCard = cardOpen ? (gameView?.result?.card ?? null) : null;
   if (cardOpen && openedCard === null) setCardOpen(false);
   useBackDismiss(openedCard !== null, () => setCardOpen(false));
-  const shownScripture = useAfterStrike(game.enabled ? game.scripture : null);
+  const shownScripture = useAfterStrike(game.enabled ? game.scripture : null, {
+    onScreen: shownReward?.scriptureId === game.scripture,
+    recording: takeRecording,
+  });
   const bossPage =
     shownScripture === null
       ? null
@@ -1580,8 +1588,14 @@ export function PlayerScreen({
     // Only Kiểm tra commits to the game (#174): retry/skip/next never
     // reach onChecked, and the shared counted set dedupes per sentence.
     if (result !== null) {
-      markChecked(`practice|${segment.id}`);
-      game.onChecked(videoId, segment.id, result);
+      markChecked();
+      game.onChecked(
+        videoId,
+        segment.id,
+        result,
+        null,
+        rewardSentenceKey(videoId, segment.id, 'practice'),
+      );
     }
   };
 

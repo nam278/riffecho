@@ -5,6 +5,8 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { dictationGameCheckKey } from '@/lib/dictation-game';
+
 /** Words land, the HP drops and the combo pops within this; then the card. */
 export const BATTLE_STRIKE_MS = 900;
 
@@ -21,8 +23,12 @@ function prefersReducedMotion(): boolean {
  */
 export function useStrike(key: object | string | null): boolean {
   const [state, setState] = useState({ key, striking: false });
+  // Also the answer of the render that first sees the key: a caller that
+  // acts while rendering must not take it for a strike already over.
+  let { striking } = state;
   if (state.key !== key) {
-    setState({ key, striking: key !== null && !prefersReducedMotion() });
+    striking = key !== null && !prefersReducedMotion();
+    setState({ key, striking });
   }
 
   useEffect(() => {
@@ -34,47 +40,72 @@ export function useStrike(key: object | string | null): boolean {
     return () => clearTimeout(timer);
   }, [state.key, state.striking]);
 
-  return state.striking;
+  return striking;
 }
 
 /**
  * A boss page waits out the strike that won it (ruling R2): `id` once that
- * beat is over, at once under reduced motion or when mounted with it. It
- * follows the page, not the sentence, so moving on never loses it. Hand the
- * result to whatever shows the page and takes back for it.
+ * beat is over, at once under reduced motion or when mounted with it. When
+ * the strike leaves the screen first (the learner moved on), the page opens
+ * at that moment; it never opens over a running take. Once open it stays
+ * open. Hand the result to whatever shows the page and takes back for it.
  */
-export function useAfterStrike<T extends string>(id: T | null): T | null {
-  return useStrike(id) ? null : id;
+export function useAfterStrike<T extends string>(
+  id: T | null,
+  {
+    onScreen,
+    recording,
+  }: {
+    /** The reward that opened the page is the one the panel is showing. */
+    onScreen: boolean;
+    /** A take runs or is being asked for. */
+    recording: boolean;
+  },
+): T | null {
+  const striking = useStrike(id);
+  const [opened, setOpened] = useState<T | null>(null);
+  const due = id !== null && !recording && (!striking || !onScreen);
+  if (due && opened !== id) setOpened(id);
+  if (id === null && opened !== null) setOpened(null);
+  return due || opened === id ? id : null;
+}
+
+/** The name of the sentence a check is sent from; it is built only here. */
+export function rewardSentenceKey(
+  videoId: string | null,
+  segmentId: string | null | undefined,
+  mode: string,
+): string {
+  return `${dictationGameCheckKey(videoId, segmentId ?? '')}|${mode}`;
 }
 
 /**
  * The reward of the check sent from the sentence on screen, for both apps.
  *
- * `mark` names that sentence as the check is sent: the reward the game writes
- * next is its own, however late it arrives. `shownOn`, called once per render
- * with the sentence now on screen, gives that reward only there; once the
- * learner moves on it is dropped for good. A check that did not count leaves
- * the earlier reward in place, which is not shown again.
+ * A check carries its sentence's name (`rewardSentenceKey`) into its reward,
+ * so the reward is shown only there, however late the game writes it; once
+ * the learner moves on it is dropped for good. `mark`, called as a check is
+ * sent, takes the standing reward down: a check that did not count leaves it
+ * in the game, and it is not shown again. `shownOn` is called once per render
+ * with the sentence now on screen.
  */
-export function useSentenceReward<T extends object>(reward: T | null) {
-  const [checked, setChecked] = useState<{
-    sentence: string;
-    before: T | null;
-  } | null>(null);
+export function useSentenceReward<T extends { sentence?: string }>(
+  reward: T | null,
+) {
+  // A reward that was there at mount belongs to an earlier screen.
+  const [dropped, setDropped] = useState(reward);
   const latest = useRef(reward);
   latest.current = reward;
 
-  const mark = useCallback((sentence: string) => {
-    setChecked({ sentence, before: latest.current });
-  }, []);
+  const mark = useCallback(() => setDropped(latest.current), []);
 
   const shownOn = (sentence: string): T | null => {
-    if (checked === null) return null;
-    if (checked.sentence !== sentence) {
-      setChecked(null);
+    if (reward === null || reward === dropped) return null;
+    if (reward.sentence !== sentence) {
+      setDropped(reward);
       return null;
     }
-    return reward !== checked.before ? reward : null;
+    return reward;
   };
 
   return { mark, shownOn };

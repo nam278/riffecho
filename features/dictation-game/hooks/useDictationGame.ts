@@ -82,7 +82,7 @@ export type DictationGameController = {
    * listener even while the game is off, without exposing a code field in
    * Settings.
    */
-  onChecked: (event: DictationCheckedEvent) => void;
+  onChecked: (event: DictationCheckedEvent, sentence?: string) => void;
 };
 
 /** Bound on first use, so the module loads outside an extension page. */
@@ -116,7 +116,7 @@ export function useDictationGame({
   }, [enabled, store]);
 
   const onChecked = useCallback(
-    (event: DictationCheckedEvent): void => {
+    (event: DictationCheckedEvent, sentence?: string): void => {
       // Hidden commands are command-only: the sentence is already checked as
       // perfect, but it adds no XP or ngộ.
       if (isDictationGameCommand(event.bypass)) {
@@ -128,6 +128,7 @@ export function useDictationGame({
         event.videoId,
         event.segment.id,
         dictationGameCheckedResult(event.result),
+        sentence,
       );
     },
     [store],

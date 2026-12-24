@@ -103,14 +103,35 @@ describe('BattlePageDialog taps', () => {
     expect(view.onClose).not.toHaveBeenCalled();
   });
 
-  it('never blocks Đóng', async () => {
+  const close = () =>
+    [...dialog()!.querySelectorAll('button')].find(
+      (button) => button.textContent === 'Đóng',
+    )!;
+  const pointer = (element: Element) =>
+    act(async () => {
+      element.dispatchEvent(
+        new MouseEvent('click', { bubbles: true, detail: 1 }),
+      );
+    });
+
+  it('does not take a pointer on Đóng that was meant for what it covered', async () => {
     const view = await mount();
     await view.render(page);
 
-    const close = [...dialog()!.querySelectorAll('button')].find(
-      (button) => button.textContent === 'Đóng',
-    )!;
-    await click(close);
+    await pointer(close());
+    expect(view.onClose).not.toHaveBeenCalled();
+
+    await advance(400);
+    await pointer(close());
+    expect(view.onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('never blocks Đóng from the keyboard', async () => {
+    const view = await mount();
+    await view.render(page);
+
+    // Enter or Space on a button clicks it with no pointer count.
+    await click(close());
 
     expect(view.onClose).toHaveBeenCalled();
   });

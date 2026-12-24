@@ -144,6 +144,7 @@ beforeAll(() => {
 
 let root: Root | null = null;
 let videos = 0;
+let controller: ReturnType<typeof usePanelController> | null = null;
 
 beforeEach(() => {
   env.heard = '';
@@ -191,6 +192,7 @@ async function open(mode: 'dictation' | 'practice', state = game()) {
   });
   function Panel() {
     const panel = usePanelController({ inPageFrame: false });
+    controller = panel;
     return createElement(
       'div',
       null,
@@ -286,6 +288,30 @@ describe('the game in the side panel', () => {
       expect(chips()).toHaveLength(3);
     },
   );
+
+  it('keeps a Luyện reward out of Nghe chép on the same sentence', async () => {
+    env.heard = SEGMENTS[0]!.text;
+    await open('practice');
+    await check('practice', SEGMENTS[0]!.text);
+    expect(hud().querySelector('[role="status"]')!.textContent).not.toBe('');
+
+    await act(async () => controller!.handleModeChange('dictation'));
+    await advance(100);
+
+    expect(hud().querySelector('[role="status"]')!.textContent).toBe('');
+    expect(chips()).toHaveLength(3);
+  });
+
+  it('opens the page at once when the learner leaves during the strike', async () => {
+    await open('dictation', game({ tribulation: 8, bossDamage: 390 }));
+
+    await check('dictation', SEGMENTS[0]!.text);
+    expect(page()).toBeNull();
+    await press(button('Câu sau'));
+    await act(async () => useRiffStore.setState({ activeSegmentId: 'b' }));
+
+    expect(page()).not.toBeNull();
+  });
 
   it('opens the page of a fallen boss once the strike has played', async () => {
     await open('dictation', game({ tribulation: 8, bossDamage: 390 }));
