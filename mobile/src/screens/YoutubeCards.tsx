@@ -1,7 +1,7 @@
 /**
  * Rows of the YouTube results on Home (mobile spec §6.2): a video card, the
- * same in the results and the channel view, and a compact channel row. One
- * border each, the whole row being the tap surface.
+ * same in the results and the list views, a compact channel row and a
+ * playlist row. One border each, the whole row being the tap surface.
  */
 import { useState } from 'react';
 
@@ -11,10 +11,12 @@ import { ROW_CARD, ROW_TAP } from '@/screens/card-row';
 import {
   viPublished,
   viSubscribers,
+  viVideoCount,
   viViews,
 } from '@/state/youtube-format';
 import type {
   YoutubeChannel,
+  YoutubePlaylist,
   YoutubeSearchItem,
 } from '@/state/youtube-search';
 
@@ -182,7 +184,7 @@ export function ChannelList({
               aria-disabled={inert || undefined}
               aria-label={`Mở kênh ${channel.name}`}
               className={ROW_TAP}
-              data-channel-row={channel.channelId}
+              data-list-row={channel.channelId}
               onClick={() => {
                 if (!inert) onOpen(channel);
               }}
@@ -203,6 +205,63 @@ export function ChannelList({
                 aria-hidden="true"
                 className="size-5 shrink-0 text-muted-foreground"
               />
+            </button>
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** `33 video · Channel`, the count first so it is never the part cut off. */
+export function playlistMeta(playlist: YoutubePlaylist): string {
+  return [viVideoCount(playlist.videoCountText), playlist.channel]
+    .filter((part) => part !== '')
+    .join(' · ');
+}
+
+export function PlaylistList({
+  playlists,
+  inert,
+  onOpen,
+}: {
+  playlists: YoutubePlaylist[];
+  inert: boolean;
+  onOpen: (playlist: YoutubePlaylist) => void;
+}) {
+  return (
+    <ul aria-label="Playlist" className="flex flex-col gap-2">
+      {playlists.map((playlist) => (
+        <li key={playlist.playlistId}>
+          <div className={ROW_CARD}>
+            <button
+              aria-disabled={inert || undefined}
+              aria-label={`Mở playlist ${playlist.title}`}
+              className={ROW_TAP}
+              data-list-row={playlist.playlistId}
+              onClick={() => {
+                if (!inert) onOpen(playlist);
+              }}
+              type="button"
+            >
+              {playlist.thumbnailUrl !== '' ? (
+                <img
+                  alt=""
+                  className={ROW_THUMB}
+                  loading="lazy"
+                  src={playlist.thumbnailUrl}
+                />
+              ) : null}
+              <span className="min-w-0 flex-1">
+                <span className="line-clamp-2 text-sm leading-snug font-bold">
+                  {playlist.title}
+                </span>
+                {playlistMeta(playlist) !== '' ? (
+                  <span className="block truncate text-xs text-muted-foreground">
+                    {playlistMeta(playlist)}
+                  </span>
+                ) : null}
+              </span>
             </button>
           </div>
         </li>

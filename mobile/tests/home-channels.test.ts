@@ -1,12 +1,11 @@
 // @vitest-environment happy-dom
 /**
  * Channels on Home (mobile spec §6.2, owner request 2026-12-24): the Video |
- * Kênh filter, the channel view with its newest videos and pages, a pasted
+ * Kênh | Playlist filter, the channel view with its newest videos and pages, a pasted
  * channel link, and what survives a trip to the Player. Every request is
  * sent on a tap; a stale reply never lands.
  */
 import { createElement } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
 import { act } from 'react-dom/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -52,17 +51,29 @@ import { createRiffStorage, type StorageAreaLike } from '@riff/lib/storage';
 
 import { AppShell } from '@/app/AppShell';
 import { runBackLayer } from '@/app/back';
-import { HomeScreen } from '@/screens/Home';
 import { createBrowseMemory, type BrowseMemory } from '@/state/browse';
+
+import {
+  alertText,
+  button,
+  byText,
+  click,
+  fail,
+  held,
+  labels,
+  memoryArea,
+  ok,
+  render,
+  renderHome,
+  settle,
+  status,
+  typeAndSubmit,
+  unmountAll,
+} from './home-harness';
 
 import pageReply from './fixtures/youtube-channel-page.json';
 import channelReply from './fixtures/youtube-channel.json';
 
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT =
-  true;
-
-const roots: Root[] = [];
-const INPUT = 'Link YouTube hoặc từ khoá tìm kiếm';
 const TED = 'UCsooa4yRKGN_zEE8iknghZA';
 const BBC = 'UCHaHD477h-FeBbVh9Sh7syA';
 const THIRD = 'UCvn_XCl_mgQmt3sD753zdJA';
@@ -123,9 +134,6 @@ type Request = {
 let requests: Request[] = [];
 type Reply = unknown | ((request: Request) => unknown);
 
-const ok = (body: unknown) =>
-  new Response(JSON.stringify(body), { status: 200 });
-
 /** Answer each InnerTube endpoint; a function reply may return a promise. */
 function youtube(replies: Partial<Record<Request['endpoint'], Reply>> = {}) {
   const all: Record<Request['endpoint'], Reply> = {
@@ -158,139 +166,8 @@ function youtube(replies: Partial<Record<Request['endpoint'], Reply>> = {}) {
   });
 }
 
-const fail = () => new Response('nope', { status: 500 });
 const sent = () => requests.map((request) => request.endpoint);
 
-/** A reply held until the test releases it. */
-function held() {
-  let release: (value: unknown) => void = () => undefined;
-  const reply = new Promise((resolve) => {
-    release = resolve;
-  });
-  return { reply: () => reply, release };
-}
-
-function fakeStorage() {
-  const settings = {
-    lookupEnabled: true,
-    aiBtwEnabled: false,
-    aiProvider: 'gemini',
-    aiModel: '',
-    aiEffort: '',
-    aiManualBaseUrl: '',
-    practiceMode: 'watch',
-  };
-  return {
-    getIndex: vi.fn(async () => ({ videoIds: [], settings })),
-    getAiKey: vi.fn(async () => null),
-    getVideo: vi.fn(async () => null),
-  } as never;
-}
-
-function memoryArea(): StorageAreaLike {
-  const data = new Map<string, unknown>();
-  return {
-    get: async (keys) => {
-      const wanted =
-        keys === null || keys === undefined
-          ? [...data.keys()]
-          : [keys].flat().map(String);
-      return Object.fromEntries(
-        wanted.filter((key) => data.has(key)).map((key) => [key, data.get(key)]),
-      );
-    },
-    set: async (items) => {
-      for (const [key, value] of Object.entries(items)) data.set(key, value);
-    },
-    remove: async (keys) => {
-      for (const key of [keys].flat()) data.delete(key);
-    },
-    getBytesInUse: async () => 0,
-  } as StorageAreaLike;
-}
-
-async function settle(): Promise<void> {
-  for (let i = 0; i < 6; i += 1) {
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 5));
-    });
-  }
-}
-
-async function renderHome(
-  memory?: BrowseMemory,
-  onOpenPlayer: (id: string, mode: string) => void = () => undefined,
-  storage: unknown = fakeStorage(),
-) {
-  const container = document.createElement('div');
-  document.body.appendChild(container);
-  const root = createRoot(container);
-  roots.push(root);
-  await act(async () => {
-    root.render(
-      createElement(HomeScreen, {
-        storage: storage as never,
-        onOpenPlayer: onOpenPlayer as never,
-        memory,
-      }),
-    );
-  });
-  await settle();
-  return container;
-}
-
-async function unmountAll() {
-  while (roots.length > 0) {
-    const root = roots.pop() as Root;
-    await act(async () => {
-      root.unmount();
-    });
-  }
-  document.body.innerHTML = '';
-}
-
-async function typeAndSubmit(container: HTMLElement, text: string) {
-  const input = container.querySelector<HTMLInputElement>(
-    `[aria-label="${INPUT}"]`,
-  ) as HTMLInputElement;
-  const setter = Object.getOwnPropertyDescriptor(
-    Object.getPrototypeOf(input),
-    'value',
-  )?.set;
-  await act(async () => {
-    setter?.call(input, text);
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-  });
-  await act(async () => {
-    input
-      .closest('form')
-      ?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-  });
-  await settle();
-}
-
-async function click(element: Element | null | undefined) {
-  expect(element ?? null).not.toBeNull();
-  await act(async () => {
-    (element as HTMLElement).click();
-  });
-  await settle();
-}
-
-const button = (container: HTMLElement, label: string) =>
-  container.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
-const byText = (container: HTMLElement, text: string) =>
-  [...container.querySelectorAll('button')].find(
-    (node) => node.textContent?.trim() === text,
-  );
-const labels = (container: HTMLElement) =>
-  [...container.querySelectorAll('button[aria-label^="Mở "]')].map((node) =>
-    node.getAttribute('aria-label'),
-  );
-const alertText = (container: HTMLElement) =>
-  container.querySelector('[role="alert"]')?.textContent ?? '';
-const status = (container: HTMLElement) =>
-  container.querySelector('[role="status"]')?.textContent ?? '';
 const openTed = (container: HTMLElement) =>
   click(button(container, 'Mở kênh TED-Ed'));
 const backButton = (container: HTMLElement) =>
@@ -324,7 +201,7 @@ describe('search results with channels', () => {
       'rounded-full',
     );
     const filter = container.querySelector('[aria-label="Loại kết quả"]');
-    expect(filter?.textContent).toBe('VideoKênh');
+    expect(filter?.textContent).toBe('VideoKênhPlaylist');
     expect(byText(container, 'Video')?.getAttribute('aria-pressed')).toBe(
       'true',
     );
@@ -561,7 +438,12 @@ describe('the channel view', () => {
       'Video này không có phụ đề',
     );
     await click(card());
-    expect(onOpenPlayer).toHaveBeenCalledWith('ngjMB3Cq8tk', 'watch');
+    expect(onOpenPlayer).toHaveBeenCalledWith('ngjMB3Cq8tk', 'watch', {
+      kind: 'channel',
+      channelId: TED,
+      name: 'TED-Ed',
+      position: 1,
+    });
   });
 
   it('keeps its place while a video is opening', async () => {
@@ -667,15 +549,6 @@ describe('what Home keeps for the app session', () => {
     const again = await renderHome(memory);
     expect(byText(again, 'Thử lại')).toBeDefined();
     expect(sent()).toEqual(['search', 'browse']);
-  });
-});
-
-describe('Home disclosure', () => {
-  it('says keywords and opened channels go to YouTube', async () => {
-    const container = await renderHome();
-    expect(container.textContent).toContain(
-      'Từ khoá và kênh bạn mở được gửi tới YouTube.',
-    );
   });
 });
 
@@ -949,17 +822,8 @@ describe('results kept by the app shell', () => {
     return createRiffStorage(area);
   }
 
-  async function renderShell() {
-    const container = document.createElement('div');
-    document.body.appendChild(container);
-    const root = createRoot(container);
-    roots.push(root);
-    await act(async () => {
-      root.render(createElement(AppShell, { storage: storage() }));
-    });
-    await settle();
-    return container;
-  }
+  const renderShell = () =>
+    render(createElement(AppShell, { storage: storage() }));
 
   const tab = (container: HTMLElement, name: string) =>
     click(

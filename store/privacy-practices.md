@@ -182,9 +182,9 @@ turned on). It only keeps the local YouTube player audio running in Xem; no
 data is collected or transmitted.
 
 Mobile Home also searches YouTube (InnerTube over the native HTTP bridge): the
-keywords the learner submits, and the channel they open (channel id or
-`@handle`, from a result or a pasted channel link) with its next pages, are
-sent to YouTube on their tap. Thumbnails and channel avatars load from
+keywords the learner submits, and the channel (channel id or `@handle`) or
+playlist (playlist id) they open, from a result or a pasted link, with its next
+pages, are sent to YouTube on their tap. Thumbnails and channel avatars load from
 YouTube's image servers. Results are memory-only; no search history is stored.
 
 Ready-to-paste declaration text for the mobile stores:

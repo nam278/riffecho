@@ -1,5 +1,5 @@
 /**
- * Channel and card meta in Vietnamese. The InnerTube requests ask for English
+ * Channel, playlist and card meta in Vietnamese. The InnerTube requests ask for English
  * (`hl: 'en'`) because the reply parsers go by what a text says, so the app
  * translates the few shapes it shows. An unknown text stays as it came.
  */
@@ -27,6 +27,14 @@ export function viViews(text: string): string {
   if (/^views?$/.test(noun ?? '')) return `${viCount(amount, unit)} lượt xem`;
   return noun === 'watching'
     ? `${viCount(amount, unit)} người đang xem`
+    : text;
+}
+
+/** `33 videos`, `107 episodes`, `51 lessons` → `33 video`. */
+export function viVideoCount(text: string): string {
+  const [, amount, unit, noun] = COUNTED.exec(text) ?? [];
+  return amount !== undefined && /^(videos?|episodes?|lessons?)$/.test(noun ?? '')
+    ? `${viCount(amount, unit)} video`
     : text;
 }
 

@@ -238,7 +238,7 @@ describe('Home smart input', () => {
       'Dán link hoặc tìm video YouTube…',
     );
     expect(container.textContent).toContain(
-      'Từ khoá và kênh bạn mở được gửi tới YouTube.',
+      'Từ khoá, kênh và playlist bạn mở được gửi tới YouTube.',
     );
     expect(
       container.querySelector('a[href="https://www.youtube.com/"]'),
@@ -266,7 +266,7 @@ describe('Home smart input', () => {
     const onOpenPlayer = vi.fn();
     const container = await renderHome(onOpenPlayer);
     await typeAndSubmit(container, 'youtu.be/abc123XYZ-_');
-    expect(onOpenPlayer).toHaveBeenCalledWith('abc123XYZ-_', 'watch');
+    expect(onOpenPlayer).toHaveBeenCalledWith('abc123XYZ-_', 'watch', undefined);
     expect(nativeFetchMock).not.toHaveBeenCalled();
   });
 
@@ -397,7 +397,7 @@ describe('Home YouTube search', () => {
       finish({ ok: true, cached: false });
     });
     await settle();
-    expect(onOpenPlayer).toHaveBeenCalledWith('abc123XYZ-_', 'watch');
+    expect(onOpenPlayer).toHaveBeenCalledWith('abc123XYZ-_', 'watch', undefined);
     expect(onOpenPlayer).toHaveBeenCalledTimes(1);
   });
 
@@ -505,7 +505,7 @@ describe('Home YouTube search', () => {
       finish({ ok: true, cached: false });
     });
     await settle();
-    expect(onOpenPlayer.mock.calls).toEqual([['abc123XYZ-_', 'watch']]);
+    expect(onOpenPlayer.mock.calls).toEqual([['abc123XYZ-_', 'watch', undefined]]);
   });
 
   it('Đóng moves focus to the recents heading, not into the keyboard', async () => {

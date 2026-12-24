@@ -1,8 +1,9 @@
 /**
  * YouTube search for Home (#209, owner-directed deviation from spec §6.2's
  * "no feed/no suggestions"): POST the InnerTube `search` endpoint and walk the
- * reply for `videoRenderer` and `channelRenderer` rows only — shorts and
- * playlists never become cards. Results are session memory only: nothing here
+ * reply for `videoRenderer` and `channelRenderer` rows, or for the playlist
+ * lockups of a playlists-only search — shorts never become cards. Results are
+ * session memory only: nothing here
  * reads or writes storage; what is sent is the query text, only when the
  * learner searches (disclosed in mobile-spec/README).
  *
@@ -13,6 +14,7 @@ import {
   findAll,
   imageUrl,
   isChannelId,
+  isPlaylistId,
   isRecord,
   isVideoId,
   postInnerTube,
@@ -40,14 +42,31 @@ export type YoutubeChannel = {
   avatarUrl: string;
 };
 
+export type YoutubePlaylist = {
+  playlistId: string;
+  /** '' until a reply names it (a pasted link). */
+  title: string;
+  channel: string;
+  /** As sent: `33 videos`, `107 episodes`, `51 lessons`; or ''. */
+  videoCountText: string;
+  thumbnailUrl: string;
+};
+
 export type YoutubeSearchResults = {
   videos: YoutubeSearchItem[];
   channels: YoutubeChannel[];
 };
 
 const MAX_RESULTS = 20;
-/** InnerTube search filter: channels only. */
+/** InnerTube search filters: channels only, playlists only. */
 const CHANNELS_ONLY = 'EgIQAg==';
+const PLAYLISTS_ONLY = 'EgIQAw==';
+/** Podcasts and courses are playlists too. */
+const PLAYLIST_TYPES = new Set([
+  'LOCKUP_CONTENT_TYPE_PLAYLIST',
+  'LOCKUP_CONTENT_TYPE_PODCAST',
+  'LOCKUP_CONTENT_TYPE_COURSE',
+]);
 
 /** A `videoRenderer`, or null when it cannot make a card. */
 export function videoFromRenderer(
@@ -90,6 +109,37 @@ function channelFromRenderer(
     handle: texts.find((text) => text.startsWith('@')) ?? '',
     subscribersText: texts.find((text) => /subscriber/i.test(text)) ?? '',
     avatarUrl: imageUrl(thumbnail),
+  };
+}
+
+export function isVideoCount(text: string): boolean {
+  return /^[\d.,]+[KM]? (videos?|episodes?|lessons?)$/.test(text);
+}
+
+function playlistFromLockup(
+  lockup: Record<string, unknown>,
+): YoutubePlaylist | null {
+  if (!PLAYLIST_TYPES.has(String(lockup.contentType))) return null;
+  if (!isPlaylistId(lockup.contentId)) return null;
+  const meta = findAll(lockup.metadata, 'lockupMetadataViewModel')[0];
+  const title = textOf(meta?.title);
+  if (title === '') return null;
+  // The first line names the channel, then the kind of list.
+  const by = textOf(
+    findAll(meta?.metadata, 'contentMetadataViewModel')
+      .flatMap((model) => findAll(model.metadataRows, 'text'))
+      .at(0),
+  );
+  const image = findAll(lockup.contentImage, 'image')[0];
+  return {
+    playlistId: lockup.contentId,
+    title,
+    channel: /^(Playlist|Podcast|Course)$/.test(by) ? '' : by,
+    videoCountText:
+      findAll(lockup.contentImage, 'thumbnailBadgeViewModel')
+        .map((badge) => (typeof badge.text === 'string' ? badge.text : ''))
+        .find(isVideoCount) ?? '',
+    thumbnailUrl: imageUrl(image?.sources),
   };
 }
 
@@ -153,4 +203,22 @@ export async function searchYouTubeChannels(
       options,
     ),
   ).channels;
+}
+
+export async function searchYouTubePlaylists(
+  query: string,
+  options: YoutubeRequestOptions = {},
+): Promise<YoutubePlaylist[]> {
+  const trimmed = query.trim();
+  if (trimmed === '') return [];
+  return collect(
+    await postInnerTube(
+      'search',
+      { query: trimmed, params: PLAYLISTS_ONLY },
+      options,
+    ),
+    'lockupViewModel',
+    playlistFromLockup,
+    (item) => item.playlistId,
+  );
 }

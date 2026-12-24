@@ -213,3 +213,91 @@ describe('local and www hosts', () => {
     expect(classifyHomeInput(input)).toEqual({ kind: 'invalid-link' });
   });
 });
+
+describe('a pasted playlist link', () => {
+  const LIST = 'PLEZFal6VaZpjfwbBVbH16rToicwdj6w57';
+
+  it.each([
+    `https://www.youtube.com/playlist?list=${LIST}`,
+    `youtube.com/playlist?list=${LIST}&si=secret`,
+    `m.youtube.com/playlist?list=${LIST}`,
+    `Nghe cái này: https://www.youtube.com/playlist?list=${LIST}.`,
+  ])('opens the playlist: %s', (input) => {
+    expect(classifyHomeInput(input)).toEqual({
+      kind: 'playlist',
+      playlistId: LIST,
+    });
+  });
+
+  it('opens a video with the playlist it was linked in', () => {
+    expect(
+      classifyHomeInput(
+        `https://www.youtube.com/watch?v=mGmI9kGA_fA&list=${LIST}&index=5`,
+      ),
+    ).toMatchObject({
+      kind: 'video',
+      playlist: { playlistId: LIST, position: 5 },
+    });
+    expect(
+      classifyHomeInput(`youtu.be/mGmI9kGA_fA?list=${LIST}`),
+    ).toMatchObject({
+      kind: 'video',
+      url: `https://youtu.be/mGmI9kGA_fA?list=${LIST}`,
+      playlist: { playlistId: LIST, position: null },
+    });
+  });
+
+  it.each(['index=0', 'index=-2', 'index=abc'])(
+    'leaves the position unknown for %s',
+    (index) => {
+      expect(
+        classifyHomeInput(`youtu.be/mGmI9kGA_fA?list=${LIST}&${index}`),
+      ).toMatchObject({ playlist: { position: null } });
+    },
+  );
+
+  it.each(['RDmGmI9kGA_fA', 'WL', 'LL', 'a b', '../x'])(
+    'just opens the video for list=%s',
+    (list) => {
+      const input = `https://youtube.com/watch?v=mGmI9kGA_fA&list=${encodeURIComponent(list)}`;
+      expect(classifyHomeInput(input)).toEqual({
+        kind: 'video',
+        url: input,
+      });
+    },
+  );
+
+  it.each([
+    ['WL', 'login'],
+    ['LL', 'login'],
+    ['RDmGmI9kGA_fA', 'mix'],
+    ['RDCLAK5uy_abcdefghij', 'mix'],
+  ])('refuses playlist?list=%s (%s)', (list, reason) => {
+    expect(classifyHomeInput(`youtube.com/playlist?list=${list}`)).toEqual({
+      kind: 'closed-playlist',
+      reason,
+    });
+  });
+
+  it.each([
+    'youtube.com/playlist',
+    'youtube.com/playlist?list=',
+    'youtube.com/playlist?list=short',
+    `youtube.com/playlist?list=${'P'.repeat(65)}`,
+    'youtube.com/playlist?list=PL%2F..%2F..%2Fxxxxxxxx',
+    `example.com/playlist?list=${LIST}`,
+    // Two lists, or a list and a channel: not clear which one.
+    `youtube.com/playlist?list=${LIST} youtube.com/playlist?list=PLother00000001`,
+    `youtube.com/playlist?list=${LIST} youtube.com/@TEDEd`,
+  ])('refuses %s, searching nothing', (input) => {
+    expect(classifyHomeInput(input)).toEqual({ kind: 'invalid-link' });
+  });
+
+  it('keeps a video link ahead of a playlist link', () => {
+    expect(
+      classifyHomeInput(
+        `youtube.com/playlist?list=${LIST} https://youtu.be/mGmI9kGA_fA`,
+      ),
+    ).toEqual({ kind: 'video', url: 'https://youtu.be/mGmI9kGA_fA' });
+  });
+});

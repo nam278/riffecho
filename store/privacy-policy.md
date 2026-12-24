@@ -27,8 +27,8 @@ RiffEcho handles, where it goes, and the choices you have.
   your tap and only when AI is configured — never silently. Details in
   "Mobile app — reading" below.
 - On the mobile app, Home's YouTube search sends the keywords you search and
-  the channel you open to YouTube, only when you ask. Details in "Mobile app —
-  YouTube search and channels" below.
+  the channel or playlist you open to YouTube, only when you ask. Details in
+  "Mobile app — YouTube search, channels and playlists" below.
 - On the mobile app, the opt-in **Phát nền ở Xem** setting (off by default)
   keeps audio playing locally in the background; it collects and sends no data.
 - No analytics, no advertising, and no sale of data.
@@ -158,15 +158,20 @@ RiffEcho does not use analytics, telemetry, or advertising. RiffEcho does not se
 data, use it for creditworthiness or lending, or allow humans to read it except as
 needed for security, legal compliance, or with your consent.
 
-## Mobile app — YouTube search and channels
+## Mobile app — YouTube search, channels and playlists
 
-The mobile app's Home screen can search YouTube and open a channel. It is
+The mobile app's Home screen can search YouTube and open a channel or a
+playlist. It is
 mobile-only, and every request is started by your tap:
 
-- **Keywords** you submit (again when you choose **Kênh**) are sent to YouTube.
+- **Keywords** you submit (again when you choose **Kênh** or **Playlist**) are
+  sent to YouTube.
 - **A channel you open** — from the results or from a channel link you paste —
   is sent to YouTube as its channel id or `@handle`, as is **Xem thêm** for
   more of its videos. Nothing else of a pasted link is sent.
+- **A playlist you open** — from the results or from a playlist link you paste —
+  is sent to YouTube as its playlist id, as is **Xem thêm**. Nothing else of a
+  pasted link is sent.
 - Thumbnails and channel pictures load from YouTube's image servers.
 
 Results are kept in memory while the app runs and are never stored; RiffEcho
@@ -335,8 +340,8 @@ trong bộ nhớ panel; bản trong popup chỉ gửi câu hỏi + lịch sử c
 cảnh video, giữ trong bộ nhớ popup và dừng khi đóng popup. Không analytics, không
 quảng cáo, không bán dữ liệu. Tra từ toàn trang bật mặc định và có thể tắt trong
 **Cài đặt → Thiết lập chung**. Trên app mobile, tìm YouTube ở Home gửi từ khoá và
-kênh bạn mở (mã kênh hoặc `@handle`) tới YouTube, chỉ khi bạn bấm; kết quả chỉ
-nằm trong bộ nhớ app. Trên app mobile, tính năng **Trình duyệt dịch**
+kênh (mã kênh hoặc `@handle`) hay playlist (mã playlist) bạn mở tới YouTube, chỉ
+khi bạn bấm; kết quả chỉ nằm trong bộ nhớ app. Trên app mobile, tính năng **Trình duyệt dịch**
 chỉ có ở mobile: từ khoá bạn gõ tải trang kết quả Google trong WebView của app
 (không gọi API tìm kiếm nào), trang báo tải từ nhà xuất bản trong WebView khi
 bạn mở (ẩn quảng cáo chỉ là `display:none` sau khi tải, không chặn request),

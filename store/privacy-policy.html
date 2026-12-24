@@ -210,8 +210,8 @@
           </li>
           <li>
             On the mobile app, Home's YouTube search sends the keywords you search and
-            the channel you open to YouTube, only when you ask. Details in "Mobile app —
-            YouTube search and channels" below.
+            the channel or playlist you open to YouTube, only when you ask. Details in
+            "Mobile app — YouTube search, channels and playlists" below.
           </li>
           <li>
             On the mobile app, the opt-in <strong>Phát nền ở Xem</strong> setting
@@ -400,21 +400,27 @@
         except as needed for security, legal compliance, or with your consent.
       </p>
 
-      <h2>Mobile app — YouTube search and channels</h2>
+      <h2>Mobile app — YouTube search, channels and playlists</h2>
       <p>
-        The mobile app's Home screen can search YouTube and open a channel. It is
+        The mobile app's Home screen can search YouTube and open a channel or a
+        playlist. It is
         mobile-only, and every request is started by your tap:
       </p>
       <ul>
         <li>
-          <strong>Keywords</strong> you submit (again when you choose <strong>Kênh</strong>)
-          are sent to YouTube.
+          <strong>Keywords</strong> you submit (again when you choose <strong>Kênh</strong>
+          or <strong>Playlist</strong>) are sent to YouTube.
         </li>
         <li>
           <strong>A channel you open</strong> — from the results or from a channel link you
           paste — is sent to YouTube as its channel id or <code>@handle</code>, as is
           <strong>Xem thêm</strong> for more of its videos. Nothing else of a pasted link
           is sent.
+        </li>
+        <li>
+          <strong>A playlist you open</strong> — from the results or from a playlist link you
+          paste — is sent to YouTube as its playlist id, as is <strong>Xem thêm</strong>.
+          Nothing else of a pasted link is sent.
         </li>
         <li>Thumbnails and channel pictures load from YouTube's image servers.</li>
       </ul>
@@ -648,8 +654,8 @@
         khi đóng popup. Không analytics, không quảng cáo, không bán dữ liệu. Tra
         từ toàn trang bật mặc định và có thể tắt trong
         <strong>Cài đặt → Thiết lập chung</strong>. Trên app mobile, tìm YouTube ở Home gửi từ khoá và
-        kênh bạn mở (mã kênh hoặc <code>@handle</code>) tới YouTube, chỉ khi bạn bấm; kết quả chỉ
-        nằm trong bộ nhớ app. Trên app mobile, tính năng <strong>Trình duyệt dịch</strong>
+        kênh (mã kênh hoặc <code>@handle</code>) hay playlist (mã playlist) bạn mở tới YouTube, chỉ
+        khi bạn bấm; kết quả chỉ nằm trong bộ nhớ app. Trên app mobile, tính năng <strong>Trình duyệt dịch</strong>
         chỉ có ở mobile: từ khoá bạn gõ tải trang kết quả Google trong WebView của app
         (không gọi API tìm kiếm nào), trang báo tải từ nhà xuất bản trong WebView khi
         bạn mở (ẩn quảng cáo chỉ là <code>display:none</code> sau khi tải, không chặn request),

@@ -1,9 +1,9 @@
 /**
  * Home (mobile spec §6.2): one smart input (YouTube link or search words),
  * continue learning, recents. No account and no personalized feed.
- * Owner-directed additions: in-app YouTube search (#209, with channels since
- * 2026-12-24 — results in session memory only, tapping a video reuses the
- * paste-link flow), plus the no-video
+ * Owner-directed additions: in-app YouTube search (#209, with channels and
+ * playlists since 2026-12-24 — results in session memory only, tapping a video
+ * reuses the paste-link flow), plus the no-video
  * lookup + quick `/btw` header buttons (#184 follow-up) — lookup sheet and
  * popup-style chat, nothing persisted.
  */
@@ -40,7 +40,7 @@ import { BtwSheet } from '@/screens/BtwSheet';
 import { ROW_CARD, ROW_DELETE, ROW_TAP } from '@/screens/card-row';
 import { LookupSheet } from '@/screens/LookupSheet';
 import { ProgressBar } from '@/screens/ProgressBar';
-import { ChannelPanel } from '@/screens/ChannelPanel';
+import { ListPanel } from '@/screens/ListPanel';
 import { SearchResults, SECTION_TITLE } from '@/screens/SearchResults';
 import { ROW_THUMB, type VideoOpening } from '@/screens/YoutubeCards';
 import {
@@ -49,8 +49,11 @@ import {
 } from '@/state/ai-config';
 import {
   createBrowseMemory,
+  sourceFrom,
   useBrowse,
+  viewId,
   type BrowseMemory,
+  type ViewTarget,
 } from '@/state/browse';
 import { POPUP_BTW_SYSTEM_PROMPT } from '@/state/btw';
 import {
@@ -58,6 +61,7 @@ import {
   type LookupSettingsSnapshot,
 } from '@/state/lookup';
 import { modeLabel } from '@/state/routes';
+import type { VideoSource } from '@/state/video-source';
 import { useBtwChat } from '@/state/use-btw-chat';
 import {
   ChannelNotFoundError,
@@ -66,6 +70,7 @@ import {
 import {
   searchYouTube,
   type YoutubeChannel,
+  type YoutubePlaylist,
   type YoutubeSearchItem,
 } from '@/state/youtube-search';
 
@@ -73,7 +78,7 @@ const FAILURE_COPY: Partial<
   Record<TranscriptFailureReason | 'invalid-url', string>
 > = {
   'invalid-url':
-    'Link chưa đúng. Dán link video hoặc kênh YouTube rồi thử lại.',
+    'Link chưa đúng. Dán link video, kênh hoặc playlist YouTube rồi thử lại.',
   'no-captions': 'Video này không có phụ đề. RiffEcho cần phụ đề tiếng Anh để học.',
   'empty-track': 'Phụ đề của video này trống. Thử video khác nhé.',
   blocked: 'YouTube chặn tải phụ đề của video này.',
@@ -88,6 +93,22 @@ function failureCopy(reason: keyof typeof FAILURE_COPY): string {
     FAILURE_COPY[reason] ??
     'Không tải được phụ đề. Kiểm tra mạng rồi thử lại.'
   );
+}
+
+const CLOSED_PLAYLIST_COPY = {
+  login: 'Playlist này cần đăng nhập YouTube nên không mở được.',
+  mix: 'Mix của YouTube dài vô tận nên không mở được.',
+};
+
+/** A playlist known only by its link; the reply fills the rest in. */
+function linkedPlaylist(playlistId: string): YoutubePlaylist {
+  return {
+    playlistId,
+    title: '',
+    channel: '',
+    videoCountText: '',
+    thumbnailUrl: '',
+  };
 }
 
 /** A channel known only by its link; the reply fills the rest in. */
@@ -116,8 +137,13 @@ type Pending =
 
 type HomeProps = {
   storage: RiffStorage;
-  onOpenPlayer: (videoId: string, mode: PracticeMode) => void;
-  /** Results and channel view kept for the app session (never stored). */
+  /** `source`: the list the video was opened from, if any. */
+  onOpenPlayer: (
+    videoId: string,
+    mode: PracticeMode,
+    source?: VideoSource,
+  ) => void;
+  /** Results and list view kept for the app session (never stored). */
   memory?: BrowseMemory;
 };
 
@@ -132,9 +158,9 @@ export function HomeScreen({ storage, onOpenPlayer, memory }: HomeProps) {
     showResults: showSearchResults,
     clear,
     setFilter,
-    retryChannelList,
-    openChannel,
-    closeChannel,
+    retryList,
+    openView,
+    closeView,
     loadMore,
   } = useBrowse(kept);
   const searchAbortRef = useRef<AbortController | null>(null);
@@ -167,7 +193,7 @@ export function HomeScreen({ storage, onOpenPlayer, memory }: HomeProps) {
   const recentsHeadingRef = useRef<HTMLHeadingElement | null>(null);
   const focusRecentsRef = useRef(false);
   const mainRef = useRef<HTMLElement | null>(null);
-  // The channel row to focus again when its view closes.
+  // The channel or playlist row to focus again when its view closes.
   const returnRowRef = useRef<string | null>(null);
   const headerActionsRef = useRef<HTMLDivElement | null>(null);
   const [recents, setRecents] = useState<RecentItem[]>([]);
@@ -278,22 +304,28 @@ export function HomeScreen({ storage, onOpenPlayer, memory }: HomeProps) {
 
   const input = classifyHomeInput(draft);
   const isLink =
-    input.kind === 'video' ||
-    input.kind === 'channel' ||
-    input.kind === 'invalid-link';
+    input.kind !== 'empty' &&
+    input.kind !== 'btw' &&
+    input.kind !== 'search';
   const inert = pending !== null;
   const view = browse.view;
   const viewOpen = view !== null;
   const showResults = browse.query !== '' || viewOpen;
+  const searching =
+    view === null &&
+    browse.filter !== 'video' &&
+    browse.lists[browse.filter]?.status === 'loading';
   const browseAnnouncement =
     view?.status === 'loading'
-      ? 'Đang tải video của kênh…'
+      ? view.kind === 'channel'
+        ? 'Đang tải video của kênh…'
+        : 'Đang tải playlist…'
       : view?.more === 'loading'
         ? 'Đang tải thêm…'
-        : view === null &&
-            browse.filter === 'channel' &&
-            browse.channelList?.status === 'loading'
-          ? 'Đang tìm kênh…'
+        : searching
+          ? browse.filter === 'channel'
+            ? 'Đang tìm kênh…'
+            : 'Đang tìm playlist…'
           : '';
   const announcement =
     pending?.kind === 'search'
@@ -312,7 +344,7 @@ export function HomeScreen({ storage, onOpenPlayer, memory }: HomeProps) {
     recentsHeadingRef.current?.focus();
   }, [showResults]);
 
-  // Back from the Player: the results or channel where they were.
+  // Back from the Player: the results or list where they were.
   useLayoutEffect(() => {
     if (showResults && mainRef.current !== null) {
       mainRef.current.scrollTop = kept.scrollTop;
@@ -320,41 +352,45 @@ export function HomeScreen({ storage, onOpenPlayer, memory }: HomeProps) {
     // Once, on arrival.
   }, []);
 
-  // A channel opens at its top; closing it returns to the place left.
-  const viewId = view?.channel.channelId ?? null;
-  const shownViewRef = useRef(viewId);
+  // A list opens at its top; closing it returns to the place left.
+  const shownId = view === null ? null : viewId(view);
+  const shownViewRef = useRef(shownId);
   useLayoutEffect(() => {
     const main = mainRef.current;
-    if (shownViewRef.current === viewId || main === null) return;
-    shownViewRef.current = viewId;
-    main.scrollTop = viewId !== null ? 0 : kept.resultsScrollTop;
+    if (shownViewRef.current === shownId || main === null) return;
+    shownViewRef.current = shownId;
+    main.scrollTop = shownId !== null ? 0 : kept.resultsScrollTop;
     const row = returnRowRef.current;
-    if (viewId !== null || row === null) return;
+    if (shownId !== null || row === null) return;
     returnRowRef.current = null;
     (
-      main.querySelector<HTMLElement>(`[data-channel-row="${row}"]`) ??
+      main.querySelector<HTMLElement>(`[data-list-row="${row}"]`) ??
       main.querySelector<HTMLElement>('[data-results-heading]')
     )?.focus({ preventScroll: true });
-  }, [kept, viewId]);
+  }, [kept, shownId]);
 
-  const showChannel = (channel: YoutubeChannel) => {
-    // From a channel view, the place to return to is already saved.
+  const showList = (target: ViewTarget) => {
+    // From another view, the place to return to is already saved.
     if (kept.browse.view === null) {
       kept.resultsScrollTop = mainRef.current?.scrollTop ?? 0;
     }
     setOpenError(null);
-    openChannel(channel);
+    openView(target);
   };
+  const showChannel = (channel: YoutubeChannel) =>
+    showList({ kind: 'channel', channel });
+  const showPlaylist = (playlist: YoutubePlaylist) =>
+    showList({ kind: 'playlist', playlist });
 
-  const leaveChannel = () => {
+  const leaveList = () => {
     // A video still opening keeps its card on screen.
     if (pendingRef.current?.kind === 'result') return;
-    returnRowRef.current = view?.channel.channelId ?? null;
+    returnRowRef.current = shownId;
     focusRecentsRef.current = browse.query === '';
     setOpenError(null);
-    closeChannel();
+    closeView();
   };
-  useBackDismiss(viewOpen, leaveChannel);
+  useBackDismiss(viewOpen, leaveList);
 
   const openChannelLink = async (link: ChannelLink) => {
     if ('channelId' in link) {
@@ -383,7 +419,7 @@ export function HomeScreen({ storage, onOpenPlayer, memory }: HomeProps) {
     setPending(null);
   };
 
-  const openLink = async (url: string) => {
+  const openLink = async (url: string, source?: VideoSource) => {
     setPending({ kind: 'link' });
     const leave = leaveRef.current.signal;
     try {
@@ -393,7 +429,7 @@ export function HomeScreen({ storage, onOpenPlayer, memory }: HomeProps) {
         setError(failureCopy(result.reason));
         return;
       }
-      onOpenPlayer(result.videoId, result.mode);
+      onOpenPlayer(result.videoId, result.mode, source);
     } catch {
       setError(failureCopy('fetch-failed'));
     } finally {
@@ -465,9 +501,22 @@ export function HomeScreen({ storage, onOpenPlayer, memory }: HomeProps) {
         ) ?? null;
       setDraft('');
       openQuickChat(input.question);
-    } else if (input.kind === 'video') void openLink(input.url);
-    else if (input.kind === 'channel') void openChannelLink(input.link);
-    else if (input.kind === 'search') void submitSearch(input.query);
+    } else if (input.kind === 'video') {
+      void openLink(
+        input.url,
+        input.playlist && {
+          kind: 'playlist',
+          title: null,
+          ...input.playlist,
+        },
+      );
+    } else if (input.kind === 'channel') void openChannelLink(input.link);
+    else if (input.kind === 'playlist') {
+      setDraft('');
+      showPlaylist(linkedPlaylist(input.playlistId));
+    } else if (input.kind === 'closed-playlist') {
+      setError(CLOSED_PLAYLIST_COPY[input.reason]);
+    } else if (input.kind === 'search') void submitSearch(input.query);
     else setError(failureCopy('invalid-url'));
   };
 
@@ -476,6 +525,9 @@ export function HomeScreen({ storage, onOpenPlayer, memory }: HomeProps) {
     setPending({ kind: 'result', videoId: item.videoId });
     setOpenError(null);
     const leave = leaveRef.current.signal;
+    // Read at the tap: the row is what the learner picked from.
+    const list = kept.browse.view;
+    const source = list === null ? undefined : sourceFrom(list, item.videoId);
     try {
       const result = await prepareUrlOpen(
         storage,
@@ -490,7 +542,7 @@ export function HomeScreen({ storage, onOpenPlayer, memory }: HomeProps) {
         });
         return;
       }
-      onOpenPlayer(result.videoId, result.mode);
+      onOpenPlayer(result.videoId, result.mode, source);
     } catch {
       setOpenError({
         videoId: item.videoId,
@@ -666,19 +718,19 @@ export function HomeScreen({ storage, onOpenPlayer, memory }: HomeProps) {
           </p>
         ) : null}
         <p className="text-xs leading-snug text-muted-foreground">
-          Từ khoá và kênh bạn mở được gửi tới YouTube.
+          Từ khoá, kênh và playlist bạn mở được gửi tới YouTube.
         </p>
       </div>
 
-      {/* YouTube search (#209): results and the channel view live in session
+      {/* YouTube search (#209): results and the list views live in session
           memory only and replace the recents; a tapped video goes through
           the same caption-validating flow as a pasted link. */}
       {view !== null ? (
-        <ChannelPanel
+        <ListPanel
           backLabel={browse.query !== '' ? 'Quay lại kết quả' : 'Quay lại'}
-          onBack={leaveChannel}
+          onBack={leaveList}
           onMore={loadMore}
-          onRetry={() => openChannel(view.channel)}
+          onRetry={() => openView(view)}
           videoOpening={videoOpening}
           view={view}
         />
@@ -691,7 +743,8 @@ export function HomeScreen({ storage, onOpenPlayer, memory }: HomeProps) {
           }}
           onFilter={setFilter}
           onOpenChannel={showChannel}
-          onRetryChannels={retryChannelList}
+          onOpenPlaylist={showPlaylist}
+          onRetryList={retryList}
           videoOpening={videoOpening}
         />
       ) : first === undefined ? (

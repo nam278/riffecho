@@ -180,10 +180,11 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
             onBack={() => setRoute({ name: 'home' })}
             onFocusChange={setPlayerFocus}
             onModeChange={(mode) => {
-              setRoute({ name: 'player', videoId: route.videoId, mode });
+              setRoute({ ...route, mode });
               setPlayerFocus(mode !== 'watch');
               void savePracticeMode(storage, mode).catch(() => undefined);
             }}
+            source={route.source}
             storage={storage}
             videoId={route.videoId}
           />
@@ -242,8 +243,8 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
         ) : (
           <HomeScreen
             memory={homeBrowse}
-            onOpenPlayer={(videoId, mode) => {
-              setRoute({ name: 'player', videoId, mode });
+            onOpenPlayer={(videoId, mode, source) => {
+              setRoute({ name: 'player', videoId, mode, source });
               setPlayerFocus(mode !== 'watch');
             }}
             storage={storage}

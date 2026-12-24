@@ -1,6 +1,6 @@
 /**
- * The InnerTube WEB calls behind Home's YouTube search and channel view
- * (mobile spec §6.2): one POST with a timeout over the native HTTP bridge
+ * The InnerTube WEB calls behind Home's YouTube search, channel view and
+ * playlist view (mobile spec §6.2): one POST with a timeout over the native HTTP bridge
  * (plain WebView fetch is CORS-blocked against youtube.com), sent once more
  * when it stalls (`hedge`), plus the small readers shared by the reply
  * parsers. Replies are session memory only.
@@ -87,6 +87,24 @@ export function isVideoId(value: unknown): value is string {
 
 export function isChannelId(value: unknown): value is string {
   return typeof value === 'string' && /^UC[\w-]{22}$/.test(value);
+}
+
+/** Why a list cannot be opened: it needs a login, or it never ends. */
+export type ClosedPlaylist = 'login' | 'mix';
+
+/** Watch later and Liked videos need a login; `RD…` ids are endless mixes. */
+export function closedPlaylist(id: string): ClosedPlaylist | null {
+  if (id === 'WL' || id === 'LL') return 'login';
+  return id.startsWith('RD') ? 'mix' : null;
+}
+
+/** A playlist this app can ask for: YouTube's characters, a sane length. */
+export function isPlaylistId(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    /^[\w-]{12,64}$/.test(value) &&
+    closedPlaylist(value) === null
+  );
 }
 
 /** Text in any of the shapes replies use: `simpleText`, `runs`, `content`. */

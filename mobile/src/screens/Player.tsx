@@ -168,6 +168,7 @@ import {
   playerErrorNotice,
 } from '@/state/watch';
 import { useXemScroll } from '@/state/use-xem-scroll';
+import type { VideoSource } from '@/state/video-source';
 
 /**
  * The practice card pinned above the sentence list. It stops short of the
@@ -201,6 +202,8 @@ type PlayerProps = {
   onFocusChange: (focus: boolean) => void;
   onBack: () => void;
   onModeChange: (mode: PracticeMode) => void;
+  /** The list the video was opened from; the Player does not read it yet. */
+  source?: VideoSource;
 };
 
 function FullscreenToggleButton({
