@@ -1754,6 +1754,8 @@ describe('the bar under the video', () => {
     expect(off(next())).toBe(true);
     expect(next().disabled).toBe(false);
     expect(document.activeElement).toBe(next());
+    // The step found its video: nothing to say about the end.
+    expect(barSaid()).toBe('');
     expect(off(previous())).toBe(false);
   });
 
@@ -2581,5 +2583,178 @@ describe('Hẹn giờ tắt in Xem (#256)', () => {
 
     expect(player.media.state).toBe(2);
     expect(line()).toBe('Đã tắt theo hẹn giờ.');
+  });
+});
+
+describe('Hẹn giờ tắt: the awkward moments (#256 review)', () => {
+  const sleepButton = () =>
+    document.querySelector<HTMLButtonElement>('[data-sleep-button]');
+  const line = () =>
+    document.querySelector('[data-auto-next-message]')?.textContent;
+  const PLAYING = 1;
+
+  async function pick(text: string) {
+    await tap(sleepButton());
+    await tap(button(text));
+    await advance(400);
+  }
+
+  async function playAt(seconds: number) {
+    player.media.time = seconds;
+    await emit(PLAYING);
+    await advance(200);
+  }
+
+  async function moveTo(seconds: number) {
+    player.media.time = seconds;
+    await advance(300);
+  }
+
+  async function pass(ms: number) {
+    vi.setSystemTime(Date.now() + ms);
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await advance(100);
+  }
+
+  const toMode = async (mode: PracticeMode) => {
+    await act(async () => setRoute((now) => ({ ...now, mode })));
+    await advance(1_000);
+  };
+
+  it('rings though its timer came early', async () => {
+    await open();
+    await pick('15 phút');
+    await playAt(100);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(15 * 60_000 - 2_000);
+    });
+    // The clock is set back a little: the timeout fires ahead of the time.
+    vi.setSystemTime(Date.now() - 50);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2_500);
+    });
+
+    expect(player.media.state).toBe(2);
+  });
+
+  it('starts nothing when the player ends instead of pausing', async () => {
+    await open();
+    await pick('15 phút');
+    await playAt(298);
+    // The answer comes a little after the call, as a real player's does.
+    player.driver.pause = () => {
+      setTimeout(() => {
+        player.media.time = player.media.duration;
+        player.emit(0);
+      }, 50);
+    };
+
+    await pass(15 * 60_000);
+    // Heard playing again while the sentence is waited for.
+    await emit(PLAYING);
+    await moveTo(299.95);
+    await advance(8_000);
+
+    expect(card()).toBeNull();
+    expect(player.loads).toEqual([]);
+    expect(line()).toBe('Đã tắt theo hẹn giờ.');
+  });
+
+  it('does not let Xem start a video changed in Luyện', async () => {
+    await open();
+    session.sleep.set(15);
+    await toMode('dictation');
+    await tap(button('Video kế tiếp'));
+    expect(route.videoId).toBe(B);
+    await pass(15 * 60_000);
+
+    // A player that takes its time: it buffers, and a pause comes too late.
+    const plays: number[] = [];
+    player.driver.play = () => {
+      plays.push(1);
+      player.emit(3);
+    };
+    await toMode('watch');
+
+    expect(plays).toEqual([]);
+    expect(line()).toBe('Đã tắt theo hẹn giờ.');
+  });
+
+  it('stops when the learner seeks during the wait', async () => {
+    await open();
+    await pick('15 phút');
+    await playAt(1);
+    await pass(15 * 60_000);
+    expect(player.media.state).toBe(PLAYING);
+
+    await moveTo(6);
+
+    expect(player.media.state).toBe(2);
+  });
+
+  it('leaves the exercise alone when the mode changes during the wait', async () => {
+    await open();
+    await pick('15 phút');
+    await playAt(1);
+    await pass(15 * 60_000);
+
+    await toMode('dictation');
+    await playAt(2);
+    await advance(20_000);
+
+    expect(player.media.state).toBe(PLAYING);
+    expect(session.sleep.get()).toBeNull();
+    await toMode('watch');
+    expect(line()).toBe('Đã tắt theo hẹn giờ.');
+  });
+
+  it('stops past the end of the sentence at a faster speed', async () => {
+    await open();
+    await pick('15 phút');
+    await playAt(4.5);
+    await pass(15 * 60_000);
+    expect(player.media.state).toBe(PLAYING);
+
+    // At 2x the clock can step over the end between two looks.
+    await moveTo(5.15);
+
+    expect(player.media.state).toBe(2);
+  });
+
+  it('keeps a video stepped to during the wait from playing', async () => {
+    await open();
+    await pick('15 phút');
+    await playAt(1);
+    await pass(15 * 60_000);
+
+    await tap(button('Video kế tiếp'));
+    await advance(1_000);
+    expect(route.videoId).toBe(B);
+    await emit(3);
+    await emit(PLAYING);
+
+    expect(player.media.state).toBe(2);
+    expect(session.sleep.get()).toBeNull();
+  });
+
+  it('marks the retry button while the translation has failed', async () => {
+    await storage.updateSettings({
+      translationEnabled: true,
+      translationSource: 'youtube',
+    });
+    await open();
+    await advance(1_000);
+
+    const retry = [...document.querySelectorAll('button')].find((node) =>
+      node.getAttribute('aria-label')?.endsWith('Thử lại tải bản dịch'),
+    );
+    expect(retry?.getAttribute('aria-label')).toBe(
+      'Lỗi dịch. Thử lại tải bản dịch',
+    );
+    expect(retry?.className).toContain('text-destructive');
+    expect(retry?.className).toContain('border-destructive');
   });
 });

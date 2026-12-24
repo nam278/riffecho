@@ -84,6 +84,8 @@ export type WatchState = {
    * and pause it, whether the player has it yet or not.
    */
   halt: () => void;
+  /** The next entry into Xem leaves the video as it is. */
+  holdEntry: () => void;
   seekToSegment: (index: number) => void;
 };
 
@@ -147,6 +149,10 @@ export function useWatchPlayer(
   const endAttemptsRef = useRef<() => void>(() => undefined);
   /** `halt` came before the player did. */
   const haltNextRef = useRef(false);
+  const holdEntryRef = useRef(false);
+  const holdEntry = useCallback(() => {
+    holdEntryRef.current = true;
+  }, []);
   /** Lets the halted player start again. */
   const releaseHaltRef = useRef<() => void>(() => undefined);
   const savedIndexRef = useRef(-1);
@@ -304,6 +310,11 @@ export function useWatchPlayer(
   useEffect(() => {
     if (!enabled) haltNextRef.current = false;
     if (!enabled || adapter === null) return;
+    if (holdEntryRef.current) {
+      holdEntryRef.current = false;
+      autoStartedAdapterRef.current = adapter;
+      return;
+    }
     if (autoStartedAdapterRef.current === adapter) return;
     autoStartedAdapterRef.current = adapter;
     if (haltNextRef.current) {
@@ -486,6 +497,7 @@ export function useWatchPlayer(
     play,
     cancelPlay,
     halt,
+    holdEntry,
     seekToSegment,
   };
 }

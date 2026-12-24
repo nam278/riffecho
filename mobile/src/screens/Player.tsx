@@ -402,6 +402,7 @@ export function PlayerScreen({
     play: playWatch,
     cancelPlay,
     halt: haltWatch,
+    holdEntry,
     seekToSegment,
   } = useWatchPlayer(storage, videoId, player, watching);
 
@@ -1567,6 +1568,7 @@ export function PlayerScreen({
       steps.cancel();
     },
     halt: haltWatch,
+    holdEntry,
   });
   takeEndRef.current = sleep.takeEnd;
   /** Why Xem stopped, or why nothing followed. */
@@ -1597,9 +1599,9 @@ export function PlayerScreen({
     recheckOnShutRef.current = !autoNext.calledOff();
     setVideoSheetOpen(true);
   };
-  const openSleepSheet = () => {
+  const openSleepSheet = (trigger: HTMLElement) => {
     recheckOnShutRef.current = !autoNext.calledOff();
-    sleepTriggerRef.current = document.querySelector('[data-sleep-button]');
+    sleepTriggerRef.current = trigger;
     setSleepSheetOpen(true);
   };
   const { recheckEnd } = autoNext;
@@ -2464,6 +2466,7 @@ export function PlayerScreen({
           info={videoBar}
           onList={openVideoSheet}
           onStep={steps.step}
+          videoId={videoId}
         />
       )}
 
@@ -2549,8 +2552,9 @@ export function PlayerScreen({
             </div>
             {segments.length > 0 && translationCopy.canRetry ? (
               <Button
-                aria-label="Thử lại tải bản dịch"
-                className="size-[44px] shrink-0"
+                // Says the failure where the status has no room.
+                aria-label={`${translationCopy.label}. Thử lại tải bản dịch`}
+                className="size-[44px] shrink-0 border-destructive text-destructive"
                 onClick={vi.retry}
                 size="icon"
                 type="button"

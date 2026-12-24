@@ -24,7 +24,7 @@ export function SleepButton({
   onOpen,
 }: {
   timer: SleepTimer;
-  onOpen: () => void;
+  onOpen: (trigger: HTMLElement) => void;
 }) {
   const setting = useSleepSetting(timer);
   const now = useSlowClock(setting);
@@ -36,7 +36,7 @@ export function SleepButton({
       // 44px whatever the text size, so large text leaves room for the row.
       className="h-auto min-h-[44px] min-w-[44px] shrink-0 gap-1 px-2 text-sm leading-tight font-bold tabular-nums"
       data-sleep-button=""
-      onClick={onOpen}
+      onClick={(event) => onOpen(event.currentTarget)}
       type="button"
       variant="outline"
     >

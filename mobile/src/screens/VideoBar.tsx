@@ -25,6 +25,7 @@ export function VideoBar({
   ended,
   onStep,
   onList,
+  videoId,
 }: {
   info: VideoBarInfo;
   busy: boolean;
@@ -33,16 +34,18 @@ export function VideoBar({
   ended: readonly Step[];
   onStep: (step: Step) => void;
   onList: () => void;
+  videoId: string;
 }) {
   const queue = info.kind === 'queue';
   const line = busy ? 'Đang chuyển…' : info.place;
   const label = [queue ? '' : info.name, info.place].filter(Boolean).join(', ');
   const can = (step: Step) => info[step] && !ended.includes(step);
-  // The way last tapped: said once if it turns out to have no more.
-  const [tapped, setTapped] = useState<Step | null>(null);
+  // The way last tapped, on which video: said once if it has no more.
+  const [tapped, setTapped] = useState<{ way: Step; on: string } | null>(null);
+  const none = tapped?.on === videoId && !can(tapped.way) ? tapped.way : null;
   const status = busy
     ? 'Đang chuyển video…'
-    : (failed ?? (tapped && !can(tapped) ? END_COPY[tapped] : ''));
+    : (failed ?? (none ? END_COPY[none] : ''));
   // `aria-disabled`, not `disabled`: the focus stays.
   const stepButton = (step: Step, name: string, Icon: typeof SkipBack) => (
     <Button
@@ -51,7 +54,7 @@ export function VideoBar({
       className={STEP_BUTTON}
       onClick={() => {
         if (busy || !can(step)) return;
-        setTapped(step);
+        setTapped({ way: step, on: videoId });
         onStep(step);
       }}
       size="icon"

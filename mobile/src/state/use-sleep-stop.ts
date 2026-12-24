@@ -41,6 +41,8 @@ export function useSleepStop(input: {
   onDeadline: () => void;
   /** Pauses, and keeps a video still loading from starting. */
   halt: () => void;
+  /** Coming back to Xem is not to start the video. */
+  holdEntry: () => void;
 }) {
   const latest = useRef(input);
   latest.current = input;
@@ -70,8 +72,16 @@ export function useSleepStop(input: {
     let waitUntil: number | null = null;
     let sentence: Segment | undefined;
     let sawAd = false;
+    let wait: ReturnType<typeof setTimeout> | undefined;
 
+    /** A practice mode: nothing is stopped, and the timer is used up. */
+    const leave = () => {
+      latest.current.holdEntry();
+      finish(setting);
+    };
     const stop = () => {
+      // Once more: playing during the wait would have lifted it.
+      latest.current.onDeadline();
       const player = latest.current.adapter;
       const state = player?.getState();
       if (state === PLAYING) player!.pause();
@@ -83,7 +93,7 @@ export function useSleepStop(input: {
       const now = latest.current;
       const player = now.adapter;
       // Moved to a practice mode while waiting: that is not cut.
-      if (!now.watching) return finish(setting);
+      if (!now.watching) return leave();
       if (player === null) return stop();
       const stored = trustedDurationMs(player, now.durationMs);
       if (
@@ -112,15 +122,20 @@ export function useSleepStop(input: {
         stop();
       }
     };
+    /** A timer can ring early, or the clock be set back: wait again. */
+    const arm = () => {
+      clearTimeout(wait);
+      wait = setTimeout(begin, Math.max(0, endsAt - Date.now()));
+    };
     const begin = () => {
-      if (check !== undefined || Date.now() < endsAt) return;
-      // A practice mode: nothing is stopped, and the timer is used up.
-      if (!latest.current.watching) return finish(setting);
+      if (check !== undefined) return;
+      if (Date.now() < endsAt) return arm();
+      if (!latest.current.watching) return leave();
       latest.current.onDeadline();
       check = setInterval(look, CHECK_MS);
       look();
     };
-    const wait = setTimeout(begin, Math.max(0, endsAt - Date.now()));
+    arm();
     // A sleeping WebView's timers run late: looked at again on the way back.
     document.addEventListener('visibilitychange', begin);
     const unlisten = onAppStateChange(begin);

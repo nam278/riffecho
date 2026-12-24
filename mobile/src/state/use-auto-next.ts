@@ -337,7 +337,8 @@ export function useAutoNext(input: {
         timeMs: adapter.getTimeMs(),
       });
       const now = latest.current;
-      if (!ended || now.stopsHere()) return;
+      // A player stopped by the timer can answer with "ended".
+      if (!ended || sleptRef.current || now.stopsHere()) return;
       if (!now.enabled || runRef.current !== null || mayNotChange()) return;
       void change({ videoId: now.videoId, source: now.source }, true);
     };
