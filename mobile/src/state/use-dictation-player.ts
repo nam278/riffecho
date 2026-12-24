@@ -8,11 +8,13 @@
  * The IFrame `getCurrentTime()` is a cache that keeps the old position for a
  * while after a seek, so the runner is not fed until the clock lands near the
  * sentence start; otherwise a jump backwards reads as a finished pass. That
- * wait has no limit while an ad is likely. Once landed, a clock that leaves
- * the sentence stops the pass and marks it interrupted (spec §8.2).
+ * wait outlasts an ad (the start seek is sent again when it ends) but not
+ * `AD_WAIT_LIMIT_MS`. A pass that cannot start, or whose clock leaves the
+ * sentence, stops and is marked interrupted (spec §8.2).
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { LOOP_LEAD_MS } from '@riff/lib/loop';
 import type { Segment } from '@riff/lib/messages';
 
 import {
@@ -24,14 +26,17 @@ import type { PlayerAdapter } from '@/platform/player';
 const START_GRACE_MS = 1_000;
 const PAUSED_STOP_MS = 2_000;
 const BUFFERING = 3;
+const UNSTARTED = -1;
 /** Clock window around the sentence start that counts as a landed seek. */
 const LANDED_BEFORE_MS = 650;
 const LANDED_AFTER_MS = 1_000;
 const LANDING_TIMEOUT_MS = 3_000;
 /** A playing clock unchanged this long is an ad or a stall, not a bad seek. */
 const FROZEN_MS = 1_000;
-/** A duration this far from the one the pass started with means an ad. */
+/** A duration this far short of the video's means an ad. */
 const AD_DURATION_DELTA_MS = 1_500;
+/** The longest one pass waits on an ad. */
+const AD_WAIT_LIMIT_MS = 90_000;
 /** Clock window around the sentence that a landed pass must stay in. */
 const DRIFT_BEFORE_MS = 500;
 const DRIFT_AFTER_MS = 1_500;
@@ -46,7 +51,32 @@ type Landing = {
   since: number | null;
   clockMs: number;
   movedAt: number;
+  adSeen: boolean;
+  resent: boolean;
 };
+
+/** The longest duration one player has reported, which is the video's own. */
+type VideoDuration = { adapter: PlayerAdapter | null; ms: number };
+
+/**
+ * Learn the video's duration and say whether the reported one is an ad's:
+ * too short to hold the sentence, or short of what this video has shown.
+ */
+function adDuration(
+  video: VideoDuration,
+  adapter: PlayerAdapter,
+  endMs: number,
+): boolean {
+  if (video.adapter !== adapter) {
+    video.adapter = adapter;
+    video.ms = 0;
+  }
+  const reportedMs = adapter.getDurationMs();
+  if (reportedMs <= 0) return false;
+  if (reportedMs + AD_DURATION_DELTA_MS < endMs) return true;
+  video.ms = Math.max(video.ms, reportedMs);
+  return video.ms - reportedMs > AD_DURATION_DELTA_MS;
+}
 
 export type DictationPlayer = {
   playing: boolean;
@@ -94,7 +124,8 @@ export function useDictationPlayer(
   const pausedSinceRef = useRef<number | null>(null);
   const landingRef = useRef<Landing | null>(null);
   const boundsRef = useRef<{ minMs: number; maxMs: number } | null>(null);
-  const durationRef = useRef(0);
+  const videoDurationRef = useRef<VideoDuration>({ adapter: null, ms: 0 });
+  const adWaitRef = useRef(0);
   const segmentRef = useRef<Segment | null>(null);
   const [playing, setPlaying] = useState(false);
   const [interrupted, setInterrupted] = useState(false);
@@ -113,6 +144,12 @@ export function useDictationPlayer(
     setInterrupted(false);
   }, []);
 
+  /** Stop, and say the sentence was not played through. */
+  const cut = useCallback(() => {
+    stop();
+    setInterrupted(true);
+  }, [stop]);
+
   const tick = useCallback(
     (now: number) => {
       const current = adapterRef.current;
@@ -127,10 +164,13 @@ export function useDictationPlayer(
       lastNowRef.current = now;
       const timeMs = current.getTimeMs();
       const rawState = current.getState();
-      const durationMs = current.getDurationMs();
-      if (durationRef.current <= 0) durationRef.current = durationMs;
-      const adSuspected =
-        Math.abs(durationMs - durationRef.current) > AD_DURATION_DELTA_MS;
+      const adSuspected = adDuration(
+        videoDurationRef.current,
+        current,
+        segmentRef.current?.endMs ?? 0,
+      );
+      // A frozen clock before the landing is an ad too.
+      let onAd = adSuspected;
       const landing = landingRef.current;
       if (landing === null) {
         const bounds = boundsRef.current;
@@ -140,8 +180,7 @@ export function useDictationPlayer(
           runner.getState()?.phase === 'playing' &&
           (timeMs < bounds.minMs || timeMs > bounds.maxMs)
         ) {
-          stop();
-          setInterrupted(true);
+          cut();
           return;
         }
         runner.tick(now, timeMs, frameMs);
@@ -169,14 +208,34 @@ export function useDictationPlayer(
           landing.clockMs = timeMs;
           landing.movedAt = now;
         }
-        const waiting =
-          rawState === BUFFERING ||
-          adSuspected ||
-          (rawState === 1 && now - landing.movedAt >= FROZEN_MS);
-        if (waiting) {
+        onAd ||= rawState === 1 && now - landing.movedAt >= FROZEN_MS;
+        if (onAd) {
+          landing.adSeen = true;
+        } else if (
+          landing.adSeen &&
+          !landing.resent &&
+          rawState !== BUFFERING
+        ) {
+          // The ad took the start seek; send it again, once.
+          current.seekTo(Math.max(0, landing.startMs - LOOP_LEAD_MS));
+          void current.play().catch(() => undefined);
+          landing.resent = true;
+          landing.since = now;
+          landing.movedAt = now;
+        }
+        if (onAd || rawState === BUFFERING) {
           landing.since = now;
         } else if (now - landing.since > LANDING_TIMEOUT_MS) {
-          stop();
+          cut();
+          return;
+        }
+      }
+      if (onAd) {
+        adWaitRef.current += frameMs ?? 0;
+        if (adWaitRef.current > AD_WAIT_LIMIT_MS) {
+          // Also covers an ad longer than the video: learn the duration anew.
+          videoDurationRef.current.ms = 0;
+          cut();
           return;
         }
       }
@@ -198,7 +257,10 @@ export function useDictationPlayer(
           now - startedAt > START_GRACE_MS &&
           now - pausedSinceRef.current > PAUSED_STOP_MS
         ) {
-          stop();
+          // An ad can report itself as unstarted; a paused player is the
+          // learner's own doing.
+          if (rawState === UNSTARTED) cut();
+          else stop();
           return;
         }
       } else {
@@ -206,7 +268,7 @@ export function useDictationPlayer(
       }
       rafRef.current = requestAnimationFrame(tick);
     },
-    [stop],
+    [cut, stop],
   );
 
   const playSegment = useCallback(
@@ -234,10 +296,13 @@ export function useDictationPlayer(
         since: null,
         clockMs: 0,
         movedAt: 0,
+        adSeen: false,
+        resent: false,
       };
       boundsRef.current = null;
-      durationRef.current = current.getDurationMs();
+      adWaitRef.current = 0;
       segmentRef.current = segment;
+      adDuration(videoDurationRef.current, current, segment.endMs);
       setPlaying(true);
       setInterrupted(false);
       rafRef.current = requestAnimationFrame(tick);

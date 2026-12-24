@@ -128,6 +128,25 @@ describe('createOsSpeechSession cancel races', () => {
     }
   });
 
+  it('stop keeps quiet about a first try once the retry has heard words', async () => {
+    start.mockRejectedValueOnce(new Error('modern dead'));
+    const session = createOsSpeechSession();
+    const onError = vi.fn();
+    const onPartial = vi.fn();
+    const settled = expect(
+      session.start({ language: 'en-US', onPartial, onError }),
+    ).rejects.toThrow('cancelled');
+    await vi.waitFor(() => expect(start).toHaveBeenCalledTimes(1));
+    listeners.get('readyForNextSession')?.({} as never);
+    await vi.waitFor(() => expect(start).toHaveBeenCalledTimes(2));
+    listeners.get('partialResults')?.({ matches: ['hello there'] } as never);
+    expect(onPartial).toHaveBeenCalled();
+    await expect(session.stop()).resolves.toBe('hello there');
+    listeners.get('readyForNextSession')?.({} as never);
+    await settled;
+    expect(onError).not.toHaveBeenCalled();
+  });
+
   it('healthy start still resolves after the grace window', async () => {
     const session = createOsSpeechSession();
     const onError = vi.fn();

@@ -18,6 +18,8 @@ const env = vi.hoisted(() => ({
   permission: 'granted',
   grant: null as null | (() => void),
   transcript: 'the first sentence here',
+  /** An engine error raised while the take is being stopped. */
+  stopError: null as null | string,
   level: null as null | ((level: number) => void),
   /** Renders of the whole screen, and time labels formatted by list rows. */
   renders: 0,
@@ -63,11 +65,19 @@ vi.mock('@/platform/recorder', () => ({
 }));
 vi.mock('@/platform/speech-engine', () => ({
   osSpeechAvailability: async () => ({ available: true }),
-  createOsSpeechSession: () => ({
-    start: async () => undefined,
-    stop: async () => env.transcript,
-    cancel: async () => undefined,
-  }),
+  createOsSpeechSession: () => {
+    let onError: ((message: string) => void) | undefined;
+    return {
+      start: async (options: { onError?: (message: string) => void }) => {
+        onError = options.onError;
+      },
+      stop: async () => {
+        if (env.stopError !== null) onError?.(env.stopError);
+        return env.transcript;
+      },
+      cancel: async () => undefined,
+    };
+  },
 }));
 
 // PracticePanel is not memoized, so it renders whenever Player does.
@@ -253,6 +263,7 @@ beforeEach(() => {
   URL.revokeObjectURL = () => undefined;
   Element.prototype.scrollIntoView = () => undefined;
   env.permission = 'granted';
+  env.stopError = null;
   env.grant = null;
   env.audios = [];
   env.background.clear();
@@ -360,6 +371,25 @@ describe('closing a lookup sheet', () => {
     adapter.play.mockClear();
     // Inside the 350 ms resume delay.
     mode = 'practice';
+    await renderPlayer();
+    await advance(900);
+    expect(adapter.play).not.toHaveBeenCalled();
+    expect(adapter.media.state).toBe(2);
+  });
+
+  it('drops it on the way back to the sentence Nghe chép already holds', async () => {
+    await mount('dictation');
+    mode = 'watch';
+    await renderPlayer();
+    await advance(100);
+    adapter.media.state = 1;
+    await tap(button('Tra từ'));
+    await advance(400);
+    await tap(button('Đóng'));
+    await advance(200);
+    adapter.play.mockClear();
+    // Same sentence as before, so only the mode changes.
+    mode = 'dictation';
     await renderPlayer();
     await advance(900);
     expect(adapter.play).not.toHaveBeenCalled();
@@ -568,6 +598,43 @@ describe('a pass cut by an ad or a jump (§8.2)', () => {
     await renderPlayer();
     await advance(100);
     expect(banner()).toBeUndefined();
+  });
+});
+
+describe('Dừng while a pass plays', () => {
+  it('stops it from the Nghe chép card', async () => {
+    await mount('dictation');
+    await tap(textButton('Nghe câu'));
+    expect(adapter.media.state).toBe(1);
+    await tap(textButton('Dừng'));
+    expect(adapter.media.state).toBe(2);
+    expect(textButton('Dừng')).toBeUndefined();
+  });
+
+  it('stops the A/B preview of a video without captions', async () => {
+    (
+      env.player as { video: { transcript: { segments: unknown[] } } }
+    ).video.transcript.segments = [];
+    await mount('practice');
+    await tap(textButton('Luyện A/B thủ công'));
+    await tap(button('Đặt điểm bắt đầu tại thời điểm hiện tại'));
+    adapter.media.time = 5_000;
+    await tap(button('Đặt điểm kết thúc tại thời điểm hiện tại'));
+    await tap(button('Nghe thử đoạn A/B một lượt'));
+    expect(adapter.media.state).toBe(1);
+    await tap(button('Dừng phát'));
+    expect(adapter.media.state).toBe(2);
+    expect(button('Nghe thử đoạn A/B một lượt')).toBeTruthy();
+  });
+});
+
+describe('an engine error while stopping', () => {
+  it('shows as the hint under Kiểm tra, which stays usable', async () => {
+    env.stopError = 'Máy nghe bị ngắt.';
+    await mount('practice');
+    await recordTake();
+    expect(container.textContent).toContain('Máy nghe bị ngắt.');
+    expect(textButton('Kiểm tra')?.disabled).toBe(false);
   });
 });
 

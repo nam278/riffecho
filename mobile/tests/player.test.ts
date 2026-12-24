@@ -26,24 +26,16 @@ describe('createPlayerAdapter', () => {
     expect(createPlayerAdapter(driver()).getDurationMs()).toBe(60_000);
   });
 
-  it('clamps seeks to the media duration and to zero', () => {
-    const d = driver();
+  it('clamps seeks to zero, never to the reported duration', () => {
+    // During an ad the duration is the ad's; the player itself stops at the end.
+    const d = driver({ getDuration: () => 15 });
     const player = createPlayerAdapter(d);
 
     player.seekTo(-500);
     player.seekTo(999_000);
 
     expect(d.seekTo).toHaveBeenNthCalledWith(1, 0);
-    expect(d.seekTo).toHaveBeenNthCalledWith(2, 60);
-  });
-
-  it('leaves the seek unclamped when duration is unknown', () => {
-    const d = driver({ getDuration: () => 0 });
-    const player = createPlayerAdapter(d);
-
-    player.seekTo(999_000);
-
-    expect(d.seekTo).toHaveBeenCalledWith(999);
+    expect(d.seekTo).toHaveBeenNthCalledWith(2, 999);
   });
 
   it('clamps playback rate to 0.5..2', () => {    const d = driver();
