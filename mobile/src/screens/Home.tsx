@@ -1,18 +1,16 @@
 /**
- * Home (mobile spec §6.2): paste a YouTube link, continue learning, recents.
- * No account and no personalized feed. Owner-directed additions: an
- * in-app YouTube search (#209 — results in session memory only, tapping one
- * reuses the paste-link flow), plus the no-video lookup + quick `/btw`
- * entry (#184 follow-up):
- * type a word/sentence (or `/btw …`) without opening a video — lookup
- * sheet and popup-style chat, nothing persisted.
+ * Home (mobile spec §6.2): one smart input (YouTube link or search words),
+ * continue learning, recents. No account and no personalized feed.
+ * Owner-directed additions: in-app YouTube search (#209 — results in session
+ * memory only, tapping one reuses the paste-link flow), plus the no-video
+ * lookup + quick `/btw` header buttons (#184 follow-up) — lookup sheet and
+ * popup-style chat, nothing persisted.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { Search, Sparkles, Trash2 } from 'lucide-react';
+import { Loader2, Search, Sparkles, Trash2 } from 'lucide-react';
 
 import { Button } from '@riff/components/ui/button';
-import { Card } from '@riff/components/ui/card';
 import { Input } from '@riff/components/ui/input';
 import { createAiSessionId } from '@riff/lib/ai';
 import type { PracticeMode } from '@riff/lib/modes';
@@ -27,13 +25,16 @@ import {
   resolveResume,
   type RecentItem,
 } from '@/state/library';
+import { classifyHomeInput } from '@/state/home-input';
 import { BtwSheet } from '@/screens/BtwSheet';
+import { ROW_CARD, ROW_DELETE, ROW_TAP } from '@/screens/card-row';
 import { LookupSheet } from '@/screens/LookupSheet';
+import { ProgressBar } from '@/screens/ProgressBar';
 import {
   probeAiConfigured,
   type AiProbeResolution,
 } from '@/state/ai-config';
-import { POPUP_BTW_SYSTEM_PROMPT, parseBtwCommand } from '@/state/btw';
+import { POPUP_BTW_SYSTEM_PROMPT } from '@/state/btw';
 import {
   createMobileLookup,
   type LookupSettingsSnapshot,
@@ -59,6 +60,18 @@ const FAILURE_COPY: Partial<
   'parse-failed': 'Không đọc được phụ đề của video này.',
 };
 
+function failureCopy(reason: keyof typeof FAILURE_COPY): string {
+  return (
+    FAILURE_COPY[reason] ??
+    'Không tải được phụ đề. Kiểm tra mạng rồi thử lại.'
+  );
+}
+
+const SECTION_TITLE =
+  'text-sm font-black tracking-wide text-muted-foreground uppercase';
+
+const ROW_THUMB = 'aspect-video w-24 shrink-0 rounded-md bg-muted object-cover';
+
 type HomeProps = {
   storage: RiffStorage;
   onOpenPlayer: (videoId: string, mode: PracticeMode) => void;
@@ -68,22 +81,23 @@ export function HomeScreen({ storage, onOpenPlayer }: HomeProps) {
   const [draft, setDraft] = useState('');
   const [error, setError] = useState<string | null>(null);
   // YouTube search (#209): session-memory only, never persisted.
-  const [searchDraft, setSearchDraft] = useState('');
   const [searchItems, setSearchItems] = useState<YoutubeSearchItem[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchBusy, setSearchBusy] = useState(false);
-  const [searchError, setSearchError] = useState<string | null>(null);
+  const searchGenerationRef = useRef(0);
+  const [openError, setOpenError] = useState<{
+    videoId: string;
+    message: string;
+  } | null>(null);
   const [openingVideoId, setOpeningVideoId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [recents, setRecents] = useState<RecentItem[]>([]);
   const [resumeMode, setResumeMode] = useState<PracticeMode | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   // Settings snapshot for the Home lookup/quick-chat entry (#184
-  // follow-up): loaded with the recents; the row hides until known.
+  // follow-up): loaded with the recents; the buttons hide until known.
   const [settings, setSettings] = useState<Settings | null>(null);
-  const [lookupDraft, setLookupDraft] = useState('');
   const [lookupOpen, setLookupOpen] = useState(false);
-  const [lookupInitialText, setLookupInitialText] = useState('');
   const lookupTriggerRef = useRef<HTMLButtonElement | null>(null);
   const [btwSheetOpen, setBtwSheetOpen] = useState(false);
   const [btwHintOpen, setBtwHintOpen] = useState(false);
@@ -183,56 +197,77 @@ export function HomeScreen({ storage, onOpenPlayer }: HomeProps) {
       ? 'Chưa bật /btw. Vào Cài đặt → AI và bật “Bật /btw hỏi AI”, rồi cấu hình key/model.'
       : `Chưa cấu hình ${btwProviderLabel}. Thêm API key (hoặc Base URL + Model ID) trong Cài đặt → AI.`;
 
-  const submit = async () => {
+  const input = classifyHomeInput(draft);
+  const isLink = input.kind === 'video' || input.kind === 'invalid-link';
+  const pending = busy || searchBusy || openingVideoId !== null;
+  const showResults = searchQuery !== '';
+
+  const openLink = async (url: string) => {
     setBusy(true);
-    setError(null);
-    const result = await prepareUrlOpen(storage, draft);
+    const result = await prepareUrlOpen(storage, url);
     setBusy(false);
     if (!result.ok) {
-      setError(
-        FAILURE_COPY[result.reason] ??
-          'Không tải được phụ đề. Kiểm tra mạng rồi thử lại.',
-      );
+      setError(failureCopy(result.reason));
       return;
     }
     onOpenPlayer(result.videoId, result.mode);
   };
 
-  const submitSearch = async () => {
-    const query = searchDraft.trim();
-    if (query === '') return;
+  const clearResults = () => {
+    searchGenerationRef.current += 1;
+    setSearchItems([]);
+    setSearchQuery('');
+    setSearchBusy(false);
+    setOpenError(null);
+  };
+
+  const submitSearch = async (query: string) => {
+    const generation = ++searchGenerationRef.current;
     setSearchBusy(true);
-    setSearchError(null);
+    setOpenError(null);
     try {
       const items = await searchYouTubeVideos(query);
+      if (generation !== searchGenerationRef.current) return;
       setSearchItems(items);
       setSearchQuery(query);
-    } catch {
-      setSearchItems([]);
-      setSearchQuery('');
-      setSearchError('Không tìm được video. Kiểm tra mạng rồi thử lại.');
-    } finally {
       setSearchBusy(false);
+    } catch {
+      if (generation !== searchGenerationRef.current) return;
+      clearResults();
+      setError('Không tìm được video. Kiểm tra mạng rồi thử lại.');
     }
+  };
+
+  const submit = () => {
+    if (pending || input.kind === 'empty') return;
+    setError(null);
+    if (input.kind === 'video') void openLink(input.url);
+    else if (input.kind === 'search') void submitSearch(input.query);
+    else setError(failureCopy('invalid-url'));
   };
 
   const openSearchResult = async (item: YoutubeSearchItem) => {
     if (openingVideoId !== null) return;
     setOpeningVideoId(item.videoId);
-    setSearchError(null);
+    setOpenError(null);
     try {
       const result = await prepareUrlOpen(
         storage,
         `https://www.youtube.com/watch?v=${item.videoId}`,
       );
       if (!result.ok) {
-        setSearchError(
-          FAILURE_COPY[result.reason] ??
-            'Không tải được phụ đề. Kiểm tra mạng rồi thử lại.',
-        );
+        setOpenError({
+          videoId: item.videoId,
+          message: failureCopy(result.reason),
+        });
         return;
       }
       onOpenPlayer(result.videoId, result.mode);
+    } catch {
+      setOpenError({
+        videoId: item.videoId,
+        message: failureCopy('fetch-failed'),
+      });
     } finally {
       setOpeningVideoId(null);
     }
@@ -261,190 +296,64 @@ export function HomeScreen({ storage, onOpenPlayer }: HomeProps) {
 
   return (
     <main className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pt-4 pb-[calc(1rem+var(--tab-bar-clearance))]">
-      <header>
-        <h1 className="comic-title text-2xl leading-none">RIFF ECHO!</h1>
-        <p className="text-sm text-muted-foreground">
-          Học tiếng Anh bằng video YouTube có phụ đề.
-        </p>
-      </header>
-
-      <form
-        className="flex gap-2"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void submit();
-        }}
-      >
-        <Input
-          aria-label="Link YouTube"
-          className="min-h-11 min-w-0 flex-1 rounded-xl border-2 border-foreground bg-card px-3 text-base text-card-foreground"
-          inputMode="url"
-          onChange={(event) => {
-            setDraft(event.target.value);
-            setError(null);
-          }}
-          placeholder="Dán link YouTube…"
-          value={draft}
-        />
-        <Button
-          className="min-h-11 shrink-0 rounded-xl px-4"
-          disabled={busy || draft.trim().length === 0}
-          type="submit"
-        >
-          {busy ? 'Đang tải…' : 'Mở'}
-        </Button>
-      </form>
-      {error ? (
-        <p className="-mt-2 text-sm font-bold text-destructive" role="alert">
-          {error}
-        </p>
-      ) : null}
-
-      {/* YouTube search (#209): results live in session memory only; a tap
-          goes through the same caption-validating paste flow above. */}
-      <section>
-        <h2 className="mb-2 text-sm font-black tracking-wide text-muted-foreground uppercase">
-          Tìm trên YouTube
-        </h2>
-        <form
-          className="flex gap-2"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void submitSearch();
-          }}
-        >
-          <Input
-            aria-label="Từ khoá tìm kiếm YouTube"
-            className="min-h-11 min-w-0 flex-1 rounded-xl border-2 border-foreground bg-card px-3 text-base text-card-foreground"
-            onChange={(event) => setSearchDraft(event.target.value)}
-            placeholder="Tìm video trên YouTube…"
-            value={searchDraft}
-          />
-          <Button
-            className="min-h-11 shrink-0 rounded-xl px-4"
-            disabled={searchBusy || searchDraft.trim().length === 0}
-            type="submit"
-          >
-            {searchBusy ? 'Đang tìm…' : 'Tìm'}
-          </Button>
-        </form>
-        <p className="mt-1 text-xs leading-snug text-muted-foreground">
-          Từ khoá được gửi tới YouTube khi tìm. Bấm một kết quả để mở trong
-          RiffEcho.
-        </p>
-        {searchError ? (
-          <p
-            className="mt-2 text-sm font-bold text-destructive"
-            role="alert"
-          >
-            {searchError}
+      <header className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <h1 className="comic-title text-2xl leading-none">RIFF ECHO!</h1>
+          <p className="text-sm text-muted-foreground">
+            Học tiếng Anh bằng video YouTube có phụ đề.
           </p>
-        ) : null}
-        {searchBusy ? (
-          <p className="mt-2 text-sm text-muted-foreground" role="status">
-            Đang tìm video…
-          </p>
-        ) : null}
-        {!searchBusy && searchQuery !== '' && searchItems.length === 0 ? (
-          <p className="mt-2 text-sm text-muted-foreground">
-            Không thấy video nào cho “{searchQuery}”. Thử từ khoá khác nhé.
-          </p>
-        ) : null}
-        {searchItems.length > 0 ? (
-          <ul className="mt-2 flex flex-col gap-2">
-            {searchItems.map((item) => (
-              <li key={item.videoId}>
-                <SearchResultCard
-                  disabled={openingVideoId !== null}
-                  item={item}
-                  onOpen={() => void openSearchResult(item)}
-                />
-              </li>
-            ))}
-          </ul>
-        ) : null}
-      </section>
-
-      {/* Row shows while lookup OR `/btw` is on (extension popup
-          parity); the Tra button hides while lookup is off (#184
-          review) and a `/btw …` submit then opens the chat directly. */}
-      {settings !== null &&
-      (settings.lookupEnabled || settings.aiBtwEnabled) ? (
-        <form
-          className="flex gap-2"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (!settings.lookupEnabled) {
-              const btw = parseBtwCommand(lookupDraft);
-              if (btw !== null && btwAvailable) {
-                btwHome.openWith(btw.question);
-                setBtwSheetOpen(true);
-              } else if (btw !== null) {
-                setBtwHintOpen(true);
-              }
-              return;
-            }
-            setLookupInitialText(lookupDraft);
-            setLookupOpen(true);
-          }}
-        >
-          <Input
-            aria-label="Từ hoặc câu cần tra"
-            autoComplete="off"
-            className="min-h-11 min-w-0 flex-1 rounded-xl border-2 border-foreground bg-card px-3 text-base text-card-foreground"
-            onChange={(event) => setLookupDraft(event.target.value)}
-            placeholder={
-              settings.aiBtwEnabled
-                ? 'Tra từ/câu tiếng Anh hoặc /btw…'
-                : 'Tra từ/câu tiếng Anh…'
-            }
-            spellCheck={false}
-            value={lookupDraft}
-          />
-          {settings.lookupEnabled ? (
-            <Button
-              aria-label="Tra từ/câu"
-              className="min-h-11 shrink-0 rounded-xl px-3"
-              ref={lookupTriggerRef}
-              type="submit"
-            >
-              <Search aria-hidden="true" className="size-4" />
-              Tra
-            </Button>
-          ) : null}
-          {/* The quick-chat entry only exists while `/btw` is enabled
-              (owner 2026-12-13): no Sparkles button, no /btw promise in
-              the placeholder while it is off. Enabled-but-unconfigured
-              still shows the button and its locked hint. */}
-          {settings.aiBtwEnabled ? (
-            <Button
-              aria-label={
-                btwAvailable
-                  ? 'Hỏi AI nhanh (/btw)'
-                  : 'Hỏi AI nhanh (/btw) chưa sẵn sàng'
-              }
-              aria-disabled={!btwAvailable}
-              className="size-11 shrink-0 rounded-xl"
-              onClick={(event) => {
-                if (!btwAvailable) {
-                  setBtwHintOpen(true);
-                  return;
+        </div>
+        {settings !== null ? (
+          <div className="flex shrink-0 gap-2">
+            {settings.lookupEnabled ? (
+              <Button
+                aria-label="Tra từ/câu"
+                className="size-11 rounded-xl"
+                onClick={(event) => {
+                  // The shared Button drops `ref` on React 18.
+                  lookupTriggerRef.current = event.currentTarget;
+                  setBtwHintOpen(false);
+                  setLookupOpen(true);
+                }}
+                size="icon"
+                type="button"
+                variant="outline"
+              >
+                <Search aria-hidden="true" className="size-5" />
+              </Button>
+            ) : null}
+            {/* The quick-chat entry only exists while `/btw` is enabled
+                (owner 2026-12-13). Enabled-but-unconfigured still shows the
+                button and its locked hint. */}
+            {settings.aiBtwEnabled ? (
+              <Button
+                aria-label={
+                  btwAvailable
+                    ? 'Hỏi AI nhanh (/btw)'
+                    : 'Hỏi AI nhanh (/btw) chưa sẵn sàng'
                 }
-                btwTriggerRef.current = event.currentTarget;
-                setBtwHintOpen(false);
-                btwHome.openWith('');
-                setBtwSheetOpen(true);
-              }}
-              ref={btwTriggerRef}
-              size="icon"
-              type="button"
-              variant="outline"
-            >
-              <Sparkles aria-hidden="true" className="size-5" />
-            </Button>
-          ) : null}
-        </form>
-      ) : null}
+                aria-disabled={!btwAvailable}
+                className="size-11 rounded-xl"
+                onClick={(event) => {
+                  if (!btwAvailable) {
+                    setBtwHintOpen(true);
+                    return;
+                  }
+                  btwTriggerRef.current = event.currentTarget;
+                  setBtwHintOpen(false);
+                  btwHome.openWith('');
+                  setBtwSheetOpen(true);
+                }}
+                size="icon"
+                type="button"
+                variant="outline"
+              >
+                <Sparkles aria-hidden="true" className="size-5" />
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
+      </header>
 
       {btwHintOpen && settings !== null ? (
         <p
@@ -455,22 +364,113 @@ export function HomeScreen({ storage, onOpenPlayer }: HomeProps) {
         </p>
       ) : null}
 
-      {first === undefined ? (
+      <div className="flex flex-col gap-1">
+        <form
+          className="flex gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            submit();
+          }}
+        >
+          <Input
+            aria-label="Link YouTube hoặc từ khoá tìm kiếm"
+            autoCapitalize="none"
+            autoComplete="off"
+            autoCorrect="off"
+            className="min-h-11 min-w-0 flex-1 rounded-xl border-2 border-foreground bg-card px-3 text-base text-card-foreground"
+            enterKeyHint={isLink ? 'go' : 'search'}
+            onChange={(event) => {
+              setDraft(event.target.value);
+              setError(null);
+            }}
+            placeholder="Dán link hoặc tìm video YouTube…"
+            spellCheck={false}
+            value={draft}
+          />
+          <Button
+            className="min-h-11 min-w-24 shrink-0 rounded-xl px-3"
+            disabled={pending || input.kind === 'empty'}
+            type="submit"
+          >
+            {busy
+              ? 'Đang tải…'
+              : searchBusy
+                ? 'Đang tìm…'
+                : isLink
+                  ? 'Mở'
+                  : 'Tìm'}
+          </Button>
+        </form>
+        {error ? (
+          <p className="text-sm font-bold text-destructive" role="alert">
+            {error}
+          </p>
+        ) : null}
+        {searchBusy ? (
+          <p className="text-sm text-muted-foreground" role="status">
+            Đang tìm video…
+          </p>
+        ) : null}
+        <p className="text-xs leading-snug text-muted-foreground">
+          Từ khoá tìm kiếm được gửi tới YouTube.
+        </p>
+      </div>
+
+      {/* YouTube search (#209): results live in session memory only and
+          replace the recents until closed; a tap goes through the same
+          caption-validating flow as a pasted link. */}
+      {showResults ? (
+        <section aria-label="Kết quả">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <h2 className={SECTION_TITLE}>Kết quả</h2>
+            <Button
+              className="min-h-11 shrink-0 px-3"
+              disabled={openingVideoId !== null}
+              onClick={clearResults}
+              type="button"
+              variant="ghost"
+            >
+              Đóng
+            </Button>
+          </div>
+          {searchItems.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              Không thấy video nào cho “{searchQuery}”. Thử từ khoá khác nhé.
+            </p>
+          ) : (
+            <ul className="flex flex-col gap-2">
+              {searchItems.map((item) => (
+                <li key={item.videoId}>
+                  <SearchResultCard
+                    disabled={openingVideoId !== null}
+                    error={
+                      openError?.videoId === item.videoId
+                        ? openError.message
+                        : null
+                    }
+                    item={item}
+                    onOpen={() => void openSearchResult(item)}
+                    opening={openingVideoId === item.videoId}
+                  />
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      ) : first === undefined ? (
         <section className="rounded-2xl border-2 border-dashed border-border bg-card/60 px-4 py-6 text-center">
           <p className="font-bold">Chưa có video nào</p>
           <p className="mt-1 text-sm text-muted-foreground">
-            Dán link một video YouTube có phụ đề tiếng Anh ở trên để bắt đầu.
-            Video sẽ hiện ở đây để học tiếp bất cứ lúc nào.
+            Dán link hoặc tìm một video YouTube có phụ đề tiếng Anh để bắt đầu.
           </p>
         </section>
       ) : (
         <>
           <section>
-            <h2 className="mb-2 text-sm font-black tracking-wide text-muted-foreground uppercase">
-              Tiếp tục học
-            </h2>
+            <h2 className={`mb-2 ${SECTION_TITLE}`}>Tiếp tục học</h2>
             <RecentCard
               confirmDelete={confirmDeleteId === first.videoId}
+              continueCard
               item={first}
               mode={resumeMode ?? undefined}
               onConfirmDelete={() => void deleteVideo(first.videoId)}
@@ -482,9 +482,7 @@ export function HomeScreen({ storage, onOpenPlayer }: HomeProps) {
 
           {rest.length > 0 ? (
             <section>
-              <h2 className="mb-2 text-sm font-black tracking-wide text-muted-foreground uppercase">
-                Gần đây
-              </h2>
+              <h2 className={`mb-2 ${SECTION_TITLE}`}>Gần đây</h2>
               <ul className="flex flex-col gap-2">
                 {rest.map((item) => (
                   <li key={item.videoId}>
@@ -506,12 +504,13 @@ export function HomeScreen({ storage, onOpenPlayer }: HomeProps) {
 
       {lookupOpen && settings !== null ? (
         <LookupSheet
-          initialText={lookupInitialText}
+          initialText=""
           lookup={lookupFn}
           onBtwCommand={
             btwAvailable
               ? (question) => {
                   setLookupOpen(false);
+                  btwTriggerRef.current = lookupTriggerRef.current;
                   btwHome.openWith(question);
                   setBtwSheetOpen(true);
                 }
@@ -557,23 +556,24 @@ export function HomeScreen({ storage, onOpenPlayer }: HomeProps) {
 function SearchResultCard({
   item,
   disabled,
+  opening,
+  error,
   onOpen,
 }: {
   item: YoutubeSearchItem;
   disabled: boolean;
+  opening: boolean;
+  error: string | null;
   onOpen: () => void;
 }) {
   const meta = [item.channel, item.durationText, item.viewCountText]
     .filter((part) => part !== undefined && part !== '')
     .join(' · ');
   return (
-    <Card
-      className="comic-panel border-2 border-foreground bg-card px-3 ring-0"
-      size="sm"
-    >
+    <div className={ROW_CARD}>
       <button
         aria-label={`Mở ${item.title}`}
-        className="btn-press flex min-h-11 min-w-0 items-center gap-3 text-left disabled:opacity-60"
+        className={ROW_TAP}
         disabled={disabled}
         onClick={onOpen}
         type="button"
@@ -581,13 +581,15 @@ function SearchResultCard({
         {item.thumbnailUrl !== '' ? (
           <img
             alt=""
-            className="h-12 w-20 shrink-0 rounded-lg bg-muted object-cover"
+            className={ROW_THUMB}
             loading="lazy"
             src={item.thumbnailUrl}
           />
         ) : null}
-        <span className="min-w-0">
-          <span className="block truncate font-bold">{item.title}</span>
+        <span className="min-w-0 flex-1">
+          <span className="line-clamp-2 text-sm leading-snug font-bold">
+            {item.title}
+          </span>
           {meta !== '' ? (
             <span className="block truncate text-xs text-muted-foreground">
               {meta}
@@ -595,13 +597,31 @@ function SearchResultCard({
           ) : null}
         </span>
       </button>
-    </Card>
+      {opening ? (
+        <p
+          className="flex items-center gap-2 px-2 pb-2 text-xs font-bold text-muted-foreground"
+          role="status"
+        >
+          <Loader2
+            aria-hidden="true"
+            className="size-4 animate-spin motion-reduce:animate-none"
+          />
+          Đang mở…
+        </p>
+      ) : null}
+      {error !== null ? (
+        <p className="px-2 pb-2 text-xs font-bold text-destructive" role="alert">
+          {error}
+        </p>
+      ) : null}
+    </div>
   );
 }
 
 function RecentCard({
   item,
   mode,
+  continueCard = false,
   confirmDelete,
   onOpen,
   onDeleteAsk,
@@ -609,43 +629,50 @@ function RecentCard({
   onConfirmDelete,
 }: {
   item: RecentItem;
-  /** Only the continue card names the saved mode; rows stay compact. */
   mode?: PracticeMode;
+  /** Tiếp tục học: progress bar and saved mode; rows stay compact. */
+  continueCard?: boolean;
   confirmDelete: boolean;
   onOpen: () => void;
   onDeleteAsk: () => void;
   onDeleteCancel: () => void;
   onConfirmDelete: () => void;
 }) {
+  const position = `Câu ${item.currentSegmentIndex + 1}/${item.segmentCount}`;
+  const meta = continueCard
+    ? [position, mode ? modeLabel(mode) : null].filter(Boolean).join(' · ')
+    : `${item.channel} · ${position}`;
+  const percent =
+    item.segmentCount > 0
+      ? Math.round(
+          ((item.currentSegmentIndex + 1) / item.segmentCount) * 100,
+        )
+      : 0;
   return (
-    <Card
-      className="comic-panel border-2 border-foreground bg-card px-3 ring-0"
-      size="sm"
-    >
-      <div className="flex items-center gap-3">
+    <div className={ROW_CARD}>
+      <div className="flex items-center">
         <button
           aria-label={`Mở ${item.title}`}
-          className="btn-press flex min-w-0 flex-1 items-center gap-3 text-left"
+          className={ROW_TAP}
           onClick={onOpen}
           type="button"
         >
-          <img
-            alt=""
-            className="h-12 w-20 shrink-0 rounded-lg bg-muted object-cover"
-            src={item.thumbnailUrl}
-          />
-          <span className="min-w-0">
-            <span className="block truncate font-bold">{item.title}</span>
-            <span className="block text-xs text-muted-foreground">
-              {item.channel} · Câu {item.currentSegmentIndex + 1}/
-              {item.segmentCount}
-              {mode ? ` · ${modeLabel(mode)}` : ''}
+          <img alt="" className={ROW_THUMB} src={item.thumbnailUrl} />
+          <span className="min-w-0 flex-1">
+            <span className="line-clamp-2 text-sm leading-snug font-bold">
+              {item.title}
             </span>
+            <span className="block truncate text-xs text-muted-foreground">
+              {meta}
+            </span>
+            {continueCard ? (
+              <ProgressBar aria-hidden="true" className="mt-1" value={percent} />
+            ) : null}
           </span>
         </button>
         <Button
           aria-label={`Xoá ${item.title}`}
-          className="min-h-11 min-w-11 shrink-0 bg-destructive/10 px-0 text-destructive"
+          className={ROW_DELETE}
           onClick={onDeleteAsk}
           size="icon"
           type="button"
@@ -655,7 +682,7 @@ function RecentCard({
         </Button>
       </div>
       {confirmDelete ? (
-        <div className="mt-3 flex items-center gap-2 rounded-lg bg-destructive/10 px-3 py-2 text-sm">
+        <div className="mx-2 mb-2 flex items-center gap-2 rounded-lg bg-destructive/10 px-3 py-2 text-sm">
           <span className="min-w-0 flex-1 font-bold">
             Xoá video này cùng phụ đề và tiến độ?
           </span>
@@ -677,6 +704,6 @@ function RecentCard({
           </Button>
         </div>
       ) : null}
-    </Card>
+    </div>
   );
 }

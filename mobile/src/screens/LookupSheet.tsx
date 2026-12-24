@@ -110,7 +110,9 @@ export function LookupSheet({
   onBtwCommand,
 }: LookupSheetProps) {
   const closeRef = useRef<HTMLButtonElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
+  // The shared Input is a function component (React 18 drops its `ref`),
+  // so the field is reached through the native form element.
+  const formRef = useRef<HTMLFormElement>(null);
   const [draft, setDraft] = useState(initialText);
   // A prefilled query shows its loading row on the very first frame —
   // the sheet must never mount into the idle hint and only start
@@ -239,13 +241,13 @@ export function LookupSheet({
         onBtwCommand(btw.question);
       } else {
         setBtwHint(true);
-        inputRef.current?.focus();
+        formRef.current?.querySelector('input')?.focus();
       }
     } else if (normalizeLookupText(draft).length > 0) {
       closeRef.current?.focus();
       runRef.current(draft);
     } else {
-      inputRef.current?.focus();
+      formRef.current?.querySelector('input')?.focus();
     }
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') requestClose();
@@ -457,6 +459,7 @@ export function LookupSheet({
             event.preventDefault();
             submit();
           }}
+          ref={formRef}
         >
           <Input
             aria-label="Từ hoặc cụm cần tra"
@@ -470,7 +473,6 @@ export function LookupSheet({
               event.currentTarget.scrollIntoView({ block: 'nearest' })
             }
             placeholder="Nhập từ hoặc cụm tiếng Anh…"
-            ref={inputRef}
             spellCheck={false}
             value={draft}
           />

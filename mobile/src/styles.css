@@ -866,6 +866,19 @@
     font-family: var(--font-display);
     letter-spacing: 0.04em;
   }
+
+  /* ProgressBar slots (screens/ProgressBar.tsx). */
+  .riff-progress [data-slot='progress-track'] {
+    height: 0.5rem;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: 9999px;
+    background: var(--muted);
+  }
+
+  .riff-progress [data-slot='progress-indicator'] {
+    background: var(--primary);
+  }
 }
 
 /*

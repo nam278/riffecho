@@ -196,30 +196,34 @@ type Route =
 
 ```
 ┌──────────────────────────────┐
-│ RiffEcho              🔍  ⚙️ │
+│ RIFF ECHO!            🔍  ✨ │
 │                              │
-│ [ Dán link YouTube...... ] → │
+│ [ Link hoặc từ khoá… ] [Tìm] │
+│ Từ khoá … gửi tới YouTube.   │
 │                              │
 │ Tiếp tục học                 │
 │ ┌──────────────────────────┐ │
-│ │ [thumb] Video A          │ │
-│ │ 12/40 câu   ▓▓▓░░░       │ │
+│ │ [thumb] Video A       🗑 │ │
+│ │         Câu 12/40 ▓▓░░░  │ │
 │ └──────────────────────────┘ │
 │                              │
 │ Gần đây                      │
 │ ...                          │
 ├──────────────────────────────┤
-│   Học     Hành trình   Cài đặt│
+│ Học  Hành trình  …   Cài đặt │
 └──────────────────────────────┘
 ```
 
 - Dán link là hành động chính; hỗ trợ paste từ clipboard, validate ngay, hiện lỗi inline.
-- **Tìm trên YouTube (#209, quyết định chủ app 2026-12-13 — ghi đè “không gợi ý video” ở bản thảo):** ô tìm kiếm ngay dưới ô dán link; từ khoá gửi tới YouTube qua InnerTube `search` bằng native HTTP (đường mạng text mới, khai báo ở disclosure audit), kết quả (thumbnail/title/channel/thời lượng/lượt xem) chỉ ở memory phiên — không lưu lịch sử tìm kiếm. Bấm một kết quả đi qua đúng flow dán link (`prepareUrlOpen`: load phụ đề + validate, lỗi `no-captions`/blocked hiện inline). (Nút “Trang chủ YouTube” mở ngoài từng có ở bản đầu #209 nhưng chủ app đã bỏ ngày 2026-12-13 vì không cần thiết.)
+- **Một ô thông minh (2026-12-24, thay hai ô dán link/tìm kiếm):** phân loại thuần ở `mobile/src/state/home-input.ts`. Link video YouTube (kể cả dán thiếu `https://`) → mở; chuỗi dạng địa chỉ khác (có scheme, chứa `://`, hoặc token không khoảng trắng có host có dấu chấm) → lỗi link sai, **không bao giờ** gửi đi tìm; còn lại (kể cả một từ đơn) → tìm YouTube, chỉ gửi khi submit. Nút **Mở** khi là link, **Tìm** khi là từ khoá. Công bố còn một dòng: “Từ khoá tìm kiếm được gửi tới YouTube.”
+- **Đầu trang (2026-12-24):** hai nút icon 44pt cạnh tiêu đề — **Tra từ/câu** (khi bật tra cứu, mở Lookup sheet trống) và **Hỏi AI** (khi bật `/btw`) — thay hàng nhập tra từ; `/btw …` gõ trong Lookup sheet vẫn mở chat.
+- **Kết quả tìm và video (2026-12-24):** mục “Kết quả” có nút **Đóng**, tạm thay Tiếp tục học/Gần đây. Mỗi video là một thẻ một viền, cả hàng chạm được, tiêu đề tối đa 2 dòng; tiến trình/lỗi mở nằm trong đúng thẻ đó. Thẻ Tiếp tục học có thanh tiến độ + “Câu n/tổng · mode”; nút xoá là icon mờ, xác nhận 2 bước giữ kiểu destructive.
+- **Tìm trên YouTube (#209, quyết định chủ app 2026-12-13 — ghi đè “không gợi ý video” ở bản thảo):** tìm bằng ô thông minh ở trên; từ khoá gửi tới YouTube qua InnerTube `search` bằng native HTTP (đường mạng text mới, khai báo ở disclosure audit), kết quả (thumbnail/title/channel/thời lượng/lượt xem) chỉ ở memory phiên — không lưu lịch sử tìm kiếm. Bấm một kết quả đi qua đúng flow dán link (`prepareUrlOpen`: load phụ đề + validate, lỗi `no-captions`/blocked hiện inline). (Nút “Trang chủ YouTube” mở ngoài từng có ở bản đầu #209 nhưng chủ app đã bỏ ngày 2026-12-13 vì không cần thiết.)
 - “Tiếp tục học” lấy video có `progress.lastOpenedAt` mới nhất; hiển thị mode gần nhất + câu hiện tại.
 - “Gần đây” sắp theo `lastOpenedAt`, tối đa 50 video (schema `MAX_VIDEOS`).
-- Nút 🔍 mở Lookup sheet; ⚙️ mở Settings.
+- Cài đặt mở từ tab ở bottom bar.
 - Không feed cá nhân hoá, không account (tìm kiếm chủ động do người dùng gõ (#209) không phải feed/suggestion bị động; xem bullet tìm kiếm ở trên).
-- Trạng thái rỗng: hướng dẫn dán link + 1 video mẫu? Không có video mẫu hard-code; chỉ copy hướng dẫn.
+- Trạng thái rỗng: một tiêu đề + một câu hướng dẫn; không có video mẫu hard-code.
 - Xoá video: nút **Xoá** hiện trên card + xác nhận inline 2 bước (đã triển khai P1; thay cho long-press→action sheet ở bản thảo — nút hiện hữu dễ khám phá hơn và không cần gesture ẩn). Xoá cả transcript/progress/cache của video.
 
 ### 6.3. Player — Xem
