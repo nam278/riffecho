@@ -38,6 +38,8 @@ export function useStepVideo(input: {
   source: VideoSource | undefined;
   /** At the tap, before anything is read. */
   onStart: () => void;
+  /** `busy`, told in the same render to whoever is above this hook. */
+  onBusy: (busy: boolean) => void;
   /** Saves the current place and stops what runs on the current video. */
   beforeSwitch: () => Promise<void>;
   /** `captioned` false: the new video has no sentences. */
@@ -59,6 +61,7 @@ export function useStepVideo(input: {
     runRef.current?.abort();
     runRef.current = null;
     setBusy(null);
+    latest.current.onBusy(false);
   }, []);
   useEffect(() => cancel, [cancel, videoId]);
 
@@ -83,6 +86,7 @@ export function useStepVideo(input: {
         ],
       }));
     setBusy(way);
+    latest.current.onBusy(true);
     found(null);
     try {
       const next = await find(signal);
@@ -112,6 +116,7 @@ export function useStepVideo(input: {
       if (runRef.current === abort) {
         runRef.current = null;
         setBusy(null);
+        latest.current.onBusy(false);
       }
     }
   };

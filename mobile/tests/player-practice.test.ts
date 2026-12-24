@@ -85,7 +85,10 @@ vi.mock('@/platform/system-bars', () => ({
   setSystemBarsStyle: async () => undefined,
 }));
 vi.mock('@/state/use-background-audio', () => ({
-  useBackgroundAudio: () => () => false,
+  useBackgroundAudio: () => ({
+    isResumingAfterHiddenPause: () => false,
+    stayPaused: () => false,
+  }),
 }));
 vi.mock('@/platform/mic-permission', () => ({
   checkMicPermission: async () => env.permission,

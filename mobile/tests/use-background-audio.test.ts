@@ -47,6 +47,7 @@ vi.mock('@/platform/background-audio', () => ({
   startBackgroundAudio: mocks.start,
   stopBackgroundAudio: mocks.stop,
   addBackgroundAudioStopListener: mocks.addStopListener,
+  setBackgroundAudioHold: async () => undefined,
 }));
 
 import type { PlayerAdapter } from '@/platform/player';
@@ -97,7 +98,7 @@ function Probe(props: {
   enabled: boolean;
   onHandle?: (isResumingAfterHiddenPause: () => boolean) => void;
 }) {
-  const isResumingAfterHiddenPause = useBackgroundAudio({
+  const { isResumingAfterHiddenPause } = useBackgroundAudio({
     adapter: props.adapter,
     title: props.title ?? 'Video title',
     watching: props.watching,

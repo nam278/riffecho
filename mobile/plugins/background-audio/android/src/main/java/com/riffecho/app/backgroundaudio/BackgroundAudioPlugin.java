@@ -7,6 +7,8 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
@@ -24,11 +26,45 @@ import com.getcapacitor.annotation.CapacitorPlugin;
  * `stop` stops it on pause/end/mode change/leaving the Player/unmount.
  * The notification's "Dừng" action stops the service and broadcasts back
  * so `stopRequested` pauses the YouTube adapter.
+ *
+ * `setDeadline` keeps Hẹn giờ tắt on the app's clock: it rings `deadline`,
+ * and unanswered and out of sight it stops the service, which lets the page
+ * go hidden. `hold` has nothing to do here: the service's wake lock holds.
  */
 @CapacitorPlugin(name = "BackgroundAudio")
 public class BackgroundAudioPlugin extends Plugin {
     private static final int NOTIFICATION_PERMISSION_REQUEST = 4110;
+    /** The page waits 15 s at most for a sentence's end. */
+    private static final long DEADLINE_GRACE_MS = 20_000;
     private BroadcastReceiver stopReceiver;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private volatile boolean visible = true;
+    private final Runnable stopUnseen = () -> {
+        if (visible) return;
+        getContext().stopService(
+                new Intent(getContext(), BackgroundAudioService.class));
+    };
+    private final Runnable ring = () -> {
+        notifyListeners("deadline", new JSObject());
+        main.postDelayed(stopUnseen, DEADLINE_GRACE_MS);
+    };
+
+    private void cancelDeadline() {
+        main.removeCallbacks(ring);
+        main.removeCallbacks(stopUnseen);
+    }
+
+    @Override
+    protected void handleOnStart() {
+        super.handleOnStart();
+        visible = true;
+    }
+
+    @Override
+    protected void handleOnStop() {
+        visible = false;
+        super.handleOnStop();
+    }
 
     @Override
     public void load() {
@@ -52,6 +88,7 @@ public class BackgroundAudioPlugin extends Plugin {
 
     @Override
     protected void handleOnDestroy() {
+        cancelDeadline();
         if (stopReceiver != null) {
             try {
                 getContext().unregisterReceiver(stopReceiver);
@@ -88,6 +125,32 @@ public class BackgroundAudioPlugin extends Plugin {
         } catch (RuntimeException error) {
             call.reject("Could not stop background audio", error);
         }
+    }
+
+    @PluginMethod
+    public void hold(PluginCall call) {
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void setDeadline(PluginCall call) {
+        // Epoch milliseconds arrive as a long, which getDouble turns down.
+        long at = call.getData().optLong("at", 0);
+        if (at <= 0) {
+            call.reject("at is required");
+            return;
+        }
+        cancelDeadline();
+        // Uptime stands still in deep sleep; the service's wake lock is held
+        // while anything plays.
+        main.postDelayed(ring, Math.max(0, at - System.currentTimeMillis()));
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void clearDeadline(PluginCall call) {
+        cancelDeadline();
+        call.resolve();
     }
 
     /**

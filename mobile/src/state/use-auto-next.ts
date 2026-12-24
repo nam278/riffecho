@@ -10,15 +10,23 @@
  *
  * Cancelled by the card's Huỷ, by the player leaving the ended state (play,
  * seek, pause), by the app going to the background without Phát nền, and by
- * whoever owns the screen (`cancel`: mode, sheets, the notification's Dừng).
- * `holding` is true from the end until the next video plays: the native
- * background session is kept up over that gap.
+ * whoever owns the screen (`cancel`: mode, sheets; `callOff`: the
+ * notification's Dừng). `holding` is true from the end until the next video
+ * plays: the native background session is kept up over that gap.
+ *
+ * Out of sight with Phát nền there is no count. A video that then never
+ * starts is stopped, and the line under the video says the phone blocked it.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { Capacitor } from '@capacitor/core';
+
 import type { RiffStorage } from '@riff/lib/storage';
 
-import { onAppBackground } from '@/platform/app-lifecycle';
+import {
+  onAppBackground,
+  onAppStateChange,
+} from '@/platform/app-lifecycle';
 import type { PlayerAdapter } from '@/platform/player';
 import {
   findNext,
@@ -53,7 +61,9 @@ const PLAYING = 1;
 const PAUSED = 2;
 const BUFFERING = 3;
 
-const STOP_COPY: Record<StopReason | 'queue-unplayable', string> = {
+const STOP_COPY: Record<StopReason | 'queue-unplayable' | 'blocked', string> = {
+  blocked:
+    'Điện thoại đã chặn phát video tiếp khi khoá màn hình. Bấm phát để xem tiếp.',
   'playlist-end': 'Đã hết playlist.',
   'channel-end': 'Kênh không còn video nào chưa phát.',
   'no-channel': 'Chưa biết kênh của video này nên không tự chuyển.',
@@ -101,6 +111,8 @@ export function useAutoNext(input: {
   blocked: () => boolean;
   /** Asked at a video's end: **Hẹn giờ tắt** takes it and nothing follows. */
   stopsHere: () => boolean;
+  /** Pauses, and keeps a video still loading from starting. */
+  halt: () => void;
   /** The player's error on this video, if any. */
   errorCode: number | null;
   onAdvance: (videoId: string, source?: VideoSource) => void;
@@ -117,8 +129,18 @@ export function useAutoNext(input: {
   const chosenRef = useRef<string | null>(null);
   /** A change under way was called off since the video last played. */
   const calledOffRef = useRef(false);
-  /** The sleep timer stopped this video: nothing follows it. */
-  const sleptRef = useRef(false);
+  /** This video was stopped for good (timer, Dừng): nothing follows it. */
+  const stoppedRef = useRef(false);
+  /** The app was out of sight while the next video was on its way. */
+  const unseenRef = useRef(false);
+  const appActiveRef = useRef(true);
+  /**
+   * Nobody can see the screen. Android keeps the page visible under the
+   * background service; iOS also reports inactive under Control Centre.
+   */
+  const away = () =>
+    document.hidden ||
+    (!appActiveRef.current && Capacitor.getPlatform() !== 'ios');
 
   const endRun = useCallback(() => {
     const run = runRef.current;
@@ -145,7 +167,7 @@ export function useAutoNext(input: {
   /** `cancel` for good, as far as this video goes. */
   const callOff = useCallback(() => {
     calledOffRef.current = true;
-    sleptRef.current = true;
+    stoppedRef.current = true;
     abandon();
   }, [abandon]);
   const stop = useCallback(
@@ -160,6 +182,33 @@ export function useAutoNext(input: {
     latest.current.session.queue.items()[0]?.videoId ?? null;
   /** Off, only what the learner lined up plays: nothing is left of it. */
   const nothingToPlay = () => !latest.current.listed && queueHead() === null;
+
+  /** The next video is in the player: wait for its first sound. */
+  const awaitStart = (waitedBefore = false) => {
+    if (!waitedBefore) {
+      unseenRef.current = away();
+      setArriving(true);
+    }
+    clearTimeout(holdRef.current);
+    holdRef.current = setTimeout(() => {
+      if (!unseenRef.current) {
+        setArriving(false);
+        return;
+      }
+      const state = latest.current.adapter?.getState() ?? null;
+      if (state === PLAYING) {
+        setArriving(false);
+        return;
+      }
+      // Slow rather than refused: once more, then give it up.
+      if (state === BUFFERING && !waitedBefore) {
+        awaitStart(true);
+        return;
+      }
+      latest.current.halt();
+      stop(state === null || state === BUFFERING ? 'failed' : 'blocked');
+    }, HOLD_LIMIT_MS);
+  };
 
   /** True when that makes too many in a row. */
   const countUnplayable = (videoId: string) => {
@@ -234,8 +283,11 @@ export function useAutoNext(input: {
       }
       next = step.next;
       if (first && countdown) {
-        await countDown(run, next.video.title);
-        if (signal.aborted) return;
+        // Nobody can see a count with the screen locked.
+        if (!(latest.current.backgroundAudio && away())) {
+          await countDown(run, next.video.title);
+          if (signal.aborted) return;
+        }
         run.countdown = false;
       }
       setCard({ phase: 'opening', title: next.video.title });
@@ -263,9 +315,7 @@ export function useAutoNext(input: {
     runRef.current = null;
     setCard(null);
     chosenRef.current = next.video.videoId;
-    setArriving(true);
-    clearTimeout(holdRef.current);
-    holdRef.current = setTimeout(() => setArriving(false), HOLD_LIMIT_MS);
+    awaitStart();
     latest.current.onAdvance(next.video.videoId, next.source);
   };
 
@@ -313,9 +363,10 @@ export function useAutoNext(input: {
     const follow = (state: number) => {
       if (state === PLAYING) {
         calledOffRef.current = false;
-        sleptRef.current = false;
+        stoppedRef.current = false;
         release();
-        setMessage(null);
+        // A start out of sight may be one that is about to be paused.
+        if (!away()) setMessage(null);
         look();
         if (!played) looking ??= setInterval(look, LOOK_MS);
       } else {
@@ -338,7 +389,7 @@ export function useAutoNext(input: {
       });
       const now = latest.current;
       // A player stopped by the timer can answer with "ended".
-      if (!ended || sleptRef.current || now.stopsHere()) return;
+      if (!ended || stoppedRef.current || now.stopsHere()) return;
       if (!now.enabled || runRef.current !== null || mayNotChange()) return;
       void change({ videoId: now.videoId, source: now.source }, true);
     };
@@ -389,7 +440,7 @@ export function useAutoNext(input: {
 
   useEffect(() => {
     calledOffRef.current = false;
-    sleptRef.current = false;
+    stoppedRef.current = false;
     setMessage(null);
   }, [videoId]);
   useEffect(() => {
@@ -405,12 +456,31 @@ export function useAutoNext(input: {
     [cancel],
   );
   useEffect(() => cancel, [cancel]);
+  // Locked while it counts: with Phát nền the change is made at once.
+  useEffect(() => {
+    const left = () => {
+      if (!away()) return;
+      unseenRef.current = true;
+      if (latest.current.backgroundAudio) runRef.current?.go?.();
+    };
+    document.addEventListener('visibilitychange', left);
+    const unlisten = onAppStateChange((isActive) => {
+      appActiveRef.current = isActive;
+      left();
+    });
+    return () => {
+      document.removeEventListener('visibilitychange', left);
+      unlisten();
+    };
+    // `away` reads live values only.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const playNow = useCallback(() => runRef.current?.go?.(), []);
   const calledOff = useCallback(() => calledOffRef.current, []);
   /** A video that has ended moves on now, if there is something to play. */
   const recheckEnd = useCallback(() => {
-    if (!sleptRef.current && latest.current.adapter?.getState() === ENDED) {
+    if (!stoppedRef.current && latest.current.adapter?.getState() === ENDED) {
       followRef.current?.(ENDED);
     }
   }, []);
@@ -420,6 +490,8 @@ export function useAutoNext(input: {
     message,
     /** The next video is chosen and has not played yet. */
     arriving,
+    /** Another caller put the next video in the player (a step). */
+    awaitStart: () => awaitStart(),
     holding: card !== null || arriving,
     playNow,
     recheckEnd,

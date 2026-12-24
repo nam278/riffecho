@@ -512,6 +512,8 @@ export function PlayerScreen({
   const sheetOpenRef = useRef(false);
   const takeEndRef = useRef<() => boolean>(() => false);
   const steppingRef = useRef<() => boolean>(() => false);
+  /** A step of the bar or its sheet is still loading. */
+  const [stepping, setStepping] = useState(false);
   const autoNext = useAutoNext({
     session,
     storage,
@@ -524,23 +526,26 @@ export function PlayerScreen({
     backgroundAudio: backgroundAudioOn,
     blocked: () => sheetOpenRef.current || steppingRef.current(),
     stopsHere: () => takeEndRef.current(),
+    halt: haltWatch,
     errorCode:
       playerError !== null && playerError.adapter === adapter
         ? playerError.code
         : null,
     onAdvance: (next, from) => onAdvance?.(next, from),
   });
-  const isResumingAfterHiddenPause = useBackgroundAudio({
+  const { isResumingAfterHiddenPause, stayPaused } = useBackgroundAudio({
     adapter,
     title:
       opened?.video.title ?? readyRef.current?.video.title ?? 'RiffEcho',
     watching,
     enabled: backgroundAudioOn,
-    holding: autoNext.holding,
+    holding: autoNext.holding || stepping,
     onStopRequested: () => {
       // The next video is still on its way: it is not to start either.
+      // The queue stays as it is.
       if (autoNext.arriving) haltWatch();
-      autoNext.cancel();
+      autoNext.callOff();
+      steps.cancel();
     },
   });
 
@@ -1254,7 +1259,7 @@ export function PlayerScreen({
     adapterRef.current = adapter;
     watchingRef.current = watching;
     backgroundAudioEnabledRef.current = backgroundAudioOn;
-    changingVideoRef.current = autoNext.holding;
+    changingVideoRef.current = autoNext.holding || stepping;
     arrivingRef.current = autoNext.arriving;
   });
   const flushDictation = dictation.flush;
@@ -1569,6 +1574,8 @@ export function PlayerScreen({
     },
     halt: haltWatch,
     holdEntry,
+    nativeClock: backgroundAudioOn,
+    stayPaused,
   });
   takeEndRef.current = sleep.takeEnd;
   /** Why Xem stopped, or why nothing followed. */
@@ -1619,15 +1626,19 @@ export function PlayerScreen({
     videoId,
     source,
     onStart: autoNext.cancel,
+    onBusy: setStepping,
     beforeSwitch: async () => {
       stopDictationPlayback();
       dictation.flush();
       await flushWatchPosition();
       await storage.flush();
     },
-    onSwitch: (next, from, captioned) =>
+    onSwitch: (next, from, captioned) => {
+      // In Xem it plays by itself: waited for like the next video.
+      if (watching || !captioned) autoNext.awaitStart();
       // Without captions there is only Xem.
-      onAdvance?.(next, from, captioned ? mode : 'watch'),
+      onAdvance?.(next, from, captioned ? mode : 'watch');
+    },
   });
   steppingRef.current = steps.running;
   // A step still loading gives way to the learner's own work: an answer

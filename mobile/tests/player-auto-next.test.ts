@@ -39,6 +39,10 @@ const env = vi.hoisted(() => ({
   appState: new Set<(state: { isActive: boolean }) => void>(),
   stopListener: null as null | (() => void),
   service: [] as string[],
+  /** The app's clock for **Hẹn giờ tắt**: what it is set to, and its ring. */
+  clock: [] as Array<number | 'off'>,
+  ring: null as null | (() => void),
+  states: new Set<(isActive: boolean) => void>(),
   nativeFetch: null as unknown as (url: unknown) => Promise<Response>,
   /** The lists scrolled to their playing row. */
   scrolled: [] as HTMLElement[],
@@ -78,7 +82,10 @@ vi.mock('@/platform/vi-translation', () => ({
   clearViTranslationCacheForVideo: async () => true,
 }));
 vi.mock('@/platform/app-lifecycle', () => ({
-  onAppStateChange: () => () => undefined,
+  onAppStateChange: (handler: (isActive: boolean) => void) => {
+    env.states.add(handler);
+    return () => env.states.delete(handler);
+  },
   onAppBackground: (handler: () => void) => {
     env.background.add(handler);
     return () => env.background.delete(handler);
@@ -101,6 +108,19 @@ vi.mock('@/platform/background-audio', () => ({
   },
   stopBackgroundAudio: async () => {
     env.service.push('stop');
+  },
+  setBackgroundAudioHold: async (on: boolean) => {
+    env.service.push(on ? 'hold' : 'release');
+  },
+  setBackgroundAudioDeadline: async (at: number) => {
+    env.clock.push(at);
+  },
+  clearBackgroundAudioDeadline: async () => {
+    env.clock.push('off');
+  },
+  addBackgroundAudioDeadlineListener: async (listener: () => void) => {
+    env.ring = listener;
+    return { remove: async () => undefined };
   },
   addBackgroundAudioStopListener: async (listener: () => void) => {
     env.stopListener = listener;
@@ -419,6 +439,9 @@ beforeEach(async () => {
   env.appState.clear();
   env.stopListener = null;
   env.service = [];
+  env.clock = [];
+  env.ring = null;
+  env.states.clear();
   env.area = memoryArea();
   storage = createRiffStorage(env.area as StorageAreaLike);
   player = fakeDriver();
@@ -1280,9 +1303,57 @@ describe('with Phát nền on', () => {
     await act(async () => {
       document.dispatchEvent(new Event('visibilitychange'));
       for (const handler of [...env.appState]) handler({ isActive: false });
+      for (const handler of [...env.states]) handler(false);
       for (const handler of [...env.background]) handler();
     });
     await settle();
+  }
+
+  async function show() {
+    Object.defineProperty(document, 'hidden', {
+      configurable: true,
+      get: () => false,
+    });
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      for (const handler of [...env.appState]) handler({ isActive: true });
+      for (const handler of [...env.states]) handler(true);
+    });
+    await settle();
+  }
+
+  /** The video plays, the phone is locked, the video ends. */
+  async function endLocked() {
+    player.media.time = 1;
+    await emit(1);
+    await advance(1_200);
+    await hide();
+    env.service = [];
+    player.media.time = 300;
+    await emit(0);
+    await advance(300);
+  }
+
+  const line = () =>
+    document.querySelector('[data-auto-next-message]')?.textContent;
+  const BLOCKED =
+    'Điện thoại đã chặn phát video tiếp khi khoá màn hình. Bấm phát để xem tiếp.';
+
+  /** The captions of `held` do not come until called. */
+  function holdCaptions(held: string) {
+    let release = () => {};
+    const gate = new Promise<void>((done) => {
+      release = done;
+    });
+    const read = env.loadCaptions;
+    env.loadCaptions = async (videoId, deps) => {
+      if (videoId === held) await gate;
+      return read(videoId, deps);
+    };
+    return async () => {
+      await act(async () => release());
+      await advance(500);
+    };
   }
 
   afterEach(() => {
@@ -1292,36 +1363,88 @@ describe('with Phát nền on', () => {
     });
   });
 
-  it('changes video in the background and keeps the session up', async () => {
+  it('changes video at once, and keeps the session up', async () => {
     await open();
-    player.media.time = 1;
-    await emit(1);
-    await hide();
-    env.service = [];
-    await advance(1_200);
-    player.media.time = 300;
-    await emit(0);
+    await endLocked();
 
-    await advance(5_300);
+    // No count where nobody can see it.
     expect(player.loads).toEqual([[B, 0]]);
     await emit(3);
     await emit(1);
 
     expect(env.service).not.toContain('stop');
-    expect(env.service.at(-1)).toBe('start Video B');
+    // The notification names the new video.
+    expect(env.service).toContain('start Video B');
 
     // And on again, still in the background.
     await advance(1_200);
     player.media.time = 300;
     await emit(0);
-    await advance(5_300);
+    await advance(300);
     expect(player.loads.map(([videoId]) => videoId)).toEqual([B, C]);
   });
 
-  it('stops everything on the notification Dừng', async () => {
+  it('counts no further once locked during the count', async () => {
     await open();
     await playToEnd();
+    expect(card()).toBeTruthy();
+
     await hide();
+
+    expect(player.loads).toEqual([[B, 0]]);
+  });
+
+  it('changes at once where the page stays visible (Android)', async () => {
+    await open();
+    await act(async () => {
+      for (const handler of [...env.states]) handler(false);
+    });
+    await playToEnd();
+    await advance(300);
+
+    expect(player.loads).toEqual([[B, 0]]);
+  });
+
+  it('asks for background time over the gap, and gives it back', async () => {
+    await open();
+    await endLocked();
+    expect(env.service).toContain('hold');
+
+    await emit(1);
+
+    expect(env.service).toContain('release');
+  });
+
+  it('ends the session when nothing follows', async () => {
+    listed([A]);
+    await open();
+
+    await endLocked();
+
+    expect(env.service.at(-1)).toBe('stop');
+    expect(line()).toBe('Kênh không còn video nào chưa phát.');
+  });
+
+  it('ends the session on Huỷ', async () => {
+    await open();
+    await playToEnd();
+    env.service = [];
+
+    await tap(button('Huỷ'));
+
+    expect(env.service).toContain('stop');
+  });
+
+  it('stops everything on the notification Dừng', async () => {
+    session.queue.toggle({
+      videoId: E,
+      title: 'Video E',
+      channel: 'Lauren',
+      durationText: '5:00',
+      thumbnailUrl: '',
+    });
+    await open();
+    await playToEnd();
 
     await act(async () => {
       env.stopListener?.();
@@ -1330,6 +1453,169 @@ describe('with Phát nền on', () => {
 
     expect(player.loads).toEqual([]);
     expect(env.service.at(-1)).toBe('stop');
+    // The queue is the learner's: kept, and a sheet does not start it.
+    expect(session.queue.items()).toHaveLength(1);
+    await tap(document.querySelector('[data-bar-list]'));
+    await tap(button('Đóng'));
+    await advance(8_000);
+    expect(player.loads).toEqual([]);
+  });
+
+  it('holds the session while a step is still loading', async () => {
+    const release = holdCaptions(B);
+    await open();
+    player.media.time = 1;
+    await emit(1);
+    env.service = [];
+    await tap(button('Video kế tiếp'));
+    await hide();
+    // The video on ends while the next one is being read.
+    player.media.time = 300;
+    await emit(0);
+    await advance(300);
+    expect(env.service).not.toContain('stop');
+
+    await release();
+    // Nor between the change and the new video's first sound.
+    expect(player.loads).toEqual([[B, 0]]);
+    expect(env.service).not.toContain('stop');
+    await emit(1);
+
+    expect(env.service).not.toContain('stop');
+    expect(env.service).toContain('start Video B');
+  });
+
+  it('drops a step on the notification Dừng', async () => {
+    const release = holdCaptions(B);
+    await open();
+    player.media.time = 1;
+    await emit(1);
+    await tap(button('Video kế tiếp'));
+
+    await act(async () => {
+      env.stopListener?.();
+    });
+    await release();
+
+    expect(player.loads).toEqual([]);
+    expect(route.videoId).toBe(A);
+    expect(env.service.at(-1)).toBe('stop');
+  });
+
+  it('says on return that the phone blocked the next video', async () => {
+    await open();
+    await endLocked();
+    expect(player.loads).toEqual([[B, 0]]);
+
+    // It never starts.
+    await advance(21_000);
+    expect(env.service.at(-1)).toBe('stop');
+
+    // Stopped cleanly: a late start is paused.
+    await act(async () => {
+      player.media.state = 3;
+    });
+    await emit(1);
+    expect(player.media.state).toBe(2);
+    await show();
+
+    expect(line()).toBe(BLOCKED);
+  });
+
+  it('says so too when the app comes back before the wait is over', async () => {
+    await open();
+    await endLocked();
+    await advance(5_000);
+    await show();
+    expect(line()).toBeUndefined();
+
+    await advance(16_000);
+
+    expect(line()).toBe(BLOCKED);
+  });
+
+  it('calls a video still buffering slow, not blocked', async () => {
+    await open();
+    await endLocked();
+    // Asked to play, it goes on buffering.
+    player.driver.play = () => undefined;
+    await emit(3);
+
+    await advance(30_000);
+    expect(env.service).not.toContain('stop');
+    await advance(40_000);
+    await show();
+
+    expect(line()).toBe('Chưa tải được video tiếp theo.');
+  });
+
+  it('says nothing about a video that did start', async () => {
+    await open();
+    await endLocked();
+    await emit(1);
+    await advance(30_000);
+    await show();
+
+    expect(line()).toBeUndefined();
+    expect(player.media.state).toBe(1);
+  });
+
+  describe('and Hẹn giờ tắt', () => {
+    const fifteen = async () => {
+      await tap(document.querySelector('[data-sleep-button]'));
+      await tap(button('15 phút'));
+      await advance(400);
+    };
+
+    it('sets the app clock too, and takes it back', async () => {
+      await open();
+      await fifteen();
+      const setting = session.sleep.get();
+      expect(env.clock).toEqual([
+        setting && 'endsAt' in setting ? setting.endsAt : 0,
+      ]);
+
+      await tap(document.querySelector('[data-sleep-button]'));
+      await tap(button('Tắt hẹn giờ'));
+      await advance(400);
+
+      expect(env.clock.at(-1)).toBe('off');
+    });
+
+    it('stops at the app clock when the page sleeps', async () => {
+      await open();
+      await fifteen();
+      player.media.time = 100;
+      await emit(1);
+      await hide();
+
+      // Only the app's clock rings: the page's own timers did not run.
+      vi.setSystemTime(Date.now() + 15 * 60_000);
+      await act(async () => env.ring?.());
+      await advance(300);
+
+      expect(player.media.state).toBe(2);
+      expect(env.service.at(-1)).toBe('stop');
+      expect(env.clock.at(-1)).toBe('off');
+    });
+
+    it('is not undone by the resume after a lock just before', async () => {
+      await open();
+      await fifteen();
+      player.media.time = 100;
+      await emit(1);
+      vi.setSystemTime(Date.now() + 15 * 60_000 - 1_000);
+      // Locked: the pause the platform would make is to be undone.
+      await act(async () => {
+        for (const handler of [...env.appState]) handler({ isActive: false });
+      });
+
+      vi.setSystemTime(Date.now() + 1_000);
+      await act(async () => env.ring?.());
+      await advance(3_000);
+
+      expect(player.media.state).toBe(2);
+    });
   });
 });
 
@@ -2259,6 +2545,14 @@ describe('the queue with Tự chuyển video off', () => {
 });
 
 describe('Hẹn giờ tắt in Xem (#256)', () => {
+  it('sets no app clock without Phát nền', async () => {
+    await open();
+    session.sleep.set(15);
+    await advance(400);
+
+    expect(env.clock).toEqual([]);
+  });
+
   const sleepButton = () =>
     document.querySelector<HTMLButtonElement>('[data-sleep-button]');
   const sheet = () => document.querySelector('[role="dialog"]');

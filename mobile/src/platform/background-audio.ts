@@ -22,8 +22,11 @@ interface BackgroundAudioPlugin {
   start(options: { title: string }): Promise<void>;
   stop(): Promise<void>;
   requestNotificationPermission(): Promise<{ granted: boolean }>;
+  hold(options: { on: boolean }): Promise<void>;
+  setDeadline(options: { at: number }): Promise<void>;
+  clearDeadline(): Promise<void>;
   addListener(
-    eventName: 'stopRequested',
+    eventName: 'stopRequested' | 'deadline',
     listener: (event: BackgroundAudioStopEvent) => void,
   ): Promise<PluginListenerHandle>;
 }
@@ -50,6 +53,39 @@ export function startBackgroundAudio(title = 'RiffEcho'): Promise<void> {
 export function stopBackgroundAudio(): Promise<void> {
   if (!isNative()) return Promise.resolve();
   return enqueueNative(() => nativePlugin.stop());
+}
+
+/**
+ * Background time over a gap with no sound, between two videos (iOS; the
+ * Android service holds the process by itself).
+ */
+export function setBackgroundAudioHold(on: boolean): Promise<void> {
+  if (!isNative()) return Promise.resolve();
+  return enqueueNative(() => nativePlugin.hold({ on }));
+}
+
+/**
+ * **Hẹn giờ tắt** on the app's own clock: a page out of sight can run its
+ * timers late. It rings `deadline`; unanswered and out of sight, the app
+ * pauses the video itself. `at` is in epoch milliseconds.
+ */
+export function setBackgroundAudioDeadline(at: number): Promise<void> {
+  if (!isNative()) return Promise.resolve();
+  return enqueueNative(() => nativePlugin.setDeadline({ at }));
+}
+
+export function clearBackgroundAudioDeadline(): Promise<void> {
+  if (!isNative()) return Promise.resolve();
+  return enqueueNative(() => nativePlugin.clearDeadline());
+}
+
+export function addBackgroundAudioDeadlineListener(
+  listener: () => void,
+): Promise<PluginListenerHandle> {
+  if (!isNative()) {
+    return Promise.resolve({ remove: async () => undefined });
+  }
+  return nativePlugin.addListener('deadline', () => listener());
 }
 
 /**

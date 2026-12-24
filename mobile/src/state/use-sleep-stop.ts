@@ -3,12 +3,20 @@
  * at the end of the sentence being said, waited for 15 s at most; at once in a
  * gap or without captions; after an ad, when the video is back. **Hết video
  * này**: at the video's end. A practice mode is never cut.
+ *
+ * With Phát nền the app keeps the time too (`nativeClock`): the page's own
+ * timers can run late out of sight.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { Segment } from '@riff/lib/messages';
 
 import { onAppStateChange } from '@/platform/app-lifecycle';
+import {
+  addBackgroundAudioDeadlineListener,
+  clearBackgroundAudioDeadline,
+  setBackgroundAudioDeadline,
+} from '@/platform/background-audio';
 import type { PlayerAdapter } from '@/platform/player';
 import type { SleepSetting, SleepTimer } from '@/state/sleep-timer';
 import { useSleepSetting } from '@/state/sleep-timer';
@@ -43,10 +51,14 @@ export function useSleepStop(input: {
   halt: () => void;
   /** Coming back to Xem is not to start the video. */
   holdEntry: () => void;
+  /** **Phát nền** is on: the app's clock is set as well. */
+  nativeClock: boolean;
+  /** Before a pause: true when a hidden-pause resume was to undo it. */
+  stayPaused: () => boolean;
 }) {
   const latest = useRef(input);
   latest.current = input;
-  const { timer, adapter, videoId, watching } = input;
+  const { timer, adapter, videoId, watching, nativeClock } = input;
   const setting = useSleepSetting(timer);
   const [slept, setSlept] = useState(false);
   // A deadline that passed with no video on screen has nothing to stop.
@@ -83,10 +95,14 @@ export function useSleepStop(input: {
       // Once more: playing during the wait would have lifted it.
       latest.current.onDeadline();
       const player = latest.current.adapter;
+      // Locked a moment ago, a resume may still be about to play.
+      const resuming = latest.current.stayPaused();
       const state = player?.getState();
       if (state === PLAYING) player!.pause();
       // Still loading: it is not to start once it arrives either.
-      else if (state !== PAUSED && state !== ENDED) latest.current.halt();
+      else if (resuming || (state !== PAUSED && state !== ENDED)) {
+        latest.current.halt();
+      }
       finish(setting);
     };
     const look = () => {
@@ -128,7 +144,8 @@ export function useSleepStop(input: {
       wait = setTimeout(begin, Math.max(0, endsAt - Date.now()));
     };
     const begin = () => {
-      if (check !== undefined) return;
+      // A late ring of the app's clock, after this timer was let go.
+      if (check !== undefined || timer.get() !== setting) return;
       if (Date.now() < endsAt) return arm();
       if (!latest.current.watching) return leave();
       latest.current.onDeadline();
@@ -139,13 +156,23 @@ export function useSleepStop(input: {
     // A sleeping WebView's timers run late: looked at again on the way back.
     document.addEventListener('visibilitychange', begin);
     const unlisten = onAppStateChange(begin);
+    let rings: ReturnType<typeof addBackgroundAudioDeadlineListener> | null =
+      null;
+    if (nativeClock) {
+      rings = addBackgroundAudioDeadlineListener(begin);
+      void setBackgroundAudioDeadline(endsAt).catch(() => undefined);
+    }
     return () => {
+      if (rings !== null) {
+        void rings.then((handle) => handle.remove()).catch(() => undefined);
+        void clearBackgroundAudioDeadline().catch(() => undefined);
+      }
       clearTimeout(wait);
       clearInterval(check);
       document.removeEventListener('visibilitychange', begin);
       unlisten();
     };
-  }, [finish, setting, shownAt, timer]);
+  }, [finish, nativeClock, setting, shownAt, timer]);
 
   // The line leaves with its video, and once the learner plays again.
   useEffect(() => setSlept(false), [videoId]);
