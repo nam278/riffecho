@@ -452,6 +452,32 @@ describe('captions that fail to load', () => {
     ]);
   });
 
+  it('keep the live minute near the end when Thử lại brings them', async () => {
+    net.reply = reply('Has words', 1);
+    await prepareUrlOpen(storage, URL_OF_ID);
+    await saveWatchPosition(ID, 595_000);
+    net.track =
+      '<timedtext format="3"><body>' +
+      '<p t="0" d="4000">The first sentence is here.</p>' +
+      '<p t="300000" d="4000">The second sentence is here.</p>' +
+      '<p t="590000" d="4000">The third sentence is here.</p>' +
+      '</body></timedtext>';
+
+    await rereadCaptions(storage, ID);
+
+    expect((await loadPlayerOpen(storage, ID))?.resumeIndex).toBe(2);
+  });
+
+  it('seek a video mounted again to the live minute near the end', async () => {
+    await prepareUrlOpen(storage, URL_OF_ID);
+    await saveWatchPosition(ID, 595_000);
+
+    expect((await loadPlayerOpen(storage, ID))?.resumePositionMs).toBe(0);
+    expect(
+      (await loadPlayerOpen(storage, ID, { again: true }))?.resumePositionMs,
+    ).toBe(595_000);
+  });
+
   it('are asked for again when the video is opened later', async () => {
     net.reply = reply('Has words', 1);
     await prepareUrlOpen(storage, URL_OF_ID);

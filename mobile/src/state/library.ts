@@ -431,13 +431,17 @@ async function keepForWatching(
 async function adoptCaptions(
   storage: RiffStorage,
   video: VideoRecord,
+  /** The video is on screen: its minute is kept, however near the end. */
+  { live = false }: { live?: boolean } = {},
 ): Promise<void> {
   const kept = await getWatchOnly(mobileStorageArea, video.videoId);
   // A record that could not be stored keeps the entry.
   if (kept === null || (await storage.getVideo(video.videoId)) === null) {
     return;
   }
-  const positionMs = resumePositionMs(kept.positionMs, video.durationMs);
+  const positionMs = live
+    ? kept.positionMs
+    : resumePositionMs(kept.positionMs, video.durationMs);
   const progress =
     (await storage.getProgress(video.videoId)) ?? emptyProgress();
   const segment = video.transcript.segments
@@ -581,7 +585,7 @@ export async function rereadCaptions(
   // Left, or too late to matter: nothing is kept from it.
   if (signal?.aborted) return null;
   if (loaded.ok) {
-    await adoptCaptions(storage, loaded.video);
+    await adoptCaptions(storage, loaded.video, { live: true });
     return null;
   }
   const answer = asCaptionGap(loaded.reason);
@@ -604,6 +608,8 @@ export type PlayerOpenDeps = {
   loadCaptions?: typeof loadCaptions;
   /** Aborted when the screen being opened is left. */
   signal?: AbortSignal;
+  /** The same video mounted again (**Thử lại**): no start from the top. */
+  again?: boolean;
 };
 
 /** How long a re-read of older sentences may hold the Player back. */
@@ -728,7 +734,9 @@ export async function loadPlayerOpen(
     resumePositionMs:
       kept === null
         ? 0
-        : resumePositionMs(kept.positionMs, kept.durationMs),
+        : deps.again
+          ? kept.positionMs
+          : resumePositionMs(kept.positionMs, kept.durationMs),
     autoScroll: index.settings.autoScroll,
     backgroundAudio: index.settings.backgroundAudio ?? false,
     autoNext: index.settings.autoNext ?? false,

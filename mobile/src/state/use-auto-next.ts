@@ -124,6 +124,8 @@ export function useAutoNext(input: {
     setArriving(false);
   }, []);
   const cancel = useCallback(() => {
+    // Nor is another video opened when the player refuses the chosen one.
+    chosenRef.current = null;
     endRun();
     release();
   }, [endRun, release]);

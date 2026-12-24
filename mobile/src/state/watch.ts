@@ -200,10 +200,13 @@ export function nearEnd(positionMs: number, durationMs: number): boolean {
   return durationMs > 0 && positionMs >= durationMs - tail;
 }
 
+/** Silence and end cards after the last sentence still count as its end. */
+const OUTRO_MS = 60_000;
+
 /**
  * Whether Xem starts over instead of resuming at this sentence: it begins at
- * or near the end, or it is the last one and closes the video. Resuming there
- * would end the video, and move on, within seconds.
+ * or near the end, or it is the last one and only an outro follows it.
+ * Resuming there would end the video, and move on, within seconds.
  */
 export function startsOver(
   segments: readonly Pick<Segment, 'startMs' | 'endMs'>[],
@@ -212,9 +215,12 @@ export function startsOver(
 ): boolean {
   const segment = segments[index];
   if (segment === undefined) return false;
+  if (nearEnd(segment.startMs, durationMs)) return true;
   return (
-    nearEnd(segment.startMs, durationMs) ||
-    (index === segments.length - 1 && nearEnd(segment.endMs, durationMs))
+    index === segments.length - 1 &&
+    durationMs > 0 &&
+    (nearEnd(segment.endMs, durationMs) ||
+      durationMs - segment.endMs <= OUTRO_MS)
   );
 }
 

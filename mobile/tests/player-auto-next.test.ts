@@ -633,6 +633,34 @@ describe('the queue (Phát tiếp theo)', () => {
     await tap(node);
   }
 
+  it('follows a change made while the next video is opening', async () => {
+    let arrive!: () => void;
+    const captions = new Promise<void>((resolve) => {
+      arrive = resolve;
+    });
+    const load = env.loadCaptions;
+    env.loadCaptions = async (videoId, deps) => {
+      if (videoId === B) await captions;
+      return load(videoId, deps);
+    };
+    await open();
+    await playToEnd();
+    await advance(5_300);
+    expect(player.loads).toEqual([]);
+
+    await act(async () => {
+      queue(E);
+    });
+    await settle();
+    // Captions that come late open nothing of the video given up.
+    await act(async () => arrive());
+    await advance(8_000);
+
+    expect(player.loads).toEqual([[E, 0]]);
+    expect(route.videoId).toBe(E);
+    expect(await storage.getVideo(B)).toBeNull();
+  });
+
   it('plays before the list: the card names it, Phát ngay opens it', async () => {
     queue(E);
     await open();
@@ -1378,6 +1406,24 @@ describe('stopped while the next video is on its way in', () => {
     await thePlayerTriesToStart();
 
     expect(player.media.state).toBe(2);
+  });
+
+  it('by Dừng, no other video is opened when the player refuses it', async () => {
+    await storage.updateSettings({ backgroundAudio: true });
+    await open();
+    await playToEnd();
+    await advance(5_300);
+    await act(async () => {
+      env.stopListener?.();
+    });
+
+    await act(async () => {
+      player.fail(150);
+    });
+    await advance(8_000);
+
+    expect(player.loads).toEqual([[B, 0]]);
+    expect(captionsAsked).toEqual([B]);
   });
 
   it('the learner can still play it afterwards', async () => {

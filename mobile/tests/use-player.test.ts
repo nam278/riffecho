@@ -12,6 +12,7 @@ const env = vi.hoisted(() => ({
   ready: null as null | ((adapter: unknown) => void),
   video: { videoId: 'v1', transcript: { segments: [] } },
   opened: {} as Record<string, unknown>,
+  again: [] as boolean[],
   mounts: 0,
   signal: undefined as AbortSignal | undefined,
 }));
@@ -20,9 +21,10 @@ vi.mock('@/state/library', () => ({
   loadPlayerOpen: async (
     _storage: unknown,
     _videoId: string,
-    deps: { signal?: AbortSignal } = {},
+    deps: { signal?: AbortSignal; again?: boolean } = {},
   ) => {
     env.signal = deps.signal;
+    env.again.push(deps.again ?? false);
     return { video: env.video, resumeIndex: 2, ...env.opened };
   },
 }));
@@ -155,5 +157,68 @@ describe('usePlayerMount on a change of video', () => {
     await act(async () => {
       root.unmount();
     });
+  });
+});
+
+/** The last sentence closes the video: resuming there would end it at once. */
+describe('usePlayerMount on a video left at its end', () => {
+  const sentences = [
+    { startMs: 0, endMs: 5_000 },
+    { startMs: 7_190_000, endMs: 7_200_000 },
+  ];
+
+  function watching() {
+    env.video = {
+      videoId: 'v1',
+      durationMs: 7_200_000,
+      transcript: { segments: sentences },
+    } as never;
+    env.again = [];
+    env.mounts = 0;
+    const seeks: number[] = [];
+    const adapter = () => ({
+      seekTo: (ms: number) => seeks.push(ms),
+      destroy: vi.fn(),
+    });
+    const storage = {} as never;
+    function Probe({ nonce }: { nonce: number }) {
+      const host = useRef<HTMLDivElement | null>(null);
+      usePlayerMount(storage, 'v1', host, nonce, { watching: true });
+      return createElement('div', { ref: host });
+    }
+    const root = createRoot(document.createElement('div'));
+    const mount = async (nonce: number) => {
+      await act(async () => {
+        root.render(createElement(Probe, { nonce }));
+      });
+      await act(async () => {
+        env.ready?.(adapter());
+      });
+    };
+    return { root, mount, seeks };
+  }
+
+  it('starts it over when it is opened', async () => {
+    env.opened = { resumeIndex: 1 };
+    const { root, mount, seeks } = watching();
+
+    await mount(0);
+
+    expect(seeks).toEqual([0]);
+    await act(async () => root.unmount());
+  });
+
+  it('keeps the place when the same video is mounted again', async () => {
+    env.opened = { resumeIndex: 0 };
+    const { root, mount, seeks } = watching();
+    await mount(0);
+
+    // Watched to the last sentence, then the player failed: Thử lại.
+    env.opened = { resumeIndex: 1 };
+    await mount(1);
+
+    expect(seeks).toEqual([0, 7_190_000]);
+    expect(env.again).toEqual([false, true]);
+    await act(async () => root.unmount());
   });
 });

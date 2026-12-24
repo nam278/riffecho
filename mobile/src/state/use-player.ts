@@ -85,6 +85,8 @@ export function usePlayerMount(
   /** The state and the video it is of. */
   const [held, setHeld] = useState({ videoId, player: LOADING });
   const adapterRef = useRef<PlayerAdapter | null>(null);
+  /** The video that last got ready: mounting it again is no new opening. */
+  const readyIdRef = useRef<string | null>(null);
 
   // The player outlives a change of video: destroyed on leaving or before a
   // retry. Declared first, so that it is gone before the next load starts.
@@ -101,12 +103,16 @@ export function usePlayerMount(
     const mount = new AbortController();
     const setState = (player: PlayerState) => setHeld({ videoId, player });
     setState(LOADING);
+    if (readyIdRef.current !== videoId) readyIdRef.current = null;
+    // **Thử lại**: the learner keeps the place, however near the end.
+    const again = readyIdRef.current === videoId;
 
     void (async () => {
       let opened: Awaited<ReturnType<typeof loadPlayerOpen>>;
       try {
         opened = await loadPlayerOpen(storage, videoId, {
           signal: mount.signal,
+          again,
         });
       } catch {
         if (!cancelled) setState({ status: 'load-failed' });
@@ -134,6 +140,7 @@ export function usePlayerMount(
         const { segments } = opened.video.transcript;
         const segment = segments[opened.resumeIndex];
         const startOver =
+          !again &&
           watchingRef.current &&
           startsOver(segments, opened.resumeIndex, opened.video.durationMs);
         const startMs = segment
@@ -160,6 +167,7 @@ export function usePlayerMount(
           adapterRef.current = adapter;
           if (segment || startMs > 0) adapter.seekTo(startMs);
         }
+        readyIdRef.current = videoId;
         setState({
           status: 'ready',
           video: opened.video,

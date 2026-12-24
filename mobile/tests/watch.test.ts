@@ -59,6 +59,19 @@ describe('a place at or near the end (§6.3)', () => {
     expect(startsOver(rows, 2, 600_000)).toBe(false);
   });
 
+  it('starts over across a silent outro of up to a minute', () => {
+    const outro = [
+      { startMs: 0, endMs: 5_000 },
+      { startMs: 280_000, endMs: 285_000 },
+    ];
+    // Five minutes with 15 s of outro.
+    expect(startsOver(outro, 1, 300_000)).toBe(true);
+    expect(startsOver(outro, 1, 345_000)).toBe(true);
+    expect(startsOver(outro, 1, 345_001)).toBe(false);
+    // Only the last sentence reaches that far.
+    expect(startsOver(outro, 0, 60_000)).toBe(false);
+  });
+
   it('keeps the place when there is no sentence or no length', () => {
     expect(startsOver([], 0, 300_000)).toBe(false);
     expect(startsOver(rows, 2, 0)).toBe(false);
