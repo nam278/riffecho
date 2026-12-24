@@ -163,7 +163,8 @@ export function createIndexedDbArea(
  * ~10 MB local storage area. Videos: 200 and 30 MB, so that videos **Tự
  * chuyển video** opens unattended do not push studied ones and their progress
  * out (2026-12-24). AI caches (owner decision 2026-12-14): 100 videos, 10,000
- * entries per video, 2,000 persisted answers and a 90-day TTL.
+ * entries per video, 2,000 persisted answers and a 90-day TTL. Mẫu câu
+ * lessons: 100 videos.
  */
 export const MOBILE_STORAGE_LIMITS = {
   maxVideos: 200,
@@ -172,6 +173,7 @@ export const MOBILE_STORAGE_LIMITS = {
   maxAiTranslationEntries: 10_000,
   maxAiAnswers: 2_000,
   aiCacheTtlMs: 90 * 24 * 60 * 60 * 1000,
+  maxLessons: 100,
 } as const;
 
 export function createMobileStorage(

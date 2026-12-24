@@ -14,8 +14,12 @@ type ModeToggleProps = {
   className?: string;
 };
 
-/** Segmented Xem / Luyện / Nghe chép control in the panel header. */
-export function ModeToggle({ mode, onChange, className }: ModeToggleProps) {
+/** Segmented mode control in the panel header. */
+export function ModeToggle({
+  mode,
+  onChange,
+  className,
+}: ModeToggleProps) {
   return (
     <ToggleGroup
       aria-label="Chế độ học"

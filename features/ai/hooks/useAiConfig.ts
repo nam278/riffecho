@@ -6,6 +6,9 @@
  * so changing Settings does not require holding the key in React state or
  * keeping a stale config object. A missing catalog falls back to a manual
  * model with the provider's chat base URL.
+ *
+ * Mẫu câu lessons have their own provider and model (#261): their key and
+ * catalog are read only when one is asked for.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -15,15 +18,19 @@ import {
   DEFAULT_AI_PROVIDER,
   listModels,
   isAiProviderConfigured,
+  loadAiLessonConfig,
   MANUAL_AI_PROVIDER,
   manualAiRequestConfig,
+  probeAiLesson,
   resolveAiEffort,
   resolveAiModel,
   resolveAiProvider,
+  type AiLessonConfig,
   type AiModel,
   type AiProvider,
 } from '@/lib/ai';
 import {
+  aiKey,
   getRiffStorage,
   INDEX_KEY,
   isAiKeyStorageKey,
@@ -57,30 +64,55 @@ export type AiConfig = {
   probeConfigured: () => Promise<boolean>;
 };
 
-function settingsSignature(value: unknown): string | null {
-  if (value === null || typeof value !== 'object') {
-    return null;
-  }
-  const settings = (value as {
-    settings?: {
-      aiProvider?: unknown;
-      aiModel?: unknown;
-      aiEffort?: unknown;
-      aiManualBaseUrl?: unknown;
-    };
-  }).settings;
-  if (settings === undefined) {
-    return null;
-  }
-  return [
-    String(settings.aiProvider),
-    String(settings.aiModel),
-    String(settings.aiEffort),
-    String(settings.aiManualBaseUrl),
-  ].join('|');
+export type AiLessonAccess = {
+  /** The config of one lesson request; null when lessons are not set up. */
+  getLessonConfig: (signal?: AbortSignal) => Promise<AiLessonConfig | null>;
+  /** Whether a lesson can be asked for, without fetching a catalog. */
+  probeLessonConfigured: () => Promise<{
+    configured: boolean;
+    providerLabel: string;
+  }>;
+  /** Changes when a lesson setting, the AI tab's provider or a key changes. */
+  lessonRevision: number;
+};
+
+const TRANSLATION_FIELDS = [
+  'aiProvider',
+  'aiModel',
+  'aiEffort',
+  'aiManualBaseUrl',
+] as const;
+
+const LESSON_FIELDS = [
+  'aiProvider',
+  'aiModel',
+  'aiManualBaseUrl',
+  'aiLessonProvider',
+  'aiLessonModel',
+  'aiLessonEffort',
+] as const;
+
+/** Whether one index write changed any of these settings. */
+function settingsChanged(
+  change: { oldValue?: unknown; newValue?: unknown },
+  fields: readonly string[],
+): boolean {
+  const signature = (value: unknown): string | null => {
+    const settings = (value as { settings?: Record<string, unknown> } | null)
+      ?.settings;
+    return settings === undefined
+      ? null
+      : fields.map((field) => String(settings[field])).join('|');
+  };
+  const next = signature(change.newValue);
+  return next !== null && next !== signature(change.oldValue);
 }
 
-export function useAiConfig({ enabled }: { enabled: boolean }): AiConfig {
+export function useAiConfig({
+  enabled,
+}: {
+  enabled: boolean;
+}): AiConfig & AiLessonAccess {
   const modelsRef = useRef<AiModel[]>([]);
   const catalogRef = useRef<Promise<void> | null>(null);
   const [sessionId] = useState(createAiSessionId);
@@ -88,6 +120,7 @@ export function useAiConfig({ enabled }: { enabled: boolean }): AiConfig {
     DEFAULT_AI_PROVIDER.label,
   );
   const [revision, setRevision] = useState(0);
+  const [lessonRevision, setLessonRevision] = useState(0);
 
   useEffect(() => {
     if (!enabled) {
@@ -153,7 +186,6 @@ export function useAiConfig({ enabled }: { enabled: boolean }): AiConfig {
       return;
     }
 
-    let lastSignature: string | null = null;
     const listener = (
       changes: Record<string, chrome.storage.StorageChange>,
       areaName: string,
@@ -161,45 +193,37 @@ export function useAiConfig({ enabled }: { enabled: boolean }): AiConfig {
       if (areaName !== 'local') {
         return;
       }
-      const keyChanged = Object.keys(changes).some((key) =>
-        isAiKeyStorageKey(key),
-      );
-      if (keyChanged) {
-        // Fixing/replacing the key must clear a fatal row queue even when
-        // provider/model/effort stay the same.
-        setRevision((value) => value + 1);
+      const keys = Object.keys(changes).filter(isAiKeyStorageKey);
+      if (keys.length > 0) {
+        setLessonRevision((value) => value + 1);
+        // Fixing/replacing the translation key must clear a fatal row queue
+        // even when provider/model/effort stay the same. A key only lessons
+        // use leaves the rows alone.
+        void getRiffStorage()
+          .getIndex()
+          .then(
+            (index) =>
+              keys.includes(aiKey(resolveAiProvider(index.settings).id)),
+            () => true,
+          )
+          .then((translationKey) => {
+            if (translationKey) setRevision((value) => value + 1);
+          });
         return;
       }
       const change = changes[INDEX_KEY];
       if (change === undefined) {
         return;
       }
-      const next = settingsSignature(change.newValue);
-      if (next === null) {
-        return;
-      }
-      if (lastSignature === null || next !== lastSignature) {
-        lastSignature = next;
+      if (settingsChanged(change, TRANSLATION_FIELDS)) {
         setRevision((value) => value + 1);
+      }
+      if (settingsChanged(change, LESSON_FIELDS)) {
+        setLessonRevision((value) => value + 1);
       }
     };
 
     chrome.storage.onChanged.addListener(listener);
-    void getRiffStorage()
-      .getIndex()
-      .then((index) => {
-        if (lastSignature === null) {
-          lastSignature = [
-            index.settings.aiProvider,
-            index.settings.aiModel,
-            index.settings.aiEffort,
-          ].join('|');
-        }
-      })
-      .catch(() => {
-        // The next storage change seeds the signature instead.
-      });
-
     return () => {
       chrome.storage.onChanged.removeListener(listener);
     };
@@ -267,6 +291,27 @@ export function useAiConfig({ enabled }: { enabled: boolean }): AiConfig {
     }
   }, []);
 
+  const getLessonConfig = useCallback(
+    async (signal?: AbortSignal) => {
+      const storage = getRiffStorage();
+      const { settings } = await storage.getIndex();
+      return loadAiLessonConfig({
+        settings,
+        getAiKey: storage.getAiKey,
+        fetchImpl: fetch,
+        sessionId,
+        signal,
+      });
+    },
+    [sessionId],
+  );
+
+  const probeLessonConfigured = useCallback(async () => {
+    const storage = getRiffStorage();
+    const { settings } = await storage.getIndex();
+    return probeAiLesson({ settings, getAiKey: storage.getAiKey });
+  }, []);
+
   return useMemo(
     () => ({
       sessionId,
@@ -274,7 +319,19 @@ export function useAiConfig({ enabled }: { enabled: boolean }): AiConfig {
       probeConfigured,
       providerLabel,
       revision,
+      getLessonConfig,
+      probeLessonConfigured,
+      lessonRevision,
     }),
-    [getRequestConfig, probeConfigured, providerLabel, revision, sessionId],
+    [
+      getLessonConfig,
+      getRequestConfig,
+      lessonRevision,
+      probeConfigured,
+      probeLessonConfigured,
+      providerLabel,
+      revision,
+      sessionId,
+    ],
   );
 }

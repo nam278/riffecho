@@ -9,6 +9,7 @@
  *   game:play          -> DictationGamePlay (rage, boss HP, tiers)
  *   ai-translation:<videoId> -> AiTranslationCache
  *   ai-answer:<hash>   -> AiAnswerEntry
+ *   lesson:<videoId>   -> the video's Mẫu câu lesson
  *
  * This is the only `lib/` module allowed to touch `chrome.*`, and even here
  * the dependency is injected as a `StorageAreaLike`. Logic is exercised by
@@ -69,6 +70,8 @@ import {
   DEFAULT_LIVE_TRANSCRIBE_PROVIDER_ID,
   LIVE_TRANSCRIBE_MODEL_ID,
 } from './live-transcribe';
+// Types only: the lesson code stays out of the worker and content scripts.
+import type { Lesson } from './lesson';
 import type { Segment, TranscriptFormat, TranscriptTrackKind } from './messages';
 import { PRACTICE_MODES, type PracticeMode } from './modes';
 import {
@@ -203,6 +206,12 @@ export type Settings = {
   aiEffort: string;
   /** v1.27 manual provider base URL; empty until the learner saves one. */
   aiManualBaseUrl: string;
+  /** Mẫu câu lessons: a provider of their own, empty = the AI tab's. */
+  aiLessonProvider: string;
+  /** Lesson model of that provider; empty = its suggestion, never `aiModel`. */
+  aiLessonModel: string;
+  /** Lesson reasoning effort; empty = the default for the model. */
+  aiLessonEffort: string;
   /** v1.8 `/btw` chat from the lookup input; off by default. */
   aiBtwEnabled: boolean;
   /** v1.9 custom `/btw` system prompt; empty uses the built-in default. */
@@ -288,6 +297,9 @@ export const DEFAULT_SETTINGS: Settings = {
   aiModel: DEFAULT_AI_MODEL_ID,
   aiEffort: DEFAULT_AI_EFFORT,
   aiManualBaseUrl: '',
+  aiLessonProvider: '',
+  aiLessonModel: '',
+  aiLessonEffort: '',
   aiBtwEnabled: false,
   aiBtwSystemPrompt: '',
   aiTtsEnabled: false,
@@ -329,6 +341,9 @@ export const MAX_AI_TRANSLATION_ENTRIES = 2000;
 export const AI_ANSWER_TTL_MS = AI_TRANSLATION_TTL_MS;
 /** Global LRU cap across `ai-answer:*` entries. */
 export const MAX_AI_ANSWERS = 500;
+export const LESSON_VERSION = 1;
+/** Lessons kept; the one not opened for the longest goes first. */
+export const MAX_LESSONS = 50;
 /**
  * Byte cap for the `video:*` records only. `chrome.storage.local` also has a
  * whole-area budget (`QUOTA_BYTES`, ~10 MB by default); when the area exposes
@@ -342,6 +357,7 @@ const PROGRESS_KEY_PREFIX = 'progress:';
 const AI_KEY_PREFIX = 'ai:key:';
 const AI_TRANSLATION_KEY_PREFIX = 'ai-translation:';
 const AI_ANSWER_KEY_PREFIX = 'ai-answer:';
+const LESSON_KEY_PREFIX = 'lesson:';
 const YOUTUBE_VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
 
 export function videoKey(videoId: string): string {
@@ -384,6 +400,11 @@ export function aiAnswerKey(cacheKey: string): string {
 /** True for any persisted AI answer key. */
 export function isAiAnswerKey(key: string): boolean {
   return key.startsWith(AI_ANSWER_KEY_PREFIX);
+}
+
+/** Per-video Mẫu câu lesson. */
+export function lessonKey(videoId: string): string {
+  return `${LESSON_KEY_PREFIX}${videoId}`;
 }
 
 /** `Segment.id` is derived from the start time, so a re-fetch keeps it. */
@@ -524,6 +545,60 @@ const aiAnswerEntrySchema = z
     key: z.string().min(1),
     text: z.string().min(1),
     at: epochMs,
+  })
+  .strict();
+
+const lessonPlaceShape = {
+  segmentId: segmentIdSchema,
+  startMs: nonNegativeInt,
+  endMs: nonNegativeInt,
+};
+
+/**
+ * Whether a `lesson:*` change altered what the lesson says. Reading a lesson
+ * stamps when it was opened, which alone is no change.
+ */
+export function lessonContentChanged(change: {
+  oldValue?: unknown;
+  newValue?: unknown;
+}): boolean {
+  const content = (value: unknown) =>
+    typeof value === 'object' && value !== null
+      ? JSON.stringify({ ...value, openedAt: 0 })
+      : undefined;
+  return content(change.oldValue) !== content(change.newValue);
+}
+
+/** A broken record reads as no lesson; it never touches other data. */
+const lessonRecordSchema = z
+  .object({
+    version: z.literal(LESSON_VERSION),
+    /** Last read or write, for the cap. */
+    openedAt: epochMs,
+    model: z.string().min(1),
+    phrases: z.array(
+      z
+        .object({
+          ...lessonPlaceShape,
+          en: z.string().min(1),
+          vi: z.string().min(1),
+          use: z.string().min(1),
+        })
+        .strict(),
+    ),
+    grammar: z.array(
+      z
+        .object({
+          ...lessonPlaceShape,
+          pattern: z.string().min(1),
+          vi: z.string().min(1),
+          quote: z.string().min(1),
+          example: z.string().min(1),
+        })
+        .strict(),
+    ),
+    nextPart: nonNegativeInt,
+    dryParts: nonNegativeInt,
   })
   .strict();
 
@@ -757,6 +832,10 @@ const settingsShape = z
     aiEffort: z.string().default(DEFAULT_AI_EFFORT),
     // Optional so pre-v1.27 indexes start with no manual endpoint.
     aiManualBaseUrl: z.string().default(''),
+    // Optional so indexes written before Mẫu câu follow the AI tab's provider.
+    aiLessonProvider: z.string().default(''),
+    aiLessonModel: z.string().default(''),
+    aiLessonEffort: z.string().default(''),
     // Optional so indexes written before v1.8 default `/btw` off.
     aiBtwEnabled: z.boolean().default(false),
     // Optional so indexes written before v1.9 use the built-in prompt.
@@ -890,6 +969,8 @@ export type RiffStorageOptions = {
     maxAiAnswers?: number;
     /** Age at which AI translation/answer entries expire (default 30 days). */
     aiCacheTtlMs?: number;
+    /** Mẫu câu lessons kept (default 50). */
+    maxLessons?: number;
   };
 };
 
@@ -940,6 +1021,19 @@ export type RiffStorage = {
   putAiAnswer(cacheKey: string, text: string): Promise<void>;
   /** Remove every `ai-answer:*` entry; translations, keys and videos stay. */
   clearAiAnswers(): Promise<void>;
+  /** Read a video's lesson, writing nothing; invalid data is dropped. */
+  getLesson(videoId: string): Promise<Lesson | null>;
+  /**
+   * The video was opened: keep its lesson longest. Best effort, apart from the
+   * read so that a re-read never writes over another window.
+   */
+  touchLesson(videoId: string): Promise<void>;
+  /**
+   * Write a video's lesson. Over the cap, or on a full area, the lessons not
+   * opened for the longest go first. The AI cache actions never touch them.
+   */
+  putLesson(videoId: string, lesson: Lesson): Promise<void>;
+  removeLesson(videoId: string): Promise<void>;
   getVideo(videoId: string): Promise<VideoRecord | null>;
   putVideo(video: VideoRecord): Promise<void>;
   removeVideo(videoId: string): Promise<void>;
@@ -1036,6 +1130,7 @@ export function createRiffStorage(
   const maxAiAnswers = options.limits?.maxAiAnswers ?? MAX_AI_ANSWERS;
   const aiCacheTtlMs =
     options.limits?.aiCacheTtlMs ?? AI_TRANSLATION_TTL_MS;
+  const maxLessons = options.limits?.maxLessons ?? MAX_LESSONS;
 
   let configured: Promise<void> | null = null;
   let writeChain: Promise<void> = Promise.resolve();
@@ -1237,7 +1332,7 @@ export function createRiffStorage(
   }
 
   /**
-   * Delete `video:*` and `ai-translation:*` keys the index does not
+   * Delete `video:*`, `ai-translation:*` and `lesson:*` keys the index does not
    * reference. They cannot be opened from the panel and their bytes make a
    * quota error impossible to recover from, so reclaiming them is always
    * correct. Returns true when a retry is worth attempting.
@@ -1255,6 +1350,9 @@ export function createRiffStorage(
       }
       if (key.startsWith(AI_TRANSLATION_KEY_PREFIX)) {
         return !known.has(key.slice(AI_TRANSLATION_KEY_PREFIX.length));
+      }
+      if (key.startsWith(LESSON_KEY_PREFIX)) {
+        return !known.has(key.slice(LESSON_KEY_PREFIX.length));
       }
       return false;
     });
@@ -1864,6 +1962,108 @@ export function createRiffStorage(
     });
   }
 
+  function checkedLessonKey(videoId: string): string {
+    if (!videoIdSchema.safeParse(videoId).success) {
+      throw new StorageValidationError(`invalid video id: ${videoId}`);
+    }
+    return lessonKey(videoId);
+  }
+
+  async function getLesson(videoId: string): Promise<Lesson | null> {
+    await ensureConfigured();
+    const key = checkedLessonKey(videoId);
+
+    return serialize(async () => {
+      let raw: unknown;
+      try {
+        raw = await readValue(key);
+      } catch (error) {
+        throw new StorageReadError(key, error);
+      }
+      const parsed = lessonRecordSchema.safeParse(raw);
+      if (!parsed.success) {
+        if (raw !== undefined) {
+          try {
+            await area.remove(key);
+          } catch {
+            // Best effort; the next read retries the cleanup.
+          }
+        }
+        return null;
+      }
+      const { version: _version, openedAt: _openedAt, ...lesson } = parsed.data;
+      return lesson;
+    });
+  }
+
+  async function touchLesson(videoId: string): Promise<void> {
+    await ensureConfigured();
+    const key = checkedLessonKey(videoId);
+
+    await serialize(async () => {
+      try {
+        const parsed = lessonRecordSchema.safeParse(await readValue(key));
+        if (parsed.success) {
+          await area.set({ [key]: { ...parsed.data, openedAt: nowMs() } });
+        }
+      } catch {
+        // Only the eviction order is out of date.
+      }
+    });
+  }
+
+  async function putLesson(videoId: string, lesson: Lesson): Promise<void> {
+    await ensureConfigured();
+    const key = checkedLessonKey(videoId);
+    const parsed = lessonRecordSchema.safeParse({
+      ...lesson,
+      version: LESSON_VERSION,
+      openedAt: nowMs(),
+    });
+    if (!parsed.success) {
+      throw new StorageValidationError('invalid lesson');
+    }
+
+    await serialize(async () => {
+      // The other lessons, the longest unopened first.
+      const openedAt = (value: unknown) =>
+        lessonRecordSchema.safeParse(value).data?.openedAt ?? 0;
+      const others = Object.entries((await readAll()) ?? {})
+        .filter(
+          ([other]) => other.startsWith(LESSON_KEY_PREFIX) && other !== key,
+        )
+        .sort(([, left], [, right]) => openedAt(left) - openedAt(right))
+        .map(([other]) => other);
+
+      const over = others.length + 1 - maxLessons;
+      if (over > 0) {
+        await area.remove(others.splice(0, over));
+      }
+
+      for (;;) {
+        try {
+          await area.set({ [key]: parsed.data });
+          return;
+        } catch (error) {
+          if (!isQuotaError(error)) {
+            throw error;
+          }
+          const victim = others.shift();
+          if (victim === undefined) {
+            throw new StorageQuotaError('chrome.storage.local quota exceeded');
+          }
+          await area.remove(victim);
+        }
+      }
+    });
+  }
+
+  async function removeLesson(videoId: string): Promise<void> {
+    await ensureConfigured();
+    const key = checkedLessonKey(videoId);
+    await serialize(() => area.remove(key));
+  }
+
   async function getVideo(videoId: string): Promise<VideoRecord | null> {
     await ensureConfigured();
     const key = videoKey(videoId);
@@ -1942,6 +2142,7 @@ export function createRiffStorage(
           videoKey(victim),
           progressKey(victim),
           aiTranslationKey(victim),
+          lessonKey(victim),
         ]);
         aiCacheIndex?.delete(aiTranslationKey(victim));
         videoIds = videoIds.filter((id) => id !== victim);
@@ -2009,7 +2210,12 @@ export function createRiffStorage(
           if (victim === undefined) {
             throw new StorageQuotaError('chrome.storage.local quota exceeded');
           }
-          await area.remove([videoKey(victim), progressKey(victim), aiTranslationKey(victim)]);
+          await area.remove([
+            videoKey(victim),
+            progressKey(victim),
+            aiTranslationKey(victim),
+            lessonKey(victim),
+          ]);
           aiCacheIndex?.delete(aiTranslationKey(victim));
           nextIndex = {
             ...nextIndex,
@@ -2024,7 +2230,12 @@ export function createRiffStorage(
     await ensureConfigured();
 
     await serialize(async () => {
-      await area.remove([videoKey(videoId), progressKey(videoId), aiTranslationKey(videoId)]);
+      await area.remove([
+        videoKey(videoId),
+        progressKey(videoId),
+        aiTranslationKey(videoId),
+        lessonKey(videoId),
+      ]);
       aiCacheIndex?.delete(aiTranslationKey(videoId));
       const index = await loadIndex();
       if (!index.videoIds.includes(videoId)) {
@@ -2137,6 +2348,10 @@ export function createRiffStorage(
     getAiAnswer,
     putAiAnswer,
     clearAiAnswers,
+    getLesson,
+    touchLesson,
+    putLesson,
+    removeLesson,
     getVideo,
     putVideo,
     removeVideo,

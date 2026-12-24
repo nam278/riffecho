@@ -30,7 +30,7 @@ import {
 import { Button } from '@riff/components/ui/button';
 import { Input } from '@riff/components/ui/input';
 import { createAiSessionId } from '@riff/lib/ai';
-import type { PracticeMode } from '@riff/lib/modes';
+import { captionlessMode, type PracticeMode } from '@riff/lib/modes';
 import { formatTimeMs } from '@riff/lib/format';
 import type { TranscriptFailureReason } from '@riff/lib/messages';
 import type { RiffStorage, Settings } from '@riff/lib/storage';
@@ -876,13 +876,13 @@ export function HomeScreen({
   const listedAt =
     view?.videos.findIndex((video) => video.videoId === entry?.videoId) ?? -1;
   const studiedMode =
-    studied === undefined || studied.unsaved
+    studied === undefined || studied.unsaved || !settings
       ? ''
-      : studied.segmentCount === 0
-        ? modeLabel('watch')
-        : settings
-          ? modeLabel(settings.practiceMode)
-          : '';
+      : modeLabel(
+          studied.segmentCount === 0
+            ? captionlessMode(settings.practiceMode)
+            : settings.practiceMode,
+        );
 
   return (
     <>

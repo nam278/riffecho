@@ -1,7 +1,7 @@
 /**
  * Lookup-pronunciation TTS preference (ticket #226; #232 independence).
  *
- * The TTS controls moved from the AI tab to the Nghe & Nói tab, so they no
+ * The TTS controls moved from the AI tab to the Luyện tập tab, so they no
  * longer ride on `useAiSettings` (which would fetch a model catalog just
  * to show them). The pronunciation engine is fixed Gemini — like the
  * Máy nghe Ưu tiên AI engine, it never depends on the provider selected

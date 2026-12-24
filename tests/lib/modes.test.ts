@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   PRACTICE_MODES,
   PRACTICE_MODE_CAPABILITIES,
+  captionlessMode,
   isPracticeMode,
   playingSegmentId,
   resolveSegmentId,
@@ -15,8 +16,28 @@ const SEGMENTS = [
 ];
 
 describe('practice modes', () => {
-  it('lists watch, practice and dictation in picker order', () => {
-    expect(PRACTICE_MODES).toEqual(['watch', 'practice', 'dictation']);
+  it('knows the four modes, phrases last', () => {
+    expect(PRACTICE_MODES).toEqual(['watch', 'practice', 'dictation', 'phrases']);
+  });
+
+  it('exposes phrases as neither drill, dictation nor continuous playback', () => {
+    expect(PRACTICE_MODE_CAPABILITIES.phrases).toEqual({
+      label: 'Mẫu câu',
+      drill: false,
+      continuousPlayback: false,
+      dictation: false,
+      phrases: true,
+    });
+    expect(isPracticeMode('phrases')).toBe(true);
+  });
+
+  it('opens a video without captions in Xem, or in Mẫu câu', () => {
+    expect(PRACTICE_MODES.map(captionlessMode)).toEqual([
+      'watch',
+      'watch',
+      'watch',
+      'phrases',
+    ]);
   });
 
   it('accepts only the implemented modes', () => {
@@ -48,6 +69,7 @@ describe('practice modes', () => {
       drill: false,
       continuousPlayback: false,
       dictation: true,
+      phrases: false,
     });
   });
 });

@@ -21,7 +21,7 @@ describe('SETTINGS_TABS', () => {
       'Thiết lập chung',
       'Dịch',
       'Phụ đề',
-      'Nghe & Nói',
+      'Luyện tập',
       'AI',
     ]);
   });

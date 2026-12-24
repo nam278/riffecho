@@ -56,6 +56,7 @@ export const GEMINI_PROVIDER: AiProvider = {
   id: 'gemini',
   label: 'Google Gemini',
   defaultModelId: GEMINI_DEFAULT_MODEL_ID,
+  lessonModelId: 'gemini-3.8-flash',
   modelsUrl: GEMINI_MODELS_URL,
   chatBaseUrl: GEMINI_CHAT_BASE_URL,
   liveTranscription: 'gemini-live',

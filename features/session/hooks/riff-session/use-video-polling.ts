@@ -132,7 +132,9 @@ export function useVideoPolling(
 
         if (response.isAd && !wasAd) {
           toast.info(
-            PRACTICE_MODE_CAPABILITIES[practiceMode].drill
+            // Mẫu câu loops nothing either, but its pass waits out the ad.
+            PRACTICE_MODE_CAPABILITIES[practiceMode].drill ||
+              PRACTICE_MODE_CAPABILITIES[practiceMode].phrases
               ? 'Đang quảng cáo — loop sẽ tạm dừng.'
               : 'Đang quảng cáo — video tiếp tục sau quảng cáo.',
           );

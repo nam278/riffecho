@@ -12,14 +12,19 @@ Không tài khoản, không backend, không lưu bản ghi âm. Mọi thứ ch�
 
 ## Tính năng chính
 
-### Ba chế độ luyện
+### Bốn chế độ luyện
 
 - **Xem** (mặc định) — Phát video liên tục như YouTube, transcript được highlight theo câu đang phát. Bấm vào câu để tua tới đó; tự cuộn theo câu (tắt được trong Cài đặt).
 - **Luyện** — Nghe một câu một lượt, video tự dừng, bấm **Ghi âm** để nhắc lại.
-  - **Máy nghe** hiện transcript *đúng những gì engine nghe được* theo thời gian thực: mặc định bằng nhận dạng giọng nói ngay trên máy (audio không rời máy); bật **Ưu tiên AI** trong Cài đặt → Nghe & Nói để dùng Google Gemini.
+  - **Máy nghe** hiện transcript *đúng những gì engine nghe được* theo thời gian thực: mặc định bằng nhận dạng giọng nói ngay trên máy (audio không rời máy); bật **Ưu tiên AI** trong Cài đặt → Luyện tập để dùng Google Gemini.
   - Sau khi ghi xong, **Kiểm tra** so transcript với câu gốc bằng word diff — đây là khớp chữ của bản ghi âm, **không phải điểm phát âm**.
   - Video không có phụ đề vẫn luyện được bằng cách tự đặt đoạn A/B thủ công (khi đó không có Kiểm tra vì thiếu câu đích).
 - **Nghe chép** — Nghe một câu rồi gõ lại cả câu; đáp án hiện sau khi **Kiểm tra** hoặc **Xem đáp án**, kèm diff từng từ (`Đúng X/Y từ`, từ thừa, gần đúng). Chú thích không lời như `[music]` được bỏ qua khi chấm. Cuối video có tổng kết.
+- **Mẫu câu** — Rút câu giao tiếp hay dùng và ngữ pháp có thật trong phụ đề, rồi nghe lại và nói theo. Cần cấu hình AI; chỉ tạo khi bạn bấm.
+  - **Tạo bài học** cho tối đa 12 câu và 3 điểm ngữ pháp; **Thêm câu** lấy tiếp câu mới (mỗi video tối đa 60 câu, 15 ngữ pháp). Câu nào AI đưa ra mà phụ đề không có thì bị bỏ.
+  - Mỗi thẻ có nghĩa tiếng Việt, **Nghe** đúng câu trong video; câu giao tiếp còn có **Luyện nói** (mở câu đó trong Luyện) và **Chép**.
+  - **Chép prompt cho AI khác** để hỏi ChatGPT, Gemini hay Claude: app tự ghép, không gửi gì, dùng được cả khi chưa cài AI.
+  - Provider, model và mức suy nghĩ riêng trong Cài đặt → Luyện tập → **Mẫu câu**, tách khỏi model dịch.
 
 ### Phụ đề trên trang & tra từ
 
@@ -49,7 +54,7 @@ Chỉ một panel hoạt động tại một thời điểm. Icon trên thanh c�
 
 1. Mở một video YouTube có phụ đề tiếng Anh.
 2. Bấm icon RiffEcho → **Mở side panel** (hoặc **Hiện trên trang**).
-3. Chọn chế độ **Xem**, **Luyện** hay **Nghe chép** rồi luyện theo câu hiện tại.
+3. Chọn chế độ **Xem**, **Luyện**, **Nghe chép** hay **Mẫu câu** rồi luyện theo câu hiện tại.
 
 > Chưa có phụ đề? Panel vẫn mở được: chọn **Luyện** và tự đặt đoạn A/B thủ công.
 
@@ -63,6 +68,7 @@ Mặc định **không có gì rời máy**. Các đường ra ngoài sau đây 
 | Dịch AI | Câu đang xem + câu trước và câu sau (ngữ cảnh) + tối đa 3 câu kế tiếp → provider AI bạn chọn | Nguồn AI được bật / bật Ưu tiên AI |
 | `/btw` | Câu hỏi + ngữ cảnh bạn chọn (hoặc lịch sử chat trong popup) → provider AI; nút **Tạo context luyện nói** gửi tiêu đề, kênh, link video và trích transcript (không có video thì một tình huống ngẫu nhiên) | Bạn bật `/btw` rồi gửi hoặc bấm nút |
 | Giải thích câu (extension) | Đúng cụm từ hai từ trở lên bạn bôi chọn trong panel Học, thanh phụ đề dưới player hoặc trên trang đang bật tra từ toàn trang (kể cả cụm nằm trong thẻ tra từ đang mở) → provider AI bạn đã cấu hình | Chỉ khi bạn bấm **Giải thích câu này** và AI đã cấu hình (chưa cấu hình thì bôi chọn vẫn tra từ như cũ) |
+| Mẫu câu (bài học) | Tên video, kênh và tối đa 12.000 ký tự phụ đề; với **Thêm câu** kèm câu và mẫu ngữ pháp bài đã có ở phần đó → provider AI chọn cho Mẫu câu (có thể khác provider dịch) | Chỉ khi bạn bấm **Tạo bài học**, **Thêm câu**, **Tạo lại** hoặc **Thử lại**. **Chép prompt cho AI khác** không gửi gì |
 | Google TTS | Chữ cần phát âm → Google Gemini | Bật Google TTS rồi bấm loa |
 | Máy nghe bằng AI | Audio của take đang ghi → Google Gemini Live | Bật **Ưu tiên AI** rồi ghi âm |
 | Tìm video, kênh và playlist trên YouTube (mobile) | Từ khoá bạn gõ; mã kênh hoặc `@handle` của kênh, mã của playlist bạn mở → YouTube (ảnh thu nhỏ và avatar tải từ máy chủ ảnh của YouTube) | Ở Home của app mobile: bấm **Tìm**, chọn **Kênh** hoặc **Playlist**, chạm một kênh hay playlist, **Xem thêm**, bấm video trước/kế hoặc danh sách dưới video trong Player, mở link kênh/playlist bạn dán, hoặc chạm một playlist đang học trong Gần đây |
@@ -71,11 +77,12 @@ Mặc định **không có gì rời máy**. Các đường ra ngoài sau đây 
 | Trình duyệt dịch — tìm kiếm (mobile) | Từ khoá bạn gõ → trang kết quả Google tải trong WebView của app (không gọi API tìm kiếm nào, không có key) | Gõ từ khoá vào ô thông minh ở tab **Trình duyệt** rồi bấm **Mở** |
 | Trình duyệt dịch — tải bài (mobile) | Trang bài (+ tài nguyên nhúng của trang) tải từ nhà xuất bản trong WebView của app | Chạm kết quả/preset, dán địa chỉ, hoặc mở lại từ lịch sử đọc |
 | Trình duyệt dịch — Dịch đoạn / Giải thích câu (mobile) | Đúng đoạn vừa chạm / đúng cụm từ hai từ trở lên bạn bôi chọn / câu đang học ở phần Học / đúng đoạn đã chụp khi bấm chip Giải thích → provider AI bạn đã cấu hình | Dịch: chỉ khi nguồn hiệu lực là AI theo rule 11 (chọn AI, hoặc Tự động + **Ưu tiên AI**). Giải thích: chỉ khi bạn bấm **Giải thích câu này** (nút trên câu đang học, chip Giải thích ở từng đoạn đọc, hoặc bôi chọn cụm từ hai từ trở lên) và AI đã cấu hình |
-| Trình duyệt dịch — loa từng đoạn (mobile) | Văn bản đoạn bạn chạm → Google Gemini TTS | Chỉ khi bật **Google TTS** trong Cài đặt → Nghe & Nói rồi bấm chip loa (tắt thì đọc bằng giọng trên máy, không gửi gì) |
+| Trình duyệt dịch — loa từng đoạn (mobile) | Văn bản đoạn bạn chạm → Google Gemini TTS | Chỉ khi bật **Google TTS** trong Cài đặt → Luyện tập rồi bấm chip loa (tắt thì đọc bằng giọng trên máy, không gửi gì) |
 
 Những điều còn lại luôn ở trên máy:
 
 - Transcript, tiến độ, game, bản dịch on-device/YouTube: lưu trong `chrome.storage.local`.
+- Bài học **Mẫu câu** chỉ lưu trên máy: tối đa 50 video (mobile 100), bài lâu không mở nhất bị bỏ trước, không hết hạn theo ngày; xoá bằng **Xoá bài học** hoặc khi xoá video, kể cả khi app bỏ video đã lưu lâu không mở nhất để lấy chỗ. **Xoá cache AI** không đụng tới bài học.
 - API key AI (nếu có) lưu local, **không sync, không mã hóa** — ai mở được profile Chrome là đọc được; extension không log key.
 - Không lưu audio/transcript/bản ghi; không chấm phát âm bằng AI; không có tài khoản RiffEcho hay máy chủ nào.
 - Panel dock trong trang là iframe cross-origin: trang YouTube không đọc được nội dung panel hay dữ liệu của extension.
@@ -103,6 +110,8 @@ Bản **iOS/Android** dùng chung một app trong [`mobile/`](mobile/) (Capacito
 | **Nghe chép: gõ lại + diff từng từ** | **Hành trình Tây Du Ký** |
 | --- | --- |
 | ![Màn Nghe chép trên mobile với kết quả đúng từng từ](store/mobile/nghe-chep.png) | ![Màn Hành trình trên mobile với các chặng và đồng hành](store/mobile/hanh-trinh.png) |
+
+Mẫu câu có trên mobile như extension; video không có phụ đề vẫn mở được Mẫu câu để chép prompt.
 
 Trên mobile còn có tab **Trình duyệt** (trang đầy đủ: **Trình duyệt dịch**) để đọc báo tiếng Anh trong app: một ô nhập thông minh (gõ từ khoá thì mở trang kết quả Google ngay trong app, dán địa chỉ thì mở thẳng trang gốc trong WebView), 6 nguồn đọc sẵn (VOA Learning English, BBC Learning English, Guardian, Tuổi Trẻ News, Vietnam News, VnExpress International), chạm/bôi đen để tra từ như các màn khác, nút **Dịch**, chip loa và chip **Giải thích** theo từng đoạn (khi AI đã cấu hình), cùng **Giải thích câu này** khi bạn bôi chọn cụm từ hai từ trở lên và đã cấu hình AI, cùng lịch sử đọc tối đa 30 bài lưu trên máy. Trang gốc là bề mặt đọc duy nhất; bài tải lỗi trong app thì có nút mở bằng trình duyệt hệ thống. Các đường mạng liên quan nằm trong bảng Riêng tư ở trên.
 
@@ -158,7 +167,7 @@ Bộ package để submit nằm trong [`store/`](store/) — thứ tự upload x
 - **Privacy practices:** [`store/privacy-practices.md`](store/privacy-practices.md)
 - **Checklist submit:** [`store/submission-checklist.md`](store/submission-checklist.md)
 
-Package hiện tại là **1.42.0** (`pnpm zip`). Trước khi upload bản mới, kiểm tra trạng thái duyệt trong Chrome Web Store Developer Dashboard.
+Package hiện tại là **1.43.0** (`pnpm zip`). Trước khi upload bản mới, kiểm tra trạng thái duyệt trong Chrome Web Store Developer Dashboard.
 
 ## License
 

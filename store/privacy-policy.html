@@ -173,7 +173,7 @@
     <main>
       <div class="brand">RIFF ECHO!</div>
       <h1>Privacy Policy</h1>
-      <p class="updated">Last updated: 24 December 2026</p>
+      <p class="updated">Last updated: 25 December 2026</p>
 
       <p>
         RiffEcho is a Chrome extension for practising English with YouTube videos. The
@@ -240,7 +240,8 @@
           audio
           choices (TTS on/off, voice, TTS model, whether <strong>Máy nghe</strong>
           prefers Google Gemini over the on-device engine, and the Gemini live
-          model);
+          model), and the provider, model and thinking level chosen for
+          <strong>Mẫu câu</strong>;
         </li>
         <li>saved videos, progress, riff status, and loop marks;</li>
         <li>
@@ -260,6 +261,16 @@
           (up to 30 days, 500 answers; up to 90 days, 2,000 answers on mobile);
         </li>
         <li>
+          <strong>Mẫu câu</strong> lessons: the phrases and grammar points written
+          for a video, where they are said in it, and the name of the provider and
+          model that wrote them. They stay on this device only, for up to 50
+          videos (100 on the mobile app). At the limit, or when storage is full,
+          the lesson opened longest ago is removed first; none expires by date.
+          <strong>Xoá bài học</strong> removes one, and so does removing its video,
+          including when the app drops the saved video opened longest ago to make
+          room; <strong>Xoá cache AI</strong> does not;
+        </li>
+        <li>
           the local Tây Du Ký game profile (<code>game:dictation</code>): level,
           XP, streak, journey progress, opened ngộ lines and scripture pages,
           shared by Dictation and Practice;
@@ -277,8 +288,8 @@
         conversations stay in panel memory and popup <code>/btw</code>
         conversations stay in popup memory; neither is written to storage, and
         closing the popup aborts its request. You can delete saved videos/progress
-        in the extension, clear the AI cache in Settings, remove the API key, or
-        uninstall the extension to remove its local data.
+        and lessons in the extension, clear the AI cache in Settings, remove the
+        API key, or uninstall the extension to remove its local data.
       </p>
       <p>
         On the mobile app, learning data is stored in the app's on-device storage
@@ -361,11 +372,30 @@
           aborted when the popup closes. Neither is stored.
         </li>
         <li>
+          <strong>Mẫu câu lessons (optional).</strong> Sent only when you tap
+          <strong>Tạo bài học</strong>, <strong>Thêm câu</strong>,
+          <strong>Tạo lại</strong> or <strong>Thử lại</strong>: the video's title,
+          channel and up to 12,000 characters of its captions, with the app's own
+          fixed request. They go to the AI provider chosen for Mẫu câu in
+          <strong>Settings → Luyện tập</strong> (OpenCode Go, Google Gemini or your
+          custom endpoint, with your key for it). By default that is the provider
+          of the AI tab, but it may differ from the one that translates.
+          <strong>Thêm câu</strong> (and <strong>Thử lại</strong> after it) also
+          sends the phrases and grammar patterns the lesson already has from that
+          part of the captions, so they are not repeated. No video link is sent,
+          and your <code>/btw</code> system prompt is not used. Opening the tab or
+          changing video sends nothing. The reply is checked against the captions
+          on your device, and the lesson is stored on the device only.
+          <strong>Chép prompt cho AI khác</strong> builds a prompt on the device
+          (title, channel, video link and caption excerpts) and copies it to your
+          clipboard; it sends nothing.
+        </li>
+        <li>
           <strong>Live Luyện transcription — Máy nghe (optional).</strong> By
           default the transcript uses Chrome's on-device speech recognition:
           audio never leaves your machine, and RiffEcho asks Chrome to download
           the English pack only when you press
-          <strong>Tải gói tiếng Anh</strong> in Settings → Nghe & Nói. If you turn on
+          <strong>Tải gói tiếng Anh</strong> in Settings → Luyện tập. If you turn on
           <strong>Ưu tiên AI</strong> and a Google Gemini key is configured, the
           microphone audio for that take is streamed to
           <code>generativelanguage.googleapis.com</code> (Gemini Live API) so the
@@ -540,7 +570,7 @@
         <li>
           <strong>Paragraph pronunciation.</strong> Pressing a paragraph's speaker chip reads
           that paragraph through the same choice as lookup pronunciation above:
-          only if Google TTS is enabled in Settings → Nghe & Nói (with a configured
+          only if Google TTS is enabled in Settings → Luyện tập (with a configured
           Gemini key and voice/model) is the paragraph text (captured up to
           1,000 characters) sent to Gemini's text-to-speech endpoint; with the
           toggle off, no TTS request is made at all (not even a key lookup) and
@@ -605,14 +635,14 @@
         </li>
         <li>
           <strong><code>opencode.ai</code></strong> — AI translation, lookup
-          gloss and <code>/btw</code> (panel or popup) with your own OpenCode Go
-          key.
+          gloss, <code>/btw</code> (panel or popup) and Mẫu câu lessons with your
+          own OpenCode Go key.
         </li>
         <li>
           <strong><code>generativelanguage.googleapis.com</code></strong> —
-          optional AI translation, lookup gloss, <code>/btw</code>, Google TTS
-          for lookup, and live Luyện transcription with your own Google Gemini
-          (AI Studio) key. Live audio and TTS output are not stored. Practice
+          optional AI translation, lookup gloss, <code>/btw</code>, Mẫu câu
+          lessons, Google TTS for lookup, and live Luyện transcription with your
+          own Google Gemini (AI Studio) key. Live audio and TTS output are not stored. Practice
           Check runs its word-level diff locally and sends nothing.
         </li>
         <li>
@@ -685,7 +715,7 @@
         Google Gemini bằng key của bạn, hoặc endpoint OpenAI-compatible bạn tự
         cấu hình và cấp quyền). <strong>Máy nghe</strong> mặc định dùng Chrome
         nhận dạng trên máy: audio không rời máy và gói tiếng Anh chỉ được tải khi
-        bạn bấm <strong>Tải gói tiếng Anh</strong> trong Cài đặt → Nghe & Nói. Khi bạn
+        bạn bấm <strong>Tải gói tiếng Anh</strong> trong Cài đặt → Luyện tập. Khi bạn
         bật <strong>Ưu tiên AI</strong>, có key Google Gemini và ghi âm trong
         <strong>Luyện</strong>, audio của take được gửi trực tiếp tới Google
         Gemini Live để hiện chữ trong lúc nói; RiffEcho không lưu audio hay
@@ -700,7 +730,17 @@
         khi đóng popup. Nút <strong>Tạo context luyện nói</strong> chỉ gửi khi
         bạn bấm: trong panel gửi tiêu đề, kênh, link và trích phụ đề của video
         dù đang chọn ngữ cảnh nào; ở popup và khi không có video thì gửi một
-        tình huống có sẵn. Không analytics, không quảng cáo, không bán dữ liệu. Tra
+        tình huống có sẵn. <strong>Mẫu câu</strong> chỉ gửi khi bạn bấm
+        <strong>Tạo bài học</strong>, <strong>Thêm câu</strong>,
+        <strong>Tạo lại</strong> hoặc <strong>Thử lại</strong>: tên video, kênh và
+        tối đa 12.000 ký tự phụ đề, riêng <strong>Thêm câu</strong> kèm câu và mẫu
+        ngữ pháp bài đã có ở phần đó, tới provider AI chọn cho Mẫu câu (có thể
+        khác provider dịch). Bài học chỉ lưu trên máy (tối đa 50 video, mobile 100;
+        không hết hạn; xoá bằng <strong>Xoá bài học</strong> hoặc khi xoá video,
+        kể cả khi app bỏ video đã lưu lâu không mở nhất để lấy chỗ,
+        <strong>Xoá cache AI</strong> không xoá).
+        <strong>Chép prompt cho AI khác</strong> không gửi gì. Không analytics,
+        không quảng cáo, không bán dữ liệu. Tra
         từ toàn trang bật mặc định và có thể tắt trong
         <strong>Cài đặt → Thiết lập chung</strong>. Trên app mobile, tìm YouTube ở Home gửi từ khoá và
         kênh (mã kênh hoặc <code>@handle</code>) hay playlist (mã playlist) bạn mở tới YouTube, khi
@@ -718,7 +758,7 @@
         bạn mở (ẩn quảng cáo chỉ là <code>display:none</code> sau khi tải, không chặn request),
         đoạn bạn bấm <strong>Dịch</strong> chỉ gửi tới AI đã cấu hình khi nguồn hiệu lực là AI theo
         rule 11, cụm bạn bôi chọn hoặc đoạn bạn bấm nút <strong>Giải thích</strong> chỉ gửi tới AI khi AI đã cấu hình, và
-        đoạn bạn bấm loa chỉ gửi tới Gemini TTS khi đã bật Google TTS trong Cài đặt → Nghe & Nói
+        đoạn bạn bấm loa chỉ gửi tới Gemini TTS khi đã bật Google TTS trong Cài đặt → Luyện tập
         (tắt thì giọng trên máy đọc, không gửi gì). Lịch sử đọc (tiêu đề, URL, nguồn,
         thời điểm mở; tối đa 30) lưu trên máy, xoá được từng mục/toàn bộ; không lưu
         toàn văn bài, bản dịch hay audio. Trên mobile, tùy chọn <strong>Phát nền ở Xem</strong>

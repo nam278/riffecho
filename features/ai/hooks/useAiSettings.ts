@@ -16,7 +16,7 @@ import {
   DEFAULT_AI_PROVIDER_ID,
   getAiProvider,
   getUsage,
-  listModels,
+  lessonResetForAiProvider,
   MANUAL_AI_PROVIDER,
   manualAiModel,
   normalizeManualBaseUrl,
@@ -26,17 +26,16 @@ import {
   type AiProvider,
   type AiUsageSnapshot,
 } from '@/lib/ai';
-import type { ManualEndpointSaveError } from '../copy';
-import { getRiffStorage, type Settings } from '@/lib/storage';
+import {
+  saveManualEndpoint,
+  type ManualEndpointSaveResult,
+} from '../manual-endpoint';
+import { getRiffStorage, INDEX_KEY, type Settings } from '@/lib/storage';
 
 import { AI_REQUEST_TIMEOUT_MS } from '../constants';
 import { pickEffortFor, resolveAiSelection } from '../settings-view';
-
-type LoadStatus = 'idle' | 'loading' | 'ready' | 'error';
-
-export type ManualEndpointSaveResult =
-  | { ok: true; baseUrl: string }
-  | { ok: false; reason: ManualEndpointSaveError };
+import { useAiCatalog, type LoadStatus } from './useAiCatalog';
+import { useAiKeyPresence } from './useAiKeyPresence';
 
 export type AiSettingsController = {
   provider: AiProvider;
@@ -47,8 +46,6 @@ export type AiSettingsController = {
   isManual: boolean;
   /** Saved manual base URL, empty until the learner grants its origin. */
   manualBaseUrl: string;
-  manualSaveBusy: boolean;
-  manualSaveError: ManualEndpointSaveError | null;
   /** Optional provider disclosure/policy line. */
   providerNote: string | null;
   modelId: string;
@@ -83,61 +80,17 @@ function persist(patch: Partial<Settings>): void {
   })();
 }
 
-type KeyPresenceState = {
-  configured: boolean;
-  readFailed: boolean;
-};
-
-type KeyPresence = KeyPresenceState & {
-  /** Apply a save/delete/usage result without waiting for a new read. */
-  update: (patch: Partial<KeyPresenceState>) => void;
-};
-
 /**
- * Read one provider's key presence. `enabled` is false before settings load;
- * the last known value is kept while disabled. A failed read is never
- * presented as a configured key, so the UI cannot claim a key exists when
- * storage could not be read.
+ * Writes only the lesson fields, after the read: the model resolved for the new
+ * provider in the meantime stays.
  */
-function useAiKeyPresence(
-  providerId: string,
-  enabled: boolean,
-): KeyPresence {
-  const [state, setState] = useState<KeyPresenceState>({
-    configured: false,
-    readFailed: false,
-  });
-
-  const update = useCallback((patch: Partial<KeyPresenceState>) => {
-    setState((current) => ({ ...current, ...patch }));
-  }, []);
-
-  useEffect(() => {
-    if (!enabled) {
-      return;
-    }
-    let cancelled = false;
-    update({ readFailed: false });
-
-    void (async () => {
-      try {
-        const key = await getRiffStorage().getAiKey(providerId);
-        if (!cancelled) {
-          update({ configured: key !== null, readFailed: false });
-        }
-      } catch {
-        if (!cancelled) {
-          update({ configured: false, readFailed: true });
-        }
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [enabled, providerId, update]);
-
-  return { ...state, update };
+function resetFollowingLesson(): void {
+  void getRiffStorage()
+    .getIndex()
+    .then(({ settings }) => persist(lessonResetForAiProvider(settings)))
+    .catch(() => {
+      // Same as `persist`: the panel session still works.
+    });
 }
 
 export function useAiSettings(): AiSettingsController {
@@ -145,14 +98,7 @@ export function useAiSettings(): AiSettingsController {
   const [modelId, setModelId] = useState(DEFAULT_AI_MODEL_ID);
   const [effort, setEffort] = useState(DEFAULT_AI_EFFORT);
   const [manualBaseUrl, setManualBaseUrl] = useState('');
-  const [manualSaveBusy, setManualSaveBusy] = useState(false);
-  const [manualSaveError, setManualSaveError] =
-    useState<ManualEndpointSaveError | null>(null);
   const [settingsLoaded, setSettingsLoaded] = useState(false);
-  const [models, setModels] = useState<AiModel[]>([]);
-  const [modelsStatus, setModelsStatus] = useState<LoadStatus>('idle');
-  const [modelsError, setModelsError] = useState<AiFailureKind | null>(null);
-  const [modelsVersion, setModelsVersion] = useState(0);
   const [usage, setUsage] = useState<AiUsageSnapshot | null>(null);
   const [usageStatus, setUsageStatus] = useState<LoadStatus>('idle');
   const [usageError, setUsageError] = useState<AiFailureKind | null>(null);
@@ -169,6 +115,10 @@ export function useAiSettings(): AiSettingsController {
   );
   const isManual = provider.id === MANUAL_AI_PROVIDER.id;
   const keyPresence = useAiKeyPresence(provider.id, settingsLoaded);
+  // Only after the stored provider is read: resolving the saved model against
+  // the default provider's catalog would persist that fallback over it.
+  const catalog = useAiCatalog(provider, settingsLoaded);
+  const { models, status: modelsStatus, error: modelsError } = catalog;
 
   useEffect(() => {
     let cancelled = false;
@@ -202,56 +152,25 @@ export function useAiSettings(): AiSettingsController {
     };
   }, []);
 
+  // The Mẫu câu group, the popup and the side panel save the same endpoint.
   useEffect(() => {
-    // Wait for the stored provider: fetching the initial default provider's
-    // catalog first lets the resolve effect below run against the wrong
-    // catalog (status already `ready`) and persist its fallback model over
-    // the saved OpenCode Go selection on every mount.
-    if (!settingsLoaded) {
-      return;
-    }
-    if (isManual) {
-      setModels([]);
-      setModelsStatus('ready');
-      setModelsError(null);
-      return;
-    }
-
-    let cancelled = false;
-    let timedOut = false;
-    const controller = new AbortController();
-    const timeout = setTimeout(() => {
-      timedOut = true;
-      controller.abort();
-    }, AI_REQUEST_TIMEOUT_MS);
-    setModelsStatus('loading');
-    setModelsError(null);
-
-    void listModels(provider, fetch, controller.signal)
-      .then((next) => {
-        if (cancelled) {
-          return;
-        }
-        setModels(next);
-        setModelsStatus('ready');
-      })
-      .catch((error: unknown) => {
-        if (cancelled) {
-          return;
-        }
-        setModelsStatus('error');
-        setModelsError(timedOut ? 'network' : aiFailureKind(error));
-      })
-      .finally(() => {
-        clearTimeout(timeout);
-      });
-
-    return () => {
-      cancelled = true;
-      clearTimeout(timeout);
-      controller.abort();
+    const events =
+      typeof chrome === 'undefined' ? undefined : chrome.storage?.onChanged;
+    const listener = (
+      changes: Record<string, chrome.storage.StorageChange>,
+      area: string,
+    ) => {
+      if (area !== 'local' || !(INDEX_KEY in changes)) return;
+      void getRiffStorage()
+        .getIndex()
+        .then(({ settings }) => setManualBaseUrl(settings.aiManualBaseUrl))
+        .catch(() => {
+          // Keep what is shown.
+        });
     };
-  }, [isManual, provider, modelsVersion, settingsLoaded]);
+    events?.addListener(listener);
+    return () => events?.removeListener(listener);
+  }, []);
 
   useEffect(() => {
     if (!settingsLoaded || modelsStatus !== 'ready' || isManual) {
@@ -359,9 +278,6 @@ export function useAiSettings(): AiSettingsController {
     setProviderId(nextProviderId);
     setModelId('');
     setEffort('');
-    setModels([]);
-    setModelsStatus('idle');
-    setModelsError(null);
     keyPresence.update({ configured: false, readFailed: false });
     setUsage(null);
     setUsageStatus('idle');
@@ -371,6 +287,7 @@ export function useAiSettings(): AiSettingsController {
       aiModel: '',
       aiEffort: '',
     });
+    resetFollowingLesson();
   }, [keyPresence.update]);
 
   const chooseModel = useCallback(
@@ -397,57 +314,17 @@ export function useAiSettings(): AiSettingsController {
 
   const saveManualBaseUrl = useCallback(
     async (raw: string): Promise<ManualEndpointSaveResult> => {
-      const normalized = normalizeManualBaseUrl(raw);
-      if (!normalized.ok) {
-        setManualSaveError(normalized.reason);
-        return normalized;
-      }
-
-      setManualSaveBusy(true);
-      setManualSaveError(null);
-      try {
-        const granted = await chrome.permissions.request({
-          origins: [normalized.endpoint.permissionPattern],
-        });
-        if (!granted) {
-          setManualSaveError('permission');
-          return { ok: false, reason: 'permission' };
-        }
-
-        const storage = getRiffStorage();
-        // Compare against storage, not this hook's state: the popup and the
-        // side panel can both be mounted, and the other surface may have
-        // saved a newer endpoint.
-        const index = await storage.getIndex();
-        const changed =
-          index.settings.aiManualBaseUrl !== normalized.endpoint.baseUrl;
-        if (changed) {
-          // Remove the old credential before exposing the new host. If the
-          // settings write then fails the key is gone, but a concurrent
-          // reader can never pair the new URL with the old key.
-          await storage.setAiKey(MANUAL_AI_PROVIDER.id, null);
-        }
-        await storage.updateSettings({
-          aiManualBaseUrl: normalized.endpoint.baseUrl,
-        });
-        if (changed) {
+      const result = await saveManualEndpoint(raw);
+      if (result.ok) {
+        if (result.changed) {
           keyPresence.update({ configured: false });
         }
-        setManualBaseUrl(normalized.endpoint.baseUrl);
-        return { ok: true, baseUrl: normalized.endpoint.baseUrl };
-      } catch {
-        setManualSaveError('failed');
-        return { ok: false, reason: 'failed' };
-      } finally {
-        setManualSaveBusy(false);
+        setManualBaseUrl(result.baseUrl);
       }
+      return result;
     },
     [keyPresence.update],
   );
-
-  const refreshModels = useCallback(() => {
-    setModelsVersion((version) => version + 1);
-  }, []);
 
   const saveKey = useCallback(
     async (key: string) => {
@@ -512,14 +389,12 @@ export function useAiSettings(): AiSettingsController {
     selectProvider,
     chooseModel,
     chooseEffort,
-    refreshModels,
+    refreshModels: catalog.refresh,
     saveKey,
     deleteKey,
     saveManualBaseUrl,
     refreshUsage,
     isManual,
     manualBaseUrl,
-    manualSaveBusy,
-    manualSaveError,
   };
 }

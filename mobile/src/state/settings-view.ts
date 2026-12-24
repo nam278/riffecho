@@ -25,7 +25,7 @@ export const SETTINGS_TABS: ReadonlyArray<{ id: SettingsTabId; label: string }> 
   { id: 'general', label: 'Thiết lập chung' },
   { id: 'translate', label: 'Dịch' },
   { id: 'subtitle', label: 'Phụ đề' },
-  { id: 'speak', label: 'Nghe & Nói' },
+  { id: 'speak', label: 'Luyện tập' },
   { id: 'ai', label: 'AI' },
 ];
 

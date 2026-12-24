@@ -8,22 +8,36 @@ import type { PracticeMode } from '@riff/lib/modes';
 import type { PlaylistNotice } from '@/state/playlist-resume';
 import type { VideoSource } from '@/state/video-source';
 
+export type PlayerRoute = {
+  name: 'player';
+  videoId: string;
+  mode: PracticeMode;
+  /** The list it was opened from; absent for any other way in. */
+  source?: VideoSource;
+  /** Why the source's playlist could not be loaded on the way in. */
+  playlistNotice?: PlaylistNotice;
+};
+
 export type Route =
   | { name: 'home' }
-  | {
-      name: 'player';
-      videoId: string;
-      mode: PracticeMode;
-      /** The list it was opened from; absent for any other way in. */
-      source?: VideoSource;
-      /** Why the source's playlist could not be loaded on the way in. */
-      playlistNotice?: PlaylistNotice;
-    }
+  | PlayerRoute
   /** `focusCards`: back from the cards, so the tier block takes the focus. */
   | { name: 'journey'; focusCards?: boolean }
-  /** Tàng Kinh Các (#179): full-screen, reachable even with the game off. */
-  | { name: 'library'; from: 'journey' | 'settings'; cardsOf?: number }
-  | { name: 'settings'; tab?: string }
+  /**
+   * Tàng Kinh Các (#179): full-screen, reachable even with the game off.
+   * `returnTo` is carried through from the settings it was opened from.
+   */
+  | {
+      name: 'library';
+      from: 'journey' | 'settings';
+      cardsOf?: number;
+      returnTo?: PlayerRoute;
+    }
+  /**
+   * `openAtLesson`: opened from the Mẫu câu tab, at its group. `returnTo`:
+   * that Player, the way back.
+   */
+  | { name: 'settings'; openAtLesson?: true; returnTo?: PlayerRoute }
   /** Trình duyệt dịch home (#218): address entry for the in-app reader. */
   | { name: 'reader' }
   /** Article host (#218): the original page in the second native WebView. */
@@ -35,6 +49,7 @@ export const MODE_LABELS: Record<PracticeMode, string> = {
   watch: 'Xem',
   dictation: 'Nghe chép',
   practice: 'Luyện',
+  phrases: 'Mẫu câu',
 };
 
 export function modeLabel(mode: PracticeMode): string {
@@ -88,12 +103,17 @@ export function parentRoute(route: Route): Route | null {
     case 'player':
       return { name: 'home' };
     case 'library':
-      if (route.from === 'settings') return { name: 'settings' };
+      if (route.from === 'settings') {
+        // Back on the tab that links to the library, not at the lesson group.
+        return { name: 'settings', returnTo: route.returnTo };
+      }
       return route.cardsOf === undefined
         ? { name: 'journey' }
         : { name: 'journey', focusCards: true };
     case 'article':
       return { name: 'reader' };
+    case 'settings':
+      return route.returnTo ?? null;
     default:
       return null;
   }

@@ -15,6 +15,10 @@ import {
 } from 'react';
 
 
+import {
+  PRACTICE_MODE_CAPABILITIES,
+  type PracticeMode,
+} from '@riff/lib/modes';
 import type { RiffStorage } from '@riff/lib/storage';
 
 import { installAppBack } from '@/app/back';
@@ -47,6 +51,15 @@ import {
   type TabId,
 } from '@/state/routes';
 import { useAppearance } from '@/state/use-appearance';
+
+/**
+ * Focus starts on where the learner works through sentences one at a time.
+ * Xem and Mẫu câu are lists to read, so they keep the bars.
+ */
+function focusByDefault(mode: PracticeMode): boolean {
+  const { drill, dictation } = PRACTICE_MODE_CAPABILITIES[mode];
+  return drill || dictation;
+}
 
 /** The playlist line of the Player, which places it (mobile spec §6.2). */
 function playlistNoticeFor(
@@ -124,7 +137,7 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
 
   // Player focus mode (layout review): while in a video, the Focus button
   // can hide this bottom nav (the Player hides the mode tabs itself).
-  // Default on in the practice modes, off in Xem; leaving the Player
+  // Default on in Luyện and Nghe chép (`focusByDefault`); leaving the Player
   // always restores the nav.
   const [playerFocus, setPlayerFocus] = useState(false);
   useEffect(() => {
@@ -175,6 +188,10 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
     const parent = parentRoute(route);
     if (parent !== null) {
       setRoute(parent);
+      // Back into a video, as it was entered.
+      if (parent.name === 'player') {
+        setPlayerFocus(focusByDefault(parent.mode));
+      }
       return true;
     }
     return goToPreviousTab();
@@ -250,10 +267,17 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
             onFocusChange={setPlayerFocus}
             onModeChange={(mode) => {
               setRoute({ ...route, mode });
-              setPlayerFocus(mode !== 'watch');
+              setPlayerFocus(focusByDefault(mode));
               void savePracticeMode(storage, mode).catch(() => undefined);
             }}
             notice={playlistNoticeFor(route, setRoute)}
+            onOpenSettings={() =>
+              setRoute({
+                name: 'settings',
+                openAtLesson: true,
+                returnTo: route,
+              })
+            }
             source={route.source}
             storage={storage}
             videoId={route.videoId}
@@ -281,6 +305,8 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
           />
         ) : route.name === 'settings' ? (
           <SettingsScreen
+            onBack={route.returnTo === undefined ? undefined : goBack}
+            openAtLesson={route.openAtLesson}
             onAppearanceChange={(theme, skin) => {
               appearance.setTheme(theme);
               appearance.setSkin(skin);
@@ -295,7 +321,11 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
             }}
             onGameChange={setDictationGame}
             onOpenLibrary={() =>
-              setRoute({ name: 'library', from: 'settings' })
+              setRoute({
+                name: 'library',
+                from: 'settings',
+                returnTo: route.returnTo,
+              })
             }
             onResetGame={game.resetGame}
             storage={storage}
@@ -325,7 +355,7 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
                 source,
                 playlistNotice,
               });
-              setPlayerFocus(mode !== 'watch');
+              setPlayerFocus(focusByDefault(mode));
             }}
             storage={storage}
           />

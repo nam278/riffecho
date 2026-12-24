@@ -95,9 +95,12 @@ export function useLuyenSession(
   const select = useCallback(
     (targetIndex: number) => {
       if (segments.length === 0) return;
+      // A sentence picked before Luyện was opened is where it opens.
+      initializedForRef.current = videoId;
+      setLoaded(true);
       setIndex(Math.min(segments.length - 1, Math.max(0, targetIndex)));
     },
-    [segments.length],
+    [segments.length, videoId],
   );
 
   return {

@@ -6,6 +6,9 @@
  * origin becomes the optional host permission requested in Settings.
  */
 
+import type { RiffStorage } from '../storage';
+import { MANUAL_AI_PROVIDER } from './providers';
+
 export type ManualEndpointError =
   | 'empty'
   | 'invalid'
@@ -69,4 +72,23 @@ export function normalizeManualBaseUrl(raw: string): ManualEndpointResult {
       permissionPattern: `${url.protocol}//${url.hostname}/*`,
     },
   };
+}
+
+/**
+ * Stores a normalised endpoint; true when it is not the stored one. The old key
+ * goes first: if the next write fails the key is gone, but no reader can ever
+ * pair it with the new host. Storage is compared, not a surface's state, since
+ * another surface may have saved a newer endpoint.
+ */
+export async function storeManualBaseUrl(
+  storage: Pick<RiffStorage, 'getIndex' | 'setAiKey' | 'updateSettings'>,
+  baseUrl: string,
+): Promise<boolean> {
+  const { settings } = await storage.getIndex();
+  const changed = settings.aiManualBaseUrl !== baseUrl;
+  if (changed) {
+    await storage.setAiKey(MANUAL_AI_PROVIDER.id, null);
+  }
+  await storage.updateSettings({ aiManualBaseUrl: baseUrl });
+  return changed;
 }

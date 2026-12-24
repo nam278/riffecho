@@ -1,19 +1,29 @@
 /**
- * Practice modes (issues #25, #47). A mode is how the learner uses the panel,
- * not which drill technique runs inside it: Luyện is the repeat-after drill,
- * Xem is continuous watching with the transcript, Nghe chép is sentence
- * dictation.
+ * Practice modes (issues #25, #47, #261). A mode is how the learner uses the
+ * panel, not which drill technique runs inside it: Luyện is the repeat-after
+ * drill, Xem is continuous watching with the transcript, Nghe chép is sentence
+ * dictation, Mẫu câu is a lesson made from the video's captions.
  *
  * Future techniques (shadowing) add a mode here plus a picker option and their
  * own playback branch; UI branches read the capability flags (`drill`,
- * `continuousPlayback`, `dictation`) instead of the mode string.
+ * `continuousPlayback`, `dictation`, `phrases`) instead of the mode string.
  */
 
 import type { Segment } from './messages';
 
-export const PRACTICE_MODES = ['watch', 'practice', 'dictation'] as const;
+export const PRACTICE_MODES = [
+  'watch',
+  'practice',
+  'dictation',
+  'phrases',
+] as const;
 
 export type PracticeMode = (typeof PRACTICE_MODES)[number];
+
+/** The mode a video without captions opens in: Mẫu câu has its prompt. */
+export function captionlessMode(mode: PracticeMode): PracticeMode {
+  return mode === 'phrases' ? 'phrases' : 'watch';
+}
 
 export type PracticeModeCapabilities = {
   label: string;
@@ -23,6 +33,8 @@ export type PracticeModeCapabilities = {
   continuousPlayback: boolean;
   /** Show the sentence dictation card instead of the drill transcript UI. */
   dictation: boolean;
+  /** Show the lesson instead of the transcript; entering stops the video. */
+  phrases: boolean;
 };
 
 export const PRACTICE_MODE_CAPABILITIES: Record<
@@ -34,18 +46,28 @@ export const PRACTICE_MODE_CAPABILITIES: Record<
     drill: true,
     continuousPlayback: false,
     dictation: false,
+    phrases: false,
   },
   watch: {
     label: 'Xem',
     drill: false,
     continuousPlayback: true,
     dictation: false,
+    phrases: false,
   },
   dictation: {
     label: 'Nghe chép',
     drill: false,
     continuousPlayback: false,
     dictation: true,
+    phrases: false,
+  },
+  phrases: {
+    label: 'Mẫu câu',
+    drill: false,
+    continuousPlayback: false,
+    dictation: false,
+    phrases: true,
   },
 };
 

@@ -92,12 +92,15 @@ afterEach(async () => {
   document.body.innerHTML = '';
 });
 
-async function renderHome(onOpenPlayer = vi.fn()) {
+async function renderHome(
+  onOpenPlayer = vi.fn(),
+  practiceMode: 'dictation' | 'phrases' = 'dictation',
+) {
   container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
   const storage = createRiffStorage(memoryArea());
-  await storage.updateSettings({ practiceMode: 'dictation' });
+  await storage.updateSettings({ practiceMode });
   await act(async () => {
     root?.render(createElement(HomeScreen, { storage, onOpenPlayer }));
   });
@@ -134,6 +137,17 @@ describe('recents of videos without sentences', () => {
     await click(button('Mở video Older'));
 
     expect(onOpenPlayer.mock.calls).toEqual([['bbbbbbbbbbb', 'watch']]);
+  });
+
+  it('say and open Mẫu câu when that was the last mode', async () => {
+    const onOpenPlayer = await renderHome(vi.fn(), 'phrases');
+
+    expect(button('Mở video Newest')?.textContent).toContain(
+      '3:05 / 10:00 · Mẫu câu',
+    );
+    await click(button('Mở video Older'));
+
+    expect(onOpenPlayer.mock.calls).toEqual([['bbbbbbbbbbb', 'phrases']]);
   });
 
   it('are deleted without talk of captions', async () => {

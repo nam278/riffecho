@@ -92,14 +92,14 @@ describe('liveTranscriptDisclosure', () => {
 });
 
 describe('liveTranscriptCardHint', () => {
-  it('points a missing English pack at Settings → Nghe & Nói', () => {
+  it('points a missing English pack at Settings → Luyện tập', () => {
     expect(
       liveTranscriptCardHint({
         engine: 'device',
         supported: true,
         availability: 'downloadable',
       }),
-    ).toBe('Máy nghe cần gói tiếng Anh — tải trong Cài đặt → Nghe & Nói.');
+    ).toBe('Máy nghe cần gói tiếng Anh — tải trong Cài đặt → Luyện tập.');
   });
 
   it('hands an iframe pack install to the side panel', () => {
@@ -111,7 +111,7 @@ describe('liveTranscriptCardHint', () => {
         inPageFrame: true,
       }),
     ).toBe(
-      'Máy nghe cần gói tiếng Anh — mở side panel Chrome để tải gói trong Cài đặt → Nghe & Nói.',
+      'Máy nghe cần gói tiếng Anh — mở side panel Chrome để tải gói trong Cài đặt → Luyện tập.',
     );
     expect(
       liveTranscriptCardHint({
@@ -121,7 +121,7 @@ describe('liveTranscriptCardHint', () => {
         inPageFrame: true,
       }),
     ).toBe(
-      'Máy nghe cần gói tiếng Anh — mở side panel Chrome để tải gói trong Cài đặt → Nghe & Nói.',
+      'Máy nghe cần gói tiếng Anh — mở side panel Chrome để tải gói trong Cài đặt → Luyện tập.',
     );
   });
 
@@ -145,7 +145,7 @@ describe('liveTranscriptCardHint', () => {
     ).toBe('Đang tải gói tiếng Anh cho Máy nghe…');
   });
 
-  it('points an unreadable pack status at Settings → Nghe & Nói', () => {
+  it('points an unreadable pack status at Settings → Luyện tập', () => {
     expect(
       liveTranscriptCardHint({
         engine: 'device',
@@ -153,7 +153,7 @@ describe('liveTranscriptCardHint', () => {
         availability: 'unavailable',
       }),
     ).toBe(
-      'Chưa kiểm tra được gói tiếng Anh trên máy — mở Cài đặt → Nghe & Nói để thử tải lại.',
+      'Chưa kiểm tra được gói tiếng Anh trên máy — mở Cài đặt → Luyện tập để thử tải lại.',
     );
   });
 

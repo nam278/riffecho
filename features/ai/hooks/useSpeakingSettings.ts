@@ -1,10 +1,10 @@
 /**
- * Nghe & Nói tab AI-side preference (v1.33, ticket #131).
+ * Luyện tập tab AI-side preference (v1.33, ticket #131).
  *
  * The live engine is `preferAi ? 'gemini' : 'device'`. Gemini is an explicit
  * opt-in, so the key state reads the Gemini preset's key regardless of the
  * main chat provider and the legacy `aiLiveProvider` pin. This hook loads
- * only the fields the Nghe & Nói tab needs; it never fetches a model catalog or
+ * only the fields the Luyện tập tab needs; it never fetches a model catalog or
  * usage, so the popup and the side panel both stay network-free until the
  * learner actually uses AI.
  */

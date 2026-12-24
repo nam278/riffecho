@@ -22,9 +22,10 @@ The full practice panel runs in Chrome's side panel or docks beside the YouTube 
 
 What RiffEcho does
 
-• Repeat-after practice: play one 4–12 second riff, record yourself, hear your take, then press **Check** to compare what Máy nghe heard with the target using the same word-level diff as Dictation — a text match, not a pronunciation score. **Máy nghe** shows live text while you speak — Chrome's on-device recognition by default, so audio stays on your machine (download the English pack in Settings → Nghe & Nói), or Google Gemini when **Ưu tiên AI** is on and a key is configured.
+• Repeat-after practice: play one 4–12 second riff, record yourself, hear your take, then press **Check** to compare what Máy nghe heard with the target using the same word-level diff as Dictation — a text match, not a pronunciation score. **Máy nghe** shows live text while you speak — Chrome's on-device recognition by default, so audio stays on your machine (download the English pack in Settings → Luyện tập), or Google Gemini when **Ưu tiên AI** is on and a key is configured.
 • Watch: play continuously like YouTube, highlight the current sentence, auto-scroll the transcript and click a sentence to seek.
 • Dictation: hear one sentence, type it, and get a word-level diff with near-miss hints; the typed answer stays in the session and `[music]`/`♪…♪` annotations are ignored in the comparison.
+• Mẫu câu (phrases and grammar): with your own AI provider, a tap turns part of the video's captions into up to 12 everyday phrases and 3 grammar points, and **Thêm câu** asks for more. A quote the captions do not contain is dropped. Hear the sentence, open it in Practice, copy it, or copy a ready-made prompt for another AI, which sends nothing.
 • A local Tây Du Ký game shared by Dictation and Practice: checked dictation sentences and Practice Checks carry you through 81 tribulations across nine chapters, with a chapter boss that takes several sentences to defeat, ngộ cards and scripture pages; no server or account.
 • Bilingual EN–VI subtitles under the player, or inside the player with **Phụ đề trong video**, including fullscreen.
 • Lookup: select or double-click text in the transcript, subtitle strip or any website; in the popup, type the word or phrase into the quick lookup field. Single words include phonetics, definitions and examples; phrases up to 500 characters resolve the VI gloss without a pointless dictionary call. Pronunciation uses the browser voice by default, or optional Google Gemini TTS with 30 voices and two models.
@@ -35,15 +36,16 @@ Make it yours
 
 • Five visual skins: Sổ tay (default), Comic, Studio, Editorial, Cassette, plus Light/Dark/System.
 • Subtitle styling for EN and VI separately: font, weight, italic, colour, size, character edge and a shared background.
-• Five compact settings tabs: General, Translation, Subtitles, Speech, AI — shared by the panel and the popup.
+• Five compact settings tabs: General, Translation, Subtitles, Practice, AI — shared by the panel and the popup.
 • EN–VI translation from Auto, On-device, YouTube or AI. Auto prefers an existing Vietnamese track, then YouTube, then on-device; **Ưu tiên AI trong Tự động** can insert AI.
 
 Local-first and free
 
 • No RiffEcho account, no RiffEcho server, no analytics and no ads.
-• Settings, saved videos, progress and transcripts stay in Chrome local storage.
+• Settings, saved videos, progress, transcripts and Mẫu câu lessons stay in Chrome local storage.
 • The in-page panel is RiffEcho's cross-origin extension iframe on youtube.com; the page cannot read the panel or its storage.
-• Four outbound text paths, all opt-in: word lookup (dictionaryapi.dev; the VI gloss runs on-device or through AI when you choose it), AI translation, /btw and Google TTS text when you enable it and press the speaker. One opt-in audio path: microphone audio when **Ưu tiên AI** is on and you record a Luyện take; the default on-device engine never sends audio. Practice Check compares text on your device, and the game journey is stored locally in `game:dictation` and `game:play`. AI uses your own OpenCode Go key, Google Gemini key or an OpenAI-compatible endpoint you configure; the key stays on your device, unsynced and unlogged, and RiffEcho stores no audio, transcript or TTS output.
+• Five outbound text paths, all opt-in: word lookup (dictionaryapi.dev; the VI gloss runs on-device or through AI when you choose it), AI translation, /btw, Mẫu câu lessons, and Google TTS text when you enable it and press the speaker. One opt-in audio path: microphone audio when **Ưu tiên AI** is on and you record a Luyện take; the default on-device engine never sends audio. Practice Check compares text on your device, and the game journey is stored locally in `game:dictation` and `game:play`. AI uses your own OpenCode Go key, Google Gemini key or an OpenAI-compatible endpoint you configure; the key stays on your device, unsynced and unlogged, and RiffEcho stores no audio, transcript or TTS output.
+• Mẫu câu sends only on your tap of **Tạo bài học**, **Thêm câu**, **Tạo lại** or **Thử lại**: the video title, channel and up to 12,000 characters of its captions, plus for **Thêm câu** the lines already in the lesson from that part, to the AI provider you chose for Mẫu câu, which may differ from the translation one. The lesson is stored on your device only (up to 50 videos, no expiry; removed with **Xoá bài học** or with the video, not by **Xoá cache AI**). Copying the prompt sends nothing.
 
 RiffEcho is free, open source (MIT), and works in Chrome 114+ on youtube.com. It needs a video with English captions; videos without captions can still be practised manually with A/B points.
 ```

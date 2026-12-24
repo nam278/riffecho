@@ -7,13 +7,12 @@
 import { useCallback } from 'react';
 import { toast } from 'sonner';
 
-import {
-  PRACTICE_MODE_CAPABILITIES,
-  type PracticeMode,
-} from '@/lib/modes';
+import { lessonPlaceNow, type LessonSaid } from '@/lib/lesson';
+import { PRACTICE_MODE_CAPABILITIES, type PracticeMode } from '@/lib/modes';
 import { captionTrackLabel } from '@/features/session/caption-track-label';
 import { useSpeakingSettings } from '@/features/ai/hooks/useSpeakingSettings';
 import { useDeviceSpeech } from '@/features/settings/hooks/useDeviceSpeech';
+import { useLesson } from '@/features/lesson/hooks/useLesson';
 import { useMicPolicyHandoff } from './hooks/useMicPolicyHandoff';
 import { transcriptFailureCopy } from './rules';
 import { usePanelDrill } from './use-panel-drill';
@@ -25,7 +24,7 @@ export function usePanelController(options: { inPageFrame: boolean }) {
   const micHandoff = useMicPolicyHandoff({
     inPageFrame: options.inPageFrame,
   });
-  // v1.33 Nghe & Nói tab: Settings probes the on-device pack and reads the Gemini
+  // v1.33 Luyện tập tab: Settings probes the on-device pack and reads the Gemini
   // key itself, so it works while the drill is not mounted and while Gemini
   // is the preferred engine.
   const speakingSettings = useSpeakingSettings();
@@ -51,6 +50,7 @@ export function usePanelController(options: { inPageFrame: boolean }) {
   const {
     clearLiveTranscript,
     drill: drillState,
+    handleFocusRiff,
     handleSelectRiff,
     recorder,
     takePlayback,
@@ -101,13 +101,38 @@ export function usePanelController(options: { inPageFrame: boolean }) {
       session.setVideoRate(1);
     } else {
       if (!leavingDictation) {
-        // Luyện owns the video while the learner works.
+        // Luyện and Mẫu câu own the video: stop it where it is.
         void session.stopRiff();
       } else {
         // Restore the saved Luyện rate that Nghe chép never touched.
         session.setVideoRate(view.rate);
       }
     }
+  };
+
+  // The player's name for the video of the session, also while away from it.
+  const named =
+    view.playerName?.videoId === view.videoId ? view.playerName : null;
+  const lesson = useLesson({
+    active: modeCapabilities.phrases,
+    videoId: view.videoId,
+    title: named?.title || view.video?.title || null,
+    channel: named?.channel || view.video?.channel || null,
+    segments: view.segments,
+    ai: state.aiConfig,
+    loopPhase: view.loopPhase,
+    isAd: view.isAd,
+    playDisabled: state.controlsDisabled,
+    rate: view.rate,
+    playRangeOnce: session.playRangeOnce,
+    stopRiff: session.stopRiff,
+  });
+
+  /** **Luyện nói**: that sentence in Luyện, silent and not recording. */
+  const practise = (item: LessonSaid) => {
+    const place = lessonPlaceNow(view.segments ?? [], item);
+    handleModeChange('practice');
+    if (place !== null) handleFocusRiff(place.segmentId);
   };
 
   const handleSegmentSelect = useCallback(
@@ -167,6 +192,7 @@ export function usePanelController(options: { inPageFrame: boolean }) {
     modeCapabilities.dictation && dictation.exposed;
   const showTranslationStatus =
     !away &&
+    !modeCapabilities.phrases &&
     (!modeCapabilities.dictation || dictationExposed) &&
     translationPreference.enabled &&
     (translation.action !== null ||
@@ -186,6 +212,7 @@ export function usePanelController(options: { inPageFrame: boolean }) {
   return {
     ...state,
     ...drill,
+    lesson: { ...lesson, practise },
     inPageFrame: options.inPageFrame,
     speaking: {
       preferAi: speakingSettings.preferAi,

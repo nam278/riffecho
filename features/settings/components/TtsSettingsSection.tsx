@@ -24,7 +24,7 @@ const TTS_MODEL_ITEMS = TTS_MODEL_OPTIONS.map((model) => ({
 }));
 
 /**
- * Settings → Nghe & Nói: lookup pronunciation through Google Gemini TTS
+ * Settings → Luyện tập: lookup pronunciation through Google Gemini TTS
  * (ticket #226; #232). Mirrors the Máy nghe arrangement above it: an
  * `Ưu tiên AI` toggle, with the model/voice selects shown only while it
  * is on. The engine is fixed Gemini and never depends on the provider

@@ -11,6 +11,13 @@ export type TranscriptFailureCopy = {
   tone: 'warning' | 'destructive';
 };
 
+/** Captions that did not load, as opposed to a video without any. */
+export function captionLoadFailed(
+  reason: TranscriptFailureReason | null,
+): boolean {
+  return reason !== null && reason !== 'no-captions';
+}
+
 export function transcriptFailureCopy(reason: TranscriptFailureReason): TranscriptFailureCopy {
   switch (reason) {
     case 'no-captions':
