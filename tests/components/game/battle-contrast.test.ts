@@ -30,7 +30,7 @@ import {
   ratio,
   tinted,
   tokens as skinTokens,
-} from './contrast';
+} from '@/lib/theme-contrast';
 
 const styles = readFileSync('app/sidepanel/style.css', 'utf8');
 const tokens = (skin: string, mode: string) => skinTokens(styles, skin, mode);

@@ -15,6 +15,7 @@ import {
   createDefaultDictationGameProfile,
   type DictationGamePlay,
 } from '@riff/lib/dictation-game';
+import { mutedMisses } from '@riff/lib/theme-contrast';
 
 const shared = vi.hoisted(() => ({ cards: [] as unknown[] }));
 vi.mock('@/platform/share', () => ({
@@ -27,7 +28,6 @@ vi.mock('@/platform/share', () => ({
 
 import { JourneyScreen } from '@/screens/Journey';
 
-import { mutedMisses } from '../../tests/components/game/contrast';
 import { dictationGameJourneyView } from '@/state/journey-view';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT =
