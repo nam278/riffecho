@@ -2,7 +2,8 @@
  * The one mobile bottom sheet (mobile spec §6.8, owner request
  * 2026-12-24): grab bar, title and Đóng stay put over a scrolling body,
  * an optional footer below it. Dragged down, or closed by the backdrop,
- * Đóng, Escape or Android Back, it runs `onClose` once. Mounted only
+ * Đóng, Escape or Android Back, it runs `onClose` once. With the keyboard
+ * up it keeps to the part of the screen still visible. Mounted only
  * while open; it draws inline, so the screen swipe sees a dialog.
  */
 import {
@@ -25,6 +26,7 @@ import {
   slideSheetAway,
   useSheetDrag,
 } from '@/app/use-sheet-drag';
+import { useVisibleViewport } from '@/app/use-visible-viewport';
 
 /** Exit keyframes run 150ms; the slack keeps the end state on screen. */
 const SHEET_EXIT_MS = 160;
@@ -85,6 +87,7 @@ export function BottomSheet({
   closeProps,
 }: BottomSheetProps) {
   const titleId = useId();
+  const layerRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const backdropRef = useRef<HTMLButtonElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -121,6 +124,7 @@ export function BottomSheet({
   });
 
   useBackDismiss(true, () => close());
+  useVisibleViewport(layerRef, () => closingRef.current);
   useSheetDrag(panelRef, backdropRef, {
     isClosing: () => closingRef.current,
     dismiss: () => close(true),
@@ -146,7 +150,9 @@ export function BottomSheet({
     <div
       aria-labelledby={titleId}
       aria-modal="true"
-      className="fixed inset-0 z-50 flex items-end justify-center"
+      // A size container: the panel's height limits follow what can be seen.
+      className="fixed inset-0 z-50 flex items-end justify-center [container-type:size]"
+      ref={layerRef}
       role="dialog"
     >
       <button
@@ -163,7 +169,7 @@ export function BottomSheet({
       />
       <div
         className={cn(
-          'relative flex max-h-[85dvh] w-full max-w-[560px] flex-col overflow-hidden rounded-t-2xl border-2 border-b-0 border-foreground bg-card',
+          'relative flex max-h-[85%] w-full max-w-[560px] flex-col overflow-hidden rounded-t-2xl border-2 border-b-0 border-foreground bg-card',
           panelClassName,
           closing
             ? 'lookup-sheet-out pointer-events-none'

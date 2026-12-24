@@ -101,7 +101,7 @@ function expectFixedHeader(title: string): void {
   expect(sheet.header.contains(sheet.close)).toBe(true);
   expect(sheet.body.contains(sheet.title)).toBe(false);
   expect(sheet.body.className).toContain('overflow-y-auto');
-  expect(sheet.panel.className).toMatch(/max-h-\[(85|92)dvh\]/);
+  expect(sheet.panel.className).toMatch(/max-h-\[(85|92)%\]/);
 }
 
 async function dragShut(): Promise<void> {
@@ -329,7 +329,7 @@ describe('Đọc chân kinh', () => {
     await press(card);
     const first = parts().title?.textContent ?? '';
     expectFixedHeader(first);
-    expect(parts().panel.className).toContain('max-h-[92dvh]');
+    expect(parts().panel.className).toContain('max-h-[92%]');
     expect(parts().footer?.textContent).toContain('Trang trước');
     expect(parts().footer?.textContent).toContain('Trang sau');
     parts().body.scrollTop = 80;

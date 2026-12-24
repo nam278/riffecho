@@ -151,6 +151,8 @@ describe('Hỏi AI when space is short', () => {
   it('may use the whole height of a short screen', async () => {
     await open();
 
-    expect(parts().panel.className).toContain('[@media(max-height:500px)]:max-h-');
+    expect(parts().panel.className).toContain(
+      '[@container(max-height:500px)]:max-h-',
+    );
   });
 });

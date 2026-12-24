@@ -223,7 +223,7 @@ export function BtwSheet({
       initialFocus={() => inputRef.current}
       onClose={onClose}
       // With the keyboard up there is no page worth showing above the sheet.
-      panelClassName="[@media(max-height:500px)]:max-h-[calc(100dvh-max(env(safe-area-inset-top),var(--safe-area-inset-top,0px)))]"
+      panelClassName="[@container(max-height:500px)]:max-h-[calc(100%-max(env(safe-area-inset-top),var(--safe-area-inset-top,0px)))]"
       returnFocus={() => triggerRef.current}
       title="Hỏi AI"
       titleClassName="comic-title text-2xl leading-none"

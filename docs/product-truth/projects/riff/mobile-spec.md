@@ -453,7 +453,7 @@ Sheet phải:
 - Dùng chung một component (`mobile/src/app/BottomSheet.tsx`, owner 2026-12-24, theo app VMS mobile): tay nắm, tiêu đề, **Đóng** (và **Quay lại** + ô tìm của Tra từ) đứng yên; chỉ phần thân cuộn, footer (ô hỏi của Hỏi AI, nút trang của chân kinh) nằm dưới.
 - Kéo xuống để đóng, từ header hoặc từ thân đang ở đầu trang: sheet theo ngón tay, backdrop mờ dần; thả quá 1/4 chiều cao hoặc vuốt nhanh thì đóng, còn lại bật về. Không bắt đầu từ input/textarea/select/slider/footer, khi đang chọn chữ trong sheet, hay khi vuốt ngang; ngón thứ hai huỷ. Kéo không tính là chạm.
 - Có drag handle + backdrop; đóng bằng kéo/backdrop/**Đóng**/Escape/back, cùng một đường đóng, chạy một lần. Cả tám sheet mở và đóng cùng một kiểu trượt. Reduced motion: vẫn theo ngón tay, không trượt.
-- Nhường bàn phím: `@capacitor/keyboard` + `env(safe-area-inset-bottom)`.
+- Nhường bàn phím (2026-12-24, lỗi trên iOS): sheet giữ trong phần màn hình còn thấy theo `window.visualViewport` (`app/use-visible-viewport.ts`), vì bàn phím iOS chỉ thu visual viewport; chiều cao tối đa tính theo lớp sheet (`%`, không `dvh`) nên thân cuộn thay vì đẩy tiêu đề ra ngoài màn hình. Android (thu cả layout viewport) không đổi. Kèm `env(safe-area-inset-bottom)`.
 - Không che nút điều khiển player khi đang phát; pause khi mở sheet? Không bắt buộc, nhưng sheet toàn màn hình thì pause.
 
 ### 6.9. Empty / error states
