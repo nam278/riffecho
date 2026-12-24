@@ -342,13 +342,12 @@ export function useSegmentTranslations(
 
       const runOnDevice = async (): Promise<void> => {
         const client = clientRef.current;
-        if (!client) {
-          return;
-        }
-        const availability = await client.availability();
-        if (availability !== 'available') {
-          // The card owns the download/retry flow. Drop the queue so a later
-          // status change can enqueue the visible rows again.
+        const availability = client ? await client.availability() : null;
+        if (!client || availability !== 'available') {
+          // No Translator here, or its model is not ready (the card owns the
+          // download/retry flow). Drop the queue so a later status change can
+          // enqueue the visible rows again; rows left behind would make the
+          // drain restart itself forever.
           queueRef.current = [];
           enqueuedRef.current.clear();
           return;
