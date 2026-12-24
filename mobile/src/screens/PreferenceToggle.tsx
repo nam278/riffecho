@@ -49,7 +49,7 @@ export function PreferenceToggle({
         aria-label={label}
         aria-labelledby={labelId}
         checked={checked}
-        className="motion-reduce:transition-none data-unchecked:border-foreground/40 data-[size=default]:h-7 data-[size=default]:w-12 [&>[data-slot=switch-thumb]]:size-6! [&>[data-slot=switch-thumb]]:motion-reduce:transition-none"
+        className="motion-reduce:transition-none data-unchecked:border-foreground/40 data-unchecked:bg-muted dark:data-unchecked:bg-muted [&>[data-slot=switch-thumb]]:data-unchecked:bg-muted-foreground! data-[size=default]:h-7 data-[size=default]:w-12 [&>[data-slot=switch-thumb]]:size-6! [&>[data-slot=switch-thumb]]:motion-reduce:transition-none"
         id={id}
         onCheckedChange={(next) => onChange(next)}
       />

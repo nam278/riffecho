@@ -60,7 +60,31 @@ describe('classifyHomeInput', () => {
     expect(classifyHomeInput(input)).toEqual({ kind: 'video', url });
   });
 
+  it('opens a link pasted twice', () => {
+    expect(
+      classifyHomeInput(
+        'https://youtu.be/dQw4w9WgXcQ https://youtu.be/dQw4w9WgXcQ',
+      ),
+    ).toEqual({ kind: 'video', url: 'https://youtu.be/dQw4w9WgXcQ' });
+  });
+
+  it('opens a link typed with one slash after the scheme', () => {
+    expect(classifyHomeInput('https:/youtu.be/dQw4w9WgXcQ')).toEqual({
+      kind: 'video',
+      url: 'https:/youtu.be/dQw4w9WgXcQ',
+    });
+  });
+
   it.each([
+    'https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=3 https://youtu.be/abc123XYZ-_',
+    'vnexpress.net#abc please',
+    'example.com#token=abc',
+    '(vnexpress.net)',
+    '"google.com.vn"',
+    '"mailto:someone@example.com"',
+    'https:/example.com/x',
+    'see http:/example.com',
+    'youtu.be',
     'see vnexpress.net/abc please',
     'đọc (vnexpress.net/abc)',
     'open example.com?token=abc now',
@@ -107,6 +131,11 @@ describe('classifyHomeInput', () => {
     'TED:talks',
     'e.g.',
     'u.s.',
+    // A lone dotted word whose ending is no common TLD.
+    'node.js',
+    'will.i.am',
+    'main.py',
+    '(README.md)',
     '3.5',
     'học tiếng Anh',
   ])('searches %s on YouTube', (input) => {

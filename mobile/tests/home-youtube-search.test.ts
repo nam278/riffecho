@@ -40,6 +40,7 @@ vi.mock('@/platform/captions', () => ({
     loadCaptionsMock(...(args as [])),
 }));
 
+import { createNativeFetch } from '@/platform/http';
 import { HomeScreen } from '@/screens/Home';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT =
@@ -403,7 +404,7 @@ describe('Home YouTube search', () => {
     expect(container.querySelector('[role="status"]')?.textContent).toBe('');
   });
 
-  it('keeps recents inert while a search or a pasted link loads', async () => {
+  it('cancels a pending search for a tapped recent video', async () => {
     let answer: (response: Response) => void = () => undefined;
     nativeFetchMock.mockImplementation(
       () => new Promise((resolve) => (answer = resolve)),
@@ -411,19 +412,64 @@ describe('Home YouTube search', () => {
     const onOpenPlayer = vi.fn();
     const container = await renderHome(onOpenPlayer, ['v1']);
     await typeAndSubmit(container, 'learn english');
-    await click(button(container, 'Mở Video v1'));
-    expect(onOpenPlayer).not.toHaveBeenCalled();
+    const recent = button(container, 'Mở Video v1');
+    expect(recent?.getAttribute('aria-disabled')).toBeNull();
+    await click(recent);
+    expect(onOpenPlayer.mock.calls).toEqual([['v1', 'watch']]);
+    const init = nativeFetchMock.mock.calls[0]?.[1] as RequestInit;
+    expect(init.signal?.aborted).toBe(true);
+
+    // A late reply changes nothing.
     await act(async () => {
       answer(new Response(JSON.stringify(SEARCH_FIXTURE), { status: 200 }));
     });
     await settle();
-    await click(buttonByText(container, 'Đóng'));
+    expect(container.textContent).not.toContain('Kết quả');
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+    expect(submitButton(container).textContent).toBe('Tìm');
+  });
 
+  it('gives up a stalled search after 12 s with the network error', async () => {
+    const stalled = createNativeFetch({
+      request: () => new Promise(() => undefined),
+    });
+    nativeFetchMock.mockImplementation((input, init) =>
+      stalled(input as string, init as RequestInit),
+    );
+    const container = await renderHome();
+    await type(container, 'learn english');
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      await act(async () => {
+        submitButton(container).click();
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(11_000);
+      });
+      expect(submitButton(container).textContent).toBe('Đang tìm…');
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1_500);
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain(
+      'Không tìm được video',
+    );
+    expect(submitButton(container).disabled).toBe(false);
+  });
+
+  it('keeps recents inert while a pasted link loads, and says so', async () => {
+    const onOpenPlayer = vi.fn();
+    const container = await renderHome(onOpenPlayer, ['v1']);
     let finish: (value: unknown) => void = () => undefined;
     loadCaptionsMock.mockImplementationOnce(
       () => new Promise((resolve) => (finish = resolve)),
     );
     await typeAndSubmit(container, 'https://youtu.be/abc123XYZ-_');
+    expect(container.querySelector('[role="status"]')?.textContent).toBe(
+      'Đang tải…',
+    );
     await click(button(container, 'Mở Video v1'));
     expect(onOpenPlayer).not.toHaveBeenCalled();
     await act(async () => {
@@ -508,6 +554,33 @@ describe('Home `/btw` in the smart input', () => {
     expect(container.textContent).toContain(hint);
     expect(container.textContent).not.toContain('không kèm video');
     expect(field(container).value).toBe('/btw what is a riff');
+    expect(nativeFetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('Home `/btw` before settings load', () => {
+  it('answers with an error instead of nothing', async () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    roots.push(root);
+    await act(async () => {
+      root.render(
+        createElement(HomeScreen, {
+          storage: {
+            getIndex: vi.fn(async () => {
+              throw new Error('storage failed');
+            }),
+          } as never,
+          onOpenPlayer: () => undefined,
+        }),
+      );
+    });
+    await settle();
+    await typeAndSubmit(container, '/btw what is a riff');
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain(
+      'Chưa đọc được cài đặt',
+    );
     expect(nativeFetchMock).not.toHaveBeenCalled();
   });
 });

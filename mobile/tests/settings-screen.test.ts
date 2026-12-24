@@ -148,6 +148,15 @@ describe('mobile PreferenceToggle', () => {
     expect(control?.hasAttribute('aria-describedby')).toBe(false);
   });
 
+  it('keeps the off track quiet, with its border', async () => {
+    const container = await renderToggle(false);
+    const track = switchFor(container, 'Tự cuộn transcript')?.className ?? '';
+    expect(track).toContain('data-unchecked:bg-muted');
+    expect(track).toContain('dark:data-unchecked:bg-muted');
+    expect(track).not.toContain('bg-input');
+    expect(track).toContain('data-unchecked:border-foreground/40');
+  });
+
   it('toggles from the switch and from the text of its ≥44pt row', async () => {
     const onChange = vi.fn();
     const container = await renderToggle(false, onChange, 'Cuộn theo câu.');
@@ -208,6 +217,14 @@ describe('Cài đặt layout', () => {
     ]) {
       expect(container.textContent).toContain(hint);
     }
+  });
+
+  it('says where /btw can be typed', async () => {
+    const container = await renderSettings();
+    await click(tab(container, 'AI'));
+    expect(container.textContent).toContain(
+      'gõ /btw ở ô tìm trên màn Học hoặc trong sheet Tra từ',
+    );
   });
 
   it('shows the /btw prompt field only while /btw is on', async () => {

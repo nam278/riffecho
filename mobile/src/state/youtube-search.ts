@@ -23,6 +23,8 @@ export type YoutubeSearchItem = {
 
 const SEARCH_URL =
   'https://www.youtube.com/youtubei/v1/search?key=AIzaSyAO_FJ2SlqU8Q4STEHLGCilw_Y9_11qcW8&prettyPrint=false';
+/** CapacitorHttp has no timeout of its own: a stalled request never settles. */
+const REQUEST_TIMEOUT_MS = 12_000;
 // Web client version observed on youtube.com (2026-12-10). If YouTube ever
 // rejects it, bump to the current `clientVersion` shipped in the page.
 const CLIENT_VERSION = '2.20261210.10.00';
@@ -96,32 +98,59 @@ export function parseYoutubeSearchResponse(value: unknown): YoutubeSearchItem[] 
   return items;
 }
 
+export type YoutubeRequestOptions = {
+  fetchImpl?: typeof fetch;
+  /** Cancels the request; every request also gives up after 12 s. */
+  signal?: AbortSignal;
+};
+
+/** POST one InnerTube WEB request and return its parsed reply. */
+async function postInnerTube(
+  url: string,
+  body: Record<string, unknown>,
+  options: YoutubeRequestOptions,
+): Promise<unknown> {
+  const fetchImpl = options.fetchImpl ?? nativeFetch;
+  const abort = new AbortController();
+  const cancel = () => abort.abort();
+  if (options.signal?.aborted) cancel();
+  options.signal?.addEventListener('abort', cancel, { once: true });
+  const timer = setTimeout(cancel, REQUEST_TIMEOUT_MS);
+  try {
+    const response = await fetchImpl(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        context: {
+          client: {
+            hl: 'en',
+            gl: 'US',
+            clientName: 'WEB',
+            clientVersion: CLIENT_VERSION,
+            platform: 'DESKTOP',
+          },
+        },
+        ...body,
+      }),
+      signal: abort.signal,
+    });
+    if (!response.ok) {
+      throw new Error(`YouTube request failed (HTTP ${response.status})`);
+    }
+    return await response.json();
+  } finally {
+    clearTimeout(timer);
+    options.signal?.removeEventListener('abort', cancel);
+  }
+}
+
 export async function searchYouTubeVideos(
   query: string,
-  options: { fetchImpl?: typeof fetch; signal?: AbortSignal } = {},
+  options: YoutubeRequestOptions = {},
 ): Promise<YoutubeSearchItem[]> {
   const trimmed = query.trim();
   if (trimmed === '') return [];
-  const fetchImpl = options.fetchImpl ?? nativeFetch;
-  const response = await fetchImpl(SEARCH_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      context: {
-        client: {
-          hl: 'en',
-          gl: 'US',
-          clientName: 'WEB',
-          clientVersion: CLIENT_VERSION,
-          platform: 'DESKTOP',
-        },
-      },
-      query: trimmed,
-    }),
-    ...(options.signal ? { signal: options.signal } : {}),
-  });
-  if (!response.ok) {
-    throw new Error(`YouTube search failed (HTTP ${response.status})`);
-  }
-  return parseYoutubeSearchResponse(await response.json());
+  return parseYoutubeSearchResponse(
+    await postInnerTube(SEARCH_URL, { query: trimmed }, options),
+  );
 }

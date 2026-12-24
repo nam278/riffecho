@@ -2,12 +2,13 @@
  * Home smart input (mobile spec §6.2): one box for a YouTube link, search
  * words or a `/btw` question. `/btw` goes to the quick chat and is never
  * searched. A YouTube video link opens the Player, also when it is the
- * only one inside a longer text. Anything else carrying an address is
- * refused at the input and is NEVER sent as a search query (a pasted URL
- * may carry tokens): a `://` link, a dotted host with a `/path` or
- * `?query`, or a single token that is an address or a known-scheme URI.
- * Everything else — a bare word, `Re:Zero`, a sentence that only names a
- * domain — searches YouTube.
+ * only video linked inside a longer text. Anything else carrying an address
+ * is refused at the input and is NEVER sent as a search query (a pasted URL
+ * may carry tokens): a `://` or `https:/` link, a dotted host with a
+ * `/path`, `?query` or `#fragment`, or a single token that is an address
+ * with a common ending or a known-scheme URI. Everything else — a bare
+ * word, `Re:Zero`, `node.js`, a sentence that only names a domain —
+ * searches YouTube.
  */
 import { parseYouTubeUrl } from '@riff/lib/youtube';
 
@@ -27,8 +28,45 @@ const KNOWN_SCHEME =
 const ADDRESS_HOST =
   /^(?:(?:[^.\s]+\.)+(?:\p{L}{2,}|xn--[a-z0-9-]+)|(?:\d{1,3}\.){3}\d{1,3}|localhost|\[[0-9a-f:.]+\])$/iu;
 
+/**
+ * Endings that make a lone dotted word an address. `node.js` and `will.i.am`
+ * are things to search for.
+ */
+const COMMON_ENDINGS = new Set(
+  (
+    'com net org edu gov mil int info biz io co ai app dev me tv cc xyz ' +
+    'online site tech store shop blog news page link live club pro cloud ' +
+    'wiki vn uk us de fr jp kr cn tw hk sg th id my ph in au nz ca br mx ' +
+    'ar es it pt nl be ch at se no dk fi pl cz ru ua tr za eu gg ly to so fm'
+  ).split(' '),
+);
+
+/** An address by itself, without a path: an IP, a dev host, a common ending. */
+function isBareAddress(host: string): boolean {
+  if (!ADDRESS_HOST.test(host)) return false;
+  const ending = host.slice(host.lastIndexOf('.') + 1).toLowerCase();
+  return (
+    !/\p{L}/u.test(ending) ||
+    host.toLowerCase() === 'localhost' ||
+    host.startsWith('[') ||
+    ending.startsWith('xn--') ||
+    COMMON_ENDINGS.has(ending)
+  );
+}
+
+/** `https:/host` is a mistyped link, which URL parsing also accepts. */
+const WEB_SCHEME = /^https?:\//i;
+
 /** Quotes, brackets and sentence punctuation around a pasted link. */
 const WRAPPING = /^[([{<"'“‘]+|[)\]}>"'”’.,;:!?]+$/g;
+/** The same, leaving square brackets, which also spell an IPv6 host. */
+const OUTER_WRAPPING = /^[({<"'“‘]+|[)}>"'”’.,;:!?]+$/g;
+const IPV6_START = /^\[[0-9a-f]*:[0-9a-f:.]*\]/i;
+
+function unwrap(token: string): string {
+  const inner = token.replace(OUTER_WRAPPING, '');
+  return IPV6_START.test(inner) ? inner : inner.replace(WRAPPING, '');
+}
 
 /** Host and what follows it (`/path`, `?query`, `#…`) of one token. */
 function splitAddress(token: string): { host: string; rest: string } {
@@ -44,16 +82,19 @@ function splitAddress(token: string): { host: string; rest: string } {
   };
 }
 
-/** A link with something to leak: a scheme, or a host plus path/query. */
+/** A link with something to leak: a scheme, or a host and what follows it. */
 function isLink(token: string): boolean {
-  if (token.includes('://')) return true;
+  if (token.includes('://') || WEB_SCHEME.test(token)) return true;
   const { host, rest } = splitAddress(token);
-  return ADDRESS_HOST.test(host) && /^[/?]/.test(rest);
+  return ADDRESS_HOST.test(host) && rest !== '';
 }
 
 /** The token as a YouTube video URL, adding a missing scheme. */
 function videoUrl(token: string): string | null {
-  const url = token.includes('://') ? token : `https://${token}`;
+  const url =
+    token.includes('://') || WEB_SCHEME.test(token)
+      ? token
+      : `https://${token}`;
   return parseYouTubeUrl(url) !== null ? url : null;
 }
 
@@ -62,20 +103,32 @@ export function classifyHomeInput(rawInput: string): HomeInput {
   if (input === '') return { kind: 'empty' };
   const btw = parseBtwCommand(input);
   if (btw !== null) return { kind: 'btw', question: btw.question };
-  if (parseYouTubeUrl(input) !== null) return { kind: 'video', url: input };
+  // With a space in it the whole box is not one URL, whatever URL parsing
+  // makes of it.
+  if (!/\s/.test(input) && parseYouTubeUrl(input) !== null) {
+    return { kind: 'video', url: input };
+  }
 
-  const tokens = input
-    .split(/\s+/)
-    .map((token) => token.replace(WRAPPING, ''));
-  const single = tokens.length === 1;
+  const tokens = input.split(/\s+/).map(unwrap);
   const links = tokens.filter(isLink);
-  const videos = links.flatMap((token) => videoUrl(token) ?? []);
-  if (videos.length === 1) return { kind: 'video', url: videos[0] as string };
+  // By video id, so the same link pasted twice still opens.
+  const videos = new Map(
+    links.flatMap((token) => {
+      const url = videoUrl(token);
+      return url === null
+        ? []
+        : [[parseYouTubeUrl(url)?.videoId ?? url, url] as const];
+    }),
+  );
+  if (videos.size === 1) {
+    return { kind: 'video', url: [...videos.values()][0] as string };
+  }
   if (links.length > 0) return { kind: 'invalid-link' };
   // A lone address or URI without a path (`vnexpress.net`, `mailto:…`).
+  const [lone = ''] = tokens;
   if (
-    single &&
-    (KNOWN_SCHEME.test(input) || ADDRESS_HOST.test(splitAddress(input).host))
+    tokens.length === 1 &&
+    (KNOWN_SCHEME.test(lone) || isBareAddress(splitAddress(lone).host))
   ) {
     return { kind: 'invalid-link' };
   }

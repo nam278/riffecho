@@ -4,8 +4,9 @@
  * channels and playlists are ignored, duplicates collapse, and missing
  * optional fields (duration/views) stay absent instead of breaking the row.
  */
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { createNativeFetch } from '@/platform/http';
 import {
   parseYoutubeSearchResponse,
   searchYouTubeVideos,
@@ -125,5 +126,36 @@ describe('searchYouTubeVideos', () => {
     await expect(
       searchYouTubeVideos('english', { fetchImpl: garbled }),
     ).rejects.toThrow();
+  });
+});
+
+describe('a stalled InnerTube request', () => {
+  /** The real native fetch over a bridge that never answers. */
+  const stalled = createNativeFetch({
+    request: () => new Promise(() => undefined),
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('gives up after 12 s', async () => {
+    vi.useFakeTimers();
+    const failed = vi.fn();
+    void searchYouTubeVideos('english', { fetchImpl: stalled }).catch(failed);
+    await vi.advanceTimersByTimeAsync(11_900);
+    expect(failed).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(failed).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives up at once when the caller cancels', async () => {
+    const cancel = new AbortController();
+    const request = searchYouTubeVideos('english', {
+      fetchImpl: stalled,
+      signal: cancel.signal,
+    });
+    cancel.abort();
+    await expect(request).rejects.toThrow();
   });
 });

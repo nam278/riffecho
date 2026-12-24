@@ -91,6 +91,8 @@ export function HomeScreen({ storage, onOpenPlayer }: HomeProps) {
   const [searchItems, setSearchItems] = useState<YoutubeSearchItem[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const searchGenerationRef = useRef(0);
+  const searchAbortRef = useRef<AbortController | null>(null);
+  useEffect(() => () => searchAbortRef.current?.abort(), []);
   const [openError, setOpenError] = useState<{
     videoId: string;
     message: string;
@@ -220,11 +222,13 @@ export function HomeScreen({ storage, onOpenPlayer }: HomeProps) {
   const announcement =
     pending?.kind === 'search'
       ? 'Đang tìm video…'
-      : pending?.kind === 'result'
-        ? 'Đang mở…'
-        : btwHintOpen && settings !== null
-          ? btwLockedHint
-          : '';
+      : pending?.kind === 'link'
+        ? 'Đang tải…'
+        : pending?.kind === 'result'
+          ? 'Đang mở…'
+          : btwHintOpen && settings !== null
+            ? btwLockedHint
+            : '';
 
   useEffect(() => {
     if (showResults || !focusRecentsRef.current) return;
@@ -248,21 +252,29 @@ export function HomeScreen({ storage, onOpenPlayer }: HomeProps) {
     }
   };
 
-  const clearResults = () => {
+  /** Drop the search in flight, if any: its reply no longer counts. */
+  const cancelSearch = () => {
     searchGenerationRef.current += 1;
+    searchAbortRef.current?.abort();
+    if (pendingRef.current?.kind === 'search') setPending(null);
+  };
+
+  const clearResults = () => {
+    cancelSearch();
     setSearchItems([]);
     setSearchQuery('');
-    if (pendingRef.current?.kind === 'search') setPending(null);
     setOpenError(null);
   };
 
   const submitSearch = async (query: string) => {
     const generation = ++searchGenerationRef.current;
+    const abort = new AbortController();
+    searchAbortRef.current = abort;
     setPending({ kind: 'search' });
     setOpenError(null);
     setConfirmDeleteId(null);
     try {
-      const items = await searchYouTubeVideos(query);
+      const items = await searchYouTubeVideos(query, { signal: abort.signal });
       if (generation !== searchGenerationRef.current) return;
       setSearchItems(items);
       setSearchQuery(query);
@@ -284,6 +296,10 @@ export function HomeScreen({ storage, onOpenPlayer }: HomeProps) {
     if (pendingRef.current !== null || input.kind === 'empty') return;
     setError(null);
     if (input.kind === 'btw') {
+      if (settings === null) {
+        setError('Chưa đọc được cài đặt. Thử lại sau ít phút.');
+        return;
+      }
       if (!btwAvailable) {
         setBtwHintOpen(true);
         return;
@@ -328,6 +344,8 @@ export function HomeScreen({ storage, onOpenPlayer }: HomeProps) {
   };
 
   const openRecent = async (item: RecentItem) => {
+    // A tapped video wins over a search still loading; nothing else does.
+    if (pendingRef.current?.kind === 'search') cancelSearch();
     if (pendingRef.current !== null) return;
     setPending({ kind: 'recent' });
     const mode = await prepareRecentOpen(storage, item.videoId).catch(
@@ -350,6 +368,7 @@ export function HomeScreen({ storage, onOpenPlayer }: HomeProps) {
   };
 
   const [first, ...rest] = recents;
+  const recentsInert = pending !== null && pending.kind !== 'search';
 
   return (
     <main className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pt-4 pb-[calc(1rem+var(--tab-bar-clearance))]">
@@ -552,7 +571,7 @@ export function HomeScreen({ storage, onOpenPlayer }: HomeProps) {
             <RecentCard
               confirmDelete={confirmDeleteId === first.videoId}
               continueCard
-              inert={inert}
+              inert={recentsInert}
               item={first}
               mode={resumeMode ?? undefined}
               onConfirmDelete={() => void deleteVideo(first.videoId)}
@@ -570,7 +589,7 @@ export function HomeScreen({ storage, onOpenPlayer }: HomeProps) {
                   <li key={item.videoId}>
                     <RecentCard
                       confirmDelete={confirmDeleteId === item.videoId}
-                      inert={inert}
+                      inert={recentsInert}
                       item={item}
                       onConfirmDelete={() => void deleteVideo(item.videoId)}
                       onDeleteAsk={() => setConfirmDeleteId(item.videoId)}

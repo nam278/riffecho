@@ -1396,7 +1396,7 @@ function AiSection({
           custom system prompt above the provider config. */}
       <PreferenceToggle
         checked={settings.aiBtwEnabled}
-        hint="Mở bằng nút Hỏi AI ở Home/Player hoặc gõ /btw trong sheet Tra từ. Ở Player chat nối tiếp theo video với ngữ cảnh bạn chọn; ở Home hỏi nhanh không kèm video. Chat chỉ trong phiên app, không lưu lịch sử."
+        hint="Mở bằng nút Hỏi AI ở Home/Player, hoặc gõ /btw ở ô tìm trên màn Học hoặc trong sheet Tra từ. Ở Player chat nối tiếp theo video với ngữ cảnh bạn chọn; ở Home hỏi nhanh không kèm video. Chat chỉ trong phiên app, không lưu lịch sử."
         label="Bật /btw hỏi AI"
         onChange={(checked) => onPatch({ aiBtwEnabled: checked })}
       />
