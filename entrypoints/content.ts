@@ -585,6 +585,7 @@ function tick(timestamp: number): void {
 
   const result = loopTick(state, timestamp, video.currentTime * 1000, {
     frameMs,
+    durationMs: video.duration * 1000,
   });
   loopState = result.state;
   executeActions(result.actions, video);

@@ -27,6 +27,11 @@ export const MIN_RATE = 0.5;
 export const MAX_RATE = 2;
 export const MIN_LOOP_SAFETY_MS = 12;
 export const MAX_LOOP_SAFETY_MS = 30;
+/**
+ * How far before the media end a pass stops at the latest. Running into the
+ * end lets YouTube start the next video; this covers a few late frames.
+ */
+export const LOOP_END_GUARD_MS = 100;
 
 export type LoopConfig = {
   /** Riff start, inclusive, in integer milliseconds. */
@@ -104,6 +109,12 @@ export type LoopTickOptions = {
    * frameMs)`. Ignored otherwise, falling back to the fixed tail.
    */
   frameMs?: number;
+  /**
+   * Media duration. The stop threshold, tail included, stays
+   * `LOOP_END_GUARD_MS` short of it. Non-finite or non-positive values are
+   * ignored (unknown duration, live).
+   */
+  durationMs?: number;
 };
 
 /**
@@ -222,6 +233,19 @@ function startActions(startMs: number): LoopAction[] {
 }
 
 function resolveStopAtMs(
+  state: LoopState,
+  options: LoopTickOptions,
+): number {
+  const stopAtMs = tailStopAtMs(state, options);
+  const { durationMs } = options;
+  return durationMs !== undefined &&
+    Number.isFinite(durationMs) &&
+    durationMs > 0
+    ? Math.min(stopAtMs, durationMs - LOOP_END_GUARD_MS)
+    : stopAtMs;
+}
+
+function tailStopAtMs(
   state: LoopState,
   options: LoopTickOptions,
 ): number {

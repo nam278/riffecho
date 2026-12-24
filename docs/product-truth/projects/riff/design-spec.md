@@ -388,7 +388,7 @@ idle → playing → gap(0) → done        (v1.2: một lượt)
          └────────┴── stop → idle
 ```
 
-- `playing`: phát từ `startMs - 150ms` đến `endMs + 200ms`.
+- `playing`: phát từ `startMs - 150ms` đến `endMs + 200ms`, nhưng điểm dừng (kể cả đuôi) luôn cách cuối video ít nhất 100ms (2026-12-24): chạy tới hết media thì autoplay của YouTube có thể mở video khác.
 - `gap`: pause tại `end`. v1.2 luôn dùng `gapMs: 0`, nên tick kế tiếp vào `done`; engine vẫn giữ khả năng gap/repeats cho tương lai.
 - `done`: pause tại `startMs`, phát `LOOP_PHASE done`; người học bấm **Phát lại** để chạy thêm một lượt.
 - `repeats`: engine vẫn hỗ trợ 1–9; v1.2 luôn gửi `1`.
