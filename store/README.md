@@ -17,6 +17,7 @@ Everything needed to submit **RiffEcho 1.43.0** to the Chrome Web Store.
 | `assets/screenshot-popup.png` | 1280×800 — toolbar popup lookup and no-video /btw chat |
 | `assets/screenshot-style.png` | 1280×800 — Settings → Phụ đề; README only, the store takes five |
 | `assets/promo-440x280.png` | 440×280 small promo tile |
+| `assets/promo-tour.webp` | moving preview for the root README, cut from `promo/` (not a store asset) |
 | `assets/icon-128.png` | Store icon copy (source: `public/icon/128.png`) |
 | `assets/source/` | HTML template, Playwright renderer, raw captures and fonts to rebuild the graphics |
 | `mobile/home.png` | Mobile (iOS/Android shared, 1206×2622) — Home: paste link, quick lookup/`/btw`, continue card |

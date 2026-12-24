@@ -8,6 +8,10 @@ RiffEcho lấy phụ đề của video, chia thành từng câu, rồi cho bạn
 
 Không tài khoản, không backend, không lưu bản ghi âm. Mọi thứ chạy ngay trong Chrome, cạnh video đang xem.
 
+[![Video giới thiệu RiffEcho: xem, luyện nói, nghe chép, game Tây Du Ký, app điện thoại và năm giao diện](store/assets/promo-tour.webp)](https://github.com/nam278/riffecho/releases/download/promo-2026-12/riffecho-full-tour.mp4)
+
+[Tải video giới thiệu đầy đủ (74 giây, có tiếng)](https://github.com/nam278/riffecho/releases/download/promo-2026-12/riffecho-full-tour.mp4) · [mã nguồn video](promo/README.md)
+
 ![RiffEcho trên YouTube: phụ đề song ngữ dưới player, panel trong trang và câu đang luyện](store/assets/screenshot-hero.png)
 
 ## Tính năng chính

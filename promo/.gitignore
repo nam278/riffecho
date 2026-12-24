@@ -1,0 +1,7 @@
+/target/
+/out/
+.DS_Store
+# Frames, strips and renders written next to the crate while checking a cut
+/*.png
+/*.mp4
+/*.wav
