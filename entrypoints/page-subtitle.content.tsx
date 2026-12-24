@@ -795,7 +795,12 @@ export default defineContentScript({
         const youtubeText =
           youtube === null
             ? null
-            : translationForRange(youtube.segments, cell.startMs, cell.endMs);
+            : translationForRange(
+                youtube.segments,
+                cell.startMs,
+                cell.endMs,
+                cell.afterMs,
+              );
 
         if (!autoPreferAi) {
           if (youtubeText !== null) {
@@ -841,6 +846,7 @@ export default defineContentScript({
                 response.result.segments,
                 cell.startMs,
                 cell.endMs,
+                cell.afterMs,
               );
               if (tlangText !== null) {
                 return tlangText;

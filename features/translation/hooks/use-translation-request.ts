@@ -57,6 +57,7 @@ export function useTranslationRequest(input: UseRiffTranslationInput) {
   } = input;
   const rangeStart = range?.startMs ?? null;
   const rangeEnd = range?.endMs ?? null;
+  const rangeAfter = range?.afterMs;
 
   const clientRef = useRef<TranslatorClient | null | undefined>(undefined);
   if (clientRef.current === undefined) {
@@ -217,6 +218,7 @@ export function useTranslationRequest(input: UseRiffTranslationInput) {
               result.segments,
               rangeStart,
               rangeEnd,
+              rangeAfter,
             );
             // One fetch already carries every cue; the riff list reuses it.
             setYoutubeCues({
@@ -397,6 +399,7 @@ export function useTranslationRequest(input: UseRiffTranslationInput) {
               retry.result.segments,
               rangeStart,
               rangeEnd,
+              rangeAfter,
             );
             if (translated !== null) {
               youtubeFailureKeyRef.current = null;
@@ -550,6 +553,7 @@ export function useTranslationRequest(input: UseRiffTranslationInput) {
     contextAfter,
     rangeStart,
     rangeEnd,
+    rangeAfter,
     videoId,
     tabId,
     retryCount,

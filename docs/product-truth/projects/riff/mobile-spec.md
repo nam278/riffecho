@@ -820,7 +820,7 @@ fetchAndroidTranscript(videoId, {
 5. Thất bại → map reason → UI; giữ cache cũ nếu có; cho retry 1 lần.
 6. Dịch VI:
    - Nếu bật dịch + nguồn YouTube: gọi `fetchAndroidTranscript(videoId, { translateTo: 'vi', preferNativeVi })`.
-   - Lưu `mobile:vi:<id>`; mỗi cue dịch thuộc đúng một câu theo ô thời gian của câu (`sentenceCell`, design spec §6.6, 2026-12-24).
+   - Lưu `mobile:vi:<id>`; mỗi cue dịch thuộc nhiều nhất một câu theo ô thời gian của câu (`sentenceCell`, design spec §6.6, 2026-12-24); cue ghi công và cue hết trước câu tiếng Anh đầu tiên không hiện.
    - Nếu track VI native có sẵn, đánh dấu `translated: false`; nếu `tlang`, `translated: true`.
 7. AI translation: chỉ khi nguồn AI hoặc fallback được bật; dùng `AI_TRANSLATION_SYSTEM_PROMPT`, batch tối đa 3 câu, cache `ai-translation:<id>`.
 

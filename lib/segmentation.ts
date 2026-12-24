@@ -152,6 +152,50 @@ function removeNoise(raw: string): { clean: string; breaks: number[] } {
   return { clean, breaks: breaks.sort((a, b) => a - b) };
 }
 
+/* -------------------------------------------------------------------------- */
+/* Credits                                                                    */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Human caption tracks, English and translated, often open with who made them.
+ * Such a cue is nobody speaking.
+ */
+const CREDIT_LABEL = new RegExp(
+  [
+    '(?:transcriber|translator|reviewer|editor)s?\\s*:',
+    '(?:translated|reviewed|transcribed|subtitled|captioned)\\s+by(?![\\p{L}])\\s*:?',
+    '(?:subtitles?|captions?|captioning|subtitling)\\s+by(?![\\p{L}])\\s*:?',
+    '(?:(?:người\\s+)?(?:dịch|biên\\s+dịch|phiên\\s+dịch|hiệu\\s+đính|duyệt|chép\\s+lời|đánh\\s+giá|xem\\s+xét)|dịch\\s+giả|biên\\s+tập|phụ\\s+đề|chuyển\\s+ngữ)\\s*:',
+    '(?:dịch|biên\\s+dịch|hiệu\\s+đính|phụ\\s+đề)\\s+bởi(?![\\p{L}])\\s*:?',
+  ].join('|'),
+  'giu',
+);
+/** Words a list of names may hold without a capital. */
+const CREDIT_JOINERS = new Set(['and', 'và', 'the', 'community']);
+const MAX_CREDIT_NAMES = 8;
+
+/** Whether the whole cue is credit labels, each followed only by names. */
+export function isCreditCue(text: string): boolean {
+  const [before, ...named] = text
+    .normalize('NFC')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .split(CREDIT_LABEL);
+  if (before !== '' || named.length === 0) return false;
+  return named.every((names) => {
+    const tokens = names
+      .split(/[\s,;|&/]+/)
+      .map((token) => token.replace(/^[-–—.()]+|[-–—.()]+$/g, ''))
+      .filter(Boolean);
+    return (
+      tokens.length <= MAX_CREDIT_NAMES &&
+      tokens.every(
+        (token) => /^\p{Lu}/u.test(token) || CREDIT_JOINERS.has(token),
+      )
+    );
+  });
+}
+
 type Piece = { text: string; offsetMs: number };
 
 /** The words of one cue with interpolated start times. */
@@ -259,7 +303,9 @@ const EMPTY_BREAK: TimedToken = {
 };
 
 function timedWords(cues: readonly CaptionCue[]): Word[] {
-  const sorted = [...cues].sort((a, b) => a.startMs - b.startMs);
+  const sorted = cues
+    .filter((cue) => !isCreditCue(cue.text))
+    .sort((a, b) => a.startMs - b.startMs);
   // The next later start of each cue, found in one backward pass.
   const nextStarts = new Array<number>(sorted.length);
   let later = Number.POSITIVE_INFINITY;
@@ -532,6 +578,7 @@ export function captionLines(cues: readonly CaptionCue[]): Segment[] {
   const sorted = [...cues].sort((a, b) => a.startMs - b.startMs);
   const lines: Segment[] = [];
   for (const cue of sorted) {
+    if (isCreditCue(cue.text)) continue;
     const text = removeNoise(cue.text)
       .clean.replace(new RegExp(`${CENSOR_MARK}+`, 'g'), '[ __ ]')
       .replace(/\s+/g, ' ')

@@ -251,16 +251,25 @@ function cleanCueText(text: string): string {
   return text.replace(/\s+/g, ' ').trim();
 }
 
+export type SentenceCell = {
+  startMs: number;
+  endMs: number;
+  /** A line must still be on screen after this. */
+  afterMs?: number;
+};
+
 /**
  * The stretch of timeline whose translated lines belong to one sentence: from
  * its start to the next sentence's start, the first from 0 and the last open.
  * Together the cells cover the timeline, so every line belongs to exactly one
- * sentence. A range that is none of the sentences is kept as it is.
+ * sentence, except one that is over (`afterMs`) before the first sentence
+ * starts: a title or credit that nobody says in English. A range that is none
+ * of the sentences is kept as it is.
  */
 export function sentenceCell(
   sentences: readonly Pick<Segment, 'startMs'>[],
   sentence: Pick<Segment, 'startMs' | 'endMs'>,
-): { startMs: number; endMs: number } {
+): SentenceCell {
   let known = false;
   let first = true;
   let next = Number.POSITIVE_INFINITY;
@@ -269,9 +278,10 @@ export function sentenceCell(
     else if (startMs === sentence.startMs) known = true;
     else if (startMs < next) next = startMs;
   }
-  return known
-    ? { startMs: first ? 0 : sentence.startMs, endMs: next }
-    : { startMs: sentence.startMs, endMs: sentence.endMs };
+  if (!known) return { startMs: sentence.startMs, endMs: sentence.endMs };
+  return first
+    ? { startMs: 0, endMs: next, afterMs: sentence.startMs }
+    : { startMs: sentence.startMs, endMs: next };
 }
 
 /**
@@ -284,6 +294,7 @@ export function translationForRange(
   segments: readonly Pick<Segment, 'startMs' | 'endMs' | 'text'>[],
   startMs: number,
   endMs: number,
+  afterMs = 0,
 ): string | null {
   if (!(endMs > startMs)) {
     return null;
@@ -292,7 +303,7 @@ export function translationForRange(
   const inside = segments
     .filter((segment) => {
       const middle = (segment.startMs + segment.endMs) / 2;
-      return middle >= startMs && middle < endMs;
+      return middle >= startMs && middle < endMs && segment.endMs > afterMs;
     })
     .sort((a, b) => a.startMs - b.startMs);
 
@@ -314,7 +325,12 @@ export function segmentTranslationsFromCues(
   const translations = new Map<string, string>();
   for (const segment of segments) {
     const cell = sentenceCell(segments, segment);
-    const text = translationForRange(cues, cell.startMs, cell.endMs);
+    const text = translationForRange(
+      cues,
+      cell.startMs,
+      cell.endMs,
+      cell.afterMs,
+    );
     if (text !== null) {
       translations.set(segment.id, text);
     }

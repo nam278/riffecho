@@ -420,7 +420,7 @@ describe('sentence cells', () => {
 
   it('covers the timeline from one sentence start to the next', () => {
     expect(sentences.map((item) => sentenceCell(sentences, item))).toEqual([
-      { startMs: 0, endMs: 9000 },
+      { startMs: 0, endMs: 9000, afterMs: 1000 },
       { startMs: 9000, endMs: 11_000 },
       { startMs: 11_000, endMs: Number.POSITIVE_INFINITY },
     ]);
@@ -435,7 +435,8 @@ describe('sentence cells', () => {
 
   it('gives every translated line to exactly one sentence', () => {
     const cues = [
-      { startMs: 0, endMs: 800, text: 'trước câu đầu' },
+      // Starts before the first sentence and runs into it.
+      { startMs: 0, endMs: 1200, text: 'mở đầu' },
       { startMs: 1000, endMs: 2500, text: 'câu một' },
       // Outlasts its sentence: its midpoint is in the silence after it.
       { startMs: 2500, endMs: 9000, text: 'còn tiếp' },
@@ -445,9 +446,24 @@ describe('sentence cells', () => {
     ];
 
     expect([...segmentTranslationsFromCues(sentences, cues)]).toEqual([
-      ['a', 'trước câu đầu câu một còn tiếp'],
+      ['a', 'mở đầu câu một còn tiếp'],
       ['c', 'giữa hai câu sau câu cuối'],
     ]);
+  });
+
+  it('leaves a line that ends before the first sentence to no sentence', () => {
+    const cues = [
+      { startMs: 0, endMs: 1000, text: 'tựa đề' },
+      { startMs: 1000, endMs: 2500, text: 'câu một' },
+    ];
+
+    expect([...segmentTranslationsFromCues(sentences, cues)]).toEqual([
+      ['a', 'câu một'],
+    ]);
+    const cell = sentenceCell(sentences, sentences[0]!);
+    expect(
+      translationForRange(cues, cell.startMs, cell.endMs, cell.afterMs),
+    ).toBe('câu một');
   });
 });
 

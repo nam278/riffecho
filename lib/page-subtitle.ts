@@ -146,7 +146,14 @@ export function pageSubtitleAiPrefetchTargets(
       return true;
     }
     const cell = sentenceCell(segments, segment);
-    return translationForRange(nativeCues, cell.startMs, cell.endMs) === null;
+    return (
+      translationForRange(
+        nativeCues,
+        cell.startMs,
+        cell.endMs,
+        cell.afterMs,
+      ) === null
+    );
   });
 }
 

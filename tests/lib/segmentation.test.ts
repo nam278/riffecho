@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
+import { isCreditCue } from '@/lib/segmentation';
 import {
   PARSER_VERSION,
   mergeCuesIntoSegments,
@@ -56,8 +57,48 @@ function expectWellFormed(segments: readonly Segment[]) {
 }
 
 describe('parser version', () => {
-  it('is 4, so cached transcripts re-segment', () => {
-    expect(PARSER_VERSION).toBe(4);
+  it('is 5, so cached transcripts re-segment', () => {
+    expect(PARSER_VERSION).toBe(5);
+  });
+});
+
+describe('credit cues', () => {
+  it.each([
+    'Transcriber: Trang Nguyen\nReviewer: Hồng Khánh LÊ',
+    'Translator: Nhu PHAM Reviewer: Ai Van Tran',
+    'TRANSLATOR: ANH TRAN',
+    'Translated by John Smith.',
+    'Subtitles by the Amara.org community',
+    'Captioning by CaptionMax',
+    'Người dịch: Trần Thị Thu\nNgười hiệu đính: Lê Anh',
+    'Biên dịch: Nguyễn Văn A & Phạm B',
+    'Hiệu đính: Mai',
+    'Dịch bởi Ngọc Anh',
+  ])('drops %j', (credit) => {
+    expect(isCreditCue(credit)).toBe(true);
+  });
+
+  it.each([
+    'Translator: it is a strange job to have, honestly.',
+    'The reviewer: a person nobody likes.',
+    'Translated by a machine, the sentence made no sense.',
+    'Người dịch giỏi luôn đọc hết câu.',
+    'My translator, Anna, is here.',
+    'Reviewed by 2015, the plan was dead.',
+  ])('keeps %j', (speech) => {
+    expect(isCreditCue(speech)).toBe(false);
+  });
+
+  it('leaves them out of the sentences and of translated lines', () => {
+    const body = doc(
+      run(0, 'Transcriber: Trang Nguyen Reviewer: Peter Van', 100),
+      run(4000, 'So this is where my talk begins today.', 400),
+    );
+    expect(texts(body)).toEqual(['So this is where my talk begins today.']);
+    const parsed = parseTranscriptBody(body, undefined, { perCue: true });
+    expect(parsed.ok && parsed.segments.map((line) => line.text)).toEqual([
+      'So this is where my talk begins today.',
+    ]);
   });
 });
 
