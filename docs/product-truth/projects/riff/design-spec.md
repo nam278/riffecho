@@ -275,7 +275,7 @@ export type LoopEvent =
 ```
 
 - `PLAY_RIFF` mang đủ `repeats` và `gapMs`; content script sở hữu loop. v1.2 luôn gửi `repeats: 1, gapMs: 0`.
-- `LOOP_PHASE` báo để side panel hiện “Đang phát / Đã dừng”; không còn đếm lượt.
+- `LOOP_PHASE` báo để side panel hiện “Đang phát / Đã dừng”; không còn đếm lượt. Video bị pause giữa lượt không phải do loop (learner bấm trên YouTube, hoặc trang tự dừng) thì content script bỏ lượt và gửi `LOOP_STOPPED { reason: 'user' }`; bấm Play lại trên YouTube là phát bình thường (2026-12-24).
 - `STOP` dừng loop và pause video; trả `wasPlaying: true` khi chính lệnh này dừng một video đang phát (quảng cáo không tính).
 - `RESUME` (2026-12-24) chỉ để trả lại video cho Xem sau khi đóng card tra từ/Giải thích: gọi `play()`, không seek, không loop.
 - `SET_RATE` áp dụng giữa chừng; content script re-apply sau seek/ad.

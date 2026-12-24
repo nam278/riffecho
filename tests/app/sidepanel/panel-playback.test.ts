@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // @vitest-environment-options { "url": "https://www.youtube.com/watch?v=vidvidvid01" }
-/** A sentence that ends where the video ends. */
+/** How a pass over one sentence ends. */
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { startExtension, type Extension } from './support/panel-harness';
@@ -32,4 +32,26 @@ describe('a pass over the last sentence', () => {
       expect(ext.clock.now()).toBeCloseTo(9, 1);
     },
   );
+});
+
+describe('pausing on YouTube in the middle of a sample', () => {
+  it('ends the pass, so the card is no longer on “playing”', async () => {
+    ext = await startExtension();
+    await ext.run(() => ext.panel().handleModeChange('practice'));
+    await ext.wait(1500);
+    await ext.run(() => ext.panel().handlePlay());
+    await ext.wait(300);
+    expect(ext.store.getState().loopPhase).toBe('playing');
+
+    await ext.run(() => ext.video.pause());
+    await ext.wait(100);
+
+    expect(ext.store.getState().loopPhase).toBe('idle');
+
+    // Play on YouTube now plays on, past the sentence.
+    await ext.run(() => ext.video.play());
+    await ext.wait(1500);
+    expect(ext.clock.paused).toBe(false);
+    expect(ext.clock.now()).toBeGreaterThan(2);
+  });
 });

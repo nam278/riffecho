@@ -583,6 +583,18 @@ function tick(timestamp: number): void {
     return;
   }
 
+  // The loop's own pauses leave the playing phase or arm a new play, so this
+  // one came from the page: YouTube or the learner on it.
+  if (
+    state.phase === 'playing' &&
+    state.phaseStartedAtMs !== null &&
+    video.paused &&
+    !video.ended
+  ) {
+    stopLoop('user', { pauseVideo: false });
+    return;
+  }
+
   const result = loopTick(state, timestamp, video.currentTime * 1000, {
     frameMs,
     durationMs: video.duration * 1000,
