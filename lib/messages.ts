@@ -117,7 +117,12 @@ export type RouteResponse =
   | RouteError;
 
 /** Side panel / background → content script commands (design spec §5). */
-export type Msg =
+export type Msg = Command & {
+  /** The sender's window: without a `tabId`, its active tab is meant. */
+  windowId?: number;
+};
+
+type Command =
   | { type: 'GET_VIDEO_STATE'; tabId?: number }
   | {
       type: 'PLAY_RIFF';

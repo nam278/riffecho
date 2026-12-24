@@ -72,6 +72,7 @@ Object.defineProperty(FakeRecognition.prototype, 'processLocally', {
 });
 
 export const microphone = {
+  permission: 'granted' as PermissionState,
   /** `DOMException` name the next `getUserMedia` fails with. */
   error: null as string | null,
   opened: 0,
@@ -111,14 +112,20 @@ class FakeMediaRecorder extends EventTarget {
 }
 
 export function installMedia() {
-  Object.assign(microphone, { error: null, opened: 0, recorders: 0, recording: 0 });
+  Object.assign(microphone, {
+    permission: 'granted',
+    error: null,
+    opened: 0,
+    recorders: 0,
+    recording: 0,
+  });
   FakeRecognition.beforeEnd = null;
   FakeRecognition.swallowsStop = false;
   vi.stubGlobal('SpeechRecognition', FakeRecognition);
   vi.stubGlobal('MediaRecorder', FakeMediaRecorder);
   Object.defineProperty(navigator, 'permissions', {
     configurable: true,
-    value: { query: async () => ({ state: 'granted' }) },
+    value: { query: async () => ({ state: microphone.permission }) },
   });
   Object.defineProperty(navigator, 'mediaDevices', {
     configurable: true,

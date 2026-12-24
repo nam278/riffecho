@@ -30,6 +30,7 @@ import { resolveDeviceSpeechSupport } from '@/lib/device-speech';
 import type { Take } from '@/lib/recorder';
 
 import { canStartRecording, previousSegmentId } from './rules';
+import { useRiffStore } from './store';
 import type { PanelState } from './use-panel-state';
 
 export function usePanelDrill(
@@ -38,6 +39,7 @@ export function usePanelDrill(
 ) {
   const {
     activeSegment,
+    away,
     controlsDisabled,
     dictationGame,
     dictationIgnoreEdgeExtrasPreference,
@@ -45,6 +47,7 @@ export function usePanelDrill(
     mode,
     modeCapabilities,
     nextRiffId,
+    presentVideoId,
     range,
     riffDurationMs,
     sentenceReward,
@@ -158,7 +161,7 @@ export function usePanelDrill(
   const stopRiffRef = useRef(session.stopRiff);
   stopRiffRef.current = session.stopRiff;
   const drillActive = modeCapabilities.drill;
-  const drillVideoId = view.videoId;
+  const drillVideoId = presentVideoId;
   const drillTabId = view.tabId;
   useEffect(() => {
     if (!drillActive || drillVideoId === null) {
@@ -186,6 +189,31 @@ export function usePanelDrill(
   useEffect(() => {
     stopHiddenPlayback();
   }, [stopHiddenPlayback]);
+
+  // The learner left the video: a running take is stopped and kept, one still
+  // getting ready is cancelled. Nothing records in the background.
+  useEffect(() => {
+    if (!away) {
+      return;
+    }
+    takePlayback.cancel();
+    recorder.stop();
+  }, [away, takePlayback.cancel, recorder.stop]);
+
+  // The same when the panel itself is hidden (in-page, on a tab switch). The
+  // microphone permission tab hides it on purpose, so that one does not count.
+  useEffect(() => {
+    const stopTake = () => {
+      if (
+        document.visibilityState === 'hidden' &&
+        !useRiffStore.getState().permissionPageOpen
+      ) {
+        recorder.stop();
+      }
+    };
+    document.addEventListener('visibilitychange', stopTake);
+    return () => document.removeEventListener('visibilitychange', stopTake);
+  }, [recorder.stop]);
 
   useEffect(() => {
     if (lastVideoIdRef.current === view.videoId) {

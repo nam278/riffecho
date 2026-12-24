@@ -14,6 +14,35 @@ type RuntimeLike = {
   sendMessage?: (message: unknown) => Promise<unknown>;
 };
 
+type WindowsLike = {
+  getCurrent?: () => Promise<{ id?: number } | undefined>;
+};
+
+/** The window this document is in; a panel never moves to another one. */
+let ownWindowId: number | undefined;
+
+/**
+ * A command that names no tab is for the active tab of the sender's own
+ * window, not of whichever window has the focus.
+ */
+async function fromOwnWindow(message: Msg): Promise<Msg> {
+  if (message.tabId !== undefined) {
+    return message;
+  }
+  if (ownWindowId === undefined) {
+    const windows = (globalThis as { chrome?: { windows?: WindowsLike } })
+      .chrome?.windows;
+    try {
+      ownWindowId = (await windows?.getCurrent?.())?.id;
+    } catch {
+      // No window to name: the router falls back to the focused one.
+    }
+  }
+  return ownWindowId === undefined
+    ? message
+    : { ...message, windowId: ownWindowId };
+}
+
 function runtime(): RuntimeLike | null {
   const chromeApi = (
     globalThis as { chrome?: { runtime?: RuntimeLike } }
@@ -28,7 +57,7 @@ export async function sendRouteMessage(message: Msg): Promise<RouteResponse | nu
   }
 
   try {
-    const response = await api.sendMessage(message);
+    const response = await api.sendMessage(await fromOwnWindow(message));
     return isRouteResponse(response) ? response : null;
   } catch {
     return null;

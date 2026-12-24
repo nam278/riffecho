@@ -5,14 +5,14 @@
 
 import type { StoreApi } from 'zustand';
 
-import { defaultManualDraft, type PanelStatus } from '../rules';
+import { defaultManualDraft, isAwayStatus, type PanelStatus } from '../rules';
 import {
   metaFromRecord,
   metaFromTranscript,
   pickActiveSegmentId,
   resetRiffDataForVideoChange,
 } from './initial';
-import type { RiffActions, RiffStore } from './types';
+import type { RiffActions, RiffData, RiffStore } from './types';
 
 type Set = StoreApi<RiffStore>['setState'];
 type Get = StoreApi<RiffStore>['getState'];
@@ -30,6 +30,30 @@ type VideoActions = Pick<
   | 'applyTranscriptFailure'
 >;
 
+/**
+ * The panel lost sight of its video: keep the session for when it comes back.
+ * With no session there is nothing to keep, so start clean.
+ */
+function setAside(
+  state: RiffData,
+  overrides: Partial<RiffData> & Pick<RiffData, 'status'>,
+): Partial<RiffData> {
+  const away: Partial<RiffData> = {
+    routeError: null,
+    currentTimeMs: 0,
+    durationMs: 0,
+    paused: true,
+    isAd: false,
+    isLive: false,
+    transcriptLoading: false,
+    loopPhase: 'idle',
+    ...overrides,
+  };
+  return state.videoId === null
+    ? resetRiffDataForVideoChange(state, away)
+    : away;
+}
+
 export function createVideoActions(set: Set, get: Get): VideoActions {
   return {
     applyVideoState(videoState) {
@@ -44,40 +68,32 @@ export function createVideoActions(set: Set, get: Get): VideoActions {
         0,
         Math.round(Number.isFinite(videoState.duration) ? videoState.duration * 1000 : 0),
       );
-      const identityChanged = state.tabId !== tabId || state.videoId !== videoId;
       const noVideo = !videoState.hasVideo || videoId === null;
 
       if (noVideo) {
-        if (
-          state.status === 'no-video' &&
-          state.tabId === tabId &&
-          state.videoId === null
-        ) {
-          set({
-            currentTimeMs,
-            durationMs,
-            paused: videoState.paused,
-            isAd: videoState.isAd,
-            isLive: videoState.isLive,
-          });
+        const player = {
+          currentTimeMs,
+          durationMs,
+          paused: videoState.paused,
+          isAd: videoState.isAd,
+          isLive: videoState.isLive,
+        };
+        if (state.status === 'no-video' && state.tabId === tabId) {
+          set(player);
           return { reset: false };
         }
 
-        set({
-          ...resetRiffDataForVideoChange(state, {
-            status: 'no-video',
-            tabId,
-            videoId: null,
-            currentTimeMs,
-            durationMs,
-            paused: videoState.paused,
-            isAd: videoState.isAd,
-            isLive: videoState.isLive,
-            transcriptLoading: false,
-          }),
-        });
-        return { reset: true };
+        set(setAside(state, { status: 'no-video', tabId, ...player }));
+        return { reset: state.videoId === null };
       }
+
+      // Back on the same video, the session in memory is the session. Without
+      // a transcript there is none worth keeping, so load again.
+      const away = isAwayStatus(state.status);
+      const worthKeeping = state.segments !== null || state.failure !== null;
+      const identityChanged =
+        state.videoId !== videoId ||
+        ((away || state.tabId !== tabId) && !worthKeeping);
 
       if (identityChanged) {
         set({
@@ -97,11 +113,20 @@ export function createVideoActions(set: Set, get: Get): VideoActions {
       }
 
       set({
+        tabId,
         currentTimeMs,
         durationMs,
         paused: videoState.paused,
         isAd: videoState.isAd,
         isLive: videoState.isLive,
+        // Another tab showing this video has none of this one's loop.
+        ...(state.tabId !== tabId ? { loopPhase: 'idle' as const } : {}),
+        ...(away
+          ? {
+              status: state.segments ? ('ready' as const) : ('manual' as const),
+              routeError: null,
+            }
+          : {}),
         ...(videoState.isLive && state.status !== 'live-unsupported'
           ? {
               status: 'live-unsupported' as const,
@@ -120,53 +145,22 @@ export function createVideoActions(set: Set, get: Get): VideoActions {
 
     markNoYouTubeTab() {
       const state = get();
-      if (state.status === 'no-youtube-tab' && state.videoId === null) {
+      if (state.status === 'no-youtube-tab') {
         return;
       }
-      set({
-        ...resetRiffDataForVideoChange(state, {
-          status: 'no-youtube-tab',
-          tabId: null,
-          videoId: null,
-          currentTimeMs: 0,
-          durationMs: 0,
-          paused: true,
-          isAd: false,
-          isLive: false,
-          transcriptLoading: false,
-        }),
-      });
+      set(setAside(state, { status: 'no-youtube-tab' }));
     },
 
     markContentUnavailable() {
       const state = get();
-      if (state.status === 'content-unavailable' && state.videoId === null) {
+      if (state.status === 'content-unavailable') {
         return;
       }
-      set({
-        ...resetRiffDataForVideoChange(state, {
-          status: 'content-unavailable',
-          tabId: null,
-          videoId: null,
-          currentTimeMs: 0,
-          durationMs: 0,
-          paused: true,
-          isAd: false,
-          isLive: false,
-          transcriptLoading: false,
-        }),
-      });
+      set(setAside(state, { status: 'content-unavailable' }));
     },
 
     markRouteError(code) {
-      const state = get();
-      set({
-        ...resetRiffDataForVideoChange(state, {
-          status: 'error',
-          routeError: code,
-          transcriptLoading: false,
-        }),
-      });
+      set(setAside(get(), { status: 'error', routeError: code }));
     },
 
     resetForVideoChange() {

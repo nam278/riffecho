@@ -20,6 +20,7 @@ import {
 } from '@/app/sidepanel/progress';
 import {
   createDefaultProgress,
+  isAwayStatus,
   planTranscriptLoad,
   transcriptFailureCopy,
   useRiffStore,
@@ -49,11 +50,21 @@ export function useTranscriptLoader() {
   const loadSeq = useRef(0);
   const loadingFor = useRef<string | null>(null);
 
+  // A reply for a video the panel has left is dropped, so the session never
+  // takes on a failure that only says the learner went away.
+  const isCurrentLoad = useCallback((seq: number, videoId: string) => {
+    const state = useRiffStore.getState();
+    return (
+      seq === loadSeq.current &&
+      state.videoId === videoId &&
+      !isAwayStatus(state.status)
+    );
+  }, []);
+
   const requestTranscript = useCallback(
     async (videoId: string, seq: number, background: boolean): Promise<void> => {
       const tabId = useRiffStore.getState().tabId ?? undefined;
-      const isCurrent = () =>
-        seq === loadSeq.current && useRiffStore.getState().videoId === videoId;
+      const isCurrent = () => isCurrentLoad(seq, videoId);
 
       let retries = 0;
       for (;;) {
@@ -124,7 +135,7 @@ export function useTranscriptLoader() {
         return;
       }
     },
-    [],
+    [isCurrentLoad],
   );
 
   const loadVideo = useCallback(
@@ -135,8 +146,7 @@ export function useTranscriptLoader() {
 
       const seq = ++loadSeq.current;
       loadingFor.current = videoId;
-      const isCurrent = () =>
-        seq === loadSeq.current && useRiffStore.getState().videoId === videoId;
+      const isCurrent = () => isCurrentLoad(seq, videoId);
 
       try {
         useRiffStore.getState().beginTranscriptLoad(videoId);
@@ -179,7 +189,7 @@ export function useTranscriptLoader() {
         }
       }
     },
-    [requestTranscript],
+    [isCurrentLoad, requestTranscript],
   );
 
   return { loadVideo };

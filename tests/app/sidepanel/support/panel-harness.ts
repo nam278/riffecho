@@ -37,6 +37,11 @@ export const anchor = { left: 0, top: 0, right: 10, bottom: 10 };
 
 type Listener = (...args: any[]) => unknown;
 
+/** What the tab is showing, as the content script reads it. */
+function currentVideoId() {
+  return new URL(location.href).searchParams.get('v') ?? '';
+}
+
 /** A `<video>` whose clock follows the faked time. */
 function createVideo() {
   const clock = {
@@ -146,6 +151,7 @@ export async function startExtension(options: ExtensionOptions = {}) {
   });
   vi.resetModules();
   document.body.replaceChildren();
+  history.replaceState(null, '', `/watch?v=${VIDEO_ID}`);
 
   const { clock, player, video } = createVideo();
   const relay = (event: MessageEvent) => {
@@ -156,7 +162,7 @@ export async function startExtension(options: ExtensionOptions = {}) {
         source: window as unknown as Window,
         data: createPlayerDataReply(
           {
-            videoId: VIDEO_ID,
+            videoId: currentVideoId(),
             isLive: false,
             metadata: {
               title: 't',
@@ -185,6 +191,19 @@ export async function startExtension(options: ExtensionOptions = {}) {
     focusedWindow: 1,
     transcriptDelayMs: 0,
     transcriptFetches: 0,
+    /** A definitive caption failure instead of the sentences. */
+    transcriptFails: false,
+  };
+  /** The tab's own navigation; the content script notices on its next poll. */
+  const navigate = async (path: string) => {
+    history.pushState(null, '', path);
+    await wait(1500);
+  };
+  /** Window 1 shows something else, or the YouTube tab again. */
+  const showTab = async (tab: { id: number; url: string }) => {
+    world.windows[1] = tab;
+    await run(() => activated.forEach((listener) => listener()));
+    await wait(1200);
   };
   /** Everything the panel sent besides the polls, in order. */
   const commands: Msg[] = [];
@@ -204,9 +223,12 @@ export async function startExtension(options: ExtensionOptions = {}) {
         await new Promise((resolve) =>
           window.setTimeout(resolve, world.transcriptDelayMs),
         );
+        if (world.transcriptFails) {
+          return { ok: false, reason: 'login-required' };
+        }
         return {
           ok: true,
-          videoId: VIDEO_ID,
+          videoId: message.videoId,
           title: 't',
           channel: 'c',
           durationMs: clock.duration * 1000,
@@ -337,8 +359,8 @@ export async function startExtension(options: ExtensionOptions = {}) {
     video,
     wait,
     run,
-    /** Chrome tells the panel that some tab became active. */
-    activateTab: () => run(() => activated.forEach((listener) => listener())),
+    navigate,
+    showTab,
     setHidden: (hidden: boolean) => {
       Object.defineProperty(document, 'visibilityState', {
         configurable: true,

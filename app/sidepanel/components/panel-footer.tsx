@@ -58,6 +58,10 @@ export function PanelFooter({ panel }: PanelFooterProps) {
     view,
   } = panel;
   const [typing, setTyping] = useState(false);
+  // The empty state has the panel to itself; the session waits in memory.
+  if (panel.away) {
+    return null;
+  }
 
   const progress = headerProgress({
     drill: modeCapabilities.drill,

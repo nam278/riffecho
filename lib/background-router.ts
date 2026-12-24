@@ -37,7 +37,8 @@ export type RouterTab = { id?: number; url?: string };
  */
 export type RouterPorts = {
   getTab: (tabId: number) => Promise<RouterTab | undefined>;
-  queryActiveTab: () => Promise<RouterTab | undefined>;
+  /** The active tab of `windowId`, or of the focused window without one. */
+  queryActiveTab: (windowId?: number) => Promise<RouterTab | undefined>;
   sendToTab: (tabId: number, message: Msg) => Promise<unknown>;
   fetchFallback: (
     videoId: string,
@@ -173,6 +174,9 @@ function readCommand(value: unknown): Msg | null {
   if (value.tabId !== undefined && typeof value.tabId !== 'number') {
     return null;
   }
+  if (value.windowId !== undefined && typeof value.windowId !== 'number') {
+    return null;
+  }
   if (
     value.type === 'FETCH_TRANSCRIPT' &&
     (typeof value.videoId !== 'string' || value.videoId.length === 0)
@@ -222,14 +226,14 @@ async function routeCommand(
     message.type === 'OPEN_IN_PAGE_PANEL' ||
     message.type === 'CLOSE_IN_PAGE_PANEL'
   ) {
-    const tab = await resolveWatchTab(message.tabId, ports);
+    const tab = await resolveWatchTab(message, ports);
     if (!tab.ok) {
       return tab;
     }
     return routeCommandAck(tab.tabId, message, ports);
   }
 
-  const tab = await resolveYouTubeTab(message.tabId, ports);
+  const tab = await resolveYouTubeTab(message, ports);
   if (!tab.ok) {
     return tab;
   }
@@ -246,13 +250,15 @@ async function routeCommand(
 
 type ResolvedTab = { ok: true; tabId: number } | RouteError;
 
+type TabTarget = Pick<Msg, 'tabId' | 'windowId'>;
+
 /**
  * Resolve exactly one tab. An explicit `tabId` is used as given (a tab object
  * with a different id would mean it navigated); the active tab contributes its
  * own id. A dead id and a failed query both mean "no tab", never a blind send.
  */
 async function lookupTab(
-  tabId: number | undefined,
+  { tabId, windowId }: TabTarget,
   ports: RouterPorts,
 ): Promise<{ tab: RouterTab; tabId: number } | null> {
   if (typeof tabId === 'number') {
@@ -265,7 +271,7 @@ async function lookupTab(
   }
 
   try {
-    const tab = await ports.queryActiveTab();
+    const tab = await ports.queryActiveTab(windowId);
     if (tab && typeof tab.id === 'number') {
       return { tab, tabId: tab.id };
     }
@@ -276,10 +282,10 @@ async function lookupTab(
 }
 
 async function resolveYouTubeTab(
-  tabId: number | undefined,
+  target: TabTarget,
   ports: RouterPorts,
 ): Promise<ResolvedTab> {
-  const found = await lookupTab(tabId, ports);
+  const found = await lookupTab(target, ports);
   if (found && isYouTubeTabUrl(found.tab.url)) {
     return { ok: true, tabId: found.tabId };
   }
@@ -287,10 +293,10 @@ async function resolveYouTubeTab(
 }
 
 async function resolveWatchTab(
-  tabId: number | undefined,
+  target: TabTarget,
   ports: RouterPorts,
 ): Promise<ResolvedTab> {
-  const found = await lookupTab(tabId, ports);
+  const found = await lookupTab(target, ports);
   if (!found || !isYouTubeTabUrl(found.tab.url)) {
     return { ok: false, error: 'no-youtube-tab' };
   }

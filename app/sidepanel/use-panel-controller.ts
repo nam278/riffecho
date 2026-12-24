@@ -32,6 +32,7 @@ export function usePanelController(options: { inPageFrame: boolean }) {
   const deviceSpeech = useDeviceSpeech();
 
   const {
+    away,
     btw,
     closeSentenceExplain,
     dictation,
@@ -39,6 +40,7 @@ export function usePanelController(options: { inPageFrame: boolean }) {
     mode,
     modeCapabilities,
     modePreference,
+    presentVideoId,
     session,
     setJourneyOpen,
     setManualOpen,
@@ -139,14 +141,14 @@ export function usePanelController(options: { inPageFrame: boolean }) {
     ? 'Đang quảng cáo — tạm dừng luyện.'
     : view.isLive || view.status === 'live-unsupported'
       ? 'Video live chưa hỗ trợ.'
-      : view.videoId === null
+      : presentVideoId === null
         ? 'Mở một video YouTube để bắt đầu.'
         : null;
 
   const headerLoading =
     !view.video && (view.status === 'loading' || view.transcriptLoading);
   const showVideoHeader =
-    view.video !== null || view.videoId !== null || headerLoading;
+    !away && (view.video !== null || view.videoId !== null || headerLoading);
   const captionLabel = captionTrackLabel(
     view.status,
     view.video?.track ?? null,
@@ -161,6 +163,7 @@ export function usePanelController(options: { inPageFrame: boolean }) {
   const dictationExposed =
     modeCapabilities.dictation && dictation.exposed;
   const showTranslationStatus =
+    !away &&
     (!modeCapabilities.dictation || dictationExposed) &&
     translationPreference.enabled &&
     (translation.action !== null ||

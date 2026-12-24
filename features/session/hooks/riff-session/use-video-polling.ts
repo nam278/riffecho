@@ -231,11 +231,15 @@ export function useVideoPolling(
 
       // VIDEO_CHANGED: the content script already stopped its loop. Reset the
       // panel now and fetch the new identity instead of waiting for the poll.
-      if (message.videoId === state.videoId) {
-        return;
+      if (message.videoId !== state.videoId) {
+        state.applyLoopEvent(message);
+        // Leaving the video (no id) is not a different video: the poll sets
+        // the session aside and brings it back.
+        if (message.videoId !== null) {
+          state.resetForVideoChange();
+        }
       }
-      state.applyLoopEvent(message);
-      state.resetForVideoChange();
+      // Back on the video in memory counts too: it should show at once.
       refreshRef.current();
     };
 

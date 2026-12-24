@@ -15,6 +15,19 @@ export type PanelStatus =
   | 'manual'
   | 'error';
 
+/**
+ * No video is in front of the panel. The session stays in memory: only a
+ * different video drops it (owner 2026-12-24, "Giữ bản ghi").
+ */
+export function isAwayStatus(status: PanelStatus): boolean {
+  return (
+    status === 'no-youtube-tab' ||
+    status === 'content-unavailable' ||
+    status === 'no-video' ||
+    status === 'error'
+  );
+}
+
 export type RangeSource = 'segment' | 'manual';
 
 export type VideoMeta = {

@@ -54,6 +54,7 @@ import { isCommandResponse } from './guards';
 import { usePracticeModePreference } from './hooks/usePracticeModePreference';
 import { sendRouteMessage } from './messaging';
 import {
+  isAwayStatus,
   countPracticed,
   nextSegmentId,
   selectActiveSegment,
@@ -111,6 +112,11 @@ export function usePanelState() {
       progress: state.progress,
     })),
   );
+
+  // While no video is in front of the panel the session is only set aside:
+  // whatever acts on "the video on screen" sees none.
+  const away = isAwayStatus(view.status);
+  const presentVideoId = away ? null : view.videoId;
 
   // The sentence actually under the video clock, independent of the active
   // mode. A new Nghe chép session starts here, so entering from Xem does not
@@ -197,7 +203,7 @@ export function usePanelState() {
     open: openScriptureLibrary,
   };
   const dictation = useDictation({
-    active: modeCapabilities.dictation,
+    active: modeCapabilities.dictation && !away,
     videoId: view.videoId,
     segments: view.segments,
     preferredSegmentId: playingId ?? view.activeSegmentId,
@@ -246,12 +252,11 @@ export function usePanelState() {
   const riffCount = view.segments?.length ?? 0;
 
   const controlsDisabled =
-    view.isAd || view.isLive || view.status === 'live-unsupported' || view.videoId === null;
+    view.isAd || view.isLive || view.status === 'live-unsupported' || presentVideoId === null;
   const manualDisabled =
     controlsDisabled ||
     view.status === 'loading' ||
-    view.transcriptLoading ||
-    view.videoId === null;
+    view.transcriptLoading;
 
   const activeSegment = useMemo(
     () => selectActiveSegment(view),
@@ -280,7 +285,7 @@ export function usePanelState() {
   );
   const sentenceReward = rewardShownOn(sentenceName);
   const btwChat = useBtwChat({
-    videoId: view.videoId,
+    videoId: presentVideoId,
     ai: aiConfig,
     title: view.video?.title ?? null,
     channel: view.video?.channel ?? null,
@@ -402,7 +407,7 @@ export function usePanelState() {
     selection: lookupPreference.selection,
     doubleClick: lookupPreference.doubleClick,
     autoOpen: lookupPreference.autoOpen,
-    videoId: view.videoId,
+    videoId: presentVideoId,
     lookup: lookupText,
     onSelection: routeSelection,
     explainOpen: sentenceExplain !== null,
@@ -437,7 +442,7 @@ export function usePanelState() {
   );
   useEffect(() => {
     setSentenceExplain(null);
-  }, [view.videoId]);
+  }, [presentVideoId]);
   useEffect(() => {
     if (!lookupHookEnabled) setSentenceExplain(null);
   }, [lookupHookEnabled]);
@@ -464,7 +469,7 @@ export function usePanelState() {
     sheetOpen,
     resumableMode,
     tabId: view.tabId,
-    videoId: view.videoId,
+    videoId: presentVideoId,
   };
   const resumeNowRef = useRef(resumeNow);
   resumeNowRef.current = resumeNow;
@@ -603,6 +608,8 @@ export function usePanelState() {
     settingsOpen,
     setSettingsOpen,
     view,
+    away,
+    presentVideoId,
     dictation,
     dictationGame,
     markChecked,
