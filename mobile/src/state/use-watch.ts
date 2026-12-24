@@ -374,6 +374,12 @@ export function useWatchPlayer(
     endStarting();
   }, [adapter, endStarting]);
 
+  // Another video in the same player starts with nothing lit or saved.
+  useEffect(() => {
+    commitIndex(-1);
+    savedIndexRef.current = -1;
+  }, [videoId]);
+
   const activeIndex = enabled ? trackedIndex : -1;
   const videoSeen = enabled && adapter !== null && seenAdapter === adapter;
 

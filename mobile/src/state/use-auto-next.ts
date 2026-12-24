@@ -1,0 +1,332 @@
+/**
+ * **Tự chuyển video** over the mounted player (mobile spec §6.3, owner
+ * 2026-12-24): at the video's own end in Xem it finds the next one, counts
+ * down to a deadline and opens it, then hands the route the new video. The
+ * same player takes it (see `use-player`). Off, it asks for nothing.
+ *
+ * Cancelled by the card's Huỷ, by the player leaving the ended state (play,
+ * seek, pause), by the app going to the background without Phát nền, and by
+ * whoever owns the screen (`cancel`: mode, sheets, the notification's Dừng).
+ * `holding` is true from the end until the next video plays: the native
+ * background session is kept up over that gap.
+ */
+import { useCallback, useEffect, useRef, useState } from 'react';
+
+import type { RiffStorage } from '@riff/lib/storage';
+
+import { onAppBackground } from '@/platform/app-lifecycle';
+import type { PlayerAdapter } from '@/platform/player';
+import {
+  findNext,
+  isVideoEnd,
+  openNext,
+  type AutoNextSession,
+  type NextVideo,
+  type StopReason,
+} from '@/state/next-video';
+import { trustedDurationMs } from '@/state/stored-duration';
+import type { VideoSource } from '@/state/video-source';
+import { isForeignDuration } from '@/state/watch';
+
+export type UpNext =
+  | { phase: 'finding' }
+  | { phase: 'counting'; title: string; seconds: number }
+  | { phase: 'opening'; title: string };
+
+export const COUNTDOWN_MS = 5_000;
+const TICK_MS = 250;
+/** How often a playing video is looked at until it is seen to be the video. */
+const LOOK_MS = 1_000;
+/** How long the session is held for a next video that never plays. */
+const HOLD_LIMIT_MS = 20_000;
+const MAX_FAILURES = 3;
+/** This far before the end, the learner has gone back. */
+const MOVED_BACK_MS = 5_000;
+/** Player errors that say the video cannot be played here (§8.2). */
+const UNPLAYABLE_CODES: readonly number[] = [100, 101, 150];
+const ENDED = 0;
+const PLAYING = 1;
+const PAUSED = 2;
+const BUFFERING = 3;
+
+const STOP_COPY: Record<StopReason, string> = {
+  'playlist-end': 'Đã hết playlist.',
+  'channel-end': 'Kênh không còn video nào chưa phát.',
+  'no-channel': 'Chưa biết kênh của video này nên không tự chuyển.',
+  failed: 'Chưa tải được video tiếp theo.',
+  gone: 'Không mở được danh sách video tiếp theo.',
+  unplayable: `${MAX_FAILURES} video liền không phát được nên đã dừng.`,
+};
+
+type Run = {
+  abort: AbortController;
+  /** Started by the video's end, so leaving the ended state cancels it. */
+  fromEnd: boolean;
+  ticker?: ReturnType<typeof setInterval>;
+  /** Ends the countdown now. */
+  go?: () => void;
+};
+
+export function useAutoNext(input: {
+  session: AutoNextSession;
+  storage: RiffStorage;
+  /** The ready player; null while it loads. */
+  adapter: PlayerAdapter | null;
+  /** The video in `adapter`. */
+  videoId: string;
+  source: VideoSource | undefined;
+  /** The stored length, which tells an ad from the video. */
+  durationMs: number;
+  /** The switch is on and the screen is in Xem. */
+  enabled: boolean;
+  backgroundAudio: boolean;
+  /** The next video is not to start now (a sheet is open). */
+  blocked: () => boolean;
+  /** The player's error on this video, if any. */
+  errorCode: number | null;
+  onAdvance: (videoId: string, source: VideoSource) => void;
+}) {
+  const latest = useRef(input);
+  latest.current = input;
+  const [card, setCard] = useState<UpNext | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  /** The next video is on its way into the player. */
+  const [arriving, setArriving] = useState(false);
+  const runRef = useRef<Run | null>(null);
+  const holdRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  /** The video this hook switched to and has not seen playing. */
+  const chosenRef = useRef<string | null>(null);
+
+  const endRun = useCallback(() => {
+    const run = runRef.current;
+    if (run === null) return;
+    runRef.current = null;
+    run.abort.abort();
+    clearInterval(run.ticker);
+    setCard(null);
+  }, []);
+  const release = useCallback(() => {
+    clearTimeout(holdRef.current);
+    setArriving(false);
+  }, []);
+  const cancel = useCallback(() => {
+    endRun();
+    release();
+  }, [endRun, release]);
+  const stop = useCallback(
+    (reason: StopReason) => {
+      cancel();
+      setMessage(STOP_COPY[reason]);
+    },
+    [cancel],
+  );
+
+  /** True when that makes too many in a row. */
+  const countUnplayable = (videoId: string) => {
+    const { session } = latest.current;
+    session.done.add(videoId);
+    session.failures += 1;
+    if (session.failures < MAX_FAILURES) return false;
+    session.failures = 0;
+    return true;
+  };
+
+  /** Wait out the card. Never settles once the run is cancelled. */
+  const countDown = (run: Run, title: string) =>
+    new Promise<void>((resolve) => {
+      // A deadline: a throttled timer still ends on time, or at once after.
+      const deadline = Date.now() + COUNTDOWN_MS;
+      run.go = () => {
+        run.go = undefined;
+        clearInterval(run.ticker);
+        resolve();
+      };
+      const tick = () => {
+        const player = latest.current.adapter;
+        if (
+          player !== null &&
+          player.getTimeMs() < player.getDurationMs() - MOVED_BACK_MS
+        ) {
+          cancel();
+          return;
+        }
+        const left = deadline - Date.now();
+        if (left <= 0) {
+          run.go?.();
+          return;
+        }
+        setCard({ phase: 'counting', title, seconds: Math.ceil(left / 1000) });
+      };
+      run.ticker = setInterval(tick, TICK_MS);
+      tick();
+    });
+
+  /** From `from` to the next video that can be played. */
+  const change = async (
+    from: { videoId: string; source: VideoSource | undefined },
+    countdown: boolean,
+  ) => {
+    endRun();
+    const run: Run = { abort: new AbortController(), fromEnd: countdown };
+    runRef.current = run;
+    const { signal } = run.abort;
+    const { session, storage } = latest.current;
+    setMessage(null);
+    setCard({ phase: 'finding' });
+    let after = from;
+    let next: NextVideo;
+    for (let first = true; ; first = false) {
+      const step = await findNext(session, after, signal);
+      if (signal.aborted) return;
+      if ('stop' in step) {
+        stop(step.stop);
+        return;
+      }
+      next = step.next;
+      if (first && countdown) {
+        await countDown(run, next.video.title);
+        if (signal.aborted) return;
+      }
+      setCard({ phase: 'opening', title: next.video.title });
+      let opened: Awaited<ReturnType<typeof openNext>>;
+      try {
+        opened = await openNext(storage, next, signal);
+      } catch {
+        if (!signal.aborted) stop('failed');
+        return;
+      }
+      if (signal.aborted) return;
+      if (opened === 'opened') break;
+      if (countUnplayable(next.video.videoId)) {
+        stop('unplayable');
+        return;
+      }
+      after = { videoId: next.video.videoId, source: next.source };
+    }
+    runRef.current = null;
+    setCard(null);
+    chosenRef.current = next.video.videoId;
+    setArriving(true);
+    clearTimeout(holdRef.current);
+    holdRef.current = setTimeout(() => setArriving(false), HOLD_LIMIT_MS);
+    latest.current.onAdvance(next.video.videoId, next.source);
+  };
+
+  const { adapter, videoId, enabled, errorCode } = input;
+
+  useEffect(() => {
+    if (adapter === null) return;
+    /** The video itself (not an ad) has played in this player. */
+    let played = false;
+    let looking: ReturnType<typeof setInterval> | undefined;
+    const storedMs = () => {
+      const { durationMs } = latest.current;
+      return trustedDurationMs(adapter, durationMs) || durationMs;
+    };
+    const stopLooking = () => {
+      clearInterval(looking);
+      looking = undefined;
+    };
+    const look = () => {
+      if (adapter.getState() !== PLAYING) return;
+      const reported = adapter.getDurationMs();
+      if (reported <= 0 || isForeignDuration(storedMs(), reported)) return;
+      played = true;
+      const { session, videoId: watched } = latest.current;
+      session.done.add(watched);
+      session.failures = 0;
+      chosenRef.current = null;
+      stopLooking();
+    };
+    const follow = (state: number) => {
+      if (state === PLAYING) {
+        release();
+        setMessage(null);
+        look();
+        if (!played) looking ??= setInterval(look, LOOK_MS);
+      } else {
+        stopLooking();
+      }
+      // The app pauses a video the player refused; only play ends that skip.
+      const left =
+        state === PLAYING ||
+        (runRef.current?.fromEnd === true &&
+          (state === PAUSED || state === BUFFERING));
+      if (left) endRun();
+      if (state !== ENDED) return;
+      const ended = isVideoEnd({
+        state: adapter.getState(),
+        played,
+        storedMs: storedMs(),
+        reportedMs: adapter.getDurationMs(),
+        timeMs: adapter.getTimeMs(),
+      });
+      const now = latest.current;
+      if (
+        !ended ||
+        !now.enabled ||
+        runRef.current !== null ||
+        now.blocked() ||
+        (document.hidden && !now.backgroundAudio)
+      ) {
+        return;
+      }
+      void change({ videoId: now.videoId, source: now.source }, true);
+    };
+    look();
+    const unsubscribe = adapter.onStateChange(follow);
+    return () => {
+      stopLooking();
+      unsubscribe();
+      // A countdown belongs to the player it started on.
+      endRun();
+    };
+    // Everything else is read through `latest`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [adapter]);
+
+  // A video the app chose that the player refuses is passed over.
+  useEffect(() => {
+    const now = latest.current;
+    if (
+      errorCode === null ||
+      !UNPLAYABLE_CODES.includes(errorCode) ||
+      !now.enabled ||
+      chosenRef.current !== now.videoId
+    ) {
+      return;
+    }
+    chosenRef.current = null;
+    if (countUnplayable(now.videoId)) {
+      stop('unplayable');
+      return;
+    }
+    void change({ videoId: now.videoId, source: now.source }, false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [errorCode, videoId]);
+
+  useEffect(() => setMessage(null), [videoId]);
+  useEffect(() => {
+    if (enabled) return;
+    cancel();
+    setMessage(null);
+  }, [cancel, enabled]);
+  useEffect(
+    () =>
+      onAppBackground(() => {
+        if (!latest.current.backgroundAudio) cancel();
+      }),
+    [cancel],
+  );
+  useEffect(() => cancel, [cancel]);
+
+  const playNow = useCallback(() => runRef.current?.go?.(), []);
+
+  return {
+    card,
+    message,
+    holding: card !== null || arriving,
+    playNow,
+    cancel,
+  };
+}

@@ -34,6 +34,8 @@ export type PlayerState =
       autoScroll: boolean;
       /** Mobile-only opt-in Xem background audio (mobile spec §8.8). */
       backgroundAudio: boolean;
+      /** Mobile-only opt-in **Tự chuyển video** (mobile spec §6.3). */
+      autoNext: boolean;
       dictationIgnoreEdgeExtras: boolean;
       /** Translation settings snapshot for Xem VI (#181/#182). */
       translationEnabled: boolean;
@@ -152,6 +154,7 @@ export function usePlayerMount(
           resumePositionMs: opened.resumePositionMs,
           autoScroll: opened.autoScroll,
           backgroundAudio: opened.backgroundAudio,
+          autoNext: opened.autoNext,
           dictationIgnoreEdgeExtras: opened.dictationIgnoreEdgeExtras,
           translationEnabled: opened.translationEnabled,
           translationSource: opened.translationSource,

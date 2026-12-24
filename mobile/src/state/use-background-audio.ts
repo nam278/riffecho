@@ -20,6 +20,10 @@
  * (once per background transition). If the resume never reaches an active
  * state the session stops; a later pause while backgrounded is a normal
  * stop, never another resume.
+ *
+ * `holding` keeps the session over the gap between one video and the next
+ * (**Tự chuyển video**): it is never stopped and started again there, which
+ * Android refuses from the background.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -46,8 +50,14 @@ export function useBackgroundAudio(input: {
   title: string;
   watching: boolean;
   enabled: boolean;
+  /** The next video is coming: keep a running session. */
+  holding?: boolean;
+  /** The notification's "Dừng", for whatever else would play on. */
+  onStopRequested?: () => void;
 }): () => boolean {
-  const { adapter, title, watching, enabled } = input;
+  const { adapter, title, watching, enabled, holding = false } = input;
+  const stopRequestedRef = useRef(input.onStopRequested);
+  stopRequestedRef.current = input.onStopRequested;
   const [playbackActive, setPlaybackActive] = useState(false);
   const adapterRef = useRef<PlayerAdapter | null>(adapter);
   const watchingRef = useRef(watching);
@@ -270,6 +280,7 @@ export function useBackgroundAudio(input: {
     let handle: PluginListenerHandle | undefined;
     void addBackgroundAudioStopListener(() => {
       endHiddenResume();
+      stopRequestedRef.current?.();
       adapterRef.current?.pause();
       setActive(false);
     })
@@ -297,14 +308,25 @@ export function useBackgroundAudio(input: {
     [],
   );
 
-  const active = watching && enabled && playbackActive;
+  // Holding only keeps a session that playback started.
+  const startedRef = useRef(false);
+  const active =
+    watching &&
+    enabled &&
+    (playbackActive || (holding && startedRef.current));
 
   useEffect(() => {
     if (!active) return;
-    void startBackgroundAudio(title || 'RiffEcho').catch(() => undefined);
+    startedRef.current = true;
     return () => {
+      startedRef.current = false;
       void stopBackgroundAudio().catch(() => undefined);
     };
+  }, [active]);
+  // A new title renames the running session.
+  useEffect(() => {
+    if (!active) return;
+    void startBackgroundAudio(title || 'RiffEcho').catch(() => undefined);
   }, [active, title]);
 
   return isResumingAfterHiddenPause;

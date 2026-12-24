@@ -18,6 +18,7 @@ import { useSwipe } from '@/app/use-swipe';
 import { mobileStorageArea } from '@/platform/storage';
 import { createBrowseMemory } from '@/state/browse';
 import { savePracticeMode } from '@/state/library';
+import { createAutoNextSession, rememberView } from '@/state/next-video';
 import { useDictationGame } from '@/state/use-dictation-game';
 import { ArticleScreen } from '@/screens/Article';
 import { HomeScreen } from '@/screens/Home';
@@ -69,6 +70,10 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
   // Home's search results and channel view outlive the Home screen, so the
   // Player returns to them; memory only, never stored (mobile spec §6.2).
   const [homeBrowse, setHomeBrowse] = useState(createBrowseMemory);
+
+  // **Tự chuyển video** (§6.3): what was played and the lists it goes down,
+  // for this app run only.
+  const [autoNext, setAutoNext] = useState(createAutoNextSession);
 
   // Player focus mode (layout review): while in a video, the Focus button
   // can hide this bottom nav (the Player hides the mode tabs itself).
@@ -175,9 +180,17 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
       >
         {route.name === 'player' ? (
           <PlayerScreen
+            autoNext={autoNext}
             focus={playerFocus}
             game={game}
             mode={route.mode}
+            onAdvance={(videoId, source) =>
+              setRoute((current) =>
+                current.name === 'player' && current.mode === 'watch'
+                  ? { name: 'player', videoId, mode: 'watch', source }
+                  : current,
+              )
+            }
             onBack={() => setRoute({ name: 'home' })}
             onFocusChange={setPlayerFocus}
             onModeChange={(mode) => {
@@ -236,6 +249,7 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
               // The game still holds the wiped journey and counted set.
               void game.resetGame();
               setHomeBrowse(createBrowseMemory());
+              setAutoNext(createAutoNextSession());
               setRoute({ name: 'home' });
             }}
             onGameChange={setDictationGame}
@@ -261,6 +275,7 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
           <HomeScreen
             memory={homeBrowse}
             onOpenPlayer={(videoId, mode, source, playlistNotice) => {
+              rememberView(autoNext, homeBrowse.browse.view);
               setRoute({
                 name: 'player',
                 videoId,

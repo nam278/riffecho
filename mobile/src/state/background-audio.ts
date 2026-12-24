@@ -23,11 +23,14 @@ export function shouldKeepVideoPlayingInBackground(input: {
   playerState: number;
   /** A platform hidden-pause is being undone while backgrounding. */
   hiddenResumePending?: boolean;
+  /** Between a video's end and the next one (**Tự chuyển video**). */
+  changingVideo?: boolean;
 }): boolean {
   return (
     input.watching &&
     input.backgroundAudioEnabled &&
     (isBackgroundAudioPlaybackState(input.playerState) ||
-      input.hiddenResumePending === true)
+      input.hiddenResumePending === true ||
+      input.changingVideo === true)
   );
 }

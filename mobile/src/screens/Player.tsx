@@ -101,6 +101,7 @@ import { dictationGamePortraitKeyForEntityId } from '@/game/art';
 import { useHeldUntilTapEnds } from '@/state/use-held-until-tap-ends';
 import { InVideoSubtitle } from '@/screens/InVideoSubtitle';
 import { BtwSheet } from '@/screens/BtwSheet';
+import { UpNextCard } from '@/screens/UpNextCard';
 import { LookupSheet } from '@/screens/LookupSheet';
 import { ManualAbPanel } from '@/screens/ManualAbPanel';
 import {
@@ -132,11 +133,12 @@ import {
 } from '@/state/use-dictation';
 import type { DictationGameView } from '@/state/use-dictation-game';
 import { useDictationPlayer } from '@/state/use-dictation-player';
+import { COUNTDOWN_MS, useAutoNext } from '@/state/use-auto-next';
 import { useBackgroundAudio } from '@/state/use-background-audio';
 import { useLiveTranscript } from '@/state/use-live-transcript';
 import { useLuyenSession } from '@/state/use-luyen';
 import { useManualAbSession } from '@/state/use-manual-ab';
-import { usePlayerMount } from '@/state/use-player';
+import { usePlayerMount, type PlayerState } from '@/state/use-player';
 import { useRecorder } from '@/state/use-recorder';
 import {
   createMobileLookup,
@@ -167,6 +169,7 @@ import {
   playerErrorNotice,
 } from '@/state/watch';
 import { useXemScroll } from '@/state/use-xem-scroll';
+import { createAutoNextSession, type AutoNextSession } from '@/state/next-video';
 import type { VideoSource } from '@/state/video-source';
 
 /**
@@ -201,8 +204,12 @@ type PlayerProps = {
   onFocusChange: (focus: boolean) => void;
   onBack: () => void;
   onModeChange: (mode: PracticeMode) => void;
-  /** The list the video was opened from; the Player does not read it yet. */
+  /** The list the video was opened from, for **Tự chuyển video**. */
   source?: VideoSource;
+  /** Played videos and list pages; the app shell keeps them for the session. */
+  autoNext?: AutoNextSession;
+  /** **Tự chuyển video** chose this one: show it in place of the last. */
+  onAdvance?: (videoId: string, source: VideoSource) => void;
   /** A line under the header about where the video came from. */
   notice?: ReactNode;
 };
@@ -238,7 +245,11 @@ export function PlayerScreen({
   onBack,
   onModeChange,
   notice,
+  source,
+  autoNext: keptSession,
+  onAdvance,
 }: PlayerProps) {
+  const [ownSession] = useState(createAutoNextSession);
   const hostRef = useRef<HTMLDivElement | null>(null);
   const videoFrameRef = useRef<HTMLDivElement | null>(null);
   // Focus hides the chrome only (mode tabs here, bottom nav in
@@ -306,6 +317,22 @@ export function PlayerScreen({
         ? player.opened
         : undefined;
   const videoOpened = opened !== undefined;
+  // **Tự chuyển video** changes `videoId` under this screen. The settings hold
+  // over the gap while the next video loads.
+  const readyRef = useRef<Extract<PlayerState, { status: 'ready' }> | null>(
+    null,
+  );
+  if (player.status === 'ready') readyRef.current = player;
+  const backgroundAudioOn = readyRef.current?.backgroundAudio ?? false;
+  const autoNextOn = readyRef.current?.autoNext ?? false;
+  const firstVideoRef = useRef(videoId);
+  useEffect(
+    () => () => {
+      setStoredProgress(null);
+      setProgressLoaded(false);
+    },
+    [videoId],
+  );
 
   useEffect(() => {
     if (!videoOpened) return;
@@ -353,10 +380,14 @@ export function PlayerScreen({
   const watchingAtArrivalRef = useRef(watching);
   watchingAtArrivalRef.current = watching;
   useEffect(() => {
-    if (mountModeRef.current !== 'watch' || watchingAtArrivalRef.current) return;
+    const stayedCued =
+      mountModeRef.current !== 'watch' && videoId === firstVideoRef.current;
+    if (stayedCued || watchingAtArrivalRef.current) return;
     adapter?.pause();
   }, [adapter]);
-  const fullscreenStage = fullscreen && player.status === 'ready';
+  // A change of video stays in fullscreen.
+  const fullscreenStage =
+    fullscreen && (player.status === 'ready' || player.status === 'loading');
   const dictationMode = mode === 'dictation';
   const luyenMode = mode === 'practice';
   const saveDuration = useCallback(
@@ -445,11 +476,32 @@ export function PlayerScreen({
   // lives only while Xem is playing with the setting on. The returned
   // check tells the background handler when a platform hidden-pause is
   // being undone so it must leave the video running.
+  // Set below, where the sheets are; read when a video ends.
+  const sheetOpenRef = useRef(false);
+  const autoNext = useAutoNext({
+    session: keptSession ?? ownSession,
+    storage,
+    adapter,
+    videoId: opened?.video.videoId ?? videoId,
+    source,
+    durationMs: opened?.video.durationMs ?? 0,
+    enabled: watching && autoNextOn && onAdvance !== undefined,
+    backgroundAudio: backgroundAudioOn,
+    blocked: () => sheetOpenRef.current,
+    errorCode:
+      playerError !== null && playerError.adapter === adapter
+        ? playerError.code
+        : null,
+    onAdvance: (next, from) => onAdvance?.(next, from),
+  });
   const isResumingAfterHiddenPause = useBackgroundAudio({
     adapter,
-    title: player.status === 'ready' ? player.video.title : 'RiffEcho',
+    title:
+      opened?.video.title ?? readyRef.current?.video.title ?? 'RiffEcho',
     watching,
-    enabled: player.status === 'ready' && player.backgroundAudio,
+    enabled: backgroundAudioOn,
+    holding: autoNext.holding,
+    onStopRequested: autoNext.cancel,
   });
 
   /** The video is read and has no sentences to work with. */
@@ -1078,6 +1130,13 @@ export function PlayerScreen({
   // Switching Xem → Nghe chép starts at the sentence being watched (§6.3);
   // the stored resume segment is only the fallback (see watch.ts helper).
   const lastWatchSegmentIdRef = useRef<string | null>(null);
+  // Sentence ids are start times: another video's may match by chance.
+  useEffect(
+    () => () => {
+      lastWatchSegmentIdRef.current = null;
+    },
+    [videoId],
+  );
   useEffect(() => {
     if (!watching || activeIndex < 0) return;
     const segment = segments[activeIndex];
@@ -1145,11 +1204,12 @@ export function PlayerScreen({
   const adapterRef = useRef<PlayerAdapter | null>(null);
   const watchingRef = useRef(watching);
   const backgroundAudioEnabledRef = useRef(false);
+  const changingVideoRef = useRef(false);
   useEffect(() => {
     adapterRef.current = adapter;
     watchingRef.current = watching;
-    backgroundAudioEnabledRef.current =
-      player.status === 'ready' && player.backgroundAudio;
+    backgroundAudioEnabledRef.current = backgroundAudioOn;
+    changingVideoRef.current = autoNext.holding;
   });
   const flushDictation = dictation.flush;
   useEffect(
@@ -1161,6 +1221,7 @@ export function PlayerScreen({
           backgroundAudioEnabled: backgroundAudioEnabledRef.current,
           playerState: current?.getState() ?? -1,
           hiddenResumePending: isResumingAfterHiddenPause(),
+          changingVideo: changingVideoRef.current,
         });
         if (!keepPlaying) {
           current?.pause();
@@ -1196,7 +1257,13 @@ export function PlayerScreen({
   // Android back leaves fullscreen before AppShell pops the Player route.
   useBackDismiss(fullscreen, () => setFullscreen(false));
   useEffect(() => {
-    if (player.status !== 'ready' && fullscreen) setFullscreen(false);
+    if (
+      player.status !== 'ready' &&
+      player.status !== 'loading' &&
+      fullscreen
+    ) {
+      setFullscreen(false);
+    }
   }, [fullscreen, player.status]);
 
   useEffect(
@@ -1352,6 +1419,14 @@ export function PlayerScreen({
     segments: segments.length > 0 ? [...segments] : null,
     systemPrompt: readyPlayer?.aiBtwSystemPrompt ?? '',
   });
+  // A sheet over an ended video: the learner is busy, nothing changes under it.
+  const sheetOpen =
+    lookupOpen || explainOpen || translationSheetOpen || btwSheetOpen;
+  const cancelAutoNext = autoNext.cancel;
+  useEffect(() => {
+    sheetOpenRef.current = sheetOpen;
+    if (sheetOpen) cancelAutoNext();
+  }, [cancelAutoNext, sheetOpen]);
   const btwLockedHint =
     readyPlayer !== null && !readyPlayer.aiBtwEnabled
       ? 'Chưa bật /btw. Vào Cài đặt → AI và bật “Bật /btw hỏi AI”, rồi cấu hình key/model.'
@@ -2047,7 +2122,14 @@ export function PlayerScreen({
             onClick={() => setFullscreen(false)}
           />
         </div>
-        <div className="contents">
+        {/* The card's box: the video's band, or the whole stage. */}
+        <div
+          className={
+            fullscreenStage
+              ? 'contents'
+              : 'relative flex w-full shrink-0 justify-center'
+          }
+        >
           <div
             ref={videoFrameRef}
             className="relative mx-auto aspect-video shrink-0 overflow-hidden bg-black [container-type:inline-size] [&_iframe]:block [&_iframe]:h-full [&_iframe]:w-full"
@@ -2071,6 +2153,7 @@ export function PlayerScreen({
             {watching &&
             player.status === 'ready' &&
             errorNotice === null &&
+            autoNext.card === null &&
             (paused || starting) ? (
               <div className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center gap-1.5">
                 <button
@@ -2140,8 +2223,30 @@ export function PlayerScreen({
               </div>
             ) : null}
           </div>
+          {autoNext.card !== null ? (
+            <UpNextCard
+              card={autoNext.card}
+              onCancel={autoNext.cancel}
+              onPlayNow={autoNext.playNow}
+            />
+          ) : null}
         </div>
       </div>
+
+      {/* Says the card once, and why auto-next stopped. */}
+      <p className="sr-only" data-up-next-announcement="" role="status">
+        {autoNext.card?.phase === 'counting'
+          ? `Tiếp theo: ${autoNext.card.title}. Tự phát sau ${COUNTDOWN_MS / 1000} giây.`
+          : (autoNext.message ?? '')}
+      </p>
+      {autoNext.message !== null ? (
+        <p
+          className="shrink-0 px-4 pt-1.5 text-xs leading-snug font-bold text-muted-foreground"
+          data-auto-next-message=""
+        >
+          {autoNext.message}
+        </p>
+      ) : null}
 
       {/* Mode tabs hide only in focus mode (the Focus button brings them
           back); AppShell hides the bottom nav in the same state. Wrapper

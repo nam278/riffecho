@@ -35,7 +35,10 @@ vi.mock('@/platform/captions', () => ({
 }));
 type PlayerProbe = {
   videoId: string;
+  mode: string;
   source?: unknown;
+  autoNext?: AutoNextSession;
+  onAdvance?: (videoId: string, source: unknown) => void;
   onBack: () => void;
   onModeChange: (mode: string) => void;
 };
@@ -50,6 +53,7 @@ vi.mock('@/screens/Player', () => ({
 import { AppShell } from '@/app/AppShell';
 import { runBackLayer } from '@/app/back';
 import { createBrowseMemory, type BrowseMemory } from '@/state/browse';
+import type { AutoNextSession } from '@/state/next-video';
 
 import channelReply from './fixtures/youtube-channel.json';
 import pageReply from './fixtures/youtube-playlist-page.json';
@@ -515,6 +519,25 @@ describe('what a video was opened from', () => {
       linkIndex: 5,
     });
     expect(sent()).toEqual([]);
+  });
+
+  it('gives the Player the open list and follows it to the next video', async () => {
+    youtube();
+    const storage = memoryStorage();
+    const container = await render(createElement(AppShell, { storage }));
+    await typeAndSubmit(container, 'listening');
+    await click(tab(container, 'Playlist'));
+    await openList(container);
+    await click(button(container, `Mở ${FIRST}`));
+
+    const session = player!.autoNext!;
+    const listed = session.lists.get(`playlist:${LIST}`);
+    expect(listed?.videos[0]?.title).toBe(FIRST);
+    const next = { ...(player!.source as object), row: 2 };
+    await act(async () => player!.onAdvance!('mGmI9kGA_fA', next));
+
+    expect(player).toMatchObject({ videoId: 'mGmI9kGA_fA', source: next });
+    expect(player!.autoNext).toBe(session);
   });
 
   it('reaches the Player, stays through a mode change and is then forgotten', async () => {

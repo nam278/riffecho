@@ -212,6 +212,21 @@ describe('Cài đặt layout', () => {
     ).toBe('false');
   });
 
+  it('keeps Tự chuyển video off until asked, and says what it asks for', async () => {
+    const storage = fakeStorage();
+    const container = await renderSettings(storage);
+    const toggle = () => switchFor(container, 'Tự chuyển video');
+    expect(toggle()?.getAttribute('aria-checked')).toBe('false');
+    expect(container.textContent).toContain(
+      'Hết video ở Xem thì phát video kế tiếp của playlist hoặc kênh; app tự hỏi YouTube danh sách và video đó.',
+    );
+
+    await click(toggle());
+
+    expect(storage.updateSettings).toHaveBeenCalledWith({ autoNext: true });
+    expect(toggle()?.getAttribute('aria-checked')).toBe('true');
+  });
+
   it('uses the short hints', async () => {
     const container = await renderSettings();
     for (const hint of [

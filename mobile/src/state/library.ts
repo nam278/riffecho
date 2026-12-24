@@ -458,6 +458,8 @@ export type PlayerOpen = {
   autoScroll: boolean;
   /** Mobile-only opt-in Xem background audio (mobile spec §8.8). */
   backgroundAudio: boolean;
+  /** Mobile-only opt-in **Tự chuyển video** (mobile spec §6.3). */
+  autoNext: boolean;
   dictationIgnoreEdgeExtras: boolean;
   /** Translation settings snapshot for Xem VI (#181/#182). */
   translationEnabled: boolean;
@@ -683,6 +685,7 @@ export async function loadPlayerOpen(
         : resumePositionMs(kept.positionMs, kept.durationMs),
     autoScroll: index.settings.autoScroll,
     backgroundAudio: index.settings.backgroundAudio ?? false,
+    autoNext: index.settings.autoNext ?? false,
     dictationIgnoreEdgeExtras: index.settings.dictationIgnoreEdgeExtras,
     translationEnabled: index.settings.translationEnabled,
     translationSource: index.settings.translationSource,
