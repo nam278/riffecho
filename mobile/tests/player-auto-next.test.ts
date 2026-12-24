@@ -906,6 +906,49 @@ describe('the queue (Phát tiếp theo)', () => {
   });
 });
 
+describe('Hỏi AI between two sentences', () => {
+  beforeEach(async () => {
+    await storage.updateSettings({ aiBtwEnabled: true });
+    await storage.setAiKey('gemini', 'key');
+  });
+  const thisSentence = () => button('Câu này') as HTMLButtonElement;
+
+  async function askAt(seconds: number) {
+    player.media.time = seconds;
+    await emit(1);
+    await tap(button('Hỏi AI về video (/btw)'));
+  }
+
+  it('asks about the sentence just spoken', async () => {
+    await open();
+
+    await askAt(100);
+
+    expect(document.body.textContent).toContain('the second');
+    expect(thisSentence().disabled).toBe(false);
+  });
+
+  it('has none before the first sentence', async () => {
+    catalog.set(
+      A,
+      record(A, {
+        transcript: {
+          ...record(A).transcript,
+          segments: [
+            { id: 'seg_20000', startMs: 20_000, endMs: 25_000, text: 'late' },
+          ],
+        },
+      }),
+    );
+    await storage.putVideo(catalog.get(A)!);
+    await open();
+
+    await askAt(2);
+
+    expect(thisSentence().disabled).toBe(true);
+  });
+});
+
 describe('the end card', () => {
   const stage = () => container.querySelector('.fixed.inset-0');
   const hidden = (node: Element | null | undefined) =>
@@ -937,6 +980,20 @@ describe('the end card', () => {
     expect(alpha).toBeLessThan(90);
   });
 
+  it('covers the video frame and no more, the button in its corner', async () => {
+    await open();
+    await playToEnd();
+    const frame = card()?.parentElement;
+
+    expect(frame?.className).toContain('container-type');
+    const maximize = button('Phóng to video');
+    expect(maximize?.closest('[class*="container-type"]')).toBe(frame);
+    expect(maximize?.parentElement?.className).toContain('top-2 right-2 z-20');
+    expect(
+      document.querySelectorAll('[aria-label="Phóng to video"]'),
+    ).toHaveLength(1);
+  });
+
   it('keeps maximize and the fullscreen exit reachable', async () => {
     await open();
     await playToEnd();
@@ -945,7 +1002,6 @@ describe('the end card', () => {
     // The card covers the video: the button cannot wait for a tap on it.
     const maximize = button('Phóng to video');
     expect(maximize).toBeTruthy();
-    expect(maximize?.closest('[class*="container-type"]')).toBeNull();
     await tap(maximize);
 
     const exit = button('Thoát toàn màn hình');

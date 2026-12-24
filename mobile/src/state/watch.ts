@@ -33,6 +33,24 @@ export function activeSegmentIndexAt(
   return -1;
 }
 
+/**
+ * The sentence just spoken: the last one that had started by `timeMs`, lit or
+ * not. -1 before the first.
+ */
+export function spokenSegmentIndexAt(
+  segments: readonly Segment[],
+  timeMs: number,
+): number {
+  let spoken = -1;
+  while (
+    spoken + 1 < segments.length &&
+    segments[spoken + 1]!.startMs <= timeMs
+  ) {
+    spoken += 1;
+  }
+  return spoken;
+}
+
 /** Tap-to-seek lands just inside the sentence (spec §6.3). */
 export function seekTargetMs(segment: Segment): number {
   return segment.startMs + 50;

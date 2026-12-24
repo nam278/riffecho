@@ -4,6 +4,7 @@ import type { Segment } from '@riff/lib/messages';
 
 import {
   activeSegmentIndexAt,
+  spokenSegmentIndexAt,
   dictationPreferredSegmentId,
   isAdJump,
   isForeignDuration,
@@ -61,6 +62,17 @@ describe('a place at or near the end (§6.3)', () => {
   it('keeps the place when there is no sentence or no length', () => {
     expect(startsOver([], 0, 300_000)).toBe(false);
     expect(startsOver(rows, 2, 0)).toBe(false);
+  });
+});
+
+describe('spokenSegmentIndexAt', () => {
+  it('is the last sentence that has started, lit or not', () => {
+    expect(spokenSegmentIndexAt(SEGMENTS, -1)).toBe(-1);
+    expect(spokenSegmentIndexAt(SEGMENTS, 0)).toBe(0);
+    // In the long gap, and after the last sentence.
+    expect(spokenSegmentIndexAt(SEGMENTS, 10_000)).toBe(1);
+    expect(spokenSegmentIndexAt(SEGMENTS, 999_000)).toBe(SEGMENTS.length - 1);
+    expect(spokenSegmentIndexAt([], 5_000)).toBe(-1);
   });
 });
 

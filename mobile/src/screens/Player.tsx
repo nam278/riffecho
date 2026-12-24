@@ -385,6 +385,7 @@ export function PlayerScreen({
     playing,
     paused,
     activeIndex,
+    spokenIndex,
     adSuspected,
     videoSeen,
     starting,
@@ -1439,8 +1440,9 @@ export function PlayerScreen({
   const [btwSheetOpen, setBtwSheetOpen] = useState(false);
   const [btwHintOpen, setBtwHintOpen] = useState(false);
   const btwTriggerRef = useRef<HTMLButtonElement | null>(null);
+  // Between two sentences, "Câu này" is the one just spoken.
   const btwActiveSegment = watching
-    ? activeWatchSegment
+    ? (activeWatchSegment ?? segments[spokenIndex] ?? null)
     : luyenMode
       ? effectiveSegment
       : dictationMode
@@ -2226,108 +2228,86 @@ export function PlayerScreen({
             {stageLine}
           </p>
         ) : null}
-        {/* The card's box: the video's band, or the whole stage. */}
         <div
-          className={
-            fullscreenStage
-              ? 'contents'
-              : 'relative flex w-full shrink-0 justify-center'
-          }
+          ref={videoFrameRef}
+          className="relative mx-auto aspect-video shrink-0 overflow-hidden bg-black [container-type:inline-size] [&_iframe]:block [&_iframe]:h-full [&_iframe]:w-full"
+          style={{
+            width: fullscreenStage
+              ? fullscreenVideoWidthCss()
+              : videoWidthCss(),
+            // Explicit width + centered self/side margins: the thumb stays
+            // centered in both states instead of hugging the left edge.
+            alignSelf: 'center',
+          }}
         >
-          <div
-            ref={videoFrameRef}
-            className="relative mx-auto aspect-video shrink-0 overflow-hidden bg-black [container-type:inline-size] [&_iframe]:block [&_iframe]:h-full [&_iframe]:w-full"
-            style={{
-              width: fullscreenStage
-                ? fullscreenVideoWidthCss()
-                : videoWidthCss(),
-              // Explicit width + centered self/side margins: the thumb stays
-              // centered in both states instead of hugging the left edge.
-              alignSelf: 'center',
-            }}
-          >
-            <div ref={hostRef} className="h-full w-full" />
-            {/* Paused-in-Xem play affordance (owner 2026-12-13): entering
-                Xem can leave a black, control-less frame (autoplay refused
-                by the WebView, then YouTube's own chrome fades), so a big
-                centre play button appears whenever playback is stopped.
-                The tap is a real gesture, so play() starts here even when
-                autoplay was refused. Pointer events stay off outside the
-                button so YouTube's seek/volume controls keep working. */}
-            {watching &&
-            player.status === 'ready' &&
-            errorNotice === null &&
-            autoNext.card === null &&
-            (paused || starting) ? (
-              <div className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center gap-1.5">
-                <button
-                  aria-busy={starting || undefined}
-                  aria-label={
-                    starting ? 'Đang tải… Chạm để dừng' : 'Phát video'
-                  }
-                  className="btn-press pointer-events-auto flex size-16 items-center justify-center rounded-full border-2 border-primary-foreground bg-primary/80 text-primary-foreground shadow-lg active:bg-primary"
-                  onClick={starting ? cancelPlay : playWatch}
-                  type="button"
-                >
-                  {starting ? (
-                    <LoaderCircle
-                      aria-hidden="true"
-                      className="size-8 animate-spin motion-reduce:animate-none"
-                    />
-                  ) : (
-                    <Play
-                      aria-hidden="true"
-                      className="ml-0.5 size-8 fill-current"
-                    />
-                  )}
-                </button>
-                {starting ? (
-                  <span className="rounded-md bg-card px-2 py-0.5 text-xs font-bold text-card-foreground">
-                    Đang tải…
-                  </span>
-                ) : null}
-              </div>
-            ) : null}
-            {errorNotice !== null ? (
-              // Covers YouTube's own "Video unavailable" card.
-              <div
-                className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-card p-3 text-center text-card-foreground"
-                role="alert"
+          <div ref={hostRef} className="h-full w-full" />
+          {/* Paused-in-Xem play affordance (owner 2026-12-13): entering
+              Xem can leave a black, control-less frame (autoplay refused
+              by the WebView, then YouTube's own chrome fades), so a big
+              centre play button appears whenever playback is stopped.
+              The tap is a real gesture, so play() starts here even when
+              autoplay was refused. Pointer events stay off outside the
+              button so YouTube's seek/volume controls keep working. */}
+          {watching &&
+          player.status === 'ready' &&
+          errorNotice === null &&
+          autoNext.card === null &&
+          (paused || starting) ? (
+            <div className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center gap-1.5">
+              <button
+                aria-busy={starting || undefined}
+                aria-label={
+                  starting ? 'Đang tải… Chạm để dừng' : 'Phát video'
+                }
+                className="btn-press pointer-events-auto flex size-16 items-center justify-center rounded-full border-2 border-primary-foreground bg-primary/80 text-primary-foreground shadow-lg active:bg-primary"
+                onClick={starting ? cancelPlay : playWatch}
+                type="button"
               >
-                <p className="text-sm leading-snug font-bold">
-                  {errorNotice.text}
-                </p>
-                <div className="flex flex-wrap items-center justify-center gap-1">
-                  <Button
-                    className="min-h-11 px-3 text-sm font-bold"
-                    onClick={errorNotice.retry ? retryPlayer : onBack}
-                    type="button"
-                    variant="outline"
-                  >
-                    {errorNotice.retry ? 'Thử lại' : 'Chọn video khác'}
-                  </Button>
-                  {errorNotice.retry ? null : (
-                    <RereadButton busy={rereading} onRetry={rereadAndRetry} />
-                  )}
-                </div>
+                {starting ? (
+                  <LoaderCircle
+                    aria-hidden="true"
+                    className="size-8 animate-spin motion-reduce:animate-none"
+                  />
+                ) : (
+                  <Play
+                    aria-hidden="true"
+                    className="ml-0.5 size-8 fill-current"
+                  />
+                )}
+              </button>
+              {starting ? (
+                <span className="rounded-md bg-card px-2 py-0.5 text-xs font-bold text-card-foreground">
+                  Đang tải…
+                </span>
+              ) : null}
+            </div>
+          ) : null}
+          {errorNotice !== null ? (
+            // Covers YouTube's own "Video unavailable" card.
+            <div
+              className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-card p-3 text-center text-card-foreground"
+              role="alert"
+            >
+              <p className="text-sm leading-snug font-bold">
+                {errorNotice.text}
+              </p>
+              <div className="flex flex-wrap items-center justify-center gap-1">
+                <Button
+                  className="min-h-11 px-3 text-sm font-bold"
+                  onClick={errorNotice.retry ? retryPlayer : onBack}
+                  type="button"
+                  variant="outline"
+                >
+                  {errorNotice.retry ? 'Thử lại' : 'Chọn video khác'}
+                </Button>
+                {errorNotice.retry ? null : (
+                  <RereadButton busy={rereading} onRetry={rereadAndRetry} />
+                )}
               </div>
-            ) : subtitleOverlay !== null && autoNext.card === null ? (
-              <InVideoSubtitle view={subtitleOverlay} />
-            ) : null}
-            {player.status === 'ready' &&
-            !fullscreenStage &&
-            errorNotice === null &&
-            autoNext.card === null &&
-            fullscreenToggleVisible ? (
-              <div className="absolute top-2 right-2 z-20">
-                <FullscreenToggleButton
-                  icon={<Maximize2 aria-hidden="true" className="size-5" />}
-                  label="Phóng to video"
-                  onClick={() => setFullscreen(true)}
-                />
-              </div>
-            ) : null}
-          </div>
+            </div>
+          ) : subtitleOverlay !== null && autoNext.card === null ? (
+            <InVideoSubtitle view={subtitleOverlay} />
+          ) : null}
           {autoNext.card !== null ? (
             <UpNextCard
               card={autoNext.card}
@@ -2335,8 +2315,13 @@ export function PlayerScreen({
               onPlayNow={autoNext.playNow}
             />
           ) : null}
-          {autoNext.card !== null && !fullscreenStage ? (
-            // Outside the frame, so that it stays above the card.
+          {/* Above the end card (z-20 over z-15), where it does not wait for
+              a tap on the video. */}
+          {!fullscreenStage &&
+          (autoNext.card !== null ||
+            (player.status === 'ready' &&
+              errorNotice === null &&
+              fullscreenToggleVisible)) ? (
             <div className="absolute top-2 right-2 z-20">
               <FullscreenToggleButton
                 icon={<Maximize2 aria-hidden="true" className="size-5" />}

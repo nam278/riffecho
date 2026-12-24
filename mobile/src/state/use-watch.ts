@@ -47,6 +47,7 @@ import {
   isAdJump,
   isForeignDuration,
   seekTargetMs,
+  spokenSegmentIndexAt,
   type ClockSample,
 } from '@/state/watch';
 
@@ -66,6 +67,8 @@ export type WatchState = {
   playing: boolean;
   paused: boolean;
   activeIndex: number;
+  /** The last sentence that started, in a gap too; -1 before the first. */
+  spokenIndex: number;
   adSuspected: boolean;
   /** The video itself (not an ad) has played since Xem was entered. */
   videoSeen: boolean;
@@ -91,6 +94,13 @@ export function useWatchPlayer(
   enabled: boolean,
 ): WatchState {
   const [trackedIndex, setTrackedIndex] = useState(-1);
+  const [spokenIndex, setSpokenIndex] = useState(-1);
+  const spokenIndexRef = useRef(-1);
+  const commitSpoken = (next: number): void => {
+    if (spokenIndexRef.current === next) return;
+    spokenIndexRef.current = next;
+    setSpokenIndex(next);
+  };
   const [playing, setPlaying] = useState(false);
   const [paused, setPaused] = useState(false);
   const [adSuspected, setAdSuspected] = useState(false);
@@ -238,6 +248,10 @@ export function useWatchPlayer(
     // state solely when the active sentence changes (React bails out on
     // an equal boolean too), never on every 100ms tick.
     commitIndex(jumped ? -1 : activeSegmentIndexAt(segments, sample.timeMs));
+    // An ad's clock says nothing about the video: keep what was spoken.
+    if (!jumped) {
+      commitSpoken(spokenSegmentIndexAt(segments, sample.timeMs));
+    }
     commitPlaying(!paused);
   }, [adapter, segments, storedDurationMs]);
   // Latest poll for the one-shot re-poll timer (stable identity per adapter).
@@ -424,6 +438,7 @@ export function useWatchPlayer(
     if (shownVideoRef.current === videoId) return;
     shownVideoRef.current = videoId;
     commitIndex(-1);
+    commitSpoken(-1);
     savedIndexRef.current = -1;
   }, [videoId]);
 
@@ -463,6 +478,7 @@ export function useWatchPlayer(
     playing,
     paused,
     activeIndex,
+    spokenIndex: enabled ? spokenIndex : -1,
     adSuspected: enabled && adSuspected,
     videoSeen,
     starting,

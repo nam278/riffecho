@@ -350,6 +350,26 @@ describe('useWatchPlayer highlight and the ad notice (§8.2)', () => {
     expect(latest?.videoSeen).toBe(false);
   });
 
+  it('keeps the sentence just spoken through a gap and a jumped clock', () => {
+    vi.useFakeTimers();
+    const { media, emit, player } = steeredAdapter();
+    (player as { video: unknown }).video = { transcript: { segments: two } };
+    media.state = 2;
+    media.time = 6_000;
+    mount();
+    render(player, true);
+    expect([latest?.activeIndex, latest?.spokenIndex]).toEqual([-1, 0]);
+
+    // A jump that may be an ad says nothing about the video yet.
+    media.time = 61_000;
+    emit(2);
+    expect(latest?.spokenIndex).toBe(0);
+    tick(500);
+    expect(latest?.spokenIndex).toBe(1);
+    render(player, false);
+    expect(latest?.spokenIndex).toBe(-1);
+  });
+
   it('lights the sentence again after a paused jump of unknown length', () => {
     vi.useFakeTimers();
     const { media, emit, player } = steeredAdapter();
