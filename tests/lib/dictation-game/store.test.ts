@@ -406,7 +406,7 @@ describe('dictation game store', () => {
 
   it('Xoá hành trình clears both keys and counts the same sentence again', async () => {
     const shared = sharedArea();
-    seed(shared, { tribulation: 30 }, { rage: 80, days: 5 });
+    seed(shared, { tribulation: 30 }, { rage: 80, bossDamage: 50 });
     const store = open(shared);
     store.check('vid', 'seg_1', right());
     await settle();
@@ -606,16 +606,17 @@ describe('dictation game store', () => {
     });
   });
 
-  it('records the day a check was made, not the day it was saved', async () => {
+  it('stamps a check with the time it was made, not saved', async () => {
     const shared = sharedArea();
-    let time = new Date(2026, 11, 24, 23, 59).getTime();
+    const made = new Date(2026, 11, 24, 23, 59).getTime();
+    let time = made;
     const store = open(shared, () => time);
 
     store.check('vid', 'seg_1', right());
     time = new Date(2026, 11, 25, 0, 1).getTime();
     await settle();
 
-    expect(shared.play().week).toEqual(['2026-12-24']);
+    expect(shared.profile().updatedAt).toBe(made);
   });
 
   it('never lets a queued check land in a wiped journey', async () => {

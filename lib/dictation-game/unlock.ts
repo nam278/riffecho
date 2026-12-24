@@ -12,9 +12,9 @@
  * the same patch as Thỉnh Kinh (`runs + 1`, tribulation 0) without the 81
  * guard, keeping level, XP, streak, totals and every opened id; on the last
  * volume it still adds a run, so the next run replays that volume. The two
- * jumps also drop the damage done to the boss left behind; card tiers, rage
- * and days are never touched, so opened ids arrive as Thường. None of them
- * adds a permission or outbound path.
+ * jumps also drop the damage done to the boss left behind; card tiers and
+ * rage are never touched, so opened ids arrive as Thường. None of them adds
+ * a permission or outbound path.
  *
  * Pure data + pure transforms: every profile patch is deterministic and
  * testable without Chrome, React or storage. The phrases themselves live in

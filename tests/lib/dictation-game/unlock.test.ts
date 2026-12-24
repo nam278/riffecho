@@ -346,7 +346,6 @@ describe('applyDictationGameCommand', () => {
     const play = {
       bossDamage: 90,
       rage: 60,
-      days: 4,
       tiers: { 'ngo-1': 'epic' as const },
     };
     for (const action of [

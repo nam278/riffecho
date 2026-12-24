@@ -86,7 +86,7 @@ Những thứ này không tồn tại trên mobile. Vì vậy app mobile phải 
 | Nghe chép | Queue tuần tự, ẩn đáp án, word diff, reveal/retry/skip, bỏ qua `[music]`/`♪…♪`, summary |
 | Luyện | Card một câu: Nghe mẫu / Ghi âm / Nghe giọng mình / Thử lại / Kiểm tra + Câu trước / Câu sau / Bỏ qua |
 | Diff | Word-level, phân loại correct/missing/wrong/near/không tính điểm, bỏ qua từ lệch đầu/cuối (design spec “Chấm và diff”, 2026-12-24) |
-| Game | 3 quyển, 81 kiếp nạn/quyển, boss 400 HP mỗi 9, 243 ngộ (thẻ ba bậc), 30 trang, final summary, combo/nộ/nhiệm vụ ngày, Thỉnh Kinh, Xoá hành trình |
+| Game | 3 quyển, 81 kiếp nạn/quyển, boss 400 HP mỗi 9, 243 ngộ (thẻ ba bậc), 30 trang, final summary, combo/nộ, Thỉnh Kinh, Xoá hành trình |
 | Game HUD | Hiện reward/ngộ/boss ngay trong Nghe chép + Luyện khi game bật |
 | Dịch | EN–VI: track VI có sẵn → `tlang=vi` → AI (theo lựa chọn); cache theo video |
 | Tra từ | Chọn text trong app → card definition + nghĩa VI + phát âm |

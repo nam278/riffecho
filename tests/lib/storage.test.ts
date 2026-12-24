@@ -2367,9 +2367,6 @@ describe('dictation game play state', () => {
     rage: 55,
     bossDamage: 120,
     tiers: { 'ngo-1': 'rare', 'ngo-2': 'epic' },
-    days: 12,
-    week: ['2026-11-30', '2026-12-01'],
-    quests: { day: '2026-12-01', sentences: 4, combo: 5, run: 2, cards: 1 },
   });
 
   it('loads a journey stored before the play state unchanged, writing nothing', async () => {
@@ -2427,17 +2424,69 @@ describe('dictation game play state', () => {
     expect(stored.version).toBe(1);
   });
 
-  it('reads a record from before the day combo without losing it', async () => {
+  /** Written by the engine that still had daily quests (002a24c). */
+  const questEraGame = () => ({
+    profile: {
+      version: 1 as const,
+      level: 6,
+      xp: 320,
+      streak: 9,
+      bestStreak: 9,
+      totalSentences: 11,
+      totalPerfect: 5,
+      journey: {
+        tribulation: 8,
+        runs: 0,
+        scriptures: [],
+        ngos: [1, 2, 3, 4, 5, 6, 7, 8].map((n) => `ngo-${n}` as const),
+      },
+      updatedAt: 1797991202000,
+    },
+    play: {
+      version: 1 as const,
+      rage: 56,
+      bossDamage: 364,
+      tiers: {
+        'ngo-1': 'epic' as const,
+        'ngo-2': 'epic' as const,
+        'ngo-3': 'epic' as const,
+        'ngo-4': 'rare' as const,
+        'ngo-5': 'epic' as const,
+        'ngo-6': 'rare' as const,
+        'ngo-7': 'epic' as const,
+        'ngo-8': 'rare' as const,
+      },
+      days: 2,
+      week: ['2026-12-22', '2026-12-23'],
+      quests: {
+        day: '2026-12-23',
+        sentences: 2,
+        combo: 0,
+        run: 0,
+        cards: 0,
+      },
+    },
+  });
+
+  it('loads a record with the daily quest fields, then writes them away', async () => {
     const area = createMemoryArea();
     const storage = createRiffStorage(area);
-    const { run: _run, ...quests } = play().quests;
-    area.data.set(DICTATION_GAME_KEY, profile());
-    area.data.set(DICTATION_GAME_PLAY_KEY, { ...play(), quests });
+    const old = questEraGame();
+    const { days, week, quests, ...kept } = old.play;
+    area.data.set(DICTATION_GAME_KEY, old.profile);
+    area.data.set(DICTATION_GAME_PLAY_KEY, old.play);
 
-    expect((await storage.getDictationGameState()).play).toEqual({
-      ...play(),
-      quests: { ...play().quests, run: 0 },
+    expect(await storage.getDictationGameState()).toEqual({
+      profile: old.profile,
+      play: kept,
     });
+    expect(area.setCalls).toEqual([]);
+
+    await storage.updateDictationGame((stored) => ({
+      profile: stored.profile!,
+      play: stored.play,
+    }));
+    expect(area.data.get(DICTATION_GAME_PLAY_KEY)).toStrictEqual(kept);
   });
 
   it('reads a broken game:play as fresh and never touches the journey', async () => {
@@ -2450,12 +2499,8 @@ describe('dictation game play state', () => {
       { ...play(), armed: 'clone' },
       { ...play(), rage: 101 },
       { ...play(), bossDamage: 400 },
-      { ...play(), days: -1 },
       { ...play(), tiers: { 'orb-1': 'rare' } },
       { ...play(), tiers: { 'ngo-1': 'common' } },
-      { ...play(), week: ['today'] },
-      { ...play(), week: Array(8).fill('2026-12-01') },
-      { ...play(), quests: { ...play().quests, cards: 4 } },
     ];
 
     for (const value of broken) {

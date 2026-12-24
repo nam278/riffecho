@@ -285,7 +285,6 @@ function announce(
     parts.push(`${BATTLE_SKILL_NAMES[used]} ${effect}`);
   }
   if (reward.xpDelta > 0) parts.push(`cộng ${reward.xpDelta} XP`);
-  if (reward.quests.length > 0) parts.push('xong nhiệm vụ ngày');
   if (reward.levelsGained > 0) parts.push(`lên cấp ${level}`);
   return `${parts.join(', ')}.`;
 }

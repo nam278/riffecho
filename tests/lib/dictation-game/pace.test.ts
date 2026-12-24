@@ -60,7 +60,6 @@ function run(right: number) {
     pages: state.profile.journey.scriptures.length,
     rare: tiers.filter((tier) => tier === 'rare').length,
     epic: tiers.filter((tier) => tier === 'epic').length,
-    days: state.play.days,
     rage: state.play.rage,
   };
 }

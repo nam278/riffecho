@@ -57,9 +57,8 @@ RiffEcho uses `chrome.storage.local` (and `localStorage` for the theme mirror) t
 - the local Tây Du Ký game profile (`game:dictation`): level, XP, streak,
   journey progress, opened ngộ lines and scripture pages, shared by Dictation
   and Practice;
-- the local game play state (`game:play`): rage, damage on the current boss,
-  card tiers, the number of days studied with the last seven dates, and today's
-  quest progress.
+- the local game play state (`game:play`): rage, damage on the current boss
+  and card tiers.
 
 Dictation sessions stay in the panel's memory. Practice takes, live transcripts,
 Check diffs and attempts also stay in panel memory; they are not written to

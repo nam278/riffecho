@@ -248,7 +248,7 @@ sequenceDiagram
     alt key video+segment đã có trong counted set của game
         E-->>P: không thưởng lại
     else lần đầu trong phiên (hoặc sau Xoá hành trình)
-        E-->>P: profile + play + reward (XP, combo, nộ, đòn/boss, thẻ, nhiệm vụ, ngộ/scripture)
+        E-->>P: profile + play + reward (XP, combo, nộ, đòn/boss, thẻ, ngộ/scripture)
         P->>S: đọc lại, áp check, ghi hai key một lần (Web Lock)
         P->>P: HUD/stage/banner + reward line
         opt Boss chặng gục
@@ -263,7 +263,7 @@ sequenceDiagram
     P->>P: canvas 1080×1350 → tải PNG local (không network)
 ```
 
-1. **Check → kiếp nạn/XP.** Sau một check thành công, `useDictation` gọi `onChecked` một lần (listener chạy cuối); reveal/skip/check rỗng/check trên câu đã reveal không gọi. Ở Luyện, chỉ **Kiểm tra** gọi `onChecked` với cùng diff vừa hiện; **Thử lại** trước/sau Kiểm tra, **Câu trước**/**Câu sau**/**Bỏ qua** và STT trống/lỗi/unavailable không gọi. Store trong `lib/dictation-game` dedupe theo `videoId|segmentId` trong phiên panel — dùng chung cho cả hai mode — rồi áp `applyDictationGameCheck` lên bản vừa đọc từ storage: XP chỉ tăng, combo, nộ, đòn vào boss, thẻ, nhiệm vụ ngày; ở kiếp tiểu yêu `tribulation + 1`, ở kiếp boss chỉ tăng khi boss gục; mở dòng ngộ **của quyển đang chơi** (`min(runs + 1, số quyển)`) và trả reward cho HUD/stage.
+1. **Check → kiếp nạn/XP.** Sau một check thành công, `useDictation` gọi `onChecked` một lần (listener chạy cuối); reveal/skip/check rỗng/check trên câu đã reveal không gọi. Ở Luyện, chỉ **Kiểm tra** gọi `onChecked` với cùng diff vừa hiện; **Thử lại** trước/sau Kiểm tra, **Câu trước**/**Câu sau**/**Bỏ qua** và STT trống/lỗi/unavailable không gọi. Store trong `lib/dictation-game` dedupe theo `videoId|segmentId` trong phiên panel — dùng chung cho cả hai mode — rồi áp `applyDictationGameCheck` lên bản vừa đọc từ storage: XP chỉ tăng, combo, nộ, đòn vào boss, thẻ; ở kiếp tiểu yêu `tribulation + 1`, ở kiếp boss chỉ tăng khi boss gục; mở dòng ngộ **của quyển đang chơi** (`min(runs + 1, số quyển)`) và trả reward cho HUD/stage.
 2. **Boss và trang.** Kiếp nạn 9, 18, …, 81 là boss chặng, 400 HP cộng dồn qua câu/video/lần mở lại. Boss gục → mở trang `chapter-N` của quyển đang chơi (`q2-chapter-N` / `q3-chapter-N` ở Quyển 2 / 3); boss còn đứng thì chưa đi tiếp, không trừ gì. Hạ boss 81 mở `final` / `q2-final` / `q3-final` (full/partial theo trang của quyển đó) và dừng hành trình tới khi Thỉnh Kinh.
 3. **HUD/battle.** HUD gọn trên card pinned (Nghe chép và cả card Luyện) hiện cấp/XP/chuỗi/kiếp nạn/chặng/foe kế và portrait companion; stage theo câu (đánh/chạy mất/hạ gục), banner chặng/boss, stamp; stage `aria-hidden`, text thật, reduced motion tắt chuyển động. Trang mới tự mở dialog một lần, đã persist trước khi mở.
 4. **Tàng Kinh Các.** Mở từ HUD, Hành trình hoặc Cài đặt; hai tab Trang kinh/Ngộ, bộ chọn quyển (mặc định quyển đang chơi; quyển chưa mở không lộ chữ), reader chỉ trang đã mở theo thứ tự quyển → chặng → tổng kết, read-only; đọc profile trực tiếp nên vẫn mở khi game tắt. Không cộng XP, không đụng phiên Nghe chép/Luyện.

@@ -270,21 +270,13 @@ describe('after a counted check', () => {
     expect(model.result!.used).toBeNull();
   });
 
-  it('announces a new level and finished quests', () => {
+  it('announces a new level', () => {
     const model = after(
-      profileAt(0, { level: 1, xp: 90 }),
-      playWith({
-        quests: {
-          day: '2026-12-09',
-          sentences: 8,
-          combo: 0,
-          run: 0,
-          cards: 0,
-        },
-      }),
+      profileAt(0, { level: 1, xp: 99 }),
+      playWith({}),
       result(),
     );
-    expect(model.result!.announce).toMatch(/xong nhiệm vụ ngày, lên cấp \d+\.$/);
+    expect(model.result!.announce).toMatch(/, lên cấp \d+\.$/);
   });
 });
 

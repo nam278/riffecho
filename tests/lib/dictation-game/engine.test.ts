@@ -5,7 +5,6 @@ import {
   DICTATION_GAME_BOSS_XP,
   DICTATION_GAME_MAX_LEVEL,
   DICTATION_GAME_PERFECT_XP,
-  DICTATION_GAME_QUEST_XP,
   DICTATION_GAME_STREAK_ACCURACY,
   DICTATION_GAME_VOLUME_1,
   DICTATION_GAME_VOLUME_2,
@@ -17,7 +16,6 @@ import {
   createDefaultDictationGameProfile,
   dictationGameAccuracy,
   dictationGameCardTier,
-  dictationGameDayKey,
   dictationGameFinalStatus,
   dictationGameSentenceXp,
   dictationGameXpForNextLevel,
@@ -607,119 +605,30 @@ describe('dictation game cards', () => {
   });
 });
 
-describe('dictation game days and quests', () => {
-  const day = (number: number, hour = 12) =>
-    new Date(2026, 11, number, hour).getTime();
-  const fresh = (): DictationGameState => ({
-    profile: profile(),
-    play: createDefaultDictationGamePlay(),
-  });
-
-  it('names the local calendar day', () => {
-    expect(dictationGameDayKey(day(3, 0))).toBe('2026-12-03');
-    expect(dictationGameDayKey(day(3, 23))).toBe('2026-12-03');
-    expect(dictationGameDayKey(day(4, 0))).toBe('2026-12-04');
-  });
-
-  it('counts each studied day once and keeps the last seven', () => {
-    let current = fresh();
-    for (const number of [1, 1, 2, 5, 9, 10, 11, 12, 13]) {
-      current = check(current, tenWords(5), { now: day(number) });
+describe('dictation game without daily quests', () => {
+  it('pays the sentence, a perfect and a boss, and nothing by the day', () => {
+    let current: DictationGameState = {
+      profile: profile(),
+      play: createDefaultDictationGamePlay(),
+    };
+    // Past nine sentences, a combo of five and three cards Hiếm or better,
+    // over two days.
+    for (let index = 0; index < 12; index += 1) {
+      const next = check(current, tenWords(9), {
+        now: new Date(2026, 11, index < 10 ? 1 : 2, 12).getTime(),
+      });
+      expect(next.reward.xpDelta).toBe(
+        next.reward.bossDefeated ? 90 + DICTATION_GAME_BOSS_XP : 90,
+      );
+      expect(next.reward).not.toHaveProperty('quests');
+      current = next;
     }
-
-    expect(current.play.days).toBe(8);
-    expect(current.play.week).toEqual(
-      [2, 5, 9, 10, 11, 12, 13].map((number) => dictationGameDayKey(day(number))),
-    );
-  });
-
-  it('pays the nine-sentence quest once a day, inside the level-up maths', () => {
-    let current = check(fresh(), tenWords(5), { now: day(1) });
-    for (let index = 1; index < 8; index += 1) {
-      current = check(current, tenWords(5), { now: day(1) });
-      expect(current.reward.quests).toEqual([]);
-    }
-    const before = current.profile;
-
-    const ninth = check(current, tenWords(5), { now: day(1) });
-
-    // The ninth tribulation is a boss: 50 XP sentence plus the quest.
-    expect(ninth.reward.quests).toEqual(['sentences']);
-    expect(ninth.reward.xpDelta).toBe(50 + DICTATION_GAME_QUEST_XP);
-    expect(
-      applyDictationGameXp(before.level, before.xp, ninth.reward.xpDelta),
-    ).toMatchObject({ level: ninth.profile.level, xp: ninth.profile.xp });
-
-    const tenth = check(ninth, tenWords(5), { now: day(1) });
-    expect(tenth.reward.quests).toEqual([]);
-    expect(tenth.play.quests.sentences).toBe(9);
-
-    const tomorrow = check(tenth, tenWords(5), { now: day(2) });
-    expect(tomorrow.play.quests.sentences).toBe(1);
-  });
-
-  it('pays the combo quest when the combo reaches 5', () => {
-    let current = check(fresh(), tenWords(9));
-    for (let index = 0; index < 3; index += 1) {
-      current = check(current, tenWords(9));
-    }
-    const fifth = check(current, tenWords(9));
-    const sixth = check(fifth, tenWords(9));
-
-    expect(current.reward.quests).not.toContain('combo');
-    expect(fifth.reward.quests).toContain('combo');
-    expect(sixth.reward.quests).not.toContain('combo');
-  });
-
-  it('pays the combo quest only for combo built that day', () => {
-    // Yesterday left a combo of ten.
-    let current = check(profile({ streak: 10 }), tenWords(9), { now: day(2) });
-    expect(current.reward.quests).toEqual([]);
-    expect(current.play.quests.combo).toBe(1);
-    expect(current.reward.streak).toBe(11);
-
-    for (let index = 0; index < 3; index += 1) {
-      current = check(current, tenWords(9), { now: day(2) });
-    }
-    // A held sentence keeps what today built.
-    current = check(current, tenWords(6), { now: day(2) });
-    expect(current.reward.quests).not.toContain('combo');
-
-    current = check(current, tenWords(9), { now: day(2) });
-    expect(current.reward.quests).toContain('combo');
-  });
-
-  it('starts the day combo over after a miss, and keeps the best one', () => {
-    let current = fresh();
-    for (let index = 0; index < 3; index += 1) {
-      current = check(current, tenWords(9), { now: day(2) });
-    }
-    current = check(current, tenWords(2), { now: day(2) });
-    expect(current.play.quests).toMatchObject({ combo: 3, run: 0 });
-
-    current = check(current, tenWords(9), { now: day(2) });
-    expect(current.play.quests).toMatchObject({ combo: 3, run: 1 });
-  });
-
-  it('counts new and lifted cards from Hiếm up for the card quest', () => {
-    const first = check(fresh(), tenWords(8));
-    const common = check(first, tenWords(6));
-    const second = check(common, tenWords(8));
-    // A standing boss lifts a held card instead of opening one.
-    const third = check(
-      {
-        profile: {
-          ...second.profile,
-          journey: { ...second.profile.journey, tribulation: 8 },
-        },
-        play: second.play,
-      },
-      tenWords(8),
-    );
-
-    expect(second.play.quests.cards).toBe(2);
-    expect(third.reward.card?.change).toBe('lifted');
-    expect(third.reward.quests).toEqual(['cards']);
+    expect(Object.keys(current.play).sort()).toEqual([
+      'bossDamage',
+      'rage',
+      'tiers',
+      'version',
+    ]);
   });
 });
 
@@ -920,7 +829,6 @@ describe('dictation game prestige and reset', () => {
       ...createDefaultDictationGamePlay(),
       rage: 70,
       bossDamage: 120,
-      days: 3,
       tiers: { 'ngo-1': 'epic' as const },
     };
 

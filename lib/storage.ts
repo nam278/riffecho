@@ -6,7 +6,7 @@
  *   progress:<videoId> -> Progress
  *   index              -> Index
  *   game:dictation     -> DictationGameProfile (the journey)
- *   game:play          -> DictationGamePlay (rage, boss HP, tiers, quests)
+ *   game:play          -> DictationGamePlay (rage, boss HP, tiers)
  *   ai-translation:<videoId> -> AiTranslationCache
  *   ai-answer:<hash>   -> AiAnswerEntry
  *
@@ -47,9 +47,7 @@ import {
 } from './dictation-game/manifest';
 import {
   DICTATION_GAME_BOSS_HP,
-  DICTATION_GAME_DAYS_IN_WEEK,
   DICTATION_GAME_PLAY_VERSION,
-  DICTATION_GAME_QUEST_TARGETS,
   DICTATION_GAME_RAGE_MAX,
   createDefaultDictationGamePlay,
   heldDictationGameTiers,
@@ -601,35 +599,32 @@ const dictationGameProfileSchema = z
     message: 'bestStreak must be at least streak',
   });
 
-const dayKeySchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
-
-const questCount = (target: number) => z.number().int().min(0).max(target);
+/** Daily quests were removed (2026-12-24); older records still carry them. */
+function withoutQuestFields(value: unknown): unknown {
+  if (typeof value !== 'object' || value === null) return value;
+  const { days: _d, week: _w, quests: _q, ...kept } = value as Record<
+    string,
+    unknown
+  >;
+  return kept;
+}
 
 /** `game:play` (ticket H1). A broken record reads as a fresh one. */
-const dictationGamePlaySchema = z
-  .object({
-    version: z.literal(DICTATION_GAME_PLAY_VERSION),
-    rage: z.number().int().min(0).max(DICTATION_GAME_RAGE_MAX),
-    bossDamage: z
-      .number()
-      .int()
-      .min(0)
-      .max(DICTATION_GAME_BOSS_HP - 1),
-    tiers: z.record(dictationGameNgoIdSchema, z.enum(['rare', 'epic'])),
-    days: nonNegativeInt,
-    week: z.array(dayKeySchema).max(DICTATION_GAME_DAYS_IN_WEEK),
-    quests: z
-      .object({
-        day: dayKeySchema.nullable(),
-        sentences: questCount(DICTATION_GAME_QUEST_TARGETS.sentences),
-        combo: questCount(DICTATION_GAME_QUEST_TARGETS.combo),
-        // Added after the first `game:play` records.
-        run: questCount(DICTATION_GAME_QUEST_TARGETS.combo).default(0),
-        cards: questCount(DICTATION_GAME_QUEST_TARGETS.cards),
-      })
-      .strict(),
-  })
-  .strict();
+const dictationGamePlaySchema = z.preprocess(
+  withoutQuestFields,
+  z
+    .object({
+      version: z.literal(DICTATION_GAME_PLAY_VERSION),
+      rage: z.number().int().min(0).max(DICTATION_GAME_RAGE_MAX),
+      bossDamage: z
+        .number()
+        .int()
+        .min(0)
+        .max(DICTATION_GAME_BOSS_HP - 1),
+      tiers: z.record(dictationGameNgoIdSchema, z.enum(['rare', 'epic'])),
+    })
+    .strict(),
+);
 
 /**
  * Hold the cross-page lock while the game is read and written, so a second

@@ -8,8 +8,8 @@
  * play state and checked result in, next state plus reward event out.
  *
  * XP only goes up: `(correct + near) * 10`, +50 for a perfect sentence, +100
- * for a beaten boss, +50 for a finished daily quest. Level N needs
- * `100 + (N - 1) * 50` XP to reach N + 1, capped at 99.
+ * for a beaten boss. Level N needs `100 + (N - 1) * 50` XP to reach N + 1,
+ * capped at 99.
  *
  * Combo (`streak`): accuracy >= 0.8 adds one, 0.5 to 0.8 holds it, below 0.5
  * resets it; `bestStreak` keeps the maximum.
@@ -51,15 +51,10 @@ import {
 } from './manifest';
 import {
   DICTATION_GAME_BOSS_HP,
-  DICTATION_GAME_DAYS_IN_WEEK,
-  DICTATION_GAME_QUEST_TARGETS,
   DICTATION_GAME_RAGE_MAX,
   DICTATION_GAME_SKILL_COSTS,
   dictationGameCardTier,
-  dictationGameDayKey,
-  dictationGameQuestsOn,
   type DictationGamePlay,
-  type DictationGameQuestId,
   type DictationGameSkill,
   type DictationGameTier,
 } from './play';
@@ -76,8 +71,6 @@ export const DICTATION_GAME_XP_PER_WORD = 10;
 export const DICTATION_GAME_PERFECT_XP = 50;
 /** Defeated chapter-boss bonus. */
 export const DICTATION_GAME_BOSS_XP = 100;
-/** Finished daily quest bonus. */
-export const DICTATION_GAME_QUEST_XP = 50;
 /** Accuracy needed to extend the combo. */
 export const DICTATION_GAME_STREAK_ACCURACY = 0.8;
 /** Accuracy needed to keep it. */
@@ -160,7 +153,7 @@ export type DictationGameCard = {
 };
 
 export type DictationGameReward = {
-  /** Sentence XP before the perfect, boss and quest bonuses. */
+  /** Sentence XP before the perfect and boss bonuses. */
   baseXp: number;
   /** XP added to the profile; never negative. */
   xpDelta: number;
@@ -192,8 +185,6 @@ export type DictationGameReward = {
   rage: { before: number; after: number; gained: number; spent: number };
   /** The armed skill; `used: false` means its rage was kept. */
   skill: { id: DictationGameSkill; used: boolean } | null;
-  /** Daily quests this check finished. */
-  quests: DictationGameQuestId[];
 };
 
 export type DictationGameCheck = DictationGameState & {
@@ -484,44 +475,11 @@ export function applyDictationGameCheck(
       (perfect ? DICTATION_GAME_RAGE_PERFECT : 0),
   );
 
-  const day = dictationGameDayKey(now);
-  const studied = play.week.includes(day);
-  const before = dictationGameQuestsOn(play, day);
-  // Only what today added counts: a held sentence keeps it, a reset drops it.
-  const run =
-    combo === 0
-      ? 0
-      : Math.min(
-          DICTATION_GAME_QUEST_TARGETS.combo,
-          before.run + (combo > comboBefore ? 1 : 0),
-        );
-  const quests = {
-    day,
-    sentences: Math.min(
-      DICTATION_GAME_QUEST_TARGETS.sentences,
-      before.sentences + 1,
-    ),
-    combo: Math.max(before.combo, run),
-    run,
-    cards: Math.min(
-      DICTATION_GAME_QUEST_TARGETS.cards,
-      before.cards + (card !== null && card.tier !== 'common' ? 1 : 0),
-    ),
-  };
-  const finished = (
-    Object.keys(DICTATION_GAME_QUEST_TARGETS) as DictationGameQuestId[]
-  ).filter(
-    (id) =>
-      before[id] < DICTATION_GAME_QUEST_TARGETS[id] &&
-      quests[id] >= DICTATION_GAME_QUEST_TARGETS[id],
-  );
-
   const baseXp = dictationGameSentenceXp(result);
   const xpDelta =
     baseXp +
     (perfect ? DICTATION_GAME_PERFECT_XP : 0) +
-    (bossDefeated ? DICTATION_GAME_BOSS_XP : 0) +
-    finished.length * DICTATION_GAME_QUEST_XP;
+    (bossDefeated ? DICTATION_GAME_BOSS_XP : 0);
   const xpChange = applyDictationGameXp(profile.level, profile.xp, xpDelta);
   const bestStreak = Math.max(profile.bestStreak, combo);
 
@@ -542,17 +500,7 @@ export function applyDictationGameCheck(
       },
       updatedAt: now,
     },
-    play: {
-      ...play,
-      rage,
-      bossDamage,
-      tiers,
-      days: studied ? play.days : play.days + 1,
-      week: studied
-        ? play.week
-        : [...play.week, day].slice(-DICTATION_GAME_DAYS_IN_WEEK),
-      quests,
-    },
+    play: { ...play, rage, bossDamage, tiers },
     reward: {
       baseXp,
       xpDelta,
@@ -580,7 +528,6 @@ export function applyDictationGameCheck(
         spent,
       },
       skill: skill === null ? null : { id: skill, used: skillUsed },
-      quests: finished,
     },
   };
 }

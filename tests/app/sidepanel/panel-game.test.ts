@@ -133,9 +133,6 @@ function game({ tribulation = 3, rage = 70, bossDamage = 0 } = {}) {
       rage,
       bossDamage,
       tiers: {},
-      days: 0,
-      week: [],
-      quests: { day: null, sentences: 0, combo: 0, run: 0, cards: 0 },
     },
   };
 }
