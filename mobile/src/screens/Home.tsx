@@ -39,8 +39,15 @@ import {
 import { classifyHomeInput, type ChannelLink } from '@/state/home-input';
 import { asCaptionGap } from '@/state/watch-only';
 import { rememberChannel } from '@/state/channel-ids';
+import {
+  createPlayQueue,
+  MAX_QUEUE,
+  useQueued,
+  type PlayQueue,
+} from '@/state/play-queue';
 import { clockMs } from '@/state/youtube-format';
 import { useBackDismiss } from '@/app/use-back';
+import { AutoNextOffer } from '@/screens/AutoNextOffer';
 import { BtwSheet } from '@/screens/BtwSheet';
 import { ROW_CARD, ROW_DELETE, ROW_TAP } from '@/screens/card-row';
 import { LookupSheet } from '@/screens/LookupSheet';
@@ -175,9 +182,16 @@ type HomeProps = {
   ) => void;
   /** Results and list view kept for the app session (never stored). */
   memory?: BrowseMemory;
+  /** What **Phát tiếp theo** fills: the app session's queue. */
+  queue?: PlayQueue;
 };
 
-export function HomeScreen({ storage, onOpenPlayer, memory }: HomeProps) {
+export function HomeScreen({
+  storage,
+  onOpenPlayer,
+  memory,
+  queue: keptQueue,
+}: HomeProps) {
   const [draft, setDraft] = useState('');
   const [error, setErrorState] = useState<{
     message: string;
@@ -348,6 +362,8 @@ export function HomeScreen({ storage, onOpenPlayer, memory }: HomeProps) {
       ? 'Chưa bật /btw. Vào Cài đặt → AI và bật “Bật /btw hỏi AI”, rồi cấu hình key/model.'
       : `Chưa cấu hình ${btwProviderLabel}. Thêm API key (hoặc Base URL + Model ID) trong Cài đặt → AI.`;
 
+  // What the last tap on **Phát tiếp theo** did.
+  const [queueSaid, setQueueSaid] = useState('');
   const input = classifyHomeInput(draft);
   const isLink =
     input.kind !== 'empty' &&
@@ -382,7 +398,7 @@ export function HomeScreen({ storage, onOpenPlayer, memory }: HomeProps) {
           ? 'Đang mở…'
           : btwHintOpen && settings !== null
             ? btwLockedHint
-            : browseAnnouncement;
+            : browseAnnouncement || queueSaid;
 
   useEffect(() => {
     if (showResults || !focusRecentsRef.current) return;
@@ -421,6 +437,7 @@ export function HomeScreen({ storage, onOpenPlayer, memory }: HomeProps) {
       kept.resultsScrollTop = mainRef.current?.scrollTop ?? 0;
     }
     setOpenError(null);
+    setQueueSaid('');
     openView(target);
   };
   const showChannel = (channel: YoutubeChannel) =>
@@ -533,6 +550,7 @@ export function HomeScreen({ storage, onOpenPlayer, memory }: HomeProps) {
   const submit = () => {
     if (pendingRef.current !== null || input.kind === 'empty') return;
     setError(null);
+    setQueueSaid('');
     // The keyboard would cover what comes next; a bad link stays to be fixed.
     if (input.kind !== 'invalid-link') {
       (document.activeElement as HTMLElement | null)?.blur();
@@ -578,6 +596,7 @@ export function HomeScreen({ storage, onOpenPlayer, memory }: HomeProps) {
     if (pendingRef.current !== null) return;
     setPending({ kind: 'result', videoId: item.videoId });
     setOpenError(null);
+    setQueueSaid('');
     rememberChannel(item.videoId, item.channelId);
     const leave = leaveRef.current.signal;
     // Read at the tap: the row is what the learner picked from.
@@ -713,7 +732,74 @@ export function HomeScreen({ storage, onOpenPlayer, memory }: HomeProps) {
     onDeleteCancel: () => setConfirmDeleteId(null),
     onOpen: () => void openRecent(item),
   });
+  // **Phát tiếp theo** (§6.3): only memory changes; nothing is sent.
+  const [ownQueue] = useState(createPlayQueue);
+  const queue = keptQueue ?? ownQueue;
+  const queued = useQueued(queue);
+  const [queueNote, setQueueNote] = useState<{
+    videoId: string;
+    kind: 'full' | 'off';
+  } | null>(null);
+  const toggleQueued = (item: YoutubeSearchItem) => {
+    setBtwHintOpen(false);
+    const done = queue.toggle({
+      ...item,
+      // A list view's rows do not repeat the channel its header names.
+      channel: item.channel || viewChannel(kept.browse.view),
+    });
+    if (done === 'full') {
+      setQueueNote({ videoId: item.videoId, kind: 'full' });
+      setQueueSaid(`Hàng chờ đã đủ ${MAX_QUEUE} video.`);
+      return;
+    }
+    if (done === 'removed') {
+      setQueueSaid(`Đã bỏ “${item.title}” khỏi hàng chờ.`);
+    } else {
+      setQueueSaid(
+        `Đã thêm “${item.title}” vào hàng chờ, vị trí ${queue.items().length}.`,
+      );
+      if (settings !== null && !settings.autoNext && queue.takeSwitchOffer()) {
+        setQueueNote({ videoId: item.videoId, kind: 'off' });
+        return;
+      }
+    }
+    // The offer stays where it was made.
+    setQueueNote((note) => (note?.kind === 'full' ? null : note));
+  };
+  const switchAutoNextOn = (videoId: string) => {
+    void storage.updateSettings({ autoNext: true }).then(
+      () => {
+        // The line goes with its button: back to the row it was under.
+        mainRef.current
+          ?.querySelector<HTMLElement>(`[data-queue-add="${videoId}"]`)
+          ?.focus();
+        setSettings((now) => now && { ...now, autoNext: true });
+        setQueueNote(null);
+        setQueueSaid('Đã bật Tự chuyển video.');
+      },
+      () => setQueueSaid('Chưa bật được Tự chuyển video.'),
+    );
+  };
   const videoOpening: VideoOpening = {
+    queueing: {
+      place: (videoId) =>
+        queued.findIndex((video) => video.videoId === videoId) + 1,
+      toggle: toggleQueued,
+      note: (videoId) => {
+        if (queueNote?.videoId !== videoId) return null;
+        if (queueNote.kind === 'full') {
+          return (
+            <p aria-hidden="true" className="text-xs font-bold">
+              Hàng chờ đã đủ {MAX_QUEUE} video.
+            </p>
+          );
+        }
+        if (queued.length === 0 || settings === null || settings.autoNext) {
+          return null;
+        }
+        return <AutoNextOffer onSwitchOn={() => switchAutoNextOn(videoId)} />;
+      },
+    },
     inert,
     openingId: pending?.kind === 'result' ? pending.videoId : null,
     openError,

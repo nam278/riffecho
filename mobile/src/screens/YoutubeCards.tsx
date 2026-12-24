@@ -1,11 +1,14 @@
 /**
  * Rows of the YouTube results on Home (mobile spec §6.2): a video card, the
  * same in the results and the list views, a compact channel row and a
- * playlist row. One border each, the whole row being the tap surface.
+ * playlist row. One border each, the whole row being the tap surface; a video
+ * card has **Phát tiếp theo** beside it.
  */
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 
-import { ChevronRight, Loader2 } from 'lucide-react';
+import { Check, ChevronRight, ListPlus, Loader2 } from 'lucide-react';
+
+import { Button } from '@riff/components/ui/button';
 
 import { ROW_CARD, ROW_TAP } from '@/screens/card-row';
 import {
@@ -23,6 +26,10 @@ import type {
 export const ROW_THUMB =
   'aspect-video w-24 shrink-0 rounded-md bg-muted object-cover';
 
+/** Narrower on a small screen, so a title fits beside the queue button. */
+const ROW_THUMB_BESIDE =
+  'aspect-video w-[min(6rem,28vw)] shrink-0 rounded-md bg-muted object-cover';
+
 /** What a video list needs from Home's one-open-at-a-time state. */
 export type VideoOpening = {
   /** Something is loading: taps are ignored, focus stays. */
@@ -30,6 +37,16 @@ export type VideoOpening = {
   openingId: string | null;
   openError: { videoId: string; message: string } | null;
   onOpen: (item: YoutubeSearchItem) => void;
+  queueing: Queueing;
+};
+
+/** What **Phát tiếp theo** needs beside each row. */
+export type Queueing = {
+  /** 1 = plays next; 0 = not queued. */
+  place: (videoId: string) => number;
+  toggle: (item: YoutubeSearchItem) => void;
+  /** A line under one row: the queue is full, or auto-next is off. */
+  note: (videoId: string) => ReactNode;
 };
 
 export function VideoList({
@@ -38,6 +55,7 @@ export function VideoList({
   openingId,
   openError,
   onOpen,
+  queueing,
 }: VideoOpening & { videos: YoutubeSearchItem[] }) {
   return (
     <ul className="flex flex-col gap-2">
@@ -49,8 +67,11 @@ export function VideoList({
             }
             inert={inert}
             item={item}
+            note={queueing.note(item.videoId)}
             onOpen={() => onOpen(item)}
+            onQueue={() => queueing.toggle(item)}
             opening={openingId === item.videoId}
+            place={queueing.place(item.videoId)}
           />
         </li>
       ))}
@@ -64,12 +85,18 @@ function VideoCard({
   opening,
   error,
   onOpen,
+  place,
+  onQueue,
+  note,
 }: {
   item: YoutubeSearchItem;
   inert: boolean;
   opening: boolean;
   error: string | null;
   onOpen: () => void;
+  place: number;
+  onQueue: () => void;
+  note: ReactNode;
 }) {
   const meta = [
     item.channel,
@@ -80,7 +107,7 @@ function VideoCard({
     .filter((part) => part !== undefined && part !== '')
     .join(' · ');
   return (
-    <div className={ROW_CARD}>
+    <div className={`${ROW_CARD} flex flex-wrap items-center`}>
       <button
         aria-busy={opening || undefined}
         aria-disabled={inert || undefined}
@@ -92,13 +119,13 @@ function VideoCard({
         {item.thumbnailUrl !== '' ? (
           <img
             alt=""
-            className={ROW_THUMB}
+            className={ROW_THUMB_BESIDE}
             loading="lazy"
             src={item.thumbnailUrl}
           />
         ) : null}
         <span className="min-w-0 flex-1">
-          <span className="line-clamp-2 text-sm leading-snug font-bold">
+          <span className="line-clamp-2 text-sm leading-snug font-bold break-words">
             {item.title}
           </span>
           {meta !== '' ? (
@@ -108,10 +135,32 @@ function VideoCard({
           ) : null}
         </span>
       </button>
+      {/* Beside the tap surface, never inside it. Queued: its place. */}
+      <Button
+        aria-label={`${place > 0 ? 'Bỏ khỏi hàng chờ' : 'Phát tiếp theo'}: ${item.title}`}
+        className="mr-1 size-11 shrink-0 flex-col gap-0 text-[11px] leading-none font-bold tabular-nums"
+        data-queue-add={item.videoId}
+        onClick={onQueue}
+        size="icon"
+        type="button"
+        variant={place > 0 ? 'default' : 'ghost'}
+      >
+        {place > 0 ? (
+          <>
+            <Check aria-hidden="true" className="size-4" />
+            {place}
+          </>
+        ) : (
+          <ListPlus aria-hidden="true" className="size-5" />
+        )}
+      </Button>
+      {note !== null ? (
+        <div className="flex w-full px-2 pb-2">{note}</div>
+      ) : null}
       {opening ? (
         <p
           aria-hidden="true"
-          className="flex items-center gap-2 px-2 pb-2 text-xs font-bold text-muted-foreground"
+          className="flex w-full items-center gap-2 px-2 pb-2 text-xs font-bold text-muted-foreground"
         >
           <Loader2
             aria-hidden="true"
@@ -121,7 +170,10 @@ function VideoCard({
         </p>
       ) : null}
       {error !== null ? (
-        <p className="px-2 pb-2 text-xs font-bold text-destructive" role="alert">
+        <p
+          className="w-full px-2 pb-2 text-xs font-bold text-destructive"
+          role="alert"
+        >
           {error}
         </p>
       ) : null}

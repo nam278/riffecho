@@ -305,6 +305,7 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
         ) : (
           <HomeScreen
             memory={homeBrowse}
+            queue={autoNext.queue}
             onOpenPlayer={(videoId, mode, source, playlistNotice) => {
               rememberView(autoNext, homeBrowse.browse.view);
               setRoute({
