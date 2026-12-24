@@ -10,7 +10,7 @@ import { dictationRightWords, type DictationResult } from '@/lib/dictation';
  *
  * `extrasLabel` names who produced the typed words: the learner in Nghe chép,
  * **Máy nghe** in Luyện. `showCounts` is off for Xem đáp án, which shows the
- * diff without counting it.
+ * diff without counting it; a result with nothing graded has no counts either.
  */
 export function DictationResultView({
   result,
@@ -25,7 +25,8 @@ export function DictationResultView({
 }) {
   return (
     <>
-      {showCounts ? (
+      {/* A sentence of fillers or bleeps has nothing to count. */}
+      {showCounts && result.total > 0 ? (
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span className="text-sm font-black">
             Đúng {dictationRightWords(result)}/{result.total} từ

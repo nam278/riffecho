@@ -2,7 +2,7 @@
  * When two ways of writing speech are the same words (owner decision
  * 2026-12-24, design spec "Chấm và diff"): contractions, spelling, numbers,
  * what is never graded and what counts as a near miss. Pure text rules; the
- * alignment that uses them is in `lib/dictation.ts`.
+ * alignment that uses them is in `lib/dictation-align.ts`.
  *
  * Every `key` here is a lowercased word without apostrophes.
  */

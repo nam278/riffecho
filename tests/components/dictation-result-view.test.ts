@@ -31,6 +31,13 @@ describe('DictationResultView', () => {
     expect(shown).toContain('2 gần đúng');
   });
 
+  it('drops the count line when nothing is graded', () => {
+    const shown = text(render('Um, uh.', 'um'));
+    expect(shown).toContain('Um, uh.');
+    expect(shown).not.toContain('Đúng');
+    expect(shown).toContain(NOTE);
+  });
+
   it('explains muted words only when there are any', () => {
     const muted = render('Um, we left.', 'we left');
     expect(text(muted)).toContain('Um, we left.');
