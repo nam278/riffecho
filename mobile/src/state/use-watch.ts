@@ -5,8 +5,11 @@
  * mode) so dictation/practice modes do not poll or overwrite progress.
  * The ad notice compares the reported duration with the stored one; only a
  * video whose length is unknown falls back to the clock-jump heuristic.
+ * A notice that lasts `AD_WAIT_LIMIT_MS` of playback stops the stored length
+ * being believed on that player (see `stored-duration`).
  * A tap on play shows `starting` until the video runs, and `slow` after
- * `START_LIMIT_MS` without it (spec §8.2).
+ * `START_LIMIT_MS` without it (spec §8.2); not while an ad is up, or while
+ * the player is unstarted right after one.
  * The clock poll is skipped while the app is backgrounded (document hidden
  * or Capacitor appStateChange inactive, since background audio keeps the
  * Android WebView page visible). The 100ms clock lives in a ref: state is
@@ -29,6 +32,11 @@ import type { RiffStorage } from '@riff/lib/storage';
 import type { PlayerAdapter } from '@/platform/player';
 import { onAppStateChange } from '@/platform/app-lifecycle';
 import { saveActiveSegment } from '@/state/library';
+import {
+  AD_WAIT_LIMIT_MS,
+  doubtDuration,
+  trustedDurationMs,
+} from '@/state/stored-duration';
 import type { PlayerState } from '@/state/use-player';
 import {
   activeSegmentIndexAt,
@@ -41,6 +49,9 @@ import {
 const POLL_MS = 100;
 const REPOLL_MS = 150;
 const START_LIMIT_MS = 12_000;
+/** A longer gap between two polls is not time spent watching an ad. */
+const MAX_AD_STEP_MS = 1_000;
+const UNSTARTED = -1;
 const PLAYING = 1;
 const PAUSED = 2;
 const BUFFERING = 3;
@@ -103,6 +114,14 @@ export function useWatchPlayer(
     setAdSuspected(next);
   };
   const previousSample = useRef<ClockSample | null>(null);
+  /** How long this player has been playing something that looks like an ad. */
+  const adTimeRef = useRef<{
+    adapter: PlayerAdapter | null;
+    ms: number;
+    at: number | null;
+  }>({ adapter: null, ms: 0, at: null });
+  /** The player that showed an ad and has not played the video since. */
+  const adSeenRef = useRef<PlayerAdapter | null>(null);
   const autoStartedAdapterRef = useRef<PlayerAdapter | null>(null);
   const savedIndexRef = useRef(-1);
   const repollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -151,10 +170,31 @@ export function useWatchPlayer(
       durationMs: adapter.getDurationMs(),
     };
     const previous = previousSample.current;
-    const jumped =
-      storedDurationMs > 0
-        ? isForeignDuration(storedDurationMs, sample.durationMs)
+    const storedMs = trustedDurationMs(adapter, storedDurationMs);
+    let jumped =
+      storedMs > 0
+        ? isForeignDuration(storedMs, sample.durationMs)
         : isAdJump(previous, sample);
+    const adTime = adTimeRef.current;
+    if (adTime.adapter !== adapter || !jumped || storedMs <= 0) {
+      adTimeRef.current = { adapter, ms: 0, at: null };
+    }
+    if (jumped && storedMs > 0) {
+      adSeenRef.current = adapter;
+      const waited = adTimeRef.current;
+      const now = performance.now();
+      const playingNow = adapter.getState() === PLAYING;
+      if (playingNow && waited.at !== null) {
+        waited.ms += Math.min(now - waited.at, MAX_AD_STEP_MS);
+      }
+      waited.at = playingNow ? now : null;
+      if (waited.ms > AD_WAIT_LIMIT_MS) {
+        doubtDuration(adapter);
+        jumped = false;
+      }
+    } else if (!jumped && adapter.getState() === PLAYING) {
+      adSeenRef.current = null;
+    }
     previousSample.current = sample;
     // Apply the ad signal BEFORE the paused-skip below, so a settled poll
     // can clear it — otherwise the overlay latches hidden until play.
@@ -275,12 +315,33 @@ export function useWatchPlayer(
     setSlow(false);
     if (adapter.getState() === PLAYING) return;
     setStarting(true);
-    startTimerRef.current = setTimeout(() => {
-      startTimerRef.current = null;
-      setStarting(false);
-      if (adapter.getState() !== PLAYING) setSlow(true);
-    }, START_LIMIT_MS);
-  }, [adapter, endStarting, setSlow, setStarting]);
+    const arm = (moreWaits: number) => {
+      startTimerRef.current = setTimeout(() => {
+        startTimerRef.current = null;
+        const state = adapter.getState();
+        if (state === PLAYING) {
+          setStarting(false);
+          return;
+        }
+        const onAd =
+          adSuspectedRef.current ||
+          isForeignDuration(
+            trustedDurationMs(adapter, storedDurationMs),
+            adapter.getDurationMs(),
+          );
+        if (onAd) adSeenRef.current = adapter;
+        const waitingOnAd =
+          onAd || (state === UNSTARTED && adSeenRef.current === adapter);
+        if (waitingOnAd && moreWaits > 0) {
+          arm(moreWaits - 1);
+          return;
+        }
+        setStarting(false);
+        setSlow(true);
+      }, START_LIMIT_MS);
+    };
+    arm(Math.ceil(AD_WAIT_LIMIT_MS / START_LIMIT_MS));
+  }, [adapter, endStarting, setSlow, setStarting, storedDurationMs]);
   useEffect(() => {
     if (!enabled || adapter === null) return;
     const unsubscribe = adapter.onStateChange((state) => {

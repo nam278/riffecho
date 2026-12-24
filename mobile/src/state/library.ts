@@ -183,6 +183,28 @@ export type PlayerOpen = {
   aiBtwSystemPrompt: string;
 };
 
+/** The player proved another length than the stored one (spec §8.2). */
+export async function saveVideoDuration(
+  storage: RiffStorage,
+  videoId: string,
+  durationMs: number,
+): Promise<void> {
+  const video = await storage.getVideo(videoId);
+  if (video !== null) await storage.putVideo({ ...video, durationMs });
+}
+
+/**
+ * Ask for the captions reply again, past the stored record: the owner may
+ * have allowed playing outside YouTube since. A failed read keeps the record.
+ */
+export async function rereadCaptions(
+  storage: RiffStorage,
+  videoId: string,
+  load: typeof loadCaptions = loadCaptions,
+): Promise<void> {
+  await load(videoId, { putVideo: (video) => storage.putVideo(video) });
+}
+
 export type PlayerOpenDeps = {
   loadCaptions?: typeof loadCaptions;
 };

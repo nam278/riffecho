@@ -7,12 +7,14 @@
  *
  * The IFrame `getCurrentTime()` is a cache that keeps the old position for a
  * while after a seek, so the runner is not fed until the clock lands near the
- * sentence start; otherwise a jump backwards reads as a finished pass.
+ * sentence start and the player is playing (a cued or unstarted one already
+ * shows the seek target); otherwise a jump backwards reads as a finished pass.
  *
  * What the player reports is read two ways (spec §8.2). Something else on the
  * screen (a duration that is not the stored one, or a running clock away from
- * the sentence) is an ad or a jump: an ad is waited out for at most
- * `AD_WAIT_LIMIT_MS`, the rest is cut and marked `interrupted`. Nothing
+ * the sentence) is an ad or a jump: an ad, with the unstarted moment after it,
+ * is waited out for at most `AD_WAIT_LIMIT_MS` (see `stored-duration`), the
+ * rest is cut and marked `interrupted`. Nothing
  * moving (buffering, unstarted, a frozen clock, no duration yet) is a slow
  * load: `loading`, then cut and marked `slow` after `STALL_LIMIT_MS`.
  */
@@ -26,11 +28,18 @@ import {
   type LoopRunner,
 } from '@/platform/loop-runner';
 import type { PlayerAdapter } from '@/platform/player';
+import {
+  AD_WAIT_LIMIT_MS,
+  doubtDuration,
+  proveDuration,
+  trustedDurationMs,
+} from '@/state/stored-duration';
 import { isForeignDuration } from '@/state/watch';
 
 const START_GRACE_MS = 1_000;
 const PAUSED_STOP_MS = 2_000;
 const BUFFERING = 3;
+const UNSTARTED = -1;
 const PLAYING = 1;
 const ENDED = 0;
 const PAUSED = 2;
@@ -47,8 +56,6 @@ const AD_DURATION_DELTA_MS = 1_500;
 const LOADING_AFTER_MS = 700;
 /** No progress for this long ends the pass as a slow load. */
 const STALL_LIMIT_MS = 12_000;
-/** The longest one pass waits on an ad. */
-const AD_WAIT_LIMIT_MS = 90_000;
 /** Clock window around the sentence that a landed pass must stay in. */
 const DRIFT_BEFORE_MS = 500;
 const DRIFT_AFTER_MS = 1_500;
@@ -113,9 +120,13 @@ export function useDictationPlayer(
   enabled: boolean,
   /** The stored video length; 0 when unknown. */
   videoDurationMs = 0,
+  /** The player showed the stored length is wrong: save this one. */
+  onDurationProven?: (durationMs: number) => void,
 ): DictationPlayer {
   const storedDurationRef = useRef(0);
   storedDurationRef.current = videoDurationMs;
+  const provenRef = useRef(onDurationProven);
+  provenRef.current = onDurationProven;
   const adapterRef = useRef<PlayerAdapter | null>(null);
   adapterRef.current = adapter;
 
@@ -148,6 +159,8 @@ export function useDictationPlayer(
   const boundsRef = useRef<{ minMs: number; maxMs: number } | null>(null);
   const videoDurationRef = useRef<VideoDuration>({ adapter: null, ms: 0 });
   const adWaitRef = useRef(0);
+  /** The player that showed an ad and has not reached a sentence since. */
+  const adSeenRef = useRef<PlayerAdapter | null>(null);
   const segmentRef = useRef<Segment | null>(null);
   /** The reported clock and when it last changed. */
   const clockRef = useRef({ ms: -1, at: 0 });
@@ -204,18 +217,25 @@ export function useDictationPlayer(
       const timeMs = current.getTimeMs();
       const rawState = current.getState();
       const durationMs = current.getDurationMs();
+      const storedMs = trustedDurationMs(current, storedDurationRef.current);
       const onAd = adDuration(
         videoDurationRef.current,
         current,
         durationMs,
-        storedDurationRef.current,
+        storedMs,
         segmentRef.current?.endMs ?? 0,
       );
       const moved = timeMs !== clockRef.current.ms;
       if (moved) clockRef.current = { ms: timeMs, at: now };
       const running =
         rawState === PLAYING && now - clockRef.current.at < FROZEN_MS;
-      if (onAd || (moved && rawState === PLAYING)) progressAtRef.current = now;
+      if (onAd) adSeenRef.current = current;
+      // Between an ad and the video the player can report itself unstarted.
+      const waitingOnAd =
+        onAd || (adSeenRef.current === current && rawState === UNSTARTED);
+      if (waitingOnAd || (moved && rawState === PLAYING)) {
+        progressAtRef.current = now;
+      }
 
       const landing = landingRef.current;
       if (landing === null) {
@@ -245,18 +265,26 @@ export function useDictationPlayer(
         landing.since = now;
       } else if (
         !onAd &&
+        rawState === PLAYING &&
         durationMs > 0 &&
         timeMs >= landing.startMs - LANDED_BEFORE_MS &&
         timeMs <= landing.startMs + LANDED_AFTER_MS &&
         timeMs < landing.endMs
       ) {
         landingRef.current = null;
+        adSeenRef.current = null;
         boundsRef.current = {
           // A landing slightly early still plays forward into the sentence.
           minMs: Math.min(landing.startMs - DRIFT_BEFORE_MS, timeMs),
           maxMs: landing.endMs + DRIFT_AFTER_MS,
         };
-        if (rawState === PLAYING) startedRef.current = true;
+        startedRef.current = true;
+        const proven = proveDuration(
+          current,
+          durationMs,
+          storedDurationRef.current,
+        );
+        if (proven !== null) provenRef.current?.(proven);
         runner.tick(now, timeMs, frameMs);
       } else {
         if (onAd || durationMs <= 0) {
@@ -281,11 +309,13 @@ export function useDictationPlayer(
           return;
         }
       }
-      if (onAd) {
+      if (waitingOnAd) {
         adWaitRef.current += frameMs ?? 0;
         if (adWaitRef.current > AD_WAIT_LIMIT_MS) {
-          // Also covers an ad longer than the video: learn the duration anew.
+          // Also covers an ad longer than the video: learn the duration anew,
+          // and stop believing a stored one that says "ad" this long.
           videoDurationRef.current.ms = 0;
+          if (onAd && storedMs > 0) doubtDuration(current);
           cut('jumped');
           return;
         }
@@ -366,7 +396,7 @@ export function useDictationPlayer(
         videoDurationRef.current,
         current,
         current.getDurationMs(),
-        storedDurationRef.current,
+        trustedDurationMs(current, storedDurationRef.current),
         segment.endMs,
       );
       setPlaying(true);

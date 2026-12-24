@@ -190,6 +190,71 @@ describe('createYouTubePlayerDriver', () => {
     }
   });
 
+  it('keeps unloading captions through a long pass, until paused', async () => {
+    vi.useFakeTimers();
+    try {
+      const { api, instance, fireStateChange } = fakeApi();
+      await createYouTubePlayerDriver(document.createElement('div'), 'abc123', {
+        api,
+      });
+      fireStateChange(1);
+      // Buffering in the middle keeps the pass going.
+      fireStateChange(3);
+      instance.unloadModule.mockClear();
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(instance.unloadModule).toHaveBeenCalledTimes(5);
+
+      // A second PLAYING does not add a second timer.
+      fireStateChange(1);
+      fireStateChange(1);
+      instance.unloadModule.mockClear();
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(instance.unloadModule).toHaveBeenCalledTimes(1);
+
+      fireStateChange(2);
+      instance.unloadModule.mockClear();
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(instance.unloadModule).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('stops the caption timer on destroy', async () => {
+    vi.useFakeTimers();
+    try {
+      const { api, instance, fireStateChange } = fakeApi();
+      const driver = await createYouTubePlayerDriver(
+        document.createElement('div'),
+        'abc123',
+        { api },
+      );
+      fireStateChange(1);
+      driver.destroy();
+      instance.unloadModule.mockClear();
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(instance.unloadModule).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('unloads captions again after a seek, without setting a track', async () => {
+    const { api, instance } = fakeApi();
+    // `setOption('captions', 'track', {})` showed the whole sentence.
+    const loaded = Object.assign(instance, { setOption: vi.fn() });
+    const driver = await createYouTubePlayerDriver(
+      document.createElement('div'),
+      'abc123',
+      { api },
+    );
+    loaded.unloadModule.mockClear();
+    driver.seekTo(30);
+    expect(loaded.seekTo).toHaveBeenCalledWith(30, true);
+    expect(loaded.unloadModule).toHaveBeenCalledExactlyOnceWith('captions');
+    expect(loaded.setOption).not.toHaveBeenCalled();
+  });
+
   it('delegates transport calls and unsubscribes listeners', async () => {
     const { api, instance } = fakeApi();
     const driver = await createYouTubePlayerDriver(

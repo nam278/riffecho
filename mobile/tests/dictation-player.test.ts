@@ -74,6 +74,15 @@ function laggingPlayer(startMs: number, { seeks = true, state = 2 } = {}) {
 const segment = { id: 's', startMs: 10_000, endMs: 15_000, text: 'words' };
 
 /**
+ * How the player looks before a pre-roll: `blank` knows no duration yet;
+ * `cued` is what the real IFrame does (the video's own duration while cued,
+ * the seek target as the current time while unstarted, then buffering).
+ */
+const PREROLL_VARIANTS = ['blank', 'cued'] as const;
+type Variant = (typeof PREROLL_VARIANTS)[number];
+const CUED_AD_BUFFER_MS = 1_500;
+
+/**
  * The IFrame player with ads (mobile spec §8.2): while one runs, the clock
  * and the duration are the ad's and a seek is ignored; afterwards the video
  * is where it was left.
@@ -81,17 +90,20 @@ const segment = { id: 's', startMs: 10_000, endMs: 15_000, text: 'words' };
 function adPlayer({
   duration = 600_000,
   preroll,
+  variant = 'blank',
   loadMs,
 }: {
   duration?: number;
-  /** Starts at the first play; until then the duration is unknown. */
+  /** Starts at the first play. */
   preroll?: { reportedMs: number; lengthMs: number };
+  variant?: Variant;
   /** The first play buffers this long before anything moves. */
   loadMs?: number;
 } = {}) {
   const video = { time: 0, maxTime: 0 };
   const ad = { time: 0, reportedMs: 0, leftMs: 0 };
-  let state = 2;
+  const cued = preroll !== undefined && variant === 'cued';
+  let state = cued ? 5 : 2;
   let pending = preroll;
   let loading = loadMs;
   const seeks: number[] = [];
@@ -99,7 +111,7 @@ function adPlayer({
     const inAd = ad.leftMs > 0;
     return {
       time: inAd ? ad.time : video.time,
-      duration: pending ? 0 : inAd ? ad.reportedMs : duration,
+      duration: pending && !cued ? 0 : inAd ? ad.reportedMs : duration,
       state,
     };
   };
@@ -142,6 +154,16 @@ function adPlayer({
           return;
         }
         if (state === 3) return;
+        if (pending && cued) {
+          const { reportedMs, lengthMs } = pending;
+          state = 3;
+          setTimeout(() => {
+            pending = undefined;
+            state = 1;
+            startAd(reportedMs, lengthMs);
+          }, CUED_AD_BUFFER_MS);
+          return;
+        }
         state = 1;
         if (pending) {
           const { reportedMs, lengthMs } = pending;
@@ -158,7 +180,9 @@ function adPlayer({
     seekTo: (seconds) => {
       seeks.push(seconds * 1000);
       later(() => {
-        if (ad.leftMs <= 0) video.time = seconds * 1000;
+        if (ad.leftMs > 0) return;
+        video.time = seconds * 1000;
+        if (pending && cued && state === 5) state = -1;
       });
     },
     getCurrentTime: () => cache.time / 1000,
@@ -190,8 +214,14 @@ function Probe(props: {
   adapter: PlayerAdapter | null;
   enabled: boolean;
   durationMs: number;
+  onProven?: (durationMs: number) => void;
 }) {
-  current = useDictationPlayer(props.adapter, props.enabled, props.durationMs);
+  current = useDictationPlayer(
+    props.adapter,
+    props.enabled,
+    props.durationMs,
+    props.onProven,
+  );
   return null;
 }
 
@@ -200,12 +230,15 @@ async function render(
   adapter: PlayerAdapter | null,
   enabled: boolean,
   durationMs = 0,
+  onProven?: (durationMs: number) => void,
 ) {
   if (root === null) {
     root = createRoot(document.createElement('div'));
   }
   await act(async () => {
-    root?.render(createElement(Probe, { adapter, enabled, durationMs }));
+    root?.render(
+      createElement(Probe, { adapter, enabled, durationMs, onProven }),
+    );
   });
 }
 
@@ -313,23 +346,33 @@ describe('useDictationPlayer ads and drift', () => {
     return player;
   }
 
-  it('waits out a pre-roll ad with a frozen clock', async () => {
-    const player = laggingPlayer(300_000, { seeks: false });
+  it.each([
+    ['playing', 2],
+    ['cued, then unstarted', 5],
+  ])('waits out a pre-roll ad with a frozen clock (%s)', async (_name, state) => {
+    const player = laggingPlayer(300_000, { seeks: false, state });
     player.real.frozen = true;
+    if (state === 5) {
+      // The seek target shows as the current time while unstarted.
+      player.real.time = segment.startMs - 150;
+    }
     await render(player.adapter, true);
     await play();
+    if (state === 5) player.real.state = -1;
     await advance(10_000);
     expect(current?.playing).toBe(true);
     expect(current?.loading).toBe(true);
 
     // The ad is over: the seek applies and the pass runs to its end.
     player.real.time = segment.startMs - 150;
+    player.real.state = 1;
     player.real.frozen = false;
     await advance(7_000);
     expect(current?.playing).toBe(false);
     expect(current?.interrupted).toBe(false);
     expect(player.real.state).toBe(2);
     // This fake drops the seek, so it rests where the pass ended.
+    expect(player.real.time).toBeGreaterThan(segment.endMs - 400);
     expect(player.real.time).toBeLessThan(segment.endMs + 600);
     player.dispose();
   });
@@ -505,23 +548,29 @@ describe('useDictationPlayer passes around an ad', () => {
     player.dispose();
   });
 
-  it('waits out a pre-roll that starts while the duration is unknown', async () => {
-    const later = { ...segment, startMs: 20_000, endMs: 25_000 };
-    const player = adPlayer({
-      preroll: { reportedMs: 15_000, lengthMs: 12_000 },
-    });
-    await render(player.adapter, true, 600_000);
-    await act(async () => {
-      current?.playSegment(later, 1);
-    });
-    await advance(10_000);
-    expect(current?.playing).toBe(true);
-    await advance(12_000);
-    expectWholePass(player, later);
-    player.dispose();
-  });
+  it.each(PREROLL_VARIANTS)(
+    'waits out a pre-roll before a later sentence (%s)',
+    async (variant) => {
+      const later = { ...segment, startMs: 20_000, endMs: 25_000 };
+      const player = adPlayer({
+        preroll: { reportedMs: 15_000, lengthMs: 12_000 },
+        variant,
+      });
+      await render(player.adapter, true, 600_000);
+      await act(async () => {
+        current?.playSegment(later, 1);
+      });
+      await advance(10_000);
+      expect(current?.playing).toBe(true);
+      await advance(15_000);
+      expectPlayed(player, later);
+      player.dispose();
+    },
+  );
 
-  it('never runs past a sentence that ends where the pre-roll does', async () => {
+  // With no duration before the ad and none stored, nothing tells a longer
+  // ad from the video: only the end of the sentence is guaranteed there.
+  it('never runs past a sentence that ends where the pre-roll does (blank, no stored length)', async () => {
     const player = adPlayer({
       preroll: { reportedMs: 15_000, lengthMs: 12_000 },
     });
@@ -531,6 +580,18 @@ describe('useDictationPlayer passes around an ad', () => {
     expect(current?.playing).toBe(false);
     expect(player.state()).toBe(2);
     expect(player.video.maxTime).toBeLessThan(segment.endMs + 600);
+    player.dispose();
+  });
+
+  it('plays a sentence that ends where the pre-roll does (cued, no stored length)', async () => {
+    const player = adPlayer({
+      preroll: { reportedMs: 15_000, lengthMs: 12_000 },
+      variant: 'cued',
+    });
+    await render(player.adapter, true);
+    await play();
+    await advance(30_000);
+    expectPlayed(player, segment);
     player.dispose();
   });
 
@@ -601,16 +662,21 @@ describe('useDictationPlayer with the stored video duration', () => {
     player.dispose();
   });
 
-  it.each([
-    [0, 5_000],
-    [2_000, 7_000],
-    [10_000, 15_000],
-  ])(
-    'plays the sentence %i-%i after a pre-roll, not the pre-roll',
-    async (startMs, endMs) => {
+  it.each(
+    PREROLL_VARIANTS.flatMap((variant) =>
+      [
+        [0, 5_000],
+        [2_000, 7_000],
+        [10_000, 15_000],
+      ].map(([startMs, endMs]) => [startMs!, endMs!, variant] as const),
+    ),
+  )(
+    'plays the sentence %i-%i after a pre-roll, not the pre-roll (%s)',
+    async (startMs, endMs, variant) => {
       const target = { ...segment, startMs, endMs };
       const player = adPlayer({
         preroll: { reportedMs: 15_000, lengthMs: 12_000 },
+        variant,
       });
       await render(player.adapter, true, 600_000);
       await act(async () => {
@@ -740,6 +806,96 @@ describe('useDictationPlayer on a slow load', () => {
     expect(current?.playing).toBe(false);
     expect(current?.interrupted).toBe(false);
     expect(current?.slow).toBe(false);
+    player.dispose();
+  });
+});
+
+describe('useDictationPlayer with a stored length that is wrong (§8.2)', () => {
+  const STORED = 600_000;
+
+  async function renderProving(adapter: PlayerAdapter, proven = vi.fn()) {
+    await render(adapter, true, STORED, proven);
+    return proven;
+  }
+
+  async function giveUp() {
+    await play();
+    await advance(92_000);
+    expect(current?.interrupted).toBe(true);
+  }
+
+  it('ignores it after one capped wait, and takes the proven length', async () => {
+    // The video was trimmed after it was saved.
+    const player = adPlayer({ duration: 500_000 });
+    const proven = await renderProving(player.adapter);
+    await giveUp();
+    expect(proven).not.toHaveBeenCalled();
+
+    player.video.maxTime = 0;
+    await play();
+    await advance(10_000);
+    expectPlayed(player, segment);
+    expect(proven).toHaveBeenCalledExactlyOnceWith(500_000);
+
+    // The proven length now tells an ad from the video, a longer one too.
+    player.startAd(700_000, 5_000);
+    player.video.maxTime = 0;
+    await play();
+    await advance(15_000);
+    expectPlayed(player, segment);
+    expect(proven).toHaveBeenCalledTimes(1);
+    player.dispose();
+  });
+
+  it('keeps it when it was right after all', async () => {
+    const player = adPlayer({ duration: STORED });
+    const proven = await renderProving(player.adapter);
+    player.startAd(15_000, 100_000);
+    await giveUp();
+    // The learner skipped the long ad.
+    player.startAd(15_000, 0);
+
+    player.video.maxTime = 0;
+    await play();
+    await advance(10_000);
+    expectPlayed(player, segment);
+    expect(proven).not.toHaveBeenCalled();
+    player.dispose();
+  });
+
+  it('takes no proof from a length too short for the sentence', async () => {
+    const player = adPlayer({ duration: STORED });
+    const proven = await renderProving(player.adapter);
+    player.startAd(12_000, 200_000);
+    await giveUp();
+    await play();
+    await advance(5_000);
+    expect(proven).not.toHaveBeenCalled();
+    player.dispose();
+  });
+});
+
+describe('useDictationPlayer around a known ad (§8.2)', () => {
+  it('does not call an unstarted player slow once an ad has shown', async () => {
+    const player = laggingPlayer(0, { seeks: false });
+    await render(player.adapter, true, 600_000);
+    await play();
+    player.real.duration = 15_000;
+    await advance(3_000);
+    // The ad is over, but the video is not up yet.
+    player.real.duration = 600_000;
+    player.real.state = -1;
+    await advance(500);
+    // The one repeated seek and play changes nothing yet.
+    player.real.state = -1;
+    await advance(20_000);
+    expect(current?.playing).toBe(true);
+    expect(current?.slow).toBe(false);
+    expect(current?.interrupted).toBe(false);
+    // It still does not wait for ever.
+    await advance(75_000);
+    expect(current?.playing).toBe(false);
+    expect(current?.interrupted).toBe(true);
     player.dispose();
   });
 });

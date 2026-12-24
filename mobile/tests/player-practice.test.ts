@@ -30,6 +30,14 @@ const env = vi.hoisted(() => ({
   renders: 0,
   rowTimes: 0,
   audios: [] as Array<{ pause: ReturnType<typeof Function> }>,
+  /** The captions reply, asked for again. */
+  loadCaptions: (async () => ({ ok: false, reason: 'fetch-failed' })) as (
+    videoId: string,
+    deps: {
+      getVideo?: unknown;
+      putVideo?: (video: unknown) => Promise<void>;
+    },
+  ) => Promise<unknown>,
 }));
 
 vi.mock('@/state/use-player', () => ({
@@ -105,6 +113,11 @@ vi.mock('@riff/lib/format', async (original) => {
     },
   };
 });
+
+vi.mock('@/platform/captions', () => ({
+  loadCaptions: (videoId: string, deps: { getVideo?: unknown }) =>
+    env.loadCaptions(videoId, deps),
+}));
 
 import { PlayerScreen } from '@/screens/Player';
 
@@ -297,6 +310,7 @@ beforeEach(() => {
   env.stopError = null;
   env.grant = null;
   env.audios = [];
+  env.loadCaptions = async () => ({ ok: false, reason: 'fetch-failed' });
   env.background.clear();
   videoId = 'video-1';
   adapter = fakeAdapter();
@@ -970,6 +984,59 @@ describe('a video that cannot play here (§8.2)', () => {
     await mount('watch');
     expect(container.textContent).toContain(blocked);
     expect(button('Phát video')).toBeNull();
+  });
+
+  it('can ask the captions reply again, quietly beside the way back', async () => {
+    const reread = vi.fn(async () => ({ ok: true }));
+    env.loadCaptions = reread;
+    (env.player as { video: { playableInEmbed?: false } }).video.playableInEmbed =
+      false;
+    await mount('watch');
+    expect(textButton('Chọn video khác')).toBeTruthy();
+    await tap(textButton('Thử lại'));
+    expect(reread).toHaveBeenCalledOnce();
+    // Read from the network, not from the stored record.
+    expect(reread).toHaveBeenCalledWith(
+      videoId,
+      expect.not.objectContaining({ getVideo: expect.anything() }),
+    );
+  });
+
+  it('offers the same after a mount that failed for good', async () => {
+    const reread = vi.fn(async () => ({ ok: true }));
+    env.loadCaptions = reread;
+    env.player = { status: 'mount-failed', code: 101 };
+    await mount('watch');
+    await tap(textButton('Thử lại'));
+    expect(reread).toHaveBeenCalledOnce();
+  });
+
+  it('saves the length the player proves', async () => {
+    videoId = 'dQw4w9WgXcQ';
+    const video = {
+      videoId,
+      title: 'Talk',
+      channel: 'Channel',
+      durationMs: 600_000,
+      thumbnailUrl: 'https://example.com/thumb.jpg',
+      transcript: {
+        segments,
+        track: 'manual' as const,
+        format: 'srv3' as const,
+        lang: 'en',
+        fetchedAt: 1,
+        parserVersion: 1,
+      },
+    };
+    await storage.putVideo(video);
+    (env.player as { video: unknown }).video = video;
+    adapter.media.duration = 500_000;
+    await mount('practice');
+    await tap(button('Nghe mẫu một lượt'));
+    await advance(92_000);
+    await tap(textButton('Tiếp tục câu'));
+    await advance(1_000);
+    expect((await storage.getVideo(videoId))?.durationMs).toBe(500_000);
   });
 
   it('offers another try for a player fault', async () => {

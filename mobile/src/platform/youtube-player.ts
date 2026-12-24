@@ -51,6 +51,10 @@ const FIRST_API_TIMEOUT_MS = 8_000;
 const SECOND_PLAYER_DELAY_MS = 5_000;
 /** The captions module can paint after `onApiChange`; unload again. */
 const CAPTION_UNLOAD_DELAYS_MS = [250, 1_000, 2_500];
+/** It can also load in the middle of a long pass, with no event at all. */
+const CAPTION_REPEAT_MS = 2_000;
+const PLAYING = 1;
+const BUFFERING = 3;
 
 /** A timeout or a failed API load: worth one more attempt. */
 export class YouTubeLoadError extends Error {}
@@ -140,9 +144,15 @@ export async function createYouTubePlayerDriver(
   // Set once the player is given up on: its late events must do nothing.
   let dead = false;
   let captionTimers: ReturnType<typeof setTimeout>[] = [];
+  let captionRepeat: ReturnType<typeof setInterval> | null = null;
+  const stopCaptionRepeat = () => {
+    if (captionRepeat !== null) clearInterval(captionRepeat);
+    captionRepeat = null;
+  };
   const clearCaptionTimers = () => {
     captionTimers.forEach(clearTimeout);
     captionTimers = [];
+    stopCaptionRepeat();
   };
   const unloadCaptions = () => {
     if (dead) return;
@@ -150,6 +160,14 @@ export async function createYouTubePlayerDriver(
       player?.unloadModule?.('captions');
     } catch {
       // Module may not be loaded yet; the next event retries.
+    }
+  };
+  const followPlayback = (event: { data: number }) => {
+    unloadCaptions();
+    if (event.data === PLAYING) {
+      captionRepeat ??= setInterval(unloadCaptions, CAPTION_REPEAT_MS);
+    } else if (event.data !== BUFFERING) {
+      stopCaptionRepeat();
     }
   };
   const discard = (error: unknown) => {
@@ -232,11 +250,11 @@ export async function createYouTubePlayerDriver(
     // onApiChange (fires when a module loads, which can happen later while
     // paused). Cheap and idempotent, so a stored CC-on preference can never
     // surface captions.
-    player.addEventListener('onStateChange', unloadCaptions);
+    player.addEventListener('onStateChange', followPlayback);
     player.addEventListener('onApiChange', () => {
       if (dead) return;
       unloadCaptions();
-      clearCaptionTimers();
+      captionTimers.forEach(clearTimeout);
       captionTimers = CAPTION_UNLOAD_DELAYS_MS.map((delayMs) =>
         setTimeout(unloadCaptions, delayMs),
       );
@@ -255,7 +273,10 @@ export async function createYouTubePlayerDriver(
   return {
     play: () => mountedPlayer.playVideo(),
     pause: () => mountedPlayer.pauseVideo(),
-    seekTo: (seconds) => mountedPlayer.seekTo(seconds, true),
+    seekTo: (seconds) => {
+      mountedPlayer.seekTo(seconds, true);
+      unloadCaptions();
+    },
     getCurrentTime: () => mountedPlayer.getCurrentTime(),
     getDuration: () => mountedPlayer.getDuration(),
     getPlayerState: () => mountedPlayer.getPlayerState(),

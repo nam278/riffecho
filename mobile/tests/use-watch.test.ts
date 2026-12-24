@@ -26,6 +26,7 @@ vi.mock('@/platform/app-lifecycle', () => ({
 }));
 
 import type { PlayerAdapter } from '@/platform/player';
+import { doubtDuration } from '@/state/stored-duration';
 import { useWatchPlayer, type WatchState } from '@/state/use-watch';
 import type { PlayerState } from '@/state/use-player';
 
@@ -316,6 +317,78 @@ describe('useWatchPlayer ad notice', () => {
     media.time = 8_000;
     tick(200);
     expect(latest?.adSuspected).toBe(false);
+  });
+});
+
+describe('useWatchPlayer stored length that is wrong (§8.2)', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('gives up on it after one capped wait, on that player only', () => {
+    vi.useFakeTimers();
+    const { media, player } = steeredAdapter();
+    mount();
+    render(player, true);
+    media.duration = 300_000;
+    tick(80_000);
+    expect(latest?.adSuspected).toBe(true);
+    tick(11_000);
+    expect(latest?.adSuspected).toBe(false);
+    media.time = 100;
+    tick(5_000);
+    expect(latest?.adSuspected).toBe(false);
+
+    const other = steeredAdapter();
+    other.media.duration = 300_000;
+    render(other.player, true);
+    tick(100);
+    expect(latest?.adSuspected).toBe(true);
+  });
+
+  it('follows the practice side having given up on it', () => {
+    vi.useFakeTimers();
+    const { adapter, media, player } = steeredAdapter();
+    doubtDuration(adapter);
+    media.duration = 300_000;
+    mount();
+    render(player, true);
+    tick(100);
+    expect(latest?.adSuspected).toBe(false);
+  });
+});
+
+describe('useWatchPlayer slow notice and ads (§8.2)', () => {
+  afterEach(() => vi.useRealTimers());
+
+  function tapped() {
+    vi.useFakeTimers();
+    const steered = steeredAdapter();
+    steered.media.state = 3;
+    mount();
+    render(steered.player, true);
+    act(() => latest?.play());
+    return steered;
+  }
+
+  it('stays quiet while the ad signs are on', () => {
+    const { media } = tapped();
+    media.duration = 15_000;
+    tick(20_000);
+    expect(latest?.slow).toBe(false);
+    expect(latest?.starting).toBe(true);
+  });
+
+  it('stays quiet while unstarted after a known ad, but not for ever', () => {
+    const { media } = tapped();
+    media.duration = 15_000;
+    tick(13_000);
+    media.duration = 428_000;
+    media.state = -1;
+    tick(24_000);
+    expect(latest?.slow).toBe(false);
+    expect(latest?.starting).toBe(true);
+    tick(90_000);
+    expect(latest?.slow).toBe(true);
+    expect(latest?.starting).toBe(false);
   });
 });
 

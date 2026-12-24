@@ -109,6 +109,7 @@ import {
   buildDrillCheckResult,
   drillCheckGate,
 } from '@/state/drill-check';
+import { rereadCaptions, saveVideoDuration } from '@/state/library';
 import { appendSegmentAttempt } from '@/state/progress-attempts';
 import { armSheetScrimClickSwallow } from '@/state/tap-click-swallow';
 import {
@@ -325,10 +326,19 @@ export function PlayerScreen({
   const fullscreenStage = fullscreen && player.status === 'ready';
   const dictationMode = mode === 'dictation';
   const luyenMode = mode === 'practice';
+  const saveDuration = useCallback(
+    (durationMs: number) => {
+      void saveVideoDuration(storage, videoId, durationMs).catch(
+        () => undefined,
+      );
+    },
+    [storage, videoId],
+  );
   const segmentPlayer = useDictationPlayer(
     adapter,
     dictationMode || luyenMode,
     opened?.video.durationMs ?? 0,
+    saveDuration,
   );
   // A video that cannot play here: the captions reply may already know it
   // cannot be embedded; otherwise the player says so (§8.2).
@@ -351,6 +361,18 @@ export function PlayerScreen({
   const retryPlayer = () => {
     setPlayerError(null);
     setRetryNonce((n) => n + 1);
+  };
+  // The owner may have allowed embedding since the record was saved: read
+  // the captions reply again, then mount the player anew.
+  const [rereading, setRereading] = useState(false);
+  const rereadAndRetry = () => {
+    setRereading(true);
+    void rereadCaptions(storage, videoId)
+      .catch(() => undefined)
+      .finally(() => {
+        setRereading(false);
+        retryPlayer();
+      });
   };
   // Opt-in background audio (mobile spec §8.8): native session/service
   // lives only while Xem is playing with the setting on. The returned
@@ -1990,14 +2012,19 @@ export function PlayerScreen({
                 <p className="text-sm leading-snug font-bold">
                   {errorNotice.text}
                 </p>
-                <Button
-                  className="min-h-11 px-3 text-sm font-bold"
-                  onClick={errorNotice.retry ? retryPlayer : onBack}
-                  type="button"
-                  variant="outline"
-                >
-                  {errorNotice.retry ? 'Thử lại' : 'Chọn video khác'}
-                </Button>
+                <div className="flex flex-wrap items-center justify-center gap-1">
+                  <Button
+                    className="min-h-11 px-3 text-sm font-bold"
+                    onClick={errorNotice.retry ? retryPlayer : onBack}
+                    type="button"
+                    variant="outline"
+                  >
+                    {errorNotice.retry ? 'Thử lại' : 'Chọn video khác'}
+                  </Button>
+                  {errorNotice.retry ? null : (
+                    <RereadButton busy={rereading} onRetry={rereadAndRetry} />
+                  )}
+                </div>
               </div>
             ) : subtitleOverlay !== null ? (
               <InVideoSubtitle view={subtitleOverlay} />
@@ -2149,7 +2176,7 @@ export function PlayerScreen({
               : 'Video đã nhảy khỏi câu, có thể do quảng cáo.'
           }
         />
-      ) : watching && watchSlow ? (
+      ) : watching && watchSlow && !adSuspected ? (
         <PlaybackNotice
           action="Thử lại"
           className={focus ? 'mt-2' : ''}
@@ -2182,16 +2209,19 @@ export function PlayerScreen({
             {mountNotice?.text ??
               'Video không mở được ngay trong app. Chủ video có thể không cho nhúng, hoặc mạng đang gián đoạn.'}
           </p>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             {mountNotice !== null && !mountNotice.retry ? (
-              <Button
-                className="min-h-11 px-3"
-                onClick={onBack}
-                type="button"
-                variant="outline"
-              >
-                Chọn video khác
-              </Button>
+              <>
+                <Button
+                  className="min-h-11 px-3"
+                  onClick={onBack}
+                  type="button"
+                  variant="outline"
+                >
+                  Chọn video khác
+                </Button>
+                <RereadButton busy={rereading} onRetry={rereadAndRetry} />
+              </>
             ) : (
               <RetryButton onRetry={retryPlayer} />
             )}
@@ -2561,6 +2591,27 @@ function PlaybackNotice({
         {action}
       </Button>
     </div>
+  );
+}
+
+/** The quiet second way out beside **Chọn video khác**. */
+function RereadButton({
+  busy,
+  onRetry,
+}: {
+  busy: boolean;
+  onRetry: () => void;
+}) {
+  return (
+    <Button
+      className="min-h-11 px-3 text-sm font-bold"
+      disabled={busy}
+      onClick={onRetry}
+      type="button"
+      variant="ghost"
+    >
+      {busy ? 'Đang tải…' : 'Thử lại'}
+    </Button>
   );
 }
 
