@@ -22,6 +22,7 @@ import { Button } from '@riff/components/ui/button';
 import { Input } from '@riff/components/ui/input';
 import { createAiSessionId } from '@riff/lib/ai';
 import type { PracticeMode } from '@riff/lib/modes';
+import { formatTimeMs } from '@riff/lib/format';
 import type { TranscriptFailureReason } from '@riff/lib/messages';
 import type { RiffStorage, Settings } from '@riff/lib/storage';
 
@@ -825,16 +826,20 @@ function RecentCard({
   onDeleteCancel: () => void;
   onConfirmDelete: () => void;
 }) {
-  const position = `Câu ${item.currentSegmentIndex + 1}/${item.segmentCount}`;
+  // Without sentences the place is a time, not a sentence number.
+  const timed = item.segmentCount === 0;
+  const position = timed
+    ? `${formatTimeMs(item.positionMs)} / ${formatTimeMs(item.durationMs)}`
+    : `Câu ${item.currentSegmentIndex + 1}/${item.segmentCount}`;
   const meta = continueCard
     ? [position, mode ? modeLabel(mode) : null].filter(Boolean).join(' · ')
     : `${position} · ${item.channel}`;
-  const percent =
-    item.segmentCount > 0
-      ? Math.round(
-          ((item.currentSegmentIndex + 1) / item.segmentCount) * 100,
-        )
-      : 0;
+  const done = timed
+    ? item.positionMs / item.durationMs
+    : (item.currentSegmentIndex + 1) / item.segmentCount;
+  const percent = Number.isFinite(done)
+    ? Math.min(100, Math.round(done * 100))
+    : 0;
   return (
     <div className={ROW_CARD}>
       <div className="flex items-center">
@@ -850,7 +855,9 @@ function RecentCard({
             <span className="line-clamp-2 text-sm leading-snug font-bold">
               {item.title}
             </span>
-            <span className="block truncate text-xs text-muted-foreground">
+            <span
+              className={`text-xs text-muted-foreground ${timed ? 'block' : 'block truncate'}`}
+            >
               {meta}
             </span>
             {continueCard ? (
@@ -872,7 +879,9 @@ function RecentCard({
       {confirmDelete ? (
         <div className="mx-2 mb-2 flex items-center gap-2 rounded-lg bg-destructive/10 px-3 py-2 text-sm">
           <span className="min-w-0 flex-1 font-bold">
-            Xoá video này cùng phụ đề và tiến độ?
+            {timed
+              ? 'Xoá video này cùng chỗ đang xem?'
+              : 'Xoá video này cùng phụ đề và tiến độ?'}
           </span>
           <Button
             className="min-h-11 shrink-0 rounded-md px-3 text-sm"

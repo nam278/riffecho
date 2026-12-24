@@ -58,7 +58,7 @@ Những thứ này không tồn tại trên mobile. Vì vậy app mobile phải 
 - Không port Chrome Web Speech, Chrome Translator, `chrome.*`, side panel, popup, page-subtitle content script/strip ngoài trang, page-wide lookup. (Phụ đề trong video của app là lớp overlay vẽ trong Player trên iframe — xem §6.3.)
 - Không hỗ trợ keyboard shortcut desktop.
 - Không hứa gapless loop; chấp nhận sai số của IFrame.
-- Không hỗ trợ video không có caption trong Nghe chép; chỉ manual A/B cho Luyện.
+- Không hỗ trợ video không có caption trong Nghe chép; Luyện chỉ có manual A/B. Xem vẫn phát bình thường (owner 2026-12-24, §6.3).
 
 ## 4. Nguyên tắc
 
@@ -218,7 +218,7 @@ type Route =
 - **Một ô thông minh (2026-12-24, thay hai ô dán link/tìm kiếm):** phân loại thuần ở `mobile/src/state/home-input.ts`. `/btw …` → mở hỏi-nhanh với câu hỏi đó (chưa sẵn sàng thì chỉ hiện hint), **không bao giờ** gửi đi tìm. Link video YouTube (kể cả dán thiếu `https://`, hoặc trong đoạn chữ chỉ có link của đúng một video — dán hai lần cùng video vẫn mở) → mở. Link kênh (`youtube.com/@handle`, `/channel/UC…`, có hay không scheme, kể cả đuôi `/videos`…) → mở thẳng kênh (cùng quy tắc “đúng một”; có link video thì video thắng). Còn lại mà có địa chỉ — token chứa `://` hoặc `https:/`, host có dấu chấm (hoặc IP/localhost) kèm `/path`, `?query` hay `#…`, hoặc cả ô (đã bỏ ngoặc/dấu câu bao quanh) chỉ là một địa chỉ có đuôi tên miền phổ biến (kể cả `.internal`/`.local`/`.lan`), bắt đầu bằng `www.`, hay URI có scheme quen thuộc (`vnexpress.net`, `mailto:…`) → lỗi link sai, **không bao giờ** gửi đi tìm. Mọi thứ khác (một từ đơn, `Re:Zero`, từ có chấm mà đuôi không phổ biến như `node.js`/`will.i.am`, câu chỉ nhắc tên miền) → tìm YouTube, chỉ gửi khi submit. Mỗi lúc chỉ một lượt mở/tìm: đang tải thì các thẻ không nhận chạm (`aria-disabled`, vẫn giữ focus); riêng lúc đang **tìm**, chạm video gần đây thì huỷ lượt tìm và mở video. Mọi request InnerTube tự bỏ sau 12 s (CapacitorHttp không có timeout) và hiện lỗi mạng. Tiến trình được đọc qua một vùng `status` luôn mount (cả “Đang tải…” của link dán); `/btw` khi chưa đọc được cài đặt thì báo lỗi thay vì im lặng; **Đóng** đưa focus về tiêu đề danh sách gần đây (không bật bàn phím). Nút **Mở** khi là link, **Tìm** khi là từ khoá. Submit thì bàn phím đóng (link sai thì giữ để sửa). Lượt tìm lỗi giữ nguyên kết quả/màn kênh đang xem và chỉ thêm lỗi. Rời Home khi video đang mở thì huỷ: không tự nhảy vào Player sau đó. Công bố còn một dòng: “Từ khoá và kênh bạn mở được gửi tới YouTube.”
 - **Đầu trang (2026-12-24):** hai nút icon 44pt cạnh tiêu đề — **Tra từ/câu** (khi bật tra cứu, mở Lookup sheet trống) và **Hỏi AI** (khi bật `/btw`) — thay hàng nhập tra từ; `/btw …` gõ trong Lookup sheet vẫn mở chat.
 - **Kết quả tìm và video (2026-12-24):** mục “Kết quả” có nút **Đóng**, tạm thay Tiếp tục học/Gần đây. Mỗi video là một thẻ một viền, cả hàng chạm được, tiêu đề tối đa 2 dòng; tiến trình/lỗi mở nằm trong đúng thẻ đó. Thẻ Tiếp tục học có thanh tiến độ + “Câu n/tổng · mode”, hàng Gần đây là “Câu n/tổng · kênh” (vị trí đứng trước để không bị cắt mất); nút xoá là icon mờ, xác nhận 2 bước giữ kiểu destructive.
-- **Tìm trên YouTube (#209, quyết định chủ app 2026-12-13 — ghi đè “không gợi ý video” ở bản thảo):** tìm bằng ô thông minh ở trên; từ khoá gửi tới YouTube qua InnerTube `search` bằng native HTTP (đường mạng text mới, khai báo ở disclosure audit), kết quả (thumbnail/title/channel/thời lượng/lượt xem) chỉ ở memory phiên — không lưu lịch sử tìm kiếm. Bấm một kết quả đi qua đúng flow dán link (`prepareUrlOpen`: load phụ đề + validate, lỗi `no-captions`/blocked hiện inline). (Nút “Trang chủ YouTube” mở ngoài từng có ở bản đầu #209 nhưng chủ app đã bỏ ngày 2026-12-13 vì không cần thiết.)
+- **Tìm trên YouTube (#209, quyết định chủ app 2026-12-13 — ghi đè “không gợi ý video” ở bản thảo):** tìm bằng ô thông minh ở trên; từ khoá gửi tới YouTube qua InnerTube `search` bằng native HTTP (đường mạng text mới, khai báo ở disclosure audit), kết quả (thumbnail/title/channel/thời lượng/lượt xem) chỉ ở memory phiên — không lưu lịch sử tìm kiếm. Bấm một kết quả đi qua đúng flow dán link (`prepareUrlOpen`: load phụ đề + validate; không có phụ đề hoặc tải lỗi thì vẫn mở Xem theo §6.3, chỉ lỗi không xem được mới hiện inline). (Nút “Trang chủ YouTube” mở ngoài từng có ở bản đầu #209 nhưng chủ app đã bỏ ngày 2026-12-13 vì không cần thiết.)
 - **Tìm kênh và chọn video trong kênh (owner request 2026-12-24):**
   - Trên kết quả có bộ lọc **Video | Kênh** (ToggleGroup, ≥44pt); mỗi lượt tìm mới bắt đầu ở **Video**. **Video:** tối đa 2 kênh khớp đứng đầu dưới dạng hàng gọn (avatar tròn, tên, `@handle · số người đăng ký`, chevron), rồi tới video. **Kênh:** chỉ danh sách kênh, từ một lượt tìm riêng (`params` chỉ-kênh) chỉ gửi khi người học chọn **Kênh**, giữ trong memory cho đúng từ khoá đó; lỗi có **Thử lại**.
   - Chạm một kênh → màn kênh ngay trong vùng kết quả: nút quay lại 44pt (**Quay lại kết quả**; mở từ link dán khi chưa có kết quả thì là **Quay lại** về danh sách gần đây), avatar, tên, “Video mới nhất” với cùng thẻ video (thời lượng · lượt xem · thời điểm đăng), **Xem thêm** cho trang kế (không cuộn vô hạn). Có trạng thái đang tải / chưa có video / không tìm thấy kênh / lỗi + **Thử lại** (reply không có cả lưới video lẫn thông tin kênh là lỗi, không phải kênh trống).
@@ -227,6 +227,7 @@ type Route =
   - Kết quả, bộ lọc, màn kênh và vị trí cuộn giữ **trong memory suốt phiên app** (kể cả sau khi mở Player hay đổi tab), không bao giờ ghi storage; cái gì đang tải dở khi rời Home hiện lại thành lỗi + **Thử lại**, không tự gửi lại. **Đóng** hoặc Xoá toàn bộ dữ liệu bỏ chúng đi.
 - “Tiếp tục học” lấy video có `progress.lastOpenedAt` mới nhất; hiển thị mode gần nhất + câu hiện tại.
 - “Gần đây” sắp theo `lastOpenedAt`, tối đa 50 video (schema `MAX_VIDEOS`).
+- **Video không có câu (owner 2026-12-24):** video không có phụ đề, hoặc phụ đề chưa tải được (§6.3), cũng ở Tiếp tục học và Gần đây, sắp chung theo `lastOpenedAt` (cả danh sách vẫn tối đa 50). Vị trí là thời gian: thẻ Tiếp tục học ghi “3:05 / 10:00 · Xem” kèm thanh tiến độ theo thời gian, hàng Gần đây ghi “3:05 / 10:00 · kênh”. Bấm vào mở ở Xem, bất kể mode dùng lần trước (mode đó không bị ghi đè). Xoá hỏi “Xoá video này cùng chỗ đang xem?”.
 - Cài đặt mở từ tab ở bottom bar.
 - Không feed cá nhân hoá, không account (tìm kiếm chủ động do người dùng gõ (#209) không phải feed/suggestion bị động; xem bullet tìm kiếm ở trên).
 - Trạng thái rỗng: một tiêu đề + một câu hướng dẫn; không có video mẫu hard-code.
@@ -259,6 +260,10 @@ type Route =
 - Câu đang phát highlight; seek bằng nút **Phát** riêng từng dòng (`startMs + 50ms` qua `seekToSegment`) — bấm vào chữ không seek nữa (#210, quyết định chủ app 2026-12-13: hàng thụ động để chừa mặt cho tra từ bằng tap).
 - Auto-scroll bật/tắt trong Settings → Thiết lập chung; sau lần cuộn cuối của người học thì auto-scroll đợi 8 s (2026-12-24; chạm, kéo và đà trôi đều tính; cuộn do hàng đổi chiều cao thì không; rời Xem là quên). **Câu đang phát luôn nằm trên thanh tab (2026-12-24):** vùng cuộn chừa `scroll-padding-bottom` bằng `--tab-bar-clearance`. Chỉ cuộn mượt khi đi từ một câu sang câu ngay cạnh câu danh sách vừa được cuộn tới; còn lại nhảy thẳng (`behavior: auto`): vừa vào Xem, đồng hồ nhảy xa (tua, sau quảng cáo), sau khi người học đã tự cuộn, hoặc bật reduced motion (cuộn mượt đáp lệch vì hàng chưa từng hiện mới chỉ ước lượng chiều cao). Còn là “vừa vào” cho tới khi chính video đã phát (không phải quảng cáo, đã biết độ dài): trong lúc đó danh sách theo đồng hồ cả khi đang dừng (kể cả seek tiếp tục học đáp sau lần đọc đồng hồ đầu tiên), tới khi người học chạm danh sách. Vào lại Xem lấy câu theo đồng hồ video lúc đó, không phải câu lần trước; sau 0,5 s kiểm tra lại (hàng ngoài màn mới đo đúng chiều cao) và cuộn thêm nếu còn bị khuất, kể cả khi bản dịch tới sau.
 - **Vị trí học tiếp ở Xem (2026-12-24):** chỉ lưu sau khi lần vào này đã thấy chính video phát; số 0 đọc trước khi seek học tiếp đáp, và đồng hồ của quảng cáo, không bao giờ ghi đè vị trí đã lưu (đổi lại: tua lúc đang dừng khi chưa phát lần nào thì chỉ được lưu khi phát).
+- **Xem không cần phụ đề (owner 2026-12-24, lệch extension):** video không có phụ đề tiếng Anh vẫn mở và phát ở Xem. Chỗ danh sách câu là một dòng nhỏ “Video này không có phụ đề tiếng Anh.”, không có thẻ lỗi; thanh dịch, phụ đề trong video và bảng trận đấu của Nghe chép ẩn, app không xin phụ đề VI. Dải quảng cáo chỉ ghi “Có thể đang quảng cáo.”. Sang Luyện vẫn tự đặt đoạn A/B (§6.5); Nghe chép báo “Nghe chép cần phụ đề tiếng Anh. Video này không có.”.
+  - **Tải phụ đề lỗi không phải là “không có phụ đề”:** `fetch-failed` / `blocked` / `empty-track` / `parse-failed` mà reply vẫn cho biết video thì Xem cũng phát, dòng nhỏ nói đúng lỗi kèm **Thử lại** (cả ở Luyện và Nghe chép). Thử lại không đổi gì khi vẫn lỗi; có phụ đề (hoặc được trả lời là không có) thì mở lại player tại chỗ đang xem, có phụ đề thì thành video bình thường ở câu đang xem. Request không tới được YouTube (reply không cho biết video) và video chưa từng lưu thì vẫn báo lỗi ngay ở Home; `login-required` và `live-unsupported` vẫn như cũ.
+  - **Mở lại:** đã lưu video không có câu thì mở được cả khi offline. Lần mở sau hỏi lại phụ đề trước khi vào player: lỗi trước đó thì sau 60 s, “không có phụ đề” thì sau 24 giờ (dán link hay chọn kết quả tìm luôn hỏi); quá 3,5 s chưa trả lời thì mở luôn và bỏ câu trả lời đó. Một lần lỗi không xoá câu trả lời “không có phụ đề” đã biết.
+  - **Học tiếp theo thời gian:** chỉ ở Xem, chỉ cho video không có câu: xem vị trí mỗi 1 s khi đang phát (kể cả phát nền), lưu nhiều nhất 5 s một lần, và lưu ngay khi dừng, khi app xuống nền, khi rời. Chỉ đọc sau khi chính video đã phát, và không đọc khi player báo độ dài khác bản lưu (quảng cáo). Đang ở 10 s cuối thì lần sau phát từ đầu.
 - **Phát nền ở Xem** (`Settings.backgroundAudio`, mobile-only, mặc định tắt): bật thì video đang phát/buffering ở Xem tiếp tục ra tiếng khi ẩn app hoặc khoá máy; chi tiết §8.8.
 - Nút loa từng câu đọc câu đó bằng TTS (OS TTS mặc định).
 - **Phụ đề trong video** (owner request 2026-12-15, thay quyết định bỏ overlay 2026-12-13): khi `Settings.pageSubtitle` bật, Player vẽ overlay ngay trên video ở chế độ **Xem** — câu đang phát (EN) và bản dịch VI của chính câu đó khi bật dịch (đang tải thì giữ dòng VI trống cho khỏi nhảy chiều cao, giống extension). Overlay nằm trong wrapper video của app (trên iframe YouTube, `pointer-events: none` để không chặn điều khiển video) và neo sát đáy video (`bottom: 0`, padding trong 4px — theo yêu cầu chủ app 2026-12-15), theo đúng `activeIndex` của transcript (ẩn ở khoảng trống dài hơn 1,5s/trước câu đầu/sau câu cuối), ẩn khi `adSuspected`, khi video đang ở Nghe chép hoặc Luyện (card bài tập đã hiện câu mục tiêu; không lộ đáp án), khi transcript rỗng. Không có content script hay thanh dưới video trên mobile; luôn dùng surface `in-video` của `lib/page-subtitle-style` (`resolvePageSubtitleStyle`), cùng field style `Settings.pageSubtitleStyle` với extension: chữ EN/VI mặc định trắng, viền tự động Drop Shadow, VI opacity 0.92, nền trong suốt; cỡ chữ adaptive theo bề rộng khung video qua container query `cqw`: EN `clamp(10px, 3.333cqw, 28px)`, VI `clamp(8px, 2.778cqw, 20px)`, nhân `sizePercent` (đạt ~12px/10px ở khung ~360px như look trước, tự phình tới trần 28px/20px của extension ở fullscreen landscape/tablet, còn khung ngang nhỏ ngoài fullscreen (24dvh cap) chạm sàn 10px/8px; preview Phụ đề vẫn dùng 12/10px đại diện), line-height 1.35, font/weight/italic/màu/cỡ/kiểu viền/độ đậm viền/nền tuỳ chỉnh giống extension (VI mặc định italic theo style dùng chung, owner 2026-12-15). Caption gốc của YouTube vẫn tắt (`cc_load_policy: 0`) để không lộ đáp án ở Nghe chép. Overlay là lớp app nên đi cùng app fullscreen stage (§8.2): vẫn phủ trên video khi phóng to; nút fullscreen native của YouTube bị tắt (`fs: 0`) để không mất overlay.
@@ -355,7 +360,7 @@ type Route =
 - Dưới card là danh sách câu như extension (hiện chữ, vòng số, chip Đạt/Luyện lại + attempts theo Progress đã lưu, thẻ Hiện tại); hàng thụ động — chỉ nút **Phát** từng hàng mới chọn câu + phát mẫu 1 lượt (#210; chuyển câu bằng nút điều hướng trên thẻ vẫn không tự phát, theo §8.2). Card ghim trên, danh sách cuộn bên dưới như §6.4.
 - Thanh tiến độ "Đã luyện n/total" (icon Captions) như extension; Nghe chép giữ "Đã chép" (Headphones). Strip đã thu gọn ở §6.4 (chỉ thanh tiến độ).
 - Vào Luyện video thu nhỏ mặc định; nút Tập trung như §6.4.
-- Video không có caption (#175): thẻ lỗi + **Thử video khác** + **Luyện A/B thủ công** (§6.9). Panel Tự đặt A/B đặt điểm tại thời điểm hiện tại (nudge ±0,1 giây, tối thiểu 0,5 giây), **Nghe thử** phát đoạn một lượt; **Luyện đoạn này** dùng chính DrillCard ở trên với nhãn “A/B thủ công”, nút **A/B** ở header quay lại panel. Draft là state của phiên app, reset khi đổi video, không lưu mốc/không ghi transcript. Đoạn thủ công không có câu đích nên **Kiểm tra** tắt (gate `no-target` như extension), không commit game/attempt; ghi + Máy nghe + nghe giọng mình vẫn dùng như câu thường.
+- Video không có caption (#175): thẻ lỗi + **Thử video khác** + **Luyện A/B thủ công** (§6.9); phụ đề tải lỗi thì thẻ nói đúng lỗi, **Thử lại** thay chỗ **Thử video khác** (§6.3, owner 2026-12-24). Panel Tự đặt A/B đặt điểm tại thời điểm hiện tại (nudge ±0,1 giây, tối thiểu 0,5 giây), **Nghe thử** phát đoạn một lượt; **Luyện đoạn này** dùng chính DrillCard ở trên với nhãn “A/B thủ công”, nút **A/B** ở header quay lại panel. Draft là state của phiên app, reset khi đổi video, không lưu mốc/không ghi transcript. Đoạn thủ công không có câu đích nên **Kiểm tra** tắt (gate `no-target` như extension), không commit game/attempt; ghi + Máy nghe + nghe giọng mình vẫn dùng như câu thường.
 - **Thứ bậc nút (2026-12-24, lệch extension):** như §6.4 (nhãn đậm, hàng điều hướng mờ, header card gọn). Chưa có take: chỉ **Ghi âm** tô. Có take: chỉ **Kiểm tra** tô khi kiểm tra được, **Nghe mẫu / Nghe giọng mình / Thử lại** viền; đã kiểm tra thì **Thử lại** là nút tô.
 - **Phát lại trên card (2026-12-24):** khi **Nghe mẫu / Nghe giọng mình** đang chạy mà đã có take, chỉ hàng hai nút đó đổi thành **Dừng**; diff, **Thử lại** và **Kiểm tra** giữ nguyên chỗ (**Thử lại** dừng luôn lượt phát). Câu đích hiện đầy đủ, không cắt hai dòng (card cuộn nếu dài).
 
@@ -460,7 +465,8 @@ Sheet phải:
 |---|---|
 | Chưa có video | Home empty state + hướng dẫn dán link |
 | URL sai | Inline error dưới input |
-| Không có caption EN | Card lỗi + **Thử video khác** + **Luyện A/B thủ công** |
+| Không có caption EN | Xem: video vẫn phát, một dòng nhỏ, không thẻ lỗi. Luyện: thẻ + **Thử video khác** + **Luyện A/B thủ công**. Nghe chép: báo cần phụ đề (§6.3, owner 2026-12-24) |
+| Tải caption lỗi (mạng, bị chặn) | Xem: video vẫn phát, một dòng nói lỗi + **Thử lại**; Luyện/Nghe chép cũng có **Thử lại**. Không bao giờ ghi nhớ thành “không có phụ đề” |
 | Caption bị chặn/login | Copy rõ; gợi ý video khác; không retry vô hạn |
 | Live | “Chưa hỗ trợ video live” |
 | Mất mạng | Banner offline; dùng transcript cache nếu có |
@@ -701,8 +707,11 @@ mobile:vi:<videoId>          # transcript VI đã fetch, TTL 7 ngày
 mobile:dictation:<videoId>   # DictationSession để resume, LRU 20
 mobile:practice:<videoId>    # { index, updatedAt }
 mobile:meta                  # { version: 1, installedAt, lastVersion }
+mobile:watch-only            # video không có câu (§6.3): mảng { videoId, title, channel, durationMs, thumbnailUrl, playableInEmbed?, captionGap, positionMs, lastOpenedAt, checkedAt }, tối đa 50
 mobile:reader-history        # Trình duyệt dịch (§6.10): { version: 1, entries: [{ title, url, source, openedAt }] }, tối đa 30 mục, validate nghiêm toàn bộ-khi-đọc
 ```
+
+`video:<id>` vẫn đòi ít nhất một câu (schema dùng chung, không đổi), nên video không có câu nằm ở `mobile:watch-only` (2026-12-24). Bản app cũ bỏ qua key này: dữ liệu cũ đọc nguyên vẹn, còn video không có câu thì không hiện cho tới khi lên bản mới; **Xoá toàn bộ dữ liệu** của bản cũ vẫn xoá nó. Mục hỏng bị bỏ riêng từng mục.
 
 Không lưu: audio, take, chat history, kết quả lookup, toàn văn bài báo hay bản dịch đoạn của Trình duyệt dịch (chỉ metadata lịch sử đọc ở key trên). Xoá toàn bộ dữ liệu trong Cài đặt xoá mọi key trong storage area dùng chung (gồm `mobile:reader-history`) và đưa trò chơi đang giữ trong bộ nhớ (hành trình, trạng thái, câu đã tính) về đầu; lịch sử đọc còn xoá được từng mục và toàn bộ ngay trên trang chủ Trình duyệt dịch (§6.10).
 
@@ -842,13 +851,13 @@ Lỗi và copy:
 
 | Reason | Copy | Hành động |
 |---|---|---|
-| `no-captions` | Video không có phụ đề tiếng Anh | Thử video khác; Luyện A/B |
-| `blocked` | YouTube chặn lấy phụ đề | Thử video khác |
+| `no-captions` | Video này không có phụ đề tiếng Anh. | Xem phát bình thường; Luyện A/B |
+| `blocked` | YouTube chặn tải phụ đề của video này. | Xem phát bình thường; Thử lại |
 | `login-required` | Video cần đăng nhập | Không hỗ trợ |
 | `live-unsupported` | Chưa hỗ trợ live | — |
-| `empty-track` | Track rỗng | Retry |
-| `parse-failed` | Không đọc được phụ đề | Retry |
-| `fetch-failed` | Không tải được phụ đề | Retry |
+| `empty-track` | Phụ đề tải về bị trống. | Xem phát bình thường; Thử lại |
+| `parse-failed` | Không đọc được phụ đề của video này. | Xem phát bình thường; Thử lại |
+| `fetch-failed` | Chưa tải được phụ đề. (Home, khi không mở được video: Không tải được phụ đề. Kiểm tra mạng rồi thử lại.) | Xem phát bình thường; Thử lại |
 | `not-translatable` | Track không dịch được | Tắt dịch |
 
 Không có cookie YouTube → video age-restricted/private sẽ fail; không cố lách.
@@ -1321,6 +1330,7 @@ Một bản mobile được coi là “xong v1” khi:
 | `game:dictation` | `DictationGameProfile` | — |
 | `game:play` | `DictationGamePlay` | tuần: 7 ngày |
 | `mobile:vi:<id>` | VI transcript | 7 ngày |
+| `mobile:watch-only` | Video không có câu và chỗ đang xem | 50 video |
 | `mobile:dictation:<id>` | `DictationSession` | LRU 20 |
 | `mobile:practice:<id>` | `{ index, updatedAt }` | LRU 20 |
 | `mobile:meta` | `{ version, installedAt }` | — |

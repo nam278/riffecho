@@ -10,17 +10,24 @@ import type { RiffStorage, Settings, VideoRecord } from '@riff/lib/storage';
 import type { PlayerAdapter } from '@/platform/player';
 import { mountYouTubePlayer, YouTubeMountError } from '@/platform/youtube-player';
 import { loadPlayerOpen } from '@/state/library';
+import type { CaptionGap } from '@/state/watch-only';
 
 export type PlayerState =
   /** `opened` once the captions are read, while the player still mounts. */
   | {
       status: 'loading';
-      opened?: { video: VideoRecord; resumeIndex: number };
+      opened?: {
+        video: VideoRecord;
+        resumeIndex: number;
+        captionGap: CaptionGap | null;
+      };
     }
   | {
       status: 'ready';
       video: VideoRecord;
       resumeIndex: number;
+      /** Null with sentences; else why there are none. */
+      captionGap: CaptionGap | null;
       autoScroll: boolean;
       /** Mobile-only opt-in Xem background audio (mobile spec §8.8). */
       backgroundAudio: boolean;
@@ -85,7 +92,11 @@ export function usePlayerMount(
       }
       setState({
         status: 'loading',
-        opened: { video: opened.video, resumeIndex: opened.resumeIndex },
+        opened: {
+          video: opened.video,
+          resumeIndex: opened.resumeIndex,
+          captionGap: opened.captionGap,
+        },
       });
       const host = hostRef.current;
       if (host === null) {
@@ -105,11 +116,14 @@ export function usePlayerMount(
         const segment = opened.video.transcript.segments[opened.resumeIndex];
         if (segment) {
           adapter.seekTo(segment.startMs);
+        } else if (opened.resumePositionMs > 0) {
+          adapter.seekTo(opened.resumePositionMs);
         }
         setState({
           status: 'ready',
           video: opened.video,
           resumeIndex: opened.resumeIndex,
+          captionGap: opened.captionGap,
           autoScroll: opened.autoScroll,
           backgroundAudio: opened.backgroundAudio,
           dictationIgnoreEdgeExtras: opened.dictationIgnoreEdgeExtras,

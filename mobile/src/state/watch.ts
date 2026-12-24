@@ -130,6 +130,8 @@ export function watchMainView(input: {
   playerStatus: PlayerStatus;
   watching: boolean;
   segmentCount: number;
+  /** The video is read, so no sentences means it has none. */
+  captionsRead?: boolean;
 }): WatchMainView {
   switch (input.playerStatus) {
     case 'not-found':
@@ -140,8 +142,11 @@ export function watchMainView(input: {
       return 'mount-failed';
     case 'loading':
       // The captions are known before the player is: show the sentences.
-      if (input.segmentCount === 0) return 'loading';
-      return input.watching ? 'transcript' : 'dictation';
+      if (input.segmentCount === 0 && input.captionsRead !== true) {
+        return 'loading';
+      }
+      if (!input.watching) return 'dictation';
+      return input.segmentCount === 0 ? 'empty-transcript' : 'transcript';
     case 'ready':
       if (!input.watching) return 'dictation';
       return input.segmentCount === 0 ? 'empty-transcript' : 'transcript';

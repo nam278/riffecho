@@ -11,6 +11,7 @@ import { describe, expect, it, vi } from 'vitest';
 const env = vi.hoisted(() => ({
   ready: null as null | ((adapter: unknown) => void),
   video: { videoId: 'v1', transcript: { segments: [] } },
+  opened: {} as Record<string, unknown>,
   signal: undefined as AbortSignal | undefined,
 }));
 
@@ -21,7 +22,7 @@ vi.mock('@/state/library', () => ({
     deps: { signal?: AbortSignal } = {},
   ) => {
     env.signal = deps.signal;
-    return { video: env.video, resumeIndex: 2 };
+    return { video: env.video, resumeIndex: 2, ...env.opened };
   },
 }));
 vi.mock('@/platform/youtube-player', () => ({
@@ -65,5 +66,28 @@ describe('usePlayerMount', () => {
     });
     // Leaving stops a caption fetch still going.
     expect(env.signal?.aborted).toBe(true);
+  });
+
+  it('seeks a video without sentences to the minute it was left', async () => {
+    env.opened = { captionGap: 'no-captions', resumePositionMs: 185_000 };
+    const seekTo = vi.fn();
+    const storage = {} as never;
+    function Probe() {
+      const host = useRef<HTMLDivElement | null>(null);
+      usePlayerMount(storage, 'v1', host);
+      return createElement('div', { ref: host });
+    }
+    const root = createRoot(document.createElement('div'));
+    await act(async () => {
+      root.render(createElement(Probe));
+    });
+    await act(async () => {
+      env.ready?.({ seekTo, destroy: vi.fn() });
+    });
+
+    expect(seekTo.mock.calls).toEqual([[185_000]]);
+    await act(async () => {
+      root.unmount();
+    });
   });
 });

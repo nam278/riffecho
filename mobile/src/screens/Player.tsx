@@ -115,7 +115,11 @@ import {
   buildDrillCheckResult,
   drillCheckGate,
 } from '@/state/drill-check';
-import { rereadCaptions, saveVideoDuration } from '@/state/library';
+import {
+  rereadCaptions,
+  saveVideoDuration,
+  saveWatchPosition,
+} from '@/state/library';
 import { appendSegmentAttempt } from '@/state/progress-attempts';
 import { armSheetScrimClickSwallow } from '@/state/tap-click-swallow';
 import {
@@ -154,6 +158,8 @@ import { viStatusCopy } from '@/state/translation-view';
 import { useViTranslation } from '@/state/use-vi-translation';
 import { resolveSubtitleOverlay } from '@/state/subtitle-overlay';
 import { useWatchPlayer } from '@/state/use-watch';
+import { useWatchPosition } from '@/state/use-watch-position';
+import type { CaptionGap } from '@/state/watch-only';
 import {
   dictationPreferredSegmentId,
   fullscreenVideoWidthCss,
@@ -174,6 +180,15 @@ const PINNED_CARD =
 /** The scrolling list under the pinned card. */
 const LIST_UNDER_CARD =
   'min-h-0 flex-1 overflow-y-auto px-4 pt-1 pb-[calc(0.75rem+var(--tab-bar-clearance))]';
+
+/** Why there are no sentences, as the learner reads it. */
+const CAPTION_GAP_COPY: Record<CaptionGap, string> = {
+  'no-captions': 'Video này không có phụ đề tiếng Anh.',
+  blocked: 'YouTube chặn tải phụ đề của video này.',
+  'empty-track': 'Phụ đề tải về bị trống.',
+  'parse-failed': 'Không đọc được phụ đề của video này.',
+  'fetch-failed': 'Chưa tải được phụ đề.',
+};
 
 type PlayerProps = {
   storage: RiffStorage;
@@ -304,6 +319,11 @@ export function PlayerScreen({
     };
   }, [storage, videoId, videoOpened]);
 
+  /** Read only where there are no sentences. */
+  const captionGap: CaptionGap = opened?.captionGap ?? 'no-captions';
+  /** A request that failed, not a video without captions. */
+  const captionsFailed = captionGap !== 'no-captions';
+
   const watching = mode === 'watch';
   const {
     segments,
@@ -372,6 +392,23 @@ export function PlayerScreen({
   const [rereading, setRereading] = useState(false);
   const rereadLeaveRef = useRef<AbortController | null>(null);
   useEffect(() => () => rereadLeaveRef.current?.abort(), [videoId]);
+  /** Ask for captions that failed; a new answer opens the video again. */
+  const retryCaptions = () => {
+    setRereading(true);
+    rereadLeaveRef.current = new AbortController();
+    const { signal } = rereadLeaveRef.current;
+    // Captions that now load take over at the place saved here.
+    void flushWatchPosition()
+      .then(() => rereadCaptions(storage, videoId, signal))
+      .then(async (gap) => {
+        if (signal.aborted || gap === captionGap) return;
+        // The player is mounted anew: it starts from what is saved now.
+        await flushWatchPosition();
+        retryPlayer();
+      })
+      .catch(() => undefined)
+      .finally(() => setRereading(false));
+  };
   const rereadAndRetry = () => {
     setRereading(true);
     rereadLeaveRef.current = new AbortController();
@@ -393,6 +430,20 @@ export function PlayerScreen({
     enabled: player.status === 'ready' && player.backgroundAudio,
   });
 
+  /** The video is read and has no sentences to work with. */
+  const uncaptioned = videoOpened && segments.length === 0;
+  // Without sentences there is no sentence to resume at: keep the minute.
+  const saveWatchPositionHere = useCallback(
+    (positionMs: number) => saveWatchPosition(videoId, positionMs),
+    [videoId],
+  );
+  const flushWatchPosition = useWatchPosition({
+    adapter,
+    durationMs: opened?.video.durationMs ?? 0,
+    enabled: watching && uncaptioned,
+    save: saveWatchPositionHere,
+  });
+
   // VI translation (#181/#182): Xem only — the hook stays inert in the
   // practice modes, so no VI text can leak a dictation answer. The
   // settings snapshot comes with the mounted player record.
@@ -403,7 +454,8 @@ export function PlayerScreen({
     videoId,
     enSegments: segments,
     activeSegmentId: activeWatchSegment?.id ?? null,
-    enabled: watching,
+    // Nothing to translate, so nothing is asked for.
+    enabled: watching && !uncaptioned,
     settings:
       player.status === 'ready'
         ? {
@@ -1347,7 +1399,7 @@ export function PlayerScreen({
     (recorder.stage === 'recording' || recorder.stage === 'requesting');
   const gameFolded = useHeldUntilTapEnds(fieldTyping || takeRecording);
   const gameView =
-    (dictationMode || (luyenMode && segments.length > 0)) &&
+    ((dictationMode && !uncaptioned) || (luyenMode && segments.length > 0)) &&
     game.enabled &&
     game.profile !== null &&
     game.play !== null
@@ -1717,6 +1769,7 @@ export function PlayerScreen({
     playerStatus: player.status,
     watching,
     segmentCount: segments.length,
+    captionsRead: videoOpened,
   });
   const mountNotice =
     player.status === 'mount-failed' && player.code !== null
@@ -2194,7 +2247,9 @@ export function PlayerScreen({
 
       {adSuspected && !soundBlocked ? (
         <p className="shrink-0 bg-secondary px-4 py-2 text-sm font-bold text-secondary-foreground" role="status">
-          Có thể đang quảng cáo — phụ đề tạm ẩn, phát hết quảng cáo sẽ hiện lại.
+          {segments.length === 0
+            ? 'Có thể đang quảng cáo.'
+            : 'Có thể đang quảng cáo — phụ đề tạm ẩn, phát hết quảng cáo sẽ hiện lại.'}
         </p>
       ) : null}
 
@@ -2243,11 +2298,18 @@ export function PlayerScreen({
           </div>
         </div>
       ) : mainView === 'empty-transcript' ? (
-        <div className="flex flex-col items-start gap-2 px-4 py-3" role="alert">
-          <p className="font-bold text-destructive">
-            Phụ đề của video này trống. Thử tải lại phụ đề hoặc chọn video khác.
+        // The video plays on: one quiet line where the sentences would be.
+        <div className="flex min-h-0 flex-1 flex-col items-start gap-2 overflow-y-auto px-4 pt-1 pb-[calc(0.25rem+var(--tab-bar-clearance))]">
+          <p className="text-sm text-muted-foreground" role="status">
+            {CAPTION_GAP_COPY[captionGap]}
           </p>
-          <RetryButton onRetry={() => setRetryNonce((n) => n + 1)} />
+          {captionsFailed ? (
+            <RereadButton
+              busy={rereading}
+              onRetry={retryCaptions}
+              variant="outline"
+            />
+          ) : null}
         </div>
       ) : luyenMode ? (
         manualTraining && drillCard !== null ? (
@@ -2289,20 +2351,31 @@ export function PlayerScreen({
                 role="alert"
               >
                 <p className="font-bold text-destructive">
-                  Video này không có phụ đề.
+                  {captionsFailed
+                    ? CAPTION_GAP_COPY[captionGap]
+                    : 'Video này không có phụ đề.'}
                 </p>
                 <p className="mt-1 text-[11px] leading-snug font-bold text-muted-foreground">
                   Tự đặt đoạn A/B để luyện một lượt như câu thường.
                 </p>
-                <div className="mt-2 grid grid-cols-2 gap-1.5">
-                  <Button
-                    className="min-h-11 min-w-0 px-3 text-sm"
-                    onClick={onBack}
-                    type="button"
-                    variant="outline"
-                  >
-                    Thử video khác
-                  </Button>
+                {/* Labels wrap at large text; the two stay one height. */}
+                <div className="mt-2 grid grid-cols-2 gap-1.5 [&>button]:h-auto [&>button]:py-2 [&>button]:leading-tight [&>button]:whitespace-normal">
+                  {captionsFailed ? (
+                    <RereadButton
+                      busy={rereading}
+                      onRetry={retryCaptions}
+                      variant="outline"
+                    />
+                  ) : (
+                    <Button
+                      className="min-h-11 min-w-0 px-3 text-sm"
+                      onClick={onBack}
+                      type="button"
+                      variant="outline"
+                    >
+                      Thử video khác
+                    </Button>
+                  )}
                   <Button
                     className="min-h-11 min-w-0 px-3 text-sm"
                     onClick={manualAb.openPanel}
@@ -2339,9 +2412,20 @@ export function PlayerScreen({
         )
       ) : mainView === 'dictation' ? (
         segments.length === 0 ? (
-          <p className="px-4 py-3 font-bold text-destructive" role="alert">
-            Video này không có câu nào để chép.
-          </p>
+          <div className="flex flex-col items-start gap-2 px-4 py-3">
+            <p className="font-bold text-destructive" role="alert">
+              {captionsFailed
+                ? 'Nghe chép cần phụ đề. Chưa tải được phụ đề của video này.'
+                : 'Nghe chép cần phụ đề tiếng Anh. Video này không có.'}
+            </p>
+            {captionsFailed ? (
+              <RereadButton
+                busy={rereading}
+                onRetry={retryCaptions}
+                variant="outline"
+              />
+            ) : null}
+          </div>
         ) : dictation.loaded && dictation.segment !== null && dictation.session !== null ? (
           <div className="flex min-h-0 flex-1 flex-col">
             <div className={PINNED_CARD} data-lookup-scope="">
@@ -2601,13 +2685,15 @@ function PlaybackNotice({
   );
 }
 
-/** The quiet second way out beside **Chọn video khác**. */
+/** **Thử lại** for the captions reply; quiet beside **Chọn video khác**. */
 function RereadButton({
   busy,
   onRetry,
+  variant = 'ghost',
 }: {
   busy: boolean;
   onRetry: () => void;
+  variant?: 'ghost' | 'outline';
 }) {
   return (
     <Button
@@ -2615,7 +2701,7 @@ function RereadButton({
       disabled={busy}
       onClick={onRetry}
       type="button"
-      variant="ghost"
+      variant={variant}
     >
       {busy ? 'Đang tải…' : 'Thử lại'}
     </Button>
