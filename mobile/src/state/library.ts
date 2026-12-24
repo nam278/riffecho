@@ -14,7 +14,6 @@ import type { TranscriptVideoDetails } from '@riff/lib/background-transcript';
 import { resolveSegmentId, type PracticeMode } from '@riff/lib/modes';
 import type { Segment, TranscriptFailureReason } from '@riff/lib/messages';
 import {
-  MAX_VIDEOS,
   type Progress,
   type RiffStorage,
   type Settings,
@@ -135,12 +134,13 @@ async function loadRecentItems(storage: RiffStorage): Promise<RecentItem[]> {
           currentSegmentIndex: 0,
         }) satisfies RecentItem,
     );
-  return [...stored, ...watchOnly]
-    .sort((a, b) => b.lastOpenedAt - a.lastOpenedAt)
-    .slice(0, MAX_VIDEOS);
+  // Each list has its own cap, so neither pushes the other's videos out.
+  return [...stored, ...watchOnly].sort(
+    (a, b) => b.lastOpenedAt - a.lastOpenedAt,
+  );
 }
 
-/** Videos newest-first by `lastOpenedAt`, capped at `MAX_VIDEOS`. */
+/** Videos newest-first by `lastOpenedAt`. */
 export async function listRecents(
   storage: RiffStorage,
 ): Promise<RecentItem[]> {
@@ -501,6 +501,8 @@ export async function loadPlayerOpen(
   let kept: WatchOnlyVideo | null = null;
   if (stored !== null) {
     video = await currentVideo(storage, stored, load, deps.signal);
+    // Sentences may have been stored with a minute still kept beside them.
+    await adoptCaptions(storage, video).catch(() => undefined);
   } else {
     kept = await watchOnlyVideo(storage, videoId);
     if (kept === null) return null;

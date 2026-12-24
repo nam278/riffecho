@@ -232,8 +232,8 @@ type Route =
   - **Nguồn của video đang mở** (`state/video-source.ts`, nằm trên route Player, chỉ trong memory): mở từ màn kênh hoặc màn playlist, hay từ link video kèm playlist → nhớ id, tên (link dán thì chưa biết) và vị trí (`index` của link, nếu có); mở bằng cách khác thì không có nguồn. Đổi mode giữ nguồn; rời Player thì mất.
   - InnerTube: `browse` với `VL<id>`; trang kế lấy token **nằm trong danh sách video** (token cạnh section là playlist gợi ý, không dùng).
 - “Tiếp tục học” lấy video có `progress.lastOpenedAt` mới nhất; hiển thị mode gần nhất + câu hiện tại.
-- “Gần đây” sắp theo `lastOpenedAt`, tối đa 50 video (schema `MAX_VIDEOS`).
-- **Video không có câu (owner 2026-12-24):** video không có phụ đề, hoặc phụ đề chưa tải được (§6.3), cũng ở Tiếp tục học và Gần đây, sắp chung theo `lastOpenedAt` (cả danh sách vẫn tối đa 50). Vị trí là thời gian: thẻ Tiếp tục học ghi “3:05 / 10:00 · Xem” kèm thanh tiến độ theo thời gian, hàng Gần đây ghi “3:05 / 10:00 · kênh”. Bấm vào mở ở Xem, bất kể mode dùng lần trước (mode đó không bị ghi đè). Xoá hỏi “Xoá video này cùng chỗ đang xem?”.
+- “Gần đây” sắp theo `lastOpenedAt`, tối đa 50 video đã lưu (schema `MAX_VIDEOS`).
+- **Video không có câu (owner 2026-12-24):** video không có phụ đề, hoặc phụ đề chưa tải được (§6.3), cũng ở Tiếp tục học và Gần đây, sắp chung theo `lastOpenedAt`. Loại này giữ nhiều nhất 20 video mới nhất, ngoài 50 video đã lưu, nên không bao giờ đẩy một video có tiến độ ra khỏi danh sách. Vị trí là thời gian: thẻ Tiếp tục học ghi “3:05 / 10:00 · Xem” kèm thanh tiến độ theo thời gian, hàng Gần đây ghi “3:05 / 10:00 · kênh”. Bấm vào mở ở Xem, bất kể mode dùng lần trước (mode đó không bị ghi đè). Xoá hỏi “Xoá video này cùng chỗ đang xem?”.
 - Cài đặt mở từ tab ở bottom bar.
 - Không feed cá nhân hoá, không account (tìm kiếm chủ động do người dùng gõ (#209) không phải feed/suggestion bị động; xem bullet tìm kiếm ở trên).
 - Trạng thái rỗng: một tiêu đề + một câu hướng dẫn; không có video mẫu hard-code.
@@ -268,7 +268,7 @@ type Route =
 - **Vị trí học tiếp ở Xem (2026-12-24):** chỉ lưu sau khi lần vào này đã thấy chính video phát; số 0 đọc trước khi seek học tiếp đáp, và đồng hồ của quảng cáo, không bao giờ ghi đè vị trí đã lưu (đổi lại: tua lúc đang dừng khi chưa phát lần nào thì chỉ được lưu khi phát).
 - **Xem không cần phụ đề (owner 2026-12-24, lệch extension):** video không có phụ đề tiếng Anh vẫn mở và phát ở Xem. Chỗ danh sách câu là một dòng nhỏ “Video này không có phụ đề tiếng Anh.”, không có thẻ lỗi; thanh dịch, phụ đề trong video và bảng trận đấu của Nghe chép ẩn, app không xin phụ đề VI. Dải quảng cáo chỉ ghi “Có thể đang quảng cáo.”. Sang Luyện vẫn tự đặt đoạn A/B (§6.5); Nghe chép báo “Nghe chép cần phụ đề tiếng Anh. Video này không có.”.
   - **Tải phụ đề lỗi không phải là “không có phụ đề”:** `fetch-failed` / `blocked` / `empty-track` / `parse-failed` mà reply vẫn cho biết video thì Xem cũng phát, dòng nhỏ nói đúng lỗi kèm **Thử lại** (cả ở Luyện và Nghe chép). Thử lại không có phụ đề mới thì chỉ đổi dòng lý do, player giữ nguyên; có phụ đề thì mở lại player, video thành video bình thường ở câu đang xem. Mở panel A/B hay bắt đầu ghi âm thì bỏ lượt Thử lại đang chờ; phụ đề về lúc đoạn A/B đang hiện thì đợi tới khi rời đoạn đó (đổi mode) mới mở lại. Request không tới được YouTube (reply không cho biết video) và video chưa từng lưu: bấm từ một hàng kết quả, kênh hay playlist thì vẫn mở Xem, lấy tên, kênh, ảnh và thời lượng của hàng làm thông tin video (reply sau đó nêu được video thì thay); link dán không có gì để hiện thì báo lỗi ngay ở Home, kèm **Thử lại** gửi lại đúng ô nhập. `login-required` và `live-unsupported` vẫn như cũ, không có Thử lại.
-  - **Mở lại:** đã lưu video không có câu thì mở được cả khi offline. Lần mở sau hỏi lại phụ đề trước khi vào player: lỗi trước đó thì sau 60 s, “không có phụ đề” thì sau 24 giờ (dán link hay chọn kết quả tìm luôn hỏi); quá 3,5 s chưa trả lời thì mở luôn và bỏ câu trả lời đó. Câu trả lời “không có phụ đề” đã biết chỉ bị thay khi YouTube trả lời lại và nêu được video (ví dụ có track tiếng Anh nhưng tải lỗi thì thành lỗi có **Thử lại**); không có trả lời hay bị chặn thì giữ nguyên. Request không có trả lời cũng không tính là một lần đã hỏi.
+  - **Mở lại:** đã lưu video không có câu thì mở được cả khi offline. Lần mở sau hỏi lại phụ đề trước khi vào player: lỗi trước đó thì sau 60 s, “không có phụ đề” thì sau 24 giờ (dán link hay chọn kết quả tìm luôn hỏi); quá 3,5 s chưa trả lời thì mở luôn và bỏ câu trả lời đó. Câu trả lời “không có phụ đề” đã biết chỉ bị thay khi YouTube trả lời lại và nêu được video (ví dụ có track tiếng Anh nhưng tải lỗi thì thành lỗi có **Thử lại**); không có trả lời hay bị chặn thì giữ nguyên. Request không có trả lời cũng không tính là một lần đã hỏi. Câu đã được lưu mà phút đang xem vẫn còn giữ riêng (lưu từ đường khác) thì lần mở sau chuyển phút đó thành câu đang học rồi bỏ mục giữ riêng.
   - **Học tiếp theo thời gian:** chỉ ở Xem, chỉ cho video không có câu: xem vị trí mỗi 1 s khi đang phát (kể cả phát nền), lưu nhiều nhất 5 s một lần, và lưu ngay khi dừng, khi app xuống nền, khi rời. Chỉ đọc sau khi chính video đã phát, và không đọc khi player báo độ dài khác bản lưu (quảng cáo, kể cả quảng cáo mở đầu: nó không tính là video đã phát). Quảng cáo mở đầu có thể nuốt lần seek học tiếp; nếu sau đó video chạy từ đầu (chưa tới 5 s) thì app seek lại đúng một lần, trừ khi learner đã tự tua đi chỗ khác. Đang ở 10 s cuối thì lần sau phát từ đầu.
 - **Phát nền ở Xem** (`Settings.backgroundAudio`, mobile-only, mặc định tắt): bật thì video đang phát/buffering ở Xem tiếp tục ra tiếng khi ẩn app hoặc khoá máy; chi tiết §8.8.
 - Nút loa từng câu đọc câu đó bằng TTS (OS TTS mặc định).
@@ -713,7 +713,7 @@ mobile:vi:<videoId>          # transcript VI đã fetch, TTL 7 ngày
 mobile:dictation:<videoId>   # DictationSession để resume, LRU 20
 mobile:practice:<videoId>    # { index, updatedAt }
 mobile:meta                  # { version: 1, installedAt, lastVersion }
-mobile:watch-only            # video không có câu (§6.3): mảng { videoId, title, channel, durationMs, thumbnailUrl, playableInEmbed?, captionGap, positionMs, lastOpenedAt, checkedAt }, tối đa 50
+mobile:watch-only            # video không có câu (§6.3): mảng { videoId, title, channel, durationMs, thumbnailUrl, playableInEmbed?, captionGap, positionMs, lastOpenedAt, checkedAt }, tối đa 20
 mobile:reader-history        # Trình duyệt dịch (§6.10): { version: 1, entries: [{ title, url, source, openedAt }] }, tối đa 30 mục, validate nghiêm toàn bộ-khi-đọc
 ```
 
@@ -1336,7 +1336,7 @@ Một bản mobile được coi là “xong v1” khi:
 | `game:dictation` | `DictationGameProfile` | — |
 | `game:play` | `DictationGamePlay` | tuần: 7 ngày |
 | `mobile:vi:<id>` | VI transcript | 7 ngày |
-| `mobile:watch-only` | Video không có câu và chỗ đang xem | 50 video |
+| `mobile:watch-only` | Video không có câu và chỗ đang xem | 20 video |
 | `mobile:dictation:<id>` | `DictationSession` | LRU 20 |
 | `mobile:practice:<id>` | `{ index, updatedAt }` | LRU 20 |
 | `mobile:meta` | `{ version, installedAt }` | — |

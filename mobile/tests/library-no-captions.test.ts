@@ -238,6 +238,70 @@ describe('a row whose caption request got no reply', () => {
   });
 });
 
+/** A stored video: ten sentences, one per minute. */
+const stored = (videoId: string) => ({
+  videoId,
+  title: `Stored ${videoId}`,
+  channel: 'A channel',
+  durationMs: 600_000,
+  thumbnailUrl: '',
+  transcript: {
+    segments: Array.from({ length: 10 }, (_, index) => ({
+      id: `seg_${index * 60_000}`,
+      startMs: index * 60_000,
+      endMs: index * 60_000 + 5_000,
+      text: 'a sentence',
+    })),
+    track: 'asr' as const,
+    format: 'srv3' as const,
+    lang: 'en' as const,
+    fetchedAt: Date.now(),
+    parserVersion: PARSER_VERSION,
+  },
+});
+
+describe('the list of recents', () => {
+  const videoId = (kind: string, index: number) =>
+    `${kind}${String(index).padStart(10, '0')}`;
+
+  it('drops no stored video to make room for videos without captions', async () => {
+    for (let index = 0; index < 50; index += 1) {
+      await storage.putVideo(stored(videoId('s', index)));
+    }
+    for (let index = 0; index < 25; index += 1) {
+      await prepareUrlOpen(
+        storage,
+        `https://www.youtube.com/watch?v=${videoId('w', index)}`,
+      );
+      // Later than the one before, so "newest" is decided.
+      await new Promise((resolve) => setTimeout(resolve, 2));
+    }
+
+    const ids = (await listRecents(storage)).map((item) => item.videoId);
+
+    expect(ids.filter((id) => id.startsWith('s'))).toHaveLength(50);
+    const without = ids.filter((id) => id.startsWith('w'));
+    expect(without).toHaveLength(20);
+    expect(without).toContain(videoId('w', 24));
+    expect(without).not.toContain(videoId('w', 4));
+  });
+});
+
+describe('sentences stored while a minute is still kept', () => {
+  it('open at the sentence of that minute, which is then dropped', async () => {
+    await prepareUrlOpen(storage, URL_OF_ID);
+    await saveWatchPosition(ID, 185_000);
+    await storage.putVideo(stored(ID));
+
+    const opened = await loadPlayerOpen(storage, ID);
+
+    expect(opened?.resumeIndex).toBe(3);
+    expect(opened?.captionGap).toBeNull();
+    await storage.removeVideo(ID);
+    expect(await listRecents(storage)).toEqual([]);
+  });
+});
+
 describe('asking again when a kept video is opened', () => {
   const HOUR = 60 * 60 * 1000;
 

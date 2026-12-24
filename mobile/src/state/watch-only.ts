@@ -9,13 +9,14 @@ import { z } from 'zod';
 import type { TranscriptVideoDetails } from '@riff/lib/background-transcript';
 import type { TranscriptFailureReason } from '@riff/lib/messages';
 import {
-  MAX_VIDEOS,
   type StorageAreaLike,
   type VideoRecord,
 } from '@riff/lib/storage';
 import { PARSER_VERSION } from '@riff/lib/youtube';
 
 export const WATCH_ONLY_KEY = 'mobile:watch-only';
+/** Few, beside the stored videos: those never give way to these. */
+export const MAX_WATCH_ONLY = 20;
 /** A position this close to the end starts the video over. */
 const RESUME_TAIL_MS = 10_000;
 
@@ -83,7 +84,7 @@ async function write(area: Area, videos: WatchOnlyVideo[]): Promise<void> {
   await area.set({
     [WATCH_ONLY_KEY]: [...videos]
       .sort((a, b) => b.lastOpenedAt - a.lastOpenedAt)
-      .slice(0, MAX_VIDEOS),
+      .slice(0, MAX_WATCH_ONLY),
   });
 }
 
