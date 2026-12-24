@@ -116,6 +116,17 @@ function tab(container: HTMLElement, label: string) {
   );
 }
 
+async function type(input: HTMLInputElement, value: string) {
+  const set = Object.getOwnPropertyDescriptor(
+    HTMLInputElement.prototype,
+    'value',
+  )!.set!;
+  await act(async () => {
+    set.call(input, value);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+
 afterEach(async () => {
   while (roots.length > 0) {
     const root = roots.pop() as Root;
@@ -302,21 +313,68 @@ describe('Cài đặt layout', () => {
 });
 
 describe('switching the AI provider', () => {
+  const chooseProvider = async (name: string) => {
+    await click(document.querySelector('[aria-label="AI provider"]'));
+    await click(
+      [...document.querySelectorAll('[role="option"]')].find(
+        (option) => option.textContent?.trim() === name,
+      ),
+    );
+  };
+
   it('draws the key and model fields once, however often the tab redraws', async () => {
-    const warn = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const consoleError = vi
+      .spyOn(console, 'error')
+      .mockImplementation(() => undefined);
+    try {
+      const container = await renderSettings();
+      await click(tab(container, 'AI'));
+      await click(tab(container, 'Dịch'));
+      await click(tab(container, 'AI'));
+
+      expect(
+        container.querySelectorAll('[aria-label="API key Google Gemini"]'),
+      ).toHaveLength(1);
+      expect(
+        container.querySelectorAll('[aria-label="AI model"]'),
+      ).toHaveLength(1);
+      expect(
+        consoleError.mock.calls.filter(([text]) =>
+          String(text).includes('same key'),
+        ),
+      ).toEqual([]);
+    } finally {
+      consoleError.mockRestore();
+    }
+  });
+
+  it('keeps the keyboard from rewriting an endpoint, key or model id', async () => {
     const container = await renderSettings();
     await click(tab(container, 'AI'));
-    await click(tab(container, 'Dịch'));
-    await click(tab(container, 'AI'));
+    await chooseProvider('Tự cấu hình (OpenAI-compatible)');
 
-    expect(
-      container.querySelectorAll('[aria-label="API key Google Gemini"]'),
-    ).toHaveLength(1);
-    expect(container.querySelectorAll('[aria-label="AI model"]')).toHaveLength(1);
-    expect(
-      warn.mock.calls.filter(([text]) => String(text).includes('same key')),
-    ).toEqual([]);
-    warn.mockRestore();
+    const inputs = [
+      ...container.querySelectorAll<HTMLInputElement>('input[placeholder]'),
+    ];
+    expect(inputs).toHaveLength(3);
+    for (const input of inputs) {
+      expect(input.getAttribute('autocapitalize')).toBe('none');
+      expect(input.getAttribute('autocorrect')).toBe('off');
+    }
+  });
+
+  it('never carries a half-typed key over to the next provider', async () => {
+    const container = await renderSettings();
+    await click(tab(container, 'AI'));
+    const keyInput = () =>
+      container.querySelector<HTMLInputElement>('input[aria-label^="API key"]')!;
+    await type(keyInput(), 'half-a-key');
+    expect(keyInput().value).toBe('half-a-key');
+
+    await chooseProvider('OpenCode Go');
+
+    expect(keyInput().getAttribute('aria-label')).toBe('API key OpenCode Go');
+    expect(keyInput().value).toBe('');
   });
 
   const lesson = {
@@ -332,12 +390,7 @@ describe('switching the AI provider', () => {
     const container = await renderSettings(storage);
     await click(tab(container, 'AI'));
 
-    await click(document.querySelector('[aria-label="AI provider"]'));
-    await click(
-      [...document.querySelectorAll('[role="option"]')].find(
-        (option) => option.textContent?.trim() === 'OpenCode Go',
-      ),
-    );
+    await chooseProvider('OpenCode Go');
 
     expect(storage.updateSettings).toHaveBeenCalledWith(
       expect.objectContaining({ aiProvider: 'opencode-go' }),
@@ -363,17 +416,6 @@ describe('the Mẫu câu group of Luyện tập', () => {
     [...document.querySelectorAll('#settings-lesson button')].find(
       (node) => node.textContent?.trim() === name,
     );
-  async function type(input: HTMLInputElement, value: string) {
-    const set = Object.getOwnPropertyDescriptor(
-      HTMLInputElement.prototype,
-      'value',
-    )!.set!;
-    await act(async () => {
-      set.call(input, value);
-      input.dispatchEvent(new Event('input', { bubbles: true }));
-    });
-  }
-
   it('comes after the pronunciation rows and says what is sent', async () => {
     const { group } = await renderGroup();
 

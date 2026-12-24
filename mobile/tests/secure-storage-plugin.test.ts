@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 // Android alike.
 const held = new Map<string, string>();
 let broken = false;
+let stuck = false;
 vi.mock('capacitor-secure-storage-plugin', () => ({
   SecureStoragePlugin: {
     keys: async () => {
@@ -11,6 +12,7 @@ vi.mock('capacitor-secure-storage-plugin', () => ({
       return { value: [...held.keys()] };
     },
     remove: async ({ key }: { key: string }) => {
+      if (stuck) throw new Error('keychain delete failed');
       if (!held.delete(key)) throw new Error('Item with given key does not exist');
       return { value: true };
     },
@@ -23,6 +25,7 @@ describe('pluginSecureStore.remove', () => {
   beforeEach(() => {
     held.clear();
     broken = false;
+    stuck = false;
   });
 
   it('has nothing to do for a key that was never saved', async () => {
@@ -41,6 +44,14 @@ describe('pluginSecureStore.remove', () => {
     broken = true;
     await expect(pluginSecureStore.remove('ai:key:manual')).rejects.toThrow(
       'keychain locked',
+    );
+  });
+
+  it('still fails when a saved key cannot be removed', async () => {
+    held.set('ai:key:manual', 'a');
+    stuck = true;
+    await expect(pluginSecureStore.remove('ai:key:manual')).rejects.toThrow(
+      'keychain delete failed',
     );
   });
 });

@@ -156,7 +156,9 @@ export function BaseUrlField({
       <div className="flex items-center gap-1">
         <Input
           aria-label="Base URL của endpoint AI"
+          autoCapitalize="none"
           autoComplete="off"
+          autoCorrect="off"
           className={INPUT}
           onChange={(event) => setDraft(event.target.value)}
           placeholder="https://api.example.com/v1"
@@ -234,7 +236,9 @@ export function ApiKeyField({
       <div className="flex items-center gap-1">
         <Input
           aria-label={`API key ${providerLabel}`}
+          autoCapitalize="none"
           autoComplete="off"
+          autoCorrect="off"
           className={INPUT}
           onChange={(event) => setDraft(event.target.value)}
           placeholder={
@@ -384,7 +388,9 @@ export function ModelField({
           <div className="flex items-center gap-1">
             <Input
               aria-label={manualInputLabel}
+              autoCapitalize="none"
               autoComplete="off"
+              autoCorrect="off"
               className={INPUT}
               onChange={(event) => setManualId(event.target.value)}
               placeholder="model-id"
@@ -466,7 +472,9 @@ export function ModelField({
         <div className="flex items-center gap-1">
           <Input
             aria-label="Model ID thủ công"
+            autoCapitalize="none"
             autoComplete="off"
+            autoCorrect="off"
             className={INPUT}
             onChange={(event) => setManualId(event.target.value)}
             placeholder="model-id"
