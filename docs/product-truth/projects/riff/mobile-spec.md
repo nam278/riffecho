@@ -397,7 +397,7 @@ Năm tab trên mobile, giữ thứ tự và copy như extension:
    - Skin: Sổ tay / Comic / Phòng thu / Tạp chí / Băng từ.
    - Tự cuộn transcript.
    - **Phát nền ở Xem** (`Settings.backgroundAudio`, mặc định tắt; chi tiết §8.8).
-   - Game bật/tắt; Tàng Kinh Các; Xoá hành trình.
+   - Game bật/tắt; Tàng Kinh Các (ô xếp dọc: tên, số trang · ngộ, gợi ý; số đếm không nằm cạnh chữ nên không ép chữ ở màn hẹp hay chữ lớn); Xoá hành trình.
    - Bỏ qua từ lệch đầu/cuối.
    - Dữ liệu: dung lượng đã dùng, xoá toàn bộ dữ liệu (2 bước).
 2. **Dịch**
