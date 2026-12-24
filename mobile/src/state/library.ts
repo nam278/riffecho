@@ -277,13 +277,18 @@ async function beforeOpen(
   return { stored: kept !== null, openedAt: kept?.lastOpenedAt ?? 0 };
 }
 
-/** Which row of the recents an open belongs to (spec §6.2). */
+/**
+ * Which row of the recents an open belongs to (spec §6.2). Nothing is written
+ * once the open is left: a row deleted meanwhile does not come back.
+ */
 async function recordOpen(
   storage: RiffStorage,
   videoId: string,
   before: BeforeOpen,
   playlist: PlaylistOpen | undefined,
+  signal?: AbortSignal,
 ): Promise<void> {
+  if (signal?.aborted) return;
   if (playlist === undefined) {
     await recordAloneOpen(mobileStorageArea, videoId, Date.now());
     return;
@@ -291,7 +296,7 @@ async function recordOpen(
   const video =
     (await storage.getVideo(videoId)) ??
     (await getWatchOnly(mobileStorageArea, videoId));
-  if (video === null) return;
+  if (video === null || signal?.aborted) return;
   await recordPlaylistOpen(
     mobileStorageArea,
     playlist,
@@ -342,12 +347,12 @@ export async function prepareUrlOpen(
       return { ok: false, reason: 'blocked' };
     }
   }
-  // Offline or a failed fetch opens the stored sentences, as the recents do.
   // A load cut short because the learner left opens nothing.
+  if (signal?.aborted) return { ok: false, reason: 'fetch-failed' };
+  // Offline or a failed fetch opens the stored sentences, as the recents do.
   if (loaded.ok) {
     await adoptCaptions(storage, loaded.video).catch(() => undefined);
   } else {
-    if (signal?.aborted) return { ok: false, reason: loaded.reason };
     const stored = await storage.getVideo(parsed.videoId).catch(() => null);
     if (stored === null) {
       // No sentences to practise with: Xem plays it all the same.
@@ -355,14 +360,18 @@ export async function prepareUrlOpen(
         () => false,
       );
       if (!kept) return { ok: false, reason: loaded.reason };
-      await recordOpen(storage, parsed.videoId, before, playlist).catch(
-        () => undefined,
-      );
+      await recordOpen(
+        storage,
+        parsed.videoId,
+        before,
+        playlist,
+        signal,
+      ).catch(() => undefined);
       return { ok: true, videoId: parsed.videoId, mode: 'watch' };
     }
   }
   await touchOpened(storage, parsed.videoId).catch(() => undefined);
-  await recordOpen(storage, parsed.videoId, before, playlist).catch(
+  await recordOpen(storage, parsed.videoId, before, playlist, signal).catch(
     () => undefined,
   );
   const index = await storage.getIndex().catch(() => null);
@@ -462,10 +471,11 @@ export async function openKeptFromPlaylist(
   storage: RiffStorage,
   videoId: string,
   playlist: PlaylistOpen,
+  signal?: AbortSignal,
 ): Promise<PracticeMode | null> {
   const before = await beforeOpen(storage, videoId);
   if (!before.stored) return null;
-  await recordOpen(storage, videoId, before, playlist).catch(
+  await recordOpen(storage, videoId, before, playlist, signal).catch(
     () => undefined,
   );
   return openKept(storage, videoId);

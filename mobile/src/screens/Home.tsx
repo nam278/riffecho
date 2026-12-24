@@ -251,6 +251,11 @@ export function HomeScreen({ storage, onOpenPlayer, memory }: HomeProps) {
   const [recents, setRecents] = useState<RecentItem[]>([]);
   const [resumeMode, setResumeMode] = useState<PracticeMode | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  // The playlist row being opened; deleting it drops the open.
+  const openingRef = useRef<{
+    playlistId: string;
+    abort: AbortController;
+  } | null>(null);
   // A playlist row that could not open anything says so on itself.
   const [rowError, setRowError] = useState<{
     id: string;
@@ -652,14 +657,18 @@ export function HomeScreen({ storage, onOpenPlayer, memory }: HomeProps) {
   ) => {
     setPending({ kind: 'playlist', playlistId: playlist.playlistId });
     const leave = leaveRef.current.signal;
+    const abort = new AbortController();
+    const left = () => abort.abort();
+    leave.addEventListener('abort', left);
+    openingRef.current = { playlistId: playlist.playlistId, abort };
     const failed = (reason: 'invalid-url' | TranscriptFailureReason) =>
       setRowError({
         id: playlist.playlistId,
         message: failureCopy(reason),
       });
     try {
-      const result = await resumePlaylist(storage, playlist, leave);
-      if (leave.aborted) return;
+      const result = await resumePlaylist(storage, playlist, abort.signal);
+      if (abort.signal.aborted) return;
       if (!result.ok) {
         failed(result.reason);
       } else if (result.notice === null) {
@@ -675,11 +684,19 @@ export function HomeScreen({ storage, onOpenPlayer, memory }: HomeProps) {
     } catch {
       failed('fetch-failed');
     } finally {
+      leave.removeEventListener('abort', left);
+      openingRef.current = null;
       setPending(null);
     }
   };
 
   const deleteRow = async (item: RecentItem) => {
+    if (
+      item.playlist &&
+      openingRef.current?.playlistId === item.playlist.playlistId
+    ) {
+      openingRef.current.abort.abort();
+    }
     try {
       await (item.playlist
         ? removeRecentPlaylist(item.playlist.playlistId)

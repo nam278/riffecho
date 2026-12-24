@@ -144,9 +144,12 @@ export async function resumePlaylist(
     row: row === undefined ? null : position,
     linkIndex: null,
   };
-  const kept = await openKeptFromPlaylist(storage, videoId, open).catch(
-    () => null,
-  );
+  const kept = await openKeptFromPlaylist(
+    storage,
+    videoId,
+    open,
+    signal,
+  ).catch(() => null);
   if (kept !== null) {
     return { ok: true, videoId, mode: kept, source, notice };
   }

@@ -155,6 +155,64 @@ async function history() {
 const rows = (container: HTMLElement) =>
   [...container.querySelectorAll('button[aria-label^="Mở "]')];
 
+describe('a playlist row while it opens', () => {
+  const releaseList = async (hold: ReturnType<typeof held>) => {
+    await act(async () => {
+      hold.release(ok(playlistReply(['one', 'two'], { count: '33 videos' })));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+  };
+
+  async function opening() {
+    await history();
+    const hold = held();
+    list = hold.reply;
+    const opened = vi.fn();
+    const container = await renderHome(undefined, opened, storage);
+    await click(button(container, rowLabel));
+    return { container, hold, opened };
+  }
+
+  it('stays deleted, and nothing opens', async () => {
+    const { container, hold, opened } = await opening();
+
+    await click(button(container, 'Xoá playlist Daily English'));
+    await click(byText(container, 'Xoá'));
+    await releaseList(hold);
+
+    expect(opened).not.toHaveBeenCalled();
+    expect(container.querySelector('[aria-label^="Mở playlist"]')).toBeNull();
+    expect(container.textContent).not.toContain('Đang mở…');
+    // Other rows take taps again.
+    expect(
+      button(container, 'Mở video Video one')?.getAttribute('aria-disabled'),
+    ).toBeNull();
+  });
+
+  it('opens nothing and records nothing once Home is left', async () => {
+    const { hold, opened } = await opening();
+    const before = await storage.getProgress(videoId('two'));
+
+    await unmountAll();
+    now += 60_000;
+    vi.setSystemTime(now);
+    await releaseList(hold);
+
+    expect(opened).not.toHaveBeenCalled();
+    expect(await storage.getProgress(videoId('two'))).toEqual(before);
+  });
+
+  it('asks and opens once on a double tap', async () => {
+    const { container, hold, opened } = await opening();
+
+    await click(button(container, rowLabel));
+    await releaseList(hold);
+
+    expect(nativeFetchMock).toHaveBeenCalledTimes(1);
+    expect(opened).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('the recents', () => {
   it('say in words which row is a playlist and which a video', async () => {
     await history();

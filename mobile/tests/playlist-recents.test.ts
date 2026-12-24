@@ -470,3 +470,21 @@ describe('asking for the list again', () => {
     expect(await rows()).toEqual([]);
   });
 });
+
+describe('an open that is left before it lands', () => {
+  it('records no row, though its sentences are already kept', async () => {
+    await open('one');
+    const left = new AbortController();
+    const load = prepareUrlOpen(
+      storage,
+      `https://youtu.be/${videoId('one')}`,
+      left.signal,
+      undefined,
+      from(),
+    );
+    left.abort();
+
+    expect(await load).toEqual({ ok: false, reason: 'fetch-failed' });
+    expect(await playlistRow()).toBeUndefined();
+  });
+});
