@@ -50,6 +50,8 @@ export type Queueing = {
   toggle: (item: YoutubeSearchItem) => void;
   /** A line under one row: the queue is full, or auto-next is off. */
   note: (videoId: string) => ReactNode;
+  /** A row without the button: the video playing now. */
+  hidden?: string;
 };
 
 export function VideoList({
@@ -76,7 +78,11 @@ export function VideoList({
             item={item}
             note={queueing.note(item.videoId)}
             onOpen={() => onOpen(item)}
-            onQueue={() => queueing.toggle(item)}
+            onQueue={
+              queueing.hidden === item.videoId
+                ? undefined
+                : () => queueing.toggle(item)
+            }
             opening={openingId === item.videoId}
             place={queueing.place(item.videoId)}
           />
@@ -103,7 +109,7 @@ function VideoCard({
   error: string | null;
   onOpen: () => void;
   place: number;
-  onQueue: () => void;
+  onQueue: (() => void) | undefined;
   note: ReactNode;
   /** Set on the learner's own row: **Đang học**. */
   current?: string;
@@ -160,6 +166,7 @@ function VideoCard({
       </button>
       {/* Beside the tap surface, never inside it. Queued: its place. 44px
           whatever the text size, so large text leaves room for the title. */}
+      {onQueue ? (
       <Button
         aria-label={`${place > 0 ? 'Bỏ khỏi hàng chờ' : 'Phát tiếp theo'}: ${item.title}`}
         className="mr-1 size-[44px] shrink-0 flex-col gap-0 text-[11px] leading-none font-bold tabular-nums"
@@ -178,6 +185,7 @@ function VideoCard({
           <ListPlus aria-hidden="true" className="size-5" />
         )}
       </Button>
+      ) : null}
       {note !== null ? (
         <div className="flex w-full px-2 pb-2">{note}</div>
       ) : null}

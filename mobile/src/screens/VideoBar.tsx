@@ -15,7 +15,6 @@ export function VideoBar({
   busy,
   failed,
   ended,
-  listOpen,
   onStep,
   onList,
 }: {
@@ -24,8 +23,6 @@ export function VideoBar({
   failed: string | null;
   /** Ways that turned out to have no video. */
   ended: readonly Step[];
-  /** Null when there is nothing to show. */
-  listOpen: boolean | null;
   onStep: (step: Step) => void;
   onList: () => void;
 }) {
@@ -56,11 +53,10 @@ export function VideoBar({
     >
       {stepButton('previous', 'Video trước', SkipBack)}
       <Button
-        aria-expanded={listOpen ?? undefined}
+        aria-haspopup="dialog"
         aria-label={`${queue ? 'Mở hàng chờ' : 'Mở danh sách'}: ${label}`}
         className="h-auto min-h-11 min-w-0 flex-1 justify-between gap-2 px-3 py-1 text-left whitespace-normal"
         data-bar-list=""
-        disabled={listOpen === null}
         onClick={onList}
         type="button"
         variant="outline"

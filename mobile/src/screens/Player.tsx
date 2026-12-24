@@ -96,8 +96,8 @@ import { DictationCard } from '@/screens/DictationCard';
 import { DictationSummary } from '@/screens/DictationSummary';
 import { DrillCard } from '@/screens/DrillCard';
 import { PracticePanel } from '@/screens/PracticePanel';
-import { QueuePanel } from '@/screens/QueuePanel';
 import { VideoBar } from '@/screens/VideoBar';
+import { VideoSheet } from '@/screens/VideoSheet';
 import { DictationGamePortrait } from '@/game/DictationGamePortrait';
 import { dictationGamePortraitKeyForEntityId } from '@/game/art';
 import { useHeldUntilTapEnds } from '@/state/use-held-until-tap-ends';
@@ -344,7 +344,8 @@ export function PlayerScreen({
   );
   if (player.status === 'ready') readyRef.current = player;
   const backgroundAudioOn = readyRef.current?.backgroundAudio ?? false;
-  const autoNextOn = readyRef.current?.autoNext ?? false;
+  const [autoNextSet, setAutoNextSet] = useState<boolean | null>(null);
+  const autoNextOn = autoNextSet ?? readyRef.current?.autoNext ?? false;
   const session = keptSession ?? ownSession;
   const queued = useQueued(session.queue);
   // A video on screen is not to come next as well.
@@ -609,6 +610,8 @@ export function PlayerScreen({
       ? (vi.bySegmentId.get(heldWatchSegment.id) ?? null)
       : null;
   const [translationSheetOpen, setTranslationSheetOpen] = useState(false);
+  // The sheet behind the middle of the bar under the video (§6.3).
+  const [videoSheetOpen, setVideoSheetOpen] = useState(false);
   const translationTriggerRef = useRef<HTMLButtonElement | null>(null);
   useEffect(() => {
     if (!watching) setTranslationSheetOpen(false);
@@ -1472,7 +1475,11 @@ export function PlayerScreen({
   });
   // A sheet over an ended video: the learner is busy, nothing changes under it.
   const sheetOpen =
-    lookupOpen || explainOpen || translationSheetOpen || btwSheetOpen;
+    lookupOpen ||
+    explainOpen ||
+    translationSheetOpen ||
+    btwSheetOpen ||
+    videoSheetOpen;
   const cancelAutoNext = autoNext.cancel;
   useEffect(() => {
     sheetOpenRef.current = sheetOpen;
@@ -1547,25 +1554,29 @@ export function PlayerScreen({
   const titleRef = useRef<HTMLHeadingElement | null>(null);
   const refocusTitle = useCallback(() => titleRef.current?.focus(), []);
 
-  // The queue (§6.3): the list in place of the transcript, opened from the
-  // bar in Xem. An empty queue shows nothing.
-  const [queueOpen, setQueueOpen] = useState(false);
-  const [queueSaid, setQueueSaid] = useState('');
-  const queueAvailable = watching && queued.length > 0;
-  const queueShown = queueAvailable && queueOpen;
-  useBackDismiss(queueShown, () => setQueueOpen(false));
+  // Over the setting read with the video.
+  const setAutoNext = (on: boolean) => {
+    setAutoNextSet(on);
+    if (on) recheckOnShutRef.current = true;
+    void storage
+      .updateSettings({ autoNext: on })
+      .catch(() => setAutoNextSet(!on));
+  };
+  // Nothing changes under a sheet, and this one only waits: shut without a
+  // pick, a video that has ended moves on, unless **Huỷ** had stopped it.
+  const recheckOnShutRef = useRef(false);
+  const openVideoSheet = () => {
+    recheckOnShutRef.current = !(
+      adapter?.getState() === 0 && autoNext.card === null
+    );
+    setVideoSheetOpen(true);
+  };
+  const { recheckEnd } = autoNext;
   useEffect(() => {
-    if (!watching) setQueueOpen(false);
-  }, [watching]);
-  // The last one gone takes its controls along: the focus goes to the title.
-  const queuedCountRef = useRef(queued.length);
-  useEffect(() => {
-    const before = queuedCountRef.current;
-    queuedCountRef.current = queued.length;
-    if (queued.length > 0 || before === 0) return;
-    setQueueOpen(false);
-    if (document.activeElement === document.body) refocusTitle();
-  }, [queued.length, refocusTitle]);
+    if (videoSheetOpen || !recheckOnShutRef.current) return;
+    recheckOnShutRef.current = false;
+    recheckEnd();
+  }, [recheckEnd, videoSheetOpen]);
 
   // The bar under the video (§6.3): previous, the list, next.
   const steps = useStepVideo({
@@ -1602,11 +1613,14 @@ export function PlayerScreen({
       cancelled = true;
     };
   }, [playlistId]);
+  const barInfo = videoBarOf(
+    session,
+    { videoId, source },
+    queued,
+    savedCount,
+  );
   // Out of the way in Focus, while typing or recording, and in fullscreen.
-  const videoBar =
-    focus || gameFolded || fullscreenStage
-      ? null
-      : videoBarOf(session, { videoId, source }, queued, savedCount);
+  const videoBar = focus || gameFolded || fullscreenStage ? null : barInfo;
 
   // A/B work is not pulled from under the learner: starting it drops a retry
   // still waiting, and captions already here wait until it is off screen.
@@ -1987,8 +2001,7 @@ export function PlayerScreen({
   }, [dictationEntries]);
 
   const xemScroll = useXemScroll({
-    // The queue takes the list's place: coming back is entering it anew.
-    watching: watching && !queueShown,
+    watching,
     player,
     playing,
     videoSeen,
@@ -2402,8 +2415,7 @@ export function PlayerScreen({
           ended={steps.ended}
           failed={steps.failed}
           info={videoBar}
-          listOpen={queueAvailable ? queueOpen : null}
-          onList={() => setQueueOpen((open) => !open)}
+          onList={openVideoSheet}
           onStep={steps.step}
         />
       )}
@@ -2493,9 +2505,6 @@ export function PlayerScreen({
         </div>
       ) : null}
 
-      <p className="sr-only" data-queue-announcement="" role="status">
-        {queueSaid}
-      </p>
       {/* The game only above the practice cards, like the extension footer:
           Xem never shows it, and a manual A/B range cannot commit checks. */}
       <PracticePanel
@@ -2559,11 +2568,7 @@ export function PlayerScreen({
         </p>
       ) : null}
 
-      {queueShown ? (
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-1 pb-[calc(0.5rem+var(--tab-bar-clearance))]">
-          <QueuePanel onAnnounce={setQueueSaid} queue={session.queue} />
-        </div>
-      ) : mainView === 'not-found' ? (
+      {mainView === 'not-found' ? (
         <p className="px-4 py-3 font-bold text-destructive" role="alert">
           Không tìm thấy video này trong thư viện. Quay lại Home và mở lại từ
           danh sách.
@@ -2866,6 +2871,27 @@ export function PlayerScreen({
           ) : null}
         </ol>
       )}
+
+      {videoSheetOpen ? (
+        <VideoSheet
+          autoNext={autoNextOn}
+          name={barInfo?.name ?? 'Hàng chờ'}
+          onAutoNext={setAutoNext}
+          onClose={() => setVideoSheetOpen(false)}
+          onPick={(next) => {
+            recheckOnShutRef.current = false;
+            steps.open(next);
+          }}
+          place={barInfo?.place ?? ''}
+          returnFocus={() =>
+            document.querySelector<HTMLElement>('[data-bar-list]') ??
+            titleRef.current
+          }
+          session={session}
+          source={source}
+          videoId={videoId}
+        />
+      ) : null}
 
       {translationSheetOpen && watching ? (
         <TranslationSheet

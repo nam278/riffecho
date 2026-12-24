@@ -10,9 +10,10 @@ import { ArrowDown, ArrowUp, Trash2 } from 'lucide-react';
 
 import { Button } from '@riff/components/ui/button';
 
-import { ROW_CARD } from '@/screens/card-row';
+import { ROW_CARD, ROW_TAP } from '@/screens/card-row';
 import { SECTION_TITLE } from '@/screens/SearchResults';
 import { useQueued, type PlayQueue } from '@/state/play-queue';
+import type { YoutubeSearchItem } from '@/state/youtube-search';
 
 /** A control to focus once the list is drawn again. */
 type Target = 'clear' | 'keep' | `${'up' | 'down' | 'remove'}:${string}`;
@@ -22,9 +23,14 @@ const ICON_BUTTON = 'size-11 shrink-0 aria-disabled:opacity-40';
 export function QueuePanel({
   queue,
   onAnnounce,
+  onPlay,
+  titled = true,
 }: {
   queue: PlayQueue;
   onAnnounce: (text: string) => void;
+  onPlay: (video: YoutubeSearchItem) => void;
+  /** False where the name of the sheet says it already. */
+  titled?: boolean;
 }) {
   const videos = useQueued(queue);
   const [confirming, setConfirming] = useState(false);
@@ -64,7 +70,9 @@ export function QueuePanel({
       <div className="flex flex-wrap items-center justify-between gap-2">
         {/* The question takes the heading's place: on a small screen with
             large text its buttons would end up under the tab bar. */}
-        <h2 className={confirming ? 'sr-only' : SECTION_TITLE}>Hàng chờ</h2>
+        <h2 className={confirming || !titled ? 'sr-only' : SECTION_TITLE}>
+          Hàng chờ · {videos.length}
+        </h2>
         {confirming ? (
           <div className="flex flex-wrap items-center justify-end gap-2">
             <p className="text-sm font-bold text-destructive">
@@ -100,7 +108,7 @@ export function QueuePanel({
           </div>
         ) : (
           <Button
-            className="min-h-11 px-3 text-sm font-bold"
+            className="ml-auto min-h-11 px-3 text-sm font-bold"
             data-queue-control="clear"
             onClick={() => {
               focusRef.current = 'keep';
@@ -123,27 +131,34 @@ export function QueuePanel({
               >
                 {index + 1}
               </span>
-              {video.thumbnailUrl !== '' ? (
-                <img
-                  alt=""
-                  className="aspect-video w-[min(5rem,20vw)] shrink-0 rounded-md bg-muted object-cover"
-                  loading="lazy"
-                  src={video.thumbnailUrl}
-                />
-              ) : null}
-              <span className="min-w-0 flex-1">
-                <span
-                  className="line-clamp-2 text-sm leading-snug font-bold break-words"
-                  data-queue-title=""
-                >
-                  {video.title}
+              <button
+                aria-label={`Phát ngay: ${video.title}`}
+                className={`${ROW_TAP} p-0`}
+                onClick={() => onPlay(video)}
+                type="button"
+              >
+                {video.thumbnailUrl !== '' ? (
+                  <img
+                    alt=""
+                    className="aspect-video w-[min(5rem,20vw)] shrink-0 rounded-md bg-muted object-cover"
+                    loading="lazy"
+                    src={video.thumbnailUrl}
+                  />
+                ) : null}
+                <span className="min-w-0 flex-1">
+                  <span
+                    className="line-clamp-2 text-sm leading-snug font-bold break-words"
+                    data-queue-title=""
+                  >
+                    {video.title}
+                  </span>
+                  <span className="block truncate text-xs text-muted-foreground">
+                    {[video.channel, video.durationText]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </span>
                 </span>
-                <span className="block truncate text-xs text-muted-foreground">
-                  {[video.channel, video.durationText]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </span>
-              </span>
+              </button>
               {/* A row of their own unless the screen is wide. */}
               <span className="flex w-full justify-end gap-2 landscape:ml-auto landscape:w-auto">
                 <Button
