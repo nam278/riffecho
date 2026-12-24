@@ -30,6 +30,7 @@ import {
   applyDictationGameCommand,
   countDictationGameCheck,
   dictationGameCheckKey,
+  dictationGameCheckedResult,
   dictationGameSessionBase,
   prestigeDictationGameSession,
   resetDictationGameSession,
@@ -90,17 +91,6 @@ function isGameCommand(
   bypass: DictationBypassAction | null | undefined,
 ): bypass is 'unlock' | 'boss' | 'volume' {
   return bypass === 'unlock' || bypass === 'boss' || bypass === 'volume';
-}
-
-function checkedResult(result: DictationResult): DictationGameCheckedResult {
-  return {
-    correct: result.correct,
-    near: result.near,
-    missing: result.missing,
-    wrong: result.wrong,
-    total: result.total,
-    extras: result.extras,
-  };
 }
 
 export function useDictationGame(
@@ -301,7 +291,7 @@ export function useDictationGame(
       }
 
       if (!enabledRef.current) return;
-      const picked = checkedResult(result);
+      const picked = dictationGameCheckedResult(result);
       const key = dictationGameCheckKey(videoId, segmentId);
       if (!loadedRef.current || profileRef.current === null) {
         if (!pendingKeysRef.current.has(key)) {

@@ -374,7 +374,7 @@ export function SettingsScreen({
 
               <PreferenceToggle
                 checked={settings.dictationIgnoreEdgeExtras}
-                hint="Tiếng có thể lệch phụ đề một hai từ: không tính sai ở đầu/cuối câu."
+                hint="Tiếng có thể lệch phụ đề một hai từ: thiếu hay thừa ở đầu/cuối câu không tính lỗi."
                 label="Bỏ qua từ lệch đầu/cuối"
                 onChange={(checked) =>
                   patchSettings({ dictationIgnoreEdgeExtras: checked })

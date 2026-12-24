@@ -96,12 +96,34 @@ export type DictationGameProfile = {
 
 /**
  * The checked diff the engine consumes. `ignoredExtras` never reaches this
- * type, so edge bleed tolerated by Nghe chép cannot break a perfect sentence.
+ * type, so edge bleed tolerated by Nghe chép cannot break a perfect sentence;
+ * a forgiven word of the sentence itself does (`edgeForgiven`).
  */
 export type DictationGameCheckedResult = Pick<
   DictationResult,
-  'correct' | 'near' | 'missing' | 'wrong' | 'total' | 'extras'
+  | 'correct'
+  | 'near'
+  | 'missing'
+  | 'wrong'
+  | 'total'
+  | 'extras'
+  | 'edgeForgiven'
 >;
+
+/** The one way a panel or app hands a diff to the game. */
+export function dictationGameCheckedResult(
+  result: DictationResult,
+): DictationGameCheckedResult {
+  return {
+    correct: result.correct,
+    near: result.near,
+    missing: result.missing,
+    wrong: result.wrong,
+    total: result.total,
+    extras: result.extras,
+    ...(result.edgeForgiven ? { edgeForgiven: true } : {}),
+  };
+}
 
 export type DictationGameBattle = DictationGameBattleResolution & {
   damage: number;
@@ -208,7 +230,8 @@ export function isPerfectDictationResult(
     result.near === 0 &&
     result.missing === 0 &&
     result.wrong === 0 &&
-    result.extras.length === 0
+    result.extras.length === 0 &&
+    result.edgeForgiven !== true
   );
 }
 

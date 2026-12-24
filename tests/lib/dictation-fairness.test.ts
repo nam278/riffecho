@@ -14,6 +14,10 @@ import {
   type DictationResult,
   type DictationWordKind,
 } from '@/lib/dictation';
+import {
+  dictationGameCheckedResult,
+  isPerfectDictationResult,
+} from '@/lib/dictation-game/profile';
 
 function check(
   original: string,
@@ -229,7 +233,12 @@ describe('edge slack', () => {
 
   it('forgives one word per edge of a 5 to 9 word sentence', () => {
     const result = check(eight, 'we should leave before the rain', true);
-    expect(result).toMatchObject({ total: 6, correct: 6, missing: 0 });
+    expect(result).toMatchObject({
+      total: 6,
+      correct: 6,
+      missing: 0,
+      edgeForgiven: true,
+    });
     expect(kinds(result)[0]).toBe('ignored');
     expect(kinds(result).at(-1)).toBe('ignored');
   });
@@ -248,9 +257,88 @@ describe('edge slack', () => {
     expect(result).toMatchObject({ total: 9, correct: 9, missing: 0 });
   });
 
-  it('also forgives a wrong edge word, never a near one', () => {
-    const wrong = check(eight, 'baby we should leave before the rain start', true);
-    expect(wrong).toMatchObject({ total: 7, correct: 6, near: 1, wrong: 0 });
+  it.each([
+    [eight, 'baby we should leave before the rain starts'],
+    [eight, 'maybe we should leave before the rain stops'],
+    ['one two three four five', 'five two three four one'],
+    ['this is the answer today', 'this is the answer yesterday'],
+    [
+      'they told me it was a big mistake for him',
+      'we said me it was a big mistake for him',
+    ],
+    [
+      'I would say that is quite true at all okay',
+      'he will say that is quite true at all okay',
+    ],
+    ['alpha bravo charlie delta echo', 'x bravo charlie delta y'],
+  ])('shows a substituted edge word: %s <= %s', (original, typed) => {
+    const result = check(original, typed, true);
+    expect(result.wrong).toBeGreaterThan(0);
+    expect(result.correct).toBeLessThan(result.total);
+    expect(result.edgeForgiven).toBeUndefined();
+    expect(isPerfectDictationResult(result)).toBe(false);
+  });
+
+  it('forgives nothing at an edge where a typed word is left over', () => {
+    // Two words heard where one was said: the missing word was not skipped.
+    const result = check(eight, 'may bee we should leave before the rain starts', true);
+    expect(result.missing + result.wrong).toBeGreaterThan(0);
+    expect(result.edgeForgiven).toBeUndefined();
+  });
+
+  it.each([
+    ['not all of them agree here', 'all of them agree here', 'not'],
+    ["don't go into that old house", 'go into that old house', "don't"],
+    ['Never go into that old house', 'go into that old house', 'Never'],
+    ['nobody saw the man leave here', 'saw the man leave here', 'nobody'],
+    ['we found the answer is no', 'we found the answer is', 'no'],
+    [
+      "I can't go into that old house tonight my friend",
+      'go into that old house tonight my friend',
+      "can't",
+    ],
+  ])('never forgives a negation: %s <= %s', (original, typed, negation) => {
+    const result = check(original, typed, true);
+    expect(result.words.find((word) => word.display === negation)?.kind).toBe(
+      'missing',
+    );
+    expect(isPerfectDictationResult(result)).toBe(false);
+  });
+
+  it.each(['never', 'not', 'no', "can't", 'nothing'])(
+    'keeps a typed %s outside the sentence as a real extra',
+    (negation) => {
+      const result = check(
+        'we should leave before dark',
+        `${negation} we should leave before dark`,
+        true,
+      );
+      expect(result.extras).toEqual([negation]);
+      expect(result.ignoredExtras).toEqual([]);
+      expect(isPerfectDictationResult(result)).toBe(false);
+    },
+  );
+
+  it('keeps the count of a forgiven word but is not perfect', () => {
+    const result = check('one two three four five', 'one two three four', true);
+    expect(result).toMatchObject({
+      total: 4,
+      correct: 4,
+      missing: 0,
+      edgeForgiven: true,
+    });
+    expect(isPerfectDictationResult(result)).toBe(false);
+  });
+
+  it('stays perfect with extra words around the sentence', () => {
+    const result = check(
+      'we should leave before dark',
+      'so yeah we should leave before dark okay',
+      true,
+    );
+    expect(result.ignoredExtras).toEqual(['so', 'yeah', 'okay']);
+    expect(result.edgeForgiven).toBeUndefined();
+    expect(isPerfectDictationResult(result)).toBe(true);
   });
 
   it('gives nothing to a short sentence', () => {
@@ -377,5 +465,26 @@ describe('speed', () => {
     const started = performance.now();
     for (let index = 0; index < 5; index += 1) check(original, typed);
     expect(performance.now() - started).toBeLessThan(1000);
+  });
+});
+
+describe('the diff handed to the game', () => {
+  it('keeps the forgiven edge, so the game sees no perfect sentence', () => {
+    const forgiven = check(
+      'one two three four five',
+      'one two three four',
+      true,
+    );
+    const handed = dictationGameCheckedResult(forgiven);
+    expect(handed).toEqual({
+      correct: 4,
+      near: 0,
+      missing: 0,
+      wrong: 0,
+      total: 4,
+      extras: [],
+      edgeForgiven: true,
+    });
+    expect(isPerfectDictationResult(handed)).toBe(false);
   });
 });

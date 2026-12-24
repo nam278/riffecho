@@ -31,6 +31,7 @@ import {
   applyDictationGameCommand,
   countDictationGameCheck,
   dictationGameCheckKey,
+  dictationGameCheckedResult,
   dictationGameSessionBase,
   prestigeDictationGameSession,
   resetDictationGameSession,
@@ -392,14 +393,7 @@ export function useDictationGame({
         return;
       }
 
-      const result: DictationGameCheckedResult = {
-        correct: event.result.correct,
-        near: event.result.near,
-        missing: event.result.missing,
-        wrong: event.result.wrong,
-        total: event.result.total,
-        extras: event.result.extras,
-      };
+      const result = dictationGameCheckedResult(event.result);
       const key = dictationGameCheckKey(event.videoId, event.segment.id);
 
       // A check can land before the first read resolves; applying it against

@@ -203,7 +203,7 @@ describe('Cài đặt layout', () => {
     for (const hint of [
       'Video dừng khi mở kết quả tra từ và phát tiếp khi đóng.',
       'Video ở Xem vẫn ra tiếng khi ẩn app hoặc khoá máy.',
-      'Tiếng có thể lệch phụ đề một hai từ: không tính sai ở đầu/cuối câu.',
+      'Tiếng có thể lệch phụ đề một hai từ: thiếu hay thừa ở đầu/cuối câu không tính lỗi.',
       'Mỗi câu chép là một kiếp nạn Tây Du Ký. Tắt sẽ ẩn tab Hành trình, hồ sơ vẫn giữ.',
     ]) {
       expect(container.textContent).toContain(hint);

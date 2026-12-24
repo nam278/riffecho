@@ -99,6 +99,18 @@ const NEGATIONS: Readonly<Record<string, readonly string[]>> = {
   wouldnt: ['would not'],
 };
 
+/** Words that turn a sentence around, with or without their apostrophe. */
+const DENIALS: ReadonlySet<string> = new Set([
+  ...Object.keys(NEGATIONS),
+  ...'not no never none nothing nobody dunno darent mightnt oughtnt shant'.split(
+    ' ',
+  ),
+]);
+
+export function isNegation(key: string): boolean {
+  return DENIALS.has(key);
+}
+
 /**
  * Readings that need no apostrophe. `were`, `well`, `its`, `ill`, `shed` and
  * the like are ordinary words, so only their apostrophe forms expand.

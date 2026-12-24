@@ -12,7 +12,12 @@
  */
 
 import { alignWords, type AlignWord } from './dictation-align';
-import { CENSORED_KEY, isFiller, usSpelling } from './dictation-words';
+import {
+  CENSORED_KEY,
+  isFiller,
+  isNegation,
+  usSpelling,
+} from './dictation-words';
 import { formatTime } from './format';
 import { lruSet } from './lru';
 import type { Segment } from './messages';
@@ -85,6 +90,11 @@ export type DictationResult = {
   wrong: number;
   /** Graded original words (every kind but `ignored`). */
   total: number;
+  /**
+   * An edge word of the sentence was left out and forgiven: the counts stand,
+   * but the answer is not perfect. Absent otherwise (and on older results).
+   */
+  edgeForgiven?: boolean;
 };
 
 export type DictationCheckOptions = {
@@ -262,10 +272,16 @@ export function dictationWordCount(text: string): number {
 }
 
 /**
- * Forgive up to one (5 words) or two (10 words) missed words at each end, when
- * at least half of the rest is right.
+ * Forgive up to one (5 words) or two (10 words) words the learner did not type
+ * at each end, when at least half of the rest is right. An edge where another
+ * word was said instead (`substituted`) is left as it is, and a negation is
+ * never forgiven. Returns whether anything was.
  */
-function forgiveEdges(kinds: DictationWordKind[]): void {
+function forgiveEdges(
+  kinds: DictationWordKind[],
+  negations: ReadonlySet<number>,
+  substituted: { start: boolean; end: boolean },
+): boolean {
   const graded = kinds.flatMap((kind, index) =>
     kind === 'ignored' ? [] : [index],
   );
@@ -273,19 +289,22 @@ function forgiveEdges(kinds: DictationWordKind[]): void {
   const edge = (indices: readonly number[]) => {
     const found: number[] = [];
     for (const index of indices.slice(0, limit)) {
-      if (kinds[index] !== 'missing' && kinds[index] !== 'wrong') break;
+      if (kinds[index] !== 'missing' || negations.has(index)) break;
       found.push(index);
     }
     return found;
   };
-  const forgiven = new Set([...edge(graded), ...edge([...graded].reverse())]);
+  const forgiven = new Set([
+    ...(substituted.start ? [] : edge(graded)),
+    ...(substituted.end ? [] : edge([...graded].reverse())),
+  ]);
   const rest = graded.filter((index) => !forgiven.has(index));
-  const right = rest.filter(
-    (index) => kinds[index] === 'correct' || kinds[index] === 'near',
-  ).length;
-  if (right * 2 >= rest.length) {
-    for (const index of forgiven) kinds[index] = 'ignored';
+  const exact = rest.filter((index) => kinds[index] === 'correct').length;
+  if (forgiven.size === 0 || exact * 2 < rest.length) {
+    return false;
   }
+  for (const index of forgiven) kinds[index] = 'ignored';
+  return true;
 }
 
 /**
@@ -298,7 +317,8 @@ function forgiveEdges(kinds: DictationWordKind[]): void {
  * non-speech annotations (`[music]`, `♪ ... ♪`) are not words at all.
  *
  * Typed words with no counterpart are `extras`; with `ignoreEdgeExtras` those
- * before the first or after the last correct match go to `ignoredExtras`.
+ * before the first or after the last correct match go to `ignoredExtras`,
+ * except a negation.
  *
  * Empty, whitespace-only or punctuation-only input is a no-op (`null`).
  */
@@ -341,16 +361,42 @@ export function checkDictation(
   const last = alignment.typed.lastIndexOf('matched');
   const extras: string[] = [];
   const ignoredExtras: string[] = [];
+  /** A typed word over at an edge: what is missing there was said otherwise. */
+  const leftOver = { start: false, end: false };
   answer.forEach((word, index) => {
     if (alignment.typed[index] !== 'unused' || repeatsMatch(index)) {
       return;
     }
-    const edge = first < 0 || index < first || index > last;
-    (tolerateEdge && edge ? ignoredExtras : extras).push(word.display);
+    const start = first < 0 || index < first;
+    const end = first < 0 || index > last;
+    const tolerated =
+      tolerateEdge && (start || end) && !isNegation(word.key);
+    (tolerated ? ignoredExtras : extras).push(word.display);
+    leftOver.start ||= start;
+    leftOver.end ||= end;
   });
 
+  let edgeForgiven = false;
   if (tolerateEdge) {
-    forgiveEdges(kinds);
+    const matched = (kind: DictationWordKind) =>
+      kind === 'correct' || kind === 'near';
+    const hits = kinds.flatMap((kind, index) =>
+      matched(kind) ? [index] : [],
+    );
+    const from = hits[0] ?? 0;
+    const to = hits.at(-1) ?? -1;
+    const wrongIn = (start: number, end: number) =>
+      kinds.slice(start, end).includes('wrong');
+    const negations = new Set(
+      originalTokens.flatMap((token, index) =>
+        isNegation(token.normalized) ? [index] : [],
+      ),
+    );
+    edgeForgiven = forgiveEdges(kinds, negations, {
+      // A typed leftover only counts against an edge that is missing words.
+      start: leftOver.start || wrongIn(0, from),
+      end: leftOver.end || wrongIn(to + 1, kinds.length),
+    });
   }
 
   const count = (kind: DictationWordKind) =>
@@ -369,6 +415,7 @@ export function checkDictation(
     missing: count('missing'),
     wrong: count('wrong'),
     total: originalTokens.length - count('ignored'),
+    ...(edgeForgiven ? { edgeForgiven } : {}),
   };
 }
 
