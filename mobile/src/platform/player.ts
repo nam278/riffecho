@@ -35,10 +35,9 @@ export function createPlayerAdapter(driver: PlayerDriver): PlayerAdapter {
   let destroyed = false;
 
   function seekTo(ms: number): void {
-    const durationMs = driver.getDuration() * 1000;
-    const maxMs = durationMs > 0 ? durationMs : Number.POSITIVE_INFINITY;
-    const clamped = Math.min(Math.max(ms, 0), maxMs);
-    driver.seekTo(clamped / 1000);
+    // No upper clamp: during an ad the duration is the ad's, and the player
+    // already stops at the end of the video.
+    driver.seekTo(Math.max(ms, 0) / 1000);
   }
 
   return {

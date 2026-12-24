@@ -92,3 +92,35 @@ export function playingSegmentId(
   }
   return current;
 }
+
+/**
+ * The sentence a saved id means now. Ids are `seg_<startMs>`, so after a
+ * re-segmentation (parser version) a stale id maps to the sentence starting
+ * nearest to that time instead of losing the learner's place.
+ */
+export function resolveSegmentId(
+  segments: readonly Pick<Segment, 'id' | 'startMs'>[],
+  id: string | null,
+): string | null {
+  if (id === null) {
+    return null;
+  }
+  if (segments.some((segment) => segment.id === id)) {
+    return id;
+  }
+  const match = /^seg_(\d+)$/.exec(id);
+  if (!match) {
+    return null;
+  }
+  const startMs = Number(match[1]);
+  let nearest: Pick<Segment, 'id' | 'startMs'> | null = null;
+  for (const segment of segments) {
+    if (
+      nearest === null ||
+      Math.abs(segment.startMs - startMs) < Math.abs(nearest.startMs - startMs)
+    ) {
+      nearest = segment;
+    }
+  }
+  return nearest?.id ?? null;
+}

@@ -1,8 +1,6 @@
 import { GuidedDrillCard } from '@/features/drill/components/GuidedDrillCard';
 import { DictationCard } from '@/features/dictation/components/DictationCard';
 import { DictationGameHud } from '@/features/dictation-game/components/DictationGameHud';
-import { dictationGameHud } from '@/features/dictation-game/rules';
-import { dictationWordCount } from '@/lib/dictation';
 
 import type { PanelController } from '../use-panel-controller';
 
@@ -20,6 +18,7 @@ export function PanelFooter({ panel }: PanelFooterProps) {
     controlsDisabled,
     dictation,
     dictationGame,
+    sentenceReward,
     disabledReason,
     handleCheck,
     handleNext,
@@ -62,17 +61,19 @@ export function PanelFooter({ panel }: PanelFooterProps) {
         aria-label="Nghe chép câu này"
         className="shrink-0 border-t-2 border-foreground bg-card/95 px-3 pt-2 pb-[max(0.6rem,env(safe-area-inset-bottom))]"
       >
-        {/* Tây Du Ký text HUD + battle stage (#120/#121). Fixed height:
-            attacks and story banners never move the pinned input card. */}
-        {dictationGame.enabled && dictationGame.profile !== null ? (
+        {/* Tây Du Ký battle panel. Fixed height: a check and its story
+            banners never move the pinned input card. */}
+        {dictationGame.enabled &&
+        dictationGame.profile !== null &&
+        dictationGame.play !== null ? (
           <DictationGameHud
-            hud={dictationGameHud(
-              dictationGame.profile,
-              dictation.exposed ? 0 : dictation.wordCount,
-            )}
+            armedSkill={dictationGame.armedSkill}
+            onArm={dictationGame.arm}
             onOpenJourney={() => setJourneyOpen(true)}
             onOpenLibrary={openScriptureLibrary}
-            reward={dictationGame.reward}
+            play={dictationGame.play}
+            profile={dictationGame.profile}
+            reward={sentenceReward}
           />
         ) : null}
         <div className="max-h-[60vh] overflow-y-auto overscroll-contain px-1 pb-1">
@@ -125,15 +126,6 @@ export function PanelFooter({ panel }: PanelFooterProps) {
       (segment) => segment.id === view.activeSegmentId,
     ) ?? -1;
   const segmentRange = range?.source === 'segment' ? range : null;
-  // Before Kiểm tra the HUD foe carries the target sentence's HP; after it the
-  // reward line owns the finished battle (0 hides HP), like Nghe chép. A manual
-  // A/B range has no target sentence.
-  const hudWordCount =
-    checkResult === null &&
-    segmentRange !== null &&
-    activeSegment !== null
-      ? dictationWordCount(activeSegment.text)
-      : 0;
 
   return (
     <section
@@ -143,12 +135,17 @@ export function PanelFooter({ panel }: PanelFooterProps) {
       {/* The shared Tây Du Ký journey between Nghe chép and Luyện: the HUD
           sits above the card and the panel dialogs (scripture/Hành trình) are
           already panel-level. Game off keeps the diff, only the HUD hides. */}
-      {dictationGame.enabled && dictationGame.profile !== null ? (
+      {dictationGame.enabled &&
+      dictationGame.profile !== null &&
+      dictationGame.play !== null ? (
         <DictationGameHud
-          hud={dictationGameHud(dictationGame.profile, hudWordCount)}
+          armedSkill={dictationGame.armedSkill}
+          onArm={dictationGame.arm}
           onOpenJourney={() => setJourneyOpen(true)}
           onOpenLibrary={openScriptureLibrary}
-          reward={dictationGame.reward}
+          play={dictationGame.play}
+          profile={dictationGame.profile}
+          reward={sentenceReward}
         />
       ) : null}
       <GuidedDrillCard

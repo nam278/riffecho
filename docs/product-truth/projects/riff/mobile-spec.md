@@ -81,12 +81,12 @@ Những thứ này không tồn tại trên mobile. Vì vậy app mobile phải 
 | Nhóm | Hành vi |
 |---|---|
 | URL | Parse watch / youtu.be / shorts / embed / live; lấy `videoId` |
-| Caption | Chọn track EN manual/ASR, parse srv3/json3, gộp cue thành câu 4–12s |
+| Caption | Chọn track EN manual/ASR, parse srv3/json3, gộp từ thành câu 4–12s (design spec §6.4, 2026-12-24) |
 | Xem | Video liên tục, highlight câu đang phát, tap seek, auto-scroll có toggle |
 | Nghe chép | Queue tuần tự, ẩn đáp án, word diff, reveal/retry/skip, bỏ qua `[music]`/`♪…♪`, summary |
 | Luyện | Card một câu: Nghe mẫu / Ghi âm / Nghe giọng mình / Thử lại / Kiểm tra + Câu trước / Câu sau / Bỏ qua |
-| Diff | Word-level, phân loại correct/missing/wrong/near, ignore edge extras |
-| Game | 3 quyển, 81 kiếp nạn/quyển, boss mỗi 9, 243 ngộ, 30 trang, final summary, Thỉnh Kinh, Xoá hành trình |
+| Diff | Word-level, phân loại correct/missing/wrong/near/không tính điểm, bỏ qua từ lệch đầu/cuối (design spec “Chấm và diff”, 2026-12-24) |
+| Game | 3 quyển, 81 kiếp nạn/quyển, boss 400 HP mỗi 9, 243 ngộ (thẻ ba bậc), 30 trang, final summary, combo/nộ, Thỉnh Kinh, Xoá hành trình |
 | Game HUD | Hiện reward/ngộ/boss ngay trong Nghe chép + Luyện khi game bật |
 | Dịch | EN–VI: track VI có sẵn → `tlang=vi` → AI (theo lựa chọn); cache theo video |
 | Tra từ | Chọn text trong app → card definition + nghĩa VI + phát âm |
@@ -190,34 +190,46 @@ type Route =
 - iOS: back button trong header; không có gesture edge-pop native — vuốt phải trong nội dung (hoặc từ mép trái) là gesture của app như trên.
 - Deep link/share-target để P4.
 
+**Lề màn hình (2026-12-24):** lề ngang 16px ở mọi màn; hàng đầu màn phụ (nút quay lại + tiêu đề) cách nhau ≥12px ở mọi skin để bóng cứng của nút không chạm chữ. Vạch lề đỏ của skin Sổ tay nằm ở 7–8px, trong lề (lệch có chủ đích khỏi extension vẽ ở 22px, vì cắt ngang chữ trên mobile).
+
 ### 6.2. Home
 
 ```
 ┌──────────────────────────────┐
-│ RiffEcho              🔍  ⚙️ │
+│ RIFF ECHO!            🔍  ✨ │
 │                              │
-│ [ Dán link YouTube...... ] → │
+│ [ Link hoặc từ khoá… ] [Tìm] │
+│ Từ khoá và kênh bạn mở …     │
 │                              │
 │ Tiếp tục học                 │
 │ ┌──────────────────────────┐ │
-│ │ [thumb] Video A          │ │
-│ │ 12/40 câu   ▓▓▓░░░       │ │
+│ │ [thumb] Video A       🗑 │ │
+│ │         Câu 12/40 ▓▓░░░  │ │
 │ └──────────────────────────┘ │
 │                              │
 │ Gần đây                      │
 │ ...                          │
 ├──────────────────────────────┤
-│   Học     Hành trình   Cài đặt│
+│ Học  Hành trình  …   Cài đặt │
 └──────────────────────────────┘
 ```
 
 - Dán link là hành động chính; hỗ trợ paste từ clipboard, validate ngay, hiện lỗi inline.
-- **Tìm trên YouTube (#209, quyết định chủ app 2026-12-13 — ghi đè “không gợi ý video” ở bản thảo):** ô tìm kiếm ngay dưới ô dán link; từ khoá gửi tới YouTube qua InnerTube `search` bằng native HTTP (đường mạng text mới, khai báo ở disclosure audit), kết quả (thumbnail/title/channel/thời lượng/lượt xem) chỉ ở memory phiên — không lưu lịch sử tìm kiếm. Bấm một kết quả đi qua đúng flow dán link (`prepareUrlOpen`: load phụ đề + validate, lỗi `no-captions`/blocked hiện inline). (Nút “Trang chủ YouTube” mở ngoài từng có ở bản đầu #209 nhưng chủ app đã bỏ ngày 2026-12-13 vì không cần thiết.)
+- **Một ô thông minh (2026-12-24, thay hai ô dán link/tìm kiếm):** phân loại thuần ở `mobile/src/state/home-input.ts`. `/btw …` → mở hỏi-nhanh với câu hỏi đó (chưa sẵn sàng thì chỉ hiện hint), **không bao giờ** gửi đi tìm. Link video YouTube (kể cả dán thiếu `https://`, hoặc trong đoạn chữ chỉ có link của đúng một video — dán hai lần cùng video vẫn mở) → mở. Link kênh (`youtube.com/@handle`, `/channel/UC…`, có hay không scheme, kể cả đuôi `/videos`…) → mở thẳng kênh (cùng quy tắc “đúng một”; có link video thì video thắng). Còn lại mà có địa chỉ — token chứa `://` hoặc `https:/`, host có dấu chấm (hoặc IP/localhost) kèm `/path`, `?query` hay `#…`, hoặc cả ô (đã bỏ ngoặc/dấu câu bao quanh) chỉ là một địa chỉ có đuôi tên miền phổ biến (kể cả `.internal`/`.local`/`.lan`), bắt đầu bằng `www.`, hay URI có scheme quen thuộc (`vnexpress.net`, `mailto:…`) → lỗi link sai, **không bao giờ** gửi đi tìm. Mọi thứ khác (một từ đơn, `Re:Zero`, từ có chấm mà đuôi không phổ biến như `node.js`/`will.i.am`, câu chỉ nhắc tên miền) → tìm YouTube, chỉ gửi khi submit. Mỗi lúc chỉ một lượt mở/tìm: đang tải thì các thẻ không nhận chạm (`aria-disabled`, vẫn giữ focus); riêng lúc đang **tìm**, chạm video gần đây thì huỷ lượt tìm và mở video. Mọi request InnerTube tự bỏ sau 12 s (CapacitorHttp không có timeout) và hiện lỗi mạng. Tiến trình được đọc qua một vùng `status` luôn mount (cả “Đang tải…” của link dán); `/btw` khi chưa đọc được cài đặt thì báo lỗi thay vì im lặng; **Đóng** đưa focus về tiêu đề danh sách gần đây (không bật bàn phím). Nút **Mở** khi là link, **Tìm** khi là từ khoá. Submit thì bàn phím đóng (link sai thì giữ để sửa). Lượt tìm lỗi giữ nguyên kết quả/màn kênh đang xem và chỉ thêm lỗi. Rời Home khi video đang mở thì huỷ: không tự nhảy vào Player sau đó. Công bố còn một dòng: “Từ khoá và kênh bạn mở được gửi tới YouTube.”
+- **Đầu trang (2026-12-24):** hai nút icon 44pt cạnh tiêu đề — **Tra từ/câu** (khi bật tra cứu, mở Lookup sheet trống) và **Hỏi AI** (khi bật `/btw`) — thay hàng nhập tra từ; `/btw …` gõ trong Lookup sheet vẫn mở chat.
+- **Kết quả tìm và video (2026-12-24):** mục “Kết quả” có nút **Đóng**, tạm thay Tiếp tục học/Gần đây. Mỗi video là một thẻ một viền, cả hàng chạm được, tiêu đề tối đa 2 dòng; tiến trình/lỗi mở nằm trong đúng thẻ đó. Thẻ Tiếp tục học có thanh tiến độ + “Câu n/tổng · mode”, hàng Gần đây là “Câu n/tổng · kênh” (vị trí đứng trước để không bị cắt mất); nút xoá là icon mờ, xác nhận 2 bước giữ kiểu destructive.
+- **Tìm trên YouTube (#209, quyết định chủ app 2026-12-13 — ghi đè “không gợi ý video” ở bản thảo):** tìm bằng ô thông minh ở trên; từ khoá gửi tới YouTube qua InnerTube `search` bằng native HTTP (đường mạng text mới, khai báo ở disclosure audit), kết quả (thumbnail/title/channel/thời lượng/lượt xem) chỉ ở memory phiên — không lưu lịch sử tìm kiếm. Bấm một kết quả đi qua đúng flow dán link (`prepareUrlOpen`: load phụ đề + validate, lỗi `no-captions`/blocked hiện inline). (Nút “Trang chủ YouTube” mở ngoài từng có ở bản đầu #209 nhưng chủ app đã bỏ ngày 2026-12-13 vì không cần thiết.)
+- **Tìm kênh và chọn video trong kênh (owner request 2026-12-24):**
+  - Trên kết quả có bộ lọc **Video | Kênh** (ToggleGroup, ≥44pt); mỗi lượt tìm mới bắt đầu ở **Video**. **Video:** tối đa 2 kênh khớp đứng đầu dưới dạng hàng gọn (avatar tròn, tên, `@handle · số người đăng ký`, chevron), rồi tới video. **Kênh:** chỉ danh sách kênh, từ một lượt tìm riêng (`params` chỉ-kênh) chỉ gửi khi người học chọn **Kênh**, giữ trong memory cho đúng từ khoá đó; lỗi có **Thử lại**.
+  - Chạm một kênh → màn kênh ngay trong vùng kết quả: nút quay lại 44pt (**Quay lại kết quả**; mở từ link dán khi chưa có kết quả thì là **Quay lại** về danh sách gần đây), avatar, tên, “Video mới nhất” với cùng thẻ video (thời lượng · lượt xem · thời điểm đăng), **Xem thêm** cho trang kế (không cuộn vô hạn). Có trạng thái đang tải / chưa có video / không tìm thấy kênh / lỗi + **Thử lại** (reply không có cả lưới video lẫn thông tin kênh là lỗi, không phải kênh trống).
+  - Avatar kênh đang tải hoặc lỗi hiện chữ cái đầu trên nền tròn muted, không bao giờ hiện icon ảnh vỡ. Số người đăng ký, lượt xem và thời điểm đăng hiện bằng tiếng Việt (`23,1 Tr người đăng ký`, `542 N lượt xem`, `1 ngày trước`; `mobile/src/state/youtube-format.ts`): request vẫn xin `hl=en` vì parser dựa vào chữ tiếng Anh, app tự dịch; dạng lạ giữ nguyên. Nút quay lại và Android back trở về kết quả giữ nguyên bộ lọc và vị trí cuộn (`useBackDismiss`); đang mở một video thì đứng yên. Tên kênh trên thẻ video của kết quả **không** phải vùng chạm riêng.
+  - InnerTube (WEB client, cùng host): `search`, `browse` (tab Videos) + continuation ở cuối lưới, `navigation/resolve_url` cho `@handle`; chỉ path `@handle`/id kênh được gửi, không gửi query/fragment của link dán. Id kênh/video được kiểm (`UC`+22, 11 ký tự); mọi request timeout 12 s; reply đã bị thay thế thì bỏ. **Reply treo giữa chừng (2026-12-24):** sau 3,5 s chưa có reply trọn vẹn (hoặc mạng rớt sớm hơn thì ngay lúc đó) app gửi lại đúng request ấy một lần; reply trọn vẹn đầu tiên thắng, cái kia bị huỷ; lỗi HTTP không gửi lại; tổng vẫn 12 s, tối đa hai request cho một lần chạm, huỷ thì dừng cả hai (`mobile/src/platform/hedge.ts`).
+  - Kết quả, bộ lọc, màn kênh và vị trí cuộn giữ **trong memory suốt phiên app** (kể cả sau khi mở Player hay đổi tab), không bao giờ ghi storage; cái gì đang tải dở khi rời Home hiện lại thành lỗi + **Thử lại**, không tự gửi lại. **Đóng** hoặc Xoá toàn bộ dữ liệu bỏ chúng đi.
 - “Tiếp tục học” lấy video có `progress.lastOpenedAt` mới nhất; hiển thị mode gần nhất + câu hiện tại.
 - “Gần đây” sắp theo `lastOpenedAt`, tối đa 50 video (schema `MAX_VIDEOS`).
-- Nút 🔍 mở Lookup sheet; ⚙️ mở Settings.
+- Cài đặt mở từ tab ở bottom bar.
 - Không feed cá nhân hoá, không account (tìm kiếm chủ động do người dùng gõ (#209) không phải feed/suggestion bị động; xem bullet tìm kiếm ở trên).
-- Trạng thái rỗng: hướng dẫn dán link + 1 video mẫu? Không có video mẫu hard-code; chỉ copy hướng dẫn.
+- Trạng thái rỗng: một tiêu đề + một câu hướng dẫn; không có video mẫu hard-code.
 - Xoá video: nút **Xoá** hiện trên card + xác nhận inline 2 bước (đã triển khai P1; thay cho long-press→action sheet ở bản thảo — nút hiện hữu dễ khám phá hơn và không cần gesture ẩn). Xoá cả transcript/progress/cache của video.
 
 ### 6.3. Player — Xem
@@ -242,14 +254,19 @@ type Route =
 ```
 
 - Video sticky trên cùng; transcript cuộn dưới.
+- **Thanh dịch qua khoảng lặng (2026-12-24):** khoảng lặng không đổi gì ở thanh dịch: giữ câu vừa nghe, nguồn, bản dịch và nút **Giải thích** (chỉ highlight và phụ đề trong video tắt theo luật dưới). Dòng AI đã hiện không bao giờ bị dòng YouTube thay: khi AI lỗi, fallback chỉ lấp các câu AI chưa dịch. Panel extension vốn đã giữ câu qua khoảng lặng.
+- **Khoảng lặng ngắn (2026-12-24):** câu giờ kết thúc ngay sau từ cuối, nên highlight và phụ đề trong video giữ câu vừa qua nếu câu sau bắt đầu trong vòng 1,5s; lặng dài hơn thì ẩn.
 - Câu đang phát highlight; seek bằng nút **Phát** riêng từng dòng (`startMs + 50ms` qua `seekToSegment`) — bấm vào chữ không seek nữa (#210, quyết định chủ app 2026-12-13: hàng thụ động để chừa mặt cho tra từ bằng tap).
-- Auto-scroll bật/tắt trong Settings → Thiết lập chung; tạm dừng auto-scroll 3s sau khi người dùng chạm transcript.
+- Auto-scroll bật/tắt trong Settings → Thiết lập chung; sau lần cuộn cuối của người học thì auto-scroll đợi 8 s (2026-12-24; chạm, kéo và đà trôi đều tính; cuộn do hàng đổi chiều cao thì không; rời Xem là quên). **Câu đang phát luôn nằm trên thanh tab (2026-12-24):** vùng cuộn chừa `scroll-padding-bottom` bằng `--tab-bar-clearance`. Chỉ cuộn mượt khi đi từ một câu sang câu ngay cạnh câu danh sách vừa được cuộn tới; còn lại nhảy thẳng (`behavior: auto`): vừa vào Xem, đồng hồ nhảy xa (tua, sau quảng cáo), sau khi người học đã tự cuộn, hoặc bật reduced motion (cuộn mượt đáp lệch vì hàng chưa từng hiện mới chỉ ước lượng chiều cao). Còn là “vừa vào” cho tới khi chính video đã phát (không phải quảng cáo, đã biết độ dài): trong lúc đó danh sách theo đồng hồ cả khi đang dừng (kể cả seek tiếp tục học đáp sau lần đọc đồng hồ đầu tiên), tới khi người học chạm danh sách. Vào lại Xem lấy câu theo đồng hồ video lúc đó, không phải câu lần trước; sau 0,5 s kiểm tra lại (hàng ngoài màn mới đo đúng chiều cao) và cuộn thêm nếu còn bị khuất, kể cả khi bản dịch tới sau.
+- **Vị trí học tiếp ở Xem (2026-12-24):** chỉ lưu sau khi lần vào này đã thấy chính video phát; số 0 đọc trước khi seek học tiếp đáp, và đồng hồ của quảng cáo, không bao giờ ghi đè vị trí đã lưu (đổi lại: tua lúc đang dừng khi chưa phát lần nào thì chỉ được lưu khi phát).
 - **Phát nền ở Xem** (`Settings.backgroundAudio`, mobile-only, mặc định tắt): bật thì video đang phát/buffering ở Xem tiếp tục ra tiếng khi ẩn app hoặc khoá máy; chi tiết §8.8.
 - Nút loa từng câu đọc câu đó bằng TTS (OS TTS mặc định).
-- **Phụ đề trong video** (owner request 2026-12-15, thay quyết định bỏ overlay 2026-12-13): khi `Settings.pageSubtitle` bật, Player vẽ overlay ngay trên video ở chế độ **Xem** — câu đang phát (EN) và bản dịch VI của chính câu đó khi bật dịch (đang tải thì giữ dòng VI trống cho khỏi nhảy chiều cao, giống extension). Overlay nằm trong wrapper video của app (trên iframe YouTube, `pointer-events: none` để không chặn điều khiển video) và neo sát đáy video (`bottom: 0`, padding trong 4px — theo yêu cầu chủ app 2026-12-15), theo đúng `activeIndex` của transcript (ẩn ở khoảng trống/trước câu đầu/sau câu cuối), ẩn khi `adSuspected`, khi video đang ở Nghe chép hoặc Luyện (card bài tập đã hiện câu mục tiêu; không lộ đáp án), khi transcript rỗng. Không có content script hay thanh dưới video trên mobile; luôn dùng surface `in-video` của `lib/page-subtitle-style` (`resolvePageSubtitleStyle`), cùng field style `Settings.pageSubtitleStyle` với extension: chữ EN/VI mặc định trắng, viền tự động Drop Shadow, VI opacity 0.92, nền trong suốt; cỡ chữ adaptive theo bề rộng khung video qua container query `cqw`: EN `clamp(10px, 3.333cqw, 28px)`, VI `clamp(8px, 2.778cqw, 20px)`, nhân `sizePercent` (đạt ~12px/10px ở khung ~360px như look trước, tự phình tới trần 28px/20px của extension ở fullscreen landscape/tablet, còn khung ngang nhỏ ngoài fullscreen (24dvh cap) chạm sàn 10px/8px; preview Phụ đề vẫn dùng 12/10px đại diện), line-height 1.35, font/weight/italic/màu/cỡ/kiểu viền/độ đậm viền/nền tuỳ chỉnh giống extension (VI mặc định italic theo style dùng chung, owner 2026-12-15). Caption gốc của YouTube vẫn tắt (`cc_load_policy: 0`) để không lộ đáp án ở Nghe chép. Overlay là lớp app nên đi cùng app fullscreen stage (§8.2): vẫn phủ trên video khi phóng to; nút fullscreen native của YouTube bị tắt (`fs: 0`) để không mất overlay.
+- **Phụ đề trong video** (owner request 2026-12-15, thay quyết định bỏ overlay 2026-12-13): khi `Settings.pageSubtitle` bật, Player vẽ overlay ngay trên video ở chế độ **Xem** — câu đang phát (EN) và bản dịch VI của chính câu đó khi bật dịch (đang tải thì giữ dòng VI trống cho khỏi nhảy chiều cao, giống extension). Overlay nằm trong wrapper video của app (trên iframe YouTube, `pointer-events: none` để không chặn điều khiển video) và neo sát đáy video (`bottom: 0`, padding trong 4px — theo yêu cầu chủ app 2026-12-15), theo đúng `activeIndex` của transcript (ẩn ở khoảng trống dài hơn 1,5s/trước câu đầu/sau câu cuối), ẩn khi `adSuspected`, khi video đang ở Nghe chép hoặc Luyện (card bài tập đã hiện câu mục tiêu; không lộ đáp án), khi transcript rỗng. Không có content script hay thanh dưới video trên mobile; luôn dùng surface `in-video` của `lib/page-subtitle-style` (`resolvePageSubtitleStyle`), cùng field style `Settings.pageSubtitleStyle` với extension: chữ EN/VI mặc định trắng, viền tự động Drop Shadow, VI opacity 0.92, nền trong suốt; cỡ chữ adaptive theo bề rộng khung video qua container query `cqw`: EN `clamp(10px, 3.333cqw, 28px)`, VI `clamp(8px, 2.778cqw, 20px)`, nhân `sizePercent` (đạt ~12px/10px ở khung ~360px như look trước, tự phình tới trần 28px/20px của extension ở fullscreen landscape/tablet, còn khung ngang nhỏ ngoài fullscreen (24dvh cap) chạm sàn 10px/8px; preview Phụ đề vẫn dùng 12/10px đại diện), line-height 1.35, font/weight/italic/màu/cỡ/kiểu viền/độ đậm viền/nền tuỳ chỉnh giống extension (VI mặc định italic theo style dùng chung, owner 2026-12-15). Caption gốc của YouTube vẫn tắt (`cc_load_policy: 0`) để không lộ đáp án ở Nghe chép. Overlay là lớp app nên đi cùng app fullscreen stage (§8.2): vẫn phủ trên video khi phóng to; nút fullscreen native của YouTube bị tắt (`fs: 0`) để không mất overlay.
 - “⋮” mở Video actions: Dịch, Tra từ, `/btw`, Lưu/Xoá video.
 - Xoay ngang: app fullscreen stage giữ khung 16:9 vừa viewport, overlay vẫn hiện (xem §8.2).
 - “Học câu này” trên row → chuyển mode, giữ segment.
+- **Gọn hàng transcript (2026-12-24, lệch extension):** hàng đang phát là khung bo góc thụt trong lề 16px như danh sách ở Luyện (không còn dải viền tràn mép); nút **Phát** từng hàng chỉ là vòng tròn (mục tiêu 44pt, vòng focus, đổ nền khi nhấn), không khung vuông `.btn-press`. Header, tab chế độ, các thanh, card và danh sách của Player dùng chung lề 16px.
+- **Caption gốc (2026-12-24):** `unloadModule('captions')` chạy ở `onReady`, `onStateChange` và `onApiChange` (module có thể nạp muộn lúc đang dừng), để phụ đề YouTube không lộ đáp án. Ở `onApiChange` còn gỡ lại sau 250, 1000 và 2500 ms vì module có thể vẽ chữ sau lần gỡ đồng bộ (đã kiểm chứng trên simulator, 2026-12-24); không dùng `setOption('captions','track',{})` (hiện cả câu). Module cũng có thể tự nạp giữa lúc đang phát liền mạch mà không có event nào (thấy trên iOS 27.2 ở Xem), nên đang phát thì gỡ lại mỗi 2 s và gỡ sau mỗi lần seek. Sau khi mount và sau mỗi lần chuyển sang trạng thái không phát (pause, hết, cued, chưa chạy) còn gỡ lại thêm 5 s rồi dừng hẳn: ở lần mở đầu tiên sau khi bật app, module nạp xong lúc đã dừng có thể để chữ lại trên khung hình đứng yên (thấy trên iPhone, 2026-12-24). Huỷ player thì dọn hết timer.
 
 ### 6.4. Player — Nghe chép
 
@@ -286,9 +303,17 @@ type Route =
 - Queue mặc định từ câu đầu; resume đúng câu đang làm sau khi kill app.
 - Summary: số câu đã check/đúng/tỉ lệ, số ngộ/boss nhận được, nút **Làm lại** / **Về Home**.
 - Câu quá dài: card scroll trong vùng an toàn; không cắt text.
-- Dưới card là danh sách câu **Hàng đợi** dạng ẩn chữ như extension (`SegmentList` concealed): số thứ tự, mốc giờ, chip Đã kiểm tra/Đã xem/Bỏ qua; hàng thụ động — chỉ nút **Phát** từng hàng mới chọn câu đang làm + phát 1 lượt (#210). Card ghim trên theo chiều cao tự nhiên đã thu gọn (không cắt ở layout thường; lưới an toàn cuộn trong card chỉ khi video mở rộng + card đã-check vượt chiều cao khả dụng), danh sách bên dưới là vùng cuộn chính. Riêng card Nghe chép thu gọn một hàng header (Câu x/y + mốc giờ + chip trạng thái trên cùng một hàng, bỏ eyebrow/vòng icon của extension) và textarea thấp xuống khi đã có kết quả.
+- Dưới card là danh sách câu **Hàng đợi** dạng ẩn chữ như extension (`SegmentList` concealed): số thứ tự, mốc giờ, chip Đã kiểm tra/Đã xem/Bỏ qua; hàng thụ động — chỉ nút **Phát** từng hàng mới chọn câu đang làm + phát 1 lượt (#210). Mỗi hàng ẩn chữ là một dòng: số, mốc giờ, chip, rồi nút **Phát** ở cuối (2026-12-24, lệch extension). Card ghim trên theo chiều cao tự nhiên đã thu gọn (cao hơn khoảng trống thì cuộn trong card, xem **Card ghim** bên dưới), danh sách bên dưới là vùng cuộn chính. Header card Nghe chép và Luyện luôn là **một hàng** ở 360px (2026-12-24): Nghe chép xếp tiêu đề Câu x/y trên dòng mốc giờ + chip trạng thái (bỏ eyebrow/vòng icon của extension), nút ở bên phải; khi có thêm **Giải thích** (hoặc **A/B** ở Luyện) thì các nút header chỉ còn icon 44pt có `aria-label`.
 - Vào Nghe chép video thu nhỏ mặc định. Nút **Tập trung** ở header (thay nút thu gọn cũ, review bố cục theo yêu cầu chủ sản phẩm) bật/tắt chế độ tập trung: bật thì ẩn hàng tab chế độ **và** thanh điều hướng dưới cùng, video thu nhỏ ở hai mode luyện tập (ở Xem video vẫn mở rộng, chỉ ẩn chrome); tắt thì hiện lại tất cả. Mặc định bật khi vào Luyện/Nghe chép, tắt ở Xem; rời Player luôn tắt (nav hiện lại). Strip thông tin chỉ còn thanh tiến độ + nhãn (bỏ thumbnail/kênh/badge trùng tab của extension VideoHeader), ẩn hẳn ở Xem.
 - Mobile bỏ các dòng hướng dẫn tĩnh của extension cho gọn trên màn hình nhỏ (hint dưới card Nghe chép, disclosure thường trực và câu hướng dẫn trạng thái lúc rỗi ở Luyện); trạng thái động, lỗi và lý do nút Kiểm tra tắt vẫn hiện.
+- **Thứ bậc nút (2026-12-24, lệch extension):** mỗi card chỉ một nút tô đặc. Chưa nghe câu thì **Nghe câu** (icon Play) là nút chính và **Kiểm tra** viền; đã nghe thì **Phát lại** (RotateCcw) viền và **Kiểm tra** là nút chính. Nhãn nút chính đậm; hàng Câu trước / Câu sau / Bỏ qua cùng lưới nhưng mờ (không nền/viền/bóng, 13px); thu khoảng trống trên header card. “Đã nghe” nhớ theo từng câu, xoá khi **Làm lại từ đầu** hoặc đổi video; khi bảng tổng kết đang hiện thì nút trên card đều viền.
+- **Bước tiếp sau khi trả lời (owner yêu cầu 2026-12-24, lệch extension):** đã **Kiểm tra** (hoặc **Xem đáp án**) thì **Câu sau** ở hàng điều hướng là nút tô đặc; **Phát lại / Thử lại** vẫn viền (owner yêu cầu cho sau **Kiểm tra**; áp cả sau **Xem đáp án** là quyết định của controller); bảng tổng kết đang hiện hoặc không còn câu để tới thì không tô. Đang phát thì nút **Nghe câu / Phát lại** thành **Dừng** (bấm được, dừng lượt). Ở câu cuối mà còn câu chưa trả lời, **Câu sau / Bỏ qua** nhảy về câu chưa trả lời đầu tiên để tới được bảng tổng kết. Ô gõ tắt autocorrect, tự viết hoa và kiểm tra chính tả.
+- **Bàn phím (2026-12-24, lỗi trên Android):** ô gõ có `enterKeyHint="done"`; **Enter** kiểm tra câu rồi đóng bàn phím, không xuống dòng (bỏ qua khi đang ghép chữ IME, khi giữ phím hoặc ô trống). Ô đã có chữ thì **Kiểm tra** là nút tô và **Nghe câu** viền, kể cả khi chưa nghe. Khi ô đang có focus, cả hàng nút (Nghe câu / Xem đáp án / Kiểm tra) được cuộn lên trên bàn phím theo `visualViewport`, lại cuộn khi chữ xuống dòng.
+- **Một panel trạng thái (2026-12-24, lệch extension):** thanh tiến độ và game gộp vào một panel trên card (hàng tiến độ, rồi **bảng trận đấu** dùng chung `components/game/`, design spec “Bảng trận đấu”; không thêm khung), chữ meta viết thường, chữ nhỏ nhất 11px, chip chiêu cao 44px. Cao đầy đủ ≤112px (cả Băng từ, skin viền trên dày 4px) và không đổi trong lúc kiểm tra. Khi ô gõ đang focus hoặc đang ghi âm, hàng tiến độ ẩn và bảng thu còn một hàng ≤40px để ô gõ, nút và bàn phím vừa 360×640; hết focus thì bảng mở lại sau 120ms hoặc sau khi nhấc tay, để nút đang bấm không chạy mất. Game tắt hoặc không có caption thì chỉ còn hàng áp dụng được; không hàng nào thì không có panel. Áp dụng cho cả §6.5.
+- **Card ghim (2026-12-24):** card (Nghe chép, Luyện, A/B thủ công) cao tối đa tới mép trên thanh tab (cao hơn thì cuộn trong card), không còn đệm trống dưới card trước danh sách.
+- **Card đã trả lời (2026-12-24):** sau **Kiểm tra** / **Xem đáp án** (cả Luyện sau Kiểm tra), các hàng nút đứng yên, chỉ phần chữ phía trên cuộn và mở sẵn ở cuối (chỗ diff). Ô gõ thấp lại; không gõ gì thì không vẽ ô trống. Mở **Tuỳ chọn** hoặc có bảng tổng kết thì cả card cuộn như trên.
+- **Kết quả theo câu (2026-12-24):** đòn đánh và thẻ chỉ hiện ở đúng câu và đúng chế độ vừa kiểm tra; đổi câu hoặc đổi chế độ là bỏ, quay lại không hiện lại. Chạm thẻ mở lớn; hạ boss mở trang chân kinh toàn màn hình sau khi đòn đánh chạy xong (reduced motion thì mở ngay; rời câu hoặc bấm **Thử lại** trong lúc chờ thì mở ngay lúc đó, và Nghe chép không tự phát lại câu dưới trang; lượt lưu chậm về lúc đang gõ (ô đang focus có chữ) hoặc đang ghi âm thì chờ tới khi câu đó được kiểm tra hoặc bị rời; không bao giờ mở đè lên bản đang ghi; Back trong lúc chờ không ăn mất trang). Đóng bằng chạm (bỏ qua 400ms đầu và cú chạm kết thúc bôi đen), **Đóng** (cũng bỏ qua cú chạm trong 400ms đầu) hoặc Back. Lên cấp thì chữ **+N XP** của lượt đó thành **Lên cấp N**.
+- **Đóng tra từ / Giải thích (2026-12-24):** ở Nghe chép/Luyện chỉ phát tiếp khi lượt phát còn sống (sheet mở quá khoảng 2 s thì lượt đã kết thúc, bấm phát lại); dừng phát hoặc bắt đầu ghi âm huỷ lệnh phát tiếp đang chờ; đổi chế độ trong lúc chờ cũng huỷ. Xem giữ như cũ. Áp dụng cho cả §6.5.
 
 ### 6.5. Player — Luyện
 
@@ -313,21 +338,26 @@ type Route =
 
 - **Nghe mẫu** phát một lượt; pause trước khi ghi.
 - Bấm **Ghi âm**:
-  - Lần đầu: sheet giải thích quyền micro + disclosure; xin quyền.
+  - Lần đầu: sheet giải thích quyền micro + disclosure; xin quyền. Sheet chỉ mở khi bấm **Ghi âm**, không tự mở khi vào Luyện (2026-12-24).
   - Đang ghi: timer + waveform từ `AnalyserNode`; nút **Dừng**.
   - Dừng: tạo blob, hiện **Nghe giọng mình**; STT chạy live trong lúc ghi hoặc kết thúc khi dừng.
 - **Máy nghe** hiện partial transcript; badge engine **Trên máy** / **Gemini**.
 - **Kiểm tra** chỉ bật khi có transcript không rỗng; diff target vs transcript; text-match.
 - **Thử lại** xoá take + transcript, không commit game.
+- **App chuyển nền (2026-12-24):** iOS báo inactive cả khi hiện hộp xin quyền và khi kéo Control Centre, nên chỉ bỏ take đang ghi (hoặc đang chuẩn bị ghi khi đã có quyền); take đã xong được giữ (đang phát thì dừng), kết quả Kiểm tra đang hiện bị xoá. Take mới không bao giờ mang kết quả của take cũ. Trang đã ẩn khi recorder vừa mở xong thì huỷ luôn, không ghi.
+- **Phát** ở một hàng dừng việc nghe lại bản ghi trước khi phát mẫu.
+- Đang phát mẫu / nghe lại: dòng trạng thái chỉ dành cho trình đọc màn hình (nút **Dừng** đã nói), card không đổi chiều cao.
 - **Câu trước / Câu sau / Bỏ qua** như extension.
 - Nếu STT unavailable/denied: vẫn ghi/nghe lại; hiện hint “Không có Máy nghe — tự nghe và so sánh”; **Kiểm tra** disabled; không commit game.
 - Nếu Gemini lỗi: hiện lỗi + nút thử lại; không tự chuyển engine (không silent fallback).
-- Game HUD hiện reward ngay trên card nếu game bật. Bản P2 (#174) chỉ gồm HUD tối thiểu (cấp/XP/chuỗi/kiếp + một dòng reward của lượt kiểm tra vừa rồi) khi game bật; commit đúng một lần/video+câu/phiên dùng chung Nghe chép (nút Kiểm tra) và Luyện (nút Kiểm tra) qua counted-set của phiên như extension. Lệnh ẩn `RIFFECHO*`, Thỉnh Kinh, Tàng Kinh Các, Hành trình và share thuộc các phase sau. Mỗi take ghi xong của câu có caption cộng một attempt vào Progress dùng chung (nền cho thanh "Đã luyện" và chip trạng thái ở danh sách câu); take của đoạn A/B thủ công không ghi Progress.
+- Bảng trận đấu (§6.4) hiện trên card nếu game bật; commit đúng một lần/video+câu/phiên dùng chung Nghe chép (nút Kiểm tra) và Luyện (nút Kiểm tra) qua counted-set của phiên như extension. Thỉnh Kinh, Tàng Kinh Các, Hành trình và share thuộc các phase sau. Mỗi take ghi xong của câu có caption cộng một attempt vào Progress dùng chung (nền cho thanh "Đã luyện" và chip trạng thái ở danh sách câu); take của đoạn A/B thủ công không ghi Progress.
 - Không lưu audio; chỉ giữ trong memory của take hiện tại.
 - Dưới card là danh sách câu như extension (hiện chữ, vòng số, chip Đạt/Luyện lại + attempts theo Progress đã lưu, thẻ Hiện tại); hàng thụ động — chỉ nút **Phát** từng hàng mới chọn câu + phát mẫu 1 lượt (#210; chuyển câu bằng nút điều hướng trên thẻ vẫn không tự phát, theo §8.2). Card ghim trên, danh sách cuộn bên dưới như §6.4.
 - Thanh tiến độ "Đã luyện n/total" (icon Captions) như extension; Nghe chép giữ "Đã chép" (Headphones). Strip đã thu gọn ở §6.4 (chỉ thanh tiến độ).
 - Vào Luyện video thu nhỏ mặc định; nút Tập trung như §6.4.
 - Video không có caption (#175): thẻ lỗi + **Thử video khác** + **Luyện A/B thủ công** (§6.9). Panel Tự đặt A/B đặt điểm tại thời điểm hiện tại (nudge ±0,1 giây, tối thiểu 0,5 giây), **Nghe thử** phát đoạn một lượt; **Luyện đoạn này** dùng chính DrillCard ở trên với nhãn “A/B thủ công”, nút **A/B** ở header quay lại panel. Draft là state của phiên app, reset khi đổi video, không lưu mốc/không ghi transcript. Đoạn thủ công không có câu đích nên **Kiểm tra** tắt (gate `no-target` như extension), không commit game/attempt; ghi + Máy nghe + nghe giọng mình vẫn dùng như câu thường.
+- **Thứ bậc nút (2026-12-24, lệch extension):** như §6.4 (nhãn đậm, hàng điều hướng mờ, header card gọn). Chưa có take: chỉ **Ghi âm** tô. Có take: chỉ **Kiểm tra** tô khi kiểm tra được, **Nghe mẫu / Nghe giọng mình / Thử lại** viền; đã kiểm tra thì **Thử lại** là nút tô.
+- **Phát lại trên card (2026-12-24):** khi **Nghe mẫu / Nghe giọng mình** đang chạy mà đã có take, chỉ hàng hai nút đó đổi thành **Dừng**; diff, **Thử lại** và **Kiểm tra** giữ nguyên chỗ (**Thử lại** dừng luôn lượt phát). Câu đích hiện đầy đủ, không cắt hai dòng (card cuộn nếu dài).
 
 ### 6.6. Hành trình
 
@@ -347,13 +377,16 @@ type Route =
 ```
 
 - Full-screen tab, không drawer.
+- **Gọn (2026-12-24, lệch extension):** lề 16px (cả Tàng Kinh Các); dòng dưới tiêu đề không lặp Cấp (đã có ở hàng chỉ số). Chặng chưa tới thu còn một hàng: số, tên, icon khoá (đọc là “Chưa tới”), đếm kiếp nạn; chủ đề, boss, đồng hành xem trong sheet chi tiết. Chặng đang đi/đã qua giữ đủ chi tiết.
 - Map dọc 9 chặng/quyển; boss node; tap xem chi tiết.
-- Tàng Kinh Các: chọn quyển, list 9 trang + final; reader full-screen; arrow keys chỉ dành cho tablet có keyboard (optional).
+- Tàng Kinh Các: chọn quyển, list 9 trang + final; reader full-screen; arrow keys chỉ dành cho tablet có keyboard (optional). Tab **Ngộ** là lưới thẻ dùng chung với extension (`components/game/NgoCardGrid.tsx`, design spec “Tàng Kinh Các”, 2026-12-24): 9 chặng × 9 thẻ, ba cột, thẻ lớn có **Chia sẻ**; Android back đóng thẻ lớn trước khi rời màn hình.
 - Thỉnh Kinh: thẻ ghi rõ kết quả ván/quyển kế và áp dụng ngay khi bấm (như extension `PrestigeCard` — không bước xác nhận thứ hai vì Thỉnh Kinh không phá dữ liệu), reset journey, mở quyển kế; giữ level/XP/streak/scripture/ngộ.
-- Xoá hành trình: xác nhận 2 bước; chỉ xoá `game:dictation`.
-- Share: chọn card (chặng/ngộ/tổng kết) → render PNG 1080×1350 → share sheet.
+- Xoá hành trình: xác nhận 2 bước; chỉ xoá `game:dictation` + `game:play`.
+- **Luật game mới (2026-12-24, cùng engine `lib/dictation-game` và storage với extension, design spec §22):** XP không bao giờ giảm; boss 400 HP cần nhiều câu; bảng trận đấu dùng chung (design spec “Bảng trận đấu”) hiện máu boss `hp/400` hay `Kiếp n/9` của tiểu yêu và con dấu `−N` / **Hạ!** / **Chạy!**; chặng đã qua mà thiếu trang ghi “Đã qua kiếp nạn · Chưa mở trang”.
+- Share: chọn card (chặng/ngộ/tổng kết) → render PNG 1080×1350 (cùng đường vẽ với extension, `components/game/share-canvas.ts`; ảnh ngộ mang bậc thẻ) → share sheet.
+- Hàng chỉ số: Cấp, XP, Chuỗi và số thẻ theo bậc của quyển đang chơi (`components/game/TierCounts.tsx`, design spec “Hành trình”, 2026-12-24). Cả khối thẻ là một nút mở Tàng Kinh Các ở tab Ngộ của quyển đó; quay lại (nút, vuốt hoặc Android back) thì focus về khối.
 - Game tắt: tab ẩn; Tàng Kinh Các vẫn mở từ Settings → Thiết lập chung.
-- Reduced motion: tắt shake/lunge/particle; stage `aria-hidden`, text thật cho screen reader.
+- Reduced motion: bảng trận đấu hiện thẳng trạng thái cuối; hình, ô từ và thanh Nộ `aria-hidden`, thanh máu `role="img"` có nhãn, một vùng `role="status"`, tên/số là text thật.
 
 ### 6.7. Cài đặt
 
@@ -365,7 +398,7 @@ Năm tab trên mobile, giữ thứ tự và copy như extension:
    - Tự cuộn transcript.
    - **Phát nền ở Xem** (`Settings.backgroundAudio`, mặc định tắt; chi tiết §8.8).
    - Game bật/tắt; Tàng Kinh Các; Xoá hành trình.
-   - Bỏ qua từ thừa đầu/cuối.
+   - Bỏ qua từ lệch đầu/cuối.
    - Dữ liệu: dung lượng đã dùng, xoá toàn bộ dữ liệu (2 bước).
 2. **Dịch**
    - Bật/tắt dịch.
@@ -389,6 +422,14 @@ Năm tab trên mobile, giữ thứ tự và copy như extension:
    - Manual base URL + model ID + optional key.
    - `/btw` bật/tắt + system prompt.
    - Xoá cache AI.
+
+**Trình bày (2026-12-24, lệch extension):**
+
+- Tiêu đề trang “Cài đặt” cùng cỡ các tab khác; dải tab lề 16px, chữ 12px để đủ năm tab ở 360px (mỗi tab ≥44×44pt).
+- Mỗi tuỳ chọn là một hàng nhãn + gợi ý + **switch** (copy-in shadcn `components/ui/switch.tsx`; chạm chữ cũng đổi), thay nút Bật/Tắt của extension. Trạng thái tắt: rãnh `--muted` có viền, núm `--muted-foreground`.
+- **Kiểu**: năm skin trên một hàng năm cột đều.
+- Gợi ý ngắn hơn extension ở Dừng video khi tra từ, Phát nền ở Xem, Game Nghe chép; gợi ý nói về dữ liệu gửi đi/lưu lại giữ nguyên.
+- Tab AI: ô system prompt `/btw` chỉ hiện khi `/btw` bật (bản nháp chưa lưu bị bỏ, prompt đã lưu không đổi).
 
 Lưu ý mobile:
 
@@ -423,7 +464,9 @@ Sheet phải:
 | Caption bị chặn/login | Copy rõ; gợi ý video khác; không retry vô hạn |
 | Live | “Chưa hỗ trợ video live” |
 | Mất mạng | Banner offline; dùng transcript cache nếu có |
-| Ad đang chạy | Banner “Đang quảng cáo”; loop tạm dừng |
+| Ad đang chạy | Xem: dải “Có thể đang quảng cáo”, phụ đề tạm ẩn. Nghe chép/Luyện: lượt chờ hết quảng cáo trước câu, hoặc bị cắt khi quảng cáo chen giữa, dải có nút **Tiếp tục câu** (§8.2) |
+| Video tải chậm | **Đang tải…** trên nút phát; sau 12 s dải “Video tải chậm. Thử lại?” (§8.2) |
+| Chủ video không cho nhúng / video đã gỡ | Thông báo trong khung video + **Chọn video khác** (§8.2) |
 | Micro bị từ chối | Sheet giải thích + mở Settings; vẫn cho nghe mẫu |
 | STT unavailable | Hint; Kiểm tra disabled |
 | Gemini lỗi | Lỗi + thử lại; không fallback im lặng |
@@ -434,6 +477,7 @@ Sheet phải:
 Tab thứ tư ở bottom bar, mang nhãn ngắn **Trình duyệt** (tiêu đề trang đầy đủ là **Trình duyệt dịch**), luôn hiện (kể cả khi game tắt) và vào/ra độc lập với các tab cũ. Đây là ngoại lệ mobile-only đã ghi của mobile parity rule (extension không có tương đương trong đợt này, như page subtitle). Mọi bề mặt React chỉ dùng semantic token; nút bấm ≥44pt.
 
 - **Trang chủ Trình duyệt dịch — ô nhập thông minh (#220)**: một ô nhập duy nhất kiểu trình duyệt + nút **Mở**, phân loại thuần ở `mobile/src/state/reader-url.ts` (`resolveOmniboxInput`). Nhập dạng địa chỉ (có scheme, hoặc domain/đường dẫn như `voanews.com/…`; thiếu scheme thì tự thêm `https://`; chỉ http/https, scheme khác kể cả dạng không `//` như `javascript:` bị từ chối với lỗi ngay tại ô nhập — quy tắc kế thừa từ #218 qua `normalizeArticleUrl`) thì mở đúng địa chỉ đó trong article WebView. Còn lại (một từ, hay chữ có khoảng trắng) là truy vấn tìm kiếm: mở `https://www.google.com/search?q=<query đã mã hoá>` ngay trong cùng article WebView — không gọi API tìm kiếm nào (không GDELT), không có danh sách kết quả do app tự dựng; người dùng chạm một kết quả để điều hướng tiếp trong WebView tới bài gốc. Trên **trang kết quả Google** (nhận diện theo URL `google.*` + đường dẫn `/search`, quyết định lại ở mỗi lần tải trang): lớp tiêm chỉ bật chạm từ **và bôi đen cụm chọn** để tra cứu, không chạy probe đoạn và không gắn nút Dịch/loa theo đoạn; chạm một kết quả vào bài gốc thì lần tải đó áp dụng đủ lớp tiêm như bài thường, gồm probe. Trang Google hiện consent/CAPTCHA/chặn mà tải được trên URL tìm kiếm thì hiển thị nguyên trạng trong WebView (best-effort); nhập thẳng địa chỉ/web vẫn mở như thường.
+- **Bố cục trang chủ (2026-12-24):** tiêu đề dùng `comic-title` như các tab khác; preset là lưới **2 cột** ô gọn (dấu + nhãn, nhãn tối đa 2 dòng, không chevron, ≥44pt); hàng Lịch sử một viền, nút xoá icon mờ; đoạn cuối chỉ còn hai câu ngắn (câu đầu giữ disclosure từ khoá đi tới Google): “Từ khoá bạn gõ được tìm trên Google. Chạm hoặc bôi đen từ trong bài để tra nghĩa.”
 - **Preset nguồn cố định (#219)**: khi ô nhập đang trống, trang chủ hiện lưới 6 preset gồm **VOA Learning English** (`https://learningenglish.voanews.com/`), **BBC Learning English** (`https://www.bbc.co.uk/learningenglish`), **Guardian** (`https://www.theguardian.com/`), **Tuổi Trẻ News** (`https://tuoitrenews.vn/` — đích preset; trang này redirect 302 sang `https://news.tuoitre.vn/`, URL cuối sau redirect mà WebView báo về, cũng được coi là trang chủ preset khi xét lịch sử ở mục dưới), **Vietnam News** (`https://vietnamnews.vn/`) và **VnExpress International** (`https://e.vnexpress.net/`) — mỗi preset là nhãn kèm dấu nhận diện bằng chữ (không tải logo nhà xuất bản), mục tiêu chạm ≥44pt; định nghĩa dữ liệu thuần ở `mobile/src/state/reader-presets.ts`, URL đích khoá bằng `mobile/tests/reader-presets.test.ts`. Chạm một preset mở thẳng URL đích đó trong article WebView như một trang thường (trang gốc trong WebView, chạm từ tra cứu và nút quay lại đúng luồng #218; không có bước danh sách RSS). Một preset mở lỗi chỉ ảnh hưởng lần mở đó và hiện trạng thái lỗi kèm nút mở bằng trình duyệt hệ thống như mọi URL khác, các preset còn lại không bị ảnh hưởng.
 - **Lịch sử đọc (#224)**: mọi bài mở thành công trên trang gốc được ghi vào lịch sử cục bộ tối đa **30** mục, mới nhất lên đầu — mỗi mục `{tiêu đề, URL, nguồn, thời điểm mở}`, trong đó nguồn là **hostname của URL cuối** và tiêu đề lấy từ event tải trang (`pageLoaded` kèm URL cuối + title tài liệu phía native; title rỗng thì lấy hostname như tiêu đề header của màn hình bài). Ghi đúng tại `pageLoaded`, không ghi ở `urlChanged` (chưa tải xong). Mọi đường vào đều ghi đúng một lần: chạm kết quả từ trang Google, chạm qua trang chủ preset tới bài, địa chỉ dán vào, và mở lại từ chính lịch sử; mở lại cùng URL thì lên đầu với thời điểm mới, không trùng lặp; vượt 30 thì loại mục cũ nhất. **Trang kết quả tìm kiếm Google và trang chủ preset đúng URL gốc** (`mobile/src/state/reader-presets.ts`, so khớp theo origin+pathname nên thiếu dấu `/` cuối hay có thêm query/fragment vẫn coi là trang chủ — gồm cả URL đích sau redirect `https://news.tuoitre.vn/` của preset Tuổi Trẻ News và các trang chủ edition theo vùng của Guardian (`/international`, `/uk`, `/us`, `/au` — URL gốc 302 sang edition theo địa lý; kiểm chứng máy thật 2026-12-14), vì WebView báo URL cuối sau 302) không ghi — chạm từ đó vào bài thì bài được ghi. Lưu một tài liệu duy nhất `mobile:reader-history` (version 1) qua storage area dùng chung của app, logic thuần + validate nghiêm ở `mobile/src/state/reader-history.ts`: dữ liệu hỏng JSON hoặc sai schema (field thừa/thiếu, sai kiểu, URL trùng, thứ tự thời gian không giảm dần, quá 30 mục) coi như rỗng toàn bộ, không tin từng phần. Không lưu toàn văn bài hay bản dịch — chỉ metadata trên. Trên trang chủ Trình duyệt dịch, mục **Lịch sử** hiện khi ô nhập trống (ẩn khi đang gõ, cùng gating với lưới preset; lịch sử rỗng thì ẩn hẳn mục): mỗi hàng hiện tiêu đề + nguồn·thời gian mở tương đối, chạm hàng mở lại bài qua đúng seam `onOpenArticle`, nút xoá từng mục (icon thùng rác, mục tiêu ≥44pt) xoá ngay, **Xoá tất cả** hỏi xác nhận hai bước tại chỗ kiểu **Xoá hành trình** trước khi xoá toàn bộ.
 - **Trang gốc trong app (bề mặt duy nhất)**: bài mở bằng **WebView native thứ hai** do plugin Capacitor tự viết trong repo (`mobile/plugins/article-browser`, khai báo `file:` trong `mobile/package.json`; đăng ký do `cap sync` sinh vào `CapApp-SPM/Package.swift`, `capacitor.settings.gradle`/`capacitor.build.gradle` và `packageClassList` — không sửa tay các file sinh này). Bridge WebView của app **không bao giờ** bị điều hướng sang URL bài. WebView nằm trong đúng khung chứa mà màn React dành sẵn: header điều hướng của app (nút **Quay lại**, tiêu đề trang, nút mở trình duyệt hệ thống) vẫn hiện; thanh tab dưới bị ẩn khi khung bài đang hiện. Liên kết trong trang điều hướng ngay trong WebView, không thoát app.
@@ -548,7 +592,7 @@ screens/modes  →  state/controllers  →  platform adapters  →  Capacitor pl
 
 **Import trực tiếp:** chỉ `lib/`.
 
-**Deviation owner-directed (2026-12-13, P1/P2 — thay chính sách copy bên dưới cho nhóm này):** mobile import trực tiếp `@riff/components/*` từ repo root (`components/ui/*` shadcn primitives + các component presentational dùng chung như `ModeToggle`, `DictationResultView`, `SentenceNavRow`, `PreferenceToggle`) thay vì copy vào `mobile/`, để parity trình bày/copy/icon luôn khớp extension theo đúng mobile parity rule, không drift theo thời gian. Ràng buộc giữ nguyên: chỉ được import `components/` presentational đã allowlist qua alias `@riff/components` (và `@/components`/`@/lib` trỏ về repo root trong `mobile/vite.config.ts`, `mobile/vitest.config.ts`, `mobile/tsconfig.json` để code extension resolve đúng); cấm `@riff/app`, `@riff/features`, `@riff/entrypoints` và import tương đối ra ngoài `mobile/` (`mobile/tests/boundaries.test.ts` enforce). Điều kiện bắt buộc: `resolve.dedupe` về một bản duy nhất của `react`, `react-dom`, `scheduler`, `@base-ui/react`, `class-variance-authority`, `cn`, `lucide-react`, `zod` trong cả vite và vitest config — thiếu dedupe từng gây duplicate React (hooks dispatcher lệch, màn hình trắng, đã kiểm chứng trên simulator).
+**Deviation owner-directed (2026-12-13, P1/P2 — thay chính sách copy bên dưới cho nhóm này):** mobile import trực tiếp `@riff/components/*` từ repo root (`components/ui/*` shadcn primitives + các component presentational dùng chung như `ModeToggle`, `DictationResultView`, `SentenceNavRow`; `PreferenceToggle` thôi dùng chung từ 2026-12-24 — mobile có hàng switch riêng, §6.7) thay vì copy vào `mobile/`, để parity trình bày/copy/icon luôn khớp extension theo đúng mobile parity rule, không drift theo thời gian. Ràng buộc giữ nguyên: chỉ được import `components/` presentational đã allowlist qua alias `@riff/components` (và `@/components`/`@/lib` trỏ về repo root trong `mobile/vite.config.ts`, `mobile/vitest.config.ts`, `mobile/tsconfig.json` để code extension resolve đúng); cấm `@riff/app`, `@riff/features`, `@riff/entrypoints` và import tương đối ra ngoài `mobile/` (`mobile/tests/boundaries.test.ts` enforce). Điều kiện bắt buộc: `resolve.dedupe` về một bản duy nhất của `react`, `react-dom`, `scheduler`, `@base-ui/react`, `class-variance-authority`, `cn`, `lucide-react`, `zod` trong cả vite và vitest config — thiếu dedupe từng gây duplicate React (hooks dispatcher lệch, màn hình trắng, đã kiểm chứng trên simulator).
 
 **Port (copy) có kiểm soát:** các component presentational và game UI chưa import trực tiếp được. Lý do: `mobile/` là package độc lập; import chéo sẽ kéo theo `@/components/ui`, alias, React và dependency của extension, gây duplicate React/context và build coupling.
 
@@ -561,7 +605,7 @@ Danh sách port:
 | `components/SentenceNavRow.tsx` | `components/SentenceNavRow.tsx` | thêm safe-area |
 | `components/ModeToggle.tsx` | `components/ModeToggle.tsx` | segmented control mobile |
 | `components/TranslationBar.tsx` | `components/TranslationBar.tsx` | |
-| `components/PreferenceToggle.tsx`, `EmptyState*` | `components/` | |
+| `components/EmptyState*` | `components/` | |
 | `components/ui/*` (21 file) | `components/ui/` | shadcn copy-in |
 | `features/dictation/components/DictationCard.tsx`, `DictationSummary.tsx`, `DictationEmptyState.tsx` | `features/dictation/` | layout mobile |
 | `features/drill/components/GuidedDrillCard.tsx`, `LiveTranscriptPanel.tsx`, `LoopBar.tsx`, `ManualAbPanel.tsx` | `features/drill/` | |
@@ -574,7 +618,7 @@ Danh sách port:
 | `features/lookup/components/LookupCard.tsx`, `PanelLookupInput.tsx`, `LookupStack.tsx` | `features/lookup/` | bỏ page overlay |
 | `features/lookup/hooks/useTextLookup.ts`, `useLookupPreference.ts`, `tts-playback.ts`, `ai-gloss.ts`, `copy.ts` | `features/lookup/` | inject native fetch + storage |
 | `features/page-subtitle/components/PageSubtitleSettings.tsx`, `PageSubtitlePreview.tsx`; `features/page-subtitle/page-subtitle-settings-view.ts` → `lib/page-subtitle-settings.ts` | `mobile/src/screens/PageSubtitleSettings.tsx` (view-model thuần chuyển vào `lib/page-subtitle-settings.ts`) | Port cho mobile (owner 2026-12-15): chỉ surface in-video, bỏ placement toggle + preview/copy thanh dưới, control ≥44pt, preview nằm trong màn Phụ đề; style resolver dùng chung `lib/page-subtitle-style.ts` |
-| `features/dictation-game/components/*` + `art.ts` + `copy.ts` + `rules.ts` + `journey.ts` + `library.ts` + `stage.ts` + `story.ts` + `share*.ts` + CSS + `hooks/*` | `features/game/` | thay `getRiffStorage` bằng `@/platform/storage` |
+| `features/dictation-game/` (`art.ts`, portrait, `journey.ts`, `library.ts`, `share.ts`, copy, hook) | `mobile/src/game/`, `mobile/src/state/{journey-view,library-view,use-dictation-game}.ts`, `screens/{Journey,Library}.tsx` | bảng trận đấu, thẻ, canvas share và CSS đánh nhau import thẳng từ `components/game/`; store ở `lib/dictation-game` |
 | `features/translation/ai-translation*.ts`, `hooks/useRiffTranslation.ts`, `hooks/useTranslationPreference.ts`, `hooks/useSegmentTranslations.ts`, `translation-view.ts`, `youtube-translation.ts` | `features/translation/` | bỏ background messaging; gọi caption/AI trực tiếp |
 | `features/ai/copy.ts`, `features/translation/ai-translation.ts` | `features/translation/` | prompt + copy dùng chung |
 | `public/live-transcribe-worklet.js` | `public/` | |
@@ -647,6 +691,7 @@ progress:<videoId>
 ai:key:<providerId>
 ai-translation:<videoId>
 game:dictation
+game:play
 ```
 
 Key mobile thêm:
@@ -659,7 +704,7 @@ mobile:meta                  # { version: 1, installedAt, lastVersion }
 mobile:reader-history        # Trình duyệt dịch (§6.10): { version: 1, entries: [{ title, url, source, openedAt }] }, tối đa 30 mục, validate nghiêm toàn bộ-khi-đọc
 ```
 
-Không lưu: audio, take, chat history, kết quả lookup, toàn văn bài báo hay bản dịch đoạn của Trình duyệt dịch (chỉ metadata lịch sử đọc ở key trên). Xoá toàn bộ dữ liệu trong Cài đặt xoá mọi key trong storage area dùng chung (gồm `mobile:reader-history`); lịch sử đọc còn xoá được từng mục và toàn bộ ngay trên trang chủ Trình duyệt dịch (§6.10).
+Không lưu: audio, take, chat history, kết quả lookup, toàn văn bài báo hay bản dịch đoạn của Trình duyệt dịch (chỉ metadata lịch sử đọc ở key trên). Xoá toàn bộ dữ liệu trong Cài đặt xoá mọi key trong storage area dùng chung (gồm `mobile:reader-history`) và đưa trò chơi đang giữ trong bộ nhớ (hành trình, trạng thái, câu đã tính) về đầu; lịch sử đọc còn xoá được từng mục và toàn bộ ngay trên trang chủ Trình duyệt dịch (§6.10).
 
 API key:
 
@@ -705,7 +750,7 @@ export function nativeFetch(input: RequestInfo | URL, init?: RequestInit): Promi
   - `fetchAndroidTranscript(id, { fetch: nativeFetch })`
   - `createAiClient`/`requestAiTranslation` nhận `fetchImpl`
   - `lib/lookup.ts` thêm tham số `fetchImpl` (thay đổi nhỏ, giữ default `fetch` để test extension).
-- Mọi request có timeout 10s (caption) / 30s (AI) / 8s (dictionary).
+- Mọi request có timeout 10s (caption) / 30s (AI) / 8s (dictionary). Lấy phụ đề tiếng Anh lúc mở video (reply ANDROID và track) cũng gửi lại một lần sau 3,5 s như InnerTube ở §6.2, trong cùng 10 s; rời Home hay Player thì thôi, không gửi thêm request nào cho lượt đó; riêng lượt lấy bản dịch `tlang=vi` không gửi lại vì YouTube giới hạn tần suất đường đó.
 
 ### 8.2. Player
 
@@ -729,24 +774,33 @@ export type PlayerAdapter = {
 
 - `playerVars`: `controls: 1`, `rel: 0`, `modestbranding: 1`, `playsinline: 1`, `fs: 0` (tắt fullscreen native của YouTube để app tự làm fullscreen giữ overlay), `origin: window.location.origin`.
 - Poll `getCurrentTime()` bằng `requestAnimationFrame`, throttle 100ms; khi pause/background dừng poll. Poll chỉ ghi state khi câu đang phát (hoặc play/pause) thực sự đổi — không re-render cả transcript 10 lần/giây khi Xem đang chạy (chủ app 2026-12-13: chạm chữ trên Android bị chậm/khó ăn vì churn này; Luyện video đứng nên mượt hơn).
-- `getDuration()` thay đổi hoặc time nhảy > 1.5s → nghi ad/seek ngoài ý muốn.
+- **Nhận quảng cáo ở Xem (2026-12-24):** so duration player đang báo với độ dài video đã lưu (`VideoRecord.durationMs`); lệch quá 2 s là quảng cáo, dải thông báo tự mất khi duration khớp lại (còn dải thì vẫn poll, kể cả lúc state cache chưa báo đang phát). Còn dải thì không highlight, không cuộn và không lưu vị trí theo đồng hồ đó. Chỉ khi độ dài không rõ mới dùng cách cũ: `getDuration()` đổi hoặc time nhảy > 1,5 s giữa hai lần poll. Quảng cáo phát đủ 90 s thì thôi tin độ dài đã lưu trên player đó (xem **Độ dài đã lưu sai**).
+- **Mở player thử lại một lần (2026-12-24):** IFrame API tải lần đầu tối đa 8 s, hỏng thì tải lại (script mới) với 15 s. Player: nếu sau 5 s player đầu chưa sẵn sàng thì tạo thêm player thứ hai **bên cạnh** (không huỷ player đầu, để lượt tải chậm không bị bỏ phí); cái nào sẵn sàng trước được dùng, cái kia bị huỷ; mỗi cái tối đa 15 s (player đầu báo hỏng sớm thì thử cái thứ hai ngay), cả hai hỏng mới hiện lỗi như cũ. Lỗi có mã từ player (`101/150/153`…) không thử lại; rời Player giữa chừng thì huỷ luôn.
+- **Danh sách câu hiện trước player (2026-12-24, lỗi mở lần đầu trên Android):** đọc xong phụ đề là hiện tiêu đề, danh sách câu và card (Xem / Luyện / Nghe chép); trong lúc player còn nạp thì **Phát** từng hàng, các nút trên card, ô gõ và hộp hỏi quyền micro đều chờ. Nghe chép vẫn ẩn chữ. Mở vào Xem (autoplay) mà đã chuyển sang Luyện/Nghe chép trước khi player tới thì player bị dừng.
+- **Chờ seek tới nơi (2026-12-24):** `getCurrentTime()` của IFrame là bản cache, còn giữ vị trí cũ một lúc sau khi seek. Sau seek đầu lượt, loop chỉ nhận đồng hồ khi nó vào khoảng `[start-650, start+1000]`, player đã báo duration khác 0 **và đang phát**: IFrame thật báo đúng duration lúc còn cued và báo luôn mốc seek làm current time lúc unstarted, nên chưa phát thì chưa tính là tới. Đồng hồ **đang chạy** ở chỗ khác quá 3 s thì dừng lượt, hiện dải bị cắt. Lúc đó **Dừng** vẫn dừng được.
+- **Nhận quảng cáo trong lượt (2026-12-24):** duration khác 0 lệch quá 2 s (dài hơn hay ngắn hơn) so với độ dài video đã lưu là quảng cáo. Chỉ khi độ dài không rõ mới học từ player (số dài nhất từng báo mà đủ chứa câu; ngắn hơn quá 1,5 s là quảng cáo; quên khi **Dừng** hoặc khi quá hạn). Sau quảng cáo (hoặc sau lúc chưa có duration) gửi lại seek đầu câu một lần. Quảng cáo đang phát giữa lượt đã tới câu thì dừng lượt ngay; quảng cáo trước câu thì chờ, mỗi lượt tối đa 90 s. Độ dài đã lưu mà sai thì lượt vẫn kết thúc bằng dải bị cắt ở mốc 90 s; mức chờ này tính cả lúc quảng cáo đang pause. Lệnh seek không bị kẹp theo duration đang báo. Giới hạn đã biết (2026-12-24): video **không có độ dài đã lưu** thì quảng cáo đầu video có thể làm lượt kết thúc mà không hiện dải và không phát câu; app học được độ dài rồi nên bấm lại là phát đúng.
+- **Độ dài đã lưu sai (2026-12-24, video bị cắt ngắn sau khi lưu):** quảng cáo phát đủ 90 s (cộng dồn cả Xem lẫn Nghe chép/Luyện; lúc pause không tính; video quay lại thì đếm lại từ đầu) thì trên player đó bỏ độ dài đã lưu, dùng cách học từ player như khi không rõ độ dài. Khi đầu một câu phát được trong video có độ dài khác (lệch quá 2 s) thì đó là độ dài mới: dùng tiếp và ghi lại vào `VideoRecord.durationMs`; trùng độ dài cũ thì tin lại độ dài cũ. Giới hạn đã biết: quảng cáo dài hơn 90 s vẫn còn ở lần bấm sau mà đồng hồ của nó chạy đúng qua đầu câu thì độ dài của quảng cáo bị ghi nhầm; video thật quay lại, sau thêm 90 s phát, câu phát được đầu tiên ghi lại độ dài đúng ngay trong phiên đó.
+- **Lượt bị cắt (2026-12-24):** chỉ gọi là quảng cáo khi có thứ khác thật sự đang chạy: sau khi seek đã tới mà đồng hồ ra ngoài `[start-500, end+1500]` (hạ cánh sớm thì lấy mốc đó; bỏ qua lúc buffering), seek không tới vì đồng hồ chạy chỗ khác, hoặc quảng cáo quá hạn: dải “Video đã nhảy khỏi câu, có thể do quảng cáo.” + **Tiếp tục câu**.
+- **Tải chậm (2026-12-24):** không có gì chạy (buffering, `-1`, chưa có duration, đồng hồ đứng) không phải quảng cáo. Sau 0,7 s nút phát hiện **Đang tải…** (vẫn chạm để dừng); 12 s không tiến triển thì dừng lượt, dải “Video tải chậm. Thử lại?” + **Thử lại**. Không báo chậm khi dấu hiệu quảng cáo đang bật, hay khi player unstarted (`-1`) ngay sau một quảng cáo (khoảng đó tính vào mức chờ 90 s, nút phát hiện **Đang tải…**; áp cả Xem). Người học tự pause sau khi câu đã chạy quá 2 s thì lượt kết thúc im lặng như cũ. Ở Xem, chạm nút Play giữa khung (hay **Phát** từng hàng) mà video chưa chạy thì nút quay vòng + “Đang tải…”, sau 12 s hiện cùng dải Thử lại. Dải mất khi đổi câu, đổi chế độ, phát lượt mới hay ghi âm.
+- **Video không phát được (2026-12-24):** app nghe `onError`. `101/150` (và `playableInEmbed: false` đã có trong reply ANDROID dùng để lấy phụ đề, hiện ngay, lưu trên `VideoRecord`) → “Chủ video không cho phát ngoài YouTube.” + **Chọn video khác**; `100` → “Video đã bị gỡ hoặc để riêng tư.” + **Chọn video khác**; mã khác → “Không phát được video này.” + **Thử lại**. Cạnh **Chọn video khác** có thêm **Thử lại** nhỏ (nút phụ): đọc lại reply phụ đề (bỏ qua bản đã lưu, vì chủ video có thể đã cho nhúng lại) rồi dựng lại player. Thông báo nằm trong khung video, thay nút Play và phụ đề; mọi nút cần tiếng (Nghe câu, Nghe mẫu, Phát từng hàng, Nghe thử A/B) bị khoá; ghi âm vẫn dùng được. Mount hỏng có mã dùng cùng câu chữ ở vùng dưới.
+- Vào Nghe chép/Luyện thì dừng video, rời hai mode đó thì kết thúc lượt; mở player ở Xem không bị tạm dừng.
 - Autoplay: vào trang Xem tự phát một lần khi player sẵn sàng (mỗi adapter một lần; quay lại Xem sau Luyện/Nghe chép không phát lại nếu đã tự phát trước đó trong cùng lần mở video — chủ app 2026-12-13). WKWebView có thể từ chối autoplay có tiếng (đã xác nhận trên simulator: cả `playVideo()` sau cue lẫn `autoplay: 1` đều bị chặn, khung hình đen và chrome của YouTube mờ đi) nên khi đang dừng ở Xem luôn có nút Play nổi giữa khung video để bấm phát ngay bằng một chạm thật. Nghe chép/Luyện không autoplay liên tục: vẫn cần bấm “Nghe câu”/nút Phát từng hàng.
 - Loop:
   - `lib/loop.ts` state machine; một lượt cho Nghe chép/Luyện (`repeats: 1`, `gapMs: 0`) và replay thủ công.
   - Tick: `loopTick(state, performance.now(), player.getTimeMs(), { frameMs })`.
   - Action `seek` → `seekTo`; `play`/`pause` → adapter.
   - Stop threshold dùng `stopAtMs`/`frameMs`; pause tại `end - safety` (12–30ms) rồi seek về start.
-  - Nếu `currentTime` lệch khỏi `[start-500, end+1500]` khi đang loop → `loopStop('ad' | 'video-changed')`, hiện banner, không tự chạy lại.
+  - Nếu `currentTime` lệch khỏi `[start-500, end+1500]` khi đang loop → `loopStop('ad' | 'video-changed')`, hiện banner, không tự chạy lại (cách áp dụng: bullet **Lượt bị cắt** ở trên).
 - Ads:
-  - IFrame API không cho biết ad như DOM. Dùng heuristic: duration thay đổi, time nhảy, state buffering kéo dài.
-  - Không chặn ad. Khi nghi ad: pause loop, banner “Đang quảng cáo”, cho người học bấm **Tiếp tục câu** sau ad.
+  - IFrame API không cho biết ad như DOM. Dùng duration so với độ dài đã lưu (**Nhận quảng cáo** ở trên); buffering kéo dài là tải chậm, không phải ad.
+  - Không chặn ad. Ad cắt ngang lượt đang chạy: pause loop, hiện banner, cho người học bấm **Tiếp tục câu**; ad chạy trước khi câu kịp bắt đầu thì chờ hết ad rồi phát câu (§8.2 **Nhận quảng cáo trong lượt**).
 - Fullscreen:
   - App tự làm fullscreen (owner request 2026-12-15): nút Maximize2 (≥44pt) nổi ở góc trên-phải khung video, hiện ~1.5s khi vào video hoặc mỗi lần chạm video rồi tự ẩn; không nằm ở header. Cross-origin iframe không gửi click/hover sang parent nên tap được bắt qua `window.blur`, chỉ khi `document.activeElement` là iframe YouTube và trang đang hiện (bỏ qua lúc đổi app/ẩn), rồi focus lại parent để lần chạm sau còn bắt; không dùng lớp phủ chặn video vì sẽ làm mất tap vào controls YouTube.
   - Nút bật stage `fixed inset-0 z-50` nền đen, khung video 16:9 căn giữa vừa viewport (`width: min(100vw, calc(100dvh * 16 / 9))`), overlay phụ đề vẫn phủ trên video (§6.3); không có top bar cố định.
   - Trong fullscreen, nút Minimize2 (≥44pt) ở góc trên-phải màn hình (né safe-area, phủ tạm lên góc video) dùng **cùng logic** với nút Maximize2: hiện ~1.5s khi vào fullscreen hoặc mỗi lần chạm video rồi tự ẩn. Fallback không phụ thuộc focus iframe: chạm vùng nền đen/letterbox của stage cũng hiện lại nút; nếu WebView bỏ qua `window.focus()` khiến iframe vẫn giữ focus (kiểm tra `document.activeElement` sau ~100ms), nút Minimize2 giữ hiện liên tục đến khi thoát thay vì tự ẩn — không thể kẹt fullscreen. Timer focus/kiểm tra được clear khi unmount/đổi state. Khi vào fullscreen, app ẩn system bars native (status bar + navigation/gesture bar trên Android, status bar + home indicator trên iOS) qua `SystemBars.hide()`, hiện lại khi thoát/unmount (`SystemBars.show()`); khung 16:9 và cỡ phụ đề `cqw` tự adaptive khi xoay máy/đổi kích thước cửa sổ (app vốn edge-to-edge nên ẩn/hiện bars không đổi kích thước viewport). Ẩn nút fullscreen gốc của YouTube bằng `fs: 0` để mọi lối phóng to đều qua stage của app; khoá scroll body khi fullscreen; back Android cũng thoát fullscreen; rời Player tự đóng. Xoay máy chỉ đổi kích thước khung (portrait width-limited, landscape height-limited), không reload iframe; wrapper ngoài cùng/body/nút luôn có trong cây DOM để đổi class không remount iframe.
   - Stage đổi class trên wrapper ngoài cùng, không đổi cây DOM quanh iframe, nên player không remount.
 - Background: `@capacitor/app` `appStateChange` → pause + `loopStop('hidden')`.
-- Lỗi embed (`101/150`) → card “Video không cho nhúng”; cho mở YouTube ngoài.
+- Lỗi player: xem **Video không phát được** ở trên.
 
 **P0 phải xác nhận:** IFrame API chạy trong WebView iOS với `origin` `capacitor://localhost` (default; app đã boot đúng với scheme này). YouTube có thể từ chối origin này. `iosScheme` **không thể** là `http`/`https` (WKWebView đã xử lý hai scheme này — Capacitor docs), nên fallback là `server.url` tới một local https origin (dev-only; `server.url` không dành cho production theo Capacitor docs) hoặc chấp nhận giới hạn. Lần chạy `iosScheme: 'https'` cho WebView trắng (2026-12-13) đúng như tài liệu. Android `https://localhost` kiểm sau.
 
@@ -774,13 +828,15 @@ fetchAndroidTranscript(videoId, {
 5. Thất bại → map reason → UI; giữ cache cũ nếu có; cho retry 1 lần.
 6. Dịch VI:
    - Nếu bật dịch + nguồn YouTube: gọi `fetchAndroidTranscript(videoId, { translateTo: 'vi', preferNativeVi })`.
-   - Lưu `mobile:vi:<id>`; map segment theo `startMs` (dung sai ±500ms, khớp `TRANSLATION_NEAREST_MS`).
+   - Lưu `mobile:vi:<id>`; mỗi cue dịch thuộc nhiều nhất một câu theo ô thời gian của câu (`sentenceCell`, design spec §6.6, 2026-12-24); cue ghi công và cue hết trước câu tiếng Anh đầu tiên không hiện.
    - Nếu track VI native có sẵn, đánh dấu `translated: false`; nếu `tlang`, `translated: true`.
 7. AI translation: chỉ khi nguồn AI hoặc fallback được bật; dùng `AI_TRANSLATION_SYSTEM_PROMPT`, batch tối đa 3 câu, cache `ai-translation:<id>`.
 
 Không dùng YouTube Data API chính thức (`captions.download` cần OAuth chủ video).
 
-Track selection / parse / merge: `lib/youtube.ts` nguyên.
+Track selection / parse: `lib/youtube.ts`; gộp câu: `lib/segmentation.ts` (design spec §6.4).
+
+**Cache theo parser (2026-12-24):** video đã lưu có `parserVersion` cũ được tải và gộp lại khi mở (lỗi/offline hoặc quá 3,5 giây chưa có trả lời thì mở bằng bản cũ; trả lời về muộn chỉ được lưu cho lần mở sau, không đổi màn đang mở; dán link hay chọn kết quả tìm khi tải lỗi cũng mở bản đã lưu); cache `mobile:vi:<id>` cũng bỏ qua bản khác `parserVersion`. Câu đang làm map theo thời gian; câu trả lời Nghe chép không còn khớp bị bỏ.
 
 Lỗi và copy:
 
@@ -851,6 +907,7 @@ export type SpeechEngine = {
 - WebSocket `LIVE_TRANSCRIBE_WS_URL`, setup message từ `lib/live-transcribe`.
 - Audio: `getUserMedia` → `AudioContext` → `AudioWorklet` 16kHz PCM16 → chunk 100ms → base64.
 - Reuse `live-transcribe-worklet.js`, `buildLiveAudioMessage`, `applyLiveServerEvent`.
+- **Đệm trước setup (2026-12-24):** audio ghi được trong lúc xin token/mở socket được giữ đủ trần một take (15 s, 150 chunk) rồi gửi khi setup xong, nên mạng chậm không làm mất đầu câu.
 - Kết nối lỗi → báo lỗi; không tự chuyển OS.
 
 **Recording:**
@@ -864,6 +921,8 @@ export type SpeechEngine = {
 - **Pause video trước khi ghi** (hard rule): mobile chờ video dừng thật (poll `isPaused`, trần 3s dùng chung `PAUSE_WAIT_TIMEOUT_MS`) trước khi mở micro; không dừng được thì không ghi và hiện copy `pause-timeout` của extension (chủ app 2026-12-13/14 — trước đây chỉ `pause()` rồi chờ settle 150ms không kiểm chứng).
 - **Tự dừng theo trần như extension:** take tự dừng ở `autoStopMs(câu)` = min(15s, max(6s, thời lượng câu + 2s)) dùng chung `lib/recorder`; đồng hồ trên thẻ hiện `đã ghi / trần`. Nghe chép: Kiểm tra cũng dừng lượt phát như Xem đáp án, và tốc độ chọn áp dụng ngay cho lượt đang phát (không chỉ lượt sau) — parity extension 2026-12-14. Tốc độ nghe mẫu ở Luyện là dải riêng 0.5–2 (chips), không dùng tập `[0.75, 1]` của Nghe chép. Phát lại bản ghi lỗi hiện copy “Không phát được bản ghi — thử lại.” như extension (trước đây im lặng).
 - Không lưu take.
+- **Từ chối nhận dạng giọng nói vẫn ghi được (2026-12-24):** trạng thái quyền trên iOS gộp cả nhận dạng giọng nói, nên gặp `denied` app vẫn thử `getUserMedia` và để lỗi của nó quyết định; mở được micro thì coi là `granted`. Trang đang ẩn sau hộp xin quyền thì không bắt đầu ghi.
+- **Dừng Máy nghe (2026-12-24):** text về muộn của lượt cũ bị bỏ; lỗi xảy ra lúc đang dừng vẫn hiện; dừng khi engine OS còn đang khởi động vẫn gọi native stop, và lần khởi động đã hỏng trước đó được báo (không kết thúc im lặng với chữ rỗng); lỗi xảy ra lúc dừng mà đã nghe được chữ thì chỉ là dòng gợi ý, **Kiểm tra** vẫn bật (lỗi giữa chừng take vẫn chặn như cũ); recorder dừng lỗi vẫn kết thúc phiên Máy nghe.
 - **P2 spike (ticket #170, 2026-12-13, iPhone 18 Pro simulator iOS 27.2):** Recorder chạy thật: `getUserMedia` + `MediaRecorder` (`audio/mp4`, 6 giây ≈ 37–38 KB trên mock device), `AnalyserNode` có tín hiệu, phát lại bằng `<audio>` được. OS STT qua `@capgo/capacitor-speech-recognition` 9.0.1 chết ngay ở init (`KLSRERRORDOMAIN_300 Failed to initialize recognizer`) ở **cả ba** cấu hình (SpeechAnalyzer hiện đại / legacy on-device / server) **và cả khi chạy một mình không recorder** — tức lỗi của Speech framework trên simulator (input là `Mock audio device 1`, không có speech assets), không phải xung đột micro: blob ghi vẫn hoàn chỉnh y hệt trong mọi run có/không thử STT. Plugin `start()` **resolve `undefined`** khi recognizer lỗi ngay (không reject) — engine phải coi `error` event + không partial nào là session hỏng, không tin lời resolve. Probe on-device lệch nhau theo path (modern=false, legacy=true) trong khi cả hai đều init hỏng trên simulator.
   - **Quyết định:** giữ thiết kế đồng thời của §8.5 (recorder + OS STT session chạy cùng lúc; Gemini dùng chung mic stream của take khi bật). Engine OS: probe `isOnDeviceRecognitionAvailable(en-US)`; chỉ dùng đường **on-device** (không bao giờ fallback server-based — giữ lời hứa “Trên máy”); init lỗi ở path hiện đại thì thử lại một lần bằng legacy `preferLegacyRecognizer` (vẫn on-device), hỏng nữa thì báo unavailable. STT hỏng/không có → card vẫn ghi/nghe lại được, hint “Không có Máy nghe”, Kiểm tra tắt (đúng §6.5), không chặn luồng.
   - **Gemini Live trên iOS (sửa 2026-12-13, sau #173):** WKWebView bỏ qua option `sampleRate: 16000` của `AudioContext` (chạy ở tốc độ phần cứng 44.1/48 kHz) nên kiểm tra rate cứng như extension làm session chết ngay — bản mobile chấp nhận rate thật và worklet (`mobile/public/live-transcribe-worklet.js`, bản sao có lệch có chủ đích duy nhất so với extension) resample tuyến tính về 16 kHz; rate lấy từ `processorOptions.inputSampleRate` (fallback `sampleRate` trong scope worklet). Lỗi mở capture (không có AudioContext/worklet) có copy riêng (`GEMINI_ERROR_CAPTURE`) khác lỗi socket (`GEMINI_ERROR_FAILED`). Server frames có thể đến dạng `Blob` (binaryType mặc định) — engine đọc đủ string/ArrayBuffer/Blob như extension (`readServerText`); bỏ sót Blob khiến `setupComplete` vô hình và session chết kiểu setup-timeout (đã kiểm chứng trên simulator với key thật: session sống, panel TRỰC TIẾP; transcript chữ vẫn là manual QA máy thật do mic simulator câm).
@@ -908,7 +967,7 @@ Nguồn hiệu lực trên mobile:
 **`/btw`:**
 
 - Chỉ khi `aiBtwEnabled` + provider configured.
-- **#184 (đã nối):** điểm vào là nút Hỏi AI ở header Player (ẩn ở Nghe chép như extension để đáp án không rò qua chat; ẩn hẳn khi `aiBtwEnabled` tắt theo yêu cầu chủ app 2026-12-13 — kể cả nút hỏi-nhanh và chữ `/btw` trong placeholder ở Home; bật nhưng chưa cấu hình thì bấm hiện hint, không gửi request nào) và gõ `/btw …` trong sheet Tra từ. Context picker Câu này (đóng băng câu ở lúc mở sheet) / Cả video (truncate 12.000 ký tự như extension), khoá sau lượt trả lời đầu; New chat mở khoá và dùng system prompt mới. Custom system prompt + cờ bật/tắt ở tab AI như extension. Hook nằm ở Player: đóng sheet cho lượt đang chạy tiếp, Stop/đổi video (unmount Player) abort; history tối đa 24 tin trong memory, không persist, không storage key nào chứa chat. Parser/prompt/context port nguyên văn từ `features/ai/btw.ts` sang `mobile/src/state/btw.ts`. **Bổ sung theo yêu cầu chủ app (2026-12-13):** Home có ô tra từ/câu (mở sheet Tra từ như Player, khi `lookupEnabled`) và nút Hỏi AI hỏi-nhanh không ngữ cảnh kiểu popup extension (`POPUP_BTW_SYSTEM_PROMPT`, không picker ngữ cảnh, gõ `/btw …` trong sheet Tra từ ở Home cũng mở chat này seeded câu hỏi); nút bật/tắt “Bật/Tắt” trong Settings dùng wrapper mobile cao 44pt (component dùng chung giữ nguyên kích thước extension).
+- **#184 (đã nối):** điểm vào là nút Hỏi AI ở header Player (ẩn ở Nghe chép như extension để đáp án không rò qua chat; ẩn hẳn khi `aiBtwEnabled` tắt theo yêu cầu chủ app 2026-12-13 — kể cả nút hỏi-nhanh ở Home; bật nhưng chưa cấu hình thì bấm hiện hint, không gửi request nào) và gõ `/btw …` trong sheet Tra từ. Context picker Câu này (đóng băng câu ở lúc mở sheet) / Cả video (truncate 12.000 ký tự như extension), khoá sau lượt trả lời đầu; New chat mở khoá và dùng system prompt mới. Custom system prompt + cờ bật/tắt ở tab AI như extension. Hook nằm ở Player: đóng sheet cho lượt đang chạy tiếp, Stop/đổi video (unmount Player) abort; history tối đa 24 tin trong memory, không persist, không storage key nào chứa chat. Parser/prompt/context port nguyên văn từ `features/ai/btw.ts` sang `mobile/src/state/btw.ts`. **Bổ sung theo yêu cầu chủ app (2026-12-13):** Home có nút **Tra từ/câu** ở đầu trang (mở sheet Tra từ như Player, khi `lookupEnabled`; 2026-12-24 thay ô tra từ) và nút Hỏi AI hỏi-nhanh không ngữ cảnh kiểu popup extension (`POPUP_BTW_SYSTEM_PROMPT`, không picker ngữ cảnh; gõ `/btw …` trong ô của Home hoặc trong sheet Tra từ cũng mở chat này seeded câu hỏi); tuỳ chọn bật/tắt trong Settings là switch riêng của mobile (2026-12-24, thay nút “Bật/Tắt” cao 44pt).
 - Context: Câu này (freeze khi mở) / Cả video (truncate).
 - History tối đa 12 lượt trong memory; không persist.
 - Stop/New chat/video change → abort.
@@ -919,7 +978,7 @@ Nguồn hiệu lực trên mobile:
 - **Share:** game canvas `toBlob` → `Filesystem.writeFile` vào `Cache` → `Share.share({ files: [uri] })`; fallback `navigator.share` nếu có.
 - **Back:** `@capacitor/app` `backButton` → `navigation.back()`.
 - **Keyboard:** `@capacitor/keyboard` `resize: 'body'`; input trong sheet dùng `scrollIntoView` khi focus.
-- **Safe area:** CSS `env(safe-area-inset-*)`; status bar style theo theme.
+- **Safe area:** CSS `env(safe-area-inset-*)`; status bar style theo theme **của app**, không theo thiết bị (2026-12-24): `setSystemBarsStyle` — theme `system` → `Default`, tối → `Dark`, sáng → `Light` (best-effort). Trên iOS chỉ đổi màu chữ status bar là chưa đủ (máy tối + app sáng vẫn có dải mờ xám, bàn phím tối, vùng đen sau bàn phím), nên plugin nội bộ `AppAppearance` (`ios/App/App/CapacitorView.swift`) đặt `overrideUserInterfaceStyle` cho view controller và window theo theme app; `system` gỡ override để `prefers-color-scheme` lại theo thiết bị. Android không đổi.
 - **Splash:** ẩn sau khi load index + apply theme.
 - **Theme boot:** đọc theme từ IDB trước render (hoặc inline script đọc localStorage mirror) để tránh flash; mirror theme vào `localStorage` như extension.
 - **Clipboard:** `navigator.clipboard.readText()` trong gesture; fallback plugin nếu WebView chặn.
@@ -979,6 +1038,7 @@ type StorageError = 'quota' | 'invalid' | 'unavailable';
 - Bundle initial < 450KB gzip; lazy-load Journey/game/lookup.
 - Poll player 10Hz khi active, 0 khi pause/background (kể cả lúc phát nền opt-in — native session giữ audio, poll Xem dừng khi `document.hidden`).
 - Scroll transcript dùng `content-visibility: auto` nếu list dài; không render 1000 row cùng lúc.
+- Player (2026-12-24): hàng danh sách câu và transcript Xem ngoài khung nhìn dùng `content-visibility: auto` (trừ hàng đang chọn, để không cắt bóng); `SentenceList` được memo nên gõ đáp án không render lại danh sách; waveform và đồng hồ ghi âm nằm ngoài React state của màn nên khi ghi không render lại Player.
 - Ghi settings debounce 300ms; progress 1s; flush khi background.
 
 ### Accessibility
@@ -1259,6 +1319,7 @@ Một bản mobile được coi là “xong v1” khi:
 | `ai-translation:<id>` | `AiTranslationCache` | 90 ngày, 100 video/10.000 entry |
 | `ai-answer:<hash>` | `AiAnswerEntry` | 90 ngày, 2.000 entry |
 | `game:dictation` | `DictationGameProfile` | — |
+| `game:play` | `DictationGamePlay` | tuần: 7 ngày |
 | `mobile:vi:<id>` | VI transcript | 7 ngày |
 | `mobile:dictation:<id>` | `DictationSession` | LRU 20 |
 | `mobile:practice:<id>` | `{ index, updatedAt }` | LRU 20 |

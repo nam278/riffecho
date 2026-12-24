@@ -65,6 +65,13 @@ describe('SentenceList Phát button (#210)', () => {
     );
     expect(button).not.toBeNull();
     expect(button?.className).toContain('size-11');
+    // No square frame around the circle (`.btn-press` draws one per skin);
+    // focus and press stay visible without it.
+    expect(button?.className).not.toContain('btn-press');
+    expect(button?.className).toContain('focus-visible:outline-3');
+    expect(button?.querySelector('span')?.className).toContain(
+      'group-active:bg-muted',
+    );
     await act(async () => {
       button?.click();
     });
@@ -83,5 +90,43 @@ describe('SentenceList Phát button (#210)', () => {
       button?.click();
     });
     expect(onPlay).toHaveBeenCalledWith(0);
+  });
+
+  // The current row carries two chips; neither may push it to a second line.
+  it('never wraps the chips of a concealed row', async () => {
+    const container = await renderList(true, vi.fn());
+    const meta = container.querySelector('li > div > span:not([aria-hidden])');
+    expect(meta?.className).toContain('whitespace-nowrap');
+    expect(meta?.className).not.toContain('flex-wrap');
+  });
+
+  // Băng từ spaces capitals out: the queue line keeps them tight and, when
+  // it is still too long, the time gives way, never the chips or Phát.
+  it('cannot run into Phát', async () => {
+    const container = await renderList(true, vi.fn());
+    const meta = container.querySelector('li > div > span:not([aria-hidden])')!;
+    const [time, chip] = [...meta.children];
+
+    expect(meta.className).toContain('tracking-normal!');
+    expect(meta.className).toContain('overflow-hidden');
+    expect(time?.className).toContain('truncate');
+    expect(time?.className).toContain('min-w-0');
+    expect(chip?.className).toContain('shrink-0');
+  });
+
+  // A queue row holds no text, so number, time, chips and Phát share a line.
+  it('keeps a concealed row on one line', async () => {
+    const container = await renderList(true, vi.fn());
+    for (const row of container.querySelectorAll('li > div')) {
+      const play = row.querySelector('button');
+      expect(play?.parentElement).toBe(row);
+      expect(row.className).toContain('items-center');
+      expect(row.textContent).toMatch(/\d:\d\d–\d:\d\d/);
+    }
+    expect(container.querySelectorAll('li > div')).toHaveLength(2);
+    // The placeholder height of a skipped row matches the shorter row.
+    expect(container.querySelectorAll('li')[1]?.className).toContain(
+      'contain-intrinsic-size:auto_3.75rem',
+    );
   });
 });

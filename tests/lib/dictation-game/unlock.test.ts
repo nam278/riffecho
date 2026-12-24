@@ -6,15 +6,38 @@ import {
   DICTATION_GAME_VOLUME_2,
   DICTATION_GAME_VOLUME_3,
   advanceDictationGameProfileToRun,
+  applyDictationGameCheck,
   applyDictationGameCommand,
-  countDictationGameCheck,
+  createDefaultDictationGamePlay,
   createDefaultDictationGameProfile,
   dictationGameFinalStatus,
   dictationGameVolumeForProfile,
   jumpDictationGameProfileToNextBoss,
   unlockAllDictationGameProfile,
+  type DictationGameCommand,
+  type DictationGamePlay,
   type DictationGameProfile,
 } from '@/lib/dictation-game';
+
+/** A command over a profile and a play state with 90 boss damage. */
+function command(
+  profile: DictationGameProfile,
+  action: DictationGameCommand,
+  now: number,
+  play: Partial<DictationGamePlay> = { bossDamage: 90 },
+) {
+  const state = {
+    profile,
+    play: { ...createDefaultDictationGamePlay(), ...play },
+  };
+  const outcome = applyDictationGameCommand(state, action, now);
+  return {
+    ...outcome,
+    before: state,
+    profile: outcome.state.profile,
+    play: outcome.state.play,
+  };
+}
 
 function profileAt(tribulation: number): DictationGameProfile {
   const base = createDefaultDictationGameProfile(1);
@@ -102,10 +125,11 @@ describe('unlockAllDictationGameProfile', () => {
   });
 
   it('keeps a previously counted check intact', () => {
-    const checked = countDictationGameCheck(
-      createDefaultDictationGameProfile(1),
-      new Set(),
-      'video|segment',
+    const checked = applyDictationGameCheck(
+      {
+        profile: createDefaultDictationGameProfile(1),
+        play: createDefaultDictationGamePlay(),
+      },
       { correct: 4, near: 0, missing: 0, wrong: 0, total: 4, extras: [] },
       { now: 2 },
     );
@@ -208,11 +232,7 @@ describe('jumpDictationGameProfileToNextBoss', () => {
 
 /** `RIFFECHO_QUYEN` without the command queue: the run after the current one. */
 function toNextVolume(profile: DictationGameProfile, now: number) {
-  return advanceDictationGameProfileToRun(
-    profile,
-    profile.journey.runs + 1,
-    now,
-  );
+  return command(profile, { action: 'volume', targetRuns: null }, now).profile;
 }
 
 describe('advancing to the next volume (RIFFECHO_QUYEN)', () => {
@@ -269,16 +289,14 @@ describe('advancing to the next volume (RIFFECHO_QUYEN)', () => {
 
   it('lets the next counted check open the new volume from its start', () => {
     const next = toNextVolume(firstRunAt(12), 99);
-    const checked = countDictationGameCheck(
-      next,
-      new Set(),
-      'video|segment',
+    const checked = applyDictationGameCheck(
+      { profile: next, play: createDefaultDictationGamePlay() },
       { correct: 4, near: 0, missing: 0, wrong: 0, total: 4, extras: [] },
       { now: 100 },
     );
 
-    expect(checked.reward?.tribulation).toBe(1);
-    expect(checked.reward?.ngoId).toBe('q2-ngo-1');
+    expect(checked.reward.tribulation).toBe(1);
+    expect(checked.reward.ngoId).toBe('q2-ngo-1');
     expect(checked.profile.journey.ngos).toEqual([
       'ngo-1',
       'ngo-2',
@@ -316,31 +334,61 @@ describe('applyDictationGameCommand', () => {
   it('runs RIFFECHO_PERFECT and RIFFECHO_BOSS through their patches', () => {
     const profile = profileAt(12);
 
-    expect(
-      applyDictationGameCommand(profile, { action: 'unlock' }, 99).profile,
-    ).toEqual(unlockAllDictationGameProfile(profile, 99));
-    expect(
-      applyDictationGameCommand(profile, { action: 'boss' }, 99).profile,
-    ).toEqual(jumpDictationGameProfileToNextBoss(profile, 99));
+    expect(command(profile, { action: 'unlock' }, 99).profile).toEqual(
+      unlockAllDictationGameProfile(profile, 99),
+    );
+    expect(command(profile, { action: 'boss' }, 99).profile).toEqual(
+      jumpDictationGameProfileToNextBoss(profile, 99),
+    );
+  });
+
+  it('drops only the boss damage on RIFFECHO_BOSS and RIFFECHO_QUYEN', () => {
+    const play = {
+      bossDamage: 90,
+      rage: 60,
+      tiers: { 'ngo-1': 'epic' as const },
+    };
+    for (const action of [
+      { action: 'boss' },
+      { action: 'volume', targetRuns: null },
+    ] as const) {
+      const outcome = command(profileAt(12), action, 99, play);
+
+      expect(outcome.play).toEqual({ ...outcome.before.play, bossDamage: 0 });
+    }
+    // Already on the boundary: the journey stays, the boss starts over.
+    const onBoundary = command(profileAt(8), { action: 'boss' }, 99, play);
+    expect(onBoundary.play.bossDamage).toBe(0);
+  });
+
+  it('opens ids as Thường on RIFFECHO_PERFECT, keeping the tiers held', () => {
+    const outcome = command(profileAt(12), { action: 'unlock' }, 99, {
+      tiers: { 'ngo-1': 'rare' },
+    });
+
+    expect(outcome.play.tiers).toEqual({ 'ngo-1': 'rare' });
+  });
+
+  it('returns the same state when nothing changes', () => {
+    const outcome = command(profileAt(8), { action: 'boss' }, 99, {});
+
+    expect(outcome.state).toBe(outcome.before);
   });
 
   it('pins the RIFFECHO_QUYEN target on first use so a replay never skips twice', () => {
     const stale = profileAt(12); // runs: 2
-    const first = applyDictationGameCommand(
-      stale,
-      { action: 'volume', targetRuns: null },
-      99,
-    );
+    const first = command(stale, { action: 'volume', targetRuns: null }, 99);
 
     expect(first.command).toEqual({ action: 'volume', targetRuns: 3 });
     expect(first.profile.journey).toMatchObject({ runs: 3, tribulation: 0 });
 
-    // Re-applied over the already advanced profile: unchanged.
-    const again = applyDictationGameCommand(first.profile, first.command, 100);
-    expect(again.profile).toBe(first.profile);
+    // Re-applied over the already advanced profile: unchanged, and the boss
+    // of the new run keeps its damage.
+    const again = command(first.profile, first.command, 100);
+    expect(again.state).toBe(again.before);
 
     // Re-applied over a late read of the pre-command profile: same journey.
-    const late = applyDictationGameCommand(stale, first.command, 100);
+    const late = command(stale, first.command, 100);
     expect(late.profile.journey).toEqual(first.profile.journey);
 
     // Re-applied after a check in the new run: progress is kept.
@@ -348,19 +396,13 @@ describe('applyDictationGameCommand', () => {
       ...first.profile,
       journey: { ...first.profile.journey, tribulation: 1 },
     };
-    expect(applyDictationGameCommand(played, first.command, 100).profile).toBe(
-      played,
-    );
+    expect(command(played, first.command, 100).profile).toBe(played);
   });
 
   it('resolves two RIFFECHO_QUYEN commands to two different runs', () => {
     const start = profileAt(12); // runs: 2
-    const first = applyDictationGameCommand(
-      start,
-      { action: 'volume', targetRuns: null },
-      99,
-    );
-    const second = applyDictationGameCommand(
+    const first = command(start, { action: 'volume', targetRuns: null }, 99);
+    const second = command(
       first.profile,
       { action: 'volume', targetRuns: null },
       100,

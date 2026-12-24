@@ -973,7 +973,7 @@ export function ArticleScreen({
   return (
     <div className="flex min-h-0 flex-1 flex-col text-foreground">
       <header
-        className="flex items-center gap-1 px-2 pt-2 pb-2"
+        className="flex items-center gap-3 px-2 pt-2 pb-2"
         ref={headerRef}
       >
         <button

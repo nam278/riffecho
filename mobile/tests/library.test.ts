@@ -23,6 +23,13 @@ vi.mock('capacitor-secure-storage-plugin', () => {
   };
 });
 
+// No network: whatever asks YouTube is offline.
+vi.mock('@/platform/native-http', () => ({
+  nativeFetch: async () => {
+    throw new TypeError('offline');
+  },
+}));
+
 import type { PracticeMode } from '@riff/lib/modes';
 import { createDefaultPageSubtitleStyle } from '@riff/lib/page-subtitle-style';
 import type { Progress, VideoRecord } from '@riff/lib/storage';
@@ -37,7 +44,9 @@ import {
   removeVideo,
   resolveResume,
   touchOpened,
+  type PlayerOpen,
 } from '@/state/library';
+import type { CaptionDeps, CaptionLoad } from '@/platform/captions';
 import {
   createIndexedDbArea,
   createMobileStorage,
@@ -64,7 +73,7 @@ function video(videoId: string, segmentCount = 3): VideoRecord {
       format: 'json3',
       lang: 'en',
       fetchedAt: 1_700_000_000_000,
-      parserVersion: 1,
+      parserVersion: PARSER_VERSION,
     },
   };
 }
@@ -137,8 +146,8 @@ describe('listRecents', () => {
     expect(recents[0].lastOpenedAt).toBe(55);
   });
 
-  it('falls back to segment 0 when the active segment is gone', async () => {
-    await seed('aaaaaaaaaaa', 100, 'seg_999999');
+  it('falls back to segment 0 when the saved id carries no time', async () => {
+    await seed('aaaaaaaaaaa', 100, 'mark_gone');
 
     const [item] = await listRecents(storage);
 
@@ -214,6 +223,38 @@ describe('prepareUrlOpen', () => {
       ok: false,
       reason: 'invalid-url',
     });
+    expect(await listRecents(storage)).toEqual([]);
+  });
+
+  it('opens the stored sentences of a video when offline', async () => {
+    const stored = video('bbbbbbbbbbb');
+    stored.transcript.fetchedAt = Date.now();
+    stored.transcript.parserVersion = PARSER_VERSION - 1;
+    await storage.putVideo(stored);
+
+    const result = await prepareUrlOpen(storage, 'https://youtu.be/bbbbbbbbbbb');
+
+    expect(result).toEqual({ ok: true, videoId: 'bbbbbbbbbbb', mode: 'watch' });
+    expect((await storage.getProgress('bbbbbbbbbbb'))?.lastOpenedAt).toBeGreaterThan(0);
+  });
+
+  it('does not stamp a stored video once the learner has left', async () => {
+    await storage.putVideo(video('bbbbbbbbbbb'));
+
+    const result = await prepareUrlOpen(
+      storage,
+      'https://youtu.be/bbbbbbbbbbb',
+      AbortSignal.abort(),
+    );
+
+    expect(result).toEqual({ ok: false, reason: 'fetch-failed' });
+    expect(await storage.getProgress('bbbbbbbbbbb')).toBeNull();
+  });
+
+  it('says why when offline and nothing is stored', async () => {
+    expect(
+      await prepareUrlOpen(storage, 'https://youtu.be/bbbbbbbbbbb'),
+    ).toEqual({ ok: false, reason: 'fetch-failed' });
     expect(await listRecents(storage)).toEqual([]);
   });
 
@@ -298,5 +339,113 @@ describe('loadPlayerOpen background audio setting', () => {
     expect((await loadPlayerOpen(storage, 'aaaaaaaaaaa'))?.backgroundAudio).toBe(
       true,
     );
+  });
+});
+
+describe('a video cached by an older parser', () => {
+  const ID = 'aaaaaaaaaaa';
+  const older = (): VideoRecord => {
+    const record = video(ID);
+    record.transcript.parserVersion = PARSER_VERSION - 1;
+    return record;
+  };
+
+  it('re-segments on open and resumes the sentence nearest in time', async () => {
+    await storage.putVideo(older());
+    storage.enqueueProgress(ID, progress({ activeSegmentId: 'seg_8000' }));
+    await storage.flush();
+    const next = video(ID, 2);
+    next.transcript.segments = [
+      { id: 'seg_300', startMs: 300, endMs: 7000, text: 'First.' },
+      { id: 'seg_7400', startMs: 7400, endMs: 12_000, text: 'Second.' },
+    ];
+    const load = vi.fn(async () => ({
+      ok: true as const,
+      video: next,
+      cached: false,
+    }));
+
+    const opened = await loadPlayerOpen(storage, ID, { loadCaptions: load });
+
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(opened?.video.transcript.segments).toEqual(next.transcript.segments);
+    expect(opened?.resumeIndex).toBe(1);
+  });
+
+  it('hands the refetch the signal of whoever is opening', async () => {
+    await storage.putVideo(older());
+    const load = vi.fn(async () => ({
+      ok: false as const,
+      reason: 'fetch-failed' as const,
+    }));
+    const { signal } = new AbortController();
+
+    await loadPlayerOpen(storage, ID, { loadCaptions: load, signal });
+
+    expect(load).toHaveBeenCalledWith(ID, expect.objectContaining({ signal }));
+  });
+
+  it('keeps the old transcript when the refetch fails', async () => {
+    await storage.putVideo(older());
+
+    const opened = await loadPlayerOpen(storage, ID, {
+      loadCaptions: async () => ({ ok: false, reason: 'fetch-failed' }),
+    });
+
+    expect(opened?.video.transcript.segments).toHaveLength(3);
+  });
+
+  it('opens the stored ones after 3.5 s; a late answer waits for the next open', async () => {
+    await storage.putVideo(older());
+    const next = video(ID, 2);
+    let answer = async () => {};
+    const load = vi.fn(
+      (_id: string, deps: CaptionDeps = {}) =>
+        new Promise<CaptionLoad>((resolve) => {
+          answer = async () => {
+            await deps.putVideo?.(next);
+            resolve({ ok: true, video: next, cached: false });
+          };
+        }),
+    );
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      let opened: PlayerOpen | null | undefined;
+      const opening = loadPlayerOpen(storage, ID, { loadCaptions: load }).then(
+        (result) => {
+          opened = result;
+        },
+      );
+      await vi.waitFor(() => expect(load).toHaveBeenCalled());
+      await vi.advanceTimersByTimeAsync(3_499);
+      expect(opened).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(1);
+      await opening;
+
+      await answer();
+
+      expect(opened?.video.transcript.segments).toHaveLength(3);
+      expect((await storage.getVideo(ID))?.transcript.segments).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('does not refetch a current one', async () => {
+    await storage.putVideo(video(ID));
+    const load = vi.fn();
+
+    await loadPlayerOpen(storage, ID, { loadCaptions: load });
+
+    expect(load).not.toHaveBeenCalled();
+  });
+
+  it('shows the nearest sentence in recents for a stale saved id', async () => {
+    await seed(ID, 100, 'seg_7600');
+
+    expect((await listRecents(storage))[0]).toMatchObject({
+      currentSegmentId: 'seg_8000',
+      currentSegmentIndex: 2,
+    });
   });
 });

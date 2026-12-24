@@ -6,6 +6,8 @@ import {
   activeSegmentIndexAt,
   dictationPreferredSegmentId,
   isAdJump,
+  isForeignDuration,
+  playerErrorNotice,
   seekTargetMs,
   shouldAutoScroll,
   fullscreenVideoWidthCss,
@@ -31,8 +33,19 @@ describe('activeSegmentIndexAt', () => {
     expect(activeSegmentIndexAt(SEGMENTS, 14_000)).toBe(2);
   });
 
-  it('returns -1 inside a gap between segments', () => {
+  it('returns -1 inside a long gap between segments', () => {
     expect(activeSegmentIndexAt(SEGMENTS, 10_000)).toBe(-1);
+  });
+
+  it('keeps the last sentence through a short gap', () => {
+    const close = [
+      { id: 'seg_0', startMs: 0, endMs: 4_000, text: 'One' },
+      { id: 'seg_5500', startMs: 5_500, endMs: 9_000, text: 'Two' },
+    ];
+    expect(activeSegmentIndexAt(close, 4_000)).toBe(0);
+    expect(activeSegmentIndexAt(close, 5_499)).toBe(0);
+    expect(activeSegmentIndexAt(close, 5_500)).toBe(1);
+    expect(activeSegmentIndexAt(close, 9_000)).toBe(-1);
   });
 
   it('returns -1 after the last segment ends', () => {
@@ -111,6 +124,42 @@ describe('isAdJump', () => {
   });
 });
 
+describe('isForeignDuration', () => {
+  it('compares the reported duration with the stored one', () => {
+    expect(isForeignDuration(428_000, 428_900)).toBe(false);
+    expect(isForeignDuration(428_000, 430_100)).toBe(true);
+    expect(isForeignDuration(428_000, 15_000)).toBe(true);
+  });
+
+  it('says nothing while a duration is missing', () => {
+    expect(isForeignDuration(428_000, 0)).toBe(false);
+    expect(isForeignDuration(0, 15_000)).toBe(false);
+  });
+});
+
+describe('playerErrorNotice', () => {
+  it.each([101, 150])('says the owner blocks embedding for %i', (code) => {
+    expect(playerErrorNotice(code)).toEqual({
+      text: 'Chủ video không cho phát ngoài YouTube.',
+      retry: false,
+    });
+  });
+
+  it('says a removed or private video is gone', () => {
+    expect(playerErrorNotice(100)).toEqual({
+      text: 'Video đã bị gỡ hoặc để riêng tư.',
+      retry: false,
+    });
+  });
+
+  it.each([2, 5, 153, 999])('offers another try for %i', (code) => {
+    expect(playerErrorNotice(code)).toEqual({
+      text: 'Không phát được video này.',
+      retry: true,
+    });
+  });
+});
+
 describe('videoWidthCss', () => {
   it('caps the video at 24dvh tall (no collapsed thumb state)', () => {
     expect(videoWidthCss()).toBe('min(100%, calc(24dvh * 16 / 9))');
@@ -127,11 +176,23 @@ describe('fullscreenVideoWidthCss', () => {
 
 describe('watchMainView', () => {
   it('maps player error states through', () => {
-    for (const status of ['not-found', 'load-failed', 'mount-failed', 'loading'] as const) {
+    for (const status of ['not-found', 'load-failed', 'mount-failed'] as const) {
       expect(watchMainView({ playerStatus: status, watching: true, segmentCount: 3 })).toBe(
         status,
       );
     }
+    expect(
+      watchMainView({ playerStatus: 'loading', watching: true, segmentCount: 0 }),
+    ).toBe('loading');
+  });
+
+  it('shows the sentences as soon as they are known, before the player is', () => {
+    expect(
+      watchMainView({ playerStatus: 'loading', watching: true, segmentCount: 3 }),
+    ).toBe('transcript');
+    expect(
+      watchMainView({ playerStatus: 'loading', watching: false, segmentCount: 3 }),
+    ).toBe('dictation');
   });
 
   it('shows dictation placeholder outside watch mode', () => {

@@ -91,7 +91,10 @@ export async function fetchAndroidTranscript(
     return { ok: false, reason: 'fetch-failed' };
   }
 
-  const details = readVideoDetails(payload.videoDetails, videoId);
+  const details: VideoDetails = {
+    ...readVideoDetails(payload.videoDetails, videoId),
+    embedBlocked: readObject(payload.playabilityStatus).playableInEmbed === false,
+  };
   const playabilityStatus = readPlayabilityStatus(payload.playabilityStatus);
   const tracks = readCaptionTracks(payload.captions);
 
@@ -183,7 +186,9 @@ async function fetchCaptionResult(
     return { ok: false, reason: 'fetch-failed' };
   }
 
-  const parsed = parseTranscriptBody(caption.body);
+  const parsed = parseTranscriptBody(caption.body, undefined, {
+    perCue: deps.translateTo !== undefined,
+  });
   if (!parsed.ok) {
     return { ok: false, reason: parsed.reason };
   }
@@ -198,6 +203,7 @@ async function fetchCaptionResult(
     channel: details.channel,
     durationMs: details.durationMs,
     thumbnailUrl: details.thumbnailUrl,
+    ...(details.embedBlocked ? { playableInEmbed: false as const } : {}),
     track: candidate.selection.kind,
     lang: candidate.translateTo ?? candidate.selection.track.languageCode,
     translated: candidate.translateTo === 'vi',
@@ -289,6 +295,8 @@ type VideoDetails = {
   durationMs: number;
   thumbnailUrl: string;
   isLive: boolean;
+  /** The owner does not allow playing it outside YouTube. */
+  embedBlocked?: boolean;
 };
 
 function readVideoDetails(value: unknown, videoId: string): VideoDetails {

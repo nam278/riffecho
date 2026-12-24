@@ -72,6 +72,10 @@ describe('parentRoute', () => {
     expect(parentRoute({ name: 'library', from: 'settings' })).toEqual({
       name: 'settings',
     });
+    // Back from the cards returns the focus to the block that opened them.
+    expect(
+      parentRoute({ name: 'library', from: 'journey', cardsOf: 2 }),
+    ).toEqual({ name: 'journey', focusCards: true });
     expect(
       parentRoute({ name: 'article', url: 'https://www.voanews.com/a/1' }),
     ).toEqual({ name: 'reader' });

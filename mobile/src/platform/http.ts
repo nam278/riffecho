@@ -13,7 +13,8 @@ export type NativeHttpClient = {
   }): Promise<NativeHttpResponse>;
 };
 
-const EMPTY_BODY_STATUSES = new Set([204, 205, 304]);
+/** Statuses a `Response` may not carry a body for. */
+export const EMPTY_BODY_STATUSES = new Set([204, 205, 304]);
 
 function abortError(): DOMException {
   return new DOMException('Aborted', 'AbortError');

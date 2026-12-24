@@ -6,7 +6,7 @@
  * ≥44pt (spec §10). `Nghe thử` plays the range once, like a captioned
  * sentence; `Luyện đoạn này` hands the range to the shared DrillCard.
  */
-import { Minus, Play, Plus, Scissors } from 'lucide-react';
+import { LoaderCircle, Minus, Play, Plus, Scissors, Square } from 'lucide-react';
 
 import { Badge } from '@riff/components/ui/badge';
 import { Button } from '@riff/components/ui/button';
@@ -30,10 +30,15 @@ type ManualAbPanelProps = {
   draft: ManualDraft;
   disabled?: boolean;
   playing?: boolean;
+  /** The preview is running but the video has not moved yet. */
+  loading?: boolean;
+  /** This video cannot play here. */
+  soundDisabled?: boolean;
   onSetA: () => void;
   onSetB: () => void;
   onNudge: (which: 'a' | 'b', deltaMs: number) => void;
   onPlayPreview: () => void;
+  onStopPreview: () => void;
   onStartTraining: () => void;
 };
 
@@ -106,10 +111,13 @@ export function ManualAbPanel({
   draft,
   disabled = false,
   playing = false,
+  loading = false,
+  soundDisabled = false,
   onSetA,
   onSetB,
   onNudge,
   onPlayPreview,
+  onStopPreview,
   onStartTraining,
 }: ManualAbPanelProps) {
   const valid = isManualRangeValid(draft);
@@ -170,15 +178,31 @@ export function ManualAbPanel({
 
         <div className="grid grid-cols-2 gap-1.5">
           <Button
-            aria-label="Nghe thử đoạn A/B một lượt"
+            aria-busy={(playing && loading) || undefined}
+            aria-label={
+              !playing
+                ? 'Nghe thử đoạn A/B một lượt'
+                : loading
+                  ? 'Đang tải… Chạm để dừng'
+                  : 'Dừng phát'
+            }
             className="min-h-11 min-w-0 px-3 text-sm"
-            disabled={disabled || !valid || playing}
-            onClick={onPlayPreview}
+            disabled={!playing && (disabled || soundDisabled || !valid)}
+            onClick={playing ? onStopPreview : onPlayPreview}
             type="button"
             variant="outline"
           >
-            <Play aria-hidden="true" className="size-4 fill-current" />
-            {playing ? 'Đang phát…' : 'Nghe thử'}
+            {!playing ? (
+              <Play aria-hidden="true" className="size-4 fill-current" />
+            ) : loading ? (
+              <LoaderCircle
+                aria-hidden="true"
+                className="size-4 animate-spin motion-reduce:animate-none"
+              />
+            ) : (
+              <Square aria-hidden="true" className="size-4 fill-current" />
+            )}
+            {!playing ? 'Nghe thử' : loading ? 'Đang tải…' : 'Dừng'}
           </Button>
           <Button
             aria-label="Luyện đoạn A/B vừa đặt"

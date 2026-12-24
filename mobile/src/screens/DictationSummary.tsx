@@ -30,7 +30,7 @@ export function DictationSummary({
   return (
     <Card
       aria-live="polite"
-      className="comic-panel gap-3 border-2 border-foreground bg-card ring-0"
+      className="comic-panel shrink-0 gap-3 border-2 border-foreground bg-card ring-0"
       size="sm"
     >
       <CardHeader className="gap-1 px-3">
@@ -59,9 +59,13 @@ export function DictationSummary({
       <CardContent className="flex flex-col gap-3 px-3">
         <p className="text-base leading-snug font-black">
           Đã chép {summary.attempted}/{summary.total}
-          {' · '}
-          Đúng {summary.correct}/{summary.words} từ
-          {' · '}gần đúng {summary.near}
+          {summary.words > 0 ? (
+            <>
+              {' · '}
+              Đúng {summary.correct}/{summary.words} từ
+              {' · '}gần đúng {summary.near}
+            </>
+          ) : null}
           {' · '}đã xem {summary.revealed}
           {' · '}bỏ qua {summary.skipped}
         </p>

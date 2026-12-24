@@ -379,11 +379,13 @@
 
 [data-theme-style="notebook"] [data-skin-surface] {
   background-image:
+    /* Margin line kept inside the 16px gutter (the extension draws it
+       at 22px, which cuts through mobile text). */
     linear-gradient(
       to right,
-      transparent 0 22px,
-      color-mix(in oklch, var(--destructive) 32%, transparent) 22px 23px,
-      transparent 23px
+      transparent 0 7px,
+      color-mix(in oklch, var(--destructive) 32%, transparent) 7px 8px,
+      transparent 8px
     ),
     repeating-linear-gradient(
       to bottom,
@@ -863,6 +865,19 @@
   .comic-title {
     font-family: var(--font-display);
     letter-spacing: 0.04em;
+  }
+
+  /* ProgressBar slots (screens/ProgressBar.tsx). */
+  .riff-progress [data-slot='progress-track'] {
+    height: 0.5rem;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: 9999px;
+    background: var(--muted);
+  }
+
+  .riff-progress [data-slot='progress-indicator'] {
+    background: var(--primary);
   }
 }
 

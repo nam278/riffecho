@@ -173,7 +173,7 @@
     <main>
       <div class="brand">RIFF ECHO!</div>
       <h1>Privacy Policy</h1>
-      <p class="updated">Last updated: 16 December 2026</p>
+      <p class="updated">Last updated: 24 December 2026</p>
 
       <p>
         RiffEcho is a Chrome extension for practising English with YouTube videos. The
@@ -207,6 +207,11 @@
             phrase / tapped paragraph for <strong>Giải thích</strong>, to your configured AI
             provider only on your tap and only when AI is configured — never silently.
             Details in "Mobile app — reading" below.
+          </li>
+          <li>
+            On the mobile app, Home's YouTube search sends the keywords you search and
+            the channel you open to YouTube, only when you ask. Details in "Mobile app —
+            YouTube search and channels" below.
           </li>
           <li>
             On the mobile app, the opt-in <strong>Phát nền ở Xem</strong> setting
@@ -254,13 +259,17 @@
         <li>
           the local Tây Du Ký game profile (<code>game:dictation</code>): level,
           XP, streak, journey progress, opened ngộ lines and scripture pages,
-          shared by Dictation and Practice.
+          shared by Dictation and Practice;
+        </li>
+        <li>
+          the local game play state (<code>game:play</code>): rage, damage on the
+          current boss and card tiers.
         </li>
       </ul>
       <p>
         Dictation sessions stay in the panel's memory. Practice takes, live
         transcripts, Check diffs and attempts also stay in panel memory; they are
-        not written to storage. The game profile is the only game-related record
+        not written to storage. The game profile and play state are the only game-related records
         saved locally. Panel <code>/btw</code>
         conversations stay in panel memory and popup <code>/btw</code>
         conversations stay in popup memory; neither is written to storage, and
@@ -389,6 +398,29 @@
         RiffEcho does not use analytics, telemetry, or advertising. RiffEcho does not sell
         data, use it for creditworthiness or lending, or allow humans to read it
         except as needed for security, legal compliance, or with your consent.
+      </p>
+
+      <h2>Mobile app — YouTube search and channels</h2>
+      <p>
+        The mobile app's Home screen can search YouTube and open a channel. It is
+        mobile-only, and every request is started by your tap:
+      </p>
+      <ul>
+        <li>
+          <strong>Keywords</strong> you submit (again when you choose <strong>Kênh</strong>)
+          are sent to YouTube.
+        </li>
+        <li>
+          <strong>A channel you open</strong> — from the results or from a channel link you
+          paste — is sent to YouTube as its channel id or <code>@handle</code>, as is
+          <strong>Xem thêm</strong> for more of its videos. Nothing else of a pasted link
+          is sent.
+        </li>
+        <li>Thumbnails and channel pictures load from YouTube's image servers.</li>
+      </ul>
+      <p>
+        Results are kept in memory while the app runs and are never stored; RiffEcho
+        keeps no search history.
       </p>
 
       <h2>Mobile app — reading (Trình duyệt dịch)</h2>
@@ -609,13 +641,15 @@
         <strong>Kiểm tra</strong> ở Luyện so chữ Máy nghe nghe được với câu đích
         bằng word-level diff trên máy — chỉ là text-match, không phải điểm phát
         âm, không gửi đi và không lưu; hành trình game Tây Du Ký lưu local ở
-        <code>game:dictation</code>. Chat
+        <code>game:dictation</code> và <code>game:play</code>. Chat
         <code>/btw</code>
         trong panel giữ trong bộ nhớ panel; bản trong popup chỉ gửi câu hỏi +
         lịch sử chat, không kèm bối cảnh video, giữ trong bộ nhớ popup và dừng
         khi đóng popup. Không analytics, không quảng cáo, không bán dữ liệu. Tra
         từ toàn trang bật mặc định và có thể tắt trong
-        <strong>Cài đặt → Thiết lập chung</strong>. Trên app mobile, tính năng <strong>Trình duyệt dịch</strong>
+        <strong>Cài đặt → Thiết lập chung</strong>. Trên app mobile, tìm YouTube ở Home gửi từ khoá và
+        kênh bạn mở (mã kênh hoặc <code>@handle</code>) tới YouTube, chỉ khi bạn bấm; kết quả chỉ
+        nằm trong bộ nhớ app. Trên app mobile, tính năng <strong>Trình duyệt dịch</strong>
         chỉ có ở mobile: từ khoá bạn gõ tải trang kết quả Google trong WebView của app
         (không gọi API tìm kiếm nào), trang báo tải từ nhà xuất bản trong WebView khi
         bạn mở (ẩn quảng cáo chỉ là <code>display:none</code> sau khi tải, không chặn request),

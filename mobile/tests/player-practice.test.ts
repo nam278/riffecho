@@ -1,0 +1,2095 @@
+// @vitest-environment happy-dom
+/**
+ * Practice behaviour of the whole Player screen (mobile spec §6.4/§6.5):
+ * what a lookup close, a backgrounding, a new take and a row Phát do to
+ * playback and to the recorded take.
+ */
+import { createElement } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { act } from 'react-dom/test-utils';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import {
+  createDefaultDictationGamePlay,
+  createDefaultDictationGameProfile,
+} from '@riff/lib/dictation-game';
+import { createRiffStorage, type StorageAreaLike } from '@riff/lib/storage';
+import type { PracticeMode } from '@riff/lib/modes';
+
+import { runBackLayer } from '@/app/back';
+import { saveActiveSegment } from '@/state/library';
+
+const env = vi.hoisted(() => ({
+  player: null as unknown,
+  background: new Set<() => void>(),
+  permission: 'granted',
+  grant: null as null | (() => void),
+  transcript: 'the first sentence here',
+  onBack: null as unknown,
+  /** An engine error raised while the take is being stopped. */
+  stopError: null as null | string,
+  level: null as null | ((level: number) => void),
+  /** Renders of the whole screen, and time labels formatted by list rows. */
+  renders: 0,
+  rowTimes: 0,
+  audios: [] as Array<{ pause: ReturnType<typeof Function> }>,
+  /** The captions reply, asked for again. */
+  loadCaptions: (async () => ({ ok: false, reason: 'fetch-failed' })) as (
+    videoId: string,
+    deps: {
+      getVideo?: unknown;
+      putVideo?: (video: unknown) => Promise<void>;
+    },
+  ) => Promise<unknown>,
+  /** The Vietnamese caption track of Xem. */
+  viTrack: (async () => ({ ok: false, reason: 'fetch-failed' })) as () =>
+    Promise<unknown>,
+}));
+
+vi.mock('@/platform/vi-translation', () => ({
+  loadViTrack: () => env.viTrack(),
+  clearViTranslationCacheForVideo: async () => true,
+}));
+
+vi.mock('@/state/use-player', () => ({
+  usePlayerMount: () => env.player,
+}));
+vi.mock('@/platform/app-lifecycle', () => ({
+  onAppStateChange: () => () => undefined,
+  onAppBackground: (handler: () => void) => {
+    env.background.add(handler);
+    return () => env.background.delete(handler);
+  },
+}));
+vi.mock('@/platform/system-bars', () => ({
+  setSystemBarsHidden: async () => undefined,
+  setSystemBarsStyle: async () => undefined,
+}));
+vi.mock('@/state/use-background-audio', () => ({
+  useBackgroundAudio: () => () => false,
+}));
+vi.mock('@/platform/mic-permission', () => ({
+  checkMicPermission: async () => env.permission,
+  requestMicPermission: () =>
+    new Promise((resolve) => {
+      env.grant = () => resolve('granted');
+    }),
+}));
+vi.mock('@/platform/recorder', () => ({
+  pushLevel: (levels: number[], level: number) => [...levels, level],
+  startRecording: async () => ({
+    stream: {},
+    onLevel: (listener: (level: number) => void) => {
+      env.level = listener;
+      return () => undefined;
+    },
+    stop: async () => ({ blob: new Blob(['a']), mimeType: '', durationMs: 1 }),
+    cancel: () => undefined,
+  }),
+}));
+vi.mock('@/platform/speech-engine', () => ({
+  osSpeechAvailability: async () => ({ available: true }),
+  createOsSpeechSession: () => {
+    let onError: ((message: string) => void) | undefined;
+    return {
+      start: async (options: { onError?: (message: string) => void }) => {
+        onError = options.onError;
+      },
+      stop: async () => {
+        if (env.stopError !== null) onError?.(env.stopError);
+        return env.transcript;
+      },
+      cancel: async () => undefined,
+    };
+  },
+}));
+
+// PracticePanel is not memoized, so it renders whenever Player does.
+vi.mock('@/screens/PracticePanel', async (original) => {
+  const actual = await original<typeof import('@/screens/PracticePanel')>();
+  return {
+    PracticePanel: (props: Parameters<typeof actual.PracticePanel>[0]) => {
+      env.renders += 1;
+      return createElement(actual.PracticePanel, props);
+    },
+  };
+});
+vi.mock('@riff/lib/format', async (original) => {
+  const actual = await original<typeof import('@riff/lib/format')>();
+  return {
+    ...actual,
+    formatTime: (seconds: number) => {
+      env.rowTimes += 1;
+      return actual.formatTime(seconds);
+    },
+  };
+});
+
+vi.mock('@/platform/captions', () => ({
+  loadCaptions: (videoId: string, deps: { getVideo?: unknown }) =>
+    env.loadCaptions(videoId, deps),
+}));
+
+import { PlayerScreen } from '@/screens/Player';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT =
+  true;
+
+const segments = [
+  { id: 'seg_0', startMs: 0, endMs: 5_000, text: 'the first sentence here' },
+  { id: 'seg_5000', startMs: 5_000, endMs: 10_000, text: 'the second one' },
+  { id: 'seg_10000', startMs: 10_000, endMs: 15_000, text: 'and a third one' },
+];
+
+/** A player that obeys instantly. */
+function fakeAdapter() {
+  const media = {
+    time: 0,
+    state: 2,
+    duration: 600_000,
+    /** What a play() leads to: 3 = a load that never finishes. */
+    playsAs: 1,
+  };
+  const errors = new Set<(code: number) => void>();
+  return {
+    media,
+    emitError: (code: number) => {
+      for (const cb of [...errors]) cb(code);
+    },
+    play: vi.fn(async () => {
+      media.state = media.playsAs;
+    }),
+    pause: vi.fn(() => {
+      media.state = 2;
+    }),
+    seekTo: vi.fn((ms: number) => {
+      media.time = ms;
+    }),
+    setRate: vi.fn(),
+    getTimeMs: () => media.time,
+    getDurationMs: () => media.duration,
+    getState: () => media.state,
+    isPaused: () => media.state !== 1,
+    onStateChange: () => () => undefined,
+    onError: (cb: (code: number) => void) => {
+      errors.add(cb);
+      return () => errors.delete(cb);
+    },
+    destroy: () => undefined,
+  };
+}
+
+function memoryArea(): StorageAreaLike {
+  const data = new Map<string, unknown>();
+  return {
+    get: async (keys) => {
+      const wanted =
+        keys === null || keys === undefined
+          ? [...data.keys()]
+          : Array.isArray(keys)
+            ? keys
+            : typeof keys === 'string'
+              ? [keys]
+              : Object.keys(keys);
+      return Object.fromEntries(
+        wanted.filter((key) => data.has(key)).map((key) => [key, data.get(key)]),
+      );
+    },
+    set: async (items) => {
+      for (const [key, value] of Object.entries(items)) data.set(key, value);
+    },
+    remove: async (keys) => {
+      for (const key of [keys].flat()) data.delete(key);
+    },
+    getBytesInUse: async () => 0,
+  } as StorageAreaLike;
+}
+
+class FakeAudio {
+  onended: (() => void) | null = null;
+  onerror: (() => void) | null = null;
+  pause = vi.fn();
+  play = async () => undefined;
+  constructor() {
+    env.audios.push(this);
+  }
+}
+
+let root: Root | null = null;
+let container: HTMLDivElement;
+let adapter: ReturnType<typeof fakeAdapter>;
+let storage: ReturnType<typeof createRiffStorage>;
+let videoId = 'video-1';
+let mode: PracticeMode = 'practice';
+
+const noGame = {
+  enabled: false,
+  profile: null,
+  play: null,
+  reward: null,
+  scripture: null,
+  armedSkill: null,
+  onChecked: vi.fn(),
+};
+let game: Record<string, unknown> = noGame;
+
+async function renderPlayer() {
+  await act(async () => {
+    root?.render(
+      createElement(PlayerScreen, {
+        storage,
+        videoId,
+        mode,
+        game,
+        focus: true,
+        onFocusChange: vi.fn(),
+        onBack: env.onBack,
+        onModeChange: vi.fn(),
+      } as never),
+    );
+  });
+}
+
+/** Small steps, so effects (and the timers they set) run as time passes. */
+async function advance(ms: number) {
+  for (let left = ms; left > 0; left -= 50) {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(Math.min(left, 50));
+    });
+  }
+}
+
+/** Like the app: the player is still loading on the first render. */
+async function mount(next: PracticeMode) {
+  mode = next;
+  const ready = env.player;
+  env.player = { status: 'loading' };
+  await renderPlayer();
+  env.player = ready;
+  await renderPlayer();
+  await advance(50);
+}
+
+const button = (label: string) =>
+  document.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
+const textButton = (text: string) =>
+  [...document.querySelectorAll('button')].find(
+    (node) => node.textContent?.trim() === text,
+  );
+
+async function tap(node: Element | null | undefined) {
+  expect(node).toBeTruthy();
+  await act(async () => {
+    (node as HTMLButtonElement).click();
+  });
+  await advance(50);
+}
+
+async function background() {
+  await act(async () => {
+    for (const handler of [...env.background]) handler();
+  });
+  await advance(50);
+}
+
+async function recordTake() {
+  await tap(button('Ghi âm bản của bạn'));
+  await advance(300);
+  await tap(button('Dừng ghi âm bản nói'));
+}
+
+beforeEach(() => {
+  game = noGame;
+  vi.useFakeTimers({
+    toFake: [
+      'setTimeout',
+      'clearTimeout',
+      'setInterval',
+      'clearInterval',
+      'Date',
+      'performance',
+      'requestAnimationFrame',
+      'cancelAnimationFrame',
+    ],
+  });
+  vi.stubGlobal('Audio', FakeAudio);
+  URL.createObjectURL = () => 'blob:take';
+  URL.revokeObjectURL = () => undefined;
+  Element.prototype.scrollIntoView = () => undefined;
+  env.permission = 'granted';
+  env.onBack = vi.fn();
+  env.stopError = null;
+  env.grant = null;
+  env.audios = [];
+  env.loadCaptions = async () => ({ ok: false, reason: 'fetch-failed' });
+  env.background.clear();
+  videoId = 'video-1';
+  adapter = fakeAdapter();
+  storage = createRiffStorage(memoryArea());
+  env.player = {
+    status: 'ready',
+    adapter,
+    video: {
+      videoId,
+      title: 'Talk',
+      channel: 'Channel',
+      transcript: { segments },
+    },
+    resumeIndex: 0,
+    autoScroll: true,
+    backgroundAudio: false,
+    dictationIgnoreEdgeExtras: true,
+    translationEnabled: false,
+    translationSource: 'auto',
+    pageSubtitle: false,
+    pageSubtitleStyle: undefined,
+    preferVietnameseCaptions: true,
+    preferAiOverOnDevice: false,
+    aiProvider: 'gemini',
+    aiModel: '',
+    aiEffort: '',
+    aiManualBaseUrl: '',
+    lookupEnabled: true,
+    pauseVideoOnLookup: true,
+    aiTtsEnabled: false,
+    aiTtsVoice: 'Kore',
+    aiTtsModel: '',
+    aiBtwEnabled: false,
+    aiBtwSystemPrompt: '',
+  };
+  container = document.createElement('div');
+  document.body.appendChild(container);
+  root = createRoot(container);
+});
+
+afterEach(async () => {
+  await act(async () => {
+    root?.unmount();
+  });
+  root = null;
+  document.body.innerHTML = '';
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+async function lookupDuringSample(openForMs: number) {
+  await tap(button('Nghe mẫu một lượt'));
+  await advance(200);
+  await tap(button('Tra từ'));
+  expect(adapter.media.state).toBe(2);
+  await advance(openForMs);
+  await tap(button('Đóng'));
+  adapter.play.mockClear();
+  await advance(900);
+}
+
+describe('closing a lookup sheet', () => {
+  it('resumes a practice pass that is still alive', async () => {
+    await mount('practice');
+    await lookupDuringSample(200);
+    expect(adapter.media.state).toBe(1);
+  });
+
+  it('does not play on after the pass has ended', async () => {
+    await mount('practice');
+    await lookupDuringSample(4_000);
+    expect(adapter.play).not.toHaveBeenCalled();
+    expect(adapter.media.state).toBe(2);
+  });
+
+  it('does not resume into a recording', async () => {
+    await mount('practice');
+    await tap(button('Nghe mẫu một lượt'));
+    await tap(button('Tra từ'));
+    // Long enough for the pass to end, which brings Ghi âm back.
+    await advance(4_000);
+    await tap(button('Đóng'));
+    // The sheet is gone but the deferred resume has not fired yet.
+    await advance(200);
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    adapter.play.mockClear();
+    await act(async () => {
+      button('Ghi âm bản của bạn')?.click();
+    });
+    await advance(1_000);
+    expect(adapter.play).not.toHaveBeenCalled();
+    expect(button('Dừng ghi âm bản nói')).toBeTruthy();
+  });
+
+  it('drops the pending resume when the mode changes before it fires', async () => {
+    await mount('watch');
+    adapter.media.state = 1;
+    await tap(button('Tra từ'));
+    await advance(400);
+    await tap(button('Đóng'));
+    await advance(200);
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    adapter.play.mockClear();
+    // Inside the 350 ms resume delay.
+    mode = 'practice';
+    await renderPlayer();
+    await advance(900);
+    expect(adapter.play).not.toHaveBeenCalled();
+    expect(adapter.media.state).toBe(2);
+  });
+
+  it('drops it on the way back to the sentence Nghe chép already holds', async () => {
+    await mount('dictation');
+    mode = 'watch';
+    await renderPlayer();
+    await advance(100);
+    adapter.media.state = 1;
+    await tap(button('Tra từ'));
+    await advance(400);
+    await tap(button('Đóng'));
+    await advance(200);
+    adapter.play.mockClear();
+    // Same sentence as before, so only the mode changes.
+    mode = 'dictation';
+    await renderPlayer();
+    await advance(900);
+    expect(adapter.play).not.toHaveBeenCalled();
+    expect(adapter.media.state).toBe(2);
+  });
+
+  it('still resumes continuous Xem playback', async () => {
+    await mount('watch');
+    adapter.media.state = 1;
+    await tap(button('Tra từ'));
+    await advance(4_000);
+    await tap(button('Đóng'));
+    await advance(900);
+    expect(adapter.media.state).toBe(1);
+  });
+});
+
+describe('going to the background', () => {
+  it('leaves a permission prompt waiting and records after it', async () => {
+    env.permission = 'prompt';
+    await mount('practice');
+    await tap(button('Ghi âm bản của bạn'));
+    await tap(button('Cho phép micro và ghi âm'));
+    await background();
+    await act(async () => {
+      env.grant?.();
+    });
+    await advance(500);
+    expect(button('Dừng ghi âm bản nói')).toBeTruthy();
+  });
+
+  it('discards a take that is still recording', async () => {
+    await mount('practice');
+    await tap(button('Ghi âm bản của bạn'));
+    await advance(300);
+    await background();
+    expect(button('Ghi âm bản của bạn')).toBeTruthy();
+  });
+
+  it('keeps a finished take and clears the shown diff', async () => {
+    await mount('practice');
+    await recordTake();
+    await tap(textButton('Kiểm tra'));
+    expect(container.textContent).toContain('Máy nghe nghe được');
+    await background();
+    expect(button('Nghe giọng mình')?.disabled).toBe(false);
+    expect(container.textContent).not.toContain('Máy nghe nghe được');
+  });
+});
+
+describe('a new take', () => {
+  it('never shows the diff of the previous one', async () => {
+    await mount('practice');
+    await recordTake();
+    await tap(textButton('Kiểm tra'));
+    await tap(button('Thử lại — ghi đè bản ghi hiện tại'));
+    await recordTake();
+    expect(container.textContent).not.toContain('Máy nghe nghe được');
+  });
+});
+
+describe('row Phát in Luyện', () => {
+  it('stops the take playback before playing the sample', async () => {
+    await mount('practice');
+    await recordTake();
+    await tap(button('Nghe giọng mình'));
+    expect(button('Dừng phát')).toBeTruthy();
+    await tap(button('Phát câu 1'));
+    expect(env.audios[0]?.pause).toHaveBeenCalled();
+  });
+});
+
+describe('Thử lại during the sample', () => {
+  it('stops the pass it was tapped over', async () => {
+    await mount('practice');
+    await recordTake();
+    await tap(button('Nghe mẫu'));
+    expect(adapter.media.state).toBe(1);
+    await tap(button('Thử lại — ghi đè bản ghi hiện tại'));
+    expect(adapter.media.state).toBe(2);
+    expect(button('Dừng phát')).toBeNull();
+  });
+});
+
+describe('Xem', () => {
+  it('does not pause the player when it mounts', async () => {
+    adapter.media.state = 1;
+    await mount('watch');
+    expect(adapter.pause).not.toHaveBeenCalled();
+  });
+});
+
+describe('Nghe chép review fixes', () => {
+  const playLabel = () =>
+    textButton('Phát lại') !== undefined ? 'Phát lại' : 'Nghe câu';
+
+  it('remembers every sentence that was heard until the video changes', async () => {
+    await mount('dictation');
+    await tap(textButton('Nghe câu'));
+    await tap(textButton('Câu sau'));
+    await tap(textButton('Câu trước'));
+    await tap(textButton('Câu sau'));
+    expect(playLabel()).toBe('Nghe câu');
+    await tap(textButton('Câu trước'));
+    expect(playLabel()).toBe('Phát lại');
+
+    videoId = 'video-2';
+    await renderPlayer();
+    await advance(100);
+    expect(playLabel()).toBe('Nghe câu');
+  });
+
+  it('keeps the card quiet while the summary leads', async () => {
+    await mount('dictation');
+    for (let index = 0; index < segments.length; index += 1) {
+      await tap(textButton('Bỏ qua'));
+    }
+    expect(textButton('Làm lại từ đầu')).toBeTruthy();
+    const card = container.querySelector('textarea')?.closest('[data-slot="card"]');
+    const filled = [...(card?.querySelectorAll('button') ?? [])].filter(
+      (node) => /(^|\s)bg-primary(\s|$)/.test(node.className),
+    );
+    expect(filled.map((node) => node.textContent)).toEqual([]);
+  });
+
+  it('forgets what was heard on Làm lại từ đầu', async () => {
+    await mount('dictation');
+    await tap(textButton('Nghe câu'));
+    for (let index = 0; index < segments.length; index += 1) {
+      await tap(textButton('Bỏ qua'));
+    }
+    await tap(textButton('Làm lại từ đầu'));
+    expect(playLabel()).toBe('Nghe câu');
+  });
+});
+
+describe('a pass cut by an ad or a jump (§8.2)', () => {
+  const banner = () => textButton('Tiếp tục câu');
+
+  async function jumpAway() {
+    await advance(200);
+    adapter.media.time = 100_000;
+    await advance(200);
+  }
+
+  it('says so in Nghe chép and replays the sentence on request', async () => {
+    await mount('dictation');
+    await tap(textButton('Nghe câu'));
+    await jumpAway();
+    expect(adapter.media.state).toBe(2);
+    expect(banner()).toBeTruthy();
+
+    adapter.seekTo.mockClear();
+    await tap(banner());
+    await advance(100);
+    expect(adapter.seekTo).toHaveBeenCalledWith(0);
+    expect(adapter.media.state).toBe(1);
+    expect(banner()).toBeUndefined();
+  });
+
+  it('does not play the take and the sample together', async () => {
+    await mount('practice');
+    await recordTake();
+    await tap(button('Nghe mẫu'));
+    await jumpAway();
+    await tap(button('Nghe giọng mình'));
+    await tap(banner());
+    expect(env.audios[0]?.pause).toHaveBeenCalled();
+  });
+
+  it.each([
+    ['dictation', 'practice'],
+    ['practice', 'dictation'],
+  ] as const)('ends the pass and its notice going %s → %s', async (from, to) => {
+    await mount(from);
+    const play = () =>
+      tap(textButton('Nghe câu') ?? button('Nghe mẫu một lượt'));
+    await play();
+    await jumpAway();
+    mode = to;
+    await renderPlayer();
+    await advance(100);
+    expect(banner()).toBeUndefined();
+
+    mode = from;
+    await renderPlayer();
+    await advance(100);
+    await tap(button(from === 'practice' ? 'Nghe mẫu một lượt' : 'Phát câu 1'));
+    expect(adapter.media.state).toBe(1);
+    mode = to;
+    await renderPlayer();
+    await advance(100);
+    expect(adapter.media.state).toBe(2);
+  });
+
+  it('drops the notice with the sentence or the mode', async () => {
+    await mount('practice');
+    await tap(button('Nghe mẫu một lượt'));
+    await jumpAway();
+    await tap(textButton('Câu sau'));
+    expect(banner()).toBeUndefined();
+
+    await tap(button('Nghe mẫu một lượt'));
+    await jumpAway();
+    mode = 'watch';
+    await renderPlayer();
+    await advance(100);
+    expect(banner()).toBeUndefined();
+  });
+});
+
+describe('Dừng while a pass plays', () => {
+  it('stops it from the Nghe chép card', async () => {
+    await mount('dictation');
+    await tap(textButton('Nghe câu'));
+    expect(adapter.media.state).toBe(1);
+    await tap(textButton('Dừng'));
+    expect(adapter.media.state).toBe(2);
+    expect(textButton('Dừng')).toBeUndefined();
+  });
+
+  it('stops the A/B preview of a video without captions', async () => {
+    (
+      env.player as { video: { transcript: { segments: unknown[] } } }
+    ).video.transcript.segments = [];
+    await mount('practice');
+    await tap(textButton('Luyện A/B thủ công'));
+    await tap(button('Đặt điểm bắt đầu tại thời điểm hiện tại'));
+    adapter.media.time = 5_000;
+    await tap(button('Đặt điểm kết thúc tại thời điểm hiện tại'));
+    await tap(button('Nghe thử đoạn A/B một lượt'));
+    expect(adapter.media.state).toBe(1);
+    await tap(button('Dừng phát'));
+    expect(adapter.media.state).toBe(2);
+    expect(button('Nghe thử đoạn A/B một lượt')).toBeTruthy();
+  });
+});
+
+describe('an engine error while stopping', () => {
+  it('shows as the hint under Kiểm tra, which stays usable', async () => {
+    env.stopError = 'Máy nghe bị ngắt.';
+    await mount('practice');
+    await recordTake();
+    expect(container.textContent).toContain('Máy nghe bị ngắt.');
+    expect(textButton('Kiểm tra')?.disabled).toBe(false);
+  });
+});
+
+describe('the last sentence with gaps', () => {
+  const heading = () =>
+    container.querySelector('[role="heading"][aria-level="2"]')?.textContent;
+
+  /** Answer the first sentence only and walk to the last one. */
+  async function toLast() {
+    await mount('dictation');
+    await tap(textButton('Xem đáp án'));
+    await tap(textButton('Câu sau'));
+    await tap(textButton('Câu sau'));
+    expect(heading()).toBe('Câu 3/3');
+  }
+
+  it.each(['Câu sau', 'Bỏ qua'])(
+    '%s goes to the first unanswered one, up to the summary',
+    async (label) => {
+      await toLast();
+      await tap(textButton(label));
+      expect(heading()).toBe('Câu 2/3');
+
+      await tap(textButton('Bỏ qua'));
+      if (label === 'Câu sau') await tap(textButton('Bỏ qua'));
+      expect(textButton('Làm lại từ đầu')).toBeTruthy();
+    },
+  );
+});
+
+describe('re-render cost (§10)', () => {
+  const bars = () => container.querySelectorAll('span.w-1\\.5.bg-primary');
+
+  it('keeps the recording meter and timer out of the screen render', async () => {
+    await mount('practice');
+    await tap(button('Ghi âm bản của bạn'));
+    await advance(300);
+    const before = env.renders;
+    for (let tick = 0; tick < 10; tick += 1) {
+      await act(async () => {
+        env.level?.(0.5);
+      });
+      await advance(100);
+    }
+    expect(env.renders).toBe(before);
+    expect(bars()).toHaveLength(10);
+    expect(container.textContent).toContain('0:01 / 0:07');
+  });
+
+  it('leaves the sentence list alone while the learner types', async () => {
+    await mount('dictation');
+    const textarea = container.querySelector('textarea') as HTMLTextAreaElement;
+    const type = async (value: string) => {
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(
+          HTMLTextAreaElement.prototype,
+          'value',
+        )?.set?.call(textarea, value);
+        textarea.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    };
+    env.rowTimes = 0;
+    const before = env.renders;
+    await type('the');
+    await type('the first');
+    expect(env.renders).toBeGreaterThan(before);
+    expect(env.rowTimes).toBe(0);
+  });
+
+  it('plays a row at the rate picked after the list last rendered', async () => {
+    await mount('dictation');
+    await tap(button('Mở tuỳ chọn nghe chép'));
+    await tap(textButton('0.75x'));
+    adapter.setRate.mockClear();
+    await tap(button('Phát câu 2'));
+    expect(adapter.setRate).toHaveBeenLastCalledWith(0.75);
+  });
+
+  it.each([
+    ['dictation', 'li'],
+    ['watch', 'ol[aria-label="Transcript"] li'],
+  ] as const)('skips layout for off-screen rows (%s)', async (next, selector) => {
+    await mount(next);
+    const rows = [...container.querySelectorAll(selector)];
+    expect(rows).toHaveLength(segments.length);
+    const skipped = rows.filter((row) =>
+      row.className.includes('[content-visibility:auto]'),
+    );
+    for (const row of skipped) {
+      expect(row.className).toContain('[contain-intrinsic-size:auto_');
+      expect(row.getAttribute('aria-current')).toBeNull();
+    }
+    // Only the current row is exempt: its shadow must not be clipped.
+    expect(skipped.length).toBe(
+      rows.filter((row) => row.getAttribute('aria-current') === null).length,
+    );
+    expect(skipped.length).toBeGreaterThan(0);
+  });
+});
+
+describe('before the player is ready (cold start)', () => {
+  /** Captions are parsed; the YouTube player is still mounting. */
+  function opened(resumeIndex = 0) {
+    const ready = env.player as { video: unknown };
+    env.player = {
+      status: 'loading',
+      opened: { video: ready.video, resumeIndex },
+    };
+    return ready;
+  }
+
+  async function open(next: PracticeMode) {
+    mode = next;
+    const ready = opened();
+    await renderPlayer();
+    await advance(100);
+    return ready;
+  }
+
+  async function becomeReady(ready: unknown) {
+    env.player = ready;
+    await renderPlayer();
+    await advance(100);
+  }
+
+  it('lists the sentences in Xem, with Phát waiting for the player', async () => {
+    const ready = await open('watch');
+    expect(container.textContent).toContain('the second one');
+    expect(container.textContent).not.toContain('Đang tải phụ đề');
+    expect(document.querySelector('h1')?.textContent).toBe('Talk');
+    expect(button('Phát câu 2')?.disabled).toBe(true);
+
+    await becomeReady(ready);
+    expect(button('Phát câu 2')?.disabled).toBe(false);
+  });
+
+  it('never shows a sentence of the hidden Nghe chép queue', async () => {
+    const ready = await open('dictation');
+    expect(button('Phát câu 2')?.disabled).toBe(true);
+    for (const segment of segments) {
+      expect(container.textContent).not.toContain(segment.text);
+    }
+    expect(textButton('Nghe câu')?.disabled).toBe(true);
+    expect(textButton('Xem đáp án')?.disabled).toBe(true);
+    expect(document.querySelector('textarea')?.disabled).toBe(true);
+
+    await becomeReady(ready);
+    expect(textButton('Nghe câu')?.disabled).toBe(false);
+  });
+
+  it('shows the Luyện card and list, with nothing to play or record yet', async () => {
+    env.permission = 'prompt';
+    const ready = await open('practice');
+    expect(container.textContent).toContain('the second one');
+    expect(button('Phát câu 2')?.disabled).toBe(true);
+    expect(button('Nghe mẫu một lượt')?.disabled).toBe(true);
+    expect(button('Ghi âm bản của bạn')?.disabled).toBe(true);
+    // No microphone question while there is nothing to record against.
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+
+    await becomeReady(ready);
+    expect(button('Nghe mẫu một lượt')?.disabled).toBe(false);
+  });
+
+  it('keeps the resume sentence it showed while loading', async () => {
+    mode = 'dictation';
+    const ready = opened(2);
+    await renderPlayer();
+    await advance(100);
+    expect(container.textContent).toContain('Câu 3/3');
+    await becomeReady({ ...(ready as object), resumeIndex: 2 });
+    expect(container.textContent).toContain('Câu 3/3');
+  });
+
+  it('stops an autoplay that arrives after the learner left Xem', async () => {
+    const ready = await open('watch');
+    mode = 'practice';
+    await renderPlayer();
+    await advance(100);
+    adapter.media.state = 1;
+    await becomeReady(ready);
+    expect(adapter.pause).toHaveBeenCalled();
+    expect(adapter.media.state).toBe(2);
+  });
+});
+
+describe('pinned practice card', () => {
+  it.each(['practice', 'dictation'] as const)(
+    'stops short of the tab bar without padding for it (%s)',
+    async (next) => {
+      await mount(next);
+      const card = document.querySelector('[data-lookup-scope]')?.className;
+      expect(card).toContain('max-h-[calc(100%-var(--tab-bar-clearance))]');
+      expect(card).toContain('overflow-y-auto');
+      expect(card).not.toContain('pb-[');
+    },
+  );
+});
+
+describe('a load that is slow, not an ad (§8.2)', () => {
+  const loadingButton = () => textButton('Đang tải…');
+  const retry = () => textButton('Thử lại');
+  const notice = () => container.textContent ?? '';
+
+  it('shows loading on the Nghe chép button, then offers another try', async () => {
+    adapter.media.playsAs = 3;
+    await mount('dictation');
+    await tap(textButton('Nghe câu'));
+    await advance(2_000);
+    expect(loadingButton()?.disabled).toBe(false);
+    expect(notice()).not.toContain('quảng cáo');
+
+    await advance(11_000);
+    expect(notice()).toContain('Video tải chậm. Thử lại?');
+    expect(notice()).not.toContain('quảng cáo');
+
+    adapter.media.playsAs = 1;
+    adapter.play.mockClear();
+    await tap(retry());
+    expect(adapter.play).toHaveBeenCalled();
+    expect(notice()).not.toContain('Video tải chậm');
+  });
+
+  it('can be stopped while loading in Luyện', async () => {
+    adapter.media.playsAs = 3;
+    await mount('practice');
+    await tap(button('Nghe mẫu một lượt'));
+    await advance(2_000);
+    await tap(loadingButton());
+    expect(adapter.media.state).toBe(2);
+    expect(loadingButton()).toBeUndefined();
+  });
+
+  it('answers a tap on the Xem play button', async () => {
+    adapter.media.playsAs = 3;
+    adapter.media.state = 3;
+    await mount('watch');
+    await tap(button('Phát video'));
+    expect(button('Đang tải… Chạm để dừng')).toBeTruthy();
+
+    await advance(13_000);
+    expect(notice()).toContain('Video tải chậm. Thử lại?');
+    adapter.play.mockClear();
+    await tap(retry());
+    expect(adapter.play).toHaveBeenCalled();
+  });
+
+  it('keeps the Xem slow notice away while an ad is on the screen', async () => {
+    (env.player as { video: { durationMs?: number } }).video.durationMs =
+      600_000;
+    adapter.media.duration = 15_000;
+    adapter.media.playsAs = 3;
+    await mount('watch');
+    await tap(button('Phát video'));
+    await advance(125_000);
+    expect(container.textContent).toContain('Có thể đang quảng cáo');
+    expect(container.textContent).not.toContain('Video tải chậm');
+  });
+
+  it('waits out an ad using the stored duration of the video', async () => {
+    (env.player as { video: { durationMs: number } }).video.durationMs = 600_000;
+    adapter.media.duration = 700_000;
+    await mount('dictation');
+    await tap(textButton('Nghe câu'));
+    adapter.media.time = 6_000;
+    await advance(4_000);
+    // The ad's clock is past the sentence, and the sentence has not played.
+    expect(textButton('Dừng')).toBeTruthy();
+  });
+});
+
+describe('a video that cannot play here (§8.2)', () => {
+  const blocked = 'Chủ video không cho phát ngoài YouTube.';
+  const rowPlay = () => button('Phát câu 1');
+
+  async function fail(code: number) {
+    await act(async () => {
+      adapter.emitError(code);
+    });
+    await advance(50);
+  }
+
+  it.each(['watch', 'dictation', 'practice'] as const)(
+    'says so in %s and leads back',
+    async (next) => {
+      await mount(next);
+      await fail(101);
+      expect(container.textContent).toContain(blocked);
+      expect(button('Phát video')).toBeNull();
+      expect(rowPlay()?.disabled).toBe(true);
+      await tap(textButton('Chọn video khác'));
+      expect(env.onBack).toHaveBeenCalled();
+    },
+  );
+
+  it('disables the sentence buttons', async () => {
+    await mount('dictation');
+    await tap(textButton('Nghe câu'));
+    await fail(150);
+    expect(adapter.media.state).toBe(2);
+    expect(textButton('Phát lại')?.disabled).toBe(true);
+  });
+
+  it('disables Nghe mẫu but not recording', async () => {
+    await mount('practice');
+    await fail(101);
+    expect(button('Nghe mẫu một lượt')?.disabled).toBe(true);
+    expect(button('Ghi âm bản của bạn')?.disabled).toBe(false);
+  });
+
+  it('says so at once when the captions reply already knew', async () => {
+    (env.player as { video: { playableInEmbed?: false } }).video.playableInEmbed =
+      false;
+    await mount('watch');
+    expect(container.textContent).toContain(blocked);
+    expect(button('Phát video')).toBeNull();
+  });
+
+  it('does not play when a checked sentence is retried', async () => {
+    await mount('dictation');
+    await tap(textButton('Xem đáp án'));
+    await fail(101);
+    adapter.play.mockClear();
+    // The card's Thử lại, not the quiet one in the notice.
+    await tap(
+      [...document.querySelectorAll('button')].find(
+        (node) =>
+          node.textContent?.trim() === 'Thử lại' &&
+          node.closest('[role="alert"]') === null,
+      ),
+    );
+    expect(adapter.play).not.toHaveBeenCalled();
+  });
+
+  it('can ask the captions reply again, quietly beside the way back', async () => {
+    const reread = vi.fn(async () => ({ ok: true }));
+    env.loadCaptions = reread;
+    (env.player as { video: { playableInEmbed?: false } }).video.playableInEmbed =
+      false;
+    await mount('watch');
+    expect(textButton('Chọn video khác')).toBeTruthy();
+    await tap(textButton('Thử lại'));
+    expect(reread).toHaveBeenCalledOnce();
+    // Read from the network, not from the stored record.
+    expect(reread).toHaveBeenCalledWith(
+      videoId,
+      expect.not.objectContaining({ getVideo: expect.anything() }),
+    );
+  });
+
+  it('offers the same after a mount that failed for good', async () => {
+    const reread = vi.fn(async () => ({ ok: true }));
+    env.loadCaptions = reread;
+    env.player = { status: 'mount-failed', code: 101 };
+    await mount('watch');
+    await tap(textButton('Thử lại'));
+    expect(reread).toHaveBeenCalledOnce();
+  });
+
+  it('saves the length the player proves', async () => {
+    videoId = 'dQw4w9WgXcQ';
+    const video = {
+      videoId,
+      title: 'Talk',
+      channel: 'Channel',
+      durationMs: 600_000,
+      thumbnailUrl: 'https://example.com/thumb.jpg',
+      transcript: {
+        segments,
+        track: 'manual' as const,
+        format: 'srv3' as const,
+        lang: 'en',
+        fetchedAt: 1,
+        parserVersion: 1,
+      },
+    };
+    await storage.putVideo(video);
+    (env.player as { video: unknown }).video = video;
+    adapter.media.duration = 500_000;
+    await mount('practice');
+    await tap(button('Nghe mẫu một lượt'));
+    await advance(92_000);
+    await tap(textButton('Tiếp tục câu'));
+    await advance(1_000);
+    expect((await storage.getVideo(videoId))?.durationMs).toBe(500_000);
+
+    // That was not the video after all: the true length is written over it.
+    // The fake's clock stands still, so the button offers to stop a load.
+    await tap(button('Đang tải… Chạm để dừng'));
+    adapter.media.duration = 600_000;
+    await tap(button('Nghe mẫu một lượt'));
+    await advance(92_000);
+    await tap(textButton('Tiếp tục câu'));
+    await advance(1_000);
+    expect((await storage.getVideo(videoId))?.durationMs).toBe(600_000);
+  });
+
+  it('adds up the ad time of Xem and of practice', async () => {
+    videoId = 'dQw4w9WgXcQ';
+    const video = {
+      videoId,
+      title: 'Talk',
+      channel: 'Channel',
+      durationMs: 600_000,
+      thumbnailUrl: 'https://example.com/thumb.jpg',
+      transcript: {
+        segments,
+        track: 'manual' as const,
+        format: 'srv3' as const,
+        lang: 'en',
+        fetchedAt: 1,
+        parserVersion: 1,
+      },
+    };
+    await storage.putVideo(video);
+    (env.player as { video: unknown }).video = video;
+    adapter.media.duration = 500_000;
+    adapter.media.state = 1;
+    await mount('watch');
+    await advance(50_000);
+    mode = 'practice';
+    await renderPlayer();
+    await advance(50);
+    await tap(button('Nghe mẫu một lượt'));
+    await advance(45_000);
+    // 95 s of playing in all: the stored length is no longer believed.
+    expect((await storage.getVideo(videoId))?.durationMs).toBe(500_000);
+  });
+
+  it('stops reading it again when the Player is left', async () => {
+    let signal: AbortSignal | undefined;
+    env.loadCaptions = (_videoId, deps) => {
+      signal = (deps as { signal?: AbortSignal }).signal;
+      return new Promise<never>(() => undefined);
+    };
+    (env.player as { video: { playableInEmbed?: false } }).video.playableInEmbed =
+      false;
+    await mount('watch');
+    await tap(textButton('Thử lại'));
+    expect(signal?.aborted).toBe(false);
+    await act(async () => {
+      root?.unmount();
+    });
+    root = null;
+    expect(signal?.aborted).toBe(true);
+  });
+
+  it('says it is busy while the captions reply is read again', async () => {
+    const reread = vi.fn(() => new Promise<never>(() => undefined));
+    env.loadCaptions = reread;
+    (env.player as { video: { playableInEmbed?: false } }).video.playableInEmbed =
+      false;
+    await mount('watch');
+    await tap(textButton('Thử lại'));
+    expect(textButton('Đang tải…')?.disabled).toBe(true);
+  });
+
+  it('offers another try for a player fault', async () => {
+    await mount('watch');
+    await fail(5);
+    expect(container.textContent).toContain('Không phát được video này.');
+    expect(textButton('Thử lại')).toBeTruthy();
+    expect(textButton('Chọn video khác')).toBeUndefined();
+  });
+
+  it.each([
+    [101, blocked, 'Chọn video khác'],
+    [100, 'Video đã bị gỡ hoặc để riêng tư.', 'Chọn video khác'],
+    [5, 'Không phát được video này.', 'Thử lại'],
+  ])('explains a mount that failed with %i', async (code, text, action) => {
+    env.player = { status: 'mount-failed', code };
+    await mount('watch');
+    expect(container.textContent).toContain(text);
+    expect(textButton(action)).toBeTruthy();
+  });
+});
+
+describe('a silent gap in Xem', () => {
+  const explain = () => button('Giải thích câu đang phát');
+
+  it('keeps the explain button of the last sentence', async () => {
+    await storage.setAiKey('gemini', 'test-key');
+    (
+      env.player as { video: { transcript: { segments: unknown[] } } }
+    ).video.transcript.segments = [
+      { id: 'seg_0', startMs: 0, endMs: 2_000, text: 'the first sentence here' },
+      { id: 'seg_20000', startMs: 20_000, endMs: 22_000, text: 'the second one' },
+    ];
+    adapter.media.state = 1;
+    adapter.media.time = 500;
+    await mount('watch');
+    await advance(200);
+    expect(explain()).toBeTruthy();
+
+    adapter.media.time = 10_000;
+    await advance(200);
+    expect(explain()).toBeTruthy();
+  });
+});
+
+describe('Xem keeps the active row in view (§6.3)', () => {
+  const scrolled: Array<{ text: string; block: unknown; behavior: unknown }> =
+    [];
+
+  beforeEach(() => {
+    scrolled.length = 0;
+    Element.prototype.scrollIntoView = function (this: Element, options) {
+      const { block, behavior } = (options ?? {}) as ScrollIntoViewOptions;
+      scrolled.push({ text: this.textContent ?? '', block, behavior });
+    };
+    adapter.media.playsAs = 2;
+    adapter.media.time = 6_000;
+  });
+
+  const rows = (text = 'the second one') =>
+    scrolled.filter((call) => call.text.includes(text));
+  const blocks = () => rows().map((call) => call.block);
+
+  async function touchList() {
+    await act(async () => {
+      document
+        .querySelector('ol[aria-label="Transcript"]')
+        ?.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    });
+    await advance(50);
+  }
+
+  /** 120 sentences of 5 s; the text of each names it. */
+  function useLongList(video: { durationMs?: number } = {}) {
+    // Storage takes real video ids only.
+    videoId = 'dQw4w9WgXcQ';
+    Object.assign((env.player as { video: object }).video, {
+      videoId,
+      ...video,
+      transcript: {
+        segments: Array.from({ length: 120 }, (_, index) => ({
+          id: `seg_${index * 5_000}`,
+          startMs: index * 5_000,
+          endMs: (index + 1) * 5_000,
+          text: `row ${index}.`,
+        })),
+      },
+    });
+  }
+  const rowBehaviors = (index: number) =>
+    rows(`row ${index}.`).map((call) => call.behavior);
+  const currentRow = () =>
+    document.querySelector('li[aria-current="true"]')?.textContent ?? null;
+  const resume = async () =>
+    (await storage.getProgress(videoId))?.activeSegmentId ?? null;
+  async function keepResume(segmentId: string) {
+    await saveActiveSegment(storage, videoId, segmentId);
+  }
+  /** State events reach the screen from here on. */
+  function heard() {
+    const listeners = new Set<(state: number) => void>();
+    adapter.onStateChange = ((cb: (state: number) => void) => {
+      listeners.add(cb);
+      return () => listeners.delete(cb);
+    }) as never;
+    return async (state: number) => {
+      await act(async () => {
+        for (const cb of [...listeners]) cb(state);
+      });
+    };
+  }
+  async function onList(type: string) {
+    const point = [{ clientX: 0, clientY: 0 }];
+    await act(async () => {
+      document
+        .querySelector('ol[aria-label="Transcript"]')
+        ?.dispatchEvent(
+          Object.assign(new Event(type, { bubbles: true }), {
+            touches: point,
+            changedTouches: point,
+          }),
+        );
+    });
+  }
+
+  async function switchTo(next: PracticeMode) {
+    mode = next;
+    await renderPlayer();
+    await advance(50);
+  }
+
+  /** Playing in the second sentence, then on into the third. */
+  async function playOn() {
+    adapter.media.playsAs = 1;
+    await mount('watch');
+    await advance(700);
+    adapter.media.time = 11_000;
+    await advance(700);
+  }
+
+  async function leave() {
+    await act(async () => root?.unmount());
+    root = null;
+  }
+
+  it('leaves no second look behind when the screen is left', async () => {
+    await mount('watch');
+    await advance(100);
+    await leave();
+    await advance(1_000);
+    expect(blocks()).toEqual(['center']);
+  });
+
+  it('leaves no wait running when the screen is left after a touch', async () => {
+    await mount('watch');
+    await advance(700);
+    await touchList();
+    const waiting = vi.getTimerCount();
+    await leave();
+    expect(waiting).toBeGreaterThan(0);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('jumps to it on entering, paused too, and checks again once laid out', async () => {
+    await mount('watch');
+    await advance(100);
+    expect(blocks()).toEqual(['center']);
+    await advance(600);
+    expect(blocks()).toEqual(['center', 'nearest']);
+    expect(rows().map((call) => call.behavior)).toEqual(['auto', 'auto']);
+  });
+
+  it('glides from one sentence to the next', async () => {
+    await playOn();
+    expect(rows('and a third one').map((call) => call.behavior)).toEqual([
+      'smooth',
+      'smooth',
+    ]);
+  });
+
+  it('jumps there too under reduced motion', async () => {
+    const reduced = vi.spyOn(window, 'matchMedia').mockImplementation(
+      (query) =>
+        ({
+          matches: query.includes('prefers-reduced-motion'),
+          addEventListener: () => undefined,
+          removeEventListener: () => undefined,
+        }) as unknown as MediaQueryList,
+    );
+    try {
+      await playOn();
+      expect(rows('and a third one').map((call) => call.behavior)).toEqual([
+        'auto',
+        'auto',
+      ]);
+    } finally {
+      reduced.mockRestore();
+    }
+  });
+
+  it('jumps to where the video is now on coming back to Xem', async () => {
+    await mount('watch');
+    await advance(700);
+    await switchTo('practice');
+    adapter.media.time = 11_000;
+    scrolled.length = 0;
+    await switchTo('watch');
+    await advance(700);
+    expect(rows()).toEqual([]);
+    expect(rows('and a third one').map((call) => call.behavior)).toEqual([
+      'auto',
+      'auto',
+    ]);
+  });
+
+  it('leaves a learner who scrolls where they are', async () => {
+    await mount('watch');
+    await advance(700);
+    await touchList();
+    scrolled.length = 0;
+    await advance(5_000);
+    expect(scrolled).toEqual([]);
+  });
+
+  it('drops the second look when the list is touched first', async () => {
+    await mount('watch');
+    await touchList();
+    await advance(700);
+    expect(blocks()).toEqual(['center']);
+  });
+
+  it('starts over after Xem was left', async () => {
+    await mount('watch');
+    await touchList();
+    // Past the pause a touch asks for.
+    await advance(8_500);
+    await switchTo('practice');
+    scrolled.length = 0;
+    await switchTo('watch');
+    await advance(100);
+    expect(blocks()).toContain('center');
+  });
+
+  it('looks again when the translation arrives', async () => {
+    let arrive = () => undefined as void;
+    env.viTrack = () =>
+      new Promise((resolve) => {
+        arrive = () =>
+          resolve({
+            ok: true,
+            record: {
+              translated: false,
+              segments: [
+                {
+                  id: 'vi_5000',
+                  startMs: 5_000,
+                  endMs: 10_000,
+                  text: 'câu thứ hai',
+                },
+              ],
+            },
+          });
+      });
+    Object.assign(env.player as object, {
+      translationEnabled: true,
+      translationSource: 'youtube',
+    });
+    await mount('watch');
+    await advance(700);
+    scrolled.length = 0;
+    await act(async () => {
+      arrive();
+    });
+    await advance(100);
+    expect(blocks()).toContain('center');
+    env.viTrack = async () => ({ ok: false, reason: 'fetch-failed' });
+  });
+
+  it('glides only to a neighbouring sentence', async () => {
+    useLongList();
+    adapter.media.playsAs = 1;
+    adapter.media.time = 10_500;
+    await mount('watch');
+    await advance(700);
+    scrolled.length = 0;
+    // Seeked far on in one look, as YouTube's own bar does.
+    adapter.media.time = 300_500;
+    await advance(700);
+    expect(rowBehaviors(60)).toEqual(['auto', 'auto']);
+    scrolled.length = 0;
+    adapter.media.time = 305_500;
+    await advance(700);
+    expect(rowBehaviors(61)).toEqual(['smooth', 'smooth']);
+  });
+
+  it('leaves the ad clock alone and jumps to the sentence after it', async () => {
+    useLongList({ durationMs: 600_000 });
+    await keepResume('seg_300000');
+    Object.assign(adapter.media, { playsAs: 1, time: 0, duration: 15_000 });
+    await mount('watch');
+    for (let at = 0; at <= 15_000; at += 1_000) {
+      adapter.media.time = at;
+      await advance(1_000);
+    }
+    expect(scrolled).toEqual([]);
+    expect(currentRow()).toBeNull();
+    expect(await resume()).toBe('seg_300000');
+
+    Object.assign(adapter.media, { time: 300_500, duration: 600_000 });
+    await advance(700);
+    expect(rowBehaviors(60)).toEqual(['auto', 'auto']);
+    expect(currentRow()).toContain('row 60.');
+    expect(await resume()).toBe('seg_300000');
+  });
+
+  it('is still entering until the video has been seen, paused too', async () => {
+    useLongList({ durationMs: 600_000 });
+    await keepResume('seg_300000');
+    const emit = heard();
+    // The first look reads 0; the resume seek lands afterwards.
+    adapter.media.time = 0;
+    await mount('watch');
+    await advance(700);
+    expect(await resume()).toBe('seg_300000');
+    scrolled.length = 0;
+    adapter.media.time = 300_500;
+    await emit(2);
+    await advance(700);
+    expect(rowBehaviors(60)).toEqual(['auto', 'auto']);
+  });
+
+  it('does not take a clock without a length for the video', async () => {
+    useLongList({ durationMs: 600_000 });
+    await keepResume('seg_300000');
+    Object.assign(adapter.media, { playsAs: 1, time: 0, duration: 0 });
+    await mount('watch');
+    await advance(700);
+    expect(await resume()).toBe('seg_300000');
+    Object.assign(adapter.media, { time: 10_500, duration: 600_000 });
+    await advance(200);
+    expect(await resume()).toBe('seg_10000');
+  });
+
+  it('jumps to the neighbour of a row the learner scrolled away from', async () => {
+    useLongList();
+    adapter.media.playsAs = 1;
+    adapter.media.time = 10_500;
+    await mount('watch');
+    await advance(700);
+    await touchList();
+    scrolled.length = 0;
+    await advance(2_000);
+    adapter.media.time = 15_500;
+    await advance(7_000);
+    expect(rowBehaviors(3)).toEqual(['auto', 'auto']);
+  });
+
+  it('waits 8 s after a touch before following again', async () => {
+    useLongList();
+    adapter.media.playsAs = 1;
+    adapter.media.time = 10_500;
+    await mount('watch');
+    await advance(700);
+    await touchList();
+    scrolled.length = 0;
+    await advance(7_500);
+    expect(scrolled).toEqual([]);
+    await advance(600);
+    // Nothing is known about where the learner left the list.
+    expect(rowBehaviors(2)).toEqual(['auto']);
+  });
+
+  it('counts the 8 s from the end of the scroll', async () => {
+    useLongList();
+    adapter.media.playsAs = 1;
+    adapter.media.time = 10_500;
+    await mount('watch');
+    await advance(700);
+    await touchList();
+    scrolled.length = 0;
+    await advance(5_000);
+    // The finger flicks, then lifts and the list glides for a while.
+    await onList('touchmove');
+    for (let step = 0; step < 20; step += 1) {
+      await advance(100);
+      await onList('scroll');
+    }
+    await advance(7_500);
+    expect(scrolled).toEqual([]);
+    await advance(600);
+    expect(rowBehaviors(2)).toEqual(['auto']);
+  });
+
+  it('keeps waiting while a finger is still dragging', async () => {
+    useLongList();
+    adapter.media.playsAs = 1;
+    adapter.media.time = 10_500;
+    await mount('watch');
+    await advance(700);
+    await touchList();
+    scrolled.length = 0;
+    // Held for a while, then dragged, and not lifted since.
+    await advance(5_000);
+    await onList('touchmove');
+    await onList('scroll');
+    await advance(7_500);
+    expect(scrolled).toEqual([]);
+  });
+
+  it('saves nothing on coming back until the video plays again', async () => {
+    useLongList();
+    adapter.media.playsAs = 1;
+    adapter.media.time = 10_500;
+    await mount('watch');
+    await advance(700);
+    await switchTo('practice');
+    // Luyện went on to another sentence; Xem comes back paused, its clock
+    // still where the last sample was left.
+    await keepResume('seg_300000');
+    Object.assign(adapter.media, { playsAs: 2, state: 2, time: 15_500 });
+    await switchTo('watch');
+    await advance(700);
+    expect(await resume()).toBe('seg_300000');
+  });
+
+  it('is past entering once the video has left the row, even back on it', async () => {
+    const emit = heard();
+    await playOn();
+    scrolled.length = 0;
+    // Paused, and seeked back to the sentence Xem was entered on.
+    Object.assign(adapter.media, { state: 2, time: 6_000 });
+    await emit(2);
+    await advance(700);
+    expect(scrolled).toEqual([]);
+  });
+
+  it('does not wait for a scroll the learner had no hand in', async () => {
+    useLongList();
+    adapter.media.playsAs = 1;
+    adapter.media.time = 10_500;
+    await mount('watch');
+    await advance(700);
+    scrolled.length = 0;
+    await onList('scroll');
+    adapter.media.time = 15_500;
+    await advance(700);
+    expect(rowBehaviors(3)).toEqual(['smooth', 'smooth']);
+
+    await touchList();
+    scrolled.length = 0;
+    await advance(5_000);
+    // Much later: rows changing size, not the learner.
+    await onList('scroll');
+    await advance(3_500);
+    expect(rowBehaviors(3)).toEqual(['auto', 'auto']);
+  });
+
+  it('forgets the wait when Xem is left', async () => {
+    await mount('watch');
+    await advance(700);
+    await touchList();
+    await switchTo('practice');
+    scrolled.length = 0;
+    await switchTo('watch');
+    await advance(100);
+    expect(blocks()).toEqual(['center']);
+  });
+
+  it('keeps the list scroll clear of the floating tab bar', async () => {
+    await mount('watch');
+    expect(
+      document.querySelector('ol[aria-label="Transcript"]')?.className,
+    ).toContain('scroll-pb-[var(--tab-bar-clearance)]');
+  });
+
+  it('stays put when auto-scroll is off', async () => {
+    (env.player as { autoScroll: boolean }).autoScroll = false;
+    await mount('watch');
+    await advance(800);
+    expect(rows()).toEqual([]);
+  });
+});
+
+describe('the reward line of a check', () => {
+  /** A game whose next check pays 25 XP. */
+  const paying = () => {
+    const stub = {
+      enabled: true,
+      profile: createDefaultDictationGameProfile(),
+      play: createDefaultDictationGamePlay(),
+      reward: null as unknown,
+      scripture: null,
+      armedSkill: null,
+      onChecked: vi.fn((...args: unknown[]) => {
+        game = {
+          ...stub,
+          reward: {
+            sentence: args[4],
+            xpDelta: 25,
+            perfect: false,
+            bossDefeated: false,
+            battle: null,
+            levelsGained: 0,
+            ngoId: null,
+            scriptureId: null,
+            words: { right: 2, total: 2 },
+            comboBefore: 0,
+            streak: 0,
+            card: null,
+            skill: null,
+          },
+        };
+      }),
+    };
+    return stub;
+  };
+  const type = async (text: string) => {
+    const field = document.querySelector('textarea') as HTMLTextAreaElement;
+    const set = Object.getOwnPropertyDescriptor(
+      HTMLTextAreaElement.prototype,
+      'value',
+    )!.set!;
+    await act(async () => {
+      set.call(field, text);
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  };
+  const checkDictation = async () => {
+    game = paying();
+    await mount('dictation');
+    await type('the first');
+    await tap(textButton('Kiểm tra'));
+    await renderPlayer();
+    expect(container.textContent).toContain('+25 XP');
+  };
+
+  it('is not shown for a check that did not count', async () => {
+    const counted = paying();
+    counted.onChecked = vi.fn();
+    await mount('dictation');
+    await type('the first');
+    // What an earlier check paid is still the game's last reward.
+    game = {
+      ...counted,
+      reward: {
+        xpDelta: 25,
+        perfect: false,
+        bossDefeated: false,
+        battle: null,
+        levelsGained: 0,
+        ngoId: null,
+        scriptureId: null,
+        words: { right: 2, total: 2 },
+        comboBefore: 0,
+        streak: 0,
+        card: null,
+        skill: null,
+      },
+    };
+    await renderPlayer();
+    await tap(textButton('Kiểm tra'));
+    await renderPlayer();
+    expect(counted.onChecked).toHaveBeenCalled();
+    expect(container.textContent).not.toContain('+25 XP');
+  });
+
+  it('goes away on a change of mode', async () => {
+    await checkDictation();
+    mode = 'practice';
+    await renderPlayer();
+    await advance(100);
+    expect(container.textContent).not.toContain('+25 XP');
+  });
+
+  it('goes away on a change of sentence and does not come back', async () => {
+    await checkDictation();
+    await tap(textButton('Câu sau'));
+    expect(container.textContent).not.toContain('+25 XP');
+    await tap(textButton('Câu trước'));
+    expect(container.textContent).not.toContain('+25 XP');
+  });
+});
+
+/** A game that is on, with rage for a skill. */
+const playing = () => ({
+  ...noGame,
+  enabled: true,
+  profile: createDefaultDictationGameProfile(),
+  play: { ...createDefaultDictationGamePlay(), rage: 100 },
+  arm: vi.fn(),
+  dismissScripture: vi.fn(),
+});
+
+describe('the battle panel in the Player', () => {
+  const panel = () =>
+    document.querySelector('[aria-label="Hành trình Tây Du Ký"]');
+  const chips = () =>
+    document.querySelectorAll('[aria-label="Chiêu"] button');
+  const cardDialog = () =>
+    document.querySelector('[data-testid="battle-card-dialog"]');
+
+  it('folds while the answer field has focus and opens again after', async () => {
+    game = playing();
+    await mount('dictation');
+    expect(chips()).toHaveLength(3);
+    const field = document.querySelector('textarea')!;
+
+    await act(async () => field.focus());
+    expect(panel()).not.toBeNull();
+    expect(chips()).toHaveLength(0);
+
+    await act(async () => field.blur());
+    await advance(200);
+    expect(chips()).toHaveLength(3);
+  });
+
+  it('folds while a take records', async () => {
+    game = playing();
+    await mount('practice');
+
+    await tap(button('Ghi âm bản của bạn'));
+    await advance(300);
+    expect(panel()).not.toBeNull();
+    expect(chips()).toHaveLength(0);
+
+    await tap(button('Dừng ghi âm bản nói'));
+    await advance(300);
+    expect(chips()).toHaveLength(3);
+  });
+
+  it('arms the tapped skill', async () => {
+    const stub = playing();
+    game = stub;
+    await mount('dictation');
+
+    await tap(chips()[0]);
+
+    expect(stub.arm).toHaveBeenCalledWith('shield');
+  });
+
+  it('opens the card a check dropped, and back closes it', async () => {
+    const stub = playing();
+    game = {
+      ...stub,
+      onChecked: vi.fn((...args: unknown[]) => {
+        game = {
+          ...stub,
+          reward: {
+            sentence: args[4],
+            xpDelta: 25,
+            perfect: false,
+            bossDefeated: false,
+            battle: null,
+            levelsGained: 0,
+            ngoId: 'ngo-1',
+            scriptureId: null,
+            words: { right: 2, total: 2 },
+            comboBefore: 0,
+            streak: 0,
+            card: { id: 'ngo-1', tier: 'rare', change: 'new' },
+            skill: null,
+          },
+        };
+      }),
+    };
+    await mount('dictation');
+    const field = document.querySelector('textarea')!;
+    const set = Object.getOwnPropertyDescriptor(
+      HTMLTextAreaElement.prototype,
+      'value',
+    )!.set!;
+    await act(async () => {
+      set.call(field, 'the first');
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await tap(textButton('Kiểm tra'));
+    await renderPlayer();
+    await advance(900);
+
+    await tap(document.querySelector('[data-tier="rare"]'));
+    expect(cardDialog()).not.toBeNull();
+
+    await act(async () => {
+      expect(runBackLayer()).toBe(true);
+    });
+    await advance(500);
+    expect(cardDialog()).toBeNull();
+  });
+
+  it('shows what a Luyện check earned on its sentence', async () => {
+    const stub = playing();
+    game = {
+      ...stub,
+      onChecked: vi.fn((...args: unknown[]) => {
+        game = {
+          ...stub,
+          reward: {
+            sentence: args[4],
+            xpDelta: 25,
+            perfect: false,
+            bossDefeated: false,
+            battle: null,
+            levelsGained: 0,
+            ngoId: null,
+            scriptureId: null,
+            words: { right: 4, total: 4 },
+            comboBefore: 0,
+            streak: 0,
+            card: null,
+            skill: null,
+          },
+        };
+      }),
+    };
+    await mount('practice');
+    await recordTake();
+    await advance(500);
+
+    await tap(textButton('Kiểm tra'));
+    await renderPlayer();
+    await advance(900);
+
+    expect(panel()!.textContent).toContain('+25 XP');
+  });
+
+  it('is gone with the game off, page and all', async () => {
+    game = { ...playing(), enabled: false, scripture: 'chapter-1' };
+    await mount('dictation');
+    await advance(1_000);
+
+    expect(panel()).toBeNull();
+    expect(chips()).toHaveLength(0);
+    expect(document.querySelector('[data-testid="battle-page"]')).toBeNull();
+    expect(runBackLayer()).toBe(false);
+  });
+});
+
+describe('the page of a fallen boss', () => {
+  const page = () => document.querySelector('[data-testid="battle-page"]');
+  const fallen = () => ({
+    ...noGame,
+    enabled: true,
+    profile: createDefaultDictationGameProfile(),
+    play: createDefaultDictationGamePlay(),
+    arm: vi.fn(),
+    dismissScripture: vi.fn(),
+  });
+
+  /** A check that brings a boss down on the sentence it is sent from. */
+  const killing = (stub: ReturnType<typeof fallen>) => ({
+    ...stub,
+    onChecked: vi.fn((...args: unknown[]) => {
+      game = {
+        ...stub,
+        scripture: 'chapter-1',
+        reward: {
+          xpDelta: 100,
+          perfect: false,
+          bossDefeated: true,
+          battle: null,
+          levelsGained: 0,
+          ngoId: null,
+          scriptureId: 'chapter-1',
+          words: { right: 2, total: 2 },
+          comboBefore: 0,
+          streak: 0,
+          card: null,
+          skill: null,
+          sentence: args[4],
+        },
+      };
+    }),
+  });
+  const typeAnswer = async (text: string) => {
+    const field = document.querySelector('textarea')!;
+    const set = Object.getOwnPropertyDescriptor(
+      HTMLTextAreaElement.prototype,
+      'value',
+    )!.set!;
+    await act(async () => {
+      set.call(field, text);
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  };
+  const checkDictation = async () => {
+    await typeAnswer('the first');
+    await tap(textButton('Kiểm tra'));
+    await renderPlayer();
+  };
+
+  it('opens once the strike has played', async () => {
+    game = killing(fallen());
+    await mount('dictation');
+    await checkDictation();
+    expect(page()).toBeNull();
+    // Android back during the strike is not spent on a page nobody has seen.
+    expect(runBackLayer()).toBe(false);
+
+    await advance(900);
+
+    expect(page()).not.toBeNull();
+  });
+
+  it('opens at once when the learner leaves during the strike', async () => {
+    const stub = fallen();
+    game = killing(stub);
+    await mount('dictation');
+    await checkDictation();
+    expect(page()).toBeNull();
+
+    await tap(textButton('Câu sau'));
+
+    expect(page()).not.toBeNull();
+    expect(stub.dismissScripture).not.toHaveBeenCalled();
+    await act(async () => {
+      expect(runBackLayer()).toBe(true);
+    });
+    expect(stub.dismissScripture).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens on Thử lại during the strike in Nghe chép, with no replay under it', async () => {
+    game = killing(fallen());
+    await mount('dictation');
+    await checkDictation();
+    expect(page()).toBeNull();
+    adapter.play.mockClear();
+
+    await tap(textButton('Thử lại'));
+    await advance(900);
+
+    expect(page()).not.toBeNull();
+    expect(adapter.play).not.toHaveBeenCalled();
+  });
+
+  it('replays on Thử lại once the page has had its turn', async () => {
+    const stub = fallen();
+    game = killing(stub);
+    await mount('dictation');
+    await checkDictation();
+    await advance(900);
+    // Closed: the store takes the page down.
+    game = { ...game, scripture: null };
+    await renderPlayer();
+    adapter.play.mockClear();
+
+    await tap(textButton('Thử lại'));
+
+    expect(adapter.play).toHaveBeenCalled();
+  });
+
+  it('opens on Thử lại during the strike in Luyện', async () => {
+    game = killing(fallen());
+    await mount('practice');
+    await recordTake();
+    await advance(500);
+    await tap(textButton('Kiểm tra'));
+    await renderPlayer();
+    expect(page()).toBeNull();
+
+    await tap(textButton('Thử lại'));
+
+    expect(page()).not.toBeNull();
+  });
+
+  it('keeps a late page off a take being recorded', async () => {
+    const stub = fallen();
+    let land = () => {};
+    game = {
+      ...stub,
+      onChecked: vi.fn((...args: unknown[]) => {
+        const later = killing(stub);
+        land = () => {
+          game = later;
+          later.onChecked(...args);
+        };
+      }),
+    };
+    await mount('practice');
+    await recordTake();
+    await advance(500);
+    await tap(textButton('Kiểm tra'));
+    await renderPlayer();
+    await tap(textButton('Câu sau'));
+    await tap(button('Ghi âm bản của bạn'));
+    await advance(300);
+
+    land();
+    await renderPlayer();
+    await advance(2_000);
+    expect(page()).toBeNull();
+
+    // Still on that sentence once the take stops: the page waits for it to be
+    // checked or left.
+    await tap(button('Dừng ghi âm bản nói'));
+    await advance(100);
+    expect(page()).toBeNull();
+
+    await tap(textButton('Câu trước'));
+    expect(page()).not.toBeNull();
+  });
+
+  it('waits for the next answer being typed when the save is late', async () => {
+    const stub = fallen();
+    let land = () => {};
+    game = {
+      ...stub,
+      onChecked: vi.fn((...args: unknown[]) => {
+        const later = killing(stub);
+        land = () => {
+          game = later;
+          later.onChecked(...args);
+        };
+      }),
+    };
+    await mount('dictation');
+    await checkDictation();
+    await tap(textButton('Câu sau'));
+    const field = document.querySelector('textarea')!;
+    await act(async () => field.focus());
+    await typeAnswer('the second');
+
+    land();
+    await renderPlayer();
+    await advance(2_000);
+    expect(page()).toBeNull();
+
+    // Left for Luyện, which has no check of its own.
+    mode = 'practice';
+    await renderPlayer();
+    await advance(50);
+    expect(page()).not.toBeNull();
+  });
+
+  it('closes on Đóng', async () => {
+    const stub = fallen();
+    game = { ...stub, scripture: 'chapter-1' };
+    await mount('dictation');
+
+    await tap(
+      [...page()!.querySelectorAll('button')].find(
+        (node) => node.textContent === 'Đóng',
+      ),
+    );
+
+    expect(stub.dismissScripture).toHaveBeenCalledTimes(1);
+  });
+});

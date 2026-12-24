@@ -22,6 +22,7 @@ import {
   readOnDeviceTranslation,
   readTranslatorPort,
   segmentTranslationsFromCues,
+  sentenceCell,
   shouldRememberYouTubeFailure,
   shouldRetryYouTubeTranslation,
   translationForRange,
@@ -378,8 +379,8 @@ describe('translationForRange', () => {
     { startMs: 5000, endMs: 7000, text: 'Tạm biệt' },
   ];
 
-  it('joins overlapping cues in time order and dedupes text', () => {
-    expect(translationForRange(cues, 1500, 4500)).toBe(
+  it('joins the cues that mostly play in the range, in time order', () => {
+    expect(translationForRange(cues, { startMs: 500, endMs: 4500 })).toBe(
       'Xin chào mọi người',
     );
     expect(
@@ -388,21 +389,79 @@ describe('translationForRange', () => {
           { startMs: 0, endMs: 3000, text: 'Xin chào' },
           { startMs: 1000, endMs: 4000, text: 'Xin chào' },
         ],
-        500,
-        2500,
+        { startMs: 500, endMs: 2600 },
       ),
     ).toBe('Xin chào');
   });
 
-  it('falls back to the nearest cue within 500ms', () => {
-    expect(translationForRange(cues, 7100, 7500)).toBe('Tạm biệt');
-    expect(translationForRange(cues, 7600, 9000)).toBeNull();
+  it('never borrows a line whose midpoint is outside the range', () => {
+    expect(translationForRange(cues, { startMs: 1500, endMs: 4500 })).toBe('mọi người');
+    expect(translationForRange(cues, { startMs: 2100, endMs: 2900 })).toBeNull();
+    expect(translationForRange(cues, { startMs: 7100, endMs: 7500 })).toBeNull();
   });
 
-  it('returns null for empty, invalid or too-far ranges', () => {
-    expect(translationForRange([], 0, 1000)).toBeNull();
-    expect(translationForRange(cues, 4000, 4000)).toBeNull();
-    expect(translationForRange(cues, 2000, 6000)).not.toBeNull();
+  it('returns null for an empty or invalid range', () => {
+    expect(translationForRange([], { startMs: 0, endMs: 1000 })).toBeNull();
+    expect(translationForRange(cues, { startMs: 4000, endMs: 4000 })).toBeNull();
+    expect(translationForRange(cues, { startMs: Number.NaN, endMs: 4000 })).toBeNull();
+    expect(translationForRange(cues, { startMs: 2000, endMs: Number.POSITIVE_INFINITY })).toBe(
+      'mọi người Tạm biệt',
+    );
+  });
+});
+
+describe('sentence cells', () => {
+  const sentences = [
+    { id: 'a', startMs: 1000, endMs: 3000 },
+    { id: 'b', startMs: 9000, endMs: 11_000 },
+    { id: 'c', startMs: 11_000, endMs: 14_000 },
+  ];
+
+  it('covers the timeline from one sentence start to the next', () => {
+    expect(sentences.map((item) => sentenceCell(sentences, item))).toEqual([
+      { startMs: 0, endMs: 9000, afterMs: 1000 },
+      { startMs: 9000, endMs: 11_000 },
+      { startMs: 11_000, endMs: Number.POSITIVE_INFINITY },
+    ]);
+  });
+
+  it('keeps a range that is not one of the sentences as it is', () => {
+    expect(sentenceCell(sentences, { startMs: 4000, endMs: 5000 })).toEqual({
+      startMs: 4000,
+      endMs: 5000,
+    });
+  });
+
+  it('gives every translated line to exactly one sentence', () => {
+    const cues = [
+      // Starts before the first sentence and runs into it.
+      { startMs: 0, endMs: 1200, text: 'mở đầu' },
+      { startMs: 1000, endMs: 2500, text: 'câu một' },
+      // Outlasts its sentence: its midpoint is in the silence after it.
+      { startMs: 2500, endMs: 9000, text: 'còn tiếp' },
+      // Straddles two sentences.
+      { startMs: 10_000, endMs: 12_500, text: 'giữa hai câu' },
+      { startMs: 15_000, endMs: 17_000, text: 'sau câu cuối' },
+    ];
+
+    expect([...segmentTranslationsFromCues(sentences, cues)]).toEqual([
+      ['a', 'mở đầu câu một còn tiếp'],
+      ['c', 'giữa hai câu sau câu cuối'],
+    ]);
+  });
+
+  it('leaves a line that ends before the first sentence to no sentence', () => {
+    const cues = [
+      { startMs: 0, endMs: 1000, text: 'tựa đề' },
+      { startMs: 1000, endMs: 2500, text: 'câu một' },
+    ];
+
+    expect([...segmentTranslationsFromCues(sentences, cues)]).toEqual([
+      ['a', 'câu một'],
+    ]);
+    expect(
+      translationForRange(cues, sentenceCell(sentences, sentences[0]!)),
+    ).toBe('câu một');
   });
 });
 

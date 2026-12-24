@@ -5,7 +5,8 @@
  *   video:<videoId>    -> VideoRecord
  *   progress:<videoId> -> Progress
  *   index              -> Index
- *   game:dictation     -> DictationGameProfile
+ *   game:dictation     -> DictationGameProfile (the journey)
+ *   game:play          -> DictationGamePlay (rage, boss HP, tiers)
  *   ai-translation:<videoId> -> AiTranslationCache
  *   ai-answer:<hash>   -> AiAnswerEntry
  *
@@ -44,7 +45,18 @@ import {
   DICTATION_GAME_PROFILE_VERSION,
   DICTATION_GAME_SCRIPTURE_IDS,
 } from './dictation-game/manifest';
-import type { DictationGameProfile } from './dictation-game/profile';
+import {
+  DICTATION_GAME_BOSS_HP,
+  DICTATION_GAME_PLAY_VERSION,
+  DICTATION_GAME_RAGE_MAX,
+  createDefaultDictationGamePlay,
+  heldDictationGameTiers,
+} from './dictation-game/play';
+import type {
+  DictationGameProfile,
+  DictationGameState,
+} from './dictation-game/profile';
+import type { DictationGameStored } from './dictation-game/store';
 import {
   DEFAULT_IN_PAGE_PANEL_WIDTH,
   DEFAULT_PANEL_SURFACE,
@@ -119,6 +131,8 @@ export type VideoRecord = {
   channel: string;
   durationMs: number;
   thumbnailUrl: string;
+  /** Present only when the owner blocks playing outside YouTube. */
+  playableInEmbed?: false;
   transcript: TranscriptRecord;
 };
 
@@ -253,6 +267,9 @@ export const INDEX_KEY = 'index';
 export const INDEX_VERSION = 1;
 /** Global v1.32 game profile; never per video and never synced. */
 export const DICTATION_GAME_KEY = 'game:dictation';
+export const DICTATION_GAME_PLAY_KEY = 'game:play';
+/** Web Lock held around every read-modify-write of the two game keys. */
+const DICTATION_GAME_LOCK = 'riffecho:game';
 
 export const DEFAULT_SETTINGS: Settings = {
   defaultRepeats: 3,
@@ -582,6 +599,55 @@ const dictationGameProfileSchema = z
     message: 'bestStreak must be at least streak',
   });
 
+/** Daily quests were removed (2026-12-24); older records still carry them. */
+function withoutQuestFields(value: unknown): unknown {
+  if (typeof value !== 'object' || value === null) return value;
+  const { days: _d, week: _w, quests: _q, ...kept } = value as Record<
+    string,
+    unknown
+  >;
+  return kept;
+}
+
+/** `game:play` (ticket H1). A broken record reads as a fresh one. */
+const dictationGamePlaySchema = z.preprocess(
+  withoutQuestFields,
+  z
+    .object({
+      version: z.literal(DICTATION_GAME_PLAY_VERSION),
+      rage: z.number().int().min(0).max(DICTATION_GAME_RAGE_MAX),
+      bossDamage: z
+        .number()
+        .int()
+        .min(0)
+        .max(DICTATION_GAME_BOSS_HP - 1),
+      tiers: z.record(dictationGameNgoIdSchema, z.enum(['rare', 'epic'])),
+    })
+    .strict(),
+);
+
+/**
+ * Hold the cross-page lock while the game is read and written, so a second
+ * panel cannot write between the two. Without Web Locks, or where the page may
+ * not take one (the in-page frame with third-party cookies blocked rejects the
+ * request), the storage instance's own write chain still serializes this page.
+ * A task that ran is never run again.
+ */
+async function withDictationGameLock<T>(task: () => Promise<T>): Promise<T> {
+  const locks = globalThis.navigator?.locks;
+  if (!locks) return task();
+  let started = false;
+  try {
+    return (await locks.request(DICTATION_GAME_LOCK, () => {
+      started = true;
+      return task();
+    })) as T;
+  } catch (error) {
+    if (started) throw error;
+    return task();
+  }
+}
+
 const pageSubtitleHexColor = z
   .string()
   .regex(PAGE_SUBTITLE_HEX_COLOR_PATTERN, 'expected a #rrggbb colour');
@@ -770,6 +836,7 @@ const videoRecordSchema = z
     channel: z.string(),
     durationMs: nonNegativeInt,
     thumbnailUrl: z.string(),
+    playableInEmbed: z.literal(false).optional(),
     transcript: transcriptSchema,
   })
   .strict();
@@ -797,6 +864,11 @@ export type StorageAreaLike = {
   getBytesInUse?(keys?: string | string[] | null): Promise<number>;
   setAccessLevel?(options: { accessLevel: 'TRUSTED_CONTEXTS' }): Promise<void>;
   QUOTA_BYTES?: number;
+  /** `chrome.storage.local` reports writes from every extension page. */
+  onChanged?: {
+    addListener(listener: (changes: Record<string, unknown>) => void): void;
+    removeListener(listener: (changes: Record<string, unknown>) => void): void;
+  };
 };
 
 export type RiffStorageOptions = {
@@ -823,8 +895,17 @@ export type RiffStorage = {
   updateSettings(patch: Partial<Settings>): Promise<void>;
   /** Read the global v1.32 game profile; malformed/missing data is null. */
   getDictationGame(): Promise<DictationGameProfile | null>;
-  /** Persist the whole game profile; an invalid shape is rejected. */
-  putDictationGame(profile: DictationGameProfile): Promise<void>;
+  /** Both game halves; `profile` is null before the first counted check. */
+  getDictationGameState(): Promise<DictationGameStored>;
+  /**
+   * Read, change and write the game in one step, under the cross-page lock.
+   * Both keys go in one `set`; a null return writes nothing.
+   */
+  updateDictationGame(
+    update: (stored: DictationGameStored) => DictationGameState | null,
+  ): Promise<void>;
+  /** Called after any write of a game key; returns the unsubscribe. */
+  watchDictationGame(listener: () => void): () => void;
   /** Read a provider API key; null when missing or empty. */
   getAiKey(providerId: string): Promise<string | null>;
   /** Save a provider API key; null/empty removes it. */
@@ -1339,43 +1420,89 @@ export function createRiffStorage(
     });
   }
 
-  async function getDictationGame(): Promise<DictationGameProfile | null> {
-    await ensureConfigured();
-
-    return serialize(async () => {
-      let raw: unknown;
-      try {
-        raw = await readValue(DICTATION_GAME_KEY);
-      } catch (error) {
-        throw new StorageReadError(DICTATION_GAME_KEY, error);
-      }
-
-      const parsed = dictationGameProfileSchema.safeParse(raw);
-      if (parsed.success) {
-        return parsed.data;
-      }
-      if (raw !== undefined) {
-        try {
-          await area.remove(DICTATION_GAME_KEY);
-        } catch {
-          // Best effort; the next read retries the cleanup.
-        }
-      }
-      return null;
-    });
+  async function readGameValue(key: string): Promise<unknown> {
+    try {
+      return await readValue(key);
+    } catch (error) {
+      throw new StorageReadError(key, error);
+    }
   }
 
-  async function putDictationGame(
-    profile: DictationGameProfile,
+  /** The stored journey; an invalid record is removed and reads as none. */
+  async function readGameProfile(): Promise<DictationGameProfile | null> {
+    const raw = await readGameValue(DICTATION_GAME_KEY);
+    const parsed = dictationGameProfileSchema.safeParse(raw);
+    if (parsed.success) {
+      return parsed.data;
+    }
+    if (raw !== undefined) {
+      try {
+        await area.remove(DICTATION_GAME_KEY);
+      } catch {
+        // Best effort; the next read retries the cleanup.
+      }
+    }
+    return null;
+  }
+
+  async function readGame(): Promise<DictationGameStored> {
+    const profile = await readGameProfile();
+    const parsed = dictationGamePlaySchema.safeParse(
+      await readGameValue(DICTATION_GAME_PLAY_KEY),
+    );
+    const play = parsed.success
+      ? parsed.data
+      : createDefaultDictationGamePlay();
+    return {
+      profile,
+      play: heldDictationGameTiers(play, profile?.journey.ngos ?? []),
+    };
+  }
+
+  async function getDictationGame(): Promise<DictationGameProfile | null> {
+    await ensureConfigured();
+    return serialize(() => withDictationGameLock(readGameProfile));
+  }
+
+  async function getDictationGameState(): Promise<DictationGameStored> {
+    await ensureConfigured();
+    return serialize(() => withDictationGameLock(readGame));
+  }
+
+  async function updateDictationGame(
+    update: (stored: DictationGameStored) => DictationGameState | null,
   ): Promise<void> {
     await ensureConfigured();
-    const parsed = dictationGameProfileSchema.safeParse(profile);
-    if (!parsed.success) {
-      throw new StorageValidationError('invalid dictation game profile');
-    }
     await serialize(() =>
-      area.set({ [DICTATION_GAME_KEY]: parsed.data }),
+      withDictationGameLock(async () => {
+        const next = update(await readGame());
+        if (next === null) return;
+        const profile = dictationGameProfileSchema.safeParse(next.profile);
+        const play = dictationGamePlaySchema.safeParse(next.play);
+        if (!profile.success || !play.success) {
+          throw new StorageValidationError('invalid dictation game');
+        }
+        await area.set({
+          [DICTATION_GAME_KEY]: profile.data,
+          [DICTATION_GAME_PLAY_KEY]: heldDictationGameTiers(
+            play.data,
+            profile.data.journey.ngos,
+          ),
+        });
+      }),
     );
+  }
+
+  function watchDictationGame(listener: () => void): () => void {
+    const events = area.onChanged;
+    if (events === undefined) return () => {};
+    const onChange = (changes: Record<string, unknown>) => {
+      if (DICTATION_GAME_KEY in changes || DICTATION_GAME_PLAY_KEY in changes) {
+        listener();
+      }
+    };
+    events.addListener(onChange);
+    return () => events.removeListener(onChange);
   }
 
   async function getAiKey(providerId: string): Promise<string | null> {
@@ -1994,7 +2121,9 @@ export function createRiffStorage(
     saveIndex,
     updateSettings,
     getDictationGame,
-    putDictationGame,
+    getDictationGameState,
+    updateDictationGame,
+    watchDictationGame,
     getAiKey,
     setAiKey,
     getAiTranslations,

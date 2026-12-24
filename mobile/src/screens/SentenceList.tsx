@@ -5,15 +5,15 @@
  * (Luyện) show the sentence text plus the practiced status from the
  * shared Progress (`Đạt` / `Luyện lại` + attempts); concealed rows
  * (Nghe chép) never render English text — only the number, time range
- * and `Đã kiểm tra` / `Đã xem` / `Bỏ qua` chips, exactly like the
- * extension queue. Rows are inert text (#210, owner-directed): tapping
+ * and `Đã kiểm tra` / `Đã xem` / `Bỏ qua` chips like the extension
+ * queue, all on one line with the Phát button. Rows are inert text (#210, owner-directed): tapping
  * row text never seeks/plays (on mobile it is the tap-word lookup
  * surface instead); only the per-row Phát button — like the extension's
  * — activates the row (select + one pass). The current row scrolls into
  * view when the cursor changes (the list is the scroll region below the
  * pinned card on mobile).
  */
-import { useEffect, useId, useRef } from 'react';
+import { memo, useEffect, useId, useRef } from 'react';
 
 import { Check, Play } from 'lucide-react';
 
@@ -27,6 +27,31 @@ const STATUS_LABEL = {
   good: 'Đạt',
 } as const;
 
+/**
+ * Inset rounded transcript row, shared by the Luyện/Nghe chép list and the
+ * Xem rows: the active one is filled and ruled, the others reserve the same
+ * border so nothing shifts.
+ */
+export function transcriptRowClass(active: boolean): string {
+  return `rounded-lg border-2 px-2.5 py-2 text-left ${
+    active
+      ? 'comic-shadow-sm border-foreground bg-secondary/70'
+      : 'border-transparent'
+  }`;
+}
+
+/**
+ * Rows out of view skip layout and paint (spec §10); the intrinsic size keeps
+ * the scrollbar steady until a row has been measured once. Never on the
+ * current row: the containment would clip its shadow.
+ */
+export const SKIP_OFFSCREEN_ROW =
+  '[content-visibility:auto] [contain-intrinsic-size:auto_5.25rem]';
+
+/** The same for a Nghe chép queue row, which is one line tall. */
+const SKIP_OFFSCREEN_QUEUE_ROW =
+  '[content-visibility:auto] [contain-intrinsic-size:auto_3.75rem]';
+
 const STATUS_CLASS = {
   again: 'border-foreground bg-secondary text-secondary-foreground',
   good: 'border-foreground bg-accent text-accent-foreground',
@@ -34,26 +59,32 @@ const STATUS_CLASS = {
 
 /**
  * Per-row Phát button (#210): 44pt touch target with a smaller visual
- * circle (owner 2026-12-13, under the row timestamp for a tidier row).
+ * circle (owner 2026-12-13, under the row timestamp for a tidier row). No
+ * `.btn-press`: its frame would box the circle in every skin, so focus is a
+ * ring and the press fills the circle.
  * Shared by the Luyện/Nghe chép list and the Xem transcript rows so the
  * one seek/play activator cannot drift between surfaces.
  */
 export function RowPlayButton({
   index,
   onPlay,
+  disabled = false,
 }: {
   index: number;
   onPlay: () => void;
+  /** The player is not there yet. */
+  disabled?: boolean;
 }) {
   return (
     <button
       aria-label={`Phát câu ${index + 1}`}
-      className="btn-press grid size-11 shrink-0 place-items-center text-foreground"
+      className="group grid size-11 shrink-0 place-items-center rounded-full text-foreground outline-none focus-visible:outline-3 focus-visible:-outline-offset-2 focus-visible:outline-ring disabled:opacity-50"
+      disabled={disabled}
       onClick={onPlay}
       title="Phát câu này"
       type="button"
     >
-      <span className="grid size-8 place-items-center rounded-full border-2 border-foreground bg-card">
+      <span className="grid size-8 place-items-center rounded-full border-2 border-foreground bg-card group-active:bg-muted">
         <Play aria-hidden="true" className="size-3.5 fill-current" />
       </span>
     </button>
@@ -72,9 +103,12 @@ type SentenceListProps = {
   progress?: Progress | null;
   /** Per-row Phát button: select that sentence and play it once (#210). */
   onPlay: (index: number) => void;
+  /** The player is still loading: rows are readable, Phát waits. */
+  playDisabled?: boolean;
 };
 
-export function SentenceList({
+/** Memoized: typing and recording must not re-render a few hundred rows. */
+export const SentenceList = memo(function SentenceList({
   segments,
   currentIndex,
   concealed = false,
@@ -83,6 +117,7 @@ export function SentenceList({
   skippedIds,
   progress = null,
   onPlay,
+  playDisabled = false,
 }: SentenceListProps) {
   const titleId = useId();
   const rowRefs = useRef<Array<HTMLDivElement | null>>([]);
@@ -128,6 +163,81 @@ export function SentenceList({
                 ? 'bg-secondary'
                 : 'bg-card';
 
+          const numberCircle = (
+            <span
+              aria-hidden="true"
+              className={`grid size-6 shrink-0 place-items-center rounded-full border-2 border-foreground text-[11px] font-black select-none ${concealed ? '' : 'mt-0.5 '}${circleClass}`}
+            >
+              {status === 'good' && !active ? (
+                <Check className="size-3.5" strokeWidth={3} />
+              ) : (
+                index + 1
+              )}
+            </span>
+          );
+          const meta = (
+            <span
+              className={`flex items-center text-[11px] font-extrabold uppercase select-none ${
+                concealed
+                  ? 'min-w-0 flex-1 gap-1 overflow-hidden tracking-normal! whitespace-nowrap'
+                  : 'flex-wrap gap-1.5 tracking-[0.1em]'
+              }`}
+            >
+              <span
+                className={`font-mono tabular-nums${
+                  concealed ? ' min-w-0 truncate' : ''
+                }${active ? ' text-secondary-foreground' : ''}`}
+              >
+                {formatTime(segment.startMs / 1000)}–
+                {formatTime(segment.endMs / 1000)}
+              </span>
+              {concealed ? (
+                checked ? (
+                  <span className="shrink-0 rounded-sm border border-foreground bg-accent px-1 text-[11px] tracking-normal">
+                    Đã kiểm tra
+                  </span>
+                ) : revealed ? (
+                  <span className="shrink-0 rounded-sm border border-foreground bg-secondary px-1 text-[11px] tracking-normal">
+                    Đã xem
+                  </span>
+                ) : skipped ? (
+                  <span className="shrink-0 rounded-sm border border-foreground bg-secondary px-1 text-[11px] tracking-normal">
+                    Bỏ qua
+                  </span>
+                ) : null
+              ) : status !== 'new' ? (
+                <span
+                  className={`rounded-sm border px-1 text-[11px] tracking-normal ${STATUS_CLASS[status]}`}
+                >
+                  {STATUS_LABEL[status]}
+                </span>
+              ) : null}
+              {attempts > 0 ? (
+                <span
+                  className={
+                    active
+                      ? 'text-secondary-foreground'
+                      : 'text-muted-foreground'
+                  }
+                >
+                  {attempts} lần
+                </span>
+              ) : null}
+              {active ? (
+                <span className="ml-auto shrink-0 rounded-sm border border-foreground bg-primary px-1 text-primary-foreground">
+                  Hiện tại
+                </span>
+              ) : null}
+            </span>
+          );
+          const play = (
+            <RowPlayButton
+              disabled={playDisabled}
+              index={index}
+              onPlay={() => onPlay(index)}
+            />
+          );
+
           return (
             <li
               aria-current={active ? 'true' : undefined}
@@ -136,90 +246,41 @@ export function SentenceList({
                   ? dictationRowLabel(index, segment, skipped, checked, revealed)
                   : `Câu ${index + 1}, ${formatTime(segment.startMs / 1000)} đến ${formatTime(segment.endMs / 1000)}: ${segment.text}`
               }
+              className={
+                active
+                  ? undefined
+                  : concealed
+                    ? SKIP_OFFSCREEN_QUEUE_ROW
+                    : SKIP_OFFSCREEN_ROW
+              }
               key={segment.id}
             >
               <div
-                className={`flex min-h-11 w-full items-start gap-2.5 rounded-lg border-2 px-2.5 py-2 text-left ${
-                  active
-                    ? 'comic-shadow-sm border-foreground bg-secondary/70'
-                    : 'border-transparent'
-                }`}
+                className={`flex min-h-11 w-full ${concealed ? 'items-center gap-2 py-1.5!' : 'items-start gap-2.5'} ${transcriptRowClass(active)}`}
                 ref={(node) => {
                   rowRefs.current[index] = node;
                 }}
               >
-                <span
-                  aria-hidden="true"
-                  className={`mt-0.5 grid size-6 shrink-0 place-items-center rounded-full border-2 border-foreground text-[11px] font-black select-none ${circleClass}`}
-                >
-                  {status === 'good' && !active ? (
-                    <Check className="size-3.5" strokeWidth={3} />
-                  ) : (
-                    index + 1
-                  )}
-                </span>
-
-                <span className="min-w-0 flex-1">
-                  <span className="flex flex-wrap items-center gap-1.5 text-[11px] font-extrabold tracking-[0.1em] uppercase select-none">
-                    <span
-                      className={`font-mono tabular-nums${
-                        active ? ' text-secondary-foreground' : ''
-                      }`}
-                    >
-                      {formatTime(segment.startMs / 1000)}–
-                      {formatTime(segment.endMs / 1000)}
-                    </span>
-                    {concealed ? (
-                      checked ? (
-                        <span className="rounded-sm border border-foreground bg-accent px-1 text-[11px] tracking-normal">
-                          Đã kiểm tra
-                        </span>
-                      ) : revealed ? (
-                        <span className="rounded-sm border border-foreground bg-secondary px-1 text-[11px] tracking-normal">
-                          Đã xem
-                        </span>
-                      ) : skipped ? (
-                        <span className="rounded-sm border border-foreground bg-secondary px-1 text-[11px] tracking-normal">
-                          Bỏ qua
-                        </span>
-                      ) : null
-                    ) : status !== 'new' ? (
-                      <span
-                        className={`rounded-sm border px-1 text-[11px] tracking-normal ${STATUS_CLASS[status]}`}
-                      >
-                        {STATUS_LABEL[status]}
-                      </span>
-                    ) : null}
-                    {attempts > 0 ? (
-                      <span
-                        className={
-                          active
-                            ? 'text-secondary-foreground'
-                            : 'text-muted-foreground'
-                        }
-                      >
-                        {attempts} lần
-                      </span>
-                    ) : null}
-                    {active ? (
-                      <span className="ml-auto rounded-sm border border-foreground bg-primary px-1 text-primary-foreground">
-                        Hiện tại
-                      </span>
-                    ) : null}
-                  </span>
-
-                  <span className="mt-1 flex items-start gap-2">
-                    <RowPlayButton index={index} onPlay={() => onPlay(index)} />
-                    {concealed ? null : (
+                {numberCircle}
+                {concealed ? (
+                  <>
+                    {meta}
+                    {play}
+                  </>
+                ) : (
+                  <span className="min-w-0 flex-1">
+                    {meta}
+                    <span className="mt-1 flex items-start gap-2">
+                      {play}
                       <span
                         className="min-w-0 flex-1 pt-2.5 text-sm leading-snug font-bold"
                         data-lookup-text=""
                       >
                         {segment.text}
                       </span>
-                    )}
+                    </span>
                   </span>
-                </span>
+                )}
               </div>
             </li>
           );
@@ -227,4 +288,4 @@ export function SentenceList({
       </ul>
     </section>
   );
-}
+});

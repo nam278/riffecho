@@ -247,73 +247,72 @@ export function activeSourceFor(
   return PENDING_SOURCE[source];
 }
 
-/** How far outside the riff a translated cue may still be a match. */
-export const TRANSLATION_NEAREST_MS = 500;
 function cleanCueText(text: string): string {
   return text.replace(/\s+/g, ' ').trim();
 }
 
+export type SentenceCell = {
+  startMs: number;
+  endMs: number;
+  /** A line must still be on screen after this. */
+  afterMs?: number;
+};
+
 /**
- * Pick the translated caption text for `[startMs, endMs]`: overlap first,
- * then the nearest cue within 500ms, otherwise null. Overlapping cues are
- * joined in time order with duplicate text removed.
+ * The stretch of timeline whose translated lines belong to one sentence: from
+ * its start to the next sentence's start, the first from 0 and the last open.
+ * Together the cells cover the timeline, so every line belongs to exactly one
+ * sentence, except one that is over (`afterMs`) before the first sentence
+ * starts: a title or credit that nobody says in English. A range that is none
+ * of the sentences is kept as it is.
  */
-export function translationForRange(
-  segments: readonly Pick<Segment, 'startMs' | 'endMs' | 'text'>[],
-  startMs: number,
-  endMs: number,
-  nearestMs: number = TRANSLATION_NEAREST_MS,
-): string | null {
-  if (
-    !Number.isFinite(startMs) ||
-    !Number.isFinite(endMs) ||
-    endMs <= startMs
-  ) {
-    return null;
+export function sentenceCell(
+  sentences: readonly Pick<Segment, 'startMs'>[],
+  sentence: Pick<Segment, 'startMs' | 'endMs'>,
+): SentenceCell {
+  let known = false;
+  let first = true;
+  let next = Number.POSITIVE_INFINITY;
+  for (const { startMs } of sentences) {
+    if (startMs < sentence.startMs) first = false;
+    else if (startMs === sentence.startMs) known = true;
+    else if (startMs < next) next = startMs;
   }
-
-  const overlapping = segments
-    .filter((segment) => segment.endMs > startMs && segment.startMs < endMs)
-    .slice()
-    .sort((a, b) => a.startMs - b.startMs);
-
-  const parts: string[] = [];
-  const seen = new Set<string>();
-  for (const segment of overlapping) {
-    const text = cleanCueText(segment.text);
-    if (text && !seen.has(text)) {
-      seen.add(text);
-      parts.push(text);
-    }
-  }
-  if (parts.length > 0) {
-    return parts.join(' ');
-  }
-
-  let best: { distance: number; text: string } | null = null;
-  for (const segment of segments) {
-    const text = cleanCueText(segment.text);
-    if (!text) {
-      continue;
-    }
-    const distance =
-      segment.endMs <= startMs
-        ? startMs - segment.endMs
-        : segment.startMs >= endMs
-          ? segment.startMs - endMs
-          : 0;
-    if (distance > nearestMs) {
-      continue;
-    }
-    if (best === null || distance < best.distance) {
-      best = { distance, text };
-    }
-  }
-  return best?.text ?? null;
+  if (!known) return { startMs: sentence.startMs, endMs: sentence.endMs };
+  if (!first) return { startMs: sentence.startMs, endMs: next };
+  return sentence.startMs > 0
+    ? { startMs: 0, endMs: next, afterMs: sentence.startMs }
+    : { startMs: 0, endMs: next };
 }
 
 /**
- * Map every riff to the Vietnamese cue that overlaps it. YouTube returns the
+ * The translated lines of a sentence cell: those whose midpoint falls in it,
+ * joined in time order with duplicate text removed, or null. A line is never
+ * borrowed from outside the cell, which would repeat a neighbour's.
+ */
+export function translationForRange(
+  segments: readonly Pick<Segment, 'startMs' | 'endMs' | 'text'>[],
+  { startMs, endMs, afterMs = 0 }: SentenceCell,
+): string | null {
+  if (!(endMs > startMs)) {
+    return null;
+  }
+
+  const inside = segments
+    .filter((segment) => {
+      const middle = (segment.startMs + segment.endMs) / 2;
+      return middle >= startMs && middle < endMs && segment.endMs > afterMs;
+    })
+    .sort((a, b) => a.startMs - b.startMs);
+
+  const parts = new Set(
+    inside.map((segment) => cleanCueText(segment.text)).filter(Boolean),
+  );
+  return parts.size > 0 ? [...parts].join(' ') : null;
+}
+
+/**
+ * Map every riff to the Vietnamese lines of its cell. YouTube returns the
  * whole `tlang=vi` track in one fetch, so the list can show all translations
  * without waiting for scroll.
  */
@@ -323,7 +322,7 @@ export function segmentTranslationsFromCues(
 ): Map<string, string> {
   const translations = new Map<string, string>();
   for (const segment of segments) {
-    const text = translationForRange(cues, segment.startMs, segment.endMs);
+    const text = translationForRange(cues, sentenceCell(segments, segment));
     if (text !== null) {
       translations.set(segment.id, text);
     }

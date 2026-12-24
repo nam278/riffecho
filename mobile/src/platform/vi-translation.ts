@@ -17,6 +17,7 @@ import {
   type StorageAreaLike,
 } from '@riff/lib/storage';
 import { shouldRetryYouTubeTranslation } from '@riff/lib/translation';
+import { PARSER_VERSION } from '@riff/lib/youtube';
 
 import { nativeFetch } from './native-http';
 import { mobileStorageArea } from './storage';
@@ -31,6 +32,8 @@ export function viCacheKey(videoId: string): string {
 
 export type ViCacheRecord = {
   version: 1;
+  /** Lines cut by another parser version are refetched. */
+  parserVersion: number;
   fetchedAt: number;
   /** The preference the track was fetched with; a change refetches. */
   preferNativeVi: boolean;
@@ -63,6 +66,7 @@ export function parseViCacheRecord(
   if (typeof value !== 'object' || value === null) return null;
   const record = value as Record<string, unknown>;
   if (record.version !== 1) return null;
+  if (record.parserVersion !== PARSER_VERSION) return null;
   if (
     typeof record.fetchedAt !== 'number' ||
     !Number.isFinite(record.fetchedAt)
@@ -90,6 +94,7 @@ export function parseViCacheRecord(
   }
   return {
     version: 1,
+    parserVersion: PARSER_VERSION,
     fetchedAt: record.fetchedAt,
     preferNativeVi: input.preferNativeVi,
     translated: record.translated,
@@ -169,6 +174,7 @@ export async function loadViTrack(
     }
     const record: ViCacheRecord = {
       version: 1,
+      parserVersion: PARSER_VERSION,
       fetchedAt: now(),
       preferNativeVi,
       translated: result.translated ?? false,

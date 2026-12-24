@@ -27,6 +27,10 @@ import {
   startRecording,
   type RecordingHandle,
 } from '@/platform/recorder';
+import {
+  createRecorderMeter,
+  type RecorderMeterStore,
+} from '@/state/recorder-meter';
 
 export type RecorderUiStage = 'idle' | 'requesting' | 'recording' | 'recorded' | 'error';
 
@@ -57,8 +61,8 @@ export type RecorderController = {
   permission: MicPermissionState;
   errorKind: RecorderUiErrorKind | null;
   errorMessage: string | null;
-  bars: number[];
-  elapsedMs: number;
+  /** Level bars and elapsed time; subscribe to it, it is not React state. */
+  meter: RecorderMeterStore;
   /** Auto-stop cap of the current/last take (what the timer counts to). */
   autoStopMs: number;
   take: Take | null;
@@ -99,8 +103,7 @@ export function useRecorder(options: UseRecorderOptions = {}): RecorderControlle
   const [stage, setStage] = useState<RecorderUiStage>('idle');
   const [permission, setPermission] = useState<MicPermissionState>('unknown');
   const [errorKind, setErrorKind] = useState<RecorderUiErrorKind | null>(null);
-  const [bars, setBars] = useState<number[]>([]);
-  const [elapsedMs, setElapsedMs] = useState(0);
+  const [meter] = useState(createRecorderMeter);
   const [autoStopStateMs, setAutoStopStateMs] = useState(AUTO_STOP_MIN_MS);
   const [take, setTake] = useState<Take | null>(null);
   const [isPlayingTake, setIsPlayingTake] = useState(false);
@@ -200,8 +203,7 @@ export function useRecorder(options: UseRecorderOptions = {}): RecorderControlle
     const isCurrent = () => generationRef.current === generation;
     discardTake();
     setErrorKind(null);
-    setBars([]);
-    setElapsedMs(0);
+    meter.set({ bars: [], elapsedMs: 0 });
     setStage('requesting');
     try {
       let next = permission;
@@ -210,27 +212,41 @@ export function useRecorder(options: UseRecorderOptions = {}): RecorderControlle
         if (!isCurrent()) return;
         setPermission(next);
       }
-      if (next !== 'granted') {
-        setErrorKind(next === 'denied' ? 'denied' : 'failed');
+      // The iOS status also covers speech recognition, so `denied` may
+      // still have a usable microphone: let getUserMedia decide.
+      if (next !== 'granted' && next !== 'denied') {
+        setErrorKind('failed');
         setStage('error');
         return;
       }
       await optionsRef.current.pauseBeforeRecord?.();
       await sleep(PAUSE_SETTLE_MS);
       if (!isCurrent()) return;
+      // The app may have left the screen behind a permission prompt.
+      if (document.hidden) {
+        setStage('idle');
+        return;
+      }
       const handle = await startRecording();
       if (!isCurrent()) {
         // Cancelled while arming (reset/unmount): never orphan-record.
         handle.cancel();
         return;
       }
+      setPermission('granted');
+      // It may also have left while the recorder was starting.
+      if (document.hidden) {
+        handle.cancel();
+        setStage('idle');
+        return;
+      }
       handleRef.current = handle;
       unsubscribeLevelRef.current = handle.onLevel((level) => {
-        setBars((prev) => pushLevel(prev, level));
+        meter.set({ bars: pushLevel(meter.get().bars, level) });
       });
       const startedAt = Date.now();
       timerRef.current = window.setInterval(() => {
-        setElapsedMs(Date.now() - startedAt);
+        meter.set({ elapsedMs: Date.now() - startedAt });
       }, 100);
       setStage('recording');
       // Auto-stop parity with the extension recorder (owner
@@ -257,7 +273,7 @@ export function useRecorder(options: UseRecorderOptions = {}): RecorderControlle
       }
       setStage('error');
     }
-  }, [discardTake, permission, stage, stopLiveCapture]);
+  }, [discardTake, meter, permission, stage, stopLiveCapture]);
 
   const stop = useCallback(async () => {
     const handle = handleRef.current;
@@ -275,6 +291,7 @@ export function useRecorder(options: UseRecorderOptions = {}): RecorderControlle
       result = await handle.stop();
     } catch {
       if (!isCurrent()) return;
+      optionsRef.current.onRecordingStop?.();
       setErrorKind('failed');
       setStage('error');
       return;
@@ -306,11 +323,10 @@ export function useRecorder(options: UseRecorderOptions = {}): RecorderControlle
     generationRef.current += 1;
     stopLiveCapture();
     discardTake();
-    setBars([]);
-    setElapsedMs(0);
+    meter.set({ bars: [], elapsedMs: 0 });
     setErrorKind(null);
     setStage('idle');
-  }, [discardTake, stopLiveCapture]);
+  }, [discardTake, meter, stopLiveCapture]);
 
   const toggleTakePlayback = useCallback(() => {
     const current = takeRef.current;
@@ -359,8 +375,7 @@ export function useRecorder(options: UseRecorderOptions = {}): RecorderControlle
       errorKind === null
         ? null
         : recorderErrorMessage(toRecorderError(errorKind)),
-    bars,
-    elapsedMs,
+    meter,
     autoStopMs: autoStopStateMs,
     take,
     isPlayingTake,

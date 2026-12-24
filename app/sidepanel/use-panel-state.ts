@@ -6,6 +6,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 
+import {
+  rewardSentenceKey,
+  useSentenceReward,
+} from '@/components/game/use-beat';
 import { useAiConfig } from '@/features/ai/hooks/useAiConfig';
 import { useAiProviderPreference } from '@/features/ai/hooks/useAiProviderPreference';
 import { useBtwChat } from '@/features/ai/hooks/useBtwChat';
@@ -40,7 +44,11 @@ import {
   normalizeSentenceSelection,
   resolveSentenceExplainRoute,
 } from '@/lib/sentence-explain';
-import { nextSegmentText, previousSegmentText } from '@/lib/translation';
+import {
+  nextSegmentText,
+  previousSegmentText,
+  sentenceCell,
+} from '@/lib/translation';
 
 import { usePracticeModePreference } from './hooks/usePracticeModePreference';
 import { sendRouteMessage } from './messaging';
@@ -126,6 +134,10 @@ export function usePanelState() {
   const dictationGame = useDictationGame({
     enabled: dictationGamePreference.enabled,
   });
+  // A check carries its sentence's name, so its reward is shown only there.
+  const { mark: markChecked, shownOn: rewardShownOn } = useSentenceReward(
+    dictationGame.reward,
+  );
 
   // The journey drawer only exists while the game is on and its profile is
   // loaded; turning the game off never leaves a modal over the panel.
@@ -146,8 +158,38 @@ export function usePanelState() {
   const openScriptureLibrary = useCallback(() => {
     setJourneyOpen(false);
     setSettingsOpen(false);
+    setLibraryCardsOf(null);
     setScriptureLibraryOpen(true);
   }, []);
+  // Hành trình's tier block opens the cards of its quyển; closing them goes
+  // back there, with the focus on the block.
+  const [libraryCardsOf, setLibraryCardsOf] = useState<number | null>(null);
+  const [backFromCards, setBackFromCards] = useState(false);
+  useEffect(() => {
+    if (!journeyOpen) setBackFromCards(false);
+  }, [journeyOpen]);
+  const openScriptureCards = useCallback((volumeNumber: number) => {
+    setJourneyOpen(false);
+    setLibraryCardsOf(volumeNumber);
+    setScriptureLibraryOpen(true);
+  }, []);
+  const changeScriptureLibraryOpen = useCallback(
+    (open: boolean) => {
+      setScriptureLibraryOpen(open);
+      if (!open && libraryCardsOf !== null) {
+        setLibraryCardsOf(null);
+        setBackFromCards(true);
+        setJourneyOpen(true);
+      }
+    },
+    [libraryCardsOf],
+  );
+  // Quay lại luyện from those cards goes to practice: no hand-back.
+  const backToPracticeFromLibrary = useCallback(() => {
+    setJourneyOpen(false);
+    setBackFromCards(false);
+  }, []);
+
   const dictationGameLibrary = {
     available: dictationGameLibraryAvailability.available,
     summary: dictationGameLibraryAvailability.summary,
@@ -163,7 +205,13 @@ export function usePanelState() {
     stopRiff: session.stopRiff,
     setVideoRate: session.setVideoRate,
     isAd: view.isAd,
-    onChecked: dictationGame.onChecked,
+    onChecked: (event) => {
+      markChecked();
+      dictationGame.onChecked(
+        event,
+        rewardSentenceKey(event.videoId, event.segment.id, 'dictation'),
+      );
+    },
   });
 
   // Nghe chép hides every sentence until it is checked or revealed. Only that
@@ -222,6 +270,14 @@ export function usePanelState() {
         : null,
     [displayActiveId, view.segments],
   );
+  const sentenceName = rewardSentenceKey(
+    view.videoId,
+    modeCapabilities.dictation
+      ? dictation.currentSegment?.id
+      : activeSegment?.id,
+    mode,
+  );
+  const sentenceReward = rewardShownOn(sentenceName);
   const btwChat = useBtwChat({
     videoId: view.videoId,
     ai: aiConfig,
@@ -470,11 +526,10 @@ export function usePanelState() {
   const translationContextAfter = modeCapabilities.dictation
     ? ''
     : nextSegmentText(view.segments ?? [], translationSegment?.id ?? null);
+  // The stretch whose translated lines are this sentence's, not the playback
+  // range: the list maps the same cells.
   const translationRange = translationSegment
-    ? {
-        startMs: translationSegment.startMs,
-        endMs: translationSegment.endMs,
-      }
+    ? sentenceCell(view.segments ?? [], translationSegment)
     : null;
   const translation = useRiffTranslation({
     enabled:
@@ -567,13 +622,20 @@ export function usePanelState() {
     view,
     dictation,
     dictationGame,
+    markChecked,
+    sentenceName,
+    sentenceReward,
     dictationGamePreference,
     dictationGameLibrary,
     dictationIgnoreEdgeExtrasPreference,
     journeyOpen,
     setJourneyOpen,
     scriptureLibraryOpen,
-    setScriptureLibraryOpen,
+    changeScriptureLibraryOpen,
+    libraryCardsOf,
+    openScriptureCards,
+    backFromCards,
+    backToPracticeFromLibrary,
     openScriptureLibrary,
     range,
     practiced,

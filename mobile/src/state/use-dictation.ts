@@ -44,6 +44,18 @@ import {
 
 const SAVE_DEBOUNCE_MS = 250;
 
+/**
+ * From the last sentence, go back to the first one with no entry so the
+ * summary stays reachable (mobile spec §6.4). No gap keeps the session.
+ */
+function toFirstUnanswered(
+  session: DictationSession,
+  segments: readonly Segment[],
+): DictationSession {
+  const gap = segments.find((segment) => !session.entries[segment.id]);
+  return gap ? selectDictationSegment(session, gap.id, segments) : session;
+}
+
 export type DictationSessionView = {
   loaded: boolean;
   session: DictationSession | null;
@@ -53,6 +65,8 @@ export type DictationSessionView = {
   draft: string;
   summary: DictationSummary | null;
   complete: boolean;
+  /** A sentence other than the current one is still unanswered. */
+  gapElsewhere: boolean;
   setDraft: (text: string) => void;
   check: () => void;
   reveal: () => void;
@@ -244,6 +258,15 @@ export function useDictationSession(
     [session, segments],
   );
 
+  const gapElsewhere = useMemo(
+    () =>
+      session !== null &&
+      segments.some(
+        (item, index) => index !== currentIndex && !session.entries[item.id],
+      ),
+    [currentIndex, segments, session],
+  );
+
   const setDraft = useCallback(
     (text: string) => {
       if (segment === null) return;
@@ -307,7 +330,12 @@ export function useDictationSession(
   }, [segment, withCurrent]);
 
   const skip = useCallback(() => {
-    withCurrent((current) => skipDictationSegment(current, segments));
+    withCurrent((current) => {
+      const skipped = skipDictationSegment(current, segments);
+      return dictationCurrentIndex(current, segments) === segments.length - 1
+        ? toFirstUnanswered(skipped, segments)
+        : skipped;
+    });
   }, [segments, withCurrent]);
 
   const previous = useCallback(() => {
@@ -315,7 +343,11 @@ export function useDictationSession(
   }, [segments, withCurrent]);
 
   const next = useCallback(() => {
-    withCurrent((current) => moveDictation(current, segments, 1));
+    withCurrent((current) => {
+      const moved = moveDictation(current, segments, 1);
+      // `moveDictation` keeps the same session at the last sentence.
+      return moved === current ? toFirstUnanswered(current, segments) : moved;
+    });
   }, [segments, withCurrent]);
 
   const select = useCallback(
@@ -356,6 +388,7 @@ export function useDictationSession(
     draft,
     summary,
     complete,
+    gapElsewhere,
     setDraft,
     check,
     reveal,

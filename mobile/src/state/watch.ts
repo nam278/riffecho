@@ -5,11 +5,14 @@
  */
 import type { Segment } from '@riff/lib/messages';
 
+/** A pause this short keeps the last sentence lit, so it does not blink. */
+const HOLD_GAP_MS = 1500;
+
 /**
  * Index of the segment active at `timeMs`: the segment containing the clock
- * (`startMs <= timeMs < endMs`), or -1 when no sentence is active — before
- * the first segment, in a gap between sentences, after the last one, or for
- * an empty transcript (spec §6.3: overlay/highlight only current sentence).
+ * (`startMs <= timeMs < endMs`), or the one before a gap of at most
+ * `HOLD_GAP_MS`. -1 when no sentence is active — before the first segment, in
+ * a longer gap, after the last one, or for an empty transcript (spec §6.3).
  */
 export function activeSegmentIndexAt(
   segments: readonly Segment[],
@@ -18,7 +21,10 @@ export function activeSegmentIndexAt(
   for (let index = 0; index < segments.length; index += 1) {
     const segment = segments[index];
     if (timeMs < segment.startMs) {
-      return -1;
+      const previous = segments[index - 1];
+      return previous && segment.startMs - previous.endMs <= HOLD_GAP_MS
+        ? index - 1
+        : -1;
     }
     if (timeMs < segment.endMs) {
       return index;
@@ -39,6 +45,9 @@ export type AutoScrollInput = {
   /** Auto-scroll stays paused until this timestamp after a transcript touch. */
   pausedUntilMs: number;
 };
+
+/** How long the list stays put after the learner's last scroll. */
+export const AUTO_SCROLL_PAUSE_MS = 8_000;
 
 /** Auto-scroll runs only while playing, enabled, and outside the touch pause. */
 export function shouldAutoScroll(input: AutoScrollInput): boolean {
@@ -71,6 +80,35 @@ export function isAdJump(
   return Math.abs(current.timeMs - previous.timeMs) > 1_500;
 }
 
+/** A reported duration this far from the stored one is not this video's. */
+const STORED_DURATION_DELTA_MS = 2_000;
+
+/**
+ * Whether the player is showing something other than the video (an ad): it
+ * reports a duration that is not the stored one. False while either is
+ * unknown (§8.2).
+ */
+export function isForeignDuration(
+  storedMs: number,
+  reportedMs: number,
+): boolean {
+  if (storedMs <= 0 || reportedMs <= 0) return false;
+  return Math.abs(reportedMs - storedMs) > STORED_DURATION_DELTA_MS;
+}
+
+export type PlayerErrorNotice = { text: string; retry: boolean };
+
+/** What an IFrame player error code means to the learner. */
+export function playerErrorNotice(code: number): PlayerErrorNotice {
+  if (code === 101 || code === 150) {
+    return { text: 'Chủ video không cho phát ngoài YouTube.', retry: false };
+  }
+  if (code === 100) {
+    return { text: 'Video đã bị gỡ hoặc để riêng tư.', retry: false };
+  }
+  return { text: 'Không phát được video này.', retry: true };
+}
+
 export type PlayerStatus =
   | 'loading'
   | 'ready'
@@ -101,7 +139,9 @@ export function watchMainView(input: {
     case 'mount-failed':
       return 'mount-failed';
     case 'loading':
-      return 'loading';
+      // The captions are known before the player is: show the sentences.
+      if (input.segmentCount === 0) return 'loading';
+      return input.watching ? 'transcript' : 'dictation';
     case 'ready':
       if (!input.watching) return 'dictation';
       return input.segmentCount === 0 ? 'empty-transcript' : 'transcript';

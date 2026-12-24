@@ -8,7 +8,7 @@
  * card sheet are included. Mobile text sizes are bumped from the drawer's
  * desktop-tiny scale for phone readability; targets stay ≥44pt.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { BookOpenText, Lock, Share2, X } from 'lucide-react';
 
@@ -17,8 +17,13 @@ import {
   chapterNumberForTribulation,
   dictationGameScripturePage,
   type DictationGameProfile,
+  createDefaultDictationGamePlay,
+  dictationGameCardTier,
+  type DictationGameNgoId,
+  type DictationGamePlay,
 } from '@riff/lib/dictation-game';
 
+import { TierCounts } from '@riff/components/game/TierCounts';
 import { Button } from '@riff/components/ui/button';
 
 import { useBackDismiss } from '@/app/use-back';
@@ -80,9 +85,9 @@ const PLAYER_FRAME_CLASS: Record<
 
 const STATUS_ROW_CLASS = {
   cleared: 'border-foreground bg-card',
-  survived: 'border-primary/70 bg-primary/5',
-  current:
-    'border-primary bg-secondary/50 shadow-[2px_2px_0_var(--primary)]',
+  survived: 'border-primary/70 bg-card',
+  // No tint: muted words miss 4.5:1 on it in some skins.
+  current: 'border-primary bg-card shadow-[2px_2px_0_var(--primary)]',
   upcoming: 'border-dashed border-foreground/30 bg-card/60',
 } as const;
 
@@ -116,16 +121,33 @@ function Stat({ label, value }: { label: string; value: string }) {
 
 export function JourneyScreen({
   profile,
+  play,
   onPrestige,
   onResetGame,
   onOpenLibrary,
+  onOpenCards,
+  focusCards = false,
 }: {
   profile: DictationGameProfile | null;
+  /** Card tiers; null until loaded. */
+  play: DictationGamePlay | null;
   /** Resolves true only when the new run was persisted (#185 review). */
   onPrestige: () => Promise<boolean>;
   onResetGame: () => Promise<boolean>;
   onOpenLibrary: () => void;
+  /** The same library, on the cards of one quyển. */
+  onOpenCards: (volumeNumber: number) => void;
+  /** Coming back from those cards: the tier block takes the focus. */
+  focusCards?: boolean;
 }) {
+  // Focus only as the block mounts, never again on a re-render.
+  const focusOnMount = useRef(focusCards);
+  const cardsRef = useCallback((node: HTMLButtonElement | null) => {
+    if (node !== null && focusOnMount.current) {
+      focusOnMount.current = false;
+      node.focus();
+    }
+  }, []);
   const [selected, setSelected] =
     useState<DictationGameJourneyChapterView | null>(null);
   const [prestigeStarted, setPrestigeStarted] = useState<string | null>(null);
@@ -186,6 +208,7 @@ export function JourneyScreen({
   }
 
   const view = dictationGameJourneyView(profile);
+  const cards = play ?? createDefaultDictationGamePlay();
   const prestigeView = dictationGamePrestigeView(profile);
   // Opened ngộ lines of the selected chapter (its 9 tribulations), newest
   // first; locked lines never reach the view model, so nothing can leak.
@@ -232,6 +255,10 @@ export function JourneyScreen({
             )?.name ?? '',
           opened: true,
           text: latestNgo.text,
+          tier: dictationGameCardTier(
+            cards,
+            latestNgo.id as DictationGameNgoId,
+          ),
         });
   const shareVolume =
     DICTATION_GAME_VOLUMES.find(
@@ -300,23 +327,24 @@ export function JourneyScreen({
 
   return (
     <main className="flex min-h-0 flex-1 flex-col">
-      <div className="min-h-0 flex-1 overflow-y-auto px-3 pt-3 pb-[calc(0.75rem+var(--tab-bar-clearance))]">
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-4 pb-[calc(0.75rem+var(--tab-bar-clearance))]">
         <div className="flex flex-col gap-1">
           <span className="inline-flex w-fit -rotate-2 items-center rounded-sm border-2 border-primary px-1.5 py-0.5 text-[10px] font-black tracking-[0.1em] text-primary uppercase">
             Tây Du Ký
           </span>
-          <h1 className="comic-title text-2xl leading-none">
+          {/* mt-2: the Comic face draws its Vietnamese accents above the line. */}
+          <h1 className="comic-title mt-2 text-2xl leading-none">
             {DICTATION_GAME_JOURNEY_TITLE}
           </h1>
           <p className="text-xs font-bold text-muted-foreground">
-            {view.progressLabel} · {view.runLabel} · Cấp {view.level}
+            {view.progressLabel} · {view.runLabel}
           </p>
         </div>
 
         <div className="mt-3 flex flex-col gap-3">
           <section
             aria-label={DICTATION_GAME_JOURNEY_STATS_LABEL}
-            className="grid grid-cols-4 gap-1 rounded-md border-2 border-foreground/20 bg-secondary/30 px-1.5 py-1.5"
+            className="grid grid-cols-3 gap-1 rounded-md border-2 border-foreground/20 bg-secondary/30 px-1.5 py-1.5"
           >
             <Stat label="Cấp" value={String(view.level)} />
             <Stat
@@ -326,10 +354,17 @@ export function JourneyScreen({
               }
             />
             <Stat label="Chuỗi" value={String(view.streak)} />
-            <Stat
-              label={dictationGameJourneyNgoStatLabel(view.volumeNumber)}
-              value={`${view.ngosOpened}/${view.totalNgos}`}
-            />
+            <div className="col-span-3 border-t-2 border-foreground/20 pt-1">
+              <TierCounts
+                buttonRef={cardsRef}
+                heldNgoIds={profile.journey.ngos}
+                label={dictationGameJourneyNgoStatLabel(view.volumeNumber)}
+                onOpen={onOpenCards}
+                play={cards}
+                value={`${view.ngosOpened}/${view.totalNgos}`}
+                volumeNumber={view.volumeNumber}
+              />
+            </div>
           </section>
 
           <section
@@ -369,7 +404,8 @@ export function JourneyScreen({
               <li key={chapter.number}>
                 <button
                   aria-current={
-                    chapter.status === 'current' ? 'step' : undefined}
+                    chapter.status === 'current' ? 'step' : undefined
+                  }
                   className={`min-h-11 w-full rounded-md border-2 px-2.5 py-2 text-left ${STATUS_ROW_CLASS[chapter.status]}`}
                   onClick={(event) => {
                     triggerRef.current = event.currentTarget;
@@ -397,61 +433,69 @@ export function JourneyScreen({
                         role="img"
                       />
                     ) : null}
+                    {chapter.status === 'upcoming' ? (
+                      <Lock
+                        aria-label={chapter.statusLabel}
+                        className="size-4 shrink-0 text-muted-foreground"
+                        role="img"
+                      />
+                    ) : null}
                     <span className="shrink-0 text-[11px] font-black text-muted-foreground tabular-nums">
                       {chapter.completedTribulations}/
                       {chapter.totalTribulations}
                     </span>
                   </span>
 
-                  <span className="mt-1 block text-[11px] leading-snug font-bold text-muted-foreground">
-                    {chapter.theme}
-                  </span>
-
-                  <span className="mt-1.5 flex items-center gap-2">
-                    <span
-                      aria-hidden="true"
-                      className={`size-9 shrink-0 overflow-hidden rounded-full border-2 border-foreground/50 bg-background ${
-                        chapter.status === 'upcoming'
-                          ? 'opacity-50 grayscale'
-                          : ''
-                      }`}
-                    >
-                      <DictationGamePortrait
-                        portraitKey={dictationGamePortraitKeyForEntityId(
-                          chapter.boss.id,
-                        )}
-                      />
-                    </span>
-                    <span className="min-w-0">
-                      <span className="block truncate text-xs leading-tight font-black">
-                        {chapter.boss.name}
+                  {/* Not reached yet: one row; the sheet has the rest. */}
+                  {chapter.status !== 'upcoming' ? (
+                    <>
+                      <span className="mt-1 block text-[11px] leading-snug font-bold text-muted-foreground">
+                        {chapter.theme}
                       </span>
-                      <span className="block truncate text-[11px] leading-tight text-muted-foreground">
-                        {chapter.boss.title}
+
+                      <span className="mt-1.5 flex items-center gap-2">
+                        <span
+                          aria-hidden="true"
+                          className="size-9 shrink-0 overflow-hidden rounded-full border-2 border-foreground/50 bg-background"
+                        >
+                          <DictationGamePortrait
+                            portraitKey={dictationGamePortraitKeyForEntityId(
+                              chapter.boss.id,
+                            )}
+                          />
+                        </span>
+                        <span className="min-w-0">
+                          <span className="block truncate text-xs leading-tight font-black">
+                            {chapter.boss.name}
+                          </span>
+                          <span className="block truncate text-[11px] leading-tight text-muted-foreground">
+                            {chapter.boss.title}
+                          </span>
+                        </span>
                       </span>
-                    </span>
-                  </span>
 
-                  <span
-                    className={`mt-1.5 block text-[11px] leading-snug font-bold ${
-                      chapter.status === 'current' ? 'text-primary' : ''
-                    }`}
-                  >
-                    {chapter.statusLabel}
-                  </span>
+                      <span
+                        className={`mt-1.5 block text-[11px] leading-snug font-bold ${
+                          chapter.status === 'current' ? 'text-primary' : ''
+                        }`}
+                      >
+                        {chapter.statusLabel}
+                      </span>
 
-                  {chapter.scriptureOpened &&
-                  chapter.status !== 'cleared' ? (
-                    <span className="mt-0.5 block text-[11px] leading-snug font-bold text-primary">
-                      {DICTATION_GAME_JOURNEY_PAGE_HELD}
-                    </span>
-                  ) : null}
+                      {chapter.scriptureOpened &&
+                      chapter.status !== 'cleared' ? (
+                        <span className="mt-0.5 block text-[11px] leading-snug font-bold text-primary">
+                          {DICTATION_GAME_JOURNEY_PAGE_HELD}
+                        </span>
+                      ) : null}
 
-                  {chapter.companion !== null ? (
-                    <span className="mt-0.5 block text-[11px] leading-snug font-bold text-muted-foreground">
-                      {chapter.companion.name} ·{' '}
-                      {companionStateLabel(chapter.companion)}
-                    </span>
+                      {chapter.companion !== null ? (
+                        <span className="mt-0.5 block text-[11px] leading-snug font-bold text-muted-foreground">
+                          {chapter.companion.name} ·{' '}
+                          {companionStateLabel(chapter.companion)}
+                        </span>
+                      ) : null}
+                    </>
                   ) : null}
                 </button>
               </li>
@@ -737,11 +781,7 @@ export function JourneyScreen({
                   {selected.boss.title}
                 </p>
                 <p className="mt-1 text-xs leading-snug font-bold">
-                  {selected.boss.defeated
-                    ? 'Đã hạ boss'
-                    : selected.status === 'survived'
-                      ? 'Boss còn sống'
-                      : 'Chưa hạ boss'}
+                  {selected.boss.defeated ? 'Đã hạ boss' : 'Chưa hạ boss'}
                 </p>
               </div>
             </div>

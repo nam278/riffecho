@@ -8,6 +8,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
 import {
+  bossPageOpensNow,
+  rewardSentenceKey,
+} from '@/components/game/use-beat';
+import {
   buildDrillCheckResult,
   drillCheckGate,
 } from '@/features/drill/drill-check';
@@ -37,11 +41,13 @@ export function usePanelDrill(
     controlsDisabled,
     dictationGame,
     dictationIgnoreEdgeExtrasPreference,
+    markChecked,
     mode,
     modeCapabilities,
     nextRiffId,
     range,
     riffDurationMs,
+    sentenceReward,
     session,
     view,
   } = state;
@@ -368,15 +374,19 @@ export function usePanelDrill(
       return;
     }
     setCheckResult(result);
+    markChecked();
     // The single panel-level useDictationGame instance dedupes by
     // `videoId + segment.id`, so a sentence already counted in Nghe chép does
     // not count again here (and vice versa) in this panel session.
-    dictationGame.onChecked({
-      videoId: view.videoId,
-      segment: activeSegment,
-      result,
-      bypass: null,
-    });
+    dictationGame.onChecked(
+      {
+        videoId: view.videoId,
+        segment: activeSegment,
+        result,
+        bypass: null,
+      },
+      rewardSentenceKey(view.videoId, activeSegment.id, mode),
+    );
   }, [
     activeSegment,
     checkGate.canCheck,
@@ -384,6 +394,8 @@ export function usePanelDrill(
     dictationGame.onChecked,
     dictationIgnoreEdgeExtrasPreference.ignoreEdgeExtras,
     liveTranscript.text,
+    markChecked,
+    mode,
     range,
     view.videoId,
   ]);
@@ -407,7 +419,14 @@ export function usePanelDrill(
     takePlayback.cancel();
     liveTranscript.clear();
     setCheckResult(null);
-    void recorder.start();
+    // A boss page still behind its strike opens on this tap (ruling W2), and
+    // nothing records under it: Thử lại records once the page is closed.
+    const pageOpensNow = bossPageOpensNow(
+      dictationGame.enabled ? dictationGame.scripture : null,
+      sentenceReward,
+      checkResult !== null,
+    );
+    if (!pageOpensNow) void recorder.start();
   };
 
   /** Câu sau: the shared nav row; the next riff stays silent. */

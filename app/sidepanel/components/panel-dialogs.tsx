@@ -9,7 +9,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { BtwDialog } from '@/features/ai/components/BtwDialog';
-import { DictationGameScriptureDialog } from '@/features/dictation-game/components/DictationGameScriptureDialog';
+import { DictationGameBossPage } from '@/features/dictation-game/components/DictationGameBossPage';
 import { JourneyDrawer } from '@/features/dictation-game/components/JourneyDrawer';
 import { ScriptureLibrary } from '@/features/dictation-game/components/ScriptureLibrary';
 import { dictationGamePrestigeStartedLine } from '@/features/dictation-game/copy';
@@ -49,7 +49,11 @@ export function PanelDialogs({ panel, manualPanel }: PanelDialogsProps) {
     scriptureLibraryOpen,
     setJourneyOpen,
     setManualOpen,
-    setScriptureLibraryOpen,
+    changeScriptureLibraryOpen,
+    libraryCardsOf,
+    openScriptureCards,
+    backFromCards,
+    backToPracticeFromLibrary,
     sentenceExplain,
     setSettingsOpen,
     setStyle,
@@ -89,7 +93,7 @@ export function PanelDialogs({ panel, manualPanel }: PanelDialogsProps) {
         />
       ) : null}
 
-      <DictationGameScriptureDialog
+      <DictationGameBossPage
         onClose={dictationGame.dismissScripture}
         onPrestige={() => {
           if (prestige?.eligible && dictationGame.prestige()) {
@@ -97,6 +101,15 @@ export function PanelDialogs({ panel, manualPanel }: PanelDialogsProps) {
           }
         }}
         prestige={prestige}
+        checked={
+          modeCapabilities.dictation
+            ? panel.dictation.entry?.status === 'checked'
+            : modeCapabilities.drill && panel.checkResult !== null
+        }
+        sentence={panel.sentenceName}
+        recording={panel.recorder.active}
+        reward={dictationGame.reward}
+        shownReward={panel.sentenceReward}
         saveStatus={dictationGame.saveStatus}
         scriptureId={dictationGame.enabled ? dictationGame.scripture : null}
         scriptures={dictationGame.profile?.journey.scriptures ?? []}
@@ -155,16 +168,21 @@ export function PanelDialogs({ panel, manualPanel }: PanelDialogsProps) {
       />
 
       <JourneyDrawer
+        focusCards={backFromCards}
+        onOpenCards={openScriptureCards}
         onOpenChange={setJourneyOpen}
         onOpenLibrary={openScriptureLibrary}
         onPrestige={dictationGame.prestige}
         onReset={dictationGame.resetGame}
         open={journeyOpen}
+        play={dictationGame.play}
         profile={dictationGame.enabled ? dictationGame.profile : null}
       />
 
       <ScriptureLibrary
-        onOpenChange={setScriptureLibraryOpen}
+        cardsOf={libraryCardsOf}
+        onBackToPractice={backToPracticeFromLibrary}
+        onOpenChange={changeScriptureLibraryOpen}
         open={scriptureLibraryOpen}
       />
 

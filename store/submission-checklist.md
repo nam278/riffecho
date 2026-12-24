@@ -159,7 +159,7 @@ to each item. The automated lane cannot call Gemini Live or Gemini TTS.
   extra counts while the revealed answer keeps them.
 - [ ] **Luyện Kiểm tra:** record one take with the on-device engine (no key) →
   **Kiểm tra** shows `Máy nghe nghe được` with the shared word-level diff and
-  the `Bỏ qua từ thừa đầu/cuối` toggle behaves like Nghe chép; no score or
+  the `Bỏ qua từ lệch đầu/cuối` toggle behaves like Nghe chép; no score or
   percentage. Thử lại replaces the take and keeps the old recording until the
   new one saves; Câu trước / Câu sau / Bỏ qua stay available after a check.
 - [ ] **Shared game:** with the game on, a first check in Luyện advances one
@@ -171,7 +171,7 @@ to each item. The automated lane cannot call Gemini Live or Gemini TTS.
 - [ ] **Privacy:** DevTools network shows the Live token call goes to
   `generativelanguage.googleapis.com` with no key in the WebSocket URL; no
   audio/transcript/diff appears in `chrome.storage.local`; only the local
-  `game:dictation` game profile is written.
+  `game:dictation` and `game:play` game records are written.
 
 Result: **not run yet** — needs the maintainer's Gemini key and manual pass. Do
 not claim v1.33 is QA-complete until every box is checked.

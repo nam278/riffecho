@@ -117,7 +117,7 @@ Bật **Bản dịch** và chọn **Nguồn dịch** (`Tự động` / `On-devic
 
 - **Tự động:** mặc định YouTube trước (track VI có sẵn nếu bật ưu tiên, ngược lại `tlang=vi`); YouTube lỗi hoặc thiếu cue mới fallback on-device nếu `available`. Bật **Ưu tiên AI trong Tự động** thì thứ tự là track VI có sẵn → AI → `tlang=vi` → on-device; AI lỗi/không key fallback có hint. Trong list, track VI có sẵn luôn thắng; câu không có cue native đi qua AI rồi mới `tlang`/on-device. Không tự chọn AI khi toggle tắt, không tự tải gói.
 - **On-device:** dịch text của riff trong side panel; gói cần tải chỉ tải khi người học chọn/bấm nút, có tiến độ; không gửi text/audio ra ngoài.
-- **YouTube:** nếu **Ưu tiên phụ đề VI có sẵn** bật và video có track VI (manual trước, ASR sau), fetch track VI đó; không có hoặc tải lỗi mới fetch track EN đã chọn với `tlang=vi`, ghép cue chồng lấn (fallback cue gần nhất trong 500ms); không ghi đè transcript/cache/drill tiếng Anh.
+- **YouTube:** nếu **Ưu tiên phụ đề VI có sẵn** bật và video có track VI (manual trước, ASR sau), fetch track VI đó; không có hoặc tải lỗi mới fetch track EN đã chọn với `tlang=vi`, ghép cue theo ô thời gian của từng câu (mỗi cue đúng một câu, design spec §6.6); không ghi đè transcript/cache/drill tiếng Anh.
 - **AI:** gọi AI adapter dùng chung tới provider BYOK đã cấu hình trong **Cài đặt → AI**. Chỉ text của từng riff cùng câu EN ngay trước làm ngữ cảnh được gửi, không gửi title/transcript xung quanh. Active riff request trước; sau khi active xong, panel gửi thêm **một batch** tối đa 3 câu kế tiếp (kể cả ngoài viewport; batch lỗi fallback từng câu); hàng đợi visible vẫn chạy và bỏ qua id đã prefetch; cache theo `provider|model|effort|baseUrl|fnv1a(context + separator + text)`. Lỗi có copy riêng + **Thử lại**, không tự fallback.
 - Đổi riff/video → câu active và hàng đợi đổi theo; cache session giữ kết quả đã dịch. Bản dịch AI có thêm cache bền theo video (`ai-translation:<videoId>`, TTL 30 ngày, 50 video/2.000 entry) nên mở lại panel không gọi API.
 - Lỗi nguồn → hint + Thử lại trên thanh dịch; nguồn tường minh không tự đổi, `Tự động` chuyển bước theo thứ tự đã chọn (track VI có sẵn → AI nếu bật → `tlang` → on-device) và hint nói rõ nguồn/fallback. `Tự động` chỉ chọn AI khi bật **Ưu tiên AI trong Tự động**.
@@ -160,7 +160,7 @@ Thu xong, card **không tự phát**. Người học chọn:
 - **Nghe giọng mình** — phát riêng take hiện tại qua `<audio>`, không trộn với video.
 - **Nghe mẫu** — phát lại câu gốc một lượt.
 - **Thử lại** — ghi lại cùng câu; giữ take cũ tới khi take mới lưu xong, nên mic/permission lỗi giữa chừng không làm mất bản ghi cũ. Take mới +1 `attempts`; diff của lần Kiểm tra trước bị xoá khi ghi lại nhưng game không cộng thêm cho cùng câu.
-- **Kiểm tra** — chỉ bấm được khi đã có take, câu đích là segment có ≥1 từ, engine đã load và usable, transcript không ở `connecting`/`listening`, không `error`, và có ít nhất một từ; nếu không, nút disabled + hint ngắn. Handler gọi `buildDrillCheckResult` → `checkDictation(target, transcript, { ignoreEdgeExtras })`, đúng tokenizer/LCS/near-miss và toggle **Bỏ qua từ thừa đầu/cuối** của Nghe chép; kết quả hiện khối **Máy nghe nghe được** + word diff dùng chung `DictationResultView`/`WordDiff`, kèm câu nói rõ đây là chữ engine nghe được, không phải điểm phát âm. Không auto-commit khi dừng ghi; text rỗng không commit.
+- **Kiểm tra** — chỉ bấm được khi đã có take, câu đích là segment có ≥1 từ, engine đã load và usable, transcript không ở `connecting`/`listening`, không `error`, và có ít nhất một từ; nếu không, nút disabled + hint ngắn. Handler gọi `buildDrillCheckResult` → `checkDictation(target, transcript, { ignoreEdgeExtras })`, đúng tokenizer/căn từ/near-miss và toggle **Bỏ qua từ lệch đầu/cuối** của Nghe chép; kết quả hiện khối **Máy nghe nghe được** + word diff dùng chung `DictationResultView`/`WordDiff`, kèm câu nói rõ đây là chữ engine nghe được, không phải điểm phát âm. Không auto-commit khi dừng ghi; text rỗng không commit.
 - **Câu trước** / **Câu sau** / **Bỏ qua** — luôn có sau khi có range; chỉ chọn câu (focus), không auto-play; rời câu xoá take/diff và không commit game.
 - **Bỏ qua** — chỉ có trước khi ghi; sang câu kế và không ghi progress.
 
@@ -240,7 +240,7 @@ sequenceDiagram
     participant U as Người học
     participant P as Side panel (Nghe chép / Luyện)
     participant E as lib/dictation-game (thuần)
-    participant S as chrome.storage.local (game:dictation)
+    participant S as chrome.storage.local (game:dictation + game:play)
 
     U->>P: Nghe chép check (Enter / RIFFECHO / RIFFECHO_PERFECT / RIFFECHO_BOSS / RIFFECHO_QUYEN) hoặc Luyện Kiểm tra
     P->>P: diff word-level + entry checked (nguồn sự thật)
@@ -248,25 +248,25 @@ sequenceDiagram
     alt key video+segment đã có trong counted set của game
         E-->>P: không thưởng lại
     else lần đầu trong phiên (hoặc sau Xoá hành trình)
-        E-->>P: profile + reward (XP, streak, tribulation, battle, ngộ/scripture)
-        P->>S: ghi cả profile (write chain tuần tự)
+        E-->>P: profile + play + reward (XP, combo, nộ, đòn/boss, thẻ, ngộ/scripture)
+        P->>S: đọc lại, áp check, ghi hai key một lần (Web Lock)
         P->>P: HUD/stage/banner + reward line
-        opt Boss chặng gục hoặc kiếp nạn 81
+        opt Boss chặng gục
             P->>P: mở dialog trang chân kinh / trang tổng kết (đã persist trước)
         end
     end
     U->>P: mở Hành trình / Tàng Kinh Các
     P->>S: đọc profile read-only
     U->>P: Thỉnh Kinh (ở 81) hoặc Xoá hành trình
-    P->>S: ghi profile mới (giữ hoặc xoá collection)
+    P->>S: ghi hai key (giữ hoặc xoá collection)
     U->>P: Chia sẻ trang/dòng ngộ
     P->>P: canvas 1080×1350 → tải PNG local (không network)
 ```
 
-1. **Check → kiếp nạn/XP.** Sau một check thành công, `useDictation` gọi `onChecked` một lần (listener chạy cuối); reveal/skip/check rỗng/check trên câu đã reveal không gọi. Ở Luyện, chỉ **Kiểm tra** gọi `onChecked` với cùng diff vừa hiện; **Thử lại** trước/sau Kiểm tra, **Câu trước**/**Câu sau**/**Bỏ qua** và STT trống/lỗi/unavailable không gọi. `useDictationGame` dedupe theo `videoId|segmentId` trong phiên panel — dùng chung cho cả hai mode — rồi áp `applyDictationGameCheck`: XP câu + perfect/boss, streak, `tribulation + 1` (0→81), mở dòng ngộ tương ứng **của quyển đang chơi** (`min(runs + 1, số quyển)`: ván 1 Quyển 1, ván 2 Quyển 2, ván 3+ chơi lại Quyển 2 và chỉ mở id chưa có), và trả reward cho HUD/stage.
-2. **Boss và trang.** Kiếp nạn 9, 18, …, 81 là boss chặng. Boss gục → mở trang `chapter-N` của quyển đang chơi (`q2-chapter-N` / `q3-chapter-N` ở Quyển 2 / 3); boss sống → counterattack, không mở trang nhưng vẫn tính kiếp nạn + ngộ. Check 81 luôn mở `final` / `q2-final` / `q3-final` (full/partial theo trang của quyển đó) và dừng hành trình tới khi Thỉnh Kinh.
-3. **HUD/battle.** HUD gọn trên card pinned (Nghe chép và cả card Luyện) hiện cấp/XP/chuỗi/kiếp nạn/chặng/foe kế và portrait companion; stage theo lượt (player/foe/hòa/victory), banner chặng/boss, stamp; stage `aria-hidden`, text thật, reduced motion tắt chuyển động. Trang mới tự mở dialog một lần, đã persist trước khi mở.
+1. **Check → kiếp nạn/XP.** Sau một check thành công, `useDictation` gọi `onChecked` một lần (listener chạy cuối); reveal/skip/check rỗng/check trên câu đã reveal không gọi. Ở Luyện, chỉ **Kiểm tra** gọi `onChecked` với cùng diff vừa hiện; **Thử lại** trước/sau Kiểm tra, **Câu trước**/**Câu sau**/**Bỏ qua** và STT trống/lỗi/unavailable không gọi. Store trong `lib/dictation-game` dedupe theo `videoId|segmentId` trong phiên panel — dùng chung cho cả hai mode — rồi áp `applyDictationGameCheck` lên bản vừa đọc từ storage: XP chỉ tăng, combo, nộ, đòn vào boss, thẻ; ở kiếp tiểu yêu `tribulation + 1`, ở kiếp boss chỉ tăng khi boss gục; mở dòng ngộ **của quyển đang chơi** (`min(runs + 1, số quyển)`) và trả reward cho HUD/stage.
+2. **Boss và trang.** Kiếp nạn 9, 18, …, 81 là boss chặng, 400 HP cộng dồn qua câu/video/lần mở lại. Boss gục → mở trang `chapter-N` của quyển đang chơi (`q2-chapter-N` / `q3-chapter-N` ở Quyển 2 / 3); boss còn đứng thì chưa đi tiếp, không trừ gì. Hạ boss 81 mở `final` / `q2-final` / `q3-final` (full/partial theo trang của quyển đó) và dừng hành trình tới khi Thỉnh Kinh.
+3. **Bảng trận đấu.** Trên card pinned (Nghe chép và cả card Luyện): Tề Thiên kèm số cấp, địch kế với máu hoặc `Kiếp n/9`, combo, nộ và ba chiêu; sau khi kiểm tra là đòn đánh (con dấu `−N` / **Hạ!** / **Chạy!**) rồi thẻ ngộ. Extension thêm hàng chặng và banner chặng/boss. Hình `aria-hidden`, tên/số là text thật, một vùng `role="status"`, reduced motion hiện thẳng trạng thái cuối. Trang hạ boss mở toàn màn hình một lần sau đòn đánh, đã persist trước khi mở.
 4. **Tàng Kinh Các.** Mở từ HUD, Hành trình hoặc Cài đặt; hai tab Trang kinh/Ngộ, bộ chọn quyển (mặc định quyển đang chơi; quyển chưa mở không lộ chữ), reader chỉ trang đã mở theo thứ tự quyển → chặng → tổng kết, read-only; đọc profile trực tiếp nên vẫn mở khi game tắt. Không cộng XP, không đụng phiên Nghe chép/Luyện.
-5. **Hành trình → Thỉnh Kinh/reset.** Drawer hiện 9 chặng + boss + companion + stats của quyển đang chơi. Ở 81, **Thỉnh Kinh** đưa `tribulation` về 0, `runs + 1` (mở quyển kế, hoặc chơi lại quyển cuối là Quyển 3), giữ level/XP/streak/scriptures/ngộ của mọi quyển và counted set phiên panel; **Xoá hành trình** xoá sạch profile game, không đụng phiên Nghe chép/Luyện/draft/video progress.
+5. **Hành trình → Thỉnh Kinh/reset.** Drawer hiện 9 chặng + boss + companion + stats của quyển đang chơi. Ở 81, **Thỉnh Kinh** đưa `tribulation` về 0, `runs + 1` (mở quyển kế, hoặc chơi lại quyển cuối là Quyển 3), giữ level/XP/streak/scriptures/ngộ của mọi quyển và counted set phiên panel; **Xoá hành trình** xoá sạch hai key game, không đụng phiên Nghe chép/Luyện/draft/video progress.
 6. **Share.** Share card render local 1080×1350 rồi tải PNG; không URL, không tên video, không server/permission.
-7. **Lỗi.** Đọc storage lỗi giữ hook unloaded và buffer check (không ghi default); ghi lỗi giữ profile trong bộ nhớ cho lần check sau; record hỏng bị drop và lần đọc sau trả `null`. Không lỗi game nào chặn việc kiểm tra câu.
+7. **Lỗi.** Đọc storage lỗi giữ HUD chưa tải và thao tác nằm chờ (không ghi default); ghi lỗi vẫn hiện phần vừa đạt và chạy lại cùng lần ghi sau; `game:dictation` hỏng bị drop và lần đọc sau trả `null`; `game:play` hỏng chỉ về mặc định, không đụng hành trình. Hai panel mở cùng lúc đọc lại trước mỗi lần ghi và cập nhật qua `storage.onChanged`. Không lỗi game nào chặn việc kiểm tra câu.

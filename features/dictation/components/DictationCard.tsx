@@ -264,7 +264,7 @@ export function DictationCard({
 
             <p className="text-[11px] leading-snug font-bold text-muted-foreground">
               {checkedEntry !== null
-                ? 'Gần đúng: sai một chữ, không tính là đúng.'
+                ? 'Gần đúng chỉ được tính khi ít nhất nửa câu đúng hẳn.'
                 : 'Thử lại để chép lại câu này từ đầu.'}
             </p>
             {/* Replay shares the action row with Thử lại (owner

@@ -52,6 +52,7 @@ import {
   previousSegmentText,
   readOnDeviceTranslation,
   sharedTranslatorClient,
+  sentenceCell,
   translationForRange,
   writeOnDeviceTranslation,
   type AiTranslationContextTarget,
@@ -790,14 +791,11 @@ export default defineContentScript({
           videoId,
           current.preferVietnameseCaptions,
         );
+        const cell = sentenceCell(segments ?? [], segment);
         const youtubeText =
           youtube === null
             ? null
-            : translationForRange(
-                youtube.segments,
-                segment.startMs,
-                segment.endMs,
-              );
+            : translationForRange(youtube.segments, cell);
 
         if (!autoPreferAi) {
           if (youtubeText !== null) {
@@ -839,11 +837,7 @@ export default defineContentScript({
               response.result.videoId === videoId &&
               response.result.lang.toLowerCase().startsWith('vi')
             ) {
-              const tlangText = translationForRange(
-                response.result.segments,
-                segment.startMs,
-                segment.endMs,
-              );
+              const tlangText = translationForRange(response.result.segments, cell);
               if (tlangText !== null) {
                 return tlangText;
               }

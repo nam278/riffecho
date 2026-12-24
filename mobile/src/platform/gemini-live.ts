@@ -27,6 +27,7 @@ import {
   liveTranscribeSocketUrl,
   type LiveTranscriptState,
 } from '@riff/lib/live-transcribe';
+import { AUTO_STOP_MAX_MS } from '@riff/lib/recorder';
 import type { RiffStorage } from '@riff/lib/storage';
 
 import { audioContextCtor } from '@/platform/audio-context';
@@ -37,7 +38,9 @@ import { nativeFetch } from '@/platform/native-http';
 const TOKEN_TIMEOUT_MS = 15_000;
 const SETUP_TIMEOUT_MS = 5_000;
 const STOP_WAIT_MS = 1_500;
-const PENDING_MAX_CHUNKS = 30;
+// Audio held until setup completes: a whole take at the recorder's cap, in the
+// worklet's ~100 ms chunks, so a slow token or socket never drops the start.
+const PENDING_MAX_CHUNKS = AUTO_STOP_MAX_MS / 100;
 const WORKLET_FILE = 'live-transcribe-worklet.js';
 const WORKLET_PROCESSOR = 'riff-live-transcribe';
 

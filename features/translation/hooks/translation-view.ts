@@ -34,7 +34,8 @@ export type UseRiffTranslationInput = {
   context: string;
   /** Following English sentence; empty in Nghe chép / at the end. */
   contextAfter: string;
-  range: { startMs: number; endMs: number } | null;
+  /** The sentence's cell of the timeline (`sentenceCell`), for cue matching. */
+  range: { startMs: number; endMs: number; afterMs?: number } | null;
   videoId: string | null;
   tabId: number | null;
   ai: AiConfig;

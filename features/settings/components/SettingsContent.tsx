@@ -160,8 +160,8 @@ export function SettingsContent({
 
           <PreferenceToggle
             checked={dictationIgnoreEdgeExtras}
-            hint="Nghe chép: từ thừa ở đầu/cuối câu do âm thanh lọt sang câu bên cạnh không bị tính sai."
-            label="Bỏ qua từ thừa đầu/cuối"
+            hint="Tiếng có thể lệch phụ đề một hai từ: thiếu hay thừa ở đầu/cuối câu không tính lỗi."
+            label="Bỏ qua từ lệch đầu/cuối"
             onChange={onDictationIgnoreEdgeExtrasChange}
           />
 

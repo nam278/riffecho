@@ -3,6 +3,16 @@
  * yields the active sentence, play/pause and the ad heuristic; taps seek;
  * the active segment is saved for resume. Inert unless `enabled` (watch
  * mode) so dictation/practice modes do not poll or overwrite progress.
+ * The ad notice compares the reported duration with the stored one; only a
+ * video whose length is unknown falls back to the clock-jump heuristic.
+ * `AD_WAIT_LIMIT_MS` of the ad playing, here or in a practice pass, stops the
+ * stored length being believed on that player (see `stored-duration`).
+ * While an ad is suspected no sentence is active: nothing is lit, scrolled to
+ * or saved off the ad's clock. The resume point is saved only once this visit
+ * has seen the video itself playing, not the 0 read before the resume seek.
+ * A tap on play shows `starting` until the video runs, and `slow` after
+ * `START_LIMIT_MS` without it (spec §8.2); not while an ad is up, or while
+ * the player is unstarted right after one.
  * The clock poll is skipped while the app is backgrounded (document hidden
  * or Capacitor appStateChange inactive, since background audio keeps the
  * Android WebView page visible). The 100ms clock lives in a ref: state is
@@ -25,20 +35,30 @@ import type { RiffStorage } from '@riff/lib/storage';
 import type { PlayerAdapter } from '@/platform/player';
 import { onAppStateChange } from '@/platform/app-lifecycle';
 import { saveActiveSegment } from '@/state/library';
+import {
+  AD_WAIT_LIMIT_MS,
+  countAdPlaying,
+  doubtDuration,
+  trustedDurationMs,
+} from '@/state/stored-duration';
 import type { PlayerState } from '@/state/use-player';
 import {
   activeSegmentIndexAt,
   isAdJump,
+  isForeignDuration,
   seekTargetMs,
   type ClockSample,
 } from '@/state/watch';
 
 const POLL_MS = 100;
 const REPOLL_MS = 150;
+const START_LIMIT_MS = 12_000;
+const UNSTARTED = -1;
 const PLAYING = 1;
 const PAUSED = 2;
 const BUFFERING = 3;
 const CUED = 5;
+const NO_SEGMENTS: Segment[] = [];
 
 export type WatchState = {
   player: PlayerState;
@@ -47,6 +67,15 @@ export type WatchState = {
   paused: boolean;
   activeIndex: number;
   adSuspected: boolean;
+  /** The video itself (not an ad) has played since Xem was entered. */
+  videoSeen: boolean;
+  /** A tapped play has not started yet. */
+  starting: boolean;
+  /** A tapped play never started. */
+  slow: boolean;
+  play: () => void;
+  /** Give up on the play being started. */
+  cancelPlay: () => void;
   seekToSegment: (index: number) => void;
 };
 
@@ -60,6 +89,7 @@ export function useWatchPlayer(
   const [playing, setPlaying] = useState(false);
   const [paused, setPaused] = useState(false);
   const [adSuspected, setAdSuspected] = useState(false);
+  const [seenAdapter, setSeenAdapter] = useState<PlayerAdapter | null>(null);
   // Same-value setState is allowed to render once more to confirm the
   // bailout, which at 10 polls/s is exactly the churn this hook avoids.
   // Each value is mirrored in a ref and only written to state when it
@@ -68,6 +98,7 @@ export function useWatchPlayer(
   const playingRef = useRef(false);
   const pausedRef = useRef(false);
   const adSuspectedRef = useRef(false);
+  const seenAdapterRef = useRef<PlayerAdapter | null>(null);
   const commitIndex = (next: number): void => {
     if (trackedIndexRef.current === next) return;
     trackedIndexRef.current = next;
@@ -83,12 +114,19 @@ export function useWatchPlayer(
     pausedRef.current = next;
     setPaused(next);
   };
+  const commitSeen = (next: PlayerAdapter | null): void => {
+    if (seenAdapterRef.current === next) return;
+    seenAdapterRef.current = next;
+    setSeenAdapter(next);
+  };
   const commitAd = (next: boolean): void => {
     if (adSuspectedRef.current === next) return;
     adSuspectedRef.current = next;
     setAdSuspected(next);
   };
   const previousSample = useRef<ClockSample | null>(null);
+  /** The player that showed an ad and has not played the video since. */
+  const adSeenRef = useRef<PlayerAdapter | null>(null);
   const autoStartedAdapterRef = useRef<PlayerAdapter | null>(null);
   const savedIndexRef = useRef(-1);
   const repollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -98,11 +136,35 @@ export function useWatchPlayer(
   // gate background work. Track Capacitor's Activity lifecycle instead.
   const appActiveRef = useRef(true);
 
+  const [starting, setStartingState] = useState(false);
+  const [slow, setSlowState] = useState(false);
+  // Mirrored like the values above: a same-value write would still render.
+  const startRef = useRef({ starting: false, slow: false });
+  const setStarting = useCallback((next: boolean) => {
+    if (startRef.current.starting === next) return;
+    startRef.current.starting = next;
+    setStartingState(next);
+  }, []);
+  const setSlow = useCallback((next: boolean) => {
+    if (startRef.current.slow === next) return;
+    startRef.current.slow = next;
+    setSlowState(next);
+  }, []);
+  const startTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   const adapter = player.status === 'ready' ? player.adapter : null;
-  const segments = useMemo<Segment[]>(
-    () => (player.status === 'ready' ? player.video.transcript.segments : []),
-    [player],
-  );
+  const storedDurationMs =
+    player.status === 'ready' ? (player.video.durationMs ?? 0) : 0;
+  const segments = useMemo<Segment[]>(() => {
+    const video =
+      player.status === 'ready'
+        ? player.video
+        : player.status === 'loading'
+          ? player.opened?.video
+          : undefined;
+    // The same array while loading and ready, so nothing restarts over it.
+    return video?.transcript.segments ?? NO_SEGMENTS;
+  }, [player]);
 
   const poll = useCallback(() => {
     if (adapter === null) return;
@@ -113,13 +175,30 @@ export function useWatchPlayer(
       durationMs: adapter.getDurationMs(),
     };
     const previous = previousSample.current;
-    const jumped = isAdJump(previous, sample);
+    const storedMs = trustedDurationMs(adapter, storedDurationMs);
+    let jumped =
+      storedMs > 0
+        ? isForeignDuration(storedMs, sample.durationMs)
+        : isAdJump(previous, sample);
+    const playingNow = adapter.getState() === PLAYING;
+    const onAd = jumped && storedMs > 0;
+    if (onAd) {
+      adSeenRef.current = adapter;
+    } else if (!jumped && playingNow) {
+      adSeenRef.current = null;
+    }
+    if (countAdPlaying(adapter, onAd, playingNow)) {
+      doubtDuration(adapter);
+      jumped = false;
+    }
     previousSample.current = sample;
-    // Apply the ad signal BEFORE the paused-skip below: a native-control
-    // seek/duration change while paused flags once, and a settled re-poll
-    // must be able to clear it — otherwise the overlay latches hidden until
-    // play. Only between-poll signals (§8.2) count, so the stored transcript
-    // duration can never latch an ad on its own.
+    // A clock read before the length is known may not be the video's.
+    if (!jumped && playingNow && (storedMs <= 0 || sample.durationMs > 0)) {
+      commitSeen(adapter);
+    }
+    const wasAd = adSuspectedRef.current;
+    // Apply the ad signal BEFORE the paused-skip below, so a settled poll
+    // can clear it — otherwise the overlay latches hidden until play.
     commitAd(jumped);
     const paused = adapter.isPaused();
     commitPaused(paused);
@@ -136,6 +215,8 @@ export function useWatchPlayer(
     // skipping the work also keeps a paused Xem render-free.
     if (
       paused &&
+      !jumped &&
+      !wasAd &&
       previous !== null &&
       sample.timeMs === previous.timeMs &&
       sample.durationMs === previous.durationMs
@@ -145,9 +226,9 @@ export function useWatchPlayer(
     // The highlight is the only rendered product of the clock: write
     // state solely when the active sentence changes (React bails out on
     // an equal boolean too), never on every 100ms tick.
-    commitIndex(activeSegmentIndexAt(segments, sample.timeMs));
+    commitIndex(jumped ? -1 : activeSegmentIndexAt(segments, sample.timeMs));
     commitPlaying(!paused);
-  }, [adapter, segments]);
+  }, [adapter, segments, storedDurationMs]);
   // Latest poll for the one-shot re-poll timer (stable identity per adapter).
   pollRef.current = poll;
 
@@ -197,7 +278,13 @@ export function useWatchPlayer(
   }, [adapter, enabled]);
 
   useEffect(() => {
-    if (!enabled || adapter === null) return;
+    if (!enabled) {
+      // The next visit starts where the video is then, not at this sentence.
+      commitIndex(-1);
+      commitSeen(null);
+      return;
+    }
+    if (adapter === null) return;
     previousSample.current = null;
     poll();
     const unsubscribe = adapter.onStateChange((state) => {
@@ -215,17 +302,87 @@ export function useWatchPlayer(
   }, [adapter, enabled, poll]);
 
   // Clock poll runs only while playing (spec §8.2/§10: no polling when
-  // paused or backgrounded); play resumes it via onStateChange above.
+  // paused or backgrounded); play resumes it via onStateChange above. It
+  // also runs while the ad notice is up: the cached player state can lag the
+  // event, and the notice must leave when the video is back.
   useEffect(() => {
-    if (!enabled || adapter === null || !playing) return;
+    if (!enabled || adapter === null || !(playing || adSuspected)) return;
     const timer = setInterval(poll, POLL_MS);
     return () => clearInterval(timer);
-  }, [adapter, enabled, playing, poll]);
+  }, [adapter, adSuspected, enabled, playing, poll]);
+
+  const endStarting = useCallback(() => {
+    if (startTimerRef.current !== null) {
+      clearTimeout(startTimerRef.current);
+      startTimerRef.current = null;
+    }
+    setStarting(false);
+  }, [setStarting]);
+  const awaitPlaying = useCallback(() => {
+    if (adapter === null) return;
+    endStarting();
+    setSlow(false);
+    if (adapter.getState() === PLAYING) return;
+    setStarting(true);
+    const arm = (moreWaits: number) => {
+      startTimerRef.current = setTimeout(() => {
+        startTimerRef.current = null;
+        const state = adapter.getState();
+        if (state === PLAYING) {
+          setStarting(false);
+          return;
+        }
+        const onAd =
+          adSuspectedRef.current ||
+          isForeignDuration(
+            trustedDurationMs(adapter, storedDurationMs),
+            adapter.getDurationMs(),
+          );
+        if (onAd) adSeenRef.current = adapter;
+        const waitingOnAd =
+          onAd || (state === UNSTARTED && adSeenRef.current === adapter);
+        if (waitingOnAd && moreWaits > 0) {
+          arm(moreWaits - 1);
+          return;
+        }
+        setStarting(false);
+        setSlow(true);
+      }, START_LIMIT_MS);
+    };
+    arm(Math.ceil(AD_WAIT_LIMIT_MS / START_LIMIT_MS));
+  }, [adapter, endStarting, setSlow, setStarting, storedDurationMs]);
+  useEffect(() => {
+    if (!enabled || adapter === null) return;
+    const unsubscribe = adapter.onStateChange((state) => {
+      if (state !== PLAYING) return;
+      endStarting();
+      setSlow(false);
+    });
+    return () => {
+      unsubscribe();
+      endStarting();
+      setSlow(false);
+    };
+  }, [adapter, enabled, endStarting, setSlow]);
+  const play = useCallback(() => {
+    if (adapter === null) return;
+    void adapter.play().catch(() => undefined);
+    awaitPlaying();
+  }, [adapter, awaitPlaying]);
+  const cancelPlay = useCallback(() => {
+    adapter?.pause();
+    endStarting();
+  }, [adapter, endStarting]);
 
   const activeIndex = enabled ? trackedIndex : -1;
+  const videoSeen = enabled && adapter !== null && seenAdapter === adapter;
 
   useEffect(() => {
-    if (!enabled || activeIndex < 0 || savedIndexRef.current === activeIndex) {
+    if (
+      !videoSeen ||
+      activeIndex < 0 ||
+      savedIndexRef.current === activeIndex
+    ) {
       return;
     }
     savedIndexRef.current = activeIndex;
@@ -233,7 +390,7 @@ export function useWatchPlayer(
     if (segment) {
       void saveActiveSegment(storage, videoId, segment.id).catch(() => undefined);
     }
-  }, [activeIndex, enabled, segments, storage, videoId]);
+  }, [activeIndex, segments, storage, videoId, videoSeen]);
 
   const seekToSegment = useCallback(
     (index: number) => {
@@ -242,9 +399,9 @@ export function useWatchPlayer(
       previousSample.current = null;
       commitAd(false);
       adapter.seekTo(seekTargetMs(segment));
-      void adapter.play().catch(() => undefined);
+      play();
     },
-    [adapter, segments],
+    [adapter, play, segments],
   );
 
   return {
@@ -254,6 +411,11 @@ export function useWatchPlayer(
     paused,
     activeIndex,
     adSuspected: enabled && adSuspected,
+    videoSeen,
+    starting,
+    slow,
+    play,
+    cancelPlay,
     seekToSegment,
   };
 }

@@ -6,10 +6,11 @@
 import {
   createDictationSession,
   isDictationRate,
+  reconcileDictationSession,
   setDictationIgnoreEdgeExtras,
   type DictationSession,
 } from '@riff/lib/dictation';
-import type { PracticeMode } from '@riff/lib/modes';
+import { resolveSegmentId, type PracticeMode } from '@riff/lib/modes';
 import type { Segment, TranscriptFailureReason } from '@riff/lib/messages';
 import {
   MAX_VIDEOS,
@@ -19,7 +20,7 @@ import {
   type StorageAreaLike,
   type VideoRecord,
 } from '@riff/lib/storage';
-import { parseYouTubeUrl } from '@riff/lib/youtube';
+import { PARSER_VERSION, parseYouTubeUrl } from '@riff/lib/youtube';
 
 import { loadCaptions } from '@/platform/captions';
 import { mobileStorageArea } from '@/platform/storage';
@@ -65,11 +66,13 @@ async function loadRecentItems(storage: RiffStorage): Promise<RecentItem[]> {
         return null;
       }
       const segments = video.transcript.segments;
-      const activeId = progress?.activeSegmentId ?? null;
-      const activeIndex =
-        activeId === null
-          ? -1
-          : segments.findIndex((segment) => segment.id === activeId);
+      const activeId = resolveSegmentId(
+        segments,
+        progress?.activeSegmentId ?? null,
+      );
+      const activeIndex = segments.findIndex(
+        (segment) => segment.id === activeId,
+      );
       return {
         videoId,
         title: video.title,
@@ -118,6 +121,7 @@ export type UrlOpenResult =
 export async function prepareUrlOpen(
   storage: RiffStorage,
   rawUrl: string,
+  signal?: AbortSignal,
 ): Promise<UrlOpenResult> {
   const parsed = parseYouTubeUrl(rawUrl);
   if (parsed === null) {
@@ -126,8 +130,15 @@ export async function prepareUrlOpen(
   const loaded = await loadCaptions(parsed.videoId, {
     getVideo: (id) => storage.getVideo(id),
     putVideo: (video) => storage.putVideo(video),
+    signal,
   });
-  if (!loaded.ok) {
+  // Offline or a failed fetch opens the stored sentences, as the recents do.
+  // A load cut short because the learner left opens nothing.
+  if (
+    !loaded.ok &&
+    (signal?.aborted ||
+      (await storage.getVideo(parsed.videoId).catch(() => null)) === null)
+  ) {
     return { ok: false, reason: loaded.reason };
   }
   await touchOpened(storage, parsed.videoId).catch(() => undefined);
@@ -180,6 +191,69 @@ export type PlayerOpen = {
   aiBtwSystemPrompt: string;
 };
 
+/** The player proved another length than the stored one (spec §8.2). */
+export async function saveVideoDuration(
+  storage: RiffStorage,
+  videoId: string,
+  durationMs: number,
+): Promise<void> {
+  const video = await storage.getVideo(videoId);
+  if (video !== null) await storage.putVideo({ ...video, durationMs });
+}
+
+/**
+ * Ask for the captions reply again, past the stored record: the owner may
+ * have allowed playing outside YouTube since. A failed read keeps the record.
+ */
+export async function rereadCaptions(
+  storage: RiffStorage,
+  videoId: string,
+  signal?: AbortSignal,
+): Promise<void> {
+  await loadCaptions(videoId, {
+    putVideo: (video) => storage.putVideo(video),
+    signal,
+  });
+}
+
+export type PlayerOpenDeps = {
+  loadCaptions?: typeof loadCaptions;
+  /** Aborted when the screen being opened is left. */
+  signal?: AbortSignal;
+};
+
+/** How long a re-read of older sentences may hold the Player back. */
+const REREAD_WAIT_MS = 3_500;
+
+/**
+ * Sentences cut by an older parser are fetched again before the Player opens
+ * them. Offline, a failed fetch or no answer in `REREAD_WAIT_MS` keeps the
+ * stored ones; a later answer is stored for the next open.
+ */
+async function currentVideo(
+  storage: RiffStorage,
+  video: VideoRecord,
+  load: typeof loadCaptions,
+  signal: AbortSignal | undefined,
+): Promise<VideoRecord> {
+  if (video.transcript.parserVersion === PARSER_VERSION) {
+    return video;
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const loaded = await Promise.race([
+    load(video.videoId, {
+      getVideo: (id) => storage.getVideo(id),
+      putVideo: (next) => storage.putVideo(next),
+      signal,
+    }).catch(() => null),
+    new Promise<null>((resolve) => {
+      timer = setTimeout(resolve, REREAD_WAIT_MS, null);
+    }),
+  ]);
+  clearTimeout(timer);
+  return loaded?.ok ? loaded.video : video;
+}
+
 /**
  * Player data load: the stored record plus the saved segment index.
  * Returns null when the video is not in the library anymore.
@@ -187,21 +261,28 @@ export type PlayerOpen = {
 export async function loadPlayerOpen(
   storage: RiffStorage,
   videoId: string,
+  deps: PlayerOpenDeps = {},
 ): Promise<PlayerOpen | null> {
-  const [video, progress, index] = await Promise.all([
+  const [stored, progress, index] = await Promise.all([
     storage.getVideo(videoId),
     storage.getProgress(videoId),
     storage.getIndex(),
   ]);
-  if (video === null) {
+  if (stored === null) {
     return null;
   }
+  const video = await currentVideo(
+    storage,
+    stored,
+    deps.loadCaptions ?? loadCaptions,
+    deps.signal,
+  );
   const segments = video.transcript.segments;
-  const activeId = progress?.activeSegmentId ?? null;
-  const activeIndex =
-    activeId === null
-      ? -1
-      : segments.findIndex((segment) => segment.id === activeId);
+  const activeId = resolveSegmentId(
+    segments,
+    progress?.activeSegmentId ?? null,
+  );
+  const activeIndex = segments.findIndex((segment) => segment.id === activeId);
   await touchOpened(storage, videoId).catch(() => undefined);
   return {
     video,
@@ -366,7 +447,13 @@ export function parseDictationSession(value: unknown): DictationSession | null {
   return value as unknown as DictationSession;
 }
 
-const WORD_KINDS = new Set(['correct', 'missing', 'wrong', 'near']);
+const WORD_KINDS = new Set([
+  'correct',
+  'missing',
+  'wrong',
+  'near',
+  'ignored',
+]);
 
 /**
  * Deep-check a stored DictationResult: renderers map over `words` and the
@@ -490,17 +577,21 @@ export async function removeDictationSession(
 }
 
 /**
- * Session to open with: the stored one (edge-extras tolerance re-synced to
- * the global setting), or a fresh session at the preferred/resume segment.
+ * Session to open with: the stored one fitted to the current sentences (edge
+ * tolerance re-synced to the global setting), or a fresh session at the
+ * preferred/resume segment.
  */
 export function resolveDictationSession(
-  segments: readonly Pick<Segment, 'id'>[],
+  segments: readonly Pick<Segment, 'id' | 'startMs' | 'text'>[],
   stored: DictationSession | null,
   preferredSegmentId: string | null,
   ignoreEdgeExtras: boolean,
 ): DictationSession {
   if (stored !== null) {
-    return setDictationIgnoreEdgeExtras(stored, ignoreEdgeExtras);
+    return setDictationIgnoreEdgeExtras(
+      reconcileDictationSession(stored, segments),
+      ignoreEdgeExtras,
+    );
   }
   return createDictationSession(segments, preferredSegmentId, ignoreEdgeExtras);
 }

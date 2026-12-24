@@ -362,21 +362,18 @@ describe('Tàng Kinh Các grouped by quyển', () => {
   it('lists every shipped quyển and marks the one being played', () => {
     const list = views(0);
 
-    expect(list.map((view) => [view.number, view.label, view.active])).toEqual([
-      [1, 'Quyển 1', true],
-      [2, 'Quyển 2', false],
-      [3, 'Quyển 3', false],
+    expect(list.map((view) => [view.number, view.label, view.run])).toEqual([
+      [1, 'Quyển 1', 'now'],
+      [2, 'Quyển 2', 'later'],
+      [3, 'Quyển 3', 'later'],
     ]);
-    expect(views(1).map((view) => view.active)).toEqual([false, true, false]);
-    expect(views(2).map((view) => view.active)).toEqual([false, false, true]);
+    const runs = (count: number) => views(count).map((view) => view.run);
+    expect(runs(1)).toEqual(['past', 'now', 'later']);
+    expect(runs(2)).toEqual(['past', 'past', 'now']);
     // Runs past the last quyển replay it.
-    expect(views(9).map((view) => view.active)).toEqual([false, false, true]);
+    expect(runs(9)).toEqual(['past', 'past', 'now']);
     // A corrupt run count plays the first quyển.
-    expect(views(Number.NaN).map((view) => view.active)).toEqual([
-      true,
-      false,
-      false,
-    ]);
+    expect(runs(Number.NaN)).toEqual(['now', 'later', 'later']);
   });
 
   it('locks Quyển 2 until reached or earned and renders no text from it', () => {
@@ -411,10 +408,10 @@ describe('Tàng Kinh Các grouped by quyển', () => {
   it('unlocks a quyển the run has not reached once the profile holds its ids', () => {
     // RIFFECHO_PERFECT on a fresh profile stores Quyển 2 pages at runs 0.
     const [first, second] = views(0, ['q2-chapter-1', 'q2-final']);
-    expect(first).toMatchObject({ unlocked: true, active: true });
+    expect(first).toMatchObject({ unlocked: true, run: 'now' });
     expect(second).toMatchObject({
       unlocked: true,
-      active: false,
+      run: 'later',
       lockedLabel: null,
       pageProgress: { opened: 1, total: 9 },
     });
@@ -436,10 +433,10 @@ describe('Tàng Kinh Các grouped by quyển', () => {
   it('unlocks Quyển 3 early once the profile holds one of its ids', () => {
     const [, second, third] = views(1, ['q3-chapter-2'], ['q3-ngo-1']);
 
-    expect(second).toMatchObject({ unlocked: true, active: true });
+    expect(second).toMatchObject({ unlocked: true, run: 'now' });
     expect(third).toMatchObject({
       unlocked: true,
-      active: false,
+      run: 'later',
       lockedLabel: null,
       pageProgress: { opened: 1, total: 9, label: '1/9 trang' },
       ngoProgress: { opened: 1, total: 81, label: '1/81 ngộ' },
@@ -613,5 +610,21 @@ describe('Tàng Kinh Các empty shelf', () => {
     expect(shelf(1, ['chapter-1', 'q2-chapter-1'])).toEqual([null, null, null]);
     expect(shelf(0, ['q2-chapter-1'])).toEqual(['practice', null, null]);
     expect(shelf(2, ['q3-chapter-1'])).toEqual(['neutral', 'neutral', null]);
+  });
+});
+
+describe('card tiers in the collection', () => {
+  it('gives each held line its tier and a locked one none', () => {
+    const [volume] = dictationGameLibraryVolumes({
+      runs: 0,
+      scriptures: [],
+      ngos: ['ngo-1', 'ngo-2'],
+      tiers: { 'ngo-2': 'epic', 'ngo-3': 'rare' },
+      tribulation: 2,
+    });
+
+    expect(
+      volume!.ngoGroups[0]!.lines.slice(0, 3).map((line) => line.tier),
+    ).toEqual(['common', 'epic', null]);
   });
 });

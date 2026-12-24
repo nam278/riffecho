@@ -1,127 +1,156 @@
 /**
  * YouTube search for Home (#209, owner-directed deviation from spec §6.2's
- * "no feed/no suggestions"): POST the InnerTube `search` endpoint over the
- * native HTTP bridge (plain WebView fetch is CORS-blocked against
- * youtube.com) and walk the reply for `videoRenderer` rows only — shorts,
- * channels and playlists never become cards. Results are session memory
- * only: nothing here reads or writes storage, and the query text is the
- * one new outbound text path (disclosed in mobile-spec/README).
+ * "no feed/no suggestions"): POST the InnerTube `search` endpoint and walk the
+ * reply for `videoRenderer` and `channelRenderer` rows only — shorts and
+ * playlists never become cards. Results are session memory only: nothing here
+ * reads or writes storage; what is sent is the query text, only when the
+ * learner searches (disclosed in mobile-spec/README).
  *
- * Tapping a result reuses the paste-link flow (`prepareUrlOpen`), so a
+ * Tapping a video reuses the paste-link flow (`prepareUrlOpen`), so a
  * video without English captions fails there exactly like a pasted link.
  */
-import { nativeFetch } from '@/platform/native-http';
+import {
+  findAll,
+  imageUrl,
+  isChannelId,
+  isRecord,
+  isVideoId,
+  postInnerTube,
+  textOf,
+  type YoutubeRequestOptions,
+} from '@/state/innertube';
 
 export type YoutubeSearchItem = {
   videoId: string;
   title: string;
+  /** '' in a channel view, where every row is the same channel. */
   channel: string;
   durationText?: string;
   viewCountText?: string;
+  publishedText?: string;
   thumbnailUrl: string;
 };
 
-const SEARCH_URL =
-  'https://www.youtube.com/youtubei/v1/search?key=AIzaSyAO_FJ2SlqU8Q4STEHLGCilw_Y9_11qcW8&prettyPrint=false';
-// Web client version observed on youtube.com (2026-12-10). If YouTube ever
-// rejects it, bump to the current `clientVersion` shipped in the page.
-const CLIENT_VERSION = '2.20261210.10.00';
+export type YoutubeChannel = {
+  channelId: string;
+  name: string;
+  /** `@name`, or ''. */
+  handle: string;
+  subscribersText: string;
+  avatarUrl: string;
+};
+
+export type YoutubeSearchResults = {
+  videos: YoutubeSearchItem[];
+  channels: YoutubeChannel[];
+};
+
 const MAX_RESULTS = 20;
+/** InnerTube search filter: channels only. */
+const CHANNELS_ONLY = 'EgIQAg==';
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
-}
-
-function runsText(value: unknown): string {
-  if (!isRecord(value) || !Array.isArray(value.runs)) return '';
-  return value.runs
-    .map((run) => (isRecord(run) && typeof run.text === 'string' ? run.text : ''))
-    .join('');
-}
-
-function simpleText(value: unknown): string | undefined {
-  return isRecord(value) && typeof value.simpleText === 'string'
-    ? value.simpleText
-    : undefined;
-}
-
-function biggestThumbnail(value: unknown): string {
-  if (!isRecord(value) || !Array.isArray(value.thumbnails)) return '';
-  const urls = value.thumbnails
-    .map((thumb) =>
-      isRecord(thumb) && typeof thumb.url === 'string' ? thumb.url : '',
-    )
-    .filter((url) => url !== '');
-  return urls[urls.length - 1] ?? '';
-}
-
-function toItem(renderer: Record<string, unknown>): YoutubeSearchItem | null {
-  if (typeof renderer.videoId !== 'string' || renderer.videoId === '') {
-    return null;
-  }
-  const title = runsText(renderer.title);
+/** A `videoRenderer`, or null when it cannot make a card. */
+export function videoFromRenderer(
+  renderer: Record<string, unknown>,
+): YoutubeSearchItem | null {
+  if (!isVideoId(renderer.videoId)) return null;
+  const title = textOf(renderer.title);
   if (title === '') return null;
+  const thumbnail = isRecord(renderer.thumbnail)
+    ? renderer.thumbnail.thumbnails
+    : undefined;
   return {
     videoId: renderer.videoId,
     title,
-    channel: runsText(renderer.ownerText),
-    durationText: simpleText(renderer.lengthText),
-    viewCountText: simpleText(renderer.viewCountText),
-    thumbnailUrl: biggestThumbnail(renderer.thumbnail),
+    channel: textOf(renderer.ownerText),
+    durationText: textOf(renderer.lengthText) || undefined,
+    viewCountText: textOf(renderer.viewCountText) || undefined,
+    thumbnailUrl: imageUrl(thumbnail),
   };
+}
+
+function channelFromRenderer(
+  renderer: Record<string, unknown>,
+): YoutubeChannel | null {
+  if (!isChannelId(renderer.channelId)) return null;
+  const name = textOf(renderer.title);
+  if (name === '') return null;
+  // YouTube puts the handle in `subscriberCountText` and the subscribers in
+  // `videoCountText`: go by what the text says, not by the field's name.
+  const texts = [
+    textOf(renderer.subscriberCountText),
+    textOf(renderer.videoCountText),
+  ];
+  const thumbnail = isRecord(renderer.thumbnail)
+    ? renderer.thumbnail.thumbnails
+    : undefined;
+  return {
+    channelId: renderer.channelId,
+    name,
+    handle: texts.find((text) => text.startsWith('@')) ?? '',
+    subscribersText: texts.find((text) => /subscriber/i.test(text)) ?? '',
+    avatarUrl: imageUrl(thumbnail),
+  };
+}
+
+/** The first `MAX_RESULTS` usable rows under `key`, one per id. */
+function collect<T>(
+  value: unknown,
+  key: string,
+  toItem: (renderer: Record<string, unknown>) => T | null,
+  idOf: (item: T) => string,
+): T[] {
+  const items = new Map<string, T>();
+  for (const renderer of findAll(value, key)) {
+    const item = toItem(renderer);
+    if (item !== null && !items.has(idOf(item))) items.set(idOf(item), item);
+    if (items.size >= MAX_RESULTS) break;
+  }
+  return [...items.values()];
 }
 
 /** Pure walk over an unknown InnerTube reply; tolerant of any shape. */
-export function parseYoutubeSearchResponse(value: unknown): YoutubeSearchItem[] {
-  const items: YoutubeSearchItem[] = [];
-  const seen = new Set<string>();
-  const visit = (node: unknown): void => {
-    if (items.length >= MAX_RESULTS) return;
-    if (Array.isArray(node)) {
-      for (const child of node) visit(child);
-      return;
-    }
-    if (!isRecord(node)) return;
-    const renderer = node.videoRenderer;
-    if (isRecord(renderer)) {
-      const item = toItem(renderer);
-      if (item !== null && !seen.has(item.videoId)) {
-        seen.add(item.videoId);
-        items.push(item);
-      }
-    }
-    for (const child of Object.values(node)) visit(child);
+export function parseYoutubeSearchResponse(
+  value: unknown,
+): YoutubeSearchResults {
+  return {
+    videos: collect(
+      value,
+      'videoRenderer',
+      videoFromRenderer,
+      (item) => item.videoId,
+    ),
+    channels: collect(
+      value,
+      'channelRenderer',
+      channelFromRenderer,
+      (item) => item.channelId,
+    ),
   };
-  visit(value);
-  return items;
 }
 
-export async function searchYouTubeVideos(
+export async function searchYouTube(
   query: string,
-  options: { fetchImpl?: typeof fetch; signal?: AbortSignal } = {},
-): Promise<YoutubeSearchItem[]> {
+  options: YoutubeRequestOptions = {},
+): Promise<YoutubeSearchResults> {
+  const trimmed = query.trim();
+  if (trimmed === '') return { videos: [], channels: [] };
+  return parseYoutubeSearchResponse(
+    await postInnerTube('search', { query: trimmed }, options),
+  );
+}
+
+export async function searchYouTubeChannels(
+  query: string,
+  options: YoutubeRequestOptions = {},
+): Promise<YoutubeChannel[]> {
   const trimmed = query.trim();
   if (trimmed === '') return [];
-  const fetchImpl = options.fetchImpl ?? nativeFetch;
-  const response = await fetchImpl(SEARCH_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      context: {
-        client: {
-          hl: 'en',
-          gl: 'US',
-          clientName: 'WEB',
-          clientVersion: CLIENT_VERSION,
-          platform: 'DESKTOP',
-        },
-      },
-      query: trimmed,
-    }),
-    ...(options.signal ? { signal: options.signal } : {}),
-  });
-  if (!response.ok) {
-    throw new Error(`YouTube search failed (HTTP ${response.status})`);
-  }
-  return parseYoutubeSearchResponse(await response.json());
+  return parseYoutubeSearchResponse(
+    await postInnerTube(
+      'search',
+      { query: trimmed, params: CHANNELS_ONLY },
+      options,
+    ),
+  ).channels;
 }

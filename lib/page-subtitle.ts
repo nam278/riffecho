@@ -31,6 +31,7 @@ import { isTransientTranscriptFailure } from './transcript-retry';
 import {
   AI_TRANSLATION_BATCH_MAX,
   isTranslationSource,
+  sentenceCell,
   translationForRange,
   type AiTranslationContextTarget,
   type TranslationSource,
@@ -144,9 +145,8 @@ export function pageSubtitleAiPrefetchTargets(
     if (segment === undefined) {
       return true;
     }
-    return (
-      translationForRange(nativeCues, segment.startMs, segment.endMs) === null
-    );
+    const cell = sentenceCell(segments, segment);
+    return translationForRange(nativeCues, cell) === null;
   });
 }
 

@@ -11,8 +11,10 @@
  * panel-session dedupe set. `RIFFECHO_QUYEN` starts the next volume at once:
  * the same patch as Thỉnh Kinh (`runs + 1`, tribulation 0) without the 81
  * guard, keeping level, XP, streak, totals and every opened id; on the last
- * volume it still adds a run, so the next run replays that volume. None of
- * them adds a storage key, permission or outbound path.
+ * volume it still adds a run, so the next run replays that volume. The two
+ * jumps also drop the damage done to the boss left behind; card tiers and
+ * rage are never touched, so opened ids arrive as Thường. None of them adds
+ * a permission or outbound path.
  *
  * Pure data + pure transforms: every profile patch is deterministic and
  * testable without Chrome, React or storage. The phrases themselves live in
@@ -23,7 +25,10 @@ import {
   DICTATION_GAME_JOURNEY_TRIBULATIONS,
   DICTATION_GAME_TRIBULATIONS_PER_CHAPTER,
 } from './cadence';
-import type { DictationGameProfile } from './profile';
+import type {
+  DictationGameProfile,
+  DictationGameState,
+} from './profile';
 import { dictationGameNgoIds, dictationGameScriptureIds } from './volume';
 
 /**
@@ -137,36 +142,60 @@ export type DictationGameCommand =
   | { action: 'volume'; targetRuns: number | null };
 
 export type DictationGameCommandOutcome = {
-  profile: DictationGameProfile;
+  /** The same instance when the command changed nothing. */
+  state: DictationGameState;
   /** The command with its target pinned; replay this one, not the original. */
   command: DictationGameCommand;
 };
 
 /**
  * Apply a hidden command. Re-applying the returned command (over the same
- * profile, a later one or a late read of the pre-command profile) never moves
- * the journey further, so the hook can safely replay the last command after
- * its first storage read.
+ * state, a later one or a late read of the pre-command one) never moves the
+ * journey further, so a queued command can safely run again.
  */
 export function applyDictationGameCommand(
-  profile: DictationGameProfile,
+  state: DictationGameState,
   command: DictationGameCommand,
   now = Date.now(),
 ): DictationGameCommandOutcome {
+  const outcome = (
+    profile: DictationGameProfile,
+    bossDamage: number,
+    pinned: DictationGameCommand,
+  ): DictationGameCommandOutcome => ({
+    state:
+      profile === state.profile && bossDamage === state.play.bossDamage
+        ? state
+        : { profile, play: { ...state.play, bossDamage } },
+    command: pinned,
+  });
+
   switch (command.action) {
     case 'unlock':
-      return { profile: unlockAllDictationGameProfile(profile, now), command };
-    case 'boss':
-      return {
-        profile: jumpDictationGameProfileToNextBoss(profile, now),
+      return outcome(
+        unlockAllDictationGameProfile(state.profile, now),
+        state.play.bossDamage,
         command,
-      };
+      );
+    case 'boss':
+      return outcome(
+        jumpDictationGameProfileToNextBoss(state.profile, now),
+        0,
+        command,
+      );
     case 'volume': {
-      const targetRuns = command.targetRuns ?? profile.journey.runs + 1;
-      return {
-        profile: advanceDictationGameProfileToRun(profile, targetRuns, now),
-        command: { action: 'volume', targetRuns },
-      };
+      const targetRuns = command.targetRuns ?? state.profile.journey.runs + 1;
+      const profile = advanceDictationGameProfileToRun(
+        state.profile,
+        targetRuns,
+        now,
+      );
+      return outcome(
+        profile,
+        // A replay over the run it already reached keeps that run's boss.
+        profile === state.profile ? state.play.bossDamage : 0,
+        { action: 'volume', targetRuns },
+      );
     }
   }
 }

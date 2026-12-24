@@ -74,7 +74,7 @@ Optional /btw questions and, in the panel, the video context the learner chooses
 ### User activity — Yes
 
 ```text
-Practice progress, riff status, loop marks, saved videos and the local game profile (`game:dictation`) stored in Chrome storage. Attempts and check results otherwise stay in panel memory. Not transmitted.
+Practice progress, riff status, loop marks, saved videos and the local game profile and play state (`game:dictation`, `game:play`) stored in Chrome storage. Attempts and check results otherwise stay in panel memory. Not transmitted.
 ```
 
 ### Website content — Yes
@@ -180,6 +180,12 @@ and an Android `mediaPlayback` foreground service + ongoing notification
 `POST_NOTIFICATIONS` requested on Android 13+ only when the setting is
 turned on). It only keeps the local YouTube player audio running in Xem; no
 data is collected or transmitted.
+
+Mobile Home also searches YouTube (InnerTube over the native HTTP bridge): the
+keywords the learner submits, and the channel they open (channel id or
+`@handle`, from a result or a pasted channel link) with its next pages, are
+sent to YouTube on their tap. Thumbnails and channel avatars load from
+YouTube's image servers. Results are memory-only; no search history is stored.
 
 Ready-to-paste declaration text for the mobile stores:
 

@@ -29,7 +29,9 @@ export type YouTubeApi = {
 
 export type YouTubeDriverOptions = {
   api?: YouTubeApi;
-  loadApi?: () => Promise<YouTubeApi>;
+  loadApi?: (timeoutMs: number) => Promise<YouTubeApi>;
+  /** Abort an in-flight mount (the screen unmounted). */
+  signal?: AbortSignal;
   /**
    * Ask YouTube to start playback on load (`autoplay: 1`). Only set
    * when the video is opened into Xem — the WebView may still refuse
@@ -38,11 +40,29 @@ export type YouTubeDriverOptions = {
   autoplay?: boolean;
   /** Page origin to pass to YouTube; defaults to the page origin, `null` omits it. */
   origin?: string | null;
-  /** Fail the mount if neither onReady nor onError fires within this long (network loss after iframe creation must not hang forever). */
+  /** Fail the mount if it is not ready within this long, API load included (network loss must not hang forever). */
   mountTimeoutMs?: number;
 };
 
 const DEFAULT_MOUNT_TIMEOUT_MS = 15_000;
+/** Mobile spec §8.2: a short first API load, then one retry with the full wait. */
+const FIRST_API_TIMEOUT_MS = 8_000;
+/** No ready player after this long: start a second one beside the first. */
+const SECOND_PLAYER_DELAY_MS = 5_000;
+/** The captions module can paint after `onApiChange`; unload again. */
+const CAPTION_UNLOAD_DELAYS_MS = [250, 1_000, 2_500];
+/** It can also load in the middle of a long pass, with no event at all. */
+const CAPTION_REPEAT_MS = 2_000;
+/**
+ * And after a mount or a stop: a cold start's module can finish loading on the
+ * paused frame, so the repeat runs this much longer and ends.
+ */
+const CAPTION_SETTLE_MS = 5_000;
+const PLAYING = 1;
+const BUFFERING = 3;
+
+/** A timeout or a failed API load: worth one more attempt. */
+export class YouTubeLoadError extends Error {}
 
 /** The IFrame player reported an error before it became ready. */
 export class YouTubeMountError extends Error {
@@ -63,7 +83,9 @@ type YouTubeWindow = Window & {
 let apiPromise: Promise<YouTubeApi> | null = null;
 
 /** Load the official IFrame API once; resolves with `window.YT`. */
-export function loadYouTubeApi(): Promise<YouTubeApi> {
+export function loadYouTubeApi(
+  timeoutMs = DEFAULT_MOUNT_TIMEOUT_MS,
+): Promise<YouTubeApi> {
   const scope = window as YouTubeWindow;
   if (scope.YT?.Player) return Promise.resolve(scope.YT);
   if (apiPromise) return apiPromise;
@@ -73,7 +95,7 @@ export function loadYouTubeApi(): Promise<YouTubeApi> {
     // bounded time so the mount error + retry path can take over.
     const timer = setTimeout(
       () => reject(new Error('Failed to load the YouTube IFrame API (timed out)')),
-      DEFAULT_MOUNT_TIMEOUT_MS,
+      timeoutMs,
     );
     const previous = scope.onYouTubeIframeAPIReady;
     scope.onYouTubeIframeAPIReady = () => {
@@ -108,7 +130,9 @@ export async function createYouTubePlayerDriver(
   videoId: string,
   options: YouTubeDriverOptions = {},
 ): Promise<PlayerDriver> {
-  const api = options.api ?? (await (options.loadApi ?? loadYouTubeApi)());
+  const { signal } = options;
+  if (signal?.aborted) throw new Error('YouTube player mount aborted');
+  const timeoutMs = options.mountTimeoutMs ?? DEFAULT_MOUNT_TIMEOUT_MS;
 
   let ready!: () => void;
   let fail!: (error: unknown) => void;
@@ -116,16 +140,68 @@ export async function createYouTubePlayerDriver(
     ready = resolve;
     fail = reject;
   });
+  // The rejection is observed below; this only covers the gap until then.
+  mounted.catch(() => undefined);
 
-  let player!: YouTubePlayerInstance;
-  const mountTimer = setTimeout(() => {
+  let player: YouTubePlayerInstance | undefined;
+  // An error can arrive before anyone subscribes; late subscribers get it.
+  let lastError: number | null = null;
+  // Set once the player is given up on: its late events must do nothing.
+  let dead = false;
+  let captionTimers: ReturnType<typeof setTimeout>[] = [];
+  let captionRepeat: ReturnType<typeof setInterval> | null = null;
+  let captionSettle: ReturnType<typeof setTimeout> | undefined;
+  let playing = false;
+  const stopCaptionRepeat = () => {
+    if (captionRepeat !== null) clearInterval(captionRepeat);
+    captionRepeat = null;
+    clearTimeout(captionSettle);
+  };
+  const clearCaptionTimers = () => {
+    captionTimers.forEach(clearTimeout);
+    captionTimers = [];
+    stopCaptionRepeat();
+  };
+  const unloadCaptions = () => {
+    if (dead) return;
+    try {
+      player?.unloadModule?.('captions');
+    } catch {
+      // Module may not be loaded yet; the next event retries.
+    }
+  };
+  /** For as long as the video plays. */
+  const repeatUnload = () => {
+    clearTimeout(captionSettle);
+    captionRepeat ??= setInterval(unloadCaptions, CAPTION_REPEAT_MS);
+  };
+  const repeatUnloadAndEnd = () => {
+    repeatUnload();
+    captionSettle = setTimeout(() => {
+      unloadCaptions();
+      stopCaptionRepeat();
+    }, CAPTION_SETTLE_MS);
+  };
+  const followPlayback = (event: { data: number }) => {
+    if (dead) return;
+    unloadCaptions();
+    // Buffering changes nothing: it sits inside a pass or a stop.
+    if (event.data === BUFFERING) return;
+    playing = event.data === PLAYING;
+    if (playing) repeatUnload();
+    else repeatUnloadAndEnd();
+  };
+  const discard = (error: unknown) => {
+    dead = true;
+    clearCaptionTimers();
     try {
       player?.destroy();
     } catch {
-      // Player may not exist yet (constructor threw) — the mount still fails.
+      // A half-built player may not destroy cleanly — the mount still fails.
     }
-    fail(new Error('YouTube player mount timed out'));
-  }, options.mountTimeoutMs ?? DEFAULT_MOUNT_TIMEOUT_MS);
+    fail(error);
+  };
+
   const playerVars: Record<string, unknown> = {
     autoplay: options.autoplay === true ? 1 : 0,
     // Native captions stay off (see unloadModule in onReady): in Nghe chép
@@ -147,7 +223,27 @@ export async function createYouTubePlayerDriver(
     playerVars.origin = options.origin ?? window.location.origin;
   }
 
+  // Loading starts before the mount timer so a stalled script is dropped
+  // first and a retry appends a fresh one.
+  const loading = options.api
+    ? null
+    : (options.loadApi ?? loadYouTubeApi)(timeoutMs).catch((error: unknown) => {
+        throw new YouTubeLoadError(String(error));
+      });
+  const mountTimer = setTimeout(
+    () => discard(new YouTubeLoadError('YouTube player mount timed out')),
+    timeoutMs,
+  );
+  const onAbort = () => discard(new Error('YouTube player mount aborted'));
+  signal?.addEventListener('abort', onAbort, { once: true });
+
   try {
+    const api =
+      options.api ??
+      (await Promise.race([
+        loading as Promise<YouTubeApi>,
+        mounted as Promise<never>,
+      ]));
     player = new api.Player(target, {
       // The API replaces `target` with the iframe and fixes its size at
       // mount; percentage sizing lets the wrapper (aspect-video) drive the
@@ -158,52 +254,59 @@ export async function createYouTubePlayerDriver(
       playerVars,
       events: {
         onReady: () => {
-          clearTimeout(mountTimer);
-          try {
-            player.unloadModule?.('captions');
-          } catch {
-            // Older API builds may not expose unloadModule; cc_load_policy
-            // above still covers the default case.
-          }
+          // Older API builds may not expose unloadModule; cc_load_policy
+          // above still covers the default case.
+          unloadCaptions();
+          // Autoplay can report playing before ready.
+          if (!dead && !playing) repeatUnloadAndEnd();
           ready();
         },
         onError: (event: { data: number }) => {
-          clearTimeout(mountTimer);
+          lastError = event.data;
           fail(new YouTubeMountError(event.data));
         },
       },
     });
+
+    // The captions module loads lazily at first play/cue, so unloading at
+    // onReady alone can miss it; unload again on every state change, and on
+    // onApiChange (fires when a module loads, which can happen later while
+    // paused). Cheap and idempotent, so a stored CC-on preference can never
+    // surface captions.
+    player.addEventListener('onStateChange', followPlayback);
+    player.addEventListener('onApiChange', () => {
+      if (dead) return;
+      unloadCaptions();
+      captionTimers.forEach(clearTimeout);
+      captionTimers = CAPTION_UNLOAD_DELAYS_MS.map((delayMs) =>
+        setTimeout(unloadCaptions, delayMs),
+      );
+    });
+
+    await mounted;
   } catch (error) {
+    clearCaptionTimers();
+    throw error;
+  } finally {
     clearTimeout(mountTimer);
-    fail(error);
+    signal?.removeEventListener('abort', onAbort);
   }
 
-  // The captions module loads lazily at first play/cue, so unloading at
-  // onReady alone can miss it; unload again on every state change (cheap,
-  // idempotent) so a stored CC-on preference can never surface captions.
-  // Optional chaining: when the constructor threw, `player` is undefined and
-  // the mount must reject with that error instead of a masking TypeError.
-  player?.addEventListener('onStateChange', () => {
-    try {
-      player.unloadModule?.('captions');
-    } catch {
-      // Module may not be loaded yet for this state; next change retries.
-    }
-  });
-
-  await mounted;
-
+  const mountedPlayer = player;
   return {
-    play: () => player.playVideo(),
-    pause: () => player.pauseVideo(),
-    seekTo: (seconds) => player.seekTo(seconds, true),
-    getCurrentTime: () => player.getCurrentTime(),
-    getDuration: () => player.getDuration(),
-    getPlayerState: () => player.getPlayerState(),
-    setPlaybackRate: (rate) => player.setPlaybackRate(rate),
+    play: () => mountedPlayer.playVideo(),
+    pause: () => mountedPlayer.pauseVideo(),
+    seekTo: (seconds) => {
+      mountedPlayer.seekTo(seconds, true);
+      unloadCaptions();
+    },
+    getCurrentTime: () => mountedPlayer.getCurrentTime(),
+    getDuration: () => mountedPlayer.getDuration(),
+    getPlayerState: () => mountedPlayer.getPlayerState(),
+    setPlaybackRate: (rate) => mountedPlayer.setPlaybackRate(rate),
     subscribeState(cb) {
       let active = true;
-      player.addEventListener('onStateChange', (event) => {
+      mountedPlayer.addEventListener('onStateChange', (event) => {
         if (active) cb(event.data);
       });
       return () => {
@@ -212,15 +315,120 @@ export async function createYouTubePlayerDriver(
     },
     subscribeError(cb) {
       let active = true;
-      player.addEventListener('onError', (event) => {
+      mountedPlayer.addEventListener('onError', (event) => {
         if (active) cb(event.data);
       });
+      if (lastError !== null) cb(lastError);
       return () => {
         active = false;
       };
     },
-    destroy: () => player.destroy(),
+    destroy: () => {
+      dead = true;
+      clearCaptionTimers();
+      mountedPlayer.destroy();
+    },
   };
+}
+
+/** Load the API, once more with a fresh script if the first load fails. */
+async function loadApiWithRetry(
+  load: (timeoutMs: number) => Promise<YouTubeApi>,
+  signal: AbortSignal | undefined,
+): Promise<YouTubeApi> {
+  const aborted = new Error('YouTube player mount aborted');
+  if (signal?.aborted) throw aborted;
+  let onAbort = () => undefined as void;
+  const gone = new Promise<never>((_, reject) => {
+    onAbort = () => reject(aborted);
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+  const loading = load(FIRST_API_TIMEOUT_MS)
+    .catch(() => {
+      if (signal?.aborted) throw aborted;
+      return load(DEFAULT_MOUNT_TIMEOUT_MS);
+    })
+    .catch((error: unknown) => {
+      throw new YouTubeLoadError(String(error));
+    });
+  try {
+    return await Promise.race([loading, gone]);
+  } finally {
+    signal?.removeEventListener('abort', onAbort);
+  }
+}
+
+/**
+ * The first player after a cold start often never gets its embed (a dead
+ * connection), and sometimes only gets it slowly. So a second one is started
+ * beside it rather than instead of it: whichever is ready first wins and the
+ * other is destroyed. A player error code is the video's answer and ends both.
+ */
+function mountFirstReady(
+  target: HTMLElement,
+  videoId: string,
+  options: YouTubeDriverOptions,
+): Promise<PlayerDriver> {
+  return new Promise((resolve, reject) => {
+    const attempts: AbortController[] = [];
+    let failed = 0;
+    let settled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const abortAll = () => attempts.forEach((attempt) => attempt.abort());
+    const settle = () => {
+      settled = true;
+      clearTimeout(timer);
+      options.signal?.removeEventListener('abort', abortAll);
+    };
+
+    const start = () => {
+      clearTimeout(timer);
+      const abort = new AbortController();
+      attempts.push(abort);
+      // The API replaces `slot` with its iframe. `box` stacks the players and
+      // stays for the winner: moving an iframe would reload it.
+      const box = document.createElement('div');
+      box.style.cssText = 'position:absolute;inset:0';
+      const slot = document.createElement('div');
+      box.append(slot);
+      target.append(box);
+      createYouTubePlayerDriver(slot, videoId, {
+        ...options,
+        signal: abort.signal,
+        mountTimeoutMs: DEFAULT_MOUNT_TIMEOUT_MS,
+      }).then(
+        (driver) => {
+          if (settled) {
+            driver.destroy();
+            box.remove();
+            return;
+          }
+          settle();
+          attempts.filter((other) => other !== abort).forEach((o) => o.abort());
+          resolve(driver);
+        },
+        (error: unknown) => {
+          box.remove();
+          if (settled) return;
+          failed += 1;
+          const retryable =
+            error instanceof YouTubeLoadError && !options.signal?.aborted;
+          if (retryable && attempts.length < 2) {
+            start();
+          } else if (!retryable || failed === attempts.length) {
+            settle();
+            abortAll();
+            reject(error);
+          }
+        },
+      );
+    };
+
+    options.signal?.addEventListener('abort', abortAll, { once: true });
+    target.replaceChildren();
+    start();
+    if (!settled) timer = setTimeout(start, SECOND_PLAYER_DELAY_MS);
+  });
 }
 
 export async function mountYouTubePlayer(
@@ -228,7 +436,13 @@ export async function mountYouTubePlayer(
   videoId: string,
   options: YouTubeDriverOptions = {},
 ): Promise<PlayerAdapter> {
+  const api =
+    options.api ??
+    (await loadApiWithRetry(
+      options.loadApi ?? loadYouTubeApi,
+      options.signal,
+    ));
   return createPlayerAdapter(
-    await createYouTubePlayerDriver(target, videoId, options),
+    await mountFirstReady(target, videoId, { ...options, api }),
   );
 }

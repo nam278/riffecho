@@ -4,7 +4,7 @@
  * Pure data: nine chapters, their bosses, the four companion beats and the
  * minions that fill regular tribulations. The chapter/boss/companion arrays
  * are the Quyển 1 definition: `volume.ts` assembles them into
- * `DICTATION_GAME_VOLUME_1`, and the engine, battle adapter and UI read them
+ * `DICTATION_GAME_VOLUME_1`, and the engine and UI read them
  * only through a volume (v1.34, #140), so adding a volume is a data entry,
  * not a UI fork. Minions and the player are shared by every volume.
  *

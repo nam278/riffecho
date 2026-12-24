@@ -23,6 +23,7 @@ import {
   isDictationRate,
   moveDictation,
   normalizeDictationText,
+  reconcileDictationSession,
   retryDictationSegment,
   revealDictationSegment,
   selectDictationSegment,
@@ -75,6 +76,48 @@ describe('dictation session', () => {
     ).toBe(0);
     expect(dictationCurrentIndex(session, [])).toBe(-1);
     expect(dictationCurrentIndex(null, SEGMENTS)).toBe(-1);
+  });
+
+  it('maps an id from an older segmentation to the nearest sentence', () => {
+    const session = createDictationSession(SEGMENTS, 'seg_0');
+    expect(
+      dictationCurrentIndex(
+        { ...session, currentSegmentId: 'seg_1900' },
+        SEGMENTS,
+      ),
+    ).toBe(2);
+    expect(createDictationSession(SEGMENTS, 'seg_900').currentSegmentId).toBe(
+      'seg_1',
+    );
+  });
+
+  it('drops stored entries and drafts that no longer match the transcript', () => {
+    let session = createDictationSession(SEGMENTS, 'seg_0');
+    session = checkDictationSegment(
+      session,
+      'seg_0',
+      'Hello there.',
+      'hello there',
+    );
+    // Same id, different words: an old diff must never sit on new text.
+    session = checkDictationSegment(session, 'seg_1', 'General who?', 'who');
+    session = checkDictationSegment(session, 'seg_2', 'You are a bold one.', 'x');
+    session = {
+      ...session,
+      currentSegmentId: 'seg_2100',
+      entries: {
+        ...session.entries,
+        seg_700: { status: 'skipped' },
+      },
+      drafts: { ...session.drafts, seg_700: 'old draft' },
+    };
+
+    const next = reconcileDictationSession(session, SEGMENTS);
+
+    expect(Object.keys(next.entries).sort()).toEqual(['seg_0', 'seg_2']);
+    expect(Object.keys(next.drafts).sort()).toEqual(['seg_0', 'seg_2']);
+    expect(next.currentSegmentId).toBe('seg_2');
+    expect(reconcileDictationSession(next, SEGMENTS)).toEqual(next);
   });
 
   it('selects only an existing segment and keeps the same object otherwise', () => {
@@ -306,7 +349,7 @@ describe('dictation checking', () => {
     expect(result.extras).toEqual(['BIG']);
   });
 
-  it('marks a one-edit typo of a 4+ letter word as near, not correct', () => {
+  it('marks a one-edit typo of a 4+ letter word as near, apart from exact', () => {
     const result = checkDictation('hello world', 'hello word')!;
 
     expect(result.near).toBe(1);
@@ -333,11 +376,14 @@ describe('dictation checking', () => {
   });
 
   it('handles repeated words one-to-one', () => {
-    const short = checkDictation('the the', 'the')!;
-    expect(kinds(short)).toEqual(['correct', 'missing']);
+    const short = checkDictation('the cat the', 'cat the')!;
+    expect(kinds(short)).toEqual(['missing', 'correct', 'correct']);
     expect(short.missing).toBe(1);
 
-    const long = checkDictation('the the', 'the the the')!;
+    const twice = checkDictation('the the', 'the the')!;
+    expect(kinds(twice)).toEqual(['correct', 'correct']);
+
+    const long = checkDictation('the cat', 'the cat the')!;
     expect(kinds(long)).toEqual(['correct', 'correct']);
     expect(long.extras).toEqual(['the']);
     expect(long.correct).toBe(2);
@@ -1193,13 +1239,13 @@ describe('dictation reveal', () => {
     const start = setDictationDraft(
       createDictationSession(SEGMENTS, 'seg_0'),
       'seg_0',
-      'Hello theme',
+      'Hello theres',
     );
     const revealed = revealDictationSegment(
       start,
       'seg_0',
       SEGMENTS[0]!.text,
-      'Hello theme',
+      'Hello theres',
     );
     const entry = dictationEntry(revealed, 'seg_0');
 
@@ -1207,12 +1253,12 @@ describe('dictation reveal', () => {
     if (entry?.status !== 'revealed') {
       throw new Error('expected a revealed entry');
     }
-    expect(entry.typed).toBe('Hello theme');
+    expect(entry.typed).toBe('Hello theres');
     expect(entry.result?.correct).toBe(1);
     expect(entry.result?.near).toBe(1);
     expect(dictationRevealedIds(revealed)).toEqual(new Set(['seg_0']));
     expect(dictationCheckedIds(revealed)).toEqual(new Set());
-    expect(dictationDraft(revealed, 'seg_0')).toBe('Hello theme');
+    expect(dictationDraft(revealed, 'seg_0')).toBe('Hello theres');
   });
 
   it('reveals an empty draft without inventing a result', () => {
@@ -1355,7 +1401,8 @@ describe('dictation summary', () => {
     expect(dictationSummary(session, list)).toEqual({
       attempted: 2,
       total: 2,
-      correct: 1,
+      // A near-miss counts as a right word.
+      correct: 2,
       words: 2,
       near: 1,
       revealed: 1,

@@ -3,6 +3,8 @@ import { cn } from '@/lib/utils';
 
 const WORD_CLASS: Record<DictationWordKind, string> = {
   correct: 'text-foreground',
+  // Muted and italic: not graded, said in words by the view's note.
+  ignored: 'italic text-muted-foreground',
   near: 'rounded-sm bg-secondary px-0.5 text-secondary-foreground underline decoration-2 decoration-dotted underline-offset-4',
   missing:
     'text-destructive underline decoration-destructive/60 decoration-2 underline-offset-4',

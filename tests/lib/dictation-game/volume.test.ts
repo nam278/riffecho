@@ -115,3 +115,35 @@ describe('dictation game volume validation', () => {
     );
   });
 });
+
+/** Lower-cased words, case and punctuation ignored. */
+function words(text: string): string[] {
+  return text.toLowerCase().match(/[\p{L}\p{M}\p{N}_]+/gu) ?? [];
+}
+
+function sixWordRuns(text: string): string[] {
+  const list = words(text);
+  return list.slice(5).map((_, index) => list.slice(index, index + 6).join(' '));
+}
+
+describe('dictation game ngộ and pages', () => {
+  // A ngộ never gives away its page's joke. Quyển 1 predates the rule.
+  it.each(DICTATION_GAME_VOLUMES.slice(1))(
+    'shares no 6 consecutive words between a ngộ and a page: $name',
+    (volume) => {
+      const onPages = new Set(
+        [...volume.scriptures, volume.final].flatMap((page) => [
+          ...sixWordRuns(page.text),
+          ...sixWordRuns(page.moral),
+        ]),
+      );
+      const offenders = volume.ngos.flatMap((ngo) =>
+        sixWordRuns(ngo.text)
+          .filter((run) => onPages.has(run))
+          .map((run) => `${ngo.id}: ${run}`),
+      );
+
+      expect(offenders).toEqual([]);
+    },
+  );
+});

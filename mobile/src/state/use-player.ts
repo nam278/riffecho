@@ -12,7 +12,11 @@ import { mountYouTubePlayer, YouTubeMountError } from '@/platform/youtube-player
 import { loadPlayerOpen } from '@/state/library';
 
 export type PlayerState =
-  | { status: 'loading' }
+  /** `opened` once the captions are read, while the player still mounts. */
+  | {
+      status: 'loading';
+      opened?: { video: VideoRecord; resumeIndex: number };
+    }
   | {
       status: 'ready';
       video: VideoRecord;
@@ -61,12 +65,15 @@ export function usePlayerMount(
 
   useEffect(() => {
     let cancelled = false;
+    const mount = new AbortController();
     setState({ status: 'loading' });
 
     void (async () => {
       let opened: Awaited<ReturnType<typeof loadPlayerOpen>>;
       try {
-        opened = await loadPlayerOpen(storage, videoId);
+        opened = await loadPlayerOpen(storage, videoId, {
+          signal: mount.signal,
+        });
       } catch {
         if (!cancelled) setState({ status: 'load-failed' });
         return;
@@ -76,6 +83,10 @@ export function usePlayerMount(
         setState({ status: 'not-found' });
         return;
       }
+      setState({
+        status: 'loading',
+        opened: { video: opened.video, resumeIndex: opened.resumeIndex },
+      });
       const host = hostRef.current;
       if (host === null) {
         setState({ status: 'load-failed' });
@@ -84,6 +95,7 @@ export function usePlayerMount(
       try {
         const adapter = await mountYouTubePlayer(host, videoId, {
           autoplay: mountOptions.autoplay ?? false,
+          signal: mount.signal,
         });
         if (cancelled) {
           adapter.destroy();
@@ -132,6 +144,7 @@ export function usePlayerMount(
 
     return () => {
       cancelled = true;
+      mount.abort();
       adapterRef.current?.destroy();
       adapterRef.current = null;
     };

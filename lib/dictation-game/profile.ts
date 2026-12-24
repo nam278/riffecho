@@ -1,50 +1,63 @@
 /**
  * Tây Du Ký dictation-game profile and reward engine (v1.32, issues
- * #118/#119).
+ * #118/#119; rules reworked by ticket H1, owner 2026-12-24).
  *
- * Pure TypeScript: the profile lives globally (not per video), the dictation
+ * Pure TypeScript: the game lives globally (not per video), the dictation
  * diff stays the source of truth, and nothing here touches Chrome, React or
- * storage. `applyDictationGameCheck` is the single seam: profile + checked
- * result in, next profile + reward event out.
+ * storage. `applyDictationGameCheck` is the single seam: journey profile,
+ * play state and checked result in, next state plus reward event out.
  *
- * Rules kept from v1.31 (the orb layer is gone):
- * - level N needs `100 + (N - 1) * 50` XP to reach N + 1, capped at 99;
- * - a gain can cross several levels, a loss drops at most one level and
- *   clamps XP at 0 for the new level; positive XP is discarded at 99;
- * - sentence XP is `correct * 10 + near * 4 - missing * 10 - wrong * 10 -
- *   extras * 5`; a perfect sentence adds 50; a defeated boss adds 100;
- * - a surviving boss counterattacks: a positive delta becomes negative and an
- *   already negative delta doubles;
- * - streak increments at accuracy >= 0.8 and resets below it; `bestStreak`
- *   keeps the maximum.
+ * XP only goes up: `(correct + near) * 10`, +50 for a perfect sentence, +100
+ * for a beaten boss. Level N needs `100 + (N - 1) * 50` XP to reach N + 1,
+ * capped at 99.
  *
- * Journey: one check advances one tribulation (0–81); every ninth is the
- * chapter boss; at 81 the journey stops until prestige. Each run plays the
- * volume `min(runs + 1, count)`; a run past the last volume replays it and
- * opens only that volume's ngộ/page ids not stored yet (#142), so a fully
- * collected volume opens nothing. Opening the ngộ line and the scripture
- * page is the content slice's job; this engine keeps the `scriptures`/`ngos`
- * collections intact across checks and prestige.
+ * Combo (`streak`): accuracy >= 0.8 adds one, 0.5 to 0.8 holds it, below 0.5
+ * resets it; `bestStreak` keeps the maximum.
+ *
+ * Journey: a minion check advances one tribulation (0–81). Every ninth is the
+ * chapter boss (`battle.ts`), which holds the journey until it falls; its
+ * fall opens that tribulation's ngộ and the chapter page, and the fall of the
+ * boss of 81 also opens the final page. At 81 the journey stops until
+ * prestige. Each run plays the volume `min(runs + 1, count)`; a run past the
+ * last volume replays it and opens only that volume's ids not stored yet
+ * (#142).
+ *
+ * Cards: an ngộ is a card of tier Thường, Hiếm (accuracy >= 0.8) or Cực phẩm
+ * (perfect). A counted check that opens no new one, at accuracy >= 0.8, lifts
+ * one held card a tier: lowest tier first, then the quyển in play, then the
+ * lowest number.
  */
 
-import type { DictationResult } from '../dictation';
+import { dictationRightWords, type DictationResult } from '../dictation';
 import {
-  dictationGameBattleAdapterForVolume,
-  type DictationGameBattleAdapter,
-  type DictationGameBattleResolution,
+  DICTATION_GAME_MINION_ACCURACY,
+  dictationGameBossDamage,
+  type DictationGameBattle,
 } from './battle';
 import {
   DICTATION_GAME_JOURNEY_TRIBULATIONS,
   chapterNumberForTribulation,
+  isBossTribulation,
 } from './cadence';
 import type {
   DictationGameNgoId,
   DictationGameScriptureId,
 } from './data';
+import { foeForTribulation } from './journey';
 import {
   DICTATION_GAME_MAX_LEVEL,
+  DICTATION_GAME_NGO_IDS,
   DICTATION_GAME_PROFILE_VERSION,
 } from './manifest';
+import {
+  DICTATION_GAME_BOSS_HP,
+  DICTATION_GAME_RAGE_MAX,
+  DICTATION_GAME_SKILL_COSTS,
+  dictationGameCardTier,
+  type DictationGamePlay,
+  type DictationGameSkill,
+  type DictationGameTier,
+} from './play';
 import {
   dictationGameVolumeForProfile,
   type DictationGameVolume,
@@ -52,19 +65,20 @@ import {
 
 export { DICTATION_GAME_MAX_LEVEL, DICTATION_GAME_PROFILE_VERSION };
 
+/** XP of each right or near word. */
+export const DICTATION_GAME_XP_PER_WORD = 10;
 /** Perfect sentence bonus on top of the sentence XP. */
 export const DICTATION_GAME_PERFECT_XP = 50;
 /** Defeated chapter-boss bonus. */
 export const DICTATION_GAME_BOSS_XP = 100;
-/** Accuracy needed to extend the streak. */
+/** Accuracy needed to extend the combo. */
 export const DICTATION_GAME_STREAK_ACCURACY = 0.8;
+/** Accuracy needed to keep it. */
+export const DICTATION_GAME_COMBO_HOLD_ACCURACY = 0.5;
 
-export const DICTATION_GAME_DAMAGE_PER_CORRECT = 10;
-export const DICTATION_GAME_DAMAGE_PER_NEAR = 4;
-export const DICTATION_GAME_HP_PER_WORD = 8;
-export const DICTATION_GAME_PENALTY_PER_MISSING = 10;
-export const DICTATION_GAME_PENALTY_PER_WRONG = 10;
-export const DICTATION_GAME_PENALTY_PER_EXTRA = 5;
+/** Rage from one counted sentence: this share of its accuracy, rounded. */
+export const DICTATION_GAME_RAGE_PER_SENTENCE = 15;
+export const DICTATION_GAME_RAGE_PERFECT = 5;
 
 /** Accumulated journey state; global across videos and panel restarts. */
 export type DictationGameJourney = {
@@ -96,30 +110,64 @@ export type DictationGameProfile = {
 
 /**
  * The checked diff the engine consumes. `ignoredExtras` never reaches this
- * type, so edge bleed tolerated by Nghe chép cannot break a perfect sentence.
+ * type, so edge bleed tolerated by Nghe chép cannot break a perfect sentence;
+ * a forgiven word of the sentence itself does (`edgeForgiven`).
  */
 export type DictationGameCheckedResult = Pick<
   DictationResult,
-  'correct' | 'near' | 'missing' | 'wrong' | 'total' | 'extras'
+  | 'correct'
+  | 'near'
+  | 'missing'
+  | 'wrong'
+  | 'total'
+  | 'extras'
+  | 'edgeForgiven'
 >;
 
-export type DictationGameBattle = DictationGameBattleResolution & {
-  damage: number;
-  hp: number;
-  defeated: boolean;
+/** The one way a panel or app hands a diff to the game. */
+export function dictationGameCheckedResult(
+  result: DictationResult,
+): DictationGameCheckedResult {
+  return {
+    correct: result.correct,
+    near: result.near,
+    missing: result.missing,
+    wrong: result.wrong,
+    total: result.total,
+    extras: result.extras,
+    ...(result.edgeForgiven ? { edgeForgiven: true } : {}),
+  };
+}
+
+/** The two stored halves of the game: `game:dictation` and `game:play`. */
+export type DictationGameState = {
+  profile: DictationGameProfile;
+  play: DictationGamePlay;
+};
+
+/** The card a counted check earned or improved. */
+export type DictationGameCard = {
+  id: DictationGameNgoId;
+  tier: DictationGameTier;
+  change: 'new' | 'lifted';
 };
 
 export type DictationGameReward = {
-  /** Sentence XP before the perfect/boss bonuses and the counterattack. */
+  /** The caller's name for the sentence checked; no rule reads it. */
+  sentence?: string;
+  /** Sentence XP before the perfect and boss bonuses. */
   baseXp: number;
-  /** Final XP delta applied to the profile (negative after counterattack). */
+  /** XP added to the profile; never negative. */
   xpDelta: number;
   perfect: boolean;
   accuracy: number;
+  /** Right words over graded words: the two numbers `accuracy` divides. */
+  words: { right: number; total: number };
+  comboBefore: number;
+  /** Combo after this check. */
   streak: number;
   bestStreak: number;
   levelsGained: number;
-  levelsLost: number;
   /** Completed tribulations after this check (0–81). */
   tribulation: number;
   /** Current chapter after this check (1–9). */
@@ -128,25 +176,28 @@ export type DictationGameReward = {
   battle: DictationGameBattle | null;
   /** True only when the foe was a chapter boss and it fell. */
   bossDefeated: boolean;
-  /** Newly opened ngộ line, or null when it was already in `journey.ngos`. */
+  /** Newly opened ngộ line, or null when nothing new was stored. */
   ngoId: DictationGameNgoId | null;
   /**
    * Newly opened scripture page, or null when nothing new was stored. The
-   * `final` page wins at 81 when the chapter-9 boss also falls.
+   * `final` page wins when the boss of 81 falls.
    */
   scriptureId: DictationGameScriptureId | null;
+  card: DictationGameCard | null;
+  rage: { before: number; after: number; gained: number; spent: number };
+  /** The armed skill; `used: false` means its rage was kept. */
+  skill: { id: DictationGameSkill; used: boolean } | null;
 };
 
-export type DictationGameCheck = {
-  profile: DictationGameProfile;
+export type DictationGameCheck = DictationGameState & {
   reward: DictationGameReward;
 };
 
 export type DictationGameCheckOptions = {
   /** Injected clock; defaults to `Date.now()` for callers in the panel. */
   now?: number;
-  /** Defaults to the Tây Du Ký adapter on the run's volume. */
-  battleAdapter?: DictationGameBattleAdapter;
+  /** The skill the learner armed before this check. */
+  skill?: DictationGameSkill | null;
   /**
    * The volume list the run's volume is picked from; defaults to the shipped
    * `DICTATION_GAME_VOLUMES`. Tests inject a longer list.
@@ -158,7 +209,6 @@ export type DictationGameXpChange = {
   level: number;
   xp: number;
   levelsGained: number;
-  levelsLost: number;
 };
 
 /** A fresh profile: level 1, no streak, journey at 0, empty collections. */
@@ -192,10 +242,11 @@ export function dictationGameXpForNextLevel(level: number): number {
   return 100 + (clamped - 1) * 50;
 }
 
+/** Right words (`dictationRightWords`) over graded words. */
 export function dictationGameAccuracy(
-  result: Pick<DictationResult, 'correct' | 'total'>,
+  result: Pick<DictationResult, 'correct' | 'near' | 'total'>,
 ): number {
-  return result.total > 0 ? result.correct / result.total : 0;
+  return result.total > 0 ? dictationRightWords(result) / result.total : 0;
 }
 
 export function isPerfectDictationResult(
@@ -207,26 +258,21 @@ export function isPerfectDictationResult(
     result.near === 0 &&
     result.missing === 0 &&
     result.wrong === 0 &&
-    result.extras.length === 0
+    result.extras.length === 0 &&
+    result.edgeForgiven !== true
   );
 }
 
-/** `correct * 10 + near * 4 - missing * 10 - wrong * 10 - extras * 5`. */
-export function dictationGameSentenceDelta(
-  result: DictationGameCheckedResult,
+/** `(correct + near) * 10`; mistakes cost nothing. */
+export function dictationGameSentenceXp(
+  result: Pick<DictationGameCheckedResult, 'correct' | 'near'>,
 ): number {
-  return (
-    result.correct * DICTATION_GAME_DAMAGE_PER_CORRECT +
-    result.near * DICTATION_GAME_DAMAGE_PER_NEAR -
-    result.missing * DICTATION_GAME_PENALTY_PER_MISSING -
-    result.wrong * DICTATION_GAME_PENALTY_PER_WRONG -
-    result.extras.length * DICTATION_GAME_PENALTY_PER_EXTRA
-  );
+  return (result.correct + result.near) * DICTATION_GAME_XP_PER_WORD;
 }
 
 /**
- * Apply an XP delta. Positive XP can cross several levels and is discarded
- * at level 99; a loss drops at most one level and clamps XP to 0.
+ * Add XP. It can cross several levels and is discarded at level 99; a delta
+ * of zero or less changes nothing.
  */
 export function applyDictationGameXp(
   level: number,
@@ -239,7 +285,6 @@ export function applyDictationGameXp(
   );
   let nextXp = Math.max(0, Math.trunc(xp));
   let levelsGained = 0;
-  let levelsLost = 0;
 
   if (delta > 0) {
     nextXp += Math.trunc(delta);
@@ -253,138 +298,199 @@ export function applyDictationGameXp(
       levelsGained += 1;
     }
     if (nextLevel === DICTATION_GAME_MAX_LEVEL) {
-      // v1.31 decision: positive XP is discarded at the cap; a later loss can
-      // still drop a level.
-      nextXp = 0;
-    }
-    return { level: nextLevel, xp: nextXp, levelsGained, levelsLost };
-  }
-
-  if (delta < 0) {
-    nextXp += Math.trunc(delta);
-    if (nextXp < 0) {
-      if (nextLevel > 1) {
-        nextLevel -= 1;
-        levelsLost = 1;
-      }
       nextXp = 0;
     }
   }
 
-  return { level: nextLevel, xp: nextXp, levelsGained, levelsLost };
+  return { level: nextLevel, xp: nextXp, levelsGained };
 }
 
-function resolveBattle(
-  adapter: DictationGameBattleAdapter,
-  input: {
-    tribulation: number;
-    accuracy: number;
-    damage: number;
-    hp: number;
-  },
-): DictationGameBattle {
-  const resolution = adapter.resolveBattle(input);
-  return {
-    ...resolution,
-    damage: input.damage,
-    hp: input.hp,
-    defeated: input.hp > 0 && input.damage >= input.hp,
-  };
+function comboAfter(combo: number, accuracy: number): number {
+  if (accuracy >= DICTATION_GAME_STREAK_ACCURACY) {
+    return combo + 1;
+  }
+  return accuracy >= DICTATION_GAME_COMBO_HOLD_ACCURACY ? combo : 0;
+}
+
+const TIERS: readonly DictationGameTier[] = ['common', 'rare', 'epic'];
+
+/** `tier` raised by up to `steps`; Cực phẩm is the top. */
+function raised(tier: DictationGameTier, steps: number): DictationGameTier {
+  return TIERS[Math.min(TIERS.length - 1, TIERS.indexOf(tier) + steps)]!;
+}
+
+/** The held card a lift goes to, or null when all are Cực phẩm. */
+function liftCandidate(
+  state: DictationGameState,
+  volume: DictationGameVolume,
+): DictationGameNgoId | null {
+  const inPlay = new Set<string>(volume.ngos.map((ngo) => ngo.id));
+  const rank = (id: DictationGameNgoId) =>
+    TIERS.indexOf(dictationGameCardTier(state.play, id)) * 10_000 +
+    (inPlay.has(id) ? 0 : 1_000) +
+    DICTATION_GAME_NGO_IDS.indexOf(id);
+  let best: DictationGameNgoId | null = null;
+  for (const id of state.profile.journey.ngos as DictationGameNgoId[]) {
+    if (dictationGameCardTier(state.play, id) === 'epic') continue;
+    if (best === null || rank(id) < rank(best)) best = id;
+  }
+  return best;
 }
 
 /**
  * Apply one counted check. Retry/reveal/skip/empty input never reaches here:
- * the panel hook dedupes by video + segment and only forwards a first check.
+ * the panel store dedupes by video + segment and only forwards a first check.
  */
 export function applyDictationGameCheck(
-  profile: DictationGameProfile,
+  state: DictationGameState,
   result: DictationGameCheckedResult,
   options: DictationGameCheckOptions = {},
 ): DictationGameCheck {
+  const { profile, play } = state;
   const now = options.now ?? Date.now();
   // The run's volume supplies the boss and the reward ids; `runs` alone picks
   // it, so no stored field tracks the volume.
   const volume = dictationGameVolumeForProfile(profile, options.volumes);
-  const adapter =
-    options.battleAdapter ?? dictationGameBattleAdapterForVolume(volume);
 
   const perfect = isPerfectDictationResult(result);
   const accuracy = dictationGameAccuracy(result);
-  const baseXp = dictationGameSentenceDelta(result);
 
-  const journeyComplete =
+  // A skill is spent only when this check makes use of it.
+  const skill = options.skill ?? null;
+  const armed =
+    skill !== null && play.rage >= DICTATION_GAME_SKILL_COSTS[skill]
+      ? skill
+      : null;
+  let skillUsed = false;
+
+  const comboBefore = profile.streak;
+  let combo = comboAfter(comboBefore, accuracy);
+  if (armed === 'shield' && combo < comboBefore) {
+    combo = comboBefore;
+    skillUsed = true;
+  }
+
+  const complete =
     profile.journey.tribulation >= DICTATION_GAME_JOURNEY_TRIBULATIONS;
-  const tribulation = journeyComplete
+  const next = complete
     ? DICTATION_GAME_JOURNEY_TRIBULATIONS
     : profile.journey.tribulation + 1;
 
   let battle: DictationGameBattle | null = null;
-  if (!journeyComplete) {
-    battle = resolveBattle(adapter, {
-      tribulation,
-      accuracy,
-      damage:
-        result.correct * DICTATION_GAME_DAMAGE_PER_CORRECT +
-        result.near * DICTATION_GAME_DAMAGE_PER_NEAR,
-      hp: result.total * DICTATION_GAME_HP_PER_WORD,
-    });
-  }
-
-  let xpDelta = baseXp + (perfect ? DICTATION_GAME_PERFECT_XP : 0);
-  if (battle?.foe.kind === 'boss') {
-    if (battle.defeated) {
-      xpDelta += DICTATION_GAME_BOSS_XP;
-    } else if (xpDelta > 0) {
-      xpDelta = -xpDelta;
-    } else if (xpDelta < 0) {
-      xpDelta *= 2;
+  let bossDamage = 0;
+  if (!complete) {
+    const foe = foeForTribulation(next, volume);
+    if (isBossTribulation(next)) {
+      if (armed === 'clone') skillUsed = true;
+      const { damage, multiplier } = dictationGameBossDamage(
+        accuracy,
+        combo,
+        armed,
+      );
+      const hpBefore = DICTATION_GAME_BOSS_HP - play.bossDamage;
+      const hpAfter = Math.max(0, hpBefore - damage);
+      bossDamage = hpAfter === 0 ? 0 : DICTATION_GAME_BOSS_HP - hpAfter;
+      battle = {
+        foe,
+        outcome: hpAfter === 0 ? 'defeated' : 'hit',
+        boss: {
+          damage,
+          multiplier,
+          hpBefore,
+          hpAfter,
+          hpMax: DICTATION_GAME_BOSS_HP,
+        },
+      };
+    } else {
+      battle = {
+        foe,
+        outcome:
+          accuracy >= DICTATION_GAME_MINION_ACCURACY ? 'defeated' : 'fled',
+        boss: null,
+      };
     }
   }
 
-  const streak =
-    accuracy >= DICTATION_GAME_STREAK_ACCURACY ? profile.streak + 1 : 0;
-  const bestStreak = Math.max(profile.bestStreak, streak);
-  const xpChange = applyDictationGameXp(profile.level, profile.xp, xpDelta);
+  // Only a standing boss holds the journey.
+  const advanced = !complete && battle?.outcome !== 'hit';
+  const tribulation = advanced ? next : profile.journey.tribulation;
+  const bossDefeated = battle?.boss != null && battle.outcome === 'defeated';
 
-  // Reward unlocks, all from the run's volume: every counted check opens its
-  // ngộ line; a fallen chapter boss opens that chapter page; check 81 always
-  // opens the final page. Only ids not stored yet open, on any run: a replay
-  // (prestige or a run past the last volume) collects what the player is
-  // still missing and never re-opens a held page; insertion order is kept.
-  const chapterNumber = chapterNumberForTribulation(tribulation);
-  const ngoId: DictationGameNgoId | null =
-    volume.ngos[tribulation - 1]?.id ?? null;
-  const ngoNew = ngoId !== null && !profile.journey.ngos.includes(ngoId);
-  const ngos = ngoNew
-    ? [...profile.journey.ngos, ngoId]
-    : profile.journey.ngos;
-  const bossDefeated = battle?.foe.kind === 'boss' && battle.defeated;
+  // Reward unlocks, all from the run's volume. Only ids not stored yet open,
+  // on any run; insertion order is kept.
+  const opened = advanced ? (volume.ngos[next - 1]?.id ?? null) : null;
+  const ngoId =
+    opened !== null && !profile.journey.ngos.includes(opened) ? opened : null;
+  const ngos =
+    ngoId !== null ? [...profile.journey.ngos, ngoId] : profile.journey.ngos;
 
   let scriptures = profile.journey.scriptures;
   let scriptureId: DictationGameScriptureId | null = null;
+  const open = (id: DictationGameScriptureId | undefined) => {
+    if (id !== undefined && !scriptures.includes(id)) {
+      scriptures = [...scriptures, id];
+      scriptureId = id;
+    }
+  };
   if (bossDefeated) {
-    const chapterId = volume.scriptures.find(
-      (scripture) => scripture.chapter === chapterNumber,
-    )?.id;
-    if (chapterId !== undefined && !scriptures.includes(chapterId)) {
-      scriptures = [...scriptures, chapterId];
-      scriptureId = chapterId;
+    const chapterNumber = chapterNumberForTribulation(next);
+    open(
+      volume.scriptures.find(
+        (scripture) => scripture.chapter === chapterNumber,
+      )?.id,
+    );
+    if (next >= DICTATION_GAME_JOURNEY_TRIBULATIONS) open(volume.final.id);
+  }
+
+  // The card: the new ngộ, or else a lift of one already held. Hỏa Nhãn adds
+  // one tier to either when there is one to add.
+  let card: DictationGameCard | null = null;
+  const eyes = armed === 'eyes' ? 1 : 0;
+  if (ngoId !== null) {
+    const tier = perfect
+      ? 'epic'
+      : accuracy >= DICTATION_GAME_STREAK_ACCURACY
+        ? 'rare'
+        : 'common';
+    card = { id: ngoId, tier: raised(tier, eyes), change: 'new' };
+    if (card.tier !== tier) skillUsed = true;
+  } else if (accuracy >= DICTATION_GAME_STREAK_ACCURACY) {
+    const id = liftCandidate(state, volume);
+    if (id !== null) {
+      const held = dictationGameCardTier(play, id);
+      card = { id, tier: raised(held, 1 + eyes), change: 'lifted' };
+      if (card.tier !== raised(held, 1)) skillUsed = true;
     }
   }
-  if (tribulation >= DICTATION_GAME_JOURNEY_TRIBULATIONS) {
-    const finalId = volume.final.id;
-    if (!scriptures.includes(finalId)) {
-      scriptures = [...scriptures, finalId];
-      scriptureId = finalId;
-    }
-  }
+  const tiers =
+    card !== null && card.tier !== 'common'
+      ? { ...play.tiers, [card.id]: card.tier }
+      : play.tiers;
+
+  const spent =
+    armed !== null && skillUsed ? DICTATION_GAME_SKILL_COSTS[armed] : 0;
+  const rage = Math.min(
+    DICTATION_GAME_RAGE_MAX,
+    play.rage -
+      spent +
+      Math.round(accuracy * DICTATION_GAME_RAGE_PER_SENTENCE) +
+      (perfect ? DICTATION_GAME_RAGE_PERFECT : 0),
+  );
+
+  const baseXp = dictationGameSentenceXp(result);
+  const xpDelta =
+    baseXp +
+    (perfect ? DICTATION_GAME_PERFECT_XP : 0) +
+    (bossDefeated ? DICTATION_GAME_BOSS_XP : 0);
+  const xpChange = applyDictationGameXp(profile.level, profile.xp, xpDelta);
+  const bestStreak = Math.max(profile.bestStreak, combo);
 
   return {
     profile: {
       ...profile,
       level: xpChange.level,
       xp: xpChange.xp,
-      streak,
+      streak: combo,
       bestStreak,
       totalSentences: profile.totalSentences + 1,
       totalPerfect: profile.totalPerfect + (perfect ? 1 : 0),
@@ -396,21 +502,34 @@ export function applyDictationGameCheck(
       },
       updatedAt: now,
     },
+    play: { ...play, rage, bossDamage, tiers },
     reward: {
       baseXp,
       xpDelta,
       perfect,
       accuracy,
-      streak,
+      words: {
+        right: result.total > 0 ? dictationRightWords(result) : 0,
+        total: result.total,
+      },
+      comboBefore,
+      streak: combo,
       bestStreak,
       levelsGained: xpChange.levelsGained,
-      levelsLost: xpChange.levelsLost,
       tribulation,
       chapter: chapterNumberForTribulation(tribulation),
       battle,
       bossDefeated,
-      ngoId: ngoNew ? ngoId : null,
+      ngoId,
       scriptureId,
+      card,
+      rage: {
+        before: play.rage,
+        after: rage,
+        gained: rage - (play.rage - spent),
+        spent,
+      },
+      skill: skill === null ? null : { id: skill, used: skillUsed },
     },
   };
 }
@@ -442,6 +561,17 @@ export function prestigeDictationGameProfile(
       runs: profile.journey.runs + 1,
     },
     updatedAt: now,
+  };
+}
+
+/** Thỉnh Kinh on both halves: the next run starts with a fresh boss. */
+export function prestigeDictationGameState(
+  state: DictationGameState,
+  now = Date.now(),
+): DictationGameState {
+  return {
+    profile: prestigeDictationGameProfile(state.profile, now),
+    play: { ...state.play, bossDamage: 0 },
   };
 }
 

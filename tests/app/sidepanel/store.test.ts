@@ -255,12 +255,12 @@ describe('transcript application', () => {
     });
   });
 
-  it('falls back to the first segment when progress points at another video', () => {
+  it('falls back to the first segment when the saved id carries no time', () => {
     const store = createRiffStore();
     store.getState().applyVideoState(videoState());
     store
       .getState()
-      .setProgress(progressWith({ activeSegmentId: 'seg_999999' }));
+      .setProgress(progressWith({ activeSegmentId: 'mark_gone' }));
     store.getState().applyTranscript(transcript());
 
     expect(store.getState().activeSegmentId).toBe('seg_1000');
@@ -704,5 +704,20 @@ describe('riff navigation helpers', () => {
     expect(previousSegmentId(SEGMENTS, 'missing')).toBeNull();
     expect(previousSegmentId([], 'seg_1000')).toBeNull();
     expect(previousSegmentId(null, 'seg_1000')).toBeNull();
+  });
+});
+
+describe('riff store — a position saved before re-segmentation', () => {
+  it('moves to the nearest sentence instead of the first', () => {
+    const store = createRiffStore();
+    store.getState().applyVideoState(videoState());
+    const last = SEGMENTS[SEGMENTS.length - 1]!;
+    store.getState().setProgress({
+      ...createDefaultProgress(),
+      activeSegmentId: `seg_${last.startMs - 1}`,
+    });
+    store.getState().applyTranscript(transcript());
+
+    expect(store.getState().activeSegmentId).toBe(last.id);
   });
 });

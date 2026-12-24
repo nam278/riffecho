@@ -12,11 +12,6 @@ import {
 
 function hud(overrides: Partial<DictationGameHudModel> = {}): DictationGameHudModel {
   return {
-    level: 3,
-    xp: 120,
-    xpToNextLevel: 200,
-    maxLevel: false,
-    streak: 4,
     tribulation: 8,
     totalTribulations: 81,
     volumeNumber: 1,
@@ -26,8 +21,6 @@ function hud(overrides: Partial<DictationGameHudModel> = {}): DictationGameHudMo
     foe: {
       id: 'boss-hon-the-ma-vuong',
       kind: 'boss',
-      name: 'Hỗn Thế Ma Vương',
-      hp: 96,
     },
     ...overrides,
   };
@@ -76,8 +69,6 @@ describe('dictation game story banners', () => {
         foe: {
           id: 'minion-tieu-yeu-ca-phe',
           kind: 'minion',
-          name: 'Tiểu Yêu Cà Phê',
-          hp: 64,
         },
       }),
     );
@@ -98,8 +89,6 @@ describe('dictation game story banners', () => {
         foe: {
           id: 'minion-tieu-yeu-thong-bao',
           kind: 'minion',
-          name: 'Tiểu Yêu Thông Báo',
-          hp: 40,
         },
       }),
     );
@@ -127,8 +116,6 @@ describe('dictation game story banners', () => {
         foe: {
           id: 'boss-hac-phong-quai',
           kind: 'boss',
-          name: 'Hắc Phong Quái',
-          hp: 72,
         },
       }),
     );
@@ -156,8 +143,6 @@ describe('dictation game story banners', () => {
         foe: {
           id: 'minion-tieu-yeu-ca-phe',
           kind: 'minion',
-          name: 'Tiểu Yêu Cà Phê',
-          hp: 64,
         },
       }),
     );
@@ -174,8 +159,6 @@ describe('dictation game story banners', () => {
         foe: {
           id: 'boss-hac-phong-quai',
           kind: 'boss',
-          name: 'Hắc Phong Quái',
-          hp: 72,
         },
       }),
     );
@@ -189,8 +172,6 @@ describe('dictation game story banners', () => {
         foe: {
           id: 'minion-tieu-yeu-ca-phe',
           kind: 'minion',
-          name: 'Tiểu Yêu Cà Phê',
-          hp: 32,
         },
       }),
     );
@@ -199,8 +180,6 @@ describe('dictation game story banners', () => {
         foe: {
           id: 'boss-missing',
           kind: 'boss',
-          name: 'Boss Lạ',
-          hp: 32,
         },
       }),
     );
@@ -238,8 +217,6 @@ describe('dictation game story banners across quyển', () => {
   const quyen2Boss = {
     id: 'boss-kim-giac-ngan-giac',
     kind: 'boss' as const,
-    name: 'Kim Giác & Ngân Giác',
-    hp: 96,
   };
 
   it('announces the new quyển when a Thỉnh Kinh lands on the same chapter number', () => {
@@ -255,8 +232,6 @@ describe('dictation game story banners across quyển', () => {
         foe: {
           id: 'minion-tieu-yeu-ca-phe',
           kind: 'minion',
-          name: 'Tiểu Yêu Cà Phê',
-          hp: 64,
         },
       }),
     );
@@ -277,8 +252,6 @@ describe('dictation game story banners across quyển', () => {
         foe: {
           id: 'minion-tieu-yeu-thong-bao',
           kind: 'minion',
-          name: 'Tiểu Yêu Thông Báo',
-          hp: 40,
         },
       }),
     );
@@ -325,8 +298,6 @@ describe('dictation game story banners across quyển', () => {
     const minion = {
       id: 'minion-tieu-yeu-thong-bao',
       kind: 'minion' as const,
-      name: 'Tiểu Yêu Thông Báo',
-      hp: 40,
     };
     const previous = dictationGameStoryState(
       hud({ volumeNumber: 3, chapterName: 'Hoàng Phong Lĩnh', foe: minion }),
@@ -338,8 +309,6 @@ describe('dictation game story banners across quyển', () => {
         foe: {
           id: 'boss-hoang-phong-quai',
           kind: 'boss' as const,
-          name: 'Hoàng Phong Quái',
-          hp: 96,
         },
       }),
     );

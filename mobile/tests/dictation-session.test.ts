@@ -156,6 +156,34 @@ describe('resolveDictationSession', () => {
     expect(resolved.ignoreEdgeExtras).toBe(true);
   });
 
+  it('drops stored answers for sentences that changed or are gone', () => {
+    const stored: DictationSession = {
+      ...createDictationSession(SEGMENTS, 's1'),
+      currentSegmentId: 'seg_2100',
+      entries: { seg_2000: { status: 'skipped' }, s2: { status: 'skipped' } },
+      drafts: { seg_2000: 'old', s3: 'kept' },
+    };
+
+    const resolved = resolveDictationSession(SEGMENTS, stored, null, true);
+
+    expect(resolved.entries).toEqual({ s2: { status: 'skipped' } });
+    expect(resolved.drafts).toEqual({ s3: 'kept' });
+    expect(resolved.currentSegmentId).toBe('s2');
+  });
+
+  it('loads a stored answer that has ungraded words', () => {
+    const stored = checkDictationSegment(
+      createDictationSession(SEGMENTS, 's1'),
+      's2',
+      'Um, second sentence.',
+      'second sentence',
+    );
+
+    expect(
+      parseDictationSession(JSON.parse(JSON.stringify(stored))),
+    ).toEqual(stored);
+  });
+
   it('starts fresh at the preferred segment when nothing is stored', () => {
     const resolved = resolveDictationSession(SEGMENTS, null, 's2', true);
     expect(resolved.currentSegmentId).toBe('s2');
@@ -223,7 +251,7 @@ describe('dictation flow through the shared engine', () => {
     });
     expect(raw?.correct).toBe(0);
     const bypassed = checkDictationSegment(
-      createDictationSession([{ id: 's1' }], 's1'),
+      createDictationSession([{ id: 's1', startMs: 0 }], 's1'),
       's1',
       'hello world',
       'RIFFECHO',

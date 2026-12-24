@@ -21,6 +21,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -29,10 +30,9 @@ import {
 
 import {
   ArrowLeft,
-  Captions,
   Focus,
-  Headphones,
   Languages,
+  LoaderCircle,
   Maximize2,
   Minimize2,
   Play,
@@ -45,7 +45,6 @@ import {
 import { ModeToggle } from '@riff/components/ModeToggle';
 import { Badge } from '@riff/components/ui/badge';
 import { Button } from '@riff/components/ui/button';
-import { Progress } from '@riff/components/ui/progress';
 import { createAiSessionId } from '@riff/lib/ai';
 import {
   expandWordAt,
@@ -74,26 +73,49 @@ import type {
 } from '@riff/lib/storage';
 
 import { useBackDismiss } from '@/app/use-back';
+import {
+  BattleCardDialog,
+  BattlePageDialog,
+} from '@riff/components/game/BattleDialogs';
+import {
+  dictationGameBattlePage,
+  dictationGameBattleView,
+} from '@riff/components/game/battle-view';
+import {
+  bossPageOpensNow,
+  rewardSentenceKey,
+  useAfterStrike,
+  useSentenceReward,
+} from '@riff/components/game/use-beat';
 import { onAppBackground } from '@/platform/app-lifecycle';
+import type { Segment } from '@riff/lib/messages';
 import type { PlayerAdapter } from '@/platform/player';
 import { setSystemBarsHidden } from '@/platform/system-bars';
 import { ArticleExplainSheet } from '@/screens/ArticleExplainSheet';
 import { DictationCard } from '@/screens/DictationCard';
 import { DictationSummary } from '@/screens/DictationSummary';
 import { DrillCard } from '@/screens/DrillCard';
-import { GameHud } from '@/screens/GameHud';
+import { PracticePanel } from '@/screens/PracticePanel';
+import { DictationGamePortrait } from '@/game/DictationGamePortrait';
+import { dictationGamePortraitKeyForEntityId } from '@/game/art';
+import { useHeldUntilTapEnds } from '@/state/use-held-until-tap-ends';
 import { InVideoSubtitle } from '@/screens/InVideoSubtitle';
 import { BtwSheet } from '@/screens/BtwSheet';
 import { LookupSheet } from '@/screens/LookupSheet';
 import { ManualAbPanel } from '@/screens/ManualAbPanel';
-import { RowPlayButton, SentenceList } from '@/screens/SentenceList';
+import {
+  RowPlayButton,
+  SentenceList,
+  SKIP_OFFSCREEN_ROW,
+  transcriptRowClass,
+} from '@/screens/SentenceList';
 import { TranslationSheet } from '@/screens/TranslationSheet';
 import { shouldKeepVideoPlayingInBackground } from '@/state/background-audio';
 import {
   buildDrillCheckResult,
   drillCheckGate,
 } from '@/state/drill-check';
-import { dictationGameHudView } from '@/state/game-hud-view';
+import { rereadCaptions, saveVideoDuration } from '@/state/library';
 import { appendSegmentAttempt } from '@/state/progress-attempts';
 import { armSheetScrimClickSwallow } from '@/state/tap-click-swallow';
 import {
@@ -136,9 +158,28 @@ import {
   dictationPreferredSegmentId,
   fullscreenVideoWidthCss,
   shouldAutoScroll,
+  AUTO_SCROLL_PAUSE_MS,
   videoWidthCss,
   watchMainView,
+  playerErrorNotice,
 } from '@/state/watch';
+
+/**
+ * The practice card pinned above the sentence list. It stops short of the
+ * floating tab bar (scrolling inside when taller) without padding for it, so
+ * the list follows directly. `pb-2` leaves room for the card's shadow.
+ */
+const PINNED_CARD =
+  'flex max-h-[calc(100%-var(--tab-bar-clearance))] shrink-0 flex-col overflow-y-auto px-4 pb-2';
+
+/** Time for the rows to take their real height before the second look. */
+const SCROLL_SETTLE_MS = 500;
+/** Scroll events this soon after the learner's hand are still the learner's. */
+const SCROLL_CHAIN_MS = 300;
+
+/** The scrolling list under the pinned card. */
+const LIST_UNDER_CARD =
+  'min-h-0 flex-1 overflow-y-auto px-4 pt-1 pb-[calc(0.75rem+var(--tab-bar-clearance))]';
 
 type PlayerProps = {
   storage: RiffStorage;
@@ -191,7 +232,6 @@ export function PlayerScreen({
   // AppShell seeds the default per entry mode (on in practice, off in
   // Xem), so practice screens never flash the tabs.
   const [retryNonce, setRetryNonce] = useState(0);
-  const [pausedUntilMs, setPausedUntilMs] = useState(0);
   const [scrollNonce, setScrollNonce] = useState(0);
   // App-owned fullscreen stage (owner request 2026-12-15): keeps the
   // in-video subtitle overlay visible while the video fills the viewport.
@@ -245,8 +285,17 @@ export function PlayerScreen({
     autoplay: mountModeRef.current === 'watch',
   });
 
+  // What the captions give before the player does (cold start).
+  const opened =
+    player.status === 'ready'
+      ? player
+      : player.status === 'loading'
+        ? player.opened
+        : undefined;
+  const videoOpened = opened !== undefined;
+
   useEffect(() => {
-    if (player.status !== 'ready') return;
+    if (!videoOpened) return;
     let cancelled = false;
     void storage
       .getProgress(videoId)
@@ -260,17 +309,86 @@ export function PlayerScreen({
     return () => {
       cancelled = true;
     };
-  }, [player.status, storage, videoId]);
+  }, [storage, videoId, videoOpened]);
 
   const watching = mode === 'watch';
-  const { segments, playing, paused, activeIndex, adSuspected, seekToSegment } =
-    useWatchPlayer(storage, videoId, player, watching);
+  const {
+    segments,
+    playing,
+    paused,
+    activeIndex,
+    adSuspected,
+    videoSeen,
+    starting,
+    slow: watchSlow,
+    play: playWatch,
+    cancelPlay,
+    seekToSegment,
+  } = useWatchPlayer(storage, videoId, player, watching);
 
   const adapter = player.status === 'ready' ? player.adapter : null;
+  // Opened into Xem the player autoplays; the learner may have switched to a
+  // practice mode before it arrived, where nothing plays unasked.
+  const watchingAtArrivalRef = useRef(watching);
+  watchingAtArrivalRef.current = watching;
+  useEffect(() => {
+    if (mountModeRef.current !== 'watch' || watchingAtArrivalRef.current) return;
+    adapter?.pause();
+  }, [adapter]);
   const fullscreenStage = fullscreen && player.status === 'ready';
   const dictationMode = mode === 'dictation';
   const luyenMode = mode === 'practice';
-  const segmentPlayer = useDictationPlayer(adapter, dictationMode || luyenMode);
+  const saveDuration = useCallback(
+    (durationMs: number) => {
+      void saveVideoDuration(storage, videoId, durationMs).catch(
+        () => undefined,
+      );
+    },
+    [storage, videoId],
+  );
+  const segmentPlayer = useDictationPlayer(
+    adapter,
+    dictationMode || luyenMode,
+    opened?.video.durationMs ?? 0,
+    saveDuration,
+  );
+  // A video that cannot play here: the captions reply may already know it
+  // cannot be embedded; otherwise the player says so (§8.2).
+  const [playerError, setPlayerError] = useState<{
+    adapter: PlayerAdapter;
+    code: number;
+  } | null>(null);
+  useEffect(
+    () => adapter?.onError((code) => setPlayerError({ adapter, code })),
+    [adapter],
+  );
+  const errorNotice =
+    opened?.video.playableInEmbed === false
+      ? playerErrorNotice(101)
+      : playerError !== null && playerError.adapter === adapter
+        ? playerErrorNotice(playerError.code)
+        : null;
+  /** Nothing that needs the video's sound may pretend to work. */
+  const soundBlocked = errorNotice !== null;
+  const retryPlayer = () => {
+    setPlayerError(null);
+    setRetryNonce((n) => n + 1);
+  };
+  // The owner may have allowed embedding since the record was saved: read
+  // the captions reply again, then mount the player anew.
+  const [rereading, setRereading] = useState(false);
+  const rereadLeaveRef = useRef<AbortController | null>(null);
+  useEffect(() => () => rereadLeaveRef.current?.abort(), [videoId]);
+  const rereadAndRetry = () => {
+    setRereading(true);
+    rereadLeaveRef.current = new AbortController();
+    void rereadCaptions(storage, videoId, rereadLeaveRef.current.signal)
+      .catch(() => undefined)
+      .finally(() => {
+        setRereading(false);
+        retryPlayer();
+      });
+  };
   // Opt-in background audio (mobile spec §8.8): native session/service
   // lives only while Xem is playing with the setting on. The returned
   // check tells the background handler when a platform hidden-pause is
@@ -316,6 +434,21 @@ export function PlayerScreen({
             aiManualBaseUrl: '',
           },
   });
+  // A silent gap between sentences keeps the last one's translation bar:
+  // only the highlight and the overlay go quiet.
+  const lastWatchRef = useRef<Segment | null>(null);
+  if (!watching) lastWatchRef.current = null;
+  else if (activeWatchSegment !== null) {
+    lastWatchRef.current = activeWatchSegment;
+  }
+  const heldWatchSegment =
+    lastWatchRef.current !== null && segments.includes(lastWatchRef.current)
+      ? lastWatchRef.current
+      : null;
+  const heldViText =
+    heldWatchSegment !== null
+      ? (vi.bySegmentId.get(heldWatchSegment.id) ?? null)
+      : null;
   const [translationSheetOpen, setTranslationSheetOpen] = useState(false);
   const translationTriggerRef = useRef<HTMLButtonElement | null>(null);
   useEffect(() => {
@@ -334,8 +467,8 @@ export function PlayerScreen({
     providerLabel: vi.providerLabel,
     cueMissing:
       vi.phase === 'ready' &&
-      activeWatchSegment !== null &&
-      activeViText === null,
+      heldWatchSegment !== null &&
+      heldViText === null,
   });
 
   // Lookup sheet (#183): a transcript selection (long-press) inside a
@@ -365,6 +498,22 @@ export function PlayerScreen({
   // the learner had already paused stays paused, and with the toggle
   // off lookup never pauses (or resumes) anything.
   const pausedByLookupRef = useRef(false);
+  // Resume is deferred briefly: impatient re-taps on the word behind a
+  // closing sheet reopen it within a few hundred ms, and an immediate
+  // play→pause cycle made the YouTube player visibly stutter
+  // (stop/start jitter). Reopening cancels the pending resume and the
+  // video simply stays paused. Lookup and explain sheets count as one
+  // surface here (#236) so swapping explain → lookup never resumes
+  // between the two.
+  const resumeTimerRef = useRef<number | null>(null);
+  /** Anything that ends or replaces playback also drops the pending resume. */
+  const cancelLookupResume = useCallback(() => {
+    if (resumeTimerRef.current !== null) {
+      window.clearTimeout(resumeTimerRef.current);
+      resumeTimerRef.current = null;
+    }
+    pausedByLookupRef.current = false;
+  }, []);
   const pauseVideoForLookup = useCallback(() => {
     if (adapter?.getState() === 1) {
       adapter.pause();
@@ -391,14 +540,6 @@ export function PlayerScreen({
     lastSelectionRef.current = '';
   }, []);
   const prevSheetOpenRef = useRef(false);
-  // Resume is deferred briefly: impatient re-taps on the word behind a
-  // closing sheet reopen it within a few hundred ms, and an immediate
-  // play→pause cycle made the YouTube player visibly stutter
-  // (stop/start jitter). Reopening cancels the pending resume and the
-  // video simply stays paused. Lookup and explain sheets count as one
-  // surface here (#236) so swapping explain → lookup never resumes
-  // between the two.
-  const resumeTimerRef = useRef<number | null>(null);
   // Trailing-click guard for tap-opened lookup (tap-click-swallow),
   // held in a ref so the tap effect's re-runs (lookupOpen flips)
   // cannot disarm it before the compatibility click arrives; it is
@@ -430,13 +571,18 @@ export function PlayerScreen({
         resumeTimerRef.current = null;
         if (pausedByLookupRef.current) {
           pausedByLookupRef.current = false;
-          void adapter?.play().catch(() => undefined);
+          // In a practice mode only a pass that is still running may
+          // continue; resuming an ended one would play past the sentence.
+          if (watching || segmentPlayer.isActive()) {
+            void adapter?.play().catch(() => undefined);
+          }
         }
       }, 350);
     }
-  }, [adapter, explainOpen, lookupOpen]);
-  // Cleanup also runs when the adapter identity changes, so a pending
-  // resume can never play through a stale adapter into a new video.
+  }, [adapter, explainOpen, lookupOpen, segmentPlayer.isActive, watching]);
+  // Cleanup also runs when the adapter identity or the mode changes, so a
+  // pending resume can never play through a stale adapter into a new video,
+  // or into a mode the sheet was not opened in.
   // Clearing the timer must also drop the paused-by-lookup flag:
   // otherwise it leaks into a later lookup and resumes a video the
   // learner had paused themselves (#210 review).
@@ -448,7 +594,7 @@ export function PlayerScreen({
         pausedByLookupRef.current = false;
       }
     },
-    [adapter],
+    [adapter, mode],
   );
   const lookupSessionId = useMemo(() => createAiSessionId(), []);
   const lookupSettings = useMemo<LookupSettingsSnapshot>(() => {
@@ -846,16 +992,23 @@ export function PlayerScreen({
 
   // Tây Du Ký game (#174): the AppShell controller owns one counted set
   // shared by Nghe chép Kiểm tra and Luyện Kiểm tra for the app session.
+  // A check carries its sentence and mode into its reward: any other sentence
+  // or mode drops it.
+  const { mark: markChecked, shownOn: rewardShownOn } = useSentenceReward(
+    game.reward,
+  );
   const handleGameChecked = useCallback(
     (event: DictationCheckedEvent) => {
+      markChecked();
       game.onChecked(
         event.videoId,
         event.segment.id,
         event.result,
         event.bypassAction,
+        rewardSentenceKey(event.videoId, event.segment.id, 'dictation'),
       );
     },
-    [game.onChecked],
+    [game.onChecked, markChecked],
   );
   // Switching Xem → Nghe chép starts at the sentence being watched (§6.3);
   // the stored resume segment is only the fallback (see watch.ts helper).
@@ -866,11 +1019,11 @@ export function PlayerScreen({
     if (segment) lastWatchSegmentIdRef.current = segment.id;
   }, [watching, activeIndex, segments]);
   const preferredSegmentId =
-    player.status === 'ready'
+    opened !== undefined
       ? dictationPreferredSegmentId({
           segments,
           watchSegmentId: lastWatchSegmentIdRef.current,
-          resumeSegmentId: segments[player.resumeIndex]?.id ?? null,
+          resumeSegmentId: segments[opened.resumeIndex]?.id ?? null,
         })
       : null;
   const dictation = useDictationSession(
@@ -881,13 +1034,22 @@ export function PlayerScreen({
     dictationMode,
     { onChecked: handleGameChecked },
   );
-  const [playedSegmentId, setPlayedSegmentId] = useState<string | null>(null);
+  // Sentences heard at least once, for the Nghe câu / Phát lại step.
+  const [playedIds, setPlayedIds] = useState<ReadonlySet<string>>(new Set());
+  const markPlayed = (segmentId: string) => {
+    setPlayedIds((previous) => new Set(previous).add(segmentId));
+  };
+  useEffect(() => setPlayedIds(new Set()), [videoId]);
 
   // Changing the dictation sentence ends any running one-pass playback,
   // unless the change came from that row's own Phát button (#210), which
   // already started the pass for the new sentence.
   const dictationSegmentId = dictation.segment?.id ?? null;
-  const stopDictationPlayback = segmentPlayer.stop;
+  const stopSegmentPlayer = segmentPlayer.stop;
+  const stopDictationPlayback = useCallback(() => {
+    cancelLookupResume();
+    stopSegmentPlayer();
+  }, [cancelLookupResume, stopSegmentPlayer]);
   const dictationRowPlayRef = useRef<string | null>(null);
   useEffect(() => {
     // Consume any pending row-play marker on every observation: a Phát
@@ -901,6 +1063,12 @@ export function PlayerScreen({
     }
     stopDictationPlayback();
   }, [dictationSegmentId, stopDictationPlayback]);
+
+  useEffect(() => {
+    if (!soundBlocked) return;
+    stopDictationPlayback();
+    setFullscreen(false);
+  }, [soundBlocked, stopDictationPlayback]);
 
   // Background (ticket #167): pause the video, end any dictation pass and
   // flush the dictation save before the OS suspends the WebView. The one
@@ -1052,6 +1220,12 @@ export function PlayerScreen({
   const effectiveSegment = manualTraining ? manualAb.segment : luyen.segment;
   const effectiveIndex = manualTraining ? 0 : luyen.currentIndex;
   const effectiveTotal = manualTraining ? 1 : segments.length;
+  const sentenceName = rewardSentenceKey(
+    videoId,
+    dictationMode ? dictationSegmentId : effectiveSegment?.id,
+    mode,
+  );
+  const shownReward = rewardShownOn(sentenceName);
 
   // `/btw` chat (#184): the hook lives in the Player so closing the
   // sheet never aborts an answer; leaving the Player aborts it. The
@@ -1124,6 +1298,8 @@ export function PlayerScreen({
     liveSupportedRef.current = live.supported;
   });
   const liveStartedRef = useRef(false);
+  const [luyenCheckResult, setLuyenCheckResult] =
+    useState<DictationResult | null>(null);
   const recorder = useRecorder({
     // Auto-stop cap follows the sentence being practised, like the
     // extension (shared autoStopMs in lib/recorder).
@@ -1149,6 +1325,8 @@ export function PlayerScreen({
       }
     },
     onRecordingStart: (stream) => {
+      // A new take never carries the previous take's diff.
+      setLuyenCheckResult(null);
       if (liveSupportedRef.current) {
         liveStartedRef.current = true;
         void live.startSession(stream);
@@ -1168,20 +1346,66 @@ export function PlayerScreen({
     liveRef.current = live;
   });
 
+  // Tây Du Ký battle panel (ticket H2). It folds to one row while the answer
+  // field has focus or a take records, so the keyboard never hides them.
+  const [fieldTyping, setFieldTyping] = useState(false);
+  const takeRecording =
+    luyenMode &&
+    (recorder.stage === 'recording' || recorder.stage === 'requesting');
+  const gameFolded = useHeldUntilTapEnds(fieldTyping || takeRecording);
+  const gameView =
+    (dictationMode || (luyenMode && segments.length > 0)) &&
+    game.enabled &&
+    game.profile !== null &&
+    game.play !== null
+      ? dictationGameBattleView({
+          profile: game.profile,
+          play: game.play,
+          reward: shownReward,
+          armedSkill: game.armedSkill,
+        })
+      : null;
+  const [cardOpen, setCardOpen] = useState(false);
+  const openedCard = cardOpen ? (gameView?.result?.card ?? null) : null;
+  if (cardOpen && openedCard === null) setCardOpen(false);
+  useBackDismiss(openedCard !== null, () => setCardOpen(false));
+  const shownScripture = useAfterStrike(game.enabled ? game.scripture : null, {
+    onScreen: shownReward?.scriptureId === game.scripture,
+    checked: dictationMode
+      ? dictation.entry?.status === 'checked'
+      : luyenMode && luyenCheckResult !== null,
+    sentence: sentenceName,
+    recording: takeRecording,
+  });
+  const bossPage =
+    shownScripture === null
+      ? null
+      : dictationGameBattlePage(shownScripture, game.reward);
+  useBackDismiss(bossPage !== null, game.dismissScripture);
+
   // Background mid-take: discard the in-progress recording/transcript; the
   // video pause + loop stop above still apply. Nothing auto-resumes.
+  // iOS also reports inactive for its permission prompt and Control Centre,
+  // so a take still waiting for permission and a finished take are kept.
   useEffect(
     () =>
       onAppBackground(() => {
-        recorderRef.current.reset();
-        liveStartedRef.current = false;
-        void liveRef.current.resetSession();
+        const current = recorderRef.current;
+        const capturing =
+          current.stage === 'recording' ||
+          (current.stage === 'requesting' && current.permission === 'granted');
+        if (capturing) {
+          current.reset();
+          liveStartedRef.current = false;
+          void liveRef.current.resetSession();
+        } else if (current.isPlayingTake) {
+          current.toggleTakePlayback();
+        }
+        setLuyenCheckResult(null);
       }),
     [],
   );
 
-  const [luyenCheckResult, setLuyenCheckResult] =
-    useState<DictationResult | null>(null);
   const luyenGate = drillCheckGate({
     hasTake: recorder.take !== null,
     hasTarget:
@@ -1191,6 +1415,7 @@ export function PlayerScreen({
     supported: live.supported,
     status: live.status,
     text: live.text,
+    error: live.error,
   });
 
   // Changing the Luyện sentence — or the manual A/B range (#175) — discards
@@ -1224,6 +1449,11 @@ export function PlayerScreen({
     void liveRef.current.resetSession();
     setLuyenCheckResult(null);
   }, [luyenMode, luyenSegmentId, stopDictationPlayback]);
+  // Nghe chép → Luyện keeps the practice player enabled, so end its pass (and
+  // any cut-pass notice) here; the leaving-Luyện effect covers the way back.
+  useEffect(() => {
+    if (luyenMode) stopDictationPlayback();
+  }, [luyenMode, stopDictationPlayback]);
   const wasLuyenModeRef = useRef(false);
   useEffect(() => {
     if (wasLuyenModeRef.current && !luyenMode) {
@@ -1276,6 +1506,7 @@ export function PlayerScreen({
     if (recorder.stage === 'recording' || recorder.stage === 'requesting') {
       return;
     }
+    if (recorder.isPlayingTake) recorder.toggleTakePlayback();
     luyenRowPlayRef.current = segment.id;
     luyen.select(index);
     segmentPlayer.playSegment(segment, luyen.rate);
@@ -1288,6 +1519,14 @@ export function PlayerScreen({
     }
   };
 
+  /** **Tiếp tục câu** after an ad or a jump cut the pass (§8.2). */
+  const handleResumePass = () => {
+    handleStopPlayback();
+    segmentPlayer.resume(
+      dictationMode ? (dictation.session?.rate ?? 1) : luyen.rate,
+    );
+  };
+
   const handleStopRecord = () => {
     if (recorderRef.current.stage === 'recording') {
       void recorderRef.current.stop();
@@ -1297,6 +1536,7 @@ export function PlayerScreen({
   };
 
   const handleLuyenRetry = () => {
+    stopDictationPlayback();
     recorderRef.current.reset();
     liveStartedRef.current = false;
     void liveRef.current.resetSession();
@@ -1334,7 +1574,6 @@ export function PlayerScreen({
   };
 
   const handleEditManualRange = () => {
-    stopDictationPlayback();
     handleLuyenRetry();
     manualAb.editRange();
   };
@@ -1356,36 +1595,55 @@ export function PlayerScreen({
     // Only Kiểm tra commits to the game (#174): retry/skip/next never
     // reach onChecked, and the shared counted set dedupes per sentence.
     if (result !== null) {
-      game.onChecked(videoId, segment.id, result);
+      markChecked();
+      game.onChecked(
+        videoId,
+        segment.id,
+        result,
+        null,
+        rewardSentenceKey(videoId, segment.id, 'practice'),
+      );
     }
   };
 
   const handleDictationPlay = () => {
     const segment = dictation.segment;
     if (segment === null || dictation.session === null) return;
-    setPlayedSegmentId(segment.id);
+    markPlayed(segment.id);
     segmentPlayer.playSegment(segment, dictation.session.rate);
   };
 
   const handleDictationRetry = () => {
     const segment = dictation.segment;
     const rate = dictation.session?.rate;
+    // A boss page still behind its strike opens on this tap: no replay
+    // under it.
+    const pageOpensNow = bossPageOpensNow(
+      game.enabled ? game.scripture : null,
+      shownReward,
+      dictation.entry?.status === 'checked',
+    );
     dictation.retry();
-    if (segment !== null && rate !== undefined) {
-      setPlayedSegmentId(segment.id);
+    if (
+      segment !== null &&
+      rate !== undefined &&
+      !soundBlocked &&
+      !pageOpensNow
+    ) {
+      markPlayed(segment.id);
       segmentPlayer.playSegment(segment, rate);
     }
   };
 
   const handleDictationReveal = () => {
-    segmentPlayer.stop();
+    stopDictationPlayback();
     dictation.reveal();
   };
 
   // Extension parity: Kiểm tra stops the pass just like Xem đáp án —
   // the sentence is being judged, not still playing underneath.
   const handleDictationCheck = () => {
-    segmentPlayer.stop();
+    stopDictationPlayback();
     dictation.check();
   };
 
@@ -1408,43 +1666,140 @@ export function PlayerScreen({
     const rate = dictation.session?.rate;
     if (segment === undefined || rate === undefined) return;
     dictationRowPlayRef.current = segment.id;
-    setPlayedSegmentId(segment.id);
+    markPlayed(segment.id);
     dictation.select(segment.id);
     segmentPlayer.playSegment(segment, rate);
   };
 
-  // Re-run the scroll check when the 3s touch pause expires, not just on
-  // the next segment change.
-  useEffect(() => {
-    if (pausedUntilMs <= 0) return;
-    const timer = setTimeout(
+  // The memoized list gets callbacks that never change; the ref always holds
+  // the latest handlers, so a row plays with today's rate and recorder state.
+  const rowPlayRef = useRef({
+    luyen: handleLuyenPlayRow,
+    dictation: handleDictationPlayRow,
+  });
+  useLayoutEffect(() => {
+    rowPlayRef.current = {
+      luyen: handleLuyenPlayRow,
+      dictation: handleDictationPlayRow,
+    };
+  });
+  const playLuyenRow = useCallback(
+    (index: number) => rowPlayRef.current.luyen(index),
+    [],
+  );
+  const playDictationRow = useCallback(
+    (index: number) => rowPlayRef.current.dictation(index),
+    [],
+  );
+  // Typing a draft keeps `entries`, so the queue chips keep their sets.
+  const dictationEntries = dictation.session?.entries;
+  const queueIds = useMemo(() => {
+    const session = { entries: dictationEntries ?? {} };
+    return {
+      checked: dictationCheckedIds(session),
+      revealed: dictationRevealedIds(session),
+      skipped: dictationSkippedIds(session),
+    };
+  }, [dictationEntries]);
+
+  // The learner's hand on the Xem list. Auto-scroll waits after the last
+  // movement; refs, so a scroll renders nothing until the wait is over.
+  const pausedUntilRef = useRef(0);
+  const lastHandMsRef = useRef(-Infinity);
+  const scrollResumeRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // The row shown on entering Xem, paused or not; -1 once the learner has
+  // touched the list or the video, once seen, has moved on.
+  const entryRowRef = useRef<number | null>(null);
+  // The row the list was last taken to; null once the learner moved it.
+  const scrolledRowRef = useRef<number | null>(null);
+  const clearScrollPause = useCallback(() => {
+    if (scrollResumeRef.current !== null) clearTimeout(scrollResumeRef.current);
+    scrollResumeRef.current = null;
+    pausedUntilRef.current = 0;
+    lastHandMsRef.current = -Infinity;
+  }, []);
+  const holdAutoScroll = () => {
+    const now = Date.now();
+    clearScrollPause();
+    lastHandMsRef.current = now;
+    pausedUntilRef.current = now + AUTO_SCROLL_PAUSE_MS;
+    entryRowRef.current = -1;
+    scrolledRowRef.current = null;
+    // Look again when the wait is over, not just on the next sentence.
+    scrollResumeRef.current = setTimeout(
       () => setScrollNonce((n) => n + 1),
-      Math.max(pausedUntilMs - Date.now(), 0),
+      AUTO_SCROLL_PAUSE_MS,
     );
-    return () => clearTimeout(timer);
-  }, [pausedUntilMs]);
+  };
+  // A drag or its momentum keeps the wait going; a scroll with no hand just
+  // before it (rows changing size) does not.
+  const handleListScroll = () => {
+    if (Date.now() - lastHandMsRef.current <= SCROLL_CHAIN_MS) holdAutoScroll();
+  };
+  const handMoved = () => {
+    lastHandMsRef.current = Date.now();
+  };
+  useEffect(() => clearScrollPause, [clearScrollPause]);
 
   useEffect(() => {
+    if (!watching) {
+      // The next visit is a new list at where the video is then.
+      entryRowRef.current = null;
+      scrolledRowRef.current = null;
+      clearScrollPause();
+    }
     if (!watching || player.status !== 'ready' || activeIndex < 0) return;
+    const entryRow = entryRowRef.current;
+    const entering =
+      entryRow === null ||
+      entryRow === activeIndex ||
+      (!videoSeen && entryRow !== -1);
     if (
       !shouldAutoScroll({
         enabled: player.autoScroll,
-        playing,
+        playing: playing || entering,
         nowMs: Date.now(),
-        pausedUntilMs,
+        pausedUntilMs: pausedUntilRef.current,
       })
     ) {
       return;
     }
-    rowRefs.current[activeIndex]?.scrollIntoView({
-      block: 'center',
-      behavior: 'smooth',
-    });
-  }, [activeIndex, pausedUntilMs, player, playing, scrollNonce, watching]);
+    const row = rowRefs.current[activeIndex];
+    if (!row) return;
+    entryRowRef.current = entering ? activeIndex : -1;
+    // Only the step to a neighbouring sentence glides. Farther off, rows not
+    // yet seen have estimated heights, and a smooth scroll would aim wrong.
+    const scrolledRow = scrolledRowRef.current;
+    const behavior: ScrollBehavior =
+      entering ||
+      scrolledRow === null ||
+      Math.abs(activeIndex - scrolledRow) > 1 ||
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+        ? 'auto'
+        : 'smooth';
+    scrolledRowRef.current = activeIndex;
+    row.scrollIntoView({ block: 'center', behavior });
+    // Translations arrive late: once laid out, bring the whole row into view
+    // if it is not.
+    const settle = setTimeout(() => {
+      if (Date.now() < pausedUntilRef.current) return;
+      row.scrollIntoView({ block: 'nearest', behavior });
+    }, SCROLL_SETTLE_MS);
+    return () => clearTimeout(settle);
+  }, [
+    activeIndex,
+    activeViText,
+    clearScrollPause,
+    player,
+    playing,
+    scrollNonce,
+    videoSeen,
+    watching,
+  ]);
 
   const title =
-    player.status === 'ready'
-      ? player.video.title
+    opened !== undefined
+      ? opened.video.title
       : player.status === 'not-found'
         ? 'Không tìm thấy video'
         : player.status === 'loading'
@@ -1455,8 +1810,10 @@ export function PlayerScreen({
     watching,
     segmentCount: segments.length,
   });
-  const mountErrorCode =
-    player.status === 'mount-failed' ? player.code : null;
+  const mountNotice =
+    player.status === 'mount-failed' && player.code !== null
+      ? playerErrorNotice(player.code)
+      : null;
 
   const practicedCount = segments.reduce(
     (total, segment) =>
@@ -1470,9 +1827,9 @@ export function PlayerScreen({
   // is sentence-like — the same gate as the reader offer.
   const watchExplainSegment =
     btwConfigured &&
-    activeWatchSegment !== null &&
-    isSentenceLikeSelection(activeWatchSegment.text)
-      ? activeWatchSegment
+    heldWatchSegment !== null &&
+    isSentenceLikeSelection(heldWatchSegment.text)
+      ? heldWatchSegment
       : null;
   const explainDictationSegment =
     btwConfigured &&
@@ -1506,12 +1863,12 @@ export function PlayerScreen({
   const drillCard =
     effectiveSegment !== null ? (
       <DrillCard
-        bars={recorder.bars}
+        disabled={player.status !== 'ready'}
+        meter={recorder.meter}
         checkGate={luyenGate}
         checkResult={luyenCheckResult}
         currentIndex={effectiveIndex}
         autoStopMs={recorder.autoStopMs}
-        elapsedMs={recorder.elapsedMs}
         errorKind={recorder.errorKind}
         hasTake={recorder.take !== null}
         live={{
@@ -1528,6 +1885,8 @@ export function PlayerScreen({
         rate={luyen.rate}
         recorderStage={recorder.stage}
         samplePlaying={segmentPlayer.playing}
+        sampleLoading={segmentPlayer.loading}
+        soundDisabled={soundBlocked}
         segment={effectiveSegment}
         takePlaybackError={recorder.takePlaybackError}
         takePlaying={recorder.isPlayingTake}
@@ -1557,7 +1916,7 @@ export function PlayerScreen({
 
   return (
     <main className="flex min-h-0 flex-1 flex-col">
-      <header className="flex items-center gap-2 px-3 py-2.5">
+      <header className="flex items-center gap-3 px-4 py-2.5">
         <Button
           aria-label="Quay lại"
           className="size-11 shrink-0"
@@ -1632,7 +1991,7 @@ export function PlayerScreen({
       readyPlayer.aiBtwEnabled &&
       !dictationMode ? (
         <div
-          className="mx-3 mb-2 flex shrink-0 items-center gap-2 rounded-lg border-2 border-foreground/30 bg-muted/60 px-2.5 py-1.5"
+          className="mx-4 mb-2 flex shrink-0 items-center gap-2 rounded-lg border-2 border-foreground/30 bg-muted/60 px-2.5 py-1.5"
           role="status"
         >
           <p className="min-w-0 flex-1 text-xs leading-snug font-bold text-muted-foreground">
@@ -1651,9 +2010,9 @@ export function PlayerScreen({
         </div>
       ) : null}
 
-      {/* Wrapper owns the 16:9 box: the YouTube API replaces the host div
-          with its iframe at mount, so aspect/size must live here (React
-          keeps this node) and the iframe fills it via width/height 100%.
+      {/* Wrapper owns the 16:9 box: the YouTube API replaces a child of the
+          host div with its iframe at mount, so aspect/size live here and
+          the iframe fills it via width/height 100%.
           The outer stage switches between `contents` (normal sticky video)
           and a fixed fullscreen stage without remounting the iframe, so
           the subtitle overlay stays on top in fullscreen. Both the
@@ -1692,7 +2051,7 @@ export function PlayerScreen({
         <div className="contents">
           <div
             ref={videoFrameRef}
-            className="relative mx-auto aspect-video shrink-0 overflow-hidden bg-black [container-type:inline-size] [&>iframe]:block [&>iframe]:h-full [&>iframe]:w-full"
+            className="relative mx-auto aspect-video shrink-0 overflow-hidden bg-black [container-type:inline-size] [&_iframe]:block [&_iframe]:h-full [&_iframe]:w-full"
             style={{
               width: fullscreenStage
                 ? fullscreenVideoWidthCss()
@@ -1710,28 +2069,68 @@ export function PlayerScreen({
                 The tap is a real gesture, so play() starts here even when
                 autoplay was refused. Pointer events stay off outside the
                 button so YouTube's seek/volume controls keep working. */}
-            {watching && player.status === 'ready' && paused ? (
-              <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center">
+            {watching &&
+            player.status === 'ready' &&
+            errorNotice === null &&
+            (paused || starting) ? (
+              <div className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center gap-1.5">
                 <button
-                  aria-label="Phát video"
+                  aria-busy={starting || undefined}
+                  aria-label={
+                    starting ? 'Đang tải… Chạm để dừng' : 'Phát video'
+                  }
                   className="btn-press pointer-events-auto flex size-16 items-center justify-center rounded-full border-2 border-primary-foreground bg-primary/80 text-primary-foreground shadow-lg active:bg-primary"
-                  onClick={() => {
-                    void adapter?.play().catch(() => undefined);
-                  }}
+                  onClick={starting ? cancelPlay : playWatch}
                   type="button"
                 >
-                  <Play
-                    aria-hidden="true"
-                    className="ml-0.5 size-8 fill-current"
-                  />
+                  {starting ? (
+                    <LoaderCircle
+                      aria-hidden="true"
+                      className="size-8 animate-spin motion-reduce:animate-none"
+                    />
+                  ) : (
+                    <Play
+                      aria-hidden="true"
+                      className="ml-0.5 size-8 fill-current"
+                    />
+                  )}
                 </button>
+                {starting ? (
+                  <span className="rounded-md bg-card px-2 py-0.5 text-xs font-bold text-card-foreground">
+                    Đang tải…
+                  </span>
+                ) : null}
               </div>
             ) : null}
-            {subtitleOverlay !== null ? (
+            {errorNotice !== null ? (
+              // Covers YouTube's own "Video unavailable" card.
+              <div
+                className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-card p-3 text-center text-card-foreground"
+                role="alert"
+              >
+                <p className="text-sm leading-snug font-bold">
+                  {errorNotice.text}
+                </p>
+                <div className="flex flex-wrap items-center justify-center gap-1">
+                  <Button
+                    className="min-h-11 px-3 text-sm font-bold"
+                    onClick={errorNotice.retry ? retryPlayer : onBack}
+                    type="button"
+                    variant="outline"
+                  >
+                    {errorNotice.retry ? 'Thử lại' : 'Chọn video khác'}
+                  </Button>
+                  {errorNotice.retry ? null : (
+                    <RereadButton busy={rereading} onRetry={rereadAndRetry} />
+                  )}
+                </div>
+              </div>
+            ) : subtitleOverlay !== null ? (
               <InVideoSubtitle view={subtitleOverlay} />
             ) : null}
             {player.status === 'ready' &&
             !fullscreenStage &&
+            errorNotice === null &&
             fullscreenToggleVisible ? (
               <div className="absolute top-2 right-2 z-20">
                 <FullscreenToggleButton
@@ -1750,7 +2149,7 @@ export function PlayerScreen({
           overrides keep the ≥44pt targets (spec §10) and the full-width
           segmented layout the desktop control does not provide. */}
       {focus ? null : (
-        <div className="shrink-0 px-3 py-2">
+        <div className="shrink-0 px-4 py-2">
           <div className="[&_[data-slot='toggle-group']]:w-full [&_[data-slot='toggle-group-item']]:min-h-11 [&_[data-slot='toggle-group-item']]:min-w-0 [&_[data-slot='toggle-group-item']]:flex-1 [&_[data-slot='toggle-group-item']]:basis-0 [&_[data-slot='toggle-group-item']]:truncate [&_[data-slot='toggle-group-item']]:px-1">
             <ModeToggle mode={mode} onChange={onModeChange} />
           </div>
@@ -1768,7 +2167,7 @@ export function PlayerScreen({
       segments.length > 0 &&
       (player.translationEnabled || watchExplainSegment !== null) ? (
         <div
-          className={`flex shrink-0 items-center gap-1.5 px-3 pb-2 ${focus ? 'pt-2' : ''}`}
+          className={`flex shrink-0 items-center gap-1.5 px-4 pb-2 ${focus ? 'pt-2' : ''}`}
         >
           {player.translationEnabled ? (
             <Button
@@ -1830,12 +2229,25 @@ export function PlayerScreen({
         </div>
       ) : null}
 
-      {player.status === 'ready' ? (
-        <VideoInfoStrip
-          focus={focus}
-          icon={dictationMode ? 'headphones' : 'captions'}
-          progress={
-            dictationMode && dictation.summary !== null
+      {/* The game only above the practice cards, like the extension footer:
+          Xem never shows it, and a manual A/B range cannot commit checks. */}
+      <PracticePanel
+        focus={focus}
+        game={
+          gameView === null
+            ? null
+            : {
+                view: gameView,
+                compact: gameFolded,
+                onArm: game.arm,
+                onOpenCard: () => setCardOpen(true),
+              }
+        }
+        icon={dictationMode ? 'headphones' : 'captions'}
+        progress={
+          !videoOpened
+            ? null
+            : dictationMode && dictation.summary !== null
               ? {
                   label: 'Đã chép',
                   total: dictation.summary.total,
@@ -1848,27 +2260,31 @@ export function PlayerScreen({
                     value: practicedCount,
                   }
                 : null
+        }
+      />
+
+      {soundBlocked ? null : (dictationMode || luyenMode) &&
+        (segmentPlayer.interrupted || segmentPlayer.slow) ? (
+        <PlaybackNotice
+          action={segmentPlayer.slow ? 'Thử lại' : 'Tiếp tục câu'}
+          className={manualAbAvailable && focus ? 'mt-2' : ''}
+          onAction={handleResumePass}
+          text={
+            segmentPlayer.slow
+              ? SLOW_LOAD_COPY
+              : 'Video đã nhảy khỏi câu, có thể do quảng cáo.'
           }
+        />
+      ) : watching && watchSlow && !adSuspected ? (
+        <PlaybackNotice
+          action="Thử lại"
+          className={focus ? 'mt-2' : ''}
+          onAction={playWatch}
+          text={SLOW_LOAD_COPY}
         />
       ) : null}
 
-      {/* HUD only above the practice cards, like the extension footer:
-          Xem never shows it, and a manual A/B range cannot commit checks.
-          Stack rhythm (owner feedback 2026-12-13): each strip carries
-          pb-2 and the practice-card containers add no top padding, so
-          progress → HUD → card gaps stay a uniform 8px whether the HUD
-          is on or off. */}
-      {(dictationMode || (luyenMode && segments.length > 0)) &&
-      game.enabled &&
-      game.profile !== null ? (
-        <div className="shrink-0 px-3 pb-2">
-          <GameHud
-            view={dictationGameHudView(game.profile, game.reward)}
-          />
-        </div>
-      ) : null}
-
-      {adSuspected ? (
+      {adSuspected && !soundBlocked ? (
         <p className="shrink-0 bg-secondary px-4 py-2 text-sm font-bold text-secondary-foreground" role="status">
           Có thể đang quảng cáo — phụ đề tạm ẩn, phát hết quảng cáo sẽ hiện lại.
         </p>
@@ -1889,12 +2305,25 @@ export function PlayerScreen({
       ) : mainView === 'mount-failed' ? (
         <div className="flex flex-col items-start gap-2 px-4 py-3" role="alert">
           <p className="font-bold text-destructive">
-            Video không mở được ngay trong app
-            {mountErrorCode !== null ? ` (mã ${mountErrorCode})` : ''}. Chủ video có
-            thể không cho nhúng, hoặc mạng đang gián đoạn.
+            {mountNotice?.text ??
+              'Video không mở được ngay trong app. Chủ video có thể không cho nhúng, hoặc mạng đang gián đoạn.'}
           </p>
-          <div className="flex gap-2">
-            <RetryButton onRetry={() => setRetryNonce((n) => n + 1)} />
+          <div className="flex flex-wrap gap-2">
+            {mountNotice !== null && !mountNotice.retry ? (
+              <>
+                <Button
+                  className="min-h-11 px-3"
+                  onClick={onBack}
+                  type="button"
+                  variant="outline"
+                >
+                  Chọn video khác
+                </Button>
+                <RereadButton busy={rereading} onRetry={rereadAndRetry} />
+              </>
+            ) : (
+              <RetryButton onRetry={retryPlayer} />
+            )}
             <a
               className="btn-press min-h-[44px] rounded-lg bg-background px-3 text-foreground"
               href={`https://www.youtube.com/watch?v=${videoId}`}
@@ -1916,7 +2345,7 @@ export function PlayerScreen({
         manualTraining && drillCard !== null ? (
           <div className="flex min-h-0 flex-1 flex-col">
             <div
-              className={`max-h-full shrink-0 overflow-y-auto px-4 pb-[calc(0.75rem+var(--tab-bar-clearance))] ${focus ? 'pt-2' : ''}`}
+              className={`${PINNED_CARD} ${focus ? 'pt-2' : ''}`}
               data-lookup-scope=""
             >
               {drillCard}
@@ -1934,8 +2363,11 @@ export function PlayerScreen({
                 draft={manualAb.draft}
                 disabled={player.status !== 'ready'}
                 playing={segmentPlayer.playing}
+                loading={segmentPlayer.loading}
+                soundDisabled={soundBlocked}
                 onNudge={handleManualNudge}
                 onPlayPreview={handleManualPreview}
+                onStopPreview={stopDictationPlayback}
                 onSetA={handleManualSetA}
                 onSetB={handleManualSetB}
                 onStartTraining={handleStartManualTraining}
@@ -1976,19 +2408,17 @@ export function PlayerScreen({
           )
         ) : luyen.loaded && luyen.segment !== null ? (
           <div className="flex min-h-0 flex-1 flex-col">
-            <div
-              className="max-h-full shrink-0 overflow-y-auto px-4 pb-[var(--tab-bar-clearance)]"
-              data-lookup-scope=""
-            >
+            <div className={PINNED_CARD} data-lookup-scope="">
               {drillCard}
             </div>
             <div
-              className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-[calc(0.75rem+var(--tab-bar-clearance))]"
+              className={LIST_UNDER_CARD}
               data-lookup-scope=""
             >
               <SentenceList
                 currentIndex={luyen.currentIndex}
-                onPlay={handleLuyenPlayRow}
+                onPlay={playLuyenRow}
+                playDisabled={player.status !== 'ready' || soundBlocked}
                 progress={storedProgress}
                 segments={segments}
               />
@@ -2006,24 +2436,27 @@ export function PlayerScreen({
           </p>
         ) : dictation.loaded && dictation.segment !== null && dictation.session !== null ? (
           <div className="flex min-h-0 flex-1 flex-col">
-            <div
-              className="max-h-full shrink-0 overflow-y-auto px-4 pb-[var(--tab-bar-clearance)]"
-              data-lookup-scope=""
-            >
+            <div className={PINNED_CARD} data-lookup-scope="">
             <DictationCard
               currentIndex={dictation.currentIndex}
               disabled={player.status !== 'ready'}
               draft={dictation.draft}
               entry={dictation.entry}
-              hasPlayed={playedSegmentId === dictation.segment.id}
+              hasPlayed={playedIds.has(dictation.segment.id)}
+              summaryShown={dictation.complete && dictation.summary !== null}
               playing={segmentPlayer.playing}
+              loading={segmentPlayer.loading}
+              soundDisabled={soundBlocked}
+              gapElsewhere={dictation.gapElsewhere}
               rate={dictation.session.rate}
               segment={dictation.segment}
               total={segments.length}
               onCheck={handleDictationCheck}
               onDraftChange={dictation.setDraft}
+              onTypingChange={setFieldTyping}
               onNext={dictation.next}
               onPlay={handleDictationPlay}
+              onStop={stopDictationPlayback}
               onPrevious={dictation.previous}
               onRateChange={handleDictationRateChange}
               onRetry={handleDictationRetry}
@@ -2045,20 +2478,21 @@ export function PlayerScreen({
                 onHome={onBack}
                 onRestart={() => {
                   dictation.restart();
-                  setPlayedSegmentId(null);
+                  setPlayedIds(new Set());
                 }}
               />
             ) : null}
             </div>
-            <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-[calc(0.75rem+var(--tab-bar-clearance))]">
+            <div className={LIST_UNDER_CARD}>
               <SentenceList
                 concealed
-                checkedIds={dictationCheckedIds(dictation.session)}
+                checkedIds={queueIds.checked}
                 currentIndex={dictation.currentIndex}
-                revealedIds={dictationRevealedIds(dictation.session)}
+                revealedIds={queueIds.revealed}
                 segments={segments}
-                skippedIds={dictationSkippedIds(dictation.session)}
-                onPlay={handleDictationPlayRow}
+                skippedIds={queueIds.skipped}
+                onPlay={playDictationRow}
+                playDisabled={player.status !== 'ready' || soundBlocked}
               />
             </div>
           </div>
@@ -2070,9 +2504,11 @@ export function PlayerScreen({
       ) : (
         <ol
           aria-label="Transcript"
-          className="min-h-0 flex-1 overflow-y-auto pt-1 pb-[calc(0.25rem+var(--tab-bar-clearance))]"
+          className="min-h-0 flex-1 scroll-pb-[var(--tab-bar-clearance)] space-y-1.5 overflow-y-auto px-4 pt-1 pb-[calc(0.25rem+var(--tab-bar-clearance))]"
           data-lookup-scope=""
-          onPointerDown={() => setPausedUntilMs(Date.now() + 3_000)}
+          onPointerDown={holdAutoScroll}
+          onScroll={handleListScroll}
+          onTouchMove={handMoved}
         >
           {segments.map((segment, index) => {
             const active = index === activeIndex;
@@ -2080,13 +2516,12 @@ export function PlayerScreen({
             return (
               <li
                 aria-current={active ? 'true' : undefined}
+                className={active ? undefined : SKIP_OFFSCREEN_ROW}
                 key={segment.id}
               >
                 <div
-                  className={`flex w-full min-h-[44px] items-center gap-3 border-2 border-transparent py-2.5 pr-4 pl-4 text-left ${
-                    active
-                      ? 'comic-shadow-sm border-foreground bg-secondary/70 font-bold'
-                      : ''
+                  className={`flex w-full min-h-[44px] items-center gap-3 ${transcriptRowClass(active)} ${
+                    active ? 'font-bold' : ''
                   }`}
                   ref={(node) => {
                     rowRefs.current[index] = node;
@@ -2103,6 +2538,7 @@ export function PlayerScreen({
                       {formatTimeMs(segment.startMs)}
                     </span>
                     <RowPlayButton
+                      disabled={player.status !== 'ready' || soundBlocked}
                       index={index}
                       onPlay={() => seekToSegment(index)}
                     />
@@ -2126,7 +2562,7 @@ export function PlayerScreen({
             );
           })}
           {segments.length === 0 ? (
-            <li className="px-4 py-3 text-sm text-muted-foreground">Đang tải phụ đề…</li>
+            <li className="py-3 text-sm text-muted-foreground">Đang tải phụ đề…</li>
           ) : null}
         </ol>
       )}
@@ -2138,12 +2574,12 @@ export function PlayerScreen({
             vi.source !== 'ai'
           }
           copy={translationCopy}
-          enText={activeWatchSegment?.text ?? null}
+          enText={heldWatchSegment?.text ?? null}
           onClearVideoCache={vi.clearVideoCache}
           onClose={() => setTranslationSheetOpen(false)}
           onRetry={vi.retry}
           triggerRef={translationTriggerRef}
-          viText={activeViText}
+          viText={heldViText}
         />
       ) : null}
 
@@ -2210,55 +2646,73 @@ export function PlayerScreen({
           triggerRef={btwTriggerRef}
         />
       ) : null}
+
+      <BattleCardDialog card={openedCard} onClose={() => setCardOpen(false)} />
+      <BattlePageDialog
+        onClose={game.dismissScripture}
+        page={bossPage}
+        portrait={
+          bossPage?.bossId != null ? (
+            <DictationGamePortrait
+              portraitKey={dictationGamePortraitKeyForEntityId(bossPage.bossId)}
+            />
+          ) : null
+        }
+      />
     </main>
   );
 }
 
-/**
- * Compact progress strip (mobile layout review): the mode tabs above
- * already name the mode and the header row shows the title, so the
- * extension VideoHeader's thumb/channel/badge are dropped on mobile —
- * only the progress row remains, and it renders nowhere in Xem.
- */
-function VideoInfoStrip({
-  focus,
-  icon,
-  progress,
-}: {
-  /** In focus mode the mode tabs (and their bottom padding) are gone,
-   *  so the strip needs its own top padding or it hugs the video —
-   *  same fix as the Dịch bar (owner feedback 2026-12-13). */
-  focus: boolean;
-  /** Extension header-progress icon: Headphones (Nghe chép) / Captions (Luyện). */
-  icon: 'captions' | 'headphones';
-  progress: { label: string; total: number; value: number } | null;
-}) {
-  if (progress === null || progress.total === 0) {
-    return null;
-  }
-  const percent = Math.round((progress.value / progress.total) * 100);
+const SLOW_LOAD_COPY = 'Video tải chậm. Thử lại?';
 
+/** A pass or a play that did not happen, with the way to try again. */
+function PlaybackNotice({
+  text,
+  action,
+  onAction,
+  className,
+}: {
+  text: string;
+  action: string;
+  onAction: () => void;
+  className: string;
+}) {
   return (
-    <div className={`shrink-0 px-3 pb-2 ${focus ? 'pt-2' : ''}`}>
-      <section className="comic-panel px-3 py-2">
-        <div className="flex items-center gap-2">
-          {icon === 'captions' ? (
-            <Captions aria-hidden="true" className="size-3.5 shrink-0" />
-          ) : (
-            <Headphones aria-hidden="true" className="size-3.5 shrink-0" />
-          )}
-          <Progress
-            aria-label={`${progress.label} ${progress.value} trên ${progress.total} câu`}
-            className="min-w-0 flex-1 gap-0 [&_[data-slot=progress-track]]:h-2.5 [&_[data-slot=progress-track]]:rounded-full [&_[data-slot=progress-track]]:border-2 [&_[data-slot=progress-track]]:border-foreground [&_[data-slot=progress-track]]:bg-muted [&_[data-slot=progress-indicator]]:bg-primary"
-            max={100}
-            value={percent}
-          />
-          <span className="shrink-0 font-mono text-[11px] font-bold tabular-nums">
-            {progress.label} {progress.value}/{progress.total}
-          </span>
-        </div>
-      </section>
+    <div
+      className={`mx-4 mb-2 flex shrink-0 items-center gap-2 rounded-lg border-2 border-foreground/30 bg-muted/60 px-2.5 py-1.5 ${className}`}
+      role="status"
+    >
+      <p className="min-w-0 flex-1 text-xs leading-snug font-bold">{text}</p>
+      <Button
+        className="min-h-11 shrink-0 px-3 text-sm font-bold"
+        onClick={onAction}
+        type="button"
+        variant="outline"
+      >
+        {action}
+      </Button>
     </div>
+  );
+}
+
+/** The quiet second way out beside **Chọn video khác**. */
+function RereadButton({
+  busy,
+  onRetry,
+}: {
+  busy: boolean;
+  onRetry: () => void;
+}) {
+  return (
+    <Button
+      className="min-h-11 px-3 text-sm font-bold"
+      disabled={busy}
+      onClick={onRetry}
+      type="button"
+      variant="ghost"
+    >
+      {busy ? 'Đang tải…' : 'Thử lại'}
+    </Button>
   );
 }
 

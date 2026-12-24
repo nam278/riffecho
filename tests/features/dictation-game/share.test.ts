@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  DICTATION_GAME_SHARE_BRAND,
-} from '@/features/dictation-game/copy';
-import {
-  DICTATION_GAME_SHARE_HEIGHT,
-  DICTATION_GAME_SHARE_WIDTH,
   dictationGameShareNgoCard,
   dictationGameSharePageCard,
-  wrapShareText,
 } from '@/features/dictation-game/share';
+import {
+  DICTATION_GAME_SHARE_BRAND,
+  DICTATION_GAME_SHARE_HEIGHT,
+  DICTATION_GAME_SHARE_WIDTH,
+  wrapShareText,
+} from '@/lib/share-text';
 import {
   DICTATION_GAME_CHAPTER_SCRIPTURES,
   dictationGameScripturePage,
@@ -121,6 +121,7 @@ describe('share card subjects', () => {
       title: 'Hỏa Diệm Sơn',
       body: 'Deadline giống như mây: lúc bạn nhìn thấy thì nó đã ở trên đầu rồi.',
       note: null,
+      tier: 'common',
     });
   });
 
@@ -324,5 +325,23 @@ describe('share card text wrapping', () => {
     for (const line of block.lines) {
       expect(measure(line)).toBeLessThanOrEqual(40);
     }
+  });
+});
+
+describe('the tier of a shared ngộ card', () => {
+  const source = {
+    volume: 1,
+    tribulation: 5,
+    chapter: 1,
+    chapterName: 'Thạch Hầu Xuất Thế',
+    opened: true,
+    text: 'Một dòng ngộ.',
+  };
+
+  it('travels with the card, Thường when none is named', () => {
+    expect(
+      dictationGameShareNgoCard({ ...source, tier: 'epic' })?.tier,
+    ).toBe('epic');
+    expect(dictationGameShareNgoCard(source)?.tier).toBe('common');
   });
 });

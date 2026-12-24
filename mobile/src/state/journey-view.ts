@@ -140,11 +140,11 @@ export const DICTATION_GAME_COMPANION_FROM_START_LABEL = 'Đi cùng từ đầu'
 export const DICTATION_GAME_JOURNEY_PAGE_HELD = 'Đã có trang kinh';
 
 const CHAPTER_CLEARED_LABEL = 'Đã qua kiếp nạn · Đã hạ boss';
-const CHAPTER_SURVIVED_LABEL = 'Đã qua kiếp nạn · Boss còn sống';
+const CHAPTER_SURVIVED_LABEL = 'Đã qua kiếp nạn · Chưa mở trang';
 const CHAPTER_UPCOMING_LABEL = 'Chưa tới';
 const JOURNEY_PLAYER_COMPLETE = `Đã tới Linh Sơn · ${DICTATION_GAME_JOURNEY_TRIBULATIONS}/${DICTATION_GAME_JOURNEY_TRIBULATIONS} kiếp nạn`;
 const COMPANIONS_HINT =
-  'Companion gia nhập sau mốc chặng, chỉ là nhịp truyện và không đổi cách chấm.';
+  'Bạn đồng hành gia nhập khi bạn qua chặng. Không đổi cách chấm.';
 const COMPANIONS_CARRIED_HINT =
   'Các đồng hành đã đi cùng từ quyển trước, nên có mặt ngay từ đầu quyển này. Chỉ là nhịp truyện, không đổi cách chấm.';
 
@@ -152,8 +152,9 @@ export function dictationGameVolumeLabel(volumeNumber: number): string {
   return `Quyển ${volumeNumber}`;
 }
 
+/** Heading of the card counts: the cards of the quyển being played. */
 export function dictationGameJourneyNgoStatLabel(volumeNumber: number): string {
-  return `Ngộ Q${volumeNumber}`;
+  return `Thẻ Quyển ${volumeNumber}`;
 }
 
 export function dictationGameJourneyNgoLabel(

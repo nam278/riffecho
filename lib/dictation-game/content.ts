@@ -7,17 +7,19 @@
  *   `ngo-1`…`ngo-81` and themed around that chapter's everyday story
  *   (office, relatives, communication, growing up);
  * - nine chapter scriptures (`chapter-1`…`chapter-9`) opened only when the
- *   chapter boss falls, plus one final page (`final`) that opens at 81 whether
- *   or not the final boss survives. Each page is a short story — paragraphs
+ *   chapter boss falls, plus one final page (`final`) that opens when the
+ *   boss of 81 falls. Each page is a short story — paragraphs
  *   separated by a blank line — narrated by "bần tăng" with a recurring cast
  *   (anh Bát, anh Tĩnh, sếp, mẹ, dì Ba), closed by a one-line `moral` (tâm
  *   pháp) that the share PNG uses because the whole story does not fit.
  *
  * Tone: funny, satirical everyday philosophy in natural, familiar Vietnamese;
  * borrowing current social-media catchphrases ("+1 máy", "thua đời 1:0",
- * "deadline dí", "giả trân", "chữa lành"…) is welcome. Every page is a joke
- * with a warm landing, never advice or a scold. No copyrighted IP, no real
- * people or brands, no mockery of Buddhism or scripture.
+ * "deadline dí", "giả trân", "chữa lành"…) is welcome. Tâm pháp and ngộ are
+ * deadpan jokes whose logic is "sai sai mà đúng": the lesson stays implied,
+ * no lecture, only a few pages end warm, and a ngộ never gives away its
+ * page's joke. No copyrighted IP, no real people or brands, no mockery of
+ * Buddhism or scripture.
  *
  * Pure data + pure helpers: no Chrome, React or storage. The content is
  * authored here so the engine (profile.ts) only deals in ids.
@@ -159,16 +161,16 @@ const NGO_TEXTS = [
   'Đám cưới bạn thân, bần tăng ngồi bàn “các bạn chưa vợ”. Bàn này ăn nhanh nhất, về cũng sớm nhất.',
   'Hai mươi tuổi bị hỏi có bồ chưa. Ba mươi tuổi bị hỏi có ai chưa. Bốn mươi tuổi thì được tha.',
   'Tiền mừng cưới là khoản cho vay không lãi. Người vay quên luôn là bần tăng chưa cưới.',
-  'Đi ăn cưới, bác bàn bên hỏi bao giờ tới lượt. Bần tăng gật đầu: tới lượt cháu gắp tôm rồi ạ.',
+  'Đi ăn cưới mừng năm trăm, ăn hết ba trăm. Hai trăm còn lại là phí nghe hỏi bao giờ cưới.',
   // Chặng 4 — Lưu Sa Hà · Nhóm chat, đã xem không trả lời, mạng xã hội
   'Nhóm chat gia đình có hai loại tin: bài thuốc nam và ảnh hoa sen chào buổi sáng. Không thả tim là bất hiếu.',
   'Seen không rep không phải vô tâm. Bần tăng đang soạn câu trả lời trong đầu, ba ngày rồi chưa xong.',
-  'Nhắn “ok” là bình thường. “Oke” là vui. “Ừ” là có chuyện. Một dấu chấm thì gọi điện xin lỗi ngay.',
+  'Crush nhắn “haha”. Bần tăng đếm: hai chữ ha. Hôm qua còn ba. Tình cảm đang nguội.',
   'Lướt mạng năm phút cho đỡ mệt. Hai tiếng sau vẫn mệt, thêm mỏi cổ, và biết làm bánh dù không có lò.',
   'Đăng ảnh ba tiếng chưa ai thả tim. Bần tăng xóa đi, coi như bài đó chưa từng tồn tại.',
   'Bạn kể đi du lịch tiết kiệm lắm. Ảnh check-in toàn khách sạn năm sao. Dữ liệu không khớp server gốc.',
   'Nhóm lớp im lặng ba năm, bỗng sôi nổi trở lại khi có người gửi thiệp cưới, kèm số tài khoản.',
-  'Máy báo dùng màn hình chín tiếng mỗi ngày. Bần tăng không tin, nên lướt thêm để kiểm tra.',
+  'Quyết tâm cai mạng một tuần. Đăng bài thông báo cho mọi người biết, rồi ngồi canh xem ai thả tim.',
   'Nhận tin nhắn thì vui. Nhận cuộc gọi bất ngờ thì giật mình như bị gọi tên lên bảng.',
   // Chặng 5 — Hỏa Diệm Sơn · Deadline, sếp, họp hành, tăng ca
   'Deadline không đáng sợ. Đáng sợ là câu “Em ơi, cái này gấp nhé” gửi lúc năm giờ chiều thứ Sáu.',
@@ -176,22 +178,22 @@ const NGO_TEXTS = [
   'Trả lương thì ít mà suốt ngày đòi OT. Bần tăng không than, chỉ lặng lẽ OT thêm cái mặt buồn.',
   'Sếp nói cứ góp ý thoải mái. Bần tăng góp ý thật. Từ đó họp hành ai cũng thoải mái, trừ bần tăng.',
   'Việc có ba trạng thái: chưa làm, đang làm, và “em đang làm rồi ạ”, nghĩa là vẫn chưa làm.',
-  '“Đại đại đi, gửi luôn” là câu nói lúc bốn giờ năm chín. Sáng hôm sau file tên là “final sửa lần ba”.',
+  'Khách bảo “làm đơn giản thôi em”. Đơn giản là từ phức tạp nhất trong ngành này.',
   'Deadline dí thì não chạy nhanh gấp đôi. Nên bần tăng đợi deadline dí rồi mới làm, gọi là tối ưu.',
-  'Tin nhắn “Em rảnh không?” của sếp chưa bao giờ hỏi chuyện rảnh. Rảnh hay không thì cũng có việc.',
+  'Muốn biết mình có rảnh không thì hỏi sếp. Sếp luôn biết trước mình.',
   'Quên gửi file, sáng ra cả phòng nhìn. Bần tăng đứng dậy: “Kính thưa hội đồng xét xử…”',
   // Chặng 6 — Ba Tiêu Động · Tết, họ hàng hỏi han, con nhà người ta
   'Con nhà người ta du học, mua nhà, cưới vợ. Bần tăng cũng có thành tích: năm nay không ốm lần nào.',
   'Tết về quê, câu một là lương bao nhiêu. Câu hai là sao ít vậy. Câu ba là ăn thêm miếng thịt đi con.',
   'Bần tăng đang trong quá trình tích lũy tài sản. Tích đến mùng Một thì thành phong bao lì xì.',
   'Dì hỏi dạo này làm gì. Kể dài thì dì không hiểu, kể ngắn thì dì lo. Bần tăng đáp: dạ làm người lớn.',
-  'Lì xì cháu năm trăm, mẹ cháu lì xì lại hai trăm. Cả họ khen nhà mình có qua có lại.',
+  'Lì xì cho cháu, cháu đưa mẹ giữ giùm. Hồi nhỏ bần tăng cũng gửi mẹ giữ giùm, tới giờ mẹ vẫn giữ.',
   'Năm nào bác cũng dặn “sang năm cố lên”. Bần tăng cố cả năm, sang năm bác dặn lại y chang.',
-  'Tết là dịp cả họ ngồi so: bàn trên so xe, bàn giữa so con, bàn dưới so ai bị hỏi nhiều hơn.',
+  'Con nhà người ta cũng sợ Tết. Vì con nhà người ta cũng có một con nhà người ta khác.',
   'Kiêng quét nhà ba ngày Tết để giữ lộc. Lộc chưa thấy đâu, rác thì giữ được rất nhiều.',
   'Về quê được khen “dạo này trông phúc hậu”. Lên phố, cái cân nói rõ hơn: phúc hậu thêm bốn ký.',
   // Chặng 7 — Bạch Cốt Động · Giao tiếp giả trân, xã giao, sống ảo
-  '“Bữa nào cà phê nha” là lời tạm biệt lịch sự nhất. Cái bữa nào đó chưa bao giờ có ngày.',
+  'Khen “dạo này trẻ ra”. Người được khen vui cả ngày, quên hỏi: vậy trước đó trông thế nào?',
   'Gặp người quen trong thang máy, hai bên cùng giả vờ xem điện thoại. Hiểu nhau không cần nói.',
   '“Để em check lại rồi báo anh” nghĩa là đừng chờ. “Em sẽ cân nhắc” nghĩa là đã cân xong: không.',
   'Kể chuyện cười giữa bàn tiệc, không ai cười. Bần tăng quyết định hướng nội hết phần đời còn lại.',
@@ -208,16 +210,16 @@ const NGO_TEXTS = [
   'Mỗi sáng nói với gương “mình xứng đáng được giàu”. Gương không cãi, nhưng tài khoản chưa nghe thấy.',
   'Sách dạy buông bỏ để thanh thản. Bần tăng buông bỏ luôn việc đọc nốt cuốn sách. Thanh thản thật.',
   'Thầy bảo đầu tư vào bản thân là khoản lời nhất. Bần tăng đầu tư ba khóa học. Người lời nhất là thầy.',
-  'Người ta chữa lành bằng núi rừng. Bần tăng chữa lành bằng cách tắt thông báo nhóm công ty.',
+  'Vào rừng tìm sự yên tĩnh. Yên tĩnh thật, nghe rõ từng tin nhắn công ty.',
   '“Bạn không cần cố nữa, bạn đủ tốt rồi.” Đọc xong, bần tăng nghỉ cố luôn. Sếp không đồng ý.',
   // Chặng 9 — Linh Sơn · Tuổi băm, sức khỏe, nghĩ nhiều, làm người lớn
-  'Hồi nhỏ mong lớn để được tự do. Lớn rồi mới biết tự do là tự đóng tiền điện, tiền nước, tiền nhà.',
+  'Hồi nhỏ bị phạt mới phải đi ngủ sớm. Giờ được đi ngủ sớm là phần thưởng, mà không ai phát.',
   'Ba mươi tuổi, đau lưng không cần lý do. Chỉ cần trở mình, hoặc nghĩ đến chuyện trở mình.',
-  'Hai giờ sáng là giờ não họp tổng kết: câu nói hớ năm lớp bảy, tin nhắn gửi nhầm năm ngoái.',
+  'Ban ngày não quên mật khẩu, quên chìa khóa. Hai giờ sáng nó nhớ nguyên văn chuyện quê độ hồi lớp bảy.',
   'Mua máy chạy bộ để khỏe. Giờ máy khỏe nhất nhà, ngày nào cũng gánh một chồng quần áo.',
   'Hên lắm mới xui được vậy: quên áo mưa đúng hôm mưa to, mang áo mưa đúng hôm nắng gắt.',
   'Bị chen hàng vẫn cười, bị giao việc vẫn dạ. Ai cũng bảo thiếu cái áo cà sa là thành Phật.',
-  'Uống nước ấm, ngủ sớm, bớt nghĩ. Ba lời khuyên ai cũng thuộc, nhất là lúc hai giờ sáng.',
+  'Bác sĩ dặn bớt căng thẳng. Bần tăng ghi vào lịch, tới hạn chưa bớt được, càng căng thẳng.',
   'Qua tám mươi mốt kiếp nạn mới biết: kiếp nạn thứ tám mươi hai là sáng thứ Hai tuần sau.',
   'Đời không cần thắng mỗi ngày. Hôm nào thua đời 1:0 thì về ăn bát mì, mai đá tiếp hiệp hai.',
 ] as const;
@@ -241,7 +243,7 @@ export const DICTATION_GAME_CHAPTER_SCRIPTURES: readonly DictationGameChapterScr
       chapter: 1,
       title: 'Kinh Thử Việc',
       text: [
-        'Kiếp này, bần tăng không tu trên núi mà tu ở công ty. Ngày đầu đi làm, bần tăng mặc sơ mi trắng ủi phẳng, đến sớm hơn giờ hẹn bốn mươi phút. Bác bảo vệ nhìn từ đầu đến chân rồi hỏi: “Đi phỏng vấn hả con? Chín giờ nhân sự mới lên.” Bần tăng gật đầu, ngồi chờ ở sảnh như chờ khám bệnh.',
+        'Kiếp này, bần tăng không tu trên núi mà tu ở công ty. Ngày đầu đi làm, bần tăng mặc sơ mi trắng ủi phẳng, đến sớm hơn giờ hẹn bốn mươi phút. Bác bảo vệ nhìn từ đầu đến chân rồi hỏi: “Đi phỏng vấn hả con? Chín giờ nhân sự mới lên. Mà vô được thì hỏi giùm bác, tất niên có phần bảo vệ không nha.” Bần tăng hứa liền, rồi ngồi chờ ở sảnh như chờ khám bệnh.',
         'Chín rưỡi, chị nhân sự dẫn bần tăng đi một vòng, giới thiệu với mười bảy người. Anh Bát ngồi gần cửa sổ, miệng đang nhai bánh mì, vẫy tay: “Chào em, có gì cứ hỏi anh.” Anh Tĩnh ngồi góc trong, đeo tai nghe, gật đầu đúng một cái rồi không ngẩng lên thêm lần nào.',
         'Mười giờ, bần tăng được thêm vào nhóm chat công ty. Chưa kịp gửi câu “Em chào cả nhà ạ” kèm sticker cúi chào, đã có ba tin nhắn riêng: “Em mới hả? Tiện in giúp chị bộ hồ sơ.” “Em ơi, đặt cơm trưa cho phòng mình nhé.” “Em biết sửa máy in không?” Bần tăng không biết sửa máy in. Đến chiều thì biết.',
         'Cuối ngày, sếp gọi vào phòng hỏi cảm nhận. Bần tăng thật thà: “Dạ mọi người dễ thương, việc cũng nhẹ ạ.” Sếp cười rất hiền: “Tốt quá. Vậy từ mai em nhận thêm phần của bạn vừa nghỉ nhé.” Lúc đó bần tăng mới hiểu vì sao trên bàn mình có sẵn một chậu cây đang héo.',
@@ -317,7 +319,7 @@ export const DICTATION_GAME_CHAPTER_SCRIPTURES: readonly DictationGameChapterScr
         'Chiều mùng Bốn, bần tăng chào cả nhà lên phố. Dì Ba tiễn ra tận cổng, dúi vào tay một đòn bánh tét và hũ dưa hành: “Lên đó ăn uống đàng hoàng, đừng thức khuya.” Rồi dì nói nhỏ: “Năm sau nhớ dẫn ai về cho dì coi mặt nha.” Trên xe, bần tăng ăn một khoanh bánh tét, chợt hiểu: dì hỏi nhiều vậy, có khi chỉ vì cả năm dì được gặp mình đúng mấy ngày.',
       ].join('\n\n'),
       moral:
-        'Câu hỏi của họ hàng giống bánh tét Tết: hơi khó nuốt, nhưng gói bên trong toàn là thương.',
+        'Câu hỏi của họ hàng giống bánh tét: không ăn thì bị ép, ăn rồi thì được gói thêm mang về.',
     },
     {
       id: 'chapter-7',
@@ -326,12 +328,12 @@ export const DICTATION_GAME_CHAPTER_SCRIPTURES: readonly DictationGameChapterScr
       text: [
         'Thứ Bảy, bần tăng đi đám cưới bạn cấp ba. Vừa bước vào sảnh, một người lao tới ôm chầm: “Trời ơi lâu quá không gặp! Dạo này sao rồi? Nhớ ghê luôn á!” Bần tăng ôm lại, cười tươi, nói “nhớ lắm luôn”, trong đầu thì đang lục hết danh bạ từ mẫu giáo đến đại học mà vẫn không ra tên.',
         'Người đó hỏi tiếp: “Còn làm chỗ cũ không?” Bần tăng đáp: “Cũng cũng.” Câu này rất an toàn, vì đúng với cả người đang làm lẫn người đã nghỉ, và không ai dám hỏi thêm. Hai bên nói chuyện thêm mười phút, toàn những câu như “nhìn khác quá ha”, “vẫn vậy mà”, “bữa nào cà phê nha”. Không ai gọi tên ai.',
-        'Vào bàn, chị đồng nghiệp cũ khen áo bần tăng đẹp, hỏi mua ở đâu. Bần tăng chưa kịp mở miệng, chị đã quay sang khen áo người bên cạnh, hỏi đúng câu đó. Bần tăng ngộ ra, câu “mua ở đâu vậy” không cần trả lời, giống câu “khỏe không” trong thang máy. Nó chỉ có nghĩa là: tôi có thấy bạn.',
+        'Vào bàn, chị đồng nghiệp cũ khen áo bần tăng đẹp, hỏi mua ở đâu. Bần tăng chưa kịp mở miệng, chị đã quay sang khen áo người bên cạnh, hỏi đúng câu đó. Câu “mua ở đâu vậy” thật ra không cần trả lời, giống câu “khỏe không” trong thang máy. Nó chỉ có nghĩa là: tôi có thấy bạn.',
         'Tới lúc chụp ảnh với cô dâu chú rể, ai cũng thành nhiếp ảnh gia. “Nghiêng mặt qua trái chút.” “Đứng chỗ có đèn kìa.” “Chụp lại đi, tui nhắm mắt.” Bảy tấm sau, ảnh được đăng lên với dòng “Hạnh phúc của bạn là hạnh phúc của tụi mình”. Trong ảnh ai cũng rạng rỡ. Ngoài ảnh, ba người đang nhắn riêng cho nhau: “Ủa ông đứng giữa là ai vậy?”',
         'Lúc về, người lạ ban đầu lại vẫy tay: “Bữa nào cà phê nha, nhắn tui đó!” Bần tăng gật đầu: “Chắc chắn luôn!” Cả hai đều biết bữa đó sẽ không bao giờ có ngày. Về đến nhà, bần tăng lục danh bạ thêm lần nữa, vẫn không ra tên. Còn người kia, chắc cũng đang lục danh bạ y như vậy.',
       ].join('\n\n'),
       moral:
-        'Giả trân một chút cho nhau dễ chịu thì gọi là xã giao. Giả trân cả đời thì gọi là mệt.',
+        'Quên tên nhau không sao. Miễn hai bên cùng quên thì vẫn tính là thân.',
     },
     {
       id: 'chapter-8',
@@ -342,10 +344,10 @@ export const DICTATION_GAME_CHAPTER_SCRIPTURES: readonly DictationGameChapterScr
         'Tới nơi, quán cà phê đồi thông đông như chợ Tết. Muốn có tấm ảnh “một mình giữa thiên nhiên”, bần tăng xếp hàng hai mươi phút, đứng đúng vạch sơn dưới sàn, được nhân viên chụp giúp ba tấm rồi mời người kế tiếp. Bần tăng nhìn đồi thông, đồi thông nhìn hai chục người tạo dáng y hệt nhau. Không ai tìm lại được chính mình, nhưng ai cũng có ảnh.',
         'Tối đó có buổi “thiền chữa lành năng lượng”. Thầy nói giọng rất trầm: “Con không nghèo. Con chỉ đang chặn dòng tiền bằng tư duy thiếu thốn.” Cả phòng gật gù. Cuối buổi, thầy giới thiệu khóa nâng cao “Mở khóa dòng tiền”, giá ưu đãi chỉ trong hôm nay. Bần tăng nhận ra có một dòng tiền đang được mở khóa thật, chỉ là nó chảy về phía thầy.',
         'Ngày thứ ba trời mưa. Bần tăng không đi đâu cả, nằm trong phòng, tắt thông báo nhóm công ty, ngủ một giấc tròn mười tiếng không mơ thấy sếp. Chiều xuống chợ ăn bát bánh căn nóng, ngồi nghe bà bán hàng kể con gái bà làm trong Sài Gòn, Tết này không về. Bần tăng thấy nhẹ người lạ kỳ, mà không cần ai hướng dẫn hít vào thở ra.',
-        'Về đến nhà, bần tăng mở sao kê. Vé xe, phòng, cà phê, áo len, cộng thêm khóa học suýt đăng ký, đủ để ăn mì thêm vài tháng. Bần tăng ngộ ra: thứ chữa lành mình là giấc ngủ dài, bát bánh căn và cái điện thoại tắt thông báo. Ba thứ đó ở nhà cũng có, chỉ là trước giờ bần tăng chưa bao giờ cho phép mình dùng.',
+        'Về đến nhà, bần tăng mở sao kê. Vé xe, phòng, cà phê, áo len, cộng lại đủ ăn mì ba tháng. Tính kỹ thì cả chuyến dùng được đúng hai thứ: một bát bánh căn và một giấc ngủ mười tiếng. Đó là giấc ngủ đắt nhất đời bần tăng, trong khi ở nhà có sẵn cái giường. Sáng thứ Hai, bần tăng bật lại thông báo nhóm công ty. Bốn trăm tin. Vết thương mở ra đúng chỗ cũ, coi như đã về tới nhà.',
       ].join('\n\n'),
       moral:
-        'Không cần đi thật xa để chữa lành. Tắt thông báo, ngủ sớm: miễn phí, không cần check-in.',
+        'Đi trốn công việc thì đừng mang điện thoại. Mà không mang điện thoại thì lấy gì khoe là đang trốn.',
     },
     {
       id: 'chapter-9',
@@ -355,11 +357,11 @@ export const DICTATION_GAME_CHAPTER_SCRIPTURES: readonly DictationGameChapterScr
         'Sáng sinh nhật ba mươi, bần tăng trở mình và nghe một tiếng “rắc” từ lưng. Không ngã, không khiêng vác gì, chỉ là trở mình. Bần tăng nằm im, cảm nhận rõ cơ thể đang gửi thông báo: “Chúc mừng bạn đã mở khóa cấp độ mới. Từ nay đau lưng không cần lý do.”',
         'Hồi nhỏ, bần tăng mong lớn thật nhanh để được tự do: tự đi chơi, tự thức khuya, tự ăn kem không ai cấm. Giờ lớn rồi, tự do thật: tự đóng tiền nhà, tự đóng tiền điện, tự đi khám răng, tự gọi thợ sửa máy giặt. Kem thì vẫn được ăn, nhưng ăn xong phải tự lo vụ đau họng.',
         'Đêm đó, đúng hai giờ sáng, não tự mở cuộc họp tổng kết. Nội dung gồm: câu nói hớ năm lớp bảy, tin nhắn gửi nhầm năm ngoái, việc ngày mai chưa làm, và câu hỏi lớn “mình đang làm gì với đời mình”. Bần tăng cố ngủ, não bảo cuộc họp chưa kết thúc. Bần tăng chuyển sang đếm cừu, đếm tới con thứ ba trăm thì não hỏi: “Ủa, sao lại là cừu?”',
-        'Sáng hôm sau, mẹ gọi chúc mừng sinh nhật. Bần tăng than đau lưng, mất ngủ, ba mươi tuổi mà chưa có gì trong tay. Mẹ cười: “Ba mươi mà tưởng già hả? Hồi mẹ ba mươi, con mới biết bò, nhà còn chưa có tủ lạnh.” Rồi mẹ dặn: uống nước ấm, ngủ sớm, bớt nghĩ. Ba lời khuyên ai cũng thuộc, nhưng nghe giọng mẹ nói thì tự nhiên thấy làm được.',
-        'Tối đó bần tăng không lướt mạng. Bần tăng pha ly nước ấm, nhắn cho anh Bát và anh Tĩnh: “Cuối tuần đi ăn lẩu không?” Anh Bát trả lời sau ba giây: “+1 máy.” Anh Tĩnh, sau nửa tiếng, gửi đúng một chữ: “Đi.” Bần tăng tắt đèn, ngủ lúc mười một giờ, lần đầu tiên trong năm. Làm người lớn, hóa ra không phải là có hết mọi thứ, mà là biết thế nào là đủ để ngủ ngon.',
+        'Sáng hôm sau, mẹ gọi chúc mừng sinh nhật. Bần tăng than đau lưng, mất ngủ, ba mươi tuổi mà chưa có gì trong tay. Mẹ cười: “Ba mươi mà tưởng già hả? Hồi mẹ ba mươi, nhà chưa có tủ lạnh, mà con cũng chưa có.” Rồi mẹ dặn: uống nước ấm, ngủ sớm, bớt nghĩ. Ba lời khuyên ai cũng thuộc, nhưng nghe giọng mẹ nói thì tự nhiên thấy làm được.',
+        'Tối đó bần tăng không lướt mạng. Bần tăng pha ly nước ấm, nhắn cho anh Bát và anh Tĩnh: “Cuối tuần đi ăn lẩu không?” Anh Bát trả lời sau ba giây: “+1 máy.” Anh Tĩnh, sau nửa tiếng, gửi đúng một chữ: “Đi.” Bần tăng tắt đèn, ngủ lúc mười một giờ, lần đầu tiên trong năm. Não vẫn mở họp lúc hai giờ sáng như thường lệ. Có điều lần này không ai tới dự.',
       ].join('\n\n'),
       moral:
-        'Lớn rồi thì đau lưng là chuyện bình thường. Ngủ ngon mới là thành tựu.',
+        'Trưởng thành là đau lưng không cần lý do, và rủ nhau đi ăn lẩu cũng không cần lý do.',
     },
   ];
 
@@ -373,7 +375,7 @@ export const DICTATION_GAME_FINAL_SCRIPTURE: DictationGameFinalScripture = {
     'Bần tăng gói chồng kinh trắng lại, mang về. Sáng thứ Hai, bần tăng vẫn đi làm, vẫn nhận tin “em rảnh không”, vẫn bị dì Ba nhắn hỏi có bồ chưa. Đời không khác đi chút nào. Chỉ có bần tăng khác: cười sớm hơn một chút, nổi nóng chậm hơn một chút, và biết rằng kiếp nạn thứ tám mươi hai sẽ tới, y như sáng thứ Hai sẽ tới.',
   ].join('\n\n'),
   moral:
-    'Chân kinh không có chữ, vì chữ đã nằm hết trên đường đi. Đời thì vẫn vậy, chỉ là mình bớt quạu hơn.',
+    'Kinh không có chữ nào là kinh hay nhất: đọc không mỏi mắt, mà cãi cũng không lại.',
 };
 
 /** Split a page's story into its trimmed, non-empty paragraphs. */

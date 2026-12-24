@@ -34,6 +34,8 @@ export type TranscriptResult =
       channel: string;
       durationMs: number;
       thumbnailUrl: string;
+      /** Present only when the owner blocks playing outside YouTube. */
+      playableInEmbed?: false;
       track: TranscriptTrackKind;
       /** BCP-47 language of the chosen track, e.g. `en`, `en-US`. */
       lang: string;

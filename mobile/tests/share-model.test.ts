@@ -6,10 +6,12 @@ import {
   DICTATION_GAME_SHARE_BRAND,
   DICTATION_GAME_SHARE_HEIGHT,
   DICTATION_GAME_SHARE_WIDTH,
+  wrapShareText,
+} from '@riff/lib/share-text';
+import {
   dictationGameNgoShareLabel,
   dictationGameShareNgoCard,
   dictationGameSharePageCard,
-  wrapShareText,
 } from '@/game/share-model';
 
 function page(id: string) {
@@ -174,5 +176,23 @@ describe('wrapShareText', () => {
     const block = wrapShareText('abcdefghij', 30, 10, measure10);
     expect(block.lines.every((line) => measure10(line) <= 30)).toBe(true);
     expect(block.lines.join('')).toBe('abcdefghij');
+  });
+});
+
+describe('the tier of a shared ngộ card', () => {
+  const source = {
+    volume: 1,
+    tribulation: 5,
+    chapter: 1,
+    chapterName: 'Thạch Hầu Xuất Thế',
+    opened: true,
+    text: 'Một dòng ngộ.',
+  };
+
+  it('travels with the card, Thường when none is named', () => {
+    expect(
+      dictationGameShareNgoCard({ ...source, tier: 'epic' })?.tier,
+    ).toBe('epic');
+    expect(dictationGameShareNgoCard(source)?.tier).toBe('common');
   });
 });

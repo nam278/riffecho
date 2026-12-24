@@ -1,0 +1,54 @@
+/**
+ * Channel and card meta in Vietnamese. The InnerTube requests ask for English
+ * (`hl: 'en'`) because the reply parsers go by what a text says, so the app
+ * translates the few shapes it shows. An unknown text stays as it came.
+ */
+
+/** `23.1M`, `319,708` → `23,1 Tr`, `319.708` (nghìn, triệu, tỷ: N, Tr, T). */
+function viCount(amount: string, unit: string | undefined): string {
+  const swapped = amount.replace(/[.,]/g, (mark) => (mark === '.' ? ',' : '.'));
+  const word = { K: ' N', M: ' Tr', B: ' T' }[unit ?? ''] ?? '';
+  return `${swapped}${word}`;
+}
+
+const COUNTED = /^([\d.,]+)([KMB])? (\w+)$/;
+
+export function viSubscribers(text: string): string {
+  const [, amount, unit, noun] = COUNTED.exec(text) ?? [];
+  return amount !== undefined && /^subscribers?$/.test(noun ?? '')
+    ? `${viCount(amount, unit)} người đăng ký`
+    : text;
+}
+
+export function viViews(text: string): string {
+  if (text === 'No views') return 'Chưa có lượt xem';
+  const [, amount, unit, noun] = COUNTED.exec(text) ?? [];
+  if (amount === undefined) return text;
+  if (/^views?$/.test(noun ?? '')) return `${viCount(amount, unit)} lượt xem`;
+  return noun === 'watching'
+    ? `${viCount(amount, unit)} người đang xem`
+    : text;
+}
+
+const UNITS: Record<string, string> = {
+  second: 'giây',
+  minute: 'phút',
+  hour: 'giờ',
+  day: 'ngày',
+  week: 'tuần',
+  month: 'tháng',
+  year: 'năm',
+};
+const PREFIXES: Record<string, string> = {
+  Streamed: 'Phát trực tiếp ',
+  Premiered: 'Công chiếu ',
+};
+const AGO =
+  /^(?:(Streamed|Premiered) )?(\d+) (second|minute|hour|day|week|month|year)s? ago$/;
+
+export function viPublished(text: string): string {
+  const [, prefix, amount, unit] = AGO.exec(text) ?? [];
+  return amount === undefined
+    ? text
+    : `${PREFIXES[prefix ?? ''] ?? ''}${amount} ${UNITS[unit ?? '']} trước`;
+}

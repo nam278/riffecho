@@ -110,7 +110,9 @@ export function LookupSheet({
   onBtwCommand,
 }: LookupSheetProps) {
   const closeRef = useRef<HTMLButtonElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
+  // The shared Input is a function component (React 18 drops its `ref`),
+  // so the field is reached through the native form element.
+  const formRef = useRef<HTMLFormElement>(null);
   const [draft, setDraft] = useState(initialText);
   // A prefilled query shows its loading row on the very first frame —
   // the sheet must never mount into the idle hint and only start
@@ -229,7 +231,7 @@ export function LookupSheet({
   // Mount-only: focus the input for a manual open (a prefilled search
   // runs at once and must not pop the keyboard over the result);
   // auto-run a prefilled selection; stop speech on unmount. A prefilled
-  // `/btw …` (Home input or Player selection) hands off to the chat
+  // `/btw …` (Player selection) hands off to the chat
   // instead of looking up — never fire a dictionary/AI request with it
   // (#184 review); while `/btw` is locked it only shows the hint.
   useEffect(() => {
@@ -239,13 +241,13 @@ export function LookupSheet({
         onBtwCommand(btw.question);
       } else {
         setBtwHint(true);
-        inputRef.current?.focus();
+        formRef.current?.querySelector('input')?.focus();
       }
     } else if (normalizeLookupText(draft).length > 0) {
       closeRef.current?.focus();
       runRef.current(draft);
     } else {
-      inputRef.current?.focus();
+      formRef.current?.querySelector('input')?.focus();
     }
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') requestClose();
@@ -418,7 +420,7 @@ export function LookupSheet({
         >
           <X aria-hidden="true" className="size-5" />
         </button>
-        <div className="flex items-center gap-1 pr-12">
+        <div className="flex items-center gap-3 pr-12">
           {history.length > 0 ? (
             <button
               aria-label="Quay lại tra từ trước"
@@ -457,6 +459,7 @@ export function LookupSheet({
             event.preventDefault();
             submit();
           }}
+          ref={formRef}
         >
           <Input
             aria-label="Từ hoặc cụm cần tra"
@@ -470,7 +473,6 @@ export function LookupSheet({
               event.currentTarget.scrollIntoView({ block: 'nearest' })
             }
             placeholder="Nhập từ hoặc cụm tiếng Anh…"
-            ref={inputRef}
             spellCheck={false}
             value={draft}
           />
