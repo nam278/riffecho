@@ -7,12 +7,14 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import type { PlaylistOpen } from '@/state/playlist-recents';
 import type { VideoSource } from '@/state/video-source';
 import {
   ChannelNotFoundError,
   fetchChannelVideos,
   fetchMoreChannelVideos,
 } from '@/state/youtube-channel';
+import { videoCount } from '@/state/youtube-format';
 import {
   fetchMorePlaylistVideos,
   fetchPlaylistVideos,
@@ -61,6 +63,23 @@ export function viewId(target: ViewTarget): string {
   return target.kind === 'channel'
     ? target.channel.channelId
     : target.playlist.playlistId;
+}
+
+/** What a video opened from a playlist is remembered with. */
+export function playlistOpen(
+  source: VideoSource | undefined,
+  view: ListView | null = null,
+): PlaylistOpen | undefined {
+  if (source?.kind !== 'playlist') return undefined;
+  const listed = view?.kind === 'playlist' ? view.playlist : null;
+  return {
+    playlistId: source.playlistId,
+    title: source.title ?? '',
+    channel: listed?.channel ?? '',
+    videoCount: videoCount(listed?.videoCountText ?? ''),
+    // A row of 0 is a video the list did not have.
+    position: source.row || source.linkIndex,
+  };
 }
 
 /** The source of a video picked in this view. */

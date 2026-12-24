@@ -9,11 +9,12 @@ import { z } from 'zod';
 import type { StorageAreaLike } from '@riff/lib/storage';
 
 import { isPlaylistId } from '@/state/innertube';
+import { turns, validEntries } from '@/state/kept-list';
 
 export const PLAYLISTS_KEY = 'mobile:playlists';
 export const MAX_PLAYLISTS = 10;
-/** Above the videos the app can keep (50 stored + 20 without sentences). */
-const MAX_MARKS = 100;
+/** Above the videos the app can keep (200 stored + 20 without sentences). */
+const MAX_MARKS = 300;
 
 const time = z.number().finite().nonnegative();
 const count = z.number().int().positive();
@@ -60,29 +61,15 @@ export type BeforeOpen = { stored: boolean; openedAt: number };
 type Area = Pick<StorageAreaLike, 'get' | 'set'>;
 
 /** One key holds everything, so reads and writes take turns. */
-let turn: Promise<unknown> = Promise.resolve();
-
-function queued<T>(task: () => Promise<T>): Promise<T> {
-  const run = turn.then(task, task);
-  turn = run.catch(() => undefined);
-  return run;
-}
-
-function valid<T>(schema: z.ZodType<T>, list: unknown): T[] {
-  if (!Array.isArray(list)) return [];
-  return list.flatMap((item) => {
-    const parsed = schema.safeParse(item);
-    return parsed.success ? [parsed.data] : [];
-  });
-}
+const queued = turns();
 
 async function read(area: Area): Promise<Playlists> {
   const value = (await area.get(PLAYLISTS_KEY))[PLAYLISTS_KEY] as
     | Partial<Record<keyof Playlists, unknown>>
     | undefined;
   return {
-    playlists: valid(entrySchema, value?.playlists),
-    videos: valid(markSchema, value?.videos),
+    playlists: validEntries(entrySchema, value?.playlists),
+    videos: validEntries(markSchema, value?.videos),
   };
 }
 

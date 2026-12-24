@@ -89,7 +89,13 @@ import {
   resolveResume,
   saveActiveSegment,
 } from '@/state/library';
-import { PLAYLISTS_KEY, type PlaylistOpen } from '@/state/playlist-recents';
+import { playlistOpen } from '@/state/browse';
+import {
+  PLAYLISTS_KEY,
+  readPlaylists,
+  recordPlaylistOpen,
+  type PlaylistOpen,
+} from '@/state/playlist-recents';
 import { reloadPlaylist, resumePlaylist } from '@/state/playlist-resume';
 import {
   createIndexedDbArea,
@@ -372,6 +378,17 @@ describe('going back to a playlist', () => {
     expect(await rows()).toEqual([`${LIST} @ three`]);
   });
 
+  it('opens the new first one when the first video is gone', async () => {
+    await open('one', from({ position: 1 }));
+    net.playlist = playlistReply(['two', 'three']);
+
+    expect(await resume()).toMatchObject({
+      videoId: videoId('two'),
+      source: { row: 1 },
+    });
+    expect(await rows()).toEqual([`${LIST} @ two`]);
+  });
+
   it('opens the last one when the video gone was last', async () => {
     await open('five', from({ position: 5 }));
     net.playlist = playlistReply(['one', 'two']);
@@ -530,5 +547,44 @@ describe('a playlist that takes too long', () => {
       notice: 'failed',
     });
     expect(done?.after).toBeLessThanOrEqual(7_000);
+  });
+});
+
+describe('what is kept beside the videos', () => {
+  it('marks as many videos as the app can keep', async () => {
+    // 200 stored and 20 without sentences: a lost mark would give a video
+    // studied only in a playlist a row of its own.
+    for (let n = 0; n < 220; n += 1) {
+      await recordPlaylistOpen(
+        mobileStorageArea,
+        from(),
+        {
+          videoId: String(n).padStart(11, '0'),
+          title: `Video ${n}`,
+          thumbnailUrl: '',
+        },
+        { stored: false, openedAt: 0 },
+        n,
+      );
+    }
+
+    expect((await readPlaylists(mobileStorageArea)).videos).toHaveLength(220);
+  });
+});
+
+describe('the playlist a row is opened from', () => {
+  it('takes the place from the link when the row has none', () => {
+    const source = {
+      kind: 'playlist',
+      playlistId: LIST,
+      title: null,
+      row: 0,
+      linkIndex: 7,
+    } as const;
+
+    expect(playlistOpen(source)).toMatchObject({ position: 7 });
+    expect(playlistOpen({ ...source, linkIndex: null })).toMatchObject({
+      position: null,
+    });
   });
 });

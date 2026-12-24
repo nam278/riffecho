@@ -39,7 +39,7 @@ import {
 import { classifyHomeInput, type ChannelLink } from '@/state/home-input';
 import { asCaptionGap } from '@/state/watch-only';
 import { rememberChannel } from '@/state/channel-ids';
-import { clockMs, videoCount } from '@/state/youtube-format';
+import { clockMs } from '@/state/youtube-format';
 import { useBackDismiss } from '@/app/use-back';
 import { BtwSheet } from '@/screens/BtwSheet';
 import { ROW_CARD, ROW_DELETE, ROW_TAP } from '@/screens/card-row';
@@ -54,6 +54,7 @@ import {
 } from '@/state/ai-config';
 import {
   createBrowseMemory,
+  playlistOpen,
   sourceFrom,
   useBrowse,
   viewId,
@@ -66,7 +67,6 @@ import {
   createMobileLookup,
   type LookupSettingsSnapshot,
 } from '@/state/lookup';
-import type { PlaylistOpen } from '@/state/playlist-recents';
 import {
   resumePlaylist,
   type PlaylistNotice,
@@ -149,22 +149,6 @@ function linkedChannel(channelId: string, handle: string): YoutubeChannel {
 function viewChannel(view: ListView | null): string {
   if (view === null) return '';
   return view.kind === 'channel' ? view.channel.name : view.playlist.channel;
-}
-
-/** What a video opened from a playlist is remembered with. */
-function playlistOpen(
-  source: VideoSource | undefined,
-  view: ListView | null = null,
-): PlaylistOpen | undefined {
-  if (source?.kind !== 'playlist') return undefined;
-  const listed = view?.kind === 'playlist' ? view.playlist : null;
-  return {
-    playlistId: source.playlistId,
-    title: source.title ?? '',
-    channel: listed?.channel ?? '',
-    videoCount: videoCount(listed?.videoCountText ?? ''),
-    position: source.row ?? source.linkIndex,
-  };
 }
 
 /** One row of the recents: the playlist's, or the video's own. */

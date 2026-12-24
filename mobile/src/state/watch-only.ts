@@ -14,6 +14,8 @@ import {
 } from '@riff/lib/storage';
 import { PARSER_VERSION } from '@riff/lib/youtube';
 
+import { turns, validEntries } from '@/state/kept-list';
+
 export const WATCH_ONLY_KEY = 'mobile:watch-only';
 /** Few, beside the stored videos: those never give way to these. */
 export const MAX_WATCH_ONLY = 20;
@@ -63,21 +65,11 @@ export type WatchOnlyVideo = z.infer<typeof watchOnlySchema>;
 type Area = Pick<StorageAreaLike, 'get' | 'set'>;
 
 /** One key holds every entry, so reads and writes take turns. */
-let turn: Promise<unknown> = Promise.resolve();
-
-function queued<T>(task: () => Promise<T>): Promise<T> {
-  const run = turn.then(task, task);
-  turn = run.catch(() => undefined);
-  return run;
-}
+const queued = turns();
 
 async function read(area: Area): Promise<WatchOnlyVideo[]> {
   const value = (await area.get(WATCH_ONLY_KEY))[WATCH_ONLY_KEY];
-  if (!Array.isArray(value)) return [];
-  return value.flatMap((entry) => {
-    const parsed = watchOnlySchema.safeParse(entry);
-    return parsed.success ? [parsed.data] : [];
-  });
+  return validEntries(watchOnlySchema, value);
 }
 
 async function write(area: Area, videos: WatchOnlyVideo[]): Promise<void> {
