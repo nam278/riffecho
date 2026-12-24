@@ -131,8 +131,8 @@ function createVideo() {
   return { clock, player, video };
 }
 
-/** Shows or hides the document, as a tab switch does to the page in it. */
-export function setVisibility(hidden: boolean) {
+/** What the document says of itself; no event. */
+function stubVisibility(hidden: boolean) {
   Object.defineProperty(document, 'visibilityState', {
     configurable: true,
     get: () => (hidden ? 'hidden' : 'visible'),
@@ -141,6 +141,11 @@ export function setVisibility(hidden: boolean) {
     configurable: true,
     get: () => hidden,
   });
+}
+
+/** Shows or hides the document, as a tab switch does to the page in it. */
+export function setVisibility(hidden: boolean) {
+  stubVisibility(hidden);
   document.dispatchEvent(new Event('visibilitychange'));
 }
 
@@ -151,23 +156,13 @@ export function setVisibility(hidden: boolean) {
  */
 function tellTabHidden(listeners: EventListenerOrEventListenerObject[]) {
   const before = document.visibilityState === 'hidden';
-  const show = (hidden: boolean) => {
-    Object.defineProperty(document, 'visibilityState', {
-      configurable: true,
-      get: () => (hidden ? 'hidden' : 'visible'),
-    });
-    Object.defineProperty(document, 'hidden', {
-      configurable: true,
-      get: () => hidden,
-    });
-  };
-  show(true);
+  stubVisibility(true);
   const event = new Event('visibilitychange');
   for (const listener of listeners) {
     if (typeof listener === 'function') listener(event);
     else listener.handleEvent(event);
   }
-  show(before);
+  stubVisibility(before);
 }
 
 /** A stored index with these settings; the four without a default are filled. */

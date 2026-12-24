@@ -115,11 +115,14 @@ export type DictationController = {
   check: () => void;
   /** Xem đáp án: mark revealed, stop audio and lock checking until Thử lại. */
   reveal: () => void;
-  /** Thử lại: clear the entry and draft, then replay one pass. */
-  /** `silent`: open the sentence again without playing it. */
+  /**
+   * Thử lại: clear the entry and draft, then replay one pass. `silent` opens
+   * the sentence again without playing it.
+   */
   retry: (options?: { silent?: boolean }) => void;
   /** Làm lại từ đầu: fresh session at the first sentence, then one pass. */
   restart: () => void;
+  /** Dừng: silence the running pass without asking for another. */
   stop: () => void;
   /** Invalidate queued/in-flight playback before leaving the mode. */
   cancel: () => void;
