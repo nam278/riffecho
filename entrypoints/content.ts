@@ -28,7 +28,10 @@ import type {
   LoopEvent,
   Msg,
 } from '../lib/messages';
-import { PAGE_SUBTITLE_LOOKUP_PAUSE_ATTRIBUTE } from '../lib/page-subtitle';
+import {
+  PAGE_SUBTITLE_LOOKUP_OPEN_ATTRIBUTE,
+  PAGE_SUBTITLE_LOOKUP_PAUSE_ATTRIBUTE,
+} from '../lib/page-subtitle';
 import {
   createPlayerDataRequest,
   readPlayerDataReply,
@@ -104,6 +107,7 @@ export default defineContentScript({
     document.addEventListener('visibilitychange', handleVisibilityChange);
     document.addEventListener('ratechange', handleRateChange, true);
     document.addEventListener('ended', handleEnded, true);
+    document.addEventListener('play', handlePlay, true);
     window.addEventListener('yt-navigate-finish', handleNavigate);
     document.addEventListener('yt-navigate-finish', handleNavigate);
     document.addEventListener('yt-page-data-updated', handleNavigate);
@@ -471,6 +475,14 @@ async function resumeVideo(): Promise<CommandResponse> {
   }
 
   cancelAdResume();
+  // A card is still open on the subtitle strip: it takes the pause over.
+  const openStrip = document.querySelector(
+    `[${PAGE_SUBTITLE_LOOKUP_OPEN_ATTRIBUTE}]`,
+  );
+  if (openStrip && video.paused) {
+    openStrip.setAttribute(PAGE_SUBTITLE_LOOKUP_PAUSE_ATTRIBUTE, '');
+    return { ok: true };
+  }
   return playFromHere(video);
 }
 
@@ -623,6 +635,14 @@ function tick(timestamp: number): void {
   }
 
   scheduleTick();
+}
+
+/** A video that plays again has taken back a strip lookup's pause. */
+function handlePlay(event: Event): void {
+  const video = findVideo();
+  if (video && event.target === video && !video.paused) {
+    stripLookupPause()?.removeAttribute(PAGE_SUBTITLE_LOOKUP_PAUSE_ATTRIBUTE);
+  }
 }
 
 /** The subtitle strip's host while its lookup holds the video paused. */

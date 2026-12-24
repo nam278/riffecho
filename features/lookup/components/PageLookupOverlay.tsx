@@ -79,6 +79,7 @@ export function PageLookupOverlay({
   topLayer = false,
   onVideoPauseForLookup,
   onVideoResumeAfterLookup,
+  onCardsOpen,
   onCardsGone,
 }: {
   settings: PageLookupSettings;
@@ -98,7 +99,9 @@ export function PageLookupOverlay({
    */
   onVideoPauseForLookup?: () => boolean;
   onVideoResumeAfterLookup?: () => void;
-  /** No card is open, whether or not the video was given back. */
+  /** A card, a preview chip or the explain offer opened. */
+  onCardsOpen?: () => void;
+  /** The last of them closed, or the overlay went with one still open. */
   onCardsGone?: () => void;
   /**
    * Raise the card stack into the top layer while cards exist. The page
@@ -314,13 +317,17 @@ export function PageLookupOverlay({
   }, [closeAll, topLayer]);
 
   const openCardCount = lookup.cards.length + (sentenceExplain === null ? 0 : 1);
+  // A preview chip counts: it takes the pause over from the explain offer.
+  const cardsOpen = openCardCount > 0;
+  const cardsOpenRef = useRef(onCardsOpen);
+  cardsOpenRef.current = onCardsOpen;
   const cardsGoneRef = useRef(onCardsGone);
   cardsGoneRef.current = onCardsGone;
   useEffect(() => {
-    if (openCardCount === 0) {
-      cardsGoneRef.current?.();
-    }
-  }, [openCardCount]);
+    if (!cardsOpen) return;
+    cardsOpenRef.current?.();
+    return () => cardsGoneRef.current?.();
+  }, [cardsOpen]);
   useLayoutEffect(() => {
     if (!topLayer) {
       return;
