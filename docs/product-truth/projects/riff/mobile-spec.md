@@ -382,11 +382,11 @@ type Route =
 - Tàng Kinh Các: chọn quyển, list 9 trang + final; reader full-screen; arrow keys chỉ dành cho tablet có keyboard (optional). Tab **Ngộ** là lưới thẻ dùng chung với extension (`components/game/NgoCardGrid.tsx`, design spec “Tàng Kinh Các”, 2026-12-24): 9 chặng × 9 thẻ, ba cột, thẻ lớn có **Chia sẻ**; Android back đóng thẻ lớn trước khi rời màn hình.
 - Thỉnh Kinh: thẻ ghi rõ kết quả ván/quyển kế và áp dụng ngay khi bấm (như extension `PrestigeCard` — không bước xác nhận thứ hai vì Thỉnh Kinh không phá dữ liệu), reset journey, mở quyển kế; giữ level/XP/streak/scripture/ngộ.
 - Xoá hành trình: xác nhận 2 bước; chỉ xoá `game:dictation` + `game:play`.
-- **Luật game mới (2026-12-24, cùng engine `lib/dictation-game` và storage với extension, design spec §22):** XP không bao giờ giảm; boss 400 HP cần nhiều câu; ở kiếp boss, hàng game thay “Kiếp n/81” bằng “Boss hp/400”, dòng thưởng ghi “Boss mất D HP” hoặc tên tiểu yêu chạy mất; chặng đã qua mà thiếu trang ghi “Đã qua kiếp nạn · Chưa mở trang”.
+- **Luật game mới (2026-12-24, cùng engine `lib/dictation-game` và storage với extension, design spec §22):** XP không bao giờ giảm; boss 400 HP cần nhiều câu; bảng trận đấu dùng chung (design spec “Bảng trận đấu”) hiện máu boss `hp/400` hay `Kiếp n/9` của tiểu yêu và con dấu `−N` / **Hạ!** / **Chạy!**; chặng đã qua mà thiếu trang ghi “Đã qua kiếp nạn · Chưa mở trang”.
 - Share: chọn card (chặng/ngộ/tổng kết) → render PNG 1080×1350 (cùng đường vẽ với extension, `components/game/share-canvas.ts`; ảnh ngộ mang bậc thẻ) → share sheet.
 - Hàng chỉ số: Cấp, XP, Chuỗi và số thẻ theo bậc của quyển đang chơi (`components/game/TierCounts.tsx`, design spec “Hành trình”, 2026-12-24). Cả khối thẻ là một nút mở Tàng Kinh Các ở tab Ngộ của quyển đó; quay lại (nút, vuốt hoặc Android back) thì focus về khối.
 - Game tắt: tab ẩn; Tàng Kinh Các vẫn mở từ Settings → Thiết lập chung.
-- Reduced motion: tắt shake/lunge/particle; stage `aria-hidden`, text thật cho screen reader.
+- Reduced motion: bảng trận đấu hiện thẳng trạng thái cuối; hình, ô từ và thanh Nộ `aria-hidden`, thanh máu `role="img"` có nhãn, một vùng `role="status"`, tên/số là text thật.
 
 ### 6.7. Cài đặt
 
@@ -618,7 +618,7 @@ Danh sách port:
 | `features/lookup/components/LookupCard.tsx`, `PanelLookupInput.tsx`, `LookupStack.tsx` | `features/lookup/` | bỏ page overlay |
 | `features/lookup/hooks/useTextLookup.ts`, `useLookupPreference.ts`, `tts-playback.ts`, `ai-gloss.ts`, `copy.ts` | `features/lookup/` | inject native fetch + storage |
 | `features/page-subtitle/components/PageSubtitleSettings.tsx`, `PageSubtitlePreview.tsx`; `features/page-subtitle/page-subtitle-settings-view.ts` → `lib/page-subtitle-settings.ts` | `mobile/src/screens/PageSubtitleSettings.tsx` (view-model thuần chuyển vào `lib/page-subtitle-settings.ts`) | Port cho mobile (owner 2026-12-15): chỉ surface in-video, bỏ placement toggle + preview/copy thanh dưới, control ≥44pt, preview nằm trong màn Phụ đề; style resolver dùng chung `lib/page-subtitle-style.ts` |
-| `features/dictation-game/components/*` + `art.ts` + `copy.ts` + `rules.ts` + `journey.ts` + `library.ts` + `stage.ts` + `story.ts` + `share*.ts` + CSS + `hooks/*` | `features/game/` | thay `getRiffStorage` bằng `@/platform/storage` |
+| `features/dictation-game/` (`art.ts`, portrait, `journey.ts`, `library.ts`, `share.ts`, copy, hook) | `mobile/src/game/`, `mobile/src/state/{journey-view,library-view,use-dictation-game}.ts`, `screens/{Journey,Library}.tsx` | bảng trận đấu, thẻ, canvas share và CSS đánh nhau import thẳng từ `components/game/`; store ở `lib/dictation-game` |
 | `features/translation/ai-translation*.ts`, `hooks/useRiffTranslation.ts`, `hooks/useTranslationPreference.ts`, `hooks/useSegmentTranslations.ts`, `translation-view.ts`, `youtube-translation.ts` | `features/translation/` | bỏ background messaging; gọi caption/AI trực tiếp |
 | `features/ai/copy.ts`, `features/translation/ai-translation.ts` | `features/translation/` | prompt + copy dùng chung |
 | `public/live-transcribe-worklet.js` | `public/` | |
