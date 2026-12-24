@@ -48,10 +48,10 @@ Upload graphics:
 - Icon 128×128: `public/icon/128.png`
 - Screenshots 1280×800, in order (CWS accepts at most five):
   1. `store/assets/screenshot-hero.png`
-  2. `store/assets/screenshot-popup.png`
-  3. `store/assets/screenshot-drill.png`
-  4. `store/assets/screenshot-dictation.png`
-  5. `store/assets/screenshot-style.png`
+  2. `store/assets/screenshot-drill.png`
+  3. `store/assets/screenshot-dictation.png`
+  4. `store/assets/screenshot-lesson.png`
+  5. `store/assets/screenshot-popup.png`
 - Small promo tile 440×280: `store/assets/promo-440x280.png` (optional but
   recommended)
 
@@ -124,7 +124,7 @@ Markdown tables into the 1,000-character dashboard fields.
    features as optional, not required for the core test.
 6. No account, login, payment or invite code.
 
-## 5.1. Manual QA — v1.33 (required before upload)
+## 5.1. Manual QA — v1.43 (required before upload)
 
 Run with a real Gemini key in a fresh Chrome profile and record the result next
 to each item. The automated lane cannot call Gemini Live or Gemini TTS.
@@ -165,19 +165,26 @@ to each item. The automated lane cannot call Gemini Live or Gemini TTS.
   the `Bỏ qua từ lệch đầu/cuối` toggle behaves like Nghe chép; no score or
   percentage. Thử lại replaces the take and keeps the old recording until the
   new one saves; Câu trước / Câu sau / Bỏ qua stay available after a check.
-- [ ] **Shared game:** with the game on, a first check in Luyện advances one
-  kiếp nạn and shows the ngộ/reward; retry, Câu trước, Câu sau, Bỏ qua, empty/error/
+- [ ] **Shared game:** with the game on, a first check in Luyện counts for
+  the journey (a small foe takes one sentence, a boss has 400 HP and takes
+  several) and shows the ngộ/reward; retry, Câu trước, Câu sau, Bỏ qua, empty/error/
   unavailable transcripts do not commit; a sentence already checked in Nghe
   chép does not count again in Luyện (and vice versa) in one panel session;
   game off still shows the diff but hides HUD/reward and keeps Tàng Kinh Các
   readable.
+- [ ] **Mẫu câu:** with a provider set in Settings → Luyện tập, opening the tab
+  pauses the video and sends nothing; **Tạo bài học** makes one request and
+  every quoted sentence is in the captions; **Nghe** plays that sentence once,
+  **Luyện nói** opens it in Luyện without recording; **Thêm câu** adds new
+  ones; **Xoá bài học** removes `lesson:<videoId>`; **Chép prompt cho AI khác**
+  sends nothing and works without a key.
 - [ ] **Privacy:** DevTools network shows the Live token call goes to
   `generativelanguage.googleapis.com` with no key in the WebSocket URL; no
   audio/transcript/diff appears in `chrome.storage.local`; only the local
   `game:dictation` and `game:play` game records are written.
 
 Result: **not run yet** — needs the maintainer's Gemini key and manual pass. Do
-not claim v1.33 is QA-complete until every box is checked.
+not claim v1.43 is QA-complete until every box is checked.
 
 ## 6. Privacy policy URL (live)
 

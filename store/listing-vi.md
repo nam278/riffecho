@@ -7,9 +7,9 @@ trong `store/listing-en.md`.
 
 RiffEcho — Luyện nói tiếng Anh cho người Việt
 
-## Mô tả ngắn (102 / 132 ký tự)
+## Mô tả ngắn (95 / 132 ký tự, trùng `description` trong manifest)
 
-Luyện nói tiếng Anh với video YouTube: chữ live khi nói, phụ đề song ngữ, nghe chép, tra từ và hỏi AI.
+Luyện nói tiếng Anh với video YouTube: riff ngắn, phụ đề song ngữ, nghe chép, tra từ và hỏi AI.
 
 ## Mô tả chi tiết
 
@@ -29,7 +29,7 @@ Panel luyện chạy trong side panel Chrome hoặc dock thẳng bên phải vid
 • Game Tây Du Ký local dùng chung Nghe chép và Luyện: câu đã chép hoặc đã Kiểm tra đưa bạn qua 81 kiếp nạn / 9 chặng, boss cuối chặng cần nhiều câu mới hạ, mở thẻ ngộ và trang chân kinh; không server, không tài khoản.
 • Phụ đề song ngữ EN–VI ngay dưới player hoặc trong player khi bật **Phụ đề trong video**, tự hiện khi fullscreen.
 • Tra từ: bôi đen hoặc click đúp trong transcript, trong thanh phụ đề hoặc trên bất kỳ trang web nào; trong popup chỉ cần gõ từ/cụm vào ô tra nhanh. Từ đơn có phiên âm, definition, ví dụ; cụm/câu tới 500 ký tự chỉ lấy nghĩa VI, không gọi dictionary vô ích. Phát âm mặc định bằng giọng trình duyệt, hoặc bật Google Gemini TTS với 30 giọng và hai model.
-• /btw hỏi AI: hỏi nối tiếp theo video trong panel, hoặc hỏi nhanh trong popup mà không cần mở side panel. Popup không gửi bối cảnh video; chat theo video nằm trong panel.
+• /btw hỏi AI: hỏi nối tiếp theo video trong panel, hoặc hỏi nhanh trong popup mà không cần mở side panel. Popup không gửi bối cảnh video; chat theo video nằm trong panel. **Tạo context luyện nói** soạn sẵn một đoạn để bạn chép sang app chat khác và nói chuyện về video đó.
 • Âm thanh Google (tuỳ chọn): chữ live khi Luyện qua Gemini Live nếu bật **Ưu tiên AI**, và Google TTS cho tra từ với chọn giọng/model. Mặc định on-device và không lưu audio hay transcript.
 
 Cá nhân hoá
@@ -69,10 +69,10 @@ Tiếng Việt (locale mặc định/primary). Bản tiếng Anh là locale ph�
 Thứ tự upload (tối đa 5 screenshot 1280×800):
 
 1. `store/assets/screenshot-hero.png` — YouTube + panel trong trang + phụ đề song ngữ
-2. `store/assets/screenshot-popup.png` — popup tra từ và /btw hỏi AI
-3. `store/assets/screenshot-drill.png` — Luyện nhắc lại: card một câu và hàng Câu trước / Câu sau / Bỏ qua
-4. `store/assets/screenshot-dictation.png` — Nghe chép và diff từng từ
-5. `store/assets/screenshot-style.png` — Cài đặt → Phụ đề
+2. `store/assets/screenshot-drill.png` — Luyện nhắc lại: card một câu và hàng Câu trước / Câu sau / Bỏ qua
+3. `store/assets/screenshot-dictation.png` — Nghe chép và diff từng từ
+4. `store/assets/screenshot-lesson.png` — Mẫu câu: câu có thật trong video
+5. `store/assets/screenshot-popup.png` — popup tra từ và /btw hỏi AI
 
 Icon: `public/icon/128.png` (128×128).
 

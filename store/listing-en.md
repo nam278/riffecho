@@ -29,7 +29,7 @@ What RiffEcho does
 • A local Tây Du Ký game shared by Dictation and Practice: checked dictation sentences and Practice Checks carry you through 81 tribulations across nine chapters, with a chapter boss that takes several sentences to defeat, ngộ cards and scripture pages; no server or account.
 • Bilingual EN–VI subtitles under the player, or inside the player with **Phụ đề trong video**, including fullscreen.
 • Lookup: select or double-click text in the transcript, subtitle strip or any website; in the popup, type the word or phrase into the quick lookup field. Single words include phonetics, definitions and examples; phrases up to 500 characters resolve the VI gloss without a pointless dictionary call. Pronunciation uses the browser voice by default, or optional Google Gemini TTS with 30 voices and two models.
-• /btw AI chat: continue a conversation about the current video in the panel, or ask a quick question in the popup without opening the side panel. The popup sends no video context; per-video chat lives in the panel.
+• /btw AI chat: continue a conversation about the current video in the panel, or ask a quick question in the popup without opening the side panel. The popup sends no video context; per-video chat lives in the panel. **Tạo context luyện nói** writes a ready-made text you can paste into another chat app to talk about that video.
 • Google audio (opt-in): live Luyện text through Gemini Live when **Ưu tiên AI** is on, and Google TTS for lookup with a voice and model choice. The default on-device engine sends no audio, and audio/transcripts are not stored.
 
 Make it yours
@@ -69,10 +69,10 @@ English (secondary locale). Vietnamese is the default/primary locale.
 Upload in this order (up to five 1280×800 screenshots):
 
 1. `store/assets/screenshot-hero.png` — YouTube page, in-page panel and bilingual subtitles
-2. `store/assets/screenshot-popup.png` — popup lookup and /btw chat
-3. `store/assets/screenshot-drill.png` — repeat-after drill, one-sentence card and navigation row
-4. `store/assets/screenshot-dictation.png` — dictation and word-level diff
-5. `store/assets/screenshot-style.png` — Settings → Subtitles
+2. `store/assets/screenshot-drill.png` — repeat-after drill, one-sentence card and navigation row
+3. `store/assets/screenshot-dictation.png` — dictation and word-level diff
+4. `store/assets/screenshot-lesson.png` — Mẫu câu: phrases quoted from the video
+5. `store/assets/screenshot-popup.png` — popup lookup and /btw chat
 
 Store icon: `public/icon/128.png` (128×128).
 
