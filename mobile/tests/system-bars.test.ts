@@ -4,11 +4,21 @@ const mocks = vi.hoisted(() => ({
   hide: vi.fn(async () => undefined),
   show: vi.fn(async () => undefined),
   setStyle: vi.fn(async () => undefined),
+  appAppearance: vi.fn(async () => undefined),
+  registered: [] as string[],
   native: { value: true },
+  platform: { value: 'ios' },
 }));
 
 vi.mock('@capacitor/core', () => ({
-  Capacitor: { isNativePlatform: () => mocks.native.value },
+  Capacitor: {
+    isNativePlatform: () => mocks.native.value,
+    getPlatform: () => mocks.platform.value,
+  },
+  registerPlugin: (name: string) => {
+    mocks.registered.push(name);
+    return { setStyle: mocks.appAppearance };
+  },
   SystemBars: {
     hide: mocks.hide,
     show: mocks.show,
@@ -58,7 +68,10 @@ describe('setSystemBarsStyle', () => {
   beforeEach(() => {
     mocks.setStyle.mockClear();
     mocks.setStyle.mockResolvedValue(undefined);
+    mocks.appAppearance.mockClear();
+    mocks.appAppearance.mockResolvedValue(undefined);
     mocks.native.value = true;
+    mocks.platform.value = 'ios';
   });
 
   it('follows the app theme, not the device appearance', async () => {
@@ -89,5 +102,32 @@ describe('setSystemBarsStyle', () => {
   it('swallows native failures', async () => {
     mocks.setStyle.mockRejectedValue(new Error('unavailable'));
     await expect(setSystemBarsStyle('dark', true)).resolves.toBeUndefined();
+  });
+
+  it('overrides the whole iOS window appearance, system clearing it', async () => {
+    expect(mocks.registered).toContain('AppAppearance');
+    await setSystemBarsStyle('light', false);
+    await setSystemBarsStyle('dark', true);
+    await setSystemBarsStyle('system', true);
+    expect(mocks.appAppearance.mock.calls).toEqual([
+      [{ style: 'light' }],
+      [{ style: 'dark' }],
+      [{ style: 'system' }],
+    ]);
+  });
+
+  it('leaves the window alone on Android (status bar style only)', async () => {
+    mocks.platform.value = 'android';
+    await setSystemBarsStyle('dark', true);
+    expect(mocks.setStyle).toHaveBeenCalledTimes(1);
+    expect(mocks.appAppearance).not.toHaveBeenCalled();
+  });
+
+  it('keeps each native call independent of the other failing', async () => {
+    mocks.setStyle.mockRejectedValue(new Error('unavailable'));
+    await setSystemBarsStyle('dark', true);
+    expect(mocks.appAppearance).toHaveBeenCalledTimes(1);
+    mocks.appAppearance.mockRejectedValue(new Error('unimplemented'));
+    await expect(setSystemBarsStyle('light', false)).resolves.toBeUndefined();
   });
 });
