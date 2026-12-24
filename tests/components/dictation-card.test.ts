@@ -171,6 +171,7 @@ describe('DictationCard Enter', () => {
   it('checks once and keeps the result when the key is held', async () => {
     const calls: string[] = [];
     let entry: object | null = null;
+    const result = checkDictation('two green planets', 'two green planets');
     const node = document.createElement('div');
     document.body.appendChild(node);
     const root = createRoot(node);
@@ -183,7 +184,7 @@ describe('DictationCard Enter', () => {
             entry: entry as never,
             onCheck: () => {
               calls.push('check');
-              entry = { status: 'checked', result: null };
+              entry = { status: 'checked', result };
             },
             onNext: () => calls.push('next'),
           }),
