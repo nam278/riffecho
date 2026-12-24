@@ -12,6 +12,7 @@ import { DictationCard } from '@/screens/DictationCard';
 import { DrillCard, type DrillCardProps } from '@/screens/DrillCard';
 import { ManualAbPanel } from '@/screens/ManualAbPanel';
 import { buildDrillCheckResult } from '@/state/drill-check';
+import { createRecorderMeter } from '@/state/recorder-meter';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT =
   true;
@@ -55,8 +56,7 @@ function drillProps(overrides: Partial<DrillCardProps> = {}): DrillCardProps {
     recorderStage: 'idle',
     permission: 'granted',
     errorKind: null,
-    bars: [],
-    elapsedMs: 0,
+    meter: createRecorderMeter(),
     autoStopMs: 10_000,
     hasTake: false,
     takePlaying: false,

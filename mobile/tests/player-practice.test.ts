@@ -18,6 +18,10 @@ const env = vi.hoisted(() => ({
   permission: 'granted',
   grant: null as null | (() => void),
   transcript: 'the first sentence here',
+  level: null as null | ((level: number) => void),
+  /** Renders of the whole screen, and time labels formatted by list rows. */
+  renders: 0,
+  rowTimes: 0,
   audios: [] as Array<{ pause: ReturnType<typeof Function> }>,
 }));
 
@@ -46,10 +50,13 @@ vi.mock('@/platform/mic-permission', () => ({
     }),
 }));
 vi.mock('@/platform/recorder', () => ({
-  pushLevel: (levels: number[]) => levels,
+  pushLevel: (levels: number[], level: number) => [...levels, level],
   startRecording: async () => ({
     stream: {},
-    onLevel: () => () => undefined,
+    onLevel: (listener: (level: number) => void) => {
+      env.level = listener;
+      return () => undefined;
+    },
     stop: async () => ({ blob: new Blob(['a']), mimeType: '', durationMs: 1 }),
     cancel: () => undefined,
   }),
@@ -62,6 +69,27 @@ vi.mock('@/platform/speech-engine', () => ({
     cancel: async () => undefined,
   }),
 }));
+
+// PracticePanel is not memoized, so it renders whenever Player does.
+vi.mock('@/screens/PracticePanel', async (original) => {
+  const actual = await original<typeof import('@/screens/PracticePanel')>();
+  return {
+    PracticePanel: (props: Parameters<typeof actual.PracticePanel>[0]) => {
+      env.renders += 1;
+      return createElement(actual.PracticePanel, props);
+    },
+  };
+});
+vi.mock('@riff/lib/format', async (original) => {
+  const actual = await original<typeof import('@riff/lib/format')>();
+  return {
+    ...actual,
+    formatTime: (seconds: number) => {
+      env.rowTimes += 1;
+      return actual.formatTime(seconds);
+    },
+  };
+});
 
 import { PlayerScreen } from '@/screens/Player';
 
@@ -543,6 +571,76 @@ describe('the last sentence with gaps', () => {
       expect(textButton('Làm lại từ đầu')).toBeTruthy();
     },
   );
+});
+
+describe('re-render cost (§10)', () => {
+  const bars = () => container.querySelectorAll('span.w-1\\.5.bg-primary');
+
+  it('keeps the recording meter and timer out of the screen render', async () => {
+    await mount('practice');
+    await tap(button('Ghi âm bản của bạn'));
+    await advance(300);
+    const before = env.renders;
+    for (let tick = 0; tick < 10; tick += 1) {
+      await act(async () => {
+        env.level?.(0.5);
+      });
+      await advance(100);
+    }
+    expect(env.renders).toBe(before);
+    expect(bars()).toHaveLength(10);
+    expect(container.textContent).toContain('0:01 / 0:07');
+  });
+
+  it('leaves the sentence list alone while the learner types', async () => {
+    await mount('dictation');
+    const textarea = container.querySelector('textarea') as HTMLTextAreaElement;
+    const type = async (value: string) => {
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(
+          HTMLTextAreaElement.prototype,
+          'value',
+        )?.set?.call(textarea, value);
+        textarea.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    };
+    env.rowTimes = 0;
+    const before = env.renders;
+    await type('the');
+    await type('the first');
+    expect(env.renders).toBeGreaterThan(before);
+    expect(env.rowTimes).toBe(0);
+  });
+
+  it('plays a row at the rate picked after the list last rendered', async () => {
+    await mount('dictation');
+    await tap(button('Mở tuỳ chọn nghe chép'));
+    await tap(textButton('0.75x'));
+    adapter.setRate.mockClear();
+    await tap(button('Phát câu 2'));
+    expect(adapter.setRate).toHaveBeenLastCalledWith(0.75);
+  });
+
+  it.each([
+    ['dictation', 'li'],
+    ['watch', 'ol[aria-label="Transcript"] li'],
+  ] as const)('skips layout for off-screen rows (%s)', async (next, selector) => {
+    await mount(next);
+    const rows = [...container.querySelectorAll(selector)];
+    expect(rows).toHaveLength(segments.length);
+    const skipped = rows.filter((row) =>
+      row.className.includes('[content-visibility:auto]'),
+    );
+    for (const row of skipped) {
+      expect(row.className).toContain('[contain-intrinsic-size:auto_');
+      expect(row.getAttribute('aria-current')).toBeNull();
+    }
+    // Only the current row is exempt: its shadow must not be clipped.
+    expect(skipped.length).toBe(
+      rows.filter((row) => row.getAttribute('aria-current') === null).length,
+    );
+    expect(skipped.length).toBeGreaterThan(0);
+  });
 });
 
 describe('pinned practice card', () => {

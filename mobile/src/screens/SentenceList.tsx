@@ -13,7 +13,7 @@
  * view when the cursor changes (the list is the scroll region below the
  * pinned card on mobile).
  */
-import { useEffect, useId, useRef } from 'react';
+import { memo, useEffect, useId, useRef } from 'react';
 
 import { Check, Play } from 'lucide-react';
 
@@ -39,6 +39,14 @@ export function transcriptRowClass(active: boolean): string {
       : 'border-transparent'
   }`;
 }
+
+/**
+ * Rows out of view skip layout and paint (spec §10); the intrinsic size keeps
+ * the scrollbar steady until a row has been measured once. Never on the
+ * current row: the containment would clip its shadow.
+ */
+export const SKIP_OFFSCREEN_ROW =
+  '[content-visibility:auto] [contain-intrinsic-size:auto_5.25rem]';
 
 const STATUS_CLASS = {
   again: 'border-foreground bg-secondary text-secondary-foreground',
@@ -89,7 +97,8 @@ type SentenceListProps = {
   onPlay: (index: number) => void;
 };
 
-export function SentenceList({
+/** Memoized: typing and recording must not re-render a few hundred rows. */
+export const SentenceList = memo(function SentenceList({
   segments,
   currentIndex,
   concealed = false,
@@ -151,6 +160,7 @@ export function SentenceList({
                   ? dictationRowLabel(index, segment, skipped, checked, revealed)
                   : `Câu ${index + 1}, ${formatTime(segment.startMs / 1000)} đến ${formatTime(segment.endMs / 1000)}: ${segment.text}`
               }
+              className={active ? undefined : SKIP_OFFSCREEN_ROW}
               key={segment.id}
             >
               <div
@@ -238,4 +248,4 @@ export function SentenceList({
       </ul>
     </section>
   );
-}
+});

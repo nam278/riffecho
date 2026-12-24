@@ -21,6 +21,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -86,6 +87,7 @@ import { ManualAbPanel } from '@/screens/ManualAbPanel';
 import {
   RowPlayButton,
   SentenceList,
+  SKIP_OFFSCREEN_ROW,
   transcriptRowClass,
 } from '@/screens/SentenceList';
 import { TranslationSheet } from '@/screens/TranslationSheet';
@@ -1471,6 +1473,37 @@ export function PlayerScreen({
     segmentPlayer.playSegment(segment, rate);
   };
 
+  // The memoized list gets callbacks that never change; the ref always holds
+  // the latest handlers, so a row plays with today's rate and recorder state.
+  const rowPlayRef = useRef({
+    luyen: handleLuyenPlayRow,
+    dictation: handleDictationPlayRow,
+  });
+  useLayoutEffect(() => {
+    rowPlayRef.current = {
+      luyen: handleLuyenPlayRow,
+      dictation: handleDictationPlayRow,
+    };
+  });
+  const playLuyenRow = useCallback(
+    (index: number) => rowPlayRef.current.luyen(index),
+    [],
+  );
+  const playDictationRow = useCallback(
+    (index: number) => rowPlayRef.current.dictation(index),
+    [],
+  );
+  // Typing a draft keeps `entries`, so the queue chips keep their sets.
+  const dictationEntries = dictation.session?.entries;
+  const queueIds = useMemo(() => {
+    const session = { entries: dictationEntries ?? {} };
+    return {
+      checked: dictationCheckedIds(session),
+      revealed: dictationRevealedIds(session),
+      skipped: dictationSkippedIds(session),
+    };
+  }, [dictationEntries]);
+
   // Re-run the scroll check when the 3s touch pause expires, not just on
   // the next segment change.
   useEffect(() => {
@@ -1564,12 +1597,11 @@ export function PlayerScreen({
   const drillCard =
     effectiveSegment !== null ? (
       <DrillCard
-        bars={recorder.bars}
+        meter={recorder.meter}
         checkGate={luyenGate}
         checkResult={luyenCheckResult}
         currentIndex={effectiveIndex}
         autoStopMs={recorder.autoStopMs}
-        elapsedMs={recorder.elapsedMs}
         errorKind={recorder.errorKind}
         hasTake={recorder.take !== null}
         live={{
@@ -2056,7 +2088,7 @@ export function PlayerScreen({
             >
               <SentenceList
                 currentIndex={luyen.currentIndex}
-                onPlay={handleLuyenPlayRow}
+                onPlay={playLuyenRow}
                 progress={storedProgress}
                 segments={segments}
               />
@@ -2121,12 +2153,12 @@ export function PlayerScreen({
             <div className={LIST_UNDER_CARD}>
               <SentenceList
                 concealed
-                checkedIds={dictationCheckedIds(dictation.session)}
+                checkedIds={queueIds.checked}
                 currentIndex={dictation.currentIndex}
-                revealedIds={dictationRevealedIds(dictation.session)}
+                revealedIds={queueIds.revealed}
                 segments={segments}
-                skippedIds={dictationSkippedIds(dictation.session)}
-                onPlay={handleDictationPlayRow}
+                skippedIds={queueIds.skipped}
+                onPlay={playDictationRow}
               />
             </div>
           </div>
@@ -2148,6 +2180,7 @@ export function PlayerScreen({
             return (
               <li
                 aria-current={active ? 'true' : undefined}
+                className={active ? undefined : SKIP_OFFSCREEN_ROW}
                 key={segment.id}
               >
                 <div

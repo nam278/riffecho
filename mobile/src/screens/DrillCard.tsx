@@ -10,7 +10,7 @@
  * context label, no sentence text/nav row, and a header shortcut back to
  * the A/B panel; Kiểm tra stays disabled there (no target text).
  */
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import {
   Check,
   Mic,
@@ -50,6 +50,7 @@ import type { MicPermissionState, RecorderStage } from '@riff/lib/recorder';
 import { LiveTranscriptPanel } from '@/screens/LiveTranscriptPanel';
 import { QUIET_NAV_ROW } from '@/screens/nav-row';
 import type { DrillCheckGate } from '@/state/drill-check';
+import type { RecorderMeterStore } from '@/state/recorder-meter';
 import {
   toRecorderError,
   type RecorderUiErrorKind,
@@ -93,8 +94,7 @@ export type DrillCardProps = {
   recorderStage: RecorderUiStage;
   permission: MicPermissionState;
   errorKind: RecorderUiErrorKind | null;
-  bars: number[];
-  elapsedMs: number;
+  meter: RecorderMeterStore;
   /** Auto-stop cap of the take; the timer counts up to it (extension parity). */
   autoStopMs: number;
   hasTake: boolean;
@@ -144,6 +144,37 @@ function toLibStage(
   }
 }
 
+/** Waveform and timer: the only part that re-renders while a take runs. */
+function RecordingMeter({
+  meter,
+  autoStopMs,
+}: {
+  meter: RecorderMeterStore;
+  autoStopMs: number;
+}) {
+  const { bars, elapsedMs } = useSyncExternalStore(meter.subscribe, meter.get);
+
+  return (
+    <div className="mt-1.5 flex items-center gap-2">
+      <div
+        aria-hidden="true"
+        className="flex h-10 min-w-0 flex-1 items-end gap-[3px]"
+      >
+        {bars.map((level, index) => (
+          <span
+            className="w-1.5 rounded-sm bg-primary"
+            key={index}
+            style={{ height: `${Math.max(12, level * 100)}%` }}
+          />
+        ))}
+      </div>
+      <span className="shrink-0 font-mono text-[11px] font-bold tabular-nums">
+        {formatTime(elapsedMs / 1000)} / {formatTime(autoStopMs / 1000)}
+      </span>
+    </div>
+  );
+}
+
 export function DrillCard(props: DrillCardProps) {
   const {
     segment,
@@ -152,8 +183,7 @@ export function DrillCard(props: DrillCardProps) {
     recorderStage,
     permission,
     errorKind,
-    bars,
-    elapsedMs,
+    meter,
     autoStopMs,
     hasTake,
     takePlaying,
@@ -345,23 +375,7 @@ export function DrillCard(props: DrillCardProps) {
           {recorderStage === 'recording' ? 'Dừng' : 'Huỷ'}
         </Button>
         {recorderStage === 'recording' ? (
-          <div className="mt-1.5 flex items-center gap-2">
-            <div
-              aria-hidden="true"
-              className="flex h-10 min-w-0 flex-1 items-end gap-[3px]"
-            >
-              {bars.map((level, index) => (
-                <span
-                  className="w-1.5 rounded-sm bg-primary"
-                  key={index}
-                  style={{ height: `${Math.max(12, level * 100)}%` }}
-                />
-              ))}
-            </div>
-            <span className="shrink-0 font-mono text-[11px] font-bold tabular-nums">
-              {formatTime(elapsedMs / 1000)} / {formatTime(autoStopMs / 1000)}
-            </span>
-          </div>
+          <RecordingMeter autoStopMs={autoStopMs} meter={meter} />
         ) : null}
       </div>
     );
