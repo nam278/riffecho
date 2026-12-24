@@ -107,7 +107,9 @@ export function watchMainView(input: {
     case 'mount-failed':
       return 'mount-failed';
     case 'loading':
-      return 'loading';
+      // The captions are known before the player is: show the sentences.
+      if (input.segmentCount === 0) return 'loading';
+      return input.watching ? 'transcript' : 'dictation';
     case 'ready':
       if (!input.watching) return 'dictation';
       return input.segmentCount === 0 ? 'empty-transcript' : 'transcript';

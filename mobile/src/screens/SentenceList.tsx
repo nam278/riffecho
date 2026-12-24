@@ -64,14 +64,18 @@ const STATUS_CLASS = {
 export function RowPlayButton({
   index,
   onPlay,
+  disabled = false,
 }: {
   index: number;
   onPlay: () => void;
+  /** The player is not there yet. */
+  disabled?: boolean;
 }) {
   return (
     <button
       aria-label={`Phát câu ${index + 1}`}
-      className="group grid size-11 shrink-0 place-items-center rounded-full text-foreground outline-none focus-visible:outline-3 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+      className="group grid size-11 shrink-0 place-items-center rounded-full text-foreground outline-none focus-visible:outline-3 focus-visible:-outline-offset-2 focus-visible:outline-ring disabled:opacity-50"
+      disabled={disabled}
       onClick={onPlay}
       title="Phát câu này"
       type="button"
@@ -95,6 +99,8 @@ type SentenceListProps = {
   progress?: Progress | null;
   /** Per-row Phát button: select that sentence and play it once (#210). */
   onPlay: (index: number) => void;
+  /** The player is still loading: rows are readable, Phát waits. */
+  playDisabled?: boolean;
 };
 
 /** Memoized: typing and recording must not re-render a few hundred rows. */
@@ -107,6 +113,7 @@ export const SentenceList = memo(function SentenceList({
   skippedIds,
   progress = null,
   onPlay,
+  playDisabled = false,
 }: SentenceListProps) {
   const titleId = useId();
   const rowRefs = useRef<Array<HTMLDivElement | null>>([]);
@@ -230,7 +237,11 @@ export const SentenceList = memo(function SentenceList({
                   </span>
 
                   <span className="mt-1 flex items-start gap-2">
-                    <RowPlayButton index={index} onPlay={() => onPlay(index)} />
+                    <RowPlayButton
+                      disabled={playDisabled}
+                      index={index}
+                      onPlay={() => onPlay(index)}
+                    />
                     {concealed ? null : (
                       <span
                         className="min-w-0 flex-1 pt-2.5 text-sm leading-snug font-bold"

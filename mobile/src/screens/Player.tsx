@@ -260,8 +260,17 @@ export function PlayerScreen({
     autoplay: mountModeRef.current === 'watch',
   });
 
+  // What the captions give before the player does (cold start).
+  const opened =
+    player.status === 'ready'
+      ? player
+      : player.status === 'loading'
+        ? player.opened
+        : undefined;
+  const videoOpened = opened !== undefined;
+
   useEffect(() => {
-    if (player.status !== 'ready') return;
+    if (!videoOpened) return;
     let cancelled = false;
     void storage
       .getProgress(videoId)
@@ -275,13 +284,21 @@ export function PlayerScreen({
     return () => {
       cancelled = true;
     };
-  }, [player.status, storage, videoId]);
+  }, [storage, videoId, videoOpened]);
 
   const watching = mode === 'watch';
   const { segments, playing, paused, activeIndex, adSuspected, seekToSegment } =
     useWatchPlayer(storage, videoId, player, watching);
 
   const adapter = player.status === 'ready' ? player.adapter : null;
+  // Opened into Xem the player autoplays; the learner may have switched to a
+  // practice mode before it arrived, where nothing plays unasked.
+  const watchingAtArrivalRef = useRef(watching);
+  watchingAtArrivalRef.current = watching;
+  useEffect(() => {
+    if (mountModeRef.current !== 'watch' || watchingAtArrivalRef.current) return;
+    adapter?.pause();
+  }, [adapter]);
   const fullscreenStage = fullscreen && player.status === 'ready';
   const dictationMode = mode === 'dictation';
   const luyenMode = mode === 'practice';
@@ -894,11 +911,11 @@ export function PlayerScreen({
     if (segment) lastWatchSegmentIdRef.current = segment.id;
   }, [watching, activeIndex, segments]);
   const preferredSegmentId =
-    player.status === 'ready'
+    opened !== undefined
       ? dictationPreferredSegmentId({
           segments,
           watchSegmentId: lastWatchSegmentIdRef.current,
-          resumeSegmentId: segments[player.resumeIndex]?.id ?? null,
+          resumeSegmentId: segments[opened.resumeIndex]?.id ?? null,
         })
       : null;
   const dictation = useDictationSession(
@@ -1539,8 +1556,8 @@ export function PlayerScreen({
   }, [activeIndex, pausedUntilMs, player, playing, scrollNonce, watching]);
 
   const title =
-    player.status === 'ready'
-      ? player.video.title
+    opened !== undefined
+      ? opened.video.title
       : player.status === 'not-found'
         ? 'Không tìm thấy video'
         : player.status === 'loading'
@@ -1602,6 +1619,7 @@ export function PlayerScreen({
   const drillCard =
     effectiveSegment !== null ? (
       <DrillCard
+        disabled={player.status !== 'ready'}
         meter={recorder.meter}
         checkGate={luyenGate}
         checkResult={luyenCheckResult}
@@ -1938,7 +1956,7 @@ export function PlayerScreen({
         }
         icon={dictationMode ? 'headphones' : 'captions'}
         progress={
-          player.status !== 'ready'
+          !videoOpened
             ? null
             : dictationMode && dictation.summary !== null
               ? {
@@ -2094,6 +2112,7 @@ export function PlayerScreen({
               <SentenceList
                 currentIndex={luyen.currentIndex}
                 onPlay={playLuyenRow}
+                playDisabled={player.status !== 'ready'}
                 progress={storedProgress}
                 segments={segments}
               />
@@ -2164,6 +2183,7 @@ export function PlayerScreen({
                 segments={segments}
                 skippedIds={queueIds.skipped}
                 onPlay={playDictationRow}
+                playDisabled={player.status !== 'ready'}
               />
             </div>
           </div>
@@ -2207,6 +2227,7 @@ export function PlayerScreen({
                       {formatTimeMs(segment.startMs)}
                     </span>
                     <RowPlayButton
+                      disabled={player.status !== 'ready'}
                       index={index}
                       onPlay={() => seekToSegment(index)}
                     />

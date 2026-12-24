@@ -138,11 +138,23 @@ describe('fullscreenVideoWidthCss', () => {
 
 describe('watchMainView', () => {
   it('maps player error states through', () => {
-    for (const status of ['not-found', 'load-failed', 'mount-failed', 'loading'] as const) {
+    for (const status of ['not-found', 'load-failed', 'mount-failed'] as const) {
       expect(watchMainView({ playerStatus: status, watching: true, segmentCount: 3 })).toBe(
         status,
       );
     }
+    expect(
+      watchMainView({ playerStatus: 'loading', watching: true, segmentCount: 0 }),
+    ).toBe('loading');
+  });
+
+  it('shows the sentences as soon as they are known, before the player is', () => {
+    expect(
+      watchMainView({ playerStatus: 'loading', watching: true, segmentCount: 3 }),
+    ).toBe('transcript');
+    expect(
+      watchMainView({ playerStatus: 'loading', watching: false, segmentCount: 3 }),
+    ).toBe('dictation');
   });
 
   it('shows dictation placeholder outside watch mode', () => {

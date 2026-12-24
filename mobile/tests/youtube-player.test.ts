@@ -388,41 +388,63 @@ describe('mountYouTubePlayer retry', () => {
     document.body.innerHTML = '';
   });
 
-  it('retries once after 8 s and mounts into a fresh element', async () => {
+  const frames = (target: HTMLElement) => [
+    ...target.querySelectorAll('figure'),
+  ];
+
+  it('starts a second player after 5 s without giving up on the first', async () => {
     vi.useFakeTimers();
     const target = host();
     const { api, players } = replacingApi();
     const pending = mountYouTubePlayer(target, 'abc123', { api });
 
-    await vi.advanceTimersByTimeAsync(7_999);
+    await vi.advanceTimersByTimeAsync(4_999);
     expect(players).toHaveLength(1);
     await vi.advanceTimersByTimeAsync(1);
     expect(players).toHaveLength(2);
-    expect(players[0]?.instance.destroy).toHaveBeenCalledOnce();
     expect(players[1]?.target).not.toBe(players[0]?.target);
-    expect([...target.children]).toEqual([players[1]?.iframe]);
+    expect(players[0]?.instance.destroy).not.toHaveBeenCalled();
 
-    // The stale first attempt stays silent.
+    // A slow load still wins: nothing it had fetched is thrown away.
     players[0]?.events.onReady();
-    players[0]?.events.onError({ data: 5 });
-    expect(players[0]?.instance.unloadModule).not.toHaveBeenCalled();
+    const adapter = await pending;
+    await adapter.play();
+    expect(players[0]?.instance.playVideo).toHaveBeenCalledOnce();
+    expect(players[1]?.instance.destroy).toHaveBeenCalledOnce();
+    expect(frames(target)).toEqual([players[0]?.iframe]);
+    expect(target.children).toHaveLength(1);
+  });
+
+  it('takes the second player when it is ready first', async () => {
+    vi.useFakeTimers();
+    const target = host();
+    const { api, players } = replacingApi();
+    const pending = mountYouTubePlayer(target, 'abc123', { api });
+    await vi.advanceTimersByTimeAsync(5_000);
 
     players[1]?.events.onReady();
     const adapter = await pending;
     await adapter.play();
     expect(players[1]?.instance.playVideo).toHaveBeenCalledOnce();
-    expect(players[0]?.instance.playVideo).not.toHaveBeenCalled();
+    expect(players[0]?.instance.destroy).toHaveBeenCalledOnce();
+    expect(frames(target)).toEqual([players[1]?.iframe]);
+
+    // The loser stays silent.
+    players[0]?.events.onReady();
+    players[0]?.events.onError({ data: 5 });
+    expect(players[0]?.instance.unloadModule).not.toHaveBeenCalled();
   });
 
-  it('gives the second attempt 15 s, then fails', async () => {
+  it('gives each attempt 15 s, then fails', async () => {
     vi.useFakeTimers();
     const { api, players } = replacingApi();
     const settled = expect(
       mountYouTubePlayer(host(), 'abc123', { api }),
     ).rejects.toThrow('timed out');
 
-    await vi.advanceTimersByTimeAsync(8_000);
-    await vi.advanceTimersByTimeAsync(14_999);
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(players[0]?.instance.destroy).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(4_999);
     expect(players[1]?.instance.destroy).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
     await settled;

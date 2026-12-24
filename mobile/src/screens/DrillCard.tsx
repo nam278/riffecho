@@ -91,6 +91,8 @@ export type DrillCardProps = {
   segment: Segment;
   currentIndex: number;
   total: number;
+  /** The player is not there yet: nothing to play or record against. */
+  disabled?: boolean;
   recorderStage: RecorderUiStage;
   permission: MicPermissionState;
   errorKind: RecorderUiErrorKind | null;
@@ -207,6 +209,7 @@ export function DrillCard(props: DrillCardProps) {
     rangeSource = 'segment',
     onEditManualRange,
     onExplainSentence,
+    disabled = false,
   } = props;
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [sheetDismissed, setSheetDismissed] = useState(false);
@@ -219,7 +222,7 @@ export function DrillCard(props: DrillCardProps) {
 
   const capturing = recorderStage === 'requesting' || recorderStage === 'recording';
   const activePlaying = samplePlaying || takePlaying;
-  const busy = capturing;
+  const busy = capturing || disabled;
   const checked = checkResult !== null;
   const canPrevious = currentIndex > 0;
   const canNext = currentIndex < total - 1;
@@ -231,7 +234,11 @@ export function DrillCard(props: DrillCardProps) {
   // too: recording from there would fire an unexplained OS prompt.
   const micUnexplained = permission === 'prompt' || permission === 'unknown';
   const showSheet =
-    micUnexplained && recorderStage === 'idle' && !hasTake && !sheetDismissed;
+    !disabled &&
+    micUnexplained &&
+    recorderStage === 'idle' &&
+    !hasTake &&
+    !sheetDismissed;
 
   useBackDismiss(showSheet, () => setSheetDismissed(true));
 

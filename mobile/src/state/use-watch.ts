@@ -39,6 +39,7 @@ const PLAYING = 1;
 const PAUSED = 2;
 const BUFFERING = 3;
 const CUED = 5;
+const NO_SEGMENTS: Segment[] = [];
 
 export type WatchState = {
   player: PlayerState;
@@ -99,10 +100,16 @@ export function useWatchPlayer(
   const appActiveRef = useRef(true);
 
   const adapter = player.status === 'ready' ? player.adapter : null;
-  const segments = useMemo<Segment[]>(
-    () => (player.status === 'ready' ? player.video.transcript.segments : []),
-    [player],
-  );
+  const segments = useMemo<Segment[]>(() => {
+    const video =
+      player.status === 'ready'
+        ? player.video
+        : player.status === 'loading'
+          ? player.opened?.video
+          : undefined;
+    // The same array while loading and ready, so nothing restarts over it.
+    return video?.transcript.segments ?? NO_SEGMENTS;
+  }, [player]);
 
   const poll = useCallback(() => {
     if (adapter === null) return;

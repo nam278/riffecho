@@ -735,6 +735,92 @@ describe('re-render cost (§10)', () => {
   });
 });
 
+describe('before the player is ready (cold start)', () => {
+  /** Captions are parsed; the YouTube player is still mounting. */
+  function opened(resumeIndex = 0) {
+    const ready = env.player as { video: unknown };
+    env.player = {
+      status: 'loading',
+      opened: { video: ready.video, resumeIndex },
+    };
+    return ready;
+  }
+
+  async function open(next: PracticeMode) {
+    mode = next;
+    const ready = opened();
+    await renderPlayer();
+    await advance(100);
+    return ready;
+  }
+
+  async function becomeReady(ready: unknown) {
+    env.player = ready;
+    await renderPlayer();
+    await advance(100);
+  }
+
+  it('lists the sentences in Xem, with Phát waiting for the player', async () => {
+    const ready = await open('watch');
+    expect(container.textContent).toContain('the second one');
+    expect(container.textContent).not.toContain('Đang tải phụ đề');
+    expect(document.querySelector('h1')?.textContent).toBe('Talk');
+    expect(button('Phát câu 2')?.disabled).toBe(true);
+
+    await becomeReady(ready);
+    expect(button('Phát câu 2')?.disabled).toBe(false);
+  });
+
+  it('never shows a sentence of the hidden Nghe chép queue', async () => {
+    const ready = await open('dictation');
+    expect(button('Phát câu 2')?.disabled).toBe(true);
+    for (const segment of segments) {
+      expect(container.textContent).not.toContain(segment.text);
+    }
+    expect(textButton('Nghe câu')?.disabled).toBe(true);
+    expect(textButton('Xem đáp án')?.disabled).toBe(true);
+    expect(document.querySelector('textarea')?.disabled).toBe(true);
+
+    await becomeReady(ready);
+    expect(textButton('Nghe câu')?.disabled).toBe(false);
+  });
+
+  it('shows the Luyện card and list, with nothing to play or record yet', async () => {
+    env.permission = 'prompt';
+    const ready = await open('practice');
+    expect(container.textContent).toContain('the second one');
+    expect(button('Phát câu 2')?.disabled).toBe(true);
+    expect(button('Nghe mẫu một lượt')?.disabled).toBe(true);
+    expect(button('Ghi âm bản của bạn')?.disabled).toBe(true);
+    // No microphone question while there is nothing to record against.
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+
+    await becomeReady(ready);
+    expect(button('Nghe mẫu một lượt')?.disabled).toBe(false);
+  });
+
+  it('keeps the resume sentence it showed while loading', async () => {
+    mode = 'dictation';
+    const ready = opened(2);
+    await renderPlayer();
+    await advance(100);
+    expect(container.textContent).toContain('Câu 3/3');
+    await becomeReady({ ...(ready as object), resumeIndex: 2 });
+    expect(container.textContent).toContain('Câu 3/3');
+  });
+
+  it('stops an autoplay that arrives after the learner left Xem', async () => {
+    const ready = await open('watch');
+    mode = 'practice';
+    await renderPlayer();
+    await advance(100);
+    adapter.media.state = 1;
+    await becomeReady(ready);
+    expect(adapter.pause).toHaveBeenCalled();
+    expect(adapter.media.state).toBe(2);
+  });
+});
+
 describe('pinned practice card', () => {
   it.each(['practice', 'dictation'] as const)(
     'stops short of the tab bar without padding for it (%s)',
