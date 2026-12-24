@@ -157,7 +157,7 @@ NODE_ENV=development SPIKE_SERVER_URL=http://<lan-ip>:5173 npx cap sync ios   # 
 
 - **Never** set `SPIKE_SERVER_URL` for a release sync and never commit an ATS exception for it. Run `cap sync ios` before every `xcodebuild`. `mobile/android/local.properties` (`sdk.dir`) is gitignored.
 - **Android build:** `JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home ./gradlew assembleDebug` in `mobile/android`; install with `adb install -r app/build/outputs/apk/debug/app-debug.apk`.
-- **iOS simulator build:** `xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -destination 'generic/platform=iOS Simulator' CODE_SIGN_IDENTITY=- build`. Unsigned builds cannot use the Keychain (secure-storage QA needs ad-hoc/real signing; mobile-spec §7.5). First frame may be white for several seconds while the loopback server boots — wait and re-screenshot before concluding failure.
+- **iOS simulator build:** `xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -destination 'generic/platform=iOS Simulator' CODE_SIGN_IDENTITY=- build`. The simulator claims AV1 support but never decodes it (black player), so simulator builds only report AV1 as unsupported (`CapacitorView.swift`; a real iPhone is unchanged). Unsigned builds cannot use the Keychain (secure-storage QA needs ad-hoc/real signing; mobile-spec §7.5). First frame may be white for several seconds while the loopback server boots — wait and re-screenshot before concluding failure.
 
 ## Pointers
 

@@ -305,7 +305,8 @@ export function JourneyScreen({
           <span className="inline-flex w-fit -rotate-2 items-center rounded-sm border-2 border-primary px-1.5 py-0.5 text-[10px] font-black tracking-[0.1em] text-primary uppercase">
             Tây Du Ký
           </span>
-          <h1 className="comic-title text-2xl leading-none">
+          {/* mt-2: the Comic face draws its Vietnamese accents above the line. */}
+          <h1 className="comic-title mt-2 text-2xl leading-none">
             {DICTATION_GAME_JOURNEY_TITLE}
           </h1>
           <p className="text-xs font-bold text-muted-foreground">

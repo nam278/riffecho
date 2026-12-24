@@ -45,3 +45,17 @@ describe('app appearance native wiring', () => {
     );
   });
 });
+
+describe('the simulator AV1 workaround', () => {
+  it('is compiled only for the simulator', () => {
+    const outside = swift.replace(
+      /#if targetEnvironment\(simulator\)[\s\S]*?#endif/g,
+      '',
+    );
+    expect(swift).toContain('hideBrokenSimulatorAV1()');
+    expect(swift).toContain('WKUserScript(');
+    expect(outside).not.toContain('AV1');
+    expect(outside).not.toContain('WKUserScript');
+    expect(outside).not.toContain('import WebKit');
+  });
+});
