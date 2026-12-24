@@ -7,7 +7,7 @@ document_type: product-spec
 
 # RiffEcho Mobile — Spec
 
-> **Trạng thái:** approved (2026-12-13); tracker [#153](https://github.com/nam278/riffecho/issues/153); plan P0 tại [`research/spikes/2026-12-13-riffecho-mobile-p0-spike.md`](../../../../research/spikes/2026-12-13-riffecho-mobile-p0-spike.md).
+> **Trạng thái:** approved (2026-12-13); tracker [#153](https://github.com/nam278/riffecho/issues/153); plan P0 tại [`research/spikes/2026-12-13-riffecho-mobile-p0-spike.md`](../../../research/spikes/2026-12-13-riffecho-mobile-p0-spike.md).
 > **Phạm vi:** app mobile standalone cho iOS + Android; **iOS simulator trước** (máy dev hiện yếu), Android sau.
 > **Platform order (2026-12-13):** P0–P3 test trên iOS simulator; Android build/test lùi. P0 verdict là iOS-only, Android gate chạy lại trước Android release.
 > **Liên quan:** [`design-spec.md`](design-spec.md), [`roadmap.md`](roadmap.md), [`../../../../AGENTS.md`](../../../../AGENTS.md).
@@ -151,6 +151,10 @@ Những thứ này không tồn tại trên mobile. Vì vậy app mobile phải 
 | 5 skin | ✅ | | ✅ | đủ 5 skin ngay P1: token/font mirror nguyên văn extension (chốt 2026-12-13) |
 | Share PNG | | | ✅ | |
 | iOS build/test | ✅ | | | simulator từ P0; store ở P4 |
+| Tìm video, kênh, playlist; playlist đang học; hàng chờ | | | | Sau P3, chỉ mobile (§6.2, §6.3) |
+| Phát nền ở Xem, Tự chuyển video, Hẹn giờ tắt | | | | Sau P3, chỉ mobile (§6.3, §8.8) |
+| Trình duyệt dịch | | | | Sau P3, chỉ mobile (§6.10) |
+| Mẫu câu | | | | Sau P3, như extension (§6.11) |
 | Store polish/accessibility | | | | P4 |
 
 Cột P3 nghiệm thu ở exit #185 (2026-12-13): bằng chứng theo từng ticket #178–#184 và mục “Kết quả exit” ở §12.

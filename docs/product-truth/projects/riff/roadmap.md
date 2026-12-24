@@ -1,7 +1,7 @@
 ---
 title: RiffEcho Roadmap
 status: current
-last_updated: 2026-12-13
+last_updated: 2026-12-25
 document_type: roadmap
 ---
 
@@ -155,6 +155,18 @@ Mục tiêu: cài unpacked là drill được một riff trên video YouTube wat
 - **V1.34 (target version 1.34.0, spec #139, tickets #140–#146) — Quyển 2 "Hậu Thỉnh Kinh" · trạng thái: đã merge vào `main` qua PR #147 (2026-12-12, merge commit `7e40345`), phát hành cùng version 1.35.0 với Quyển 3**: thêm khái niệm **quyển** — Quyển 1 giữ nguyên, **Quyển 2** có 9 chặng/boss mới (Bình Đỉnh Sơn → Thông Thiên Hà: lên làm sếp, sau cưới, làm cha mẹ, mua nhà, bố mẹ lên mạng, AI vào công ty, hưu non, họp lớp, tuổi 40), 9 truyện + 81 ngộ + trang tổng kết *Chân Kinh Đủ Chỉ Tiêu*, 9 portrait vector gốc, companion có mặt từ đầu; quyển đang chơi = `min(runs+1, số quyển)` (lúc ship v1.34 ván 3+ chơi lại Quyển 2; từ v1.35 quyển cuối là Quyển 3); Tàng Kinh Các chọn theo quyển, share PNG Quyển 2 có tên file/stamp riêng; `RIFFECHO_PERFECT` mở mọi quyển, thêm `RIFFECHO_QUYEN`; schema `game:dictation` vẫn `version: 1`, id có tiền tố `q2-`, cap 20 trang / 162 ngộ (từ v1.35: 30 / 243). Quyển 3 được làm ở V1.35. Không thêm permission, host, storage key hay outbound path.
 - **V1.35 (version 1.35.0, spec #148, tickets #149–#151) — Quyển 3 "Truyền Kinh" · trạng thái: đã merge vào `main` qua PR #152 (2026-12-12, merge commit `c6d7efa`), phát hành version 1.35.0**: thêm **Quyển 3** — phần đời 41→62 tuổi của bần tăng, từ mắt lão tới về hưu — với 9 chặng/boss mới hoàn toàn (Hoàng Phong Lĩnh → Kinh Cức Lĩnh: dấu hiệu tuổi, bố lên mạng, mùa thi, con vào đại học, khám sức khỏe/hội thảo, tour trung niên, đám cưới con, trông cháu, về hưu), 9 truyện + 81 ngộ + trang tổng kết *Chân Kinh Truyền Lại* (nhại hồi 100), 9 portrait vector gốc, bốn companion có danh hiệu mới (Sư Phụ Lên Chức Ông, Chiến Mã Chở Cháu, Chủ Quán Ham Vui, Bạn Già Trầm Tính) có mặt từ đầu; luật quyển giữ nguyên nhưng quyển cuối giờ là Quyển 3 — ván 3 chơi Quyển 3, ván 4+ chơi lại Quyển 3 và vẫn mở id Quyển 3 còn thiếu; người chơi cũ `runs ≥ 2` vào thẳng Quyển 3, giữ mọi thứ đã có nhưng id `q2-…` còn thiếu không còn nhặt được khi chơi bình thường; thẻ Thỉnh Kinh đếm `x/27 trang · y/243 ngộ`; schema `game:dictation` vẫn `version: 1`, id `q3-…`, cap 30 trang / 243 ngộ, `q4-…` bị từ chối, rủi ro hạ phiên bản như v1.34; thêm Quyển 3 chỉ là data + art + một dòng đăng ký, không sửa engine; bundle background/lookup/page-subtitle không đổi kích thước. Quyển 4 trở đi để sau. Không thêm permission, host, storage key hay outbound path.
 
+## 12.4. V1.36–V1.43 và app mobile
+
+Từ đây extension và mobile phát hành riêng, số phiên bản không đi cùng nhau. Chi tiết từng bản nằm ở [GitHub Releases](https://github.com/nam278/riffecho/releases).
+
+- **V1.36–V1.37 (2026-12-13):** tra từ trên phụ đề ở trang YouTube thì video dừng, đóng ô tra thì phát tiếp; dịch AI kèm thêm câu liền sau làm ngữ cảnh.
+- **V1.38–V1.39 (2026-12-14):** phát âm khi tra từ dùng Gemini độc lập với provider ở tab AI, cấu hình ở tab **Nghe & Nói** (nay là **Luyện tập**).
+- **V1.40 (2026-12-14):** **Giải thích câu này** từ chữ đang chọn; câu trả lời AI lưu trong cache trên máy. V1.40.1: phụ đề trong video neo sát đáy, dòng VI nghiêng theo mặc định.
+- **V1.41 (2026-12-24):** phụ đề tự động gộp thành câu trọn ý, chấm nới lỏng, giữ bản ghi khi đổi tab; Tây Du Ký có trận đấu mới (boss 400 HP, combo, nộ, ba chiêu, XP chỉ tăng) và bộ sưu tập thẻ ngộ, bỏ nhiệm vụ ngày. V1.41.1: popup gọn một dòng, tốc độ nghe giống nhau ở Luyện và Nghe chép.
+- **V1.42 (2026-12-24):** `/btw` có nút chép từng tin nhắn và **Tạo context luyện nói** để mang sang app chat khác.
+- **V1.43 (2026-12-25, spec #261):** chế độ thứ tư **Mẫu câu**, có provider, model và mức suy nghĩ riêng; tab cài đặt thứ tư đổi tên thành **Luyện tập**.
+- **Mobile 1.0–1.9 (2026-12-13 → 2026-12-25):** Xem, Luyện, Nghe chép và game (1.0); tìm YouTube, **Trình duyệt dịch**, phụ đề trong video, **Phát nền ở Xem**; tìm kênh (1.7); tìm playlist, playlist đang học, hàng chờ, **Tự chuyển video**, **Hẹn giờ tắt** (1.8); **Mẫu câu** (1.9). Hành vi: [`mobile-spec.md`](mobile-spec.md). Còn lại trước khi lên store: ký bản và tài khoản Apple/Google.
+
 ## 13. Nền tảng sau v1.12
 
 - **AI lookup:** tra từ/cụm theo ngữ cảnh bằng provider BYOK; vẫn giữ dictionary cho phiên âm/definition, AI thay phần nghĩa VI khi bật.
@@ -169,15 +181,15 @@ Mục tiêu: cài unpacked là drill được một riff trên video YouTube wat
 - **Virtual list** (`@tanstack/react-virtual`) nếu transcript > 200–300 dòng.
 - **Offscreen recording** nếu cần sống sót khi đóng panel.
 
-## 13. Sau nền tảng
+## 14. Sau nền tảng
 
 - Drill ngữ điệu: so contour cao độ với bản gốc.
-- Drill cụm từ: tách collocation từ riff.
+- Drill cụm từ: tách collocation từ riff (một phần đã có qua **Mẫu câu**, V1.43).
 - Chấm điểm phát âm word-level/phoneme-level (Azure/Whisper) — chỉ khi có bằng chứng và UI cho phép bỏ qua.
 - Đồng bộ tiến độ qua tài khoản.
 - Bản web/mobile dùng chung `lib/` — app mobile có spec riêng tại [`mobile-spec.md`](mobile-spec.md).
 
-## 13. Ngoài phạm vi
+## 15. Ngoài phạm vi
 
 - Tải video hoặc tách audio khỏi YouTube.
 - Dịch sang ngôn ngữ đích khác tiếng Việt.
