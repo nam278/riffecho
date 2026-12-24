@@ -31,6 +31,7 @@ Không tài khoản, không backend, không lưu bản ghi âm. Mọi thứ ch�
 
 - Trong panel: chat nối tiếp theo từng video, gửi kèm ngữ cảnh bạn chọn (mặc định chỉ gửi câu hỏi).
 - Trong popup: hỏi nhanh không kèm video.
+- **Tạo context luyện nói**: AI viết một message để bạn chép và dán vào ChatGPT, Gemini hay Claude rồi luyện nói. Trong chat về video, nút này gửi tiêu đề, kênh, link video và trích transcript; trong chat không có video, nó gửi một tình huống đời thường ngẫu nhiên.
 - Mặc định **tắt**; không lưu lịch sử chat.
 
 ### Game Tây Du Ký (tuỳ chọn, chạy local)
@@ -60,7 +61,7 @@ Mặc định **không có gì rời máy**. Các đường ra ngoài sau đây 
 | --- | --- | --- |
 | Tra từ | Từ/cụm bạn chọn → `dictionaryapi.dev` (nghĩa VI qua AI khi nguồn dịch là AI) | Bạn bôi chọn để tra |
 | Dịch AI | Câu đang xem + câu trước và câu sau (ngữ cảnh) + tối đa 3 câu kế tiếp → provider AI bạn chọn | Nguồn AI được bật / bật Ưu tiên AI |
-| `/btw` | Câu hỏi + ngữ cảnh bạn chọn (hoặc lịch sử chat trong popup) → provider AI | Bạn bật `/btw` rồi gửi |
+| `/btw` | Câu hỏi + ngữ cảnh bạn chọn (hoặc lịch sử chat trong popup) → provider AI; nút **Tạo context luyện nói** gửi tiêu đề, kênh, link video và trích transcript (không có video thì một tình huống ngẫu nhiên) | Bạn bật `/btw` rồi gửi hoặc bấm nút |
 | Giải thích câu (extension) | Đúng cụm từ hai từ trở lên bạn bôi chọn trong panel Học, thanh phụ đề dưới player hoặc trên trang đang bật tra từ toàn trang (kể cả cụm nằm trong thẻ tra từ đang mở) → provider AI bạn đã cấu hình | Chỉ khi bạn bấm **Giải thích câu này** và AI đã cấu hình (chưa cấu hình thì bôi chọn vẫn tra từ như cũ) |
 | Google TTS | Chữ cần phát âm → Google Gemini | Bật Google TTS rồi bấm loa |
 | Máy nghe bằng AI | Audio của take đang ghi → Google Gemini Live | Bật **Ưu tiên AI** rồi ghi âm |

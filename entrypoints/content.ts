@@ -39,6 +39,7 @@ import {
 } from '../lib/player-relay';
 import {
   canReusePlayerLiveCache,
+  PLAYER_LIVE_CACHE_TTL_MS,
   hasAdStateClass,
   isLiveDuration,
   isVisibleVideoLayout,
@@ -90,6 +91,9 @@ let announcedPhase: LoopState['phase'] | null = null;
 let announcedRepeatIndex = 0;
 let lastKnownVideoId: string | null = null;
 let playerLiveCache: PlayerLiveCache | null = null;
+/** Title and channel of the last video the player named. */
+let playerName: { videoId: string; title: string; channel: string } | null =
+  null;
 let requestCounter = 0;
 const pendingMainRequests = new Map<
   string,
@@ -251,6 +255,10 @@ function handleMainMessage(event: MessageEvent): void {
     isLive: playerData.isLive,
     checkedAt: Date.now(),
   };
+  const { title, channel } = playerData.metadata;
+  if (playerData.videoId && title) {
+    playerName = { videoId: playerData.videoId, title, channel };
+  }
   pendingMainRequests.delete(data.requestId);
   window.clearTimeout(pending.timeoutId);
   pending.resolve(playerData);
@@ -290,8 +298,14 @@ async function readVideoState(): Promise<ContentVideoState> {
   const liveByDuration = isLiveVideo(video);
   const isLive = liveByDuration || (video ? await readPlayerIsLive() : false);
 
+  const videoId = readCurrentVideoId();
   return {
-    videoId: readCurrentVideoId(),
+    videoId,
+    ...(playerName !== null &&
+      playerName.videoId === videoId && {
+        title: playerName.title,
+        channel: playerName.channel,
+      }),
     currentTime:
       video && Number.isFinite(video.currentTime) ? video.currentTime : 0,
     duration: video && Number.isFinite(video.duration) ? video.duration : 0,
@@ -310,8 +324,11 @@ async function readVideoState(): Promise<ContentVideoState> {
  */
 async function readPlayerIsLive(): Promise<boolean> {
   const videoId = readCurrentVideoId();
+  // A video the player has not named yet is asked about again after a while.
   if (
-    canReusePlayerLiveCache(playerLiveCache, videoId, Date.now())
+    canReusePlayerLiveCache(playerLiveCache, videoId, Date.now()) &&
+    (playerName?.videoId === videoId ||
+      Date.now() - (playerLiveCache?.checkedAt ?? 0) < PLAYER_LIVE_CACHE_TTL_MS)
   ) {
     return playerLiveCache?.isLive ?? false;
   }

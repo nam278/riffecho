@@ -6,6 +6,8 @@ import {
   type KeyboardEvent,
 } from 'react';
 
+import { ChatBubble } from '@/components/ChatBubble';
+import { PracticeContextButton } from '@/components/PracticeContextButton';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -24,6 +26,10 @@ import {
 } from '@/components/ui/drawer';
 import { Textarea } from '@/components/ui/textarea';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import {
+  PRACTICE_SENDS_NOTE,
+  type BtwPractice,
+} from '@/lib/btw-practice';
 import { cn } from '@/lib/utils';
 
 import {
@@ -32,10 +38,7 @@ import {
   btwFailureCopy,
   type BtwContext,
 } from '../btw';
-import type {
-  BtwChatMessage,
-  BtwConversation,
-} from '../hooks/useBtwChat';
+import type { BtwConversation } from '../hooks/useBtwChat';
 import { useNarrowPanel } from '../hooks/useNarrowPanel';
 
 export type BtwDialogProps = {
@@ -50,6 +53,8 @@ export type BtwDialogProps = {
   onSend: () => void;
   onStop: () => void;
   onNewChat: () => void;
+  /** "Tạo context luyện nói". */
+  practice: BtwPractice;
   /** Chat without video context (toolbar popup). */
   showContext?: boolean;
   description?: string;
@@ -73,24 +78,6 @@ const CONTEXT_HINTS: Record<BtwContext, string> = {
 
 const BTW_DESCRIPTION =
   'Hỏi nối tiếp theo video. Chat chỉ nằm trong phiên panel và giữ riêng cho từng video.';
-
-function ChatBubble({ message }: { message: BtwChatMessage }) {
-  const user = message.role === 'user';
-  return (
-    <div className={cn('flex', user ? 'justify-end' : 'justify-start')}>
-      <div
-        className={cn(
-          'max-w-[85%] rounded-lg border-2 px-2.5 py-1.5 text-sm leading-relaxed wrap-anywhere whitespace-pre-wrap',
-          user
-            ? 'border-foreground bg-primary text-primary-foreground'
-            : 'border-foreground/20 bg-card text-card-foreground',
-        )}
-      >
-        {message.content}
-      </div>
-    </div>
-  );
-}
 
 function NewChatButton({ onClick }: { onClick: () => void }) {
   return (
@@ -148,6 +135,7 @@ export function BtwDialog({
   onSend,
   onStop,
   onNewChat,
+  practice,
   showContext = true,
   description = BTW_DESCRIPTION,
   emptyHint = 'Hỏi nối tiếp về video hoặc câu đang học. Chat chỉ nằm trong phiên panel.',
@@ -170,6 +158,9 @@ export function BtwDialog({
         (conversation.context === 'video' && !canVideo)
       ? 'none'
       : conversation.context;
+
+  const failed = conversation.failedPractice;
+  const retry = () => (failed === null ? onSend() : practice.start(failed));
 
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
@@ -239,7 +230,12 @@ export function BtwDialog({
         ) : null}
 
         {conversation.messages.map((message) => (
-          <ChatBubble key={message.id} message={message} />
+          <ChatBubble
+            content={message.content}
+            cut={message.cut}
+            key={message.id}
+            role={message.role}
+          />
         ))}
 
         {loading ? (
@@ -261,7 +257,7 @@ export function BtwDialog({
             </p>
             <Button
               className="self-start"
-              onClick={onSend}
+              onClick={retry}
               size="xs"
               type="button"
               variant="outline"
@@ -269,6 +265,14 @@ export function BtwDialog({
               Thử lại
             </Button>
           </div>
+        ) : null}
+
+        {!loading ? (
+          <PracticeContextButton
+            explain={conversation.messages.length === 0}
+            practice={practice}
+            providerLabel={providerLabel}
+          />
         ) : null}
       </div>
 
@@ -371,7 +375,7 @@ export function BtwDialog({
 
       <p className="text-[11px] leading-snug font-bold text-muted-foreground">
         {footerNote ??
-          `Chỉ gửi câu hỏi + ngữ cảnh đã chọn tới ${providerLabel}. Chat chỉ trong phiên panel · giữ ${BTW_HISTORY_MAX_MESSAGES / 2} lượt gần nhất.`}
+          `Chỉ gửi câu hỏi + ngữ cảnh đã chọn tới ${providerLabel}; ${PRACTICE_SENDS_NOTE}. Chat chỉ trong phiên panel · giữ ${BTW_HISTORY_MAX_MESSAGES / 2} lượt gần nhất.`}
       </p>
     </>
   );

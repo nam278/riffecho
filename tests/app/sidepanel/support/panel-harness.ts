@@ -221,8 +221,8 @@ export async function startExtension(options: ExtensionOptions = {}) {
             videoId: currentVideoId(),
             isLive: false,
             metadata: {
-              title: 't',
-              channel: 'c',
+              title: world.playerTitle(currentVideoId()),
+              channel: world.playerTitle(currentVideoId()) && 'c',
               durationMs: clock.duration * 1000,
               thumbnailUrl: '',
             },
@@ -249,6 +249,8 @@ export async function startExtension(options: ExtensionOptions = {}) {
     transcriptFetches: 0,
     /** A definitive caption failure instead of the sentences. */
     transcriptFails: false,
+    /** What the player says of a video; `''` for one it does not know yet. */
+    playerTitle: (videoId: string) => `title of ${videoId}`,
   };
   /** The tab's own navigation; the content script notices on its next poll. */
   const navigate = async (path: string) => {

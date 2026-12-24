@@ -66,6 +66,9 @@ export type VideoState = {
   isAd: boolean;
   /** The YouTube tab itself is foreground; a hidden tab can skip fast polls. */
   tabVisible: boolean;
+  /** What the player calls this video and its channel; absent while unknown. */
+  title?: string;
+  channel?: string;
 };
 
 /**

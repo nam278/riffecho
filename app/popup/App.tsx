@@ -103,7 +103,7 @@ export default function App() {
         conversation={popup.popupBtw.conversation}
         description={POPUP_BTW_DESCRIPTION}
         emptyHint={POPUP_BTW_EMPTY_HINT}
-        footerNote={`Chỉ gửi câu hỏi + lịch sử tới ${popup.aiConfig.providerLabel}. Chat chỉ trong phiên popup, không lưu lịch sử.`}
+        footerNote={`Chỉ gửi câu hỏi + lịch sử tới ${popup.aiConfig.providerLabel}; riêng Tạo context luyện nói (cả khi đang chat) gửi một tình huống ngẫu nhiên. Chat chỉ trong phiên popup, không lưu lịch sử.`}
         onContextChange={() => {
           // Quick popup chat never attaches video context.
         }}
@@ -114,6 +114,7 @@ export default function App() {
         onStop={popup.popupBtw.stop}
         open={popup.popupBtw.open}
         placeholder={POPUP_BTW_PLACEHOLDER}
+        practice={popup.popupBtw.practice}
         providerLabel={popup.aiConfig.providerLabel}
         showContext={false}
       />

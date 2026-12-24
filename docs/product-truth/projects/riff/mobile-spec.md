@@ -487,7 +487,9 @@ Các tác vụ phụ đều là sheet:
 
 Sheet phải:
 
-- Có drag handle + backdrop; đóng bằng back/backdrop.
+- Dùng chung một component (`mobile/src/app/BottomSheet.tsx`, owner 2026-12-24, theo app VMS mobile): tay nắm, tiêu đề, **Đóng** (và **Quay lại** + ô tìm của Tra từ) đứng yên; chỉ phần thân cuộn, footer (ô hỏi của Hỏi AI, nút trang của chân kinh) nằm dưới.
+- Kéo xuống để đóng, từ header hoặc từ thân đang ở đầu trang: sheet theo ngón tay, backdrop mờ dần; thả quá 1/4 chiều cao hoặc vuốt nhanh thì đóng, còn lại bật về. Không bắt đầu từ input/textarea/select/slider/footer, khi đang chọn chữ trong sheet, hay khi vuốt ngang; ngón thứ hai huỷ. Kéo không tính là chạm.
+- Có drag handle + backdrop; đóng bằng kéo/backdrop/**Đóng**/Escape/back, cùng một đường đóng, chạy một lần. Cả tám sheet mở và đóng cùng một kiểu trượt. Reduced motion: vẫn theo ngón tay, không trượt.
 - Nhường bàn phím: `@capacitor/keyboard` + `env(safe-area-inset-bottom)`.
 - Không che nút điều khiển player khi đang phát; pause khi mở sheet? Không bắt buộc, nhưng sheet toàn màn hình thì pause.
 
@@ -1012,6 +1014,8 @@ Nguồn hiệu lực trên mobile:
 - **#184 (đã nối):** điểm vào là nút Hỏi AI ở header Player (ẩn ở Nghe chép như extension để đáp án không rò qua chat; ẩn hẳn khi `aiBtwEnabled` tắt theo yêu cầu chủ app 2026-12-13 — kể cả nút hỏi-nhanh ở Home; bật nhưng chưa cấu hình thì bấm hiện hint, không gửi request nào) và gõ `/btw …` trong sheet Tra từ. Context picker Câu này (đóng băng câu ở lúc mở sheet) / Cả video (truncate 12.000 ký tự như extension), khoá sau lượt trả lời đầu; New chat mở khoá và dùng system prompt mới. Custom system prompt + cờ bật/tắt ở tab AI như extension. Hook nằm ở Player: đóng sheet cho lượt đang chạy tiếp, Stop/đổi video (unmount Player) abort; history tối đa 24 tin trong memory, không persist, không storage key nào chứa chat. Parser/prompt/context port nguyên văn từ `features/ai/btw.ts` sang `mobile/src/state/btw.ts`. **Bổ sung theo yêu cầu chủ app (2026-12-13):** Home có nút **Tra từ/câu** ở đầu trang (mở sheet Tra từ như Player, khi `lookupEnabled`; 2026-12-24 thay ô tra từ) và nút Hỏi AI hỏi-nhanh không ngữ cảnh kiểu popup extension (`POPUP_BTW_SYSTEM_PROMPT`, không picker ngữ cảnh; gõ `/btw …` trong ô của Home hoặc trong sheet Tra từ cũng mở chat này seeded câu hỏi); tuỳ chọn bật/tắt trong Settings là switch riêng của mobile (2026-12-24, thay nút “Bật/Tắt” cao 44pt).
 - Context: Câu này (freeze khi mở) / Cả video (truncate). Ở Xem, mở giữa hai câu thì “Câu này” là câu vừa nói (câu cuối đã bắt đầu trước vị trí đang phát); trước câu đầu thì tắt (2026-12-24).
 - History tối đa 12 lượt trong memory; không persist.
+- Mỗi tin có nút chép (≥44pt) như extension, dùng chung `components/ChatBubble.tsx`; không cần plugin Capacitor, không kéo được sheet từ nút này (owner 2026-12-24).
+- **Tạo context luyện nói** như extension (design spec §18), trong sheet Hỏi AI ở Player (về video) và ở Home (tình huống ngẫu nhiên); request và chữ dùng chung `lib/btw-practice.ts`, nút dùng chung `components/PracticeContextButton.tsx` (owner 2026-12-24).
 - Stop/New chat/video change → abort.
 - Custom system prompt từ Settings; freeze ở lượt đầu.
 

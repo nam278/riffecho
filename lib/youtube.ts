@@ -44,6 +44,10 @@ export const ANDROID_PLAYER_URL =
 const YOUTUBE_ORIGIN = 'https://www.youtube.com';
 const VIDEO_ID_PATTERN = /^[A-Za-z0-9_-]{11}$/;
 
+export function isVideoId(value: string): boolean {
+  return VIDEO_ID_PATTERN.test(value);
+}
+
 export type CaptionFormat = 'srv3' | 'json3';
 
 export type ParsedYouTubeUrl = {

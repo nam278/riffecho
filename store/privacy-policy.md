@@ -122,7 +122,10 @@ services needed for the features you use:
   truncated), and an optional custom system prompt are sent to the configured AI
   provider (OpenCode Go, Google Gemini or your custom endpoint). The popup
   variant sends only your question and its popup conversation history, with no
-  video context and the fixed quick-chat prompt. Panel conversations stay in
+  video context and the fixed quick-chat prompt. The **Tạo context luyện nói**
+  button sends, only when you press it, the video's title, channel, link and
+  excerpts of its transcript (at most 12,000 characters) whatever context is
+  selected, or a built-in everyday situation in a chat without a video. Panel conversations stay in
   panel memory; popup conversations stay in popup memory and are aborted when
   the popup closes. Neither is stored.
 - **Live Luyện transcription — Máy nghe (optional).** By default the transcript

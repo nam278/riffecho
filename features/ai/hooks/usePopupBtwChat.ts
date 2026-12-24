@@ -14,6 +14,12 @@ import {
   isAiAbortError,
   type AiFailureKind,
 } from '@/lib/ai';
+import {
+  practiceTurn,
+  type BtwPractice,
+  type PracticeAsk,
+  type PracticeTurn,
+} from '@/lib/btw-practice';
 
 import {
   POPUP_BTW_SYSTEM_PROMPT,
@@ -35,6 +41,7 @@ const EMPTY_CONVERSATION: BtwConversation = {
   draft: '',
   status: 'idle',
   failure: null,
+  failedPractice: null,
 };
 
 type PendingTurn = {
@@ -52,6 +59,7 @@ export type PopupBtwChat = {
   send: () => void;
   stop: () => void;
   newChat: () => void;
+  practice: BtwPractice;
 };
 
 export function usePopupBtwChat(input: { ai: AiConfig }): PopupBtwChat {
@@ -76,6 +84,7 @@ export function usePopupBtwChat(input: { ai: AiConfig }): PopupBtwChat {
         draft: pending.question,
         status: 'idle',
         failure: null,
+        failedPractice: null,
       });
     }
   }, []);
@@ -99,6 +108,7 @@ export function usePopupBtwChat(input: { ai: AiConfig }): PopupBtwChat {
             ...latest,
             draft: seed.length > 0 ? seed : latest.draft,
             failure: null,
+            failedPractice: null,
             status: latest.status === 'error' ? 'idle' : latest.status,
           },
     );
@@ -113,14 +123,16 @@ export function usePopupBtwChat(input: { ai: AiConfig }): PopupBtwChat {
             ...latest,
             draft,
             failure: null,
+            failedPractice: null,
             status: latest.status === 'error' ? 'idle' : latest.status,
           },
     );
   }, []);
 
-  const send = useCallback(() => {
+  const run = useCallback((practice: PracticeTurn | null) => {
     const snapshot = conversation;
-    const question = normalizeBtwQuestion(snapshot.draft);
+    const question =
+      practice?.label ?? normalizeBtwQuestion(snapshot.draft);
     if (
       question.length === 0 ||
       snapshot.status === 'loading' ||
@@ -129,25 +141,33 @@ export function usePopupBtwChat(input: { ai: AiConfig }): PopupBtwChat {
       return;
     }
 
-    const history = snapshot.messages.map(({ role, content }) => ({
+    const history = snapshot.messages.map(({ role, content, sent }) => ({
       role,
-      content,
+      content: sent ?? content,
     }));
     const userMessage: BtwChatMessage = {
       id: ++idRef.current,
       role: 'user',
       content: question,
+      ...(practice !== null && { sent: practice.historyNote }),
     };
+    // What the composer goes back to: the practice button leaves it alone.
+    const typed = practice === null ? question : snapshot.draft;
     const request = ++requestRef.current;
     const controller = new AbortController();
-    pendingRef.current = { controller, previous: snapshot, question };
+    pendingRef.current = {
+      controller,
+      previous: snapshot,
+      question: typed,
+    };
 
     setConversation({
       ...snapshot,
       messages: [...snapshot.messages, userMessage],
-      draft: '',
+      draft: practice === null ? '' : snapshot.draft,
       status: 'loading',
       failure: null,
+      failedPractice: null,
     });
 
     void (async () => {
@@ -163,9 +183,10 @@ export function usePopupBtwChat(input: { ai: AiConfig }): PopupBtwChat {
         pendingRef.current = null;
         setConversation({
           ...snapshot,
-          draft: question,
+          draft: typed,
           status: 'error',
           failure,
+          failedPractice: practice?.ask ?? null,
         });
       };
 
@@ -183,11 +204,13 @@ export function usePopupBtwChat(input: { ai: AiConfig }): PopupBtwChat {
           apiKey: config.apiKey,
           model: config.model,
           effort: config.effort,
-          messages: buildBtwMessages({
-            question,
-            history,
-            systemPrompt: POPUP_BTW_SYSTEM_PROMPT,
-          }),
+          messages:
+            practice?.messages ??
+            buildBtwMessages({
+              question,
+              history,
+              systemPrompt: POPUP_BTW_SYSTEM_PROMPT,
+            }),
           sessionId: input.ai.sessionId,
           signal: pending.controller.signal,
         });
@@ -204,14 +227,15 @@ export function usePopupBtwChat(input: { ai: AiConfig }): PopupBtwChat {
         const assistantMessage: BtwChatMessage = {
           id: ++idRef.current,
           role: 'assistant',
-          content: answer,
+          content: practice?.finish(answer) ?? answer,
+          ...(completion.truncated === true && { cut: true }),
         };
         pendingRef.current = null;
         setConversation((latest) => ({
           ...latest,
           messages: trimBtwHistory([...latest.messages, assistantMessage]),
           locked: true,
-          draft: '',
+          draft: practice === null ? '' : latest.draft,
           status: 'idle',
           failure: null,
         }));
@@ -223,6 +247,23 @@ export function usePopupBtwChat(input: { ai: AiConfig }): PopupBtwChat {
       }
     })();
   }, [conversation, input.ai]);
+
+  const send = useCallback(() => run(null), [run]);
+
+  const startPractice = useCallback(
+    (again?: PracticeAsk) => {
+      // A turn in flight: nothing is sent, so nothing is picked either.
+      if (pendingRef.current !== null) return;
+      const noVideo = {
+        videoId: null,
+        title: null,
+        channel: null,
+        segments: null,
+      };
+      run(practiceTurn(noVideo, again));
+    },
+    [run],
+  );
 
   const stop = useCallback(() => {
     abortPending(true);
@@ -243,5 +284,6 @@ export function usePopupBtwChat(input: { ai: AiConfig }): PopupBtwChat {
     send,
     stop,
     newChat,
+    practice: { video: false, start: startPractice },
   };
 }
