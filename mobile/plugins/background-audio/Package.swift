@@ -10,7 +10,7 @@ let package = Package(
             targets: ["BackgroundAudioPlugin"])
     ],
     dependencies: [
-        .package(name: "capacitor-ios", path: "../../../../../../../private/tmp/claude-501/s/492782380913/scratchpad/simcopy/mobile/ios/App/CapApp-SPM/symlinks/capacitor-ios")
+        .package(name: "capacitor-ios", path: "../../ios/App/CapApp-SPM/symlinks/capacitor-ios")
     ],
     targets: [
         .target(
