@@ -379,6 +379,10 @@ public class ArticleBrowserPlugin: CAPPlugin, CAPBridgedPlugin, WKScriptMessageH
     }
 
     public func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        notifyPageLoaded(webView)
+    }
+
+    private func notifyPageLoaded(_ webView: WKWebView) {
         let url = webView.url?.absoluteString ?? ""
         let title = webView.title ?? ""
         notifyListeners("pageLoaded", data: ["url": url, "title": title])
@@ -399,6 +403,24 @@ public class ArticleBrowserPlugin: CAPPlugin, CAPBridgedPlugin, WKScriptMessageH
     }
 
     private func notifyLoadFailed(_ webView: WKWebView, error: Error) {
+        let failure = error as NSError
+        if failure.domain == NSURLErrorDomain, failure.code == NSURLErrorCancelled {
+            // A cut-off load is not a failed page: failing here would
+            // close a page that is fine. While another navigation is
+            // already under way (Back), that one reports for itself.
+            if webView.isLoading {
+                notifyCanGoBack(webView)
+                return
+            }
+            // Nothing else is loading yet: a page restored by Back that
+            // never finished (it gets this error instead of didFinish),
+            // a stopped load, or a link or script that is about to
+            // navigate. What is on screen counts as loaded.
+            if webView.backForwardList.currentItem != nil {
+                notifyPageLoaded(webView)
+                return
+            }
+        }
         let url = webView.url?.absoluteString ?? lastOpenedUrl
         notifyListeners("loadFailed", data: [
             "url": url,
