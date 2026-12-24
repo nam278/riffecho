@@ -61,6 +61,7 @@ export function usePlayerMount(
 
   useEffect(() => {
     let cancelled = false;
+    const mount = new AbortController();
     setState({ status: 'loading' });
 
     void (async () => {
@@ -84,6 +85,7 @@ export function usePlayerMount(
       try {
         const adapter = await mountYouTubePlayer(host, videoId, {
           autoplay: mountOptions.autoplay ?? false,
+          signal: mount.signal,
         });
         if (cancelled) {
           adapter.destroy();
@@ -132,6 +134,7 @@ export function usePlayerMount(
 
     return () => {
       cancelled = true;
+      mount.abort();
       adapterRef.current?.destroy();
       adapterRef.current = null;
     };

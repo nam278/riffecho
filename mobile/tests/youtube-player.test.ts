@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   createYouTubePlayerDriver,
   loadYouTubeApi,
+  mountYouTubePlayer,
   type YouTubeApi,
   type YouTubePlayerInstance,
 } from '@/platform/youtube-player';
@@ -139,6 +140,48 @@ describe('createYouTubePlayerDriver', () => {
     // onApiChange.
     fireApiChange();
     expect(instance.unloadModule).toHaveBeenCalledExactlyOnceWith('captions');
+  });
+
+  it('unloads again after a module load, which can paint later', async () => {
+    vi.useFakeTimers();
+    try {
+      const { api, instance, fireApiChange } = fakeApi();
+      await createYouTubePlayerDriver(document.createElement('div'), 'abc123', {
+        api,
+      });
+      instance.unloadModule.mockClear();
+
+      fireApiChange();
+      expect(instance.unloadModule).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(250);
+      expect(instance.unloadModule).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(750);
+      expect(instance.unloadModule).toHaveBeenCalledTimes(3);
+      await vi.advanceTimersByTimeAsync(1_500);
+      expect(instance.unloadModule).toHaveBeenCalledTimes(4);
+      expect(instance.unloadModule).toHaveBeenLastCalledWith('captions');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('drops the pending caption unloads on destroy', async () => {
+    vi.useFakeTimers();
+    try {
+      const { api, instance, fireApiChange } = fakeApi();
+      const driver = await createYouTubePlayerDriver(
+        document.createElement('div'),
+        'abc123',
+        { api },
+      );
+      fireApiChange();
+      driver.destroy();
+      instance.unloadModule.mockClear();
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect(instance.unloadModule).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('delegates transport calls and unsubscribes listeners', async () => {
@@ -283,5 +326,169 @@ describe('createYouTubePlayerDriver', () => {
         api,
       }),
     ).rejects.toThrow('embed blocked');
+  });
+});
+
+type FakeEvents = {
+  onReady: () => void;
+  onError: (event: { data: number }) => void;
+};
+
+/**
+ * Like the real API, the Player replaces its target element with an iframe.
+ * Nothing fires on its own: the test drives each instance's events.
+ */
+function replacingApi() {
+  const players: Array<{
+    target: HTMLElement;
+    iframe: HTMLElement;
+    events: FakeEvents;
+    instance: YouTubePlayerInstance & { destroy: ReturnType<typeof vi.fn> };
+  }> = [];
+  const api: YouTubeApi = {
+    Player: class {
+      constructor(target: HTMLElement, options: unknown) {
+        // A stand-in: happy-dom refuses to load a real iframe.
+        const iframe = document.createElement('figure');
+        target.replaceWith(iframe);
+        const instance = {
+          playVideo: vi.fn(),
+          pauseVideo: vi.fn(),
+          seekTo: vi.fn(),
+          getCurrentTime: () => 0,
+          getDuration: () => 0,
+          getPlayerState: () => 0,
+          setPlaybackRate: vi.fn(),
+          unloadModule: vi.fn(),
+          addEventListener: vi.fn(),
+          destroy: vi.fn(() => iframe.remove()),
+        };
+        players.push({
+          target,
+          iframe,
+          events: (options as { events: FakeEvents }).events,
+          instance,
+        });
+        return instance;
+      }
+    } as never,
+  };
+  return { api, players };
+}
+
+describe('mountYouTubePlayer retry', () => {
+  function host() {
+    const element = document.createElement('div');
+    document.body.appendChild(element);
+    return element;
+  }
+
+  afterEach(() => {
+    vi.useRealTimers();
+    document.body.innerHTML = '';
+  });
+
+  it('retries once after 8 s and mounts into a fresh element', async () => {
+    vi.useFakeTimers();
+    const target = host();
+    const { api, players } = replacingApi();
+    const pending = mountYouTubePlayer(target, 'abc123', { api });
+
+    await vi.advanceTimersByTimeAsync(7_999);
+    expect(players).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(players).toHaveLength(2);
+    expect(players[0]?.instance.destroy).toHaveBeenCalledOnce();
+    expect(players[1]?.target).not.toBe(players[0]?.target);
+    expect([...target.children]).toEqual([players[1]?.iframe]);
+
+    // The stale first attempt stays silent.
+    players[0]?.events.onReady();
+    players[0]?.events.onError({ data: 5 });
+    expect(players[0]?.instance.unloadModule).not.toHaveBeenCalled();
+
+    players[1]?.events.onReady();
+    const adapter = await pending;
+    await adapter.play();
+    expect(players[1]?.instance.playVideo).toHaveBeenCalledOnce();
+    expect(players[0]?.instance.playVideo).not.toHaveBeenCalled();
+  });
+
+  it('gives the second attempt 15 s, then fails', async () => {
+    vi.useFakeTimers();
+    const { api, players } = replacingApi();
+    const settled = expect(
+      mountYouTubePlayer(host(), 'abc123', { api }),
+    ).rejects.toThrow('timed out');
+
+    await vi.advanceTimersByTimeAsync(8_000);
+    await vi.advanceTimersByTimeAsync(14_999);
+    expect(players[1]?.instance.destroy).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    await settled;
+    expect(players).toHaveLength(2);
+    expect(players[1]?.instance.destroy).toHaveBeenCalledOnce();
+  });
+
+  it('retries a failed API load', async () => {
+    const { api, players } = replacingApi();
+    const loadApi = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('network'))
+      .mockResolvedValue(api);
+    const pending = mountYouTubePlayer(host(), 'abc123', { loadApi });
+    await vi.waitFor(() => expect(players).toHaveLength(1));
+    players[0]?.events.onReady();
+    await expect(pending).resolves.toBeDefined();
+    expect(loadApi).toHaveBeenCalledTimes(2);
+  });
+
+  it('appends a fresh API script when the first one stalls', async () => {
+    vi.useFakeTimers();
+    const append = vi
+      .spyOn(document.head, 'appendChild')
+      .mockImplementation(((node: Node) => node) as never);
+    try {
+      const settled = expect(
+        mountYouTubePlayer(host(), 'abc123'),
+      ).rejects.toThrow('timed out');
+      await vi.advanceTimersByTimeAsync(8_000);
+      expect(append).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(15_000);
+      await settled;
+      expect(append).toHaveBeenCalledTimes(2);
+    } finally {
+      append.mockRestore();
+    }
+  });
+
+  it('never retries a player error code', async () => {
+    const { api, players } = replacingApi();
+    const pending = mountYouTubePlayer(host(), 'abc123', { api });
+    await vi.waitFor(() => expect(players).toHaveLength(1));
+    players[0]?.events.onError({ data: 101 });
+    await expect(pending).rejects.toMatchObject({ code: 101 });
+    expect(players).toHaveLength(1);
+  });
+
+  it.each([
+    ['first', 1_000, 1],
+    ['second', 9_000, 2],
+  ])('cleans up when aborted during the %s attempt', async (_, at, count) => {
+    vi.useFakeTimers();
+    const target = host();
+    const { api, players } = replacingApi();
+    const abort = new AbortController();
+    const settled = expect(
+      mountYouTubePlayer(target, 'abc123', { api, signal: abort.signal }),
+    ).rejects.toThrow('aborted');
+
+    await vi.advanceTimersByTimeAsync(at);
+    abort.abort();
+    await settled;
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(players).toHaveLength(count);
+    expect(players[count - 1]?.instance.destroy).toHaveBeenCalledOnce();
+    expect(target.children).toHaveLength(0);
   });
 });

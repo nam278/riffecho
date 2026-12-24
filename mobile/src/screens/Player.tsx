@@ -1664,9 +1664,9 @@ export function PlayerScreen({
         </div>
       ) : null}
 
-      {/* Wrapper owns the 16:9 box: the YouTube API replaces the host div
-          with its iframe at mount, so aspect/size must live here (React
-          keeps this node) and the iframe fills it via width/height 100%.
+      {/* Wrapper owns the 16:9 box: the YouTube API replaces a child of the
+          host div with its iframe at mount, so aspect/size live here and
+          the iframe fills it via width/height 100%.
           The outer stage switches between `contents` (normal sticky video)
           and a fixed fullscreen stage without remounting the iframe, so
           the subtitle overlay stays on top in fullscreen. Both the
@@ -1705,7 +1705,7 @@ export function PlayerScreen({
         <div className="contents">
           <div
             ref={videoFrameRef}
-            className="relative mx-auto aspect-video shrink-0 overflow-hidden bg-black [container-type:inline-size] [&>iframe]:block [&>iframe]:h-full [&>iframe]:w-full"
+            className="relative mx-auto aspect-video shrink-0 overflow-hidden bg-black [container-type:inline-size] [&_iframe]:block [&_iframe]:h-full [&_iframe]:w-full"
             style={{
               width: fullscreenStage
                 ? fullscreenVideoWidthCss()

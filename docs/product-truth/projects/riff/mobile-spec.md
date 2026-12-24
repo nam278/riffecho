@@ -257,7 +257,7 @@ type Route =
 - Xoay ngang: app fullscreen stage giữ khung 16:9 vừa viewport, overlay vẫn hiện (xem §8.2).
 - “Học câu này” trên row → chuyển mode, giữ segment.
 - **Gọn hàng transcript (2026-12-24, lệch extension):** hàng đang phát là khung bo góc thụt trong lề 16px như danh sách ở Luyện (không còn dải viền tràn mép); nút **Phát** từng hàng chỉ là vòng tròn (mục tiêu 44pt, vòng focus, đổ nền khi nhấn), không khung vuông `.btn-press`. Header, tab chế độ, các thanh, card và danh sách của Player dùng chung lề 16px.
-- **Caption gốc (2026-12-24):** `unloadModule('captions')` chạy ở `onReady`, `onStateChange` và `onApiChange` (module có thể nạp muộn lúc đang dừng), để phụ đề YouTube không lộ đáp án.
+- **Caption gốc (2026-12-24):** `unloadModule('captions')` chạy ở `onReady`, `onStateChange` và `onApiChange` (module có thể nạp muộn lúc đang dừng), để phụ đề YouTube không lộ đáp án. Ở `onApiChange` còn gỡ lại sau 250, 1000 và 2500 ms vì module có thể vẽ chữ sau lần gỡ đồng bộ (đã kiểm chứng trên simulator, 2026-12-24); không dùng `setOption('captions','track',{})` (hiện cả câu).
 
 ### 6.4. Player — Nghe chép
 
@@ -752,6 +752,9 @@ export type PlayerAdapter = {
 - `playerVars`: `controls: 1`, `rel: 0`, `modestbranding: 1`, `playsinline: 1`, `fs: 0` (tắt fullscreen native của YouTube để app tự làm fullscreen giữ overlay), `origin: window.location.origin`.
 - Poll `getCurrentTime()` bằng `requestAnimationFrame`, throttle 100ms; khi pause/background dừng poll. Poll chỉ ghi state khi câu đang phát (hoặc play/pause) thực sự đổi — không re-render cả transcript 10 lần/giây khi Xem đang chạy (chủ app 2026-12-13: chạm chữ trên Android bị chậm/khó ăn vì churn này; Luyện video đứng nên mượt hơn).
 - `getDuration()` thay đổi hoặc time nhảy > 1.5s → nghi ad/seek ngoài ý muốn.
+- **Mở player thử lại một lần (2026-12-24):** lần đầu chờ tối đa 8 s (gồm cả tải IFrame API), quá hạn hoặc tải API hỏng thì huỷ player, tạo lại phần tử đích và thử lần hai với 15 s, rồi mới hiện lỗi như cũ. Lỗi có mã từ player (`101/150/153`…) không thử lại; rời Player giữa chừng thì huỷ luôn.
+- **Chờ seek tới nơi (2026-12-24):** `getCurrentTime()` của IFrame là bản cache, còn giữ vị trí cũ một lúc sau khi seek. Sau seek đầu lượt, loop chỉ nhận đồng hồ khi nó vào khoảng `[start-650, start+1000]`; quá 3 s (không tính lúc buffering) thì dừng lượt.
+- Vào Nghe chép/Luyện thì dừng video, rời hai mode đó thì kết thúc lượt; mở player ở Xem không bị tạm dừng.
 - Autoplay: vào trang Xem tự phát một lần khi player sẵn sàng (mỗi adapter một lần; quay lại Xem sau Luyện/Nghe chép không phát lại nếu đã tự phát trước đó trong cùng lần mở video — chủ app 2026-12-13). WKWebView có thể từ chối autoplay có tiếng (đã xác nhận trên simulator: cả `playVideo()` sau cue lẫn `autoplay: 1` đều bị chặn, khung hình đen và chrome của YouTube mờ đi) nên khi đang dừng ở Xem luôn có nút Play nổi giữa khung video để bấm phát ngay bằng một chạm thật. Nghe chép/Luyện không autoplay liên tục: vẫn cần bấm “Nghe câu”/nút Phát từng hàng.
 - Loop:
   - `lib/loop.ts` state machine; một lượt cho Nghe chép/Luyện (`repeats: 1`, `gapMs: 0`) và replay thủ công.
