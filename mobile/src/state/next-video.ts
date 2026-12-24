@@ -21,6 +21,7 @@ import { knownChannel, rememberChannel } from '@/state/channel-ids';
 import { prepareUrlOpen } from '@/state/library';
 import { createPlayQueue, type PlayQueue } from '@/state/play-queue';
 import type { PlaylistOpen } from '@/state/playlist-recents';
+import { createSleepTimer, type SleepTimer } from '@/state/sleep-timer';
 import type { ListSource, VideoSource } from '@/state/video-source';
 import {
   ChannelNotFoundError,
@@ -93,6 +94,8 @@ export type AutoNextSession = {
   refused: Set<string>;
   /** What the learner lined up, played first. */
   queue: PlayQueue;
+  /** **Hẹn giờ tắt**: never stored. */
+  sleep: SleepTimer;
 };
 
 export function createAutoNextSession(): AutoNextSession {
@@ -102,6 +105,7 @@ export function createAutoNextSession(): AutoNextSession {
     failures: 0,
     refused: new Set(),
     queue: createPlayQueue(),
+    sleep: createSleepTimer(),
   };
 }
 

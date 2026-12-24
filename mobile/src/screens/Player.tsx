@@ -112,6 +112,7 @@ import {
   SKIP_OFFSCREEN_ROW,
   transcriptRowClass,
 } from '@/screens/SentenceList';
+import { SleepButton, SleepSheet } from '@/screens/SleepSheet';
 import { TranslationSheet } from '@/screens/TranslationSheet';
 import { shouldKeepVideoPlayingInBackground } from '@/state/background-audio';
 import {
@@ -143,6 +144,7 @@ import { useQueued } from '@/state/play-queue';
 import { mobileStorageArea } from '@/platform/storage';
 import { readPlaylists } from '@/state/playlist-recents';
 import { videoBarOf } from '@/state/step-video';
+import { SLEPT_COPY, useSleepStop } from '@/state/use-sleep-stop';
 import { useStepVideo } from '@/state/use-step-video';
 import { useManualAbSession } from '@/state/use-manual-ab';
 import { usePlayerMount, type PlayerState } from '@/state/use-player';
@@ -507,6 +509,7 @@ export function PlayerScreen({
   // being undone so it must leave the video running.
   // Set below, where the sheets and the bar are; read when a video ends.
   const sheetOpenRef = useRef(false);
+  const takeEndRef = useRef<() => boolean>(() => false);
   const steppingRef = useRef<() => boolean>(() => false);
   const autoNext = useAutoNext({
     session,
@@ -519,21 +522,13 @@ export function PlayerScreen({
     listed: autoNextOn,
     backgroundAudio: backgroundAudioOn,
     blocked: () => sheetOpenRef.current || steppingRef.current(),
+    stopsHere: () => takeEndRef.current(),
     errorCode:
       playerError !== null && playerError.adapter === adapter
         ? playerError.code
         : null,
     onAdvance: (next, from) => onAdvance?.(next, from),
   });
-  // The line under the video is out of sight in fullscreen: it is shown
-  // over the video too, for a while.
-  const [stageLine, setStageLine] = useState<string | null>(null);
-  useEffect(() => {
-    setStageLine(autoNext.message);
-    if (autoNext.message === null) return;
-    const timer = window.setTimeout(() => setStageLine(null), STAGE_LINE_MS);
-    return () => window.clearTimeout(timer);
-  }, [autoNext.message]);
   const isResumingAfterHiddenPause = useBackgroundAudio({
     adapter,
     title:
@@ -613,6 +608,8 @@ export function PlayerScreen({
   const [translationSheetOpen, setTranslationSheetOpen] = useState(false);
   // The sheet behind the middle of the bar under the video (§6.3).
   const [videoSheetOpen, setVideoSheetOpen] = useState(false);
+  const [sleepSheetOpen, setSleepSheetOpen] = useState(false);
+  const sleepTriggerRef = useRef<HTMLElement | null>(null);
   const translationTriggerRef = useRef<HTMLButtonElement | null>(null);
   useEffect(() => {
     if (!watching) setTranslationSheetOpen(false);
@@ -1480,7 +1477,8 @@ export function PlayerScreen({
     explainOpen ||
     translationSheetOpen ||
     btwSheetOpen ||
-    videoSheetOpen;
+    videoSheetOpen ||
+    sleepSheetOpen;
   const cancelAutoNext = autoNext.cancel;
   useEffect(() => {
     sheetOpenRef.current = sheetOpen;
@@ -1555,6 +1553,35 @@ export function PlayerScreen({
   const titleRef = useRef<HTMLHeadingElement | null>(null);
   const refocusTitle = useCallback(() => titleRef.current?.focus(), []);
 
+  // Hẹn giờ tắt (§6.3). Its deadline calls off what would play next.
+  const sleep = useSleepStop({
+    timer: session.sleep,
+    adapter,
+    videoId,
+    watching,
+    segments,
+    durationMs: opened?.video.durationMs ?? 0,
+    adSuspected,
+    onDeadline: () => {
+      autoNext.callOff();
+      steps.cancel();
+    },
+    halt: haltWatch,
+  });
+  takeEndRef.current = sleep.takeEnd;
+  /** Why Xem stopped, or why nothing followed. */
+  const stopLine = sleep.slept ? SLEPT_COPY : autoNext.message;
+  // The line under the video is out of sight in fullscreen: it is shown
+  // over the video too, for a while.
+  const [stageLine, setStageLine] = useState<string | null>(null);
+  useEffect(() => {
+    setStageLine(stopLine);
+    if (stopLine === null) return;
+    const timer = window.setTimeout(() => setStageLine(null), STAGE_LINE_MS);
+    return () => window.clearTimeout(timer);
+  }, [stopLine]);
+  if (sleepSheetOpen && !watching) setSleepSheetOpen(false);
+
   // Over the setting read with the video.
   const setAutoNext = (on: boolean) => {
     setAutoNextSet(on);
@@ -1570,12 +1597,18 @@ export function PlayerScreen({
     recheckOnShutRef.current = !autoNext.calledOff();
     setVideoSheetOpen(true);
   };
+  const openSleepSheet = () => {
+    recheckOnShutRef.current = !autoNext.calledOff();
+    sleepTriggerRef.current = document.querySelector('[data-sleep-button]');
+    setSleepSheetOpen(true);
+  };
   const { recheckEnd } = autoNext;
+  const waitingSheetOpen = videoSheetOpen || sleepSheetOpen;
   useEffect(() => {
-    if (videoSheetOpen || !recheckOnShutRef.current) return;
+    if (waitingSheetOpen || !recheckOnShutRef.current) return;
     recheckOnShutRef.current = false;
     recheckEnd();
-  }, [recheckEnd, videoSheetOpen]);
+  }, [recheckEnd, waitingSheetOpen]);
 
   // The bar under the video (§6.3): previous, the list, next.
   const steps = useStepVideo({
@@ -2410,16 +2443,16 @@ export function PlayerScreen({
       <p className="sr-only" data-up-next-announcement="" role="status">
         {autoNext.card?.phase === 'counting'
           ? `Tiếp theo: ${autoNext.card.title}. Tự phát sau ${COUNTDOWN_MS / 1000} giây.`
-          : (autoNext.message ?? '')}
+          : (stopLine ?? '')}
       </p>
-      {autoNext.message !== null ? (
+      {stopLine !== null ? (
         // The status above says it; this is for the eye.
         <p
           aria-hidden="true"
           className="shrink-0 px-4 pt-1.5 text-xs leading-snug font-bold text-muted-foreground"
           data-auto-next-message=""
         >
-          {autoNext.message}
+          {stopLine}
         </p>
       ) : null}
 
@@ -2452,70 +2485,82 @@ export function PlayerScreen({
           In focus mode the mode tabs (and their bottom padding) are
           gone, so the bar needs its own top padding or it hugs the
           video (owner feedback 2026-12-13). */}
-      {watching &&
-      player.status === 'ready' &&
-      segments.length > 0 &&
-      (player.translationEnabled || watchExplainSegment !== null) ? (
-        <div
-          className={`flex shrink-0 items-center gap-1.5 px-4 pb-2 ${focus ? 'pt-2' : ''}`}
-        >
-          {player.translationEnabled ? (
-            <Button
-              className="min-h-11 shrink-0 px-3 text-sm"
-              onClick={(event) => {
-                translationTriggerRef.current = event.currentTarget;
-                setTranslationSheetOpen(true);
-              }}
-              ref={translationTriggerRef}
-              type="button"
-              variant="outline"
-            >
-              <Languages aria-hidden="true" className="size-4" />
-              Dịch
-            </Button>
-          ) : null}
-          {watchExplainSegment !== null ? (
-            <Button
-              aria-label="Giải thích câu đang phát"
-              className="min-h-11 shrink-0 px-3 text-sm"
-              onClick={(event) =>
-                openExplainForSentence(
-                  watchExplainSegment.text,
-                  event.currentTarget,
-                )
-              }
-              type="button"
-              variant="outline"
-            >
-              <Sparkles aria-hidden="true" className="size-4" />
-              Giải thích
-            </Button>
-          ) : null}
-          {translationCopy.label.length > 0 ? (
-            <Badge
-              className="shrink-0 border-2 border-foreground bg-secondary text-[10px] font-black text-secondary-foreground"
-              variant="secondary"
-            >
-              {translationCopy.label}
-            </Badge>
-          ) : null}
-          {translationCopy.hint !== null ? (
-            <span className="min-w-0 flex-1 truncate text-[11px] leading-snug font-bold text-muted-foreground">
-              {translationCopy.hint}
-            </span>
-          ) : null}
-          {translationCopy.canRetry ? (
-            <Button
-              aria-label="Thử lại tải bản dịch"
-              className="size-11 shrink-0"
-              onClick={vi.retry}
-              size="icon"
-              type="button"
-              variant="outline"
-            >
-              <RefreshCw aria-hidden="true" className="size-4" />
-            </Button>
-          ) : null}
+      {watching && player.status === 'ready' ? (
+        // Sized against the text: one line on a narrow screen with large
+        // text too, the status giving way first.
+        <div className="@container shrink-0">
+          <div
+            className={`flex items-center gap-1.5 px-4 pb-2 @max-[17rem]:gap-1 @max-[17rem]:px-[12px] ${focus ? 'pt-2' : ''}`}
+          >
+            {segments.length > 0 && player.translationEnabled ? (
+              <Button
+                className="min-h-11 shrink-0 px-3 text-sm @max-[23rem]:px-2"
+                onClick={(event) => {
+                  translationTriggerRef.current = event.currentTarget;
+                  setTranslationSheetOpen(true);
+                }}
+                ref={translationTriggerRef}
+                type="button"
+                variant="outline"
+              >
+                <Languages
+                  aria-hidden="true"
+                  className="size-4 @max-[23rem]:hidden"
+                />
+                Dịch
+              </Button>
+            ) : null}
+            {watchExplainSegment !== null ? (
+              <Button
+                aria-label="Giải thích câu đang phát"
+                className="min-h-11 shrink-0 px-3 text-sm @max-[23rem]:px-2"
+                onClick={(event) =>
+                  openExplainForSentence(
+                    watchExplainSegment.text,
+                    event.currentTarget,
+                  )
+                }
+                type="button"
+                variant="outline"
+              >
+                <Sparkles
+                  aria-hidden="true"
+                  className="size-4 @max-[23rem]:hidden"
+                />
+                Giải thích
+              </Button>
+            ) : null}
+            {/* Its own width decides what of the status is drawn: whole, or
+                left to screen readers. */}
+            <div className="@container flex min-w-0 flex-1 items-center gap-1.5">
+              {segments.length > 0 && translationCopy.label.length > 0 ? (
+                <Badge
+                  className="shrink-0 @max-[3.75rem]:sr-only border-2 border-foreground bg-secondary text-[10px] font-black text-secondary-foreground"
+                  variant="secondary"
+                >
+                  {translationCopy.label}
+                </Badge>
+              ) : null}
+              {segments.length > 0 && translationCopy.hint !== null ? (
+                <span className="min-w-0 truncate @max-[7rem]:sr-only text-[11px] leading-snug font-bold text-muted-foreground">
+                  {translationCopy.hint}
+                </span>
+              ) : null}
+            </div>
+            {segments.length > 0 && translationCopy.canRetry ? (
+              <Button
+                aria-label="Thử lại tải bản dịch"
+                className="size-[44px] shrink-0"
+                onClick={vi.retry}
+                size="icon"
+                type="button"
+                variant="outline"
+              >
+                <RefreshCw aria-hidden="true" className="size-4" />
+              </Button>
+            ) : null}
+            <SleepButton onOpen={openSleepSheet} timer={session.sleep} />
+          </div>
         </div>
       ) : null}
 
@@ -2905,6 +2950,14 @@ export function PlayerScreen({
           session={session}
           source={source}
           videoId={videoId}
+        />
+      ) : null}
+
+      {sleepSheetOpen && watching ? (
+        <SleepSheet
+          onClose={() => setSleepSheetOpen(false)}
+          returnFocus={() => sleepTriggerRef.current}
+          timer={session.sleep}
         />
       ) : null}
 

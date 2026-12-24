@@ -110,6 +110,8 @@ Mobile còn có tùy chọn **Phát nền ở Xem** (Cài đặt → Thiết l�
 
 Mobile còn có **Tự chuyển video** (Cài đặt → Thiết lập chung, mặc định tắt): hết video ở Xem thì sau 5 giây phát video kế tiếp của playlist, hoặc của cùng kênh; bấm **Huỷ** để ở lại. Hết playlist thì dừng. Video bạn đã **Thêm vào hàng chờ** (chỉ giữ trong phiên mở app, tối đa 50) được phát trước, cả khi công tắc đang tắt.
 
+**Hẹn giờ tắt** (mobile, ở Xem): nút trăng cạnh **Dịch**/**Giải thích** hẹn 15, 30, 45, 60 phút hoặc hết video này; tới giờ thì dừng ở cuối câu và không sang video kế. Giờ hẹn chỉ giữ trong phiên mở app.
+
 Chi tiết: [`docs/product-truth/projects/riff/mobile-spec.md`](docs/product-truth/projects/riff/mobile-spec.md).
 
 ## Yêu cầu

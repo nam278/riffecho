@@ -2255,3 +2255,331 @@ describe('the queue with Tự chuyển video off', () => {
     expect(player.loads).toEqual([]);
   });
 });
+
+describe('Hẹn giờ tắt in Xem (#256)', () => {
+  const sleepButton = () =>
+    document.querySelector<HTMLButtonElement>('[data-sleep-button]');
+  const sheet = () => document.querySelector('[role="dialog"]');
+  const choice = (text: string) =>
+    [...(sheet()?.querySelectorAll('button') ?? [])].find(
+      (node) => node.textContent === text,
+    );
+  const line = () =>
+    document.querySelector('[data-auto-next-message]')?.textContent;
+  const PLAYING = 1;
+
+  async function pick(text: string) {
+    await tap(sleepButton());
+    await tap(choice(text));
+    // The sheet slides out.
+    await advance(400);
+  }
+
+  /** The clock jumps, as when the app sleeps, and the app is looked at. */
+  async function pass(ms: number) {
+    vi.setSystemTime(Date.now() + ms);
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await advance(100);
+  }
+
+  async function playAt(seconds: number) {
+    player.media.time = seconds;
+    await emit(PLAYING);
+    await advance(200);
+  }
+
+  async function moveTo(seconds: number) {
+    player.media.time = seconds;
+    await advance(300);
+  }
+
+  it('sets, changes and turns off from the sheet', async () => {
+    await open();
+    expect(sleepButton()?.getAttribute('aria-label')).toBe('Hẹn giờ tắt');
+
+    await tap(sleepButton());
+    expect(sheet()?.textContent).toContain('Hẹn giờ tắt');
+    for (const text of ['15 phút', '30 phút', '45 phút', '60 phút']) {
+      expect(choice(text)?.getAttribute('aria-pressed')).toBe('false');
+    }
+    expect(choice('Tắt hẹn giờ')).toBeUndefined();
+    await tap(choice('15 phút'));
+    await advance(400);
+
+    expect(sheet()).toBeNull();
+    expect(sleepButton()?.textContent).toBe("15'");
+    expect(sleepButton()?.getAttribute('aria-label')).toBe(
+      'Hẹn giờ tắt: còn 15 phút',
+    );
+
+    await tap(sleepButton());
+    expect(choice('15 phút')?.getAttribute('aria-pressed')).toBe('true');
+    await tap(choice('Hết video này'));
+    await advance(400);
+    expect(sleepButton()?.textContent).toBe('Hết video');
+
+    await pick('Tắt hẹn giờ');
+    expect(sleepButton()?.textContent).toBe('');
+    expect(session.sleep.get()).toBeNull();
+  });
+
+  it('recounts the minutes left on a slow tick and on coming back', async () => {
+    await open();
+    await pick('15 phút');
+
+    await advance(20_000);
+    expect(sleepButton()?.textContent).toBe("15'");
+    await advance(50_000);
+    expect(sleepButton()?.textContent).toBe("14'");
+
+    await pass(5 * 60_000);
+    expect(sleepButton()?.textContent).toBe("9'");
+  });
+
+  it('stops at the end of the sentence, once, and says so', async () => {
+    await open();
+    await pick('15 phút');
+    await playAt(2);
+
+    await pass(15 * 60_000);
+    expect(player.media.state).toBe(PLAYING);
+    await moveTo(4.95);
+
+    expect(player.media.state).toBe(2);
+    expect(line()).toBe('Đã tắt theo hẹn giờ.');
+    expect(
+      document.querySelector('[data-up-next-announcement]')?.textContent,
+    ).toBe('Đã tắt theo hẹn giờ.');
+    expect(session.sleep.get()).toBeNull();
+    expect(sleepButton()?.textContent).toBe('');
+
+    // Playing again is the learner's: nothing stops it, and the line leaves.
+    await playAt(6);
+    await advance(1_000);
+    expect(player.media.state).toBe(PLAYING);
+    expect(line()).toBeUndefined();
+  });
+
+  it('stops on time by itself, with Tự chuyển video off', async () => {
+    await storage.updateSettings({ autoNext: false });
+    await open();
+    await pick('15 phút');
+    await playAt(100);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(15 * 60_000);
+    });
+    await advance(300);
+
+    // No sentence at 1:40: at once.
+    expect(player.media.state).toBe(2);
+    expect(line()).toBe('Đã tắt theo hẹn giờ.');
+  });
+
+  it('waits 15 s at most for a sentence to end', async () => {
+    await open();
+    await pick('15 phút');
+    await playAt(2);
+
+    await pass(15 * 60_000);
+    await advance(14_000);
+    expect(player.media.state).toBe(PLAYING);
+    await advance(1_500);
+
+    expect(player.media.state).toBe(2);
+  });
+
+  it('pauses the video when it comes back from an ad', async () => {
+    await open();
+    await pick('15 phút');
+    await playAt(2);
+    player.media.duration = 30;
+    await advance(300);
+
+    await pass(15 * 60_000);
+    await advance(20_000);
+    expect(player.media.state).toBe(PLAYING);
+    player.media.duration = DURATION_MS / 1000;
+    await advance(300);
+
+    expect(player.media.state).toBe(2);
+    expect(line()).toBe('Đã tắt theo hẹn giờ.');
+  });
+
+  it('plays no next video when the countdown is on', async () => {
+    await open();
+    await pick('15 phút');
+    await playToEnd();
+    expect(card()).toBeTruthy();
+
+    await pass(15 * 60_000);
+    await advance(8_000);
+
+    expect(card()).toBeNull();
+    expect(player.loads).toEqual([]);
+    expect(line()).toBe('Đã tắt theo hẹn giờ.');
+    // A sheet opened and shut does not start the count again.
+    await tap(document.querySelector('[data-bar-list]'));
+    await tap(button('Đóng'));
+    await advance(8_000);
+    expect(player.loads).toEqual([]);
+  });
+
+  it('drops a video still loading', async () => {
+    let release = () => {};
+    const gate = new Promise<void>((done) => {
+      release = done;
+    });
+    const read = env.loadCaptions;
+    env.loadCaptions = async (videoId, deps) => {
+      if (videoId === B) await gate;
+      return read(videoId, deps);
+    };
+    await open();
+    await pick('15 phút');
+    await tap(button('Video kế tiếp'));
+
+    await pass(15 * 60_000);
+    await act(async () => release());
+    await advance(1_000);
+
+    expect(player.loads).toEqual([]);
+    expect(route.videoId).toBe(A);
+  });
+
+  it('cuts no exercise, and Xem does not start by itself after it', async () => {
+    await open({ mode: 'dictation' });
+    session.sleep.set(15);
+    await playAt(2);
+
+    await pass(15 * 60_000);
+    await advance(20_000);
+    expect(player.media.state).toBe(PLAYING);
+    expect(line()).toBeUndefined();
+    expect(session.sleep.get()).toBeNull();
+
+    await emit(2);
+    await act(async () => setRoute((now) => ({ ...now, mode: 'watch' })));
+    await advance(2_000);
+
+    expect(player.media.state).not.toBe(PLAYING);
+    expect(line()).toBe('Đã tắt theo hẹn giờ.');
+  });
+
+  it('forgets a deadline passed while the video was not on screen', async () => {
+    session.sleep.set(15);
+    vi.setSystemTime(Date.now() + 16 * 60_000);
+
+    await open();
+    await playAt(2);
+    await advance(20_000);
+
+    expect(player.media.state).toBe(PLAYING);
+    expect(session.sleep.get()).toBeNull();
+    expect(line()).toBeUndefined();
+  });
+
+  it('ends with the video, queue and list alike', async () => {
+    session.queue.toggle({
+      videoId: E,
+      title: 'Video E',
+      channel: 'Lauren',
+      durationText: '5:00',
+      thumbnailUrl: '',
+    });
+    await open();
+    await pick('Hết video này');
+
+    await playToEnd();
+    await advance(8_000);
+
+    expect(card()).toBeNull();
+    expect(player.loads).toEqual([]);
+    expect(line()).toBe('Đã tắt theo hẹn giờ.');
+    expect(session.sleep.get()).toBeNull();
+    expect(session.queue.items()).toHaveLength(1);
+  });
+
+  it('ends with the video the learner switched to', async () => {
+    await open();
+    await pick('Hết video này');
+    await storage.putVideo(record(B));
+    await tap(button('Video kế tiếp'));
+    expect(route.videoId).toBe(B);
+    expect(session.sleep.get()).toEqual({ choice: 'video' });
+
+    await playToEnd();
+    await advance(8_000);
+
+    expect(player.loads).toEqual([[B, 0]]);
+    expect(line()).toBe('Đã tắt theo hẹn giờ.');
+  });
+
+  it('takes the count already on when chosen', async () => {
+    await open();
+    await playToEnd();
+    expect(card()).toBeTruthy();
+
+    await pick('Hết video này');
+    await advance(8_000);
+
+    expect(card()).toBeNull();
+    expect(player.loads).toEqual([]);
+    expect(line()).toBe('Đã tắt theo hẹn giờ.');
+  });
+
+  it('counts again for the next video after a time chosen over the card', async () => {
+    await open();
+    await playToEnd();
+
+    await pick('15 phút');
+    expect(card()).toBeTruthy();
+    await advance(6_000);
+
+    expect(player.loads).toEqual([[B, 0]]);
+  });
+
+  it('is called off while waiting for the sentence to end', async () => {
+    await open();
+    await pick('15 phút');
+    await playAt(2);
+    await pass(15 * 60_000);
+
+    await pick('Tắt hẹn giờ');
+    await advance(20_000);
+
+    expect(player.media.state).toBe(PLAYING);
+    expect(line()).toBeUndefined();
+  });
+
+  it('is there for a video without captions, and stops it on time', async () => {
+    const read = env.loadCaptions;
+    env.loadCaptions = async (videoId, deps) =>
+      videoId === B
+        ? {
+            ok: false,
+            reason: 'no-captions',
+            video: {
+              videoId: B,
+              title: 'Silent',
+              channel: 'Lauren',
+              durationMs: DURATION_MS,
+              thumbnailUrl: '',
+            },
+          }
+        : read(videoId, deps);
+    await open();
+    await tap(button('Video kế tiếp'));
+    await advance(1_000);
+    expect(route.videoId).toBe(B);
+    await pick('15 phút');
+    await playAt(2);
+
+    await pass(15 * 60_000);
+
+    expect(player.media.state).toBe(2);
+    expect(line()).toBe('Đã tắt theo hẹn giờ.');
+  });
+});

@@ -97,9 +97,10 @@ export function useAutoNext(input: {
   /** **Tự chuyển video** is on: after the queue, the list goes on. */
   listed: boolean;
   backgroundAudio: boolean;
-  /** The next video is not to start now: a sheet is open (ticket 256's timer
-   * joins here). */
+  /** The next video is not to start now: a sheet is open. */
   blocked: () => boolean;
+  /** Asked at a video's end: **Hẹn giờ tắt** takes it and nothing follows. */
+  stopsHere: () => boolean;
   /** The player's error on this video, if any. */
   errorCode: number | null;
   onAdvance: (videoId: string, source?: VideoSource) => void;
@@ -116,6 +117,8 @@ export function useAutoNext(input: {
   const chosenRef = useRef<string | null>(null);
   /** A change under way was called off since the video last played. */
   const calledOffRef = useRef(false);
+  /** The sleep timer stopped this video: nothing follows it. */
+  const sleptRef = useRef(false);
 
   const endRun = useCallback(() => {
     const run = runRef.current;
@@ -137,6 +140,12 @@ export function useAutoNext(input: {
   }, [endRun, release]);
   const cancel = useCallback(() => {
     if (runRef.current !== null) calledOffRef.current = true;
+    abandon();
+  }, [abandon]);
+  /** `cancel` for good, as far as this video goes. */
+  const callOff = useCallback(() => {
+    calledOffRef.current = true;
+    sleptRef.current = true;
     abandon();
   }, [abandon]);
   const stop = useCallback(
@@ -304,6 +313,7 @@ export function useAutoNext(input: {
     const follow = (state: number) => {
       if (state === PLAYING) {
         calledOffRef.current = false;
+        sleptRef.current = false;
         release();
         setMessage(null);
         look();
@@ -327,9 +337,8 @@ export function useAutoNext(input: {
         timeMs: adapter.getTimeMs(),
       });
       const now = latest.current;
-      if (!ended || !now.enabled || runRef.current !== null || mayNotChange()) {
-        return;
-      }
+      if (!ended || now.stopsHere()) return;
+      if (!now.enabled || runRef.current !== null || mayNotChange()) return;
       void change({ videoId: now.videoId, source: now.source }, true);
     };
     look();
@@ -379,6 +388,7 @@ export function useAutoNext(input: {
 
   useEffect(() => {
     calledOffRef.current = false;
+    sleptRef.current = false;
     setMessage(null);
   }, [videoId]);
   useEffect(() => {
@@ -399,7 +409,7 @@ export function useAutoNext(input: {
   const calledOff = useCallback(() => calledOffRef.current, []);
   /** A video that has ended moves on now, if there is something to play. */
   const recheckEnd = useCallback(() => {
-    if (latest.current.adapter?.getState() === ENDED) {
+    if (!sleptRef.current && latest.current.adapter?.getState() === ENDED) {
       followRef.current?.(ENDED);
     }
   }, []);
@@ -414,5 +424,6 @@ export function useAutoNext(input: {
     recheckEnd,
     calledOff,
     cancel,
+    callOff,
   };
 }
