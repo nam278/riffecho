@@ -11,11 +11,12 @@
  */
 import { useEffect, useState } from 'react';
 
-import { ChevronRight, Trash2 } from 'lucide-react';
+import { Trash2 } from 'lucide-react';
 
 import { Button } from '@riff/components/ui/button';
 import { Input } from '@riff/components/ui/input';
 
+import { ROW_CARD, ROW_DELETE, ROW_TAP } from '@/screens/card-row';
 import {
   clearReadingHistory,
   deleteReadingHistoryEntry,
@@ -71,7 +72,7 @@ export function ReaderHomeScreen({
   return (
     <main className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pt-4 pb-[calc(1rem+var(--tab-bar-clearance))]">
       <header>
-        <h1 className="text-2xl leading-none font-black">Trình duyệt dịch</h1>
+        <h1 className="comic-title text-2xl leading-none">Trình duyệt dịch</h1>
         <p className="mt-1 text-sm text-muted-foreground">
           Đọc báo tiếng Anh ngay trong app.
         </p>
@@ -119,27 +120,23 @@ export function ReaderHomeScreen({
         <>
           <section aria-label="Nguồn đọc sẵn" className="flex flex-col gap-2">
             <h2 className="text-sm font-black">Nguồn đọc sẵn</h2>
-            <div className="grid gap-2">
+            <div className="grid grid-cols-2 gap-2">
               {READER_PRESETS.map((preset) => (
                 <button
-                  className="btn-press flex min-h-11 w-full items-center gap-3 rounded-xl border-2 border-foreground bg-card px-3 py-2 text-left text-card-foreground"
+                  className="btn-press flex min-h-11 min-w-0 items-center justify-start gap-2 bg-card p-2 text-left text-card-foreground"
                   key={preset.id}
                   onClick={() => onOpenArticle(preset.url)}
                   type="button"
                 >
                   <span
                     aria-hidden="true"
-                    className="grid size-11 shrink-0 place-items-center rounded-lg border-2 border-foreground bg-secondary text-sm font-black text-secondary-foreground"
+                    className="grid size-9 shrink-0 place-items-center rounded-md bg-secondary text-xs font-black text-secondary-foreground"
                   >
                     {preset.mark}
                   </span>
-                  <span className="min-w-0 flex-1 truncate text-base font-bold">
+                  <span className="line-clamp-2 min-w-0 flex-1 text-sm leading-tight font-bold">
                     {preset.label}
                   </span>
-                  <ChevronRight
-                    aria-hidden="true"
-                    className="size-5 shrink-0 text-muted-foreground"
-                  />
                 </button>
               ))}
             </div>
@@ -194,27 +191,26 @@ export function ReaderHomeScreen({
             ) : null}
             <div className="grid gap-2">
               {history.map((item) => (
-                <div
-                  className="flex min-w-0 items-center gap-1 rounded-xl border-2 border-foreground bg-card py-1 pr-1 pl-3 text-card-foreground"
-                  key={item.url}
-                >
+                <div className={`${ROW_CARD} flex items-center`} key={item.url}>
                   <button
                     aria-label={`Mở ${item.title}`}
-                    className="btn-press flex min-h-11 min-w-0 flex-1 flex-col justify-center text-left"
+                    className={ROW_TAP}
                     onClick={() => onOpenArticle(item.url)}
                     type="button"
                   >
-                    <span className="block w-full truncate text-base font-bold">
-                      {item.title}
-                    </span>
-                    <span className="block truncate text-xs text-muted-foreground">
-                      {item.source} ·{' '}
-                      {formatReadingHistoryOpenedAt(item.openedAt, Date.now())}
+                    <span className="min-w-0 flex-1 px-1">
+                      <span className="block truncate text-sm font-bold">
+                        {item.title}
+                      </span>
+                      <span className="block truncate text-xs text-muted-foreground">
+                        {item.source} ·{' '}
+                        {formatReadingHistoryOpenedAt(item.openedAt, Date.now())}
+                      </span>
                     </span>
                   </button>
                   <Button
                     aria-label={`Xoá ${item.title}`}
-                    className="min-h-11 min-w-11 shrink-0 bg-destructive/10 px-0 text-destructive"
+                    className={ROW_DELETE}
                     onClick={() => {
                       if (historyArea !== undefined) {
                         void deleteReadingHistoryEntry(historyArea, item.url).then(
@@ -237,10 +233,7 @@ export function ReaderHomeScreen({
       ) : null}
 
       <p className="text-sm leading-snug text-muted-foreground">
-        Gõ từ khoá để tìm trên Google ngay trong app, hoặc dán link một
-        bài báo để mở trang gốc — chạm hoặc bôi đen một từ để tra từ.
-        Bài nào không mở được trong app sẽ có nút mở bằng trình duyệt
-        hệ thống.
+        Chạm hoặc bôi đen từ trong bài để tra nghĩa.
       </p>
     </main>
   );

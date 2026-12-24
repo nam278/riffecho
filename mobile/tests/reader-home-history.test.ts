@@ -160,11 +160,31 @@ describe('ReaderHome reading history (#224)', () => {
     );
     expect(titleSpan?.className).toContain('truncate');
     const metaSpan = [...container.querySelectorAll('span')].find((span) =>
-      span.textContent?.includes('example.com'),
+      span.textContent?.startsWith('example.com'),
     );
     expect(metaSpan?.className).toContain('truncate');
     expect(titleSpan?.closest('div')?.className).toContain('min-w-0');
     expect(buttonByLabel(container, `Xoá ${longTitle}`)).toBeTruthy();
+  });
+
+  it('draws one border per row with a quiet delete icon', async () => {
+    const store = fakeStore();
+    await recordReadingHistory(store, {
+      url: 'https://example.com/story',
+      title: 'Climate story',
+      now: Date.now(),
+    });
+    const container = await renderReaderHome(() => undefined, store);
+
+    const open = buttonByLabel(container, 'Mở Climate story');
+    expect(open?.className).not.toContain('btn-press');
+    expect(open?.className).toContain('focus-visible:outline-3');
+    expect(open?.className).toContain('active:bg-muted');
+    expect(open?.parentElement?.className).toContain('border-2');
+
+    const trash = buttonByLabel(container, 'Xoá Climate story');
+    expect(trash?.className).toContain('text-muted-foreground');
+    expect(trash?.className).not.toContain('bg-destructive');
   });
 
   it('opens the tapped entry through onOpenArticle', async () => {

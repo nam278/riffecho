@@ -91,6 +91,26 @@ describe('ReaderHome preset grid (#219)', () => {
     }
   });
 
+  it('lays the presets out as compact two-column tiles without chevrons', async () => {
+    const container = await renderReaderHome(() => undefined);
+
+    const tile = presetButton(container, 'VnExpress International');
+    expect(tile?.parentElement?.className).toContain('grid-cols-2');
+    expect(tile?.querySelector('svg')).toBeNull();
+    expect(tile?.querySelector('.line-clamp-2')?.textContent).toBe(
+      'VnExpress International',
+    );
+  });
+
+  it('titles the tab like the others and ends on one short hint', async () => {
+    const container = await renderReaderHome(() => undefined);
+
+    expect(container.querySelector('h1')?.className).toContain('comic-title');
+    expect([...container.querySelectorAll('main > p')].at(-1)?.textContent).toBe(
+      'Chạm hoặc bôi đen từ trong bài để tra nghĩa.',
+    );
+  });
+
   it('opens the tapped preset homepage through onOpenArticle', async () => {
     const onOpenArticle = vi.fn<(url: string) => void>();
     const container = await renderReaderHome(onOpenArticle);
