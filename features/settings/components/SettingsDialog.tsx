@@ -13,6 +13,8 @@ import { SettingsContent } from './SettingsContent';
 type SettingsDialogProps = SettingsSectionsProps & {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Opened from the Mẫu câu tab: show its group of the settings. */
+  openAtLesson?: boolean;
 };
 
 /** One settings surface in the side panel (issue #28). Changes persist
@@ -20,9 +22,13 @@ type SettingsDialogProps = SettingsSectionsProps & {
 export function SettingsDialog({
   open,
   onOpenChange,
+  openAtLesson = false,
   ...sections
 }: SettingsDialogProps) {
-  const { tab, visitedTabs, selectTab } = useSettingsTabs(open);
+  const { tab, visitedTabs, selectTab } = useSettingsTabs(
+    open,
+    openAtLesson ? 'speaking' : undefined,
+  );
 
   return (
     <Dialog onOpenChange={onOpenChange} open={open}>
@@ -37,6 +43,7 @@ export function SettingsDialog({
         <SettingsContent
           {...sections}
           onSelectTab={selectTab}
+          revealLesson={openAtLesson}
           tab={tab}
           visitedTabs={visitedTabs}
         />

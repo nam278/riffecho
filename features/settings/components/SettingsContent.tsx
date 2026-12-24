@@ -35,6 +35,8 @@ export type SettingsContentProps = SettingsSectionsProps & {
   tab: SettingsTab;
   visitedTabs: ReadonlySet<string>;
   onSelectTab: (value: string) => void;
+  /** Scroll the Mẫu câu group into view. */
+  revealLesson?: boolean;
 };
 
 /**
@@ -62,6 +64,7 @@ export function SettingsContent({
   pageSubtitleInVideo,
   pageSubtitleStyle,
   resolvedTheme,
+  revealLesson,
   speaking,
   tab,
   theme,
@@ -336,6 +339,7 @@ export function SettingsContent({
       >
         <SpeakingSettingsSection
           onOpenAiTab={() => onSelectTab('ai')}
+          revealLesson={revealLesson}
           speaking={speaking}
         />
       </TabsContent>

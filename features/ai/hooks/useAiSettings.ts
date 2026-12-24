@@ -17,7 +17,6 @@ import {
   getAiProvider,
   getUsage,
   lessonResetForAiProvider,
-  listModels,
   MANUAL_AI_PROVIDER,
   manualAiModel,
   normalizeManualBaseUrl,
@@ -32,8 +31,8 @@ import { getRiffStorage, type Settings } from '@/lib/storage';
 
 import { AI_REQUEST_TIMEOUT_MS } from '../constants';
 import { pickEffortFor, resolveAiSelection } from '../settings-view';
-
-type LoadStatus = 'idle' | 'loading' | 'ready' | 'error';
+import { useAiCatalog, type LoadStatus } from './useAiCatalog';
+import { useAiKeyPresence } from './useAiKeyPresence';
 
 export type ManualEndpointSaveResult =
   | { ok: true; baseUrl: string }
@@ -97,63 +96,6 @@ function resetFollowingLesson(): void {
     });
 }
 
-type KeyPresenceState = {
-  configured: boolean;
-  readFailed: boolean;
-};
-
-type KeyPresence = KeyPresenceState & {
-  /** Apply a save/delete/usage result without waiting for a new read. */
-  update: (patch: Partial<KeyPresenceState>) => void;
-};
-
-/**
- * Read one provider's key presence. `enabled` is false before settings load;
- * the last known value is kept while disabled. A failed read is never
- * presented as a configured key, so the UI cannot claim a key exists when
- * storage could not be read.
- */
-function useAiKeyPresence(
-  providerId: string,
-  enabled: boolean,
-): KeyPresence {
-  const [state, setState] = useState<KeyPresenceState>({
-    configured: false,
-    readFailed: false,
-  });
-
-  const update = useCallback((patch: Partial<KeyPresenceState>) => {
-    setState((current) => ({ ...current, ...patch }));
-  }, []);
-
-  useEffect(() => {
-    if (!enabled) {
-      return;
-    }
-    let cancelled = false;
-    update({ readFailed: false });
-
-    void (async () => {
-      try {
-        const key = await getRiffStorage().getAiKey(providerId);
-        if (!cancelled) {
-          update({ configured: key !== null, readFailed: false });
-        }
-      } catch {
-        if (!cancelled) {
-          update({ configured: false, readFailed: true });
-        }
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [enabled, providerId, update]);
-
-  return { ...state, update };
-}
-
 export function useAiSettings(): AiSettingsController {
   const [providerId, setProviderId] = useState(DEFAULT_AI_PROVIDER_ID);
   const [modelId, setModelId] = useState(DEFAULT_AI_MODEL_ID);
@@ -163,10 +105,6 @@ export function useAiSettings(): AiSettingsController {
   const [manualSaveError, setManualSaveError] =
     useState<ManualEndpointSaveError | null>(null);
   const [settingsLoaded, setSettingsLoaded] = useState(false);
-  const [models, setModels] = useState<AiModel[]>([]);
-  const [modelsStatus, setModelsStatus] = useState<LoadStatus>('idle');
-  const [modelsError, setModelsError] = useState<AiFailureKind | null>(null);
-  const [modelsVersion, setModelsVersion] = useState(0);
   const [usage, setUsage] = useState<AiUsageSnapshot | null>(null);
   const [usageStatus, setUsageStatus] = useState<LoadStatus>('idle');
   const [usageError, setUsageError] = useState<AiFailureKind | null>(null);
@@ -183,6 +121,10 @@ export function useAiSettings(): AiSettingsController {
   );
   const isManual = provider.id === MANUAL_AI_PROVIDER.id;
   const keyPresence = useAiKeyPresence(provider.id, settingsLoaded);
+  // Only after the stored provider is read: resolving the saved model against
+  // the default provider's catalog would persist that fallback over it.
+  const catalog = useAiCatalog(provider, settingsLoaded);
+  const { models, status: modelsStatus, error: modelsError } = catalog;
 
   useEffect(() => {
     let cancelled = false;
@@ -215,57 +157,6 @@ export function useAiSettings(): AiSettingsController {
       cancelled = true;
     };
   }, []);
-
-  useEffect(() => {
-    // Wait for the stored provider: fetching the initial default provider's
-    // catalog first lets the resolve effect below run against the wrong
-    // catalog (status already `ready`) and persist its fallback model over
-    // the saved OpenCode Go selection on every mount.
-    if (!settingsLoaded) {
-      return;
-    }
-    if (isManual) {
-      setModels([]);
-      setModelsStatus('ready');
-      setModelsError(null);
-      return;
-    }
-
-    let cancelled = false;
-    let timedOut = false;
-    const controller = new AbortController();
-    const timeout = setTimeout(() => {
-      timedOut = true;
-      controller.abort();
-    }, AI_REQUEST_TIMEOUT_MS);
-    setModelsStatus('loading');
-    setModelsError(null);
-
-    void listModels(provider, fetch, controller.signal)
-      .then((next) => {
-        if (cancelled) {
-          return;
-        }
-        setModels(next);
-        setModelsStatus('ready');
-      })
-      .catch((error: unknown) => {
-        if (cancelled) {
-          return;
-        }
-        setModelsStatus('error');
-        setModelsError(timedOut ? 'network' : aiFailureKind(error));
-      })
-      .finally(() => {
-        clearTimeout(timeout);
-      });
-
-    return () => {
-      cancelled = true;
-      clearTimeout(timeout);
-      controller.abort();
-    };
-  }, [isManual, provider, modelsVersion, settingsLoaded]);
 
   useEffect(() => {
     if (!settingsLoaded || modelsStatus !== 'ready' || isManual) {
@@ -373,9 +264,6 @@ export function useAiSettings(): AiSettingsController {
     setProviderId(nextProviderId);
     setModelId('');
     setEffort('');
-    setModels([]);
-    setModelsStatus('idle');
-    setModelsError(null);
     keyPresence.update({ configured: false, readFailed: false });
     setUsage(null);
     setUsageStatus('idle');
@@ -460,10 +348,6 @@ export function useAiSettings(): AiSettingsController {
     [keyPresence.update],
   );
 
-  const refreshModels = useCallback(() => {
-    setModelsVersion((version) => version + 1);
-  }, []);
-
   const saveKey = useCallback(
     async (key: string) => {
       const value = key.trim();
@@ -527,7 +411,7 @@ export function useAiSettings(): AiSettingsController {
     selectProvider,
     chooseModel,
     chooseEffort,
-    refreshModels,
+    refreshModels: catalog.refresh,
     saveKey,
     deleteKey,
     saveManualBaseUrl,

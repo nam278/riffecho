@@ -10,11 +10,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { Separator } from '@/components/ui/separator';
 import { PreferenceToggle } from '@/components/PreferenceToggle';
 import { speakingSettingsView } from '@/features/ai/settings-view';
 import { LIVE_TRANSCRIBE_MODELS } from '@/lib/live-transcribe';
 
 import type { SpeakingSettings } from '../settings-types';
+import { LessonSettingsSection } from './LessonSettingsSection';
 import { TtsSettingsSection } from './TtsSettingsSection';
 
 const LIVE_MODEL_ITEMS = LIVE_TRANSCRIBE_MODELS.map((model) => ({
@@ -26,6 +28,7 @@ export type SpeakingSettingsSectionProps = {
   speaking: SpeakingSettings;
   /** Switch the shared Settings surface to the AI tab for the key field. */
   onOpenAiTab: () => void;
+  revealLesson?: boolean;
 };
 
 /**
@@ -36,6 +39,7 @@ export type SpeakingSettingsSectionProps = {
 export function SpeakingSettingsSection({
   speaking,
   onOpenAiTab,
+  revealLesson,
 }: SpeakingSettingsSectionProps) {
   const view = speakingSettingsView({
     preferAi: speaking.preferAi,
@@ -181,6 +185,13 @@ export function SpeakingSettingsSection({
         audio ra ngoài; bật Ưu tiên AI thì audio được gửi tới Google Gemini
         trong lúc ghi và cần key Google Gemini.
       </p>
+
+      <Separator />
+
+      <LessonSettingsSection
+        onOpenAiTab={onOpenAiTab}
+        revealed={revealLesson}
+      />
     </div>
   );
 }

@@ -131,6 +131,7 @@ export function PanelDialogs({ panel, manualPanel }: PanelDialogsProps) {
           dictationIgnoreEdgeExtrasPreference.setIgnoreEdgeExtras
         }
         onOpenChange={setSettingsOpen}
+        openAtLesson={panel.settingsTarget === 'lesson'}
         onPageSubtitleChange={pageSubtitlePreference.setEnabled}
         onPageSubtitleInVideoChange={pageSubtitlePreference.setInVideo}
         onPageSubtitleStyleChange={pageSubtitleStylePreference.setStyle}
