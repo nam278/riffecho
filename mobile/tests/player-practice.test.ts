@@ -17,6 +17,7 @@ import { createRiffStorage, type StorageAreaLike } from '@riff/lib/storage';
 import type { PracticeMode } from '@riff/lib/modes';
 
 import { runBackLayer } from '@/app/back';
+import { saveActiveSegment } from '@/state/library';
 
 const env = vi.hoisted(() => ({
   player: null as unknown,
@@ -1217,6 +1218,59 @@ describe('Xem keeps the active row in view (§6.3)', () => {
     await advance(50);
   }
 
+  /** 120 sentences of 5 s; the text of each names it. */
+  function useLongList(video: { durationMs?: number } = {}) {
+    // Storage takes real video ids only.
+    videoId = 'dQw4w9WgXcQ';
+    Object.assign((env.player as { video: object }).video, {
+      videoId,
+      ...video,
+      transcript: {
+        segments: Array.from({ length: 120 }, (_, index) => ({
+          id: `seg_${index * 5_000}`,
+          startMs: index * 5_000,
+          endMs: (index + 1) * 5_000,
+          text: `row ${index}.`,
+        })),
+      },
+    });
+  }
+  const rowBehaviors = (index: number) =>
+    rows(`row ${index}.`).map((call) => call.behavior);
+  const currentRow = () =>
+    document.querySelector('li[aria-current="true"]')?.textContent ?? null;
+  const resume = async () =>
+    (await storage.getProgress(videoId))?.activeSegmentId ?? null;
+  async function keepResume(segmentId: string) {
+    await saveActiveSegment(storage, videoId, segmentId);
+  }
+  /** State events reach the screen from here on. */
+  function heard() {
+    const listeners = new Set<(state: number) => void>();
+    adapter.onStateChange = ((cb: (state: number) => void) => {
+      listeners.add(cb);
+      return () => listeners.delete(cb);
+    }) as never;
+    return async (state: number) => {
+      await act(async () => {
+        for (const cb of [...listeners]) cb(state);
+      });
+    };
+  }
+  async function onList(type: string) {
+    const point = [{ clientX: 0, clientY: 0 }];
+    await act(async () => {
+      document
+        .querySelector('ol[aria-label="Transcript"]')
+        ?.dispatchEvent(
+          Object.assign(new Event(type, { bubbles: true }), {
+            touches: point,
+            changedTouches: point,
+          }),
+        );
+    });
+  }
+
   async function switchTo(next: PracticeMode) {
     mode = next;
     await renderPlayer();
@@ -1304,7 +1358,7 @@ describe('Xem keeps the active row in view (§6.3)', () => {
     await mount('watch');
     await touchList();
     // Past the pause a touch asks for.
-    await advance(3_500);
+    await advance(8_500);
     await switchTo('practice');
     scrolled.length = 0;
     await switchTo('watch');
@@ -1345,6 +1399,185 @@ describe('Xem keeps the active row in view (§6.3)', () => {
     await advance(100);
     expect(blocks()).toContain('center');
     env.viTrack = async () => ({ ok: false, reason: 'fetch-failed' });
+  });
+
+  it('glides only to a neighbouring sentence', async () => {
+    useLongList();
+    adapter.media.playsAs = 1;
+    adapter.media.time = 10_500;
+    await mount('watch');
+    await advance(700);
+    scrolled.length = 0;
+    // Seeked far on in one look, as YouTube's own bar does.
+    adapter.media.time = 300_500;
+    await advance(700);
+    expect(rowBehaviors(60)).toEqual(['auto', 'auto']);
+    scrolled.length = 0;
+    adapter.media.time = 305_500;
+    await advance(700);
+    expect(rowBehaviors(61)).toEqual(['smooth', 'smooth']);
+  });
+
+  it('leaves the ad clock alone and jumps to the sentence after it', async () => {
+    useLongList({ durationMs: 600_000 });
+    await keepResume('seg_300000');
+    Object.assign(adapter.media, { playsAs: 1, time: 0, duration: 15_000 });
+    await mount('watch');
+    for (let at = 0; at <= 15_000; at += 1_000) {
+      adapter.media.time = at;
+      await advance(1_000);
+    }
+    expect(scrolled).toEqual([]);
+    expect(currentRow()).toBeNull();
+    expect(await resume()).toBe('seg_300000');
+
+    Object.assign(adapter.media, { time: 300_500, duration: 600_000 });
+    await advance(700);
+    expect(rowBehaviors(60)).toEqual(['auto', 'auto']);
+    expect(currentRow()).toContain('row 60.');
+    expect(await resume()).toBe('seg_300000');
+  });
+
+  it('is still entering until the video has been seen, paused too', async () => {
+    useLongList({ durationMs: 600_000 });
+    await keepResume('seg_300000');
+    const emit = heard();
+    // The first look reads 0; the resume seek lands afterwards.
+    adapter.media.time = 0;
+    await mount('watch');
+    await advance(700);
+    expect(await resume()).toBe('seg_300000');
+    scrolled.length = 0;
+    adapter.media.time = 300_500;
+    await emit(2);
+    await advance(700);
+    expect(rowBehaviors(60)).toEqual(['auto', 'auto']);
+  });
+
+  it('does not take a clock without a length for the video', async () => {
+    useLongList({ durationMs: 600_000 });
+    await keepResume('seg_300000');
+    Object.assign(adapter.media, { playsAs: 1, time: 0, duration: 0 });
+    await mount('watch');
+    await advance(700);
+    expect(await resume()).toBe('seg_300000');
+    Object.assign(adapter.media, { time: 10_500, duration: 600_000 });
+    await advance(200);
+    expect(await resume()).toBe('seg_10000');
+  });
+
+  it('jumps to the neighbour of a row the learner scrolled away from', async () => {
+    useLongList();
+    adapter.media.playsAs = 1;
+    adapter.media.time = 10_500;
+    await mount('watch');
+    await advance(700);
+    await touchList();
+    scrolled.length = 0;
+    await advance(2_000);
+    adapter.media.time = 15_500;
+    await advance(7_000);
+    expect(rowBehaviors(3)).toEqual(['auto', 'auto']);
+  });
+
+  it('waits 8 s after a touch before following again', async () => {
+    useLongList();
+    adapter.media.playsAs = 1;
+    adapter.media.time = 10_500;
+    await mount('watch');
+    await advance(700);
+    await touchList();
+    scrolled.length = 0;
+    await advance(7_500);
+    expect(scrolled).toEqual([]);
+    await advance(600);
+    // Nothing is known about where the learner left the list.
+    expect(rowBehaviors(2)).toEqual(['auto']);
+  });
+
+  it('counts the 8 s from the end of the scroll', async () => {
+    useLongList();
+    adapter.media.playsAs = 1;
+    adapter.media.time = 10_500;
+    await mount('watch');
+    await advance(700);
+    await touchList();
+    scrolled.length = 0;
+    await advance(5_000);
+    // The finger flicks, then lifts and the list glides for a while.
+    await onList('touchmove');
+    for (let step = 0; step < 20; step += 1) {
+      await advance(100);
+      await onList('scroll');
+    }
+    await advance(7_500);
+    expect(scrolled).toEqual([]);
+    await advance(600);
+    expect(rowBehaviors(2)).toEqual(['auto']);
+  });
+
+  it('keeps waiting while a finger is still dragging', async () => {
+    useLongList();
+    adapter.media.playsAs = 1;
+    adapter.media.time = 10_500;
+    await mount('watch');
+    await advance(700);
+    await touchList();
+    scrolled.length = 0;
+    // Held for a while, then dragged, and not lifted since.
+    await advance(5_000);
+    await onList('touchmove');
+    await onList('scroll');
+    await advance(7_500);
+    expect(scrolled).toEqual([]);
+  });
+
+  it('saves nothing on coming back until the video plays again', async () => {
+    useLongList();
+    adapter.media.playsAs = 1;
+    adapter.media.time = 10_500;
+    await mount('watch');
+    await advance(700);
+    await switchTo('practice');
+    // Luyện went on to another sentence; Xem comes back paused, its clock
+    // still where the last sample was left.
+    await keepResume('seg_300000');
+    Object.assign(adapter.media, { playsAs: 2, state: 2, time: 15_500 });
+    await switchTo('watch');
+    await advance(700);
+    expect(await resume()).toBe('seg_300000');
+  });
+
+  it('does not wait for a scroll the learner had no hand in', async () => {
+    useLongList();
+    adapter.media.playsAs = 1;
+    adapter.media.time = 10_500;
+    await mount('watch');
+    await advance(700);
+    scrolled.length = 0;
+    await onList('scroll');
+    adapter.media.time = 15_500;
+    await advance(700);
+    expect(rowBehaviors(3)).toEqual(['smooth', 'smooth']);
+
+    await touchList();
+    scrolled.length = 0;
+    await advance(5_000);
+    // Much later: rows changing size, not the learner.
+    await onList('scroll');
+    await advance(3_500);
+    expect(rowBehaviors(3)).toEqual(['auto', 'auto']);
+  });
+
+  it('forgets the wait when Xem is left', async () => {
+    await mount('watch');
+    await advance(700);
+    await touchList();
+    await switchTo('practice');
+    scrolled.length = 0;
+    await switchTo('watch');
+    await advance(100);
+    expect(blocks()).toEqual(['center']);
   });
 
   it('keeps the list scroll clear of the floating tab bar', async () => {

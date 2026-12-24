@@ -320,6 +320,54 @@ describe('useWatchPlayer ad notice', () => {
   });
 });
 
+describe('useWatchPlayer highlight and the ad notice (§8.2)', () => {
+  afterEach(() => vi.useRealTimers());
+
+  const two = [
+    { id: 'seg_0', startMs: 0, endMs: 5_000, text: 'one' },
+    { id: 'seg_60000', startMs: 60_000, endMs: 65_000, text: 'two' },
+  ];
+
+  it('lights no sentence off the clock of an ad', () => {
+    vi.useFakeTimers();
+    const { media, player } = steeredAdapter();
+    (player as { video: { transcript: { segments: unknown[] } } }).video.transcript.segments =
+      two;
+    media.duration = 15_000;
+    media.time = 1_000;
+    mount();
+    render(player, true);
+    tick(500);
+    expect(latest?.activeIndex).toBe(-1);
+    expect(latest?.videoSeen).toBe(false);
+
+    media.duration = 428_000;
+    media.time = 61_000;
+    tick(100);
+    expect(latest?.activeIndex).toBe(1);
+    expect(latest?.videoSeen).toBe(true);
+    render(player, false);
+    expect(latest?.videoSeen).toBe(false);
+  });
+
+  it('lights the sentence again after a paused jump of unknown length', () => {
+    vi.useFakeTimers();
+    const { media, emit, player } = steeredAdapter();
+    (player as { video: unknown }).video = { transcript: { segments: two } };
+    media.state = 2;
+    media.time = 1_000;
+    mount();
+    render(player, true);
+    expect(latest?.activeIndex).toBe(0);
+    media.time = 61_000;
+    emit(2);
+    expect(latest?.activeIndex).toBe(-1);
+    tick(500);
+    expect(latest?.adSuspected).toBe(false);
+    expect(latest?.activeIndex).toBe(1);
+  });
+});
+
 describe('useWatchPlayer stored length that is wrong (§8.2)', () => {
   afterEach(() => vi.useRealTimers());
 

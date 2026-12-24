@@ -7,6 +7,9 @@
  * video whose length is unknown falls back to the clock-jump heuristic.
  * `AD_WAIT_LIMIT_MS` of the ad playing, here or in a practice pass, stops the
  * stored length being believed on that player (see `stored-duration`).
+ * While an ad is suspected no sentence is active: nothing is lit, scrolled to
+ * or saved off the ad's clock. The resume point is saved only once this visit
+ * has seen the video itself playing, not the 0 read before the resume seek.
  * A tap on play shows `starting` until the video runs, and `slow` after
  * `START_LIMIT_MS` without it (spec §8.2); not while an ad is up, or while
  * the player is unstarted right after one.
@@ -64,6 +67,8 @@ export type WatchState = {
   paused: boolean;
   activeIndex: number;
   adSuspected: boolean;
+  /** The video itself (not an ad) has played since Xem was entered. */
+  videoSeen: boolean;
   /** A tapped play has not started yet. */
   starting: boolean;
   /** A tapped play never started. */
@@ -84,6 +89,7 @@ export function useWatchPlayer(
   const [playing, setPlaying] = useState(false);
   const [paused, setPaused] = useState(false);
   const [adSuspected, setAdSuspected] = useState(false);
+  const [seenAdapter, setSeenAdapter] = useState<PlayerAdapter | null>(null);
   // Same-value setState is allowed to render once more to confirm the
   // bailout, which at 10 polls/s is exactly the churn this hook avoids.
   // Each value is mirrored in a ref and only written to state when it
@@ -92,6 +98,7 @@ export function useWatchPlayer(
   const playingRef = useRef(false);
   const pausedRef = useRef(false);
   const adSuspectedRef = useRef(false);
+  const seenAdapterRef = useRef<PlayerAdapter | null>(null);
   const commitIndex = (next: number): void => {
     if (trackedIndexRef.current === next) return;
     trackedIndexRef.current = next;
@@ -106,6 +113,11 @@ export function useWatchPlayer(
     if (pausedRef.current === next) return;
     pausedRef.current = next;
     setPaused(next);
+  };
+  const commitSeen = (next: PlayerAdapter | null): void => {
+    if (seenAdapterRef.current === next) return;
+    seenAdapterRef.current = next;
+    setSeenAdapter(next);
   };
   const commitAd = (next: boolean): void => {
     if (adSuspectedRef.current === next) return;
@@ -180,6 +192,11 @@ export function useWatchPlayer(
       jumped = false;
     }
     previousSample.current = sample;
+    // A clock read before the length is known may not be the video's.
+    if (!jumped && playingNow && (storedMs <= 0 || sample.durationMs > 0)) {
+      commitSeen(adapter);
+    }
+    const wasAd = adSuspectedRef.current;
     // Apply the ad signal BEFORE the paused-skip below, so a settled poll
     // can clear it — otherwise the overlay latches hidden until play.
     commitAd(jumped);
@@ -198,6 +215,8 @@ export function useWatchPlayer(
     // skipping the work also keeps a paused Xem render-free.
     if (
       paused &&
+      !jumped &&
+      !wasAd &&
       previous !== null &&
       sample.timeMs === previous.timeMs &&
       sample.durationMs === previous.durationMs
@@ -207,7 +226,7 @@ export function useWatchPlayer(
     // The highlight is the only rendered product of the clock: write
     // state solely when the active sentence changes (React bails out on
     // an equal boolean too), never on every 100ms tick.
-    commitIndex(activeSegmentIndexAt(segments, sample.timeMs));
+    commitIndex(jumped ? -1 : activeSegmentIndexAt(segments, sample.timeMs));
     commitPlaying(!paused);
   }, [adapter, segments, storedDurationMs]);
   // Latest poll for the one-shot re-poll timer (stable identity per adapter).
@@ -262,6 +281,7 @@ export function useWatchPlayer(
     if (!enabled) {
       // The next visit starts where the video is then, not at this sentence.
       commitIndex(-1);
+      commitSeen(null);
       return;
     }
     if (adapter === null) return;
@@ -355,9 +375,14 @@ export function useWatchPlayer(
   }, [adapter, endStarting]);
 
   const activeIndex = enabled ? trackedIndex : -1;
+  const videoSeen = enabled && adapter !== null && seenAdapter === adapter;
 
   useEffect(() => {
-    if (!enabled || activeIndex < 0 || savedIndexRef.current === activeIndex) {
+    if (
+      !videoSeen ||
+      activeIndex < 0 ||
+      savedIndexRef.current === activeIndex
+    ) {
       return;
     }
     savedIndexRef.current = activeIndex;
@@ -365,7 +390,7 @@ export function useWatchPlayer(
     if (segment) {
       void saveActiveSegment(storage, videoId, segment.id).catch(() => undefined);
     }
-  }, [activeIndex, enabled, segments, storage, videoId]);
+  }, [activeIndex, segments, storage, videoId, videoSeen]);
 
   const seekToSegment = useCallback(
     (index: number) => {
@@ -386,6 +411,7 @@ export function useWatchPlayer(
     paused,
     activeIndex,
     adSuspected: enabled && adSuspected,
+    videoSeen,
     starting,
     slow,
     play,

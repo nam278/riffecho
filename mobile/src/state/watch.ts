@@ -46,6 +46,9 @@ export type AutoScrollInput = {
   pausedUntilMs: number;
 };
 
+/** How long the list stays put after the learner's last scroll. */
+export const AUTO_SCROLL_PAUSE_MS = 8_000;
+
 /** Auto-scroll runs only while playing, enabled, and outside the touch pause. */
 export function shouldAutoScroll(input: AutoScrollInput): boolean {
   return input.enabled && input.playing && input.nowMs >= input.pausedUntilMs;
