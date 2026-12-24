@@ -4,7 +4,15 @@
  * lands on Home; recents + resume come from the library controller
  * over IndexedDB.
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type Dispatch,
+  type ReactNode,
+  type SetStateAction,
+} from 'react';
 
 import { Capacitor } from '@capacitor/core';
 
@@ -19,12 +27,13 @@ import { mobileStorageArea } from '@/platform/storage';
 import { createBrowseMemory } from '@/state/browse';
 import { savePracticeMode } from '@/state/library';
 import { createAutoNextSession, rememberView } from '@/state/next-video';
+import type { PlaylistReload } from '@/state/playlist-resume';
 import { useDictationGame } from '@/state/use-dictation-game';
 import { ArticleScreen } from '@/screens/Article';
 import { HomeScreen } from '@/screens/Home';
 import { JourneyScreen } from '@/screens/Journey';
 import { LibraryScreen } from '@/screens/Library';
-import { PlayerScreen } from '@/screens/Player';
+import { PlayerScreen, type NoticeSlot } from '@/screens/Player';
 import { PlaylistNoticeBar } from '@/screens/PlaylistNotice';
 import { ReaderHomeScreen } from '@/screens/ReaderHome';
 import { SettingsScreen } from '@/screens/Settings';
@@ -37,6 +46,43 @@ import {
   type TabId,
 } from '@/state/routes';
 import { useAppearance } from '@/state/use-appearance';
+
+/** The playlist line of the Player, which places it (mobile spec §6.2). */
+function playlistNoticeFor(
+  route: Extract<Route, { name: 'player' }>,
+  setRoute: Dispatch<SetStateAction<Route>>,
+): ((slot: NoticeSlot) => ReactNode) | undefined {
+  const { playlistNotice: kind, source, videoId } = route;
+  if (!kind || source?.kind !== 'playlist') return undefined;
+  const change = (found: PlaylistReload) =>
+    setRoute((current) => {
+      if (current.name !== 'player') return current;
+      const now = current.source;
+      return {
+        ...current,
+        playlistNotice: found.notice ?? undefined,
+        // **Tự chuyển video** goes down the list from here.
+        ...(found.notice === null && now?.kind === 'playlist'
+          ? {
+              source: {
+                ...now,
+                title: found.title ?? now.title,
+                row: found.row ?? now.row,
+              },
+            }
+          : {}),
+      };
+    });
+  return (slot) => (
+    <PlaylistNoticeBar
+      {...slot}
+      kind={kind}
+      onChange={change}
+      playlistId={source.playlistId}
+      videoId={videoId}
+    />
+  );
+}
 
 export function AppShell({ storage }: { storage: RiffStorage }) {
   const [route, setRoute] = useState<Route>({ name: 'home' });
@@ -198,35 +244,7 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
               setPlayerFocus(mode !== 'watch');
               void savePracticeMode(storage, mode).catch(() => undefined);
             }}
-            notice={
-              route.playlistNotice && route.source?.kind === 'playlist' ? (
-                <PlaylistNoticeBar
-                  kind={route.playlistNotice}
-                  onChange={(found) =>
-                    setRoute((current) => {
-                      if (current.name !== 'player') return current;
-                      const { source } = current;
-                      return {
-                        ...current,
-                        playlistNotice: found.notice ?? undefined,
-                        // **Tự chuyển video** goes down the list from here.
-                        ...(found.notice === null && source?.kind === 'playlist'
-                          ? {
-                              source: {
-                                ...source,
-                                title: found.title ?? source.title,
-                                row: found.row ?? source.row,
-                              },
-                            }
-                          : {}),
-                      };
-                    })
-                  }
-                  playlistId={route.source.playlistId}
-                  videoId={route.videoId}
-                />
-              ) : null
-            }
+            notice={playlistNoticeFor(route, setRoute)}
             source={route.source}
             storage={storage}
             videoId={route.videoId}

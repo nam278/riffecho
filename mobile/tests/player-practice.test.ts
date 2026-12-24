@@ -51,6 +51,12 @@ const env = vi.hoisted(() => ({
     Promise<unknown>,
 }));
 
+const playlist = vi.hoisted(() => ({
+  reload: (): Promise<unknown> => new Promise(() => undefined),
+}));
+vi.mock('@/state/playlist-resume', () => ({
+  reloadPlaylist: () => playlist.reload(),
+}));
 vi.mock('@/platform/vi-translation', () => ({
   loadViTrack: () => env.viTrack(),
   clearViTranslationCacheForVideo: async () => true,
@@ -144,6 +150,7 @@ vi.mock('@/platform/captions', () => ({
 }));
 
 import { PlayerScreen } from '@/screens/Player';
+import { PlaylistNoticeBar } from '@/screens/PlaylistNotice';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT =
   true;
@@ -245,6 +252,7 @@ const noGame = {
   onChecked: vi.fn(),
 };
 let game: Record<string, unknown> = noGame;
+let notice: unknown;
 
 async function renderPlayer() {
   await act(async () => {
@@ -258,6 +266,7 @@ async function renderPlayer() {
         onFocusChange: vi.fn(),
         onBack: env.onBack,
         onModeChange: vi.fn(),
+        notice,
       } as never),
     );
   });
@@ -313,6 +322,7 @@ async function recordTake() {
 
 beforeEach(() => {
   game = noGame;
+  notice = undefined;
   vi.useFakeTimers({
     toFake: [
       'setTimeout',
@@ -2462,4 +2472,84 @@ describe('a video without sentences (§6.3)', () => {
   }
 
   const kept = () => getWatchOnly(env.area as StorageAreaLike, videoId);
+});
+
+describe('a playlist retried from the Player', () => {
+  const changed = vi.fn();
+  let answer: (found: unknown) => void;
+
+  beforeEach(() => {
+    changed.mockReset();
+    playlist.reload = () =>
+      new Promise((resolve) => {
+        answer = resolve;
+      });
+    notice = (slot: { hold: boolean; refocus: () => void }) =>
+      createElement(PlaylistNoticeBar, {
+        kind: 'failed',
+        playlistId: 'PL_daily_english',
+        videoId,
+        onChange: changed,
+        ...slot,
+      });
+  });
+
+  const listed = { notice: null, title: 'Daily English', row: 2 };
+
+  async function found(reply: unknown = listed) {
+    await act(async () => answer(reply));
+    await advance(100);
+  }
+
+  it('changes nothing under a learner who is typing', async () => {
+    await mount('dictation');
+    await tap(textButton('Thử lại'));
+    const field = document.querySelector('textarea')!;
+    await act(async () => field.focus());
+
+    await found();
+    expect(changed).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(field);
+
+    await act(async () => field.blur());
+    await advance(600);
+    expect(changed).toHaveBeenCalledExactlyOnceWith(listed);
+  });
+
+  it('waits for a take to end, so the stop button stays put', async () => {
+    await mount('practice');
+    await tap(textButton('Thử lại'));
+    await tap(button('Ghi âm bản của bạn'));
+    await advance(300);
+
+    await found();
+    expect(changed).not.toHaveBeenCalled();
+
+    await tap(button('Dừng ghi âm bản nói'));
+    await advance(600);
+    expect(changed).toHaveBeenCalledExactlyOnceWith(listed);
+  });
+
+  it('hands the focus to the video title when the line goes', async () => {
+    await mount('watch');
+    const retry = textButton('Thử lại')!;
+    await act(async () => retry.focus());
+    await tap(retry);
+
+    await found();
+
+    expect(changed).toHaveBeenCalledExactlyOnceWith(listed);
+    expect(document.activeElement).toBe(document.querySelector('h1'));
+  });
+
+  it('keeps the focus on the line when only the button goes', async () => {
+    await mount('watch');
+    const retry = textButton('Thử lại')!;
+    await act(async () => retry.focus());
+    await tap(retry);
+
+    await found({ notice: 'missing' });
+
+    expect(document.activeElement?.textContent).toBe('Chưa tải được playlist.');
+  });
 });

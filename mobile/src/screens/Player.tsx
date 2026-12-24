@@ -211,7 +211,14 @@ type PlayerProps = {
   /** **Tự chuyển video** chose this one: show it in place of the last. */
   onAdvance?: (videoId: string, source: VideoSource) => void;
   /** A line under the header about where the video came from. */
-  notice?: ReactNode;
+  notice?: (slot: NoticeSlot) => ReactNode;
+};
+
+export type NoticeSlot = {
+  /** The layout may not move now: typing, or a take records. */
+  hold: boolean;
+  /** Focus the video's title, for a line that removes itself. */
+  refocus: () => void;
 };
 
 function FullscreenToggleButton({
@@ -1493,6 +1500,8 @@ export function PlayerScreen({
     luyenMode &&
     (recorder.stage === 'recording' || recorder.stage === 'requesting');
   const gameFolded = useHeldUntilTapEnds(fieldTyping || takeRecording);
+  const titleRef = useRef<HTMLHeadingElement | null>(null);
+  const refocusTitle = useCallback(() => titleRef.current?.focus(), []);
 
   // A/B work is not pulled from under the learner: starting it drops a retry
   // still waiting, and captions already here wait until it is off screen.
@@ -1999,7 +2008,13 @@ export function PlayerScreen({
         >
           <ArrowLeft aria-hidden="true" className="size-5" />
         </Button>
-        <h1 className="min-w-0 flex-1 truncate font-black">{title}</h1>
+        <h1
+          className="min-w-0 flex-1 truncate font-black"
+          ref={titleRef}
+          tabIndex={-1}
+        >
+          {title}
+        </h1>
         {readyPlayer !== null && lookupEnabled ? (
           <Button
             aria-label="Tra từ"
@@ -2058,7 +2073,7 @@ export function PlayerScreen({
         </Button>
       </header>
 
-      {notice}
+      {notice?.({ hold: gameFolded, refocus: refocusTitle })}
 
       {btwHintOpen &&
       readyPlayer !== null &&

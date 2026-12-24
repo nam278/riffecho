@@ -24,15 +24,24 @@ export function PlaylistNoticeBar({
   playlistId,
   videoId,
   onChange,
+  hold = false,
+  refocus,
 }: {
   kind: PlaylistNotice;
   playlistId: string;
   videoId: string;
   onChange: (found: PlaylistReload) => void;
+  /** Nothing may move now: the learner is typing, or a take records. */
+  hold?: boolean;
+  /** Takes the focus when this line goes with its focused button. */
+  refocus?: () => void;
 }) {
   const [loading, setLoading] = useState(false);
   const request = useRef<AbortController | null>(null);
   useEffect(() => () => request.current?.abort(), []);
+  const [found, setFound] = useState<PlaylistReload | null>(null);
+  const buttonRef = useRef<HTMLElement | null>(null);
+  const messageRef = useRef<HTMLParagraphElement | null>(null);
 
   const retry = async () => {
     if (loading) return;
@@ -41,9 +50,20 @@ export function PlaylistNoticeBar({
     request.current = abort;
     const next = await reloadPlaylist(playlistId, videoId, abort.signal);
     if (abort.signal.aborted) return;
-    setLoading(false);
-    onChange(next);
+    setFound(next);
   };
+
+  useEffect(() => {
+    if (found === null || hold) return;
+    setFound(null);
+    setLoading(false);
+    // The button may go with the change: the focus must not go with it.
+    if (document.activeElement === buttonRef.current) {
+      if (found.notice === null) refocus?.();
+      else if (found.notice !== 'failed') messageRef.current?.focus();
+    }
+    onChange(found);
+  }, [found, hold, onChange, refocus]);
 
   return (
     <div
@@ -52,7 +72,9 @@ export function PlaylistNoticeBar({
     >
       <p
         className="min-w-0 flex-1 text-xs leading-snug font-bold text-destructive"
+        ref={messageRef}
         role="alert"
+        tabIndex={-1}
       >
         {COPY[kind]}
       </p>
@@ -61,7 +83,10 @@ export function PlaylistNoticeBar({
         <Button
           aria-disabled={loading || undefined}
           className="min-h-11 shrink-0 rounded-xl"
-          onClick={() => void retry()}
+          onClick={(event) => {
+            buttonRef.current = event.currentTarget;
+            void retry();
+          }}
           type="button"
           variant="outline"
         >

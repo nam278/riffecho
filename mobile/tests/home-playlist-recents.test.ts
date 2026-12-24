@@ -39,14 +39,15 @@ vi.mock('@/platform/captions', () => ({
 type PlayerProbe = {
   videoId: string;
   source?: unknown;
-  notice?: ReactNode;
+  notice?: (slot: { hold: boolean; refocus: () => void }) => ReactNode;
   onBack: () => void;
 };
 let player: PlayerProbe | null = null;
 vi.mock('@/screens/Player', () => ({
   PlayerScreen: (props: PlayerProbe) => {
     player = props;
-    return createElement('main', null, props.notice);
+    const slot = { hold: false, refocus: () => undefined };
+    return createElement('main', null, props.notice?.(slot));
   },
 }));
 
