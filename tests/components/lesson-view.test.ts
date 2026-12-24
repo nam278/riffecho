@@ -364,7 +364,7 @@ describe('a failed request', () => {
   it.each([
     ['unreadable', /sai định dạng/, true],
     ['truncated', /bị cắt/, true],
-    ['no-phrases', /có thật trong video/, true],
+    ['no-phrases', /có thật trong phần phụ đề đã gửi/, true],
     ['unauthorized', /API key không hợp lệ/, true],
     ['rate-limited', /giới hạn tạm thời của Google Gemini/, false],
     ['network', /Không kết nối được tới Google Gemini/, false],
