@@ -123,11 +123,13 @@ export function createLessonRunner(deps: LessonRunnerDeps): LessonRunner {
   let failed = () => {};
   const listeners = new Set<() => void>();
 
+  const canAdd = (lesson: Lesson | null) =>
+    lesson !== null &&
+    canAddToLesson(lesson, lessonParts(source?.segments ?? []).length);
+
   function set(patch: Partial<LessonState>): void {
     const next = { ...state, ...patch };
-    next.canAddMore =
-      next.lesson !== null &&
-      canAddToLesson(next.lesson, lessonParts(source?.segments ?? []).length);
+    next.canAddMore = canAdd(next.lesson);
     state = next;
     for (const listener of listeners) listener();
   }
@@ -177,7 +179,9 @@ export function createLessonRunner(deps: LessonRunnerDeps): LessonRunner {
   function setSource(next: LessonSource | null): void {
     if (next?.videoId === source?.videoId) {
       source = next;
-      set({});
+      // Only this follows from the sentences. A caller may hand in a new list
+      // of the same ones on every render.
+      if (canAdd(state.lesson) !== state.canAddMore) set({});
       return;
     }
     leave(next);

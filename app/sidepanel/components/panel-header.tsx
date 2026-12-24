@@ -3,7 +3,6 @@ import { Settings2 } from 'lucide-react';
 import { ModeToggle } from '@/components/ModeToggle';
 import { TranslationBar } from '@/components/TranslationBar';
 import { Button } from '@/components/ui/button';
-import { PRACTICE_MODES } from '@/lib/modes';
 import { SavedVideosDialog } from '@/features/session/components/SavedVideosDialog';
 import { VideoHeader } from '@/features/session/components/VideoHeader';
 
@@ -50,7 +49,6 @@ export function PanelHeader({ panel }: PanelHeaderProps) {
       <ModeToggle
         className="mb-1.5 w-full [&>button]:h-7 [&>button]:flex-1"
         mode={mode}
-        modes={PRACTICE_MODES}
         onChange={handleModeChange}
       />
 

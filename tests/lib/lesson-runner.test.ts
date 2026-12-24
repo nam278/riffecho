@@ -324,6 +324,17 @@ describe('the lesson runner', () => {
     expect(t.state().status).toBe('loading');
   });
 
+  it('tells nobody when the same source is given again', async () => {
+    const t = setup();
+    await t.open();
+    const heard = vi.fn();
+    t.runner.subscribe(heard);
+
+    t.runner.setSource({ ...source(), segments: [...source().segments!] });
+
+    expect(heard).not.toHaveBeenCalled();
+  });
+
   it('asks for nothing without captions', async () => {
     const t = setup();
     t.runner.setSource({ ...source(), segments: null });

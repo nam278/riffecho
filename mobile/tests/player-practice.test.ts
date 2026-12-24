@@ -7,7 +7,15 @@
 import { createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { act } from 'react-dom/test-utils';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+  type Mock,
+} from 'vitest';
 
 import {
   createDefaultDictationGamePlay,
@@ -34,6 +42,10 @@ const env = vi.hoisted(() => ({
   /** An engine error raised while the take is being stopped. */
   stopError: null as null | string,
   level: null as null | ((level: number) => void),
+  /** The AI of Mẫu câu. */
+  complete: null as unknown as Mock<(...args: unknown[]) => unknown>,
+  onModeChange: null as unknown as Mock,
+  onOpenSettings: null as unknown as Mock,
   /** Renders of the whole screen, and time labels formatted by list rows. */
   renders: 0,
   rowTimes: 0,
@@ -148,6 +160,10 @@ vi.mock('@riff/lib/format', async (original) => {
   };
 });
 
+vi.mock('@riff/lib/ai', async (original) => ({
+  ...(await original<typeof import('@riff/lib/ai')>()),
+  complete: (...args: unknown[]) => env.complete(...args),
+}));
 vi.mock('@/platform/captions', () => ({
   loadCaptions: (videoId: string, deps: { getVideo?: unknown }) =>
     env.loadCaptions(videoId, deps),
@@ -269,7 +285,8 @@ async function renderPlayer() {
         focus: true,
         onFocusChange: vi.fn(),
         onBack: env.onBack,
-        onModeChange: vi.fn(),
+        onModeChange: env.onModeChange,
+        onOpenSettings: env.onOpenSettings,
         notice,
       } as never),
     );
@@ -345,6 +362,9 @@ beforeEach(() => {
   Element.prototype.scrollIntoView = () => undefined;
   env.permission = 'granted';
   env.onBack = vi.fn();
+  env.onModeChange = vi.fn();
+  env.onOpenSettings = vi.fn();
+  env.complete = vi.fn(() => new Promise(() => undefined));
   env.stopError = null;
   env.grant = null;
   env.audios = [];
@@ -2605,4 +2625,224 @@ describe('the Mẫu câu mode, before its tab is drawn', () => {
       expect(adapter.media.state).toBe(2);
     },
   );
+});
+
+describe('Mẫu câu', () => {
+  const VIDEO = 'aaaaaaaaaaa';
+  const place = (at: number) => {
+    const { id, startMs, endMs } = segments[at]!;
+    return { segmentId: id, startMs, endMs };
+  };
+  const lesson = {
+    model: 'Google Gemini · Gemini 3.8 Flash',
+    phrases: [
+      { en: 'the second one', vi: 'nghĩa', use: 'khi nói', ...place(1) },
+      { en: 'and a third one', vi: 'nghĩa', use: 'khi nói', ...place(2) },
+    ],
+    grammar: [],
+    nextPart: 0,
+    dryParts: 0,
+  };
+
+  const asVideo = (id: string, patch: Record<string, unknown> = {}) => {
+    const player = env.player as { video: Record<string, unknown> };
+    videoId = id;
+    env.player = {
+      ...player,
+      video: { ...player.video, videoId: id, ...patch },
+    };
+  };
+  const card = (english: string) =>
+    [...document.querySelectorAll('article')].find((node) =>
+      node.textContent!.toLowerCase().includes(english),
+    )!;
+  const inCard = (english: string, name: RegExp) =>
+    [...card(english).querySelectorAll('button')].find((node) =>
+      name.test(node.textContent!.trim()),
+    )!;
+  const playingCards = () =>
+    [...document.querySelectorAll('article button')].filter((node) =>
+      node.textContent!.startsWith('Dừng'),
+    );
+  const signal = () =>
+    (env.complete.mock.calls.at(-1)![1] as { signal: AbortSignal }).signal;
+
+  beforeEach(async () => {
+    asVideo(VIDEO);
+    await storage.setAiKey('gemini', 'k');
+  });
+
+  async function withLesson() {
+    await storage.putLesson(VIDEO, lesson);
+    await mount('phrases');
+    await advance(100);
+    adapter.play.mockClear();
+    adapter.seekTo.mockClear();
+  }
+
+  it('pauses the video where it is and asks for nothing', async () => {
+    adapter.media.state = 1;
+    adapter.media.time = 3_000;
+
+    await mount('phrases');
+
+    expect(adapter.media.state).toBe(2);
+    expect(adapter.seekTo).not.toHaveBeenCalled();
+    expect(env.complete).not.toHaveBeenCalled();
+    expect(textButton('Tạo bài học')).toBeTruthy();
+  });
+
+  it('plays one pass of a sentence at the Luyện speed, then stops', async () => {
+    await withLesson();
+
+    await tap(inCard('the second one', /^Nghe/));
+    expect(adapter.media.state).toBe(1);
+    expect(adapter.setRate).toHaveBeenLastCalledWith(1);
+    expect(adapter.seekTo.mock.calls[0]![0]).toBeGreaterThan(4_000);
+    expect(playingCards()).toHaveLength(1);
+    adapter.media.time = 5_100;
+    await advance(200);
+    // Past the end and its tail.
+    adapter.media.time = 10_300;
+    await advance(200);
+
+    expect(adapter.media.state).toBe(2);
+    expect(playingCards()).toHaveLength(0);
+  });
+
+  it('stops on the second tap, and plays one sentence at a time', async () => {
+    await withLesson();
+
+    await tap(inCard('the second one', /^Nghe/));
+    await tap(inCard('third', /^Nghe/));
+    expect(playingCards()).toEqual([inCard('third', /^Dừng/)]);
+    await tap(inCard('third', /^Dừng/));
+
+    expect(adapter.media.state).toBe(2);
+    expect(playingCards()).toHaveLength(0);
+  });
+
+  it('stops in the background, with Phát nền on too', async () => {
+    env.player = { ...(env.player as object), backgroundAudio: true };
+    await withLesson();
+    await tap(inCard('the second one', /^Nghe/));
+
+    await background();
+
+    expect(adapter.media.state).toBe(2);
+    expect(playingCards()).toHaveLength(0);
+  });
+
+  it.each(['watch', 'practice', 'dictation'] as const)(
+    'stops its sentence on the way to %s',
+    async (next) => {
+      await withLesson();
+      await tap(inCard('the second one', /^Nghe/));
+
+      mode = next;
+      await renderPlayer();
+      await advance(100);
+
+      expect(adapter.media.state).toBe(2);
+    },
+  );
+
+  it('says when an ad or a jump cut the sentence, as Luyện does', async () => {
+    await withLesson();
+    await tap(inCard('the second one', /^Nghe/));
+    adapter.media.time = 5_100;
+    await advance(200);
+
+    adapter.media.time = 100_000;
+    await advance(200);
+
+    expect(textButton('Tiếp tục câu')).toBeTruthy();
+    expect(adapter.media.state).toBe(2);
+  });
+
+  it('takes Luyện nói to that sentence, silent and not recording', async () => {
+    await withLesson();
+
+    await tap(inCard('third', /^Luyện nói/));
+    expect(env.onModeChange).toHaveBeenCalledWith('practice');
+    mode = 'practice';
+    await renderPlayer();
+    await advance(200);
+
+    expect(
+      document.querySelector('[data-lookup-scope]')!.textContent,
+    ).toContain('and a third one');
+    expect(button('Ghi âm bản của bạn')).toBeTruthy();
+    expect(adapter.play).not.toHaveBeenCalled();
+    expect(adapter.media.state).toBe(2);
+  });
+
+  it('keeps a request across tabs and the background', async () => {
+    await mount('phrases');
+    await tap(textButton('Tạo bài học'));
+
+    await background();
+    mode = 'watch';
+    await renderPlayer();
+    await advance(100);
+
+    expect(signal().aborted).toBe(false);
+  });
+
+  it('drops the request of a video that was changed away', async () => {
+    await mount('phrases');
+    await tap(textButton('Tạo bài học'));
+
+    asVideo('bbbbbbbbbbb');
+    await renderPlayer();
+    await advance(100);
+
+    expect(signal().aborted).toBe(true);
+    expect(env.complete).toHaveBeenCalledTimes(1);
+    expect(textButton('Tạo bài học')).toBeTruthy();
+  });
+
+  it('drops the request when the Player is left', async () => {
+    await mount('phrases');
+    await tap(textButton('Tạo bài học'));
+
+    await act(async () => root?.unmount());
+    root = null;
+
+    expect(signal().aborted).toBe(true);
+  });
+
+  it('leads to its settings while no AI is set up', async () => {
+    await storage.setAiKey('gemini', null);
+    await mount('phrases');
+
+    await tap(textButton('Cài AI cho Mẫu câu'));
+
+    expect(env.onOpenSettings).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers only the prompt for a video without captions', async () => {
+    asVideo(VIDEO, { transcript: { segments: [] } });
+
+    await mount('phrases');
+
+    expect(textButton('Chép prompt cho AI khác')).toBeTruthy();
+    expect(textButton('Tạo bài học')).toBeUndefined();
+    expect(textButton('Cài AI cho Mẫu câu')).toBeUndefined();
+  });
+
+  it('closes its removal question on Android back', async () => {
+    await withLesson();
+    await tap(textButton('Xoá bài học'));
+    expect(document.querySelector('[role="alertdialog"]')).not.toBeNull();
+
+    await act(async () => {
+      runBackLayer();
+    });
+    await advance(100);
+
+    expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+    expect(env.onBack).not.toHaveBeenCalled();
+    expect(card('the second one')).toBeTruthy();
+  });
 });

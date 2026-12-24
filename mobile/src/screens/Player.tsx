@@ -16,7 +16,9 @@
  * a selection there cannot leak an answer. `/btw` chat (#184) opens
  * from the header Hỏi AI button (hidden in Nghe chép, like the
  * extension) or `/btw …` typed in the lookup sheet; context locks
- * after the first answer and nothing persists.
+ * after the first answer and nothing persists. Mẫu câu (#261) lists the
+ * AI lesson of the video where the transcript is: Nghe is one pass over
+ * the same loop playback, Luyện nói opens Luyện on that sentence.
  */
 import {
   useCallback,
@@ -61,6 +63,7 @@ import {
   type DictationResult,
 } from '@riff/lib/dictation';
 import { formatTimeMs } from '@riff/lib/format';
+import { lessonPlaceNow, type LessonSaid } from '@riff/lib/lesson';
 import type { PracticeMode } from '@riff/lib/modes';
 import {
   PAUSE_POLL_MS,
@@ -105,6 +108,7 @@ import { InVideoSubtitle } from '@/screens/InVideoSubtitle';
 import { BtwSheet } from '@/screens/BtwSheet';
 import { UpNextCard } from '@/screens/UpNextCard';
 import { LookupSheet } from '@/screens/LookupSheet';
+import { LessonPanel } from '@/screens/LessonPanel';
 import { ManualAbPanel } from '@/screens/ManualAbPanel';
 import {
   RowPlayButton,
@@ -139,6 +143,7 @@ import { useDictationPlayer } from '@/state/use-dictation-player';
 import { COUNTDOWN_MS, useAutoNext } from '@/state/use-auto-next';
 import { useBackgroundAudio } from '@/state/use-background-audio';
 import { useBackgroundPlace } from '@/state/use-background-place';
+import { useLesson } from '@/state/use-lesson';
 import { useLiveTranscript } from '@/state/use-live-transcript';
 import { useLuyenSession } from '@/state/use-luyen';
 import { useQueued } from '@/state/play-queue';
@@ -214,6 +219,8 @@ type PlayerProps = {
   onFocusChange: (focus: boolean) => void;
   onBack: () => void;
   onModeChange: (mode: PracticeMode) => void;
+  /** To the Mẫu câu group of Cài đặt. */
+  onOpenSettings?: () => void;
   /** The list the video was opened from, for **Tự chuyển video**. */
   source?: VideoSource;
   /** Played videos and list pages; the app shell keeps them for the session. */
@@ -266,6 +273,7 @@ export function PlayerScreen({
   onFocusChange,
   onBack,
   onModeChange,
+  onOpenSettings,
   notice,
   source,
   autoNext: keptSession,
@@ -1428,6 +1436,31 @@ export function PlayerScreen({
   );
   const shownReward = rewardShownOn(sentenceName);
 
+  const lesson = useLesson({
+    storage,
+    videoId,
+    active: phrasesMode,
+    video: opened?.video,
+    segments,
+    playing: segmentPlayer.playing,
+    play: (sentence) => {
+      if (soundBlocked || adapter === null) return false;
+      cancelLookupResume();
+      segmentPlayer.playSegment(sentence, luyen.rate);
+      return true;
+    },
+    stop: stopDictationPlayback,
+  });
+  /** **Luyện nói**: that sentence in Luyện, silent and not recording. */
+  const practisePhrase = (item: LessonSaid) => {
+    const place = lessonPlaceNow(segments, item);
+    const index = segments.findIndex(
+      (segment) => segment.id === place?.segmentId,
+    );
+    if (index >= 0) luyen.select(index);
+    onModeChange('practice');
+  };
+
   // `/btw` chat (#184): the hook lives in the Player so closing the
   // sheet never aborts an answer; leaving the Player aborts it. The
   // entry hides in Nghe chép (extension parity — an answer there
@@ -1663,10 +1696,11 @@ export function PlayerScreen({
       await storage.flush();
     },
     onSwitch: (next, from, captioned) => {
+      // Without captions there is Xem, and Mẫu câu's prompt to copy.
+      const shown = captioned || phrasesMode ? mode : 'watch';
       // In Xem it plays by itself: waited for like the next video.
-      if (watching || !captioned) autoNext.awaitStart();
-      // Without captions there is only Xem.
-      onAdvance?.(next, from, captioned ? mode : 'watch');
+      if (shown === 'watch') autoNext.awaitStart();
+      onAdvance?.(next, from, shown);
     },
   });
   steppingRef.current = steps.running;
@@ -1837,10 +1871,14 @@ export function PlayerScreen({
     setLuyenCheckResult(null);
   }, [luyenMode, luyenSegmentId, stopDictationPlayback]);
   // Nghe chép → Luyện or Mẫu câu keeps the practice player enabled, so end its
-  // pass (and any cut-pass notice) here; the leaving-Luyện effect covers the
-  // way out of Luyện.
+  // pass (and any cut-pass notice) here; the same on the way out of Mẫu câu.
+  // The leaving-Luyện effect covers the way out of Luyện.
+  const wasPhrasesModeRef = useRef(false);
   useEffect(() => {
-    if (luyenMode || phrasesMode) stopDictationPlayback();
+    if (luyenMode || phrasesMode || wasPhrasesModeRef.current) {
+      stopDictationPlayback();
+    }
+    wasPhrasesModeRef.current = phrasesMode;
   }, [luyenMode, phrasesMode, stopDictationPlayback]);
   const wasLuyenModeRef = useRef(false);
   useEffect(() => {
@@ -2643,7 +2681,7 @@ export function PlayerScreen({
         }
       />
 
-      {soundBlocked ? null : (dictationMode || luyenMode) &&
+      {soundBlocked ? null : (dictationMode || luyenMode || phrasesMode) &&
         (segmentPlayer.interrupted || segmentPlayer.slow) ? (
         <PlaybackNotice
           action={segmentPlayer.slow ? 'Thử lại' : 'Tiếp tục câu'}
@@ -2829,8 +2867,30 @@ export function PlayerScreen({
             Đang tải câu luyện…
           </p>
         )
-      ) : // The lesson view lands here with its tab (#261).
-      phrasesMode ? null : mainView === 'dictation' ? (
+      ) : phrasesMode ? (
+        <LessonPanel
+          focus={focus}
+          lesson={lesson}
+          loading={opened?.video.videoId !== videoId}
+          notice={
+            uncaptioned && captionsFailed ? (
+              <div className="flex flex-col items-start gap-2">
+                <p className="text-sm text-muted-foreground" role="status">
+                  {CAPTION_GAP_COPY[captionGap]}
+                </p>
+                <RereadButton
+                  busy={rereading}
+                  onRetry={retryCaptions}
+                  variant="outline"
+                />
+              </div>
+            ) : null
+          }
+          onOpenSettings={() => onOpenSettings?.()}
+          onPractise={practisePhrase}
+          playDisabled={soundBlocked || adapter === null}
+        />
+      ) : mainView === 'dictation' ? (
         segments.length === 0 ? (
           <div className="flex flex-col items-start gap-2 px-4 py-3">
             <p className="font-bold text-destructive" role="alert">

@@ -58,6 +58,11 @@ export type LessonViewProps = {
   /** Play the sentence, or stop it when `key` is the playing one. */
   onPlay: (key: string, item: LessonSaid) => void;
   onPractise: (item: LessonSaid) => void;
+  /**
+   * Lets the system back gesture close the removal question; returns the
+   * release.
+   */
+  holdBack?: (close: () => void) => () => void;
   size?: LessonSize;
 };
 
@@ -76,6 +81,7 @@ export function LessonView({
   copyPrompt,
   onPlay,
   onPractise,
+  holdBack,
   size = 'compact',
 }: LessonViewProps) {
   const { lesson, status, error, added, restoring } = state;
@@ -96,6 +102,11 @@ export function LessonView({
     const timer = window.setTimeout(() => setCopied(null), COPIED_MS);
     return () => window.clearTimeout(timer);
   }, [copied]);
+
+  useEffect(
+    () => (confirming ? holdBack?.(() => setConfirming(false)) : undefined),
+    [confirming, holdBack],
+  );
 
   useEffect(() => {
     if (added === null || added.phrases + added.grammar === 0) return;

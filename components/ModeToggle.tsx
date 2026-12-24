@@ -1,7 +1,7 @@
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import {
   PRACTICE_MODE_CAPABILITIES,
-  TOGGLE_MODES,
+  PRACTICE_MODES,
   isPracticeMode,
   type PracticeMode,
 } from '@/lib/modes';
@@ -10,8 +10,6 @@ import { cn } from '@/lib/utils';
 type ModeToggleProps = {
   mode: PracticeMode;
   onChange: (mode: PracticeMode) => void;
-  /** The tabs the app has a view for. */
-  modes?: readonly PracticeMode[];
   /** Extra classes on the group (the side panel stretches it full width). */
   className?: string;
 };
@@ -20,7 +18,6 @@ type ModeToggleProps = {
 export function ModeToggle({
   mode,
   onChange,
-  modes = TOGGLE_MODES,
   className,
 }: ModeToggleProps) {
   return (
@@ -38,7 +35,7 @@ export function ModeToggle({
       }}
       value={[mode]}
     >
-      {modes.map((value) => (
+      {PRACTICE_MODES.map((value) => (
         <ToggleGroupItem
           className="h-6 rounded-md px-2 text-[11px] font-black data-[pressed]:bg-primary data-[pressed]:text-primary-foreground"
           key={value}

@@ -20,13 +20,6 @@ export const PRACTICE_MODES = [
 
 export type PracticeMode = (typeof PRACTICE_MODES)[number];
 
-/** The tabs both apps have. Mẫu câu joins once mobile draws it too (#261). */
-export const TOGGLE_MODES: readonly PracticeMode[] = [
-  'watch',
-  'practice',
-  'dictation',
-];
-
 export type PracticeModeCapabilities = {
   label: string;
   /** Show the drill transport, recorder and manual A/B. */

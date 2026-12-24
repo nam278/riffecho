@@ -54,8 +54,8 @@ import { useAppearance } from '@/state/use-appearance';
 
 /** Focus starts on where the learner works through sentences. */
 function focusByDefault(mode: PracticeMode): boolean {
-  const { drill, dictation } = PRACTICE_MODE_CAPABILITIES[mode];
-  return drill || dictation;
+  const { drill, dictation, phrases } = PRACTICE_MODE_CAPABILITIES[mode];
+  return drill || dictation || phrases;
 }
 
 /** The playlist line of the Player, which places it (mobile spec §6.2). */
@@ -185,6 +185,10 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
     const parent = parentRoute(route);
     if (parent !== null) {
       setRoute(parent);
+      // Back into a video, as it was entered.
+      if (parent.name === 'player') {
+        setPlayerFocus(focusByDefault(parent.mode));
+      }
       return true;
     }
     return goToPreviousTab();
@@ -264,6 +268,9 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
               void savePracticeMode(storage, mode).catch(() => undefined);
             }}
             notice={playlistNoticeFor(route, setRoute)}
+            onOpenSettings={() =>
+              setRoute({ name: 'settings', returnTo: route })
+            }
             source={route.source}
             storage={storage}
             videoId={route.videoId}
@@ -291,6 +298,8 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
           />
         ) : route.name === 'settings' ? (
           <SettingsScreen
+            onBack={route.returnTo === undefined ? undefined : goBack}
+            openAtLesson={route.returnTo !== undefined}
             onAppearanceChange={(theme, skin) => {
               appearance.setTheme(theme);
               appearance.setSkin(skin);

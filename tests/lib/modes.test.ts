@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import {
   PRACTICE_MODES,
   PRACTICE_MODE_CAPABILITIES,
-  TOGGLE_MODES,
   isPracticeMode,
   playingSegmentId,
   resolveSegmentId,
@@ -18,10 +17,6 @@ const SEGMENTS = [
 describe('practice modes', () => {
   it('knows the four modes, phrases last', () => {
     expect(PRACTICE_MODES).toEqual(['watch', 'practice', 'dictation', 'phrases']);
-  });
-
-  it('offers no phrases tab until the apps draw it', () => {
-    expect(TOGGLE_MODES).toEqual(['watch', 'practice', 'dictation']);
   });
 
   it('exposes phrases as neither drill, dictation nor continuous playback', () => {
