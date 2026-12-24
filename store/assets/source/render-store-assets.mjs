@@ -23,9 +23,10 @@ const template = pathToFileURL(join(here, 'store-screens.template.html')).href;
 
 const screens = [
   ['hero', 'screenshot-hero.png'],
-  ['popup', 'screenshot-popup.png'],
   ['drill', 'screenshot-drill.png'],
   ['dictation', 'screenshot-dictation.png'],
+  ['lesson', 'screenshot-lesson.png'],
+  ['popup', 'screenshot-popup.png'],
   ['settings', 'screenshot-style.png'],
 ];
 

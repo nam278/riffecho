@@ -74,7 +74,7 @@ Chi tiết kiến trúc và contract: [`projects/riff/design-spec.md`](projects/
 - Đồng bộ đám mây, tài khoản, chia sẻ.
 - PvP/ghost duel/online play, account/server/matchmaking/leaderboard hay chia sẻ qua server/URL (game chỉ share PNG local); profile/journey game per-video; game layer cho Xem; nội dung kinh do AI sinh.
 - Lưu từ/cụm vào vocab list; Alt+click; từ điển offline.
-- Mobile / Safari.
+- Safari. App iOS/Android là bản riêng, xem [`mobile-spec.md`](projects/riff/mobile-spec.md).
 - Tải video hoặc tách audio khỏi YouTube.
 - Các drill khác ngoài Nhắc lại (Xem, Nghe chép và Mẫu câu là chế độ, không phải drill).
 - Overlay điều khiển tự do trên trang YouTube ngoài panel in-page v1.24; thanh phụ đề chỉ đọc, không nhận click/seek hay điều khiển player (tra từ trong thanh là lookup, không phải điều khiển). Panel in-page chỉ có trên watch page, không reflow trang, không đồng bộ take giữa hai surface, không auto-open, không có trong fullscreen.

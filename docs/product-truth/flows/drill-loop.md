@@ -113,7 +113,7 @@ Không dùng `playerVars.end`; rAF là cơ chế chính. Tab ẩn → pause cả
 
 ### 1.4. Bản dịch EN–VI (tuỳ chọn)
 
-Bật **Bản dịch** và chọn **Nguồn dịch** (`Tự động` / `On-device` / `YouTube` / `AI`) trong **Cài đặt → Bản dịch**, lưu toàn cục; toggle **Ưu tiên phụ đề VI có sẵn** (mặc định bật) dùng track VI của video trước khi lấy bản dịch tự động, và toggle **Ưu tiên AI trong Tự động** (v1.21, mặc định tắt) chèn AI sau track VI có sẵn. Khi có trạng thái cần chú ý — hoặc khi `Tự động` cần nói rõ nguồn/fallback — thanh dịch mảnh nằm ngay dưới `VideoHeader` (ngoài vùng scroll); danh sách riff là nơi duy nhất hiện EN + VI, không còn card lặp câu.
+Bật **Bản dịch** và chọn **Nguồn dịch** (`Tự động` / `On-device` / `YouTube` / `AI`) trong **Cài đặt → Dịch**, lưu toàn cục; toggle **Ưu tiên phụ đề VI có sẵn** (mặc định bật) dùng track VI của video trước khi lấy bản dịch tự động, và toggle **Ưu tiên AI trong Tự động** (v1.21, mặc định tắt) chèn AI sau track VI có sẵn. Khi có trạng thái cần chú ý — hoặc khi `Tự động` cần nói rõ nguồn/fallback — thanh dịch mảnh nằm ngay dưới `VideoHeader` (ngoài vùng scroll); danh sách riff là nơi duy nhất hiện EN + VI, không còn card lặp câu.
 
 - **Tự động:** mặc định YouTube trước (track VI có sẵn nếu bật ưu tiên, ngược lại `tlang=vi`); YouTube lỗi hoặc thiếu cue mới fallback on-device nếu `available`. Bật **Ưu tiên AI trong Tự động** thì thứ tự là track VI có sẵn → AI → `tlang=vi` → on-device; AI lỗi/không key fallback có hint. Trong list, track VI có sẵn luôn thắng; câu không có cue native đi qua AI rồi mới `tlang`/on-device. Không tự chọn AI khi toggle tắt, không tự tải gói.
 - **On-device:** dịch text của riff trong side panel; gói cần tải chỉ tải khi người học chọn/bấm nút, có tiến độ; không gửi text/audio ra ngoài.

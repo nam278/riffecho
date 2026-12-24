@@ -129,6 +129,10 @@
         text-transform: uppercase;
       }
 
+      .index[hidden] {
+        display: none;
+      }
+
       .index::before {
         content: '';
         width: 7px;
@@ -517,32 +521,40 @@
         hero: {
           index: '01 / 05',
           caption: 'Học tiếng Anh <span class="hl">ngay trên video</span> bạn đang xem',
-          sub: 'Panel trong trang, phụ đề song ngữ và tra từ — không rời YouTube.',
+          sub: 'Panel trong trang, phụ đề song ngữ, bấm câu để tua — không rời YouTube.',
           image: 'captures/yt-watch.png',
           position: 'pos-top',
         },
         popup: {
-          index: '02 / 05',
+          index: '05 / 05',
           caption: 'Tra từ và <span class="hl">hỏi AI</span> ngay trong popup',
           sub: 'Nghĩa VI, phiên âm và /btw hỏi nhanh — không cần mở side panel.',
           popup: true,
         },
         drill: {
-          index: '03 / 05',
+          index: '02 / 05',
           caption: '<span class="hl">Luyện nói</span> theo từng câu',
           sub: 'Nghe mẫu một lượt, nói lại, rồi Kiểm tra chữ Máy nghe nghe được.',
           image: 'captures/yt-drill.png',
           position: 'pos-bottom',
         },
         dictation: {
-          index: '04 / 05',
+          index: '03 / 05',
           caption: 'Nghe chép và <span class="hl">thấy ngay chỗ sai</span>',
           sub: 'Chấm từng từ, gợi ý từ gần đúng; bài gõ chỉ nằm trong phiên.',
           image: 'captures/yt-dictation.png',
           position: 'pos-bottom',
         },
+        lesson: {
+          index: '04 / 05',
+          caption: '<span class="hl">Mẫu câu</span> có thật trong video',
+          sub: 'AI rút câu giao tiếp và ngữ pháp từ phụ đề; nghe lại rồi nói theo.',
+          image: 'captures/yt-lesson.png',
+          position: 'pos-top',
+        },
+        // README only: the store takes five screenshots, so this one has no number.
         settings: {
-          index: '05 / 05',
+          index: '',
           caption: 'Phụ đề <span class="hl">theo ý bạn</span>',
           sub: 'Sổ tay là kiểu mặc định. Chỉnh font, màu, cỡ và viền cho EN/VI.',
           image: 'captures/yt-settings-subtitle.png',
@@ -552,6 +564,7 @@
 
       function renderScreen(spec) {
         document.getElementById('index').textContent = spec.index;
+        document.getElementById('index').hidden = !spec.index;
         document.getElementById('caption').innerHTML = spec.caption;
         document.getElementById('sub').textContent = spec.sub;
 
@@ -589,11 +602,11 @@
               <span class="wordmark">RIFF ECHO!</span>
             </div>
             <h1 class="promo-headline">Luyện nói tiếng Anh<br /><span class="hl">từ video YouTube</span></h1>
-            <p class="promo-sub">Máy nghe, phụ đề song ngữ, nghe chép, tra từ và hỏi AI.</p>
+            <p class="promo-sub">Phụ đề song ngữ, nghe chép, mẫu câu, tra từ và hỏi AI.</p>
             <div class="chips">
               <span class="chip">Máy nghe</span>
               <span class="chip">Nghe chép</span>
-              <span class="chip">Tra từ</span>
+              <span class="chip">Mẫu câu</span>
             </div>
             <div class="mini">
               <div class="mini-head">

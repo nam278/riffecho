@@ -34,6 +34,10 @@ export const pluginSecureStore: SecureKeyValueStore = {
     await SecureStorage.set({ key, value });
   },
   remove: async (key) => {
+    // The plugin rejects a key it does not hold; there is nothing to remove
+    // then, and saving a first custom endpoint must not fail over it.
+    const { value } = await SecureStorage.keys();
+    if (!value?.includes(key)) return;
     await SecureStorage.remove({ key });
   },
   keys: async () => {

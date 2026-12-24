@@ -1,5 +1,5 @@
 ---
-title: RiffEcho Design Spec v1.35.0
+title: RiffEcho Design Spec v1.43.0
 status: current
 last_updated: 2026-12-25
 document_type: reference

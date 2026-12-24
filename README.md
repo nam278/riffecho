@@ -91,13 +91,17 @@ Những điều còn lại luôn ở trên máy:
 
 ## Giao diện
 
-| **Popup: tra từ + hỏi AI** | **Luyện (repeat-after)** |
+| **Luyện (repeat-after)** | **Nghe chép** |
 | --- | --- |
-| ![Tra từ và /btw hỏi nhanh ngay trong popup](store/assets/screenshot-popup.png) | ![Phát một riff, ghi âm rồi so với bản gốc](store/assets/screenshot-drill.png) |
+| ![Nghe mẫu một câu rồi ghi âm](store/assets/screenshot-drill.png) | ![Gõ lại câu đang nghe và chấm theo từng từ](store/assets/screenshot-dictation.png) |
 
-| **Nghe chép** | **Phụ đề** |
+| **Mẫu câu** | **Popup: tra từ + hỏi AI** |
 | --- | --- |
-| ![Gõ lại câu đang nghe và chấm theo từng từ](store/assets/screenshot-dictation.png) | ![Chỉnh font, weight, màu, cỡ và kiểu viền cho phụ đề EN/VI](store/assets/screenshot-style.png) |
+| ![Câu giao tiếp có thật trong video, nghe lại và nói theo](store/assets/screenshot-lesson.png) | ![Tra từ và /btw hỏi nhanh ngay trong popup](store/assets/screenshot-popup.png) |
+
+| **Phụ đề** |
+| --- |
+| ![Chỉnh font, weight, màu, cỡ và kiểu viền cho phụ đề EN/VI](store/assets/screenshot-style.png) |
 
 ## Ứng dụng mobile
 
@@ -107,15 +111,19 @@ Bản **iOS/Android** dùng chung một app trong [`mobile/`](mobile/) (Capacito
 | --- | --- |
 | ![Màn Xem trên mobile với phụ đề song ngữ](store/mobile/xem.png) | ![Màn Luyện trên mobile với thẻ một câu](store/mobile/luyen.png) |
 
-| **Nghe chép: gõ lại + diff từng từ** | **Hành trình Tây Du Ký** |
+| **Nghe chép: gõ lại + diff từng từ** | **Mẫu câu: câu có thật trong video** |
 | --- | --- |
-| ![Màn Nghe chép trên mobile với kết quả đúng từng từ](store/mobile/nghe-chep.png) | ![Màn Hành trình trên mobile với các chặng và đồng hành](store/mobile/hanh-trinh.png) |
+| ![Màn Nghe chép trên mobile với kết quả đúng từng từ](store/mobile/nghe-chep.png) | ![Màn Mẫu câu trên mobile với thẻ câu giao tiếp](store/mobile/mau-cau.png) |
 
-Mẫu câu có trên mobile như extension; video không có phụ đề vẫn mở được Mẫu câu để chép prompt.
+| **Hành trình Tây Du Ký** | **Học: tìm video, học tiếp** |
+| --- | --- |
+| ![Màn Hành trình trên mobile với các chặng và đồng hành](store/mobile/hanh-trinh.png) | ![Màn Học trên mobile với ô tìm YouTube và video đang học](store/mobile/home.png) |
+
+Mẫu câu có trên mobile như extension; video không có phụ đề vẫn mở được Mẫu câu để chép prompt. Trên mobile, bấm **Dừng** khi đang soạn thì app thôi chờ, nhưng lượt đã gửi có thể vẫn tính vào hạn mức AI.
 
 Trên mobile còn có tab **Trình duyệt** (trang đầy đủ: **Trình duyệt dịch**) để đọc báo tiếng Anh trong app: một ô nhập thông minh (gõ từ khoá thì mở trang kết quả Google ngay trong app, dán địa chỉ thì mở thẳng trang gốc trong WebView), 6 nguồn đọc sẵn (VOA Learning English, BBC Learning English, Guardian, Tuổi Trẻ News, Vietnam News, VnExpress International), chạm/bôi đen để tra từ như các màn khác, nút **Dịch**, chip loa và chip **Giải thích** theo từng đoạn (khi AI đã cấu hình), cùng **Giải thích câu này** khi bạn bôi chọn cụm từ hai từ trở lên và đã cấu hình AI, cùng lịch sử đọc tối đa 30 bài lưu trên máy. Trang gốc là bề mặt đọc duy nhất; bài tải lỗi trong app thì có nút mở bằng trình duyệt hệ thống. Các đường mạng liên quan nằm trong bảng Riêng tư ở trên.
 
-Mobile còn có tùy chọn **Phát nền ở Xem** (Cài đặt → Thiết lập chung, mặc định tắt): bật để video đang phát ở Xem tiếp tục ra tiếng khi ẩn app/khoá máy; trên Android có thông báo **Mở ứng dụng**/**Dừng** và xin quyền thông báo khi bật. Luyện và Nghe chép vẫn dừng khi xuống nền. Khi đang bật, app cũng cố chuyển sang video tiếp và giữ hẹn giờ tắt lúc khoá máy; phần này chưa kiểm trên máy thật, điện thoại chặn phát video tiếp thì app dừng và báo khi bạn mở lại.
+Mobile còn có tùy chọn **Phát nền ở Xem** (Cài đặt → Thiết lập chung, mặc định tắt): bật để video đang phát ở Xem tiếp tục ra tiếng khi ẩn app/khoá máy; trên Android có thông báo **Mở ứng dụng**/**Dừng** và xin quyền thông báo khi bật. Luyện, Nghe chép và Mẫu câu vẫn dừng khi xuống nền. Khi đang bật, app cũng cố chuyển sang video tiếp và giữ hẹn giờ tắt lúc khoá máy; phần này chưa kiểm trên máy thật, điện thoại chặn phát video tiếp thì app dừng và báo khi bạn mở lại.
 
 Mobile còn có **Tự chuyển video** (Cài đặt → Thiết lập chung, mặc định tắt): hết video ở Xem thì sau 5 giây phát video kế tiếp của playlist, hoặc của cùng kênh; bấm **Huỷ** để ở lại. Hết playlist thì dừng. Video bạn đã **Thêm vào hàng chờ** (chỉ giữ trong phiên mở app, tối đa 50) được phát trước, cả khi công tắc đang tắt.
 
