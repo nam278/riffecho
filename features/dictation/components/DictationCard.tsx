@@ -1,5 +1,12 @@
 import { Check, Eye, RotateCcw, SlidersHorizontal } from 'lucide-react';
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type FocusEvent,
+  type KeyboardEvent,
+} from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
@@ -46,7 +53,10 @@ type DictationCardProps = {
   onPrevious: () => void;
   onNext: () => void;
   onSkip: () => void;
-  /** True while the field holds text, has the focus and waits for a check. */
+  /**
+   * True while the field holds text and waits for a check, from the moment the
+   * field has the focus until the focus leaves the card.
+   */
   onTypingChange?: (typing: boolean) => void;
 };
 
@@ -106,8 +116,13 @@ export function DictationCard({
   const answered = checkedEntry !== null || revealedEntry !== null;
   const result = checkedEntry?.result ?? revealedEntry?.result ?? null;
   const canCheck = !disabled && !answered && dictationWordCount(draft) > 0;
-  const [focused, setFocused] = useState(false);
-  const typing = focused && !answered && !disabled && draft.trim() !== '';
+  // The panel above unfolds when typing ends, which moves the card. A press
+  // on one of the card's own buttons blurs the field first, so typing lasts
+  // while the focus or a press stays in the card.
+  const [engaged, setEngaged] = useState(false);
+  const cardRef = useRef<HTMLDivElement>(null);
+  const pressingRef = useRef(false);
+  const typing = engaged && !answered && !disabled && draft.trim() !== '';
   const typingRef = useRef(onTypingChange);
   typingRef.current = onTypingChange;
   useEffect(() => {
@@ -191,8 +206,39 @@ export function DictationCard({
     focusInput();
   };
 
+  const leaveUnlessInside = (next: Node | null) => {
+    if (!cardRef.current?.contains(next)) {
+      setEngaged(false);
+    }
+  };
+  const handleBlur = (event: FocusEvent) => {
+    if (!pressingRef.current) {
+      leaveUnlessInside(event.relatedTarget);
+    }
+  };
+  const handlePointerDown = () => {
+    pressingRef.current = true;
+    const release = () => {
+      window.removeEventListener('pointerup', release);
+      window.removeEventListener('pointercancel', release);
+      // Behind the click this press is about to make.
+      setTimeout(() => {
+        pressingRef.current = false;
+        leaveUnlessInside(document.activeElement);
+      });
+    };
+    window.addEventListener('pointerup', release);
+    window.addEventListener('pointercancel', release);
+  };
+
   return (
-    <div aria-live="polite" className="flex min-h-0 flex-col gap-1.5">
+    <div
+      aria-live="polite"
+      className="flex min-h-0 flex-col gap-1.5"
+      onBlur={handleBlur}
+      onPointerDownCapture={handlePointerDown}
+      ref={cardRef}
+    >
       <div
         className="flex shrink-0 items-center gap-1.5"
         data-slot="dictation-head"
@@ -242,9 +288,8 @@ export function DictationCard({
             aria-label={`Chép câu ${currentIndex + 1}`}
             className={`shrink-0 resize-none font-bold ${answered ? 'min-h-9 py-1.5' : 'min-h-16'}`}
             disabled={disabled}
-            onBlur={() => setFocused(false)}
             onChange={(event) => onDraftChange(event.target.value)}
-            onFocus={() => setFocused(true)}
+            onFocus={() => setEngaged(true)}
             onKeyDown={handleKeyDown}
             placeholder={
               answered

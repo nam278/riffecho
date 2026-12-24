@@ -167,6 +167,108 @@ describe('DictationCard', () => {
   });
 });
 
+// The panel above unfolds when typing ends. If that happens between the press
+// and the click, the button under the pointer has moved and the press is lost.
+describe('DictationCard typing while its own buttons are used', () => {
+  const mount = async () => {
+    const onTypingChange = vi.fn();
+    const onCheck = vi.fn();
+    const node = document.body.appendChild(document.createElement('div'));
+    const outside = document.body.appendChild(document.createElement('button'));
+    const root = createRoot(node);
+    await act(async () =>
+      root.render(
+        createElement(DictationCard, {
+          ...unanswered,
+          draft: 'two',
+          onCheck,
+          onTypingChange,
+        }),
+      ),
+    );
+    const field = node.querySelector('textarea')!;
+    const check = [...node.querySelectorAll('button')].find(
+      (button) => button.textContent?.trim() === 'Kiểm tra',
+    )!;
+    expect(document.activeElement).toBe(field);
+    expect(onTypingChange).toHaveBeenLastCalledWith(true);
+    onTypingChange.mockClear();
+    return {
+      check,
+      field,
+      outside,
+      root,
+      onCheck,
+      onTypingChange,
+      typing: () => onTypingChange.mock.calls.at(-1)?.[0] ?? true,
+    };
+  };
+  const fire = (target: Element, type: string) =>
+    act(async () => {
+      target.dispatchEvent(new PointerEvent(type, { bubbles: true }));
+    });
+  const settle = () =>
+    act(() => new Promise<void>((done) => setTimeout(done, 5)));
+  const close = async (root: ReturnType<typeof createRoot>) => {
+    await act(async () => root.unmount());
+    document.body.innerHTML = '';
+  };
+
+  it('stays typing through a press on a button that takes the focus', async () => {
+    const { check, root, onCheck, onTypingChange, typing } = await mount();
+
+    await fire(check, 'pointerdown');
+    await act(async () => check.focus());
+    expect(typing()).toBe(true);
+    await fire(check, 'pointerup');
+    await act(async () => check.click());
+    await settle();
+
+    expect(onCheck).toHaveBeenCalledTimes(1);
+    expect(onTypingChange).not.toHaveBeenCalledWith(false);
+    await close(root);
+  });
+
+  it('stays typing through a press on a button that takes no focus', async () => {
+    const { check, field, root, onCheck, onTypingChange, typing } =
+      await mount();
+
+    await fire(check, 'pointerdown');
+    await act(async () => field.blur());
+    expect(typing()).toBe(true);
+    await fire(check, 'pointerup');
+    await act(async () => check.click());
+    await settle();
+
+    expect(onCheck).toHaveBeenCalledTimes(1);
+    expect(onTypingChange).not.toHaveBeenCalledWith(false);
+    await close(root);
+  });
+
+  it('ends once a press leaves the focus nowhere in the card', async () => {
+    const { check, field, root, typing } = await mount();
+
+    await fire(check, 'pointerdown');
+    await act(async () => field.blur());
+    await fire(check, 'pointerup');
+    await settle();
+
+    expect(typing()).toBe(false);
+    await close(root);
+  });
+
+  it('follows the keyboard: folded inside the card, open once it leaves', async () => {
+    const { check, outside, root, typing } = await mount();
+
+    await act(async () => check.focus());
+    expect(typing()).toBe(true);
+    await act(async () => outside.focus());
+
+    expect(typing()).toBe(false);
+    await close(root);
+  });
+});
+
 describe('DictationCard Enter', () => {
   it('checks once and keeps the result when the key is held', async () => {
     const calls: string[] = [];
