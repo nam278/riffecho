@@ -1,8 +1,7 @@
 /**
  * Tàng Kinh Các share-card model for mobile (P3 #180, spec §6.6/§8.8) —
  * ported verbatim from the extension's `features/dictation-game/share.ts`
- * (boundaries keep mobile imports to `@riff/lib/*` and
- * `@riff/components/*`; the final-status
+ * (boundaries keep mobile imports to `@riff/lib/*`; the final-status
  * helpers come from the library view-model port and the quyển label from
  * the journey view-model):
  *
@@ -25,13 +24,14 @@ import { dictationGameVolumeLabel } from '@/state/journey-view';
 import { dictationGameFinalStatusLine } from '@/state/library-view';
 
 export {
+  DICTATION_GAME_SHARE_BRAND,
   DICTATION_GAME_SHARE_HEIGHT,
   DICTATION_GAME_SHARE_WIDTH,
-} from '@riff/components/game/share-canvas';
+  wrapShareText,
+  type DictationGameShareTextBlock,
+} from '@riff/lib/share-text';
 
 export const DICTATION_GAME_SHARE_ACTION = 'Chia sẻ';
-export { DICTATION_GAME_SHARE_BRAND } from '@riff/components/game/share-canvas';
-export { wrapShareText, type DictationGameShareTextBlock } from '@riff/lib/share-text';
 export const DICTATION_GAME_SHARE_SUCCESS = 'Đã tạo ảnh chia sẻ.';
 export const DICTATION_GAME_SHARE_ERROR =
   'Không xuất được ảnh chia sẻ — thử lại.';

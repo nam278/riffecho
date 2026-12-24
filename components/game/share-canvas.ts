@@ -10,16 +10,14 @@
  */
 
 import type { DictationGameTier } from '@/lib/dictation-game';
-import { wrapShareText } from '@/lib/share-text';
+import {
+  DICTATION_GAME_SHARE_BRAND,
+  DICTATION_GAME_SHARE_HEIGHT,
+  DICTATION_GAME_SHARE_WIDTH,
+  wrapShareText,
+} from '@/lib/share-text';
 
 import { BATTLE_TIER_NAMES } from './battle-view';
-
-/** Portrait export size: 4:5, the spec's share card. */
-export const DICTATION_GAME_SHARE_WIDTH = 1080;
-export const DICTATION_GAME_SHARE_HEIGHT = 1350;
-
-/** The local brand footer; no URL, no account. */
-export const DICTATION_GAME_SHARE_BRAND = 'RiffEcho · Nghe chép';
 
 /** What one share image says; each app's share model builds it. */
 export type DictationGameShareImage = {

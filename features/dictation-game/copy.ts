@@ -52,7 +52,7 @@ export const DICTATION_GAME_LIBRARY_VOLUME_SELECTOR_LABEL = 'Chọn quyển';
 
 /** Local PNG share card (v1.32, issue #125). */
 export const DICTATION_GAME_SHARE_ACTION = 'Chia sẻ';
-export { DICTATION_GAME_SHARE_BRAND } from '@/components/game/share-canvas';
+export { DICTATION_GAME_SHARE_BRAND } from '@/lib/share-text';
 export const DICTATION_GAME_SHARE_SUCCESS = 'Đã tạo ảnh chia sẻ.';
 export const DICTATION_GAME_SHARE_ERROR =
   'Không xuất được ảnh chia sẻ — thử lại.';

@@ -1,7 +1,14 @@
 /**
- * Greedy word wrap for a canvas line box: the text half of the share image,
- * kept pure so it is testable without a canvas.
+ * The text half of the share image, kept pure so it is testable without a
+ * canvas: its size, its brand line and the word wrap.
  */
+
+/** Portrait export size: 4:5, the spec's share card. */
+export const DICTATION_GAME_SHARE_WIDTH = 1080;
+export const DICTATION_GAME_SHARE_HEIGHT = 1350;
+
+/** The local brand footer; no URL, no account. */
+export const DICTATION_GAME_SHARE_BRAND = 'RiffEcho · Nghe chép';
 
 export type DictationGameShareTextBlock = {
   lines: string[];

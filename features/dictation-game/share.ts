@@ -28,8 +28,9 @@ import {
 export {
   DICTATION_GAME_SHARE_HEIGHT,
   DICTATION_GAME_SHARE_WIDTH,
-} from '@/components/game/share-canvas';
-export { wrapShareText, type DictationGameShareTextBlock } from '@/lib/share-text';
+  wrapShareText,
+  type DictationGameShareTextBlock,
+} from '@/lib/share-text';
 
 export type DictationGameShareCardKind = 'chapter' | 'final' | 'ngo';
 
