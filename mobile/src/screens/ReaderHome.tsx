@@ -233,7 +233,7 @@ export function ReaderHomeScreen({
       ) : null}
 
       <p className="text-sm leading-snug text-muted-foreground">
-        Chạm hoặc bôi đen từ trong bài để tra nghĩa.
+        Từ khoá bạn gõ được tìm trên Google. Chạm hoặc bôi đen từ trong bài để tra nghĩa.
       </p>
     </main>
   );

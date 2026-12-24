@@ -107,7 +107,7 @@ describe('ReaderHome preset grid (#219)', () => {
 
     expect(container.querySelector('h1')?.className).toContain('comic-title');
     expect([...container.querySelectorAll('main > p')].at(-1)?.textContent).toBe(
-      'Chạm hoặc bôi đen từ trong bài để tra nghĩa.',
+      'Từ khoá bạn gõ được tìm trên Google. Chạm hoặc bôi đen từ trong bài để tra nghĩa.',
     );
   });
 
