@@ -17,6 +17,7 @@ vi.mock('@/platform/app-lifecycle', () => ({
 }));
 
 import type { PlayerAdapter } from '@/platform/player';
+import { doubtDuration, proveDuration } from '@/state/stored-duration';
 import { useWatchPosition } from '@/state/use-watch-position';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT =
@@ -61,7 +62,10 @@ function fakeAdapter() {
 
 let root: Root;
 let player: ReturnType<typeof fakeAdapter>;
-let save: ReturnType<typeof vi.fn<(positionMs: number) => Promise<void>>>;
+let save: ReturnType<
+  typeof vi.fn<(videoId: string, positionMs: number) => Promise<void>>
+>;
+let videoId: string;
 let flush: () => Promise<void>;
 
 type ProbeProps = { enabled: boolean; resumeMs: number };
@@ -69,6 +73,7 @@ type ProbeProps = { enabled: boolean; resumeMs: number };
 function Probe({ enabled, resumeMs }: ProbeProps) {
   flush = useWatchPosition({
     adapter: player.adapter,
+    videoId,
     durationMs: DURATION,
     resumeMs,
     enabled,
@@ -80,13 +85,14 @@ function Probe({ enabled, resumeMs }: ProbeProps) {
 const render = (enabled = true, resumeMs = 0) =>
   act(() => root.render(createElement(Probe, { enabled, resumeMs })));
 const advance = (ms: number) => act(() => vi.advanceTimersByTime(ms));
-const saved = () => save.mock.calls.map(([positionMs]) => positionMs);
+const saved = () => save.mock.calls.map(([, positionMs]) => positionMs);
 
 beforeEach(() => {
   vi.useFakeTimers();
   background.clear();
   player = fakeAdapter();
   save = vi.fn(async () => undefined);
+  videoId = 'first-video';
   root = createRoot(document.createElement('div'));
 });
 
@@ -167,6 +173,37 @@ describe('useWatchPosition', () => {
     player.set(PAUSED);
 
     expect(saved().every((positionMs) => positionMs >= 100_000)).toBe(true);
+  });
+
+  it('goes by the length the player proved over the stored one', () => {
+    player.media.duration = 300_000;
+    doubtDuration(player.adapter);
+    proveDuration(player.adapter, 300_000, DURATION);
+    render();
+    player.set(PLAYING, 100_000);
+    player.set(PAUSED);
+
+    expect(saved()).toEqual([100_000]);
+  });
+
+  it('believes a doubted stored length no longer', () => {
+    player.media.duration = 300_000;
+    render();
+    player.set(PLAYING, 100_000);
+    doubtDuration(player.adapter);
+    advance(6_000);
+
+    expect(saved().at(-1)).toBeGreaterThan(100_000);
+  });
+
+  it('writes a place to the video it was read from', () => {
+    render();
+    player.set(PLAYING, 100_000);
+    advance(2_000);
+    videoId = 'second-video';
+    render();
+
+    expect(save.mock.calls).toEqual([['first-video', 102_000]]);
   });
 
   /** A pre-roll, then the video itself takes its place in the player. */

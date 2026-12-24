@@ -118,7 +118,6 @@ import {
 import {
   rereadCaptions,
   saveVideoDuration,
-  saveWatchPosition,
 } from '@/state/library';
 import { appendSegmentAttempt } from '@/state/progress-attempts';
 import { armSheetScrimClickSwallow } from '@/state/tap-click-swallow';
@@ -453,16 +452,13 @@ export function PlayerScreen({
   /** The video is read and has no sentences to work with. */
   const uncaptioned = videoOpened && segments.length === 0;
   // Without sentences there is no sentence to resume at: keep the minute.
-  const saveWatchPositionHere = useCallback(
-    (positionMs: number) => saveWatchPosition(videoId, positionMs),
-    [videoId],
-  );
   const flushWatchPosition = useWatchPosition({
     adapter,
+    // The one the player holds: `videoId` can be a render ahead of it.
+    videoId: opened?.video.videoId ?? videoId,
     durationMs: opened?.video.durationMs ?? 0,
     resumeMs: player.status === 'ready' ? player.resumePositionMs : 0,
     enabled: watching && uncaptioned,
-    save: saveWatchPositionHere,
   });
 
   // VI translation (#181/#182): Xem only — the hook stays inert in the

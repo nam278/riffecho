@@ -2119,6 +2119,7 @@ describe('a video without sentences (§6.3)', () => {
       resumePositionMs: 0,
       video: {
         ...ready.video,
+        videoId,
         durationMs: 600_000,
         transcript: { segments: [] },
       },

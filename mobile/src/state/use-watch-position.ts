@@ -11,6 +11,8 @@ import { useCallback, useEffect, useRef } from 'react';
 
 import { onAppBackground } from '@/platform/app-lifecycle';
 import type { PlayerAdapter } from '@/platform/player';
+import { saveWatchPosition } from '@/state/library';
+import { trustedDurationMs } from '@/state/stored-duration';
 import { isForeignDuration } from '@/state/watch';
 
 const SAMPLE_MS = 1_000;
@@ -24,21 +26,22 @@ const nothing = async () => undefined;
 
 export function useWatchPosition({
   adapter,
+  videoId,
   durationMs,
   resumeMs,
   enabled,
-  save,
+  save = saveWatchPosition,
 }: {
   adapter: PlayerAdapter | null;
+  /** The video in `adapter`: what is read there is written to it only. */
+  videoId: string;
   /** The stored length: a player reporting another one is showing an ad. */
   durationMs: number;
   /** Where the video was sought to when it was mounted; 0 = its start. */
   resumeMs: number;
   enabled: boolean;
-  save: (positionMs: number) => Promise<void>;
+  save?: typeof saveWatchPosition;
 }): () => Promise<void> {
-  const saveRef = useRef(save);
-  saveRef.current = save;
   const flushRef = useRef<() => Promise<void>>(nothing);
 
   useEffect(() => {
@@ -54,7 +57,9 @@ export function useWatchPosition({
       const playing = adapter.getState() === PLAYING;
       const reported = adapter.getDurationMs();
       if (reported <= 0) return;
-      if (isForeignDuration(durationMs, reported)) {
+      if (
+        isForeignDuration(trustedDurationMs(adapter, durationMs), reported)
+      ) {
         adFirst ||= playing && !played;
         return;
       }
@@ -76,7 +81,7 @@ export function useWatchPosition({
       if (seen === null || seen === written) return;
       written = seen;
       writtenAt = Date.now();
-      await saveRef.current(seen).catch(() => undefined);
+      await save(videoId, seen).catch(() => undefined);
     };
     const saveNow = () => {
       look();
@@ -111,7 +116,7 @@ export function useWatchPosition({
       // The player may be destroyed by now: save what was last seen.
       void write();
     };
-  }, [adapter, durationMs, enabled, resumeMs]);
+  }, [adapter, durationMs, enabled, resumeMs, save, videoId]);
 
   return useCallback(() => flushRef.current(), []);
 }
