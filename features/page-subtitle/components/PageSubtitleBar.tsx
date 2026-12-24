@@ -1,7 +1,10 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 
 import { PageLookupOverlay } from '@/features/lookup/components/PageLookupOverlay';
-import type { PageSubtitleSettings } from '@/lib/page-subtitle';
+import {
+  PAGE_SUBTITLE_LOOKUP_PAUSE_ATTRIBUTE,
+  type PageSubtitleSettings,
+} from '@/lib/page-subtitle';
 import {
   PAGE_SUBTITLE_OVERLAY_VI_OPACITY,
   resolvePageSubtitleStyle,
@@ -84,6 +87,9 @@ export function PageSubtitleBar({
     return null;
   }
 
+  const unmarkLookupPause = () =>
+    shadowRoot?.host.removeAttribute(PAGE_SUBTITLE_LOOKUP_PAUSE_ATTRIBUTE);
+
   const resolvedStyle = resolvePageSubtitleStyle(
     settings.style,
     settings.inVideo ? 'in-video' : 'below',
@@ -140,6 +146,7 @@ export function PageSubtitleBar({
           (settings.lookup.lookupSelection ||
             settings.lookup.lookupDoubleClick)
         }
+        onCardsGone={unmarkLookupPause}
         onVideoPauseForLookup={() => {
           // #210 owner exception to the read-only strip: with
           // pauseVideoOnLookup on, an opening lookup pauses the player
@@ -150,10 +157,15 @@ export function PageSubtitleBar({
           if (!(video instanceof HTMLVideoElement) || video.paused) {
             return false;
           }
+          shadowRoot?.host.setAttribute(
+            PAGE_SUBTITLE_LOOKUP_PAUSE_ATTRIBUTE,
+            '',
+          );
           video.pause();
           return true;
         }}
         onVideoResumeAfterLookup={() => {
+          unmarkLookupPause();
           const video = document.querySelector('#movie_player video');
           if (video instanceof HTMLVideoElement) {
             void video.play().catch(() => undefined);

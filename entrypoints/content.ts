@@ -28,6 +28,7 @@ import type {
   LoopEvent,
   Msg,
 } from '../lib/messages';
+import { PAGE_SUBTITLE_LOOKUP_PAUSE_ATTRIBUTE } from '../lib/page-subtitle';
 import {
   createPlayerDataRequest,
   readPlayerDataReply,
@@ -584,15 +585,19 @@ function tick(timestamp: number): void {
   }
 
   // The loop's own pauses leave the playing phase or arm a new play, so this
-  // one came from the page: YouTube or the learner on it.
-  if (
-    state.phase === 'playing' &&
-    state.phaseStartedAtMs !== null &&
-    video.paused &&
-    !video.ended
-  ) {
-    stopLoop('user', { pauseVideo: false });
-    return;
+  // one came from the page: YouTube, the learner on it, or a lookup in the
+  // subtitle strip, which gives the video back when its card closes.
+  if (state.phase === 'playing' && state.phaseStartedAtMs !== null) {
+    const lookupPause = stripLookupPause();
+    if (video.paused && !video.ended) {
+      if (lookupPause) {
+        scheduleTick();
+      } else {
+        stopLoop('user', { pauseVideo: false });
+      }
+      return;
+    }
+    lookupPause?.removeAttribute(PAGE_SUBTITLE_LOOKUP_PAUSE_ATTRIBUTE);
   }
 
   const result = loopTick(state, timestamp, video.currentTime * 1000, {
@@ -608,6 +613,11 @@ function tick(timestamp: number): void {
   }
 
   scheduleTick();
+}
+
+/** The subtitle strip's host while its lookup holds the video paused. */
+function stripLookupPause(): Element | null {
+  return document.querySelector(`[${PAGE_SUBTITLE_LOOKUP_PAUSE_ATTRIBUTE}]`);
 }
 
 function scheduleTick(): void {
