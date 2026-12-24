@@ -2,7 +2,9 @@
  * Home smart input (mobile spec §6.2): one box for a YouTube link, search
  * words or a `/btw` question. `/btw` goes to the quick chat and is never
  * searched. A YouTube video link opens the Player, also when it is the
- * only video linked inside a longer text. Anything else carrying an address
+ * only video linked inside a longer text; a channel link (`/@handle`,
+ * `/channel/UC…`) opens that channel the same way, unless the text also
+ * links a video. Anything else carrying an address
  * is refused at the input and is NEVER sent as a search query (a pasted URL
  * may carry tokens): a `://` or `https:/` link, a dotted host with a
  * `/path`, `?query` or `#fragment`, or a single token that is an address
@@ -13,11 +15,15 @@
 import { parseYouTubeUrl } from '@riff/lib/youtube';
 
 import { parseBtwCommand } from '@/state/btw';
+import { isChannelId } from '@/state/innertube';
+
+export type ChannelLink = { channelId: string } | { handle: string };
 
 export type HomeInput =
   | { kind: 'empty' }
   | { kind: 'btw'; question: string }
   | { kind: 'video'; url: string }
+  | { kind: 'channel'; link: ChannelLink }
   | { kind: 'invalid-link' }
   | { kind: 'search'; query: string };
 
@@ -89,13 +95,39 @@ function isLink(token: string): boolean {
   return ADDRESS_HOST.test(host) && rest !== '';
 }
 
+function withScheme(token: string): string {
+  return token.includes('://') || WEB_SCHEME.test(token)
+    ? token
+    : `https://${token}`;
+}
+
 /** The token as a YouTube video URL, adding a missing scheme. */
 function videoUrl(token: string): string | null {
-  const url =
-    token.includes('://') || WEB_SCHEME.test(token)
-      ? token
-      : `https://${token}`;
+  const url = withScheme(token);
   return parseYouTubeUrl(url) !== null ? url : null;
+}
+
+const CHANNEL_HOST = /^(?:(?:www|m|music)\.)?youtube\.com$/;
+const CHANNEL_PATH =
+  /^\/(?:(@[^/]+)|channel\/([^/]+))(?:\/(?:videos|featured|about|streams|shorts|playlists|community|posts))?\/?$/;
+
+/**
+ * The channel a token links to. Only the handle or id is kept, so nothing
+ * else of a pasted link is ever sent.
+ */
+function channelLink(token: string): ChannelLink | null {
+  let url: URL;
+  try {
+    url = new URL(withScheme(token));
+  } catch {
+    return null;
+  }
+  if (!/^https?:$/.test(url.protocol) || !CHANNEL_HOST.test(url.hostname)) {
+    return null;
+  }
+  const [, handle, channelId] = CHANNEL_PATH.exec(url.pathname) ?? [];
+  if (handle !== undefined) return { handle };
+  return isChannelId(channelId) ? { channelId } : null;
 }
 
 export function classifyHomeInput(rawInput: string): HomeInput {
@@ -122,6 +154,17 @@ export function classifyHomeInput(rawInput: string): HomeInput {
   );
   if (videos.size === 1) {
     return { kind: 'video', url: [...videos.values()][0] as string };
+  }
+  // One channel, however many times it is linked.
+  const channels = new Map<string, ChannelLink>();
+  for (const token of links) {
+    const link = channelLink(token);
+    if (link === null) continue;
+    const key = 'handle' in link ? link.handle.toLowerCase() : link.channelId;
+    if (!channels.has(key)) channels.set(key, link);
+  }
+  if (videos.size === 0 && channels.size === 1) {
+    return { kind: 'channel', link: [...channels.values()][0] as ChannelLink };
   }
   if (links.length > 0) return { kind: 'invalid-link' };
   // A lone address or URI without a path (`vnexpress.net`, `mailto:…`).

@@ -238,7 +238,7 @@ describe('Home smart input', () => {
       'Dán link hoặc tìm video YouTube…',
     );
     expect(container.textContent).toContain(
-      'Từ khoá tìm kiếm được gửi tới YouTube.',
+      'Từ khoá và kênh bạn mở được gửi tới YouTube.',
     );
     expect(
       container.querySelector('a[href="https://www.youtube.com/"]'),

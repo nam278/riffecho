@@ -1,14 +1,22 @@
 /**
  * Home (mobile spec §6.2): one smart input (YouTube link or search words),
  * continue learning, recents. No account and no personalized feed.
- * Owner-directed additions: in-app YouTube search (#209 — results in session
- * memory only, tapping one reuses the paste-link flow), plus the no-video
+ * Owner-directed additions: in-app YouTube search (#209, with channels since
+ * 2026-12-24 — results in session memory only, tapping a video reuses the
+ * paste-link flow), plus the no-video
  * lookup + quick `/btw` header buttons (#184 follow-up) — lookup sheet and
  * popup-style chat, nothing persisted.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 
-import { Loader2, Search, Sparkles, Trash2 } from 'lucide-react';
+import { Search, Sparkles, Trash2 } from 'lucide-react';
 
 import { Button } from '@riff/components/ui/button';
 import { Input } from '@riff/components/ui/input';
@@ -25,15 +33,24 @@ import {
   resolveResume,
   type RecentItem,
 } from '@/state/library';
-import { classifyHomeInput } from '@/state/home-input';
+import { classifyHomeInput, type ChannelLink } from '@/state/home-input';
+import { useBackDismiss } from '@/app/use-back';
 import { BtwSheet } from '@/screens/BtwSheet';
 import { ROW_CARD, ROW_DELETE, ROW_TAP } from '@/screens/card-row';
 import { LookupSheet } from '@/screens/LookupSheet';
 import { ProgressBar } from '@/screens/ProgressBar';
+import { ChannelPanel } from '@/screens/ChannelPanel';
+import { SearchResults, SECTION_TITLE } from '@/screens/SearchResults';
+import { ROW_THUMB, type VideoOpening } from '@/screens/YoutubeCards';
 import {
   probeAiConfigured,
   type AiProbeResolution,
 } from '@/state/ai-config';
+import {
+  createBrowseMemory,
+  useBrowse,
+  type BrowseMemory,
+} from '@/state/browse';
 import { POPUP_BTW_SYSTEM_PROMPT } from '@/state/btw';
 import {
   createMobileLookup,
@@ -42,7 +59,12 @@ import {
 import { modeLabel } from '@/state/routes';
 import { useBtwChat } from '@/state/use-btw-chat';
 import {
-  searchYouTubeVideos,
+  ChannelNotFoundError,
+  resolveChannelHandle,
+} from '@/state/youtube-channel';
+import {
+  searchYouTube,
+  type YoutubeChannel,
   type YoutubeSearchItem,
 } from '@/state/youtube-search';
 
@@ -50,7 +72,7 @@ const FAILURE_COPY: Partial<
   Record<TranscriptFailureReason | 'invalid-url', string>
 > = {
   'invalid-url':
-    'Link chưa đúng. Dán link YouTube (watch, shorts hoặc youtu.be) rồi thử lại.',
+    'Link chưa đúng. Dán link video hoặc kênh YouTube rồi thử lại.',
   'no-captions': 'Video này không có phụ đề. RiffEcho cần phụ đề tiếng Anh để học.',
   'empty-track': 'Phụ đề của video này trống. Thử video khác nhé.',
   blocked: 'YouTube chặn tải phụ đề của video này.',
@@ -67,10 +89,22 @@ function failureCopy(reason: keyof typeof FAILURE_COPY): string {
   );
 }
 
-const SECTION_TITLE =
-  'text-sm font-black tracking-wide text-muted-foreground uppercase';
-
-const ROW_THUMB = 'aspect-video w-24 shrink-0 rounded-md bg-muted object-cover';
+/** A channel known only by its link; the reply fills the rest in. */
+function linkedChannel(channelId: string, handle: string): YoutubeChannel {
+  let name = handle;
+  try {
+    name = decodeURIComponent(handle);
+  } catch {
+    // A stray `%` in a pasted link: show it as it was typed.
+  }
+  return {
+    channelId,
+    name: name || 'Kênh YouTube',
+    handle: '',
+    subscribersText: '',
+    avatarUrl: '',
+  };
+}
 
 /** The one open or search in flight; nothing else starts until it settles. */
 type Pending =
@@ -82,17 +116,35 @@ type Pending =
 type HomeProps = {
   storage: RiffStorage;
   onOpenPlayer: (videoId: string, mode: PracticeMode) => void;
+  /** Results and channel view kept for the app session (never stored). */
+  memory?: BrowseMemory;
 };
 
-export function HomeScreen({ storage, onOpenPlayer }: HomeProps) {
+export function HomeScreen({ storage, onOpenPlayer, memory }: HomeProps) {
   const [draft, setDraft] = useState('');
   const [error, setError] = useState<string | null>(null);
   // YouTube search (#209): session-memory only, never persisted.
-  const [searchItems, setSearchItems] = useState<YoutubeSearchItem[]>([]);
-  const [searchQuery, setSearchQuery] = useState('');
-  const searchGenerationRef = useRef(0);
+  const [keptHere] = useState(createBrowseMemory);
+  const kept = memory ?? keptHere;
+  const {
+    browse,
+    showResults: showSearchResults,
+    clear,
+    setFilter,
+    retryChannelList,
+    openChannel,
+    closeChannel,
+    loadMore,
+  } = useBrowse(kept);
   const searchAbortRef = useRef<AbortController | null>(null);
-  useEffect(() => () => searchAbortRef.current?.abort(), []);
+  const linkAbortRef = useRef<AbortController | null>(null);
+  useEffect(
+    () => () => {
+      searchAbortRef.current?.abort();
+      linkAbortRef.current?.abort();
+    },
+    [],
+  );
   const [openError, setOpenError] = useState<{
     videoId: string;
     message: string;
@@ -108,6 +160,9 @@ export function HomeScreen({ storage, onOpenPlayer }: HomeProps) {
   // results (never the input, which would pop the keyboard).
   const recentsHeadingRef = useRef<HTMLHeadingElement | null>(null);
   const focusRecentsRef = useRef(false);
+  const mainRef = useRef<HTMLElement | null>(null);
+  // The channel row to focus again when its view closes.
+  const returnRowRef = useRef<string | null>(null);
   const headerActionsRef = useRef<HTMLDivElement | null>(null);
   const [recents, setRecents] = useState<RecentItem[]>([]);
   const [resumeMode, setResumeMode] = useState<PracticeMode | null>(null);
@@ -216,9 +271,24 @@ export function HomeScreen({ storage, onOpenPlayer }: HomeProps) {
       : `Chưa cấu hình ${btwProviderLabel}. Thêm API key (hoặc Base URL + Model ID) trong Cài đặt → AI.`;
 
   const input = classifyHomeInput(draft);
-  const isLink = input.kind === 'video' || input.kind === 'invalid-link';
+  const isLink =
+    input.kind === 'video' ||
+    input.kind === 'channel' ||
+    input.kind === 'invalid-link';
   const inert = pending !== null;
-  const showResults = searchQuery !== '';
+  const view = browse.view;
+  const viewOpen = view !== null;
+  const showResults = browse.query !== '' || viewOpen;
+  const browseAnnouncement =
+    view?.status === 'loading'
+      ? 'Đang tải video của kênh…'
+      : view?.more === 'loading'
+        ? 'Đang tải thêm…'
+        : view === null &&
+            browse.filter === 'channel' &&
+            browse.channelList?.status === 'loading'
+          ? 'Đang tìm kênh…'
+          : '';
   const announcement =
     pending?.kind === 'search'
       ? 'Đang tìm video…'
@@ -228,13 +298,84 @@ export function HomeScreen({ storage, onOpenPlayer }: HomeProps) {
           ? 'Đang mở…'
           : btwHintOpen && settings !== null
             ? btwLockedHint
-            : '';
+            : browseAnnouncement;
 
   useEffect(() => {
     if (showResults || !focusRecentsRef.current) return;
     focusRecentsRef.current = false;
     recentsHeadingRef.current?.focus();
   }, [showResults]);
+
+  // Back from the Player: the results or channel where they were.
+  useLayoutEffect(() => {
+    if (showResults && mainRef.current !== null) {
+      mainRef.current.scrollTop = kept.scrollTop;
+    }
+    // Once, on arrival.
+  }, []);
+
+  // A channel opens at its top; closing it returns to the place left.
+  const viewId = view?.channel.channelId ?? null;
+  const shownViewRef = useRef(viewId);
+  useLayoutEffect(() => {
+    const main = mainRef.current;
+    if (shownViewRef.current === viewId || main === null) return;
+    shownViewRef.current = viewId;
+    main.scrollTop = viewId !== null ? 0 : kept.resultsScrollTop;
+    const row = returnRowRef.current;
+    if (viewId !== null || row === null) return;
+    returnRowRef.current = null;
+    (
+      main.querySelector<HTMLElement>(`[data-channel-row="${row}"]`) ??
+      main.querySelector<HTMLElement>('[data-results-heading]')
+    )?.focus({ preventScroll: true });
+  }, [kept, viewId]);
+
+  const showChannel = (channel: YoutubeChannel) => {
+    // From a channel view, the place to return to is already saved.
+    if (kept.browse.view === null) {
+      kept.resultsScrollTop = mainRef.current?.scrollTop ?? 0;
+    }
+    setOpenError(null);
+    openChannel(channel);
+  };
+
+  const leaveChannel = () => {
+    // A video still opening keeps its card on screen.
+    if (pendingRef.current?.kind === 'result') return;
+    returnRowRef.current = view?.channel.channelId ?? null;
+    focusRecentsRef.current = browse.query === '';
+    setOpenError(null);
+    closeChannel();
+  };
+  useBackDismiss(viewOpen, leaveChannel);
+
+  const openChannelLink = async (link: ChannelLink) => {
+    if ('channelId' in link) {
+      setDraft('');
+      showChannel(linkedChannel(link.channelId, ''));
+      return;
+    }
+    const abort = new AbortController();
+    linkAbortRef.current = abort;
+    setPending({ kind: 'link' });
+    try {
+      const channelId = await resolveChannelHandle(link.handle, {
+        signal: abort.signal,
+      });
+      if (abort.signal.aborted) return;
+      setDraft('');
+      showChannel(linkedChannel(channelId, link.handle));
+    } catch (failure) {
+      if (abort.signal.aborted) return;
+      setError(
+        failure instanceof ChannelNotFoundError
+          ? 'Không tìm thấy kênh này. Kiểm tra lại link rồi thử lại.'
+          : 'Không mở được kênh. Kiểm tra mạng rồi thử lại.',
+      );
+    }
+    setPending(null);
+  };
 
   const openLink = async (url: string) => {
     setPending({ kind: 'link' });
@@ -254,33 +395,33 @@ export function HomeScreen({ storage, onOpenPlayer }: HomeProps) {
 
   /** Drop the search in flight, if any: its reply no longer counts. */
   const cancelSearch = () => {
-    searchGenerationRef.current += 1;
     searchAbortRef.current?.abort();
     if (pendingRef.current?.kind === 'search') setPending(null);
   };
 
   const clearResults = () => {
     cancelSearch();
-    setSearchItems([]);
-    setSearchQuery('');
+    clear();
+    kept.resultsScrollTop = 0;
     setOpenError(null);
   };
 
   const submitSearch = async (query: string) => {
-    const generation = ++searchGenerationRef.current;
     const abort = new AbortController();
     searchAbortRef.current = abort;
     setPending({ kind: 'search' });
     setOpenError(null);
     setConfirmDeleteId(null);
     try {
-      const items = await searchYouTubeVideos(query, { signal: abort.signal });
-      if (generation !== searchGenerationRef.current) return;
-      setSearchItems(items);
-      setSearchQuery(query);
+      const results = await searchYouTube(query, { signal: abort.signal });
+      // Aborted: replaced by a newer action, or Home was left.
+      if (abort.signal.aborted) return;
+      // New results start at their top, not where an old channel was left.
+      kept.resultsScrollTop = 0;
+      showSearchResults(query, results);
       setPending(null);
     } catch {
-      if (generation !== searchGenerationRef.current) return;
+      if (abort.signal.aborted) return;
       clearResults();
       setError('Không tìm được video. Kiểm tra mạng rồi thử lại.');
     }
@@ -312,6 +453,7 @@ export function HomeScreen({ storage, onOpenPlayer }: HomeProps) {
       setDraft('');
       openQuickChat(input.question);
     } else if (input.kind === 'video') void openLink(input.url);
+    else if (input.kind === 'channel') void openChannelLink(input.link);
     else if (input.kind === 'search') void submitSearch(input.query);
     else setError(failureCopy('invalid-url'));
   };
@@ -369,9 +511,21 @@ export function HomeScreen({ storage, onOpenPlayer }: HomeProps) {
 
   const [first, ...rest] = recents;
   const recentsInert = pending !== null && pending.kind !== 'search';
+  const videoOpening: VideoOpening = {
+    inert,
+    openingId: pending?.kind === 'result' ? pending.videoId : null,
+    openError,
+    onOpen: (item) => void openSearchResult(item),
+  };
 
   return (
-    <main className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pt-4 pb-[calc(1rem+var(--tab-bar-clearance))]">
+    <main
+      className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pt-4 pb-[calc(1rem+var(--tab-bar-clearance))]"
+      onScroll={(event) => {
+        kept.scrollTop = event.currentTarget.scrollTop;
+      }}
+      ref={mainRef}
+    >
       <header className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <h1 className="comic-title text-2xl leading-none">RIFF ECHO!</h1>
@@ -494,57 +648,34 @@ export function HomeScreen({ storage, onOpenPlayer }: HomeProps) {
           </p>
         ) : null}
         <p className="text-xs leading-snug text-muted-foreground">
-          Từ khoá tìm kiếm được gửi tới YouTube.
+          Từ khoá và kênh bạn mở được gửi tới YouTube.
         </p>
       </div>
 
-      {/* YouTube search (#209): results live in session memory only and
-          replace the recents until closed; a tap goes through the same
-          caption-validating flow as a pasted link. */}
-      {showResults ? (
-        <section aria-label="Kết quả">
-          <div className="mb-2 flex items-center justify-between gap-2">
-            <h2 className={SECTION_TITLE}>Kết quả</h2>
-            <Button
-              className="min-h-11 shrink-0 px-3"
-              disabled={pending?.kind === 'result'}
-              onClick={() => {
-                focusRecentsRef.current = true;
-                clearResults();
-              }}
-              type="button"
-              variant="ghost"
-            >
-              Đóng
-            </Button>
-          </div>
-          {searchItems.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              Không thấy video nào cho “{searchQuery}”. Thử từ khoá khác nhé.
-            </p>
-          ) : (
-            <ul className="flex flex-col gap-2">
-              {searchItems.map((item) => (
-                <li key={item.videoId}>
-                  <SearchResultCard
-                    error={
-                      openError?.videoId === item.videoId
-                        ? openError.message
-                        : null
-                    }
-                    inert={inert}
-                    item={item}
-                    onOpen={() => void openSearchResult(item)}
-                    opening={
-                      pending?.kind === 'result' &&
-                      pending.videoId === item.videoId
-                    }
-                  />
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
+      {/* YouTube search (#209): results and the channel view live in session
+          memory only and replace the recents; a tapped video goes through
+          the same caption-validating flow as a pasted link. */}
+      {view !== null ? (
+        <ChannelPanel
+          backLabel={browse.query !== '' ? 'Quay lại kết quả' : 'Quay lại'}
+          onBack={leaveChannel}
+          onMore={loadMore}
+          onRetry={() => openChannel(view.channel)}
+          videoOpening={videoOpening}
+          view={view}
+        />
+      ) : browse.query !== '' ? (
+        <SearchResults
+          browse={browse}
+          onClose={() => {
+            focusRecentsRef.current = true;
+            clearResults();
+          }}
+          onFilter={setFilter}
+          onOpenChannel={showChannel}
+          onRetryChannels={retryChannelList}
+          videoOpening={videoOpening}
+        />
       ) : first === undefined ? (
         <section className="rounded-2xl border-2 border-dashed border-border bg-card/60 px-4 py-6 text-center">
           <h2
@@ -652,73 +783,6 @@ export function HomeScreen({ storage, onOpenPlayer }: HomeProps) {
         />
       ) : null}
     </main>
-  );
-}
-
-function SearchResultCard({
-  item,
-  inert,
-  opening,
-  error,
-  onOpen,
-}: {
-  item: YoutubeSearchItem;
-  /** Something is loading: taps are ignored, focus stays. */
-  inert: boolean;
-  opening: boolean;
-  error: string | null;
-  onOpen: () => void;
-}) {
-  const meta = [item.channel, item.durationText, item.viewCountText]
-    .filter((part) => part !== undefined && part !== '')
-    .join(' · ');
-  return (
-    <div className={ROW_CARD}>
-      <button
-        aria-busy={opening || undefined}
-        aria-disabled={inert || undefined}
-        aria-label={`Mở ${item.title}`}
-        className={ROW_TAP}
-        onClick={onOpen}
-        type="button"
-      >
-        {item.thumbnailUrl !== '' ? (
-          <img
-            alt=""
-            className={ROW_THUMB}
-            loading="lazy"
-            src={item.thumbnailUrl}
-          />
-        ) : null}
-        <span className="min-w-0 flex-1">
-          <span className="line-clamp-2 text-sm leading-snug font-bold">
-            {item.title}
-          </span>
-          {meta !== '' ? (
-            <span className="block truncate text-xs text-muted-foreground">
-              {meta}
-            </span>
-          ) : null}
-        </span>
-      </button>
-      {opening ? (
-        <p
-          aria-hidden="true"
-          className="flex items-center gap-2 px-2 pb-2 text-xs font-bold text-muted-foreground"
-        >
-          <Loader2
-            aria-hidden="true"
-            className="size-4 animate-spin motion-reduce:animate-none"
-          />
-          Đang mở…
-        </p>
-      ) : null}
-      {error !== null ? (
-        <p className="px-2 pb-2 text-xs font-bold text-destructive" role="alert">
-          {error}
-        </p>
-      ) : null}
-    </div>
   );
 }
 

@@ -16,6 +16,7 @@ import { isLeftEdge } from '@/app/swipe';
 import { previousTab, planSwipe, visitTab } from '@/app/tab-history';
 import { useSwipe } from '@/app/use-swipe';
 import { mobileStorageArea } from '@/platform/storage';
+import { createBrowseMemory } from '@/state/browse';
 import { savePracticeMode } from '@/state/library';
 import { useDictationGame } from '@/state/use-dictation-game';
 import { ArticleScreen } from '@/screens/Article';
@@ -63,6 +64,10 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
   // re-entering a video in the same app run cannot re-count a sentence.
   // Loaded only while the stored flag is on; off keeps the profile.
   const game = useDictationGame(storage, dictationGame ?? false);
+
+  // Home's search results and channel view outlive the Home screen, so the
+  // Player returns to them; memory only, never stored (mobile spec §6.2).
+  const [homeBrowse, setHomeBrowse] = useState(createBrowseMemory);
 
   // Player focus mode (layout review): while in a video, the Focus button
   // can hide this bottom nav (the Player hides the mode tabs itself).
@@ -209,7 +214,10 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
               appearance.setTheme(theme);
               appearance.setSkin(skin);
             }}
-            onDataCleared={() => setRoute({ name: 'home' })}
+            onDataCleared={() => {
+              setHomeBrowse(createBrowseMemory());
+              setRoute({ name: 'home' });
+            }}
             onGameChange={setDictationGame}
             onOpenLibrary={() =>
               setRoute({ name: 'library', from: 'settings' })
@@ -231,6 +239,7 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
           />
         ) : (
           <HomeScreen
+            memory={homeBrowse}
             onOpenPlayer={(videoId, mode) => {
               setRoute({ name: 'player', videoId, mode });
               setPlayerFocus(mode !== 'watch');

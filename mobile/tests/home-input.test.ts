@@ -145,3 +145,59 @@ describe('classifyHomeInput', () => {
     });
   });
 });
+
+describe('a pasted channel link', () => {
+  const ID = 'UCsooa4yRKGN_zEE8iknghZA';
+
+  it.each([
+    'https://www.youtube.com/@TEDEd',
+    'youtube.com/@TEDEd',
+    'https://m.youtube.com/@TEDEd/videos?si=abc#top',
+    'Xem kênh này https://youtube.com/@TEDEd nhé',
+    '(https://youtube.com/@TEDEd)',
+    'youtube.com/@TEDEd youtube.com/@tededs/'.replace('tededs', 'tEdEd'),
+  ])('opens the handle of %s', (input) => {
+    expect(classifyHomeInput(input)).toEqual({
+      kind: 'channel',
+      link: { handle: '@TEDEd' },
+    });
+  });
+
+  it.each([
+    `https://www.youtube.com/channel/${ID}`,
+    `youtube.com/channel/${ID}/videos`,
+    `music.youtube.com/channel/${ID}?si=abc`,
+  ])('opens the channel id of %s', (input) => {
+    expect(classifyHomeInput(input)).toEqual({
+      kind: 'channel',
+      link: { channelId: ID },
+    });
+  });
+
+  it('keeps a video link ahead of a channel link', () => {
+    expect(
+      classifyHomeInput(
+        'youtube.com/@TEDEd https://youtu.be/abc123XYZ-_',
+      ),
+    ).toEqual({ kind: 'video', url: 'https://youtu.be/abc123XYZ-_' });
+  });
+
+  it.each([
+    'https://www.youtube.com/@',
+    'youtube.com/channel/abc',
+    'youtube.com/c/TEDEd',
+    'youtube.com/@TEDEd/watch/secret',
+    'https://example.com/@TEDEd',
+    'ftp://youtube.com/@TEDEd',
+    'youtube.com/@TEDEd youtube.com/@BBC',
+  ])('refuses %s', (input) => {
+    expect(classifyHomeInput(input)).toEqual({ kind: 'invalid-link' });
+  });
+
+  it('searches a handle typed alone', () => {
+    expect(classifyHomeInput('@TEDEd')).toEqual({
+      kind: 'search',
+      query: '@TEDEd',
+    });
+  });
+});

@@ -1,6 +1,6 @@
 # RiffEcho Privacy Policy
 
-**Last updated:** 16 December 2026
+**Last updated:** 24 December 2026
 
 RiffEcho is a Chrome extension for practising English with YouTube videos. The
 RiffEcho iOS/Android app shares the same learning features and this policy's
@@ -26,6 +26,9 @@ RiffEcho handles, where it goes, and the choices you have.
   / tapped paragraph for **Giải thích**, to your configured AI provider only on
   your tap and only when AI is configured — never silently. Details in
   "Mobile app — reading" below.
+- On the mobile app, Home's YouTube search sends the keywords you search and
+  the channel you open to YouTube, only when you ask. Details in "Mobile app —
+  YouTube search and channels" below.
 - On the mobile app, the opt-in **Phát nền ở Xem** setting (off by default)
   keeps audio playing locally in the background; it collects and sends no data.
 - No analytics, no advertising, and no sale of data.
@@ -152,6 +155,20 @@ services needed for the features you use:
 RiffEcho does not use analytics, telemetry, or advertising. RiffEcho does not sell
 data, use it for creditworthiness or lending, or allow humans to read it except as
 needed for security, legal compliance, or with your consent.
+
+## Mobile app — YouTube search and channels
+
+The mobile app's Home screen can search YouTube and open a channel. It is
+mobile-only, and every request is started by your tap:
+
+- **Keywords** you submit (again when you choose **Kênh**) are sent to YouTube.
+- **A channel you open** — from the results or from a channel link you paste —
+  is sent to YouTube as its channel id or `@handle`, as is **Xem thêm** for
+  more of its videos. Nothing else of a pasted link is sent.
+- Thumbnails and channel pictures load from YouTube's image servers.
+
+Results are kept in memory while the app runs and are never stored; RiffEcho
+keeps no search history.
 
 ## Mobile app — reading (Trình duyệt dịch)
 
@@ -315,7 +332,9 @@ trong panel giữ
 trong bộ nhớ panel; bản trong popup chỉ gửi câu hỏi + lịch sử chat, không kèm bối
 cảnh video, giữ trong bộ nhớ popup và dừng khi đóng popup. Không analytics, không
 quảng cáo, không bán dữ liệu. Tra từ toàn trang bật mặc định và có thể tắt trong
-**Cài đặt → Thiết lập chung**. Trên app mobile, tính năng **Trình duyệt dịch**
+**Cài đặt → Thiết lập chung**. Trên app mobile, tìm YouTube ở Home gửi từ khoá và
+kênh bạn mở (mã kênh hoặc `@handle`) tới YouTube, chỉ khi bạn bấm; kết quả chỉ
+nằm trong bộ nhớ app. Trên app mobile, tính năng **Trình duyệt dịch**
 chỉ có ở mobile: từ khoá bạn gõ tải trang kết quả Google trong WebView của app
 (không gọi API tìm kiếm nào), trang báo tải từ nhà xuất bản trong WebView khi
 bạn mở (ẩn quảng cáo chỉ là `display:none` sau khi tải, không chặn request),
