@@ -29,9 +29,7 @@ import {
 
 import {
   ArrowLeft,
-  Captions,
   Focus,
-  Headphones,
   Languages,
   Maximize2,
   Minimize2,
@@ -45,7 +43,6 @@ import {
 import { ModeToggle } from '@riff/components/ModeToggle';
 import { Badge } from '@riff/components/ui/badge';
 import { Button } from '@riff/components/ui/button';
-import { Progress } from '@riff/components/ui/progress';
 import { createAiSessionId } from '@riff/lib/ai';
 import {
   expandWordAt,
@@ -81,7 +78,7 @@ import { ArticleExplainSheet } from '@/screens/ArticleExplainSheet';
 import { DictationCard } from '@/screens/DictationCard';
 import { DictationSummary } from '@/screens/DictationSummary';
 import { DrillCard } from '@/screens/DrillCard';
-import { GameHud } from '@/screens/GameHud';
+import { PracticePanel } from '@/screens/PracticePanel';
 import { InVideoSubtitle } from '@/screens/InVideoSubtitle';
 import { BtwSheet } from '@/screens/BtwSheet';
 import { LookupSheet } from '@/screens/LookupSheet';
@@ -1830,12 +1827,22 @@ export function PlayerScreen({
         </div>
       ) : null}
 
-      {player.status === 'ready' ? (
-        <VideoInfoStrip
-          focus={focus}
-          icon={dictationMode ? 'headphones' : 'captions'}
-          progress={
-            dictationMode && dictation.summary !== null
+      {/* HUD row only above the practice cards, like the extension footer:
+          Xem never shows it, and a manual A/B range cannot commit checks. */}
+      <PracticePanel
+        focus={focus}
+        game={
+          (dictationMode || (luyenMode && segments.length > 0)) &&
+          game.enabled &&
+          game.profile !== null
+            ? dictationGameHudView(game.profile, game.reward)
+            : null
+        }
+        icon={dictationMode ? 'headphones' : 'captions'}
+        progress={
+          player.status !== 'ready'
+            ? null
+            : dictationMode && dictation.summary !== null
               ? {
                   label: 'Đã chép',
                   total: dictation.summary.total,
@@ -1848,25 +1855,8 @@ export function PlayerScreen({
                     value: practicedCount,
                   }
                 : null
-          }
-        />
-      ) : null}
-
-      {/* HUD only above the practice cards, like the extension footer:
-          Xem never shows it, and a manual A/B range cannot commit checks.
-          Stack rhythm (owner feedback 2026-12-13): each strip carries
-          pb-2 and the practice-card containers add no top padding, so
-          progress → HUD → card gaps stay a uniform 8px whether the HUD
-          is on or off. */}
-      {(dictationMode || (luyenMode && segments.length > 0)) &&
-      game.enabled &&
-      game.profile !== null ? (
-        <div className="shrink-0 px-3 pb-2">
-          <GameHud
-            view={dictationGameHudView(game.profile, game.reward)}
-          />
-        </div>
-      ) : null}
+        }
+      />
 
       {adSuspected ? (
         <p className="shrink-0 bg-secondary px-4 py-2 text-sm font-bold text-secondary-foreground" role="status">
@@ -2211,54 +2201,6 @@ export function PlayerScreen({
         />
       ) : null}
     </main>
-  );
-}
-
-/**
- * Compact progress strip (mobile layout review): the mode tabs above
- * already name the mode and the header row shows the title, so the
- * extension VideoHeader's thumb/channel/badge are dropped on mobile —
- * only the progress row remains, and it renders nowhere in Xem.
- */
-function VideoInfoStrip({
-  focus,
-  icon,
-  progress,
-}: {
-  /** In focus mode the mode tabs (and their bottom padding) are gone,
-   *  so the strip needs its own top padding or it hugs the video —
-   *  same fix as the Dịch bar (owner feedback 2026-12-13). */
-  focus: boolean;
-  /** Extension header-progress icon: Headphones (Nghe chép) / Captions (Luyện). */
-  icon: 'captions' | 'headphones';
-  progress: { label: string; total: number; value: number } | null;
-}) {
-  if (progress === null || progress.total === 0) {
-    return null;
-  }
-  const percent = Math.round((progress.value / progress.total) * 100);
-
-  return (
-    <div className={`shrink-0 px-3 pb-2 ${focus ? 'pt-2' : ''}`}>
-      <section className="comic-panel px-3 py-2">
-        <div className="flex items-center gap-2">
-          {icon === 'captions' ? (
-            <Captions aria-hidden="true" className="size-3.5 shrink-0" />
-          ) : (
-            <Headphones aria-hidden="true" className="size-3.5 shrink-0" />
-          )}
-          <Progress
-            aria-label={`${progress.label} ${progress.value} trên ${progress.total} câu`}
-            className="min-w-0 flex-1 gap-0 [&_[data-slot=progress-track]]:h-2.5 [&_[data-slot=progress-track]]:rounded-full [&_[data-slot=progress-track]]:border-2 [&_[data-slot=progress-track]]:border-foreground [&_[data-slot=progress-track]]:bg-muted [&_[data-slot=progress-indicator]]:bg-primary"
-            max={100}
-            value={percent}
-          />
-          <span className="shrink-0 font-mono text-[11px] font-bold tabular-nums">
-            {progress.label} {progress.value}/{progress.total}
-          </span>
-        </div>
-      </section>
-    </div>
   );
 }
 

@@ -296,6 +296,7 @@ type Route =
 - Vào Nghe chép video thu nhỏ mặc định. Nút **Tập trung** ở header (thay nút thu gọn cũ, review bố cục theo yêu cầu chủ sản phẩm) bật/tắt chế độ tập trung: bật thì ẩn hàng tab chế độ **và** thanh điều hướng dưới cùng, video thu nhỏ ở hai mode luyện tập (ở Xem video vẫn mở rộng, chỉ ẩn chrome); tắt thì hiện lại tất cả. Mặc định bật khi vào Luyện/Nghe chép, tắt ở Xem; rời Player luôn tắt (nav hiện lại). Strip thông tin chỉ còn thanh tiến độ + nhãn (bỏ thumbnail/kênh/badge trùng tab của extension VideoHeader), ẩn hẳn ở Xem.
 - Mobile bỏ các dòng hướng dẫn tĩnh của extension cho gọn trên màn hình nhỏ (hint dưới card Nghe chép, disclosure thường trực và câu hướng dẫn trạng thái lúc rỗi ở Luyện); trạng thái động, lỗi và lý do nút Kiểm tra tắt vẫn hiện.
 - **Thứ bậc nút (2026-12-24, lệch extension):** mỗi card chỉ một nút tô đặc. Chưa nghe câu thì **Nghe câu** (icon Play) là nút chính và **Kiểm tra** viền; đã nghe thì **Phát lại** (RotateCcw) viền và **Kiểm tra** là nút chính. Nhãn nút chính đậm; hàng Câu trước / Câu sau / Bỏ qua cùng lưới nhưng mờ (không nền/viền/bóng, 13px); thu khoảng trống trên header card.
+- **Một panel trạng thái (2026-12-24, lệch extension):** thanh tiến độ và HUD game gộp vào một panel hai hàng mảnh trên card (hàng tiến độ, hàng game; ngăn bằng một đường kẻ, không thêm khung), dòng reward vẫn `aria-live` trong panel, chữ meta viết thường. Game tắt hoặc không có caption thì chỉ còn hàng áp dụng được; không hàng nào thì không có panel. Áp dụng cho cả §6.5.
 
 ### 6.5. Player — Luyện
 
