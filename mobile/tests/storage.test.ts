@@ -122,6 +122,7 @@ describe('createMobileStorage', () => {
 
     expect((await storage.getIndex()).videoIds).toHaveLength(40);
     expect(MOBILE_STORAGE_LIMITS.maxVideos).toBe(200);
+    expect(MOBILE_STORAGE_LIMITS.maxLessons).toBe(100);
     expect(MOBILE_STORAGE_LIMITS.maxVideoBytes).toBe(30 * 1024 * 1024);
   });
 
