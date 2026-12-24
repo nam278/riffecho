@@ -337,7 +337,13 @@ describe('Nghe', () => {
 
   it('writes no progress and counts no game', async () => {
     await ready();
+    // The open stamp lands a moment after the load, later on a busy machine.
+    for (let turn = 0; turn < 20; turn += 1) {
+      if (ext.stored[`progress:${VIDEO_ID}`] !== undefined) break;
+      await ext.wait(200);
+    }
     const before = JSON.stringify(ext.stored[`progress:${VIDEO_ID}`]);
+    expect(before).toBeDefined();
 
     await tap();
     await ext.wait(3000);
