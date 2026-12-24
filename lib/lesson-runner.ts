@@ -19,6 +19,7 @@ import {
   lessonMessages,
   lessonParts,
   readLessonAnswer,
+  sameLesson,
   startLesson,
   type Lesson,
   type LessonSentence,
@@ -41,12 +42,14 @@ export type LessonFailure =
   | 'truncated'
   /** No sentence of the reply is in the video. */
   | 'no-phrases'
+  /** The stored lesson could not be read, so nothing may be written over it. */
+  | 'read-failed'
   | 'remove-failed';
 
 export type LessonState = {
   videoId: string | null;
   status: 'idle' | 'loading' | 'ready' | 'error';
-  /** The stored lesson is still being read; requests wait. */
+  /** The stored lesson is being read or removed; requests wait. */
   restoring: boolean;
   /** Stays through a request and a failure. */
   lesson: Lesson | null;
@@ -62,7 +65,10 @@ export type LessonState = {
 };
 
 export type LessonRunnerDeps = {
-  storage: Pick<RiffStorage, 'getLesson' | 'putLesson' | 'removeLesson'>;
+  storage: Pick<
+    RiffStorage,
+    'getVideo' | 'getLesson' | 'putLesson' | 'removeLesson'
+  >;
   /** The lesson config; null when lessons are not set up. */
   config: (signal: AbortSignal) => Promise<AiLessonConfig | null>;
   complete: (
@@ -87,6 +93,10 @@ export type LessonRunner = {
   stop: () => void;
   /** **Xoá bài học**. */
   remove: () => void;
+  /** **Thử lại**: what failed last. */
+  retry: () => void;
+  /** The stored lesson was written or removed by another window. */
+  sync: () => void;
   /** The panel closes. */
   dispose: () => void;
 };
@@ -109,6 +119,8 @@ export function createLessonRunner(deps: LessonRunnerDeps): LessonRunner {
   let active: AbortController | null = null;
   /** Bumped per video, so a late storage read cannot land on another one. */
   let visit = 0;
+  /** What `retry` runs while an error shows. */
+  let failed = () => {};
   const listeners = new Set<() => void>();
 
   function set(patch: Partial<LessonState>): void {
@@ -134,16 +146,16 @@ export function createLessonRunner(deps: LessonRunnerDeps): LessonRunner {
     set({ restoring: next !== null });
   }
 
-  function setSource(next: LessonSource | null): void {
-    if (next?.videoId === source?.videoId) {
-      source = next;
-      set({});
-      return;
-    }
-    leave(next);
-    if (next === null) return;
+  function fail(error: LessonFailure, again: () => void): void {
+    active = null;
+    failed = again;
+    set({ restoring: false, status: 'error', error });
+  }
+
+  function restore(videoId: string): void {
     const at = visit;
-    deps.storage.getLesson(next.videoId).then(
+    set({ restoring: true, status: 'idle', error: null });
+    deps.storage.getLesson(videoId).then(
       (lesson) => {
         if (at !== visit) return;
         set({
@@ -153,9 +165,19 @@ export function createLessonRunner(deps: LessonRunnerDeps): LessonRunner {
         });
       },
       () => {
-        if (at === visit) set({ restoring: false });
+        if (at === visit) fail('read-failed', () => restore(videoId));
       },
     );
+  }
+
+  function setSource(next: LessonSource | null): void {
+    if (next?.videoId === source?.videoId) {
+      source = next;
+      set({});
+      return;
+    }
+    leave(next);
+    if (next !== null) restore(next.videoId);
   }
 
   async function save(videoId: string, lesson: Lesson): Promise<void> {
@@ -166,21 +188,56 @@ export function createLessonRunner(deps: LessonRunnerDeps): LessonRunner {
     }
   }
 
+  /** Whether the video is in storage; false when that cannot be read. */
+  const storedVideo = (videoId: string) =>
+    deps.storage.getVideo(videoId).then(
+      (video) => video !== null,
+      () => false,
+    );
+
   async function request(
     asked: LessonSource,
     parts: LessonSentence[][],
-    held: Lesson | null,
+    more: boolean,
     controller: AbortController,
   ): Promise<void> {
-    const fail = (error: LessonFailure) => {
+    const { videoId } = asked;
+    const again = () => run(more);
+    /** Deleted meanwhile: it does not come back. */
+    const gone = () => {
       active = null;
-      set({ status: 'error', error });
+      set(emptyState(videoId));
     };
+    let held = state.lesson;
+    // A stored lesson that is no longer there was deleted.
+    const stored = held !== null && !state.unsaved;
     try {
+      if (more) {
+        let now: Lesson | null;
+        try {
+          now = await deps.storage.getLesson(videoId);
+        } catch {
+          if (active === controller) fail('read-failed', again);
+          return;
+        }
+        if (active !== controller) return;
+        if (stored) {
+          if (now === null) return gone();
+          if (!sameLesson(now, held)) set({ lesson: now });
+          held = now;
+        }
+        if (!canAddToLesson(held!, parts.length)) {
+          active = null;
+          set({ status: 'ready' });
+          return;
+        }
+      }
+      const hadVideo = await storedVideo(videoId);
       const config = await deps.config(controller.signal);
       if (active !== controller) return;
       if (config === null) throw new AiError('not-configured');
-      const part = parts[held === null ? 0 : held.nextPart % parts.length]!;
+      const index = more ? held!.nextPart % parts.length : 0;
+      const part = parts[index]!;
       const completion = await deps.complete(config.provider, {
         apiKey: config.apiKey,
         model: config.model,
@@ -191,43 +248,117 @@ export function createLessonRunner(deps: LessonRunnerDeps): LessonRunner {
           title: asked.title,
           channel: asked.channel,
           part,
-          held,
+          held: more ? held : null,
         }),
       });
       if (active !== controller) return;
 
       const cut = completion.truncated === true;
       const answer = readLessonAnswer(completion.text);
-      if (answer === null) return fail(cut ? 'truncated' : 'unreadable');
+      if (answer === null) {
+        return fail(cut ? 'truncated' : 'unreadable', again);
+      }
+
+      // Another window may have written meanwhile. `undefined`: unreadable,
+      // so nothing is written over it.
+      const latest = await deps.storage
+        .getLesson(videoId)
+        .catch(() => undefined);
+      const removed = hadVideo && !(await storedVideo(videoId));
+      if (active !== controller) return;
+      if (removed || (stored && latest === null)) return gone();
+
       const label = `${config.providerLabel} · ${config.model.name}`;
       let lesson: Lesson;
       let added: LessonState['added'] = null;
-      if (held === null) {
+      if (!more) {
         const made = startLesson(answer, part, parts.length, label);
-        if (made === null) return fail(cut ? 'truncated' : 'no-phrases');
+        if (made === null) {
+          return fail(cut ? 'truncated' : 'no-phrases', again);
+        }
         lesson = made;
       } else {
-        const more = extendLesson(held, answer, parts, label);
-        if (cut && more.added.phrases + more.added.grammar === 0) {
-          return fail('truncated');
+        const onto = stored && latest ? latest : held!;
+        const grown = extendLesson(onto, answer, parts, label, index);
+        if (
+          grown === null ||
+          (cut && grown.added.phrases + grown.added.grammar === 0)
+        ) {
+          return fail(cut ? 'truncated' : 'no-phrases', again);
         }
-        ({ lesson, added } = more);
+        ({ lesson, added } = grown);
       }
       active = null;
-      set({ status: 'ready', lesson, added, unsaved: false });
-      await save(asked.videoId, lesson);
+      set({
+        status: 'ready',
+        lesson,
+        added,
+        unsaved: latest === undefined,
+      });
+      if (latest !== undefined) await save(videoId, lesson);
     } catch (error) {
-      if (active === controller) fail(aiFailureKind(error));
+      if (active === controller) fail(aiFailureKind(error), again);
     }
   }
 
   function run(more: boolean): void {
     if (source === null || active !== null || state.restoring) return;
+    // What could not be read is not written over.
+    if (state.error === 'read-failed' && state.lesson === null) return;
     const parts = lessonParts(source.segments ?? []);
     if (parts.length === 0 || (more && !state.canAddMore)) return;
     active = new AbortController();
     set({ status: 'loading', error: null, added: null });
-    void request(source, parts, more ? state.lesson : null, active);
+    void request(source, parts, more, active);
+  }
+
+  function remove(): void {
+    const videoId = source?.videoId;
+    if (videoId === undefined || state.restoring) return;
+    abort();
+    const at = visit;
+    set({
+      restoring: true,
+      status: state.lesson === null ? 'idle' : 'ready',
+      error: null,
+      added: null,
+    });
+    deps.storage.removeLesson(videoId).then(
+      () => {
+        if (at === visit) set(emptyState(videoId));
+      },
+      () => {
+        if (at === visit) fail('remove-failed', remove);
+      },
+    );
+  }
+
+  function sync(): void {
+    const videoId = source?.videoId;
+    if (videoId === undefined || state.restoring) return;
+    const at = visit;
+    deps.storage.getLesson(videoId).then(
+      (lesson) => {
+        if (at !== visit || state.restoring) return;
+        if (lesson === null) {
+          if (state.lesson === null || state.unsaved) return;
+          abort();
+          set(emptyState(videoId));
+          return;
+        }
+        if (sameLesson(lesson, state.lesson)) return;
+        set({
+          lesson,
+          status: active === null ? 'ready' : 'loading',
+          error: null,
+          added: null,
+          unsaved: false,
+        });
+      },
+      () => {
+        // Keep what is shown; a request reads again before it writes.
+      },
+    );
   }
 
   return {
@@ -244,21 +375,11 @@ export function createLessonRunner(deps: LessonRunnerDeps): LessonRunner {
       abort();
       set({ status: state.lesson === null ? 'idle' : 'ready' });
     },
-    remove: () => {
-      const videoId = source?.videoId;
-      if (videoId === undefined || state.restoring) return;
-      abort();
-      const at = visit;
-      deps.storage.removeLesson(videoId).then(
-        () => {
-          if (at !== visit) return;
-          set({ ...emptyState(videoId) });
-        },
-        () => {
-          if (at === visit) set({ status: 'error', error: 'remove-failed' });
-        },
-      );
+    remove,
+    retry: () => {
+      if (state.status === 'error') failed();
     },
+    sync,
     dispose: () => leave(null),
   };
 }

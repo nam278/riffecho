@@ -6,6 +6,7 @@ import {
   StorageQuotaError,
   StorageValidationError,
   createRiffStorage,
+  lessonContentChanged,
   lessonKey,
   videoKey,
   type StorageAreaLike,
@@ -204,5 +205,27 @@ describe('a lesson and its video', () => {
 
     expect(data.has(videoKey(A))).toBe(false);
     expect(held()).toEqual([]);
+  });
+});
+
+describe('a change of a stored lesson', () => {
+  const record = (openedAt: number, patch = {}) => ({
+    version: 1,
+    openedAt,
+    ...lesson(patch),
+  });
+
+  it('is one of what it says, not of when it was last opened', () => {
+    expect(
+      lessonContentChanged({ oldValue: record(1), newValue: record(2) }),
+    ).toBe(false);
+    expect(
+      lessonContentChanged({
+        oldValue: record(1),
+        newValue: record(2, { nextPart: 1 }),
+      }),
+    ).toBe(true);
+    expect(lessonContentChanged({ oldValue: record(1) })).toBe(true);
+    expect(lessonContentChanged({ newValue: record(1) })).toBe(true);
   });
 });

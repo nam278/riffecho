@@ -554,6 +554,21 @@ const lessonPlaceShape = {
   endMs: nonNegativeInt,
 };
 
+/**
+ * Whether a `lesson:*` change altered what the lesson says. Reading a lesson
+ * stamps when it was opened, which alone is no change.
+ */
+export function lessonContentChanged(change: {
+  oldValue?: unknown;
+  newValue?: unknown;
+}): boolean {
+  const content = (value: unknown) =>
+    typeof value === 'object' && value !== null
+      ? JSON.stringify({ ...value, openedAt: 0 })
+      : undefined;
+  return content(change.oldValue) !== content(change.newValue);
+}
+
 /** A broken record reads as no lesson; it never touches other data. */
 const lessonRecordSchema = z
   .object({
