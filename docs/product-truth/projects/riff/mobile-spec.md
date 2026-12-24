@@ -748,7 +748,7 @@ export function nativeFetch(input: RequestInfo | URL, init?: RequestInit): Promi
   - `fetchAndroidTranscript(id, { fetch: nativeFetch })`
   - `createAiClient`/`requestAiTranslation` nhận `fetchImpl`
   - `lib/lookup.ts` thêm tham số `fetchImpl` (thay đổi nhỏ, giữ default `fetch` để test extension).
-- Mọi request có timeout 10s (caption) / 30s (AI) / 8s (dictionary). Lấy phụ đề tiếng Anh lúc mở video (reply ANDROID và track) cũng gửi lại một lần sau 3,5 s như InnerTube ở §6.2, trong cùng 10 s; riêng lượt lấy bản dịch `tlang=vi` không gửi lại vì YouTube giới hạn tần suất đường đó.
+- Mọi request có timeout 10s (caption) / 30s (AI) / 8s (dictionary). Lấy phụ đề tiếng Anh lúc mở video (reply ANDROID và track) cũng gửi lại một lần sau 3,5 s như InnerTube ở §6.2, trong cùng 10 s; rời Home hay Player thì thôi, không gửi thêm request nào cho lượt đó; riêng lượt lấy bản dịch `tlang=vi` không gửi lại vì YouTube giới hạn tần suất đường đó.
 
 ### 8.2. Player
 

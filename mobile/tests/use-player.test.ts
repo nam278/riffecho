@@ -11,10 +11,18 @@ import { describe, expect, it, vi } from 'vitest';
 const env = vi.hoisted(() => ({
   ready: null as null | ((adapter: unknown) => void),
   video: { videoId: 'v1', transcript: { segments: [] } },
+  signal: undefined as AbortSignal | undefined,
 }));
 
 vi.mock('@/state/library', () => ({
-  loadPlayerOpen: async () => ({ video: env.video, resumeIndex: 2 }),
+  loadPlayerOpen: async (
+    _storage: unknown,
+    _videoId: string,
+    deps: { signal?: AbortSignal } = {},
+  ) => {
+    env.signal = deps.signal;
+    return { video: env.video, resumeIndex: 2 };
+  },
 }));
 vi.mock('@/platform/youtube-player', () => ({
   YouTubeMountError: class extends Error {},
@@ -51,8 +59,11 @@ describe('usePlayerMount', () => {
       env.ready?.({ seekTo: vi.fn(), destroy: vi.fn() });
     });
     expect((state as PlayerState | null)?.status).toBe('ready');
+    expect(env.signal?.aborted).toBe(false);
     await act(async () => {
       root.unmount();
     });
+    // Leaving stops a caption fetch still going.
+    expect(env.signal?.aborted).toBe(true);
   });
 });

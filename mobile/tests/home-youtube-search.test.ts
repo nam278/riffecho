@@ -270,6 +270,35 @@ describe('Home smart input', () => {
     expect(nativeFetchMock).not.toHaveBeenCalled();
   });
 
+  it.each(['link', 'result'] as const)(
+    'stops the caption fetch of a %s when Home is left',
+    async (from) => {
+      answerSearch();
+      let signal: AbortSignal | undefined;
+      loadCaptionsMock.mockImplementationOnce(((
+        _videoId: string,
+        deps: { signal?: AbortSignal },
+      ) => {
+        signal = deps.signal;
+        return new Promise(() => undefined);
+      }) as never);
+      const onOpenPlayer = vi.fn();
+      const container = await renderHome(onOpenPlayer);
+      if (from === 'link') {
+        await typeAndSubmit(container, 'youtu.be/abc123XYZ-_');
+      } else {
+        await typeAndSubmit(container, 'learn english');
+        await click(button(container, 'Mở Learn English Speaking'));
+      }
+      expect(signal?.aborted).toBe(false);
+      const root = roots.pop() as Root;
+      await act(async () => {
+        root.unmount();
+      });
+      expect(signal?.aborted).toBe(true);
+    },
+  );
+
   it('recovers when opening a link throws', async () => {
     loadCaptionsMock.mockImplementationOnce(async () => {
       throw new Error('storage failed');

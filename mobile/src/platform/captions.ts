@@ -19,6 +19,8 @@ export type CaptionDeps = {
   getVideo?: (videoId: string) => Promise<VideoRecord | null>;
   putVideo?: (video: VideoRecord) => Promise<void>;
   now?: () => number;
+  /** The learner left: send nothing more for this load. */
+  signal?: AbortSignal;
 };
 
 export async function loadCaptions(
@@ -45,7 +47,7 @@ export async function loadCaptions(
     ((id: string) =>
       fetchAndroidTranscript(id, {
         // A stalled reply is sent once more, inside the same time limit.
-        fetch: hedgedFetch(deps.fetchImpl ?? nativeFetch),
+        fetch: hedgedFetch(deps.fetchImpl ?? nativeFetch, deps.signal),
         timeoutMs: TRANSCRIPT_FETCH_TIMEOUT_MS,
       }));
 

@@ -372,9 +372,12 @@ export function PlayerScreen({
   // The owner may have allowed embedding since the record was saved: read
   // the captions reply again, then mount the player anew.
   const [rereading, setRereading] = useState(false);
+  const rereadLeaveRef = useRef<AbortController | null>(null);
+  useEffect(() => () => rereadLeaveRef.current?.abort(), [videoId]);
   const rereadAndRetry = () => {
     setRereading(true);
-    void rereadCaptions(storage, videoId)
+    rereadLeaveRef.current = new AbortController();
+    void rereadCaptions(storage, videoId, rereadLeaveRef.current.signal)
       .catch(() => undefined)
       .finally(() => {
         setRereading(false);

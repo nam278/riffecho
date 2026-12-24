@@ -224,4 +224,33 @@ describe('the caption fetch', () => {
       expect.objectContaining({ ok: true }),
     );
   });
+
+  it('sends nothing more once the caller has left', async () => {
+    const { calls, fetchImpl } = bridge();
+    const leave = new AbortController();
+    const loaded = vi.fn();
+    void loadCaptions('dQw4w9WgXcQ', {
+      fetchImpl,
+      signal: leave.signal,
+    }).then(loaded);
+    await tick(1_000);
+    leave.abort();
+    await tick(20_000);
+    expect(calls).toHaveLength(1);
+    expect(loaded).toHaveBeenCalledExactlyOnceWith({
+      ok: false,
+      reason: 'fetch-failed',
+    });
+  });
+
+  it('sends nothing for a caller who has already left', async () => {
+    const { calls, fetchImpl } = bridge();
+    await expect(
+      loadCaptions('dQw4w9WgXcQ', {
+        fetchImpl,
+        signal: AbortSignal.abort(),
+      }),
+    ).resolves.toEqual({ ok: false, reason: 'fetch-failed' });
+    expect(calls).toHaveLength(0);
+  });
 });

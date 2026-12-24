@@ -69,8 +69,30 @@ export function hedged<T>(
   });
 }
 
-/** `fetchImpl` hedged; the reply resolves only once its body is complete. */
-export function hedgedFetch(fetchImpl: typeof fetch): typeof fetch {
+/** One signal that aborts with whichever of the two does first. */
+function either(
+  first: AbortSignal | null | undefined,
+  second: AbortSignal | undefined,
+): AbortSignal | undefined {
+  if (!first || !second) return first ?? second;
+  const both = new AbortController();
+  for (const signal of [first, second]) {
+    if (signal.aborted) both.abort(signal.reason);
+    signal.addEventListener('abort', () => both.abort(signal.reason), {
+      once: true,
+    });
+  }
+  return both.signal;
+}
+
+/**
+ * `fetchImpl` hedged; the reply resolves only once its body is complete.
+ * `leave` ends every request, beside the signal each one brings.
+ */
+export function hedgedFetch(
+  fetchImpl: typeof fetch,
+  leave?: AbortSignal,
+): typeof fetch {
   return ((input: RequestInfo | URL, init?: RequestInit) =>
     hedged(async (signal) => {
       const response = await fetchImpl(input, { ...init, signal });
@@ -79,5 +101,5 @@ export function hedgedFetch(fetchImpl: typeof fetch): typeof fetch {
         EMPTY_BODY_STATUSES.has(response.status) ? null : body,
         { status: response.status, headers: response.headers },
       );
-    }, init?.signal)) as typeof fetch;
+    }, either(init?.signal, leave))) as typeof fetch;
 }

@@ -138,12 +138,14 @@ export function HomeScreen({ storage, onOpenPlayer, memory }: HomeProps) {
   } = useBrowse(kept);
   const searchAbortRef = useRef<AbortController | null>(null);
   const linkAbortRef = useRef<AbortController | null>(null);
-  // A video still opening when Home is left must not open the Player later.
-  const goneRef = useRef(false);
+  // A video still opening when Home is left must not open the Player later,
+  // nor ask for its captions again.
+  const leaveRef = useRef(new AbortController());
   useEffect(() => {
-    goneRef.current = false;
+    const leave = new AbortController();
+    leaveRef.current = leave;
     return () => {
-      goneRef.current = true;
+      leave.abort();
       searchAbortRef.current?.abort();
       linkAbortRef.current?.abort();
     };
@@ -382,9 +384,10 @@ export function HomeScreen({ storage, onOpenPlayer, memory }: HomeProps) {
 
   const openLink = async (url: string) => {
     setPending({ kind: 'link' });
+    const leave = leaveRef.current.signal;
     try {
-      const result = await prepareUrlOpen(storage, url);
-      if (goneRef.current) return;
+      const result = await prepareUrlOpen(storage, url, leave);
+      if (leave.aborted) return;
       if (!result.ok) {
         setError(failureCopy(result.reason));
         return;
@@ -471,12 +474,14 @@ export function HomeScreen({ storage, onOpenPlayer, memory }: HomeProps) {
     if (pendingRef.current !== null) return;
     setPending({ kind: 'result', videoId: item.videoId });
     setOpenError(null);
+    const leave = leaveRef.current.signal;
     try {
       const result = await prepareUrlOpen(
         storage,
         `https://www.youtube.com/watch?v=${item.videoId}`,
+        leave,
       );
-      if (goneRef.current) return;
+      if (leave.aborted) return;
       if (!result.ok) {
         setOpenError({
           videoId: item.videoId,
@@ -500,10 +505,11 @@ export function HomeScreen({ storage, onOpenPlayer, memory }: HomeProps) {
     if (pendingRef.current?.kind === 'search') cancelSearch();
     if (pendingRef.current !== null) return;
     setPending({ kind: 'recent' });
+    const leave = leaveRef.current.signal;
     const mode = await prepareRecentOpen(storage, item.videoId).catch(
       () => 'watch' as PracticeMode,
     );
-    if (goneRef.current) return;
+    if (leave.aborted) return;
     setPending(null);
     onOpenPlayer(item.videoId, mode);
   };

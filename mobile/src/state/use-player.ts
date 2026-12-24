@@ -71,7 +71,9 @@ export function usePlayerMount(
     void (async () => {
       let opened: Awaited<ReturnType<typeof loadPlayerOpen>>;
       try {
-        opened = await loadPlayerOpen(storage, videoId);
+        opened = await loadPlayerOpen(storage, videoId, {
+          signal: mount.signal,
+        });
       } catch {
         if (!cancelled) setState({ status: 'load-failed' });
         return;

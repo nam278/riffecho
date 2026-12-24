@@ -1119,6 +1119,24 @@ describe('a video that cannot play here (§8.2)', () => {
     expect((await storage.getVideo(videoId))?.durationMs).toBe(500_000);
   });
 
+  it('stops reading it again when the Player is left', async () => {
+    let signal: AbortSignal | undefined;
+    env.loadCaptions = (_videoId, deps) => {
+      signal = (deps as { signal?: AbortSignal }).signal;
+      return new Promise<never>(() => undefined);
+    };
+    (env.player as { video: { playableInEmbed?: false } }).video.playableInEmbed =
+      false;
+    await mount('watch');
+    await tap(textButton('Thử lại'));
+    expect(signal?.aborted).toBe(false);
+    await act(async () => {
+      root?.unmount();
+    });
+    root = null;
+    expect(signal?.aborted).toBe(true);
+  });
+
   it('says it is busy while the captions reply is read again', async () => {
     const reread = vi.fn(() => new Promise<never>(() => undefined));
     env.loadCaptions = reread;

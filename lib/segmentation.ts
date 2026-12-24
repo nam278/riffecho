@@ -180,15 +180,21 @@ const NOT_NAMES = new Set(
   (
     'yes no ok okay we i you she they it this that these those thank thanks ' +
     'what why how is are was were not very here there now so well please ' +
-    'sorry hello nothing never our your their'
+    'sorry hello nothing never our your their vâng'
   ).split(' '),
 );
+/** Said, not signed: "Go!", "Really?", "I'm", "Let's". Not "O'Brien". */
+const SPOKEN_FORM = /[!?]|['’](?:m|s|t|d|re|ve|ll)$/iu;
 
 /** Whether `token` can be a name after a label written like that. */
 function isName(token: string, capsLabel: boolean): boolean {
   // "I." is an initial, "I" is not.
   if (CREDIT_JOINERS.has(token) || /^\p{Lu}\.$/u.test(token)) return true;
-  if (!/^\p{Lu}/u.test(token) || NOT_NAMES.has(token.toLowerCase())) {
+  if (
+    !/^\p{Lu}/u.test(token) ||
+    SPOKEN_FORM.test(token) ||
+    NOT_NAMES.has(token.toLowerCase())
+  ) {
     return false;
   }
   // Beside a label in capitals, a word in capitals is as likely speech.

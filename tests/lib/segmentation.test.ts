@@ -84,6 +84,8 @@ describe('credit cues', () => {
     'Subtitles by Luca di Marco and Juan del Río',
     'Subtitles by: ZDF, 2020',
     'Captioning by CaptionMax (2019)',
+    "Translator: Conan O'Brien",
+    'Reviewer: Lupita D’Angelo',
   ])('drops %j', (credit) => {
     expect(isCreditCue(credit)).toBe(true);
   });
@@ -112,6 +114,15 @@ describe('credit cues', () => {
     'Subtitles by 2020',
     'Editor: No, 2020',
     'Translator: la di da',
+    // An exclamation, a question or a contraction is somebody speaking.
+    'Editor: Go!',
+    'Editor: Really?',
+    'Translator: Goodbye!',
+    "Editor: I'm Anna",
+    'Editor: I’m Anna',
+    "Editor: Let's Go",
+    "Editor: Can't Stop",
+    'Người dịch: Vâng',
   ])('keeps %j', (speech) => {
     expect(isCreditCue(speech)).toBe(false);
   });

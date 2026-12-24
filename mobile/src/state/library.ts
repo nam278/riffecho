@@ -121,6 +121,7 @@ export type UrlOpenResult =
 export async function prepareUrlOpen(
   storage: RiffStorage,
   rawUrl: string,
+  signal?: AbortSignal,
 ): Promise<UrlOpenResult> {
   const parsed = parseYouTubeUrl(rawUrl);
   if (parsed === null) {
@@ -129,6 +130,7 @@ export async function prepareUrlOpen(
   const loaded = await loadCaptions(parsed.videoId, {
     getVideo: (id) => storage.getVideo(id),
     putVideo: (video) => storage.putVideo(video),
+    signal,
   });
   if (!loaded.ok) {
     return { ok: false, reason: loaded.reason };
@@ -200,13 +202,18 @@ export async function saveVideoDuration(
 export async function rereadCaptions(
   storage: RiffStorage,
   videoId: string,
-  load: typeof loadCaptions = loadCaptions,
+  signal?: AbortSignal,
 ): Promise<void> {
-  await load(videoId, { putVideo: (video) => storage.putVideo(video) });
+  await loadCaptions(videoId, {
+    putVideo: (video) => storage.putVideo(video),
+    signal,
+  });
 }
 
 export type PlayerOpenDeps = {
   loadCaptions?: typeof loadCaptions;
+  /** Aborted when the screen being opened is left. */
+  signal?: AbortSignal;
 };
 
 /**
@@ -217,6 +224,7 @@ async function currentVideo(
   storage: RiffStorage,
   video: VideoRecord,
   load: typeof loadCaptions,
+  signal: AbortSignal | undefined,
 ): Promise<VideoRecord> {
   if (video.transcript.parserVersion === PARSER_VERSION) {
     return video;
@@ -224,6 +232,7 @@ async function currentVideo(
   const loaded = await load(video.videoId, {
     getVideo: (id) => storage.getVideo(id),
     putVideo: (next) => storage.putVideo(next),
+    signal,
   }).catch(() => null);
   return loaded?.ok ? loaded.video : video;
 }
@@ -249,6 +258,7 @@ export async function loadPlayerOpen(
     storage,
     stored,
     deps.loadCaptions ?? loadCaptions,
+    deps.signal,
   );
   const segments = video.transcript.segments;
   const activeId = resolveSegmentId(

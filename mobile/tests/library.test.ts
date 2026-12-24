@@ -331,6 +331,19 @@ describe('a video cached by an older parser', () => {
     expect(opened?.resumeIndex).toBe(1);
   });
 
+  it('hands the refetch the signal of whoever is opening', async () => {
+    await storage.putVideo(older());
+    const load = vi.fn(async () => ({
+      ok: false as const,
+      reason: 'fetch-failed' as const,
+    }));
+    const { signal } = new AbortController();
+
+    await loadPlayerOpen(storage, ID, { loadCaptions: load, signal });
+
+    expect(load).toHaveBeenCalledWith(ID, expect.objectContaining({ signal }));
+  });
+
   it('keeps the old transcript when the refetch fails', async () => {
     await storage.putVideo(older());
 
