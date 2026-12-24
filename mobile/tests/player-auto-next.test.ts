@@ -671,6 +671,46 @@ describe('the end card', () => {
   });
 });
 
+describe('why it stopped', () => {
+  const REASON = '3 video liền không phát được nên đã dừng.';
+  /** The places the reason is in that a screen reader reads. */
+  const read = () =>
+    [...document.querySelectorAll('p')].filter(
+      (node) =>
+        node.textContent === REASON &&
+        node.closest('[aria-hidden="true"]') === null,
+    );
+  const onStage = () =>
+    container.querySelector('.fixed.inset-0')?.textContent?.includes(REASON);
+
+  beforeEach(() => {
+    for (const videoId of [B, C, D]) catalog.delete(videoId);
+  });
+
+  it('is read once, though also written under the video', async () => {
+    await open();
+    await playToEnd();
+    await advance(8_000);
+
+    expect(stopLine()).toBe(REASON);
+    expect(read()).toHaveLength(1);
+    expect(read()[0]?.getAttribute('role')).toBe('status');
+  });
+
+  it('shows over the video in fullscreen for a few seconds', async () => {
+    await open();
+    await tap(button('Phóng to video'));
+    await playToEnd();
+    await advance(5_300);
+
+    expect(onStage()).toBe(true);
+    expect(read()).toHaveLength(1);
+    await advance(6_000);
+    expect(onStage()).toBe(false);
+    expect(stopLine()).toBe(REASON);
+  });
+});
+
 describe('a video left at its end', () => {
   async function leftAt(videoId: string, segmentId: string) {
     await storage.putVideo(record(videoId));

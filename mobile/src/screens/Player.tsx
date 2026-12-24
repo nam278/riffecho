@@ -503,6 +503,15 @@ export function PlayerScreen({
         : null,
     onAdvance: (next, from) => onAdvance?.(next, from),
   });
+  // The line under the video is out of sight in fullscreen: it is shown
+  // over the video too, for a while.
+  const [stageLine, setStageLine] = useState<string | null>(null);
+  useEffect(() => {
+    setStageLine(autoNext.message);
+    if (autoNext.message === null) return;
+    const timer = window.setTimeout(() => setStageLine(null), STAGE_LINE_MS);
+    return () => window.clearTimeout(timer);
+  }, [autoNext.message]);
   const isResumingAfterHiddenPause = useBackgroundAudio({
     adapter,
     title:
@@ -2156,6 +2165,18 @@ export function PlayerScreen({
             onClick={() => setFullscreen(false)}
           />
         </div>
+        {fullscreenStage && stageLine !== null ? (
+          <p
+            aria-hidden="true"
+            className="video-scrim pointer-events-none absolute inset-x-0 bottom-0 z-20 px-4 pt-2 text-center text-sm font-bold"
+            style={{
+              paddingBottom:
+                'max(8px, env(safe-area-inset-bottom), var(--safe-area-inset-bottom, 0px))',
+            }}
+          >
+            {stageLine}
+          </p>
+        ) : null}
         {/* The card's box: the video's band, or the whole stage. */}
         <div
           className={
@@ -2285,7 +2306,9 @@ export function PlayerScreen({
           : (autoNext.message ?? '')}
       </p>
       {autoNext.message !== null ? (
+        // The status above says it; this is for the eye.
         <p
+          aria-hidden="true"
           className="shrink-0 px-4 pt-1.5 text-xs leading-snug font-bold text-muted-foreground"
           data-auto-next-message=""
         >
@@ -2842,6 +2865,9 @@ export function PlayerScreen({
 }
 
 const SLOW_LOAD_COPY = 'Video tải chậm. Thử lại?';
+
+/** How long auto-next's reason for stopping stays over a fullscreen video. */
+const STAGE_LINE_MS = 5_000;
 
 /** A pass or a play that did not happen, with the way to try again. */
 function PlaybackNotice({
