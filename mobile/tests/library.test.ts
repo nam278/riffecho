@@ -64,7 +64,7 @@ function video(videoId: string, segmentCount = 3): VideoRecord {
       format: 'json3',
       lang: 'en',
       fetchedAt: 1_700_000_000_000,
-      parserVersion: 1,
+      parserVersion: PARSER_VERSION,
     },
   };
 }
@@ -137,8 +137,8 @@ describe('listRecents', () => {
     expect(recents[0].lastOpenedAt).toBe(55);
   });
 
-  it('falls back to segment 0 when the active segment is gone', async () => {
-    await seed('aaaaaaaaaaa', 100, 'seg_999999');
+  it('falls back to segment 0 when the saved id carries no time', async () => {
+    await seed('aaaaaaaaaaa', 100, 'mark_gone');
 
     const [item] = await listRecents(storage);
 
@@ -298,5 +298,64 @@ describe('loadPlayerOpen background audio setting', () => {
     expect((await loadPlayerOpen(storage, 'aaaaaaaaaaa'))?.backgroundAudio).toBe(
       true,
     );
+  });
+});
+
+describe('a video cached by an older parser', () => {
+  const ID = 'aaaaaaaaaaa';
+  const older = (): VideoRecord => {
+    const record = video(ID);
+    record.transcript.parserVersion = PARSER_VERSION - 1;
+    return record;
+  };
+
+  it('re-segments on open and resumes the sentence nearest in time', async () => {
+    await storage.putVideo(older());
+    storage.enqueueProgress(ID, progress({ activeSegmentId: 'seg_8000' }));
+    await storage.flush();
+    const next = video(ID, 2);
+    next.transcript.segments = [
+      { id: 'seg_300', startMs: 300, endMs: 7000, text: 'First.' },
+      { id: 'seg_7400', startMs: 7400, endMs: 12_000, text: 'Second.' },
+    ];
+    const load = vi.fn(async () => ({
+      ok: true as const,
+      video: next,
+      cached: false,
+    }));
+
+    const opened = await loadPlayerOpen(storage, ID, { loadCaptions: load });
+
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(opened?.video.transcript.segments).toEqual(next.transcript.segments);
+    expect(opened?.resumeIndex).toBe(1);
+  });
+
+  it('keeps the old transcript when the refetch fails', async () => {
+    await storage.putVideo(older());
+
+    const opened = await loadPlayerOpen(storage, ID, {
+      loadCaptions: async () => ({ ok: false, reason: 'fetch-failed' }),
+    });
+
+    expect(opened?.video.transcript.segments).toHaveLength(3);
+  });
+
+  it('does not refetch a current one', async () => {
+    await storage.putVideo(video(ID));
+    const load = vi.fn();
+
+    await loadPlayerOpen(storage, ID, { loadCaptions: load });
+
+    expect(load).not.toHaveBeenCalled();
+  });
+
+  it('shows the nearest sentence in recents for a stale saved id', async () => {
+    await seed(ID, 100, 'seg_7600');
+
+    expect((await listRecents(storage))[0]).toMatchObject({
+      currentSegmentId: 'seg_8000',
+      currentSegmentIndex: 2,
+    });
   });
 });

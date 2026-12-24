@@ -537,6 +537,8 @@ describe('parseSrv3', () => {
       {
         startMs: 1200,
         endMs: 3500,
+        // Off screen before the next cue (design spec §6.4 interpolation).
+        displayEndMs: 2600,
         text: "Today we're talking about rock & roll.",
       },
       { startMs: 3500, endMs: 5000, text: 'It changed everything.' },
@@ -585,7 +587,12 @@ describe('parseJson3', () => {
 
   it('keeps an identical phrase repeated after a gap', () => {
     expect(parseJson3(ASR_JSON3_REPEATED_PHRASE)).toEqual([
-      { startMs: 0, endMs: 10_000, text: 'we go again' },
+      {
+        startMs: 0,
+        endMs: 10_000,
+        displayEndMs: 1000,
+        text: 'we go again',
+      },
       { startMs: 10_000, endMs: 11_000, text: 'we go again' },
     ]);
   });
@@ -655,225 +662,103 @@ describe('parseTranscriptBody', () => {
 });
 
 describe('mergeCuesIntoSegments', () => {
-  it('cuts at sentence punctuation once the segment reaches the minimum duration', () => {
+  const merged = (...cues: CaptionCue[]) =>
+    mergeCuesIntoSegments(cues).map(({ text, startMs }) => [startMs, text]);
+
+  it('cuts at sentence punctuation once a sentence is long enough', () => {
+    expect(
+      merged(
+        cue(0, 4500, 'This is the very first thought of the day.'),
+        cue(4500, 9000, 'And this is the second thought we had.'),
+        cue(9000, 13_500, 'Then a third one appears out of nowhere.'),
+      ),
+    ).toEqual([
+      [0, 'This is the very first thought of the day.'],
+      [4500, 'And this is the second thought we had.'],
+      [9000, 'Then a third one appears out of nowhere.'],
+    ]);
+  });
+
+  it('keeps a very short sentence with its neighbour', () => {
+    expect(
+      mergeCuesIntoSegments([
+        cue(0, 800, 'Hi.'),
+        cue(800, 3000, 'How are you today?'),
+      ]),
+    ).toEqual([
+      // The last word of a cue plus the 300 ms tail.
+      { id: 'seg_0', startMs: 0, endMs: 3300, text: 'Hi. How are you today?' },
+    ]);
+  });
+
+  it('cuts at a long pause and keeps a short one inside the sentence', () => {
+    expect(
+      merged(
+        cue(0, 3000, 'the first part of it'),
+        cue(6000, 9000, 'and then the second part'),
+      ),
+    ).toEqual([
+      [0, 'the first part of it'],
+      [6000, 'and then the second part'],
+    ]);
+    expect(
+      merged(
+        cue(0, 3000, 'we really did want to'),
+        cue(3200, 6000, 'see all of it'),
+      ),
+    ).toEqual([[0, 'we really did want to see all of it']]);
+  });
+
+  it('prefers a comma over a cut in the middle of a clause', () => {
+    expect(
+      merged(
+        cue(0, 5000, 'When the long winter was finally over for good,'),
+        cue(5000, 10_000, 'the whole family drove down to the coast together.'),
+      ),
+    ).toEqual([
+      [0, 'When the long winter was finally over for good,'],
+      [5000, 'the whole family drove down to the coast together.'],
+    ]);
+  });
+
+  it('never runs past 12 s', () => {
     const segments = mergeCuesIntoSegments([
-      cue(0, 2500, 'This is the first thought.'),
-      cue(2500, 5000, 'And this is the second thought.'),
-      cue(5000, 7500, 'Then a third one appears.'),
+      cue(0, 3000, 'one two three four'),
+      cue(3000, 6000, 'five six seven eight'),
+      cue(6000, 9000, 'nine ten eleven twelve'),
+      cue(9000, 12_000, 'thirteen fourteen fifteen sixteen'),
+      cue(12_000, 15_000, 'seventeen eighteen nineteen twenty'),
     ]);
 
-    expect(segments).toEqual([
-      { id: 'seg_0', startMs: 0, endMs: 2500, text: 'This is the first thought.' },
-      {
-        id: 'seg_2500',
-        startMs: 2500,
-        endMs: 5000,
-        text: 'And this is the second thought.',
-      },
-      { id: 'seg_5000', startMs: 5000, endMs: 7500, text: 'Then a third one appears.' },
-    ]);
-  });
-
-  it('keeps punctuation-short fragments in the buffer until the minimum duration', () => {
-    expect(
-      mergeCuesIntoSegments([cue(0, 800, 'Hi.'), cue(800, 3000, 'How are you today?')]),
-    ).toEqual([
-      { id: 'seg_0', startMs: 0, endMs: 3000, text: 'Hi. How are you today?' },
-    ]);
-  });
-
-  it('cuts on gaps longer than 700ms, not on a 700ms gap', () => {
-    expect(
-      mergeCuesIntoSegments([cue(0, 3000, 'First part'), cue(3800, 7000, 'Second part')]),
-    ).toEqual([
-      { id: 'seg_0', startMs: 0, endMs: 3000, text: 'First part' },
-      { id: 'seg_3800', startMs: 3800, endMs: 7000, text: 'Second part' },
-    ]);
-
-    expect(
-      mergeCuesIntoSegments([cue(0, 3000, 'First part'), cue(3700, 7000, 'Second part')]),
-    ).toEqual([
-      { id: 'seg_0', startMs: 0, endMs: 7000, text: 'First part Second part' },
-    ]);
-  });
-
-  it('flushes before the 90-character buffer overflows', () => {
-    const first = 'This sentence is already quite long but does not end with punctuation yet';
-    const second = 'and this next piece pushes the buffer over the hard limit';
-    expect(first.length).toBeLessThan(90);
-
-    expect(
-      mergeCuesIntoSegments([cue(0, 4000, first), cue(4000, 8000, second)]),
-    ).toEqual([
-      { id: 'seg_0', startMs: 0, endMs: 4000, text: first },
-      { id: 'seg_4000', startMs: 4000, endMs: 8000, text: second },
-    ]);
-  });
-
-  it('uses a comma as a soft boundary only past 60 chars or 8s', () => {
-    const longComma =
-      'This clause is deliberately long enough to cross the soft comma boundary,';
-    expect(longComma.length).toBeGreaterThan(60);
-
-    expect(
-      mergeCuesIntoSegments([cue(0, 4000, longComma), cue(4000, 8000, 'then the next clause starts.')]),
-    ).toEqual([
-      { id: 'seg_0', startMs: 0, endMs: 4000, text: longComma },
-      {
-        id: 'seg_4000',
-        startMs: 4000,
-        endMs: 8000,
-        text: 'then the next clause starts.',
-      },
-    ]);
-
-    expect(
-      mergeCuesIntoSegments([cue(0, 3000, 'First,'), cue(3000, 6000, 'second part')]),
-    ).toEqual([{ id: 'seg_0', startMs: 0, endMs: 6000, text: 'First, second part' }]);
-
-    expect(
-      mergeCuesIntoSegments([cue(0, 8500, 'Even short,'), cue(8500, 11_000, 'next part')]),
-    ).toEqual([
-      { id: 'seg_0', startMs: 0, endMs: 8500, text: 'Even short,' },
-      { id: 'seg_8500', startMs: 8500, endMs: 11_000, text: 'next part' },
-    ]);
-  });
-
-  it('splits multi-cue segments at the 12s cap and starts the next segment there', () => {
-    const segments = mergeCuesIntoSegments([
-      cue(0, 3000, 'one'),
-      cue(3000, 6000, 'two'),
-      cue(6000, 9000, 'three'),
-      cue(9000, 12_000, 'four'),
-      cue(12_000, 15_000, 'five'),
-    ]);
-
-    expect(segments).toEqual([
-      { id: 'seg_0', startMs: 0, endMs: 12_000, text: 'one two three four' },
-      { id: 'seg_12000', startMs: 12_000, endMs: 15_000, text: 'five' },
-    ]);
+    expect(segments.length).toBeGreaterThan(1);
     for (const segment of segments) {
       expect(segment.endMs - segment.startMs).toBeLessThanOrEqual(12_000);
     }
   });
 
-  it('splits before a cue that would push a segment past 12s even from a short start', () => {
-    const segments = mergeCuesIntoSegments([
-      cue(0, 2000, 'Short intro'),
-      cue(2000, 14_000, 'A long final stretch that would otherwise overrun the cap'),
-    ]);
-
-    expect(segments).toEqual([
-      { id: 'seg_0', startMs: 0, endMs: 2000, text: 'Short intro' },
-      {
-        id: 'seg_2000',
-        startMs: 2000,
-        endMs: 14_000,
-        text: 'A long final stretch that would otherwise overrun the cap',
-      },
-    ]);
-    for (const segment of segments) {
-      expect(segment.endMs - segment.startMs).toBeLessThanOrEqual(12_000);
-    }
-  });
-
-  it('keeps a single cue longer than 12s whole instead of cutting mid-word', () => {
-    // Documented exception: the 12s cap splits between cues, never inside one.
-    const segments = mergeCuesIntoSegments([
-      cue(0, 14_000, 'A single unbroken cue runs the whole time'),
-    ]);
-
-    expect(segments).toEqual([
-      { id: 'seg_0', startMs: 0, endMs: 14_000, text: 'A single unbroken cue runs the whole time' },
-    ]);
-  });
-
-  it('leaves a cue shorter than 2.5s short when a real gap bounds it', () => {
-    // Documented exception: closing on a gap can yield a segment below the
-    // 2.5s minimum; padding would overlap the next segment or add silence.
+  it('leaves a short sentence short when real pauses bound it', () => {
     expect(
-      mergeCuesIntoSegments([cue(0, 2000, 'Short.'), cue(3000, 6000, 'Next part')]),
+      merged(
+        cue(0, 1200, 'Short.'),
+        cue(5000, 9000, 'the next part comes much later'),
+      ),
     ).toEqual([
-      { id: 'seg_0', startMs: 0, endMs: 2000, text: 'Short.' },
-      { id: 'seg_3000', startMs: 3000, endMs: 6000, text: 'Next part' },
-    ]);
-  });
-
-  it('closes a gap-split segment that already ends a sentence', () => {
-    expect(
-      mergeCuesIntoSegments([
-        cue(0, 3000, 'First thought without a stop'),
-        cue(4000, 7000, 'Ready.'),
-        cue(7000, 9000, 'Next part'),
-      ]),
-    ).toEqual([
-      { id: 'seg_0', startMs: 0, endMs: 3000, text: 'First thought without a stop' },
-      { id: 'seg_4000', startMs: 4000, endMs: 7000, text: 'Ready.' },
-      { id: 'seg_7000', startMs: 7000, endMs: 9000, text: 'Next part' },
-    ]);
-  });
-
-  it('closes a buffer-split segment that already ends a sentence', () => {
-    const first = 'This first cue is long enough to nearly fill the hard buffer but not end a sentence';
-    expect(`${first} All done.`.length).toBeGreaterThan(90);
-
-    expect(
-      mergeCuesIntoSegments([
-        cue(0, 4000, first),
-        cue(4000, 7000, 'All done.'),
-        cue(7000, 9000, 'Next part'),
-      ]),
-    ).toEqual([
-      { id: 'seg_0', startMs: 0, endMs: 4000, text: first },
-      { id: 'seg_4000', startMs: 4000, endMs: 7000, text: 'All done.' },
-      { id: 'seg_7000', startMs: 7000, endMs: 9000, text: 'Next part' },
-    ]);
-  });
-
-  it('closes a 12s-split segment that already ends a sentence', () => {
-    expect(
-      mergeCuesIntoSegments([
-        cue(0, 6000, 'First part without punctuation'),
-        cue(6000, 13_000, 'Second part.'),
-        cue(13_000, 15_000, 'Next part'),
-      ]),
-    ).toEqual([
-      { id: 'seg_0', startMs: 0, endMs: 6000, text: 'First part without punctuation' },
-      { id: 'seg_6000', startMs: 6000, endMs: 13_000, text: 'Second part.' },
-      { id: 'seg_13000', startMs: 13_000, endMs: 15_000, text: 'Next part' },
-    ]);
-  });
-
-  it('merges a fragment shorter than 1.5s into its neighbor', () => {
-    const segments = mergeCuesIntoSegments([
-      cue(0, 2500, 'First sentence.'),
-      cue(2500, 3500, 'Bye.'),
-    ]);
-
-    expect(segments).toEqual([
-      { id: 'seg_0', startMs: 0, endMs: 3500, text: 'First sentence. Bye.' },
+      [0, 'Short.'],
+      [5000, 'the next part comes much later'],
     ]);
   });
 
   it('merges ASR srv3 cues into 4-8s target segments', () => {
-    const parsed = parseSrv3(ASR_SRV3);
-    const segments = mergeCuesIntoSegments(parsed);
+    const segments = mergeCuesIntoSegments(parseSrv3(ASR_SRV3));
 
-    expect(segments).toEqual([
-      {
-        id: 'seg_0',
-        startMs: 0,
-        endMs: 4400,
-        text: 'so today i want to talk about something important that changed how i work',
-      },
-      {
-        id: 'seg_4400',
-        startMs: 4400,
-        endMs: 9600,
-        text: 'and why it matters so let me explain the whole idea',
-      },
+    expect(segments.map((segment) => segment.text)).toEqual([
+      'so today i want to talk about something important that changed how i work',
+      'and why it matters so let me explain the whole idea',
     ]);
-
+    expect(segments.map((segment) => segment.id)).toEqual([
+      'seg_0',
+      'seg_4400',
+    ]);
     for (const segment of segments) {
       const duration = segment.endMs - segment.startMs;
       expect(duration).toBeGreaterThanOrEqual(2500);

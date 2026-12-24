@@ -226,6 +226,15 @@ describe('fetchAndroidTranscript', () => {
       lang: 'vi',
       translated: true,
     });
+    // Translated captions stay one line per cue: English drill segmentation
+    // would blur which sentence a line belongs to.
+    const english = await fetchAndroidTranscript(VIDEO_ID, {
+      fetch: mockFetch(),
+      timeoutMs: 1000,
+    });
+    expect(
+      result.ok && english.ok && result.segments.length,
+    ).toBeGreaterThan(english.ok ? english.segments.length : Infinity);
     const captionCall = fetchMock.mock.calls.find(
       ([url]) => String(url).includes('/api/timedtext'),
     );

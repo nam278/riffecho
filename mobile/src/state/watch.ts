@@ -5,11 +5,14 @@
  */
 import type { Segment } from '@riff/lib/messages';
 
+/** A pause this short keeps the last sentence lit, so it does not blink. */
+const HOLD_GAP_MS = 1500;
+
 /**
  * Index of the segment active at `timeMs`: the segment containing the clock
- * (`startMs <= timeMs < endMs`), or -1 when no sentence is active — before
- * the first segment, in a gap between sentences, after the last one, or for
- * an empty transcript (spec §6.3: overlay/highlight only current sentence).
+ * (`startMs <= timeMs < endMs`), or the one before a gap of at most
+ * `HOLD_GAP_MS`. -1 when no sentence is active — before the first segment, in
+ * a longer gap, after the last one, or for an empty transcript (spec §6.3).
  */
 export function activeSegmentIndexAt(
   segments: readonly Segment[],
@@ -18,7 +21,10 @@ export function activeSegmentIndexAt(
   for (let index = 0; index < segments.length; index += 1) {
     const segment = segments[index];
     if (timeMs < segment.startMs) {
-      return -1;
+      const previous = segments[index - 1];
+      return previous && segment.startMs - previous.endMs <= HOLD_GAP_MS
+        ? index - 1
+        : -1;
     }
     if (timeMs < segment.endMs) {
       return index;

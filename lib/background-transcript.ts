@@ -183,7 +183,9 @@ async function fetchCaptionResult(
     return { ok: false, reason: 'fetch-failed' };
   }
 
-  const parsed = parseTranscriptBody(caption.body);
+  const parsed = parseTranscriptBody(caption.body, undefined, {
+    perCue: deps.translateTo !== undefined,
+  });
   if (!parsed.ok) {
     return { ok: false, reason: parsed.reason };
   }

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { loadCaptions } from '@/platform/captions';
 import type { TranscriptResult } from '@riff/lib/messages';
 import type { VideoRecord } from '@riff/lib/storage';
+import { PARSER_VERSION } from '@riff/lib/youtube';
 
 const result: TranscriptResult = {
   ok: true,
@@ -14,7 +15,7 @@ const result: TranscriptResult = {
   lang: 'en',
   format: 'srv3',
   segments: [{ id: 'seg_0', startMs: 0, endMs: 2_000, text: 'hello' }],
-  parserVersion: 2,
+  parserVersion: PARSER_VERSION,
 };
 
 function freshVideo(fetchedAt: number): VideoRecord {
@@ -30,7 +31,7 @@ function freshVideo(fetchedAt: number): VideoRecord {
       format: 'srv3',
       lang: 'en',
       fetchedAt,
-      parserVersion: 2,
+      parserVersion: PARSER_VERSION,
     },
   };
 }

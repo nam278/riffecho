@@ -2,6 +2,7 @@
  * Initial store data and reset helpers. Pure; no React or Chrome imports.
  */
 
+import { resolveSegmentId } from '@/lib/modes';
 import type {
   Segment,
   TranscriptResult,
@@ -98,8 +99,5 @@ export function pickActiveSegmentId(
   segments: Segment[],
   preferred: string | null,
 ): string | null {
-  if (preferred !== null && segments.some((segment) => segment.id === preferred)) {
-    return preferred;
-  }
-  return segments[0]?.id ?? null;
+  return resolveSegmentId(segments, preferred) ?? segments[0]?.id ?? null;
 }

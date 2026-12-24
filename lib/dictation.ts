@@ -14,6 +14,7 @@
 import { formatTime } from './format';
 import { lruSet } from './lru';
 import type { Segment } from './messages';
+import { resolveSegmentId } from './modes';
 
 export const DICTATION_RATES = [0.75, 1] as const;
 
@@ -470,17 +471,14 @@ export function isDictationRate(value: unknown): value is DictationRate {
 }
 
 export function createDictationSession(
-  segments: readonly Pick<Segment, 'id'>[],
+  segments: readonly Pick<Segment, 'id' | 'startMs'>[],
   preferredSegmentId: string | null,
   /** Mirrors the global Settings toggle; defaults on for direct callers. */
   ignoreEdgeExtras = true,
 ): DictationSession {
-  const preferred =
-    segments.find((segment) => segment.id === preferredSegmentId) ??
-    segments[0];
-
   return {
-    currentSegmentId: preferred?.id ?? null,
+    currentSegmentId:
+      resolveSegmentId(segments, preferredSegmentId) ?? segments[0]?.id ?? null,
     rate: DEFAULT_DICTATION_RATE,
     ignoreEdgeExtras,
     entries: {},
@@ -489,20 +487,65 @@ export function createDictationSession(
 }
 
 /**
- * Index of the session's sentence. A stale id (a refreshed transcript) falls
- * back to the first sentence instead of leaving the queue without a target.
+ * Index of the session's sentence. A stale id (a re-segmented transcript)
+ * means the sentence nearest in time, else the first.
  */
 export function dictationCurrentIndex(
   session: DictationSession | null,
-  segments: readonly Pick<Segment, 'id'>[],
+  segments: readonly Pick<Segment, 'id' | 'startMs'>[],
 ): number {
   if (session === null || segments.length === 0) {
     return -1;
   }
-  const index = segments.findIndex(
-    (segment) => segment.id === session.currentSegmentId,
-  );
+  const id = resolveSegmentId(segments, session.currentSegmentId);
+  const index = segments.findIndex((segment) => segment.id === id);
   return index >= 0 ? index : 0;
+}
+
+/**
+ * Fit a stored session to the current transcript: entries and drafts without a
+ * sentence are dropped, as is any answer whose stored words are no longer the
+ * sentence's words, so an old diff never shows on new text.
+ */
+export function reconcileDictationSession(
+  session: DictationSession,
+  segments: readonly Pick<Segment, 'id' | 'startMs' | 'text'>[],
+): DictationSession {
+  const texts = new Map(segments.map((segment) => [segment.id, segment.text]));
+  const outdated = new Set<string>();
+  const entries: Record<string, DictationEntry> = {};
+
+  for (const [segmentId, entry] of Object.entries(session.entries)) {
+    const text = texts.get(segmentId);
+    const words = entry.status === 'skipped' ? null : entry.result?.words;
+    if (
+      text !== undefined &&
+      words &&
+      normalizeDictationText(
+        words.map((word) => word.separator + word.display).join(''),
+      ) !== normalizeDictationText(text)
+    ) {
+      outdated.add(segmentId);
+    } else if (text !== undefined) {
+      entries[segmentId] = entry;
+    }
+  }
+
+  const drafts = Object.fromEntries(
+    Object.entries(session.drafts).filter(
+      ([segmentId]) => texts.has(segmentId) && !outdated.has(segmentId),
+    ),
+  );
+
+  return {
+    ...session,
+    currentSegmentId:
+      resolveSegmentId(segments, session.currentSegmentId) ??
+      segments[0]?.id ??
+      null,
+    entries,
+    drafts,
+  };
 }
 
 export function dictationEntry(
@@ -757,7 +800,7 @@ export function selectDictationSegment(
 /** Move by `delta` without wrapping; a boundary keeps the same session. */
 export function moveDictation(
   session: DictationSession,
-  segments: readonly Pick<Segment, 'id'>[],
+  segments: readonly Pick<Segment, 'id' | 'startMs'>[],
   delta: -1 | 1,
 ): DictationSession {
   const index = dictationCurrentIndex(session, segments);
@@ -786,7 +829,7 @@ export function moveDictation(
  */
 export function skipDictationSegment(
   session: DictationSession,
-  segments: readonly Pick<Segment, 'id'>[],
+  segments: readonly Pick<Segment, 'id' | 'startMs'>[],
 ): DictationSession {
   const index = dictationCurrentIndex(session, segments);
   const current = index >= 0 ? segments[index] : undefined;

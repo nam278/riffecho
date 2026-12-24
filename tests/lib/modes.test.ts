@@ -5,6 +5,7 @@ import {
   PRACTICE_MODE_CAPABILITIES,
   isPracticeMode,
   playingSegmentId,
+  resolveSegmentId,
 } from '@/lib/modes';
 
 const SEGMENTS = [
@@ -83,5 +84,29 @@ describe('playingSegmentId', () => {
 
   it('keeps the last segment after its end and the video clock stops', () => {
     expect(playingSegmentId(SEGMENTS, 9_000)).toBe('seg_2');
+  });
+});
+
+describe('resolveSegmentId', () => {
+  const sentences = [
+    { id: 'seg_1000', startMs: 1000 },
+    { id: 'seg_6000', startMs: 6000 },
+    { id: 'seg_11000', startMs: 11_000 },
+  ];
+
+  it('keeps an id that still exists', () => {
+    expect(resolveSegmentId(sentences, 'seg_6000')).toBe('seg_6000');
+  });
+
+  it('maps an id from an older segmentation to the nearest start in time', () => {
+    expect(resolveSegmentId(sentences, 'seg_5200')).toBe('seg_6000');
+    expect(resolveSegmentId(sentences, 'seg_2900')).toBe('seg_1000');
+    expect(resolveSegmentId(sentences, 'seg_99000')).toBe('seg_11000');
+  });
+
+  it('gives up on no id, a foreign id or an empty transcript', () => {
+    expect(resolveSegmentId(sentences, null)).toBeNull();
+    expect(resolveSegmentId(sentences, 'gone')).toBeNull();
+    expect(resolveSegmentId([], 'seg_6000')).toBeNull();
   });
 });

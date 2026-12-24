@@ -226,7 +226,13 @@ async function fetchTrackTranscript(
       return { ok: false, reason: 'fetch-failed' };
     }
 
-    const parsed = parseTranscriptBody(body);
+    // A translated or native Vietnamese track is only shown beside the English
+    // sentences, so it stays one line per cue.
+    const parsed = parseTranscriptBody(body, undefined, {
+      perCue:
+        translateTo !== undefined ||
+        selection.track.languageCode.toLowerCase().startsWith('vi'),
+    });
     if (!parsed.ok) {
       return { ok: false, reason: parsed.reason };
     }

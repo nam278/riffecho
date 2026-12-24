@@ -254,9 +254,11 @@ function cleanCueText(text: string): string {
 }
 
 /**
- * Pick the translated caption text for `[startMs, endMs]`: overlap first,
- * then the nearest cue within 500ms, otherwise null. Overlapping cues are
- * joined in time order with duplicate text removed.
+ * Pick the translated caption text for `[startMs, endMs]`: the cues that play
+ * mostly inside the range (their midpoint), else the one with the longest
+ * overlap, else the nearest within 500ms, otherwise null. A sentence can
+ * start and end inside a cue, so plain overlap would repeat the neighbour's
+ * line. Cues are joined in time order with duplicate text removed.
  */
 export function translationForRange(
   segments: readonly Pick<Segment, 'startMs' | 'endMs' | 'text'>[],
@@ -272,10 +274,23 @@ export function translationForRange(
     return null;
   }
 
-  const overlapping = segments
-    .filter((segment) => segment.endMs > startMs && segment.startMs < endMs)
-    .slice()
-    .sort((a, b) => a.startMs - b.startMs);
+  const touching = segments.filter(
+    (segment) => segment.endMs > startMs && segment.startMs < endMs,
+  );
+  const inside = touching.filter((segment) => {
+    const middle = (segment.startMs + segment.endMs) / 2;
+    return middle >= startMs && middle < endMs;
+  });
+  const overlap = (segment: Pick<Segment, 'startMs' | 'endMs'>) =>
+    Math.min(segment.endMs, endMs) - Math.max(segment.startMs, startMs);
+  const longest = touching.reduce<(typeof touching)[number] | null>(
+    (best, segment) =>
+      best === null || overlap(segment) > overlap(best) ? segment : best,
+    null,
+  );
+  const overlapping = (
+    inside.length > 0 || longest === null ? inside : [longest]
+  ).sort((a, b) => a.startMs - b.startMs);
 
   const parts: string[] = [];
   const seen = new Set<string>();

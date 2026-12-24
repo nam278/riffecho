@@ -378,8 +378,8 @@ describe('translationForRange', () => {
     { startMs: 5000, endMs: 7000, text: 'Tạm biệt' },
   ];
 
-  it('joins overlapping cues in time order and dedupes text', () => {
-    expect(translationForRange(cues, 1500, 4500)).toBe(
+  it('joins the cues that mostly play in the range, in time order', () => {
+    expect(translationForRange(cues, 500, 4500)).toBe(
       'Xin chào mọi người',
     );
     expect(
@@ -392,6 +392,17 @@ describe('translationForRange', () => {
         2500,
       ),
     ).toBe('Xin chào');
+  });
+
+  it('gives a cue straddling two sentences to the one holding most of it', () => {
+    // Sentences cut inside a cue must not repeat the neighbour's line.
+    expect(translationForRange(cues, 1500, 4500)).toBe('mọi người');
+    expect(translationForRange(cues, 4500, 7000)).toBe('Tạm biệt');
+  });
+
+  it('uses the longest overlap when no cue is mostly inside', () => {
+    expect(translationForRange(cues, 2100, 2900)).toBe('mọi người');
+    expect(translationForRange(cues, 1600, 2300)).toBe('Xin chào');
   });
 
   it('falls back to the nearest cue within 500ms', () => {

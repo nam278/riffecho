@@ -23,6 +23,7 @@ import {
   isDictationRate,
   moveDictation,
   normalizeDictationText,
+  reconcileDictationSession,
   retryDictationSegment,
   revealDictationSegment,
   selectDictationSegment,
@@ -75,6 +76,48 @@ describe('dictation session', () => {
     ).toBe(0);
     expect(dictationCurrentIndex(session, [])).toBe(-1);
     expect(dictationCurrentIndex(null, SEGMENTS)).toBe(-1);
+  });
+
+  it('maps an id from an older segmentation to the nearest sentence', () => {
+    const session = createDictationSession(SEGMENTS, 'seg_0');
+    expect(
+      dictationCurrentIndex(
+        { ...session, currentSegmentId: 'seg_1900' },
+        SEGMENTS,
+      ),
+    ).toBe(2);
+    expect(createDictationSession(SEGMENTS, 'seg_900').currentSegmentId).toBe(
+      'seg_1',
+    );
+  });
+
+  it('drops stored entries and drafts that no longer match the transcript', () => {
+    let session = createDictationSession(SEGMENTS, 'seg_0');
+    session = checkDictationSegment(
+      session,
+      'seg_0',
+      'Hello there.',
+      'hello there',
+    );
+    // Same id, different words: an old diff must never sit on new text.
+    session = checkDictationSegment(session, 'seg_1', 'General who?', 'who');
+    session = checkDictationSegment(session, 'seg_2', 'You are a bold one.', 'x');
+    session = {
+      ...session,
+      currentSegmentId: 'seg_2100',
+      entries: {
+        ...session.entries,
+        seg_700: { status: 'skipped' },
+      },
+      drafts: { ...session.drafts, seg_700: 'old draft' },
+    };
+
+    const next = reconcileDictationSession(session, SEGMENTS);
+
+    expect(Object.keys(next.entries).sort()).toEqual(['seg_0', 'seg_2']);
+    expect(Object.keys(next.drafts).sort()).toEqual(['seg_0', 'seg_2']);
+    expect(next.currentSegmentId).toBe('seg_2');
+    expect(reconcileDictationSession(next, SEGMENTS)).toEqual(next);
   });
 
   it('selects only an existing segment and keeps the same object otherwise', () => {

@@ -1,6 +1,7 @@
 /**
- * YouTube caption parsing: URL/video id, track selection, srv3/json3 cue
- * parsing, and sentence-ish segment merging. Pure TypeScript; no chrome.*.
+ * YouTube caption parsing: URL/video id, track selection and srv3/json3 cue
+ * parsing; `lib/segmentation.ts` turns cues into sentences. Pure TypeScript;
+ * no chrome.*.
  *
  * Design spec §6 and §12.1: prefer srv3, fall back to json3 with rolling-cue
  * dedupe, `end = next cue start`, and never trust json3 `dDurationMs` as an
@@ -8,6 +9,15 @@
  */
 
 import type { Segment, TranscriptFailureReason } from './messages';
+import {
+  captionLines,
+  mergeCuesIntoSegments,
+  type CaptionCue,
+  type CaptionWordTiming,
+} from './segmentation';
+
+export { mergeCuesIntoSegments };
+export type { CaptionCue, CaptionWordTiming };
 
 export type {
   Segment,
@@ -17,7 +27,7 @@ export type {
   TranscriptTrackKind,
 } from './messages';
 
-export const PARSER_VERSION = 2;
+export const PARSER_VERSION = 3;
 
 /**
  * Android InnerTube client constants from the 2026-12-01 caption spike.
@@ -521,15 +531,6 @@ export function isCaptionContentType(
   );
 }
 
-/**
- * A parsed caption cue before sentence merging.
- */
-export type CaptionCue = {
-  startMs: number;
-  endMs: number;
-  text: string;
-};
-
 export type ParsedTranscript =
   | {
       ok: true;
@@ -568,6 +569,7 @@ export function parseSrv3(body: string): CaptionCue[] {
       startMs,
       durationMs: readDuration(getAttribute(attributes, 'd')),
       text,
+      words: readSrv3Words(inner),
     });
   }
 
@@ -575,7 +577,7 @@ export function parseSrv3(body: string): CaptionCue[] {
   return assignCueEnds(rawCues, 'cue-duration');
 }
 
-type Json3Segment = { utf8?: string };
+type Json3Segment = { utf8?: string; tOffsetMs?: number };
 type Json3Event = {
   tStartMs?: number;
   dDurationMs?: number;
@@ -632,7 +634,7 @@ export function parseJson3(body: string): CaptionCue[] {
     const joined = event.segs
       .map((segment) => (typeof segment?.utf8 === 'string' ? segment.utf8 : ''))
       .join('');
-    const text = normalizeText(decodeHtmlEntities(joined.replace(/<[^>]*>/g, '')));
+    const text = cleanJson3Text(joined);
     if (!text) {
       continue;
     }
@@ -654,6 +656,7 @@ export function parseJson3(body: string): CaptionCue[] {
     }
 
     let emittedTokens = tokens;
+    let repeated = 0;
     if (windowsOverlap) {
       // Rolling windows can advance (shared suffix→prefix) or keep their head
       // while the tail is corrected (shared prefix); take the larger overlap so
@@ -664,19 +667,25 @@ export function parseJson3(body: string): CaptionCue[] {
       );
       if (overlap > 0) {
         emittedTokens = tokens.slice(overlap);
+        repeated = overlap;
       }
     }
 
     const emittedText = emittedTokens.join(' ');
+    const words = readJson3Words(event.segs, repeated);
     const previous = rawCues[rawCues.length - 1];
     if (previous && startMs <= previous.startMs) {
       // Two windows can share a timestamp; keep one cue and append new words.
       if (!previous.text.toLowerCase().endsWith(emittedText.toLowerCase())) {
+        previous.words = joinWords(previous, {
+          text: emittedText,
+          words,
+        });
         previous.text = normalizeText(`${previous.text} ${emittedText}`);
       }
       previous.durationMs = durationMs;
     } else {
-      rawCues.push({ startMs, durationMs, text: emittedText });
+      rawCues.push({ startMs, durationMs, text: emittedText, words });
     }
 
     windowTokens = tokens;
@@ -686,172 +695,16 @@ export function parseJson3(body: string): CaptionCue[] {
   return assignCueEnds(rawCues, 'fixed-fallback');
 }
 
-const GAP_SPLIT_MS = 700;
-const BUFFER_HARD_CHARS = 90;
-const BUFFER_SOFT_CHARS = 60;
-const TARGET_MAX_MS = 8000;
-const SEGMENT_MIN_MS = 2500;
-const SEGMENT_MAX_MS = 12_000;
-const SHORT_SEGMENT_MS = 1500;
-const COMMA_SOFT_DURATION_MS = 8000;
-const LONG_SPLIT_PAUSE_MS = 250;
-
-const SENTENCE_END_PATTERN = /[.?!…]+["'”’)\]]*\s*$/;
-const COMMA_END_PATTERN = /[,]["'”’)\]]*\s*$/;
-
-type DraftSegment = {
-  startMs: number;
-  endMs: number;
-  text: string;
+export type ParseTranscriptOptions = {
+  /** Keep one segment per cue (translated tracks) instead of sentences. */
+  perCue?: boolean;
 };
 
-/**
- * Merge caption cues into riff-sized segments.
- *
- * Cut on gaps > 700ms, > 90 chars, sentence punctuation, or when adding a cue
- * would pass the 12s cap. Commas are only soft boundaries past 60 chars or 8s.
- *
- * Two documented edge exceptions: a single cue longer than 12s is kept whole
- * (splitting would cut mid-word), and a cue bounded by a real gap can yield a
- * segment below the 2.5s minimum (padding would overlap the next segment).
- */
-export function mergeCuesIntoSegments(cues: readonly CaptionCue[]): Segment[] {
-  const sorted = [...cues]
-    .filter((cue) => cue.text.trim().length > 0)
-    .sort((a, b) => a.startMs - b.startMs);
-
-  const drafts: DraftSegment[] = [];
-  let current: DraftSegment | null = null;
-
-  for (const cue of sorted) {
-    const text = normalizeText(cue.text);
-    if (!text) {
-      continue;
-    }
-
-    const cueStart = Math.max(0, Math.round(cue.startMs));
-    const cueEnd = Math.max(cueStart, Math.round(cue.endMs));
-
-    if (!current) {
-      current = { startMs: cueStart, endMs: cueEnd, text };
-      if (shouldCloseSegment(current)) {
-        drafts.push(current);
-        current = null;
-      }
-      continue;
-    }
-
-    const gap = cueStart - current.endMs;
-    const currentDuration = current.endMs - current.startMs;
-    const combinedText = joinText(current.text, text);
-    const combinedDuration = Math.max(current.endMs, cueEnd) - current.startMs;
-
-    const mustSplitBefore =
-      gap > GAP_SPLIT_MS ||
-      combinedText.length > BUFFER_HARD_CHARS ||
-      combinedDuration > SEGMENT_MAX_MS ||
-      (currentDuration >= TARGET_MAX_MS && gap > LONG_SPLIT_PAUSE_MS);
-
-    if (mustSplitBefore) {
-      drafts.push(current);
-      current = { startMs: cueStart, endMs: cueEnd, text };
-      // The split-created segment can itself end a sentence (e.g. a gap split
-      // before a punctuated cue); close it now instead of merging the next cue
-      // into it.
-      if (shouldCloseSegment(current)) {
-        drafts.push(current);
-        current = null;
-      }
-      continue;
-    }
-
-    current.endMs = Math.max(current.endMs, cueEnd);
-    current.text = combinedText;
-
-    if (shouldCloseSegment(current)) {
-      drafts.push(current);
-      current = null;
-    }
-  }
-
-  if (current) {
-    drafts.push(current);
-  }
-
-  const merged = mergeShortFragments(drafts);
-  return merged.map((segment) => ({
-    id: `seg_${segment.startMs}`,
-    startMs: segment.startMs,
-    endMs: segment.endMs,
-    text: normalizeText(segment.text),
-  }));
-}
-
-function mergeShortFragments(segments: readonly DraftSegment[]): DraftSegment[] {
-  const result: DraftSegment[] = [];
-
-  for (const segment of segments) {
-    const previous = result[result.length - 1];
-    const isShort = segment.endMs - segment.startMs < SHORT_SEGMENT_MS;
-    const canMerge =
-      previous &&
-      segment.startMs - previous.endMs <= GAP_SPLIT_MS &&
-      segment.endMs - previous.startMs <= SEGMENT_MAX_MS;
-
-    if (isShort && canMerge) {
-      previous.endMs = Math.max(previous.endMs, segment.endMs);
-      previous.text = joinText(previous.text, segment.text);
-      continue;
-    }
-
-    result.push({ ...segment });
-  }
-
-  // A short first segment has no previous; fold it into the next one.
-  const first = result[0];
-  const second = result[1];
-  if (
-    first &&
-    second &&
-    first.endMs - first.startMs < SHORT_SEGMENT_MS &&
-    second.startMs - first.endMs <= GAP_SPLIT_MS &&
-    second.endMs - first.startMs <= SEGMENT_MAX_MS
-  ) {
-    second.startMs = first.startMs;
-    second.text = joinText(first.text, second.text);
-    result.shift();
-  }
-
-  return result;
-}
-
-function shouldCloseSegment(segment: DraftSegment): boolean {
-  const duration = segment.endMs - segment.startMs;
-  if (duration < SEGMENT_MIN_MS) {
-    return false;
-  }
-
-  if (SENTENCE_END_PATTERN.test(segment.text)) {
-    return true;
-  }
-
-  return (
-    COMMA_END_PATTERN.test(segment.text) &&
-    (segment.text.length > BUFFER_SOFT_CHARS || duration > COMMA_SOFT_DURATION_MS)
-  );
-}
-
-function joinText(left: string, right: string): string {
-  if (!left) {
-    return right;
-  }
-  if (!right) {
-    return left;
-  }
-  return `${left} ${right}`;
-}
-
-export function parseTranscriptBody(body: string, format?: CaptionFormat): ParsedTranscript {
+export function parseTranscriptBody(
+  body: string,
+  format?: CaptionFormat,
+  options: ParseTranscriptOptions = {},
+): ParsedTranscript {
   if (typeof body !== 'string' || body.trim().length === 0) {
     return { ok: false, reason: 'empty-track' };
   }
@@ -884,7 +737,7 @@ export function parseTranscriptBody(body: string, format?: CaptionFormat): Parse
     ok: true,
     format: detected,
     cues,
-    segments: mergeCuesIntoSegments(cues),
+    segments: options.perCue ? captionLines(cues) : mergeCuesIntoSegments(cues),
   };
 }
 
@@ -892,6 +745,7 @@ type RawCue = {
   startMs: number;
   durationMs: number;
   text: string;
+  words: CaptionWordTiming[] | undefined;
 };
 
 function detectCaptionFormat(body: string): CaptionFormat {
@@ -916,13 +770,92 @@ function assignCueEnds(
         ? cue.startMs + cue.durationMs
         : cue.startMs + FINAL_CUE_FALLBACK_MS;
     const endMs = next && next.startMs > cue.startMs ? next.startMs : fallbackEnd;
+    // Display time never ends a cue, but it does bound where the words of an
+    // untimed cue are spread.
+    const displayEndMs = cue.startMs + cue.durationMs;
 
     return {
       startMs: cue.startMs,
       endMs,
       text: cue.text,
+      ...(cue.durationMs > 0 && displayEndMs < endMs ? { displayEndMs } : {}),
+      ...(cue.words ? { words: cue.words } : {}),
     };
   });
+}
+
+/**
+ * The timed pieces of an srv3 cue. A `<s>` without its own offset stays with
+ * the piece before it; a cue with a single offset carries no timing.
+ */
+function readSrv3Words(inner: string): CaptionWordTiming[] | undefined {
+  const words: CaptionWordTiming[] = [];
+  for (const part of inner.split(/(?=<s\b)/i)) {
+    const text = normalizeText(decodeHtmlEntities(readSrv3Text(part)));
+    if (!text) {
+      continue;
+    }
+    const attributes = part.match(/^<s\b([^>]*)>/i)?.[1] ?? '';
+    const offsetMs = readTimestamp(getAttribute(attributes, 't'));
+    const previous = words[words.length - 1];
+    if (previous && offsetMs === null) {
+      previous.text = `${previous.text} ${text}`;
+    } else {
+      words.push({ text, offsetMs: offsetMs ?? 0 });
+    }
+  }
+  return words.length > 1 ? words : undefined;
+}
+
+function cleanJson3Text(value: string): string {
+  return normalizeText(decodeHtmlEntities(value.replace(/<[^>]*>/g, '')));
+}
+
+/**
+ * The timed pieces of a json3 event, without the first `repeated` words that
+ * an earlier rolling window already produced.
+ */
+function readJson3Words(
+  segs: readonly Json3Segment[],
+  repeated: number,
+): CaptionWordTiming[] | undefined {
+  if (!segs.some((segment) => readDuration(segment?.tOffsetMs) > 0)) {
+    return undefined;
+  }
+  const words: CaptionWordTiming[] = [];
+  let skip = repeated;
+  for (const segment of segs) {
+    const text = cleanJson3Text(
+      typeof segment?.utf8 === 'string' ? segment.utf8 : '',
+    );
+    if (!text) {
+      continue;
+    }
+    const tokens = text.split(' ');
+    const kept = tokens.slice(skip);
+    skip = Math.max(0, skip - tokens.length);
+    if (kept.length > 0) {
+      words.push({
+        text: kept.join(' '),
+        offsetMs: readDuration(segment.tOffsetMs),
+      });
+    }
+  }
+  return words;
+}
+
+/** Timing of two json3 windows that share a start time. */
+function joinWords(
+  first: { text: string; words?: CaptionWordTiming[] | undefined },
+  second: { text: string; words?: CaptionWordTiming[] | undefined },
+): CaptionWordTiming[] | undefined {
+  if (!first.words && !second.words) {
+    return undefined;
+  }
+  return [
+    ...(first.words ?? [{ text: first.text, offsetMs: 0 }]),
+    ...(second.words ?? [{ text: second.text, offsetMs: 0 }]),
+  ];
 }
 
 function readSrv3Text(inner: string): string {

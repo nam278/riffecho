@@ -312,12 +312,15 @@ Không hardcode một client/version. Thứ tự:
 
 ### 6.4. Gộp thành câu
 
-- Parse srv3 `<p t d>`; bỏ `<p a="1">` rỗng; `end = next.t` (hoặc `min(t+d, next.t)`); chỉ dùng `t+d` cho cue cuối.
-- Fallback json3: bỏ event `aAppend`/newline, dedupe overlap; `end = next start`; **không dùng `dDurationMs` làm end** — đó là thời gian hiển thị.
-- Cắt câu khi: gap > 700ms, buffer > 90 ký tự, hoặc gặp `.?!`; dấu phẩy chỉ là soft boundary khi buffer > 60 ký tự hoặc > 8 giây.
-- Target 4–8s; min 2,5s; max 12s. Merge mảnh < 1,5s; split câu > 12s tại event boundary/pause > 250ms, không cắt giữa từ.
-- **Ngoại lệ đã chốt (implementation fact):** một cue đơn dài hơn 12s được giữ nguyên thay vì cắt giữa từ; đoạn bị chặn hai đầu bởi gap có thể ngắn hơn 2,5s. Cả hai có test riêng trong `tests/lib/youtube.test.ts`.
-- ASR 2026 có thể có dấu câu; thuật toán phải xử lý cả có và không.
+**Owner decision 2026-12-24** (phụ đề tự động chèn `[music]`, câu gãy, tiếng lệch chữ một hai từ) — thay quy tắc cắt theo gap 700ms / 90 ký tự / ranh giới cue của v1. Code: `lib/segmentation.ts`; `PARSER_VERSION = 3`.
+
+- Parse srv3 `<p t d>`; bỏ `<p a="1">` rỗng; `end = next.t`. Fallback json3: bỏ event `aAppend`/newline, dedupe rolling window, `end = next start`; **không dùng `dDurationMs` làm end** — đó là thời gian hiển thị (chỉ dùng làm chặn trên khi trải từ của cue không có mốc từng từ).
+- **Mốc từng từ:** srv3 `<s t>`, json3 `segs[].tOffsetMs`; nhiều từ trong một `<s>`, hoặc cue không có `<s>` (track người làm), nội suy theo số ký tự.
+- **Nhiễu bị bỏ khỏi chữ, không bao giờ bỏ một từ:** thẻ `[...]` đã đóng, nốt nhạc (lời hát giữa hai nốt giữ nguyên), `>>`/`>>>`, gạch đầu lời thoại, tiếng động trong ngoặc tròn theo danh sách đóng ((Laughter), (Applause), (Music), (Sigh), (Cheering)…), nhãn người nói VIẾT HOA đầu lời (`TIM URBAN:`, chỉ khi cue có chữ thường). `[ __ ]` (từ bị che) giữ lại. Đoạn không còn từ nào thì bỏ.
+- **Chọn chỗ cắt** bằng quy hoạch động trên dãy từ (cửa sổ ≤ 28 từ / 12s): hết câu và đổi người nói (`>>`, nhãn) miễn phí; dấu phẩy, khoảng lặng, liên từ rẻ; sau từ lửng (the/to/and/I…) đắt; mốc chỉ nội suy đắt thêm; độ dài mong muốn 4–8s, tối thiểu 2,5s (trừ khi hai bên là khoảng lặng ≥ 1,5s; một từ lẻ vẫn gộp vào hàng xóm), tối đa 12s, khoảng tối đa 28 từ. Chạy được cả khi có và không có dấu câu; `Mr.`, `Dr.`, `U.S.` và số thập phân không phải hết câu; một cue dài vẫn bị tách. Track 3 giờ gộp trong khoảng 50ms (máy dev).
+- `endMs = min(start câu sau, mốc hết từ cuối ước lượng + 300ms, start + 12s)`; các đoạn không chồng nhau.
+- **Track dịch** (`tlang=vi` hoặc track VI có sẵn) giữ **một dòng mỗi cue** (chỉ lọc nhiễu), không gộp theo luật tiếng Anh.
+- **Vị trí đã lưu:** id `seg_<startMs>` cũ không còn thì trỏ tới đoạn có start gần nhất (không nhảy về câu 1). Câu trả lời Nghe chép đã lưu mà id không còn, hoặc chữ đã lưu khác chữ đoạn mới, bị bỏ.
 - Pre-roll 150ms + tail padding 200ms khi play; timestamp lưu vẫn là gốc.
 
 ### 6.5. Thất bại thì sao
@@ -342,7 +345,7 @@ Khi bật, **danh sách riff** hiện VI ngay dưới EN (màu muted, nhỏ hơn
 - **Ưu tiên phụ đề VI có sẵn (v1.14):** toggle trong **Cài đặt → Dịch**, chỉ hiện khi bật dịch và nguồn là `Tự động`/`YouTube`; mặc định bật. Với `Tự động`, đây là bước đầu tiên trước AI/`tlang`/on-device. Track VI chọn manual trước, ASR sau; nếu không fetch được track VI thì chuyển bước tiếp theo (`tlang=vi` hoặc AI tùy toggle v1.21).
 - **Ưu tiên AI trong Tự động (v1.21):** toggle trong **Cài đặt → Dịch**, chỉ hiện khi bật dịch và nguồn `Tự động`; mặc định tắt. Bật thì `Tự động` chạy **track VI có sẵn → AI → `tlang=vi` → on-device**. AI chỉ chạy khi có provider/key/model; lỗi hoặc thiếu key chuyển sang `tlang=vi`/on-device và thanh dịch hiện hint giải thích (không fallback âm thầm). AI prefetch chỉ cho câu không có track VI. Nguồn AI tường minh vẫn giữ lỗi + **Thử lại**, không tự fallback.
 - **AI:** gọi AI adapter dùng chung tới provider BYOK đã cấu hình; chỉ gửi text của từng riff, không gửi title/transcript xung quanh. Cache theo video + config, lỗi có copy riêng và **Thử lại**, không tự fallback. Chi tiết ở §6.7.
-- **Căn thời gian:** `translationForRange` lấy cue dịch chồng lấn `[startMs, endMs]`, ghép theo thứ tự và dedupe; không overlap thì lấy cue gần nhất trong 500ms; vẫn không có thì trả `null` và thanh dịch hiện hint. `segmentTranslationsFromCues` áp cùng quy tắc cho mọi riff trong danh sách.
+- **Căn thời gian:** `translationForRange` lấy các cue dịch có **điểm giữa** nằm trong `[startMs, endMs)` (câu tiếng Anh có thể bắt đầu/kết thúc giữa cue, lấy mọi cue chạm vào sẽ lặp dòng của câu bên), ghép theo thứ tự và dedupe; không có cue nào thì lấy cue chồng lâu nhất; không overlap thì lấy cue gần nhất trong 500ms (2026-12-24); vẫn không có thì trả `null` và thanh dịch hiện hint. `segmentTranslationsFromCues` áp cùng quy tắc cho mọi riff trong danh sách.
 - **Cache/lỗi:** cache YouTube theo `videoId + lang + preference` trong session; `empty-track`/`fetch-failed` retry tự động một lần rồi hiện nút Thử lại. Nguồn tường minh không tự đổi; `Tự động` fallback theo thứ tự đã chọn và **Thử lại** xoá memo để thử YouTube lại.
 
 ### 6.7. AI adapter dùng chung + nguồn dịch AI (v1.6, issue #31)
@@ -665,7 +668,7 @@ type Index = {
 - `lookup*` là preference toàn cục từ v1.4; mặc định bật bôi đen, click đúp, tự mở card. Đổi video/mode không reset. Không lưu kết quả tra vào storage (chỉ cache session trong bộ nhớ). `lookupPage` mặc định bật từ v1.5.
 - `themeStyle` là preference toàn cục từ v1.5, tách khỏi `theme` (Sáng/Tối/Hệ thống); mặc định **`notebook`** từ v1.28, mirror `localStorage` để tránh nháy skin. Từ v1.25 có năm giá trị `comic`/`studio`/`notebook`/`editorial`/`cassette`; giá trị `minimal` cũ được migrate sang `studio` khi đọc index và khi đọc mirror.
 - `done` suy ra từ `status === 'good'`; progress bar tính theo số riff **đã có ít nhất 1 take**, không theo `good`.
-- `parserVersion` tăng mỗi lần đổi merge; cache chỉ dùng nếu khớp.
+- `parserVersion` tăng mỗi lần đổi merge (hiện **3**); cache chỉ dùng nếu khớp. Vị trí theo id cũ được map theo thời gian (§6.4).
 - Cache transcript 7 ngày; mở panel dùng cache ngay, refresh nền.
 - `chrome.storage.local` ~10MB; cap 50 video hoặc 5MB, LRU + nút xoá; xử lý `QUOTA_BYTES`.
 - Chỉ debounce ghi `progress:<id>`; flush khi `pagehide`/`visibilitychange`/click riff; serialize write queue.
@@ -745,7 +748,8 @@ riff/
 │   ├── background-router.ts     # stateless command router (ports)
 │   ├── background-transcript.ts # ANDROID fallback + parse in background
 │   ├── player-relay.ts          # MAIN ↔ isolated relay protocol
-│   ├── youtube.ts               # URL, track, srv3/json3 parse, merge, errors
+│   ├── youtube.ts               # URL, track, srv3/json3 parse, errors
+│   ├── segmentation.ts          # word timing, caption noise, sentence cuts (§6.4)
 │   ├── youtube-dom.ts           # video selection, visible layout, ad/live helpers
 │   ├── loop.ts                  # state machine + gap (engine)
 │   ├── drill.ts                 # drill state machine
@@ -827,7 +831,7 @@ riff/
 
 | File | Test |
 |---|---|
-| `lib/youtube.ts` | 6 dạng URL; chọn track manual→asr; parse srv3 `<p>` (bỏ `a="1"` rỗng); json3 ASR rolling dedupe; `end = next.t`; `dDurationMs` thiếu; `baseUrl` relative/escaped/đã có `fmt`; 200 body rỗng; client version cutoff; `pot` + `c=WEB`; live/age-restricted; min/max duration; pre-roll/tail; dấu phẩy soft boundary; `isYouTubeWatchUrl` cho `/watch` (loại Shorts/embed/trang chủ) |
+| `lib/youtube.ts` | 6 dạng URL; chọn track manual→asr; parse srv3 `<p>` (bỏ `a="1"` rỗng); json3 ASR rolling dedupe; `end = next.t`; `dDurationMs` thiếu; `baseUrl` relative/escaped/đã có `fmt`; 200 body rỗng; client version cutoff; `pot` + `c=WEB`; live/age-restricted; min/max duration; pre-roll/tail; chọn chỗ cắt theo §6.4 (`tests/lib/segmentation.test.ts`); `isYouTubeWatchUrl` cho `/watch` (loại Shorts/embed/trang chủ) |
 | `lib/in-page-panel.ts` | default surface `side`, width 360; clamp 320–560, NaN; zod/slice defaults cho profile cũ; mount chỉ khi explicitOpen + surface `in-page` + `/watch`; lifecycle đóng khi rời watch/surface `side`, không auto-mount khi quay lại; surface transition ghi side/in-page và close không đổi; message guard settings/width |
 | `app/popup/rules.ts` | `Hiện trên trang` chỉ enabled cho tab YouTube `/watch` (kể cả URL bị ẩn), hint theo tab; plan mở ghi `panelSurface` trước message, plan side gửi close đúng tab; reply malformed/không reply không phải thành công; copy lỗi `not-watch-page`/`no-youtube-tab`/`settings-unavailable` |
 | `app/sidepanel/rules/panel-surface.ts` | nhận `?surface=in-page`; side panel dormant khi index `in-page`, active khi `side`, loading khi chưa đọc; handoff mic chỉ trong iframe, Chrome <116 unsupported, thứ tự open → write → close |

@@ -13,6 +13,7 @@ import {
 } from '@/platform/vi-translation';
 import type { TranscriptResult } from '@riff/lib/messages';
 import type { StorageAreaLike } from '@riff/lib/storage';
+import { PARSER_VERSION } from '@riff/lib/youtube';
 
 const NOW = 10 * VI_CACHE_TTL_MS;
 const SEGMENTS = [{ id: 'seg_0', startMs: 0, endMs: 2_000, text: 'Xin chào' }];
@@ -20,6 +21,7 @@ const SEGMENTS = [{ id: 'seg_0', startMs: 0, endMs: 2_000, text: 'Xin chào' }];
 function record(overrides: Partial<ViCacheRecord> = {}): ViCacheRecord {
   return {
     version: 1,
+    parserVersion: PARSER_VERSION,
     fetchedAt: NOW - 1_000,
     preferNativeVi: true,
     translated: false,
@@ -40,7 +42,7 @@ const okResult: TranscriptResult = {
   translated: false,
   format: 'srv3',
   segments: SEGMENTS,
-  parserVersion: 2,
+  parserVersion: PARSER_VERSION,
 };
 
 function fakeArea(entries: Record<string, unknown>): StorageAreaLike & {
@@ -102,6 +104,13 @@ describe('parseViCacheRecord', () => {
         preferNativeVi: true,
         now: NOW,
       }),
+    ).toBeNull();
+  });
+
+  it('rejects a track cached by an older parser', () => {
+    const { parserVersion: _dropped, ...older } = record();
+    expect(
+      parseViCacheRecord(older, { preferNativeVi: true, now: NOW }),
     ).toBeNull();
   });
 

@@ -81,7 +81,7 @@ Những thứ này không tồn tại trên mobile. Vì vậy app mobile phải 
 | Nhóm | Hành vi |
 |---|---|
 | URL | Parse watch / youtu.be / shorts / embed / live; lấy `videoId` |
-| Caption | Chọn track EN manual/ASR, parse srv3/json3, gộp cue thành câu 4–12s |
+| Caption | Chọn track EN manual/ASR, parse srv3/json3, gộp từ thành câu 4–12s (design spec §6.4, 2026-12-24) |
 | Xem | Video liên tục, highlight câu đang phát, tap seek, auto-scroll có toggle |
 | Nghe chép | Queue tuần tự, ẩn đáp án, word diff, reveal/retry/skip, bỏ qua `[music]`/`♪…♪`, summary |
 | Luyện | Card một câu: Nghe mẫu / Ghi âm / Nghe giọng mình / Thử lại / Kiểm tra + Câu trước / Câu sau / Bỏ qua |
@@ -248,11 +248,12 @@ type Route =
 ```
 
 - Video sticky trên cùng; transcript cuộn dưới.
+- **Khoảng lặng ngắn (2026-12-24):** câu giờ kết thúc ngay sau từ cuối, nên highlight và phụ đề trong video giữ câu vừa qua nếu câu sau bắt đầu trong vòng 1,5s; lặng dài hơn thì ẩn.
 - Câu đang phát highlight; seek bằng nút **Phát** riêng từng dòng (`startMs + 50ms` qua `seekToSegment`) — bấm vào chữ không seek nữa (#210, quyết định chủ app 2026-12-13: hàng thụ động để chừa mặt cho tra từ bằng tap).
 - Auto-scroll bật/tắt trong Settings → Thiết lập chung; tạm dừng auto-scroll 3s sau khi người dùng chạm transcript.
 - **Phát nền ở Xem** (`Settings.backgroundAudio`, mobile-only, mặc định tắt): bật thì video đang phát/buffering ở Xem tiếp tục ra tiếng khi ẩn app hoặc khoá máy; chi tiết §8.8.
 - Nút loa từng câu đọc câu đó bằng TTS (OS TTS mặc định).
-- **Phụ đề trong video** (owner request 2026-12-15, thay quyết định bỏ overlay 2026-12-13): khi `Settings.pageSubtitle` bật, Player vẽ overlay ngay trên video ở chế độ **Xem** — câu đang phát (EN) và bản dịch VI của chính câu đó khi bật dịch (đang tải thì giữ dòng VI trống cho khỏi nhảy chiều cao, giống extension). Overlay nằm trong wrapper video của app (trên iframe YouTube, `pointer-events: none` để không chặn điều khiển video) và neo sát đáy video (`bottom: 0`, padding trong 4px — theo yêu cầu chủ app 2026-12-15), theo đúng `activeIndex` của transcript (ẩn ở khoảng trống/trước câu đầu/sau câu cuối), ẩn khi `adSuspected`, khi video đang ở Nghe chép hoặc Luyện (card bài tập đã hiện câu mục tiêu; không lộ đáp án), khi transcript rỗng. Không có content script hay thanh dưới video trên mobile; luôn dùng surface `in-video` của `lib/page-subtitle-style` (`resolvePageSubtitleStyle`), cùng field style `Settings.pageSubtitleStyle` với extension: chữ EN/VI mặc định trắng, viền tự động Drop Shadow, VI opacity 0.92, nền trong suốt; cỡ chữ adaptive theo bề rộng khung video qua container query `cqw`: EN `clamp(10px, 3.333cqw, 28px)`, VI `clamp(8px, 2.778cqw, 20px)`, nhân `sizePercent` (đạt ~12px/10px ở khung ~360px như look trước, tự phình tới trần 28px/20px của extension ở fullscreen landscape/tablet, còn khung ngang nhỏ ngoài fullscreen (24dvh cap) chạm sàn 10px/8px; preview Phụ đề vẫn dùng 12/10px đại diện), line-height 1.35, font/weight/italic/màu/cỡ/kiểu viền/độ đậm viền/nền tuỳ chỉnh giống extension (VI mặc định italic theo style dùng chung, owner 2026-12-15). Caption gốc của YouTube vẫn tắt (`cc_load_policy: 0`) để không lộ đáp án ở Nghe chép. Overlay là lớp app nên đi cùng app fullscreen stage (§8.2): vẫn phủ trên video khi phóng to; nút fullscreen native của YouTube bị tắt (`fs: 0`) để không mất overlay.
+- **Phụ đề trong video** (owner request 2026-12-15, thay quyết định bỏ overlay 2026-12-13): khi `Settings.pageSubtitle` bật, Player vẽ overlay ngay trên video ở chế độ **Xem** — câu đang phát (EN) và bản dịch VI của chính câu đó khi bật dịch (đang tải thì giữ dòng VI trống cho khỏi nhảy chiều cao, giống extension). Overlay nằm trong wrapper video của app (trên iframe YouTube, `pointer-events: none` để không chặn điều khiển video) và neo sát đáy video (`bottom: 0`, padding trong 4px — theo yêu cầu chủ app 2026-12-15), theo đúng `activeIndex` của transcript (ẩn ở khoảng trống dài hơn 1,5s/trước câu đầu/sau câu cuối), ẩn khi `adSuspected`, khi video đang ở Nghe chép hoặc Luyện (card bài tập đã hiện câu mục tiêu; không lộ đáp án), khi transcript rỗng. Không có content script hay thanh dưới video trên mobile; luôn dùng surface `in-video` của `lib/page-subtitle-style` (`resolvePageSubtitleStyle`), cùng field style `Settings.pageSubtitleStyle` với extension: chữ EN/VI mặc định trắng, viền tự động Drop Shadow, VI opacity 0.92, nền trong suốt; cỡ chữ adaptive theo bề rộng khung video qua container query `cqw`: EN `clamp(10px, 3.333cqw, 28px)`, VI `clamp(8px, 2.778cqw, 20px)`, nhân `sizePercent` (đạt ~12px/10px ở khung ~360px như look trước, tự phình tới trần 28px/20px của extension ở fullscreen landscape/tablet, còn khung ngang nhỏ ngoài fullscreen (24dvh cap) chạm sàn 10px/8px; preview Phụ đề vẫn dùng 12/10px đại diện), line-height 1.35, font/weight/italic/màu/cỡ/kiểu viền/độ đậm viền/nền tuỳ chỉnh giống extension (VI mặc định italic theo style dùng chung, owner 2026-12-15). Caption gốc của YouTube vẫn tắt (`cc_load_policy: 0`) để không lộ đáp án ở Nghe chép. Overlay là lớp app nên đi cùng app fullscreen stage (§8.2): vẫn phủ trên video khi phóng to; nút fullscreen native của YouTube bị tắt (`fs: 0`) để không mất overlay.
 - “⋮” mở Video actions: Dịch, Tra từ, `/btw`, Lưu/Xoá video.
 - Xoay ngang: app fullscreen stage giữ khung 16:9 vừa viewport, overlay vẫn hiện (xem §8.2).
 - “Học câu này” trên row → chuyển mode, giữ segment.
@@ -808,7 +809,9 @@ fetchAndroidTranscript(videoId, {
 
 Không dùng YouTube Data API chính thức (`captions.download` cần OAuth chủ video).
 
-Track selection / parse / merge: `lib/youtube.ts` nguyên.
+Track selection / parse: `lib/youtube.ts`; gộp câu: `lib/segmentation.ts` (design spec §6.4).
+
+**Cache theo parser (2026-12-24):** video đã lưu có `parserVersion` cũ được tải và gộp lại khi mở (lỗi/offline thì dùng tiếp bản cũ); cache `mobile:vi:<id>` cũng bỏ qua bản khác `parserVersion`. Câu đang làm map theo thời gian; câu trả lời Nghe chép không còn khớp bị bỏ.
 
 Lỗi và copy:
 
