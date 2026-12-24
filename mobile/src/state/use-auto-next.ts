@@ -4,6 +4,9 @@
  * down to a deadline and opens it, then hands the route the new video. The
  * same player takes it (see `use-player`). Off, it asks for nothing.
  *
+ * A change at the head of the queue while a next video is being chosen,
+ * counted down to or opened chooses again.
+ *
  * Cancelled by the card's Huỷ, by the player leaving the ended state (play,
  * seek, pause), by the app going to the background without Phát nền, and by
  * whoever owns the screen (`cancel`: mode, sheets, the notification's Dừng).
@@ -58,10 +61,20 @@ const STOP_COPY: Record<StopReason, string> = {
   unplayable: `${MAX_FAILURES} video liền không phát được nên đã dừng.`,
 };
 
+type From = { videoId: string; source: VideoSource | undefined };
+
 type Run = {
   abort: AbortController;
   /** Started by the video's end, so leaving the ended state cancels it. */
   fromEnd: boolean;
+  from: From;
+  /** A countdown is still owed before the next video opens. */
+  countdown: boolean;
+  /**
+   * The queued video that was first when this one was chosen, null for none;
+   * unset while the run itself changes the queue.
+   */
+  head?: string | null;
   ticker?: ReturnType<typeof setInterval>;
   /** Ends the countdown now. */
   go?: () => void;
@@ -122,9 +135,13 @@ export function useAutoNext(input: {
     [cancel],
   );
 
+  const queueHead = () =>
+    latest.current.session.queue.items()[0]?.videoId ?? null;
+
   /** True when that makes too many in a row. */
   const countUnplayable = (videoId: string) => {
     const { session } = latest.current;
+    session.queue.remove(videoId);
     session.done.add(videoId);
     session.failures += 1;
     if (session.failures < MAX_FAILURES) return false;
@@ -164,11 +181,17 @@ export function useAutoNext(input: {
 
   /** From `from` to the next video that can be played. */
   const change = async (
-    from: { videoId: string; source: VideoSource | undefined },
+    from: From,
     countdown: boolean,
+    fromEnd = countdown,
   ) => {
     endRun();
-    const run: Run = { abort: new AbortController(), fromEnd: countdown };
+    const run: Run = {
+      abort: new AbortController(),
+      fromEnd,
+      from,
+      countdown,
+    };
     runRef.current = run;
     const { signal } = run.abort;
     const { session, storage } = latest.current;
@@ -177,6 +200,7 @@ export function useAutoNext(input: {
     let after = from;
     let next: NextVideo;
     for (let first = true; ; first = false) {
+      run.head = queueHead();
       const step = await findNext(session, after, signal);
       if (signal.aborted) return;
       if ('stop' in step) {
@@ -187,6 +211,7 @@ export function useAutoNext(input: {
       if (first && countdown) {
         await countDown(run, next.video.title);
         if (signal.aborted) return;
+        run.countdown = false;
       }
       setCard({ phase: 'opening', title: next.video.title });
       let opened: Awaited<ReturnType<typeof openNext>>;
@@ -198,6 +223,8 @@ export function useAutoNext(input: {
       }
       if (signal.aborted) return;
       if (opened === 'opened') break;
+      // Taking it out of the queue is no change of the learner's plan.
+      run.head = undefined;
       if (countUnplayable(next.video.videoId)) {
         stop('unplayable');
         return;
@@ -213,7 +240,22 @@ export function useAutoNext(input: {
     latest.current.onAdvance(next.video.videoId, next.source);
   };
 
-  const { adapter, videoId, enabled, errorCode } = input;
+  const { adapter, videoId, enabled, errorCode, session } = input;
+  const changeRef = useRef(change);
+  changeRef.current = change;
+  const followRef = useRef<((state: number) => void) | null>(null);
+
+  useEffect(
+    () =>
+      session.queue.subscribe(() => {
+        const run = runRef.current;
+        if (run?.head === undefined || run.head === queueHead()) return;
+        void changeRef.current(run.from, run.countdown, run.fromEnd);
+      }),
+    // `queueHead` reads through `latest`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [session],
+  );
 
   useEffect(() => {
     if (adapter === null) return;
@@ -270,8 +312,10 @@ export function useAutoNext(input: {
       void change({ videoId: now.videoId, source: now.source }, true);
     };
     look();
+    followRef.current = follow;
     const unsubscribe = adapter.onStateChange(follow);
     return () => {
+      followRef.current = null;
       stopLooking();
       unsubscribe();
       // A countdown belongs to the player it started on.
@@ -324,6 +368,12 @@ export function useAutoNext(input: {
   useEffect(() => cancel, [cancel]);
 
   const playNow = useCallback(() => runRef.current?.go?.(), []);
+  /** The switch was just turned on: a video that has ended moves on now. */
+  const recheckEnd = useCallback(() => {
+    if (latest.current.adapter?.getState() === ENDED) {
+      followRef.current?.(ENDED);
+    }
+  }, []);
 
   return {
     card,
@@ -332,6 +382,7 @@ export function useAutoNext(input: {
     arriving,
     holding: card !== null || arriving,
     playNow,
+    recheckEnd,
     cancel,
   };
 }

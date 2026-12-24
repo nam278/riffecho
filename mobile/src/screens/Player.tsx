@@ -32,6 +32,7 @@ import {
   ArrowLeft,
   Focus,
   Languages,
+  ListVideo,
   LoaderCircle,
   Maximize2,
   Minimize2,
@@ -92,10 +93,12 @@ import type { Segment } from '@riff/lib/messages';
 import type { PlayerAdapter } from '@/platform/player';
 import { setSystemBarsHidden } from '@/platform/system-bars';
 import { ArticleExplainSheet } from '@/screens/ArticleExplainSheet';
+import { AutoNextOffer } from '@/screens/AutoNextOffer';
 import { DictationCard } from '@/screens/DictationCard';
 import { DictationSummary } from '@/screens/DictationSummary';
 import { DrillCard } from '@/screens/DrillCard';
 import { PracticePanel } from '@/screens/PracticePanel';
+import { QueuePanel } from '@/screens/QueuePanel';
 import { DictationGamePortrait } from '@/game/DictationGamePortrait';
 import { dictationGamePortraitKeyForEntityId } from '@/game/art';
 import { useHeldUntilTapEnds } from '@/state/use-held-until-tap-ends';
@@ -137,6 +140,7 @@ import { COUNTDOWN_MS, useAutoNext } from '@/state/use-auto-next';
 import { useBackgroundAudio } from '@/state/use-background-audio';
 import { useLiveTranscript } from '@/state/use-live-transcript';
 import { useLuyenSession } from '@/state/use-luyen';
+import { useQueued } from '@/state/play-queue';
 import { useManualAbSession } from '@/state/use-manual-ab';
 import { usePlayerMount, type PlayerState } from '@/state/use-player';
 import { useRecorder } from '@/state/use-recorder';
@@ -332,7 +336,15 @@ export function PlayerScreen({
   );
   if (player.status === 'ready') readyRef.current = player;
   const backgroundAudioOn = readyRef.current?.backgroundAudio ?? false;
-  const autoNextOn = readyRef.current?.autoNext ?? false;
+  // Turned on from the queue's line, after the video was loaded.
+  const [switchedOn, setSwitchedOn] = useState(false);
+  const autoNextOn = switchedOn || (readyRef.current?.autoNext ?? false);
+  const session = keptSession ?? ownSession;
+  const queued = useQueued(session.queue);
+  // A video on screen is not to come next as well.
+  useEffect(() => {
+    session.queue.remove(videoId);
+  }, [session, videoId]);
   const firstVideoRef = useRef(videoId);
   useEffect(
     () => () => {
@@ -488,7 +500,7 @@ export function PlayerScreen({
   // Set below, where the sheets are; read when a video ends.
   const sheetOpenRef = useRef(false);
   const autoNext = useAutoNext({
-    session: keptSession ?? ownSession,
+    session,
     storage,
     adapter,
     videoId: opened?.video.videoId ?? videoId,
@@ -1526,6 +1538,42 @@ export function PlayerScreen({
   const titleRef = useRef<HTMLHeadingElement | null>(null);
   const refocusTitle = useCallback(() => titleRef.current?.focus(), []);
 
+  // The queue (§6.3): a button with its count in Xem, and the list in place
+  // of the transcript. An empty queue shows nothing.
+  const [queueOpen, setQueueOpen] = useState(false);
+  const [queueSaid, setQueueSaid] = useState('');
+  // The shared Button drops `ref` on React 18: it is found in its bar.
+  const queueBarRef = useRef<HTMLDivElement | null>(null);
+  const queueBarShown = watching && queued.length > 0;
+  const queueShown = queueBarShown && queueOpen;
+  useBackDismiss(queueShown, () => setQueueOpen(false));
+  useEffect(() => {
+    if (!watching) setQueueOpen(false);
+  }, [watching]);
+  // The last one gone takes its controls along: the focus goes to the title.
+  const queuedCountRef = useRef(queued.length);
+  useEffect(() => {
+    const before = queuedCountRef.current;
+    queuedCountRef.current = queued.length;
+    if (queued.length > 0 || before === 0) return;
+    setQueueOpen(false);
+    if (document.activeElement === document.body) refocusTitle();
+  }, [queued.length, refocusTitle]);
+  const switchAutoNextOn = () => {
+    setSwitchedOn(true);
+    setQueueSaid('Đã bật Tự chuyển video.');
+    // Its button goes with the line.
+    queueBarRef.current?.querySelector('button')?.focus();
+    void storage.updateSettings({ autoNext: true }).catch(() => {
+      setSwitchedOn(false);
+      setQueueSaid('Chưa bật được Tự chuyển video.');
+    });
+  };
+  const { recheckEnd } = autoNext;
+  useEffect(() => {
+    if (switchedOn) recheckEnd();
+  }, [recheckEnd, switchedOn]);
+
   // A/B work is not pulled from under the learner: starting it drops a retry
   // still waiting, and captions already here wait until it is off screen.
   // An A/B panel left open in another mode is not on screen.
@@ -1891,7 +1939,8 @@ export function PlayerScreen({
   }, [dictationEntries]);
 
   const xemScroll = useXemScroll({
-    watching,
+    // The queue takes the list's place: coming back is entering it anew.
+    watching: watching && !queueShown,
     player,
     playing,
     videoSeen,
@@ -2401,6 +2450,31 @@ export function PlayerScreen({
         </div>
       ) : null}
 
+      <p className="sr-only" data-queue-announcement="" role="status">
+        {queueSaid}
+      </p>
+      {queueBarShown ? (
+        <div
+          className={`flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 px-4 pb-2 ${focus ? 'pt-2' : ''}`}
+          data-queue-bar=""
+          ref={queueBarRef}
+        >
+          <Button
+            aria-expanded={queueOpen}
+            className="min-h-11 shrink-0 px-3 text-sm font-bold"
+            onClick={() => setQueueOpen((open) => !open)}
+            type="button"
+            variant={queueOpen ? 'default' : 'outline'}
+          >
+            <ListVideo aria-hidden="true" className="size-4" />
+            Hàng chờ · {queued.length}
+          </Button>
+          {player.status === 'ready' && !autoNextOn ? (
+            <AutoNextOffer onSwitchOn={switchAutoNextOn} />
+          ) : null}
+        </div>
+      ) : null}
+
       {/* The game only above the practice cards, like the extension footer:
           Xem never shows it, and a manual A/B range cannot commit checks. */}
       <PracticePanel
@@ -2464,7 +2538,11 @@ export function PlayerScreen({
         </p>
       ) : null}
 
-      {mainView === 'not-found' ? (
+      {queueShown ? (
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-1 pb-[calc(0.5rem+var(--tab-bar-clearance))]">
+          <QueuePanel onAnnounce={setQueueSaid} queue={session.queue} />
+        </div>
+      ) : mainView === 'not-found' ? (
         <p className="px-4 py-3 font-bold text-destructive" role="alert">
           Không tìm thấy video này trong thư viện. Quay lại Home và mở lại từ
           danh sách.
