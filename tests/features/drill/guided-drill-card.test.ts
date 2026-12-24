@@ -152,3 +152,43 @@ describe('the Luyện card', () => {
     expect(scroller.querySelector('button')).toBeNull();
   });
 });
+
+/** A sample pass under way. */
+const playing = { loopPhase: 'playing' } as const;
+const button = (node: HTMLElement, name: string) =>
+  [...node.querySelectorAll('button')].find(
+    (item) => item.textContent?.trim() === name,
+  );
+
+describe('the Luyện card while audio plays', () => {
+  it('turns only the playback row into Dừng after a check', () => {
+    const node = render({
+      take,
+      checkResult: checkDictation(TARGET, 'we went to beach'),
+      ...playing,
+    });
+
+    expect(node.textContent).toContain('Máy nghe nghe được');
+    expect(button(node, 'Dừng')).toBeDefined();
+    expect(button(node, 'Thử lại')).toBeDefined();
+    expect(button(node, 'Nghe mẫu')).toBeUndefined();
+  });
+
+  it('keeps Kiểm tra where it was before a check', () => {
+    const node = render({ take, checkGate: ready, ...playing });
+
+    expect(button(node, 'Dừng')).toBeDefined();
+    expect(button(node, 'Thử lại')).toBeDefined();
+    expect(button(node, 'Kiểm tra')).toBeDefined();
+  });
+
+  it('never cuts the target sentence short', () => {
+    for (const patch of [{}, { take }]) {
+      const sentence = [...render(patch).querySelectorAll('p')].find(
+        (item) => item.textContent === TARGET,
+      )!;
+
+      expect(sentence.className).not.toMatch(/line-clamp|truncate/);
+    }
+  });
+});

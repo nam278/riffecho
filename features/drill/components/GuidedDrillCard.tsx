@@ -369,21 +369,20 @@ export function GuidedDrillCard({
       );
     }
 
-    if (activePlaying) {
-      return (
-        <div className="mt-2">
-          <Button
-            aria-label="Dừng phát"
-            className={cn(actionClass, STOP)}
-            onClick={onStop}
-            type="button"
-            variant="destructive"
-          >
-            <Square aria-hidden="true" className="size-4 fill-current" />
-            Dừng
-          </Button>
-        </div>
-      );
+    const stopPlayingButton = (
+      <Button
+        aria-label="Dừng phát"
+        className={cn(actionClass, STOP)}
+        onClick={onStop}
+        type="button"
+        variant="destructive"
+      >
+        <Square aria-hidden="true" className="size-4 fill-current" />
+        Dừng
+      </Button>
+    );
+    if (activePlaying && !hasTake) {
+      return <div className="mt-2">{stopPlayingButton}</div>;
     }
 
     if (!hasRange) {
@@ -404,7 +403,9 @@ export function GuidedDrillCard({
     }
 
     if (hasTake) {
-      const playbackActions = (
+      const playbackActions = activePlaying ? (
+        stopPlayingButton
+      ) : (
         <div className="grid grid-cols-2 gap-1.5">
           <Button
             aria-label="Nghe mẫu"
@@ -558,19 +559,18 @@ export function GuidedDrillCard({
         </Button>
       </div>
 
-      {/* With a take the words scroll and the buttons stay. Column-reverse
+      {/* The words scroll and the buttons stay. With a take, column-reverse
           opens the scroller at its end: the diff, or what was just heard. */}
       <div
-        className={
-          hasTake
-            ? 'flex min-h-14 flex-col-reverse overflow-y-auto overscroll-contain'
-            : 'contents'
-        }
+        className={cn(
+          'flex min-h-14 overflow-y-auto overscroll-contain',
+          hasTake ? 'flex-col-reverse' : 'flex-col',
+        )}
         data-answer-scroll={hasTake ? '' : undefined}
       >
-        <div className={hasTake ? 'shrink-0' : 'contents'}>
+        <div className="shrink-0">
           {sentenceText ? (
-            <p className="mt-1 line-clamp-2 shrink-0 text-[13px] leading-snug font-bold">
+            <p className="mt-1 shrink-0 text-[13px] leading-snug font-bold">
               {sentenceText}
             </p>
           ) : null}
