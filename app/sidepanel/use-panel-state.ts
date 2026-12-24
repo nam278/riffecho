@@ -40,7 +40,11 @@ import {
   normalizeSentenceSelection,
   resolveSentenceExplainRoute,
 } from '@/lib/sentence-explain';
-import { nextSegmentText, previousSegmentText } from '@/lib/translation';
+import {
+  nextSegmentText,
+  previousSegmentText,
+  sentenceCell,
+} from '@/lib/translation';
 
 import { usePracticeModePreference } from './hooks/usePracticeModePreference';
 import { sendRouteMessage } from './messaging';
@@ -470,11 +474,10 @@ export function usePanelState() {
   const translationContextAfter = modeCapabilities.dictation
     ? ''
     : nextSegmentText(view.segments ?? [], translationSegment?.id ?? null);
+  // The stretch whose translated lines are this sentence's, not the playback
+  // range: the list maps the same cells.
   const translationRange = translationSegment
-    ? {
-        startMs: translationSegment.startMs,
-        endMs: translationSegment.endMs,
-      }
+    ? sentenceCell(view.segments ?? [], translationSegment)
     : null;
   const translation = useRiffTranslation({
     enabled:

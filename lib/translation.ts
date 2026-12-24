@@ -247,88 +247,63 @@ export function activeSourceFor(
   return PENDING_SOURCE[source];
 }
 
-/** How far outside the riff a translated cue may still be a match. */
-export const TRANSLATION_NEAREST_MS = 500;
 function cleanCueText(text: string): string {
   return text.replace(/\s+/g, ' ').trim();
 }
 
 /**
- * Pick the translated caption text for `[startMs, endMs]`: the cues that play
- * mostly inside the range (their midpoint), else the one with the longest
- * overlap, else the nearest within 500ms, otherwise null. A sentence can
- * start and end inside a cue, so plain overlap would repeat the neighbour's
- * line. Cues are joined in time order with duplicate text removed.
+ * The stretch of timeline whose translated lines belong to one sentence: from
+ * its start to the next sentence's start, the first from 0 and the last open.
+ * Together the cells cover the timeline, so every line belongs to exactly one
+ * sentence. A range that is none of the sentences is kept as it is.
+ */
+export function sentenceCell(
+  sentences: readonly Pick<Segment, 'startMs'>[],
+  sentence: Pick<Segment, 'startMs' | 'endMs'>,
+): { startMs: number; endMs: number } {
+  let known = false;
+  let first = true;
+  let next = Number.POSITIVE_INFINITY;
+  for (const { startMs } of sentences) {
+    if (startMs < sentence.startMs) first = false;
+    else if (startMs === sentence.startMs) known = true;
+    else if (startMs < next) next = startMs;
+  }
+  return known
+    ? { startMs: first ? 0 : sentence.startMs, endMs: next }
+    : { startMs: sentence.startMs, endMs: sentence.endMs };
+}
+
+/**
+ * The translated lines of `[startMs, endMs)`, a sentence cell: those whose
+ * midpoint falls in it, joined in time order with duplicate text removed, or
+ * null. A line is never borrowed from outside the range, which would repeat a
+ * neighbour's.
  */
 export function translationForRange(
   segments: readonly Pick<Segment, 'startMs' | 'endMs' | 'text'>[],
   startMs: number,
   endMs: number,
-  nearestMs: number = TRANSLATION_NEAREST_MS,
 ): string | null {
-  if (
-    !Number.isFinite(startMs) ||
-    !Number.isFinite(endMs) ||
-    endMs <= startMs
-  ) {
+  if (!(endMs > startMs)) {
     return null;
   }
 
-  const touching = segments.filter(
-    (segment) => segment.endMs > startMs && segment.startMs < endMs,
-  );
-  const inside = touching.filter((segment) => {
-    const middle = (segment.startMs + segment.endMs) / 2;
-    return middle >= startMs && middle < endMs;
-  });
-  const overlap = (segment: Pick<Segment, 'startMs' | 'endMs'>) =>
-    Math.min(segment.endMs, endMs) - Math.max(segment.startMs, startMs);
-  const longest = touching.reduce<(typeof touching)[number] | null>(
-    (best, segment) =>
-      best === null || overlap(segment) > overlap(best) ? segment : best,
-    null,
-  );
-  const overlapping = (
-    inside.length > 0 || longest === null ? inside : [longest]
-  ).sort((a, b) => a.startMs - b.startMs);
+  const inside = segments
+    .filter((segment) => {
+      const middle = (segment.startMs + segment.endMs) / 2;
+      return middle >= startMs && middle < endMs;
+    })
+    .sort((a, b) => a.startMs - b.startMs);
 
-  const parts: string[] = [];
-  const seen = new Set<string>();
-  for (const segment of overlapping) {
-    const text = cleanCueText(segment.text);
-    if (text && !seen.has(text)) {
-      seen.add(text);
-      parts.push(text);
-    }
-  }
-  if (parts.length > 0) {
-    return parts.join(' ');
-  }
-
-  let best: { distance: number; text: string } | null = null;
-  for (const segment of segments) {
-    const text = cleanCueText(segment.text);
-    if (!text) {
-      continue;
-    }
-    const distance =
-      segment.endMs <= startMs
-        ? startMs - segment.endMs
-        : segment.startMs >= endMs
-          ? segment.startMs - endMs
-          : 0;
-    if (distance > nearestMs) {
-      continue;
-    }
-    if (best === null || distance < best.distance) {
-      best = { distance, text };
-    }
-  }
-  return best?.text ?? null;
+  const parts = new Set(
+    inside.map((segment) => cleanCueText(segment.text)).filter(Boolean),
+  );
+  return parts.size > 0 ? [...parts].join(' ') : null;
 }
 
 /**
- * Map every riff to the Vietnamese cue that overlaps it. YouTube returns the
+ * Map every riff to the Vietnamese lines of its cell. YouTube returns the
  * whole `tlang=vi` track in one fetch, so the list can show all translations
  * without waiting for scroll.
  */
@@ -338,7 +313,8 @@ export function segmentTranslationsFromCues(
 ): Map<string, string> {
   const translations = new Map<string, string>();
   for (const segment of segments) {
-    const text = translationForRange(cues, segment.startMs, segment.endMs);
+    const cell = sentenceCell(segments, segment);
+    const text = translationForRange(cues, cell.startMs, cell.endMs);
     if (text !== null) {
       translations.set(segment.id, text);
     }

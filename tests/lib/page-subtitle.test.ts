@@ -117,6 +117,18 @@ describe('pageSubtitleAiPrefetchTargets', () => {
     ).toEqual([targets[1], targets[2]]);
   });
 
+  it('counts a line in the silence after a sentence as that sentence', () => {
+    const gapped = [
+      { id: 'a', startMs: 0, endMs: 2000 },
+      { id: 'b', startMs: 9000, endMs: 11_000 },
+    ];
+    expect(
+      pageSubtitleAiPrefetchTargets(targets.slice(0, 2), gapped, [
+        { startMs: 5000, endMs: 6500, text: 'A vi' },
+      ]),
+    ).toEqual([targets[1]]);
+  });
+
   it('keeps every target when there is no native track', () => {
     expect(pageSubtitleAiPrefetchTargets(targets, segments, null)).toEqual(
       targets,
