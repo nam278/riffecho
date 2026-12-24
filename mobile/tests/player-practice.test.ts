@@ -530,6 +530,31 @@ describe('a pass cut by an ad or a jump (§8.2)', () => {
     expect(env.audios[0]?.pause).toHaveBeenCalled();
   });
 
+  it.each([
+    ['dictation', 'practice'],
+    ['practice', 'dictation'],
+  ] as const)('ends the pass and its notice going %s → %s', async (from, to) => {
+    await mount(from);
+    const play = () =>
+      tap(textButton('Nghe câu') ?? button('Nghe mẫu một lượt'));
+    await play();
+    await jumpAway();
+    mode = to;
+    await renderPlayer();
+    await advance(100);
+    expect(banner()).toBeUndefined();
+
+    mode = from;
+    await renderPlayer();
+    await advance(100);
+    await tap(button(from === 'practice' ? 'Nghe mẫu một lượt' : 'Phát câu 1'));
+    expect(adapter.media.state).toBe(1);
+    mode = to;
+    await renderPlayer();
+    await advance(100);
+    expect(adapter.media.state).toBe(2);
+  });
+
   it('drops the notice with the sentence or the mode', async () => {
     await mount('practice');
     await tap(button('Nghe mẫu một lượt'));

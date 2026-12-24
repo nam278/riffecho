@@ -1275,6 +1275,11 @@ export function PlayerScreen({
     void liveRef.current.resetSession();
     setLuyenCheckResult(null);
   }, [luyenMode, luyenSegmentId, stopDictationPlayback]);
+  // Nghe chép → Luyện keeps the practice player enabled, so end its pass (and
+  // any cut-pass notice) here; the leaving-Luyện effect covers the way back.
+  useEffect(() => {
+    if (luyenMode) stopDictationPlayback();
+  }, [luyenMode, stopDictationPlayback]);
   const wasLuyenModeRef = useRef(false);
   useEffect(() => {
     if (wasLuyenModeRef.current && !luyenMode) {
