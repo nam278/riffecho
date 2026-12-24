@@ -72,6 +72,15 @@
   color: var(--background);
 }
 
+/* The back of a card still to be won: a printed pattern. */
+.riff-card-back {
+  background-image: repeating-linear-gradient(
+    45deg,
+    color-mix(in oklab, var(--foreground) 9%, transparent) 0 4px,
+    transparent 4px 10px
+  );
+}
+
 @keyframes riff-game-word {
   from {
     opacity: 0;

@@ -615,3 +615,19 @@ describe('Tàng Kinh Các empty shelf', () => {
     expect(shelf(2, ['q3-chapter-1'])).toEqual(['neutral', 'neutral', null]);
   });
 });
+
+describe('card tiers in the collection', () => {
+  it('gives each held line its tier and a locked one none', () => {
+    const [volume] = dictationGameLibraryVolumes({
+      runs: 0,
+      scriptures: [],
+      ngos: ['ngo-1', 'ngo-2'],
+      tiers: { 'ngo-2': 'epic', 'ngo-3': 'rare' },
+      tribulation: 2,
+    });
+
+    expect(
+      volume!.ngoGroups[0]!.lines.slice(0, 3).map((line) => line.tier),
+    ).toEqual(['common', 'epic', null]);
+  });
+});

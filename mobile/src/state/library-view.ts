@@ -26,6 +26,8 @@ import {
   type DictationGameNgoId,
   type DictationGameScriptureId,
   type DictationGameScripturePage,
+  type DictationGameStoredTier,
+  type DictationGameTier,
   type DictationGameVolume,
 } from '@riff/lib/dictation-game';
 
@@ -43,7 +45,6 @@ export const DICTATION_GAME_LIBRARY_EMPTY =
 export const DICTATION_GAME_LIBRARY_EMPTY_VOLUME =
   'Quyển này chưa mở trang kinh nào.';
 export const DICTATION_GAME_LIBRARY_BACK_TO_PRACTICE = 'Quay lại luyện';
-export const DICTATION_GAME_LIBRARY_UNREAD_NGO = 'Chưa ngộ';
 export const DICTATION_GAME_LIBRARY_PREVIOUS = 'Trang trước';
 export const DICTATION_GAME_LIBRARY_NEXT = 'Trang sau';
 export const DICTATION_GAME_LIBRARY_CLOSE_LABEL = 'Đóng';
@@ -190,7 +191,14 @@ export type DictationGameLibraryNgoLine = {
   opened: boolean;
   /** Null while locked: the line is only readable after its check. */
   text: string | null;
+  /** Card tier; null while locked. */
+  tier: DictationGameTier | null;
 };
+
+/** `play.tiers`: only cards above Thường are listed. */
+type DictationGameTiers = Readonly<
+  Partial<Record<string, DictationGameStoredTier>>
+>;
 
 export type DictationGameLibraryNgoGroup = {
   chapter: number;
@@ -227,6 +235,8 @@ export type DictationGameLibraryProfileSlice = {
   ngos: readonly string[];
   /** `journey.tribulation`, highlighting the current chapter of the active quyển. */
   tribulation: number;
+  /** `play.tiers`. */
+  tiers?: DictationGameTiers;
 };
 
 export type DictationGameLibraryReaderPage = {
@@ -366,6 +376,7 @@ export function dictationGameLibraryNgoGroups(
   ngos: readonly string[],
   tribulation: number,
   volume: DictationGameVolume,
+  tiers: DictationGameTiers = {},
 ): DictationGameLibraryNgoGroup[] {
   const opened = openedNgoIds(ngos, [volume]);
   const completed = Number.isFinite(tribulation)
@@ -389,6 +400,7 @@ export function dictationGameLibraryNgoGroups(
           tribulation: ngo.tribulation,
           opened: lineOpened,
           text: lineOpened ? ngo.text : null,
+        tier: lineOpened ? (tiers[ngo.id] ?? 'common') : null,
         };
       });
 
@@ -456,6 +468,7 @@ export function dictationGameLibraryVolumes(
         profile.ngos,
         volume.number === active.number ? profile.tribulation : 0,
         volume,
+        profile.tiers,
       ).map((group) =>
         volume.number === active.number
           ? group

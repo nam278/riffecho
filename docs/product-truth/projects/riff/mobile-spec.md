@@ -378,7 +378,7 @@ type Route =
 - Full-screen tab, không drawer.
 - **Gọn (2026-12-24, lệch extension):** lề 16px (cả Tàng Kinh Các); dòng dưới tiêu đề không lặp Cấp (đã có ở hàng chỉ số). Chặng chưa tới thu còn một hàng: số, tên, icon khoá (đọc là “Chưa tới”), đếm kiếp nạn; chủ đề, boss, đồng hành xem trong sheet chi tiết. Chặng đang đi/đã qua giữ đủ chi tiết.
 - Map dọc 9 chặng/quyển; boss node; tap xem chi tiết.
-- Tàng Kinh Các: chọn quyển, list 9 trang + final; reader full-screen; arrow keys chỉ dành cho tablet có keyboard (optional).
+- Tàng Kinh Các: chọn quyển, list 9 trang + final; reader full-screen; arrow keys chỉ dành cho tablet có keyboard (optional). Tab **Ngộ** là lưới thẻ dùng chung với extension (`components/game/NgoCardGrid.tsx`, design spec “Tàng Kinh Các”, 2026-12-24): 9 chặng × 9 thẻ, ba cột, thẻ lớn có **Chia sẻ**; Android back đóng thẻ lớn trước khi rời màn hình.
 - Thỉnh Kinh: thẻ ghi rõ kết quả ván/quyển kế và áp dụng ngay khi bấm (như extension `PrestigeCard` — không bước xác nhận thứ hai vì Thỉnh Kinh không phá dữ liệu), reset journey, mở quyển kế; giữ level/XP/streak/scripture/ngộ.
 - Xoá hành trình: xác nhận 2 bước; chỉ xoá `game:dictation` + `game:play`.
 - **Luật game mới (2026-12-24, cùng engine `lib/dictation-game` và storage với extension, design spec §22):** XP không bao giờ giảm; boss 400 HP cần nhiều câu; ở kiếp boss, hàng game thay “Kiếp n/81” bằng “Boss hp/400”, dòng thưởng ghi “Boss mất D HP” hoặc tên tiểu yêu chạy mất; chặng đã qua mà thiếu trang ghi “Đã qua kiếp nạn · Chưa mở trang”.

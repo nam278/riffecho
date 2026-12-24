@@ -204,3 +204,19 @@ describe('reader order + collection counters', () => {
     expect(complete).toBe('Đủ 9/9 trang chặng — bản đầy đủ.');
   });
 });
+
+describe('card tiers in the collection', () => {
+  it('gives each held line its tier and a locked one none', () => {
+    const [volume] = dictationGameLibraryVolumes({
+      runs: 0,
+      scriptures: [],
+      ngos: ['ngo-1', 'ngo-2'],
+      tiers: { 'ngo-2': 'epic', 'ngo-3': 'rare' },
+      tribulation: 2,
+    });
+
+    expect(
+      volume!.ngoGroups[0]!.lines.slice(0, 3).map((line) => line.tier),
+    ).toEqual(['common', 'epic', null]);
+  });
+});

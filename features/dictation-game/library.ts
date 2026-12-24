@@ -33,6 +33,8 @@ import {
   type DictationGameNgoId,
   type DictationGameScriptureId,
   type DictationGameScripturePage,
+  type DictationGameStoredTier,
+  type DictationGameTier,
 } from '@/lib/dictation-game';
 
 import { dictationGameVolumeLabel } from './copy';
@@ -84,7 +86,14 @@ export type DictationGameLibraryNgoLine = {
   opened: boolean;
   /** Null while locked: the line is only readable after its check. */
   text: string | null;
+  /** Card tier; null while locked. */
+  tier: DictationGameTier | null;
 };
+
+/** `play.tiers`: only cards above Thường are listed. */
+type DictationGameTiers = Readonly<
+  Partial<Record<string, DictationGameStoredTier>>
+>;
 
 export type DictationGameLibraryNgoGroup = {
   chapter: number;
@@ -126,6 +135,8 @@ export type DictationGameLibraryProfileSlice = {
   ngos: readonly string[];
   /** `journey.tribulation`, highlighting the current chapter of the active quyển. */
   tribulation: number;
+  /** `play.tiers`. */
+  tiers?: DictationGameTiers;
 };
 
 export type DictationGameLibraryReaderPage = {
@@ -267,6 +278,7 @@ export function dictationGameLibraryNgoGroups(
   ngos: readonly string[],
   tribulation: number,
   volume: DictationGameVolume,
+  tiers: DictationGameTiers = {},
 ): DictationGameLibraryNgoGroup[] {
   const opened = openedNgoIds(ngos, [volume]);
   const completed = Number.isFinite(tribulation)
@@ -290,6 +302,7 @@ export function dictationGameLibraryNgoGroups(
         tribulation: ngo.tribulation,
         opened: lineOpened,
         text: lineOpened ? ngo.text : null,
+        tier: lineOpened ? (tiers[ngo.id] ?? 'common') : null,
       };
     });
 
@@ -360,6 +373,7 @@ export function dictationGameLibraryVolumes(
         profile.ngos,
         volume.number === active.number ? profile.tribulation : 0,
         volume,
+        profile.tiers,
       ).map((group) =>
         volume.number === active.number
           ? group

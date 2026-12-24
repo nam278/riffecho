@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   dictationGameBattlePage,
+  dictationGameNgoCardView,
   dictationGameBattleView,
 } from '@/components/game/battle-view';
 import {
@@ -338,5 +339,23 @@ describe('the page a fallen boss leaves', () => {
 
   it('is nothing for an unknown id', () => {
     expect(dictationGameBattlePage('chapter-99', null)).toBeNull();
+  });
+});
+
+describe('a card of the collection', () => {
+  it('is the large card of one held line', () => {
+    const ngo = DICTATION_GAME_VOLUME_1.ngos[11]!;
+
+    expect(dictationGameNgoCardView(ngo.id, 'epic')).toEqual({
+      tier: 'epic',
+      tierName: 'Cực phẩm',
+      changeName: null,
+      text: ngo.text,
+      place: 'Quyển 1 · Chặng 2 · Ngộ #12',
+    });
+  });
+
+  it('is nothing for an unknown id', () => {
+    expect(dictationGameNgoCardView('ngo-999', 'common')).toBeNull();
   });
 });

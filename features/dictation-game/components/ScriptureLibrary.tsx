@@ -6,17 +6,25 @@
  *
  * Full-height bottom sheet on a narrow panel, centered dialog on a wide one,
  * following the same `useNarrowPanel` split as `/btw`. Two tabs: the ten-card
- * shelf and the 81 ngộ lines grouped by chapter. It reads `game:dictation`
+ * shelf and the ngộ card collection (ticket H3). It reads the stored game
  * itself when opened (never through `useDictationGame`), so it also works
  * while the game is off, and it never writes.
  *
- * Cards open the nested `ScriptureReader`; Base UI keeps focus in the top
- * modal, closes only the reader on Escape and returns focus to the card.
+ * Cards open the nested `ScriptureReader` or the large card; Base UI keeps
+ * focus in the top modal, closes only it on Escape and returns focus to the
+ * card.
  */
 
 import { BookOpenText, Lock, Share2, X } from 'lucide-react';
 import { useMemo, useState, type ElementType } from 'react';
 
+import { BattleCardDialog } from '@/components/game/BattleDialogs';
+import { dictationGameNgoCardView } from '@/components/game/battle-view';
+import {
+  NgoCardGrid,
+  type NgoCardChapter,
+  type NgoCardLine,
+} from '@/components/game/NgoCardGrid';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -49,7 +57,7 @@ import {
   DICTATION_GAME_LIBRARY_RETRY,
   DICTATION_GAME_LIBRARY_TITLE,
   DICTATION_GAME_LIBRARY_UNAVAILABLE,
-  DICTATION_GAME_LIBRARY_UNREAD_NGO,
+  DICTATION_GAME_SHARE_ACTION,
   dictationGameNgoShareLabel,
 } from '../copy';
 import { useDictationGameShare } from '../hooks/useDictationGameShare';
@@ -85,12 +93,16 @@ const SHELF_LOCKED_CLASS =
 
 export function ScriptureLibrary({ open, onOpenChange }: ScriptureLibraryProps) {
   const narrow = useNarrowPanel();
-  const { status, profile, retry } = useScriptureLibraryProfile(open);
+  const { status, profile, tiers, retry } = useScriptureLibraryProfile(open);
   const { busy: sharing, exportCard } = useDictationGameShare();
   const [tab, setTab] = useState<'pages' | 'ngos'>('pages');
   const [pickedVolume, setPickedVolume] = useState<number | null>(null);
   const [readingId, setReadingId] =
     useState<DictationGameScriptureId | null>(null);
+  const [openedCard, setOpenedCard] = useState<{
+    line: NgoCardLine;
+    chapter: NgoCardChapter;
+  } | null>(null);
 
   const scriptures = profile?.journey.scriptures ?? EMPTY_IDS;
   const ngos = profile?.journey.ngos ?? EMPTY_IDS;
@@ -100,11 +112,19 @@ export function ScriptureLibrary({ open, onOpenChange }: ScriptureLibraryProps) 
   // Grouped by quyển; the screen opens on the quyển being played and the
   // learner's pick lasts until the library closes.
   const volumes = useMemo(
-    () => dictationGameLibraryVolumes({ runs, scriptures, ngos, tribulation }),
-    [runs, scriptures, ngos, tribulation],
+    () =>
+      dictationGameLibraryVolumes({
+        runs,
+        scriptures,
+        ngos,
+        tribulation,
+        tiers,
+      }),
+    [runs, scriptures, ngos, tribulation, tiers],
   );
   const volume = dictationGameLibraryVolumeSelection(volumes, pickedVolume);
   const { cards, ngoGroups, pageProgress, ngoProgress } = volume;
+  const playing = volumes.find((entry) => entry.active)?.number ?? volume.number;
   const readerPages = useMemo(
     () => dictationGameLibraryReaderPages(scriptures),
     [scriptures],
@@ -127,6 +147,7 @@ export function ScriptureLibrary({ open, onOpenChange }: ScriptureLibraryProps) 
   const handleOpenChange = (next: boolean) => {
     if (!next) {
       setReadingId(null);
+      setOpenedCard(null);
       setPickedVolume(null);
     }
     onOpenChange(next);
@@ -238,8 +259,8 @@ export function ScriptureLibrary({ open, onOpenChange }: ScriptureLibraryProps) 
               ) : null}
               {ngoProgress !== null ? (
                 <div className="flex items-center justify-between gap-2">
-                  <p className="text-[10px] font-black tracking-[0.08em] text-muted-foreground uppercase">
-                    {ngoProgress.total} dòng ngộ
+                  <p className="text-[11px] font-black tracking-[0.08em] text-muted-foreground uppercase">
+                    {ngoProgress.total} thẻ ngộ
                   </p>
                   <p aria-live="polite" className="shrink-0 text-xs font-black whitespace-nowrap">
                     {ngoProgress.label}
@@ -247,82 +268,22 @@ export function ScriptureLibrary({ open, onOpenChange }: ScriptureLibraryProps) 
                 </div>
               ) : null}
 
-              {ngoGroups.map((group) => (
-                <section
-                  aria-current={group.current ? 'step' : undefined}
-                  className={cn(
-                    'rounded-md border-2 px-2 py-1.5',
-                    group.current
-                      ? 'border-primary bg-primary/5'
-                      : 'border-foreground/20 bg-card/70',
-                  )}
-                  key={group.chapter}
-                >
-                  <div className="flex items-baseline justify-between gap-2">
-                    <p className="text-[11px] leading-tight font-black">
-                      Chặng {group.chapter} · {group.chapterName}
-                    </p>
-                    <p className="shrink-0 text-[10px] font-black text-muted-foreground">
-                      {group.openedCount}/{group.total}
-                    </p>
-                  </div>
-                  <p className="text-[10px] leading-snug font-bold text-muted-foreground">
-                    {group.theme}
-                  </p>
-                  {group.current ? (
-                    <p className="mt-1 inline-flex rounded-sm border border-primary px-1 text-[8px] font-black tracking-[0.08em] text-primary uppercase">
-                      {DICTATION_GAME_LIBRARY_CURRENT_CHAPTER}
-                    </p>
-                  ) : null}
-                  <ul className="mt-1 flex flex-col gap-1">
-                    {group.lines.map((line) => (
-                      <li
-                        className={cn(
-                          'flex items-start gap-1.5 text-[11px] leading-snug',
-                          line.opened
-                            ? 'font-bold'
-                            : 'font-bold text-muted-foreground',
-                        )}
-                        key={line.id}
-                      >
-                        <span className="mt-px w-4 shrink-0 text-right text-[9px] font-black text-muted-foreground tabular-nums">
-                          {line.tribulation}
-                        </span>
-                        <span className="min-w-0 flex-1">
-                          {line.text ?? DICTATION_GAME_LIBRARY_UNREAD_NGO}
-                        </span>
-                        {line.opened ? (
-                          <Button
-                            aria-label={dictationGameNgoShareLabel(
-                              line.tribulation,
-                            )}
-                            className="-my-0.5 size-6 shrink-0 text-muted-foreground hover:text-foreground"
-                            disabled={sharing}
-                            onClick={() => {
-                              void exportCard(
-                                dictationGameShareNgoCard({
-                                  volume: volume.number,
-                                  tribulation: line.tribulation,
-                                  chapter: group.chapter,
-                                  chapterName: group.chapterName,
-                                  opened: line.opened,
-                                  text: line.text,
-                                }),
-                              );
-                            }}
-                            size="icon-xs"
-                            title={dictationGameNgoShareLabel(line.tribulation)}
-                            type="button"
-                            variant="ghost"
-                          >
-                            <Share2 aria-hidden="true" />
-                          </Button>
-                        ) : null}
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              ))}
+              {ngoGroups.length > 0 ? (
+                <NgoCardGrid
+                  chapters={ngoGroups}
+                  currentLabel={DICTATION_GAME_LIBRARY_CURRENT_CHAPTER}
+                  headingLevel="h3"
+                  key={volume.number}
+                  onOpen={(line, chapter) => setOpenedCard({ line, chapter })}
+                  run={
+                    volume.active
+                      ? 'now'
+                      : volume.number < playing
+                        ? 'past'
+                        : 'later'
+                  }
+                />
+              ) : null}
             </div>
           </TabsContent>
         </Tabs>
@@ -360,6 +321,42 @@ export function ScriptureLibrary({ open, onOpenChange }: ScriptureLibraryProps) 
       />
     );
 
+  const largeCard = (
+    <BattleCardDialog
+      card={
+        open && openedCard !== null && openedCard.line.tier !== null
+          ? dictationGameNgoCardView(openedCard.line.id, openedCard.line.tier)
+          : null
+      }
+      onClose={() => setOpenedCard(null)}
+    >
+      {openedCard !== null ? (
+        <Button
+          aria-label={dictationGameNgoShareLabel(openedCard.line.tribulation)}
+          className="min-h-11"
+          disabled={sharing}
+          onClick={() => {
+            void exportCard(
+              dictationGameShareNgoCard({
+                volume: volume.number,
+                tribulation: openedCard.line.tribulation,
+                chapter: openedCard.chapter.chapter,
+                chapterName: openedCard.chapter.chapterName,
+                opened: openedCard.line.opened,
+                text: openedCard.line.text,
+              }),
+            );
+          }}
+          type="button"
+          variant="outline"
+        >
+          <Share2 aria-hidden="true" />
+          {DICTATION_GAME_SHARE_ACTION}
+        </Button>
+      ) : null}
+    </BattleCardDialog>
+  );
+
   if (narrow) {
     return (
       <Drawer onOpenChange={handleOpenChange} open={open} showSwipeHandle>
@@ -383,6 +380,7 @@ export function ScriptureLibrary({ open, onOpenChange }: ScriptureLibraryProps) 
           </div>
         </DrawerContent>
         {reader}
+        {largeCard}
       </Drawer>
     );
   }
@@ -394,6 +392,7 @@ export function ScriptureLibrary({ open, onOpenChange }: ScriptureLibraryProps) 
         {content}
       </DialogContent>
       {reader}
+      {largeCard}
     </Dialog>
   );
 }

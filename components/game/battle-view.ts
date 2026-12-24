@@ -67,7 +67,8 @@ export type BattleSkillView = {
 export type BattleCardView = {
   tier: DictationGameTier;
   tierName: string;
-  changeName: string;
+  /** What the check did; null for a card out of the collection. */
+  changeName: string | null;
   text: string;
   /** Quyển and chapter the line belongs to. */
   place: string;
@@ -232,6 +233,23 @@ function cardView(reward: DictationGameReward): BattleCardView | null {
     changeName: reward.card.change === 'new' ? 'Thẻ mới' : 'Lên bậc',
     text: entry.ngo.text,
     place: `Quyển ${entry.volume.number} · Chặng ${entry.ngo.chapter}`,
+  };
+}
+
+/** A held line of the collection as the large card. */
+export function dictationGameNgoCardView(
+  id: string,
+  tier: DictationGameTier,
+): BattleCardView | null {
+  const entry = dictationGameNgoEntryById(id);
+  if (entry === null) return null;
+  const { ngo, volume } = entry;
+  return {
+    tier,
+    tierName: BATTLE_TIER_NAMES[tier],
+    changeName: null,
+    text: ngo.text,
+    place: `Quyển ${volume.number} · Chặng ${ngo.chapter} · Ngộ #${ngo.tribulation}`,
   };
 }
 

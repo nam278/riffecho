@@ -26,17 +26,23 @@ afterEach(async () => {
   document.documentElement.removeAttribute('data-theme-style');
 });
 
-async function open(tier: DictationGameTier) {
+async function open(
+  tier: DictationGameTier,
+  props: Partial<Parameters<typeof BattleCardDialog>[0]> = {},
+  changeName: string | null = 'Thẻ mới',
+) {
   const card: BattleCardView = {
     tier,
     tierName: BATTLE_TIER_NAMES[tier],
-    changeName: 'Thẻ mới',
+    changeName,
     text: 'một dòng ngộ',
     place: 'Quyển 1 · Chặng 2',
   };
   root = createRoot(document.body.appendChild(document.createElement('div')));
   await act(async () =>
-    root!.render(createElement(BattleCardDialog, { card, onClose: vi.fn() })),
+    root!.render(
+      createElement(BattleCardDialog, { card, onClose: vi.fn(), ...props }),
+    ),
   );
   return document.querySelector<HTMLElement>(
     '[data-testid="battle-card-dialog"]',
@@ -72,6 +78,23 @@ describe('BattleCardDialog', () => {
         .classList.contains(`lucide-${MARKS[tier]}`),
     ).toBe(true);
     expect(dialog.textContent).toContain(`Thẻ ${BATTLE_TIER_NAMES[tier]}`);
+  });
+});
+
+describe('a card out of the collection', () => {
+  it('says only where it belongs, with its own actions above Đóng', async () => {
+    const dialog = await open(
+      'rare',
+      { children: createElement('button', { type: 'button' }, 'Chia sẻ') },
+      null,
+    );
+
+    expect(dialog.textContent).toContain('Thẻ Hiếm');
+    expect(dialog.textContent).not.toContain(' · Quyển');
+    expect(dialog.textContent).toContain('Quyển 1 · Chặng 2');
+    expect(
+      [...dialog.querySelectorAll('button')].map((b) => b.textContent),
+    ).toEqual(['Chia sẻ', 'Đóng']);
   });
 });
 

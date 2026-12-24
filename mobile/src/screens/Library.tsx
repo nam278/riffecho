@@ -1,8 +1,8 @@
 /**
  * Tàng Kinh Các full-screen route (#179, mobile spec §6.6/§6.8) — mobile
  * port of the extension's ScriptureLibrary + ScriptureReader: quyển
- * selector, ten-card page shelf, 81 ngộ grouped by chapter, and a reader
- * sheet over the opened pages. It reads `game:dictation` itself when it
+ * selector, ten-card page shelf, the ngộ card collection (ticket H3), and a
+ * reader sheet over the opened pages. It reads the stored game itself when it
  * mounts (never through the game hook), so it also works while the game
  * is off, and it never writes. Locked quyển/pages/lines render only
  * their lock hints — the view model carries null text for locked lines
@@ -20,12 +20,20 @@ import { ArrowLeft, BookOpenText, ChevronLeft, ChevronRight, Lock, Share2, X } f
 
 import {
   dictationGameScriptureParagraphs,
+  type DictationGamePlay,
   type DictationGameProfile,
   type DictationGameScriptureId,
   type DictationGameScripturePage,
 } from '@riff/lib/dictation-game';
 import type { RiffStorage } from '@riff/lib/storage';
 
+import { BattleCardDialog } from '@riff/components/game/BattleDialogs';
+import { dictationGameNgoCardView } from '@riff/components/game/battle-view';
+import {
+  NgoCardGrid,
+  type NgoCardChapter,
+  type NgoCardLine,
+} from '@riff/components/game/NgoCardGrid';
 import { Button } from '@riff/components/ui/button';
 
 import { useBackDismiss } from '@/app/use-back';
@@ -38,7 +46,6 @@ import {
   dictationGameNgoShareLabel,
   dictationGameShareNgoCard,
   dictationGameSharePageCard,
-  type DictationGameShareCardModel,
 } from '@/game/share-model';
 import { useShareCard } from '@/state/use-share-card';
 import {
@@ -56,7 +63,6 @@ import {
   DICTATION_GAME_LIBRARY_RETRY,
   DICTATION_GAME_LIBRARY_TITLE,
   DICTATION_GAME_LIBRARY_UNAVAILABLE,
-  DICTATION_GAME_LIBRARY_UNREAD_NGO,
   DICTATION_GAME_LIBRARY_VOLUME_SELECTOR_LABEL,
   DICTATION_GAME_SCRIPTURE_MORAL_LABEL,
   dictationGameFinalProgressLabel,
@@ -109,6 +115,11 @@ export function LibraryScreen({
     'loading',
   );
   const [profile, setProfile] = useState<DictationGameProfile | null>(null);
+  const [tiers, setTiers] = useState<DictationGamePlay['tiers']>({});
+  const [openedCard, setOpenedCard] = useState<{
+    line: NgoCardLine;
+    chapter: NgoCardChapter;
+  } | null>(null);
   const [loadNonce, setLoadNonce] = useState(0);
   const [pickedVolume, setPickedVolume] = useState<number | null>(null);
   const [tab, setTab] = useState<'pages' | 'ngos'>('pages');
@@ -122,6 +133,7 @@ export function LibraryScreen({
   const {
     busy: shareBusy,
     status: shareStatus,
+    clearStatus: clearShareStatus,
     exportCard,
   } = useShareCard();
 
@@ -129,9 +141,10 @@ export function LibraryScreen({
     let cancelled = false;
     void (async () => {
       try {
-        const stored = await storage.getDictationGame();
+        const stored = await storage.getDictationGameState();
         if (!cancelled) {
-          setProfile(stored);
+          setProfile(stored.profile);
+          setTiers(stored.play.tiers);
           setLoadState('ready');
         }
       } catch {
@@ -143,7 +156,10 @@ export function LibraryScreen({
     };
   }, [loadNonce, storage]);
 
-  const slice = useMemo(() => sliceOf(profile), [profile]);
+  const slice = useMemo(
+    () => ({ ...sliceOf(profile), tiers }),
+    [profile, tiers],
+  );
   const volumes = useMemo(
     () => dictationGameLibraryVolumes(slice),
     [slice],
@@ -163,6 +179,15 @@ export function LibraryScreen({
       : dictationGameLibraryReaderPosition(readerPages, readerId);
   // Android back closes the reader sheet before leaving the Library route.
   useBackDismiss(readerId !== null, () => setReaderId(null));
+  const largeCard =
+    openedCard !== null && openedCard.line.tier !== null
+      ? dictationGameNgoCardView(openedCard.line.id, openedCard.line.tier)
+      : null;
+  const closeCard = () => {
+    setOpenedCard(null);
+    clearShareStatus();
+  };
+  useBackDismiss(largeCard !== null, closeCard);
 
   // Reader sheet: Escape closes, focus lands on Close and returns to the
   // card that opened it (same pattern as the Journey chapter sheet).
@@ -314,15 +339,58 @@ export function LibraryScreen({
               />
             ) : (
               <LibraryNgosTab
-                onShare={(card) => void exportCard(card)}
-                shareBusy={shareBusy}
-                shareStatus={shareStatus}
+                key={view.number}
+                onOpen={(line, chapter) => {
+                  clearShareStatus();
+                  setOpenedCard({ line, chapter });
+                }}
+                playing={
+                  volumes.find((entry) => entry.active)?.number ?? view.number
+                }
                 view={view}
               />
             )}
           </div>
         </div>
       )}
+
+      <BattleCardDialog card={largeCard} onClose={closeCard}>
+        {openedCard !== null ? (
+          <>
+            <Button
+              aria-label={dictationGameNgoShareLabel(
+                openedCard.line.tribulation,
+              )}
+              className="min-h-11"
+              disabled={shareBusy}
+              onClick={() =>
+                void exportCard(
+                  dictationGameShareNgoCard({
+                    volume: view.number,
+                    tribulation: openedCard.line.tribulation,
+                    chapter: openedCard.chapter.chapter,
+                    chapterName: openedCard.chapter.chapterName,
+                    opened: openedCard.line.opened,
+                    text: openedCard.line.text,
+                  }),
+                )
+              }
+              type="button"
+              variant="outline"
+            >
+              <Share2 aria-hidden="true" className="size-4" />
+              {DICTATION_GAME_SHARE_ACTION}
+            </Button>
+            {shareStatus !== null ? (
+              <p className="text-xs leading-snug font-black" role="status">
+                {shareStatus === 'success'
+                  ? DICTATION_GAME_SHARE_SUCCESS
+                  : DICTATION_GAME_SHARE_ERROR}
+              </p>
+            ) : null}
+          </>
+        ) : null}
+      </BattleCardDialog>
 
       {readerPage !== null && readerPosition !== null ? (
         <div
@@ -626,33 +694,20 @@ function LibraryPagesTab({
 
 function LibraryNgosTab({
   view,
-  onShare,
-  shareBusy,
-  shareStatus,
+  playing,
+  onOpen,
 }: {
   view: ReturnType<typeof dictationGameLibraryVolumeSelection>;
-  onShare: (card: DictationGameShareCardModel | null) => void;
-  shareBusy: boolean;
-  shareStatus: 'success' | 'error' | null;
+  /** The quyển the journey is in. */
+  playing: number;
+  onOpen: (line: NgoCardLine, chapter: NgoCardChapter) => void;
 }) {
   return (
     <div className="flex flex-col gap-2">
-      {shareStatus !== null ? (
-        <p
-          className={`text-center text-xs leading-snug font-black ${
-            shareStatus === 'success' ? 'text-primary' : 'text-destructive'
-          }`}
-          role="status"
-        >
-          {shareStatus === 'success'
-            ? DICTATION_GAME_SHARE_SUCCESS
-            : DICTATION_GAME_SHARE_ERROR}
-        </p>
-      ) : null}
       {view.ngoProgress !== null ? (
         <div className="flex items-center justify-between gap-2">
           <p className="text-[11px] font-black tracking-[0.08em] text-muted-foreground uppercase">
-            {view.ngoProgress.total} dòng ngộ
+            {view.ngoProgress.total} thẻ ngộ
           </p>
           <p
             aria-live="polite"
@@ -662,82 +717,13 @@ function LibraryNgosTab({
           </p>
         </div>
       ) : null}
-      {view.ngoGroups.map((group) => (
-        <section
-          aria-current={group.current ? 'step' : undefined}
-          aria-label={`Chặng ${group.chapter}: ${group.chapterName}`}
-          className={`flex flex-col gap-1.5 rounded-md border-2 px-2.5 py-2 ${
-            group.current
-              ? 'border-primary bg-primary/5'
-              : 'border-foreground/20 bg-card/70'
-          }`}
-          key={group.chapter}
-        >
-          <div className="flex items-baseline justify-between gap-2">
-            <h2 className="text-xs leading-tight font-black">
-              Chặng {group.chapter} · {group.chapterName}
-            </h2>
-            <p className="shrink-0 text-[11px] font-black text-muted-foreground tabular-nums">
-              {group.openedCount}/{group.total}
-            </p>
-          </div>
-          <p className="text-[11px] leading-snug font-bold text-muted-foreground">
-            {group.theme}
-          </p>
-          {group.current ? (
-            <p className="inline-flex w-fit rounded-sm border border-primary px-1 py-px text-[9px] font-black tracking-[0.08em] text-primary uppercase">
-              {DICTATION_GAME_LIBRARY_CURRENT_CHAPTER}
-            </p>
-          ) : null}
-          <ul className="flex flex-col gap-1.5">
-            {group.lines.map((line) => (
-              <li
-                className={`flex items-start gap-1 rounded-md border-2 px-2.5 py-2 ${
-                  line.opened
-                    ? 'border-foreground/20 bg-card'
-                    : 'border-dashed border-foreground/20 bg-card/50 text-muted-foreground'
-                }`}
-                key={line.id}
-              >
-                <div className="min-w-0 flex-1">
-                  <p className="text-[10px] font-black tracking-[0.08em] uppercase">
-                    Ngộ #{line.tribulation}
-                  </p>
-                  <p
-                    className="mt-0.5 text-xs leading-snug font-bold"
-                    lang="vi"
-                  >
-                    {line.text ?? DICTATION_GAME_LIBRARY_UNREAD_NGO}
-                  </p>
-                </div>
-                {line.opened ? (
-                  <button
-                    aria-label={dictationGameNgoShareLabel(line.tribulation)}
-                    className="-my-1.5 grid min-h-11 min-w-11 shrink-0 place-items-center rounded-md text-muted-foreground"
-                    disabled={shareBusy}
-                    onClick={() =>
-                      onShare(
-                        dictationGameShareNgoCard({
-                          volume: view.number,
-                          tribulation: line.tribulation,
-                          chapter: group.chapter,
-                          chapterName: group.chapterName,
-                          opened: line.opened,
-                          text: line.text,
-                        }),
-                      )
-                    }
-                    title={dictationGameNgoShareLabel(line.tribulation)}
-                    type="button"
-                  >
-                    <Share2 aria-hidden="true" className="size-4" />
-                  </button>
-                ) : null}
-              </li>
-            ))}
-          </ul>
-        </section>
-      ))}
+      <NgoCardGrid
+        chapters={view.ngoGroups}
+        currentLabel={DICTATION_GAME_LIBRARY_CURRENT_CHAPTER}
+        headingLevel="h2"
+        onOpen={onOpen}
+        run={view.active ? 'now' : view.number < playing ? 'past' : 'later'}
+      />
     </div>
   );
 }

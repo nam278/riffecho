@@ -37,7 +37,6 @@ export const DICTATION_GAME_LIBRARY_EMPTY =
 export const DICTATION_GAME_LIBRARY_EMPTY_VOLUME =
   'Quyển này chưa mở trang kinh nào.';
 export const DICTATION_GAME_LIBRARY_BACK_TO_PRACTICE = 'Quay lại luyện';
-export const DICTATION_GAME_LIBRARY_UNREAD_NGO = 'Chưa ngộ';
 export const DICTATION_GAME_LIBRARY_PREVIOUS = 'Trang trước';
 export const DICTATION_GAME_LIBRARY_NEXT = 'Trang sau';
 export const DICTATION_GAME_LIBRARY_CLOSE_LABEL = 'Đóng';

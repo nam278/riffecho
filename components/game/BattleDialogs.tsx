@@ -40,10 +40,13 @@ const TIER_LARGE: Record<DictationGameTier, { tint: string; medal: string }> = {
 export function BattleCardDialog({
   card,
   onClose,
+  children,
 }: {
   /** Null keeps it closed. */
   card: BattleCardView | null;
   onClose: () => void;
+  /** Actions above Đóng (the collection's share). */
+  children?: ReactNode;
 }) {
   const Mark = card === null ? null : BATTLE_TIER_MARKS[card.tier];
   return (
@@ -57,7 +60,7 @@ export function BattleCardDialog({
           opaque surface. */}
       <DialogContent
         className={cn(
-          'riff-game-page gap-3 p-4 text-center',
+          'riff-game-page max-h-[calc(100dvh-2rem)] gap-3 overflow-y-auto p-4 text-center',
           card !== null && BATTLE_TIER_FRAMES[card.tier],
           'bg-popover',
           card !== null && TIER_LARGE[card.tier].tint,
@@ -88,11 +91,14 @@ export function BattleCardDialog({
               Thẻ {card.tierName}
             </DialogTitle>
             <DialogDescription className="-mt-1 text-xs font-bold text-popover-foreground">
-              {card.changeName} · {card.place}
+              {card.changeName === null
+                ? card.place
+                : `${card.changeName} · ${card.place}`}
             </DialogDescription>
             <p className="border-t-2 border-dashed border-foreground/30 pt-3 text-lg leading-snug font-bold">
               {card.text}
             </p>
+            {children}
             <Button className="min-h-11" onClick={onClose} type="button">
               Đóng
             </Button>
