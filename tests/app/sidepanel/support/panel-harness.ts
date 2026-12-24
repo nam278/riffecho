@@ -130,6 +130,19 @@ function createVideo() {
   return { clock, player, video };
 }
 
+/** Shows or hides the document, as a tab switch does to the page in it. */
+export function setVisibility(hidden: boolean) {
+  Object.defineProperty(document, 'visibilityState', {
+    configurable: true,
+    get: () => (hidden ? 'hidden' : 'visible'),
+  });
+  Object.defineProperty(document, 'hidden', {
+    configurable: true,
+    get: () => hidden,
+  });
+  document.dispatchEvent(new Event('visibilitychange'));
+}
+
 export type ExtensionOptions = {
   inPageFrame?: boolean;
   /** Stored values the panel finds when it opens. */
@@ -361,17 +374,7 @@ export async function startExtension(options: ExtensionOptions = {}) {
     run,
     navigate,
     showTab,
-    setHidden: (hidden: boolean) => {
-      Object.defineProperty(document, 'visibilityState', {
-        configurable: true,
-        get: () => (hidden ? 'hidden' : 'visible'),
-      });
-      Object.defineProperty(document, 'hidden', {
-        configurable: true,
-        get: () => hidden,
-      });
-      return run(() => document.dispatchEvent(new Event('visibilitychange')));
-    },
+    setHidden: (hidden: boolean) => run(() => setVisibility(hidden)),
     async dispose() {
       await act(async () => root?.unmount());
       root = null;

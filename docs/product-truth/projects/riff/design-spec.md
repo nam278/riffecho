@@ -450,7 +450,7 @@ Chromium mặc định bật cả AEC/NS/AGC; set cả ba `false` khi so sánh g
 - Pre-warm stream sau lần grant đầu; giữ stream trong session; `track.stop()` khi panel đóng.
 - `start(1000)`; mime `audio/webm;codecs=opus` (fallback `audio/webm`), `audioBitsPerSecond: 128000`.
 - Đợi `onstart` rồi thu **ngay**, không countdown/beep; `MediaRecorder.start()` có thể trễ 0,5–1s nên trạng thái “Đang thu” chỉ hiện khi recorder thật sự chạy.
-- Lần đầu cấp quyền: đóng tab quyền ngay, chờ tab YouTube active lại (tối đa ~0,8s), settle 150ms rồi thu — không bắt người học bấm Ghi âm lần nữa.
+- Lần đầu cấp quyền: đóng tab quyền ngay, chờ tab YouTube active lại và panel hiện (tối đa ~0,8s), settle 150ms rồi thu — không bắt người học bấm Ghi âm lần nữa. Quá hạn mà người học đang ở chỗ khác thì huỷ lượt: không recorder, không Máy nghe, không tính attempt (bấm **Ghi âm** lại khi quay về). Luật chung: ngay trước khi tạo recorder và ngay trước khi nối Máy nghe, panel bị ẩn hoặc không còn video trước mặt thì huỷ lượt và thả micro; rời đi trong lúc còn đang hỏi quyền cũng huỷ (2026-12-24).
 - Auto-stop: `min(15s, max(6s, segmentDuration + 2s))`; cho stop sớm.
 - Giữ **một take** trong session; **Thử lại** ghi đè take hiện tại và revoke object URL cũ. Không persist audio.
 - Đóng panel khi đang thu sẽ mất take; cảnh báo trước. Offscreen document là v2. Cảnh báo hiện là copy tĩnh + `beforeunload`; Chrome side panel có thể bỏ qua `beforeunload`, nên coi đây là biện pháp nhắc nhở, không phải chặn tuyệt đối.

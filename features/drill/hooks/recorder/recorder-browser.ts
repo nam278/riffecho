@@ -107,15 +107,16 @@ export async function waitForVideoPaused(): Promise<boolean> {
 
 /**
  * Wait until the YouTube tab owns the window again after the permission tab
- * closes. First grants used to record while the permission page was still in
- * front, so the learner missed the start of the take. The wait is short and
- * best-effort; recording proceeds even if the tab never becomes active.
+ * closes, and this panel is shown. First grants used to record while the
+ * permission page was still in front, so the learner missed the start of the
+ * take. False after a short wait: the learner is somewhere else, and nothing
+ * may record there. With no way to ask, the answer is yes.
  */
-export async function waitForYouTubeTabActive(): Promise<void> {
+export async function waitForYouTubeTabActive(): Promise<boolean> {
   const api = chromeApi();
   const target = useRiffStore.getState().tabId;
   if (!api?.tabs?.query || target === null) {
-    return;
+    return true;
   }
   const deadline = Date.now() + 800;
   while (Date.now() < deadline) {
@@ -124,14 +125,18 @@ export async function waitForYouTubeTabActive(): Promise<void> {
         active: true,
         currentWindow: true,
       });
-      if (tabs.some((tab) => tab.id === target)) {
-        return;
+      if (
+        document.visibilityState !== 'hidden' &&
+        tabs.some((tab) => tab.id === target)
+      ) {
+        return true;
       }
     } catch {
-      return;
+      return true;
     }
     await sleep(80);
   }
+  return false;
 }
 
 export function openMicSettings(): void {

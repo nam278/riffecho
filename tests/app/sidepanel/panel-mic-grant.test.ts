@@ -1,0 +1,147 @@
+// @vitest-environment happy-dom
+// @vitest-environment-options { "url": "https://www.youtube.com/watch?v=vidvidvid01" }
+/**
+ * The first take asks for the microphone in a tab of its own. Whatever Chrome
+ * shows after that tab closes, nothing records while the learner is away or
+ * the panel is hidden.
+ */
+import { act } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { FakeRecognition, installMedia, microphone } from './support/media-fakes';
+import {
+  setVisibility,
+  startExtension,
+  type Extension,
+} from './support/panel-harness';
+
+const ELSEWHERE = { id: 7, url: 'https://docs.example.com/' };
+const DEVICE = () => ({});
+const GEMINI = () => ({
+  index: { version: 1, videoIds: [], settings: { aiLivePreferAi: true } },
+});
+
+let ext: Extension;
+let recognizers = 0;
+
+beforeEach(() => {
+  installMedia();
+  recognizers = 0;
+  const start = FakeRecognition.prototype.start;
+  vi.spyOn(FakeRecognition.prototype, 'start').mockImplementation(function (
+    this: FakeRecognition,
+  ) {
+    recognizers += 1;
+    start.call(this);
+  });
+});
+
+afterEach(async () => {
+  await ext.setHidden(false);
+  await ext.dispose();
+  vi.restoreAllMocks();
+});
+
+const tokens = () =>
+  ext.commands.filter((command) => String(command.type) === 'LIVE_TRANSCRIBE_TOKEN')
+    .length;
+
+/** Luyện, Ghi âm pressed: the permission tab is now in front. */
+async function asking(options: { inPageFrame: boolean; stored?: object }) {
+  microphone.permission = 'prompt';
+  ext = await startExtension({
+    inPageFrame: options.inPageFrame,
+    stored: options.stored as Record<string, unknown>,
+  });
+  await ext.run(() => ext.panel().handleModeChange('practice'));
+  await ext.wait(2500);
+  await ext.run(() => ext.panel().handleRecord());
+  await ext.wait(200);
+}
+
+function nothingRecorded() {
+  expect(microphone.recorders).toBe(0);
+  expect(recognizers).toBe(0);
+  expect(tokens()).toBe(0);
+  expect(ext.panel().recorder.stage).toBe('idle');
+  expect(ext.panel().activeTake).toBeNull();
+  expect(ext.panel().view.progress.riffState).toEqual({});
+}
+
+describe.each([
+  ['the on-device engine', DEVICE],
+  ['Gemini', GEMINI],
+])('granting the microphone with %s', (_name, stored) => {
+  it('records nothing while the in-page panel stays hidden', async () => {
+    await asking({ inPageFrame: true, stored: stored() });
+    await ext.setHidden(true);
+    // Chrome brings another tab forward when the permission tab closes.
+    ext.world.windows[1] = ELSEWHERE;
+    microphone.permission = 'granted';
+    await ext.wait(3000);
+
+    nothingRecorded();
+  });
+
+  it('records once when the learner is back within the wait', async () => {
+    await asking({ inPageFrame: true, stored: stored() });
+    await ext.setHidden(true);
+    vi.spyOn(chrome.tabs, 'remove').mockImplementation(async () => {
+      window.setTimeout(() => void act(async () => setVisibility(false)), 400);
+    });
+    microphone.permission = 'granted';
+    await ext.wait(3000);
+
+    expect(microphone.recorders).toBe(1);
+    expect(microphone.recording).toBe(1);
+  });
+});
+
+describe('granting the microphone in the side panel', () => {
+  it('records nothing with another tab in front', async () => {
+    await asking({ inPageFrame: false });
+    ext.world.windows[1] = ELSEWHERE;
+    microphone.permission = 'granted';
+    await ext.wait(3000);
+
+    expect(microphone.recorders).toBe(0);
+    expect(recognizers).toBe(0);
+    expect(ext.panel().activeTake).toBeNull();
+  });
+
+  it('asks again on the next press, and records', async () => {
+    await asking({ inPageFrame: false });
+    ext.world.windows[1] = ELSEWHERE;
+    microphone.permission = 'granted';
+    await ext.wait(3000);
+
+    await ext.showTab({ id: 1, url: 'https://www.youtube.com/watch?v=vidvidvid01' });
+    await ext.run(() => ext.panel().handleRecord());
+    await ext.wait(1000);
+
+    expect(microphone.recording).toBe(1);
+  });
+});
+
+describe('leaving before the permission answer', () => {
+  it.each([
+    ['another tab comes forward', () => ext.showTab(ELSEWHERE)],
+    ['the panel is hidden', () => ext.setHidden(true)],
+  ])('does not record when %s', async (_name, leave) => {
+    ext = await startExtension();
+    await ext.run(() => ext.panel().handleModeChange('practice'));
+    await ext.wait(2500);
+    const query = navigator.permissions.query.bind(navigator.permissions);
+    vi.spyOn(navigator.permissions, 'query').mockImplementation(async (name) => {
+      await new Promise((resolve) => window.setTimeout(resolve, 2000));
+      return query(name);
+    });
+    await ext.run(() => ext.panel().handleRecord());
+
+    await leave();
+    await ext.wait(5000);
+
+    expect(microphone.recorders).toBe(0);
+    expect(recognizers).toBe(0);
+  });
+});

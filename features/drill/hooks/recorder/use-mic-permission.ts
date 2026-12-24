@@ -32,7 +32,9 @@ export type PermissionResult =
   | { kind: 'denied' }
   | { kind: 'timeout' }
   | { kind: 'page-denied' }
-  | { kind: 'open-failed' };
+  | { kind: 'open-failed' }
+  /** The run that asked was given up on before the answer. */
+  | { kind: 'cancelled' };
 
 export function useMicPermission({
   onGranted,
@@ -235,9 +237,14 @@ export function useMicPermission({
     };
   }, [handleGranted]);
 
-  const requestPermission = useCallback(async (): Promise<PermissionResult> => {
+  const requestPermission = useCallback(async (
+    stillWanted: () => boolean,
+  ): Promise<PermissionResult> => {
     pageDenialRef.current = null;
     let permission = await queryMicPermission();
+    if (!stillWanted()) {
+      return { kind: 'cancelled' };
+    }
     if (permission === 'denied') {
       setMicPermission('denied');
       return { kind: 'denied' };
@@ -250,6 +257,10 @@ export function useMicPermission({
     setMicPermission(permission);
     onWaiting();
     const pageOpened = await openMicPage();
+    if (!stillWanted()) {
+      closePage();
+      return { kind: 'cancelled' };
+    }
     if (!pageOpened) {
       return { kind: 'open-failed' };
     }

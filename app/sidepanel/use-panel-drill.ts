@@ -29,7 +29,11 @@ import { dictationWordCount, type DictationResult } from '@/lib/dictation';
 import { resolveDeviceSpeechSupport } from '@/lib/device-speech';
 import type { Take } from '@/lib/recorder';
 
-import { canStartRecording, previousSegmentId } from './rules';
+import {
+  canStartRecording,
+  isAwayStatus,
+  previousSegmentId,
+} from './rules';
 import { useRiffStore } from './store';
 import type { PanelState } from './use-panel-state';
 
@@ -82,6 +86,9 @@ export function usePanelDrill(
     riffDurationMs,
     disabled: controlsDisabled || range === null,
     inPageFrame: options.inPageFrame,
+    mayCapture: () =>
+      document.visibilityState !== 'hidden' &&
+      !isAwayStatus(useRiffStore.getState().status),
     onDrillEvent: drill.dispatch,
     onRecordingAborted: drill.rearm,
     onRecordingStart: (stream) => {

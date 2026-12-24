@@ -218,24 +218,6 @@ describe('leaving while the take records', () => {
     expect(ext.panel().view.progress.riffState.seg_5000?.attempts).toBe(1);
   });
 
-  it('does not take the permission tab for leaving', async () => {
-    microphone.permission = 'prompt';
-    ext = await startExtension();
-    await ext.run(() => ext.panel().handleModeChange('practice'));
-    await ext.wait(2500);
-    await ext.run(() => ext.panel().handleRecord());
-    await ext.wait(200);
-
-    // The permission tab covers the in-page panel until the learner allows.
-    await ext.setHidden(true);
-    microphone.permission = 'granted';
-    await ext.wait(1500);
-    await ext.setHidden(false);
-    await ext.wait(1500);
-
-    expect(microphone.recording).toBe(1);
-  });
-
   it('stops it too when the in-page panel is hidden', async () => {
     await recordingSecondSentence();
 

@@ -200,9 +200,26 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
     return stream;
   }, []);
 
+  /** Give up a run that must not record: no take, attempt or speech. */
+  const abandon = useCallback(() => {
+    runIdRef.current += 1;
+    clearTimers();
+    streamRef.current?.getTracks().forEach((track) => track.stop());
+    streamRef.current = null;
+    dispatch({ type: 'CANCEL' });
+  }, [clearTimers]);
+
   const stop = useCallback(() => {
     const stage = stateRef.current.stage;
     const recorder = recorderRef.current;
+
+    // Still asking whether the microphone may be used: no stage shows it.
+    if (busyRef.current && !isRecorderActive(stage)) {
+      cancelPermissionWait();
+      closePermissionPage();
+      abandon();
+      return;
+    }
 
     /** Abandon the run; stop the recorder now or when a late `start` fires. */
     const discardRun = () => {
@@ -237,7 +254,7 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
       // An already-inactive recorder means `stop()` was requested and its
       // `stop` event will save the take; never discard those chunks here.
     }
-  }, [cancelPermissionWait, clearTimers, closePermissionPage]);
+  }, [abandon, cancelPermissionWait, clearTimers, closePermissionPage]);
 
   const clearTakes = useCallback(() => {
     for (const take of takesRef.current) {
@@ -302,8 +319,13 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
     let permissionPageOpened = false;
 
     try {
-      const permissionResult = await requestPermission();
-      if (runId !== runIdRef.current) {
+      const permissionResult = await requestPermission(
+        () => runId === runIdRef.current,
+      );
+      if (
+        runId !== runIdRef.current ||
+        permissionResult.kind === 'cancelled'
+      ) {
         return;
       }
       if (permissionResult.kind === 'denied') {
@@ -393,8 +415,12 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
       // so the learner sees the panel when recording starts. Already-granted
       // runs record without this extra wait.
       if (permissionPageOpened) {
-        await waitForYouTubeTabActive();
+        const back = await waitForYouTubeTabActive();
         if (runId !== runIdRef.current) {
+          return;
+        }
+        if (!back) {
+          abandon();
           return;
         }
       }
@@ -403,6 +429,10 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
       // catches the tail of the original.
       await sleep(PAUSE_SETTLE_MS);
       if (runId !== runIdRef.current) {
+        return;
+      }
+      if (!optionsRef.current.mayCapture()) {
+        abandon();
         return;
       }
 
@@ -485,27 +515,31 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
       }
 
       const didStart = await started;
+      /** Drops the recorder of a run that will not save a take. */
+      const discardRecorder = () => {
+        discardRef.current = true;
+        chunksRef.current = [];
+        if (recorderRef.current === recorder) {
+          recorderRef.current = null;
+        }
+        stopRecorder(recorder);
+      };
       if (runId !== runIdRef.current) {
         // The learner cancelled/changed riff while `start()` was arming. The
         // recorder may still be live even though we are abandoning the run.
-        discardRef.current = true;
-        chunksRef.current = [];
-        if (recorderRef.current === recorder) {
-          recorderRef.current = null;
-        }
-        stopRecorder(recorder);
+        discardRecorder();
         return;
       }
       if (!didStart) {
-        discardRef.current = true;
-        chunksRef.current = [];
-        if (recorderRef.current === recorder) {
-          recorderRef.current = null;
-        }
         // `start` may still fire after the timeout; stop it then.
-        stopRecorder(recorder);
+        discardRecorder();
         dispatch({ type: 'FAILED', error: 'start-failed' });
         toast.error(recorderErrorMessage('start-failed'));
+        return;
+      }
+      if (!optionsRef.current.mayCapture()) {
+        discardRecorder();
+        abandon();
         return;
       }
 
@@ -540,6 +574,7 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
       busyRef.current = false;
     }
   }, [
+    abandon,
     clearTimers,
     ensureStream,
     requestPermission,
