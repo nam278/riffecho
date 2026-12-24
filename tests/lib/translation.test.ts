@@ -380,7 +380,7 @@ describe('translationForRange', () => {
   ];
 
   it('joins the cues that mostly play in the range, in time order', () => {
-    expect(translationForRange(cues, 500, 4500)).toBe(
+    expect(translationForRange(cues, { startMs: 500, endMs: 4500 })).toBe(
       'Xin chào mọi người',
     );
     expect(
@@ -389,23 +389,22 @@ describe('translationForRange', () => {
           { startMs: 0, endMs: 3000, text: 'Xin chào' },
           { startMs: 1000, endMs: 4000, text: 'Xin chào' },
         ],
-        500,
-        2600,
+        { startMs: 500, endMs: 2600 },
       ),
     ).toBe('Xin chào');
   });
 
   it('never borrows a line whose midpoint is outside the range', () => {
-    expect(translationForRange(cues, 1500, 4500)).toBe('mọi người');
-    expect(translationForRange(cues, 2100, 2900)).toBeNull();
-    expect(translationForRange(cues, 7100, 7500)).toBeNull();
+    expect(translationForRange(cues, { startMs: 1500, endMs: 4500 })).toBe('mọi người');
+    expect(translationForRange(cues, { startMs: 2100, endMs: 2900 })).toBeNull();
+    expect(translationForRange(cues, { startMs: 7100, endMs: 7500 })).toBeNull();
   });
 
   it('returns null for an empty or invalid range', () => {
-    expect(translationForRange([], 0, 1000)).toBeNull();
-    expect(translationForRange(cues, 4000, 4000)).toBeNull();
-    expect(translationForRange(cues, Number.NaN, 4000)).toBeNull();
-    expect(translationForRange(cues, 2000, Number.POSITIVE_INFINITY)).toBe(
+    expect(translationForRange([], { startMs: 0, endMs: 1000 })).toBeNull();
+    expect(translationForRange(cues, { startMs: 4000, endMs: 4000 })).toBeNull();
+    expect(translationForRange(cues, { startMs: Number.NaN, endMs: 4000 })).toBeNull();
+    expect(translationForRange(cues, { startMs: 2000, endMs: Number.POSITIVE_INFINITY })).toBe(
       'mọi người Tạm biệt',
     );
   });
@@ -460,9 +459,8 @@ describe('sentence cells', () => {
     expect([...segmentTranslationsFromCues(sentences, cues)]).toEqual([
       ['a', 'câu một'],
     ]);
-    const cell = sentenceCell(sentences, sentences[0]!);
     expect(
-      translationForRange(cues, cell.startMs, cell.endMs, cell.afterMs),
+      translationForRange(cues, sentenceCell(sentences, sentences[0]!)),
     ).toBe('câu một');
   });
 });

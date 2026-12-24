@@ -754,6 +754,26 @@ describe('useDictationPlayer with the stored video duration', () => {
   });
 });
 
+describe('useDictationPlayer learned duration', () => {
+  it('is forgotten on Dừng, so an ad learned as the video does not stick', async () => {
+    const player = adPlayer({ duration: 60_000 });
+    await render(player.adapter, true);
+    // Nothing stored: the longer ad passes for the video.
+    player.startAd(110_000, 1_000);
+    await play();
+    await advance(500);
+    await act(async () => {
+      current?.stop();
+    });
+    player.startAd(110_000, 0);
+    player.video.maxTime = 0;
+    await play();
+    await advance(10_000);
+    expectPlayed(player, segment);
+    player.dispose();
+  });
+});
+
 describe('useDictationPlayer on a slow load', () => {
   it('shows loading, not an ad, while the player buffers', async () => {
     const player = adPlayer({ loadMs: 8_000 });

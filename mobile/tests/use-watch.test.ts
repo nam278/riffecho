@@ -392,6 +392,28 @@ describe('useWatchPlayer slow notice and ads (§8.2)', () => {
   });
 });
 
+describe('useWatchPlayer ad notice after a break', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('keeps polling a paused ad after the app was away', () => {
+    vi.useFakeTimers();
+    const { media, emit, player } = steeredAdapter();
+    mount();
+    render(player, true);
+    media.duration = 15_000;
+    tick(100);
+    media.state = 2;
+    emit(2);
+    // Away: the one-off re-poll finds the app hidden and ends its chain.
+    act(() => lifecycleMocks.setActive(false));
+    tick(1_000);
+    act(() => lifecycleMocks.setActive(true));
+    media.duration = 428_000;
+    tick(500);
+    expect(latest?.adSuspected).toBe(false);
+  });
+});
+
 describe('useWatchPlayer play feedback', () => {
   afterEach(() => vi.useRealTimers());
 
@@ -428,6 +450,15 @@ describe('useWatchPlayer play feedback', () => {
     // It arrives after all.
     media.state = 1;
     emit(1);
+    expect(latest?.slow).toBe(false);
+  });
+
+  it('forgets a slow load when Xem is left', () => {
+    const { player } = stuck();
+    tick(13_000);
+    expect(latest?.slow).toBe(true);
+    render(player, false);
+    render(player, true);
     expect(latest?.slow).toBe(false);
   });
 

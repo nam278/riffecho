@@ -15,7 +15,6 @@
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import {
   Check,
-  LoaderCircle,
   Mic,
   Play,
   RotateCcw,
@@ -52,6 +51,7 @@ import type { MicPermissionState, RecorderStage } from '@riff/lib/recorder';
 
 import { LiveTranscriptPanel } from '@/screens/LiveTranscriptPanel';
 import { QUIET_NAV_ROW } from '@/screens/nav-row';
+import { PassButton } from '@/screens/PassButton';
 import type { DrillCheckGate } from '@/state/drill-check';
 import type { RecorderMeterStore } from '@/state/recorder-meter';
 import {
@@ -331,24 +331,16 @@ export function DrillCard(props: DrillCardProps) {
   // Once checked, the diff is the tall part: it scrolls, the actions do not.
   const reviewed = hasTake && checked && !capturing;
   const stopButton = (
-    <Button
-      aria-busy={busyLoading || undefined}
+    <PassButton
       aria-label={busyLoading ? 'Đang tải… Chạm để dừng' : 'Dừng phát'}
       className="min-h-11 w-full px-3 text-sm font-bold"
+      filled
+      icon={Square}
+      label="Dừng"
+      loading={busyLoading}
       onClick={onStopPlayback}
-      type="button"
       variant="destructive"
-    >
-      {busyLoading ? (
-        <LoaderCircle
-          aria-hidden="true"
-          className="size-4 animate-spin motion-reduce:animate-none"
-        />
-      ) : (
-        <Square aria-hidden="true" className="size-4 fill-current" />
-      )}
-      {busyLoading ? 'Đang tải…' : 'Dừng'}
-    </Button>
+    />
   );
 
   // With a take, only this row turns into Dừng: the diff and the actions
@@ -558,98 +550,98 @@ export function DrillCard(props: DrillCardProps) {
         }
         data-answer-scroll={reviewed ? '' : undefined}
       >
-      <div className={reviewed ? 'shrink-0' : 'contents'}>
-      {segment.text.trim().length > 0 ? (
-        <p
-          className="mt-1 text-[13px] leading-snug font-bold"
-          data-lookup-text=""
-        >
-          {segment.text}
-        </p>
-      ) : null}
-
-      {showSheet ? (
-        <div
-          aria-labelledby={sheetTitleId}
-          aria-modal="true"
-          className="fixed inset-0 z-50 flex items-end justify-center"
-          role="dialog"
-        >
-          <button
-            aria-label="Đóng"
-            className="absolute inset-0 bg-foreground/40"
-            onClick={() => setSheetOpen(false)}
-            type="button"
-          />
-          <div className="relative w-full max-w-[560px] rounded-t-2xl border-2 border-b-0 border-foreground bg-card p-4 pb-[max(1rem,env(safe-area-inset-bottom),var(--safe-area-inset-bottom,0px))]">
-            <div
-              aria-hidden="true"
-              className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-foreground/30"
-            />
+        <div className={reviewed ? 'shrink-0' : 'contents'}>
+          {segment.text.trim().length > 0 ? (
             <p
-              className="text-sm leading-snug font-black"
-              id={sheetTitleId}
+              className="mt-1 text-[13px] leading-snug font-bold"
+              data-lookup-text=""
             >
-              Cho phép dùng micro?
+              {segment.text}
             </p>
-            <p className="mt-1 text-[11px] leading-snug font-bold">
-              RiffEcho cần quyền micro để ghi âm phần luyện nói của bạn và hiện
-              chữ Máy nghe. Bản ghi chỉ phát lại cho bạn nghe trên máy này.
-            </p>
-            <p className="mt-1 text-[10px] leading-snug font-bold text-muted-foreground">
-              {live.ready
-                ? disclosureFor(live.engine)
-                : ENGINE_PENDING_DISCLOSURE}
-            </p>
-            <div className="mt-3 grid grid-cols-2 gap-1.5">
-              <Button
-                className="min-h-11 px-3 text-sm"
-                onClick={() => setSheetOpen(false)}
-                data-drill-focus="later"
-                type="button"
-                variant="outline"
-              >
-                Để sau
-              </Button>
-              <Button
-                aria-label="Cho phép micro và ghi âm"
-                className="min-h-11 px-3 text-sm"
-                onClick={onRecord}
-                type="button"
-              >
-                <Mic aria-hidden="true" className="size-4" />
-                Cho phép
-              </Button>
-            </div>
-          </div>
-        </div>
-      ) : null}
+          ) : null}
 
-      {showLive ? (
-        <LiveTranscriptPanel
-          engineLabel={live.engine === 'gemini' ? 'Gemini' : 'Trên máy'}
-          error={live.error}
-          interim={live.interim}
-          status={live.status}
-          text={live.text}
-        />
-      ) : live.ready && !live.supported ? (
-        <p className="mt-1.5 text-[11px] leading-snug font-bold text-muted-foreground">
-          Không có Máy nghe — tự nghe và so sánh.
-        </p>
-      ) : null}
-      {reviewed && checkResult !== null ? (
-        <div className="mt-2">
-          <p className="text-[10px] font-black tracking-[0.08em] uppercase">
-            Máy nghe nghe được
-          </p>
-          <DictationResultView
-            extrasLabel="Máy nghe thêm"
-            result={checkResult}
-          />
+          {showSheet ? (
+            <div
+              aria-labelledby={sheetTitleId}
+              aria-modal="true"
+              className="fixed inset-0 z-50 flex items-end justify-center"
+              role="dialog"
+            >
+              <button
+                aria-label="Đóng"
+                className="absolute inset-0 bg-foreground/40"
+                onClick={() => setSheetOpen(false)}
+                type="button"
+              />
+              <div className="relative w-full max-w-[560px] rounded-t-2xl border-2 border-b-0 border-foreground bg-card p-4 pb-[max(1rem,env(safe-area-inset-bottom),var(--safe-area-inset-bottom,0px))]">
+                <div
+                  aria-hidden="true"
+                  className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-foreground/30"
+                />
+                <p
+                  className="text-sm leading-snug font-black"
+                  id={sheetTitleId}
+                >
+                  Cho phép dùng micro?
+                </p>
+                <p className="mt-1 text-[11px] leading-snug font-bold">
+                  RiffEcho cần quyền micro để ghi âm phần luyện nói của bạn và hiện
+                  chữ Máy nghe. Bản ghi chỉ phát lại cho bạn nghe trên máy này.
+                </p>
+                <p className="mt-1 text-[10px] leading-snug font-bold text-muted-foreground">
+                  {live.ready
+                    ? disclosureFor(live.engine)
+                    : ENGINE_PENDING_DISCLOSURE}
+                </p>
+                <div className="mt-3 grid grid-cols-2 gap-1.5">
+                  <Button
+                    className="min-h-11 px-3 text-sm"
+                    onClick={() => setSheetOpen(false)}
+                    data-drill-focus="later"
+                    type="button"
+                    variant="outline"
+                  >
+                    Để sau
+                  </Button>
+                  <Button
+                    aria-label="Cho phép micro và ghi âm"
+                    className="min-h-11 px-3 text-sm"
+                    onClick={onRecord}
+                    type="button"
+                  >
+                    <Mic aria-hidden="true" className="size-4" />
+                    Cho phép
+                  </Button>
+                </div>
+              </div>
+            </div>
+          ) : null}
+
+          {showLive ? (
+            <LiveTranscriptPanel
+              engineLabel={live.engine === 'gemini' ? 'Gemini' : 'Trên máy'}
+              error={live.error}
+              interim={live.interim}
+              status={live.status}
+              text={live.text}
+            />
+          ) : live.ready && !live.supported ? (
+            <p className="mt-1.5 text-[11px] leading-snug font-bold text-muted-foreground">
+              Không có Máy nghe — tự nghe và so sánh.
+            </p>
+          ) : null}
+          {reviewed && checkResult !== null ? (
+            <div className="mt-2">
+              <p className="text-[10px] font-black tracking-[0.08em] uppercase">
+                Máy nghe nghe được
+              </p>
+              <DictationResultView
+                extrasLabel="Máy nghe thêm"
+                result={checkResult}
+              />
+            </div>
+          ) : null}
         </div>
-      ) : null}
-      </div>
       </div>
 
       {recordActions}

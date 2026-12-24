@@ -186,6 +186,28 @@ function fakeStorage() {
   } as never;
 }
 
+function memoryArea(): StorageAreaLike {
+  const data = new Map<string, unknown>();
+  return {
+    get: async (keys) => {
+      const wanted =
+        keys === null || keys === undefined
+          ? [...data.keys()]
+          : [keys].flat().map(String);
+      return Object.fromEntries(
+        wanted.filter((key) => data.has(key)).map((key) => [key, data.get(key)]),
+      );
+    },
+    set: async (items) => {
+      for (const [key, value] of Object.entries(items)) data.set(key, value);
+    },
+    remove: async (keys) => {
+      for (const key of [keys].flat()) data.delete(key);
+    },
+    getBytesInUse: async () => 0,
+  } as StorageAreaLike;
+}
+
 async function settle(): Promise<void> {
   for (let i = 0; i < 6; i += 1) {
     await act(async () => {
@@ -197,6 +219,7 @@ async function settle(): Promise<void> {
 async function renderHome(
   memory?: BrowseMemory,
   onOpenPlayer: (id: string, mode: string) => void = () => undefined,
+  storage: unknown = fakeStorage(),
 ) {
   const container = document.createElement('div');
   document.body.appendChild(container);
@@ -205,7 +228,7 @@ async function renderHome(
   await act(async () => {
     root.render(
       createElement(HomeScreen, {
-        storage: fakeStorage(),
+        storage: storage as never,
         onOpenPlayer: onOpenPlayer as never,
         memory,
       }),
@@ -771,6 +794,44 @@ describe('leaving Home while a video is opening', () => {
     expect(loadCaptionsMock).toHaveBeenCalled();
     await unmountAll();
     await act(async () => slow.release({ ok: true, cached: false }));
+    await settle();
+    expect(onOpenPlayer).not.toHaveBeenCalled();
+  });
+});
+
+describe('leaving Home while a recent video is opening', () => {
+  it('does not pull the learner into the Player later', async () => {
+    const storage = createRiffStorage(memoryArea());
+    await storage.putVideo({
+      videoId: 'dQw4w9WgXcQ',
+      title: 'Saved Talk',
+      channel: 'Channel',
+      durationMs: 60_000,
+      thumbnailUrl: 'https://example.com/thumb.jpg',
+      transcript: {
+        segments: [{ id: 'seg_0', startMs: 0, endMs: 2_000, text: 'hello' }],
+        track: 'manual',
+        format: 'srv3',
+        lang: 'en',
+        fetchedAt: 1,
+        parserVersion: 1,
+      },
+    });
+    const onOpenPlayer = vi.fn();
+    const container = await renderHome(undefined, onOpenPlayer, storage);
+    const slow = held();
+    const read = storage.getIndex.bind(storage);
+    storage.getIndex = async () => {
+      await slow.reply();
+      return read();
+    };
+    await click(
+      [...container.querySelectorAll('[aria-label]')].find((node) =>
+        node.getAttribute('aria-label')?.includes('Saved Talk'),
+      ),
+    );
+    await unmountAll();
+    await act(async () => slow.release({}));
     await settle();
     expect(onOpenPlayer).not.toHaveBeenCalled();
   });

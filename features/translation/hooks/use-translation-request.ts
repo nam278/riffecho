@@ -23,6 +23,7 @@ import {
   sharedTranslatorClient,
   shouldRememberYouTubeFailure,
   translationForRange,
+  type SentenceCell,
   writeOnDeviceTranslation,
   type TranslatorClient,
 } from '@/lib/translation';
@@ -127,6 +128,12 @@ export function useTranslationRequest(input: UseRiffTranslationInput) {
 
     translatedKeyRef.current = null;
     setAiFallback(null);
+    // Rebuilt from the values the effect depends on.
+    const cell: SentenceCell = {
+      startMs: rangeStart,
+      endMs: rangeEnd,
+      afterMs: rangeAfter,
+    };
     const cuesKey = `${videoId}|${source}|${preferVietnameseCaptions}|${preferAiOverOnDevice}`;
     if (youtubeCuesKeyRef.current !== cuesKey) {
       youtubeCuesKeyRef.current = cuesKey;
@@ -214,12 +221,7 @@ export function useTranslationRequest(input: UseRiffTranslationInput) {
             // YouTube auto-translation so AI is never skipped by accident.
             const provenance = result.translated !== false;
             youtubeFirstWasNative = !provenance;
-            const translated = translationForRange(
-              result.segments,
-              rangeStart,
-              rangeEnd,
-              rangeAfter,
-            );
+            const translated = translationForRange(result.segments, cell);
             // One fetch already carries every cue; the riff list reuses it.
             setYoutubeCues({
               videoId,
@@ -395,12 +397,7 @@ export function useTranslationRequest(input: UseRiffTranslationInput) {
               });
             }
             setYoutubeTranslated(true);
-            const translated = translationForRange(
-              retry.result.segments,
-              rangeStart,
-              rangeEnd,
-              rangeAfter,
-            );
+            const translated = translationForRange(retry.result.segments, cell);
             if (translated !== null) {
               youtubeFailureKeyRef.current = null;
               translatedKeyRef.current = currentKey;

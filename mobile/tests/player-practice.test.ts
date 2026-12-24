@@ -986,6 +986,22 @@ describe('a video that cannot play here (§8.2)', () => {
     expect(button('Phát video')).toBeNull();
   });
 
+  it('does not play when a checked sentence is retried', async () => {
+    await mount('dictation');
+    await tap(textButton('Xem đáp án'));
+    await fail(101);
+    adapter.play.mockClear();
+    // The card's Thử lại, not the quiet one in the notice.
+    await tap(
+      [...document.querySelectorAll('button')].find(
+        (node) =>
+          node.textContent?.trim() === 'Thử lại' &&
+          node.closest('[role="alert"]') === null,
+      ),
+    );
+    expect(adapter.play).not.toHaveBeenCalled();
+  });
+
   it('can ask the captions reply again, quietly beside the way back', async () => {
     const reread = vi.fn(async () => ({ ok: true }));
     env.loadCaptions = reread;
@@ -1082,6 +1098,47 @@ describe('a silent gap in Xem', () => {
   });
 });
 
+describe('Xem keeps the active row in view (§6.3)', () => {
+  const scrolled: Array<{ text: string; block: unknown }> = [];
+
+  beforeEach(() => {
+    scrolled.length = 0;
+    Element.prototype.scrollIntoView = function (this: Element, options) {
+      scrolled.push({
+        text: this.textContent ?? '',
+        block: (options as ScrollIntoViewOptions | undefined)?.block,
+      });
+    };
+    adapter.media.playsAs = 2;
+    adapter.media.time = 6_000;
+  });
+
+  const rows = () =>
+    scrolled.filter((call) => call.text.includes('the second one'));
+
+  it('scrolls to it on entering, paused too, and checks again once laid out', async () => {
+    await mount('watch');
+    await advance(100);
+    expect(rows().map((call) => call.block)).toEqual(['center']);
+    await advance(600);
+    expect(rows().map((call) => call.block)).toEqual(['center', 'nearest']);
+  });
+
+  it('keeps the list scroll clear of the floating tab bar', async () => {
+    await mount('watch');
+    expect(
+      document.querySelector('ol[aria-label="Transcript"]')?.className,
+    ).toContain('scroll-pb-[var(--tab-bar-clearance)]');
+  });
+
+  it('stays put when auto-scroll is off', async () => {
+    (env.player as { autoScroll: boolean }).autoScroll = false;
+    await mount('watch');
+    await advance(800);
+    expect(rows()).toEqual([]);
+  });
+});
+
 describe('the reward line of a check', () => {
   /** A game whose next check pays 25 XP. */
   const paying = () => {
@@ -1134,6 +1191,37 @@ describe('the reward line of a check', () => {
     await renderPlayer();
     expect(container.textContent).toContain('+25 XP');
   };
+
+  it('is not shown for a check that did not count', async () => {
+    const counted = paying();
+    counted.onChecked = vi.fn();
+    await mount('dictation');
+    await type('the first');
+    // What an earlier check paid is still the game's last reward.
+    game = {
+      ...counted,
+      reward: {
+        xpDelta: 25,
+        perfect: false,
+        bossDefeated: false,
+        battle: null,
+        quests: [],
+        levelsGained: 0,
+        ngoId: null,
+        scriptureId: null,
+        words: { right: 2, total: 2 },
+        comboBefore: 0,
+        streak: 0,
+        card: null,
+        skill: null,
+      },
+    };
+    await renderPlayer();
+    await tap(textButton('Kiểm tra'));
+    await renderPlayer();
+    expect(counted.onChecked).toHaveBeenCalled();
+    expect(container.textContent).not.toContain('+25 XP');
+  });
 
   it('goes away on a change of mode', async () => {
     await checkDictation();

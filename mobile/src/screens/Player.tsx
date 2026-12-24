@@ -165,6 +165,9 @@ import {
 const PINNED_CARD =
   'flex max-h-[calc(100%-var(--tab-bar-clearance))] shrink-0 flex-col overflow-y-auto px-4 pb-2';
 
+/** Time for the rows to take their real height before the second look. */
+const SCROLL_SETTLE_MS = 500;
+
 /** The scrolling list under the pinned card. */
 const LIST_UNDER_CARD =
   'min-h-0 flex-1 overflow-y-auto px-4 pt-1 pb-[calc(0.75rem+var(--tab-bar-clearance))]';
@@ -1680,23 +1683,44 @@ export function PlayerScreen({
     return () => clearTimeout(timer);
   }, [pausedUntilMs]);
 
+  // The row shown on entering Xem, paused or not; -1 once the learner has
+  // touched the list.
+  const entryRowRef = useRef<number | null>(null);
   useEffect(() => {
+    if (!watching) entryRowRef.current = null;
     if (!watching || player.status !== 'ready' || activeIndex < 0) return;
+    const entering =
+      entryRowRef.current === null || entryRowRef.current === activeIndex;
     if (
       !shouldAutoScroll({
         enabled: player.autoScroll,
-        playing,
+        playing: playing || entering,
         nowMs: Date.now(),
         pausedUntilMs,
       })
     ) {
       return;
     }
-    rowRefs.current[activeIndex]?.scrollIntoView({
-      block: 'center',
-      behavior: 'smooth',
-    });
-  }, [activeIndex, pausedUntilMs, player, playing, scrollNonce, watching]);
+    const row = rowRefs.current[activeIndex];
+    if (!row) return;
+    if (entryRowRef.current === null) entryRowRef.current = activeIndex;
+    row.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    // Rows off screen have estimated heights and translations arrive late:
+    // once laid out, bring the whole row into view if it is not.
+    const settle = setTimeout(
+      () => row.scrollIntoView({ block: 'nearest', behavior: 'smooth' }),
+      SCROLL_SETTLE_MS,
+    );
+    return () => clearTimeout(settle);
+  }, [
+    activeIndex,
+    activeViText,
+    pausedUntilMs,
+    player,
+    playing,
+    scrollNonce,
+    watching,
+  ]);
 
   const title =
     opened !== undefined
@@ -2405,9 +2429,12 @@ export function PlayerScreen({
       ) : (
         <ol
           aria-label="Transcript"
-          className="min-h-0 flex-1 space-y-1.5 overflow-y-auto px-4 pt-1 pb-[calc(0.25rem+var(--tab-bar-clearance))]"
+          className="min-h-0 flex-1 scroll-pb-[var(--tab-bar-clearance)] space-y-1.5 overflow-y-auto px-4 pt-1 pb-[calc(0.25rem+var(--tab-bar-clearance))]"
           data-lookup-scope=""
-          onPointerDown={() => setPausedUntilMs(Date.now() + 3_000)}
+          onPointerDown={() => {
+            entryRowRef.current = -1;
+            setPausedUntilMs(Date.now() + 3_000);
+          }}
         >
           {segments.map((segment, index) => {
             const active = index === activeIndex;

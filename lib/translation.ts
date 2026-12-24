@@ -286,16 +286,13 @@ export function sentenceCell(
 }
 
 /**
- * The translated lines of `[startMs, endMs)`, a sentence cell: those whose
- * midpoint falls in it, joined in time order with duplicate text removed, or
- * null. A line is never borrowed from outside the range, which would repeat a
- * neighbour's.
+ * The translated lines of a sentence cell: those whose midpoint falls in it,
+ * joined in time order with duplicate text removed, or null. A line is never
+ * borrowed from outside the cell, which would repeat a neighbour's.
  */
 export function translationForRange(
   segments: readonly Pick<Segment, 'startMs' | 'endMs' | 'text'>[],
-  startMs: number,
-  endMs: number,
-  afterMs = 0,
+  { startMs, endMs, afterMs = 0 }: SentenceCell,
 ): string | null {
   if (!(endMs > startMs)) {
     return null;
@@ -325,13 +322,7 @@ export function segmentTranslationsFromCues(
 ): Map<string, string> {
   const translations = new Map<string, string>();
   for (const segment of segments) {
-    const cell = sentenceCell(segments, segment);
-    const text = translationForRange(
-      cues,
-      cell.startMs,
-      cell.endMs,
-      cell.afterMs,
-    );
+    const text = translationForRange(cues, sentenceCell(segments, segment));
     if (text !== null) {
       translations.set(segment.id, text);
     }

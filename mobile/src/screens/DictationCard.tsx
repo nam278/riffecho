@@ -16,7 +16,6 @@
 import {
   Check,
   Eye,
-  LoaderCircle,
   Play,
   RotateCcw,
   SlidersHorizontal,
@@ -56,6 +55,7 @@ import { formatTimeMs } from '@riff/lib/format';
 import type { Segment } from '@riff/lib/messages';
 
 import { FILLED_NEXT, QUIET_NAV_ROW } from '@/screens/nav-row';
+import { PassButton } from '@/screens/PassButton';
 import { useKeyboardReveal } from '@/state/use-keyboard-reveal';
 
 type DictationCardProps = {
@@ -149,23 +149,8 @@ export function DictationCard({
   // typed, then Kiểm tra, then (once answered) Câu sau in the row below.
   const checkIsStep = (hasPlayed || typedWords > 0) && !summaryShown;
   const busyLoading = playing && loading;
-  const PlayIcon = busyLoading
-    ? LoaderCircle
-    : playing
-      ? Square
-      : hasPlayed
-        ? RotateCcw
-        : Play;
-  const playIconMotion = busyLoading
-    ? 'animate-spin motion-reduce:animate-none'
-    : '';
-  const playLabel = busyLoading
-    ? 'Đang tải…'
-    : playing
-      ? 'Dừng'
-      : hasPlayed
-        ? 'Phát lại'
-        : 'Nghe câu';
+  const playIcon = playing ? Square : hasPlayed ? RotateCcw : Play;
+  const playLabel = playing ? 'Dừng' : hasPlayed ? 'Phát lại' : 'Nghe câu';
   const playAction = playing ? onStop : onPlay;
   const playDisabled = (disabled || soundDisabled) && !playing;
   const nextIsStep = answered && !summaryShown && canNext && !disabled;
@@ -307,56 +292,56 @@ export function DictationCard({
           }
           data-answer-scroll={answered ? '' : undefined}
         >
-        <div className={answered ? 'shrink-0 space-y-2' : 'contents'}>
-          {answered && draft.trim() === '' ? null : (
-            <Textarea
-              aria-label={`Chép câu ${currentIndex + 1}`}
-              className={`w-full resize-none rounded-xl border-2 border-foreground bg-card px-3 text-base font-bold text-card-foreground ${answered ? 'min-h-11 py-2' : 'min-h-16 py-2.5'}`}
-              disabled={disabled}
-              enterKeyHint="done"
-              onChange={(event) => {
-                enterHandledRef.current = false;
-                onDraftChange(event.target.value);
-              }}
-              onBlur={() => setFieldFocused(false)}
-              onFocus={() => setFieldFocused(true)}
-              onKeyDown={handleKeyDown}
-              onKeyUp={() => {
-                enterHandledRef.current = false;
-              }}
-              ref={fieldRef}
-              autoCapitalize="none"
-              autoCorrect="off"
-              spellCheck={false}
-              placeholder="Gõ lại cả câu bạn nghe được…"
-              readOnly={answered}
-              value={draft}
-            />
-          )}
-
-          {answered ? (
-            <div aria-live="polite" className="flex flex-col gap-2">
-              {result === null ? (
-                <div className="rounded-lg border-2 border-foreground bg-muted/40 p-2">
-                  <p
-                    className="text-base leading-relaxed font-bold"
-                    data-lookup-text=""
-                  >
-                    {segment.text}
-                  </p>
-                </div>
-              ) : (
-                // No wrapper marker: DictationResultView marks only the
-                // WordDiff block itself, so the VI counts/labels around it
-                // never trigger tap lookup (#210 review).
-                <DictationResultView
-                  result={result}
-                  showCounts={checked !== null}
+          <div className={answered ? 'shrink-0 space-y-2' : 'contents'}>
+              {answered && draft.trim() === '' ? null : (
+                <Textarea
+                  aria-label={`Chép câu ${currentIndex + 1}`}
+                  className={`w-full resize-none rounded-xl border-2 border-foreground bg-card px-3 text-base font-bold text-card-foreground ${answered ? 'min-h-11 py-2' : 'min-h-16 py-2.5'}`}
+                  disabled={disabled}
+                  enterKeyHint="done"
+                  onChange={(event) => {
+                    enterHandledRef.current = false;
+                    onDraftChange(event.target.value);
+                  }}
+                  onBlur={() => setFieldFocused(false)}
+                  onFocus={() => setFieldFocused(true)}
+                  onKeyDown={handleKeyDown}
+                  onKeyUp={() => {
+                    enterHandledRef.current = false;
+                  }}
+                  ref={fieldRef}
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  placeholder="Gõ lại cả câu bạn nghe được…"
+                  readOnly={answered}
+                  value={draft}
                 />
               )}
-            </div>
-          ) : null}
-        </div>
+
+              {answered ? (
+                <div aria-live="polite" className="flex flex-col gap-2">
+                  {result === null ? (
+                    <div className="rounded-lg border-2 border-foreground bg-muted/40 p-2">
+                      <p
+                        className="text-base leading-relaxed font-bold"
+                        data-lookup-text=""
+                      >
+                        {segment.text}
+                      </p>
+                    </div>
+                  ) : (
+                    // No wrapper marker: DictationResultView marks only the
+                    // WordDiff block itself, so the VI counts/labels around it
+                    // never trigger tap lookup (#210 review).
+                    <DictationResultView
+                      result={result}
+                      showCounts={checked !== null}
+                    />
+                  )}
+                </div>
+              ) : null}
+          </div>
         </div>
 
         {answered ? (
@@ -365,20 +350,15 @@ export function DictationCard({
              grid halves like the Câu trước / Câu sau / Bỏ qua row below
              (owner feedback 2026-12-13). */
           <div className="grid grid-cols-2 gap-1.5">
-            <Button
+            <PassButton
               className="min-h-11 min-w-0 px-3 text-sm font-bold"
-              aria-busy={busyLoading || undefined}
               disabled={playDisabled}
+              icon={playIcon}
+              label={playLabel}
+              loading={busyLoading}
               onClick={playAction}
-              type="button"
               variant="outline"
-            >
-              <PlayIcon
-                aria-hidden="true"
-                className={`size-4 shrink-0 ${playIconMotion}`}
-              />
-              <span className="truncate">{playLabel}</span>
-            </Button>
+            />
             <Button
               className="min-h-11 min-w-0 px-3 text-sm font-bold"
               disabled={disabled}
@@ -395,22 +375,18 @@ export function DictationCard({
             {/* Equal thirds like the Câu trước / Câu sau / Bỏ qua row below
                 (owner feedback 2026-12-13): the natural-width Xem đáp án
                 button used to stretch this row out of balance. */}
-            <Button
+            <PassButton
               className={THIRD_ACTION}
-              aria-busy={busyLoading || undefined}
               disabled={playDisabled}
+              icon={playIcon}
+              iconClassName="size-3.5 shrink-0"
+              label={playLabel}
+              loading={busyLoading}
               onClick={playAction}
-              type="button"
               variant={
                 playing || checkIsStep || summaryShown ? 'outline' : 'default'
               }
-            >
-              <PlayIcon
-                aria-hidden="true"
-                className={`size-3.5 shrink-0 ${playIconMotion}`}
-              />
-              <span className="truncate">{playLabel}</span>
-            </Button>
+            />
             <Button
               className={THIRD_ACTION}
               disabled={disabled}
