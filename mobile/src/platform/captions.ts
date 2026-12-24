@@ -7,6 +7,8 @@ import type { TranscriptFailureReason } from '@riff/lib/messages';
 import { isTranscriptFresh, type VideoRecord } from '@riff/lib/storage';
 import { PARSER_VERSION } from '@riff/lib/youtube';
 
+import { rememberChannel } from '@/state/channel-ids';
+
 import { hedgedFetch } from './hedge';
 import { nativeFetch } from './native-http';
 
@@ -58,6 +60,7 @@ export async function loadCaptions(
         timeoutMs: TRANSCRIPT_FETCH_TIMEOUT_MS,
         onDetails: (read) => {
           details = read;
+          rememberChannel(read.videoId, read.channelId);
         },
       }));
 

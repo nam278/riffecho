@@ -278,6 +278,8 @@ export async function prepareUrlOpen(
   signal?: AbortSignal,
   row?: TranscriptVideoDetails,
   playlist?: PlaylistOpen,
+  /** Auto-next: keep nothing of a video that cannot play, or once left. */
+  { playableOnly = false }: { playableOnly?: boolean } = {},
 ): Promise<UrlOpenResult> {
   const parsed = parseYouTubeUrl(rawUrl);
   if (parsed === null) {
@@ -290,9 +292,20 @@ export async function prepareUrlOpen(
   }));
   const loaded = await loadCaptions(parsed.videoId, {
     getVideo: (id) => storage.getVideo(id),
-    putVideo: (video) => storage.putVideo(video),
+    putVideo: async (video) => {
+      if (playableOnly && (signal?.aborted || video.playableInEmbed === false)) {
+        return;
+      }
+      await storage.putVideo(video);
+    },
     signal,
   });
+  if (playableOnly) {
+    if (signal?.aborted) return { ok: false, reason: 'fetch-failed' };
+    if (loaded.video?.playableInEmbed === false) {
+      return { ok: false, reason: 'blocked' };
+    }
+  }
   // Offline or a failed fetch opens the stored sentences, as the recents do.
   // A load cut short because the learner left opens nothing.
   if (loaded.ok) {

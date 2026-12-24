@@ -27,6 +27,8 @@ export type YoutubeSearchItem = {
   title: string;
   /** '' in a channel view, where every row is the same channel. */
   channel: string;
+  /** The id the row's channel name links to, when it does. */
+  channelId?: string;
   durationText?: string;
   viewCountText?: string;
   publishedText?: string;
@@ -78,10 +80,12 @@ export function videoFromRenderer(
   const thumbnail = isRecord(renderer.thumbnail)
     ? renderer.thumbnail.thumbnails
     : undefined;
+  const channelId = findAll(renderer.ownerText, 'browseEndpoint')[0]?.browseId;
   return {
     videoId: renderer.videoId,
     title,
     channel: textOf(renderer.ownerText),
+    ...(isChannelId(channelId) ? { channelId } : {}),
     durationText: textOf(renderer.lengthText) || undefined,
     viewCountText: textOf(renderer.viewCountText) || undefined,
     thumbnailUrl: imageUrl(thumbnail),
