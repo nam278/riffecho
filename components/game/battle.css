@@ -66,6 +66,12 @@
   animation: riff-game-flip 240ms ease-out both;
 }
 
+/* Tạp chí has no gold: its Cực phẩm medal is ink. */
+[data-theme-style='editorial'] .riff-game__medal[data-tier='epic'] {
+  background-color: var(--foreground);
+  color: var(--background);
+}
+
 @keyframes riff-game-word {
   from {
     opacity: 0;

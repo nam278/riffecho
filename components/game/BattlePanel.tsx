@@ -49,7 +49,7 @@ export const BATTLE_TIER_MARKS: Record<DictationGameTier, LucideIcon> = {
 export const BATTLE_TIER_FRAMES: Record<DictationGameTier, string> = {
   common: 'border-2 border-foreground/40 bg-card',
   rare: 'border-2 border-foreground bg-accent/25',
-  epic: 'border-4 border-double border-foreground bg-secondary/40',
+  epic: 'border-4 border-double border-foreground bg-secondary/30',
 };
 
 /** The bars that are not a foe's HP. Ink clears 3:1 on the track in every

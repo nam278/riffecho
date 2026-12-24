@@ -32,7 +32,7 @@ const TIER_LARGE: Record<DictationGameTier, { tint: string; medal: string }> = {
     medal: 'bg-accent text-accent-foreground',
   },
   epic: {
-    tint: 'bg-linear-to-b from-secondary/40 to-secondary/40',
+    tint: 'bg-linear-to-b from-secondary/30 to-secondary/30',
     medal: 'bg-secondary text-secondary-foreground',
   },
 };
@@ -71,10 +71,11 @@ export function BattleCardDialog({
             <span
               aria-hidden="true"
               className={cn(
-                'mx-auto flex size-16 items-center justify-center rounded-full border-2 border-foreground',
+                'riff-game__medal mx-auto flex size-16 items-center justify-center rounded-full border-2 border-foreground',
                 TIER_LARGE[card.tier].medal,
               )}
               data-testid="battle-medal"
+              data-tier={card.tier}
             >
               <Mark
                 className={cn(

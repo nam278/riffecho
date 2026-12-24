@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 /** The large card wears the small card's tier look (ruling D2). */
+import { readFileSync } from 'node:fs';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -21,6 +22,8 @@ afterEach(async () => {
   await act(async () => root?.unmount());
   root = null;
   document.body.innerHTML = '';
+  document.head.innerHTML = '';
+  document.documentElement.removeAttribute('data-theme-style');
 });
 
 async function open(tier: DictationGameTier) {
@@ -46,7 +49,7 @@ describe('BattleCardDialog', () => {
   it.each([
     ['common', null],
     ['rare', 'from-accent/25'],
-    ['epic', 'from-secondary/40'],
+    ['epic', 'from-secondary/30'],
   ] as const)('wears the %s frame and tint', async (tier, tint) => {
     const dialog = await open(tier);
     const classes = dialog.className.split(/\s+/);
@@ -69,5 +72,26 @@ describe('BattleCardDialog', () => {
         .classList.contains(`lucide-${MARKS[tier]}`),
     ).toBe(true);
     expect(dialog.textContent).toContain(`Thẻ ${BATTLE_TIER_NAMES[tier]}`);
+  });
+});
+
+describe('the Cực phẩm medal', () => {
+  const medal = async (skin: string) => {
+    const style = document.head.appendChild(document.createElement('style'));
+    style.textContent = `:root { --foreground: rgb(1, 2, 3); }
+${readFileSync('components/game/battle.css', 'utf8')}`;
+    document.documentElement.setAttribute('data-theme-style', skin);
+    const dialog = await open('epic');
+    return getComputedStyle(
+      dialog.querySelector('[data-testid="battle-medal"]')!,
+    ).backgroundColor;
+  };
+
+  it('is ink in Tạp chí, which has no gold', async () => {
+    expect(await medal('editorial')).toBe('rgb(1, 2, 3)');
+  });
+
+  it('stays gold elsewhere', async () => {
+    expect(await medal('notebook')).not.toBe('rgb(1, 2, 3)');
   });
 });
