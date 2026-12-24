@@ -76,6 +76,8 @@ export const microphone = {
   /** `DOMException` name the next `getUserMedia` fails with. */
   error: null as string | null,
   opened: 0,
+  /** Tracks handed out and not stopped: the microphone is in use. */
+  live: 0,
   recorders: 0,
   recording: 0,
 };
@@ -116,6 +118,7 @@ export function installMedia() {
     permission: 'granted',
     error: null,
     opened: 0,
+    live: 0,
     recorders: 0,
     recording: 0,
   });
@@ -136,12 +139,18 @@ export function installMedia() {
           throw Object.assign(new Error('mic'), { name: microphone.error });
         }
         // A microphone that went wrong has ended the tracks it gave out.
+        let stopped = false;
+        microphone.live += 1;
         const track = {
           get readyState() {
-            return microphone.error ? 'ended' : 'live';
+            return stopped || microphone.error ? 'ended' : 'live';
           },
           getSettings: () => ({}),
-          stop() {},
+          stop() {
+            if (stopped) return;
+            stopped = true;
+            microphone.live -= 1;
+          },
         };
         return { getAudioTracks: () => [track], getTracks: () => [track] };
       },

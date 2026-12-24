@@ -150,3 +150,96 @@ describe('leaving before the permission answer', () => {
     expect(recognizers).toBe(0);
   });
 });
+
+describe('leaving while a take is getting ready', () => {
+  const inLuyen = async () => {
+    ext = await startExtension();
+    await ext.run(() => ext.panel().handleModeChange('practice'));
+    await ext.wait(2500);
+  };
+  const press = async () => {
+    await ext.run(() => ext.panel().handleRecord());
+    await ext.wait(100);
+  };
+  /** Chrome has not handed the microphone over yet; the returned call does. */
+  const slowMicrophone = () => {
+    let handOver = () => {};
+    const gate = new Promise<void>((resolve) => {
+      handOver = resolve;
+    });
+    const open = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    vi.spyOn(navigator.mediaDevices, 'getUserMedia').mockImplementationOnce(
+      async (constraints) => {
+        await gate;
+        return open(constraints);
+      },
+    );
+    return handOver;
+  };
+  const stages = {
+    'the microphone is still opening': slowMicrophone,
+    'the video has not paused yet': () => {
+      vi.spyOn(ext.video, 'pause').mockImplementation(() => {});
+      void ext.video.play();
+      return () => {};
+    },
+    'the recorder has not started yet': () => {
+      vi.spyOn(MediaRecorder.prototype, 'start').mockImplementation(() => {});
+      return () => {};
+    },
+  };
+  const ways = {
+    'another tab comes forward': () => ext.showTab(ELSEWHERE),
+    'Dừng is pressed': () => ext.run(() => ext.panel().recorder.stop()),
+    'the mode changes': () =>
+      ext.run(() => ext.panel().handleModeChange('watch')),
+  };
+
+  describe.each(Object.entries(stages))('while %s', (_stage, hold) => {
+    it.each(Object.entries(ways))(
+      'lets the microphone go when %s',
+      async (_way, leave) => {
+        await inLuyen();
+        const carryOn = hold();
+        await press();
+
+        await leave();
+        await ext.run(carryOn);
+        await ext.wait(3000);
+
+        expect(microphone.live).toBe(0);
+        expect(microphone.recording).toBe(0);
+      },
+    );
+  });
+
+  it('lets it go when the panel closes before the microphone opens', async () => {
+    await inLuyen();
+    const handOver = slowMicrophone();
+    await press();
+
+    await ext.dispose();
+    await act(async () => handOver());
+
+    expect(microphone.opened).toBe(1);
+    expect(microphone.live).toBe(0);
+    // Something for `afterEach` to close.
+    ext = await startExtension();
+  });
+
+  it('records on the next press after letting it go', async () => {
+    await inLuyen();
+    const handOver = slowMicrophone();
+    await press();
+    await ext.showTab(ELSEWHERE);
+    await ext.run(handOver);
+    await ext.wait(3000);
+
+    await ext.showTab({ id: 1, url: 'https://www.youtube.com/watch?v=vidvidvid01' });
+    await press();
+    await ext.wait(1000);
+
+    expect(microphone.recording).toBe(1);
+    expect(microphone.live).toBe(1);
+  });
+});
