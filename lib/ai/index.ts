@@ -3,6 +3,7 @@ export {
   providerSupportsTts,
 } from './capabilities';
 export * from './client';
+export * from './lesson';
 export * from './manual-endpoint';
 export * from './providers';
 export {

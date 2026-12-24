@@ -32,6 +32,7 @@ import {
   GEMINI_TTS_MODELS,
   GEMINI_TTS_VOICES,
   getAiProvider,
+  lessonResetForAiProvider,
   listModels,
   MANUAL_AI_PROVIDER,
   manualAiModel,
@@ -1297,7 +1298,12 @@ function AiSection({
     setModels([]);
     setModelsStatus('idle');
     setModelsError(null);
-    onPatch({ aiProvider: nextProviderId, aiModel: '', aiEffort: '' });
+    onPatch({
+      aiProvider: nextProviderId,
+      aiModel: '',
+      aiEffort: '',
+      ...lessonResetForAiProvider(settings),
+    });
   };
 
   const chooseModel = (nextModelId: string) => {

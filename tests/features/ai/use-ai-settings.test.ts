@@ -115,6 +115,29 @@ beforeEach(() => {
   );
 });
 
+describe('switching the AI tab’s provider', () => {
+  it.each([
+    ['', { aiLessonModel: '', aiLessonEffort: '' }],
+    ['gemini', { aiLessonModel: 'gemini-4-hydrogen', aiLessonEffort: 'low' }],
+  ])(
+    'with lesson provider %j leaves the lesson at %j',
+    async (aiLessonProvider, expected) => {
+      Object.assign(fake.settings, {
+        aiLessonProvider,
+        aiLessonModel: 'gemini-4-hydrogen',
+        aiLessonEffort: 'low',
+      });
+      const root = await mount();
+
+      await act(async () => latest!.selectProvider('gemini'));
+      await flush();
+
+      expect(fake.settings).toMatchObject({ aiProvider: 'gemini', ...expected });
+      await act(async () => root.unmount());
+    },
+  );
+});
+
 describe('useAiSettings persistence', () => {
   it('keeps the saved OpenCode Go model/effort on mount', async () => {
     const root = await mount();

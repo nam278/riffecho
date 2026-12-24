@@ -292,3 +292,31 @@ describe('Cài đặt layout', () => {
     expect(count?.nextElementSibling?.textContent).toContain('Đọc trang kinh');
   });
 });
+
+describe('switching the AI provider', () => {
+  const lesson = {
+    aiLessonModel: 'gemini-4-hydrogen',
+    aiLessonEffort: 'low',
+  };
+
+  it.each([
+    ['', { aiLessonModel: '', aiLessonEffort: '' }],
+    ['gemini', lesson],
+  ])('with lesson provider %j leaves the lesson at %j', async (aiLessonProvider, expected) => {
+    const storage = fakeStorage({ aiLessonProvider, ...lesson });
+    const container = await renderSettings(storage);
+    await click(tab(container, 'AI'));
+
+    await click(document.querySelector('[aria-label="AI provider"]'));
+    await click(
+      [...document.querySelectorAll('[role="option"]')].find(
+        (option) => option.textContent?.trim() === 'OpenCode Go',
+      ),
+    );
+
+    expect(storage.updateSettings).toHaveBeenCalledWith(
+      expect.objectContaining({ aiProvider: 'opencode-go' }),
+    );
+    expect((await storage.getIndex()).settings).toMatchObject(expected);
+  });
+});

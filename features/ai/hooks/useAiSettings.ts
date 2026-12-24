@@ -16,6 +16,7 @@ import {
   DEFAULT_AI_PROVIDER_ID,
   getAiProvider,
   getUsage,
+  lessonResetForAiProvider,
   listModels,
   MANUAL_AI_PROVIDER,
   manualAiModel,
@@ -81,6 +82,19 @@ function persist(patch: Partial<Settings>): void {
       // The in-memory settings still work for this panel session.
     }
   })();
+}
+
+/**
+ * Writes only the lesson fields, after the read: the model resolved for the new
+ * provider in the meantime stays.
+ */
+function resetFollowingLesson(): void {
+  void getRiffStorage()
+    .getIndex()
+    .then(({ settings }) => persist(lessonResetForAiProvider(settings)))
+    .catch(() => {
+      // Same as `persist`: the panel session still works.
+    });
 }
 
 type KeyPresenceState = {
@@ -371,6 +385,7 @@ export function useAiSettings(): AiSettingsController {
       aiModel: '',
       aiEffort: '',
     });
+    resetFollowingLesson();
   }, [keyPresence.update]);
 
   const chooseModel = useCallback(

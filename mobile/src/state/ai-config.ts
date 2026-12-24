@@ -7,17 +7,22 @@
  * usable exactly when its Base URL + Model ID are present (key
  * optional). Nothing here logs or returns the key to UI code beyond
  * the transient request config the translation hook consumes.
+ * Mẫu câu lessons resolve their own provider and model (#261).
  */
 import {
   isAiProviderConfigured,
+  loadAiLessonConfig,
   MANUAL_AI_PROVIDER,
   listModels,
   manualAiRequestConfig,
+  probeAiLesson,
   resolveAiEffort,
   resolveAiModel,
   resolveAiProvider,
   type AiFetch,
   type AiFailureKind,
+  type AiLessonConfig,
+  type AiLessonSettings,
   type AiModel,
   type AiProvider,
 } from '@riff/lib/ai';
@@ -184,3 +189,33 @@ export async function resolveAiTranslateConfig(input: {
   };
 }
 
+
+type KeyReader = { getAiKey(providerId: string): Promise<string | null> };
+
+/** The config of one lesson request; null when lessons are not set up. */
+export function resolveLessonRequestConfig(input: {
+  storage: KeyReader;
+  settings: AiLessonSettings;
+  sessionId: string;
+  signal?: AbortSignal;
+  fetchImpl?: AiFetch;
+}): Promise<AiLessonConfig | null> {
+  return loadAiLessonConfig({
+    settings: input.settings,
+    getAiKey: (providerId) => input.storage.getAiKey(providerId),
+    fetchImpl: input.fetchImpl ?? nativeFetch,
+    sessionId: input.sessionId,
+    signal: input.signal,
+  });
+}
+
+/** Whether a lesson can be asked for, and of whom; never fetches. */
+export function probeAiLessonConfigured(input: {
+  storage: KeyReader;
+  settings: AiLessonSettings;
+}): Promise<{ configured: boolean; providerLabel: string }> {
+  return probeAiLesson({
+    settings: input.settings,
+    getAiKey: (providerId) => input.storage.getAiKey(providerId),
+  });
+}

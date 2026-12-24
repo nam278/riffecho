@@ -2,8 +2,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   probeAiConfigured,
+  probeAiLessonConfigured,
   resetAiCatalogCache,
   resolveAiTranslateConfig,
+  resolveLessonRequestConfig,
 } from '@/state/ai-config';
 
 function storageWithKey(key: string | null) {
@@ -201,5 +203,46 @@ describe('probeAiConfigured', () => {
         settings: { ...base, aiManualBaseUrl: '' },
       }),
     ).resolves.toMatchObject({ configured: false });
+  });
+});
+
+describe('the lesson config', () => {
+  const lessonSettings = {
+    ...geminiSettings,
+    aiLessonProvider: '',
+    aiLessonModel: '',
+    aiLessonEffort: '',
+  };
+
+  it('is the lesson’s own model and level', async () => {
+    await expect(
+      resolveLessonRequestConfig({
+        storage: storageWithKey('k'),
+        settings: { ...lessonSettings, aiModel: 'gemini-3.5-flash-lite' },
+        sessionId: 's1',
+      }),
+    ).resolves.toMatchObject({
+      model: { id: 'gemini-3.8-flash' },
+      effort: 'high',
+      apiKey: 'k',
+      sessionId: 's1',
+      providerLabel: 'Google Gemini',
+    });
+  });
+
+  it('is judged for the pinned lesson provider, with its key', async () => {
+    const storage = {
+      getAiKey: vi.fn(async (id: string) =>
+        id === 'opencode-go' ? 'go-key' : null,
+      ),
+    };
+    const settings = { ...lessonSettings, aiLessonProvider: 'opencode-go' };
+
+    await expect(
+      probeAiLessonConfigured({ storage, settings }),
+    ).resolves.toEqual({ configured: true, providerLabel: 'OpenCode Go' });
+    await expect(
+      probeAiLessonConfigured({ storage, settings: lessonSettings }),
+    ).resolves.toEqual({ configured: false, providerLabel: 'Google Gemini' });
   });
 });

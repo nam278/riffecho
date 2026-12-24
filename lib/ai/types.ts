@@ -21,6 +21,8 @@ export type AiProvider = {
   label: string;
   /** Catalog model selected when settings carry no model id. */
   defaultModelId?: string;
+  /** Catalog model suggested for lessons; absent means the default model. */
+  lessonModelId?: string;
   /** Public model catalog endpoint; does not need the API key. */
   modelsUrl: string;
   /** Fallback chat base URL when a model does not publish its own. */

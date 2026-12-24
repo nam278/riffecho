@@ -853,6 +853,37 @@ describe('index migration', () => {
     expect((await storage.getIndex()).settings.practiceMode).toBe('dictation');
   });
 
+  it('leaves the lesson provider, model and level unset for older indexes', async () => {
+    const area = createMemoryArea();
+    const legacySettings: Record<string, unknown> = { ...DEFAULT_SETTINGS };
+    delete legacySettings.aiLessonProvider;
+    delete legacySettings.aiLessonModel;
+    delete legacySettings.aiLessonEffort;
+    area.data.set(INDEX_KEY, {
+      version: 1,
+      videoIds: [],
+      settings: legacySettings,
+    });
+    const storage = createRiffStorage(area);
+
+    expect((await storage.getIndex()).settings).toMatchObject({
+      aiLessonProvider: '',
+      aiLessonModel: '',
+      aiLessonEffort: '',
+    });
+
+    await storage.updateSettings({
+      aiLessonProvider: 'opencode-go',
+      aiLessonModel: 'glm-5.3',
+      aiLessonEffort: 'high',
+    });
+    expect((await storage.getIndex()).settings).toMatchObject({
+      aiLessonProvider: 'opencode-go',
+      aiLessonModel: 'glm-5.3',
+      aiLessonEffort: 'high',
+    });
+  });
+
   it('defaults the dictation game on for older indexes', async () => {
     const area = createMemoryArea();
     const legacySettings: Record<string, unknown> = {

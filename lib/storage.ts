@@ -203,6 +203,12 @@ export type Settings = {
   aiEffort: string;
   /** v1.27 manual provider base URL; empty until the learner saves one. */
   aiManualBaseUrl: string;
+  /** Mẫu câu lessons: a provider of their own, empty = the AI tab's. */
+  aiLessonProvider: string;
+  /** Lesson model of that provider; empty = its suggestion, never `aiModel`. */
+  aiLessonModel: string;
+  /** Lesson reasoning effort; empty = the default for the model. */
+  aiLessonEffort: string;
   /** v1.8 `/btw` chat from the lookup input; off by default. */
   aiBtwEnabled: boolean;
   /** v1.9 custom `/btw` system prompt; empty uses the built-in default. */
@@ -288,6 +294,9 @@ export const DEFAULT_SETTINGS: Settings = {
   aiModel: DEFAULT_AI_MODEL_ID,
   aiEffort: DEFAULT_AI_EFFORT,
   aiManualBaseUrl: '',
+  aiLessonProvider: '',
+  aiLessonModel: '',
+  aiLessonEffort: '',
   aiBtwEnabled: false,
   aiBtwSystemPrompt: '',
   aiTtsEnabled: false,
@@ -757,6 +766,10 @@ const settingsShape = z
     aiEffort: z.string().default(DEFAULT_AI_EFFORT),
     // Optional so pre-v1.27 indexes start with no manual endpoint.
     aiManualBaseUrl: z.string().default(''),
+    // Optional so indexes written before Mẫu câu follow the AI tab's provider.
+    aiLessonProvider: z.string().default(''),
+    aiLessonModel: z.string().default(''),
+    aiLessonEffort: z.string().default(''),
     // Optional so indexes written before v1.8 default `/btw` off.
     aiBtwEnabled: z.boolean().default(false),
     // Optional so indexes written before v1.9 use the built-in prompt.
