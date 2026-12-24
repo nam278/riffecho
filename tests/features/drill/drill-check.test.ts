@@ -99,7 +99,7 @@ describe('drill check gate', () => {
     }
   });
 
-  it('points an unsupported engine at Settings → Nghe & Nói', () => {
+  it('points an unsupported engine at Settings → Luyện tập', () => {
     for (const input of [
       { ...baseGate, supported: false },
       { ...baseGate, ready: false },
@@ -108,7 +108,7 @@ describe('drill check gate', () => {
 
       expect(gate.canCheck).toBe(false);
       expect(gate.reason).toBe('unavailable');
-      expect(gate.hint).toContain('Cài đặt → Nghe & Nói');
+      expect(gate.hint).toContain('Cài đặt → Luyện tập');
     }
   });
 

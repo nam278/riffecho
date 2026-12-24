@@ -69,7 +69,7 @@ export function drillCheckGate(input: DrillCheckGateInput): DrillCheckGate {
     return {
       canCheck: false,
       reason: 'unavailable',
-      hint: 'Máy nghe chưa sẵn sàng — bản ghi vẫn dùng được; xem Cài đặt → Nghe & Nói.',
+      hint: 'Máy nghe chưa sẵn sàng — bản ghi vẫn dùng được; xem Cài đặt → Luyện tập.',
     };
   }
   if (input.status === 'connecting' || input.status === 'listening') {

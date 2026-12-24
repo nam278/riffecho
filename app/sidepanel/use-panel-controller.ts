@@ -28,7 +28,7 @@ export function usePanelController(options: { inPageFrame: boolean }) {
   const micHandoff = useMicPolicyHandoff({
     inPageFrame: options.inPageFrame,
   });
-  // v1.33 Nghe & Nói tab: Settings probes the on-device pack and reads the Gemini
+  // v1.33 Luyện tập tab: Settings probes the on-device pack and reads the Gemini
   // key itself, so it works while the drill is not mounted and while Gemini
   // is the preferred engine.
   const speakingSettings = useSpeakingSettings();
