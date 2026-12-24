@@ -746,19 +746,25 @@ function handlePlayFailure(error: unknown, generation: number): void {
   stopLoop('user');
 }
 
-/** Returns whether a playing video is what this stopped. */
+/**
+ * Returns whether this stopped a playing video, or took over one a strip
+ * lookup holds paused: whoever sent the STOP then owns the resume.
+ */
 function stopFromMessage(keepPlaying: boolean): boolean {
   const video = findVideo();
-  // An ad is never paused here, so nothing is taken away while one plays.
-  const wasPlaying = video !== null && !video.paused && !isAdShowing();
   // The video is to stay stopped, so a strip lookup may no longer give it back.
+  let tookStripPause = false;
   if (!keepPlaying) {
     for (const host of document.querySelectorAll(
       `[${PAGE_SUBTITLE_LOOKUP_PAUSE_ATTRIBUTE}]`,
     )) {
       host.removeAttribute(PAGE_SUBTITLE_LOOKUP_PAUSE_ATTRIBUTE);
+      tookStripPause = true;
     }
   }
+  // An ad is never paused here, so nothing is taken away while one plays.
+  const wasPlaying =
+    video !== null && (!video.paused || tookStripPause) && !isAdShowing();
   // A user STOP during an ad also cancels the automatic resume.
   const suspended = pendingAdResume;
   cancelAdResume();

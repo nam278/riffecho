@@ -276,7 +276,7 @@ export type LoopEvent =
 
 - `PLAY_RIFF` mang đủ `repeats` và `gapMs`; content script sở hữu loop. v1.2 luôn gửi `repeats: 1, gapMs: 0`.
 - `LOOP_PHASE` báo để side panel hiện “Đang phát / Đã dừng”; không còn đếm lượt. Video bị pause giữa lượt không phải do loop (learner bấm trên YouTube, hoặc trang tự dừng) và cứ dừng khoảng 250 ms mà không có quảng cáo thì content script bỏ lượt và gửi `LOOP_STOPPED { reason: 'user' }`; bấm Play lại trên YouTube là phát bình thường (2026-12-24). Riêng pause do card tra từ trên thanh phụ đề (#210) thì lượt không bị bỏ: thanh đánh dấu trên host của nó (`data-riff-lookup-pause`), lượt chờ, đóng card thì phát tiếp và vẫn dừng ở cuối câu. Video chạy lại hay mọi card đã đóng thì dấu mất (2026-12-24). `STOP` không kèm `keepPlaying` (Dừng, ghi âm, rời câu…) cũng gỡ dấu, và thanh chỉ phát lại khi host còn dấu nó đặt, nên đóng card không bao giờ phát video đè lên take đang thu (2026-12-24).
-- `STOP` dừng loop và pause video; trả `wasPlaying: true` khi chính lệnh này dừng một video đang phát (quảng cáo không tính).
+- `STOP` dừng loop và pause video; trả `wasPlaying: true` khi chính lệnh này dừng một video đang phát, hoặc (không kèm `keepPlaying`) gỡ dấu pause của card tra từ trên thanh phụ đề — bên gửi nhận việc trả lại video (quảng cáo không tính).
 - `RESUME` (2026-12-24) chỉ để trả lại video cho Xem sau khi đóng card tra từ/Giải thích: gọi `play()`, không seek, không loop.
 - `SET_RATE` áp dụng giữa chừng; content script re-apply sau seek/ad.
 - `SEEK_TO` chỉ dùng ở chế độ Xem: dừng loop cũ nếu còn, clamp theo duration, đặt `currentTime`, rồi phát nếu `play !== false`; lỗi `autoplay-blocked`/`play-failed` để panel hướng dẫn bấm Play trên YouTube.

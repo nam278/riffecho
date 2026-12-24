@@ -242,4 +242,41 @@ describe('a strip lookup in Xem', () => {
     expect(ext.clock.paused).toBe(false);
     expect(ext.clock.now()).toBeCloseTo(stoppedAt + 0.5, 1);
   });
+
+  const lookUpInPanel = async () => {
+    await ext.run(() => ext.panel().lookup.submitRoot('climate', anchor));
+    await ext.wait(300);
+  };
+  const closeBoth = async () => {
+    await closeCard();
+    await ext.run(() => ext.panel().lookup.closeAll());
+    await ext.wait(500);
+  };
+  const stripOverPlayingXem = async () => {
+    await mountStrip();
+    await ext.run(() => ext.panel().session.seekToSegment('seg_1000'));
+    await ext.wait(200);
+    await openCard();
+    await ext.wait(500);
+    expect(ext.clock.paused).toBe(true);
+  };
+
+  it('plays on once a panel card opened over a strip card is closed too', async () => {
+    await stripOverPlayingXem();
+    await lookUpInPanel();
+
+    await closeBoth();
+
+    expect(ext.clock.paused).toBe(false);
+  });
+
+  it('stays stopped after Dừng, whatever is looked up next', async () => {
+    await stripOverPlayingXem();
+    await ext.run(() => ext.panel().session.stopRiff());
+    await lookUpInPanel();
+
+    await closeBoth();
+
+    expect(ext.clock.paused).toBe(true);
+  });
 });
