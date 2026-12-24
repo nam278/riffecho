@@ -1182,24 +1182,28 @@ export function HomeScreen({
           <div className="flex gap-2">
             <Button
               aria-haspopup="dialog"
-              className="min-h-11 min-w-0 flex-1 justify-start gap-2 rounded-xl px-3 text-sm font-bold"
+              className="min-h-11 min-w-0 flex-1 justify-start gap-2 rounded-xl px-2 text-sm font-bold min-[360px]:px-3"
               data-home-queue-list=""
               onClick={() => setQueueSheetOpen(true)}
               type="button"
               variant="ghost"
             >
-              <ListVideo aria-hidden="true" className="size-5 shrink-0" />
+              {/* The words come first on a narrow phone. */}
+              <ListVideo
+                aria-hidden="true"
+                className="hidden size-5 shrink-0 min-[360px]:block"
+              />
               <span className="truncate">Hàng chờ · {queued.length}</span>
               <ChevronUp
                 aria-hidden="true"
-                className="size-4 shrink-0 text-muted-foreground"
+                className="hidden size-4 shrink-0 text-muted-foreground min-[360px]:block"
               />
             </Button>
             <Button
               aria-busy={pending?.kind === 'queued' || undefined}
               aria-disabled={inert || undefined}
               aria-label="Phát video đầu hàng chờ"
-              className="min-h-11 shrink-0 gap-2 rounded-xl px-4"
+              className="min-h-11 shrink-0 gap-2 rounded-xl px-3 min-[360px]:px-4"
               onClick={() => {
                 const [head] = queue.items();
                 if (head) void playQueued(head);

@@ -8,7 +8,8 @@ import { Button } from '@riff/components/ui/button';
 
 import type { Step, VideoBarInfo } from '@/state/step-video';
 
-const STEP_BUTTON = 'size-11 shrink-0 self-center aria-disabled:opacity-50';
+// 44px whatever the text size, so large text leaves room for the place.
+const STEP_BUTTON = 'size-[44px] shrink-0 self-center aria-disabled:opacity-50';
 
 export function VideoBar({
   info,
@@ -55,7 +56,7 @@ export function VideoBar({
       <Button
         aria-haspopup="dialog"
         aria-label={`${queue ? 'Mở hàng chờ' : 'Mở danh sách'}: ${label}`}
-        className="h-auto min-h-11 min-w-0 flex-1 justify-between gap-2 px-3 py-1 text-left whitespace-normal"
+        className="h-auto min-h-11 min-w-0 flex-1 justify-between gap-2 px-2 py-1 text-left whitespace-normal min-[360px]:px-3"
         data-bar-list=""
         onClick={onList}
         type="button"
@@ -78,7 +79,10 @@ export function VideoBar({
             </span>
           ) : null}
         </span>
-        <ChevronUp aria-hidden="true" className="size-4 shrink-0" />
+        <ChevronUp
+          aria-hidden="true"
+          className="hidden size-4 shrink-0 min-[360px]:block"
+        />
       </Button>
       {stepButton('next', 'Video kế tiếp', SkipForward)}
       <p className="sr-only" role="status">

@@ -32,12 +32,15 @@ import type { YoutubeSearchItem } from '@/state/youtube-search';
 const COPY = {
   channel: {
     section: 'Video mới nhất',
+    heading: 'Mới nhất',
     loading: 'Đang tải video…',
     missing: 'Không tìm thấy kênh này.',
     error: 'Không tải được video của kênh.',
   },
   playlist: {
     section: 'Video trong playlist',
+    // Short, so the switch shares its line.
+    heading: 'Playlist',
     loading: 'Đang tải playlist…',
     missing: 'Playlist này riêng tư hoặc không còn nữa.',
     error: 'Không tải được playlist.',
@@ -151,7 +154,7 @@ export function VideoSheet({
               <div>
                 {/* The switch governs this list only. */}
                 <div className="flex flex-wrap items-center justify-between gap-x-3">
-                  <h3 className={SECTION_TITLE}>{copy.section}</h3>
+                  <h3 className={SECTION_TITLE}>{copy.heading}</h3>
                   <span className="ml-auto flex min-h-11 items-center gap-2">
                     {/* Beside the switch, not around it: one tap, one turn. */}
                     <label
