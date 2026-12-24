@@ -359,6 +359,7 @@ type Route =
 ```
 
 - Full-screen tab, không drawer.
+- **Gọn (2026-12-24, lệch extension):** lề 16px (cả Tàng Kinh Các); dòng dưới tiêu đề không lặp Cấp (đã có ở hàng chỉ số). Chặng chưa tới thu còn một hàng: số, tên, icon khoá (đọc là “Chưa tới”), đếm kiếp nạn; chủ đề, boss, đồng hành xem trong sheet chi tiết. Chặng đang đi/đã qua giữ đủ chi tiết.
 - Map dọc 9 chặng/quyển; boss node; tap xem chi tiết.
 - Tàng Kinh Các: chọn quyển, list 9 trang + final; reader full-screen; arrow keys chỉ dành cho tablet có keyboard (optional).
 - Thỉnh Kinh: thẻ ghi rõ kết quả ván/quyển kế và áp dụng ngay khi bấm (như extension `PrestigeCard` — không bước xác nhận thứ hai vì Thỉnh Kinh không phá dữ liệu), reset journey, mở quyển kế; giữ level/XP/streak/scripture/ngộ.
@@ -401,6 +402,14 @@ Năm tab trên mobile, giữ thứ tự và copy như extension:
    - Manual base URL + model ID + optional key.
    - `/btw` bật/tắt + system prompt.
    - Xoá cache AI.
+
+**Trình bày (2026-12-24, lệch extension):**
+
+- Tiêu đề trang “Cài đặt” cùng cỡ các tab khác; dải tab lề 16px, chữ 12px để đủ năm tab ở 360px (mỗi tab ≥44×44pt).
+- Mỗi tuỳ chọn là một hàng nhãn + gợi ý + **switch** (copy-in shadcn `components/ui/switch.tsx`; chạm chữ cũng đổi), thay nút Bật/Tắt của extension.
+- **Kiểu**: năm skin trên một hàng năm cột đều.
+- Gợi ý ngắn hơn extension ở Dừng video khi tra từ, Phát nền ở Xem, Bỏ qua từ thừa đầu/cuối, Game Nghe chép; gợi ý nói về dữ liệu gửi đi/lưu lại giữ nguyên.
+- Tab AI: ô system prompt `/btw` chỉ hiện khi `/btw` bật (bản nháp chưa lưu bị bỏ, prompt đã lưu không đổi).
 
 Lưu ý mobile:
 
@@ -561,7 +570,7 @@ screens/modes  →  state/controllers  →  platform adapters  →  Capacitor pl
 
 **Import trực tiếp:** chỉ `lib/`.
 
-**Deviation owner-directed (2026-12-13, P1/P2 — thay chính sách copy bên dưới cho nhóm này):** mobile import trực tiếp `@riff/components/*` từ repo root (`components/ui/*` shadcn primitives + các component presentational dùng chung như `ModeToggle`, `DictationResultView`, `SentenceNavRow`, `PreferenceToggle`) thay vì copy vào `mobile/`, để parity trình bày/copy/icon luôn khớp extension theo đúng mobile parity rule, không drift theo thời gian. Ràng buộc giữ nguyên: chỉ được import `components/` presentational đã allowlist qua alias `@riff/components` (và `@/components`/`@/lib` trỏ về repo root trong `mobile/vite.config.ts`, `mobile/vitest.config.ts`, `mobile/tsconfig.json` để code extension resolve đúng); cấm `@riff/app`, `@riff/features`, `@riff/entrypoints` và import tương đối ra ngoài `mobile/` (`mobile/tests/boundaries.test.ts` enforce). Điều kiện bắt buộc: `resolve.dedupe` về một bản duy nhất của `react`, `react-dom`, `scheduler`, `@base-ui/react`, `class-variance-authority`, `cn`, `lucide-react`, `zod` trong cả vite và vitest config — thiếu dedupe từng gây duplicate React (hooks dispatcher lệch, màn hình trắng, đã kiểm chứng trên simulator).
+**Deviation owner-directed (2026-12-13, P1/P2 — thay chính sách copy bên dưới cho nhóm này):** mobile import trực tiếp `@riff/components/*` từ repo root (`components/ui/*` shadcn primitives + các component presentational dùng chung như `ModeToggle`, `DictationResultView`, `SentenceNavRow`; `PreferenceToggle` thôi dùng chung từ 2026-12-24 — mobile có hàng switch riêng, §6.7) thay vì copy vào `mobile/`, để parity trình bày/copy/icon luôn khớp extension theo đúng mobile parity rule, không drift theo thời gian. Ràng buộc giữ nguyên: chỉ được import `components/` presentational đã allowlist qua alias `@riff/components` (và `@/components`/`@/lib` trỏ về repo root trong `mobile/vite.config.ts`, `mobile/vitest.config.ts`, `mobile/tsconfig.json` để code extension resolve đúng); cấm `@riff/app`, `@riff/features`, `@riff/entrypoints` và import tương đối ra ngoài `mobile/` (`mobile/tests/boundaries.test.ts` enforce). Điều kiện bắt buộc: `resolve.dedupe` về một bản duy nhất của `react`, `react-dom`, `scheduler`, `@base-ui/react`, `class-variance-authority`, `cn`, `lucide-react`, `zod` trong cả vite và vitest config — thiếu dedupe từng gây duplicate React (hooks dispatcher lệch, màn hình trắng, đã kiểm chứng trên simulator).
 
 **Port (copy) có kiểm soát:** các component presentational và game UI chưa import trực tiếp được. Lý do: `mobile/` là package độc lập; import chéo sẽ kéo theo `@/components/ui`, alias, React và dependency của extension, gây duplicate React/context và build coupling.
 
@@ -921,7 +930,7 @@ Nguồn hiệu lực trên mobile:
 **`/btw`:**
 
 - Chỉ khi `aiBtwEnabled` + provider configured.
-- **#184 (đã nối):** điểm vào là nút Hỏi AI ở header Player (ẩn ở Nghe chép như extension để đáp án không rò qua chat; ẩn hẳn khi `aiBtwEnabled` tắt theo yêu cầu chủ app 2026-12-13 — kể cả nút hỏi-nhanh ở Home; bật nhưng chưa cấu hình thì bấm hiện hint, không gửi request nào) và gõ `/btw …` trong sheet Tra từ. Context picker Câu này (đóng băng câu ở lúc mở sheet) / Cả video (truncate 12.000 ký tự như extension), khoá sau lượt trả lời đầu; New chat mở khoá và dùng system prompt mới. Custom system prompt + cờ bật/tắt ở tab AI như extension. Hook nằm ở Player: đóng sheet cho lượt đang chạy tiếp, Stop/đổi video (unmount Player) abort; history tối đa 24 tin trong memory, không persist, không storage key nào chứa chat. Parser/prompt/context port nguyên văn từ `features/ai/btw.ts` sang `mobile/src/state/btw.ts`. **Bổ sung theo yêu cầu chủ app (2026-12-13):** Home có nút **Tra từ/câu** ở đầu trang (mở sheet Tra từ như Player, khi `lookupEnabled`; 2026-12-24 thay ô tra từ) và nút Hỏi AI hỏi-nhanh không ngữ cảnh kiểu popup extension (`POPUP_BTW_SYSTEM_PROMPT`, không picker ngữ cảnh; gõ `/btw …` trong ô của Home hoặc trong sheet Tra từ cũng mở chat này seeded câu hỏi); nút bật/tắt “Bật/Tắt” trong Settings dùng wrapper mobile cao 44pt (component dùng chung giữ nguyên kích thước extension).
+- **#184 (đã nối):** điểm vào là nút Hỏi AI ở header Player (ẩn ở Nghe chép như extension để đáp án không rò qua chat; ẩn hẳn khi `aiBtwEnabled` tắt theo yêu cầu chủ app 2026-12-13 — kể cả nút hỏi-nhanh ở Home; bật nhưng chưa cấu hình thì bấm hiện hint, không gửi request nào) và gõ `/btw …` trong sheet Tra từ. Context picker Câu này (đóng băng câu ở lúc mở sheet) / Cả video (truncate 12.000 ký tự như extension), khoá sau lượt trả lời đầu; New chat mở khoá và dùng system prompt mới. Custom system prompt + cờ bật/tắt ở tab AI như extension. Hook nằm ở Player: đóng sheet cho lượt đang chạy tiếp, Stop/đổi video (unmount Player) abort; history tối đa 24 tin trong memory, không persist, không storage key nào chứa chat. Parser/prompt/context port nguyên văn từ `features/ai/btw.ts` sang `mobile/src/state/btw.ts`. **Bổ sung theo yêu cầu chủ app (2026-12-13):** Home có nút **Tra từ/câu** ở đầu trang (mở sheet Tra từ như Player, khi `lookupEnabled`; 2026-12-24 thay ô tra từ) và nút Hỏi AI hỏi-nhanh không ngữ cảnh kiểu popup extension (`POPUP_BTW_SYSTEM_PROMPT`, không picker ngữ cảnh; gõ `/btw …` trong ô của Home hoặc trong sheet Tra từ cũng mở chat này seeded câu hỏi); tuỳ chọn bật/tắt trong Settings là switch riêng của mobile (2026-12-24, thay nút “Bật/Tắt” cao 44pt).
 - Context: Câu này (freeze khi mở) / Cả video (truncate).
 - History tối đa 12 lượt trong memory; không persist.
 - Stop/New chat/video change → abort.

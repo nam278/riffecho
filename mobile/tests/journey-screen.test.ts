@@ -1,0 +1,107 @@
+// @vitest-environment happy-dom
+/**
+ * Hành trình layout (mobile spec §6.6, 2026-12-24): 16px gutter, no
+ * repeated level in the subtitle, upcoming chapters as one compact row
+ * with their details in the sheet.
+ */
+import { createElement } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { act } from 'react-dom/test-utils';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { createDefaultDictationGameProfile } from '@riff/lib/dictation-game';
+
+vi.mock('@/platform/share', () => ({
+  shareImageBlob: vi.fn(async () => 'shared'),
+}));
+
+import { JourneyScreen } from '@/screens/Journey';
+import { dictationGameJourneyView } from '@/state/journey-view';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT =
+  true;
+
+const roots: Root[] = [];
+const profile = createDefaultDictationGameProfile(0);
+const view = dictationGameJourneyView(profile);
+
+async function renderJourney() {
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  roots.push(root);
+  await act(async () => {
+    root.render(
+      createElement(JourneyScreen, {
+        profile,
+        onPrestige: async () => true,
+        onResetGame: async () => true,
+        onOpenLibrary: () => undefined,
+      }),
+    );
+  });
+  return container;
+}
+
+function chapterRows(container: HTMLElement) {
+  return [...container.querySelectorAll<HTMLButtonElement>('ol > li > button')];
+}
+
+afterEach(async () => {
+  while (roots.length > 0) {
+    const root = roots.pop() as Root;
+    await act(async () => {
+      root.unmount();
+    });
+  }
+  document.body.innerHTML = '';
+});
+
+describe('Hành trình layout', () => {
+  it('uses the 16px gutter and leaves the level to the stats row', async () => {
+    const container = await renderJourney();
+    const title = container.querySelector('h1');
+    expect(title?.closest('.overflow-y-auto')?.className).toContain('px-4');
+    const subtitle = title?.nextElementSibling;
+    expect(subtitle?.textContent).toBe(
+      `${view.progressLabel} · ${view.runLabel}`,
+    );
+  });
+
+  it('keeps the current chapter card detailed', async () => {
+    const container = await renderJourney();
+    const current = chapterRows(container)[0];
+    const chapter = view.chapters[0]!;
+    expect(current?.textContent).toContain(chapter.theme);
+    expect(current?.textContent).toContain(chapter.boss.name);
+    expect(current?.textContent).toContain(chapter.statusLabel);
+  });
+
+  it('collapses an upcoming chapter to number, name, lock and count', async () => {
+    const container = await renderJourney();
+    const row = chapterRows(container)[1];
+    const chapter = view.chapters[1]!;
+    expect(row?.textContent).toBe(
+      `${chapter.number}Chặng ${chapter.number} · ${chapter.name}0/9`,
+    );
+    expect(row?.querySelector('[role="img"][aria-label="Chưa tới"]')).not.toBeNull();
+    expect(row?.className).toContain('min-h-11');
+  });
+
+  it('shows theme, boss and companion of an upcoming chapter in its sheet', async () => {
+    const container = await renderJourney();
+    const index = view.chapters.findIndex(
+      (entry) => entry.status === 'upcoming' && entry.companion !== null,
+    );
+    const chapter = view.chapters[index]!;
+    await act(async () => {
+      chapterRows(container)[index]?.click();
+    });
+    const dialog = container.querySelector('[role="dialog"]');
+    expect(dialog?.textContent).toContain(chapter.theme);
+    expect(dialog?.textContent).toContain(chapter.boss.name);
+    expect(dialog?.textContent).toContain(chapter.boss.title);
+    expect(dialog?.textContent).toContain(chapter.companion!.name);
+    expect(dialog?.textContent).toContain('Chưa tới · 0/9 kiếp nạn');
+  });
+});

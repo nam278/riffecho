@@ -196,7 +196,7 @@ export function LibraryScreen({
 
   return (
     <main className="flex min-h-0 flex-1 flex-col">
-      <header className="flex items-start gap-1 px-2 pt-2">
+      <header className="flex items-start gap-1 px-4 pt-2">
         <button
           aria-label="Quay lại"
           className="grid min-h-11 min-w-11 shrink-0 place-items-center rounded-md"
@@ -240,7 +240,7 @@ export function LibraryScreen({
           </Button>
         </div>
       ) : (
-        <div className="flex min-h-0 flex-1 flex-col px-3 pb-3">
+        <div className="flex min-h-0 flex-1 flex-col px-4 pb-3">
           <div
             aria-label={DICTATION_GAME_LIBRARY_VOLUME_SELECTOR_LABEL}
             className="comic-shadow-sm mt-2 flex shrink-0 gap-1 rounded-lg border-2 border-foreground bg-muted/60 p-0.5"

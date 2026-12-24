@@ -268,6 +268,9 @@ export function SettingsScreen({
 
   return (
     <main className="flex min-h-0 flex-1 flex-col">
+      <header className="shrink-0 px-4 pt-4">
+        <h1 className="comic-title text-2xl leading-none">Cài đặt</h1>
+      </header>
       <Tabs
         className="flex min-h-0 flex-1 flex-col"
         onValueChange={(value) => {
@@ -278,20 +281,21 @@ export function SettingsScreen({
         value={tab}
       >
         {/* Extension SettingsContent tab strip: boxed comic-shadow list,
-            equal flex-1 triggers. Mobile deltas: min-h-11 triggers (≥44pt,
-            spec §10) instead of the desktop h-6, and text-sm instead of
-            the desktop 11px for phone readability. */}
+            equal flex-1 triggers. Mobile deltas: 44pt triggers (spec §10)
+            instead of the desktop h-6, and 12px instead of the desktop
+            11px — all five tabs show at 360px. */}
         <TabsList
           aria-label="Mục cài đặt"
-          className="comic-shadow-sm mx-3 mt-3 flex h-auto! min-h-11 w-[calc(100%-1.5rem)] min-w-0 shrink-0 justify-start overflow-x-auto overscroll-x-contain rounded-lg border-2 border-foreground bg-muted/60 p-0.5 [scrollbar-width:thin]"
+          className="comic-shadow-sm mx-4 mt-3 flex h-auto! min-h-11 w-[calc(100%-2rem)] min-w-0 shrink-0 justify-start overflow-x-auto overscroll-x-contain rounded-lg border-2 border-foreground bg-muted/60 p-0.5 [scrollbar-width:thin]"
         >
           {SETTINGS_TABS.map((entry) => (
             <TabsTrigger
-              className="min-h-11 min-w-fit flex-1 rounded-md px-1 text-sm font-black"
+              className="min-h-11 min-w-fit flex-1 rounded-md px-1 text-xs font-black"
               key={entry.id}
               value={entry.id}
             >
-              {entry.label}
+              {/* Short labels (AI) still get a 44pt-wide tab. */}
+              <span className="min-w-[34px] text-center">{entry.label}</span>
             </TabsTrigger>
           ))}
         </TabsList>
@@ -319,6 +323,7 @@ export function SettingsScreen({
               <Field label="Kiểu">
                 <Segmented
                   ariaLabel="Kiểu giao diện"
+                  oneRow
                   onChange={(value) => patchSettings({ themeStyle: value })}
                   options={SKIN_OPTIONS}
                   value={settings.themeStyle}
@@ -335,64 +340,54 @@ export function SettingsScreen({
 
               <Separator />
 
-              <div className="[&_[data-slot='toggle']]:min-h-11 [&_[data-slot='toggle']]:min-w-11">
-                <PreferenceToggle
-                  checked={settings.autoScroll}
-                  hint="Ở Xem, danh sách tự cuộn theo câu đang phát."
-                  label="Tự cuộn transcript"
-                  onChange={(checked) =>
-                    patchSettings({ autoScroll: checked })
-                  }
-                />
-              </div>
+              <PreferenceToggle
+                checked={settings.autoScroll}
+                hint="Ở Xem, danh sách tự cuộn theo câu đang phát."
+                label="Tự cuộn transcript"
+                onChange={(checked) =>
+                  patchSettings({ autoScroll: checked })
+                }
+              />
 
-              <div className="[&_[data-slot='toggle']]:min-h-11 [&_[data-slot='toggle']]:min-w-11">
-                <PreferenceToggle
-                  checked={settings.pauseVideoOnLookup}
-                  hint="Bấm một từ trong phụ đề/transcript để tra từ. Bật: video tự dừng khi kết quả mở, phát lại khi đóng. Tắt: không đụng trạng thái phát. Tua/Phát từng câu dùng nút Phát ở mỗi dòng."
-                  label="Dừng video khi tra từ"
-                  onChange={(checked) =>
-                    patchSettings({ pauseVideoOnLookup: checked })
-                  }
-                />
-              </div>
+              <PreferenceToggle
+                checked={settings.pauseVideoOnLookup}
+                hint="Video dừng khi mở kết quả tra từ và phát tiếp khi đóng."
+                label="Dừng video khi tra từ"
+                onChange={(checked) =>
+                  patchSettings({ pauseVideoOnLookup: checked })
+                }
+              />
 
-              <div className="[&_[data-slot='toggle']]:min-h-11 [&_[data-slot='toggle']]:min-w-11">
-                <PreferenceToggle
-                  checked={settings.backgroundAudio}
-                  hint="Ở Xem, video đang phát tiếp tục ra tiếng khi ẩn app hoặc khoá máy. Luyện và Nghe chép vẫn dừng; Android hiện thông báo có nút Mở ứng dụng/Dừng."
-                  label="Phát nền ở Xem"
-                  onChange={(checked) => {
-                    if (checked) {
-                      void requestBackgroundAudioNotificationPermission();
-                    }
-                    patchSettings({ backgroundAudio: checked });
-                  }}
-                />
-              </div>
+              <PreferenceToggle
+                checked={settings.backgroundAudio}
+                hint="Video ở Xem vẫn ra tiếng khi ẩn app hoặc khoá máy."
+                label="Phát nền ở Xem"
+                onChange={(checked) => {
+                  if (checked) {
+                    void requestBackgroundAudioNotificationPermission();
+                  }
+                  patchSettings({ backgroundAudio: checked });
+                }}
+              />
 
               <Separator />
 
-              <div className="[&_[data-slot='toggle']]:min-h-11 [&_[data-slot='toggle']]:min-w-11">
-                <PreferenceToggle
-                  checked={settings.dictationIgnoreEdgeExtras}
-                  hint="Nghe chép: từ thừa ở đầu/cuối câu do âm thanh lọt sang câu bên cạnh không bị tính sai."
-                  label="Bỏ qua từ thừa đầu/cuối"
-                  onChange={(checked) =>
-                    patchSettings({ dictationIgnoreEdgeExtras: checked })
-                  }
-                />
-              </div>
-              <div className="[&_[data-slot='toggle']]:min-h-11 [&_[data-slot='toggle']]:min-w-11">
-                <PreferenceToggle
-                  checked={settings.dictationGame}
-                  hint="Mỗi câu chép là một kiếp nạn trên hành trình Tây Du Ký: XP, cấp, chuỗi, boss mỗi 9 kiếp nạn. Tắt để ẩn tab Hành trình; hồ sơ vẫn giữ trên máy."
-                  label="Game Nghe chép"
-                  onChange={(checked) =>
-                    patchSettings({ dictationGame: checked })
-                  }
-                />
-              </div>
+              <PreferenceToggle
+                checked={settings.dictationIgnoreEdgeExtras}
+                hint="Không tính sai từ thừa do âm thanh lọt từ câu bên cạnh."
+                label="Bỏ qua từ thừa đầu/cuối"
+                onChange={(checked) =>
+                  patchSettings({ dictationIgnoreEdgeExtras: checked })
+                }
+              />
+              <PreferenceToggle
+                checked={settings.dictationGame}
+                hint="Mỗi câu chép là một kiếp nạn Tây Du Ký. Tắt sẽ ẩn tab Hành trình, hồ sơ vẫn giữ."
+                label="Game Nghe chép"
+                onChange={(checked) =>
+                  patchSettings({ dictationGame: checked })
+                }
+              />
 
               {onOpenLibrary !== undefined ? (
                 <Button
@@ -694,14 +689,12 @@ function SpeakingSection({
 
   return (
     <div className="flex flex-col gap-2.5">
-      <div className="[&_[data-slot='toggle']]:min-h-11 [&_[data-slot='toggle']]:min-w-11">
-        <PreferenceToggle
-          checked={settings.aiLivePreferAi}
-          hint={PREFER_AI_HINT}
-          label="Ưu tiên AI"
-          onChange={(checked) => onPatch({ aiLivePreferAi: checked })}
-        />
-      </div>
+      <PreferenceToggle
+        checked={settings.aiLivePreferAi}
+        hint={PREFER_AI_HINT}
+        label="Ưu tiên AI"
+        onChange={(checked) => onPatch({ aiLivePreferAi: checked })}
+      />
 
       <div className="flex flex-col gap-1.5 rounded-lg border-2 border-foreground/20 bg-muted/40 p-2">
         <div className="flex items-center justify-between gap-2">
@@ -838,14 +831,12 @@ function TtsSection({
       <span className="text-[11px] font-black tracking-[0.08em] text-muted-foreground uppercase">
         Phát âm
       </span>
-      <div className="[&_[data-slot='toggle']]:min-h-11 [&_[data-slot='toggle']]:min-w-11">
-        <PreferenceToggle
-          checked={settings.aiTtsEnabled}
-          hint="Dùng cho nút loa trong sheet Tra từ, không đổi bản dịch."
-          label="Ưu tiên AI"
-          onChange={(checked) => onPatch({ aiTtsEnabled: checked })}
-        />
-      </div>
+      <PreferenceToggle
+        checked={settings.aiTtsEnabled}
+        hint="Dùng cho nút loa trong sheet Tra từ, không đổi bản dịch."
+        label="Ưu tiên AI"
+        onChange={(checked) => onPatch({ aiTtsEnabled: checked })}
+      />
       {settings.aiTtsEnabled ? (
         <div className="flex flex-col gap-2 rounded-lg border-2 border-foreground/20 bg-muted/40 p-2">
           <Field label="Model phát âm">
@@ -999,16 +990,14 @@ function TranslationSection({
 
   return (
     <div className="flex flex-col gap-2.5">
-      <div className="[&_[data-slot='toggle']]:min-h-11 [&_[data-slot='toggle']]:min-w-11">
-        <PreferenceToggle
-          checked={settings.translationEnabled}
-          hint={MOBILE_TRANSLATION_ENABLED_HINT}
-          label="Bật bản dịch EN–VI"
-          onChange={(checked) =>
-            onPatch({ translationEnabled: checked })
-          }
-        />
-      </div>
+      <PreferenceToggle
+        checked={settings.translationEnabled}
+        hint={MOBILE_TRANSLATION_ENABLED_HINT}
+        label="Bật bản dịch EN–VI"
+        onChange={(checked) =>
+          onPatch({ translationEnabled: checked })
+        }
+      />
 
       {settings.translationEnabled ? (
         <>
@@ -1039,28 +1028,24 @@ function TranslationSection({
           ) : null}
           {resolved.effectiveSource === 'auto' ||
           resolved.effectiveSource === 'youtube' ? (
-            <div className="[&_[data-slot='toggle']]:min-h-11 [&_[data-slot='toggle']]:min-w-11">
-              <PreferenceToggle
-                checked={settings.preferVietnameseCaptions}
-                hint={MOBILE_TRANSLATION_PREFER_VI_HINT}
-                label="Ưu tiên phụ đề VI có sẵn"
-                onChange={(checked) =>
-                  onPatch({ preferVietnameseCaptions: checked })
-                }
-              />
-            </div>
+            <PreferenceToggle
+              checked={settings.preferVietnameseCaptions}
+              hint={MOBILE_TRANSLATION_PREFER_VI_HINT}
+              label="Ưu tiên phụ đề VI có sẵn"
+              onChange={(checked) =>
+                onPatch({ preferVietnameseCaptions: checked })
+              }
+            />
           ) : null}
           {resolved.effectiveSource === 'auto' ? (
-            <div className="[&_[data-slot='toggle']]:min-h-11 [&_[data-slot='toggle']]:min-w-11">
-              <PreferenceToggle
-                checked={settings.preferAiOverOnDevice}
-                hint={MOBILE_TRANSLATION_PREFER_AI_HINT}
-                label="Ưu tiên AI trong Tự động"
-                onChange={(checked) =>
-                  onPatch({ preferAiOverOnDevice: checked })
-                }
-              />
-            </div>
+            <PreferenceToggle
+              checked={settings.preferAiOverOnDevice}
+              hint={MOBILE_TRANSLATION_PREFER_AI_HINT}
+              label="Ưu tiên AI trong Tự động"
+              onChange={(checked) =>
+                onPatch({ preferAiOverOnDevice: checked })
+              }
+            />
           ) : null}
           <div className="flex flex-col gap-1.5 rounded-lg border-2 border-foreground/20 bg-muted/40 p-2">
             <div className="flex items-center justify-between gap-2">
@@ -1415,11 +1400,13 @@ function AiSection({
         label="Bật /btw hỏi AI"
         onChange={(checked) => onPatch({ aiBtwEnabled: checked })}
       />
-      <BtwPromptField
-        onChange={(value) => onPatch({ aiBtwSystemPrompt: value })}
-        onReset={() => onPatch({ aiBtwSystemPrompt: '' })}
-        value={settings.aiBtwSystemPrompt}
-      />
+      {settings.aiBtwEnabled ? (
+        <BtwPromptField
+          onChange={(value) => onPatch({ aiBtwSystemPrompt: value })}
+          onReset={() => onPatch({ aiBtwSystemPrompt: '' })}
+          value={settings.aiBtwSystemPrompt}
+        />
+      ) : null}
       <Separator />
       <Field label="Provider">
         <Select
@@ -1828,16 +1815,21 @@ function Segmented<T extends string>({
   options,
   value,
   onChange,
+  oneRow = false,
 }: {
   ariaLabel: string;
   options: ReadonlyArray<{ value: T; label: string }>;
   value: T;
   onChange: (value: T) => void;
+  /** Five equal columns on one row (the skins) instead of wrapping. */
+  oneRow?: boolean;
 }) {
   return (
     <ToggleGroup
       aria-label={ariaLabel}
-      className="comic-shadow-sm flex-wrap gap-0.5 rounded-lg border-2 border-foreground bg-card p-0.5 w-full"
+      className={`comic-shadow-sm w-full gap-0.5 rounded-lg border-2 border-foreground bg-card p-0.5 ${
+        oneRow ? 'grid grid-cols-5' : 'flex-wrap'
+      }`}
       onValueChange={(values) => {
         const next = options.find((option) => option.value === values[0]);
         if (next !== undefined) onChange(next.value);
@@ -1846,7 +1838,11 @@ function Segmented<T extends string>({
     >
       {options.map((option) => (
         <ToggleGroupItem
-          className="min-h-11 flex-1 basis-[28%] rounded-md px-2 text-sm font-black data-[pressed]:bg-primary data-[pressed]:text-primary-foreground"
+          className={`min-h-11 rounded-md font-black data-[pressed]:bg-primary data-[pressed]:text-primary-foreground ${
+            oneRow
+              ? 'min-w-0 px-0 text-xs whitespace-nowrap'
+              : 'flex-1 basis-[28%] px-2 text-sm'
+          }`}
           key={option.value}
           value={option.value}
         >

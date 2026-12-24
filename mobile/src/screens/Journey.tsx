@@ -300,7 +300,7 @@ export function JourneyScreen({
 
   return (
     <main className="flex min-h-0 flex-1 flex-col">
-      <div className="min-h-0 flex-1 overflow-y-auto px-3 pt-3 pb-[calc(0.75rem+var(--tab-bar-clearance))]">
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-4 pb-[calc(0.75rem+var(--tab-bar-clearance))]">
         <div className="flex flex-col gap-1">
           <span className="inline-flex w-fit -rotate-2 items-center rounded-sm border-2 border-primary px-1.5 py-0.5 text-[10px] font-black tracking-[0.1em] text-primary uppercase">
             Tây Du Ký
@@ -309,7 +309,7 @@ export function JourneyScreen({
             {DICTATION_GAME_JOURNEY_TITLE}
           </h1>
           <p className="text-xs font-bold text-muted-foreground">
-            {view.progressLabel} · {view.runLabel} · Cấp {view.level}
+            {view.progressLabel} · {view.runLabel}
           </p>
         </div>
 
@@ -397,61 +397,69 @@ export function JourneyScreen({
                         role="img"
                       />
                     ) : null}
+                    {chapter.status === 'upcoming' ? (
+                      <Lock
+                        aria-label={chapter.statusLabel}
+                        className="size-4 shrink-0 text-muted-foreground"
+                        role="img"
+                      />
+                    ) : null}
                     <span className="shrink-0 text-[11px] font-black text-muted-foreground tabular-nums">
                       {chapter.completedTribulations}/
                       {chapter.totalTribulations}
                     </span>
                   </span>
 
-                  <span className="mt-1 block text-[11px] leading-snug font-bold text-muted-foreground">
-                    {chapter.theme}
-                  </span>
-
-                  <span className="mt-1.5 flex items-center gap-2">
-                    <span
-                      aria-hidden="true"
-                      className={`size-9 shrink-0 overflow-hidden rounded-full border-2 border-foreground/50 bg-background ${
-                        chapter.status === 'upcoming'
-                          ? 'opacity-50 grayscale'
-                          : ''
-                      }`}
-                    >
-                      <DictationGamePortrait
-                        portraitKey={dictationGamePortraitKeyForEntityId(
-                          chapter.boss.id,
-                        )}
-                      />
-                    </span>
-                    <span className="min-w-0">
-                      <span className="block truncate text-xs leading-tight font-black">
-                        {chapter.boss.name}
+                  {/* Not reached yet: one row; the sheet has the rest. */}
+                  {chapter.status !== 'upcoming' ? (
+                    <>
+                      <span className="mt-1 block text-[11px] leading-snug font-bold text-muted-foreground">
+                        {chapter.theme}
                       </span>
-                      <span className="block truncate text-[11px] leading-tight text-muted-foreground">
-                        {chapter.boss.title}
+
+                      <span className="mt-1.5 flex items-center gap-2">
+                        <span
+                          aria-hidden="true"
+                          className="size-9 shrink-0 overflow-hidden rounded-full border-2 border-foreground/50 bg-background"
+                        >
+                          <DictationGamePortrait
+                            portraitKey={dictationGamePortraitKeyForEntityId(
+                              chapter.boss.id,
+                            )}
+                          />
+                        </span>
+                        <span className="min-w-0">
+                          <span className="block truncate text-xs leading-tight font-black">
+                            {chapter.boss.name}
+                          </span>
+                          <span className="block truncate text-[11px] leading-tight text-muted-foreground">
+                            {chapter.boss.title}
+                          </span>
+                        </span>
                       </span>
-                    </span>
-                  </span>
 
-                  <span
-                    className={`mt-1.5 block text-[11px] leading-snug font-bold ${
-                      chapter.status === 'current' ? 'text-primary' : ''
-                    }`}
-                  >
-                    {chapter.statusLabel}
-                  </span>
+                      <span
+                        className={`mt-1.5 block text-[11px] leading-snug font-bold ${
+                          chapter.status === 'current' ? 'text-primary' : ''
+                        }`}
+                      >
+                        {chapter.statusLabel}
+                      </span>
 
-                  {chapter.scriptureOpened &&
-                  chapter.status !== 'cleared' ? (
-                    <span className="mt-0.5 block text-[11px] leading-snug font-bold text-primary">
-                      {DICTATION_GAME_JOURNEY_PAGE_HELD}
-                    </span>
-                  ) : null}
+                      {chapter.scriptureOpened &&
+                      chapter.status !== 'cleared' ? (
+                        <span className="mt-0.5 block text-[11px] leading-snug font-bold text-primary">
+                          {DICTATION_GAME_JOURNEY_PAGE_HELD}
+                        </span>
+                      ) : null}
 
-                  {chapter.companion !== null ? (
-                    <span className="mt-0.5 block text-[11px] leading-snug font-bold text-muted-foreground">
-                      {chapter.companion.name} ·{' '}
-                      {companionStateLabel(chapter.companion)}
-                    </span>
+                      {chapter.companion !== null ? (
+                        <span className="mt-0.5 block text-[11px] leading-snug font-bold text-muted-foreground">
+                          {chapter.companion.name} ·{' '}
+                          {companionStateLabel(chapter.companion)}
+                        </span>
+                      ) : null}
+                    </>
                   ) : null}
                 </button>
               </li>

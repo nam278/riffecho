@@ -4,8 +4,6 @@
  * shows only while lookup is on and opens an empty, focused lookup sheet;
  * the Hỏi AI button shows only while `/btw` is on (locked hint when
  * unconfigured); `/btw …` typed in the sheet routes to the quick chat.
- * The mobile PreferenceToggle wrapper keeps the Bật/Tắt button at a ≥44pt
- * height (owner request).
  */
 import { createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -30,7 +28,6 @@ vi.mock('@/platform/tts-playback', () => ({
 }));
 
 import { HomeScreen } from '@/screens/Home';
-import { PreferenceToggle } from '@/screens/PreferenceToggle';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT =
   true;
@@ -195,26 +192,5 @@ describe('Home header entry', () => {
     );
     expect(byLabel(container, '="Từ hoặc cụm cần tra"')).toBeNull();
     expect(container.textContent).toContain('không kèm video');
-  });
-});
-
-describe('mobile PreferenceToggle', () => {
-  it('raises the Bật/Tắt button to a 44pt target', async () => {
-    const container = document.createElement('div');
-    document.body.appendChild(container);
-    const root = createRoot(container);
-    roots.push(root);
-    await act(async () => {
-      root.render(
-        createElement(PreferenceToggle, {
-          label: 'Bật /btw hỏi AI',
-          checked: false,
-          onChange: () => undefined,
-        }),
-      );
-    });
-    const button = container.querySelector('button');
-    expect(button?.textContent).toBe('Tắt');
-    expect(button?.className).toContain('h-11');
   });
 });
