@@ -15,7 +15,7 @@ promo material for both platforms.
 | `hanh-trinh.png` | **Hành trình** — Tây Du Ký journey: cấp/XP/chuỗi, cards by tier, chapter list |
 
 Captured from a real session on the TED talk “Grit: The Power of Passion and
-Perseverance” (`H14bBuluwB8`), app 1.9.0 plus the AI-tab fixes that follow it,
+Perseverance” (`H14bBuluwB8`), app 1.9.1,
 on a clean simulator with the clock set to 9:41. Captions are live, the
 Vietnamese lines are the video's own track, the lesson was written by Google
 Gemini, and the game progress comes from the two sentences typed for the
