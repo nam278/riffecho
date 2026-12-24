@@ -172,6 +172,9 @@ const CREDIT_LABEL = new RegExp(`(${CREDIT_LABELS.join('|')})`, 'giu');
 /** Words a list of names may hold without a capital. */
 const CREDIT_JOINERS = new Set(['and', 'và', 'the', 'community']);
 const MAX_CREDIT_NAMES = 8;
+/** Small words inside a name, never a name by themselves. */
+const NAME_PARTICLES = new Set('van der von de la del da di bin al'.split(' '));
+const YEAR = /^(?:19|20)\d\d$/;
 /** Capitalised or not, none of these is anybody's name. */
 const NOT_NAMES = new Set(
   (
@@ -209,9 +212,14 @@ export function isCreditCue(text: string): boolean {
         /^\p{Lu}\.$/u.test(token) ? token : token.replace(/\.+$/, ''),
       )
       .filter(Boolean);
+    // "ZDF, 2020": a year closes a credit, but is nobody on its own.
+    if (tokens.length > 1 && YEAR.test(tokens.at(-1)!)) tokens.pop();
     if (
       tokens.length > MAX_CREDIT_NAMES ||
-      !tokens.every((token) => isName(token, capsLabel))
+      NAME_PARTICLES.has(tokens.at(-1) ?? '') ||
+      !tokens.every(
+        (token) => NAME_PARTICLES.has(token) || isName(token, capsLabel),
+      )
     ) {
       return false;
     }

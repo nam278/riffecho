@@ -76,6 +76,14 @@ describe('credit cues', () => {
     'Biên dịch: Nguyễn Văn A & Phạm B',
     'Hiệu đính: Mai',
     'Dịch bởi Ngọc Anh',
+    // Name particles, and a year at the end.
+    'Translated by: van der Berg',
+    'Người dịch: Ana María de la Cruz',
+    'Reviewer: Ludwig von Stein, Marco da Silva',
+    'Translator: Omar bin Khalid\nReviewer: Ahmed al Farsi',
+    'Subtitles by Luca di Marco and Juan del Río',
+    'Subtitles by: ZDF, 2020',
+    'Captioning by CaptionMax (2019)',
   ])('drops %j', (credit) => {
     expect(isCreditCue(credit)).toBe(true);
   });
@@ -98,6 +106,12 @@ describe('credit cues', () => {
     'Editor: We Do',
     'Editor: This',
     'TRANSLATOR: GO ON',
+    // A particle or a year is not a name by itself.
+    'Editor: de la',
+    'Translator: Anna van',
+    'Subtitles by 2020',
+    'Editor: No, 2020',
+    'Translator: la di da',
   ])('keeps %j', (speech) => {
     expect(isCreditCue(speech)).toBe(false);
   });
