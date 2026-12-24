@@ -7,7 +7,10 @@ import {
   ANDROID_SDK_VERSION,
   PARSER_VERSION,
 } from '@/lib/youtube';
-import { fetchAndroidTranscript } from '@/lib/background-transcript';
+import {
+  fetchAndroidTranscript,
+  fetchVideoChannelId,
+} from '@/lib/background-transcript';
 
 const VIDEO_ID = 'dQw4w9WgXcQ';
 const CAPTION_URL = `https://www.youtube.com/api/timedtext?v=${VIDEO_ID}&lang=en`;
@@ -774,5 +777,62 @@ describe('fetchAndroidTranscript', () => {
         },
       ],
     ]);
+  });
+
+  it('names the channel by the id the player reply carries', async () => {
+    const onDetails = vi.fn();
+    const channelId = 'UC' + 'a'.repeat(22);
+
+    await fetchAndroidTranscript(VIDEO_ID, {
+      fetch: mockFetch({
+        player: androidPlayer({
+          videoDetails: { title: 'A talk', author: 'A channel', channelId },
+          captions: undefined,
+        }),
+      }),
+      timeoutMs: 1000,
+      onDetails,
+    });
+
+    expect(onDetails.mock.calls[0]?.[0].channelId).toBe(channelId);
+  });
+});
+
+describe('fetchVideoChannelId', () => {
+  const channelId = 'UC' + 'b'.repeat(22);
+
+  it('asks for the player reply alone, never a caption track', async () => {
+    const fetch = mockFetch({
+      player: androidPlayer({ videoDetails: { channelId } }),
+    });
+
+    await expect(fetchVideoChannelId(VIDEO_ID, { fetch })).resolves.toBe(
+      channelId,
+    );
+    expect(fetch.mock.calls.map((call) => String(call[0]))).toEqual([
+      ANDROID_PLAYER_URL,
+    ]);
+    expect(JSON.parse(String(fetch.mock.calls[0]?.[1]?.body)).videoId).toBe(
+      VIDEO_ID,
+    );
+  });
+
+  it.each([
+    ['a reply without one', androidPlayer()],
+    ['a name in its place', androidPlayer({ videoDetails: { channelId: 'A channel' } })],
+  ])('is null for %s', async (_name, player) => {
+    await expect(
+      fetchVideoChannelId(VIDEO_ID, { fetch: mockFetch({ player }) }),
+    ).resolves.toBeNull();
+  });
+
+  it('is null when the request fails', async () => {
+    await expect(
+      fetchVideoChannelId(VIDEO_ID, {
+        fetch: vi.fn(async () => {
+          throw new Error('offline');
+        }),
+      }),
+    ).resolves.toBeNull();
   });
 });

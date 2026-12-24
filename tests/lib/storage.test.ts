@@ -1002,6 +1002,25 @@ describe('index migration', () => {
     expect((await storage.getIndex()).settings.backgroundAudio).toBe(true);
   });
 
+  it('keeps mobile auto-next off until it is turned on', async () => {
+    const area = createMemoryArea();
+    const legacySettings: Record<string, unknown> = { ...DEFAULT_SETTINGS };
+    delete legacySettings.autoNext;
+    area.data.set(INDEX_KEY, {
+      version: 1,
+      videoIds: [],
+      settings: legacySettings,
+    });
+    const storage = createRiffStorage(area);
+
+    expect((await storage.getIndex()).settings.autoNext).toBe(false);
+    await storage.updateSettings({ autoNext: true });
+    expect((await storage.getIndex()).settings.autoNext).toBe(true);
+    await expect(
+      storage.updateSettings({ autoNext: 'yes' as never }),
+    ).rejects.toBeInstanceOf(StorageValidationError);
+  });
+
   it('defaults the page subtitle bar on, below the video, for older indexes', async () => {
     const area = createMemoryArea();
     const legacySettings: Record<string, unknown> = {
