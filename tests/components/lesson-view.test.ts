@@ -164,6 +164,18 @@ describe('before a lesson', () => {
     expect(text()).toContain('không có phụ đề');
   });
 
+  it('does not call a video captionless when its captions failed to load', async () => {
+    await show({ captions: false, captionsFailed: true });
+
+    expect(buttons().map((button) => button.textContent)).toEqual([
+      'Chép prompt cho AI khác',
+    ]);
+    expect(text()).toContain(
+      'Chưa tải được phụ đề nên chưa tạo được bài. Bạn vẫn chép được prompt để hỏi AI khác.',
+    );
+    expect(text()).not.toContain('không có phụ đề');
+  });
+
   it('asks for nothing while the stored lesson is being read', async () => {
     await show({ state: state({ restoring: true }) });
 

@@ -11,6 +11,7 @@ import { PanelLookupInput } from '@/features/lookup/components/PanelLookupInput'
 import { SegmentList } from '@/features/transcript/components/SegmentList';
 
 import { useSquashed } from '../hooks/useSquashed';
+import { captionLoadFailed } from '../rules';
 import type { PanelController } from '../use-panel-controller';
 import { LoadingRiffs } from './loading-riffs';
 
@@ -94,6 +95,7 @@ export function PanelContent({
         <LessonView
           actions={lesson.actions}
           captions={lesson.captions}
+          captionsFailed={captionLoadFailed(view.failure)}
           copyPrompt={lesson.copyPrompt}
           onOpenSettings={panel.openLessonSettings}
           onPlay={lesson.togglePlay}

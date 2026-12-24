@@ -2869,6 +2869,7 @@ export function PlayerScreen({
         )
       ) : phrasesMode ? (
         <LessonPanel
+          captionsFailed={uncaptioned && captionsFailed}
           focus={focus}
           lesson={lesson}
           loading={opened?.video.videoId !== videoId}

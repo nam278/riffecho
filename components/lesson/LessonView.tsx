@@ -43,8 +43,10 @@ export type LessonViewProps = {
   state: LessonState;
   /** Whether lessons can be asked for, and of whom; null while checked. */
   setup: { configured: boolean; providerLabel: string } | null;
-  /** False for a video without captions: nothing can be asked. */
+  /** False without sentences: nothing can be asked. */
   captions: boolean;
+  /** The captions did not load, which is not a video without any. */
+  captionsFailed?: boolean;
   /** The `onPlay` key whose sentence is playing. */
   playingKey: string | null;
   /** No video to play, or an ad owns it. */
@@ -74,6 +76,7 @@ export function LessonView({
   state,
   setup,
   captions,
+  captionsFailed = false,
   playingKey,
   playDisabled,
   actions,
@@ -216,7 +219,11 @@ export function LessonView({
           description={
             captions
               ? 'Rút câu giao tiếp và ngữ pháp có thật trong video, rồi nghe lại và nói theo.'
-              : 'Video này không có phụ đề nên không tạo được bài. Bạn vẫn chép được prompt để hỏi AI khác.'
+              : `${
+                  captionsFailed
+                    ? 'Chưa tải được phụ đề nên chưa tạo được bài.'
+                    : 'Video này không có phụ đề nên không tạo được bài.'
+                } Bạn vẫn chép được prompt để hỏi AI khác.`
           }
           icon={MessageSquareQuote}
           title="Mẫu câu"

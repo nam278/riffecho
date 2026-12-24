@@ -2226,6 +2226,18 @@ describe('a video without sentences (§6.3)', () => {
   });
 
   it.each([
+    ['no-captions', 'Video này không có phụ đề nên không tạo được bài.'],
+    ['fetch-failed', 'Chưa tải được phụ đề nên chưa tạo được bài.'],
+  ])('says in Mẫu câu why there is no lesson to make (%s)', async (gap, copy) => {
+    videoId = 'dQw4w9WgXcQ';
+    without(gap);
+    await mount('phrases');
+
+    expect(container.textContent).toContain(copy);
+    expect(textButton('Tạo bài học')).toBeUndefined();
+  });
+
+  it.each([
     ['watch', 'Chưa tải được phụ đề.'],
     ['practice', 'Chưa tải được phụ đề.'],
     ['dictation', 'Nghe chép cần phụ đề. Chưa tải được phụ đề của video này.'],

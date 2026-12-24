@@ -27,6 +27,7 @@ import {
   setDraftPoint,
   shouldLoadAfterAd,
   shouldLoadVideoNow,
+  captionLoadFailed,
   transcriptFailureCopy,
 } from '@/app/sidepanel/store';
 
@@ -352,6 +353,20 @@ describe('manual A/B fallback', () => {
       expect(store.getState().status).toBe('manual');
       expect(store.getState().failure).toBe(reason);
       expect(transcriptFailureCopy(reason).description).toContain('A/B');
+    }
+  });
+
+  it('tells captions that failed to load from a video without any', () => {
+    expect(captionLoadFailed(null)).toBe(false);
+    expect(captionLoadFailed('no-captions')).toBe(false);
+    for (const reason of [
+      'blocked',
+      'login-required',
+      'empty-track',
+      'parse-failed',
+      'fetch-failed',
+    ] as const) {
+      expect(captionLoadFailed(reason)).toBe(true);
     }
   });
 

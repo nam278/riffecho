@@ -14,6 +14,7 @@ export function LessonPanel({
   lesson,
   loading,
   notice,
+  captionsFailed,
   focus,
   playDisabled,
   onPractise,
@@ -24,6 +25,8 @@ export function LessonPanel({
   loading: boolean;
   /** A line above the lesson, such as captions that failed to load. */
   notice?: ReactNode;
+  /** The captions did not load, which is not a video without any. */
+  captionsFailed: boolean;
   focus: boolean;
   /** No video to play. */
   playDisabled: boolean;
@@ -41,6 +44,7 @@ export function LessonPanel({
         <LessonView
           actions={lesson.actions}
           captions={lesson.captions}
+          captionsFailed={captionsFailed}
           copyPrompt={lesson.copyPrompt}
           holdBack={pushBackLayer}
           onOpenSettings={onOpenSettings}
