@@ -17,8 +17,13 @@ import {
   chapterNumberForTribulation,
   dictationGameScripturePage,
   type DictationGameProfile,
+  createDefaultDictationGamePlay,
+  dictationGameCardTier,
+  type DictationGameNgoId,
+  type DictationGamePlay,
 } from '@riff/lib/dictation-game';
 
+import { TierCounts } from '@riff/components/game/TierCounts';
 import { Button } from '@riff/components/ui/button';
 
 import { useBackDismiss } from '@/app/use-back';
@@ -116,11 +121,14 @@ function Stat({ label, value }: { label: string; value: string }) {
 
 export function JourneyScreen({
   profile,
+  play,
   onPrestige,
   onResetGame,
   onOpenLibrary,
 }: {
   profile: DictationGameProfile | null;
+  /** Card tiers; null until loaded. */
+  play: DictationGamePlay | null;
   /** Resolves true only when the new run was persisted (#185 review). */
   onPrestige: () => Promise<boolean>;
   onResetGame: () => Promise<boolean>;
@@ -186,6 +194,7 @@ export function JourneyScreen({
   }
 
   const view = dictationGameJourneyView(profile);
+  const cards = play ?? createDefaultDictationGamePlay();
   const prestigeView = dictationGamePrestigeView(profile);
   // Opened ngộ lines of the selected chapter (its 9 tribulations), newest
   // first; locked lines never reach the view model, so nothing can leak.
@@ -232,6 +241,10 @@ export function JourneyScreen({
             )?.name ?? '',
           opened: true,
           text: latestNgo.text,
+          tier: dictationGameCardTier(
+            cards,
+            latestNgo.id as DictationGameNgoId,
+          ),
         });
   const shareVolume =
     DICTATION_GAME_VOLUMES.find(
@@ -317,7 +330,7 @@ export function JourneyScreen({
         <div className="mt-3 flex flex-col gap-3">
           <section
             aria-label={DICTATION_GAME_JOURNEY_STATS_LABEL}
-            className="grid grid-cols-4 gap-1 rounded-md border-2 border-foreground/20 bg-secondary/30 px-1.5 py-1.5"
+            className="grid grid-cols-3 gap-1 rounded-md border-2 border-foreground/20 bg-secondary/30 px-1.5 py-1.5"
           >
             <Stat label="Cấp" value={String(view.level)} />
             <Stat
@@ -327,10 +340,15 @@ export function JourneyScreen({
               }
             />
             <Stat label="Chuỗi" value={String(view.streak)} />
-            <Stat
-              label={dictationGameJourneyNgoStatLabel(view.volumeNumber)}
-              value={`${view.ngosOpened}/${view.totalNgos}`}
-            />
+            <div className="col-span-3 border-t-2 border-foreground/20 pt-1">
+              <TierCounts
+                heldNgoIds={profile.journey.ngos}
+                label={dictationGameJourneyNgoStatLabel(view.volumeNumber)}
+                play={cards}
+                value={`${view.ngosOpened}/${view.totalNgos}`}
+                volumeNumber={view.volumeNumber}
+              />
+            </div>
           </section>
 
           <section

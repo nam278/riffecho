@@ -9,7 +9,11 @@ import { createRoot, type Root } from 'react-dom/client';
 import { act } from 'react-dom/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { createDefaultDictationGameProfile } from '@riff/lib/dictation-game';
+import {
+  createDefaultDictationGamePlay,
+  createDefaultDictationGameProfile,
+  type DictationGamePlay,
+} from '@riff/lib/dictation-game';
 
 vi.mock('@/platform/share', () => ({
   shareImageBlob: vi.fn(async () => 'shared'),
@@ -25,7 +29,9 @@ const roots: Root[] = [];
 const profile = createDefaultDictationGameProfile(0);
 const view = dictationGameJourneyView(profile);
 
-async function renderJourney() {
+async function renderJourney(
+  props: { profile?: typeof profile; play?: DictationGamePlay } = {},
+) {
   const container = document.createElement('div');
   document.body.appendChild(container);
   const root = createRoot(container);
@@ -33,7 +39,8 @@ async function renderJourney() {
   await act(async () => {
     root.render(
       createElement(JourneyScreen, {
-        profile,
+        profile: props.profile ?? profile,
+        play: props.play ?? createDefaultDictationGamePlay(),
         onPrestige: async () => true,
         onResetGame: async () => true,
         onOpenLibrary: () => undefined,
@@ -103,5 +110,32 @@ describe('Hành trình layout', () => {
     expect(dialog?.textContent).toContain(chapter.boss.title);
     expect(dialog?.textContent).toContain(chapter.companion!.name);
     expect(dialog?.textContent).toContain('Chưa tới · 0/9 kiếp nạn');
+  });
+});
+
+describe('Hành trình card counts', () => {
+  it('counts the cards of the quyển by tier in place of the ngộ number', async () => {
+    const container = await renderJourney({
+      profile: {
+        ...profile,
+        journey: {
+          ...profile.journey,
+          tribulation: 3,
+          ngos: ['ngo-1', 'ngo-2', 'ngo-3'],
+        },
+      },
+      play: {
+        ...createDefaultDictationGamePlay(),
+        tiers: { 'ngo-2': 'epic' },
+      },
+    });
+    const counts = container.querySelector('[data-testid="tier-counts"]')!;
+
+    expect(counts.textContent).toContain('Thẻ Quyển 1');
+    expect(counts.textContent).toContain('3/81');
+    expect(
+      [...counts.querySelectorAll('li')].map((item) => item.textContent),
+    ).toEqual(['Thường 2', 'Hiếm 0', 'Cực phẩm 1']);
+    expect(container.textContent).not.toContain('Ngộ Q1');
   });
 });

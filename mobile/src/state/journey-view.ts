@@ -152,8 +152,9 @@ export function dictationGameVolumeLabel(volumeNumber: number): string {
   return `Quyển ${volumeNumber}`;
 }
 
+/** Heading of the card counts: the cards of the quyển being played. */
 export function dictationGameJourneyNgoStatLabel(volumeNumber: number): string {
-  return `Ngộ Q${volumeNumber}`;
+  return `Thẻ Quyển ${volumeNumber}`;
 }
 
 export function dictationGameJourneyNgoLabel(

@@ -176,3 +176,21 @@ describe('wrapShareText', () => {
     expect(block.lines.join('')).toBe('abcdefghij');
   });
 });
+
+describe('the tier of a shared ngộ card', () => {
+  const source = {
+    volume: 1,
+    tribulation: 5,
+    chapter: 1,
+    chapterName: 'Thạch Hầu Xuất Thế',
+    opened: true,
+    text: 'Một dòng ngộ.',
+  };
+
+  it('travels with the card, Thường when none is named', () => {
+    expect(
+      dictationGameShareNgoCard({ ...source, tier: 'epic' })?.tier,
+    ).toBe('epic');
+    expect(dictationGameShareNgoCard(source)?.tier).toBe('common');
+  });
+});

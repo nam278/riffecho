@@ -163,6 +163,7 @@ export function PanelDialogs({ panel, manualPanel }: PanelDialogsProps) {
         onPrestige={dictationGame.prestige}
         onReset={dictationGame.resetGame}
         open={journeyOpen}
+        play={dictationGame.play}
         profile={dictationGame.enabled ? dictationGame.profile : null}
       />
 

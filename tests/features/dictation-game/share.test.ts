@@ -121,6 +121,7 @@ describe('share card subjects', () => {
       title: 'Hỏa Diệm Sơn',
       body: 'Deadline giống như mây: lúc bạn nhìn thấy thì nó đã ở trên đầu rồi.',
       note: null,
+      tier: 'common',
     });
   });
 
@@ -324,5 +325,23 @@ describe('share card text wrapping', () => {
     for (const line of block.lines) {
       expect(measure(line)).toBeLessThanOrEqual(40);
     }
+  });
+});
+
+describe('the tier of a shared ngộ card', () => {
+  const source = {
+    volume: 1,
+    tribulation: 5,
+    chapter: 1,
+    chapterName: 'Thạch Hầu Xuất Thế',
+    opened: true,
+    text: 'Một dòng ngộ.',
+  };
+
+  it('travels with the card, Thường when none is named', () => {
+    expect(
+      dictationGameShareNgoCard({ ...source, tier: 'epic' })?.tier,
+    ).toBe('epic');
+    expect(dictationGameShareNgoCard(source)?.tier).toBe('common');
   });
 });

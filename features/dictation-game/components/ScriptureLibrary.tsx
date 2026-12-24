@@ -344,6 +344,7 @@ export function ScriptureLibrary({ open, onOpenChange }: ScriptureLibraryProps) 
                 chapterName: openedCard.chapter.chapterName,
                 opened: openedCard.line.opened,
                 text: openedCard.line.text,
+                tier: openedCard.line.tier,
               }),
             );
           }}

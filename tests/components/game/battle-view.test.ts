@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   dictationGameBattlePage,
   dictationGameNgoCardView,
+  dictationGameTierCounts,
   dictationGameBattleView,
 } from '@/components/game/battle-view';
 import {
@@ -357,5 +358,18 @@ describe('a card of the collection', () => {
 
   it('is nothing for an unknown id', () => {
     expect(dictationGameNgoCardView('ngo-999', 'common')).toBeNull();
+  });
+});
+
+describe('cards by tier', () => {
+  it('counts the held cards of one quyển', () => {
+    const play = {
+      ...createDefaultDictationGamePlay(),
+      tiers: { 'ngo-2': 'epic', 'ngo-3': 'rare', 'q2-ngo-1': 'epic' },
+    } as const;
+
+    expect(
+      dictationGameTierCounts(play, ['ngo-1', 'ngo-2', 'ngo-3', 'q2-ngo-1'], 1),
+    ).toEqual({ common: 1, rare: 1, epic: 1 });
   });
 });

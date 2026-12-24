@@ -28,6 +28,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
+import { TierCounts } from '@/components/game/TierCounts';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -44,7 +45,11 @@ import {
 } from '@/components/ui/drawer';
 import { useNarrowPanel } from '@/features/ai/hooks/useNarrowPanel';
 import { cn } from '@/lib/utils';
-import type { DictationGameProfile } from '@/lib/dictation-game';
+import {
+  createDefaultDictationGamePlay,
+  type DictationGamePlay,
+  type DictationGameProfile,
+} from '@/lib/dictation-game';
 
 import { dictationGamePortraitKeyForEntityId } from '../art';
 import {
@@ -84,6 +89,8 @@ type JourneyDrawerProps = {
   open: boolean;
   /** Null until the game profile loads; the drawer stays unmounted. */
   profile: DictationGameProfile | null;
+  /** Card tiers; null until loaded. */
+  play: DictationGamePlay | null;
   onOpenChange: (open: boolean) => void;
   /** The panel's existing Tàng Kinh Các opener; never a forked library. */
   onOpenLibrary: () => void;
@@ -131,6 +138,7 @@ function companionStateLabel(
 export function JourneyDrawer({
   open,
   profile,
+  play,
   onOpenChange,
   onOpenLibrary,
   onPrestige,
@@ -184,7 +192,7 @@ export function JourneyDrawer({
     <div className="flex flex-col gap-2">
       <section
         aria-label={DICTATION_GAME_JOURNEY_STATS_LABEL}
-        className="grid grid-cols-4 gap-1 rounded-md border-2 border-foreground/20 bg-secondary/30 px-1.5 py-1"
+        className="grid grid-cols-3 gap-1 rounded-md border-2 border-foreground/20 bg-secondary/30 px-1.5 py-1"
       >
         <Stat label="Cấp" value={String(view.level)} />
         <Stat
@@ -194,10 +202,15 @@ export function JourneyDrawer({
           }
         />
         <Stat label="Chuỗi" value={String(view.streak)} />
-        <Stat
-          label={dictationGameJourneyNgoStatLabel(view.volumeNumber)}
-          value={`${view.ngosOpened}/${view.totalNgos}`}
-        />
+        <div className="col-span-3 border-t-2 border-foreground/20 pt-1">
+          <TierCounts
+            heldNgoIds={profile.journey.ngos}
+            label={dictationGameJourneyNgoStatLabel(view.volumeNumber)}
+            play={play ?? createDefaultDictationGamePlay()}
+            value={`${view.ngosOpened}/${view.totalNgos}`}
+            volumeNumber={view.volumeNumber}
+          />
+        </div>
       </section>
 
       <section

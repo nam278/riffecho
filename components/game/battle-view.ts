@@ -10,6 +10,7 @@ import {
   DICTATION_GAME_JOURNEY_TRIBULATIONS,
   DICTATION_GAME_SKILL_COSTS,
   DICTATION_GAME_TRIBULATIONS_PER_CHAPTER,
+  dictationGameCardTier,
   dictationGameNgoEntryById,
   dictationGameScriptureParagraphs,
   dictationGameScripturePage,
@@ -234,6 +235,26 @@ function cardView(reward: DictationGameReward): BattleCardView | null {
     text: entry.ngo.text,
     place: `Quyển ${entry.volume.number} · Chặng ${entry.ngo.chapter}`,
   };
+}
+
+/** How many held cards of one quyển stand at each tier. */
+export function dictationGameTierCounts(
+  play: DictationGamePlay,
+  heldNgoIds: readonly string[],
+  volumeNumber: number,
+): Record<DictationGameTier, number> {
+  const counts: Record<DictationGameTier, number> = {
+    common: 0,
+    rare: 0,
+    epic: 0,
+  };
+  for (const id of heldNgoIds) {
+    const entry = dictationGameNgoEntryById(id);
+    if (entry?.volume.number === volumeNumber) {
+      counts[dictationGameCardTier(play, entry.ngo.id)] += 1;
+    }
+  }
+  return counts;
 }
 
 /** A held line of the collection as the large card. */

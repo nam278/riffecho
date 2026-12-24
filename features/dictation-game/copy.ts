@@ -52,7 +52,7 @@ export const DICTATION_GAME_LIBRARY_VOLUME_SELECTOR_LABEL = 'Chọn quyển';
 
 /** Local PNG share card (v1.32, issue #125). */
 export const DICTATION_GAME_SHARE_ACTION = 'Chia sẻ';
-export const DICTATION_GAME_SHARE_BRAND = 'RiffEcho · Nghe chép';
+export { DICTATION_GAME_SHARE_BRAND } from '@/components/game/share-canvas';
 export const DICTATION_GAME_SHARE_SUCCESS = 'Đã tạo ảnh chia sẻ.';
 export const DICTATION_GAME_SHARE_ERROR =
   'Không xuất được ảnh chia sẻ — thử lại.';
@@ -269,9 +269,9 @@ export function dictationGameJourneyCurrentLabel(
   return `Đang ở chặng này · ${completed}/${DICTATION_GAME_TRIBULATIONS_PER_CHAPTER} kiếp nạn`;
 }
 
-/** Journey stat label: "Ngộ Q2", the ngộ held in the quyển being played. */
+/** Heading of the card counts: the cards of the quyển being played. */
 export function dictationGameJourneyNgoStatLabel(volumeNumber: number): string {
-  return `Ngộ Q${volumeNumber}`;
+  return `Thẻ Quyển ${volumeNumber}`;
 }
 
 /**

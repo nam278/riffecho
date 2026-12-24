@@ -206,6 +206,7 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
             }
             onPrestige={game.prestige}
             onResetGame={game.resetGame}
+            play={game.play}
             profile={game.profile}
           />
         ) : route.name === 'settings' ? (

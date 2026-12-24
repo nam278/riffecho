@@ -382,7 +382,8 @@ type Route =
 - Thỉnh Kinh: thẻ ghi rõ kết quả ván/quyển kế và áp dụng ngay khi bấm (như extension `PrestigeCard` — không bước xác nhận thứ hai vì Thỉnh Kinh không phá dữ liệu), reset journey, mở quyển kế; giữ level/XP/streak/scripture/ngộ.
 - Xoá hành trình: xác nhận 2 bước; chỉ xoá `game:dictation` + `game:play`.
 - **Luật game mới (2026-12-24, cùng engine `lib/dictation-game` và storage với extension, design spec §22):** XP không bao giờ giảm; boss 400 HP cần nhiều câu; ở kiếp boss, hàng game thay “Kiếp n/81” bằng “Boss hp/400”, dòng thưởng ghi “Boss mất D HP” hoặc tên tiểu yêu chạy mất; chặng đã qua mà thiếu trang ghi “Đã qua kiếp nạn · Chưa mở trang”.
-- Share: chọn card (chặng/ngộ/tổng kết) → render PNG 1080×1350 → share sheet.
+- Share: chọn card (chặng/ngộ/tổng kết) → render PNG 1080×1350 (cùng đường vẽ với extension, `components/game/share-canvas.ts`; ảnh ngộ mang bậc thẻ) → share sheet.
+- Hàng chỉ số: Cấp, XP, Chuỗi và số thẻ theo bậc của quyển đang chơi (`components/game/TierCounts.tsx`, design spec “Hành trình”, 2026-12-24).
 - Game tắt: tab ẩn; Tàng Kinh Các vẫn mở từ Settings → Thiết lập chung.
 - Reduced motion: tắt shake/lunge/particle; stage `aria-hidden`, text thật cho screen reader.
 
