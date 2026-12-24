@@ -1,10 +1,10 @@
 /**
  * Tây Du Ký game for mobile (tickets #174/#179, spec §6.5/§6.6; store since
  * ticket H1): the React binding of `lib/dictation-game/store.ts`, the same
- * store the extension's `useDictationGame` uses, minus its scripture dialog
- * and save status. The store owns the counted set (one counted check per
- * video+segment per app session across BOTH Nghe chép and Luyện; only an
- * explicit Kiểm tra reaches it) and every write of the two game keys.
+ * store the extension's `useDictationGame` uses, minus its save status. The
+ * store owns the counted set (one counted check per video+segment per app
+ * session across BOTH Nghe chép and Luyện; only an explicit Kiểm tra reaches
+ * it) and every write of the two game keys.
  *
  * Hidden commands (extension parity): typing `RIFFECHO_PERFECT` /
  * `RIFFECHO_BOSS` / `RIFFECHO_QUYEN` as the Nghe chép answer applies only
@@ -29,6 +29,7 @@ import {
   type DictationGamePlay,
   type DictationGameProfile,
   type DictationGameReward,
+  type DictationGameScriptureId,
   type DictationGameSkill,
 } from '@riff/lib/dictation-game';
 import type { RiffStorage } from '@riff/lib/storage';
@@ -43,8 +44,12 @@ export type DictationGameView = {
   armedSkill: DictationGameSkill | null;
   /** Arm one skill (null disarms); ignored without enough rage. */
   arm: (skill: DictationGameSkill | null) => void;
-  /** Last counted reward this session, for the HUD reward line. */
+  /** Last counted reward this session, shown on its own sentence. */
   reward: DictationGameReward | null;
+  /** Page a fallen boss just opened; null when none waits to be seen. */
+  scripture: DictationGameScriptureId | null;
+  /** Close that page; it stays closed for this unlock. */
+  dismissScripture: () => void;
   /**
    * Report one explicit check (Nghe chép Kiểm tra or Luyện Kiểm tra).
    * No-ops while the game is off or the sentence was already counted
@@ -120,6 +125,8 @@ export function useDictationGame(
     profile: snapshot.profile,
     play: snapshot.play,
     reward: snapshot.reward,
+    scripture: snapshot.scripture,
+    dismissScripture: store.dismissScripture,
     armedSkill: snapshot.armedSkill,
     arm: store.arm,
     onChecked,

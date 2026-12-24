@@ -1,5 +1,5 @@
 /*
- * Scripture page reveal (v1.32, issue #122).
+ * Scripture page in the library reader (v1.32, issue #122).
  *
  * Paper unroll ~300ms and stamp ~180ms, matching the animation budget in the
  * design spec. Reduced motion keeps the page and the stamp static.

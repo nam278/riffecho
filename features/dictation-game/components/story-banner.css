@@ -1,0 +1,22 @@
+/* Story banner of the side panel: a short drop in over the fight row. */
+
+.riff-story {
+  animation: riff-story-in 180ms ease-out both;
+}
+
+@keyframes riff-story-in {
+  from {
+    opacity: 0;
+    transform: translateY(-3px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .riff-story {
+    animation: none;
+  }
+}

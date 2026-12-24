@@ -166,6 +166,8 @@ export type DictationGameReward = {
   xpDelta: number;
   perfect: boolean;
   accuracy: number;
+  /** Right words over graded words: the two numbers `accuracy` divides. */
+  words: { right: number; total: number };
   comboBefore: number;
   /** Combo after this check. */
   streak: number;
@@ -556,6 +558,10 @@ export function applyDictationGameCheck(
       xpDelta,
       perfect,
       accuracy,
+      words: {
+        right: result.total > 0 ? dictationRightWords(result) : 0,
+        total: result.total,
+      },
       comboBefore,
       streak: combo,
       bestStreak,

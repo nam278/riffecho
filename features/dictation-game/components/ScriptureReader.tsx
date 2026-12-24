@@ -29,6 +29,7 @@ import {
 import { cn } from '@/lib/utils';
 import type { DictationGameScriptureId } from '@/lib/dictation-game';
 
+import '../scripture-dialog.css';
 import {
   DICTATION_GAME_LIBRARY_CLOSE_LABEL,
   DICTATION_GAME_LIBRARY_NEXT,

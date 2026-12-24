@@ -13,7 +13,6 @@ import {
 } from '@/lib/dictation-game';
 
 import type { DictationGameHudModel } from './rules';
-import { DICTATION_GAME_STAGE_BATTLE_MS } from './stage';
 
 export type DictationGameStoryState = {
   volumeNumber: number;
@@ -41,12 +40,10 @@ export type DictationGameStoryBanner =
 export const DICTATION_GAME_CHAPTER_BANNER_MS = 1500;
 export const DICTATION_GAME_BOSS_BANNER_MS = 1200;
 /**
- * Banners wait for the previous attack beat: a chapter change lands on the boss
- * check that closed the chapter ("HẠ GỤC!"), and a boss intro follows the
- * minion's beat. One shared constant keeps the banner and the stage hold linked.
+ * Banners wait for the previous check to be seen: the strike and the card of
+ * the fight that closed a chapter or met a boss come first.
  */
-export const DICTATION_GAME_BANNER_SETTLE_MS =
-  DICTATION_GAME_STAGE_BATTLE_MS;
+export const DICTATION_GAME_BANNER_SETTLE_MS = 1500;
 
 export function dictationGameStoryState(
   hud: DictationGameHudModel,

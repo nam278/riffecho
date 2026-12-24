@@ -93,6 +93,8 @@ type DictationCardProps = {
    * answer; the trigger element is handed back for focus return.
    */
   onExplainSentence?: (trigger: HTMLElement) => void;
+  /** True while the answer field has focus and waits for an answer. */
+  onTypingChange?: (typing: boolean) => void;
 };
 
 /** One of the three unanswered actions; compact so "Xem đáp án" fits 360px. */
@@ -128,6 +130,7 @@ export function DictationCard({
   onNext,
   onSkip,
   onExplainSentence,
+  onTypingChange,
 }: DictationCardProps) {
   const checked = entry?.status === 'checked' ? entry : null;
   const revealed = entry?.status === 'revealed' ? entry : null;
@@ -169,6 +172,14 @@ export function DictationCard({
   const fieldRef = useRef<HTMLTextAreaElement>(null);
   const actionsRef = useRef<HTMLDivElement>(null);
   useKeyboardReveal(fieldRef, actionsRef, draft);
+  const [fieldFocused, setFieldFocused] = useState(false);
+  const typing = fieldFocused && !answered;
+  const typingRef = useRef(onTypingChange);
+  typingRef.current = onTypingChange;
+  useEffect(() => {
+    typingRef.current?.(typing);
+    return () => typingRef.current?.(false);
+  }, [typing]);
   // A dictation answer is one sentence: Enter checks it and never adds a line.
   const submitRef = useRef<() => void>(() => undefined);
   submitRef.current = () => {
@@ -307,6 +318,8 @@ export function DictationCard({
                 enterHandledRef.current = false;
                 onDraftChange(event.target.value);
               }}
+              onBlur={() => setFieldFocused(false)}
+              onFocus={() => setFieldFocused(true)}
               onKeyDown={handleKeyDown}
               onKeyUp={() => {
                 enterHandledRef.current = false;

@@ -203,6 +203,8 @@ const noGame = {
   profile: null,
   play: null,
   reward: null,
+  scripture: null,
+  armedSkill: null,
   onChecked: vi.fn(),
 };
 let game: Record<string, unknown> = noGame;
@@ -1021,6 +1023,8 @@ describe('the reward line of a check', () => {
       profile: createDefaultDictationGameProfile(),
       play: createDefaultDictationGamePlay(),
       reward: null as unknown,
+      scripture: null,
+      armedSkill: null,
       onChecked: vi.fn(() => {
         game = {
           ...stub,
@@ -1033,6 +1037,11 @@ describe('the reward line of a check', () => {
             levelsGained: 0,
             ngoId: null,
             scriptureId: null,
+            words: { right: 2, total: 2 },
+            comboBefore: 0,
+            streak: 0,
+            card: null,
+            skill: null,
           },
         };
       }),

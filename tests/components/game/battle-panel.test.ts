@@ -1,0 +1,118 @@
+// @vitest-environment happy-dom
+/**
+ * What the battle panel does when touched (ticket H2). The copy and the
+ * numbers are the view model's (battle-view.test.ts).
+ */
+import { act, createElement } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+
+import { BattlePanel, type BattlePanelProps } from '@/components/game/BattlePanel';
+import { dictationGameBattleView } from '@/components/game/battle-view';
+import {
+  applyDictationGameCheck,
+  createDefaultDictationGamePlay,
+  createDefaultDictationGameProfile,
+} from '@/lib/dictation-game';
+
+const NOW = Date.UTC(2026, 11, 9);
+
+beforeAll(() => {
+  (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
+});
+
+let root: Root | null = null;
+afterEach(async () => {
+  await act(async () => root?.unmount());
+  root = null;
+  document.body.innerHTML = '';
+});
+
+function ahead(rage: number, armedSkill: 'shield' | null = null) {
+  return dictationGameBattleView({
+    profile: createDefaultDictationGameProfile(NOW),
+    play: { ...createDefaultDictationGamePlay(), rage },
+    reward: null,
+    armedSkill,
+  });
+}
+
+/** A perfect check of the first sentence, which drops the first card. */
+function checked() {
+  const next = applyDictationGameCheck(
+    {
+      profile: createDefaultDictationGameProfile(NOW),
+      play: createDefaultDictationGamePlay(),
+    },
+    { correct: 10, near: 0, missing: 0, wrong: 0, total: 10, extras: [] },
+    { now: NOW },
+  );
+  return dictationGameBattleView({
+    profile: next.profile,
+    play: next.play,
+    reward: next.reward,
+    armedSkill: null,
+  });
+}
+
+async function mount(props: Partial<BattlePanelProps> & Pick<BattlePanelProps, 'view'>) {
+  const host = document.body.appendChild(document.createElement('div'));
+  root = createRoot(host);
+  const all: BattlePanelProps = {
+    hero: null,
+    foe: null,
+    onArm: vi.fn(),
+    onOpenCard: vi.fn(),
+    ...props,
+  };
+  await act(async () => root!.render(createElement(BattlePanel, all)));
+  return { host, all };
+}
+
+const chips = (host: HTMLElement) =>
+  [...host.querySelectorAll<HTMLButtonElement>('button[aria-pressed]')];
+
+const press = (element: HTMLElement) => act(async () => element.click());
+
+describe('BattlePanel', () => {
+  it('arms an affordable skill and leaves a locked one alone', async () => {
+    const { host, all } = await mount({ view: ahead(30) });
+    const [shield, eyes] = chips(host);
+
+    await press(shield!);
+    await press(eyes!);
+
+    expect(all.onArm).toHaveBeenCalledTimes(1);
+    expect(all.onArm).toHaveBeenCalledWith('shield');
+  });
+
+  it('disarms the armed skill on a second tap', async () => {
+    const { host, all } = await mount({ view: ahead(100, 'shield') });
+    expect(chips(host)[0]!.getAttribute('aria-pressed')).toBe('true');
+
+    await press(chips(host)[0]!);
+
+    expect(all.onArm).toHaveBeenCalledWith(null);
+  });
+
+  it('keeps one quiet live region, and one row without chips when compact', async () => {
+    const view = ahead(100);
+    const { host } = await mount({ view, compact: true });
+
+    expect(chips(host)).toHaveLength(0);
+    expect(host.querySelectorAll('[role="status"]')).toHaveLength(1);
+    expect(host.textContent).toContain(view.foe.name);
+  });
+
+  it('opens the card the check dropped', async () => {
+    const view = checked();
+    const { host, all } = await mount({ view });
+
+    await press(host.querySelector<HTMLElement>('[data-tier]')!);
+
+    expect(all.onOpenCard).toHaveBeenCalledTimes(1);
+    expect(host.querySelector('[role="status"]')!.textContent).toBe(
+      view.result!.announce,
+    );
+  });
+});

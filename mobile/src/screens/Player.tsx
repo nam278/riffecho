@@ -73,6 +73,14 @@ import type {
 } from '@riff/lib/storage';
 
 import { useBackDismiss } from '@/app/use-back';
+import {
+  BattleCardDialog,
+  BattlePageDialog,
+} from '@riff/components/game/BattleDialogs';
+import {
+  dictationGameBattlePage,
+  dictationGameBattleView,
+} from '@riff/components/game/battle-view';
 import { onAppBackground } from '@/platform/app-lifecycle';
 import type { Segment } from '@riff/lib/messages';
 import type { PlayerAdapter } from '@/platform/player';
@@ -82,6 +90,9 @@ import { DictationCard } from '@/screens/DictationCard';
 import { DictationSummary } from '@/screens/DictationSummary';
 import { DrillCard } from '@/screens/DrillCard';
 import { PracticePanel } from '@/screens/PracticePanel';
+import { DictationGamePortrait } from '@/game/DictationGamePortrait';
+import { dictationGamePortraitKeyForEntityId } from '@/game/art';
+import { useHeldUntilTapEnds } from '@/state/use-held-until-tap-ends';
 import { InVideoSubtitle } from '@/screens/InVideoSubtitle';
 import { BtwSheet } from '@/screens/BtwSheet';
 import { LookupSheet } from '@/screens/LookupSheet';
@@ -98,7 +109,6 @@ import {
   buildDrillCheckResult,
   drillCheckGate,
 } from '@/state/drill-check';
-import { dictationGameHudView } from '@/state/game-hud-view';
 import { appendSegmentAttempt } from '@/state/progress-attempts';
 import { armSheetScrimClickSwallow } from '@/state/tap-click-swallow';
 import {
@@ -1307,6 +1317,35 @@ export function PlayerScreen({
     liveRef.current = live;
   });
 
+  // Tây Du Ký battle panel (ticket H2). It folds to one row while the answer
+  // field has focus or a take records, so the keyboard never hides them.
+  const [fieldTyping, setFieldTyping] = useState(false);
+  const takeRecording =
+    luyenMode &&
+    (recorder.stage === 'recording' || recorder.stage === 'requesting');
+  const gameFolded = useHeldUntilTapEnds(fieldTyping || takeRecording);
+  const gameView =
+    (dictationMode || (luyenMode && segments.length > 0)) &&
+    game.enabled &&
+    game.profile !== null &&
+    game.play !== null
+      ? dictationGameBattleView({
+          profile: game.profile,
+          play: game.play,
+          reward: shownReward,
+          armedSkill: game.armedSkill,
+        })
+      : null;
+  const [cardOpen, setCardOpen] = useState(false);
+  const openedCard = cardOpen ? (gameView?.result?.card ?? null) : null;
+  if (cardOpen && openedCard === null) setCardOpen(false);
+  useBackDismiss(openedCard !== null, () => setCardOpen(false));
+  const bossPage =
+    game.enabled && game.scripture !== null
+      ? dictationGameBattlePage(game.scripture, game.reward)
+      : null;
+  useBackDismiss(bossPage !== null, game.dismissScripture);
+
   // Background mid-take: discard the in-progress recording/transcript; the
   // video pause + loop stop above still apply. Nothing auto-resumes.
   // iOS also reports inactive for its permission prompt and Control Centre,
@@ -2064,17 +2103,19 @@ export function PlayerScreen({
         </div>
       ) : null}
 
-      {/* HUD row only above the practice cards, like the extension footer:
+      {/* The game only above the practice cards, like the extension footer:
           Xem never shows it, and a manual A/B range cannot commit checks. */}
       <PracticePanel
         focus={focus}
         game={
-          (dictationMode || (luyenMode && segments.length > 0)) &&
-          game.enabled &&
-          game.profile !== null &&
-          game.play !== null
-            ? dictationGameHudView(game.profile, game.play, shownReward)
-            : null
+          gameView === null
+            ? null
+            : {
+                view: gameView,
+                compact: gameFolded,
+                onArm: game.arm,
+                onOpenCard: () => setCardOpen(true),
+              }
         }
         icon={dictationMode ? 'headphones' : 'captions'}
         progress={
@@ -2283,6 +2324,7 @@ export function PlayerScreen({
               total={segments.length}
               onCheck={handleDictationCheck}
               onDraftChange={dictation.setDraft}
+              onTypingChange={setFieldTyping}
               onNext={dictation.next}
               onPlay={handleDictationPlay}
               onStop={stopDictationPlayback}
@@ -2473,6 +2515,19 @@ export function PlayerScreen({
           triggerRef={btwTriggerRef}
         />
       ) : null}
+
+      <BattleCardDialog card={openedCard} onClose={() => setCardOpen(false)} />
+      <BattlePageDialog
+        onClose={game.dismissScripture}
+        page={bossPage}
+        portrait={
+          bossPage?.bossId != null ? (
+            <DictationGamePortrait
+              portraitKey={dictationGamePortraitKeyForEntityId(bossPage.bossId)}
+            />
+          ) : null
+        }
+      />
     </main>
   );
 }

@@ -16,10 +16,8 @@ import {
   DICTATION_GAME_RESET_DESCRIPTION,
   DICTATION_GAME_RESET_TITLE,
   DICTATION_GAME_RESET_TOAST,
-  DICTATION_GAME_SCRIPTURE_CLOSE_LABEL,
   DICTATION_GAME_SETTINGS_HINT,
   DICTATION_GAME_SETTINGS_LABEL,
-  DICTATION_GAME_STAMP,
   dictationGameBossBannerLabel,
   dictationGameChapterLine,
   dictationGameChapterHeading,
@@ -33,12 +31,9 @@ import {
   dictationGameFinalProgressLabel,
   dictationGameFinalStatusForPage,
   dictationGameFinalStatusLine,
-  dictationGameFoeKindLabel,
   dictationGameJourneyNgoLabel,
-  dictationGameNgoLine,
   dictationGamePrestigeStartedLine,
   dictationGamePrestigeSummaryLine,
-  dictationGameRewardLine,
   dictationGameScriptureProgress,
   dictationGameScriptureSaveNote,
   dictationGameScriptureStamp,
@@ -54,78 +49,11 @@ import {
   DICTATION_GAME_VOLUME_3,
   dictationGameFinalStatus,
   dictationGameScripturePage,
-  type DictationGameBattle,
-  type DictationGameReward,
 } from '@/lib/dictation-game';
 
 const VOLUME_1 = DICTATION_GAME_VOLUME_1;
 const VOLUME_2 = DICTATION_GAME_VOLUME_2;
 const VOLUME_3 = DICTATION_GAME_VOLUME_3;
-
-const BOSS = {
-  kind: 'boss' as const,
-  id: 'boss-hon-the-ma-vuong',
-  chapter: 1,
-  name: 'Hỗn Thế Ma Vương',
-  title: 'Ma Vương Thử Việc',
-  taunt: 'Thử việc lương 85%, nhiệt huyết phải 100%. Còn thắc mắc gì không em?',
-};
-
-function battle(
-  overrides: Partial<DictationGameBattle> = {},
-): DictationGameBattle {
-  return {
-    foe: {
-      kind: 'minion',
-      id: 'minion-tieu-yeu-ca-phe',
-      name: 'Tiểu Yêu Cà Phê',
-      title: 'Quái Vật Thức Khuya',
-    },
-    outcome: 'defeated',
-    boss: null,
-    ...overrides,
-  };
-}
-
-function bossBattle(damage: number, hpAfter: number): DictationGameBattle {
-  return {
-    foe: BOSS,
-    outcome: hpAfter === 0 ? 'defeated' : 'hit',
-    boss: {
-      damage,
-      multiplier: 1,
-      hpBefore: hpAfter + damage,
-      hpAfter,
-      hpMax: 300,
-    },
-  };
-}
-
-function reward(
-  overrides: Partial<DictationGameReward> = {},
-): DictationGameReward {
-  return {
-    baseXp: 12,
-    xpDelta: 12,
-    perfect: false,
-    accuracy: 0.6,
-    comboBefore: 0,
-    streak: 0,
-    bestStreak: 0,
-    levelsGained: 0,
-    tribulation: 1,
-    chapter: 1,
-    battle: battle(),
-    bossDefeated: false,
-    ngoId: 'ngo-1',
-    scriptureId: null,
-    card: null,
-    rage: { before: 0, after: 9, gained: 9, spent: 0 },
-    skill: null,
-    quests: [],
-    ...overrides,
-  };
-}
 
 describe('dictation game settings copy', () => {
   it('labels the shared game toggle and says the profile survives', () => {
@@ -138,108 +66,14 @@ describe('dictation game settings copy', () => {
   });
 });
 
-describe('dictation game ngộ line', () => {
-  it('shows a new ngộ line and hides old or missing ones', () => {
-    expect(dictationGameNgoLine(reward())).toMatch(/^Ngộ: /);
-    expect(dictationGameNgoLine(reward({ ngoId: null }))).toBeNull();
-    expect(dictationGameNgoLine(null)).toBeNull();
-    expect(dictationGameJourneyNgoStatLabel(2)).toBe('Ngộ Q2');
-    expect(dictationGameJourneyNgoLabel(12)).toBe('Ngộ #12');
-    expect(dictationGameJourneyNgoLabel(12, 2)).toBe('Quyển 2 · Ngộ #12');
-  });
-
-  it('shows a new Quyển 2 and Quyển 3 ngộ line from its own volume', () => {
-    expect(dictationGameNgoLine(reward({ ngoId: 'q2-ngo-1' }))).toBe(
-      `Ngộ: ${DICTATION_GAME_VOLUME_2.ngos[0]!.text}`,
-    );
-    expect(dictationGameNgoLine(reward({ ngoId: 'q3-ngo-1' }))).toBe(
-      `Ngộ: ${DICTATION_GAME_VOLUME_3.ngos[0]!.text}`,
-    );
-    expect(dictationGameNgoLine(reward({ ngoId: 'q4-ngo-1' }))).toBeNull();
-    expect(dictationGameJourneyNgoStatLabel(3)).toBe('Ngộ Q3');
-    expect(dictationGameJourneyNgoLabel(12, 3)).toBe('Quyển 3 · Ngộ #12');
-  });
-});
-
-describe('dictation game reward line', () => {
-  it('formats a perfect boss defeat', () => {
-    const line = dictationGameRewardLine(
-      reward({
-        xpDelta: 230,
-        perfect: true,
-        tribulation: 9,
-        battle: bossBattle(88, 0),
-        bossDefeated: true,
-      }),
-    );
-
-    expect(line).toBe('+230 XP · Hoàn hảo · Hạ gục Hỗn Thế Ma Vương!');
-  });
-
-  it('says how much HP a standing boss lost and keeps', () => {
-    const line = dictationGameRewardLine(
-      reward({ xpDelta: 40, accuracy: 0.4, battle: bossBattle(40, 260) }),
-    );
-
-    expect(line).toBe('+40 XP · Hỗn Thế Ma Vương mất 40 HP, còn 260');
-  });
-
-  it('formats a beaten and a fleeing minion', () => {
-    expect(dictationGameRewardLine(reward())).toBe(
-      '+12 XP · Tiểu Yêu Cà Phê gục',
-    );
-    expect(
-      dictationGameRewardLine(
-        reward({ xpDelta: 0, battle: battle({ outcome: 'fled' }) }),
-      ),
-    ).toBe('+0 XP · Tiểu Yêu Cà Phê chạy mất');
-  });
-
-  it('never announces a counterattack or lost XP', () => {
-    for (const outcome of [bossBattle(20, 280), battle({ outcome: 'fled' })]) {
-      const line = dictationGameRewardLine(
-        reward({ xpDelta: 0, accuracy: 0, battle: outcome }),
-      );
-
-      expect(line).not.toMatch(/phản đòn|cầm hoà|còn sống|-\d+ XP|tụt|mất cấp/);
-    }
-  });
-
-  it('says when a daily quest paid into the XP', () => {
-    expect(
-      dictationGameRewardLine(reward({ xpDelta: 62, quests: ['combo'] })),
-    ).toBe('+62 XP · Tiểu Yêu Cà Phê gục · xong nhiệm vụ ngày');
-  });
-
-  it('keeps a completed-journey reward line without a battle', () => {
-    expect(
-      dictationGameRewardLine(
-        reward({
-          xpDelta: 20,
-          battle: null,
-          tribulation: 81,
-          chapter: 9,
-        }),
-      ),
-    ).toBe('+20 XP');
-  });
-
-  it('adds a level-up marker', () => {
-    expect(
-      dictationGameRewardLine(reward({ xpDelta: 160, levelsGained: 1 })),
-    ).toContain('lên cấp!');
-  });
-});
-
 describe('dictation game scripture dialog copy', () => {
-  it('labels the save state and the close action honestly', () => {
+  it('labels the save state honestly', () => {
     expect(dictationGameScriptureSaveNote('saving')).toContain('Đang lưu');
     expect(dictationGameScriptureSaveNote('saved')).toBe(
       'Đã lưu vào Tàng Kinh Các',
     );
     expect(dictationGameScriptureSaveNote('error')).toContain('Chưa lưu');
     expect(dictationGameScriptureSaveNote('idle')).toContain('Sẽ lưu');
-    expect(DICTATION_GAME_SCRIPTURE_CLOSE_LABEL).toBe('Đóng');
   });
 
   it('stamps a chapter page and the final page', () => {
@@ -406,47 +240,6 @@ describe('dictation game Thỉnh Kinh missing-page line', () => {
         dictationGameFinalStatus(all, DICTATION_GAME_VOLUME_1),
       ),
     ).toBe('Đủ 9/9 trang chặng — bản đầy đủ.');
-  });
-});
-
-describe('dictation game foe labels', () => {
-  it('labels bosses and minions in Vietnamese', () => {
-    expect(dictationGameFoeKindLabel('boss')).toBe('Boss');
-    expect(dictationGameFoeKindLabel('minion')).toBe('Tiểu yêu');
-  });
-});
-
-describe('dictation game battle stamps', () => {
-  it('keeps the three static stamps readable without motion', () => {
-    expect(DICTATION_GAME_STAMP).toEqual({
-      playerAttack: 'VẢ!',
-      fled: 'CHẠY MẤT!',
-      bossDefeat: 'HẠ GỤC!',
-    });
-  });
-
-  it('puts the quyển next to the chapter on the HUD line and banner', () => {
-    expect(dictationGameChapterLine(1, 2, 'Ngũ Hành Sơn')).toBe(
-      'Quyển 1 · Chặng 2 · Ngũ Hành Sơn',
-    );
-    expect(dictationGameChapterLine(2, 1, 'Bình Đỉnh Sơn')).toBe(
-      'Quyển 2 · Chặng 1 · Bình Đỉnh Sơn',
-    );
-  });
-
-  it('splits the quyển and chặng from the chapter name for narrow slots', () => {
-    expect(dictationGameChapterHeading(2, 1)).toBe('Quyển 2 · Chặng 1');
-    expect(dictationGameChapterHeading(1, 9)).toBe('Quyển 1 · Chặng 9');
-    // The heading plus the name is the accessible full line.
-    expect(
-      `${dictationGameChapterHeading(2, 1)} · Bình Đỉnh Sơn`,
-    ).toBe(dictationGameChapterLine(2, 1, 'Bình Đỉnh Sơn'));
-  });
-
-  it('labels the boss intro with its quyển and chapter', () => {
-    expect(dictationGameBossBannerLabel(2, 1)).toBe(
-      'Boss · Quyển 2 · Chặng 1',
-    );
   });
 });
 

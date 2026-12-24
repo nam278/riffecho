@@ -1,0 +1,159 @@
+/*
+ * Tây Du Ký battle panel motion (ticket H2). One-shot CSS only: the words
+ * land, the hero lunges, the foe shakes, the bar drains and the card flips,
+ * all within one 900ms beat. Reduced motion shows the final state.
+ */
+
+.riff-game[data-striking] .riff-game__word {
+  animation: riff-game-word 180ms ease-out both;
+}
+
+/* The bar drains once the words have landed. */
+.riff-game__fill {
+  transition: width 320ms ease-out 420ms;
+}
+
+/* A minion has no damage chunk: its ghost follows the fill. */
+.riff-game__ghost {
+  transition: width 200ms ease-out 680ms;
+}
+
+.riff-game__rage {
+  transition: width 300ms ease-out 500ms;
+}
+
+.riff-game[data-striking] .riff-game__hero {
+  animation: riff-game-lunge 560ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.riff-game[data-striking] .riff-game__hero [data-part='staff'] {
+  animation: riff-game-staff 560ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  transform-box: fill-box;
+  transform-origin: 50% 90%;
+}
+
+.riff-game[data-striking] .riff-game__clone {
+  animation: riff-game-clone 400ms ease-out both;
+}
+
+.riff-game[data-striking] [data-outcome='hit'] .riff-game__foe,
+.riff-game[data-striking] [data-outcome='defeated'] .riff-game__foe {
+  animation: riff-game-shake 360ms 300ms ease-in-out both;
+}
+
+[data-outcome='defeated'] .riff-game__foe {
+  filter: grayscale(1);
+  opacity: 0.6;
+}
+
+[data-outcome='fled'] .riff-game__foe {
+  opacity: 0.45;
+}
+
+.riff-game__stamp {
+  rotate: -7deg;
+}
+
+.riff-game[data-striking] .riff-game__stamp {
+  animation: riff-game-stamp 240ms 440ms cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+
+.riff-game[data-striking] .riff-game__pop {
+  animation: riff-game-pop 260ms 600ms ease-out both;
+}
+
+.riff-game__card {
+  animation: riff-game-flip 240ms ease-out both;
+}
+
+@keyframes riff-game-word {
+  from {
+    opacity: 0;
+    transform: translateY(-10px) scale(1.4);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes riff-game-lunge {
+  0%,
+  100% {
+    transform: translateX(0) rotate(0deg);
+  }
+  30%,
+  45% {
+    transform: translateX(9px) rotate(-6deg);
+  }
+}
+
+@keyframes riff-game-staff {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  30%,
+  45% {
+    transform: rotate(-58deg);
+  }
+}
+
+@keyframes riff-game-clone {
+  from {
+    opacity: 0;
+    translate: 0 0;
+  }
+}
+
+@keyframes riff-game-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  15%,
+  55% {
+    transform: translateX(-2.5px);
+  }
+  35%,
+  75% {
+    transform: translateX(2.5px);
+  }
+}
+
+@keyframes riff-game-stamp {
+  from {
+    opacity: 0;
+    scale: 1.8;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+  }
+}
+
+@keyframes riff-game-pop {
+  50% {
+    scale: 1.25;
+  }
+}
+
+@keyframes riff-game-flip {
+  from {
+    opacity: 0;
+    transform: rotateX(80deg);
+  }
+  to {
+    opacity: 1;
+    transform: rotateX(0deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .riff-game *,
+  .riff-game-page,
+  .riff-game-page * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

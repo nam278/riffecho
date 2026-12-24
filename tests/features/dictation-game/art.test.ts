@@ -164,7 +164,7 @@ describe('dictation game portrait registry', () => {
 
       expect(tags.length, `${key} accent ${accent}`).toBeGreaterThan(0);
       for (const tag of tags) {
-        // `staff` stays the part battle-stage.css raises for the player's staff.
+        // `staff` stays the part components/game/battle.css raises in a strike.
         expect(tag).toMatch(/data-part="(?:accent|staff)"/);
       }
     }

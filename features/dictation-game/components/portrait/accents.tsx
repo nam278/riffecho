@@ -16,7 +16,7 @@ type AccentLayers = { back?: AccentRenderer; front?: AccentRenderer } & (
 
 /*
  * Every accent root carries `data-accent` plus `data-part`: `staff` for the
- * held weapons battle-stage.css raises on the player's turn, `accent` for the
+ * held weapons components/game/battle.css raises during a strike, `accent` for the
  * rest.
  */
 

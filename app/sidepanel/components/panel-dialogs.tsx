@@ -9,7 +9,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { BtwDialog } from '@/features/ai/components/BtwDialog';
-import { DictationGameScriptureDialog } from '@/features/dictation-game/components/DictationGameScriptureDialog';
+import { DictationGameBossPage } from '@/features/dictation-game/components/DictationGameBossPage';
 import { JourneyDrawer } from '@/features/dictation-game/components/JourneyDrawer';
 import { ScriptureLibrary } from '@/features/dictation-game/components/ScriptureLibrary';
 import { dictationGamePrestigeStartedLine } from '@/features/dictation-game/copy';
@@ -89,7 +89,7 @@ export function PanelDialogs({ panel, manualPanel }: PanelDialogsProps) {
         />
       ) : null}
 
-      <DictationGameScriptureDialog
+      <DictationGameBossPage
         onClose={dictationGame.dismissScripture}
         onPrestige={() => {
           if (prestige?.eligible && dictationGame.prestige()) {
@@ -97,6 +97,7 @@ export function PanelDialogs({ panel, manualPanel }: PanelDialogsProps) {
           }
         }}
         prestige={prestige}
+        reward={dictationGame.reward}
         saveStatus={dictationGame.saveStatus}
         scriptureId={dictationGame.enabled ? dictationGame.scripture : null}
         scriptures={dictationGame.profile?.journey.scriptures ?? []}

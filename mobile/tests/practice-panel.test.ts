@@ -1,14 +1,20 @@
 // @vitest-environment happy-dom
 /**
- * One panel for the progress row and the game row (mobile spec §6.4/§6.5):
- * only the rows that apply, and no panel without a row.
+ * One panel for the progress row and the battle panel (mobile spec §6.4/§6.5,
+ * ticket H2): only what applies, folded while typing, nothing without a row.
  */
 import { createElement, type ComponentProps } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { act } from 'react-dom/test-utils';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { PracticePanel } from '@/screens/PracticePanel';
+import { dictationGameBattleView } from '@riff/components/game/battle-view';
+import {
+  createDefaultDictationGamePlay,
+  createDefaultDictationGameProfile,
+} from '@riff/lib/dictation-game';
+
+import { PracticePanel, type PracticeGame } from '@/screens/PracticePanel';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT =
   true;
@@ -45,38 +51,49 @@ async function render(props: Partial<ComponentProps<typeof PracticePanel>>) {
 }
 
 const progress = { label: 'Đã luyện', total: 10, value: 3 };
-const game = {
-  level: 2,
-  xp: 15,
-  xpNext: 40,
-  xpPercent: 37,
-  streak: 4,
-  tribulation: 7,
-  tribulationTotal: 81,
-  boss: null,
-  rewardLine: 'Qua một kiếp nạn',
-};
+
+function game(overrides: Partial<PracticeGame> = {}): PracticeGame {
+  return {
+    view: dictationGameBattleView({
+      profile: createDefaultDictationGameProfile(),
+      play: createDefaultDictationGamePlay(),
+      reward: null,
+      armedSkill: null,
+    }),
+    compact: false,
+    onArm: () => undefined,
+    onOpenCard: () => undefined,
+    ...overrides,
+  };
+}
 
 const labels = (container: HTMLElement) =>
   [...container.querySelectorAll('[role="progressbar"]')].map((node) =>
     node.getAttribute('aria-label'),
   );
+const battle = (container: HTMLElement) =>
+  container.querySelector('[aria-label="Hành trình Tây Du Ký"]');
 
 describe('PracticePanel rows', () => {
-  it('draws one panel with the progress row above the game row', async () => {
-    const container = await render({ progress, game });
+  it('draws one panel with the progress row above the fight', async () => {
+    const container = await render({ progress, game: game() });
 
     expect(container.querySelectorAll('.comic-panel')).toHaveLength(1);
-    expect(labels(container)).toEqual([
-      'Đã luyện 3 trên 10 câu',
-      'Cấp 2, 15 trên 40 XP',
-    ]);
-    const row = container.querySelector(
-      '[aria-label="Hành trình Tây Du Ký"]',
-    ) as HTMLElement;
-    // A divider, not a second box.
-    expect(row.className).toContain('border-t');
-    expect(row.className).not.toContain('comic-panel');
+    expect(labels(container)).toEqual(['Đã luyện 3 trên 10 câu']);
+    expect(battle(container)?.textContent).toContain('Kiếp 1/9');
+    expect(battle(container)?.textContent).toContain('Hộ Thể');
+    expect(battle(container)?.className).not.toContain('comic-panel');
+  });
+
+  it('folds to the fight alone while the learner types or records', async () => {
+    const container = await render({
+      progress,
+      game: game({ compact: true }),
+    });
+
+    expect(labels(container)).toEqual([]);
+    expect(battle(container)?.textContent).toContain('Kiếp 1/9');
+    expect(battle(container)?.textContent).not.toContain('Hộ Thể');
   });
 
   it('shows only the progress row while the game is off', async () => {
@@ -85,17 +102,15 @@ describe('PracticePanel rows', () => {
     expect(container.querySelectorAll('.comic-panel')).toHaveLength(1);
     expect(labels(container)).toEqual(['Đã luyện 3 trên 10 câu']);
     expect(container.textContent).toContain('Đã luyện 3/10');
-    expect(container.textContent).not.toContain('Cấp');
+    expect(battle(container)).toBeNull();
+    expect(container.querySelector('[role="status"]')).toBeNull();
   });
 
-  it('shows only the game row, without a divider, when there is no caption', async () => {
+  it('shows only the fight when there is no caption', async () => {
     for (const none of [null, { ...progress, total: 0, value: 0 }]) {
-      const container = await render({ progress: none, game });
-      expect(labels(container)).toEqual(['Cấp 2, 15 trên 40 XP']);
-      expect(
-        container.querySelector('[aria-label="Hành trình Tây Du Ký"]')
-          ?.className,
-      ).not.toContain('border-t');
+      const container = await render({ progress: none, game: game() });
+      expect(labels(container)).toEqual([]);
+      expect(battle(container)).not.toBeNull();
     }
   });
 
@@ -104,36 +119,12 @@ describe('PracticePanel rows', () => {
     expect(container.innerHTML).toBe('');
   });
 
-  it('keeps the reward line live and the meta text in normal case', async () => {
-    const container = await render({ game });
+  it('keeps one live region mounted before a reward', async () => {
+    const container = await render({ game: game() });
 
-    const reward = container.querySelector('[aria-live="polite"]');
-    expect(reward?.textContent).toBe('Qua một kiếp nạn');
-    const meta = [...container.querySelectorAll('span')].find((node) =>
-      node.textContent?.startsWith('XP '),
-    );
-    expect(meta?.textContent).toBe('XP 15/40 · Chuỗi 4 · Kiếp 7/81');
-    expect(meta?.className).not.toContain('uppercase');
-  });
-
-  it('shows the boss HP instead of the kiếp count while a boss stands', async () => {
-    const container = await render({
-      game: { ...game, boss: { hp: 180, hpMax: 300 } },
-    });
-
-    const meta = [...container.querySelectorAll('span')].find((node) =>
-      node.textContent?.startsWith('XP '),
-    );
-    expect(meta?.textContent).toBe('XP 15/40 · Chuỗi 4 · Boss 180/300');
-  });
-
-  it('keeps the live region mounted, empty and unspaced, before a reward', async () => {
-    const container = await render({ game: { ...game, rewardLine: null } });
-
-    const reward = container.querySelector('[aria-live="polite"]');
-    expect(reward).not.toBeNull();
-    expect(reward?.textContent).toBe('');
-    expect(reward?.className).not.toContain('mt-1');
+    const live = container.querySelectorAll('[role="status"], [aria-live]');
+    expect(live).toHaveLength(1);
+    expect(live[0]?.textContent).toBe('');
   });
 
   it('pads its own top only in focus mode and keeps the 8px rhythm', async () => {

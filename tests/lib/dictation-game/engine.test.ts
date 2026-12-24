@@ -1235,3 +1235,26 @@ describe('dictation game check on Quyển 3', () => {
     }
   });
 });
+
+describe('dictation game reward words', () => {
+  const words = (overrides: Partial<DictationGameCheckedResult>) =>
+    applyDictationGameCheck(
+      { profile: profile(), play: createDefaultDictationGamePlay() },
+      checkedResult(overrides),
+      { now: NOW },
+    ).reward.words;
+
+  it('counts the right words the accuracy is made of', () => {
+    expect(words({ correct: 6, near: 1, wrong: 3, total: 10 })).toEqual({
+      right: 7,
+      total: 10,
+    });
+  });
+
+  it('leaves near words out when under half are exact', () => {
+    expect(words({ correct: 2, near: 5, wrong: 3, total: 10 })).toEqual({
+      right: 2,
+      total: 10,
+    });
+  });
+});
