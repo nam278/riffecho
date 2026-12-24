@@ -57,6 +57,8 @@ type DictationCardProps = {
   disabled: boolean;
   playing: boolean;
   hasPlayed: boolean;
+  /** The end-of-queue summary is showing: its action is the next step. */
+  summaryShown?: boolean;
   onPlay: () => void;
   onRateChange: (rate: DictationRate) => void;
   onDraftChange: (text: string) => void;
@@ -92,6 +94,7 @@ export function DictationCard({
   disabled,
   playing,
   hasPlayed,
+  summaryShown = false,
   onPlay,
   onRateChange,
   onDraftChange,
@@ -252,7 +255,7 @@ export function DictationCard({
               disabled={disabled || playing}
               onClick={onPlay}
               type="button"
-              variant={hasPlayed ? 'outline' : 'default'}
+              variant={hasPlayed || summaryShown ? 'outline' : 'default'}
             >
               <PlayIcon aria-hidden="true" className="size-3.5 shrink-0" />
               <span className="truncate">{playLabel}</span>
@@ -272,7 +275,7 @@ export function DictationCard({
               disabled={!canCheck}
               onClick={onCheck}
               type="button"
-              variant={hasPlayed ? 'default' : 'outline'}
+              variant={hasPlayed && !summaryShown ? 'default' : 'outline'}
             >
               <Check aria-hidden="true" className="size-3.5 shrink-0" />
               <span className="truncate">Kiểm tra</span>

@@ -378,6 +378,15 @@ export function PlayerScreen({
   // the learner had already paused stays paused, and with the toggle
   // off lookup never pauses (or resumes) anything.
   const pausedByLookupRef = useRef(false);
+  const resumeTimerRef = useRef<number | null>(null);
+  /** Anything that ends or replaces playback also drops the pending resume. */
+  const cancelLookupResume = useCallback(() => {
+    if (resumeTimerRef.current !== null) {
+      window.clearTimeout(resumeTimerRef.current);
+      resumeTimerRef.current = null;
+    }
+    pausedByLookupRef.current = false;
+  }, []);
   const pauseVideoForLookup = useCallback(() => {
     if (adapter?.getState() === 1) {
       adapter.pause();
@@ -411,7 +420,6 @@ export function PlayerScreen({
   // video simply stays paused. Lookup and explain sheets count as one
   // surface here (#236) so swapping explain → lookup never resumes
   // between the two.
-  const resumeTimerRef = useRef<number | null>(null);
   // Trailing-click guard for tap-opened lookup (tap-click-swallow),
   // held in a ref so the tap effect's re-runs (lookupOpen flips)
   // cannot disarm it before the compatibility click arrives; it is
@@ -443,11 +451,15 @@ export function PlayerScreen({
         resumeTimerRef.current = null;
         if (pausedByLookupRef.current) {
           pausedByLookupRef.current = false;
-          void adapter?.play().catch(() => undefined);
+          // In a practice mode only a pass that is still running may
+          // continue; resuming an ended one would play past the sentence.
+          if (watching || segmentPlayer.isActive()) {
+            void adapter?.play().catch(() => undefined);
+          }
         }
       }, 350);
     }
-  }, [adapter, explainOpen, lookupOpen]);
+  }, [adapter, explainOpen, lookupOpen, segmentPlayer.isActive, watching]);
   // Cleanup also runs when the adapter identity changes, so a pending
   // resume can never play through a stale adapter into a new video.
   // Clearing the timer must also drop the paused-by-lookup flag:
@@ -894,13 +906,22 @@ export function PlayerScreen({
     dictationMode,
     { onChecked: handleGameChecked },
   );
-  const [playedSegmentId, setPlayedSegmentId] = useState<string | null>(null);
+  // Sentences heard at least once, for the Nghe câu / Phát lại step.
+  const [playedIds, setPlayedIds] = useState<ReadonlySet<string>>(new Set());
+  const markPlayed = (segmentId: string) => {
+    setPlayedIds((previous) => new Set(previous).add(segmentId));
+  };
+  useEffect(() => setPlayedIds(new Set()), [videoId]);
 
   // Changing the dictation sentence ends any running one-pass playback,
   // unless the change came from that row's own Phát button (#210), which
   // already started the pass for the new sentence.
   const dictationSegmentId = dictation.segment?.id ?? null;
-  const stopDictationPlayback = segmentPlayer.stop;
+  const stopSegmentPlayer = segmentPlayer.stop;
+  const stopDictationPlayback = useCallback(() => {
+    cancelLookupResume();
+    stopSegmentPlayer();
+  }, [cancelLookupResume, stopSegmentPlayer]);
   const dictationRowPlayRef = useRef<string | null>(null);
   useEffect(() => {
     // Consume any pending row-play marker on every observation: a Phát
@@ -1137,6 +1158,8 @@ export function PlayerScreen({
     liveSupportedRef.current = live.supported;
   });
   const liveStartedRef = useRef(false);
+  const [luyenCheckResult, setLuyenCheckResult] =
+    useState<DictationResult | null>(null);
   const recorder = useRecorder({
     // Auto-stop cap follows the sentence being practised, like the
     // extension (shared autoStopMs in lib/recorder).
@@ -1162,6 +1185,8 @@ export function PlayerScreen({
       }
     },
     onRecordingStart: (stream) => {
+      // A new take never carries the previous take's diff.
+      setLuyenCheckResult(null);
       if (liveSupportedRef.current) {
         liveStartedRef.current = true;
         void live.startSession(stream);
@@ -1183,18 +1208,27 @@ export function PlayerScreen({
 
   // Background mid-take: discard the in-progress recording/transcript; the
   // video pause + loop stop above still apply. Nothing auto-resumes.
+  // iOS also reports inactive for its permission prompt and Control Centre,
+  // so a take still waiting for permission and a finished take are kept.
   useEffect(
     () =>
       onAppBackground(() => {
-        recorderRef.current.reset();
-        liveStartedRef.current = false;
-        void liveRef.current.resetSession();
+        const current = recorderRef.current;
+        const capturing =
+          current.stage === 'recording' ||
+          (current.stage === 'requesting' && current.permission === 'granted');
+        if (capturing) {
+          current.reset();
+          liveStartedRef.current = false;
+          void liveRef.current.resetSession();
+        } else if (current.isPlayingTake) {
+          current.toggleTakePlayback();
+        }
+        setLuyenCheckResult(null);
       }),
     [],
   );
 
-  const [luyenCheckResult, setLuyenCheckResult] =
-    useState<DictationResult | null>(null);
   const luyenGate = drillCheckGate({
     hasTake: recorder.take !== null,
     hasTarget:
@@ -1289,6 +1323,7 @@ export function PlayerScreen({
     if (recorder.stage === 'recording' || recorder.stage === 'requesting') {
       return;
     }
+    if (recorder.isPlayingTake) recorder.toggleTakePlayback();
     luyenRowPlayRef.current = segment.id;
     luyen.select(index);
     segmentPlayer.playSegment(segment, luyen.rate);
@@ -1376,7 +1411,7 @@ export function PlayerScreen({
   const handleDictationPlay = () => {
     const segment = dictation.segment;
     if (segment === null || dictation.session === null) return;
-    setPlayedSegmentId(segment.id);
+    markPlayed(segment.id);
     segmentPlayer.playSegment(segment, dictation.session.rate);
   };
 
@@ -1385,20 +1420,20 @@ export function PlayerScreen({
     const rate = dictation.session?.rate;
     dictation.retry();
     if (segment !== null && rate !== undefined) {
-      setPlayedSegmentId(segment.id);
+      markPlayed(segment.id);
       segmentPlayer.playSegment(segment, rate);
     }
   };
 
   const handleDictationReveal = () => {
-    segmentPlayer.stop();
+    stopDictationPlayback();
     dictation.reveal();
   };
 
   // Extension parity: Kiểm tra stops the pass just like Xem đáp án —
   // the sentence is being judged, not still playing underneath.
   const handleDictationCheck = () => {
-    segmentPlayer.stop();
+    stopDictationPlayback();
     dictation.check();
   };
 
@@ -1421,7 +1456,7 @@ export function PlayerScreen({
     const rate = dictation.session?.rate;
     if (segment === undefined || rate === undefined) return;
     dictationRowPlayRef.current = segment.id;
-    setPlayedSegmentId(segment.id);
+    markPlayed(segment.id);
     dictation.select(segment.id);
     segmentPlayer.playSegment(segment, rate);
   };
@@ -2015,7 +2050,8 @@ export function PlayerScreen({
               disabled={player.status !== 'ready'}
               draft={dictation.draft}
               entry={dictation.entry}
-              hasPlayed={playedSegmentId === dictation.segment.id}
+              hasPlayed={playedIds.has(dictation.segment.id)}
+              summaryShown={dictation.complete && dictation.summary !== null}
               playing={segmentPlayer.playing}
               rate={dictation.session.rate}
               segment={dictation.segment}
@@ -2045,7 +2081,7 @@ export function PlayerScreen({
                 onHome={onBack}
                 onRestart={() => {
                   dictation.restart();
-                  setPlayedSegmentId(null);
+                  setPlayedIds(new Set());
                 }}
               />
             ) : null}

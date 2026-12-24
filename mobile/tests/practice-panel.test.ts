@@ -115,6 +115,15 @@ describe('PracticePanel rows', () => {
     expect(meta?.className).not.toContain('uppercase');
   });
 
+  it('keeps the live region mounted, empty and unspaced, before a reward', async () => {
+    const container = await render({ game: { ...game, rewardLine: null } });
+
+    const reward = container.querySelector('[aria-live="polite"]');
+    expect(reward).not.toBeNull();
+    expect(reward?.textContent).toBe('');
+    expect(reward?.className).not.toContain('mt-1');
+  });
+
   it('pads its own top only in focus mode and keeps the 8px rhythm', async () => {
     const plain = (await render({ progress })).firstElementChild;
     const focused = (await render({ progress, focus: true })).firstElementChild;

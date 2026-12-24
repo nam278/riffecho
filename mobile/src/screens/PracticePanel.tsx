@@ -26,24 +26,24 @@ export function PracticePanel({
   /** Null while the game is off or the mode has no game row. */
   game: GameHudView | null;
 }) {
-  const rows = progress !== null && progress.total > 0 ? progress : null;
-  if (rows === null && game === null) return null;
+  const progressRow = progress !== null && progress.total > 0 ? progress : null;
+  if (progressRow === null && game === null) return null;
   const Icon = icon === 'captions' ? Captions : Headphones;
 
   return (
     <div className={`shrink-0 px-4 pb-2 ${focus ? 'pt-2' : ''}`}>
       <section className="comic-panel flex flex-col gap-1.5 px-3 py-2">
-        {rows !== null ? (
+        {progressRow !== null ? (
           <div className="flex items-center gap-2">
             <Icon aria-hidden="true" className="size-3.5 shrink-0" />
             <ProgressBar
-              aria-label={`${rows.label} ${rows.value} trên ${rows.total} câu`}
+              aria-label={`${progressRow.label} ${progressRow.value} trên ${progressRow.total} câu`}
               className="min-w-0 flex-1 gap-0"
               max={100}
-              value={Math.round((rows.value / rows.total) * 100)}
+              value={Math.round((progressRow.value / progressRow.total) * 100)}
             />
             <span className="shrink-0 font-mono text-[11px] font-bold tabular-nums">
-              {rows.label} {rows.value}/{rows.total}
+              {progressRow.label} {progressRow.value}/{progressRow.total}
             </span>
           </div>
         ) : null}
@@ -51,7 +51,7 @@ export function PracticePanel({
           <div
             aria-label="Hành trình Tây Du Ký"
             className={
-              rows !== null ? 'border-t border-foreground/20 pt-1.5' : undefined
+              progressRow !== null ? 'border-t border-foreground/20 pt-1.5' : undefined
             }
             role="group"
           >
@@ -70,15 +70,18 @@ export function PracticePanel({
                 {game.tribulation}/{game.tribulationTotal}
               </span>
             </div>
-            {game.rewardLine !== null ? (
-              <p
-                aria-live="polite"
-                className="mt-1 text-sm leading-snug font-bold text-primary"
-                role="status"
-              >
-                {game.rewardLine}
-              </p>
-            ) : null}
+            {/* Always mounted so the first reward is announced. */}
+            <p
+              aria-live="polite"
+              className={
+                game.rewardLine !== null
+                  ? 'mt-1 text-sm leading-snug font-bold text-primary'
+                  : undefined
+              }
+              role="status"
+            >
+              {game.rewardLine}
+            </p>
           </div>
         ) : null}
       </section>

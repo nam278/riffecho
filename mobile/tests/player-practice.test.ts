@@ -1,0 +1,453 @@
+// @vitest-environment happy-dom
+/**
+ * Practice behaviour of the whole Player screen (mobile spec §6.4/§6.5):
+ * what a lookup close, a backgrounding, a new take and a row Phát do to
+ * playback and to the recorded take.
+ */
+import { createElement } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { act } from 'react-dom/test-utils';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { createRiffStorage, type StorageAreaLike } from '@riff/lib/storage';
+import type { PracticeMode } from '@riff/lib/modes';
+
+const env = vi.hoisted(() => ({
+  player: null as unknown,
+  background: new Set<() => void>(),
+  permission: 'granted',
+  grant: null as null | (() => void),
+  transcript: 'the first sentence here',
+  audios: [] as Array<{ pause: ReturnType<typeof Function> }>,
+}));
+
+vi.mock('@/state/use-player', () => ({
+  usePlayerMount: () => env.player,
+}));
+vi.mock('@/platform/app-lifecycle', () => ({
+  onAppStateChange: () => () => undefined,
+  onAppBackground: (handler: () => void) => {
+    env.background.add(handler);
+    return () => env.background.delete(handler);
+  },
+}));
+vi.mock('@/platform/system-bars', () => ({
+  setSystemBarsHidden: async () => undefined,
+  setSystemBarsStyle: async () => undefined,
+}));
+vi.mock('@/state/use-background-audio', () => ({
+  useBackgroundAudio: () => () => false,
+}));
+vi.mock('@/platform/mic-permission', () => ({
+  checkMicPermission: async () => env.permission,
+  requestMicPermission: () =>
+    new Promise((resolve) => {
+      env.grant = () => resolve('granted');
+    }),
+}));
+vi.mock('@/platform/recorder', () => ({
+  pushLevel: (levels: number[]) => levels,
+  startRecording: async () => ({
+    stream: {},
+    onLevel: () => () => undefined,
+    stop: async () => ({ blob: new Blob(['a']), mimeType: '', durationMs: 1 }),
+    cancel: () => undefined,
+  }),
+}));
+vi.mock('@/platform/speech-engine', () => ({
+  osSpeechAvailability: async () => ({ available: true }),
+  createOsSpeechSession: () => ({
+    start: async () => undefined,
+    stop: async () => env.transcript,
+    cancel: async () => undefined,
+  }),
+}));
+
+import { PlayerScreen } from '@/screens/Player';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT =
+  true;
+
+const segments = [
+  { id: 'seg_0', startMs: 0, endMs: 5_000, text: 'the first sentence here' },
+  { id: 'seg_5000', startMs: 5_000, endMs: 10_000, text: 'the second one' },
+  { id: 'seg_10000', startMs: 10_000, endMs: 15_000, text: 'and a third one' },
+];
+
+/** A player that obeys instantly. */
+function fakeAdapter() {
+  const media = { time: 0, state: 2 };
+  return {
+    media,
+    play: vi.fn(async () => {
+      media.state = 1;
+    }),
+    pause: vi.fn(() => {
+      media.state = 2;
+    }),
+    seekTo: vi.fn((ms: number) => {
+      media.time = ms;
+    }),
+    setRate: vi.fn(),
+    getTimeMs: () => media.time,
+    getDurationMs: () => 600_000,
+    getState: () => media.state,
+    isPaused: () => media.state !== 1,
+    onStateChange: () => () => undefined,
+    onError: () => () => undefined,
+    destroy: () => undefined,
+  };
+}
+
+function memoryArea(): StorageAreaLike {
+  const data = new Map<string, unknown>();
+  return {
+    get: async (keys) => {
+      const wanted =
+        keys === null || keys === undefined
+          ? [...data.keys()]
+          : Array.isArray(keys)
+            ? keys
+            : typeof keys === 'string'
+              ? [keys]
+              : Object.keys(keys);
+      return Object.fromEntries(
+        wanted.filter((key) => data.has(key)).map((key) => [key, data.get(key)]),
+      );
+    },
+    set: async (items) => {
+      for (const [key, value] of Object.entries(items)) data.set(key, value);
+    },
+    remove: async (keys) => {
+      for (const key of [keys].flat()) data.delete(key);
+    },
+    getBytesInUse: async () => 0,
+  } as StorageAreaLike;
+}
+
+class FakeAudio {
+  onended: (() => void) | null = null;
+  onerror: (() => void) | null = null;
+  pause = vi.fn();
+  play = async () => undefined;
+  constructor() {
+    env.audios.push(this);
+  }
+}
+
+let root: Root | null = null;
+let container: HTMLDivElement;
+let adapter: ReturnType<typeof fakeAdapter>;
+let storage: ReturnType<typeof createRiffStorage>;
+let videoId = 'video-1';
+let mode: PracticeMode = 'practice';
+
+async function renderPlayer() {
+  await act(async () => {
+    root?.render(
+      createElement(PlayerScreen, {
+        storage,
+        videoId,
+        mode,
+        game: { enabled: false, profile: null, reward: null, onChecked: vi.fn() },
+        focus: true,
+        onFocusChange: vi.fn(),
+        onBack: vi.fn(),
+        onModeChange: vi.fn(),
+      } as never),
+    );
+  });
+}
+
+/** Small steps, so effects (and the timers they set) run as time passes. */
+async function advance(ms: number) {
+  for (let left = ms; left > 0; left -= 50) {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(Math.min(left, 50));
+    });
+  }
+}
+
+/** Like the app: the player is still loading on the first render. */
+async function mount(next: PracticeMode) {
+  mode = next;
+  const ready = env.player;
+  env.player = { status: 'loading' };
+  await renderPlayer();
+  env.player = ready;
+  await renderPlayer();
+  await advance(50);
+}
+
+const button = (label: string) =>
+  document.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
+const textButton = (text: string) =>
+  [...document.querySelectorAll('button')].find(
+    (node) => node.textContent?.trim() === text,
+  );
+
+async function tap(node: Element | null | undefined) {
+  expect(node).toBeTruthy();
+  await act(async () => {
+    (node as HTMLButtonElement).click();
+  });
+  await advance(50);
+}
+
+async function background() {
+  await act(async () => {
+    for (const handler of [...env.background]) handler();
+  });
+  await advance(50);
+}
+
+async function recordTake() {
+  await tap(button('Ghi âm bản của bạn'));
+  await advance(300);
+  await tap(button('Dừng ghi âm bản nói'));
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({
+    toFake: [
+      'setTimeout',
+      'clearTimeout',
+      'setInterval',
+      'clearInterval',
+      'Date',
+      'performance',
+      'requestAnimationFrame',
+      'cancelAnimationFrame',
+    ],
+  });
+  vi.stubGlobal('Audio', FakeAudio);
+  URL.createObjectURL = () => 'blob:take';
+  URL.revokeObjectURL = () => undefined;
+  Element.prototype.scrollIntoView = () => undefined;
+  env.permission = 'granted';
+  env.grant = null;
+  env.audios = [];
+  env.background.clear();
+  videoId = 'video-1';
+  adapter = fakeAdapter();
+  storage = createRiffStorage(memoryArea());
+  env.player = {
+    status: 'ready',
+    adapter,
+    video: {
+      videoId,
+      title: 'Talk',
+      channel: 'Channel',
+      transcript: { segments },
+    },
+    resumeIndex: 0,
+    autoScroll: true,
+    backgroundAudio: false,
+    dictationIgnoreEdgeExtras: true,
+    translationEnabled: false,
+    translationSource: 'auto',
+    pageSubtitle: false,
+    pageSubtitleStyle: undefined,
+    preferVietnameseCaptions: true,
+    preferAiOverOnDevice: false,
+    aiProvider: 'gemini',
+    aiModel: '',
+    aiEffort: '',
+    aiManualBaseUrl: '',
+    lookupEnabled: true,
+    pauseVideoOnLookup: true,
+    aiTtsEnabled: false,
+    aiTtsVoice: 'Kore',
+    aiTtsModel: '',
+    aiBtwEnabled: false,
+    aiBtwSystemPrompt: '',
+  };
+  container = document.createElement('div');
+  document.body.appendChild(container);
+  root = createRoot(container);
+});
+
+afterEach(async () => {
+  await act(async () => {
+    root?.unmount();
+  });
+  root = null;
+  document.body.innerHTML = '';
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+async function lookupDuringSample(openForMs: number) {
+  await tap(button('Nghe mẫu một lượt'));
+  await advance(200);
+  await tap(button('Tra từ'));
+  expect(adapter.media.state).toBe(2);
+  await advance(openForMs);
+  await tap(button('Đóng'));
+  adapter.play.mockClear();
+  await advance(900);
+}
+
+describe('closing a lookup sheet', () => {
+  it('resumes a practice pass that is still alive', async () => {
+    await mount('practice');
+    await lookupDuringSample(200);
+    expect(adapter.media.state).toBe(1);
+  });
+
+  it('does not play on after the pass has ended', async () => {
+    await mount('practice');
+    await lookupDuringSample(4_000);
+    expect(adapter.play).not.toHaveBeenCalled();
+    expect(adapter.media.state).toBe(2);
+  });
+
+  it('does not resume into a recording', async () => {
+    await mount('practice');
+    await tap(button('Nghe mẫu một lượt'));
+    await tap(button('Tra từ'));
+    // Long enough for the pass to end, which brings Ghi âm back.
+    await advance(4_000);
+    await tap(button('Đóng'));
+    // The sheet is gone but the deferred resume has not fired yet.
+    await advance(200);
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    adapter.play.mockClear();
+    await act(async () => {
+      button('Ghi âm bản của bạn')?.click();
+    });
+    await advance(1_000);
+    expect(adapter.play).not.toHaveBeenCalled();
+    expect(button('Dừng ghi âm bản nói')).toBeTruthy();
+  });
+
+  it('still resumes continuous Xem playback', async () => {
+    await mount('watch');
+    adapter.media.state = 1;
+    await tap(button('Tra từ'));
+    await advance(4_000);
+    await tap(button('Đóng'));
+    await advance(900);
+    expect(adapter.media.state).toBe(1);
+  });
+});
+
+describe('going to the background', () => {
+  it('leaves a permission prompt waiting and records after it', async () => {
+    env.permission = 'prompt';
+    await mount('practice');
+    await tap(button('Ghi âm bản của bạn'));
+    await tap(button('Cho phép micro và ghi âm'));
+    await background();
+    await act(async () => {
+      env.grant?.();
+    });
+    await advance(500);
+    expect(button('Dừng ghi âm bản nói')).toBeTruthy();
+  });
+
+  it('discards a take that is still recording', async () => {
+    await mount('practice');
+    await tap(button('Ghi âm bản của bạn'));
+    await advance(300);
+    await background();
+    expect(button('Ghi âm bản của bạn')).toBeTruthy();
+  });
+
+  it('keeps a finished take and clears the shown diff', async () => {
+    await mount('practice');
+    await recordTake();
+    await tap(textButton('Kiểm tra'));
+    expect(container.textContent).toContain('Máy nghe nghe được');
+    await background();
+    expect(button('Nghe giọng mình')?.disabled).toBe(false);
+    expect(container.textContent).not.toContain('Máy nghe nghe được');
+  });
+});
+
+describe('a new take', () => {
+  it('never shows the diff of the previous one', async () => {
+    await mount('practice');
+    await recordTake();
+    await tap(textButton('Kiểm tra'));
+    await tap(button('Thử lại — ghi đè bản ghi hiện tại'));
+    await recordTake();
+    expect(container.textContent).not.toContain('Máy nghe nghe được');
+  });
+});
+
+describe('row Phát in Luyện', () => {
+  it('stops the take playback before playing the sample', async () => {
+    await mount('practice');
+    await recordTake();
+    await tap(button('Nghe giọng mình'));
+    expect(button('Dừng phát')).toBeTruthy();
+    await tap(button('Phát câu 1'));
+    expect(env.audios[0]?.pause).toHaveBeenCalled();
+  });
+});
+
+describe('Xem', () => {
+  it('does not pause the player when it mounts', async () => {
+    adapter.media.state = 1;
+    await mount('watch');
+    expect(adapter.pause).not.toHaveBeenCalled();
+  });
+});
+
+describe('Nghe chép review fixes', () => {
+  const playLabel = () =>
+    textButton('Phát lại') !== undefined ? 'Phát lại' : 'Nghe câu';
+
+  it('remembers every sentence that was heard until the video changes', async () => {
+    await mount('dictation');
+    await tap(textButton('Nghe câu'));
+    await tap(textButton('Câu sau'));
+    await tap(textButton('Câu trước'));
+    await tap(textButton('Câu sau'));
+    expect(playLabel()).toBe('Nghe câu');
+    await tap(textButton('Câu trước'));
+    expect(playLabel()).toBe('Phát lại');
+
+    videoId = 'video-2';
+    await renderPlayer();
+    await advance(100);
+    expect(playLabel()).toBe('Nghe câu');
+  });
+
+  it('keeps the card quiet while the summary leads', async () => {
+    await mount('dictation');
+    for (let index = 0; index < segments.length; index += 1) {
+      await tap(textButton('Bỏ qua'));
+    }
+    expect(textButton('Làm lại từ đầu')).toBeTruthy();
+    const card = container.querySelector('textarea')?.closest('[data-slot="card"]');
+    const filled = [...(card?.querySelectorAll('button') ?? [])].filter(
+      (node) => /(^|\s)bg-primary(\s|$)/.test(node.className),
+    );
+    expect(filled.map((node) => node.textContent)).toEqual([]);
+  });
+
+  it('forgets what was heard on Làm lại từ đầu', async () => {
+    await mount('dictation');
+    await tap(textButton('Nghe câu'));
+    for (let index = 0; index < segments.length; index += 1) {
+      await tap(textButton('Bỏ qua'));
+    }
+    await tap(textButton('Làm lại từ đầu'));
+    expect(playLabel()).toBe('Nghe câu');
+  });
+});
+
+describe('pinned practice card', () => {
+  it.each(['practice', 'dictation'] as const)(
+    'stops short of the tab bar without padding for it (%s)',
+    async (next) => {
+      await mount(next);
+      const card = document.querySelector('[data-lookup-scope]')?.className;
+      expect(card).toContain('max-h-[calc(100%-var(--tab-bar-clearance))]');
+      expect(card).toContain('overflow-y-auto');
+      expect(card).not.toContain('pb-[');
+    },
+  );
+});
