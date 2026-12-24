@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
+import { IDLE_CHECK_CLASS } from '@/components/idle-check';
 import { DictationCard } from '@/features/dictation/components/DictationCard';
 import { checkDictation } from '@/lib/dictation';
 
@@ -129,8 +130,10 @@ describe('DictationCard', () => {
       (button) => button.textContent?.trim() === 'Kiểm tra',
     )!;
 
-    expect(check.className).toContain('disabled:opacity-100');
-    expect(check.className).toContain('text-muted-foreground');
+    expect(check.disabled).toBe(true);
+    for (const name of IDLE_CHECK_CLASS.split(' ')) {
+      expect(check.classList).toContain(name);
+    }
   });
 
   it('reports typing only while the field holds text and has the focus', async () => {
@@ -164,6 +167,53 @@ describe('DictationCard', () => {
     await act(async () => root.unmount());
     expect(onTypingChange).toHaveBeenLastCalledWith(false);
     document.body.innerHTML = '';
+  });
+});
+
+describe('DictationCard head row', () => {
+  const head = (patch: object) =>
+    render(patch).querySelector('[data-slot="dictation-head"]')!;
+
+  it('counts the words typed against the words to write, once typing', () => {
+    expect(head({ draft: 'two green' }).textContent).toContain('2/9 từ');
+    expect(head({}).textContent).not.toContain('/9 từ');
+    expect(
+      head({
+        draft: 'two green',
+        entry: { status: 'revealed', result: null },
+      }).textContent,
+    ).not.toContain('/9 từ');
+  });
+
+  it('keeps the running count out of the card\'s live region', () => {
+    const count = [...head({ draft: 'two green' }).querySelectorAll('span')]
+      .find((span) => span.textContent === '2/9 từ')!;
+
+    expect(count.getAttribute('aria-live')).toBe('off');
+  });
+
+  it('says that Enter checks, on the field and on the button', () => {
+    const node = render({});
+
+    expect(node.querySelector('textarea')!.getAttribute('placeholder')).toContain(
+      'Enter để kiểm tra',
+    );
+    expect(
+      [...node.querySelectorAll('button')]
+        .find((button) => button.textContent?.trim() === 'Kiểm tra')!
+        .getAttribute('title'),
+    ).toBe('Enter để kiểm tra');
+  });
+
+  it('keeps "không tính điểm" with the revealed answer', () => {
+    const chip = [
+      ...head({ entry: { status: 'revealed', result: null } }).querySelectorAll(
+        'span',
+      ),
+    ].find((span) => span.textContent?.startsWith('Đã xem đáp án'))!;
+
+    expect(chip.textContent).toContain('không tính điểm');
+    expect(chip.getAttribute('title')).toContain('không tính điểm');
   });
 });
 

@@ -145,6 +145,18 @@ describe('the chapters ahead', () => {
     expect(rows()[0]!.querySelector('button')).toBeNull();
   });
 
+  it('point at their details only while those are on the page', async () => {
+    await mount();
+    const toggle = rows()[3]!.querySelector('button')!;
+    expect(toggle.hasAttribute('aria-controls')).toBe(false);
+
+    await act(async () => toggle.click());
+
+    expect(
+      document.getElementById(toggle.getAttribute('aria-controls')!),
+    ).not.toBeNull();
+  });
+
   it('leave the level to the stats row', async () => {
     await mount();
 

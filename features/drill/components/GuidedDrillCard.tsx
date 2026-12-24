@@ -16,6 +16,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { DictationResultView } from '@/components/DictationResultView';
+import { IDLE_CHECK_CLASS } from '@/components/idle-check';
 import {
   QUIET_NAV_ROW_CLASS,
   SentenceNavRow,
@@ -141,10 +142,6 @@ const STOP = 'w-full text-foreground [&_svg]:text-destructive';
 
 const actionClass =
   'h-9 min-w-0 px-1 text-[11px] font-black tracking-[0.06em] uppercase';
-
-/** A Kiểm tra that cannot run yet stays readable instead of fading. */
-const IDLE_CHECK =
-  'disabled:border-dashed disabled:text-muted-foreground disabled:opacity-100';
 
 /**
  * Sticky one-sentence Luyện card (v1.33): hear the sample, record, hear your
@@ -478,7 +475,7 @@ export function GuidedDrillCard({
             <Button
               aria-describedby={statusId}
               aria-label="Kiểm tra — so chữ Máy nghe với câu đích"
-              className={cn(actionClass, IDLE_CHECK)}
+              className={cn(actionClass, IDLE_CHECK_CLASS)}
               disabled={!canCheck}
               onClick={onCheck}
               type="button"

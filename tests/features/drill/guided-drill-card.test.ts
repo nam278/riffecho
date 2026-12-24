@@ -4,6 +4,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
+import { QUIET_NAV_ROW_CLASS } from '@/components/SentenceNavRow';
 import {
   GuidedDrillCard,
   type GuidedDrillCardProps,
@@ -115,7 +116,9 @@ describe('the Luyện card', () => {
   it('keeps the navigation row quiet', () => {
     const next = render({}).querySelector('[aria-label="Câu sau"]')!;
 
-    expect(next.parentElement!.className).toContain('bg-transparent');
+    for (const name of QUIET_NAV_ROW_CLASS.split(' ')) {
+      expect(next.parentElement!.classList).toContain(name);
+    }
   });
 
   it('shows the recording disclosure before the take, then in Tuỳ chọn', () => {

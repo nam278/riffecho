@@ -493,7 +493,7 @@ function JourneyChapterRow({
     >
       {upcoming ? (
         <button
-          aria-controls={detailsId}
+          aria-controls={open ? detailsId : undefined}
           aria-expanded={open}
           className="flex min-h-7 w-full items-center gap-1.5 rounded-sm text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
           onClick={() => setOpen((shown) => !shown)}

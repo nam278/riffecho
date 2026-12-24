@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { DictationResultView } from '@/components/DictationResultView';
+import { IDLE_CHECK_CLASS } from '@/components/idle-check';
 import {
   QUIET_NAV_ROW_CLASS,
   SentenceNavRow,
@@ -63,10 +64,6 @@ type DictationCardProps = {
 /** One of the three unanswered actions; compact so "Xem đáp án" fits 320px. */
 const THIRD_ACTION = 'w-full min-w-0 px-1 text-[11px] font-black';
 
-/** A Kiểm tra with nothing to check stays readable instead of fading. */
-const IDLE_CHECK =
-  'disabled:border-dashed disabled:text-muted-foreground disabled:opacity-100';
-
 /**
  * Nghe chép card (v1.10, issues #48–#52). Since ticket I1 it follows the
  * mobile card: one head row (Câu n/N, time, status), no eyebrow and no frame
@@ -115,7 +112,8 @@ export function DictationCard({
   const revealedEntry = entry?.status === 'revealed' ? entry : null;
   const answered = checkedEntry !== null || revealedEntry !== null;
   const result = checkedEntry?.result ?? revealedEntry?.result ?? null;
-  const canCheck = !disabled && !answered && dictationWordCount(draft) > 0;
+  const typedWords = dictationWordCount(draft);
+  const canCheck = !disabled && !answered && typedWords > 0;
   // The panel above unfolds when typing ends, which moves the card. A press
   // on one of the card's own buttons blurs the field first, so typing lasts
   // while the focus or a press stays in the card.
@@ -133,7 +131,11 @@ export function DictationCard({
     checkedEntry !== null
       ? { text: 'Đã kiểm tra', tone: 'bg-accent text-accent-foreground' }
       : revealedEntry !== null
-        ? { text: 'Đã xem đáp án', tone: 'bg-secondary text-secondary-foreground' }
+        ? {
+            text: 'Đã xem đáp án',
+            note: 'không tính điểm',
+            tone: 'bg-secondary text-secondary-foreground',
+          }
         : skipped
           ? { text: 'Đã bỏ qua', tone: 'bg-secondary text-secondary-foreground' }
           : null;
@@ -249,11 +251,25 @@ export function DictationCard({
         <span className="min-w-0 truncate font-mono text-[11px] font-extrabold text-muted-foreground tabular-nums">
           {formatTime(startMs / 1000)}–{formatTime(endMs / 1000)}
         </span>
+        {/* How far along the typed sentence is; outside the live region so
+            it is not read out at every word. */}
+        {!answered && wordCount > 0 && typedWords > 0 ? (
+          <span
+            aria-live="off"
+            className="shrink-0 font-mono text-[11px] font-extrabold whitespace-nowrap tabular-nums"
+          >
+            {typedWords}/{wordCount} từ
+          </span>
+        ) : null}
         {status !== null ? (
           <span
             className={`shrink-0 rounded-sm border border-foreground px-1 text-[11px] font-extrabold uppercase ${status.tone}`}
+            title={status.note ? `${status.text} — ${status.note}.` : undefined}
           >
             {status.text}
+            {status.note ? (
+              <span className="sr-only"> — {status.note}</span>
+            ) : null}
           </span>
         ) : null}
         {/* Tuỳ chọn mirrors the Luyện card header (owner 2026-12-13):
@@ -295,8 +311,8 @@ export function DictationCard({
               answered
                 ? 'Enter để sang câu sau'
                 : wordCount > 0
-                  ? `Gõ lại cả câu bạn nghe được (${wordCount} từ)…`
-                  : 'Gõ lại cả câu bạn nghe được…'
+                  ? `Gõ lại cả câu bạn nghe được (${wordCount} từ)… Enter để kiểm tra`
+                  : 'Gõ lại cả câu bạn nghe được… Enter để kiểm tra'
             }
             readOnly={answered}
             ref={textareaRef}
@@ -410,11 +426,11 @@ export function DictationCard({
               <span className="truncate">Xem đáp án</span>
             </Button>
             <Button
-              className={`${THIRD_ACTION} ${IDLE_CHECK}`}
+              className={`${THIRD_ACTION} ${IDLE_CHECK_CLASS}`}
               disabled={!canCheck}
               onClick={handleCheck}
               size="sm"
-              title="Enter"
+              title="Enter để kiểm tra"
               type="button"
               variant={canCheck ? 'default' : 'outline'}
             >

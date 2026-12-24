@@ -114,33 +114,33 @@ export function PanelFooter({ panel }: PanelFooterProps) {
     return (
       <section aria-label="Nghe chép câu này" className={PINNED}>
         {practicePanel}
-          <DictationCard
-            canNext={dictation.canNext}
-            canPrevious={dictation.canPrevious}
-            currentIndex={dictation.currentIndex}
-            disabled={controlsDisabled}
-            draft={dictation.draft}
-            endMs={currentSegment.endMs}
-            entry={dictation.entry}
-            onCheck={dictation.check}
-            onDraftChange={dictation.updateDraft}
-            onNext={dictation.next}
-            onPlay={dictation.play}
-            onPrevious={dictation.previous}
-            onRateChange={dictation.setRate}
-            onRetry={dictation.retry}
-            onReveal={dictation.reveal}
-            onSkip={dictation.skip}
-            onTypingChange={setTyping}
-            rate={dictation.rate}
-            sentence={currentSegment.text}
-            skipped={dictation.skipped}
-            startMs={currentSegment.startMs}
-            total={dictation.total}
-            translating={translating}
-            translation={translation.translation}
-            wordCount={dictation.wordCount}
-          />
+        <DictationCard
+          canNext={dictation.canNext}
+          canPrevious={dictation.canPrevious}
+          currentIndex={dictation.currentIndex}
+          disabled={controlsDisabled}
+          draft={dictation.draft}
+          endMs={currentSegment.endMs}
+          entry={dictation.entry}
+          onCheck={dictation.check}
+          onDraftChange={dictation.updateDraft}
+          onNext={dictation.next}
+          onPlay={dictation.play}
+          onPrevious={dictation.previous}
+          onRateChange={dictation.setRate}
+          onRetry={dictation.retry}
+          onReveal={dictation.reveal}
+          onSkip={dictation.skip}
+          onTypingChange={setTyping}
+          rate={dictation.rate}
+          sentence={currentSegment.text}
+          skipped={dictation.skipped}
+          startMs={currentSegment.startMs}
+          total={dictation.total}
+          translating={translating}
+          translation={translation.translation}
+          wordCount={dictation.wordCount}
+        />
       </section>
     );
   }
