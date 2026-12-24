@@ -27,8 +27,10 @@ RiffEcho handles, where it goes, and the choices you have.
   your tap and only when AI is configured — never silently. Details in
   "Mobile app — reading" below.
 - On the mobile app, Home's YouTube search sends the keywords you search and
-  the channel or playlist you open to YouTube, only when you ask. Details in
-  "Mobile app — YouTube search, channels and playlists" below.
+  the channel or playlist you open to YouTube, when you ask; with **Tự chuyển
+  video** on (off by default) it also asks YouTube for the next video by itself
+  at the end of one. Details in "Mobile app — YouTube search, channels and
+  playlists" below.
 - On the mobile app, the opt-in **Phát nền ở Xem** setting (off by default)
   keeps audio playing locally in the background; it collects and sends no data.
 - No analytics, no advertising, and no sale of data.
@@ -162,7 +164,8 @@ needed for security, legal compliance, or with your consent.
 
 The mobile app's Home screen can search YouTube and open a channel or a
 playlist. It is
-mobile-only, and every request is started by your tap:
+mobile-only, and every request is started by your tap, except those of **Tự
+chuyển video** below:
 
 - **Keywords** you submit (again when you choose **Kênh** or **Playlist**) are
   sent to YouTube.
@@ -173,6 +176,12 @@ mobile-only, and every request is started by your tap:
   from its row in your recents — is sent to YouTube as its playlist id, as is
   **Xem thêm**. Nothing else of a pasted link is sent.
 - Thumbnails and channel pictures load from YouTube's image servers.
+- **Tự chuyển video** (Cài đặt, off by default). While it is on, when a video
+  ends in **Xem** the app asks YouTube by itself for the list of the playlist
+  you are in, or else of the video's channel, with its next pages, and for the
+  captions of the next video. When the app does not yet know which channel the
+  video is from, it first asks YouTube about that video by its id. While it is
+  off, none of this is sent.
 
 Results are kept in memory while the app runs and are never stored; RiffEcho
 keeps no search history. A video you open is kept in **Gần đây** on the device
@@ -348,8 +357,10 @@ trong bộ nhớ panel; bản trong popup chỉ gửi câu hỏi + lịch sử c
 cảnh video, giữ trong bộ nhớ popup và dừng khi đóng popup. Không analytics, không
 quảng cáo, không bán dữ liệu. Tra từ toàn trang bật mặc định và có thể tắt trong
 **Cài đặt → Thiết lập chung**. Trên app mobile, tìm YouTube ở Home gửi từ khoá và
-kênh (mã kênh hoặc `@handle`) hay playlist (mã playlist) bạn mở tới YouTube, chỉ
-khi bạn bấm; kết quả chỉ nằm trong bộ nhớ app. Playlist đang học được nhớ trên
+kênh (mã kênh hoặc `@handle`) hay playlist (mã playlist) bạn mở tới YouTube, khi
+bạn bấm; riêng **Tự chuyển video** (mặc định tắt), khi bật, lúc hết video ở Xem
+app tự hỏi YouTube danh sách playlist hoặc kênh và phụ đề video kế tiếp (kèm mã
+video đang xem nếu chưa biết kênh của nó). Kết quả chỉ nằm trong bộ nhớ app. Playlist đang học được nhớ trên
 máy (mã, tên, kênh, số video, video đang học, lần mở cuối; tối đa 10, không lưu
 danh sách video) và xoá được. Trên app mobile, tính năng **Trình duyệt dịch**
 chỉ có ở mobile: từ khoá bạn gõ tải trang kết quả Google trong WebView của app

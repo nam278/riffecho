@@ -210,7 +210,9 @@
           </li>
           <li>
             On the mobile app, Home's YouTube search sends the keywords you search and
-            the channel or playlist you open to YouTube, only when you ask. Details in
+            the channel or playlist you open to YouTube, when you ask; with
+            <strong>Tự chuyển video</strong> on (off by default) it also asks YouTube for the
+            next video by itself at the end of one. Details in
             "Mobile app — YouTube search, channels and playlists" below.
           </li>
           <li>
@@ -404,7 +406,8 @@
       <p>
         The mobile app's Home screen can search YouTube and open a channel or a
         playlist. It is
-        mobile-only, and every request is started by your tap:
+        mobile-only, and every request is started by your tap, except those of
+        <strong>Tự chuyển video</strong> below:
       </p>
       <ul>
         <li>
@@ -423,6 +426,14 @@
           is <strong>Xem thêm</strong>. Nothing else of a pasted link is sent.
         </li>
         <li>Thumbnails and channel pictures load from YouTube's image servers.</li>
+        <li>
+          <strong>Tự chuyển video</strong> (Cài đặt, off by default). While it is on, when a
+          video ends in <strong>Xem</strong> the app asks YouTube by itself for the list of the
+          playlist you are in, or else of the video's channel, with its next pages, and for the
+          captions of the next video. When the app does not yet know which channel the video
+          is from, it first asks YouTube about that video by its id. While it is off, none of
+          this is sent.
+        </li>
       </ul>
       <p>
         Results are kept in memory while the app runs and are never stored; RiffEcho
@@ -663,8 +674,10 @@
         khi đóng popup. Không analytics, không quảng cáo, không bán dữ liệu. Tra
         từ toàn trang bật mặc định và có thể tắt trong
         <strong>Cài đặt → Thiết lập chung</strong>. Trên app mobile, tìm YouTube ở Home gửi từ khoá và
-        kênh (mã kênh hoặc <code>@handle</code>) hay playlist (mã playlist) bạn mở tới YouTube, chỉ
-        khi bạn bấm; kết quả chỉ nằm trong bộ nhớ app. Playlist đang học được nhớ trên
+        kênh (mã kênh hoặc <code>@handle</code>) hay playlist (mã playlist) bạn mở tới YouTube, khi
+        bạn bấm; riêng <strong>Tự chuyển video</strong> (mặc định tắt), khi bật, lúc hết video ở
+        Xem app tự hỏi YouTube danh sách playlist hoặc kênh và phụ đề video kế tiếp (kèm mã video
+        đang xem nếu chưa biết kênh của nó). Kết quả chỉ nằm trong bộ nhớ app. Playlist đang học được nhớ trên
         máy (mã, tên, kênh, số video, video đang học, lần mở cuối; tối đa 10, không lưu
         danh sách video) và xoá được. Trên app mobile, tính năng <strong>Trình duyệt dịch</strong>
         chỉ có ở mobile: từ khoá bạn gõ tải trang kết quả Google trong WebView của app

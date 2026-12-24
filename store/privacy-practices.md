@@ -184,7 +184,11 @@ data is collected or transmitted.
 Mobile Home also searches YouTube (InnerTube over the native HTTP bridge): the
 keywords the learner submits, and the channel (channel id or `@handle`) or
 playlist (playlist id) they open, from a result, a pasted link or a saved
-playlist row, with its next pages, are sent to YouTube on their tap. Thumbnails
+playlist row, with its next pages, are sent to YouTube on their tap. With the
+opt-in **Tự chuyển video** setting (default off) the app also asks by itself, at
+the end of a video in Xem, for that playlist's or channel's list, the next
+video's captions and, if it does not know the current video's channel, that
+video's player reply; off, none of it is sent. Thumbnails
 and channel avatars load from YouTube's image servers. Results are memory-only;
 no search history is stored. A video the learner opens is kept in **Gần đây** on
 the device until deleted. A studied playlist is kept on the device as one
