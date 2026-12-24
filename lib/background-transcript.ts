@@ -49,6 +49,22 @@ export type BackgroundTranscriptDeps = {
   translateTo?: 'vi';
   /** Prefer an existing Vietnamese caption track before `tlang=vi`. */
   preferNativeVi?: boolean;
+  /**
+   * Told what the video is as soon as the player reply is read, so a caller
+   * can still name a video whose captions do not load.
+   */
+  onDetails?: (details: TranscriptVideoDetails) => void;
+};
+
+/** The video as the player reply describes it, captions or not. */
+export type TranscriptVideoDetails = {
+  videoId: string;
+  title: string;
+  channel: string;
+  durationMs: number;
+  thumbnailUrl: string;
+  /** Present only when the owner blocks playing outside YouTube. */
+  playableInEmbed?: false;
 };
 
 type ResolvedDeps = {
@@ -95,6 +111,14 @@ export async function fetchAndroidTranscript(
     ...readVideoDetails(payload.videoDetails, videoId),
     embedBlocked: readObject(payload.playabilityStatus).playableInEmbed === false,
   };
+  overrides.onDetails?.({
+    videoId,
+    title: details.title,
+    channel: details.channel,
+    durationMs: details.durationMs,
+    thumbnailUrl: details.thumbnailUrl,
+    ...(details.embedBlocked ? { playableInEmbed: false as const } : {}),
+  });
   const playabilityStatus = readPlayabilityStatus(payload.playabilityStatus);
   const tracks = readCaptionTracks(payload.captions);
 

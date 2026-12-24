@@ -752,4 +752,27 @@ describe('fetchAndroidTranscript', () => {
       vi.useRealTimers();
     }
   });
+
+  it('tells the caller what video it is even when it has no captions to give', async () => {
+    const onDetails = vi.fn();
+
+    const result = await fetchAndroidTranscript(VIDEO_ID, {
+      fetch: mockFetch({ player: androidPlayer({ captions: undefined }) }),
+      timeoutMs: 1000,
+      onDetails,
+    });
+
+    expect(result).toEqual({ ok: false, reason: 'no-captions' });
+    expect(onDetails.mock.calls).toEqual([
+      [
+        {
+          videoId: VIDEO_ID,
+          title: 'A talk',
+          channel: 'A channel',
+          durationMs: 598_000,
+          thumbnailUrl: 'https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg',
+        },
+      ],
+    ]);
+  });
 });
