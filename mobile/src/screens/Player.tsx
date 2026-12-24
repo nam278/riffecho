@@ -32,7 +32,6 @@ import {
   ArrowLeft,
   Focus,
   Languages,
-  ListVideo,
   LoaderCircle,
   Maximize2,
   Minimize2,
@@ -93,12 +92,12 @@ import type { Segment } from '@riff/lib/messages';
 import type { PlayerAdapter } from '@/platform/player';
 import { setSystemBarsHidden } from '@/platform/system-bars';
 import { ArticleExplainSheet } from '@/screens/ArticleExplainSheet';
-import { AutoNextOffer } from '@/screens/AutoNextOffer';
 import { DictationCard } from '@/screens/DictationCard';
 import { DictationSummary } from '@/screens/DictationSummary';
 import { DrillCard } from '@/screens/DrillCard';
 import { PracticePanel } from '@/screens/PracticePanel';
 import { QueuePanel } from '@/screens/QueuePanel';
+import { VideoBar } from '@/screens/VideoBar';
 import { DictationGamePortrait } from '@/game/DictationGamePortrait';
 import { dictationGamePortraitKeyForEntityId } from '@/game/art';
 import { useHeldUntilTapEnds } from '@/state/use-held-until-tap-ends';
@@ -141,6 +140,10 @@ import { useBackgroundAudio } from '@/state/use-background-audio';
 import { useLiveTranscript } from '@/state/use-live-transcript';
 import { useLuyenSession } from '@/state/use-luyen';
 import { useQueued } from '@/state/play-queue';
+import { mobileStorageArea } from '@/platform/storage';
+import { readPlaylists } from '@/state/playlist-recents';
+import { videoBarOf } from '@/state/step-video';
+import { useStepVideo } from '@/state/use-step-video';
 import { useManualAbSession } from '@/state/use-manual-ab';
 import { usePlayerMount, type PlayerState } from '@/state/use-player';
 import { useRecorder } from '@/state/use-recorder';
@@ -213,7 +216,12 @@ type PlayerProps = {
   /** Played videos and list pages; the app shell keeps them for the session. */
   autoNext?: AutoNextSession;
   /** **Tự chuyển video** chose this one: show it in place of the last. */
-  onAdvance?: (videoId: string, source: VideoSource) => void;
+  onAdvance?: (
+    videoId: string,
+    source?: VideoSource,
+    /** Set when the learner chose it: the mode it is shown in. */
+    mode?: PracticeMode,
+  ) => void;
   /** A line under the header about where the video came from. */
   notice?: (slot: NoticeSlot) => ReactNode;
 };
@@ -336,9 +344,7 @@ export function PlayerScreen({
   );
   if (player.status === 'ready') readyRef.current = player;
   const backgroundAudioOn = readyRef.current?.backgroundAudio ?? false;
-  // Turned on from the queue's line, after the video was loaded.
-  const [switchedOn, setSwitchedOn] = useState(false);
-  const autoNextOn = switchedOn || (readyRef.current?.autoNext ?? false);
+  const autoNextOn = readyRef.current?.autoNext ?? false;
   const session = keptSession ?? ownSession;
   const queued = useQueued(session.queue);
   // A video on screen is not to come next as well.
@@ -498,8 +504,9 @@ export function PlayerScreen({
   // lives only while Xem is playing with the setting on. The returned
   // check tells the background handler when a platform hidden-pause is
   // being undone so it must leave the video running.
-  // Set below, where the sheets are; read when a video ends.
+  // Set below, where the sheets and the bar are; read when a video ends.
   const sheetOpenRef = useRef(false);
+  const steppingRef = useRef<() => boolean>(() => false);
   const autoNext = useAutoNext({
     session,
     storage,
@@ -509,7 +516,7 @@ export function PlayerScreen({
     durationMs: opened?.video.durationMs ?? 0,
     enabled: watching && autoNextOn && onAdvance !== undefined,
     backgroundAudio: backgroundAudioOn,
-    blocked: () => sheetOpenRef.current,
+    blocked: () => sheetOpenRef.current || steppingRef.current(),
     errorCode:
       playerError !== null && playerError.adapter === adapter
         ? playerError.code
@@ -1540,14 +1547,12 @@ export function PlayerScreen({
   const titleRef = useRef<HTMLHeadingElement | null>(null);
   const refocusTitle = useCallback(() => titleRef.current?.focus(), []);
 
-  // The queue (§6.3): a button with its count in Xem, and the list in place
-  // of the transcript. An empty queue shows nothing.
+  // The queue (§6.3): the list in place of the transcript, opened from the
+  // bar in Xem. An empty queue shows nothing.
   const [queueOpen, setQueueOpen] = useState(false);
   const [queueSaid, setQueueSaid] = useState('');
-  // The shared Button drops `ref` on React 18: it is found in its bar.
-  const queueBarRef = useRef<HTMLDivElement | null>(null);
-  const queueBarShown = watching && queued.length > 0;
-  const queueShown = queueBarShown && queueOpen;
+  const queueAvailable = watching && queued.length > 0;
+  const queueShown = queueAvailable && queueOpen;
   useBackDismiss(queueShown, () => setQueueOpen(false));
   useEffect(() => {
     if (!watching) setQueueOpen(false);
@@ -1561,20 +1566,47 @@ export function PlayerScreen({
     setQueueOpen(false);
     if (document.activeElement === document.body) refocusTitle();
   }, [queued.length, refocusTitle]);
-  const switchAutoNextOn = () => {
-    setSwitchedOn(true);
-    setQueueSaid('Đã bật Tự chuyển video.');
-    // Its button goes with the line.
-    queueBarRef.current?.querySelector('button')?.focus();
-    void storage.updateSettings({ autoNext: true }).catch(() => {
-      setSwitchedOn(false);
-      setQueueSaid('Chưa bật được Tự chuyển video.');
-    });
-  };
-  const { recheckEnd } = autoNext;
+
+  // The bar under the video (§6.3): previous, the list, next.
+  const steps = useStepVideo({
+    session,
+    storage,
+    videoId,
+    source,
+    beforeSwitch: async () => {
+      autoNext.cancel();
+      stopDictationPlayback();
+      dictation.flush();
+      await flushWatchPosition();
+      await storage.flush();
+    },
+    onSwitch: (next, from, captioned) =>
+      // Without captions there is only Xem.
+      onAdvance?.(next, from, captioned ? mode : 'watch'),
+  });
+  steppingRef.current = steps.running;
+  // The saved playlist knows the count before the list is read.
+  const [savedCount, setSavedCount] = useState<number | null>(null);
+  const playlistId = source?.kind === 'playlist' ? source.playlistId : null;
   useEffect(() => {
-    if (switchedOn) recheckEnd();
-  }, [recheckEnd, switchedOn]);
+    let cancelled = false;
+    setSavedCount(null);
+    if (playlistId === null) return;
+    void readPlaylists(mobileStorageArea)
+      .then(({ playlists }) => {
+        const saved = playlists.find((item) => item.playlistId === playlistId);
+        if (!cancelled) setSavedCount(saved?.videoCount ?? null);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [playlistId]);
+  // Out of the way in Focus, while typing or recording, and in fullscreen.
+  const videoBar =
+    focus || gameFolded || fullscreenStage
+      ? null
+      : videoBarOf(session, { videoId, source }, queued, savedCount);
 
   // A/B work is not pulled from under the learner: starting it drops a retry
   // still waiting, and captions already here wait until it is off screen.
@@ -1643,6 +1675,20 @@ export function PlayerScreen({
       }),
     [],
   );
+
+  // Another video under this screen: the last one's take and results go.
+  const takeVideoRef = useRef(videoId);
+  useEffect(() => {
+    if (takeVideoRef.current === videoId) return;
+    takeVideoRef.current = videoId;
+    recorderRef.current.reset();
+    liveStartedRef.current = false;
+    void liveRef.current.resetSession();
+    setLuyenCheckResult(null);
+    prevLuyenSegmentRef.current = null;
+    luyenRowPlayRef.current = null;
+    dictationRowPlayRef.current = null;
+  }, [videoId]);
 
   const luyenGate = drillCheckGate({
     hasTake: recorder.take !== null,
@@ -2350,6 +2396,18 @@ export function PlayerScreen({
         </p>
       ) : null}
 
+      {videoBar === null ? null : (
+        <VideoBar
+          busy={steps.busy !== null}
+          ended={steps.ended}
+          failed={steps.failed}
+          info={videoBar}
+          listOpen={queueAvailable ? queueOpen : null}
+          onList={() => setQueueOpen((open) => !open)}
+          onStep={steps.step}
+        />
+      )}
+
       {/* Mode tabs hide only in focus mode (the Focus button brings them
           back); AppShell hides the bottom nav in the same state. Wrapper
           overrides keep the ≥44pt targets (spec §10) and the full-width
@@ -2438,28 +2496,6 @@ export function PlayerScreen({
       <p className="sr-only" data-queue-announcement="" role="status">
         {queueSaid}
       </p>
-      {queueBarShown ? (
-        <div
-          className={`flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 px-4 pb-2 ${focus ? 'pt-2' : ''}`}
-          data-queue-bar=""
-          ref={queueBarRef}
-        >
-          <Button
-            aria-expanded={queueOpen}
-            className="min-h-11 shrink-0 px-3 text-sm font-bold"
-            onClick={() => setQueueOpen((open) => !open)}
-            type="button"
-            variant={queueOpen ? 'default' : 'outline'}
-          >
-            <ListVideo aria-hidden="true" className="size-4" />
-            Hàng chờ · {queued.length}
-          </Button>
-          {player.status === 'ready' && !autoNextOn ? (
-            <AutoNextOffer onSwitchOn={switchAutoNextOn} />
-          ) : null}
-        </div>
-      ) : null}
-
       {/* The game only above the practice cards, like the extension footer:
           Xem never shows it, and a manual A/B range cannot commit checks. */}
       <PracticePanel

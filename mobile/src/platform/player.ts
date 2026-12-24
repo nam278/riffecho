@@ -10,8 +10,8 @@ export type PlayerDriver = {
   setPlaybackRate(rate: number): void;
   subscribeState(cb: (state: number) => void): () => void;
   subscribeError(cb: (code: number) => void): () => void;
-  /** Take another video in the same player and play it from here. */
-  load?(videoId: string, startSeconds: number): void;
+  /** Take another video in the same player, at this second; played or cued. */
+  load?(videoId: string, startSeconds: number, play?: boolean): void;
   destroy(): void;
 };
 
@@ -29,11 +29,12 @@ export type PlayerAdapter = {
   onStateChange(cb: (state: number) => void): () => void;
   onError(cb: (code: number) => void): () => void;
   /**
-   * Play another video in the same player, so it can start with the app in
-   * the background. Returns the new video's adapter; this one is done with and
-   * neither reads nor drives the player again.
+   * Take another video in the same player, so it can start with the app in
+   * the background. `play` false only cues it. Returns the new video's
+   * adapter; this one is done with and neither reads nor drives the player
+   * again.
    */
-  switchVideo?(videoId: string, startMs: number): PlayerAdapter;
+  switchVideo?(videoId: string, startMs: number, play?: boolean): PlayerAdapter;
   destroy(): void;
 };
 
@@ -100,11 +101,11 @@ export function createPlayerAdapter(driver: PlayerDriver): PlayerAdapter {
     },
   };
   if (driver.load !== undefined) {
-    adapter.switchVideo = (videoId, startMs) => {
+    adapter.switchVideo = (videoId, startMs, play = true) => {
       retired = true;
       for (const stop of subscriptions) stop();
       subscriptions.clear();
-      driver.load?.(videoId, Math.max(startMs, 0) / 1000);
+      driver.load?.(videoId, Math.max(startMs, 0) / 1000, play);
       return createPlayerAdapter(driver);
     };
   }

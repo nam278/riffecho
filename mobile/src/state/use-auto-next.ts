@@ -98,7 +98,7 @@ export function useAutoNext(input: {
   blocked: () => boolean;
   /** The player's error on this video, if any. */
   errorCode: number | null;
-  onAdvance: (videoId: string, source: VideoSource) => void;
+  onAdvance: (videoId: string, source?: VideoSource) => void;
 }) {
   const latest = useRef(input);
   latest.current = input;

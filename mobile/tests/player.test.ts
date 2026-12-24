@@ -126,7 +126,7 @@ describe('switchVideo', () => {
 
     const next = first.switchVideo?.('nextVideo01', 12_500);
 
-    expect(d.load).toHaveBeenCalledExactlyOnceWith('nextVideo01', 12.5);
+    expect(d.load).toHaveBeenCalledExactlyOnceWith('nextVideo01', 12.5, true);
     expect(listeners.size).toBe(0);
     // Whoever still holds it can neither read nor drive the new video.
     void first.play();
@@ -145,6 +145,14 @@ describe('switchVideo', () => {
     expect(next?.getTimeMs()).toBe(12_345);
     next?.destroy();
     expect(d.destroy).toHaveBeenCalledOnce();
+  });
+
+  it('only cues the video when it is not to play', () => {
+    const d = driver({ load: vi.fn() });
+
+    createPlayerAdapter(d).switchVideo?.('nextVideo01', 0, false);
+
+    expect(d.load).toHaveBeenCalledExactlyOnceWith('nextVideo01', 0, false);
   });
 
   it('is not offered by a driver that cannot load', () => {

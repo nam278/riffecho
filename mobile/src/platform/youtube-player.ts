@@ -14,6 +14,7 @@ export type YouTubePlayerInstance = {
   setPlaybackRate(rate: number): void;
   unloadModule?(name: string): void;
   loadVideoById?(videoId: string, startSeconds: number): void;
+  cueVideoById?(videoId: string, startSeconds: number): void;
   getVideoData?(): { video_id?: string } | undefined;
   addEventListener(
     event: string,
@@ -347,10 +348,11 @@ export async function createYouTubePlayerDriver(
         active = false;
       };
     },
-    load: (videoId, startSeconds) => {
+    load: (videoId, startSeconds, play = true) => {
       pending = { videoId, startSeconds };
       lastError = null;
-      mountedPlayer.loadVideoById?.(videoId, startSeconds);
+      if (play) mountedPlayer.loadVideoById?.(videoId, startSeconds);
+      else mountedPlayer.cueVideoById?.(videoId, startSeconds);
       // Its captions module loads lazily, like the first video's.
       unloadCaptions();
       repeatUnloadAndEnd();

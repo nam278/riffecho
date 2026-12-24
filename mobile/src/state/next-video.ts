@@ -69,9 +69,9 @@ export function isVideoEnd({
   );
 }
 
-type ListKind = ListSource['kind'];
+export type ListKind = ListSource['kind'];
 
-type List = {
+export type List = {
   videos: YoutubeSearchItem[];
   continuation: string | null;
   /** The channel's name, or the playlist's owner; '' when unknown. */
@@ -87,6 +87,8 @@ export type AutoNextSession = {
   lists: Map<string, List>;
   /** Videos in a row that could not be played. */
   failures: number;
+  /** Videos a tap found it cannot play: a step passes over them. */
+  refused: Set<string>;
   /** What the learner lined up, played first. */
   queue: PlayQueue;
 };
@@ -96,11 +98,23 @@ export function createAutoNextSession(): AutoNextSession {
     done: new Set(),
     lists: new Map(),
     failures: 0,
+    refused: new Set(),
     queue: createPlayQueue(),
   };
 }
 
 const listKey = (kind: ListKind, id: string) => `${kind}:${id}`;
+
+export const listId = (source: ListSource) =>
+  source.kind === 'channel' ? source.channelId : source.playlistId;
+
+/** The list as far as it was read this app session. */
+export function knownList(
+  session: AutoNextSession,
+  source: ListSource,
+): List | undefined {
+  return session.lists.get(listKey(source.kind, listId(source)));
+}
 
 /** Keep the list a video was picked in: its pages are not asked for again. */
 export function rememberView(
@@ -154,9 +168,10 @@ export type StopReason =
 
 export type NextVideo = {
   video: YoutubeSearchItem;
-  source: VideoSource;
+  /** Absent for a lone video gone back to. */
+  source?: VideoSource;
   /** What the row showed, for a video whose captions do not load. */
-  row: TranscriptVideoDetails;
+  row?: TranscriptVideoDetails;
   /** Set for a playlist: its recents row moves on to this video. */
   playlist?: PlaylistOpen;
 };
@@ -208,6 +223,35 @@ async function withNextPage(
   };
 }
 
+/**
+ * A list, from the session or its first page, and a way to read on, at most
+ * `MAX_PAGES` further pages. Both go back into the session.
+ */
+export async function openList(
+  session: AutoNextSession,
+  kind: ListKind,
+  id: string,
+  signal: AbortSignal,
+) {
+  const key = listKey(kind, id);
+  let list = session.lists.get(key) ?? (await firstPage(kind, id, signal));
+  session.lists.set(key, list);
+  let pages = 0;
+  return {
+    get: () => list,
+    has: (videoId: string) =>
+      list.videos.some((video) => video.videoId === videoId),
+    /** False when there is nothing more to read. */
+    async more(): Promise<boolean> {
+      if (list.continuation === null || pages >= MAX_PAGES) return false;
+      pages += 1;
+      list = await withNextPage(kind, list, list.continuation, signal);
+      session.lists.set(key, list);
+      return true;
+    },
+  };
+}
+
 /** The list and the place of the next video in it, reading what it takes. */
 async function placeAfter(
   session: AutoNextSession,
@@ -217,26 +261,15 @@ async function placeAfter(
   place: number | undefined,
   signal: AbortSignal,
 ): Promise<{ list: List; index: number }> {
-  const key = listKey(kind, id);
-  let list = session.lists.get(key) ?? (await firstPage(kind, id, signal));
-  session.lists.set(key, list);
-  let pages = 0;
-  const more = async () => {
-    if (list.continuation === null || pages >= MAX_PAGES) return false;
-    pages += 1;
-    list = await withNextPage(kind, list, list.continuation, signal);
-    session.lists.set(key, list);
-    return true;
-  };
+  const open = await openList(session, kind, id, signal);
   // A playlist has an order to keep, so the current video is looked for; a
   // channel without it on its first page starts from the newest.
-  const listed = () => list.videos.some((video) => video.videoId === videoId);
-  while (kind === 'playlist' && !listed() && (await more()));
-  let index = pickNext(list.videos, videoId, session.done, place);
-  while (index < 0 && (await more())) {
-    index = pickNext(list.videos, videoId, session.done, place);
+  while (kind === 'playlist' && !open.has(videoId) && (await open.more()));
+  let index = pickNext(open.get().videos, videoId, session.done, place);
+  while (index < 0 && (await open.more())) {
+    index = pickNext(open.get().videos, videoId, session.done, place);
   }
-  return { list, index };
+  return { list: open.get(), index };
 }
 
 async function channelOf(
@@ -254,7 +287,7 @@ async function channelOf(
 }
 
 /** What a row showed; a list's rows do not repeat the channel. */
-function rowOf(
+export function rowOf(
   video: YoutubeSearchItem,
   channel: string,
 ): TranscriptVideoDetails {
@@ -267,36 +300,90 @@ function rowOf(
   };
 }
 
+/** The video at `index` of a list, with where it is from. */
+export function fromList(
+  source: { kind: ListKind; id: string; name?: string; title?: string | null },
+  list: List,
+  index: number,
+): NextVideo {
+  const video = list.videos[index]!;
+  const row = rowOf(video, list.channel);
+  const place = index + 1;
+  if (source.kind === 'channel') {
+    rememberChannel(video.videoId, source.id);
+    const name = list.channel || source.name || '';
+    return {
+      video,
+      row,
+      source: { kind: 'channel', channelId: source.id, name, row: place },
+    };
+  }
+  const title = list.title || source.title || '';
+  return {
+    video,
+    row,
+    source: {
+      kind: 'playlist',
+      playlistId: source.id,
+      title: title || null,
+      row: place,
+      linkIndex: null,
+    },
+    playlist: {
+      playlistId: source.id,
+      title,
+      channel: list.channel,
+      videoCount: videoCount(list.videoCountText),
+      position: place,
+    },
+  };
+}
+
+/** A list source as `fromList` takes it. */
+export function listRef(source: ListSource) {
+  return source.kind === 'channel'
+    ? { kind: source.kind, id: source.channelId, name: source.name }
+    : { kind: source.kind, id: source.playlistId, title: source.title };
+}
+
+/** The queued video, remembering where the lists stand. */
+export function fromQueue(
+  queued: YoutubeSearchItem,
+  after: { videoId: string; source?: VideoSource },
+): NextVideo {
+  const { source, videoId } = after;
+  return {
+    video: queued,
+    row: rowOf(queued, ''),
+    source: {
+      kind: 'queue',
+      after:
+        source?.kind === 'queue' ? source.after : { videoId, source },
+    },
+  };
+}
+
 export async function findNext(
   session: AutoNextSession,
   after: { videoId: string; source?: VideoSource },
   signal: AbortSignal,
 ): Promise<NextStep> {
-  // Where the lists stand: before the queue, while a queued video plays.
-  const anchor =
-    after.source?.kind === 'queue'
-      ? after.source.after
-      : { videoId: after.videoId, source: after.source };
   // Read before anything is awaited: the caller watches for changes.
   const queued = session.queue.items()[0];
-  if (queued !== undefined) {
-    return {
-      next: {
-        video: queued,
-        row: rowOf(queued, ''),
-        source: { kind: 'queue', after: anchor },
-      },
-    };
-  }
-  const { videoId, source } = anchor;
+  if (queued !== undefined) return { next: fromQueue(queued, after) };
+  // Where the lists stand: before the queue, while a queued video plays. One
+  // queued on Home has nothing before it and counts as a lone video.
+  const from = after.source;
+  const { videoId, source } =
+    from?.kind === 'queue'
+      ? (from.after ?? { videoId: after.videoId, source: undefined })
+      : { videoId: after.videoId, source: from };
   try {
     const kind = source?.kind ?? 'channel';
     const id =
       source === undefined
         ? await channelOf(videoId, signal)
-        : source.kind === 'channel'
-          ? source.channelId
-          : source.playlistId;
+        : listId(source);
     if (id === null) return { stop: 'no-channel' };
     // A playlist has places; a channel without the video starts from the top.
     const place =
@@ -311,44 +398,15 @@ export async function findNext(
       place,
       signal,
     );
-    const video = list.videos[index];
-    if (video === undefined) {
+    if (list.videos[index] === undefined) {
       return { stop: kind === 'playlist' ? 'playlist-end' : 'channel-end' };
     }
-    const row = rowOf(video, list.channel);
-    const row1 = index + 1;
-    if (kind === 'channel') {
-      rememberChannel(video.videoId, id);
-      const name = list.channel || (source?.kind === 'channel' ? source.name : '');
-      return {
-        next: {
-          video,
-          row,
-          source: { kind: 'channel', channelId: id, name, row: row1 },
-        },
-      };
-    }
-    const title =
-      list.title || (source?.kind === 'playlist' ? (source.title ?? '') : '');
     return {
-      next: {
-        video,
-        row,
-        source: {
-          kind: 'playlist',
-          playlistId: id,
-          title: title || null,
-          row: row1,
-          linkIndex: null,
-        },
-        playlist: {
-          playlistId: id,
-          title,
-          channel: list.channel,
-          videoCount: videoCount(list.videoCountText),
-          position: row1,
-        },
-      },
+      next: fromList(
+        source === undefined ? { kind, id } : listRef(source),
+        list,
+        index,
+      ),
     };
   } catch (error) {
     return {

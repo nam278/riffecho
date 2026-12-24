@@ -14,9 +14,10 @@ export type VideoSource =
       kind: 'queue';
       /**
        * The video that was playing before the queue began: its playlist or
-       * channel goes on from there once the queue is done.
+       * channel goes on from there once the queue is done. None when the
+       * queue was started on Home.
        */
-      after: { videoId: string; source?: ListSource };
+      after?: { videoId: string; source?: ListSource };
     };
 
 /** A channel or playlist the video was picked in. */

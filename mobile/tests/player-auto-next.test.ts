@@ -157,6 +157,8 @@ function fakeDriver() {
   const states = new Set<(state: number) => void>();
   const errors = new Set<(code: number) => void>();
   const loads: Array<[string, number]> = [];
+  /** Those taken without being played. */
+  const cued: string[] = [];
   /** What happens while the next video is still on its way in. */
   const onLoad: { run?: () => void } = {};
   /** An event ahead of the state the player still reports, as a real one. */
@@ -178,8 +180,9 @@ function fakeDriver() {
     seekTo: (seconds) => {
       media.time = seconds;
     },
-    load: (videoId, startSeconds) => {
+    load: (videoId, startSeconds, play = true) => {
       loads.push([videoId, startSeconds]);
+      if (!play) cued.push(videoId);
       Object.assign(media, {
         time: startSeconds,
         state: -1,
@@ -205,6 +208,7 @@ function fakeDriver() {
     driver,
     media,
     loads,
+    cued,
     onLoad,
     emit,
     emitAhead,
@@ -257,6 +261,7 @@ let setRoute: (change: (route: Route) => Route) => void;
 let catalog: Map<string, VideoRecord>;
 let captionsAsked: string[];
 let listsAsked: string[];
+let shellFocus = false;
 let replies: Map<string, unknown>;
 
 /** The app shell's part: the route, and where the next video goes. */
@@ -270,8 +275,12 @@ function Shell() {
     source: current.source,
     mode: current.mode,
     autoNext: session,
-    onAdvance: (videoId: string, source: VideoSource) =>
-      set((previous) => ({ ...previous, videoId, source })),
+    onAdvance: (videoId: string, source?: VideoSource, mode?: PracticeMode) =>
+      set((previous) => ({
+        videoId,
+        source,
+        mode: mode ?? previous.mode,
+      })),
     game: {
       enabled: false,
       profile: null,
@@ -281,10 +290,11 @@ function Shell() {
       armedSkill: null,
       onChecked: vi.fn(),
     },
-    focus: true,
+    focus: shellFocus,
     onFocusChange: vi.fn(),
     onBack: vi.fn(),
-    onModeChange: vi.fn(),
+    onModeChange: (mode: PracticeMode) =>
+      set((previous) => ({ ...previous, mode })),
   } as never);
 }
 
@@ -425,6 +435,7 @@ beforeEach(async () => {
       : new Response(JSON.stringify(reply), { status: 200 });
   };
   session = createAutoNextSession();
+  shellFocus = false;
   listed([A, B, C, D, E]);
   await storage.putVideo(record(A));
   await storage.updateSettings({ autoNext: true });
@@ -618,7 +629,8 @@ describe('the queue (Phát tiếp theo)', () => {
     for (const videoId of videoIds) session.queue.toggle(row(videoId));
   };
   const queued = () => session.queue.items().map((item) => item.videoId);
-  const entry = (count: number) => button(`Hàng chờ · ${count}`);
+  const entry = () =>
+    document.querySelector<HTMLButtonElement>('[data-bar-list]');
   const panel = () => document.querySelector('[data-queue]');
   const titles = () =>
     [...document.querySelectorAll('[data-queue] li [data-queue-title]')].map(
@@ -751,7 +763,7 @@ describe('the queue (Phát tiếp theo)', () => {
   it('counts down anew for what the queue now starts with', async () => {
     queue(D, E);
     await open();
-    await tap(entry(2));
+    await tap(entry());
     await playToEnd();
     await advance(3_000);
     expect(card()?.textContent).toContain('Video D');
@@ -767,7 +779,7 @@ describe('the queue (Phát tiếp theo)', () => {
   it('goes on to the list when the queue is cleared during the countdown', async () => {
     queue(E);
     await open();
-    await tap(entry(1));
+    await tap(entry());
     await playToEnd();
 
     await tap(button('Xoá hết'));
@@ -780,7 +792,7 @@ describe('the queue (Phát tiếp theo)', () => {
   it('keeps the countdown when the edit is further down', async () => {
     queue(C, D, E);
     await open();
-    await tap(entry(3));
+    await tap(entry());
     await playToEnd();
     await advance(3_000);
 
@@ -796,28 +808,29 @@ describe('the queue (Phát tiếp theo)', () => {
     expect(queued()).toEqual([E]);
   });
 
-  it('shows no entry and no list while empty, or outside Xem', async () => {
+  it('shows no list while the queue is empty, or outside Xem', async () => {
     await open();
-    expect(document.querySelector('[data-queue-bar]')).toBeNull();
+    expect(entry()?.disabled).toBe(true);
     await leave();
     root = createRoot(container);
     queue(E);
     await open({ mode: 'practice' });
 
-    expect(document.querySelector('[data-queue-bar]')).toBeNull();
+    expect(entry()?.disabled).toBe(true);
+    expect(panel()).toBeNull();
   });
 
   it('opens and closes a list in the order of play', async () => {
     queue(C, D, E);
     await open();
 
-    expect(entry(3)?.getAttribute('aria-expanded')).toBe('false');
+    expect(entry()?.getAttribute('aria-expanded')).toBe('false');
     expect(panel()).toBeNull();
-    await tap(entry(3));
-    expect(entry(3)?.getAttribute('aria-expanded')).toBe('true');
+    await tap(entry());
+    expect(entry()?.getAttribute('aria-expanded')).toBe('true');
     expect(titles()).toEqual(['Video C', 'Video D', 'Video E']);
     expect(document.querySelector('ol[aria-label="Transcript"]')).toBeNull();
-    await tap(entry(3));
+    await tap(entry());
     expect(panel()).toBeNull();
     expect(document.querySelector('ol[aria-label="Transcript"]')).toBeTruthy();
   });
@@ -825,7 +838,7 @@ describe('the queue (Phát tiếp theo)', () => {
   it('moves with the focus on the button pressed, and says so', async () => {
     queue(C, D, E);
     await open();
-    await tap(entry(3));
+    await tap(entry());
     expect(
       button('Chuyển lên: Video C')?.getAttribute('aria-disabled'),
     ).toBe('true');
@@ -846,7 +859,7 @@ describe('the queue (Phát tiếp theo)', () => {
   it('removes one and puts the focus on the next', async () => {
     queue(C, D, E);
     await open();
-    await tap(entry(3));
+    await tap(entry());
 
     await press(button('Bỏ khỏi hàng chờ: Video D'));
     expect(titles()).toEqual(['Video C', 'Video E']);
@@ -858,14 +871,13 @@ describe('the queue (Phát tiếp theo)', () => {
 
     await press(button('Bỏ khỏi hàng chờ: Video C'));
     expect(panel()).toBeNull();
-    expect(document.querySelector('[data-queue-bar]')).toBeNull();
     expect(document.activeElement).toBe(document.querySelector('h1'));
   });
 
   it('asks once before Xoá hết', async () => {
     queue(C, D);
     await open();
-    await tap(entry(2));
+    await tap(entry());
 
     await press(button('Xoá hết'));
     expect(container.textContent).toContain('Xoá hết hàng chờ?');
@@ -879,58 +891,6 @@ describe('the queue (Phát tiếp theo)', () => {
     expect(queued()).toEqual([]);
     expect(said()).toBe('Đã xoá hết hàng chờ.');
     expect(document.activeElement).toBe(document.querySelector('h1'));
-  });
-
-  describe('with the switch off', () => {
-    beforeEach(async () => {
-      await storage.updateSettings({ autoNext: false });
-    });
-    const offLine = () =>
-      document.querySelector('[data-auto-next-off]')?.textContent;
-
-    it('says so and plays nothing by itself', async () => {
-      queue(E);
-      await open();
-      await playToEnd();
-      await advance(10_000);
-
-      expect(offLine()).toContain('Tự chuyển video đang tắt.');
-      expect(card()).toBeNull();
-      expect([captionsAsked, listsAsked, player.loads]).toEqual([[], [], []]);
-      expect(queued()).toEqual([E]);
-    });
-
-    it('switches it on from there', async () => {
-      queue(E);
-      await open();
-
-      await tap(button('Bật Tự chuyển video'));
-
-      expect((await storage.getIndex()).settings.autoNext).toBe(true);
-      expect(offLine()).toBeUndefined();
-      expect(document.activeElement).toBe(entry(1));
-      expect(said()).toBe('Đã bật Tự chuyển video.');
-      await playToEnd();
-      await advance(5_300);
-      expect(player.loads).toEqual([[E, 0]]);
-    });
-
-    it('counts down when switched on after the video ended', async () => {
-      queue(E);
-      await open();
-      await playToEnd();
-
-      await tap(button('Bật Tự chuyển video'));
-
-      expect(card()?.textContent).toContain('Video E');
-    });
-  });
-
-  it('has no switch line while auto-next is on', async () => {
-    queue(E);
-    await open();
-
-    expect(document.querySelector('[data-auto-next-off]')).toBeNull();
   });
 });
 
@@ -1572,5 +1532,227 @@ describe('a video whose channel nobody told', () => {
       'Chưa biết kênh của video này nên không tự chuyển.',
     );
     expect(listsAsked).toHaveLength(1);
+  });
+});
+
+describe('the bar under the video', () => {
+  /** A channel's "Videos" tab. */
+  const channelList = (names: string[]) => ({
+    contents: {
+      richGridRenderer: {
+        contents: names.map((name) => ({
+          richItemRenderer: {
+            content: {
+              videoRenderer: {
+                videoId: id(name),
+                title: { simpleText: `Video ${name.toUpperCase()}` },
+                lengthText: { simpleText: '5:00' },
+              },
+            },
+          },
+        })),
+      },
+    },
+    metadata: {
+      channelMetadataRenderer: { title: 'Lauren', externalId: CHANNEL },
+    },
+  });
+  const bar = () => document.querySelector('[data-video-bar]');
+  const middle = () =>
+    document.querySelector<HTMLButtonElement>('[data-bar-list]');
+  const previous = () => button('Video trước') as HTMLButtonElement;
+  const next = () => button('Video kế tiếp') as HTMLButtonElement;
+  const failed = () => bar()?.querySelector('[role="alert"]')?.textContent;
+  const channel = (row: number) => ({
+    kind: 'channel' as const,
+    channelId: CHANNEL,
+    name: 'Lauren',
+    row,
+  });
+
+  it('names the list and steps through it', async () => {
+    await open();
+
+    expect(middle()?.textContent).toContain('Lauren');
+    expect(middle()?.textContent).toContain('Video của kênh');
+    expect(middle()?.getAttribute('aria-label')).toBe(
+      'Mở danh sách: Lauren, Video của kênh',
+    );
+    expect(previous().disabled).toBe(true);
+
+    await tap(next());
+
+    expect(player.loads).toEqual([[B, 0]]);
+    expect(player.cued).toEqual([]);
+    expect(route).toEqual({ videoId: B, mode: 'watch', source: channel(2) });
+    expect(card()).toBeNull();
+    expect(env.mounts).toBe(1);
+    expect(captionsAsked).toEqual([B]);
+    expect(listsAsked).toEqual([]);
+
+    await tap(previous());
+
+    expect(player.loads.map(([videoId]) => videoId)).toEqual([B, A]);
+    expect(route.videoId).toBe(A);
+  });
+
+  it('switches once on a double tap', async () => {
+    await open();
+
+    await act(async () => {
+      next().click();
+      next().click();
+    });
+    await settle();
+
+    expect(player.loads).toEqual([[B, 0]]);
+  });
+
+  it('takes a watched video all the same', async () => {
+    session.done.add(B);
+    await open();
+
+    await tap(next());
+
+    expect(route.videoId).toBe(B);
+  });
+
+  it('cancels the countdown and switches once', async () => {
+    await open();
+    await playToEnd();
+    expect(card()).toBeTruthy();
+
+    await tap(next());
+    await advance(8_000);
+
+    expect(card()).toBeNull();
+    expect(player.loads).toEqual([[B, 0]]);
+  });
+
+  it.each(['dictation', 'practice'] as const)(
+    'keeps %s, and only cues the video',
+    async (mode) => {
+      storage.enqueueProgress(A, {
+        activeSegmentId: 'seg_290000',
+        loopMarks: [],
+        riffState: {},
+        lastOpenedAt: 1,
+      });
+      await storage.flush();
+      await open({ mode });
+
+      await tap(next());
+      await advance(1_000);
+
+      expect(route).toMatchObject({ videoId: B, mode });
+      expect(player.cued).toEqual([B]);
+      expect(player.media.state).not.toBe(1);
+      // The new video starts at its own place, and the old one keeps its.
+      expect((await storage.getProgress(B))?.activeSegmentId).not.toBe(
+        'seg_290000',
+      );
+      expect((await storage.getProgress(A))?.activeSegmentId).toBe(
+        'seg_290000',
+      );
+    },
+  );
+
+  it('goes to Xem for a video without captions', async () => {
+    env.loadCaptions = async (videoId, deps) => {
+      const stored = await deps.getVideo?.(videoId);
+      if (stored) return { ok: true, video: stored, cached: true };
+      return {
+        ok: false,
+        reason: 'no-captions',
+        video: {
+          videoId,
+          title: 'Silent',
+          channel: 'Lauren',
+          durationMs: DURATION_MS,
+          thumbnailUrl: '',
+        },
+      };
+    };
+    await open({ mode: 'dictation' });
+
+    await tap(next());
+
+    expect(route).toMatchObject({ videoId: B, mode: 'watch' });
+  });
+
+  it('is out of the way in Focus, while typing and in fullscreen', async () => {
+    shellFocus = true;
+    await open();
+    expect(bar()).toBeNull();
+    await leave();
+
+    shellFocus = false;
+    root = createRoot(container);
+    await open({ mode: 'dictation' });
+    expect(bar()).toBeTruthy();
+    const answer = document.querySelector<HTMLTextAreaElement>('textarea');
+    await act(async () => answer?.focus());
+    await settle();
+    expect(bar()).toBeNull();
+    await act(async () => answer?.blur());
+    await settle();
+    expect(bar()).toBeTruthy();
+
+    await act(async () => setRoute((now) => ({ ...now, mode: 'watch' })));
+    await settle();
+    await tap(button('Phóng to video'));
+    expect(bar()).toBeNull();
+  });
+
+  it('says a list could not be read, and reads it again on the next tap', async () => {
+    session = createAutoNextSession();
+    await open();
+
+    await tap(next());
+
+    expect(player.loads).toEqual([]);
+    expect(failed()).toBe('Chưa tải được video kế. Bấm lại để thử.');
+    replies.set('list', channelList(['a', 'b']));
+    await tap(next());
+
+    expect(player.loads).toEqual([[B, 0]]);
+  });
+
+  it('turns the button off at the end of the list', async () => {
+    listed([A, B]);
+    await open();
+    expect(next().disabled).toBe(false);
+
+    await tap(next());
+
+    expect(next().disabled).toBe(true);
+    expect(previous().disabled).toBe(false);
+  });
+
+  it('takes the head of the queue, and goes back to the list from it', async () => {
+    session.queue.toggle({
+      videoId: E,
+      title: 'Video E',
+      channel: 'Lauren',
+      durationText: '5:00',
+      thumbnailUrl: '',
+    });
+    await open();
+
+    await tap(next());
+
+    expect(route.videoId).toBe(E);
+    expect(middle()?.textContent).toContain('Hàng chờ');
+    expect(session.queue.items()).toEqual([]);
+
+    await tap(previous());
+
+    expect(route).toMatchObject({ videoId: A, source: channel(1) });
+  });
+
+  it('is not there for a lone video without a queue', async () => {
+    await open({ source: undefined });
+
+    expect(bar()).toBeNull();
   });
 });

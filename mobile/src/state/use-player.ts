@@ -151,7 +151,8 @@ export function usePlayerMount(
         const live = adapterRef.current;
         let adapter: PlayerAdapter;
         if (live?.switchVideo) {
-          adapter = live.switchVideo(videoId, startMs);
+          // Played at once only in Xem; a practice mode waits for its tap.
+          adapter = live.switchVideo(videoId, startMs, watchingRef.current);
           adapterRef.current = adapter;
         } else {
           live?.destroy();

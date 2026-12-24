@@ -786,9 +786,11 @@ describe('a change of video in the same player', () => {
   async function loaded(named: boolean) {
     const fake = fakeApi();
     const loadVideoById = vi.fn();
+    const cueVideoById = vi.fn();
     const video = { video_id: 'abc123' };
     Object.assign(fake.instance, {
       loadVideoById,
+      cueVideoById,
       ...(named ? { getVideoData: () => ({ ...video }) } : {}),
     });
     const driver = await createYouTubePlayerDriver(
@@ -796,8 +798,18 @@ describe('a change of video in the same player', () => {
       'abc123',
       { api: fake.api },
     );
-    return { ...fake, driver, video, loadVideoById };
+    return { ...fake, driver, video, loadVideoById, cueVideoById };
   }
+
+  it('cues it, without playing, when asked to', async () => {
+    const { driver, loadVideoById, cueVideoById } = await loaded(true);
+
+    driver.load?.('nextVideo01', 12, false);
+
+    expect(cueVideoById).toHaveBeenCalledExactlyOnceWith('nextVideo01', 12);
+    expect(loadVideoById).not.toHaveBeenCalled();
+    expect(driver.getPlayerState()).toBe(-1);
+  });
 
   it('loads it from the given second and unloads captions again', async () => {
     vi.useFakeTimers();

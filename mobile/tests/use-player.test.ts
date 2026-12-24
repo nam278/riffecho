@@ -135,7 +135,12 @@ describe('usePlayerMount on a change of video', () => {
 
     await render('v2');
 
-    expect(first.switchVideo).toHaveBeenCalledExactlyOnceWith('v2', 42_000);
+    // Not in Xem: cued, not played.
+    expect(first.switchVideo).toHaveBeenCalledExactlyOnceWith(
+      'v2',
+      42_000,
+      false,
+    );
     expect(env.mounts).toBe(1);
     expect(first.destroy).not.toHaveBeenCalled();
     // Never the last video's state under the new id.
