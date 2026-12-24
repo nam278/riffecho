@@ -249,4 +249,30 @@ describe('useRecorder stop and permission edges', () => {
       hidden.mockRestore();
     }
   });
+
+  it('drops the take when the page hid while the recorder was starting', async () => {
+    let hiddenNow = false;
+    const hidden = vi
+      .spyOn(document, 'hidden', 'get')
+      .mockImplementation(() => hiddenNow);
+    startRecordingMock.mockImplementationOnce(async () => {
+      hiddenNow = true;
+      return {
+        stream: {} as MediaStream,
+        onLevel: () => () => undefined,
+        stop: stopHandle,
+        cancel: cancelHandle,
+      };
+    });
+    const onRecordingStart = vi.fn();
+    try {
+      mount({ onRecordingStart });
+      await startAndSettle();
+      expect(cancelHandle).toHaveBeenCalledTimes(1);
+      expect(controller?.stage).toBe('idle');
+      expect(onRecordingStart).not.toHaveBeenCalled();
+    } finally {
+      hidden.mockRestore();
+    }
+  });
 });

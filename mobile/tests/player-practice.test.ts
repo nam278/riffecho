@@ -321,6 +321,23 @@ describe('closing a lookup sheet', () => {
     expect(button('Dừng ghi âm bản nói')).toBeTruthy();
   });
 
+  it('drops the pending resume when the mode changes before it fires', async () => {
+    await mount('watch');
+    adapter.media.state = 1;
+    await tap(button('Tra từ'));
+    await advance(400);
+    await tap(button('Đóng'));
+    await advance(200);
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    adapter.play.mockClear();
+    // Inside the 350 ms resume delay.
+    mode = 'practice';
+    await renderPlayer();
+    await advance(900);
+    expect(adapter.play).not.toHaveBeenCalled();
+    expect(adapter.media.state).toBe(2);
+  });
+
   it('still resumes continuous Xem playback', async () => {
     await mount('watch');
     adapter.media.state = 1;

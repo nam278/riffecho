@@ -231,8 +231,14 @@ export function useRecorder(options: UseRecorderOptions = {}): RecorderControlle
         handle.cancel();
         return;
       }
-      handleRef.current = handle;
       setPermission('granted');
+      // It may also have left while the recorder was starting.
+      if (document.hidden) {
+        handle.cancel();
+        setStage('idle');
+        return;
+      }
+      handleRef.current = handle;
       unsubscribeLevelRef.current = handle.onLevel((level) => {
         setBars((prev) => pushLevel(prev, level));
       });

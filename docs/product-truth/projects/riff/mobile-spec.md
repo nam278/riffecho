@@ -301,7 +301,7 @@ type Route =
 - **Thứ bậc nút (2026-12-24, lệch extension):** mỗi card chỉ một nút tô đặc. Chưa nghe câu thì **Nghe câu** (icon Play) là nút chính và **Kiểm tra** viền; đã nghe thì **Phát lại** (RotateCcw) viền và **Kiểm tra** là nút chính. Nhãn nút chính đậm; hàng Câu trước / Câu sau / Bỏ qua cùng lưới nhưng mờ (không nền/viền/bóng, 13px); thu khoảng trống trên header card. “Đã nghe” nhớ theo từng câu, xoá khi **Làm lại từ đầu** hoặc đổi video; khi bảng tổng kết đang hiện thì nút trên card đều viền.
 - **Một panel trạng thái (2026-12-24, lệch extension):** thanh tiến độ và HUD game gộp vào một panel hai hàng mảnh trên card (hàng tiến độ, hàng game; ngăn bằng một đường kẻ, không thêm khung), dòng reward vẫn `aria-live` trong panel, chữ meta viết thường. Game tắt hoặc không có caption thì chỉ còn hàng áp dụng được; không hàng nào thì không có panel. Áp dụng cho cả §6.5.
 - **Card ghim (2026-12-24):** card (Nghe chép, Luyện, A/B thủ công) cao tối đa tới mép trên thanh tab (cao hơn thì cuộn trong card), không còn đệm trống dưới card trước danh sách.
-- **Đóng tra từ / Giải thích (2026-12-24):** ở Nghe chép/Luyện chỉ phát tiếp khi lượt phát còn sống (sheet mở quá khoảng 2 s thì lượt đã kết thúc, bấm phát lại); dừng phát hoặc bắt đầu ghi âm huỷ lệnh phát tiếp đang chờ. Xem giữ như cũ. Áp dụng cho cả §6.5.
+- **Đóng tra từ / Giải thích (2026-12-24):** ở Nghe chép/Luyện chỉ phát tiếp khi lượt phát còn sống (sheet mở quá khoảng 2 s thì lượt đã kết thúc, bấm phát lại); dừng phát hoặc bắt đầu ghi âm huỷ lệnh phát tiếp đang chờ; đổi chế độ trong lúc chờ cũng huỷ. Xem giữ như cũ. Áp dụng cho cả §6.5.
 
 ### 6.5. Player — Luyện
 
@@ -332,7 +332,7 @@ type Route =
 - **Máy nghe** hiện partial transcript; badge engine **Trên máy** / **Gemini**.
 - **Kiểm tra** chỉ bật khi có transcript không rỗng; diff target vs transcript; text-match.
 - **Thử lại** xoá take + transcript, không commit game.
-- **App chuyển nền (2026-12-24):** iOS báo inactive cả khi hiện hộp xin quyền và khi kéo Control Centre, nên chỉ bỏ take đang ghi (hoặc đang chuẩn bị ghi khi đã có quyền); take đã xong được giữ (đang phát thì dừng), kết quả Kiểm tra đang hiện bị xoá. Take mới không bao giờ mang kết quả của take cũ.
+- **App chuyển nền (2026-12-24):** iOS báo inactive cả khi hiện hộp xin quyền và khi kéo Control Centre, nên chỉ bỏ take đang ghi (hoặc đang chuẩn bị ghi khi đã có quyền); take đã xong được giữ (đang phát thì dừng), kết quả Kiểm tra đang hiện bị xoá. Take mới không bao giờ mang kết quả của take cũ. Trang đã ẩn khi recorder vừa mở xong thì huỷ luôn, không ghi.
 - **Phát** ở một hàng dừng việc nghe lại bản ghi trước khi phát mẫu.
 - **Câu trước / Câu sau / Bỏ qua** như extension.
 - Nếu STT unavailable/denied: vẫn ghi/nghe lại; hiện hint “Không có Máy nghe — tự nghe và so sánh”; **Kiểm tra** disabled; không commit game.

@@ -378,6 +378,13 @@ export function PlayerScreen({
   // the learner had already paused stays paused, and with the toggle
   // off lookup never pauses (or resumes) anything.
   const pausedByLookupRef = useRef(false);
+  // Resume is deferred briefly: impatient re-taps on the word behind a
+  // closing sheet reopen it within a few hundred ms, and an immediate
+  // play→pause cycle made the YouTube player visibly stutter
+  // (stop/start jitter). Reopening cancels the pending resume and the
+  // video simply stays paused. Lookup and explain sheets count as one
+  // surface here (#236) so swapping explain → lookup never resumes
+  // between the two.
   const resumeTimerRef = useRef<number | null>(null);
   /** Anything that ends or replaces playback also drops the pending resume. */
   const cancelLookupResume = useCallback(() => {
@@ -413,13 +420,6 @@ export function PlayerScreen({
     lastSelectionRef.current = '';
   }, []);
   const prevSheetOpenRef = useRef(false);
-  // Resume is deferred briefly: impatient re-taps on the word behind a
-  // closing sheet reopen it within a few hundred ms, and an immediate
-  // play→pause cycle made the YouTube player visibly stutter
-  // (stop/start jitter). Reopening cancels the pending resume and the
-  // video simply stays paused. Lookup and explain sheets count as one
-  // surface here (#236) so swapping explain → lookup never resumes
-  // between the two.
   // Trailing-click guard for tap-opened lookup (tap-click-swallow),
   // held in a ref so the tap effect's re-runs (lookupOpen flips)
   // cannot disarm it before the compatibility click arrives; it is
@@ -460,8 +460,9 @@ export function PlayerScreen({
       }, 350);
     }
   }, [adapter, explainOpen, lookupOpen, segmentPlayer.isActive, watching]);
-  // Cleanup also runs when the adapter identity changes, so a pending
-  // resume can never play through a stale adapter into a new video.
+  // Cleanup also runs when the adapter identity or the mode changes, so a
+  // pending resume can never play through a stale adapter into a new video,
+  // or into a mode the sheet was not opened in.
   // Clearing the timer must also drop the paused-by-lookup flag:
   // otherwise it leaks into a later lookup and resumes a video the
   // learner had paused themselves (#210 review).
@@ -473,7 +474,7 @@ export function PlayerScreen({
         pausedByLookupRef.current = false;
       }
     },
-    [adapter],
+    [adapter, mode],
   );
   const lookupSessionId = useMemo(() => createAiSessionId(), []);
   const lookupSettings = useMemo<LookupSettingsSnapshot>(() => {
