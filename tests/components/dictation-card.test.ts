@@ -166,3 +166,55 @@ describe('DictationCard', () => {
     document.body.innerHTML = '';
   });
 });
+
+describe('DictationCard Enter', () => {
+  it('checks once and keeps the result when the key is held', async () => {
+    const calls: string[] = [];
+    let entry: object | null = null;
+    const node = document.createElement('div');
+    document.body.appendChild(node);
+    const root = createRoot(node);
+    const show = () =>
+      act(async () => {
+        root.render(
+          createElement(DictationCard, {
+            ...unanswered,
+            draft: 'two green planets',
+            entry: entry as never,
+            onCheck: () => {
+              calls.push('check');
+              entry = { status: 'checked', result: null };
+            },
+            onNext: () => calls.push('next'),
+          }),
+        );
+      });
+    await show();
+    const press = async (repeat: boolean) => {
+      const event = new KeyboardEvent('keydown', {
+        key: 'Enter',
+        repeat,
+        bubbles: true,
+        cancelable: true,
+      });
+      await act(async () => {
+        node.querySelector('textarea')?.dispatchEvent(event);
+      });
+      await show();
+      return event;
+    };
+
+    await press(false);
+    const held = await press(true);
+    await press(true);
+
+    expect(calls).toEqual(['check']);
+    // Nor may the held key type line breaks into the answer.
+    expect(held.defaultPrevented).toBe(true);
+
+    await press(false);
+    expect(calls).toEqual(['check', 'next']);
+    await act(async () => root.unmount());
+    node.remove();
+  });
+});

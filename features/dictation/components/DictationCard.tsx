@@ -143,6 +143,12 @@ export function DictationCard({
     if (event.nativeEvent.isComposing || event.keyCode === 229) {
       return;
     }
+    // A held key repeats: only the press itself acts, so the check's result
+    // is not skipped past.
+    if (event.repeat) {
+      event.preventDefault();
+      return;
+    }
     // Ctrl/Cmd+Enter replays without leaving the input, answered or not.
     if (event.ctrlKey || event.metaKey) {
       event.preventDefault();
