@@ -30,6 +30,15 @@ export function viViews(text: string): string {
     : text;
 }
 
+/** A row's `12:34` or `1:02:03` badge in ms; 0 when there is none. */
+export function clockMs(text: string | undefined): number {
+  return /^\d+(:\d{2})+$/.test(text ?? '')
+    ? (text ?? '')
+        .split(':')
+        .reduce((total, part) => total * 60 + Number(part), 0) * 1000
+    : 0;
+}
+
 /** `33 videos`, `107 episodes`, `51 lessons` → `33 video`. */
 export function viVideoCount(text: string): string {
   const [, amount, unit, noun] = COUNTED.exec(text) ?? [];

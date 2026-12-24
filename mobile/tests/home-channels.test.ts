@@ -9,8 +9,17 @@ import { createElement } from 'react';
 import { act } from 'react-dom/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+/** The raw store behind videos kept without sentences. */
+const area = vi.hoisted(() => new Map<string, unknown>());
 vi.mock('@/platform/storage', () => ({
-  mobileStorageArea: { remove: vi.fn(async () => undefined) },
+  mobileStorageArea: {
+    get: async (key: string) =>
+      area.has(key) ? { [key]: area.get(key) } : {},
+    set: async (items: Record<string, unknown>) => {
+      for (const [key, value] of Object.entries(items)) area.set(key, value);
+    },
+    remove: vi.fn(async () => undefined),
+  },
 }));
 vi.mock('@/platform/vi-translation', () => ({
   clearViTranslationCacheForVideo: vi.fn(async () => undefined),
@@ -180,6 +189,7 @@ async function searched(memory?: BrowseMemory) {
 }
 
 afterEach(async () => {
+  area.clear();
   await unmountAll();
   requests = [];
   vi.clearAllMocks();
@@ -427,7 +437,7 @@ describe('the channel view', () => {
     await openTed(container);
     loadCaptionsMock.mockImplementationOnce(async () => ({
       ok: false,
-      reason: 'no-captions',
+      reason: 'login-required',
     }));
     const card = () =>
       container.querySelector<HTMLButtonElement>(
@@ -435,7 +445,7 @@ describe('the channel view', () => {
       );
     await click(card());
     expect(card()?.parentElement?.textContent).toContain(
-      'Video này không có phụ đề',
+      'Video này cần đăng nhập',
     );
     await click(card());
     expect(onOpenPlayer).toHaveBeenCalledWith('ngjMB3Cq8tk', 'watch', {
@@ -444,6 +454,25 @@ describe('the channel view', () => {
       name: 'TED-Ed',
       position: 1,
     });
+  });
+
+  it('keeps the channel name of a row opened without a reply', async () => {
+    youtube();
+    const container = await renderHome(undefined, vi.fn());
+    await typeAndSubmit(container, 'ted ed');
+    await openTed(container);
+    loadCaptionsMock.mockImplementationOnce(async () => ({
+      ok: false,
+      reason: 'fetch-failed',
+    }));
+
+    await click(
+      container.querySelector(`button[aria-label^="Mở ${FIRST_VIDEO}"]`),
+    );
+
+    expect(area.get('mobile:watch-only')).toMatchObject([
+      { videoId: 'ngjMB3Cq8tk', channel: 'TED-Ed' },
+    ]);
   });
 
   it('keeps its place while a video is opening', async () => {

@@ -10,6 +10,7 @@ import {
   setDictationIgnoreEdgeExtras,
   type DictationSession,
 } from '@riff/lib/dictation';
+import type { TranscriptVideoDetails } from '@riff/lib/background-transcript';
 import { resolveSegmentId, type PracticeMode } from '@riff/lib/modes';
 import type { Segment, TranscriptFailureReason } from '@riff/lib/messages';
 import {
@@ -169,14 +170,16 @@ export type UrlOpenResult =
   | { ok: false; reason: 'invalid-url' | TranscriptFailureReason };
 
 /**
- * Home paste flow: validate the URL, load captions (cache-first), stamp the
+ * Home open flow: validate the URL, load captions (cache-first), stamp the
  * open, and resolve the mode to enter the Player with. Never navigates —
- * the screen decides from the returned result.
+ * the screen decides from the returned result. `row` is what a tapped result
+ * showed: a request that got no reply still has a video to watch.
  */
 export async function prepareUrlOpen(
   storage: RiffStorage,
   rawUrl: string,
   signal?: AbortSignal,
+  row?: TranscriptVideoDetails,
 ): Promise<UrlOpenResult> {
   const parsed = parseYouTubeUrl(rawUrl);
   if (parsed === null) {
@@ -196,7 +199,7 @@ export async function prepareUrlOpen(
     const stored = await storage.getVideo(parsed.videoId).catch(() => null);
     if (stored === null) {
       // No sentences to practise with: Xem plays it all the same.
-      const kept = await keepForWatching(parsed.videoId, loaded).catch(
+      const kept = await keepForWatching(parsed.videoId, loaded, row).catch(
         () => false,
       );
       return kept
@@ -230,18 +233,19 @@ function nextCaptionGap(
 
 /**
  * Remember a video that can be watched without sentences. False when there is
- * nothing to show: the reply did not name it and it was never kept, or the
- * failure means it cannot play.
+ * nothing to show: the reply did not name it, it was never kept and no row
+ * was tapped, or the failure means it cannot play.
  */
 async function keepForWatching(
   videoId: string,
   failure: Extract<CaptionLoad, { ok: false }>,
+  row: TranscriptVideoDetails | undefined,
 ): Promise<boolean> {
   const gap = asCaptionGap(failure.reason);
   if (gap === null) return false;
   const known = await getWatchOnly(mobileStorageArea, videoId);
-  const details = failure.video ?? known;
-  if (details === null) return false;
+  const details = failure.video ?? known ?? row;
+  if (details === undefined) return false;
   const now = Date.now();
   await putWatchOnly(mobileStorageArea, {
     ...details,

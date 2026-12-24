@@ -189,6 +189,55 @@ describe('a video without English captions', () => {
   });
 });
 
+describe('a row whose caption request got no reply', () => {
+  const ROW = {
+    videoId: ID,
+    title: 'Row title',
+    channel: 'Row channel',
+    durationMs: 754_000,
+    thumbnailUrl: 'https://i.ytimg.com/vi/row/mqdefault.jpg',
+  };
+  const openRow = () => prepareUrlOpen(storage, URL_OF_ID, undefined, ROW);
+
+  it('opens all the same, from what the row showed, as captions that failed', async () => {
+    net.reply = null;
+
+    const result = await openRow();
+    const opened = await loadPlayerOpen(storage, ID);
+
+    expect(result).toEqual({ ok: true, videoId: ID, mode: 'watch' });
+    expect(opened?.captionGap).toBe('fetch-failed');
+    expect(opened?.video).toMatchObject({
+      title: 'Row title',
+      channel: 'Row channel',
+      durationMs: 754_000,
+      thumbnailUrl: ROW.thumbnailUrl,
+    });
+  });
+
+  it('takes what the reply names once one arrives', async () => {
+    net.reply = null;
+    await openRow();
+    net.reply = reply('No words');
+
+    await rereadCaptions(storage, ID);
+
+    const opened = await loadPlayerOpen(storage, ID);
+    expect(opened?.captionGap).toBe('no-captions');
+    expect(opened?.video).toMatchObject({
+      title: 'No words',
+      channel: 'A channel',
+    });
+  });
+
+  it('keeps the error for a video that cannot be played', async () => {
+    net.reply = { playabilityStatus: { status: 'LOGIN_REQUIRED' } };
+
+    expect(await openRow()).toEqual({ ok: false, reason: 'login-required' });
+    expect(await listRecents(storage)).toEqual([]);
+  });
+});
+
 describe('asking again when a kept video is opened', () => {
   const HOUR = 60 * 60 * 1000;
 

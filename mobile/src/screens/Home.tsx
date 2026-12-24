@@ -35,6 +35,8 @@ import {
   type RecentItem,
 } from '@/state/library';
 import { classifyHomeInput, type ChannelLink } from '@/state/home-input';
+import { asCaptionGap } from '@/state/watch-only';
+import { clockMs } from '@/state/youtube-format';
 import { useBackDismiss } from '@/app/use-back';
 import { BtwSheet } from '@/screens/BtwSheet';
 import { ROW_CARD, ROW_DELETE, ROW_TAP } from '@/screens/card-row';
@@ -95,6 +97,12 @@ function failureCopy(reason: keyof typeof FAILURE_COPY): string {
   );
 }
 
+/** Asking again can help: the captions request itself failed. */
+function isRetryable(reason: 'invalid-url' | TranscriptFailureReason) {
+  const gap = reason === 'invalid-url' ? null : asCaptionGap(reason);
+  return gap !== null && gap !== 'no-captions';
+}
+
 const CLOSED_PLAYLIST_COPY = {
   login: 'Playlist này cần đăng nhập YouTube nên không mở được.',
   mix: 'Mix của YouTube dài vô tận nên không mở được.',
@@ -149,7 +157,13 @@ type HomeProps = {
 
 export function HomeScreen({ storage, onOpenPlayer, memory }: HomeProps) {
   const [draft, setDraft] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const [error, setErrorState] = useState<{
+    message: string;
+    /** Thử lại sends the box again. */
+    retry: boolean;
+  } | null>(null);
+  const setError = (message: string | null, retry = false) =>
+    setErrorState(message === null ? null : { message, retry });
   // YouTube search (#209): session-memory only, never persisted.
   const [keptHere] = useState(createBrowseMemory);
   const kept = memory ?? keptHere;
@@ -426,12 +440,12 @@ export function HomeScreen({ storage, onOpenPlayer, memory }: HomeProps) {
       const result = await prepareUrlOpen(storage, url, leave);
       if (leave.aborted) return;
       if (!result.ok) {
-        setError(failureCopy(result.reason));
+        setError(failureCopy(result.reason), isRetryable(result.reason));
         return;
       }
       onOpenPlayer(result.videoId, result.mode, source);
     } catch {
-      setError(failureCopy('fetch-failed'));
+      setError(failureCopy('fetch-failed'), true);
     } finally {
       setPending(null);
     }
@@ -533,6 +547,15 @@ export function HomeScreen({ storage, onOpenPlayer, memory }: HomeProps) {
         storage,
         `https://www.youtube.com/watch?v=${item.videoId}`,
         leave,
+        {
+          videoId: item.videoId,
+          title: item.title,
+          // A channel view's rows do not repeat the channel.
+          channel:
+            item.channel || (source?.kind === 'channel' ? source.name : ''),
+          durationMs: clockMs(item.durationText),
+          thumbnailUrl: item.thumbnailUrl,
+        },
       );
       if (leave.aborted) return;
       if (!result.ok) {
@@ -708,9 +731,21 @@ export function HomeScreen({ storage, onOpenPlayer, memory }: HomeProps) {
           </Button>
         </form>
         {error ? (
-          <p className="text-sm font-bold text-destructive" role="alert">
-            {error}
-          </p>
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-sm font-bold text-destructive" role="alert">
+              {error.message}
+            </p>
+            {error.retry ? (
+              <Button
+                className="min-h-11 shrink-0 rounded-xl"
+                onClick={submit}
+                type="button"
+                variant="outline"
+              >
+                Thử lại
+              </Button>
+            ) : null}
+          </div>
         ) : null}
         {pending?.kind === 'search' ? (
           <p aria-hidden="true" className="text-sm text-muted-foreground">
