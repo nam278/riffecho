@@ -975,3 +975,26 @@ describe('a video that cannot play here (§8.2)', () => {
     expect(textButton(action)).toBeTruthy();
   });
 });
+
+describe('a silent gap in Xem', () => {
+  const explain = () => button('Giải thích câu đang phát');
+
+  it('keeps the explain button of the last sentence', async () => {
+    await storage.setAiKey('gemini', 'test-key');
+    (
+      env.player as { video: { transcript: { segments: unknown[] } } }
+    ).video.transcript.segments = [
+      { id: 'seg_0', startMs: 0, endMs: 2_000, text: 'the first sentence here' },
+      { id: 'seg_20000', startMs: 20_000, endMs: 22_000, text: 'the second one' },
+    ];
+    adapter.media.state = 1;
+    adapter.media.time = 500;
+    await mount('watch');
+    await advance(200);
+    expect(explain()).toBeTruthy();
+
+    adapter.media.time = 10_000;
+    await advance(200);
+    expect(explain()).toBeTruthy();
+  });
+});

@@ -74,6 +74,7 @@ import type {
 
 import { useBackDismiss } from '@/app/use-back';
 import { onAppBackground } from '@/platform/app-lifecycle';
+import type { Segment } from '@riff/lib/messages';
 import type { PlayerAdapter } from '@/platform/player';
 import { setSystemBarsHidden } from '@/platform/system-bars';
 import { ArticleExplainSheet } from '@/screens/ArticleExplainSheet';
@@ -386,6 +387,21 @@ export function PlayerScreen({
             aiManualBaseUrl: '',
           },
   });
+  // A silent gap between sentences keeps the last one's translation bar:
+  // only the highlight and the overlay go quiet.
+  const lastWatchRef = useRef<Segment | null>(null);
+  if (!watching) lastWatchRef.current = null;
+  else if (activeWatchSegment !== null) {
+    lastWatchRef.current = activeWatchSegment;
+  }
+  const heldWatchSegment =
+    lastWatchRef.current !== null && segments.includes(lastWatchRef.current)
+      ? lastWatchRef.current
+      : null;
+  const heldViText =
+    heldWatchSegment !== null
+      ? (vi.bySegmentId.get(heldWatchSegment.id) ?? null)
+      : null;
   const [translationSheetOpen, setTranslationSheetOpen] = useState(false);
   const translationTriggerRef = useRef<HTMLButtonElement | null>(null);
   useEffect(() => {
@@ -404,8 +420,8 @@ export function PlayerScreen({
     providerLabel: vi.providerLabel,
     cueMissing:
       vi.phase === 'ready' &&
-      activeWatchSegment !== null &&
-      activeViText === null,
+      heldWatchSegment !== null &&
+      heldViText === null,
   });
 
   // Lookup sheet (#183): a transcript selection (long-press) inside a
@@ -1629,9 +1645,9 @@ export function PlayerScreen({
   // is sentence-like — the same gate as the reader offer.
   const watchExplainSegment =
     btwConfigured &&
-    activeWatchSegment !== null &&
-    isSentenceLikeSelection(activeWatchSegment.text)
-      ? activeWatchSegment
+    heldWatchSegment !== null &&
+    isSentenceLikeSelection(heldWatchSegment.text)
+      ? heldWatchSegment
       : null;
   const explainDictationSegment =
     btwConfigured &&
@@ -2363,12 +2379,12 @@ export function PlayerScreen({
             vi.source !== 'ai'
           }
           copy={translationCopy}
-          enText={activeWatchSegment?.text ?? null}
+          enText={heldWatchSegment?.text ?? null}
           onClearVideoCache={vi.clearVideoCache}
           onClose={() => setTranslationSheetOpen(false)}
           onRetry={vi.retry}
           triggerRef={translationTriggerRef}
-          viText={activeViText}
+          viText={heldViText}
         />
       ) : null}
 

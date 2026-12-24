@@ -243,4 +243,81 @@ describe('useViTranslation invariants', () => {
     expect(mocks.loadViTrack).not.toHaveBeenCalled();
     expect(mocks.nativeFetch).not.toHaveBeenCalled();
   });
+
+  const preferAi = () =>
+    ({
+      ...baseProps().settings,
+      preferAiOverOnDevice: true,
+    }) as never;
+
+  it('keeps the AI rows and their source through a silent gap', async () => {
+    await render(baseProps({ settings: preferAi() }));
+    await until(() => latest?.source === 'ai' && latest.phase === 'ready');
+    const before = [...(latest?.bySegmentId ?? [])];
+    expect(before.length).toBeGreaterThan(0);
+
+    await render(baseProps({ settings: preferAi(), activeSegmentId: null }));
+    await flush();
+
+    expect(latest?.source).toBe('ai');
+    expect(latest?.phase).toBe('ready');
+    expect([...(latest?.bySegmentId ?? [])]).toEqual(before);
+  });
+
+  it('keeps a window that is still running when a gap starts', async () => {
+    let held = true;
+    const waiting: Array<() => void> = [];
+    const respond = mocks.nativeFetch.getMockImplementation()!;
+    mocks.nativeFetch.mockImplementation(async (url: string, init) => {
+      if (held) {
+        await new Promise<void>((resolve) => waiting.push(resolve));
+      }
+      return respond(url, init);
+    });
+    await render(baseProps({ settings: preferAi() }));
+    await until(() => waiting.length > 0);
+
+    await render(baseProps({ settings: preferAi(), activeSegmentId: null }));
+    held = false;
+    await act(async () => waiting.forEach((resolve) => resolve()));
+    await until(() => latest?.source === 'ai');
+
+    expect(latest?.bySegmentId.get('seg_0')).toBe('Xin chào thế giới.');
+  });
+
+  it('never replaces an AI line with a YouTube one', async () => {
+    const many: Segment[] = Array.from({ length: 6 }, (_, index) => ({
+      id: `seg_${index * 1_000}`,
+      startMs: index * 1_000,
+      endMs: (index + 1) * 1_000,
+      text: `Sentence number ${index}.`,
+    }));
+    mocks.loadViTrack.mockResolvedValue({
+      ok: true,
+      record: {
+        segments: many.map((item, index) => ({
+          ...item,
+          text: `Dòng YouTube ${index}.`,
+        })),
+        translated: true,
+      },
+    });
+    const props = (activeSegmentId: string) =>
+      baseProps({ settings: preferAi(), enSegments: many, activeSegmentId });
+    await render(props('seg_0'));
+    await until(() => latest?.source === 'ai' && latest.phase === 'ready');
+    const ai = latest!.bySegmentId.get('seg_0');
+
+    // The provider fails for the next window.
+    mocks.nativeFetch.mockResolvedValue({
+      ok: false,
+      status: 500,
+      json: async () => ({}),
+    });
+    await render(props('seg_5000'));
+    await until(() => latest?.source === 'youtube-fallback');
+
+    expect(latest?.bySegmentId.get('seg_0')).toBe(ai);
+    expect(latest?.bySegmentId.get('seg_5000')).toBe('Dòng YouTube 5.');
+  });
 });

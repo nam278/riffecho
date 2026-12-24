@@ -15,11 +15,14 @@
  * sentence and only resolves the model catalog when an AI route
  * actually runs. The probe decides "configured" from key presence
  * alone, so `auto` without Ưu tiên AI performs no AI network traffic.
+ * A silent gap between sentences changes nothing: the window keeps the
+ * last sentence, its source and its rows. A fallback only fills the rows
+ * the AI has not translated; an AI line is never replaced.
  * Inert (`off`, no fetch, no rows kept) unless `enabled` — the Player
  * only enables it in Xem, so Nghe chép/Luyện never see VI text. EN
  * transcript and progress are never touched by a translation failure.
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { createAiSessionId, type AiFailureKind } from '@riff/lib/ai';
 import type { Segment, TranscriptFailureReason } from '@riff/lib/messages';
@@ -85,8 +88,17 @@ export function useViTranslation(input: {
   enabled: boolean;
   settings: MobileTranslationSettings & AiSettingsSnapshot;
 }): ViTranslationState {
-  const { storage, videoId, enSegments, activeSegmentId, enabled, settings } =
-    input;
+  const { storage, videoId, enSegments, enabled, settings } = input;
+  const lastActiveRef = useRef<{ videoId: string; id: string } | null>(null);
+  if (!enabled) lastActiveRef.current = null;
+  else if (input.activeSegmentId !== null) {
+    lastActiveRef.current = { videoId, id: input.activeSegmentId };
+  }
+  /** The sentence being translated: the last one heard, through gaps. */
+  const activeSegmentId =
+    lastActiveRef.current?.videoId === videoId
+      ? lastActiveRef.current.id
+      : null;
   const [retryNonce, setRetryNonce] = useState(0);
   const [phase, setPhase] = useState<ViPhase>('off');
   const [source, setSource] = useState<ViRowSource | null>(null);
@@ -178,7 +190,6 @@ export function useViTranslation(input: {
       kind: AiFailureKind | null,
     ) => {
       setCues(record.segments);
-      setAiRows(new Map());
       setTranslated(record.translated);
       setFailureReason(null);
       setAiFailureKind(kind);
@@ -404,8 +415,13 @@ export function useViTranslation(input: {
     return segmentTranslationsFromCues(enSegments, cues);
   }, [active, cues, enSegments]);
 
-  const bySegmentId: ReadonlyMap<string, string> =
-    active && source === 'ai' ? aiRows : youtubeRows;
+  const bySegmentId = useMemo<ReadonlyMap<string, string>>(() => {
+    if (!active) return youtubeRows;
+    if (source === 'ai') return aiRows;
+    return aiRows.size === 0
+      ? youtubeRows
+      : new Map([...youtubeRows, ...aiRows]);
+  }, [active, aiRows, source, youtubeRows]);
 
   const retry = useCallback(() => setRetryNonce((n) => n + 1), []);
 

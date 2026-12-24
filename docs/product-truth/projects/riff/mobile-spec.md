@@ -253,6 +253,7 @@ type Route =
 ```
 
 - Video sticky trên cùng; transcript cuộn dưới.
+- **Thanh dịch qua khoảng lặng (2026-12-24):** khoảng lặng không đổi gì ở thanh dịch: giữ câu vừa nghe, nguồn, bản dịch và nút **Giải thích** (chỉ highlight và phụ đề trong video tắt theo luật dưới). Dòng AI đã hiện không bao giờ bị dòng YouTube thay: khi AI lỗi, fallback chỉ lấp các câu AI chưa dịch. Panel extension vốn đã giữ câu qua khoảng lặng.
 - **Khoảng lặng ngắn (2026-12-24):** câu giờ kết thúc ngay sau từ cuối, nên highlight và phụ đề trong video giữ câu vừa qua nếu câu sau bắt đầu trong vòng 1,5s; lặng dài hơn thì ẩn.
 - Câu đang phát highlight; seek bằng nút **Phát** riêng từng dòng (`startMs + 50ms` qua `seekToSegment`) — bấm vào chữ không seek nữa (#210, quyết định chủ app 2026-12-13: hàng thụ động để chừa mặt cho tra từ bằng tap).
 - Auto-scroll bật/tắt trong Settings → Thiết lập chung; tạm dừng auto-scroll 3s sau khi người dùng chạm transcript.
