@@ -55,3 +55,50 @@ describe('typing in Nghe chép', () => {
     expect(ext.panel().dictation.draft).toBe('climate');
   });
 });
+
+describe('the last sentence of Nghe chép', () => {
+  async function onTheLast() {
+    ext = await startExtension();
+    await ext.run(() => ext.panel().handleModeChange('dictation'));
+    await ext.wait(1500);
+    await ext.run(() => ext.panel().handleSegmentSelect('seg_9000'));
+    await ext.wait(1500);
+    expect(ext.panel().dictation.currentSegment?.id).toBe('seg_9000');
+  }
+
+  it('leads to the first unanswered one once it is answered', async () => {
+    await onTheLast();
+    await ext.run(() => ext.panel().dictation.updateDraft('third sentence'));
+    await ext.run(() => ext.panel().dictation.check());
+
+    expect(ext.panel().dictation.canNext).toBe(true);
+    await ext.run(() => ext.panel().dictation.next());
+    await ext.wait(300);
+
+    expect(ext.panel().dictation.currentSegment?.id).toBe('seg_1000');
+    expect(ext.clock.paused).toBe(false);
+  });
+
+  it('leads there on Bỏ qua too', async () => {
+    await onTheLast();
+
+    await ext.run(() => ext.panel().dictation.skip());
+
+    expect(ext.panel().dictation.currentSegment?.id).toBe('seg_1000');
+  });
+});
+
+describe('Dừng in Nghe chép', () => {
+  it('silences the pass and does not start it again', async () => {
+    ext = await startExtension();
+    await ext.run(() => ext.panel().handleModeChange('dictation'));
+    await ext.wait(300);
+    expect(ext.clock.paused).toBe(false);
+
+    await ext.run(() => ext.panel().dictation.stop());
+    await ext.wait(3000);
+
+    expect(ext.clock.paused).toBe(true);
+    expect(ext.clock.now()).toBeLessThan(1.7);
+  });
+});

@@ -11,6 +11,13 @@ import { cn } from '@/lib/utils';
 export const QUIET_NAV_ROW_CLASS =
   '[&>button]:border-transparent! [&>button]:bg-transparent! [&>button]:shadow-none!';
 
+/**
+ * Fills the middle button (Câu sau) of that row: the next step after an
+ * answer. The extra `nth-child` beats the quiet rules above.
+ */
+export const FILLED_NEXT =
+  '[&>button:nth-child(2)]:border-foreground! [&>button:nth-child(2)]:bg-primary! [&>button:nth-child(2)]:text-primary-foreground! [&>button:nth-child(2):active]:bg-primary/80!';
+
 export type SentenceNavRowProps = {
   className?: string;
   /** Disables the whole row while a take is recording or playback is busy. */

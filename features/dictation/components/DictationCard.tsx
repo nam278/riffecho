@@ -1,4 +1,4 @@
-import { Check, Eye, RotateCcw, SlidersHorizontal } from 'lucide-react';
+import { Check, Eye, RotateCcw, SlidersHorizontal, Square } from 'lucide-react';
 import {
   useEffect,
   useId,
@@ -14,6 +14,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { DictationResultView } from '@/components/DictationResultView';
 import { IDLE_CHECK_CLASS } from '@/components/idle-check';
 import {
+  FILLED_NEXT,
   QUIET_NAV_ROW_CLASS,
   SentenceNavRow,
 } from '@/components/SentenceNavRow';
@@ -45,6 +46,11 @@ type DictationCardProps = {
   translation: string | null;
   /** True while the exposed sentence's translation is in flight. */
   translating: boolean;
+  /** The sentence is being played; the replay button becomes Dừng. */
+  playing?: boolean;
+  /** The recap is on screen, so no step is singled out. */
+  summaryShown?: boolean;
+  onStop?: () => void;
   onPlay: () => void;
   onRateChange: (rate: DictationRate) => void;
   onDraftChange: (draft: string) => void;
@@ -94,6 +100,9 @@ export function DictationCard({
   sentence,
   translation,
   translating,
+  playing = false,
+  summaryShown = false,
+  onStop,
   onPlay,
   onRateChange,
   onDraftChange,
@@ -114,6 +123,13 @@ export function DictationCard({
   const result = checkedEntry?.result ?? revealedEntry?.result ?? null;
   const typedWords = dictationWordCount(draft);
   const canCheck = !disabled && !answered && typedWords > 0;
+  // After an answer the step is Câu sau, unless the recap has taken over or
+  // there is nowhere left to go.
+  const nextIsStep = answered && canNext && !summaryShown && !disabled;
+  // While the sentence plays, the replay button is Dừng.
+  const playIcon = playing ? <Square aria-hidden="true" /> : <RotateCcw aria-hidden="true" />;
+  const playLabel = playing ? 'Dừng' : 'Phát lại';
+  const playAction = playing ? onStop : onPlay;
   // The panel above unfolds when typing ends, which moves the card. A press
   // on one of the card's own buttons blurs the field first, so typing lasts
   // while the focus or a press stays in the card.
@@ -376,14 +392,14 @@ export function DictationCard({
           <Button
             className="w-full font-black"
             disabled={disabled}
-            onClick={onPlay}
+            onClick={playAction}
             size="sm"
-            title="Ctrl/Cmd+Enter"
+            title={playing ? undefined : 'Ctrl/Cmd+Enter'}
             type="button"
             variant="outline"
           >
-            <RotateCcw aria-hidden="true" />
-            Phát lại
+            {playIcon}
+            {playLabel}
           </Button>
           <Button
             className="w-full font-black"
@@ -410,14 +426,14 @@ export function DictationCard({
             <Button
               className={THIRD_ACTION}
               disabled={disabled}
-              onClick={onPlay}
+              onClick={playAction}
               size="sm"
-              title="Ctrl/Cmd+Enter"
+              title={playing ? undefined : 'Ctrl/Cmd+Enter'}
               type="button"
               variant="outline"
             >
-              <RotateCcw aria-hidden="true" />
-              <span className="truncate">Phát lại</span>
+              {playIcon}
+              <span className="truncate">{playLabel}</span>
             </Button>
             <Button
               className={THIRD_ACTION}
@@ -447,7 +463,7 @@ export function DictationCard({
       )}
 
       <SentenceNavRow
-        className={`shrink-0 ${QUIET_NAV_ROW_CLASS}`}
+        className={`shrink-0 ${QUIET_NAV_ROW_CLASS} ${nextIsStep ? FILLED_NEXT : ''}`}
         disabled={disabled}
         nextDisabled={!canNext}
         onNext={onNext}

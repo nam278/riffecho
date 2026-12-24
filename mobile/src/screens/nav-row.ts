@@ -4,11 +4,6 @@
  */
 import { QUIET_NAV_ROW_CLASS } from '@riff/components/SentenceNavRow';
 
-export const QUIET_NAV_ROW = `${QUIET_NAV_ROW_CLASS} [&>button]:min-h-11 [&>button]:text-[13px] [&>button:active]:bg-muted!`;
+export { FILLED_NEXT } from '@riff/components/SentenceNavRow';
 
-/**
- * Fills the middle button (Câu sau) of that row: the next step after a Nghe
- * chép check (§6.4). The extra `nth-child` beats the quiet rules above.
- */
-export const FILLED_NEXT =
-  '[&>button:nth-child(2)]:border-foreground! [&>button:nth-child(2)]:bg-primary! [&>button:nth-child(2)]:text-primary-foreground! [&>button:nth-child(2):active]:bg-primary/80!';
+export const QUIET_NAV_ROW = `${QUIET_NAV_ROW_CLASS} [&>button]:min-h-11 [&>button]:text-[13px] [&>button:active]:bg-muted!`;

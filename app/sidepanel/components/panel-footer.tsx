@@ -131,11 +131,14 @@ export function PanelFooter({ panel }: PanelFooterProps) {
           onRetry={dictation.retry}
           onReveal={dictation.reveal}
           onSkip={dictation.skip}
+          onStop={dictation.stop}
           onTypingChange={setTyping}
+          playing={view.loopPhase === 'playing'}
           rate={dictation.rate}
           sentence={currentSegment.text}
           skipped={dictation.skipped}
           startMs={currentSegment.startMs}
+          summaryShown={dictation.complete}
           total={dictation.total}
           translating={translating}
           translation={translation.translation}

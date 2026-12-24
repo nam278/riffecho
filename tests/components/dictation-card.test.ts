@@ -270,8 +270,11 @@ describe('DictationCard typing while its own buttons are used', () => {
     await fire(check, 'pointerdown');
     await act(async () => check.focus());
     expect(typing()).toBe(true);
-    await fire(check, 'pointerup');
-    await act(async () => check.click());
+    // A browser sends the click in the same task as the release.
+    await act(async () => {
+      check.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+      check.click();
+    });
     await settle();
 
     expect(onCheck).toHaveBeenCalledTimes(1);
@@ -286,8 +289,11 @@ describe('DictationCard typing while its own buttons are used', () => {
     await fire(check, 'pointerdown');
     await act(async () => field.blur());
     expect(typing()).toBe(true);
-    await fire(check, 'pointerup');
-    await act(async () => check.click());
+    // A browser sends the click in the same task as the release.
+    await act(async () => {
+      check.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+      check.click();
+    });
     await settle();
 
     expect(onCheck).toHaveBeenCalledTimes(1);
@@ -415,5 +421,50 @@ describe('DictationCard during an ad', () => {
 
     await act(async () => root.unmount());
     host.remove();
+  });
+});
+
+const buttons = (node: HTMLElement) =>
+  [...node.querySelectorAll('button')].map((item) => item.textContent?.trim());
+const navRow = (node: HTMLElement) =>
+  node.querySelector('[aria-label="Câu sau"]')!.parentElement!.className;
+const answered = {
+  draft: 'two green planets',
+  entry: {
+    status: 'checked',
+    typed: 'two green planets',
+    result: checkDictation('two green planets', 'two green planets')!,
+  },
+};
+
+describe('DictationCard while the sentence plays', () => {
+  it.each([
+    ['before an answer', {}],
+    ['after a check', answered],
+  ])('offers Dừng in place of Phát lại %s', (_name, patch) => {
+    const node = render({ ...patch, playing: true });
+
+    expect(buttons(node)).toContain('Dừng');
+    expect(buttons(node)).not.toContain('Phát lại');
+  });
+});
+
+describe('the next step after an answer', () => {
+  const filledNext = '[&>button:nth-child(2)]:bg-primary!';
+
+  it('fills Câu sau, and nothing else', () => {
+    const node = render(answered);
+
+    expect(navRow(node)).toContain(filledNext);
+    expect(filled(node)).toEqual([]);
+  });
+
+  it.each([
+    ['before an answer', {}],
+    ['with the recap on screen', { ...answered, summaryShown: true }],
+    ['with nowhere to go', { ...answered, canNext: false }],
+    ['during an ad', { ...answered, disabled: true }],
+  ])('leaves the row quiet %s', (_name, patch) => {
+    expect(navRow(render(patch))).not.toContain(filledNext);
   });
 });

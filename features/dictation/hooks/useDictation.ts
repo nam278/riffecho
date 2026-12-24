@@ -35,6 +35,7 @@ import {
   dictationSkippedIds,
   dictationSummary,
   dictationWordCount,
+  hasDictationGapElsewhere,
   isDictationComplete,
   moveDictation,
   retryDictationSegment,
@@ -44,6 +45,7 @@ import {
   setDictationIgnoreEdgeExtras,
   setDictationRate,
   skipDictationSegment,
+  toFirstUnanswered,
   writeDictationSession,
   type DictationBypassAction,
   type DictationEntry,
@@ -117,6 +119,7 @@ export type DictationController = {
   retry: () => void;
   /** Làm lại từ đầu: fresh session at the first sentence, then one pass. */
   restart: () => void;
+  stop: () => void;
   /** Invalidate queued/in-flight playback before leaving the mode. */
   cancel: () => void;
 };
@@ -630,7 +633,12 @@ export function useDictation(input: UseDictationInput): DictationController {
       if (!active || segments === null || session === null) {
         return;
       }
-      const next = moveDictation(session, segments, delta);
+      const moved = moveDictation(session, segments, delta);
+      // `moveDictation` keeps the same session at the last sentence.
+      const next =
+        moved === session && delta === 1
+          ? toFirstUnanswered(session, segments)
+          : moved;
       if (next === session) {
         return;
       }
@@ -651,9 +659,13 @@ export function useDictation(input: UseDictationInput): DictationController {
     if (!active || segments === null || session === null) {
       return;
     }
-    const next = skipDictationSegment(session, segments);
+    const skippedSession = skipDictationSegment(session, segments);
+    const next =
+      dictationCurrentIndex(session, segments) === segments.length - 1
+        ? toFirstUnanswered(skippedSession, segments)
+        : skippedSession;
     writeSession(videoKey, next);
-    // Skipping the last sentence marks it but has nowhere to advance to.
+    // With no gap left, skipping the last sentence has nowhere to advance to.
     if (next.currentSegmentId !== session.currentSegmentId) {
       playSessionSegment(
         `${videoKey}|${next.currentSegmentId}`,
@@ -739,7 +751,11 @@ export function useDictation(input: UseDictationInput): DictationController {
     [currentSegment],
   );
 
+  /** Dừng: silence the running pass without asking for another. */
+  const stop = useCallback(() => stopPlayback(), [stopPlayback]);
+
   return {
+    stop,
     session,
     currentSegment,
     currentIndex,
@@ -756,7 +772,12 @@ export function useDictation(input: UseDictationInput): DictationController {
     wordCount,
     rate: session?.rate ?? DEFAULT_DICTATION_RATE,
     canPrevious: currentIndex > 0,
-    canNext: currentIndex >= 0 && segments !== null && currentIndex < segments.length - 1,
+    canNext:
+      currentIndex >= 0 &&
+      segments !== null &&
+      (currentIndex < segments.length - 1 ||
+        (session !== null &&
+          hasDictationGapElsewhere(session, segments, currentIndex))),
     play,
     select,
     next,

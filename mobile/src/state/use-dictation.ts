@@ -17,6 +17,7 @@ import {
   dictationDraft,
   dictationEntry,
   dictationSummary,
+  hasDictationGapElsewhere,
   isDictationComplete,
   moveDictation,
   retryDictationSegment,
@@ -25,6 +26,7 @@ import {
   setDictationDraft,
   setDictationRate,
   skipDictationSegment,
+  toFirstUnanswered,
   type DictationBypassAction,
   type DictationEntry,
   type DictationRate,
@@ -43,18 +45,6 @@ import {
 } from '@/state/library';
 
 const SAVE_DEBOUNCE_MS = 250;
-
-/**
- * From the last sentence, go back to the first one with no entry so the
- * summary stays reachable (mobile spec §6.4). No gap keeps the session.
- */
-function toFirstUnanswered(
-  session: DictationSession,
-  segments: readonly Segment[],
-): DictationSession {
-  const gap = segments.find((segment) => !session.entries[segment.id]);
-  return gap ? selectDictationSegment(session, gap.id, segments) : session;
-}
 
 export type DictationSessionView = {
   loaded: boolean;
@@ -261,9 +251,7 @@ export function useDictationSession(
   const gapElsewhere = useMemo(
     () =>
       session !== null &&
-      segments.some(
-        (item, index) => index !== currentIndex && !session.entries[item.id],
-      ),
+      hasDictationGapElsewhere(session, segments, currentIndex),
     [currentIndex, segments, session],
   );
 
