@@ -157,43 +157,85 @@ function removeNoise(raw: string): { clean: string; breaks: number[] } {
 /* -------------------------------------------------------------------------- */
 
 /**
- * Human caption tracks, English and translated, often open with who made them.
- * Such a cue is nobody speaking.
+ * Human caption tracks, English and translated, often open or close with who
+ * made them. Such a cue is nobody speaking.
  */
-const CREDIT_LABEL = new RegExp(
-  [
+const CREDIT_LABELS = [
     '(?:transcriber|translator|reviewer|editor)s?\\s*:',
     '(?:translated|reviewed|transcribed|subtitled|captioned)\\s+by(?![\\p{L}])\\s*:?',
     '(?:subtitles?|captions?|captioning|subtitling)\\s+by(?![\\p{L}])\\s*:?',
     '(?:(?:người\\s+)?(?:dịch|biên\\s+dịch|phiên\\s+dịch|hiệu\\s+đính|duyệt|chép\\s+lời|đánh\\s+giá|xem\\s+xét)|dịch\\s+giả|biên\\s+tập|phụ\\s+đề|chuyển\\s+ngữ)\\s*:',
     '(?:dịch|biên\\s+dịch|hiệu\\s+đính|phụ\\s+đề)\\s+bởi(?![\\p{L}])\\s*:?',
-  ].join('|'),
-  'giu',
-);
+];
+/** Captured, so `split` keeps each label beside the names after it. */
+const CREDIT_LABEL = new RegExp(`(${CREDIT_LABELS.join('|')})`, 'giu');
 /** Words a list of names may hold without a capital. */
 const CREDIT_JOINERS = new Set(['and', 'và', 'the', 'community']);
 const MAX_CREDIT_NAMES = 8;
+/** Capitalised or not, none of these is anybody's name. */
+const NOT_NAMES = new Set(
+  (
+    'yes no ok okay we i you she they it this that these those thank thanks ' +
+    'what why how is are was were not very here there now so well please ' +
+    'sorry hello nothing never our your their'
+  ).split(' '),
+);
+
+/** Whether `token` can be a name after a label written like that. */
+function isName(token: string, capsLabel: boolean): boolean {
+  // "I." is an initial, "I" is not.
+  if (CREDIT_JOINERS.has(token) || /^\p{Lu}\.$/u.test(token)) return true;
+  if (!/^\p{Lu}/u.test(token) || NOT_NAMES.has(token.toLowerCase())) {
+    return false;
+  }
+  // Beside a label in capitals, a word in capitals is as likely speech.
+  return !capsLabel || /\p{Ll}/u.test(token);
+}
 
 /** Whether the whole cue is credit labels, each followed only by names. */
 export function isCreditCue(text: string): boolean {
-  const [before, ...named] = text
+  const [before, ...parts] = text
     .normalize('NFC')
     .replace(/\s+/g, ' ')
     .trim()
     .split(CREDIT_LABEL);
-  if (before !== '' || named.length === 0) return false;
-  return named.every((names) => {
-    const tokens = names
+  if (before !== '' || parts.length === 0) return false;
+  for (let index = 0; index < parts.length; index += 2) {
+    const capsLabel = !/\p{Ll}/u.test(parts[index]!);
+    const tokens = parts[index + 1]!
       .split(/[\s,;|&/]+/)
-      .map((token) => token.replace(/^[-–—.()]+|[-–—.()]+$/g, ''))
-      .filter(Boolean);
-    return (
-      tokens.length <= MAX_CREDIT_NAMES &&
-      tokens.every(
-        (token) => /^\p{Lu}/u.test(token) || CREDIT_JOINERS.has(token),
+      .map((token) => token.replace(/^[-–—.()]+|[-–—()]+$/g, ''))
+      .map((token) =>
+        /^\p{Lu}\.$/u.test(token) ? token : token.replace(/\.+$/, ''),
       )
-    );
-  });
+      .filter(Boolean);
+    if (
+      tokens.length > MAX_CREDIT_NAMES ||
+      !tokens.every((token) => isName(token, capsLabel))
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/** Whether somebody says something in the cue. */
+function isSpoken(cue: CaptionCue): boolean {
+  return !isCreditCue(cue.text) && SPOKEN.test(removeNoise(cue.text).clean);
+}
+
+/**
+ * `sorted` without the credits before the first and after the last spoken
+ * cue. In between, the same words are somebody speaking.
+ */
+function withoutCredits(sorted: readonly CaptionCue[]): CaptionCue[] {
+  const first = sorted.findIndex(isSpoken);
+  let last = sorted.length - 1;
+  while (last > first && !isSpoken(sorted[last]!)) last -= 1;
+  return sorted.filter(
+    (cue, index) =>
+      (first >= 0 && index > first && index < last) || !isCreditCue(cue.text),
+  );
 }
 
 type Piece = { text: string; offsetMs: number };
@@ -303,9 +345,9 @@ const EMPTY_BREAK: TimedToken = {
 };
 
 function timedWords(cues: readonly CaptionCue[]): Word[] {
-  const sorted = cues
-    .filter((cue) => !isCreditCue(cue.text))
-    .sort((a, b) => a.startMs - b.startMs);
+  const sorted = withoutCredits(
+    [...cues].sort((a, b) => a.startMs - b.startMs),
+  );
   // The next later start of each cue, found in one backward pass.
   const nextStarts = new Array<number>(sorted.length);
   let later = Number.POSITIVE_INFINITY;
@@ -575,10 +617,11 @@ export function mergeCuesIntoSegments(cues: readonly CaptionCue[]): Segment[] {
  * sentence a line belongs to.
  */
 export function captionLines(cues: readonly CaptionCue[]): Segment[] {
-  const sorted = [...cues].sort((a, b) => a.startMs - b.startMs);
+  const sorted = withoutCredits(
+    [...cues].sort((a, b) => a.startMs - b.startMs),
+  );
   const lines: Segment[] = [];
   for (const cue of sorted) {
-    if (isCreditCue(cue.text)) continue;
     const text = removeNoise(cue.text)
       .clean.replace(new RegExp(`${CENSOR_MARK}+`, 'g'), '[ __ ]')
       .replace(/\s+/g, ' ')

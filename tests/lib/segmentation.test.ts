@@ -57,8 +57,8 @@ function expectWellFormed(segments: readonly Segment[]) {
 }
 
 describe('parser version', () => {
-  it('is 5, so cached transcripts re-segment', () => {
-    expect(PARSER_VERSION).toBe(5);
+  it('is 6, so cached transcripts re-segment', () => {
+    expect(PARSER_VERSION).toBe(6);
   });
 });
 
@@ -66,7 +66,9 @@ describe('credit cues', () => {
   it.each([
     'Transcriber: Trang Nguyen\nReviewer: Hồng Khánh LÊ',
     'Translator: Nhu PHAM Reviewer: Ai Van Tran',
-    'TRANSLATOR: ANH TRAN',
+    'TRANSLATOR: Anh Tran',
+    'Translator: ANH TRAN',
+    'TRANSLATOR: J. Smith',
     'Translated by John Smith.',
     'Subtitles by the Amara.org community',
     'Captioning by CaptionMax',
@@ -85,8 +87,41 @@ describe('credit cues', () => {
     'Người dịch giỏi luôn đọc hết câu.',
     'My translator, Anna, is here.',
     'Reviewed by 2015, the plan was dead.',
+    // In capitals a sentence looks like a list of names.
+    'TRANSLATOR: WE ARE VERY HAPPY',
+    'TRANSLATOR: ANH TRAN',
+    // Ordinary words are not names.
+    'Editor: No.',
+    'Translator: Thank You',
+    'Reviewer: Yes',
+    'Transcriber: I',
+    'Editor: We Do',
+    'Editor: This',
+    'TRANSLATOR: GO ON',
   ])('keeps %j', (speech) => {
     expect(isCreditCue(speech)).toBe(false);
+  });
+
+  it('drops them only before the first and after the last spoken cue', () => {
+    const body = doc(
+      run(0, '[Music]', 100),
+      run(1000, 'Transcriber: Trang Nguyen', 100),
+      run(4000, 'So this is where my talk begins today.', 400),
+      run(8000, 'Editor: Anna Lee', 400),
+      run(12000, 'And that is the end of my talk for today.', 400),
+      run(17000, 'Reviewer: Peter Van', 100),
+      run(19000, '[Applause]', 100),
+    );
+    const spoken = texts(body).join(' ');
+    expect(spoken).toContain('Editor: Anna Lee');
+    expect(spoken).not.toContain('Transcriber');
+    expect(spoken).not.toContain('Reviewer');
+    const parsed = parseTranscriptBody(body, undefined, { perCue: true });
+    expect(parsed.ok && parsed.segments.map((line) => line.text)).toEqual([
+      'So this is where my talk begins today.',
+      'Editor: Anna Lee',
+      'And that is the end of my talk for today.',
+    ]);
   });
 
   it('leaves them out of the sentences and of translated lines', () => {
