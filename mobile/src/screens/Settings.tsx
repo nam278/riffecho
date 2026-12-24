@@ -1814,7 +1814,7 @@ function Segmented<T extends string>({
   options: ReadonlyArray<{ value: T; label: string }>;
   value: T;
   onChange: (value: T) => void;
-  /** Five equal columns on one row (the skins) instead of wrapping. */
+  /** Five equal columns on one row (the skins); a long name breaks inside its cell. */
   oneRow?: boolean;
 }) {
   return (
@@ -1833,7 +1833,7 @@ function Segmented<T extends string>({
         <ToggleGroupItem
           className={`min-h-11 rounded-md font-black data-[pressed]:bg-primary data-[pressed]:text-primary-foreground ${
             oneRow
-              ? 'min-w-0 px-0 text-xs whitespace-nowrap'
+              ? 'min-w-0 px-0 text-xs leading-tight whitespace-normal'
               : 'flex-1 basis-[28%] px-2 text-sm'
           }`}
           key={option.value}

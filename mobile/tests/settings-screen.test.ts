@@ -189,7 +189,8 @@ describe('Cài đặt layout', () => {
     for (const item of items) {
       expect(item.className).toContain('min-h-11');
       expect(item.className).toContain('text-xs');
-      expect(item.className).toContain('whitespace-nowrap');
+      // A long name breaks inside its cell instead of covering the next one.
+      expect(item.className).toContain('whitespace-normal');
     }
     // Other segmented controls keep their layout.
     expect(
@@ -247,5 +248,28 @@ describe('Cài đặt layout', () => {
       [{ aiBtwEnabled: true }],
       [{ aiBtwEnabled: false }],
     ]);
+  });
+
+  it('stacks the Tàng Kinh Các count between its title and hint', async () => {
+    const storage = {
+      ...fakeStorage(),
+      getDictationGame: vi.fn(async () => ({
+        journey: { scriptures: ['chapter-1'], ngos: ['ngo-1', 'ngo-2'] },
+      })),
+    };
+    const container = await mount(
+      createElement(SettingsScreen, {
+        storage: storage as never,
+        onOpenLibrary: vi.fn(),
+      }),
+    );
+    const row = [...container.querySelectorAll('button')].find((button) =>
+      button.textContent?.includes('Tàng Kinh Các'),
+    );
+    const count = row?.querySelector('[aria-live="polite"]');
+    expect(count?.textContent).toMatch(/1\/27 trang.*2\/243 ngộ/);
+    // One text column, so the count never takes width from the words.
+    expect(count?.previousElementSibling?.textContent).toBe('Tàng Kinh Các');
+    expect(count?.nextElementSibling?.textContent).toContain('Đọc trang kinh');
   });
 });
