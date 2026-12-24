@@ -522,7 +522,7 @@ Plugin:
 |---|---|---|
 | HTTP native | `@capacitor/core` → `CapacitorHttp` | 9.2.x |
 | Back button / app state | `@capacitor/app` | 9.0.x |
-| Keyboard | `@capacitor/keyboard` | 9.0.x |
+| Keyboard | không plugin (`visualViewport`) | — |
 | Share | `@capacitor/share` | 9.0.x |
 | Ghi file tạm cho share | `@capacitor/filesystem` | 9.0.x |
 | OS STT | `@capgo/capacitor-speech-recognition` | 9.0.x |
@@ -981,7 +981,7 @@ Nguồn hiệu lực trên mobile:
 
 - **Share:** game canvas `toBlob` → `Filesystem.writeFile` vào `Cache` → `Share.share({ files: [uri] })`; fallback `navigator.share` nếu có.
 - **Back:** `@capacitor/app` `backButton` → `navigation.back()`.
-- **Keyboard:** `@capacitor/keyboard` `resize: 'body'`; input trong sheet dùng `scrollIntoView` khi focus.
+- **Keyboard:** không dùng plugin bàn phím; bottom sheet tự nằm trong phần nhìn thấy phía trên bàn phím theo `visualViewport` (§6.8).
 - **Safe area:** CSS `env(safe-area-inset-*)`; status bar style theo theme **của app**, không theo thiết bị (2026-12-24): `setSystemBarsStyle` — theme `system` → `Default`, tối → `Dark`, sáng → `Light` (best-effort). Trên iOS chỉ đổi màu chữ status bar là chưa đủ (máy tối + app sáng vẫn có dải mờ xám, bàn phím tối, vùng đen sau bàn phím), nên plugin nội bộ `AppAppearance` (`ios/App/App/CapacitorView.swift`) đặt `overrideUserInterfaceStyle` cho view controller và window theo theme app; `system` gỡ override để `prefers-color-scheme` lại theo thiết bị. Android không đổi.
 - **Splash:** ẩn sau khi load index + apply theme.
 - **Theme boot:** đọc theme từ IDB trước render (hoặc inline script đọc localStorage mirror) để tránh flash; mirror theme vào `localStorage` như extension.

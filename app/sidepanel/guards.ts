@@ -77,7 +77,9 @@ export function isVideoState(value: unknown): value is VideoState {
     typeof value.hasVideo === 'boolean' &&
     typeof value.isLive === 'boolean' &&
     typeof value.isAd === 'boolean' &&
-    typeof value.tabVisible === 'boolean'
+    typeof value.tabVisible === 'boolean' &&
+    (value.title === undefined || typeof value.title === 'string') &&
+    (value.channel === undefined || typeof value.channel === 'string')
   );
 }
 

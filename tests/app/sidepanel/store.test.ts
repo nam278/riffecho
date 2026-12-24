@@ -758,3 +758,15 @@ describe('riff store — a position saved before re-segmentation', () => {
     expect(store.getState().activeSegmentId).toBe(last.id);
   });
 });
+
+describe('the name the player gave', () => {
+  it('is updated when the channel arrives after the title', () => {
+    const store = createRiffStore();
+    store.getState().applyVideoState(videoState({ title: 'A talk', channel: '' }));
+    store
+      .getState()
+      .applyVideoState(videoState({ title: 'A talk', channel: 'A channel' }));
+
+    expect(store.getState().playerName?.channel).toBe('A channel');
+  });
+});

@@ -128,6 +128,26 @@ describe('Hỏi AI when space is short', () => {
     expect(log().className).toContain('overflow-y-auto');
   });
 
+  it('does not flip back and forth where the heights round apart', async () => {
+    await open();
+    const resize = async (height: number) => {
+      await act(async () => {
+        room = height;
+        resized.forEach((callback) => callback());
+      });
+    };
+    const short = () => !log().className.includes('overflow-y-auto');
+    await resize(100);
+    // Every block but the chat is 80px; the empty chat asks for nothing.
+    const needed = 80 * (parts().body.children.length - 1);
+
+    await resize(needed + 2);
+    expect(short()).toBe(true);
+    await resize(needed + 5);
+    expect(short()).toBe(false);
+    room = 1000;
+  });
+
   it('counts only what a small chat holds, not a full one', async () => {
     let held = 100;
     Object.defineProperty(HTMLElement.prototype, 'scrollHeight', {

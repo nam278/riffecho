@@ -62,16 +62,17 @@ function setAside(
 export function createVideoActions(set: Set, get: Get): VideoActions {
   // After the state itself, whose reset for a new video clears the name.
   const rememberName = ({ videoId, title, channel }: VideoState) => {
-    if (!videoId || typeof title !== 'string' || title === '') return;
+    if (!videoId || !title) return;
     const known = get().playerName;
-    if (known?.videoId === videoId && known.title === title) return;
-    set({
-      playerName: {
-        videoId,
-        title,
-        channel: typeof channel === 'string' ? channel : '',
-      },
-    });
+    const next = { videoId, title, channel: channel ?? '' };
+    if (
+      known?.videoId === videoId &&
+      known.title === title &&
+      known.channel === next.channel
+    ) {
+      return;
+    }
+    set({ playerName: next });
   };
 
   const actions: VideoActions = {
