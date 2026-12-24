@@ -191,7 +191,10 @@ video's captions and, if it does not know the current video's channel, that
 video's player reply; off, none of it is sent. Thumbnails
 and channel avatars load from YouTube's image servers. Results are memory-only;
 no search history is stored. A video the learner opens is kept in **Gần đây** on
-the device until deleted. A studied playlist is kept on the device as one
+the device until deleted (up to 200 videos / 30 MB, the oldest removed first;
+the 50 most recent are listed). A video studied only inside a playlist has no
+row of its own: deleting the playlist row keeps it, **Xoá toàn bộ dữ liệu**
+removes it, and so does the limit. A studied playlist is kept on the device as one
 entry (id, title, channel, video count, current video with its title, thumbnail
 address and place, last opened; at most 10, never its video list).
 

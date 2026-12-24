@@ -186,13 +186,19 @@ chuyển video** below:
 Results are kept in memory while the app runs and are never stored; RiffEcho
 keeps no search history. A video you open is kept in **Gần đây** on the device
 (title, channel, thumbnail address and where you are in it) until you delete
-it.
+it. The device keeps up to 200 videos with their captions and progress (30 MB);
+at the limit the one opened longest ago is removed. **Gần đây** lists the 50
+most recent; older ones are listed again as you delete newer rows.
 
 A playlist you study is remembered on the device as one entry: its id, title,
 channel and video count, the video you are on (id, title, thumbnail address and
 place in the list) and when you last opened it, up to 10 playlists. The list of
 its videos is not stored. Delete the entry from its row, or use **Xoá toàn bộ
 dữ liệu**.
+
+A video you only studied inside a playlist is kept on the device (captions and
+progress) without a row of its own. Deleting the playlist's row does not remove
+it: **Xoá toàn bộ dữ liệu** does, or the limit above once it is the oldest.
 
 ## Mobile app — reading (Trình duyệt dịch)
 
