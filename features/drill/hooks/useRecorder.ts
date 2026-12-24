@@ -425,6 +425,7 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
         return;
       }
       if (!paused) {
+        releaseStream();
         dispatch({ type: 'FAILED', error: 'pause-timeout' });
         toast.error(recorderErrorMessage('pause-timeout'));
         return;
@@ -472,6 +473,7 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
       try {
         recorder = new MediaRecorder(stream, recorderOptions);
       } catch {
+        releaseStream();
         dispatch({ type: 'FAILED', error: 'start-failed' });
         toast.error(recorderErrorMessage('start-failed'));
         return;
@@ -518,6 +520,10 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
         stopRecorder(recorder);
         dispatch({ type: 'FAILED', error: 'start-failed' });
         optionsRef.current.onRecordingAborted(takesRef.current.length > 0);
+        // A held take keeps the microphone for Thử lại; a newer run owns it.
+        if (runId === runIdRef.current && takesRef.current.length === 0) {
+          releaseStream();
+        }
         toast.error(recorderErrorMessage('start-failed'));
       });
       recorder.addEventListener('stop', () => {
@@ -529,6 +535,7 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
       try {
         recorder.start(RECORDER_CHUNK_MS);
       } catch {
+        releaseStream();
         dispatch({ type: 'FAILED', error: 'start-failed' });
         toast.error(recorderErrorMessage('start-failed'));
         return;
@@ -553,6 +560,7 @@ export function useRecorder(options: UseRecorderOptions): RecorderController {
       if (!didStart) {
         // `start` may still fire after the timeout; stop it then.
         discardRecorder();
+        releaseStream();
         dispatch({ type: 'FAILED', error: 'start-failed' });
         toast.error(recorderErrorMessage('start-failed'));
         return;

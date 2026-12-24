@@ -243,3 +243,105 @@ describe('leaving while a take is getting ready', () => {
     expect(microphone.live).toBe(1);
   });
 });
+
+describe('a take that fails before it records', () => {
+  /** Every recorder `start` leads to `after`, instead of or as well as normal. */
+  const onStart = (after: (recorder: MediaRecorder) => void) => {
+    const start = MediaRecorder.prototype.start;
+    return vi
+      .spyOn(MediaRecorder.prototype, 'start')
+      .mockImplementation(function (this: MediaRecorder) {
+        start.call(this);
+        after(this);
+      });
+  };
+  const broken = (recorder: MediaRecorder) =>
+    void act(async () => {
+      recorder.dispatchEvent(new Event('error'));
+    });
+  const press = async () => {
+    await ext.run(() => ext.panel().handleRecord());
+    await ext.wait(5000);
+  };
+  const inLuyen = async () => {
+    ext = await startExtension();
+    await ext.run(() => ext.panel().handleModeChange('practice'));
+    await ext.wait(2500);
+  };
+  const failures = {
+    'the video never pauses': () => {
+      vi.spyOn(ext.video, 'pause').mockImplementation(() => {});
+      void ext.video.play();
+    },
+    'the recorder cannot be made': () => {
+      vi.stubGlobal(
+        'MediaRecorder',
+        class {
+          static isTypeSupported = () => true;
+          constructor() {
+            throw new Error('NotSupportedError');
+          }
+        },
+      );
+    },
+    'the recorder refuses to start': () => {
+      vi.spyOn(MediaRecorder.prototype, 'start').mockImplementation(() => {
+        throw new Error('InvalidStateError');
+      });
+    },
+    'the recorder never starts': () => {
+      vi.spyOn(MediaRecorder.prototype, 'start').mockImplementation(() => {});
+    },
+    'the recorder errors': () => {
+      onStart((recorder) => window.setTimeout(() => broken(recorder), 1));
+    },
+  };
+
+  it.each(Object.entries(failures))(
+    'lets the microphone go when %s',
+    async (_way, breakIt) => {
+      await inLuyen();
+      breakIt();
+
+      await press();
+
+      expect(microphone.opened).toBe(1);
+      expect(ext.panel().recorder.error).not.toBeNull();
+      expect(microphone.live).toBe(0);
+    },
+  );
+
+  it('keeps it for the take already held when the recorder errors', async () => {
+    await inLuyen();
+    await press();
+    await ext.run(() => ext.panel().recorder.stop());
+    await ext.wait(500);
+    expect(ext.panel().activeTake).not.toBeNull();
+    onStart((recorder) => window.setTimeout(() => broken(recorder), 100));
+
+    await press();
+
+    expect(ext.panel().recorder.error).toBe('start-failed');
+    expect(microphone.live).toBe(1);
+  });
+
+  it('leaves a newer run its microphone when an old recorder errors', async () => {
+    await inLuyen();
+    let first: MediaRecorder | null = null;
+    onStart((recorder) => {
+      first ??= recorder;
+    });
+    await ext.run(() => ext.panel().handleRecord());
+    await ext.wait(1000);
+    // A riff change drops the run; the next one is recording.
+    await ext.run(() => ext.panel().recorder.reset());
+    await press();
+    expect(microphone.recording).toBe(1);
+    expect(microphone.live).toBe(1);
+
+    broken(first!);
+    await ext.wait(100);
+
+    expect(microphone.live).toBe(1);
+  });
+});
