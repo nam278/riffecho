@@ -136,7 +136,7 @@ const NGO_TEXTS = [
   'Thử việc nhận 85% lương. Bần tăng làm đúng 85% công việc, sếp bảo em tính toán quá.',
   'Gọi nhầm tên một anh suốt hai tuần, anh không sửa. Giờ cả phòng gọi anh bằng tên đó.',
   'Tới sớm nhất phòng để ghi điểm. Được giao giữ chìa khóa, từ nay tới muộn là cả phòng đứng ngoài.',
-  'Mật khẩu wifi công ty phải hỏi ba người mới có. Chuyện riêng của công ty thì chưa hỏi đã có đủ.',
+  'Mật khẩu wifi công ty phải hỏi ba người mới có. Chuyện riêng của từng người thì chưa hỏi đã có đủ.',
   '“Em mới vào nên chưa rõ ạ” dùng được hai tháng. Có anh vào bảy năm rồi vẫn còn dùng tốt.',
   'Bần tăng thay bình nước giùm một lần cho lễ phép. Từ hôm đó, hết nước là lỗi của bần tăng.',
   'Phỏng vấn hỏi điểm yếu, bần tăng đáp: quá cầu toàn. Làm một tuần, công ty tìm thêm được mấy cái nữa.',
@@ -145,7 +145,7 @@ const NGO_TEXTS = [
   // Chặng 2 — Ngũ Hành Sơn · Để mai tính, động lực thoái hóa, sáng thứ Hai
   'Việc hôm nay chớ để ngày mai. Ngày mai còn phải làm việc của hôm qua, lấy đâu ra chỗ.',
   'Lười là không muốn làm. Bần tăng rất muốn làm, muốn từ tuần trước tới giờ.',
-  'Thứ Hai dài bằng bốn ngày cộng lại. Thứ Bảy ngắn bằng một cái chớp mắt, mà chớp trúng giờ ngủ trưa.',
+  'Thứ Hai dài bằng bốn ngày cộng lại. Thứ Bảy thì vừa ngủ trưa dậy đã thấy tối Chủ nhật.',
   'Tự đặt hạn sớm hai ngày cho chắc. Khổ nỗi người đặt là bần tăng, nên bần tăng biết hạn đó giả.',
   'Lập danh sách việc cần làm, dòng đầu ghi “lập danh sách”. Gạch được một dòng, nghỉ.',
   'Dậy sớm hơn một tiếng để có thêm thời gian. Có thêm đúng một tiếng ngồi buồn ngủ.',
@@ -173,13 +173,13 @@ const NGO_TEXTS = [
   'Quyết tâm cai mạng một tuần. Đăng bài thông báo cho mọi người biết, rồi ngồi canh xem ai thả tim.',
   'Mẹ gửi tin nhắn thoại bốn phút. Nghe tới phút thứ tư mới ra nội dung: “Gọi lại cho mẹ.”',
   // Chặng 5 — Hỏa Diệm Sơn · Deadline, sếp, họp hành, tăng ca
-  '“Không gấp đâu em” nghĩa là gấp. “Gấp lắm em” nghĩa là đã trễ từ hôm qua.',
+  '“Gấp lắm em” là đã trễ từ hôm qua. “Rất gấp” là khách dặn từ tháng trước, giờ sếp mới nhớ.',
   'Họp một tiếng để tìm người nhận việc. Việc đó làm mất hai mươi phút.',
   'Ở lại muộn để gây ấn tượng với sếp. Sếp về từ ba giờ, chỉ có bác bảo vệ là ấn tượng.',
   'Góp ý ẩn danh, sếp đọc to trước cả phòng rồi nhìn bần tăng. Cả phòng có mình bần tăng viết đủ dấu câu.',
   'Sếp bảo em phải nghĩ khác đi. Bần tăng nghĩ khác. Sếp bảo khác kiểu giống anh cơ.',
   'Khách bảo “làm đơn giản thôi em”. Đơn giản là từ phức tạp nhất trong ngành này.',
-  'Gửi một email cho mười hai người, thế là mười hai người yên tâm đã có người khác trả lời.',
+  'Email mở đầu bằng “Như đã trao đổi” là để nhắc nhẹ: hôm họp anh có ngồi đó, và có gật đầu.',
   'Muốn biết mình có rảnh không thì hỏi sếp. Sếp luôn biết trước mình.',
   'Viết “em gửi lại ạ” là đang giận. Viết “như em đã gửi hôm trước” là giận lắm rồi.',
   // Chặng 6 — Ba Tiêu Động · Tết, họ hàng hỏi han, con nhà người ta
@@ -205,7 +205,7 @@ const NGO_TEXTS = [
   // Chặng 8 — Tiểu Lôi Âm · Thầy chữa lành, khóa học làm giàu
   'Thầy dạy sống không cần tiền. Học phí nhận cả tiền mặt lẫn chuyển khoản.',
   'Học xong khóa làm giàu, bần tăng biết chắc được một cách làm giàu: mở khóa làm giàu.',
-  'Khóa “Dậy năm giờ sáng” tặng kèm khóa “Ngủ đủ tám tiếng”. Học đủ hai khóa thì hết giờ đi làm.',
+  'Khóa “Dậy năm giờ sáng” tặng kèm khóa “Ngủ đủ tám tiếng”. Cả hai lớp đều học lúc mười giờ đêm.',
   'Thầy hỏi ai muốn tự do tài chính, cả phòng giơ tay. Thầy đếm số tay, nhân với học phí.',
   'Dán ảnh biệt thự lên tường để hút nó về. Hai năm sau, bần tăng rất thân với cái ảnh.',
   'Mua sách “Sống tối giản”, trọn bộ sáu cuốn, có hộp đựng riêng.',
@@ -215,12 +215,12 @@ const NGO_TEXTS = [
   // Chặng 9 — Linh Sơn · Tuổi băm, sức khỏe, nghĩ nhiều, làm người lớn
   'Hồi nhỏ bị phạt mới phải đi ngủ sớm. Giờ được đi ngủ sớm là phần thưởng, mà không ai phát.',
   'Qua ba mươi tuổi, hắt hơi cũng phải chọn tư thế.',
-  'Ban ngày não quên mật khẩu, quên chìa khóa. Hai giờ sáng nó nhớ nguyên văn chuyện quê độ hồi lớp bảy.',
+  'Đêm nằm trên giường thì tỉnh như sáo. Sáng ra, vẫn cái giường đó, tự nhiên êm lạ thường.',
   'Đóng tiền phòng tập nguyên năm cho có động lực. Sau một năm, phòng tập khỏe hẳn ra.',
   'Hồi nhỏ được cho kẹo là vui. Giờ thấy nước rửa bát giảm giá, bần tăng vui y như vậy.',
-  'Gặp chuyện khó, bần tăng nhìn quanh tìm người lớn để hỏi. Ai cũng đang nhìn bần tăng.',
+  'Hồi nhỏ té thì khóc cho mẹ nghe. Giờ té là đứng dậy liền, nhìn quanh xem có ai thấy không.',
   'Bác sĩ dặn bớt căng thẳng. Bần tăng ghi vào lịch, tới hạn chưa bớt được, càng căng thẳng.',
-  'Cất giấy tờ quan trọng vào chỗ thật an toàn. An toàn tới mức giờ bần tăng cũng không lấy ra được.',
+  'Cất giấy tờ quan trọng vào chỗ thật an toàn. An toàn tới mức giờ bần tăng cũng tìm không ra.',
   'Đủ tám mươi mốt kiếp nạn rồi, bần tăng xin nghỉ bù. Trên đó bảo: để kiếp sau tính.',
 ] as const;
 
@@ -247,7 +247,7 @@ export const DICTATION_GAME_CHAPTER_SCRIPTURES: readonly DictationGameChapterScr
         'Chín rưỡi, chị nhân sự dẫn đi chào từng bàn. Anh Bát ngồi cạnh cửa sổ, đang nhai bánh mì, dặn có gì cứ hỏi anh. Bần tăng hỏi ngay nhà vệ sinh ở đâu, anh bảo cái đó hỏi chị nhân sự. Anh Tĩnh ngồi góc trong, đeo tai nghe, gật đầu đúng một cái. Làm lâu mới biết, hôm đó anh Tĩnh đang rất cởi mở.',
         'Mười giờ, tên bần tăng hiện lên trong nhóm chat công ty. Chưa kịp gõ lời chào đã có ba tin nhắn riêng: in giùm chị bộ hồ sơ, đặt giùm anh phần cơm, em biết sửa máy in không. Bần tăng đáp dạ không. Buổi sáng thì không biết. Buổi chiều thì biết, vì bộ hồ sơ của chị kẹt trong đó.',
         'Hỗn Thế Ma Vương ngày xưa thấy động Thủy Liêm vắng chủ là dọn vào chiếm. May mà Ngộ Không về kịp, nhổ nắm lông thổi một cái, ra mấy trăm khỉ con đánh phụ. Công ty cũng có phép đó, có điều thổi ngược: mấy trăm việc thổi vào một người. Cuối ngày sếp hỏi cảm nhận, bần tăng thật thà: “Dạ việc cũng nhẹ ạ.” Mắt sếp sáng lên: “Vậy em nhận luôn phần của bạn vừa nghỉ nha.” Bần tăng nhìn xuống bàn mình. Hèn gì ở đó có sẵn một chậu cây đang héo.',
-        'Hết hai tháng, bần tăng được ký hợp đồng. Anh Bát bắt tay, vẻ mặt chia buồn. Bản mô tả công việc vẫn năm dòng như cũ, chỉ có dòng “và các việc khác theo phân công” là phải in sang trang hai. Bần tăng in được ngay, máy in giờ sợ bần tăng lắm. Còn chậu cây, ngày nào cũng tưới mà vẫn héo đúng mức cũ, không hơn không kém. Cả phòng bảo nó hợp với chỗ này.',
+        'Hết hai tháng, bần tăng được ký hợp đồng. Anh Bát bắt tay, vẻ mặt chia buồn. Bản mô tả công việc vẫn năm dòng như cũ, chỉ có dòng “và các việc khác theo phân công” là phải in sang trang hai. Bần tăng in được ngay, máy in giờ sợ bần tăng lắm. Còn chậu cây, hai tháng không ai nhớ tưới, vậy mà vẫn héo đúng mức cũ, không hơn không kém. Cả phòng bảo nó hợp với chỗ này.',
       ].join('\n\n'),
       moral: 'Đừng bao giờ khen việc nhẹ. Việc nghe thấy, nó nặng lên liền.',
     },
@@ -258,7 +258,7 @@ export const DICTATION_GAME_CHAPTER_SCRIPTURES: readonly DictationGameChapterScr
       text: [
         'Tối Chủ nhật, bần tăng viết kế hoạch đổi đời: sáu giờ chạy bộ, bảy giờ đọc sách, tám giờ tới công ty, mặt mày rạng rỡ. Viết xong còn kẻ khung, tô ba màu, chụp đăng lên mạng. Mười hai người thả tim. Thấy đời đã đổi được kha khá, bần tăng yên tâm đi ngủ lúc hai giờ sáng.',
         'Sáu giờ, báo thức reo. Bần tăng dời chạy bộ sang mai vì trời lạnh. Hôm đó ngoài đường ba mươi hai độ, nhưng trong phòng đang bật máy lạnh, nên nói vậy cũng không sai. Bảy giờ hai mươi mới bật dậy, đánh răng một tay, tay kia đi tìm chiếc vớ còn lại. Tính ra cũng có vận động.',
-        'Tới công ty, sếp nhắn: “Báo cáo quý tới đâu rồi em?” Bần tăng nhớ ra file đó tạo từ tháng trước, bên trong có một cái tiêu đề rất đẹp và chữ “Ý chính” kèm dấu hai chấm. Bần tăng trả lời: “Dạ em đang mở file rồi ạ.” Trả lời xong liền mở thật, để khỏi mang tiếng nói dối.',
+        'Tới công ty, sếp nhắn: “Báo cáo quý tới đâu rồi em?” Bần tăng nhớ ra file đó tạo từ tháng trước, bên trong có một cái tiêu đề rất đẹp và chữ “Ý chính” kèm dấu hai chấm. Bần tăng trả lời: “Dạ em đang làm rồi ạ.” Trả lời xong mới mở file, để khỏi mang tiếng nói dối.',
         'Hắc Phong Quái ngày xưa thấy chùa cháy, vội chạy sang cứu. Tới nơi gặp tấm áo cà sa đẹp quá, nó ôm áo về nhà, quên luôn đám cháy. Ba giờ chiều, báo cáo đang cháy, bần tăng lên mạng tìm đúng một con số. Gặp một video dọn căn nhà mười năm chưa dọn. Rồi một video nấu phở trên núi. Rồi một video dạy cách chống trì hoãn, xem hai lần cho thấm. Lúc ngẩng lên, cả phòng đã về hết, chỉ còn anh Tĩnh đứng chờ tắt đèn. Con số thì vẫn chưa tìm ra.',
         'Tối đó bần tăng lại viết kế hoạch đổi đời, hẹn từ thứ Hai tuần sau, vì tuần này lỡ rồi. Lúc cất vào ngăn kéo mới thấy trong đó có sẵn bốn mươi sáu tờ y như vậy, tờ nào cũng tô ba màu. Gần một năm trời, đây là việc duy nhất bần tăng làm đều đặn, chưa trễ tuần nào.',
       ].join('\n\n'),
@@ -271,9 +271,9 @@ export const DICTATION_GAME_CHAPTER_SCRIPTURES: readonly DictationGameChapterScr
       title: 'Kinh Bao Giờ Cưới',
       text: [
         'Mười giờ tối mẹ gọi, giọng nhẹ như gió: “Cuối tuần về nhà nha con, có cô bạn mẹ ghé chơi, tiện dẫn theo con gái.” Nghe chữ “tiện” là bần tăng biết chuyện này đã lên lịch từ lâu. Mẹ dặn thêm: nhớ cạo râu, mặc cái áo xanh mẹ ủi rồi, và cứ tự nhiên như bình thường.',
-        'Trư Bát Giới ngày xưa làm rể Cao Lão Trang, cày ruộng một mình bằng cả đội, không than một câu, chỉ bị chê mỗi tội ăn nhiều. Bần tăng rút kinh nghiệm, ngồi vào bàn chỉ gắp rau. Mẹ cô gái lo lắng hỏi: “Sao ăn ít vậy con, trong người có bệnh gì không?” Vậy là ăn nhiều hay ăn ít cũng bị chê, chỉ khác ở chỗ ăn nhiều thì no.',
+        'Trư Bát Giới ngày xưa làm rể Cao Lão Trang, cày ruộng một mình bằng cả đội, không than một câu, vậy mà vẫn bị chê ăn nhiều. Bần tăng rút kinh nghiệm, ngồi vào bàn chỉ gắp rau. Mẹ cô gái lo lắng hỏi: “Sao ăn ít vậy con, trong người có bệnh gì không?” Vậy là ăn nhiều hay ăn ít cũng bị chê, chỉ khác ở chỗ ăn nhiều thì no.',
         'Phần hỏi đáp diễn ra rất suôn sẻ, vì hai người trong cuộc không phải nói gì. Bác hỏi lương, mẹ trả lời giùm, có cộng thêm hai triệu. Mẹ hỏi con bé biết nấu ăn không, bác đáp nấu ngon lắm. Cô gái quay sang nhìn mẹ mình, ngạc nhiên thấy rõ. Nửa tiếng sau, hai bà mẹ đã cực kỳ hợp nhau, đang bàn tới chuyện ai trông cháu ngày nào.',
-        'Rồi hai mẹ rủ nhau xuống bếp gọt trái cây, gọt rất lâu và rất im lặng. Cô gái nói nhỏ: “Em có người yêu rồi, mà mẹ em chưa biết.” Bần tăng đáp: “Anh thì chưa có, mà mẹ anh biết rõ.” Dưới bếp có tiếng rơi cái đĩa. Hai bên thống nhất sẽ báo lại là không hợp tuổi. Tối đó mẹ mở lịch ra coi, bảo hai tuổi này hợp nhất trong mười năm trở lại đây.',
+        'Rồi hai mẹ rủ nhau xuống bếp gọt trái cây, gọt rất lâu và rất im lặng. Cô gái nói nhỏ: “Em có người yêu rồi, mà mẹ em chưa biết.” Bần tăng đáp: “Anh thì chưa có, mà mẹ anh biết rõ.” Dưới bếp có tiếng rơi cái đĩa. Hai bên thống nhất sẽ báo lại là không hợp tuổi. Tối đó mẹ không nhắc gì tới cái đĩa, chỉ mở lịch ra coi, bảo hai tuổi này hợp nhất trong mười năm trở lại đây.',
         'Tháng sau có thiệp cưới. Cô dâu là cô gái hôm đó, chú rể là người mà giờ mẹ cô đã biết. Bần tăng được xếp vào bàn các bạn chưa vợ, ngay cạnh cái loa. Bác bàn bên nghiêng qua, cố hét cho to hơn nhạc: “Chừng nào tới lượt cháu?” Đúng lúc đĩa tôm xoay tới trước mặt. Bần tăng lễ phép gắp con to nhất: “Dạ, tới rồi đây ạ!”',
       ].join('\n\n'),
       moral: 'Duyên chưa tới thì đừng ép. Tôm tới thì gắp liền.',
@@ -285,7 +285,7 @@ export const DICTATION_GAME_CHAPTER_SCRIPTURES: readonly DictationGameChapterScr
       text: [
         'Nhóm chat gia đình có ba mươi hai người, bốn thế hệ và một tấm hoa sen. Năm giờ sáng nào bác Hai cũng gửi hoa sen, kèm lời chúc cả nhà ngày mới an lành. Thả tim trước tám giờ là đứa có hiếu. Sau tám giờ là đứa bận. Còn không thả thì tới đám giỗ cả họ xúm lại hỏi thăm sức khỏe, vì tưởng có chuyện.',
         'Bữa nọ bác gửi bài “Nước chanh muối chữa mười bảy bệnh”. Bần tăng soạn ba dòng góp ý, đọc lại thấy hỗn, xóa. Soạn lại cho nhẹ hơn, đọc lại thấy giống đồng ý, lại xóa. Đầu bên kia, bác Hai nhìn dòng chữ “đang soạn tin” suốt hai mươi phút, sốt ruột gọi thẳng: “Con đang chép lại công thức hả?” Bần tăng dạ. Hôm sau nhà bần tăng nhận được mười ký chanh.',
-        'Sông Lưu Sa của Sa Tăng rộng tám trăm dặm, nước lạ tới mức thả cọng lông ngỗng xuống cũng chìm. Nhóm chat công ty dùng chung loại nước đó. Sáng nay sếp thả xuống một câu: “Ai làm báo cáo tuần?” Ngay sau đó anh Bát hỏi ai uống trà sữa. Ba mươi bảy tin “+1 máy” đổ xuống, câu của sếp chìm không kịp sủi bọt. Dưới đáy chỉ có mình anh Tĩnh nhìn thấy. Anh Tĩnh xưa nay cái gì cũng thấy, và cũng xưa nay không nói.',
+        'Sông Lưu Sa của Sa Tăng rộng tám trăm dặm, nước lạ tới mức thả cọng lông ngỗng xuống cũng chìm. Nhóm chat công ty dùng chung loại nước đó. Sáng nay sếp thả xuống một câu: “Ai làm báo cáo tuần?” Ngay sau đó anh Bát hỏi ai uống trà sữa. Ba mươi bảy tin “+1 máy” đổ xuống, câu của sếp chìm không kịp sủi bọt. Dưới đáy chỉ có mình anh Tĩnh nhìn thấy. Anh Tĩnh xưa nay cái gì cũng thấy, và xưa nay cũng không nói.',
         'Tối, crush nhắn: “Ăn gì chưa?” Bần tăng đang canh nồi mì, định bụng ăn xong sẽ trả lời cho tử tế. Mười phút sau có thêm chữ “Ok”. Năm phút nữa, thêm một dấu chấm, đứng một mình. Bần tăng bỏ nồi mì chạy ra gọi điện, xin lỗi liền bảy phút. Crush bảo có giận gì đâu, dấu chấm là lỡ tay. Quay vào bếp, mì đã nở thành bánh canh.',
         'Đêm đó bần tăng nằm nghĩ mãi về dấu chấm, cầm máy tới gần sáng. Đúng năm giờ, hoa sen hiện lên, bần tăng thả tim trong một giây. Bác Hai xúc động nhắn cả nhóm: “Có đứa dậy sớm nhất nhà nè, mấy đứa kia học tập đi.” Ba mươi người thả tim. Bần tăng khiêm tốn không trả lời, đi ngủ.',
       ].join('\n\n'),
@@ -299,7 +299,7 @@ export const DICTATION_GAME_CHAPTER_SCRIPTURES: readonly DictationGameChapterScr
       text: [
         'Bốn giờ năm mươi chiều thứ Sáu, bần tăng đã cất sạc, đeo balo một bên vai, mũi giày hướng ra cửa. Điện thoại rung. Sếp nhắn đúng ba chữ: “Em rảnh không?” Bần tăng quay sang cầu cứu anh Bát. Cái ghế của anh còn đang xoay, người thì đã xuống tới hầm xe.',
         'Việc nhỏ xíu: khách muốn màu xanh tươi hơn một chút. “Không gấp đâu em, thứ Hai cũng được.” Ba phút sau: “Hay tối Chủ nhật cho anh xem trước nha.” Thêm một phút: “Mà em đang ngồi đó thì làm luôn đi.” Bần tăng xin đính chính là mình đang đứng. Sếp bảo vậy em ngồi xuống.',
-        'Lửa Hỏa Diệm Sơn ngày xưa, quạt một cái thì bốc cao, quạt ba cái thì cháy xém lông chân, tại cầm trúng cây quạt giả. Sửa bài cho khách cũng y cảm giác đó. Đổi màu xanh, khách thấy chữ bị nhỏ. Phóng to chữ, khách thấy cái hình bị chật. Dời cái hình, khách hỏi sao màu xanh nhìn lạ vậy em.',
+        'Lửa Hỏa Diệm Sơn ngày xưa, quạt một cái thì bốc cao, quạt ba cái thì cháy xém lông chân, tại cầm trúng cây quạt giả. Sửa bài cho khách cũng y như vậy. Đổi màu xanh, khách thấy chữ bị nhỏ. Phóng to chữ, khách thấy cái hình bị chật. Dời cái hình, khách hỏi sao màu xanh nhìn lạ vậy em.',
         'Bảy giờ tối gửi “final”. Tám rưỡi, “final_sua”. Mười giờ, “final_sua_lan3_CHOT”. Nửa đêm là “final_that_su_lan_cuoi_em_xin”. Cả phòng còn mỗi anh Tĩnh. Anh không nói gì, mở ngăn kéo, đẩy sang một gói mì. Trên gói mì ghi sẵn tên bần tăng, đề ngày tuần trước. Anh Tĩnh biết trước thứ Sáu này thể nào cũng tới.',
         'Sáng thứ Hai khách gọi, giọng rất vui: bên anh họp rồi, vẫn thấy bản đầu tiên là đẹp nhất. Sếp quay sang hỏi: “Em còn giữ bản đầu không?” Bần tăng còn. Nó tên là “nhap_xau_dung_gui”. Bần tăng đổi tên nó thành “final”, gửi đi, và được cả hai bên khen là dạo này tiến bộ rõ rệt.',
       ].join('\n\n'),
@@ -326,7 +326,7 @@ export const DICTATION_GAME_CHAPTER_SCRIPTURES: readonly DictationGameChapterScr
       title: 'Kinh Giả Trân',
       text: [
         'Thứ Bảy, bần tăng đi đám cưới bạn cấp ba. Vừa bước vào sảnh, một chị lao tới ôm chầm: “Trời ơi lâu quá! Nhớ ghê luôn á!” Bần tăng ôm lại, bảo nhớ lắm luôn, trong đầu lục danh bạ từ mẫu giáo tới đại học, không ra ai. Chị hỏi còn làm chỗ cũ không. Bần tăng đáp: “Cũng cũng.” Chị gật gù ra vẻ hiểu. Rõ ràng chị cũng không biết chỗ cũ là chỗ nào.',
-        'Bạch Cốt Tinh ngày xưa biến ba lần, khi là cô gái, khi là bà lão, khi là một cụ già, lần nào hỏi thăm cũng ngọt. Sảnh cưới này có cả trăm người biết phép đó. Đang than mệt với nhau trong góc, thấy ống kính quay tới là rạng rỡ. Ống kính đi qua, than tiếp đúng chỗ đang dở.',
+        'Bạch Cốt Tinh ngày xưa biến ba lần, khi là cô gái, khi là bà lão, khi là lão già chống gậy, lần nào hỏi thăm cũng ngọt. Sảnh cưới này có cả trăm người biết phép đó. Đang than mệt với nhau trong góc, thấy ống kính quay tới là rạng rỡ. Ống kính đi qua, than tiếp đúng chỗ đang dở.',
         'Vào bàn, một anh nâng ly: “Thằng này hồi xưa quậy nhất lớp nè!” Cả bàn cười ồ, thi nhau kể ba chuyện quậy của bần tăng. Bần tăng hồi xưa làm lớp phó lao động, cả đời quậy đúng ly cà phê. Vậy mà nghe một hồi, thấy tuổi thơ mình cũng vui thật. Bần tăng góp thêm chuyện thứ tư, bịa từ đầu tới cuối. Hai người vỗ đùi bảo nhớ rõ.',
         'Tới lúc chụp hình chung, bần tăng đứng sát chú rể, cười hết cỡ. Chụp xong mới ngước lên nhìn tấm bảng sau lưng. Tên cô dâu lạ. Tên chú rể cũng lạ. Đám cưới bạn bần tăng ở sảnh bên cạnh. Phong bì đã bỏ, súp đã ăn, tuổi thơ cũng vừa có thêm một bộ mới. Cả bàn tiễn bần tăng ra tận cửa, dặn đi dặn lại là nhớ giữ liên lạc.',
         'Bần tăng chạy sang sảnh bên. Vừa tới cửa, một chị khác lao tới ôm chầm: “Trời ơi lâu quá! Nhớ ghê luôn á!” Lần này thì đúng đám. Bần tăng nhìn thật kỹ. Vẫn không nhớ ra là ai.',
@@ -369,7 +369,7 @@ export const DICTATION_GAME_FINAL_SCRIPTURE: DictationGameFinalScripture = {
   title: 'Chân Kinh Tổng Kết',
   text: [
     'Đi hết tám mươi mốt kiếp nạn, bần tăng tới được Linh Sơn, cùng hai đồng nghiệp, một chiếc xe máy và một đại đồ đệ ngày nào cũng ngồi nghe chép. Không thấy mây ngũ sắc. Chỉ thấy bãi giữ xe, quầy tiếp nhận và cái máy bốc số. Bần tăng bốc trúng số tám mươi hai. Màn hình đang gọi số bốn. Anh Bát liền đi hỏi gần đây có gì ăn.',
-    'Tới lượt, bần tăng nhận một chồng kinh bọc vải vàng, dày như hồ sơ quyết toán. Ra tới cổng, nôn quá, bần tăng mở trang đầu. Trắng. Trang hai cũng trắng. Lật hết cả chồng, không có lấy một chữ. Anh Bát tái mặt: “Hay lúc nãy mình quên bấm lưu?” Anh Tĩnh cầm một tờ soi ra nắng, ngắm rất lâu, rồi nói câu dài nhất đời mình: “Giống báo cáo tuần của anh Bát.”',
+    'Tới lượt, bần tăng nhận một chồng kinh bọc vải vàng, dày như hồ sơ quyết toán. Ra tới cổng, sốt ruột quá, bần tăng mở trang đầu. Trắng. Trang hai cũng trắng. Lật hết cả chồng, không có lấy một chữ. Anh Bát tái mặt: “Hay lúc nãy mình quên bấm lưu?” Anh Tĩnh cầm một tờ soi ra nắng, ngắm rất lâu, rồi nói câu dài nhất đời mình: “Giống báo cáo tuần của anh Bát.”',
     'Bần tăng quay vào hỏi cho ra lẽ. Cô ở quầy giải thích, đây là bản quý nhất, từ trước tới giờ chưa bị ai góp ý. Muốn đổi sang bản có chữ thì cũng được, bốc số lại từ đầu. Cả nhóm cùng quay sang nhìn cái máy bốc số. Nhìn xong, ai cũng thấy bản trắng này thật ra rất đẹp.',
     'Đường về, bần tăng ngồi giở lại từng trang. Trang nào cũng trắng, vậy mà nhìn vào lại thấy đủ thứ: chậu cây héo, bốn mươi bảy tờ kế hoạch tô ba màu, con tôm to nhất bàn, tấm hoa sen lúc năm giờ sáng, dì Ba cầm quạt, tấm hình cười hết cỡ bên một chú rể lạ hoắc. Đại đồ đệ thấy sư phụ ngồi cười một mình với xấp giấy trắng, lịch sự không hỏi.',
     'Sáng thứ Hai, bần tăng đi làm lại, đặt chồng kinh lên bàn sếp, báo cáo chuyến công tác tám mươi mốt kiếp nạn. Sếp lật từ đầu tới cuối, gật gù: “Được đó em, rất gọn. Có điều sửa lại giùm anh trang ba.” Bần tăng nhìn trang ba. Trắng tinh. Bần tăng đáp: “Dạ, em đang sửa rồi ạ.”',

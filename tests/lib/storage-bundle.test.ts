@@ -39,6 +39,8 @@ describe('lib/storage bundle', () => {
     // unique to it (Quyển 3 and Quyển 2 names, and a Quyển 1 ngộ line below).
     expect(code).not.toContain('Truyền Kinh');
     expect(code).not.toContain('Hậu Thỉnh Kinh');
+    expect(code).not.toContain('Thử việc nhận 85');
+    // Quyển 1 boss taunt in `data.ts`.
     expect(code).not.toContain('Thử việc lương 85');
   }, 60_000);
 });
