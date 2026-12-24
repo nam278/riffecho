@@ -179,9 +179,9 @@ export function DrillCard(props: DrillCardProps) {
   } = props;
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [sheetDismissed, setSheetDismissed] = useState(false);
-  const recordButtonRef = useRef<HTMLButtonElement>(null);
-  const stopButtonRef = useRef<HTMLButtonElement>(null);
-  const laterButtonRef = useRef<HTMLButtonElement>(null);
+  // Focus targets are found through the card node: React 18 drops `ref` on
+  // the shared Button (a plain function component).
+  const cardRef = useRef<HTMLElement>(null);
   const statusId = useId();
   const optionsId = useId();
   const sheetTitleId = useId();
@@ -210,14 +210,17 @@ export function DrillCard(props: DrillCardProps) {
   // Ghi âm button is unmounted in the capturing branch).
   useEffect(() => {
     if (!showSheet) return;
-    laterButtonRef.current?.focus();
+    const card = cardRef.current;
+    const target = (name: 'later' | 'record' | 'stop') =>
+      card?.querySelector<HTMLButtonElement>(`[data-drill-focus='${name}']`);
+    target('later')?.focus();
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setSheetDismissed(true);
     };
     document.addEventListener('keydown', onKeyDown);
     return () => {
       document.removeEventListener('keydown', onKeyDown);
-      (stopButtonRef.current ?? recordButtonRef.current)?.focus();
+      (target('stop') ?? target('record'))?.focus();
     };
   }, [showSheet]);
 
@@ -314,8 +317,8 @@ export function DrillCard(props: DrillCardProps) {
               : 'Huỷ bản ghi đang chuẩn bị'
           }
           className="min-h-11 w-full px-3 text-sm"
+          data-drill-focus="stop"
           onClick={onStopRecord}
-          ref={stopButtonRef}
           type="button"
           variant="destructive"
         >
@@ -416,7 +419,7 @@ export function DrillCard(props: DrillCardProps) {
         <Button
           aria-haspopup={micUnexplained ? 'dialog' : undefined}
           aria-label="Ghi âm bản của bạn"
-          ref={recordButtonRef}
+          data-drill-focus="record"
           className="min-h-11 min-w-0 px-3 text-sm"
           disabled={busy}
           onClick={handleRecordPress}
@@ -430,7 +433,7 @@ export function DrillCard(props: DrillCardProps) {
   }
 
   return (
-    <section className="comic-panel flex flex-col gap-1 p-3">
+    <section className="comic-panel flex flex-col gap-1 p-3" ref={cardRef}>
       <div className="flex items-center gap-2">
         <Badge
           className="comic-shadow-sm border-2 border-foreground bg-secondary text-[10px] font-black"
@@ -534,7 +537,7 @@ export function DrillCard(props: DrillCardProps) {
               <Button
                 className="min-h-11 px-3 text-sm"
                 onClick={() => setSheetDismissed(true)}
-                ref={laterButtonRef}
+                data-drill-focus="later"
                 type="button"
                 variant="outline"
               >
