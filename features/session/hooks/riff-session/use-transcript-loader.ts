@@ -140,7 +140,12 @@ export function useTranscriptLoader() {
 
   const loadVideo = useCallback(
     async (videoId: string) => {
-      if (loadingFor.current === videoId) {
+      // A load already running covers this one, unless the session was reset
+      // under it: then nothing would ever load the saved progress again.
+      if (
+        loadingFor.current === videoId &&
+        useRiffStore.getState().progressReady
+      ) {
         return;
       }
 
