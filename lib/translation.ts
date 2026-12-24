@@ -279,9 +279,10 @@ export function sentenceCell(
     else if (startMs < next) next = startMs;
   }
   if (!known) return { startMs: sentence.startMs, endMs: sentence.endMs };
-  return first
+  if (!first) return { startMs: sentence.startMs, endMs: next };
+  return sentence.startMs > 0
     ? { startMs: 0, endMs: next, afterMs: sentence.startMs }
-    : { startMs: sentence.startMs, endMs: next };
+    : { startMs: 0, endMs: next };
 }
 
 /**
