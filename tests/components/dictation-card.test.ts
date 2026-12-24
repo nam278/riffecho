@@ -185,11 +185,11 @@ describe('DictationCard head row', () => {
     ).not.toContain('/9 từ');
   });
 
-  it('keeps the running count out of the card\'s live region', () => {
+  it('keeps the running count out of any live region', () => {
     const count = [...head({ draft: 'two green' }).querySelectorAll('span')]
       .find((span) => span.textContent === '2/9 từ')!;
 
-    expect(count.getAttribute('aria-live')).toBe('off');
+    expect(count.closest('[aria-live]')).toBeNull();
   });
 
   it('promises Enter for the next sentence only when there is one', () => {
@@ -487,5 +487,91 @@ describe('the dictation field', () => {
     expect(field.getAttribute('spellcheck')).toBe('false');
     expect(field.getAttribute('autocorrect')).toBe('off');
     expect(field.getAttribute('autocapitalize')).toBe('none');
+  });
+});
+
+// A screen reader must not talk over the sentence: Dừng/Phát lại changes at
+// every pass, so only the answer is announced.
+describe('DictationCard live region', () => {
+  const regions = (node: HTMLElement) => [
+    ...node.querySelectorAll('[aria-live="polite"]'),
+  ];
+
+  it('announces the answer and no control', () => {
+    const node = render({ ...answered, translation: 'hai hành tinh xanh' });
+    const [region, ...others] = regions(node);
+
+    expect(others).toEqual([]);
+    expect(region!.textContent).toContain('hai hành tinh xanh');
+    expect(region!.querySelector('button, textarea')).toBeNull();
+    for (const button of node.querySelectorAll('button')) {
+      expect(button.closest('[aria-live]')).toBeNull();
+    }
+  });
+
+  it('is in place, and empty, before the answer arrives', () => {
+    const [region, ...others] = regions(render({ playing: true }));
+
+    expect(others).toEqual([]);
+    expect(region!.textContent).toBe('');
+  });
+});
+
+describe('DictationCard unmounted during a press', () => {
+  const press = async () => {
+    const node = document.body.appendChild(document.createElement('div'));
+    const root = createRoot(node);
+    await act(async () =>
+      root.render(createElement(DictationCard, { ...unanswered, draft: 'two' })),
+    );
+    const listening = new Set<unknown>();
+    const listen = window.addEventListener.bind(window);
+    const unlisten = window.removeEventListener.bind(window);
+    const add = vi
+      .spyOn(window, 'addEventListener')
+      .mockImplementation((type, listener) => {
+        if (type.startsWith('pointer')) listening.add(listener);
+        listen(type, listener!);
+      });
+    const remove = vi
+      .spyOn(window, 'removeEventListener')
+      .mockImplementation((type, listener) => {
+        if (type.startsWith('pointer')) listening.delete(listener);
+        unlisten(type, listener!);
+      });
+    await act(async () => {
+      node
+        .querySelector('textarea')!
+        .dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    });
+    expect(listening.size).toBeGreaterThan(0);
+    const close = () => {
+      add.mockRestore();
+      remove.mockRestore();
+      document.body.innerHTML = '';
+    };
+    return { root, listening, close };
+  };
+
+  it('takes its release listeners with it', async () => {
+    const { root, listening, close } = await press();
+
+    await act(async () => root.unmount());
+
+    expect(listening.size).toBe(0);
+    close();
+  });
+
+  it('cancels the timer left by the release', async () => {
+    const { root, close } = await press();
+    vi.useFakeTimers();
+    window.dispatchEvent(new PointerEvent('pointerup'));
+    expect(vi.getTimerCount()).toBe(1);
+
+    await act(async () => root.unmount());
+
+    expect(vi.getTimerCount()).toBe(0);
+    vi.useRealTimers();
+    close();
   });
 });

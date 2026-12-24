@@ -136,6 +136,9 @@ export function DictationCard({
   const [engaged, setEngaged] = useState(false);
   const cardRef = useRef<HTMLDivElement>(null);
   const pressingRef = useRef(false);
+  // Undoes a press that has not settled yet.
+  const dropPressRef = useRef<() => void>(undefined);
+  useEffect(() => () => dropPressRef.current?.(), []);
   const typing = engaged && !answered && draft.trim() !== '';
   const typingRef = useRef(onTypingChange);
   typingRef.current = onTypingChange;
@@ -240,23 +243,31 @@ export function DictationCard({
     }
   };
   const handlePointerDown = () => {
+    dropPressRef.current?.();
     pressingRef.current = true;
-    const release = () => {
+    let settling: number | undefined;
+    const unlisten = () => {
       window.removeEventListener('pointerup', release);
       window.removeEventListener('pointercancel', release);
+    };
+    const release = () => {
+      unlisten();
       // Behind the click this press is about to make.
-      setTimeout(() => {
+      settling = window.setTimeout(() => {
         pressingRef.current = false;
         leaveUnlessInside(document.activeElement);
       });
     };
     window.addEventListener('pointerup', release);
     window.addEventListener('pointercancel', release);
+    dropPressRef.current = () => {
+      unlisten();
+      window.clearTimeout(settling);
+    };
   };
 
   return (
     <div
-      aria-live="polite"
       className="flex min-h-0 flex-col gap-1.5"
       onBlur={handleBlur}
       onPointerDownCapture={handlePointerDown}
@@ -272,13 +283,9 @@ export function DictationCard({
         <span className="min-w-0 truncate font-mono text-[11px] font-extrabold text-muted-foreground tabular-nums">
           {formatTime(startMs / 1000)}–{formatTime(endMs / 1000)}
         </span>
-        {/* How far along the typed sentence is; outside the live region so
-            it is not read out at every word. */}
+        {/* How far along the typed sentence is. */}
         {!answered && wordCount > 0 && typedWords > 0 ? (
-          <span
-            aria-live="off"
-            className="shrink-0 font-mono text-[11px] font-extrabold whitespace-nowrap tabular-nums"
-          >
+          <span className="shrink-0 font-mono text-[11px] font-extrabold whitespace-nowrap tabular-nums">
             {typedWords}/{wordCount} từ
           </span>
         ) : null}
@@ -345,48 +352,56 @@ export function DictationCard({
             value={draft}
           />
 
-          {answered ? (
-            <>
-              {result === null ? (
-                <div className="rounded-lg border-2 border-foreground bg-muted/40 p-2">
+          {/* Only the answer is announced: the rest of the card changes at
+              every pass. It is here before the answer, so filling it is what
+              a screen reader hears. */}
+          <div
+            aria-live="polite"
+            className={answered ? 'flex flex-col gap-1.5' : 'sr-only'}
+          >
+            {answered ? (
+              <>
+                {result === null ? (
+                  <div className="rounded-lg border-2 border-foreground bg-muted/40 p-2">
+                    <p
+                      className="text-base leading-relaxed font-bold"
+                      data-lookup-scope=""
+                      data-lookup-text=""
+                    >
+                      {sentence}
+                    </p>
+                  </div>
+                ) : (
+                  <DictationResultView
+                    result={result}
+                    showCounts={checkedEntry !== null}
+                  />
+                )}
+
+                {translation !== null ? (
                   <p
-                    className="text-base leading-relaxed font-bold"
-                    data-lookup-scope=""
-                    data-lookup-text=""
+                    className="text-[13px] leading-snug font-bold text-muted-foreground select-none"
+                    lang="vi"
                   >
-                    {sentence}
+                    {translation}
                   </p>
-                </div>
-              ) : (
-                <DictationResultView
-                  result={result}
-                  showCounts={checkedEntry !== null}
-                />
-              )}
+                ) : translating ? (
+                  <p
+                    className="text-[11px] font-bold text-muted-foreground italic select-none"
+                    lang="vi"
+                  >
+                    Đang dịch…
+                  </p>
+                ) : null}
 
-              {translation !== null ? (
-                <p
-                  className="text-[13px] leading-snug font-bold text-muted-foreground select-none"
-                  lang="vi"
-                >
-                  {translation}
-                </p>
-              ) : translating ? (
-                <p
-                  className="text-[11px] font-bold text-muted-foreground italic select-none"
-                  lang="vi"
-                >
-                  Đang dịch…
-                </p>
-              ) : null}
-
-              {checkedEntry !== null && checkedEntry.result.near > 0 ? (
-                <p className="text-[11px] leading-snug font-bold text-muted-foreground">
-                  Gần đúng chỉ được tính khi ít nhất nửa câu đúng hẳn.
-                </p>
-              ) : null}
-            </>
-          ) : null}
+                {checkedEntry !== null && checkedEntry.result.near > 0 ? (
+                  <p className="text-[11px] leading-snug font-bold text-muted-foreground">
+                    Gần đúng chỉ được tính khi ít nhất nửa câu đúng hẳn.
+                  </p>
+                ) : null}
+              </>
+            ) : null}
+          </div>
         </div>
       </div>
 
