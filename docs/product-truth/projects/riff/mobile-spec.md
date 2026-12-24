@@ -229,10 +229,16 @@ type Route =
   - **Playlist** là bộ lọc thứ ba: một lượt tìm riêng (`params` `EgIQAw==`) chỉ gửi khi người học chọn tab, giữ trong memory cho đúng từ khoá đó; đang tìm / không thấy / lỗi + **Thử lại**. Podcast và khoá học YouTube trả về cũng là playlist; Mix (`RD…`) bị bỏ. Mỗi dòng: ảnh, tên (tối đa 2 dòng), “33 video · tên kênh” (số đứng trước để không bị cắt; `videos`/`episodes`/`lessons` đều hiện là “video”), aria-label “Mở playlist …”.
   - Chạm một dòng → màn playlist, cùng khung với màn kênh (`screens/ListPanel.tsx`): nút quay lại, tên (tối đa 2 dòng), “số video · kênh”, “Video trong playlist” với thẻ video (chỉ ghi tên kênh khi khác kênh chủ playlist, để thời lượng · lượt xem không bị cắt), **Xem thêm**, focus vào tên khi mở; quay lại (nút hoặc Android back) giữ tab, vị trí cuộn và focus dòng vừa chạm. Số video nhận được ít hơn số YouTube ghi (video ẩn/đã xoá) **không** phải lỗi. Playlist riêng tư hoặc không còn: “Playlist này riêng tư hoặc không còn nữa.” (không có Thử lại); không có video xem được: “Playlist này chưa có video nào xem được.”; lỗi mạng: **Thử lại**.
   - **Link:** `playlist?list=…` mở màn playlist (chỉ gửi id). `watch?v=…&list=…` (cả `youtu.be`) mở video và nhớ playlist đó. `WL`/`LL` cần đăng nhập, id `RD…` là Mix dài vô tận: báo một câu, không gửi gì; link video kèm các list này chỉ mở video. Id chỉ nhận chữ, số, `_`, `-`, 12–64 ký tự.
-  - **Nguồn của video đang mở** (`state/video-source.ts`, nằm trên route Player, chỉ trong memory): mở từ màn kênh hoặc màn playlist, hay từ link video kèm playlist → nhớ id, tên (link dán thì chưa biết) và vị trí (`index` của link, nếu có); mở bằng cách khác thì không có nguồn. Đổi mode giữ nguồn; rời Player thì mất.
+  - **Nguồn của video đang mở** (`state/video-source.ts`, nằm trên route Player, chỉ trong memory): mở từ màn kênh hoặc màn playlist, từ link video kèm playlist, hay từ dòng playlist đã lưu → nhớ id, tên (link dán thì chưa biết) và vị trí (`index` của link, nếu có); mở bằng cách khác thì không có nguồn. Đổi mode giữ nguồn; rời Player thì mất.
   - InnerTube: `browse` với `VL<id>`; trang kế lấy token **nằm trong danh sách video** (token cạnh section là playlist gợi ý, không dùng).
 - “Tiếp tục học” lấy video có `progress.lastOpenedAt` mới nhất; hiển thị mode gần nhất + câu hiện tại.
 - “Gần đây” sắp theo `lastOpenedAt`, tối đa 50 video đã lưu (schema `MAX_VIDEOS`).
+- **Playlist trong danh sách gần đây (owner 2026-12-24, #253):**
+  - Video mở từ một playlist (màn playlist, link video kèm `list=`, hay dòng đã lưu) gộp vào **một dòng cho mỗi playlist**; video mở riêng (link, tìm kiếm, kênh, dòng video) có dòng riêng. Một video vừa mở riêng vừa học trong playlist có cả hai dòng, dùng chung tiến độ (vẫn lưu theo video); dòng video sắp theo lần mở riêng cuối. Dữ liệu cũ hiện nguyên là video. “Tiếp tục học” lấy dòng mới nhất của cả hai loại.
+  - Ảnh mỗi dòng gắn chữ **Video** hoặc **Playlist** (11px trở lên) và aria-label bắt đầu bằng “Mở video …” / “Mở playlist …”. Dòng playlist: tên playlist (link dán chưa có tên thì “Playlist YouTube”), tên video đang học, “Video 5/33 · Câu 3/40” (thẻ Tiếp tục học thêm mode và thanh tiến độ); không biết vị trí thì bỏ phần đó.
+  - Chạm dòng playlist mới tải danh sách (đọc tiếp trang khi chưa thấy video), rồi mở đúng video ở câu đang dở, kèm nguồn playlist. Video đã bị gỡ → mở video đang đứng ở vị trí cũ (quá cuối thì video cuối). Không tải được → vẫn mở video đã lưu, trên video có một dòng “Chưa tải được playlist.” + **Thử lại**; playlist riêng tư/không còn hoặc trống thì chỉ có dòng báo. Video đã xoá mà không có gì để mở thì báo lỗi ngay trên dòng.
+  - Xoá dòng playlist hỏi “Xoá playlist này? Tiến độ video vẫn giữ.”, không đụng video nào; video chỉ mở qua playlist không tự hiện thành dòng riêng. Xoá dòng video không xoá dòng playlist (mở lại thì tải phụ đề lại).
+  - Lưu trên máy (§7.6), tối đa 10 playlist; không lưu danh sách video.
 - **Video không có câu (owner 2026-12-24):** video không có phụ đề, hoặc phụ đề chưa tải được (§6.3), cũng ở Tiếp tục học và Gần đây, sắp chung theo `lastOpenedAt`. Loại này giữ nhiều nhất 20 video mới nhất, ngoài 50 video đã lưu, nên không bao giờ đẩy một video có tiến độ ra khỏi danh sách. Vị trí là thời gian: thẻ Tiếp tục học ghi “3:05 / 10:00 · Xem” kèm thanh tiến độ theo thời gian, hàng Gần đây ghi “3:05 / 10:00 · kênh”. Bấm vào mở ở Xem, bất kể mode dùng lần trước (mode đó không bị ghi đè). Xoá hỏi “Xoá video này cùng chỗ đang xem?”.
 - Cài đặt mở từ tab ở bottom bar.
 - Không feed cá nhân hoá, không account (tìm kiếm chủ động do người dùng gõ (#209) không phải feed/suggestion bị động; xem bullet tìm kiếm ở trên).
@@ -714,10 +720,11 @@ mobile:dictation:<videoId>   # DictationSession để resume, LRU 20
 mobile:practice:<videoId>    # { index, updatedAt }
 mobile:meta                  # { version: 1, installedAt, lastVersion }
 mobile:watch-only            # video không có câu (§6.3): mảng { videoId, title, channel, durationMs, thumbnailUrl, playableInEmbed?, captionGap, positionMs, lastOpenedAt, checkedAt }, tối đa 20
+mobile:playlists             # dòng playlist (§6.2): { playlists: [{ playlistId, title, channel, videoCount|null, videoId, videoTitle, thumbnailUrl, position|null, lastOpenedAt }] tối đa 10, videos: [{ videoId, aloneAt|null }] tối đa 100 — video đã mở qua playlist; aloneAt = lần mở riêng cuối, null = không có dòng riêng }
 mobile:reader-history        # Trình duyệt dịch (§6.10): { version: 1, entries: [{ title, url, source, openedAt }] }, tối đa 30 mục, validate nghiêm toàn bộ-khi-đọc
 ```
 
-`video:<id>` vẫn đòi ít nhất một câu (schema dùng chung, không đổi), nên video không có câu nằm ở `mobile:watch-only` (2026-12-24). Bản app cũ bỏ qua key này: dữ liệu cũ đọc nguyên vẹn, còn video không có câu thì không hiện cho tới khi lên bản mới; **Xoá toàn bộ dữ liệu** của bản cũ vẫn xoá nó. Mục hỏng bị bỏ riêng từng mục.
+`video:<id>` vẫn đòi ít nhất một câu (schema dùng chung, không đổi), nên video không có câu nằm ở `mobile:watch-only` (2026-12-24). Bản app cũ bỏ qua key này: dữ liệu cũ đọc nguyên vẹn, còn video không có câu thì không hiện cho tới khi lên bản mới; **Xoá toàn bộ dữ liệu** của bản cũ vẫn xoá nó. Mục hỏng bị bỏ riêng từng mục. `mobile:playlists` cũng vậy: bản cũ bỏ qua và hiện mọi video đã lưu thành dòng video.
 
 Không lưu: audio, take, chat history, kết quả lookup, toàn văn bài báo hay bản dịch đoạn của Trình duyệt dịch (chỉ metadata lịch sử đọc ở key trên). Xoá toàn bộ dữ liệu trong Cài đặt xoá mọi key trong storage area dùng chung (gồm `mobile:reader-history`) và đưa trò chơi đang giữ trong bộ nhớ (hành trình, trạng thái, câu đã tính) về đầu; lịch sử đọc còn xoá được từng mục và toàn bộ ngay trên trang chủ Trình duyệt dịch (§6.10).
 
@@ -1337,6 +1344,7 @@ Một bản mobile được coi là “xong v1” khi:
 | `game:play` | `DictationGamePlay` | tuần: 7 ngày |
 | `mobile:vi:<id>` | VI transcript | 7 ngày |
 | `mobile:watch-only` | Video không có câu và chỗ đang xem | 20 video |
+| `mobile:playlists` | Playlist đang học (không lưu danh sách video) | 10 playlist |
 | `mobile:dictation:<id>` | `DictationSession` | LRU 20 |
 | `mobile:practice:<id>` | `{ index, updatedAt }` | LRU 20 |
 | `mobile:meta` | `{ version, installedAt }` | — |

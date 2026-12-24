@@ -203,6 +203,8 @@ type PlayerProps = {
   onModeChange: (mode: PracticeMode) => void;
   /** The list the video was opened from; the Player does not read it yet. */
   source?: VideoSource;
+  /** A line under the header about where the video came from. */
+  notice?: ReactNode;
 };
 
 function FullscreenToggleButton({
@@ -235,6 +237,7 @@ export function PlayerScreen({
   onFocusChange,
   onBack,
   onModeChange,
+  notice,
 }: PlayerProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const videoFrameRef = useRef<HTMLDivElement | null>(null);
@@ -1977,6 +1980,8 @@ export function PlayerScreen({
           <Focus aria-hidden="true" className="size-5" />
         </Button>
       </header>
+
+      {notice}
 
       {btwHintOpen &&
       readyPlayer !== null &&

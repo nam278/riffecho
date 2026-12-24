@@ -183,9 +183,12 @@ data is collected or transmitted.
 
 Mobile Home also searches YouTube (InnerTube over the native HTTP bridge): the
 keywords the learner submits, and the channel (channel id or `@handle`) or
-playlist (playlist id) they open, from a result or a pasted link, with its next
-pages, are sent to YouTube on their tap. Thumbnails and channel avatars load from
-YouTube's image servers. Results are memory-only; no search history is stored.
+playlist (playlist id) they open, from a result, a pasted link or a saved
+playlist row, with its next pages, are sent to YouTube on their tap. Thumbnails
+and channel avatars load from YouTube's image servers. Results are memory-only;
+no search history is stored. A studied playlist is kept on the device as one
+entry (id, title, channel, video count, current video with its title, thumbnail
+address and place, last opened; at most 10, never its video list).
 
 Ready-to-paste declaration text for the mobile stores:
 

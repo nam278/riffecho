@@ -118,8 +118,8 @@ describe('recents of videos without sentences', () => {
   it('tell the minute reached, with no sentence count', async () => {
     await renderHome();
 
-    expect(button('Mở Newest')?.textContent).toContain('3:05 / 10:00 · Xem');
-    expect(button('Mở Older')?.textContent).toContain('3:05 / 10:00 · Kênh A');
+    expect(button('Mở video Newest')?.textContent).toContain('3:05 / 10:00 · Xem');
+    expect(button('Mở video Older')?.textContent).toContain('3:05 / 10:00 · Kênh A');
     expect(container.textContent).not.toContain('Câu ');
     expect(
       container.querySelector('[data-slot="progress"]')?.getAttribute(
@@ -131,7 +131,7 @@ describe('recents of videos without sentences', () => {
   it('open in Xem', async () => {
     const onOpenPlayer = await renderHome();
 
-    await click(button('Mở Older'));
+    await click(button('Mở video Older'));
 
     expect(onOpenPlayer.mock.calls).toEqual([['bbbbbbbbbbb', 'watch']]);
   });
@@ -149,7 +149,7 @@ describe('recents of videos without sentences', () => {
       ),
     );
 
-    expect(button('Mở Newest')).toBeNull();
-    expect(button('Mở Older')).toBeTruthy();
+    expect(button('Mở video Newest')).toBeNull();
+    expect(button('Mở video Older')).toBeTruthy();
   });
 });

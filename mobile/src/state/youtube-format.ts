@@ -47,6 +47,13 @@ export function viVideoCount(text: string): string {
     : text;
 }
 
+/** `33 videos` as a number; null for a rounded one (`1.2K`) or none. */
+export function videoCount(text: string): number | null {
+  const [, amount, unit] = COUNTED.exec(text) ?? [];
+  if (amount === undefined || unit) return null;
+  return Number(amount.replace(/[.,]/g, '')) || null;
+}
+
 const UNITS: Record<string, string> = {
   second: 'giây',
   minute: 'phút',

@@ -8,6 +8,7 @@
  * popup-style chat, nothing persisted.
  */
 import {
+  Fragment,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -16,7 +17,7 @@ import {
   useState,
 } from 'react';
 
-import { Search, Sparkles, Trash2 } from 'lucide-react';
+import { Loader2, Search, Sparkles, Trash2 } from 'lucide-react';
 
 import { Button } from '@riff/components/ui/button';
 import { Input } from '@riff/components/ui/input';
@@ -30,13 +31,14 @@ import {
   listRecents,
   prepareRecentOpen,
   prepareUrlOpen,
+  removeRecentPlaylist,
   removeVideo,
   resolveResume,
   type RecentItem,
 } from '@/state/library';
 import { classifyHomeInput, type ChannelLink } from '@/state/home-input';
 import { asCaptionGap } from '@/state/watch-only';
-import { clockMs } from '@/state/youtube-format';
+import { clockMs, videoCount } from '@/state/youtube-format';
 import { useBackDismiss } from '@/app/use-back';
 import { BtwSheet } from '@/screens/BtwSheet';
 import { ROW_CARD, ROW_DELETE, ROW_TAP } from '@/screens/card-row';
@@ -55,6 +57,7 @@ import {
   useBrowse,
   viewId,
   type BrowseMemory,
+  type ListView,
   type ViewTarget,
 } from '@/state/browse';
 import { POPUP_BTW_SYSTEM_PROMPT } from '@/state/btw';
@@ -62,6 +65,11 @@ import {
   createMobileLookup,
   type LookupSettingsSnapshot,
 } from '@/state/lookup';
+import type { PlaylistOpen } from '@/state/playlist-recents';
+import {
+  resumePlaylist,
+  type PlaylistNotice,
+} from '@/state/playlist-resume';
 import { modeLabel } from '@/state/routes';
 import type { VideoSource } from '@/state/video-source';
 import { useBtwChat } from '@/state/use-btw-chat';
@@ -136,11 +144,33 @@ function linkedChannel(channelId: string, handle: string): YoutubeChannel {
   };
 }
 
+/** What a video opened from a playlist is remembered with. */
+function playlistOpen(
+  source: VideoSource | undefined,
+  view: ListView | null = null,
+): PlaylistOpen | undefined {
+  if (source?.kind !== 'playlist') return undefined;
+  const listed = view?.kind === 'playlist' ? view.playlist : null;
+  return {
+    playlistId: source.playlistId,
+    title: source.title ?? '',
+    channel: listed?.channel ?? '',
+    videoCount: videoCount(listed?.videoCountText ?? ''),
+    position: source.position || null,
+  };
+}
+
+/** One row of the recents: the playlist's, or the video's own. */
+function rowId(item: RecentItem): string {
+  return item.playlist?.playlistId ?? item.videoId;
+}
+
 /** The one open or search in flight; nothing else starts until it settles. */
 type Pending =
   | { kind: 'link' }
   | { kind: 'search' }
   | { kind: 'recent' }
+  | { kind: 'playlist'; playlistId: string }
   | { kind: 'result'; videoId: string };
 
 type HomeProps = {
@@ -150,6 +180,7 @@ type HomeProps = {
     videoId: string,
     mode: PracticeMode,
     source?: VideoSource,
+    playlistNotice?: PlaylistNotice,
   ) => void;
   /** Results and list view kept for the app session (never stored). */
   memory?: BrowseMemory;
@@ -213,6 +244,11 @@ export function HomeScreen({ storage, onOpenPlayer, memory }: HomeProps) {
   const [recents, setRecents] = useState<RecentItem[]>([]);
   const [resumeMode, setResumeMode] = useState<PracticeMode | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  // A playlist row that could not open anything says so on itself.
+  const [rowError, setRowError] = useState<{
+    id: string;
+    message: string;
+  } | null>(null);
   // Settings snapshot for the Home lookup/quick-chat entry (#184
   // follow-up): loaded with the recents; the buttons hide until known.
   const [settings, setSettings] = useState<Settings | null>(null);
@@ -346,7 +382,7 @@ export function HomeScreen({ storage, onOpenPlayer, memory }: HomeProps) {
       ? 'Đang tìm video…'
       : pending?.kind === 'link'
         ? 'Đang tải…'
-        : pending?.kind === 'result'
+        : pending?.kind === 'result' || pending?.kind === 'playlist'
           ? 'Đang mở…'
           : btwHintOpen && settings !== null
             ? btwLockedHint
@@ -437,7 +473,13 @@ export function HomeScreen({ storage, onOpenPlayer, memory }: HomeProps) {
     setPending({ kind: 'link' });
     const leave = leaveRef.current.signal;
     try {
-      const result = await prepareUrlOpen(storage, url, leave);
+      const result = await prepareUrlOpen(
+        storage,
+        url,
+        leave,
+        undefined,
+        playlistOpen(source),
+      );
       if (leave.aborted) return;
       if (!result.ok) {
         setError(failureCopy(result.reason), isRetryable(result.reason));
@@ -556,6 +598,7 @@ export function HomeScreen({ storage, onOpenPlayer, memory }: HomeProps) {
           durationMs: clockMs(item.durationText),
           thumbnailUrl: item.thumbnailUrl,
         },
+        playlistOpen(source, list),
       );
       if (leave.aborted) return;
       if (!result.ok) {
@@ -580,6 +623,11 @@ export function HomeScreen({ storage, onOpenPlayer, memory }: HomeProps) {
     // A tapped video wins over a search still loading; nothing else does.
     if (pendingRef.current?.kind === 'search') cancelSearch();
     if (pendingRef.current !== null) return;
+    setRowError(null);
+    if (item.playlist !== undefined) {
+      await openPlaylistRow(item.playlist);
+      return;
+    }
     setPending({ kind: 'recent' });
     const leave = leaveRef.current.signal;
     const mode = await prepareRecentOpen(storage, item.videoId).catch(
@@ -590,11 +638,49 @@ export function HomeScreen({ storage, onOpenPlayer, memory }: HomeProps) {
     onOpenPlayer(item.videoId, mode);
   };
 
-  const deleteVideo = async (videoId: string) => {
+  const openPlaylistRow = async (
+    playlist: NonNullable<RecentItem['playlist']>,
+  ) => {
+    setPending({ kind: 'playlist', playlistId: playlist.playlistId });
+    const leave = leaveRef.current.signal;
+    const failed = (reason: 'invalid-url' | TranscriptFailureReason) =>
+      setRowError({
+        id: playlist.playlistId,
+        message: failureCopy(reason),
+      });
     try {
-      await removeVideo(storage, videoId);
+      const result = await resumePlaylist(storage, playlist, leave);
+      if (leave.aborted) return;
+      if (!result.ok) {
+        failed(result.reason);
+      } else if (result.notice === null) {
+        onOpenPlayer(result.videoId, result.mode, result.source);
+      } else {
+        onOpenPlayer(
+          result.videoId,
+          result.mode,
+          result.source,
+          result.notice,
+        );
+      }
     } catch {
-      setError('Không xoá được video này. Thử lại sau ít phút.');
+      failed('fetch-failed');
+    } finally {
+      setPending(null);
+    }
+  };
+
+  const deleteRow = async (item: RecentItem) => {
+    try {
+      await (item.playlist
+        ? removeRecentPlaylist(item.playlist.playlistId)
+        : removeVideo(storage, item.videoId));
+    } catch {
+      setError(
+        item.playlist
+          ? 'Không xoá được playlist này. Thử lại sau ít phút.'
+          : 'Không xoá được video này. Thử lại sau ít phút.',
+      );
       setConfirmDeleteId(null);
       return;
     }
@@ -604,6 +690,19 @@ export function HomeScreen({ storage, onOpenPlayer, memory }: HomeProps) {
 
   const [first, ...rest] = recents;
   const recentsInert = pending !== null && pending.kind !== 'search';
+  const rowProps = (item: RecentItem) => ({
+    confirmDelete: confirmDeleteId === rowId(item),
+    error: rowError?.id === rowId(item) ? rowError.message : null,
+    inert: recentsInert,
+    item,
+    opening:
+      pending?.kind === 'playlist' &&
+      pending.playlistId === item.playlist?.playlistId,
+    onConfirmDelete: () => void deleteRow(item),
+    onDeleteAsk: () => setConfirmDeleteId(rowId(item)),
+    onDeleteCancel: () => setConfirmDeleteId(null),
+    onOpen: () => void openRecent(item),
+  });
   const videoOpening: VideoOpening = {
     inert,
     openingId: pending?.kind === 'result' ? pending.videoId : null,
@@ -806,15 +905,9 @@ export function HomeScreen({ storage, onOpenPlayer, memory }: HomeProps) {
               Tiếp tục học
             </h2>
             <RecentCard
-              confirmDelete={confirmDeleteId === first.videoId}
+              {...rowProps(first)}
               continueCard
-              inert={recentsInert}
-              item={first}
-              mode={resumeMode ?? undefined}
-              onConfirmDelete={() => void deleteVideo(first.videoId)}
-              onDeleteAsk={() => setConfirmDeleteId(first.videoId)}
-              onDeleteCancel={() => setConfirmDeleteId(null)}
-              onOpen={() => void openRecent(first)}
+              mode={first.unsaved ? undefined : (resumeMode ?? undefined)}
             />
           </section>
 
@@ -823,16 +916,8 @@ export function HomeScreen({ storage, onOpenPlayer, memory }: HomeProps) {
               <h2 className={`mb-2 ${SECTION_TITLE}`}>Gần đây</h2>
               <ul className="flex flex-col gap-2">
                 {rest.map((item) => (
-                  <li key={item.videoId}>
-                    <RecentCard
-                      confirmDelete={confirmDeleteId === item.videoId}
-                      inert={recentsInert}
-                      item={item}
-                      onConfirmDelete={() => void deleteVideo(item.videoId)}
-                      onDeleteAsk={() => setConfirmDeleteId(item.videoId)}
-                      onDeleteCancel={() => setConfirmDeleteId(null)}
-                      onOpen={() => void openRecent(item)}
-                    />
+                  <li key={rowId(item)}>
+                    <RecentCard {...rowProps(item)} />
                   </li>
                 ))}
               </ul>
@@ -892,12 +977,50 @@ export function HomeScreen({ storage, onOpenPlayer, memory }: HomeProps) {
   );
 }
 
+/** `Video 5/33`, or what of it is known; '' for neither. */
+function playlistPlace(
+  playlist: NonNullable<RecentItem['playlist']>,
+): string {
+  const { position, videoCount: count } = playlist;
+  if (position === null) return count === null ? '' : `${count} video`;
+  // A count below the place is not the count of this list.
+  return count !== null && position <= count
+    ? `Video ${position}/${count}`
+    : `Video ${position}`;
+}
+
+/** The kind in words, on the picture: never told by colour or icon alone. */
+function RowPicture({ item }: { item: RecentItem }) {
+  const playlist = item.playlist !== undefined;
+  return (
+    <span className="relative block shrink-0">
+      {item.thumbnailUrl !== '' ? (
+        <img alt="" className={`block ${ROW_THUMB}`} src={item.thumbnailUrl} />
+      ) : (
+        <span className={`block ${ROW_THUMB}`} />
+      )}
+      <span
+        className={`absolute bottom-0.5 left-0.5 rounded px-1 text-[0.6875rem] leading-4 font-bold ${
+          playlist
+            ? 'bg-primary text-primary-foreground'
+            : 'bg-card text-card-foreground'
+        }`}
+        data-row-kind=""
+      >
+        {playlist ? 'Playlist' : 'Video'}
+      </span>
+    </span>
+  );
+}
+
 function RecentCard({
   item,
   mode,
   continueCard = false,
   confirmDelete,
+  error,
   inert,
+  opening,
   onOpen,
   onDeleteAsk,
   onDeleteCancel,
@@ -908,53 +1031,92 @@ function RecentCard({
   /** Tiếp tục học: progress bar and saved mode; rows stay compact. */
   continueCard?: boolean;
   confirmDelete: boolean;
+  error: string | null;
   inert: boolean;
+  /** The playlist is being loaded for this row. */
+  opening: boolean;
   onOpen: () => void;
   onDeleteAsk: () => void;
   onDeleteCancel: () => void;
   onConfirmDelete: () => void;
 }) {
+  const { playlist } = item;
   // Without sentences the place is a time, not a sentence number.
   const timed = item.segmentCount === 0;
-  const position = timed
-    ? `${formatTimeMs(item.positionMs)} / ${formatTimeMs(item.durationMs)}`
-    : `Câu ${item.currentSegmentIndex + 1}/${item.segmentCount}`;
-  const meta = continueCard
-    ? [position, mode ? modeLabel(mode) : null].filter(Boolean).join(' · ')
-    : `${position} · ${item.channel}`;
+  const position = item.unsaved
+    ? ''
+    : timed
+      ? `${formatTimeMs(item.positionMs)} / ${formatTimeMs(item.durationMs)}`
+      : `Câu ${item.currentSegmentIndex + 1}/${item.segmentCount}`;
+  const resumeMode = continueCard && mode ? modeLabel(mode) : '';
+  const meta = playlist
+    ? [playlistPlace(playlist), position, resumeMode]
+    : continueCard
+      ? [position, resumeMode]
+      : [position, item.channel];
+  const parts = meta.filter(Boolean);
   const done = timed
     ? item.positionMs / item.durationMs
     : (item.currentSegmentIndex + 1) / item.segmentCount;
   const percent = Number.isFinite(done)
     ? Math.min(100, Math.round(done * 100))
     : 0;
+  const listName = playlist?.title || 'Playlist YouTube';
+  const place = playlist ? playlistPlace(playlist) : '';
+  const openLabel = playlist
+    ? `Mở playlist ${playlist.title || 'YouTube'}${place ? `, ${place}` : ''}: ${item.title}`
+    : `Mở video ${item.title}`;
   return (
     <div className={ROW_CARD}>
       <div className="flex items-center">
         <button
+          aria-busy={opening || undefined}
           aria-disabled={inert || undefined}
-          aria-label={`Mở ${item.title}`}
-          className={ROW_TAP}
+          aria-label={openLabel}
+          // Large text on a small phone: the words move under the picture.
+          className={`${ROW_TAP} flex-wrap`}
           onClick={onOpen}
           type="button"
         >
-          <img alt="" className={ROW_THUMB} src={item.thumbnailUrl} />
-          <span className="min-w-0 flex-1">
-            <span className="line-clamp-2 text-sm leading-snug font-bold">
-              {item.title}
-            </span>
-            <span
-              className={`text-xs text-muted-foreground ${timed ? 'block' : 'block truncate'}`}
-            >
-              {meta}
-            </span>
-            {continueCard ? (
+          <RowPicture item={item} />
+          <span className="min-w-0 grow basis-24">
+            {playlist ? (
+              <>
+                <span className="line-clamp-1 text-sm leading-snug font-bold">
+                  {listName}
+                </span>
+                <span className="block truncate text-xs">{item.title}</span>
+                {/* Wraps between its parts: none of them is ever cut. */}
+                <span className="block text-xs text-muted-foreground">
+                  {parts.map((part, index) => (
+                    <Fragment key={part}>
+                      {index > 0 ? ' · ' : null}
+                      <span className="whitespace-nowrap">{part}</span>
+                    </Fragment>
+                  ))}
+                </span>
+              </>
+            ) : (
+              <>
+                <span className="line-clamp-2 text-sm leading-snug font-bold">
+                  {item.title}
+                </span>
+                <span
+                  className={`text-xs text-muted-foreground ${timed ? 'block' : 'block truncate'}`}
+                >
+                  {parts.join(' · ')}
+                </span>
+              </>
+            )}
+            {continueCard && !item.unsaved ? (
               <ProgressBar aria-hidden="true" className="mt-1" value={percent} />
             ) : null}
           </span>
         </button>
         <Button
-          aria-label={`Xoá ${item.title}`}
+          aria-label={
+            playlist ? `Xoá playlist ${listName}` : `Xoá ${item.title}`
+          }
           className={ROW_DELETE}
           onClick={onDeleteAsk}
           size="icon"
@@ -964,12 +1126,28 @@ function RecentCard({
           <Trash2 aria-hidden="true" className="size-5" />
         </Button>
       </div>
+      {opening ? (
+        <p
+          aria-hidden="true"
+          className="flex items-center gap-2 px-2 pb-2 text-xs font-bold text-muted-foreground"
+        >
+          <Loader2 className="size-4 animate-spin motion-reduce:animate-none" />
+          Đang mở…
+        </p>
+      ) : null}
+      {error !== null ? (
+        <p className="px-2 pb-2 text-xs font-bold text-destructive" role="alert">
+          {error}
+        </p>
+      ) : null}
       {confirmDelete ? (
         <div className="mx-2 mb-2 flex items-center gap-2 rounded-lg bg-destructive/10 px-3 py-2 text-sm">
           <span className="min-w-0 flex-1 font-bold">
-            {timed
-              ? 'Xoá video này cùng chỗ đang xem?'
-              : 'Xoá video này cùng phụ đề và tiến độ?'}
+            {playlist
+              ? 'Xoá playlist này? Tiến độ video vẫn giữ.'
+              : timed
+                ? 'Xoá video này cùng chỗ đang xem?'
+                : 'Xoá video này cùng phụ đề và tiến độ?'}
           </span>
           <Button
             className="min-h-11 shrink-0 rounded-md px-3 text-sm"

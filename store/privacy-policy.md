@@ -169,13 +169,19 @@ mobile-only, and every request is started by your tap:
 - **A channel you open** — from the results or from a channel link you paste —
   is sent to YouTube as its channel id or `@handle`, as is **Xem thêm** for
   more of its videos. Nothing else of a pasted link is sent.
-- **A playlist you open** — from the results or from a playlist link you paste —
-  is sent to YouTube as its playlist id, as is **Xem thêm**. Nothing else of a
-  pasted link is sent.
+- **A playlist you open** — from the results, from a playlist link you paste or
+  from its row in your recents — is sent to YouTube as its playlist id, as is
+  **Xem thêm**. Nothing else of a pasted link is sent.
 - Thumbnails and channel pictures load from YouTube's image servers.
 
 Results are kept in memory while the app runs and are never stored; RiffEcho
 keeps no search history.
+
+A playlist you study is remembered on the device as one entry: its id, title,
+channel and video count, the video you are on (id, title, thumbnail address and
+place in the list) and when you last opened it, up to 10 playlists. The list of
+its videos is not stored. Delete the entry from its row, or use **Xoá toàn bộ
+dữ liệu**.
 
 ## Mobile app — reading (Trình duyệt dịch)
 
@@ -341,7 +347,9 @@ cảnh video, giữ trong bộ nhớ popup và dừng khi đóng popup. Không a
 quảng cáo, không bán dữ liệu. Tra từ toàn trang bật mặc định và có thể tắt trong
 **Cài đặt → Thiết lập chung**. Trên app mobile, tìm YouTube ở Home gửi từ khoá và
 kênh (mã kênh hoặc `@handle`) hay playlist (mã playlist) bạn mở tới YouTube, chỉ
-khi bạn bấm; kết quả chỉ nằm trong bộ nhớ app. Trên app mobile, tính năng **Trình duyệt dịch**
+khi bạn bấm; kết quả chỉ nằm trong bộ nhớ app. Playlist đang học được nhớ trên
+máy (mã, tên, kênh, số video, video đang học, lần mở cuối; tối đa 10, không lưu
+danh sách video) và xoá được. Trên app mobile, tính năng **Trình duyệt dịch**
 chỉ có ở mobile: từ khoá bạn gõ tải trang kết quả Google trong WebView của app
 (không gọi API tìm kiếm nào), trang báo tải từ nhà xuất bản trong WebView khi
 bạn mở (ẩn quảng cáo chỉ là `display:none` sau khi tải, không chặn request),

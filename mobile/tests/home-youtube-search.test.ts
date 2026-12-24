@@ -479,7 +479,7 @@ describe('Home YouTube search', () => {
     const onOpenPlayer = vi.fn();
     const container = await renderHome(onOpenPlayer, ['v1']);
     await typeAndSubmit(container, 'learn english');
-    const recent = button(container, 'Mở Video v1');
+    const recent = button(container, 'Mở video Video v1');
     expect(recent?.getAttribute('aria-disabled')).toBeNull();
     await click(recent);
     expect(onOpenPlayer.mock.calls).toEqual([['v1', 'watch']]);
@@ -537,7 +537,7 @@ describe('Home YouTube search', () => {
     expect(container.querySelector('[role="status"]')?.textContent).toBe(
       'Đang tải…',
     );
-    await click(button(container, 'Mở Video v1'));
+    await click(button(container, 'Mở video Video v1'));
     expect(onOpenPlayer).not.toHaveBeenCalled();
     await act(async () => {
       finish({ ok: true, cached: false });
@@ -673,7 +673,7 @@ describe('Home `/btw` before settings load', () => {
 describe('Home recents', () => {
   it('puts the position before the channel', async () => {
     const container = await renderHome(undefined, ['v1', 'v2']);
-    expect(button(container, 'Mở Video v2')?.textContent).toContain(
+    expect(button(container, 'Mở video Video v2')?.textContent).toContain(
       'Câu 2/4 · Kênh A',
     );
   });
@@ -696,14 +696,14 @@ describe('Home recents', () => {
 
   it('continue card shows the progress bar and position', async () => {
     const container = await renderHome(undefined, ['v1', 'v2']);
-    const first = button(container, 'Mở Video v1');
+    const first = button(container, 'Mở video Video v1');
     expect(first?.textContent).toContain('Câu 2/4 · Xem');
     const bar = first?.querySelector('.riff-progress');
     expect(bar).not.toBeNull();
     expect(bar?.className).not.toContain('border');
     expect(bar?.getAttribute('aria-valuenow')).toBe('50');
     // Recent rows stay compact: no bar.
-    const other = button(container, 'Mở Video v2');
+    const other = button(container, 'Mở video Video v2');
     expect(other?.querySelector('.riff-progress')).toBeNull();
     expect(other?.textContent).toContain('Câu 2/4 · Kênh A');
   });

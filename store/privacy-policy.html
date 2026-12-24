@@ -418,15 +418,22 @@
           is sent.
         </li>
         <li>
-          <strong>A playlist you open</strong> — from the results or from a playlist link you
-          paste — is sent to YouTube as its playlist id, as is <strong>Xem thêm</strong>.
-          Nothing else of a pasted link is sent.
+          <strong>A playlist you open</strong> — from the results, from a playlist link you
+          paste or from its row in your recents — is sent to YouTube as its playlist id, as
+          is <strong>Xem thêm</strong>. Nothing else of a pasted link is sent.
         </li>
         <li>Thumbnails and channel pictures load from YouTube's image servers.</li>
       </ul>
       <p>
         Results are kept in memory while the app runs and are never stored; RiffEcho
         keeps no search history.
+      </p>
+      <p>
+        A playlist you study is remembered on the device as one entry: its id, title,
+        channel and video count, the video you are on (id, title, thumbnail address and
+        place in the list) and when you last opened it, up to 10 playlists. The list of
+        its videos is not stored. Delete the entry from its row, or use
+        <strong>Xoá toàn bộ dữ liệu</strong>.
       </p>
 
       <h2>Mobile app — reading (Trình duyệt dịch)</h2>
@@ -655,7 +662,9 @@
         từ toàn trang bật mặc định và có thể tắt trong
         <strong>Cài đặt → Thiết lập chung</strong>. Trên app mobile, tìm YouTube ở Home gửi từ khoá và
         kênh (mã kênh hoặc <code>@handle</code>) hay playlist (mã playlist) bạn mở tới YouTube, chỉ
-        khi bạn bấm; kết quả chỉ nằm trong bộ nhớ app. Trên app mobile, tính năng <strong>Trình duyệt dịch</strong>
+        khi bạn bấm; kết quả chỉ nằm trong bộ nhớ app. Playlist đang học được nhớ trên
+        máy (mã, tên, kênh, số video, video đang học, lần mở cuối; tối đa 10, không lưu
+        danh sách video) và xoá được. Trên app mobile, tính năng <strong>Trình duyệt dịch</strong>
         chỉ có ở mobile: từ khoá bạn gõ tải trang kết quả Google trong WebView của app
         (không gọi API tìm kiếm nào), trang báo tải từ nhà xuất bản trong WebView khi
         bạn mở (ẩn quảng cáo chỉ là <code>display:none</code> sau khi tải, không chặn request),

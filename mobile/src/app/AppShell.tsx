@@ -24,6 +24,7 @@ import { HomeScreen } from '@/screens/Home';
 import { JourneyScreen } from '@/screens/Journey';
 import { LibraryScreen } from '@/screens/Library';
 import { PlayerScreen } from '@/screens/Player';
+import { PlaylistNoticeBar } from '@/screens/PlaylistNotice';
 import { ReaderHomeScreen } from '@/screens/ReaderHome';
 import { SettingsScreen } from '@/screens/Settings';
 import {
@@ -184,6 +185,22 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
               setPlayerFocus(mode !== 'watch');
               void savePracticeMode(storage, mode).catch(() => undefined);
             }}
+            notice={
+              route.playlistNotice && route.source?.kind === 'playlist' ? (
+                <PlaylistNoticeBar
+                  kind={route.playlistNotice}
+                  onChange={(kind) =>
+                    setRoute((current) =>
+                      current.name === 'player'
+                        ? { ...current, playlistNotice: kind ?? undefined }
+                        : current,
+                    )
+                  }
+                  playlistId={route.source.playlistId}
+                  videoId={route.videoId}
+                />
+              ) : null
+            }
             source={route.source}
             storage={storage}
             videoId={route.videoId}
@@ -243,8 +260,14 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
         ) : (
           <HomeScreen
             memory={homeBrowse}
-            onOpenPlayer={(videoId, mode, source) => {
-              setRoute({ name: 'player', videoId, mode, source });
+            onOpenPlayer={(videoId, mode, source, playlistNotice) => {
+              setRoute({
+                name: 'player',
+                videoId,
+                mode,
+                source,
+                playlistNotice,
+              });
               setPlayerFocus(mode !== 'watch');
             }}
             storage={storage}

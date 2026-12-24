@@ -26,6 +26,16 @@ import { loadCaptions, type CaptionLoad } from '@/platform/captions';
 import { mobileStorageArea } from '@/platform/storage';
 import { clearViTranslationCacheForVideo } from '@/platform/vi-translation';
 import {
+  readPlaylists,
+  recordAloneOpen,
+  recordPlaylistOpen,
+  removePlaylist,
+  removeVideoMark,
+  type BeforeOpen,
+  type PlaylistEntry,
+  type PlaylistOpen,
+} from '@/state/playlist-recents';
+import {
   asCaptionGap,
   getWatchOnly,
   listWatchOnly,
@@ -51,6 +61,10 @@ export type RecentItem = {
   /** Saved active segment, or null when none/unknown anymore. */
   currentSegmentId: string | null;
   currentSegmentIndex: number;
+  /** A playlist's row: the fields above are of the video it is on. */
+  playlist?: PlaylistEntry;
+  /** That video was deleted: there is no place in it to tell. */
+  unsaved?: true;
 };
 
 export type ResumeTarget = {
@@ -134,10 +148,55 @@ async function loadRecentItems(storage: RiffStorage): Promise<RecentItem[]> {
           currentSegmentIndex: 0,
         }) satisfies RecentItem,
     );
+  const saved = await readPlaylists(mobileStorageArea).catch(() => ({
+    playlists: [],
+    videos: [],
+  }));
   // Each list has its own cap, so neither pushes the other's videos out.
-  return [...stored, ...watchOnly].sort(
-    (a, b) => b.lastOpenedAt - a.lastOpenedAt,
-  );
+  return [
+    ...ownRows([...stored, ...watchOnly], saved.videos),
+    ...playlistRows([...stored, ...watchOnly], saved.playlists),
+  ].sort((a, b) => b.lastOpenedAt - a.lastOpenedAt);
+}
+
+/** A video opened from a playlist has a row only if opened by itself too. */
+function ownRows(
+  videos: RecentItem[],
+  marks: { videoId: string; aloneAt: number | null }[],
+): RecentItem[] {
+  return videos.flatMap((item) => {
+    const mark = marks.find((entry) => entry.videoId === item.videoId);
+    if (mark === undefined) return [item];
+    return mark.aloneAt === null
+      ? []
+      : [{ ...item, lastOpenedAt: mark.aloneAt }];
+  });
+}
+
+/** One row per playlist, with the progress of the video it is on. */
+function playlistRows(
+  videos: RecentItem[],
+  playlists: PlaylistEntry[],
+): RecentItem[] {
+  return playlists.map((playlist) => {
+    const video = videos.find((item) => item.videoId === playlist.videoId);
+    return {
+      ...(video ?? {
+        videoId: playlist.videoId,
+        title: playlist.videoTitle,
+        channel: '',
+        thumbnailUrl: playlist.thumbnailUrl,
+        segmentCount: 0,
+        durationMs: 0,
+        positionMs: 0,
+        currentSegmentId: null,
+        currentSegmentIndex: 0,
+        unsaved: true,
+      }),
+      lastOpenedAt: playlist.lastOpenedAt,
+      playlist,
+    };
+  });
 }
 
 /** Videos newest-first by `lastOpenedAt`. */
@@ -169,22 +228,66 @@ export type UrlOpenResult =
   | { ok: true; videoId: string; mode: PracticeMode }
   | { ok: false; reason: 'invalid-url' | TranscriptFailureReason };
 
+/** Whether the video is kept already, and when it was last opened. */
+async function beforeOpen(
+  storage: RiffStorage,
+  videoId: string,
+): Promise<BeforeOpen> {
+  if ((await storage.getVideo(videoId)) !== null) {
+    const progress = await storage.getProgress(videoId);
+    return { stored: true, openedAt: progress?.lastOpenedAt ?? 0 };
+  }
+  const kept = await getWatchOnly(mobileStorageArea, videoId);
+  return { stored: kept !== null, openedAt: kept?.lastOpenedAt ?? 0 };
+}
+
+/** Which row of the recents an open belongs to (spec §6.2). */
+async function recordOpen(
+  storage: RiffStorage,
+  videoId: string,
+  before: BeforeOpen,
+  playlist: PlaylistOpen | undefined,
+): Promise<void> {
+  if (playlist === undefined) {
+    await recordAloneOpen(mobileStorageArea, videoId, Date.now());
+    return;
+  }
+  const video =
+    (await storage.getVideo(videoId)) ??
+    (await getWatchOnly(mobileStorageArea, videoId));
+  if (video === null) return;
+  await recordPlaylistOpen(
+    mobileStorageArea,
+    playlist,
+    video,
+    before,
+    Date.now(),
+  );
+}
+
 /**
  * Home open flow: validate the URL, load captions (cache-first), stamp the
  * open, and resolve the mode to enter the Player with. Never navigates —
  * the screen decides from the returned result. `row` is what a tapped result
- * showed: a request that got no reply still has a video to watch.
+ * showed: a request that got no reply still has a video to watch. `playlist`
+ * is the one it is opened from, if any.
  */
 export async function prepareUrlOpen(
   storage: RiffStorage,
   rawUrl: string,
   signal?: AbortSignal,
   row?: TranscriptVideoDetails,
+  playlist?: PlaylistOpen,
 ): Promise<UrlOpenResult> {
   const parsed = parseYouTubeUrl(rawUrl);
   if (parsed === null) {
     return { ok: false, reason: 'invalid-url' };
   }
+  // Read before the captions load stores the video.
+  const before = await beforeOpen(storage, parsed.videoId).catch(() => ({
+    stored: false,
+    openedAt: 0,
+  }));
   const loaded = await loadCaptions(parsed.videoId, {
     getVideo: (id) => storage.getVideo(id),
     putVideo: (video) => storage.putVideo(video),
@@ -202,12 +305,17 @@ export async function prepareUrlOpen(
       const kept = await keepForWatching(parsed.videoId, loaded, row).catch(
         () => false,
       );
-      return kept
-        ? { ok: true, videoId: parsed.videoId, mode: 'watch' }
-        : { ok: false, reason: loaded.reason };
+      if (!kept) return { ok: false, reason: loaded.reason };
+      await recordOpen(storage, parsed.videoId, before, playlist).catch(
+        () => undefined,
+      );
+      return { ok: true, videoId: parsed.videoId, mode: 'watch' };
     }
   }
   await touchOpened(storage, parsed.videoId).catch(() => undefined);
+  await recordOpen(storage, parsed.videoId, before, playlist).catch(
+    () => undefined,
+  );
   const index = await storage.getIndex().catch(() => null);
   return {
     ok: true,
@@ -286,8 +394,36 @@ async function adoptCaptions(
   await removeWatchOnly(mobileStorageArea, video.videoId);
 }
 
-/** Recents tap: stamp the open and resolve the Player mode. */
+/** A video row's tap: the video is opened by itself. */
 export async function prepareRecentOpen(
+  storage: RiffStorage,
+  videoId: string,
+): Promise<PracticeMode> {
+  await recordAloneOpen(mobileStorageArea, videoId, Date.now()).catch(
+    () => undefined,
+  );
+  return openKept(storage, videoId);
+}
+
+/**
+ * Open a video that is kept from a playlist, without asking for anything:
+ * null when it is not kept.
+ */
+export async function openKeptFromPlaylist(
+  storage: RiffStorage,
+  videoId: string,
+  playlist: PlaylistOpen,
+): Promise<PracticeMode | null> {
+  const before = await beforeOpen(storage, videoId);
+  if (!before.stored) return null;
+  await recordOpen(storage, videoId, before, playlist).catch(
+    () => undefined,
+  );
+  return openKept(storage, videoId);
+}
+
+/** Stamp the open and resolve the Player mode. */
+async function openKept(
   storage: RiffStorage,
   videoId: string,
 ): Promise<PracticeMode> {
@@ -596,6 +732,13 @@ export async function removeVideo(
   await clearViTranslationCacheForVideo(mobileStorageArea, videoId).catch(
     () => undefined,
   );
+  // A playlist row stays: it can open the video again.
+  await removeVideoMark(mobileStorageArea, videoId).catch(() => undefined);
+}
+
+/** A playlist row's delete: the videos and their progress are not touched. */
+export function removeRecentPlaylist(playlistId: string): Promise<void> {
+  return removePlaylist(mobileStorageArea, playlistId);
 }
 
 /**

@@ -5,6 +5,7 @@
  */
 import type { PracticeMode } from '@riff/lib/modes';
 
+import type { PlaylistNotice } from '@/state/playlist-resume';
 import type { VideoSource } from '@/state/video-source';
 
 export type Route =
@@ -15,6 +16,8 @@ export type Route =
       mode: PracticeMode;
       /** The list it was opened from; absent for any other way in. */
       source?: VideoSource;
+      /** Why the source's playlist could not be loaded on the way in. */
+      playlistNotice?: PlaylistNotice;
     }
   /** `focusCards`: back from the cards, so the tier block takes the focus. */
   | { name: 'journey'; focusCards?: boolean }
