@@ -144,25 +144,29 @@ export function useRiffPlayback() {
   }, [persistProgressNow]);
 
   /**
+   * STOP that pauses nothing. During an ad it also withdraws the pause an
+   * earlier STOP left waiting for the end of the ad.
+   */
+  const releaseVideo = useCallback(async () => {
+    const { tabId } = useRiffStore.getState();
+    if (tabId === null) {
+      return;
+    }
+    await sendRouteMessage({ type: 'STOP', tabId, keepPlaying: true });
+  }, []);
+
+  /**
    * End a pass without pausing a video no pass is playing. An ad reports the
    * running pass as stopped while the content script still means to replay it,
    * so `idle` does not mean there is nothing to end.
    */
   const stopLoopIfNeeded = useCallback(async () => {
-    const state = useRiffStore.getState();
-    if (state.loopPhase !== 'idle') {
+    if (useRiffStore.getState().loopPhase !== 'idle') {
       await stopRiff();
       return;
     }
-    if (state.tabId === null) {
-      return;
-    }
-    await sendRouteMessage({
-      type: 'STOP',
-      tabId: state.tabId,
-      keepPlaying: true,
-    });
-  }, [stopRiff]);
+    await releaseVideo();
+  }, [releaseVideo, stopRiff]);
 
   /**
    * Select and persist a sentence without playing it. The guided card uses
@@ -298,6 +302,7 @@ export function useRiffPlayback() {
       playRangeOnce,
       stopRiff,
       stopLoopIfNeeded,
+      releaseVideo,
       focusRiff,
       selectRiff,
       seekToSegment,
@@ -311,6 +316,7 @@ export function useRiffPlayback() {
       playRangeOnce,
       stopRiff,
       stopLoopIfNeeded,
+      releaseVideo,
       focusRiff,
       selectRiff,
       seekToSegment,

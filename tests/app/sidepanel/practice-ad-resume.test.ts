@@ -88,6 +88,34 @@ describe('a pass an ad suspended', () => {
   });
 });
 
+describe('switching to Xem during an ad', () => {
+  /** A Nghe chép pass of the first sentence, cut off by an ad. */
+  async function adDuringDictation() {
+    ext = await startExtension();
+    await ext.run(() => ext.panel().handleModeChange('dictation'));
+    await ext.wait(300);
+    ext.player.classList.add('ad-showing');
+    await ext.wait(100);
+  }
+
+  it.each([
+    ['from Nghe chép, before the poll sees the ad', adDuringDictation, 0],
+    ['from Nghe chép, after the poll saw it', adDuringDictation, 1500],
+    ['from Luyện, before the poll sees the ad', adDuringSample, 0],
+    ['from Luyện, after the poll saw it', adDuringSample, 1500],
+  ])('plays on after the ad, %s', async (_name, arrange, waitMs) => {
+    await arrange();
+    await ext.wait(waitMs);
+    await ext.run(() => ext.panel().handleModeChange('watch'));
+    await ext.wait(800);
+
+    await endAd();
+
+    expect(ext.clock.paused).toBe(false);
+    expect(ext.clock.now()).toBeGreaterThan(21);
+  });
+});
+
 describe('leaving Luyện with no pass running', () => {
   it('does not pause a video the learner is playing', async () => {
     ext = await startExtension();

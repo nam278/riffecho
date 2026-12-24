@@ -94,6 +94,9 @@ export function usePanelController(options: { inPageFrame: boolean }) {
         // Luyện → Xem: stop its loop if one is running.
         void session.stopLoopIfNeeded();
       }
+      // The last STOP: one sent during an ad would otherwise leave Xem
+      // paused when the ad ends.
+      void session.releaseVideo();
       // Xem should feel like YouTube, not inherit the riff practice speed.
       session.setVideoRate(1);
     } else {
