@@ -35,6 +35,7 @@ export const MODE_LABELS: Record<PracticeMode, string> = {
   watch: 'Xem',
   dictation: 'Nghe chép',
   practice: 'Luyện',
+  phrases: 'Mẫu câu',
 };
 
 export function modeLabel(mode: PracticeMode): string {

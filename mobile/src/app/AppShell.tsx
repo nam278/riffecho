@@ -15,6 +15,10 @@ import {
 } from 'react';
 
 
+import {
+  PRACTICE_MODE_CAPABILITIES,
+  type PracticeMode,
+} from '@riff/lib/modes';
 import type { RiffStorage } from '@riff/lib/storage';
 
 import { installAppBack } from '@/app/back';
@@ -47,6 +51,12 @@ import {
   type TabId,
 } from '@/state/routes';
 import { useAppearance } from '@/state/use-appearance';
+
+/** Focus starts on where the learner works through sentences. */
+function focusByDefault(mode: PracticeMode): boolean {
+  const { drill, dictation } = PRACTICE_MODE_CAPABILITIES[mode];
+  return drill || dictation;
+}
 
 /** The playlist line of the Player, which places it (mobile spec §6.2). */
 function playlistNoticeFor(
@@ -250,7 +260,7 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
             onFocusChange={setPlayerFocus}
             onModeChange={(mode) => {
               setRoute({ ...route, mode });
-              setPlayerFocus(mode !== 'watch');
+              setPlayerFocus(focusByDefault(mode));
               void savePracticeMode(storage, mode).catch(() => undefined);
             }}
             notice={playlistNoticeFor(route, setRoute)}
@@ -325,7 +335,7 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
                 source,
                 playlistNotice,
               });
-              setPlayerFocus(mode !== 'watch');
+              setPlayerFocus(focusByDefault(mode));
             }}
             storage={storage}
           />

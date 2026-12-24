@@ -2557,3 +2557,52 @@ describe('a playlist retried from the Player', () => {
     expect(document.activeElement?.textContent).toBe('Chưa tải được playlist.');
   });
 });
+
+describe('the Mẫu câu mode, before its tab is drawn', () => {
+  const cards = () => ({
+    dictation: textButton('Kiểm tra'),
+    transcript: document.querySelector('ol[aria-label="Transcript"]'),
+  });
+
+  it('opens with the video stopped and no other mode\u2019s card', async () => {
+    adapter.media.state = 1;
+    await mount('phrases');
+
+    expect(adapter.media.state).toBe(2);
+    expect(cards().dictation).toBeUndefined();
+    expect(cards().transcript).toBeNull();
+  });
+
+  it('stops a playing video when the learner switches from Xem', async () => {
+    await mount('watch');
+    adapter.media.state = 1;
+    adapter.seekTo.mockClear();
+
+    mode = 'phrases';
+    await renderPlayer();
+    await advance(50);
+
+    expect(adapter.media.state).toBe(2);
+    expect(adapter.seekTo).not.toHaveBeenCalled();
+  });
+
+  it.each(['practice', 'dictation'] as const)(
+    'ends the pass that %s is playing',
+    async (from) => {
+      await mount(from);
+      await tap(
+        from === 'practice'
+          ? button('Nghe mẫu một lượt')
+          : textButton('Nghe câu'),
+      );
+      await advance(200);
+      expect(adapter.media.state).toBe(1);
+
+      mode = 'phrases';
+      await renderPlayer();
+      await advance(50);
+
+      expect(adapter.media.state).toBe(2);
+    },
+  );
+});

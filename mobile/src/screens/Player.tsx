@@ -424,6 +424,7 @@ export function PlayerScreen({
     fullscreen && (player.status === 'ready' || player.status === 'loading');
   const dictationMode = mode === 'dictation';
   const luyenMode = mode === 'practice';
+  const phrasesMode = mode === 'phrases';
   const saveDuration = useCallback(
     (durationMs: number) => {
       void saveVideoDuration(storage, videoId, durationMs).catch(
@@ -434,7 +435,7 @@ export function PlayerScreen({
   );
   const segmentPlayer = useDictationPlayer(
     adapter,
-    dictationMode || luyenMode,
+    dictationMode || luyenMode || phrasesMode,
     opened?.video.durationMs ?? 0,
     saveDuration,
     // Its own first sound is not the one halted.
@@ -1835,11 +1836,12 @@ export function PlayerScreen({
     void liveRef.current.resetSession();
     setLuyenCheckResult(null);
   }, [luyenMode, luyenSegmentId, stopDictationPlayback]);
-  // Nghe chép → Luyện keeps the practice player enabled, so end its pass (and
-  // any cut-pass notice) here; the leaving-Luyện effect covers the way back.
+  // Nghe chép → Luyện or Mẫu câu keeps the practice player enabled, so end its
+  // pass (and any cut-pass notice) here; the leaving-Luyện effect covers the
+  // way out of Luyện.
   useEffect(() => {
-    if (luyenMode) stopDictationPlayback();
-  }, [luyenMode, stopDictationPlayback]);
+    if (luyenMode || phrasesMode) stopDictationPlayback();
+  }, [luyenMode, phrasesMode, stopDictationPlayback]);
   const wasLuyenModeRef = useRef(false);
   useEffect(() => {
     if (wasLuyenModeRef.current && !luyenMode) {
@@ -2827,7 +2829,8 @@ export function PlayerScreen({
             Đang tải câu luyện…
           </p>
         )
-      ) : mainView === 'dictation' ? (
+      ) : // The lesson view lands here with its tab (#261).
+      phrasesMode ? null : mainView === 'dictation' ? (
         segments.length === 0 ? (
           <div className="flex flex-col items-start gap-2 px-4 py-3">
             <p className="font-bold text-destructive" role="alert">

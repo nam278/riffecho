@@ -60,7 +60,8 @@ export function PanelFooter({ panel }: PanelFooterProps) {
   } = panel;
   const [typing, setTyping] = useState(false);
   // The empty state has the panel to itself; the session waits in memory.
-  if (panel.away) {
+  // Mẫu câu has no footer: no transport, hint or game.
+  if (panel.away || modeCapabilities.phrases) {
     return null;
   }
 

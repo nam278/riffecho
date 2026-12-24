@@ -101,7 +101,7 @@ export function usePanelController(options: { inPageFrame: boolean }) {
       session.setVideoRate(1);
     } else {
       if (!leavingDictation) {
-        // Luyện owns the video while the learner works.
+        // Luyện and Mẫu câu own the video: stop it where it is.
         void session.stopRiff();
       } else {
         // Restore the saved Luyện rate that Nghe chép never touched.
@@ -167,6 +167,7 @@ export function usePanelController(options: { inPageFrame: boolean }) {
     modeCapabilities.dictation && dictation.exposed;
   const showTranslationStatus =
     !away &&
+    !modeCapabilities.phrases &&
     (!modeCapabilities.dictation || dictationExposed) &&
     translationPreference.enabled &&
     (translation.action !== null ||

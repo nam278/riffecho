@@ -841,6 +841,10 @@ describe('index migration', () => {
     await storage.updateSettings({ practiceMode: 'dictation' });
     expect((await storage.getIndex()).settings.practiceMode).toBe('dictation');
 
+    await storage.updateSettings({ practiceMode: 'phrases' });
+    expect((await storage.getIndex()).settings.practiceMode).toBe('phrases');
+    await storage.updateSettings({ practiceMode: 'dictation' });
+
     await expect(
       storage.updateSettings({
         practiceMode: 'shadow' as never,

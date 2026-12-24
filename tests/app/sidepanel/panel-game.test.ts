@@ -183,7 +183,7 @@ const advance = (ms: number) =>
   });
 
 async function open(
-  mode: 'dictation' | 'practice',
+  mode: 'dictation' | 'practice' | 'phrases',
   state = game(),
   settings: object = {},
 ) {
@@ -580,5 +580,21 @@ describe('the game in the side panel', () => {
       )!,
     );
     expect(page()).toBeNull();
+  });
+});
+
+describe('Mẫu câu in the side panel, before its tab is drawn', () => {
+  it('stops the video on entry and draws no footer or game', async () => {
+    const stop = vi.mocked(useRiffSession('phrases').stopRiff);
+    stop.mockClear();
+    useRiffStore.setState({ tabId: 7 });
+
+    await open('phrases');
+
+    expect(stop).toHaveBeenCalledTimes(1);
+    expect(hud()).toBeNull();
+    expect(document.querySelector('textarea')).toBeNull();
+    expect(document.body.textContent).not.toContain('Đang phát liên tục');
+    useRiffStore.setState({ tabId: null });
   });
 });

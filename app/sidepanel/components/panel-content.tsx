@@ -87,6 +87,10 @@ export function PanelContent({
     if (view.status === 'loading' || view.transcriptLoading) {
       return <LoadingRiffs />;
     }
+    // The lesson view lands here with its tab (#261).
+    if (modeCapabilities.phrases) {
+      return null;
+    }
     if (view.status === 'manual') {
       if (modeCapabilities.dictation) {
         return (

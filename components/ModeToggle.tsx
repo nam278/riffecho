@@ -1,7 +1,7 @@
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import {
   PRACTICE_MODE_CAPABILITIES,
-  PRACTICE_MODES,
+  TOGGLE_MODES,
   isPracticeMode,
   type PracticeMode,
 } from '@/lib/modes';
@@ -31,7 +31,7 @@ export function ModeToggle({ mode, onChange, className }: ModeToggleProps) {
       }}
       value={[mode]}
     >
-      {PRACTICE_MODES.map((value) => (
+      {TOGGLE_MODES.map((value) => (
         <ToggleGroupItem
           className="h-6 rounded-md px-2 text-[11px] font-black data-[pressed]:bg-primary data-[pressed]:text-primary-foreground"
           key={value}

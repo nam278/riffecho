@@ -534,6 +534,7 @@ export function usePanelState() {
   const activeCard = {
     enabled:
       translationPreference.enabled &&
+      !modeCapabilities.phrases &&
       (!modeCapabilities.dictation || dictationExposed),
     source: translationPreference.source,
     text: translationText,
@@ -563,7 +564,10 @@ export function usePanelState() {
   }, []);
   const segmentTranslations = useSegmentTranslations({
     paused: away,
-    enabled: translationPreference.enabled && !modeCapabilities.dictation,
+    enabled:
+      translationPreference.enabled &&
+      !modeCapabilities.dictation &&
+      !modeCapabilities.phrases,
     source: translationPreference.source,
     preferAiOverOnDevice: translationPreference.preferAiOverOnDevice,
     preferVietnameseCaptions:
