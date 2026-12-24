@@ -19,7 +19,7 @@ export function lessonFailureCopy(
       );
     case 'no-phrases':
       return model(
-        'AI không chọn được câu nào có thật trong video. Thử lại, hoặc chọn model khác.',
+        'AI không tìm được câu đáng học có thật trong phần phụ đề đã gửi. Thử lại, hoặc chọn model khác.',
       );
     case 'read-failed':
       return again('Không đọc được bài đã lưu trên máy. Thử lại.');
