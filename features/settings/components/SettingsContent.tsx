@@ -83,7 +83,7 @@ export function SettingsContent({
       >
         {SETTINGS_TABS.map((settingsTab) => (
           <TabsTrigger
-            className="h-6 min-w-fit flex-1 rounded-md px-1 text-[11px] font-black"
+            className="h-6 min-w-fit flex-1 rounded-md px-1 text-[11px] font-black text-foreground/80 dark:text-foreground/80"
             key={settingsTab.value}
             value={settingsTab.value}
           >
@@ -92,7 +92,7 @@ export function SettingsContent({
         ))}
       </TabsList>
 
-      <TabsContent className="min-h-0 overflow-y-auto pr-0.5" value="general">
+      <TabsContent className="min-h-0 overflow-y-auto pr-1 pb-2" value="general">
         <div className="flex flex-col gap-2.5">
           <div className="flex flex-col gap-1.5">
             <span className="text-[11px] font-black tracking-[0.08em] text-muted-foreground uppercase">
@@ -100,7 +100,7 @@ export function SettingsContent({
             </span>
             <ToggleGroup
               aria-label="Kiểu giao diện"
-              className="comic-shadow-sm flex w-full flex-wrap rounded-lg border-2 border-foreground bg-card p-0.5"
+              className="comic-shadow-sm grid w-full grid-cols-5 gap-0.5 rounded-lg border-2 border-foreground bg-card p-0.5"
               onValueChange={(values) => {
                 const next = values[0];
                 if (isThemeStyle(next)) {
@@ -111,7 +111,7 @@ export function SettingsContent({
             >
               {THEME_STYLE_ORDER.map((style) => (
                 <ToggleGroupItem
-                  className="h-7 min-w-0 flex-1 basis-[28%] rounded-md px-1 text-[10px] font-black data-[pressed]:bg-primary data-[pressed]:text-primary-foreground"
+                  className="h-9 min-w-0 rounded-md px-0 text-[11px] font-black whitespace-nowrap data-[pressed]:bg-primary data-[pressed]:text-primary-foreground"
                   key={style}
                   value={style}
                 >
@@ -188,7 +188,7 @@ export function SettingsContent({
                   <span className="min-w-0 truncate text-sm font-black">
                     {DICTATION_GAME_LIBRARY_TITLE}
                   </span>
-                  <span className="shrink-0 text-[10px] font-black text-muted-foreground">
+                  <span className="shrink-0 text-[11px] font-black text-muted-foreground">
                     {dictationGameLibrary.summary}
                   </span>
                 </span>
@@ -204,7 +204,7 @@ export function SettingsContent({
 
           <PreferenceToggle
             checked={lookup.enabled}
-            hint="Bôi đen hoặc click đúp một từ trong transcript để tra nghĩa."
+            hint="Bôi đen hoặc click đúp một từ trong câu để tra nghĩa."
             label="Bật tra từ"
             onChange={lookup.setEnabled}
           />
@@ -215,7 +215,7 @@ export function SettingsContent({
                 <div className="flex flex-wrap justify-end gap-1">
                   <Toggle
                     aria-label="Tra khi bôi đen"
-                    className="h-6 rounded-md border-2 border-foreground px-2 text-[10px] font-black data-[pressed]:bg-primary data-[pressed]:text-primary-foreground"
+                    className="h-6 rounded-md border-2 border-foreground px-2 text-[11px] font-black data-[pressed]:bg-primary data-[pressed]:text-primary-foreground"
                     onPressedChange={lookup.setSelection}
                     pressed={lookup.selection}
                     size="sm"
@@ -225,7 +225,7 @@ export function SettingsContent({
                   </Toggle>
                   <Toggle
                     aria-label="Tra khi click đúp một từ"
-                    className="h-6 rounded-md border-2 border-foreground px-2 text-[10px] font-black data-[pressed]:bg-primary data-[pressed]:text-primary-foreground"
+                    className="h-6 rounded-md border-2 border-foreground px-2 text-[11px] font-black data-[pressed]:bg-primary data-[pressed]:text-primary-foreground"
                     onPressedChange={lookup.setDoubleClick}
                     pressed={lookup.doubleClick}
                     size="sm"
@@ -236,28 +236,27 @@ export function SettingsContent({
                 </div>
               </div>
               <p className="text-[11px] leading-snug font-bold text-muted-foreground">
-                Click thường vào chữ không phát câu nữa — chỉ nút Phát ở
-                mỗi dòng mới phát/chọn câu (#210).
+                Chỉ nút Phát ở mỗi dòng mới phát câu; bấm vào chữ thì không.
               </p>
               <PreferenceToggle
                 checked={lookup.page}
-                hint="Bôi đen ở bất kỳ trang web nào, không chỉ transcript. Cần quyền đọc trang khi cài."
+                hint="Dùng được ở mọi trang web. Cần quyền đọc trang khi cài."
                 label="Tra từ trên mọi trang"
                 onChange={lookup.setPage}
               />
               <PreferenceToggle
                 checked={lookup.autoOpen}
-                hint="Tắt để hiện nút “Tra” nhỏ cạnh vùng chọn thay vì mở card ngay."
+                hint="Tắt thì hiện nút “Tra” nhỏ cạnh chữ đã chọn."
                 label="Tự mở kết quả"
                 onChange={lookup.setAutoOpen}
               />
               <PreferenceToggle
                 checked={lookup.pauseVideoOnLookup}
-                hint="Bật: video tự dừng khi kết quả tra mở trong panel và phát lại khi đóng hết card. Tắt: không đụng trạng thái phát."
+                hint="Video dừng khi mở kết quả tra từ và phát tiếp khi đóng."
                 label="Dừng video khi tra từ"
                 onChange={lookup.setPauseVideoOnLookup}
               />
-              <p className="rounded-md border-2 border-foreground/30 bg-muted/60 px-2 py-1.5 text-[10px] leading-snug font-bold text-muted-foreground">
+              <p className="rounded-md border-2 border-foreground/30 bg-card px-2 py-1.5 text-[11px] leading-snug font-bold text-muted-foreground">
                 Tra từ gửi chữ đã chọn tới dictionaryapi.dev. Nghĩa tiếng Việt
                 chạy on-device khi gói đã có, hoặc qua AI khi bạn chọn nguồn
                 AI/Ưu tiên AI; không tự tải gói hay tự gọi AI. Bật “mọi trang”
@@ -269,7 +268,7 @@ export function SettingsContent({
       </TabsContent>
 
       <TabsContent
-        className="min-h-0 overflow-y-auto pr-0.5"
+        className="min-h-0 overflow-y-auto pr-1 pb-2"
         value="translation"
       >
         <div className="flex flex-col gap-2.5">
@@ -297,7 +296,7 @@ export function SettingsContent({
             translation.source === 'youtube') ? (
             <PreferenceToggle
               checked={translation.preferVietnameseCaptions}
-              hint="Nếu video có track phụ đề tiếng Việt, dùng track đó trước; không có hoặc tải lỗi mới chuyển bước tiếp theo. Với Tự động, đây là bước đầu tiên trước AI."
+              hint="Video có sẵn phụ đề tiếng Việt thì dùng luôn; không có hoặc tải lỗi mới sang bước sau."
               label="Ưu tiên phụ đề VI có sẵn"
               onChange={translation.setPreferVietnameseCaptions}
             />
@@ -305,7 +304,7 @@ export function SettingsContent({
           {translation.enabled && translation.source === 'auto' ? (
             <PreferenceToggle
               checked={translation.preferAiOverOnDevice}
-              hint="Thứ tự khi bật: phụ đề VI có sẵn → AI → YouTube tự dịch → on-device. AI chỉ chạy khi đã có key và có thể tốn token; lỗi AI sẽ fallback kèm hint, không fallback âm thầm."
+              hint="Thứ tự: phụ đề tiếng Việt có sẵn → AI → YouTube tự dịch → dịch trên máy. AI cần key và có thể tốn token; AI lỗi thì sang bước sau và báo cho bạn."
               label="Ưu tiên AI trong Tự động"
               onChange={translation.setPreferAiOverOnDevice}
             />
@@ -314,7 +313,7 @@ export function SettingsContent({
       </TabsContent>
 
       <TabsContent
-        className="min-h-0 overflow-y-auto pr-0.5"
+        className="min-h-0 overflow-y-auto pr-1 pb-2"
         value="subtitle"
       >
         <PageSubtitleSettings
@@ -329,7 +328,7 @@ export function SettingsContent({
       </TabsContent>
 
       <TabsContent
-        className="min-h-0 overflow-y-auto pr-0.5"
+        className="min-h-0 overflow-y-auto pr-1 pb-2"
         keepMounted={visitedTabs.has('speaking')}
         value="speaking"
       >
@@ -340,7 +339,7 @@ export function SettingsContent({
       </TabsContent>
 
       <TabsContent
-        className="min-h-0 overflow-y-auto pr-0.5"
+        className="min-h-0 overflow-y-auto pr-1 pb-2"
         keepMounted={visitedTabs.has('ai')}
         value="ai"
       >

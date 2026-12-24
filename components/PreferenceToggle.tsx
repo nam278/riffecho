@@ -1,48 +1,57 @@
-import { Toggle } from '@/components/ui/toggle';
-import { cn } from '@/lib/utils';
+/**
+ * One preference of the Settings tabs in both apps: title, short hint and a
+ * switch. Tapping the text toggles too, so the whole ≥44px row is the target
+ * (mobile spec §6.7; the extension since ticket I1).
+ */
+import { useId } from 'react';
+
+import { Switch } from '@/components/ui/switch';
 
 type PreferenceToggleProps = {
   label: string;
   hint?: string;
   checked: boolean;
   onChange: (checked: boolean) => void;
-  /** Extra classes on the Bật/Tắt button (mobile raises it to ≥44pt). */
-  className?: string;
 };
 
-/** One labelled on/off row shared by the Settings tabs. */
 export function PreferenceToggle({
   label,
   hint,
   checked,
   onChange,
-  className,
 }: PreferenceToggleProps) {
+  const id = useId();
+  const labelId = useId();
+  const hintId = useId();
   return (
-    <div className="flex items-start justify-between gap-3">
-      <div className="min-w-0">
-        <p className="text-sm font-black">{label}</p>
-        {hint ? (
-          <p className="text-[11px] leading-snug font-bold text-muted-foreground">
-            {hint}
-          </p>
-        ) : null}
-      </div>
-      <Toggle
-        aria-label={`${label}: ${checked ? 'bật' : 'tắt'}. Bấm để ${
-          checked ? 'tắt' : 'bật'
-        }`}
-        className={cn(
-          'h-6 shrink-0 rounded-md border-2 border-foreground px-2 text-[10px] font-black tracking-[0.08em] uppercase data-[pressed]:bg-primary data-[pressed]:text-primary-foreground',
-          className,
-        )}
-        onPressedChange={onChange}
-        pressed={checked}
-        size="sm"
-        type="button"
+    <div className="flex min-h-11 items-center justify-between gap-3">
+      <label
+        className="flex min-h-11 min-w-0 flex-1 flex-col justify-center"
+        htmlFor={id}
       >
-        {checked ? 'Bật' : 'Tắt'}
-      </Toggle>
+        <span className="text-sm font-black" id={labelId}>
+          {label}
+        </span>
+        {hint ? (
+          <span
+            className="text-[11px] leading-snug font-bold text-muted-foreground"
+            id={hintId}
+          >
+            {hint}
+          </span>
+        ) : null}
+      </label>
+      {/* `aria-labelledby` keeps the name the title alone: without it the
+          label would name the switch with the hint too. */}
+      <Switch
+        aria-describedby={hint ? hintId : undefined}
+        aria-label={label}
+        aria-labelledby={labelId}
+        checked={checked}
+        className="motion-reduce:transition-none data-unchecked:border-foreground/40 data-unchecked:bg-muted dark:data-unchecked:bg-muted [&>[data-slot=switch-thumb]]:data-unchecked:bg-muted-foreground! data-[size=default]:h-7 data-[size=default]:w-12 [&>[data-slot=switch-thumb]]:size-6! [&>[data-slot=switch-thumb]]:motion-reduce:transition-none"
+        id={id}
+        onCheckedChange={(next) => onChange(next)}
+      />
     </div>
   );
 }

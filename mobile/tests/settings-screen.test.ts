@@ -36,7 +36,7 @@ vi.mock('@/platform/speech-engine', () => ({
   osSpeechAvailability: vi.fn(async () => 'available'),
 }));
 
-import { PreferenceToggle } from '@/screens/PreferenceToggle';
+import { PreferenceToggle } from '@riff/components/PreferenceToggle';
 import { SettingsScreen } from '@/screens/Settings';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT =

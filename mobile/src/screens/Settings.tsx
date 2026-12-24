@@ -55,7 +55,7 @@ import type {
   ThemeStyle,
 } from '@riff/lib/storage';
 
-import { PreferenceToggle } from '@/screens/PreferenceToggle';
+import { PreferenceToggle } from '@riff/components/PreferenceToggle';
 import { Badge } from '@riff/components/ui/badge';
 import { Button } from '@riff/components/ui/button';
 import { Input } from '@riff/components/ui/input';

@@ -23,7 +23,7 @@ import type { DictationGamePrestigeView } from './journey';
 
 export const DICTATION_GAME_SETTINGS_LABEL = 'Game Nghe chép';
 export const DICTATION_GAME_SETTINGS_HINT =
-  'Chép câu để đi hành trình Tây Du Ký: XP, cấp, chuỗi; cuối mỗi chặng là một boss nhiều máu. Tắt để ẩn HUD; hồ sơ vẫn giữ trên máy.';
+  'Chép câu để đi hành trình Tây Du Ký; cuối mỗi chặng là một boss nhiều máu. Tắt sẽ ẩn bảng trận đấu, hồ sơ vẫn giữ.';
 
 /** Tàng Kinh Các reading page (v1.32, issue #123). */
 export const DICTATION_GAME_LIBRARY_TITLE = 'Tàng Kinh Các';

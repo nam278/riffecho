@@ -147,7 +147,7 @@ function ModeGroup({
     >
       {PAGE_SUBTITLE_CUSTOM_MODE_OPTIONS.map((option) => (
         <ToggleGroupItem
-          className="h-6 flex-1 rounded-md px-1 text-[10px] font-black tracking-[0.06em] uppercase data-[pressed]:bg-primary data-[pressed]:text-primary-foreground"
+          className="h-6 flex-1 rounded-md px-1 text-[11px] font-black tracking-[0.06em] uppercase data-[pressed]:bg-primary data-[pressed]:text-primary-foreground"
           key={option.value}
           value={option.value}
         >
@@ -214,7 +214,7 @@ function PageSubtitleLineCard({
         <p className="text-sm font-black">{label}</p>
         <Button
           aria-label={`Khôi phục mặc định ${label}`}
-          className="h-6 px-1.5 text-[10px]"
+          className="h-6 px-1.5 text-[11px]"
           onClick={() => onStyleChange(resetLineStyle(style, line))}
           size="xs"
           type="button"
@@ -256,7 +256,7 @@ function PageSubtitleLineCard({
           </SelectContent>
         </Select>
         {fontHint === null ? null : (
-          <p className="text-[10px] leading-snug font-bold text-muted-foreground">
+          <p className="text-[11px] leading-snug font-bold text-muted-foreground">
             {fontHint}
           </p>
         )}
@@ -281,7 +281,7 @@ function PageSubtitleLineCard({
         </span>
         <Toggle
           aria-label={`Chữ nghiêng ${label}`}
-          className="h-6 rounded-md border-2 border-foreground px-2 text-[10px] font-black tracking-[0.08em] uppercase data-[pressed]:bg-primary data-[pressed]:text-primary-foreground"
+          className="h-6 rounded-md border-2 border-foreground px-2 text-[11px] font-black tracking-[0.08em] uppercase data-[pressed]:bg-primary data-[pressed]:text-primary-foreground"
           onPressedChange={(italic) =>
             onStyleChange(patchLineStyle(style, line, { italic }))
           }
@@ -372,7 +372,7 @@ function PageSubtitleLineCard({
             ))}
           </SelectContent>
         </Select>
-        <p className="text-[10px] leading-snug font-bold text-muted-foreground">
+        <p className="text-[11px] leading-snug font-bold text-muted-foreground">
           {PAGE_SUBTITLE_EDGE_HINT}
         </p>
       </div>
@@ -473,7 +473,7 @@ function PageSubtitleBackgroundCard({
         </>
       ) : null}
 
-      <p className="text-[10px] leading-snug font-bold text-muted-foreground">
+      <p className="text-[11px] leading-snug font-bold text-muted-foreground">
         {custom
           ? PAGE_SUBTITLE_CUSTOM_BACKGROUND_HINT
           : PAGE_SUBTITLE_AUTO_BACKGROUND_HINT}
@@ -549,7 +549,7 @@ export function PageSubtitleSettings({
           surface={surface}
           theme={theme}
         />
-        <p className="text-[10px] leading-snug font-bold text-muted-foreground">
+        <p className="text-[11px] leading-snug font-bold text-muted-foreground">
           Kiểu chữ áp cho cả caption trong player và thanh dưới video. Thanh
           dưới theo theme Sáng/Tối đang dùng.
         </p>
@@ -557,7 +557,7 @@ export function PageSubtitleSettings({
 
       <PreferenceToggle
         checked={pageSubtitle}
-        hint="Hiện câu đang phát (EN + VI nếu bật dịch) trên trang YouTube. Chạy cả khi panel đóng; chọn từ để tra như bình thường."
+        hint="Hiện câu đang phát (EN + VI nếu bật dịch) trên trang YouTube, cả khi panel đóng."
         label="Phụ đề trên trang"
         onChange={onPageSubtitleChange}
       />
@@ -565,7 +565,7 @@ export function PageSubtitleSettings({
         <div className="border-l-2 border-foreground/20 pl-3">
           <PreferenceToggle
             checked={pageSubtitleInVideo}
-            hint="Bật: caption kiểu YouTube trong player, tự hiện cả khi fullscreen. Tắt: thanh đầy đủ dưới video."
+            hint="Bật: nằm trong khung video, cả khi toàn màn hình. Tắt: thanh riêng dưới video."
             label="Phụ đề trong video"
             onChange={onPageSubtitleInVideoChange}
           />
@@ -602,7 +602,7 @@ export function PageSubtitleSettings({
         >
           Khôi phục tất cả
         </Button>
-        <p className="text-right text-[10px] leading-snug font-bold text-muted-foreground">
+        <p className="text-right text-[11px] leading-snug font-bold text-muted-foreground">
           Đưa EN, VI và nền về mặc định; không đổi bật/tắt hay vị trí phụ đề.
         </p>
       </div>

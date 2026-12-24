@@ -63,7 +63,7 @@ import {
   type PageSubtitleLineId,
 } from '@riff/lib/page-subtitle-settings';
 
-import { PreferenceToggle } from '@/screens/PreferenceToggle';
+import { PreferenceToggle } from '@riff/components/PreferenceToggle';
 import { MOBILE_SUBTITLE_BASE_PX } from '@/state/subtitle-overlay';
 
 const SAMPLE_EN = 'The early bird catches the worm.';
