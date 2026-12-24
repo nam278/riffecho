@@ -832,6 +832,9 @@ function startDeviceSession(
       return;
     }
     clearDeviceTimer(session);
+    // The next engine session starts from nothing: what was still partial
+    // would be overwritten by its first result.
+    runtime.setState(keepHeard);
     session.restartTimer = window.setTimeout(() => {
       session.restartTimer = null;
       restartDeviceSession(runtime, session);

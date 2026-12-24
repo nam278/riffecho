@@ -65,6 +65,19 @@ describe('Dừng while Máy nghe is between two engine sessions', () => {
 const SENTENCE = 'climate talks resume today';
 
 describe('what Máy nghe heard', () => {
+  it('keeps a partial result when the engine restarts itself', async () => {
+    await openPractice();
+    await startTake('climate talks', false);
+    await ext.run(() => FakeRecognition.current.selfEnd());
+    await ext.wait(1000);
+    expect(FakeRecognition.current.running).toBe(true);
+    await ext.run(() => FakeRecognition.current.say('resume today'));
+
+    await stopTake();
+
+    expect(ext.panel().liveTranscript.text).toBe(SENTENCE);
+  });
+
   it('can be checked when the engine fails after a full sentence', async () => {
     await openPractice();
     await startTake(SENTENCE);
