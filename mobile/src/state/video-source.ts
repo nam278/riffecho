@@ -8,6 +8,19 @@
  * link, which also counts hidden videos, so the two are not interchangeable.
  */
 export type VideoSource =
+  | ListSource
+  | {
+      /** Played from the queue (**Phát tiếp theo**), not from a list. */
+      kind: 'queue';
+      /**
+       * The video that was playing before the queue began: its playlist or
+       * channel goes on from there once the queue is done.
+       */
+      after: { videoId: string; source?: ListSource };
+    };
+
+/** A channel or playlist the video was picked in. */
+export type ListSource =
   | {
       kind: 'channel';
       channelId: string;

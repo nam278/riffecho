@@ -1,12 +1,9 @@
 /**
  * What plays after a video ends in Xem (mobile spec §6.3, **Tự chuyển
- * video**): the row after it in the open playlist, else in its channel. A
- * finished playlist stops. List pages and the videos already played live in
+ * video**): what was queued (**Phát tiếp theo**), else the row after it in the
+ * open playlist, else in its channel. A finished playlist stops. List pages and the videos already played live in
  * app-session memory only, and a request is made only for what is missing to
  * answer. Every request here is sent only while the learner's switch is on.
- *
- * `findNext` is the one answer to "what comes next": a queue (ticket 255)
- * goes in front of the list here.
  */
 import {
   fetchVideoChannelId,
@@ -20,8 +17,9 @@ import { nativeFetch } from '@/platform/native-http';
 import { viewId, type ListView } from '@/state/browse';
 import { knownChannel, rememberChannel } from '@/state/channel-ids';
 import { prepareUrlOpen } from '@/state/library';
+import { createPlayQueue, type PlayQueue } from '@/state/play-queue';
 import type { PlaylistOpen } from '@/state/playlist-recents';
-import type { VideoSource } from '@/state/video-source';
+import type { ListSource, VideoSource } from '@/state/video-source';
 import {
   ChannelNotFoundError,
   fetchChannelVideos,
@@ -71,7 +69,7 @@ export function isVideoEnd({
   );
 }
 
-type ListKind = VideoSource['kind'];
+type ListKind = ListSource['kind'];
 
 type List = {
   videos: YoutubeSearchItem[];
@@ -89,10 +87,17 @@ export type AutoNextSession = {
   lists: Map<string, List>;
   /** Videos in a row that could not be played. */
   failures: number;
+  /** What the learner lined up, played first. */
+  queue: PlayQueue;
 };
 
 export function createAutoNextSession(): AutoNextSession {
-  return { done: new Set(), lists: new Map(), failures: 0 };
+  return {
+    done: new Set(),
+    lists: new Map(),
+    failures: 0,
+    queue: createPlayQueue(),
+  };
 }
 
 const listKey = (kind: ListKind, id: string) => `${kind}:${id}`;
@@ -248,12 +253,42 @@ async function channelOf(
   return read;
 }
 
+/** What a row showed; a list's rows do not repeat the channel. */
+function rowOf(
+  video: YoutubeSearchItem,
+  channel: string,
+): TranscriptVideoDetails {
+  return {
+    videoId: video.videoId,
+    title: video.title,
+    channel: video.channel || channel,
+    durationMs: clockMs(video.durationText),
+    thumbnailUrl: video.thumbnailUrl,
+  };
+}
+
 export async function findNext(
   session: AutoNextSession,
   after: { videoId: string; source?: VideoSource },
   signal: AbortSignal,
 ): Promise<NextStep> {
-  const { videoId, source } = after;
+  // Where the lists stand: before the queue, while a queued video plays.
+  const anchor =
+    after.source?.kind === 'queue'
+      ? after.source.after
+      : { videoId: after.videoId, source: after.source };
+  // Read before anything is awaited: the caller watches for changes.
+  const queued = session.queue.items()[0];
+  if (queued !== undefined) {
+    return {
+      next: {
+        video: queued,
+        row: rowOf(queued, ''),
+        source: { kind: 'queue', after: anchor },
+      },
+    };
+  }
+  const { videoId, source } = anchor;
   try {
     const kind = source?.kind ?? 'channel';
     const id =
@@ -280,13 +315,7 @@ export async function findNext(
     if (video === undefined) {
       return { stop: kind === 'playlist' ? 'playlist-end' : 'channel-end' };
     }
-    const row: TranscriptVideoDetails = {
-      videoId: video.videoId,
-      title: video.title,
-      channel: video.channel || list.channel,
-      durationMs: clockMs(video.durationText),
-      thumbnailUrl: video.thumbnailUrl,
-    };
+    const row = rowOf(video, list.channel);
     const row1 = index + 1;
     if (kind === 'channel') {
       rememberChannel(video.videoId, id);

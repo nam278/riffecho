@@ -15,7 +15,7 @@ import {
   type NextStep,
 } from '@/state/next-video';
 import type { ListView } from '@/state/browse';
-import type { VideoSource } from '@/state/video-source';
+import type { ListSource, VideoSource } from '@/state/video-source';
 
 import { nextPageReply, playlistReply, videoId } from './playlist-fixture';
 
@@ -98,7 +98,7 @@ const asked = () =>
       `${endpoint} ${String(body.continuation ?? body.browseId ?? body.videoId)}`,
   );
 
-function channelSource(row: number): VideoSource {
+function channelSource(row: number): ListSource {
   return { kind: 'channel', channelId: CHANNEL, name: 'Lauren', row };
 }
 
@@ -414,5 +414,103 @@ describe('the next video of a playlist', () => {
     );
 
     expect(step).toEqual({ stop: 'gone' });
+  });
+});
+
+describe('the queue comes first', () => {
+  const queued = (name: string) => ({
+    videoId: videoId(name),
+    title: `Video ${name}`,
+    channel: 'Cooks',
+    durationText: '4:00',
+    thumbnailUrl: '',
+  });
+  const onList = { videoId: videoId('two'), source: channelSource(2) };
+
+  function listing(...names: string[]) {
+    const session = createAutoNextSession();
+    rememberView(session, view(['one', 'two', 'three', 'four']));
+    for (const name of names) session.queue.toggle(queued(name));
+    return session;
+  }
+
+  it('plays what was queued, remembering where the list was left', async () => {
+    const step = await findNext(listing('soup'), onList, signal());
+
+    expect(step).toEqual({
+      next: {
+        video: queued('soup'),
+        row: {
+          videoId: videoId('soup'),
+          title: 'Video soup',
+          channel: 'Cooks',
+          durationMs: 240_000,
+          thumbnailUrl: '',
+        },
+        source: { kind: 'queue', after: onList },
+      },
+    });
+    expect(asked()).toEqual([]);
+  });
+
+  it('keeps that place from one queued video to the next', async () => {
+    const session = listing('soup', 'bread');
+    const first = await findNext(session, onList, signal());
+    if (!('next' in first)) throw new Error('no next video');
+    session.queue.remove(videoId('soup'));
+
+    const second = await findNext(
+      session,
+      { videoId: videoId('soup'), source: first.next.source },
+      signal(),
+    );
+
+    expect(second).toMatchObject({
+      next: {
+        video: { videoId: videoId('bread') },
+        source: { kind: 'queue', after: onList },
+      },
+    });
+  });
+
+  it('goes back down the list after the last one, past what was played', async () => {
+    const session = listing();
+    session.done.add(videoId('soup'));
+    session.done.add(videoId('three'));
+
+    const step = await findNext(
+      session,
+      { videoId: videoId('soup'), source: { kind: 'queue', after: onList } },
+      signal(),
+    );
+
+    expect(step).toMatchObject({
+      next: {
+        video: { videoId: videoId('four') },
+        source: { kind: 'channel', row: 4 },
+      },
+    });
+  });
+
+  it('goes back to the channel of a video that was opened by itself', async () => {
+    rememberChannel(videoId('two'), CHANNEL);
+
+    const step = await findNext(
+      listing(),
+      {
+        videoId: videoId('soup'),
+        source: { kind: 'queue', after: { videoId: videoId('two') } },
+      },
+      signal(),
+    );
+
+    expect(idOf(step)).toBe(videoId('three'));
+  });
+
+  it('plays a queued video even if it was played before', async () => {
+    const session = listing('one');
+    session.done.add(videoId('one'));
+
+    expect(idOf(await findNext(session, onList, signal()))).toBe(videoId('one'));
   });
 });
