@@ -92,6 +92,14 @@ describe('SentenceList Phát button (#210)', () => {
     expect(onPlay).toHaveBeenCalledWith(0);
   });
 
+  // The current row carries two chips; neither may push it to a second line.
+  it('never wraps the chips of a concealed row', async () => {
+    const container = await renderList(true, vi.fn());
+    const meta = container.querySelector('li > div > span:not([aria-hidden])');
+    expect(meta?.className).toContain('whitespace-nowrap');
+    expect(meta?.className).not.toContain('flex-wrap');
+  });
+
   // A queue row holds no text, so number, time, chips and Phát share a line.
   it('keeps a concealed row on one line', async () => {
     const container = await renderList(true, vi.fn());

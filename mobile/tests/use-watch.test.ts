@@ -106,6 +106,19 @@ afterEach(() => {
   lifecycleMocks.listeners.clear();
 });
 
+describe('useWatchPlayer segments', () => {
+  it('hands out the same array while loading and ready', () => {
+    const video = { transcript: { segments: [] as unknown[] } };
+    mount();
+    render({ status: 'loading', opened: { video } } as never, true);
+    const loading = latest?.segments;
+    render({ status: 'ready', adapter: fakeAdapter(), video } as never, true);
+
+    expect(loading).toBe(video.transcript.segments);
+    expect(latest?.segments).toBe(loading);
+  });
+});
+
 describe('useWatchPlayer autoplay', () => {
   it('plays once when Xem is entered with a ready adapter', () => {
     const adapter = fakeAdapter();

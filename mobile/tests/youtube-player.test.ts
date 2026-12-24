@@ -459,6 +459,36 @@ describe('mountYouTubePlayer retry', () => {
     expect(players[0]?.instance.unloadModule).not.toHaveBeenCalled();
   });
 
+  it('destroys the loser when both players are ready in the same tick', async () => {
+    vi.useFakeTimers();
+    const target = host();
+    const { api, players } = replacingApi();
+    const pending = mountYouTubePlayer(target, 'abc123', { api });
+    await vi.advanceTimersByTimeAsync(5_000);
+
+    players[0]?.events.onReady();
+    players[1]?.events.onReady();
+    await pending;
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(players[0]?.instance.destroy).not.toHaveBeenCalled();
+    expect(players[1]?.instance.destroy).toHaveBeenCalledOnce();
+    expect(frames(target)).toEqual([players[0]?.iframe]);
+  });
+
+  it('gives up at once when aborted while the API script loads', async () => {
+    const abort = new AbortController();
+    const pending = mountYouTubePlayer(host(), 'abc123', {
+      // A script that never arrives.
+      loadApi: () => new Promise<never>(() => undefined),
+      signal: abort.signal,
+    });
+
+    abort.abort();
+
+    await expect(pending).rejects.toThrow('aborted');
+  });
+
   it('gives each attempt 15 s, then fails', async () => {
     vi.useFakeTimers();
     const { api, players } = replacingApi();

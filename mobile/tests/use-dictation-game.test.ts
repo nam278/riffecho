@@ -15,6 +15,10 @@ import {
   type StorageAreaLike,
 } from '@riff/lib/storage';
 import type { DictationResult } from '@riff/lib/dictation';
+import {
+  createDefaultDictationGamePlay,
+  createDefaultDictationGameProfile,
+} from '@riff/lib/dictation-game';
 
 import {
   useDictationGame,
@@ -35,6 +39,7 @@ const PERFECT = {
 
 function memoryStorage() {
   const data: Record<string, unknown> = {};
+  const listeners = new Set<(changes: Record<string, unknown>) => void>();
   const area: StorageAreaLike = {
     get: async (keys) => {
       const wanted = typeof keys === 'string' ? [keys] : (keys ?? []);
@@ -46,8 +51,13 @@ function memoryStorage() {
     },
     set: async (items) => {
       Object.assign(data, items);
+      for (const listener of listeners) listener(items);
     },
     remove: async () => {},
+    onChanged: {
+      addListener: (listener) => listeners.add(listener),
+      removeListener: (listener) => listeners.delete(listener),
+    },
   };
   return { data, storage: createRiffStorage(area) };
 }
@@ -70,7 +80,7 @@ async function mount(enabled: boolean) {
     await settle();
   };
   await render(enabled);
-  return { data, view, render };
+  return { data, storage, view, render };
 }
 
 describe('useDictationGame (mobile)', () => {
@@ -115,5 +125,22 @@ describe('useDictationGame (mobile)', () => {
     await act(async () => {
       await expect(view.current.resetGame()).resolves.toBe(true);
     });
+  });
+
+  it('follows a write from another page', async () => {
+    const { view, storage } = await mount(true);
+
+    await act(async () => {
+      await storage.updateDictationGame(() => ({
+        profile: {
+          ...createDefaultDictationGameProfile(1),
+          level: 9,
+        },
+        play: createDefaultDictationGamePlay(),
+      }));
+    });
+    await settle();
+
+    expect(view.current.profile?.level).toBe(9);
   });
 });

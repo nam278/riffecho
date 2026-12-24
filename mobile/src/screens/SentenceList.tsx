@@ -177,7 +177,11 @@ export const SentenceList = memo(function SentenceList({
           );
           const meta = (
             <span
-              className={`flex flex-wrap items-center gap-1.5 text-[11px] font-extrabold tracking-[0.1em] uppercase select-none ${concealed ? 'min-w-0 flex-1' : ''}`}
+              className={`flex items-center text-[11px] font-extrabold uppercase select-none ${
+                concealed
+                  ? 'min-w-0 flex-1 gap-1 whitespace-nowrap'
+                  : 'flex-wrap gap-1.5 tracking-[0.1em]'
+              }`}
             >
               <span
                 className={`font-mono tabular-nums${
@@ -252,7 +256,7 @@ export const SentenceList = memo(function SentenceList({
               key={segment.id}
             >
               <div
-                className={`flex min-h-11 w-full gap-2.5 ${concealed ? 'items-center py-1.5!' : 'items-start'} ${transcriptRowClass(active)}`}
+                className={`flex min-h-11 w-full ${concealed ? 'items-center gap-2 py-1.5!' : 'items-start gap-2.5'} ${transcriptRowClass(active)}`}
                 ref={(node) => {
                   rowRefs.current[index] = node;
                 }}

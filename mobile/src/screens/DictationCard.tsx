@@ -23,7 +23,13 @@ import {
   Sparkles,
   Square,
 } from 'lucide-react';
-import { useId, useRef, useState, type KeyboardEvent } from 'react';
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from 'react';
 
 import { DictationResultView } from '@riff/components/DictationResultView';
 import { SentenceNavRow } from '@riff/components/SentenceNavRow';
@@ -164,9 +170,19 @@ export function DictationCard({
   const actionsRef = useRef<HTMLDivElement>(null);
   useKeyboardReveal(fieldRef, actionsRef, draft);
   // A dictation answer is one sentence: Enter checks it and never adds a line.
+  const submitRef = useRef<() => void>(() => undefined);
+  submitRef.current = () => {
+    if (!canCheck) return;
+    onCheck();
+    fieldRef.current?.blur();
+  };
+  // True once this press of Enter was dealt with.
+  const enterHandledRef = useRef(false);
   const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    // An IME composition Enter confirms a candidate. `keyCode` 229 covers
-    // keyboards that only report it that way.
+    enterHandledRef.current = false;
+    // An IME composition Enter may only confirm a candidate: it is left to
+    // the keyboard, and checks only if a line break follows (below). `keyCode`
+    // 229 covers keyboards that only report composition that way.
     if (
       event.key !== 'Enter' ||
       event.nativeEvent.isComposing ||
@@ -175,10 +191,30 @@ export function DictationCard({
       return;
     }
     event.preventDefault();
-    if (event.repeat || !canCheck) return;
-    onCheck();
-    event.currentTarget.blur();
+    enterHandledRef.current = true;
+    if (!event.repeat) submitRef.current();
   };
+  // Android keyboards keep the last word composing, so Enter arrives as a
+  // composition key and then a line break, by which time the word is in the
+  // draft. React's onBeforeInput carries no inputType, hence the listener.
+  useEffect(() => {
+    const field = fieldRef.current;
+    if (field === null) return;
+    const onBeforeInput = (event: InputEvent) => {
+      if (
+        event.inputType !== 'insertLineBreak' &&
+        event.inputType !== 'insertParagraph'
+      ) {
+        return;
+      }
+      event.preventDefault();
+      if (enterHandledRef.current) return;
+      enterHandledRef.current = true;
+      submitRef.current();
+    };
+    field.addEventListener('beforeinput', onBeforeInput);
+    return () => field.removeEventListener('beforeinput', onBeforeInput);
+  });
 
   return (
     <Card
@@ -267,8 +303,14 @@ export function DictationCard({
               className={`w-full resize-none rounded-xl border-2 border-foreground bg-card px-3 text-base font-bold text-card-foreground ${answered ? 'min-h-11 py-2' : 'min-h-16 py-2.5'}`}
               disabled={disabled}
               enterKeyHint="done"
-              onChange={(event) => onDraftChange(event.target.value)}
+              onChange={(event) => {
+                enterHandledRef.current = false;
+                onDraftChange(event.target.value);
+              }}
               onKeyDown={handleKeyDown}
+              onKeyUp={() => {
+                enterHandledRef.current = false;
+              }}
               ref={fieldRef}
               autoCapitalize="none"
               autoCorrect="off"

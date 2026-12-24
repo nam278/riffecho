@@ -393,6 +393,25 @@ async function press(
   return passed;
 }
 
+/** The keyboard's `beforeinput`; false when it was stopped. */
+async function lineBreak(
+  container: HTMLElement,
+  inputType = 'insertLineBreak',
+): Promise<boolean> {
+  const box = container.querySelector('textarea') as HTMLTextAreaElement;
+  let passed = true;
+  await act(async () => {
+    passed = box.dispatchEvent(
+      new InputEvent('beforeinput', {
+        bubbles: true,
+        cancelable: true,
+        inputType,
+      }),
+    );
+  });
+  return passed;
+}
+
 describe('the dictation keyboard', () => {
   it('asks for a Done key', async () => {
     const { container } = await render(dictation());
@@ -426,12 +445,60 @@ describe('the dictation keyboard', () => {
   it.each([
     ['is composing', { isComposing: true }],
     ['reports the composition key code', { keyCode: 229 }],
-  ])('leaves Enter to the keyboard while it %s', async (_name, init) => {
+  ])('leaves an Enter that only confirms a candidate while it %s', async (_name, init) => {
     const onCheck = vi.fn();
     const { container } = await render(
       dictation({ draft: 'a short sentence', onCheck }),
     );
     expect(await press(container, init)).toBe(true);
+    expect(onCheck).not.toHaveBeenCalled();
+  });
+
+  it.each(['insertLineBreak', 'insertParagraph'])(
+    'checks the committed text when a composing keyboard sends %s',
+    async (inputType) => {
+      const stale = vi.fn();
+      const onCheck = vi.fn();
+      const { container, rerender } = await render(
+        dictation({ draft: 'a short', onCheck: stale }),
+      );
+      const box = container.querySelector('textarea') as HTMLTextAreaElement;
+      box.focus();
+      await press(container, { isComposing: true, keyCode: 229 });
+      // The keyboard commits the last word, then sends the line break.
+      await rerender(dictation({ draft: 'a short sentence', onCheck }));
+
+      expect(await lineBreak(container, inputType)).toBe(false);
+      expect(onCheck).toHaveBeenCalledTimes(1);
+      expect(stale).not.toHaveBeenCalled();
+      expect(document.activeElement).not.toBe(box);
+    },
+  );
+
+  it('checks once when Enter was already handled', async () => {
+    const onCheck = vi.fn();
+    const { container } = await render(
+      dictation({ draft: 'a short sentence', onCheck }),
+    );
+    await press(container, {});
+    await lineBreak(container);
+    expect(onCheck).toHaveBeenCalledTimes(1);
+  });
+
+  it('adds no line break and checks nothing while the field is empty', async () => {
+    const onCheck = vi.fn();
+    const { container } = await render(dictation({ draft: ' ', onCheck }));
+    await press(container, { keyCode: 229 });
+    expect(await lineBreak(container)).toBe(false);
+    expect(onCheck).not.toHaveBeenCalled();
+  });
+
+  it('lets ordinary typing through', async () => {
+    const onCheck = vi.fn();
+    const { container } = await render(
+      dictation({ draft: 'a short', onCheck }),
+    );
+    expect(await lineBreak(container, 'insertText')).toBe(true);
     expect(onCheck).not.toHaveBeenCalled();
   });
 });
