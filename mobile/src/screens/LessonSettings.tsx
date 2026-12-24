@@ -154,6 +154,7 @@ export function LessonSettings({
             ariaLabel="Model cho Mẫu câu"
             error={catalog.error}
             isManual={isManual}
+            key={`model:${provider.id}`}
             manualDraft={settings.aiLessonModel}
             manualHint={
               sharesTabModel

@@ -285,6 +285,22 @@ describe('Mẫu câu settings', () => {
     expect(byLabel('API key Tự cấu hình (OpenAI-compatible)')).not.toBeNull();
   });
 
+  it('forgets an unsaved Model ID when the provider changes', async () => {
+    await show({
+      aiLessonProvider: 'manual',
+      aiManualBaseUrl: 'http://localhost:1234/v1',
+    });
+    await type(byLabel('Model ID cho Mẫu câu') as HTMLInputElement, 'typed');
+
+    await changeSettings({ aiLessonProvider: 'gemini' });
+    await changeSettings({ aiLessonProvider: 'manual' });
+
+    expect((byLabel('Model ID cho Mẫu câu') as HTMLInputElement).value).toBe(
+      '',
+    );
+    expect(settings().aiLessonModel ?? '').toBe('');
+  });
+
   it('scrolls its pane to itself when the Mẫu câu tab sent the learner', async () => {
     let scrolledWith = false;
     Object.defineProperty(HTMLElement.prototype, 'scrollTop', {

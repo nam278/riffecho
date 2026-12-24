@@ -109,6 +109,7 @@ export function LessonSettingsSection({
                 ariaLabel="Model cho Mẫu câu"
                 error={lesson.catalog.error}
                 isManual={isManual}
+                key={`model:${provider.id}`}
                 manualDraft={lesson.ownModelId}
                 manualHint={
                   lesson.sharesTabModel
