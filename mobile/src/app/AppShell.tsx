@@ -202,12 +202,25 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
               route.playlistNotice && route.source?.kind === 'playlist' ? (
                 <PlaylistNoticeBar
                   kind={route.playlistNotice}
-                  onChange={(kind) =>
-                    setRoute((current) =>
-                      current.name === 'player'
-                        ? { ...current, playlistNotice: kind ?? undefined }
-                        : current,
-                    )
+                  onChange={(found) =>
+                    setRoute((current) => {
+                      if (current.name !== 'player') return current;
+                      const { source } = current;
+                      return {
+                        ...current,
+                        playlistNotice: found.notice ?? undefined,
+                        // **Tự chuyển video** goes down the list from here.
+                        ...(found.notice === null && source?.kind === 'playlist'
+                          ? {
+                              source: {
+                                ...source,
+                                title: found.title ?? source.title,
+                                row: found.row ?? source.row,
+                              },
+                            }
+                          : {}),
+                      };
+                    })
                   }
                   playlistId={route.source.playlistId}
                   videoId={route.videoId}

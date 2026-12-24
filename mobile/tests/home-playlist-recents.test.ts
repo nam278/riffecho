@@ -298,9 +298,17 @@ describe('a tap on a playlist row', () => {
     await click(retry);
     expect(notice(container)).not.toBeNull();
 
+    expect(player?.source).toMatchObject({ row: null });
+
     failing = false;
     await click(byText(container, 'Thử lại'));
     expect(notice(container)).toBeNull();
+    // What the Player goes down from now knows the video's place.
+    expect(player?.source).toMatchObject({
+      kind: 'playlist',
+      title: 'Daily English',
+      row: 2,
+    });
 
     await act(async () => player?.onBack());
     await click(container);

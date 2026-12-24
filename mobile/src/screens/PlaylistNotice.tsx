@@ -7,7 +7,11 @@ import { useEffect, useRef, useState } from 'react';
 
 import { Button } from '@riff/components/ui/button';
 
-import { reloadPlaylist, type PlaylistNotice } from '@/state/playlist-resume';
+import {
+  reloadPlaylist,
+  type PlaylistNotice,
+  type PlaylistReload,
+} from '@/state/playlist-resume';
 
 const COPY: Record<PlaylistNotice, string> = {
   failed: 'Chưa tải được playlist.',
@@ -24,8 +28,7 @@ export function PlaylistNoticeBar({
   kind: PlaylistNotice;
   playlistId: string;
   videoId: string;
-  /** What the retry found; null once the list is read. */
-  onChange: (kind: PlaylistNotice | null) => void;
+  onChange: (found: PlaylistReload) => void;
 }) {
   const [loading, setLoading] = useState(false);
   const request = useRef<AbortController | null>(null);

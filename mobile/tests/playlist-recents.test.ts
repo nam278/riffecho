@@ -443,7 +443,11 @@ describe('asking for the list again', () => {
     await open('two', from({ position: null, title: '', videoCount: null }));
     net.playlist = playlistReply(['one', 'two']);
 
-    expect(await reloadPlaylist(LIST, videoId('two'))).toBeNull();
+    expect(await reloadPlaylist(LIST, videoId('two'))).toEqual({
+      notice: null,
+      title: 'Daily English',
+      row: 2,
+    });
 
     expect((await playlistRow())?.playlist).toMatchObject({
       title: 'Daily English',
@@ -455,7 +459,9 @@ describe('asking for the list again', () => {
   it('reports a failure, and never brings back a deleted row', async () => {
     await open('two', from());
     net.playlist = null;
-    expect(await reloadPlaylist(LIST, videoId('two'))).toBe('failed');
+    expect(await reloadPlaylist(LIST, videoId('two'))).toEqual({
+      notice: 'failed',
+    });
 
     await removeRecentPlaylist(LIST);
     net.playlist = playlistReply(['two']);

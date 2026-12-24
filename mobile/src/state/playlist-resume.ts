@@ -169,20 +169,28 @@ export async function resumePlaylist(
     : result;
 }
 
-/** Thử lại, with the video already on screen: null once the list is read. */
+/**
+ * What Thử lại found: still a notice, or the list, with its name and the place
+ * of the video on screen (each null when the list does not say).
+ */
+export type PlaylistReload =
+  | { notice: PlaylistNotice }
+  | { notice: null; title: string | null; row: number | null };
+
+/** Thử lại, with the video already on screen. */
 export async function reloadPlaylist(
   playlistId: string,
   videoId: string,
   signal?: AbortSignal,
-): Promise<PlaylistNotice | null> {
+): Promise<PlaylistReload> {
   let list: List;
   try {
     list = await readList(playlistId, videoId, null, signal);
   } catch (error) {
-    return noticeOf(error);
+    return { notice: noticeOf(error) };
   }
-  if (signal?.aborted) return null;
-  if (list.videos.length === 0) return 'empty';
+  if (signal?.aborted) return { notice: 'failed' };
+  if (list.videos.length === 0) return { notice: 'empty' };
   const index = list.videos.findIndex((video) => video.videoId === videoId);
   await updatePlaylist(mobileStorageArea, playlistId, (entry) => ({
     ...entry,
@@ -190,5 +198,9 @@ export async function reloadPlaylist(
     position:
       index >= 0 && entry.videoId === videoId ? index + 1 : entry.position,
   })).catch(() => undefined);
-  return null;
+  return {
+    notice: null,
+    title: list.playlist.title || null,
+    row: index >= 0 ? index + 1 : null,
+  };
 }
