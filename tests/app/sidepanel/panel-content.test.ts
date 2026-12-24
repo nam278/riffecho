@@ -24,6 +24,37 @@ afterEach(() => {
 });
 
 describe('the panel content', () => {
+  it.each([
+    ['while the video is being written', false],
+    ['once the video is done', true],
+  ])('keeps room for the recap only %s', async (_name, complete) => {
+    const panel = {
+      autoScrollPreference: { enabled: false },
+      btw: { enabled: false },
+      dictation: { complete },
+      lookup: { cards: [] },
+      lookupPreference: { enabled: true },
+      modeCapabilities: PRACTICE_MODE_CAPABILITIES.dictation,
+      session: {},
+      view: { status: 'no-video' },
+    } as unknown as PanelController;
+    const root = createRoot(document.body.appendChild(document.createElement('div')));
+    await act(async () =>
+      root.render(
+        createElement(PanelContent, {
+          panel,
+          failureAlert: null,
+          manualPanel: null,
+        }),
+      ),
+    );
+
+    // The attribute is what gives the area its minimum height.
+    expect(document.querySelector('main')!.hasAttribute('data-recap')).toBe(complete);
+
+    await act(async () => root.unmount());
+  });
+
   it('is inert only while the pinned card leaves it no height', async () => {
     vi.stubGlobal(
       'ResizeObserver',

@@ -179,7 +179,12 @@ export function PanelContent({
 
   return (
     <main
-      className="flex min-h-0 flex-1 flex-col overflow-hidden"
+      className="flex min-h-0 flex-1 flex-col overflow-hidden data-recap:min-h-28"
+      // The recap is in here: the pinned card gives it room by scrolling its
+      // own answer.
+      data-recap={
+        modeCapabilities.dictation && dictation.complete ? '' : undefined
+      }
       ref={mainRef}
       {...(squashed ? { inert: '' } : {})}
     >
