@@ -85,7 +85,7 @@ Những thứ này không tồn tại trên mobile. Vì vậy app mobile phải 
 | Xem | Video liên tục, highlight câu đang phát, tap seek, auto-scroll có toggle |
 | Nghe chép | Queue tuần tự, ẩn đáp án, word diff, reveal/retry/skip, bỏ qua `[music]`/`♪…♪`, summary |
 | Luyện | Card một câu: Nghe mẫu / Ghi âm / Nghe giọng mình / Thử lại / Kiểm tra + Câu trước / Câu sau / Bỏ qua |
-| Diff | Word-level, phân loại correct/missing/wrong/near, ignore edge extras |
+| Diff | Word-level, phân loại correct/missing/wrong/near/không tính điểm, bỏ qua từ lệch đầu/cuối (design spec “Chấm và diff”, 2026-12-24) |
 | Game | 3 quyển, 81 kiếp nạn/quyển, boss mỗi 9, 243 ngộ, 30 trang, final summary, Thỉnh Kinh, Xoá hành trình |
 | Game HUD | Hiện reward/ngộ/boss ngay trong Nghe chép + Luyện khi game bật |
 | Dịch | EN–VI: track VI có sẵn → `tlang=vi` → AI (theo lựa chọn); cache theo video |
@@ -382,7 +382,7 @@ Năm tab trên mobile, giữ thứ tự và copy như extension:
    - Tự cuộn transcript.
    - **Phát nền ở Xem** (`Settings.backgroundAudio`, mặc định tắt; chi tiết §8.8).
    - Game bật/tắt; Tàng Kinh Các; Xoá hành trình.
-   - Bỏ qua từ thừa đầu/cuối.
+   - Bỏ qua từ lệch đầu/cuối.
    - Dữ liệu: dung lượng đã dùng, xoá toàn bộ dữ liệu (2 bước).
 2. **Dịch**
    - Bật/tắt dịch.
@@ -412,7 +412,7 @@ Năm tab trên mobile, giữ thứ tự và copy như extension:
 - Tiêu đề trang “Cài đặt” cùng cỡ các tab khác; dải tab lề 16px, chữ 12px để đủ năm tab ở 360px (mỗi tab ≥44×44pt).
 - Mỗi tuỳ chọn là một hàng nhãn + gợi ý + **switch** (copy-in shadcn `components/ui/switch.tsx`; chạm chữ cũng đổi), thay nút Bật/Tắt của extension.
 - **Kiểu**: năm skin trên một hàng năm cột đều.
-- Gợi ý ngắn hơn extension ở Dừng video khi tra từ, Phát nền ở Xem, Bỏ qua từ thừa đầu/cuối, Game Nghe chép; gợi ý nói về dữ liệu gửi đi/lưu lại giữ nguyên.
+- Gợi ý ngắn hơn extension ở Dừng video khi tra từ, Phát nền ở Xem, Bỏ qua từ lệch đầu/cuối, Game Nghe chép; gợi ý nói về dữ liệu gửi đi/lưu lại giữ nguyên.
 - Tab AI: ô system prompt `/btw` chỉ hiện khi `/btw` bật (bản nháp chưa lưu bị bỏ, prompt đã lưu không đổi).
 
 Lưu ý mobile:

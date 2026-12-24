@@ -349,7 +349,7 @@ describe('dictation checking', () => {
     expect(result.extras).toEqual(['BIG']);
   });
 
-  it('marks a one-edit typo of a 4+ letter word as near, not correct', () => {
+  it('marks a one-edit typo of a 4+ letter word as near, apart from exact', () => {
     const result = checkDictation('hello world', 'hello word')!;
 
     expect(result.near).toBe(1);
@@ -376,11 +376,14 @@ describe('dictation checking', () => {
   });
 
   it('handles repeated words one-to-one', () => {
-    const short = checkDictation('the the', 'the')!;
-    expect(kinds(short)).toEqual(['correct', 'missing']);
+    const short = checkDictation('the cat the', 'cat the')!;
+    expect(kinds(short)).toEqual(['missing', 'correct', 'correct']);
     expect(short.missing).toBe(1);
 
-    const long = checkDictation('the the', 'the the the')!;
+    const twice = checkDictation('the the', 'the the')!;
+    expect(kinds(twice)).toEqual(['correct', 'correct']);
+
+    const long = checkDictation('the cat', 'the cat the')!;
     expect(kinds(long)).toEqual(['correct', 'correct']);
     expect(long.extras).toEqual(['the']);
     expect(long.correct).toBe(2);
@@ -1398,7 +1401,8 @@ describe('dictation summary', () => {
     expect(dictationSummary(session, list)).toEqual({
       attempted: 2,
       total: 2,
-      correct: 1,
+      // A near-miss counts as a right word.
+      correct: 2,
       words: 2,
       near: 1,
       revealed: 1,

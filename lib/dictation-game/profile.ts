@@ -192,10 +192,11 @@ export function dictationGameXpForNextLevel(level: number): number {
   return 100 + (clamped - 1) * 50;
 }
 
+/** Right words (near-misses included) over graded words. */
 export function dictationGameAccuracy(
-  result: Pick<DictationResult, 'correct' | 'total'>,
+  result: Pick<DictationResult, 'correct' | 'near' | 'total'>,
 ): number {
-  return result.total > 0 ? result.correct / result.total : 0;
+  return result.total > 0 ? (result.correct + result.near) / result.total : 0;
 }
 
 export function isPerfectDictationResult(

@@ -50,7 +50,8 @@ export function countDictationGameCheck(
   result: DictationGameCheckedResult,
   options: DictationGameCheckOptions = {},
 ): DictationGameCountedCheck {
-  if (counted.has(key)) {
+  // Nothing graded (a sentence of fillers) is not a check.
+  if (counted.has(key) || result.total === 0) {
     return { counted, profile, reward: null };
   }
 

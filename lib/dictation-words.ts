@@ -1,0 +1,432 @@
+/**
+ * When two ways of writing speech are the same words (owner decision
+ * 2026-12-24, design spec "Chấm và diff"): contractions, spelling, numbers,
+ * what is never graded and what counts as a near miss. Pure text rules; the
+ * alignment that uses them is in `lib/dictation.ts`.
+ *
+ * Every `key` here is a lowercased word without apostrophes.
+ */
+
+/* Fillers and censored words ------------------------------------------------ */
+
+const FILLERS: ReadonlySet<string> = new Set(
+  'um umm uhm uh uhh erm er hmm hm mm mmm uhhuh mhm'.split(' '),
+);
+/** `uh-huh`, `mm-hmm`: the second half is a filler only after the first. */
+const FILLER_TAILS: ReadonlySet<string> = new Set(['huh', 'hmm']);
+const FILLER_HEADS: ReadonlySet<string> = new Set(['uh', 'mm', 'mhm', 'hmm']);
+
+export function isFiller(key: string, previousKey: string | undefined): boolean {
+  return (
+    FILLERS.has(key) ||
+    (FILLER_TAILS.has(key) &&
+      previousKey !== undefined &&
+      FILLER_HEADS.has(previousKey))
+  );
+}
+
+/** Key of the `[ __ ]` token a caption writes for a bleeped word. */
+export const CENSORED_KEY = '__';
+
+/* Spelling ------------------------------------------------------------------ */
+
+const SPELLINGS: Readonly<Record<string, string>> = {
+  aeroplane: 'airplane',
+  catalogue: 'catalog',
+  cheque: 'check',
+  defence: 'defense',
+  dialogue: 'dialog',
+  grey: 'gray',
+  jewellery: 'jewelry',
+  licence: 'license',
+  maths: 'math',
+  mum: 'mom',
+  offence: 'offense',
+  practise: 'practice',
+  programme: 'program',
+  programmes: 'programs',
+  pyjamas: 'pajamas',
+  storey: 'story',
+  tyre: 'tire',
+  tyres: 'tires',
+};
+
+/**
+ * UK to US by closed stems or a suffix long enough to be safe (never `four`,
+ * `your`, `rise`). Both sides go through it, so an odd result is harmless.
+ */
+export function usSpelling(key: string): string {
+  return (
+    SPELLINGS[key] ??
+    key
+      .replace(
+        /^(col|fav|flav|hon|hum|lab|neighb|behavi|harb|rum|vap|sav|od|vig|endeav|arm|cand|clam|ferv|parl|splend|tum|val)our(s|ed|ing|ite|ites|able|ful|hood)?$/u,
+        '$1or$2',
+      )
+      .replace(
+        /^(cent|met|lit|theat|fib|calib|meag|somb|spect|kilomet|centimet|millimet)re(s?)$/u,
+        '$1er$2',
+      )
+      .replace(
+        /^(travel|cancel|model|label|level|fuel|signal|counsel)l(ed|ing|er|ers|or|ors)$/u,
+        '$1$2',
+      )
+      .replace(/^(.{3,}?)([iy])s(e|ed|es|er|ers|ing|ation|ations)$/u, '$1$2z$3')
+  );
+}
+
+/* Contractions, symbols and abbreviations ----------------------------------- */
+
+const NEGATIONS: Readonly<Record<string, readonly string[]>> = {
+  aint: ['am not', 'is not', 'are not', 'has not', 'have not'],
+  arent: ['are not'],
+  cannot: ['can not'],
+  cant: ['can not', 'cannot'],
+  couldnt: ['could not'],
+  didnt: ['did not'],
+  doesnt: ['does not'],
+  dont: ['do not'],
+  hadnt: ['had not'],
+  hasnt: ['has not'],
+  havent: ['have not'],
+  isnt: ['is not'],
+  mustnt: ['must not'],
+  neednt: ['need not'],
+  shouldnt: ['should not'],
+  wasnt: ['was not'],
+  werent: ['were not'],
+  wont: ['will not'],
+  wouldnt: ['would not'],
+};
+
+/**
+ * Readings that need no apostrophe. `were`, `well`, `its`, `ill`, `shed` and
+ * the like are ordinary words, so only their apostrophe forms expand.
+ */
+const EXPANSIONS: Readonly<Record<string, readonly string[]>> = {
+  ...NEGATIONS,
+  im: ['i am'],
+  ive: ['i have'],
+  youre: ['you are'],
+  theyre: ['they are'],
+  youve: ['you have'],
+  weve: ['we have'],
+  theyve: ['they have'],
+  youll: ['you will'],
+  theyll: ['they will'],
+  itll: ['it will'],
+  thatll: ['that will'],
+  youd: ['you would', 'you had'],
+  theyd: ['they would', 'they had'],
+  hes: ['he is', 'he has'],
+  shes: ['she is', 'she has'],
+  thats: ['that is', 'that has'],
+  whats: ['what is', 'what has'],
+  whos: ['who is', 'who has'],
+  heres: ['here is'],
+  theres: ['there is', 'there has'],
+  wheres: ['where is', 'where has'],
+  hows: ['how is', 'how has'],
+  lets: ['let us'],
+  gonna: ['going to'],
+  wanna: ['want to'],
+  gotta: ['got to'],
+  kinda: ['kind of'],
+  sorta: ['sort of'],
+  outta: ['out of'],
+  cause: ['because'],
+  cuz: ['because'],
+  em: ['them'],
+  lemme: ['let me'],
+  gimme: ['give me'],
+  dunno: ['dont know', 'do not know'],
+  yall: ['you all'],
+  '&': ['and'],
+  ok: ['okay'],
+  mr: ['mister'],
+  mrs: ['missus'],
+  dr: ['doctor'],
+  vs: ['versus'],
+  etc: ['et cetera', 'etcetera'],
+};
+
+const APOSTROPHE_SUFFIXES: Readonly<Record<string, readonly string[]>> = {
+  s: ['is', 'has'],
+  d: ['would', 'had', 'did'],
+  ll: ['will'],
+  ve: ['have'],
+  re: ['are'],
+  m: ['am'],
+};
+
+const SUFFIXED_WORD = /^(\p{L}+)['’‘`´](s|d|ll|ve|re|m)(?!\p{L})/iu;
+
+/** Every way to say one written word, itself first. */
+export function readings(key: string, display: string): string[] {
+  const found = new Set([key, ...(EXPANSIONS[key] ?? [])]);
+  const suffixed = SUFFIXED_WORD.exec(display);
+  if (suffixed) {
+    const base = usSpelling(suffixed[1]!.toLowerCase());
+    for (const rest of APOSTROPHE_SUFFIXES[suffixed[2]!.toLowerCase()]!) {
+      found.add(`${base} ${rest}`);
+    }
+  }
+  return [...found];
+}
+
+/* Numbers ------------------------------------------------------------------- */
+
+const UNITS = [
+  'zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine',
+  'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen',
+  'seventeen', 'eighteen', 'nineteen',
+];
+const TENS: Readonly<Record<string, number>> = {
+  twenty: 20, thirty: 30, forty: 40, fifty: 50,
+  sixty: 60, seventy: 70, eighty: 80, ninety: 90,
+};
+const SCALES: Readonly<Record<string, number>> = {
+  thousand: 1_000,
+  million: 1_000_000,
+  billion: 1_000_000_000,
+};
+const ORDINALS: Readonly<Record<string, number>> = {
+  first: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6, seventh: 7,
+  eighth: 8, ninth: 9, tenth: 10, eleventh: 11, twelfth: 12, thirteenth: 13,
+  fourteenth: 14, fifteenth: 15, sixteenth: 16, seventeenth: 17,
+  eighteenth: 18, nineteenth: 19, twentieth: 20, thirtieth: 30, fortieth: 40,
+  fiftieth: 50, sixtieth: 60, seventieth: 70, eightieth: 80, ninetieth: 90,
+  hundredth: 100, thousandth: 1_000, millionth: 1_000_000,
+};
+const CURRENCY_WORDS: Readonly<Record<string, string>> = {
+  dollar: '$', dollars: '$', pound: '£', pounds: '£', euro: '€', euros: '€',
+};
+
+const has = (table: object, key: string) => Object.hasOwn(table, key);
+
+/** A cardinal written in words, optionally led by digits (`5 million`). */
+function cardinal(words: readonly string[]): number | null {
+  let total = 0;
+  let current = 0;
+  let state: 'start' | 'digits' | 'unit' | 'tens' | 'hundred' | 'scale' | 'and' =
+    'start';
+
+  for (const [index, word] of words.entries()) {
+    const unit = UNITS.indexOf(word);
+    if (index === 0 && /^\d+(\.\d+)?$/u.test(word)) {
+      current = Number(word);
+      state = 'digits';
+    } else if (
+      index === 0 &&
+      word === 'a' &&
+      (words[1] === 'hundred' || has(SCALES, words[1] ?? ''))
+    ) {
+      current = 1;
+      state = 'unit';
+    } else if (unit >= 0) {
+      if (state === 'unit' || state === 'digits') return null;
+      if (state === 'tens' && (unit === 0 || unit > 9)) return null;
+      if (unit === 0 && words.length > 1) return null;
+      current += unit;
+      state = 'unit';
+    } else if (has(TENS, word)) {
+      if (state === 'unit' || state === 'tens' || state === 'digits') return null;
+      current += TENS[word]!;
+      state = 'tens';
+    } else if (word === 'hundred') {
+      if (state === 'hundred' || current >= 100) return null;
+      current = (current || 1) * 100;
+      state = 'hundred';
+    } else if (has(SCALES, word)) {
+      if (state === 'scale' || state === 'and') return null;
+      total += (current || 1) * SCALES[word]!;
+      current = 0;
+      state = 'scale';
+    } else if (
+      word === 'and' &&
+      (state === 'hundred' || state === 'scale') &&
+      index < words.length - 1
+    ) {
+      state = 'and';
+    } else {
+      return null;
+    }
+  }
+
+  return state === 'start' ? null : total + current;
+}
+
+/** 10 to 99, said as one group. */
+function twoDigits(words: readonly string[]): number | null {
+  const [first = '', second = ''] = words;
+  if (words.length === 1) {
+    const unit = UNITS.indexOf(first);
+    return unit >= 10 ? unit : has(TENS, first) ? TENS[first]! : null;
+  }
+  const unit = UNITS.indexOf(second);
+  return words.length === 2 && has(TENS, first) && unit >= 1 && unit <= 9
+    ? TENS[first]! + unit
+    : null;
+}
+
+/** The second half of a year or a time: `nineteen`, `oh five`. */
+function trailingPair(words: readonly string[]): number | null {
+  if (words.length === 2 && words[0] === 'oh') {
+    const unit = UNITS.indexOf(words[1]!);
+    return unit >= 1 && unit <= 9 ? unit : null;
+  }
+  return twoDigits(words);
+}
+
+function ordinal(words: readonly string[]): number | null {
+  const last = words[words.length - 1]!;
+  if (!has(ORDINALS, last)) return null;
+  const value = ORDINALS[last]!;
+  if (words.length === 1) return value;
+  const prefix = cardinal(words.slice(0, -1));
+  return prefix !== null && prefix % (value < 10 ? 10 : 100) === 0
+    ? prefix + value
+    : null;
+}
+
+function decimal(words: readonly string[]): number | null {
+  const point = words.indexOf('point');
+  if (point < 1 || point === words.length - 1) return null;
+  const whole = cardinal(words.slice(0, point));
+  const digits = words.slice(point + 1).map((word) => UNITS.indexOf(word));
+  if (whole === null || digits.some((digit) => digit < 0 || digit > 9)) {
+    return null;
+  }
+  return Number(`${whole}.${digits.join('')}`);
+}
+
+function digitKeys(word: string): string[] {
+  let match = /^([$£€])(\d+(?:\.\d+)?)$/u.exec(word);
+  if (match) return [`${match[1]}:${Number(match[2])}`];
+  match = /^(\d+(?:\.\d+)?)%$/u.exec(word);
+  if (match) return [`%:${Number(match[1])}`];
+  match = /^(\d{1,2}):(\d{2})$/u.exec(word);
+  if (match) return [`t:${Number(match[1])}:${match[2]}`];
+  match = /^(\d+)(?:st|nd|rd|th)$/u.exec(word);
+  if (match) return [`o:${Number(match[1])}`];
+  return /^\d+(?:\.\d+)?$/u.test(word) ? [`n:${Number(word)}`] : [];
+}
+
+/**
+ * The numbers a run of words can mean, tagged by kind (`n` plain or year, `o`
+ * ordinal, `t` time, `%`, currency). Runs that share a tag are the same.
+ */
+export function numberReadings(words: readonly string[]): string[] {
+  const found = words.length === 1 ? digitKeys(words[0]!) : [];
+  const last = words[words.length - 1]!;
+  const head = words.slice(0, -1);
+
+  if (has(CURRENCY_WORDS, last) && head.length > 0) {
+    const value = cardinal(head) ?? decimal(head);
+    if (value !== null) found.push(`${CURRENCY_WORDS[last]}:${value}`);
+  }
+  const symbol = /^([$£€])(\d+(?:\.\d+)?)$/u.exec(words[0]!);
+  if (symbol && words.length === 2 && has(SCALES, last)) {
+    found.push(`${symbol[1]}:${Number(symbol[2]) * SCALES[last]!}`);
+  }
+  const percentWords =
+    last === 'percent' ? 1 : last === 'cent' && words.at(-2) === 'per' ? 2 : 0;
+  if (percentWords > 0 && words.length > percentWords) {
+    const rest = words.slice(0, -percentWords);
+    const value = cardinal(rest) ?? decimal(rest);
+    if (value !== null) found.push(`%:${value}`);
+  }
+
+  const plain = cardinal(words) ?? decimal(words);
+  if (plain !== null) found.push(`n:${plain}`);
+  const nth = ordinal(words);
+  if (nth !== null) found.push(`o:${nth}`);
+
+  for (let split = 1; split <= 2 && split < words.length; split += 1) {
+    const first = words.slice(0, split);
+    const second = trailingPair(words.slice(split));
+    if (second === null) continue;
+    const century = twoDigits(first);
+    if (century !== null) found.push(`n:${century * 100 + second}`);
+    const hour = cardinal(first);
+    if (hour !== null && hour >= 1 && hour <= 24 && second < 60) {
+      found.push(`t:${hour}:${String(second).padStart(2, '0')}`);
+    }
+  }
+
+  return found;
+}
+
+/* Near misses --------------------------------------------------------------- */
+
+/** Words that sound like a number but are not one. */
+const NUMBER_SOUNDALIKES: ReadonlySet<string> = new Set([
+  'for', 'fore', 'to', 'too', 'won', 'ate',
+]);
+
+const isNumberWord = (key: string) =>
+  cardinal([key]) !== null || has(ORDINALS, key);
+
+/** The word and what is left without an inflection ending, 3 letters or more. */
+function stems(word: string): Set<string> {
+  const found = new Set([word]);
+  for (const ending of ['s', 'es', 'ed', 'd', 'ing']) {
+    const base = word.slice(0, -ending.length);
+    if (!word.endsWith(ending) || base.length < 3) continue;
+    found.add(base);
+    if (ending === 'ed' || ending === 'ing') {
+      found.add(`${base}e`);
+      if (/([^aeiou])\1$/u.test(base) && base.length > 3) {
+        found.add(base.slice(0, -1));
+      }
+    }
+  }
+  return found;
+}
+
+function editDistance(first: string, second: string): number {
+  let previous = Array.from({ length: second.length + 1 }, (_, index) => index);
+  for (let i = 1; i <= first.length; i += 1) {
+    const current = [i];
+    for (let j = 1; j <= second.length; j += 1) {
+      current[j] = Math.min(
+        previous[j]! + 1,
+        current[j - 1]! + 1,
+        previous[j - 1]! + (first[i - 1] === second[j - 1] ? 0 : 1),
+      );
+    }
+    previous = current;
+  }
+  return previous[second.length]!;
+}
+
+/**
+ * A slip worth highlighting but not marking wrong: an inflection of the same
+ * word, one edit from 4 letters, two from 8, or up to a third of a name's
+ * letters. Never for numbers, and never across a negation (`can`/`can't`).
+ */
+export function isNearMiss(
+  original: string,
+  typed: string,
+  isName: boolean,
+): boolean {
+  if (/\p{N}/u.test(original + typed)) return false;
+  if (has(NEGATIONS, original) || has(NEGATIONS, typed)) return false;
+  if (
+    isNumberWord(original) &&
+    (isNumberWord(typed) || NUMBER_SOUNDALIKES.has(typed))
+  ) {
+    return false;
+  }
+
+  const typedStems = stems(typed);
+  if ([...stems(original)].some((stem) => stem.length >= 3 && typedStems.has(stem))) {
+    return true;
+  }
+  const length = original.length;
+  const allowed = Math.max(
+    length >= 8 ? 2 : length >= 4 ? 1 : 0,
+    isName ? Math.floor(length / 3) : 0,
+  );
+  return allowed > 0 && editDistance(original, typed) <= allowed;
+}

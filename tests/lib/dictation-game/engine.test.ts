@@ -249,9 +249,10 @@ describe('dictation game streak', () => {
     expect(bad.profile.bestStreak).toBe(6);
   });
 
-  it('counts near misses as misses for accuracy', () => {
-    expect(dictationGameAccuracy({ correct: 1, total: 2 })).toBe(0.5);
-    expect(dictationGameAccuracy({ correct: 0, total: 0 })).toBe(0);
+  it('counts near misses as right words for accuracy', () => {
+    expect(dictationGameAccuracy({ correct: 1, near: 0, total: 2 })).toBe(0.5);
+    expect(dictationGameAccuracy({ correct: 1, near: 1, total: 2 })).toBe(1);
+    expect(dictationGameAccuracy({ correct: 0, near: 0, total: 0 })).toBe(0);
   });
 });
 

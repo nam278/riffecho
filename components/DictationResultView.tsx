@@ -2,8 +2,9 @@ import { WordDiff } from '@/components/WordDiff';
 import type { DictationResult } from '@/lib/dictation';
 
 /**
- * Shared answer block for the one `DictationResult`: exact/near/missing/wrong
- * counts, the per-word diff and the tolerated vs. real extras. Nghe chép and
+ * Shared answer block for the one `DictationResult`: right (near included),
+ * near, missing and wrong counts, the per-word diff with its ungraded words
+ * muted, and the tolerated vs. real extras. Nghe chép and
  * Luyện **Kiểm tra** render the same markup so the two modes cannot drift, and
  * neither calls it a pronunciation score.
  *
@@ -27,7 +28,7 @@ export function DictationResultView({
       {showCounts ? (
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span className="text-sm font-black">
-            Đúng {result.correct}/{result.total} từ
+            Đúng {result.correct + result.near}/{result.total} từ
           </span>
           {result.near > 0 ? (
             <span className="rounded-sm border border-foreground bg-secondary px-1 text-[11px] font-extrabold">
@@ -53,6 +54,12 @@ export function DictationResultView({
         <div data-lookup-text="">
           <WordDiff result={result} />
         </div>
+
+        {result.words.some((word) => word.kind === 'ignored') ? (
+          <p className="mt-1 text-[12px] leading-snug font-bold text-muted-foreground">
+            Chữ mờ không tính điểm.
+          </p>
+        ) : null}
 
         {result.extras.length > 0 ? (
           <p className="mt-1 text-[12px] leading-snug font-bold text-muted-foreground">

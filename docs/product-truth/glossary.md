@@ -40,8 +40,9 @@ Từ vựng dùng chung của sản phẩm. Định nghĩa canonical nằm ở �
 | **đã xem đáp án** | Entry `revealed`: người học bấm **Xem đáp án**. Hiện đáp án + diff (nếu có draft) nhưng **không tính accuracy** và khoá kiểm tra tới **Thử lại**. |
 | **bỏ qua (nghe chép)** | Entry `skipped`: rời câu mà không kiểm tra/xem. Vẫn **chưa done**, không tính accuracy; câu đã checked/revealed giữ nguyên trạng thái khi bấm Bỏ qua. |
 | **từ thừa** | Từ người học gõ không khớp từ gốc trong câu. Từ thừa giữa câu luôn hiện đỏ/gạch; từ thừa đầu/cuối có thể được bỏ qua. |
-| **từ thừa đầu/cuối** | Từ gõ thêm trước từ khớp đầu tiên hoặc sau từ khớp cuối cùng **sau khi ghép substitution trong gap**, điển hình do audio lọt sang câu bên cạnh. Khi toggle **Bỏ qua từ thừa đầu/cuối** trong **Cài đặt → Thiết lập chung** (`Settings.dictationIgnoreEdgeExtras`) bật, chúng vào `ignoredExtras`, hiện muted “Ngoài câu (bỏ qua)” và không tính vào extras/accuracy/near/missing/wrong. |
-| **gần đúng** | Từ gốc dài ≥ 4 ký tự và từ gõ khác đúng 1 ký tự (edit distance 1). Được highlight nhưng **không tính là đúng**. |
+| **từ thừa đầu/cuối** | Từ gõ thêm trước từ đúng đầu tiên hoặc sau từ đúng cuối cùng, điển hình do audio lọt sang câu bên cạnh. Khi toggle **Bỏ qua từ lệch đầu/cuối** trong **Cài đặt → Thiết lập chung** (`Settings.dictationIgnoreEdgeExtras`) bật, chúng vào `ignoredExtras`, hiện muted “Ngoài câu (bỏ qua)” và không tính vào extras/accuracy/near/missing/wrong; cùng toggle đó tha một hai từ thiếu/sai ở hai đầu câu dài. |
+| **gần đúng** | Lỗi nhỏ: sai 1 ký tự (từ ≥ 4), 2 ký tự (từ ≥ 8), khác biến tố, hoặc tên riêng sai tới một phần ba. Được highlight và đếm riêng, nhưng **tính là đúng** (2026-12-24). |
+| **không tính điểm** | Từ hiện mờ, ngoài `Đúng X/Y`: filler (um, uh…), từ lặp, từ bị che `[ __ ]`, từ lệch đầu/cuối được tha. |
 | **tổng kết nghe chép** | Recap cuối hàng đợi khi mọi câu đều có entry: `Đã chép X/Y`, `Đúng A/B từ`, gần đúng, đã xem, bỏ qua. Chỉ checked tính accuracy; **Làm lại từ đầu** tạo phiên mới. |
 | **repeat-after** | Kỹ thuật mặc định của v1: nghe hết riff → video pause → bấm **Ghi âm** để nói lại. Riff phát **một lượt**; nghe lại bằng **Nghe mẫu**. UI gọi là **Nhắc lại**. |
 | **shadowing** | Kỹ thuật nói **đồng thời** với speaker, trễ khoảng 0,5–1 giây, bắt chước rhythm/stress/ngắt. V1 **không** làm; để v1.1 với tên **Nói đuổi**. |

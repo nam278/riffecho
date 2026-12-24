@@ -7,8 +7,8 @@
  * the foe and turn without forking the HUD or the profile math.
  *
  * Turn threshold: accuracy > 50% the player attacks, < 50% the foe attacks,
- * exactly 50% is a draw. Accuracy is `correct / total`; near misses are not
- * correct words.
+ * exactly 50% is a draw. Accuracy is `(correct + near) / total`: a near miss
+ * is a right word, though it deals less damage and breaks a perfect sentence.
  */
 
 import { foeForTribulation, type DictationGameFoe } from './journey';
@@ -21,7 +21,7 @@ export const DICTATION_GAME_TURN_THRESHOLD = 0.5;
 export type DictationGameBattleAdapterInput = {
   /** The tribulation that was just completed, 1-based (1–81). */
   tribulation: number;
-  /** `correct / total` for the checked sentence. */
+  /** `(correct + near) / total` for the checked sentence. */
   accuracy: number;
   /** `correct * 10 + near * 4`. */
   damage: number;

@@ -398,7 +398,13 @@ export function parseDictationSession(value: unknown): DictationSession | null {
   return value as unknown as DictationSession;
 }
 
-const WORD_KINDS = new Set(['correct', 'missing', 'wrong', 'near']);
+const WORD_KINDS = new Set([
+  'correct',
+  'missing',
+  'wrong',
+  'near',
+  'ignored',
+]);
 
 /**
  * Deep-check a stored DictationResult: renderers map over `words` and the

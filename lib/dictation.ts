@@ -11,6 +11,8 @@
  * drafts and entries. Nothing here touches storage, Chrome or React.
  */
 
+import { alignWords, type AlignWord } from './dictation-align';
+import { CENSORED_KEY, isFiller, usSpelling } from './dictation-words';
 import { formatTime } from './format';
 import { lruSet } from './lru';
 import type { Segment } from './messages';
@@ -44,7 +46,16 @@ export type DictationToken = {
   separator: string;
 };
 
-export type DictationWordKind = 'correct' | 'missing' | 'wrong' | 'near';
+/**
+ * `ignored` words are shown but not graded: fillers, a repeat the learner left
+ * out, a bleeped word and a forgiven edge word.
+ */
+export type DictationWordKind =
+  | 'correct'
+  | 'missing'
+  | 'wrong'
+  | 'near'
+  | 'ignored';
 
 export type DictationWord = {
   kind: DictationWordKind;
@@ -72,20 +83,26 @@ export type DictationResult = {
   near: number;
   missing: number;
   wrong: number;
-  /** Original word total (`words.length`). */
+  /** Graded original words (every kind but `ignored`). */
   total: number;
 };
 
 export type DictationCheckOptions = {
   /**
-   * Tolerate typed words past the last paired word of the leading/trailing LCS
-   * gap. Middle-gap extras are always strict. Defaults to false here; the
-   * dictation session defaults it to true.
+   * The audio may run a word or two off the caption: tolerate typed words
+   * before the first and after the last match, and forgive an edge word or two
+   * of the sentence. Defaults to false here; the dictation session defaults it
+   * to true.
    */
   ignoreEdgeExtras?: boolean;
 };
 
-const WORD_PATTERN = /[\p{L}\p{N}]+(?:['’‘`´][\p{L}\p{N}]+)*/gu;
+/**
+ * A bleeped word, a number with its own punctuation and symbols, `&`, or a
+ * run of letters and digits with inner apostrophes.
+ */
+const WORD_PATTERN =
+  /\[\s*_+\s*\]|[$£€]?\d+(?:,\d{3}(?!\d))*(?:[.:]\d+)*%?(?![\p{L}\p{N}])|&|[\p{L}\p{N}]+(?:['’‘`´][\p{L}\p{N}]+)*/gu;
 /** Hyphen and dash variants split words; they are never glued into one token. */
 const SEPARATOR_CHAR = /[\s\-\u2010-\u2015\u2212]/u;
 const WORD_CHAR = /[\p{L}\p{N}]/u;
@@ -93,7 +110,14 @@ const APOSTROPHE_PATTERN = /['’‘`´]/g;
 const MUSIC_NOTE = '♪';
 
 function normalizeWord(word: string): string {
-  return word.normalize('NFKC').toLowerCase().replace(APOSTROPHE_PATTERN, '');
+  if (word.startsWith('[')) {
+    return CENSORED_KEY;
+  }
+  return word
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(APOSTROPHE_PATTERN, '')
+    .replace(/,/g, '');
 }
 
 type AnnotationSpan = {
@@ -219,89 +243,62 @@ export function normalizeDictationText(text: string): string {
     .join(' ');
 }
 
-/** Spoken word count; annotation-only text is 0. */
-export function dictationWordCount(text: string): number {
-  return tokenizeDictation(text).length;
-}
-
-function lcsMatches(
-  original: readonly DictationToken[],
-  typed: readonly DictationToken[],
-): Array<[number, number]> {
-  const table: number[][] = Array.from({ length: original.length + 1 }, () =>
-    new Array<number>(typed.length + 1).fill(0),
+/** The words that get compared: fillers never do. */
+function alignable(
+  tokens: readonly DictationToken[],
+): Array<AlignWord & { index: number }> {
+  return tokens.flatMap((token, index) =>
+    isFiller(token.normalized, tokens[index - 1]?.normalized)
+      ? []
+      : [{ key: usSpelling(token.normalized), display: token.display, index }],
   );
-
-  for (let i = original.length - 1; i >= 0; i -= 1) {
-    for (let j = typed.length - 1; j >= 0; j -= 1) {
-      table[i]![j] =
-        original[i]!.normalized === typed[j]!.normalized
-          ? table[i + 1]![j + 1]! + 1
-          : Math.max(table[i + 1]![j]!, table[i]![j + 1]!);
-    }
-  }
-
-  const matches: Array<[number, number]> = [];
-  let i = 0;
-  let j = 0;
-  while (i < original.length && j < typed.length) {
-    if (original[i]!.normalized === typed[j]!.normalized) {
-      matches.push([i, j]);
-      i += 1;
-      j += 1;
-    } else if (table[i + 1]![j]! >= table[i]![j + 1]!) {
-      i += 1;
-    } else {
-      j += 1;
-    }
-  }
-  return matches;
 }
 
-function editDistance(first: string, second: string): number {
-  if (first === second) {
-    return 0;
-  }
-  if (first.length === 0) {
-    return second.length;
-  }
-  if (second.length === 0) {
-    return first.length;
-  }
-
-  let previous = Array.from({ length: second.length + 1 }, (_, index) => index);
-  const current = new Array<number>(second.length + 1).fill(0);
-
-  for (let i = 1; i <= first.length; i += 1) {
-    current[0] = i;
-    for (let j = 1; j <= second.length; j += 1) {
-      const cost = first[i - 1] === second[j - 1] ? 0 : 1;
-      current[j] = Math.min(
-        previous[j]! + 1,
-        current[j - 1]! + 1,
-        previous[j - 1]! + cost,
-      );
-    }
-    previous = [...current];
-  }
-
-  return previous[second.length]!;
+/** Graded word count; annotations, fillers and bleeped words are 0. */
+export function dictationWordCount(text: string): number {
+  return alignable(tokenizeDictation(text)).filter(
+    (word) => word.key !== CENSORED_KEY,
+  ).length;
 }
 
 /**
- * Compare a typed sentence with the original. Word-level LCS marks exact
- * matches; the unmatched words inside each LCS gap are paired positionally as
- * substitutions, so a wrong word is not double-counted as missing + extra.
- * Closed non-speech annotations (`[music]`, `♪ ... ♪`) are stripped from both
- * sides before alignment, so they never count as missing/wrong/extras.
- * A substitution is a near-miss when the original normalized word has at
- * least four characters and the edit distance is exactly one; near-misses are
- * highlighted but never counted as correct.
+ * Forgive up to one (5 words) or two (10 words) missed words at each end, when
+ * at least half of the rest is right.
+ */
+function forgiveEdges(kinds: DictationWordKind[]): void {
+  const graded = kinds.flatMap((kind, index) =>
+    kind === 'ignored' ? [] : [index],
+  );
+  const limit = graded.length >= 10 ? 2 : graded.length >= 5 ? 1 : 0;
+  const edge = (indices: readonly number[]) => {
+    const found: number[] = [];
+    for (const index of indices.slice(0, limit)) {
+      if (kinds[index] !== 'missing' && kinds[index] !== 'wrong') break;
+      found.push(index);
+    }
+    return found;
+  };
+  const forgiven = new Set([...edge(graded), ...edge([...graded].reverse())]);
+  const rest = graded.filter((index) => !forgiven.has(index));
+  const right = rest.filter(
+    (index) => kinds[index] === 'correct' || kinds[index] === 'near',
+  ).length;
+  if (right * 2 >= rest.length) {
+    for (const index of forgiven) kinds[index] = 'ignored';
+  }
+}
+
+/**
+ * Compare a typed sentence with the original (design spec "Chấm và diff").
+ * Words align by meaning, not only spelling: contractions, joined or split
+ * words, numbers, abbreviations and UK/US spelling count as correct, and a
+ * small slip is `near` (highlighted, counted as right by the views).
+ * Fillers, repeats, bleeped words and, with `ignoreEdgeExtras`, a word or two
+ * at either end are `ignored`: not graded and not penalised. Closed
+ * non-speech annotations (`[music]`, `♪ ... ♪`) are not words at all.
  *
- * With `ignoreEdgeExtras`, typed words beyond the paired substitutions in the
- * leading and trailing LCS gaps are collected in `ignoredExtras` instead of
- * `extras`; middle gaps stay strict. Pairing still happens before the edge
- * rule, so a near/wrong word at the boundary keeps its classification.
+ * Typed words with no counterpart are `extras`; with `ignoreEdgeExtras` those
+ * before the first or after the last correct match go to `ignoredExtras`.
  *
  * Empty, whitespace-only or punctuation-only input is a no-op (`null`).
  */
@@ -316,74 +313,48 @@ export function checkDictation(
     return null;
   }
 
-  const matches = lcsMatches(originalTokens, typedTokens);
-  const kinds: DictationWordKind[] = new Array(
-    originalTokens.length,
-  ).fill('missing');
+  const spoken = alignable(originalTokens);
+  const answer = alignable(typedTokens);
+  const alignment = alignWords(spoken, answer);
+  const kinds: DictationWordKind[] = new Array(originalTokens.length).fill(
+    'ignored',
+  );
+  spoken.forEach((word, index) => {
+    kinds[word.index] = alignment.kinds[index]!;
+  });
+
+  /** A typed word left over that only repeats a matched neighbour. */
+  const repeatsMatch = (index: number) =>
+    [-1, 1].some((direction) => {
+      for (
+        let other = index + direction;
+        answer[other]?.key === answer[index]!.key;
+        other += direction
+      ) {
+        if (alignment.typed[other] === 'matched') return true;
+      }
+      return false;
+    });
+
+  const tolerateEdge = options.ignoreEdgeExtras === true;
+  const first = alignment.typed.indexOf('matched');
+  const last = alignment.typed.lastIndexOf('matched');
   const extras: string[] = [];
   const ignoredExtras: string[] = [];
-  const tolerateEdge = options.ignoreEdgeExtras === true;
-
-  let originalStart = 0;
-  let typedStart = 0;
-
-  /**
-   * Pair substitutions positionally, then classify any remaining typed words.
-   * `edge` marks the leading gap (before the first match) and the trailing gap
-   * (after the last match); the single no-match gap is edge-only too.
-   */
-  const classifyGap = (originalEnd: number, typedEnd: number, edge: boolean) => {
-    const originalGap = originalTokens.slice(originalStart, originalEnd);
-    const typedGap = typedTokens.slice(typedStart, typedEnd);
-    const pairCount = Math.min(originalGap.length, typedGap.length);
-
-    for (let index = 0; index < pairCount; index += 1) {
-      const originalToken = originalGap[index]!;
-      const typedToken = typedGap[index]!;
-      const near =
-        originalToken.normalized.length >= 4 &&
-        editDistance(originalToken.normalized, typedToken.normalized) === 1;
-      kinds[originalStart + index] = near ? 'near' : 'wrong';
+  answer.forEach((word, index) => {
+    if (alignment.typed[index] !== 'unused' || repeatsMatch(index)) {
+      return;
     }
-    for (let index = pairCount; index < typedGap.length; index += 1) {
-      const display = typedGap[index]!.display;
-      if (tolerateEdge && edge) {
-        ignoredExtras.push(display);
-      } else {
-        extras.push(display);
-      }
-    }
-
-    originalStart = originalEnd;
-    typedStart = typedEnd;
-  };
-
-  matches.forEach(([originalIndex, typedIndex], matchIndex) => {
-    // Only the gap before the first match is a leading edge; every other gap
-    // followed by a match is inside the sentence.
-    classifyGap(originalIndex, typedIndex, matchIndex === 0);
-    kinds[originalIndex] = 'correct';
-    originalStart = originalIndex + 1;
-    typedStart = typedIndex + 1;
+    const edge = first < 0 || index < first || index > last;
+    (tolerateEdge && edge ? ignoredExtras : extras).push(word.display);
   });
-  // The final gap is the trailing edge; with no matches it is the only gap.
-  classifyGap(originalTokens.length, typedTokens.length, true);
 
-  let correct = 0;
-  let near = 0;
-  let missing = 0;
-  let wrong = 0;
-  for (const kind of kinds) {
-    if (kind === 'correct') {
-      correct += 1;
-    } else if (kind === 'near') {
-      near += 1;
-    } else if (kind === 'missing') {
-      missing += 1;
-    } else {
-      wrong += 1;
-    }
+  if (tolerateEdge) {
+    forgiveEdges(kinds);
   }
+
+  const count = (kind: DictationWordKind) =>
+    kinds.filter((item) => item === kind).length;
 
   return {
     words: originalTokens.map((token, index) => ({
@@ -393,11 +364,11 @@ export function checkDictation(
     })),
     extras,
     ignoredExtras,
-    correct,
-    near,
-    missing,
-    wrong,
-    total: originalTokens.length,
+    correct: count('correct'),
+    near: count('near'),
+    missing: count('missing'),
+    wrong: count('wrong'),
+    total: originalTokens.length - count('ignored'),
   };
 }
 
@@ -435,9 +406,9 @@ export type DictationSummary = {
   /** Checked + revealed sentences. */
   attempted: number;
   total: number;
-  /** Exact words aggregated over checked entries only. */
+  /** Right words, near-misses included, aggregated over checked entries. */
   correct: number;
-  /** Original words aggregated over checked entries only. */
+  /** Graded words aggregated over checked entries only. */
   words: number;
   /** Near-misses aggregated over checked entries only. */
   near: number;
@@ -924,7 +895,7 @@ export function dictationSummary(
     }
     if (entry.status === 'checked') {
       checked += 1;
-      correct += entry.result.correct;
+      correct += entry.result.correct + entry.result.near;
       words += entry.result.total;
       near += entry.result.near;
     } else if (entry.status === 'revealed') {

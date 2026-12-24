@@ -51,6 +51,22 @@ describe('dictation game panel accumulator', () => {
     );
   });
 
+  it('does not commit a sentence with nothing to grade', () => {
+    const start = profileWith({ streak: 4, bestStreak: 4 });
+    const key = dictationGameCheckKey('vid-a', 'seg_1');
+    const counted = new Set<string>();
+    const outcome = countDictationGameCheck(
+      start,
+      counted,
+      key,
+      checkedResult({ correct: 0, total: 0 }),
+    );
+
+    expect(outcome.reward).toBeNull();
+    expect(outcome.profile).toBe(start);
+    expect(outcome.counted.has(key)).toBe(false);
+  });
+
   it('applies the first check for a key and records it', () => {
     const start = profileWith();
     const key = dictationGameCheckKey('vid-a', 'seg_1');

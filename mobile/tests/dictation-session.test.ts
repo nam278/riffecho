@@ -171,6 +171,19 @@ describe('resolveDictationSession', () => {
     expect(resolved.currentSegmentId).toBe('s2');
   });
 
+  it('loads a stored answer that has ungraded words', () => {
+    const stored = checkDictationSegment(
+      createDictationSession(SEGMENTS, 's1'),
+      's2',
+      'Um, second sentence.',
+      'second sentence',
+    );
+
+    expect(
+      parseDictationSession(JSON.parse(JSON.stringify(stored))),
+    ).toEqual(stored);
+  });
+
   it('starts fresh at the preferred segment when nothing is stored', () => {
     const resolved = resolveDictationSession(SEGMENTS, null, 's2', true);
     expect(resolved.currentSegmentId).toBe('s2');
