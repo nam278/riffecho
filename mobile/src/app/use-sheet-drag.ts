@@ -20,7 +20,7 @@ const CLICK_AFTER_DRAG_MS = 50;
 const EASING = 'cubic-bezier(0.32, 0.72, 0, 1)';
 /** What a finger moving on these means is their own business. */
 const OWN_GESTURE =
-  'input, textarea, select, [contenteditable="true"], [role="slider"], [data-sheet-footer]';
+  'input, textarea, select, [contenteditable="true"], [role="slider"], [data-sheet-footer], [data-no-sheet-drag]';
 
 type Gesture = {
   x: number;

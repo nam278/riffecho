@@ -6,6 +6,7 @@ import {
   type KeyboardEvent,
 } from 'react';
 
+import { ChatBubble } from '@/components/ChatBubble';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -32,10 +33,7 @@ import {
   btwFailureCopy,
   type BtwContext,
 } from '../btw';
-import type {
-  BtwChatMessage,
-  BtwConversation,
-} from '../hooks/useBtwChat';
+import type { BtwConversation } from '../hooks/useBtwChat';
 import { useNarrowPanel } from '../hooks/useNarrowPanel';
 
 export type BtwDialogProps = {
@@ -73,24 +71,6 @@ const CONTEXT_HINTS: Record<BtwContext, string> = {
 
 const BTW_DESCRIPTION =
   'Hỏi nối tiếp theo video. Chat chỉ nằm trong phiên panel và giữ riêng cho từng video.';
-
-function ChatBubble({ message }: { message: BtwChatMessage }) {
-  const user = message.role === 'user';
-  return (
-    <div className={cn('flex', user ? 'justify-end' : 'justify-start')}>
-      <div
-        className={cn(
-          'max-w-[85%] rounded-lg border-2 px-2.5 py-1.5 text-sm leading-relaxed wrap-anywhere whitespace-pre-wrap',
-          user
-            ? 'border-foreground bg-primary text-primary-foreground'
-            : 'border-foreground/20 bg-card text-card-foreground',
-        )}
-      >
-        {message.content}
-      </div>
-    </div>
-  );
-}
 
 function NewChatButton({ onClick }: { onClick: () => void }) {
   return (
@@ -239,7 +219,11 @@ export function BtwDialog({
         ) : null}
 
         {conversation.messages.map((message) => (
-          <ChatBubble key={message.id} message={message} />
+          <ChatBubble
+            content={message.content}
+            key={message.id}
+            role={message.role}
+          />
         ))}
 
         {loading ? (

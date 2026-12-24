@@ -1100,6 +1100,7 @@ Một **lookup stack** là chuỗi card cùng một nhánh: card gốc từ ô n
 - **Lịch sử:** tối đa 12 lượt (24 message) gần nhất mỗi chat; cắt cặp cũ nhất khi vượt. Context block không bị cắt nên model vẫn giữ ngữ cảnh video.
 - **Request:** `complete` của adapter với system prompt mặc định hoặc tuỳ chỉnh + text thuần; câu hỏi tối đa 2.000 ký tự. Chưa có key → `not-configured`, không gọi mạng. Request bị abort khi **Dừng**, **Cuộc trò chuyện mới**, đổi video hoặc unmount; đóng chat **không** abort — câu trả lời vẫn vào chat của video đó. Đổi video khi đang chờ: abort, đóng chat, chat cũ giữ câu hỏi trong ô nhập; response cũ bị bỏ.
 - **Trả lời:** bong bóng **Bạn** phải / **AI** trái, vùng chat cuộn được và tự xuống cuối; Enter gửi, Shift+Enter xuống dòng, tôn trọng IME tiếng Việt; đang chờ có “Đang trả lời…” + **Dừng**. Lỗi trả câu hỏi về ô nhập + **Thử lại**, không thêm lượt lỗi vào lịch sử; lỗi map qua `aiFailureCopy` (riêng `not-configured` nhắc Cài đặt → AI).
+- **Chép (owner 2026-12-24):** mỗi tin (câu hỏi và trả lời) có nút chép dưới bong bóng, chép đúng nguyên văn; báo **Đã chép** / **Không chép được** khoảng 1,5 giây. `navigator.clipboard`, bị từ chối (iframe in-page) thì textarea ẩn + `execCommand('copy')`; không đọc clipboard, không thêm quyền, không lưu hay gửi gì.
 - **Không lưu:** không ghi câu hỏi/trả lời vào storage, không cache, không markdown/streaming, không đụng lookup stack/cache bản dịch/drill.
 
 ## 19. Nghe chép — dictation (v1.10, issues #46–#52)
