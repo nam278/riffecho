@@ -175,7 +175,9 @@ mobile-only, and every request is started by your tap:
 - Thumbnails and channel pictures load from YouTube's image servers.
 
 Results are kept in memory while the app runs and are never stored; RiffEcho
-keeps no search history.
+keeps no search history. A video you open is kept in **Gần đây** on the device
+(title, channel, thumbnail address and where you are in it) until you delete
+it.
 
 A playlist you study is remembered on the device as one entry: its id, title,
 channel and video count, the video you are on (id, title, thumbnail address and

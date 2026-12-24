@@ -186,7 +186,8 @@ keywords the learner submits, and the channel (channel id or `@handle`) or
 playlist (playlist id) they open, from a result, a pasted link or a saved
 playlist row, with its next pages, are sent to YouTube on their tap. Thumbnails
 and channel avatars load from YouTube's image servers. Results are memory-only;
-no search history is stored. A studied playlist is kept on the device as one
+no search history is stored. A video the learner opens is kept in **Gần đây** on
+the device until deleted. A studied playlist is kept on the device as one
 entry (id, title, channel, video count, current video with its title, thumbnail
 address and place, last opened; at most 10, never its video list).
 
