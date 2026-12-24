@@ -65,6 +65,13 @@ describe('SentenceList Phát button (#210)', () => {
     );
     expect(button).not.toBeNull();
     expect(button?.className).toContain('size-11');
+    // No square frame around the circle (`.btn-press` draws one per skin);
+    // focus and press stay visible without it.
+    expect(button?.className).not.toContain('btn-press');
+    expect(button?.className).toContain('focus-visible:outline-3');
+    expect(button?.querySelector('span')?.className).toContain(
+      'group-active:bg-muted',
+    );
     await act(async () => {
       button?.click();
     });

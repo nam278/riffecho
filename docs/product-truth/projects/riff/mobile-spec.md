@@ -256,6 +256,8 @@ type Route =
 - “⋮” mở Video actions: Dịch, Tra từ, `/btw`, Lưu/Xoá video.
 - Xoay ngang: app fullscreen stage giữ khung 16:9 vừa viewport, overlay vẫn hiện (xem §8.2).
 - “Học câu này” trên row → chuyển mode, giữ segment.
+- **Gọn hàng transcript (2026-12-24, lệch extension):** hàng đang phát là khung bo góc thụt trong lề 16px như danh sách ở Luyện (không còn dải viền tràn mép); nút **Phát** từng hàng chỉ là vòng tròn (mục tiêu 44pt, vòng focus, đổ nền khi nhấn), không khung vuông `.btn-press`. Header, tab chế độ, các thanh, card và danh sách của Player dùng chung lề 16px.
+- **Caption gốc (2026-12-24):** `unloadModule('captions')` chạy ở `onReady`, `onStateChange` và `onApiChange` (module có thể nạp muộn lúc đang dừng), để phụ đề YouTube không lộ đáp án.
 
 ### 6.4. Player — Nghe chép
 
@@ -297,6 +299,7 @@ type Route =
 - Mobile bỏ các dòng hướng dẫn tĩnh của extension cho gọn trên màn hình nhỏ (hint dưới card Nghe chép, disclosure thường trực và câu hướng dẫn trạng thái lúc rỗi ở Luyện); trạng thái động, lỗi và lý do nút Kiểm tra tắt vẫn hiện.
 - **Thứ bậc nút (2026-12-24, lệch extension):** mỗi card chỉ một nút tô đặc. Chưa nghe câu thì **Nghe câu** (icon Play) là nút chính và **Kiểm tra** viền; đã nghe thì **Phát lại** (RotateCcw) viền và **Kiểm tra** là nút chính. Nhãn nút chính đậm; hàng Câu trước / Câu sau / Bỏ qua cùng lưới nhưng mờ (không nền/viền/bóng, 13px); thu khoảng trống trên header card.
 - **Một panel trạng thái (2026-12-24, lệch extension):** thanh tiến độ và HUD game gộp vào một panel hai hàng mảnh trên card (hàng tiến độ, hàng game; ngăn bằng một đường kẻ, không thêm khung), dòng reward vẫn `aria-live` trong panel, chữ meta viết thường. Game tắt hoặc không có caption thì chỉ còn hàng áp dụng được; không hàng nào thì không có panel. Áp dụng cho cả §6.5.
+- **Card ghim (2026-12-24):** card (Nghe chép, Luyện, A/B thủ công) cao tối đa tới mép trên thanh tab (cao hơn thì cuộn trong card), không còn đệm trống dưới card trước danh sách.
 
 ### 6.5. Player — Luyện
 

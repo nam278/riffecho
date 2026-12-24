@@ -83,7 +83,11 @@ import { InVideoSubtitle } from '@/screens/InVideoSubtitle';
 import { BtwSheet } from '@/screens/BtwSheet';
 import { LookupSheet } from '@/screens/LookupSheet';
 import { ManualAbPanel } from '@/screens/ManualAbPanel';
-import { RowPlayButton, SentenceList } from '@/screens/SentenceList';
+import {
+  RowPlayButton,
+  SentenceList,
+  transcriptRowClass,
+} from '@/screens/SentenceList';
 import { TranslationSheet } from '@/screens/TranslationSheet';
 import { shouldKeepVideoPlayingInBackground } from '@/state/background-audio';
 import {
@@ -136,6 +140,18 @@ import {
   videoWidthCss,
   watchMainView,
 } from '@/state/watch';
+
+/**
+ * The practice card pinned above the sentence list. It stops short of the
+ * floating tab bar (scrolling inside when taller) without padding for it, so
+ * the list follows directly. `pb-2` leaves room for the card's shadow.
+ */
+const PINNED_CARD =
+  'max-h-[calc(100%-var(--tab-bar-clearance))] shrink-0 overflow-y-auto px-4 pb-2';
+
+/** The scrolling list under the pinned card. */
+const LIST_UNDER_CARD =
+  'min-h-0 flex-1 overflow-y-auto px-4 pt-1 pb-[calc(0.75rem+var(--tab-bar-clearance))]';
 
 type PlayerProps = {
   storage: RiffStorage;
@@ -1554,7 +1570,7 @@ export function PlayerScreen({
 
   return (
     <main className="flex min-h-0 flex-1 flex-col">
-      <header className="flex items-center gap-2 px-3 py-2.5">
+      <header className="flex items-center gap-2 px-4 py-2.5">
         <Button
           aria-label="Quay lại"
           className="size-11 shrink-0"
@@ -1629,7 +1645,7 @@ export function PlayerScreen({
       readyPlayer.aiBtwEnabled &&
       !dictationMode ? (
         <div
-          className="mx-3 mb-2 flex shrink-0 items-center gap-2 rounded-lg border-2 border-foreground/30 bg-muted/60 px-2.5 py-1.5"
+          className="mx-4 mb-2 flex shrink-0 items-center gap-2 rounded-lg border-2 border-foreground/30 bg-muted/60 px-2.5 py-1.5"
           role="status"
         >
           <p className="min-w-0 flex-1 text-xs leading-snug font-bold text-muted-foreground">
@@ -1747,7 +1763,7 @@ export function PlayerScreen({
           overrides keep the ≥44pt targets (spec §10) and the full-width
           segmented layout the desktop control does not provide. */}
       {focus ? null : (
-        <div className="shrink-0 px-3 py-2">
+        <div className="shrink-0 px-4 py-2">
           <div className="[&_[data-slot='toggle-group']]:w-full [&_[data-slot='toggle-group-item']]:min-h-11 [&_[data-slot='toggle-group-item']]:min-w-0 [&_[data-slot='toggle-group-item']]:flex-1 [&_[data-slot='toggle-group-item']]:basis-0 [&_[data-slot='toggle-group-item']]:truncate [&_[data-slot='toggle-group-item']]:px-1">
             <ModeToggle mode={mode} onChange={onModeChange} />
           </div>
@@ -1765,7 +1781,7 @@ export function PlayerScreen({
       segments.length > 0 &&
       (player.translationEnabled || watchExplainSegment !== null) ? (
         <div
-          className={`flex shrink-0 items-center gap-1.5 px-3 pb-2 ${focus ? 'pt-2' : ''}`}
+          className={`flex shrink-0 items-center gap-1.5 px-4 pb-2 ${focus ? 'pt-2' : ''}`}
         >
           {player.translationEnabled ? (
             <Button
@@ -1906,7 +1922,7 @@ export function PlayerScreen({
         manualTraining && drillCard !== null ? (
           <div className="flex min-h-0 flex-1 flex-col">
             <div
-              className={`max-h-full shrink-0 overflow-y-auto px-4 pb-[calc(0.75rem+var(--tab-bar-clearance))] ${focus ? 'pt-2' : ''}`}
+              className={`${PINNED_CARD} ${focus ? 'pt-2' : ''}`}
               data-lookup-scope=""
             >
               {drillCard}
@@ -1966,14 +1982,11 @@ export function PlayerScreen({
           )
         ) : luyen.loaded && luyen.segment !== null ? (
           <div className="flex min-h-0 flex-1 flex-col">
-            <div
-              className="max-h-full shrink-0 overflow-y-auto px-4 pb-[var(--tab-bar-clearance)]"
-              data-lookup-scope=""
-            >
+            <div className={PINNED_CARD} data-lookup-scope="">
               {drillCard}
             </div>
             <div
-              className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-[calc(0.75rem+var(--tab-bar-clearance))]"
+              className={LIST_UNDER_CARD}
               data-lookup-scope=""
             >
               <SentenceList
@@ -1996,10 +2009,7 @@ export function PlayerScreen({
           </p>
         ) : dictation.loaded && dictation.segment !== null && dictation.session !== null ? (
           <div className="flex min-h-0 flex-1 flex-col">
-            <div
-              className="max-h-full shrink-0 overflow-y-auto px-4 pb-[var(--tab-bar-clearance)]"
-              data-lookup-scope=""
-            >
+            <div className={PINNED_CARD} data-lookup-scope="">
             <DictationCard
               currentIndex={dictation.currentIndex}
               disabled={player.status !== 'ready'}
@@ -2040,7 +2050,7 @@ export function PlayerScreen({
               />
             ) : null}
             </div>
-            <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-[calc(0.75rem+var(--tab-bar-clearance))]">
+            <div className={LIST_UNDER_CARD}>
               <SentenceList
                 concealed
                 checkedIds={dictationCheckedIds(dictation.session)}
@@ -2060,7 +2070,7 @@ export function PlayerScreen({
       ) : (
         <ol
           aria-label="Transcript"
-          className="min-h-0 flex-1 overflow-y-auto pt-1 pb-[calc(0.25rem+var(--tab-bar-clearance))]"
+          className="min-h-0 flex-1 space-y-1.5 overflow-y-auto px-4 pt-1 pb-[calc(0.25rem+var(--tab-bar-clearance))]"
           data-lookup-scope=""
           onPointerDown={() => setPausedUntilMs(Date.now() + 3_000)}
         >
@@ -2073,10 +2083,8 @@ export function PlayerScreen({
                 key={segment.id}
               >
                 <div
-                  className={`flex w-full min-h-[44px] items-center gap-3 border-2 border-transparent py-2.5 pr-4 pl-4 text-left ${
-                    active
-                      ? 'comic-shadow-sm border-foreground bg-secondary/70 font-bold'
-                      : ''
+                  className={`flex w-full min-h-[44px] items-center gap-3 ${transcriptRowClass(active)} ${
+                    active ? 'font-bold' : ''
                   }`}
                   ref={(node) => {
                     rowRefs.current[index] = node;
@@ -2116,7 +2124,7 @@ export function PlayerScreen({
             );
           })}
           {segments.length === 0 ? (
-            <li className="px-4 py-3 text-sm text-muted-foreground">Đang tải phụ đề…</li>
+            <li className="py-3 text-sm text-muted-foreground">Đang tải phụ đề…</li>
           ) : null}
         </ol>
       )}

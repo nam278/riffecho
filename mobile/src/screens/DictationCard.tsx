@@ -74,6 +74,10 @@ type DictationCardProps = {
   onExplainSentence?: (trigger: HTMLElement) => void;
 };
 
+/** One of the three unanswered actions; compact so "Xem đáp án" fits 360px. */
+const THIRD_ACTION =
+  'min-h-11 min-w-0 gap-1 px-0 text-[13px] font-bold min-[375px]:text-sm';
+
 function formatRange(segment: Segment): string {
   return `${formatTimeMs(segment.startMs)}–${formatTimeMs(segment.endMs)}`;
 }
@@ -132,7 +136,9 @@ export function DictationCard({
           >
             Câu {currentIndex + 1}/{total}
           </CardTitle>
-          <p className="font-mono text-[11px] font-extrabold tracking-[0.1em] text-muted-foreground tabular-nums">
+          {/* min-h keeps the title off the card edge when the answered header
+              wraps (on the title itself it would detach the skin underline). */}
+          <p className="flex min-h-8 items-center font-mono text-[11px] font-extrabold tracking-[0.1em] text-muted-foreground tabular-nums">
             {formatRange(segment)}
           </p>
           {checked !== null ? (
@@ -242,33 +248,33 @@ export function DictationCard({
                 (owner feedback 2026-12-13): the natural-width Xem đáp án
                 button used to stretch this row out of balance. */}
             <Button
-              className="min-h-11 min-w-0 px-1 text-sm font-bold"
+              className={THIRD_ACTION}
               disabled={disabled || playing}
               onClick={onPlay}
               type="button"
               variant={hasPlayed ? 'outline' : 'default'}
             >
-              <PlayIcon aria-hidden="true" className="size-4 shrink-0" />
+              <PlayIcon aria-hidden="true" className="size-3.5 shrink-0" />
               <span className="truncate">{playLabel}</span>
             </Button>
             <Button
-              className="min-h-11 min-w-0 px-1 text-sm font-bold"
+              className={THIRD_ACTION}
               disabled={disabled}
               onClick={onReveal}
               type="button"
               variant="outline"
             >
-              <Eye aria-hidden="true" className="size-4 shrink-0" />
+              <Eye aria-hidden="true" className="size-3.5 shrink-0" />
               <span className="truncate">Xem đáp án</span>
             </Button>
             <Button
-              className="min-h-11 min-w-0 px-1 text-sm font-bold"
+              className={THIRD_ACTION}
               disabled={!canCheck}
               onClick={onCheck}
               type="button"
               variant={hasPlayed ? 'default' : 'outline'}
             >
-              <Check aria-hidden="true" className="size-4 shrink-0" />
+              <Check aria-hidden="true" className="size-3.5 shrink-0" />
               <span className="truncate">Kiểm tra</span>
             </Button>
           </div>

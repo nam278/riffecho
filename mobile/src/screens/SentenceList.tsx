@@ -27,6 +27,19 @@ const STATUS_LABEL = {
   good: 'Đạt',
 } as const;
 
+/**
+ * Inset rounded transcript row, shared by the Luyện/Nghe chép list and the
+ * Xem rows: the active one is filled and ruled, the others reserve the same
+ * border so nothing shifts.
+ */
+export function transcriptRowClass(active: boolean): string {
+  return `rounded-lg border-2 px-2.5 py-2 text-left ${
+    active
+      ? 'comic-shadow-sm border-foreground bg-secondary/70'
+      : 'border-transparent'
+  }`;
+}
+
 const STATUS_CLASS = {
   again: 'border-foreground bg-secondary text-secondary-foreground',
   good: 'border-foreground bg-accent text-accent-foreground',
@@ -34,7 +47,9 @@ const STATUS_CLASS = {
 
 /**
  * Per-row Phát button (#210): 44pt touch target with a smaller visual
- * circle (owner 2026-12-13, under the row timestamp for a tidier row).
+ * circle (owner 2026-12-13, under the row timestamp for a tidier row). No
+ * `.btn-press`: its frame would box the circle in every skin, so focus is a
+ * ring and the press fills the circle.
  * Shared by the Luyện/Nghe chép list and the Xem transcript rows so the
  * one seek/play activator cannot drift between surfaces.
  */
@@ -48,12 +63,12 @@ export function RowPlayButton({
   return (
     <button
       aria-label={`Phát câu ${index + 1}`}
-      className="btn-press grid size-11 shrink-0 place-items-center text-foreground"
+      className="group grid size-11 shrink-0 place-items-center rounded-full text-foreground outline-none focus-visible:outline-3 focus-visible:-outline-offset-2 focus-visible:outline-ring"
       onClick={onPlay}
       title="Phát câu này"
       type="button"
     >
-      <span className="grid size-8 place-items-center rounded-full border-2 border-foreground bg-card">
+      <span className="grid size-8 place-items-center rounded-full border-2 border-foreground bg-card group-active:bg-muted">
         <Play aria-hidden="true" className="size-3.5 fill-current" />
       </span>
     </button>
@@ -139,11 +154,7 @@ export function SentenceList({
               key={segment.id}
             >
               <div
-                className={`flex min-h-11 w-full items-start gap-2.5 rounded-lg border-2 px-2.5 py-2 text-left ${
-                  active
-                    ? 'comic-shadow-sm border-foreground bg-secondary/70'
-                    : 'border-transparent'
-                }`}
+                className={`flex min-h-11 w-full items-start gap-2.5 ${transcriptRowClass(active)}`}
                 ref={(node) => {
                   rowRefs.current[index] = node;
                 }}
