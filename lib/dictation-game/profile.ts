@@ -485,16 +485,22 @@ export function applyDictationGameCheck(
   const day = dictationGameDayKey(now);
   const studied = play.week.includes(day);
   const before = dictationGameQuestsOn(play, day);
+  // Only what today added counts: a held sentence keeps it, a reset drops it.
+  const run =
+    combo === 0
+      ? 0
+      : Math.min(
+          DICTATION_GAME_QUEST_TARGETS.combo,
+          before.run + (combo > comboBefore ? 1 : 0),
+        );
   const quests = {
     day,
     sentences: Math.min(
       DICTATION_GAME_QUEST_TARGETS.sentences,
       before.sentences + 1,
     ),
-    combo: Math.min(
-      DICTATION_GAME_QUEST_TARGETS.combo,
-      Math.max(before.combo, combo),
-    ),
+    combo: Math.max(before.combo, run),
+    run,
     cards: Math.min(
       DICTATION_GAME_QUEST_TARGETS.cards,
       before.cards + (card !== null && card.tier !== 'common' ? 1 : 0),

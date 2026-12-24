@@ -623,6 +623,8 @@ const dictationGamePlaySchema = z
         day: dayKeySchema.nullable(),
         sentences: questCount(DICTATION_GAME_QUEST_TARGETS.sentences),
         combo: questCount(DICTATION_GAME_QUEST_TARGETS.combo),
+        // Added after the first `game:play` records.
+        run: questCount(DICTATION_GAME_QUEST_TARGETS.combo).default(0),
         cards: questCount(DICTATION_GAME_QUEST_TARGETS.cards),
       })
       .strict(),
@@ -631,14 +633,24 @@ const dictationGamePlaySchema = z
 
 /**
  * Hold the cross-page lock while the game is read and written, so a second
- * panel cannot write between the two. Without Web Locks the storage instance's
- * own write chain still serializes this page.
+ * panel cannot write between the two. Without Web Locks, or where the page may
+ * not take one (the in-page frame with third-party cookies blocked rejects the
+ * request), the storage instance's own write chain still serializes this page.
+ * A task that ran is never run again.
  */
-function withDictationGameLock<T>(task: () => Promise<T>): Promise<T> {
+async function withDictationGameLock<T>(task: () => Promise<T>): Promise<T> {
   const locks = globalThis.navigator?.locks;
-  return locks
-    ? (locks.request(DICTATION_GAME_LOCK, task) as Promise<T>)
-    : task();
+  if (!locks) return task();
+  let started = false;
+  try {
+    return (await locks.request(DICTATION_GAME_LOCK, () => {
+      started = true;
+      return task();
+    })) as T;
+  } catch (error) {
+    if (started) throw error;
+    return task();
+  }
 }
 
 const pageSubtitleHexColor = z

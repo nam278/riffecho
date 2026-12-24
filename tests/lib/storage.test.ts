@@ -2369,7 +2369,7 @@ describe('dictation game play state', () => {
     tiers: { 'ngo-1': 'rare', 'ngo-2': 'epic' },
     days: 12,
     week: ['2026-11-30', '2026-12-01'],
-    quests: { day: '2026-12-01', sentences: 4, combo: 5, cards: 1 },
+    quests: { day: '2026-12-01', sentences: 4, combo: 5, run: 2, cards: 1 },
   });
 
   it('loads a journey stored before the play state unchanged, writing nothing', async () => {
@@ -2425,6 +2425,19 @@ describe('dictation game play state', () => {
       'tribulation',
     ]);
     expect(stored.version).toBe(1);
+  });
+
+  it('reads a record from before the day combo without losing it', async () => {
+    const area = createMemoryArea();
+    const storage = createRiffStorage(area);
+    const { run: _run, ...quests } = play().quests;
+    area.data.set(DICTATION_GAME_KEY, profile());
+    area.data.set(DICTATION_GAME_PLAY_KEY, { ...play(), quests });
+
+    expect((await storage.getDictationGameState()).play).toEqual({
+      ...play(),
+      quests: { ...play().quests, run: 0 },
+    });
   });
 
   it('reads a broken game:play as fresh and never touches the journey', async () => {

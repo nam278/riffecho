@@ -53,8 +53,10 @@ export type DictationGameQuests = {
   /** Local date `YYYY-MM-DD` of the progress, null before the first check. */
   day: string | null;
   sentences: number;
-  /** Highest combo reached that day. */
+  /** Longest combo built that day; yesterday's streak is not counted. */
   combo: number;
+  /** The combo built that day and still unbroken. */
+  run: number;
   /** New or lifted cards of tier Hiếm or above. */
   cards: number;
 };
@@ -82,7 +84,7 @@ export function createDefaultDictationGamePlay(): DictationGamePlay {
     tiers: {},
     days: 0,
     week: [],
-    quests: { day: null, sentences: 0, combo: 0, cards: 0 },
+    quests: { day: null, sentences: 0, combo: 0, run: 0, cards: 0 },
   };
 }
 
@@ -100,7 +102,7 @@ export function dictationGameQuestsOn(
 ): DictationGameQuests {
   return play.quests.day === day
     ? play.quests
-    : { day, sentences: 0, combo: 0, cards: 0 };
+    : { day, sentences: 0, combo: 0, run: 0, cards: 0 };
 }
 
 export function dictationGameCardTier(

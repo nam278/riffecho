@@ -113,6 +113,11 @@ type Operation = {
     state: DictationGameState;
     reward: DictationGameReward | null;
   } | null;
+  /**
+   * Xoá hành trình and Thỉnh Kinh: the learner is told when the write fails,
+   * so it is dropped, never replayed by a later check.
+   */
+  once?: boolean;
   settle?: (saved: boolean) => void;
 };
 
@@ -136,6 +141,8 @@ export function createDictationGameStore({
   };
   const listeners = new Set<() => void>();
   let counted = new Set<string>();
+  // Pages the learner closed: a replayed write must not open them again.
+  const dismissed = new Set<DictationGameScriptureId>();
   let pending: Operation[] = [];
   let chain: Promise<void> = Promise.resolve();
 
@@ -144,6 +151,13 @@ export function createDictationGameStore({
     // An unchanged half keeps its instance, so a re-read renders nothing.
     if (same(next.profile, snapshot.profile)) next.profile = snapshot.profile;
     if (same(next.play, snapshot.play)) next.play = snapshot.play;
+    // No skill stays armed once the rage, from any panel, no longer covers it.
+    if (
+      next.armedSkill !== null &&
+      (next.play?.rage ?? 0) < DICTATION_GAME_SKILL_COSTS[next.armedSkill]
+    ) {
+      next.armedSkill = null;
+    }
     const keys = Object.keys(next) as (keyof DictationGameSnapshot)[];
     if (keys.every((key) => next[key] === snapshot[key])) return;
     snapshot = next;
@@ -165,46 +179,68 @@ export function createDictationGameStore({
     }
   }
 
+  /** What a batch of operations did to the stored game. */
+  type Outcome = {
+    state: DictationGameState;
+    reward: DictationGameReward | null | undefined;
+    scripture: DictationGameScriptureId | null | undefined;
+    applied: number;
+  };
+
   async function flush(): Promise<void> {
     const operations = [...pending];
     if (operations.length === 0) return;
-    let state: DictationGameState | null = null;
-    let reward: DictationGameReward | null | undefined;
-    let scripture: DictationGameScriptureId | null | undefined;
+    let done: Outcome | null = null;
+    // The same, short of a one-shot: all that may be shown if the write fails.
+    let kept: Outcome | null = null;
     const applied = new Set<Operation>();
     let saved = true;
     try {
       await storage.updateDictationGame((stored) => {
-        let current: DictationGameState = {
-          profile: stored.profile ?? createDefaultDictationGameProfile(now()),
-          play: stored.play,
+        const next: Outcome = {
+          state: {
+            profile: stored.profile ?? createDefaultDictationGameProfile(now()),
+            play: stored.play,
+          },
+          reward: undefined,
+          scripture: undefined,
+          applied: 0,
         };
         for (const operation of operations) {
-          const outcome = operation.apply(current);
+          if (operation.once) kept ??= { ...next };
+          const outcome = operation.apply(next.state);
           if (outcome === null) continue;
-          current = outcome.state;
           applied.add(operation);
-          reward = outcome.reward;
-          scripture =
+          next.applied += 1;
+          next.state = outcome.state;
+          next.reward = outcome.reward;
+          const page = outcome.reward?.scriptureId ?? null;
+          next.scripture =
             outcome.reward === null
               ? null
-              : (outcome.reward.scriptureId ?? scripture);
+              : page !== null && !dismissed.has(page)
+                ? page
+                : next.scripture;
         }
-        state = current;
-        return applied.size > 0 ? current : null;
+        done = next;
+        return next.applied > 0 ? next.state : null;
       });
     } catch {
       saved = false;
     }
-    if (saved) {
-      pending = pending.filter((operation) => !operations.includes(operation));
-    }
+    pending = pending.filter(
+      (operation) =>
+        !operations.includes(operation) || (!saved && !operation.once),
+    );
     // A failed write still shows what was earned; it is queued, not lost.
-    const shown = state as DictationGameState | null;
+    const shown = (saved ? done : (kept ?? done)) as Outcome | null;
+    const show = shown !== null && (saved || kept === null || shown.applied > 0);
     publish({
-      ...(shown === null ? {} : shown),
-      ...(reward === undefined ? {} : { reward }),
-      ...(scripture === undefined ? {} : { scripture }),
+      ...(show ? shown.state : {}),
+      ...(show && shown.reward !== undefined ? { reward: shown.reward } : {}),
+      ...(show && shown.scripture !== undefined
+        ? { scripture: shown.scripture }
+        : {}),
       saveStatus: saved ? 'saved' : 'error',
     });
     for (const operation of operations) {
@@ -280,10 +316,12 @@ export function createDictationGameStore({
       publish({ armedSkill: skill });
     },
     dismissScripture() {
+      if (snapshot.scripture !== null) dismissed.add(snapshot.scripture);
       publish({ scripture: null });
     },
     prestige() {
       return settled({
+        once: true,
         apply(state) {
           return canPrestigeDictationGameProfile(state.profile)
             ? { state: prestigeDictationGameState(state, now()), reward: null }
@@ -295,9 +333,11 @@ export function createDictationGameStore({
       // Checks made before the wipe must not land in the fresh journey.
       for (const operation of pending) operation.settle?.(false);
       pending = [];
+      const before = counted;
       counted = new Set();
       publish({ armedSkill: null });
       return settled({
+        once: true,
         apply() {
           return {
             state: {
@@ -307,6 +347,11 @@ export function createDictationGameStore({
             reward: null,
           };
         },
+      }).then((saved) => {
+        // A wipe that failed leaves the journey, so also what it counted.
+        if (saved) dismissed.clear();
+        else counted = new Set([...before, ...counted]);
+        return saved;
       });
     },
   };

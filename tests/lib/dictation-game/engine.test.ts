@@ -585,6 +585,18 @@ describe('dictation game cards', () => {
     expect(outcome.reward.skill).toEqual({ id: 'eyes', used: true });
   });
 
+  it('charges Hỏa Nhãn nothing when the card would reach that tier anyway', () => {
+    // The card is Hiếm already, so a perfect sentence can only make it epic.
+    const lifted = check(holding(['ngo-2']), PERFECT, {
+      skill: 'eyes',
+      play: { rage: 100, tiers: { 'ngo-2': 'rare' } },
+    });
+
+    expect(lifted.reward.card).toMatchObject({ tier: 'epic' });
+    expect(lifted.reward.skill).toEqual({ id: 'eyes', used: false });
+    expect(lifted.reward.rage.spent).toBe(0);
+  });
+
   it('lifts nothing under 0.8 or when every held card is Cực phẩm', () => {
     expect(check(holding(['ngo-2']), tenWords(7)).reward.card).toBeNull();
     expect(
@@ -647,14 +659,46 @@ describe('dictation game days and quests', () => {
   });
 
   it('pays the combo quest when the combo reaches 5', () => {
-    const fourth = check(profile({ streak: 3 }), tenWords(9));
-    const fifth = check(fourth, tenWords(9));
+    let current = check(fresh(), tenWords(9));
+    for (let index = 0; index < 3; index += 1) {
+      current = check(current, tenWords(9));
+    }
+    const fifth = check(current, tenWords(9));
     const sixth = check(fifth, tenWords(9));
 
-    expect(fourth.reward.quests).toEqual([]);
-    expect(fifth.reward.quests).toEqual(['combo']);
-    // The third Hiếm card lands here; the combo quest was already paid.
-    expect(sixth.reward.quests).toEqual(['cards']);
+    expect(current.reward.quests).not.toContain('combo');
+    expect(fifth.reward.quests).toContain('combo');
+    expect(sixth.reward.quests).not.toContain('combo');
+  });
+
+  it('pays the combo quest only for combo built that day', () => {
+    // Yesterday left a combo of ten.
+    let current = check(profile({ streak: 10 }), tenWords(9), { now: day(2) });
+    expect(current.reward.quests).toEqual([]);
+    expect(current.play.quests.combo).toBe(1);
+    expect(current.reward.streak).toBe(11);
+
+    for (let index = 0; index < 3; index += 1) {
+      current = check(current, tenWords(9), { now: day(2) });
+    }
+    // A held sentence keeps what today built.
+    current = check(current, tenWords(6), { now: day(2) });
+    expect(current.reward.quests).not.toContain('combo');
+
+    current = check(current, tenWords(9), { now: day(2) });
+    expect(current.reward.quests).toContain('combo');
+  });
+
+  it('starts the day combo over after a miss, and keeps the best one', () => {
+    let current = fresh();
+    for (let index = 0; index < 3; index += 1) {
+      current = check(current, tenWords(9), { now: day(2) });
+    }
+    current = check(current, tenWords(2), { now: day(2) });
+    expect(current.play.quests).toMatchObject({ combo: 3, run: 0 });
+
+    current = check(current, tenWords(9), { now: day(2) });
+    expect(current.play.quests).toMatchObject({ combo: 3, run: 1 });
   });
 
   it('counts new and lifted cards from Hiếm up for the card quest', () => {
