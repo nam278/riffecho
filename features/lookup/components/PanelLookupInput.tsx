@@ -20,13 +20,13 @@ import {
 type PanelLookupInputProps = {
   /** Normal lookup is only submitted while lookup itself is enabled. */
   lookupEnabled: boolean;
-  /** `/btw` is only recognised while the AI option is enabled. */
+  /** `/btw` and the Hỏi AI button exist only while the AI option is enabled. */
   btwEnabled: boolean;
   onSubmit: (text: string, anchor: LookupAnchor) => void;
   onBtw: (question: string) => void;
 };
 
-/** Persistent panel input for lookups and `/btw` AI questions. */
+/** Persistent panel input for lookups and AI questions (Hỏi AI or `/btw`). */
 export function PanelLookupInput({
   lookupEnabled,
   btwEnabled,
@@ -36,13 +36,15 @@ export function PanelLookupInput({
   const [text, setText] = useState('');
   const btw = btwEnabled ? parseBtwCommand(text) : null;
   const isBtw = btw !== null;
-  const actionLabel = isBtw ? 'Hỏi AI' : 'Tra từ';
+  // With lookup off the box only takes questions, so `/btw` is not needed.
+  const chatOnly = btwEnabled && !lookupEnabled;
   // `/btw` questions are allowed to be much longer than a dictionary query.
   // Raise the cap as soon as the command is typed, and intercept a pasted
   // `/btw …` so the browser cannot truncate it at the lookup limit first.
-  const inputMaxLength = isBtw
-    ? BTW_QUESTION_MAX_LENGTH + '/btw '.length
-    : MAX_LOOKUP_LENGTH;
+  const inputMaxLength =
+    isBtw || chatOnly
+      ? BTW_QUESTION_MAX_LENGTH + '/btw '.length
+      : MAX_LOOKUP_LENGTH;
 
   const handlePaste = (event: ClipboardEvent<HTMLInputElement>) => {
     if (!btwEnabled) {
@@ -56,11 +58,16 @@ export function PanelLookupInput({
     setText(pasted.slice(0, BTW_QUESTION_MAX_LENGTH + '/btw '.length));
   };
 
+  // Only opens the chat with a draft; sending stays the learner's own tap.
+  const askAi = () => {
+    onBtw(btw?.question ?? text.trim());
+    setText('');
+  };
+
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (btw !== null) {
-      onBtw(btw.question);
-      setText('');
+    if (isBtw || (chatOnly && text.trim())) {
+      askAi();
       return;
     }
     if (!lookupEnabled) {
@@ -79,12 +86,6 @@ export function PanelLookupInput({
     });
   };
 
-  const placeholder = lookupEnabled
-    ? btwEnabled
-      ? 'Tra từ, cụm hoặc câu ngắn… hoặc /btw để hỏi AI'
-      : 'Tra từ, cụm hoặc câu ngắn…'
-    : 'Gõ /btw để hỏi AI…';
-
   return (
     <form
       className="flex shrink-0 items-center gap-1.5 px-3 pt-2"
@@ -92,34 +93,41 @@ export function PanelLookupInput({
     >
       <Input
         aria-label={
-          !lookupEnabled
-            ? 'Hỏi AI bằng /btw'
-            : btwEnabled
-              ? 'Tra từ hoặc /btw'
-              : 'Tra từ'
+          chatOnly ? 'Hỏi AI' : btwEnabled ? 'Tra từ hoặc hỏi AI' : 'Tra từ'
         }
         autoComplete="off"
         className="h-8 border-2 border-foreground text-sm font-bold"
         maxLength={inputMaxLength}
         onChange={(event) => setText(event.target.value)}
         onPaste={handlePaste}
-        placeholder={placeholder}
+        placeholder={chatOnly ? 'Hỏi AI…' : 'Tra từ, cụm hoặc câu ngắn…'}
         spellCheck={false}
         value={text}
       />
-      <Button
-        aria-label={actionLabel}
-        disabled={!isBtw && !lookupEnabled}
-        size="icon-sm"
-        type="submit"
-        variant="outline"
-      >
-        {isBtw ? (
-          <Sparkles aria-hidden="true" />
-        ) : (
+      {/* No submit button for a question: a disabled one would swallow Enter. */}
+      {isBtw || chatOnly ? null : (
+        <Button
+          aria-label="Tra từ"
+          disabled={!lookupEnabled}
+          size="icon-sm"
+          type="submit"
+          variant="outline"
+        >
           <Search aria-hidden="true" />
-        )}
-      </Button>
+        </Button>
+      )}
+      {btwEnabled ? (
+        <Button
+          aria-label="Hỏi AI"
+          onClick={askAi}
+          size="icon-sm"
+          title="Hỏi AI"
+          type="button"
+          variant="outline"
+        >
+          <Sparkles aria-hidden="true" />
+        </Button>
+      ) : null}
     </form>
   );
 }

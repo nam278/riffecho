@@ -133,7 +133,7 @@ Bật **Bản dịch** và chọn **Nguồn dịch** (`Tự động` / `On-devic
 
 #### 1.4.2. `/btw` chat hỏi AI nối tiếp
 
-Toggle **Bật /btw hỏi AI** trong **Cài đặt → AI**, mặc định tắt. Khi bật, gõ `/btw` hoặc `/btw <câu hỏi>` trong ô tra từ rồi Enter → chat **Hỏi AI** (bottom drawer ở panel hẹp dưới 768px, dialog ở panel rộng); `/btw` một mình giữ câu đang gõ nếu có. `/btwfoo` không phải lệnh; toggle tắt thì text đi theo đường tra từ bình thường.
+Toggle **Bật /btw hỏi AI** trong **Cài đặt → AI**, mặc định tắt. Khi bật, bấm nút **Hỏi AI** cạnh ô tra từ, hoặc gõ `/btw` / `/btw <câu hỏi>` trong ô rồi Enter → chat **Hỏi AI** (bottom drawer ở panel hẹp dưới 768px, dialog ở panel rộng), chữ đang gõ (bỏ `/btw`) nằm sẵn trong ô chat và chưa gửi gì; ô trống hay `/btw` một mình giữ câu đang gõ trong chat nếu có. `/btwfoo` không phải lệnh; toggle tắt thì text đi theo đường tra từ bình thường.
 
 - **System prompt** sửa trong **Cài đặt → AI**: mặc định là prompt tiếng Việt hiện tại, tối đa 4.000 ký tự, có **Lưu** + **Khôi phục mặc định**; để trống = mặc định. Prompt lưu local ở `Settings.aiBtwSystemPrompt`, gửi làm system message đầu mỗi request và đóng băng ở lượt gửi đầu; chat đã có câu trả lời không đổi, **Cuộc trò chuyện mới** mới nhận prompt mới. Lượt gửi lỗi/bị huỷ trước câu trả lời không khoá prompt. Không áp dụng cho bản dịch.
 - Chat gắn theo từng video, sống trong phiên panel (Map tối đa 10 video gần nhất): đóng chat hoặc chuyển video rồi quay lại vẫn còn; đóng panel/reload mất. **Cuộc trò chuyện mới** xoá chat + ngữ cảnh của video hiện tại.
@@ -141,7 +141,7 @@ Toggle **Bật /btw hỏi AI** trong **Cài đặt → AI**, mặc định tắt
 - Dùng đúng provider/key/model/effort của AI hiện tại; chưa có key → lỗi `not-configured`, không gọi mạng. Request có **Dừng**; Dừng, New chat, đổi video hoặc đóng panel thì abort; đóng chat không abort, câu trả lời vẫn vào chat của video đó.
 - Nút **Tạo context luyện nói** trong chat (panel, in-page, popup) và nút chép từng tin: design spec §18.
 - Bong bóng **Bạn** / **AI**, text thuần, cuộn được; Enter gửi, Shift+Enter xuống dòng, tôn trọng IME tiếng Việt. Lỗi trả câu hỏi về ô nhập + **Thử lại**, không thêm lượt lỗi vào lịch sử; không streaming, không markdown.
-- Không lưu câu hỏi/trả lời vào storage, không cache, không đụng stack tra từ hay cache bản dịch/drill. Ô nhập vẫn hiện khi tra từ tắt nhưng `/btw` bật; submit thường bị bỏ.
+- Không lưu câu hỏi/trả lời vào storage, không cache, không đụng stack tra từ hay cache bản dịch/drill. Ô nhập vẫn hiện khi tra từ tắt nhưng `/btw` bật: chỉ có nút **Hỏi AI**, Enter mở chat với chữ đang gõ, không cần `/btw`.
 
 ### 1.5. Ghi âm
 
