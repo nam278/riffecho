@@ -85,7 +85,7 @@ export function TranslationSheet({
           Bản dịch
         </span>
         {viText !== null ? (
-          <p className="text-sm leading-snug font-bold">{viText}</p>
+          <p className="text-sm leading-snug font-medium italic" lang="vi">{viText}</p>
         ) : (
           <p className="text-sm leading-snug font-bold text-muted-foreground" role="status">
             {copy.hint ?? 'Chưa có bản dịch.'}
