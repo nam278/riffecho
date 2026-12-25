@@ -15,7 +15,8 @@ let root: Root | null = null;
 
 async function render({ lookupEnabled = true, btwEnabled = true } = {}) {
   const onSubmit = vi.fn();
-  const onBtw = vi.fn();
+  // True: the chat took the question (it is not waiting for an answer).
+  const onBtw = vi.fn((_question: string) => true);
   root = createRoot(document.body.appendChild(document.createElement('div')));
   await act(async () =>
     root?.render(
@@ -168,6 +169,22 @@ describe('a typed /btw command', () => {
 
     expect(input().value).toBe(pasted);
     expect(input().maxLength).toBe(2005);
+  });
+});
+
+describe('a chat still waiting for an answer', () => {
+  it('leaves the question in the box, by button and by Enter', async () => {
+    const { onBtw } = await render();
+    onBtw.mockReturnValue(false);
+
+    await type('break a leg');
+    await click('Hỏi AI');
+    expect(input().value).toBe('break a leg');
+
+    await type('/btw what is a leg');
+    await pressEnter();
+    expect(input().value).toBe('/btw what is a leg');
+    expect(onBtw).toHaveBeenCalledTimes(2);
   });
 });
 

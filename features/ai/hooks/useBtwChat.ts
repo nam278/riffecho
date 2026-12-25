@@ -74,7 +74,8 @@ export type BtwChat = {
   conversation: BtwConversation;
   canRiff: boolean;
   canVideo: boolean;
-  openWith: (question: string) => void;
+  /** Opens the chat; false when a loading turn keeps it from taking the question. */
+  openWith: (question: string) => boolean;
   setOpen: (open: boolean) => void;
   setDraft: (draft: string) => void;
   setContext: (context: BtwContext) => void;
@@ -217,6 +218,8 @@ export function useBtwChat(input: BtwChatInput): BtwChat {
   const openWith = useCallback(
     (question: string) => {
       const seed = normalizeBtwQuestion(question);
+      // Read now: the state update below runs too late to answer the caller.
+      const taken = pendingRef.current?.key !== videoKey;
       updateConversation(videoKey, (latest) => {
         if (latest.status === 'loading') {
           return latest;
@@ -238,6 +241,7 @@ export function useBtwChat(input: BtwChatInput): BtwChat {
         };
       });
       setOpen(true);
+      return taken;
     },
     [input.activeSegment, updateConversation, videoKey],
   );

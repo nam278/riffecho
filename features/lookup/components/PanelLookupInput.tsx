@@ -23,7 +23,8 @@ type PanelLookupInputProps = {
   /** `/btw` and the Hỏi AI button exist only while the AI option is enabled. */
   btwEnabled: boolean;
   onSubmit: (text: string, anchor: LookupAnchor) => void;
-  onBtw: (question: string) => void;
+  /** False when the chat cannot take the question yet; the text then stays. */
+  onBtw: (question: string) => boolean;
 };
 
 /** Persistent panel input for lookups and AI questions (Hỏi AI or `/btw`). */
@@ -60,8 +61,9 @@ export function PanelLookupInput({
 
   // Only opens the chat with a draft; sending stays the learner's own tap.
   const askAi = () => {
-    onBtw(btw?.question ?? text.trim());
-    setText('');
+    if (onBtw(btw?.question ?? text.trim())) {
+      setText('');
+    }
   };
 
   const submit = (event: FormEvent<HTMLFormElement>) => {

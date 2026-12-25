@@ -1,5 +1,8 @@
 // @vitest-environment happy-dom
-/** "Tạo context luyện nói" in the panel chat and the popup chat. */
+/**
+ * "Tạo context luyện nói" in the panel chat and the popup chat, and whether
+ * those chats take a question from the lookup row.
+ */
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -239,5 +242,41 @@ describe('panel chat only', () => {
 
     expect(text(0)).toContain(LINK);
     expect(text(0)).toContain('content of the video is unknown');
+  });
+});
+
+describe.each([
+  ['panel', () => useBtwChat(input)],
+  ['popup', () => usePopupBtwChat({ ai })],
+] as const)('%s chat opened with a question', (_kind, use) => {
+  it('refuses it while an answer is loading, and takes it after', async () => {
+    let answer = () => {};
+    mocks.complete.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          answer = () => resolve({ text: 'Hi', model: 'm', usage: null });
+        }),
+    );
+    const chat = await hook(use);
+    let took: boolean | undefined;
+    const ask = (question: string) =>
+      step(() => {
+        took = chat.now.openWith(question);
+      });
+
+    await ask('first');
+    expect(took).toBe(true);
+    await step(() => chat.now.send());
+    await step(() => chat.now.setOpen(false));
+
+    await ask('second');
+    expect(took).toBe(false);
+    expect(chat.now.open).toBe(true);
+    expect(chat.now.conversation.draft).toBe('');
+
+    await step(() => answer());
+    await ask('second');
+    expect(took).toBe(true);
+    expect(chat.now.conversation.draft).toBe('second');
   });
 });

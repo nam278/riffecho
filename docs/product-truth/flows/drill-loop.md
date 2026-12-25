@@ -133,7 +133,7 @@ Bật **Bản dịch** và chọn **Nguồn dịch** (`Tự động` / `On-devic
 
 #### 1.4.2. `/btw` chat hỏi AI nối tiếp
 
-Toggle **Bật /btw hỏi AI** trong **Cài đặt → AI**, mặc định tắt. Khi bật, bấm nút **Hỏi AI** cạnh ô tra từ, hoặc gõ `/btw` / `/btw <câu hỏi>` trong ô rồi Enter → chat **Hỏi AI** (bottom drawer ở panel hẹp dưới 768px, dialog ở panel rộng), chữ đang gõ (bỏ `/btw`) nằm sẵn trong ô chat và chưa gửi gì; ô trống hay `/btw` một mình giữ câu đang gõ trong chat nếu có. `/btwfoo` không phải lệnh; toggle tắt thì text đi theo đường tra từ bình thường.
+Toggle **Bật /btw hỏi AI** trong **Cài đặt → AI**, mặc định tắt. Khi bật, bấm nút **Hỏi AI** cạnh ô tra từ, hoặc gõ `/btw` / `/btw <câu hỏi>` trong ô rồi Enter → chat **Hỏi AI** (bottom drawer ở panel hẹp dưới 768px, dialog ở panel rộng), chữ đang gõ (bỏ `/btw`) nằm sẵn trong ô chat và chưa gửi gì; ô trống hay `/btw` một mình giữ câu đang gõ trong chat nếu có. Chat đang chờ trả lời thì chỉ mở lại, chữ vẫn nằm ở ô tra từ. `/btwfoo` không phải lệnh; toggle tắt thì text đi theo đường tra từ bình thường.
 
 - **System prompt** sửa trong **Cài đặt → AI**: mặc định là prompt tiếng Việt hiện tại, tối đa 4.000 ký tự, có **Lưu** + **Khôi phục mặc định**; để trống = mặc định. Prompt lưu local ở `Settings.aiBtwSystemPrompt`, gửi làm system message đầu mỗi request và đóng băng ở lượt gửi đầu; chat đã có câu trả lời không đổi, **Cuộc trò chuyện mới** mới nhận prompt mới. Lượt gửi lỗi/bị huỷ trước câu trả lời không khoá prompt. Không áp dụng cho bản dịch.
 - Chat gắn theo từng video, sống trong phiên panel (Map tối đa 10 video gần nhất): đóng chat hoặc chuyển video rồi quay lại vẫn còn; đóng panel/reload mất. **Cuộc trò chuyện mới** xoá chat + ngữ cảnh của video hiện tại.
