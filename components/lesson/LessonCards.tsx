@@ -133,7 +133,10 @@ export function PhraseCard({
       }
       isNew={isNew}
     >
-      <p className="mt-1 text-[13px] leading-snug font-bold" lang="vi">
+      <p
+        className="mt-1 text-[13px] leading-snug font-medium italic"
+        lang="vi"
+      >
         {phrase.vi}
       </p>
       <p

@@ -3018,11 +3018,12 @@ export function PlayerScreen({
                     <span data-lookup-text="">{segment.text}</span>
                     {rowVi !== null ? (
                       <span
-                        className={`text-sm font-normal ${
+                        className={`mt-0.5 text-sm font-normal italic ${
                           active
-                            ? 'text-secondary-foreground'
+                            ? 'text-secondary-foreground/80 dark:text-secondary-foreground'
                             : 'text-muted-foreground'
                         }`}
+                        lang="vi"
                       >
                         {rowVi}
                       </span>
