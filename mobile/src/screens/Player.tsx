@@ -2991,19 +2991,15 @@ export function PlayerScreen({
                 key={segment.id}
               >
                 <div
-                  className={`flex w-full min-h-[44px] items-center gap-3 ${transcriptRowClass(active)} ${
-                    active ? 'font-bold' : ''
-                  }`}
+                  className={`flex w-full min-h-[44px] items-center gap-3 ${transcriptRowClass(active)}`}
                   ref={(node) => {
                     rowRefs.current[index] = node;
                   }}
                 >
                   <span className="flex shrink-0 flex-col items-center gap-2">
                     <span
-                      className={`font-mono text-xs tabular-nums ${
-                        active
-                          ? 'text-secondary-foreground'
-                          : 'text-muted-foreground'
+                      className={`font-mono text-xs font-extrabold tabular-nums ${
+                        active ? 'text-secondary-foreground' : ''
                       }`}
                     >
                       {formatTimeMs(segment.startMs)}
@@ -3015,10 +3011,17 @@ export function PlayerScreen({
                     />
                   </span>
                   <span className="flex min-w-0 flex-1 flex-col">
-                    <span data-lookup-text="">{segment.text}</span>
+                    <span
+                      className={`leading-snug font-bold ${
+                        active ? 'text-secondary-foreground' : ''
+                      }`}
+                      data-lookup-text=""
+                    >
+                      {segment.text}
+                    </span>
                     {rowVi !== null ? (
                       <span
-                        className={`mt-0.5 text-sm font-normal italic ${
+                        className={`mt-0.5 text-sm leading-snug font-medium italic ${
                           active
                             ? 'text-secondary-foreground/80 dark:text-secondary-foreground'
                             : 'text-muted-foreground'
