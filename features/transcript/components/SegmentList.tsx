@@ -335,9 +335,12 @@ export const SegmentList = memo(function SegmentList({
                       {translation ? (
                         <span
                           className={cn(
-                            'mt-0.5 block text-[13px] leading-snug font-bold select-none',
+                            // Light italic, like the subtitle's VI line: weight
+                            // and slant tell it from the bold English on every
+                            // row, the current one included.
+                            'mt-0.5 block text-[13px] leading-snug font-medium italic select-none',
                             active
-                              ? 'text-secondary-foreground'
+                              ? 'text-secondary-foreground/80 dark:text-secondary-foreground'
                               : 'text-muted-foreground',
                           )}
                           lang="vi"

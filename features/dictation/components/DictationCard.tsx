@@ -374,7 +374,7 @@ export function DictationCard({
 
                 {translation !== null ? (
                   <p
-                    className="text-[13px] leading-snug font-bold text-muted-foreground select-none"
+                    className="text-[13px] leading-snug font-medium text-muted-foreground italic select-none"
                     lang="vi"
                   >
                     {translation}
