@@ -53,7 +53,8 @@ type PendingTurn = {
 export type PopupBtwChat = {
   open: boolean;
   conversation: BtwConversation;
-  openWith: (question: string) => void;
+  /** Opens the chat; false when a loading turn keeps it from taking the question. */
+  openWith: (question: string) => boolean;
   setOpen: (open: boolean) => void;
   setDraft: (draft: string) => void;
   send: () => void;
@@ -101,6 +102,8 @@ export function usePopupBtwChat(input: { ai: AiConfig }): PopupBtwChat {
 
   const openWith = useCallback((question: string) => {
     const seed = normalizeBtwQuestion(question);
+    // Read now: the state update below runs too late to answer the caller.
+    const taken = pendingRef.current === null;
     setConversation((latest) =>
       latest.status === 'loading'
         ? latest
@@ -113,6 +116,7 @@ export function usePopupBtwChat(input: { ai: AiConfig }): PopupBtwChat {
           },
     );
     setOpen(true);
+    return taken;
   }, []);
 
   const setDraft = useCallback((draft: string) => {

@@ -38,6 +38,7 @@ Không tài khoản, không backend, không lưu bản ghi âm. Mọi thứ ch�
 
 ### Hỏi AI (`/btw`)
 
+- Mở chat bằng nút **Hỏi AI** cạnh ô tra từ, hoặc gõ `/btw` trong ô đó.
 - Trong panel: chat nối tiếp theo từng video, gửi kèm ngữ cảnh bạn chọn (mặc định chỉ gửi câu hỏi).
 - Trong popup: hỏi nhanh không kèm video.
 - **Tạo context luyện nói**: AI viết một message để bạn chép và dán vào ChatGPT, Gemini hay Claude rồi luyện nói. Trong chat về video, nút này gửi tiêu đề, kênh, link video và trích transcript; trong chat không có video, nó gửi một tình huống đời thường ngẫu nhiên.
@@ -179,7 +180,7 @@ Bộ package để submit nằm trong [`store/`](store/) — thứ tự upload x
 - **Privacy practices:** [`store/privacy-practices.md`](store/privacy-practices.md)
 - **Checklist submit:** [`store/submission-checklist.md`](store/submission-checklist.md)
 
-Package hiện tại là **1.43.0** (`pnpm zip`). Trước khi upload bản mới, kiểm tra trạng thái duyệt trong Chrome Web Store Developer Dashboard.
+Package hiện tại là **1.44.0** (`pnpm zip`). Trước khi upload bản mới, kiểm tra trạng thái duyệt trong Chrome Web Store Developer Dashboard.
 
 ## License
 

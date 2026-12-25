@@ -195,6 +195,10 @@ export function BtwDialog({
       return;
     }
     event.preventDefault();
+    // Enter still held from the lookup row that opened this chat sends nothing.
+    if (event.repeat) {
+      return;
+    }
     if (conversation.draft.trim().length > 0 && !loading) {
       onSend();
     }

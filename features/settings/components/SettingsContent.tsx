@@ -352,7 +352,7 @@ export function SettingsContent({
         <div className="flex flex-col gap-2.5">
           <PreferenceToggle
             checked={btw.enabled}
-            hint="Gõ /btw trong ô tra từ để hỏi AI nối tiếp theo video (panel) hoặc hỏi nhanh (popup). Chỉ gửi câu hỏi và ngữ cảnh bạn chọn; riêng Tạo context luyện nói gửi tiêu đề, kênh, link, trích phụ đề hoặc một tình huống. Chat chỉ trong phiên panel/popup, không lưu lịch sử."
+            hint="Bấm nút Hỏi AI cạnh ô tra từ, hoặc gõ /btw trong ô, để hỏi AI nối tiếp theo video (panel) hoặc hỏi nhanh (popup). Chỉ gửi câu hỏi và ngữ cảnh bạn chọn; riêng Tạo context luyện nói gửi tiêu đề, kênh, link, trích phụ đề hoặc một tình huống. Chat chỉ trong phiên panel/popup, không lưu lịch sử."
             label="Bật /btw hỏi AI"
             onChange={btw.setEnabled}
           />

@@ -116,6 +116,32 @@ describe('BtwDialog copy buttons', () => {
   });
 });
 
+describe('BtwDialog composer', () => {
+  it('sends on Enter, but not while Enter is still held from opening it', async () => {
+    const onSend = vi.fn();
+    await render({
+      conversation: chat({ messages: [], locked: false, draft: 'why' }),
+      onSend,
+    });
+    const enter = (repeat: boolean) =>
+      act(async () => {
+        document.querySelector('textarea')!.dispatchEvent(
+          new KeyboardEvent('keydown', {
+            key: 'Enter',
+            repeat,
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+      });
+
+    await enter(true);
+    expect(onSend).not.toHaveBeenCalled();
+    await enter(false);
+    expect(onSend).toHaveBeenCalledTimes(1);
+  });
+});
+
 const PRACTICE = 'Tạo context luyện nói';
 const byText = (label: string) =>
   Array.from(document.querySelectorAll('button')).filter(
