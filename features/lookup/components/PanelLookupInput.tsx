@@ -1,9 +1,5 @@
 import { Search, Sparkles } from 'lucide-react';
-import {
-  useState,
-  type ClipboardEvent,
-  type FormEvent,
-} from 'react';
+import { useState, type FormEvent } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -39,25 +35,11 @@ export function PanelLookupInput({
   const isBtw = btw !== null;
   // With lookup off the box only takes questions, so `/btw` is not needed.
   const chatOnly = btwEnabled && !lookupEnabled;
-  // `/btw` questions are allowed to be much longer than a dictionary query.
-  // Raise the cap as soon as the command is typed, and intercept a pasted
-  // `/btw …` so the browser cannot truncate it at the lookup limit first.
-  const inputMaxLength =
-    isBtw || chatOnly
-      ? BTW_QUESTION_MAX_LENGTH + '/btw '.length
-      : MAX_LOOKUP_LENGTH;
-
-  const handlePaste = (event: ClipboardEvent<HTMLInputElement>) => {
-    if (!btwEnabled) {
-      return;
-    }
-    const pasted = event.clipboardData.getData('text').trimStart();
-    if (!/^\/btw(\s|$)/i.test(pasted)) {
-      return;
-    }
-    event.preventDefault();
-    setText(pasted.slice(0, BTW_QUESTION_MAX_LENGTH + '/btw '.length));
-  };
+  // A question may be much longer than a dictionary query, and the box cannot
+  // know which one is being typed; a lookup over its own limit says so itself.
+  const inputMaxLength = btwEnabled
+    ? BTW_QUESTION_MAX_LENGTH + '/btw '.length
+    : MAX_LOOKUP_LENGTH;
 
   // Only opens the chat with a draft; sending stays the learner's own tap.
   const askAi = () => {
@@ -101,7 +83,6 @@ export function PanelLookupInput({
         className="h-8 border-2 border-foreground text-sm font-bold"
         maxLength={inputMaxLength}
         onChange={(event) => setText(event.target.value)}
-        onPaste={handlePaste}
         placeholder={chatOnly ? 'Hỏi AI…' : 'Tra từ, cụm hoặc câu ngắn…'}
         spellCheck={false}
         value={text}
@@ -110,7 +91,6 @@ export function PanelLookupInput({
       {isBtw || chatOnly ? null : (
         <Button
           aria-label="Tra từ"
-          disabled={!lookupEnabled}
           size="icon-sm"
           type="submit"
           variant="outline"

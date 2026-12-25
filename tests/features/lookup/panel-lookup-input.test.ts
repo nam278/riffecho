@@ -88,6 +88,8 @@ describe('lookup and /btw both on', () => {
     expect(button('Hỏi AI')!.title).toBe('Hỏi AI');
     expect(input().placeholder).toBe('Tra từ, cụm hoặc câu ngắn…');
     expect(input().getAttribute('aria-label')).toBe('Tra từ hoặc hỏi AI');
+    // Room for a long question without typing /btw first.
+    expect(input().maxLength).toBe(2005);
   });
 
   it('Hỏi AI opens the chat with the typed text and clears the box', async () => {
@@ -156,19 +158,6 @@ describe('a typed /btw command', () => {
     expect(buttonNames()).toEqual(['Tra từ', 'Hỏi AI']);
     expect(button('Hỏi AI')).toBe(ask);
     expect(document.activeElement).toBe(ask);
-  });
-
-  it('can be pasted past the lookup limit', async () => {
-    await render();
-    const pasted = `/btw ${'a'.repeat(900)}`;
-    const event = new Event('paste', { bubbles: true, cancelable: true });
-    Object.assign(event, { clipboardData: { getData: () => pasted } });
-    await act(async () => {
-      input().dispatchEvent(event);
-    });
-
-    expect(input().value).toBe(pasted);
-    expect(input().maxLength).toBe(2005);
   });
 });
 
