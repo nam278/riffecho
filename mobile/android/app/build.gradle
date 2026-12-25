@@ -32,8 +32,8 @@ android {
     defaultConfig {
         applicationId "com.riffecho.app"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode 30
-        versionName "1.9.3"
+        versionCode 31
+        versionName "1.9.4"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
