@@ -19,12 +19,12 @@ const USAGE_PAYLOAD = {
     rolling: {
       status: 'ok',
       percent: 12,
-      resets_at: new Date(Date.now() + 60 * 60_000).toISOString(),
+      resetsAt: new Date(Date.now() + 60 * 60_000).toISOString(),
     },
     weekly: {
       status: 'ok',
       percent: 34,
-      resets_at: new Date(Date.now() + 24 * 60 * 60_000).toISOString(),
+      resetsAt: new Date(Date.now() + 24 * 60 * 60_000).toISOString(),
     },
   },
 };
@@ -82,6 +82,14 @@ async function settle() {
   });
 }
 
+async function unmountRoot(root: Root) {
+  const index = roots.indexOf(root);
+  if (index !== -1) roots.splice(index, 1);
+  await act(async () => {
+    root.unmount();
+  });
+}
+
 beforeEach(() => {
   latest = null;
 });
@@ -111,6 +119,7 @@ describe('useAiUsage', () => {
     expect(latest?.status).toBe('ready');
     expect(latest?.usage?.rolling?.percent).toBe(12);
     expect(latest?.usage?.weekly?.percent).toBe(34);
+    expect(latest?.usage?.rolling?.resetsAt).not.toBeNull();
     expect(latest?.usage?.monthly).toBeNull();
   });
 
@@ -208,5 +217,32 @@ describe('useAiUsage', () => {
 
     expect(latest?.status).toBe('idle');
     expect(latest?.usage).toBeNull();
+  });
+
+  it('aborts an in-flight request on unmount', async () => {
+    const signals: AbortSignal[] = [];
+    const aborts: true[] = [];
+    const fetchImpl = vi.fn(
+      (_input: RequestInfo | URL, init?: RequestInit) => {
+        const signal = init?.signal;
+        if (signal !== undefined && signal !== null) signals.push(signal);
+        return new Promise<Response>((_resolve, reject) => {
+          signal?.addEventListener('abort', () => {
+            aborts.push(true);
+            reject(new DOMException('Aborted', 'AbortError'));
+          });
+        });
+      },
+    );
+    const { root } = await mount({
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+    });
+    expect(latest?.status).toBe('loading');
+    expect(signals[0]?.aborted).toBe(false);
+
+    await unmountRoot(root);
+
+    expect(signals[0]?.aborted).toBe(true);
+    expect(aborts).toEqual([true]);
   });
 });

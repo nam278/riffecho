@@ -557,17 +557,17 @@ describe('Usage của OpenCode Go trong tab AI', () => {
       rolling: {
         status: 'ok',
         percent: 12,
-        resets_at: new Date(Date.now() + 60 * 60_000).toISOString(),
+        resetsAt: new Date(Date.now() + 60 * 60_000).toISOString(),
       },
       weekly: {
         status: 'ok',
         percent: 34,
-        resets_at: new Date(Date.now() + 24 * 60 * 60_000).toISOString(),
+        resetsAt: new Date(Date.now() + 24 * 60 * 60_000).toISOString(),
       },
       monthly: {
         status: 'rate-limited',
         percent: 100,
-        resets_at: null,
+        resetsAt: null,
       },
     },
   });
@@ -651,6 +651,8 @@ describe('Usage của OpenCode Go trong tab AI', () => {
     expect(container.textContent).toContain('5 giờ');
     expect(container.textContent).toContain('Tuần');
     expect(container.textContent).toContain('Tháng');
+    expect(container.textContent).toMatch(/12% · Đặt lại sau 1 giờ/);
+    expect(container.textContent).toMatch(/34% · Đặt lại sau 1 ngày/);
     expect(
       container.querySelector('[aria-label="Đã dùng 5 giờ: 12%"]'),
     ).not.toBeNull();
@@ -659,12 +661,33 @@ describe('Usage của OpenCode Go trong tab AI', () => {
     ).not.toBeNull();
   });
 
+  it('clears usage when the key is deleted without fetching again', async () => {
+    mockUsage(() => json(usagePayload()));
+    const storage = fakeStorage(
+      { aiProvider: 'opencode-go' },
+      { 'opencode-go': 'go-key' },
+    );
+    const container = await renderSettings(storage);
+    await click(tab(container, 'AI'));
+    expect(usageCalls()).toHaveLength(1);
+    expect(container.textContent).toContain('12%');
+
+    await click(container.querySelector('[aria-label="Xoá API key"]'));
+
+    expect(storage.setAiKey).toHaveBeenCalledWith('opencode-go', null);
+    expect(usageCalls()).toHaveLength(1);
+    expect(container.textContent).not.toContain('12%');
+    expect(container.textContent).toContain(
+      'Lưu key để xem giới hạn 5 giờ, tuần và tháng của OpenCode Go.',
+    );
+  });
+
   it('checks usage again after saving a key and after Kiểm tra key', async () => {
     mockUsage((call) =>
       call === 1
         ? json(usagePayload())
         : json({
-            usage: { rolling: { status: 'ok', percent: 99, resets_at: null } },
+            usage: { rolling: { status: 'ok', percent: 99, resetsAt: null } },
           }),
     );
     const storage = fakeStorage({ aiProvider: 'opencode-go' });

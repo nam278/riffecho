@@ -130,8 +130,8 @@ services needed for the features you use:
   mobile app) or pressing **Kiểm tra key** sends that API key to
   `opencode.ai/inference/go/v1/usage` to fetch the remaining 5-hour, weekly and
   monthly usage limits. No learner text, audio, transcript or other content is
-  included. The usage numbers are shown in memory and are not stored; closing
-  the AI tab aborts any request in flight.
+  included. The usage numbers are shown in memory and are not stored. In the
+  mobile app, closing the AI tab aborts any request in flight.
 - **`/btw` chat (optional).** In the panel, when enabled and configured, your
   question, the context you choose (current sentence or full transcript,
   truncated), and an optional custom system prompt are sent to the configured AI
