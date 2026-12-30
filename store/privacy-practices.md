@@ -27,14 +27,14 @@ RiffEcho's full learning UI runs in Chrome's side panel or, on a YouTube watch p
 
 ### Host permission justification
 
-Paste this as plain text. It is **985/1,000 characters**.
+Paste this as plain text. It is **998/1,000 characters**.
 
 ```text
 youtube.com — reads the current video's captions, player state and metadata to build riffs and the read-only subtitle strip; hosts the optional in-page panel (RiffEcho's own panel iframe); supports page-wide lookup on YouTube.
 
 dictionaryapi.dev — fetches English definitions/phonetics only for looked-up text.
 
-opencode.ai — optional AI translation, lookup gloss, sentence explanation, /btw chat and Mẫu câu lessons with the learner's OpenCode Go key.
+opencode.ai — optional AI translation, lookup gloss, explanation, /btw chat, Mẫu câu lessons and key-only usage check with the learner's OpenCode Go key.
 
 generativelanguage.googleapis.com — optional AI translation, lookup gloss, explanation, /btw, Mẫu câu lessons, Google TTS for lookup, and live Luyện transcription (Ưu tiên AI on), with the learner's Google Gemini key.
 
