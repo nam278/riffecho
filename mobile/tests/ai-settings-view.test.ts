@@ -14,6 +14,9 @@ import {
   manualEndpointErrorCopy,
   pickEffortFor,
   resolveAiSelection,
+  usageMeterCopy,
+  usageMeterLabel,
+  usageResetCopy,
 } from '@/state/ai-settings-view';
 
 const geminiModels = (GEMINI_PROVIDER.staticModels ?? []).map((model) =>
@@ -80,25 +83,75 @@ describe('pickEffortFor', () => {
 });
 
 describe('aiSettingsView', () => {
-  it('manual providers get neither catalog nor effort controls', () => {
+  it('manual providers get neither catalog, usage nor effort controls', () => {
     expect(
       aiSettingsView({
         isManual: true,
+        hasUsage: false,
         modelsStatus: 'ready',
         modelCount: 0,
         effortCount: 3,
       }),
-    ).toEqual({ showCatalog: false, showModelIdInput: false, showEffort: false });
+    ).toEqual({
+      showCatalog: false,
+      showModelIdInput: false,
+      showUsage: false,
+      showEffort: false,
+    });
+  });
+
+  it('shows the usage card for OpenCode with models', () => {
+    expect(
+      aiSettingsView({
+        isManual: false,
+        hasUsage: true,
+        modelsStatus: 'ready',
+        modelCount: 3,
+        effortCount: 4,
+      }),
+    ).toEqual({
+      showCatalog: true,
+      showModelIdInput: false,
+      showUsage: true,
+      showEffort: true,
+    });
+  });
+
+  it('hides usage for Gemini but keeps the catalog and effort', () => {
+    expect(
+      aiSettingsView({
+        isManual: false,
+        hasUsage: false,
+        modelsStatus: 'ready',
+        modelCount: 3,
+        effortCount: 3,
+      }),
+    ).toEqual({
+      showCatalog: true,
+      showModelIdInput: false,
+      showUsage: false,
+      showEffort: true,
+    });
   });
 
   it('failed or empty catalogs offer the manual ID input', () => {
-    const base = { isManual: false, modelCount: 0, effortCount: 0 };
+    const base = {
+      isManual: false,
+      hasUsage: false,
+      modelCount: 0,
+      effortCount: 0,
+    };
     expect(aiSettingsView({ ...base, modelsStatus: 'error' }).showModelIdInput).toBe(true);
     expect(aiSettingsView({ ...base, modelsStatus: 'ready' }).showModelIdInput).toBe(true);
     expect(aiSettingsView({ ...base, modelsStatus: 'loading' }).showModelIdInput).toBe(false);
     expect(
       aiSettingsView({ ...base, modelsStatus: 'ready', modelCount: 2, effortCount: 2 }),
-    ).toEqual({ showCatalog: true, showModelIdInput: false, showEffort: true });
+    ).toEqual({
+      showCatalog: true,
+      showModelIdInput: false,
+      showUsage: false,
+      showEffort: true,
+    });
   });
 });
 
@@ -121,5 +174,37 @@ describe('copy helpers', () => {
     expect(manualEndpointErrorCopy('insecure')).toContain('HTTPS');
     expect(manualEndpointErrorCopy('credentials')).toContain('API key');
     expect(manualEndpointErrorCopy(null)).toBeNull();
+  });
+
+  it('labels the Go usage windows and reset countdowns like the extension', () => {
+    const now = Date.parse('2026-12-30T00:00:00Z');
+    expect(usageMeterLabel('rolling')).toBe('5 giờ');
+    expect(usageMeterLabel('weekly')).toBe('Tuần');
+    expect(usageMeterLabel('monthly')).toBe('Tháng');
+
+    const inMinutes = new Date(now + 30 * 60_000).toISOString();
+    const inHours = new Date(now + 3 * 60 * 60_000).toISOString();
+    const inDays = new Date(now + 2 * 24 * 60 * 60_000).toISOString();
+    expect(usageResetCopy(inMinutes, now)).toBe('Đặt lại sau 30 phút');
+    expect(usageResetCopy(inHours, now)).toBe('Đặt lại sau 3 giờ');
+    expect(usageResetCopy(inDays, now)).toBe('Đặt lại sau 2 ngày');
+    expect(usageResetCopy(new Date(now - 1).toISOString(), now)).toBe(
+      'Sắp đặt lại',
+    );
+    expect(usageResetCopy('not-a-date', now)).toBeNull();
+    expect(usageResetCopy(null, now)).toBeNull();
+  });
+
+  it('formats usage meters with percent and status', () => {
+    expect(
+      usageMeterCopy({
+        percent: 40,
+        resetsAt: new Date(Date.now() + 30 * 60_000).toISOString(),
+        status: 'ok',
+      }),
+    ).toMatch(/^40% · Đặt lại sau \d+ phút$/);
+    expect(
+      usageMeterCopy({ percent: 100, resetsAt: null, status: 'rate-limited' }),
+    ).toBe('100%');
   });
 });

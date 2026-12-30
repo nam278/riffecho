@@ -3,15 +3,16 @@
  * ported from the extension's `features/ai/settings-view.ts` and the
  * copy helpers in `features/ai/copy.ts`: keep a saved model/effort
  * when the catalog still supports it, otherwise fall back to the
- * provider default. Mobile deltas: no usage card, and manual-endpoint
- * errors have no browser-permission case (mobile calls the endpoint
- * directly). The Gemini TTS section lives in the Luyện tập tab (#183/#226).
+ * provider default. Mobile delta: manual-endpoint errors have no
+ * browser-permission case (mobile calls the endpoint directly). The
+ * Gemini TTS section lives in the Luyện tập tab (#183/#226).
  * No React, no storage — unit-tested directly.
  */
 import {
   pickDefaultEffort,
   pickDefaultModel,
   type AiModel,
+  type AiUsageMeter,
   type ManualEndpointError,
 } from '@riff/lib/ai';
 
@@ -69,12 +70,16 @@ export type AiSettingsView = {
   showCatalog: boolean;
   /** Free-text model ID when the catalog is empty or failed (non-manual). */
   showModelIdInput: boolean;
+  /** Provider usage/quota card; only providers with a usage endpoint show it. */
+  showUsage: boolean;
   /** Reasoning-effort controls; manual providers never advertise efforts. */
   showEffort: boolean;
 };
 
 export function aiSettingsView(input: {
   isManual: boolean;
+  /** Only providers with a usage endpoint show the quota/usage card. */
+  hasUsage: boolean;
   modelsStatus: 'idle' | 'loading' | 'ready' | 'error';
   modelCount: number;
   effortCount: number;
@@ -85,6 +90,7 @@ export function aiSettingsView(input: {
       // Manual settings render their own Model ID field; this fallback
       // input belongs to a failed/empty catalog only.
       showModelIdInput: false,
+      showUsage: false,
       showEffort: false,
     };
   }
@@ -93,6 +99,7 @@ export function aiSettingsView(input: {
     showModelIdInput:
       input.modelsStatus === 'error' ||
       (input.modelsStatus === 'ready' && input.modelCount === 0),
+    showUsage: input.hasUsage,
     showEffort: input.effortCount > 0,
   };
 }
@@ -129,6 +136,53 @@ export function aiModelPrice(model: AiModel): string {
     return 'Chưa rõ giá';
   }
   return `${parts.join(' · ')} / 1M token`;
+}
+
+export function usageMeterLabel(
+  meter: 'rolling' | 'weekly' | 'monthly',
+): string {
+  switch (meter) {
+    case 'rolling':
+      return '5 giờ';
+    case 'weekly':
+      return 'Tuần';
+    case 'monthly':
+      return 'Tháng';
+  }
+}
+
+/** Relative reset time; invalid timestamps are simply omitted. */
+export function usageResetCopy(
+  resetsAt: string | null,
+  now: number = Date.now(),
+): string | null {
+  if (resetsAt === null) {
+    return null;
+  }
+  const resetAt = Date.parse(resetsAt);
+  if (!Number.isFinite(resetAt)) {
+    return null;
+  }
+  const remainingMs = resetAt - now;
+  if (remainingMs <= 0) {
+    return 'Sắp đặt lại';
+  }
+  const minutes = Math.ceil(remainingMs / 60_000);
+  if (minutes < 60) {
+    return `Đặt lại sau ${minutes} phút`;
+  }
+  const hours = Math.ceil(minutes / 60);
+  if (hours < 24) {
+    return `Đặt lại sau ${hours} giờ`;
+  }
+  const days = Math.ceil(hours / 24);
+  return `Đặt lại sau ${days} ngày`;
+}
+
+export function usageMeterCopy(meter: AiUsageMeter): string {
+  const reset = usageResetCopy(meter.resetsAt);
+  const used = `${meter.percent}%`;
+  return reset === null ? used : `${used} · ${reset}`;
 }
 
 /** Actionable copy for a rejected manual endpoint. */

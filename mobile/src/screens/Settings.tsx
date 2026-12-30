@@ -20,6 +20,7 @@ import {
   ArrowLeft,
   BookOpenText,
   ChevronRight,
+  RefreshCw,
 } from 'lucide-react';
 
 import {
@@ -34,7 +35,11 @@ import {
   resolveAiProvider,
   resolveGeminiTtsModel,
   resolveGeminiTtsVoice,
+  type AiFailureKind,
+  type AiUsageMeter,
+  type AiUsageSnapshot,
 } from '@riff/lib/ai';
+import { aiFailureCopy } from '@riff/lib/ai/copy';
 import {
   LIVE_TRANSCRIBE_MODELS,
   resolveLiveTranscriptionModel,
@@ -50,6 +55,7 @@ import type {
 import { PreferenceToggle } from '@riff/components/PreferenceToggle';
 import { Badge } from '@riff/components/ui/badge';
 import { Button } from '@riff/components/ui/button';
+import { Progress } from '@riff/components/ui/progress';
 import { Separator } from '@riff/components/ui/separator';
 import {
   Select,
@@ -123,8 +129,11 @@ import {
   aiSettingsView,
   pickEffortFor,
   resolveAiSelection,
+  usageMeterCopy,
+  usageMeterLabel,
 } from '@/state/ai-settings-view';
 import { useKeyPresence, useModelCatalog } from '@/state/use-ai-fields';
+import { useAiUsage, type AiUsageStatus } from '@/state/use-ai-usage';
 import {
   MOBILE_TRANSLATION_ENABLED_HINT,
   MOBILE_TRANSLATION_LEGACY_ON_DEVICE_HINT,
@@ -1178,18 +1187,125 @@ function TranslationSection({
   );
 }
 
+const USAGE_METERS = ['rolling', 'weekly', 'monthly'] as const;
+
+function UsageMeterRow({
+  meterKey,
+  meter,
+}: {
+  meterKey: (typeof USAGE_METERS)[number];
+  meter: AiUsageMeter;
+}) {
+  return (
+    <div className="flex flex-col gap-1">
+      <div className="flex items-center justify-between gap-2 text-[11px] font-bold">
+        <span>{usageMeterLabel(meterKey)}</span>
+        <span
+          className={
+            meter.status === 'rate-limited' ? 'text-destructive' : undefined
+          }
+        >
+          {usageMeterCopy(meter)}
+        </span>
+      </div>
+      <Progress
+        aria-label={`Đã dùng ${usageMeterLabel(meterKey)}: ${meter.percent}%`}
+        className="h-2 gap-0 [&_[data-slot=progress-indicator]]:bg-primary [&_[data-slot=progress-track]]:h-2 [&_[data-slot=progress-track]]:border-2 [&_[data-slot=progress-track]]:border-foreground [&_[data-slot=progress-track]]:bg-muted"
+        max={100}
+        value={meter.percent}
+      />
+    </div>
+  );
+}
+
+function AiUsageCard({
+  providerLabel,
+  keyConfigured,
+  usage,
+  status,
+  error,
+  onRefresh,
+}: {
+  providerLabel: string;
+  keyConfigured: boolean;
+  usage: AiUsageSnapshot | null;
+  status: AiUsageStatus;
+  error: AiFailureKind | null;
+  onRefresh: () => void;
+}) {
+  const meters = USAGE_METERS.flatMap((key) => {
+    const meter = usage?.[key] ?? null;
+    return meter === null ? [] : [{ key, meter }];
+  });
+  return (
+    <div className="flex flex-col gap-1.5 rounded-lg border-2 border-foreground/20 bg-muted/40 p-2">
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-[11px] font-black tracking-[0.08em] uppercase">
+          Usage
+        </p>
+        <Button
+          className="min-h-11 px-3 text-sm"
+          disabled={!keyConfigured || status === 'loading'}
+          onClick={onRefresh}
+          type="button"
+          variant="outline"
+        >
+          <RefreshCw aria-hidden="true" className="size-4" />
+          Kiểm tra key
+        </Button>
+      </div>
+
+      {!keyConfigured ? (
+        <p className="text-[11px] leading-snug font-bold text-muted-foreground">
+          Lưu key để xem giới hạn 5 giờ, tuần và tháng của {providerLabel}.
+        </p>
+      ) : status === 'idle' || status === 'loading' ? (
+        <p className="text-[11px] font-bold text-muted-foreground">
+          Đang kiểm tra key…
+        </p>
+      ) : status === 'error' ? (
+        <div className="flex flex-col gap-1">
+          <p className="text-[11px] leading-snug font-bold text-destructive">
+            {aiFailureCopy(error ?? 'failed', providerLabel)}
+          </p>
+          <Button
+            className="min-h-11 self-start px-3 text-sm"
+            onClick={onRefresh}
+            type="button"
+            variant="outline"
+          >
+            <RefreshCw aria-hidden="true" className="size-4" />
+            Thử lại
+          </Button>
+        </div>
+      ) : meters.length === 0 ? (
+        <p className="text-[11px] leading-snug font-bold text-muted-foreground">
+          Provider này không trả về số liệu usage. Key vẫn dùng được nếu model
+          chạy.
+        </p>
+      ) : (
+        <div className="flex flex-col gap-2">
+          {meters.map(({ key, meter }) => (
+            <UsageMeterRow key={key} meter={meter} meterKey={key} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 /**
  * Settings → AI (#182, spec §6.7 mục 5): BYOK provider config mirroring
  * the extension's AiSettingsSection — provider select, manual endpoint
  * (no browser permission step on mobile; changing the endpoint clears
  * the old manual key first), masked API key with show/hide + save +
  * delete, model catalog (static for Gemini) or free-text Model ID, the
- * effort toggle group when the model advertises efforts, and the
- * two-step AI translation cache clear, the lookup TTS section
- * (#183), and the `/btw` toggle + custom system prompt (#184). No
- * usage card on mobile. Mobile deltas: all controls ≥44pt
- * and inputs at `text-base` (16px) so iOS does not auto-zoom the page
- * on focus (the Home link input precedent).
+ * effort toggle group when the model advertises efforts, the OpenCode Go
+ * usage card (auto-checked while the tab is open and a key is saved),
+ * the two-step AI translation cache clear, the lookup TTS section
+ * (#183), and the `/btw` toggle + custom system prompt (#184). Mobile
+ * deltas: all controls ≥44pt and inputs at `text-base` (16px) so iOS
+ * does not auto-zoom the page on focus (the Home link input precedent).
  * The key is written only through the shared storage (Keychain/Keystore
  * behind `ai:key:*`), never logged or shown outside the masked input.
  */
@@ -1209,6 +1325,12 @@ function AiSection({
   const keys = useKeyPresence(storage, providerId);
   const catalog = useModelCatalog(provider);
   const { models, status: modelsStatus } = catalog;
+  const usage = useAiUsage({
+    provider,
+    storage,
+    keyConfigured: keys.configured,
+    onKeyMissing: keys.update,
+  });
 
   const [cacheStep, setCacheStep] = useState<0 | 1>(0);
   const [cacheBusy, setCacheBusy] = useState(false);
@@ -1247,6 +1369,7 @@ function AiSection({
   const efforts = selectedModel?.efforts ?? [];
   const view = aiSettingsView({
     isManual,
+    hasUsage: provider.usageUrl !== undefined,
     modelsStatus,
     modelCount: models.length,
     effortCount: efforts.length,
@@ -1337,10 +1460,12 @@ function AiSection({
         key={providerId}
         onDelete={async () => {
           await storage.setAiKey(providerId, null);
+          usage.reset();
           keys.update(false);
         }}
         onSave={async (key) => {
           await storage.setAiKey(providerId, key);
+          usage.reset();
           keys.update(true);
         }}
         providerLabel={provider.label}
@@ -1374,6 +1499,17 @@ function AiSection({
           }
           onChange={(effort) => onPatch({ aiEffort: effort })}
           value={displayEffort}
+        />
+      ) : null}
+
+      {view.showUsage ? (
+        <AiUsageCard
+          error={usage.error}
+          keyConfigured={keys.configured}
+          onRefresh={usage.refresh}
+          providerLabel={provider.label}
+          status={usage.status}
+          usage={usage.usage}
         />
       ) : null}
 

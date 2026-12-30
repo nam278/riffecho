@@ -1,6 +1,6 @@
 # RiffEcho Privacy Policy
 
-**Last updated:** 25 December 2026
+**Last updated:** 30 December 2026
 
 RiffEcho is a Chrome extension for practising English with YouTube videos. The
 RiffEcho iOS/Android app shares the same learning features and this policy's
@@ -125,6 +125,13 @@ services needed for the features you use:
   grant that origin. Credentials are stored locally and sent only to the provider
   you configured; they are not sent to RiffEcho. AI translations are cached
   locally per video.
+- **AI provider usage check (optional).** When OpenCode Go is the selected AI
+  provider and you have saved its key, opening **Settings → AI** (extension or
+  mobile app) or pressing **Kiểm tra key** sends that API key to
+  `opencode.ai/inference/go/v1/usage` to fetch the remaining 5-hour, weekly and
+  monthly usage limits. No learner text, audio, transcript or other content is
+  included. The usage numbers are shown in memory and are not stored. In the
+  mobile app, closing the AI tab aborts any request in flight.
 - **`/btw` chat (optional).** In the panel, when enabled and configured, your
   question, the context you choose (current sentence or full transcript,
   truncated), and an optional custom system prompt are sent to the configured AI
@@ -331,8 +338,9 @@ modes and the default setting still stop audio in the background.
   trang**. This adds no host permission and no outbound data path.
 - **`youtube.com`** — read captions and player state and show the subtitle strip.
 - **`dictionaryapi.dev`** — look up English definitions for text you select.
-- **`opencode.ai`** — AI translation, lookup gloss, `/btw` (panel or popup) and
-  Mẫu câu lessons with your own OpenCode Go key.
+- **`opencode.ai`** — AI translation, lookup gloss, `/btw` (panel or popup),
+  Mẫu câu lessons and the optional OpenCode Go usage check (key only) with your
+  own OpenCode Go key.
 - **`generativelanguage.googleapis.com`** — optional AI translation, lookup
   gloss, `/btw`, Mẫu câu lessons, Google TTS for lookup, and live Luyện
   transcription with your own Google Gemini (AI Studio) key. Live audio and TTS output are not stored. Practice

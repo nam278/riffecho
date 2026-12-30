@@ -173,7 +173,7 @@
     <main>
       <div class="brand">RIFF ECHO!</div>
       <h1>Privacy Policy</h1>
-      <p class="updated">Last updated: 25 December 2026</p>
+      <p class="updated">Last updated: 30 December 2026</p>
 
       <p>
         RiffEcho is a Chrome extension for practising English with YouTube videos. The
@@ -353,6 +353,17 @@
           Credentials are stored locally and sent only to the provider you
           configured; they are not sent to RiffEcho. AI translations are cached
           locally per video.
+        </li>
+        <li>
+          <strong>AI provider usage check (optional).</strong> When OpenCode Go
+          is the selected AI provider and you have saved its key, opening
+          <strong>Settings → AI</strong> (extension or mobile app) or pressing
+          <strong>Kiểm tra key</strong> sends that API key to
+          <code>opencode.ai/inference/go/v1/usage</code> to fetch the remaining
+          5-hour, weekly and monthly usage limits. No learner text, audio,
+          transcript or other content is included. The usage numbers are shown
+          in memory and are not stored. In the mobile app, closing the AI tab
+          aborts any request in flight.
         </li>
         <li>
           <strong><code>/btw</code> chat (optional).</strong> In the panel, when
@@ -635,8 +646,9 @@
         </li>
         <li>
           <strong><code>opencode.ai</code></strong> — AI translation, lookup
-          gloss, <code>/btw</code> (panel or popup) and Mẫu câu lessons with your
-          own OpenCode Go key.
+          gloss, <code>/btw</code> (panel or popup), Mẫu câu lessons and the
+          optional OpenCode Go usage check (key only) with your own OpenCode Go
+          key.
         </li>
         <li>
           <strong><code>generativelanguage.googleapis.com</code></strong> —
