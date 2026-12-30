@@ -1,7 +1,7 @@
 ---
 title: RiffEcho Mobile — Spec
 status: approved
-last_updated: 2026-12-25
+last_updated: 2026-12-30
 document_type: product-spec
 ---
 
@@ -480,6 +480,7 @@ Năm tab trên mobile, giữ thứ tự và copy như extension:
    - Provider: Gemini / OpenCode Go / OpenAI-compatible.
    - Key (masked, secure storage), model, effort.
    - Manual base URL + model ID + optional key.
+   - **Usage** (parity extension, 2026-12-30): chỉ hiện với provider có `usageUrl` (OpenCode Go; ẩn với Gemini và manual). Tự gọi `opencode.ai/inference/go/v1/usage` khi mở tab AI và đã lưu key (hoặc ngay sau khi lưu key mới), bấm **Kiểm tra key** để kiểm lại; hiện 3 thanh 5 giờ / Tuần / Tháng kèm % + thời gian đặt lại, lỗi dùng `aiFailureCopy` + **Thử lại**. Key chỉ đọc từ secure storage cho request; không lưu số liệu usage; không gọi khi chưa có key, provider khác, hoặc tab AI đóng.
    - `/btw` bật/tắt + system prompt.
    - Xoá cache AI.
 
@@ -1311,7 +1312,7 @@ Exit:
 
 - Parity matrix P3 xanh: các hàng Game đầy đủ + Hành trình + Tàng Kinh Các (#178/#179), Dịch YouTube + AI + cache (#181/#182), Lookup + `/btw` + TTS (#183/#184), Share PNG (#180), hidden commands (#179) đều ✅ theo bằng chứng từng ticket; smoke lại ở exit trên simulator: Hành trình hiện Quyển 2 “Hậu Thỉnh Kinh” (9 chặng, boss/portrait gốc, thẻ Tôn Ngộ Không) và sheet chặng mở đúng trang kinh.
 - Share PNG mở share sheet thật trên simulator (#180: đủ 3 loại thẻ + chia sẻ theo dòng ngộ); module share không đổi từ #180 tới exit.
-- Disclosure audit (#185): rà toàn bộ egress trong `mobile/src` — chat completions chỉ nằm ở dịch/gloss (kênh AI tường minh hoặc Tự động + Ưu tiên AI, lỗi hiện hint, không silent) và `/btw` (cổng `aiBtwEnabled` + probe cấu hình, khoá thì chỉ hiện hint); TTS chỉ khi `aiTtsEnabled` và nhấn loa; token Gemini Live chỉ khi **Ưu tiên AI** bật; catalog model chỉ tải lười ở lần dùng AI tường minh đầu tiên (OpenCode Go) hoặc khi mở tab AI (probe ở Player/Home chỉ đọc key presence); dictionary chỉ nhận text do người chọn (≤500 ký tự). Không có điểm gọi AI/ngoài nào khác. **Cập nhật #209 (2026-12-13):** thêm một đường text do người dùng chủ động kích hoạt — từ khoá ở ô tìm kiếm trên Home mobile gửi tới `youtube.com` (InnerTube search qua native HTTP) khi bấm Tìm; kết quả chỉ ở memory, không lưu. Ngoài các đường trên, không có egress nào khác. **Cập nhật 2026-12-24 (#252):** cùng đường tìm YouTube đó nay gửi thêm, chỉ khi người học chạm: từ khoá khi chọn tab **Playlist**, và id playlist (kèm token trang kế) khi mở một playlist hay dán link playlist.
+- Disclosure audit (#185): rà toàn bộ egress trong `mobile/src` — chat completions chỉ nằm ở dịch/gloss (kênh AI tường minh hoặc Tự động + Ưu tiên AI, lỗi hiện hint, không silent) và `/btw` (cổng `aiBtwEnabled` + probe cấu hình, khoá thì chỉ hiện hint); TTS chỉ khi `aiTtsEnabled` và nhấn loa; token Gemini Live chỉ khi **Ưu tiên AI** bật; catalog model chỉ tải lười ở lần dùng AI tường minh đầu tiên (OpenCode Go) hoặc khi mở tab AI (probe ở Player/Home chỉ đọc key presence); dictionary chỉ nhận text do người chọn (≤500 ký tự). Không có điểm gọi AI/ngoài nào khác. **Cập nhật #209 (2026-12-13):** thêm một đường text do người dùng chủ động kích hoạt — từ khoá ở ô tìm kiếm trên Home mobile gửi tới `youtube.com` (InnerTube search qua native HTTP) khi bấm Tìm; kết quả chỉ ở memory, không lưu. Ngoài các đường trên, không có egress nào khác. **Cập nhật 2026-12-24 (#252):** cùng đường tìm YouTube đó nay gửi thêm, chỉ khi người học chạm: từ khoá khi chọn tab **Playlist**, và id playlist (kèm token trang kế) khi mở một playlist hay dán link playlist. **Cập nhật 2026-12-30:** kiểm tra Usage OpenCode Go (parity extension, §6.7 mục 5) gửi chính key OpenCode Go đã lưu tới `opencode.ai/inference/go/v1/usage` khi mở tab AI (provider OpenCode Go, đã lưu key) hoặc bấm **Kiểm tra key**; không gửi văn bản học, audio hay transcript, không lưu số liệu usage; Gemini/manual/chưa có key/tab AI đóng không phát sinh request.
 - Extension chỉ bị đụng ở dùng chung đã thống nhất: `lib/lookup.ts` thêm `fetchImpl` tuỳ chọn (#183, mặc định `fetch` — hành vi extension không đổi) và `components/PreferenceToggle` thêm `className` tuỳ chọn (#184). Full lane ở exit: root compile + 75 files/1445 tests xanh; mobile 43 files/363 tests + build xanh.
 - Tồn đọng trung thực, chờ máy thật/P4: transcript OS STT và Gemini Live với giọng thật (simulator không khởi tạo được OS STT, mic mock câm); nghe được thật phát âm OS/Gemini TTS; dedupe game liên-mod end-to-end; hiển thị trực quan video có track VI native; Android và store (P4).
 

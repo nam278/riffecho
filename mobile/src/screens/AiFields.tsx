@@ -361,6 +361,7 @@ export function ModelField({
     status === 'ready' && modelId.trim().length > 0 && !listed;
   const view = aiSettingsView({
     isManual,
+    hasUsage: false,
     modelsStatus: status,
     modelCount: models.length,
     effortCount: 0,

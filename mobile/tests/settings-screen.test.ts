@@ -7,7 +7,7 @@
 import { createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { act } from 'react-dom/test-utils';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DEFAULT_SETTINGS, type Settings } from '@riff/lib/storage';
 
@@ -37,6 +37,7 @@ vi.mock('@/platform/speech-engine', () => ({
 }));
 
 import { probeGeminiKey } from '@/platform/gemini-live';
+import { nativeFetch } from '@/platform/native-http';
 import { PreferenceToggle } from '@riff/components/PreferenceToggle';
 import { SettingsScreen } from '@/screens/Settings';
 
@@ -512,6 +513,214 @@ describe('the Mẫu câu group of Luyện tập', () => {
       'Mẫu câu chọn model riêng trong Luyện tập.',
     );
     expect(labelled('AI model')).not.toBeNull();
+  });
+});
+
+describe('Usage của OpenCode Go trong tab AI', () => {
+  const USAGE_URL = 'https://opencode.ai/inference/go/v1/usage';
+  const fetchMock = () => vi.mocked(nativeFetch);
+  const json = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), {
+      status,
+      headers: { 'content-type': 'application/json' },
+    });
+  const catalog = {
+    data: [
+      {
+        id: 'deepseek-v4.1-flash',
+        type: 'chat',
+        name: 'DeepSeek V4.1 Flash',
+        capabilities: {
+          reasoning: { supported: true, effort: ['low', 'high', 'max'] },
+        },
+      },
+    ],
+  };
+  const usageCalls = () =>
+    fetchMock().mock.calls.filter(([input]) => String(input) === USAGE_URL);
+  const mockUsage = (
+    handler: (call: number) => Response | Promise<Response>,
+  ) => {
+    let calls = 0;
+    fetchMock().mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === USAGE_URL) {
+        calls += 1;
+        return handler(calls);
+      }
+      if (url.endsWith('/models')) return json(catalog);
+      throw new Error(`unexpected fetch: ${url}`);
+    });
+  };
+  const usagePayload = () => ({
+    usage: {
+      rolling: {
+        status: 'ok',
+        percent: 12,
+        resets_at: new Date(Date.now() + 60 * 60_000).toISOString(),
+      },
+      weekly: {
+        status: 'ok',
+        percent: 34,
+        resets_at: new Date(Date.now() + 24 * 60 * 60_000).toISOString(),
+      },
+      monthly: {
+        status: 'rate-limited',
+        percent: 100,
+        resets_at: null,
+      },
+    },
+  });
+
+  beforeEach(() => {
+    fetchMock().mockReset();
+  });
+  afterEach(() => {
+    fetchMock().mockReset();
+    fetchMock().mockRejectedValue(new Error('no network in test'));
+  });
+
+  const chooseProvider = async (name: string) => {
+    await click(document.querySelector('[aria-label="AI provider"]'));
+    await click(
+      [...document.querySelectorAll('[role="option"]')].find(
+        (option) => option.textContent?.trim() === name,
+      ),
+    );
+  };
+
+  it('shows the card only for a provider with a usage endpoint', async () => {
+    mockUsage(() => {
+      throw new Error('usage must not be fetched');
+    });
+    const container = await renderSettings(
+      fakeStorage({}, { gemini: 'gemini-key' }),
+    );
+    await click(tab(container, 'AI'));
+    expect(container.textContent).not.toContain('Usage');
+    expect(container.textContent).not.toContain('Kiểm tra key');
+    expect(fetchMock()).not.toHaveBeenCalled();
+
+    await chooseProvider('OpenCode Go');
+    expect(container.textContent).toContain('Usage');
+    expect(container.textContent).toContain(
+      'Lưu key để xem giới hạn 5 giờ, tuần và tháng của OpenCode Go.',
+    );
+    const check = [...container.querySelectorAll('button')].find(
+      (button) => button.textContent?.trim() === 'Kiểm tra key',
+    );
+    expect(check?.hasAttribute('disabled')).toBe(true);
+    expect(usageCalls()).toHaveLength(0);
+
+    await chooseProvider('Tự cấu hình (OpenAI-compatible)');
+    expect(container.textContent).not.toContain('Kiểm tra key');
+    expect(container.textContent).not.toContain('Usage');
+  });
+
+  it('checks usage after switching to OpenCode Go with a saved key', async () => {
+    mockUsage(() => json(usagePayload()));
+    const container = await renderSettings(
+      fakeStorage({}, { gemini: 'g-key', 'opencode-go': 'go-key' }),
+    );
+    await click(tab(container, 'AI'));
+    expect(usageCalls()).toHaveLength(0);
+
+    await chooseProvider('OpenCode Go');
+    expect(usageCalls()).toHaveLength(1);
+    expect(container.textContent).toContain('12%');
+
+    await chooseProvider('Google Gemini');
+    expect(container.textContent).not.toContain('Kiểm tra key');
+    expect(usageCalls()).toHaveLength(1);
+  });
+
+  it('checks usage when the AI tab opens with a saved OpenCode Go key', async () => {
+    mockUsage(() => json(usagePayload()));
+    const container = await renderSettings(
+      fakeStorage({ aiProvider: 'opencode-go' }, { 'opencode-go': 'go-key' }),
+    );
+
+    // Opening Settings on the general tab must not call the usage endpoint.
+    expect(usageCalls()).toHaveLength(0);
+    await click(tab(container, 'AI'));
+
+    expect(usageCalls()).toHaveLength(1);
+    expect(
+      (usageCalls()[0]?.[1] as RequestInit).headers,
+    ).toMatchObject({ Authorization: 'Bearer go-key' });
+    expect(container.textContent).toContain('5 giờ');
+    expect(container.textContent).toContain('Tuần');
+    expect(container.textContent).toContain('Tháng');
+    expect(
+      container.querySelector('[aria-label="Đã dùng 5 giờ: 12%"]'),
+    ).not.toBeNull();
+    expect(
+      container.querySelector('[aria-label="Đã dùng Tháng: 100%"]'),
+    ).not.toBeNull();
+  });
+
+  it('checks usage again after saving a key and after Kiểm tra key', async () => {
+    mockUsage((call) =>
+      call === 1
+        ? json(usagePayload())
+        : json({
+            usage: { rolling: { status: 'ok', percent: 99, resets_at: null } },
+          }),
+    );
+    const storage = fakeStorage({ aiProvider: 'opencode-go' });
+    const container = await renderSettings(storage);
+    await click(tab(container, 'AI'));
+
+    expect(usageCalls()).toHaveLength(0);
+    const input = container.querySelector<HTMLInputElement>(
+      '[aria-label="API key OpenCode Go"]',
+    )!;
+    await type(input, 'new-key');
+    const save = [...container.querySelectorAll('button')].find(
+      (button) => button.textContent?.trim() === 'Lưu',
+    );
+    await click(save);
+
+    expect(storage.setAiKey).toHaveBeenCalledWith('opencode-go', 'new-key');
+    expect(usageCalls()).toHaveLength(1);
+    expect(
+      (usageCalls()[0]?.[1] as RequestInit).headers,
+    ).toMatchObject({ Authorization: 'Bearer new-key' });
+    expect(container.textContent).toContain('12%');
+
+    const check = [...container.querySelectorAll('button')].find(
+      (button) => button.textContent?.trim() === 'Kiểm tra key',
+    );
+    await click(check);
+    expect(usageCalls()).toHaveLength(2);
+    expect(
+      container.querySelector('[aria-label="Đã dùng 5 giờ: 99%"]'),
+    ).not.toBeNull();
+  });
+
+  it('shows an auth failure and recovers from Thử lại', async () => {
+    mockUsage((call) =>
+      call === 1
+        ? json({ error: { message: 'bad key' } }, 401)
+        : json(usagePayload()),
+    );
+    const container = await renderSettings(
+      fakeStorage({ aiProvider: 'opencode-go' }, { 'opencode-go': 'bad-key' }),
+    );
+    await click(tab(container, 'AI'));
+
+    expect(container.textContent).toContain(
+      'API key không hợp lệ hoặc đã bị thu hồi. Kiểm tra lại key.',
+    );
+    const retry = [...container.querySelectorAll('button')].find(
+      (button) => button.textContent?.trim() === 'Thử lại',
+    );
+    await click(retry);
+    expect(usageCalls()).toHaveLength(2);
+    expect(container.textContent).toContain('12%');
+    expect(container.textContent).not.toContain(
+      'API key không hợp lệ hoặc đã bị thu hồi.',
+    );
   });
 });
 
