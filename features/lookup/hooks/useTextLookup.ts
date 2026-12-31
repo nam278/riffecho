@@ -82,14 +82,48 @@ const NON_TEXT_INPUT =
   'input, textarea, select, [contenteditable=""], [contenteditable="true"], [contenteditable="plaintext-only"]';
 const DRAG_THRESHOLD_PX = 4;
 
-function anchorFromRange(range: Range): LookupAnchor {
-  const rects = range.getClientRects();
-  const rect = rects[rects.length - 1] ?? range.getBoundingClientRect();
+function rectFromRange(range: Range): LookupAnchor | null {
+  try {
+    const rects = range.getClientRects();
+    const rect =
+      rects[rects.length - 1] ??
+      (typeof range.getBoundingClientRect === 'function'
+        ? range.getBoundingClientRect()
+        : null);
+    if (rect === null) return null;
+    const next = {
+      left: rect.left,
+      top: rect.top,
+      right: rect.right,
+      bottom: rect.bottom,
+    };
+    return Number.isFinite(next.left) &&
+      Number.isFinite(next.top) &&
+      Number.isFinite(next.right) &&
+      Number.isFinite(next.bottom)
+      ? next
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function anchorFromRange(range: Range): LookupAnchor | null {
+  const initial = rectFromRange(range);
+  if (initial === null) return null;
+  let tracked = range;
+  try {
+    if (typeof range.cloneRange === 'function') {
+      // Selection ranges collapse when the card is clicked; the cloned range
+      // keeps pointing at the same text so the card can follow it on scroll.
+      tracked = range.cloneRange();
+    }
+  } catch {
+    tracked = range;
+  }
   return {
-    left: rect.left,
-    top: rect.top,
-    right: rect.right,
-    bottom: rect.bottom,
+    ...initial,
+    getRect: () => rectFromRange(tracked),
   };
 }
 
@@ -508,7 +542,10 @@ export function useTextLookup({
       }
 
       const anchor = anchorFromRange(selection.getRangeAt(0));
-      if (anchor.right - anchor.left <= 0 && anchor.bottom - anchor.top <= 0) {
+      if (
+        anchor === null ||
+        (anchor.right - anchor.left <= 0 && anchor.bottom - anchor.top <= 0)
+      ) {
         return;
       }
 

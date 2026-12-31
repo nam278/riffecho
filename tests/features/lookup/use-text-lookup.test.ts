@@ -145,6 +145,31 @@ describe('useTextLookup root-selection routing', () => {
     expect(latest?.cards).toHaveLength(0);
   });
 
+  it('gives the selection anchor a live rect resolver for scroll tracking', async () => {
+    const onSelection = vi.fn(
+      async (
+        _text: string,
+        _anchor: unknown,
+        _parentCardId: string | null,
+      ) => 'lookup' as const,
+    );
+    renderProbe(onSelection);
+    const transcript = selectTranscript();
+
+    await fireSentenceSelection(transcript);
+
+    const passed = onSelection.mock.calls[0]?.[1] as
+      | { getRect?: () => unknown }
+      | undefined;
+    expect(typeof passed?.getRect).toBe('function');
+    expect(passed?.getRect?.()).toEqual({
+      left: 10,
+      top: 10,
+      right: 220,
+      bottom: 24,
+    });
+  });
+
   it('opens the lookup card for the router\'s "lookup" decision', async () => {
     const onSelection = vi.fn(async () => 'lookup' as const);
     renderProbe(onSelection);

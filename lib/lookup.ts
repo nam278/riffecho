@@ -37,6 +37,12 @@ export type LookupAnchor = {
   top: number;
   right: number;
   bottom: number;
+  /**
+   * Optional live viewport-rect resolver (UI layer only, never persisted):
+   * cards re-read it on scroll/resize so the popup follows the text/element
+   * it was opened from.
+   */
+  getRect?: () => LookupAnchor | null;
 };
 
 /** UI state shared by the panel hook and the lookup card. */

@@ -219,29 +219,35 @@ export function ArticleExplainSheet({
           </div>
 
           {state.status === 'offer' ? (
-            <div className="mt-3 flex flex-col items-start gap-2">
+            <div className="mt-3 flex flex-col gap-2">
               <p className="text-xs leading-snug font-bold text-muted-foreground">
                 Chỉ câu này được gửi tới nhà cung cấp AI đã cấu hình để
                 giải thích nghĩa và điểm ngữ pháp đáng chú ý.
               </p>
-              <Button
-                className="min-h-11 px-4 text-sm"
-                onClick={runExplain}
-                type="button"
+              <div
+                className={`grid w-full gap-2 ${
+                  onLookup !== undefined ? 'grid-cols-2' : 'grid-cols-1'
+                }`}
               >
-                <Sparkles aria-hidden="true" className="size-4" />
-                Giải thích câu này
-              </Button>
-              {onLookup !== undefined ? (
                 <Button
-                  className="min-h-11 px-4 text-sm"
-                  onClick={() => onLookup(sentence)}
+                  className="min-h-11 w-full min-w-0 gap-1 px-1.5 text-xs"
+                  onClick={runExplain}
                   type="button"
-                  variant="outline"
                 >
-                  Tra từ cụm này
+                  <Sparkles aria-hidden="true" className="size-3.5" />
+                  Giải thích câu này
                 </Button>
-              ) : null}
+                {onLookup !== undefined ? (
+                  <Button
+                    className="min-h-11 w-full min-w-0 px-1.5 text-xs"
+                    onClick={() => onLookup(sentence)}
+                    type="button"
+                    variant="outline"
+                  >
+                    Tra từ cụm này
+                  </Button>
+                ) : null}
+              </div>
             </div>
           ) : state.status === 'loading' ? (
             <p

@@ -1,4 +1,4 @@
-# Chrome Web Store submission checklist — RiffEcho 1.46.0
+# Chrome Web Store submission checklist — RiffEcho 1.46.1
 
 The developer account already exists. The `store/` package is merged to `main`,
 and the privacy-policy URL is live.
@@ -17,13 +17,13 @@ node -e "console.log(require('./.output/chrome-mv3/manifest.json').version)"
 ```
 
 Expected: typecheck passes, all tests pass, build succeeds,
-manifest `1.46.0`, and `.output/riff-1.46.0-chrome.zip` exists. Do not upload a
+manifest `1.46.1`, and `.output/riff-1.46.1-chrome.zip` exists. Do not upload a
 zip built from a dirty tree.
 
 ## 1. Create the store item
 
 1. Open <https://chrome.google.com/webstore/devconsole>.
-2. **New item** → upload `.output/riff-1.46.0-chrome.zip`.
+2. **New item** → upload `.output/riff-1.46.1-chrome.zip`.
 3. Copy the **item ID** from the dashboard; keep the tab open.
 4. If prompted, accept the developer agreement and complete any account/2FA
    checks (already done).
@@ -197,6 +197,7 @@ to each item. The automated lane cannot call Gemini Live or Gemini TTS.
   offscreen document with **zero network requests** and a non-silent WAV; picking
   another voice changes the audio; **Xoá model Kitten** clears IndexedDB and
   returns to the OS voice; no audio/text is stored.
+- [ ] **Lookup scroll anchor:** with a lookup card or the **Giải thích câu này** offer open in the panel, page-wide overlay or page subtitle, scroll the page/transcript → the card stays open and moves with the selected text (not stuck at the old viewport point); resizing the window repositions it too.
 - [ ] **Long lookup:** a 2–5 word phrase up to 500 characters opens with a VI
   gloss and does not call `dictionaryapi.dev`; 501+ characters shows the limit
   copy; a single word still shows phonetics/definitions.

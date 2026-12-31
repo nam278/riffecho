@@ -20,6 +20,7 @@ import type { LookupAnchor } from '@/lib/lookup';
 
 import type { SentenceExplanationOutcome } from '../sentence-explain';
 import { SENTENCE_EXPLAIN_FAILED_COPY } from '@/lib/sentence-explain';
+import { useLiveAnchor } from '../hooks/useLiveAnchor';
 import { positionFor, SpeakButton } from './LookupCard';
 
 type SentenceExplainCardProps = {
@@ -116,7 +117,8 @@ export function SentenceExplainCard({
     })();
   };
 
-  const { style, maxHeight } = positionFor(anchor, depth);
+  const liveAnchor = useLiveAnchor(anchor);
+  const { style, maxHeight } = positionFor(liveAnchor, depth);
 
   return (
     <div className="fixed z-50" ref={cardRef} style={style}>

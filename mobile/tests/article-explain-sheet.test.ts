@@ -127,6 +127,20 @@ describe('ArticleExplainSheet offer actions', () => {
     expect(buttonByText(container, 'Giải thích câu này')).toBeDefined();
   });
 
+  it('puts "Giải thích câu này" and "Tra từ cụm này" on one balanced row', async () => {
+    const container = await renderSheet({ onLookup: () => undefined });
+
+    const explain = buttonByText(container, 'Giải thích câu này');
+    const lookup = buttonByText(container, 'Tra từ cụm này');
+    expect(explain).toBeDefined();
+    expect(lookup).toBeDefined();
+    const row = explain?.parentElement;
+    expect(row).toBe(lookup?.parentElement);
+    expect(row?.className).toContain('grid-cols-2');
+    expect(explain?.className).toContain('w-full');
+    expect(lookup?.className).toContain('w-full');
+  });
+
   it('offers a speaker in the header that reads the selected sentence on tap', async () => {
     const container = await renderSheet({});
     const speaker = container.querySelector<HTMLButtonElement>(
