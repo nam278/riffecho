@@ -145,6 +145,87 @@ describe('useTextLookup root-selection routing', () => {
     expect(latest?.cards).toHaveLength(0);
   });
 
+  it('gives the selection anchor a live rect resolver for scroll tracking', async () => {
+    const onSelection = vi.fn(
+      async (
+        _text: string,
+        _anchor: unknown,
+        _parentCardId: string | null,
+      ) => 'lookup' as const,
+    );
+    renderProbe(onSelection);
+    const transcript = selectTranscript();
+
+    await fireSentenceSelection(transcript);
+
+    const passed = onSelection.mock.calls[0]?.[1] as
+      | { getRect?: () => unknown }
+      | undefined;
+    expect(typeof passed?.getRect).toBe('function');
+    expect(passed?.getRect?.()).toEqual({
+      left: 10,
+      top: 10,
+      right: 220,
+      bottom: 24,
+    });
+  });
+
+  it('tracks the cloned Range after the live selection collapses', async () => {
+    const onSelection = vi.fn(
+      async (
+        _text: string,
+        _anchor: unknown,
+        _parentCardId: string | null,
+      ) => 'lookup' as const,
+    );
+    renderProbe(onSelection);
+    const transcript = document.createElement('p');
+    transcript.setAttribute('data-lookup-scope', '');
+    transcript.setAttribute('data-lookup-text', '');
+    transcript.textContent = SENTENCE;
+    document.body.appendChild(transcript);
+
+    let selectionAlive = true;
+    const clonedRange = {
+      getClientRects: () => [
+        {
+          left: 10,
+          top: selectionAlive ? 10 : 90,
+          right: 220,
+          bottom: selectionAlive ? 24 : 104,
+        },
+      ],
+    };
+    const range = {
+      getClientRects: () =>
+        selectionAlive
+          ? [{ left: 10, top: 10, right: 220, bottom: 24 }]
+          : [],
+      cloneRange: vi.fn(() => clonedRange),
+    };
+    vi.spyOn(window, 'getSelection').mockReturnValue({
+      isCollapsed: false,
+      toString: () => SENTENCE,
+      anchorNode: transcript,
+      focusNode: transcript,
+      getRangeAt: () => range,
+    } as unknown as Selection);
+
+    await fireSentenceSelection(transcript);
+
+    const passed = onSelection.mock.calls[0]?.[1] as
+      | { getRect?: () => unknown }
+      | undefined;
+    expect(range.cloneRange).toHaveBeenCalledTimes(1);
+    selectionAlive = false;
+    expect(passed?.getRect?.()).toEqual({
+      left: 10,
+      top: 90,
+      right: 220,
+      bottom: 104,
+    });
+  });
+
   it('opens the lookup card for the router\'s "lookup" decision', async () => {
     const onSelection = vi.fn(async () => 'lookup' as const);
     renderProbe(onSelection);

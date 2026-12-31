@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 /**
  * Scrolling the page (or any scroller) must keep an open lookup card and the
- * sentence explanation offer in place; only outside gestures, Escape,
- * navigation or an explicit close dismiss them.
+ * sentence explanation offer open AND attached to the selected text's live
+ * position; only outside gestures, Escape, navigation or an explicit close
+ * dismiss them.
  */
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -67,9 +68,12 @@ async function renderOverlay(): Promise<void> {
   });
 }
 
-function selectSentence(element: HTMLElement): void {
+function selectSentence(element: HTMLElement, rectTop: () => number): void {
   const range = {
-    getClientRects: () => [{ left: 10, top: 10, right: 220, bottom: 24 }],
+    getClientRects: () => {
+      const top = rectTop();
+      return [{ left: 10, top, right: 220, bottom: top + 14 }];
+    },
   };
   vi.spyOn(window, 'getSelection').mockReturnValue({
     isCollapsed: false,
@@ -81,12 +85,13 @@ function selectSentence(element: HTMLElement): void {
 }
 
 describe('PageLookupOverlay scroll dismissal', () => {
-  it('keeps the lookup card open when the page scrolls', async () => {
+  it('keeps the explanation offer open and attached to the text when the page scrolls', async () => {
     await renderOverlay();
     const paragraph = document.createElement('p');
     paragraph.textContent = SENTENCE;
     document.body.appendChild(paragraph);
-    selectSentence(paragraph);
+    let top = 10;
+    selectSentence(paragraph, () => top);
 
     await act(async () => {
       paragraph.dispatchEvent(
@@ -105,18 +110,22 @@ describe('PageLookupOverlay scroll dismissal', () => {
     });
 
     // The sentence-like selection opened the explanation offer.
-    expect(document.querySelector('[data-sentence-explain]')).not.toBeNull();
+    const offer = () => document.querySelector<HTMLElement>('[data-sentence-explain]');
+    expect(offer()).not.toBeNull();
+    expect(parseFloat(offer()!.parentElement!.style.top)).toBe(32);
 
+    top = 100;
     await act(async () => {
       document.dispatchEvent(new Event('scroll'));
       window.dispatchEvent(new Event('scroll'));
       paragraph.dispatchEvent(new Event('scroll'));
     });
 
-    expect(document.querySelector('[data-sentence-explain]')).not.toBeNull();
+    expect(offer()).not.toBeNull();
+    expect(parseFloat(offer()!.parentElement!.style.top)).toBe(122);
   });
 
-  it('keeps an open lookup card in place when the page scrolls', async () => {
+  it('keeps an open lookup card attached to the selected text when the page scrolls', async () => {
     const settings = { ...SETTINGS, aiConfigured: false };
     container = document.createElement('div');
     document.body.appendChild(container);
@@ -129,8 +138,12 @@ describe('PageLookupOverlay scroll dismissal', () => {
     const paragraph = document.createElement('p');
     paragraph.textContent = 'renewable';
     document.body.appendChild(paragraph);
+    let top = 10;
     const range = {
-      getClientRects: () => [{ left: 10, top: 10, right: 80, bottom: 24 }],
+      getClientRects: () => {
+        const y = top;
+        return [{ left: 10, top: y, right: 80, bottom: y + 14 }];
+      },
     };
     vi.spyOn(window, 'getSelection').mockReturnValue({
       isCollapsed: false,
@@ -159,13 +172,86 @@ describe('PageLookupOverlay scroll dismissal', () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
 
-    expect(document.querySelector('[data-lookup-card-id]')).not.toBeNull();
+    const card = () => document.querySelector<HTMLElement>('[data-lookup-card-id]');
+    expect(card()).not.toBeNull();
+    expect(parseFloat(card()!.style.top)).toBe(32);
 
+    top = 120;
     await act(async () => {
       document.dispatchEvent(new Event('scroll'));
       window.dispatchEvent(new Event('scroll'));
+      paragraph.dispatchEvent(new Event('scroll'));
     });
 
-    expect(document.querySelector('[data-lookup-card-id]')).not.toBeNull();
+    expect(card()).not.toBeNull();
+    expect(parseFloat(card()!.style.top)).toBe(142);
+  });
+
+  it('tracks a scroll inside the page shadow root carrying the overlay', async () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const shadow = host.attachShadow({ mode: 'open' });
+    const settings = { ...SETTINGS, aiConfigured: false };
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    await act(async () => {
+      root?.render(
+        createElement(PageLookupOverlay, {
+          settings,
+          enabled: true,
+          shadowRoot: shadow,
+        }),
+      );
+    });
+    const paragraph = document.createElement('p');
+    paragraph.textContent = 'renewable';
+    document.body.appendChild(paragraph);
+    let top = 10;
+    const range = {
+      getClientRects: () => {
+        const y = top;
+        return [{ left: 10, top: y, right: 80, bottom: y + 14 }];
+      },
+    };
+    vi.spyOn(window, 'getSelection').mockReturnValue({
+      isCollapsed: false,
+      toString: () => 'renewable',
+      anchorNode: paragraph,
+      focusNode: paragraph,
+      getRangeAt: () => range,
+    } as unknown as Selection);
+    vi.stubGlobal('chrome', {
+      runtime: { sendMessage: vi.fn(async () => ({ ok: true })) },
+    });
+
+    await act(async () => {
+      paragraph.dispatchEvent(
+        new PointerEvent('pointerdown', { bubbles: true, clientX: 10, clientY: 10 }),
+      );
+      document.dispatchEvent(
+        new MouseEvent('mouseup', {
+          bubbles: true,
+          button: 0,
+          detail: 2,
+          clientX: 10,
+          clientY: 10,
+        }),
+      );
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    const card = () => document.querySelector<HTMLElement>('[data-lookup-card-id]');
+    expect(card()).not.toBeNull();
+    expect(parseFloat(card()!.style.top)).toBe(32);
+
+    top = 160;
+    await act(async () => {
+      // Only the shadow-root listener sees this target; document/window do not.
+      shadow.dispatchEvent(new Event('scroll'));
+    });
+
+    expect(card()).not.toBeNull();
+    expect(parseFloat(card()!.style.top)).toBe(182);
   });
 });

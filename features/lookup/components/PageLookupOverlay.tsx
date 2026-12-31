@@ -385,6 +385,7 @@ export function PageLookupOverlay({
         onOpen={lookup.open}
         onRetry={lookup.retry}
         onSubmitQuery={lookup.replaceQuery}
+        scrollRoot={shadowRoot}
       />
       {sentenceExplain !== null ? (
         <SentenceExplainCard
@@ -394,6 +395,7 @@ export function PageLookupOverlay({
           onExplain={() => explainForPage(sentenceExplain.sentence)}
           onLookup={lookupFromSentenceExplain}
           sentence={sentenceExplain.sentence}
+          scrollRoot={shadowRoot}
         />
       ) : null}
     </div>

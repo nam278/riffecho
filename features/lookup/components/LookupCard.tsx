@@ -25,6 +25,7 @@ import {
   lookupGlossSourceLabel,
   lookupTtsFallbackHint,
 } from '../copy';
+import { useLiveAnchor } from '../hooks/useLiveAnchor';
 import { requestLookupTts } from '../lookup-tts';
 import { playBase64Audio, unlockAudioContext } from '../tts-playback';
 import type { LookupCard as LookupCardNode } from '@/lib/lookup-stack';
@@ -33,6 +34,8 @@ import { cn } from '@/lib/utils';
 type LookupCardProps = {
   card: LookupCardNode;
   depth?: number;
+  /** Shadow root holding the card, when rendered by a content script. */
+  scrollRoot?: EventTarget | null;
   onOpen: (id: string) => void;
   onRetry: (id: string) => void;
   onClose: (id: string) => void;
@@ -440,12 +443,14 @@ function LookupBody({
 export function LookupCard({
   card,
   depth = 0,
+  scrollRoot = null,
   onOpen,
   onRetry,
   onClose,
   onSubmitQuery,
 }: LookupCardProps) {
-  const { style, maxHeight } = positionFor(card.anchor, depth);
+  const anchor = useLiveAnchor(card.anchor, scrollRoot);
+  const { style, maxHeight } = positionFor(anchor, depth);
 
   if (card.status === 'preview') {
     return (

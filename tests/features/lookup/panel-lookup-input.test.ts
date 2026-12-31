@@ -117,6 +117,50 @@ describe('lookup and /btw both on', () => {
     expect(onSubmit.mock.calls.map(([text]) => text)).toEqual(['break a leg']);
     expect(onBtw).not.toHaveBeenCalled();
   });
+
+  it('hands the lookup a live rect resolver tied to the input form', async () => {
+    const { onSubmit } = await render();
+    const form = input().form!;
+    let top = 40;
+    vi.spyOn(form, 'getBoundingClientRect').mockImplementation(
+      () =>
+        ({
+          left: 12,
+          top,
+          right: 300,
+          bottom: top + 32,
+          width: 288,
+          height: 32,
+          x: 12,
+          y: top,
+          toJSON: () => ({}),
+        }) as DOMRect,
+    );
+    await type('break a leg');
+    await pressEnter();
+
+    const anchor = onSubmit.mock.calls[0]?.[1] as {
+      left: number;
+      top: number;
+      getRect?: () => unknown;
+    };
+    expect(anchor).toMatchObject({ left: 12, top: 40 });
+    expect(typeof anchor.getRect).toBe('function');
+    expect(anchor.getRect?.()).toEqual({
+      left: 12,
+      top: 40,
+      right: 300,
+      bottom: 72,
+    });
+
+    top = 180;
+    expect(anchor.getRect?.()).toEqual({
+      left: 12,
+      top: 180,
+      right: 300,
+      bottom: 212,
+    });
+  });
 });
 
 describe('a typed /btw command', () => {

@@ -61,12 +61,23 @@ export function PanelLookupInput({
     if (!value) {
       return;
     }
-    const rect = event.currentTarget.getBoundingClientRect();
+    const form = event.currentTarget;
+    const rect = form.getBoundingClientRect();
     onSubmit(value, {
       left: rect.left,
       top: rect.top,
       right: rect.right,
       bottom: rect.bottom,
+      getRect: () => {
+        if (!form.isConnected) return null;
+        const next = form.getBoundingClientRect();
+        return {
+          left: next.left,
+          top: next.top,
+          right: next.right,
+          bottom: next.bottom,
+        };
+      },
     });
   };
 

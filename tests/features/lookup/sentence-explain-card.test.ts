@@ -26,7 +26,20 @@ afterEach(async () => {
   container = null;
 });
 
-async function renderCard() {
+async function renderCard(
+  anchor: {
+    left: number;
+    top: number;
+    right: number;
+    bottom: number;
+    getRect?: () => {
+      left: number;
+      top: number;
+      right: number;
+      bottom: number;
+    } | null;
+  } = { left: 24, top: 20, right: 180, bottom: 40 },
+) {
   container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
@@ -34,7 +47,7 @@ async function renderCard() {
     root?.render(
       createElement(SentenceExplainCard, {
         sentence: 'Climate talks resume today in the capital.',
-        anchor: { left: 24, top: 20, right: 180, bottom: 40 },
+        anchor,
         onClose: () => undefined,
         onLookup: () => undefined,
         onExplain: async () => ({ status: 'done' as const, text: 'Nghĩa: …' }),
@@ -54,6 +67,26 @@ describe('SentenceExplainCard', () => {
     expect(wrapper.className).toContain('fixed');
     const scroller = card.querySelector<HTMLElement>('.overflow-y-auto')!;
     expect(scroller.className).toContain('overscroll-contain');
+  });
+
+  it('follows the live anchor rect when the page scrolls', async () => {
+    let top = 20;
+    const card = await renderCard({
+      left: 24,
+      top,
+      right: 180,
+      bottom: top + 20,
+      getRect: () => ({ left: 24, top, right: 180, bottom: top + 20 }),
+    });
+    expect(parseFloat(card.parentElement!.style.top)).toBe(48);
+
+    top = 100;
+    await act(async () => {
+      document.dispatchEvent(new Event('scroll'));
+    });
+
+    expect(parseFloat(card.parentElement!.style.top)).toBe(128);
+    expect(document.body.querySelector('[data-sentence-explain]')).toBe(card);
   });
 
   it('offers a speaker for the selected sentence next to the close button', async () => {

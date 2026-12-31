@@ -20,6 +20,7 @@ import type { LookupAnchor } from '@/lib/lookup';
 
 import type { SentenceExplanationOutcome } from '../sentence-explain';
 import { SENTENCE_EXPLAIN_FAILED_COPY } from '@/lib/sentence-explain';
+import { useLiveAnchor } from '../hooks/useLiveAnchor';
 import { positionFor, SpeakButton } from './LookupCard';
 
 type SentenceExplainCardProps = {
@@ -34,6 +35,8 @@ type SentenceExplainCardProps = {
    * under a nested card at 51+).
    */
   depth?: number;
+  /** Shadow root holding the card, when rendered by a content script. */
+  scrollRoot?: EventTarget | null;
   onClose: () => void;
   /** Switch to the lookup card for the same text instead. */
   onLookup: () => void;
@@ -56,6 +59,7 @@ export function SentenceExplainCard({
   sentence,
   anchor,
   depth = 0,
+  scrollRoot = null,
   onClose,
   onLookup,
   onExplain,
@@ -116,7 +120,8 @@ export function SentenceExplainCard({
     })();
   };
 
-  const { style, maxHeight } = positionFor(anchor, depth);
+  const liveAnchor = useLiveAnchor(anchor, scrollRoot);
+  const { style, maxHeight } = positionFor(liveAnchor, depth);
 
   return (
     <div className="fixed z-50" ref={cardRef} style={style}>
