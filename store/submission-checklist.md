@@ -1,4 +1,4 @@
-# Chrome Web Store submission checklist — RiffEcho 1.45.0
+# Chrome Web Store submission checklist — RiffEcho 1.46.0
 
 The developer account already exists. The `store/` package is merged to `main`,
 and the privacy-policy URL is live.
@@ -16,14 +16,14 @@ pnpm zip
 node -e "console.log(require('./.output/chrome-mv3/manifest.json').version)"
 ```
 
-Expected: typecheck passes, **2665 tests / 146 files** pass, build succeeds,
-manifest `1.45.0`, and `.output/riff-1.45.0-chrome.zip` exists. Do not upload a
+Expected: typecheck passes, all tests pass, build succeeds,
+manifest `1.46.0`, and `.output/riff-1.46.0-chrome.zip` exists. Do not upload a
 zip built from a dirty tree.
 
 ## 1. Create the store item
 
 1. Open <https://chrome.google.com/webstore/devconsole>.
-2. **New item** → upload `.output/riff-1.45.0-chrome.zip`.
+2. **New item** → upload `.output/riff-1.46.0-chrome.zip`.
 3. Copy the **item ID** from the dashboard; keep the tab open.
 4. If prompted, accept the developer agreement and complete any account/2FA
    checks (already done).
@@ -68,21 +68,22 @@ Markdown tables into the 1,000-character dashboard fields.
   and optional Gemini; watch, dictation, optional AI lessons of phrases and
   grammar, bilingual subtitles, lookup, optional Google pronunciation and quick
   AI chat).
-- **Permission justifications:** `storage`, `sidePanel`, YouTube,
-  `dictionaryapi.dev`, `opencode.ai`, `generativelanguage.googleapis.com`, the
-  `<all_urls>` content script, and the existing `optional_host_permissions`
-  origin `https://raw.githubusercontent.com/*` requested only on the TinyASR
-  download click. Explain that page-wide lookup is opt-out and only reads
-  selected text.
+- **Permission justifications:** `storage`, `sidePanel`, `offscreen` (local
+  Kitten TTS synthesis only when the speaker is pressed and its model is already
+  downloaded), YouTube, `dictionaryapi.dev`, `opencode.ai`,
+  `generativelanguage.googleapis.com`, the `<all_urls>` content script, and the
+  existing `optional_host_permissions` origin `https://raw.githubusercontent.com/*`
+  requested only on the TinyASR download click. Explain that page-wide lookup is
+  opt-out and only reads selected text.
 - **Data usage:** check **Authentication information**, **Personal
   communications**, **User activity**, and **Website content**. Personal
   communications also covers live Luyện and `/btw` voice microphone audio and the
   spoken /btw question; Website content also
   covers lookup text sent to Google TTS when enabled and the title, channel,
   caption part and, for **Thêm câu**, lesson lines that **Mẫu câu** sends on a
-  tap. TinyASR's model download sends no learner content (standard connection
-  metadata to GitHub only). Do not check PII, health, financial, location, or
-  web history.
+  tap. TinyASR's and Kitten TTS's model downloads send no learner content
+  (standard connection metadata to GitHub / Hugging Face only). Do not check PII,
+  health, financial, location, or web history.
 - **Remote code:** No.
 - Certify: no sale, no ads, no creditworthiness/lending, no human reading
   outside support/security/legal, Limited Use compliance.
@@ -124,7 +125,9 @@ Markdown tables into the 1,000-character dashboard fields.
 3. Select a word or phrase (up to 500 characters) in the transcript or the
    subtitle row to open lookup. Lookup is on by default and can be disabled in
    **Cài đặt → Thiết lập chung**. Google pronunciation is off by default; when
-   off, the card uses on-device speech synthesis.
+   off, the card uses the downloaded Kitten TTS model (if present) and then the
+   browser's on-device speech synthesis. Kitten TTS's model can be downloaded
+   from Settings → Luyện tập and removed with **Xoá model Kitten**.
 4. The popup has the same five tabs; its lookup field works without a video.
    `/btw` quick chat is optional and needs a configured provider. Its mic button
    speaks a question using the same Máy nghe engine (spoken text stays in the
@@ -138,7 +141,7 @@ Markdown tables into the 1,000-character dashboard fields.
    features as optional, not required for the core test.
 6. No account, login, payment or invite code.
 
-## 5.1. Manual QA — v1.45 (required before upload)
+## 5.1. Manual QA — v1.46 (required before upload)
 
 Run with a real Gemini key in a fresh Chrome profile and record the result next
 to each item. The automated lane cannot call Gemini Live or Gemini TTS.
@@ -184,8 +187,16 @@ to each item. The automated lane cannot call Gemini Live or Gemini TTS.
   no audio/transcript is stored.
 - [ ] **Google TTS:** enable in Settings → Luyện tập, choose a voice and each model,
   press the speaker in a lookup card; Google audio plays with a loading state;
-  turn the toggle off / remove the key / go offline → on-device voice fallback,
-  lookup still opens.
+  turn the toggle off / remove the key / go offline → downloaded Kitten TTS (if
+  present) then on-device voice fallback, lookup still opens.
+- [ ] **Kitten TTS (optional on-device):** Settings → Luyện tập shows the Kitten
+  card with all ten voices (Eleanor default); pressing **Tải model Kitten**
+  downloads seven static files (~29 MB) from `huggingface.co` with progress and
+  stores them in IndexedDB (`riffecho-kitten-tts`); reload shows **Đã có model**;
+  with Google TTS off, pressing the speaker synthesizes via the extension's
+  offscreen document with **zero network requests** and a non-silent WAV; picking
+  another voice changes the audio; **Xoá model Kitten** clears IndexedDB and
+  returns to the OS voice; no audio/text is stored.
 - [ ] **Long lookup:** a 2–5 word phrase up to 500 characters opens with a VI
   gloss and does not call `dictionaryapi.dev`; 501+ characters shows the limit
   copy; a single word still shows phonetics/definitions.
@@ -212,12 +223,15 @@ to each item. The automated lane cannot call Gemini Live or Gemini TTS.
 - [ ] **Privacy:** DevTools network shows the Live token call goes to
   `generativelanguage.googleapis.com` with no key in the WebSocket URL; TinyASR
   requests only the two pinned model files from `raw.githubusercontent.com` on
-  the explicit click; no audio/transcript/diff appears in `chrome.storage.local`
-  or IndexedDB (only TinyASR model bytes in `riffecho-tinyasr` when enabled);
-  only the local `game:dictation` and `game:play` game records are written.
+  the explicit click; Kitten TTS requests only the seven pinned model files from
+  `huggingface.co` on the **Tải model Kitten** click and none during synthesis;
+  no audio/transcript/diff appears in `chrome.storage.local` or IndexedDB (only
+  TinyASR model bytes in `riffecho-tinyasr` and Kitten model bytes in
+  `riffecho-kitten-tts` when downloaded); only the local `game:dictation` and
+  `game:play` game records are written.
 
 Result: **not run yet** — needs the maintainer's Gemini key and manual pass. Do
-not claim v1.43 is QA-complete until every box is checked.
+not claim v1.46 is QA-complete until every box is checked.
 
 ## 6. Privacy policy URL (live)
 

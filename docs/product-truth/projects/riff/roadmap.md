@@ -1,7 +1,7 @@
 ---
 title: RiffEcho Roadmap
 status: current
-last_updated: 2026-12-25
+last_updated: 2027-01-01
 document_type: roadmap
 ---
 
@@ -165,6 +165,8 @@ Từ đây extension và mobile phát hành riêng, số phiên bản không đi
 - **V1.41 (2026-12-24):** phụ đề tự động gộp thành câu trọn ý, chấm nới lỏng, giữ bản ghi khi đổi tab; Tây Du Ký có trận đấu mới (boss 400 HP, combo, nộ, ba chiêu, XP chỉ tăng) và bộ sưu tập thẻ ngộ, bỏ nhiệm vụ ngày. V1.41.1: popup gọn một dòng, tốc độ nghe giống nhau ở Luyện và Nghe chép.
 - **V1.42 (2026-12-24):** `/btw` có nút chép từng tin nhắn và **Tạo context luyện nói** để mang sang app chat khác.
 - **V1.43 (2026-12-25, spec #261):** chế độ thứ tư **Mẫu câu**, có provider, model và mức suy nghĩ riêng; tab cài đặt thứ tư đổi tên thành **Luyện tập**.
+- **V1.44–1.45 (2026-12-25 → 2027-01-01):** nút **Hỏi AI** cạnh ô tra từ; engine **TinyASR** on-device tuỳ chọn (~35 MB từ GitHub raw) và nhập câu hỏi `/btw` bằng giọng ở mọi surface; mobile 1.10.0.
+- **V1.46 + mobile 1.11.0 (2027-01-01):** **Kitten TTS 2 Nano** on-device cho phát âm lookup với 10 giọng, model ~29 MB tải một lần từ Hugging Face, ưu tiên `Gemini → Kitten → hệ thống`, extension chạy trong `offscreen` document; font UI đổi sang **Inter** (Nunito chỉ còn preset phụ đề); lookup/giải thích không đóng khi cuộn; sửa card giải thích câu, Select mobile tránh safe-area và độ phản ứng settings Máy nghe/TinyASR.
 - **Mobile 1.0–1.9 (2026-12-13 → 2026-12-25):** Xem, Luyện, Nghe chép và game (1.0); tìm YouTube, **Trình duyệt dịch**, phụ đề trong video, **Phát nền ở Xem**; tìm kênh (1.7); tìm playlist, playlist đang học, hàng chờ, **Tự chuyển video**, **Hẹn giờ tắt** (1.8); **Mẫu câu** (1.9). Hành vi: [`mobile-spec.md`](mobile-spec.md). Còn lại trước khi lên store: ký bản và tài khoản Apple/Google.
 
 ## 13. Nền tảng sau v1.12

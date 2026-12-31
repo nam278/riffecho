@@ -194,7 +194,7 @@ Side panel ghi `progress:<videoId>` vào `chrome.storage.local`, debounce 500ms,
 - Bôi đen text tiếng Anh trong câu hoặc trên trang (selection phải bắt đầu trong vùng chữ EN với panel) → card neo dưới/trên vùng chọn. `lookupAutoOpen` bật thì mở ngay; tắt thì hiện nút **Tra** nhỏ.
 - Từ đơn: nghĩa VI + phiên âm/audio + definition/ví dụ. Cụm/câu (nhiều hơn một từ, tối đa **500 ký tự**): chỉ nghĩa VI, bỏ qua `dictionaryapi.dev`. Quá 500 ký tự → copy nêu giới hạn. Nguồn definition: `dictionaryapi.dev`; gloss VI: AI tường minh → `auto` + Ưu tiên AI → on-device `available` → hint; cache session.
 - Click thường hoặc nút **Phát** trên row vẫn phát/chọn câu; drag chọn chữ không phát. Khi click đúp bật, click chọn câu trễ ~220ms để riff không phát trước khi card mở.
-- Card đóng khi click ra ngoài, scroll, Escape, đổi video/mode/navigation; auto-scroll tạm dừng khi card mở. Phát âm dùng Google TTS khi `aiTtsEnabled` bật, provider có `tts` + key và người học bấm loa; mọi trường hợp khác fallback `speechSynthesis` on-device, lookup không chờ TTS. Không gọi audio CDN.
+- Card đóng khi click ra ngoài, Escape, nút đóng, đổi video/mode/navigation; cuộn trang/transcript không đóng card; auto-scroll tạm dừng khi card mở. Phát âm khi bấm loa: Google TTS khi `aiTtsEnabled` bật + có key → Kitten TTS 2 Nano on-device khi đã tải model → `speechSynthesis` hệ thống, kèm hint khi fallback; tắt Google TTS thì không có request TTS nào; lookup không chờ TTS. Không gọi audio CDN, không lưu audio.
 - API lỗi → card có lỗi + Thử lại; dictionary lỗi vẫn giữ nghĩa VI, translation lỗi vẫn giữ definition.
 
 ### 1.9. Thanh phụ đề trên trang
