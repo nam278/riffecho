@@ -34,6 +34,8 @@ import { cn } from '@/lib/utils';
 type LookupCardProps = {
   card: LookupCardNode;
   depth?: number;
+  /** Shadow root holding the card, when rendered by a content script. */
+  scrollRoot?: EventTarget | null;
   onOpen: (id: string) => void;
   onRetry: (id: string) => void;
   onClose: (id: string) => void;
@@ -441,12 +443,13 @@ function LookupBody({
 export function LookupCard({
   card,
   depth = 0,
+  scrollRoot = null,
   onOpen,
   onRetry,
   onClose,
   onSubmitQuery,
 }: LookupCardProps) {
-  const anchor = useLiveAnchor(card.anchor);
+  const anchor = useLiveAnchor(card.anchor, scrollRoot);
   const { style, maxHeight } = positionFor(anchor, depth);
 
   if (card.status === 'preview') {

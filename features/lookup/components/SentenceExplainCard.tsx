@@ -35,6 +35,8 @@ type SentenceExplainCardProps = {
    * under a nested card at 51+).
    */
   depth?: number;
+  /** Shadow root holding the card, when rendered by a content script. */
+  scrollRoot?: EventTarget | null;
   onClose: () => void;
   /** Switch to the lookup card for the same text instead. */
   onLookup: () => void;
@@ -57,6 +59,7 @@ export function SentenceExplainCard({
   sentence,
   anchor,
   depth = 0,
+  scrollRoot = null,
   onClose,
   onLookup,
   onExplain,
@@ -117,7 +120,7 @@ export function SentenceExplainCard({
     })();
   };
 
-  const liveAnchor = useLiveAnchor(anchor);
+  const liveAnchor = useLiveAnchor(anchor, scrollRoot);
   const { style, maxHeight } = positionFor(liveAnchor, depth);
 
   return (

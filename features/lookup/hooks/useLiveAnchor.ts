@@ -39,7 +39,15 @@ function validRect(rect: LookupAnchor): boolean {
   );
 }
 
-export function useLiveAnchor(anchor: LookupAnchor): LookupAnchor {
+export function useLiveAnchor(
+  anchor: LookupAnchor,
+  /**
+   * Optional Shadow DOM root holding the card. Native scroll events are not
+   * composed, so scrolls inside a shadow root (e.g. a definition list in a
+   * nested page-overlay card) never reach the document capture listener.
+   */
+  scrollRoot?: EventTarget | null,
+): LookupAnchor {
   const [live, setLive] = useState<LookupAnchor>(() => plain(anchor));
   const liveRef = useRef(live);
   liveRef.current = live;
@@ -47,7 +55,9 @@ export function useLiveAnchor(anchor: LookupAnchor): LookupAnchor {
   useEffect(() => {
     const initial = plain(anchor);
     liveRef.current = initial;
-    setLive(initial);
+    setLive((previous) =>
+      sameRect(previous, initial) ? previous : initial,
+    );
     const getRect = anchor.getRect;
     if (typeof getRect !== 'function') {
       return;
@@ -75,22 +85,24 @@ export function useLiveAnchor(anchor: LookupAnchor): LookupAnchor {
 
     const onViewportChange = () => measure();
     const onResize = () => measure(true);
-    window.addEventListener('scroll', onViewportChange, true);
+    // Document capture sees page scroll and light-DOM element scroll; the
+    // optional shadow root covers non-composed scrolls inside its own tree.
     document.addEventListener('scroll', onViewportChange, true);
+    scrollRoot?.addEventListener('scroll', onViewportChange, true);
     window.addEventListener('resize', onResize, true);
     window.visualViewport?.addEventListener('resize', onResize);
     window.visualViewport?.addEventListener('scroll', onViewportChange);
     window.addEventListener(ANCHOR_LAYOUT_EVENT, onViewportChange);
     return () => {
       active = false;
-      window.removeEventListener('scroll', onViewportChange, true);
       document.removeEventListener('scroll', onViewportChange, true);
+      scrollRoot?.removeEventListener('scroll', onViewportChange, true);
       window.removeEventListener('resize', onResize, true);
       window.visualViewport?.removeEventListener('resize', onResize);
       window.visualViewport?.removeEventListener('scroll', onViewportChange);
       window.removeEventListener(ANCHOR_LAYOUT_EVENT, onViewportChange);
     };
-  }, [anchor]);
+  }, [anchor, scrollRoot]);
 
   // Let nested cards re-measure after this card's new position commits
   // (a selection inside a parent card moves with the parent card).

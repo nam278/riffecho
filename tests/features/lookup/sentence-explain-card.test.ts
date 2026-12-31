@@ -82,7 +82,7 @@ describe('SentenceExplainCard', () => {
 
     top = 100;
     await act(async () => {
-      window.dispatchEvent(new Event('scroll'));
+      document.dispatchEvent(new Event('scroll'));
     });
 
     expect(parseFloat(card.parentElement!.style.top)).toBe(128);
