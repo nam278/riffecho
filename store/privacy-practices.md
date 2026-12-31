@@ -2,13 +2,13 @@
 
 Use these answers in **Developer Dashboard → Privacy practices**. Paste the text
 inside each block as **plain text**; do not paste Markdown tables into the
-1,000-character fields. They match `store/privacy-policy.md` and the 1.44.2
+1,000-character fields. They match `store/privacy-policy.md` and the 1.45.0
 manifest/code.
 
 ## Single purpose
 
 ```text
-RiffEcho helps people practise English with YouTube videos: it turns captions into short speaking riffs, supports repeat-after (with live transcription — Chrome on-device by default, optional Gemini) including an on-demand text-match Check against the target, watch and dictation practice, shows a bilingual subtitle strip, makes on tap an AI lesson of phrases and grammar from the captions (Mẫu câu), looks up selected words, and offers optional Google pronunciation, AI translation and /btw chat. The local Tây Du Ký game layer is presentation only over the practice diffs. Subtitle styling, page-wide lookup, the compact toolbar popup (settings plus quick lookup/chat) and the optional in-page panel (the same learning UI docked beside the video) are part of that same learning experience, not separate purposes.
+RiffEcho helps people practise English with YouTube videos: it turns captions into short speaking riffs, supports repeat-after (with live transcription — Chrome/OS on-device by default, optional TinyASR on-device engine and optional Gemini) including an on-demand text-match Check against the target, watch and dictation practice, shows a bilingual subtitle strip, makes on tap an AI lesson of phrases and grammar from the captions (Mẫu câu), looks up selected words, and offers optional Google pronunciation, AI translation and /btw chat (typed or spoken with the same Máy nghe engines). The local Tây Du Ký game layer is presentation only over the practice diffs. Subtitle styling, page-wide lookup, the compact toolbar popup (settings plus quick lookup/chat) and the optional in-page panel (the same learning UI docked beside the video) are part of that same learning experience, not separate purposes.
 ```
 
 ## Permission justifications
@@ -16,7 +16,7 @@ RiffEcho helps people practise English with YouTube videos: it turns captions in
 ### `storage`
 
 ```text
-Saves settings, saved videos, progress, riff status, loop marks, transcript cache, Mẫu câu lessons, the optional BYOK API key and the custom AI Base URL in chrome.storage.local. No cloud sync, no RiffEcho account, no remote copy.
+Saves settings, saved videos, progress, riff status, loop marks, transcript cache, Mẫu câu lessons, the optional BYOK API key and the custom AI Base URL in chrome.storage.local. The optional TinyASR model files stay in the browser's local IndexedDB, not chrome.storage. No cloud sync, no RiffEcho account, no remote copy.
 ```
 
 ### `sidePanel`
@@ -27,20 +27,20 @@ RiffEcho's full learning UI runs in Chrome's side panel or, on a YouTube watch p
 
 ### Host permission justification
 
-Paste this as plain text. It is **998/1,000 characters**.
+Paste this as plain text. It is **997/1,000 characters**.
 
 ```text
-youtube.com — reads the current video's captions, player state and metadata to build riffs and the read-only subtitle strip; hosts the optional in-page panel (RiffEcho's own panel iframe); supports page-wide lookup on YouTube.
+youtube.com — reads the current video's captions, player state and metadata to build riffs and the read-only subtitle strip; hosts the optional in-page panel (RiffEcho's own iframe); supports page-wide lookup on YouTube.
 
 dictionaryapi.dev — fetches English definitions/phonetics only for looked-up text.
 
-opencode.ai — optional AI translation, lookup gloss, explanation, /btw chat, Mẫu câu lessons and key-only usage check with the learner's OpenCode Go key.
+opencode.ai — optional AI translation, lookup gloss, explanation, /btw, Mẫu câu lessons and key-only usage check with the learner's OpenCode Go key.
 
-generativelanguage.googleapis.com — optional AI translation, lookup gloss, explanation, /btw, Mẫu câu lessons, Google TTS for lookup, and live Luyện transcription (Ưu tiên AI on), with the learner's Google Gemini key.
+generativelanguage.googleapis.com — AI translation, lookup glosses, explanations, /btw chat/voice, Mẫu câu lessons, Google TTS for lookups and live transcription (Ưu tiên AI on) with the learner's Google Gemini key.
 
-optional_host_permissions (https://*/*, localhost, 127.0.0.1) — only for a custom OpenAI-compatible endpoint. Requested only when the learner presses "Lưu endpoint".
+optional_host_permissions (https://*/*, localhost, 127.0.0.1) — for a custom OpenAI-compatible endpoint ("Lưu endpoint") or the optional TinyASR model download from raw.githubusercontent.com (TinyASR click).
 
-Content script on <all_urls> — page-wide lookup only reacts to a text selection while enabled; it does not read or change page content otherwise.
+Content script on <all_urls> — page-wide lookup reads selected text only while enabled; never changes page content.
 ```
 
 RiffEcho requests no `tabs`, `webRequest`, `cookies`, `history`, `bookmarks`,
@@ -51,7 +51,7 @@ RiffEcho requests no `tabs`, `webRequest`, `cookies`, `history`, `bookmarks`,
 Select **No**.
 
 ```text
-No. All JavaScript is bundled in the extension package. AI responses are data, not code; RiffEcho never evaluates remote code.
+No. All JavaScript is bundled in the extension package. AI responses are data, not code; RiffEcho never evaluates remote code. The optional TinyASR speech engine runs bundled WebAssembly; its downloaded model files are static data, not executable code.
 ```
 
 ## Data usage
@@ -68,7 +68,7 @@ Optional OpenCode Go or Google Gemini API key and optional key for a custom Open
 ### Personal communications — Yes
 
 ```text
-Optional /btw questions and, in the panel, the video context the learner chooses. The popup variant sends only the question and its in-popup history. The "Tạo context luyện nói" button sends, on press, the video title, channel, link and transcript excerpts, or a built-in everyday situation when the chat has no video. When the learner turns on Ưu tiên AI and records Luyện, that take's microphone audio streams to Gemini Live for the current take only; with the default on-device engine, audio stays on the machine. The token request contains no learner content, and RiffEcho stores neither the audio nor the transcript. Practice Check compares the settled transcript with the target on the device; the diff is transient and never stored. Chat is kept in memory at most 12 turns; never persisted.
+Optional /btw questions and, in the panel, the video context the learner chooses. The popup variant sends only the question and its in-popup history. The "Tạo context luyện nói" button sends, on press, the video title, channel, link and transcript excerpts, or a built-in everyday situation when the chat has no video. When the learner turns on Ưu tiên AI and records Luyện or speaks a /btw question with the mic button, that microphone audio streams to Gemini Live for the current take or voice run only; with the default on-device engine or the optional TinyASR on-device engine, audio stays on the machine. Spoken /btw text is added to the chat draft only and is not sent until the learner presses Send; no audio or transcript is stored. The token request contains no learner content. Practice Check compares the settled transcript with the target on the device; the diff is transient and never stored. Chat is kept in memory at most 12 turns; never persisted.
 ```
 
 ### User activity — Yes
@@ -106,13 +106,14 @@ RiffEcho also uses no analytics or telemetry, and allows no humans to read user
 data except for support the learner asks for or security/legal compliance.
 
 Data reaches third parties only to provide the feature the learner requested:
-YouTube (captions/player), `dictionaryapi.dev` (definitions), and the configured
+YouTube (captions/player), `dictionaryapi.dev` (definitions), the configured
 AI provider (OpenCode Go, Google Gemini, or the custom OpenAI-compatible endpoint
 the learner saved) for optional AI translation, lookup gloss, sentence
 explanation, `/btw` (panel or popup), Mẫu câu lessons (their provider is chosen
 separately and may differ from the translation one), Google TTS, and Gemini live
-Luyện transcription when Ưu tiên AI is on.
-Each has its own privacy policy.
+Luyện and `/btw` voice transcription when Ưu tiên AI is on, and `raw.githubusercontent.com`
+(static TinyASR model files only, no learner content) when the learner enables or
+downloads the optional TinyASR engine. Each has its own privacy policy.
 
 ## Privacy policy URL
 
@@ -147,11 +148,17 @@ Homepage: https://github.com/nam278/riffecho
    microphone permission from the extension's own page. Audio stays on the
    device by default: Chrome's on-device recognition needs the English pack,
    which the reviewer can download from Settings → Luyện tập only by pressing **Tải
-   gói tiếng Anh**. If the reviewer turns on **Ưu tiên AI** and configures a
-   Gemini key, a Luyện take streams its audio to Gemini Live for that take only,
-   and the transcript is not stored. If YouTube's Permissions-Policy blocks the
-   mic in the in-page panel, RiffEcho offers **Ghi trong side panel Chrome**
-   instead.
+   gói tiếng Anh**. The optional **Dùng TinyASR** engine downloads two static
+   model files (about 35 MB) from GitHub's raw host only from its toggle or
+   download button, verifies them, caches them in IndexedDB and recognises on
+   the device; **Xoá model TinyASR** removes them. If the reviewer turns on
+   **Ưu tiên AI** and configures a Gemini key, a Luyện take or a spoken /btw
+   question streams its audio to Gemini Live for that take/voice run only, and
+   the transcript is not stored. The mic button in /btw (panel, in-page, popup
+   and mobile Player/Home) uses the same Máy nghe engine and disclosure; spoken
+   text goes into the draft only and is not sent until Send. If YouTube's
+   Permissions-Policy blocks the mic in the in-page panel, RiffEcho offers
+   **Ghi trong side panel Chrome** instead.
 3. Select a word in the transcript, the page subtitle row, or type it in the
    popup lookup field to open the lookup card. Lookup is on by default and can
    be disabled in **Cài đặt → Thiết lập chung**. Google pronunciation is off by
@@ -165,7 +172,12 @@ Homepage: https://github.com/nam278/riffecho
    never attaches video context. Without a provider, Mẫu câu still offers **Chép
    prompt cho AI khác**, which is built on the device and sends nothing.
    On-device translation inside the in-page panel is available when the browser
-   supports the Translator API.
+   supports the Translator API. The optional TinyASR engine works without a key
+   once its model is downloaded in Settings → Luyện tập; model files carry
+   Apache-2.0 (TinyASR) and MIT (Silero VAD) notices bundled with the app. The
+   /btw mic button works with the same engine choices; in the popup, if the
+   microphone permission has not been granted yet, it points the learner to the
+   side panel to grant it.
 5. No account, login, payment or invite code is required. The default visual
    skin is Sổ tay; the five skins and five tabs live under **Cài đặt**.
 
@@ -225,4 +237,8 @@ Website content sent off the device (mobile reading only, all user-initiated): (
 
 ```text
 Local-only mobile reading data: reading-history metadata (title, final URL, source hostname, opened-at time; max 30) in on-device app storage. No article full text and no audio are persisted; finished paragraph translations and explanation answers live only in the bounded AI answer cache described above (up to 90 days on mobile, at most 2,000 answers, cleared by Xoá cache AI). Deleting the history entries (or Xoá toàn bộ dữ liệu in Settings) removes them.
+```
+
+```text
+Optional TinyASR on-device speech model (mobile and extension): when the learner turns on Dùng TinyASR or presses its download button in Settings → Luyện tập, the app downloads two static model files (about 35 MB) from raw.githubusercontent.com at a pinned commit. The request sends no audio, transcript, or other learner content (standard connection metadata such as IP address and user agent reaches GitHub). Files are verified by SHA-256 and cached in the app's local IndexedDB store; Xoá model TinyASR removes them. Speech recognition then runs locally in bundled WebAssembly; no audio is uploaded and no audio or transcript is stored. The /btw mic button uses the same speech-engine choices: with the default on-device engine or TinyASR, audio stays on the device; only with Ưu tiên AI on and a Gemini key configured does a /btw voice run stream audio to Gemini Live (for that run only), and the spoken words go into the chat draft only — nothing is sent until Send. No /btw audio or transcript is stored.
 ```

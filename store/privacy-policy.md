@@ -1,6 +1,6 @@
 # RiffEcho Privacy Policy
 
-**Last updated:** 30 December 2026
+**Last updated:** 1 January 2027
 
 RiffEcho is a Chrome extension for practising English with YouTube videos. The
 RiffEcho iOS/Android app shares the same learning features and this policy's
@@ -16,10 +16,14 @@ RiffEcho handles, where it goes, and the choices you have.
 - RiffEcho sends text off your device only for the features you choose: word
   lookup, AI translation, `/btw` chat (in the panel or the popup), **Mẫu câu**
   lessons, and optional Google pronunciation for lookup.
-- If you turn on **Ưu tiên AI** for **Máy nghe** and record a Luyện take,
-  microphone audio streams to Google Gemini while you record so the words can
-  appear. With the default on-device engine, audio stays on your machine. It is
-  not stored in either case.
+- If you turn on **Ưu tiên AI** for **Máy nghe** and record a Luyện take or
+  speak a `/btw` question, microphone audio streams to Google Gemini while you
+  speak so the words can appear. With the default on-device engine or optional
+  TinyASR, audio stays on your machine. It is not stored in either case.
+- The optional **TinyASR** on-device engine for **Máy nghe** downloads two
+  static model files (about 35 MB) from GitHub's raw file host only when you
+  turn it on or press its download button. Audio and transcripts stay on your
+  device; the cached model can be removed in Settings → Luyện tập.
 - On the mobile app, **Trình duyệt dịch** loads publisher pages (and Google
   search-result pages for keywords you type) inside the app's own WebView when
   you open them, and sends a tapped paragraph for **Dịch**, or a selected phrase
@@ -44,7 +48,8 @@ RiffEcho uses `chrome.storage.local` (and `localStorage` for the theme mirror) t
 - settings such as practice mode, translation source, lookup toggles, subtitle
   placement and style, visual skin and theme, and the optional TTS/live audio
   choices (TTS on/off, voice, TTS model, whether **Máy nghe** prefers Google
-  Gemini over the on-device engine, and the Gemini live model), and the
+  Gemini over the on-device engine, whether the optional TinyASR on-device
+  engine is on, and the Gemini live model), and the
   provider, model and thinking level chosen for **Mẫu câu**;
 - saved videos, progress, riff status, and loop marks;
 - cached transcripts (up to 7 days) and the current video/transcript state used by
@@ -68,7 +73,11 @@ RiffEcho uses `chrome.storage.local` (and `localStorage` for the theme mirror) t
   journey progress, opened ngộ lines and scripture pages, shared by Dictation
   and Practice;
 - the local game play state (`game:play`): rage, damage on the current boss
-  and card tiers.
+  and card tiers;
+- the optional TinyASR model (two compressed files, about 35 MB total) in the
+  browser's local IndexedDB store, only after you enable TinyASR or press
+  **Tải model TinyASR**. It is not learner data; **Xoá model TinyASR** removes
+  it.
 
 Dictation sessions stay in the panel's memory. Practice takes, live transcripts,
 Check diffs and attempts also stay in panel memory; they are not written to
@@ -80,7 +89,9 @@ remove the API key, or uninstall the extension to remove its local data.
 
 On the mobile app, learning data is stored in the app's on-device storage
 (settings, saved videos/progress, game profile, AI keys in the system
-keychain/keystore). The mobile reading feature additionally stores a local
+keychain/keystore). The optional TinyASR model, when downloaded, is cached in
+the app's WebView IndexedDB on the device and removed by **Xoá model TinyASR**;
+no audio or transcript is stored. The mobile reading feature additionally stores a local
 reading history (`mobile:reader-history`): for each article opened
 successfully, its title, final URL, source hostname and the time opened —
 at most 30 entries, newest first. No article text and no paragraph
@@ -144,7 +155,11 @@ services needed for the features you use:
   press it in a new chat, later questions in that chat are sent with the
   whole-video context (title, channel and transcript, truncated). Panel
   conversations stay in panel memory; popup conversations stay in popup memory
-  and are aborted when the popup closes. Neither is stored.
+  and are aborted when the popup closes. Neither is stored. The mic button beside
+  the composer lets you speak the question instead of typing it: it uses the same
+  **Máy nghe** engine and rules described under "Live Luyện transcription" below,
+  and the spoken text is added to the draft only — nothing is sent until you
+  press Send.
 - **Mẫu câu lessons (optional).** Sent only when you tap **Tạo bài học**,
   **Thêm câu**, **Tạo lại** or **Thử lại**: the video's title, channel and up
   to 12,000 characters of its captions, with the app's own fixed request. They
@@ -159,21 +174,37 @@ services needed for the features you use:
   device only. **Chép prompt cho AI khác** builds a prompt on the device (title,
   channel, video link and caption excerpts) and copies it to your clipboard; it
   sends nothing.
-- **Live Luyện transcription — Máy nghe (optional).** By default the transcript
-  uses Chrome's on-device speech recognition: audio never leaves your machine,
-  and RiffEcho asks Chrome to download the English pack only when you press
-  **Tải gói tiếng Anh** in Settings → Luyện tập. If you turn on **Ưu tiên AI** and a
-  Google Gemini key is configured, the microphone audio for that take is
-  streamed to `generativelanguage.googleapis.com` (Gemini Live API) so the text
-  can appear while you speak. The extension asks its background worker for a
-  short-lived access token; the token request carries only model/session
-  configuration, never your audio, transcript, or other learner content. The
-  Gemini key stays in trusted local storage and is not placed in the WebSocket
-  URL. RiffEcho stores neither the audio nor the transcript; the text lives in
-  panel memory for the current recording only and is cleared on a new take,
-  sentence/video change, or panel close. If the on-device pack or Gemini key is
+- **TinyASR model download (optional).** When you turn on **Dùng TinyASR** or
+  press **Tải model TinyASR** in Settings → Luyện tập (extension or mobile),
+  RiffEcho requests two static files from
+  `raw.githubusercontent.com/dkaraush/tinyasr/<pinned commit>/models/` — the
+  English TinyASR pack `en-ru-uk.tzf.gz` and `silero_vad.onnx.gz` (about 35 MB
+  total). The request contains no audio, transcript, or other learner content;
+  as with any web request, GitHub receives standard connection metadata such as
+  IP address and user agent. The files are verified by SHA-256 and cached
+  locally; **Xoá model TinyASR** removes the cached files. No audio is uploaded
+  for recognition: the bundled TinyASR WebAssembly runtime runs on your device.
+- **Live Luyện transcription and `/btw` voice input — Máy nghe (optional).** By
+  default the transcript uses the system's on-device speech recognition
+  (Chrome's Web Speech on the extension, the OS recognizer on the mobile app):
+  audio never leaves your machine, and the extension asks Chrome to download the
+  English pack only when you press **Tải gói tiếng Anh** in Settings → Luyện tập.
+  You may instead turn on the optional **Dùng TinyASR** on-device engine (both
+  apps): it uses the downloaded model described above and its bundled WebAssembly
+  runtime, so audio stays on your machine too. If you turn on **Ưu tiên AI** and a
+  Google Gemini key is configured, the microphone audio for that take or `/btw`
+  voice input is streamed to `generativelanguage.googleapis.com` (Gemini Live
+  API) so the text can appear while you speak. The extension asks its background
+  worker for a short-lived access token; the token request carries only
+  model/session configuration, never your audio, transcript, or other learner
+  content. The Gemini key stays in trusted local storage and is not placed in the
+  WebSocket URL. RiffEcho stores neither the audio nor the transcript; Luyện text
+  lives in panel memory for the current recording only (cleared on a new take,
+  sentence/video change, or panel close), and `/btw` voice text is added to the
+  chat draft in memory only and is discarded when the chat closes, is hidden or
+  starts a new chat. If the on-device pack, TinyASR model or Gemini key is
   missing, or the connection fails, audio is not uploaded and the local
-  recording still works.
+  recording / draft still works.
 - **Lookup pronunciation (optional).** Google TTS is off by default. When you
   enable it, select a voice/model, configure Google Gemini and press the speaker
   button in a lookup card, the selected lookup text is sent to Gemini's native
@@ -187,8 +218,9 @@ services needed for the features you use:
   RiffEcho or any AI provider.
 - **On-device translation and speech.** Translation through Chrome's Translator API
   and pronunciation through the browser's speech synthesis stay on your device,
-  subject to Chrome's implementation. YouTube translation reuses YouTube's caption
-  track.
+  subject to Chrome's implementation. The optional TinyASR engine runs locally
+  in bundled WebAssembly; only its static model files are downloaded as
+  described above. YouTube translation reuses YouTube's caption track.
 
 RiffEcho does not use analytics, telemetry, or advertising. RiffEcho does not sell
 data, use it for creditworthiness or lending, or allow humans to read it except as
@@ -342,8 +374,9 @@ modes and the default setting still stop audio in the background.
   Mẫu câu lessons and the optional OpenCode Go usage check (key only) with your
   own OpenCode Go key.
 - **`generativelanguage.googleapis.com`** — optional AI translation, lookup
-  gloss, `/btw`, Mẫu câu lessons, Google TTS for lookup, and live Luyện
-  transcription with your own Google Gemini (AI Studio) key. Live audio and TTS output are not stored. Practice
+  gloss, `/btw` (chat and voice input), Mẫu câu lessons, Google TTS for lookup,
+  and live Luyện and `/btw` voice transcription with your own Google Gemini (AI
+  Studio) key. Live audio and TTS output are not stored. Practice
   Check runs its word-level diff locally and sends nothing.
 - **Custom OpenAI-compatible endpoint (optional)** — declared through
   `optional_host_permissions` for HTTPS hosts and local HTTP (`localhost`,
@@ -395,17 +428,24 @@ bạn chủ động dùng: tra từ (`dictionaryapi.dev`; nghĩa VI chạy on-de
 AI khi bật), dịch AI, `/btw`, hoặc phát âm Google TTS khi bật toggle và bấm loa
 (OpenCode Go hoặc Google Gemini bằng key của bạn, hoặc endpoint
 OpenAI-compatible bạn tự cấu hình và cấp quyền). **Máy nghe** mặc định dùng
-Chrome nhận dạng trên máy: audio không rời máy và gói tiếng Anh chỉ được tải khi
-bạn bấm **Tải gói tiếng Anh** trong Cài đặt → Luyện tập. Khi bạn bật **Ưu tiên AI**, có
-key Google Gemini và ghi âm trong **Luyện**, audio của take được gửi trực tiếp
-tới Google Gemini Live để hiện chữ trong lúc nói; RiffEcho không lưu audio hay
-transcript, chữ chỉ sống trong bộ nhớ panel cho lần ghi hiện tại. **Kiểm tra** ở
+nhận dạng trên máy của hệ thống/Chrome: audio không rời máy và gói tiếng Anh chỉ
+được tải khi bạn bấm **Tải gói tiếng Anh** trong Cài đặt → Luyện tập. Bật thêm
+**Dùng TinyASR** (tuỳ chọn, cả extension lẫn mobile) sẽ tải một lần hai file model
+tĩnh (~35 MB) từ `raw.githubusercontent.com` về lưu trên máy (xoá được bằng
+**Xoá model TinyASR**), rồi nhận dạng hoàn toàn trên máy bằng WebAssembly đi kèm
+app; không gửi audio hay văn bản học. Khi bạn bật **Ưu tiên AI**, có
+key Google Gemini và ghi âm trong **Luyện** hoặc nói câu hỏi `/btw` bằng nút
+mic, audio được gửi trực tiếp tới Google Gemini Live để hiện chữ trong lúc nói;
+RiffEcho không lưu audio hay transcript, chữ Luyện chỉ sống trong bộ nhớ panel
+cho lần ghi hiện tại còn chữ `/btw` chỉ ghép vào bản nháp và không tự gửi. **Kiểm tra** ở
 Luyện so chữ Máy nghe nghe được với câu đích bằng word-level diff trên máy — chỉ
 là text-match, không phải điểm phát âm, không gửi đi và không lưu; hành trình game
 Tây Du Ký lưu local ở `game:dictation` và `game:play`. Chat `/btw`
 trong panel giữ
 trong bộ nhớ panel; bản trong popup chỉ gửi câu hỏi + lịch sử chat, không kèm bối
-cảnh video, giữ trong bộ nhớ popup và dừng khi đóng popup. Nút **Tạo context
+cảnh video, giữ trong bộ nhớ popup và dừng khi đóng popup. Nút mic trong chat
+nhập câu hỏi bằng giọng bằng đúng engine Máy nghe và disclosure trên, chữ chỉ vào
+bản nháp, không tự gửi, không lưu. Nút **Tạo context
 luyện nói** chỉ gửi khi bạn bấm: trong panel gửi tiêu đề, kênh, link và trích
 phụ đề của video dù đang chọn ngữ cảnh nào; ở popup và khi không có video thì
 gửi một tình huống có sẵn. **Mẫu câu** chỉ gửi khi

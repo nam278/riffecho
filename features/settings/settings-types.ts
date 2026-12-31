@@ -3,6 +3,7 @@ import type { LiveTranscribeModelId } from '@/lib/live-transcribe';
 import type { LookupPreference } from '@/lib/lookup';
 import type { PageSubtitleStyle } from '@/lib/page-subtitle-style';
 import type { ThemeMode, ThemeStyle } from '@/lib/storage';
+import type { TinyasrModelSnapshot } from '@/lib/tinyasr/core';
 import type {
   RiffTranslationStatus,
   TranslationSource,
@@ -41,9 +42,16 @@ export type BtwSettings = {
  * controller reports `availability: null` while Gemini is preferred.
  */
 export type SpeakingSettings = {
-  /** `Ưu tiên AI`: false = Chrome on-device, true = Google Gemini. */
+  /** `Ưu tiên AI`: false = on-device (Chrome or TinyASR), true = Google Gemini. */
   preferAi: boolean;
   setPreferAi: (enabled: boolean) => void;
+  /** Optional TinyASR on-device engine; ignored while preferAi is on. */
+  tinyasr: boolean;
+  setTinyasr: (enabled: boolean) => void;
+  removeTinyasr: () => void;
+  /** TinyASR model cache state and explicit download action. */
+  tinyasrModel: TinyasrModelSnapshot;
+  downloadTinyasr: () => void;
   /** On-device English pack status; null until Settings' probe settles. */
   availability: DeviceSpeechAvailability | null;
   /** The constructor exposes the static `install()`. */

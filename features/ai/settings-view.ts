@@ -18,10 +18,19 @@ import {
   type AiModel,
 } from '@/lib/ai';
 import type { DeviceSpeechAvailability } from '@/lib/device-speech';
-import type {
-  LiveTranscribeModelId,
-  LiveTranscriptEngine,
+import {
+  resolveLiveTranscriptEngine,
+  type LiveTranscribeModelId,
+  type LiveTranscriptEngine,
 } from '@/lib/live-transcribe';
+import {
+  INITIAL_TINYASR_MODEL_SNAPSHOT,
+  type TinyasrModelSnapshot,
+} from '@/lib/tinyasr/core';
+import {
+  tinyasrSettingsView,
+  type TinyasrSettingsView,
+} from '@/lib/tinyasr/view';
 
 export type AiSelection = {
   modelId: string;
@@ -112,8 +121,12 @@ export function aiSettingsView(input: {
 }
 
 export type SpeakingSettingsInput = {
-  /** `Ưu tiên AI`: false = Chrome on-device, true = Google Gemini. */
+  /** `Ưu tiên AI`: false = on-device (Chrome or TinyASR), true = Google Gemini. */
   preferAi: boolean;
+  /** Optional TinyASR on-device engine switch; default false. */
+  tinyasr?: boolean;
+  /** TinyASR model download/cache status; default is the checking state. */
+  tinyasrModel?: TinyasrModelSnapshot;
   /** Pack status probed by Settings itself; null until the probe settles. */
   availability: DeviceSpeechAvailability | null;
   /** True while a pack install is in flight. */
@@ -162,6 +175,8 @@ export type SpeakingSettingsView = {
   gemini: SpeakingGeminiView;
   /** The live model only matters while Gemini is the engine. */
   showLiveModel: boolean;
+  /** Optional TinyASR on-device engine card. */
+  tinyasr: TinyasrSettingsView;
 };
 
 /**
@@ -250,9 +265,12 @@ export function speakingSettingsView(
         };
 
   return {
-    engine: input.preferAi ? 'gemini' : 'device',
+    engine: resolveLiveTranscriptEngine({
+      preferAi: input.preferAi,
+      tinyasr: input.tinyasr ?? false,
+    }),
     preferAiHint:
-      'Tắt: Chrome nhận dạng trên máy, âm thanh không rời máy. Bật: gửi âm thanh tới Google Gemini khi ghi để chính xác hơn; cần key Google Gemini.',
+      'Tắt: nhận dạng trên máy, âm thanh không rời máy (Chrome/OS hoặc TinyASR). Bật: gửi âm thanh tới Google Gemini khi ghi để chính xác hơn; cần key Google Gemini.',
     device: {
       status: input.availability,
       label: status.label,
@@ -270,6 +288,11 @@ export function speakingSettingsView(
     },
     gemini,
     showLiveModel: input.preferAi,
+    tinyasr: tinyasrSettingsView({
+      preferAi: input.preferAi,
+      enabled: input.tinyasr ?? false,
+      model: input.tinyasrModel ?? INITIAL_TINYASR_MODEL_SNAPSHOT,
+    }),
   };
 }
 

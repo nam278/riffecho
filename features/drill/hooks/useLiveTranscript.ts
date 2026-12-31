@@ -2,11 +2,15 @@
  * Live microphone transcription for Luyện (v1.30, ticket #112; device engine
  * added in v1.33, ticket #130).
  *
- * Two engines share one controller:
+ * Three engines share one controller:
  * - Device (default): Chrome's on-device Web Speech recognition with
  *   `processLocally = true`. Audio never leaves the machine; recognition opens
  *   its own microphone, so the take's `MediaStream` is ignored.
- * - Gemini (`preferAi`): the exact `MediaStream` the take recorder starts
+ * - TinyASR (`tinyasr`): optional on-device WebAssembly engine. The exact take
+ *   stream feeds the same 16 kHz AudioWorklet and streams PCM to a worker;
+ *   model bytes come from the local IndexedDB cache and audio never leaves
+ *   the machine.
+ * - Gemini (`gemini`): the exact `MediaStream` the take recorder starts
  *   feeds a 16 kHz mono AudioWorklet that streams base64 PCM to Gemini Live
  *   through the constrained WebSocket. Capture starts in parallel with
  *   token/setup so the first words are not lost.
@@ -62,6 +66,13 @@ import {
   type LiveTranscriptStatus,
 } from '@/lib/live-transcribe';
 import { AUTO_STOP_MAX_MS } from '@/lib/recorder';
+import { TINYASR_ERROR_FAILED } from '@/lib/tinyasr/core';
+import {
+  TinyasrEngine,
+  tinyasrEngineErrorMessage,
+  type TinyasrTake,
+} from '@/lib/tinyasr/engine';
+import { createIndexedDbTinyasrStore } from '@/lib/tinyasr/model';
 
 import {
   LIVE_TRANSCRIPT_UNSUPPORTED_COPY,
@@ -110,8 +121,8 @@ export type LiveTranscriptController = LiveTranscriptSessionState & {
 export type UseLiveTranscriptOptions = {
   /** False for an unsupported engine or before settings load. */
   enabled: boolean;
-  /** v1.33: false = Chrome on-device, true = Gemini Live. */
-  preferAi: boolean;
+  /** System on-device, optional TinyASR on-device, or opt-in Gemini Live. */
+  engine: LiveTranscriptEngine;
   /**
    * v1.33: inside the in-page iframe, a `not-allowed`/
    * `service-not-allowed` recognition error is the page's Permissions-Policy
@@ -178,6 +189,21 @@ type DeviceRuntime = {
   inPageFrame: boolean;
 };
 
+type TinyasrHookSession = {
+  id: number;
+  take: TinyasrTake;
+  closed: boolean;
+  stopping: boolean;
+};
+
+type TinyasrRuntime = {
+  mountedRef: MutableRefObject<boolean>;
+  tinyasrRef: MutableRefObject<TinyasrHookSession | null>;
+  engineRef: MutableRefObject<TinyasrEngine | null>;
+  runIdRef: MutableRefObject<number>;
+  setState: Dispatch<SetStateAction<LiveTranscriptSessionState>>;
+};
+
 function workletModuleUrl(): string {
   if (
     typeof chrome !== 'undefined' &&
@@ -186,6 +212,16 @@ function workletModuleUrl(): string {
     return chrome.runtime.getURL(LIVE_TRANSCRIBE_WORKLET_FILE);
   }
   return `/${LIVE_TRANSCRIBE_WORKLET_FILE}`;
+}
+
+function tinyasrWasmUrl(): string {
+  if (
+    typeof chrome !== 'undefined' &&
+    chrome.runtime?.getURL !== undefined
+  ) {
+    return chrome.runtime.getURL('tinyasr/tinyasr.wasm');
+  }
+  return '/tinyasr/tinyasr.wasm';
 }
 
 function isCurrent(runtime: LiveRuntime, session: LiveSession): boolean {
@@ -852,9 +888,115 @@ function startDeviceSession(
   }
 }
 
+function ensureTinyasrEngine(runtime: TinyasrRuntime): TinyasrEngine {
+  if (runtime.engineRef.current !== null) {
+    return runtime.engineRef.current;
+  }
+  const store = createIndexedDbTinyasrStore();
+  const engine = new TinyasrEngine({
+    getModel: () => store.read(),
+    workletUrl: workletModuleUrl(),
+    createAudioContext: () => new AudioContext({ sampleRate: 16_000 }),
+    requireNativeSampleRate: true,
+    wasmUrl: tinyasrWasmUrl(),
+  });
+  runtime.engineRef.current = engine;
+  return engine;
+}
+
+function disposeTinyasrEngine(runtime: TinyasrRuntime): void {
+  const engine = runtime.engineRef.current;
+  runtime.engineRef.current = null;
+  engine?.dispose();
+}
+
+function isCurrentTinyasr(
+  runtime: TinyasrRuntime,
+  session: TinyasrHookSession,
+): boolean {
+  return (
+    runtime.mountedRef.current &&
+    runtime.runIdRef.current === session.id &&
+    runtime.tinyasrRef.current === session &&
+    !session.closed
+  );
+}
+
+function closeTinyasrSession(
+  runtime: TinyasrRuntime,
+  session: TinyasrHookSession,
+): void {
+  if (session.closed) {
+    return;
+  }
+  session.closed = true;
+  try {
+    session.take.cancel();
+  } catch {
+    // Already finished or disposed.
+  }
+  if (runtime.tinyasrRef.current === session) {
+    runtime.tinyasrRef.current = null;
+  }
+}
+
+function failTinyasrSession(
+  runtime: TinyasrRuntime,
+  session: TinyasrHookSession,
+  message: string,
+): void {
+  if (session.closed) {
+    return;
+  }
+  if (isCurrentTinyasr(runtime, session)) {
+    runtime.setState((previous) =>
+      failed(previous, message, session.stopping),
+    );
+  }
+  closeTinyasrSession(runtime, session);
+}
+
+function finishTinyasrSession(
+  runtime: TinyasrRuntime,
+  session: TinyasrHookSession,
+): void {
+  if (session.closed || session.stopping) {
+    return;
+  }
+  session.stopping = true;
+  void session.take
+    .stop()
+    .then((finalText) => {
+      if (session.closed) {
+        return;
+      }
+      session.closed = true;
+      if (
+        runtime.mountedRef.current &&
+        runtime.runIdRef.current === session.id &&
+        runtime.tinyasrRef.current === session
+      ) {
+        const text = finalText.trim();
+        runtime.setState((previous) =>
+          settled({
+            ...previous,
+            finals: text.length > 0 ? [text] : [],
+            interim: '',
+          }),
+        );
+      }
+      if (runtime.tinyasrRef.current === session) {
+        runtime.tinyasrRef.current = null;
+      }
+    })
+    .catch(() => {
+      failTinyasrSession(runtime, session, TINYASR_ERROR_FAILED);
+    });
+}
+
 export function useLiveTranscript({
   enabled,
-  preferAi,
+  engine,
   inPageFrame = false,
 }: UseLiveTranscriptOptions): LiveTranscriptController {
   const [state, setState] = useState<LiveTranscriptSessionState>(INITIAL_STATE);
@@ -862,6 +1004,8 @@ export function useLiveTranscript({
     useState<DeviceSpeechAvailability | null>(null);
   const sessionRef = useRef<LiveSession | null>(null);
   const deviceRef = useRef<DeviceSession | null>(null);
+  const tinyasrRef = useRef<TinyasrHookSession | null>(null);
+  const tinyasrEngineRef = useRef<TinyasrEngine | null>(null);
   const runIdRef = useRef(0);
   const mountedRef = useRef(true);
 
@@ -878,6 +1022,13 @@ export function useLiveTranscript({
     setState,
     inPageFrame,
   };
+  const tinyasrRuntime: TinyasrRuntime = {
+    mountedRef,
+    tinyasrRef,
+    engineRef: tinyasrEngineRef,
+    runIdRef,
+    setState,
+  };
 
   useEffect(() => {
     mountedRef.current = true;
@@ -892,6 +1043,11 @@ export function useLiveTranscript({
       if (deviceSession !== null) {
         closeDeviceSession(deviceRuntime, deviceSession);
       }
+      const tinyasrSession = tinyasrRef.current;
+      if (tinyasrSession !== null) {
+        closeTinyasrSession(tinyasrRuntime, tinyasrSession);
+      }
+      disposeTinyasrEngine(tinyasrRuntime);
     };
     // Runtime/refs are stable across renders; cleanup only runs on unmount.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -909,13 +1065,17 @@ export function useLiveTranscript({
       if (previousDevice !== null) {
         closeDeviceSession(deviceRuntime, previousDevice);
       }
+      const previousTinyasr = tinyasrRef.current;
+      if (previousTinyasr !== null) {
+        closeTinyasrSession(tinyasrRuntime, previousTinyasr);
+      }
 
       if (!enabled) {
         setState(INITIAL_STATE);
         return;
       }
 
-      if (!preferAi) {
+      if (engine === 'device') {
         const support = resolveDeviceSpeechSupport();
         if (!support.onDevice || support.ctor === null) {
           setState({
@@ -970,6 +1130,62 @@ export function useLiveTranscript({
         return;
       }
 
+      if (engine === 'tinyasr') {
+        setState({
+          status: 'connecting',
+          interim: '',
+          finals: [],
+          error: null,
+          policyBlocked: false,
+        });
+        const tinyasrEngine = ensureTinyasrEngine(tinyasrRuntime);
+        let session!: TinyasrHookSession;
+        const take = tinyasrEngine.startTake(stream, {
+          onUpdate: (parts) => {
+            if (!isCurrentTinyasr(tinyasrRuntime, session)) {
+              return;
+            }
+            tinyasrRuntime.setState((previous) => ({
+              ...previous,
+              status: 'listening',
+              finals: parts.finals,
+              interim: parts.interim,
+            }));
+          },
+          onReady: () => {
+            if (!isCurrentTinyasr(tinyasrRuntime, session)) {
+              return;
+            }
+            tinyasrRuntime.setState((previous) => ({
+              ...previous,
+              status:
+                previous.status === 'error' ? previous.status : 'listening',
+            }));
+          },
+          onError: (message) => {
+            failTinyasrSession(tinyasrRuntime, session, message);
+          },
+        });
+        session = {
+          id,
+          take,
+          closed: false,
+          stopping: false,
+        };
+        tinyasrRef.current = session;
+        void take.ready.catch((error) => {
+          if (!isCurrentTinyasr(tinyasrRuntime, session)) {
+            return;
+          }
+          failTinyasrSession(
+            tinyasrRuntime,
+            session,
+            tinyasrEngineErrorMessage(error),
+          );
+        });
+        return;
+      }
+
       const session: LiveSession = {
         id,
         stream,
@@ -995,18 +1211,25 @@ export function useLiveTranscript({
       });
       void beginSession(runtime, session);
     },
-    // `runtime`/`deviceRuntime` are rebuilt each render from stable
-    // refs/setState; `enabled`, `preferAi`, `inPageFrame` and the stream are
-    // the inputs.
+    // `runtime`/`deviceRuntime`/`tinyasrRuntime` are rebuilt each render from
+    // stable refs/setState; `enabled`, `engine`, `inPageFrame` and the stream
+    // are the inputs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [enabled, preferAi, inPageFrame],
+    [enabled, engine, inPageFrame],
   );
 
   const stop = useCallback(() => {
-    if (preferAi) {
+    if (engine === 'gemini') {
       const session = sessionRef.current;
       if (session !== null) {
         finishSession(runtime, session);
+      }
+      return;
+    }
+    if (engine === 'tinyasr') {
+      const session = tinyasrRef.current;
+      if (session !== null) {
+        finishTinyasrSession(tinyasrRuntime, session);
       }
       return;
     }
@@ -1036,7 +1259,7 @@ export function useLiveTranscript({
       }, DEVICE_SPEECH_STOP_WAIT_MS);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [preferAi]);
+  }, [engine]);
 
   const clear = useCallback(() => {
     runIdRef.current += 1;
@@ -1047,6 +1270,10 @@ export function useLiveTranscript({
     const deviceSession = deviceRef.current;
     if (deviceSession !== null) {
       closeDeviceSession(deviceRuntime, deviceSession);
+    }
+    const tinyasrSession = tinyasrRef.current;
+    if (tinyasrSession !== null) {
+      closeTinyasrSession(tinyasrRuntime, tinyasrSession);
     }
     setState(INITIAL_STATE);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1060,16 +1287,26 @@ export function useLiveTranscript({
     }
   }, [clear, enabled]);
 
-  // Switching between device and Gemini mid-session is a boundary too: the
-  // new engine owns the next take, never the one already in flight.
+  // Switching engines mid-session is a boundary too: the new engine owns the
+  // next take, never the one already in flight. The old TinyASR worker/model
+  // is disposed so its RAM is released.
   useEffect(() => {
     clear();
-  }, [clear, preferAi]);
+    return () => {
+      const session = tinyasrRef.current;
+      if (session !== null) {
+        closeTinyasrSession(tinyasrRuntime, session);
+      }
+      disposeTinyasrEngine(tinyasrRuntime);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clear, engine]);
 
   // On-device pack status for the card/Settings hint. The device engine is
-  // the default; Gemini leaves this null because it never reads the pack.
+  // the default; TinyASR/Gemini leave this null because they never read the
+  // Chrome language pack.
   useEffect(() => {
-    if (preferAi) {
+    if (engine !== 'device') {
       setAvailability(null);
       return;
     }
@@ -1084,7 +1321,7 @@ export function useLiveTranscript({
     return () => {
       cancelled = true;
     };
-  }, [preferAi]);
+  }, [engine]);
 
   return {
     ...state,
@@ -1092,7 +1329,7 @@ export function useLiveTranscript({
       finals: state.finals,
       interim: state.interim,
     }),
-    engine: preferAi ? 'gemini' : 'device',
+    engine,
     availability,
     start,
     stop,

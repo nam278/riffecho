@@ -1,7 +1,7 @@
 ---
 title: RiffEcho Mobile — Spec
 status: approved
-last_updated: 2026-12-30
+last_updated: 2027-01-01
 document_type: product-spec
 ---
 
@@ -91,7 +91,7 @@ Những thứ này không tồn tại trên mobile. Vì vậy app mobile phải 
 | Game HUD | Hiện reward/ngộ/boss ngay trong Nghe chép + Luyện khi game bật |
 | Dịch | EN–VI: track VI có sẵn → `tlang=vi` → AI (theo lựa chọn); cache theo video |
 | Tra từ | Chọn text trong app → card definition + nghĩa VI + phát âm |
-| `/btw` | Chat sheet, context Câu này / Cả video, history trong phiên |
+| `/btw` | Chat sheet, context Câu này / Cả video, history trong phiên, nhập câu hỏi bằng giọng nói qua engine Máy nghe (`gemini > tinyasr > device`) |
 | Settings | 5 tab: Thiết lập chung, Dịch, Phụ đề, Luyện tập, AI |
 | Skin | Sổ tay (mặc định), Comic, Phòng thu, Tạp chí, Băng từ |
 | Share | PNG 1080×1350 qua share sheet của OS |
@@ -104,7 +104,7 @@ Những thứ này không tồn tại trên mobile. Vì vậy app mobile phải 
 | `chrome.storage.local` | IndexedDB qua `StorageAreaLike`; key AI trong Keychain/Keystore |
 | Background message router | Router/controller nội bộ trong app |
 | Content script player | YouTube IFrame Player API adapter |
-| Chrome on-device Web Speech | OS STT (`SpeechRecognizer` / `SFSpeechRecognizer`) hoặc Gemini Live |
+| Chrome on-device Web Speech | OS STT (`SpeechRecognizer` / `SFSpeechRecognizer`), optional TinyASR on-device WebAssembly engine, hoặc Gemini Live |
 | Chrome Translator | YouTube native/`tlang` + AI; bỏ on-device |
 | Side panel / in-page / popup | Home + Player + Journey + Settings |
 | Page subtitle | Mobile chỉ có **phụ đề trong video** vẽ trong Player (Xem, EN/VI, style dùng chung với extension; owner 2026-12-15); không có content script, không có thanh dưới video, không có placement toggle — xem §6.3/§6.7 |
@@ -399,7 +399,7 @@ type Route =
   - Lần đầu: sheet giải thích quyền micro + disclosure; xin quyền. Sheet chỉ mở khi bấm **Ghi âm**, không tự mở khi vào Luyện (2026-12-24).
   - Đang ghi: timer + waveform từ `AnalyserNode`; nút **Dừng**.
   - Dừng: tạo blob, hiện **Nghe giọng mình**; STT chạy live trong lúc ghi hoặc kết thúc khi dừng.
-- **Máy nghe** hiện partial transcript; badge engine **Trên máy** / **Gemini**.
+- **Máy nghe** hiện partial transcript; badge engine **Trên máy** / **TinyASR** / **Gemini**. Card hint model TinyASR khi chưa tải/đang tải/lỗi (`liveTranscriptCardHint`).
 - **Kiểm tra** chỉ bật khi có transcript không rỗng; diff target vs transcript; text-match.
 - **Thử lại** xoá take + transcript, không commit game.
 - **App chuyển nền (2026-12-24):** iOS báo inactive cả khi hiện hộp xin quyền và khi kéo Control Centre, nên chỉ bỏ take đang ghi (hoặc đang chuẩn bị ghi khi đã có quyền); take đã xong được giữ (đang phát thì dừng), kết quả Kiểm tra đang hiện bị xoá. Take mới không bao giờ mang kết quả của take cũ. Trang đã ẩn khi recorder vừa mở xong thì huỷ luôn, không ghi.
@@ -469,9 +469,10 @@ Năm tab trên mobile, giữ thứ tự và copy như extension:
    - Hint trạng thái: YouTube khả dụng / AI thiếu key.
 3. **Phụ đề** (owner request 2026-12-15, khôi phục tab đã bỏ 2026-12-13): bật/tắt **Phụ đề trong video** (`Settings.pageSubtitle`), xem trước chỉ surface **trong video**, và toàn bộ style dùng chung với extension — hai card **Tiếng Anh**/**Tiếng Việt** (phông chữ, độ đậm, nghiêng, màu chữ tự động/tuỳ chỉnh + hex, cỡ chữ 75–160%, kiểu viền tự động/không/đổ bóng/nổi/chìm/viền, độ đậm viền tự động/tuỳ chỉnh), card **Nền** (tự động trong suốt / tuỳ chỉnh màu + độ mờ), **Khôi phục mặc định** từng dòng và **Khôi phục tất cả**. Mobile **không có** placement toggle, preview thanh dưới video hay copy nhắc thanh dưới của extension (chỉ phụ đề trong video). Style lưu vào `Settings.pageSubtitleStyle` (cùng schema, cùng resolver `lib/page-subtitle-style`), áp ngay cho overlay lần mở Player kế tiếp; nút reset chỉ đổi style, không đổi bật/tắt.
 4. **Luyện tập** (cuối tab là nhóm **Mẫu câu**, §6.11)
-   - Engine Máy nghe: **Trên máy** (mặc định) / **Gemini** (switch `Ưu tiên AI`).
+   - Engine Máy nghe: **Trên máy** (mặc định; OS STT hoặc TinyASR tuỳ chọn) / **Gemini** (switch `Ưu tiên AI`, thắng mọi engine khác). Ưu tiên `gemini > tinyasr > device`.
    - Trạng thái OS STT: available / on-device / cần tải model / không hỗ trợ.
-   - Ngôn ngữ `en-US`.
+   - Card **TinyASR** (2027-01-01, dùng chung `components/TinyasrSettingsCard.tsx` với extension): toggle **Dùng TinyASR** (`Settings.aiLiveTinyasr`, mặc định tắt, disable khi Ưu tiên AI bật), badge trạng thái model (`Chưa tải model` / `Đang tải N%` / `Đã có model` / `Lỗi tải model`), hint nói model ~35 MB tải một lần từ `raw.githubusercontent.com` khi bật/tải và audio/văn bản học không rời máy, progress bar, nút **Tải model TinyASR (~35 MB)** / **Thử lại tải model**, nút **Xoá model TinyASR** (xoá IndexedDB + tắt engine), dòng license `TinyASR (Apache 2.0) · Silero VAD (MIT)`. Bật toggle khi model thiếu/lỗi bắt đầu tải ngay; mobile không cần quyền host. Model cache nằm trong IndexedDB WebView, không phải dữ liệu học.
+   - Ngôn ngữ `en-US` (TinyASR chạy `lang: 'en'`).
    - Gemini: key status (probe phân biệt đủ ba trạng thái: đã lưu / chưa có / **không đọc được key** — lỗi đọc storage không được đóng giả “chưa có key”, parity extension 2026-12-14; nút “Thêm key trong tab AI” chỉ hiện khi chưa có và ẩn khi đọc lỗi), model live qua Select thật như extension (#226).
    - Quyền micro: trạng thái + mở Settings hệ thống nếu bị từ chối vĩnh viễn.
    - TTS phát âm: nhóm **Phát âm** đặt sau các hàng Máy nghe theo mẫu Máy nghe — toggle **Ưu tiên AI** riêng, bật mới hiện Model phát âm + Giọng đọc (#232); engine cố định Gemini preset dùng `ai:key:gemini`, không phụ thuộc provider ở tab AI (bỏ gate capability + reason `unsupported`) — chuyển từ tab AI ở #226, giữ nguyên storage key `aiTtsEnabled`/`aiTtsVoice`/`aiTtsModel` và mặc định tắt như extension.
@@ -704,6 +705,7 @@ Danh sách port:
 | `features/translation/ai-translation*.ts`, `hooks/useRiffTranslation.ts`, `hooks/useTranslationPreference.ts`, `hooks/useSegmentTranslations.ts`, `translation-view.ts`, `youtube-translation.ts` | `features/translation/` | bỏ background messaging; gọi caption/AI trực tiếp |
 | `features/ai/copy.ts`, `features/translation/ai-translation.ts` | `features/translation/` | prompt + copy dùng chung |
 | `public/live-transcribe-worklet.js` | `public/` | |
+| `public/tinyasr/tinyasr.wasm`, `public/third-party/*` | `public/` | TinyASR optional on-device engine runtime + license notices; model files not bundled |
 | `app/sidepanel/style.css` token/skin | `styles/tokens.css`, `styles/skins/*.css` | tách khỏi layout panel |
 
 **Hook adaptation (bắt buộc):**
@@ -987,6 +989,13 @@ export type SpeechEngine = {
 - Android phải dùng inline (`popup: false`) để on-device hoạt động.
 - iOS: `SFSpeechRecognizer`; xin `NSSpeechRecognitionUsageDescription` + `NSMicrophoneUsageDescription`.
 
+**TinyASR engine (2027-01-01, tuỳ chọn):**
+
+- Chỉ khi `aiLiveTinyasr` bật và `aiLivePreferAi` tắt. Dùng chung `lib/tinyasr/` (core/model/view/engine/worker) với extension và `components/TinyasrSettingsCard.tsx`.
+- Runtime WASM `tinyasr.wasm` đi kèm app (`mobile/public/tinyasr/tinyasr.wasm` → `/tinyasr/tinyasr.wasm`); model `en-ru-uk` (~35 MB nén: `en-ru-uk.tzf.gz` + `silero_vad.onnx.gz`) không đóng gói, tải một lần từ `raw.githubusercontent.com` pin commit `c2e03f26442ab2e4b9e14c3919a85eede2f86d84`, kiểm tra đúng byte + SHA-256, lưu gzip trong IndexedDB (`riffecho-tinyasr`), xoá bằng **Xoá model TinyASR**. Chỉ tải từ toggle/nút tải.
+- `mobile/src/platform/tinyasr-model.ts` giữ một `TinyasrModelController` (probe chỉ đọc IndexedDB, không tự tải); `mobile/src/state/use-tinyasr-model.ts` là binding React; `mobile/src/platform/tinyasr-live.ts` tạo `TinyasrEngine` dùng worklet `live-transcribe-worklet.js` (resample 16 kHz như Gemini) và `createTinyasrLiveSession`. Một engine sống suốt các take trong Player (giữ model đã nạp), dispose khi rời Player/đổi engine. `use-live-transcript.ts` chọn engine qua `resolveLiveTranscriptEngine`; transcript lỗi/thiếu model hiện copy `TINYASR_ERROR_*` và không fallback ngầm. Không lưu audio/transcript.
+- Vercel-style asset: worker Vite đóng thành `assets/worker-*.js`; WebView loopback phục vụ file tĩnh; không thêm quyền native, không thêm plugin Capacitor.
+
 **Gemini engine:**
 
 - Chỉ khi `aiLivePreferAi` + có key.
@@ -1059,6 +1068,7 @@ Nguồn hiệu lực trên mobile:
 - History tối đa 12 lượt trong memory; không persist.
 - Mỗi tin có nút chép (≥44pt) như extension, dùng chung `components/ChatBubble.tsx`; không cần plugin Capacitor, không kéo được sheet từ nút này (owner 2026-12-24).
 - **Tạo context luyện nói** như extension (design spec §18), trong sheet Hỏi AI ở Player (về video) và ở Home (tình huống ngẫu nhiên); request và chữ dùng chung `lib/btw-practice.ts`, nút dùng chung `components/PracticeContextButton.tsx` (owner 2026-12-24).
+- **Nhập bằng giọng nói (2027-01-01, `mobile/src/state/use-btw-voice.ts` + `lib/btw-voice.ts`):** nút mic cạnh ô nhập của sheet Hỏi AI ở Player và Home; dùng đúng `useLiveTranscript`/engine Máy nghe đang chọn (`gemini > tinyasr > device`) và disclosure “Khi nói” (mobile đổi “hệ thống nhận dạng giọng nói”), không tạo engine thứ tư hay fallback ngầm. Bấm **Nói câu hỏi** → xin quyền micro hiện có (`checkMicPermission`/`requestMicPermission`, `denied` vẫn để `getUserMedia` quyết định như Luyện) → mở stream ngắn hạn; chữ interim/final ghép dần vào draft đã chốt lúc bắt đầu (không nhân đôi partial, tối đa 2.000 ký tự) và không tự gửi; tự dừng sau 30 giây. Đang nói thì ô nhập read-only và **Gửi**, **Thử lại**, ngữ cảnh, **Tạo context luyện nói**, **Giải thích câu này** bị khoá; đóng sheet, **New chat**, app ẩn/lên nền, unmount hoặc đổi engine huỷ phiên và nhả mic/worker/socket; lỗi engine giữ chữ đã nghe nếu có. Không ghi audio/transcript vào storage; chữ chỉ nằm trong draft/chat memory như trước.
 - Stop/New chat/video change → abort.
 - Custom system prompt từ Settings; freeze ở lượt đầu.
 
@@ -1312,7 +1322,7 @@ Exit:
 
 - Parity matrix P3 xanh: các hàng Game đầy đủ + Hành trình + Tàng Kinh Các (#178/#179), Dịch YouTube + AI + cache (#181/#182), Lookup + `/btw` + TTS (#183/#184), Share PNG (#180), hidden commands (#179) đều ✅ theo bằng chứng từng ticket; smoke lại ở exit trên simulator: Hành trình hiện Quyển 2 “Hậu Thỉnh Kinh” (9 chặng, boss/portrait gốc, thẻ Tôn Ngộ Không) và sheet chặng mở đúng trang kinh.
 - Share PNG mở share sheet thật trên simulator (#180: đủ 3 loại thẻ + chia sẻ theo dòng ngộ); module share không đổi từ #180 tới exit.
-- Disclosure audit (#185): rà toàn bộ egress trong `mobile/src` — chat completions chỉ nằm ở dịch/gloss (kênh AI tường minh hoặc Tự động + Ưu tiên AI, lỗi hiện hint, không silent) và `/btw` (cổng `aiBtwEnabled` + probe cấu hình, khoá thì chỉ hiện hint); TTS chỉ khi `aiTtsEnabled` và nhấn loa; token Gemini Live chỉ khi **Ưu tiên AI** bật; catalog model chỉ tải lười ở lần dùng AI tường minh đầu tiên (OpenCode Go) hoặc khi mở tab AI (probe ở Player/Home chỉ đọc key presence); dictionary chỉ nhận text do người chọn (≤500 ký tự). Không có điểm gọi AI/ngoài nào khác. **Cập nhật #209 (2026-12-13):** thêm một đường text do người dùng chủ động kích hoạt — từ khoá ở ô tìm kiếm trên Home mobile gửi tới `youtube.com` (InnerTube search qua native HTTP) khi bấm Tìm; kết quả chỉ ở memory, không lưu. Ngoài các đường trên, không có egress nào khác. **Cập nhật 2026-12-24 (#252):** cùng đường tìm YouTube đó nay gửi thêm, chỉ khi người học chạm: từ khoá khi chọn tab **Playlist**, và id playlist (kèm token trang kế) khi mở một playlist hay dán link playlist. **Cập nhật 2026-12-30:** kiểm tra Usage OpenCode Go (parity extension, §6.7 mục 5) gửi chính key OpenCode Go đã lưu tới `opencode.ai/inference/go/v1/usage` khi mở tab AI (provider OpenCode Go, đã lưu key) hoặc bấm **Kiểm tra key**; không gửi văn bản học, audio hay transcript, không lưu số liệu usage; Gemini/manual/chưa có key/tab AI đóng không phát sinh request.
+- Disclosure audit (#185): rà toàn bộ egress trong `mobile/src` — chat completions chỉ nằm ở dịch/gloss (kênh AI tường minh hoặc Tự động + Ưu tiên AI, lỗi hiện hint, không silent) và `/btw` (cổng `aiBtwEnabled` + probe cấu hình, khoá thì chỉ hiện hint); TTS chỉ khi `aiTtsEnabled` và nhấn loa; token Gemini Live chỉ khi **Ưu tiên AI** bật; catalog model chỉ tải lười ở lần dùng AI tường minh đầu tiên (OpenCode Go) hoặc khi mở tab AI (probe ở Player/Home chỉ đọc key presence); dictionary chỉ nhận text do người chọn (≤500 ký tự). Không có điểm gọi AI/ngoài nào khác. **Cập nhật #209 (2026-12-13):** thêm một đường text do người dùng chủ động kích hoạt — từ khoá ở ô tìm kiếm trên Home mobile gửi tới `youtube.com` (InnerTube search qua native HTTP) khi bấm Tìm; kết quả chỉ ở memory, không lưu. Ngoài các đường trên, không có egress nào khác. **Cập nhật 2026-12-24 (#252):** cùng đường tìm YouTube đó nay gửi thêm, chỉ khi người học chạm: từ khoá khi chọn tab **Playlist**, và id playlist (kèm token trang kế) khi mở một playlist hay dán link playlist. **Cập nhật 2026-12-30:** kiểm tra Usage OpenCode Go (parity extension, §6.7 mục 5) gửi chính key OpenCode Go đã lưu tới `opencode.ai/inference/go/v1/usage` khi mở tab AI (provider OpenCode Go, đã lưu key) hoặc bấm **Kiểm tra key**; không gửi văn bản học, audio hay transcript, không lưu số liệu usage; Gemini/manual/chưa có key/tab AI đóng không phát sinh request. **Cập nhật 2027-01-01 (TinyASR):** thêm một đường tải dữ liệu tĩnh do người học chủ động bật/bấm — hai file model TinyASR (~35 MB) từ `raw.githubusercontent.com` (GitHub raw); không gửi audio, transcript hay văn bản học; model lưu IndexedDB trên máy và xoá được trong Cài đặt → Luyện tập; nhận dạng sau đó chạy hoàn toàn trên máy bằng WASM đi kèm app, không phát sinh request mạng lúc ghi. **Cùng ngày (`/btw` voice):** nút mic trong sheet Hỏi AI dùng đúng engine Máy nghe đã chọn; với engine on-device/TinyASR audio ở lại máy, chỉ khi bật **Ưu tiên AI** + có key Gemini mới stream audio tới Gemini Live như Luyện; chữ chỉ vào draft, không tự gửi, huỷ khi đóng/ẩn/New chat/đổi engine, không lưu audio/transcript.
 - Extension chỉ bị đụng ở dùng chung đã thống nhất: `lib/lookup.ts` thêm `fetchImpl` tuỳ chọn (#183, mặc định `fetch` — hành vi extension không đổi) và `components/PreferenceToggle` thêm `className` tuỳ chọn (#184). Full lane ở exit: root compile + 75 files/1445 tests xanh; mobile 43 files/363 tests + build xanh.
 - Tồn đọng trung thực, chờ máy thật/P4: transcript OS STT và Gemini Live với giọng thật (simulator không khởi tạo được OS STT, mic mock câm); nghe được thật phát âm OS/Gemini TTS; dedupe game liên-mod end-to-end; hiển thị trực quan video có track VI native; Android và store (P4).
 
@@ -1376,7 +1386,7 @@ Một bản mobile được coi là “xong v1” khi:
 - [ ] Luyện ghi/nghe/STT/check đúng; pause trước ghi; không lưu audio.
 - [ ] Game 3 quyển, HUD, Hành trình, Tàng Kinh Các, share hoạt động.
 - [ ] Dịch YouTube + AI đúng nguồn; không silent AI.
-- [ ] Lookup + `/btw` hoạt động; không lưu chat/lookup.
+- [ ] Lookup + `/btw` hoạt động (kể cả nhập câu hỏi bằng giọng nói qua engine Máy nghe, không lưu audio/transcript/chat/lookup).
 - [ ] Settings 5 tab (có Phụ đề — chỉ in-video); 5 skin; theme đúng sau restart.
 - [ ] Không có `chrome.*` trong bundle; không import extension UI.
 - [ ] API key trong secure storage; không log.

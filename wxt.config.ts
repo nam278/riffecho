@@ -33,6 +33,12 @@ export default defineConfig({
     action: {
       default_title: 'Mở RiffEcho',
     },
+    // TinyASR (opt-in on-device Máy nghe) compiles its bundled WebAssembly in
+    // the extension page's worker; scripts themselves stay self-only.
+    content_security_policy: {
+      extension_pages:
+        "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'",
+    },
     // The in-page host embeds the existing side panel app from a YouTube
     // content script. Keep the exposure scoped to YouTube (the host itself
     // only mounts on `/watch`); the iframe is cross-origin, so the page cannot

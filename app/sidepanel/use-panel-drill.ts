@@ -21,6 +21,7 @@ import {
   sampleStartAction,
   transitionPlayback,
 } from '@/features/drill/drill-playback-policy';
+import { resolveLiveTranscriptEngine } from '@/lib/live-transcribe';
 import { useDrill } from '@/features/drill/hooks/useDrill';
 import { useDrillPlayback } from '@/features/drill/hooks/useDrillPlayback';
 import { useLiveTranscript } from '@/features/drill/hooks/useLiveTranscript';
@@ -70,18 +71,24 @@ export function usePanelDrill(
   // to the drill machine.
   const drill = useDrill();
   // Live text attaches to the take. The device default needs Chrome's
-  // on-device engine; the Gemini opt-in still needs the provider capability
-  // (never a provider id). A disabled engine never starts recognition, and the
-  // local recording is never touched.
-  const liveEngine = state.aiProvider.preferAi ? 'gemini' : 'device';
+  // on-device engine; TinyASR is optional on-device (its missing model
+  // surfaces as a hint/error at take time); the Gemini opt-in still needs the
+  // provider capability (never a provider id). A disabled engine never starts
+  // recognition, and the local recording is never touched.
+  const liveEngine = resolveLiveTranscriptEngine({
+    preferAi: state.aiProvider.preferAi,
+    tinyasr: state.aiProvider.tinyasr,
+  });
   const liveSupported =
     state.aiProvider.ready &&
     (liveEngine === 'gemini'
       ? state.aiProvider.supportsLiveTranscription
-      : resolveDeviceSpeechSupport().onDevice);
+      : liveEngine === 'tinyasr'
+        ? true
+        : resolveDeviceSpeechSupport().onDevice);
   const liveTranscript = useLiveTranscript({
     enabled: liveSupported,
-    preferAi: state.aiProvider.preferAi,
+    engine: liveEngine,
     inPageFrame: options.inPageFrame,
   });
   const recorder = useRecorder({

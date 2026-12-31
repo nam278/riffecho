@@ -82,6 +82,15 @@ describe('liveTranscriptDisclosure', () => {
     expect(copy).toContain('không lưu âm thanh hay bản chép');
   });
 
+  it('names TinyASR as the on-device engine when it is chosen', () => {
+    const copy = liveTranscriptDisclosure('tinyasr');
+
+    expect(copy).toContain('TinyASR');
+    expect(copy).not.toContain('Google');
+    expect(copy).not.toContain('Chrome');
+    expect(copy).toContain('âm thanh chỉ ở trên máy');
+  });
+
   it('names Google Gemini only when the AI engine is chosen', () => {
     const copy = liveTranscriptDisclosure('gemini');
 
@@ -170,6 +179,41 @@ describe('liveTranscriptCardHint', () => {
         engine: 'device',
         supported: true,
         availability: null,
+      }),
+    ).toBeNull();
+  });
+
+  it('points a missing TinyASR model at Settings → Luyện tập', () => {
+    expect(
+      liveTranscriptCardHint({
+        engine: 'tinyasr',
+        supported: true,
+        availability: null,
+        tinyasrModel: 'missing',
+      }),
+    ).toBe('Model TinyASR chưa tải — tải trong Cài đặt → Luyện tập.');
+    expect(
+      liveTranscriptCardHint({
+        engine: 'tinyasr',
+        supported: true,
+        availability: null,
+        tinyasrModel: 'downloading',
+      }),
+    ).toBe('Đang tải model TinyASR…');
+    expect(
+      liveTranscriptCardHint({
+        engine: 'tinyasr',
+        supported: true,
+        availability: null,
+        tinyasrModel: 'error',
+      }),
+    ).toContain('Không tải được model TinyASR');
+    expect(
+      liveTranscriptCardHint({
+        engine: 'tinyasr',
+        supported: true,
+        availability: null,
+        tinyasrModel: 'ready',
       }),
     ).toBeNull();
   });

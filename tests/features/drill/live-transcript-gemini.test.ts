@@ -85,7 +85,7 @@ beforeEach(async () => {
     },
   });
   function Probe() {
-    live = useLiveTranscript({ enabled: true, preferAi: true });
+    live = useLiveTranscript({ enabled: true, engine: 'gemini' });
     return null;
   }
   root = createRoot(document.createElement('div'));

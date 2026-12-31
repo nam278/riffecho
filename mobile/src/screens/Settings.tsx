@@ -53,6 +53,8 @@ import type {
 } from '@riff/lib/storage';
 
 import { PreferenceToggle } from '@riff/components/PreferenceToggle';
+import { TinyasrSettingsCard } from '@riff/components/TinyasrSettingsCard';
+import { tinyasrSettingsView } from '@riff/lib/tinyasr/view';
 import { Badge } from '@riff/components/ui/badge';
 import { Button } from '@riff/components/ui/button';
 import { Progress } from '@riff/components/ui/progress';
@@ -114,6 +116,7 @@ import {
   PREFER_AI_HINT,
   SPEAKING_FOOTER_HINT,
 } from '@/state/speaking-view';
+import { useTinyasrModel } from '@/state/use-tinyasr-model';
 import {
   SETTINGS_TABS,
   SKIN_OPTIONS,
@@ -703,6 +706,7 @@ function SpeakingSection({
   const [keyProbe, setKeyProbe] = useState<GeminiKeyProbe | null>(null);
   /** A key saved below is read again. */
   const [keyNonce, setKeyNonce] = useState(0);
+  const tinyasrModel = useTinyasrModel();
 
   useEffect(() => {
     let cancelled = false;
@@ -730,6 +734,24 @@ function SpeakingSection({
   const deviceView = osSpeechStatusView(osAvailability);
   const keyView = geminiKeyStatusView(keyProbe);
   const micView = micPermissionView(micState);
+  const tinyasrView = tinyasrSettingsView({
+    preferAi: settings.aiLivePreferAi,
+    enabled: settings.aiLiveTinyasr,
+    model: tinyasrModel,
+  });
+  const changeTinyasr = (checked: boolean) => {
+    if (
+      checked &&
+      (tinyasrModel.status === 'missing' || tinyasrModel.status === 'error')
+    ) {
+      tinyasrModel.download();
+    }
+    onPatch({ aiLiveTinyasr: checked });
+  };
+  const removeTinyasr = () => {
+    tinyasrModel.remove();
+    onPatch({ aiLiveTinyasr: false });
+  };
 
   return (
     <div className="flex flex-col gap-2.5">
@@ -759,6 +781,14 @@ function SpeakingSection({
           Ngôn ngữ: English (en-US)
         </p>
       </div>
+
+      <TinyasrSettingsCard
+        checked={settings.aiLiveTinyasr}
+        onChange={changeTinyasr}
+        onDownload={tinyasrModel.download}
+        onRemove={removeTinyasr}
+        view={tinyasrView}
+      />
 
       <div className="flex flex-col gap-1.5 rounded-lg border-2 border-foreground/20 bg-muted/40 p-2">
         <div className="flex items-center justify-between gap-2">

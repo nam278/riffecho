@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { sendRouteMessage } from '@/app/sidepanel/messaging';
 import { useBtwPreference } from '@/features/ai/hooks/useBtwPreference';
 import { useAiConfig } from '@/features/ai/hooks/useAiConfig';
+import { useBtwVoice } from '@/features/ai/hooks/useBtwVoice';
 import { usePopupBtwChat } from '@/features/ai/hooks/usePopupBtwChat';
 import { useSpeakingSettings } from '@/features/ai/hooks/useSpeakingSettings';
 import { useDictationIgnoreEdgeExtrasPreference } from '@/features/dictation/hooks/useDictationIgnoreEdgeExtrasPreference';
@@ -104,6 +105,14 @@ export function usePopupController() {
     ),
   });
   const popupBtw = usePopupBtwChat({ ai: aiConfig });
+  const btwVoice = useBtwVoice({
+    open: popupBtw.open,
+    draft: popupBtw.conversation.draft,
+    onDraftChange: popupBtw.setDraft,
+    disabled: popupBtw.conversation.status === 'loading',
+    surface: 'popup',
+    inPageFrame: false,
+  });
   const speakingSettings = useSpeakingSettings();
   const deviceSpeech = useDeviceSpeech();
   const showLookupInput = popupLookupInputVisible(
@@ -266,6 +275,11 @@ export function usePopupController() {
     speaking: {
       preferAi: speakingSettings.preferAi,
       setPreferAi: speakingSettings.setPreferAi,
+      tinyasr: speakingSettings.tinyasr,
+      setTinyasr: speakingSettings.setTinyasr,
+      removeTinyasr: speakingSettings.removeTinyasr,
+      tinyasrModel: speakingSettings.tinyasrModel,
+      downloadTinyasr: speakingSettings.tinyasrModel.download,
       availability: deviceSpeech.availability,
       installSupported: deviceSpeech.installSupported,
       installing: deviceSpeech.installing,
@@ -289,6 +303,7 @@ export function usePopupController() {
     aiConfig,
     lookup,
     popupBtw,
+    btwVoice,
     showLookupInput,
     inPageGate,
     openSidePanel,

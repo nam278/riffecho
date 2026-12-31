@@ -1682,6 +1682,32 @@ describe('index migration', () => {
     expect((await storage.getIndex()).settings.aiLivePreferAi).toBe(true);
   });
 
+  it('stores the optional TinyASR switch, defaulting older indexes off', async () => {
+    const area = createMemoryArea();
+    const legacySettings: Record<string, unknown> = {
+      ...DEFAULT_SETTINGS,
+      uiLang: 'en',
+    };
+    delete legacySettings.aiLiveTinyasr;
+    area.data.set(INDEX_KEY, {
+      version: 1,
+      videoIds: [],
+      settings: legacySettings,
+    });
+    const legacy = await createRiffStorage(area).getIndex();
+    expect(legacy.settings.aiLiveTinyasr).toBe(false);
+
+    const storage = createRiffStorage(area);
+    await storage.updateSettings({ aiLiveTinyasr: true });
+    expect((await storage.getIndex()).settings.aiLiveTinyasr).toBe(true);
+    for (const invalid of ['yes', 1, null, {}]) {
+      await expect(
+        storage.updateSettings({ aiLiveTinyasr: invalid as never }),
+      ).rejects.toBeInstanceOf(StorageValidationError);
+    }
+    expect((await storage.getIndex()).settings.aiLiveTinyasr).toBe(true);
+  });
+
   it('resets a corrupt index safely when there are no videos', async () => {
     const area = createMemoryArea();
     area.data.set(INDEX_KEY, 'not-an-index');

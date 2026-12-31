@@ -20,6 +20,7 @@ import { idleCheck } from '@/components/idle-check';
 import { RateToggle } from '@/components/RateToggle';
 import { SentenceNavRow } from '@/components/SentenceNavRow';
 import { LiveTranscriptPanel } from '@/features/drill/components/LiveTranscriptPanel';
+import { useTinyasrModel } from '@/features/tinyasr/useTinyasrModel';
 import type { DrillCheckGate } from '@/features/drill/drill-check';
 import type { DeviceSpeechAvailability } from '@/lib/device-speech';
 import type { DictationResult } from '@/lib/dictation';
@@ -203,11 +204,13 @@ export function GuidedDrillCard({
       hasTake ||
       recorder.stage === 'recording' ||
       saving);
+  const tinyasrModel = useTinyasrModel();
   const liveHint = live.ready
     ? liveTranscriptCardHint({
         engine: live.engine,
         supported: live.supported,
         availability: live.availability,
+        tinyasrModel: tinyasrModel.status,
         inPageFrame,
       })
     : null;
