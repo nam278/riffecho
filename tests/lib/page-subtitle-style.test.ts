@@ -24,10 +24,10 @@ function style(overrides: Partial<PageSubtitleStyle> = {}): PageSubtitleStyle {
 }
 
 describe('page subtitle style defaults', () => {
-  it('defaults to the YouTube-style drop shadow before any customisation', () => {
+  it('defaults to Inter and the YouTube-style drop shadow before any customisation', () => {
     expect(DEFAULT_PAGE_SUBTITLE_STYLE).toEqual({
       en: {
-        fontFamily: 'youtube',
+        fontFamily: 'inter',
         fontWeight: 500,
         italic: false,
         color: 'auto',
@@ -36,7 +36,7 @@ describe('page subtitle style defaults', () => {
         edge: 'auto',
       },
       vi: {
-        fontFamily: 'youtube',
+        fontFamily: 'inter',
         fontWeight: 400,
         italic: true,
         color: 'auto',
@@ -71,15 +71,17 @@ describe('page subtitle style defaults', () => {
     );
   });
 
-  it('lists the five font presets with concrete stacks', () => {
+  it('lists the six font presets with concrete stacks', () => {
     expect(PAGE_SUBTITLE_FONT_FAMILIES).toEqual([
       'youtube',
+      'inter',
       'nunito',
       'bangers',
       'serif',
       'mono',
     ]);
     expect(PAGE_SUBTITLE_FONT_STACKS.youtube).toContain('Roboto');
+    expect(PAGE_SUBTITLE_FONT_STACKS.inter).toContain('Inter');
     expect(PAGE_SUBTITLE_FONT_STACKS.nunito).toContain('Nunito Variable');
     expect(PAGE_SUBTITLE_FONT_STACKS.bangers).toContain('Bangers');
     expect(PAGE_SUBTITLE_FONT_STACKS.serif).toContain('Georgia');
@@ -98,7 +100,7 @@ describe('resolvePageSubtitleStyle', () => {
     expect(resolved).toEqual({
       en: {
         color: '#ffffff',
-        fontFamily: PAGE_SUBTITLE_FONT_STACKS.youtube,
+        fontFamily: PAGE_SUBTITLE_FONT_STACKS.inter,
         fontWeight: 500,
         fontStyle: 'normal',
         sizeScale: 1,
@@ -107,7 +109,7 @@ describe('resolvePageSubtitleStyle', () => {
       },
       vi: {
         color: '#ffffff',
-        fontFamily: PAGE_SUBTITLE_FONT_STACKS.youtube,
+        fontFamily: PAGE_SUBTITLE_FONT_STACKS.inter,
         fontWeight: 400,
         fontStyle: 'italic',
         sizeScale: 1,

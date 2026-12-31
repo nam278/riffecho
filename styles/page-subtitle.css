@@ -49,15 +49,15 @@
   --riff-ps-en-color: var(--riff-page-subtitle-fg);
   --riff-ps-vi-color: var(--riff-page-subtitle-muted);
   --riff-ps-en-font-family:
+    "Inter",
     "Roboto",
-    "YouTube Sans",
     system-ui,
     -apple-system,
     "Segoe UI",
     sans-serif;
   --riff-ps-vi-font-family:
+    "Inter",
     "Roboto",
-    "YouTube Sans",
     system-ui,
     -apple-system,
     "Segoe UI",

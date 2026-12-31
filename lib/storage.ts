@@ -744,7 +744,7 @@ function pageSubtitleLineStyleSchema(
 ) {
   return z
     .object({
-      fontFamily: z.enum(PAGE_SUBTITLE_FONT_FAMILIES).default('youtube'),
+      fontFamily: z.enum(PAGE_SUBTITLE_FONT_FAMILIES).default('inter'),
       fontWeight: z
         .number()
         .int()

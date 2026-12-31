@@ -48,6 +48,7 @@ export const PAGE_SUBTITLE_FONT_OPTIONS: ReadonlyArray<{
   label: string;
 }> = [
   { value: 'youtube', label: 'YouTube (Roboto)' },
+  { value: 'inter', label: 'Inter' },
   { value: 'nunito', label: 'Nunito' },
   { value: 'bangers', label: 'Bangers' },
   { value: 'serif', label: 'Serif' },
