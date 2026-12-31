@@ -184,7 +184,14 @@ describe('Giải thích câu này', () => {
           signals.push(signal as AbortSignal);
           return new Promise<never>(() => undefined);
         },
+        storage: { getAiKey: async () => null },
         triggerRef: { current: trigger },
+        ttsSettings: {
+          aiTtsEnabled: false,
+          aiTtsVoice: 'Kore',
+          aiTtsModel: 'gemini-3.8-flash-lite-tts',
+          kittenTtsVoice: 'Eleanor',
+        },
       }),
     );
     await render(element);

@@ -27,10 +27,10 @@
  * `pagehide`/`visibilitychange` flush. This module contains no timers.
  */
 
-import { KITTEN_TTS_DEFAULT_VOICE } from './kitten-tts/core';
 import { z } from 'zod';
 
 import { fnv1a } from './hash';
+import { KITTEN_TTS_DEFAULT_VOICE } from './kitten-tts/core';
 import {
   DEFAULT_AI_EFFORT,
   DEFAULT_AI_MODEL_ID,

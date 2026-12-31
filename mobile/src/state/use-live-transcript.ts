@@ -76,9 +76,6 @@ export function useLiveTranscript(
 
   const sessionRef = useRef<LiveSessionHandle | null>(null);
   const failedRef = useRef(false);
-  // Set when the settings probe itself failed: starting would silently run
-  // the default device engine while Ưu tiên AI may be on — surface instead.
-  const probeFailedRef = useRef(false);
   const interimRef = useRef('');
   // Engine chosen by the latest Settings read. Settings writes are watched
   // live, and each take also re-reads the choice before starting.
@@ -97,7 +94,6 @@ export function useLiveTranscript(
   const loadEngineChoice = useCallback(async (): Promise<LiveTranscriptEngine | null> => {
     try {
       const settings = (await storage.getIndex()).settings;
-      probeFailedRef.current = false;
       return resolveLiveTranscriptEngine({
         preferAi: settings.aiLivePreferAi,
         tinyasr: settings.aiLiveTinyasr === true,
@@ -105,7 +101,6 @@ export function useLiveTranscript(
     } catch {
       // Never swallow: falling back to the device engine here would run a
       // different engine than Settings chose, with no visible trace.
-      probeFailedRef.current = true;
       return null;
     }
   }, [storage]);

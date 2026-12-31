@@ -3143,7 +3143,14 @@ export function PlayerScreen({
               : undefined
           }
           onExplain={requestSentenceExplanation}
+          storage={storage}
           triggerRef={explainTriggerRef}
+          ttsSettings={{
+            aiTtsEnabled: readyPlayer.aiTtsEnabled,
+            aiTtsVoice: readyPlayer.aiTtsVoice,
+            aiTtsModel: readyPlayer.aiTtsModel,
+            kittenTtsVoice: readyPlayer.kittenTtsVoice,
+          }}
         />
       ) : null}
 

@@ -1053,7 +1053,9 @@ export function ArticleScreen({
           onExplain={requestSentenceExplanation}
           onLookup={explainAllowLookup ? lookupFromExplain : undefined}
           sentence={explainSentence}
+          storage={storage}
           triggerRef={headerRef}
+          ttsSettings={settings ?? DEFAULT_LOOKUP_SETTINGS}
         />
       ) : null}
 

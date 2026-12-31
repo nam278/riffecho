@@ -32,9 +32,9 @@ export function getMobileKittenTtsEngine(): KittenTtsEngine {
 }
 
 export const mobileLocalTts: KittenTtsLocalTts = {
-  async synthesize(text) {
+  async synthesize(text, options) {
     try {
-      const audio = await getMobileKittenTtsEngine().synthesize(text);
+      const audio = await getMobileKittenTtsEngine().synthesize(text, options);
       return {
         ok: true,
         audioBase64: audio.audioBase64,
