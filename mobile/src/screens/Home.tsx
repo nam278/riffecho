@@ -1153,6 +1153,7 @@ export function HomeScreen({
             aiTtsEnabled: settings.aiTtsEnabled,
             aiTtsVoice: settings.aiTtsVoice,
             aiTtsModel: settings.aiTtsModel,
+            kittenTtsVoice: settings.kittenTtsVoice,
           }}
         />
       ) : null}

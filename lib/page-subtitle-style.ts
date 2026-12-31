@@ -14,6 +14,7 @@
 
 export const PAGE_SUBTITLE_FONT_FAMILIES = [
   'youtube',
+  'inter',
   'nunito',
   'bangers',
   'serif',
@@ -88,6 +89,8 @@ export const PAGE_SUBTITLE_FONT_STACKS: Record<
 > = {
   youtube:
     '"Roboto", "YouTube Sans", system-ui, -apple-system, "Segoe UI", sans-serif',
+  inter:
+    '"Inter", "Roboto", system-ui, -apple-system, "Segoe UI", sans-serif',
   nunito:
     '"Nunito Variable", "Nunito", ui-rounded, system-ui, sans-serif',
   bangers: '"Bangers", "YouTube Sans", system-ui, sans-serif',
@@ -102,7 +105,7 @@ export const PAGE_SUBTITLE_FONT_STACKS: Record<
  */
 export const DEFAULT_PAGE_SUBTITLE_STYLE: PageSubtitleStyle = {
   en: {
-    fontFamily: 'youtube',
+    fontFamily: 'inter',
     fontWeight: 500,
     italic: false,
     color: 'auto',
@@ -111,7 +114,7 @@ export const DEFAULT_PAGE_SUBTITLE_STYLE: PageSubtitleStyle = {
     edge: 'auto',
   },
   vi: {
-    fontFamily: 'youtube',
+    fontFamily: 'inter',
     fontWeight: 400,
     // Owner request 2026-12-15: Vietnamese subtitles default to italic.
     italic: true,

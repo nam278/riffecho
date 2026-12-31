@@ -1,0 +1,17 @@
+kitten-tts-2-browser
+Copyright 2026 the kitten-tts-2-browser authors
+
+This product is an unofficial JavaScript port of parts of the following works and includes data taken from
+them. It is not made or endorsed by their authors.
+
+  KittenTTS (kittenml 0.9.8), Copyright KittenML / Stellon Labs, Apache License 2.0
+    https://github.com/KittenML/KittenTTS
+  misaki 0.9.4, Copyright hexgrad, Apache License 2.0
+    https://github.com/hexgrad/misaki
+  spaCy 3.8 and thinc 8.3, Copyright (C) 2016-2024 ExplosionAI GmbH, 2016 spaCy GmbH, 2015 Matthew Honnibal, MIT
+    https://github.com/explosion/spaCy  https://github.com/explosion/thinc
+  en_core_web_sm 3.8.0, Copyright 2021 ExplosionAI GmbH, MIT
+    https://github.com/explosion/spacy-models
+
+THIRD_PARTY_NOTICES.md says which file comes from which work and what was changed. The licence texts are in
+the licenses/ folder.

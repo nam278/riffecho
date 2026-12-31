@@ -92,6 +92,7 @@ export function createSecureRoutingArea(
   }
 
   return {
+    onChanged: base.onChanged,
     async get(keys) {
       if (keys === undefined || keys === null) {
         const baseAll = await base.get();

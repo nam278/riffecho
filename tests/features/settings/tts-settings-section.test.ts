@@ -8,9 +8,11 @@ const fake = vi.hoisted(() => ({
     ttsEnabled: false,
     ttsVoice: 'Kore',
     ttsModel: 'gemini-3.8-flash-lite-tts',
+    kittenVoice: 'Eleanor',
     setTtsEnabled: vi.fn(),
     chooseTtsVoice: vi.fn(),
     chooseTtsModel: vi.fn(),
+    chooseKittenVoice: vi.fn(),
   },
 }));
 
@@ -56,6 +58,8 @@ describe('TtsSettingsSection (#232 mirror of Máy nghe)', () => {
     expect(el.textContent).toContain('Ưu tiên AI');
     expect(el.querySelector('[aria-label="Model phát âm Google Gemini"]')).toBeNull();
     expect(el.querySelector('[aria-label="Giọng đọc Google Gemini"]')).toBeNull();
+    expect(el.textContent).toContain('Kitten TTS 2 Nano');
+    expect(el.querySelector('[aria-label="Giọng đọc Kitten"]')).not.toBeNull();
   });
 
   it('reveals the model and voice selects while Ưu tiên AI is on', async () => {

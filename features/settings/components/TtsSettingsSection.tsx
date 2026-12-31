@@ -1,3 +1,4 @@
+import { KittenTtsSettingsCard } from '@/components/KittenTtsSettingsCard';
 import { Label } from '@/components/ui/label';
 import {
   Select,
@@ -8,8 +9,10 @@ import {
 } from '@/components/ui/select';
 import { PreferenceToggle } from '@/components/PreferenceToggle';
 import { useTtsSettings } from '@/features/ai/hooks/useTtsSettings';
+import { useKittenTtsModel } from '@/features/kitten-tts/useKittenTtsModel';
 import { ttsModelOptions } from '@/features/ai/settings-view';
 import { GEMINI_TTS_MODEL_ID, GEMINI_TTS_VOICES } from '@/lib/ai';
+import { kittenTtsSettingsView } from '@/lib/kitten-tts/view';
 
 const TTS_VOICE_ITEMS = GEMINI_TTS_VOICES.map((voice) => ({
   value: voice,
@@ -33,6 +36,8 @@ const TTS_MODEL_ITEMS = TTS_MODEL_OPTIONS.map((model) => ({
  */
 export function TtsSettingsSection() {
   const tts = useTtsSettings();
+  const kittenModel = useKittenTtsModel();
+  const kittenView = kittenTtsSettingsView(kittenModel);
 
   return (
     <div className="flex flex-col gap-2.5">
@@ -132,6 +137,14 @@ export function TtsSettingsSection() {
           </p>
         </div>
       ) : null}
+
+      <KittenTtsSettingsCard
+        onDownload={kittenModel.download}
+        onRemove={kittenModel.remove}
+        onVoiceChange={tts.chooseKittenVoice}
+        view={kittenView}
+        voice={tts.kittenVoice}
+      />
     </div>
   );
 }

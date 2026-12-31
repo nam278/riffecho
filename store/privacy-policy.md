@@ -24,6 +24,11 @@ RiffEcho handles, where it goes, and the choices you have.
   static model files (about 35 MB) from GitHub's raw file host only when you
   turn it on or press its download button. Audio and transcripts stay on your
   device; the cached model can be removed in Settings → Luyện tập.
+- The optional **Kitten TTS 2 Nano** on-device voice for lookup pronunciation
+  downloads seven static model files (about 29 MB) from Hugging Face only when
+  you press its download button in Settings → Luyện tập. Speech is synthesized
+  on your device with no network request during playback; the cached model can
+  be removed in Settings → Luyện tập (**Xoá model Kitten**).
 - On the mobile app, **Trình duyệt dịch** loads publisher pages (and Google
   search-result pages for keywords you type) inside the app's own WebView when
   you open them, and sends a tapped paragraph for **Dịch**, or a selected phrase
@@ -47,9 +52,9 @@ RiffEcho uses `chrome.storage.local` (and `localStorage` for the theme mirror) t
 
 - settings such as practice mode, translation source, lookup toggles, subtitle
   placement and style, visual skin and theme, and the optional TTS/live audio
-  choices (TTS on/off, voice, TTS model, whether **Máy nghe** prefers Google
-  Gemini over the on-device engine, whether the optional TinyASR on-device
-  engine is on, and the Gemini live model), and the
+  choices (TTS on/off, Gemini voice and TTS model, the Kitten on-device voice,
+  whether **Máy nghe** prefers Google Gemini over the on-device engine, whether
+  the optional TinyASR on-device engine is on, and the Gemini live model), and the
   provider, model and thinking level chosen for **Mẫu câu**;
 - saved videos, progress, riff status, and loop marks;
 - cached transcripts (up to 7 days) and the current video/transcript state used by
@@ -77,7 +82,11 @@ RiffEcho uses `chrome.storage.local` (and `localStorage` for the theme mirror) t
 - the optional TinyASR model (two compressed files, about 35 MB total) in the
   browser's local IndexedDB store, only after you enable TinyASR or press
   **Tải model TinyASR**. It is not learner data; **Xoá model TinyASR** removes
-  it.
+  it;
+- the optional Kitten TTS 2 Nano model (seven static files, about 29 MB total)
+  in the browser's local IndexedDB store (`riffecho-kitten-tts`), only after you
+  press **Tải model Kitten**. It is not learner data; **Xoá model Kitten**
+  removes it.
 
 Dictation sessions stay in the panel's memory. Practice takes, live transcripts,
 Check diffs and attempts also stay in panel memory; they are not written to
@@ -91,7 +100,8 @@ On the mobile app, learning data is stored in the app's on-device storage
 (settings, saved videos/progress, game profile, AI keys in the system
 keychain/keystore). The optional TinyASR model, when downloaded, is cached in
 the app's WebView IndexedDB on the device and removed by **Xoá model TinyASR**;
-no audio or transcript is stored. The mobile reading feature additionally stores a local
+the optional Kitten TTS model is cached the same way and removed by **Xoá model
+Kitten**; no audio or transcript is stored. The mobile reading feature additionally stores a local
 reading history (`mobile:reader-history`): for each article opened
 successfully, its title, final URL, source hostname and the time opened —
 at most 30 entries, newest first. No article text and no paragraph
@@ -184,6 +194,17 @@ services needed for the features you use:
   IP address and user agent. The files are verified by SHA-256 and cached
   locally; **Xoá model TinyASR** removes the cached files. No audio is uploaded
   for recognition: the bundled TinyASR WebAssembly runtime runs on your device.
+- **Kitten TTS model download (optional).** When you press **Tải model Kitten**
+  in Settings → Luyện tập (extension or mobile), RiffEcho requests seven static
+  files from `huggingface.co/KittenML/kitten-tts-2-nano` at a pinned revision
+  (`config.json`, `kitten_tts_2_nano_en.onnx`, `voices_en.npz`, `vocab.json`
+  and three G2P data files, about 29 MB total). The request contains no audio,
+  transcript, or other learner content; as with any web request, Hugging Face
+  receives standard connection metadata such as IP address and user agent. The
+  files are verified by exact byte length and SHA-256 and cached in IndexedDB;
+  **Xoá model Kitten** removes them. The bundled Kitten TTS runtime
+  (JavaScript/WebAssembly and G2P data shipped in the app) then synthesizes
+  speech on your device with no network request.
 - **Live Luyện transcription and `/btw` voice input — Máy nghe (optional).** By
   default the transcript uses the system's on-device speech recognition
   (Chrome's Web Speech on the extension, the OS recognizer on the mobile app):
@@ -205,22 +226,29 @@ services needed for the features you use:
   starts a new chat. If the on-device pack, TinyASR model or Gemini key is
   missing, or the connection fails, audio is not uploaded and the local
   recording / draft still works.
-- **Lookup pronunciation (optional).** Google TTS is off by default. When you
-  enable it, select a voice/model, configure Google Gemini and press the speaker
-  button in a lookup card, the selected lookup text is sent to Gemini's native
-  text-to-speech endpoint to return audio. If the toggle is off, the key is
-  missing, or the request fails, RiffEcho uses the browser's on-device speech
-  synthesis instead. Lookup itself never waits for TTS.
+- **Lookup pronunciation (optional).** Pressing the speaker button in a lookup
+  card or article paragraph creates speech in this order: (1) if Google TTS is
+  enabled, a voice/model is selected and a Google Gemini key is configured,
+  the selected text (up to 500 characters in lookup, up to 1,000 captured
+  characters for a reader paragraph) is sent to Gemini's native text-to-speech
+  endpoint to return audio; (2) otherwise, or if that request fails, the
+  downloaded **Kitten TTS** model synthesizes the text on your device with no
+  network request; (3) otherwise the browser's or OS's on-device speech
+  synthesis is used. With the Google TTS toggle off there is no TTS network
+  request at all (not even a key lookup). Lookup itself never waits for TTS,
+  and neither audio nor text is stored.
 - **Practice Check.** Pressing **Kiểm tra** in Practice compares the settled
   transcript with the target sentence using the same local word-level diff as
   Dictation. This is a text match of what the speech engine heard, not a
   pronunciation score; the diff is computed on your device and is not sent to
   RiffEcho or any AI provider.
-- **On-device translation and speech.** Translation through Chrome's Translator API
-  and pronunciation through the browser's speech synthesis stay on your device,
-  subject to Chrome's implementation. The optional TinyASR engine runs locally
-  in bundled WebAssembly; only its static model files are downloaded as
-  described above. YouTube translation reuses YouTube's caption track.
+- **On-device translation and speech.** Translation through Chrome's Translator API,
+  pronunciation through the browser's speech synthesis, and the optional Kitten
+  TTS and TinyASR engines stay on your device, subject to Chrome's
+  implementation. Kitten TTS runs locally from bundled JavaScript/WebAssembly
+  and the downloaded static model files; TinyASR runs in bundled WebAssembly;
+  only their model files are downloaded as described above. YouTube translation
+  reuses YouTube's caption track.
 
 RiffEcho does not use analytics, telemetry, or advertising. RiffEcho does not sell
 data, use it for creditworthiness or lending, or allow humans to read it except as
@@ -363,6 +391,10 @@ modes and the default setting still stop audio in the background.
   watch page you can instead dock the same panel beside the video from the
   toolbar popup (**Hiện trên trang**); only one panel runs at a time. The popup
   itself offers settings plus quick lookup and `/btw` chat.
+- **`offscreen`** — run the bundled Kitten TTS runtime in a hidden extension
+  document when you press the speaker and its model is already downloaded.
+  Synthesis is local, sends no network request, stores nothing, and adds no
+  host permission.
 - **`sidepanel.html` as a web-accessible resource on `youtube.com`** — lets the
   in-page panel host load RiffEcho's own panel document as a cross-origin iframe.
   The page cannot read the iframe's contents or RiffEcho's extension storage; the
@@ -391,9 +423,10 @@ modes and the default setting still stop audio in the background.
 
 ## Third parties
 
-YouTube (Google), `dictionaryapi.dev`, Google Gemini, your configured AI
-provider and — in the mobile app only — Google Search and the news
-publishers whose pages you open have their own privacy policies. RiffEcho does not control them. If you use AI features,
+YouTube (Google), `dictionaryapi.dev`, Google Gemini, Hugging Face (Kitten TTS
+model download), your configured AI provider and — in the mobile app only —
+Google Search and the news publishers whose pages you open have their own
+privacy policies. RiffEcho does not control them. If you use AI features,
 your text and credentials are processed by that provider (OpenCode Go or Google
 Gemini under your account, or the endpoint you chose) to return the result you
 requested.

@@ -7,19 +7,39 @@
  * plus the explicit Giải thích / Tra từ choice) → loading → answer
  * or the existing AI failure copy. Tapping Giải thích fires exactly
  * one BYOK request carrying only that sentence; closing aborts it
- * and drops any late result. Nothing here persists anything.
+ * and drops any late result. A speaker (mirroring the extension
+ * SentenceExplainCard) reads the selected sentence through the shared
+ * lookup TTS path (Gemini when enabled+key → downloaded Kitten →
+ * OS voice) only on tap. Nothing here persists anything.
  */
 import { useEffect, useRef, useState, type RefObject } from 'react';
 
-import { Loader2, Sparkles } from 'lucide-react';
+import { Loader2, Sparkles, Volume2 } from 'lucide-react';
 
 import { Button } from '@riff/components/ui/button';
+import type { RiffStorage } from '@riff/lib/storage';
 
 import { BottomSheet } from '@/app/BottomSheet';
+import { mobileLocalTts } from '@/platform/kitten-tts';
+import { nativeFetch } from '@/platform/native-http';
+import {
+  speakOnDevice,
+  stopOnDeviceSpeech,
+} from '@/platform/speech-synthesis';
+import { playBase64Audio, unlockAudioContext } from '@/platform/tts-playback';
 import {
   SENTENCE_EXPLAIN_FAILED_COPY,
   type ArticleSentenceExplanationOutcome,
 } from '@/state/article-explain';
+import {
+  playLookupPronunciation,
+  stopPlaybackSource,
+  synthesizeMobileLookupTts,
+  type LookupTtsSettingsSnapshot,
+} from '@/state/lookup-tts';
+
+/** Reader paragraphs are captured up to 1,000 chars; selections up to 500. */
+const EXPLAIN_SPEAK_MAX_CHARS = 1000;
 
 type ExplainSheetState =
   | { status: 'offer' }
@@ -32,6 +52,10 @@ type ArticleExplainSheetProps = {
   sentence: string;
   /** Close and return to the live article page. */
   onClose: () => void;
+  /** Used by the speaker's Gemini key lookup (never logs or stores it). */
+  storage: Pick<RiffStorage, 'getAiKey'>;
+  /** TTS settings snapshot; the speaker follows the shared lookup path. */
+  ttsSettings: LookupTtsSettingsSnapshot;
   /**
    * Switch to the #220 lookup sheet for the same text instead of
    * explaining (the host swaps sheets without un-hiding the page).
@@ -53,22 +77,69 @@ export function ArticleExplainSheet({
   onClose,
   onLookup,
   onExplain,
+  storage,
   triggerRef,
+  ttsSettings,
 }: ArticleExplainSheetProps) {
   const [state, setState] = useState<ExplainSheetState>({ status: 'offer' });
+  const [speakLoading, setSpeakLoading] = useState(false);
+  const [speakHint, setSpeakHint] = useState<string | null>(null);
+  const [speakFailed, setSpeakFailed] = useState(false);
   const generationRef = useRef(0);
   const controllerRef = useRef<AbortController | null>(null);
+  const speakGenerationRef = useRef(0);
+  const geminiSourceRef = useRef<unknown>(null);
 
-  // Mount-only: unmount aborts any in-flight request and invalidates
-  // its late result.
+  // Mount-only: unmount aborts any in-flight explanation/speech request,
+  // stops audio and invalidates late results.
   useEffect(
     () => () => {
       generationRef.current += 1;
       controllerRef.current?.abort();
       controllerRef.current = null;
+      speakGenerationRef.current += 1;
+      stopPlaybackSource(geminiSourceRef.current);
+      geminiSourceRef.current = null;
+      stopOnDeviceSpeech();
     },
     [],
   );
+
+  const speak = () => {
+    const generation = ++speakGenerationRef.current;
+    stopPlaybackSource(geminiSourceRef.current);
+    geminiSourceRef.current = null;
+    stopOnDeviceSpeech();
+    setSpeakFailed(false);
+    setSpeakHint(null);
+    setSpeakLoading(true);
+    // Unlock Web Audio synchronously inside the press gesture.
+    unlockAudioContext();
+    void (async () => {
+      const outcome = await playLookupPronunciation(sentence, {
+        requestTts: (value) =>
+          synthesizeMobileLookupTts(value, {
+            storage,
+            settings: ttsSettings,
+            fetchImpl: nativeFetch,
+            maxLength: EXPLAIN_SPEAK_MAX_CHARS,
+            localTts: mobileLocalTts,
+          }),
+        unlockAudio: unlockAudioContext,
+        playGemini: (context, audioBase64) =>
+          playBase64Audio(context, audioBase64),
+        speakOnDevice,
+        isStale: () => generation !== speakGenerationRef.current,
+        onGeminiSource: (source) => {
+          geminiSourceRef.current = source;
+        },
+      });
+      if (generation !== speakGenerationRef.current) return;
+      setSpeakLoading(false);
+      setSpeakHint(outcome.hint);
+      setSpeakFailed(outcome.via === 'failed');
+    })();
+  };
 
   const runExplain = () => {
     if (state.status === 'loading') return;
@@ -100,6 +171,35 @@ export function ArticleExplainSheet({
 
   return (
     <BottomSheet
+      action={
+        <div className="flex shrink-0 flex-col items-end gap-0.5">
+          <Button
+            aria-busy={speakLoading}
+            aria-label="Nghe phát âm câu đã chọn"
+            className="min-h-11 min-w-11 shrink-0"
+            disabled={speakLoading}
+            onClick={speak}
+            size="icon"
+            type="button"
+            variant="outline"
+          >
+            {speakLoading ? (
+              <Loader2 aria-hidden="true" className="size-5 animate-spin" />
+            ) : (
+              <Volume2 aria-hidden="true" className="size-5" />
+            )}
+          </Button>
+          {speakFailed ? (
+            <span className="max-w-24 text-right text-[11px] leading-tight font-bold text-muted-foreground">
+              Máy không phát được âm thanh
+            </span>
+          ) : speakHint !== null ? (
+            <span className="max-w-28 text-right text-[11px] leading-tight font-bold text-muted-foreground">
+              {speakHint}
+            </span>
+          ) : null}
+        </div>
+      }
       onClose={onClose}
       returnFocus={() => triggerRef.current}
       title="Giải thích câu này"

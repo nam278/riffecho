@@ -19,6 +19,10 @@ import {
   resolveGeminiTtsModel,
   resolveGeminiTtsVoice,
 } from '@/lib/ai';
+import {
+  KITTEN_TTS_DEFAULT_VOICE,
+  resolveKittenTtsVoice,
+} from '@/lib/kitten-tts/core';
 import { getRiffStorage, INDEX_KEY, type Settings } from '@/lib/storage';
 
 export type TtsSettingsController = {
@@ -28,21 +32,26 @@ export type TtsSettingsController = {
   ttsVoice: string;
   /** Native TTS model id, resolved to Flash-Lite when unknown. */
   ttsModel: string;
+  /** Local Kitten voice, resolved to Eleanor when unknown. */
+  kittenVoice: string;
   setTtsEnabled: (enabled: boolean) => void;
   chooseTtsVoice: (voice: string) => void;
   chooseTtsModel: (modelId: string) => void;
+  chooseKittenVoice: (voice: string) => void;
 };
 
 type TtsSettingsState = {
   ttsEnabled: boolean;
   ttsVoice: string;
   ttsModel: string;
+  kittenVoice: string;
 };
 
 function stateFromSettings(settings: {
   aiTtsEnabled?: unknown;
   aiTtsVoice?: unknown;
   aiTtsModel?: unknown;
+  kittenTtsVoice?: unknown;
 }): TtsSettingsState {
   return {
     ttsEnabled: settings.aiTtsEnabled === true,
@@ -55,6 +64,11 @@ function stateFromSettings(settings: {
       typeof settings.aiTtsModel === 'string'
         ? settings.aiTtsModel
         : GEMINI_TTS_MODEL_ID,
+    ),
+    kittenVoice: resolveKittenTtsVoice(
+      typeof settings.kittenTtsVoice === 'string'
+        ? settings.kittenTtsVoice
+        : KITTEN_TTS_DEFAULT_VOICE,
     ),
   };
 }
@@ -160,12 +174,21 @@ export function useTtsSettings(): TtsSettingsController {
     persist({ aiTtsModel: next });
   }, []);
 
+  const chooseKittenVoice = useCallback((voice: string) => {
+    pickedRef.current = true;
+    const next = resolveKittenTtsVoice(voice);
+    setState((current) => ({ ...current, kittenVoice: next }));
+    persist({ kittenTtsVoice: next });
+  }, []);
+
   return {
     ttsEnabled: state.ttsEnabled,
     ttsVoice: state.ttsVoice,
     ttsModel: state.ttsModel,
+    kittenVoice: state.kittenVoice,
     setTtsEnabled,
     chooseTtsVoice,
     chooseTtsModel,
+    chooseKittenVoice,
   };
 }

@@ -1,3 +1,6 @@
 /* Panel-only fonts; the in-page card uses system fallbacks to stay light. */
+@import "@fontsource/inter/latin.css";
+@import "@fontsource/inter/vietnamese.css";
 @import "@fontsource/bangers/400.css";
+/* Subtitle style preset only; the UI body font is Inter. */
 @import "@fontsource-variable/nunito";

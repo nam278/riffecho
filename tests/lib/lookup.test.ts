@@ -635,7 +635,37 @@ describe('lookup bridge messages', () => {
     expect(
       isLookupTtsResponse({ ok: true, audioBase64: 'QUJD', mimeType: '' }),
     ).toBe(false);
-    for (const reason of ['disabled', 'not-configured', 'failed'] as const) {
+    expect(
+      isLookupTtsResponse({
+        ok: true,
+        audioBase64: 'QUJD',
+        mimeType: 'audio/wav',
+        engine: 'kitten',
+        hint: 'note',
+      }),
+    ).toBe(true);
+    expect(
+      isLookupTtsResponse({
+        ok: true,
+        audioBase64: 'QUJD',
+        mimeType: 'audio/wav',
+        engine: 'other',
+      }),
+    ).toBe(false);
+    expect(
+      isLookupTtsResponse({
+        ok: true,
+        audioBase64: 'QUJD',
+        mimeType: 'audio/wav',
+        hint: 3,
+      }),
+    ).toBe(false);
+    for (const reason of [
+      'disabled',
+      'not-configured',
+      'failed',
+      'local-failed',
+    ] as const) {
       expect(isLookupTtsResponse({ ok: false, reason })).toBe(true);
     }
     expect(isLookupTtsResponse({ ok: false, reason: 'boom' })).toBe(false);

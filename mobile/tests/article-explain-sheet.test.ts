@@ -12,12 +12,43 @@ import { createRoot, type Root } from 'react-dom/client';
 import { act } from 'react-dom/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+const speakOnDevice = vi.hoisted(() => vi.fn(async () => undefined));
+const stopOnDeviceSpeech = vi.hoisted(() => vi.fn());
+
+vi.mock('@/platform/kitten-tts', () => ({
+  mobileLocalTts: {
+    synthesize: vi.fn(async () => ({ ok: false, reason: 'unavailable' })),
+  },
+}));
+vi.mock('@/platform/native-http', () => ({
+  nativeFetch: vi.fn(async () => {
+    throw new Error('no network in test');
+  }),
+}));
+vi.mock('@/platform/speech-synthesis', () => ({
+  speakOnDevice,
+  stopOnDeviceSpeech,
+}));
+vi.mock('@/platform/tts-playback', () => ({
+  unlockAudioContext: () => null,
+  playBase64Audio: vi.fn(async () => {
+    throw new Error('no audio in test');
+  }),
+}));
+
 import { ArticleExplainSheet } from '@/screens/ArticleExplainSheet';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT =
   true;
 
 const SENTENCE = 'Climate talks resume today in the capital.';
+const storage = { getAiKey: vi.fn(async () => null) };
+const ttsSettings = {
+  aiTtsEnabled: false,
+  aiTtsVoice: 'Kore',
+  aiTtsModel: 'gemini-3.8-flash-lite-tts',
+  kittenTtsVoice: 'Eleanor',
+};
 
 const roots: Root[] = [];
 
@@ -42,6 +73,8 @@ async function renderSheet(overrides: {
             status: 'done',
             text: 'Nghĩa: đàm phán khí hậu tiếp tục hôm nay ở thủ đô.',
           })),
+        storage,
+        ttsSettings,
         ...(overrides.onLookup !== undefined
           ? { onLookup: overrides.onLookup }
           : {}),
@@ -70,6 +103,8 @@ afterEach(async () => {
   }
   document.body.innerHTML = '';
   vi.restoreAllMocks();
+  speakOnDevice.mockClear();
+  stopOnDeviceSpeech.mockClear();
 });
 
 describe('ArticleExplainSheet offer actions', () => {
@@ -90,6 +125,25 @@ describe('ArticleExplainSheet offer actions', () => {
 
     expect(buttonByText(container, 'Tra từ cụm này')).toBeUndefined();
     expect(buttonByText(container, 'Giải thích câu này')).toBeDefined();
+  });
+
+  it('offers a speaker in the header that reads the selected sentence on tap', async () => {
+    const container = await renderSheet({});
+    const speaker = container.querySelector<HTMLButtonElement>(
+      'button[aria-label="Nghe phát âm câu đã chọn"]',
+    );
+    expect(speaker).not.toBeNull();
+    expect(speaker?.closest('[data-sheet-header]')).not.toBeNull();
+
+    await act(async () => {
+      speaker?.click();
+    });
+    for (let i = 0; i < 20 && speakOnDevice.mock.calls.length === 0; i += 1) {
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      });
+    }
+    expect(speakOnDevice).toHaveBeenCalledWith(SENTENCE);
   });
 
   it('fires exactly one explanation request per tap', async () => {

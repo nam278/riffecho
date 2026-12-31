@@ -78,6 +78,18 @@ export function createIndexedDbArea(
   dbName = DEFAULT_DB_NAME,
 ): IndexedDbArea {
   let database: Promise<IDBDatabase> | null = null;
+  const changeListeners = new Set<
+    (changes: Record<string, unknown>) => void
+  >();
+  const notifyChanged = (changes: Record<string, unknown>) => {
+    for (const listener of [...changeListeners]) {
+      try {
+        listener(changes);
+      } catch {
+        // A listener must not break the write that just committed.
+      }
+    }
+  };
 
   function db(): Promise<IDBDatabase> {
     if (database === null) {
@@ -130,6 +142,14 @@ export function createIndexedDbArea(
       store.put(value, key);
     }
     await transactionDone(transaction);
+    notifyChanged(
+      Object.fromEntries(
+        Object.entries(items).map(([key, value]) => [
+          key,
+          { newValue: value },
+        ]),
+      ),
+    );
   }
 
   async function remove(keys: string | string[]): Promise<void> {
@@ -140,6 +160,11 @@ export function createIndexedDbArea(
       store.delete(key);
     }
     await transactionDone(transaction);
+    notifyChanged(
+      Object.fromEntries(
+        (Array.isArray(keys) ? keys : [keys]).map((key) => [key, {}]),
+      ),
+    );
   }
 
   async function getBytesInUse(
@@ -155,7 +180,20 @@ export function createIndexedDbArea(
     return bytes;
   }
 
-  return { get, set, remove, getBytesInUse };
+  return {
+    get,
+    set,
+    remove,
+    getBytesInUse,
+    onChanged: {
+      addListener(listener) {
+        changeListeners.add(listener);
+      },
+      removeListener(listener) {
+        changeListeners.delete(listener);
+      },
+    },
+  };
 }
 
 /**

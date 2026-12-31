@@ -2,13 +2,13 @@
 
 Use these answers in **Developer Dashboard → Privacy practices**. Paste the text
 inside each block as **plain text**; do not paste Markdown tables into the
-1,000-character fields. They match `store/privacy-policy.md` and the 1.45.0
+1,000-character fields. They match `store/privacy-policy.md` and the 1.46.0
 manifest/code.
 
 ## Single purpose
 
 ```text
-RiffEcho helps people practise English with YouTube videos: it turns captions into short speaking riffs, supports repeat-after (with live transcription — Chrome/OS on-device by default, optional TinyASR on-device engine and optional Gemini) including an on-demand text-match Check against the target, watch and dictation practice, shows a bilingual subtitle strip, makes on tap an AI lesson of phrases and grammar from the captions (Mẫu câu), looks up selected words, and offers optional Google pronunciation, AI translation and /btw chat (typed or spoken with the same Máy nghe engines). The local Tây Du Ký game layer is presentation only over the practice diffs. Subtitle styling, page-wide lookup, the compact toolbar popup (settings plus quick lookup/chat) and the optional in-page panel (the same learning UI docked beside the video) are part of that same learning experience, not separate purposes.
+RiffEcho helps people practise English with YouTube videos: it turns captions into short speaking riffs, supports repeat-after (with live transcription — Chrome/OS on-device by default, optional TinyASR on-device engine and optional Gemini) including an on-demand text-match Check against the target, watch and dictation practice, shows a bilingual subtitle strip, makes on tap an AI lesson of phrases and grammar from the captions (Mẫu câu), looks up selected words, and offers optional Google or on-device Kitten pronunciation, AI translation and /btw chat (typed or spoken with the same Máy nghe engines). The local Tây Du Ký game layer is presentation only over the practice diffs. Subtitle styling, page-wide lookup, the compact toolbar popup (settings plus quick lookup/chat) and the optional in-page panel (the same learning UI docked beside the video) are part of that same learning experience, not separate purposes.
 ```
 
 ## Permission justifications
@@ -16,7 +16,7 @@ RiffEcho helps people practise English with YouTube videos: it turns captions in
 ### `storage`
 
 ```text
-Saves settings, saved videos, progress, riff status, loop marks, transcript cache, Mẫu câu lessons, the optional BYOK API key and the custom AI Base URL in chrome.storage.local. The optional TinyASR model files stay in the browser's local IndexedDB, not chrome.storage. No cloud sync, no RiffEcho account, no remote copy.
+Saves settings, saved videos, progress, riff status, loop marks, transcript cache, Mẫu câu lessons, the optional BYOK API key and the custom AI Base URL in chrome.storage.local. The optional TinyASR and Kitten TTS model files stay in the browser's local IndexedDB, not chrome.storage. No cloud sync, no RiffEcho account, no remote copy.
 ```
 
 ### `sidePanel`
@@ -25,20 +25,28 @@ Saves settings, saved videos, progress, riff status, loop marks, transcript cach
 RiffEcho's full learning UI runs in Chrome's side panel or, on a YouTube watch page, in the in-page panel docked beside the video. The toolbar action opens a Settings popup whose "Mở side panel" and "Hiện trên trang" buttons open the chosen surface. The popup also offers quick lookup and /btw chat without video context. The in-page panel is RiffEcho's own cross-origin iframe inside a closed shadow root; it mounts only after the learner chooses "Hiện trên trang" and adds no host permission or outbound path.
 ```
 
-### Host permission justification
-
-Paste this as plain text. It is **997/1,000 characters**.
+### `offscreen`
 
 ```text
-youtube.com — reads the current video's captions, player state and metadata to build riffs and the read-only subtitle strip; hosts the optional in-page panel (RiffEcho's own iframe); supports page-wide lookup on YouTube.
+Runs RiffEcho's bundled on-device Kitten TTS engine in a hidden extension document only when the learner presses the speaker button and the model is already downloaded. Synthesis is local (no network request), stores nothing, adds no host permission or remote code, and serves the same pronunciation feature as optional Google TTS.
+```
 
-dictionaryapi.dev — fetches English definitions/phonetics only for looked-up text.
+### Host permission justification
 
-opencode.ai — optional AI translation, lookup gloss, explanation, /btw, Mẫu câu lessons and key-only usage check with the learner's OpenCode Go key.
+Paste this as plain text. It is **983/1,000 characters**.
 
-generativelanguage.googleapis.com — AI translation, lookup glosses, explanations, /btw chat/voice, Mẫu câu lessons, Google TTS for lookups and live transcription (Ưu tiên AI on) with the learner's Google Gemini key.
+```text
+youtube.com — reads captions, player state and metadata to build riffs and the read-only subtitle strip; hosts the optional in-page panel (own iframe); supports page-wide lookup.
 
-optional_host_permissions (https://*/*, localhost, 127.0.0.1) — for a custom OpenAI-compatible endpoint ("Lưu endpoint") or the optional TinyASR model download from raw.githubusercontent.com (TinyASR click).
+dictionaryapi.dev — fetches English definitions/phonetics for looked-up text.
+
+opencode.ai — optional AI translation, lookup gloss, explanation, /btw, Mẫu câu lessons and OpenCode Go key/usage check.
+
+generativelanguage.googleapis.com — AI translation, lookup glosses, explanations, /btw chat/voice, Mẫu câu lessons, Google TTS and live transcription (Ưu tiên AI on) with the learner's Gemini key.
+
+optional_host_permissions (https://*/*, localhost, 127.0.0.1) — custom OpenAI-compatible endpoint ("Lưu endpoint") or TinyASR model download from raw.githubusercontent.com (click only).
+
+huggingface.co — CORS fetch of static Kitten TTS model files on download click (no host permission).
 
 Content script on <all_urls> — page-wide lookup reads selected text only while enabled; never changes page content.
 ```
@@ -51,7 +59,7 @@ RiffEcho requests no `tabs`, `webRequest`, `cookies`, `history`, `bookmarks`,
 Select **No**.
 
 ```text
-No. All JavaScript is bundled in the extension package. AI responses are data, not code; RiffEcho never evaluates remote code. The optional TinyASR speech engine runs bundled WebAssembly; its downloaded model files are static data, not executable code.
+No. All JavaScript is bundled in the extension package. AI responses are data, not code; RiffEcho never evaluates remote code. The optional TinyASR and Kitten TTS speech engines run bundled WebAssembly/JavaScript; their downloaded model files are static data, not executable code.
 ```
 
 ## Data usage
@@ -80,7 +88,7 @@ Practice progress, riff status, loop marks, saved videos and the local game prof
 ### Website content — Yes
 
 ```text
-YouTube captions/transcript, the current sentence, the preceding sentence as AI context, up to 3 upcoming sentences for prefetched AI translation, text selected for lookup (including Google TTS text only when enabled and the speaker is pressed), the selected phrase or tapped reader paragraph when the learner taps "Giải thích câu này" (AI configured), (panel /btw only) the chosen video context, or the video title, channel, link and transcript excerpts when the learner presses "Tạo context luyện nói", and, on a Mẫu câu tap ("Tạo bài học", "Thêm câu", "Tạo lại", "Thử lại"), the video title, channel and up to 12,000 caption characters, plus for "Thêm câu" the lesson's lines from that part, to the AI provider chosen for Mẫu câu (may differ from translation). Lessons stay on the device (50 videos, no expiry). Sent only to the service the learner chose for that feature. The Practice Check diff itself is computed locally and is not sent anywhere.
+YouTube captions/transcript, the current sentence, the preceding sentence as AI context, up to 3 upcoming sentences for prefetched AI translation, text selected for lookup (Google TTS text only when enabled and the speaker is pressed; Kitten TTS and browser/OS voices run on-device), the selected phrase or tapped reader paragraph when the learner taps "Giải thích câu này" (AI configured), (panel /btw only) the chosen video context, or the video title, channel, link and transcript excerpts when the learner presses "Tạo context luyện nói", and, on a Mẫu câu tap ("Tạo bài học", "Thêm câu", "Tạo lại", "Thử lại"), the video title, channel and up to 12,000 caption characters, plus for "Thêm câu" the lesson's lines from that part, to the AI provider chosen for Mẫu câu (may differ from translation). Lessons stay on the device (50 videos, no expiry). Sent only to the service the learner chose for that feature. The Practice Check diff itself is computed locally and is not sent anywhere.
 ```
 
 Leave these **unticked**:
@@ -111,9 +119,11 @@ AI provider (OpenCode Go, Google Gemini, or the custom OpenAI-compatible endpoin
 the learner saved) for optional AI translation, lookup gloss, sentence
 explanation, `/btw` (panel or popup), Mẫu câu lessons (their provider is chosen
 separately and may differ from the translation one), Google TTS, and Gemini live
-Luyện and `/btw` voice transcription when Ưu tiên AI is on, and `raw.githubusercontent.com`
-(static TinyASR model files only, no learner content) when the learner enables or
-downloads the optional TinyASR engine. Each has its own privacy policy.
+Luyện and `/btw` voice transcription when Ưu tiên AI is on; `raw.githubusercontent.com`
+(static TinyASR model files, no learner content) when the learner enables or
+downloads the optional TinyASR engine; and `huggingface.co` (static Kitten TTS
+model files, no learner content) when the learner presses **Tải model Kitten**.
+Each has its own privacy policy.
 
 ## Privacy policy URL
 
@@ -162,7 +172,12 @@ Homepage: https://github.com/nam278/riffecho
 3. Select a word in the transcript, the page subtitle row, or type it in the
    popup lookup field to open the lookup card. Lookup is on by default and can
    be disabled in **Cài đặt → Thiết lập chung**. Google pronunciation is off by
-   default; without it the card uses on-device speech synthesis.
+   default; without it the card uses on-device speech synthesis. Settings →
+   Luyện tập also offers the optional on-device **Kitten TTS** model: download
+   its seven static files (about 29 MB) from Hugging Face only from that button,
+   pick one of its ten voices, press the speaker (synthesis stays local, inside
+   the extension's offscreen document, with no network request), and remove it
+   with **Xoá model Kitten**.
 4. AI translation, sentence explanation, `/btw` chat, Mẫu câu lessons, Google TTS
    and Gemini live transcription require a configured provider: a reviewer
    OpenCode Go or Google Gemini API key, or any
@@ -172,9 +187,10 @@ Homepage: https://github.com/nam278/riffecho
    never attaches video context. Without a provider, Mẫu câu still offers **Chép
    prompt cho AI khác**, which is built on the device and sends nothing.
    On-device translation inside the in-page panel is available when the browser
-   supports the Translator API. The optional TinyASR engine works without a key
-   once its model is downloaded in Settings → Luyện tập; model files carry
-   Apache-2.0 (TinyASR) and MIT (Silero VAD) notices bundled with the app. The
+   supports the Translator API. The optional TinyASR and Kitten TTS engines work
+   without a key once their models are downloaded in Settings → Luyện tập; model
+   files carry Apache-2.0 (TinyASR, Kitten TTS) and MIT (Silero VAD, ONNX
+   Runtime) notices bundled with the app. The
    /btw mic button works with the same engine choices; in the popup, if the
    microphone permission has not been granted yet, it points the learner to the
    side panel to grant it.

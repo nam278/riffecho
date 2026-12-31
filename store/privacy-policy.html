@@ -27,7 +27,7 @@
         background:
           radial-gradient(circle at 18% 0%, #f8f1e2 0%, #efe5d0 55%, #e7dac1 100%);
         color: var(--ink);
-        font: 17px/1.7 "Nunito", ui-sans-serif, -apple-system, BlinkMacSystemFont,
+        font: 17px/1.7 "Inter", ui-sans-serif, -apple-system, BlinkMacSystemFont,
           "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
         padding: 40px 0 72px;
       }
@@ -209,6 +209,14 @@
             cached model can be removed in Settings → Luyện tập.
           </li>
           <li>
+            The optional <strong>Kitten TTS 2 Nano</strong> on-device voice for
+            lookup pronunciation downloads seven static model files (about
+            29 MB) from Hugging Face only when you press its download button in
+            Settings → Luyện tập. Speech is synthesized on your device with no
+            network request during playback; the cached model can be removed in
+            Settings → Luyện tập (<strong>Xoá model Kitten</strong>).
+          </li>
+          <li>
             On the mobile app, <strong>Trình duyệt dịch</strong> loads publisher pages (and Google
             search-result pages for keywords you type) inside the app's own WebView when
             you open them, and sends a tapped paragraph for <strong>Dịch</strong>, or a selected
@@ -246,9 +254,10 @@
           settings such as practice mode, translation source, lookup toggles,
           subtitle placement and style, visual skin and theme, and the optional TTS/live
           audio
-          choices (TTS on/off, voice, TTS model, whether <strong>Máy nghe</strong>
-          prefers Google Gemini over the on-device engine, whether the optional
-          TinyASR on-device engine is on, and the Gemini live model), and the
+          choices (TTS on/off, Gemini voice and TTS model, the Kitten
+          on-device voice, whether <strong>Máy nghe</strong> prefers Google
+          Gemini over the on-device engine, whether the optional TinyASR
+          on-device engine is on, and the Gemini live model), and the
           provider, model and thinking level chosen for
           <strong>Mẫu câu</strong>;
         </li>
@@ -292,7 +301,14 @@
           the optional TinyASR model (two compressed files, about 35 MB total) in
           the browser's local IndexedDB store, only after you enable TinyASR or
           press <strong>Tải model TinyASR</strong>. It is not learner data;
-          <strong>Xoá model TinyASR</strong> removes it.
+          <strong>Xoá model TinyASR</strong> removes it;
+        </li>
+        <li>
+          the optional Kitten TTS 2 Nano model (seven static files, about
+          29 MB total) in the browser's local IndexedDB store
+          (<code>riffecho-kitten-tts</code>), only after you press
+          <strong>Tải model Kitten</strong>. It is not learner data;
+          <strong>Xoá model Kitten</strong> removes it.
         </li>
       </ul>
       <p>
@@ -311,8 +327,9 @@
         (settings, saved videos/progress, game profile, AI keys in the system
         keychain/keystore). The optional TinyASR model, when downloaded, is cached
         in the app's WebView IndexedDB on the device and removed by
-        <strong>Xoá model TinyASR</strong>; no audio or transcript is stored. The
-        mobile reading feature additionally stores a local
+        <strong>Xoá model TinyASR</strong>; the optional Kitten TTS model is
+        cached the same way and removed by <strong>Xoá model Kitten</strong>; no
+        audio or transcript is stored. The mobile reading feature additionally stores a local
         reading history (<code>mobile:reader-history</code>): for each article opened
         successfully, its title, final URL, source hostname and the time opened —
         at most 30 entries, newest first. No article text and no paragraph
@@ -439,6 +456,22 @@
           on your device.
         </li>
         <li>
+          <strong>Kitten TTS model download (optional).</strong> When you press
+          <strong>Tải model Kitten</strong> in Settings → Luyện tập (extension
+          or mobile), RiffEcho requests seven static files from
+          <code>huggingface.co/KittenML/kitten-tts-2-nano</code> at a pinned
+          revision (<code>config.json</code>,
+          <code>kitten_tts_2_nano_en.onnx</code>, <code>voices_en.npz</code>,
+          <code>vocab.json</code> and three G2P data files, about 29 MB total).
+          The request contains no audio, transcript, or other learner content;
+          as with any web request, Hugging Face receives standard connection
+          metadata such as IP address and user agent. The files are verified by
+          exact byte length and SHA-256 and cached in IndexedDB;
+          <strong>Xoá model Kitten</strong> removes them. The bundled Kitten TTS
+          runtime (JavaScript/WebAssembly and G2P data shipped in the app) then
+          synthesizes speech on your device with no network request.
+        </li>
+        <li>
           <strong>Live Luyện transcription and /btw voice input — Máy nghe
           (optional).</strong> By default the transcript uses the system's
           on-device speech recognition (Chrome's Web Speech on the extension, the
@@ -466,13 +499,18 @@
           recording / draft still works.
         </li>
         <li>
-          <strong>Lookup pronunciation (optional).</strong> Google TTS is off by
-          default. When you enable it, select a voice/model, configure Google
-          Gemini and press the speaker button in a lookup card, the selected
-          lookup text is sent to Gemini's native text-to-speech endpoint to
-          return audio. If the toggle is off, the key is missing, or the request
-          fails, RiffEcho uses the browser's on-device speech synthesis instead.
-          Lookup itself never waits for TTS.
+          <strong>Lookup pronunciation (optional).</strong> Pressing the speaker
+          button in a lookup card or article paragraph creates speech in this
+          order: (1) if Google TTS is enabled, a voice/model is selected and a
+          Google Gemini key is configured, the selected text (up to 500
+          characters in lookup, up to 1,000 captured characters for a reader
+          paragraph) is sent to Gemini's native text-to-speech endpoint to
+          return audio; (2) otherwise, or if that request fails, the downloaded
+          <strong>Kitten TTS</strong> model synthesizes the text on your device
+          with no network request; (3) otherwise the browser's or OS's
+          on-device speech synthesis is used. With the Google TTS toggle off
+          there is no TTS network request at all (not even a key lookup). Lookup
+          itself never waits for TTS, and neither audio nor text is stored.
         </li>
         <li>
           <strong>Practice Check.</strong> Pressing <strong>Kiểm tra</strong> in
@@ -483,11 +521,13 @@
         </li>
         <li>
           <strong>On-device translation and speech.</strong> Translation through
-          Chrome's Translator API and pronunciation through the browser's speech
-          synthesis stay on your device, subject to Chrome's implementation. The
-          optional TinyASR engine runs locally in bundled WebAssembly; only its
-          static model files are downloaded as described above. YouTube
-          translation reuses YouTube's caption track.
+          Chrome's Translator API, pronunciation through the browser's speech
+          synthesis, and the optional Kitten TTS and TinyASR engines stay on
+          your device, subject to Chrome's implementation. Kitten TTS runs
+          locally from bundled JavaScript/WebAssembly and the downloaded static
+          model files; TinyASR runs in bundled WebAssembly; only their model
+          files are downloaded as described above. YouTube translation reuses
+          YouTube's caption track.
         </li>
       </ul>
       <p>
@@ -674,6 +714,12 @@
           chat.
         </li>
         <li>
+          <strong><code>offscreen</code></strong> — run the bundled Kitten TTS
+          runtime in a hidden extension document when you press the speaker and
+          its model is already downloaded. Synthesis is local, sends no network
+          request, stores nothing, and adds no host permission.
+        </li>
+        <li>
           <strong><code>sidepanel.html</code> as a web-accessible resource on
           <code>youtube.com</code></strong> — lets the in-page panel host load
           RiffEcho's own panel document as a cross-origin iframe. The page cannot
@@ -726,9 +772,10 @@
 
       <h2>Third parties</h2>
       <p>
-        YouTube (Google), <code>dictionaryapi.dev</code>, Google Gemini, your configured AI
-        provider and — in the mobile app only — Google Search and the news
-        publishers whose pages you open have their own privacy policies. RiffEcho does not control them. If
+        YouTube (Google), <code>dictionaryapi.dev</code>, Google Gemini,
+        Hugging Face (Kitten TTS model download), your configured AI provider
+        and — in the mobile app only — Google Search and the news publishers
+        whose pages you open have their own privacy policies. RiffEcho does not control them. If
         you use AI features, your text and credentials are processed by that
         provider (OpenCode Go or Google Gemini under your account, or the
         endpoint you chose) to return the result you requested.
@@ -779,7 +826,14 @@
         sẽ tải một lần hai file model tĩnh (~35 MB) từ
         <code>raw.githubusercontent.com</code> về lưu trên máy (xoá được bằng
         <strong>Xoá model TinyASR</strong>), rồi nhận dạng hoàn toàn trên máy bằng
-        WebAssembly đi kèm app; không gửi audio hay văn bản học. Khi bạn bật
+        WebAssembly đi kèm app; không gửi audio hay văn bản học. Phát âm tra từ
+        (và loa đoạn ở Trình duyệt dịch) lần lượt dùng Google Gemini TTS khi bật
+        Google TTS + có key, rồi <strong>Kitten TTS 2 Nano</strong> trên máy nếu
+        bạn đã tải model (~29 MB từ Hugging Face, xoá bằng
+        <strong>Xoá model Kitten</strong>), cuối cùng mới tới giọng hệ thống; tắt
+        Google TTS thì không có request TTS nào ra mạng. Model tải về chỉ là dữ
+        liệu tĩnh, không kèm nội dung học; cửa sổ ẩn <code>offscreen</code> chỉ
+        dùng để chạy Kitten TTS trong máy. Khi bạn bật
         <strong>Ưu tiên AI</strong>, có key Google Gemini và ghi âm trong
         <strong>Luyện</strong> hoặc nói câu hỏi <code>/btw</code> bằng nút mic,
         audio được gửi trực tiếp tới Google Gemini Live để hiện chữ trong lúc

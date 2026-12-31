@@ -97,6 +97,8 @@ export function lookupTtsFallbackHint(
       return 'Chưa có key Google — đang dùng giọng trên máy.';
     case 'failed':
       return 'Google TTS không phản hồi — đang dùng giọng trên máy.';
+    case 'local-failed':
+      return 'Kitten TTS không phản hồi — đang dùng giọng trên máy.';
     default: {
       const exhaustive: never = reason;
       return exhaustive;

@@ -268,6 +268,24 @@ describe('mobile /btw voice', () => {
     expect(fake.getUserMedia).not.toHaveBeenCalled();
   });
 
+  it('cancels listening when the Máy nghe engine changes', async () => {
+    await render();
+    await act(async () => voice?.start());
+    await flush();
+    await act(async () => {
+      fake.live.controls?.set({ status: 'listening', interim: 'hello' });
+    });
+    expect(voice?.active).toBe(true);
+
+    fake.live.engine = 'tinyasr';
+    await act(async () => root?.render(createElement(Harness, {})));
+
+    expect(voice?.active).toBe(false);
+    expect(voice?.engine).toBe('tinyasr');
+    expect(fake.streams[0]?.stop).toHaveBeenCalledTimes(1);
+    expect(fake.live.resetSession).toHaveBeenCalled();
+  });
+
   it('cancels when closed, hidden or unmounted', async () => {
     await render();
     await act(async () => voice?.start());

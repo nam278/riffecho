@@ -81,9 +81,39 @@ describe('createIndexedDbArea', () => {
 
     await expect(area.set({ a: 1 })).rejects.toThrow(/quota/i);
   });
+
+  it('notifies onChanged listeners for writes and removals until removed', async () => {
+    const area = createIndexedDbArea(dbName);
+    const heard = vi.fn();
+    area.onChanged?.addListener(heard);
+
+    await area.set({ a: 1 });
+    expect(heard).toHaveBeenLastCalledWith({ a: { newValue: 1 } });
+
+    await area.remove('a');
+    expect(heard).toHaveBeenLastCalledWith({ a: {} });
+
+    area.onChanged?.removeListener(heard);
+    await area.set({ b: 2 });
+    expect(heard).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe('createMobileStorage', () => {
+  it('tells watchSettings about index writes', async () => {
+    const storage = createMobileStorage(createIndexedDbArea(dbName));
+    await storage.getIndex();
+    const heard = vi.fn();
+    const stop = storage.watchSettings(heard);
+
+    await storage.updateSettings({ autoScroll: false });
+    expect(heard).toHaveBeenCalledTimes(1);
+
+    stop();
+    await storage.updateSettings({ autoScroll: true });
+    expect(heard).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps AI caches wider than the extension defaults', () => {
     expect(MOBILE_STORAGE_LIMITS.maxAiTranslationVideos).toBeGreaterThan(
       MAX_AI_TRANSLATION_VIDEOS,

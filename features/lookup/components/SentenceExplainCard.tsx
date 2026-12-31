@@ -20,7 +20,7 @@ import type { LookupAnchor } from '@/lib/lookup';
 
 import type { SentenceExplanationOutcome } from '../sentence-explain';
 import { SENTENCE_EXPLAIN_FAILED_COPY } from '@/lib/sentence-explain';
-import { positionFor } from './LookupCard';
+import { positionFor, SpeakButton } from './LookupCard';
 
 type SentenceExplainCardProps = {
   /** The exact selected sentence being explained (display only). */
@@ -119,32 +119,32 @@ export function SentenceExplainCard({
   const { style, maxHeight } = positionFor(anchor, depth);
 
   return (
-    <div
-      className="fixed z-50"
-      ref={cardRef}
-      style={{ ...style, maxHeight }}
-    >
+    <div className="fixed z-50" ref={cardRef} style={style}>
       <Card
         aria-label="Giải thích câu này"
-        className="pointer-events-auto h-full gap-2 border-2 border-foreground py-2 wrap-anywhere shadow-[4px_4px_0_0_var(--foreground)]"
+        className="pointer-events-auto gap-2 border-2 border-foreground py-2 wrap-anywhere shadow-[4px_4px_0_0_var(--foreground)]"
         data-sentence-explain=""
         role="dialog"
         size="sm"
+        style={{ maxHeight }}
       >
       <div className="flex items-start justify-between gap-2 px-2.5">
         <p className="text-sm leading-snug font-black">Giải thích câu này</p>
-        <Button
-          aria-label="Đóng"
-          className="shrink-0"
-          onClick={onClose}
-          size="icon-xs"
-          type="button"
-          variant="ghost"
-        >
-          <X aria-hidden="true" />
-        </Button>
+        <div className="flex shrink-0 items-start gap-1">
+          <SpeakButton ariaLabel="Nghe phát âm câu đã chọn" text={sentence} />
+          <Button
+            aria-label="Đóng"
+            className="shrink-0"
+            onClick={onClose}
+            size="icon-xs"
+            type="button"
+            variant="ghost"
+          >
+            <X aria-hidden="true" />
+          </Button>
+        </div>
       </div>
-      <div className="min-h-0 overflow-y-auto px-2.5">
+      <div className="min-h-0 overflow-y-auto overscroll-contain px-2.5">
         <p className="text-[11px] font-black tracking-[0.1em] text-muted-foreground uppercase">
           Câu đã chọn
         </p>
@@ -156,27 +156,29 @@ export function SentenceExplainCard({
         </p>
 
         {state.status === 'offer' ? (
-          <div className="mt-2.5 flex flex-col items-start gap-2 pb-1">
+          <div className="mt-2.5 flex flex-col gap-2 pb-1">
             <p className="text-xs leading-snug font-bold text-muted-foreground">
               Chỉ câu này được gửi tới nhà cung cấp AI đã cấu hình để
               giải thích nghĩa và điểm ngữ pháp đáng chú ý.
             </p>
-            <Button
-              className="min-h-9 px-3 text-sm"
-              onClick={runExplain}
-              type="button"
-            >
-              <Sparkles aria-hidden="true" className="size-4" />
-              Giải thích câu này
-            </Button>
-            <Button
-              className="min-h-9 px-3 text-sm"
-              onClick={onLookup}
-              type="button"
-              variant="outline"
-            >
-              Tra từ cụm này
-            </Button>
+            <div className="grid w-full grid-cols-2 gap-2">
+              <Button
+                className="min-h-9 w-full min-w-0 gap-1 px-1.5 text-xs"
+                onClick={runExplain}
+                type="button"
+              >
+                <Sparkles aria-hidden="true" className="size-3.5" />
+                Giải thích câu này
+              </Button>
+              <Button
+                className="min-h-9 w-full min-w-0 px-1.5 text-xs"
+                onClick={onLookup}
+                type="button"
+                variant="outline"
+              >
+                Tra từ cụm này
+              </Button>
+            </div>
           </div>
         ) : state.status === 'loading' ? (
           <p

@@ -196,12 +196,24 @@ export type LookupTtsFailureReason =
   /** Toggle is on, but the Gemini key is not configured. */
   | 'not-configured'
   /** Missing audio, quota, network, decode or any provider failure. */
-  | 'failed';
+  | 'failed'
+  /** The downloaded local Kitten voice was selected but could not speak. */
+  | 'local-failed';
+
+export type LookupTtsEngine = 'gemini' | 'kitten';
 
 export type LookupTtsRequest = { type: 'LOOKUP_TTS'; text: string };
 
 export type LookupTtsResponse =
-  | { ok: true; audioBase64: string; mimeType: string }
+  | {
+      ok: true;
+      audioBase64: string;
+      mimeType: string;
+      /** Omitted by older Gemini-only responses (treated as `gemini`). */
+      engine?: LookupTtsEngine;
+      /** Visible note when a higher-priority engine fell back to Kitten. */
+      hint?: string | null;
+    }
   | { ok: false; reason: LookupTtsFailureReason };
 
 const LOOKUP_ERROR_CODES = new Set<LookupErrorCode>([
@@ -230,7 +242,10 @@ const LOOKUP_TTS_FAILURE_REASONS = new Set<LookupTtsFailureReason>([
   'disabled',
   'not-configured',
   'failed',
+  'local-failed',
 ]);
+
+const LOOKUP_TTS_ENGINES = new Set<LookupTtsEngine>(['gemini', 'kitten']);
 
 export class LookupError extends Error {
   readonly code: LookupErrorCode;
@@ -435,11 +450,21 @@ export function isLookupTtsResponse(
     return false;
   }
   if (value.ok === true) {
+    const engineOk =
+      value.engine === undefined ||
+      (typeof value.engine === 'string' &&
+        LOOKUP_TTS_ENGINES.has(value.engine as LookupTtsEngine));
+    const hintOk =
+      value.hint === undefined ||
+      value.hint === null ||
+      typeof value.hint === 'string';
     return (
       typeof value.audioBase64 === 'string' &&
       value.audioBase64.length > 0 &&
       typeof value.mimeType === 'string' &&
-      value.mimeType.length > 0
+      value.mimeType.length > 0 &&
+      engineOk &&
+      hintOk
     );
   }
   return (

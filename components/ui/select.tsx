@@ -5,6 +5,42 @@ import { ChevronDownIcon, CheckIcon, ChevronUpIcon } from "lucide-react"
 
 const Select = SelectPrimitive.Root
 
+/**
+ * Keep a select popup inside the visible safe area. Mobile's body carries the
+ * status-bar/home-indicator padding (`env(safe-area-inset-*)` maxed with the
+ * native-injected `--safe-area-inset-*`), while floating positioning only
+ * knows the viewport; without this, a tall model list could start underneath
+ * the status bar and make its first item untappable. The extension body has
+ * no padding, so this adds the same 8px margin there.
+ */
+export function viewportCollisionPadding(): {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+} {
+  const margin = 8;
+  if (
+    typeof window === "undefined" ||
+    typeof document === "undefined" ||
+    typeof getComputedStyle !== "function" ||
+    document.body === null
+  ) {
+    return { top: margin, right: margin, bottom: margin, left: margin };
+  }
+  const style = getComputedStyle(document.body);
+  const read = (value: string): number => {
+    const parsed = Number.parseFloat(value);
+    return Number.isFinite(parsed) ? parsed : 0;
+  };
+  return {
+    top: margin + read(style.paddingTop),
+    right: margin + read(style.paddingRight),
+    bottom: margin + read(style.paddingBottom),
+    left: margin + read(style.paddingLeft),
+  };
+}
+
 function SelectGroup({ className, ...props }: SelectPrimitive.Group.Props) {
   return (
     <SelectPrimitive.Group
@@ -61,11 +97,17 @@ function SelectContent({
   align = "center",
   alignOffset = 0,
   alignItemWithTrigger = true,
+  collisionPadding,
   ...props
 }: SelectPrimitive.Popup.Props &
   Pick<
     SelectPrimitive.Positioner.Props,
-    "align" | "alignOffset" | "side" | "sideOffset" | "alignItemWithTrigger"
+    | "align"
+    | "alignOffset"
+    | "side"
+    | "sideOffset"
+    | "alignItemWithTrigger"
+    | "collisionPadding"
   >) {
   return (
     <SelectPrimitive.Portal>
@@ -75,6 +117,7 @@ function SelectContent({
         align={align}
         alignOffset={alignOffset}
         alignItemWithTrigger={alignItemWithTrigger}
+        collisionPadding={collisionPadding ?? viewportCollisionPadding()}
         className="isolate z-50"
       >
         <SelectPrimitive.Popup

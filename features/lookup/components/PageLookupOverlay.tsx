@@ -259,25 +259,6 @@ export function PageLookupOverlay({
     }
   }, [lookup, sentenceExplain]);
 
-  // The offer is anchored to a viewport rect, so it must not float
-  // over different text after the page/strip scrolls. Scrolling inside
-  // the card itself (long answer) is allowed.
-  useEffect(() => {
-    if (sentenceExplain === null) return;
-    const onScroll = (event: Event) => {
-      const insideCard = event
-        .composedPath()
-        .some(
-          (node) =>
-            node instanceof HTMLElement &&
-            node.hasAttribute('data-sentence-explain'),
-        );
-      if (!insideCard) setSentenceExplain(null);
-    };
-    window.addEventListener('scroll', onScroll, true);
-    return () => window.removeEventListener('scroll', onScroll, true);
-  }, [sentenceExplain]);
-
   // A key/provider change, lookup disabled or AI config removed closes
   // an open offer instead of leaving a dead card on the page.
   useEffect(() => {

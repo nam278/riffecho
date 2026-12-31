@@ -11,6 +11,7 @@ type FakeSettings = {
   aiTtsEnabled: boolean;
   aiTtsVoice: string;
   aiTtsModel: string;
+  kittenTtsVoice: string;
 };
 
 type StorageListener = (
@@ -82,6 +83,7 @@ function setStoredSettings(overrides: Partial<FakeSettings> = {}) {
     aiTtsEnabled: true,
     aiTtsVoice: 'Puck',
     aiTtsModel: 'gemini-3.8-flash-tts',
+    kittenTtsVoice: 'Martha',
     ...overrides,
   });
   fake.patches.length = 0;
@@ -127,6 +129,7 @@ describe('useTtsSettings', () => {
     expect(latest?.ttsEnabled).toBe(true);
     expect(latest?.ttsVoice).toBe('Kore');
     expect(latest?.ttsModel).toBe('gemini-3.8-flash-lite-tts');
+    expect(latest?.kittenVoice).toBe('Martha');
 
     await act(async () => root.unmount());
   });
@@ -142,7 +145,15 @@ describe('useTtsSettings', () => {
     expect(latest?.ttsEnabled).toBe(false);
     expect(latest?.ttsVoice).toBe('Kore');
     expect(latest?.ttsModel).toBe('gemini-3.8-flash-lite-tts');
+    expect(latest?.kittenVoice).toBe('Martha');
 
+    await act(async () => root.unmount());
+  });
+
+  it('resolves an unknown stored Kitten voice to Eleanor', async () => {
+    setStoredSettings({ kittenTtsVoice: 'retired-voice' });
+    const root = await mount();
+    expect(latest?.kittenVoice).toBe('Eleanor');
     await act(async () => root.unmount());
   });
 
@@ -158,6 +169,9 @@ describe('useTtsSettings', () => {
     await act(async () => {
       latest?.chooseTtsModel('gemini-3.8-flash-lite-tts');
     });
+    await act(async () => {
+      latest?.chooseKittenVoice('Serena');
+    });
     await flush();
 
     expect(fake.patches).toContainEqual({ aiTtsEnabled: false });
@@ -165,10 +179,13 @@ describe('useTtsSettings', () => {
     expect(fake.patches).toContainEqual({
       aiTtsModel: 'gemini-3.8-flash-lite-tts',
     });
+    expect(fake.patches).toContainEqual({ kittenTtsVoice: 'Serena' });
     expect(fake.settings.aiTtsEnabled).toBe(false);
     expect(fake.settings.aiTtsVoice).toBe('Zephyr');
+    expect(fake.settings.kittenTtsVoice).toBe('Serena');
     expect(latest?.ttsEnabled).toBe(false);
     expect(latest?.ttsVoice).toBe('Zephyr');
+    expect(latest?.kittenVoice).toBe('Serena');
 
     await act(async () => root.unmount());
   });
@@ -179,15 +196,18 @@ describe('useTtsSettings', () => {
     await act(async () => {
       latest?.chooseTtsVoice('renamed-voice');
       latest?.chooseTtsModel('retired-tts');
+      latest?.chooseKittenVoice('retired-voice');
     });
     await flush();
 
     expect(latest?.ttsVoice).toBe('Kore');
     expect(latest?.ttsModel).toBe('gemini-3.8-flash-lite-tts');
+    expect(latest?.kittenVoice).toBe('Eleanor');
     expect(fake.patches).toContainEqual({ aiTtsVoice: 'Kore' });
     expect(fake.patches).toContainEqual({
       aiTtsModel: 'gemini-3.8-flash-lite-tts',
     });
+    expect(fake.patches).toContainEqual({ kittenTtsVoice: 'Eleanor' });
 
     await act(async () => root.unmount());
   });

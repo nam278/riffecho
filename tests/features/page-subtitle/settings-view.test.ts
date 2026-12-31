@@ -54,12 +54,13 @@ function style(): PageSubtitleStyle {
 }
 
 describe('page subtitle font presets', () => {
-  it('lists the five presets in schema order with readable labels', () => {
+  it('lists the six presets in schema order with readable labels', () => {
     expect(PAGE_SUBTITLE_FONT_OPTIONS.map((option) => option.value)).toEqual(
       PAGE_SUBTITLE_FONT_FAMILIES,
     );
     expect(PAGE_SUBTITLE_FONT_OPTIONS).toEqual([
       { value: 'youtube', label: 'YouTube (Roboto)' },
+      { value: 'inter', label: 'Inter' },
       { value: 'nunito', label: 'Nunito' },
       { value: 'bangers', label: 'Bangers' },
       { value: 'serif', label: 'Serif' },

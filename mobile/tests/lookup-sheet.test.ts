@@ -63,6 +63,7 @@ async function renderSheet(result: LookupResult): Promise<HTMLElement> {
           aiTtsEnabled: false,
           aiTtsVoice: 'Kore',
           aiTtsModel: 'gemini-3.8-flash-lite-tts',
+          kittenTtsVoice: 'Eleanor',
         },
       }),
     );
@@ -128,6 +129,7 @@ async function renderSheetCustom(props: {
           aiTtsEnabled: false,
           aiTtsVoice: 'Kore',
           aiTtsModel: 'gemini-3.8-flash-lite-tts',
+          kittenTtsVoice: 'Eleanor',
         },
       }),
     );

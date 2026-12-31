@@ -32,6 +32,7 @@ import type { RiffStorage } from '@riff/lib/storage';
 
 import { BottomSheet } from '@/app/BottomSheet';
 import { nativeFetch } from '@/platform/native-http';
+import { mobileLocalTts } from '@/platform/kitten-tts';
 import {
   speakOnDevice,
   stopOnDeviceSpeech,
@@ -251,6 +252,7 @@ export function LookupSheet({
             storage,
             settings: ttsSettings,
             fetchImpl: nativeFetch,
+            localTts: mobileLocalTts,
           }),
         unlockAudio: unlockAudioContext,
         playGemini: (context, audioBase64) =>

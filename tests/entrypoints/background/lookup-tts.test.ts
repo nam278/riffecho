@@ -230,4 +230,140 @@ describe('background lookup TTS seam', () => {
     ).resolves.toEqual({ ok: false, reason: 'failed' });
     expect(fetchMock).not.toHaveBeenCalled();
   });
+
+  it('uses the downloaded Kitten voice with zero key or network work when AI TTS is off', async () => {
+    const storage = createStorage(settings({ aiTtsEnabled: false }));
+    const fetchMock = vi.fn<AiFetch>();
+    const localTts = {
+      synthesize: vi.fn(async () => ({
+        ok: true as const,
+        audioBase64: 'S0lUVEVO',
+        mimeType: 'audio/wav' as const,
+      })),
+    };
+
+    await expect(
+      synthesizeLookupTts('  hello  ', { storage, fetchImpl: fetchMock, localTts }),
+    ).resolves.toEqual({
+      ok: true,
+      audioBase64: 'S0lUVEVO',
+      mimeType: 'audio/wav',
+      engine: 'kitten',
+    });
+    expect(storage.getAiKey).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(localTts.synthesize).toHaveBeenCalledWith('hello', {
+      voice: 'Eleanor',
+    });
+  });
+
+  it('passes the stored Kitten voice to the local engine', async () => {
+    const localTts = {
+      synthesize: vi.fn(async () => ({
+        ok: true as const,
+        audioBase64: 'S0lUVEVO',
+        mimeType: 'audio/wav' as const,
+      })),
+    };
+    await synthesizeLookupTts('hello', {
+      storage: createStorage(settings({ aiTtsEnabled: false })),
+      fetchImpl: vi.fn<AiFetch>(),
+      localTts,
+    });
+    expect(localTts.synthesize).toHaveBeenCalledWith('hello', {
+      voice: 'Eleanor',
+    });
+  });
+
+  it('keeps Gemini first while it succeeds and skips the local voice', async () => {
+    const storage = createStorage(settings());
+    const fetchMock = vi.fn<AiFetch>().mockResolvedValue(ttsResponse());
+    const localTts = {
+      synthesize: vi.fn(async () => ({
+        ok: true as const,
+        audioBase64: 'S0lUVEVO',
+        mimeType: 'audio/wav' as const,
+      })),
+    };
+
+    await expect(
+      synthesizeLookupTts('hello', { storage, fetchImpl: fetchMock, localTts }),
+    ).resolves.toEqual({
+      ok: true,
+      audioBase64: WAV_BASE64,
+      mimeType: 'audio/wav',
+    });
+    expect(localTts.synthesize).not.toHaveBeenCalled();
+  });
+
+  it('falls back to Kitten with the Gemini fallback hint when key is missing or Gemini fails', async () => {
+    const localTts = {
+      synthesize: vi.fn(async () => ({
+        ok: true as const,
+        audioBase64: 'S0lUVEVO',
+        mimeType: 'audio/wav' as const,
+      })),
+    };
+
+    const missingKey = await synthesizeLookupTts('hello', {
+      storage: createStorage(settings(), null),
+      fetchImpl: vi.fn<AiFetch>(),
+      localTts,
+    });
+    expect(missingKey).toMatchObject({
+      ok: true,
+      engine: 'kitten',
+      audioBase64: 'S0lUVEVO',
+    });
+    if (missingKey.ok) {
+      expect(missingKey.hint).toContain('Chưa có key Google');
+    }
+
+    const failedGemini = await synthesizeLookupTts('hello', {
+      storage: createStorage(settings()),
+      fetchImpl: vi.fn<AiFetch>().mockRejectedValue(new Error('network')),
+      localTts,
+    });
+    expect(failedGemini).toMatchObject({ ok: true, engine: 'kitten' });
+    if (failedGemini.ok) {
+      expect(failedGemini.hint).toContain('Google TTS không phản hồi');
+    }
+  });
+
+  it('reports local-failed when the downloaded Kitten voice fails, else the prior reason', async () => {
+    const failingLocal = {
+      synthesize: vi.fn(async () => ({
+        ok: false as const,
+        reason: 'failed' as const,
+      })),
+    };
+    await expect(
+      synthesizeLookupTts('hello', {
+        storage: createStorage(settings({ aiTtsEnabled: false })),
+        fetchImpl: vi.fn<AiFetch>(),
+        localTts: failingLocal,
+      }),
+    ).resolves.toEqual({ ok: false, reason: 'local-failed' });
+
+    const unavailableLocal = {
+      synthesize: vi.fn(async () => ({
+        ok: false as const,
+        reason: 'unavailable' as const,
+      })),
+    };
+    await expect(
+      synthesizeLookupTts('hello', {
+        storage: createStorage(settings({ aiTtsEnabled: false })),
+        fetchImpl: vi.fn<AiFetch>(),
+        localTts: unavailableLocal,
+      }),
+    ).resolves.toEqual({ ok: false, reason: 'disabled' });
+    await expect(
+      synthesizeLookupTts('hello', {
+        storage: createStorage(settings()),
+        fetchImpl: vi.fn<AiFetch>().mockRejectedValue(new Error('down')),
+        localTts: unavailableLocal,
+      }),
+    ).resolves.toEqual({ ok: false, reason: 'failed' });
+  });
 });
