@@ -33,18 +33,20 @@ Runs RiffEcho's bundled on-device Kitten TTS engine in a hidden extension docume
 
 ### Host permission justification
 
-Paste this as plain text. It is **995/1,000 characters**.
+Paste this as plain text. It is **983/1,000 characters**.
 
 ```text
-youtube.com — reads the current video's captions, player state and metadata to build riffs and the read-only subtitle strip; hosts the optional in-page panel (RiffEcho's own iframe); supports page-wide lookup on YouTube.
+youtube.com — reads captions, player state and metadata to build riffs and the read-only subtitle strip; hosts the optional in-page panel (own iframe); supports page-wide lookup.
 
-dictionaryapi.dev — fetches English definitions/phonetics only for looked-up text.
+dictionaryapi.dev — fetches English definitions/phonetics for looked-up text.
 
-opencode.ai — optional AI translation, lookup gloss, explanation, /btw, Mẫu câu lessons and key-only usage check with the learner's OpenCode Go key.
+opencode.ai — optional AI translation, lookup gloss, explanation, /btw, Mẫu câu lessons and OpenCode Go key/usage check.
 
 generativelanguage.googleapis.com — AI translation, lookup glosses, explanations, /btw chat/voice, Mẫu câu lessons, Google TTS and live transcription (Ưu tiên AI on) with the learner's Gemini key.
 
-optional_host_permissions (https://*/*, localhost, 127.0.0.1) — custom OpenAI-compatible endpoint ("Lưu endpoint"), TinyASR model download from raw.githubusercontent.com and Kitten TTS model from huggingface.co (click only).
+optional_host_permissions (https://*/*, localhost, 127.0.0.1) — custom OpenAI-compatible endpoint ("Lưu endpoint") or TinyASR model download from raw.githubusercontent.com (click only).
+
+huggingface.co — CORS fetch of static Kitten TTS model files on download click (no host permission).
 
 Content script on <all_urls> — page-wide lookup reads selected text only while enabled; never changes page content.
 ```
