@@ -729,7 +729,7 @@
   }
 
   body {
-    @apply bg-background text-foreground font-sans;
+    @apply bg-background text-foreground;
     overflow: hidden;
     background-image: radial-gradient(
       color-mix(in oklch, var(--foreground) 10%, transparent) 0.7px,
@@ -737,6 +737,19 @@
     );
     background-size: 8px 8px;
   }
+}
+
+/*
+ * Chrome injects a default unlayered `body { font-family: "Segoe UI", Tahoma,
+ * sans-serif; font-size: 75% }` stylesheet into every extension page. An
+ * unlayered rule beats the `@layer base` body rule above, so the side panel
+ * fell back to a 12px system font on Windows instead of the bundled Nunito.
+ * Restate the body font and size unlayered so our typography wins on every
+ * extension page (side panel, in-page iframe, popup, mic-permission).
+ */
+body {
+  font-family: var(--font-sans);
+  font-size: 1rem;
 }
 
 /* The scroll areas that draw their own thumb match it. Unlayered, to win over

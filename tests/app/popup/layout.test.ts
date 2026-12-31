@@ -113,4 +113,14 @@ describe('layout with scrollbars always shown', () => {
     expect(css.match(/scrollbar-width: thin/g)).toHaveLength(1);
     expect(css).toMatch(/scrollbar-color:[^;]*currentColor/);
   });
+
+  it('restates the body font unlayered so the extension-page default cannot win', () => {
+    const css = readFileSync('app/sidepanel/style.css', 'utf8');
+
+    // Chrome injects an unlayered body { font-family; font-size: 75% } into
+    // extension pages, which beats a body rule inside @layer base.
+    expect(css).toMatch(
+      /^body \{\r?\n  font-family: var\(--font-sans\);\r?\n  font-size: 1rem;\r?\n\}$/m,
+    );
+  });
 });
