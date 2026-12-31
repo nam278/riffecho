@@ -1,4 +1,4 @@
-# Chrome Web Store submission checklist — RiffEcho 1.44.2
+# Chrome Web Store submission checklist — RiffEcho 1.45.0
 
 The developer account already exists. The `store/` package is merged to `main`,
 and the privacy-policy URL is live.
@@ -16,14 +16,14 @@ pnpm zip
 node -e "console.log(require('./.output/chrome-mv3/manifest.json').version)"
 ```
 
-Expected: typecheck passes, **2618 tests / 142 files** pass, build succeeds,
-manifest `1.44.2`, and `.output/riff-1.44.2-chrome.zip` exists. Do not upload a
+Expected: typecheck passes, **2665 tests / 146 files** pass, build succeeds,
+manifest `1.45.0`, and `.output/riff-1.45.0-chrome.zip` exists. Do not upload a
 zip built from a dirty tree.
 
 ## 1. Create the store item
 
 1. Open <https://chrome.google.com/webstore/devconsole>.
-2. **New item** → upload `.output/riff-1.44.2-chrome.zip`.
+2. **New item** → upload `.output/riff-1.45.0-chrome.zip`.
 3. Copy the **item ID** from the dashboard; keep the tab open.
 4. If prompted, accept the developer agreement and complete any account/2FA
    checks (already done).
@@ -64,19 +64,25 @@ Use the plain-text blocks in `store/privacy-practices.md`; do not paste its
 Markdown tables into the 1,000-character dashboard fields.
 
 - **Single purpose:** practising English with YouTube videos (repeat-after with
-  live text — Chrome on-device by default, optional Gemini; watch, dictation,
-  optional AI lessons of phrases and grammar, bilingual subtitles, lookup,
-  optional Google pronunciation and quick AI chat).
+  live text — Chrome/OS on-device by default, optional TinyASR on-device engine
+  and optional Gemini; watch, dictation, optional AI lessons of phrases and
+  grammar, bilingual subtitles, lookup, optional Google pronunciation and quick
+  AI chat).
 - **Permission justifications:** `storage`, `sidePanel`, YouTube,
-  `dictionaryapi.dev`, `opencode.ai`, `generativelanguage.googleapis.com`, and
-  the `<all_urls>` content script. Explain that page-wide lookup is opt-out and
-  only reads selected text.
+  `dictionaryapi.dev`, `opencode.ai`, `generativelanguage.googleapis.com`, the
+  `<all_urls>` content script, and the existing `optional_host_permissions`
+  origin `https://raw.githubusercontent.com/*` requested only on the TinyASR
+  download click. Explain that page-wide lookup is opt-out and only reads
+  selected text.
 - **Data usage:** check **Authentication information**, **Personal
   communications**, **User activity**, and **Website content**. Personal
-  communications also covers live Luyện microphone audio; Website content also
+  communications also covers live Luyện and `/btw` voice microphone audio and the
+  spoken /btw question; Website content also
   covers lookup text sent to Google TTS when enabled and the title, channel,
   caption part and, for **Thêm câu**, lesson lines that **Mẫu câu** sends on a
-  tap. Do not check PII, health, financial, location, or web history.
+  tap. TinyASR's model download sends no learner content (standard connection
+  metadata to GitHub only). Do not check PII, health, financial, location, or
+  web history.
 - **Remote code:** No.
 - Certify: no sale, no ads, no creditworthiness/lending, no human reading
   outside support/security/legal, Limited Use compliance.
@@ -107,24 +113,32 @@ Markdown tables into the 1,000-character dashboard fields.
    **Mẫu câu**. Recording uses the extension's own
    mic-permission page. Audio stays on the device by default (Chrome on-device
    recognition; the English pack downloads only from the **Tải gói tiếng Anh**
-   click in Settings → Luyện tập). If a Gemini key is configured and **Ưu tiên AI** is
-   on, the take streams to Gemini Live and no transcript is stored. In Luyện,
-   record one take and press **Kiểm tra** to see the word-level text-match diff;
-   it is not a pronunciation score and no audio/transcript/diff is stored.
+   click in Settings → Luyện tập). The optional **Dùng TinyASR** engine downloads
+   its two model files (~35 MB) from GitHub's raw host only from its toggle or
+   download button, verifies SHA-256, caches them in IndexedDB and recognises
+   locally; **Xoá model TinyASR** removes them. If a Gemini key is configured and
+   **Ưu tiên AI** is on, the take or a spoken `/btw` question streams to Gemini
+   Live and no audio/transcript is stored. In Luyện, record one take and press
+   **Kiểm tra** to see the word-level text-match diff; it is not a pronunciation
+   score and no audio/transcript/diff is stored.
 3. Select a word or phrase (up to 500 characters) in the transcript or the
    subtitle row to open lookup. Lookup is on by default and can be disabled in
    **Cài đặt → Thiết lập chung**. Google pronunciation is off by default; when
    off, the card uses on-device speech synthesis.
 4. The popup has the same five tabs; its lookup field works without a video.
-   `/btw` quick chat is optional and needs a configured provider.
+   `/btw` quick chat is optional and needs a configured provider. Its mic button
+   speaks a question using the same Máy nghe engine (spoken text stays in the
+   draft until Send); in the popup, without mic permission it shows a hint to
+   grant it via the side panel.
 5. AI translation, `/btw` (panel or popup), Mẫu câu lessons, Google TTS and
    Gemini live text need a configured provider (a reviewer-supplied OpenCode Go or Google Gemini key,
    or any OpenAI-compatible endpoint with Base URL + Model ID); on-device Máy
-   nghe works without a key once the English pack is installed. Plan the AI
+   nghe works without a key once the English pack is installed, and optional
+   TinyASR works once its model is downloaded. Plan the AI
    features as optional, not required for the core test.
 6. No account, login, payment or invite code.
 
-## 5.1. Manual QA — v1.43 (required before upload)
+## 5.1. Manual QA — v1.45 (required before upload)
 
 Run with a real Gemini key in a fresh Chrome profile and record the result next
 to each item. The automated lane cannot call Gemini Live or Gemini TTS.
@@ -132,6 +146,13 @@ to each item. The automated lane cannot call Gemini Live or Gemini TTS.
 - [ ] **On-device default:** fresh profile → Luyện → **Ghi âm** shows on-device
   text with no Gemini key; Settings → Luyện tập shows the pack state and downloads the
   English pack only from the **Tải gói tiếng Anh** click; audio stays local.
+- [ ] **TinyASR (optional on-device):** Settings → Luyện tập shows the TinyASR
+  card; enabling **Dùng TinyASR** or pressing **Tải model TinyASR (~35 MB)** asks
+  for `raw.githubusercontent.com` and downloads with progress; model files verify
+  and cache in IndexedDB; relock/reload shows **Đã có model**; a take with
+  **Ưu tiên AI** off shows TinyASR text and stays local; **Xoá model TinyASR**
+  removes the cache and turns the engine off; **Ưu tiên AI** still wins over
+  TinyASR; no fallback is silent.
 - [ ] **Engine switch:** turn **Ưu tiên AI** on with a Gemini key → the next take
   uses Gemini Live and its disclosure names Google; turn it off → the next take
   uses on-device again; no silent fallback in either direction.
@@ -146,11 +167,21 @@ to each item. The automated lane cannot call Gemini Live or Gemini TTS.
   visible.
 - [ ] **Live lifecycle:** stop immediately after start still shows buffered
   words; cancel, riff/video change, and panel close stop the socket and clear
-  the transcript; the local take is still playable after a provider failure.
+  the transcript; TinyASR worker is disposed on engine switch/panel close; the
+  local take is still playable after a provider/model failure.
 - [ ] **Live gates:** missing Gemini key shows the key hint; changing **Model
   nghe trực tiếp** or **Ưu tiên AI** persists and applies to the next recording.
 - [ ] **Both surfaces:** live text works in Chrome's side panel and the in-page
   panel; mic-policy fallback still works.
+- [ ] **/btw voice:** in panel, in-page, popup and mobile Player/Home the mic
+  button beside the composer uses the same engine/disclosure as Luyện (on-device
+  / TinyASR local, Gemini only with **Ưu tiên AI** + key); speaking adds words to
+  the draft (existing draft kept, capped at 2,000 chars) without sending; 30 s
+  auto-stop; while listening the composer is read-only and send/context/practice/
+  retry are locked; closing, New chat, hiding or switching engine releases the
+  mic and clears the run; missing pack/model/key/permission shows a hint/error
+  with no silent fallback; popup without permission points to the side panel;
+  no audio/transcript is stored.
 - [ ] **Google TTS:** enable in Settings → Luyện tập, choose a voice and each model,
   press the speaker in a lookup card; Google audio plays with a loading state;
   turn the toggle off / remove the key / go offline → on-device voice fallback,
@@ -179,9 +210,11 @@ to each item. The automated lane cannot call Gemini Live or Gemini TTS.
   ones; **Xoá bài học** removes `lesson:<videoId>`; **Chép prompt cho AI khác**
   sends nothing and works without a key.
 - [ ] **Privacy:** DevTools network shows the Live token call goes to
-  `generativelanguage.googleapis.com` with no key in the WebSocket URL; no
-  audio/transcript/diff appears in `chrome.storage.local`; only the local
-  `game:dictation` and `game:play` game records are written.
+  `generativelanguage.googleapis.com` with no key in the WebSocket URL; TinyASR
+  requests only the two pinned model files from `raw.githubusercontent.com` on
+  the explicit click; no audio/transcript/diff appears in `chrome.storage.local`
+  or IndexedDB (only TinyASR model bytes in `riffecho-tinyasr` when enabled);
+  only the local `game:dictation` and `game:play` game records are written.
 
 Result: **not run yet** — needs the maintainer's Gemini key and manual pass. Do
 not claim v1.43 is QA-complete until every box is checked.

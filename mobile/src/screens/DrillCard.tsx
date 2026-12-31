@@ -36,6 +36,7 @@ import {
   drillCardStatus,
   drillContextLabel,
   drillRangeSummary,
+  liveTranscriptCardHint,
   liveTranscriptDisclosure,
 } from '@riff/lib/drill-card';
 import { formatTime } from '@riff/lib/format';
@@ -43,6 +44,7 @@ import type {
   LiveTranscriptEngine,
   LiveTranscriptStatus,
 } from '@riff/lib/live-transcribe';
+import type { TinyasrModelStatus } from '@riff/lib/tinyasr/core';
 import type { Segment } from '@riff/lib/messages';
 import type { MicPermissionState, RecorderStage } from '@riff/lib/recorder';
 
@@ -82,6 +84,8 @@ export type DrillCardLiveView = {
   text: string;
   error: string | null;
   engine: LiveTranscriptEngine;
+  /** Model cache state; only the optional TinyASR engine uses it. */
+  tinyasrModel?: TinyasrModelStatus;
 };
 
 export type DrillCardProps = {
@@ -232,6 +236,14 @@ export function DrillCard(props: DrillCardProps) {
     live.ready &&
     live.supported &&
     (live.status !== 'idle' || hasTake || capturing);
+  const liveHint = live.ready
+    ? liveTranscriptCardHint({
+        engine: live.engine,
+        supported: live.supported,
+        availability: null,
+        tinyasrModel: live.tinyasrModel,
+      })
+    : null;
   // 'unknown' (probe pending, or the probe itself failed) must explain
   // too: recording from there would fire an unexplained OS prompt.
   const micUnexplained = permission === 'prompt' || permission === 'unknown';
@@ -584,7 +596,13 @@ export function DrillCard(props: DrillCardProps) {
 
           {showLive ? (
             <LiveTranscriptPanel
-              engineLabel={live.engine === 'gemini' ? 'Gemini' : 'Trên máy'}
+              engineLabel={
+                live.engine === 'gemini'
+                  ? 'Gemini'
+                  : live.engine === 'tinyasr'
+                    ? 'TinyASR'
+                    : 'Trên máy'
+              }
               error={live.error}
               interim={live.interim}
               status={live.status}
@@ -593,6 +611,11 @@ export function DrillCard(props: DrillCardProps) {
           ) : live.ready && !live.supported ? (
             <p className="mt-1.5 text-[11px] leading-snug font-bold text-muted-foreground">
               Không có Máy nghe — tự nghe và so sánh.
+            </p>
+          ) : null}
+          {liveHint !== null ? (
+            <p className="mt-1.5 text-[11px] leading-snug font-bold text-muted-foreground">
+              {liveHint}
             </p>
           ) : null}
           {reviewed && checkResult !== null ? (

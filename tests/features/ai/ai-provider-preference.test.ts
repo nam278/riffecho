@@ -50,12 +50,27 @@ describe('aiPreferenceFromIndexChange', () => {
   it('resets to device when the stored index is removed', () => {
     expect(aiPreferenceFromIndexChange(index(undefined))).toEqual({
       preferAi: false,
+      tinyasr: false,
     });
   });
 
   it('does not invent a preference from a malformed index', () => {
     expect(aiPreferenceFromIndexChange(index({ settings: {} }))).toEqual({
       preferAi: false,
+      tinyasr: false,
     });
+  });
+
+  it('reads the optional TinyASR switch beside the Gemini preference', () => {
+    expect(
+      aiPreferenceFromIndexChange(
+        index({ settings: { aiLivePreferAi: false, aiLiveTinyasr: true } }),
+      ),
+    ).toEqual({ preferAi: false, tinyasr: true });
+    expect(
+      aiPreferenceFromIndexChange(
+        index({ settings: { aiLiveTinyasr: 'yes' } }),
+      ),
+    ).toEqual({ preferAi: false, tinyasr: false });
   });
 });

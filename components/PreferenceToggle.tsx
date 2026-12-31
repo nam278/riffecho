@@ -11,6 +11,7 @@ type PreferenceToggleProps = {
   label: string;
   hint?: string;
   checked: boolean;
+  disabled?: boolean;
   onChange: (checked: boolean) => void;
 };
 
@@ -18,13 +19,20 @@ export function PreferenceToggle({
   label,
   hint,
   checked,
+  disabled = false,
   onChange,
 }: PreferenceToggleProps) {
   const id = useId();
   const labelId = useId();
   const hintId = useId();
   return (
-    <div className="flex min-h-11 items-center justify-between gap-3">
+    <div
+      className={
+        disabled
+          ? 'flex min-h-11 items-center justify-between gap-3 opacity-60'
+          : 'flex min-h-11 items-center justify-between gap-3'
+      }
+    >
       <label
         className="flex min-h-11 min-w-0 flex-1 flex-col justify-center"
         htmlFor={id}
@@ -48,6 +56,7 @@ export function PreferenceToggle({
         aria-labelledby={labelId}
         checked={checked}
         className="after:right-0 motion-reduce:transition-none data-unchecked:border-foreground/40 data-unchecked:bg-muted dark:data-unchecked:bg-muted [&>[data-slot=switch-thumb]]:data-unchecked:bg-muted-foreground! data-[size=default]:h-7 data-[size=default]:w-12 [&>[data-slot=switch-thumb]]:size-6! [&>[data-slot=switch-thumb]]:motion-reduce:transition-none"
+        disabled={disabled}
         id={id}
         onCheckedChange={(next) => onChange(next)}
       />

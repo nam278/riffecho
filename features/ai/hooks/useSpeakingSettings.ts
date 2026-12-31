@@ -23,11 +23,21 @@ import {
   type Settings,
 } from '@/lib/storage';
 
+import {
+  useTinyasrModel,
+  type TinyasrModelControllerView,
+} from '@/features/tinyasr/useTinyasrModel';
+
 import { aiPreferenceFromIndexChange } from './useAiProviderPreference';
 
 export type SpeakingSettingsController = {
   preferAi: boolean;
   setPreferAi: (enabled: boolean) => void;
+  /** Optional TinyASR on-device engine (ignored while preferAi is on). */
+  tinyasr: boolean;
+  setTinyasr: (enabled: boolean) => void;
+  removeTinyasr: () => void;
+  tinyasrModel: TinyasrModelControllerView;
   /** Stored live model, resolved to a documented Gemini Live model. */
   liveModelId: LiveTranscribeModelId;
   chooseLiveModel: (modelId: string) => void;
@@ -47,12 +57,16 @@ function persist(patch: Partial<Settings>): void {
 
 export function useSpeakingSettings(): SpeakingSettingsController {
   const [preferAi, setPreferAiState] = useState(false);
+  const [tinyasr, setTinyasrState] = useState(false);
   const [liveModelId, setLiveModelId] = useState<LiveTranscribeModelId>(
     resolveLiveTranscriptionModel(undefined),
   );
   const [geminiKeyConfigured, setGeminiKeyConfigured] = useState(false);
   const [geminiKeyReadFailed, setGeminiKeyReadFailed] = useState(false);
   const pickedRef = useRef(false);
+  const tinyasrModel = useTinyasrModel();
+  const tinyasrModelRef = useRef(tinyasrModel);
+  tinyasrModelRef.current = tinyasrModel;
 
   useEffect(() => {
     let cancelled = false;
@@ -63,6 +77,7 @@ export function useSpeakingSettings(): SpeakingSettingsController {
         const index = await storage.getIndex();
         if (!cancelled && !pickedRef.current) {
           setPreferAiState(index.settings.aiLivePreferAi);
+          setTinyasrState(index.settings.aiLiveTinyasr);
           setLiveModelId(
             resolveLiveTranscriptionModel(index.settings.aiLiveModel),
           );
@@ -114,6 +129,7 @@ export function useSpeakingSettings(): SpeakingSettingsController {
         const next = aiPreferenceFromIndexChange(indexChange);
         if (next !== null) {
           setPreferAiState(next.preferAi);
+          setTinyasrState(next.tinyasr);
         }
       }
 
@@ -139,6 +155,27 @@ export function useSpeakingSettings(): SpeakingSettingsController {
     persist({ aiLivePreferAi: enabled });
   }, []);
 
+  const setTinyasr = useCallback((enabled: boolean) => {
+    pickedRef.current = true;
+    setTinyasrState(enabled);
+    if (enabled) {
+      const model = tinyasrModelRef.current;
+      if (model.status === 'missing' || model.status === 'error') {
+        // The click task: the extension's host permission request must run
+        // synchronously inside this gesture.
+        model.download();
+      }
+    }
+    persist({ aiLiveTinyasr: enabled });
+  }, []);
+
+  const removeTinyasr = useCallback(() => {
+    pickedRef.current = true;
+    setTinyasrState(false);
+    tinyasrModelRef.current.remove();
+    persist({ aiLiveTinyasr: false });
+  }, []);
+
   const chooseLiveModel = useCallback((modelId: string) => {
     pickedRef.current = true;
     const next = resolveLiveTranscriptionModel(modelId);
@@ -149,6 +186,10 @@ export function useSpeakingSettings(): SpeakingSettingsController {
   return {
     preferAi,
     setPreferAi,
+    tinyasr,
+    setTinyasr,
+    removeTinyasr,
+    tinyasrModel,
     liveModelId,
     chooseLiveModel,
     geminiKeyConfigured,

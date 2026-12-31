@@ -145,6 +145,7 @@ import { useBackgroundAudio } from '@/state/use-background-audio';
 import { useBackgroundPlace } from '@/state/use-background-place';
 import { useLesson } from '@/state/use-lesson';
 import { useLiveTranscript } from '@/state/use-live-transcript';
+import { useTinyasrModel } from '@/state/use-tinyasr-model';
 import { useLuyenSession } from '@/state/use-luyen';
 import { useQueued } from '@/state/play-queue';
 import { mobileStorageArea } from '@/platform/storage';
@@ -170,6 +171,7 @@ import {
   resolveSelectionRoute,
 } from '@/state/article-explain';
 import { useBtwChat } from '@/state/use-btw-chat';
+import { useBtwVoice } from '@/state/use-btw-voice';
 import { viStatusCopy } from '@/state/translation-view';
 import { useViTranslation } from '@/state/use-vi-translation';
 import { resolveSubtitleOverlay } from '@/state/subtitle-overlay';
@@ -1522,6 +1524,12 @@ export function PlayerScreen({
     segments: segments.length > 0 ? [...segments] : null,
     systemPrompt: readyPlayer?.aiBtwSystemPrompt ?? '',
   });
+  const btwVoice = useBtwVoice(storage, {
+    open: btwSheetOpen,
+    draft: btw.conversation.draft,
+    onDraftChange: btw.setDraft,
+    disabled: btw.conversation.status === 'loading',
+  });
   // A sheet over an ended video: the learner is busy, nothing changes under it.
   const sheetOpen =
     lookupOpen ||
@@ -1541,6 +1549,7 @@ export function PlayerScreen({
       : `Chưa cấu hình ${btwProviderLabel}. Thêm API key (hoặc Base URL + Model ID) trong Cài đặt → AI.`;
 
   const live = useLiveTranscript(storage);
+  const tinyasrModel = useTinyasrModel();
   const liveSupportedRef = useRef(false);
   useEffect(() => {
     liveSupportedRef.current = live.supported;
@@ -2221,6 +2230,7 @@ export function PlayerScreen({
           status: live.status,
           supported: live.supported,
           text: live.text,
+          tinyasrModel: tinyasrModel.status,
         }}
         permission={recorder.permission}
         rangeSource={manualTraining ? 'manual' : 'segment'}
@@ -3149,6 +3159,7 @@ export function PlayerScreen({
           onStop={btw.stop}
           providerLabel={btwProviderLabel}
           triggerRef={btwTriggerRef}
+          voice={btwVoice}
         />
       ) : null}
 

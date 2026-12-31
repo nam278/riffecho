@@ -116,6 +116,7 @@ export default function App() {
         practice={popup.popupBtw.practice}
         providerLabel={popup.aiConfig.providerLabel}
         showContext={false}
+        voice={popup.btwVoice}
       />
 
       <ScriptureLibrary

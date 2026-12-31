@@ -35,6 +35,29 @@ vi.mock('@/platform/mic-permission', () => ({
 vi.mock('@/platform/speech-engine', () => ({
   osSpeechAvailability: vi.fn(async () => ({ available: true })),
 }));
+const tinyasr = vi.hoisted(() => {
+  const listeners = new Set<() => void>();
+  return {
+    snapshot: { status: 'missing', progress: 0, error: null } as {
+      status: 'checking' | 'missing' | 'downloading' | 'ready' | 'error';
+      progress: number;
+      error: string | null;
+    },
+    download: vi.fn(async () => undefined),
+    remove: vi.fn(async () => undefined),
+    probe: vi.fn(async () => undefined),
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    getSnapshot() {
+      return tinyasr.snapshot;
+    },
+  };
+});
+vi.mock('@/platform/tinyasr-model', () => ({
+  getTinyasrModelController: () => tinyasr,
+}));
 
 import { probeGeminiKey } from '@/platform/gemini-live';
 import { nativeFetch } from '@/platform/native-http';
@@ -397,6 +420,63 @@ describe('switching the AI provider', () => {
       expect.objectContaining({ aiProvider: 'opencode-go' }),
     );
     expect((await storage.getIndex()).settings).toMatchObject(expected);
+  });
+});
+
+describe('the TinyASR card of Luyện tập', () => {
+  beforeEach(() => {
+    tinyasr.snapshot = { status: 'missing', progress: 0, error: null };
+    tinyasr.download.mockClear();
+    tinyasr.remove.mockClear();
+  });
+  afterEach(() => {
+    tinyasr.snapshot = { status: 'missing', progress: 0, error: null };
+  });
+
+  it('downloads only on the explicit button or toggle and persists the switch', async () => {
+    const storage = fakeStorage();
+    const container = await renderSettings(storage);
+    await click(tab(container, 'Luyện tập'));
+
+    expect(container.textContent).toContain('TinyASR');
+    expect(container.textContent).toContain('Chưa tải model');
+    expect(container.textContent).toContain('TinyASR (Apache 2.0) · Silero VAD (MIT)');
+    expect(tinyasr.download).not.toHaveBeenCalled();
+    expect(storage.updateSettings).not.toHaveBeenCalled();
+
+    const downloadButton = [...container.querySelectorAll('button')].find(
+      (node) => node.textContent?.includes('Tải model TinyASR'),
+    );
+    await click(downloadButton);
+    expect(tinyasr.download).toHaveBeenCalledTimes(1);
+    expect(storage.updateSettings).not.toHaveBeenCalled();
+
+    await click(switchFor(container, 'Dùng TinyASR'));
+    expect(tinyasr.download).toHaveBeenCalledTimes(2);
+    expect(storage.updateSettings).toHaveBeenCalledWith({
+      aiLiveTinyasr: true,
+    });
+  });
+
+  it('shows download progress and removes a cached model while turning the engine off', async () => {
+    tinyasr.snapshot = { status: 'downloading', progress: 0.5, error: null };
+    let container = await renderSettings(fakeStorage({ aiLiveTinyasr: true }));
+    await click(tab(container, 'Luyện tập'));
+    expect(container.textContent).toContain('Đang tải 50%');
+
+    tinyasr.snapshot = { status: 'ready', progress: 1, error: null };
+    const storage = fakeStorage({ aiLiveTinyasr: true });
+    container = await renderSettings(storage);
+    await click(tab(container, 'Luyện tập'));
+    expect(container.textContent).toContain('Đã có model');
+    const removeButton = [...container.querySelectorAll('button')].find(
+      (node) => node.textContent?.includes('Xoá model TinyASR'),
+    );
+    await click(removeButton);
+    expect(tinyasr.remove).toHaveBeenCalledTimes(1);
+    expect(storage.updateSettings).toHaveBeenCalledWith({
+      aiLiveTinyasr: false,
+    });
   });
 });
 

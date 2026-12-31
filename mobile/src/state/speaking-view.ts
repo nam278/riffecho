@@ -16,10 +16,10 @@ export type OsSpeechStatusInput =
   | null;
 
 export const PREFER_AI_HINT =
-  'Tắt: thiết bị nhận dạng trên máy, âm thanh không rời máy. Bật: gửi âm thanh tới Google Gemini khi ghi để chính xác hơn; cần key Google Gemini.';
+  'Tắt: nhận dạng trên máy, âm thanh không rời máy (hệ thống hoặc TinyASR). Bật: gửi âm thanh tới Google Gemini khi ghi để chính xác hơn; cần key Google Gemini.';
 
 export const SPEAKING_FOOTER_HINT =
-  'Máy nghe không lưu âm thanh hay bản chép. Chế độ trên máy không gửi audio ra ngoài; bật Ưu tiên AI thì audio được gửi tới Google Gemini trong lúc ghi và cần key Google Gemini.';
+  'Máy nghe không lưu âm thanh hay bản chép. Chế độ trên máy (hệ thống hoặc TinyASR) không gửi audio ra ngoài; bật Ưu tiên AI thì audio được gửi tới Google Gemini trong lúc ghi và cần key Google Gemini.';
 
 export function osSpeechStatusView(input: OsSpeechStatusInput): {
   label: string;

@@ -20,7 +20,7 @@ Không tài khoản, không backend, không lưu bản ghi âm. Mọi thứ ch�
 
 - **Xem** (mặc định) — Phát video liên tục như YouTube, transcript được highlight theo câu đang phát. Bấm vào câu để tua tới đó; tự cuộn theo câu (tắt được trong Cài đặt).
 - **Luyện** — Nghe một câu một lượt, video tự dừng, bấm **Ghi âm** để nhắc lại.
-  - **Máy nghe** hiện transcript *đúng những gì engine nghe được* theo thời gian thực: mặc định bằng nhận dạng giọng nói ngay trên máy (audio không rời máy); bật **Ưu tiên AI** trong Cài đặt → Luyện tập để dùng Google Gemini.
+  - **Máy nghe** hiện transcript *đúng những gì engine nghe được* theo thời gian thực: mặc định bằng nhận dạng giọng nói ngay trên máy (audio không rời máy); có thể bật thêm **TinyASR** — engine nhận dạng trên máy tuỳ chọn, tải model tiếng Anh (~35 MB) một lần từ GitHub rồi xử lý hoàn toàn trên máy; hoặc bật **Ưu tiên AI** trong Cài đặt → Luyện tập để dùng Google Gemini.
   - Sau khi ghi xong, **Kiểm tra** so transcript với câu gốc bằng word diff — đây là khớp chữ của bản ghi âm, **không phải điểm phát âm**.
   - Video không có phụ đề vẫn luyện được bằng cách tự đặt đoạn A/B thủ công (khi đó không có Kiểm tra vì thiếu câu đích).
 - **Nghe chép** — Nghe một câu rồi gõ lại cả câu; đáp án hiện sau khi **Kiểm tra** hoặc **Xem đáp án**, kèm diff từng từ (`Đúng X/Y từ`, từ thừa, gần đúng). Chú thích không lời như `[music]` được bỏ qua khi chấm. Cuối video có tổng kết.
@@ -41,8 +41,9 @@ Không tài khoản, không backend, không lưu bản ghi âm. Mọi thứ ch�
 - Mở chat bằng nút **Hỏi AI** cạnh ô tra từ, hoặc gõ `/btw` trong ô đó.
 - Trong panel: chat nối tiếp theo từng video, gửi kèm ngữ cảnh bạn chọn (mặc định chỉ gửi câu hỏi).
 - Trong popup: hỏi nhanh không kèm video.
+- Nút **mic** cạnh ô nhập để nói câu hỏi bằng giọng — dùng đúng engine **Máy nghe** của Luyện (mặc định trên máy, TinyASR tuỳ chọn, Gemini khi bật **Ưu tiên AI**), chữ chỉ ghép vào bản nháp và không tự gửi; tự dừng sau 30 giây.
 - **Tạo context luyện nói**: AI viết một message để bạn chép và dán vào ChatGPT, Gemini hay Claude rồi luyện nói. Trong chat về video, nút này gửi tiêu đề, kênh, link video và trích transcript; trong chat không có video, nó gửi một tình huống đời thường ngẫu nhiên.
-- Mặc định **tắt**; không lưu lịch sử chat.
+- Mặc định **tắt**; không lưu lịch sử chat hay audio/transcript.
 
 ### Game Tây Du Ký (tuỳ chọn, chạy local)
 
@@ -76,7 +77,8 @@ Mặc định **không có gì rời máy**. Các đường ra ngoài sau đây 
 | Mẫu câu (bài học) | Tên video, kênh và tối đa 12.000 ký tự phụ đề; với **Thêm câu** kèm câu và mẫu ngữ pháp bài đã có ở phần đó → provider AI chọn cho Mẫu câu (có thể khác provider dịch) | Chỉ khi bạn bấm **Tạo bài học**, **Thêm câu**, **Tạo lại** hoặc **Thử lại**. **Chép prompt cho AI khác** không gửi gì |
 | Google TTS | Chữ cần phát âm → Google Gemini | Bật Google TTS rồi bấm loa |
 | Kiểm tra hạn mức OpenCode Go (extension + mobile) | API key OpenCode Go đã lưu → `opencode.ai/inference/go/v1/usage` (không gửi văn bản/audio) | Mở Cài đặt → AI khi đang chọn OpenCode Go và đã lưu key, hoặc bấm **Kiểm tra key** |
-| Máy nghe bằng AI | Audio của take đang ghi → Google Gemini Live | Bật **Ưu tiên AI** rồi ghi âm |
+| Máy nghe bằng AI | Audio của take đang ghi hoặc câu hỏi `/btw` đang nói → Google Gemini Live | Bật **Ưu tiên AI** rồi ghi âm hoặc bấm mic nói câu hỏi |
+| Model TinyASR (tuỳ chọn, extension + mobile) | Hai file model tĩnh (~35 MB) → `raw.githubusercontent.com` (không kèm audio hay văn bản học) | Bật **Dùng TinyASR** hoặc bấm **Tải model TinyASR** trong Cài đặt → Luyện tập; nhận dạng sau đó chạy hoàn toàn trên máy |
 | Tìm video, kênh và playlist trên YouTube (mobile) | Từ khoá bạn gõ; mã kênh hoặc `@handle` của kênh, mã của playlist bạn mở → YouTube (ảnh thu nhỏ và avatar tải từ máy chủ ảnh của YouTube) | Ở Home của app mobile: bấm **Tìm**, chọn **Kênh** hoặc **Playlist**, chạm một kênh hay playlist, **Xem thêm**, bấm video trước/kế hoặc danh sách dưới video trong Player, mở link kênh/playlist bạn dán, hoặc chạm một playlist đang học trong Gần đây |
 | Tự chuyển video (mobile, mặc định tắt) | Mã kênh hoặc mã playlist của video đang xem (sau hàng chờ: của video xem trước hàng chờ), mã video tiếp theo (để lấy phụ đề); mã video đang xem (hoặc video xem trước hàng chờ) khi app chưa biết kênh của nó → YouTube | Chỉ khi bật **Tự chuyển video**: hết video ở Xem thì app **tự hỏi**, không cần chạm |
 | Hàng chờ (mobile) | Mã video đầu hàng chờ (để lấy phụ đề) → YouTube | Bạn tự xếp video bằng **Thêm vào hàng chờ** (lúc xếp không gửi gì): hết video ở Xem thì app **tự tải** video kế trong hàng, cả khi **Tự chuyển video** đang tắt |
@@ -91,6 +93,7 @@ Những điều còn lại luôn ở trên máy:
 - Bài học **Mẫu câu** chỉ lưu trên máy: tối đa 50 video (mobile 100), bài lâu không mở nhất bị bỏ trước, không hết hạn theo ngày; xoá bằng **Xoá bài học** hoặc khi xoá video, kể cả khi app bỏ video đã lưu lâu không mở nhất để lấy chỗ. **Xoá cache AI** không đụng tới bài học.
 - API key AI (nếu có) lưu local, **không sync, không mã hóa** — ai mở được profile Chrome là đọc được; extension không log key.
 - Không lưu audio/transcript/bản ghi; không chấm phát âm bằng AI; không có tài khoản RiffEcho hay máy chủ nào.
+- Model TinyASR (nếu bật) lưu trên máy trong IndexedDB của trình duyệt/WebView; xoá bằng **Xoá model TinyASR** trong Cài đặt → Luyện tập. Không lưu audio/transcript khi dùng engine này.
 - Panel dock trong trang là iframe cross-origin: trang YouTube không đọc được nội dung panel hay dữ liệu của extension.
 - App mobile: mỗi playlist đang học được nhớ trên máy (mã và tên playlist, kênh, số video, video đang học cùng vị trí, lần mở cuối; tối đa 10, không lưu danh sách video), xoá ở dòng của nó hoặc bằng **Xoá toàn bộ dữ liệu**.
 - App mobile: lịch sử đọc của **Trình duyệt dịch** (tiêu đề, URL, nguồn, thời điểm mở; tối đa 30 mục) lưu ngay trên máy và xoá được từng mục/toàn bộ (xoá toàn bộ dữ liệu trong Cài đặt cũng xoá key này); toàn văn bài và audio không được lưu. Bản dịch đoạn và câu trả lời giải thích đã xong nằm trong **cache AI** có giới hạn trên máy (90 ngày, tối đa 2.000 câu trả lời), xoá bằng **Xoá cache AI** trong Cài đặt. Ẩn quảng cáo trên trang bài chỉ là `display:none` sau khi tải — không chặn request. **Phát nền ở Xem** là tùy chọn opt-in mặc định tắt, chỉ giữ audio local (audio session iOS / foreground service + thông báo Android, xin quyền thông báo khi bật) — không gửi dữ liệu đi.
@@ -181,7 +184,7 @@ Bộ package để submit nằm trong [`store/`](store/) — thứ tự upload x
 - **Privacy practices:** [`store/privacy-practices.md`](store/privacy-practices.md)
 - **Checklist submit:** [`store/submission-checklist.md`](store/submission-checklist.md)
 
-Package hiện tại là **1.44.2** (`pnpm zip`). Trước khi upload bản mới, kiểm tra trạng thái duyệt trong Chrome Web Store Developer Dashboard.
+Package hiện tại là **1.45.0** (`pnpm zip`). Trước khi upload bản mới, kiểm tra trạng thái duyệt trong Chrome Web Store Developer Dashboard.
 
 ## License
 

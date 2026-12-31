@@ -91,6 +91,7 @@ import type { PlaylistEntry } from '@/state/playlist-recents';
 import { modeLabel } from '@/state/routes';
 import type { VideoSource } from '@/state/video-source';
 import { useBtwChat } from '@/state/use-btw-chat';
+import { useBtwVoice } from '@/state/use-btw-voice';
 import {
   ChannelNotFoundError,
   resolveChannelHandle,
@@ -384,6 +385,12 @@ export function HomeScreen({
     activeSegment: null,
     segments: null,
     systemPrompt: POPUP_BTW_SYSTEM_PROMPT,
+  });
+  const btwVoice = useBtwVoice(storage, {
+    open: btwSheetOpen,
+    draft: btwHome.conversation.draft,
+    onDraftChange: btwHome.setDraft,
+    disabled: btwHome.conversation.status === 'loading',
   });
   const btwLockedHint =
     settings !== null && !settings.aiBtwEnabled
@@ -1169,6 +1176,7 @@ export function HomeScreen({
           providerLabel={btwProviderLabel}
           showContext={false}
           triggerRef={btwTriggerRef}
+          voice={btwVoice}
         />
       ) : null}
     </main>

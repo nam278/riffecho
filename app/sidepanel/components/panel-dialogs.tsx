@@ -200,6 +200,7 @@ export function PanelDialogs({ panel, manualPanel }: PanelDialogsProps) {
         open={btw.open}
         practice={btw.practice}
         providerLabel={aiConfig.providerLabel}
+        voice={panel.btwVoice}
       />
 
       {modeCapabilities.drill ? (

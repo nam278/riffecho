@@ -9,7 +9,14 @@
  */
 import { useEffect, useRef, type RefObject } from 'react';
 
-import { Loader2, RotateCcw, Send, Sparkles, Square } from 'lucide-react';
+import {
+  Loader2,
+  Mic,
+  RotateCcw,
+  Send,
+  Sparkles,
+  Square,
+} from 'lucide-react';
 
 import { ChatBubble } from '@riff/components/ChatBubble';
 import { PracticeContextButton } from '@riff/components/PracticeContextButton';
@@ -17,6 +24,7 @@ import { Button } from '@riff/components/ui/button';
 import { Textarea } from '@riff/components/ui/textarea';
 import { ToggleGroup, ToggleGroupItem } from '@riff/components/ui/toggle-group';
 import { btwDisclosure } from '@/lib/btw-practice';
+import type { BtwVoiceView } from '@/lib/btw-voice';
 import { cn } from '@/lib/utils';
 
 import { BottomSheet } from '@/app/BottomSheet';
@@ -40,6 +48,8 @@ type BtwSheetProps = {
   onSend: () => void;
   onStop: () => void;
   onNewChat: () => void;
+  /** Voice input using the same Máy nghe engine as Luyện. */
+  voice?: BtwVoiceView;
   /** Home quick chat (#184 follow-up): no video context picker. */
   showContext?: boolean;
   description?: string;
@@ -75,12 +85,29 @@ export function BtwSheet({
   onSend,
   onStop,
   onNewChat,
+  voice,
   showContext = true,
   description = BTW_DESCRIPTION,
   emptyHint = 'Hỏi nối tiếp về video hoặc câu đang học. Chat chỉ nằm trong phiên app.',
   placeholder,
 }: BtwSheetProps) {
   const loading = conversation.status === 'loading';
+  const voiceActive = voice?.active ?? false;
+  const voiceDisabled =
+    voice === undefined ||
+    loading ||
+    !voice.ready ||
+    (!voice.active && !voice.supported) ||
+    voice.requesting ||
+    voice.stopping;
+  const handleClose = () => {
+    voice?.cancel();
+    onClose();
+  };
+  const handleNewChat = () => {
+    voice?.cancel();
+    onNewChat();
+  };
   const lastMessage =
     conversation.messages[conversation.messages.length - 1] ?? null;
   const liveText = loading
@@ -137,6 +164,9 @@ export function BtwSheet({
       return;
     }
     event.preventDefault();
+    if (voiceActive) {
+      return;
+    }
     if (conversation.draft.trim().length > 0 && !loading) {
       onSend();
     }
@@ -155,7 +185,7 @@ export function BtwSheet({
           <Button
             aria-label="Cuộc trò chuyện mới"
             className="min-h-11 min-w-11 shrink-0"
-            onClick={onNewChat}
+            onClick={handleNewChat}
             size="icon"
             type="button"
             variant="ghost"
@@ -185,10 +215,39 @@ export function BtwSheet({
                   ? 'Hỏi về video hoặc câu đang học…'
                   : 'Hỏi tiếp…')
               }
+              readOnly={voiceActive}
               ref={inputRef}
               spellCheck={false}
               value={conversation.draft}
             />
+            {voice !== undefined ? (
+              <Button
+                aria-label={
+                  voice.requesting
+                    ? 'Đang xin quyền micro'
+                    : voice.stopping
+                      ? 'Đang chốt câu nói'
+                      : voice.active
+                        ? 'Dừng nói'
+                        : 'Nói câu hỏi'
+                }
+                aria-pressed={voice.active}
+                className="min-h-11 min-w-11 shrink-0"
+                disabled={voiceDisabled}
+                onClick={voice.active ? voice.stop : voice.start}
+                size="icon"
+                type="button"
+                variant={voice.active ? 'destructive' : 'outline'}
+              >
+                {voice.requesting || voice.stopping ? (
+                  <Loader2 aria-hidden="true" className="size-5 animate-spin" />
+                ) : voice.active ? (
+                  <Square aria-hidden="true" className="size-5" />
+                ) : (
+                  <Mic aria-hidden="true" className="size-5" />
+                )}
+              </Button>
+            ) : null}
             {loading ? (
               <Button
                 aria-label="Dừng trả lời"
@@ -204,7 +263,9 @@ export function BtwSheet({
               <Button
                 aria-label="Gửi câu hỏi"
                 className="min-h-11 min-w-11 shrink-0"
-                disabled={conversation.draft.trim().length === 0}
+                disabled={
+                  voiceActive || conversation.draft.trim().length === 0
+                }
                 onClick={onSend}
                 size="icon"
                 type="button"
@@ -214,11 +275,46 @@ export function BtwSheet({
             )}
           </div>
 
+          {voice?.error ? (
+            <p
+              className="mt-1.5 shrink-0 text-[11px] leading-snug font-bold text-destructive"
+              role="alert"
+            >
+              {voice.error}
+            </p>
+          ) : null}
+          {voice?.statusLine ? (
+            <p
+              className="mt-1.5 shrink-0 text-[11px] leading-snug font-bold text-muted-foreground"
+              role="status"
+            >
+              {voice.statusLine}
+            </p>
+          ) : null}
+          {voice !== undefined &&
+          !voice.active &&
+          voice.error === null &&
+          voice.hint !== null ? (
+            <p className="mt-1.5 shrink-0 text-[11px] leading-snug font-bold text-muted-foreground">
+              {voice.hint}
+            </p>
+          ) : null}
+          {voice?.disclosure ? (
+            <p className="mt-1.5 shrink-0 text-[11px] leading-snug font-bold text-muted-foreground">
+              {voice.disclosure}
+            </p>
+          ) : null}
+          {voice?.transcript ? (
+            <p aria-live="polite" className="sr-only">
+              {voice.transcript}
+            </p>
+          ) : null}
+
           {short ? null : note}
         </>
       }
       initialFocus={() => inputRef.current}
-      onClose={onClose}
+      onClose={handleClose}
       // With the keyboard up there is no page worth showing above the sheet.
       panelClassName="[@container(max-height:500px)]:max-h-[calc(100%-max(env(safe-area-inset-top),var(--safe-area-inset-top,0px)))]"
       returnFocus={() => triggerRef.current}
@@ -280,6 +376,7 @@ export function BtwSheet({
             </p>
             <Button
               className="min-h-11 px-3 text-sm"
+              disabled={voiceActive}
               onClick={retry}
               type="button"
               variant="outline"
@@ -291,6 +388,7 @@ export function BtwSheet({
 
         {!loading ? (
           <PracticeContextButton
+            disabled={voiceActive}
             explain={conversation.messages.length === 0}
             practice={practice}
             providerLabel={providerLabel}
@@ -328,21 +426,21 @@ export function BtwSheet({
           >
             <ToggleGroupItem
               className="min-h-11 flex-1 rounded-md px-1 text-sm font-black data-[pressed]:bg-primary data-[pressed]:text-primary-foreground"
-              disabled={loading}
+              disabled={loading || voiceActive}
               value="none"
             >
               Không
             </ToggleGroupItem>
             <ToggleGroupItem
               className="min-h-11 flex-1 rounded-md px-1 text-sm font-black data-[pressed]:bg-primary data-[pressed]:text-primary-foreground"
-              disabled={loading || !canRiff}
+              disabled={loading || voiceActive || !canRiff}
               value="riff"
             >
               Câu này
             </ToggleGroupItem>
             <ToggleGroupItem
               className="min-h-11 flex-1 rounded-md px-1 text-sm font-black data-[pressed]:bg-primary data-[pressed]:text-primary-foreground"
-              disabled={loading || !canVideo}
+              disabled={loading || voiceActive || !canVideo}
               value="video"
             >
               Cả video

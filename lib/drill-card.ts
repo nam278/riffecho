@@ -12,6 +12,7 @@ import {
 } from './device-speech';
 import { formatTimeMs } from './format';
 import type { LiveTranscriptEngine } from './live-transcribe';
+import type { TinyasrModelStatus } from './tinyasr/core';
 import {
   recorderErrorMessage,
   type RecorderError,
@@ -142,9 +143,13 @@ export function drillCardStatus(input: DrillCardStatusInput): string {
 export function liveTranscriptDisclosure(
   engine: LiveTranscriptEngine,
 ): string {
-  return engine === 'gemini'
-    ? 'Khi ghi, âm thanh được gửi trực tiếp tới Google Gemini để hiện chữ; RiffEcho không lưu âm thanh hay bản chép.'
-    : 'Khi ghi, âm thanh chỉ ở trên máy để Chrome nhận dạng; RiffEcho không lưu âm thanh hay bản chép.';
+  if (engine === 'gemini') {
+    return 'Khi ghi, âm thanh được gửi trực tiếp tới Google Gemini để hiện chữ; RiffEcho không lưu âm thanh hay bản chép.';
+  }
+  if (engine === 'tinyasr') {
+    return 'Khi ghi, âm thanh chỉ ở trên máy để TinyASR nhận dạng; RiffEcho không lưu âm thanh hay bản chép.';
+  }
+  return 'Khi ghi, âm thanh chỉ ở trên máy để Chrome nhận dạng; RiffEcho không lưu âm thanh hay bản chép.';
 }
 
 export type LiveTranscriptCardHintInput = {
@@ -152,6 +157,8 @@ export type LiveTranscriptCardHintInput = {
   /** The chosen engine is usable in this browser/surface. */
   supported: boolean;
   availability: DeviceSpeechAvailability | null;
+  /** TinyASR model cache state; only TinyASR uses it. */
+  tinyasrModel?: TinyasrModelStatus;
   /** True inside the in-page iframe, where the pack cannot be installed. */
   inPageFrame?: boolean;
 };
@@ -165,6 +172,21 @@ export function liveTranscriptCardHint(
 ): string | null {
   if (input.engine === 'gemini') {
     return null;
+  }
+  if (input.engine === 'tinyasr') {
+    if (!input.supported) {
+      return DEVICE_SPEECH_UNSUPPORTED_COPY;
+    }
+    switch (input.tinyasrModel) {
+      case 'missing':
+        return 'Model TinyASR chưa tải — tải trong Cài đặt → Luyện tập.';
+      case 'downloading':
+        return 'Đang tải model TinyASR…';
+      case 'error':
+        return 'Không tải được model TinyASR — thử lại trong Cài đặt → Luyện tập.';
+      default:
+        return null;
+    }
   }
   if (!input.supported) {
     return DEVICE_SPEECH_UNSUPPORTED_COPY;

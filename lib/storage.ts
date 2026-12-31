@@ -226,8 +226,10 @@ export type Settings = {
   aiLiveProvider: string;
   /** v1.30 live transcription model; unknown values resolve at use. */
   aiLiveModel: string;
-  /** v1.33 Máy nghe engine: false = Chrome on-device, true = Gemini Live. */
+  /** v1.33 Máy nghe engine: false = system on-device, true = Gemini Live. */
   aiLivePreferAi: boolean;
+  /** Optional TinyASR on-device engine; Gemini still wins while aiLivePreferAi is true. */
+  aiLiveTinyasr: boolean;
   /** v1.3 usage mode; v1.10 adds `dictation`. */
   practiceMode: PracticeMode;
   /** v1.32 Tây Du Ký game layer on the Nghe chép card; on by default. */
@@ -308,6 +310,7 @@ export const DEFAULT_SETTINGS: Settings = {
   aiLiveProvider: DEFAULT_LIVE_TRANSCRIBE_PROVIDER_ID,
   aiLiveModel: LIVE_TRANSCRIBE_MODEL_ID,
   aiLivePreferAi: false,
+  aiLiveTinyasr: false,
   practiceMode: 'watch',
   dictationGame: true,
   dictationIgnoreEdgeExtras: true,
@@ -853,6 +856,8 @@ const settingsShape = z
     aiLiveModel: z.string().default(LIVE_TRANSCRIBE_MODEL_ID),
     // v1.33: a missing value derives from `aiLiveProvider` below.
     aiLivePreferAi: z.boolean().default(false),
+    // Optional TinyASR engine; older indexes default it off without a network call.
+    aiLiveTinyasr: z.boolean().default(false),
     // Optional so indexes written before v1.3 default to watch mode.
     practiceMode: z.enum(PRACTICE_MODES).default('watch'),
     // Optional so indexes written before v1.32 default the game layer on.

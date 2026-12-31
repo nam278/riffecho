@@ -13,6 +13,7 @@ export function PracticeContextButton({
   providerLabel,
   explain,
   size = 'panel',
+  disabled = false,
 }: {
   practice: BtwPractice;
   providerLabel: string;
@@ -20,6 +21,8 @@ export function PracticeContextButton({
   explain: boolean;
   /** `touch` gives phones a 44pt target. */
   size?: 'panel' | 'touch';
+  /** Voice input in progress: no request while the mic is open. */
+  disabled?: boolean;
 }) {
   return (
     <div className="flex shrink-0 flex-col items-center gap-1 px-2 text-center">
@@ -28,7 +31,7 @@ export function PracticeContextButton({
           'h-auto max-w-full py-1 font-black whitespace-normal',
           size === 'touch' ? 'min-h-11 px-3 text-sm' : 'min-h-7 text-xs',
         )}
-        disabled={practice.loading}
+        disabled={disabled || practice.loading}
         onClick={() => practice.start()}
         size="sm"
         type="button"

@@ -12,6 +12,7 @@ import {
 } from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
 import { PreferenceToggle } from '@/components/PreferenceToggle';
+import { TinyasrSettingsCard } from '@/components/TinyasrSettingsCard';
 import { speakingSettingsView } from '@/features/ai/settings-view';
 import { LIVE_TRANSCRIBE_MODELS } from '@/lib/live-transcribe';
 
@@ -43,6 +44,8 @@ export function SpeakingSettingsSection({
 }: SpeakingSettingsSectionProps) {
   const view = speakingSettingsView({
     preferAi: speaking.preferAi,
+    tinyasr: speaking.tinyasr,
+    tinyasrModel: speaking.tinyasrModel,
     availability: speaking.availability,
     installing: speaking.installing,
     installSupported: speaking.installSupported,
@@ -108,6 +111,14 @@ export function SpeakingSettingsSection({
           </Button>
         ) : null}
       </div>
+
+      <TinyasrSettingsCard
+        checked={speaking.tinyasr}
+        onChange={speaking.setTinyasr}
+        onDownload={speaking.downloadTinyasr}
+        onRemove={speaking.removeTinyasr}
+        view={view.tinyasr}
+      />
 
       <div className="flex flex-col gap-1.5 rounded-lg border-2 border-foreground/20 bg-muted/40 p-2">
         <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
@@ -181,9 +192,9 @@ export function SpeakingSettingsSection({
       <TtsSettingsSection />
 
       <p className="rounded-md border-2 border-foreground/30 bg-muted/60 px-2 py-1.5 text-[11px] leading-snug font-bold text-muted-foreground">
-        Máy nghe không lưu âm thanh hay bản chép. Chế độ trên máy không gửi
-        audio ra ngoài; bật Ưu tiên AI thì audio được gửi tới Google Gemini
-        trong lúc ghi và cần key Google Gemini.
+        Máy nghe không lưu âm thanh hay bản chép. Chế độ trên máy (Chrome/OS
+        hoặc TinyASR) không gửi audio ra ngoài; bật Ưu tiên AI thì audio được
+        gửi tới Google Gemini trong lúc ghi và cần key Google Gemini.
       </p>
 
       <Separator />

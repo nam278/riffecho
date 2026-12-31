@@ -9,6 +9,7 @@ import {
   type BtwDialogProps,
 } from '@/features/ai/components/BtwDialog';
 import type { BtwConversation } from '@/features/ai/hooks/useBtwChat';
+import type { BtwVoiceView } from '@/lib/btw-voice';
 
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -245,5 +246,146 @@ describe('BtwDialog footnote', () => {
     expect(document.body.textContent).toContain(
       'Gửi câu hỏi và lịch sử chat tới Gemini; Tạo context luyện nói gửi thêm một tình huống. RiffEcho không lưu lại.',
     );
+  });
+});
+
+const voiceView = (patch: Partial<BtwVoiceView> = {}): BtwVoiceView => ({
+  ready: true,
+  supported: true,
+  engine: 'device',
+  active: false,
+  requesting: false,
+  stopping: false,
+  transcript: '',
+  statusLine: null,
+  error: null,
+  hint: null,
+  disclosure:
+    'Khi nói, âm thanh chỉ ở trên máy để Chrome nhận dạng; RiffEcho không lưu âm thanh hay bản chép.',
+  start: vi.fn(),
+  stop: vi.fn(),
+  cancel: vi.fn(),
+  ...patch,
+});
+
+const byLabel = (label: string) =>
+  document.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
+
+describe('BtwDialog voice input', () => {
+  it('adds a mic button that starts speaking and shows the disclosure', async () => {
+    const start = vi.fn();
+    const view = voiceView({ start, hint: 'Model TinyASR chưa tải.' });
+    await render({
+      conversation: empty(),
+      practice: { video: true, start: () => {} },
+      voice: view,
+    });
+
+    const mic = byLabel('Nói câu hỏi')!;
+    expect(mic.getAttribute('aria-pressed')).toBe('false');
+    expect(document.body.textContent).toContain(view.hint!);
+    expect(document.body.textContent).toContain(view.disclosure!);
+    await act(async () => mic.click());
+    expect(start).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops speaking, locks the composer and blocks requests while listening', async () => {
+    const stop = vi.fn();
+    const onSend = vi.fn();
+    const onNewChat = vi.fn();
+    const cancel = vi.fn();
+    await render({
+      conversation: empty(),
+      onSend,
+      onNewChat,
+      practice: { video: true, start: () => {} },
+      voice: voiceView({
+        active: true,
+        stop,
+        cancel,
+        transcript: 'why is',
+        statusLine: 'Đang nghe — bấm Dừng khi nói xong.',
+      }),
+    });
+
+    const stopButton = byLabel('Dừng nói')!;
+    expect(stopButton.getAttribute('aria-pressed')).toBe('true');
+    expect(document.querySelector('textarea')!.readOnly).toBe(true);
+    expect(byLabel('Gửi câu hỏi')!.disabled).toBe(true);
+    expect(byText(PRACTICE)[0]!.disabled).toBe(true);
+    expect(document.body.textContent).toContain('Đang nghe — bấm Dừng khi nói xong.');
+    await act(async () => stopButton.click());
+    expect(stop).toHaveBeenCalledTimes(1);
+
+    const draft = chat({ messages: [], locked: false, draft: 'why is' });
+    await act(async () => root?.unmount());
+    document.body.innerHTML = '';
+    await render({
+      conversation: draft,
+      practice: { video: true, start: () => {} },
+      voice: voiceView({ active: true }),
+    });
+    const textarea = document.querySelector('textarea')!;
+    await act(async () => {
+      textarea.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }),
+      );
+    });
+    expect(onSend).not.toHaveBeenCalled();
+  });
+
+  it('cancels voice on New chat and when the dialog closes', async () => {
+    const cancel = vi.fn();
+    const onNewChat = vi.fn();
+    const onOpenChange = vi.fn();
+    await render({
+      onNewChat,
+      onOpenChange,
+      voice: voiceView({ cancel }),
+    });
+
+    await act(async () =>
+      byLabel('Cuộc trò chuyện mới')!.click(),
+    );
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(onNewChat).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      document
+        .querySelector<HTMLElement>('[data-slot="dialog-close"]')!
+        .click();
+    });
+    expect(cancel).toHaveBeenCalledTimes(2);
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it('shows a voice error and hides the idle hint', async () => {
+    await render({
+      conversation: empty(),
+      practice: { video: true, start: () => {} },
+      voice: voiceView({
+        error: 'Chưa được cấp quyền micro để nói — cho phép micro rồi thử lại.',
+        hint: 'Model TinyASR chưa tải — tải trong Cài đặt → Luyện tập.',
+      }),
+    });
+
+    expect(document.querySelector('[role="alert"]')?.textContent).toContain(
+      'Chưa được cấp quyền micro',
+    );
+    expect(document.body.textContent).not.toContain('Model TinyASR chưa tải');
+  });
+
+  it('disables the mic when the chosen engine is unsupported', async () => {
+    await render({
+      conversation: empty(),
+      practice: { video: true, start: () => {} },
+      voice: voiceView({
+        supported: false,
+        hint: 'Thiết bị này chưa hỗ trợ nói trên máy cho /btw.',
+      }),
+    });
+
+    expect(byLabel('Nói câu hỏi')!.disabled).toBe(true);
+    expect(document.body.textContent).toContain('chưa hỗ trợ nói trên máy');
   });
 });

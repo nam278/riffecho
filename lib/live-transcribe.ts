@@ -43,8 +43,25 @@ export const LIVE_TRANSCRIBE_MODELS = [
 export type LiveTranscribeModelId =
   (typeof LIVE_TRANSCRIBE_MODELS)[number]['id'];
 
-/** Which Máy nghe engine a take uses (v1.33): on-device by default. */
-export type LiveTranscriptEngine = 'device' | 'gemini';
+/**
+ * Which Máy nghe engine a take uses: system on-device by default, optional
+ * TinyASR on-device, or the opt-in Gemini Live path.
+ */
+export type LiveTranscriptEngine = 'device' | 'tinyasr' | 'gemini';
+
+/**
+ * Gemini's AI opt-in outranks the optional on-device TinyASR engine, which in
+ * turn outranks the default Chrome/OS on-device engine.
+ */
+export function resolveLiveTranscriptEngine(input: {
+  preferAi: boolean;
+  tinyasr: boolean;
+}): LiveTranscriptEngine {
+  if (input.preferAi) {
+    return 'gemini';
+  }
+  return input.tinyasr ? 'tinyasr' : 'device';
+}
 
 /** Session status of the live transcript for the current take. */
 export type LiveTranscriptStatus =

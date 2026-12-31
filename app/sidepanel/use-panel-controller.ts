@@ -10,6 +10,7 @@ import { toast } from 'sonner';
 import { lessonPlaceNow, type LessonSaid } from '@/lib/lesson';
 import { PRACTICE_MODE_CAPABILITIES, type PracticeMode } from '@/lib/modes';
 import { captionTrackLabel } from '@/features/session/caption-track-label';
+import { useBtwVoice } from '@/features/ai/hooks/useBtwVoice';
 import { useSpeakingSettings } from '@/features/ai/hooks/useSpeakingSettings';
 import { useDeviceSpeech } from '@/features/settings/hooks/useDeviceSpeech';
 import { useLesson } from '@/features/lesson/hooks/useLesson';
@@ -20,6 +21,14 @@ import { usePanelState } from './use-panel-state';
 
 export function usePanelController(options: { inPageFrame: boolean }) {
   const state = usePanelState();
+  const btwVoice = useBtwVoice({
+    open: state.btw.open,
+    draft: state.btw.conversation.draft,
+    onDraftChange: state.btw.setDraft,
+    disabled: state.btw.conversation.status === 'loading',
+    surface: 'panel',
+    inPageFrame: options.inPageFrame,
+  });
   const drill = usePanelDrill(state, { inPageFrame: options.inPageFrame });
   const micHandoff = useMicPolicyHandoff({
     inPageFrame: options.inPageFrame,
@@ -213,10 +222,16 @@ export function usePanelController(options: { inPageFrame: boolean }) {
     ...state,
     ...drill,
     lesson: { ...lesson, practise },
+    btwVoice,
     inPageFrame: options.inPageFrame,
     speaking: {
       preferAi: speakingSettings.preferAi,
       setPreferAi: speakingSettings.setPreferAi,
+      tinyasr: speakingSettings.tinyasr,
+      setTinyasr: speakingSettings.setTinyasr,
+      removeTinyasr: speakingSettings.removeTinyasr,
+      tinyasrModel: speakingSettings.tinyasrModel,
+      downloadTinyasr: speakingSettings.tinyasrModel.download,
       availability: deviceSpeech.availability,
       installSupported: deviceSpeech.installSupported,
       installing: deviceSpeech.installing,

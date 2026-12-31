@@ -1,12 +1,12 @@
 /**
  * Selected live engine preference for UI gates (v1.30, v1.33).
  *
- * Luyện live transcription follows the persisted engine switch
- * (`aiLivePreferAi`): device (default) needs Chrome's on-device Web Speech,
- * Gemini is the explicit opt-in and always the Gemini preset — never a
- * provider id and never the legacy `aiLiveProvider` pin. This stays separate
- * from `useAiConfig`: entering Luyện must not fetch an OpenCode catalog just
- * to learn that live text is unavailable.
+ * Luyện live transcription follows the persisted engine switches
+ * (`aiLivePreferAi`, `aiLiveTinyasr`): system device (default), optional
+ * TinyASR on-device, or the explicit Gemini opt-in (always the Gemini preset
+ * — never a provider id and never the legacy `aiLiveProvider` pin). This
+ * stays separate from `useAiConfig`: entering Luyện must not fetch an OpenCode
+ * catalog just to learn that live text is unavailable.
  */
 
 import { useEffect, useState } from 'react';
@@ -22,8 +22,10 @@ export type AiProviderPreference = {
   ready: boolean;
   /** The Gemini opt-in is available; the device engine has its own gate. */
   supportsLiveTranscription: boolean;
-  /** v1.33: true opts into Gemini; false uses Chrome on-device. */
+  /** v1.33: true opts into Gemini; false uses on-device. */
   preferAi: boolean;
+  /** Optional TinyASR on-device engine (Gemini wins while `preferAi`). */
+  tinyasr: boolean;
 };
 
 /** Stored engine switch; a missing value follows the v1.33 migration rule. */
@@ -43,6 +45,18 @@ export function preferAiFromIndexValue(value: unknown): boolean {
   return (settings as { aiLiveProvider?: unknown }).aiLiveProvider === 'gemini';
 }
 
+/** Stored TinyASR switch; missing/invalid values stay off. */
+export function tinyasrFromIndexValue(value: unknown): boolean {
+  if (value === null || typeof value !== 'object') {
+    return false;
+  }
+  const settings = (value as { settings?: unknown }).settings;
+  if (settings === null || typeof settings !== 'object') {
+    return false;
+  }
+  return (settings as { aiLiveTinyasr?: unknown }).aiLiveTinyasr === true;
+}
+
 type IndexChange = { newValue?: unknown };
 
 /**
@@ -52,15 +66,19 @@ type IndexChange = { newValue?: unknown };
  */
 export function aiPreferenceFromIndexChange(
   change: IndexChange | undefined,
-): { preferAi: boolean } | null {
+): { preferAi: boolean; tinyasr: boolean } | null {
   if (change === undefined) {
     return null;
   }
-  return { preferAi: preferAiFromIndexValue(change.newValue) };
+  return {
+    preferAi: preferAiFromIndexValue(change.newValue),
+    tinyasr: tinyasrFromIndexValue(change.newValue),
+  };
 }
 
 export function useAiProviderPreference(): AiProviderPreference {
   const [preferAi, setPreferAi] = useState(false);
+  const [tinyasr, setTinyasr] = useState(false);
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
@@ -71,6 +89,7 @@ export function useAiProviderPreference(): AiProviderPreference {
       .then((index) => {
         if (!cancelled) {
           setPreferAi(index.settings.aiLivePreferAi);
+          setTinyasr(index.settings.aiLiveTinyasr);
           setReady(true);
         }
       })
@@ -102,6 +121,7 @@ export function useAiProviderPreference(): AiProviderPreference {
         return;
       }
       setPreferAi(next.preferAi);
+      setTinyasr(next.tinyasr);
     };
     chrome.storage.onChanged.addListener(listener);
 
@@ -117,5 +137,6 @@ export function useAiProviderPreference(): AiProviderPreference {
       GEMINI_PROVIDER,
     ),
     preferAi,
+    tinyasr,
   };
 }

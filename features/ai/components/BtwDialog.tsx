@@ -1,4 +1,4 @@
-import { Loader2, RotateCcw, Send, Sparkles, Square, X } from 'lucide-react';
+import { Loader2, Mic, RotateCcw, Send, Sparkles, Square, X } from 'lucide-react';
 import {
   useEffect,
   useRef,
@@ -30,6 +30,7 @@ import {
   btwDisclosure,
   type BtwPractice,
 } from '@/lib/btw-practice';
+import type { BtwVoiceView } from '@/lib/btw-voice';
 import { cn } from '@/lib/utils';
 
 import {
@@ -54,6 +55,8 @@ export type BtwDialogProps = {
   onNewChat: () => void;
   /** "Tạo context luyện nói". */
   practice: BtwPractice;
+  /** Voice question input using the same Máy nghe engine as Luyện. */
+  voice?: BtwVoiceView;
   /** Chat without video context (toolbar popup). */
   showContext?: boolean;
   description?: string;
@@ -134,6 +137,7 @@ export function BtwDialog({
   onStop,
   onNewChat,
   practice,
+  voice,
   showContext = true,
   description = BTW_DESCRIPTION,
   emptyHint = 'Hỏi nối tiếp về video hoặc câu đang học. Chat chỉ nằm trong phiên panel.',
@@ -141,6 +145,24 @@ export function BtwDialog({
 }: BtwDialogProps) {
   const narrow = useNarrowPanel();
   const loading = conversation.status === 'loading';
+  const voiceActive = voice?.active ?? false;
+  const voiceDisabled =
+    voice === undefined ||
+    loading ||
+    !voice.ready ||
+    (!voice.active && !voice.supported) ||
+    voice.requesting ||
+    voice.stopping;
+  const handleOpenChange = (next: boolean) => {
+    if (!next) {
+      voice?.cancel();
+    }
+    onOpenChange(next);
+  };
+  const handleNewChat = () => {
+    voice?.cancel();
+    onNewChat();
+  };
   const lastMessage =
     conversation.messages[conversation.messages.length - 1] ?? null;
   const liveText =
@@ -197,6 +219,9 @@ export function BtwDialog({
     event.preventDefault();
     // Enter still held from the lookup row that opened this chat sends nothing.
     if (event.repeat) {
+      return;
+    }
+    if (voiceActive) {
       return;
     }
     if (conversation.draft.trim().length > 0 && !loading) {
@@ -258,6 +283,7 @@ export function BtwDialog({
             </p>
             <Button
               className="self-start"
+              disabled={voiceActive}
               onClick={retry}
               size="xs"
               type="button"
@@ -270,6 +296,7 @@ export function BtwDialog({
 
         {!loading ? (
           <PracticeContextButton
+            disabled={voiceActive}
             explain={conversation.messages.length === 0}
             practice={practice}
             providerLabel={providerLabel}
@@ -306,21 +333,21 @@ export function BtwDialog({
           >
             <ToggleGroupItem
               className="h-7 flex-1 rounded-md px-1 text-[11px] font-black data-[pressed]:bg-primary data-[pressed]:text-primary-foreground"
-              disabled={loading}
+              disabled={loading || voiceActive}
               value="none"
             >
               Không
             </ToggleGroupItem>
             <ToggleGroupItem
               className="h-7 flex-1 rounded-md px-1 text-[11px] font-black data-[pressed]:bg-primary data-[pressed]:text-primary-foreground"
-              disabled={loading || !canRiff}
+              disabled={loading || voiceActive || !canRiff}
               value="riff"
             >
               Câu này
             </ToggleGroupItem>
             <ToggleGroupItem
               className="h-7 flex-1 rounded-md px-1 text-[11px] font-black data-[pressed]:bg-primary data-[pressed]:text-primary-foreground"
-              disabled={loading || !canVideo}
+              disabled={loading || voiceActive || !canVideo}
               value="video"
             >
               Cả video
@@ -347,10 +374,38 @@ export function BtwDialog({
               ? 'Hỏi về video hoặc câu đang học…'
               : 'Hỏi tiếp…')
           }
+          readOnly={voiceActive}
           ref={inputRef}
           spellCheck={false}
           value={conversation.draft}
         />
+        {voice !== undefined ? (
+          <Button
+            aria-label={
+              voice.requesting
+                ? 'Đang xin quyền micro'
+                : voice.stopping
+                  ? 'Đang chốt câu nói'
+                  : voice.active
+                    ? 'Dừng nói'
+                    : 'Nói câu hỏi'
+            }
+            aria-pressed={voice.active}
+            disabled={voiceDisabled}
+            onClick={voice.active ? voice.stop : voice.start}
+            size="icon"
+            type="button"
+            variant={voice.active ? 'destructive' : 'outline'}
+          >
+            {voice.requesting || voice.stopping ? (
+              <Loader2 aria-hidden="true" className="animate-spin" />
+            ) : voice.active ? (
+              <Square aria-hidden="true" />
+            ) : (
+              <Mic aria-hidden="true" />
+            )}
+          </Button>
+        ) : null}
         {loading ? (
           <Button
             aria-label="Dừng trả lời"
@@ -364,7 +419,9 @@ export function BtwDialog({
         ) : (
           <Button
             aria-label="Gửi câu hỏi"
-            disabled={conversation.draft.trim().length === 0}
+            disabled={
+              voiceActive || conversation.draft.trim().length === 0
+            }
             onClick={onSend}
             size="icon"
             type="button"
@@ -374,6 +431,41 @@ export function BtwDialog({
         )}
       </div>
 
+      {voice?.error ? (
+        <p
+          className="text-[11px] leading-snug font-bold text-destructive"
+          role="alert"
+        >
+          {voice.error}
+        </p>
+      ) : null}
+      {voice?.statusLine ? (
+        <p
+          className="text-[11px] leading-snug font-bold text-muted-foreground"
+          role="status"
+        >
+          {voice.statusLine}
+        </p>
+      ) : null}
+      {voice !== undefined &&
+      !voice.active &&
+      voice.error === null &&
+      voice.hint !== null ? (
+        <p className="text-[11px] leading-snug font-bold text-muted-foreground">
+          {voice.hint}
+        </p>
+      ) : null}
+      {voice?.disclosure ? (
+        <p className="text-[11px] leading-snug font-bold text-muted-foreground">
+          {voice.disclosure}
+        </p>
+      ) : null}
+      {voice?.transcript ? (
+        <p aria-live="polite" className="sr-only">
+          {voice.transcript}
+        </p>
+      ) : null}
+
       <p className="text-[11px] leading-snug font-bold text-muted-foreground">
         {btwDisclosure(providerLabel, practice.video)}
       </p>
@@ -382,7 +474,7 @@ export function BtwDialog({
 
   if (narrow) {
     return (
-      <Drawer open={open} onOpenChange={onOpenChange} showSwipeHandle>
+      <Drawer open={open} onOpenChange={handleOpenChange} showSwipeHandle>
         <DrawerContent className="h-[85dvh] max-h-[85dvh]">
           <DrawerClose
             render={
@@ -404,7 +496,7 @@ export function BtwDialog({
               Title={DrawerTitle}
               description={description}
               locked={conversation.locked}
-              onNewChat={onNewChat}
+              onNewChat={handleNewChat}
             />
           </DrawerHeader>
 
@@ -417,7 +509,7 @@ export function BtwDialog({
   }
 
   return (
-    <Dialog onOpenChange={onOpenChange} open={open}>
+    <Dialog onOpenChange={handleOpenChange} open={open}>
       <DialogContent className="max-h-[85dvh] overflow-y-auto">
         <DialogHeader className="pr-8">
           <BtwHeader
@@ -425,7 +517,7 @@ export function BtwDialog({
             Title={DialogTitle}
             description={description}
             locked={conversation.locked}
-            onNewChat={onNewChat}
+            onNewChat={handleNewChat}
           />
         </DialogHeader>
 
