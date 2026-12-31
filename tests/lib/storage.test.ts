@@ -2668,6 +2668,27 @@ describe('dictation game play state', () => {
     stop();
     expect(listeners.size).toBe(0);
   });
+
+  it('tells settings watchers about index writes and nothing else', () => {
+    const area = createMemoryArea();
+    const listeners = new Set<(changes: Record<string, unknown>) => void>();
+    area.onChanged = {
+      addListener: (listener) => listeners.add(listener),
+      removeListener: (listener) => listeners.delete(listener),
+    };
+    const heard = vi.fn();
+    const stop = createRiffStorage(area).watchSettings(heard);
+
+    for (const listener of listeners) {
+      listener({ [DICTATION_GAME_KEY]: {} });
+      listener({ [INDEX_KEY]: {} });
+      listener({ [progressKey(VIDEO_A)]: {} });
+    }
+
+    expect(heard).toHaveBeenCalledTimes(1);
+    stop();
+    expect(listeners.size).toBe(0);
+  });
 });
 
 describe('getRiffStorage', () => {

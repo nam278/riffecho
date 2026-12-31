@@ -90,7 +90,14 @@ export function positionFor(
  * never reads settings or the key; it asks the background and always falls
  * back rather than blocking the lookup.
  */
-function SpeakButton({ text }: { text: string }) {
+export function SpeakButton({
+  text,
+  ariaLabel = `Nghe phát âm ${text}`,
+}: {
+  text: string;
+  /** Override for surfaces where the text is a selected sentence. */
+  ariaLabel?: string;
+}) {
   const [failed, setFailed] = useState(false);
   const [loading, setLoading] = useState(false);
   const [hint, setHint] = useState<string | null>(null);
@@ -201,6 +208,7 @@ function SpeakButton({ text }: { text: string }) {
                 setLoading(false);
               }
             };
+            setHint(response.hint ?? null);
             setLoading(false);
             return;
           } catch {
@@ -225,10 +233,10 @@ function SpeakButton({ text }: { text: string }) {
     <div className="flex shrink-0 flex-col items-end gap-0.5">
       <Button
         aria-busy={loading}
-        aria-label={`Nghe phát âm ${text}`}
+        aria-label={ariaLabel}
         onClick={speak}
         size="icon-xs"
-        title={loading ? 'Đang tạo giọng Google…' : 'Nghe phát âm'}
+        title={loading ? 'Đang tạo giọng đọc…' : 'Nghe phát âm'}
         type="button"
         variant="ghost"
       >
@@ -486,7 +494,7 @@ export function LookupCard({
       </div>
       <div
         className={cn(
-          'min-h-0 overflow-y-auto px-2.5',
+          'min-h-0 overflow-y-auto overscroll-contain px-2.5',
           card.status === 'loading' && 'pb-1',
         )}
       >

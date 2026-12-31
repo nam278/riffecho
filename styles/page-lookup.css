@@ -1,5 +1,7 @@
-/* The in-page card reuses the panel's tokens and shadcn utilities. */
+/* The in-page card reuses the panel's tokens, Inter font and shadcn utilities. */
 @import "../app/sidepanel/style.css";
+@import "@fontsource/inter/latin.css";
+@import "@fontsource/inter/vietnamese.css";
 
 /*
  * `rem` resolves against the host page's <html> even inside a Shadow DOM.

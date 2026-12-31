@@ -320,6 +320,7 @@ function ttsSettings(
     aiTtsEnabled: true,
     aiTtsVoice: 'Kore',
     aiTtsModel: 'gemini-3.8-flash-lite-tts',
+    kittenTtsVoice: 'Eleanor',
     ...overrides,
   };
 }

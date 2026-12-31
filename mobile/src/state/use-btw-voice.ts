@@ -291,6 +291,12 @@ export function useBtwVoice(
     }
   }, [cancel, open]);
 
+  // Switching the Máy nghe engine mid-question is a boundary: release the
+  // mic and stop streaming under the old engine.
+  useEffect(() => {
+    cancel();
+  }, [cancel, live.engine]);
+
   useEffect(() => {
     const onVisibility = () => {
       if (

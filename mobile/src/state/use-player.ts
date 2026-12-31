@@ -57,6 +57,7 @@ export type PlayerState =
       aiTtsEnabled: boolean;
       aiTtsVoice: string;
       aiTtsModel: string;
+      kittenTtsVoice: string;
       /** `/btw` settings snapshot (#184). */
       aiBtwEnabled: boolean;
       aiBtwSystemPrompt: string;
@@ -194,6 +195,7 @@ export function usePlayerMount(
           aiTtsEnabled: opened.aiTtsEnabled,
           aiTtsVoice: opened.aiTtsVoice,
           aiTtsModel: opened.aiTtsModel,
+          kittenTtsVoice: opened.kittenTtsVoice,
           aiBtwEnabled: opened.aiBtwEnabled,
           aiBtwSystemPrompt: opened.aiBtwSystemPrompt,
           adapter,

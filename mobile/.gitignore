@@ -10,3 +10,6 @@ ios/App/build/
 ios/App/DerivedData/
 *.keystore
 !android/riffecho-debug.keystore
+
+# Generated from ../public/kitten-tts by scripts/sync-kitten-tts.mjs
+public/kitten-tts/

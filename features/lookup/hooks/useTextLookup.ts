@@ -557,27 +557,17 @@ export function useTextLookup({
       }
     };
 
-    const handleScroll = (event: Event) => {
-      if (cardIdForEvent(event) !== null) {
-        return;
-      }
-      if (insideExplainCard(event)) {
-        // Scrolling a long answer must not close the parent lookup card.
-        return;
-      }
-      closeAll();
-    };
-
+    // Page, transcript and card scrolling never dismiss the lookup stack or
+    // the explanation offer: only an outside gesture, Escape, a video change
+    // or closing a card does. Scrolling a long answer must keep it open too.
     document.addEventListener('pointerdown', handlePointerDown);
     document.addEventListener('mouseup', handleMouseUp);
     document.addEventListener('keydown', handleKeyDown);
-    window.addEventListener('scroll', handleScroll, true);
 
     return () => {
       document.removeEventListener('pointerdown', handlePointerDown);
       document.removeEventListener('mouseup', handleMouseUp);
       document.removeEventListener('keydown', handleKeyDown);
-      window.removeEventListener('scroll', handleScroll, true);
     };
   }, [
     back,

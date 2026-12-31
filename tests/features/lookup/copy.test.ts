@@ -55,5 +55,7 @@ describe('lookup TTS fallback copy', () => {
     expect(lookupTtsFallbackHint('not-configured')).toContain('giọng trên máy');
     expect(lookupTtsFallbackHint('not-configured')).toContain('key');
     expect(lookupTtsFallbackHint('failed')).toContain('giọng trên máy');
+    expect(lookupTtsFallbackHint('local-failed')).toContain('Kitten');
+    expect(lookupTtsFallbackHint('local-failed')).toContain('giọng trên máy');
   });
 });

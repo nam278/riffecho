@@ -14,7 +14,7 @@ export default defineConfig({
     short_name: 'RiffEcho',
     description:
       'Luyện nói tiếng Anh với video YouTube: riff ngắn, phụ đề song ngữ, nghe chép, tra từ và hỏi AI.',
-    permissions: ['storage', 'sidePanel'],
+    permissions: ['storage', 'sidePanel', 'offscreen'],
     host_permissions: [
       'https://www.youtube.com/*',
       'https://api.dictionaryapi.dev/*',
@@ -33,8 +33,9 @@ export default defineConfig({
     action: {
       default_title: 'Mở RiffEcho',
     },
-    // TinyASR (opt-in on-device Máy nghe) compiles its bundled WebAssembly in
-    // the extension page's worker; scripts themselves stay self-only.
+    // TinyASR (opt-in on-device Máy nghe) and Kitten TTS (opt-in on-device
+    // pronunciation) compile bundled WebAssembly in extension pages/workers;
+    // scripts themselves stay self-only.
     content_security_policy: {
       extension_pages:
         "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'",

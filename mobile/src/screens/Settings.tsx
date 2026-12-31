@@ -53,7 +53,9 @@ import type {
 } from '@riff/lib/storage';
 
 import { PreferenceToggle } from '@riff/components/PreferenceToggle';
+import { KittenTtsSettingsCard } from '@riff/components/KittenTtsSettingsCard';
 import { TinyasrSettingsCard } from '@riff/components/TinyasrSettingsCard';
+import { kittenTtsSettingsView } from '@riff/lib/kitten-tts/view';
 import { tinyasrSettingsView } from '@riff/lib/tinyasr/view';
 import { Badge } from '@riff/components/ui/badge';
 import { Button } from '@riff/components/ui/button';
@@ -116,6 +118,7 @@ import {
   PREFER_AI_HINT,
   SPEAKING_FOOTER_HINT,
 } from '@/state/speaking-view';
+import { useKittenTtsModel } from '@/state/use-kitten-tts-model';
 import { useTinyasrModel } from '@/state/use-tinyasr-model';
 import {
   SETTINGS_TABS,
@@ -916,6 +919,8 @@ function TtsSection({
   settings: Settings;
   onPatch: (patch: Partial<Settings>) => void;
 }) {
+  const kittenModel = useKittenTtsModel();
+  const kittenView = kittenTtsSettingsView(kittenModel);
   return (
     <div className="flex flex-col gap-1.5">
       <span className="text-[11px] font-black tracking-[0.08em] text-muted-foreground uppercase">
@@ -1010,6 +1015,14 @@ function TtsSection({
           </p>
         </div>
       ) : null}
+      <KittenTtsSettingsCard
+        largeTarget
+        onDownload={kittenModel.download}
+        onRemove={kittenModel.remove}
+        onVoiceChange={(voice) => onPatch({ kittenTtsVoice: voice })}
+        view={kittenView}
+        voice={settings.kittenTtsVoice}
+      />
     </div>
   );
 }

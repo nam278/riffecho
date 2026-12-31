@@ -14,6 +14,8 @@ import {
   synthesizeGeminiSpeech,
   type AiFetch,
 } from '@riff/lib/ai';
+import { resolveKittenTtsVoice } from '@riff/lib/kitten-tts/core';
+import type { KittenTtsLocalTts } from '@riff/lib/kitten-tts/messages';
 import {
   MAX_LOOKUP_LENGTH,
   type LookupTtsFailureReason,
@@ -27,7 +29,7 @@ export const LOOKUP_TTS_TIMEOUT_MS = 15_000;
 
 export type LookupTtsSettingsSnapshot = Pick<
   Settings,
-  'aiTtsEnabled' | 'aiTtsVoice' | 'aiTtsModel'
+  'aiTtsEnabled' | 'aiTtsVoice' | 'aiTtsModel' | 'kittenTtsVoice'
 >;
 
 export type LookupTtsDeps = {
@@ -43,6 +45,8 @@ export type LookupTtsDeps = {
    * paragraph instead of the first 500 chars.
    */
   maxLength?: number;
+  /** On-device Kitten voice after Gemini is off/fails; tests inject a fake. */
+  localTts?: KittenTtsLocalTts;
 };
 
 /**
@@ -61,49 +65,86 @@ export async function synthesizeMobileLookupTts(
     return { ok: false, reason: 'failed' };
   }
   const { settings } = deps;
-  if (!settings.aiTtsEnabled) {
-    return { ok: false, reason: 'disabled' };
-  }
-  // Fixed Gemini engine (#232): never depends on the AI-tab provider.
-  const provider = GEMINI_PROVIDER;
+  let aiFailure: LookupTtsFailureReason | null = null;
 
-  let apiKey: string | null;
-  try {
-    apiKey = await deps.storage.getAiKey(provider.id);
-  } catch {
-    return { ok: false, reason: 'failed' };
-  }
-  if (provider.requiresKey && apiKey === null) {
-    return { ok: false, reason: 'not-configured' };
+  if (settings.aiTtsEnabled) {
+    // Fixed Gemini engine (#232): never depends on the AI-tab provider.
+    const provider = GEMINI_PROVIDER;
+    let apiKey: string | null = null;
+    try {
+      apiKey = await deps.storage.getAiKey(provider.id);
+    } catch {
+      aiFailure = 'failed';
+    }
+    if (aiFailure === null && provider.requiresKey && apiKey === null) {
+      aiFailure = 'not-configured';
+    }
+    if (aiFailure === null) {
+      const controller = new AbortController();
+      const timeout = setTimeout(
+        () => controller.abort(),
+        deps.timeoutMs ?? LOOKUP_TTS_TIMEOUT_MS,
+      );
+      try {
+        const audio = await synthesizeGeminiSpeech(
+          provider,
+          {
+            apiKey: apiKey ?? '',
+            text,
+            voice: settings.aiTtsVoice,
+            model: resolveGeminiTtsModel(settings.aiTtsModel),
+            signal: controller.signal,
+          },
+          deps.fetchImpl,
+        );
+        return {
+          ok: true,
+          audioBase64: audio.audioBase64,
+          mimeType: audio.mimeType,
+        };
+      } catch {
+        aiFailure = 'failed';
+      } finally {
+        clearTimeout(timeout);
+      }
+    }
   }
 
-  const controller = new AbortController();
-  const timeout = setTimeout(
-    () => controller.abort(),
-    deps.timeoutMs ?? LOOKUP_TTS_TIMEOUT_MS,
-  );
-  try {
-    const audio = await synthesizeGeminiSpeech(
-      provider,
-      {
-        apiKey: apiKey ?? '',
-        text,
-        voice: settings.aiTtsVoice,
-        model: resolveGeminiTtsModel(settings.aiTtsModel),
-        signal: controller.signal,
-      },
-      deps.fetchImpl,
+  if (deps.localTts !== undefined) {
+    const local = await deps.localTts
+      .synthesize(text, {
+        voice: resolveKittenTtsVoice(settings.kittenTtsVoice),
+      })
+      .catch(
+      (): Awaited<ReturnType<KittenTtsLocalTts['synthesize']>> => ({
+        ok: false,
+        reason: 'failed',
+      }),
     );
-    return {
-      ok: true,
-      audioBase64: audio.audioBase64,
-      mimeType: audio.mimeType,
-    };
-  } catch {
-    return { ok: false, reason: 'failed' };
-  } finally {
-    clearTimeout(timeout);
+    if (local.ok) {
+      const hint =
+        aiFailure === null ? null : lookupTtsFallbackHint(aiFailure);
+      return hint === null
+        ? {
+            ok: true,
+            audioBase64: local.audioBase64,
+            mimeType: local.mimeType,
+            engine: 'kitten',
+          }
+        : {
+            ok: true,
+            audioBase64: local.audioBase64,
+            mimeType: local.mimeType,
+            engine: 'kitten',
+            hint,
+          };
+    }
+    if (local.reason === 'failed') {
+      return { ok: false, reason: 'local-failed' };
+    }
   }
+
+  return { ok: false, reason: aiFailure ?? 'disabled' };
 }
 
 export type LookupSpeakDeps = {
@@ -122,7 +163,7 @@ export type LookupSpeakDeps = {
 };
 
 export type LookupSpeakOutcome = {
-  via: 'gemini' | 'device' | 'failed';
+  via: 'gemini' | 'kitten' | 'device' | 'failed';
   /** Short note shown after a fallback; null for the quiet states. */
   hint: string | null;
 };
@@ -153,12 +194,19 @@ export async function playLookupPronunciation(
           return { via: 'failed', hint: null };
         }
         deps.onGeminiSource?.(source);
-        return { via: 'gemini', hint: null };
+        return {
+          via: response.engine === 'kitten' ? 'kitten' : 'gemini',
+          hint: response.hint ?? null,
+        };
       } catch {
-        // Decode/playback failed; fall through to the OS voice as `failed`.
+        // Decode/playback failed; fall through to the OS voice.
       }
     }
-    return speakOnDeviceFallback(text, deps, 'failed');
+    return speakOnDeviceFallback(
+      text,
+      deps,
+      response.engine === 'kitten' ? 'local-failed' : 'failed',
+    );
   }
 
   return speakOnDeviceFallback(text, deps, response.reason);

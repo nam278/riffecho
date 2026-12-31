@@ -20,10 +20,12 @@ function walkTsx(dir: string): string[] {
 }
 
 describe('extension theme parity (mobile styles.css mirrors app/sidepanel/style.css)', () => {
-  it('bundles the extension fonts (Nunito Variable + Bangers)', () => {
+  it('bundles the extension fonts (Inter body + Bangers display, Nunito subtitle preset)', () => {
+    expect(styles).toContain('@import "@fontsource/inter/latin.css"');
+    expect(styles).toContain('@import "@fontsource/inter/vietnamese.css"');
     expect(styles).toContain('@import "@fontsource-variable/nunito"');
     expect(styles).toContain('@import "@fontsource/bangers/400.css"');
-    expect(styles).toContain('--font-sans: "Nunito Variable"');
+    expect(styles).toContain('--font-sans: "Inter", sans-serif');
     expect(styles).toContain('--font-display: "Bangers"');
   });
 

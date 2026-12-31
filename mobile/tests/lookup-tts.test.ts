@@ -22,6 +22,7 @@ function settings(
     aiTtsEnabled: true,
     aiTtsVoice: 'Kore',
     aiTtsModel: 'gemini-3.8-flash-lite-tts',
+    kittenTtsVoice: 'Eleanor',
     ...overrides,
   };
 }
@@ -170,6 +171,141 @@ describe('synthesizeMobileLookupTts', () => {
   });
 });
 
+describe('synthesizeMobileLookupTts local Kitten priority', () => {
+  const localOk = {
+    synthesize: vi.fn(async () => ({
+      ok: true as const,
+      audioBase64: 'S0lUVEVO',
+      mimeType: 'audio/wav' as const,
+    })),
+  };
+  const localFailed = {
+    synthesize: vi.fn(async () => ({
+      ok: false as const,
+      reason: 'failed' as const,
+    })),
+  };
+  const localUnavailable = {
+    synthesize: vi.fn(async () => ({
+      ok: false as const,
+      reason: 'unavailable' as const,
+    })),
+  };
+
+  it('uses local Kitten with no key read and no network when AI TTS is off', async () => {
+    const storage = storageWithKey('test-key');
+    const fetchImpl = vi.fn(async () => new Response('{}'));
+    const response = await synthesizeMobileLookupTts('hello', {
+      storage,
+      settings: settings({ aiTtsEnabled: false }),
+      fetchImpl,
+      localTts: localOk,
+    });
+    expect(response).toEqual({
+      ok: true,
+      audioBase64: 'S0lUVEVO',
+      mimeType: 'audio/wav',
+      engine: 'kitten',
+    });
+    expect(storage.getAiKey).not.toHaveBeenCalled();
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(localOk.synthesize).toHaveBeenCalledWith('hello', {
+      voice: 'Eleanor',
+    });
+  });
+
+  it('passes the stored Kitten voice to the local engine', async () => {
+    const local = {
+      synthesize: vi.fn(async () => ({
+        ok: true as const,
+        audioBase64: 'S0lUVEVO',
+        mimeType: 'audio/wav' as const,
+      })),
+    };
+    await synthesizeMobileLookupTts('hello', {
+      storage: storageWithKey('test-key'),
+      settings: settings({
+        aiTtsEnabled: false,
+        kittenTtsVoice: 'Serena',
+      }),
+      fetchImpl: vi.fn(async () => new Response('{}')),
+      localTts: local,
+    });
+    expect(local.synthesize).toHaveBeenCalledWith('hello', {
+      voice: 'Serena',
+    });
+  });
+
+  it('keeps Gemini first and does not touch Kitten when Gemini succeeds', async () => {
+    const fetchImpl = vi.fn(async () =>
+      new Response(JSON.stringify(geminiAudioPayload), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      }),
+    );
+    const local = { synthesize: vi.fn(localOk.synthesize) };
+    const response = await synthesizeMobileLookupTts('hello', {
+      storage: storageWithKey('test-key'),
+      settings: settings(),
+      fetchImpl,
+      localTts: local,
+    });
+    expect(response.ok).toBe(true);
+    expect(local.synthesize).not.toHaveBeenCalled();
+  });
+
+  it('falls back to Kitten with the Gemini hint when key is missing or Gemini fails', async () => {
+    const missing = await synthesizeMobileLookupTts('hello', {
+      storage: storageWithKey(null),
+      settings: settings(),
+      fetchImpl: vi.fn(async () => new Response('{}')),
+      localTts: localOk,
+    });
+    expect(missing).toMatchObject({ ok: true, engine: 'kitten' });
+    if (missing.ok) expect(missing.hint).toContain('Chưa có key Google');
+
+    const failed = await synthesizeMobileLookupTts('hello', {
+      storage: storageWithKey('test-key'),
+      settings: settings(),
+      fetchImpl: vi.fn(async () => {
+        throw new Error('network');
+      }),
+      localTts: localOk,
+    });
+    expect(failed).toMatchObject({ ok: true, engine: 'kitten' });
+    if (failed.ok) expect(failed.hint).toContain('Google TTS không phản hồi');
+  });
+
+  it('reports local-failed when Kitten fails, and preserves prior reasons otherwise', async () => {
+    await expect(
+      synthesizeMobileLookupTts('hello', {
+        storage: storageWithKey('test-key'),
+        settings: settings({ aiTtsEnabled: false }),
+        fetchImpl: vi.fn(async () => new Response('{}')),
+        localTts: localFailed,
+      }),
+    ).resolves.toEqual({ ok: false, reason: 'local-failed' });
+
+    await expect(
+      synthesizeMobileLookupTts('hello', {
+        storage: storageWithKey('test-key'),
+        settings: settings({ aiTtsEnabled: false }),
+        fetchImpl: vi.fn(async () => new Response('{}')),
+        localTts: localUnavailable,
+      }),
+    ).resolves.toEqual({ ok: false, reason: 'disabled' });
+
+    await expect(
+      synthesizeMobileLookupTts('hello', {
+        storage: storageWithKey(null),
+        settings: settings(),
+        fetchImpl: vi.fn(async () => new Response('{}')),
+        localTts: localUnavailable,
+      }),
+    ).resolves.toEqual({ ok: false, reason: 'not-configured' });
+  });
+});
+
 function speakDeps(overrides: Partial<Parameters<typeof playLookupPronunciation>[1]> = {}) {
   return {
     requestTts: vi.fn(
@@ -253,6 +389,46 @@ describe('playLookupPronunciation', () => {
     const outcome = await playLookupPronunciation('hello', deps);
     expect(outcome.via).toBe('failed');
     expect(outcome.hint).toContain('Google TTS không phản hồi');
+  });
+
+  it('plays local Kitten audio with its hint and reports the kitten engine', async () => {
+    const deps = speakDeps({
+      requestTts: vi.fn(
+        async (): Promise<LookupTtsResponse> => ({
+          ok: true,
+          audioBase64: 'S0lUVEVO',
+          mimeType: 'audio/wav',
+          engine: 'kitten',
+          hint: 'Google TTS không phản hồi — đang dùng giọng trên máy.',
+        }),
+      ),
+    });
+    const outcome = await playLookupPronunciation('hello', deps);
+    expect(outcome).toEqual({
+      via: 'kitten',
+      hint: 'Google TTS không phản hồi — đang dùng giọng trên máy.',
+    });
+    expect(deps.playGemini).toHaveBeenCalledWith(expect.anything(), 'S0lUVEVO');
+    expect(deps.speakOnDevice).not.toHaveBeenCalled();
+  });
+
+  it('a Kitten decode failure falls back to the OS voice with the Kitten hint', async () => {
+    const deps = speakDeps({
+      requestTts: vi.fn(
+        async (): Promise<LookupTtsResponse> => ({
+          ok: true,
+          audioBase64: 'S0lUVEVO',
+          mimeType: 'audio/wav',
+          engine: 'kitten',
+        }),
+      ),
+      playGemini: vi.fn(async () => {
+        throw new Error('decode');
+      }),
+    });
+    const outcome = await playLookupPronunciation('hello', deps);
+    expect(outcome.via).toBe('device');
+    expect(outcome.hint).toContain('Kitten TTS không phản hồi');
   });
 
   it('a superseded press never sounds', async () => {

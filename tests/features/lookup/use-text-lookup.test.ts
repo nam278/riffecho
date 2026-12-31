@@ -265,6 +265,24 @@ describe('useTextLookup root-selection routing', () => {
     expect(latest?.cards).toHaveLength(1);
   });
 
+  it('keeps the lookup card open while the page or transcript scrolls', async () => {
+    const onSelection = vi.fn(async () => 'lookup' as const);
+    renderProbe(onSelection);
+    const transcript = selectTranscript();
+    await fireSentenceSelection(transcript);
+    expect(latest?.cards).toHaveLength(1);
+
+    const outside = document.createElement('div');
+    document.body.appendChild(outside);
+    await act(async () => {
+      outside.dispatchEvent(new Event('scroll'));
+      window.dispatchEvent(new Event('scroll'));
+      document.dispatchEvent(new Event('scroll'));
+    });
+
+    expect(latest?.cards).toHaveLength(1);
+  });
+
   it('does not close the parent lookup card when the offer answer scrolls', async () => {
     const onSelection = vi.fn(async () => 'lookup' as const);
     renderProbe(onSelection);

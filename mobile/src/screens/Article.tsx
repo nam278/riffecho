@@ -84,6 +84,7 @@ import {
   type ArticleFrame,
 } from '@/platform/article-browser';
 import { nativeFetch } from '@/platform/native-http';
+import { mobileLocalTts } from '@/platform/kitten-tts';
 import {
   addOnDeviceSpeechEndListener,
   speakOnDeviceWithId,
@@ -147,6 +148,7 @@ const DEFAULT_LOOKUP_SETTINGS: ArticleLookupSettings = {
   aiTtsEnabled: false,
   aiTtsVoice: 'Kore',
   aiTtsModel: '',
+  kittenTtsVoice: 'Eleanor',
 };
 
 /**
@@ -308,6 +310,7 @@ export function ArticleScreen({
             settings: settingsRef.current ?? DEFAULT_LOOKUP_SETTINGS,
             fetchImpl: nativeFetch,
             maxLength: ARTICLE_PARAGRAPH_CAPTURE_MAX_CHARS,
+            localTts: mobileLocalTts,
           }),
         unlockAudio: unlockAudioContext,
         playGemini: (context, audioBase64) =>
@@ -365,6 +368,7 @@ export function ArticleScreen({
           aiTtsEnabled: s.aiTtsEnabled,
           aiTtsVoice: s.aiTtsVoice,
           aiTtsModel: s.aiTtsModel,
+          kittenTtsVoice: s.kittenTtsVoice,
         });
       })
       .catch(() => {
@@ -1065,6 +1069,7 @@ export function ArticleScreen({
             aiTtsEnabled: settings.aiTtsEnabled,
             aiTtsVoice: settings.aiTtsVoice,
             aiTtsModel: settings.aiTtsModel,
+            kittenTtsVoice: settings.kittenTtsVoice,
           }}
         />
       ) : null}

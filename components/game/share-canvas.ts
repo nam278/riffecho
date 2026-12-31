@@ -5,7 +5,7 @@
  * them (download, or the share sheet).
  *
  * Paper, ink and tier paints come from the active skin's CSS tokens with warm
- * fallbacks. Bangers and Nunito Variable are awaited before drawing; if a
+ * fallbacks. Bangers and Inter are awaited before drawing; if a
  * font is missing, the canvas falls back to cursive/system like CSS does.
  */
 
@@ -38,11 +38,10 @@ const CONTENT_LEFT = 112;
 const CONTENT_RIGHT = CARD_WIDTH - CONTENT_LEFT;
 const CONTENT_WIDTH = CONTENT_RIGHT - CONTENT_LEFT;
 
-/** Bangers for the display title, Nunito Variable for every text block. */
+/** Bangers for the display title, Inter for every text block. */
 const DICTATION_GAME_SHARE_DISPLAY_FONT =
   '"Bangers", "Comic Sans MS", "Chalkboard SE", cursive';
-const DICTATION_GAME_SHARE_BODY_FONT =
-  '"Nunito Variable", "Nunito", ui-rounded, system-ui, sans-serif';
+const DICTATION_GAME_SHARE_BODY_FONT = '"Inter", sans-serif';
 
 const TOP_LABEL_BASELINE = 150;
 const STAMP_TOP = 194;
@@ -126,7 +125,7 @@ async function loadShareFonts(): Promise<void> {
   // Vietnamese sample text so the vietnamese unicode-range faces load too.
   const sample = 'RiffEcho · Nghe chép Chặng Ngộ Tổng kết Thẻ Hiếm Cực phẩm';
   // `ready` covers fonts already queued by the panel; the explicit loads pull
-  // Bangers/Nunito in even when this is the first text that uses them.
+  // Bangers/Inter in even when this is the first text that uses them.
   await document.fonts.ready;
   await Promise.allSettled([
     document.fonts.load(`76px ${DICTATION_GAME_SHARE_DISPLAY_FONT}`, sample),

@@ -27,6 +27,7 @@
  * `pagehide`/`visibilitychange` flush. This module contains no timers.
  */
 
+import { KITTEN_TTS_DEFAULT_VOICE } from './kitten-tts/core';
 import { z } from 'zod';
 
 import { fnv1a } from './hash';
@@ -222,6 +223,8 @@ export type Settings = {
   aiTtsVoice: string;
   /** v1.30 native TTS model; unknown values resolve to Flash-Lite at use. */
   aiTtsModel: string;
+  /** v1.46 local Kitten TTS voice; unknown values resolve to Eleanor at use. */
+  kittenTtsVoice: string;
   /** v1.30 live Luyện transcription provider; `selected` follows `aiProvider`. */
   aiLiveProvider: string;
   /** v1.30 live transcription model; unknown values resolve at use. */
@@ -307,6 +310,7 @@ export const DEFAULT_SETTINGS: Settings = {
   aiTtsEnabled: false,
   aiTtsVoice: DEFAULT_GEMINI_TTS_VOICE,
   aiTtsModel: GEMINI_TTS_MODEL_ID,
+  kittenTtsVoice: KITTEN_TTS_DEFAULT_VOICE,
   aiLiveProvider: DEFAULT_LIVE_TRANSCRIBE_PROVIDER_ID,
   aiLiveModel: LIVE_TRANSCRIBE_MODEL_ID,
   aiLivePreferAi: false,
@@ -850,6 +854,8 @@ const settingsShape = z
     aiTtsVoice: z.string().default(DEFAULT_GEMINI_TTS_VOICE),
     // Same for the TTS model: unknown values resolve to Flash-Lite at use.
     aiTtsModel: z.string().default(GEMINI_TTS_MODEL_ID),
+    // Local Kitten voice; unknown values resolve to Eleanor at use.
+    kittenTtsVoice: z.string().default(KITTEN_TTS_DEFAULT_VOICE),
     // Optional so indexes written before v1.30 follow the main provider.
     aiLiveProvider: z.string().default(DEFAULT_LIVE_TRANSCRIBE_PROVIDER_ID),
     // Same pattern: unknown live model ids survive and resolve at use.
@@ -997,6 +1003,8 @@ export type RiffStorage = {
   ): Promise<void>;
   /** Called after any write of a game key; returns the unsubscribe. */
   watchDictationGame(listener: () => void): () => void;
+  /** Called after any index/settings write; returns the unsubscribe. */
+  watchSettings(listener: () => void): () => void;
   /** Read a provider API key; null when missing or empty. */
   getAiKey(providerId: string): Promise<string | null>;
   /** Save a provider API key; null/empty removes it. */
@@ -1606,6 +1614,18 @@ export function createRiffStorage(
     if (events === undefined) return () => {};
     const onChange = (changes: Record<string, unknown>) => {
       if (DICTATION_GAME_KEY in changes || DICTATION_GAME_PLAY_KEY in changes) {
+        listener();
+      }
+    };
+    events.addListener(onChange);
+    return () => events.removeListener(onChange);
+  }
+
+  function watchSettings(listener: () => void): () => void {
+    const events = area.onChanged;
+    if (events === undefined) return () => {};
+    const onChange = (changes: Record<string, unknown>) => {
+      if (INDEX_KEY in changes) {
         listener();
       }
     };
@@ -2345,6 +2365,7 @@ export function createRiffStorage(
     getDictationGameState,
     updateDictationGame,
     watchDictationGame,
+    watchSettings,
     getAiKey,
     setAiKey,
     getAiTranslations,

@@ -3124,6 +3124,7 @@ export function PlayerScreen({
             aiTtsEnabled: readyPlayer.aiTtsEnabled,
             aiTtsVoice: readyPlayer.aiTtsVoice,
             aiTtsModel: readyPlayer.aiTtsModel,
+            kittenTtsVoice: readyPlayer.kittenTtsVoice,
           }}
         />
       ) : null}

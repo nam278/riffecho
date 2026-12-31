@@ -16,6 +16,7 @@ import {
   type LiveTranscriptEngine,
   type LiveTranscriptStatus,
 } from '@riff/lib/live-transcribe';
+import type { RiffStorage } from '@riff/lib/storage';
 import { TINYASR_ERROR_FAILED } from '@riff/lib/tinyasr/core';
 import type { TinyasrEngine } from '@riff/lib/tinyasr/engine';
 
@@ -79,8 +80,8 @@ export function useLiveTranscript(
   // the default device engine while Ưu tiên AI may be on — surface instead.
   const probeFailedRef = useRef(false);
   const interimRef = useRef('');
-  // Engine chosen by the last probe (Settings → Luyện tập). Player remounts per
-  // route, so the probe at mount is authoritative for the whole screen.
+  // Engine chosen by the latest Settings read. Settings writes are watched
+  // live, and each take also re-reads the choice before starting.
   const engineRef = useRef<LiveTranscriptEngine>('device');
   // One TinyASR worker + loaded model survives across takes while Player stays
   // mounted; disposed when the screen unmounts (or a different engine is used).
@@ -93,33 +94,92 @@ export function useLiveTranscript(
   // but its pending start and live partials no longer matter.
   const stoppedRef = useRef(false);
 
-  const refreshAvailability = useCallback(async () => {
-    let preferAi = false;
-    let tinyasr = false;
+  const loadEngineChoice = useCallback(async (): Promise<LiveTranscriptEngine | null> => {
     try {
       const settings = (await storage.getIndex()).settings;
-      preferAi = settings.aiLivePreferAi;
-      tinyasr = settings.aiLiveTinyasr === true;
       probeFailedRef.current = false;
+      return resolveLiveTranscriptEngine({
+        preferAi: settings.aiLivePreferAi,
+        tinyasr: settings.aiLiveTinyasr === true,
+      });
     } catch {
       // Never swallow: falling back to the device engine here would run a
       // different engine than Settings chose, with no visible trace.
       probeFailedRef.current = true;
+      return null;
+    }
+  }, [storage]);
+
+  const abandonSession = useCallback(() => {
+    const session = sessionRef.current;
+    sessionRef.current = null;
+    if (session !== null) {
+      void session.cancel().catch(() => undefined);
+    }
+  }, []);
+
+  const adoptEngine = useCallback(
+    (nextEngine: LiveTranscriptEngine): boolean => {
+      const changed = nextEngine !== engineRef.current;
+      engineRef.current = nextEngine;
+      setEngine(nextEngine);
+      if (nextEngine !== 'tinyasr') {
+        const tinyasrEngine = tinyasrEngineRef.current;
+        tinyasrEngineRef.current = null;
+        tinyasrEngine?.dispose();
+      }
+      return changed;
+    },
+    [],
+  );
+
+  const resetForEngineSwitch = useCallback(
+    (nextEngine: LiveTranscriptEngine) => {
+      startGenerationRef.current += 1;
+      stoppedRef.current = false;
+      failedRef.current = false;
+      interimRef.current = '';
+      setInterim('');
+      setText('');
+      setError(null);
+      setStatus('idle');
+      abandonSession();
+      adoptEngine(nextEngine);
+    },
+    [abandonSession, adoptEngine],
+  );
+
+  const refreshAvailability = useCallback(async () => {
+    const nextEngine = await loadEngineChoice();
+    if (nextEngine === null) {
       setError('Không đọc được lựa chọn Máy nghe trong Cài đặt.');
       setStatus('error');
+    } else if (nextEngine !== engineRef.current) {
+      // Switching engines mid-take is a boundary: cancel the old session and
+      // dispose its TinyASR worker so the next take uses the new choice.
+      resetForEngineSwitch(nextEngine);
+    } else {
+      adoptEngine(nextEngine);
     }
-    const nextEngine = resolveLiveTranscriptEngine({ preferAi, tinyasr });
-    engineRef.current = nextEngine;
-    setEngine(nextEngine);
     const next = await osSpeechAvailability();
     setAvailability(next);
     setReady(true);
     return next;
-  }, [storage]);
+  }, [adoptEngine, loadEngineChoice, resetForEngineSwitch]);
 
   useEffect(() => {
     void refreshAvailability();
+    const watchSettings = (
+      storage as Partial<Pick<RiffStorage, 'watchSettings'>>
+    ).watchSettings;
+    const stopWatching =
+      typeof watchSettings === 'function'
+        ? watchSettings.call(storage, () => {
+            void refreshAvailability();
+          })
+        : () => undefined;
     return () => {
+      stopWatching();
       startGenerationRef.current += 1;
       const session = sessionRef.current;
       sessionRef.current = null;
@@ -130,7 +190,7 @@ export function useLiveTranscript(
       tinyasrEngineRef.current = null;
       tinyasrEngine?.dispose();
     };
-  }, [refreshAvailability]);
+  }, [refreshAvailability, storage]);
 
   const startSession = useCallback(
     async (stream?: MediaStream) => {
@@ -166,11 +226,20 @@ export function useLiveTranscript(
         );
       };
 
-      if (probeFailedRef.current) {
+      // Always read the choice fresh for the next take: Settings can change
+      // while a screen stays mounted, and a missed event must not keep the
+      // previous engine until an app restart.
+      const freshEngine = await loadEngineChoice();
+      if (!isCurrent()) return;
+      if (freshEngine === null) {
         onError(
           'Không đọc được lựa chọn Máy nghe trong Cài đặt — hãy kiểm tra lại trong Cài đặt → Luyện tập.',
         );
         return;
+      }
+      if (freshEngine !== engineRef.current) {
+        abandonSession();
+        adoptEngine(freshEngine);
       }
 
       try {
@@ -236,7 +305,7 @@ export function useLiveTranscript(
         setStatus('error');
       }
     },
-    [storage],
+    [abandonSession, adoptEngine, loadEngineChoice, storage],
   );
 
   const stopSession = useCallback(async (): Promise<string> => {

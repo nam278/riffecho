@@ -138,6 +138,7 @@ const lookup = (initialText: string) =>
         aiTtsEnabled: false,
         aiTtsVoice: 'Kore',
         aiTtsModel: 'gemini-3.8-flash-lite-tts',
+        kittenTtsVoice: 'Eleanor',
       },
     }),
   );
