@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 /**
- * Trình duyệt dịch keeps the bottom tabs when an article opens and has no
- * Focus mode (owner 2027-01-02): the article header never hides the shell
- * chrome UI.
+ * Trình duyệt dịch article hides the bottom tabs (owner 2027-01-02, back
+ * to the native WebView filling the frame) and has no Focus mode; leaving
+ * the article restores the tabs.
  */
 import { createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -87,22 +87,22 @@ async function openArticle() {
 }
 
 describe('Trình duyệt dịch article in the app shell', () => {
-  it('keeps the bottom tabs when an article opens', async () => {
+  it('hides the bottom tabs when an article opens', async () => {
     await openArticle();
 
     expect(says('article')).toBe(true);
-    expect(tabBar()).not.toBeNull();
+    expect(tabBar()).toBeNull();
   });
 
-  it('keeps the tabs across leave and re-open (no article Focus mode)', async () => {
+  it('restores the tabs on leave and hides them again on re-open', async () => {
     await openArticle();
-    expect(tabBar()).not.toBeNull();
+    expect(tabBar()).toBeNull();
 
     await press('leave-article');
     expect(tabBar()).not.toBeNull();
 
     await press('open-article');
     expect(says('article')).toBe(true);
-    expect(tabBar()).not.toBeNull();
+    expect(tabBar()).toBeNull();
   });
 });

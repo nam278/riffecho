@@ -1612,12 +1612,10 @@ describe('ArticleScreen header (no Focus mode)', () => {
     expect(container.querySelector('[data-focus-exit]')).toBeNull();
   });
 
-  it('keeps the shell tab-bar clearance at all times and shows the header', async () => {
+  it('fills the frame without tab-bar clearance and shows the header', async () => {
     const container = await renderArticle();
     const root = container.firstElementChild as HTMLElement;
-    expect(root.getAttribute('style')).toContain(
-      'padding-bottom: var(--tab-bar-clearance, 0px)',
-    );
+    expect(root.getAttribute('style')).toBeNull();
     expect(container.querySelector('button[aria-label="Quay lại"]')).not.toBeNull();
   });
 });
@@ -1639,14 +1637,6 @@ describe('ArticleScreen header tools and native frame layout', () => {
     }
     return byLabel(container, label);
   }
-
-  it('reserves the shell tab-bar clearance below the native WebView frame', async () => {
-    const container = await renderArticle();
-    const root = container.firstElementChild as HTMLElement;
-    expect(root.getAttribute('style')).toContain(
-      'padding-bottom: var(--tab-bar-clearance, 0px)',
-    );
-  });
 
   it('drops the open-in-system-browser button from the header', async () => {
     const container = await renderArticle();

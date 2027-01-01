@@ -1074,13 +1074,9 @@ export function ArticleScreen({
     pageTitle.trim().length > 0 ? pageTitle : hostnameOf(currentUrl);
 
   return (
-    <div
-      className="flex min-h-0 flex-1 flex-col text-foreground"
-      // Bottom clearance leaves room for the floating tab bar outside the
-      // native article frame (which sits atop React DOM and would cover
-      // the tabs otherwise).
-      style={{ paddingBottom: 'var(--tab-bar-clearance, 0px)' }}
-    >
+    // The article page hides the shell tab bar and the native WebView
+    // fills the frame down to the bottom edge (owner 2027-01-02).
+    <div className="flex min-h-0 flex-1 flex-col text-foreground">
       <header className="flex items-center gap-3 px-2 pt-2 pb-2" ref={headerRef}>
         <button
           aria-label="Quay lại"

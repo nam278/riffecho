@@ -233,11 +233,12 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
     return { run: () => setRoute(routeForTab(plan.tab)) };
   });
 
-  // Player Focus hides its chrome until an edge tap reveals it
-  // (`focusRevealed`); the bottom tab pill belongs to that hidden
-  // chrome; articles always keep the tabs and have no Focus mode.
+  // The article page hides the bottom tab bar (owner 2027-01-02: back to
+  // the native WebView filling the frame); Player Focus also hides its
+  // chrome and tab bar until an edge tap reveals them (`focusRevealed`).
   const hideTabBar =
-    route.name === 'player' && playerFocus && !focusRevealed;
+    route.name === 'article' ||
+    (route.name === 'player' && playerFocus && !focusRevealed);
 
   return (
     <div
