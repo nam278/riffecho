@@ -65,10 +65,6 @@ import { QueueSheet } from '@/screens/QueueSheet';
 import { SearchResults, SECTION_TITLE } from '@/screens/SearchResults';
 import { ROW_THUMB, type VideoOpening } from '@/screens/YoutubeCards';
 import {
-  probeAiConfigured,
-  type AiProbeResolution,
-} from '@/state/ai-config';
-import {
   createBrowseMemory,
   playlistOpen,
   sourceFrom,
@@ -78,7 +74,7 @@ import {
   type ListView,
   type ViewTarget,
 } from '@/state/browse';
-import { POPUP_BTW_SYSTEM_PROMPT } from '@/state/btw';
+import { useQuickBtwChat } from '@/state/use-quick-btw';
 import {
   createMobileLookup,
   type LookupSettingsSnapshot,
@@ -90,8 +86,6 @@ import {
 import type { PlaylistEntry } from '@/state/playlist-recents';
 import { modeLabel } from '@/state/routes';
 import type { VideoSource } from '@/state/video-source';
-import { useBtwChat } from '@/state/use-btw-chat';
-import { useBtwVoice } from '@/state/use-btw-voice';
 import {
   ChannelNotFoundError,
   resolveChannelHandle,
@@ -296,7 +290,6 @@ export function HomeScreen({
   const [btwSheetOpen, setBtwSheetOpen] = useState(false);
   const [btwHintOpen, setBtwHintOpen] = useState(false);
   const btwTriggerRef = useRef<HTMLButtonElement | null>(null);
-  const [btwProbe, setBtwProbe] = useState<AiProbeResolution | null>(null);
   const lookupSessionId = useMemo(() => createAiSessionId(), []);
 
   const reload = useCallback(async () => {
@@ -319,30 +312,6 @@ export function HomeScreen({
   useEffect(() => {
     void reload();
   }, [reload]);
-
-  // Key-presence probe for the quick-chat entry (no catalog fetch),
-  // mirroring the Player gate in #184.
-  useEffect(() => {
-    if (settings === null) {
-      setBtwProbe(null);
-      return;
-    }
-    let cancelled = false;
-    void probeAiConfigured({
-      storage,
-      settings: {
-        aiProvider: settings.aiProvider,
-        aiModel: settings.aiModel,
-        aiEffort: settings.aiEffort,
-        aiManualBaseUrl: settings.aiManualBaseUrl,
-      },
-    }).then((resolution) => {
-      if (!cancelled) setBtwProbe(resolution);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [settings, storage]);
 
   const lookupSettings: LookupSettingsSnapshot | null =
     settings !== null
@@ -367,35 +336,16 @@ export function HomeScreen({
         : Promise.reject(new Error('settings not loaded')),
     [lookupSessionId, lookupSettings, storage],
   );
-  const btwConfigured = btwProbe?.configured ?? false;
-  const btwProviderLabel = btwProbe?.providerLabel ?? 'AI';
-  const btwAvailable =
-    settings !== null && settings.aiBtwEnabled && btwConfigured;
-  const btwHome = useBtwChat({
-    videoId: '',
+  const quickBtw = useQuickBtwChat({
     storage,
-    aiSettings: {
-      aiProvider: settings?.aiProvider ?? 'gemini',
-      aiModel: settings?.aiModel ?? '',
-      aiEffort: settings?.aiEffort ?? '',
-      aiManualBaseUrl: settings?.aiManualBaseUrl ?? '',
-    },
-    title: null,
-    channel: null,
-    activeSegment: null,
-    segments: null,
-    systemPrompt: POPUP_BTW_SYSTEM_PROMPT,
-  });
-  const btwVoice = useBtwVoice(storage, {
+    settings,
     open: btwSheetOpen,
-    draft: btwHome.conversation.draft,
-    onDraftChange: btwHome.setDraft,
-    disabled: btwHome.conversation.status === 'loading',
   });
-  const btwLockedHint =
-    settings !== null && !settings.aiBtwEnabled
-      ? 'Chưa bật /btw. Vào Cài đặt → AI và bật “Bật /btw hỏi AI”, rồi cấu hình key/model.'
-      : `Chưa cấu hình ${btwProviderLabel}. Thêm API key (hoặc Base URL + Model ID) trong Cài đặt → AI.`;
+  const btwHome = quickBtw.chat;
+  const btwVoice = quickBtw.voice;
+  const btwProviderLabel = quickBtw.providerLabel;
+  const btwAvailable = quickBtw.available;
+  const btwLockedHint = quickBtw.lockedHint;
 
   // What the last tap on **Thêm vào hàng chờ** did.
   const [queueSaid, setQueueSaid] = useState('');

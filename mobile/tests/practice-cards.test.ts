@@ -777,6 +777,61 @@ describe('a diff taller than the room it has', () => {
   });
 });
 
+describe('practice card translations', () => {
+  it('shows the Luyện target sentence translation under the sentence', async () => {
+    const { container } = await render(
+      drill({ sentenceTranslation: 'Một câu ngắn.' }),
+    );
+    const target = container.querySelector('[data-lookup-text]')!;
+    const line = [...container.querySelectorAll<HTMLElement>('p')].find(
+      (node) => node.getAttribute('lang') === 'vi',
+    );
+    expect(line?.textContent).toBe('Một câu ngắn.');
+    expect(line?.className).toContain('line-clamp-1');
+    expect(line?.className).toContain('italic');
+    expect(target.nextElementSibling).toBe(line);
+  });
+
+  it('keeps the Luyện sentence translation absent when none is available', async () => {
+    const { container } = await render(drill());
+    expect(container.querySelector('[lang="vi"]')).toBeNull();
+  });
+
+  it('shows the Nghe chép translation only once answered, after the answer', async () => {
+    const hidden = await render(
+      dictation({ translation: 'Bản dịch chưa được mở.', translating: true }),
+    );
+    expect(hidden.container.textContent).not.toContain('Bản dịch chưa được mở.');
+    expect(hidden.container.textContent).not.toContain('Đang dịch…');
+
+    const answered = await render(
+      dictation({
+        entry: { status: 'revealed', result: null } as never,
+        translation: 'Một câu ngắn.',
+        translating: false,
+      }),
+    );
+    const line = answered.container.querySelector<HTMLElement>('[lang="vi"]');
+    expect(line?.textContent).toBe('Một câu ngắn.');
+    expect(line?.className).toContain('text-[13px]');
+    expect(line?.className).toContain('italic');
+    expect(line?.className).toContain('select-none');
+  });
+
+  it('shows Đang dịch… while the exposed sentence translation is loading', async () => {
+    const { container } = await render(
+      dictation({
+        entry: { status: 'checked', typed: 'a short', result: null } as never,
+        translating: true,
+      }),
+    );
+    const line = container.querySelector<HTMLElement>('[lang="vi"]');
+    expect(line?.textContent).toBe('Đang dịch…');
+    expect(line?.className).toContain('text-[11px]');
+    expect(line?.className).toContain('italic');
+  });
+});
+
 describe('one speed control for Luyện and Nghe chép (owner 2026-12-24)', () => {
   const cards = [
     [

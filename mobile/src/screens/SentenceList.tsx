@@ -26,6 +26,7 @@ import {
   transcriptLineCss,
   type TranscriptStyle,
 } from '@riff/lib/transcript-style';
+import { TranslationLine } from '@/screens/TranslationLine';
 
 const STATUS_LABEL = {
   again: 'Luyện lại',
@@ -106,6 +107,10 @@ type SentenceListProps = {
   skippedIds?: ReadonlySet<string>;
   /** Luyện rows: practiced status + attempts from shared progress. */
   progress?: Progress | null;
+  /** Vietnamese translations keyed by segment id (never concealed). */
+  translations?: ReadonlyMap<string, string>;
+  /** Rows whose translation is in flight (never concealed). */
+  pending?: ReadonlySet<string>;
   /** Per-row Phát button: select that sentence and play it once (#210). */
   onPlay: (index: number) => void;
   /** The player is still loading: rows are readable, Phát waits. */
@@ -123,6 +128,8 @@ export const SentenceList = memo(function SentenceList({
   revealedIds,
   skippedIds,
   progress = null,
+  translations,
+  pending,
   onPlay,
   playDisabled = false,
   transcriptStyle = DEFAULT_TRANSCRIPT_STYLE,
@@ -162,6 +169,12 @@ export const SentenceList = memo(function SentenceList({
           const checked = concealed && (checkedIds?.has(segment.id) ?? false);
           const revealed =
             concealed && (revealedIds?.has(segment.id) ?? false);
+          const translation = concealed
+            ? null
+            : (translations?.get(segment.id) ?? null);
+          const translating = concealed
+            ? false
+            : (pending?.has(segment.id) ?? false);
 
           const circleClass = active
             ? 'bg-primary text-primary-foreground'
@@ -252,7 +265,7 @@ export const SentenceList = memo(function SentenceList({
               aria-label={
                 concealed
                   ? dictationRowLabel(index, segment, skipped, checked, revealed)
-                  : `Câu ${index + 1}, ${formatTime(segment.startMs / 1000)} đến ${formatTime(segment.endMs / 1000)}: ${segment.text}`
+                  : `Câu ${index + 1}, ${formatTime(segment.startMs / 1000)} đến ${formatTime(segment.endMs / 1000)}: ${segment.text}${translation ? ` — ${translation}` : ''}`
               }
               className={
                 active
@@ -280,12 +293,21 @@ export const SentenceList = memo(function SentenceList({
                     {meta}
                     <span className="mt-1 flex items-start gap-2">
                       {play}
-                      <span
-                        className="min-w-0 flex-1 pt-2.5 text-sm leading-snug font-bold text-foreground"
-                        data-lookup-text=""
-                        style={transcriptLineCss(transcriptStyle.en, 14)}
-                      >
-                        {segment.text}
+                      <span className="min-w-0 flex-1">
+                        <span
+                          className="block pt-2.5 text-sm leading-snug font-bold text-foreground"
+                          data-lookup-text=""
+                          style={transcriptLineCss(transcriptStyle.en, 14)}
+                        >
+                          {segment.text}
+                        </span>
+                        <TranslationLine
+                          basePx={13}
+                          className="text-[13px]"
+                          transcriptStyle={transcriptStyle.vi}
+                          translating={translating}
+                          translation={translation}
+                        />
                       </span>
                     </span>
                   </span>

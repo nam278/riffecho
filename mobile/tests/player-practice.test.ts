@@ -283,7 +283,7 @@ const noGame = {
 let game: Record<string, unknown> = noGame;
 let notice: unknown;
 
-async function renderPlayer() {
+async function renderPlayer(extra: Record<string, unknown> = {}) {
   await act(async () => {
     root?.render(
       createElement(PlayerScreen, {
@@ -291,12 +291,13 @@ async function renderPlayer() {
         videoId,
         mode,
         game,
-        focus: true,
+        focus: false,
         onFocusChange: vi.fn(),
         onBack: env.onBack,
         onModeChange: env.onModeChange,
         onOpenSettings: env.onOpenSettings,
         notice,
+        ...extra,
       } as never),
     );
   });
@@ -378,6 +379,7 @@ beforeEach(() => {
   env.grant = null;
   env.audios = [];
   env.loadCaptions = async () => ({ ok: false, reason: 'fetch-failed' });
+  env.viTrack = async () => ({ ok: false, reason: 'fetch-failed' });
   env.background.clear();
   env.area = memoryArea();
   videoId = 'video-1';
@@ -427,6 +429,7 @@ afterEach(async () => {
   });
   root = null;
   document.body.innerHTML = '';
+  Reflect.deleteProperty(document, 'caretRangeFromPoint');
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
@@ -991,6 +994,153 @@ describe('Xem transcript typography', () => {
   });
 });
 
+describe('Xem subtitle tap lookup', () => {
+  const setSubtitle = (enabled: boolean, inVideo: boolean) => {
+    const player = env.player as Record<string, unknown>;
+    player.pageSubtitle = enabled;
+    player.pageSubtitleInVideo = inVideo;
+  };
+
+  function stubCaretAtText() {
+    const doc = document as Document & {
+      caretRangeFromPoint?: (x: number, y: number) => Range | null;
+    };
+    doc.caretRangeFromPoint = () => {
+      const line = document.querySelector<HTMLElement>(
+        '[data-riffecho-subtitle] [data-lookup-text]',
+      );
+      const node = line?.firstChild;
+      if (node === null || node === undefined) return null;
+      const range = document.createRange();
+      range.setStart(node, 4);
+      range.collapse(true);
+      return range;
+    };
+  }
+
+  async function tapLine(line: HTMLElement | null) {
+    expect(line).not.toBeNull();
+    await act(async () => {
+      line!.dispatchEvent(
+        new PointerEvent('pointerdown', {
+          bubbles: true,
+          pointerId: 1,
+          pointerType: 'touch',
+          clientX: 20,
+          clientY: 20,
+        }),
+      );
+      line!.dispatchEvent(
+        new PointerEvent('pointerup', {
+          bubbles: true,
+          pointerId: 1,
+          pointerType: 'touch',
+          clientX: 20,
+          clientY: 20,
+        }),
+      );
+    });
+    await advance(50);
+  }
+
+  it.each([
+    ['below', false],
+    ['in-video', true],
+  ])(
+    'opens the lookup sheet from the %s English subtitle line and pauses playback',
+    async (_name, inVideo) => {
+      setSubtitle(true, inVideo);
+      await mount('watch');
+      await advance(100);
+      adapter.media.state = 1;
+      stubCaretAtText();
+
+      await tapLine(
+        document.querySelector<HTMLElement>(
+          '[data-riffecho-subtitle] [data-lookup-text]',
+        ),
+      );
+
+      expect(
+        document.querySelector<HTMLInputElement>('[role="dialog"] input')
+          ?.value,
+      ).toBe('first');
+      expect(adapter.media.state).toBe(2);
+    },
+  );
+
+  it.each([
+    ['below', false],
+    ['in-video', true],
+  ])(
+    'keeps the %s subtitle non-interactive when lookup is off',
+    async (_name, inVideo) => {
+      setSubtitle(true, inVideo);
+      (env.player as Record<string, unknown>).lookupEnabled = false;
+      await mount('watch');
+      await advance(100);
+
+      const line = document.querySelector<HTMLElement>(
+        '[data-riffecho-subtitle] p[lang="en"]',
+      );
+      expect(line).not.toBeNull();
+      expect(line?.hasAttribute('data-lookup-text')).toBe(false);
+      if (inVideo) {
+        expect(line?.className).not.toContain('pointer-events-auto');
+        expect(
+          document
+            .querySelector('[data-riffecho-subtitle="in-video"]')
+            ?.className,
+        ).toContain('pointer-events-none');
+      }
+      stubCaretAtText();
+      await tapLine(line);
+      expect(document.querySelector('[role="dialog"]')).toBeNull();
+    },
+  );
+
+  it.each([
+    ['below', false],
+    ['in-video', true],
+  ])(
+    'never makes the %s VI line a lookup target or pointer sink',
+    async (_name, inVideo) => {
+      setSubtitle(true, inVideo);
+      Object.assign(env.player as object, {
+        translationEnabled: true,
+        translationSource: 'youtube',
+      });
+      env.viTrack = async () => ({
+        ok: true,
+        record: {
+          translated: true,
+          segments: [
+            { id: 'vi_0', startMs: 0, endMs: 5_000, text: 'câu một' },
+          ],
+        },
+      });
+      await mount('watch');
+      await advance(100);
+      const viLine = document.querySelector<HTMLElement>(
+        '[data-riffecho-subtitle] p[lang="vi"]',
+      );
+      const enLine = document.querySelector<HTMLElement>(
+        '[data-riffecho-subtitle] p[lang="en"]',
+      );
+      expect(viLine).not.toBeNull();
+      expect(viLine?.hasAttribute('data-lookup-text')).toBe(false);
+      expect(viLine?.className).not.toContain('pointer-events-auto');
+      if (inVideo) {
+        expect(enLine?.className).toContain('pointer-events-auto');
+        expect(enLine?.hasAttribute('data-lookup-text')).toBe(true);
+      }
+      stubCaretAtText();
+      await tapLine(viLine);
+      expect(document.querySelector('[role="dialog"]')).toBeNull();
+    },
+  );
+});
+
 describe('Xem subtitle placement', () => {
   const setSubtitle = (enabled: boolean, inVideo: boolean) => {
     const player = env.player as Record<string, unknown>;
@@ -1033,6 +1183,171 @@ describe('Xem subtitle placement', () => {
       expect(document.querySelector('[data-riffecho-subtitle]')).toBeNull();
     },
   );
+});
+
+describe('Luyện and Nghe chép translations', () => {
+  const viCues = [
+    { id: 'vi_0', startMs: 0, endMs: 5_000, text: 'câu một' },
+    { id: 'vi_5000', startMs: 5_000, endMs: 10_000, text: 'câu hai' },
+    { id: 'vi_10000', startMs: 10_000, endMs: 15_000, text: 'câu ba' },
+  ];
+
+  function enableYoutubeVi() {
+    Object.assign(env.player as object, {
+      translationEnabled: true,
+      translationSource: 'youtube',
+    });
+  }
+
+  it('shows VI in the Luyện card and every transcript row', async () => {
+    enableYoutubeVi();
+    env.viTrack = async () => ({
+      ok: true,
+      record: { translated: true, segments: viCues },
+    });
+    await mount('practice');
+    await advance(200);
+
+    const scopes = [...document.querySelectorAll('[data-lookup-scope]')];
+    expect(
+      scopes[0]?.querySelector('p[lang="vi"]')?.textContent,
+    ).toBe('câu một');
+    const rows = [...document.querySelectorAll('li [lang="vi"]')];
+    expect(rows.map((node) => node.textContent)).toEqual([
+      'câu một',
+      'câu hai',
+      'câu ba',
+    ]);
+  });
+
+  it('translates only the exposed Nghe chép sentence and never the hidden queue', async () => {
+    enableYoutubeVi();
+    let release = (): void => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const viTrack = vi.fn(async () => {
+      await gate;
+      return {
+        ok: true,
+        record: { translated: true, segments: viCues },
+      };
+    });
+    env.viTrack = viTrack;
+    await mount('dictation');
+    await advance(100);
+
+    expect(viTrack).not.toHaveBeenCalled();
+    expect(document.querySelector('[lang="vi"]')).toBeNull();
+    expect(document.body.textContent).not.toContain('Đang dịch…');
+
+    await tap(textButton('Xem đáp án'));
+    await advance(100);
+    expect(viTrack).toHaveBeenCalledTimes(1);
+    expect(document.body.textContent).toContain('Đang dịch…');
+    expect(document.body.textContent).not.toContain('câu hai');
+
+    await act(async () => release());
+    await advance(100);
+    expect(document.body.textContent).toContain('câu một');
+    expect(document.body.textContent).not.toContain('câu hai');
+    expect(document.body.textContent).not.toContain('câu ba');
+    expect(document.querySelector('li [lang="vi"]')).toBeNull();
+  });
+});
+
+describe('translations stay off where they cannot apply', () => {
+  it('never translates a manual A/B range', async () => {
+    const ready = env.player as { video: Record<string, unknown> };
+    env.player = {
+      ...ready,
+      captionGap: 'no-captions',
+      resumePositionMs: 0,
+      video: {
+        ...ready.video,
+        videoId,
+        durationMs: 600_000,
+        transcript: { segments: [] },
+      },
+    };
+    Object.assign(env.player as object, {
+      translationEnabled: true,
+      translationSource: 'youtube',
+    });
+    const viTrack = vi.fn(env.viTrack);
+    env.viTrack = viTrack;
+    await mount('practice');
+    await tap(textButton('Luyện A/B thủ công'));
+    await tap(button('Luyện đoạn A/B vừa đặt'));
+    await advance(150);
+
+    expect(button('Luyện đoạn A/B vừa đặt')).toBeNull();
+    expect(viTrack).not.toHaveBeenCalled();
+    expect(document.querySelector('[data-lookup-scope] [lang="vi"]')).toBeNull();
+    expect(container.textContent).not.toContain('Đang dịch…');
+  });
+
+  it('keeps the AI chat entry out of Nghe chép so hidden sentences cannot leak', async () => {
+    Object.assign(env.player as object, { aiBtwEnabled: true });
+    await mount('dictation');
+
+    expect(button('Hỏi AI về video (/btw)')).toBeNull();
+    expect(button('Hỏi AI về video (/btw) chưa sẵn sàng')).toBeNull();
+  });
+});
+
+describe('Focus hides the chrome until an edge tap reveals it', () => {
+  it('hides header, mode tabs and video bar, keeps the Xem action row, and reveals chrome', async () => {
+    mode = 'watch';
+    const onRevealFocus = vi.fn();
+    const onFocusChange = vi.fn();
+    await renderPlayer({
+      focus: true,
+      focusRevealed: false,
+      onRevealFocus,
+      onFocusChange,
+    });
+    await advance(50);
+
+    expect(document.querySelector('h1')).toBeNull();
+    expect(document.querySelector('[aria-label="Chế độ học"]')).toBeNull();
+    // The Dịch / Giải thích / AI / sleep row stays visible in Focus.
+    expect(document.querySelector('[data-sleep-button]')).not.toBeNull();
+    // A bottom-corner exit button turns Focus off in one tap.
+    const exit = button('Thoát tập trung');
+    expect(exit).not.toBeNull();
+    await tap(exit!);
+    expect(onFocusChange).toHaveBeenCalledWith(false);
+    const edges = [...document.querySelectorAll<HTMLElement>('[data-focus-edge]')];
+    expect(edges.map((node) => node.getAttribute('data-focus-edge'))).toEqual([
+      'top',
+      'bottom',
+    ]);
+    await tap(edges[0]);
+    expect(onRevealFocus).toHaveBeenCalledTimes(1);
+
+    await renderPlayer({
+      focus: true,
+      focusRevealed: true,
+      onRevealFocus,
+    });
+    await advance(50);
+    expect(document.querySelector('h1')?.textContent).toBe('Talk');
+    expect(document.querySelector('[aria-label="Chế độ học"]')).not.toBeNull();
+    expect(document.querySelector('[data-sleep-button]')).not.toBeNull();
+    expect(button('Thoát tập trung')).toBeTruthy();
+    expect(document.querySelector('[data-focus-edge]')).toBeNull();
+  });
+
+  it('keeps the card and video visible while chrome is hidden', async () => {
+    mode = 'practice';
+    await renderPlayer({ focus: true, focusRevealed: false });
+    await advance(50);
+
+    expect(container.textContent).toContain('the first sentence here');
+    expect(document.querySelector('[data-lookup-scope]')).not.toBeNull();
+    expect(document.querySelector('[data-focus-edge]')).not.toBeNull();
+  });
 });
 
 describe('pinned practice card', () => {

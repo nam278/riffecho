@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -8,6 +9,8 @@ import {
 import {
   MOBILE_BELOW_SUBTITLE_BASE_PX,
   MOBILE_SUBTITLE_BASE_PX,
+  mobileSetLineColorMode,
+  mobileSubtitleBelowAutoHex,
   resolveSubtitleOverlay,
   type SubtitleOverlayInput,
 } from '@/state/subtitle-overlay';
@@ -161,14 +164,14 @@ describe('resolveSubtitleOverlay style', () => {
 });
 
 describe('resolveSubtitleOverlay below-video row', () => {
-  it('resolves the extension row defaults with app light/dark theme', () => {
+  it('follows the app theme tokens instead of YouTube row colors', () => {
     expect(MOBILE_BELOW_SUBTITLE_BASE_PX).toEqual({ en: 16, vi: 14 });
     const light = resolveSubtitleOverlay(
       baseInput({ surface: 'below', theme: 'light' }),
     );
     expect(light?.surface).toBe('below');
     expect(light?.enStyle).toMatchObject({
-      color: '#0f0f0f',
+      color: 'var(--foreground)',
       fontWeight: 700,
       fontStyle: 'normal',
       fontSize: '16px',
@@ -177,23 +180,43 @@ describe('resolveSubtitleOverlay below-video row', () => {
       textShadow: 'none',
     });
     expect(light?.viStyle).toMatchObject({
-      color: '#4b4b4b',
+      color: 'color-mix(in oklab, var(--foreground) 75%, transparent)',
       fontWeight: 500,
       fontStyle: 'italic',
       fontSize: '14px',
       lineHeight: 1.4,
       opacity: 1,
     });
-    expect(light?.background).toBe('#ffffff');
-    expect(light?.borderColor).toBe('rgba(0, 0, 0, 0.1)');
+    expect(light?.background).toBe('transparent');
+    expect(light?.borderColor).toBe(
+      'color-mix(in oklab, var(--foreground) 10%, transparent)',
+    );
 
     const dark = resolveSubtitleOverlay(
       baseInput({ surface: 'below', theme: 'dark' }),
     );
-    expect(dark?.enStyle.color).toBe('#f1f1f1');
-    expect(dark?.viStyle.color).toBe('#cfcfcf');
-    expect(dark?.background).toBe('#0f0f0f');
-    expect(dark?.borderColor).toBe('rgba(255, 255, 255, 0.16)');
+    expect(dark?.enStyle.color).toBe('var(--foreground)');
+    expect(dark?.viStyle.color).toBe(
+      'color-mix(in oklab, var(--foreground) 85%, transparent)',
+    );
+    expect(dark?.background).toBe('transparent');
+    expect(dark?.borderColor).toBe(
+      'color-mix(in oklab, var(--foreground) 16%, transparent)',
+    );
+  });
+
+  it('keeps explicit line colours and custom backgrounds from the shared style', () => {
+    const explicit: PageSubtitleStyle = {
+      ...createDefaultPageSubtitleStyle(),
+      en: { ...createDefaultPageSubtitleStyle().en, color: '#ffcc00' },
+      vi: { ...createDefaultPageSubtitleStyle().vi, color: '#00aaff' },
+    };
+    const colored = resolveSubtitleOverlay(
+      baseInput({ surface: 'below', style: explicit, theme: 'light' }),
+    );
+    expect(colored?.enStyle.color).toBe('#ffcc00');
+    expect(colored?.viStyle.color).toBe('#00aaff');
+    expect(colored?.background).toBe('transparent');
   });
 
   it('applies size scaling and custom background on the row', () => {
@@ -232,5 +255,87 @@ describe('resolveSubtitleOverlay below-video row', () => {
     expect(
       resolveSubtitleOverlay(baseInput({ surface: 'below', adSuspected: true })),
     ).toBeNull();
+  });
+});
+
+describe('mobile below-video auto colour seed', () => {
+  const fallback = {
+    enLight: '#0d1014',
+    viLight: '#494a4a',
+    enDark: '#f7f5ee',
+    viDark: '#d4d2cd',
+  };
+
+  it('resolves concrete app ink, not the extension YouTube row colours', () => {
+    expect(mobileSubtitleBelowAutoHex('en', 'light')).toBe(fallback.enLight);
+    expect(mobileSubtitleBelowAutoHex('vi', 'light')).toBe(fallback.viLight);
+    expect(mobileSubtitleBelowAutoHex('en', 'dark')).toBe(fallback.enDark);
+    expect(mobileSubtitleBelowAutoHex('vi', 'dark')).toBe(fallback.viDark);
+    expect(mobileSubtitleBelowAutoHex('en', 'light')).not.toBe('#0f0f0f');
+    expect(mobileSubtitleBelowAutoHex('en', 'dark')).not.toBe('#f1f1f1');
+  });
+
+  it('seeds the Settings custom colour from the app colour on auto → custom', () => {
+    const light = createDefaultPageSubtitleStyle();
+    const seededEn = mobileSetLineColorMode(
+      light,
+      'en',
+      'custom',
+      'below',
+      'light',
+    );
+    expect(seededEn.en.color).toBe(fallback.enLight);
+    expect(seededEn.en.color).not.toBe('#0f0f0f');
+    const seededVi = mobileSetLineColorMode(
+      light,
+      'vi',
+      'custom',
+      'below',
+      'light',
+    );
+    expect(seededVi.vi.color).toBe(fallback.viLight);
+    expect(seededVi.vi.color).not.toBe('#4b4b4b');
+
+    const darkSeeded = mobileSetLineColorMode(
+      light,
+      'en',
+      'custom',
+      'below',
+      'dark',
+    );
+    expect(darkSeeded.en.color).toBe(fallback.enDark);
+    expect(darkSeeded.en.color).not.toBe('#f1f1f1');
+
+    // Custom → auto stores auto again; in-video and custom backgrounds keep
+    // the shared resolver's white seed.
+    expect(
+      mobileSetLineColorMode(seededEn, 'en', 'auto', 'below', 'light').en
+        .color,
+    ).toBe('auto');
+    expect(
+      mobileSetLineColorMode(light, 'en', 'custom', 'in-video', 'light').en
+        .color,
+    ).toBe('#ffffff');
+    const customBg: PageSubtitleStyle = {
+      ...light,
+      background: { mode: 'custom', color: '#112233', opacity: 60 },
+    };
+    expect(
+      mobileSetLineColorMode(customBg, 'en', 'custom', 'below', 'light').en
+        .color,
+    ).toBe('#ffffff');
+  });
+
+  it('reads the active skin tokens from the document root when present', () => {
+    const root = document.documentElement;
+    root.style.setProperty('--foreground', '#336699');
+    root.style.setProperty('--background', '#ffffff');
+    try {
+      expect(mobileSubtitleBelowAutoHex('en', 'light')).toBe('#336699');
+      expect(mobileSubtitleBelowAutoHex('vi', 'light')).toBe('#668cb3');
+    } finally {
+      root.style.removeProperty('--foreground');
+      root.style.removeProperty('--background');
+    }
   });
 });

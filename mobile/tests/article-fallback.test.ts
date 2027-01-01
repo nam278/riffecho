@@ -15,8 +15,6 @@ import { createRoot, type Root } from 'react-dom/client';
 import { act } from 'react-dom/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-type PageLoadedPayload = { url: string; title: string };
-
 const mocks = vi.hoisted(() => ({
   nativeFetch: vi.fn(),
   open: vi.fn(),
@@ -32,10 +30,11 @@ const mocks = vi.hoisted(() => ({
   stopOnDeviceSpeech: vi.fn(),
   addOnDeviceSpeechEndListener: vi.fn(),
   speechEndUnsubscribe: vi.fn(),
-  handlers: new Map<string, (payload: PageLoadedPayload) => void>(),
+  handlers: new Map<string, (payload: unknown) => void>(),
   lookupSheetProps: null as {
     onClose: () => void;
     initialText: string;
+    onBtwCommand?: ((question: string) => void) | null;
   } | null,
 }));
 
@@ -65,7 +64,11 @@ vi.mock('@/platform/article-browser', () => {
   };
 });
 vi.mock('@/screens/LookupSheet', () => ({
-  LookupSheet: (props: { onClose: () => void; initialText: string }) => {
+  LookupSheet: (props: {
+    onClose: () => void;
+    initialText: string;
+    onBtwCommand?: ((question: string) => void) | null;
+  }) => {
     mocks.lookupSheetProps = props;
     return null;
   },
@@ -177,7 +180,7 @@ function setupMocks(): void {
   mocks.openSystemBrowser.mockResolvedValue(undefined);
   mocks.addListener.mockReset();
   mocks.addListener.mockImplementation(
-    (name: string, listener: (payload: PageLoadedPayload) => void) => {
+    (name: string, listener: (payload: unknown) => void) => {
       mocks.handlers.set(name, listener);
       return Promise.resolve({ remove: async () => undefined });
     },
@@ -1595,5 +1598,189 @@ describe('ArticleScreen reading-history recording (#224)', () => {
     await settle();
 
     expect(await loadReadingHistory(historyArea)).toEqual([]);
+  });
+});
+
+describe('ArticleScreen header (no Focus mode)', () => {
+  it('renders no Focus button and no focus edge strips', async () => {
+    const container = await renderArticle();
+    await settle();
+
+    expect(container.querySelector('button[aria-label="Chế độ tập trung"]')).toBeNull();
+    expect(container.querySelector('button[aria-label="Thoát tập trung"]')).toBeNull();
+    expect(container.querySelector('[data-focus-edge]')).toBeNull();
+    expect(container.querySelector('[data-focus-exit]')).toBeNull();
+  });
+
+  it('fills the frame without tab-bar clearance and shows the header', async () => {
+    const container = await renderArticle();
+    const root = container.firstElementChild as HTMLElement;
+    expect(root.getAttribute('style')).toBeNull();
+    expect(container.querySelector('button[aria-label="Quay lại"]')).not.toBeNull();
+  });
+});
+
+describe('ArticleScreen header tools and native frame layout', () => {
+  const byLabel = (container: HTMLElement, label: string) =>
+    container.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
+
+  async function waitForLabel(
+    container: HTMLElement,
+    label: string,
+  ): Promise<HTMLButtonElement | null> {
+    for (let i = 0; i < 80; i += 1) {
+      const node = byLabel(container, label);
+      if (node !== null) return node;
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      });
+    }
+    return byLabel(container, label);
+  }
+
+  it('drops the open-in-system-browser button from the header', async () => {
+    const container = await renderArticle();
+    await settle();
+    expect(
+      container.querySelector(
+        'button[aria-label="Mở bằng trình duyệt hệ thống"]',
+      ),
+    ).toBeNull();
+    // Header tools are toggle-gated and present before the page loads.
+    expect(byLabel(container, 'Tra từ')).not.toBeNull();
+  });
+
+  it('opens manual lookup from the header with the snapshot hide/show pair', async () => {
+    const container = await renderArticle();
+    await firePageLoaded(ARTICLE_URL);
+    await settle();
+    const trigger = await waitForLabel(container, 'Tra từ');
+    expect(trigger).not.toBeNull();
+    expect(trigger?.className).toContain('size-11');
+
+    await act(async () => {
+      trigger!.click();
+    });
+    await settle();
+
+    expect(mocks.captureSnapshot).toHaveBeenCalledTimes(1);
+    expect(mocks.setVisible).toHaveBeenCalledWith(false, 180);
+    expect(mocks.lookupSheetProps?.initialText).toBe('');
+    expect(snapshotImg(container)).not.toBeNull();
+
+    await act(async () => {
+      mocks.lookupSheetProps?.onClose();
+    });
+    await settle();
+    expect(mocks.setVisible).toHaveBeenCalledWith(true);
+    expect(snapshotImg(container)).toBeNull();
+  });
+
+  it('hides Tra từ when lookup is off', async () => {
+    const container = await renderArticle(
+      ARTICLE_URL,
+      fakeStorage({ settings: { lookupEnabled: false } }),
+    );
+    await firePageLoaded(ARTICLE_URL);
+    await settle();
+    expect(byLabel(container, 'Tra từ')).toBeNull();
+  });
+
+  it('shows the locked /btw hint when enabled but unconfigured, sending nothing', async () => {
+    const container = await renderArticle(
+      ARTICLE_URL,
+      fakeStorage({ settings: { aiBtwEnabled: true } }),
+    );
+    await firePageLoaded(ARTICLE_URL);
+    await settle();
+    const trigger = await waitForLabel(
+      container,
+      'Hỏi AI nhanh (/btw) chưa sẵn sàng',
+    );
+    expect(trigger).not.toBeNull();
+    expect(trigger?.getAttribute('aria-disabled')).toBe('true');
+    await act(async () => {
+      trigger!.click();
+    });
+    await settle();
+
+    expect(container.textContent).toContain('Chưa cấu hình');
+    expect(mocks.captureSnapshot).not.toHaveBeenCalled();
+    expect(mocks.setVisible).not.toHaveBeenCalledWith(false, 180);
+  });
+
+  it('hides the AI entry entirely while /btw is off', async () => {
+    const container = await renderArticle();
+    await firePageLoaded(ARTICLE_URL);
+    await settle();
+    expect(container.querySelector('button[aria-label^="Hỏi AI nhanh"]')).toBeNull();
+  });
+
+  it('opens quick /btw chat from the header, hiding and re-showing the WebView', async () => {
+    const container = await renderArticle(
+      ARTICLE_URL,
+      fakeStorage({
+        settings: { aiBtwEnabled: true },
+        aiKey: 'key',
+      }),
+    );
+    await firePageLoaded(ARTICLE_URL);
+    await settle();
+    const trigger = await waitForLabel(container, 'Hỏi AI nhanh (/btw)');
+    expect(trigger).not.toBeNull();
+
+    await act(async () => {
+      trigger!.click();
+    });
+    await settle();
+
+    expect(mocks.captureSnapshot).toHaveBeenCalledTimes(1);
+    expect(mocks.setVisible).toHaveBeenCalledWith(false, 180);
+    expect(container.textContent).toContain('không kèm video');
+    expect(container.querySelector('textarea')?.getAttribute('placeholder')).toBe(
+      'Hỏi nhanh…',
+    );
+
+    const close = byLabel(container, 'Đóng');
+    expect(close).not.toBeNull();
+    await act(async () => {
+      close!.click();
+      await new Promise((resolve) => setTimeout(resolve, 260));
+    });
+    await settle();
+    expect(mocks.setVisible).toHaveBeenCalledWith(true);
+    expect(container.textContent).not.toContain('không kèm video');
+  });
+
+  it('routes `/btw …` from the lookup sheet into the same quick chat', async () => {
+    const container = await renderArticle(
+      ARTICLE_URL,
+      fakeStorage({
+        settings: { aiBtwEnabled: true },
+        aiKey: 'key',
+      }),
+    );
+    await firePageLoaded(ARTICLE_URL);
+    await settle();
+    const lookup = await waitForLabel(container, 'Tra từ');
+    await act(async () => {
+      lookup!.click();
+    });
+    await settle();
+    expect(mocks.lookupSheetProps?.onBtwCommand).toBeTypeOf('function');
+
+    await act(async () => {
+      mocks.lookupSheetProps?.onBtwCommand?.('what is a riff');
+    });
+    await settle();
+
+    expect(container.textContent).toContain('không kèm video');
+    const close = byLabel(container, 'Đóng');
+    await act(async () => {
+      close!.click();
+      await new Promise((resolve) => setTimeout(resolve, 260));
+    });
+    await settle();
+    expect(mocks.setVisible).toHaveBeenCalledWith(true);
   });
 });

@@ -354,6 +354,14 @@ search key.
   same text and model (in the bounded AI cache: up to 30 days on the
   extension, 90 days on mobile, at most 500 / 2,000 answers, cleared by
   **Xoá cache AI**), and there is no conversation history.
+- **Quick `/btw` chat.** In the mobile app's **Trình duyệt dịch** reader, the
+  header **Hỏi AI** button (and typing `/btw …` in the lookup sheet) opens
+  the same quick chat as the popup: no video or article context, the fixed
+  quick-chat prompt, and only your question and that in-memory conversation
+  history are sent to your configured AI provider, only when you press Send.
+  The conversation stays in the screen's memory and nothing is stored; when
+  `/btw` is off or no provider is configured the button only shows a hint and
+  sends nothing.
 - **Paragraph pronunciation.** Pressing a paragraph's speaker chip reads
   that paragraph through the same choice as lookup pronunciation above:
   only if Google TTS is enabled in Settings → Luyện tập (with a configured
@@ -505,7 +513,7 @@ chỉ có ở mobile: từ khoá bạn gõ tải trang kết quả Google trong 
 (không gọi API tìm kiếm nào), trang báo tải từ nhà xuất bản trong WebView khi
 bạn mở (ẩn quảng cáo chỉ là `display:none` sau khi tải, không chặn request),
 đoạn bạn bấm **Dịch** chỉ gửi tới AI đã cấu hình khi nguồn hiệu lực là AI theo
-rule 11, cụm bạn bôi chọn hoặc đoạn bạn bấm nút **Giải thích** chỉ gửi tới AI khi AI đã cấu hình, và
+rule 11, cụm bạn bôi chọn hoặc đoạn bạn bấm nút **Giải thích** chỉ gửi tới AI khi AI đã cấu hình, quick chat **Hỏi AI** ở header (và `/btw …` gõ trong ô tra từ) chỉ gửi câu hỏi + lịch sử chat trong phiên (không kèm video/bài) tới AI khi bạn bấm gửi, và
 đoạn bạn bấm loa chỉ gửi tới Gemini TTS khi đã bật Google TTS trong Cài đặt → Luyện tập
 (tắt thì giọng trên máy đọc, không gửi gì). Lịch sử đọc (tiêu đề, URL, nguồn,
 thời điểm mở; tối đa 30) lưu trên máy, xoá được từng mục/toàn bộ; không lưu

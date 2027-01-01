@@ -147,6 +147,92 @@ describe('SentenceList Phát button (#210)', () => {
   });
 });
 
+describe('SentenceList translations', () => {
+  async function renderWith(
+    props: Partial<React.ComponentProps<typeof SentenceList>>,
+  ) {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    roots.push(root);
+    await act(async () => {
+      root.render(
+        createElement(SentenceList, {
+          currentIndex: 0,
+          onPlay: vi.fn(),
+          segments,
+          ...props,
+        }),
+      );
+    });
+    return container;
+  }
+
+  it('shows VI translations under Luyện rows with the transcript typography', async () => {
+    const translations = new Map([['s1', 'Câu thứ nhất.'], ['s2', 'Câu thứ hai.']]);
+    const container = await renderWith({
+      concealed: false,
+      translations,
+      transcriptStyle: {
+        en: {
+          fontFamily: 'inter',
+          fontWeight: 700,
+          italic: false,
+          sizePercent: 100,
+        },
+        vi: {
+          fontFamily: 'serif',
+          fontWeight: 500,
+          italic: true,
+          sizePercent: 100,
+        },
+      },
+    });
+    const lines = [
+      ...container.querySelectorAll<HTMLElement>('[lang="vi"]'),
+    ];
+    expect(lines.map((node) => node.textContent)).toEqual([
+      'Câu thứ nhất.',
+      'Câu thứ hai.',
+    ]);
+    expect(lines[0]?.className).toContain('text-foreground/75');
+    expect(lines[0]?.className).toContain('dark:text-foreground/85');
+    expect(lines[0]?.className).toContain('italic');
+    expect(lines[0]?.className).toContain('select-none');
+    expect(lines[0]?.style.fontFamily).toContain('Georgia');
+    expect(lines[0]?.style.fontSize).toBe('13px');
+    // The translation is not a lookup target.
+    expect(lines[0]?.hasAttribute('data-lookup-text')).toBe(false);
+    expect(
+      container.querySelector('[aria-label*="Câu thứ nhất."]')?.getAttribute(
+        'aria-label',
+      ),
+    ).toContain('Câu thứ nhất.');
+  });
+
+  it('shows Đang dịch… for a pending row', async () => {
+    const container = await renderWith({
+      concealed: false,
+      pending: new Set(['s1']),
+    });
+    const line = container.querySelector<HTMLElement>('[lang="vi"]');
+    expect(line?.textContent).toBe('Đang dịch…');
+    expect(line?.className).toContain('text-[11px]');
+    expect(line?.className).toContain('italic');
+  });
+
+  it('never renders a translation or pending row in the concealed queue', async () => {
+    const container = await renderWith({
+      concealed: true,
+      translations: new Map([['s1', 'Không được lộ.'], ['s2', 'Không được lộ 2.']]),
+      pending: new Set(['s1']),
+    });
+    expect(container.querySelector('[lang="vi"]')).toBeNull();
+    expect(container.textContent).not.toContain('Không được lộ');
+    expect(container.textContent).not.toContain('Đang dịch…');
+  });
+});
+
 describe('SentenceList transcript typography', () => {
   it('applies the saved EN font style to the visible sentence', async () => {
     const container = await renderList(false, vi.fn(), {

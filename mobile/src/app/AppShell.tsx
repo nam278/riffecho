@@ -135,15 +135,22 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
   // for this app run only.
   const [autoNext, setAutoNext] = useState(createAutoNextSession);
 
-  // Player focus mode (layout review): while in a video, the Focus button
-  // can hide this bottom nav (the Player hides the mode tabs itself).
-  // Default on in Luyện and Nghe chép (`focusByDefault`); leaving the Player
-  // always restores the nav.
+  // Player focus mode (layout review): while in a video, Focus hides the
+  // screen's chrome — header, mode tabs and this bottom nav (owner
+  // 2027-01-02). Default on in Luyện and Nghe chép (`focusByDefault`);
+  // leaving the Player always restores the nav.
   const [playerFocus, setPlayerFocus] = useState(false);
+  // While Focus is on, chrome starts hidden and an edge tap reveals it
+  // again (owner 2027-01-02). Leaving the route, toggling Focus,
+  // changing mode or video resets it (the article reader has no Focus
+  // mode; owner 2027-01-02).
+  const [focusRevealed, setFocusRevealed] = useState(false);
+  const revealFocus = () => setFocusRevealed(true);
   useEffect(() => {
     if (route.name !== 'player') {
       setPlayerFocus(false);
     }
+    setFocusRevealed(false);
   }, [route.name]);
 
   const tabs = useMemo(
@@ -191,6 +198,7 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
       // Back into a video, as it was entered.
       if (parent.name === 'player') {
         setPlayerFocus(focusByDefault(parent.mode));
+        setFocusRevealed(false);
       }
       return true;
     }
@@ -225,11 +233,12 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
     return { run: () => setRoute(routeForTab(plan.tab)) };
   });
 
-  // The article host's native WebView owns the frame while shown:
-  // the tab pill hides so the container (and the native frame
-  // measured from it) gets the full height (#218).
+  // The article page hides the bottom tab bar (owner 2027-01-02: back to
+  // the native WebView filling the frame); Player Focus also hides its
+  // chrome and tab bar until an edge tap reveals them (`focusRevealed`).
   const hideTabBar =
-    (route.name === 'player' && playerFocus) || route.name === 'article';
+    route.name === 'article' ||
+    (route.name === 'player' && playerFocus && !focusRevealed);
 
   return (
     <div
@@ -246,11 +255,13 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
           <PlayerScreen
             autoNext={autoNext}
             focus={playerFocus}
+            focusRevealed={focusRevealed}
             game={game}
             mode={route.mode}
             // Auto-next names no mode and only moves a watched video; the
             // bar under the video keeps the mode it was tapped in.
-            onAdvance={(videoId, source, mode) =>
+            onAdvance={(videoId, source, mode) => {
+              setFocusRevealed(false);
               setRoute((current) =>
                 current.name === 'player' &&
                 (mode !== undefined || current.mode === 'watch')
@@ -261,15 +272,20 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
                       source,
                     }
                   : current,
-              )
-            }
+              );
+            }}
             onBack={() => setRoute({ name: 'home' })}
-            onFocusChange={setPlayerFocus}
+            onFocusChange={(next) => {
+              setPlayerFocus(next);
+              setFocusRevealed(false);
+            }}
             onModeChange={(mode) => {
               setRoute({ ...route, mode });
               setPlayerFocus(focusByDefault(mode));
+              setFocusRevealed(false);
               void savePracticeMode(storage, mode).catch(() => undefined);
             }}
+            onRevealFocus={revealFocus}
             notice={playlistNoticeFor(route, setRoute)}
             onOpenSettings={() =>
               setRoute({
@@ -356,6 +372,7 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
                 playlistNotice,
               });
               setPlayerFocus(focusByDefault(mode));
+              setFocusRevealed(false);
             }}
             storage={storage}
           />

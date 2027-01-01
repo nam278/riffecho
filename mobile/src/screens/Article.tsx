@@ -67,7 +67,12 @@ import { useBackDismiss } from '@/app/use-back';
 import { createAiSessionId } from '@riff/lib/ai';
 import type { LookupResult } from '@riff/lib/lookup';
 import type { RiffStorage } from '@riff/lib/storage';
-import { ChevronLeft, ExternalLink, Loader2 } from 'lucide-react';
+import {
+  ChevronLeft,
+  Loader2,
+  Search,
+  Sparkles,
+} from 'lucide-react';
 
 import { Button } from '@riff/components/ui/button';
 
@@ -129,11 +134,19 @@ import {
   type ReadingHistoryStore,
 } from '@/state/reader-history';
 import { isGoogleSearchPageUrl } from '@/state/reader-url';
+import { useQuickBtwChat } from '@/state/use-quick-btw';
 import { ArticleExplainSheet } from './ArticleExplainSheet';
+import { BtwLockedHintBanner } from './BtwLockedHintBanner';
+import { BtwSheet } from './BtwSheet';
 import { LookupSheet } from './LookupSheet';
 
 type ArticleLookupSettings = LookupSettingsSnapshot &
-  LookupTtsSettingsSnapshot;
+  LookupTtsSettingsSnapshot & {
+    /** Header Tra từ entry (same gate as the Player). */
+    lookupEnabled: boolean;
+    /** Header Hỏi AI entry (`/btw`, quick chat without video). */
+    aiBtwEnabled: boolean;
+  };
 
 type Surface = 'webview' | 'failed';
 
@@ -149,6 +162,8 @@ const DEFAULT_LOOKUP_SETTINGS: ArticleLookupSettings = {
   aiTtsVoice: 'Kore',
   aiTtsModel: '',
   kittenTtsVoice: 'Eleanor',
+  lookupEnabled: true,
+  aiBtwEnabled: false,
 };
 
 /**
@@ -242,6 +257,12 @@ export function ArticleScreen({
   const [currentUrl, setCurrentUrl] = useState(url);
   const [lookupOpen, setLookupOpen] = useState(false);
   const [lookupWord, setLookupWord] = useState('');
+  // Quick `/btw` chat from the header (like Home's quick chat: no video
+  // context, in-memory only, closes/re-shows the native page like sheets).
+  const [btwSheetOpen, setBtwSheetOpen] = useState(false);
+  const [btwHintOpen, setBtwHintOpen] = useState(false);
+  const btwTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const lookupTriggerRef = useRef<HTMLButtonElement | null>(null);
   // Sentence-explanation offer (#222): mutually exclusive with the
   // lookup sheet by construction — the probe-gated routing in
   // `handlePickedText` picks exactly one surface per selection.
@@ -283,6 +304,8 @@ export function ArticleScreen({
   lookupOpenRef.current = lookupOpen;
   const explainOpenRef = useRef(explainOpen);
   explainOpenRef.current = explainOpen;
+  const btwSheetOpenRef = useRef(btwSheetOpen);
+  btwSheetOpenRef.current = btwSheetOpen;
   const currentUrlRef = useRef(currentUrl);
   currentUrlRef.current = currentUrl;
   const settingsRef = useRef(settings);
@@ -369,6 +392,8 @@ export function ArticleScreen({
           aiTtsVoice: s.aiTtsVoice,
           aiTtsModel: s.aiTtsModel,
           kittenTtsVoice: s.kittenTtsVoice,
+          lookupEnabled: s.lookupEnabled ?? true,
+          aiBtwEnabled: s.aiBtwEnabled ?? false,
         });
       })
       .catch(() => {
@@ -378,6 +403,17 @@ export function ArticleScreen({
       cancelled = true;
     };
   }, [storage]);
+
+  const quickBtw = useQuickBtwChat({
+    storage,
+    settings,
+    open: btwSheetOpen,
+  });
+  const btw = quickBtw.chat;
+  const btwVoice = quickBtw.voice;
+  const btwProviderLabel = quickBtw.providerLabel;
+  const btwAvailable = quickBtw.available;
+  const btwLockedHint = quickBtw.lockedHint;
 
   const frameOf = useCallback((): ArticleFrame | null => {
     const el = containerRef.current;
@@ -449,6 +485,22 @@ export function ArticleScreen({
     setSheetSnapshot(null);
   }, []);
 
+  const anySheetOpen = useCallback(
+    (): boolean =>
+      lookupOpenRef.current ||
+      explainOpenRef.current ||
+      btwSheetOpenRef.current,
+    [],
+  );
+
+  // Hides the native page behind the snapshot only when it is actually
+  // open; before the first open (or on the failed surface) there is
+  // nothing to hide.
+  const hideNativeForSheet = useCallback(async (): Promise<boolean> => {
+    if (surfaceRef.current !== 'webview' || !openedRef.current) return true;
+    return hideArticleForSheet();
+  }, [hideArticleForSheet]);
+
   const openLookupForWord = useCallback(
     async (word: string): Promise<void> => {
       setLookupWord(word);
@@ -484,6 +536,43 @@ export function ArticleScreen({
   const closeExplainSheet = useCallback(async (): Promise<void> => {
     setExplainOpen(false);
     setExplainAllowLookup(true);
+    await showArticleAfterSheet();
+  }, [showArticleAfterSheet]);
+
+  // Header Tra từ (manual lookup): same snapshot/hide/show pair as the
+  // picked-text path. Before the page's WebView is open there is nothing
+  // to hide, so the sheet simply opens over the loading container.
+  const openLookupManual = useCallback(async (): Promise<void> => {
+    if (anySheetOpen()) return;
+    if (!(await hideNativeForSheet())) return;
+    paragraphSpeaker.stop();
+    setLookupWord('');
+    setLookupOpen(true);
+  }, [anySheetOpen, hideNativeForSheet, paragraphSpeaker]);
+
+  // Header Hỏi AI: quick `/btw` chat with no video context, mirroring
+  // Home's quick chat. Unconfigured keeps the locked hint (no request).
+  const openBtwChat = useCallback(async (): Promise<void> => {
+    if (!btwAvailable) {
+      setBtwHintOpen(true);
+      return;
+    }
+    if (anySheetOpen()) return;
+    if (!(await hideNativeForSheet())) return;
+    paragraphSpeaker.stop();
+    setBtwHintOpen(false);
+    btw.openWith('');
+    setBtwSheetOpen(true);
+  }, [
+    anySheetOpen,
+    btw,
+    btwAvailable,
+    hideNativeForSheet,
+    paragraphSpeaker,
+  ]);
+
+  const closeBtwSheet = useCallback(async (): Promise<void> => {
+    setBtwSheetOpen(false);
     await showArticleAfterSheet();
   }, [showArticleAfterSheet]);
 
@@ -533,6 +622,7 @@ export function ArticleScreen({
   // not even the probe — and the pick goes straight to lookup.
   const handlePickedText = useCallback(
     async (word: string): Promise<void> => {
+      if (btwSheetOpenRef.current) return;
       const text = normalizeSentenceSelection(word);
       if (
         isSentenceLikeSelection(text) &&
@@ -566,8 +656,7 @@ export function ArticleScreen({
         if (
           configured &&
           surfaceRef.current === 'webview' &&
-          !lookupOpenRef.current &&
-          !explainOpenRef.current
+          !anySheetOpen()
         ) {
           await openExplainForSentence(text);
           return;
@@ -575,7 +664,7 @@ export function ArticleScreen({
       }
       await openLookupForWord(word);
     },
-    [openExplainForSentence, openLookupForWord, storage],
+    [anySheetOpen, openExplainForSentence, openLookupForWord, storage],
   );
   const handlePickedTextRef = useRef(handlePickedText);
   handlePickedTextRef.current = handlePickedText;
@@ -653,7 +742,7 @@ export function ArticleScreen({
   // rendered the chip, so a navigation during the probe drops it.
   const explainParagraph = useCallback(
     async (action: ParagraphAction): Promise<void> => {
-      if (lookupOpenRef.current || explainOpenRef.current) return;
+      if (anySheetOpen()) return;
       if (!isSentenceLikeSelection(action.text)) return;
       const epoch = sheetEpochRef.current;
       let configured = false;
@@ -668,11 +757,11 @@ export function ArticleScreen({
       }
       if (!configured) return;
       if (epoch !== sheetEpochRef.current || !mountedRef.current) return;
-      if (lookupOpenRef.current || explainOpenRef.current) return;
+      if (anySheetOpen()) return;
       if (surfaceRef.current !== 'webview') return;
       await openExplainForSentence(action.text, false);
     },
-    [openExplainForSentence, storage],
+    [anySheetOpen, openExplainForSentence, storage],
   );
   const explainParagraphRef = useRef(explainParagraph);
   explainParagraphRef.current = explainParagraph;
@@ -687,10 +776,10 @@ export function ArticleScreen({
   // is disturbed by the drop.
   const speakParagraph = useCallback(
     async (action: ParagraphAction): Promise<void> => {
-      if (lookupOpenRef.current || explainOpenRef.current) return;
+      if (anySheetOpen()) return;
       await paragraphSpeaker.toggle(action.index, action.text);
     },
-    [paragraphSpeaker],
+    [anySheetOpen, paragraphSpeaker],
   );
   const speakParagraphRef = useRef(speakParagraph);
   speakParagraphRef.current = speakParagraph;
@@ -711,6 +800,8 @@ export function ArticleScreen({
     setExplainOpen(false);
     setExplainSentence('');
     setExplainAllowLookup(true);
+    setBtwSheetOpen(false);
+    setBtwHintOpen(false);
     setSheetSnapshot(null);
     void closeArticleBrowser().catch(() => undefined);
     openedRef.current = false;
@@ -798,12 +889,16 @@ export function ArticleScreen({
         // WebView it hid, or the new page stays INVISIBLE with no
         // sheet over it. LookupSheet keeps owning the hidden view
         // when it is the open sheet, so re-show only for explain.
-        if (explainOpenRef.current && !lookupOpenRef.current) {
+        if (
+          (explainOpenRef.current || btwSheetOpenRef.current) &&
+          !lookupOpenRef.current
+        ) {
           void showArticleAfterSheet();
         }
         setExplainOpen(false);
         setExplainSentence('');
         setExplainAllowLookup(true);
+        setBtwSheetOpen(false);
         setSheetSnapshot(null);
         setWebReady(true);
         const effectiveUrl =
@@ -846,12 +941,16 @@ export function ArticleScreen({
         paragraphSpeaker.stop();
         // #222: same old-document close as pageLoaded above,
         // including the S1 re-show of the hidden WebView.
-        if (explainOpenRef.current && !lookupOpenRef.current) {
+        if (
+          (explainOpenRef.current || btwSheetOpenRef.current) &&
+          !lookupOpenRef.current
+        ) {
           void showArticleAfterSheet();
         }
         setExplainOpen(false);
         setExplainSentence('');
         setExplainAllowLookup(true);
+        setBtwSheetOpen(false);
         setSheetSnapshot(null);
         if (changedUrl.length > 0) {
           currentUrlRef.current = changedUrl;
@@ -975,11 +1074,10 @@ export function ArticleScreen({
     pageTitle.trim().length > 0 ? pageTitle : hostnameOf(currentUrl);
 
   return (
+    // The article page hides the shell tab bar and the native WebView
+    // fills the frame down to the bottom edge (owner 2027-01-02).
     <div className="flex min-h-0 flex-1 flex-col text-foreground">
-      <header
-        className="flex items-center gap-3 px-2 pt-2 pb-2"
-        ref={headerRef}
-      >
+      <header className="flex items-center gap-3 px-2 pt-2 pb-2" ref={headerRef}>
         <button
           aria-label="Quay lại"
           className="btn-press grid min-h-11 min-w-11 shrink-0 place-items-center rounded-md"
@@ -991,15 +1089,49 @@ export function ArticleScreen({
         <p className="min-w-0 flex-1 truncate text-base font-black">
           {displayTitle}
         </p>
-        <button
-          aria-label="Mở bằng trình duyệt hệ thống"
-          className="btn-press grid min-h-11 min-w-11 shrink-0 place-items-center rounded-md"
-          onClick={openSystemBrowser}
-          type="button"
-        >
-          <ExternalLink aria-hidden="true" className="size-5" />
-        </button>
+        {settings !== null && settings.lookupEnabled ? (
+          <Button
+            aria-label="Tra từ"
+            className="size-11 shrink-0"
+            onClick={() => void openLookupManual()}
+            ref={lookupTriggerRef}
+            size="icon"
+            type="button"
+            variant="outline"
+          >
+            <Search aria-hidden="true" className="size-5" />
+          </Button>
+        ) : null}
+        {settings !== null && settings.aiBtwEnabled ? (
+          <Button
+            aria-label={
+              btwAvailable
+                ? 'Hỏi AI nhanh (/btw)'
+                : 'Hỏi AI nhanh (/btw) chưa sẵn sàng'
+            }
+            aria-disabled={!btwAvailable}
+            className="size-11 shrink-0"
+            onClick={(event) => {
+              btwTriggerRef.current = event.currentTarget;
+              void openBtwChat();
+            }}
+            ref={btwTriggerRef}
+            size="icon"
+            type="button"
+            variant="outline"
+          >
+            <Sparkles aria-hidden="true" className="size-5" />
+          </Button>
+        ) : null}
       </header>
+
+      {btwHintOpen && settings !== null ? (
+        <BtwLockedHintBanner
+          className="mx-2 mb-2"
+          hint={btwLockedHint}
+          onClose={() => setBtwHintOpen(false)}
+        />
+      ) : null}
 
       {surface === 'webview' ? (
         <div className="relative min-h-0 flex-1 bg-background" ref={containerRef}>
@@ -1063,7 +1195,18 @@ export function ArticleScreen({
         <LookupSheet
           initialText={lookupWord}
           lookup={lookupFn}
-          onBtwCommand={null}
+          onBtwCommand={
+            btwAvailable
+              ? (question) => {
+                  setLookupOpen(false);
+                  if (lookupTriggerRef.current !== null) {
+                    btwTriggerRef.current = lookupTriggerRef.current;
+                  }
+                  btw.openWith(question);
+                  setBtwSheetOpen(true);
+                }
+              : null
+          }
           onClose={() => void closeLookupSheet()}
           storage={storage}
           triggerRef={headerRef}
@@ -1073,6 +1216,29 @@ export function ArticleScreen({
             aiTtsModel: settings.aiTtsModel,
             kittenTtsVoice: settings.kittenTtsVoice,
           }}
+        />
+      ) : null}
+
+      {btwSheetOpen && settings !== null ? (
+        <BtwSheet
+          canRiff={false}
+          canVideo={false}
+          conversation={btw.conversation}
+          description="Hỏi nhanh, không kèm video. Chat chỉ nằm trong phiên app."
+          emptyHint="Hỏi bất cứ điều gì về tiếng Anh hoặc câu hỏi nhanh. Chat chỉ nằm trong phiên app."
+          onClose={() => void closeBtwSheet()}
+          onContextChange={() => {
+            // Quick chat never attaches video context.
+          }}
+          onDraftChange={btw.setDraft}
+          onNewChat={btw.newChat}
+          onSend={btw.send}
+          onStop={btw.stop}
+          placeholder="Hỏi nhanh…"
+          providerLabel={btwProviderLabel}
+          showContext={false}
+          triggerRef={btwTriggerRef}
+          voice={btwVoice}
         />
       ) : null}
     </div>

@@ -228,8 +228,8 @@ describe('playerErrorNotice', () => {
 });
 
 describe('videoWidthCss', () => {
-  it('caps the video at 24dvh tall (no collapsed thumb state)', () => {
-    expect(videoWidthCss()).toBe('min(100%, calc(24dvh * 16 / 9))');
+  it('fills the screen width, capping height only on short landscape screens', () => {
+    expect(videoWidthCss()).toBe('min(100%, calc(45dvh * 16 / 9))');
   });
 });
 

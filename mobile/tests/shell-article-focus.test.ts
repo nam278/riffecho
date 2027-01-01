@@ -1,0 +1,108 @@
+// @vitest-environment happy-dom
+/**
+ * Trình duyệt dịch article hides the bottom tabs (owner 2027-01-02, back
+ * to the native WebView filling the frame) and has no Focus mode; leaving
+ * the article restores the tabs.
+ */
+import { createElement } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { act } from 'react-dom/test-utils';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('@/platform/storage', () => ({
+  mobileStorageArea: { remove: vi.fn(async () => undefined) },
+}));
+vi.mock('@/screens/Home', async () => {
+  const { createElement: h } = await import('react');
+  return { HomeScreen: () => h('p', null, 'home') };
+});
+vi.mock('@/screens/ReaderHome', async () => {
+  const { createElement: h } = await import('react');
+  return {
+    ReaderHomeScreen: (props: { onOpenArticle: (url: string) => void }) =>
+      h(
+        'button',
+        {
+          onClick: () => props.onOpenArticle('https://example.org/story'),
+        },
+        'open-article',
+      ),
+  };
+});
+vi.mock('@/screens/Article', async () => {
+  const { createElement: h } = await import('react');
+  return {
+    ArticleScreen: (props: { onBack: () => void }) =>
+      h(
+        'div',
+        null,
+        h('p', null, 'article'),
+        h('button', { onClick: props.onBack }, 'leave-article'),
+      ),
+  };
+});
+
+import { createRiffStorage, type StorageAreaLike } from '@riff/lib/storage';
+
+import { AppShell } from '@/app/AppShell';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT =
+  true;
+
+let root: Root | null = null;
+afterEach(async () => {
+  await act(async () => root?.unmount());
+  root = null;
+  document.body.innerHTML = '';
+});
+
+const area = {
+  get: async () => ({}),
+  set: async () => undefined,
+  remove: async () => undefined,
+} as unknown as StorageAreaLike;
+
+const press = async (text: string) => {
+  const node = [...document.querySelectorAll('button')].find(
+    (button) => button.textContent?.trim() === text,
+  );
+  expect(node).toBeTruthy();
+  await act(async () => {
+    node!.click();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  });
+};
+const says = (text: string) => document.body.textContent!.includes(text);
+const tabBar = () => document.querySelector('[data-tab-bar]');
+
+async function openArticle() {
+  root = createRoot(document.body.appendChild(document.createElement('div')));
+  await act(async () =>
+    root!.render(
+      createElement(AppShell, { storage: createRiffStorage(area) }),
+    ),
+  );
+  await press('Trình duyệt');
+  await press('open-article');
+}
+
+describe('Trình duyệt dịch article in the app shell', () => {
+  it('hides the bottom tabs when an article opens', async () => {
+    await openArticle();
+
+    expect(says('article')).toBe(true);
+    expect(tabBar()).toBeNull();
+  });
+
+  it('restores the tabs on leave and hides them again on re-open', async () => {
+    await openArticle();
+    expect(tabBar()).toBeNull();
+
+    await press('leave-article');
+    expect(tabBar()).not.toBeNull();
+
+    await press('open-article');
+    expect(says('article')).toBe(true);
+    expect(tabBar()).toBeNull();
+  });
+});

@@ -1,7 +1,7 @@
 /**
  * The end card of **Tự chuyển video** (mobile spec §6.3): a dark layer over
  * the last frame with the next title, the seconds left, **Phát ngay** and
- * **Huỷ**. It covers the video frame, which can be tiny: a 24dvh video is
+ * **Huỷ**. It covers the video frame, which can be tiny on a small window:
  * about 166×94 on a phone in landscape. Below 260px wide the buttons tighten
  * and the text moves left of the corner, where the fullscreen button is;
  * below 200px the buttons show their icons only. The seconds are not

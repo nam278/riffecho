@@ -1,10 +1,11 @@
 /**
  * Mobile below-video subtitle row (owner request 2027-01-01): renders the
- * active Xem sentence directly under the video frame, matching the
- * extension's under-player row with the shared `lib/page-subtitle-style`
- * resolver (`below` surface). Pure presentation; visibility, translation
+ * active Xem sentence directly under the video frame, using the shared
+ * `lib/page-subtitle-style` resolver (`below` surface) wrapped by the mobile
+ * resolver so the automatic row follows the app's semantic tokens instead of
+ * YouTube's white/black row. Pure presentation; visibility, translation
  * placeholder and resolved colors come from `@/state/subtitle-overlay`.
- * Only shown in Xem; the fullscreen stage covers it, like the extension row.
+ * Only shown in Xem; the fullscreen stage covers it.
  */
 import type { CSSProperties } from 'react';
 
@@ -29,7 +30,13 @@ function lineStyle(style: SubtitleOverlayLineStyle): CSSProperties {
   };
 }
 
-export function BelowVideoSubtitle({ view }: { view: SubtitleOverlayView }) {
+export function BelowVideoSubtitle({
+  view,
+  lookupEnabled,
+}: {
+  view: SubtitleOverlayView;
+  lookupEnabled: boolean;
+}) {
   return (
     <section
       aria-label="Phụ đề RiffEcho"
@@ -45,7 +52,12 @@ export function BelowVideoSubtitle({ view }: { view: SubtitleOverlayView }) {
       }}
     >
       <div className="px-4 pt-2 pb-2.5">
-        <p className="m-0" lang="en" style={lineStyle(view.enStyle)}>
+        <p
+          className="m-0"
+          data-lookup-text={lookupEnabled ? '' : undefined}
+          lang="en"
+          style={lineStyle(view.enStyle)}
+        >
           {view.en}
         </p>
         {view.vi !== null ? (

@@ -77,8 +77,25 @@ export async function runAiSentenceWindow(input: {
   activeId: string;
   config: AiTranslateConfig;
   deps: AiTranslateDeps;
+  /**
+   * Send the previous/following English sentences as context (default
+   * true). Nghe chép turns this off so hidden sentences never leave the app.
+   */
+  includeContext?: boolean;
+  /**
+   * Prefetch up to three upcoming sentences in one batch (default true).
+   * Nghe chép turns this off: only the exposed sentence may be translated.
+   */
+  prefetchUpcoming?: boolean;
 }): Promise<AiTranslateRunResult> {
-  const { segments, activeId, config, deps } = input;
+  const {
+    segments,
+    activeId,
+    config,
+    deps,
+    includeContext = true,
+    prefetchUpcoming = true,
+  } = input;
   const active = segments.find((segment) => segment.id === activeId);
   const rows = new Map<string, string>();
   if (active === undefined) {
@@ -90,27 +107,27 @@ export async function runAiSentenceWindow(input: {
   const activeTarget: WindowTarget = {
     id: active.id,
     text: active.text,
-    context: previousSegmentText(segments, active.id),
-    contextAfter: nextSegmentText(segments, active.id),
+    context: includeContext ? previousSegmentText(segments, active.id) : '',
+    contextAfter: includeContext
+      ? nextSegmentText(segments, active.id)
+      : '',
     cacheKey: '',
   };
   activeTarget.cacheKey = cacheKeyFor(config, activeTarget);
 
-  const upcoming: WindowTarget[] = nextAiContextTargets(
-    segments,
-    active.id,
-    3,
-  ).map((target) => {
-    const windowTarget: WindowTarget = {
-      id: target.id,
-      text: target.text,
-      context: target.context,
-      contextAfter: target.contextAfter,
-      cacheKey: '',
-    };
-    windowTarget.cacheKey = cacheKeyFor(config, windowTarget);
-    return windowTarget;
-  });
+  const upcoming: WindowTarget[] = prefetchUpcoming
+    ? nextAiContextTargets(segments, active.id, 3).map((target) => {
+        const windowTarget: WindowTarget = {
+          id: target.id,
+          text: target.text,
+          context: includeContext ? target.context : '',
+          contextAfter: includeContext ? target.contextAfter : '',
+          cacheKey: '',
+        };
+        windowTarget.cacheKey = cacheKeyFor(config, windowTarget);
+        return windowTarget;
+      })
+    : [];
 
   let activeFailure: AiFailureKind | null = null;
   const missingUpcoming: WindowTarget[] = [];

@@ -285,6 +285,111 @@ describe('useViTranslation invariants', () => {
     expect(latest?.bySegmentId.get('seg_0')).toBe('Xin chào thế giới.');
   });
 
+  it('dictation mode sends only the exposed sentence, with no context or prefetch', async () => {
+    await render(
+      baseProps({
+        mode: 'dictation',
+        activeSegmentId: 'seg_1000',
+        settings: {
+          ...baseProps().settings,
+          translationSource: 'ai',
+        } as never,
+      }),
+    );
+    await until(() => latest?.phase === 'ready' && latest.source === 'ai');
+
+    const calls = mocks.nativeFetch.mock.calls.filter(([url]) =>
+      String(url).includes('chat/completions'),
+    );
+    expect(calls).toHaveLength(1);
+    const body = String(calls[0]?.[1]?.body ?? '');
+    expect(body).toContain('Second sentence.');
+    expect(body).not.toContain('Hello world.');
+    expect(body).not.toContain('Third sentence.');
+    expect([...latest!.bySegmentId.keys()]).toEqual(['seg_1000']);
+  });
+
+  it('practice mode translates the active sentence with context and warms upcoming rows', async () => {
+    await render(
+      baseProps({
+        mode: 'practice',
+        activeSegmentId: 'seg_1000',
+        settings: {
+          ...baseProps().settings,
+          translationSource: 'ai',
+        } as never,
+      }),
+    );
+    await until(() => latest?.phase === 'ready' && latest.source === 'ai');
+
+    const activeCall = mocks.nativeFetch.mock.calls.find(([url, init]) => {
+      if (!String(url).includes('chat/completions')) return false;
+      const body = String(init?.body ?? '');
+      return !body.includes('Trả về đúng một JSON array');
+    });
+    expect(activeCall).toBeDefined();
+    const activeBody = String(activeCall?.[1]?.body ?? '');
+    expect(activeBody).toContain('Hello world.');
+    expect(activeBody).toContain('Third sentence.');
+    expect(latest?.bySegmentId.get('seg_1000')).toBe('Xin chào thế giới.');
+    expect(latest?.bySegmentId.has('seg_2000')).toBe(true);
+  });
+
+  it('marks the active row pending until its translation arrives', async () => {
+    let release = (): void => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    mocks.nativeFetch.mockImplementation(async () => {
+      await gate;
+      return chatResponse('Bản dịch mới.');
+    });
+    await render(
+      baseProps({
+        settings: {
+          ...baseProps().settings,
+          translationSource: 'ai',
+        } as never,
+      }),
+    );
+    await until(() => mocks.nativeFetch.mock.calls.length > 0);
+    expect(latest?.pending.has('seg_0')).toBe(true);
+
+    release();
+    await until(() => latest?.phase === 'ready');
+    expect(latest?.pending.size).toBe(0);
+    expect(latest?.bySegmentId.get('seg_0')).toBe('Bản dịch mới.');
+  });
+
+  it('clears rows when dictation disables translation for a hidden sentence', async () => {
+    await render(
+      baseProps({
+        settings: {
+          ...baseProps().settings,
+          translationSource: 'youtube',
+        } as never,
+      }),
+    );
+    await until(() => latest?.phase === 'ready');
+    expect(latest!.bySegmentId.size).toBeGreaterThan(0);
+
+    await render(
+      baseProps({
+        mode: 'dictation',
+        enabled: false,
+        activeSegmentId: 'seg_1000',
+        settings: {
+          ...baseProps().settings,
+          translationSource: 'youtube',
+        } as never,
+      }),
+    );
+    await flush();
+    expect(latest?.phase).toBe('off');
+    expect(latest?.bySegmentId.size).toBe(0);
+    expect(latest?.pending.size).toBe(0);
+  });
+
   it('never replaces an AI line with a YouTube one', async () => {
     const many: Segment[] = Array.from({ length: 6 }, (_, index) => ({
       id: `seg_${index * 1_000}`,

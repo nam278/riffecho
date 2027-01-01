@@ -4,7 +4,9 @@
  * the row under it) and full visual style, matching the extension's
  * Hiển thị tab → Phụ đề group. Pure labels, bounds and style patches come from the shared
  * `lib/page-subtitle-settings` module; the live surfaces and this preview
- * both resolve through the same `lib/page-subtitle-style` resolver.
+ * both resolve through `resolveMobilePageSubtitleStyle` (the shared resolver
+ * plus the app-token override for the automatic below row), and the auto →
+ * custom colour flip seeds that row's concrete app ink.
  */
 import { useEffect, useState, type CSSProperties } from 'react';
 
@@ -40,7 +42,6 @@ import {
   type PageSubtitleSurface,
 } from '@riff/lib/page-subtitle-style';
 import {
-  PAGE_SUBTITLE_AUTO_BACKGROUND_HINT,
   PAGE_SUBTITLE_CUSTOM_BACKGROUND_HINT,
   PAGE_SUBTITLE_CUSTOM_MODE_OPTIONS,
   PAGE_SUBTITLE_EDGE_HINT,
@@ -62,7 +63,6 @@ import {
   resetPageSubtitleStyle,
   resolveLineEdge,
   setBackgroundMode,
-  setLineColorMode,
   setLineEdge,
   setLineShadowMode,
   type PageSubtitleCustomMode,
@@ -73,17 +73,22 @@ import { PreferenceToggle } from '@riff/components/PreferenceToggle';
 import {
   MOBILE_BELOW_SUBTITLE_BASE_PX,
   MOBILE_SUBTITLE_BASE_PX,
+  mobileSetLineColorMode,
+  resolveMobilePageSubtitleStyle,
 } from '@/state/subtitle-overlay';
 
 const SAMPLE_EN = 'The early bird catches the worm.';
 const SAMPLE_VI = 'Chim dậy sớm bắt được sâu.';
+
+const MOBILE_AUTO_BACKGROUND_HINT =
+  'Tự động: overlay trong suốt, thanh dưới theo nền app.';
 
 const LINE_FONT_LABELS = new Map(
   PAGE_SUBTITLE_FONT_OPTIONS.map((option) => [option.value, option.label]),
 );
 
 const SURFACE_HINTS: Record<PageSubtitleSurface, string> = {
-  below: 'Thanh riêng ngay dưới khung video, theo theme Sáng/Tối.',
+  below: 'Thanh riêng ngay dưới khung video, theo nền và theme app.',
   'in-video': 'Nằm trên khung video, vẫn hiện khi xem toàn màn hình.',
 };
 
@@ -212,7 +217,7 @@ function SubtitlePreview({
   theme: PageSubtitleResolvedTheme;
   surface: PageSubtitleSurface;
 }) {
-  const resolved = resolvePageSubtitleStyle(style, surface, theme);
+  const resolved = resolveMobilePageSubtitleStyle(style, surface, theme);
   const en = (
     <p
       className="m-0"
@@ -261,8 +266,14 @@ function SubtitlePreview({
   return (
     <div
       aria-label="Xem trước thanh phụ đề dưới video"
-      className="overflow-hidden rounded-lg border-2 border-foreground bg-muted"
+      className="overflow-hidden rounded-lg border-2 border-foreground bg-background"
+      data-skin-surface=""
       role="img"
+      style={{
+        backgroundImage:
+          'radial-gradient(color-mix(in oklch, var(--foreground) 10%, transparent) 0.7px, transparent 0.7px)',
+        backgroundSize: '8px 8px',
+      }}
     >
       {mockVideo}
       <div
@@ -305,8 +316,9 @@ function PageSubtitleLineCard({
   const colorMode = lineColorMode(value);
   const shadowMode = lineShadowMode(value);
   const fontHint = pageSubtitleFontHint(value.fontFamily);
-  const resolvedColor = resolvePageSubtitleStyle(style, surface, theme)[line]
-    .color;
+  const resolvedColor = resolveMobilePageSubtitleStyle(style, surface, theme)[
+    line
+  ].color;
   const resolvedEdge = resolveLineEdge(style, line, surface, theme);
   const fontLabel = LINE_FONT_LABELS.get(value.fontFamily) ?? value.fontFamily;
   const committedColor = value.color === 'auto' ? resolvedColor : value.color;
@@ -436,7 +448,9 @@ function PageSubtitleLineCard({
             <ModeGroup
               ariaLabel={`Màu chữ ${label}: tự động hoặc tuỳ chỉnh`}
               onChange={(mode) =>
-                onStyleChange(setLineColorMode(style, line, mode, surface, theme))
+                onStyleChange(
+                  mobileSetLineColorMode(style, line, mode, surface, theme),
+                )
               }
               value={colorMode}
             />
@@ -621,7 +635,7 @@ function PageSubtitleBackgroundCard({
           <p className="text-[10px] leading-snug font-bold text-muted-foreground">
             {custom
               ? PAGE_SUBTITLE_CUSTOM_BACKGROUND_HINT
-              : PAGE_SUBTITLE_AUTO_BACKGROUND_HINT}
+              : MOBILE_AUTO_BACKGROUND_HINT}
           </p>
         </div>
       </details>

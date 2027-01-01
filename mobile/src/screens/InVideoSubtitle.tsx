@@ -4,7 +4,9 @@
  * iframe with the extension's in-video subtitle style. Pure presentation;
  * visibility, translation placeholder and resolved styles come from
  * `@/state/subtitle-overlay` (shared `lib/page-subtitle-style` resolver).
- * Pointer events stay off so YouTube's seek/volume controls keep working.
+ * Pointer events stay off so YouTube's seek/volume controls keep working;
+ * when lookup is enabled only the EN line accepts pointers for tap-word
+ * lookup, while the VI line and the rest of the overlay pass through.
  */
 import type { CSSProperties } from 'react';
 
@@ -29,7 +31,13 @@ function lineStyle(style: SubtitleOverlayLineStyle): CSSProperties {
   };
 }
 
-export function InVideoSubtitle({ view }: { view: SubtitleOverlayView }) {
+export function InVideoSubtitle({
+  view,
+  lookupEnabled,
+}: {
+  view: SubtitleOverlayView;
+  lookupEnabled: boolean;
+}) {
   return (
     <section
       aria-label="Phụ đề RiffEcho"
@@ -37,10 +45,15 @@ export function InVideoSubtitle({ view }: { view: SubtitleOverlayView }) {
       data-riffecho-subtitle="in-video"
     >
       <div
-        className="px-[7%] pb-1 text-center"
+        className="pointer-events-none px-[7%] pb-1 text-center"
         style={{ background: view.background }}
       >
-        <p className="m-0" lang="en" style={lineStyle(view.enStyle)}>
+        <p
+          className={`m-0${lookupEnabled ? ' pointer-events-auto' : ''}`}
+          data-lookup-text={lookupEnabled ? '' : undefined}
+          lang="en"
+          style={lineStyle(view.enStyle)}
+        >
           {view.en}
         </p>
         {view.vi !== null ? (

@@ -41,7 +41,6 @@ import {
   RefreshCw,
   Search,
   Sparkles,
-  X,
 } from 'lucide-react';
 
 import { ModeToggle } from '@riff/components/ModeToggle';
@@ -110,6 +109,7 @@ import {
 } from '@riff/lib/transcript-style';
 import { InVideoSubtitle } from '@/screens/InVideoSubtitle';
 import { BelowVideoSubtitle } from '@/screens/BelowVideoSubtitle';
+import { BtwLockedHintBanner } from '@/screens/BtwLockedHintBanner';
 import { BtwSheet } from '@/screens/BtwSheet';
 import { UpNextCard } from '@/screens/UpNextCard';
 import { LookupSheet } from '@/screens/LookupSheet';
@@ -122,6 +122,7 @@ import {
   transcriptRowClass,
 } from '@/screens/SentenceList';
 import { SleepButton, SleepSheet } from '@/screens/SleepSheet';
+import { TranslationLine } from '@/screens/TranslationLine';
 import { TranslationSheet } from '@/screens/TranslationSheet';
 import { shouldKeepVideoPlayingInBackground } from '@/state/background-audio';
 import {
@@ -165,10 +166,7 @@ import {
   createMobileLookup,
   type LookupSettingsSnapshot,
 } from '@/state/lookup';
-import {
-  probeAiConfigured,
-  type AiProbeResolution,
-} from '@/state/ai-config';
+import { probeAiConfigured } from '@/state/ai-config';
 import {
   explainArticleSentence,
   isSentenceLikeSelection,
@@ -177,6 +175,7 @@ import {
 } from '@/state/article-explain';
 import { useBtwChat } from '@/state/use-btw-chat';
 import { useBtwVoice } from '@/state/use-btw-voice';
+import { btwLockedHintText, useBtwProbe } from '@/state/use-quick-btw';
 import { viStatusCopy } from '@/state/translation-view';
 import { useViTranslation } from '@/state/use-vi-translation';
 import { resolveSubtitleOverlay } from '@/state/subtitle-overlay';
@@ -223,6 +222,12 @@ type PlayerProps = {
   game: DictationGameView;
   /** Focus mode (AppShell-owned so the bottom nav can hide with it). */
   focus: boolean;
+  /**
+   * Focus hid the chrome; an edge tap sets this true and shows the header,
+   * mode tabs and bottom nav again until Focus/mode/video changes.
+   */
+  focusRevealed?: boolean;
+  onRevealFocus?: () => void;
   onFocusChange: (focus: boolean) => void;
   onBack: () => void;
   onModeChange: (mode: PracticeMode) => void;
@@ -277,6 +282,8 @@ export function PlayerScreen({
   mode,
   game,
   focus,
+  focusRevealed = false,
+  onRevealFocus,
   onFocusChange,
   onBack,
   onModeChange,
@@ -289,10 +296,11 @@ export function PlayerScreen({
   const [ownSession] = useState(createAutoNextSession);
   const hostRef = useRef<HTMLDivElement | null>(null);
   const videoFrameRef = useRef<HTMLDivElement | null>(null);
-  // Focus hides the chrome only (mode tabs here, bottom nav in
-  // AppShell); the video is never shrunk to a thumb (owner 2026-12-13).
-  // AppShell seeds the default per entry mode (on in practice, off in
-  // Xem), so practice screens never flash the tabs.
+  // Focus hides the chrome (header, mode tabs, bottom nav) until an edge
+  // tap reveals it (owner 2027-01-02); the video keeps full width (never a
+  // collapsed thumb, owner 2026-12-13). AppShell seeds the default per entry mode
+  // (on in practice, off in Xem), so practice screens never flash the bars.
+  const hideChrome = focus && !focusRevealed;
   const [retryNonce, setRetryNonce] = useState(0);
   // App-owned fullscreen stage (owner request 2026-12-15): keeps the
   // in-video subtitle overlay visible while the video fills the viewport.
@@ -590,82 +598,6 @@ export function PlayerScreen({
     segments,
     durationMs: opened?.video.durationMs ?? 0,
     enabled: watching && backgroundAudioOn,
-  });
-
-  // VI translation (#181/#182): Xem only — the hook stays inert in the
-  // practice modes, so no VI text can leak a dictation answer. The
-  // settings snapshot comes with the mounted player record.
-  const activeWatchSegment =
-    watching && activeIndex >= 0 ? (segments[activeIndex] ?? null) : null;
-  const vi = useViTranslation({
-    storage,
-    videoId,
-    enSegments: segments,
-    activeSegmentId: activeWatchSegment?.id ?? null,
-    // Nothing to translate, so nothing is asked for.
-    enabled: watching && !uncaptioned,
-    settings:
-      player.status === 'ready'
-        ? {
-            translationEnabled: player.translationEnabled,
-            translationSource: player.translationSource,
-            preferVietnameseCaptions: player.preferVietnameseCaptions,
-            preferAiOverOnDevice: player.preferAiOverOnDevice,
-            aiProvider: player.aiProvider,
-            aiModel: player.aiModel,
-            aiEffort: player.aiEffort,
-            aiManualBaseUrl: player.aiManualBaseUrl,
-          }
-        : {
-            translationEnabled: false,
-            translationSource: 'auto',
-            preferVietnameseCaptions: true,
-            preferAiOverOnDevice: false,
-            aiProvider: 'gemini',
-            aiModel: '',
-            aiEffort: '',
-            aiManualBaseUrl: '',
-          },
-  });
-  // A silent gap between sentences keeps the last one's translation bar;
-  // the active row and both subtitles also hold that sentence until the next starts.
-  const lastWatchRef = useRef<Segment | null>(null);
-  if (!watching) lastWatchRef.current = null;
-  else if (activeWatchSegment !== null) {
-    lastWatchRef.current = activeWatchSegment;
-  }
-  const heldWatchSegment =
-    lastWatchRef.current !== null && segments.includes(lastWatchRef.current)
-      ? lastWatchRef.current
-      : null;
-  const heldViText =
-    heldWatchSegment !== null
-      ? (vi.bySegmentId.get(heldWatchSegment.id) ?? null)
-      : null;
-  const [translationSheetOpen, setTranslationSheetOpen] = useState(false);
-  // The sheet behind the middle of the bar under the video (§6.3).
-  const [videoSheetOpen, setVideoSheetOpen] = useState(false);
-  const [sleepSheetOpen, setSleepSheetOpen] = useState(false);
-  const sleepTriggerRef = useRef<HTMLElement | null>(null);
-  const translationTriggerRef = useRef<HTMLButtonElement | null>(null);
-  useEffect(() => {
-    if (!watching) setTranslationSheetOpen(false);
-  }, [watching]);
-  const activeViText =
-    activeWatchSegment !== null
-      ? (vi.bySegmentId.get(activeWatchSegment.id) ?? null)
-      : null;
-  const translationCopy = viStatusCopy({
-    phase: vi.phase,
-    source: vi.source,
-    translated: vi.translated,
-    failureReason: vi.failureReason,
-    aiFailureKind: vi.aiFailureKind,
-    providerLabel: vi.providerLabel,
-    cueMissing:
-      vi.phase === 'ready' &&
-      heldWatchSegment !== null &&
-      heldViText === null,
   });
 
   // Lookup sheet (#183): a transcript selection (long-press) inside a
@@ -1443,6 +1375,126 @@ export function PlayerScreen({
   );
   const shownReward = rewardShownOn(sentenceName);
 
+  // VI translation (#181/#182): Xem, Luyện and Nghe chép. Nghe chép
+  // exposes only a checked/revealed sentence to translation (active
+  // sentence alone, no context, no upcoming prefetch); the hook clears
+  // every row while the answer is unanswered so hidden sentences never
+  // reach a provider or the concealed queue. The settings snapshot comes
+  // with the mounted player record.
+  const activeWatchSegment =
+    watching && activeIndex >= 0 ? (segments[activeIndex] ?? null) : null;
+  const dictationExposed =
+    dictation.entry?.status === 'checked' ||
+    dictation.entry?.status === 'revealed';
+  const translationMode = watching
+    ? 'watch'
+    : dictationMode
+      ? 'dictation'
+      : 'practice';
+  const translationSegmentId = watching
+    ? (activeWatchSegment?.id ?? null)
+    : dictationMode
+      ? dictationExposed
+        ? (dictation.segment?.id ?? null)
+        : null
+      : luyenMode && !manualTraining
+        ? (effectiveSegment?.id ?? null)
+        : null;
+  const translationHookEnabled = watching
+    ? !uncaptioned
+    : luyenMode
+      ? !uncaptioned &&
+        !manualTraining &&
+        segments.length > 0 &&
+        effectiveSegment !== null
+      : dictationMode &&
+        dictationExposed &&
+        !uncaptioned &&
+        dictation.segment !== null;
+  const vi = useViTranslation({
+    storage,
+    videoId,
+    enSegments: segments,
+    activeSegmentId: translationSegmentId,
+    enabled: translationHookEnabled,
+    mode: translationMode,
+    settings:
+      player.status === 'ready'
+        ? {
+            translationEnabled: player.translationEnabled,
+            translationSource: player.translationSource,
+            preferVietnameseCaptions: player.preferVietnameseCaptions,
+            preferAiOverOnDevice: player.preferAiOverOnDevice,
+            aiProvider: player.aiProvider,
+            aiModel: player.aiModel,
+            aiEffort: player.aiEffort,
+            aiManualBaseUrl: player.aiManualBaseUrl,
+          }
+        : {
+            translationEnabled: false,
+            translationSource: 'auto',
+            preferVietnameseCaptions: true,
+            preferAiOverOnDevice: false,
+            aiProvider: 'gemini',
+            aiModel: '',
+            aiEffort: '',
+            aiManualBaseUrl: '',
+          },
+  });
+  // A silent gap between sentences keeps the last one's translation bar;
+  // the active row and both subtitles also hold that sentence until the next starts.
+  const lastWatchRef = useRef<Segment | null>(null);
+  if (!watching) lastWatchRef.current = null;
+  else if (activeWatchSegment !== null) {
+    lastWatchRef.current = activeWatchSegment;
+  }
+  const heldWatchSegment =
+    lastWatchRef.current !== null && segments.includes(lastWatchRef.current)
+      ? lastWatchRef.current
+      : null;
+  const heldViText =
+    heldWatchSegment !== null
+      ? (vi.bySegmentId.get(heldWatchSegment.id) ?? null)
+      : null;
+  const [translationSheetOpen, setTranslationSheetOpen] = useState(false);
+  // The sheet behind the middle of the bar under the video (§6.3).
+  const [videoSheetOpen, setVideoSheetOpen] = useState(false);
+  const [sleepSheetOpen, setSleepSheetOpen] = useState(false);
+  const sleepTriggerRef = useRef<HTMLElement | null>(null);
+  const translationTriggerRef = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    if (!watching) setTranslationSheetOpen(false);
+  }, [watching]);
+  const activeViText =
+    activeWatchSegment !== null
+      ? (vi.bySegmentId.get(activeWatchSegment.id) ?? null)
+      : null;
+  const luyenTranslation =
+    luyenMode && !manualTraining && effectiveSegment !== null
+      ? (vi.bySegmentId.get(effectiveSegment.id) ?? null)
+      : null;
+  const dictationTranslation =
+    dictationMode && dictationExposed && dictation.segment !== null
+      ? (vi.bySegmentId.get(dictation.segment.id) ?? null)
+      : null;
+  const dictationTranslating =
+    dictationMode &&
+    dictationExposed &&
+    dictation.segment !== null &&
+    vi.pending.has(dictation.segment.id);
+  const translationCopy = viStatusCopy({
+    phase: vi.phase,
+    source: vi.source,
+    translated: vi.translated,
+    failureReason: vi.failureReason,
+    aiFailureKind: vi.aiFailureKind,
+    providerLabel: vi.providerLabel,
+    cueMissing:
+      vi.phase === 'ready' &&
+      heldWatchSegment !== null &&
+      heldViText === null,
+  });
+
   const lesson = useLesson({
     storage,
     videoId,
@@ -1474,30 +1526,12 @@ export function PlayerScreen({
   // could leak the hidden sentence) and while `aiBtwEnabled` is off
   // (owner 2026-12-13); enabled-but-unconfigured locks with a hint
   // (#182 probe: key presence only, no catalog fetch).
-  const [btwProbe, setBtwProbe] = useState<AiProbeResolution | null>(null);
-  useEffect(() => {
-    if (readyPlayer === null) {
-      setBtwProbe(null);
-      return;
-    }
-    let cancelled = false;
-    void probeAiConfigured({
-      storage,
-      settings: {
-        aiProvider: lookupSettings.aiProvider,
-        aiModel: lookupSettings.aiModel,
-        aiEffort: lookupSettings.aiEffort,
-        aiManualBaseUrl: lookupSettings.aiManualBaseUrl,
-      },
-    }).then((resolution) => {
-      if (!cancelled) setBtwProbe(resolution);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [lookupSettings, readyPlayer, storage]);
-  const btwConfigured = btwProbe?.configured ?? false;
-  const btwProviderLabel = btwProbe?.providerLabel ?? 'AI';
+  const btwProbe = useBtwProbe(
+    storage,
+    readyPlayer === null ? null : lookupSettings,
+  );
+  const btwConfigured = btwProbe.configured;
+  const btwProviderLabel = btwProbe.providerLabel;
   const btwAvailable =
     readyPlayer !== null &&
     !dictationMode &&
@@ -1548,10 +1582,10 @@ export function PlayerScreen({
     sheetOpenRef.current = sheetOpen;
     if (sheetOpen) cancelAutoNext();
   }, [cancelAutoNext, sheetOpen]);
-  const btwLockedHint =
-    readyPlayer !== null && !readyPlayer.aiBtwEnabled
-      ? 'Chưa bật /btw. Vào Cài đặt → AI và bật “Bật /btw hỏi AI”, rồi cấu hình key/model.'
-      : `Chưa cấu hình ${btwProviderLabel}. Thêm API key (hoặc Base URL + Model ID) trong Cài đặt → AI.`;
+  const btwLockedHint = btwLockedHintText(
+    readyPlayer?.aiBtwEnabled ?? false,
+    btwProviderLabel,
+  );
 
   const live = useLiveTranscript(storage);
   const tinyasrModel = useTinyasrModel();
@@ -1756,8 +1790,9 @@ export function PlayerScreen({
     queued,
     savedCount,
   );
-  // Out of the way in Focus, while typing or recording, and in fullscreen.
-  const videoBar = focus || gameFolded || fullscreenStage ? null : barInfo;
+  // Out of the way while Focus chrome is hidden, while typing or
+  // recording, and in fullscreen.
+  const videoBar = hideChrome || gameFolded || fullscreenStage ? null : barInfo;
 
   // A/B work is not pulled from under the learner: starting it drops a retry
   // still waiting, and captions already here wait until it is off screen.
@@ -2248,6 +2283,7 @@ export function PlayerScreen({
         recorderStage={recorder.stage}
         samplePlaying={segmentPlayer.playing}
         sampleLoading={segmentPlayer.loading}
+        sentenceTranslation={luyenTranslation}
         soundDisabled={soundBlocked}
         segment={effectiveSegment}
         takePlaybackError={recorder.takePlaybackError}
@@ -2277,108 +2313,104 @@ export function PlayerScreen({
     ) : null;
 
   return (
-    <main className="flex min-h-0 flex-1 flex-col">
-      <header className="flex items-center gap-3 px-4 py-2.5">
-        <Button
-          aria-label="Quay lại"
-          className="size-11 shrink-0"
-          onClick={onBack}
-          size="icon"
-          type="button"
-          variant="outline"
-        >
-          <ArrowLeft aria-hidden="true" className="size-5" />
-        </Button>
-        <h1
-          className="min-w-0 flex-1 truncate font-black"
-          ref={titleRef}
-          tabIndex={-1}
-        >
-          {title}
-        </h1>
-        {readyPlayer !== null && lookupEnabled ? (
-          <Button
-            aria-label="Tra từ"
-            className="size-11 shrink-0"
-            onClick={(event) => {
-              lookupTriggerRef.current = event.currentTarget;
-              openLookupManual();
-            }}
-            ref={lookupTriggerRef}
-            size="icon"
-            type="button"
-            variant="outline"
-          >
-            <Search aria-hidden="true" className="size-5" />
-          </Button>
-        ) : null}
-        {/* Hidden entirely while `/btw` is off (owner 2026-12-13, same
-            rule as Home); enabled-but-unconfigured keeps the locked hint. */}
-        {readyPlayer !== null && readyPlayer.aiBtwEnabled && !dictationMode ? (
-          <Button
-            aria-label={
-              btwAvailable
-                ? 'Hỏi AI về video (/btw)'
-                : 'Hỏi AI về video (/btw) chưa sẵn sàng'
-            }
-            aria-disabled={!btwAvailable}
-            className="size-11 shrink-0"
-            onClick={(event) => {
-              if (!btwAvailable) {
-                setBtwHintOpen(true);
-                return;
-              }
-              btwTriggerRef.current = event.currentTarget;
-              setBtwHintOpen(false);
-              btw.openWith('');
-              setBtwSheetOpen(true);
-            }}
-            ref={btwTriggerRef}
-            size="icon"
-            type="button"
-            variant="outline"
-          >
-            <Sparkles aria-hidden="true" className="size-5" />
-          </Button>
-        ) : null}
-        <Button
-          aria-label={focus ? 'Thoát tập trung' : 'Chế độ tập trung'}
-          aria-pressed={focus}
-          className="size-11 shrink-0"
-          onClick={() => onFocusChange(!focus)}
-          size="icon"
-          type="button"
-          variant={focus ? 'default' : 'outline'}
-        >
-          <Focus aria-hidden="true" className="size-5" />
-        </Button>
-      </header>
-
-      {notice?.({ hold: gameFolded, refocus: refocusTitle })}
-
-      {btwHintOpen &&
-      readyPlayer !== null &&
-      readyPlayer.aiBtwEnabled &&
-      !dictationMode ? (
-        <div
-          className="mx-4 mb-2 flex shrink-0 items-center gap-2 rounded-lg border-2 border-foreground/30 bg-muted/60 px-2.5 py-1.5"
-          role="status"
-        >
-          <p className="min-w-0 flex-1 text-xs leading-snug font-bold text-muted-foreground">
-            {btwLockedHint}
-          </p>
-          <Button
-            aria-label="Đóng gợi ý /btw"
-            className="size-11 shrink-0"
-            onClick={() => setBtwHintOpen(false)}
-            size="icon"
-            type="button"
-            variant="ghost"
-          >
-            <X aria-hidden="true" className="size-4" />
-          </Button>
+    <main className="relative flex min-h-0 flex-1 flex-col">
+      {hideChrome ? (
+        <div className="hidden">
+          {notice?.({ hold: gameFolded, refocus: refocusTitle })}
         </div>
-      ) : null}
+      ) : (
+        <>
+          <header className="flex items-center gap-3 px-4 py-2.5">
+            <Button
+              aria-label="Quay lại"
+              className="size-11 shrink-0"
+              onClick={onBack}
+              size="icon"
+              type="button"
+              variant="outline"
+            >
+              <ArrowLeft aria-hidden="true" className="size-5" />
+            </Button>
+            <h1
+              className="min-w-0 flex-1 truncate font-black"
+              ref={titleRef}
+              tabIndex={-1}
+            >
+              {title}
+            </h1>
+            {readyPlayer !== null && lookupEnabled ? (
+              <Button
+                aria-label="Tra từ"
+                className="size-11 shrink-0"
+                onClick={(event) => {
+                  lookupTriggerRef.current = event.currentTarget;
+                  openLookupManual();
+                }}
+                ref={lookupTriggerRef}
+                size="icon"
+                type="button"
+                variant="outline"
+              >
+                <Search aria-hidden="true" className="size-5" />
+              </Button>
+            ) : null}
+            {/* Hidden entirely while `/btw` is off (owner 2026-12-13, same
+                rule as Home); enabled-but-unconfigured keeps the locked hint. */}
+            {readyPlayer !== null &&
+            readyPlayer.aiBtwEnabled &&
+            !dictationMode ? (
+              <Button
+                aria-label={
+                  btwAvailable
+                    ? 'Hỏi AI về video (/btw)'
+                    : 'Hỏi AI về video (/btw) chưa sẵn sàng'
+                }
+                aria-disabled={!btwAvailable}
+                className="size-11 shrink-0"
+                onClick={(event) => {
+                  if (!btwAvailable) {
+                    setBtwHintOpen(true);
+                    return;
+                  }
+                  btwTriggerRef.current = event.currentTarget;
+                  setBtwHintOpen(false);
+                  btw.openWith('');
+                  setBtwSheetOpen(true);
+                }}
+                ref={btwTriggerRef}
+                size="icon"
+                type="button"
+                variant="outline"
+              >
+                <Sparkles aria-hidden="true" className="size-5" />
+              </Button>
+            ) : null}
+            <Button
+              aria-label={focus ? 'Thoát tập trung' : 'Chế độ tập trung'}
+              aria-pressed={focus}
+              className="size-11 shrink-0"
+              onClick={() => onFocusChange(!focus)}
+              size="icon"
+              type="button"
+              variant={focus ? 'default' : 'outline'}
+            >
+              <Focus aria-hidden="true" className="size-5" />
+            </Button>
+          </header>
+
+          {notice?.({ hold: gameFolded, refocus: refocusTitle })}
+
+          {btwHintOpen &&
+          readyPlayer !== null &&
+          readyPlayer.aiBtwEnabled &&
+          !dictationMode ? (
+            <BtwLockedHintBanner
+              hint={btwLockedHint}
+              onClose={() => setBtwHintOpen(false)}
+            />
+          ) : null}
+        </>
+      )}
 
       {/* Wrapper owns the 16:9 box: the YouTube API replaces a child of the
           host div with its iframe at mount, so aspect/size live here and
@@ -2442,8 +2474,8 @@ export function PlayerScreen({
             width: fullscreenStage
               ? fullscreenVideoWidthCss()
               : videoWidthCss(),
-            // Explicit width + centered self/side margins: the thumb stays
-            // centered in both states instead of hugging the left edge.
+            // Explicit width + centered self/side margins: the video frame
+            // stays centered in both states instead of hugging the left edge.
             alignSelf: 'center',
           }}
         >
@@ -2515,7 +2547,7 @@ export function PlayerScreen({
           ) : subtitleInVideo &&
             subtitleView !== null &&
             autoNext.card === null ? (
-            <InVideoSubtitle view={subtitleView} />
+            <InVideoSubtitle lookupEnabled={lookupEnabled} view={subtitleView} />
           ) : null}
           {autoNext.card !== null ? (
             <UpNextCard
@@ -2547,7 +2579,7 @@ export function PlayerScreen({
       subtitleView !== null &&
       errorNotice === null &&
       autoNext.card === null ? (
-        <BelowVideoSubtitle view={subtitleView} />
+        <BelowVideoSubtitle lookupEnabled={lookupEnabled} view={subtitleView} />
       ) : null}
 
       {/* Says the card once, and why auto-next stopped. */}
@@ -2579,11 +2611,11 @@ export function PlayerScreen({
         />
       )}
 
-      {/* Mode tabs hide only in focus mode (the Focus button brings them
-          back); AppShell hides the bottom nav in the same state. Wrapper
-          overrides keep the ≥44pt targets (spec §10) and the full-width
-          segmented layout the desktop control does not provide. */}
-      {focus ? null : (
+      {/* Mode tabs hide while Focus chrome is hidden; an edge tap reveals
+          them with the header, and AppShell shows the bottom nav too.
+          Wrapper overrides keep the ≥44pt targets (spec §10) and the
+          full-width segmented layout the desktop control does not provide. */}
+      {hideChrome ? null : (
         <div className="shrink-0 px-4 py-2">
           <div className="[&_[data-slot='toggle-group']]:w-full [&_[data-slot='toggle-group-item']]:min-h-11 [&_[data-slot='toggle-group-item']]:min-w-0 [&_[data-slot='toggle-group-item']]:flex-1 [&_[data-slot='toggle-group-item']]:basis-0 [&_[data-slot='toggle-group-item']]:truncate [&_[data-slot='toggle-group-item']]:px-1">
             <ModeToggle mode={mode} onChange={onModeChange} />
@@ -2594,15 +2626,15 @@ export function PlayerScreen({
       {/* Translation bar (#181): Xem only, hidden while dịch is off
           unless the explain button (#236) has a configured-AI target.
           Opens the Dịch sheet; retry appears only on a failed load.
-          In focus mode the mode tabs (and their bottom padding) are
-          gone, so the bar needs its own top padding or it hugs the
-          video (owner feedback 2026-12-13). */}
+          Kept visible while Focus hides the rest of the chrome (owner
+          2027-01-02): with the mode tabs gone it needs its own top
+          padding or it hugs the video. */}
       {watching && player.status === 'ready' ? (
         // Sized against the text: one line on a narrow screen with large
         // text too, the status giving way first.
         <div className="@container shrink-0">
           <div
-            className={`flex items-center gap-1.5 px-4 pb-2 @max-[17rem]:gap-1 @max-[17rem]:px-[12px] ${focus ? 'pt-2' : ''}`}
+            className={`flex items-center gap-1.5 px-4 pb-2 @max-[17rem]:gap-1 @max-[17rem]:px-[12px] ${hideChrome ? 'pt-2' : ''}`}
           >
             {segments.length > 0 && player.translationEnabled ? (
               <Button
@@ -2680,7 +2712,7 @@ export function PlayerScreen({
       {/* The game only above the practice cards, like the extension footer:
           Xem never shows it, and a manual A/B range cannot commit checks. */}
       <PracticePanel
-        focus={focus}
+        focus={hideChrome}
         game={
           gameView === null
             ? null
@@ -2715,7 +2747,7 @@ export function PlayerScreen({
         (segmentPlayer.interrupted || segmentPlayer.slow) ? (
         <PlaybackNotice
           action={segmentPlayer.slow ? 'Thử lại' : 'Tiếp tục câu'}
-          className={manualAbAvailable && focus ? 'mt-2' : ''}
+          className={manualAbAvailable && hideChrome ? 'mt-2' : ''}
           onAction={handleResumePass}
           text={
             segmentPlayer.slow
@@ -2726,7 +2758,7 @@ export function PlayerScreen({
       ) : watching && watchSlow && !adSuspected ? (
         <PlaybackNotice
           action="Thử lại"
-          className={focus ? 'mt-2' : ''}
+          className={hideChrome ? 'mt-2' : ''}
           onAction={playWatch}
           text={SLOW_LOAD_COPY}
         />
@@ -2802,7 +2834,7 @@ export function PlayerScreen({
         manualTraining && drillCard !== null ? (
           <div className="flex min-h-0 flex-1 flex-col">
             <div
-              className={`${PINNED_CARD} ${focus ? 'pt-2' : ''}`}
+              className={`${PINNED_CARD} ${hideChrome ? 'pt-2' : ''}`}
               data-lookup-scope=""
             >
               {drillCard}
@@ -2886,10 +2918,12 @@ export function PlayerScreen({
               <SentenceList
                 currentIndex={luyen.currentIndex}
                 onPlay={playLuyenRow}
+                pending={vi.pending}
                 playDisabled={player.status !== 'ready' || soundBlocked}
                 progress={storedProgress}
                 segments={segments}
                 transcriptStyle={transcriptStyle}
+                translations={vi.bySegmentId}
               />
             </div>
           </div>
@@ -2901,7 +2935,7 @@ export function PlayerScreen({
       ) : phrasesMode ? (
         <LessonPanel
           captionsFailed={uncaptioned && captionsFailed}
-          focus={focus}
+          focus={hideChrome}
           lesson={lesson}
           loading={opened?.video.videoId !== videoId}
           notice={
@@ -2955,6 +2989,8 @@ export function PlayerScreen({
               rate={dictation.session.rate}
               segment={dictation.segment}
               total={segments.length}
+              translating={dictationTranslating}
+              translation={dictationTranslation}
               onCheck={handleDictationCheck}
               onDraftChange={dictation.setDraft}
               onTypingChange={setFieldTyping}
@@ -3054,15 +3090,12 @@ export function PlayerScreen({
                     >
                       {segment.text}
                     </span>
-                    {rowVi !== null ? (
-                      <span
-                        className="mt-0.5 text-sm leading-snug font-medium italic text-foreground/75 dark:text-foreground/85"
-                        lang="vi"
-                        style={transcriptLineCss(transcriptStyle.vi, 14)}
-                      >
-                        {rowVi}
-                      </span>
-                    ) : null}
+                    <TranslationLine
+                      basePx={14}
+                      className="text-sm"
+                      transcriptStyle={transcriptStyle.vi}
+                      translation={rowVi}
+                    />
                   </span>
                 </div>
               </li>
@@ -3191,6 +3224,42 @@ export function PlayerScreen({
           triggerRef={btwTriggerRef}
           voice={btwVoice}
         />
+      ) : null}
+
+      {/* Floating corner button: edge taps are hard to hit on a phone,
+          so this turns Focus off in one tap, lifted clear of the bottom
+          edge and safe area (owner 2027-01-02). */}
+      {hideChrome && !fullscreenStage ? (
+        <Button
+          aria-label="Thoát tập trung"
+          className="absolute right-4 bottom-[calc(var(--safe-bottom)+1rem)] z-40 size-11 bg-background/90 shadow-md"
+          data-focus-exit=""
+          onClick={() => onFocusChange(false)}
+          size="icon"
+          type="button"
+          variant="outline"
+        >
+          <Focus aria-hidden="true" className="size-5" />
+        </Button>
+      ) : null}
+
+      {hideChrome && !fullscreenStage ? (
+        <>
+          <button
+            aria-label="Hiện điều khiển ở mép trên"
+            className="absolute inset-x-0 top-0 z-30 h-6 bg-transparent"
+            data-focus-edge="top"
+            onClick={onRevealFocus}
+            type="button"
+          />
+          <button
+            aria-label="Hiện điều khiển ở mép dưới"
+            className="absolute inset-x-0 bottom-0 z-30 h-6 bg-transparent"
+            data-focus-edge="bottom"
+            onClick={onRevealFocus}
+            type="button"
+          />
+        </>
       ) : null}
 
       <BattleCardDialog card={openedCard} onClose={() => setCardOpen(false)} />
