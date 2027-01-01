@@ -26,6 +26,7 @@ import {
   transcriptLineCss,
   type TranscriptStyle,
 } from '@riff/lib/transcript-style';
+import { TranslationLine } from '@/screens/TranslationLine';
 
 const STATUS_LABEL = {
   again: 'Luyện lại',
@@ -300,23 +301,13 @@ export const SentenceList = memo(function SentenceList({
                         >
                           {segment.text}
                         </span>
-                        {translation !== null && translation.length > 0 ? (
-                          <span
-                            className="mt-0.5 block text-[13px] leading-snug font-medium italic select-none text-foreground/75 dark:text-foreground/85"
-                            lang="vi"
-                            style={transcriptLineCss(transcriptStyle.vi, 13)}
-                          >
-                            {translation}
-                          </span>
-                        ) : translating ? (
-                          <span
-                            className="mt-0.5 block text-[11px] font-bold italic select-none text-foreground/75 dark:text-foreground/85"
-                            lang="vi"
-                            style={transcriptLineCss(transcriptStyle.vi, 11)}
-                          >
-                            Đang dịch…
-                          </span>
-                        ) : null}
+                        <TranslationLine
+                          basePx={13}
+                          className="text-[13px]"
+                          transcriptStyle={transcriptStyle.vi}
+                          translating={translating}
+                          translation={translation}
+                        />
                       </span>
                     </span>
                   </span>

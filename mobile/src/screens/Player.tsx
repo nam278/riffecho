@@ -122,6 +122,7 @@ import {
   transcriptRowClass,
 } from '@/screens/SentenceList';
 import { SleepButton, SleepSheet } from '@/screens/SleepSheet';
+import { TranslationLine } from '@/screens/TranslationLine';
 import { TranslationSheet } from '@/screens/TranslationSheet';
 import { shouldKeepVideoPlayingInBackground } from '@/state/background-audio';
 import {
@@ -223,6 +224,12 @@ type PlayerProps = {
   game: DictationGameView;
   /** Focus mode (AppShell-owned so the bottom nav can hide with it). */
   focus: boolean;
+  /**
+   * Focus hid the chrome; an edge tap sets this true and shows the header,
+   * mode tabs and bottom nav again until Focus/mode/video changes.
+   */
+  focusRevealed?: boolean;
+  onRevealFocus?: () => void;
   onFocusChange: (focus: boolean) => void;
   onBack: () => void;
   onModeChange: (mode: PracticeMode) => void;
@@ -277,6 +284,8 @@ export function PlayerScreen({
   mode,
   game,
   focus,
+  focusRevealed = false,
+  onRevealFocus,
   onFocusChange,
   onBack,
   onModeChange,
@@ -289,10 +298,11 @@ export function PlayerScreen({
   const [ownSession] = useState(createAutoNextSession);
   const hostRef = useRef<HTMLDivElement | null>(null);
   const videoFrameRef = useRef<HTMLDivElement | null>(null);
-  // Focus hides the chrome only (mode tabs here, bottom nav in
-  // AppShell); the video is never shrunk to a thumb (owner 2026-12-13).
-  // AppShell seeds the default per entry mode (on in practice, off in
-  // Xem), so practice screens never flash the tabs.
+  // Focus hides the chrome (header, mode tabs, bottom nav) until an edge
+  // tap reveals it (owner 2027-01-02); the video keeps full width (never a
+  // collapsed thumb, owner 2026-12-13). AppShell seeds the default per entry mode
+  // (on in practice, off in Xem), so practice screens never flash the bars.
+  const hideChrome = focus && !focusRevealed;
   const [retryNonce, setRetryNonce] = useState(0);
   // App-owned fullscreen stage (owner request 2026-12-15): keeps the
   // in-video subtitle overlay visible while the video fills the viewport.
@@ -1800,8 +1810,9 @@ export function PlayerScreen({
     queued,
     savedCount,
   );
-  // Out of the way in Focus, while typing or recording, and in fullscreen.
-  const videoBar = focus || gameFolded || fullscreenStage ? null : barInfo;
+  // Out of the way while Focus chrome is hidden, while typing or
+  // recording, and in fullscreen.
+  const videoBar = hideChrome || gameFolded || fullscreenStage ? null : barInfo;
 
   // A/B work is not pulled from under the learner: starting it drops a retry
   // still waiting, and captions already here wait until it is off screen.
@@ -2322,8 +2333,14 @@ export function PlayerScreen({
     ) : null;
 
   return (
-    <main className="flex min-h-0 flex-1 flex-col">
-      <header className="flex items-center gap-3 px-4 py-2.5">
+    <main className="relative flex min-h-0 flex-1 flex-col">
+      {hideChrome ? (
+        <div className="hidden">
+          {notice?.({ hold: gameFolded, refocus: refocusTitle })}
+        </div>
+      ) : (
+        <>
+          <header className="flex items-center gap-3 px-4 py-2.5">
         <Button
           aria-label="Quay lại"
           className="size-11 shrink-0"
@@ -2397,33 +2414,35 @@ export function PlayerScreen({
         >
           <Focus aria-hidden="true" className="size-5" />
         </Button>
-      </header>
+          </header>
 
-      {notice?.({ hold: gameFolded, refocus: refocusTitle })}
+          {notice?.({ hold: gameFolded, refocus: refocusTitle })}
 
-      {btwHintOpen &&
-      readyPlayer !== null &&
-      readyPlayer.aiBtwEnabled &&
-      !dictationMode ? (
-        <div
-          className="mx-4 mb-2 flex shrink-0 items-center gap-2 rounded-lg border-2 border-foreground/30 bg-muted/60 px-2.5 py-1.5"
-          role="status"
-        >
-          <p className="min-w-0 flex-1 text-xs leading-snug font-bold text-muted-foreground">
-            {btwLockedHint}
-          </p>
-          <Button
-            aria-label="Đóng gợi ý /btw"
-            className="size-11 shrink-0"
-            onClick={() => setBtwHintOpen(false)}
-            size="icon"
-            type="button"
-            variant="ghost"
-          >
-            <X aria-hidden="true" className="size-4" />
-          </Button>
-        </div>
-      ) : null}
+          {btwHintOpen &&
+          readyPlayer !== null &&
+          readyPlayer.aiBtwEnabled &&
+          !dictationMode ? (
+            <div
+              className="mx-4 mb-2 flex shrink-0 items-center gap-2 rounded-lg border-2 border-foreground/30 bg-muted/60 px-2.5 py-1.5"
+              role="status"
+            >
+              <p className="min-w-0 flex-1 text-xs leading-snug font-bold text-muted-foreground">
+                {btwLockedHint}
+              </p>
+              <Button
+                aria-label="Đóng gợi ý /btw"
+                className="size-11 shrink-0"
+                onClick={() => setBtwHintOpen(false)}
+                size="icon"
+                type="button"
+                variant="ghost"
+              >
+                <X aria-hidden="true" className="size-4" />
+              </Button>
+            </div>
+          ) : null}
+        </>
+      )}
 
       {/* Wrapper owns the 16:9 box: the YouTube API replaces a child of the
           host div with its iframe at mount, so aspect/size live here and
@@ -2487,8 +2506,8 @@ export function PlayerScreen({
             width: fullscreenStage
               ? fullscreenVideoWidthCss()
               : videoWidthCss(),
-            // Explicit width + centered self/side margins: the thumb stays
-            // centered in both states instead of hugging the left edge.
+            // Explicit width + centered self/side margins: the video frame
+            // stays centered in both states instead of hugging the left edge.
             alignSelf: 'center',
           }}
         >
@@ -2624,11 +2643,11 @@ export function PlayerScreen({
         />
       )}
 
-      {/* Mode tabs hide only in focus mode (the Focus button brings them
-          back); AppShell hides the bottom nav in the same state. Wrapper
-          overrides keep the ≥44pt targets (spec §10) and the full-width
-          segmented layout the desktop control does not provide. */}
-      {focus ? null : (
+      {/* Mode tabs hide while Focus chrome is hidden; an edge tap reveals
+          them with the header, and AppShell shows the bottom nav too.
+          Wrapper overrides keep the ≥44pt targets (spec §10) and the
+          full-width segmented layout the desktop control does not provide. */}
+      {hideChrome ? null : (
         <div className="shrink-0 px-4 py-2">
           <div className="[&_[data-slot='toggle-group']]:w-full [&_[data-slot='toggle-group-item']]:min-h-11 [&_[data-slot='toggle-group-item']]:min-w-0 [&_[data-slot='toggle-group-item']]:flex-1 [&_[data-slot='toggle-group-item']]:basis-0 [&_[data-slot='toggle-group-item']]:truncate [&_[data-slot='toggle-group-item']]:px-1">
             <ModeToggle mode={mode} onChange={onModeChange} />
@@ -2639,15 +2658,13 @@ export function PlayerScreen({
       {/* Translation bar (#181): Xem only, hidden while dịch is off
           unless the explain button (#236) has a configured-AI target.
           Opens the Dịch sheet; retry appears only on a failed load.
-          In focus mode the mode tabs (and their bottom padding) are
-          gone, so the bar needs its own top padding or it hugs the
-          video (owner feedback 2026-12-13). */}
-      {watching && player.status === 'ready' ? (
+          Hidden with the rest of the chrome while Focus is hidden. */}
+      {!hideChrome && watching && player.status === 'ready' ? (
         // Sized against the text: one line on a narrow screen with large
         // text too, the status giving way first.
         <div className="@container shrink-0">
           <div
-            className={`flex items-center gap-1.5 px-4 pb-2 @max-[17rem]:gap-1 @max-[17rem]:px-[12px] ${focus ? 'pt-2' : ''}`}
+            className="flex items-center gap-1.5 px-4 pb-2 @max-[17rem]:gap-1 @max-[17rem]:px-[12px]"
           >
             {segments.length > 0 && player.translationEnabled ? (
               <Button
@@ -2725,7 +2742,7 @@ export function PlayerScreen({
       {/* The game only above the practice cards, like the extension footer:
           Xem never shows it, and a manual A/B range cannot commit checks. */}
       <PracticePanel
-        focus={focus}
+        focus={hideChrome}
         game={
           gameView === null
             ? null
@@ -2760,7 +2777,7 @@ export function PlayerScreen({
         (segmentPlayer.interrupted || segmentPlayer.slow) ? (
         <PlaybackNotice
           action={segmentPlayer.slow ? 'Thử lại' : 'Tiếp tục câu'}
-          className={manualAbAvailable && focus ? 'mt-2' : ''}
+          className={manualAbAvailable && hideChrome ? 'mt-2' : ''}
           onAction={handleResumePass}
           text={
             segmentPlayer.slow
@@ -2771,7 +2788,7 @@ export function PlayerScreen({
       ) : watching && watchSlow && !adSuspected ? (
         <PlaybackNotice
           action="Thử lại"
-          className={focus ? 'mt-2' : ''}
+          className={hideChrome ? 'mt-2' : ''}
           onAction={playWatch}
           text={SLOW_LOAD_COPY}
         />
@@ -2847,7 +2864,7 @@ export function PlayerScreen({
         manualTraining && drillCard !== null ? (
           <div className="flex min-h-0 flex-1 flex-col">
             <div
-              className={`${PINNED_CARD} ${focus ? 'pt-2' : ''}`}
+              className={`${PINNED_CARD} ${hideChrome ? 'pt-2' : ''}`}
               data-lookup-scope=""
             >
               {drillCard}
@@ -2948,7 +2965,7 @@ export function PlayerScreen({
       ) : phrasesMode ? (
         <LessonPanel
           captionsFailed={uncaptioned && captionsFailed}
-          focus={focus}
+          focus={hideChrome}
           lesson={lesson}
           loading={opened?.video.videoId !== videoId}
           notice={
@@ -3103,15 +3120,12 @@ export function PlayerScreen({
                     >
                       {segment.text}
                     </span>
-                    {rowVi !== null ? (
-                      <span
-                        className="mt-0.5 text-sm leading-snug font-medium italic text-foreground/75 dark:text-foreground/85"
-                        lang="vi"
-                        style={transcriptLineCss(transcriptStyle.vi, 14)}
-                      >
-                        {rowVi}
-                      </span>
-                    ) : null}
+                    <TranslationLine
+                      basePx={14}
+                      className="text-sm"
+                      transcriptStyle={transcriptStyle.vi}
+                      translation={rowVi}
+                    />
                   </span>
                 </div>
               </li>
@@ -3240,6 +3254,25 @@ export function PlayerScreen({
           triggerRef={btwTriggerRef}
           voice={btwVoice}
         />
+      ) : null}
+
+      {hideChrome && !fullscreenStage ? (
+        <>
+          <button
+            aria-label="Hiện điều khiển ở mép trên"
+            className="absolute inset-x-0 top-0 z-30 h-6 bg-transparent"
+            data-focus-edge="top"
+            onClick={onRevealFocus}
+            type="button"
+          />
+          <button
+            aria-label="Hiện điều khiển ở mép dưới"
+            className="absolute inset-x-0 bottom-0 z-30 h-6 bg-transparent"
+            data-focus-edge="bottom"
+            onClick={onRevealFocus}
+            type="button"
+          />
+        </>
       ) : null}
 
       <BattleCardDialog card={openedCard} onClose={() => setCardOpen(false)} />

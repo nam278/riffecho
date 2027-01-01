@@ -172,11 +172,14 @@ export function watchMainView(input: {
 
 /**
  * Video width: full screen width (owner 2027-01-02), with `aspect-video`
- * driving the 16:9 height. There is no collapsed thumb state — focus mode
- * hides chrome only and keeps the video expanded (owner 2026-12-13).
+ * driving the 16:9 height. On a short landscape viewport the 16:9 height
+ * is capped at 45dvh so the header/content below stay reachable; tall
+ * portrait screens always get the full width. There is no collapsed
+ * thumb state — focus mode hides chrome only and keeps the video
+ * expanded (owner 2026-12-13).
  */
 export function videoWidthCss(): string {
-  return '100%';
+  return 'min(100%, calc(45dvh * 16 / 9))';
 }
 
 /**

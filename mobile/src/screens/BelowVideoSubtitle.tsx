@@ -1,10 +1,11 @@
 /**
  * Mobile below-video subtitle row (owner request 2027-01-01): renders the
- * active Xem sentence directly under the video frame, matching the
- * extension's under-player row with the shared `lib/page-subtitle-style`
- * resolver (`below` surface). Pure presentation; visibility, translation
+ * active Xem sentence directly under the video frame, using the shared
+ * `lib/page-subtitle-style` resolver (`below` surface) wrapped by the mobile
+ * resolver so the automatic row follows the app's semantic tokens instead of
+ * YouTube's white/black row. Pure presentation; visibility, translation
  * placeholder and resolved colors come from `@/state/subtitle-overlay`.
- * Only shown in Xem; the fullscreen stage covers it, like the extension row.
+ * Only shown in Xem; the fullscreen stage covers it.
  */
 import type { CSSProperties } from 'react';
 

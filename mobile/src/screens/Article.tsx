@@ -67,7 +67,15 @@ import { useBackDismiss } from '@/app/use-back';
 import { createAiSessionId } from '@riff/lib/ai';
 import type { LookupResult } from '@riff/lib/lookup';
 import type { RiffStorage } from '@riff/lib/storage';
-import { ChevronLeft, ExternalLink, Focus, Loader2 } from 'lucide-react';
+import {
+  ChevronLeft,
+  ExternalLink,
+  Focus,
+  Loader2,
+  Search,
+  Sparkles,
+  X,
+} from 'lucide-react';
 
 import { Button } from '@riff/components/ui/button';
 
@@ -106,7 +114,10 @@ import {
   type ParagraphActionState,
 } from '@/state/article-inject';
 import { createArticleParagraphSpeaker } from '@/state/article-speak';
-import { probeAiConfigured } from '@/state/ai-config';
+import {
+  probeAiConfigured,
+  type AiProbeResolution,
+} from '@/state/ai-config';
 import {
   explainArticleSentence,
   isSentenceLikeSelection,
@@ -129,11 +140,20 @@ import {
   type ReadingHistoryStore,
 } from '@/state/reader-history';
 import { isGoogleSearchPageUrl } from '@/state/reader-url';
+import { POPUP_BTW_SYSTEM_PROMPT } from '@/state/btw';
+import { useBtwChat } from '@/state/use-btw-chat';
+import { useBtwVoice } from '@/state/use-btw-voice';
 import { ArticleExplainSheet } from './ArticleExplainSheet';
+import { BtwSheet } from './BtwSheet';
 import { LookupSheet } from './LookupSheet';
 
 type ArticleLookupSettings = LookupSettingsSnapshot &
-  LookupTtsSettingsSnapshot;
+  LookupTtsSettingsSnapshot & {
+    /** Header Tra từ entry (same gate as the Player). */
+    lookupEnabled: boolean;
+    /** Header Hỏi AI entry (`/btw`, quick chat without video). */
+    aiBtwEnabled: boolean;
+  };
 
 type Surface = 'webview' | 'failed';
 
@@ -149,6 +169,8 @@ const DEFAULT_LOOKUP_SETTINGS: ArticleLookupSettings = {
   aiTtsVoice: 'Kore',
   aiTtsModel: '',
   kittenTtsVoice: 'Eleanor',
+  lookupEnabled: true,
+  aiBtwEnabled: false,
 };
 
 /**
@@ -224,7 +246,9 @@ export function ArticleScreen({
   historyArea,
   onBack,
   onFocusChange,
+  onRevealFocus,
   focus = false,
+  focusRevealed = false,
   storage,
   url,
 }: {
@@ -234,12 +258,16 @@ export function ArticleScreen({
    */
   historyArea?: ReadingHistoryStore;
   onBack: () => void;
-  /** Focus hides the shell's bottom tabs, like Học's Focus button. */
+  /** Focus hides this header and the shell's bottom tabs (owner 2027-01-02). */
   onFocusChange?: (focus: boolean) => void;
+  /** Edge tap while Focus is on shows the header and bottom tabs again. */
+  onRevealFocus?: () => void;
   focus?: boolean;
+  focusRevealed?: boolean;
   storage: RiffStorage;
   url: string;
 }) {
+  const chromeHidden = focus && !focusRevealed;
   const [surface, setSurface] = useState<Surface>('webview');
   const [webReady, setWebReady] = useState(false);
   const [canGoBack, setCanGoBack] = useState(false);
@@ -247,6 +275,13 @@ export function ArticleScreen({
   const [currentUrl, setCurrentUrl] = useState(url);
   const [lookupOpen, setLookupOpen] = useState(false);
   const [lookupWord, setLookupWord] = useState('');
+  // Quick `/btw` chat from the header (like Home's quick chat: no video
+  // context, in-memory only, closes/re-shows the native page like sheets).
+  const [btwSheetOpen, setBtwSheetOpen] = useState(false);
+  const [btwHintOpen, setBtwHintOpen] = useState(false);
+  const [btwProbe, setBtwProbe] = useState<AiProbeResolution | null>(null);
+  const btwTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const lookupTriggerRef = useRef<HTMLButtonElement | null>(null);
   // Sentence-explanation offer (#222): mutually exclusive with the
   // lookup sheet by construction — the probe-gated routing in
   // `handlePickedText` picks exactly one surface per selection.
@@ -288,6 +323,8 @@ export function ArticleScreen({
   lookupOpenRef.current = lookupOpen;
   const explainOpenRef = useRef(explainOpen);
   explainOpenRef.current = explainOpen;
+  const btwSheetOpenRef = useRef(btwSheetOpen);
+  btwSheetOpenRef.current = btwSheetOpen;
   const currentUrlRef = useRef(currentUrl);
   currentUrlRef.current = currentUrl;
   const settingsRef = useRef(settings);
@@ -374,6 +411,8 @@ export function ArticleScreen({
           aiTtsVoice: s.aiTtsVoice,
           aiTtsModel: s.aiTtsModel,
           kittenTtsVoice: s.kittenTtsVoice,
+          lookupEnabled: s.lookupEnabled ?? true,
+          aiBtwEnabled: s.aiBtwEnabled ?? false,
         });
       })
       .catch(() => {
@@ -383,6 +422,59 @@ export function ArticleScreen({
       cancelled = true;
     };
   }, [storage]);
+
+  // Key-presence probe for the header's Hỏi AI entry (no catalog fetch).
+  useEffect(() => {
+    if (settings === null) {
+      setBtwProbe(null);
+      return;
+    }
+    let cancelled = false;
+    void probeAiConfigured({
+      storage,
+      settings: {
+        aiProvider: settings.aiProvider,
+        aiModel: settings.aiModel,
+        aiEffort: settings.aiEffort,
+        aiManualBaseUrl: settings.aiManualBaseUrl,
+      },
+    }).then((resolution) => {
+      if (!cancelled) setBtwProbe(resolution);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [settings, storage]);
+
+  const btwConfigured = btwProbe?.configured ?? false;
+  const btwProviderLabel = btwProbe?.providerLabel ?? 'AI';
+  const btwAvailable =
+    settings !== null && settings.aiBtwEnabled && btwConfigured;
+  const btwLockedHint =
+    settings !== null && !settings.aiBtwEnabled
+      ? 'Chưa bật /btw. Vào Cài đặt → AI và bật “Bật /btw hỏi AI”, rồi cấu hình key/model.'
+      : `Chưa cấu hình ${btwProviderLabel}. Thêm API key (hoặc Base URL + Model ID) trong Cài đặt → AI.`;
+  const btw = useBtwChat({
+    videoId: '',
+    storage,
+    aiSettings: {
+      aiProvider: settings?.aiProvider ?? 'gemini',
+      aiModel: settings?.aiModel ?? '',
+      aiEffort: settings?.aiEffort ?? '',
+      aiManualBaseUrl: settings?.aiManualBaseUrl ?? '',
+    },
+    title: null,
+    channel: null,
+    activeSegment: null,
+    segments: null,
+    systemPrompt: POPUP_BTW_SYSTEM_PROMPT,
+  });
+  const btwVoice = useBtwVoice(storage, {
+    open: btwSheetOpen,
+    draft: btw.conversation.draft,
+    onDraftChange: btw.setDraft,
+    disabled: btw.conversation.status === 'loading',
+  });
 
   const frameOf = useCallback((): ArticleFrame | null => {
     const el = containerRef.current;
@@ -492,6 +584,60 @@ export function ArticleScreen({
     await showArticleAfterSheet();
   }, [showArticleAfterSheet]);
 
+  // Header Tra từ (manual lookup): same snapshot/hide/show pair as the
+  // picked-text path. Before the page's WebView is open there is nothing
+  // to hide, so the sheet simply opens over the loading container.
+  const openLookupManual = useCallback(async (): Promise<void> => {
+    if (
+      lookupOpenRef.current ||
+      explainOpenRef.current ||
+      btwSheetOpenRef.current
+    ) {
+      return;
+    }
+    if (surfaceRef.current === 'webview' && openedRef.current) {
+      if (!(await hideArticleForSheet())) return;
+    }
+    paragraphSpeaker.stop();
+    setLookupWord('');
+    setLookupOpen(true);
+  }, [hideArticleForSheet, paragraphSpeaker]);
+
+  // Header Hỏi AI: quick `/btw` chat with no video context, mirroring
+  // Home's quick chat. Unconfigured keeps the locked hint (no request).
+  const openBtwChat = useCallback(
+    async (
+      question = '',
+      trigger: HTMLButtonElement | null = null,
+    ): Promise<void> => {
+      if (!btwAvailable) {
+        setBtwHintOpen(true);
+        return;
+      }
+      if (
+        lookupOpenRef.current ||
+        explainOpenRef.current ||
+        btwSheetOpenRef.current
+      ) {
+        return;
+      }
+      if (surfaceRef.current === 'webview' && openedRef.current) {
+        if (!(await hideArticleForSheet())) return;
+      }
+      if (trigger !== null) btwTriggerRef.current = trigger;
+      paragraphSpeaker.stop();
+      setBtwHintOpen(false);
+      btw.openWith(question);
+      setBtwSheetOpen(true);
+    },
+    [btw, btwAvailable, hideArticleForSheet, paragraphSpeaker],
+  );
+
+  const closeBtwSheet = useCallback(async (): Promise<void> => {
+    setBtwSheetOpen(false);
+    await showArticleAfterSheet();
+  }, [showArticleAfterSheet]);
+
   // Offer → lookup switch (#222 coexistence): the WebView stays
   // hidden behind the already-painted snapshot, so swapping sheets
   // needs no show/re-hide round-trip and can never double-open.
@@ -538,6 +684,7 @@ export function ArticleScreen({
   // not even the probe — and the pick goes straight to lookup.
   const handlePickedText = useCallback(
     async (word: string): Promise<void> => {
+      if (btwSheetOpenRef.current) return;
       const text = normalizeSentenceSelection(word);
       if (
         isSentenceLikeSelection(text) &&
@@ -572,7 +719,8 @@ export function ArticleScreen({
           configured &&
           surfaceRef.current === 'webview' &&
           !lookupOpenRef.current &&
-          !explainOpenRef.current
+          !explainOpenRef.current &&
+          !btwSheetOpenRef.current
         ) {
           await openExplainForSentence(text);
           return;
@@ -658,7 +806,13 @@ export function ArticleScreen({
   // rendered the chip, so a navigation during the probe drops it.
   const explainParagraph = useCallback(
     async (action: ParagraphAction): Promise<void> => {
-      if (lookupOpenRef.current || explainOpenRef.current) return;
+      if (
+        lookupOpenRef.current ||
+        explainOpenRef.current ||
+        btwSheetOpenRef.current
+      ) {
+        return;
+      }
       if (!isSentenceLikeSelection(action.text)) return;
       const epoch = sheetEpochRef.current;
       let configured = false;
@@ -692,7 +846,13 @@ export function ArticleScreen({
   // is disturbed by the drop.
   const speakParagraph = useCallback(
     async (action: ParagraphAction): Promise<void> => {
-      if (lookupOpenRef.current || explainOpenRef.current) return;
+      if (
+        lookupOpenRef.current ||
+        explainOpenRef.current ||
+        btwSheetOpenRef.current
+      ) {
+        return;
+      }
       await paragraphSpeaker.toggle(action.index, action.text);
     },
     [paragraphSpeaker],
@@ -716,6 +876,8 @@ export function ArticleScreen({
     setExplainOpen(false);
     setExplainSentence('');
     setExplainAllowLookup(true);
+    setBtwSheetOpen(false);
+    setBtwHintOpen(false);
     setSheetSnapshot(null);
     void closeArticleBrowser().catch(() => undefined);
     openedRef.current = false;
@@ -803,12 +965,16 @@ export function ArticleScreen({
         // WebView it hid, or the new page stays INVISIBLE with no
         // sheet over it. LookupSheet keeps owning the hidden view
         // when it is the open sheet, so re-show only for explain.
-        if (explainOpenRef.current && !lookupOpenRef.current) {
+        if (
+          (explainOpenRef.current || btwSheetOpenRef.current) &&
+          !lookupOpenRef.current
+        ) {
           void showArticleAfterSheet();
         }
         setExplainOpen(false);
         setExplainSentence('');
         setExplainAllowLookup(true);
+        setBtwSheetOpen(false);
         setSheetSnapshot(null);
         setWebReady(true);
         const effectiveUrl =
@@ -851,12 +1017,16 @@ export function ArticleScreen({
         paragraphSpeaker.stop();
         // #222: same old-document close as pageLoaded above,
         // including the S1 re-show of the hidden WebView.
-        if (explainOpenRef.current && !lookupOpenRef.current) {
+        if (
+          (explainOpenRef.current || btwSheetOpenRef.current) &&
+          !lookupOpenRef.current
+        ) {
           void showArticleAfterSheet();
         }
         setExplainOpen(false);
         setExplainSentence('');
         setExplainAllowLookup(true);
+        setBtwSheetOpen(false);
         setSheetSnapshot(null);
         if (changedUrl.length > 0) {
           currentUrlRef.current = changedUrl;
@@ -979,43 +1149,118 @@ export function ArticleScreen({
   const displayTitle =
     pageTitle.trim().length > 0 ? pageTitle : hostnameOf(currentUrl);
 
+  const pageToolsReady =
+    surface === 'webview' && webReady && settings !== null;
+
   return (
-    <div className="flex min-h-0 flex-1 flex-col text-foreground">
-      <header
-        className="flex items-center gap-3 px-2 pt-2 pb-2"
-        ref={headerRef}
-      >
+    <div
+      className="flex min-h-0 flex-1 flex-col text-foreground"
+      // Bottom clearance leaves room for the floating tab bar outside the
+      // native article frame (which sits above React DOM and would cover
+      // the tabs otherwise); inside Focus it shrinks to the safe inset.
+      style={{ paddingBottom: 'var(--tab-bar-clearance, 0px)' }}
+    >
+      {chromeHidden ? (
         <button
-          aria-label="Quay lại"
-          className="btn-press grid min-h-11 min-w-11 shrink-0 place-items-center rounded-md"
-          onClick={handleBack}
+          aria-label="Hiện điều khiển ở mép trên"
+          className="h-5 w-full shrink-0 bg-transparent"
+          data-focus-edge="top"
+          onClick={onRevealFocus}
           type="button"
+        />
+      ) : (
+        <header className="flex items-center gap-3 px-2 pt-2 pb-2" ref={headerRef}>
+          <button
+            aria-label="Quay lại"
+            className="btn-press grid min-h-11 min-w-11 shrink-0 place-items-center rounded-md"
+            onClick={handleBack}
+            type="button"
+          >
+            <ChevronLeft aria-hidden="true" className="size-6" />
+          </button>
+          <p className="min-w-0 flex-1 truncate text-base font-black">
+            {displayTitle}
+          </p>
+          {pageToolsReady && settings !== null && settings.lookupEnabled ? (
+            <Button
+              aria-label="Tra từ"
+              className="size-11 shrink-0"
+              onClick={() => void openLookupManual()}
+              ref={lookupTriggerRef}
+              size="icon"
+              type="button"
+              variant="outline"
+            >
+              <Search aria-hidden="true" className="size-5" />
+            </Button>
+          ) : null}
+          {pageToolsReady && settings !== null && settings.aiBtwEnabled ? (
+            <Button
+              aria-label={
+                btwAvailable
+                  ? 'Hỏi AI nhanh (/btw)'
+                  : 'Hỏi AI nhanh (/btw) chưa sẵn sàng'
+              }
+              aria-disabled={!btwAvailable}
+              className="size-11 shrink-0"
+              onClick={(event) => {
+                if (!btwAvailable) {
+                  setBtwHintOpen(true);
+                  return;
+                }
+                btwTriggerRef.current = event.currentTarget;
+                void openBtwChat('', event.currentTarget);
+              }}
+              ref={btwTriggerRef}
+              size="icon"
+              type="button"
+              variant="outline"
+            >
+              <Sparkles aria-hidden="true" className="size-5" />
+            </Button>
+          ) : null}
+          <button
+            aria-label="Mở bằng trình duyệt hệ thống"
+            className="btn-press grid min-h-11 min-w-11 shrink-0 place-items-center rounded-md"
+            onClick={openSystemBrowser}
+            type="button"
+          >
+            <ExternalLink aria-hidden="true" className="size-5" />
+          </button>
+          <Button
+            aria-label={focus ? 'Thoát tập trung' : 'Chế độ tập trung'}
+            aria-pressed={focus}
+            className="size-11 shrink-0"
+            onClick={() => onFocusChange?.(!focus)}
+            size="icon"
+            type="button"
+            variant={focus ? 'default' : 'outline'}
+          >
+            <Focus aria-hidden="true" className="size-5" />
+          </Button>
+        </header>
+      )}
+
+      {!chromeHidden && btwHintOpen && settings !== null ? (
+        <div
+          className="mx-2 mb-2 flex shrink-0 items-center gap-2 rounded-lg border-2 border-foreground/30 bg-muted/60 px-2.5 py-1.5"
+          role="status"
         >
-          <ChevronLeft aria-hidden="true" className="size-6" />
-        </button>
-        <p className="min-w-0 flex-1 truncate text-base font-black">
-          {displayTitle}
-        </p>
-        <button
-          aria-label="Mở bằng trình duyệt hệ thống"
-          className="btn-press grid min-h-11 min-w-11 shrink-0 place-items-center rounded-md"
-          onClick={openSystemBrowser}
-          type="button"
-        >
-          <ExternalLink aria-hidden="true" className="size-5" />
-        </button>
-        <Button
-          aria-label={focus ? 'Thoát tập trung' : 'Chế độ tập trung'}
-          aria-pressed={focus}
-          className="size-11 shrink-0"
-          onClick={() => onFocusChange?.(!focus)}
-          size="icon"
-          type="button"
-          variant={focus ? 'default' : 'outline'}
-        >
-          <Focus aria-hidden="true" className="size-5" />
-        </Button>
-      </header>
+          <p className="min-w-0 flex-1 text-xs leading-snug font-bold text-muted-foreground">
+            {btwLockedHint}
+          </p>
+          <Button
+            aria-label="Đóng gợi ý /btw"
+            className="size-11 shrink-0"
+            onClick={() => setBtwHintOpen(false)}
+            size="icon"
+            type="button"
+            variant="ghost"
+          >
+            <X aria-hidden="true" className="size-4" />
+          </Button>
+        </div>
+      ) : null}
 
       {surface === 'webview' ? (
         <div className="relative min-h-0 flex-1 bg-background" ref={containerRef}>
@@ -1063,6 +1308,16 @@ export function ArticleScreen({
         </div>
       )}
 
+      {chromeHidden ? (
+        <button
+          aria-label="Hiện điều khiển ở mép dưới"
+          className="h-5 w-full shrink-0 bg-transparent"
+          data-focus-edge="bottom"
+          onClick={onRevealFocus}
+          type="button"
+        />
+      ) : null}
+
       {explainOpen ? (
         <ArticleExplainSheet
           onClose={() => void closeExplainSheet()}
@@ -1079,7 +1334,18 @@ export function ArticleScreen({
         <LookupSheet
           initialText={lookupWord}
           lookup={lookupFn}
-          onBtwCommand={null}
+          onBtwCommand={
+            btwAvailable
+              ? (question) => {
+                  setLookupOpen(false);
+                  if (lookupTriggerRef.current !== null) {
+                    btwTriggerRef.current = lookupTriggerRef.current;
+                  }
+                  btw.openWith(question);
+                  setBtwSheetOpen(true);
+                }
+              : null
+          }
           onClose={() => void closeLookupSheet()}
           storage={storage}
           triggerRef={headerRef}
@@ -1089,6 +1355,29 @@ export function ArticleScreen({
             aiTtsModel: settings.aiTtsModel,
             kittenTtsVoice: settings.kittenTtsVoice,
           }}
+        />
+      ) : null}
+
+      {btwSheetOpen && settings !== null ? (
+        <BtwSheet
+          canRiff={false}
+          canVideo={false}
+          conversation={btw.conversation}
+          description="Hỏi nhanh, không kèm video. Chat chỉ nằm trong phiên app."
+          emptyHint="Hỏi bất cứ điều gì về tiếng Anh hoặc câu hỏi nhanh. Chat chỉ nằm trong phiên app."
+          onClose={() => void closeBtwSheet()}
+          onContextChange={() => {
+            // Quick chat never attaches video context.
+          }}
+          onDraftChange={btw.setDraft}
+          onNewChat={btw.newChat}
+          onSend={btw.send}
+          onStop={btw.stop}
+          placeholder="Hỏi nhanh…"
+          providerLabel={btwProviderLabel}
+          showContext={false}
+          triggerRef={btwTriggerRef}
+          voice={btwVoice}
         />
       ) : null}
     </div>

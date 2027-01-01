@@ -33,18 +33,27 @@ vi.mock('@/screens/Article', async () => {
   return {
     ArticleScreen: (props: {
       focus: boolean;
+      focusRevealed?: boolean;
       onFocusChange: (focus: boolean) => void;
+      onRevealFocus?: () => void;
       onBack: () => void;
     }) =>
       h(
         'div',
         null,
-        h('p', null, `article focus=${props.focus}`),
+        h(
+          'p',
+          null,
+          `article focus=${props.focus} revealed=${props.focusRevealed === true}`,
+        ),
         h(
           'button',
           { onClick: () => props.onFocusChange(!props.focus) },
           'toggle-focus',
         ),
+        props.focus && props.focusRevealed !== true
+          ? h('button', { onClick: props.onRevealFocus }, 'reveal-focus')
+          : null,
         h('button', { onClick: props.onBack }, 'leave-article'),
       ),
   };
@@ -117,6 +126,23 @@ describe('Trình duyệt dịch article in the app shell', () => {
     await press('leave-article');
     await press('open-article');
     expect(says('article focus=false')).toBe(true);
+    expect(tabBar()).not.toBeNull();
+  });
+
+  it('keeps the tabs hidden in Focus until an edge tap reveals the chrome', async () => {
+    await openArticle();
+    await press('toggle-focus');
+    expect(says('article focus=true revealed=false')).toBe(true);
+    expect(tabBar()).toBeNull();
+
+    await press('reveal-focus');
+    expect(says('article focus=true revealed=true')).toBe(true);
+    expect(tabBar()).not.toBeNull();
+
+    // Leaving resets both Focus and the transient reveal.
+    await press('leave-article');
+    await press('open-article');
+    expect(says('article focus=false revealed=false')).toBe(true);
     expect(tabBar()).not.toBeNull();
   });
 });

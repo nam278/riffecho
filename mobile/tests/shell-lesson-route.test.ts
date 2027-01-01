@@ -31,14 +31,23 @@ vi.mock('@/screens/Player', async () => {
     PlayerScreen: (props: {
       mode: string;
       focus: boolean;
+      focusRevealed?: boolean;
+      onRevealFocus?: () => void;
       onOpenSettings: () => void;
       onModeChange: (mode: string) => void;
     }) =>
       h(
         'div',
         null,
-        h('p', null, `${props.mode} focus=${props.focus}`),
+        h(
+          'p',
+          null,
+          `${props.mode} focus=${props.focus} revealed=${props.focusRevealed === true}`,
+        ),
         h('button', { onClick: props.onOpenSettings }, 'settings'),
+        props.focus && props.focusRevealed !== true
+          ? h('button', { onClick: props.onRevealFocus }, 'reveal-focus')
+          : null,
         ['watch', 'practice', 'dictation', 'phrases'].map((mode) =>
           h('button', { key: mode, onClick: () => props.onModeChange(mode) }, mode),
         ),
@@ -138,6 +147,21 @@ describe('Mẫu câu in the app shell', () => {
       expect(tabBar()).not.toBeNull();
     },
   );
+
+  it('reveals the bar on an edge tap in Focus and resets on a mode change', async () => {
+    await openFromHome();
+    await press('practice');
+    expect(says('practice focus=true revealed=false')).toBe(true);
+    expect(tabBar()).toBeNull();
+
+    await press('reveal-focus');
+    expect(says('practice focus=true revealed=true')).toBe(true);
+    expect(tabBar()).not.toBeNull();
+
+    await press('dictation');
+    expect(says('dictation focus=true revealed=false')).toBe(true);
+    expect(tabBar()).toBeNull();
+  });
 
   it.each(['back', 'Android back'])(
     'leads to its settings and, on %s, to the video again',

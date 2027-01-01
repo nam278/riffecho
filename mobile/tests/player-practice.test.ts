@@ -283,7 +283,7 @@ const noGame = {
 let game: Record<string, unknown> = noGame;
 let notice: unknown;
 
-async function renderPlayer() {
+async function renderPlayer(extra: Record<string, unknown> = {}) {
   await act(async () => {
     root?.render(
       createElement(PlayerScreen, {
@@ -291,12 +291,13 @@ async function renderPlayer() {
         videoId,
         mode,
         game,
-        focus: true,
+        focus: false,
         onFocusChange: vi.fn(),
         onBack: env.onBack,
         onModeChange: env.onModeChange,
         onOpenSettings: env.onOpenSettings,
         notice,
+        ...extra,
       } as never),
     );
   });
@@ -1097,6 +1098,47 @@ describe('Xem subtitle tap lookup', () => {
       expect(document.querySelector('[role="dialog"]')).toBeNull();
     },
   );
+
+  it.each([
+    ['below', false],
+    ['in-video', true],
+  ])(
+    'never makes the %s VI line a lookup target or pointer sink',
+    async (_name, inVideo) => {
+      setSubtitle(true, inVideo);
+      Object.assign(env.player as object, {
+        translationEnabled: true,
+        translationSource: 'youtube',
+      });
+      env.viTrack = async () => ({
+        ok: true,
+        record: {
+          translated: true,
+          segments: [
+            { id: 'vi_0', startMs: 0, endMs: 5_000, text: 'câu một' },
+          ],
+        },
+      });
+      await mount('watch');
+      await advance(100);
+      const viLine = document.querySelector<HTMLElement>(
+        '[data-riffecho-subtitle] p[lang="vi"]',
+      );
+      const enLine = document.querySelector<HTMLElement>(
+        '[data-riffecho-subtitle] p[lang="en"]',
+      );
+      expect(viLine).not.toBeNull();
+      expect(viLine?.hasAttribute('data-lookup-text')).toBe(false);
+      expect(viLine?.className).not.toContain('pointer-events-auto');
+      if (inVideo) {
+        expect(enLine?.className).toContain('pointer-events-auto');
+        expect(enLine?.hasAttribute('data-lookup-text')).toBe(true);
+      }
+      stubCaretAtText();
+      await tapLine(viLine);
+      expect(document.querySelector('[role="dialog"]')).toBeNull();
+    },
+  );
 });
 
 describe('Xem subtitle placement', () => {
@@ -1211,6 +1253,93 @@ describe('Luyện and Nghe chép translations', () => {
     expect(document.body.textContent).not.toContain('câu hai');
     expect(document.body.textContent).not.toContain('câu ba');
     expect(document.querySelector('li [lang="vi"]')).toBeNull();
+  });
+});
+
+describe('translations stay off where they cannot apply', () => {
+  it('never translates a manual A/B range', async () => {
+    const ready = env.player as { video: Record<string, unknown> };
+    env.player = {
+      ...ready,
+      captionGap: 'no-captions',
+      resumePositionMs: 0,
+      video: {
+        ...ready.video,
+        videoId,
+        durationMs: 600_000,
+        transcript: { segments: [] },
+      },
+    };
+    Object.assign(env.player as object, {
+      translationEnabled: true,
+      translationSource: 'youtube',
+    });
+    const viTrack = vi.fn(env.viTrack);
+    env.viTrack = viTrack;
+    await mount('practice');
+    await tap(textButton('Luyện A/B thủ công'));
+    await tap(button('Luyện đoạn A/B vừa đặt'));
+    await advance(150);
+
+    expect(button('Luyện đoạn A/B vừa đặt')).toBeNull();
+    expect(viTrack).not.toHaveBeenCalled();
+    expect(document.querySelector('[data-lookup-scope] [lang="vi"]')).toBeNull();
+    expect(container.textContent).not.toContain('Đang dịch…');
+  });
+
+  it('keeps the AI chat entry out of Nghe chép so hidden sentences cannot leak', async () => {
+    Object.assign(env.player as object, { aiBtwEnabled: true });
+    await mount('dictation');
+
+    expect(button('Hỏi AI về video (/btw)')).toBeNull();
+    expect(button('Hỏi AI về video (/btw) chưa sẵn sàng')).toBeNull();
+  });
+});
+
+describe('Focus hides the chrome until an edge tap reveals it', () => {
+  it('hides header, mode tabs and translation bar, then reveals them', async () => {
+    mode = 'watch';
+    const onRevealFocus = vi.fn();
+    await renderPlayer({
+      focus: true,
+      focusRevealed: false,
+      onRevealFocus,
+    });
+    await advance(50);
+
+    expect(document.querySelector('h1')).toBeNull();
+    expect(button('Thoát tập trung')).toBeNull();
+    expect(document.querySelector('[aria-label="Chế độ học"]')).toBeNull();
+    expect(document.querySelector('[data-sleep-button]')).toBeNull();
+    const edges = [...document.querySelectorAll<HTMLElement>('[data-focus-edge]')];
+    expect(edges.map((node) => node.getAttribute('data-focus-edge'))).toEqual([
+      'top',
+      'bottom',
+    ]);
+    await tap(edges[0]);
+    expect(onRevealFocus).toHaveBeenCalledTimes(1);
+
+    await renderPlayer({
+      focus: true,
+      focusRevealed: true,
+      onRevealFocus,
+    });
+    await advance(50);
+    expect(document.querySelector('h1')?.textContent).toBe('Talk');
+    expect(document.querySelector('[aria-label="Chế độ học"]')).not.toBeNull();
+    expect(document.querySelector('[data-sleep-button]')).not.toBeNull();
+    expect(button('Thoát tập trung')).toBeTruthy();
+    expect(document.querySelector('[data-focus-edge]')).toBeNull();
+  });
+
+  it('keeps the card and video visible while chrome is hidden', async () => {
+    mode = 'practice';
+    await renderPlayer({ focus: true, focusRevealed: false });
+    await advance(50);
+
+    expect(container.textContent).toContain('the first sentence here');
+    expect(document.querySelector('[data-lookup-scope]')).not.toBeNull();
+    expect(document.querySelector('[data-focus-edge]')).not.toBeNull();
   });
 });
 

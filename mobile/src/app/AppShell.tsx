@@ -135,14 +135,19 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
   // for this app run only.
   const [autoNext, setAutoNext] = useState(createAutoNextSession);
 
-  // Player focus mode (layout review): while in a video, the Focus button
-  // can hide this bottom nav (the Player hides the mode tabs itself).
-  // Default on in Luyện and Nghe chép (`focusByDefault`); leaving the Player
-  // always restores the nav.
+  // Player focus mode (layout review): while in a video, Focus hides the
+  // screen's chrome — header, mode tabs and this bottom nav (owner
+  // 2027-01-02). Default on in Luyện and Nghe chép (`focusByDefault`);
+  // leaving the Player always restores the nav.
   const [playerFocus, setPlayerFocus] = useState(false);
-  // Reader article focus hides the bottom tabs on request; entering an
-  // article keeps the tabs visible by default (owner 2027-01-02).
+  // Reader article focus hides the header and bottom tabs on request;
+  // entering an article keeps them visible by default (owner 2027-01-02).
   const [articleFocus, setArticleFocus] = useState(false);
+  // While Focus is on, chrome starts hidden and an edge tap reveals it
+  // again (owner 2027-01-02). One transient flag covers both screens;
+  // leaving the route, toggling Focus, changing mode or video resets it.
+  const [focusRevealed, setFocusRevealed] = useState(false);
+  const revealFocus = () => setFocusRevealed(true);
   useEffect(() => {
     if (route.name !== 'player') {
       setPlayerFocus(false);
@@ -150,6 +155,7 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
     if (route.name !== 'article') {
       setArticleFocus(false);
     }
+    setFocusRevealed(false);
   }, [route.name]);
 
   const tabs = useMemo(
@@ -197,6 +203,7 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
       // Back into a video, as it was entered.
       if (parent.name === 'player') {
         setPlayerFocus(focusByDefault(parent.mode));
+        setFocusRevealed(false);
       }
       return true;
     }
@@ -231,12 +238,14 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
     return { run: () => setRoute(routeForTab(plan.tab)) };
   });
 
-  // The bottom tab pill hides only on request (Focus in Player/Article)
-  // so the container (and the native frame measured from it) gets the
-  // full height; articles keep the tabs by default (owner 2027-01-02).
-  const hideTabBar =
-    (route.name === 'player' && playerFocus) ||
-    (route.name === 'article' && articleFocus);
+  // Focus hides both screens' chrome until an edge tap reveals it
+  // (`focusRevealed`); the bottom tab pill belongs to that hidden chrome
+  // and, for Article, its clearance leaves room for the native frame.
+  // Articles keep the tabs by default (owner 2027-01-02).
+  const playerChromeHidden = route.name === 'player' && playerFocus && !focusRevealed;
+  const articleChromeHidden =
+    route.name === 'article' && articleFocus && !focusRevealed;
+  const hideTabBar = playerChromeHidden || articleChromeHidden;
 
   return (
     <div
@@ -253,11 +262,13 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
           <PlayerScreen
             autoNext={autoNext}
             focus={playerFocus}
+            focusRevealed={focusRevealed}
             game={game}
             mode={route.mode}
             // Auto-next names no mode and only moves a watched video; the
             // bar under the video keeps the mode it was tapped in.
-            onAdvance={(videoId, source, mode) =>
+            onAdvance={(videoId, source, mode) => {
+              setFocusRevealed(false);
               setRoute((current) =>
                 current.name === 'player' &&
                 (mode !== undefined || current.mode === 'watch')
@@ -268,15 +279,20 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
                       source,
                     }
                   : current,
-              )
-            }
+              );
+            }}
             onBack={() => setRoute({ name: 'home' })}
-            onFocusChange={setPlayerFocus}
+            onFocusChange={(next) => {
+              setPlayerFocus(next);
+              setFocusRevealed(false);
+            }}
             onModeChange={(mode) => {
               setRoute({ ...route, mode });
               setPlayerFocus(focusByDefault(mode));
+              setFocusRevealed(false);
               void savePracticeMode(storage, mode).catch(() => undefined);
             }}
+            onRevealFocus={revealFocus}
             notice={playlistNoticeFor(route, setRoute)}
             onOpenSettings={() =>
               setRoute({
@@ -345,9 +361,14 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
         ) : route.name === 'article' ? (
           <ArticleScreen
             focus={articleFocus}
+            focusRevealed={focusRevealed}
             historyArea={mobileStorageArea}
             onBack={() => setRoute({ name: 'reader' })}
-            onFocusChange={setArticleFocus}
+            onFocusChange={(next) => {
+              setArticleFocus(next);
+              setFocusRevealed(false);
+            }}
+            onRevealFocus={revealFocus}
             storage={storage}
             url={route.url}
           />
@@ -365,6 +386,7 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
                 playlistNotice,
               });
               setPlayerFocus(focusByDefault(mode));
+              setFocusRevealed(false);
             }}
             storage={storage}
           />

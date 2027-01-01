@@ -63,6 +63,7 @@ import { probeGeminiKey } from '@/platform/gemini-live';
 import { nativeFetch } from '@/platform/native-http';
 import { PreferenceToggle } from '@riff/components/PreferenceToggle';
 import { SettingsScreen } from '@/screens/Settings';
+import { mobileSubtitleBelowAutoHex } from '@/state/subtitle-overlay';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT =
   true;
@@ -358,6 +359,9 @@ describe('Cài đặt → Hiển thị → Phụ đề', () => {
     expect(container.textContent).toContain(
       'Tự động: overlay trong suốt, thanh dưới theo nền app.',
     );
+    const lines = [...belowPreview!.querySelectorAll<HTMLElement>('p')];
+    expect(lines[0]?.style.color).toBe('var(--foreground)');
+    expect(lines[1]?.textContent).toContain('Chim dậy sớm');
     const placement = container.querySelector('[aria-label="Vị trí phụ đề"]');
     expect(placement?.textContent).toContain('Trong video');
     expect(placement?.textContent).toContain('Dưới video');
@@ -378,6 +382,28 @@ describe('Cài đặt → Hiển thị → Phụ đề', () => {
     expect(container.textContent).toContain('Nền');
     expect(container.textContent).toContain('Inter · 700 · Thường · 100%');
     expect(container.textContent).toContain('Inter · 500 · Nghiêng · 100%');
+  });
+
+  it('seeds the below-row auto → custom colour from the app ink, not YouTube colours', async () => {
+    const storage = fakeStorage();
+    const container = await renderSettings(storage);
+    await click(tab(container, 'Hiển thị'));
+    const group = container.querySelector(
+      '[aria-label="Màu chữ Tiếng Anh: tự động hoặc tuỳ chỉnh"]',
+    );
+    const custom = [...(group?.querySelectorAll('button') ?? [])].find(
+      (node) => node.textContent?.trim() === 'Tuỳ chỉnh',
+    );
+    expect(custom).toBeDefined();
+    await click(custom);
+
+    const patch = storage.updateSettings.mock.calls
+      .map(([value]) => value as { pageSubtitleStyle?: { en: { color: string } } })
+      .find((value) => value.pageSubtitleStyle !== undefined);
+    expect(patch?.pageSubtitleStyle?.en.color).toBe(
+      mobileSubtitleBelowAutoHex('en', 'light'),
+    );
+    expect(patch?.pageSubtitleStyle?.en.color).not.toBe('#0f0f0f');
   });
 });
 

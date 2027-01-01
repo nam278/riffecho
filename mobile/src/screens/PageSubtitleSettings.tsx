@@ -4,7 +4,9 @@
  * the row under it) and full visual style, matching the extension's
  * Hiển thị tab → Phụ đề group. Pure labels, bounds and style patches come from the shared
  * `lib/page-subtitle-settings` module; the live surfaces and this preview
- * both resolve through the same `lib/page-subtitle-style` resolver.
+ * both resolve through `resolveMobilePageSubtitleStyle` (the shared resolver
+ * plus the app-token override for the automatic below row), and the auto →
+ * custom colour flip seeds that row's concrete app ink.
  */
 import { useEffect, useState, type CSSProperties } from 'react';
 
@@ -61,7 +63,6 @@ import {
   resetPageSubtitleStyle,
   resolveLineEdge,
   setBackgroundMode,
-  setLineColorMode,
   setLineEdge,
   setLineShadowMode,
   type PageSubtitleCustomMode,
@@ -72,6 +73,7 @@ import { PreferenceToggle } from '@riff/components/PreferenceToggle';
 import {
   MOBILE_BELOW_SUBTITLE_BASE_PX,
   MOBILE_SUBTITLE_BASE_PX,
+  mobileSetLineColorMode,
   resolveMobilePageSubtitleStyle,
 } from '@/state/subtitle-overlay';
 
@@ -308,8 +310,9 @@ function PageSubtitleLineCard({
   const colorMode = lineColorMode(value);
   const shadowMode = lineShadowMode(value);
   const fontHint = pageSubtitleFontHint(value.fontFamily);
-  const resolvedColor = resolvePageSubtitleStyle(style, surface, theme)[line]
-    .color;
+  const resolvedColor = resolveMobilePageSubtitleStyle(style, surface, theme)[
+    line
+  ].color;
   const resolvedEdge = resolveLineEdge(style, line, surface, theme);
   const fontLabel = LINE_FONT_LABELS.get(value.fontFamily) ?? value.fontFamily;
   const committedColor = value.color === 'auto' ? resolvedColor : value.color;
@@ -439,7 +442,9 @@ function PageSubtitleLineCard({
             <ModeGroup
               ariaLabel={`Màu chữ ${label}: tự động hoặc tuỳ chỉnh`}
               onChange={(mode) =>
-                onStyleChange(setLineColorMode(style, line, mode, surface, theme))
+                onStyleChange(
+                  mobileSetLineColorMode(style, line, mode, surface, theme),
+                )
               }
               value={colorMode}
             />

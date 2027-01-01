@@ -554,7 +554,7 @@ export function DrillCard(props: DrillCardProps) {
           ) : null}
           {sentenceTranslation ? (
             <p
-              className="line-clamp-1 shrink-0 text-[11px] leading-snug text-muted-foreground italic"
+              className="line-clamp-1 shrink-0 text-[11px] leading-snug text-muted-foreground italic select-none"
               lang="vi"
             >
               {sentenceTranslation}
