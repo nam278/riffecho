@@ -11,20 +11,14 @@ import {
   themeStyleLabel,
 } from '@riff/lib/theme';
 
-// Phụ đề tab restored on mobile (owner request 2026-12-15, replacing the
-// 2026-12-13 removal): mobile has the in-video subtitle overlay only, so
-// this tab styles that surface with the extension's shared style fields.
-export type SettingsTabId =
-  | 'general'
-  | 'translate'
-  | 'subtitle'
-  | 'speak'
-  | 'ai';
+// Both apps share four Settings tabs (owner request 2027-01-01, synced to
+// extension 2027-01-02): Dịch and Phụ đề live together under Hiển thị, so
+// the tab strip stays balanced at narrow widths without losing any control.
+export type SettingsTabId = 'general' | 'display' | 'speak' | 'ai';
 
 export const SETTINGS_TABS: ReadonlyArray<{ id: SettingsTabId; label: string }> = [
-  { id: 'general', label: 'Thiết lập chung' },
-  { id: 'translate', label: 'Dịch' },
-  { id: 'subtitle', label: 'Phụ đề' },
+  { id: 'general', label: 'Chung' },
+  { id: 'display', label: 'Hiển thị' },
   { id: 'speak', label: 'Luyện tập' },
   { id: 'ai', label: 'AI' },
 ];

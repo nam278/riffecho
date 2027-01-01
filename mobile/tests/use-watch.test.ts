@@ -372,7 +372,8 @@ describe('useWatchPlayer highlight and the ad notice (§8.2)', () => {
     media.time = 6_000;
     mount();
     render(player, true);
-    expect([latest?.activeIndex, latest?.spokenIndex]).toEqual([-1, 0]);
+    // A pause between sentences keeps the last sentence lit (active hold).
+    expect([latest?.activeIndex, latest?.spokenIndex]).toEqual([0, 0]);
 
     // A jump that may be an ad says nothing about the video yet.
     media.time = 61_000;

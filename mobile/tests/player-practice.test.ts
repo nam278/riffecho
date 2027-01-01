@@ -22,6 +22,11 @@ import {
   createDefaultDictationGameProfile,
 } from '@riff/lib/dictation-game';
 import { createRiffStorage, type StorageAreaLike } from '@riff/lib/storage';
+import { createDefaultPageSubtitleStyle } from '@riff/lib/page-subtitle-style';
+import {
+  createDefaultTranscriptStyle,
+  type TranscriptStyle,
+} from '@riff/lib/transcript-style';
 import type { PracticeMode } from '@riff/lib/modes';
 
 import { runBackLayer } from '@/app/back';
@@ -394,7 +399,9 @@ beforeEach(() => {
     translationEnabled: false,
     translationSource: 'auto',
     pageSubtitle: false,
-    pageSubtitleStyle: undefined,
+    pageSubtitleInVideo: false,
+    pageSubtitleStyle: createDefaultPageSubtitleStyle(),
+    transcriptStyle: createDefaultTranscriptStyle(),
     preferVietnameseCaptions: true,
     preferAiOverOnDevice: false,
     aiProvider: 'gemini',
@@ -942,6 +949,90 @@ describe('before the player is ready (cold start)', () => {
     expect(adapter.pause).toHaveBeenCalled();
     expect(adapter.media.state).toBe(2);
   });
+});
+
+describe('Xem transcript typography', () => {
+  it('applies the saved EN font style to visible sentences', async () => {
+    const player = env.player as Record<string, unknown>;
+    const style: TranscriptStyle = {
+      en: {
+        fontFamily: 'serif',
+        fontWeight: 800,
+        italic: true,
+        sizePercent: 125,
+      },
+      vi: {
+        fontFamily: 'inter',
+        fontWeight: 500,
+        italic: true,
+        sizePercent: 100,
+      },
+    };
+    player.transcriptStyle = style;
+    await mount('watch');
+    await advance(100);
+    const lines = [
+      ...document.querySelectorAll<HTMLElement>('[data-lookup-text]'),
+    ];
+    const first = lines.find((node) =>
+      node.textContent?.includes('the first sentence here'),
+    );
+    expect(first).not.toBeUndefined();
+    expect(first?.style.fontFamily).toContain('Georgia');
+    expect(first?.style.fontWeight).toBe('800');
+    expect(first?.style.fontStyle).toBe('italic');
+    expect(first?.style.fontSize).toBe('20px');
+    // Both active and inactive Xem rows keep the same ink and font style.
+    for (const line of lines) {
+      expect(line.className).toContain('text-foreground');
+      expect(line.className).not.toContain('text-secondary-foreground');
+      expect(line.style.cssText).toBe(first?.style.cssText);
+    }
+  });
+});
+
+describe('Xem subtitle placement', () => {
+  const setSubtitle = (enabled: boolean, inVideo: boolean) => {
+    const player = env.player as Record<string, unknown>;
+    player.pageSubtitle = enabled;
+    player.pageSubtitleInVideo = inVideo;
+  };
+
+  it('shows the below-video row by default when subtitles are on', async () => {
+    setSubtitle(true, false);
+    await mount('watch');
+    await advance(100);
+
+    const row = document.querySelector('[data-riffecho-subtitle="below"]');
+    expect(row).not.toBeNull();
+    expect(row?.textContent).toContain('the first sentence here');
+    expect(
+      document.querySelector('[data-riffecho-subtitle="in-video"]'),
+    ).toBeNull();
+  });
+
+  it('shows the in-video overlay instead when that placement is selected', async () => {
+    setSubtitle(true, true);
+    await mount('watch');
+    await advance(100);
+
+    expect(
+      document.querySelector('[data-riffecho-subtitle="in-video"]'),
+    ).not.toBeNull();
+    expect(
+      document.querySelector('[data-riffecho-subtitle="below"]'),
+    ).toBeNull();
+  });
+
+  it.each(['practice', 'dictation'] as const)(
+    'keeps both subtitle placements out of %s',
+    async (next) => {
+      setSubtitle(true, false);
+      await mount(next);
+      await advance(100);
+      expect(document.querySelector('[data-riffecho-subtitle]')).toBeNull();
+    },
+  );
 });
 
 describe('pinned practice card', () => {

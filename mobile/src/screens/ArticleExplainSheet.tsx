@@ -20,23 +20,12 @@ import { Button } from '@riff/components/ui/button';
 import type { RiffStorage } from '@riff/lib/storage';
 
 import { BottomSheet } from '@/app/BottomSheet';
-import { mobileLocalTts } from '@/platform/kitten-tts';
-import { nativeFetch } from '@/platform/native-http';
-import {
-  speakOnDevice,
-  stopOnDeviceSpeech,
-} from '@/platform/speech-synthesis';
-import { playBase64Audio, unlockAudioContext } from '@/platform/tts-playback';
 import {
   SENTENCE_EXPLAIN_FAILED_COPY,
   type ArticleSentenceExplanationOutcome,
 } from '@/state/article-explain';
-import {
-  playLookupPronunciation,
-  stopPlaybackSource,
-  synthesizeMobileLookupTts,
-  type LookupTtsSettingsSnapshot,
-} from '@/state/lookup-tts';
+import type { LookupTtsSettingsSnapshot } from '@/state/lookup-tts';
+import { useLookupSpeaker } from '@/state/use-lookup-speaker';
 
 /** Reader paragraphs are captured up to 1,000 chars; selections up to 500. */
 const EXPLAIN_SPEAK_MAX_CHARS = 1000;
@@ -82,64 +71,32 @@ export function ArticleExplainSheet({
   ttsSettings,
 }: ArticleExplainSheetProps) {
   const [state, setState] = useState<ExplainSheetState>({ status: 'offer' });
-  const [speakLoading, setSpeakLoading] = useState(false);
-  const [speakHint, setSpeakHint] = useState<string | null>(null);
-  const [speakFailed, setSpeakFailed] = useState(false);
   const generationRef = useRef(0);
   const controllerRef = useRef<AbortController | null>(null);
-  const speakGenerationRef = useRef(0);
-  const geminiSourceRef = useRef<unknown>(null);
+  const {
+    state: speakState,
+    hint: speakHint,
+    failed: speakFailed,
+    speak: speakSentence,
+    stop: stopSpeaking,
+  } = useLookupSpeaker({
+    storage,
+    settings: ttsSettings,
+    maxLength: EXPLAIN_SPEAK_MAX_CHARS,
+  });
+  const speak = () =>
+    speakState === 'playing' ? stopSpeaking() : speakSentence(sentence);
 
-  // Mount-only: unmount aborts any in-flight explanation/speech request,
-  // stops audio and invalidates late results.
+  // Mount-only: unmount aborts any in-flight explanation request and
+  // invalidates its late result (the speaker hook stops its own audio).
   useEffect(
     () => () => {
       generationRef.current += 1;
       controllerRef.current?.abort();
       controllerRef.current = null;
-      speakGenerationRef.current += 1;
-      stopPlaybackSource(geminiSourceRef.current);
-      geminiSourceRef.current = null;
-      stopOnDeviceSpeech();
     },
     [],
   );
-
-  const speak = () => {
-    const generation = ++speakGenerationRef.current;
-    stopPlaybackSource(geminiSourceRef.current);
-    geminiSourceRef.current = null;
-    stopOnDeviceSpeech();
-    setSpeakFailed(false);
-    setSpeakHint(null);
-    setSpeakLoading(true);
-    // Unlock Web Audio synchronously inside the press gesture.
-    unlockAudioContext();
-    void (async () => {
-      const outcome = await playLookupPronunciation(sentence, {
-        requestTts: (value) =>
-          synthesizeMobileLookupTts(value, {
-            storage,
-            settings: ttsSettings,
-            fetchImpl: nativeFetch,
-            maxLength: EXPLAIN_SPEAK_MAX_CHARS,
-            localTts: mobileLocalTts,
-          }),
-        unlockAudio: unlockAudioContext,
-        playGemini: (context, audioBase64) =>
-          playBase64Audio(context, audioBase64),
-        speakOnDevice,
-        isStale: () => generation !== speakGenerationRef.current,
-        onGeminiSource: (source) => {
-          geminiSourceRef.current = source;
-        },
-      });
-      if (generation !== speakGenerationRef.current) return;
-      setSpeakLoading(false);
-      setSpeakHint(outcome.hint);
-      setSpeakFailed(outcome.via === 'failed');
-    })();
-  };
 
   const runExplain = () => {
     if (state.status === 'loading') return;
@@ -171,35 +128,6 @@ export function ArticleExplainSheet({
 
   return (
     <BottomSheet
-      action={
-        <div className="flex shrink-0 flex-col items-end gap-0.5">
-          <Button
-            aria-busy={speakLoading}
-            aria-label="Nghe phát âm câu đã chọn"
-            className="min-h-11 min-w-11 shrink-0"
-            disabled={speakLoading}
-            onClick={speak}
-            size="icon"
-            type="button"
-            variant="outline"
-          >
-            {speakLoading ? (
-              <Loader2 aria-hidden="true" className="size-5 animate-spin" />
-            ) : (
-              <Volume2 aria-hidden="true" className="size-5" />
-            )}
-          </Button>
-          {speakFailed ? (
-            <span className="max-w-24 text-right text-[11px] leading-tight font-bold text-muted-foreground">
-              Máy không phát được âm thanh
-            </span>
-          ) : speakHint !== null ? (
-            <span className="max-w-28 text-right text-[11px] leading-tight font-bold text-muted-foreground">
-              {speakHint}
-            </span>
-          ) : null}
-        </div>
-      }
       onClose={onClose}
       returnFocus={() => triggerRef.current}
       title="Giải thích câu này"
@@ -210,12 +138,50 @@ export function ArticleExplainSheet({
             <p className="text-[11px] font-black tracking-[0.1em] text-muted-foreground uppercase">
               Câu đã chọn
             </p>
-            <p
-              className="mt-1 border-2 border-foreground bg-accent px-2 py-1.5 text-sm leading-snug font-bold"
-              lang="en"
-            >
-              {sentence}
-            </p>
+            <div className="mt-1 flex items-start gap-2">
+              <p
+                className="min-w-0 flex-1 border-2 border-foreground bg-accent px-2 py-1.5 text-sm leading-snug font-bold"
+                lang="en"
+              >
+                {sentence}
+              </p>
+              <Button
+                aria-busy={speakState === 'loading'}
+                aria-label="Nghe phát âm câu đã chọn"
+                className="min-h-11 min-w-11 shrink-0"
+                data-speaking={speakState === 'playing' ? 'true' : undefined}
+                disabled={speakState === 'loading'}
+                onClick={speak}
+                size="icon"
+                type="button"
+                variant="outline"
+              >
+                {speakState === 'loading' ? (
+                  <Loader2
+                    aria-hidden="true"
+                    className="size-5 animate-spin motion-reduce:animate-none"
+                  />
+                ) : (
+                  <Volume2
+                    aria-hidden="true"
+                    className={`size-5 ${
+                      speakState === 'playing'
+                        ? 'animate-pulse motion-reduce:animate-none'
+                        : ''
+                    }`}
+                  />
+                )}
+              </Button>
+            </div>
+            {speakFailed ? (
+              <p className="mt-1 text-right text-[11px] leading-tight font-bold text-muted-foreground">
+                Máy không phát được âm thanh
+              </p>
+            ) : speakHint !== null ? (
+              <p className="mt-1 text-right text-[11px] leading-tight font-bold text-muted-foreground">
+                {speakHint}
+              </p>
+            ) : null}
           </div>
 
           {state.status === 'offer' ? (

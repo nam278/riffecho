@@ -273,7 +273,7 @@ export function usePopupTranslationReadiness(
       setSnapshot(null);
       return;
     }
-    // The popup must stay video-free until the learner opens the Dịch tab;
+    // The popup must stay video-free until the learner opens the Hiển thị tab;
     // lookup and quick `/btw` never read the player or caption track.
     if (!active) {
       return;

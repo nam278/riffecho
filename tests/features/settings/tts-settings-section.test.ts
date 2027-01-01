@@ -54,7 +54,6 @@ describe('TtsSettingsSection (#232 mirror of Máy nghe)', () => {
   it('shows only the Ưu tiên AI toggle while pronunciation AI is off', async () => {
     const el = await renderSection();
 
-    expect(el.textContent).toContain('Phát âm');
     expect(el.textContent).toContain('Ưu tiên AI');
     expect(el.querySelector('[aria-label="Model phát âm Google Gemini"]')).toBeNull();
     expect(el.querySelector('[aria-label="Giọng đọc Google Gemini"]')).toBeNull();

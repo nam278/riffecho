@@ -5,7 +5,9 @@
  * overlay and the row under the player. This module is pure so the content
  * script and the Settings preview resolve the same CSS values without Chrome
  * or the DOM. Defaults keep white overlay text with YouTube's Drop Shadow
- * character edge, and a YouTube-themed flat row.
+ * character edge, and a YouTube-themed flat row whose EN/VI auto inks and
+ * weights follow the transcript defaults (EN 700, VI 500 italic; inks full
+ * and VI 75% light / 85% dark); only the base type size is larger.
  *
  * The resolver takes the resolved YouTube theme instead of reading
  * `--yt-spec-*` so auto colours are concrete and testable; the content script
@@ -80,8 +82,12 @@ export const PAGE_SUBTITLE_SHADOW_MAX = 100;
 export const PAGE_SUBTITLE_OPACITY_MIN = 0;
 export const PAGE_SUBTITLE_OPACITY_MAX = 100;
 
-/** v1.16 keeps the translation line slightly dimmer inside the player. */
-export const PAGE_SUBTITLE_OVERLAY_VI_OPACITY = 0.92;
+/** Default VI ink ratios, shared with the transcript's 75% light / 85% dark. */
+export const PAGE_SUBTITLE_VI_OPACITY_LIGHT = 0.75;
+export const PAGE_SUBTITLE_VI_OPACITY_DARK = 0.85;
+
+/** Overlay sits on a dark video: same 85% ratio as the dark transcript. */
+export const PAGE_SUBTITLE_OVERLAY_VI_OPACITY = PAGE_SUBTITLE_VI_OPACITY_DARK;
 
 export const PAGE_SUBTITLE_FONT_STACKS: Record<
   PageSubtitleFontFamily,
@@ -105,8 +111,8 @@ export const PAGE_SUBTITLE_FONT_STACKS: Record<
  */
 export const DEFAULT_PAGE_SUBTITLE_STYLE: PageSubtitleStyle = {
   en: {
-    fontFamily: 'inter',
-    fontWeight: 500,
+    fontFamily: 'nunito',
+    fontWeight: 700,
     italic: false,
     color: 'auto',
     sizePercent: 100,
@@ -114,8 +120,8 @@ export const DEFAULT_PAGE_SUBTITLE_STYLE: PageSubtitleStyle = {
     edge: 'auto',
   },
   vi: {
-    fontFamily: 'inter',
-    fontWeight: 400,
+    fontFamily: 'nunito',
+    fontWeight: 500,
     // Owner request 2026-12-15: Vietnamese subtitles default to italic.
     italic: true,
     color: 'auto',
@@ -308,15 +314,16 @@ export type ResolvedPageSubtitleStyle = {
   background: ResolvedPageSubtitleBackground;
 };
 
-/** v1.16 row colours: EN is text-primary, VI is text-secondary. */
+/** Row auto inks: EN is full primary ink, VI matches transcript (75%/85%). */
 const ROW_PRIMARY_TEXT_COLOR: Record<PageSubtitleResolvedTheme, string> = {
   light: '#0f0f0f',
   dark: '#f1f1f1',
 };
 
 const ROW_SECONDARY_TEXT_COLOR: Record<PageSubtitleResolvedTheme, string> = {
-  light: '#606060',
-  dark: '#aaaaaa',
+  // #0f0f0f at 75% over #ffffff and #f1f1f1 at 85% over #0f0f0f.
+  light: '#4b4b4b',
+  dark: '#cfcfcf',
 };
 
 type LineRole = 'primary' | 'secondary';

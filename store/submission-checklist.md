@@ -124,11 +124,11 @@ Markdown tables into the 1,000-character dashboard fields.
    score and no audio/transcript/diff is stored.
 3. Select a word or phrase (up to 500 characters) in the transcript or the
    subtitle row to open lookup. Lookup is on by default and can be disabled in
-   **Cài đặt → Thiết lập chung**. Google pronunciation is off by default; when
+   **Cài đặt → Chung**. Google pronunciation is off by default; when
    off, the card uses the downloaded Kitten TTS model (if present) and then the
    browser's on-device speech synthesis. Kitten TTS's model can be downloaded
    from Settings → Luyện tập and removed with **Xoá model Kitten**.
-4. The popup has the same five tabs; its lookup field works without a video.
+4. The popup has the same four tabs; its lookup field works without a video.
    `/btw` quick chat is optional and needs a configured provider. Its mic button
    speaks a question using the same Máy nghe engine (spoken text stays in the
    draft until Send); in the popup, without mic permission it shows a hint to

@@ -9,7 +9,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { act } from 'react-dom/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { SentenceList } from '@/screens/SentenceList';
+import { SentenceList, transcriptRowClass } from '@/screens/SentenceList';
+import type { TranscriptStyle } from '@riff/lib/transcript-style';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT =
   true;
@@ -20,7 +21,11 @@ const segments = [
   { id: 's2', startMs: 4000, endMs: 9000, text: 'second secret sentence' },
 ];
 
-async function renderList(concealed: boolean, onPlay: (i: number) => void) {
+async function renderList(
+  concealed: boolean,
+  onPlay: (i: number) => void,
+  transcriptStyle?: TranscriptStyle,
+) {
   const container = document.createElement('div');
   document.body.appendChild(container);
   const root = createRoot(container);
@@ -32,6 +37,7 @@ async function renderList(concealed: boolean, onPlay: (i: number) => void) {
         currentIndex: 0,
         onPlay,
         segments,
+        transcriptStyle,
       }),
     );
   });
@@ -76,6 +82,16 @@ describe('SentenceList Phát button (#210)', () => {
       button?.click();
     });
     expect(onPlay).toHaveBeenCalledWith(1);
+  });
+
+  it('keeps the active row readable in dark mode with a subtle tint', async () => {
+    expect(transcriptRowClass(true)).toContain('bg-secondary/70');
+    expect(transcriptRowClass(true)).toContain('dark:bg-secondary/20');
+    const container = await renderList(false, vi.fn());
+    const activeRow = container.querySelector('li > div');
+    expect(activeRow?.className).toContain('dark:bg-secondary/20');
+    const activeTime = activeRow?.querySelector('span.font-mono');
+    expect(activeTime?.className).toContain('dark:text-foreground');
   });
 
   it('concealed rows render no sentence text but keep the Phát button', async () => {
@@ -128,5 +144,37 @@ describe('SentenceList Phát button (#210)', () => {
     expect(container.querySelectorAll('li')[1]?.className).toContain(
       'contain-intrinsic-size:auto_3.75rem',
     );
+  });
+});
+
+describe('SentenceList transcript typography', () => {
+  it('applies the saved EN font style to the visible sentence', async () => {
+    const container = await renderList(false, vi.fn(), {
+      en: {
+        fontFamily: 'serif',
+        fontWeight: 800,
+        italic: true,
+        sizePercent: 125,
+      },
+      vi: {
+        fontFamily: 'inter',
+        fontWeight: 500,
+        italic: true,
+        sizePercent: 100,
+      },
+    });
+    const texts = [
+      ...container.querySelectorAll<HTMLElement>('[data-lookup-text]'),
+    ];
+    expect(texts).toHaveLength(2);
+    expect(texts[0]?.textContent).toBe('first hidden sentence');
+    expect(texts[0]?.style.fontFamily).toContain('Georgia');
+    expect(texts[0]?.style.fontWeight).toBe('800');
+    expect(texts[0]?.style.fontStyle).toBe('italic');
+    expect(texts[0]?.style.fontSize).toBe('17.5px');
+    // Active and inactive rows share the same ink and font style.
+    expect(texts[0]?.className).toBe(texts[1]?.className);
+    expect(texts[0]?.className).toContain('text-foreground');
+    expect(texts[0]?.style.cssText).toBe(texts[1]?.style.cssText);
   });
 });

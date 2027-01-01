@@ -12,10 +12,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { LookupResult } from '@riff/lib/lookup';
 
-vi.mock('@/platform/speech-synthesis', () => ({
-  speakOnDevice: vi.fn(async () => undefined),
+const speech = vi.hoisted(() => ({
+  speakOnDevice: vi.fn(
+    async (_text: string, _onEnd?: () => void): Promise<void> => undefined,
+  ),
   stopOnDeviceSpeech: vi.fn(),
 }));
+
+vi.mock('@/platform/speech-synthesis', () => speech);
 vi.mock('@/platform/tts-playback', () => ({
   unlockAudioContext: vi.fn(() => null),
   playBase64Audio: vi.fn(async () => ({ stop: vi.fn() })),
@@ -84,6 +88,11 @@ afterEach(async () => {
     });
   }
   document.body.innerHTML = '';
+  speech.speakOnDevice.mockReset();
+  speech.speakOnDevice.mockImplementation(
+    async (_text: string, _onEnd?: () => void): Promise<void> => undefined,
+  );
+  speech.stopOnDeviceSpeech.mockReset();
 });
 
 describe('LookupSheet no-gloss copy', () => {
@@ -508,5 +517,64 @@ describe('LookupSheet enter/exit motion', () => {
       );
     });
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('lookup speaker feedback', () => {
+  it('spins while the voice prepares and pulses while it plays until the utterance ends', async () => {
+    let finishSpeech: (() => void) | undefined;
+    let resolveSpeak: (() => void) | undefined;
+    speech.speakOnDevice.mockImplementationOnce(
+      (_text: string, onEnd?: () => void) =>
+        new Promise<void>((resolve) => {
+          finishSpeech = onEnd;
+          resolveSpeak = resolve;
+        }),
+    );
+    const container = await renderSheet(
+      resultWith([
+        { partOfSpeech: 'noun', definition: 'A greeting.', example: null },
+      ]),
+    );
+    const speaker = () =>
+      container.querySelector<HTMLButtonElement>(
+        'button[aria-label="Nghe phát âm hello"]',
+      );
+    expect(speaker()).not.toBeNull();
+    await act(async () => {
+      speaker()?.click();
+    });
+    for (let i = 0; i < 40 && resolveSpeak === undefined; i += 1) {
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      });
+    }
+    expect(resolveSpeak).toBeDefined();
+    expect(speaker()?.getAttribute('aria-busy')).toBe('true');
+    expect(speaker()?.disabled).toBe(true);
+    expect(speaker()?.querySelector('svg.animate-spin')).not.toBeNull();
+
+    await act(async () => {
+      resolveSpeak?.();
+    });
+    for (
+      let i = 0;
+      i < 40 && speaker()?.getAttribute('data-speaking') !== 'true';
+      i += 1
+    ) {
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      });
+    }
+    expect(speaker()?.getAttribute('aria-busy')).toBe('false');
+    expect(speaker()?.disabled).toBe(false);
+    expect(speaker()?.getAttribute('data-speaking')).toBe('true');
+    expect(speaker()?.querySelector('svg.animate-pulse')).not.toBeNull();
+
+    await act(async () => {
+      finishSpeech?.();
+    });
+    expect(speaker()?.hasAttribute('data-speaking')).toBe(false);
+    expect(speaker()?.querySelector('svg.animate-pulse')).toBeNull();
   });
 });

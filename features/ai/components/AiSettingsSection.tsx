@@ -62,15 +62,9 @@ function UsageMeterRow({
   );
 }
 
-/** Settings → AI: provider, key, model, effort and Go usage (ticket #33). */
-export function AiSettingsSection({
-  onClearCache,
-}: {
-  onClearCache: () => Promise<void>;
-}) {
+/** Settings → AI → Nhà cung cấp AI: provider, key, model, effort, usage. */
+export function AiSettingsSection() {
   const ai = useAiSettings();
-  const [cacheBusy, setCacheBusy] = useState(false);
-
   const efforts = ai.selectedModel?.efforts ?? [];
   const view = aiSettingsView({
     isManual: ai.isManual,
@@ -83,18 +77,6 @@ export function AiSettingsSection({
     const meter = ai.usage?.[key] ?? null;
     return meter === null ? [] : [{ key, meter }];
   });
-
-  const clearCache = async () => {
-    setCacheBusy(true);
-    try {
-      await onClearCache();
-      toast.success('Đã xoá cache AI.');
-    } catch {
-      toast.error('Không xoá được cache AI — thử lại.');
-    } finally {
-      setCacheBusy(false);
-    }
-  };
 
   return (
     <div className="flex flex-col gap-2.5">
@@ -153,87 +135,61 @@ export function AiSettingsSection({
       ) : null}
 
       {view.showUsage ? (
-      <div className="flex flex-col gap-1.5 rounded-lg border-2 border-foreground/20 bg-muted/40 p-2">
-        <div className="flex items-center justify-between gap-2">
-          <p className="text-[11px] font-black tracking-[0.08em] uppercase">
-            Usage
-          </p>
-          <Button
-            disabled={!ai.keyConfigured || ai.usageStatus === 'loading'}
-            onClick={ai.refreshUsage}
-            size="xs"
-            type="button"
-            variant="outline"
-          >
-            <RefreshCw aria-hidden="true" />
-            Kiểm tra key
-          </Button>
-        </div>
-
-        {!ai.keyConfigured ? (
-          <p className="text-[11px] leading-snug font-bold text-muted-foreground">
-            Lưu key để xem giới hạn 5 giờ, tuần và tháng của {ai.providerLabel}.
-          </p>
-        ) : ai.usageStatus === 'loading' ? (
-          <p className="text-[11px] font-bold text-muted-foreground">
-            Đang kiểm tra key…
-          </p>
-        ) : ai.usageStatus === 'error' ? (
-          <div className="flex flex-col gap-1">
-            <p className="text-[11px] leading-snug font-bold text-destructive">
-              {aiFailureCopy(ai.usageError ?? 'failed', ai.providerLabel)}
+        <div className="flex flex-col gap-1.5 rounded-lg border-2 border-foreground/20 bg-muted/40 p-2">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[11px] font-black tracking-[0.08em] uppercase">
+              Usage
             </p>
             <Button
-              className="self-start"
+              disabled={!ai.keyConfigured || ai.usageStatus === 'loading'}
               onClick={ai.refreshUsage}
               size="xs"
               type="button"
               variant="outline"
             >
               <RefreshCw aria-hidden="true" />
-              Thử lại
+              Kiểm tra key
             </Button>
           </div>
-        ) : usageMeters.length === 0 ? (
-          <p className="text-[11px] leading-snug font-bold text-muted-foreground">
-            Provider này không trả về số liệu usage. Key vẫn dùng được nếu
-            model chạy.
-          </p>
-        ) : (
-          <div className="flex flex-col gap-2">
-            {usageMeters.map(({ key, meter }) => (
-              <UsageMeterRow key={key} meter={meter} meterKey={key} />
-            ))}
-          </div>
-        )}
-      </div>
 
-      ) : null}
-
-      <div className="flex items-center justify-between gap-2 rounded-lg border-2 border-foreground/20 bg-muted/40 p-2">
-        <div className="min-w-0">
-          <p className="text-[11px] font-black tracking-[0.08em] uppercase">
-            Cache AI
-          </p>
-          <p className="text-[11px] leading-snug font-bold text-muted-foreground">
-            Xoá bản dịch AI và giải thích câu đã lưu trên máy này.
-          </p>
+          {!ai.keyConfigured ? (
+            <p className="text-[11px] leading-snug font-bold text-muted-foreground">
+              Lưu key để xem giới hạn 5 giờ, tuần và tháng của {ai.providerLabel}.
+            </p>
+          ) : ai.usageStatus === 'loading' ? (
+            <p className="text-[11px] font-bold text-muted-foreground">
+              Đang kiểm tra key…
+            </p>
+          ) : ai.usageStatus === 'error' ? (
+            <div className="flex flex-col gap-1">
+              <p className="text-[11px] leading-snug font-bold text-destructive">
+                {aiFailureCopy(ai.usageError ?? 'failed', ai.providerLabel)}
+              </p>
+              <Button
+                className="self-start"
+                onClick={ai.refreshUsage}
+                size="xs"
+                type="button"
+                variant="outline"
+              >
+                <RefreshCw aria-hidden="true" />
+                Thử lại
+              </Button>
+            </div>
+          ) : usageMeters.length === 0 ? (
+            <p className="text-[11px] leading-snug font-bold text-muted-foreground">
+              Provider này không trả về số liệu usage. Key vẫn dùng được nếu
+              model chạy.
+            </p>
+          ) : (
+            <div className="flex flex-col gap-2">
+              {usageMeters.map(({ key, meter }) => (
+                <UsageMeterRow key={key} meter={meter} meterKey={key} />
+              ))}
+            </div>
+          )}
         </div>
-        <Button
-          aria-label="Xoá cache AI"
-          disabled={cacheBusy}
-          onClick={() => {
-            void clearCache();
-          }}
-          className="text-foreground [&_svg]:text-destructive"
-          size="xs"
-          type="button"
-          variant="destructive"
-        >
-          <Trash2 aria-hidden="true" />
-          Xoá cache
-        </Button>
-      </div>
+      ) : null}
 
       <p className="rounded-md border-2 border-foreground/30 bg-muted/60 px-2 py-1.5 text-[11px] leading-snug font-bold text-muted-foreground">
         Key và system prompt tuỳ chỉnh chỉ lưu trong chrome.storage.local trên
@@ -255,6 +211,54 @@ export function AiSettingsSection({
           gửi credential sang host mới.
         </p>
       ) : null}
+    </div>
+  );
+}
+
+/** Settings → AI → Dữ liệu AI: clear persisted AI translations/explanations. */
+export function AiDataSection({
+  onClearCache,
+}: {
+  onClearCache: () => Promise<void>;
+}) {
+  const [cacheBusy, setCacheBusy] = useState(false);
+
+  const clearCache = async () => {
+    setCacheBusy(true);
+    try {
+      await onClearCache();
+      toast.success('Đã xoá cache AI.');
+    } catch {
+      toast.error('Không xoá được cache AI — thử lại.');
+    } finally {
+      setCacheBusy(false);
+    }
+  };
+
+  return (
+    <div className="flex items-center justify-between gap-2 rounded-lg border-2 border-foreground/20 bg-muted/40 p-2">
+      <div className="min-w-0">
+        <p className="text-[11px] font-black tracking-[0.08em] uppercase">
+          Cache AI
+        </p>
+        <p className="text-[11px] leading-snug font-bold text-muted-foreground">
+          Xoá bản dịch AI và giải thích câu đã lưu trên máy này.
+        </p>
+      </div>
+      <Button
+        aria-label="Xoá cache AI"
+        className="text-foreground [&_svg]:text-destructive"
+        disabled={cacheBusy}
+        onClick={() => {
+          void clearCache();
+        }}
+        size="xs"
+        type="button"
+        variant="destructive"
+      >
+        <Trash2 aria-hidden="true" />
+        Xoá cache
+      </Button>
     </div>
   );
 }

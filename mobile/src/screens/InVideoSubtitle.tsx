@@ -34,7 +34,7 @@ export function InVideoSubtitle({ view }: { view: SubtitleOverlayView }) {
     <section
       aria-label="Phụ đề RiffEcho"
       className="pointer-events-none absolute inset-x-0 bottom-0 z-10 text-center select-none"
-      data-riffecho-subtitle=""
+      data-riffecho-subtitle="in-video"
     >
       <div
         className="px-[7%] pb-1 text-center"

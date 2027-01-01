@@ -171,7 +171,7 @@ Homepage: https://github.com/nam278/riffecho
    **Ghi trong side panel Chrome** instead.
 3. Select a word in the transcript, the page subtitle row, or type it in the
    popup lookup field to open the lookup card. Lookup is on by default and can
-   be disabled in **Cài đặt → Thiết lập chung**. Google pronunciation is off by
+   be disabled in **Cài đặt → Chung**. Google pronunciation is off by
    default; without it the card uses on-device speech synthesis. Settings →
    Luyện tập also offers the optional on-device **Kitten TTS** model: download
    its seven static files (about 29 MB) from Hugging Face only from that button,
@@ -195,7 +195,7 @@ Homepage: https://github.com/nam278/riffecho
    microphone permission has not been granted yet, it points the learner to the
    side panel to grant it.
 5. No account, login, payment or invite code is required. The default visual
-   skin is Sổ tay; the five skins and five tabs live under **Cài đặt**.
+   skin is Sổ tay; the five skins and four tabs (Chung, Hiển thị, Luyện tập, AI) live under **Cài đặt**.
 
 ## Mobile app (iOS/Android) — separate declarations, not Chrome answers
 

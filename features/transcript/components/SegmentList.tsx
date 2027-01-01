@@ -6,6 +6,11 @@ import { dictationRowLabel } from '@/lib/dictation';
 import { formatTime } from '@/lib/format';
 import type { Segment } from '@/lib/messages';
 import { riffStatus, type Progress } from '@/lib/storage';
+import {
+  DEFAULT_TRANSCRIPT_STYLE,
+  transcriptLineCss,
+  type TranscriptStyle,
+} from '@/lib/transcript-style';
 import { cn } from '@/lib/utils';
 
 type SegmentListProps = {
@@ -35,6 +40,8 @@ type SegmentListProps = {
   checkedIds?: ReadonlySet<string>;
   /** Concealed mode: sentence ids the learner revealed with Xem đáp án. */
   revealedIds?: ReadonlySet<string>;
+  /** Global transcript typography; defaults to the shipped look. */
+  transcriptStyle?: TranscriptStyle;
 };
 
 const STATUS_LABEL = {
@@ -68,6 +75,7 @@ export const SegmentList = memo(function SegmentList({
   skippedIds,
   checkedIds,
   revealedIds,
+  transcriptStyle = DEFAULT_TRANSCRIPT_STYLE,
 }: SegmentListProps) {
   const listRef = useRef<HTMLUListElement>(null);
 
@@ -227,7 +235,7 @@ export const SegmentList = memo(function SegmentList({
                 className={cn(
                   'group flex w-full items-start gap-2.5 rounded-lg border-2 px-2.5 py-2 text-left transition-all select-text',
                   active
-                    ? 'comic-shadow-sm border-foreground bg-secondary/70'
+                    ? 'comic-shadow-sm border-foreground bg-secondary/70 dark:bg-secondary/20'
                     : 'border-transparent',
                 )}
               >
@@ -260,7 +268,8 @@ export const SegmentList = memo(function SegmentList({
                     <span
                       className={cn(
                         'font-mono tabular-nums',
-                        active && 'text-secondary-foreground',
+                        active &&
+                          'text-secondary-foreground dark:text-foreground',
                       )}
                     >
                       {formatTime(segment.startMs / 1000)}–{formatTime(segment.endMs / 1000)}
@@ -305,7 +314,7 @@ export const SegmentList = memo(function SegmentList({
                       <span
                         className={
                           active
-                            ? 'text-secondary-foreground'
+                            ? 'text-secondary-foreground dark:text-foreground'
                             : 'text-muted-foreground'
                         }
                       >
@@ -324,11 +333,14 @@ export const SegmentList = memo(function SegmentList({
                       <span
                         className={cn(
                           'mt-1 block text-sm leading-snug font-bold select-text',
-                          // The current row is a secondary tint; in the dark
-                          // skins the card's light ink does not read on it.
-                          active && 'text-secondary-foreground',
+                          // Same foreground ink on active and inactive rows;
+                          // the active row's tint and border carry the state.
+                          // Custom transcript font/size rides on the same
+                          // shared style for every row.
+                          'text-foreground',
                         )}
                         data-lookup-text=""
+                        style={transcriptLineCss(transcriptStyle.en, 14)}
                       >
                         {segment.text}
                       </span>
@@ -336,14 +348,16 @@ export const SegmentList = memo(function SegmentList({
                         <span
                           className={cn(
                             // Light italic, like the subtitle's VI line: weight
-                            // and slant tell it from the bold English on every
-                            // row, the current one included.
+                            // and slant separate it from the English line on every
+                            // row, the current one included. One bright-enough
+                            // ink in both active and inactive rows; dark mode
+                            // lifts it to 85% foreground so it stays readable
+                            // on the active tint and card.
                             'mt-0.5 block text-[13px] leading-snug font-medium italic select-none',
-                            active
-                              ? 'text-secondary-foreground/80 dark:text-secondary-foreground'
-                              : 'text-muted-foreground',
+                            'text-foreground/75 dark:text-foreground/85',
                           )}
                           lang="vi"
+                          style={transcriptLineCss(transcriptStyle.vi, 13)}
                         >
                           {translation}
                         </span>
@@ -351,11 +365,10 @@ export const SegmentList = memo(function SegmentList({
                         <span
                           className={cn(
                             'mt-0.5 block text-[11px] font-bold italic select-none',
-                            active
-                              ? 'text-secondary-foreground'
-                              : 'text-muted-foreground',
+                            'text-foreground/75 dark:text-foreground/85',
                           )}
                           lang="vi"
+                          style={transcriptLineCss(transcriptStyle.vi, 11)}
                         >
                           Đang dịch…
                         </span>

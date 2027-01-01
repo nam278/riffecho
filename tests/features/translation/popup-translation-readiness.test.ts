@@ -188,7 +188,7 @@ describe('popupTranslationReadiness', () => {
       'downloadable',
       'downloadable',
       'Cần tải gói',
-      'Cần tải gói dịch Anh → Việt; tải trong side panel → Dịch.',
+      'Cần tải gói dịch Anh → Việt; tải trong side panel → Hiển thị.',
     ],
     [
       'downloading',
@@ -340,7 +340,7 @@ describe('popupTranslationReadiness', () => {
     expect(downloadable).toMatchObject({
       status: 'downloadable',
       label: 'Cần tải gói',
-      hint: 'Video này không có bản dịch tiếng Việt. Cần tải gói on-device trong side panel → Dịch.',
+      hint: 'Video này không có bản dịch tiếng Việt. Cần tải gói on-device trong side panel → Hiển thị.',
     });
     expect(unavailable).toMatchObject({
       status: 'error',

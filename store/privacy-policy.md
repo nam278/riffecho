@@ -124,7 +124,7 @@ services needed for the features you use:
   is already available, or through the AI provider only when the effective
   translation source is AI or `auto` + Ưu tiên AI. Lookup never downloads a
   language pack and never calls AI silently. The page-wide lookup is optional; it
-  is enabled by default and can be turned off in **Settings → Thiết lập chung**.
+  is enabled by default and can be turned off in **Settings → Chung**.
   Lookup results are cached in the page/panel/popup session only.
   Selecting a multi-word phrase in the panel transcript, in the page
   subtitle strip, or on a page where page-wide lookup is on may instead
@@ -369,7 +369,7 @@ receive is what any browser visit to those pages would send them.
 
 ## Mobile app — local background audio (opt-in)
 
-On the mobile app only, **Cài đặt → Thiết lập chung → Phát nền ở Xem** is
+On the mobile app only, **Cài đặt → Chung → Phát nền ở Xem** is
 off by default. When you turn it on and watch a video in **Xem**, the app
 keeps the YouTube player's audio playing while the app is in the
 background or the screen is locked: iOS uses the app's audio background
@@ -417,7 +417,7 @@ modes and the default setting still stop audio in the background.
   saved origin.
 - **Content script on all sites** — optional page-wide lookup. It reacts only to
   your text selection when the feature is enabled and does not read or modify page
-  content otherwise. Turn it off in **Settings → Thiết lập chung**.
+  content otherwise. Turn it off in **Settings → Chung**.
 - **No remote code.** All JavaScript is bundled in the extension package. AI
   responses are data, not code.
 
@@ -490,7 +490,7 @@ xoá bằng **Xoá bài học** hoặc khi xoá video, kể cả khi app bỏ vi
 lâu không mở nhất để lấy chỗ, **Xoá cache AI** không xoá).
 **Chép prompt cho AI khác** không gửi gì. Không analytics, không
 quảng cáo, không bán dữ liệu. Tra từ toàn trang bật mặc định và có thể tắt trong
-**Cài đặt → Thiết lập chung**. Trên app mobile, tìm YouTube ở Home gửi từ khoá và
+**Cài đặt → Chung**. Trên app mobile, tìm YouTube ở Home gửi từ khoá và
 kênh (mã kênh hoặc `@handle`) hay playlist (mã playlist) bạn mở tới YouTube, khi
 bạn bấm; nút video trước, video kế và danh sách dưới video trong Player cũng
 đọc playlist hoặc kênh đó khi bạn bấm; riêng **Tự chuyển video** (mặc định tắt), khi bật, lúc hết video ở Xem

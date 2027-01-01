@@ -101,19 +101,18 @@ describe('activeSegmentIndexAt', () => {
     expect(activeSegmentIndexAt(SEGMENTS, 14_000)).toBe(2);
   });
 
-  it('returns -1 inside a long gap between segments', () => {
-    expect(activeSegmentIndexAt(SEGMENTS, 10_000)).toBe(-1);
-  });
-
-  it('keeps the last sentence through a short gap', () => {
+  it('keeps the last sentence through any gap between segments', () => {
+    expect(activeSegmentIndexAt(SEGMENTS, 3_999)).toBe(0);
+    expect(activeSegmentIndexAt(SEGMENTS, 9_000)).toBe(1);
+    expect(activeSegmentIndexAt(SEGMENTS, 10_000)).toBe(1);
+    expect(activeSegmentIndexAt(SEGMENTS, 11_999)).toBe(1);
+    expect(activeSegmentIndexAt(SEGMENTS, 12_000)).toBe(2);
+    // A short gap (0.5s) holds the same way.
     const close = [
       { id: 'seg_0', startMs: 0, endMs: 4_000, text: 'One' },
-      { id: 'seg_5500', startMs: 5_500, endMs: 9_000, text: 'Two' },
+      { id: 'seg_4500', startMs: 4_500, endMs: 9_000, text: 'Two' },
     ];
-    expect(activeSegmentIndexAt(close, 4_000)).toBe(0);
-    expect(activeSegmentIndexAt(close, 5_499)).toBe(0);
-    expect(activeSegmentIndexAt(close, 5_500)).toBe(1);
-    expect(activeSegmentIndexAt(close, 9_000)).toBe(-1);
+    expect(activeSegmentIndexAt(close, 4_250)).toBe(0);
   });
 
   it('returns -1 after the last segment ends', () => {

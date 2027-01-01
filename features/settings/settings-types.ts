@@ -2,6 +2,7 @@ import type { DeviceSpeechAvailability } from '@/lib/device-speech';
 import type { LiveTranscribeModelId } from '@/lib/live-transcribe';
 import type { LookupPreference } from '@/lib/lookup';
 import type { PageSubtitleStyle } from '@/lib/page-subtitle-style';
+import type { TranscriptStyle } from '@/lib/transcript-style';
 import type { ThemeMode, ThemeStyle } from '@/lib/storage';
 import type { TinyasrModelSnapshot } from '@/lib/tinyasr/core';
 import type {
@@ -95,6 +96,8 @@ export type SettingsSectionsProps = {
   onPageSubtitleInVideoChange: (inVideo: boolean) => void;
   pageSubtitleStyle: PageSubtitleStyle;
   onPageSubtitleStyleChange: (style: PageSubtitleStyle) => void;
+  transcriptStyle: TranscriptStyle;
+  onTranscriptStyleChange: (style: TranscriptStyle) => void;
   translation: TranslationSettings;
   lookup: LookupPreference;
   btw: BtwSettings;

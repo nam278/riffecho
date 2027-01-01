@@ -72,7 +72,7 @@ const THIRD_ACTION = 'w-full min-w-0 gap-0.5 px-0.5 text-[11px] font-black';
  * hidden until the learner checks or reveals the answer. Checking shows the
  * original sentence with an inline per-word diff and accuracy; Xem đáp án shows
  * the same diff without counting it and locks checking until Thử lại. Settings
- * → Thiết lập chung owns the global edge-extras tolerance; ignored edge extras
+ * → Chung owns the global edge-extras tolerance; ignored edge extras
  * render in a muted, non-error line. Only the answer area carries lookup hooks
  * once it is exposed. Rate + replay mirror the Luyện card (owner 2026-12-13):
  * speed lives in the Tuỳ chọn panel and replay shares the action row (with

@@ -1,6 +1,6 @@
 /**
  * Xoá hành trình two-step confirm (#179, spec §6.6). Shared by the Journey
- * tab and Settings → Thiết lập chung; copy verbatim from the extension's
+ * tab and Settings → Chung; copy verbatim from the extension's
  * reset confirmation. Only `game:dictation` is wiped — the parent owns the
  * actual reset through the game hook.
  */

@@ -515,11 +515,20 @@ describe('paragraph loa buttons injection (#223)', () => {
     expect(loa?.textContent).toBe('');
     expect(loa?.getAttribute('aria-label')).toBe('Nghe đoạn này');
     expect(loa?.getAttribute('aria-pressed')).toBe('false');
-    expect(loa?.querySelector('svg')).not.toBeNull();
+    expect(loa?.querySelector('svg.riffecho-loa-icon')).not.toBeNull();
+    expect(loa?.querySelector('svg.riffecho-loa-spinner')).not.toBeNull();
     // Same compact icon-only chip metrics as Dịch.
     const style = document.querySelector('style')?.textContent ?? '';
     expect(style).toContain('.riffecho-loa-btn');
     expect(style).toContain('width:34px');
+    // Loading swaps the volume mark for a spinner; playing pulses.
+    expect(style).toContain(
+      '.riffecho-loa-btn[aria-busy="true"] .riffecho-loa-spinner',
+    );
+    expect(style).toContain('@keyframes riffecho-chip-spin');
+    expect(style).toContain(
+      '.riffecho-loa-btn[data-speaking="true"] .riffecho-loa-icon',
+    );
   });
 
   it('posts each loa button its own paragraph: first and middle taps keep their index/text (#221 closure discipline)', () => {
@@ -599,6 +608,7 @@ describe('paragraph loa buttons injection (#223)', () => {
     const loading = loaButtons[0] as HTMLButtonElement;
     expect(loading.getAttribute('aria-pressed')).toBe('true');
     expect(loading.getAttribute('aria-busy')).toBe('true');
+    expect(loading.querySelector('.riffecho-loa-spinner')).not.toBeNull();
     // Loading stays enabled: a re-tap cancels the in-flight AI
     // request instead of waiting out the TTS timeout (#223 fix).
     expect(loading.disabled).toBe(false);

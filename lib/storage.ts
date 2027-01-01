@@ -91,6 +91,15 @@ import {
   type PageSubtitleStyle,
 } from './page-subtitle-style';
 import {
+  TRANSCRIPT_FONT_FAMILIES,
+  TRANSCRIPT_SIZE_MAX,
+  TRANSCRIPT_SIZE_MIN,
+  TRANSCRIPT_WEIGHT_MAX,
+  TRANSCRIPT_WEIGHT_MIN,
+  createDefaultTranscriptStyle,
+  type TranscriptStyle,
+} from './transcript-style';
+import {
   DEFAULT_TRANSLATION_SOURCE,
   type TranslationSource,
 } from './translation';
@@ -251,6 +260,8 @@ export type Settings = {
   pageSubtitleInVideo: boolean;
   /** v1.17 global appearance for the strip, both surfaces. */
   pageSubtitleStyle: PageSubtitleStyle;
+  /** 2027-01-02 global font style for transcript sentence EN/VI lines. */
+  transcriptStyle: TranscriptStyle;
   /** v1.24 panel surface; old profiles stay on the Chrome side panel. */
   panelSurface: PanelSurface;
   /** v1.24 in-page panel width in px; the host clamps it to 320–560. */
@@ -324,6 +335,7 @@ export const DEFAULT_SETTINGS: Settings = {
   pageSubtitle: true,
   pageSubtitleInVideo: false,
   pageSubtitleStyle: createDefaultPageSubtitleStyle(),
+  transcriptStyle: createDefaultTranscriptStyle(),
   panelSurface: DEFAULT_PANEL_SURFACE,
   inPagePanelWidth: DEFAULT_IN_PAGE_PANEL_WIDTH,
   lookupEnabled: true,
@@ -431,6 +443,7 @@ export function createDefaultIndex(): Index {
     settings: {
       ...DEFAULT_SETTINGS,
       pageSubtitleStyle: createDefaultPageSubtitleStyle(),
+      transcriptStyle: createDefaultTranscriptStyle(),
     },
   };
 }
@@ -737,14 +750,14 @@ const pageSubtitleHexColor = z
   .string()
   .regex(PAGE_SUBTITLE_HEX_COLOR_PATTERN, 'expected a #rrggbb colour');
 
-/** EN defaults to 500/normal and VI to 400/italic, so each line needs its own schema. */
+/** EN defaults to 700/normal and VI to 500/italic (transcript weights), so each line needs its own schema. */
 function pageSubtitleLineStyleSchema(
   defaultWeight: number,
   defaultItalic: boolean,
 ) {
   return z
     .object({
-      fontFamily: z.enum(PAGE_SUBTITLE_FONT_FAMILIES).default('inter'),
+      fontFamily: z.enum(PAGE_SUBTITLE_FONT_FAMILIES).default('nunito'),
       fontWeight: z
         .number()
         .int()
@@ -774,8 +787,8 @@ function pageSubtitleLineStyleSchema(
     .strict();
 }
 
-const pageSubtitleEnStyleSchema = pageSubtitleLineStyleSchema(500, false);
-const pageSubtitleViStyleSchema = pageSubtitleLineStyleSchema(400, true);
+const pageSubtitleEnStyleSchema = pageSubtitleLineStyleSchema(700, false);
+const pageSubtitleViStyleSchema = pageSubtitleLineStyleSchema(500, true);
 
 const pageSubtitleBackgroundSchema = z
   .object({
@@ -808,6 +821,42 @@ const pageSubtitleStyleSchema = z
   })
   .strict()
   .default(() => createDefaultPageSubtitleStyle());
+
+/** Transcript typography schema: EN defaults bold 700, VI medium italic 500. */
+function transcriptLineStyleSchema(
+  defaultWeight: number,
+  defaultItalic: boolean,
+) {
+  return z
+    .object({
+      fontFamily: z.enum(TRANSCRIPT_FONT_FAMILIES).default('inter'),
+      fontWeight: z
+        .number()
+        .int()
+        .min(TRANSCRIPT_WEIGHT_MIN)
+        .max(TRANSCRIPT_WEIGHT_MAX)
+        .default(defaultWeight),
+      italic: z.boolean().default(defaultItalic),
+      sizePercent: z
+        .number()
+        .min(TRANSCRIPT_SIZE_MIN)
+        .max(TRANSCRIPT_SIZE_MAX)
+        .default(100),
+    })
+    .strict();
+}
+
+const transcriptStyleSchema = z
+  .object({
+    en: transcriptLineStyleSchema(700, false).default(
+      () => createDefaultTranscriptStyle().en,
+    ),
+    vi: transcriptLineStyleSchema(500, true).default(
+      () => createDefaultTranscriptStyle().vi,
+    ),
+  })
+  .strict()
+  .default(() => createDefaultTranscriptStyle());
 
 const settingsShape = z
   .object({
@@ -882,6 +931,8 @@ const settingsShape = z
     pageSubtitleInVideo: z.boolean().default(false),
     // Optional so pre-v1.17 indexes get the v1.17 defaults; v1.23 edge auto.
     pageSubtitleStyle: pageSubtitleStyleSchema,
+    // Optional so pre-2027-01-02 indexes keep the existing transcript look.
+    transcriptStyle: transcriptStyleSchema,
     // Optional so indexes written before v1.24 keep the Chrome side panel.
     panelSurface: z.enum(PANEL_SURFACES).default(DEFAULT_PANEL_SURFACE),
     inPagePanelWidth: z
@@ -1126,6 +1177,7 @@ function salvageSettings(raw: unknown): Settings {
   return {
     ...DEFAULT_SETTINGS,
     pageSubtitleStyle: createDefaultPageSubtitleStyle(),
+    transcriptStyle: createDefaultTranscriptStyle(),
   };
 }
 

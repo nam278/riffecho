@@ -1,5 +1,5 @@
 /**
- * Pure view-model for Settings → Phụ đề (v1.17, issue #60; shared with
+ * Pure view-model for Settings → Hiển thị → Phụ đề (v1.17, issue #60; shared with
  * mobile's in-video subtitle settings 2026-12-15).
  *
  * Keeps the control labels, bounds, preview constants and full-style patches
@@ -96,8 +96,8 @@ export const PAGE_SUBTITLE_BANGERS_HINT =
  * Preview base sizes, in px, before `sizePercent` scaling.
  *
  * Row values mirror the live CSS desktop sizes (18/14; the ≤700px media query
- * uses 16/13). Overlay values are representative rather than exact: the live
- * overlay uses `clamp(18px, 1.65vw, 28px)` / `clamp(14px, 1.2vw, 20px)` and
+ * uses 16/14). Overlay values are representative rather than exact: the live
+ * overlay uses `clamp(16px, 1.5vw, 26px)` / `clamp(13px, 1.1vw, 18px)` and
  * the panel cannot know the player viewport, so the percentage stays
  * meaningful here without mirroring the clamp.
  */
@@ -105,7 +105,7 @@ export const PAGE_SUBTITLE_PREVIEW_BASE_PX: Record<
   PageSubtitleSurface,
   Record<PageSubtitleLineId, number>
 > = {
-  'in-video': { en: 22, vi: 17 },
+  'in-video': { en: 20, vi: 15 },
   below: { en: 18, vi: 14 },
 };
 

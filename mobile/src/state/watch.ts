@@ -5,32 +5,31 @@
  */
 import type { Segment } from '@riff/lib/messages';
 
-/** A pause this short keeps the last sentence lit, so it does not blink. */
-const HOLD_GAP_MS = 1500;
-
 /**
  * Index of the segment active at `timeMs`: the segment containing the clock
- * (`startMs <= timeMs < endMs`), or the one before a gap of at most
- * `HOLD_GAP_MS`. -1 when no sentence is active — before the first segment, in
- * a longer gap, after the last one, or for an empty transcript (spec §6.3).
+ * (`startMs <= timeMs < endMs`), or the last sentence started while between
+ * sentences — a gap never blanks the highlight or the Xem subtitle (matches
+ * the extension's `playingSegmentId`). -1 before the first segment, after the
+ * last one ends, or for an empty transcript (spec §6.3).
  */
 export function activeSegmentIndexAt(
   segments: readonly Segment[],
   timeMs: number,
 ): number {
+  let started = -1;
   for (let index = 0; index < segments.length; index += 1) {
     const segment = segments[index];
     if (timeMs < segment.startMs) {
-      const previous = segments[index - 1];
-      return previous && segment.startMs - previous.endMs <= HOLD_GAP_MS
-        ? index - 1
-        : -1;
+      break;
     }
     if (timeMs < segment.endMs) {
       return index;
     }
+    started = index;
   }
-  return -1;
+  // Hold the last started sentence through a gap to the next one; after the
+  // final sentence ends, nothing is active.
+  return started >= 0 && started < segments.length - 1 ? started : -1;
 }
 
 /**

@@ -17,8 +17,40 @@
  */
 import { SpeechSynthesis } from '@capgo/capacitor-speech-synthesis';
 
-export async function speakOnDevice(text: string): Promise<void> {
-  await speakOnDeviceWithId(text);
+export async function speakOnDevice(
+  text: string,
+  onEnd?: () => void,
+): Promise<void> {
+  if (onEnd === undefined) {
+    await speakOnDeviceWithId(text);
+    return;
+  }
+  let utteranceId: string | null = null;
+  let pending = true;
+  let finished = false;
+  let unsubscribe: (() => void) | null = null;
+  const finish = () => {
+    if (finished) return;
+    finished = true;
+    unsubscribe?.();
+    onEnd();
+  };
+  // Subscribe before speaking: the end event can land right behind a very
+  // short utterance. Events while the id is still pending belong to the
+  // previous cancelled utterance (#223 switch race), so wait for the id.
+  unsubscribe = addOnDeviceSpeechEndListener((id) => {
+    if (finished || pending) return;
+    if (id !== undefined && id !== utteranceId) return;
+    finish();
+  });
+  try {
+    utteranceId = await speakOnDeviceWithId(text);
+    pending = false;
+  } catch (error) {
+    finished = true;
+    unsubscribe();
+    throw error;
+  }
 }
 
 /**

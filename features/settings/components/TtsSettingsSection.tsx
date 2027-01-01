@@ -41,10 +41,6 @@ export function TtsSettingsSection() {
 
   return (
     <div className="flex flex-col gap-2.5">
-      <p className="text-[11px] font-black tracking-[0.08em] text-muted-foreground uppercase">
-        Phát âm
-      </p>
-
       <PreferenceToggle
         checked={tts.ttsEnabled}
         hint="Dùng cho nút loa trong thẻ tra từ, không đổi bản dịch."

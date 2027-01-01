@@ -67,12 +67,12 @@ export function articleTranslationUnavailableReason(
   settings: ArticleTranslateSettings,
 ): string {
   if (!settings.translationEnabled) {
-    return 'Chưa bật dịch. Bật dịch trong Cài đặt → Dịch rồi bấm Dịch lại.';
+    return 'Chưa bật dịch. Bật dịch trong Cài đặt → Hiển thị rồi bấm Dịch lại.';
   }
   if (settings.translationSource === 'youtube') {
-    return 'Nguồn dịch đang chọn là YouTube, không áp dụng cho bài báo. Chọn nguồn AI (hoặc Tự động + Ưu tiên AI) trong Cài đặt → Dịch.';
+    return 'Nguồn dịch đang chọn là YouTube, không áp dụng cho bài báo. Chọn nguồn AI (hoặc Tự động + Ưu tiên AI) trong Cài đặt → Hiển thị.';
   }
-  return 'Chưa đủ điều kiện dịch bằng AI. Bật Ưu tiên AI trong Cài đặt → Dịch và cấu hình AI trong Cài đặt → AI.';
+  return 'Chưa đủ điều kiện dịch bằng AI. Bật Ưu tiên AI trong Cài đặt → Hiển thị và cấu hình AI trong Cài đặt → AI.';
 }
 
 export async function translateArticleParagraph(input: {

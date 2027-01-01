@@ -3,8 +3,8 @@
  * video, mode row (Xem / Luyện / Nghe chép, extension order). Watch shows
  * the transcript with highlight, tap-to-seek and auto-scroll plus the
  * in-video subtitle overlay (owner request 2026-12-15: current sentence
- * EN + VI when translation is on, styled by Settings → Phụ đề; Xem only,
- * hidden in Nghe chép/Luyện, suspected ads, gaps, or when turned off);
+ * EN + VI when translation is on, styled by Settings → Hiển thị → Phụ đề; Xem only,
+ * hidden in Nghe chép/Luyện, suspected ads, before the first/after the last sentence, or when turned off);
  * dictation shows the DictationCard (answer hidden until
  * check/reveal); Luyện shows the one-sentence DrillCard (sample → record
  * → Máy nghe → Kiểm tra) — all over one-pass loop playback. On a video
@@ -104,7 +104,12 @@ import { VideoSheet } from '@/screens/VideoSheet';
 import { DictationGamePortrait } from '@/game/DictationGamePortrait';
 import { dictationGamePortraitKeyForEntityId } from '@/game/art';
 import { useHeldUntilTapEnds } from '@/state/use-held-until-tap-ends';
+import {
+  DEFAULT_TRANSCRIPT_STYLE,
+  transcriptLineCss,
+} from '@riff/lib/transcript-style';
 import { InVideoSubtitle } from '@/screens/InVideoSubtitle';
+import { BelowVideoSubtitle } from '@/screens/BelowVideoSubtitle';
 import { BtwSheet } from '@/screens/BtwSheet';
 import { UpNextCard } from '@/screens/UpNextCard';
 import { LookupSheet } from '@/screens/LookupSheet';
@@ -622,8 +627,8 @@ export function PlayerScreen({
             aiManualBaseUrl: '',
           },
   });
-  // A silent gap between sentences keeps the last one's translation bar:
-  // only the highlight and the overlay go quiet.
+  // A silent gap between sentences keeps the last one's translation bar;
+  // the active row and both subtitles also hold that sentence until the next starts.
   const lastWatchRef = useRef<Segment | null>(null);
   if (!watching) lastWatchRef.current = null;
   else if (activeWatchSegment !== null) {
@@ -2189,11 +2194,15 @@ export function PlayerScreen({
       ? dictation.segment
       : null;
 
-  // In-video subtitle overlay (owner request 2026-12-15): Xem only, the
-  // active sentence + its VI translation when available, styled with the
-  // extension's in-video subtitle style. Hidden during Nghe chép/Luyện,
-  // suspected ads, gaps, or when the learner turns subtitles off.
-  const subtitleOverlay =
+  // Xem subtitles: the shared `pageSubtitleInVideo` placement chooses the
+  // in-video overlay or the row under the frame (owner request 2027-01-01).
+  // Visibility stays Xem-only and hidden during Nghe chép/Luyện, suspected
+  // ads, before the first/after the last sentence, or when the learner turns
+  // subtitles off; sentence gaps keep the last active sentence.
+  const subtitleInVideo = readyPlayer?.pageSubtitleInVideo ?? false;
+  const transcriptStyle =
+    readyPlayer?.transcriptStyle ?? DEFAULT_TRANSCRIPT_STYLE;
+  const subtitleView =
     readyPlayer !== null
       ? resolveSubtitleOverlay({
           enabled: readyPlayer.pageSubtitle,
@@ -2206,6 +2215,7 @@ export function PlayerScreen({
           theme: document.documentElement.classList.contains('dark')
             ? 'dark'
             : 'light',
+          surface: subtitleInVideo ? 'in-video' : 'below',
         })
       : null;
 
@@ -2502,8 +2512,10 @@ export function PlayerScreen({
                 )}
               </div>
             </div>
-          ) : subtitleOverlay !== null && autoNext.card === null ? (
-            <InVideoSubtitle view={subtitleOverlay} />
+          ) : subtitleInVideo &&
+            subtitleView !== null &&
+            autoNext.card === null ? (
+            <InVideoSubtitle view={subtitleView} />
           ) : null}
           {autoNext.card !== null ? (
             <UpNextCard
@@ -2529,6 +2541,14 @@ export function PlayerScreen({
           ) : null}
         </div>
       </div>
+
+      {!subtitleInVideo &&
+      !fullscreenStage &&
+      subtitleView !== null &&
+      errorNotice === null &&
+      autoNext.card === null ? (
+        <BelowVideoSubtitle view={subtitleView} />
+      ) : null}
 
       {/* Says the card once, and why auto-next stopped. */}
       <p className="sr-only" data-up-next-announcement="" role="status">
@@ -2869,6 +2889,7 @@ export function PlayerScreen({
                 playDisabled={player.status !== 'ready' || soundBlocked}
                 progress={storedProgress}
                 segments={segments}
+                transcriptStyle={transcriptStyle}
               />
             </div>
           </div>
@@ -2976,6 +2997,7 @@ export function PlayerScreen({
                 skippedIds={queueIds.skipped}
                 onPlay={playDictationRow}
                 playDisabled={player.status !== 'ready' || soundBlocked}
+                transcriptStyle={transcriptStyle}
               />
             </div>
           </div>
@@ -3009,7 +3031,9 @@ export function PlayerScreen({
                   <span className="flex shrink-0 flex-col items-center gap-2">
                     <span
                       className={`font-mono text-xs font-extrabold tabular-nums ${
-                        active ? 'text-secondary-foreground' : ''
+                        active
+                          ? 'text-secondary-foreground dark:text-foreground'
+                          : ''
                       }`}
                     >
                       {formatTimeMs(segment.startMs)}
@@ -3022,21 +3046,19 @@ export function PlayerScreen({
                   </span>
                   <span className="flex min-w-0 flex-1 flex-col">
                     <span
-                      className={`leading-snug font-bold ${
-                        active ? 'text-secondary-foreground' : ''
-                      }`}
+                      // The same foreground ink on active and inactive rows;
+                      // the active tint and border carry the state.
+                      className="leading-snug font-bold text-foreground"
                       data-lookup-text=""
+                      style={transcriptLineCss(transcriptStyle.en, 16)}
                     >
                       {segment.text}
                     </span>
                     {rowVi !== null ? (
                       <span
-                        className={`mt-0.5 text-sm leading-snug font-medium italic ${
-                          active
-                            ? 'text-secondary-foreground/80 dark:text-secondary-foreground'
-                            : 'text-muted-foreground'
-                        }`}
+                        className="mt-0.5 text-sm leading-snug font-medium italic text-foreground/75 dark:text-foreground/85"
                         lang="vi"
+                        style={transcriptLineCss(transcriptStyle.vi, 14)}
                       >
                         {rowVi}
                       </span>

@@ -65,13 +65,13 @@ export function lookupGlossHintCopy(
 ): string {
   switch (hint) {
     case 'ai-missing-key':
-      return 'AI chưa sẵn sàng: kiểm tra API key, Base URL và Model ID trong Cài đặt → AI, hoặc tải gói on-device trong Cài đặt → Dịch.';
+      return 'AI chưa sẵn sàng: kiểm tra API key, Base URL và Model ID trong Cài đặt → AI, hoặc tải gói on-device trong Cài đặt → Hiển thị.';
     case 'ai-failed':
       return 'AI không dịch được. Kiểm tra Cài đặt → AI, hoặc dùng on-device.';
     case 'on-device-unavailable':
-      return 'Máy chưa có gói dịch Anh → Việt. Tải trong Cài đặt → Dịch, hoặc bật AI.';
+      return 'Máy chưa có gói dịch Anh → Việt. Tải trong Cài đặt → Hiển thị, hoặc bật AI.';
     case 'on-device-failed':
-      return 'Không dịch được trên máy. Thử lại, hoặc bật AI trong Cài đặt → Dịch.';
+      return 'Không dịch được trên máy. Thử lại, hoặc bật AI trong Cài đặt → Hiển thị.';
     default:
       return 'Không có nghĩa tiếng Việt cho lựa chọn này.';
   }

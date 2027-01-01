@@ -190,7 +190,7 @@ export async function loadViTrack(
   return { ok: false, reason: 'fetch-failed' };
 }
 
-/** Settings → Dịch "Xoá cache bản dịch": every `mobile:vi:*` record. */
+/** Settings → Hiển thị → Bản dịch "Xoá cache bản dịch": every `mobile:vi:*` record. */
 export async function clearViTranslationCaches(
   area: StorageAreaLike = mobileStorageArea,
 ): Promise<void> {

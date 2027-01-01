@@ -1,9 +1,9 @@
 /**
- * Settings (mobile spec §6.7): five tabs in extension order — Thiết lập
- * chung, Dịch, Phụ đề, Luyện tập, AI. Phụ đề (owner request
- * 2026-12-15) styles mobile's in-video subtitle overlay with the same
- * style fields as the extension; there is no under-player row or
- * placement toggle on mobile. Thiết lập chung owns the P1 core — theme,
+ * Settings (mobile spec §6.7): four tabs — Chung, Hiển thị, Luyện tập,
+ * AI. Hiển thị groups Bản dịch, Phụ đề and Transcript; Phụ đề
+ * (owner request 2026-12-15, row added 2027-01-01) styles both the
+ * in-video overlay and the under-player row with the shared extension
+ * style fields and placement toggle. Chung owns the P1 core — theme,
  * all five extension skins, auto-scroll, opt-in **Phát nền ở Xem**
  * (mobile spec §8.8), game toggle, edge-extras tolerance, storage usage +
  * two-step wipe. Luyện tập owns the Máy nghe engine
@@ -53,6 +53,7 @@ import type {
 } from '@riff/lib/storage';
 
 import { PreferenceToggle } from '@riff/components/PreferenceToggle';
+import { SettingsGroup } from '@riff/components/SettingsGroup';
 import { KittenTtsSettingsCard } from '@riff/components/KittenTtsSettingsCard';
 import { TinyasrSettingsCard } from '@riff/components/TinyasrSettingsCard';
 import { kittenTtsSettingsView } from '@riff/lib/kitten-tts/view';
@@ -110,6 +111,7 @@ import {
 import { BtwPromptField } from '@/screens/BtwPromptField';
 import { LessonSettings } from '@/screens/LessonSettings';
 import { PageSubtitleSettings } from '@/screens/PageSubtitleSettings';
+import { TranscriptSettings } from '@/screens/TranscriptSettings';
 import { ResetJourney } from '@/screens/ResetJourney';
 import {
   geminiKeyStatusView,
@@ -315,22 +317,20 @@ export function SettingsScreen({
         }}
         value={tab}
       >
-        {/* Extension SettingsContent tab strip: boxed comic-shadow list,
-            equal flex-1 triggers. Mobile deltas: 44pt triggers (spec §10)
-            instead of the desktop h-6, and 12px instead of the desktop
-            11px — all five tabs show at 360px, and at 320px with 11px. */}
+        {/* Four balanced equal triggers (owner request 2027-01-01):
+            boxed comic list like the extension, with 44pt targets and a
+            clear primary active state. */}
         <TabsList
           aria-label="Mục cài đặt"
-          className="comic-shadow-sm mx-4 mt-3 flex h-auto! min-h-11 w-[calc(100%-2rem)] min-w-0 shrink-0 justify-start overflow-x-auto overscroll-x-contain rounded-lg border-2 border-foreground bg-muted/60 p-0.5 [scrollbar-width:thin]"
+          className="comic-shadow-sm mx-4 mt-3 flex h-auto! min-h-11 w-[calc(100%-2rem)] min-w-0 shrink-0 rounded-lg border-2 border-foreground bg-muted/60 p-0.5"
         >
           {SETTINGS_TABS.map((entry) => (
             <TabsTrigger
-              className="min-h-11 min-w-fit flex-1 rounded-md px-1 text-xs font-black max-[359px]:px-0.5 max-[359px]:text-[11px]"
+              className="min-h-11 min-w-0 flex-1 rounded-md px-1 text-xs font-black whitespace-nowrap data-active:bg-primary data-active:text-primary-foreground dark:data-active:bg-primary dark:data-active:text-primary-foreground"
               key={entry.id}
               value={entry.id}
             >
-              {/* Short labels (AI) still get a 44pt-wide tab. */}
-              <span className="min-w-[34px] text-center">{entry.label}</span>
+              {entry.label}
             </TabsTrigger>
           ))}
         </TabsList>
@@ -354,143 +354,143 @@ export function SettingsScreen({
               }}
             />
           ) : (
-            <div className="flex flex-col gap-2.5">
-              <Field label="Kiểu">
-                <Segmented
-                  ariaLabel="Kiểu giao diện"
-                  oneRow
-                  onChange={(value) => patchSettings({ themeStyle: value })}
-                  options={SKIN_OPTIONS}
-                  value={settings.themeStyle}
-                />
-              </Field>
-              <Field label="Chế độ">
-                <Segmented
-                  ariaLabel="Chế độ sáng tối"
-                  onChange={(value) => patchSettings({ theme: value })}
-                  options={THEME_OPTIONS}
-                  value={settings.theme}
-                />
-              </Field>
-
-              <Separator />
-
-              <PreferenceToggle
-                checked={settings.autoScroll}
-                hint="Ở Xem, danh sách tự cuộn theo câu đang phát."
-                label="Tự cuộn transcript"
-                onChange={(checked) =>
-                  patchSettings({ autoScroll: checked })
-                }
-              />
-
-              <PreferenceToggle
-                checked={settings.pauseVideoOnLookup}
-                hint="Video dừng khi mở kết quả tra từ và phát tiếp khi đóng."
-                label="Dừng video khi tra từ"
-                onChange={(checked) =>
-                  patchSettings({ pauseVideoOnLookup: checked })
-                }
-              />
-
-              <PreferenceToggle
-                checked={settings.backgroundAudio}
-                hint="Video ở Xem vẫn ra tiếng khi ẩn app hoặc khoá máy."
-                label="Phát nền ở Xem"
-                onChange={(checked) => {
-                  if (checked) {
-                    void requestBackgroundAudioNotificationPermission();
-                  }
-                  patchSettings({ backgroundAudio: checked });
-                }}
-              />
-
-              <PreferenceToggle
-                checked={settings.autoNext}
-                hint="Hết video ở Xem thì phát video kế tiếp của playlist hoặc kênh; app tự hỏi YouTube danh sách và video đó. Hàng chờ tự phát cả khi tắt: app tải video đã xếp."
-                label="Tự chuyển video"
-                onChange={(checked) => patchSettings({ autoNext: checked })}
-              />
-
-              <Separator />
-
-              <PreferenceToggle
-                checked={settings.dictationIgnoreEdgeExtras}
-                hint="Tiếng có thể lệch phụ đề một hai từ: thiếu hay thừa ở đầu/cuối câu không tính lỗi."
-                label="Bỏ qua từ lệch đầu/cuối"
-                onChange={(checked) =>
-                  patchSettings({ dictationIgnoreEdgeExtras: checked })
-                }
-              />
-              <PreferenceToggle
-                checked={settings.dictationGame}
-                hint="Chép câu để đi hành trình Tây Du Ký. Tắt sẽ ẩn tab Hành trình, hồ sơ vẫn giữ."
-                label="Game Nghe chép"
-                onChange={(checked) =>
-                  patchSettings({ dictationGame: checked })
-                }
-              />
-
-              {onOpenLibrary !== undefined ? (
-                <Button
-                  className="h-auto min-h-11 w-full justify-start gap-3 px-3 py-2.5 text-left whitespace-normal"
-                  onClick={onOpenLibrary}
-                  type="button"
-                  variant="outline"
-                >
-                  <BookOpenText aria-hidden="true" className="size-5 shrink-0" />
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-sm font-black">
-                      {DICTATION_GAME_LIBRARY_TITLE}
-                    </span>
-                    {gameCollections !== null &&
-                    dictationGameLibraryHasContent(
-                      gameCollections.scriptures,
-                      gameCollections.ngos,
-                    ) ? (
-                      <span
-                        aria-live="polite"
-                        className="block text-xs font-black text-muted-foreground tabular-nums"
-                      >
-                        {dictationGameLibrarySummary(
-                          gameCollections.scriptures,
-                          gameCollections.ngos,
-                        )}
-                      </span>
-                    ) : null}
-                    <span className="block text-[11px] leading-snug font-bold text-muted-foreground">
-                      {DICTATION_GAME_LIBRARY_SETTINGS_HINT}
-                    </span>
-                  </span>
-                  <ChevronRight
-                    aria-hidden="true"
-                    className="size-4 shrink-0 text-muted-foreground"
+            <div className="flex flex-col gap-4">
+              <SettingsGroup title="Giao diện">
+                <Field label="Kiểu">
+                  <Segmented
+                    ariaLabel="Kiểu giao diện"
+                    oneRow
+                    onChange={(value) => patchSettings({ themeStyle: value })}
+                    options={SKIN_OPTIONS}
+                    value={settings.themeStyle}
                   />
-                </Button>
-              ) : null}
+                </Field>
+                <Field label="Chế độ">
+                  <Segmented
+                    ariaLabel="Chế độ sáng tối"
+                    onChange={(value) => patchSettings({ theme: value })}
+                    options={THEME_OPTIONS}
+                    value={settings.theme}
+                  />
+                </Field>
+              </SettingsGroup>
 
-              {onResetGame !== undefined ? (
-                <ResetJourney
-                  onReset={async () => {
-                    const persisted = await onResetGame();
-                    if (persisted) {
-                      const fresh = createDefaultDictationGameProfile(0);
-                      setGameCollections({
-                        scriptures: fresh.journey.scriptures,
-                        ngos: fresh.journey.ngos,
-                      });
+              <SettingsGroup title="Xem video">
+                <PreferenceToggle
+                  checked={settings.autoScroll}
+                  hint="Ở Xem, danh sách tự cuộn theo câu đang phát."
+                  label="Tự cuộn transcript"
+                  onChange={(checked) =>
+                    patchSettings({ autoScroll: checked })
+                  }
+                />
+
+                <PreferenceToggle
+                  checked={settings.pauseVideoOnLookup}
+                  hint="Video dừng khi mở kết quả tra từ và phát tiếp khi đóng."
+                  label="Dừng video khi tra từ"
+                  onChange={(checked) =>
+                    patchSettings({ pauseVideoOnLookup: checked })
+                  }
+                />
+
+                <PreferenceToggle
+                  checked={settings.backgroundAudio}
+                  hint="Video ở Xem vẫn ra tiếng khi ẩn app hoặc khoá máy."
+                  label="Phát nền ở Xem"
+                  onChange={(checked) => {
+                    if (checked) {
+                      void requestBackgroundAudioNotificationPermission();
                     }
-                    return persisted;
+                    patchSettings({ backgroundAudio: checked });
                   }}
                 />
-              ) : null}
 
-              <Separator />
+                <PreferenceToggle
+                  checked={settings.autoNext}
+                  hint="Hết video ở Xem thì phát video kế tiếp của playlist hoặc kênh; app tự hỏi YouTube danh sách và video đó. Hàng chờ tự phát cả khi tắt: app tải video đã xếp."
+                  label="Tự chuyển video"
+                  onChange={(checked) => patchSettings({ autoNext: checked })}
+                />
+              </SettingsGroup>
 
-              <section>
-                <h2 className="mb-2 text-[11px] font-black tracking-[0.08em] text-muted-foreground uppercase">
-                  Dữ liệu trên máy
-                </h2>
+              <SettingsGroup title="Học & trò chơi">
+                <PreferenceToggle
+                  checked={settings.dictationIgnoreEdgeExtras}
+                  hint="Tiếng có thể lệch phụ đề một hai từ: thiếu hay thừa ở đầu/cuối câu không tính lỗi."
+                  label="Bỏ qua từ lệch đầu/cuối"
+                  onChange={(checked) =>
+                    patchSettings({ dictationIgnoreEdgeExtras: checked })
+                  }
+                />
+                <PreferenceToggle
+                  checked={settings.dictationGame}
+                  hint="Chép câu để đi hành trình Tây Du Ký. Tắt sẽ ẩn tab Hành trình, hồ sơ vẫn giữ."
+                  label="Game Nghe chép"
+                  onChange={(checked) =>
+                    patchSettings({ dictationGame: checked })
+                  }
+                />
+
+                {onOpenLibrary !== undefined ? (
+                  <Button
+                    className="h-auto min-h-11 w-full justify-start gap-3 px-3 py-2.5 text-left whitespace-normal"
+                    onClick={onOpenLibrary}
+                    type="button"
+                    variant="outline"
+                  >
+                    <BookOpenText
+                      aria-hidden="true"
+                      className="size-5 shrink-0"
+                    />
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-black">
+                        {DICTATION_GAME_LIBRARY_TITLE}
+                      </span>
+                      {gameCollections !== null &&
+                      dictationGameLibraryHasContent(
+                        gameCollections.scriptures,
+                        gameCollections.ngos,
+                      ) ? (
+                        <span
+                          aria-live="polite"
+                          className="block text-xs font-black text-muted-foreground tabular-nums"
+                        >
+                          {dictationGameLibrarySummary(
+                            gameCollections.scriptures,
+                            gameCollections.ngos,
+                          )}
+                        </span>
+                      ) : null}
+                      <span className="block text-[11px] leading-snug font-bold text-muted-foreground">
+                        {DICTATION_GAME_LIBRARY_SETTINGS_HINT}
+                      </span>
+                    </span>
+                    <ChevronRight
+                      aria-hidden="true"
+                      className="size-4 shrink-0 text-muted-foreground"
+                    />
+                  </Button>
+                ) : null}
+
+                {onResetGame !== undefined ? (
+                  <ResetJourney
+                    onReset={async () => {
+                      const persisted = await onResetGame();
+                      if (persisted) {
+                        const fresh = createDefaultDictationGameProfile(0);
+                        setGameCollections({
+                          scriptures: fresh.journey.scriptures,
+                          ngos: fresh.journey.ngos,
+                        });
+                      }
+                      return persisted;
+                    }}
+                  />
+                ) : null}
+              </SettingsGroup>
+
+              <SettingsGroup title="Dữ liệu trên máy">
                 <div className="flex min-h-[44px] items-center justify-between gap-3">
                   <span className="font-bold">Dung lượng đã dùng</span>
                   <span className="font-black tabular-nums">
@@ -532,121 +532,103 @@ export function SettingsScreen({
                     </div>
                   </div>
                 )}
-              </section>
+              </SettingsGroup>
             </div>
           )}
         </TabsContent>
 
-        {SETTINGS_TABS.filter((entry) => entry.id !== 'general').map(
-          (entry) =>
-            entry.id === 'speak' ? (
-              <TabsContent
-                className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-[calc(0.75rem+var(--tab-bar-clearance))]"
-                key={entry.id}
-                value="speak"
-              >
-                {settings === null ? (
-                  <SettingsLoadBlock
-                    loadFailed={loadFailed}
-                    onRetry={() => {
-                      setLoadFailed(false);
-                      setLoadNonce((n) => n + 1);
-                    }}
-                  />
-                ) : (
-                  <SpeakingSection
-                    onOpenAiTab={() => setTab('ai')}
-                    onPatch={patchSettings}
-                    onRevealed={revealed}
-                    reveal={reveal}
-                    settings={settings}
-                    storage={storage}
-                  />
-                )}
-              </TabsContent>
-            ) : entry.id === 'subtitle' ? (
-              <TabsContent
-                className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-[calc(0.75rem+var(--tab-bar-clearance))]"
-                key={entry.id}
-                value="subtitle"
-              >
-                {settings === null ? (
-                  <SettingsLoadBlock
-                    loadFailed={loadFailed}
-                    onRetry={() => {
-                      setLoadFailed(false);
-                      setLoadNonce((n) => n + 1);
-                    }}
-                  />
-                ) : (
-                  <PageSubtitleSettings
-                    onPageSubtitleChange={(enabled) =>
-                      patchSettings({ pageSubtitle: enabled })
-                    }
-                    onStyleChange={(style) =>
-                      patchSettings({ pageSubtitleStyle: style })
-                    }
-                    pageSubtitle={settings.pageSubtitle}
-                    style={settings.pageSubtitleStyle}
-                    theme={
-                      resolveDark(
-                        settings.theme,
-                        typeof window !== 'undefined' &&
-                          window.matchMedia('(prefers-color-scheme: dark)')
-                            .matches,
-                      )
-                        ? 'dark'
-                        : 'light'
-                    }
-                  />
-                )}
-              </TabsContent>
-            ) : entry.id === 'translate' ? (
-              <TabsContent
-                className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-[calc(0.75rem+var(--tab-bar-clearance))]"
-                key={entry.id}
-                value="translate"
-              >
-                {settings === null ? (
-                  <SettingsLoadBlock
-                    loadFailed={loadFailed}
-                    onRetry={() => {
-                      setLoadFailed(false);
-                      setLoadNonce((n) => n + 1);
-                    }}
-                  />
-                ) : (
-                  <TranslationSection
-                    onPatch={patchSettings}
-                    settings={settings}
-                    storage={storage}
-                  />
-                )}
-              </TabsContent>
-            ) : entry.id === 'ai' ? (
-              <TabsContent
-                className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-[calc(0.75rem+var(--tab-bar-clearance))]"
-                key={entry.id}
-                value="ai"
-              >
-                {settings === null ? (
-                  <SettingsLoadBlock
-                    loadFailed={loadFailed}
-                    onRetry={() => {
-                      setLoadFailed(false);
-                      setLoadNonce((n) => n + 1);
-                    }}
-                  />
-                ) : (
-                  <AiSection
-                    onPatch={patchSettings}
-                    settings={settings}
-                    storage={storage}
-                  />
-                )}
-              </TabsContent>
-            ) : null,
-        )}
+        <TabsContent
+          className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-[calc(0.75rem+var(--tab-bar-clearance))]"
+          value="display"
+        >
+          {settings === null ? (
+            <SettingsLoadBlock loadFailed={loadFailed} onRetry={() => {
+                        setLoadFailed(false);
+                        setLoadNonce((n) => n + 1);
+                      }} />
+          ) : (
+            <div className="flex flex-col gap-4">
+              <SettingsGroup title="Bản dịch">
+                <TranslationSection
+                  onPatch={patchSettings}
+                  settings={settings}
+                  storage={storage}
+                />
+              </SettingsGroup>
+              <SettingsGroup title="Phụ đề">
+                <PageSubtitleSettings
+                  onPageSubtitleChange={(enabled) =>
+                    patchSettings({ pageSubtitle: enabled })
+                  }
+                  onPageSubtitleInVideoChange={(inVideo) =>
+                    patchSettings({ pageSubtitleInVideo: inVideo })
+                  }
+                  onStyleChange={(style) =>
+                    patchSettings({ pageSubtitleStyle: style })
+                  }
+                  pageSubtitle={settings.pageSubtitle}
+                  pageSubtitleInVideo={settings.pageSubtitleInVideo}
+                  style={settings.pageSubtitleStyle}
+                  theme={
+                    resolveDark(
+                      settings.theme,
+                      typeof window !== 'undefined' &&
+                        window.matchMedia('(prefers-color-scheme: dark)')
+                          .matches,
+                    )
+                      ? 'dark'
+                      : 'light'
+                  }
+                />
+              </SettingsGroup>
+              <SettingsGroup title="Transcript">
+                <TranscriptSettings
+                  onStyleChange={(style) =>
+                    patchSettings({ transcriptStyle: style })
+                  }
+                  style={settings.transcriptStyle}
+                />
+              </SettingsGroup>
+            </div>
+          )}
+        </TabsContent>
+        <TabsContent
+          className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-[calc(0.75rem+var(--tab-bar-clearance))]"
+          value="speak"
+        >
+          {settings === null ? (
+            <SettingsLoadBlock loadFailed={loadFailed} onRetry={() => {
+                        setLoadFailed(false);
+                        setLoadNonce((n) => n + 1);
+                      }} />
+          ) : (
+            <SpeakingSection
+              onOpenAiTab={() => setTab('ai')}
+              onPatch={patchSettings}
+              onRevealed={revealed}
+              reveal={reveal}
+              settings={settings}
+              storage={storage}
+            />
+          )}
+        </TabsContent>
+        <TabsContent
+          className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-[calc(0.75rem+var(--tab-bar-clearance))]"
+          value="ai"
+        >
+          {settings === null ? (
+            <SettingsLoadBlock loadFailed={loadFailed} onRetry={() => {
+                        setLoadFailed(false);
+                        setLoadNonce((n) => n + 1);
+                      }} />
+          ) : (
+            <AiSection
+              onPatch={patchSettings}
+              settings={settings}
+              storage={storage}
+            />
+          )}
+        </TabsContent>
       </Tabs>
     </main>
   );
@@ -757,148 +739,152 @@ function SpeakingSection({
   };
 
   return (
-    <div className="flex flex-col gap-2.5">
-      <PreferenceToggle
-        checked={settings.aiLivePreferAi}
-        hint={PREFER_AI_HINT}
-        label="Ưu tiên AI"
-        onChange={(checked) => onPatch({ aiLivePreferAi: checked })}
-      />
+    <div className="flex flex-col gap-4">
+      <SettingsGroup title="Máy nghe">
+        <PreferenceToggle
+          checked={settings.aiLivePreferAi}
+          hint={PREFER_AI_HINT}
+          label="Ưu tiên AI"
+          onChange={(checked) => onPatch({ aiLivePreferAi: checked })}
+        />
 
-      <div className="flex flex-col gap-1.5 rounded-lg border-2 border-foreground/20 bg-muted/40 p-2">
-        <div className="flex items-center justify-between gap-2">
-          <p className="text-[11px] font-black tracking-[0.08em] uppercase">
-            Máy nghe trên máy
-          </p>
-          <Badge
-            className="border-2 border-foreground bg-secondary text-[10px] font-black text-secondary-foreground"
-            variant="secondary"
-          >
-            {deviceView.label}
-          </Badge>
-        </div>
-        <p className="text-[10px] leading-snug font-bold text-muted-foreground">
-          {deviceView.hint}
-        </p>
-        <p className="text-[10px] leading-snug font-bold">
-          Ngôn ngữ: English (en-US)
-        </p>
-      </div>
-
-      <TinyasrSettingsCard
-        checked={settings.aiLiveTinyasr}
-        onChange={changeTinyasr}
-        onDownload={tinyasrModel.download}
-        onRemove={removeTinyasr}
-        view={tinyasrView}
-      />
-
-      <div className="flex flex-col gap-1.5 rounded-lg border-2 border-foreground/20 bg-muted/40 p-2">
-        <div className="flex items-center justify-between gap-2">
-          <p className="text-[11px] font-black tracking-[0.08em] uppercase">
-            Google Gemini
-          </p>
-          <Badge
-            className="border-2 border-foreground bg-secondary text-[10px] font-black text-secondary-foreground"
-            variant="secondary"
-          >
-            {keyView.label}
-          </Badge>
-        </div>
-        <p className="text-[10px] leading-snug font-bold text-muted-foreground">
-          {keyView.hint}
-        </p>
-        {keyProbe === 'missing' ? (
-          <Button
-            className="min-h-11 w-full px-3 text-sm"
-            onClick={onOpenAiTab}
-            type="button"
-            variant="outline"
-          >
-            Thêm key trong tab AI
-          </Button>
-        ) : null}
-        {settings.aiLivePreferAi ? (
-          <Field label="Model nghe trực tiếp">
-            <Select
-              items={LIVE_TRANSCRIBE_MODELS.map((model) => ({
-                value: model.id,
-                label: model.label,
-              }))}
-              onValueChange={(value) => {
-                if (typeof value === 'string') {
-                  onPatch({
-                    aiLiveModel: resolveLiveTranscriptionModel(value),
-                  });
-                }
-              }}
-              value={resolveLiveTranscriptionModel(settings.aiLiveModel)}
+        <div className="flex flex-col gap-1.5 rounded-lg border-2 border-foreground/20 bg-muted/40 p-2">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[11px] font-black tracking-[0.08em] uppercase">
+              Máy nghe trên máy
+            </p>
+            <Badge
+              className="border-2 border-foreground bg-secondary text-[10px] font-black text-secondary-foreground"
+              variant="secondary"
             >
-              <SelectTrigger
-                aria-label="Model nghe trực tiếp"
-                className="min-h-11 w-full border-2 border-foreground text-sm font-bold"
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {LIVE_TRANSCRIBE_MODELS.map((model) => (
-                  <SelectItem
-                    className="min-h-11 items-start whitespace-normal"
-                    key={model.id}
-                    value={model.id}
-                  >
-                    <span className="flex min-w-0 flex-col">
-                      <span className="truncate">{model.label}</span>
-                      <span className="text-[10px] font-bold text-muted-foreground">
-                        {model.hint}
-                      </span>
-                    </span>
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </Field>
-        ) : null}
-      </div>
-
-      <div className="flex flex-col gap-1.5 rounded-lg border-2 border-foreground/20 bg-muted/40 p-2">
-        <div className="flex items-center justify-between gap-2">
-          <p className="text-[11px] font-black tracking-[0.08em] uppercase">
-            Quyền micro
+              {deviceView.label}
+            </Badge>
+          </div>
+          <p className="text-[10px] leading-snug font-bold text-muted-foreground">
+            {deviceView.hint}
           </p>
-          <Badge
-            className="border-2 border-foreground bg-secondary text-[10px] font-black text-secondary-foreground"
-            variant="secondary"
-          >
-            {micView.label}
-          </Badge>
+          <p className="text-[10px] leading-snug font-bold">
+            Ngôn ngữ: English (en-US)
+          </p>
         </div>
-        <p className="text-[10px] leading-snug font-bold text-muted-foreground">
-          {micView.hint}
+
+        <TinyasrSettingsCard
+          checked={settings.aiLiveTinyasr}
+          onChange={changeTinyasr}
+          onDownload={tinyasrModel.download}
+          onRemove={removeTinyasr}
+          view={tinyasrView}
+        />
+
+        <div className="flex flex-col gap-1.5 rounded-lg border-2 border-foreground/20 bg-muted/40 p-2">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[11px] font-black tracking-[0.08em] uppercase">
+              Google Gemini
+            </p>
+            <Badge
+              className="border-2 border-foreground bg-secondary text-[10px] font-black text-secondary-foreground"
+              variant="secondary"
+            >
+              {keyView.label}
+            </Badge>
+          </div>
+          <p className="text-[10px] leading-snug font-bold text-muted-foreground">
+            {keyView.hint}
+          </p>
+          {keyProbe === 'missing' ? (
+            <Button
+              className="min-h-11 w-full px-3 text-sm"
+              onClick={onOpenAiTab}
+              type="button"
+              variant="outline"
+            >
+              Thêm key trong tab AI
+            </Button>
+          ) : null}
+          {settings.aiLivePreferAi ? (
+            <Field label="Model nghe trực tiếp">
+              <Select
+                items={LIVE_TRANSCRIBE_MODELS.map((model) => ({
+                  value: model.id,
+                  label: model.label,
+                }))}
+                onValueChange={(value) => {
+                  if (typeof value === 'string') {
+                    onPatch({
+                      aiLiveModel: resolveLiveTranscriptionModel(value),
+                    });
+                  }
+                }}
+                value={resolveLiveTranscriptionModel(settings.aiLiveModel)}
+              >
+                <SelectTrigger
+                  aria-label="Model nghe trực tiếp"
+                  className="min-h-11 w-full border-2 border-foreground text-sm font-bold"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {LIVE_TRANSCRIBE_MODELS.map((model) => (
+                    <SelectItem
+                      className="min-h-11 items-start whitespace-normal"
+                      key={model.id}
+                      value={model.id}
+                    >
+                      <span className="flex min-w-0 flex-col">
+                        <span className="truncate">{model.label}</span>
+                        <span className="text-[10px] font-bold text-muted-foreground">
+                          {model.hint}
+                        </span>
+                      </span>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+          ) : null}
+        </div>
+
+        <div className="flex flex-col gap-1.5 rounded-lg border-2 border-foreground/20 bg-muted/40 p-2">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[11px] font-black tracking-[0.08em] uppercase">
+              Quyền micro
+            </p>
+            <Badge
+              className="border-2 border-foreground bg-secondary text-[10px] font-black text-secondary-foreground"
+              variant="secondary"
+            >
+              {micView.label}
+            </Badge>
+          </div>
+          <p className="text-[10px] leading-snug font-bold text-muted-foreground">
+            {micView.hint}
+          </p>
+        </div>
+
+        <p className="rounded-md border-2 border-foreground/30 bg-muted/60 px-2 py-1.5 text-[10px] leading-snug font-bold text-muted-foreground">
+          {SPEAKING_FOOTER_HINT}
         </p>
-      </div>
+      </SettingsGroup>
 
-      <TtsSection onPatch={onPatch} settings={settings} />
+      <SettingsGroup title="Phát âm">
+        <TtsSection onPatch={onPatch} settings={settings} />
+      </SettingsGroup>
 
-      <p className="rounded-md border-2 border-foreground/30 bg-muted/60 px-2 py-1.5 text-[10px] leading-snug font-bold text-muted-foreground">
-        {SPEAKING_FOOTER_HINT}
-      </p>
-
-      <Separator />
-
-      <LessonSettings
-        onKeySaved={() => setKeyNonce((n) => n + 1)}
-        onPatch={onPatch}
-        onRevealed={onRevealed}
-        reveal={
-          reveal &&
-          osAvailability !== null &&
-          micState !== null &&
-          keyProbe !== null
-        }
-        settings={settings}
-        storage={storage}
-      />
+      <SettingsGroup title="Mẫu câu">
+        <LessonSettings
+          onKeySaved={() => setKeyNonce((n) => n + 1)}
+          onPatch={onPatch}
+          onRevealed={onRevealed}
+          reveal={
+            reveal &&
+            osAvailability !== null &&
+            micState !== null &&
+            keyProbe !== null
+          }
+          settings={settings}
+          storage={storage}
+        />
+      </SettingsGroup>
     </div>
   );
 }
@@ -922,10 +908,7 @@ function TtsSection({
   const kittenModel = useKittenTtsModel();
   const kittenView = kittenTtsSettingsView(kittenModel);
   return (
-    <div className="flex flex-col gap-1.5">
-      <span className="text-[11px] font-black tracking-[0.08em] text-muted-foreground uppercase">
-        Phát âm
-      </span>
+    <div className="flex flex-col gap-2.5">
       <PreferenceToggle
         checked={settings.aiTtsEnabled}
         hint="Dùng cho nút loa trong sheet Tra từ, không đổi bản dịch."
@@ -1028,7 +1011,7 @@ function TtsSection({
 }
 
 /**
- * Settings → Dịch (#181/#182, spec §6.7 mục 2): enable switch, source
+ * Settings → Hiển thị → Bản dịch (#181/#182, spec §6.7 mục 2): enable switch, source
  * picker (Tự động / YouTube / AI — never on-device; a legacy stored
  * value shows the hint and resolves as auto), the two Ưu tiên toggles
  * with the extension hints, a YouTube-ready status box, and the
@@ -1455,23 +1438,8 @@ function AiSection({
   };
 
   return (
-    <div className="flex flex-col gap-2.5">
-      {/* `/btw` (#184) first, like the extension AI tab: toggle +
-          custom system prompt above the provider config. */}
-      <PreferenceToggle
-        checked={settings.aiBtwEnabled}
-        hint="Mở bằng nút Hỏi AI ở Home/Player, hoặc gõ /btw ở ô tìm trên màn Học hoặc trong sheet Tra từ. Ở Player chat nối tiếp theo video với ngữ cảnh bạn chọn; ở Home hỏi nhanh không kèm video. Chat chỉ trong phiên app, không lưu lịch sử."
-        label="Bật /btw hỏi AI"
-        onChange={(checked) => onPatch({ aiBtwEnabled: checked })}
-      />
-      {settings.aiBtwEnabled ? (
-        <BtwPromptField
-          onChange={(value) => onPatch({ aiBtwSystemPrompt: value })}
-          onReset={() => onPatch({ aiBtwSystemPrompt: '' })}
-          value={settings.aiBtwSystemPrompt}
-        />
-      ) : null}
-      <Separator />
+    <div className="flex flex-col gap-4">
+      <SettingsGroup title="Nhà cung cấp AI">
       <ProviderField
         ariaLabel="AI provider"
         items={AI_PROVIDER_ITEMS}
@@ -1556,8 +1524,25 @@ function AiSection({
         />
       ) : null}
 
-      <Separator />
+      </SettingsGroup>
 
+      <SettingsGroup title="Hỏi AI với /btw">
+      <PreferenceToggle
+        checked={settings.aiBtwEnabled}
+        hint="Mở bằng nút Hỏi AI ở Home/Player, hoặc gõ /btw ở ô tìm trên màn Học hoặc trong sheet Tra từ. Ở Player chat nối tiếp theo video với ngữ cảnh bạn chọn; ở Home hỏi nhanh không kèm video. Chat chỉ trong phiên app, không lưu lịch sử."
+        label="Bật /btw hỏi AI"
+        onChange={(checked) => onPatch({ aiBtwEnabled: checked })}
+      />
+      {settings.aiBtwEnabled ? (
+        <BtwPromptField
+          onChange={(value) => onPatch({ aiBtwSystemPrompt: value })}
+          onReset={() => onPatch({ aiBtwSystemPrompt: '' })}
+          value={settings.aiBtwSystemPrompt}
+        />
+      ) : null}
+      </SettingsGroup>
+
+      <SettingsGroup title="Dữ liệu AI">
       <div className="flex flex-col gap-2">
         {cacheStep === 0 ? (
           <Button
@@ -1613,6 +1598,7 @@ function AiSection({
           </p>
         ) : null}
       </div>
+      </SettingsGroup>
     </div>
   );
 }
