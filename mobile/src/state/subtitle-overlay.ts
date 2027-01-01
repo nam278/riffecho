@@ -13,7 +13,10 @@
  * only in Xem, never in Nghe chép (hidden answers) or Luyện (the drill
  * card shows the target sentence), and hide while an ad is suspected or
  * no sentence is active. Pure view-model so visibility and resolved
- * values are testable without React or the DOM.
+ * values are testable without React or the DOM (the one exception is
+ * `mobileSubtitleBelowAutoHex`, which reads the live root tokens for the
+ * Settings colour seed and falls back to the Sổ tay light values when no
+ * DOM is available).
  */
 import {
   PAGE_SUBTITLE_OVERLAY_VI_OPACITY,

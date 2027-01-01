@@ -1297,20 +1297,27 @@ describe('translations stay off where they cannot apply', () => {
 });
 
 describe('Focus hides the chrome until an edge tap reveals it', () => {
-  it('hides header, mode tabs and translation bar, then reveals them', async () => {
+  it('hides header, mode tabs and video bar, keeps the Xem action row, and reveals chrome', async () => {
     mode = 'watch';
     const onRevealFocus = vi.fn();
+    const onFocusChange = vi.fn();
     await renderPlayer({
       focus: true,
       focusRevealed: false,
       onRevealFocus,
+      onFocusChange,
     });
     await advance(50);
 
     expect(document.querySelector('h1')).toBeNull();
-    expect(button('Thoát tập trung')).toBeNull();
     expect(document.querySelector('[aria-label="Chế độ học"]')).toBeNull();
-    expect(document.querySelector('[data-sleep-button]')).toBeNull();
+    // The Dịch / Giải thích / AI / sleep row stays visible in Focus.
+    expect(document.querySelector('[data-sleep-button]')).not.toBeNull();
+    // A bottom-corner exit button turns Focus off in one tap.
+    const exit = button('Thoát tập trung');
+    expect(exit).not.toBeNull();
+    await tap(exit!);
+    expect(onFocusChange).toHaveBeenCalledWith(false);
     const edges = [...document.querySelectorAll<HTMLElement>('[data-focus-edge]')];
     expect(edges.map((node) => node.getAttribute('data-focus-edge'))).toEqual([
       'top',

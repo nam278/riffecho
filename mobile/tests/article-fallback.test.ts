@@ -15,8 +15,6 @@ import { createRoot, type Root } from 'react-dom/client';
 import { act } from 'react-dom/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-type PageLoadedPayload = { url: string; title: string };
-
 const mocks = vi.hoisted(() => ({
   nativeFetch: vi.fn(),
   open: vi.fn(),
@@ -32,7 +30,7 @@ const mocks = vi.hoisted(() => ({
   stopOnDeviceSpeech: vi.fn(),
   addOnDeviceSpeechEndListener: vi.fn(),
   speechEndUnsubscribe: vi.fn(),
-  handlers: new Map<string, (payload: PageLoadedPayload) => void>(),
+  handlers: new Map<string, (payload: unknown) => void>(),
   lookupSheetProps: null as {
     onClose: () => void;
     initialText: string;
@@ -182,7 +180,7 @@ function setupMocks(): void {
   mocks.openSystemBrowser.mockResolvedValue(undefined);
   mocks.addListener.mockReset();
   mocks.addListener.mockImplementation(
-    (name: string, listener: (payload: PageLoadedPayload) => void) => {
+    (name: string, listener: (payload: unknown) => void) => {
       mocks.handlers.set(name, listener);
       return Promise.resolve({ remove: async () => undefined });
     },
@@ -250,6 +248,14 @@ async function fireParagraphs(paragraphs: unknown[]): Promise<void> {
   expect(onParagraphs).toBeDefined();
   await act(async () => {
     onParagraphs?.({ paragraphs } as never);
+  });
+}
+
+async function firePageBackground(color: string): Promise<void> {
+  const onPageBackground = mocks.handlers.get('pageBackground');
+  expect(onPageBackground).toBeDefined();
+  await act(async () => {
+    onPageBackground?.({ color } as never);
   });
 }
 
@@ -1639,8 +1645,9 @@ describe('ArticleScreen Focus button', () => {
     expect(exit?.getAttribute('aria-pressed')).toBe('true');
   });
 
-  it('hides the header until an edge tap reveals it, keeping both edges tappable', async () => {
+  it('hides the header until an edge tap reveals it, with a corner Focus exit button', async () => {
     const onRevealFocus = vi.fn();
+    const onFocusChange = vi.fn();
     const storage = fakeStorage({
       settings: { lookupEnabled: true, aiBtwEnabled: true },
       aiKey: 'key',
@@ -1649,7 +1656,7 @@ describe('ArticleScreen Focus button', () => {
       ARTICLE_URL,
       storage,
       undefined,
-      { focus: true, focusRevealed: false, onRevealFocus },
+      { focus: true, focusRevealed: false, onRevealFocus, onFocusChange },
     );
     await firePageLoaded(ARTICLE_URL);
     await settle();
@@ -1659,6 +1666,18 @@ describe('ArticleScreen Focus button', () => {
     expect(
       container.querySelector('button[aria-label="Chế độ tập trung"]'),
     ).toBeNull();
+    const exit = container.querySelector<HTMLButtonElement>(
+      'button[data-focus-exit][aria-label="Thoát tập trung"]',
+    );
+    expect(exit).not.toBeNull();
+    await act(async () => {
+      exit!.click();
+    });
+    expect(onFocusChange).toHaveBeenCalledWith(false);
+    // The extra bottom clearance leaves room for the corner exit button
+    // below the native WebView frame.
+    const root = container.firstElementChild as HTMLElement;
+    expect(root.getAttribute('style')).toContain('+ 3.5rem');
     const edges = [
       ...container.querySelectorAll<HTMLElement>('[data-focus-edge]'),
     ];
@@ -1719,6 +1738,39 @@ describe('ArticleScreen header tools and native frame layout', () => {
     expect(root.getAttribute('style')).toContain(
       'padding-bottom: var(--tab-bar-clearance, 0px)',
     );
+  });
+
+  it('paints the bottom clearance strip with the page background colour', async () => {
+    const container = await renderArticle();
+    await firePageLoaded(ARTICLE_URL);
+    await settle();
+    expect(container.querySelector('[data-article-bottom-bg]')).toBeNull();
+
+    await firePageBackground('rgb(255, 255, 255)');
+    const strip = container.querySelector<HTMLElement>(
+      '[data-article-bottom-bg]',
+    );
+    expect(strip).not.toBeNull();
+    expect(strip?.getAttribute('style')).toContain('background-color');
+    expect(strip?.style.backgroundColor).toBe('rgb(255, 255, 255)');
+
+    // Junk or transparent colours from the page are ignored.
+    await firePageBackground('transparent');
+    expect(container.querySelector('[data-article-bottom-bg]')).toBeNull();
+    await firePageBackground('red; background-image: url(x)');
+    expect(container.querySelector('[data-article-bottom-bg]')).toBeNull();
+  });
+
+  it('drops the open-in-system-browser button from the header', async () => {
+    const container = await renderArticle();
+    await settle();
+    expect(
+      container.querySelector(
+        'button[aria-label="Mở bằng trình duyệt hệ thống"]',
+      ),
+    ).toBeNull();
+    // Header tools are toggle-gated and present before the page loads.
+    expect(byLabel(container, 'Tra từ')).not.toBeNull();
   });
 
   it('opens manual lookup from the header with the snapshot hide/show pair', async () => {

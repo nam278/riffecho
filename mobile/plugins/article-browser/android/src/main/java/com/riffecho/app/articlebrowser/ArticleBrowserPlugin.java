@@ -220,6 +220,12 @@ public class ArticleBrowserPlugin extends Plugin {
                     data.put("index", message.optInt("index"));
                     data.put("text", message.optString("text"));
                     getActivity().runOnUiThread(() -> notifyListeners("paragraphAction", data));
+                } else if ("pageBackground".equals(type)) {
+                    // Page background colour for the bottom clearance
+                    // strip (owner 2027-01-02).
+                    JSObject data = new JSObject();
+                    data.put("color", message.optString("color"));
+                    getActivity().runOnUiThread(() -> notifyListeners("pageBackground", data));
                 }
             } catch (Exception ignored) {
                 // Malformed page message: drop it.

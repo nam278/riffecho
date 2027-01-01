@@ -44,6 +44,7 @@ export type ArticleBrowserEventMap = {
   canGoBackChanged: { canGoBack: boolean };
   paragraphs: { paragraphs: unknown };
   paragraphAction: { action: string; index: number; text: string };
+  pageBackground: { color: string };
 };
 
 export type ArticleBrowserEventName =
@@ -91,6 +92,10 @@ interface ArticleBrowserPlugin {
   addListener(
     eventName: 'paragraphAction',
     listener: (event: ArticleBrowserEventMap['paragraphAction']) => void,
+  ): Promise<PluginListenerHandle>;
+  addListener(
+    eventName: 'pageBackground',
+    listener: (event: ArticleBrowserEventMap['pageBackground']) => void,
   ): Promise<PluginListenerHandle>;
 }
 

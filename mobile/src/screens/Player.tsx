@@ -41,7 +41,6 @@ import {
   RefreshCw,
   Search,
   Sparkles,
-  X,
 } from 'lucide-react';
 
 import { ModeToggle } from '@riff/components/ModeToggle';
@@ -110,6 +109,7 @@ import {
 } from '@riff/lib/transcript-style';
 import { InVideoSubtitle } from '@/screens/InVideoSubtitle';
 import { BelowVideoSubtitle } from '@/screens/BelowVideoSubtitle';
+import { BtwLockedHintBanner } from '@/screens/BtwLockedHintBanner';
 import { BtwSheet } from '@/screens/BtwSheet';
 import { UpNextCard } from '@/screens/UpNextCard';
 import { LookupSheet } from '@/screens/LookupSheet';
@@ -166,10 +166,7 @@ import {
   createMobileLookup,
   type LookupSettingsSnapshot,
 } from '@/state/lookup';
-import {
-  probeAiConfigured,
-  type AiProbeResolution,
-} from '@/state/ai-config';
+import { probeAiConfigured } from '@/state/ai-config';
 import {
   explainArticleSentence,
   isSentenceLikeSelection,
@@ -178,6 +175,7 @@ import {
 } from '@/state/article-explain';
 import { useBtwChat } from '@/state/use-btw-chat';
 import { useBtwVoice } from '@/state/use-btw-voice';
+import { btwLockedHintText, useBtwProbe } from '@/state/use-quick-btw';
 import { viStatusCopy } from '@/state/translation-view';
 import { useViTranslation } from '@/state/use-vi-translation';
 import { resolveSubtitleOverlay } from '@/state/subtitle-overlay';
@@ -1528,30 +1526,12 @@ export function PlayerScreen({
   // could leak the hidden sentence) and while `aiBtwEnabled` is off
   // (owner 2026-12-13); enabled-but-unconfigured locks with a hint
   // (#182 probe: key presence only, no catalog fetch).
-  const [btwProbe, setBtwProbe] = useState<AiProbeResolution | null>(null);
-  useEffect(() => {
-    if (readyPlayer === null) {
-      setBtwProbe(null);
-      return;
-    }
-    let cancelled = false;
-    void probeAiConfigured({
-      storage,
-      settings: {
-        aiProvider: lookupSettings.aiProvider,
-        aiModel: lookupSettings.aiModel,
-        aiEffort: lookupSettings.aiEffort,
-        aiManualBaseUrl: lookupSettings.aiManualBaseUrl,
-      },
-    }).then((resolution) => {
-      if (!cancelled) setBtwProbe(resolution);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [lookupSettings, readyPlayer, storage]);
-  const btwConfigured = btwProbe?.configured ?? false;
-  const btwProviderLabel = btwProbe?.providerLabel ?? 'AI';
+  const btwProbe = useBtwProbe(
+    storage,
+    readyPlayer === null ? null : lookupSettings,
+  );
+  const btwConfigured = btwProbe.configured;
+  const btwProviderLabel = btwProbe.providerLabel;
   const btwAvailable =
     readyPlayer !== null &&
     !dictationMode &&
@@ -1602,10 +1582,10 @@ export function PlayerScreen({
     sheetOpenRef.current = sheetOpen;
     if (sheetOpen) cancelAutoNext();
   }, [cancelAutoNext, sheetOpen]);
-  const btwLockedHint =
-    readyPlayer !== null && !readyPlayer.aiBtwEnabled
-      ? 'Chưa bật /btw. Vào Cài đặt → AI và bật “Bật /btw hỏi AI”, rồi cấu hình key/model.'
-      : `Chưa cấu hình ${btwProviderLabel}. Thêm API key (hoặc Base URL + Model ID) trong Cài đặt → AI.`;
+  const btwLockedHint = btwLockedHintText(
+    readyPlayer?.aiBtwEnabled ?? false,
+    btwProviderLabel,
+  );
 
   const live = useLiveTranscript(storage);
   const tinyasrModel = useTinyasrModel();
@@ -2341,79 +2321,81 @@ export function PlayerScreen({
       ) : (
         <>
           <header className="flex items-center gap-3 px-4 py-2.5">
-        <Button
-          aria-label="Quay lại"
-          className="size-11 shrink-0"
-          onClick={onBack}
-          size="icon"
-          type="button"
-          variant="outline"
-        >
-          <ArrowLeft aria-hidden="true" className="size-5" />
-        </Button>
-        <h1
-          className="min-w-0 flex-1 truncate font-black"
-          ref={titleRef}
-          tabIndex={-1}
-        >
-          {title}
-        </h1>
-        {readyPlayer !== null && lookupEnabled ? (
-          <Button
-            aria-label="Tra từ"
-            className="size-11 shrink-0"
-            onClick={(event) => {
-              lookupTriggerRef.current = event.currentTarget;
-              openLookupManual();
-            }}
-            ref={lookupTriggerRef}
-            size="icon"
-            type="button"
-            variant="outline"
-          >
-            <Search aria-hidden="true" className="size-5" />
-          </Button>
-        ) : null}
-        {/* Hidden entirely while `/btw` is off (owner 2026-12-13, same
-            rule as Home); enabled-but-unconfigured keeps the locked hint. */}
-        {readyPlayer !== null && readyPlayer.aiBtwEnabled && !dictationMode ? (
-          <Button
-            aria-label={
-              btwAvailable
-                ? 'Hỏi AI về video (/btw)'
-                : 'Hỏi AI về video (/btw) chưa sẵn sàng'
-            }
-            aria-disabled={!btwAvailable}
-            className="size-11 shrink-0"
-            onClick={(event) => {
-              if (!btwAvailable) {
-                setBtwHintOpen(true);
-                return;
-              }
-              btwTriggerRef.current = event.currentTarget;
-              setBtwHintOpen(false);
-              btw.openWith('');
-              setBtwSheetOpen(true);
-            }}
-            ref={btwTriggerRef}
-            size="icon"
-            type="button"
-            variant="outline"
-          >
-            <Sparkles aria-hidden="true" className="size-5" />
-          </Button>
-        ) : null}
-        <Button
-          aria-label={focus ? 'Thoát tập trung' : 'Chế độ tập trung'}
-          aria-pressed={focus}
-          className="size-11 shrink-0"
-          onClick={() => onFocusChange(!focus)}
-          size="icon"
-          type="button"
-          variant={focus ? 'default' : 'outline'}
-        >
-          <Focus aria-hidden="true" className="size-5" />
-        </Button>
+            <Button
+              aria-label="Quay lại"
+              className="size-11 shrink-0"
+              onClick={onBack}
+              size="icon"
+              type="button"
+              variant="outline"
+            >
+              <ArrowLeft aria-hidden="true" className="size-5" />
+            </Button>
+            <h1
+              className="min-w-0 flex-1 truncate font-black"
+              ref={titleRef}
+              tabIndex={-1}
+            >
+              {title}
+            </h1>
+            {readyPlayer !== null && lookupEnabled ? (
+              <Button
+                aria-label="Tra từ"
+                className="size-11 shrink-0"
+                onClick={(event) => {
+                  lookupTriggerRef.current = event.currentTarget;
+                  openLookupManual();
+                }}
+                ref={lookupTriggerRef}
+                size="icon"
+                type="button"
+                variant="outline"
+              >
+                <Search aria-hidden="true" className="size-5" />
+              </Button>
+            ) : null}
+            {/* Hidden entirely while `/btw` is off (owner 2026-12-13, same
+                rule as Home); enabled-but-unconfigured keeps the locked hint. */}
+            {readyPlayer !== null &&
+            readyPlayer.aiBtwEnabled &&
+            !dictationMode ? (
+              <Button
+                aria-label={
+                  btwAvailable
+                    ? 'Hỏi AI về video (/btw)'
+                    : 'Hỏi AI về video (/btw) chưa sẵn sàng'
+                }
+                aria-disabled={!btwAvailable}
+                className="size-11 shrink-0"
+                onClick={(event) => {
+                  if (!btwAvailable) {
+                    setBtwHintOpen(true);
+                    return;
+                  }
+                  btwTriggerRef.current = event.currentTarget;
+                  setBtwHintOpen(false);
+                  btw.openWith('');
+                  setBtwSheetOpen(true);
+                }}
+                ref={btwTriggerRef}
+                size="icon"
+                type="button"
+                variant="outline"
+              >
+                <Sparkles aria-hidden="true" className="size-5" />
+              </Button>
+            ) : null}
+            <Button
+              aria-label={focus ? 'Thoát tập trung' : 'Chế độ tập trung'}
+              aria-pressed={focus}
+              className="size-11 shrink-0"
+              onClick={() => onFocusChange(!focus)}
+              size="icon"
+              type="button"
+              variant={focus ? 'default' : 'outline'}
+            >
+              <Focus aria-hidden="true" className="size-5" />
+            </Button>
           </header>
 
           {notice?.({ hold: gameFolded, refocus: refocusTitle })}
@@ -2422,24 +2404,10 @@ export function PlayerScreen({
           readyPlayer !== null &&
           readyPlayer.aiBtwEnabled &&
           !dictationMode ? (
-            <div
-              className="mx-4 mb-2 flex shrink-0 items-center gap-2 rounded-lg border-2 border-foreground/30 bg-muted/60 px-2.5 py-1.5"
-              role="status"
-            >
-              <p className="min-w-0 flex-1 text-xs leading-snug font-bold text-muted-foreground">
-                {btwLockedHint}
-              </p>
-              <Button
-                aria-label="Đóng gợi ý /btw"
-                className="size-11 shrink-0"
-                onClick={() => setBtwHintOpen(false)}
-                size="icon"
-                type="button"
-                variant="ghost"
-              >
-                <X aria-hidden="true" className="size-4" />
-              </Button>
-            </div>
+            <BtwLockedHintBanner
+              hint={btwLockedHint}
+              onClose={() => setBtwHintOpen(false)}
+            />
           ) : null}
         </>
       )}
@@ -2658,13 +2626,15 @@ export function PlayerScreen({
       {/* Translation bar (#181): Xem only, hidden while dịch is off
           unless the explain button (#236) has a configured-AI target.
           Opens the Dịch sheet; retry appears only on a failed load.
-          Hidden with the rest of the chrome while Focus is hidden. */}
-      {!hideChrome && watching && player.status === 'ready' ? (
+          Kept visible while Focus hides the rest of the chrome (owner
+          2027-01-02): with the mode tabs gone it needs its own top
+          padding or it hugs the video. */}
+      {watching && player.status === 'ready' ? (
         // Sized against the text: one line on a narrow screen with large
         // text too, the status giving way first.
         <div className="@container shrink-0">
           <div
-            className="flex items-center gap-1.5 px-4 pb-2 @max-[17rem]:gap-1 @max-[17rem]:px-[12px]"
+            className={`flex items-center gap-1.5 px-4 pb-2 @max-[17rem]:gap-1 @max-[17rem]:px-[12px] ${hideChrome ? 'pt-2' : ''}`}
           >
             {segments.length > 0 && player.translationEnabled ? (
               <Button
@@ -3254,6 +3224,27 @@ export function PlayerScreen({
           triggerRef={btwTriggerRef}
           voice={btwVoice}
         />
+      ) : null}
+
+      {/* Edge taps are hard to hit on a phone; this bottom-right
+          button turns Focus off in one tap (owner 2027-01-02). It sits
+          in its own row so it never covers card actions. */}
+      {hideChrome && !fullscreenStage ? (
+        <div
+          className="relative z-40 flex shrink-0 justify-end px-3 pt-1"
+          data-focus-exit=""
+        >
+          <Button
+            aria-label="Thoát tập trung"
+            className="size-11 bg-background/90 shadow-md"
+            onClick={() => onFocusChange(false)}
+            size="icon"
+            type="button"
+            variant="outline"
+          >
+            <Focus aria-hidden="true" className="size-5" />
+          </Button>
+        </div>
       ) : null}
 
       {hideChrome && !fullscreenStage ? (

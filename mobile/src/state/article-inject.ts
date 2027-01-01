@@ -305,8 +305,11 @@ ${POST_HELPER}
 }
 
 /**
- * Paragraph probe: posts `{type:'paragraphs', paragraphs:[{index,
- * text}]}` for every non-empty `<p>` (whitespace-normalized, capped).
+ * Paragraph probe: posts `{type:'pageBackground', color}` (the
+ * page's own body/html background colour, so the host can paint the
+ * bottom clearance strip in it) and `{type:'paragraphs',
+ * paragraphs:[{index, text}]}` for every non-empty `<p>`
+ * (whitespace-normalized, capped).
  * The matching index assignment is repeated by the Dịch actions
  * script below (same traversal, same caps), so index↔text stays the
  * source of truth across both scripts. A page with few/no paragraphs
@@ -319,6 +322,14 @@ export function buildParagraphProbeScript(): string {
 ${POST_HELPER}
   var MAX_PARAGRAPHS = 200;
   var MAX_CHARS = ${ARTICLE_PARAGRAPH_CAPTURE_MAX_CHARS};
+  function backgroundColorOf(el) {
+    if (!el) return '';
+    var value = window.getComputedStyle(el).backgroundColor || '';
+    if (!value || value === 'transparent' || value === 'rgba(0, 0, 0, 0)') return '';
+    return value;
+  }
+  var pageBackground = backgroundColorOf(document.body) || backgroundColorOf(document.documentElement) || 'rgb(255, 255, 255)';
+  postMessage({ type: 'pageBackground', color: pageBackground });
   var nodes = document.querySelectorAll('p');
   var paragraphs = [];
   for (var i = 0; i < nodes.length && paragraphs.length < MAX_PARAGRAPHS; i += 1) {
