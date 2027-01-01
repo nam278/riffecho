@@ -24,11 +24,11 @@ function style(overrides: Partial<PageSubtitleStyle> = {}): PageSubtitleStyle {
 }
 
 describe('page subtitle style defaults', () => {
-  it('defaults to Inter and the YouTube-style drop shadow before any customisation', () => {
+  it('defaults to Nunito and the YouTube-style drop shadow before any customisation', () => {
     expect(DEFAULT_PAGE_SUBTITLE_STYLE).toEqual({
       en: {
-        fontFamily: 'inter',
-        fontWeight: 500,
+        fontFamily: 'nunito',
+        fontWeight: 700,
         italic: false,
         color: 'auto',
         sizePercent: 100,
@@ -36,8 +36,8 @@ describe('page subtitle style defaults', () => {
         edge: 'auto',
       },
       vi: {
-        fontFamily: 'inter',
-        fontWeight: 400,
+        fontFamily: 'nunito',
+        fontWeight: 500,
         italic: true,
         color: 'auto',
         sizePercent: 100,
@@ -100,8 +100,8 @@ describe('resolvePageSubtitleStyle', () => {
     expect(resolved).toEqual({
       en: {
         color: '#ffffff',
-        fontFamily: PAGE_SUBTITLE_FONT_STACKS.inter,
-        fontWeight: 500,
+        fontFamily: PAGE_SUBTITLE_FONT_STACKS.nunito,
+        fontWeight: 700,
         fontStyle: 'normal',
         sizeScale: 1,
         edge: 'drop-shadow',
@@ -109,8 +109,8 @@ describe('resolvePageSubtitleStyle', () => {
       },
       vi: {
         color: '#ffffff',
-        fontFamily: PAGE_SUBTITLE_FONT_STACKS.inter,
-        fontWeight: 400,
+        fontFamily: PAGE_SUBTITLE_FONT_STACKS.nunito,
+        fontWeight: 500,
         fontStyle: 'italic',
         sizeScale: 1,
         edge: 'drop-shadow',
@@ -130,7 +130,7 @@ describe('resolvePageSubtitleStyle', () => {
       'light',
     );
     expect(light.en.color).toBe('#0f0f0f');
-    expect(light.vi.color).toBe('#606060');
+    expect(light.vi.color).toBe('#4b4b4b');
     expect(light.en.edge).toBe('none');
     expect(light.vi.edge).toBe('none');
     expect(light.en.textShadow).toBe('none');
@@ -146,14 +146,14 @@ describe('resolvePageSubtitleStyle', () => {
       'dark',
     );
     expect(dark.en.color).toBe('#f1f1f1');
-    expect(dark.vi.color).toBe('#aaaaaa');
+    expect(dark.vi.color).toBe('#cfcfcf');
     expect(dark.background).toEqual({
       background: '#0f0f0f',
       borderColor: null,
     });
   });
 
-  it('keeps the VI row auto colour muted like v1.16', () => {
+  it('syncs the VI row auto colour with the transcript 75%/85% ink ratio', () => {
     const light = resolvePageSubtitleStyle(
       createDefaultPageSubtitleStyle(),
       'below',
@@ -166,9 +166,9 @@ describe('resolvePageSubtitleStyle', () => {
     );
 
     expect(light.en.color).toBe('#0f0f0f');
-    expect(light.vi.color).toBe('#606060');
+    expect(light.vi.color).toBe('#4b4b4b');
     expect(dark.en.color).toBe('#f1f1f1');
-    expect(dark.vi.color).toBe('#aaaaaa');
+    expect(dark.vi.color).toBe('#cfcfcf');
   });
 
   it('lets a custom line colour override auto on both surfaces', () => {
@@ -417,7 +417,7 @@ describe('samePageSubtitleStyle', () => {
     expect(
       samePageSubtitleStyle(base, {
         ...base,
-        en: { ...base.en, fontWeight: 700 },
+        en: { ...base.en, fontWeight: 800 },
       }),
     ).toBe(false);
     expect(

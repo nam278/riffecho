@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
+
+import { ChevronDown } from 'lucide-react';
 
 import { PreferenceToggle } from '@/components/PreferenceToggle';
 import { Button } from '@/components/ui/button';
@@ -59,6 +61,15 @@ import {
   type PageSubtitleLineId,
 } from '@/lib/page-subtitle-settings';
 import { PageSubtitlePreview } from './PageSubtitlePreview';
+
+const LINE_FONT_LABELS = new Map(
+  PAGE_SUBTITLE_FONT_OPTIONS.map((option) => [option.value, option.label]),
+);
+
+const SURFACE_HINTS: Record<PageSubtitleSurface, string> = {
+  below: 'Thanh riêng ngay dưới khung video, theo theme Sáng/Tối.',
+  'in-video': 'Nằm trên khung video, vẫn hiện khi xem toàn màn hình.',
+};
 
 type PageSubtitleSettingsProps = {
   style: PageSubtitleStyle;
@@ -181,6 +192,7 @@ function PageSubtitleLineCard({
   const colorMode = lineColorMode(value);
   const shadowMode = lineShadowMode(value);
   const fontHint = pageSubtitleFontHint(value.fontFamily);
+  const fontLabel = LINE_FONT_LABELS.get(value.fontFamily) ?? value.fontFamily;
   const resolvedColor = resolvePageSubtitleStyle(style, surface, theme)[line]
     .color;
   const resolvedEdge = resolveLineEdge(style, line, surface, theme);
@@ -206,207 +218,220 @@ function PageSubtitleLineCard({
   };
 
   return (
-    <section
-      aria-label={`Kiểu chữ ${label}`}
-      className="flex flex-col gap-2.5 rounded-lg border-2 border-foreground bg-card p-2.5"
-    >
-      <div className="flex items-center justify-between gap-2">
-        <p className="text-sm font-black">{label}</p>
-        <Button
-          aria-label={`Khôi phục mặc định ${label}`}
-          className="h-6 px-1.5 text-[11px]"
-          onClick={() => onStyleChange(resetLineStyle(style, line))}
-          size="xs"
-          type="button"
-          variant="outline"
-        >
-          Khôi phục mặc định
-        </Button>
-      </div>
-
-      <div className="flex flex-col gap-1">
-        <span className="text-[11px] font-black tracking-[0.08em] text-muted-foreground uppercase">
-          Phông chữ
-        </span>
-        <Select
-          items={PAGE_SUBTITLE_FONT_OPTIONS.map((option) => ({
-            value: option.value,
-            label: option.label,
-          }))}
-          onValueChange={(next) => {
-            if (isPageSubtitleFontFamily(next)) {
-              onStyleChange(patchLineStyle(style, line, { fontFamily: next }));
-            }
-          }}
-          value={value.fontFamily}
-        >
-          <SelectTrigger
-            aria-label={`Phông chữ ${label}`}
-            className="w-full border-2 border-foreground font-bold"
-            size="sm"
-          >
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {PAGE_SUBTITLE_FONT_OPTIONS.map((option) => (
-              <SelectItem key={option.value} value={option.value}>
-                {option.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        {fontHint === null ? null : (
-          <p className="text-[11px] leading-snug font-bold text-muted-foreground">
-            {fontHint}
-          </p>
-        )}
-      </div>
-
-      <SliderField
-        ariaLabel={`Độ đậm ${label}`}
-        display={String(value.fontWeight)}
-        label="Độ đậm"
-        max={PAGE_SUBTITLE_WEIGHT_MAX}
-        min={PAGE_SUBTITLE_WEIGHT_MIN}
-        onChange={(fontWeight) =>
-          onStyleChange(patchLineStyle(style, line, { fontWeight }))
-        }
-        step={PAGE_SUBTITLE_WEIGHT_STEP}
-        value={value.fontWeight}
-      />
-
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-[11px] font-black tracking-[0.08em] text-muted-foreground uppercase">
-          Nghiêng
-        </span>
-        <Toggle
-          aria-label={`Chữ nghiêng ${label}`}
-          className="h-6 rounded-md border-2 border-foreground px-2 text-[11px] font-black tracking-[0.08em] uppercase data-[pressed]:bg-primary data-[pressed]:text-primary-foreground"
-          onPressedChange={(italic) =>
-            onStyleChange(patchLineStyle(style, line, { italic }))
-          }
-          pressed={value.italic}
-          size="sm"
-          type="button"
-        >
-          Nghiêng
-        </Toggle>
-      </div>
-
-      <div className="flex flex-col gap-1">
-        <span className="text-[11px] font-black tracking-[0.08em] text-muted-foreground uppercase">
-          Màu chữ
-        </span>
-        <ModeGroup
-          ariaLabel={`Màu chữ ${label}: tự động hoặc tuỳ chỉnh`}
-          onChange={(mode) =>
-            onStyleChange(
-              setLineColorMode(style, line, mode, surface, theme),
-            )
-          }
-          value={colorMode}
-        />
-        {colorMode === 'custom' ? (
-          <div className="mt-1 flex items-center gap-1.5">
-            <input
-              aria-label={`Chọn màu ${label}`}
-              className="h-7 w-9 shrink-0 cursor-pointer rounded-md border-2 border-foreground bg-card p-0.5"
-              onChange={(event) => commitColor(event.target.value)}
-              type="color"
-              value={committedColor}
-            />
-            <Input
-              aria-label={`Mã màu hex ${label}`}
-              className="h-7 border-2 border-foreground font-mono text-xs font-bold"
-              maxLength={7}
-              onBlur={() => setHexDraft(committedColor)}
-              onChange={(event) => commitColor(event.target.value)}
-              spellCheck={false}
-              value={hexDraft}
-            />
-          </div>
-        ) : null}
-      </div>
-
-      <SliderField
-        ariaLabel={`Cỡ chữ ${label}`}
-        display={`${value.sizePercent}%`}
-        label="Cỡ chữ"
-        max={PAGE_SUBTITLE_SIZE_MAX}
-        min={PAGE_SUBTITLE_SIZE_MIN}
-        onChange={(sizePercent) =>
-          onStyleChange(patchLineStyle(style, line, { sizePercent }))
-        }
-        step={PAGE_SUBTITLE_SIZE_STEP}
-        value={value.sizePercent}
-      />
-
-      <div className="flex flex-col gap-1">
-        <span className="text-[11px] font-black tracking-[0.08em] text-muted-foreground uppercase">
-          Kiểu viền
-        </span>
-        <Select
-          items={PAGE_SUBTITLE_EDGE_OPTIONS.map((option) => ({
-            value: option.value,
-            label: option.label,
-          }))}
-          onValueChange={(next) => {
-            if (isPageSubtitleEdgeStyle(next)) {
-              onStyleChange(setLineEdge(style, line, next));
-            }
-          }}
-          value={value.edge}
-        >
-          <SelectTrigger
-            aria-label={`Kiểu viền ${label}`}
-            className="w-full border-2 border-foreground font-bold"
-            size="sm"
-          >
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {PAGE_SUBTITLE_EDGE_OPTIONS.map((option) => (
-              <SelectItem key={option.value} value={option.value}>
-                {option.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <p className="text-[11px] leading-snug font-bold text-muted-foreground">
-          {PAGE_SUBTITLE_EDGE_HINT}
-        </p>
-      </div>
-
-      {resolvedEdge === 'none' ? null : (
-        <div className="flex flex-col gap-1">
-          <span className="text-[11px] font-black tracking-[0.08em] text-muted-foreground uppercase">
-            Độ đậm viền
+    <section aria-label={`Kiểu chữ ${label}`}>
+      <details className="group rounded-lg border-2 border-foreground bg-card">
+        <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-black">{label}</span>
+            <span className="block truncate text-[10px] font-bold text-muted-foreground">
+              {fontLabel} · {value.fontWeight} ·{' '}
+              {value.italic ? 'Nghiêng' : 'Thường'} · {value.sizePercent}%
+            </span>
           </span>
-          <ModeGroup
-            ariaLabel={`Độ đậm viền ${label}: tự động hoặc tuỳ chỉnh`}
-            onChange={(mode) =>
-              onStyleChange(setLineShadowMode(style, line, mode, surface))
-            }
-            value={shadowMode}
+          <ChevronDown
+            aria-hidden="true"
+            className="size-4 shrink-0 transition-transform group-open:rotate-180"
           />
-          {shadowMode === 'custom' && typeof value.shadow === 'number' ? (
-            <div className="mt-1">
-              <SliderField
-                ariaLabel={`Độ đậm viền ${label}`}
-                display={String(value.shadow)}
-                label="Độ đậm viền"
-                max={PAGE_SUBTITLE_SHADOW_MAX}
-                min={PAGE_SUBTITLE_SHADOW_MIN}
-                onChange={(shadow) =>
-                  onStyleChange(patchLineStyle(style, line, { shadow }))
+        </summary>
+        <div className="flex flex-col gap-2.5 border-t-2 border-foreground/10 px-3 pt-3 pb-3">
+          <div className="flex justify-end">
+            <Button
+              aria-label={`Khôi phục mặc định ${label}`}
+              className="h-6 px-1.5 text-[11px]"
+              onClick={() => onStyleChange(resetLineStyle(style, line))}
+              size="xs"
+              type="button"
+              variant="outline"
+            >
+              Khôi phục mặc định
+            </Button>
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <span className="text-[11px] font-black tracking-[0.08em] text-muted-foreground uppercase">
+              Phông chữ
+            </span>
+            <Select
+              items={PAGE_SUBTITLE_FONT_OPTIONS.map((option) => ({
+                value: option.value,
+                label: option.label,
+              }))}
+              onValueChange={(next) => {
+                if (isPageSubtitleFontFamily(next)) {
+                  onStyleChange(patchLineStyle(style, line, { fontFamily: next }));
                 }
-                step={PAGE_SUBTITLE_SHADOW_STEP}
-                value={value.shadow}
+              }}
+              value={value.fontFamily}
+            >
+              <SelectTrigger
+                aria-label={`Phông chữ ${label}`}
+                className="w-full border-2 border-foreground font-bold"
+                size="sm"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {PAGE_SUBTITLE_FONT_OPTIONS.map((option) => (
+                  <SelectItem key={option.value} value={option.value}>
+                    {option.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {fontHint === null ? null : (
+              <p className="text-[11px] leading-snug font-bold text-muted-foreground">
+                {fontHint}
+              </p>
+            )}
+          </div>
+
+          <SliderField
+            ariaLabel={`Độ đậm ${label}`}
+            display={String(value.fontWeight)}
+            label="Độ đậm"
+            max={PAGE_SUBTITLE_WEIGHT_MAX}
+            min={PAGE_SUBTITLE_WEIGHT_MIN}
+            onChange={(fontWeight) =>
+              onStyleChange(patchLineStyle(style, line, { fontWeight }))
+            }
+            step={PAGE_SUBTITLE_WEIGHT_STEP}
+            value={value.fontWeight}
+          />
+
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-black tracking-[0.08em] text-muted-foreground uppercase">
+              Nghiêng
+            </span>
+            <Toggle
+              aria-label={`Chữ nghiêng ${label}`}
+              className="h-6 rounded-md border-2 border-foreground px-2 text-[11px] font-black tracking-[0.08em] uppercase data-[pressed]:bg-primary data-[pressed]:text-primary-foreground"
+              onPressedChange={(italic) =>
+                onStyleChange(patchLineStyle(style, line, { italic }))
+              }
+              pressed={value.italic}
+              size="sm"
+              type="button"
+            >
+              Nghiêng
+            </Toggle>
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <span className="text-[11px] font-black tracking-[0.08em] text-muted-foreground uppercase">
+              Màu chữ
+            </span>
+            <ModeGroup
+              ariaLabel={`Màu chữ ${label}: tự động hoặc tuỳ chỉnh`}
+              onChange={(mode) =>
+                onStyleChange(
+                  setLineColorMode(style, line, mode, surface, theme),
+                )
+              }
+              value={colorMode}
+            />
+            {colorMode === 'custom' ? (
+              <div className="mt-1 flex items-center gap-1.5">
+                <input
+                  aria-label={`Chọn màu ${label}`}
+                  className="h-7 w-9 shrink-0 cursor-pointer rounded-md border-2 border-foreground bg-card p-0.5"
+                  onChange={(event) => commitColor(event.target.value)}
+                  type="color"
+                  value={committedColor}
+                />
+                <Input
+                  aria-label={`Mã màu hex ${label}`}
+                  className="h-7 border-2 border-foreground font-mono text-xs font-bold"
+                  maxLength={7}
+                  onBlur={() => setHexDraft(committedColor)}
+                  onChange={(event) => commitColor(event.target.value)}
+                  spellCheck={false}
+                  value={hexDraft}
+                />
+              </div>
+            ) : null}
+          </div>
+
+          <SliderField
+            ariaLabel={`Cỡ chữ ${label}`}
+            display={`${value.sizePercent}%`}
+            label="Cỡ chữ"
+            max={PAGE_SUBTITLE_SIZE_MAX}
+            min={PAGE_SUBTITLE_SIZE_MIN}
+            onChange={(sizePercent) =>
+              onStyleChange(patchLineStyle(style, line, { sizePercent }))
+            }
+            step={PAGE_SUBTITLE_SIZE_STEP}
+            value={value.sizePercent}
+          />
+
+          <div className="flex flex-col gap-1">
+            <span className="text-[11px] font-black tracking-[0.08em] text-muted-foreground uppercase">
+              Kiểu viền
+            </span>
+            <Select
+              items={PAGE_SUBTITLE_EDGE_OPTIONS.map((option) => ({
+                value: option.value,
+                label: option.label,
+              }))}
+              onValueChange={(next) => {
+                if (isPageSubtitleEdgeStyle(next)) {
+                  onStyleChange(setLineEdge(style, line, next));
+                }
+              }}
+              value={value.edge}
+            >
+              <SelectTrigger
+                aria-label={`Kiểu viền ${label}`}
+                className="w-full border-2 border-foreground font-bold"
+                size="sm"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {PAGE_SUBTITLE_EDGE_OPTIONS.map((option) => (
+                  <SelectItem key={option.value} value={option.value}>
+                    {option.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <p className="text-[11px] leading-snug font-bold text-muted-foreground">
+              {PAGE_SUBTITLE_EDGE_HINT}
+            </p>
+          </div>
+
+          {resolvedEdge === 'none' ? null : (
+            <div className="flex flex-col gap-1">
+              <span className="text-[11px] font-black tracking-[0.08em] text-muted-foreground uppercase">
+                Độ đậm viền
+              </span>
+              <ModeGroup
+                ariaLabel={`Độ đậm viền ${label}: tự động hoặc tuỳ chỉnh`}
+                onChange={(mode) =>
+                  onStyleChange(setLineShadowMode(style, line, mode, surface))
+                }
+                value={shadowMode}
               />
+              {shadowMode === 'custom' && typeof value.shadow === 'number' ? (
+                <div className="mt-1">
+                  <SliderField
+                    ariaLabel={`Độ đậm viền ${label}`}
+                    display={String(value.shadow)}
+                    label="Độ đậm viền"
+                    max={PAGE_SUBTITLE_SHADOW_MAX}
+                    min={PAGE_SUBTITLE_SHADOW_MIN}
+                    onChange={(shadow) =>
+                      onStyleChange(patchLineStyle(style, line, { shadow }))
+                    }
+                    step={PAGE_SUBTITLE_SHADOW_STEP}
+                    value={value.shadow}
+                  />
+                </div>
+              ) : null}
             </div>
-          ) : null}
+          )}
         </div>
-      )}
+      </details>
     </section>
   );
 }
@@ -426,65 +451,82 @@ function PageSubtitleBackgroundCard({
   const background = style.background;
   const custom = background.mode === 'custom';
 
+  const summary = custom
+    ? `Tuỳ chỉnh · ${background.color.toUpperCase()} · ${background.opacity}%`
+    : 'Tự động theo theme';
+
   return (
-    <section
-      aria-label="Nền phụ đề"
-      className="flex flex-col gap-2.5 rounded-lg border-2 border-foreground bg-card p-2.5"
-    >
-      <p className="text-sm font-black">Nền</p>
-
-      <ModeGroup
-        ariaLabel="Nền: tự động hoặc tuỳ chỉnh"
-        onChange={(mode) => onStyleChange(setBackgroundMode(style, mode))}
-        value={background.mode}
-      />
-
-      {custom ? (
-        <>
-          <div className="flex items-center gap-1.5">
-            <input
-              aria-label="Chọn màu nền"
-              className="h-7 w-9 shrink-0 cursor-pointer rounded-md border-2 border-foreground bg-card p-0.5"
-              onChange={(event) =>
-                onStyleChange(
-                  patchBackground(style, { color: event.target.value }),
-                )
-              }
-              type="color"
-              value={background.color}
-            />
-            <span className="font-mono text-xs font-bold">
-              {background.color.toUpperCase()}
+    <section aria-label="Nền phụ đề">
+      <details className="group rounded-lg border-2 border-foreground bg-card">
+        <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-black">Nền</span>
+            <span className="block truncate text-[10px] font-bold text-muted-foreground">
+              {summary}
             </span>
-          </div>
-
-          <SliderField
-            ariaLabel="Độ mờ nền"
-            display={`${background.opacity}%`}
-            label="Độ mờ"
-            max={PAGE_SUBTITLE_OPACITY_MAX}
-            min={PAGE_SUBTITLE_OPACITY_MIN}
-            onChange={(opacity) =>
-              onStyleChange(patchBackground(style, { opacity }))
-            }
-            step={PAGE_SUBTITLE_OPACITY_STEP}
-            value={background.opacity}
+          </span>
+          <ChevronDown
+            aria-hidden="true"
+            className="size-4 shrink-0 transition-transform group-open:rotate-180"
           />
-        </>
-      ) : null}
+        </summary>
+        <div className="flex flex-col gap-2.5 border-t-2 border-foreground/10 px-3 pt-3 pb-3">
 
-      <p className="text-[11px] leading-snug font-bold text-muted-foreground">
-        {custom
-          ? PAGE_SUBTITLE_CUSTOM_BACKGROUND_HINT
-          : PAGE_SUBTITLE_AUTO_BACKGROUND_HINT}
-      </p>
+          <ModeGroup
+            ariaLabel="Nền: tự động hoặc tuỳ chỉnh"
+            onChange={(mode) => onStyleChange(setBackgroundMode(style, mode))}
+            value={background.mode}
+          />
+
+          {custom ? (
+            <>
+              <div className="flex items-center gap-1.5">
+                <input
+                  aria-label="Chọn màu nền"
+                  className="h-7 w-9 shrink-0 cursor-pointer rounded-md border-2 border-foreground bg-card p-0.5"
+                  onChange={(event) =>
+                    onStyleChange(
+                      patchBackground(style, { color: event.target.value }),
+                    )
+                  }
+                  type="color"
+                  value={background.color}
+                />
+                <span className="font-mono text-xs font-bold">
+                  {background.color.toUpperCase()}
+                </span>
+              </div>
+
+              <SliderField
+                ariaLabel="Độ mờ nền"
+                display={`${background.opacity}%`}
+                label="Độ mờ"
+                max={PAGE_SUBTITLE_OPACITY_MAX}
+                min={PAGE_SUBTITLE_OPACITY_MIN}
+                onChange={(opacity) =>
+                  onStyleChange(patchBackground(style, { opacity }))
+                }
+                step={PAGE_SUBTITLE_OPACITY_STEP}
+                value={background.opacity}
+              />
+            </>
+          ) : null}
+
+          <p className="text-[11px] leading-snug font-bold text-muted-foreground">
+            {custom
+              ? PAGE_SUBTITLE_CUSTOM_BACKGROUND_HINT
+              : PAGE_SUBTITLE_AUTO_BACKGROUND_HINT}
+          </p>
+        </div>
+      </details>
     </section>
   );
 }
 
 /**
- * Settings → Phụ đề. Presentational: the panel owns the debounced style
- * preference, this tab only renders the preview and patches full styles.
+ * Settings → Hiển thị → Phụ đề. Presentational: the panel owns the
+ * debounced style preference, this group only renders the preview and
+ * patches full styles.
  */
 export function PageSubtitleSettings({
   style,
@@ -495,63 +537,19 @@ export function PageSubtitleSettings({
   onPageSubtitleInVideoChange,
   onStyleChange,
 }: PageSubtitleSettingsProps) {
-  // Start on the placement the learner actually uses. The setting may arrive
-  // later from the async index read, so follow it until the learner switches
-  // the preview by hand; after that the manual choice wins.
-  const pickedSurfaceRef = useRef(false);
-  const [surface, setSurface] = useState<PageSubtitleSurface>(() =>
-    pageSubtitleInVideo ? 'in-video' : 'below',
-  );
-
-  useEffect(() => {
-    if (!pickedSurfaceRef.current) {
-      setSurface(pageSubtitleInVideo ? 'in-video' : 'below');
-    }
-  }, [pageSubtitleInVideo]);
-
-  const pickSurface = (next: PageSubtitleSurface) => {
-    pickedSurfaceRef.current = true;
-    setSurface(next);
-  };
+  const surface: PageSubtitleSurface = pageSubtitleInVideo
+    ? 'in-video'
+    : 'below';
 
   return (
-    <div className="flex flex-col gap-2.5">
+    <div className="flex flex-col gap-3">
       <div className="flex flex-col gap-1.5">
         <span className="text-[11px] font-black tracking-[0.08em] text-muted-foreground uppercase">
           Xem trước
         </span>
-        <ToggleGroup
-          aria-label="Kiểu hiển thị xem trước"
-          className="comic-shadow-sm w-full rounded-lg border-2 border-foreground bg-card p-0.5"
-          onValueChange={(values) => {
-            const next = values[0];
-            if (next === 'in-video' || next === 'below') {
-              pickSurface(next);
-            }
-          }}
-          value={[surface]}
-        >
-          <ToggleGroupItem
-            className="h-7 flex-1 rounded-md px-1 text-[11px] font-black data-[pressed]:bg-primary data-[pressed]:text-primary-foreground"
-            value="in-video"
-          >
-            Trong video
-          </ToggleGroupItem>
-          <ToggleGroupItem
-            className="h-7 flex-1 rounded-md px-1 text-[11px] font-black data-[pressed]:bg-primary data-[pressed]:text-primary-foreground"
-            value="below"
-          >
-            Dưới video
-          </ToggleGroupItem>
-        </ToggleGroup>
-        <PageSubtitlePreview
-          style={style}
-          surface={surface}
-          theme={theme}
-        />
+        <PageSubtitlePreview style={style} surface={surface} theme={theme} />
         <p className="text-[11px] leading-snug font-bold text-muted-foreground">
-          Kiểu chữ áp cho cả caption trong player và thanh dưới video. Thanh
-          dưới theo theme Sáng/Tối đang dùng.
+          {SURFACE_HINTS[surface]}
         </p>
       </div>
 
@@ -561,36 +559,63 @@ export function PageSubtitleSettings({
         label="Phụ đề trên trang"
         onChange={onPageSubtitleChange}
       />
+
       {pageSubtitle ? (
-        <div className="border-l-2 border-foreground/20 pl-3">
-          <PreferenceToggle
-            checked={pageSubtitleInVideo}
-            hint="Bật: nằm trong khung video, cả khi toàn màn hình. Tắt: thanh riêng dưới video."
-            label="Phụ đề trong video"
-            onChange={onPageSubtitleInVideoChange}
-          />
+        <div className="flex flex-col gap-1.5 rounded-lg border-2 border-foreground/20 bg-muted/40 p-2">
+          <span className="text-[11px] font-black tracking-[0.08em] text-muted-foreground uppercase">
+            Vị trí
+          </span>
+          <ToggleGroup
+            aria-label="Vị trí phụ đề"
+            className="w-full rounded-lg border-2 border-foreground bg-card p-0.5"
+            onValueChange={(values) => {
+              const next = values[0];
+              if (next === 'in-video' || next === 'below') {
+                onPageSubtitleInVideoChange(next === 'in-video');
+              }
+            }}
+            value={[surface]}
+          >
+            <ToggleGroupItem
+              className="h-7 flex-1 rounded-md px-1 text-[11px] font-black data-[pressed]:bg-primary data-[pressed]:text-primary-foreground"
+              value="in-video"
+            >
+              Trong video
+            </ToggleGroupItem>
+            <ToggleGroupItem
+              className="h-7 flex-1 rounded-md px-1 text-[11px] font-black data-[pressed]:bg-primary data-[pressed]:text-primary-foreground"
+              value="below"
+            >
+              Dưới video
+            </ToggleGroupItem>
+          </ToggleGroup>
         </div>
       ) : null}
 
-      <PageSubtitleLineCard
-        line="en"
-        onStyleChange={onStyleChange}
-        style={style}
-        surface={surface}
-        theme={theme}
-      />
-      <PageSubtitleLineCard
-        line="vi"
-        onStyleChange={onStyleChange}
-        style={style}
-        surface={surface}
-        theme={theme}
-      />
+      <div className="flex flex-col gap-1.5">
+        <span className="text-[11px] font-black tracking-[0.08em] text-muted-foreground uppercase">
+          Kiểu chữ và nền
+        </span>
+        <PageSubtitleLineCard
+          line="en"
+          onStyleChange={onStyleChange}
+          style={style}
+          surface={surface}
+          theme={theme}
+        />
+        <PageSubtitleLineCard
+          line="vi"
+          onStyleChange={onStyleChange}
+          style={style}
+          surface={surface}
+          theme={theme}
+        />
 
-      <PageSubtitleBackgroundCard
-        onStyleChange={onStyleChange}
-        style={style}
-      />
+        <PageSubtitleBackgroundCard
+          onStyleChange={onStyleChange}
+          style={style}
+        />
+      </div>
 
       <div className="flex flex-col gap-1">
         <Button

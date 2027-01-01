@@ -62,6 +62,7 @@ export function PanelDialogs({ panel, manualPanel }: PanelDialogsProps) {
     speaking,
     theme,
     themeStyle,
+    transcriptStylePreference,
     translation,
     translationPreference,
     openScriptureLibrary,
@@ -142,6 +143,8 @@ export function PanelDialogs({ panel, manualPanel }: PanelDialogsProps) {
         pageSubtitleInVideo={pageSubtitlePreference.inVideo}
         pageSubtitleStyle={pageSubtitleStylePreference.style}
         resolvedTheme={resolvedTheme}
+        onTranscriptStyleChange={transcriptStylePreference.setStyle}
+        transcriptStyle={transcriptStylePreference.style}
         speaking={speaking}
         theme={theme}
         themeStyle={themeStyle}

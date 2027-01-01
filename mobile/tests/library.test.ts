@@ -336,12 +336,14 @@ describe('loadPlayerOpen subtitle settings', () => {
     style.background = { mode: 'custom', color: '#112233', opacity: 40 };
     await storage.updateSettings({
       pageSubtitle: false,
+      pageSubtitleInVideo: true,
       pageSubtitleStyle: style,
     });
 
     const opened = await loadPlayerOpen(storage, 'aaaaaaaaaaa');
 
     expect(opened?.pageSubtitle).toBe(false);
+    expect(opened?.pageSubtitleInVideo).toBe(true);
     expect(opened?.pageSubtitleStyle).toEqual(style);
   });
 });

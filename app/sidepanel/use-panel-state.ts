@@ -25,6 +25,7 @@ import { createPanelLookup } from '@/features/lookup/panel-lookup';
 import { requestSentenceExplanation } from '@/features/lookup/sentence-explain';
 import { usePageSubtitlePreference } from '@/features/page-subtitle/hooks/usePageSubtitlePreference';
 import { usePageSubtitleStylePreference } from '@/features/page-subtitle/hooks/usePageSubtitleStylePreference';
+import { useTranscriptStylePreference } from '@/features/transcript/hooks/useTranscriptStylePreference';
 import { useProgressPersistence } from '@/features/session/hooks/useProgressPersistence';
 import { useRiffSession } from '@/features/session/hooks/useRiffSession';
 import { useThemePreference } from '@/features/settings/hooks/useThemePreference';
@@ -83,6 +84,8 @@ export function usePanelState() {
   const pageSubtitlePreference = usePageSubtitlePreference();
   const pageSubtitleStylePreference =
     usePageSubtitleStylePreference(settingsOpen);
+  const transcriptStylePreference =
+    useTranscriptStylePreference(settingsOpen);
   const lookupPreference = useLookupPreference();
   const btwPreference = useBtwPreference();
   const session = useRiffSession(mode);
@@ -615,6 +618,7 @@ export function usePanelState() {
     autoScrollPreference,
     pageSubtitlePreference,
     pageSubtitleStylePreference,
+    transcriptStylePreference,
     lookupPreference,
     btw: {
       enabled: btwPreference.enabled,

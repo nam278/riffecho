@@ -1,5 +1,5 @@
 /**
- * Settings → Phụ đề style (v1.17, issue #60).
+ * Settings → Hiển thị → Phụ đề style (v1.17, issue #60).
  *
  * The dialog preview must update on every slider tick, but persistence should
  * not write on every tick: keep the full style locally, debounce the storage

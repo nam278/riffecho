@@ -6,6 +6,7 @@ import {
 } from '@riff/lib/page-subtitle-style';
 
 import {
+  MOBILE_BELOW_SUBTITLE_BASE_PX,
   MOBILE_SUBTITLE_BASE_PX,
   resolveSubtitleOverlay,
   type SubtitleOverlayInput,
@@ -83,22 +84,22 @@ describe('resolveSubtitleOverlay translation line', () => {
 describe('resolveSubtitleOverlay style', () => {
   it('uses the extension in-video defaults: white EN/VI, drop shadow, transparent background', () => {
     const view = resolveSubtitleOverlay(baseInput());
-    expect(MOBILE_SUBTITLE_BASE_PX).toEqual({ en: 12, vi: 10 });
+    expect(MOBILE_SUBTITLE_BASE_PX).toEqual({ en: 16, vi: 13 });
     expect(view?.enStyle).toMatchObject({
       color: '#ffffff',
-      fontWeight: 500,
+      fontWeight: 700,
       fontStyle: 'normal',
-      fontSize: 'clamp(10px, 3.333cqw, 28px)',
+      fontSize: 'clamp(10px, 4.444cqw, 28px)',
       lineHeight: 1.35,
       opacity: 1,
     });
     expect(view?.viStyle).toMatchObject({
       color: '#ffffff',
-      fontWeight: 400,
+      fontWeight: 500,
       fontStyle: 'italic',
-      fontSize: 'clamp(8px, 2.778cqw, 20px)',
+      fontSize: 'clamp(8px, 3.611cqw, 20px)',
       lineHeight: 1.35,
-      opacity: 0.92,
+      opacity: 0.85,
     });
     expect(view?.enStyle.textShadow).toContain('rgba(0, 0, 0,');
     expect(view?.background).toBe('transparent');
@@ -135,7 +136,7 @@ describe('resolveSubtitleOverlay style', () => {
       color: '#ffcc00',
       fontWeight: 800,
       fontStyle: 'italic',
-      fontSize: 'clamp(15px, 5cqw, 42px)',
+      fontSize: 'clamp(15px, 6.667cqw, 42px)',
       opacity: 1,
     });
     expect(view?.enStyle.fontFamily).toContain('Nunito');
@@ -143,8 +144,8 @@ describe('resolveSubtitleOverlay style', () => {
       color: '#ffffff',
       fontWeight: 400,
       fontStyle: 'normal',
-      fontSize: 'clamp(6.4px, 2.222cqw, 16px)',
-      opacity: 0.92,
+      fontSize: 'clamp(6.4px, 2.889cqw, 16px)',
+      opacity: 0.85,
       textShadow: 'none',
     });
     expect(view?.viStyle.fontFamily).toContain('Bangers');
@@ -156,5 +157,80 @@ describe('resolveSubtitleOverlay style', () => {
     const dark = resolveSubtitleOverlay(baseInput({ theme: 'dark' }));
     expect(light?.enStyle.color).toBe('#ffffff');
     expect(dark?.enStyle.color).toBe('#ffffff');
+  });
+});
+
+describe('resolveSubtitleOverlay below-video row', () => {
+  it('resolves the extension row defaults with app light/dark theme', () => {
+    expect(MOBILE_BELOW_SUBTITLE_BASE_PX).toEqual({ en: 16, vi: 14 });
+    const light = resolveSubtitleOverlay(
+      baseInput({ surface: 'below', theme: 'light' }),
+    );
+    expect(light?.surface).toBe('below');
+    expect(light?.enStyle).toMatchObject({
+      color: '#0f0f0f',
+      fontWeight: 700,
+      fontStyle: 'normal',
+      fontSize: '16px',
+      lineHeight: 1.45,
+      opacity: 1,
+      textShadow: 'none',
+    });
+    expect(light?.viStyle).toMatchObject({
+      color: '#4b4b4b',
+      fontWeight: 500,
+      fontStyle: 'italic',
+      fontSize: '14px',
+      lineHeight: 1.4,
+      opacity: 1,
+    });
+    expect(light?.background).toBe('#ffffff');
+    expect(light?.borderColor).toBe('rgba(0, 0, 0, 0.1)');
+
+    const dark = resolveSubtitleOverlay(
+      baseInput({ surface: 'below', theme: 'dark' }),
+    );
+    expect(dark?.enStyle.color).toBe('#f1f1f1');
+    expect(dark?.viStyle.color).toBe('#cfcfcf');
+    expect(dark?.background).toBe('#0f0f0f');
+    expect(dark?.borderColor).toBe('rgba(255, 255, 255, 0.16)');
+  });
+
+  it('applies size scaling and custom background on the row', () => {
+    const style: PageSubtitleStyle = {
+      ...createDefaultPageSubtitleStyle(),
+      en: {
+        ...createDefaultPageSubtitleStyle().en,
+        sizePercent: 150,
+        color: 'auto',
+      },
+      vi: {
+        ...createDefaultPageSubtitleStyle().vi,
+        sizePercent: 75,
+        color: 'auto',
+      },
+      background: { mode: 'custom', color: '#112233', opacity: 50 },
+    };
+    const view = resolveSubtitleOverlay(
+      baseInput({ surface: 'below', style, theme: 'light' }),
+    );
+    expect(view?.enStyle.fontSize).toBe('24px');
+    expect(view?.viStyle.fontSize).toBe('10.5px');
+    expect(view?.enStyle.color).toBe('#ffffff');
+    expect(view?.viStyle.color).toBe('#ffffff');
+    expect(view?.background).toBe('rgba(17, 34, 51, 0.5)');
+    expect(view?.borderColor).toBeNull();
+  });
+
+  it('keeps the same Xem-only visibility as the overlay', () => {
+    expect(
+      resolveSubtitleOverlay(baseInput({ surface: 'below', watching: false })),
+    ).toBeNull();
+    expect(
+      resolveSubtitleOverlay(baseInput({ surface: 'below', enabled: false })),
+    ).toBeNull();
+    expect(
+      resolveSubtitleOverlay(baseInput({ surface: 'below', adSuspected: true })),
+    ).toBeNull();
   });
 });

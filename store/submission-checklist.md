@@ -1,4 +1,4 @@
-# Chrome Web Store submission checklist — RiffEcho 1.46.1
+# Chrome Web Store submission checklist — RiffEcho 1.47.0
 
 The developer account already exists. The `store/` package is merged to `main`,
 and the privacy-policy URL is live.
@@ -17,13 +17,13 @@ node -e "console.log(require('./.output/chrome-mv3/manifest.json').version)"
 ```
 
 Expected: typecheck passes, all tests pass, build succeeds,
-manifest `1.46.1`, and `.output/riff-1.46.1-chrome.zip` exists. Do not upload a
+manifest `1.47.0`, and `.output/riff-1.47.0-chrome.zip` exists. Do not upload a
 zip built from a dirty tree.
 
 ## 1. Create the store item
 
 1. Open <https://chrome.google.com/webstore/devconsole>.
-2. **New item** → upload `.output/riff-1.46.1-chrome.zip`.
+2. **New item** → upload `.output/riff-1.47.0-chrome.zip`.
 3. Copy the **item ID** from the dashboard; keep the tab open.
 4. If prompted, accept the developer agreement and complete any account/2FA
    checks (already done).
@@ -124,11 +124,11 @@ Markdown tables into the 1,000-character dashboard fields.
    score and no audio/transcript/diff is stored.
 3. Select a word or phrase (up to 500 characters) in the transcript or the
    subtitle row to open lookup. Lookup is on by default and can be disabled in
-   **Cài đặt → Thiết lập chung**. Google pronunciation is off by default; when
+   **Cài đặt → Chung**. Google pronunciation is off by default; when
    off, the card uses the downloaded Kitten TTS model (if present) and then the
    browser's on-device speech synthesis. Kitten TTS's model can be downloaded
    from Settings → Luyện tập and removed with **Xoá model Kitten**.
-4. The popup has the same five tabs; its lookup field works without a video.
+4. The popup has the same four tabs; its lookup field works without a video.
    `/btw` quick chat is optional and needs a configured provider. Its mic button
    speaks a question using the same Máy nghe engine (spoken text stays in the
    draft until Send); in the popup, without mic permission it shows a hint to

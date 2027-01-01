@@ -1,21 +1,22 @@
 /**
  * In-video subtitle overlay for mobile (owner request 2026-12-15).
  *
- * Mobile draws the current Xem sentence over the YouTube iframe with the
- * extension's in-video subtitle style (`Settings.pageSubtitleStyle`,
- * rendered through the shared `lib/page-subtitle-style` resolver). There
- * is no page-content script and no under-player row on mobile: the
- * overlay lives in the Player video wrapper and is visible only in Xem,
- * never in Nghe chép (hidden answers) or Luyện (the drill card shows the
- * target sentence), and hides while an ad is suspected or no sentence is
- * active. Pure view-model so visibility and resolved values are testable
- * without React or the DOM.
+ * Mobile draws the current Xem sentence with the extension's subtitle
+ * style (`Settings.pageSubtitleStyle`, rendered through the shared
+ * `lib/page-subtitle-style` resolver) in one of two surfaces chosen by
+ * `Settings.pageSubtitleInVideo`: the in-video overlay over the YouTube
+ * iframe, or the under-player row below it. There is no page-content
+ * script. Both are visible only in Xem, never in Nghe chép (hidden
+ * answers) or Luyện (the drill card shows the target sentence), and hide
+ * while an ad is suspected or no sentence is active. Pure view-model so
+ * visibility and resolved values are testable without React or the DOM.
  */
 import {
   PAGE_SUBTITLE_OVERLAY_VI_OPACITY,
   resolvePageSubtitleStyle,
   type PageSubtitleResolvedTheme,
   type PageSubtitleStyle,
+  type PageSubtitleSurface,
 } from '@riff/lib/page-subtitle-style';
 
 /**
@@ -25,7 +26,16 @@ import {
  * extension's 28/20px ceiling while small landscape frames keep a legible
  * floor; `sizePercent` still multiplies the whole clamp.
  */
-export const MOBILE_SUBTITLE_BASE_PX = { en: 12, vi: 10 } as const;
+export const MOBILE_SUBTITLE_BASE_PX = { en: 16, vi: 13 } as const;
+
+/** Below-video row base sizes: same 16/14 as the Xem transcript. */
+export const MOBILE_BELOW_SUBTITLE_BASE_PX = { en: 16, vi: 14 } as const;
+
+/** Extension row border fallback when the style has an auto background. */
+const BELOW_BORDER_COLOR: Record<PageSubtitleResolvedTheme, string> = {
+  light: 'rgba(0, 0, 0, 0.1)',
+  dark: 'rgba(255, 255, 255, 0.16)',
+};
 
 const MOBILE_SUBTITLE_RESPONSIVE = {
   en: {
@@ -66,6 +76,7 @@ export type SubtitleOverlayLineStyle = {
 };
 
 export type SubtitleOverlayView = {
+  surface: PageSubtitleSurface;
   en: string;
   /** Resolved VI sentence; null hides the line (placeholder handled below). */
   vi: string | null;
@@ -74,6 +85,8 @@ export type SubtitleOverlayView = {
   enStyle: SubtitleOverlayLineStyle;
   viStyle: SubtitleOverlayLineStyle;
   background: string;
+  /** Bottom rule of the below-video row; null for a custom background or overlay. */
+  borderColor: string | null;
 };
 
 export type SubtitleOverlayInput = {
@@ -89,6 +102,8 @@ export type SubtitleOverlayInput = {
   translationEnabled: boolean;
   style: PageSubtitleStyle;
   theme: PageSubtitleResolvedTheme;
+  /** Defaults to the original in-video overlay. */
+  surface?: PageSubtitleSurface;
 };
 
 export function resolveSubtitleOverlay(
@@ -101,27 +116,49 @@ export function resolveSubtitleOverlay(
   if (en.length === 0) {
     return null;
   }
+  const surface = input.surface ?? 'in-video';
   const resolved = resolvePageSubtitleStyle(
     input.style,
-    'in-video',
+    surface,
     input.theme,
   );
   const viText = input.translation?.trim() ?? '';
   const vi = viText.length > 0 ? viText : null;
   return {
+    surface,
     en,
     vi,
     reserveVi: vi === null && input.translationEnabled,
-    enStyle: lineStyle(resolved.en, 'en'),
-    viStyle: lineStyle(resolved.vi, 'vi'),
+    enStyle: lineStyle(resolved.en, 'en', surface),
+    viStyle: lineStyle(resolved.vi, 'vi', surface),
     background: resolved.background.background,
+    borderColor:
+      surface === 'below'
+        ? resolved.background.borderColor === 'transparent'
+          ? null
+          : (resolved.background.borderColor ?? BELOW_BORDER_COLOR[input.theme])
+        : null,
   };
 }
 
 function lineStyle(
   line: ReturnType<typeof resolvePageSubtitleStyle>['en'],
   id: 'en' | 'vi',
+  surface: PageSubtitleSurface,
 ): SubtitleOverlayLineStyle {
+  if (surface === 'below') {
+    const px = MOBILE_BELOW_SUBTITLE_BASE_PX[id] * line.sizeScale;
+    return {
+      color: line.color,
+      fontFamily: line.fontFamily,
+      fontWeight: line.fontWeight,
+      fontStyle: line.fontStyle,
+      fontSize: `${roundCss(px)}px`,
+      lineHeight: id === 'en' ? 1.45 : 1.4,
+      opacity: 1,
+      textShadow: line.textShadow,
+    };
+  }
   return {
     color: line.color,
     fontFamily: line.fontFamily,

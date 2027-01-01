@@ -572,7 +572,10 @@ export function GuidedDrillCard({
             </p>
           ) : null}
           {sentenceTranslation ? (
-            <p className="line-clamp-1 shrink-0 text-[11px] leading-snug text-muted-foreground">
+            <p
+              className="line-clamp-1 shrink-0 text-[11px] leading-snug text-muted-foreground italic"
+              lang="vi"
+            >
               {sentenceTranslation}
             </p>
           ) : null}

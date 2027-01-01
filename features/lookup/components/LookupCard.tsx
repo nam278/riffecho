@@ -361,7 +361,7 @@ function LookupBody({
     <div className="flex min-h-0 flex-col gap-2">
       {result.translation ? (
         <p
-          className="border-2 border-foreground bg-accent px-2 py-1 text-sm leading-snug font-black"
+          className="border-2 border-foreground bg-accent px-2 py-1 text-sm leading-snug font-black italic"
           lang="vi"
         >
           {result.translation}

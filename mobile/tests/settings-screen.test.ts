@@ -336,6 +336,91 @@ describe('Cài đặt layout', () => {
   });
 });
 
+describe('Cài đặt → Hiển thị → Phụ đề', () => {
+  it('defaults to the below-video row and switches placement', async () => {
+    const storage = fakeStorage();
+    const container = await renderSettings(storage);
+    await click(tab(container, 'Hiển thị'));
+
+    expect(
+      container.querySelector(
+        '[aria-label="Xem trước thanh phụ đề dưới video"]',
+      ),
+    ).not.toBeNull();
+    const placement = container.querySelector('[aria-label="Vị trí phụ đề"]');
+    expect(placement?.textContent).toContain('Trong video');
+    expect(placement?.textContent).toContain('Dưới video');
+    const inVideo = [...(placement?.querySelectorAll('button') ?? [])].find(
+      (node) => node.textContent?.trim() === 'Trong video',
+    );
+    await click(inVideo);
+
+    expect(storage.updateSettings).toHaveBeenCalledWith({
+      pageSubtitleInVideo: true,
+    });
+    expect(
+      container.querySelector('[aria-label="Xem trước phụ đề trong video"]'),
+    ).not.toBeNull();
+    // The style groups collapse into summaries by default.
+    expect(container.textContent).toContain('Tiếng Anh');
+    expect(container.textContent).toContain('Tiếng Việt');
+    expect(container.textContent).toContain('Nền');
+    expect(container.textContent).toContain('Inter · 700 · Thường · 100%');
+    expect(container.textContent).toContain('Inter · 500 · Nghiêng · 100%');
+  });
+});
+
+describe('Cài đặt → Hiển thị → Transcript', () => {
+  it('shows the preview, both collapsible cards and saves font changes', async () => {
+    const storage = fakeStorage();
+    const container = await renderSettings(storage);
+    await click(tab(container, 'Hiển thị'));
+
+    expect(
+      container.querySelector('[aria-label="Xem trước kiểu chữ transcript"]'),
+    ).not.toBeNull();
+    const enPreview = container.querySelector<HTMLElement>(
+      '[data-transcript-preview="en"]',
+    );
+    const viPreview = container.querySelector<HTMLElement>(
+      '[data-transcript-preview="vi"]',
+    );
+    expect(enPreview?.style.fontWeight).toBe('700');
+    expect(viPreview?.style.fontStyle).toBe('italic');
+    expect(
+      container.querySelector('[aria-label="Kiểu chữ transcript Tiếng Anh"]'),
+    ).not.toBeNull();
+    expect(
+      container.querySelector('[aria-label="Kiểu chữ transcript Tiếng Việt"]'),
+    ).not.toBeNull();
+    expect(container.textContent).toContain('Inter · 700 · Thường · 100%');
+    expect(container.textContent).toContain('Inter · 500 · Nghiêng · 100%');
+    expect(container.textContent).toContain('Khôi phục tất cả');
+
+    const italic = container.querySelector<HTMLButtonElement>(
+      '[aria-label="Chữ nghiêng transcript Tiếng Anh"]',
+    );
+    expect(italic).not.toBeNull();
+    await click(italic);
+    expect(storage.updateSettings).toHaveBeenCalledWith({
+      transcriptStyle: {
+        en: {
+          fontFamily: 'inter',
+          fontWeight: 700,
+          italic: true,
+          sizePercent: 100,
+        },
+        vi: {
+          fontFamily: 'inter',
+          fontWeight: 500,
+          italic: true,
+          sizePercent: 100,
+        },
+      },
+    });
+  });
+});
+
 describe('switching the AI provider', () => {
   const chooseProvider = async (name: string) => {
     await click(document.querySelector('[aria-label="AI provider"]'));
@@ -353,7 +438,7 @@ describe('switching the AI provider', () => {
     try {
       const container = await renderSettings();
       await click(tab(container, 'AI'));
-      await click(tab(container, 'Dịch'));
+      await click(tab(container, 'Hiển thị'));
       await click(tab(container, 'AI'));
 
       expect(
@@ -500,9 +585,12 @@ describe('the Mẫu câu group of Luyện tập', () => {
   it('comes after the pronunciation rows and says what is sent', async () => {
     const { group } = await renderGroup();
 
-    const text = group.parentElement!.textContent!;
+    const pane = group.closest('[data-slot="tabs-content"]');
+    const text = pane?.textContent ?? '';
     expect(text.indexOf('Phát âm')).toBeLessThan(text.indexOf('Mẫu câu'));
-    expect(group.nextElementSibling).toBeNull();
+    expect(group.parentElement?.parentElement?.textContent).toContain(
+      'Mẫu câu',
+    );
     expect(group.textContent).toContain(
       'Chỉ gửi khi bạn bấm tạo, thêm hoặc thử lại',
     );

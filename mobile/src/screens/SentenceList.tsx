@@ -21,6 +21,11 @@ import { dictationRowLabel } from '@riff/lib/dictation';
 import { formatTime } from '@riff/lib/format';
 import type { Segment } from '@riff/lib/messages';
 import { riffStatus, type Progress } from '@riff/lib/storage';
+import {
+  DEFAULT_TRANSCRIPT_STYLE,
+  transcriptLineCss,
+  type TranscriptStyle,
+} from '@riff/lib/transcript-style';
 
 const STATUS_LABEL = {
   again: 'Luyện lại',
@@ -35,7 +40,7 @@ const STATUS_LABEL = {
 export function transcriptRowClass(active: boolean): string {
   return `rounded-lg border-2 px-2.5 py-2 text-left ${
     active
-      ? 'comic-shadow-sm border-foreground bg-secondary/70'
+      ? 'comic-shadow-sm border-foreground bg-secondary/70 dark:bg-secondary/20'
       : 'border-transparent'
   }`;
 }
@@ -105,6 +110,8 @@ type SentenceListProps = {
   onPlay: (index: number) => void;
   /** The player is still loading: rows are readable, Phát waits. */
   playDisabled?: boolean;
+  /** Global transcript typography; defaults to the shipped look. */
+  transcriptStyle?: TranscriptStyle;
 };
 
 /** Memoized: typing and recording must not re-render a few hundred rows. */
@@ -118,6 +125,7 @@ export const SentenceList = memo(function SentenceList({
   progress = null,
   onPlay,
   playDisabled = false,
+  transcriptStyle = DEFAULT_TRANSCRIPT_STYLE,
 }: SentenceListProps) {
   const titleId = useId();
   const rowRefs = useRef<Array<HTMLDivElement | null>>([]);
@@ -186,7 +194,7 @@ export const SentenceList = memo(function SentenceList({
               <span
                 className={`font-mono tabular-nums${
                   concealed ? ' min-w-0 truncate' : ''
-                }${active ? ' text-secondary-foreground' : ''}`}
+                }${active ? ' text-secondary-foreground dark:text-foreground' : ''}`}
               >
                 {formatTime(segment.startMs / 1000)}–
                 {formatTime(segment.endMs / 1000)}
@@ -216,7 +224,7 @@ export const SentenceList = memo(function SentenceList({
                 <span
                   className={
                     active
-                      ? 'text-secondary-foreground'
+                      ? 'text-secondary-foreground dark:text-foreground'
                       : 'text-muted-foreground'
                   }
                 >
@@ -273,8 +281,9 @@ export const SentenceList = memo(function SentenceList({
                     <span className="mt-1 flex items-start gap-2">
                       {play}
                       <span
-                        className="min-w-0 flex-1 pt-2.5 text-sm leading-snug font-bold"
+                        className="min-w-0 flex-1 pt-2.5 text-sm leading-snug font-bold text-foreground"
                         data-lookup-text=""
+                        style={transcriptLineCss(transcriptStyle.en, 14)}
                       >
                         {segment.text}
                       </span>

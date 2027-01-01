@@ -245,7 +245,7 @@ describe('samePageSubtitleSettings', () => {
       samePageSubtitleSettings(
         SETTINGS,
         nested({
-          en: { ...SETTINGS.style.en, fontWeight: 700 },
+          en: { ...SETTINGS.style.en, fontWeight: 800 },
         }),
       ),
     ).toBe(false);

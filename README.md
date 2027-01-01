@@ -32,7 +32,7 @@ Không tài khoản, không backend, không lưu bản ghi âm. Mọi thứ ch�
 
 ### Phụ đề trên trang & tra từ
 
-- Thanh phụ đề đọc-only dưới player (mặc định) hoặc lồng trong video như caption YouTube — chỉnh được font, cỡ, màu, viền chữ cho cả EN lẫn VI trong Cài đặt → Phụ đề.
+- Thanh phụ đề đọc-only dưới player (mặc định) hoặc lồng trong video như caption YouTube — chỉnh được font, cỡ, màu, viền chữ cho cả EN lẫn VI trong Cài đặt → Hiển thị → Phụ đề.
 - Bôi đen (hoặc click đúp) bất kỳ chữ tiếng Anh nào — trong transcript, phụ đề, hay trên mọi trang web — để tra nghĩa ngay tại chỗ. Từ đơn có phiên âm, định nghĩa, ví dụ; cụm/câu dài tới 500 ký tự chỉ lấy nghĩa tiếng Việt. Phát âm ưu tiên Google Gemini TTS nếu bật và có key, rồi Kitten TTS 2 Nano chạy trên máy nếu đã tải model (~29 MB từ Hugging Face, 10 giọng), cuối cùng là giọng hệ thống.
 - Dịch EN–VI tuỳ chọn dưới mỗi câu: **Tự động** (phụ đề VI sẵn của YouTube → YouTube tự dịch → trên máy), hoặc chỉ dùng AI khi bạn bật **Ưu tiên AI**.
 
@@ -133,9 +133,9 @@ Mẫu câu có trên mobile như extension; video không có phụ đề vẫn m
 
 Trên mobile còn có tab **Trình duyệt** (trang đầy đủ: **Trình duyệt dịch**) để đọc báo tiếng Anh trong app: một ô nhập thông minh (gõ từ khoá thì mở trang kết quả Google ngay trong app, dán địa chỉ thì mở thẳng trang gốc trong WebView), 6 nguồn đọc sẵn (VOA Learning English, BBC Learning English, Guardian, Tuổi Trẻ News, Vietnam News, VnExpress International), chạm/bôi đen để tra từ như các màn khác, nút **Dịch**, chip loa và chip **Giải thích** theo từng đoạn (khi AI đã cấu hình), cùng **Giải thích câu này** khi bạn bôi chọn cụm từ hai từ trở lên và đã cấu hình AI, cùng lịch sử đọc tối đa 30 bài lưu trên máy. Trang gốc là bề mặt đọc duy nhất; bài tải lỗi trong app thì có nút mở bằng trình duyệt hệ thống. Các đường mạng liên quan nằm trong bảng Riêng tư ở trên.
 
-Mobile còn có tùy chọn **Phát nền ở Xem** (Cài đặt → Thiết lập chung, mặc định tắt): bật để video đang phát ở Xem tiếp tục ra tiếng khi ẩn app/khoá máy; trên Android có thông báo **Mở ứng dụng**/**Dừng** và xin quyền thông báo khi bật. Luyện, Nghe chép và Mẫu câu vẫn dừng khi xuống nền. Khi đang bật, app cũng cố chuyển sang video tiếp và giữ hẹn giờ tắt lúc khoá máy; phần này chưa kiểm trên máy thật, điện thoại chặn phát video tiếp thì app dừng và báo khi bạn mở lại.
+Mobile còn có tùy chọn **Phát nền ở Xem** (Cài đặt → Chung, mặc định tắt): bật để video đang phát ở Xem tiếp tục ra tiếng khi ẩn app/khoá máy; trên Android có thông báo **Mở ứng dụng**/**Dừng** và xin quyền thông báo khi bật. Luyện, Nghe chép và Mẫu câu vẫn dừng khi xuống nền. Khi đang bật, app cũng cố chuyển sang video tiếp và giữ hẹn giờ tắt lúc khoá máy; phần này chưa kiểm trên máy thật, điện thoại chặn phát video tiếp thì app dừng và báo khi bạn mở lại.
 
-Mobile còn có **Tự chuyển video** (Cài đặt → Thiết lập chung, mặc định tắt): hết video ở Xem thì sau 5 giây phát video kế tiếp của playlist, hoặc của cùng kênh; bấm **Huỷ** để ở lại. Hết playlist thì dừng. Video bạn đã **Thêm vào hàng chờ** (chỉ giữ trong phiên mở app, tối đa 50) được phát trước, cả khi công tắc đang tắt.
+Mobile còn có **Tự chuyển video** (Cài đặt → Chung, mặc định tắt): hết video ở Xem thì sau 5 giây phát video kế tiếp của playlist, hoặc của cùng kênh; bấm **Huỷ** để ở lại. Hết playlist thì dừng. Video bạn đã **Thêm vào hàng chờ** (chỉ giữ trong phiên mở app, tối đa 50) được phát trước, cả khi công tắc đang tắt.
 
 **Hẹn giờ tắt** (mobile, ở Xem): nút trăng cạnh **Dịch**/**Giải thích** hẹn 15, 30, 45, 60 phút hoặc hết video này; tới giờ thì dừng ở cuối câu và không sang video kế. Giờ hẹn chỉ giữ trong phiên mở app.
 
@@ -185,7 +185,7 @@ Bộ package để submit nằm trong [`store/`](store/) — thứ tự upload x
 - **Privacy practices:** [`store/privacy-practices.md`](store/privacy-practices.md)
 - **Checklist submit:** [`store/submission-checklist.md`](store/submission-checklist.md)
 
-Package hiện tại là **1.46.1** (`pnpm zip`). Trước khi upload bản mới, kiểm tra trạng thái duyệt trong Chrome Web Store Developer Dashboard.
+Package hiện tại là **1.47.0** (`pnpm zip`). Trước khi upload bản mới, kiểm tra trạng thái duyệt trong Chrome Web Store Developer Dashboard.
 
 ## License
 

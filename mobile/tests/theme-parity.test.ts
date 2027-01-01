@@ -20,7 +20,7 @@ function walkTsx(dir: string): string[] {
 }
 
 describe('extension theme parity (mobile styles.css mirrors app/sidepanel/style.css)', () => {
-  it('bundles the extension fonts (Inter body + Bangers display, Nunito subtitle preset)', () => {
+  it('bundles the extension fonts (Inter body + Bangers display, Nunito subtitle font)', () => {
     expect(styles).toContain('@import "@fontsource/inter/latin.css"');
     expect(styles).toContain('@import "@fontsource/inter/vietnamese.css"');
     expect(styles).toContain('@import "@fontsource-variable/nunito"');

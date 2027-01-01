@@ -65,14 +65,14 @@ describe('popupTranslationSettings', () => {
       readiness({
         status: 'downloadable',
         label: 'Cần tải gói',
-        hint: 'Cần tải gói dịch Anh → Việt; tải trong side panel → Dịch.',
+        hint: 'Cần tải gói dịch Anh → Việt; tải trong side panel → Hiển thị.',
       }),
     );
 
     expect(settings.status).toBe('downloadable');
     expect(settings.label).toBe('Cần tải gói');
     expect(settings.hint).toBe(
-      'Cần tải gói dịch Anh → Việt; tải trong side panel → Dịch.',
+      'Cần tải gói dịch Anh → Việt; tải trong side panel → Hiển thị.',
     );
     expect(settings.action).toBeNull();
   });

@@ -111,6 +111,13 @@ describe('the Luyện card', () => {
     expect(filled(render(patch as Partial<GuidedDrillCardProps>))).toEqual(expected);
   });
 
+  it('renders the Vietnamese translation line italic and marked vi', () => {
+    const node = render({ sentenceTranslation: 'chúng tôi ra biển' });
+    const vi = node.querySelector('p[lang="vi"]');
+    expect(vi?.textContent).toBe('chúng tôi ra biển');
+    expect(vi?.className).toContain('italic');
+  });
+
   it('fills Câu sau once checked, when there is one to go to', () => {
     const checked = {
       take,

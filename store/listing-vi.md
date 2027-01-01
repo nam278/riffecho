@@ -36,7 +36,7 @@ Cá nhân hoá
 
 • Năm kiểu giao diện: Sổ tay (mặc định), Comic, Phòng thu, Tạp chí, Băng từ; kèm Sáng/Tối/Hệ thống.
 • Phụ đề chỉnh riêng cho EN và VI: font, độ đậm, nghiêng, màu, cỡ chữ, kiểu viền và nền dùng chung.
-• Năm tab Cài đặt gọn gàng: Thiết lập chung, Dịch, Phụ đề, Luyện tập, AI — dùng chung cho panel và popup.
+• Bốn tab Cài đặt gọn gàng: Chung, Hiển thị (Bản dịch, Phụ đề, Transcript), Luyện tập, AI — dùng chung cho panel và popup.
 • Bản dịch EN–VI chọn Tự động, On-device, YouTube hoặc AI. Tự động ưu tiên phụ đề VI có sẵn, rồi YouTube, rồi on-device; có thể bật **Ưu tiên AI trong Tự động**.
 
 Riêng tư và miễn phí

@@ -174,6 +174,7 @@ export function PanelContent({
         {view.segments && view.segments.length > 0 ? (
           <SegmentList
             activeId={view.activeSegmentId}
+            transcriptStyle={panel.transcriptStylePreference.style}
             autoScroll={
               modeCapabilities.continuousPlayback &&
               autoScrollPreference.enabled &&

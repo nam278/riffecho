@@ -2,5 +2,5 @@
 @import "@fontsource/inter/latin.css";
 @import "@fontsource/inter/vietnamese.css";
 @import "@fontsource/bangers/400.css";
-/* Subtitle style preset only; the UI body font is Inter. */
+/* Subtitle font (default Nunito); the UI body font is Inter. */
 @import "@fontsource-variable/nunito";

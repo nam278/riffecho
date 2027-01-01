@@ -59,9 +59,6 @@ export function LessonSettingsSection({
 
   return (
     <div className="flex flex-col gap-2.5" id="settings-lesson" ref={host}>
-      <p className="text-[11px] font-black tracking-[0.08em] text-muted-foreground uppercase">
-        Mẫu câu
-      </p>
       <p className={NOTE}>
         AI soạn câu giao tiếp và ngữ pháp từ phụ đề. Chỉ gửi khi bạn bấm tạo,
         thêm hoặc thử lại: tiêu đề, kênh và một phần phụ đề.

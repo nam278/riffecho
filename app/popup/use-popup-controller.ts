@@ -12,6 +12,7 @@ import { useLookupPreference } from '@/features/lookup/hooks/useLookupPreference
 import { useTextLookup } from '@/features/lookup/hooks/useTextLookup';
 import { usePageSubtitlePreference } from '@/features/page-subtitle/hooks/usePageSubtitlePreference';
 import { usePageSubtitleStylePreference } from '@/features/page-subtitle/hooks/usePageSubtitleStylePreference';
+import { useTranscriptStylePreference } from '@/features/transcript/hooks/useTranscriptStylePreference';
 import { useDictationGameLibraryAvailability } from '@/features/dictation-game/hooks/useDictationGameLibraryAvailability';
 import { useDictationGamePreference } from '@/features/dictation-game/hooks/useDictationGamePreference';
 import { useDeviceSpeech } from '@/features/settings/hooks/useDeviceSpeech';
@@ -55,6 +56,7 @@ export function usePopupController() {
   const autoScroll = useAutoScrollPreference();
   const pageSubtitle = usePageSubtitlePreference();
   const pageSubtitleStyle = usePageSubtitleStylePreference(true);
+  const transcriptStyle = useTranscriptStylePreference(true);
   const translation = useTranslationPreference();
   const dictationGame = useDictationGamePreference();
   const dictationIgnoreEdgeExtras =
@@ -66,7 +68,7 @@ export function usePopupController() {
   const [scriptureLibraryOpen, setScriptureLibraryOpen] = useState(false);
   const translationReadiness = usePopupTranslationReadiness(
     translation,
-    tabs.tab === 'translation',
+    tabs.tab === 'display',
   );
   const lookupPreference = useLookupPreference();
   const btw = useBtwPreference();
@@ -269,6 +271,8 @@ export function usePopupController() {
     onPageSubtitleInVideoChange: pageSubtitle.setInVideo,
     pageSubtitleStyle: pageSubtitleStyle.style,
     onPageSubtitleStyleChange: pageSubtitleStyle.setStyle,
+    transcriptStyle: transcriptStyle.style,
+    onTranscriptStyleChange: transcriptStyle.setStyle,
     translation: popupTranslationSettings(translation, translationReadiness),
     lookup: lookupPreference,
     btw,

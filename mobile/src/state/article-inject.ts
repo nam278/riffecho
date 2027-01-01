@@ -446,8 +446,15 @@ ${POST_HELPER}
       '.riffecho-dich-btn[data-translated="true"]{background:#eff6ff;border-color:#93c5fd;color:#1d4ed8;}',
       '.riffecho-loa-btn[data-speaking="true"]{background:#111827;color:#ffffff;border-color:#111827;}',
       '.riffecho-dich-btn[aria-busy="true"] svg{animation:riffecho-chip-pulse 1.1s ease-in-out infinite;}',
+      '.riffecho-loa-btn .riffecho-loa-spinner{display:none;}',
+      '.riffecho-loa-btn[aria-busy="true"] .riffecho-loa-icon{display:none;}',
+      '.riffecho-loa-btn[aria-busy="true"] .riffecho-loa-spinner{display:inline;animation:riffecho-chip-spin .9s linear infinite;}',
+      '.riffecho-loa-btn[data-speaking="true"] .riffecho-loa-icon{animation:riffecho-chip-pulse 1s ease-in-out infinite;}',
       '@keyframes riffecho-chip-pulse{0%,100%{opacity:1}50%{opacity:.45}}',
+      '@keyframes riffecho-chip-spin{to{transform:rotate(360deg)}}',
+      '@media (prefers-reduced-motion: reduce){.riffecho-dich-btn[aria-busy="true"] svg,.riffecho-loa-btn[aria-busy="true"] .riffecho-loa-spinner,.riffecho-loa-btn[data-speaking="true"] .riffecho-loa-icon{animation:none;}}',
       '.riffecho-dich-result{margin-top:2px;padding:10px 12px;border-radius:8px;border:1px solid #e4e4e7;border-left:3px solid #2563eb;background:#f8fafc;color:#1f2937;font:15px/1.6 system-ui,sans-serif;box-shadow:0 1px 2px rgba(15,23,42,.05);}',
+      '.riffecho-dich-result[data-state="done"]{font-style:italic;}',
       '.riffecho-dich-result[data-state="done"]::before{content:"BẢN DỊCH";display:block;margin-bottom:4px;font:700 10px/1.2 system-ui,sans-serif;letter-spacing:.08em;color:#64748b;}',
       '.riffecho-dich-result[data-state="unavailable"],.riffecho-dich-result[data-state="failed"]{border-color:#fecaca;border-left-color:#dc2626;background:#fef2f2;color:#991b1b;}'
     ].join('\\n');
@@ -592,8 +599,11 @@ ${POST_HELPER}
       var loaBtn = document.createElement('button');
       loaBtn.type = 'button';
       loaBtn.className = 'riffecho-dich-btn riffecho-loa-btn';
+      // Two icons in the chip: the volume mark (playing pulses it) and a
+      // spinner shown only while the host reports loading (CSS driven).
       loaBtn.innerHTML =
-        '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"/><path d="M16 9a5 5 0 0 1 0 6"/><path d="M19.364 18.364a9 9 0 0 0 0-12.728"/></svg>';
+        '<svg class="riffecho-loa-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"/><path d="M16 9a5 5 0 0 1 0 6"/><path d="M19.364 18.364a9 9 0 0 0 0-12.728"/></svg>' +
+        '<svg class="riffecho-loa-spinner" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>';
       loaBtn.setAttribute('aria-label', 'Nghe đoạn này');
       loaBtn.setAttribute('aria-pressed', 'false');
       loaBtn.addEventListener('click', function (event) {

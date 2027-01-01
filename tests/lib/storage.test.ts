@@ -53,6 +53,10 @@ import {
   DEFAULT_PAGE_SUBTITLE_STYLE,
   type PageSubtitleStyle,
 } from '@/lib/page-subtitle-style';
+import {
+  DEFAULT_TRANSCRIPT_STYLE,
+  type TranscriptStyle,
+} from '@/lib/transcript-style';
 import { PARSER_VERSION, mergeCuesIntoSegments } from '@/lib/youtube';
 
 const VIDEO_A = 'aaaaaaaaaaa';
@@ -302,7 +306,7 @@ describe('createRiffStorage', () => {
 
     first.settings.pageSubtitleStyle.en.fontWeight = 900;
     first.settings.pageSubtitleStyle.background.mode = 'custom';
-    expect(DEFAULT_PAGE_SUBTITLE_STYLE.en.fontWeight).toBe(500);
+    expect(DEFAULT_PAGE_SUBTITLE_STYLE.en.fontWeight).toBe(700);
     expect(DEFAULT_PAGE_SUBTITLE_STYLE.background.mode).toBe('auto');
     expect((await storage.getIndex()).settings.pageSubtitleStyle).toEqual(
       DEFAULT_PAGE_SUBTITLE_STYLE,
@@ -1125,6 +1129,94 @@ describe('index migration', () => {
     expect((await storage.getIndex()).settings.pageSubtitle).toBe(false);
   });
 
+  it('defaults the transcript style for older indexes', async () => {
+    const area = createMemoryArea();
+    const legacySettings: Record<string, unknown> = {
+      ...DEFAULT_SETTINGS,
+      uiLang: 'en',
+    };
+    delete legacySettings.transcriptStyle;
+    area.data.set(INDEX_KEY, {
+      version: 1,
+      videoIds: [],
+      settings: legacySettings,
+    });
+
+    const storage = createRiffStorage(area);
+    const index = await storage.getIndex();
+
+    expect(index.settings.transcriptStyle).toEqual(DEFAULT_TRANSCRIPT_STYLE);
+    expect(index.settings).toEqual({ ...DEFAULT_SETTINGS, uiLang: 'en' });
+  });
+
+  it('persists a custom transcript style and rejects invalid updates', async () => {
+    const area = createMemoryArea();
+    const storage = createRiffStorage(area);
+    const custom: TranscriptStyle = {
+      en: {
+        fontFamily: 'serif',
+        fontWeight: 800,
+        italic: false,
+        sizePercent: 120,
+      },
+      vi: {
+        fontFamily: 'nunito',
+        fontWeight: 400,
+        italic: false,
+        sizePercent: 90,
+      },
+    };
+
+    await storage.updateSettings({ transcriptStyle: custom });
+    const index = await storage.getIndex();
+    expect(index.settings.transcriptStyle).toEqual(custom);
+
+    await expect(
+      storage.updateSettings({
+        transcriptStyle: {
+          ...custom,
+          en: { ...custom.en, fontWeight: 950 },
+        },
+      }),
+    ).rejects.toBeInstanceOf(StorageValidationError);
+    expect((await storage.getIndex()).settings.transcriptStyle).toEqual(
+      custom,
+    );
+  });
+
+  it('fills partial nested transcript styles with defaults', async () => {
+    const area = createMemoryArea();
+    area.data.set(INDEX_KEY, {
+      version: 1,
+      videoIds: [],
+      settings: {
+        ...DEFAULT_SETTINGS,
+        transcriptStyle: {
+          en: { fontFamily: 'mono', sizePercent: 130 },
+          vi: { italic: false },
+        },
+      },
+    });
+
+    const storage = createRiffStorage(area);
+    const index = await storage.getIndex();
+
+    expect(index.settings.transcriptStyle).toEqual({
+      en: {
+        fontFamily: 'mono',
+        fontWeight: 700,
+        italic: false,
+        sizePercent: 130,
+      },
+      vi: {
+        fontFamily: 'inter',
+        fontWeight: 500,
+        italic: false,
+        sizePercent: 100,
+      },
+    });
+  });
+
   it('defaults the page subtitle style for older indexes', async () => {
     const area = createMemoryArea();
     const legacySettings: Record<string, unknown> = {
@@ -1174,7 +1266,7 @@ describe('index migration', () => {
       vi: {
         ...DEFAULT_PAGE_SUBTITLE_STYLE.vi,
         fontFamily: 'nunito',
-        fontWeight: 400,
+        fontWeight: 500,
       },
       background: {
         ...DEFAULT_PAGE_SUBTITLE_STYLE.background,

@@ -18,7 +18,7 @@ describe('lookup gloss copy', () => {
 
   it('explains how to enable a missing gloss', () => {
     expect(lookupGlossHintCopy('on-device-unavailable')).toContain(
-      'Cài đặt → Dịch',
+      'Cài đặt → Hiển thị',
     );
     expect(lookupGlossHintCopy('ai-missing-key')).toContain('API key');
   });

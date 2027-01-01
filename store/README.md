@@ -1,6 +1,6 @@
 # RiffEcho store package
 
-Everything needed to submit **RiffEcho 1.46.1** to the Chrome Web Store.
+Everything needed to submit **RiffEcho 1.47.0** to the Chrome Web Store.
 
 | File | Use |
 |---|---|
@@ -15,7 +15,7 @@ Everything needed to submit **RiffEcho 1.46.1** to the Chrome Web Store.
 | `assets/screenshot-dictation.png` | 1280×800 — Nghe chép dictation and word-level diff |
 | `assets/screenshot-lesson.png` | 1280×800 — **Mẫu câu**: phrases quoted from the captions |
 | `assets/screenshot-popup.png` | 1280×800 — toolbar popup lookup and no-video /btw chat |
-| `assets/screenshot-style.png` | 1280×800 — Settings → Phụ đề; README only, the store takes five |
+| `assets/screenshot-style.png` | 1280×800 — Settings → Hiển thị → Phụ đề; README only, the store takes five |
 | `assets/promo-440x280.png` | 440×280 small promo tile |
 | `assets/promo-tour.webp` | moving preview for the root README, cut from `promo/` (not a store asset) |
 | `assets/icon-128.png` | Store icon copy (source: `public/icon/128.png`) |
@@ -35,7 +35,7 @@ Everything needed to submit **RiffEcho 1.46.1** to the Chrome Web Store.
   `H14bBuluwB8`. They show the in-page panel in Xem with bilingual subtitles,
   the one-sentence Luyện card and the Nghe chép word diff with the Tây Du Ký
   battle panel, a Mẫu câu lesson, the popup lookup and no-video chat, and
-  Settings → Phụ đề with the five tabs. No personal account data is visible.
+  Settings → Hiển thị → Phụ đề with the five tabs as of 1.43.0 (current Settings uses the four shared tabs). No personal account data is visible.
 - The captions are the video's own English and Vietnamese tracks, served from a
   saved copy because YouTube returns empty captions to an automated browser.
   The dictation capture shows a real word-level diff from a typed answer. The
@@ -47,7 +47,7 @@ Everything needed to submit **RiffEcho 1.46.1** to the Chrome Web Store.
   `node store/assets/source/render-store-assets.mjs` after replacing captures.
   The six screenshots and the promo tile are rendered from that template.
 - Do not upload the `.output` folder or the raw profile. The only package to
-  upload is `.output/riff-1.46.1-chrome.zip`.
+  upload is `.output/riff-1.47.0-chrome.zip`.
 - The privacy policy is live at
   <https://nam278.github.io/riffecho/store/privacy-policy.html> (GitHub Pages from
   `main`). Keep that URL in the listing. The policy covers the optional TinyASR

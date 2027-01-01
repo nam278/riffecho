@@ -501,6 +501,7 @@ describe('DictationCard live region', () => {
 
     expect(others).toEqual([]);
     expect(region!.textContent).toContain('hai hành tinh xanh');
+    expect(region!.querySelector('p[lang="vi"]')?.className).toContain('italic');
     expect(region!.querySelector('button, textarea')).toBeNull();
     for (const button of node.querySelectorAll('button')) {
       expect(button.closest('[aria-live]')).toBeNull();

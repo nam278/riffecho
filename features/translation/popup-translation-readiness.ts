@@ -295,7 +295,7 @@ function onDeviceFallback(
       return status(input, {
         status: 'downloadable',
         label: 'Cần tải gói',
-        hint: `${youtubeHint} Cần tải gói on-device trong side panel → Dịch.`,
+        hint: `${youtubeHint} Cần tải gói on-device trong side panel → Hiển thị.`,
       });
     case 'downloading':
       return status(input, {
@@ -334,7 +334,7 @@ function onDeviceStatus(
       return status(input, {
         status: 'downloadable',
         label: 'Cần tải gói',
-        hint: 'Cần tải gói dịch Anh → Việt; tải trong side panel → Dịch.',
+        hint: 'Cần tải gói dịch Anh → Việt; tải trong side panel → Hiển thị.',
       });
     case 'downloading':
       return status(input, {

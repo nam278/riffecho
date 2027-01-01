@@ -93,22 +93,22 @@ describe('control bounds and preview constants', () => {
     expect(PAGE_SUBTITLE_SHADOW_MAX).toBe(100);
   });
 
-  it('keeps representative base sizes and the v1.16 VI opacity', () => {
+  it('keeps representative base sizes and the shared 85% dark VI opacity', () => {
     expect(PAGE_SUBTITLE_PREVIEW_BASE_PX).toEqual({
-      'in-video': { en: 22, vi: 17 },
+      'in-video': { en: 20, vi: 15 },
       below: { en: 18, vi: 14 },
     });
-    expect(PAGE_SUBTITLE_OVERLAY_VI_OPACITY).toBe(0.92);
+    expect(PAGE_SUBTITLE_OVERLAY_VI_OPACITY).toBe(0.85);
     expect(PAGE_SUBTITLE_AUTO_SHADOW).toEqual({ 'in-video': 60, below: 0 });
   });
 
   it('scales the representative base size by the line size scale', () => {
-    expect(pageSubtitlePreviewFontSize('in-video', 'en', 1)).toBe(22);
-    expect(pageSubtitlePreviewFontSize('in-video', 'vi', 1)).toBe(17);
+    expect(pageSubtitlePreviewFontSize('in-video', 'en', 1)).toBe(20);
+    expect(pageSubtitlePreviewFontSize('in-video', 'vi', 1)).toBe(15);
     expect(pageSubtitlePreviewFontSize('below', 'en', 1)).toBe(18);
     expect(pageSubtitlePreviewFontSize('below', 'vi', 1)).toBe(14);
     expect(pageSubtitlePreviewFontSize('in-video', 'en', 1.6)).toBeCloseTo(
-      35.2,
+      32,
     );
     expect(pageSubtitlePreviewFontSize('below', 'vi', 0.75)).toBeCloseTo(
       10.5,
@@ -145,7 +145,7 @@ describe('patchLineStyle', () => {
     expect(next.en).not.toBe(base.en);
     expect(next.vi).toBe(base.vi);
     expect(next.background).toBe(base.background);
-    expect(base.en.fontWeight).toBe(500);
+    expect(base.en.fontWeight).toBe(700);
   });
 
   it('clamps numeric values to the shared bounds', () => {
@@ -173,7 +173,7 @@ describe('patchLineStyle', () => {
       fontWeight: Number.NaN,
       sizePercent: Number.POSITIVE_INFINITY,
     });
-    expect(next.en.fontWeight).toBe(500);
+    expect(next.en.fontWeight).toBe(700);
     expect(next.en.sizePercent).toBe(100);
   });
 
@@ -205,8 +205,18 @@ describe('colour mode transitions', () => {
     const cases = [
       { surface: 'in-video', theme: 'light', en: '#ffffff', vi: '#ffffff' },
       { surface: 'in-video', theme: 'dark', en: '#ffffff', vi: '#ffffff' },
-      { surface: 'below', theme: 'light', en: '#0f0f0f', vi: '#606060' },
-      { surface: 'below', theme: 'dark', en: '#f1f1f1', vi: '#aaaaaa' },
+      {
+        surface: 'below',
+        theme: 'light',
+        en: '#0f0f0f',
+        vi: '#4b4b4b',
+      },
+      {
+        surface: 'below',
+        theme: 'dark',
+        en: '#f1f1f1',
+        vi: '#cfcfcf',
+      },
     ] as const;
 
     for (const item of cases) {
@@ -244,7 +254,7 @@ describe('colour mode transitions', () => {
     const custom = patchLineStyle(style(), 'en', { color: '#ffcc00' });
     const next = setLineColorMode(custom, 'en', 'auto', 'in-video', 'light');
     expect(next.en.color).toBe('auto');
-    expect(next.en.fontWeight).toBe(500);
+    expect(next.en.fontWeight).toBe(700);
   });
 
   it('leaves an existing custom colour untouched', () => {
@@ -489,7 +499,7 @@ describe('reset helpers', () => {
 
     const next = patchLineStyle(reset, 'en', { fontWeight: 700 });
     expect(next.en.fontWeight).toBe(700);
-    expect(createDefaultPageSubtitleStyle().en.fontWeight).toBe(500);
+    expect(createDefaultPageSubtitleStyle().en.fontWeight).toBe(700);
   });
 
   it('resets the VI line without touching EN or the background', () => {

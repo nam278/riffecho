@@ -31,13 +31,6 @@ import {
 import type { RiffStorage } from '@riff/lib/storage';
 
 import { BottomSheet } from '@/app/BottomSheet';
-import { nativeFetch } from '@/platform/native-http';
-import { mobileLocalTts } from '@/platform/kitten-tts';
-import {
-  speakOnDevice,
-  stopOnDeviceSpeech,
-} from '@/platform/speech-synthesis';
-import { playBase64Audio, unlockAudioContext } from '@/platform/tts-playback';
 import { parseBtwCommand } from '@/state/btw';
 import {
   lookupErrorCopy,
@@ -45,11 +38,8 @@ import {
   lookupGlossHintCopy,
   lookupGlossSourceLabel,
 } from '@/state/lookup-copy';
-import {
-  playLookupPronunciation,
-  synthesizeMobileLookupTts,
-  type LookupTtsSettingsSnapshot,
-} from '@/state/lookup-tts';
+import type { LookupTtsSettingsSnapshot } from '@/state/lookup-tts';
+import { useLookupSpeaker } from '@/state/use-lookup-speaker';
 
 type LookupSheetState =
   | { status: 'idle' }
@@ -120,13 +110,16 @@ export function LookupSheet({
   const [history, setHistory] = useState<LookupFrame[]>([]);
   /** True while the shown result is a dictionary partial (gloss pending). */
   const [glossPending, setGlossPending] = useState(false);
-  const [speakLoading, setSpeakLoading] = useState(false);
-  const [speakHint, setSpeakHint] = useState<string | null>(null);
-  const [speakFailed, setSpeakFailed] = useState(false);
   const [btwHint, setBtwHint] = useState(false);
   const generationRef = useRef(0);
-  const speakGenerationRef = useRef(0);
-  const geminiSourceRef = useRef<unknown>(null);
+  const {
+    state: speakState,
+    hint: speakHint,
+    failed: speakFailed,
+    speak,
+    stop: stopSpeaking,
+    reset: resetSpeaker,
+  } = useLookupSpeaker({ storage, settings: ttsSettings });
   const lookupRef = useRef(lookup);
   // Sync after commit, not during render (#185 review).
   useEffect(() => {
@@ -134,34 +127,12 @@ export function LookupSheet({
   });
   const runRef = useRef<(text: string) => void>(() => undefined);
 
-  const stopSpeech = () => {
-    const source = geminiSourceRef.current;
-    geminiSourceRef.current = null;
-    if (
-      source !== null &&
-      typeof source === 'object' &&
-      'stop' in source &&
-      typeof (source as { stop: unknown }).stop === 'function'
-    ) {
-      try {
-        (source as { stop: () => void }).stop();
-      } catch {
-        // Already ended.
-      }
-    }
-    stopOnDeviceSpeech();
-  };
-
   const runLookup = (rawText: string) => {
     const text = normalizeLookupText(rawText);
     const generation = ++generationRef.current;
     // A new query supersedes any in-flight speaker press too: its
     // audio must not start over the new lookup (review #183).
-    speakGenerationRef.current += 1;
-    stopSpeech();
-    setSpeakLoading(false);
-    setSpeakHint(null);
-    setSpeakFailed(false);
+    resetSpeaker();
     setGlossPending(false);
     if (text.length === 0) {
       setState({ status: 'error', text, error: 'empty' });
@@ -213,8 +184,6 @@ export function LookupSheet({
     }
     return () => {
       generationRef.current += 1;
-      speakGenerationRef.current += 1;
-      stopSpeech();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -235,39 +204,6 @@ export function LookupSheet({
     if (state.status === 'ready' && text === state.result.text) return;
     if (state.status === 'loading' && text === state.text) return;
     runLookup(text);
-  };
-
-  const speak = (text: string) => {
-    const generation = ++speakGenerationRef.current;
-    stopSpeech();
-    setSpeakFailed(false);
-    setSpeakHint(null);
-    setSpeakLoading(true);
-    // Unlock Web Audio synchronously inside the press gesture.
-    unlockAudioContext();
-    void (async () => {
-      const outcome = await playLookupPronunciation(text, {
-        requestTts: (value) =>
-          synthesizeMobileLookupTts(value, {
-            storage,
-            settings: ttsSettings,
-            fetchImpl: nativeFetch,
-            localTts: mobileLocalTts,
-          }),
-        unlockAudio: unlockAudioContext,
-        playGemini: (context, audioBase64) =>
-          playBase64Audio(context, audioBase64),
-        speakOnDevice,
-        isStale: () => generation !== speakGenerationRef.current,
-        onGeminiSource: (source) => {
-          geminiSourceRef.current = source;
-        },
-      });
-      if (generation !== speakGenerationRef.current) return;
-      setSpeakLoading(false);
-      setSpeakHint(outcome.hint);
-      setSpeakFailed(outcome.via === 'failed');
-    })();
   };
 
   // Nested lookup (tra trên tra từ): tapping a word inside the
@@ -311,11 +247,7 @@ export function LookupSheet({
     }
     // Invalidate any in-flight nested lookup/speech before restoring.
     generationRef.current += 1;
-    speakGenerationRef.current += 1;
-    stopSpeech();
-    setSpeakLoading(false);
-    setSpeakHint(null);
-    setSpeakFailed(false);
+    resetSpeaker();
     setBtwHint(false);
     setGlossPending(false);
     setHistory((frames) => frames.slice(0, -1));
@@ -392,19 +324,34 @@ export function LookupSheet({
             />
             {readyText !== null ? (
               <Button
-                aria-busy={speakLoading}
+                aria-busy={speakState === 'loading'}
                 aria-label={`Nghe phát âm ${readyText}`}
                 className="min-h-11 min-w-11 shrink-0"
-                disabled={speakLoading}
-                onClick={() => speak(readyText)}
+                data-speaking={speakState === 'playing' ? 'true' : undefined}
+                disabled={speakState === 'loading'}
+                onClick={() =>
+                  speakState === 'playing'
+                    ? stopSpeaking()
+                    : speak(readyText)
+                }
                 size="icon"
                 type="button"
                 variant="outline"
               >
-                {speakLoading ? (
-                  <Loader2 aria-hidden="true" className="size-5 animate-spin" />
+                {speakState === 'loading' ? (
+                  <Loader2
+                    aria-hidden="true"
+                    className="size-5 animate-spin motion-reduce:animate-none"
+                  />
                 ) : (
-                  <Volume2 aria-hidden="true" className="size-5" />
+                  <Volume2
+                    aria-hidden="true"
+                    className={`size-5 ${
+                      speakState === 'playing'
+                        ? 'animate-pulse motion-reduce:animate-none'
+                        : ''
+                    }`}
+                  />
                 )}
               </Button>
             ) : null}
@@ -538,7 +485,7 @@ function LookupResultBody({
     <div className="flex flex-col gap-2">
       {result.translation ? (
         <p
-          className="border-2 border-foreground bg-accent px-2 py-1.5 text-sm leading-snug font-black"
+          className="border-2 border-foreground bg-accent px-2 py-1.5 text-sm leading-snug font-black italic"
           lang="vi"
         >
           {result.translation}

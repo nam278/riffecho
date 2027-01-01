@@ -36,7 +36,7 @@ Make it yours
 
 • Five visual skins: Sổ tay (default), Comic, Studio, Editorial, Cassette, plus Light/Dark/System.
 • Subtitle styling for EN and VI separately: font, weight, italic, colour, size, character edge and a shared background.
-• Five compact settings tabs: General, Translation, Subtitles, Practice, AI — shared by the panel and the popup.
+• Four compact settings tabs: General, Display (Translation, Subtitles, Transcript), Practice, AI — shared by the panel and the popup.
 • EN–VI translation from Auto, On-device, YouTube or AI. Auto prefers an existing Vietnamese track, then YouTube, then on-device; **Ưu tiên AI trong Tự động** can insert AI.
 
 Local-first and free
