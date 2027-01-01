@@ -18,9 +18,12 @@
  * A silent gap between sentences changes nothing: the window keeps the
  * last sentence, its source and its rows. A fallback only fills the rows
  * the AI has not translated; an AI line is never replaced.
- * Inert (`off`, no fetch, no rows kept) unless `enabled` — the Player
- * only enables it in Xem, so Nghe chép/Luyện never see VI text. EN
- * transcript and progress are never touched by a translation failure.
+ * Inert (`off`, no fetch, no rows kept) unless `enabled`. The Player
+ * enables it in Xem, in Luyện for the active sentence + list rows, and
+ * in Nghe chép only while the current answer is exposed (checked or
+ * revealed): dictation sends the active sentence alone, with no context
+ * and no upcoming prefetch. EN transcript and progress are never
+ * touched by a translation failure.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
@@ -53,6 +56,8 @@ import {
   type ViRowSource,
 } from '@/state/translation-view';
 
+export type ViTranslationMode = 'watch' | 'practice' | 'dictation';
+
 export type ViTranslationState = {
   phase: ViPhase;
   /** Which engine produced `bySegmentId` (null while probing/loading). */
@@ -64,6 +69,11 @@ export type ViTranslationState = {
   providerLabel: string;
   /** EN segment id → VI text for every covered sentence. */
   bySegmentId: ReadonlyMap<string, string>;
+  /**
+   * Rows with a translation request in flight: the active sentence while
+   * its first translation is still pending. Empty when inert or settled.
+   */
+  pending: ReadonlySet<string>;
   retry: () => void;
   /**
    * Drop this video's YouTube VI cache and refetch (Dịch sheet action,
@@ -71,6 +81,8 @@ export type ViTranslationState = {
    */
   clearVideoCache: () => Promise<boolean>;
 };
+
+const EMPTY_PENDING: ReadonlySet<string> = new Set();
 
 type HeldTrack = {
   record: ViCacheRecord | null;
@@ -86,9 +98,20 @@ export function useViTranslation(input: {
   enSegments: readonly Segment[];
   activeSegmentId: string | null;
   enabled: boolean;
+  /**
+   * watch: active + 3 upcoming prefetch + previous/next context.
+   * practice: same window around the practiced sentence (the transcript is
+   *   already visible, so the list can show VI rows too).
+   * dictation: exposed sentence only, no context, no prefetch.
+   * Defaults to watch.
+   */
+  mode?: ViTranslationMode;
   settings: MobileTranslationSettings & AiSettingsSnapshot;
 }): ViTranslationState {
   const { storage, videoId, enSegments, enabled, settings } = input;
+  const mode = input.mode ?? 'watch';
+  const includeContext = mode !== 'dictation';
+  const prefetchUpcoming = mode !== 'dictation';
   const lastActiveRef = useRef<{ videoId: string; id: string } | null>(null);
   if (!enabled) lastActiveRef.current = null;
   else if (input.activeSegmentId !== null) {
@@ -369,6 +392,8 @@ export function useViTranslation(input: {
           persist: (key, text) =>
             persistAiTranslation(storage, videoId, key, text),
         },
+        includeContext,
+        prefetchUpcoming,
       });
       if (cancelled) return;
 
@@ -401,8 +426,10 @@ export function useViTranslation(input: {
     applyYouTubeTrack,
     enSegments,
     heldTrack,
+    includeContext,
     mergeAiRows,
     nativeApplied,
+    prefetchUpcoming,
     probeSettled,
     retryNonce,
     sessionId,
@@ -436,6 +463,12 @@ export function useViTranslation(input: {
   }, [videoId]);
 
   const probing = active && !probeSettled;
+  const pending = useMemo<ReadonlySet<string>>(() => {
+    if (!active || activeSegmentId === null) return EMPTY_PENDING;
+    const loading = probing || phase === 'loading';
+    if (!loading || bySegmentId.has(activeSegmentId)) return EMPTY_PENDING;
+    return new Set([activeSegmentId]);
+  }, [active, activeSegmentId, bySegmentId, phase, probing]);
 
   return {
     phase: probing ? 'loading' : active ? phase : 'off',
@@ -445,6 +478,7 @@ export function useViTranslation(input: {
     aiFailureKind: active ? aiFailureKind : null,
     providerLabel: aiProbe?.providerLabel ?? 'AI',
     bySegmentId,
+    pending,
     retry,
     clearVideoCache,
   };

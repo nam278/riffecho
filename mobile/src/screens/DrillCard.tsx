@@ -92,6 +92,8 @@ export type DrillCardProps = {
   segment: Segment;
   currentIndex: number;
   total: number;
+  /** VI translation of the active target sentence, when available. */
+  sentenceTranslation?: string | null;
   /** The player is not there yet: nothing to play or record against. */
   disabled?: boolean;
   recorderStage: RecorderUiStage;
@@ -217,6 +219,7 @@ export function DrillCard(props: DrillCardProps) {
     disabled = false,
     sampleLoading = false,
     soundDisabled = false,
+    sentenceTranslation = null,
   } = props;
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -547,6 +550,14 @@ export function DrillCard(props: DrillCardProps) {
               data-lookup-text=""
             >
               {segment.text}
+            </p>
+          ) : null}
+          {sentenceTranslation ? (
+            <p
+              className="line-clamp-1 shrink-0 text-[11px] leading-snug text-muted-foreground italic"
+              lang="vi"
+            >
+              {sentenceTranslation}
             </p>
           ) : null}
 

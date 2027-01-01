@@ -171,13 +171,12 @@ export function watchMainView(input: {
 }
 
 /**
- * Video width: capped so the height stays at 24dvh (sticky but
- * transcript-friendly). The wrapper keeps `aspect-video`, so width alone
- * drives the height. There is no collapsed thumb state — focus mode
+ * Video width: full screen width (owner 2027-01-02), with `aspect-video`
+ * driving the 16:9 height. There is no collapsed thumb state — focus mode
  * hides chrome only and keeps the video expanded (owner 2026-12-13).
  */
 export function videoWidthCss(): string {
-  return 'min(100%, calc(24dvh * 16 / 9))';
+  return '100%';
 }
 
 /**

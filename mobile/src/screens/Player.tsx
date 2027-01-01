@@ -592,82 +592,6 @@ export function PlayerScreen({
     enabled: watching && backgroundAudioOn,
   });
 
-  // VI translation (#181/#182): Xem only — the hook stays inert in the
-  // practice modes, so no VI text can leak a dictation answer. The
-  // settings snapshot comes with the mounted player record.
-  const activeWatchSegment =
-    watching && activeIndex >= 0 ? (segments[activeIndex] ?? null) : null;
-  const vi = useViTranslation({
-    storage,
-    videoId,
-    enSegments: segments,
-    activeSegmentId: activeWatchSegment?.id ?? null,
-    // Nothing to translate, so nothing is asked for.
-    enabled: watching && !uncaptioned,
-    settings:
-      player.status === 'ready'
-        ? {
-            translationEnabled: player.translationEnabled,
-            translationSource: player.translationSource,
-            preferVietnameseCaptions: player.preferVietnameseCaptions,
-            preferAiOverOnDevice: player.preferAiOverOnDevice,
-            aiProvider: player.aiProvider,
-            aiModel: player.aiModel,
-            aiEffort: player.aiEffort,
-            aiManualBaseUrl: player.aiManualBaseUrl,
-          }
-        : {
-            translationEnabled: false,
-            translationSource: 'auto',
-            preferVietnameseCaptions: true,
-            preferAiOverOnDevice: false,
-            aiProvider: 'gemini',
-            aiModel: '',
-            aiEffort: '',
-            aiManualBaseUrl: '',
-          },
-  });
-  // A silent gap between sentences keeps the last one's translation bar;
-  // the active row and both subtitles also hold that sentence until the next starts.
-  const lastWatchRef = useRef<Segment | null>(null);
-  if (!watching) lastWatchRef.current = null;
-  else if (activeWatchSegment !== null) {
-    lastWatchRef.current = activeWatchSegment;
-  }
-  const heldWatchSegment =
-    lastWatchRef.current !== null && segments.includes(lastWatchRef.current)
-      ? lastWatchRef.current
-      : null;
-  const heldViText =
-    heldWatchSegment !== null
-      ? (vi.bySegmentId.get(heldWatchSegment.id) ?? null)
-      : null;
-  const [translationSheetOpen, setTranslationSheetOpen] = useState(false);
-  // The sheet behind the middle of the bar under the video (§6.3).
-  const [videoSheetOpen, setVideoSheetOpen] = useState(false);
-  const [sleepSheetOpen, setSleepSheetOpen] = useState(false);
-  const sleepTriggerRef = useRef<HTMLElement | null>(null);
-  const translationTriggerRef = useRef<HTMLButtonElement | null>(null);
-  useEffect(() => {
-    if (!watching) setTranslationSheetOpen(false);
-  }, [watching]);
-  const activeViText =
-    activeWatchSegment !== null
-      ? (vi.bySegmentId.get(activeWatchSegment.id) ?? null)
-      : null;
-  const translationCopy = viStatusCopy({
-    phase: vi.phase,
-    source: vi.source,
-    translated: vi.translated,
-    failureReason: vi.failureReason,
-    aiFailureKind: vi.aiFailureKind,
-    providerLabel: vi.providerLabel,
-    cueMissing:
-      vi.phase === 'ready' &&
-      heldWatchSegment !== null &&
-      heldViText === null,
-  });
-
   // Lookup sheet (#183): a transcript selection (long-press) inside a
   // `[data-lookup-scope]` region — Xem rows, Luyện list/card, the
   // Nghe chép card once its answer is shown; never the concealed
@@ -1442,6 +1366,126 @@ export function PlayerScreen({
     mode,
   );
   const shownReward = rewardShownOn(sentenceName);
+
+  // VI translation (#181/#182): Xem, Luyện and Nghe chép. Nghe chép
+  // exposes only a checked/revealed sentence to translation (active
+  // sentence alone, no context, no upcoming prefetch); the hook clears
+  // every row while the answer is unanswered so hidden sentences never
+  // reach a provider or the concealed queue. The settings snapshot comes
+  // with the mounted player record.
+  const activeWatchSegment =
+    watching && activeIndex >= 0 ? (segments[activeIndex] ?? null) : null;
+  const dictationExposed =
+    dictation.entry?.status === 'checked' ||
+    dictation.entry?.status === 'revealed';
+  const translationMode = watching
+    ? 'watch'
+    : dictationMode
+      ? 'dictation'
+      : 'practice';
+  const translationSegmentId = watching
+    ? (activeWatchSegment?.id ?? null)
+    : dictationMode
+      ? dictationExposed
+        ? (dictation.segment?.id ?? null)
+        : null
+      : luyenMode && !manualTraining
+        ? (effectiveSegment?.id ?? null)
+        : null;
+  const translationHookEnabled = watching
+    ? !uncaptioned
+    : luyenMode
+      ? !uncaptioned &&
+        !manualTraining &&
+        segments.length > 0 &&
+        effectiveSegment !== null
+      : dictationMode &&
+        dictationExposed &&
+        !uncaptioned &&
+        dictation.segment !== null;
+  const vi = useViTranslation({
+    storage,
+    videoId,
+    enSegments: segments,
+    activeSegmentId: translationSegmentId,
+    enabled: translationHookEnabled,
+    mode: translationMode,
+    settings:
+      player.status === 'ready'
+        ? {
+            translationEnabled: player.translationEnabled,
+            translationSource: player.translationSource,
+            preferVietnameseCaptions: player.preferVietnameseCaptions,
+            preferAiOverOnDevice: player.preferAiOverOnDevice,
+            aiProvider: player.aiProvider,
+            aiModel: player.aiModel,
+            aiEffort: player.aiEffort,
+            aiManualBaseUrl: player.aiManualBaseUrl,
+          }
+        : {
+            translationEnabled: false,
+            translationSource: 'auto',
+            preferVietnameseCaptions: true,
+            preferAiOverOnDevice: false,
+            aiProvider: 'gemini',
+            aiModel: '',
+            aiEffort: '',
+            aiManualBaseUrl: '',
+          },
+  });
+  // A silent gap between sentences keeps the last one's translation bar;
+  // the active row and both subtitles also hold that sentence until the next starts.
+  const lastWatchRef = useRef<Segment | null>(null);
+  if (!watching) lastWatchRef.current = null;
+  else if (activeWatchSegment !== null) {
+    lastWatchRef.current = activeWatchSegment;
+  }
+  const heldWatchSegment =
+    lastWatchRef.current !== null && segments.includes(lastWatchRef.current)
+      ? lastWatchRef.current
+      : null;
+  const heldViText =
+    heldWatchSegment !== null
+      ? (vi.bySegmentId.get(heldWatchSegment.id) ?? null)
+      : null;
+  const [translationSheetOpen, setTranslationSheetOpen] = useState(false);
+  // The sheet behind the middle of the bar under the video (§6.3).
+  const [videoSheetOpen, setVideoSheetOpen] = useState(false);
+  const [sleepSheetOpen, setSleepSheetOpen] = useState(false);
+  const sleepTriggerRef = useRef<HTMLElement | null>(null);
+  const translationTriggerRef = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    if (!watching) setTranslationSheetOpen(false);
+  }, [watching]);
+  const activeViText =
+    activeWatchSegment !== null
+      ? (vi.bySegmentId.get(activeWatchSegment.id) ?? null)
+      : null;
+  const luyenTranslation =
+    luyenMode && !manualTraining && effectiveSegment !== null
+      ? (vi.bySegmentId.get(effectiveSegment.id) ?? null)
+      : null;
+  const dictationTranslation =
+    dictationMode && dictationExposed && dictation.segment !== null
+      ? (vi.bySegmentId.get(dictation.segment.id) ?? null)
+      : null;
+  const dictationTranslating =
+    dictationMode &&
+    dictationExposed &&
+    dictation.segment !== null &&
+    vi.pending.has(dictation.segment.id);
+  const translationCopy = viStatusCopy({
+    phase: vi.phase,
+    source: vi.source,
+    translated: vi.translated,
+    failureReason: vi.failureReason,
+    aiFailureKind: vi.aiFailureKind,
+    providerLabel: vi.providerLabel,
+    cueMissing:
+      vi.phase === 'ready' &&
+      heldWatchSegment !== null &&
+      heldViText === null,
+  });
 
   const lesson = useLesson({
     storage,
@@ -2248,6 +2292,7 @@ export function PlayerScreen({
         recorderStage={recorder.stage}
         samplePlaying={segmentPlayer.playing}
         sampleLoading={segmentPlayer.loading}
+        sentenceTranslation={luyenTranslation}
         soundDisabled={soundBlocked}
         segment={effectiveSegment}
         takePlaybackError={recorder.takePlaybackError}
@@ -2515,7 +2560,7 @@ export function PlayerScreen({
           ) : subtitleInVideo &&
             subtitleView !== null &&
             autoNext.card === null ? (
-            <InVideoSubtitle view={subtitleView} />
+            <InVideoSubtitle lookupEnabled={lookupEnabled} view={subtitleView} />
           ) : null}
           {autoNext.card !== null ? (
             <UpNextCard
@@ -2547,7 +2592,7 @@ export function PlayerScreen({
       subtitleView !== null &&
       errorNotice === null &&
       autoNext.card === null ? (
-        <BelowVideoSubtitle view={subtitleView} />
+        <BelowVideoSubtitle lookupEnabled={lookupEnabled} view={subtitleView} />
       ) : null}
 
       {/* Says the card once, and why auto-next stopped. */}
@@ -2886,10 +2931,12 @@ export function PlayerScreen({
               <SentenceList
                 currentIndex={luyen.currentIndex}
                 onPlay={playLuyenRow}
+                pending={vi.pending}
                 playDisabled={player.status !== 'ready' || soundBlocked}
                 progress={storedProgress}
                 segments={segments}
                 transcriptStyle={transcriptStyle}
+                translations={vi.bySegmentId}
               />
             </div>
           </div>
@@ -2955,6 +3002,8 @@ export function PlayerScreen({
               rate={dictation.session.rate}
               segment={dictation.segment}
               total={segments.length}
+              translating={dictationTranslating}
+              translation={dictationTranslation}
               onCheck={handleDictationCheck}
               onDraftChange={dictation.setDraft}
               onTypingChange={setFieldTyping}

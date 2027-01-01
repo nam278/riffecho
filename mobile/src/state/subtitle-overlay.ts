@@ -17,6 +17,7 @@ import {
   type PageSubtitleResolvedTheme,
   type PageSubtitleStyle,
   type PageSubtitleSurface,
+  type ResolvedPageSubtitleStyle,
 } from '@riff/lib/page-subtitle-style';
 
 /**
@@ -36,6 +37,50 @@ const BELOW_BORDER_COLOR: Record<PageSubtitleResolvedTheme, string> = {
   light: 'rgba(0, 0, 0, 0.1)',
   dark: 'rgba(255, 255, 255, 0.16)',
 };
+
+/** The below-video row on mobile follows the app palette, not YouTube's. */
+const APP_ROW_BACKGROUND = 'var(--background)';
+
+function appRowBorder(theme: PageSubtitleResolvedTheme): string {
+  return `color-mix(in oklab, var(--foreground) ${theme === 'dark' ? 16 : 10}%, transparent)`;
+}
+
+function appViColor(theme: PageSubtitleResolvedTheme): string {
+  return `color-mix(in oklab, var(--foreground) ${theme === 'dark' ? 85 : 75}%, transparent)`;
+}
+
+/**
+ * Mobile resolution of the shared subtitle style: the in-video overlay and
+ * custom backgrounds keep the extension resolver byte-for-byte, while an
+ * automatic below-video row uses the app's semantic tokens (background,
+ * foreground, VI ink ratio and rule) so it matches the active skin.
+ */
+export function resolveMobilePageSubtitleStyle(
+  style: PageSubtitleStyle,
+  surface: PageSubtitleSurface,
+  theme: PageSubtitleResolvedTheme,
+): ResolvedPageSubtitleStyle {
+  const resolved = resolvePageSubtitleStyle(style, surface, theme);
+  if (surface !== 'below' || style.background.mode !== 'auto') {
+    return resolved;
+  }
+  return {
+    en: {
+      ...resolved.en,
+      color: style.en.color === 'auto' ? 'var(--foreground)' : resolved.en.color,
+    },
+    vi: {
+      ...resolved.vi,
+      color:
+        style.vi.color === 'auto' ? appViColor(theme) : resolved.vi.color,
+    },
+    background: {
+      ...resolved.background,
+      background: APP_ROW_BACKGROUND,
+      borderColor: appRowBorder(theme),
+    },
+  };
+}
 
 const MOBILE_SUBTITLE_RESPONSIVE = {
   en: {
@@ -117,7 +162,7 @@ export function resolveSubtitleOverlay(
     return null;
   }
   const surface = input.surface ?? 'in-video';
-  const resolved = resolvePageSubtitleStyle(
+  const resolved = resolveMobilePageSubtitleStyle(
     input.style,
     surface,
     input.theme,

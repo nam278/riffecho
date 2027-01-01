@@ -378,6 +378,7 @@ beforeEach(() => {
   env.grant = null;
   env.audios = [];
   env.loadCaptions = async () => ({ ok: false, reason: 'fetch-failed' });
+  env.viTrack = async () => ({ ok: false, reason: 'fetch-failed' });
   env.background.clear();
   env.area = memoryArea();
   videoId = 'video-1';
@@ -427,6 +428,7 @@ afterEach(async () => {
   });
   root = null;
   document.body.innerHTML = '';
+  Reflect.deleteProperty(document, 'caretRangeFromPoint');
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
@@ -991,6 +993,112 @@ describe('Xem transcript typography', () => {
   });
 });
 
+describe('Xem subtitle tap lookup', () => {
+  const setSubtitle = (enabled: boolean, inVideo: boolean) => {
+    const player = env.player as Record<string, unknown>;
+    player.pageSubtitle = enabled;
+    player.pageSubtitleInVideo = inVideo;
+  };
+
+  function stubCaretAtText() {
+    const doc = document as Document & {
+      caretRangeFromPoint?: (x: number, y: number) => Range | null;
+    };
+    doc.caretRangeFromPoint = () => {
+      const line = document.querySelector<HTMLElement>(
+        '[data-riffecho-subtitle] [data-lookup-text]',
+      );
+      const node = line?.firstChild;
+      if (node === null || node === undefined) return null;
+      const range = document.createRange();
+      range.setStart(node, 4);
+      range.collapse(true);
+      return range;
+    };
+  }
+
+  async function tapLine(line: HTMLElement | null) {
+    expect(line).not.toBeNull();
+    await act(async () => {
+      line!.dispatchEvent(
+        new PointerEvent('pointerdown', {
+          bubbles: true,
+          pointerId: 1,
+          pointerType: 'touch',
+          clientX: 20,
+          clientY: 20,
+        }),
+      );
+      line!.dispatchEvent(
+        new PointerEvent('pointerup', {
+          bubbles: true,
+          pointerId: 1,
+          pointerType: 'touch',
+          clientX: 20,
+          clientY: 20,
+        }),
+      );
+    });
+    await advance(50);
+  }
+
+  it.each([
+    ['below', false],
+    ['in-video', true],
+  ])(
+    'opens the lookup sheet from the %s English subtitle line and pauses playback',
+    async (_name, inVideo) => {
+      setSubtitle(true, inVideo);
+      await mount('watch');
+      await advance(100);
+      adapter.media.state = 1;
+      stubCaretAtText();
+
+      await tapLine(
+        document.querySelector<HTMLElement>(
+          '[data-riffecho-subtitle] [data-lookup-text]',
+        ),
+      );
+
+      expect(
+        document.querySelector<HTMLInputElement>('[role="dialog"] input')
+          ?.value,
+      ).toBe('first');
+      expect(adapter.media.state).toBe(2);
+    },
+  );
+
+  it.each([
+    ['below', false],
+    ['in-video', true],
+  ])(
+    'keeps the %s subtitle non-interactive when lookup is off',
+    async (_name, inVideo) => {
+      setSubtitle(true, inVideo);
+      (env.player as Record<string, unknown>).lookupEnabled = false;
+      await mount('watch');
+      await advance(100);
+
+      const line = document.querySelector<HTMLElement>(
+        '[data-riffecho-subtitle] p[lang="en"]',
+      );
+      expect(line).not.toBeNull();
+      expect(line?.hasAttribute('data-lookup-text')).toBe(false);
+      if (inVideo) {
+        expect(line?.className).not.toContain('pointer-events-auto');
+        expect(
+          document
+            .querySelector('[data-riffecho-subtitle="in-video"]')
+            ?.className,
+        ).toContain('pointer-events-none');
+      }
+      stubCaretAtText();
+      await tapLine(line);
+      expect(document.querySelector('[role="dialog"]')).toBeNull();
+    },
+  );
+});
+
 describe('Xem subtitle placement', () => {
   const setSubtitle = (enabled: boolean, inVideo: boolean) => {
     const player = env.player as Record<string, unknown>;
@@ -1033,6 +1141,77 @@ describe('Xem subtitle placement', () => {
       expect(document.querySelector('[data-riffecho-subtitle]')).toBeNull();
     },
   );
+});
+
+describe('Luyện and Nghe chép translations', () => {
+  const viCues = [
+    { id: 'vi_0', startMs: 0, endMs: 5_000, text: 'câu một' },
+    { id: 'vi_5000', startMs: 5_000, endMs: 10_000, text: 'câu hai' },
+    { id: 'vi_10000', startMs: 10_000, endMs: 15_000, text: 'câu ba' },
+  ];
+
+  function enableYoutubeVi() {
+    Object.assign(env.player as object, {
+      translationEnabled: true,
+      translationSource: 'youtube',
+    });
+  }
+
+  it('shows VI in the Luyện card and every transcript row', async () => {
+    enableYoutubeVi();
+    env.viTrack = async () => ({
+      ok: true,
+      record: { translated: true, segments: viCues },
+    });
+    await mount('practice');
+    await advance(200);
+
+    const scopes = [...document.querySelectorAll('[data-lookup-scope]')];
+    expect(
+      scopes[0]?.querySelector('p[lang="vi"]')?.textContent,
+    ).toBe('câu một');
+    const rows = [...document.querySelectorAll('li [lang="vi"]')];
+    expect(rows.map((node) => node.textContent)).toEqual([
+      'câu một',
+      'câu hai',
+      'câu ba',
+    ]);
+  });
+
+  it('translates only the exposed Nghe chép sentence and never the hidden queue', async () => {
+    enableYoutubeVi();
+    let release = (): void => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const viTrack = vi.fn(async () => {
+      await gate;
+      return {
+        ok: true,
+        record: { translated: true, segments: viCues },
+      };
+    });
+    env.viTrack = viTrack;
+    await mount('dictation');
+    await advance(100);
+
+    expect(viTrack).not.toHaveBeenCalled();
+    expect(document.querySelector('[lang="vi"]')).toBeNull();
+    expect(document.body.textContent).not.toContain('Đang dịch…');
+
+    await tap(textButton('Xem đáp án'));
+    await advance(100);
+    expect(viTrack).toHaveBeenCalledTimes(1);
+    expect(document.body.textContent).toContain('Đang dịch…');
+    expect(document.body.textContent).not.toContain('câu hai');
+
+    await act(async () => release());
+    await advance(100);
+    expect(document.body.textContent).toContain('câu một');
+    expect(document.body.textContent).not.toContain('câu hai');
+    expect(document.body.textContent).not.toContain('câu ba');
+    expect(document.querySelector('li [lang="vi"]')).toBeNull();
+  });
 });
 
 describe('pinned practice card', () => {

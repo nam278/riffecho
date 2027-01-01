@@ -140,9 +140,15 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
   // Default on in Luyện and Nghe chép (`focusByDefault`); leaving the Player
   // always restores the nav.
   const [playerFocus, setPlayerFocus] = useState(false);
+  // Reader article focus hides the bottom tabs on request; entering an
+  // article keeps the tabs visible by default (owner 2027-01-02).
+  const [articleFocus, setArticleFocus] = useState(false);
   useEffect(() => {
     if (route.name !== 'player') {
       setPlayerFocus(false);
+    }
+    if (route.name !== 'article') {
+      setArticleFocus(false);
     }
   }, [route.name]);
 
@@ -225,11 +231,12 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
     return { run: () => setRoute(routeForTab(plan.tab)) };
   });
 
-  // The article host's native WebView owns the frame while shown:
-  // the tab pill hides so the container (and the native frame
-  // measured from it) gets the full height (#218).
+  // The bottom tab pill hides only on request (Focus in Player/Article)
+  // so the container (and the native frame measured from it) gets the
+  // full height; articles keep the tabs by default (owner 2027-01-02).
   const hideTabBar =
-    (route.name === 'player' && playerFocus) || route.name === 'article';
+    (route.name === 'player' && playerFocus) ||
+    (route.name === 'article' && articleFocus);
 
   return (
     <div
@@ -337,8 +344,10 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
           />
         ) : route.name === 'article' ? (
           <ArticleScreen
+            focus={articleFocus}
             historyArea={mobileStorageArea}
             onBack={() => setRoute({ name: 'reader' })}
+            onFocusChange={setArticleFocus}
             storage={storage}
             url={route.url}
           />

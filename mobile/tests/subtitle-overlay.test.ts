@@ -161,14 +161,14 @@ describe('resolveSubtitleOverlay style', () => {
 });
 
 describe('resolveSubtitleOverlay below-video row', () => {
-  it('resolves the extension row defaults with app light/dark theme', () => {
+  it('follows the app theme tokens instead of YouTube row colors', () => {
     expect(MOBILE_BELOW_SUBTITLE_BASE_PX).toEqual({ en: 16, vi: 14 });
     const light = resolveSubtitleOverlay(
       baseInput({ surface: 'below', theme: 'light' }),
     );
     expect(light?.surface).toBe('below');
     expect(light?.enStyle).toMatchObject({
-      color: '#0f0f0f',
+      color: 'var(--foreground)',
       fontWeight: 700,
       fontStyle: 'normal',
       fontSize: '16px',
@@ -177,23 +177,43 @@ describe('resolveSubtitleOverlay below-video row', () => {
       textShadow: 'none',
     });
     expect(light?.viStyle).toMatchObject({
-      color: '#4b4b4b',
+      color: 'color-mix(in oklab, var(--foreground) 75%, transparent)',
       fontWeight: 500,
       fontStyle: 'italic',
       fontSize: '14px',
       lineHeight: 1.4,
       opacity: 1,
     });
-    expect(light?.background).toBe('#ffffff');
-    expect(light?.borderColor).toBe('rgba(0, 0, 0, 0.1)');
+    expect(light?.background).toBe('var(--background)');
+    expect(light?.borderColor).toBe(
+      'color-mix(in oklab, var(--foreground) 10%, transparent)',
+    );
 
     const dark = resolveSubtitleOverlay(
       baseInput({ surface: 'below', theme: 'dark' }),
     );
-    expect(dark?.enStyle.color).toBe('#f1f1f1');
-    expect(dark?.viStyle.color).toBe('#cfcfcf');
-    expect(dark?.background).toBe('#0f0f0f');
-    expect(dark?.borderColor).toBe('rgba(255, 255, 255, 0.16)');
+    expect(dark?.enStyle.color).toBe('var(--foreground)');
+    expect(dark?.viStyle.color).toBe(
+      'color-mix(in oklab, var(--foreground) 85%, transparent)',
+    );
+    expect(dark?.background).toBe('var(--background)');
+    expect(dark?.borderColor).toBe(
+      'color-mix(in oklab, var(--foreground) 16%, transparent)',
+    );
+  });
+
+  it('keeps explicit line colours and custom backgrounds from the shared style', () => {
+    const explicit: PageSubtitleStyle = {
+      ...createDefaultPageSubtitleStyle(),
+      en: { ...createDefaultPageSubtitleStyle().en, color: '#ffcc00' },
+      vi: { ...createDefaultPageSubtitleStyle().vi, color: '#00aaff' },
+    };
+    const colored = resolveSubtitleOverlay(
+      baseInput({ surface: 'below', style: explicit, theme: 'light' }),
+    );
+    expect(colored?.enStyle.color).toBe('#ffcc00');
+    expect(colored?.viStyle.color).toBe('#00aaff');
+    expect(colored?.background).toBe('var(--background)');
   });
 
   it('applies size scaling and custom background on the row', () => {

@@ -342,11 +342,22 @@ describe('Cài đặt → Hiển thị → Phụ đề', () => {
     const container = await renderSettings(storage);
     await click(tab(container, 'Hiển thị'));
 
+    const belowPreview = container.querySelector<HTMLElement>(
+      '[aria-label="Xem trước thanh phụ đề dưới video"]',
+    );
+    expect(belowPreview).not.toBeNull();
+    // The below row preview follows the app palette, not YouTube colors.
     expect(
-      container.querySelector(
-        '[aria-label="Xem trước thanh phụ đề dưới video"]',
+      [...belowPreview!.querySelectorAll<HTMLElement>('div')].some((node) =>
+        node.style.background.includes('var(--background)'),
       ),
-    ).not.toBeNull();
+    ).toBe(true);
+    expect(container.textContent).toContain(
+      'Thanh riêng ngay dưới khung video, theo nền và theme app.',
+    );
+    expect(container.textContent).toContain(
+      'Tự động: overlay trong suốt, thanh dưới theo nền app.',
+    );
     const placement = container.querySelector('[aria-label="Vị trí phụ đề"]');
     expect(placement?.textContent).toContain('Trong video');
     expect(placement?.textContent).toContain('Dưới video');

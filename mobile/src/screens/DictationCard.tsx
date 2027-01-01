@@ -58,6 +58,10 @@ type DictationCardProps = {
   segment: Segment;
   currentIndex: number;
   total: number;
+  /** VI translation of the exposed sentence, when available. */
+  translation?: string | null;
+  /** True while the exposed sentence's translation is in flight. */
+  translating?: boolean;
   rate: DictationRate;
   draft: string;
   entry: DictationEntry | null;
@@ -108,6 +112,8 @@ export function DictationCard({
   segment,
   currentIndex,
   total,
+  translation = null,
+  translating = false,
   rate,
   draft,
   entry,
@@ -338,6 +344,21 @@ export function DictationCard({
                     showCounts={checked !== null}
                   />
                 )}
+                {translation !== null && translation.length > 0 ? (
+                  <p
+                    className="text-[13px] leading-snug font-medium text-muted-foreground italic select-none"
+                    lang="vi"
+                  >
+                    {translation}
+                  </p>
+                ) : translating ? (
+                  <p
+                    className="text-[11px] font-bold text-muted-foreground italic select-none"
+                    lang="vi"
+                  >
+                    Đang dịch…
+                  </p>
+                ) : null}
               </div>
             ) : null}
           </div>

@@ -67,7 +67,7 @@ import { useBackDismiss } from '@/app/use-back';
 import { createAiSessionId } from '@riff/lib/ai';
 import type { LookupResult } from '@riff/lib/lookup';
 import type { RiffStorage } from '@riff/lib/storage';
-import { ChevronLeft, ExternalLink, Loader2 } from 'lucide-react';
+import { ChevronLeft, ExternalLink, Focus, Loader2 } from 'lucide-react';
 
 import { Button } from '@riff/components/ui/button';
 
@@ -223,6 +223,8 @@ function hostnameOf(url: string): string {
 export function ArticleScreen({
   historyArea,
   onBack,
+  onFocusChange,
+  focus = false,
   storage,
   url,
 }: {
@@ -232,6 +234,9 @@ export function ArticleScreen({
    */
   historyArea?: ReadingHistoryStore;
   onBack: () => void;
+  /** Focus hides the shell's bottom tabs, like Học's Focus button. */
+  onFocusChange?: (focus: boolean) => void;
+  focus?: boolean;
   storage: RiffStorage;
   url: string;
 }) {
@@ -999,6 +1004,17 @@ export function ArticleScreen({
         >
           <ExternalLink aria-hidden="true" className="size-5" />
         </button>
+        <Button
+          aria-label={focus ? 'Thoát tập trung' : 'Chế độ tập trung'}
+          aria-pressed={focus}
+          className="size-11 shrink-0"
+          onClick={() => onFocusChange?.(!focus)}
+          size="icon"
+          type="button"
+          variant={focus ? 'default' : 'outline'}
+        >
+          <Focus aria-hidden="true" className="size-5" />
+        </Button>
       </header>
 
       {surface === 'webview' ? (

@@ -40,7 +40,6 @@ import {
   type PageSubtitleSurface,
 } from '@riff/lib/page-subtitle-style';
 import {
-  PAGE_SUBTITLE_AUTO_BACKGROUND_HINT,
   PAGE_SUBTITLE_CUSTOM_BACKGROUND_HINT,
   PAGE_SUBTITLE_CUSTOM_MODE_OPTIONS,
   PAGE_SUBTITLE_EDGE_HINT,
@@ -73,17 +72,21 @@ import { PreferenceToggle } from '@riff/components/PreferenceToggle';
 import {
   MOBILE_BELOW_SUBTITLE_BASE_PX,
   MOBILE_SUBTITLE_BASE_PX,
+  resolveMobilePageSubtitleStyle,
 } from '@/state/subtitle-overlay';
 
 const SAMPLE_EN = 'The early bird catches the worm.';
 const SAMPLE_VI = 'Chim dậy sớm bắt được sâu.';
+
+const MOBILE_AUTO_BACKGROUND_HINT =
+  'Tự động: overlay trong suốt, thanh dưới theo nền app.';
 
 const LINE_FONT_LABELS = new Map(
   PAGE_SUBTITLE_FONT_OPTIONS.map((option) => [option.value, option.label]),
 );
 
 const SURFACE_HINTS: Record<PageSubtitleSurface, string> = {
-  below: 'Thanh riêng ngay dưới khung video, theo theme Sáng/Tối.',
+  below: 'Thanh riêng ngay dưới khung video, theo nền và theme app.',
   'in-video': 'Nằm trên khung video, vẫn hiện khi xem toàn màn hình.',
 };
 
@@ -212,7 +215,7 @@ function SubtitlePreview({
   theme: PageSubtitleResolvedTheme;
   surface: PageSubtitleSurface;
 }) {
-  const resolved = resolvePageSubtitleStyle(style, surface, theme);
+  const resolved = resolveMobilePageSubtitleStyle(style, surface, theme);
   const en = (
     <p
       className="m-0"
@@ -621,7 +624,7 @@ function PageSubtitleBackgroundCard({
           <p className="text-[10px] leading-snug font-bold text-muted-foreground">
             {custom
               ? PAGE_SUBTITLE_CUSTOM_BACKGROUND_HINT
-              : PAGE_SUBTITLE_AUTO_BACKGROUND_HINT}
+              : MOBILE_AUTO_BACKGROUND_HINT}
           </p>
         </div>
       </details>

@@ -42,15 +42,20 @@ function deps(overrides: {
       (async (count: number) =>
         Array.from({ length: count }, (_, i) => `B${i}`)),
   );
+  const singlePrompts: string[] = [];
+  const batchPrompts: string[] = [];
   return {
     persist,
     single,
     batch,
+    singlePrompts,
+    batchPrompts,
     hooks: {
       ensureLoaded: async () => undefined,
       persist,
       completeSingle: (async (_provider: unknown, input: { messages: { content: string }[] }) => {
         const text = input.messages[1]?.content ?? '';
+        singlePrompts.push(text);
         const marker = 'Câu cần dịch:\n';
         const at = text.indexOf(marker);
         const target =
@@ -68,6 +73,7 @@ function deps(overrides: {
         input: { messages: { content: string }[] },
       ) => {
         const content = input.messages[1]?.content ?? '';
+        batchPrompts.push(content);
         const count = (content.match(/Câu cần dịch:/g) ?? []).length;
         const result = await batch(count);
         return {
@@ -201,5 +207,28 @@ describe('runAiSentenceWindow', () => {
     expect(run.activeFailure).toBeNull();
     expect(single).not.toHaveBeenCalled();
     expect(batch).not.toHaveBeenCalled();
+  });
+
+  it('sends only the active sentence when context and prefetch are off (Nghe chép)', async () => {
+    const { hooks, single, batch, singlePrompts, batchPrompts } = deps();
+
+    const run = await runAiSentenceWindow({
+      segments,
+      activeId: 'seg_1000',
+      config,
+      deps: hooks,
+      includeContext: false,
+      prefetchUpcoming: false,
+    });
+
+    expect(single).toHaveBeenCalledTimes(1);
+    expect(batch).not.toHaveBeenCalled();
+    expect(singlePrompts).toHaveLength(1);
+    expect(singlePrompts[0]).toContain('One sentence.');
+    expect(singlePrompts[0]).not.toContain('Zero sentence.');
+    expect(singlePrompts[0]).not.toContain('Two sentence.');
+    expect(batchPrompts).toEqual([]);
+    expect(run.activeFailure).toBeNull();
+    expect([...run.rows]).toEqual([['seg_1000', 'VI<One sentence.>']]);
   });
 });

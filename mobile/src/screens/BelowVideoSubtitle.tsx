@@ -29,7 +29,13 @@ function lineStyle(style: SubtitleOverlayLineStyle): CSSProperties {
   };
 }
 
-export function BelowVideoSubtitle({ view }: { view: SubtitleOverlayView }) {
+export function BelowVideoSubtitle({
+  view,
+  lookupEnabled,
+}: {
+  view: SubtitleOverlayView;
+  lookupEnabled: boolean;
+}) {
   return (
     <section
       aria-label="Phụ đề RiffEcho"
@@ -45,7 +51,12 @@ export function BelowVideoSubtitle({ view }: { view: SubtitleOverlayView }) {
       }}
     >
       <div className="px-4 pt-2 pb-2.5">
-        <p className="m-0" lang="en" style={lineStyle(view.enStyle)}>
+        <p
+          className="m-0"
+          data-lookup-text={lookupEnabled ? '' : undefined}
+          lang="en"
+          style={lineStyle(view.enStyle)}
+        >
           {view.en}
         </p>
         {view.vi !== null ? (

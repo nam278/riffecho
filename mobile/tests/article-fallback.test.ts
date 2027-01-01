@@ -188,6 +188,10 @@ async function renderArticle(
   url = ARTICLE_URL,
   storage?: ReturnType<typeof fakeStorage>,
   historyArea?: ReadingHistoryStore,
+  extra: {
+    focus?: boolean;
+    onFocusChange?: (focus: boolean) => void;
+  } = {},
 ): Promise<HTMLElement> {
   const container = document.createElement('div');
   document.body.appendChild(container);
@@ -200,6 +204,7 @@ async function renderArticle(
         storage: storage ?? fakeStorage(),
         onBack: () => undefined,
         url,
+        ...extra,
       }),
     );
   });
@@ -1595,5 +1600,34 @@ describe('ArticleScreen reading-history recording (#224)', () => {
     await settle();
 
     expect(await loadReadingHistory(historyArea)).toEqual([]);
+  });
+});
+
+describe('ArticleScreen Focus button', () => {
+  it('toggles the shell focus state from the header', async () => {
+    const onFocusChange = vi.fn();
+    const container = await renderArticle(ARTICLE_URL, undefined, undefined, {
+      onFocusChange,
+    });
+    const focus = [...container.querySelectorAll('button')].find(
+      (node) => node.getAttribute('aria-label') === 'Chế độ tập trung',
+    );
+    expect(focus).toBeDefined();
+    expect(focus?.getAttribute('aria-pressed')).toBe('false');
+
+    await act(async () => {
+      focus!.click();
+    });
+    expect(onFocusChange).toHaveBeenCalledWith(true);
+  });
+
+  it('shows the pressed exit state while focused', async () => {
+    const container = await renderArticle(ARTICLE_URL, undefined, undefined, {
+      focus: true,
+    });
+    const exit = [...container.querySelectorAll('button')].find(
+      (node) => node.getAttribute('aria-label') === 'Thoát tập trung',
+    );
+    expect(exit?.getAttribute('aria-pressed')).toBe('true');
   });
 });
