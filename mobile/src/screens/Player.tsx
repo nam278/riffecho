@@ -3226,25 +3226,21 @@ export function PlayerScreen({
         />
       ) : null}
 
-      {/* Edge taps are hard to hit on a phone; this bottom-right
-          button turns Focus off in one tap (owner 2027-01-02). It sits
-          in its own row so it never covers card actions. */}
+      {/* Floating corner button: edge taps are hard to hit on a phone,
+          so this turns Focus off in one tap, lifted clear of the bottom
+          edge and safe area (owner 2027-01-02). */}
       {hideChrome && !fullscreenStage ? (
-        <div
-          className="relative z-40 flex shrink-0 justify-end px-4 pt-1 pb-4"
+        <Button
+          aria-label="Thoát tập trung"
+          className="absolute right-4 bottom-[calc(var(--safe-bottom)+1rem)] z-40 size-11 bg-background/90 shadow-md"
           data-focus-exit=""
+          onClick={() => onFocusChange(false)}
+          size="icon"
+          type="button"
+          variant="outline"
         >
-          <Button
-            aria-label="Thoát tập trung"
-            className="size-11 bg-background/90 shadow-md"
-            onClick={() => onFocusChange(false)}
-            size="icon"
-            type="button"
-            variant="outline"
-          >
-            <Focus aria-hidden="true" className="size-5" />
-          </Button>
-        </div>
+          <Focus aria-hidden="true" className="size-5" />
+        </Button>
       ) : null}
 
       {hideChrome && !fullscreenStage ? (
