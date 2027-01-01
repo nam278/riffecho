@@ -3231,7 +3231,7 @@ export function PlayerScreen({
           in its own row so it never covers card actions. */}
       {hideChrome && !fullscreenStage ? (
         <div
-          className="relative z-40 flex shrink-0 justify-end px-3 pt-1"
+          className="relative z-40 flex shrink-0 justify-end px-4 pt-1 pb-4"
           data-focus-exit=""
         >
           <Button

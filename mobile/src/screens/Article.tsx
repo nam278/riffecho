@@ -69,7 +69,6 @@ import type { LookupResult } from '@riff/lib/lookup';
 import type { RiffStorage } from '@riff/lib/storage';
 import {
   ChevronLeft,
-  Focus,
   Loader2,
   Search,
   Sparkles,
@@ -236,22 +235,9 @@ function hostnameOf(url: string): string {
   }
 }
 
-/** Only a short plain CSS colour from the page may reach a style prop. */
-function normalizePageBackground(value: string): string | null {
-  const trimmed = value.trim();
-  if (trimmed.length === 0 || trimmed.length > 64) return null;
-  if (!/^[#(),.%\sa-zA-Z0-9-]+$/.test(trimmed)) return null;
-  if (trimmed === 'transparent' || trimmed === 'rgba(0, 0, 0, 0)') return null;
-  return trimmed;
-}
-
 export function ArticleScreen({
   historyArea,
   onBack,
-  onFocusChange,
-  onRevealFocus,
-  focus = false,
-  focusRevealed = false,
   storage,
   url,
 }: {
@@ -261,16 +247,9 @@ export function ArticleScreen({
    */
   historyArea?: ReadingHistoryStore;
   onBack: () => void;
-  /** Focus hides this header and the shell's bottom tabs (owner 2027-01-02). */
-  onFocusChange?: (focus: boolean) => void;
-  /** Edge tap while Focus is on shows the header and bottom tabs again. */
-  onRevealFocus?: () => void;
-  focus?: boolean;
-  focusRevealed?: boolean;
   storage: RiffStorage;
   url: string;
 }) {
-  const chromeHidden = focus && !focusRevealed;
   const [surface, setSurface] = useState<Surface>('webview');
   const [webReady, setWebReady] = useState(false);
   const [canGoBack, setCanGoBack] = useState(false);
@@ -284,10 +263,6 @@ export function ArticleScreen({
   const [btwHintOpen, setBtwHintOpen] = useState(false);
   const btwTriggerRef = useRef<HTMLButtonElement | null>(null);
   const lookupTriggerRef = useRef<HTMLButtonElement | null>(null);
-  // Page background colour reported by the injected probe: the bottom
-  // clearance strip (behind the floating tab bar) paints this so the
-  // page looks like it runs to the bottom edge with a transparent bar.
-  const [pageBackground, setPageBackground] = useState<string | null>(null);
   // Sentence-explanation offer (#222): mutually exclusive with the
   // lookup sheet by construction — the probe-gated routing in
   // `handlePickedText` picks exactly one surface per selection.
@@ -828,7 +803,6 @@ export function ArticleScreen({
     setBtwSheetOpen(false);
     setBtwHintOpen(false);
     setSheetSnapshot(null);
-    setPageBackground(null);
     void closeArticleBrowser().catch(() => undefined);
     openedRef.current = false;
     setSurface('failed');
@@ -926,7 +900,6 @@ export function ArticleScreen({
         setExplainAllowLookup(true);
         setBtwSheetOpen(false);
         setSheetSnapshot(null);
-        setPageBackground(null);
         setWebReady(true);
         const effectiveUrl =
           loadedUrl.length > 0 ? loadedUrl : currentUrlRef.current;
@@ -979,7 +952,6 @@ export function ArticleScreen({
         setExplainAllowLookup(true);
         setBtwSheetOpen(false);
         setSheetSnapshot(null);
-        setPageBackground(null);
         if (changedUrl.length > 0) {
           currentUrlRef.current = changedUrl;
           setCurrentUrl(changedUrl);
@@ -1017,11 +989,6 @@ export function ArticleScreen({
         // Probe result validates #221 Dịch index↔text mapping; it
         // never changes the surface (#220).
         paragraphsRef.current = parseArticleParagraphs(payload);
-      }),
-    );
-    track(
-      addArticleBrowserListener('pageBackground', ({ color }) => {
-        setPageBackground(normalizePageBackground(color));
       }),
     );
 
@@ -1106,99 +1073,63 @@ export function ArticleScreen({
   const displayTitle =
     pageTitle.trim().length > 0 ? pageTitle : hostnameOf(currentUrl);
 
-  const bottomClearance = chromeHidden
-    ? 'calc(var(--tab-bar-clearance, 0px) + 3.5rem)'
-    : 'var(--tab-bar-clearance, 0px)';
-
   return (
     <div
-      className="relative flex min-h-0 flex-1 flex-col text-foreground"
+      className="flex min-h-0 flex-1 flex-col text-foreground"
       // Bottom clearance leaves room for the floating tab bar outside the
       // native article frame (which sits atop React DOM and would cover
-      // the tabs otherwise); inside Focus it leaves room for the corner
-      // exit button too. The page-coloured strip fills that clearance so
-      // the article looks like it runs to the bottom edge, transparent
-      // behind the floating bar.
-      style={{ paddingBottom: bottomClearance }}
+      // the tabs otherwise).
+      style={{ paddingBottom: 'var(--tab-bar-clearance, 0px)' }}
     >
-      {pageBackground !== null ? (
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 bottom-0 z-0"
-          data-article-bottom-bg=""
-          style={{ height: bottomClearance, backgroundColor: pageBackground }}
-        />
-      ) : null}
-      {chromeHidden ? (
+      <header className="flex items-center gap-3 px-2 pt-2 pb-2" ref={headerRef}>
         <button
-          aria-label="Hiện điều khiển ở mép trên"
-          className="h-5 w-full shrink-0 bg-transparent"
-          data-focus-edge="top"
-          onClick={onRevealFocus}
+          aria-label="Quay lại"
+          className="btn-press grid min-h-11 min-w-11 shrink-0 place-items-center rounded-md"
+          onClick={handleBack}
           type="button"
-        />
-      ) : (
-        <header className="flex items-center gap-3 px-2 pt-2 pb-2" ref={headerRef}>
-          <button
-            aria-label="Quay lại"
-            className="btn-press grid min-h-11 min-w-11 shrink-0 place-items-center rounded-md"
-            onClick={handleBack}
-            type="button"
-          >
-            <ChevronLeft aria-hidden="true" className="size-6" />
-          </button>
-          <p className="min-w-0 flex-1 truncate text-base font-black">
-            {displayTitle}
-          </p>
-          {settings !== null && settings.lookupEnabled ? (
-            <Button
-              aria-label="Tra từ"
-              className="size-11 shrink-0"
-              onClick={() => void openLookupManual()}
-              ref={lookupTriggerRef}
-              size="icon"
-              type="button"
-              variant="outline"
-            >
-              <Search aria-hidden="true" className="size-5" />
-            </Button>
-          ) : null}
-          {settings !== null && settings.aiBtwEnabled ? (
-            <Button
-              aria-label={
-                btwAvailable
-                  ? 'Hỏi AI nhanh (/btw)'
-                  : 'Hỏi AI nhanh (/btw) chưa sẵn sàng'
-              }
-              aria-disabled={!btwAvailable}
-              className="size-11 shrink-0"
-              onClick={(event) => {
-                btwTriggerRef.current = event.currentTarget;
-                void openBtwChat();
-              }}
-              ref={btwTriggerRef}
-              size="icon"
-              type="button"
-              variant="outline"
-            >
-              <Sparkles aria-hidden="true" className="size-5" />
-            </Button>
-          ) : null}
+        >
+          <ChevronLeft aria-hidden="true" className="size-6" />
+        </button>
+        <p className="min-w-0 flex-1 truncate text-base font-black">
+          {displayTitle}
+        </p>
+        {settings !== null && settings.lookupEnabled ? (
           <Button
-            aria-label={focus ? 'Thoát tập trung' : 'Chế độ tập trung'}
-            aria-pressed={focus}
+            aria-label="Tra từ"
             className="size-11 shrink-0"
-            onClick={() => onFocusChange?.(!focus)}
+            onClick={() => void openLookupManual()}
+            ref={lookupTriggerRef}
             size="icon"
             type="button"
-            variant={focus ? 'default' : 'outline'}
+            variant="outline"
           >
-            <Focus aria-hidden="true" className="size-5" />
+            <Search aria-hidden="true" className="size-5" />
           </Button>
-        </header>
-      )}
+        ) : null}
+        {settings !== null && settings.aiBtwEnabled ? (
+          <Button
+            aria-label={
+              btwAvailable
+                ? 'Hỏi AI nhanh (/btw)'
+                : 'Hỏi AI nhanh (/btw) chưa sẵn sàng'
+            }
+            aria-disabled={!btwAvailable}
+            className="size-11 shrink-0"
+            onClick={(event) => {
+              btwTriggerRef.current = event.currentTarget;
+              void openBtwChat();
+            }}
+            ref={btwTriggerRef}
+            size="icon"
+            type="button"
+            variant="outline"
+          >
+            <Sparkles aria-hidden="true" className="size-5" />
+          </Button>
+        ) : null}
+      </header>
 
-      {!chromeHidden && btwHintOpen && settings !== null ? (
+      {btwHintOpen && settings !== null ? (
         <BtwLockedHintBanner
           className="mx-2 mb-2"
           hint={btwLockedHint}
@@ -1251,32 +1182,6 @@ export function ArticleScreen({
           </Button>
         </div>
       )}
-
-      {chromeHidden ? (
-        <>
-          <button
-            aria-label="Hiện điều khiển ở mép dưới"
-            className="absolute inset-x-0 bottom-0 z-30 h-5 bg-transparent"
-            data-focus-edge="bottom"
-            onClick={onRevealFocus}
-            type="button"
-          />
-          {/* Edge taps are hard to hit on a phone; this corner button
-              turns Focus off in one tap. It sits in the bottom
-              clearance, outside the native WebView frame. */}
-          <Button
-            aria-label="Thoát tập trung"
-            className="absolute right-3 bottom-[calc(var(--safe-bottom)+0.5rem)] z-40 size-11 bg-background/90 shadow-md"
-            data-focus-exit=""
-            onClick={() => onFocusChange?.(false)}
-            size="icon"
-            type="button"
-            variant="outline"
-          >
-            <Focus aria-hidden="true" className="size-5" />
-          </Button>
-        </>
-      ) : null}
 
       {explainOpen ? (
         <ArticleExplainSheet

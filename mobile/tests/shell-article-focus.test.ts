@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 /**
- * Trình duyệt dịch keeps the bottom tabs when an article opens; its Focus
- * button tucks them away on request, like Học's Focus control.
+ * Trình duyệt dịch keeps the bottom tabs when an article opens and has no
+ * Focus mode (owner 2027-01-02): the article header never hides the shell
+ * chrome UI.
  */
 import { createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -31,29 +32,11 @@ vi.mock('@/screens/ReaderHome', async () => {
 vi.mock('@/screens/Article', async () => {
   const { createElement: h } = await import('react');
   return {
-    ArticleScreen: (props: {
-      focus: boolean;
-      focusRevealed?: boolean;
-      onFocusChange: (focus: boolean) => void;
-      onRevealFocus?: () => void;
-      onBack: () => void;
-    }) =>
+    ArticleScreen: (props: { onBack: () => void }) =>
       h(
         'div',
         null,
-        h(
-          'p',
-          null,
-          `article focus=${props.focus} revealed=${props.focusRevealed === true}`,
-        ),
-        h(
-          'button',
-          { onClick: () => props.onFocusChange(!props.focus) },
-          'toggle-focus',
-        ),
-        props.focus && props.focusRevealed !== true
-          ? h('button', { onClick: props.onRevealFocus }, 'reveal-focus')
-          : null,
+        h('p', null, 'article'),
         h('button', { onClick: props.onBack }, 'leave-article'),
       ),
   };
@@ -107,42 +90,19 @@ describe('Trình duyệt dịch article in the app shell', () => {
   it('keeps the bottom tabs when an article opens', async () => {
     await openArticle();
 
-    expect(says('article focus=false')).toBe(true);
+    expect(says('article')).toBe(true);
     expect(tabBar()).not.toBeNull();
   });
 
-  it('hides the tabs only after the Focus button is pressed, and resets on leave', async () => {
+  it('keeps the tabs across leave and re-open (no article Focus mode)', async () => {
     await openArticle();
-
-    await press('toggle-focus');
-    expect(says('article focus=true')).toBe(true);
-    expect(tabBar()).toBeNull();
-
-    await press('toggle-focus');
-    expect(says('article focus=false')).toBe(true);
     expect(tabBar()).not.toBeNull();
 
-    await press('toggle-focus');
     await press('leave-article');
-    await press('open-article');
-    expect(says('article focus=false')).toBe(true);
-    expect(tabBar()).not.toBeNull();
-  });
-
-  it('keeps the tabs hidden in Focus until an edge tap reveals the chrome', async () => {
-    await openArticle();
-    await press('toggle-focus');
-    expect(says('article focus=true revealed=false')).toBe(true);
-    expect(tabBar()).toBeNull();
-
-    await press('reveal-focus');
-    expect(says('article focus=true revealed=true')).toBe(true);
     expect(tabBar()).not.toBeNull();
 
-    // Leaving resets both Focus and the transient reveal.
-    await press('leave-article');
     await press('open-article');
-    expect(says('article focus=false revealed=false')).toBe(true);
+    expect(says('article')).toBe(true);
     expect(tabBar()).not.toBeNull();
   });
 });

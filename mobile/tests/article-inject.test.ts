@@ -251,7 +251,6 @@ describe('paragraph probe injection', () => {
     runScript(buildParagraphProbeScript());
 
     expect(posted).toEqual([
-      { type: 'pageBackground', color: 'rgb(255, 255, 255)' },
       {
         type: 'paragraphs',
         paragraphs: [
@@ -270,7 +269,6 @@ describe('paragraph probe injection', () => {
     runScript(buildParagraphProbeScript());
 
     expect(posted).toEqual([
-      { type: 'pageBackground', color: 'rgb(255, 255, 255)' },
       {
         type: 'paragraphs',
         paragraphs: [{ index: 0, text: 'Short intro line.' }],
@@ -282,22 +280,7 @@ describe('paragraph probe injection', () => {
     document.body.innerHTML = '<div>No article body here.</div>';
     runScript(buildParagraphProbeScript());
 
-    expect(posted).toEqual([
-      { type: 'pageBackground', color: 'rgb(255, 255, 255)' },
-      { type: 'paragraphs', paragraphs: [] },
-    ]);
-  });
-
-  it('reports the page body background colour for the bottom strip', () => {
-    document.body.style.backgroundColor = 'rgb(250, 246, 238)';
-    document.body.innerHTML = '<article><p>One paragraph.</p></article>';
-    runScript(buildParagraphProbeScript());
-
-    expect(posted[0]).toEqual({
-      type: 'pageBackground',
-      color: 'rgb(250, 246, 238)',
-    });
-    document.body.style.backgroundColor = '';
+    expect(posted).toEqual([{ type: 'paragraphs', paragraphs: [] }]);
   });
 });
 

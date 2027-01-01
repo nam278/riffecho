@@ -191,12 +191,7 @@ async function renderArticle(
   url = ARTICLE_URL,
   storage?: ReturnType<typeof fakeStorage>,
   historyArea?: ReadingHistoryStore,
-  extra: {
-    focus?: boolean;
-    focusRevealed?: boolean;
-    onFocusChange?: (focus: boolean) => void;
-    onRevealFocus?: () => void;
-  } = {},
+  extra: Record<string, never> = {},
 ): Promise<HTMLElement> {
   const container = document.createElement('div');
   document.body.appendChild(container);
@@ -248,14 +243,6 @@ async function fireParagraphs(paragraphs: unknown[]): Promise<void> {
   expect(onParagraphs).toBeDefined();
   await act(async () => {
     onParagraphs?.({ paragraphs } as never);
-  });
-}
-
-async function firePageBackground(color: string): Promise<void> {
-  const onPageBackground = mocks.handlers.get('pageBackground');
-  expect(onPageBackground).toBeDefined();
-  await act(async () => {
-    onPageBackground?.({ color } as never);
   });
 }
 
@@ -1616,101 +1603,24 @@ describe('ArticleScreen reading-history recording (#224)', () => {
   });
 });
 
-describe('ArticleScreen Focus button', () => {
-  it('toggles the shell focus state from the header', async () => {
-    const onFocusChange = vi.fn();
-    const container = await renderArticle(ARTICLE_URL, undefined, undefined, {
-      onFocusChange,
-    });
-    const focus = [...container.querySelectorAll('button')].find(
-      (node) => node.getAttribute('aria-label') === 'Chế độ tập trung',
-    );
-    expect(focus).toBeDefined();
-    expect(focus?.getAttribute('aria-pressed')).toBe('false');
-
-    await act(async () => {
-      focus!.click();
-    });
-    expect(onFocusChange).toHaveBeenCalledWith(true);
-  });
-
-  it('shows the pressed exit state while focused', async () => {
-    const container = await renderArticle(ARTICLE_URL, undefined, undefined, {
-      focus: true,
-      focusRevealed: true,
-    });
-    const exit = [...container.querySelectorAll('button')].find(
-      (node) => node.getAttribute('aria-label') === 'Thoát tập trung',
-    );
-    expect(exit?.getAttribute('aria-pressed')).toBe('true');
-  });
-
-  it('hides the header until an edge tap reveals it, with a corner Focus exit button', async () => {
-    const onRevealFocus = vi.fn();
-    const onFocusChange = vi.fn();
-    const storage = fakeStorage({
-      settings: { lookupEnabled: true, aiBtwEnabled: true },
-      aiKey: 'key',
-    });
-    const container = await renderArticle(
-      ARTICLE_URL,
-      storage,
-      undefined,
-      { focus: true, focusRevealed: false, onRevealFocus, onFocusChange },
-    );
-    await firePageLoaded(ARTICLE_URL);
+describe('ArticleScreen header (no Focus mode)', () => {
+  it('renders no Focus button and no focus edge strips', async () => {
+    const container = await renderArticle();
     await settle();
 
-    expect(container.querySelector('button[aria-label="Quay lại"]')).toBeNull();
-    expect(container.querySelector('button[aria-label="Tra từ"]')).toBeNull();
-    expect(
-      container.querySelector('button[aria-label="Chế độ tập trung"]'),
-    ).toBeNull();
-    const exit = container.querySelector<HTMLButtonElement>(
-      'button[data-focus-exit][aria-label="Thoát tập trung"]',
-    );
-    expect(exit).not.toBeNull();
-    await act(async () => {
-      exit!.click();
-    });
-    expect(onFocusChange).toHaveBeenCalledWith(false);
-    // The extra bottom clearance leaves room for the corner exit button
-    // below the native WebView frame.
-    const root = container.firstElementChild as HTMLElement;
-    expect(root.getAttribute('style')).toContain('+ 3.5rem');
-    const edges = [
-      ...container.querySelectorAll<HTMLElement>('[data-focus-edge]'),
-    ];
-    expect(edges.map((node) => node.getAttribute('data-focus-edge'))).toEqual([
-      'top',
-      'bottom',
-    ]);
-    await act(async () => {
-      edges[0]!.click();
-    });
-    expect(onRevealFocus).toHaveBeenCalledTimes(1);
-  });
-
-  it('shows the header tools again once Focus is revealed', async () => {
-    const storage = fakeStorage({
-      settings: { lookupEnabled: true, aiBtwEnabled: true },
-      aiKey: 'key',
-    });
-    const container = await renderArticle(
-      ARTICLE_URL,
-      storage,
-      undefined,
-      { focus: true, focusRevealed: true },
-    );
-    await firePageLoaded(ARTICLE_URL);
-    await settle();
-
-    expect(container.querySelector('button[aria-label="Quay lại"]')).not.toBeNull();
-    expect(container.querySelector('button[aria-label="Tra từ"]')).not.toBeNull();
-    expect(
-      container.querySelector('button[aria-label^="Hỏi AI nhanh"]'),
-    ).not.toBeNull();
+    expect(container.querySelector('button[aria-label="Chế độ tập trung"]')).toBeNull();
+    expect(container.querySelector('button[aria-label="Thoát tập trung"]')).toBeNull();
     expect(container.querySelector('[data-focus-edge]')).toBeNull();
+    expect(container.querySelector('[data-focus-exit]')).toBeNull();
+  });
+
+  it('keeps the shell tab-bar clearance at all times and shows the header', async () => {
+    const container = await renderArticle();
+    const root = container.firstElementChild as HTMLElement;
+    expect(root.getAttribute('style')).toContain(
+      'padding-bottom: var(--tab-bar-clearance, 0px)',
+    );
+    expect(container.querySelector('button[aria-label="Quay lại"]')).not.toBeNull();
   });
 });
 
@@ -1738,27 +1648,6 @@ describe('ArticleScreen header tools and native frame layout', () => {
     expect(root.getAttribute('style')).toContain(
       'padding-bottom: var(--tab-bar-clearance, 0px)',
     );
-  });
-
-  it('paints the bottom clearance strip with the page background colour', async () => {
-    const container = await renderArticle();
-    await firePageLoaded(ARTICLE_URL);
-    await settle();
-    expect(container.querySelector('[data-article-bottom-bg]')).toBeNull();
-
-    await firePageBackground('rgb(255, 255, 255)');
-    const strip = container.querySelector<HTMLElement>(
-      '[data-article-bottom-bg]',
-    );
-    expect(strip).not.toBeNull();
-    expect(strip?.getAttribute('style')).toContain('background-color');
-    expect(strip?.style.backgroundColor).toBe('rgb(255, 255, 255)');
-
-    // Junk or transparent colours from the page are ignored.
-    await firePageBackground('transparent');
-    expect(container.querySelector('[data-article-bottom-bg]')).toBeNull();
-    await firePageBackground('red; background-image: url(x)');
-    expect(container.querySelector('[data-article-bottom-bg]')).toBeNull();
   });
 
   it('drops the open-in-system-browser button from the header', async () => {

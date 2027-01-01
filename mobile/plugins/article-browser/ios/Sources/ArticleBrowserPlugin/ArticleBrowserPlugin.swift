@@ -346,12 +346,6 @@ public class ArticleBrowserPlugin: CAPPlugin, CAPBridgedPlugin, WKScriptMessageH
                 "index": paragraphIndex,
                 "text": body["text"] as? String ?? ""
             ])
-        case "pageBackground":
-            // Page background colour for the bottom clearance strip
-            // (owner 2027-01-02).
-            notifyListeners("pageBackground", data: [
-                "color": body["color"] as? String ?? ""
-            ])
         default:
             break
         }

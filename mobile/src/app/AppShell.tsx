@@ -140,20 +140,15 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
   // 2027-01-02). Default on in Luyện and Nghe chép (`focusByDefault`);
   // leaving the Player always restores the nav.
   const [playerFocus, setPlayerFocus] = useState(false);
-  // Reader article focus hides the header and bottom tabs on request;
-  // entering an article keeps them visible by default (owner 2027-01-02).
-  const [articleFocus, setArticleFocus] = useState(false);
   // While Focus is on, chrome starts hidden and an edge tap reveals it
-  // again (owner 2027-01-02). One transient flag covers both screens;
-  // leaving the route, toggling Focus, changing mode or video resets it.
+  // again (owner 2027-01-02). Leaving the route, toggling Focus,
+  // changing mode or video resets it (the article reader has no Focus
+  // mode; owner 2027-01-02).
   const [focusRevealed, setFocusRevealed] = useState(false);
   const revealFocus = () => setFocusRevealed(true);
   useEffect(() => {
     if (route.name !== 'player') {
       setPlayerFocus(false);
-    }
-    if (route.name !== 'article') {
-      setArticleFocus(false);
     }
     setFocusRevealed(false);
   }, [route.name]);
@@ -238,14 +233,11 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
     return { run: () => setRoute(routeForTab(plan.tab)) };
   });
 
-  // Focus hides both screens' chrome until an edge tap reveals it
-  // (`focusRevealed`); the bottom tab pill belongs to that hidden chrome
-  // and, for Article, its clearance leaves room for the native frame.
-  // Articles keep the tabs by default (owner 2027-01-02).
-  const playerChromeHidden = route.name === 'player' && playerFocus && !focusRevealed;
-  const articleChromeHidden =
-    route.name === 'article' && articleFocus && !focusRevealed;
-  const hideTabBar = playerChromeHidden || articleChromeHidden;
+  // Player Focus hides its chrome until an edge tap reveals it
+  // (`focusRevealed`); the bottom tab pill belongs to that hidden
+  // chrome; articles always keep the tabs and have no Focus mode.
+  const hideTabBar =
+    route.name === 'player' && playerFocus && !focusRevealed;
 
   return (
     <div
@@ -360,15 +352,8 @@ export function AppShell({ storage }: { storage: RiffStorage }) {
           />
         ) : route.name === 'article' ? (
           <ArticleScreen
-            focus={articleFocus}
-            focusRevealed={focusRevealed}
             historyArea={mobileStorageArea}
             onBack={() => setRoute({ name: 'reader' })}
-            onFocusChange={(next) => {
-              setArticleFocus(next);
-              setFocusRevealed(false);
-            }}
-            onRevealFocus={revealFocus}
             storage={storage}
             url={route.url}
           />
