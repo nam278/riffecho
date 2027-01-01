@@ -347,10 +347,13 @@ describe('Cài đặt → Hiển thị → Phụ đề', () => {
       '[aria-label="Xem trước thanh phụ đề dưới video"]',
     );
     expect(belowPreview).not.toBeNull();
-    // The below row preview follows the app palette, not YouTube colors.
+    // The below row preview follows the app palette, not YouTube colors:
+    // the row is transparent over the theme background (dots + skin lines).
+    expect(belowPreview!.classList.contains('bg-background')).toBe(true);
+    expect(belowPreview!.getAttribute('data-skin-surface')).toBe('');
     expect(
-      [...belowPreview!.querySelectorAll<HTMLElement>('div')].some((node) =>
-        node.style.background.includes('var(--background)'),
+      [...belowPreview!.querySelectorAll<HTMLElement>('div')].some(
+        (node) => node.style.background === 'transparent',
       ),
     ).toBe(true);
     expect(container.textContent).toContain(

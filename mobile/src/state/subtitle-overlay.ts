@@ -6,10 +6,11 @@
  * `lib/page-subtitle-style` resolver) in one of two surfaces chosen by
  * `Settings.pageSubtitleInVideo`: the in-video overlay over the YouTube
  * iframe, or the under-player row below it. The automatic under-player
- * row follows the app's semantic tokens (`--background`, `--foreground`
- * and their mixes) rather than YouTube's white/black row (owner
- * 2027-01-02); the overlay and custom backgrounds keep the shared
- * resolver's output. There is no page-content script. Both are visible
+ * row keeps a transparent background so the app theme surface (dot grid
+ * and skin lines) shows through, with ink and rule following the app's
+ * semantic tokens (`--foreground` and its mixes) rather than YouTube's
+ * white/black row (owner 2027-01-02); the overlay and custom backgrounds
+ * keep the shared resolver's output. There is no page-content script. Both are visible
  * only in Xem, never in Nghe chép (hidden answers) or Luyện (the drill
  * card shows the target sentence), and hide while an ad is suspected or
  * no sentence is active. Pure view-model so visibility and resolved
@@ -46,8 +47,8 @@ export const MOBILE_SUBTITLE_BASE_PX = { en: 16, vi: 13 } as const;
 /** Below-video row base sizes: same 16/14 as the Xem transcript. */
 export const MOBILE_BELOW_SUBTITLE_BASE_PX = { en: 16, vi: 14 } as const;
 
-/** The below-video row on mobile follows the app palette, not YouTube's. */
-const APP_ROW_BACKGROUND = 'var(--background)';
+/** The below-video row on mobile lets the app theme surface show through. */
+const APP_ROW_BACKGROUND = 'transparent';
 
 function appRowBorder(theme: PageSubtitleResolvedTheme): string {
   return `color-mix(in oklab, var(--foreground) ${theme === 'dark' ? 16 : 10}%, transparent)`;
@@ -60,8 +61,9 @@ function appViColor(theme: PageSubtitleResolvedTheme): string {
 /**
  * Mobile resolution of the shared subtitle style: the in-video overlay and
  * custom backgrounds keep the extension resolver byte-for-byte, while an
- * automatic below-video row uses the app's semantic tokens (background,
- * foreground, VI ink ratio and rule) so it matches the active skin.
+ * automatic below-video row uses a transparent background (so the app
+ * theme surface shows through) plus the app's foreground, VI ink ratio
+ * and rule so it matches the active skin.
  */
 export function resolveMobilePageSubtitleStyle(
   style: PageSubtitleStyle,

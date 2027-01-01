@@ -187,7 +187,7 @@ describe('resolveSubtitleOverlay below-video row', () => {
       lineHeight: 1.4,
       opacity: 1,
     });
-    expect(light?.background).toBe('var(--background)');
+    expect(light?.background).toBe('transparent');
     expect(light?.borderColor).toBe(
       'color-mix(in oklab, var(--foreground) 10%, transparent)',
     );
@@ -199,7 +199,7 @@ describe('resolveSubtitleOverlay below-video row', () => {
     expect(dark?.viStyle.color).toBe(
       'color-mix(in oklab, var(--foreground) 85%, transparent)',
     );
-    expect(dark?.background).toBe('var(--background)');
+    expect(dark?.background).toBe('transparent');
     expect(dark?.borderColor).toBe(
       'color-mix(in oklab, var(--foreground) 16%, transparent)',
     );
@@ -216,7 +216,7 @@ describe('resolveSubtitleOverlay below-video row', () => {
     );
     expect(colored?.enStyle.color).toBe('#ffcc00');
     expect(colored?.viStyle.color).toBe('#00aaff');
-    expect(colored?.background).toBe('var(--background)');
+    expect(colored?.background).toBe('transparent');
   });
 
   it('applies size scaling and custom background on the row', () => {

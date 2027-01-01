@@ -266,8 +266,14 @@ function SubtitlePreview({
   return (
     <div
       aria-label="Xem trước thanh phụ đề dưới video"
-      className="overflow-hidden rounded-lg border-2 border-foreground bg-muted"
+      className="overflow-hidden rounded-lg border-2 border-foreground bg-background"
+      data-skin-surface=""
       role="img"
+      style={{
+        backgroundImage:
+          'radial-gradient(color-mix(in oklch, var(--foreground) 10%, transparent) 0.7px, transparent 0.7px)',
+        backgroundSize: '8px 8px',
+      }}
     >
       {mockVideo}
       <div
