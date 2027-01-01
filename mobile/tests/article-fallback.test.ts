@@ -191,7 +191,6 @@ async function renderArticle(
   url = ARTICLE_URL,
   storage?: ReturnType<typeof fakeStorage>,
   historyArea?: ReadingHistoryStore,
-  extra: Record<string, never> = {},
 ): Promise<HTMLElement> {
   const container = document.createElement('div');
   document.body.appendChild(container);
@@ -204,7 +203,6 @@ async function renderArticle(
         storage: storage ?? fakeStorage(),
         onBack: () => undefined,
         url,
-        ...extra,
       }),
     );
   });
