@@ -20,7 +20,8 @@ const SCROLL_CHAIN_MS = 300;
  */
 export function useXemScroll({
   watching,
-  player,
+  playerStatus,
+  autoScroll,
   playing,
   videoSeen,
   activeIndex,
@@ -28,7 +29,8 @@ export function useXemScroll({
   rowRefs,
 }: {
   watching: boolean;
-  player: PlayerState;
+  playerStatus: PlayerState['status'];
+  autoScroll: boolean;
   playing: boolean;
   /** The video has played since the list was opened. */
   videoSeen: boolean;
@@ -84,7 +86,7 @@ export function useXemScroll({
       scrolledRowRef.current = null;
       clearScrollPause();
     }
-    if (!watching || player.status !== 'ready' || activeIndex < 0) return;
+    if (!watching || playerStatus !== 'ready' || activeIndex < 0) return;
     const entryRow = entryRowRef.current;
     const entering =
       entryRow === null ||
@@ -92,7 +94,7 @@ export function useXemScroll({
       (!videoSeen && entryRow !== -1);
     if (
       !shouldAutoScroll({
-        enabled: player.autoScroll,
+        enabled: autoScroll,
         playing: playing || entering,
         nowMs: Date.now(),
         pausedUntilMs: pausedUntilRef.current,
@@ -125,8 +127,9 @@ export function useXemScroll({
   }, [
     activeIndex,
     activeViText,
+    autoScroll,
     clearScrollPause,
-    player,
+    playerStatus,
     playing,
     rowRefs,
     scrollNonce,

@@ -108,6 +108,15 @@ function rectFromRange(range: Range): LookupAnchor | null {
   }
 }
 
+function rowIdForNode(node: Node | null | undefined): string | undefined {
+  if (node === null || node === undefined) return undefined;
+  const element = elementForNode(node);
+  return (
+    element?.closest<HTMLElement>('[data-segment-id]')?.dataset.segmentId ??
+    undefined
+  );
+}
+
 function anchorFromRange(range: Range): LookupAnchor | null {
   const initial = rectFromRange(range);
   if (initial === null) return null;
@@ -124,6 +133,7 @@ function anchorFromRange(range: Range): LookupAnchor | null {
   return {
     ...initial,
     getRect: () => rectFromRange(tracked),
+    rowId: rowIdForNode(range.startContainer),
   };
 }
 

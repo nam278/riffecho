@@ -1734,7 +1734,7 @@ describe('Xem keeps the active row in view (§6.3)', () => {
     const point = [{ clientX: 0, clientY: 0 }];
     await act(async () => {
       document
-        .querySelector('ol[aria-label="Transcript"]')
+        .querySelector('[data-xem-scroll]')
         ?.dispatchEvent(
           Object.assign(new Event(type, { bubbles: true }), {
             touches: point,

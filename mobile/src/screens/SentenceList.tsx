@@ -13,10 +13,25 @@
  * view when the cursor changes (the list is the scroll region below the
  * pinned card on mobile).
  */
-import { memo, useEffect, useId, useRef } from 'react';
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 
 import { Check, Play } from 'lucide-react';
 
+import {
+  renderedVirtualItems,
+  useSegmentVirtualizer,
+  virtualRowEntries,
+  virtualRowStyle,
+} from '@riff/components/transcript/use-segment-virtualizer';
 import { dictationRowLabel } from '@riff/lib/dictation';
 import { formatTime } from '@riff/lib/format';
 import type { Segment } from '@riff/lib/messages';
@@ -136,14 +151,56 @@ export const SentenceList = memo(function SentenceList({
 }: SentenceListProps) {
   const titleId = useId();
   const rowRefs = useRef<Array<HTMLDivElement | null>>([]);
+  const sectionRef = useRef<HTMLElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  const [scrollElement, setScrollElement] = useState<HTMLElement | null>(
+    null,
+  );
+
+  useLayoutEffect(() => {
+    setScrollElement(
+      sectionRef.current?.closest<HTMLElement>('[data-sentence-scroll]') ??
+        null,
+    );
+  }, []);
+
+  const pinnedIndexes = useMemo(
+    () => (currentIndex >= 0 && currentIndex < segments.length ? [currentIndex] : []),
+    [currentIndex, segments.length],
+  );
+  const getItemKey = useCallback(
+    (index: number) => segments[index]?.id ?? String(index),
+    [segments],
+  );
+  const estimateSize = useCallback(
+    () => (concealed ? 60 : 104),
+    [concealed],
+  );
+  const { virtualize, virtualizer, scrollMargin } = useSegmentVirtualizer({
+    count: segments.length,
+    scrollElement,
+    listRef,
+    getItemKey,
+    estimateSize,
+    pinnedIndexes,
+  });
+  const virtualItems = virtualize
+    ? renderedVirtualItems(virtualizer, pinnedIndexes)
+    : null;
 
   useEffect(() => {
     if (currentIndex < 0) return;
     rowRefs.current[currentIndex]?.scrollIntoView({ block: 'nearest' });
-  }, [currentIndex]);
+  }, [currentIndex, scrollElement]);
+
+  const rows = virtualRowEntries(segments, virtualItems);
 
   return (
-    <section aria-labelledby={titleId} className="flex flex-col gap-2">
+    <section
+      aria-labelledby={titleId}
+      className="flex flex-col gap-2"
+      ref={sectionRef}
+    >
       <div className="flex items-end justify-between px-0.5">
         <h2 className="comic-title text-2xl leading-none" id={titleId}>
           {concealed ? 'Hàng đợi' : 'Câu'}
@@ -155,8 +212,14 @@ export const SentenceList = memo(function SentenceList({
         </p>
       </div>
 
-      <ul className="flex flex-col gap-1.5">
-        {segments.map((segment, index) => {
+      <ul
+        className={virtualize ? 'relative' : 'flex flex-col gap-1.5'}
+        ref={listRef}
+        style={
+          virtualize ? { height: virtualizer.getTotalSize() } : undefined
+        }
+      >
+        {rows.map(({ segment, index, item }) => {
           const active = index === currentIndex;
           const status =
             concealed || progress === null
@@ -267,14 +330,22 @@ export const SentenceList = memo(function SentenceList({
                   ? dictationRowLabel(index, segment, skipped, checked, revealed)
                   : `Câu ${index + 1}, ${formatTime(segment.startMs / 1000)} đến ${formatTime(segment.endMs / 1000)}: ${segment.text}${translation ? ` — ${translation}` : ''}`
               }
+              aria-posinset={item ? index + 1 : undefined}
+              aria-setsize={item ? segments.length : undefined}
               className={
-                active
+                virtualize
                   ? undefined
-                  : concealed
-                    ? SKIP_OFFSCREEN_QUEUE_ROW
-                    : SKIP_OFFSCREEN_ROW
+                  : active
+                    ? undefined
+                    : concealed
+                      ? SKIP_OFFSCREEN_QUEUE_ROW
+                      : SKIP_OFFSCREEN_ROW
               }
+              data-index={item ? item.index : undefined}
+              data-segment-id={segment.id}
               key={segment.id}
+              ref={item ? virtualizer.measureElement : undefined}
+              style={item ? virtualRowStyle(item, scrollMargin) : undefined}
             >
               <div
                 className={`flex min-h-11 w-full ${concealed ? 'items-center gap-2 py-1.5!' : 'items-start gap-2.5'} ${transcriptRowClass(active)}`}

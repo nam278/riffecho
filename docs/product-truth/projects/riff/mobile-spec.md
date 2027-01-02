@@ -1163,8 +1163,8 @@ type StorageError = 'quota' | 'invalid' | 'unavailable';
 - App khởi động < 2s trên máy Android tầm trung (không tính video).
 - Bundle initial < 450KB gzip; lazy-load Journey/game/lookup.
 - Poll player 10Hz khi active, 0 khi pause/background (kể cả lúc phát nền opt-in — native session giữ audio, poll Xem dừng khi `document.hidden`).
-- Scroll transcript dùng `content-visibility: auto` nếu list dài; không render 1000 row cùng lúc.
-- Player (2026-12-24): hàng danh sách câu và transcript Xem ngoài khung nhìn dùng `content-visibility: auto` (trừ hàng đang chọn, để không cắt bóng); `SentenceList` được memo nên gõ đáp án không render lại danh sách; waveform và đồng hồ ghi âm nằm ngoài React state của màn nên khi ghi không render lại Player.
+- Scroll transcript: danh sách > 80 câu virtualize hàng bằng `@tanstack/react-virtual` (`SentenceList` và `XemTranscript`, dùng chung hook với extension #276, 2027-01-02); hàng active được ghim mounted để tự cuộn vẫn tìm thấy; ≤ 80 câu giữ DOM đầy đủ với `content-visibility: auto` cho hàng ngoài khung nhìn; không render 1000 row cùng lúc.
+- Player (2026-12-24): hàng danh sách câu và transcript Xem ngoài khung nhìn dùng `content-visibility: auto` (trừ hàng đang chọn, để không cắt bóng); từ #276 (2027-01-02) danh sách Xem tách thành `XemTranscript`; `SentenceList` được memo nên gõ đáp án không render lại danh sách; waveform và đồng hồ ghi âm nằm ngoài React state của màn nên khi ghi không render lại Player.
 - Ghi settings debounce 300ms; progress 1s; flush khi background.
 
 ### Accessibility
