@@ -41,10 +41,10 @@ import {
   type ExternalSubtitleProviderKeys,
 } from '@/lib/external-subtitle-settings';
 import type { ExternalSubtitleKeyProvider } from '@/lib/external-subtitle-providers';
-import { resetPageSubtitleStyle } from '@/lib/page-subtitle-settings';
-import type {
-  PageSubtitleResolvedTheme,
-  PageSubtitleStyle,
+import {
+  createDefaultExternalSubtitleStyle,
+  type PageSubtitleResolvedTheme,
+  type PageSubtitleStyle,
 } from '@/lib/page-subtitle-style';
 import { cn } from '@/lib/utils';
 import type { SelectPortalContainer } from '@/components/ui/select';
@@ -384,6 +384,7 @@ export function ExternalSubtitleSettingsPanel({
           onSelectOpenChange={onSelectOpenChange}
           onStyleChange={onStyleChange}
           portalContainer={portalContainer}
+          resetDefaults={createDefaultExternalSubtitleStyle}
           style={style}
           surface="in-video"
           theme={theme}
@@ -394,6 +395,7 @@ export function ExternalSubtitleSettingsPanel({
           onSelectOpenChange={onSelectOpenChange}
           onStyleChange={onStyleChange}
           portalContainer={portalContainer}
+          resetDefaults={createDefaultExternalSubtitleStyle}
           style={style}
           surface="in-video"
           theme={theme}
@@ -405,7 +407,9 @@ export function ExternalSubtitleSettingsPanel({
         <div className="flex flex-col gap-1">
           <Button
             className="self-end"
-            onClick={() => onStyleChange(resetPageSubtitleStyle())}
+            onClick={() =>
+              onStyleChange(createDefaultExternalSubtitleStyle())
+            }
             size="xs"
             type="button"
             variant="outline"

@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ExternalSubtitleSettingsPanel } from '@/features/external-subtitle/components/ExternalSubtitleSettingsPanel';
 import {
-  createDefaultPageSubtitleStyle,
+  createDefaultExternalSubtitleStyle,
   type PageSubtitleStyle,
 } from '@/lib/page-subtitle-style';
 import {
@@ -112,7 +112,7 @@ async function renderPanel(options: RenderPanelOptions = {}): Promise<HTMLElemen
   root = createRoot(container);
   const props = {
     enabled: options.enabled ?? true,
-    style: options.style ?? createDefaultPageSubtitleStyle(),
+    style: options.style ?? createDefaultExternalSubtitleStyle(),
     theme: 'dark' as const,
     providers: options.providers ?? { subdl: false, opensubtitles: false },
     ai: options.ai ?? defaultAi(),
@@ -171,6 +171,7 @@ describe('ExternalSubtitleSettingsPanel (#287)', () => {
     expect(byLabel(host, 'Xem trước phụ đề ngoài')).not.toBeNull();
     expect(host.textContent).toContain('Dòng chính');
     expect(host.textContent).toContain('Dòng phụ');
+    expect(host.textContent).toContain('125%');
     expect(host.textContent).toContain('Nền');
     expect(byLabel(host, 'Khôi phục mặc định Dòng chính')).not.toBeNull();
     expect(byLabel(host, 'Khôi phục mặc định Dòng phụ')).not.toBeNull();
@@ -208,13 +209,19 @@ describe('ExternalSubtitleSettingsPanel (#287)', () => {
 
     await click(byLabel(host, 'Khôi phục mặc định Dòng chính'));
     const lineReset = onStyleChange.mock.calls[0]?.[0] as PageSubtitleStyle;
-    expect(lineReset.en).toEqual(createDefaultPageSubtitleStyle().en);
+    expect(lineReset.en).toEqual(createDefaultExternalSubtitleStyle().en);
+    expect(lineReset.en.sizePercent).toBe(125);
     expect(lineReset.vi).toEqual(custom.vi);
     expect(lineReset.background).toEqual(custom.background);
 
     onStyleChange.mockClear();
     await click(button(host, 'Khôi phục tất cả'));
-    expect(onStyleChange).toHaveBeenCalledWith(createDefaultPageSubtitleStyle());
+    expect(onStyleChange).toHaveBeenCalledWith(
+      createDefaultExternalSubtitleStyle(),
+    );
+    expect(
+      (onStyleChange.mock.calls[0]?.[0] as PageSubtitleStyle).en.sizePercent,
+    ).toBe(125);
     expect(sendMessage).not.toHaveBeenCalled();
   });
 
@@ -258,7 +265,7 @@ describe('ExternalSubtitleSettingsPanel (#287)', () => {
       root?.render(
         createElement(ExternalSubtitleSettingsPanel, {
           enabled: true,
-          style: createDefaultPageSubtitleStyle(),
+          style: createDefaultExternalSubtitleStyle(),
           theme: 'dark',
           providers: { subdl: true, opensubtitles: false },
           ai: defaultAi(),
@@ -288,7 +295,7 @@ describe('ExternalSubtitleSettingsPanel (#287)', () => {
       root?.render(
         createElement(ExternalSubtitleSettingsPanel, {
           enabled: true,
-          style: createDefaultPageSubtitleStyle(),
+          style: createDefaultExternalSubtitleStyle(),
           theme: 'dark',
           providers: { subdl: true, opensubtitles: false },
           ai: defaultAi(),

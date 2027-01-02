@@ -50,6 +50,7 @@ import {
   IN_PAGE_PANEL_WIDTH_MIN,
 } from '@/lib/in-page-panel';
 import {
+  DEFAULT_EXTERNAL_SUBTITLE_STYLE,
   DEFAULT_PAGE_SUBTITLE_STYLE,
   type PageSubtitleStyle,
 } from '@/lib/page-subtitle-style';
@@ -1226,7 +1227,7 @@ describe('index migration', () => {
     expect((await storage.getIndex()).settings.externalSubtitle).toBe(false);
   });
 
-  it('defaults the external subtitle style to an independent copy of the page defaults for older indexes', async () => {
+  it('defaults the external subtitle style to an independent 125% copy for older indexes', async () => {
     const area = createMemoryArea();
     const legacySettings: Record<string, unknown> = {
       ...DEFAULT_SETTINGS,
@@ -1244,8 +1245,14 @@ describe('index migration', () => {
     const second = await storage.getIndex();
 
     expect(first.settings.externalSubtitleStyle).toEqual(
+      DEFAULT_EXTERNAL_SUBTITLE_STYLE,
+    );
+    expect(first.settings.externalSubtitleStyle.en.sizePercent).toBe(125);
+    expect(first.settings.externalSubtitleStyle.vi.sizePercent).toBe(125);
+    expect(first.settings.pageSubtitleStyle).toEqual(
       DEFAULT_PAGE_SUBTITLE_STYLE,
     );
+    expect(first.settings.pageSubtitleStyle.en.sizePercent).toBe(100);
     expect(first.settings.externalSubtitleStyle).not.toBe(
       DEFAULT_SETTINGS.externalSubtitleStyle,
     );
@@ -1263,8 +1270,62 @@ describe('index migration', () => {
     expect(first.settings.pageSubtitleStyle.en.fontWeight).toBe(700);
     expect(DEFAULT_PAGE_SUBTITLE_STYLE.en.fontWeight).toBe(700);
     expect((await storage.getIndex()).settings.externalSubtitleStyle).toEqual(
-      DEFAULT_PAGE_SUBTITLE_STYLE,
+      DEFAULT_EXTERNAL_SUBTITLE_STYLE,
     );
+  });
+
+  it('keeps an already-stored external style as-is and fills missing nested fields with external defaults', async () => {
+    const area = createMemoryArea();
+    const stored = {
+      ...DEFAULT_EXTERNAL_SUBTITLE_STYLE,
+      en: { ...DEFAULT_EXTERNAL_SUBTITLE_STYLE.en, sizePercent: 100 },
+      vi: { ...DEFAULT_EXTERNAL_SUBTITLE_STYLE.vi, sizePercent: 90 },
+      background: { mode: 'custom', color: '#112233', opacity: 70 },
+    };
+    area.data.set(INDEX_KEY, {
+      version: 1,
+      videoIds: [],
+      settings: {
+        ...DEFAULT_SETTINGS,
+        externalSubtitleStyle: stored,
+      },
+    });
+    const storage = createRiffStorage(area);
+    expect((await storage.getIndex()).settings.externalSubtitleStyle).toEqual(
+      stored,
+    );
+
+    // Partial nested style: missing fields get the external 125% defaults.
+    area.data.set(INDEX_KEY, {
+      version: 1,
+      videoIds: [],
+      settings: {
+        ...DEFAULT_SETTINGS,
+        externalSubtitleStyle: {
+          en: { fontFamily: 'serif' },
+          vi: { fontWeight: 600 },
+          background: { mode: 'custom' },
+        },
+      },
+    });
+    const partial = await createRiffStorage(area).getIndex();
+    expect(partial.settings.externalSubtitleStyle).toEqual({
+      en: {
+        ...DEFAULT_EXTERNAL_SUBTITLE_STYLE.en,
+        fontFamily: 'serif',
+      },
+      vi: {
+        ...DEFAULT_EXTERNAL_SUBTITLE_STYLE.vi,
+        fontWeight: 600,
+      },
+      background: {
+        ...DEFAULT_EXTERNAL_SUBTITLE_STYLE.background,
+        mode: 'custom',
+      },
+    });
+    expect(partial.settings.externalSubtitleStyle.en.sizePercent).toBe(125);
+    expect(partial.settings.externalSubtitleStyle.vi.sizePercent).toBe(125);
+    expect(partial.settings.pageSubtitleStyle.en.sizePercent).toBe(100);
   });
 
   it('persists the external subtitle style independently from the page subtitle style', async () => {
@@ -1322,15 +1383,15 @@ describe('index migration', () => {
     await expect(
       storage.updateSettings({
         externalSubtitleStyle: {
-          ...DEFAULT_PAGE_SUBTITLE_STYLE,
-          en: { ...DEFAULT_PAGE_SUBTITLE_STYLE.en, fontWeight: 250 },
+          ...DEFAULT_EXTERNAL_SUBTITLE_STYLE,
+          en: { ...DEFAULT_EXTERNAL_SUBTITLE_STYLE.en, fontWeight: 250 },
         } as never,
       }),
     ).rejects.toBeInstanceOf(StorageValidationError);
     await expect(
       storage.updateSettings({
         externalSubtitleStyle: {
-          ...DEFAULT_PAGE_SUBTITLE_STYLE,
+          ...DEFAULT_EXTERNAL_SUBTITLE_STYLE,
           background: { mode: 'off' },
         } as never,
       }),
@@ -1338,7 +1399,7 @@ describe('index migration', () => {
 
     expect(
       (await storage.getIndex()).settings.externalSubtitleStyle,
-    ).toEqual(DEFAULT_PAGE_SUBTITLE_STYLE);
+    ).toEqual(DEFAULT_EXTERNAL_SUBTITLE_STYLE);
   });
 
   it('defaults the transcript style for older indexes', async () => {

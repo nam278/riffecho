@@ -25,6 +25,7 @@ import {
   type ExternalSubtitleKeyProvider,
 } from './external-subtitle-providers';
 import {
+  createDefaultExternalSubtitleStyle,
   isPageSubtitleStyle,
   samePageSubtitleStyle,
   type PageSubtitleStyle,
@@ -157,14 +158,19 @@ export function pickExternalSubtitleSettings(
     false,
   ),
 ): ExternalSubtitleSettings {
+  // Guard a missing/invalid style the same way storage does: fall back to the
+  // independent external defaults (EN/VI 125% size), never the page defaults.
+  const style = isPageSubtitleStyle(settings.externalSubtitleStyle)
+    ? settings.externalSubtitleStyle
+    : createDefaultExternalSubtitleStyle();
   return {
     enabled: settings.externalSubtitle,
     theme: settings.theme,
     themeStyle: settings.themeStyle,
     style: {
-      en: { ...settings.externalSubtitleStyle.en },
-      vi: { ...settings.externalSubtitleStyle.vi },
-      background: { ...settings.externalSubtitleStyle.background },
+      en: { ...style.en },
+      vi: { ...style.vi },
+      background: { ...style.background },
     },
     lookup: pickPageLookupSettings(settings, aiSignature, aiConfigured),
     providers: {

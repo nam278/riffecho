@@ -315,8 +315,9 @@ export function setBackgroundMode(
 export function resetLineStyle(
   style: PageSubtitleStyle,
   line: PageSubtitleLineId,
+  createDefaults: () => PageSubtitleStyle = createDefaultPageSubtitleStyle,
 ): PageSubtitleStyle {
-  const defaults = createDefaultPageSubtitleStyle();
+  const defaults = createDefaults();
   return { ...style, [line]: defaults[line] };
 }
 

@@ -91,6 +91,7 @@ import {
   PAGE_SUBTITLE_SIZE_MIN,
   PAGE_SUBTITLE_WEIGHT_MAX,
   PAGE_SUBTITLE_WEIGHT_MIN,
+  createDefaultExternalSubtitleStyle,
   createDefaultPageSubtitleStyle,
   type PageSubtitleStyle,
 } from './page-subtitle-style';
@@ -356,7 +357,7 @@ export const DEFAULT_SETTINGS: Settings = {
   pageSubtitleInVideo: false,
   pageSubtitleStyle: createDefaultPageSubtitleStyle(),
   externalSubtitle: true,
-  externalSubtitleStyle: createDefaultPageSubtitleStyle(),
+  externalSubtitleStyle: createDefaultExternalSubtitleStyle(),
   transcriptStyle: createDefaultTranscriptStyle(),
   panelSurface: DEFAULT_PANEL_SURFACE,
   inPagePanelWidth: DEFAULT_IN_PAGE_PANEL_WIDTH,
@@ -472,7 +473,7 @@ export function createDefaultIndex(): Index {
     settings: {
       ...DEFAULT_SETTINGS,
       pageSubtitleStyle: createDefaultPageSubtitleStyle(),
-      externalSubtitleStyle: createDefaultPageSubtitleStyle(),
+      externalSubtitleStyle: createDefaultExternalSubtitleStyle(),
       transcriptStyle: createDefaultTranscriptStyle(),
     },
   };
@@ -784,6 +785,7 @@ const pageSubtitleHexColor = z
 function pageSubtitleLineStyleSchema(
   defaultWeight: number,
   defaultItalic: boolean,
+  defaultSizePercent: number,
 ) {
   return z
     .object({
@@ -802,7 +804,7 @@ function pageSubtitleLineStyleSchema(
         .number()
         .min(PAGE_SUBTITLE_SIZE_MIN)
         .max(PAGE_SUBTITLE_SIZE_MAX)
-        .default(100),
+        .default(defaultSizePercent),
       shadow: z
         .union([
           z.literal('auto'),
@@ -817,9 +819,6 @@ function pageSubtitleLineStyleSchema(
     .strict();
 }
 
-const pageSubtitleEnStyleSchema = pageSubtitleLineStyleSchema(700, false);
-const pageSubtitleViStyleSchema = pageSubtitleLineStyleSchema(500, true);
-
 const pageSubtitleBackgroundSchema = z
   .object({
     mode: z.enum(['auto', 'custom']).default('auto'),
@@ -833,24 +832,45 @@ const pageSubtitleBackgroundSchema = z
   .strict();
 
 /**
- * v1.17 style. Every nested field defaults so older indexes and partial
- * patches get the v1.17 look (v1.23 adds the overlay Drop Shadow edge);
- * `en` and `vi` keep their own weights.
+ * One persisted style schema for a surface's defaults: every nested field
+ * defaults so older indexes and partial patches get that surface's look
+ * (`en`/`vi` keep their own weights; external subtitles default 125% size).
  */
-const pageSubtitleStyleSchema = z
-  .object({
-    en: pageSubtitleEnStyleSchema.default(
-      () => createDefaultPageSubtitleStyle().en,
-    ),
-    vi: pageSubtitleViStyleSchema.default(
-      () => createDefaultPageSubtitleStyle().vi,
-    ),
-    background: pageSubtitleBackgroundSchema.default(
-      () => createDefaultPageSubtitleStyle().background,
-    ),
-  })
-  .strict()
-  .default(() => createDefaultPageSubtitleStyle());
+function createPageSubtitleStyleSchema(
+  defaultStyle: () => PageSubtitleStyle,
+) {
+  const defaults = defaultStyle();
+  return z
+    .object({
+      en: pageSubtitleLineStyleSchema(
+        700,
+        false,
+        defaults.en.sizePercent,
+      ).default(() => defaultStyle().en),
+      vi: pageSubtitleLineStyleSchema(
+        500,
+        true,
+        defaults.vi.sizePercent,
+      ).default(() => defaultStyle().vi),
+      background: pageSubtitleBackgroundSchema.default(
+        () => defaultStyle().background,
+      ),
+    })
+    .strict()
+    .default(defaultStyle);
+}
+
+/**
+ * v1.17 style. Every nested field defaults so older indexes and partial
+ * patches get the v1.17 look (v1.23 adds the overlay Drop Shadow edge).
+ */
+const pageSubtitleStyleSchema = createPageSubtitleStyleSchema(
+  createDefaultPageSubtitleStyle,
+);
+/** Independent external-subtitle style; missing fields default to 125%. */
+const externalSubtitleStyleSchema = createPageSubtitleStyleSchema(
+  createDefaultExternalSubtitleStyle,
+);
 
 /** Transcript typography schema: EN defaults bold 700, VI medium italic 500. */
 function transcriptLineStyleSchema(
@@ -969,8 +989,8 @@ const settingsShape = z
     pageSubtitleStyle: pageSubtitleStyleSchema,
     // Optional so older indexes default the external subtitle button on.
     externalSubtitle: z.boolean().default(true),
-    // Optional so older indexes get an independent copy of the page style defaults.
-    externalSubtitleStyle: pageSubtitleStyleSchema,
+    // Optional so older indexes get the independent external defaults (125% size).
+    externalSubtitleStyle: externalSubtitleStyleSchema,
     // Optional so pre-2027-01-02 indexes keep the existing transcript look.
     transcriptStyle: transcriptStyleSchema,
     // Optional so indexes written before v1.24 keep the Chrome side panel.
@@ -1226,7 +1246,7 @@ function salvageSettings(raw: unknown): Settings {
   return {
     ...DEFAULT_SETTINGS,
     pageSubtitleStyle: createDefaultPageSubtitleStyle(),
-    externalSubtitleStyle: createDefaultPageSubtitleStyle(),
+    externalSubtitleStyle: createDefaultExternalSubtitleStyle(),
     transcriptStyle: createDefaultTranscriptStyle(),
   };
 }

@@ -166,6 +166,7 @@ export function PageSubtitleLineCard({
   theme,
   onStyleChange,
   label = PAGE_SUBTITLE_LINE_LABELS[line],
+  resetDefaults,
   portalContainer,
   onSelectOpenChange,
 }: {
@@ -175,6 +176,8 @@ export function PageSubtitleLineCard({
   theme: PageSubtitleResolvedTheme;
   onStyleChange: (style: PageSubtitleStyle) => void;
   label?: string;
+  /** Per-line reset target; page defaults 100%, external defaults 125%. */
+  resetDefaults?: () => PageSubtitleStyle;
   /** Shadow-root hosts pass their own portal target so menus stay styled. */
   portalContainer?: SelectPortalContainer;
   onSelectOpenChange?: (open: boolean) => void;
@@ -229,7 +232,9 @@ export function PageSubtitleLineCard({
             <Button
               aria-label={`Khôi phục mặc định ${label}`}
               className="h-6 px-1.5 text-[11px]"
-              onClick={() => onStyleChange(resetLineStyle(style, line))}
+              onClick={() =>
+                onStyleChange(resetLineStyle(style, line, resetDefaults))
+              }
               size="xs"
               type="button"
               variant="outline"

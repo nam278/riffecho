@@ -149,6 +149,38 @@ export function createDefaultPageSubtitleStyle(): PageSubtitleStyle {
   };
 }
 
+/** External subtitles default ~25% larger than YouTube's page subtitles. */
+export const EXTERNAL_SUBTITLE_DEFAULT_SIZE_PERCENT = 125;
+
+/**
+ * Canonical external-subtitle defaults (#288 follow-up): the page defaults
+ * with EN/VI `sizePercent: 125` instead of 100. Frozen like the page default.
+ */
+export const DEFAULT_EXTERNAL_SUBTITLE_STYLE: PageSubtitleStyle = {
+  en: {
+    ...DEFAULT_PAGE_SUBTITLE_STYLE.en,
+    sizePercent: EXTERNAL_SUBTITLE_DEFAULT_SIZE_PERCENT,
+  },
+  vi: {
+    ...DEFAULT_PAGE_SUBTITLE_STYLE.vi,
+    sizePercent: EXTERNAL_SUBTITLE_DEFAULT_SIZE_PERCENT,
+  },
+  background: { ...DEFAULT_PAGE_SUBTITLE_STYLE.background },
+};
+Object.freeze(DEFAULT_EXTERNAL_SUBTITLE_STYLE.en);
+Object.freeze(DEFAULT_EXTERNAL_SUBTITLE_STYLE.vi);
+Object.freeze(DEFAULT_EXTERNAL_SUBTITLE_STYLE.background);
+Object.freeze(DEFAULT_EXTERNAL_SUBTITLE_STYLE);
+
+/** A fresh copy of the external-subtitle defaults (EN/VI 125%). */
+export function createDefaultExternalSubtitleStyle(): PageSubtitleStyle {
+  return {
+    en: { ...DEFAULT_EXTERNAL_SUBTITLE_STYLE.en },
+    vi: { ...DEFAULT_EXTERNAL_SUBTITLE_STYLE.vi },
+    background: { ...DEFAULT_EXTERNAL_SUBTITLE_STYLE.background },
+  };
+}
+
 export function isPageSubtitleHexColor(value: unknown): value is string {
   return (
     typeof value === 'string' &&

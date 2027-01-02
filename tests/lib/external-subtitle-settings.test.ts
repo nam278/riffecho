@@ -22,7 +22,10 @@ import {
   sameExternalSubtitleSettings,
   type ExternalSubtitleSettings,
 } from '@/lib/external-subtitle-settings';
-import { createDefaultPageSubtitleStyle } from '@/lib/page-subtitle-style';
+import {
+  DEFAULT_EXTERNAL_SUBTITLE_STYLE,
+  createDefaultPageSubtitleStyle,
+} from '@/lib/page-subtitle-style';
 import { DEFAULT_SETTINGS } from '@/lib/storage';
 
 function sample(): ExternalSubtitleSettings {
@@ -57,6 +60,19 @@ describe('external subtitle settings slice', () => {
     expect(settings.lookup.pauseVideoOnLookup).toBe(
       DEFAULT_SETTINGS.pauseVideoOnLookup,
     );
+  });
+
+  it('falls back to the independent 125% external style defaults when the style is missing', () => {
+    const settings = pickExternalSubtitleSettings({
+      ...DEFAULT_SETTINGS,
+      externalSubtitleStyle: undefined as never,
+    });
+    expect(settings.style).toEqual(DEFAULT_EXTERNAL_SUBTITLE_STYLE);
+    expect(settings.style.en.sizePercent).toBe(125);
+    expect(settings.style.vi.sizePercent).toBe(125);
+    expect(settings.style).not.toBe(DEFAULT_EXTERNAL_SUBTITLE_STYLE);
+    expect(settings.style.en).not.toBe(DEFAULT_EXTERNAL_SUBTITLE_STYLE.en);
+    expect(DEFAULT_SETTINGS.pageSubtitleStyle.en.sizePercent).toBe(100);
   });
 
   it('reads the external subtitle style instead of the YouTube page style', () => {
