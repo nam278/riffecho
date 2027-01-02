@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import type { ExternalSubtitleTrack } from '@/lib/external-subtitle';
 import {
   EXTERNAL_SUBTITLE_SAVED_MAX_PAGES,
+  EXTERNAL_SUBTITLE_SAVED_MAX_RECORD_BYTES,
   type ExternalSubtitleSavedMeta,
   type ExternalSubtitleSavedRecord,
 } from '@/lib/external-subtitle-saved';
@@ -49,6 +50,7 @@ function createFakeStore(initial?: {
   }
   const calls: string[] = [];
   let failNext = false;
+  let listMetaDelayMs = 0;
   const store: ExternalSubtitleSavedStore = {
     get: async (pageKey) => {
       calls.push(`get:${pageKey}`);
@@ -57,6 +59,9 @@ function createFakeStore(initial?: {
     },
     listMeta: async () => {
       calls.push('listMeta');
+      if (listMetaDelayMs > 0) {
+        await new Promise((resolve) => setTimeout(resolve, listMetaDelayMs));
+      }
       if (failNext) throw new Error('boom');
       return [...meta.values()];
     },
@@ -90,6 +95,9 @@ function createFakeStore(initial?: {
     calls,
     failNext: (value: boolean) => {
       failNext = value;
+    },
+    setListMetaDelay: (ms: number) => {
+      listMetaDelayMs = ms;
     },
   };
 }
@@ -212,7 +220,7 @@ describe('external subtitle saved background handlers', () => {
       await handlers.save({
         type: 'SAVE_EXTERNAL_SUBTITLE_SAVED',
         pageKey: 'https://films.example/watch/1',
-        primary: track('x'.repeat(1_600_000)),
+        primary: track('x'.repeat(EXTERNAL_SUBTITLE_SAVED_MAX_RECORD_BYTES + 64)),
         offsetSeconds: 0,
       }),
     ).toEqual({ ok: false, error: 'too-large' });
@@ -304,6 +312,163 @@ describe('external subtitle saved background handlers', () => {
     });
     const replaced = await handlers.load('https://films.example/watch/pair');
     expect(replaced.ok && replaced.record?.secondary).toBeUndefined();
+  });
+
+  it('restores a legacy record saved under the old page key by re-keying the newest match', async () => {
+    const oldKey = 'https://films.example/watch?b=2&a=1&utm_source=x';
+    const olderOldKey = 'https://films.example/watch?utm_medium=y&a=1&b=2';
+    const otherId = 'https://films.example/watch?ep=9&a=1&b=2';
+    const older: ExternalSubtitleSavedRecord = {
+      ...fixtureRecord(olderOldKey),
+      offsetSeconds: 1,
+      updatedAt: 10,
+    };
+    const newer: ExternalSubtitleSavedRecord = {
+      ...fixtureRecord(oldKey),
+      offsetSeconds: 2.5,
+      updatedAt: 20,
+    };
+    const unrelated: ExternalSubtitleSavedRecord = {
+      ...fixtureRecord(otherId),
+      updatedAt: 99,
+    };
+    const fake = createFakeStore({
+      records: [older, newer, unrelated],
+      meta: [
+        { pageKey: olderOldKey, updatedAt: 10, bytes: 100 },
+        { pageKey: oldKey, updatedAt: 20, bytes: 100 },
+        { pageKey: otherId, updatedAt: 99, bytes: 100 },
+      ],
+    });
+    const handlers = createExternalSubtitleSavedHandlers(fake.store, {
+      now: () => 100,
+    });
+
+    const loaded = await handlers.load(
+      'https://films.example/watch?a=1&b=2&token=rotating#t=5',
+    );
+    expect(loaded).toEqual({
+      ok: true,
+      record: {
+        ...fixtureRecord('https://films.example/watch?a=1&b=2'),
+        offsetSeconds: 2.5,
+        updatedAt: 20,
+      },
+    });
+    // Re-keyed under the stable key and the legacy duplicates removed.
+    expect(fake.records.has('https://films.example/watch?a=1&b=2')).toBe(true);
+    expect(fake.records.has(oldKey)).toBe(false);
+    expect(fake.records.has(olderOldKey)).toBe(false);
+    expect(
+      fake.meta.has('https://films.example/watch?a=1&b=2'),
+    ).toBe(true);
+    // A page differing by a meaningful id stays untouched.
+    expect(fake.records.has(otherId)).toBe(true);
+
+    // A second load hits the re-keyed record directly.
+    const again = await handlers.load(
+      'https://films.example/watch?b=2&a=1&utm_campaign=z',
+    );
+    expect(again.ok && again.record?.offsetSeconds).toBe(2.5);
+  });
+
+  it('never falls back across different paths, hosts or meaningful ids', async () => {
+    const fake = createFakeStore({
+      records: [
+        fixtureRecord('https://films.example/watch?ep=1&utm_source=x'),
+        fixtureRecord('https://films.example/watch-old?ep=2'),
+        fixtureRecord('https://other.example/watch?ep=2'),
+      ],
+      meta: [
+        {
+          pageKey: 'https://films.example/watch?ep=1&utm_source=x',
+          updatedAt: 1,
+          bytes: 100,
+        },
+        {
+          pageKey: 'https://films.example/watch-old?ep=2',
+          updatedAt: 2,
+          bytes: 100,
+        },
+        {
+          pageKey: 'https://other.example/watch?ep=2',
+          updatedAt: 3,
+          bytes: 100,
+        },
+      ],
+    });
+    const handlers = createExternalSubtitleSavedHandlers(fake.store, {
+      now: () => 100,
+    });
+    expect(await handlers.load('https://films.example/watch?ep=2')).toEqual({
+      ok: true,
+      record: null,
+    });
+    expect(fake.records.size).toBe(3);
+  });
+
+  it('deletes legacy-keyed records for the same normalized page', async () => {
+    const oldKey = 'https://films.example/watch?ep=2&utm_source=x';
+    const other = 'https://films.example/watch?ep=3';
+    const fake = createFakeStore({
+      records: [fixtureRecord(oldKey), fixtureRecord(other)],
+      meta: [
+        { pageKey: oldKey, updatedAt: 1, bytes: 100 },
+        { pageKey: other, updatedAt: 2, bytes: 100 },
+      ],
+    });
+    const handlers = createExternalSubtitleSavedHandlers(fake.store, {
+      now: () => 100,
+    });
+    expect(
+      await handlers.remove('https://films.example/watch?ep=2#x'),
+    ).toEqual({ ok: true });
+    expect(fake.records.has(oldKey)).toBe(false);
+    expect(fake.meta.has(oldKey)).toBe(false);
+    expect(fake.records.has(other)).toBe(true);
+  });
+
+  it('serializes concurrent saves so eviction never exceeds the page cap', async () => {
+    const existing = Array.from(
+      { length: EXTERNAL_SUBTITLE_SAVED_MAX_PAGES - 1 },
+      (_, index) => {
+        const pageKey = `https://films.example/watch/${index}`;
+        return {
+          record: { ...fixtureRecord(pageKey), updatedAt: index },
+          meta: { pageKey, updatedAt: index, bytes: 100 },
+        };
+      },
+    );
+    const fake = createFakeStore({
+      records: existing.map((entry) => entry.record),
+      meta: existing.map((entry) => entry.meta),
+    });
+    // Force both saves to overlap on listMeta if they were not serialized.
+    fake.setListMetaDelay(10);
+    let clock = 100;
+    const handlers = createExternalSubtitleSavedHandlers(fake.store, {
+      now: () => ++clock,
+    });
+    const [first, second] = await Promise.all([
+      handlers.save({
+        type: 'SAVE_EXTERNAL_SUBTITLE_SAVED',
+        pageKey: 'https://films.example/watch/a',
+        primary: track('A'),
+        offsetSeconds: 0,
+      }),
+      handlers.save({
+        type: 'SAVE_EXTERNAL_SUBTITLE_SAVED',
+        pageKey: 'https://films.example/watch/b',
+        primary: track('B'),
+        offsetSeconds: 0,
+      }),
+    ]);
+    expect(first).toEqual({ ok: true });
+    expect(second).toEqual({ ok: true });
+    expect(fake.records.size).toBe(EXTERNAL_SUBTITLE_SAVED_MAX_PAGES);
+    expect(fake.records.has('https://films.example/watch/a')).toBe(true);
+    expect(fake.records.has('https://films.example/watch/b')).toBe(true);
+    expect(fake.records.has('https://films.example/watch/0')).toBe(false);
   });
 
   it('maps store failures to unavailable without losing the caller state', async () => {

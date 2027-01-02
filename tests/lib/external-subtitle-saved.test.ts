@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import type { ExternalSubtitleTrack } from '@/lib/external-subtitle';
 import {
+  EXTERNAL_SUBTITLE_MAX_CUES,
+  EXTERNAL_SUBTITLE_MAX_FILE_BYTES,
+  type ExternalSubtitleTrack,
+} from '@/lib/external-subtitle';
+import {
+  EXTERNAL_SUBTITLE_SAVED_LOAD_RETRY_DELAYS_MS,
+  EXTERNAL_SUBTITLE_SAVED_LOAD_RETRY_TOTAL_MS,
   EXTERNAL_SUBTITLE_SAVED_MAX_CUES,
   EXTERNAL_SUBTITLE_SAVED_MAX_PAGES,
   EXTERNAL_SUBTITLE_SAVED_MAX_RECORD_BYTES,
@@ -17,11 +23,17 @@ import {
   isExternalSubtitleSavedLoadResponse,
   isExternalSubtitleSavedSaveRequest,
   isExternalSubtitleSavedSaveResponse,
+  matchingExternalSubtitleSavedPageKeys,
+  nextExternalSubtitleSavedLoadRetryDelay,
   parseExternalSubtitleSavedRecord,
   planExternalSubtitleSavedEvictions,
   type ExternalSubtitleSavedMeta,
   type ExternalSubtitleSavedRecord,
 } from '@/lib/external-subtitle-saved';
+
+const OVER_RECORD_TEXT = 'x'.repeat(
+  EXTERNAL_SUBTITLE_SAVED_MAX_RECORD_BYTES + 64,
+);
 
 function track(text = 'Hello'): ExternalSubtitleTrack {
   return {
@@ -114,10 +126,46 @@ describe('createExternalSubtitleSavedRecord', () => {
 
     expect(
       createExternalSubtitleSavedRecord(
-        { ...base, primary: track('x'.repeat(1_600_000)) },
+        { ...base, primary: track(OVER_RECORD_TEXT) },
         1,
       ),
     ).toEqual({ ok: false, error: 'too-large' });
+  });
+
+  it('aligns saved caps with the parser so big movie subtitles still save', () => {
+    expect(EXTERNAL_SUBTITLE_SAVED_MAX_CUES).toBe(EXTERNAL_SUBTITLE_MAX_CUES);
+    expect(EXTERNAL_SUBTITLE_SAVED_MAX_RECORD_BYTES).toBe(
+      EXTERNAL_SUBTITLE_MAX_FILE_BYTES,
+    );
+
+    const fullMovieCues = Array.from(
+      { length: EXTERNAL_SUBTITLE_MAX_CUES },
+      (_, index) => ({
+        startMs: index * 1_000,
+        endMs: index * 1_000 + 900,
+        text: 'line',
+      }),
+    );
+    const saved = createExternalSubtitleSavedRecord(
+      {
+        pageKey: 'https://films.example/movie/full',
+        primary: { name: 'full.srt', cues: fullMovieCues },
+        offsetSeconds: 0,
+      },
+      1,
+    );
+    expect(saved.ok).toBe(true);
+
+    // The record cap is per record, not per track: a 4MB record fits.
+    const nearCap = createExternalSubtitleSavedRecord(
+      {
+        pageKey: 'https://films.example/movie/near-cap',
+        primary: track('x'.repeat(EXTERNAL_SUBTITLE_SAVED_MAX_RECORD_BYTES - 4_000)),
+        offsetSeconds: 0,
+      },
+      1,
+    );
+    expect(nearCap.ok).toBe(true);
   });
 });
 
@@ -161,7 +209,7 @@ describe('parseExternalSubtitleSavedRecord', () => {
           cues: [{ startMs: 0, endMs: 10, text: '' }],
         },
       }),
-      recordFixture({ primary: track('x'.repeat(1_600_000)) }),
+      recordFixture({ primary: track(OVER_RECORD_TEXT) }),
     ];
     for (const value of bad) {
       expect(parseExternalSubtitleSavedRecord(value)).toBeNull();
@@ -472,16 +520,79 @@ describe('external subtitle secondary track persistence', () => {
   });
 
   it('counts the secondary track toward the record byte cap', () => {
-    const big = track('x'.repeat(800_000));
+    const half = track(
+      'x'.repeat(Math.ceil(EXTERNAL_SUBTITLE_SAVED_MAX_RECORD_BYTES / 2)),
+    );
+    // Each track alone fits; both together exceed the per-record cap.
+    const one = createExternalSubtitleSavedRecord(
+      {
+        pageKey: 'https://films.example/watch/1',
+        primary: half,
+        offsetSeconds: 0,
+      },
+      1,
+    );
+    expect(one.ok).toBe(true);
     const created = createExternalSubtitleSavedRecord(
       {
         pageKey: 'https://films.example/watch/1',
-        primary: big,
-        secondary: big,
+        primary: half,
+        secondary: half,
         offsetSeconds: 0,
       },
       1,
     );
     expect(created).toEqual({ ok: false, error: 'too-large' });
+  });
+});
+
+describe('saved-load retry schedule', () => {
+  it('backs off across several seconds before giving up the timer', () => {
+    const delays = EXTERNAL_SUBTITLE_SAVED_LOAD_RETRY_DELAYS_MS;
+    expect(delays.length).toBeGreaterThanOrEqual(4);
+    expect(EXTERNAL_SUBTITLE_SAVED_LOAD_RETRY_TOTAL_MS).toBeGreaterThanOrEqual(
+      10_000,
+    );
+    for (let index = 1; index < delays.length; index += 1) {
+      expect(delays[index]).toBeGreaterThan(delays[index - 1]!);
+    }
+    for (let failures = 1; failures <= delays.length; failures += 1) {
+      expect(nextExternalSubtitleSavedLoadRetryDelay(failures)).toBe(
+        delays[failures - 1],
+      );
+    }
+    expect(
+      nextExternalSubtitleSavedLoadRetryDelay(delays.length + 1),
+    ).toBeNull();
+    expect(nextExternalSubtitleSavedLoadRetryDelay(0)).toBe(delays[0]);
+  });
+});
+
+describe('matchingExternalSubtitleSavedPageKeys', () => {
+  it('matches legacy keys that normalize to the same stable page key', () => {
+    expect(
+      matchingExternalSubtitleSavedPageKeys(
+        [
+          'https://films.example/watch?utm_source=fb&ep=2',
+          'https://films.example/watch?ep=2',
+          'https://films.example/watch?ep=3',
+          'https://films.example/other?ep=2',
+          'https://other.example/watch?ep=2',
+        ],
+        'https://films.example/watch?ep=2&gclid=x',
+      ),
+    ).toEqual([
+      'https://films.example/watch?utm_source=fb&ep=2',
+      'https://films.example/watch?ep=2',
+    ]);
+  });
+
+  it('ignores invalid stored keys and requested URLs', () => {
+    expect(
+      matchingExternalSubtitleSavedPageKeys(
+        ['not a url', 'chrome://extensions', 'https://films.example/watch'],
+        'chrome://extensions',
+      ),
+    ).toEqual([]);
   });
 });

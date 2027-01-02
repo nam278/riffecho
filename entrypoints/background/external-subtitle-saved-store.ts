@@ -93,9 +93,16 @@ export function createIndexedDbExternalSubtitleSavedStore(
       const tx = db.transaction(storeNames, mode);
       const done = transactionDone(tx);
       const stores = storeNames.map((name) => tx.objectStore(name));
-      const result = await run(stores);
-      await done;
-      return result;
+      try {
+        const result = await run(stores);
+        await done;
+        return result;
+      } catch (error) {
+        // A failed request usually aborts the transaction too; observe that
+        // rejection so it cannot surface as an unhandled promise rejection.
+        done.catch(() => undefined);
+        throw error;
+      }
     } finally {
       db.close();
     }

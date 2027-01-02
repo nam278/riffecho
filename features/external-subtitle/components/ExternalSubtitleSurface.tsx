@@ -16,6 +16,7 @@ import {
   Captions,
   CircleAlert,
   FileText,
+  History,
   Loader2,
   Search,
   Settings,
@@ -177,6 +178,7 @@ export function ExternalSubtitleSurface({
   secondaryTrack,
   offsetSeconds,
   saveError,
+  restoredFromSaved = false,
   aiMode,
   aiConfigured,
   aiSignature,
@@ -192,6 +194,8 @@ export function ExternalSubtitleSurface({
   secondaryTrack: ExternalSubtitleTrack | null;
   offsetSeconds: number;
   saveError: string | null;
+  /** True while the current track came from the saved page record (#291). */
+  restoredFromSaved?: boolean;
   aiMode: boolean;
   aiConfigured: boolean;
   /** Fingerprint of the dedicated external Dịch AI config (#288). */
@@ -1580,6 +1584,16 @@ export function ExternalSubtitleSurface({
                 </Button>
               ) : null}
             </div>
+
+            {restoredFromSaved && track !== null && loadingSlot !== 'primary' ? (
+              <p
+                className="flex items-center gap-1 text-[10px] leading-tight font-bold text-primary"
+                role="status"
+              >
+                <History aria-hidden="true" className="size-3 shrink-0" />
+                Đã khôi phục phụ đề đã lưu
+              </p>
+            ) : null}
 
             {showAiControl ? (
               <>

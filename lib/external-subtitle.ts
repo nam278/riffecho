@@ -573,7 +573,61 @@ export function selectExternalSubtitleCueAt(
 // Page key
 // ---------------------------------------------------------------------------
 
-/** Stable local key for a page/frame: URL without hash, normalized. */
+/**
+ * Query parameters that are tracking, volatile auth/session or expiry tokens
+ * (never part of the page identity). Exact names are matched lowercase;
+ * `utm_*` is matched by prefix.
+ */
+const VOLATILE_PAGE_QUERY_PARAMS = new Set([
+  'fbclid',
+  'gclid',
+  'yclid',
+  'msclkid',
+  'mc_cid',
+  'mc_eid',
+  'igshid',
+  '_ga',
+  '_gl',
+  'ref',
+  'ref_src',
+  'token',
+  'access_token',
+  'auth_token',
+  'id_token',
+  'oauth_token',
+  'expires',
+  'expire',
+  'expires_in',
+  'expires_at',
+  'sig',
+  'signature',
+  'auth',
+  'authkey',
+  'auth_key',
+  'session',
+  'sessionid',
+  'session_id',
+  'phpsessid',
+  'nonce',
+  'x-amz-algorithm',
+  'x-amz-credential',
+  'x-amz-expires',
+  'x-amz-signature',
+  'x-amz-security-token',
+]);
+
+function isVolatileExternalSubtitlePageParam(name: string): boolean {
+  const lower = name.toLowerCase();
+  return lower.startsWith('utm_') || VOLATILE_PAGE_QUERY_PARAMS.has(lower);
+}
+
+/**
+ * Stable local key for a page/frame: HTTP(S) URL without hash, with query
+ * parameters sorted by name and tracking/auth/expiry params removed. Meaningful
+ * id params (`v`, `id`, `ep`, `episode`, `p`, `watch`, `server`, …) stay, so
+ * pages that share an origin+pathname but differ by a meaningful query id never
+ * collide.
+ */
 export function externalSubtitlePageKey(url: string): string | null {
   let parsed: URL;
   try {
@@ -585,5 +639,21 @@ export function externalSubtitlePageKey(url: string): string | null {
     return null;
   }
   parsed.hash = '';
+  const entries: Array<[string, string]> = [];
+  for (const [name, value] of parsed.searchParams.entries()) {
+    if (!isVolatileExternalSubtitlePageParam(name)) {
+      entries.push([name, value]);
+    }
+  }
+  // Stable sort by name keeps duplicate keys in their original order.
+  entries.sort((left, right) =>
+    left[0] === right[0] ? 0 : left[0] < right[0] ? -1 : 1,
+  );
+  const params = new URLSearchParams();
+  for (const [name, value] of entries) {
+    params.append(name, value);
+  }
+  const query = params.toString();
+  parsed.search = query.length > 0 ? `?${query}` : '';
   return parsed.href;
 }

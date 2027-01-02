@@ -40,6 +40,7 @@ import {
   isExternalSubtitleSavedDeleteResponse,
   isExternalSubtitleSavedLoadResponse,
   isExternalSubtitleSavedSaveResponse,
+  nextExternalSubtitleSavedLoadRetryDelay,
   parseExternalSubtitleSavedRecord,
 } from '@/lib/external-subtitle-saved';
 import {
@@ -80,9 +81,14 @@ export default defineContentScript({
     let aiMode = false;
     let offsetSeconds = 0;
     let storageError: string | null = null;
+    let restoredFromSaved = false;
     let lastPageKey: string | null = null;
-    let savedLoadPageKey: string | null = null;
-    let savedLoadRetries = 0;
+    let savedLoadDonePageKey: string | null = null;
+    let savedLoadInFlightPageKey: string | null = null;
+    let savedLoadFailures = 0;
+    let savedLoadRetryTimer: number | null = null;
+    let savedLoadRetryGeneration = 0;
+    let lastSavedLoadVideo: HTMLVideoElement | null = null;
     let pageEditToken = 0;
     let saveSeq = 0;
     let saveTimer: number | null = null;
@@ -119,6 +125,7 @@ export default defineContentScript({
           onOffsetChange={handleOffsetChange}
           onRemoveTrack={handleRemoveTrack}
           onTrackChange={handleTrackChange}
+          restoredFromSaved={restoredFromSaved}
           saveError={storageError}
           secondaryTrack={secondaryTrack}
           settings={settings}
@@ -201,52 +208,146 @@ export default defineContentScript({
       }, EXTERNAL_SUBTITLE_SAVE_DEBOUNCE_MS);
     };
 
-    const loadSavedForPage = (pageKey: string): void => {
+    const cancelSavedLoadRetry = (): void => {
+      savedLoadRetryGeneration += 1;
+      if (savedLoadRetryTimer !== null) {
+        window.clearTimeout(savedLoadRetryTimer);
+        savedLoadRetryTimer = null;
+      }
+    };
+
+    // A user edit (track change/remove) or page change settles the saved
+    // load: late responses and pending retries must not overwrite it.
+    const markSavedLoadSettled = (): void => {
+      if (lastPageKey !== null) {
+        savedLoadDonePageKey = lastPageKey;
+      }
+      savedLoadInFlightPageKey = null;
+      savedLoadFailures = 0;
+      cancelSavedLoadRetry();
+    };
+
+    const scheduleSavedLoadRetry = (
+      pageKey: string,
+      failures: number,
+    ): void => {
+      const delay = nextExternalSubtitleSavedLoadRetryDelay(failures);
+      if (delay === null) {
+        return;
+      }
+      cancelSavedLoadRetry();
+      const generation = savedLoadRetryGeneration;
+      const pageToken = pageEditToken;
+      savedLoadRetryTimer = window.setTimeout(() => {
+        savedLoadRetryTimer = null;
+        if (generation !== savedLoadRetryGeneration) {
+          return;
+        }
+        if (pageToken !== pageEditToken || lastPageKey !== pageKey) {
+          return;
+        }
+        attemptSavedLoad(pageKey, 'retry');
+      }, delay);
+    };
+
+    const attemptSavedLoad = (
+      pageKey: string,
+      trigger: 'auto' | 'retry' | 'event',
+    ): void => {
+      if (savedLoadDonePageKey === pageKey) {
+        return;
+      }
+      if (savedLoadInFlightPageKey === pageKey) {
+        return;
+      }
+      if (trigger === 'event') {
+        cancelSavedLoadRetry();
+        savedLoadFailures = 0;
+      } else if (trigger === 'auto') {
+        if (savedLoadRetryTimer !== null || savedLoadFailures > 0) {
+          return;
+        }
+      }
       const token = pageEditToken;
+      savedLoadInFlightPageKey = pageKey;
       queueStorageTask(async () => {
-        const retryLater = (): void => {
-          if (token !== pageEditToken || lastPageKey !== pageKey) {
-            return;
+        if (token !== pageEditToken || lastPageKey !== pageKey) {
+          if (savedLoadInFlightPageKey === pageKey) {
+            savedLoadInFlightPageKey = null;
           }
-          savedLoadPageKey = null;
-          savedLoadRetries += 1;
-        };
+          return;
+        }
         let response: unknown;
+        let unavailable = false;
         try {
           response = await chrome.runtime.sendMessage({
             type: 'LOAD_EXTERNAL_SUBTITLE_SAVED',
             pageKey,
           });
         } catch {
-          retryLater();
-          return;
+          unavailable = true;
+        }
+        if (savedLoadInFlightPageKey === pageKey) {
+          savedLoadInFlightPageKey = null;
         }
         if (token !== pageEditToken || lastPageKey !== pageKey) {
+          // Page changed or the learner edited while the request was in
+          // flight: ignore the late response.
           return;
         }
-        if (!(isExternalSubtitleSavedLoadResponse(response) && response.ok)) {
-          retryLater();
+        if (
+          !unavailable &&
+          isExternalSubtitleSavedLoadResponse(response) &&
+          response.ok
+        ) {
+          const record =
+            response.record === null
+              ? null
+              : parseExternalSubtitleSavedRecord(response.record);
+          if (response.record !== null && record === null) {
+            // Unreadable record: treat as absent instead of retrying forever.
+            savedLoadDonePageKey = pageKey;
+            savedLoadFailures = 0;
+            cancelSavedLoadRetry();
+            return;
+          }
+          savedLoadDonePageKey = pageKey;
+          savedLoadFailures = 0;
+          cancelSavedLoadRetry();
+          if (record === null || record.pageKey !== pageKey) {
+            return;
+          }
+          primaryTrack = record.primary;
+          secondaryTrack = record.secondary ?? null;
+          offsetSeconds = record.offsetSeconds;
+          aiMode = false;
+          restoredFromSaved = true;
+          saveSeq += 1;
+          setStorageError(null);
+          if (active) {
+            render();
+          }
           return;
         }
-        if (response.record === null) {
-          savedLoadRetries = 0;
-          return;
-        }
-        const record = parseExternalSubtitleSavedRecord(response.record);
-        if (record === null || record.pageKey !== pageKey) {
-          return;
-        }
-        primaryTrack = record.primary;
-        secondaryTrack = record.secondary ?? null;
-        offsetSeconds = record.offsetSeconds;
-        aiMode = false;
-        savedLoadRetries = 0;
-        saveSeq += 1;
-        setStorageError(null);
-        if (active) {
-          render();
-        }
+        // Transient failure (worker waking, store unavailable): keep the page
+        // state and retry on a backoff schedule.
+        savedLoadFailures += 1;
+        scheduleSavedLoadRetry(pageKey, savedLoadFailures);
       });
+    };
+
+    const kickSavedLoadForCurrentPage = (): void => {
+      if (lastPageKey === null || targetVideo === null) {
+        return;
+      }
+      const pageKey = lastPageKey;
+      if (
+        savedLoadDonePageKey === pageKey ||
+        savedLoadInFlightPageKey === pageKey
+      ) {
+        return;
+      }
+      attemptSavedLoad(pageKey, 'event');
     };
 
     const handleTrackChange = (
@@ -255,6 +356,8 @@ export default defineContentScript({
     ): void => {
       pageEditToken += 1;
       cancelSaveTimer();
+      restoredFromSaved = false;
+      markSavedLoadSettled();
       if (slot === 'primary') {
         primaryTrack = next;
       } else {
@@ -292,6 +395,8 @@ export default defineContentScript({
       }
       pageEditToken += 1;
       cancelSaveTimer();
+      restoredFromSaved = false;
+      markSavedLoadSettled();
       // Deleting the secondary track leaves Dịch AI untouched; its own action
       // turns AI off without touching the saved track.
       secondaryTrack = null;
@@ -325,6 +430,8 @@ export default defineContentScript({
       const token = pageEditToken;
       saveSeq += 1;
       cancelSaveTimer();
+      restoredFromSaved = false;
+      markSavedLoadSettled();
       primaryTrack = null;
       secondaryTrack = null;
       aiMode = false;
@@ -361,6 +468,11 @@ export default defineContentScript({
     };
 
     const resetPageSubtitle = (): void => {
+      // Flush a pending debounced offset save for the page being left before
+      // clearing its state.
+      if (saveTimer !== null) {
+        persistSavedSubtitle();
+      }
       pageEditToken += 1;
       saveSeq += 1;
       cancelSaveTimer();
@@ -369,8 +481,12 @@ export default defineContentScript({
       aiMode = false;
       offsetSeconds = 0;
       storageError = null;
-      savedLoadPageKey = null;
-      savedLoadRetries = 0;
+      restoredFromSaved = false;
+      savedLoadDonePageKey = null;
+      savedLoadInFlightPageKey = null;
+      savedLoadFailures = 0;
+      lastSavedLoadVideo = null;
+      cancelSavedLoadRetry();
     };
 
     const setHostRect = (): void => {
@@ -598,8 +714,8 @@ export default defineContentScript({
       }
       const pageKey = externalSubtitlePageKey(location.href);
       if (pageKey !== lastPageKey) {
-        lastPageKey = pageKey;
         resetPageSubtitle();
+        lastPageKey = pageKey;
         if (active) {
           render();
         }
@@ -612,18 +728,22 @@ export default defineContentScript({
       }
       const video = findTargetVideo();
       if (video === null) {
+        lastSavedLoadVideo = null;
         if (active || ui !== null) {
           stop();
         }
         return;
       }
-      if (
-        pageKey !== null &&
-        savedLoadPageKey !== pageKey &&
-        savedLoadRetries < 3
-      ) {
-        savedLoadPageKey = pageKey;
-        loadSavedForPage(pageKey);
+      if (pageKey !== null) {
+        if (video !== lastSavedLoadVideo) {
+          lastSavedLoadVideo = video;
+          attemptSavedLoad(pageKey, 'event');
+        } else if (
+          savedLoadDonePageKey !== pageKey &&
+          savedLoadInFlightPageKey !== pageKey
+        ) {
+          attemptSavedLoad(pageKey, 'auto');
+        }
       }
       if (video !== targetVideo) {
         targetVideo = video;
@@ -703,6 +823,7 @@ export default defineContentScript({
 
     const handlePageShow = (): void => {
       tick();
+      kickSavedLoadForCurrentPage();
     };
 
     const handlePageHide = (): void => {
@@ -719,6 +840,7 @@ export default defineContentScript({
         return;
       }
       tick();
+      kickSavedLoadForCurrentPage();
     };
 
     chrome.runtime.onMessage.addListener(handleRuntimeMessage);
@@ -763,7 +885,11 @@ export default defineContentScript({
       window.removeEventListener('resize', handleViewportChange, true);
       window.removeEventListener('pageshow', handlePageShow);
       window.removeEventListener('pagehide', handlePageHide);
+      if (saveTimer !== null) {
+        persistSavedSubtitle();
+      }
       cancelSaveTimer();
+      cancelSavedLoadRetry();
       window.visualViewport?.removeEventListener('resize', handleViewportChange);
       window.visualViewport?.removeEventListener('scroll', handleViewportChange);
       stop();

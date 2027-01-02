@@ -381,13 +381,59 @@ describe('ZIP and file loading', () => {
 });
 
 describe('externalSubtitlePageKey', () => {
-  it('normalizes the URL and drops the fragment', () => {
+  it('normalizes the URL, drops the fragment and sorts query params', () => {
     expect(
       externalSubtitlePageKey('https://Example.COM/movie/1?ep=2#t=10'),
     ).toBe('https://example.com/movie/1?ep=2');
+    expect(
+      externalSubtitlePageKey(
+        'https://films.example/watch?b=2&a=1&ep=3#frag',
+      ),
+    ).toBe('https://films.example/watch?a=1&b=2&ep=3');
     expect(externalSubtitlePageKey('http://localhost:3000/watch/abc')).toBe(
       'http://localhost:3000/watch/abc',
     );
+    expect(
+      externalSubtitlePageKey('https://films.example/watch?') ,
+    ).toBe('https://films.example/watch');
+  });
+
+  it('drops tracking and volatile auth/session/expiry params but keeps meaningful ids', () => {
+    expect(
+      externalSubtitlePageKey(
+        'https://films.example/watch?v=abc123&utm_source=news&utm_medium=email&fbclid=1&gclid=2&yclid=3&msclkid=4&mc_cid=5&mc_eid=6&igshid=7&_ga=8&_gl=9&ref=10&ref_src=11&token=12&access_token=13&expires=14&expire=15&sig=16&signature=17&auth=18&authkey=19&session=20&sessionid=21&phpsessid=22&nonce=23#t=5',
+      ),
+    ).toBe('https://films.example/watch?v=abc123');
+    expect(
+      externalSubtitlePageKey(
+        'https://films.example/episode?id=42&ep=3&episode=3&p=2&watch=1&server=eu&utm_campaign=x',
+      ),
+    ).toBe(
+      'https://films.example/episode?ep=3&episode=3&id=42&p=2&server=eu&watch=1',
+    );
+  });
+
+  it('keeps distinct pages sharing a pathname but differing by meaningful query id', () => {
+    const one = externalSubtitlePageKey(
+      'https://films.example/watch?v=one&utm_source=a',
+    );
+    const two = externalSubtitlePageKey(
+      'https://films.example/watch?v=two&utm_source=a',
+    );
+    expect(one).toBe('https://films.example/watch?v=one');
+    expect(two).toBe('https://films.example/watch?v=two');
+    expect(one).not.toBe(two);
+  });
+
+  it('treats the same page with rotating volatile params as one key', () => {
+    const first = externalSubtitlePageKey(
+      'https://films.example/watch?ep=2&token=aaa&utm_source=x',
+    );
+    const second = externalSubtitlePageKey(
+      'https://films.example/watch?token=bbb&ep=2#player',
+    );
+    expect(first).toBe('https://films.example/watch?ep=2');
+    expect(second).toBe(first);
   });
 
   it('returns null for invalid or non-web URLs', () => {

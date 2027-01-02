@@ -11,6 +11,8 @@
 import { z } from 'zod';
 
 import {
+  EXTERNAL_SUBTITLE_MAX_CUES,
+  EXTERNAL_SUBTITLE_MAX_FILE_BYTES,
   clampExternalSubtitleOffset,
   externalSubtitlePageKey,
   type ExternalSubtitleTrack,
@@ -19,13 +21,47 @@ import {
 export const EXTERNAL_SUBTITLE_SAVED_VERSION = 1 as const;
 /** Oldest pages are evicted above this many saved pages. */
 export const EXTERNAL_SUBTITLE_SAVED_MAX_PAGES = 20;
-export const EXTERNAL_SUBTITLE_SAVED_MAX_CUES = 5_000;
-/** Serialized UTF-8 size cap for one saved page record. */
-export const EXTERNAL_SUBTITLE_SAVED_MAX_RECORD_BYTES = 1_500_000;
+/** Aligned with the parser cue cap so every loadable file can be saved. */
+export const EXTERNAL_SUBTITLE_SAVED_MAX_CUES = EXTERNAL_SUBTITLE_MAX_CUES;
+/** Serialized UTF-8 size cap for one saved page record (aligned with the 5MB file cap). */
+export const EXTERNAL_SUBTITLE_SAVED_MAX_RECORD_BYTES =
+  EXTERNAL_SUBTITLE_MAX_FILE_BYTES;
 /** Total serialized size cap across every saved page (LRU-evicted). */
-export const EXTERNAL_SUBTITLE_SAVED_MAX_TOTAL_BYTES = 12_000_000;
+export const EXTERNAL_SUBTITLE_SAVED_MAX_TOTAL_BYTES = 25_000_000;
 export const EXTERNAL_SUBTITLE_SAVE_DEBOUNCE_MS = 400;
 export const EXTERNAL_SUBTITLE_SAVED_MAX_NAME_LENGTH = 300;
+
+/**
+ * Backoff between saved-subtitle LOAD attempts while the MV3 worker wakes or
+ * the store is briefly unavailable. The sum (14.5 s) covers a slow cold start
+ * before giving up until the next visibility/pageshow/video event.
+ */
+export const EXTERNAL_SUBTITLE_SAVED_LOAD_RETRY_DELAYS_MS = [
+  300, 600, 1_200, 2_400, 4_000, 6_000,
+] as const;
+export const EXTERNAL_SUBTITLE_SAVED_LOAD_RETRY_TOTAL_MS =
+  EXTERNAL_SUBTITLE_SAVED_LOAD_RETRY_DELAYS_MS.reduce(
+    (total, delay) => total + delay,
+    0,
+  );
+
+/**
+ * Delay before the next LOAD retry after `failures` consecutive failed
+ * attempts (count includes the attempt that just failed). Returns `null` when
+ * the timer backoff is exhausted; event triggers (visibility/pageshow/video)
+ * still retry with a fresh schedule.
+ */
+export function nextExternalSubtitleSavedLoadRetryDelay(
+  failures: number,
+): number | null {
+  if (!Number.isFinite(failures) || failures < 1) {
+    return EXTERNAL_SUBTITLE_SAVED_LOAD_RETRY_DELAYS_MS[0];
+  }
+  return (
+    EXTERNAL_SUBTITLE_SAVED_LOAD_RETRY_DELAYS_MS[Math.floor(failures) - 1] ??
+    null
+  );
+}
 
 export type ExternalSubtitleSavedRecord = {
   version: typeof EXTERNAL_SUBTITLE_SAVED_VERSION;
@@ -89,6 +125,33 @@ export function externalSubtitleSavedRecordBytes(
 
 function normalizeSavedPageKey(value: unknown): string | null {
   return typeof value === 'string' ? externalSubtitlePageKey(value) : null;
+}
+
+/**
+ * Stored keys (from `meta`) that normalize to the same stable page key as the
+ * requested URL. Used to migrate pre-#291 records saved before query sorting
+ * and tracking/token stripping: only the same normalized origin+pathname+
+ * meaningful query matches, so pages sharing a path but differing by `?v=`/
+ * `?ep=` never collide.
+ */
+export function matchingExternalSubtitleSavedPageKeys(
+  storedKeys: readonly string[],
+  requestedPageKey: string,
+): string[] {
+  const target = externalSubtitlePageKey(requestedPageKey);
+  if (target === null) {
+    return [];
+  }
+  const matches = new Set<string>();
+  for (const key of storedKeys) {
+    if (typeof key !== 'string' || key.length === 0) {
+      continue;
+    }
+    if (externalSubtitlePageKey(key) === target) {
+      matches.add(key);
+    }
+  }
+  return [...matches];
 }
 
 /**
