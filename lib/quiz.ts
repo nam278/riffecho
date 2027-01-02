@@ -43,6 +43,7 @@ export const QUIZ_SYSTEM_PROMPT = [
   'Bạn là trợ lý học tiếng Anh trong RiffEcho.',
   'Từ các câu tiếng Anh người học vừa xem, soạn đúng 3 câu hỏi trắc nghiệm hiểu nội dung bằng tiếng Anh, mỗi câu có đúng 4 đáp án tiếng Anh và một đáp án đúng.',
   'Chỉ dựa vào những câu được gửi, không bịa thông tin không có trong đó.',
+  'Đặt vị trí đáp án đúng rải đều giữa các câu, không luôn đặt ở đáp án đầu.',
   'Trả lời bằng JSON thuần: một mảng 3 đối tượng {"question": string, "options": [4 string], "answer": số thứ tự đáp án đúng từ 0 đến 3}. Không thêm chữ nào khác, không markdown, không code fence.',
 ].join(' ');
 
@@ -107,6 +108,39 @@ export function parseQuiz(raw: string): QuizQuestion[] | null {
     questions.push({ question, options, answer: record.answer });
   }
   return questions;
+}
+
+function shuffle<T>(items: readonly T[], random: () => number): T[] {
+  const next = [...items];
+  for (let index = next.length - 1; index > 0; index -= 1) {
+    const swap = Math.floor(random() * (index + 1));
+    [next[index], next[swap]] = [next[swap]!, next[index]!];
+  }
+  return next;
+}
+
+/**
+ * Spread correct answers across different option positions on device. Models
+ * often put the right option first; for a three-question quiz we pick three
+ * distinct target slots (shuffled) and move each correct option there, keeping
+ * the distractors. Pure with an injectable random for tests.
+ */
+export function spreadQuizAnswers(
+  questions: readonly QuizQuestion[],
+  random: () => number = Math.random,
+): QuizQuestion[] {
+  const targets = shuffle([0, 1, 2, 3], random).slice(0, questions.length);
+  return questions.map((question, index) => {
+    const correct = question.options[question.answer]!;
+    const distractors = shuffle(
+      question.options.filter((_, optionIndex) => optionIndex !== question.answer),
+      random,
+    );
+    const answer = targets[index] ?? 0;
+    const options = [...distractors];
+    options.splice(answer, 0, correct);
+    return { ...question, options, answer };
+  });
 }
 
 /** How many answers are right, for local grading (never a score label). */

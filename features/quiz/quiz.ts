@@ -15,6 +15,7 @@ import {
 import {
   buildQuizMessages,
   parseQuiz,
+  spreadQuizAnswers,
   QUIZ_SENTENCE_LIMIT,
   QUIZ_TIMEOUT_MS,
   type QuizOutcome,
@@ -43,6 +44,8 @@ export async function requestQuiz(input: {
   completeFn?: QuizCompleteFn;
   timeoutMs?: number;
   signal?: AbortSignal;
+  /** Test seam for the local option shuffle. */
+  random?: () => number;
 }): Promise<QuizOutcome> {
   const sentences = input.sentences
     .map((sentence) => sentence.replace(/\s+/g, ' ').trim())
@@ -100,7 +103,10 @@ export async function requestQuiz(input: {
         reason: 'AI trả lời chưa đúng định dạng câu hỏi. Thử lại.',
       };
     }
-    return { status: 'done', questions };
+    return {
+      status: 'done',
+      questions: spreadQuizAnswers(questions, input.random),
+    };
   } catch (error) {
     return {
       status: 'failed',

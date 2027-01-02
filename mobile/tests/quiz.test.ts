@@ -68,8 +68,20 @@ describe('askQuiz (mobile, P2-3)', () => {
       storage: storageWithKey('test-key'),
       sessionId: 's1',
       completeFn,
+      random: () => 0,
     });
-    expect(outcome).toEqual({ status: 'done', questions: QUESTIONS });
+    expect(outcome.status).toBe('done');
+    if (outcome.status === 'done') {
+      expect(
+        new Set(outcome.questions.map((question) => question.answer)).size,
+      ).toBe(3);
+      outcome.questions.forEach((question, index) => {
+        expect(question.question).toBe(QUESTIONS[index]!.question);
+        expect(question.options[question.answer]).toBe(
+          QUESTIONS[index]!.options[QUESTIONS[index]!.answer],
+        );
+      });
+    }
     const input = (
       completeFn as unknown as { mock: { calls: unknown[][] } }
     ).mock.calls[0]?.[1] as {

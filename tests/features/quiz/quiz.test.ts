@@ -81,8 +81,18 @@ describe('requestQuiz', () => {
       ai: aiConfig(),
       sentences: [' One. ', 'Two.', 'Three.', 'Four.', 'Five.', 'Six.'],
       completeFn,
+      random: () => 0,
     });
-    expect(outcome).toEqual({ status: 'done', questions: QUESTIONS });
+    expect(outcome.status).toBe('done');
+    if (outcome.status === 'done') {
+      expect(new Set(outcome.questions.map((question) => question.answer)).size).toBe(3);
+      outcome.questions.forEach((question, index) => {
+        expect(question.question).toBe(QUESTIONS[index]!.question);
+        expect(question.options[question.answer]).toBe(
+          QUESTIONS[index]!.options[QUESTIONS[index]!.answer],
+        );
+      });
+    }
     const [provider, input] = (
       completeFn as unknown as { mock: { calls: unknown[][] } }
     ).mock.calls[0] as [unknown, Record<string, unknown>];

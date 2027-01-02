@@ -6,6 +6,7 @@ import {
   QUIZ_SENTENCE_LIMIT,
   quizContextSentences,
   quizCorrectCount,
+  spreadQuizAnswers,
 } from '@/lib/quiz';
 
 const QUESTIONS = [
@@ -112,5 +113,33 @@ describe('parseQuiz', () => {
   it('grades local answers by count', () => {
     expect(quizCorrectCount(QUESTIONS, [0, 2, 1])).toBe(2);
     expect(quizCorrectCount(QUESTIONS, [null, null, null])).toBe(0);
+  });
+});
+
+
+describe('spreadQuizAnswers', () => {
+  it('moves correct answers to three different option positions, preserving meaning', () => {
+    const allFirst = QUESTIONS.map((question) => ({
+      ...question,
+      answer: 0,
+    }));
+    const spread = spreadQuizAnswers(allFirst, () => 0);
+    expect(new Set(spread.map((question) => question.answer)).size).toBe(3);
+    spread.forEach((question, index) => {
+      expect(question.options[question.answer]).toBe(
+        allFirst[index]!.options[allFirst[index]!.answer],
+      );
+      expect(question.options).toHaveLength(4);
+      expect(new Set(question.options).size).toBe(4);
+      expect(question.question).toBe(allFirst[index]!.question);
+    });
+  });
+
+  it('works for fewer than three questions and keeps every correct option', () => {
+    const one = spreadQuizAnswers(QUESTIONS.slice(0, 1), () => 0.9);
+    expect(one).toHaveLength(1);
+    expect(one[0]!.options[one[0]!.answer]).toBe(
+      QUESTIONS[0]!.options[QUESTIONS[0]!.answer],
+    );
   });
 });
