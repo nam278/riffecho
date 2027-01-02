@@ -8,9 +8,11 @@ import {
   externalSubtitlePopoverLayout,
   isExternalSubtitlePopoverEventInside,
   isPointInExternalSubtitleRect,
+  nextExternalSubtitleInputModality,
   pickExternalSubtitleVideo,
   resolveExternalSubtitleButtonVisibility,
   shouldCloseExternalSubtitleOnEscape,
+  shouldShowOnVideoFocus,
   type ExternalSubtitleButtonVisibilityInput,
   type ExternalSubtitleVideoCandidate,
 } from '@/lib/external-subtitle-video';
@@ -102,9 +104,69 @@ function visibilityInput(
     popoverHovered: false,
     popoverOpen: false,
     focusVisibleWithin: false,
+    videoFocusVisible: false,
     ...overrides,
   };
 }
+
+describe('external subtitle video focus modality (#282/#288)', () => {
+  it('tracks keyboard navigation vs pointer clicks', () => {
+    expect(
+      nextExternalSubtitleInputModality('pointer', {
+        kind: 'keydown',
+        key: 'Tab',
+      }),
+    ).toBe('keyboard');
+    expect(
+      nextExternalSubtitleInputModality('pointer', {
+        kind: 'keydown',
+        key: 'ArrowDown',
+      }),
+    ).toBe('keyboard');
+    expect(
+      nextExternalSubtitleInputModality('keyboard', {
+        kind: 'keydown',
+        key: 'a',
+      }),
+    ).toBe('keyboard');
+    expect(
+      nextExternalSubtitleInputModality('keyboard', { kind: 'pointerdown' }),
+    ).toBe('pointer');
+  });
+
+  it('shows video focus for keyboard modality or genuine focus-visible', () => {
+    expect(
+      shouldShowOnVideoFocus({ modality: 'keyboard', matchesFocusVisible: false }),
+    ).toBe(true);
+    expect(
+      shouldShowOnVideoFocus({ modality: 'pointer', matchesFocusVisible: false }),
+    ).toBe(false);
+    expect(
+      shouldShowOnVideoFocus({ modality: 'pointer', matchesFocusVisible: true }),
+    ).toBe(true);
+  });
+
+  it('shows on keyboard-focused video but not on click-focused video', () => {
+    expect(
+      resolveExternalSubtitleButtonVisibility(
+        visibilityInput({ videoFocusVisible: true }),
+      ),
+    ).toBe(true);
+    expect(
+      shouldShowOnVideoFocus({
+        modality: nextExternalSubtitleInputModality('keyboard', {
+          kind: 'pointerdown',
+        }),
+        matchesFocusVisible: false,
+      }),
+    ).toBe(false);
+    expect(
+      resolveExternalSubtitleButtonVisibility(
+        visibilityInput({ videoFocusVisible: false }),
+      ),
+    ).toBe(false);
+  });
+});
 
 describe('external subtitle button hover visibility', () => {
   it('hides the button (and its pointer events) when nothing is hovered or focus-visible', () => {
@@ -119,6 +181,7 @@ describe('external subtitle button hover visibility', () => {
       visibilityInput({ buttonHovered: true }),
       visibilityInput({ popoverHovered: true }),
       visibilityInput({ focusVisibleWithin: true }),
+      visibilityInput({ videoFocusVisible: true }),
     ]) {
       expect(resolveExternalSubtitleButtonVisibility(input)).toBe(true);
     }

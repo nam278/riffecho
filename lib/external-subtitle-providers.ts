@@ -544,6 +544,43 @@ export function externalSubtitleProviderTabIndicator(
   }
 }
 
+/**
+ * Tab selection for one search answer (#288 review): the default first tab
+ * with results is picked once when the answer first renders and the learner's
+ * manual tab choice always wins over later async updates.
+ */
+export type ExternalSubtitleSearchTabState = {
+  chosen: ExternalSubtitleProviderId | null;
+  defaultTab: ExternalSubtitleProviderId | null;
+};
+
+export function initialExternalSubtitleSearchTabState(
+  groups: readonly ExternalSubtitleSearchGroup[],
+): ExternalSubtitleSearchTabState {
+  return {
+    chosen: null,
+    defaultTab: initialExternalSubtitleSearchTab(groups),
+  };
+}
+
+export function chooseExternalSubtitleSearchTab(
+  state: ExternalSubtitleSearchTabState,
+  provider: ExternalSubtitleProviderId,
+): ExternalSubtitleSearchTabState {
+  return { ...state, chosen: provider };
+}
+
+export function currentExternalSubtitleSearchTab(
+  state: ExternalSubtitleSearchTabState,
+  groups: readonly ExternalSubtitleSearchGroup[],
+): ExternalSubtitleProviderId {
+  return (
+    state.chosen ??
+    state.defaultTab ??
+    initialExternalSubtitleSearchTab(groups)
+  );
+}
+
 export function formatExternalSubtitleDownloads(
   downloads: number | null,
 ): string | null {

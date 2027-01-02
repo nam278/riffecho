@@ -5,9 +5,11 @@
  * of the AI tab's translation model and Mẫu câu. Content scripts cannot read
  * storage or keys: choices save through background messages and the slice
  * broadcast carries the resolved provider/key presence. Static catalogs render
- * without network; dynamic provider catalogs load lazily only when this
- * settings view is opened (or the provider changes) through a background
- * message. Menus portal into the shadow-root container passed by the surface.
+ * without network; dynamic providers show offline usable model/effort choices
+ * from the provider default/typed model and load their catalog only when the
+ * learner taps “Tải danh sách model” (memorized per provider in this
+ * component). Opening the settings view or picking a provider sends nothing.
+ * Menus portal into the shadow-root container passed by the surface.
  */
 
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
@@ -74,10 +76,17 @@ export function ExternalSubtitleAiSettingsGroup({
   const [busy, setBusy] = useState(false);
   const [manualDraft, setManualDraft] = useState(ai.modelChoice);
   const [catalogs, setCatalogs] = useState<Record<string, CatalogState>>({});
-  const [catalogRetry, setCatalogRetry] = useState(0);
   const catalogsRef = useRef(catalogs);
   catalogsRef.current = catalogs;
+  const mountedRef = useRef(true);
   const manualInputId = useId();
+
+  useEffect(
+    () => () => {
+      mountedRef.current = false;
+    },
+    [],
+  );
 
   // Broadcasts are authoritative once they land; clear the optimistic choice.
   useEffect(() => {
@@ -122,75 +131,68 @@ export function ExternalSubtitleAiSettingsGroup({
   );
   const pendingProviderChange =
     pending !== null && pending.provider !== ai.providerChoice;
+  const canLoadCatalog = !isManual && staticModels === null;
 
-  // Load a dynamic catalog lazily for this provider (static/manual need none).
-  useEffect(() => {
-    if (isManual || staticModels !== null) {
+  // Only the explicit “Tải danh sách model” action reaches the network; a
+  // catalog already loaded for this provider stays in memory and is reused.
+  const loadCatalog = async (providerId: string) => {
+    const current = catalogsRef.current[providerId];
+    if (current?.status === 'loading' || current?.status === 'ready') {
       return;
     }
-    const current = catalogsRef.current[provider.id];
-    if (current !== undefined && current.status !== 'error') {
-      return;
-    }
-    let cancelled = false;
     setCatalogs((previous) => ({
       ...previous,
-      [provider.id]: { status: 'loading', models: [], error: null },
+      [providerId]: { status: 'loading', models: [], error: null },
     }));
     const request: ExternalSubtitleAiCatalogRequest = {
       type: 'EXTERNAL_SUBTITLE_AI_CATALOG',
-      provider: provider.id,
+      provider: providerId,
     };
-    void chrome.runtime
-      .sendMessage(request)
-      .then((response: unknown) => {
-        if (cancelled) return;
-        if (isExternalSubtitleAiCatalogResponse(response) && response.ok) {
-          setCatalogs((previous) => ({
-            ...previous,
-            [provider.id]: { status: 'ready', models: response.models, error: null },
-          }));
-          return;
-        }
+    try {
+      const response: unknown = await chrome.runtime.sendMessage(request);
+      if (!mountedRef.current) return;
+      if (isExternalSubtitleAiCatalogResponse(response) && response.ok) {
         setCatalogs((previous) => ({
           ...previous,
-          [provider.id]: {
-            status: 'error',
-            models: [],
-            error:
-              isExternalSubtitleAiCatalogResponse(response) && !response.ok
-                ? response.error
-                : 'unavailable',
+          [providerId]: {
+            status: 'ready',
+            models: response.models,
+            error: null,
           },
         }));
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setCatalogs((previous) => ({
-            ...previous,
-            [provider.id]: {
-              status: 'error',
-              models: [],
-              error: 'unavailable',
-            },
-          }));
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [catalogRetry, isManual, provider.id, staticModels]);
+        return;
+      }
+      setCatalogs((previous) => ({
+        ...previous,
+        [providerId]: {
+          status: 'error',
+          models: [],
+          error:
+            isExternalSubtitleAiCatalogResponse(response) && !response.ok
+              ? response.error
+              : 'unavailable',
+        },
+      }));
+    } catch {
+      if (!mountedRef.current) return;
+      setCatalogs((previous) => ({
+        ...previous,
+        [providerId]: {
+          status: 'error',
+          models: [],
+          error: 'unavailable',
+        },
+      }));
+    }
+  };
 
   const catalog = isManual
     ? null
     : staticModels !== null
       ? ({ status: 'ready', models: staticModels, error: null } as const)
-      : (catalogs[provider.id] ?? {
-          status: 'loading',
-          models: [],
-          error: null,
-        });
-  const models = catalog?.models ?? [];
+      : (catalogs[provider.id] ?? null);
+  const catalogStatus = catalog?.status ?? 'idle';
+  const models = catalog?.status === 'ready' ? catalog.models : [];
   const selection = resolveAiExternalSubtitleSelection(settingsInput, models);
   const modelOptions = selection?.model
     ? models.some((model) => model.id === selection.model.id)
@@ -366,77 +368,89 @@ export function ExternalSubtitleAiSettingsGroup({
               : 'Nhập đúng Model ID endpoint nhận.'}
           </p>
         </div>
-      ) : catalog?.status === 'loading' ? (
-        <p className={NOTE} role="status">
-          Đang tải danh sách model…
-        </p>
-      ) : catalog?.status === 'error' ? (
-        <div className="flex items-center gap-1.5">
-          <p className={FAILURE} role="alert">
-            Không tải được danh sách model.
-          </p>
-          <Button
-            aria-label="Tải lại danh sách model Dịch AI"
-            onClick={() => {
-              setCatalogs((previous) => {
-                const next = { ...previous };
-                delete next[provider.id];
-                return next;
-              });
-              setCatalogRetry((value) => value + 1);
-            }}
-            size="xs"
-            type="button"
-            variant="outline"
-          >
-            Thử lại
-          </Button>
-        </div>
-      ) : catalog !== null && catalog.models.length === 0 ? (
-        <p className={NOTE}>Catalog không có model chat.</p>
       ) : (
         <>
-          <div className="flex flex-col gap-1">
-            <Label className={LABEL}>Model</Label>
-            <Select
-              items={modelOptions.map((model) => ({
-                value: model.id,
-                label: model.name,
-              }))}
-              onOpenChange={(open) => onSelectOpenChange?.(open)}
-              onValueChange={(next) => {
-                if (typeof next !== 'string' || busy) return;
-                void saveConfig({
-                  provider: effective.provider,
-                  model: next,
-                  effort: '',
-                });
-              }}
-              value={selection?.model.id ?? ''}
-            >
-              <SelectTrigger
-                aria-label="Model Dịch AI cho phụ đề ngoài"
-                className="h-7 w-full border-2 border-foreground text-[11px] font-bold"
-                size="sm"
+          {canLoadCatalog && catalogStatus !== 'ready' ? (
+            catalogStatus === 'loading' ? (
+              <p className={NOTE} role="status">
+                Đang tải danh sách model…
+              </p>
+            ) : catalogStatus === 'error' ? (
+              <div className="flex items-center gap-1.5">
+                <p className={FAILURE} role="alert">
+                  Không tải được danh sách model.
+                </p>
+                <Button
+                  aria-label="Tải lại danh sách model Dịch AI"
+                  onClick={() => void loadCatalog(provider.id)}
+                  size="xs"
+                  type="button"
+                  variant="outline"
+                >
+                  Thử lại
+                </Button>
+              </div>
+            ) : (
+              <Button
+                aria-label="Tải danh sách model Dịch AI"
+                className="h-6 w-full justify-center text-[10px] font-black"
+                onClick={() => void loadCatalog(provider.id)}
+                size="xs"
+                type="button"
+                variant="outline"
               >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent
-                className="pointer-events-auto"
-                portalContainer={portalContainer}
+                Tải danh sách model
+              </Button>
+            )
+          ) : null}
+
+          {modelOptions.length > 0 ? (
+            <div className="flex flex-col gap-1">
+              <Label className={LABEL}>Model</Label>
+              <Select
+                items={modelOptions.map((model) => ({
+                  value: model.id,
+                  label: model.name,
+                }))}
+                onOpenChange={(open) => onSelectOpenChange?.(open)}
+                onValueChange={(next) => {
+                  if (typeof next !== 'string' || busy) return;
+                  void saveConfig({
+                    provider: effective.provider,
+                    model: next,
+                    effort: '',
+                  });
+                }}
+                value={selection?.model.id ?? ''}
               >
-                {modelOptions.map((model) => (
-                  <SelectItem
-                    className="text-[11px] font-bold"
-                    key={model.id}
-                    value={model.id}
-                  >
-                    {model.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+                <SelectTrigger
+                  aria-label="Model Dịch AI cho phụ đề ngoài"
+                  className="h-7 w-full border-2 border-foreground text-[11px] font-bold"
+                  size="sm"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent
+                  className="pointer-events-auto"
+                  portalContainer={portalContainer}
+                >
+                  {modelOptions.map((model) => (
+                    <SelectItem
+                      className="text-[11px] font-bold"
+                      key={model.id}
+                      value={model.id}
+                    >
+                      {model.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          ) : null}
+
+          {catalogStatus === 'ready' && models.length === 0 ? (
+            <p className={NOTE}>Catalog không có model chat.</p>
+          ) : null}
 
           {effortChoices.length > 0 ? (
             <div className="flex flex-col gap-1">

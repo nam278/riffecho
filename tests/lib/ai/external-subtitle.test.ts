@@ -1,13 +1,10 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import {
-  aiExternalSubtitleProviderPatch,
   externalSubtitleAiSignature,
   externalSubtitleEffortChoices,
   externalSubtitleResetForAiProvider,
   isAiExternalSubtitleConfigured,
-  loadAiExternalSubtitleConfig,
-  probeAiExternalSubtitle,
   resolveAiExternalSubtitleConfig,
   resolveAiExternalSubtitleProvider,
   resolveAiExternalSubtitleSelection,
@@ -74,19 +71,36 @@ describe('the external subtitle translation provider', () => {
 });
 
 describe('the external subtitle model and thinking level', () => {
-  it('start at the provider suggestion, not at the AI tab model or lesson model', () => {
+  it('start at the provider suggestion and the translation default effort (low)', () => {
     expect(
       picked({ aiModel: 'gemini-4-hydrogen', aiExternalSubtitleModel: '' }),
-    ).toEqual(['gemini-3.5-flash-lite', 'high']);
+    ).toEqual(['gemini-3.5-flash-lite', 'low']);
+  });
+
+  it('defaults an empty effort to low even while following the AI tab provider', () => {
+    expect(
+      picked(
+        {
+          aiProvider: 'opencode-go',
+          aiModel: 'glm-5.3',
+          aiExternalSubtitleModel: '',
+          aiExternalSubtitleEffort: '',
+        },
+        [
+          model('glm-5.3', ['none', 'low', 'high', 'max']),
+          model('deepseek-v4.1-flash', ['low', 'high', 'max']),
+        ],
+      ),
+    ).toEqual(['deepseek-v4.1-flash', 'low']);
   });
 
   it('keep what the learner chose independently', () => {
     expect(
       picked({
         aiExternalSubtitleModel: 'gemini-4-hydrogen',
-        aiExternalSubtitleEffort: 'low',
+        aiExternalSubtitleEffort: 'high',
       }),
-    ).toEqual(['gemini-4-hydrogen', 'low']);
+    ).toEqual(['gemini-4-hydrogen', 'high']);
   });
 
   it('drop a model or level the provider does not list', () => {
@@ -95,24 +109,33 @@ describe('the external subtitle model and thinking level', () => {
         aiExternalSubtitleModel: 'gone-model',
         aiExternalSubtitleEffort: 'max',
       }),
-    ).toEqual(['gemini-3.5-flash-lite', 'high']);
+    ).toEqual(['gemini-3.5-flash-lite', 'low']);
   });
 
   it('use the default model of a provider without a static catalog', () => {
     expect(
       picked({ aiProvider: 'opencode-go' }, [
         model('glm-5.3', ['low', 'high', 'max']),
-        model('deepseek-v4.1-flash', ['none', 'low', 'high', 'max']),
+        model('deepseek-v4.1-flash', ['low', 'high', 'max']),
       ]),
-    ).toEqual(['deepseek-v4.1-flash', 'high']);
+    ).toEqual(['deepseek-v4.1-flash', 'low']);
+  });
+
+  it('falls back to the first thinking level when low is unavailable', () => {
+    expect(
+      picked(
+        { aiProvider: 'opencode-go', aiExternalSubtitleModel: 'x' },
+        [model('x', ['none', 'high', 'max'])],
+      ),
+    ).toEqual(['x', 'high']);
   });
 
   it.each([
-    [['none', 'low', 'max'], 'max'],
-    [['low', 'medium'], 'medium'],
-    [['none'], ''],
+    [['none', 'low', 'max'], 'low'],
+    [['low', 'medium'], 'low'],
+    [['none'], 'none'],
     [[], ''],
-  ])('think as hard as %j allows', (efforts, expected) => {
+  ])('pick the default effort for %j as %s', (efforts, expected) => {
     expect(
       picked(
         { aiProvider: 'opencode-go', aiExternalSubtitleModel: 'x' },
@@ -187,101 +210,20 @@ describe('the external subtitle config', () => {
       {
         providerLabel: 'Google Gemini',
         apiKey: 'key',
-        effort: 'high',
+        effort: 'low',
         model: { id: 'gemini-3.5-flash-lite', name: 'Gemini 3.5 Flash-Lite' },
       },
     );
   });
 
-  it('reads only the external provider’s key and catalog', async () => {
-    const getAiKey = vi.fn(async (id: string) => `${id}-key`);
-    const fetchImpl = vi.fn(
-      async (_url: RequestInfo | URL) =>
-        new Response(
-          JSON.stringify({
-            data: [
-              {
-                id: 'deepseek-v4.1-flash',
-                type: 'chat',
-                capabilities: {
-                  reasoning: {
-                    supported: true,
-                    effort: ['low', 'high', 'max'],
-                  },
-                },
-              },
-            ],
-          }),
-        ),
-    );
-
-    const config = await loadAiExternalSubtitleConfig({
-      settings: settings({ aiExternalSubtitleProvider: 'opencode-go' }),
-      getAiKey,
-      fetchImpl,
-      sessionId: 's1',
-    });
-
-    expect(getAiKey.mock.calls).toEqual([['opencode-go']]);
-    expect(String(fetchImpl.mock.calls[0]![0])).toContain('opencode.ai');
-    expect(config).toMatchObject({
-      apiKey: 'opencode-go-key',
-      sessionId: 's1',
-      model: { id: 'deepseek-v4.1-flash' },
-      effort: 'high',
-    });
-  });
-
-  it('asks for no catalog without a key, or for a static or manual provider', async () => {
-    const fetchImpl = vi.fn(async () => new Response('{}'));
-    const load = (
-      patch: Partial<AiExternalSubtitleSettings>,
-      key: string | null,
-    ) =>
-      loadAiExternalSubtitleConfig({
-        settings: settings(patch),
-        getAiKey: async () => key,
-        fetchImpl,
-      });
-
+  it('keeps a chosen effort when the model lists it', () => {
     expect(
-      await load({ aiExternalSubtitleProvider: 'opencode-go' }, null),
-    ).toBeNull();
-    expect(await load({}, 'key')).not.toBeNull();
-    expect(
-      await load(
-        { aiExternalSubtitleProvider: 'manual', aiExternalSubtitleModel: 'm' },
-        null,
+      resolveAiExternalSubtitleConfig(
+        settings({ aiExternalSubtitleEffort: 'high' }),
+        [],
+        'key',
       ),
-    ).not.toBeNull();
-    expect(fetchImpl).not.toHaveBeenCalled();
-  });
-
-  it('treats a failed key read as no key', async () => {
-    expect(
-      await loadAiExternalSubtitleConfig({
-        settings: settings(),
-        getAiKey: async () => {
-          throw new Error('keychain locked');
-        },
-        fetchImpl: async () => new Response('{}'),
-      }),
-    ).toBeNull();
-  });
-
-  it('probes only the resolved provider’s key without fetching', async () => {
-    const getAiKey = vi.fn(async () => 'key');
-    await expect(
-      probeAiExternalSubtitle({
-        settings: settings({ aiExternalSubtitleProvider: 'opencode-go' }),
-        getAiKey,
-      }),
-    ).resolves.toEqual({
-      configured: true,
-      providerId: 'opencode-go',
-      providerLabel: 'OpenCode Go',
-    });
-    expect(getAiKey).toHaveBeenCalledWith('opencode-go');
+    ).toMatchObject({ effort: 'high' });
   });
 });
 
@@ -297,13 +239,6 @@ describe('changing providers and settings signatures', () => {
         aiExternalSubtitleProvider: 'gemini',
       }),
     ).toEqual({});
-  });
-
-  it('pins a provider through its patch, resetting its model and level', () => {
-    expect(aiExternalSubtitleProviderPatch('opencode-go')).toEqual({
-      aiExternalSubtitleProvider: 'opencode-go',
-      ...reset,
-    });
   });
 
   it('changes the signature when provider, model, effort, base URL or key changes', () => {

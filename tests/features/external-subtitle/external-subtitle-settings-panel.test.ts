@@ -348,7 +348,7 @@ describe('ExternalSubtitleSettingsPanel Dịch AI group (#288)', () => {
     );
     expect(
       byLabel(host, 'Mức suy nghĩ Dịch AI cho phụ đề ngoài')!.textContent,
-    ).toContain('Cao');
+    ).toContain('Thấp');
     expect(host.textContent).toContain('Dùng key Google Gemini.');
     expect(
       sendMessage.mock.calls.some(
@@ -417,8 +417,7 @@ describe('ExternalSubtitleSettingsPanel Dịch AI group (#288)', () => {
     });
   });
 
-  it('loads a dynamic provider catalog lazily when the settings view opens', async () => {
-    responseQueue.push({ ok: true, models: [DEEPSEEK_MODEL] });
+  it('shows offline model choices for a dynamic provider and sends nothing until the explicit catalog button', async () => {
     const host = await renderPanel({
       ai: defaultAi({
         provider: 'opencode-go',
@@ -431,6 +430,23 @@ describe('ExternalSubtitleSettingsPanel Dịch AI group (#288)', () => {
     });
     await settle();
 
+    expect(
+      sendMessage.mock.calls.some(
+        (call) =>
+          (call[0] as { type?: string }).type === 'EXTERNAL_SUBTITLE_AI_CATALOG',
+      ),
+    ).toBe(false);
+    expect(byLabel(host, 'Model Dịch AI cho phụ đề ngoài')!.textContent).toContain(
+      'deepseek-v4.1-flash',
+    );
+    expect(
+      byLabel(host, 'Mức suy nghĩ Dịch AI cho phụ đề ngoài'),
+    ).toBeNull();
+    expect(host.textContent).toContain('Dùng key OpenCode Go.');
+
+    responseQueue.push({ ok: true, models: [DEEPSEEK_MODEL] });
+    await click(byLabel(host, 'Tải danh sách model Dịch AI'));
+    await settle();
     expect(sendMessage).toHaveBeenCalledWith({
       type: 'EXTERNAL_SUBTITLE_AI_CATALOG',
       provider: 'opencode-go',
@@ -440,12 +456,39 @@ describe('ExternalSubtitleSettingsPanel Dịch AI group (#288)', () => {
     );
     expect(
       byLabel(host, 'Mức suy nghĩ Dịch AI cho phụ đề ngoài')!.textContent,
-    ).toContain('Cao');
-    expect(host.textContent).toContain('Dùng key OpenCode Go.');
+    ).toContain('Thấp');
+    expect(
+      byLabel(host, 'Tải danh sách model Dịch AI'),
+    ).toBeNull();
+
+    // Switching away and back reuses the loaded catalog without refetching.
+    await click(byLabel(host, 'Provider Dịch AI cho phụ đề ngoài'));
+    const gemini = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
+      (node) => node.textContent!.includes('Google Gemini'),
+    );
+    responseQueue.push({ ok: true });
+    await click(gemini!);
+    await settle();
+    await click(byLabel(host, 'Provider Dịch AI cho phụ đề ngoài'));
+    const opencode = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
+      (node) => node.textContent!.includes('OpenCode Go'),
+    );
+    responseQueue.push({ ok: true });
+    await click(opencode!);
+    await settle();
+    expect(
+      sendMessage.mock.calls.filter(
+        (call) =>
+          (call[0] as { type?: string }).type === 'EXTERNAL_SUBTITLE_AI_CATALOG',
+      ),
+    ).toHaveLength(1);
+    expect(byLabel(host, 'Tải danh sách model Dịch AI')).toBeNull();
+    expect(byLabel(host, 'Model Dịch AI cho phụ đề ngoài')!.textContent).toContain(
+      'DeepSeek V4.1 Flash',
+    );
   });
 
-  it('shows an error and retries a failed catalog request', async () => {
-    responseQueue.push({ ok: false, error: 'network' });
+  it('shows an error after an explicit catalog request and retries only on tap', async () => {
     const host = await renderPanel({
       ai: defaultAi({
         provider: 'opencode-go',
@@ -457,7 +500,15 @@ describe('ExternalSubtitleSettingsPanel Dịch AI group (#288)', () => {
       }),
     });
     await settle();
+    expect(host.textContent).not.toContain('Không tải được danh sách model.');
+
+    responseQueue.push({ ok: false, error: 'network' });
+    await click(byLabel(host, 'Tải danh sách model Dịch AI'));
+    await settle();
     expect(host.textContent).toContain('Không tải được danh sách model.');
+    expect(byLabel(host, 'Model Dịch AI cho phụ đề ngoài')!.textContent).toContain(
+      'deepseek-v4.1-flash',
+    );
 
     responseQueue.push({ ok: true, models: [DEEPSEEK_MODEL] });
     await click(byLabel(host, 'Tải lại danh sách model Dịch AI'));
@@ -465,9 +516,16 @@ describe('ExternalSubtitleSettingsPanel Dịch AI group (#288)', () => {
     expect(byLabel(host, 'Model Dịch AI cho phụ đề ngoài')!.textContent).toContain(
       'DeepSeek V4.1 Flash',
     );
+    expect(
+      sendMessage.mock.calls.filter(
+        (call) =>
+          (call[0] as { type?: string }).type === 'EXTERNAL_SUBTITLE_AI_CATALOG',
+      ),
+    ).toHaveLength(2);
   });
 
-  it('saves a provider choice through a background message', async () => {
+  it('saves a provider choice through a background message without loading a catalog', async () => {
+    responseQueue.push({ ok: true });
     const host = await renderPanel();
     await click(byLabel(host, 'Provider Dịch AI cho phụ đề ngoài'));
     const option = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
@@ -475,12 +533,20 @@ describe('ExternalSubtitleSettingsPanel Dịch AI group (#288)', () => {
     );
     expect(option).toBeTruthy();
     await click(option);
+    await settle();
     expect(sendMessage).toHaveBeenCalledWith({
       type: 'SET_EXTERNAL_SUBTITLE_AI',
       provider: 'opencode-go',
       model: '',
       effort: '',
     });
+    expect(
+      sendMessage.mock.calls.some(
+        (call) =>
+          (call[0] as { type?: string }).type === 'EXTERNAL_SUBTITLE_AI_CATALOG',
+      ),
+    ).toBe(false);
+    expect(host.textContent).toContain('Tải danh sách model');
   });
 
   it('portals select options into the popover shadow container', async () => {

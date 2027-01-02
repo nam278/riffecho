@@ -82,6 +82,36 @@ export function isPointInExternalSubtitleRect(
   );
 }
 
+export type ExternalSubtitleInputModality = 'keyboard' | 'pointer';
+
+/**
+ * Keyboard navigation (Tab / arrow keys) marks the modality keyboard; every
+ * pointerdown returns it to pointer so click focus never pins the tile.
+ */
+export function nextExternalSubtitleInputModality(
+  current: ExternalSubtitleInputModality,
+  event: { kind: 'keydown'; key: string } | { kind: 'pointerdown' },
+): ExternalSubtitleInputModality {
+  if (event.kind === 'pointerdown') {
+    return 'pointer';
+  }
+  return event.key === 'Tab' || event.key.startsWith('Arrow')
+    ? 'keyboard'
+    : current;
+}
+
+/**
+ * A focused video shows the tile only for keyboard input or a genuine
+ * `:focus-visible`; focus caused by clicking the video stays hidden once the
+ * pointer leaves.
+ */
+export function shouldShowOnVideoFocus(input: {
+  modality: ExternalSubtitleInputModality;
+  matchesFocusVisible: boolean;
+}): boolean {
+  return input.modality === 'keyboard' || input.matchesFocusVisible;
+}
+
 export type ExternalSubtitleButtonVisibilityInput = {
   /** Pointer is over the video rectangle (button sits inside it). */
   pointerOverVideo: boolean;
@@ -94,14 +124,20 @@ export type ExternalSubtitleButtonVisibilityInput = {
    * closing the popover with the mouse) must never pin the tile visible.
    */
   focusVisibleWithin: boolean;
+  /**
+   * The video itself has keyboard/focus-visible focus (see
+   * `shouldShowOnVideoFocus`); click-focused video leaves this false.
+   */
+  videoFocusVisible: boolean;
 };
 
 /**
  * The floating "Phụ đề" tile hides while the pointer is away from the video.
- * It stays shown while hovered, while the popover is open, and for genuine
- * keyboard `:focus-visible` on the button/popover. A hidden tile also gets
- * `pointer-events: none` so it never intercepts clicks on the page; the
- * subtitle overlay itself is independent of this visibility.
+ * It stays shown while hovered, while the popover is open, for genuine
+ * keyboard `:focus-visible` on the button/popover, and for keyboard focus on
+ * the video itself. A hidden tile also gets `pointer-events: none` so it never
+ * intercepts clicks on the page; the subtitle overlay itself is independent
+ * of this visibility.
  */
 export function resolveExternalSubtitleButtonVisibility(
   input: ExternalSubtitleButtonVisibilityInput,
@@ -111,7 +147,8 @@ export function resolveExternalSubtitleButtonVisibility(
     input.buttonHovered ||
     input.popoverHovered ||
     input.popoverOpen ||
-    input.focusVisibleWithin
+    input.focusVisibleWithin ||
+    input.videoFocusVisible
   );
 }
 

@@ -114,7 +114,7 @@ describe('ExternalSubtitleSearchResults', () => {
     expect(host.textContent).toContain('Không có kết quả');
   });
 
-  it('chooses primary/secondary for a row and resets to the default tab on a new answer', async () => {
+  it('chooses primary/secondary for a row and preserves a manual tab across async updates', async () => {
     const onChoose = vi.fn();
     const host = await render(
       [result('subdl', '1'), result('mysubs', '2')],
@@ -139,29 +139,99 @@ describe('ExternalSubtitleSearchResults', () => {
       'primary',
     );
 
-    // New search answer: the component falls back to the first tab with results.
+    const tabs = [...host.querySelectorAll('[role="tab"]')];
+    await click(tabs[2]!);
+    expect(
+      host.querySelector('[role="tab"][aria-selected="true"]')?.textContent,
+    ).toContain('MySubs');
+
+    // A later async update adds results from another provider: the learner's
+    // chosen tab stays put.
     await act(async () => {
       root?.render(
         createElement(ExternalSubtitleSearchResults, {
           downloading: null,
           onChoose,
-          results: [result('opensubtitles-v3', '3')],
+          results: [
+            result('subdl', '1'),
+            result('mysubs', '2'),
+            result('opensubtitles-v3', '3'),
+          ],
           statuses: [
-            { provider: 'subdl', state: 'empty' },
-            { provider: 'opensubtitles', state: 'missing-key' },
-            { provider: 'mysubs', state: 'empty' },
-            {
-              provider: 'opensubtitles-v3',
-              state: 'ok',
-              count: 1,
-            },
+            { provider: 'subdl', state: 'ok', count: 1 },
+            { provider: 'opensubtitles', state: 'ok', count: 5 },
+            { provider: 'mysubs', state: 'ok', count: 1 },
+            { provider: 'opensubtitles-v3', state: 'ok', count: 1 },
           ],
         }),
       );
     });
     expect(
       host.querySelector('[role="tab"][aria-selected="true"]')?.textContent,
+    ).toContain('MySubs');
+    expect(host.textContent).toContain('mysubs-2.srt');
+    expect(host.textContent).not.toContain('opensubtitles-v3-3.srt');
+  });
+
+  it('picks the default first tab with results once and does not jump on updates', async () => {
+    const host = await render(
+      [result('mysubs', '1')],
+      [
+        { provider: 'subdl', state: 'empty' },
+        { provider: 'opensubtitles', state: 'missing-key' },
+        { provider: 'mysubs', state: 'ok', count: 1 },
+        { provider: 'opensubtitles-v3', state: 'empty' },
+      ],
+    );
+    expect(
+      host.querySelector('[role="tab"][aria-selected="true"]')?.textContent,
+    ).toContain('MySubs');
+
+    await act(async () => {
+      root?.render(
+        createElement(ExternalSubtitleSearchResults, {
+          downloading: null,
+          onChoose: vi.fn(),
+          results: [
+            result('subdl', '9'),
+            result('mysubs', '1'),
+          ],
+          statuses: [
+            { provider: 'subdl', state: 'ok', count: 1 },
+            { provider: 'opensubtitles', state: 'missing-key' },
+            { provider: 'mysubs', state: 'ok', count: 1 },
+            { provider: 'opensubtitles-v3', state: 'empty' },
+          ],
+        }),
+      );
+    });
+    expect(
+      host.querySelector('[role="tab"][aria-selected="true"]')?.textContent,
+    ).toContain('MySubs');
+    expect(host.textContent).toContain('mysubs-1.srt');
+  });
+
+  it('starts a fresh search on its first tab with results when mounted anew', async () => {
+    await render([result('mysubs', '1')], statuses);
+    expect(
+      host!.querySelector('[role="tab"][aria-selected="true"]')?.textContent,
+    ).toContain('MySubs');
+
+    await act(async () => root?.unmount());
+    root = null;
+    host?.remove();
+    const fresh = await render(
+      [result('opensubtitles-v3', '3')],
+      [
+        { provider: 'subdl', state: 'empty' },
+        { provider: 'opensubtitles', state: 'missing-key' },
+        { provider: 'mysubs', state: 'empty' },
+        { provider: 'opensubtitles-v3', state: 'ok', count: 1 },
+      ],
+    );
+    expect(
+      fresh.querySelector('[role="tab"][aria-selected="true"]')?.textContent,
     ).toContain('OS v3');
-    expect(host.textContent).toContain('opensubtitles-v3-3.srt');
+    expect(fresh.textContent).toContain('opensubtitles-v3-3.srt');
   });
 });

@@ -12,7 +12,9 @@ import {
   buildOpenSubtitlesSearchUrl,
   buildOpenSubtitlesV3Url,
   buildSubdlSearchUrl,
+  chooseExternalSubtitleSearchTab,
   classifyOpenSubtitlesHttpError,
+  currentExternalSubtitleSearchTab,
   externalSubtitleDownloadFileName,
   externalSubtitleFilterUiCodes,
   externalSubtitleLanguageCodeFor,
@@ -24,6 +26,7 @@ import {
   externalSubtitleProviderTabIndicator,
   externalSubtitleSearchGroups,
   initialExternalSubtitleSearchTab,
+  initialExternalSubtitleSearchTabState,
   isDeclaredExternalSubtitleHost,
   isExternalSubtitleDownloadRequest,
   isExternalSubtitleDownloadResponse,
@@ -744,5 +747,34 @@ describe('external subtitle search result groups', () => {
       '1',
       '0',
     ]);
+  });
+
+  it('picks the default tab once and keeps a manual choice across later updates', () => {
+    const initial = externalSubtitleSearchGroups(
+      [sampleResult({ provider: 'mysubs', id: 'mysubs:1' })],
+      statuses,
+    );
+    const state = initialExternalSubtitleSearchTabState(initial);
+    expect(currentExternalSubtitleSearchTab(state, initial)).toBe('mysubs');
+
+    // Later async update: SubDL now has results, but the default stays put.
+    const later = externalSubtitleSearchGroups(
+      [
+        sampleResult({ provider: 'subdl', id: 'subdl:1' }),
+        sampleResult({ provider: 'mysubs', id: 'mysubs:1' }),
+      ],
+      [
+        { provider: 'subdl' as const, state: 'ok' as const, count: 1 },
+        statuses[1]!,
+        { provider: 'mysubs' as const, state: 'ok' as const, count: 1 },
+        statuses[3]!,
+      ],
+    );
+    expect(currentExternalSubtitleSearchTab(state, later)).toBe('mysubs');
+
+    const chosen = chooseExternalSubtitleSearchTab(state, 'opensubtitles-v3');
+    expect(currentExternalSubtitleSearchTab(chosen, later)).toBe(
+      'opensubtitles-v3',
+    );
   });
 });

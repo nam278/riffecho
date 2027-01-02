@@ -4,10 +4,11 @@
  * provider tabs — SubDL, OpenSubtitles, MySubs, OpenSubtitles v3 — so the
  * learner sees why a keyed source needs a key and a keyless source is empty.
  * Tabs use Base UI tablist/tab/tabpanel semantics with arrow-key navigation;
- * the first tab with results is selected by default.
+ * the first tab with results is selected once per search, and the learner's
+ * chosen tab survives later async result/status updates.
  */
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Download, Loader2 } from 'lucide-react';
 
 import { Badge } from '@/components/ui/badge';
@@ -20,13 +21,14 @@ import {
 } from '@/components/ui/tabs';
 import {
   EXTERNAL_SUBTITLE_PROVIDERS,
+  chooseExternalSubtitleSearchTab,
+  currentExternalSubtitleSearchTab,
   externalSubtitleLanguageLabel,
   externalSubtitleProviderStatusCopy,
   externalSubtitleProviderTabIndicator,
   externalSubtitleSearchGroups,
   formatExternalSubtitleDownloads,
-  initialExternalSubtitleSearchTab,
-  type ExternalSubtitleProviderId,
+  initialExternalSubtitleSearchTabState,
   type ExternalSubtitleProviderStatus,
   type ExternalSubtitleSearchResult,
 } from '@/lib/external-subtitle-providers';
@@ -45,13 +47,10 @@ export function ExternalSubtitleSearchResults({
   onChoose: (result: ExternalSubtitleSearchResult, slot: ExternalSubtitleSlot) => void;
 }) {
   const groups = externalSubtitleSearchGroups(results, statuses);
-  const initial = initialExternalSubtitleSearchTab(groups);
-  const [selected, setSelected] = useState<ExternalSubtitleProviderId>(initial);
-
-  // A new search answer starts on its first tab with results.
-  useEffect(() => {
-    setSelected(initial);
-  }, [initial, results, statuses]);
+  const [tabState, setTabState] = useState(() =>
+    initialExternalSubtitleSearchTabState(groups),
+  );
+  const selected = currentExternalSubtitleSearchTab(tabState, groups);
 
   return (
     <Tabs
@@ -61,7 +60,12 @@ export function ExternalSubtitleSearchResults({
           typeof value === 'string' &&
           (EXTERNAL_SUBTITLE_PROVIDERS as readonly string[]).includes(value)
         ) {
-          setSelected(value as ExternalSubtitleProviderId);
+          setTabState((current) =>
+            chooseExternalSubtitleSearchTab(
+              current,
+              value as (typeof EXTERNAL_SUBTITLE_PROVIDERS)[number],
+            ),
+          );
         }
       }}
       value={selected}

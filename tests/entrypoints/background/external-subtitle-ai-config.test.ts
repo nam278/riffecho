@@ -89,7 +89,7 @@ describe('resolveBackgroundExternalSubtitleAiConfig', () => {
     expect(String(fetchMock.mock.calls[0]![0])).toContain('opencode.ai');
   });
 
-  it('follows the AI tab provider with the provider suggestion and default effort', async () => {
+  it('follows the AI tab provider with the provider suggestion and translation default effort', async () => {
     state.settings = settings({
       aiProvider: 'opencode-go',
       aiModel: 'glm-5.3',
@@ -103,7 +103,7 @@ describe('resolveBackgroundExternalSubtitleAiConfig', () => {
     expect(config).toMatchObject({
       provider: { id: 'opencode-go' },
       model: { id: 'deepseek-v4.1-flash' },
-      effort: 'high',
+      effort: 'low',
       apiKey: 'opencode-key',
     });
   });

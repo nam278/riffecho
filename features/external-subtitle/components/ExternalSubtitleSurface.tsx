@@ -77,8 +77,11 @@ import {
 import {
   isExternalSubtitlePopoverEventInside,
   isPointInExternalSubtitleRect,
+  nextExternalSubtitleInputModality,
   resolveExternalSubtitleButtonVisibility,
   shouldCloseExternalSubtitleOnEscape,
+  shouldShowOnVideoFocus,
+  type ExternalSubtitleInputModality,
 } from '@/lib/external-subtitle-video';
 import {
   EXTERNAL_SUBTITLE_AI_BATCH_MAX,
@@ -261,6 +264,8 @@ export function ExternalSubtitleSurface({
   const [buttonHovered, setButtonHovered] = useState(false);
   const [popoverHovered, setPopoverHovered] = useState(false);
   const [focusVisibleWithin, setFocusVisibleWithin] = useState(false);
+  const [videoFocusVisible, setVideoFocusVisible] = useState(false);
+  const inputModalityRef = useRef<ExternalSubtitleInputModality>('pointer');
 
   const videoRef = useRef(video);
   videoRef.current = video;
@@ -399,12 +404,54 @@ export function ExternalSubtitleSurface({
     }
   }, [titlePrefill]);
 
+  // Track last input modality for the video itself: keyboard navigation shows
+  // the tile while the video is focused; a pointer click clears it so focus
+  // never sticks the tile visible. Focus-visible is also accepted as a
+  // heuristic for keyboard-like focus.
+  useEffect(() => {
+    const element = video;
+    inputModalityRef.current = 'pointer';
+    setVideoFocusVisible(false);
+    const onKeyDown = (event: KeyboardEvent) => {
+      inputModalityRef.current = nextExternalSubtitleInputModality(
+        inputModalityRef.current,
+        { kind: 'keydown', key: event.key },
+      );
+    };
+    const onPointerDown = () => {
+      inputModalityRef.current = nextExternalSubtitleInputModality(
+        inputModalityRef.current,
+        { kind: 'pointerdown' },
+      );
+      setVideoFocusVisible(false);
+    };
+    const onFocusIn = () => {
+      setVideoFocusVisible(
+        shouldShowOnVideoFocus({
+          modality: inputModalityRef.current,
+          matchesFocusVisible: element.matches(':focus-visible'),
+        }),
+      );
+    };
+    const onFocusOut = () => setVideoFocusVisible(false);
+    element.addEventListener('focusin', onFocusIn);
+    element.addEventListener('focusout', onFocusOut);
+    document.addEventListener('keydown', onKeyDown, true);
+    document.addEventListener('pointerdown', onPointerDown, true);
+    return () => {
+      element.removeEventListener('focusin', onFocusIn);
+      element.removeEventListener('focusout', onFocusOut);
+      document.removeEventListener('keydown', onKeyDown, true);
+      document.removeEventListener('pointerdown', onPointerDown, true);
+    };
+  }, [video]);
+
   // Show the floating tile only while the pointer is over the video frame
   // (it sits inside the video rect, so moving onto the tile/popover does not
-  // flicker). Leaving the video hides it at once; a short grace delay applies
-  // only while heading into the button/popover zone. The popover being open
-  // keeps the tile visible regardless. Plain focus (click on the video or the
-  // button) never pins it.
+  // flicker), while the popover is open, for keyboard focus on the video or
+  // genuine keyboard focus-visible on the button/popover. Leaving the video
+  // hides it at once; a short grace delay applies only while heading into the
+  // button/popover zone. Plain click focus never pins it.
   useEffect(() => {
     let hideTimer: number | null = null;
     let inside = false;
@@ -422,6 +469,7 @@ export function ExternalSubtitleSurface({
       setPointerOverVideo(false);
       setButtonHovered(false);
       setPopoverHovered(false);
+      setVideoFocusVisible(false);
     };
     const nearButtonOrPopover = (point: { x: number; y: number }): boolean => {
       const rects: HTMLElement[] = [];
@@ -1152,6 +1200,7 @@ export function ExternalSubtitleSurface({
     popoverHovered,
     popoverOpen: open,
     focusVisibleWithin,
+    videoFocusVisible,
   });
   const isInsideButtonOrPopover = (node: EventTarget | null): boolean =>
     node instanceof Node &&
