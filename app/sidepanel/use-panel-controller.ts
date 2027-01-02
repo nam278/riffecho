@@ -52,6 +52,7 @@ export function usePanelController(options: { inPageFrame: boolean }) {
     session,
     setJourneyOpen,
     setManualOpen,
+    setQuizOpen,
     translation,
     translationPreference,
     view,
@@ -90,6 +91,7 @@ export function usePanelController(options: { inPageFrame: boolean }) {
     btw.setOpen(false);
     setJourneyOpen(false);
     setManualOpen(false);
+    setQuizOpen(false);
     modePreference.setMode(next);
 
     if (nextCapabilities.dictation) {

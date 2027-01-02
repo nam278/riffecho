@@ -78,6 +78,7 @@ export function usePanelState() {
   }, [settingsOpen]);
   const [scriptureLibraryOpen, setScriptureLibraryOpen] = useState(false);
   const [journeyOpen, setJourneyOpen] = useState(false);
+  const [quizOpen, setQuizOpen] = useState(false);
   const modePreference = usePracticeModePreference();
   const mode = modePreference.mode;
   const modeCapabilities = PRACTICE_MODE_CAPABILITIES[mode];
@@ -131,6 +132,15 @@ export function usePanelState() {
   // whatever acts on "the video on screen" sees none.
   const away = isAwayStatus(view.status);
   const presentVideoId = away ? null : view.videoId;
+
+  // The quiz belongs only to the Xem paragraph of one video: changing video
+  // or leaving Xem never leaves its drawer over the panel.
+  useEffect(() => {
+    if (!modeCapabilities.continuousPlayback) setQuizOpen(false);
+  }, [modeCapabilities.continuousPlayback]);
+  useEffect(() => {
+    setQuizOpen(false);
+  }, [presentVideoId]);
 
   // The sentence actually under the video clock, independent of the active
   // mode. A new Nghe chép session starts here, so entering from Xem does not
@@ -662,6 +672,8 @@ export function usePanelState() {
     dictationIgnoreEdgeExtrasPreference,
     journeyOpen,
     setJourneyOpen,
+    quizOpen,
+    setQuizOpen,
     scriptureLibraryOpen,
     changeScriptureLibraryOpen,
     libraryCardsOf,

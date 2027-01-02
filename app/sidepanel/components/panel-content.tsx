@@ -8,8 +8,6 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { DictationEmptyState } from '@/features/dictation/components/DictationEmptyState';
 import { DictationSummary } from '@/features/dictation/components/DictationSummary';
 import { PanelLookupInput } from '@/features/lookup/components/PanelLookupInput';
-import { QuizPanel } from '@/components/quiz/QuizPanel';
-import { quizContextSentences } from '@/lib/quiz';
 import { SegmentList } from '@/features/transcript/components/SegmentList';
 
 import { useSquashed } from '../hooks/useSquashed';
@@ -254,23 +252,6 @@ export function PanelContent({
       <ScrollArea className="min-h-0 flex-1">
         <div className="flex min-h-full flex-col gap-3 px-3 py-3">{content}</div>
       </ScrollArea>
-
-      {modeCapabilities.continuousPlayback &&
-      view.segments &&
-      view.segments.length > 0 ? (
-        <div className="shrink-0 border-t-2 border-foreground bg-card px-3 py-1.5">
-          <QuizPanel
-            className="max-h-[45dvh] overflow-y-auto"
-            disabled={controlsDisabled}
-            key={panel.presentVideoId ?? view.videoId ?? ''}
-            onAsk={panel.askQuiz}
-            sentences={quizContextSentences(
-              view.segments,
-              watchSegmentId ?? view.activeSegmentId,
-            )}
-          />
-        </div>
-      ) : null}
     </main>
   );
 }

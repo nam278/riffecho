@@ -1664,6 +1664,53 @@ describe('a silent gap in Xem', () => {
   });
 });
 
+describe('Quiz in the Xem action row', () => {
+  it('opens the quiz in a bottom sheet, asks and closes', async () => {
+    await storage.setAiKey('gemini', 'test-key');
+    env.complete = vi.fn(async () => ({
+      text: JSON.stringify([
+        {
+          question: 'What happened today?',
+          options: ['Talks resumed', 'It snowed', 'A game ended', 'Nobody came'],
+          answer: 0,
+        },
+        {
+          question: 'Where did it happen?',
+          options: ['In the capital', 'At the beach', 'At school', 'At home'],
+          answer: 0,
+        },
+        {
+          question: 'How long will it last?',
+          options: ['One hour', 'Two days', 'A week', 'A year'],
+          answer: 1,
+        },
+      ]),
+      model: 'gemini-3.5-flash-lite',
+      usage: null,
+    }));
+    await mount('watch');
+
+    const trigger = textButton('Quiz');
+    expect(trigger).toBeTruthy();
+    expect(document.querySelector('[data-quiz]')).toBeNull();
+    await tap(trigger);
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain(
+      'Quiz hiểu bài',
+    );
+    expect(document.querySelector('[role="dialog"] [data-quiz]')).not.toBeNull();
+
+    await tap(textButton('Hỏi tôi 3 câu'));
+    await advance(50);
+    expect(env.complete).toHaveBeenCalledTimes(1);
+    expect(document.body.textContent).toContain('What happened today?');
+
+    await tap(textButton('Đóng'));
+    await advance(250);
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+  });
+});
+
 describe('Xem keeps the active row in view (§6.3)', () => {
   const scrolled: Array<{ text: string; block: unknown; behavior: unknown }> =
     [];

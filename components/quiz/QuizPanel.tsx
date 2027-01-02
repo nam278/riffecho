@@ -21,6 +21,10 @@ export type QuizPanelProps = {
   className?: string;
   /** Touch surface (mobile) uses 44pt targets; compact stays in the panel. */
   size?: 'compact' | 'touch';
+  /** Draw the comic frame; off inside a drawer/sheet that is already framed. */
+  framed?: boolean;
+  /** Close the host drawer/sheet from the Đóng button. */
+  onClose?: () => void;
 };
 
 type QuizState =
@@ -35,6 +39,8 @@ export function QuizPanel({
   disabled = false,
   className,
   size = 'compact',
+  framed = true,
+  onClose,
 }: QuizPanelProps) {
   const [state, setState] = useState<QuizState>({ status: 'idle' });
   const [answers, setAnswers] = useState<(number | null)[]>([]);
@@ -68,7 +74,8 @@ export function QuizPanel({
   return (
     <section
       className={cn(
-        'comic-panel flex flex-col gap-2 border-2 border-foreground bg-card p-2.5 text-card-foreground',
+        'flex flex-col gap-2 text-card-foreground',
+        framed && 'comic-panel border-2 border-foreground bg-card p-2.5',
         className,
       )}
       data-quiz=""
@@ -205,7 +212,13 @@ export function QuizPanel({
             </Button>
             <Button
               className={actionClass}
-              onClick={() => setState({ status: 'idle' })}
+              onClick={() => {
+                if (onClose !== undefined) {
+                  onClose();
+                } else {
+                  setState({ status: 'idle' });
+                }
+              }}
               type="button"
               variant="outline"
             >
