@@ -74,6 +74,7 @@ import {
   isExternalSubtitleAiCatalogRequest,
   isExternalSubtitleSettingsRequest,
   isSetExternalSubtitleAiRequest,
+  isSetExternalSubtitleBottomPercentRequest,
   isSetExternalSubtitleEnabledRequest,
   isSetExternalSubtitleKeyRequest,
   isSetExternalSubtitleStyleRequest,
@@ -417,6 +418,27 @@ function handleMessage(
   if (isSetExternalSubtitleStyleRequest(message)) {
     void getRiffStorage()
       .updateSettings({ externalSubtitleStyle: message.style })
+      .then(
+        async () => {
+          await broadcastExternalSubtitleSettings();
+          sendResponse({ ok: true } satisfies ExternalSubtitleUpdateResponse);
+        },
+        (error: unknown) =>
+          sendResponse({
+            ok: false,
+            error:
+              error instanceof StorageValidationError
+                ? 'invalid'
+                : 'unavailable',
+          } satisfies ExternalSubtitleUpdateResponse),
+      );
+    return true;
+  }
+  if (isSetExternalSubtitleBottomPercentRequest(message)) {
+    void getRiffStorage()
+      .updateSettings({
+        externalSubtitleBottomPercent: message.bottomPercent,
+      })
       .then(
         async () => {
           await broadcastExternalSubtitleSettings();

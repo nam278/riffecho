@@ -5,8 +5,10 @@
  * content script feeds the target video rect and the wider popover geometry
  * as `--riff-es-*` variables. The overlay resolves the independent
  * `externalSubtitleStyle` into the same in-video `--riff-ps-*` variables the
- * YouTube overlay uses, so only the style source differs. Lookup cards reuse
- * the panel tokens/skins/fonts.
+ * YouTube overlay uses, so only the style source differs. The subtitle bar is
+ * absolutely positioned inside the video-height overlay with
+ * `--riff-es-bottom` as its `bottom` offset (0% = default bottom gap, up to
+ * 50%); lookup cards reuse the panel tokens/skins/fonts.
  */
 
 @import "../app/sidepanel/style.css";
@@ -81,6 +83,10 @@
 }
 
 .riff-external-subtitle__bar {
+  position: absolute;
+  right: 0;
+  bottom: var(--riff-es-bottom, 0%);
+  left: 0;
   width: 100%;
   margin: 0;
   padding: 0 7% 6px;

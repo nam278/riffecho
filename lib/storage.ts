@@ -72,6 +72,10 @@ import {
   type PanelSurface,
 } from './in-page-panel';
 import {
+  EXTERNAL_SUBTITLE_BOTTOM_PERCENT_MAX,
+  EXTERNAL_SUBTITLE_BOTTOM_PERCENT_MIN,
+} from './external-subtitle-position';
+import {
   DEFAULT_LIVE_TRANSCRIBE_PROVIDER_ID,
   LIVE_TRANSCRIBE_MODEL_ID,
 } from './live-transcribe';
@@ -277,6 +281,8 @@ export type Settings = {
   externalSubtitle: boolean;
   /** v1.50 independent appearance for external subtitles (in-video overlay). */
   externalSubtitleStyle: PageSubtitleStyle;
+  /** 0–50; lifts the external-subtitle overlay bar above the video bottom. */
+  externalSubtitleBottomPercent: number;
   /** 2027-01-02 global font style for transcript sentence EN/VI lines. */
   transcriptStyle: TranscriptStyle;
   /** v1.24 panel surface; old profiles stay on the Chrome side panel. */
@@ -358,6 +364,7 @@ export const DEFAULT_SETTINGS: Settings = {
   pageSubtitleStyle: createDefaultPageSubtitleStyle(),
   externalSubtitle: true,
   externalSubtitleStyle: createDefaultExternalSubtitleStyle(),
+  externalSubtitleBottomPercent: 0,
   transcriptStyle: createDefaultTranscriptStyle(),
   panelSurface: DEFAULT_PANEL_SURFACE,
   inPagePanelWidth: DEFAULT_IN_PAGE_PANEL_WIDTH,
@@ -991,6 +998,13 @@ const settingsShape = z
     externalSubtitle: z.boolean().default(true),
     // Optional so older indexes get the independent external defaults (125% size).
     externalSubtitleStyle: externalSubtitleStyleSchema,
+    // Optional so older indexes default the overlay bar to the video bottom.
+    externalSubtitleBottomPercent: z
+      .number()
+      .int()
+      .min(EXTERNAL_SUBTITLE_BOTTOM_PERCENT_MIN)
+      .max(EXTERNAL_SUBTITLE_BOTTOM_PERCENT_MAX)
+      .default(0),
     // Optional so pre-2027-01-02 indexes keep the existing transcript look.
     transcriptStyle: transcriptStyleSchema,
     // Optional so indexes written before v1.24 keep the Chrome side panel.

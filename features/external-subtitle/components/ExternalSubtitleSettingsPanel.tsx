@@ -25,6 +25,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Slider } from '@/components/ui/slider';
 import {
   PageSubtitleBackgroundCard,
   PageSubtitleLineCard,
@@ -41,6 +42,11 @@ import {
   type ExternalSubtitleProviderKeys,
 } from '@/lib/external-subtitle-settings';
 import type { ExternalSubtitleKeyProvider } from '@/lib/external-subtitle-providers';
+import {
+  EXTERNAL_SUBTITLE_BOTTOM_PERCENT_MAX,
+  EXTERNAL_SUBTITLE_BOTTOM_PERCENT_MIN,
+  EXTERNAL_SUBTITLE_BOTTOM_PERCENT_STEP,
+} from '@/lib/external-subtitle-position';
 import {
   createDefaultExternalSubtitleStyle,
   type PageSubtitleResolvedTheme,
@@ -199,6 +205,14 @@ function SourceKeyField({
   );
 }
 
+function firstSliderValue(value: number | readonly number[]): number | null {
+  if (typeof value === 'number') {
+    return value;
+  }
+  const first = value[0];
+  return typeof first === 'number' ? first : null;
+}
+
 async function sendUpdate(message: unknown): Promise<void> {
   let response: unknown;
   try {
@@ -221,6 +235,9 @@ export function ExternalSubtitleSettingsPanel({
   onBack,
   onClose,
   onStyleChange,
+  bottomPercent = 0,
+  bottomError = null,
+  onBottomPercentChange,
   portalContainer,
   onSelectOpenChange,
 }: {
@@ -233,6 +250,10 @@ export function ExternalSubtitleSettingsPanel({
   onBack: () => void;
   onClose: () => void;
   onStyleChange: (style: PageSubtitleStyle) => void;
+  /** 0–50% lift of the overlay bar above the video bottom. */
+  bottomPercent?: number;
+  bottomError?: string | null;
+  onBottomPercentChange?: (bottomPercent: number) => void;
   /** Shadow-root portal target for the selects in this view. */
   portalContainer?: SelectPortalContainer;
   onSelectOpenChange?: (open: boolean) => void;
@@ -370,6 +391,7 @@ export function ExternalSubtitleSettingsPanel({
         </span>
         <PageSubtitlePreview
           ariaLabel="Xem trước phụ đề ngoài"
+          bottomPercent={bottomPercent}
           style={style}
           surface="in-video"
           theme={theme}
@@ -378,6 +400,52 @@ export function ExternalSubtitleSettingsPanel({
           Luôn nằm trong video; dòng chính ở trên, dòng phụ ở dưới. Riêng cho
           phụ đề ngoài, không đổi phụ đề YouTube.
         </p>
+        <div className="flex flex-col gap-1 rounded-md border-2 border-foreground/15 bg-card/60 px-2 py-1.5">
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="shrink-0 text-[11px] font-black tracking-[0.08em] text-muted-foreground uppercase">
+              Cách đáy video
+            </span>
+            <Slider
+              aria-label="Cách đáy video (%)"
+              className="min-w-0 flex-1"
+              max={EXTERNAL_SUBTITLE_BOTTOM_PERCENT_MAX}
+              min={EXTERNAL_SUBTITLE_BOTTOM_PERCENT_MIN}
+              onValueChange={(next) => {
+                const parsed = firstSliderValue(next);
+                if (parsed !== null) {
+                  onBottomPercentChange?.(parsed);
+                }
+              }}
+              step={EXTERNAL_SUBTITLE_BOTTOM_PERCENT_STEP}
+              value={[bottomPercent]}
+            />
+            <span
+              aria-live="polite"
+              className="w-9 shrink-0 text-right font-mono text-[11px] font-bold"
+            >
+              {bottomPercent}%
+            </span>
+            <Button
+              aria-label="Đặt lại cách đáy video về 0%"
+              className="h-6 shrink-0 px-1.5 text-[10px] font-black"
+              disabled={bottomPercent === 0}
+              onClick={() => onBottomPercentChange?.(0)}
+              size="xs"
+              type="button"
+              variant="outline"
+            >
+              0%
+            </Button>
+          </div>
+          {bottomError !== null ? (
+            <p
+              className="text-[10px] leading-snug font-bold text-destructive"
+              role="alert"
+            >
+              {bottomError}
+            </p>
+          ) : null}
+        </div>
         <PageSubtitleLineCard
           label="Dòng chính"
           line="en"

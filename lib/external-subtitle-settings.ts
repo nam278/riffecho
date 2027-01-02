@@ -25,6 +25,10 @@ import {
   type ExternalSubtitleKeyProvider,
 } from './external-subtitle-providers';
 import {
+  clampExternalSubtitleBottomPercent,
+  isExternalSubtitleBottomPercent,
+} from './external-subtitle-position';
+import {
   createDefaultExternalSubtitleStyle,
   isPageSubtitleStyle,
   samePageSubtitleStyle,
@@ -68,6 +72,8 @@ export type ExternalSubtitleSettings = {
   themeStyle: ThemeStyle;
   /** Independent external-subtitle style; overlay always resolves in-video. */
   style: PageSubtitleStyle;
+  /** 0–50 percent of video height; lifts the overlay bar above the bottom. */
+  bottomPercent: number;
   /** Same lookup slice the page-wide overlay and page subtitle use. */
   lookup: PageLookupSettings;
   /** Key presence only; the keys themselves never leave the background. */
@@ -172,6 +178,9 @@ export function pickExternalSubtitleSettings(
       vi: { ...style.vi },
       background: { ...style.background },
     },
+    bottomPercent: clampExternalSubtitleBottomPercent(
+      settings.externalSubtitleBottomPercent,
+    ),
     lookup: pickPageLookupSettings(settings, aiSignature, aiConfigured),
     providers: {
       subdl: providers.subdl === true,
@@ -194,6 +203,7 @@ export function isExternalSubtitleSettings(
       value.theme === 'system') &&
     isThemeStyle(value.themeStyle) &&
     isPageSubtitleStyle(value.style) &&
+    isExternalSubtitleBottomPercent(value.bottomPercent) &&
     isPageLookupSettings(value.lookup) &&
     isRecord(value.providers) &&
     typeof value.providers.subdl === 'boolean' &&
@@ -211,6 +221,7 @@ export function sameExternalSubtitleSettings(
     left.theme === right.theme &&
     left.themeStyle === right.themeStyle &&
     samePageSubtitleStyle(left.style, right.style) &&
+    left.bottomPercent === right.bottomPercent &&
     samePageLookupSettings(left.lookup, right.lookup) &&
     left.providers.subdl === right.providers.subdl &&
     left.providers.opensubtitles === right.providers.opensubtitles &&
@@ -288,6 +299,12 @@ export type SetExternalSubtitleStyleRequest = {
   style: PageSubtitleStyle;
 };
 
+export type SetExternalSubtitleBottomPercentRequest = {
+  type: 'SET_EXTERNAL_SUBTITLE_BOTTOM_PERCENT';
+  /** Integer 0–50 percent of the video height. */
+  bottomPercent: number;
+};
+
 export type SetExternalSubtitleKeyRequest = {
   type: 'SET_EXTERNAL_SUBTITLE_KEY';
   provider: ExternalSubtitleKeyProvider;
@@ -329,6 +346,16 @@ export function isSetExternalSubtitleStyleRequest(
     isRecord(value) &&
     value.type === 'SET_EXTERNAL_SUBTITLE_STYLE' &&
     isPageSubtitleStyle(value.style)
+  );
+}
+
+export function isSetExternalSubtitleBottomPercentRequest(
+  value: unknown,
+): value is SetExternalSubtitleBottomPercentRequest {
+  return (
+    isRecord(value) &&
+    value.type === 'SET_EXTERNAL_SUBTITLE_BOTTOM_PERCENT' &&
+    isExternalSubtitleBottomPercent(value.bottomPercent)
   );
 }
 

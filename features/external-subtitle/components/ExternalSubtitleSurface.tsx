@@ -84,6 +84,10 @@ import {
   type ExternalSubtitleInputModality,
 } from '@/lib/external-subtitle-video';
 import {
+  clampExternalSubtitleBottomPercent,
+  externalSubtitleOverlayStyle,
+} from '@/lib/external-subtitle-position';
+import {
   EXTERNAL_SUBTITLE_AI_BATCH_MAX,
   EXTERNAL_SUBTITLE_AI_ERROR_SHORT_COPY,
   EXTERNAL_SUBTITLE_AI_PENDING_COPY,
@@ -210,23 +214,49 @@ export function ExternalSubtitleSurface({
   const [loadingSlot, setLoadingSlot] = useState<ExternalSubtitleSlot | null>(
     null,
   );
-  const { style: styleDraft, changeStyle: handleStyleChange, error: styleError } =
-    useExternalSubtitleStyleDraft({
-      remoteStyle: settings.style,
-      saveStyle: async (next) => {
-        try {
-          const response = await chrome.runtime.sendMessage({
-            type: 'SET_EXTERNAL_SUBTITLE_STYLE',
-            style: next,
-          });
-          return (
-            isExternalSubtitleUpdateResponse(response) && response.ok
-          );
-        } catch {
-          return false;
-        }
-      },
-    });
+  const {
+    style: styleDraft,
+    changeStyle: handleStyleChange,
+    error: styleError,
+    bottomPercent: bottomDraft,
+    changeBottomPercent: handleBottomPercentDraft,
+    bottomError,
+  } = useExternalSubtitleStyleDraft({
+    remoteStyle: settings.style,
+    saveStyle: async (next) => {
+      try {
+        const response = await chrome.runtime.sendMessage({
+          type: 'SET_EXTERNAL_SUBTITLE_STYLE',
+          style: next,
+        });
+        return (
+          isExternalSubtitleUpdateResponse(response) && response.ok
+        );
+      } catch {
+        return false;
+      }
+    },
+    remoteBottomPercent: settings.bottomPercent,
+    saveBottomPercent: async (bottomPercent) => {
+      try {
+        const response = await chrome.runtime.sendMessage({
+          type: 'SET_EXTERNAL_SUBTITLE_BOTTOM_PERCENT',
+          bottomPercent,
+        });
+        return (
+          isExternalSubtitleUpdateResponse(response) && response.ok
+        );
+      } catch {
+        return false;
+      }
+    },
+  });
+  const handleBottomPercentChange = useCallback(
+    (next: number) => {
+      handleBottomPercentDraft(clampExternalSubtitleBottomPercent(next));
+    },
+    [handleBottomPercentDraft],
+  );
   const loading = loadingSlot !== null;
   const [error, setError] = useState<string | null>(null);
   const [zipEntries, setZipEntries] = useState<
@@ -1177,13 +1207,14 @@ export function ExternalSubtitleSurface({
       ({
         '--riff-ps-bg': resolvedStyle.background.background,
         '--riff-ps-vi-opacity': String(PAGE_SUBTITLE_OVERLAY_VI_OPACITY),
+        ...externalSubtitleOverlayStyle(bottomDraft),
         ...lineVariables('en', resolvedStyle.en),
         ...lineVariables('vi', resolvedStyle.vi),
         ...(resolvedStyle.background.borderColor === null
           ? {}
           : { '--riff-ps-border': resolvedStyle.background.borderColor }),
       }) as CSSProperties,
-    [resolvedStyle],
+    [bottomDraft, resolvedStyle],
   );
 
   const lookupEnabled =
@@ -1381,8 +1412,11 @@ export function ExternalSubtitleSurface({
           {view === 'settings' ? (
             <ExternalSubtitleSettingsPanel
               ai={settings.ai}
+              bottomError={bottomError}
+              bottomPercent={bottomDraft}
               enabled={settings.enabled}
               onBack={() => setView('main')}
+              onBottomPercentChange={handleBottomPercentChange}
               onClose={() => closePopover(true)}
               onSelectOpenChange={handleSelectOpenChange}
               onStyleChange={handleStyleChange}

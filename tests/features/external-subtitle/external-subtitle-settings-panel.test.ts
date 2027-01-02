@@ -63,10 +63,13 @@ type RenderPanelOptions = {
   providers?: { subdl: boolean; opensubtitles: boolean };
   ai?: ExternalSubtitleAiSettings;
   styleError?: string | null;
+  bottomPercent?: number;
+  bottomError?: string | null;
   portalContainer?: HTMLElement | null;
   onBack?: () => void;
   onClose?: () => void;
   onStyleChange?: (style: PageSubtitleStyle) => void;
+  onBottomPercentChange?: (bottomPercent: number) => void;
 };
 
 const GEMINI_MODEL = {
@@ -117,10 +120,13 @@ async function renderPanel(options: RenderPanelOptions = {}): Promise<HTMLElemen
     providers: options.providers ?? { subdl: false, opensubtitles: false },
     ai: options.ai ?? defaultAi(),
     styleError: options.styleError ?? null,
+    bottomPercent: options.bottomPercent ?? 0,
+    bottomError: options.bottomError ?? null,
     portalContainer: options.portalContainer ?? undefined,
     onBack: options.onBack ?? (() => {}),
     onClose: options.onClose ?? (() => {}),
     onStyleChange: options.onStyleChange ?? (() => {}),
+    onBottomPercentChange: options.onBottomPercentChange ?? (() => {}),
   };
   await act(async () => {
     root?.render(createElement(ExternalSubtitleSettingsPanel, props));
@@ -156,6 +162,19 @@ async function type(input: HTMLInputElement, value: string): Promise<void> {
     set.call(input, value);
     input.dispatchEvent(new Event('input', { bubbles: true }));
   });
+}
+
+async function setRange(input: HTMLInputElement, value: number): Promise<void> {
+  const set = Object.getOwnPropertyDescriptor(
+    HTMLInputElement.prototype,
+    'value',
+  )!.set!;
+  await act(async () => {
+    set.call(input, String(value));
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await settle();
 }
 
 async function expandSources(host: HTMLElement): Promise<void> {
@@ -223,6 +242,50 @@ describe('ExternalSubtitleSettingsPanel (#287)', () => {
       (onStyleChange.mock.calls[0]?.[0] as PageSubtitleStyle).en.sizePercent,
     ).toBe(125);
     expect(sendMessage).not.toHaveBeenCalled();
+  });
+
+  it('edits the overlay bottom position live in the preview and resets to 0%', async () => {
+    const onBottomPercentChange = vi.fn();
+    const host = await renderPanel({
+      bottomPercent: 25,
+      onBottomPercentChange,
+    });
+
+    expect(host.textContent).toContain('Cách đáy video');
+    expect(host.textContent).toContain('25%');
+    const previewBar = host.querySelector<HTMLElement>('[data-riff-preview-bar]');
+    expect(previewBar?.style.bottom).toBe('25%');
+    const reset = byLabel(host, 'Đặt lại cách đáy video về 0%');
+    expect(reset?.hasAttribute('disabled')).toBe(false);
+
+    const slider =
+      host.querySelector<HTMLInputElement>(
+        'input[aria-label="Cách đáy video (%)"]',
+      ) ??
+      (byLabel(host, 'Cách đáy video (%)') as HTMLInputElement | null);
+    expect(slider).not.toBeNull();
+    expect(slider?.type).toBe('range');
+    expect(slider?.min).toBe('0');
+    expect(slider?.max).toBe('50');
+    expect(slider?.step).toBe('1');
+    await setRange(slider!, 15);
+    expect(onBottomPercentChange).toHaveBeenCalledWith(15);
+
+    await click(reset);
+    expect(onBottomPercentChange).toHaveBeenLastCalledWith(0);
+  });
+
+  it('shows the bottom position at 0% with reset disabled and surfaces save errors', async () => {
+    const host = await renderPanel({
+      bottomPercent: 0,
+      bottomError: 'Không lưu được vị trí đáy. Thử lại.',
+    });
+    const previewBar = host.querySelector<HTMLElement>('[data-riff-preview-bar]');
+    expect(previewBar?.style.bottom).toBe('0%');
+    expect(
+      byLabel(host, 'Đặt lại cách đáy video về 0%')?.hasAttribute('disabled'),
+    ).toBe(true);
+    expect(host.textContent).toContain('Không lưu được vị trí đáy. Thử lại.');
   });
 
   it('saves and clears online-source keys as masked messages without echoing them', async () => {

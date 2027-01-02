@@ -14,6 +14,7 @@ import {
   isExternalSubtitleSettingsResponse,
   isExternalSubtitleUpdateResponse,
   isSetExternalSubtitleAiRequest,
+  isSetExternalSubtitleBottomPercentRequest,
   isSetExternalSubtitleEnabledRequest,
   isSetExternalSubtitleKeyRequest,
   isSetExternalSubtitleStyleRequest,
@@ -92,6 +93,73 @@ describe('external subtitle settings slice', () => {
     expect(settings.style.en.fontWeight).toBe(700);
     expect(settings.style).not.toBe(DEFAULT_SETTINGS.externalSubtitleStyle);
     expect(settings.style.en).not.toBe(DEFAULT_SETTINGS.externalSubtitleStyle.en);
+  });
+
+  it('carries the external bottom percent default and validates its broadcast shape', () => {
+    const defaultSlice = pickExternalSubtitleSettings(DEFAULT_SETTINGS);
+    expect(defaultSlice.bottomPercent).toBe(0);
+
+    const custom = pickExternalSubtitleSettings({
+      ...DEFAULT_SETTINGS,
+      externalSubtitleBottomPercent: 25,
+    });
+    expect(custom.bottomPercent).toBe(25);
+    expect(isExternalSubtitleSettings(custom)).toBe(true);
+    expect(isExternalSubtitleSettings({ ...custom, bottomPercent: -1 })).toBe(
+      false,
+    );
+    expect(isExternalSubtitleSettings({ ...custom, bottomPercent: 51 })).toBe(
+      false,
+    );
+    expect(isExternalSubtitleSettings({ ...custom, bottomPercent: 1.5 })).toBe(
+      false,
+    );
+    expect(
+      pickExternalSubtitleSettings({
+        ...DEFAULT_SETTINGS,
+        externalSubtitleBottomPercent: undefined as never,
+      }).bottomPercent,
+    ).toBe(0);
+    expect(
+      pickExternalSubtitleSettings({
+        ...DEFAULT_SETTINGS,
+        externalSubtitleBottomPercent: 80,
+      }).bottomPercent,
+    ).toBe(50);
+    expect(sameExternalSubtitleSettings(custom, defaultSlice)).toBe(false);
+    expect(
+      sameExternalSubtitleSettings(custom, {
+        ...custom,
+        bottomPercent: 26,
+      }),
+    ).toBe(false);
+
+    expect(
+      isSetExternalSubtitleBottomPercentRequest({
+        type: 'SET_EXTERNAL_SUBTITLE_BOTTOM_PERCENT',
+        bottomPercent: 0,
+      }),
+    ).toBe(true);
+    expect(
+      isSetExternalSubtitleBottomPercentRequest({
+        type: 'SET_EXTERNAL_SUBTITLE_BOTTOM_PERCENT',
+        bottomPercent: 50,
+      }),
+    ).toBe(true);
+    for (const bad of [-1, 51, 1.5, '25', undefined]) {
+      expect(
+        isSetExternalSubtitleBottomPercentRequest({
+          type: 'SET_EXTERNAL_SUBTITLE_BOTTOM_PERCENT',
+          bottomPercent: bad,
+        }),
+      ).toBe(false);
+    }
+    expect(
+      isSetExternalSubtitleBottomPercentRequest({
+        type: 'SET_EXTERNAL_SUBTITLE_STYLE',
+        bottomPercent: 10,
+      }),
+    ).toBe(false);
   });
 
   it('guards the request, response and live update shapes', () => {

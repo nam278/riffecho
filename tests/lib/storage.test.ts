@@ -1402,6 +1402,51 @@ describe('index migration', () => {
     ).toEqual(DEFAULT_EXTERNAL_SUBTITLE_STYLE);
   });
 
+  it('defaults external bottom percent to 0 for older indexes and persists 0–50 independently', async () => {
+    const area = createMemoryArea();
+    const legacySettings: Record<string, unknown> = {
+      ...DEFAULT_SETTINGS,
+      uiLang: 'en',
+    };
+    delete legacySettings.externalSubtitleBottomPercent;
+    area.data.set(INDEX_KEY, {
+      version: 1,
+      videoIds: [],
+      settings: legacySettings,
+    });
+    const storage = createRiffStorage(area);
+    expect((await storage.getIndex()).settings.externalSubtitleBottomPercent).toBe(
+      0,
+    );
+    expect(DEFAULT_SETTINGS.externalSubtitleBottomPercent).toBe(0);
+
+    await storage.updateSettings({ externalSubtitleBottomPercent: 25 });
+    let index = await storage.getIndex();
+    expect(index.settings.externalSubtitleBottomPercent).toBe(25);
+    expect(index.settings.pageSubtitleStyle).toEqual(
+      DEFAULT_PAGE_SUBTITLE_STYLE,
+    );
+    expect(index.settings.externalSubtitleStyle).toEqual(
+      DEFAULT_EXTERNAL_SUBTITLE_STYLE,
+    );
+
+    for (const bad of [-1, 51, 1.5, '25', Number.NaN]) {
+      await expect(
+        storage.updateSettings({
+          externalSubtitleBottomPercent: bad as never,
+        }),
+      ).rejects.toBeInstanceOf(StorageValidationError);
+      expect(
+        (await storage.getIndex()).settings.externalSubtitleBottomPercent,
+      ).toBe(25);
+    }
+
+    const reloaded = createRiffStorage(area);
+    expect((await reloaded.getIndex()).settings.externalSubtitleBottomPercent).toBe(
+      25,
+    );
+  });
+
   it('defaults the transcript style for older indexes', async () => {
     const area = createMemoryArea();
     const legacySettings: Record<string, unknown> = {

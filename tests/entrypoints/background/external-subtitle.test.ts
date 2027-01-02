@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   isExternalSubtitleSettingsMessage,
+  isSetExternalSubtitleBottomPercentRequest,
   pickExternalSubtitleSettings,
   type ExternalSubtitleSettings,
 } from '@/lib/external-subtitle-settings';
@@ -311,6 +312,47 @@ describe('external subtitle background slice', () => {
     await flush();
     expect(externalMessages().at(-1)?.enabled).toBe(true);
     expect(externalMessages().at(-1)?.style.en.fontFamily).toBe('serif');
+  });
+
+  it('updates the external subtitle bottom percent and broadcasts the slice', async () => {
+    const response = await request({
+      type: 'SET_EXTERNAL_SUBTITLE_BOTTOM_PERCENT',
+      bottomPercent: 25,
+    });
+    expect(response).toEqual({ ok: true });
+    const stored = store.get(INDEX_KEY) as {
+      settings: typeof DEFAULT_SETTINGS;
+    };
+    expect(stored.settings.externalSubtitleBottomPercent).toBe(25);
+    expect(stored.settings.pageSubtitleStyle).toEqual(
+      DEFAULT_SETTINGS.pageSubtitleStyle,
+    );
+    await flush();
+    expect(externalMessages().at(-1)?.bottomPercent).toBe(25);
+
+    // Page-subtitle style changes still do not broadcast, and the external
+    // bottom percent stays independent from the page style.
+    const before = externalMessages().length;
+    const current = structuredClone(stored);
+    current.settings.pageSubtitleStyle = {
+      ...current.settings.pageSubtitleStyle,
+      en: { ...current.settings.pageSubtitleStyle.en, fontWeight: 900 },
+    };
+    store.set(INDEX_KEY, current);
+    changedListener({ [INDEX_KEY]: { newValue: {} } }, 'local');
+    await flush();
+    expect(externalMessages().length).toBe(before);
+    expect(externalMessages().at(-1)?.bottomPercent).toBe(25);
+
+    // Invalid values are stopped by the message guard before storage.
+    for (const bad of [-1, 51, 1.5, '25', undefined]) {
+      expect(
+        isSetExternalSubtitleBottomPercentRequest({
+          type: 'SET_EXTERNAL_SUBTITLE_BOTTOM_PERCENT',
+          bottomPercent: bad,
+        }),
+      ).toBe(false);
+    }
   });
 
   it('rejects an unsafe external subtitle style write without touching storage', async () => {

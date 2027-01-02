@@ -9,6 +9,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  EXTERNAL_SUBTITLE_BOTTOM_SAVE_ERROR,
   EXTERNAL_SUBTITLE_STYLE_SAVE_ERROR,
   useExternalSubtitleStyleDraft,
 } from '@/features/external-subtitle/hooks/useExternalSubtitleStyleDraft';
@@ -26,16 +27,31 @@ let root: Root | null = null;
 let container: HTMLElement | null = null;
 let latest: Latest;
 
+type DraftOptions = {
+  remoteBottomPercent?: number;
+  saveBottomPercent?: (value: number) => Promise<boolean>;
+};
+
 function Probe({
   remoteStyle,
   saveStyle,
   delayMs = 150,
+  remoteBottomPercent,
+  saveBottomPercent,
 }: {
   remoteStyle: PageSubtitleStyle;
   saveStyle: (style: PageSubtitleStyle) => Promise<boolean>;
   delayMs?: number;
+  remoteBottomPercent?: number;
+  saveBottomPercent?: (value: number) => Promise<boolean>;
 }) {
-  latest = useExternalSubtitleStyleDraft({ remoteStyle, saveStyle, delayMs });
+  latest = useExternalSubtitleStyleDraft({
+    remoteStyle,
+    saveStyle,
+    delayMs,
+    remoteBottomPercent,
+    saveBottomPercent,
+  });
   return null;
 }
 
@@ -46,21 +62,23 @@ function style(overrides: Partial<PageSubtitleStyle> = {}): PageSubtitleStyle {
 async function render(
   remoteStyle: PageSubtitleStyle,
   saveStyle: (style: PageSubtitleStyle) => Promise<boolean>,
+  options: DraftOptions = {},
 ) {
   container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
   await act(async () => {
-    root?.render(createElement(Probe, { remoteStyle, saveStyle }));
+    root?.render(createElement(Probe, { remoteStyle, saveStyle, ...options }));
   });
 }
 
 async function rerender(
   remoteStyle: PageSubtitleStyle,
   saveStyle: (style: PageSubtitleStyle) => Promise<boolean>,
+  options: DraftOptions = {},
 ) {
   await act(async () => {
-    root?.render(createElement(Probe, { remoteStyle, saveStyle }));
+    root?.render(createElement(Probe, { remoteStyle, saveStyle, ...options }));
   });
 }
 
@@ -214,5 +232,66 @@ describe('useExternalSubtitleStyleDraft', () => {
 
     expect(latest.error).toBe(EXTERNAL_SUBTITLE_STYLE_SAVE_ERROR);
     expect(latest.style.vi.fontWeight).toBe(600);
+  });
+
+  it('debounces and saves the bottom percent independently, including reset to 0', async () => {
+    const saveStyle = vi.fn(async () => true);
+    const saveBottomPercent = vi.fn(async () => true);
+    await render(style(), saveStyle, {
+      remoteBottomPercent: 0,
+      saveBottomPercent,
+    });
+    expect(latest.bottomPercent).toBe(0);
+
+    await act(async () => {
+      latest.changeBottomPercent(25);
+    });
+    expect(latest.bottomPercent).toBe(25);
+    expect(saveBottomPercent).not.toHaveBeenCalled();
+
+    await act(async () => {
+      vi.advanceTimersByTime(149);
+    });
+    expect(saveBottomPercent).not.toHaveBeenCalled();
+    await act(async () => {
+      vi.advanceTimersByTime(1);
+    });
+    await flushMicrotasks();
+    expect(saveBottomPercent).toHaveBeenCalledWith(25);
+    expect(saveStyle).not.toHaveBeenCalled();
+    expect(latest.bottomError).toBeNull();
+
+    await act(async () => {
+      latest.changeBottomPercent(0);
+      vi.advanceTimersByTime(150);
+    });
+    await flushMicrotasks();
+    expect(saveBottomPercent).toHaveBeenLastCalledWith(0);
+  });
+
+  it('adopts a remote bottom percent only when nothing is pending and reports failure', async () => {
+    const saveStyle = vi.fn(async () => true);
+    const saveBottomPercent = vi
+      .fn<(value: number) => Promise<boolean>>()
+      .mockResolvedValue(false);
+    await render(style(), saveStyle, {
+      remoteBottomPercent: 10,
+      saveBottomPercent,
+    });
+    expect(latest.bottomPercent).toBe(10);
+
+    await rerender(style(), saveStyle, {
+      remoteBottomPercent: 20,
+      saveBottomPercent,
+    });
+    expect(latest.bottomPercent).toBe(20);
+
+    await act(async () => {
+      latest.changeBottomPercent(30);
+      vi.advanceTimersByTime(150);
+    });
+    await flushMicrotasks();
+    expect(latest.bottomError).toBe(EXTERNAL_SUBTITLE_BOTTOM_SAVE_ERROR);
+    expect(latest.bottomPercent).toBe(30);
   });
 });
