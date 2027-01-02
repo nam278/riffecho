@@ -88,16 +88,18 @@ export type ExternalSubtitleButtonVisibilityInput = {
   buttonHovered: boolean;
   popoverHovered: boolean;
   popoverOpen: boolean;
-  /** Keyboard focus is inside the button or the popover. */
-  focusWithin: boolean;
-  /** The video element itself has focus (when the site makes it focusable). */
-  videoFocused: boolean;
+  /**
+   * Genuine keyboard `:focus-visible` is on the button or inside the popover.
+   * Plain focus (mouse click on the video or button, or focus returned after
+   * closing the popover with the mouse) must never pin the tile visible.
+   */
+  focusVisibleWithin: boolean;
 };
 
 /**
  * The floating "Phụ đề" tile hides while the pointer is away from the video.
- * It stays shown while hovered, while the popover is open or holds focus,
- * and when keyboard focus is on the button/video. A hidden tile also gets
+ * It stays shown while hovered, while the popover is open, and for genuine
+ * keyboard `:focus-visible` on the button/popover. A hidden tile also gets
  * `pointer-events: none` so it never intercepts clicks on the page; the
  * subtitle overlay itself is independent of this visibility.
  */
@@ -109,8 +111,7 @@ export function resolveExternalSubtitleButtonVisibility(
     input.buttonHovered ||
     input.popoverHovered ||
     input.popoverOpen ||
-    input.focusWithin ||
-    input.videoFocused
+    input.focusVisibleWithin
   );
 }
 

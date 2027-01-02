@@ -259,8 +259,7 @@ export function ExternalSubtitleSurface({
   const [pointerOverVideo, setPointerOverVideo] = useState(false);
   const [buttonHovered, setButtonHovered] = useState(false);
   const [popoverHovered, setPopoverHovered] = useState(false);
-  const [focusWithin, setFocusWithin] = useState(false);
-  const [videoFocused, setVideoFocused] = useState(false);
+  const [focusVisibleWithin, setFocusVisibleWithin] = useState(false);
 
   const videoRef = useRef(video);
   videoRef.current = video;
@@ -399,8 +398,10 @@ export function ExternalSubtitleSurface({
 
   // Show the floating tile only while the pointer is over the video frame
   // (it sits inside the video rect, so moving onto the tile/popover does not
-  // flicker). A short grace delay bridges the edge between the video and the
-  // tile; the popover being open keeps the tile visible regardless.
+  // flicker). Leaving the video hides it at once; a short grace delay applies
+  // only while heading into the button/popover zone. The popover being open
+  // keeps the tile visible regardless. Plain focus (click on the video or the
+  // button) never pins it.
   useEffect(() => {
     let hideTimer: number | null = null;
     let inside = false;
@@ -411,13 +412,39 @@ export function ExternalSubtitleSurface({
         hideTimer = null;
       }
     };
+    const clearPointer = () => {
+      cancelHide();
+      inside = false;
+      lastPoint = null;
+      setPointerOverVideo(false);
+      setButtonHovered(false);
+      setPopoverHovered(false);
+    };
+    const nearButtonOrPopover = (point: { x: number; y: number }): boolean => {
+      const rects: HTMLElement[] = [];
+      if (buttonRef.current !== null) {
+        rects.push(buttonRef.current);
+      }
+      if (popoverRef.current !== null) {
+        rects.push(popoverRef.current);
+      }
+      return rects.some((element) => {
+        const rect = element.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) {
+          return false;
+        }
+        const padding = 8;
+        return isPointInExternalSubtitleRect(point, {
+          left: rect.left - padding,
+          top: rect.top - padding,
+          right: rect.right + padding,
+          bottom: rect.bottom + padding,
+        });
+      });
+    };
     const evaluate = (point: { x: number; y: number } | null) => {
       if (point === null) {
-        cancelHide();
-        if (inside) {
-          inside = false;
-          setPointerOverVideo(false);
-        }
+        clearPointer();
         return;
       }
       const current = videoRef.current;
@@ -440,12 +467,21 @@ export function ExternalSubtitleSurface({
       if (!inside) {
         return;
       }
+      if (nearButtonOrPopover(point)) {
+        // Bridge the small gap while the pointer moves from the video into
+        // the button/popover; their own hover state takes over after.
+        if (hideTimer === null) {
+          hideTimer = window.setTimeout(() => {
+            hideTimer = null;
+            inside = false;
+            setPointerOverVideo(false);
+          }, 140);
+        }
+        return;
+      }
       cancelHide();
-      hideTimer = window.setTimeout(() => {
-        hideTimer = null;
-        inside = false;
-        setPointerOverVideo(false);
-      }, 140);
+      inside = false;
+      setPointerOverVideo(false);
     };
     const onPointerMove = (event: PointerEvent) => {
       const point = { x: event.clientX, y: event.clientY };
@@ -453,8 +489,7 @@ export function ExternalSubtitleSurface({
       evaluate(point);
     };
     const onPointerGone = () => {
-      lastPoint = null;
-      evaluate(null);
+      clearPointer();
     };
     const onViewportChange = () => {
       if (lastPoint !== null) {
@@ -466,9 +501,15 @@ export function ExternalSubtitleSurface({
         onPointerGone();
       }
     };
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        clearPointer();
+      }
+    };
     document.addEventListener('pointermove', onPointerMove, true);
     document.addEventListener('pointerout', onPointerOut, true);
     document.documentElement.addEventListener('pointerleave', onPointerGone, true);
+    document.addEventListener('visibilitychange', onVisibilityChange);
     window.addEventListener('scroll', onViewportChange, true);
     window.addEventListener('resize', onViewportChange, true);
     window.addEventListener('blur', onPointerGone);
@@ -481,22 +522,10 @@ export function ExternalSubtitleSurface({
         onPointerGone,
         true,
       );
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       window.removeEventListener('scroll', onViewportChange, true);
       window.removeEventListener('resize', onViewportChange, true);
       window.removeEventListener('blur', onPointerGone);
-    };
-  }, [video]);
-
-  // A site may make the video focusable; keyboard focus keeps the tile shown.
-  useEffect(() => {
-    const onFocus = () => setVideoFocused(true);
-    const onBlur = () => setVideoFocused(false);
-    setVideoFocused(document.activeElement === video);
-    video.addEventListener('focus', onFocus);
-    video.addEventListener('blur', onBlur);
-    return () => {
-      video.removeEventListener('focus', onFocus);
-      video.removeEventListener('blur', onBlur);
     };
   }, [video]);
 
@@ -789,12 +818,12 @@ export function ExternalSubtitleSurface({
     if (!open) {
       setPopoverHovered(false);
       const active = document.activeElement;
-      if (
-        !(active instanceof Node) ||
-        !(buttonRef.current?.contains(active) ?? false)
-      ) {
-        setFocusWithin(false);
-      }
+      const insideButton =
+        active instanceof Element &&
+        (buttonRef.current?.contains(active) ?? false);
+      setFocusVisibleWithin(
+        insideButton && active.matches(':focus-visible'),
+      );
       return;
     }
     const frame = requestAnimationFrame(() => {
@@ -1099,13 +1128,16 @@ export function ExternalSubtitleSurface({
     buttonHovered,
     popoverHovered,
     popoverOpen: open,
-    focusWithin,
-    videoFocused,
+    focusVisibleWithin,
   });
   const isInsideButtonOrPopover = (node: EventTarget | null): boolean =>
     node instanceof Node &&
     ((buttonRef.current?.contains(node) ?? false) ||
       (popoverRef.current?.contains(node) ?? false));
+  const isKeyboardFocusVisible = (node: EventTarget | null): boolean =>
+    node instanceof Element &&
+    isInsideButtonOrPopover(node) &&
+    node.matches(':focus-visible');
 
   return (
     <div
@@ -1115,14 +1147,10 @@ export function ExternalSubtitleSurface({
       )}
       data-theme-style={settings.themeStyle}
       onBlur={(event) => {
-        if (!isInsideButtonOrPopover(event.relatedTarget)) {
-          setFocusWithin(false);
-        }
+        setFocusVisibleWithin(isKeyboardFocusVisible(event.relatedTarget));
       }}
       onFocus={(event) => {
-        if (isInsideButtonOrPopover(event.target)) {
-          setFocusWithin(true);
-        }
+        setFocusVisibleWithin(isKeyboardFocusVisible(event.target));
       }}
       style={styleVariables}
     >

@@ -99,29 +99,57 @@ function visibilityInput(
     buttonHovered: false,
     popoverHovered: false,
     popoverOpen: false,
-    focusWithin: false,
-    videoFocused: false,
+    focusVisibleWithin: false,
     ...overrides,
   };
 }
 
 describe('external subtitle button hover visibility', () => {
-  it('hides the button (and its pointer events) when nothing is hovered or focused', () => {
+  it('hides the button (and its pointer events) when nothing is hovered or focus-visible', () => {
     expect(resolveExternalSubtitleButtonVisibility(visibilityInput())).toBe(
       false,
     );
   });
 
-  it('shows on video hover, button/popover hover and keyboard focus', () => {
+  it('shows on video hover, button/popover hover and keyboard focus-visible', () => {
     for (const input of [
       visibilityInput({ pointerOverVideo: true }),
       visibilityInput({ buttonHovered: true }),
       visibilityInput({ popoverHovered: true }),
-      visibilityInput({ focusWithin: true }),
-      visibilityInput({ videoFocused: true }),
+      visibilityInput({ focusVisibleWithin: true }),
     ]) {
       expect(resolveExternalSubtitleButtonVisibility(input)).toBe(true);
     }
+  });
+
+  it('does not pin visible for plain focus (video click or mouse-closed popover)', () => {
+    // Video focus after a pointer click and focus returned to the button by a
+    // mouse close are plain focus, never `:focus-visible` input.
+    expect(
+      resolveExternalSubtitleButtonVisibility(
+        visibilityInput({ focusVisibleWithin: false }),
+      ),
+    ).toBe(false);
+    expect(
+      resolveExternalSubtitleButtonVisibility(
+        visibilityInput({
+          focusVisibleWithin: false,
+          popoverOpen: false,
+          pointerOverVideo: false,
+        }),
+      ),
+    ).toBe(false);
+  });
+
+  it('shows while the pointer is over the video and hides when it leaves', () => {
+    expect(
+      resolveExternalSubtitleButtonVisibility(
+        visibilityInput({ pointerOverVideo: true }),
+      ),
+    ).toBe(true);
+    expect(resolveExternalSubtitleButtonVisibility(visibilityInput())).toBe(
+      false,
+    );
   });
 
   it('stays visible while the popover is open even after the pointer leaves the video', () => {
