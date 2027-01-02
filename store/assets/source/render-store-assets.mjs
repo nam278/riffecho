@@ -28,6 +28,7 @@ const screens = [
   ['lesson', 'screenshot-lesson.png'],
   ['popup', 'screenshot-popup.png'],
   ['settings', 'screenshot-style.png'],
+  ['quiz', 'screenshot-quiz.png'],
 ];
 
 const browser = await chromium.launch();

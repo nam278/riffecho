@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use fframes::usvgr::PreloadedImageData;
 use fframes::{
-    AudioMap, AudioTimestamp::*, AudioTrack, Clip, Color, Duration, FFramesContext, Frame, Overlap,
+    AudioMap, AudioTimestamp::*, AudioTrack, Clip, Color, Compressor, Duration, FFramesContext, Frame, Overlap,
     Scene, Scenes, Svgr, Video, media::ImageData, svgr,
 };
 use fframes::FFramesSyncedVideoFrame;
@@ -32,10 +32,11 @@ const OV: f32 = 0.4;
 type Href = Arc<PreloadedImageData>;
 type R4 = [f32; 4];
 
-/// Extension recordings are 1280×800 CSS px; phone recordings use the 721×1568
-/// tap space of the simulator, so marks can be used as they were logged.
-const WEB: [f32; 2] = [1280.0, 800.0];
-const APP: [f32; 2] = [721.0, 1568.0];
+/// Extension recordings are 1920×1080 CSS px; phone recordings use the
+/// 402×874 pt screen of the iPhone simulator, so marks can be used as they
+/// were logged.
+const WEB: [f32; 2] = [1920.0, 1080.0];
+const APP: [f32; 2] = [402.0, 874.0];
 
 // ---------------------------------------------------------------- motion
 
@@ -304,7 +305,7 @@ struct Open<'a> {
     xem: Clip<'a>,
 }
 
-const PANEL_LIST: R4 = [906.0, 232.0, 372.0, 418.0];
+const PANEL_LIST: R4 = [1372.0, 245.0, 540.0, 607.0];
 const PANEL_DST: R4 = [900.0, 60.0, 855.0, 960.0];
 
 impl Scene for Open<'_> {
@@ -315,10 +316,10 @@ impl Scene for Open<'_> {
 
         let a = cam(t, 3.7, 1.0);
         let b = cam(t, 6.9, 0.9);
-        let full = [0.0, 0.0, 1280.0, 800.0];
+        let full = [0.0, 0.0, 1920.0, 1080.0];
         let float = (t * 0.9).sin() * 7.0;
-        let start = [886.0 - t * 6.0, 210.0 + float, 1040.0, 650.0];
-        let wide = [240.0, 152.0, 1440.0, 900.0];
+        let start = [886.0 - t * 6.0, 210.0 + float, 1040.0, 585.0];
+        let wide = [160.0, 125.0, 1600.0, 900.0];
         let dst = mix4(mix4(start, wide, a), PANEL_DST, b);
         let crop = mix4(full, PANEL_LIST, b);
         let rot = -4.5 * (1.0 - a);
@@ -361,15 +362,14 @@ impl Scene for Luyen<'_> {
         let clip = if t < 3.5 { &self.say } else { &self.check };
         let Some(img) = hold(clip, &frame, ctx) else { return Svgr::empty() };
 
-        let card = [912.0, 486.0, 364.0, 312.0];
-        let done = [912.0, 392.0, 364.0, 312.0];
-        let diff = [913.0, 535.0, 362.0, 122.0];
-        let near = [880.0, 128.0, 960.0, 822.9];
-        let wide = [160.0, 350.0, 1600.0, 539.2];
+        let card = [1372.0, 770.0, 540.0, 280.0];
+        let done = [1372.0, 770.0, 540.0, 280.0];
+        let diff = [1372.0, 770.0, 540.0, 280.0];
+        let near = [880.0, 300.0, 960.0, 497.8];
+        let wide = [180.0, 310.0, 1560.0, 664.4];
         let a = cam(t, -0.2, 0.9);
-        let b = cam(t, 4.2, 0.5);
+        let b = cam(t, 3.5, 0.45);
         let c = cam(t, 5.0, 0.7);
-        let (kx, ky) = at(card, near, 1183.0, 740.0);
         let crop = mix4(mix4(mix4(PANEL_LIST, card, a), done, b), diff, c);
         let dst = mix4(mix4(PANEL_DST, near, a), wide, c);
         let left = out(t, 4.9, 0.4);
@@ -384,9 +384,8 @@ impl Scene for Luyen<'_> {
                 svgr!(<rect x={114.0 + f * 24.0} y={850.0 - h / 2.0} width="12" height={h} rx="6" fill={SUN} />)
             })
             .collect();
-        let (tx, ty) = at(crop, dst, 1223.0, 580.0);
-        let (mx, my) = at(crop, dst, 1231.0, 606.0);
-        let pen = |k: f32| 460.0 * (1.0 - k);
+        let (mx, my) = at(crop, dst, 1812.0, 854.0);
+        let pen = |k: f32| 600.0 * (1.0 - k);
 
         wipe(out(t, -OV, 0.55), true, "w_luyen", svgr!(
             <g>
@@ -399,13 +398,8 @@ impl Scene for Luyen<'_> {
                 </g>
                 {head_mid(210.0, 92.0, CARD, out(t, 5.2, 0.55), "Sót từ nào, thấy ngay từ đó.")}
                 {view(img.href(), WEB, crop, dst, 24.0, "v_luyen")}
-                {ring(kx, ky, t - 4.12, 90.0)}
-                <g opacity={smooth((t - 3.5) / 0.15) * (1.0 - smooth((t - 4.3) / 0.15))}>
-                    {cursor(mix(kx + 240.0, kx, out(t, 3.5, 0.55)), mix(ky + 200.0, ky, out(t, 3.5, 0.55)), press(t, 4.12))}
-                </g>
                 <g fill="none" stroke={RED} stroke-width="9" stroke-linecap="round">
-                    <ellipse cx={tx} cy={ty} rx="70" ry="50" stroke-dasharray="460" stroke-dashoffset={pen(out(t, 5.7, 0.4))} opacity={smooth((t - 5.65) / 0.1)} />
-                    <ellipse cx={mx} cy={my} rx="66" ry="50" stroke-dasharray="460" stroke-dashoffset={pen(out(t, 6.0, 0.4))} opacity={smooth((t - 5.95) / 0.1)} />
+                    <ellipse cx={mx} cy={my} rx="42" ry="30" stroke-dasharray="600" stroke-dashoffset={pen(out(t, 5.7, 0.4))} opacity={smooth((t - 5.65) / 0.1)} />
                 </g>
             </g>
         ))
@@ -434,15 +428,14 @@ impl Scene for Chep<'_> {
         let typed: String = text.chars().take(shown).collect();
         let caret = if shown < n || (t * 2.0) as i32 % 2 == 0 { "|" } else { "" };
 
-        let input = [912.0, 624.0, 364.0, 137.0];
-        let diff = [912.0, 541.0, 364.0, 137.0];
-        let fight = [912.0, 280.5, 364.0, 137.0];
+        let input = [1372.0, 850.0, 540.0, 230.0];
+        let diff = [1372.0, 810.0, 540.0, 230.0];
+        let fight = [1372.0, 690.0, 540.0, 230.0];
         let b = cam(t, 3.8, 0.4);
         let c = cam(t, 5.5, 0.6);
         let crop = mix4(mix4(input, diff, b), fight, c);
-        let dst = [110.0, 330.0, 1700.0, 639.8];
+        let dst = [110.0, 300.0, 1700.0, 724.0];
         let up = 1.0 - out(t, -0.1, 0.6);
-        let (cx, cy) = at(crop, dst, 1212.0, 744.0);
 
         page(out(t, -OV, 0.5), "w_chep", svgr!(
             <g>
@@ -452,10 +445,6 @@ impl Scene for Chep<'_> {
                 </text>
                 <g transform={format!("translate(0 {})", up * 240.0)}>
                     {view(img.href(), WEB, crop, dst, 24.0, "v_chep")}
-                </g>
-                {ring(cx, cy, t - 3.68, 90.0)}
-                <g opacity={smooth((t - 3.0) / 0.2) * (1.0 - smooth((t - 3.8) / 0.12))}>
-                    {cursor(mix(cx + 260.0, cx, out(t, 3.0, 0.55)), mix(cy + 220.0, cy, out(t, 3.0, 0.55)), press(t, 3.68))}
                 </g>
             </g>
         ))
@@ -497,7 +486,7 @@ impl Scene for Game<'_> {
                     {fill(NIGHT)}
                     {head(110.0, 226.0, 104.0, CARD, out(t, -0.1, 0.5), "Mỗi câu đúng là một đòn.")}
                     <g transform={format!("translate({} {}) translate(960 660) scale({z}) translate(-960 -660)", shake.0, shake.1)}>
-                        {view(img.href(), WEB, [912.0, 369.5, 364.0, 128.0], [110.0, 350.0, 1700.0, 597.8], 24.0, "v_hit")}
+                        {view(img.href(), WEB, [1372.0, 720.0, 540.0, 190.0], [110.0, 350.0, 1700.0, 597.8], 24.0, "v_hit")}
                     </g>
                 </g>
             )
@@ -525,7 +514,7 @@ impl Scene for Game<'_> {
                 <g>
                     {fill(NIGHT)}
                     <g transform={format!("translate(1480 600) rotate({}) scale({}) translate(-1480 -600)", 3.0 * k, 0.8 + 0.2 * k)}>
-                        {view(img.href(), WEB, [905.0, 34.0, 372.0, 588.0], [1130.0, 56.0, 700.0, 1106.0], 26.0, "v_down")}
+                        {view(img.href(), WEB, [1372.0, 45.0, 540.0, 853.0], [1130.0, 56.0, 700.0, 1106.0], 26.0, "v_down")}
                     </g>
                     <text x="110" y="330" opacity={smooth((u - 0.45) / 0.25)} font-family={DISPLAY} font-weight={DISPLAY_B} font-size="260" letter-spacing="-6" fill={SUN}>
                         {format!("{count}")}
@@ -553,7 +542,7 @@ impl Scene for Mau<'_> {
         let t = frame.seconds() - OV;
         let m = self.media;
         let cards = [m.f_cau_1_png.href(), m.f_cau_2_png.href(), m.f_cau_3_png.href(), m.f_cau_4_png.href()];
-        let (w, h) = (830.0, 301.0);
+        let (w, h) = (830.0, 324.0);
         let dealt: Vec<Svgr> = cards
             .into_iter()
             .enumerate()
@@ -561,7 +550,7 @@ impl Scene for Mau<'_> {
             .map(|(i, href)| {
                 let k = pop(t, 0.6 + i as f32 * 0.3, 0.6);
                 let tx = 110.0 + (i % 2) as f32 * 870.0;
-                let ty = 386.0 + (i / 2) as f32 * 330.0;
+                let ty = 380.0 + (i / 2) as f32 * 330.0;
                 let sx = 545.0 + i as f32 * 8.0;
                 let sy = 560.0 - i as f32 * 10.0 + (1.0 - out(t, -0.1, 0.6)) * 700.0;
                 let x = mix(sx, tx, k);
@@ -604,16 +593,16 @@ impl Scene for Tra<'_> {
     fn render_frame<'a>(&'a self, frame: Frame, ctx: &FFramesContext<'a, '_>) -> Svgr<'a> {
         let t = frame.seconds() - OV;
         let Some(line) = hold(&self.line, &frame, ctx) else { return Svgr::empty() };
-        let crop = [30.0, 572.0, 846.0, 58.0];
+        let crop = [40.0, 600.0, 1320.0, 90.0];
         let slide = (1.0 - out(t, -0.1, 0.6)) * 300.0;
-        let dst = [110.0, 850.0 + slide, 1700.0, 116.5];
-        let (wx, wy) = at(crop, dst, 648.0, 588.0);
+        let dst = [110.0, 870.0 + slide, 1700.0, 116.0];
+        let (wx, wy) = at(crop, dst, 834.0, 630.0);
         let k = pop(t, 1.35, 0.45);
         let card = if t > 1.3 {
             hold(&self.card, &frame, ctx).map(|img| {
                 svgr!(
                     <g transform={format!("translate({wx} 820) scale({k}) translate({} -820)", -wx)} opacity={smooth((t - 1.35) / 0.12)}>
-                        {view(img.href(), WEB, [593.5, 243.5, 318.0, 326.0], [1090.0, 84.0, 716.0, 734.0], 10.0, "v_card")}
+                        {view(img.href(), WEB, [782.0, 638.0, 318.0, 350.0], [1090.0, 74.0, 716.0, 788.0], 10.0, "v_card")}
                     </g>
                 )
             })
@@ -653,7 +642,7 @@ impl Scene for Hoi<'_> {
         let Some(img) = hold(&self.chat, &frame, ctx) else { return Svgr::empty() };
         let up = (1.0 - out(t, -0.15, 0.6)) * 500.0;
         let push = cam(t, 1.4, 2.6);
-        let crop = mix4([918.0, 276.0, 350.0, 378.0], [924.0, 284.0, 318.0, 343.4], push);
+        let crop = mix4([1372.0, 300.0, 540.0, 583.0], [1372.0, 315.0, 520.0, 561.4], push);
         wipe(out(t, -OV, 0.55), true, "w_hoi", svgr!(
             <g>
                 {fill(SUN)}
@@ -718,18 +707,10 @@ impl Scene for Tim<'_> {
         let w = 700.0;
         let x = 130.0;
         let y = mix(60.0 + (1.0 - out(t, -0.2, 0.7)) * 900.0, -430.0, cam(t, 0.9, 1.0));
-        let s = w / APP[0];
-        let tap = |px: f32, py: f32| (x + px * s, y + py * s);
-        let (ax, ay) = tap(643.0, 786.0);
-        let (bx, by) = tap(643.0, 930.0);
-        let (px, py) = tap(579.0, 537.0);
         page(out(t, -OV, 0.5), "w_tim", svgr!(
             <g>
                 {fill(NAVY)}
                 {phone(img.href(), x, y, w, "p_tim")}
-                {ring(ax, ay, t - 1.81, 74.0)}
-                {ring(bx, by, t - 1.91, 74.0)}
-                {ring(px, py, t - 2.66, 74.0)}
                 {head(960.0, 400.0, 96.0, CARD, out(t, 0.0, 0.55), "Tìm video, kênh,")}
                 {head(960.0, 512.0, 96.0, CARD, out(t, 0.15, 0.55), "playlist.")}
                 {head(960.0, 690.0, 96.0, SUN, out(t, 1.75, 0.55), "Xếp hàng chờ.")}
@@ -800,7 +781,7 @@ impl Scene for Lai<'_> {
                 {head(110.0, 380.0, 104.0, INK, out(t, 0.0, 0.5), "Chép lại lần nữa:")}
                 <g transform={format!("translate(110 640) scale({z}) translate(-110 -640)")}>
                     <text x="110" y="640" opacity={out(t, 0.2, 0.4)} font-family={DISPLAY} font-weight={DISPLAY_B} font-size="270" letter-spacing="-6" fill={if ok { NAVY } else { RED }}>
-                        {if ok { "18/18" } else { "16/18" }}
+                        {if ok { "19/19" } else { "17/19" }}
                     </text>
                 </g>
                 {body(116.0, 800.0, 46.0, INK, out(t, 1.6, 0.5), "Đúng trọn câu, nhận thẻ Cực phẩm")}
@@ -825,13 +806,13 @@ impl Scene for Doc<'_> {
         let Some(img) = hold(clip, &frame, ctx) else { return Svgr::empty() };
         let w = 780.0;
         let x = 120.0;
-        let y = mix(50.0, -640.0, cam(t, 0.35, 0.8)) + (1.0 - out(t, -0.25, 0.7)) * 900.0;
+        let y = mix(50.0, -120.0, cam(t, 0.35, 0.8)) + (1.0 - out(t, -0.25, 0.7)) * 900.0;
         let s = w / APP[0];
         page(out(t, -OV, 0.5), "w_doc", svgr!(
             <g>
                 {paper()}
                 {phone(img.href(), x, y, w, "p_doc")}
-                {ring(x + 54.0 * s, y + 983.0 * s, t - 1.28, 80.0)}
+                {ring(x + 24.0 * s, y + 200.0 * s, t - 1.28, 60.0)}
                 {head(1000.0, 480.0, 112.0, INK, out(t, 0.0, 0.55), "Đọc báo Anh,")}
                 {marker(994.0, 524.0, 800.0, 102.0, out(t, 2.15, 0.6), YELLOW)}
                 {head(1000.0, 612.0, 112.0, INK, out(t, 0.2, 0.55), "dịch từng đoạn.")}
@@ -930,7 +911,7 @@ impl Scene for End<'_> {
         let web = hold(&self.xem, &frame, ctx).map(|img| {
             svgr!(
                 <g transform={format!("translate({} {}) rotate(-7 200 800)", -700.0 * (1.0 - side), -drift)}>
-                    {view(img.href(), WEB, [906.0, 0.0, 374.0, 800.0], [-90.0, 330.0, 400.0, 855.0], 18.0, "v_end")}
+                    {view(img.href(), WEB, [1372.0, 0.0, 540.0, 1080.0], [-90.0, 340.0, 400.0, 800.0], 18.0, "v_end")}
                 </g>
             )
         });
@@ -981,42 +962,42 @@ pub struct FullPromo<'a> {
 impl<'a> FullPromo<'a> {
     pub fn new(media: &'a RiffechoPromoMedia) -> Self {
         Self {
-            open: Open { xem: Clip::new("xem.mp4", 1.2..11.4) },
+            open: Open { xem: Clip::new("xem.mp4", 0.0..8.9) },
             luyen: Luyen {
-                say: Clip::new("luyen_ai.mp4", 1.6..9.4).speed(2.0),
-                check: Clip::new("luyen_ai.mp4", 11.7..16.0).at(3.5 + OV),
+                say: Clip::new("luyen_ai.mp4", 0.4..5.1).speed(1.3),
+                check: Clip::new("luyen_ai.mp4", 7.2..10.7).at(3.5 + OV),
             },
             chep: Chep {
-                typing: Clip::new("chep.mp4", 1.6..8.38).speed(1.88),
-                result: Clip::new("chep.mp4", 8.36..12.2).at(3.6 + OV),
+                typing: Clip::new("chep.mp4", 0.8..5.3).speed(1.25),
+                result: Clip::new("chep.mp4", 5.8..8.8).at(3.6 + OV),
             },
             game: Game {
                 media,
-                hit: Clip::new("boss.mp4", 3.2..4.0).speed(0.32),
-                down: Clip::new("boss.mp4", 4.6..10.0).at(2.4 + OV),
+                hit: Clip::new("boss.mp4", 0.6..1.4).speed(0.35),
+                down: Clip::new("boss.mp4", 8.6..13.0).at(2.4 + OV),
             },
             mau: Mau { media },
             tra: Tra {
-                line: Clip::new("tra.mp4", 0.0..6.5),
-                card: Clip::new("tra.mp4", 3.2..6.9).at(1.3 + OV),
+                line: Clip::new("tra.mp4", 0.0..1.5),
+                card: Clip::new("tra.mp4", 2.5..7.0).at(1.3 + OV),
             },
-            hoi: Hoi { chat: Clip::new("btw.mp4", 2.6..9.0) },
-            phone: Phone { xem: Clip::new("m_xem.mp4", 0.0..7.0) },
+            hoi: Hoi { chat: Clip::new("btw.mp4", 1.2..6.8) },
+            phone: Phone { xem: Clip::new("m_xem.mp4", 1.0..8.0) },
             tim: Tim {
-                search: Clip::new("m_search.mp4", 0.3..2.7).speed(1.3),
-                queue: Clip::new("m_search.mp4", 9.0..10.95).at(1.4 + OV).speed(1.15),
+                search: Clip::new("m_search.mp4", 15.0..17.1).speed(1.1),
+                queue: Clip::new("m_search.mp4", 18.9..21.2).at(1.4 + OV),
             },
             dem: Dem { media },
             lai: Lai {
-                typing: Clip::new("m_chep.mp4", 6.4..8.4),
-                result: Clip::new("m_chep.mp4", 13.3..14.88).at(1.0 + OV).speed(0.7),
+                typing: Clip::new("m_chep.mp4", 10.8..12.6),
+                result: Clip::new("m_chep.mp4", 15.7..18.5).at(1.0 + OV).speed(0.7),
             },
             doc: Doc {
-                scroll: Clip::new("m_doc.mp4", 0.2..2.2).speed(1.2),
-                translate: Clip::new("m_doc.mp4", 14.2..15.48).at(0.9 + OV),
+                scroll: Clip::new("m_doc.mp4", 12.0..15.0).speed(1.8),
+                translate: Clip::new("m_doc.mp4", 21.0..25.0).at(0.9 + OV),
             },
             skins: Skins { media },
-            end: End { media, xem: Clip::new("xem.mp4", 3.0..11.4) },
+            end: End { media, xem: Clip::new("xem.mp4", 2.5..8.9) },
         }
     }
 }
@@ -1032,31 +1013,61 @@ impl Video for FullPromo<'_> {
     }
 
     fn audio(&self) -> AudioMap<'_> {
-        let mut tracks = vec![AudioTrack::new("music_full.flac", Second(0.)..Eof)];
+        // Music ducks 12 dB under each Vietnamese narration line; voice sits
+        // at -16 LUFS like the VMS promo, effects stay under it.
+        let mut tracks = vec![
+            AudioTrack::new("music_full.flac", Second(0.)..Eof)
+                .gain_db(-4.5)
+                .fade_out(2.)
+                .duck_under_voice(),
+        ];
+        for (file, at) in [
+            ("voice-open.wav", CUES[0]),
+            ("voice-luyen.wav", CUES[1]),
+            ("voice-chep.wav", CUES[2]),
+            ("voice-game.wav", CUES[3]),
+            ("voice-mau.wav", CUES[4]),
+            ("voice-tra.wav", CUES[5]),
+            ("voice-hoi.wav", CUES[6]),
+            ("voice-phone.wav", CUES[7]),
+            ("voice-tim.wav", CUES[8]),
+            ("voice-dem.wav", CUES[9]),
+            ("voice-lai.wav", CUES[10]),
+            ("voice-doc.wav", CUES[11]),
+            ("voice-skins.wav", CUES[12]),
+            ("voice-end.wav", CUES[13]),
+        ] {
+            tracks.push(
+                AudioTrack::new(file, Second(at + 0.3)..Eof)
+                    .compress(Compressor::default())
+                    .normalize_lufs(-16.5)
+                    .voice(),
+            );
+        }
         for cue in &CUES[1..14] {
-            tracks.push(AudioTrack::new("whoosh.wav", Second(cue - 0.4)..Eof).gain_db(-13.));
+            tracks.push(AudioTrack::new("whoosh.wav", Second(cue - 0.4)..Eof).gain_db(-15.));
         }
         // Clicks, taps and hits sit on the picture they belong to.
         for (name, at, gain) in [
-            ("click.wav", CUES[1] + 4.12, -12.0),
-            ("click.wav", CUES[2] + 3.68, -12.0),
-            ("boom.wav", CUES[3] + 0.6, -13.0),
-            ("stamp.wav", CUES[3] + 2.4, -11.0),
-            ("click.wav", CUES[5] + 0.95, -12.0),
-            ("click.wav", CUES[5] + 1.1, -12.0),
-            ("pop.wav", CUES[5] + 1.38, -12.0),
-            ("click.wav", CUES[8] + 1.81, -12.0),
-            ("click.wav", CUES[8] + 1.91, -12.0),
-            ("click.wav", CUES[8] + 2.66, -12.0),
-            ("stamp.wav", CUES[10] + 1.35, -12.0),
-            ("click.wav", CUES[11] + 1.28, -12.0),
-            ("boom.wav", CUES[13], -14.0),
+            ("click.wav", CUES[1] + 4.12, -14.0),
+            ("click.wav", CUES[2] + 3.68, -14.0),
+            ("boom.wav", CUES[3] + 0.6, -15.0),
+            ("stamp.wav", CUES[3] + 2.4, -13.0),
+            ("click.wav", CUES[5] + 0.95, -14.0),
+            ("click.wav", CUES[5] + 1.1, -14.0),
+            ("pop.wav", CUES[5] + 1.38, -14.0),
+            ("click.wav", CUES[8] + 1.81, -14.0),
+            ("click.wav", CUES[8] + 1.91, -14.0),
+            ("click.wav", CUES[8] + 2.66, -14.0),
+            ("stamp.wav", CUES[10] + 1.35, -14.0),
+            ("click.wav", CUES[11] + 1.28, -14.0),
+            ("boom.wav", CUES[13], -16.0),
         ] {
             tracks.push(AudioTrack::new(name, Second(at)..Eof).gain_db(gain));
         }
         for i in 0..4 {
-            tracks.push(AudioTrack::new("pop.wav", Second(CUES[4] + 0.6 + i as f32 * 0.3)..Eof).gain_db(-15.));
-            tracks.push(AudioTrack::new("thud.wav", Second(CUES[12] + 0.6 + i as f32 * 0.6)..Eof).gain_db(-17.));
+            tracks.push(AudioTrack::new("pop.wav", Second(CUES[4] + 0.6 + i as f32 * 0.3)..Eof).gain_db(-17.));
+            tracks.push(AudioTrack::new("thud.wav", Second(CUES[12] + 0.6 + i as f32 * 0.6)..Eof).gain_db(-19.));
         }
         AudioMap::from(tracks)
     }

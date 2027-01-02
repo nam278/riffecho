@@ -14,7 +14,6 @@ use std::sync::LazyLock;
 include_media_dir!(pub struct RiffechoPromoMedia, "media", stereo);
 
 pub mod full;
-pub mod real;
 
 pub const WIDTH: usize = 1920;
 pub const HEIGHT: usize = 1080;

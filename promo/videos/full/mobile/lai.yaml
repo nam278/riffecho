@@ -1,0 +1,10 @@
+appId: com.riffecho.app
+---
+- extendedWaitUntil:
+    visible: "Chép câu 19"
+    timeout: 10000
+- tapOn: "Chép câu 19"
+- inputText: "Listen, buddy, if you don't log off this game immediately, I am going to fly over to your house,"
+- tapOn: "Kiểm tra"
+- waitForAnimationToEnd:
+    timeout: 3500

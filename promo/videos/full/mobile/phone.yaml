@@ -1,0 +1,4 @@
+appId: com.riffecho.app
+---
+- waitForAnimationToEnd:
+    timeout: 4500

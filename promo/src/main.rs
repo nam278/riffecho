@@ -10,7 +10,6 @@ use fframes_skia_renderer::{
     metal::SkiaMetalCtx,
 };
 use riffecho_promo::full::FullPromo;
-use riffecho_promo::real::{RealMedia, RealPromoVideo};
 use riffecho_promo::{RiffechoPromoMedia, RiffechoPromoVideo, HEIGHT, WIDTH};
 use fframes::cli::clap; // the derive below expands to `clap::...`
 use std::process::ExitCode;
@@ -26,21 +25,17 @@ struct VideoArgs {
 fn main() -> ExitCode {
     let args = cli::parse::<VideoArgs>();
     let media = RiffechoPromoMedia::prepare().expect("media");
-    // Three cuts live in this crate; the newest one is the default.
+    // Two cuts live in this crate; the full tour is the default.
     match std::env::var("RIFF_CUT").as_deref() {
         Err(_) | Ok("full") => {
-            let clips = MediaDirectory::read_folder("video/full").expect("video/full");
+            let clips = MediaDirectory::read_folder("videos/full/clips").expect("videos/full/clips");
             let clips = clips.process_media_source().expect("clips");
             let all = CombinedMediaProvider::from([&media as &dyn MediaProvider, &clips]);
             run(&FullPromo::new(&media), &all, args)
         }
-        Ok("real") => {
-            let clips = RealMedia::new(&media, "video/panel.mp4");
-            run(&RealPromoVideo::new(&media), &clips, args)
-        }
         Ok("drawn") => run(&RiffechoPromoVideo::new(&media), &media, args),
         Ok(other) => {
-            eprintln!("RIFF_CUT={other} is not a cut: use full, real or drawn");
+            eprintln!("RIFF_CUT={other} is not a cut: use full or drawn");
             ExitCode::FAILURE
         }
     }

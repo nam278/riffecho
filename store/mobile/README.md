@@ -7,16 +7,18 @@ promo material for both platforms.
 
 | File | Screen |
 |---|---|
-| `home.png` | **Học** — paste a link or search YouTube, continue-learning card |
-| `xem.png` | **Xem** — video, bilingual EN/VI transcript with the playing sentence highlighted |
-| `luyen.png` | **Luyện** — battle panel, one-sentence card: Nghe mẫu / Ghi âm, sentence navigation |
-| `nghe-chep.png` | **Nghe chép** — typed answer checked with the word-level diff (10/11, one missing word), a Hiếm card won |
+| `home.png` | **Học** — search/YouTube Home, continue-learning card for the video |
+| `xem.png` | **Xem** — video, in-app bilingual EN/VI subtitles, transcript with the playing sentence highlighted, Dịch / Giải thích / Quiz row |
+| `luyen.png` | **Luyện** — battle panel, one-sentence card for the anchor sentence: Mẹo phát âm, Nghe mẫu / Ghi âm, sentence navigation |
+| `nghe-chep.png` | **Nghe chép** — typed answer checked with the word-level diff (15/16, one missing word `you`), a Hiếm card won |
 | `mau-cau.png` | **Mẫu câu** — everyday phrases an AI picked from the video, with Nghe / Luyện nói / Chép |
-| `hanh-trinh.png` | **Hành trình** — Tây Du Ký journey: cấp/XP/chuỗi, cards by tier, chapter list |
+| `hanh-trinh.png` | **Hành trình** — Tây Du Ký journey: cấp/XP/chuỗi, cards by tier, chapter list, 12/81 kiếp nạn |
 
-Captured from a real session on the TED talk “Grit: The Power of Passion and
-Perseverance” (`H14bBuluwB8`), app 1.9.1,
-on a clean simulator with the clock set to 9:41. Captions are live, the
-Vietnamese lines are the video's own track, the lesson was written by Google
-Gemini, and the game progress comes from the two sentences typed for the
-Nghe chép shot. Re-capture after any visible layout/copy change to these screens.
+Captured on the iPhone 18 Pro simulator (402×874 pt, 1206×2622 px), app
+**1.15.1**, from a real session on **Learn English with AVENGERS: Endgame**
+(`pPt-u983hPU`), default **Sổ tay** skin, clock set to 9:41. Captions are live;
+the lesson was written by Google Gemini in the app session; the Nghe chép
+sentence 5 was typed with the missing `you` to show the diff and the game
+reward; the screens use the stored pPt session. The Luyện and Xem shows use the
+anchor sentence around 0:28. Re-capture after any visible layout/copy change to
+these screens.

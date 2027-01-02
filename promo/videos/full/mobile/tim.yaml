@@ -1,0 +1,26 @@
+appId: com.riffecho.app
+---
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible: "Dán link hoặc tìm video YouTube…"
+    timeout: 15000
+- tapOn: "Dán link hoặc tìm video YouTube…"
+- inputText: "Learn English With TV Series"
+- tapOn: "Tìm"
+- extendedWaitUntil:
+    visible: "Loại kết quả"
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 2500
+- tapOn:
+    text: "Thêm vào hàng chờ:.*"
+    index: 0
+- waitForAnimationToEnd:
+    timeout: 1500
+- tapOn: "Đóng"
+- extendedWaitUntil:
+    visible: "Hàng chờ · 1"
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 2500

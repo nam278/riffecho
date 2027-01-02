@@ -34,7 +34,7 @@ Không tài khoản, không backend, không lưu bản ghi âm. Mọi thứ ch�
 ### Phụ đề trên trang & tra từ
 
 - Thanh phụ đề đọc-only dưới player (mặc định) hoặc lồng trong video như caption YouTube — chỉnh được font, cỡ, màu, viền chữ cho cả EN lẫn VI trong Cài đặt → Hiển thị → Phụ đề.
-- Bôi đen (hoặc click đúp) bất kỳ chữ tiếng Anh nào — trong transcript, phụ đề, hay trên mọi trang web — để tra nghĩa ngay tại chỗ. Từ đơn có phiên âm, định nghĩa, ví dụ; cụm/câu dài tới 500 ký tự chỉ lấy nghĩa tiếng Việt. Phát âm ưu tiên Google Gemini TTS nếu bật và có key, rồi Kitten TTS 2 Nano chạy trên máy nếu đã tải model (~29 MB từ Hugging Face, 10 giọng), cuối cùng là giọng hệ thống.
+- Bôi đen (hoặc click đúp) bất kỳ chữ tiếng Anh nào — trong transcript, phụ đề, hay trên mọi trang web — để tra nghĩa ngay tại chỗ. Từ đơn có phiên âm, định nghĩa, ví dụ; cụm/câu dài tới 500 ký tự chỉ lấy nghĩa tiếng Việt. Bôi cụm từ hai từ trở lên khi đã cấu hình AI để **Giải thích câu này** (bốn mục văn bản, mức CEFR A1–C2 tự khai chỉ để dẫn prompt, lưu cache AI, có **Giải thích khác**). Phát âm ưu tiên Google Gemini TTS nếu bật và có key, rồi Kitten TTS 2 Nano chạy trên máy nếu đã tải model (~29 MB từ Hugging Face, 10 giọng), cuối cùng là giọng hệ thống.
 - Dịch EN–VI tuỳ chọn dưới mỗi câu: **Tự động** (phụ đề VI sẵn của YouTube → YouTube tự dịch → trên máy), hoặc chỉ dùng AI khi bạn bật **Ưu tiên AI**.
 
 ### Hỏi AI (`/btw`)
@@ -112,9 +112,9 @@ Những điều còn lại luôn ở trên máy:
 | --- | --- |
 | ![Câu giao tiếp có thật trong video, nghe lại và nói theo](store/assets/screenshot-lesson.png) | ![Tra từ và /btw hỏi nhanh ngay trong popup](store/assets/screenshot-popup.png) |
 
-| **Phụ đề** |
-| --- |
-| ![Chỉnh font, weight, màu, cỡ và kiểu viền cho phụ đề EN/VI](store/assets/screenshot-style.png) |
+| **Cài đặt: bốn tab Chung, Hiển thị, Luyện tập, AI** | **Quiz hiểu bài và giải thích câu** |
+| --- | --- |
+| ![Bốn tab Cài đặt với bản dịch, phụ đề và transcript](store/assets/screenshot-style.png) | ![Quiz 3 câu và phần giải thích câu trên thanh phụ đề](store/assets/screenshot-quiz.png) |
 
 ## Ứng dụng mobile
 
@@ -190,7 +190,7 @@ Bộ package để submit nằm trong [`store/`](store/) — thứ tự upload x
 - **Privacy practices:** [`store/privacy-practices.md`](store/privacy-practices.md)
 - **Checklist submit:** [`store/submission-checklist.md`](store/submission-checklist.md)
 
-Package hiện tại là **1.49.0** (`pnpm zip`). Trước khi upload bản mới, kiểm tra trạng thái duyệt trong Chrome Web Store Developer Dashboard.
+Package hiện tại là **1.49.1** (`pnpm zip`). Trước khi upload bản mới, kiểm tra trạng thái duyệt trong Chrome Web Store Developer Dashboard.
 
 ## License
 
