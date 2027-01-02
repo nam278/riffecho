@@ -96,6 +96,9 @@ export type SettingsSectionsProps = {
   onPageSubtitleInVideoChange: (inVideo: boolean) => void;
   pageSubtitleStyle: PageSubtitleStyle;
   onPageSubtitleStyleChange: (style: PageSubtitleStyle) => void;
+  /** Recovery toggle for the external-subtitle floating button (#287). */
+  externalSubtitle: boolean;
+  onExternalSubtitleChange: (enabled: boolean) => void;
   transcriptStyle: TranscriptStyle;
   onTranscriptStyleChange: (style: TranscriptStyle) => void;
   translation: TranslationSettings;
