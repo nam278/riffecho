@@ -13,7 +13,7 @@ import { turns, validEntries } from '@/state/kept-list';
 
 export const PLAYLISTS_KEY = 'mobile:playlists';
 export const MAX_PLAYLISTS = 10;
-/** Above the videos the app can keep (200 stored + 20 without sentences). */
+/** Above the videos the app can keep (100 stored + 20 without sentences). */
 const MAX_MARKS = 300;
 
 const time = z.number().finite().nonnegative();

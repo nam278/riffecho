@@ -58,14 +58,17 @@ import {
 import { clockMs, listPlace } from '@/state/youtube-format';
 import { useBackDismiss } from '@/app/use-back';
 import { BtwSheet } from '@/screens/BtwSheet';
-import { ROW_CARD, ROW_DELETE, ROW_TAP } from '@/screens/card-row';
+import { ROW_ACTION, ROW_CARD, ROW_TAP } from '@/screens/card-row';
 import { LookupSheet } from '@/screens/LookupSheet';
 import { ProgressBar } from '@/screens/ProgressBar';
 import { ListPanel } from '@/screens/ListPanel';
 import { PlaylistResumeBar } from '@/screens/PlaylistResume';
 import { QueueSheet } from '@/screens/QueueSheet';
 import { SearchResults, SECTION_TITLE } from '@/screens/SearchResults';
-import { ROW_THUMB, type VideoOpening } from '@/screens/YoutubeCards';
+import {
+  ROW_THUMB_BESIDE,
+  type VideoOpening,
+} from '@/screens/YoutubeCards';
 import {
   createBrowseMemory,
   playlistOpen,
@@ -98,6 +101,9 @@ import {
   type YoutubePlaylist,
   type YoutubeSearchItem,
 } from '@/state/youtube-search';
+
+/** Gần đây rows per page (10); the continue card stays above the pages. */
+const RECENTS_PAGE_SIZE = 10;
 
 const FAILURE_COPY: Partial<
   Record<TranscriptFailureReason | 'invalid-url', string>
@@ -272,12 +278,14 @@ export function HomeScreen({
   // Đóng removes itself: focus moves to the heading that replaces the
   // results (never the input, which would pop the keyboard).
   const recentsHeadingRef = useRef<HTMLHeadingElement | null>(null);
+  const recentListHeadingRef = useRef<HTMLHeadingElement | null>(null);
   const focusRecentsRef = useRef(false);
   const mainRef = useRef<HTMLElement | null>(null);
   // The channel or playlist row to focus again when its view closes.
   const returnRowRef = useRef<string | null>(null);
   const headerActionsRef = useRef<HTMLDivElement | null>(null);
   const [recents, setRecents] = useState<RecentItem[]>([]);
+  const [recentPage, setRecentPage] = useState(0);
   const [resumeMode, setResumeMode] = useState<PracticeMode | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   // **Học tiếp** in flight; going back drops it.
@@ -736,6 +744,24 @@ export function HomeScreen({
   };
 
   const [first, ...rest] = recents;
+  const recentPageCount = Math.max(
+    1,
+    Math.ceil(rest.length / RECENTS_PAGE_SIZE),
+  );
+  const shownRecentPage = Math.min(recentPage, recentPageCount - 1);
+  const pageRest = rest.slice(
+    shownRecentPage * RECENTS_PAGE_SIZE,
+    (shownRecentPage + 1) * RECENTS_PAGE_SIZE,
+  );
+  const changeRecentPage = (next: number) => {
+    setRecentPage(next);
+    recentListHeadingRef.current?.scrollIntoView?.({ block: 'start' });
+  };
+  useEffect(() => {
+    if (recentPage > recentPageCount - 1) {
+      setRecentPage(recentPageCount - 1);
+    }
+  }, [recentPage, recentPageCount]);
   const recentsInert = pending !== null && pending.kind !== 'search';
   const rowProps = (item: RecentItem) => ({
     confirmDelete: confirmDeleteId === rowId(item),
@@ -1085,14 +1111,52 @@ export function HomeScreen({
 
           {rest.length > 0 ? (
             <section>
-              <h2 className={`mb-2 ${SECTION_TITLE}`}>Gần đây</h2>
+              <h2
+                className={`mb-2 outline-none ${SECTION_TITLE}`}
+                ref={recentListHeadingRef}
+                tabIndex={-1}
+              >
+                Gần đây
+              </h2>
               <ul className="flex flex-col gap-2">
-                {rest.map((item) => (
+                {pageRest.map((item) => (
                   <li key={rowId(item)}>
                     <RecentCard {...rowProps(item)} />
                   </li>
                 ))}
               </ul>
+              {recentPageCount > 1 ? (
+                <nav
+                  aria-label="Phân trang Gần đây"
+                  className="mt-2 flex items-center gap-2"
+                >
+                  <Button
+                    className="min-h-11 flex-1 px-2 text-sm"
+                    disabled={shownRecentPage === 0}
+                    onClick={() => changeRecentPage(shownRecentPage - 1)}
+                    type="button"
+                    variant="outline"
+                  >
+                    Trang trước
+                  </Button>
+                  <span
+                    aria-live="polite"
+                    className="shrink-0 text-xs font-bold text-muted-foreground tabular-nums"
+                    data-recents-page=""
+                  >
+                    Trang {shownRecentPage + 1}/{recentPageCount}
+                  </span>
+                  <Button
+                    className="min-h-11 flex-1 px-2 text-sm"
+                    disabled={shownRecentPage >= recentPageCount - 1}
+                    onClick={() => changeRecentPage(shownRecentPage + 1)}
+                    type="button"
+                    variant="outline"
+                  >
+                    Trang sau
+                  </Button>
+                </nav>
+              ) : null}
             </section>
           ) : null}
         </>
@@ -1237,9 +1301,13 @@ function RowPicture({ item }: { item: RecentItem }) {
   return (
     <span className="relative block shrink-0">
       {item.thumbnailUrl !== '' ? (
-        <img alt="" className={`block ${ROW_THUMB}`} src={item.thumbnailUrl} />
+        <img
+          alt=""
+          className={`block ${ROW_THUMB_BESIDE}`}
+          src={item.thumbnailUrl}
+        />
       ) : (
-        <span className={`block ${ROW_THUMB}`} />
+        <span className={`block ${ROW_THUMB_BESIDE}`} />
       )}
       <span
         className={`absolute bottom-0.5 left-0.5 rounded px-1 text-[0.6875rem] leading-4 font-bold ${
@@ -1306,12 +1374,12 @@ function RecentCard({
   }`;
   return (
     <div className={ROW_CARD}>
-      <div className="flex items-center">
+      <div className="flex items-stretch">
         <button
           aria-disabled={inert || undefined}
           aria-label={openLabel}
           // Large text on a small phone: the words move under the picture.
-          className={`${ROW_TAP} flex-wrap`}
+          className={`${ROW_TAP} flex-wrap self-stretch`}
           data-list-row={playlist?.playlistId}
           onClick={onOpen}
           type="button"
@@ -1320,7 +1388,7 @@ function RecentCard({
           <span className="min-w-0 grow basis-24">
             {playlist ? (
               <>
-                <span className="line-clamp-1 text-sm leading-snug font-bold">
+                <span className="line-clamp-2 text-sm leading-snug font-bold break-words">
                   {listName}
                 </span>
                 <span className="block truncate text-xs">{item.title}</span>
@@ -1336,7 +1404,7 @@ function RecentCard({
               </>
             ) : (
               <>
-                <span className="line-clamp-2 text-sm leading-snug font-bold">
+                <span className="line-clamp-3 text-sm leading-snug font-bold break-words">
                   {item.title}
                 </span>
                 <span
@@ -1351,33 +1419,36 @@ function RecentCard({
             ) : null}
           </span>
         </button>
-        <Button
-          aria-label={pinLabel}
-          aria-pressed={item.pinned === true}
-          className={ROW_DELETE}
-          disabled={inert}
-          onClick={onTogglePin}
-          size="icon"
-          type="button"
-          variant="ghost"
-        >
-          <Pin
-            aria-hidden="true"
-            className={`size-5 ${item.pinned ? 'fill-current' : ''}`}
-          />
-        </Button>
-        <Button
-          aria-label={
-            playlist ? `Xoá playlist ${listName}` : `Xoá ${item.title}`
-          }
-          className={ROW_DELETE}
-          onClick={onDeleteAsk}
-          size="icon"
-          type="button"
-          variant="ghost"
-        >
-          <Trash2 aria-hidden="true" className="size-5" />
-        </Button>
+        {/* Stacked vertically so the bilingual titles keep the width. */}
+        <div className="mr-1 flex shrink-0 flex-col">
+          <Button
+            aria-label={pinLabel}
+            aria-pressed={item.pinned === true}
+            className={ROW_ACTION}
+            disabled={inert}
+            onClick={onTogglePin}
+            size="icon"
+            type="button"
+            variant="ghost"
+          >
+            <Pin
+              aria-hidden="true"
+              className={`size-5 ${item.pinned ? 'fill-current' : ''}`}
+            />
+          </Button>
+          <Button
+            aria-label={
+              playlist ? `Xoá playlist ${listName}` : `Xoá ${item.title}`
+            }
+            className={ROW_ACTION}
+            onClick={onDeleteAsk}
+            size="icon"
+            type="button"
+            variant="ghost"
+          >
+            <Trash2 aria-hidden="true" className="size-5" />
+          </Button>
+        </div>
       </div>
       {confirmDelete ? (
         <div className="mx-2 mb-2 flex items-center gap-2 rounded-lg bg-destructive/10 px-3 py-2 text-sm">

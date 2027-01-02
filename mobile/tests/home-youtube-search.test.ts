@@ -709,6 +709,62 @@ describe('Home recents', () => {
     );
   });
 
+  it('stacks pin and delete vertically and gives the title three lines', async () => {
+    const container = await renderHome(undefined, ['v1']);
+    const pin = button(container, 'Ghim video Video v1');
+    const trash = button(container, 'Xoá Video v1');
+    const column = pin?.parentElement;
+    expect(column?.className).toContain('flex-col');
+    expect(column?.contains(trash!)).toBe(true);
+    expect(
+      button(container, 'Mở video Video v1')?.querySelector('.line-clamp-3')
+        ?.textContent,
+    ).toBe('Video v1');
+    expect(trash?.className).toContain('min-h-11');
+    expect(trash?.className).toContain('min-w-11');
+  });
+
+  it('paginates Gần đây ten rows per page', async () => {
+    const ids = Array.from({ length: 26 }, (_, i) =>
+      String(i).padStart(11, '0'),
+    );
+    const container = await renderHome(undefined, ids);
+    const rows = () => [
+      ...container.querySelectorAll<HTMLButtonElement>(
+        'button[aria-label^="Mở video "]',
+      ),
+    ];
+    const pager = () =>
+      container.querySelector('[data-recents-page]')?.textContent;
+
+    // The continue card plus the first ten Gần đây rows.
+    expect(rows()).toHaveLength(11);
+    expect(pager()).toBe('Trang 1/3');
+    expect(
+      buttonByText(container, 'Trang trước')?.hasAttribute('disabled'),
+    ).toBe(true);
+
+    await click(buttonByText(container, 'Trang sau'));
+    expect(pager()).toBe('Trang 2/3');
+    expect(rows()).toHaveLength(11);
+    expect(rows()[0]?.getAttribute('aria-label')).toBe(
+      `Mở video Video ${ids[0]}`,
+    );
+    expect(rows()[1]?.getAttribute('aria-label')).toBe(
+      `Mở video Video ${ids[11]}`,
+    );
+
+    await click(buttonByText(container, 'Trang sau'));
+    expect(pager()).toBe('Trang 3/3');
+    expect(rows()).toHaveLength(6);
+    expect(
+      buttonByText(container, 'Trang sau')?.hasAttribute('disabled'),
+    ).toBe(true);
+
+    await click(buttonByText(container, 'Trang trước'));
+    expect(pager()).toBe('Trang 2/3');
+  });
+
   it('a search clears an armed delete confirm', async () => {
     answerSearch();
     const container = await renderHome(undefined, ['v1']);

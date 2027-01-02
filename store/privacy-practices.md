@@ -252,8 +252,8 @@ a video in Xem, also while the setting is off. Previous, next and the list under
 the video read the open playlist or channel on the learner's tap. Thumbnails
 and channel avatars load from YouTube's image servers. Results are memory-only;
 no search history is stored. A video the learner opens is kept in **Gần đây** on
-the device until deleted (up to 200 videos / 30 MB, the oldest removed first;
-the 50 most recent are listed). A video studied only inside a playlist has no
+the device until deleted (up to 100 videos / 30 MB, the oldest removed first;
+the kept videos are listed in pages of ten, **Tiếp tục học** on top). A video studied only inside a playlist has no
 row of its own: deleting the playlist row keeps it, **Xoá toàn bộ dữ liệu**
 removes it, and so does the limit. A studied playlist is kept on the device as one
 entry (id, title, channel, video count, current video with its title, thumbnail

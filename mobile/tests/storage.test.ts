@@ -129,7 +129,7 @@ describe('createMobileStorage', () => {
     );
   });
 
-  it('keeps up to 200 videos and 30 MB of them', async () => {
+  it('keeps up to 100 videos and 30 MB of them', async () => {
     const storage = createMobileStorage(createIndexedDbArea(dbName));
     // About 200 KB each: 40 of them are past the extension's 5 MB.
     const record = (n: number) => ({
@@ -151,7 +151,7 @@ describe('createMobileStorage', () => {
     for (let n = 0; n < 40; n += 1) await storage.putVideo(record(n));
 
     expect((await storage.getIndex()).videoIds).toHaveLength(40);
-    expect(MOBILE_STORAGE_LIMITS.maxVideos).toBe(200);
+    expect(MOBILE_STORAGE_LIMITS.maxVideos).toBe(100);
     expect(MOBILE_STORAGE_LIMITS.maxLessons).toBe(100);
     expect(MOBILE_STORAGE_LIMITS.maxVideoBytes).toBe(30 * 1024 * 1024);
   });
