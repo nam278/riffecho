@@ -13,6 +13,7 @@ import {
   CircleAlert,
   FileText,
   Loader2,
+  Trash2,
   Upload,
   X,
 } from 'lucide-react';
@@ -28,14 +29,21 @@ import {
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Slider } from '@/components/ui/slider';
 import { PageLookupOverlay } from '@/features/lookup/components/PageLookupOverlay';
 import {
   EXTERNAL_SUBTITLE_MAX_FILE_BYTES,
+  EXTERNAL_SUBTITLE_OFFSET_MAX_SECONDS,
+  EXTERNAL_SUBTITLE_OFFSET_MIN_SECONDS,
   ExternalSubtitleError,
+  clampExternalSubtitleOffset,
   externalSubtitleErrorCopy,
+  externalSubtitleOffsetDirection,
+  formatExternalSubtitleOffset,
   inspectExternalSubtitleFile,
   parseExternalSubtitle,
-  selectExternalSubtitleCue,
+  selectExternalSubtitleCueAt,
   type ExternalSubtitleCue,
   type ExternalSubtitleTrack,
   type ExternalSubtitleZipEntry,
@@ -49,6 +57,29 @@ import { resolveTheme, type ResolvedTheme } from '@/lib/theme';
 import { cn } from '@/lib/utils';
 
 const DARK_QUERY = '(prefers-color-scheme: dark)';
+const OFFSET_SLIDER_LIMIT_SECONDS = 30;
+const OFFSET_STEP_SECONDS = 0.1;
+
+const OFFSET_DIRECTION_COPY: Record<
+  ReturnType<typeof externalSubtitleOffsetDirection>,
+  string
+> = {
+  later: 'trễ hơn',
+  earlier: 'sớm hơn',
+  exact: 'khớp',
+};
+
+function formatOffsetInput(offsetSeconds: number): string {
+  return String(clampExternalSubtitleOffset(offsetSeconds));
+}
+
+function firstSliderValue(value: number | readonly number[]): number | null {
+  if (typeof value === 'number') {
+    return value;
+  }
+  const first = value[0];
+  return typeof first === 'number' ? first : null;
+}
 
 function lineVariables(
   line: 'en' | 'vi',
@@ -75,13 +106,21 @@ export function ExternalSubtitleSurface({
   settings,
   shadowRoot,
   track,
+  offsetSeconds,
+  saveError,
   onTrackChange,
+  onOffsetChange,
+  onRemoveTrack,
 }: {
   video: HTMLVideoElement;
   settings: ExternalSubtitleSettings;
   shadowRoot: ShadowRoot | null;
   track: ExternalSubtitleTrack | null;
+  offsetSeconds: number;
+  saveError: string | null;
   onTrackChange: (track: ExternalSubtitleTrack | null) => void;
+  onOffsetChange: (offsetSeconds: number) => void;
+  onRemoveTrack: () => void;
 }) {
   const [prefersDark, setPrefersDark] = useState(
     () => window.matchMedia(DARK_QUERY).matches,
@@ -95,10 +134,14 @@ export function ExternalSubtitleSurface({
   >(null);
   const [zipName, setZipName] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
+  const [offsetInput, setOffsetInput] = useState(() =>
+    formatOffsetInput(offsetSeconds),
+  );
   const hasOverlay = active !== null;
 
   const videoRef = useRef(video);
   videoRef.current = video;
+  const offsetInputFocusedRef = useRef(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const buttonRef = useRef<HTMLButtonElement | null>(null);
   const popoverRef = useRef<HTMLDivElement | null>(null);
@@ -114,6 +157,21 @@ export function ExternalSubtitleSurface({
     return () => media.removeEventListener('change', sync);
   }, []);
 
+  // Keep the number input in sync with the applied offset unless the learner
+  // is typing in it (avoids rewriting "1." to "1" mid-edit).
+  useEffect(() => {
+    if (!offsetInputFocusedRef.current) {
+      setOffsetInput(formatOffsetInput(offsetSeconds));
+    }
+  }, [offsetSeconds]);
+
+  // Reset the field whenever the active track changes or is removed; offset
+  // changes alone keep the learner's in-progress text.
+  useEffect(() => {
+    offsetInputFocusedRef.current = false;
+    setOffsetInput(formatOffsetInput(offsetSeconds));
+  }, [track]);
+
   // Follow the video clock: rAF while playing, video events while paused.
   useEffect(() => {
     let raf: number | null = null;
@@ -124,7 +182,11 @@ export function ExternalSubtitleSurface({
       const current =
         track === null
           ? null
-          : selectExternalSubtitleCue(track.cues, video.currentTime * 1000);
+          : selectExternalSubtitleCueAt(
+              track.cues,
+              video.currentTime * 1000,
+              offsetSeconds,
+            );
       const nextKey = cueKey(current);
       if (nextKey !== lastKey) {
         lastKey = nextKey;
@@ -185,7 +247,7 @@ export function ExternalSubtitleSurface({
         video.removeEventListener(name, onTimeEvent);
       }
     };
-  }, [video, track]);
+  }, [video, track, offsetSeconds]);
 
   // The learner playing the video again takes ownership from lookup.
   useEffect(() => {
@@ -401,6 +463,11 @@ export function ExternalSubtitleSurface({
   const lookupEnabled =
     settings.lookup.lookupEnabled &&
     (settings.lookup.lookupSelection || settings.lookup.lookupDoubleClick);
+  const clampedOffset = clampExternalSubtitleOffset(offsetSeconds);
+  const sliderOffset = Math.min(
+    OFFSET_SLIDER_LIMIT_SECONDS,
+    Math.max(-OFFSET_SLIDER_LIMIT_SECONDS, clampedOffset),
+  );
 
   return (
     <div
@@ -574,14 +641,112 @@ export function ExternalSubtitleSurface({
                   : track.name}
             </span>
             {!loading && track !== null ? (
-              <Badge
-                className="h-4 px-1.5 text-[10px] font-black"
-                variant="secondary"
-              >
-                Đang dùng
-              </Badge>
+              <>
+                <Badge
+                  className="h-4 shrink-0 px-1.5 text-[10px] font-black"
+                  variant="secondary"
+                >
+                  Đang dùng
+                </Badge>
+                <Button
+                  aria-label="Xoá phụ đề hiện tại"
+                  className="h-7 shrink-0 gap-1 px-1.5 text-[11px] font-black text-destructive hover:bg-destructive/10 hover:text-destructive"
+                  onClick={() => {
+                    setError(null);
+                    setZipEntries(null);
+                    setZipName(null);
+                    onRemoveTrack();
+                  }}
+                  size="sm"
+                  title="Xoá phụ đề hiện tại"
+                  type="button"
+                  variant="ghost"
+                >
+                  <Trash2 aria-hidden="true" className="size-3.5" />
+                  Xoá
+                </Button>
+              </>
             ) : null}
           </div>
+
+          {track !== null ? (
+            <div className="flex flex-col gap-1.5 rounded-md border-2 border-foreground/15 bg-muted/40 px-2 py-1.5">
+              <div className="flex min-w-0 items-center justify-between gap-2">
+                <span className="text-[11px] font-black tracking-[0.08em] text-muted-foreground uppercase">
+                  Lệch thời gian
+                </span>
+                <span className="flex shrink-0 items-baseline gap-1">
+                  <span className="font-mono text-xs font-bold text-foreground">
+                    {formatExternalSubtitleOffset(clampedOffset)}
+                  </span>
+                  <span className="text-[10px] font-bold text-muted-foreground">
+                    {OFFSET_DIRECTION_COPY[
+                      externalSubtitleOffsetDirection(clampedOffset)
+                    ]}
+                  </span>
+                </span>
+              </div>
+              <Slider
+                aria-label="Tinh chỉnh lệch thời gian"
+                max={OFFSET_SLIDER_LIMIT_SECONDS}
+                min={-OFFSET_SLIDER_LIMIT_SECONDS}
+                onValueChange={(next) => {
+                  const parsed = firstSliderValue(next);
+                  if (parsed !== null) {
+                    onOffsetChange(parsed);
+                  }
+                }}
+                step={OFFSET_STEP_SECONDS}
+                value={[sliderOffset]}
+              />
+              <div className="flex items-center gap-1.5">
+                <Input
+                  aria-label="Lệch thời gian (giây)"
+                  className="h-7 w-20 font-mono text-[11px] font-bold"
+                  inputMode="decimal"
+                  max={EXTERNAL_SUBTITLE_OFFSET_MAX_SECONDS}
+                  min={EXTERNAL_SUBTITLE_OFFSET_MIN_SECONDS}
+                  onBlur={() => {
+                    offsetInputFocusedRef.current = false;
+                    setOffsetInput(formatOffsetInput(clampedOffset));
+                  }}
+                  onChange={(event) => {
+                    const raw = event.currentTarget.value;
+                    setOffsetInput(raw);
+                    if (raw.trim() === '') {
+                      return;
+                    }
+                    const parsed = Number(raw);
+                    if (Number.isFinite(parsed)) {
+                      onOffsetChange(parsed);
+                    }
+                  }}
+                  onFocus={() => {
+                    offsetInputFocusedRef.current = true;
+                  }}
+                  step={OFFSET_STEP_SECONDS}
+                  type="number"
+                  value={offsetInput}
+                />
+                <span className="text-[10px] font-bold text-muted-foreground">
+                  giây
+                </span>
+                <Button
+                  className="ml-auto h-7 px-2 text-[11px] font-black"
+                  disabled={clampedOffset === 0}
+                  onClick={() => {
+                    setOffsetInput('0');
+                    onOffsetChange(0);
+                  }}
+                  size="sm"
+                  type="button"
+                  variant="ghost"
+                >
+                  Đặt lại 0
+                </Button>
+              </div>
+            </div>
+          ) : null}
 
           <div
             className={cn(
@@ -636,6 +801,19 @@ export function ExternalSubtitleSurface({
                 className="mt-0.5 size-3.5 shrink-0"
               />
               <span className="min-w-0 flex-1">{error}</span>
+            </p>
+          ) : null}
+
+          {saveError !== null ? (
+            <p
+              className="flex items-start gap-1.5 rounded-md border-2 border-destructive/40 bg-destructive/10 px-2 py-1.5 text-[11px] leading-snug font-bold text-destructive"
+              role="alert"
+            >
+              <CircleAlert
+                aria-hidden="true"
+                className="mt-0.5 size-3.5 shrink-0"
+              />
+              <span className="min-w-0 flex-1">{saveError}</span>
             </p>
           ) : null}
 

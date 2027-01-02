@@ -1,0 +1,288 @@
+/**
+ * Background handlers for saved external subtitles: load/save/delete/clear
+ * validate records, apply LRU eviction and keep the content script decoupled
+ * from the extension-owned IndexedDB.
+ */
+import { describe, expect, it } from 'vitest';
+
+import type { ExternalSubtitleTrack } from '@/lib/external-subtitle';
+import {
+  EXTERNAL_SUBTITLE_SAVED_MAX_PAGES,
+  type ExternalSubtitleSavedMeta,
+  type ExternalSubtitleSavedRecord,
+} from '@/lib/external-subtitle-saved';
+import {
+  createExternalSubtitleSavedHandlers,
+  type ExternalSubtitleSavedStore,
+} from '@/entrypoints/background/external-subtitle-saved';
+
+function track(text = 'Hello'): ExternalSubtitleTrack {
+  return {
+    name: 'movie.srt',
+    cues: [{ startMs: 1_000, endMs: 2_000, text }],
+  };
+}
+
+function fixtureRecord(
+  pageKey = 'https://films.example/watch/1',
+): ExternalSubtitleSavedRecord {
+  return {
+    version: 1,
+    pageKey,
+    primary: track(),
+    offsetSeconds: 0,
+    updatedAt: 10,
+  };
+}
+
+function createFakeStore(initial?: {
+  records?: ExternalSubtitleSavedRecord[];
+  meta?: ExternalSubtitleSavedMeta[];
+}) {
+  const records = new Map<string, unknown>();
+  const meta = new Map<string, ExternalSubtitleSavedMeta>();
+  for (const record of initial?.records ?? []) {
+    records.set(record.pageKey, record);
+  }
+  for (const entry of initial?.meta ?? []) {
+    meta.set(entry.pageKey, entry);
+  }
+  const calls: string[] = [];
+  let failNext = false;
+  const store: ExternalSubtitleSavedStore = {
+    get: async (pageKey) => {
+      calls.push(`get:${pageKey}`);
+      if (failNext) throw new Error('boom');
+      return records.get(pageKey) ?? null;
+    },
+    listMeta: async () => {
+      calls.push('listMeta');
+      if (failNext) throw new Error('boom');
+      return [...meta.values()];
+    },
+    put: async (record, entry, evict) => {
+      calls.push(`put:${record.pageKey}:evict=${evict.join(',')}`);
+      if (failNext) throw new Error('boom');
+      for (const key of evict) {
+        records.delete(key);
+        meta.delete(key);
+      }
+      records.set(record.pageKey, record);
+      meta.set(entry.pageKey, entry);
+    },
+    remove: async (pageKey) => {
+      calls.push(`remove:${pageKey}`);
+      if (failNext) throw new Error('boom');
+      records.delete(pageKey);
+      meta.delete(pageKey);
+    },
+    clear: async () => {
+      calls.push('clear');
+      if (failNext) throw new Error('boom');
+      records.clear();
+      meta.clear();
+    },
+  };
+  return {
+    store,
+    records,
+    meta,
+    calls,
+    failNext: (value: boolean) => {
+      failNext = value;
+    },
+  };
+}
+
+describe('external subtitle saved background handlers', () => {
+  it('loads a valid record by normalized page key and drops corrupt ones', async () => {
+    const fake = createFakeStore({
+      records: [
+        {
+          ...fixtureRecord('https://films.example/watch/1'),
+          offsetSeconds: 2.5,
+        },
+      ],
+    });
+    fake.records.set(
+      'https://films.example/watch/broken',
+      { version: 1, pageKey: 'https://films.example/watch/broken' },
+    );
+    const handlers = createExternalSubtitleSavedHandlers(fake.store, {
+      now: () => 100,
+    });
+
+    const found = await handlers.load(
+      'https://Films.Example/watch/1#t=10',
+    );
+    expect(found).toEqual({
+      ok: true,
+      record: { ...fixtureRecord(), offsetSeconds: 2.5 },
+    });
+
+    const corrupt = await handlers.load('https://films.example/watch/broken');
+    expect(corrupt).toEqual({ ok: true, record: null });
+    expect(fake.records.has('https://films.example/watch/broken')).toBe(false);
+
+    expect(await handlers.load('https://films.example/missing')).toEqual({
+      ok: true,
+      record: null,
+    });
+    expect(await handlers.load('chrome://extensions')).toEqual({
+      ok: false,
+      error: 'invalid',
+    });
+  });
+
+  it('saves a validated record with stamped time and clamped offset', async () => {
+    const fake = createFakeStore();
+    const handlers = createExternalSubtitleSavedHandlers(fake.store, {
+      now: () => 7_777,
+    });
+
+    const response = await handlers.save({
+      type: 'SAVE_EXTERNAL_SUBTITLE_SAVED',
+      pageKey: 'https://Films.Example/watch/2#x',
+      primary: track(),
+      offsetSeconds: -99_999,
+    });
+    expect(response).toEqual({ ok: true });
+    expect(fake.records.get('https://films.example/watch/2')).toEqual({
+      version: 1,
+      pageKey: 'https://films.example/watch/2',
+      primary: track(),
+      offsetSeconds: -3600,
+      updatedAt: 7_777,
+    });
+    expect(fake.meta.get('https://films.example/watch/2')?.updatedAt).toBe(
+      7_777,
+    );
+    expect(
+      fake.meta.get('https://films.example/watch/2')?.bytes,
+    ).toBeGreaterThan(0);
+  });
+
+  it('evicts the least recently used pages when saving past the page cap', async () => {
+    const existing = Array.from(
+      { length: EXTERNAL_SUBTITLE_SAVED_MAX_PAGES },
+      (_, index) => {
+        const pageKey = `https://films.example/watch/${index}`;
+        return {
+          record: fixtureRecord(pageKey),
+          meta: { pageKey, updatedAt: index, bytes: 100 },
+        };
+      },
+    );
+    const fake = createFakeStore({
+      records: existing.map((entry) => entry.record),
+      meta: existing.map((entry) => entry.meta),
+    });
+    const handlers = createExternalSubtitleSavedHandlers(fake.store, {
+      now: () => 99,
+    });
+
+    const response = await handlers.save({
+      type: 'SAVE_EXTERNAL_SUBTITLE_SAVED',
+      pageKey: 'https://films.example/watch/new',
+      primary: track(),
+      offsetSeconds: 0,
+    });
+    expect(response).toEqual({ ok: true });
+    expect(fake.records.has('https://films.example/watch/0')).toBe(false);
+    expect(fake.meta.has('https://films.example/watch/0')).toBe(false);
+    expect(fake.records.size).toBe(EXTERNAL_SUBTITLE_SAVED_MAX_PAGES);
+  });
+
+  it('rejects invalid or oversized saves without touching the store', async () => {
+    const fake = createFakeStore();
+    const handlers = createExternalSubtitleSavedHandlers(fake.store, {
+      now: () => 5,
+    });
+
+    expect(
+      await handlers.save({
+        type: 'SAVE_EXTERNAL_SUBTITLE_SAVED',
+        pageKey: 'not a url',
+        primary: track(),
+        offsetSeconds: 0,
+      }),
+    ).toEqual({ ok: false, error: 'invalid' });
+
+    expect(
+      await handlers.save({
+        type: 'SAVE_EXTERNAL_SUBTITLE_SAVED',
+        pageKey: 'https://films.example/watch/1',
+        primary: track('x'.repeat(1_600_000)),
+        offsetSeconds: 0,
+      }),
+    ).toEqual({ ok: false, error: 'too-large' });
+    expect(fake.calls).toEqual([]);
+  });
+
+  it('deletes one page and clears the whole store', async () => {
+    const fake = createFakeStore({
+      records: [
+        fixtureRecord('https://films.example/watch/1'),
+        fixtureRecord('https://films.example/watch/2'),
+      ],
+      meta: [
+        {
+          pageKey: 'https://films.example/watch/1',
+          updatedAt: 1,
+          bytes: 100,
+        },
+        {
+          pageKey: 'https://films.example/watch/2',
+          updatedAt: 2,
+          bytes: 100,
+        },
+      ],
+    });
+    const handlers = createExternalSubtitleSavedHandlers(fake.store, {
+      now: () => 1,
+    });
+
+    expect(
+      await handlers.remove('https://films.example/watch/1#hash'),
+    ).toEqual({ ok: true });
+    expect(fake.records.has('https://films.example/watch/1')).toBe(false);
+    expect(fake.records.has('https://films.example/watch/2')).toBe(true);
+
+    expect(await handlers.remove('nope')).toEqual({
+      ok: false,
+      error: 'invalid',
+    });
+
+    expect(await handlers.clear()).toEqual({ ok: true });
+    expect(fake.records.size).toBe(0);
+    expect(fake.meta.size).toBe(0);
+  });
+
+  it('maps store failures to unavailable without losing the caller state', async () => {
+    const fake = createFakeStore();
+    const handlers = createExternalSubtitleSavedHandlers(fake.store, {
+      now: () => 1,
+    });
+    fake.failNext(true);
+
+    expect(await handlers.load('https://films.example/watch/1')).toEqual({
+      ok: false,
+      error: 'unavailable',
+    });
+    expect(
+      await handlers.save({
+        type: 'SAVE_EXTERNAL_SUBTITLE_SAVED',
+        pageKey: 'https://films.example/watch/1',
+        primary: track(),
+        offsetSeconds: 0,
+      }),
+    ).toEqual({ ok: false, error: 'unavailable' });
+    expect(
+      await handlers.remove('https://films.example/watch/1'),
+    ).toEqual({ ok: false, error: 'unavailable' });
+    expect(await handlers.clear()).toEqual({
+      ok: false,
+      error: 'unavailable',
+    });
+  });
+});

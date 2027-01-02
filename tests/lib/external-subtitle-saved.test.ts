@@ -1,0 +1,315 @@
+import { describe, expect, it } from 'vitest';
+
+import type { ExternalSubtitleTrack } from '@/lib/external-subtitle';
+import {
+  EXTERNAL_SUBTITLE_SAVED_MAX_CUES,
+  EXTERNAL_SUBTITLE_SAVED_MAX_PAGES,
+  EXTERNAL_SUBTITLE_SAVED_MAX_RECORD_BYTES,
+  EXTERNAL_SUBTITLE_SAVED_MAX_TOTAL_BYTES,
+  EXTERNAL_SUBTITLE_SAVED_VERSION,
+  createExternalSubtitleSavedRecord,
+  externalSubtitleDeleteErrorCopy,
+  externalSubtitleSaveErrorCopy,
+  externalSubtitleSavedRecordBytes,
+  isExternalSubtitleSavedClearRequest,
+  isExternalSubtitleSavedDeleteRequest,
+  isExternalSubtitleSavedLoadRequest,
+  isExternalSubtitleSavedLoadResponse,
+  isExternalSubtitleSavedSaveRequest,
+  isExternalSubtitleSavedSaveResponse,
+  parseExternalSubtitleSavedRecord,
+  planExternalSubtitleSavedEvictions,
+  type ExternalSubtitleSavedMeta,
+  type ExternalSubtitleSavedRecord,
+} from '@/lib/external-subtitle-saved';
+
+function track(text = 'Hello'): ExternalSubtitleTrack {
+  return {
+    name: 'movie.srt',
+    cues: [{ startMs: 1_000, endMs: 2_000, text }],
+  };
+}
+
+function recordFixture(
+  overrides: Partial<ExternalSubtitleSavedRecord> = {},
+): ExternalSubtitleSavedRecord {
+  return {
+    version: EXTERNAL_SUBTITLE_SAVED_VERSION,
+    pageKey: 'https://films.example/watch/1',
+    primary: track(),
+    offsetSeconds: 1.2,
+    updatedAt: 1_000,
+    ...overrides,
+  };
+}
+
+describe('createExternalSubtitleSavedRecord', () => {
+  it('normalizes the page key, clamps the offset and stamps the time', () => {
+    const result = createExternalSubtitleSavedRecord(
+      {
+        pageKey: 'https://Films.Example/watch/1?ep=2#t=10',
+        primary: { name: ' movie.srt ', cues: track().cues },
+        offsetSeconds: 1.26,
+      },
+      5_000,
+    );
+    expect(result).toEqual({
+      ok: true,
+      record: {
+        version: 1,
+        pageKey: 'https://films.example/watch/1?ep=2',
+        primary: { name: 'movie.srt', cues: track().cues },
+        offsetSeconds: 1.3,
+        updatedAt: 5_000,
+      },
+    });
+
+    const clamped = createExternalSubtitleSavedRecord(
+      {
+        pageKey: 'https://films.example/watch/1',
+        primary: track(),
+        offsetSeconds: 99_999,
+      },
+      5_000,
+    );
+    expect(clamped.ok && clamped.record.offsetSeconds).toBe(3600);
+  });
+
+  it('rejects bad input and oversized tracks distinctly', () => {
+    const base = {
+      pageKey: 'https://films.example/watch/1',
+      primary: track(),
+      offsetSeconds: 0,
+    };
+    expect(
+      createExternalSubtitleSavedRecord({ ...base, pageKey: 'not a url' }, 1),
+    ).toEqual({ ok: false, error: 'invalid' });
+    expect(
+      createExternalSubtitleSavedRecord(
+        { ...base, primary: { name: 'x.srt', cues: [] } },
+        1,
+      ),
+    ).toEqual({ ok: false, error: 'invalid' });
+    expect(
+      createExternalSubtitleSavedRecord(
+        { ...base, offsetSeconds: Number.NaN },
+        1,
+      ),
+    ).toEqual({ ok: false, error: 'invalid' });
+
+    const manyCues = Array.from(
+      { length: EXTERNAL_SUBTITLE_SAVED_MAX_CUES + 1 },
+      (_, index) => ({
+        startMs: index * 1_000,
+        endMs: index * 1_000 + 500,
+        text: 'x',
+      }),
+    );
+    expect(
+      createExternalSubtitleSavedRecord(
+        { ...base, primary: { name: 'big.srt', cues: manyCues } },
+        1,
+      ),
+    ).toEqual({ ok: false, error: 'too-large' });
+
+    expect(
+      createExternalSubtitleSavedRecord(
+        { ...base, primary: track('x'.repeat(1_600_000)) },
+        1,
+      ),
+    ).toEqual({ ok: false, error: 'too-large' });
+  });
+});
+
+describe('parseExternalSubtitleSavedRecord', () => {
+  it('round-trips a valid record and normalizes page key and offset', () => {
+    const record = parseExternalSubtitleSavedRecord(
+      recordFixture({
+        pageKey: 'https://Films.Example/watch/1#frag',
+        offsetSeconds: -12.34,
+      }),
+    );
+    expect(record).toEqual(
+      recordFixture({
+        pageKey: 'https://films.example/watch/1',
+        offsetSeconds: -12.3,
+      }),
+    );
+  });
+
+  it('drops corrupt or oversized records as absent', () => {
+    const bad: unknown[] = [
+      null,
+      'nope',
+      {},
+      recordFixture({ version: 2 as 1 }),
+      recordFixture({ pageKey: 'javascript:alert(1)' }),
+      recordFixture({ offsetSeconds: Number.NaN }),
+      recordFixture({ updatedAt: -1 }),
+      recordFixture({
+        primary: { name: '', cues: track().cues },
+      }),
+      recordFixture({
+        primary: {
+          name: 'movie.srt',
+          cues: [{ startMs: 5, endMs: 5, text: 'zero' }],
+        },
+      }),
+      recordFixture({
+        primary: {
+          name: 'movie.srt',
+          cues: [{ startMs: 0, endMs: 10, text: '' }],
+        },
+      }),
+      recordFixture({ primary: track('x'.repeat(1_600_000)) }),
+    ];
+    for (const value of bad) {
+      expect(parseExternalSubtitleSavedRecord(value)).toBeNull();
+    }
+    expect(externalSubtitleSavedRecordBytes(recordFixture())).toBeGreaterThan(0);
+    expect(parseExternalSubtitleSavedRecord(recordFixture())).not.toBeNull();
+  });
+});
+
+describe('planExternalSubtitleSavedEvictions', () => {
+  function meta(pageKey: string, updatedAt: number, bytes = 100): ExternalSubtitleSavedMeta {
+    return { pageKey, updatedAt, bytes };
+  }
+
+  it('keeps the incoming page plus the newest others within the page cap', () => {
+    const existing = [
+      meta('https://a/1', 100),
+      meta('https://a/2', 400),
+      meta('https://a/3', 200),
+      meta('https://a/4', 300),
+    ];
+    const evicted = planExternalSubtitleSavedEvictions({
+      existing,
+      incoming: meta('https://a/5', 500),
+      maxPages: 3,
+    });
+    expect(evicted).toEqual(['https://a/3', 'https://a/1']);
+  });
+
+  it('evicts oldest entries until the total byte budget fits', () => {
+    const existing = [
+      meta('https://a/1', 100, 500),
+      meta('https://a/2', 200, 400),
+      meta('https://a/3', 300, 300),
+    ];
+    const evicted = planExternalSubtitleSavedEvictions({
+      existing,
+      incoming: meta('https://a/4', 400, 300),
+      maxPages: 10,
+      maxTotalBytes: 700,
+    });
+    expect(evicted).toEqual(['https://a/2', 'https://a/1']);
+  });
+
+  it('does not double-count the incoming page when it already existed', () => {
+    const existing = [
+      meta('https://a/1', 100),
+      meta('https://a/2', 200),
+    ];
+    const evicted = planExternalSubtitleSavedEvictions({
+      existing,
+      incoming: meta('https://a/2', 300),
+      maxPages: 2,
+    });
+    expect(evicted).toEqual([]);
+  });
+
+  it('uses the shipped defaults', () => {
+    const existing = Array.from(
+      { length: EXTERNAL_SUBTITLE_SAVED_MAX_PAGES },
+      (_, index) => meta(`https://a/${index}`, index),
+    );
+    const evicted = planExternalSubtitleSavedEvictions({
+      existing,
+      incoming: meta('https://a/new', 10_000),
+    });
+    expect(evicted).toEqual(['https://a/0']);
+
+    const huge = meta(
+      'https://a/new',
+      10_000,
+      EXTERNAL_SUBTITLE_SAVED_MAX_TOTAL_BYTES + 1,
+    );
+    const evictedAll = planExternalSubtitleSavedEvictions({
+      existing,
+      incoming: huge,
+    });
+    expect(evictedAll).toHaveLength(EXTERNAL_SUBTITLE_SAVED_MAX_PAGES);
+    expect(EXTERNAL_SUBTITLE_SAVED_MAX_RECORD_BYTES).toBeLessThan(
+      EXTERNAL_SUBTITLE_SAVED_MAX_TOTAL_BYTES,
+    );
+  });
+});
+
+describe('external subtitle saved message contracts', () => {
+  it('guards the four request types', () => {
+    expect(
+      isExternalSubtitleSavedLoadRequest({
+        type: 'LOAD_EXTERNAL_SUBTITLE_SAVED',
+        pageKey: 'https://a/1',
+      }),
+    ).toBe(true);
+    expect(isExternalSubtitleSavedLoadRequest({ type: 'NOPE' })).toBe(false);
+
+    expect(
+      isExternalSubtitleSavedSaveRequest({
+        type: 'SAVE_EXTERNAL_SUBTITLE_SAVED',
+        pageKey: 'https://a/1',
+        primary: track(),
+        offsetSeconds: 1,
+      }),
+    ).toBe(true);
+    expect(
+      isExternalSubtitleSavedSaveRequest({
+        type: 'SAVE_EXTERNAL_SUBTITLE_SAVED',
+        pageKey: 'https://a/1',
+        primary: { name: 'x' },
+        offsetSeconds: 1,
+      }),
+    ).toBe(false);
+
+    expect(
+      isExternalSubtitleSavedDeleteRequest({
+        type: 'DELETE_EXTERNAL_SUBTITLE_SAVED',
+        pageKey: 'https://a/1',
+      }),
+    ).toBe(true);
+    expect(isExternalSubtitleSavedClearRequest({ type: 'CLEAR_EXTERNAL_SUBTITLE_SAVED' })).toBe(
+      true,
+    );
+    expect(isExternalSubtitleSavedClearRequest({ type: 'CLEAR_OTHER' })).toBe(
+      false,
+    );
+  });
+
+  it('guards responses and provides short Vietnamese error hints', () => {
+    expect(
+      isExternalSubtitleSavedLoadResponse({ ok: true, record: recordFixture() }),
+    ).toBe(true);
+    expect(
+      isExternalSubtitleSavedLoadResponse({ ok: true, record: null }),
+    ).toBe(true);
+    expect(
+      isExternalSubtitleSavedLoadResponse({ ok: true, record: { version: 9 } }),
+    ).toBe(false);
+    expect(
+      isExternalSubtitleSavedLoadResponse({ ok: false, error: 'unavailable' }),
+    ).toBe(true);
+    expect(isExternalSubtitleSavedSaveResponse({ ok: true })).toBe(true);
+    expect(
+      isExternalSubtitleSavedSaveResponse({ ok: false, error: 'too-large' }),
+    ).toBe(true);
+    expect(
+      isExternalSubtitleSavedSaveResponse({ ok: false, error: 'nope' }),
+    ).toBe(false);
+
+    expect(externalSubtitleSaveErrorCopy('too-large')).toContain('lớn');
+    expect(externalSubtitleSaveErrorCopy('unavailable')).toContain('Không lưu');
+    expect(externalSubtitleDeleteErrorCopy()).toContain('Không xoá');
+  });
+});

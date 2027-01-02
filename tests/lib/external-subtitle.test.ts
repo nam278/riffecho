@@ -5,15 +5,21 @@ import {
   EXTERNAL_SUBTITLE_MAX_CUES,
   EXTERNAL_SUBTITLE_MAX_FILE_BYTES,
   EXTERNAL_SUBTITLE_MAX_ZIP_ENTRY_BYTES,
+  EXTERNAL_SUBTITLE_OFFSET_MAX_SECONDS,
+  EXTERNAL_SUBTITLE_OFFSET_MIN_SECONDS,
   ExternalSubtitleError,
+  clampExternalSubtitleOffset,
   decodeExternalSubtitleBytes,
   externalSubtitleErrorCopy,
+  externalSubtitleOffsetDirection,
   externalSubtitlePageKey,
   externalSubtitleTitlePrefill,
+  formatExternalSubtitleOffset,
   inspectExternalSubtitleFile,
   parseExternalSubtitle,
   parseExternalSubtitleText,
   selectExternalSubtitleCue,
+  selectExternalSubtitleCueAt,
   unzipExternalSubtitleEntries,
   type ExternalSubtitleCue,
 } from '@/lib/external-subtitle';
@@ -220,6 +226,45 @@ describe('selectExternalSubtitleCue', () => {
     ];
     expect(selectExternalSubtitleCue(overlapping, 3_000)?.text).toBe('short');
     expect(selectExternalSubtitleCue(overlapping, 5_000)?.text).toBe('long');
+  });
+});
+
+describe('external subtitle offset', () => {
+  it('clamps to ±3600 s, rounds to 0.1 s and treats NaN as 0', () => {
+    expect(clampExternalSubtitleOffset(1.26)).toBe(1.3);
+    expect(clampExternalSubtitleOffset(-0.04)).toBe(-0);
+    expect(clampExternalSubtitleOffset(9999)).toBe(
+      EXTERNAL_SUBTITLE_OFFSET_MAX_SECONDS,
+    );
+    expect(clampExternalSubtitleOffset(-9999)).toBe(
+      EXTERNAL_SUBTITLE_OFFSET_MIN_SECONDS,
+    );
+    expect(clampExternalSubtitleOffset(Number.NaN)).toBe(0);
+    expect(clampExternalSubtitleOffset(1.2)).toBe(1.2);
+  });
+
+  it('formats the signed value in seconds and names its direction', () => {
+    expect(formatExternalSubtitleOffset(1.2)).toBe('+1.2 s');
+    expect(formatExternalSubtitleOffset(-0.3)).toBe('-0.3 s');
+    expect(formatExternalSubtitleOffset(0)).toBe('0.0 s');
+    expect(externalSubtitleOffsetDirection(2)).toBe('later');
+    expect(externalSubtitleOffsetDirection(-2)).toBe('earlier');
+    expect(externalSubtitleOffsetDirection(0)).toBe('exact');
+  });
+
+  it('shifts cue lookup by the offset: positive shows cues later', () => {
+    const cues: ExternalSubtitleCue[] = [
+      { startMs: 1_000, endMs: 2_000, text: 'hello' },
+    ];
+    // +1 s: the cue appears at 2 s and ends at 3 s.
+    expect(selectExternalSubtitleCueAt(cues, 1_500, 1)).toBeNull();
+    expect(selectExternalSubtitleCueAt(cues, 2_000, 1)?.text).toBe('hello');
+    expect(selectExternalSubtitleCueAt(cues, 2_999, 1)?.text).toBe('hello');
+    expect(selectExternalSubtitleCueAt(cues, 3_000, 1)).toBeNull();
+    // -1 s: the cue appears at 0 s and ends at 1 s.
+    expect(selectExternalSubtitleCueAt(cues, 0, -1)?.text).toBe('hello');
+    expect(selectExternalSubtitleCueAt(cues, 999, -1)?.text).toBe('hello');
+    expect(selectExternalSubtitleCueAt(cues, 1_000, -1)).toBeNull();
   });
 });
 

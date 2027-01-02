@@ -15,6 +15,8 @@ export const EXTERNAL_SUBTITLE_MAX_ZIP_ENTRY_BYTES = 5 * 1024 * 1024;
 export const EXTERNAL_SUBTITLE_MAX_ZIP_TOTAL_BYTES = 20 * 1024 * 1024;
 export const EXTERNAL_SUBTITLE_MAX_ZIP_ENTRIES = 200;
 export const EXTERNAL_SUBTITLE_MAX_CUES = 10_000;
+export const EXTERNAL_SUBTITLE_OFFSET_MIN_SECONDS = -3600;
+export const EXTERNAL_SUBTITLE_OFFSET_MAX_SECONDS = 3600;
 
 export type ExternalSubtitleCue = {
   startMs: number;
@@ -507,6 +509,61 @@ export function selectExternalSubtitleCue(
     }
   }
   return null;
+}
+
+/**
+ * Clamp an offset to the allowed ±3600 s range and round it to the 0.1 s step.
+ * A positive offset shows subtitles later; NaN/Infinity becomes 0.
+ */
+export function clampExternalSubtitleOffset(value: number): number {
+  if (!Number.isFinite(value)) {
+    return 0;
+  }
+  const clamped = Math.min(
+    EXTERNAL_SUBTITLE_OFFSET_MAX_SECONDS,
+    Math.max(EXTERNAL_SUBTITLE_OFFSET_MIN_SECONDS, value),
+  );
+  return Math.round(clamped * 10) / 10;
+}
+
+/** Signed offset text with the second unit, e.g. `+1.2 s`, `-0.3 s`, `0.0 s`. */
+export function formatExternalSubtitleOffset(offsetSeconds: number): string {
+  const value = clampExternalSubtitleOffset(offsetSeconds);
+  const magnitude = Math.abs(value).toFixed(1);
+  if (value > 0) {
+    return `+${magnitude} s`;
+  }
+  if (value < 0) {
+    return `-${magnitude} s`;
+  }
+  return '0.0 s';
+}
+
+/** Positive = later (trễ hơn), negative = earlier (sớm hơn). */
+export function externalSubtitleOffsetDirection(
+  offsetSeconds: number,
+): 'later' | 'earlier' | 'exact' {
+  const value = clampExternalSubtitleOffset(offsetSeconds);
+  if (value > 0) {
+    return 'later';
+  }
+  if (value < 0) {
+    return 'earlier';
+  }
+  return 'exact';
+}
+
+/**
+ * Active cue at the video time with an offset applied. Positive offsets delay
+ * subtitles, so the cue clock reads `timeMs - offsetSeconds * 1000`.
+ */
+export function selectExternalSubtitleCueAt(
+  cues: readonly ExternalSubtitleCue[],
+  timeMs: number,
+  offsetSeconds: number,
+): ExternalSubtitleCue | null {
+  const offsetMs = Number.isFinite(offsetSeconds) ? offsetSeconds * 1000 : 0;
+  return selectExternalSubtitleCue(cues, timeMs - offsetMs);
 }
 
 // ---------------------------------------------------------------------------

@@ -25,9 +25,19 @@ import {
   type ExternalSubtitleSettings,
 } from '@/lib/external-subtitle-settings';
 import {
+  clampExternalSubtitleOffset,
   externalSubtitlePageKey,
   type ExternalSubtitleTrack,
 } from '@/lib/external-subtitle';
+import {
+  EXTERNAL_SUBTITLE_SAVE_DEBOUNCE_MS,
+  externalSubtitleDeleteErrorCopy,
+  externalSubtitleSaveErrorCopy,
+  isExternalSubtitleSavedDeleteResponse,
+  isExternalSubtitleSavedLoadResponse,
+  isExternalSubtitleSavedSaveResponse,
+  parseExternalSubtitleSavedRecord,
+} from '@/lib/external-subtitle-saved';
 import {
   EXTERNAL_SUBTITLE_MIN_VIDEO_HEIGHT,
   EXTERNAL_SUBTITLE_MIN_VIDEO_WIDTH,
@@ -60,7 +70,15 @@ export default defineContentScript({
     let settingsReceived = false;
 
     let loadedTrack: ExternalSubtitleTrack | null = null;
+    let offsetSeconds = 0;
+    let storageError: string | null = null;
     let lastPageKey: string | null = null;
+    let savedLoadPageKey: string | null = null;
+    let savedLoadRetries = 0;
+    let pageEditToken = 0;
+    let saveSeq = 0;
+    let saveTimer: number | null = null;
+    let storageChain: Promise<void> = Promise.resolve();
     let targetVideo: HTMLVideoElement | null = null;
 
     let ui: ShadowRootContentScriptUi<Root> | null = null;
@@ -85,16 +103,211 @@ export default defineContentScript({
       }
       root.render(
         <ExternalSubtitleSurface
-          onTrackChange={(next) => {
-            loadedTrack = next;
-            render();
-          }}
+          offsetSeconds={offsetSeconds}
+          onOffsetChange={handleOffsetChange}
+          onRemoveTrack={removeCurrentSubtitle}
+          onTrackChange={handleTrackChange}
+          saveError={storageError}
           settings={settings}
           shadowRoot={shadowRoot}
           track={loadedTrack}
           video={targetVideo}
         />,
       );
+    };
+
+    const cancelSaveTimer = (): void => {
+      if (saveTimer !== null) {
+        window.clearTimeout(saveTimer);
+        saveTimer = null;
+      }
+    };
+
+    // Storage mutations run one after another so a delete cannot overtake a
+    // save (or the reverse) for the same page.
+    const queueStorageTask = (task: () => Promise<void>): void => {
+      storageChain = storageChain.then(task, task);
+    };
+
+    const setStorageError = (message: string | null): void => {
+      if (storageError === message) {
+        return;
+      }
+      storageError = message;
+      if (active) {
+        render();
+      }
+    };
+
+    const persistSavedSubtitle = (): void => {
+      cancelSaveTimer();
+      const pageKey = lastPageKey;
+      const track = loadedTrack;
+      if (pageKey === null || track === null) {
+        return;
+      }
+      const offset = offsetSeconds;
+      const seq = ++saveSeq;
+      queueStorageTask(async () => {
+        let response: unknown;
+        try {
+          response = await chrome.runtime.sendMessage({
+            type: 'SAVE_EXTERNAL_SUBTITLE_SAVED',
+            pageKey,
+            primary: track,
+            offsetSeconds: offset,
+          });
+        } catch {
+          if (seq === saveSeq && lastPageKey === pageKey) {
+            setStorageError(externalSubtitleSaveErrorCopy(null));
+          }
+          return;
+        }
+        if (seq !== saveSeq || lastPageKey !== pageKey) {
+          return;
+        }
+        if (isExternalSubtitleSavedSaveResponse(response) && response.ok) {
+          setStorageError(null);
+          return;
+        }
+        const code =
+          isExternalSubtitleSavedSaveResponse(response) && !response.ok
+            ? response.error
+            : null;
+        setStorageError(externalSubtitleSaveErrorCopy(code));
+      });
+    };
+
+    const scheduleSavedSubtitleWrite = (): void => {
+      cancelSaveTimer();
+      saveTimer = window.setTimeout(() => {
+        saveTimer = null;
+        persistSavedSubtitle();
+      }, EXTERNAL_SUBTITLE_SAVE_DEBOUNCE_MS);
+    };
+
+    const loadSavedForPage = (pageKey: string): void => {
+      const token = pageEditToken;
+      queueStorageTask(async () => {
+        const retryLater = (): void => {
+          if (token !== pageEditToken || lastPageKey !== pageKey) {
+            return;
+          }
+          savedLoadPageKey = null;
+          savedLoadRetries += 1;
+        };
+        let response: unknown;
+        try {
+          response = await chrome.runtime.sendMessage({
+            type: 'LOAD_EXTERNAL_SUBTITLE_SAVED',
+            pageKey,
+          });
+        } catch {
+          retryLater();
+          return;
+        }
+        if (token !== pageEditToken || lastPageKey !== pageKey) {
+          return;
+        }
+        if (!(isExternalSubtitleSavedLoadResponse(response) && response.ok)) {
+          retryLater();
+          return;
+        }
+        if (response.record === null) {
+          savedLoadRetries = 0;
+          return;
+        }
+        const record = parseExternalSubtitleSavedRecord(response.record);
+        if (record === null || record.pageKey !== pageKey) {
+          return;
+        }
+        loadedTrack = record.primary;
+        offsetSeconds = record.offsetSeconds;
+        savedLoadRetries = 0;
+        saveSeq += 1;
+        setStorageError(null);
+        if (active) {
+          render();
+        }
+      });
+    };
+
+    const handleTrackChange = (next: ExternalSubtitleTrack | null): void => {
+      pageEditToken += 1;
+      cancelSaveTimer();
+      loadedTrack = next;
+      setStorageError(null);
+      if (next !== null) {
+        saveSeq += 1;
+        persistSavedSubtitle();
+      }
+      if (active) {
+        render();
+      }
+    };
+
+    const handleOffsetChange = (next: number): void => {
+      const clamped = clampExternalSubtitleOffset(next);
+      pageEditToken += 1;
+      offsetSeconds = clamped;
+      if (loadedTrack !== null && lastPageKey !== null) {
+        // Invalidate an in-flight save so its outcome cannot overwrite the
+        // newer offset's error/success state.
+        saveSeq += 1;
+        scheduleSavedSubtitleWrite();
+      }
+      if (active) {
+        render();
+      }
+    };
+
+    const removeCurrentSubtitle = (): void => {
+      pageEditToken += 1;
+      const token = pageEditToken;
+      saveSeq += 1;
+      cancelSaveTimer();
+      loadedTrack = null;
+      offsetSeconds = 0;
+      storageError = null;
+      const pageKey = lastPageKey;
+      if (pageKey !== null) {
+        queueStorageTask(async () => {
+          let response: unknown;
+          try {
+            response = await chrome.runtime.sendMessage({
+              type: 'DELETE_EXTERNAL_SUBTITLE_SAVED',
+              pageKey,
+            });
+          } catch {
+            if (token === pageEditToken && lastPageKey === pageKey) {
+              setStorageError(externalSubtitleDeleteErrorCopy());
+            }
+            return;
+          }
+          if (token !== pageEditToken || lastPageKey !== pageKey) {
+            return;
+          }
+          if (
+            !(isExternalSubtitleSavedDeleteResponse(response) && response.ok)
+          ) {
+            setStorageError(externalSubtitleDeleteErrorCopy());
+          }
+        });
+      }
+      if (active) {
+        render();
+      }
+    };
+
+    const resetPageSubtitle = (): void => {
+      pageEditToken += 1;
+      saveSeq += 1;
+      cancelSaveTimer();
+      loadedTrack = null;
+      offsetSeconds = 0;
+      storageError = null;
+      savedLoadPageKey = null;
+      savedLoadRetries = 0;
     };
 
     const setHostRect = (): void => {
@@ -308,7 +521,7 @@ export default defineContentScript({
       const pageKey = externalSubtitlePageKey(location.href);
       if (pageKey !== lastPageKey) {
         lastPageKey = pageKey;
-        loadedTrack = null;
+        resetPageSubtitle();
         if (active) {
           render();
         }
@@ -325,6 +538,14 @@ export default defineContentScript({
           stop();
         }
         return;
+      }
+      if (
+        pageKey !== null &&
+        savedLoadPageKey !== pageKey &&
+        savedLoadRetries < 3
+      ) {
+        savedLoadPageKey = pageKey;
+        loadSavedForPage(pageKey);
       }
       if (video !== targetVideo) {
         targetVideo = video;
@@ -403,10 +624,20 @@ export default defineContentScript({
       tick();
     };
 
-    const handleVisibilityChange = (): void => {
-      if (!document.hidden) {
-        tick();
+    const handlePageHide = (): void => {
+      if (saveTimer !== null) {
+        persistSavedSubtitle();
       }
+    };
+
+    const handleVisibilityChange = (): void => {
+      if (document.hidden) {
+        if (saveTimer !== null) {
+          persistSavedSubtitle();
+        }
+        return;
+      }
+      tick();
     };
 
     chrome.runtime.onMessage.addListener(handleRuntimeMessage);
@@ -418,6 +649,7 @@ export default defineContentScript({
     document.addEventListener('visibilitychange', handleVisibilityChange);
     window.addEventListener('resize', handleViewportChange, true);
     window.addEventListener('pageshow', handlePageShow);
+    window.addEventListener('pagehide', handlePageHide);
     window.visualViewport?.addEventListener('resize', handleViewportChange);
     window.visualViewport?.addEventListener('scroll', handleViewportChange);
     const tickId = window.setInterval(tick, TICK_MS);
@@ -449,6 +681,8 @@ export default defineContentScript({
       );
       window.removeEventListener('resize', handleViewportChange, true);
       window.removeEventListener('pageshow', handlePageShow);
+      window.removeEventListener('pagehide', handlePageHide);
+      cancelSaveTimer();
       window.visualViewport?.removeEventListener('resize', handleViewportChange);
       window.visualViewport?.removeEventListener('scroll', handleViewportChange);
       stop();

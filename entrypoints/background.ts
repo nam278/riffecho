@@ -64,6 +64,12 @@ import {
   type PageSubtitleSettingsMessage,
 } from '../lib/page-subtitle';
 import {
+  isExternalSubtitleSavedClearRequest,
+  isExternalSubtitleSavedDeleteRequest,
+  isExternalSubtitleSavedLoadRequest,
+  isExternalSubtitleSavedSaveRequest,
+} from '../lib/external-subtitle-saved';
+import {
   isExternalSubtitleSettingsRequest,
   pickExternalSubtitleSettings,
   sameExternalSubtitleSettings,
@@ -90,12 +96,27 @@ import { mintLiveTranscribeToken } from './background/live-transcribe';
 import { synthesizeLookupTts } from './background/lookup-tts';
 import { probeBackgroundAiConfigured } from './background/ai-request-config';
 import { explainSentenceWithAi } from './background/sentence-explain';
+import {
+  createExternalSubtitleSavedHandlers,
+  type ExternalSubtitleSavedHandlers,
+} from './background/external-subtitle-saved';
+import { createIndexedDbExternalSubtitleSavedStore } from './background/external-subtitle-saved-store';
 
 let lastLookupSettings: PageLookupSettings | null = null;
 let lastPageSubtitleSettings: PageSubtitleSettings | null = null;
 let lastExternalSubtitleSettings: ExternalSubtitleSettings | null = null;
 let lastInPagePanelSettings: InPagePanelSettings | null = null;
 let settingsBroadcastChain: Promise<void> = Promise.resolve();
+let externalSubtitleSavedHandlers: ExternalSubtitleSavedHandlers | null = null;
+
+// Created lazily so importing the worker never touches IndexedDB until an
+// external-subtitle message actually arrives.
+function externalSubtitleSaved(): ExternalSubtitleSavedHandlers {
+  externalSubtitleSavedHandlers ??= createExternalSubtitleSavedHandlers(
+    createIndexedDbExternalSubtitleSavedStore(),
+  );
+  return externalSubtitleSavedHandlers;
+}
 
 export default defineBackground(() => {
   // The toolbar icon owns the settings popup (v1.22), so it must not also
@@ -320,6 +341,34 @@ function handleMessage(
       (settings) => sendResponse({ ok: true, settings }),
       () => sendResponse({ ok: false, error: 'unavailable' }),
     );
+    return true;
+  }
+
+  // Saved external subtitles live in the extension-owned IndexedDB. Content
+  // scripts and the Settings clear button reach it only through these
+  // background handlers, which validate and LRU-evict the store.
+  if (isExternalSubtitleSavedLoadRequest(message)) {
+    void externalSubtitleSaved()
+      .load(message.pageKey)
+      .then(sendResponse, () => sendResponse({ ok: false, error: 'unavailable' }));
+    return true;
+  }
+  if (isExternalSubtitleSavedSaveRequest(message)) {
+    void externalSubtitleSaved()
+      .save(message)
+      .then(sendResponse, () => sendResponse({ ok: false, error: 'unavailable' }));
+    return true;
+  }
+  if (isExternalSubtitleSavedDeleteRequest(message)) {
+    void externalSubtitleSaved()
+      .remove(message.pageKey)
+      .then(sendResponse, () => sendResponse({ ok: false, error: 'unavailable' }));
+    return true;
+  }
+  if (isExternalSubtitleSavedClearRequest(message)) {
+    void externalSubtitleSaved()
+      .clear()
+      .then(sendResponse, () => sendResponse({ ok: false, error: 'unavailable' }));
     return true;
   }
 
