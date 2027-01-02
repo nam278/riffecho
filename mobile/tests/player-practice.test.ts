@@ -1296,6 +1296,41 @@ describe('translations stay off where they cannot apply', () => {
   });
 });
 
+describe('Xem video title below the video', () => {
+  it('moves the title out of the header, after the below-video subtitle row', async () => {
+    const player = env.player as Record<string, unknown>;
+    player.pageSubtitle = true;
+    player.pageSubtitleInVideo = false;
+    await mount('watch');
+    await advance(100);
+
+    const header = document.querySelector('header');
+    expect(header).not.toBeNull();
+    expect(header?.querySelector('h1')).toBeNull();
+    const title = document.querySelector<HTMLElement>('h1[data-player-title]');
+    expect(title?.textContent).toBe('Talk');
+    const row = document.querySelector('[data-riffecho-subtitle="below"]');
+    expect(row).not.toBeNull();
+    expect(
+      Boolean(
+        row!.compareDocumentPosition(title!) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ),
+    ).toBe(true);
+  });
+
+  it('keeps the title under the in-video overlay placement too', async () => {
+    const player = env.player as Record<string, unknown>;
+    player.pageSubtitle = true;
+    player.pageSubtitleInVideo = true;
+    await mount('watch');
+    await advance(100);
+
+    expect(document.querySelector('[data-player-title]')).not.toBeNull();
+    expect(document.querySelector('header h1')).toBeNull();
+  });
+});
+
 describe('Focus hides the chrome until an edge tap reveals it', () => {
   it('hides header, mode tabs and video bar, keeps the Xem action row, and reveals chrome', async () => {
     mode = 'watch';

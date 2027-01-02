@@ -164,34 +164,18 @@ describe('listRecents', () => {
     );
   });
 
-  it('caps recents at 50, newest first', async () => {
-    for (let i = 0; i < 55; i += 1) {
+  it('keeps and lists the newest 100 videos, newest first', async () => {
+    for (let i = 0; i < 105; i += 1) {
       await seed(String(i).padStart(11, '0'), i + 1);
     }
 
     const recents = await listRecents(storage);
 
-    expect(recents).toHaveLength(50);
-    expect(recents[0].videoId).toBe(String(54).padStart(11, '0'));
-    expect(recents[0].lastOpenedAt).toBe(55);
-  });
-
-  it('keeps what was studied past the 50th video, off the list', async () => {
-    await seed('first_video', 1, 'seg_4000');
-    for (let i = 0; i < 50; i += 1) {
-      await seed(String(i).padStart(11, '0'), i + 2);
-    }
-
-    expect((await storage.getProgress('first_video'))?.activeSegmentId).toBe(
-      'seg_4000',
-    );
-    expect(await storage.getVideo('first_video')).not.toBeNull();
-    const listed = await listRecents(storage);
-    expect(listed).toHaveLength(50);
-    expect(listed.map((item) => item.videoId)).not.toContain('first_video');
-
-    await removeVideo(storage, String(49).padStart(11, '0'));
-    expect((await listRecents(storage)).at(-1)?.videoId).toBe('first_video');
+    expect(recents).toHaveLength(100);
+    expect(recents[0].videoId).toBe(String(104).padStart(11, '0'));
+    expect(recents[0].lastOpenedAt).toBe(105);
+    expect(recents.at(-1)?.videoId).toBe(String(5).padStart(11, '0'));
+    expect(await storage.getVideo(String(0).padStart(11, '0'))).toBeNull();
   });
 
   it('falls back to segment 0 when the saved id carries no time', async () => {

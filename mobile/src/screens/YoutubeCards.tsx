@@ -27,7 +27,7 @@ export const ROW_THUMB =
   'aspect-video w-24 shrink-0 rounded-md bg-muted object-cover';
 
 /** Narrower on a small screen, so a title fits beside the queue button. */
-const ROW_THUMB_BESIDE =
+export const ROW_THUMB_BESIDE =
   'aspect-video w-[min(6rem,22vw)] shrink-0 rounded-md bg-muted object-cover';
 
 /** What a video list needs from Home's one-open-at-a-time state. */

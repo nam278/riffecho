@@ -237,7 +237,7 @@ type Route =
   - **Nguồn của video đang mở** (`state/video-source.ts`, nằm trên route Player, chỉ trong memory): mở từ màn kênh hoặc màn playlist, từ link video kèm playlist, hay từ dòng playlist đã lưu → nhớ id, tên (link dán thì chưa biết) và vị trí (hàng trong danh sách đã đọc, hoặc `index` của link — `index` tính cả video ẩn nên ghi riêng; tìm lại video thì theo mã video); mở bằng cách khác thì không có nguồn. Đổi mode giữ nguồn; rời Player thì mất.
   - InnerTube: `browse` với `VL<id>`; trang kế lấy token **nằm trong danh sách video** (token cạnh section là playlist gợi ý, không dùng).
 - “Tiếp tục học” lấy video có `progress.lastOpenedAt` mới nhất; hiển thị mode gần nhất + câu hiện tại.
-- “Gần đây” sắp theo `lastOpenedAt`, hiện tối đa 50 video đã lưu mở gần nhất; máy giữ tới 200 (§7.6), video cũ hơn hiện lại khi dòng mới hơn bị xoá.
+- “Gần đây” sắp theo `lastOpenedAt`; máy giữ tối đa 100 video đã lưu (§7.6) và mọi dòng đã lưu đều xem được qua phân trang. **Phân trang Gần đây (chủ app 2027-01-02):** “Tiếp tục học” là dòng đầu; phần “Gần đây” chia trang 10 dòng, có **Trang trước** / **Trang sau** (≥44pt, ẩn khi chỉ một trang) và “Trang x/y”; đổi trang đưa mục Gần đây về đầu. Video cũ hơn bị đẩy khỏi máy khi vượt 100 video đã lưu.
 - **Playlist trong danh sách gần đây (owner 2026-12-24, #253):**
   - Video mở từ một playlist (màn playlist, link video kèm `list=`, hay dòng đã lưu) gộp vào **một dòng cho mỗi playlist**; video mở riêng (link, tìm kiếm, kênh, dòng video) có dòng riêng. Một video vừa mở riêng vừa học trong playlist có cả hai dòng, dùng chung tiến độ (vẫn lưu theo video); dòng video sắp theo lần mở riêng cuối. Dữ liệu cũ hiện nguyên là video. “Tiếp tục học” lấy dòng mới nhất của cả hai loại.
   - Ảnh mỗi dòng gắn chữ **Video** hoặc **Playlist** (11px trở lên) và aria-label bắt đầu bằng “Mở video …” / “Mở playlist …”. Dòng playlist: tên playlist (link dán chưa có tên thì “Playlist YouTube”), tên video đang học, “Video 5/33 · Câu 3/40” (thẻ Tiếp tục học thêm mode và thanh tiến độ); không biết vị trí thì bỏ phần đó.
@@ -247,7 +247,7 @@ type Route =
   - **Học tiếp** mở đúng video ở câu đang dở, kèm nguồn playlist; dùng danh sách đang hiện khi nó có video đó (hoặc đã hết trang), không thì đọc lại danh sách (đọc tiếp trang khi chưa thấy video). Video đã bị gỡ → mở video đang đứng ở vị trí cũ (quá cuối thì video cuối). Cả danh sách có chung hạn 6 s; không tải được hoặc quá hạn → vẫn mở video đã lưu, trên video có một dòng “Chưa tải được playlist.” + **Thử lại** (kết quả đợi tới khi không còn gõ hay ghi âm mới đổi bố cục; nút biến mất thì focus sang tên video hoặc dòng báo); playlist riêng tư/không còn hoặc trống thì chỉ có dòng báo. Video đã xoá mà không có gì để mở thì báo lỗi ngay dưới nút. Đang mở mà bấm quay lại thì bỏ.
   - Xoá dòng playlist hỏi “Xoá playlist này? Tiến độ video vẫn giữ.”, không đụng video nào; video chỉ mở qua playlist không tự hiện thành dòng riêng. Xoá dòng video không xoá dòng playlist (mở lại thì tải phụ đề lại).
   - Lưu trên máy (§7.6), tối đa 10 playlist; không lưu danh sách video.
-- **Ghim dòng đã học (mobile-only, 2027-01-02):** mỗi dòng video và playlist trong Gần đây (kể cả thẻ Tiếp tục học) có nút ghim ≥44pt; dòng đã ghim đứng trước trong nhóm của nó, phần còn lại giữ thứ tự cũ. Lưu `mobile:pins` (`{ videos: id[] tối đa 300, playlists: id[] tối đa 10 }`), xoá dòng hoặc **Xoá toàn bộ dữ liệu** thì pin mất; không gửi mạng. Đây là khác biệt mobile-only được chủ app yêu cầu.
+- **Ghim dòng đã học (mobile-only, 2027-01-02):** mỗi dòng video và playlist trong Gần đây (kể cả thẻ Tiếp tục học) có nút ghim ≥44pt; dòng đã ghim đứng trước trong nhóm của nó, phần còn lại giữ thứ tự cũ. Hai nút ghim và xoá xếp dọc sát mép phải (cột 44pt, mỗi nút 44×44pt) để tiêu đề rộng hơn: ảnh thu nhỏ `min(6rem,22vw)` như thẻ kết quả, tiêu đề video tối đa 3 dòng, tên playlist tối đa 2 dòng (2027-01-02, chủ app yêu cầu tiêu đề đỡ bị cắt). Lưu `mobile:pins` (`{ videos: id[] tối đa 300, playlists: id[] tối đa 10 }`), xoá dòng hoặc **Xoá toàn bộ dữ liệu** thì pin mất; không gửi mạng. Đây là khác biệt mobile-only được chủ app yêu cầu.
 - **Video không có câu (owner 2026-12-24):** video không có phụ đề, hoặc phụ đề chưa tải được (§6.3), cũng ở Tiếp tục học và Gần đây, sắp chung theo `lastOpenedAt`. Loại này giữ nhiều nhất 20 video mới nhất, ngoài các video đã lưu, nên không bao giờ đẩy một video có tiến độ ra khỏi danh sách. Vị trí là thời gian: thẻ Tiếp tục học ghi “3:05 / 10:00 · Xem” kèm thanh tiến độ theo thời gian, hàng Gần đây ghi “3:05 / 10:00 · kênh”. Bấm vào mở ở Xem, bất kể mode dùng lần trước (mode đó không bị ghi đè). Xoá hỏi “Xoá video này cùng chỗ đang xem?”.
 - Cài đặt mở từ tab ở bottom bar.
 - Không feed cá nhân hoá, không account (tìm kiếm chủ động do người dùng gõ (#209) không phải feed/suggestion bị động; xem bullet tìm kiếm ở trên).
@@ -258,10 +258,11 @@ type Route =
 
 ```
 ┌──────────────────────────────┐
-│ [←] Tên video  [Tra][AI][⛶]  │
+│ [←]           [Tra][AI][⛶]  │
 │ ┌──────────────────────────┐ │
 │ │   YouTube 16:9           │ │
 │ └──────────────────────────┘ │
+│ Tên video                    │
 │ [⏮][Tên danh sách · 2/155][⏭]│
 │ [ Xem ] [ Luyện ] [Nghe chép]│
 │ Dịch  Giải thích         [☾] │
@@ -321,7 +322,7 @@ type Route =
   - **Khoá máy:** bật **Phát nền** thì app giữ thêm một đồng hồ native (§8.8, mục khoá máy). Tắt **Phát nền** thì video đã dừng khi app xuống nền.
 - Nút loa từng câu đọc câu đó bằng TTS (ưu tiên Google Gemini TTS khi bật + có key → Kitten TTS trên máy nếu đã tải model → OS TTS).
 - **Phụ đề ở Xem** (owner request 2026-12-15, mở rộng 2027-01-01): khi `Settings.pageSubtitle` bật, Player vẽ câu đang phát (EN) và bản dịch VI của chính câu đó khi bật dịch (đang tải thì giữ dòng VI trống cho khỏi nhảy chiều cao, giống extension) theo vị trí `Settings.pageSubtitleInVideo`: `false` (mặc định) vẽ thanh riêng ngay dưới khung video (surface `below`, cỡ gốc 16/14px — bằng transcript Xem), `true` vẽ overlay trong video (surface `in-video`). **Chạm từ để tra (2027-01-02):** khi bật tra từ, dòng EN của cả hai surface là vùng `[data-lookup-text]` để tap-word mở sheet Tra từ (dừng video theo `pauseVideoOnLookup` như mọi lookup); dòng VI và phần còn lại của thanh/overlay không nhận chạm. Cả hai ẩn ngoài **Xem**, khi `adSuspected`, khi Nghe chép/Luyện (card bài tập đã hiện câu mục tiêu; không lộ đáp án), khi transcript rỗng, trước câu đầu/sau câu cuối (khoảng lặng giữa hai câu vẫn giữ câu vừa qua), khi có lỗi video hoặc thẻ chuyển video. **Overlay trong video:** nằm trên iframe YouTube (`pointer-events: none` để không chặn điều khiển video; riêng dòng EN chuyển `pointer-events: auto` khi bật tra từ), neo sát đáy video (`bottom: 0`, padding trong 4px), surface `in-video`, chữ EN/VI mặc định trắng, weight EN 700 / VI 500 giống transcript, viền tự động Drop Shadow, VI opacity 0.85 (cùng tỉ lệ dark của transcript), nền trong suốt; cỡ chữ adaptive theo bề rộng khung video qua container query `cqw`: EN `clamp(10px, 4.444cqw, 28px)`, VI `clamp(8px, 3.611cqw, 20px)`, nhân `sizePercent` (đạt 16/13px ở khung ~360px — gọn hơn thanh dưới 16/14px một chút, tự phình tới trần 28px/20px ở fullscreen landscape/tablet, sàn 10px/8px ở khung ngang nhỏ; preview dùng 16/13px đại diện), line-height 1.35. **Thanh dưới video:** nằm ngay dưới wrapper player, full width, nền trong suốt để lộ nền theme/skin app (chấm bi và đường kẻ như vùng bên dưới, không tô đặc `var(--background)` — sửa 2027-01-02 theo yêu cầu chủ app), chữ/border tự động theo token app (EN `var(--foreground)`, VI `color-mix` 75% sáng / 85% tối của `var(--foreground)`, border dưới pha `var(--foreground)` 10% sáng / 16% tối — sửa 2027-01-02 để theo theme và skin app thay vì nền YouTube trắng/đen của extension), cỡ gốc 16/14px (bằng transcript Xem), padding 8/10px; weight EN 700 / VI 500; màu chữ tuỳ chỉnh và nền tuỳ chỉnh ghi đè giữ nguyên như extension; bị ẩn khi fullscreen stage phủ toàn màn hình. Fullscreen stage (§8.2) chỉ còn thấy phụ đề khi chọn **Trong video** (overlay là lớp app nên phủ trên video khi phóng to); nút fullscreen native của YouTube bị tắt (`fs: 0`). Không có content script hay thanh ngoài trang trên mobile; cả hai surface dùng `resolvePageSubtitleStyle` của `lib/page-subtitle-style` (mobile bọc thêm lớp đổi nền/chữ tự động của thanh dưới sang token app trong `mobile/src/state/subtitle-overlay.ts`) và cùng field `Settings.pageSubtitleStyle` (font mặc định **Nunito** từ 2027-01-02; weight/italic/màu/cỡ/kiểu viền/độ đậm viền/nền tuỳ chỉnh giống extension; VI mặc định italic). Caption gốc của YouTube vẫn tắt (`cc_load_policy: 0`) để không lộ đáp án ở Nghe chép.
-- Header: **Quay lại**, tên video, **Tra từ**, **Hỏi AI** (`/btw`; chỉ khi bật, ẩn ở Nghe chép), **Chế độ tập trung**; **Dịch**, **Giải thích** và nút trăng (hẹn giờ) ở hàng Xem dưới tab chế độ. Không có menu “⋮”.
+- Header: **Quay lại**, **Tra từ**, **Hỏi AI** (`/btw`; chỉ khi bật, ẩn ở Nghe chép), **Chế độ tập trung**; **tên video nằm dưới khung video** khi không Focus (sau thanh phụ đề dưới video nếu có, tối đa 2 dòng, ẩn trong Focus và khi phóng to — chủ app 2027-01-02), không còn trong header. **Dịch**, **Giải thích** và nút trăng (hẹn giờ) ở hàng Xem dưới tab chế độ. Không có menu “⋮”.
 - Xoay ngang: app fullscreen stage giữ khung 16:9 vừa viewport, overlay vẫn hiện (xem §8.2).
 - “Học câu này” trên row → chuyển mode, giữ segment.
 - **Gọn hàng transcript (2026-12-24, lệch extension):** hàng đang phát là khung bo góc thụt trong lề 16px như danh sách ở Luyện (không còn dải viền tràn mép); nút **Phát** từng hàng chỉ là vòng tròn (mục tiêu 44pt, vòng focus, đổ nền khi nhấn), không khung vuông `.btn-press`. Header, tab chế độ, các thanh, card và danh sách của Player dùng chung lề 16px.
@@ -822,7 +823,7 @@ API key:
 
 Dung lượng:
 
-- Video đã lưu: **200 video, 30 MB** trên mobile (2026-12-24, `MOBILE_STORAGE_LIMITS` qua `RiffStorageOptions.limits`), để video **Tự chuyển video** mở không đẩy video đang học và tiến độ của nó ra khỏi máy; extension giữ 50 video / 5 MB. Đầy thì bỏ video mở lâu nhất cùng tiến độ. TTL 7 ngày của `lib/storage`.
+- Video đã lưu: **100 video, 30 MB** trên mobile (2027-01-02, hạ từ 200 theo yêu cầu chủ app; `MOBILE_STORAGE_LIMITS` qua `RiffStorageOptions.limits`), để video **Tự chuyển video** mở không đẩy video đang học và tiến độ của nó ra khỏi máy; extension giữ 50 video / 5 MB. Đầy thì bỏ video mở lâu nhất cùng tiến độ. TTL 7 ngày của `lib/storage`.
 - Hiển thị dung lượng trong Settings; xoá video theo LRU khi đầy.
 - Không cache video/audio.
 
@@ -1451,7 +1452,7 @@ Một bản mobile được coi là “xong v1” khi:
 | Key | Nội dung | TTL/cap |
 |---|---|---|
 | `index` | `Index` (videos + settings) | — |
-| `video:<id>` | `VideoRecord` (EN transcript) | 7 ngày; tổng 200 video, 30 MB (extension: 50, 5 MB) |
+| `video:<id>` | `VideoRecord` (EN transcript) | 7 ngày; tổng 100 video, 30 MB (extension: 50, 5 MB) |
 | `progress:<id>` | `Progress` | — |
 | `ai:key:<provider>` | API key (secure) | — |
 | `ai-translation:<id>` | `AiTranslationCache` | 90 ngày, 100 video/10.000 entry |

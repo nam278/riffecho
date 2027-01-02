@@ -18,7 +18,6 @@ import {
 } from '@riff/lib/modes';
 import type { Segment, TranscriptFailureReason } from '@riff/lib/messages';
 import {
-  MAX_VIDEOS,
   type Progress,
   type RiffStorage,
   type Settings,
@@ -111,10 +110,10 @@ async function watchOnlyVideo(
 }
 
 /**
- * Video rows listed. Storage keeps more (200 on mobile); an older one is
- * listed again once a newer one is deleted.
+ * Video rows listed: all the videos mobile keeps (100, owner 2027-01-02);
+ * Home paginates them, and an older video comes back after a newer delete.
  */
-const RECENT_VIDEO_ROWS = MAX_VIDEOS;
+const RECENT_VIDEO_ROWS = 100;
 
 async function loadRecentItems(storage: RiffStorage): Promise<RecentItem[]> {
   const index = await storage.getIndex();

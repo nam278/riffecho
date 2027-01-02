@@ -10,6 +10,9 @@ export const ROW_CARD =
 export const ROW_TAP =
   'flex min-h-11 w-full min-w-0 flex-1 items-center gap-3 p-2 text-left transition-colors focus-visible:outline-3 focus-visible:-outline-offset-2 focus-visible:outline-ring active:bg-muted motion-reduce:transition-none aria-disabled:active:bg-transparent';
 
+/** Quiet 44pt icon button (pin/delete) in a row's action column. */
+export const ROW_ACTION =
+  'min-h-11 min-w-11 shrink-0 px-0 text-muted-foreground';
+
 /** Quiet delete icon beside a row; the confirm step stays destructive. */
-export const ROW_DELETE =
-  'mr-1 min-h-11 min-w-11 shrink-0 px-0 text-muted-foreground';
+export const ROW_DELETE = `mr-1 ${ROW_ACTION}`;
