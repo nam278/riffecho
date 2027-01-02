@@ -104,10 +104,9 @@ function visibilityInput(
 
 describe('external subtitle button hover visibility', () => {
   it('hides the button (and its pointer events) when nothing is hovered or focused', () => {
-    expect(resolveExternalSubtitleButtonVisibility(visibilityInput())).toEqual({
-      visible: false,
-      interactive: false,
-    });
+    expect(resolveExternalSubtitleButtonVisibility(visibilityInput())).toBe(
+      false,
+    );
   });
 
   it('shows on video hover, button/popover hover and keyboard focus', () => {
@@ -118,10 +117,7 @@ describe('external subtitle button hover visibility', () => {
       visibilityInput({ focusWithin: true }),
       visibilityInput({ videoFocused: true }),
     ]) {
-      expect(resolveExternalSubtitleButtonVisibility(input)).toEqual({
-        visible: true,
-        interactive: true,
-      });
+      expect(resolveExternalSubtitleButtonVisibility(input)).toBe(true);
     }
   });
 
@@ -130,7 +126,7 @@ describe('external subtitle button hover visibility', () => {
       resolveExternalSubtitleButtonVisibility(
         visibilityInput({ popoverOpen: true }),
       ),
-    ).toEqual({ visible: true, interactive: true });
+    ).toBe(true);
   });
 
   it('checks pointer coordinates against the video rect edges', () => {

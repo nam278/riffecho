@@ -992,9 +992,23 @@ export function ExternalSubtitleSurface({
           setError(externalSubtitleProviderErrorCopy(response.error));
           return;
         }
+        if (response.kind === 'choose' && response.entries.length === 1) {
+          const only = response.entries[0]!;
+          setZipEntries(null);
+          setZipName(null);
+          setRemoteEntries(null);
+          setRemoteZipName(null);
+          onTrackChange(slot, {
+            name: only.name,
+            cues: parseExternalSubtitleText(only.text),
+          });
+          return;
+        }
         if (response.kind === 'track') {
           setZipEntries(null);
           setZipName(null);
+          setRemoteEntries(null);
+          setRemoteZipName(null);
           onTrackChange(slot, response.track);
           return;
         }
@@ -1045,7 +1059,7 @@ export function ExternalSubtitleSurface({
     OFFSET_SLIDER_LIMIT_SECONDS,
     Math.max(-OFFSET_SLIDER_LIMIT_SECONDS, clampedOffset),
   );
-  const buttonVisibility = resolveExternalSubtitleButtonVisibility({
+  const buttonVisible = resolveExternalSubtitleButtonVisibility({
     pointerOverVideo,
     buttonHovered,
     popoverHovered,
@@ -1110,7 +1124,7 @@ export function ExternalSubtitleSurface({
         aria-label="Phụ đề"
         className={cn(
           'absolute z-[2] flex size-14 shrink-0 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl border-2 border-foreground/25 bg-card/90 p-0 text-card-foreground shadow-[2px_2px_0_0_var(--foreground)] backdrop-blur-md transition-opacity duration-150 hover:border-foreground hover:bg-card active:translate-y-px active:shadow-none focus-visible:border-ring focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
-          buttonVisibility.interactive
+          buttonVisible
             ? 'pointer-events-auto opacity-100'
             : 'pointer-events-none opacity-0',
         )}

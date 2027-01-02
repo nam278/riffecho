@@ -130,51 +130,53 @@ export function createExternalSubtitleProviderHandlers(
   const downloadTimeoutMs =
     deps.downloadTimeoutMs ?? DEFAULT_DOWNLOAD_TIMEOUT_MS;
 
-  const timedFetch = async (
-    url: string,
-    init: RequestInit,
+  // The abort controller stays armed through both the response headers and
+  // the body read: a provider that sends headers then stalls on the body must
+  // still settle as a timeout instead of hanging the whole search/download.
+  const withProviderTimeout = async <T>(
     timeoutMs: number,
-  ): Promise<Response> => {
+    run: (signal: AbortSignal) => Promise<T>,
+  ): Promise<T> => {
     const controller = new AbortController();
-    return await new Promise<Response>((resolve, reject) => {
-      let settled = false;
-      const timer = setTimeout(() => {
-        if (settled) {
-          return;
-        }
-        settled = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
         controller.abort();
         reject(new ProviderFailure('timeout'));
       }, timeoutMs);
-      let request: Promise<Response>;
-      try {
-        request = deps.fetchImpl(url, { ...init, signal: controller.signal });
-      } catch {
-        settled = true;
-        clearTimeout(timer);
-        reject(new ProviderFailure('network'));
-        return;
-      }
-      request.then(
-        (response) => {
-          if (settled) {
-            return;
-          }
-          settled = true;
-          clearTimeout(timer);
-          resolve(response);
-        },
-        () => {
-          if (settled) {
-            return;
-          }
-          settled = true;
-          clearTimeout(timer);
-          reject(new ProviderFailure('network'));
-        },
-      );
     });
+    try {
+      return await Promise.race([run(controller.signal), timeout]);
+    } catch (error) {
+      if (controller.signal.aborted) {
+        throw new ProviderFailure('timeout');
+      }
+      throw error;
+    } finally {
+      if (timer !== undefined) {
+        clearTimeout(timer);
+      }
+    }
   };
+
+  const timedFetch = async <T>(
+    url: string,
+    init: RequestInit,
+    timeoutMs: number,
+    consume: (response: Response) => Promise<T>,
+  ): Promise<T> =>
+    withProviderTimeout(timeoutMs, async (signal) => {
+      let response: Response;
+      try {
+        response = await deps.fetchImpl(url, { ...init, signal });
+      } catch {
+        if (signal.aborted) {
+          throw new ProviderFailure('timeout');
+        }
+        throw new ProviderFailure('network');
+      }
+      return consume(response);
+    });
 
   const readJson = async (response: Response): Promise<unknown> => {
     try {
@@ -203,15 +205,17 @@ export function createExternalSubtitleProviderHandlers(
     if (key === null) {
       return { status: { provider: 'subdl', state: 'missing-key' }, results: [] };
     }
-    const response = await timedFetch(
+    const payload = await timedFetch(
       buildSubdlSearchUrl({ query, filter, apiKey: key }),
       { headers: { Accept: 'application/json' } },
       searchTimeoutMs,
+      async (response) => {
+        if (!response.ok) {
+          throw new ProviderFailure(httpErrorCode('subdl', response.status));
+        }
+        return readJson(response);
+      },
     );
-    if (!response.ok) {
-      throw new ProviderFailure(httpErrorCode('subdl', response.status));
-    }
-    const payload = await readJson(response);
     if (isRecord(payload) && payload.status === false) {
       const message =
         typeof payload.error === 'string' ? payload.error.toLowerCase() : '';
@@ -245,7 +249,7 @@ export function createExternalSubtitleProviderHandlers(
         results: [],
       };
     }
-    const response = await timedFetch(
+    const payload = await timedFetch(
       buildOpenSubtitlesSearchUrl({ query, filter }),
       {
         headers: {
@@ -255,13 +259,15 @@ export function createExternalSubtitleProviderHandlers(
         },
       },
       searchTimeoutMs,
+      async (response) => {
+        if (!response.ok) {
+          throw new ProviderFailure(
+            classifyOpenSubtitlesHttpError({ status: response.status }),
+          );
+        }
+        return readJson(response);
+      },
     );
-    if (!response.ok) {
-      throw new ProviderFailure(
-        classifyOpenSubtitlesHttpError({ status: response.status }),
-      );
-    }
-    const payload = await readJson(response);
     return resultOutcome(
       'opensubtitles',
       parseOpenSubtitlesSearchResponse(payload, filter),
@@ -272,15 +278,17 @@ export function createExternalSubtitleProviderHandlers(
     query: string,
     filter: string,
   ): Promise<SearchOutcome> => {
-    const searchResponse = await timedFetch(
+    const searchPayload = await timedFetch(
       buildMySubsSearchUrl(query),
       { headers: { Accept: 'application/json' } },
       searchTimeoutMs,
+      async (response) => {
+        if (!response.ok) {
+          throw new ProviderFailure(httpErrorCode('mysubs', response.status));
+        }
+        return readJson(response);
+      },
     );
-    if (!searchResponse.ok) {
-      throw new ProviderFailure(httpErrorCode('mysubs', searchResponse.status));
-    }
-    const searchPayload = await readJson(searchResponse);
     const title = pickMySubsTitle(searchPayload, query);
     if (title === null) {
       return { status: { provider: 'mysubs', state: 'empty' }, results: [] };
@@ -293,17 +301,21 @@ export function createExternalSubtitleProviderHandlers(
             externalSubtitleLanguageCodeFor('mysubs', code),
           );
     const payloads = await Promise.all(
-      languageCalls.map(async (languageCode) => {
-        const response = await timedFetch(
+      languageCalls.map(async (languageCode) =>
+        timedFetch(
           buildMySubsSubtitlesUrl(title.slug, languageCode),
           { headers: { Accept: 'application/json' } },
           searchTimeoutMs,
-        );
-        if (!response.ok) {
-          throw new ProviderFailure(httpErrorCode('mysubs', response.status));
-        }
-        return readJson(response);
-      }),
+          async (response) => {
+            if (!response.ok) {
+              throw new ProviderFailure(
+                httpErrorCode('mysubs', response.status),
+              );
+            }
+            return readJson(response);
+          },
+        ),
+      ),
     );
     const seen = new Set<string>();
     const results: ExternalSubtitleSearchResult[] = [];
@@ -326,32 +338,36 @@ export function createExternalSubtitleProviderHandlers(
     query: string,
     filter: string,
   ): Promise<SearchOutcome> => {
-    const cinemetaResponse = await timedFetch(
+    const cinemetaPayload = await timedFetch(
       buildCinemetaSearchUrl(query),
       { headers: { Accept: 'application/json' } },
       searchTimeoutMs,
+      async (response) => {
+        if (!response.ok) {
+          throw new ProviderFailure(
+            httpErrorCode('opensubtitles-v3', response.status),
+          );
+        }
+        return readJson(response);
+      },
     );
-    if (!cinemetaResponse.ok) {
-      throw new ProviderFailure(
-        httpErrorCode('opensubtitles-v3', cinemetaResponse.status),
-      );
-    }
-    const cinemetaPayload = await readJson(cinemetaResponse);
     const imdbId = pickCinemetaImdbId(cinemetaPayload, query);
     if (imdbId === null) {
       throw new ProviderFailure('no-imdb');
     }
-    const response = await timedFetch(
+    const payload = await timedFetch(
       buildOpenSubtitlesV3Url(imdbId),
       { headers: { Accept: 'application/json' } },
       searchTimeoutMs,
+      async (response) => {
+        if (!response.ok) {
+          throw new ProviderFailure(
+            httpErrorCode('opensubtitles-v3', response.status),
+          );
+        }
+        return readJson(response);
+      },
     );
-    if (!response.ok) {
-      throw new ProviderFailure(
-        httpErrorCode('opensubtitles-v3', response.status),
-      );
-    }
-    const payload = await readJson(response);
     const parsed = parseOpenSubtitlesV3Response(payload, filter);
     if (parsed.results.length === 0 && parsed.blocked > 0) {
       throw new ProviderFailure('blocked-host');
@@ -423,6 +439,19 @@ export function createExternalSubtitleProviderHandlers(
       if (entries.length === 0) {
         throw new ExternalSubtitleError('invalid-format');
       }
+      // A ZIP with exactly one parseable subtitle file loads directly instead
+      // of showing a one-entry chooser.
+      if (entries.length === 1) {
+        const only = entries[0]!;
+        return {
+          ok: true,
+          kind: 'track',
+          track: {
+            name: only.name,
+            cues: parseExternalSubtitleText(only.text),
+          },
+        };
+      }
       return { ok: true, kind: 'choose', entries };
     } catch (error) {
       if (error instanceof ExternalSubtitleError && error.code === 'too-large') {
@@ -442,18 +471,22 @@ export function createExternalSubtitleProviderHandlers(
     if (!isDeclaredExternalSubtitleHost(url)) {
       throw new ProviderFailure('blocked-host');
     }
-    const response = await timedFetch(
+    const bytes = await timedFetch(
       url,
       { headers: { Accept: '*/*' } },
       downloadTimeoutMs,
+      async (response) => {
+        if (!response.ok) {
+          if (response.status === 404 || response.status === 410) {
+            throw new ProviderFailure('no-download');
+          }
+          throw new ProviderFailure(
+            httpErrorCode(result.provider, response.status),
+          );
+        }
+        return readFileBytes(response);
+      },
     );
-    if (!response.ok) {
-      if (response.status === 404 || response.status === 410) {
-        throw new ProviderFailure('no-download');
-      }
-      throw new ProviderFailure(httpErrorCode(result.provider, response.status));
-    }
-    const bytes = await readFileBytes(response);
     return parseDownloadedBytes(
       externalSubtitleDownloadFileName(result),
       bytes,
@@ -470,7 +503,7 @@ export function createExternalSubtitleProviderHandlers(
     if (typeof result.fileId !== 'number') {
       throw new ProviderFailure('no-download');
     }
-    const response = await timedFetch(
+    const payload = await timedFetch(
       buildOpenSubtitlesDownloadUrl(),
       {
         method: 'POST',
@@ -483,32 +516,34 @@ export function createExternalSubtitleProviderHandlers(
         body: JSON.stringify({ file_id: result.fileId }),
       },
       downloadTimeoutMs,
-    );
-    if (!response.ok) {
-      let message = '';
-      let remaining: number | undefined;
-      try {
-        const errorBody: unknown = await response.json();
-        if (isRecord(errorBody)) {
-          if (typeof errorBody.message === 'string') {
-            message = errorBody.message;
+      async (response) => {
+        if (!response.ok) {
+          let message = '';
+          let remaining: number | undefined;
+          try {
+            const errorBody: unknown = await response.json();
+            if (isRecord(errorBody)) {
+              if (typeof errorBody.message === 'string') {
+                message = errorBody.message;
+              }
+              if (typeof errorBody.remaining === 'number') {
+                remaining = errorBody.remaining;
+              }
+            }
+          } catch {
+            // An error body is best-effort; the HTTP status still classifies it.
           }
-          if (typeof errorBody.remaining === 'number') {
-            remaining = errorBody.remaining;
-          }
+          throw new ProviderFailure(
+            classifyOpenSubtitlesHttpError({
+              status: response.status,
+              message,
+              remaining,
+            }),
+          );
         }
-      } catch {
-        // An error body is best-effort; the HTTP status still classifies it.
-      }
-      throw new ProviderFailure(
-        classifyOpenSubtitlesHttpError({
-          status: response.status,
-          message,
-          remaining,
-        }),
-      );
-    }
-    const payload = await readJson(response);
+        return readJson(response);
+      },
+    );
     if (
       !isRecord(payload) ||
       typeof payload.link !== 'string' ||
@@ -520,20 +555,22 @@ export function createExternalSubtitleProviderHandlers(
     if (link === null) {
       throw new ProviderFailure('blocked-host');
     }
-    const fileResponse = await timedFetch(
+    const bytes = await timedFetch(
       link,
       { headers: { Accept: '*/*' } },
       downloadTimeoutMs,
+      async (fileResponse) => {
+        if (!fileResponse.ok) {
+          if (fileResponse.status === 410) {
+            throw new ProviderFailure('no-download');
+          }
+          throw new ProviderFailure(
+            classifyOpenSubtitlesHttpError({ status: fileResponse.status }),
+          );
+        }
+        return readFileBytes(fileResponse);
+      },
     );
-    if (!fileResponse.ok) {
-      if (fileResponse.status === 410) {
-        throw new ProviderFailure('no-download');
-      }
-      throw new ProviderFailure(
-        classifyOpenSubtitlesHttpError({ status: fileResponse.status }),
-      );
-    }
-    const bytes = await readFileBytes(fileResponse);
     const serverFileName =
       typeof payload.file_name === 'string' && payload.file_name.trim().length > 0
         ? payload.file_name.trim()

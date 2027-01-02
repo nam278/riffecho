@@ -96,25 +96,20 @@ export type ExternalSubtitleButtonVisibilityInput = {
 
 /**
  * The floating "Phụ đề" tile hides while the pointer is away from the video.
- * It stays visible while hovered, while the popover is open or holds focus,
- * and when keyboard focus is on the button/video. A hidden tile keeps
+ * It stays shown while hovered, while the popover is open or holds focus,
+ * and when keyboard focus is on the button/video. A hidden tile also gets
  * `pointer-events: none` so it never intercepts clicks on the page; the
  * subtitle overlay itself is independent of this visibility.
  */
-export type ExternalSubtitleButtonVisibility = {
-  visible: boolean;
-  interactive: boolean;
-};
-
 export function resolveExternalSubtitleButtonVisibility(
   input: ExternalSubtitleButtonVisibilityInput,
-): ExternalSubtitleButtonVisibility {
-  const visible =
+): boolean {
+  return (
     input.pointerOverVideo ||
     input.buttonHovered ||
     input.popoverHovered ||
     input.popoverOpen ||
     input.focusWithin ||
-    input.videoFocused;
-  return { visible, interactive: visible };
+    input.videoFocused
+  );
 }

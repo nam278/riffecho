@@ -379,6 +379,46 @@ describe('external subtitle provider search handlers', () => {
     expect(response.results).toEqual([]);
   });
 
+  it('times out a provider whose body stalls after headers and still returns the others', async () => {
+    const signals: AbortSignal[] = [];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.startsWith('https://api.subdl.com/')) {
+        if (init?.signal) {
+          signals.push(init.signal);
+        }
+        return {
+          ok: true,
+          status: 200,
+          headers: new Headers(),
+          json: () => new Promise(() => {}),
+        } as unknown as Response;
+      }
+      const route = standardRoutes(url);
+      if (route !== null) {
+        return route;
+      }
+      throw new Error(`unexpected fetch ${url}`);
+    });
+    const handlers = makeHandlers({
+      fetchImpl: fetchMock as unknown as FetchImpl,
+      keys: { subdl: 'subdl-key' },
+      searchTimeoutMs: 20,
+    });
+    const response = await handlers.search(searchRequest());
+    expect(response.ok).toBe(true);
+    if (!response.ok) return;
+    expect(response.providers).toEqual([
+      { provider: 'subdl', state: 'error', code: 'timeout' },
+      { provider: 'opensubtitles', state: 'missing-key' },
+      { provider: 'mysubs', state: 'ok', count: 2 },
+      { provider: 'opensubtitles-v3', state: 'ok', count: 2 },
+    ]);
+    expect(response.results).toHaveLength(4);
+    expect(signals).toHaveLength(1);
+    expect(signals[0]?.aborted).toBe(true);
+  });
+
   it('rejects an empty query without any network request', async () => {
     const fetchMock = vi.fn();
     const handlers = makeHandlers({ fetchImpl: fetchMock as unknown as FetchImpl });
@@ -538,6 +578,60 @@ describe('external subtitle provider download handlers', () => {
     ]);
     expect(response.entries[0]?.text).toContain('Hello world');
     expect(response.entries[1]?.text).toContain('Xin chào');
+  });
+
+  it('loads a ZIP directly when only one subtitle file inside parses', async () => {
+    const zip = zipSync({
+      'movie.en.srt': encoder.encode(SRT_EN),
+      'broken.srt': encoder.encode('not a subtitle'),
+      '__MACOSX/._movie.en.srt': encoder.encode('junk'),
+    });
+    const fetchMock = vi.fn(async () => bytesResponse(zip));
+    const handlers = makeHandlers({ fetchImpl: fetchMock as unknown as FetchImpl });
+    const result: ExternalSubtitleSearchResult = {
+      provider: 'subdl',
+      id: 'subdl:https://dl.subdl.com/subtitle/1-2.zip',
+      name: 'Inception.2010',
+      language: 'en',
+      downloads: 120,
+      url: 'https://dl.subdl.com/subtitle/1-2.zip',
+      fileName: 'Inception.zip',
+      format: 'zip',
+    };
+    const response = await handlers.download({
+      type: 'EXTERNAL_SUBTITLE_DOWNLOAD',
+      result,
+    });
+    expect(response.ok).toBe(true);
+    if (!response.ok || response.kind !== 'track') return;
+    expect(response.track.name).toBe('movie.en.srt');
+    expect(response.track.cues).toHaveLength(2);
+  });
+
+  it('times out a download whose body stalls after headers and aborts the request', async () => {
+    const signals: AbortSignal[] = [];
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.signal) {
+        signals.push(init.signal);
+      }
+      return {
+        ok: true,
+        status: 200,
+        headers: new Headers(),
+        arrayBuffer: () => new Promise(() => {}),
+      } as unknown as Response;
+    });
+    const handlers = makeHandlers({
+      fetchImpl: fetchMock as unknown as FetchImpl,
+      downloadTimeoutMs: 20,
+    });
+    const response = await handlers.download({
+      type: 'EXTERNAL_SUBTITLE_DOWNLOAD',
+      result: mysubsResult(),
+    });
+    expect(response).toEqual({ ok: false, error: 'timeout' });
+    expect(signals).toHaveLength(1);
+    expect(signals[0]?.aborted).toBe(true);
   });
 
   it('downloads OpenSubtitles official through POST /download then the link', async () => {
