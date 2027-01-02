@@ -262,6 +262,70 @@ export function externalSubtitleAiPrefetchTargets(
   return targets;
 }
 
+/**
+ * Keys worth keeping in the content script's AI cache while the video is at
+ * `activeCue`: the active cue plus up to three upcoming cues. Older cues are
+ * dropped so long sessions never grow the in-memory maps forever.
+ */
+export function externalSubtitleAiWindowKeys(
+  cues: readonly ExternalSubtitleCue[],
+  activeCue: ExternalSubtitleCue | null,
+  limit: number = EXTERNAL_SUBTITLE_AI_BATCH_MAX,
+): string[] {
+  if (activeCue === null) {
+    return [];
+  }
+  const index = cueIndex(cues).get(externalSubtitleCueKey(activeCue));
+  if (index === undefined) {
+    return [];
+  }
+  const count = Math.max(0, Math.floor(limit));
+  const keys: string[] = [];
+  for (
+    let position = index;
+    position < cues.length && keys.length < count + 1;
+    position += 1
+  ) {
+    keys.push(externalSubtitleCueKey(cues[position]!));
+  }
+  return keys;
+}
+
+/** Keep only entries whose keys are in the active/upcoming window. */
+export function pruneExternalSubtitleAiEntries<T>(
+  entries: Readonly<Record<string, T>>,
+  keepKeys: readonly string[],
+): Record<string, T> {
+  const keep = new Set(keepKeys);
+  const next: Record<string, T> = {};
+  for (const [key, value] of Object.entries(entries)) {
+    if (keep.has(key)) {
+      next[key] = value;
+    }
+  }
+  return next;
+}
+
+/**
+ * Which action the secondary-line remove affordance offers: with AI active
+ * it must only turn AI off (keeping the saved secondary track for toggling
+ * back); with AI off it deletes the real secondary track when present.
+ */
+export type ExternalSubtitleSecondaryAction =
+  | 'disable-ai'
+  | 'remove-track'
+  | 'none';
+
+export function externalSubtitleSecondaryAction(input: {
+  aiActive: boolean;
+  hasSecondaryTrack: boolean;
+}): ExternalSubtitleSecondaryAction {
+  if (input.aiActive) {
+    return 'disable-ai';
+  }
+  return input.hasSecondaryTrack ? 'remove-track' : 'none';
+}
+
 // ---------------------------------------------------------------------------
 // Background message contracts
 // ---------------------------------------------------------------------------

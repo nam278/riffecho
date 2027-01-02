@@ -59,9 +59,12 @@ import {
   externalSubtitleAiErrorCopy,
   externalSubtitleAiPrefetchTargets,
   externalSubtitleAiTargetForCue,
+  externalSubtitleAiWindowKeys,
   externalSubtitleCueKey,
+  externalSubtitleSecondaryAction,
   isExternalSubtitleAiBatchResponse,
   isExternalSubtitleAiResponse,
+  pruneExternalSubtitleAiEntries,
   type ExternalSubtitleAiTarget,
 } from '@/lib/external-subtitle-ai';
 import type { ExternalSubtitleSettings } from '@/lib/external-subtitle-settings';
@@ -189,6 +192,7 @@ export function ExternalSubtitleSurface({
   const pausedByLookupRef = useRef(false);
   const aiStatesRef = useRef<Record<string, AiCueState>>({});
   const prefetchedRef = useRef<Set<string>>(new Set());
+  const aiKeepKeysRef = useRef<Set<string>>(new Set());
   const aiGenerationRef = useRef(0);
 
   const activeAi =
@@ -214,6 +218,11 @@ export function ExternalSubtitleSurface({
   }
   const hasOverlay = primaryLine !== null || secondaryLine !== null;
   const showAiControl = aiConfigured && track !== null;
+  const aiLineActive = aiMode && showAiControl;
+  const secondaryAction = externalSubtitleSecondaryAction({
+    aiActive: aiLineActive,
+    hasSecondaryTrack: secondaryTrack !== null,
+  });
   const aiHint =
     !aiMode
       ? 'Bật để dịch dòng phụ sang tiếng Việt.'
@@ -228,6 +237,11 @@ export function ExternalSubtitleSurface({
 
   const updateAiState = useCallback(
     (key: string, state: AiCueState | null): void => {
+      if (state !== null && !aiKeepKeysRef.current.has(key)) {
+        // A late response for a cue outside the active/upcoming window is
+        // dropped instead of growing the in-memory map.
+        return;
+      }
       const next = { ...aiStatesRef.current };
       if (state === null) {
         delete next[key];
@@ -244,6 +258,7 @@ export function ExternalSubtitleSurface({
     aiGenerationRef.current += 1;
     aiStatesRef.current = {};
     prefetchedRef.current = new Set();
+    aiKeepKeysRef.current = new Set();
     setAiStates({});
   }, []);
 
@@ -252,18 +267,14 @@ export function ExternalSubtitleSurface({
     setLoadSlot(slot);
   }, []);
 
-  const openFilePicker = useCallback(
-    (slot: ExternalSubtitleSlot): void => {
-      pickLoadSlot(slot);
-      const input = fileInputRef.current;
-      if (input === null) {
-        return;
-      }
-      input.value = '';
-      input.click();
-    },
-    [pickLoadSlot],
-  );
+  const openFilePicker = useCallback((): void => {
+    const input = fileInputRef.current;
+    if (input === null) {
+      return;
+    }
+    input.value = '';
+    input.click();
+  }, []);
 
   useEffect(() => {
     const media = window.matchMedia(DARK_QUERY);
@@ -397,6 +408,34 @@ export function ExternalSubtitleSurface({
     if (activeTarget === null) {
       return;
     }
+    const activeIndex = track.cues.findIndex(
+      (cue) => externalSubtitleCueKey(cue) === activeKey,
+    );
+    if (activeIndex < 0) {
+      return;
+    }
+
+    // Keep the in-memory maps bounded to the active + upcoming window so long
+    // sessions never grow them forever; late responses outside it are dropped.
+    const keepKeys = externalSubtitleAiWindowKeys(track.cues, active);
+    const keepSet = new Set(keepKeys);
+    aiKeepKeysRef.current = keepSet;
+    const prunedStates = pruneExternalSubtitleAiEntries(
+      aiStatesRef.current,
+      keepKeys,
+    );
+    if (
+      Object.keys(prunedStates).length !== Object.keys(aiStatesRef.current).length
+    ) {
+      aiStatesRef.current = prunedStates;
+      setAiStates(prunedStates);
+    }
+    if ([...prefetchedRef.current].some((key) => !keepSet.has(key))) {
+      prefetchedRef.current = new Set(
+        [...prefetchedRef.current].filter((key) => keepSet.has(key)),
+      );
+    }
+
     if (aiStatesRef.current[activeKey] === undefined) {
       updateAiState(activeKey, { status: 'pending', text: null });
       void chrome.runtime
@@ -435,12 +474,6 @@ export function ExternalSubtitleSurface({
       EXTERNAL_SUBTITLE_AI_BATCH_MAX,
     );
     if (nextTargets.length === 0) {
-      return;
-    }
-    const activeIndex = track.cues.findIndex(
-      (cue) => externalSubtitleCueKey(cue) === activeKey,
-    );
-    if (activeIndex < 0) {
       return;
     }
     const pending: Array<{ key: string; target: ExternalSubtitleAiTarget }> =
@@ -911,17 +944,6 @@ export function ExternalSubtitleSurface({
                   </Badge>
                 ) : null}
               </span>
-              <Button
-                aria-label="Chọn file cho dòng chính"
-                disabled={loading}
-                onClick={() => openFilePicker('primary')}
-                size="icon-xs"
-                title="Chọn file cho dòng chính"
-                type="button"
-                variant="ghost"
-              >
-                <Upload aria-hidden="true" />
-              </Button>
               {track !== null ? (
                 <Button
                   aria-label="Xoá phụ đề hiện tại"
@@ -956,23 +978,21 @@ export function ExternalSubtitleSurface({
                 <span
                   className={cn(
                     'min-w-0 truncate text-[11px] font-bold',
-                    (aiMode && showAiControl) || secondaryTrack !== null
+                    aiLineActive || secondaryTrack !== null
                       ? 'text-foreground'
                       : 'text-muted-foreground',
                   )}
                   title={
-                    aiMode && showAiControl
-                      ? 'Dịch AI'
-                      : (secondaryTrack?.name ?? undefined)
+                    aiLineActive ? 'Dịch AI' : (secondaryTrack?.name ?? undefined)
                   }
                 >
                   {loadingSlot === 'secondary'
                     ? 'Đang đọc file…'
-                    : aiMode && showAiControl
+                    : aiLineActive
                       ? 'Dịch AI'
                       : (secondaryTrack?.name ?? 'Chưa có')}
                 </span>
-                {aiMode && showAiControl ? (
+                {aiLineActive ? (
                   <Badge
                     className="h-4 shrink-0 px-1.5 text-[10px] font-black"
                     variant="secondary"
@@ -988,20 +1008,25 @@ export function ExternalSubtitleSurface({
                   </Badge>
                 ) : null}
               </span>
-              {!(aiMode && showAiControl) ? (
+              {secondaryAction === 'disable-ai' ? (
                 <Button
-                  aria-label="Chọn file cho dòng phụ"
-                  disabled={loading}
-                  onClick={() => openFilePicker('secondary')}
-                  size="icon-xs"
-                  title="Chọn file cho dòng phụ"
+                  aria-label="Tắt Dịch AI"
+                  className="h-6 shrink-0 gap-1 px-1.5 text-[10px] font-black"
+                  onClick={() => {
+                    setError(null);
+                    setZipEntries(null);
+                    setZipName(null);
+                    onAiModeChange(false);
+                  }}
+                  size="sm"
+                  title="Tắt Dịch AI"
                   type="button"
                   variant="ghost"
                 >
-                  <Upload aria-hidden="true" />
+                  <X aria-hidden="true" className="size-3.5" />
+                  Tắt AI
                 </Button>
-              ) : null}
-              {secondaryTrack !== null || (aiMode && showAiControl) ? (
+              ) : secondaryAction === 'remove-track' ? (
                 <Button
                   aria-label="Xoá dòng phụ"
                   className="text-destructive hover:bg-destructive/10 hover:text-destructive"
@@ -1166,9 +1191,19 @@ export function ExternalSubtitleSurface({
                 </p>
               </div>
               <Button
+                aria-label={
+                  loadSlot === 'primary'
+                    ? 'Chọn file cho dòng chính'
+                    : 'Chọn file cho dòng phụ'
+                }
                 disabled={loading}
-                onClick={() => openFilePicker(loadSlot)}
+                onClick={() => openFilePicker()}
                 size="xs"
+                title={
+                  loadSlot === 'primary'
+                    ? 'Chọn file cho dòng chính'
+                    : 'Chọn file cho dòng phụ'
+                }
                 type="button"
                 variant="default"
               >

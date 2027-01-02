@@ -19,12 +19,15 @@ import {
   externalSubtitleAiErrorCopy,
   externalSubtitleAiPrefetchTargets,
   externalSubtitleAiTargetForCue,
+  externalSubtitleAiWindowKeys,
+  externalSubtitleSecondaryAction,
   isExternalSubtitleAiBatchRequest,
   isExternalSubtitleAiBatchResponse,
   isExternalSubtitleAiRequest,
   isExternalSubtitleAiResponse,
   normalizeExternalSubtitleAiTranslation,
   parseExternalSubtitleAiBatch,
+  pruneExternalSubtitleAiEntries,
 } from '@/lib/external-subtitle-ai';
 import type { ExternalSubtitleCue } from '@/lib/external-subtitle';
 
@@ -218,6 +221,58 @@ describe('external subtitle AI targets', () => {
     expect(externalSubtitleAiPrefetchTargets(cues, cues[4]!)).toHaveLength(1);
     expect(externalSubtitleAiPrefetchTargets(cues, cues[5]!)).toEqual([]);
     expect(externalSubtitleAiPrefetchTargets(cues, null)).toEqual([]);
+  });
+});
+
+describe('external subtitle secondary line action', () => {
+  it('turns AI off instead of deleting the saved secondary track', () => {
+    expect(
+      externalSubtitleSecondaryAction({ aiActive: true, hasSecondaryTrack: true }),
+    ).toBe('disable-ai');
+    expect(
+      externalSubtitleSecondaryAction({ aiActive: true, hasSecondaryTrack: false }),
+    ).toBe('disable-ai');
+    expect(
+      externalSubtitleSecondaryAction({ aiActive: false, hasSecondaryTrack: true }),
+    ).toBe('remove-track');
+    expect(
+      externalSubtitleSecondaryAction({ aiActive: false, hasSecondaryTrack: false }),
+    ).toBe('none');
+  });
+});
+
+describe('external subtitle AI state window', () => {
+  it('keeps only the active and next upcoming cue keys', () => {
+    expect(externalSubtitleAiWindowKeys(cues, cues[1]!)).toEqual([
+      '1000:2000:Comment ça va ?',
+      '2000:3000:Très bien.',
+      '3000:4000:Au revoir.',
+      '4000:5000:À demain.',
+    ]);
+    expect(externalSubtitleAiWindowKeys(cues, cues[5]!)).toEqual([
+      '5000:6000:Bonne nuit.',
+    ]);
+    expect(externalSubtitleAiWindowKeys(cues, null)).toEqual([]);
+    expect(
+      externalSubtitleAiWindowKeys(cues, {
+        startMs: 99_000,
+        endMs: 99_500,
+        text: 'Missing.',
+      }),
+    ).toEqual([]);
+  });
+
+  it('prunes entries outside the keep window', () => {
+    const entries = {
+      a: { status: 'ready' as const, text: 'A' },
+      b: { status: 'pending' as const, text: null },
+      c: { status: 'error' as const, text: null },
+    };
+    expect(pruneExternalSubtitleAiEntries(entries, ['b', 'c'])).toEqual({
+      b: { status: 'pending', text: null },
+      c: { status: 'error', text: null },
+    });
+    expect(pruneExternalSubtitleAiEntries(entries, [])).toEqual({});
   });
 });
 

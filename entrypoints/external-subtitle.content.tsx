@@ -290,8 +290,9 @@ export default defineContentScript({
       }
       pageEditToken += 1;
       cancelSaveTimer();
+      // Deleting the secondary track leaves Dịch AI untouched; its own action
+      // turns AI off without touching the saved track.
       secondaryTrack = null;
-      aiMode = false;
       setStorageError(null);
       if (primaryTrack !== null && lastPageKey !== null) {
         saveSeq += 1;
