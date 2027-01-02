@@ -28,6 +28,7 @@ import { PARSER_VERSION, parseYouTubeUrl } from '@riff/lib/youtube';
 
 import { loadCaptions, type CaptionLoad } from '@/platform/captions';
 import { mobileStorageArea } from '@/platform/storage';
+import { MOBILE_STORAGE_LIMITS } from '@/platform/storage-limits';
 import { clearViTranslationCacheForVideo } from '@/platform/vi-translation';
 import {
   readPlaylists,
@@ -113,7 +114,7 @@ async function watchOnlyVideo(
  * Video rows listed: all the videos mobile keeps (100, owner 2027-01-02);
  * Home paginates them, and an older video comes back after a newer delete.
  */
-const RECENT_VIDEO_ROWS = 100;
+const RECENT_VIDEO_ROWS = MOBILE_STORAGE_LIMITS.maxVideos;
 
 async function loadRecentItems(storage: RiffStorage): Promise<RecentItem[]> {
   const index = await storage.getIndex();

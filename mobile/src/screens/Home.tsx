@@ -757,6 +757,11 @@ export function HomeScreen({
     setRecentPage(next);
     recentListHeadingRef.current?.scrollIntoView?.({ block: 'start' });
   };
+  useEffect(() => {
+    if (recentPage > recentPageCount - 1) {
+      setRecentPage(recentPageCount - 1);
+    }
+  }, [recentPage, recentPageCount]);
   const recentsInert = pending !== null && pending.kind !== 'search';
   const rowProps = (item: RecentItem) => ({
     confirmDelete: confirmDeleteId === rowId(item),

@@ -2457,7 +2457,6 @@ export function PlayerScreen({
             </Button>
             <h1
               className="min-w-0 flex-1 truncate font-black"
-              data-player-title=""
               ref={titleRef}
               tabIndex={-1}
             >
