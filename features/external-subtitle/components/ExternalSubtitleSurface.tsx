@@ -1347,7 +1347,7 @@ export function ExternalSubtitleSurface({
       {open ? (
         <div
           aria-label="Phụ đề ngoài"
-          className="pointer-events-auto absolute z-[3] flex flex-col gap-2 overflow-y-auto rounded-lg border-2 border-foreground bg-card p-2.5 text-card-foreground shadow-[4px_4px_0_0_var(--foreground)] outline-none"
+          className="pointer-events-auto absolute z-[3] overflow-y-auto rounded-lg border-2 border-foreground bg-card text-card-foreground shadow-[4px_4px_0_0_var(--foreground)] outline-none"
           id="riff-external-subtitle-popover"
           tabIndex={-1}
           onDragLeave={(event: ReactDragEvent<HTMLDivElement>) => {
@@ -1397,6 +1397,10 @@ export function ExternalSubtitleSurface({
               'var(--riff-es-popover-max-height, min(85vh, calc(100vh - 56px)))',
           }}
         >
+          <div
+            className="flex flex-col gap-2 p-3 pb-3.5"
+            data-riff-external-subtitle-popover-content=""
+          >
           {view === 'settings' ? (
             <ExternalSubtitleSettingsPanel
               ai={settings.ai}
@@ -2003,6 +2007,7 @@ export function ExternalSubtitleSurface({
           ) : null}
             </>
           )}
+          </div>
         </div>
       ) : null}
 

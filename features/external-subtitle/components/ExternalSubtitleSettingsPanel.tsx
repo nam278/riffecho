@@ -329,7 +329,7 @@ export function ExternalSubtitleSettingsPanel({
   return (
     <div
       aria-label="Cài đặt phụ đề ngoài"
-      className="flex min-h-0 flex-1 flex-col gap-2"
+      className="flex w-full shrink-0 flex-col gap-2"
       role="region"
     >
       <div className="flex items-center justify-between gap-2">
