@@ -100,16 +100,14 @@
   pointer-events: none;
 }
 
-.riff-external-subtitle__en,
-.riff-external-subtitle__vi {
+.riff-external-subtitle__en {
+  display: inline-block;
+  max-width: 100%;
   margin: 0;
   white-space: pre-line;
   overflow-wrap: break-word;
   text-wrap: balance;
   font-synthesis: weight style;
-}
-
-.riff-external-subtitle__en {
   color: var(--riff-ps-en-color, #fff);
   font-family: var(
     --riff-ps-en-font-family,
@@ -128,27 +126,6 @@
   pointer-events: auto;
   user-select: text;
   -webkit-user-select: text;
-}
-
-.riff-external-subtitle__vi {
-  margin-top: 3px;
-  color: var(--riff-ps-vi-color, #fff);
-  font-family: var(
-    --riff-ps-vi-font-family,
-    "Nunito Variable",
-    "Nunito",
-    ui-rounded,
-    system-ui,
-    sans-serif
-  );
-  font-size: calc(clamp(13px, 1.1vw, 18px) * var(--riff-ps-vi-size-scale, 1));
-  font-weight: var(--riff-ps-vi-font-weight, 500);
-  font-style: var(--riff-ps-vi-font-style, italic);
-  line-height: 1.35;
-  /* Mirrors PAGE_SUBTITLE_OVERLAY_VI_OPACITY; the main line stays opaque. */
-  opacity: var(--riff-ps-vi-opacity, 0.85);
-  text-shadow: var(--riff-ps-vi-text-shadow, none);
-  pointer-events: none;
 }
 
 /*

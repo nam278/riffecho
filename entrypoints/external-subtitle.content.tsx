@@ -29,6 +29,8 @@ import {
   type ExternalSubtitleTrack,
 } from '@/lib/external-subtitle';
 import {
+  EXTERNAL_SUBTITLE_MIN_VIDEO_HEIGHT,
+  EXTERNAL_SUBTITLE_MIN_VIDEO_WIDTH,
   pickExternalSubtitleVideo,
   type ExternalSubtitleVideoCandidate,
 } from '@/lib/external-subtitle-video';
@@ -40,14 +42,6 @@ import '@/styles/external-subtitle.css';
 const TICK_MS = 300;
 const SETTINGS_ATTEMPTS = 3;
 const SETTINGS_RETRY_MS = 300;
-
-type PromotedFullscreen = {
-  wrapper: HTMLDivElement;
-  video: HTMLVideoElement;
-  originalParent: HTMLElement;
-  nextSibling: Node | null;
-  videoStyle: string | null;
-};
 
 export default defineContentScript({
   matches: ['<all_urls>'],
@@ -76,8 +70,6 @@ export default defineContentScript({
     let shadowRoot: ShadowRoot | null = null;
     let active = false;
     let rectFrame: number | null = null;
-    let promoted: PromotedFullscreen | null = null;
-    let promoting = false;
 
     const defaultHome = (): HTMLElement =>
       document.body ?? document.documentElement;
@@ -142,109 +134,30 @@ export default defineContentScript({
       window.dispatchEvent(new CustomEvent(PAGE_SUBTITLE_HOST_MOVED_EVENT));
     };
 
-    const restorePromoted = (): void => {
-      const current = promoted;
-      if (current === null) {
-        return;
-      }
-      promoted = null;
-      const { wrapper, video, originalParent, nextSibling, videoStyle } =
-        current;
-      if (video.parentElement === wrapper) {
-        if (videoStyle === null) {
-          video.removeAttribute('style');
-        } else {
-          video.setAttribute('style', videoStyle);
-        }
-        const reference =
-          nextSibling !== null && nextSibling.parentNode === originalParent
-            ? nextSibling
-            : null;
-        originalParent.insertBefore(video, reference);
-      }
-      wrapper.remove();
-      moveHostTo(defaultHome());
-    };
-
-    /**
-     * Best effort for sites that fullscreen the `<video>` element itself:
-     * wrap video + host in a container and ask the browser to fullscreen the
-     * wrapper instead, restoring the page if the browser refuses.
-     */
-    const promoteVideoFullscreen = async (
-      video: HTMLVideoElement,
-    ): Promise<void> => {
-      if (promoted !== null || promoting) {
-        return;
-      }
-      const originalParent = video.parentElement;
-      if (originalParent === null) {
-        return;
-      }
-      promoting = true;
-      const wrapper = document.createElement('div');
-      wrapper.setAttribute('data-riff-external-subtitle-fullscreen', '');
-      wrapper.style.cssText =
-        'position:fixed;inset:0;width:100vw;height:100vh;background:#000;display:flex;align-items:center;justify-content:center;';
-      const videoStyle = video.getAttribute('style');
-      const nextSibling = video.nextSibling;
-      originalParent.insertBefore(wrapper, video);
-      wrapper.appendChild(video);
-      video.style.width = '100%';
-      video.style.height = '100%';
-      video.style.objectFit = 'contain';
-      const host = ui?.shadowHost;
-      if (host) {
-        wrapper.appendChild(host);
-      }
-      promoted = {
-        wrapper,
-        video,
-        originalParent,
-        nextSibling,
-        videoStyle,
-      };
-      try {
-        await wrapper.requestFullscreen();
-      } catch {
-        if (promoted?.wrapper === wrapper) {
-          restorePromoted();
-        }
-      } finally {
-        promoting = false;
-      }
-    };
-
     const syncHostParent = (): void => {
       const host = ui?.shadowHost;
       if (!host) {
         return;
       }
       const fullscreen = document.fullscreenElement;
-      if (promoted !== null) {
-        if (promoting || fullscreen === promoted.wrapper) {
-          return;
-        }
-        restorePromoted();
-      }
       const video = targetVideo;
       if (video === null) {
         moveHostTo(defaultHome());
         return;
       }
-      if (fullscreen instanceof HTMLElement) {
-        if (fullscreen === video) {
-          void promoteVideoFullscreen(video);
-          return;
-        }
-        if (
-          fullscreen !== document.documentElement &&
-          fullscreen !== document.body &&
-          fullscreen.contains(video)
-        ) {
-          moveHostTo(fullscreen);
-          return;
-        }
+      // A site that fullscreens a player container lets the host live inside
+      // that container and stay visible. A raw `<video>` fullscreen is left
+      // untouched: without a wrapper there is nowhere the host can render
+      // inside it, so simply keep it at home instead of disturbing fullscreen.
+      if (
+        fullscreen instanceof HTMLElement &&
+        fullscreen !== video &&
+        fullscreen !== document.documentElement &&
+        fullscreen !== document.body &&
+        fullscreen.contains(video)
+      ) {
+        moveHostTo(fullscreen);
+        return;
       }
       moveHostTo(defaultHome());
     };
@@ -330,7 +243,6 @@ export default defineContentScript({
         cancelAnimationFrame(rectFrame);
         rectFrame = null;
       }
-      restorePromoted();
       ui?.remove();
       ui = null;
       uiPromise = null;
@@ -340,15 +252,41 @@ export default defineContentScript({
     };
 
     const findTargetVideo = (): HTMLVideoElement | null => {
+      const videos = document.querySelectorAll('video');
+      if (videos.length === 0) {
+        return null;
+      }
       const candidates: ExternalSubtitleVideoCandidate<HTMLVideoElement>[] =
         [];
-      for (const video of document.querySelectorAll('video')) {
+      for (const video of videos) {
         if (!(video instanceof HTMLVideoElement)) {
           continue;
         }
+        // Cheap rect gate first: display:none/tiny/offscreen videos never
+        // reach getComputedStyle, so idle pages stay cheap every tick.
         const rect = video.getBoundingClientRect();
+        if (
+          rect.width < EXTERNAL_SUBTITLE_MIN_VIDEO_WIDTH ||
+          rect.height < EXTERNAL_SUBTITLE_MIN_VIDEO_HEIGHT ||
+          rect.right <= 0 ||
+          rect.bottom <= 0 ||
+          rect.left >= window.innerWidth ||
+          rect.top >= window.innerHeight
+        ) {
+          continue;
+        }
         const style = window.getComputedStyle(video);
+        if (
+          style.display === 'none' ||
+          style.visibility === 'hidden' ||
+          style.visibility === 'collapse'
+        ) {
+          continue;
+        }
         const opacity = Number.parseFloat(style.opacity);
+        if (Number.isFinite(opacity) && opacity <= 0) {
+          continue;
+        }
         candidates.push({
           video,
           width: rect.width,
@@ -356,11 +294,7 @@ export default defineContentScript({
           display: style.display,
           visibility: style.visibility,
           opacity: Number.isFinite(opacity) ? opacity : 1,
-          intersectsViewport:
-            rect.right > 0 &&
-            rect.bottom > 0 &&
-            rect.left < window.innerWidth &&
-            rect.top < window.innerHeight,
+          intersectsViewport: true,
           playing: !video.paused && !video.ended,
         });
       }
@@ -368,7 +302,7 @@ export default defineContentScript({
     };
 
     const tick = (): void => {
-      if (!settingsLoaded || settings === null) {
+      if (!settingsLoaded || settings === null || document.hidden) {
         return;
       }
       const pageKey = externalSubtitlePageKey(location.href);
@@ -469,12 +403,19 @@ export default defineContentScript({
       tick();
     };
 
+    const handleVisibilityChange = (): void => {
+      if (!document.hidden) {
+        tick();
+      }
+    };
+
     chrome.runtime.onMessage.addListener(handleRuntimeMessage);
     document.addEventListener('fullscreenchange', handleFullscreenChange);
     document.addEventListener('scroll', handleViewportChange, true);
     document.addEventListener('play', handleMediaActivity, true);
     document.addEventListener('pause', handleMediaActivity, true);
     document.addEventListener('loadedmetadata', handleViewportChange, true);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
     window.addEventListener('resize', handleViewportChange, true);
     window.addEventListener('pageshow', handlePageShow);
     window.visualViewport?.addEventListener('resize', handleViewportChange);
@@ -501,6 +442,10 @@ export default defineContentScript({
         'loadedmetadata',
         handleViewportChange,
         true,
+      );
+      document.removeEventListener(
+        'visibilitychange',
+        handleVisibilityChange,
       );
       window.removeEventListener('resize', handleViewportChange, true);
       window.removeEventListener('pageshow', handlePageShow);

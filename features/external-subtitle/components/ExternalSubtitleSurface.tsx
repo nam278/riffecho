@@ -39,7 +39,6 @@ import {
 } from '@/lib/external-subtitle';
 import type { ExternalSubtitleSettings } from '@/lib/external-subtitle-settings';
 import {
-  PAGE_SUBTITLE_OVERLAY_VI_OPACITY,
   resolvePageSubtitleStyle,
   type ResolvedPageSubtitleLine,
 } from '@/lib/page-subtitle-style';
@@ -74,15 +73,12 @@ export function ExternalSubtitleSurface({
   shadowRoot,
   track,
   onTrackChange,
-  secondaryText = null,
 }: {
   video: HTMLVideoElement;
   settings: ExternalSubtitleSettings;
   shadowRoot: ShadowRoot | null;
   track: ExternalSubtitleTrack | null;
   onTrackChange: (track: ExternalSubtitleTrack | null) => void;
-  /** Future song-sub/AI-translation secondary line; rendered with `vi` style. */
-  secondaryText?: string | null;
 }) {
   const [prefersDark, setPrefersDark] = useState(
     () => window.matchMedia(DARK_QUERY).matches,
@@ -96,12 +92,14 @@ export function ExternalSubtitleSurface({
   >(null);
   const [zipName, setZipName] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
+  const hasOverlay = active !== null;
 
   const videoRef = useRef(video);
   videoRef.current = video;
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const buttonRef = useRef<HTMLButtonElement | null>(null);
   const popoverRef = useRef<HTMLDivElement | null>(null);
+  const barRef = useRef<HTMLDivElement | null>(null);
   const loadTokenRef = useRef(0);
   const pausedByLookupRef = useRef(false);
 
@@ -219,6 +217,26 @@ export function ExternalSubtitleSurface({
     }
   }, []);
 
+  const closePopover = useCallback((returnFocus = false) => {
+    setOpen(false);
+    if (returnFocus) {
+      requestAnimationFrame(() => {
+        buttonRef.current?.focus({ preventScroll: true });
+      });
+    }
+  }, []);
+
+  // Move focus into the dialog when opened so Escape/close paths land there.
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    const frame = requestAnimationFrame(() => {
+      popoverRef.current?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [open]);
+
   // Escape and an outside pointer-down close the popover, like the cards.
   useEffect(() => {
     if (!open) {
@@ -226,7 +244,7 @@ export function ExternalSubtitleSurface({
     }
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
-        setOpen(false);
+        closePopover(true);
       }
     };
     const onPointerDown = (event: PointerEvent) => {
@@ -237,7 +255,7 @@ export function ExternalSubtitleSurface({
       ) {
         return;
       }
-      setOpen(false);
+      closePopover();
     };
     document.addEventListener('keydown', onKeyDown, true);
     document.addEventListener('pointerdown', onPointerDown, true);
@@ -245,7 +263,7 @@ export function ExternalSubtitleSurface({
       document.removeEventListener('keydown', onKeyDown, true);
       document.removeEventListener('pointerdown', onPointerDown, true);
     };
-  }, [open]);
+  }, [closePopover, open]);
 
   const loadFile = useCallback(
     async (file: File) => {
@@ -271,10 +289,12 @@ export function ExternalSubtitleSurface({
         } else {
           setZipEntries(result.entries);
           setZipName(file.name);
+          setOpen(true);
         }
       } catch (caught) {
         if (token === loadTokenRef.current) {
           setError(externalSubtitleErrorCopy(caught));
+          setOpen(true);
         }
       } finally {
         if (token === loadTokenRef.current) {
@@ -284,6 +304,60 @@ export function ExternalSubtitleSurface({
     },
     [onTrackChange],
   );
+
+  // Dropping a file onto the visible subtitle bar uses the same loader flow.
+  // The bar passes pointer events through, so the document captures drops
+  // that land inside its live rect and stops the page from navigating.
+  useEffect(() => {
+    if (!hasOverlay) {
+      return;
+    }
+    const hasFiles = (event: DragEvent): boolean =>
+      Array.from(event.dataTransfer?.types ?? []).includes('Files');
+    const insideBar = (event: DragEvent): boolean => {
+      const bar = barRef.current;
+      if (bar === null) {
+        return false;
+      }
+      const rect = bar.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) {
+        return false;
+      }
+      return (
+        event.clientX >= rect.left &&
+        event.clientX <= rect.right &&
+        event.clientY >= rect.top &&
+        event.clientY <= rect.bottom
+      );
+    };
+    const onDragOver = (event: DragEvent) => {
+      if (!hasFiles(event) || !insideBar(event)) {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.dataTransfer !== null) {
+        event.dataTransfer.dropEffect = 'copy';
+      }
+    };
+    const onDrop = (event: DragEvent) => {
+      if (!hasFiles(event) || !insideBar(event)) {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      const file = event.dataTransfer?.files?.[0];
+      if (file) {
+        void loadFile(file);
+      }
+    };
+    document.addEventListener('dragover', onDragOver, true);
+    document.addEventListener('drop', onDrop, true);
+    return () => {
+      document.removeEventListener('dragover', onDragOver, true);
+      document.removeEventListener('drop', onDrop, true);
+    };
+  }, [hasOverlay, loadFile]);
 
   const chooseZipEntry = useCallback(
     (entry: ExternalSubtitleZipEntry) => {
@@ -313,9 +387,7 @@ export function ExternalSubtitleSurface({
     () =>
       ({
         '--riff-ps-bg': resolvedStyle.background.background,
-        '--riff-ps-vi-opacity': String(PAGE_SUBTITLE_OVERLAY_VI_OPACITY),
         ...lineVariables('en', resolvedStyle.en),
-        ...lineVariables('vi', resolvedStyle.vi),
         ...(resolvedStyle.background.borderColor === null
           ? {}
           : { '--riff-ps-border': resolvedStyle.background.borderColor }),
@@ -326,7 +398,6 @@ export function ExternalSubtitleSurface({
   const lookupEnabled =
     settings.lookup.lookupEnabled &&
     (settings.lookup.lookupSelection || settings.lookup.lookupDoubleClick);
-  const hasOverlay = active !== null || secondaryText !== null;
 
   return (
     <div
@@ -337,23 +408,17 @@ export function ExternalSubtitleSurface({
       data-theme-style={settings.themeStyle}
       style={styleVariables}
     >
-      {hasOverlay ? (
+      {hasOverlay && active !== null ? (
         <div className="riff-external-subtitle__overlay">
-          <div className="riff-external-subtitle__bar">
-            {active !== null ? (
-              <p
-                className="riff-external-subtitle__en"
-                data-lookup-scope=""
-                data-lookup-text=""
-              >
-                {active.text}
-              </p>
-            ) : null}
-            {secondaryText !== null ? (
-              <p className="riff-external-subtitle__vi" lang="vi">
-                {secondaryText}
-              </p>
-            ) : null}
+          <div className="riff-external-subtitle__bar" ref={barRef}>
+            <p
+              className="riff-external-subtitle__en"
+              data-lookup-scope=""
+              data-lookup-text=""
+              lang="en"
+            >
+              {active.text}
+            </p>
           </div>
         </div>
       ) : null}
@@ -375,6 +440,31 @@ export function ExternalSubtitleSurface({
             return !previous;
           });
         }}
+        onDragOver={(event: ReactDragEvent<HTMLButtonElement>) => {
+          if (
+            !Array.from(event.dataTransfer?.types ?? []).includes('Files')
+          ) {
+            return;
+          }
+          event.preventDefault();
+          event.stopPropagation();
+          if (event.dataTransfer !== null) {
+            event.dataTransfer.dropEffect = 'copy';
+          }
+        }}
+        onDrop={(event: ReactDragEvent<HTMLButtonElement>) => {
+          if (
+            !Array.from(event.dataTransfer?.types ?? []).includes('Files')
+          ) {
+            return;
+          }
+          event.preventDefault();
+          event.stopPropagation();
+          const file = event.dataTransfer?.files?.[0];
+          if (file) {
+            void loadFile(file);
+          }
+        }}
         onKeyDown={(event) => event.stopPropagation()}
         onPointerDown={(event) => event.stopPropagation()}
         ref={buttonRef}
@@ -392,8 +482,9 @@ export function ExternalSubtitleSurface({
       {open ? (
         <div
           aria-label="Phụ đề ngoài"
-          className="pointer-events-auto absolute z-[3] flex max-h-[min(70vh,420px)] w-[min(320px,calc(100vw-16px))] flex-col gap-2 overflow-y-auto rounded-lg border-2 border-foreground bg-card p-2.5 text-card-foreground shadow-[4px_4px_0_0_var(--foreground)]"
+          className="pointer-events-auto absolute z-[3] flex max-h-[min(70vh,420px)] w-[min(320px,calc(100vw-16px))] flex-col gap-2 overflow-y-auto rounded-lg border-2 border-foreground bg-card p-2.5 text-card-foreground shadow-[4px_4px_0_0_var(--foreground)] outline-none"
           id="riff-external-subtitle-popover"
+          tabIndex={-1}
           onDragLeave={(event: ReactDragEvent<HTMLDivElement>) => {
             if (
               event.relatedTarget instanceof Node &&
@@ -433,7 +524,7 @@ export function ExternalSubtitleSurface({
             <p className="text-sm leading-none font-black">Phụ đề ngoài</p>
             <Button
               aria-label="Đóng"
-              onClick={() => setOpen(false)}
+              onClick={() => closePopover(true)}
               size="icon-xs"
               type="button"
               variant="ghost"
