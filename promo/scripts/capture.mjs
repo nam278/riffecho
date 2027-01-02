@@ -7,7 +7,8 @@
 // The extension flow opens a saved Chrome profile in promo/.profile/<name> that
 // holds the real Gemini key entered by hand (never read, printed or stored by
 // this script). Source clips land in work/<slug>/media/<clip>; pass --install to
-// copy them over videos/<slug>/clips/ once you have reviewed them.
+// install them over videos/<slug>/clips/ once you have reviewed them
+// (extension clips are transcoded from the 2x raw recording to 1920×1080).
 import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, copyFileSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -312,7 +313,17 @@ async function captureExtension(slug, flow, script, stepIds) {
       if (args.install) {
         const target = join(ROOT, 'promo', 'videos', slug, 'clips', step.clip);
         mkdirSync(join(ROOT, 'promo', 'videos', slug, 'clips'), { recursive: true });
-        copyFileSync(outFile, target);
+        if (flow.kind === 'extension') {
+          // Raw screencast is 2x CSS (3840×2160); keep the repo clip at 1080p.
+          execFileSync('ffmpeg', [
+            '-v', 'error', '-y', '-i', outFile,
+            '-vf', 'scale=1920:1080:flags=lanczos',
+            '-c:v', 'libx264', '-preset', 'medium', '-crf', '21', '-pix_fmt', 'yuv420p',
+            '-an', target,
+          ], { stdio: 'inherit' });
+        } else {
+          copyFileSync(outFile, target);
+        }
         console.log(`  installed ${target}`);
       }
     } finally {

@@ -19,7 +19,7 @@ export default {
   extensionId: EXTENSION_ID,
   videoId: VIDEO_ID,
   viewport: [1920, 1080],
-  scale: 1,
+  scale: 2,
   profile: 'extension',
   // Synthetic macOS voice of the anchor sentence, fed to the fake microphone
   // for the Luyện take (documented staging, like the old promo voice).
@@ -71,7 +71,12 @@ export default {
     },
 
     async luyen(h) {
-      await h.settings({ practiceMode: 'practice', translationEnabled: false, pageSubtitle: false });
+      await h.settings({
+        practiceMode: 'practice',
+        translationEnabled: false,
+        pageSubtitle: false,
+        preferAiOverOnDevice: true,
+      });
       await h.openVideo(ANCHOR_SECONDS);
       await h.openPanel();
       await h.transcript(/Give me a cuddle/);

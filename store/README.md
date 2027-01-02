@@ -49,7 +49,7 @@ Everything needed to submit **RiffEcho 1.49.1** to the Chrome Web Store.
   with the default on-device engine (nothing was recorded or sent).
 - The template and captures live in `assets/source/`; rerun
   `node store/assets/source/render-store-assets.mjs` after replacing captures.
-  The six screenshots and the promo tile are rendered from that template.
+  The seven screenshots and the promo tile are rendered from that template.
 - Do not upload the `.output` folder or the raw profile. The only package to
   upload is `.output/riff-1.49.1-chrome.zip`.
 - The privacy policy is live at

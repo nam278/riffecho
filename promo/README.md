@@ -54,7 +54,7 @@ node scripts/capture.mjs full --surface extension --step chep --install
 # 4. Quay mobile trên iPhone 18 Pro simulator (Maestro + simctl recordVideo)
 node scripts/capture.mjs full --surface mobile --step phone --install
 
-# 5. Xem lại work/full/media/ rồi mới --install (chép đè videos/full/clips/)
+# 5. Xem lại work/full/media/ rồi mới --install (extension transcode 1080p, mobile chép vào videos/full/clips/)
 ```
 
 Không commit `promo/.profile/` (thông tin phiên + key) hay `work/`/`out/`.
@@ -120,7 +120,7 @@ Cuts land on a 100 BPM beat (`CUES` in `src/full.rs`).
 | Time | Scene | On screen |
 | --- | --- | --- |
 | 0.0 | `Open` | Xem on YouTube: EN and VI captions, tap a sentence to hear it |
-| 9.6 | `Luyen` | Record, live Máy nghe, Kiểm tra, the two missing words circled |
+| 9.6 | `Luyen` | Record, live Máy nghe, Kiểm tra, the missing word circled |
 | 16.8 | `Chep` | Type the sentence, check, battle panel |
 | 24.0 | `Game` | Boss falls, chân kinh page, 243 ngộ cards |
 | 31.2 | `Mau` | Mẫu câu lesson |

@@ -5,7 +5,7 @@ This folder rebuilds the Chrome Web Store graphics without a design app:
 | File | Purpose |
 |---|---|
 | `store-screens.template.html` | 1280×800 screenshot template + 440×280 promo tile. Notebook paper, ink frame, offset shadow, RiffEcho wordmark and Vietnamese captions. |
-| `render-store-assets.mjs` | Playwright renderer; writes the six screenshots and the promo tile to `store/assets/`. |
+| `render-store-assets.mjs` | Playwright renderer; writes the seven screenshots (five store + two README-only) and the promo tile to `store/assets/`. |
 | `render-icons.mjs` | Playwright renderer; regenerates `public/icon/16–128.png` and `store/assets/icon-128.png` from the master SVG. |
 | `captures/` | Raw UI captures from the production build (`yt-watch.png`, `yt-drill.png`, `yt-dictation.png`, `yt-lesson.png`, `yt-settings-subtitle.png`, `yt-quiz.png`; popup shots 840×1160). |
 | `fonts/` | Nunito variable subsets (Latin + Vietnamese) used by the template. |

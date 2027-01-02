@@ -54,7 +54,7 @@ trong `src/full.rs` (`CUES`), giọng đọc Gemini `Charon` (14 lời trong
 | 7 | 40,8 | Extension | `btw.mp4` | Trong panel **Xem**, bấm ô tra từ, gõ `/btw Giải thích "Give me a cuddle" trong câu này`, gửi; câu trả lời AI hiện trong panel, ngữ cảnh câu đang học được gắn. | Chưa hiểu? Hỏi AI ngay trong panel bằng /btw. |
 | 8 | 45,6 | Mobile | `m_xem.mp4` | Mở video `pPt-u983hPU` từ mục **Tiếp tục học** trên máy, **Xem**, phát; phụ đề EN–VI trong app, câu đang phát sáng, panel trên video. | Rời máy tính, mở điện thoại. |
 | 9 | 49,2 | Mobile | `m_search.mp4` | Trang **Học**: tìm kênh *Learn English With TV Series*, mở kết quả, thêm video vào hàng chờ; thanh hàng chờ hiện trên **Học**. | Tìm video, kênh, playlist. |
-| 10 | 52,8 | Hình chụp | `f_timer_png.png` | Màn **Xem** với bảng **Hẹn giờ tắt** và **Phát nền ở Xem**; không có nội dung cá nhân. | Phát nền, hẹn giờ tắt. |
+| 10 | 52,8 | Hình chụp | `f_timer.png` | Màn **Xem** với bảng **Hẹn giờ tắt** và **Phát nền ở Xem**; không có nội dung cá nhân. | Phát nền, hẹn giờ tắt. |
 | 11 | 55,2 | Mobile | `m_chep.mp4` | **Nghe chép** trên máy, câu 19 của video `pPt-u983hPU` (`Listen, buddy, if you don't log off this game immediately, I am going to fly over to your house,`): nghe một lần, gõ đúng trọn câu, **Kiểm tra** → `19/19`, thẻ Cực phẩm. | Chép lại lần nữa: mười chín trên mười chín. |
 | 12 | 58,8 | Mobile | `m_doc.mp4` | Tab **Trình duyệt**: mở bài báo tiếng Anh, cuộn, bấm **Dịch** một đoạn, đoạn dịch VI hiện dưới đoạn gốc. | Đọc báo Anh, dịch từng đoạn. |
 | 13 | 62,4 | Hình chụp | `f_skin_*.png` | Năm skin **Sổ tay, Comic, Phòng thu, Tạp chí, Băng từ** xếp lên nhau, mỗi nhịp một skin, rồi xoè đủ năm. | Năm giao diện cho bạn chọn. |
