@@ -2455,9 +2455,14 @@ export function PlayerScreen({
             >
               <ArrowLeft aria-hidden="true" className="size-5" />
             </Button>
-            {/* The video title lives under the video when not in Focus
-                (owner 2027-01-02), so the header only carries the controls. */}
-            <div className="min-w-0 flex-1" />
+            <h1
+              className="min-w-0 flex-1 truncate font-black"
+              data-player-title=""
+              ref={titleRef}
+              tabIndex={-1}
+            >
+              {title}
+            </h1>
             {readyPlayer !== null && lookupEnabled ? (
               <Button
                 aria-label="Tra từ"
@@ -2700,21 +2705,6 @@ export function PlayerScreen({
       errorNotice === null &&
       autoNext.card === null ? (
         <BelowVideoSubtitle lookupEnabled={lookupEnabled} view={subtitleView} />
-      ) : null}
-
-      {/* Title under the video (after the below-video subtitle row when
-          present); hidden with the chrome in Focus and while fullscreen. */}
-      {!hideChrome && !fullscreenStage ? (
-        <div className="shrink-0 px-4 pt-2">
-          <h1
-            className="m-0 line-clamp-2 text-base leading-snug font-black break-words"
-            data-player-title=""
-            ref={titleRef}
-            tabIndex={-1}
-          >
-            {title}
-          </h1>
-        </div>
       ) : null}
 
       {/* Says the card once, and why auto-next stopped. */}
