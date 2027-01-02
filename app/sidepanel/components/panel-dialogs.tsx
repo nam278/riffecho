@@ -16,7 +16,9 @@ import { dictationGamePrestigeStartedLine } from '@/features/dictation-game/copy
 import { dictationGamePrestigeView } from '@/features/dictation-game/journey';
 import { LookupStack } from '@/features/lookup/components/LookupStack';
 import { SentenceExplainCard } from '@/features/lookup/components/SentenceExplainCard';
+import { QuizDialog } from '@/features/quiz/components/QuizDialog';
 import { SettingsDialog } from '@/features/settings/components/SettingsDialog';
+import { quizContextSentences } from '@/lib/quiz';
 
 import type { PanelController } from '../use-panel-controller';
 
@@ -32,6 +34,7 @@ export function PanelDialogs({ panel, manualPanel }: PanelDialogsProps) {
     btw,
     clearAiCache,
     closeSentenceExplain,
+    controlsDisabled,
     explainSentence,
     dictationGame,
     dictationGameLibrary,
@@ -43,6 +46,9 @@ export function PanelDialogs({ panel, manualPanel }: PanelDialogsProps) {
     lookupPreference,
     manualOpen,
     modeCapabilities,
+    quizOpen,
+    setQuizOpen,
+    watchSegmentId,
     pageSubtitlePreference,
     pageSubtitleStylePreference,
     resolvedTheme,
@@ -204,6 +210,18 @@ export function PanelDialogs({ panel, manualPanel }: PanelDialogsProps) {
         practice={btw.practice}
         providerLabel={aiConfig.providerLabel}
         voice={panel.btwVoice}
+      />
+
+      <QuizDialog
+        disabled={controlsDisabled}
+        key={`${panel.presentVideoId ?? ''}:${panel.mode}`}
+        onAsk={panel.askQuiz}
+        onOpenChange={setQuizOpen}
+        open={quizOpen}
+        sentences={quizContextSentences(
+          panel.view.segments ?? [],
+          watchSegmentId ?? panel.view.activeSegmentId,
+        )}
       />
 
       {modeCapabilities.drill ? (

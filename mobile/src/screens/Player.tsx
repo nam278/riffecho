@@ -34,6 +34,7 @@ import {
   ArrowLeft,
   Focus,
   Languages,
+  ListChecks,
   LoaderCircle,
   Maximize2,
   Minimize2,
@@ -116,7 +117,7 @@ import { SentenceList } from '@/screens/SentenceList';
 import { SleepButton, SleepSheet } from '@/screens/SleepSheet';
 import { TranslationSheet } from '@/screens/TranslationSheet';
 import { XemTranscript } from '@/screens/XemTranscript';
-import { QuizPanel } from '@riff/components/quiz/QuizPanel';
+import { QuizSheet } from '@/screens/QuizSheet';
 import { quizContextSentences } from '@riff/lib/quiz';
 import { askQuiz } from '@/state/quiz';
 import { shouldKeepVideoPlayingInBackground } from '@/state/background-audio';
@@ -1466,14 +1467,22 @@ export function PlayerScreen({
       ? (vi.bySegmentId.get(heldWatchSegment.id) ?? null)
       : null;
   const [translationSheetOpen, setTranslationSheetOpen] = useState(false);
+  const [quizSheetOpen, setQuizSheetOpen] = useState(false);
   // The sheet behind the middle of the bar under the video (§6.3).
   const [videoSheetOpen, setVideoSheetOpen] = useState(false);
   const [sleepSheetOpen, setSleepSheetOpen] = useState(false);
   const sleepTriggerRef = useRef<HTMLElement | null>(null);
   const translationTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const quizTriggerRef = useRef<HTMLButtonElement | null>(null);
   useEffect(() => {
-    if (!watching) setTranslationSheetOpen(false);
+    if (!watching) {
+      setTranslationSheetOpen(false);
+      setQuizSheetOpen(false);
+    }
   }, [watching]);
+  useEffect(() => {
+    setQuizSheetOpen(false);
+  }, [videoId]);
   const activeViText =
     activeWatchSegment !== null
       ? (vi.bySegmentId.get(activeWatchSegment.id) ?? null)
@@ -1583,6 +1592,7 @@ export function PlayerScreen({
     lookupOpen ||
     explainOpen ||
     translationSheetOpen ||
+    quizSheetOpen ||
     btwSheetOpen ||
     videoSheetOpen ||
     sleepSheetOpen;
@@ -2331,6 +2341,10 @@ export function PlayerScreen({
     isSentenceLikeSelection(heldWatchSegment.text)
       ? heldWatchSegment
       : null;
+  const quizSentences = quizContextSentences(
+    segments,
+    segments[activeIndex]?.id ?? null,
+  );
   const explainDictationSegment =
     btwConfigured &&
     dictation.segment !== null &&
@@ -2748,7 +2762,7 @@ export function PlayerScreen({
           >
             {segments.length > 0 && player.translationEnabled ? (
               <Button
-                className="min-h-11 shrink-0 px-3 text-sm @max-[23rem]:px-2"
+                className="min-h-11 shrink-0 px-3 text-sm @max-[24rem]:px-2"
                 onClick={(event) => {
                   translationTriggerRef.current = event.currentTarget;
                   setTranslationSheetOpen(true);
@@ -2759,7 +2773,7 @@ export function PlayerScreen({
               >
                 <Languages
                   aria-hidden="true"
-                  className="size-4 @max-[23rem]:hidden"
+                  className="size-4 @max-[24rem]:hidden"
                 />
                 Dịch
               </Button>
@@ -2767,7 +2781,7 @@ export function PlayerScreen({
             {watchExplainSegment !== null ? (
               <Button
                 aria-label="Giải thích câu đang phát"
-                className="min-h-11 shrink-0 px-3 text-sm @max-[23rem]:px-2"
+                className="min-h-11 shrink-0 px-3 text-sm @max-[24rem]:px-2"
                 onClick={(event) =>
                   openExplainForSentence(
                     watchExplainSegment.text,
@@ -2779,9 +2793,29 @@ export function PlayerScreen({
               >
                 <Sparkles
                   aria-hidden="true"
-                  className="size-4 @max-[23rem]:hidden"
+                  className="size-4 @max-[24rem]:hidden"
                 />
                 Giải thích
+              </Button>
+            ) : null}
+            {quizSentences.length > 0 ? (
+              <Button
+                aria-haspopup="dialog"
+                className="min-h-11 shrink-0 px-3 text-sm @max-[24rem]:px-2"
+                disabled={player.status !== 'ready' || soundBlocked}
+                onClick={(event) => {
+                  quizTriggerRef.current = event.currentTarget;
+                  setQuizSheetOpen(true);
+                }}
+                ref={quizTriggerRef}
+                type="button"
+                variant="outline"
+              >
+                <ListChecks
+                  aria-hidden="true"
+                  className="size-4 @max-[24rem]:hidden"
+                />
+                Quiz
               </Button>
             ) : null}
             {/* Its own width decides what of the status is drawn: whole, or
@@ -3169,20 +3203,6 @@ export function PlayerScreen({
             videoSeen={videoSeen}
             watching={watching}
           />
-          {watching ? (
-            <div className="shrink-0 px-4 pb-2">
-              <QuizPanel
-                disabled={player.status !== 'ready' || soundBlocked}
-                key={videoId}
-                onAsk={askQuizFor}
-                sentences={quizContextSentences(
-                  segments,
-                  segments[activeIndex]?.id ?? null,
-                )}
-                size="touch"
-              />
-            </div>
-          ) : null}
         </>
       )}
 
@@ -3213,6 +3233,17 @@ export function PlayerScreen({
           onClose={() => setSleepSheetOpen(false)}
           returnFocus={() => sleepTriggerRef.current}
           timer={session.sleep}
+        />
+      ) : null}
+
+      {quizSheetOpen && watching ? (
+        <QuizSheet
+          disabled={player.status !== 'ready' || soundBlocked}
+          key={videoId}
+          onAsk={askQuizFor}
+          onClose={() => setQuizSheetOpen(false)}
+          sentences={quizSentences}
+          triggerRef={quizTriggerRef}
         />
       ) : null}
 

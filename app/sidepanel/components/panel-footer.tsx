@@ -1,5 +1,8 @@
+import { ListChecks } from 'lucide-react';
 import { useState } from 'react';
 
+import { Button } from '@/components/ui/button';
+import { quizContextSentences } from '@/lib/quiz';
 import { GuidedDrillCard } from '@/features/drill/components/GuidedDrillCard';
 import { DictationCard } from '@/features/dictation/components/DictationCard';
 import { DictationGameHud } from '@/features/dictation-game/components/DictationGameHud';
@@ -54,9 +57,11 @@ export function PanelFooter({ panel }: PanelFooterProps) {
     riffCount,
     session,
     setJourneyOpen,
+    setQuizOpen,
     takePlayback,
     translation,
     view,
+    watchSegmentId,
   } = panel;
   const [typing, setTyping] = useState(false);
   // The empty state has the panel to itself; the session waits in memory.
@@ -150,15 +155,36 @@ export function PanelFooter({ panel }: PanelFooterProps) {
     );
   }
 
-  // Xem has no transport, recorder or rating footer — only a playback hint.
+  // Xem has no transport, recorder or rating footer — only a playback hint
+  // and the Quiz button that opens its drawer/dialog.
   if (!modeCapabilities.drill) {
+    const quizSentences = quizContextSentences(
+      view.segments ?? [],
+      watchSegmentId ?? view.activeSegmentId,
+    );
     return (
       <div className="shrink-0 border-t-2 border-foreground bg-card px-3 py-2">
-        <p className="text-[11px] leading-snug font-bold text-muted-foreground">
-          {view.paused
-            ? 'Video đang tạm dừng — bấm Play trên YouTube, hoặc bấm một câu để tua và phát.'
-            : 'Đang phát liên tục như YouTube — bấm một câu để tua tới đó.'}
-        </p>
+        <div className="flex items-center gap-2">
+          <p className="min-w-0 flex-1 text-[11px] leading-snug font-bold text-muted-foreground">
+            {view.paused
+              ? 'Video đang tạm dừng — bấm Play trên YouTube, hoặc bấm một câu để tua và phát.'
+              : 'Đang phát liên tục như YouTube — bấm một câu để tua tới đó.'}
+          </p>
+          {quizSentences.length > 0 ? (
+            <Button
+              aria-haspopup="dialog"
+              className="gap-1"
+              disabled={controlsDisabled}
+              onClick={() => setQuizOpen(true)}
+              size="sm"
+              type="button"
+              variant="outline"
+            >
+              <ListChecks aria-hidden="true" />
+              Quiz
+            </Button>
+          ) : null}
+        </div>
       </div>
     );
   }

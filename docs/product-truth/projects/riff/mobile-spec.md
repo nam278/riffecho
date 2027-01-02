@@ -587,7 +587,7 @@ Hành vi như design spec §23; component chung `components/lesson/` (nút ≥44
 ### 6.12. Học aids P2 (2027-01-02, extension + mobile)
 
 - **Giải thích câu:** dùng chung `lib/sentence-explain.ts` mới (4 mục, mức tự khai `Settings.aiExplainLevel`, cache `v2|<level>|<text>`, **Giải thích khác** không ghi đè cache); mobile có picker mức ở Cài đặt → AI (≥44pt), nút **Giải thích khác** trong sheet Giải thích câu của Player/Trình duyệt dịch (và card nếu có).
-- **Quiz hiểu bài:** thẻ cố định dưới vùng cuộn transcript của Xem (`mobile/src/screens/Player.tsx` + shared `components/quiz/QuizPanel.tsx`, `size="touch"` ≥44pt), tối đa 5 câu vừa xem, 3 câu × 4 đáp án, chấm local, reset theo `videoId`; không lưu.
+- **Quiz hiểu bài:** nút **Quiz** cùng hàng hành động dưới video của Xem (Dịch / Giải thích / hẹn giờ) mở bottom sheet chung (`mobile/src/screens/QuizSheet.tsx`) chứa shared `components/quiz/QuizPanel.tsx` (`size="touch"` ≥44pt, bỏ khung comic kép trong sheet); đóng sheet trả focus về nút; tối đa 5 câu vừa xem, 3 câu × 4 đáp án, chấm local, reset theo `videoId`/lần mở; không lưu.
 - **RiffExtras + phím tắt:** card Luyện mobile dùng shared `components/RiffExtras.tsx` với touch 44pt, bị disable khi đang ghi/đang phát take; handler từ chối phát khi ghi/đang nghe take; bàn phím cứng Luyện Space/S/A/D/Q/R có guard repeat/recorder và nhường input/button/link/dialog; Esc chưa gắn trên mobile (chỉ extension đóng card tra từ/giải thích).
 - **Mẫu câu/Catalog:** mặc định provider Gemini cho Mẫu câu là `gemini-3.5-flash-lite`; Máy nghe Gemini mặc định `gemini-transcribe-live-1` (vẫn chọn được `gemini-3.5-transcribe-live`); giá/ghi chú tăng giá dùng chung `lib/ai` + hint TTS; không thêm quyền hay outbound path ngoài quiz đã khai privacy.
 

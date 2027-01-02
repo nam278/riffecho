@@ -238,18 +238,18 @@ export function ArticleExplainSheet({
               >
                 {state.text}
               </p>
-              <div className="flex flex-col gap-2 sm:flex-row">
+              <div className="flex flex-wrap gap-2">
                 <Button
-                  className="min-h-11 gap-1 px-4 text-sm"
+                  className="min-h-11 gap-1 px-3 text-sm"
                   onClick={() => runExplain(true)}
                   type="button"
                   variant="outline"
                 >
-                  <Sparkles aria-hidden="true" className="size-4" />
+                  <Sparkles aria-hidden="true" className="size-3.5" />
                   Giải thích khác
                 </Button>
                 <Button
-                  className="min-h-11 px-4 text-sm"
+                  className="min-h-11 px-3 text-sm"
                   onClick={close}
                   type="button"
                   variant="outline"
