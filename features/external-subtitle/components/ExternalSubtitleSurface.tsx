@@ -10,7 +10,9 @@
 
 import {
   Captions,
+  CircleAlert,
   FileText,
+  Loader2,
   Upload,
   X,
 } from 'lucide-react';
@@ -24,6 +26,7 @@ import {
   type DragEvent as ReactDragEvent,
 } from 'react';
 
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { PageLookupOverlay } from '@/features/lookup/components/PageLookupOverlay';
 import {
@@ -428,7 +431,7 @@ export function ExternalSubtitleSurface({
         aria-expanded={open}
         aria-haspopup="dialog"
         aria-label="Phụ đề"
-        className="pointer-events-auto absolute z-[2] flex h-8 cursor-pointer items-center gap-1.5 rounded-full border-2 border-foreground bg-card px-2.5 text-xs font-black text-card-foreground shadow-[2px_2px_0_0_var(--foreground)] transition-colors focus-visible:border-ring focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+        className="pointer-events-auto absolute z-[2] flex h-7 cursor-pointer items-center gap-1 rounded-full border-2 border-foreground bg-card/95 px-2 text-[11px] font-black text-card-foreground shadow-[2px_2px_0_0_var(--foreground)] backdrop-blur-sm transition-colors focus-visible:border-ring focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
         onClick={(event) => {
           event.stopPropagation();
           setOpen((previous) => {
@@ -475,14 +478,14 @@ export function ExternalSubtitleSurface({
         }}
         type="button"
       >
-        <Captions aria-hidden="true" className="size-3.5" />
+        <Captions aria-hidden="true" className="size-3" />
         Phụ đề
       </button>
 
       {open ? (
         <div
           aria-label="Phụ đề ngoài"
-          className="pointer-events-auto absolute z-[3] flex max-h-[min(70vh,420px)] w-[min(320px,calc(100vw-16px))] flex-col gap-2 overflow-y-auto rounded-lg border-2 border-foreground bg-card p-2.5 text-card-foreground shadow-[4px_4px_0_0_var(--foreground)] outline-none"
+          className="pointer-events-auto absolute z-[3] flex max-h-[min(60vh,380px)] w-[min(300px,calc(100vw-16px))] flex-col gap-2 overflow-y-auto rounded-lg border-2 border-foreground bg-card p-2.5 text-card-foreground shadow-[4px_4px_0_0_var(--foreground)] outline-none"
           id="riff-external-subtitle-popover"
           tabIndex={-1}
           onDragLeave={(event: ReactDragEvent<HTMLDivElement>) => {
@@ -516,12 +519,20 @@ export function ExternalSubtitleSurface({
           ref={popoverRef}
           role="dialog"
           style={{
-            top: 'max(8px, min(calc(var(--riff-es-top, 0px) + 44px), calc(100vh - 320px)))',
-            left: 'max(8px, min(calc(var(--riff-es-left, 0px) + var(--riff-es-width, 0px) - 320px), calc(100vw - 328px)))',
+            top: 'max(8px, min(calc(var(--riff-es-top, 0px) + 44px), calc(100vh - 300px)))',
+            left: 'max(8px, min(calc(var(--riff-es-left, 0px) + var(--riff-es-width, 0px) - 300px), calc(100vw - 308px)))',
           }}
         >
           <div className="flex items-center justify-between gap-2">
-            <p className="text-sm leading-none font-black">Phụ đề ngoài</p>
+            <div className="flex min-w-0 items-center gap-1.5">
+              <Captions
+                aria-hidden="true"
+                className="size-3.5 shrink-0 text-primary"
+              />
+              <p className="truncate text-sm leading-none font-black">
+                Phụ đề
+              </p>
+            </div>
             <Button
               aria-label="Đóng"
               onClick={() => closePopover(true)}
@@ -534,25 +545,71 @@ export function ExternalSubtitleSurface({
           </div>
 
           <div
+            className="flex min-w-0 items-center gap-1.5 rounded-md border-2 border-foreground/15 bg-muted/40 px-2 py-1.5"
+            role={loading ? 'status' : undefined}
+          >
+            {loading ? (
+              <Loader2
+                aria-hidden="true"
+                className="size-3.5 shrink-0 animate-spin text-primary"
+              />
+            ) : (
+              <FileText
+                aria-hidden="true"
+                className="size-3.5 shrink-0 text-muted-foreground"
+              />
+            )}
+            <span
+              className={cn(
+                'min-w-0 flex-1 truncate text-[11px] font-bold',
+                track === null && !loading
+                  ? 'text-muted-foreground'
+                  : 'text-foreground',
+              )}
+            >
+              {loading
+                ? 'Đang đọc file…'
+                : track === null
+                  ? 'Chưa nạp phụ đề'
+                  : track.name}
+            </span>
+            {!loading && track !== null ? (
+              <Badge
+                className="h-4 px-1.5 text-[10px] font-black"
+                variant="secondary"
+              >
+                Đang dùng
+              </Badge>
+            ) : null}
+          </div>
+
+          <div
             className={cn(
-              'flex flex-col items-center gap-1.5 rounded-lg border-2 border-dashed px-2 py-3 text-center',
+              'flex items-center gap-2 rounded-lg border-2 border-dashed p-2 transition-colors',
               dragging
                 ? 'border-primary bg-primary/10'
-                : 'border-foreground/30 bg-muted/40',
+                : 'border-foreground/25 bg-muted/30',
             )}
           >
-            <Upload aria-hidden="true" className="size-4 text-primary" />
-            <p className="text-[11px] leading-snug font-bold text-muted-foreground">
-              Kéo thả file .srt, .vtt hoặc .zip vào đây.
-            </p>
+            <span className="flex size-7 shrink-0 items-center justify-center rounded-md border-2 border-foreground bg-card text-primary">
+              <Upload aria-hidden="true" className="size-3.5" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="text-xs leading-tight font-black">
+                Kéo thả file vào đây
+              </p>
+              <p className="mt-0.5 text-[10px] leading-tight font-bold text-muted-foreground">
+                SRT · VTT · ZIP
+              </p>
+            </div>
             <Button
               disabled={loading}
               onClick={() => fileInputRef.current?.click()}
               size="xs"
               type="button"
-              variant="outline"
+              variant="default"
             >
-              {loading ? 'Đang đọc…' : 'Chọn file'}
+              Chọn file
             </Button>
             <input
               accept=".srt,.vtt,.zip"
@@ -569,43 +626,48 @@ export function ExternalSubtitleSurface({
             />
           </div>
 
-          {track !== null ? (
-            <p className="truncate text-[11px] font-bold text-muted-foreground">
-              Đang dùng: <span className="text-foreground">{track.name}</span>
-            </p>
-          ) : null}
-
-          {loading ? (
-            <p className="text-[11px] font-bold text-muted-foreground" role="status">
-              Đang đọc file phụ đề…
-            </p>
-          ) : null}
-
           {error !== null ? (
             <p
-              className="rounded-md border-2 border-foreground/30 bg-destructive/15 px-2 py-1.5 text-[11px] leading-snug font-bold text-destructive"
+              className="flex items-start gap-1.5 rounded-md border-2 border-destructive/40 bg-destructive/10 px-2 py-1.5 text-[11px] leading-snug font-bold text-destructive"
               role="alert"
             >
-              {error}
+              <CircleAlert
+                aria-hidden="true"
+                className="mt-0.5 size-3.5 shrink-0"
+              />
+              <span className="min-w-0 flex-1">{error}</span>
             </p>
           ) : null}
 
           {zipEntries !== null ? (
-            <div className="flex flex-col gap-1">
-              <p className="text-[11px] font-black tracking-[0.08em] text-muted-foreground uppercase">
-                Chọn file trong {zipName ?? 'ZIP'}
-              </p>
-              <ul className="flex flex-col gap-1">
+            <div className="flex flex-col gap-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[11px] font-black tracking-[0.08em] text-muted-foreground uppercase">
+                  Chọn file trong ZIP
+                </p>
+                <span className="shrink-0 text-[10px] font-bold text-muted-foreground">
+                  {zipEntries.length} file
+                </span>
+              </div>
+              {zipName !== null ? (
+                <p className="truncate text-[10px] font-bold text-muted-foreground">
+                  {zipName}
+                </p>
+              ) : null}
+              <ul className="flex max-h-40 flex-col gap-1 overflow-y-auto">
                 {zipEntries.map((entry) => (
                   <li key={entry.name}>
                     <Button
-                      className="h-auto min-h-8 w-full justify-start gap-1.5 px-2 py-1 text-left"
+                      className="h-7 w-full justify-start gap-1.5 px-2 text-left"
                       onClick={() => chooseZipEntry(entry)}
                       size="xs"
                       type="button"
                       variant="outline"
                     >
-                      <FileText aria-hidden="true" className="size-3.5 shrink-0" />
+                      <FileText
+                        aria-hidden="true"
+                        className="size-3.5 shrink-0"
+                      />
                       <span className="min-w-0 flex-1 truncate text-[11px] font-bold">
                         {entry.name}
                       </span>
@@ -615,10 +677,6 @@ export function ExternalSubtitleSurface({
               </ul>
             </div>
           ) : null}
-
-          <p className="text-[11px] leading-snug font-bold text-muted-foreground">
-            Kiểu chữ, viền và nền dùng chung với Cài đặt → Hiển thị → Phụ đề.
-          </p>
         </div>
       ) : null}
 

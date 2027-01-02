@@ -12,11 +12,13 @@ export function ExternalSubtitleSettings({
   onChange: (enabled: boolean) => void;
 }) {
   return (
-    <PreferenceToggle
-      checked={enabled}
-      hint="Hiện nút “Phụ đề” trên video ở mọi trang web ngoài YouTube để nạp file phụ đề."
-      label="Phụ đề ngoài"
-      onChange={onChange}
-    />
+    <div className="rounded-lg border-2 border-foreground/20 bg-muted/40 p-2">
+      <PreferenceToggle
+        checked={enabled}
+        hint="Nút “Phụ đề” trên video ở trang web khác."
+        label="Phụ đề ngoài"
+        onChange={onChange}
+      />
+    </div>
   );
 }
