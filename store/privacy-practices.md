@@ -2,13 +2,13 @@
 
 Use these answers in **Developer Dashboard → Privacy practices**. Paste the text
 inside each block as **plain text**; do not paste Markdown tables into the
-1,000-character fields. They match `store/privacy-policy.md` and the 1.49.0
+1,000-character fields. They match `store/privacy-policy.md` and the 1.49.1
 manifest/code.
 
 ## Single purpose
 
 ```text
-RiffEcho helps people practise English with YouTube videos: it turns captions into short speaking riffs, supports repeat-after (with live transcription — Chrome/OS on-device by default, optional TinyASR on-device engine and optional Gemini) including an on-demand text-match Check against the target, watch and dictation practice, shows a bilingual subtitle strip, makes on tap an AI lesson of phrases and grammar from the captions (Mẫu câu), looks up selected words, and offers optional Google or on-device Kitten pronunciation, AI translation and /btw chat (typed or spoken with the same Máy nghe engines). The local Tây Du Ký game layer is presentation only over the practice diffs. Subtitle styling, page-wide lookup, the compact toolbar popup (settings plus quick lookup/chat) and the optional in-page panel (the same learning UI docked beside the video) are part of that same learning experience, not separate purposes.
+RiffEcho helps people practise English with YouTube videos: captions become short speaking riffs; repeat-after (live transcription — Chrome/OS on-device by default, optional TinyASR on-device engine, optional Gemini) with an on-demand text-match Check; watch with an on-device-graded 3-question quiz; dictation; a bilingual subtitle strip; on-tap Mẫu câu lessons of phrases and grammar from the captions; lookup and optional AI sentence explanation; optional Google or on-device Kitten pronunciation, AI translation and /btw chat (typed or spoken with the same Máy nghe engines). The local Tây Du Ký game layer is presentation only over the practice diffs. Subtitle styling, page-wide lookup, the toolbar popup (settings plus quick lookup/chat) and the optional in-page panel are part of that same learning experience, not separate purposes.
 ```
 
 ## Permission justifications
@@ -33,16 +33,16 @@ Runs RiffEcho's bundled on-device Kitten TTS engine in a hidden extension docume
 
 ### Host permission justification
 
-Paste this as plain text. It is **983/1,000 characters**.
+Paste this as plain text. It is **995/1,000 characters**.
 
 ```text
 youtube.com — reads captions, player state and metadata to build riffs and the read-only subtitle strip; hosts the optional in-page panel (own iframe); supports page-wide lookup.
 
 dictionaryapi.dev — fetches English definitions/phonetics for looked-up text.
 
-opencode.ai — optional AI translation, lookup gloss, explanation, /btw, Mẫu câu lessons and OpenCode Go key/usage check.
+opencode.ai — optional AI translation, lookup gloss, explanation, quiz, /btw, Mẫu câu lessons and OpenCode Go key/usage check.
 
-generativelanguage.googleapis.com — AI translation, lookup glosses, explanations, /btw chat/voice, Mẫu câu lessons, Google TTS and live transcription (Ưu tiên AI on) with the learner's Gemini key.
+generativelanguage.googleapis.com — AI translation, lookup glosses, explanations, quiz, /btw chat/voice, Mẫu câu lessons, Google TTS and live transcription (Ưu tiên AI on) with the learner's Gemini key.
 
 optional_host_permissions (https://*/*, localhost, 127.0.0.1) — custom OpenAI-compatible endpoint ("Lưu endpoint") or TinyASR model download from raw.githubusercontent.com (click only).
 
@@ -88,7 +88,7 @@ Practice progress, riff status, loop marks, saved videos and the local game prof
 ### Website content — Yes
 
 ```text
-YouTube captions/transcript, the current sentence, the preceding sentence as AI context, up to 3 upcoming sentences for prefetched AI translation, text selected for lookup (Google TTS text only when enabled and the speaker is pressed; Kitten TTS and browser/OS voices run on-device), the selected phrase or tapped reader paragraph when the learner taps "Giải thích câu này" (AI configured), (panel /btw only) the chosen video context, or the video title, channel, link and transcript excerpts when the learner presses "Tạo context luyện nói", and, on a Mẫu câu tap ("Tạo bài học", "Thêm câu", "Tạo lại", "Thử lại"), the video title, channel and up to 12,000 caption characters, plus for "Thêm câu" the lesson's lines from that part, to the AI provider chosen for Mẫu câu (may differ from translation). Lessons stay on the device (50 videos, no expiry). Sent only to the service the learner chose for that feature. The Practice Check diff itself is computed locally and is not sent anywhere.
+YouTube captions/transcript, the current sentence, the preceding sentence as AI context, up to 3 upcoming sentences for prefetched AI translation, up to 5 viewed caption sentences on a quiz tap, text selected for lookup (Google TTS text only when enabled and the speaker is pressed; Kitten TTS and browser/OS voices run on-device), the selected phrase or tapped reader paragraph when the learner taps "Giải thích câu này", (panel /btw only) the chosen video context, or the video title, channel, link and transcript excerpts on "Tạo context luyện nói", and, on a Mẫu câu tap ("Tạo bài học", "Thêm câu", "Tạo lại", "Thử lại"), the video title, channel and up to 12,000 caption characters, plus for "Thêm câu" the lesson's lines from that part, to the AI provider chosen for Mẫu câu (may differ from translation). Lessons stay on the device (50 videos, no expiry). Sent only to the service chosen for that feature; the Practice Check diff is computed locally and not sent.
 ```
 
 Leave these **unticked**:
@@ -146,15 +146,18 @@ Homepage: https://github.com/nam278/riffecho
 
 ## Reviewer instructions
 
-1. Install RiffEcho and open <https://www.youtube.com/watch?v=H14bBuluwB8> (a
-   TED talk with English captions). Click the RiffEcho toolbar icon. The popup
-   shows the same five settings tabs and a quick lookup field. Choose **Mở side
+1. Install RiffEcho and open <https://www.youtube.com/watch?v=pPt-u983hPU> (Learn
+   English with AVENGERS: Endgame, with English captions). Click the RiffEcho
+   toolbar icon. The popup shows the same four settings tabs and a quick lookup
+   field. Choose **Mở side
    panel** for Chrome's side panel, or **Hiện trên trang** to dock the same panel
    beside the video; the in-page panel can be resized from its left edge and
    closed with its × button.
-2. Try **Xem** (watch), **Luyện** (repeat-after), **Nghe chép** (dictation) and,
+2. Try **Xem** (watch; its **Quiz** button sends up to 5 viewed sentences and
+   grades on device), **Luyện** (repeat-after), **Nghe chép** (dictation) and,
    with a configured provider, **Mẫu câu** (a lesson of phrases and grammar)
-   in either surface. In Luyện, record one take and press **Kiểm tra** to see
+   in either surface. Selecting a phrase offers **Giải thích câu này** only
+   when AI is configured. In Luyện, record one take and press **Kiểm tra** to see
    the word-level text-match diff; it is not a pronunciation score, and the
    diff is not stored. For recording, click **Ghi âm**; Chrome asks for
    microphone permission from the extension's own page. Audio stays on the

@@ -1,0 +1,45 @@
+appId: com.riffecho.app
+---
+- stopApp
+- launchApp
+- waitForAnimationToEnd:
+    timeout: 2000
+# Land on the video screen (Home if the app opened there, else the last one).
+- runFlow:
+    when:
+      visible: "Mở video Learn English with AVENGERS: Endgame"
+    commands:
+      - tapOn: "Mở video Learn English with AVENGERS: Endgame"
+      - waitForAnimationToEnd:
+          timeout: 2000
+- runFlow:
+    when:
+      visible: "Thoát tập trung"
+    commands:
+      - tapOn: "Thoát tập trung"
+      - waitForAnimationToEnd:
+          timeout: 1000
+# Reload the player in Xem so the picture is up, then open Nghe chép.
+- runFlow:
+    when:
+      visible: "Xem"
+    commands:
+      - tapOn: "Xem"
+      - waitForAnimationToEnd:
+          timeout: 1000
+# Start playback briefly so YouTube's own controls fade, then Nghe chép
+# pauses on the same sentence with a clean picture.
+- runFlow:
+    when:
+      visible: "Phát video"
+    commands:
+      - tapOn: "Phát video"
+      - waitForAnimationToEnd:
+          timeout: 900
+- tapOn: "Nghe chép"
+- extendedWaitUntil:
+    visible: "Thử lại"
+    timeout: 15000
+- tapOn: "Thử lại"
+- waitForAnimationToEnd:
+    timeout: 2500

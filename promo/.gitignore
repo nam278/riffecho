@@ -1,7 +1,13 @@
 /target/
 /out/
+/work/
+/.env
 .DS_Store
 # Frames, strips and renders written next to the crate while checking a cut
 /*.png
 /*.mp4
 /*.wav
+/.profile
+# Generated narration and music beds stay local; regenerate with scripts/voice.mjs and scripts/music_*.py
+/media/voice-*.wav
+/media/music_*.flac

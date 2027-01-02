@@ -7,7 +7,7 @@ This folder rebuilds the Chrome Web Store graphics without a design app:
 | `store-screens.template.html` | 1280×800 screenshot template + 440×280 promo tile. Notebook paper, ink frame, offset shadow, RiffEcho wordmark and Vietnamese captions. |
 | `render-store-assets.mjs` | Playwright renderer; writes the six screenshots and the promo tile to `store/assets/`. |
 | `render-icons.mjs` | Playwright renderer; regenerates `public/icon/16–128.png` and `store/assets/icon-128.png` from the master SVG. |
-| `captures/` | Raw UI captures from the production build. The YouTube shots are 1280×800; the popup shots are 840×1160 (2×). |
+| `captures/` | Raw UI captures from the production build (`yt-watch.png`, `yt-drill.png`, `yt-dictation.png`, `yt-lesson.png`, `yt-settings-subtitle.png`, `yt-quiz.png`; popup shots 840×1160). |
 | `fonts/` | Nunito variable subsets (Latin + Vietnamese) used by the template. |
 | `icon.svg` | Copy of `public/icon/icon.svg` used in the template; `render-icons.mjs` refreshes it. |
 
@@ -32,17 +32,20 @@ Store outputs (all 1280×800, 24-bit PNG, no alpha):
 - `../screenshot-lesson.png`
 - `../screenshot-popup.png`
 - `../screenshot-style.png` (README only; the store takes five)
+- `../screenshot-quiz.png` (README only)
 
 Promo tile: `../promo-440x280.png` (440×280).
 
 ## Refreshing the captures
 
-The captures were taken from `.output/chrome-mv3` (`1.43.0`) with a fresh Chrome
-profile, the default **Sổ tay** skin, a 380px in-page panel and the TED talk
-`H14bBuluwB8`. An automated browser gets empty captions from YouTube, so the
-video's own EN and VI tracks are answered from a saved copy, and the AI replies
-(the Mẫu câu lesson, the `/btw` answer) are samples. Turn YouTube's own CC off
-first: it shows the answer in Nghe chép. No account data is visible.
+The captures were taken from `.output/chrome-mv3` (`1.49.1`) with a fresh Chrome
+profile, the default **Sổ tay** skin, a 360px in-page panel and **Learn English
+with AVENGERS: Endgame** (`pPt-u983hPU`). An automated browser gets empty
+captions from YouTube, so the video's own EN and VI tracks (`promo/videos/full/
+captions/avengers-{en,vi}.srv3`) are answered from a saved copy; the dictionary
+entry, AI replies (the Mẫu câu lesson, quiz questions, sentence explanation and
+`/btw` answer) are sample fixtures. Turn YouTube's own CC off first: it shows
+the answer in Nghe chép. No account data is visible.
 
 When the UI changes, recapture with Playwright, replace the matching file in
 `captures/`, then rerun the renderer. Keep the YouTube captures at 1280×800 and

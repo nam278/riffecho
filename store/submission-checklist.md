@@ -1,4 +1,4 @@
-# Chrome Web Store submission checklist — RiffEcho 1.49.0
+# Chrome Web Store submission checklist — RiffEcho 1.49.1
 
 The developer account already exists. The `store/` package is merged to `main`,
 and the privacy-policy URL is live.
@@ -17,13 +17,13 @@ node -e "console.log(require('./.output/chrome-mv3/manifest.json').version)"
 ```
 
 Expected: typecheck passes, all tests pass, build succeeds,
-manifest `1.49.0`, and `.output/riff-1.49.0-chrome.zip` exists. Do not upload a
+manifest `1.49.1`, and `.output/riff-1.49.1-chrome.zip` exists. Do not upload a
 zip built from a dirty tree.
 
 ## 1. Create the store item
 
 1. Open <https://chrome.google.com/webstore/devconsole>.
-2. **New item** → upload `.output/riff-1.49.0-chrome.zip`.
+2. **New item** → upload `.output/riff-1.49.1-chrome.zip`.
 3. Copy the **item ID** from the dashboard; keep the tab open.
 4. If prompted, accept the developer agreement and complete any account/2FA
    checks (already done).
@@ -65,9 +65,9 @@ Markdown tables into the 1,000-character dashboard fields.
 
 - **Single purpose:** practising English with YouTube videos (repeat-after with
   live text — Chrome/OS on-device by default, optional TinyASR on-device engine
-  and optional Gemini; watch, dictation, optional AI lessons of phrases and
-  grammar, bilingual subtitles, lookup, optional Google pronunciation and quick
-  AI chat).
+  and optional Gemini; watch and the 3-question quiz, dictation, optional AI
+  lessons of phrases and grammar, bilingual subtitles, lookup and sentence
+  explanation, optional Google pronunciation and quick AI chat).
 - **Permission justifications:** `storage`, `sidePanel`, `offscreen` (local
   Kitten TTS synthesis only when the speaker is pressed and its model is already
   downloaded), YouTube, `dictionaryapi.dev`, `opencode.ai`,
@@ -79,9 +79,10 @@ Markdown tables into the 1,000-character dashboard fields.
   communications**, **User activity**, and **Website content**. Personal
   communications also covers live Luyện and `/btw` voice microphone audio and the
   spoken /btw question; Website content also
-  covers lookup text sent to Google TTS when enabled and the title, channel,
-  caption part and, for **Thêm câu**, lesson lines that **Mẫu câu** sends on a
-  tap. TinyASR's and Kitten TTS's model downloads send no learner content
+  covers lookup text sent to Google TTS when enabled, the selected phrase -
+  and optional self-declared CEFR level - sent for sentence explanation, up to
+  5 viewed sentences sent for the quiz, and the title, channel, caption part
+  and, for **Thêm câu**, lesson lines that **Mẫu câu** sends on a tap. TinyASR's and Kitten TTS's model downloads send no learner content
   (standard connection metadata to GitHub / Hugging Face only). Do not check PII,
   health, financial, location, or web history.
 - **Remote code:** No.
@@ -107,9 +108,9 @@ Markdown tables into the 1,000-character dashboard fields.
 
 ### Reviewer test path (also in `store/privacy-practices.md`)
 
-1. Install, open <https://www.youtube.com/watch?v=H14bBuluwB8> (TED talk with
-   English captions), click the RiffEcho toolbar icon, then **Mở side panel**
-   or **Hiện trên trang** in the popup.
+1. Install, open <https://www.youtube.com/watch?v=pPt-u983hPU> (Learn English
+   with AVENGERS: Endgame, with English captions), click the RiffEcho toolbar
+   icon, then **Mở side panel** or **Hiện trên trang** in the popup.
 2. Try **Xem**, **Luyện**, **Nghe chép** and, with a configured provider,
    **Mẫu câu**. Recording uses the extension's own
    mic-permission page. Audio stays on the device by default (Chrome on-device
@@ -141,7 +142,7 @@ Markdown tables into the 1,000-character dashboard fields.
    features as optional, not required for the core test.
 6. No account, login, payment or invite code.
 
-## 5.1. Manual QA — v1.46 (required before upload)
+## 5.1. Manual QA — v1.49 (required before upload)
 
 Run with a real Gemini key in a fresh Chrome profile and record the result next
 to each item. The automated lane cannot call Gemini Live or Gemini TTS.
@@ -221,6 +222,29 @@ to each item. The automated lane cannot call Gemini Live or Gemini TTS.
   **Luyện nói** opens it in Luyện without recording; **Thêm câu** adds new
   ones; **Xoá bài học** removes `lesson:<videoId>`; **Chép prompt cho AI khác**
   sends nothing and works without a key.
+- [ ] **Quiz hiểu bài (extension + mobile):** in **Xem**, **Quiz** opens the
+  drawer/sheet; **Hỏi tôi 3 câu** sends at most 5 viewed sentences, returns 3
+  MCQs × 4 options with the correct answers spread across positions; grading
+  shows a count only (no percentage), stores nothing and never runs in the
+  background; **Hỏi bộ khác** replaces the set; closing and reopening or
+  changing video resets it.
+- [ ] **Sentence explanation:** selecting a phrase of two or more words (panel,
+  page subtitle, page-wide lookup, mobile Player/reader) shows **Giải thích
+  câu này** only when AI is configured; the answer has four plain-text
+  sections; choosing a self-declared CEFR level (A1–C2 or none) changes the
+  prompt/cache key only (never a score); repeated taps reuse the bounded
+  `ai-answer:*` cache; **Giải thích khác** bypasses the read and keeps the
+  first cached answer; scrolling never dismisses the card and it follows the
+  anchor; **Xoá cache AI** clears both the AI cache and explanation answers.
+- [ ] **Luyện extras:** long sentences show pronunciation tips and phrase chips
+  in the card (disabled during recording/take playback); Space/S/A/D/Q/R/Esc
+  work with the panel focused on extension and hardware keyboard in mobile
+  Luyện; mobile editor still types without triggering shortcuts.
+- [ ] **Four tabs:** Chung / Hiển thị (Bản dịch, Phụ đề, Transcript) / Luyện
+  tập / AI match on panel, popup and mobile; subtitle/transcript cards
+  collapse and recolour live; Gemini defaults show `gemini-3.5-flash-lite`,
+  `gemini-3.8-flash-lite-tts` (plus `gemini-3.8-flash-tts`) and
+  `gemini-transcribe-live-1` (older live model still selectable).
 - [ ] **Privacy:** DevTools network shows the Live token call goes to
   `generativelanguage.googleapis.com` with no key in the WebSocket URL; TinyASR
   requests only the two pinned model files from `raw.githubusercontent.com` on

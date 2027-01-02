@@ -1,0 +1,13 @@
+appId: com.riffecho.app
+---
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible: "Mở video Learn English with AVENGERS: Endgame"
+    timeout: 15000
+- tapOn: "Mở video Learn English with AVENGERS: Endgame"
+- extendedWaitUntil:
+    visible: "Xem"
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 3000

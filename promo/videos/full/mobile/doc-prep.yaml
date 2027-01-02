@@ -1,0 +1,29 @@
+appId: com.riffecho.app
+---
+- stopApp
+- launchApp
+- waitForAnimationToEnd:
+    timeout: 1500
+- runFlow:
+    when:
+      visible: "Thoát tập trung"
+    commands:
+      - tapOn: "Thoát tập trung"
+      - waitForAnimationToEnd:
+          timeout: 1000
+- tapOn: "Trình duyệt"
+- extendedWaitUntil:
+    visible: "Nguồn đọc sẵn"
+    timeout: 10000
+- tapOn: "VOA Learning English"
+- waitForAnimationToEnd:
+    timeout: 7000
+- tapOn: "Words and Their Stories"
+- waitForAnimationToEnd:
+    timeout: 7000
+- tapOn: "'Watching the Grass Grow' Is Not Fun"
+- extendedWaitUntil:
+    visible: "Dịch đoạn này"
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 2000

@@ -1,0 +1,21 @@
+appId: com.riffecho.app
+---
+- swipe:
+    start: "50%, 75%"
+    end: "50%, 30%"
+    duration: 500
+- swipe:
+    start: "50%, 75%"
+    end: "50%, 30%"
+    duration: 500
+- swipe:
+    start: "50%, 75%"
+    end: "50%, 30%"
+    duration: 500
+- waitForAnimationToEnd:
+    timeout: 1000
+- tapOn:
+    text: "Dịch đoạn này"
+    index: 1
+- waitForAnimationToEnd:
+    timeout: 6000

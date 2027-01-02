@@ -1,0 +1,142 @@
+{
+  "title": "RiffEcho — full tour",
+  "duration": 74.4,
+  "model": "gemini-3.8-flash-tts",
+  "voice": "Charon",
+  "style": "confident, warm, clear Vietnamese product video narration, friendly and natural",
+  "lead": 0.3,
+  "tail": 0.35,
+  "youtube": {
+    "id": "pPt-u983hPU",
+    "title": "Learn English with AVENGERS: Endgame",
+    "channel": "Learn English With TV Series"
+  },
+  "steps": [
+    {
+      "id": "open",
+      "start": 0.0,
+      "surface": "extension",
+      "clip": "xem.mp4",
+      "title": "Học tiếng Anh ngay trên video bạn đang xem",
+      "caption": "Học tiếng Anh ngay trên video bạn đang xem.",
+      "text": "Học tiếng Anh ngay trên video bạn đang xem. Phụ đề Anh Việt theo từng câu. Bấm câu nào, nghe câu đó."
+    },
+    {
+      "id": "luyen",
+      "start": 9.6,
+      "surface": "extension",
+      "clip": "luyen_ai.mp4",
+      "title": "Nghe. Nói lại. So từng từ.",
+      "caption": "Nghe mẫu một lượt, nói lại, kiểm tra từng từ.",
+      "text": "Luyện nhắc lại: nghe mẫu một lượt, nói lại, rồi Kiểm tra. Sót từ nào, thấy ngay từ đó."
+    },
+    {
+      "id": "chep",
+      "start": 16.8,
+      "surface": "extension",
+      "clip": "chep.mp4",
+      "title": "Nghe một lần, gõ lại cả câu.",
+      "caption": "Nghe một lần, gõ lại cả câu.",
+      "text": "Nghe chép: nghe một câu, gõ lại, và thấy đúng sai theo từng từ."
+    },
+    {
+      "id": "game",
+      "start": 24.0,
+      "surface": "extension",
+      "clip": "boss.mp4",
+      "title": "Mỗi câu đúng là một đòn.",
+      "caption": "Mỗi câu đúng là một đòn; hết chặng, hạ boss.",
+      "text": "Mỗi câu đúng đưa bạn qua Tây Du Ký: ba quyển, hai trăm bốn mươi ba thẻ ngộ. Hết chặng, hạ boss."
+    },
+    {
+      "id": "mau",
+      "start": 31.2,
+      "surface": "graphic",
+      "clip": null,
+      "title": "Câu hay trong video thành bài học.",
+      "caption": "Mẫu câu: AI rút câu giao tiếp và ngữ pháp có thật trong video.",
+      "text": "Mẫu câu: AI rút câu giao tiếp và ngữ pháp có thật trong video."
+    },
+    {
+      "id": "tra",
+      "start": 36.0,
+      "surface": "extension",
+      "clip": "tra.mp4",
+      "title": "Gặp từ lạ? Nhấp đúp.",
+      "caption": "Gặp từ lạ? Nhấp đúp để tra nghĩa và nghe phát âm.",
+      "text": "Gặp từ lạ? Nhấp đúp để tra nghĩa và nghe phát âm."
+    },
+    {
+      "id": "hoi",
+      "start": 40.8,
+      "surface": "extension",
+      "clip": "btw.mp4",
+      "title": "Chưa hiểu? Hỏi AI luôn.",
+      "caption": "Chưa hiểu? Hỏi AI ngay trong panel bằng /btw.",
+      "text": "Chưa hiểu? Hỏi AI ngay trong panel bằng /btw."
+    },
+    {
+      "id": "phone",
+      "start": 45.6,
+      "surface": "mobile",
+      "clip": "m_xem.mp4",
+      "title": "Rời máy tính, mở điện thoại.",
+      "caption": "Rời máy tính, mở điện thoại.",
+      "text": "Rời máy tính, mở điện thoại."
+    },
+    {
+      "id": "tim",
+      "start": 49.2,
+      "surface": "mobile",
+      "clip": "m_search.mp4",
+      "title": "Tìm video, kênh, playlist.",
+      "caption": "Tìm video, kênh, playlist.",
+      "text": "Tìm video, kênh, playlist."
+    },
+    {
+      "id": "dem",
+      "start": 52.8,
+      "surface": "graphic",
+      "clip": null,
+      "title": "Phát nền. Hẹn giờ tắt.",
+      "caption": "Phát nền, hẹn giờ tắt.",
+      "text": "Phát nền, hẹn giờ tắt."
+    },
+    {
+      "id": "lai",
+      "start": 55.2,
+      "surface": "mobile",
+      "clip": "m_chep.mp4",
+      "title": "Chép lại lần nữa: 19/19.",
+      "caption": "Chép lại lần nữa: mười chín trên mười chín.",
+      "text": "Chép lại lần nữa: mười chín trên mười chín."
+    },
+    {
+      "id": "doc",
+      "start": 58.8,
+      "surface": "mobile",
+      "clip": "m_doc.mp4",
+      "title": "Đọc báo Anh, dịch từng đoạn.",
+      "caption": "Đọc báo Anh, dịch từng đoạn.",
+      "text": "Đọc báo Anh, dịch từng đoạn."
+    },
+    {
+      "id": "skins",
+      "start": 62.4,
+      "surface": "graphic",
+      "clip": null,
+      "title": "Năm giao diện, chọn một.",
+      "caption": "Năm giao diện cho bạn chọn.",
+      "text": "Năm giao diện cho bạn chọn."
+    },
+    {
+      "id": "end",
+      "start": 67.2,
+      "surface": "graphic",
+      "clip": "xem.mp4",
+      "title": "Học tiếng Anh ngay trên video bạn đang xem.",
+      "caption": "RiffEcho. Miễn phí, mã nguồn mở, không cần tài khoản. Tải trên GitHub.",
+      "text": "RiffEcho. Miễn phí, mã nguồn mở, không cần tài khoản. Tải trên GitHub."
+    }
+  ]
+}
