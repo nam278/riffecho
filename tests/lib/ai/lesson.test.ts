@@ -61,7 +61,7 @@ describe('the lesson provider', () => {
 
 describe('the lesson model and thinking level', () => {
   it('start at the provider’s suggestion, not at the translation model', () => {
-    expect(picked({})).toEqual(['gemini-3.8-flash', 'high']);
+    expect(picked({})).toEqual(['gemini-3.5-flash-lite', 'high']);
   });
 
   it('keep what the learner chose', () => {
@@ -73,7 +73,7 @@ describe('the lesson model and thinking level', () => {
   it('drop a model or level the provider does not list', () => {
     expect(
       picked({ aiLessonModel: 'gone-model', aiLessonEffort: 'max' }),
-    ).toEqual(['gemini-3.8-flash', 'high']);
+    ).toEqual(['gemini-3.5-flash-lite', 'high']);
   });
 
   it('use the default model of a provider with no suggestion', () => {
@@ -138,7 +138,7 @@ describe('the lesson config', () => {
       providerLabel: 'Google Gemini',
       apiKey: 'key',
       effort: 'high',
-      model: { id: 'gemini-3.8-flash', name: 'Gemini 3.8 Flash' },
+      model: { id: 'gemini-3.5-flash-lite', name: 'Gemini 3.5 Flash-Lite' },
     });
   });
 

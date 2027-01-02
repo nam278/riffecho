@@ -74,7 +74,7 @@ describe('background live transcription token seam', () => {
     ).resolves.toEqual({
       ok: true,
       token: 'authenticationTokens/live',
-      modelId: 'gemini-3.5-transcribe-live',
+      modelId: 'gemini-transcribe-live-1',
     });
 
     expect(storage.getAiKey).toHaveBeenCalledWith('gemini');
@@ -108,14 +108,14 @@ describe('background live transcription token seam', () => {
     ).resolves.toEqual({
       ok: true,
       token: 'authenticationTokens/abc123',
-      modelId: 'gemini-3.5-transcribe-live',
+      modelId: 'gemini-transcribe-live-1',
     });
 
     const init = fetchMock.mock.calls[0]?.[1];
     const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
     expect(body).toMatchObject({
       bidiGenerateContentSetup: {
-        model: 'models/gemini-3.5-transcribe-live',
+        model: 'models/gemini-transcribe-live-1',
       },
     });
   });
@@ -133,7 +133,7 @@ describe('background live transcription token seam', () => {
     ).resolves.toEqual({
       ok: true,
       token: 'authenticationTokens/abc123',
-      modelId: 'gemini-3.5-transcribe-live',
+      modelId: 'gemini-transcribe-live-1',
     });
     expect(storage.getAiKey).toHaveBeenCalledWith('gemini');
   });
@@ -149,7 +149,7 @@ describe('background live transcription token seam', () => {
     ).resolves.toEqual({
       ok: true,
       token: 'authenticationTokens/abc123',
-      modelId: 'gemini-3.5-transcribe-live',
+      modelId: 'gemini-transcribe-live-1',
     });
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -167,7 +167,7 @@ describe('background live transcription token seam', () => {
       expireTime: '2026-12-06T10:30:00.000Z',
       newSessionExpireTime: '2026-12-06T10:01:00.000Z',
       bidiGenerateContentSetup: {
-        model: 'models/gemini-3.5-transcribe-live',
+        model: 'models/gemini-transcribe-live-1',
         generationConfig: { responseModalities: ['TEXT'] },
         inputAudioTranscription: { languageCodes: ['en-US'] },
       },

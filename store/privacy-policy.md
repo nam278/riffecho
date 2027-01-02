@@ -1,6 +1,6 @@
 # RiffEcho Privacy Policy
 
-**Last updated:** 1 January 2027
+**Last updated:** 2 January 2027
 
 RiffEcho is a Chrome extension for practising English with YouTube videos. The
 RiffEcho iOS/Android app shares the same learning features and this policy's
@@ -14,8 +14,9 @@ RiffEcho handles, where it goes, and the choices you have.
 
 - Learning data stays on your device.
 - RiffEcho sends text off your device only for the features you choose: word
-  lookup, AI translation, `/btw` chat (in the panel or the popup), **Mẫu câu**
-  lessons, and optional Google pronunciation for lookup.
+  lookup, AI translation, sentence explanation, the comprehension quiz,
+  `/btw` chat (in the panel or the popup), **Mẫu câu** lessons, and optional
+  Google pronunciation for lookup.
 - If you turn on **Ưu tiên AI** for **Máy nghe** and record a Luyện take or
   speak a `/btw` question, microphone audio streams to Google Gemini while you
   speak so the words can appear. With the default on-device engine or optional
@@ -54,8 +55,9 @@ RiffEcho uses `chrome.storage.local` (and `localStorage` for the theme mirror) t
   placement and style, visual skin and theme, and the optional TTS/live audio
   choices (TTS on/off, Gemini voice and TTS model, the Kitten on-device voice,
   whether **Máy nghe** prefers Google Gemini over the on-device engine, whether
-  the optional TinyASR on-device engine is on, and the Gemini live model), and the
-  provider, model and thinking level chosen for **Mẫu câu**;
+  the optional TinyASR on-device engine is on, and the Gemini live model), the
+  self-declared explanation level (A1–C2 or none), and the provider, model and
+  thinking level chosen for **Mẫu câu**;
 - saved videos, progress, riff status, and loop marks;
 - cached transcripts (up to 7 days) and the current video/transcript state used by
   the open panel;
@@ -98,7 +100,9 @@ remove the API key, or uninstall the extension to remove its local data.
 
 On the mobile app, learning data is stored in the app's on-device storage
 (settings, saved videos/progress, game profile, AI keys in the system
-keychain/keystore). The optional TinyASR model, when downloaded, is cached in
+keychain/keystore), including the ids of video and playlist rows pinned on the
+Học page (`mobile:pins`; at most 300 videos and 10 playlists; deleting a row
+clears its pin). The optional TinyASR model, when downloaded, is cached in
 the app's WebView IndexedDB on the device and removed by **Xoá model TinyASR**;
 the optional Kitten TTS model is cached the same way and removed by **Xoá model
 Kitten**; no audio or transcript is stored. The mobile reading feature additionally stores a local
@@ -107,7 +111,7 @@ successfully, its title, final URL, source hostname and the time opened —
 at most 30 entries, newest first. No article text and no paragraph
 translations are stored. You can delete entries one at a time or all at
 once in **Trình duyệt dịch**, and **Xoá toàn bộ dữ liệu** in Settings
-removes every local key including this history.
+removes every local key including this history and the pins.
 
 ## Data sent off your device
 
@@ -170,6 +174,15 @@ services needed for the features you use:
   **Máy nghe** engine and rules described under "Live Luyện transcription" below,
   and the spoken text is added to the draft only — nothing is sent until you
   press Send.
+- **Comprehension quiz (optional).** Tapping **Hỏi tôi 3 câu** (or **Hỏi bộ khác**)
+  in the **Xem** screen sends at most five English caption sentences you have
+  just viewed to your configured AI provider (OpenCode Go, Google Gemini, or
+  your custom endpoint with your key) to write three multiple-choice questions.
+  The prompt asks only for those questions; no video title, channel,
+  translation, chat history or other captions are included. Answers are graded
+  on your device by count only, the quiz is not stored, and opening **Xem** or
+  switching video sends nothing. The self-declared explanation level is never
+  sent with the quiz.
 - **Mẫu câu lessons (optional).** Sent only when you tap **Tạo bài học**,
   **Thêm câu**, **Tạo lại** or **Thử lại**: the video's title, channel and up
   to 12,000 characters of its captions, with the app's own fixed request. They
@@ -349,11 +362,14 @@ search key.
   button is exactly that text (the selection, up to 500 characters, or the
   paragraph captured when its chip was installed, up to 1,000 characters;
   whitespace-collapsed) sent to your configured AI provider for a short
-  explanation. Nothing else (no article or page text, no neighbouring
-  sentences) is sent, the answer is cached locally for reuse for the
-  same text and model (in the bounded AI cache: up to 30 days on the
-  extension, 90 days on mobile, at most 500 / 2,000 answers, cleared by
-  **Xoá cache AI**), and there is no conversation history.
+  four-section explanation. If you chose a self-declared CEFR level (A1–C2)
+  in Settings, it is included only as an instruction in the prompt. Nothing
+  else (no article or page text, no neighbouring sentences) is sent, the
+  answer is cached locally for reuse for the same text, model and level (in
+  the bounded AI cache: up to 30 days on the extension, 90 days on mobile, at
+  most 500 / 2,000 answers, cleared by **Xoá cache AI**), and there is no
+  conversation history. **Giải thích khác** asks again without reading or
+  overwriting the cached answer.
 - **Quick `/btw` chat.** In the mobile app's **Trình duyệt dịch** reader, the
   header **Hỏi AI** button (and typing `/btw …` in the lookup sheet) opens
   the same quick chat as the popup: no video or article context, the fixed
@@ -410,14 +426,15 @@ modes and the default setting still stop audio in the background.
   trang**. This adds no host permission and no outbound data path.
 - **`youtube.com`** — read captions and player state and show the subtitle strip.
 - **`dictionaryapi.dev`** — look up English definitions for text you select.
-- **`opencode.ai`** — AI translation, lookup gloss, `/btw` (panel or popup),
-  Mẫu câu lessons and the optional OpenCode Go usage check (key only) with your
-  own OpenCode Go key.
+- **`opencode.ai`** — AI translation, lookup gloss, sentence explanation,
+  the comprehension quiz, `/btw` (panel or popup), Mẫu câu lessons and the
+  optional OpenCode Go usage check (key only) with your own OpenCode Go key.
 - **`generativelanguage.googleapis.com`** — optional AI translation, lookup
-  gloss, `/btw` (chat and voice input), Mẫu câu lessons, Google TTS for lookup,
-  and live Luyện and `/btw` voice transcription with your own Google Gemini (AI
-  Studio) key. Live audio and TTS output are not stored. Practice
-  Check runs its word-level diff locally and sends nothing.
+  gloss, sentence explanation, the comprehension quiz, `/btw` (chat and voice
+  input), Mẫu câu lessons, Google TTS for lookup, and live Luyện and `/btw`
+  voice transcription with your own Google Gemini (AI Studio) key. Live audio
+  and TTS output are not stored. Practice Check runs its word-level diff
+  locally and sends nothing.
 - **Custom OpenAI-compatible endpoint (optional)** — declared through
   `optional_host_permissions` for HTTPS hosts and local HTTP (`localhost`,
   `127.0.0.1`). RiffEcho asks for one origin when you press **Lưu endpoint**; the
@@ -466,7 +483,7 @@ including the Limited Use requirements.
 RiffEcho không có tài khoản hay server RiffEcho. Dữ liệu học tập (settings, video
 đã lưu, progress, cache, API key) nằm trên máy. RiffEcho chỉ gửi text ra ngoài khi
 bạn chủ động dùng: tra từ (`dictionaryapi.dev`; nghĩa VI chạy on-device hoặc qua
-AI khi bật), dịch AI, `/btw`, hoặc phát âm Google TTS khi bật toggle và bấm loa
+AI khi bật), dịch AI, giải thích câu, quiz hiểu bài, `/btw`, hoặc phát âm Google TTS khi bật toggle và bấm loa
 (OpenCode Go hoặc Google Gemini bằng key của bạn, hoặc endpoint
 OpenAI-compatible bạn tự cấu hình và cấp quyền). **Máy nghe** mặc định dùng
 nhận dạng trên máy của hệ thống/Chrome: audio không rời máy và gói tiếng Anh chỉ
@@ -493,7 +510,13 @@ gửi một tình huống có sẵn. **Mẫu câu** chỉ gửi khi
 bạn bấm **Tạo bài học**, **Thêm câu**, **Tạo lại** hoặc **Thử lại**: tên video,
 kênh và tối đa 12.000 ký tự phụ đề, riêng **Thêm câu** kèm câu và mẫu ngữ pháp
 bài đã có ở phần đó, tới provider AI chọn cho Mẫu câu (có thể khác provider
-dịch). Bài học chỉ lưu trên máy (tối đa 50 video, mobile 100; không hết hạn;
+dịch). **Quiz hiểu bài** chỉ gửi tối đa 5 câu tiếng Anh bạn vừa xem trong Xem
+khi bạn bấm **Hỏi tôi 3 câu** / **Hỏi bộ khác** tới provider AI đã cấu hình; câu
+hỏi trả về được chấm trên máy (chỉ đếm số đúng), không lưu, không gửi tiêu đề,
+kênh, bản dịch hay lịch sử. **Giải thích câu** chỉ gửi đúng cụm/câu đã chọn tới
+AI khi bạn bấm **Giải thích câu này** / **Giải thích khác**; mức tự khai A1–C2
+(nếu có) chỉ là chỉ dẫn trong prompt, **Giải thích khác** không ghi đè câu trả
+lời đã cache. Bài học chỉ lưu trên máy (tối đa 50 video, mobile 100; không hết hạn;
 xoá bằng **Xoá bài học** hoặc khi xoá video, kể cả khi app bỏ video đã lưu
 lâu không mở nhất để lấy chỗ, **Xoá cache AI** không xoá).
 **Chép prompt cho AI khác** không gửi gì. Không analytics, không
@@ -515,7 +538,9 @@ bạn mở (ẩn quảng cáo chỉ là `display:none` sau khi tải, không ch�
 đoạn bạn bấm **Dịch** chỉ gửi tới AI đã cấu hình khi nguồn hiệu lực là AI theo
 rule 11, cụm bạn bôi chọn hoặc đoạn bạn bấm nút **Giải thích** chỉ gửi tới AI khi AI đã cấu hình, quick chat **Hỏi AI** ở header (và `/btw …` gõ trong ô tra từ) chỉ gửi câu hỏi + lịch sử chat trong phiên (không kèm video/bài) tới AI khi bạn bấm gửi, và
 đoạn bạn bấm loa chỉ gửi tới Gemini TTS khi đã bật Google TTS trong Cài đặt → Luyện tập
-(tắt thì giọng trên máy đọc, không gửi gì). Lịch sử đọc (tiêu đề, URL, nguồn,
+(tắt thì giọng trên máy đọc, không gửi gì). Trên mobile, mã dòng đã ghim trên
+trang Học (`mobile:pins`) lưu trên máy, bỏ ghim/xoá dòng thì mất và **Xoá toàn
+bộ dữ liệu** xoá sạch. Lịch sử đọc (tiêu đề, URL, nguồn,
 thời điểm mở; tối đa 30) lưu trên máy, xoá được từng mục/toàn bộ; không lưu
 toàn văn bài, bản dịch hay audio. Trên mobile, tùy chọn **Phát nền ở Xem**
 (mặc định tắt) chỉ giữ audio local qua audio session iOS hoặc foreground

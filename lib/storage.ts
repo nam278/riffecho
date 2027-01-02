@@ -216,6 +216,8 @@ export type Settings = {
   aiEffort: string;
   /** v1.27 manual provider base URL; empty until the learner saves one. */
   aiManualBaseUrl: string;
+  /** Self-declared CEFR level for sentence explanations; '' = none. */
+  aiExplainLevel: string;
   /** Mẫu câu lessons: a provider of their own, empty = the AI tab's. */
   aiLessonProvider: string;
   /** Lesson model of that provider; empty = its suggestion, never `aiModel`. */
@@ -313,6 +315,7 @@ export const DEFAULT_SETTINGS: Settings = {
   aiModel: DEFAULT_AI_MODEL_ID,
   aiEffort: DEFAULT_AI_EFFORT,
   aiManualBaseUrl: '',
+  aiExplainLevel: '',
   aiLessonProvider: '',
   aiLessonModel: '',
   aiLessonEffort: '',
@@ -888,6 +891,8 @@ const settingsShape = z
     aiEffort: z.string().default(DEFAULT_AI_EFFORT),
     // Optional so pre-v1.27 indexes start with no manual endpoint.
     aiManualBaseUrl: z.string().default(''),
+    // Optional so indexes written before the explain-level picker have none.
+    aiExplainLevel: z.string().default(''),
     // Optional so indexes written before Mẫu câu follow the AI tab's provider.
     aiLessonProvider: z.string().default(''),
     aiLessonModel: z.string().default(''),

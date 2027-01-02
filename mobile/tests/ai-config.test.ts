@@ -222,7 +222,7 @@ describe('the lesson config', () => {
         sessionId: 's1',
       }),
     ).resolves.toMatchObject({
-      model: { id: 'gemini-3.8-flash' },
+      model: { id: 'gemini-3.5-flash-lite' },
       effort: 'high',
       apiKey: 'k',
       sessionId: 's1',

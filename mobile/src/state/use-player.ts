@@ -52,6 +52,7 @@ export type PlayerState =
       aiModel: string;
       aiEffort: string;
       aiManualBaseUrl: string;
+      aiExplainLevel: string;
       /** Lookup + TTS settings snapshot (#183). */
       lookupEnabled: boolean;
       /** #210 pause-on-lookup toggle (mobile-only UI). */
@@ -194,6 +195,7 @@ export function usePlayerMount(
           aiModel: opened.aiModel,
           aiEffort: opened.aiEffort,
           aiManualBaseUrl: opened.aiManualBaseUrl,
+          aiExplainLevel: opened.aiExplainLevel,
           lookupEnabled: opened.lookupEnabled,
           pauseVideoOnLookup: opened.pauseVideoOnLookup,
           aiTtsEnabled: opened.aiTtsEnabled,

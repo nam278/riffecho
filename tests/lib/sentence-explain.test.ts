@@ -13,8 +13,11 @@ import {
   isSentenceExplainRequest,
   isSentenceExplainResponse,
   isSentenceLikeSelection,
+  normalizeExplainLevel,
   normalizeSentenceSelection,
   resolveSentenceExplainRoute,
+  sentenceExplanationCacheKey,
+  sentenceExplanationSystemPrompt,
 } from '@/lib/sentence-explain';
 import { MAX_LOOKUP_LENGTH } from '@/lib/lookup';
 
@@ -138,5 +141,42 @@ describe('runtime message guards', () => {
     ).toBe(true);
     expect(isSentenceExplainResponse({ ok: false })).toBe(false);
     expect(isSentenceExplainResponse('done')).toBe(false);
+  });
+});
+
+
+describe('explanation level and re-explain (P2-1)', () => {
+  it('normalizes only A1–C2 and rejects anything else', () => {
+    expect(normalizeExplainLevel(' b1 ')).toBe('B1');
+    expect(normalizeExplainLevel('C2')).toBe('C2');
+    expect(normalizeExplainLevel('D1')).toBe('');
+    expect(normalizeExplainLevel('')).toBe('');
+    expect(normalizeExplainLevel(undefined)).toBe('');
+  });
+
+  it('adds the level note and a re-explain nudge to the system prompt', () => {
+    const prompt = sentenceExplanationSystemPrompt('A2', true);
+    expect(prompt).toContain(SENTENCE_EXPLANATION_SYSTEM_PROMPT);
+    expect(prompt).toContain('A2');
+    expect(prompt).toContain('cách khác');
+    expect(sentenceExplanationSystemPrompt('', false)).toBe(
+      SENTENCE_EXPLANATION_SYSTEM_PROMPT,
+    );
+  });
+
+  it('includes the prompt version and level in the cache key', () => {
+    const base = {
+      provider: 'p',
+      model: 'm',
+      effort: '',
+      baseUrl: '',
+      text: 'Hello world.',
+    };
+    const none = sentenceExplanationCacheKey(base);
+    const b1 = sentenceExplanationCacheKey({ ...base, level: 'B1' });
+    const a2 = sentenceExplanationCacheKey({ ...base, level: 'A2' });
+    expect(none).not.toBe(b1);
+    expect(b1).not.toBe(a2);
+    expect(b1).toContain('v2|B1|Hello world.');
   });
 });

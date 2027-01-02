@@ -258,8 +258,8 @@ describe('Gemini static catalog', () => {
       providerId: 'gemini',
       efforts: ['low', 'medium', 'high'],
       baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
-      inputPrice: null,
-      outputPrice: null,
+      inputPrice: 0.3,
+      outputPrice: 2.5,
     });
   });
 
@@ -284,8 +284,8 @@ describe('Gemini static catalog', () => {
       efforts: ['low', 'medium', 'high'],
       baseUrl:
         'https://generativelanguage.googleapis.com/v1beta/openai',
-      inputPrice: null,
-      outputPrice: null,
+      inputPrice: 1.5,
+      outputPrice: 7.5,
     });
     expect(resolveAiModel(GEMINI_PROVIDER, [], 'not-a-gemini')?.id).toBe(
       'gemini-3.5-flash-lite',

@@ -27,9 +27,9 @@ const NOW = new Date('2026-12-06T10:00:00.000Z');
 
 describe('live transcription constants', () => {
   it('pins the dedicated model and constrained WebSocket endpoint', () => {
-    expect(LIVE_TRANSCRIBE_MODEL_ID).toBe('gemini-3.5-transcribe-live');
+    expect(LIVE_TRANSCRIBE_MODEL_ID).toBe('gemini-transcribe-live-1');
     expect(LIVE_TRANSCRIBE_MODEL).toBe(
-      'models/gemini-3.5-transcribe-live',
+      'models/gemini-transcribe-live-1',
     );
     expect(LIVE_TRANSCRIBE_SAMPLE_RATE).toBe(16_000);
     expect(LIVE_TRANSCRIBE_WS_URL).toBe(
@@ -45,10 +45,14 @@ describe('live transcription constants', () => {
 });
 
 describe('live model catalog', () => {
-  it('offers the single documented live model with its default label', () => {
+  it('offers the new live model as default and keeps the older one selectable', () => {
     expect(
       LIVE_TRANSCRIBE_MODELS.map(({ id, label }) => ({ id, label })),
     ).toEqual([
+      {
+        id: 'gemini-transcribe-live-1',
+        label: 'Gemini Transcribe Live 1',
+      },
       {
         id: 'gemini-3.5-transcribe-live',
         label: 'Gemini 3.5 Transcribe Live',
@@ -66,7 +70,7 @@ describe('live model catalog', () => {
       null,
     ]) {
       expect(resolveLiveTranscriptionModel(value)).toBe(
-        'gemini-3.5-transcribe-live',
+        'gemini-transcribe-live-1',
       );
     }
     expect(resolveLiveTranscriptionModel(' gemini-3.5-transcribe-live ')).toBe(
@@ -308,7 +312,7 @@ describe('runtime token message guards', () => {
       isLiveTranscribeTokenResponse({
         ok: true,
         token: 'abc',
-        modelId: 'gemini-3.5-transcribe-live',
+        modelId: 'gemini-transcribe-live-1',
       }),
     ).toBe(true);
     expect(
@@ -328,7 +332,7 @@ describe('runtime token message guards', () => {
       isLiveTranscribeTokenResponse({
         ok: true,
         token: '  ',
-        modelId: 'gemini-3.5-transcribe-live',
+        modelId: 'gemini-transcribe-live-1',
       }),
     ).toBe(false);
     expect(isLiveTranscribeTokenResponse({ ok: true, token: 'abc' })).toBe(

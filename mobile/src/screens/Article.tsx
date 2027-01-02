@@ -158,6 +158,7 @@ const DEFAULT_LOOKUP_SETTINGS: ArticleLookupSettings = {
   aiModel: '',
   aiEffort: '',
   aiManualBaseUrl: '',
+  aiExplainLevel: '',
   aiTtsEnabled: false,
   aiTtsVoice: 'Kore',
   aiTtsModel: '',
@@ -388,6 +389,7 @@ export function ArticleScreen({
           aiModel: s.aiModel,
           aiEffort: s.aiEffort,
           aiManualBaseUrl: s.aiManualBaseUrl,
+          aiExplainLevel: s.aiExplainLevel,
           aiTtsEnabled: s.aiTtsEnabled,
           aiTtsVoice: s.aiTtsVoice,
           aiTtsModel: s.aiTtsModel,
@@ -591,7 +593,7 @@ export function ArticleScreen({
   // re-probes/re-resolves config itself (zero network while AI is
   // unconfigured) — see `explainArticleSentence`.
   const requestSentenceExplanation = useCallback(
-    (signal?: AbortSignal) =>
+    (signal?: AbortSignal, again = false) =>
       explainArticleSentence({
         text: explainSentence,
         settings: settingsRef.current ?? DEFAULT_LOOKUP_SETTINGS,
@@ -603,6 +605,7 @@ export function ArticleScreen({
         ...(explainAllowLookup
           ? {}
           : { maxChars: ARTICLE_PARAGRAPH_CAPTURE_MAX_CHARS }),
+        again,
         signal,
       }),
     [articleExplainSessionId, explainAllowLookup, explainSentence, storage],

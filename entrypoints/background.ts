@@ -221,7 +221,7 @@ function handleMessage(
   // background owns this one-shot request too. Only the selected sentence
   // crosses the message boundary.
   if (isSentenceExplainRequest(message)) {
-    void explainSentenceWithAi(message.text).then(
+    void explainSentenceWithAi(message.text, message.again === true).then(
       (outcome) =>
         sendResponse(
           (outcome.status === 'done'

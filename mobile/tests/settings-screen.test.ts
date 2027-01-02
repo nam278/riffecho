@@ -645,7 +645,7 @@ describe('the Mẫu câu group of Luyện tập', () => {
     );
     expect(group.textContent).toContain('Đang dùng Google Gemini');
     expect(inGroup('Model cho Mẫu câu')!.textContent).toContain(
-      'Gemini 3.8 Flash',
+      'Gemini 3.5 Flash-Lite',
     );
     expect(group.textContent).toContain('Mức suy nghĩ');
     expect(inGroup('API key Google Gemini')).toBeNull();

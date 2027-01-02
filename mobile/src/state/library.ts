@@ -41,6 +41,13 @@ import {
   type PlaylistOpen,
 } from '@/state/playlist-recents';
 import {
+  readPins,
+  removePin,
+  togglePin,
+  type PinKind,
+  type Pins,
+} from '@/state/pins';
+import {
   asCaptionGap,
   getWatchOnly,
   listWatchOnly,
@@ -70,6 +77,8 @@ export type RecentItem = {
   playlist?: PlaylistEntry;
   /** That video was deleted: there is no place in it to tell. */
   unsaved?: true;
+  /** Pinned to the top of the Học page. */
+  pinned?: true;
 };
 
 export type ResumeTarget = {
@@ -109,10 +118,15 @@ const RECENT_VIDEO_ROWS = MAX_VIDEOS;
 
 async function loadRecentItems(storage: RiffStorage): Promise<RecentItem[]> {
   const index = await storage.getIndex();
-  const saved = await readPlaylists(mobileStorageArea).catch(() => ({
-    playlists: [],
-    videos: [],
-  }));
+  const [saved, pins] = await Promise.all([
+    readPlaylists(mobileStorageArea).catch(() => ({
+      playlists: [],
+      videos: [],
+    })),
+    readPins(mobileStorageArea).catch(
+      (): Pins => ({ videos: [], playlists: [] }),
+    ),
+  ]);
   // Progress is small: it says which records are worth reading.
   const progresses = new Map(
     await Promise.all(
@@ -190,13 +204,28 @@ async function loadRecentItems(storage: RiffStorage): Promise<RecentItem[]> {
         }) satisfies RecentItem,
     );
   // Each list has its own cap, so neither pushes the other's videos out.
-  return [
+  const rows = [
     ...ownRows(
       [...stored.filter((item) => listed.includes(item.videoId)), ...watchOnly],
       saved.videos,
+    ).map((item) =>
+      pins.videos.includes(item.videoId)
+        ? { ...item, pinned: true as const }
+        : item,
     ),
-    ...playlistRows([...stored, ...watchOnly], saved.playlists),
-  ].sort((a, b) => b.lastOpenedAt - a.lastOpenedAt);
+    ...playlistRows([...stored, ...watchOnly], saved.playlists).map((item) =>
+      item.playlist !== undefined &&
+      pins.playlists.includes(item.playlist.playlistId)
+        ? { ...item, pinned: true as const }
+        : item,
+    ),
+  ];
+  // Pinned rows first, each group still newest-opened first.
+  return rows.sort(
+    (a, b) =>
+      Number(b.pinned === true) - Number(a.pinned === true) ||
+      b.lastOpenedAt - a.lastOpenedAt,
+  );
 }
 
 /** A video opened from a playlist has a row only if opened by itself too. */
@@ -540,6 +569,7 @@ export type PlayerOpen = {
   aiModel: string;
   aiEffort: string;
   aiManualBaseUrl: string;
+  aiExplainLevel: string;
   /** Lookup + TTS settings snapshot (#183); lookupEnabled defaults on. */
   lookupEnabled: boolean;
   /** #210 pause-on-lookup toggle (mobile-only UI). */
@@ -771,6 +801,7 @@ export async function loadPlayerOpen(
     aiModel: index.settings.aiModel,
     aiEffort: index.settings.aiEffort,
     aiManualBaseUrl: index.settings.aiManualBaseUrl,
+    aiExplainLevel: index.settings.aiExplainLevel,
     lookupEnabled: index.settings.lookupEnabled ?? true,
     pauseVideoOnLookup: index.settings.pauseVideoOnLookup ?? true,
     aiTtsEnabled: index.settings.aiTtsEnabled,
@@ -825,11 +856,20 @@ export async function removeVideo(
   );
   // A playlist row stays: it can open the video again.
   await removeVideoMark(mobileStorageArea, videoId).catch(() => undefined);
+  await removePin(mobileStorageArea, 'video', videoId).catch(() => undefined);
 }
 
 /** A playlist row's delete: the videos and their progress are not touched. */
-export function removeRecentPlaylist(playlistId: string): Promise<void> {
-  return removePlaylist(mobileStorageArea, playlistId);
+export async function removeRecentPlaylist(playlistId: string): Promise<void> {
+  await removePlaylist(mobileStorageArea, playlistId);
+  await removePin(mobileStorageArea, 'playlist', playlistId).catch(
+    () => undefined,
+  );
+}
+
+/** Pin or unpin a Học-page row (a video or a studied playlist). */
+export function toggleRecentPin(kind: PinKind, id: string): Promise<void> {
+  return togglePin(mobileStorageArea, kind, id);
 }
 
 /**

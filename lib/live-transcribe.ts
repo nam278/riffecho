@@ -17,8 +17,8 @@
 
 import { bytesToBase64 } from './base64';
 
-/** Dedicated transcription model; the default and only v1.30 catalog entry. */
-export const LIVE_TRANSCRIBE_MODEL_ID = 'gemini-3.5-transcribe-live';
+/** Dedicated transcription model; the default catalog entry. */
+export const LIVE_TRANSCRIBE_MODEL_ID = 'gemini-transcribe-live-1';
 export const LIVE_TRANSCRIBE_MODEL = `models/${LIVE_TRANSCRIBE_MODEL_ID}`;
 
 export type LiveTranscribeModelOption = {
@@ -28,15 +28,20 @@ export type LiveTranscribeModelOption = {
 };
 
 /**
- * Documented live transcription models (v1.30). Only the dedicated
- * transcription model exists; the catalog already shapes the persisted
- * selection so a second model is data, not a fork.
+ * Documented live transcription models. `gemini-transcribe-live-1` is the
+ * current model (~30–40% cheaper); the previous generation stays selectable
+ * for learners who saved it.
  */
 export const LIVE_TRANSCRIBE_MODELS = [
   {
     id: LIVE_TRANSCRIBE_MODEL_ID,
+    label: 'Gemini Transcribe Live 1',
+    hint: 'Mặc định · rẻ hơn ~30–40%',
+  },
+  {
+    id: 'gemini-3.5-transcribe-live',
     label: 'Gemini 3.5 Transcribe Live',
-    hint: 'Mặc định',
+    hint: 'Thế hệ cũ · đắt hơn',
   },
 ] as const satisfies readonly LiveTranscribeModelOption[];
 

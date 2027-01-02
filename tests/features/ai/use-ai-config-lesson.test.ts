@@ -92,7 +92,7 @@ afterEach(async () => {
 describe('the panel’s AI config and lessons', () => {
   it('hands out the lesson’s own model', async () => {
     await expect(config.getLessonConfig()).resolves.toMatchObject({
-      model: { id: 'gemini-3.8-flash' },
+      model: { id: 'gemini-3.5-flash-lite' },
       effort: 'high',
       apiKey: 'gemini-key',
       sessionId: config.sessionId,

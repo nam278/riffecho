@@ -43,6 +43,7 @@ import {
   prepareUrlOpen,
   removeVideo,
   resolveResume,
+  toggleRecentPin,
   touchOpened,
   type PlayerOpen,
 } from '@/state/library';
@@ -132,6 +133,35 @@ describe('listRecents', () => {
       lastOpenedAt: 300,
     });
     expect(recents[1].currentSegmentIndex).toBe(0);
+  });
+
+  it('puts pinned videos first and unpins them when deleted', async () => {
+    await seed('aaaaaaaaaaa', 100);
+    await seed('bbbbbbbbbbb', 300);
+    await seed('ccccccccccc', 200);
+
+    await toggleRecentPin('video', 'aaaaaaaaaaa');
+    const recents = await listRecents(storage);
+    expect(recents.map((item) => item.videoId)).toEqual([
+      'aaaaaaaaaaa',
+      'bbbbbbbbbbb',
+      'ccccccccccc',
+    ]);
+    expect(recents[0]?.pinned).toBe(true);
+    expect(recents[1]?.pinned).toBeUndefined();
+
+    await toggleRecentPin('video', 'aaaaaaaaaaa');
+    expect((await listRecents(storage)).map((item) => item.videoId)).toEqual([
+      'bbbbbbbbbbb',
+      'ccccccccccc',
+      'aaaaaaaaaaa',
+    ]);
+
+    await toggleRecentPin('video', 'aaaaaaaaaaa');
+    await removeVideo(storage, 'aaaaaaaaaaa');
+    expect(await listRecents(storage)).not.toContainEqual(
+      expect.objectContaining({ videoId: 'aaaaaaaaaaa' }),
+    );
   });
 
   it('caps recents at 50, newest first', async () => {

@@ -44,6 +44,7 @@ import {
   LIVE_TRANSCRIBE_MODELS,
   resolveLiveTranscriptionModel,
 } from '@riff/lib/live-transcribe';
+import { EXPLAIN_LEVELS } from '@riff/lib/sentence-explain';
 import type { MicPermissionState } from '@riff/lib/recorder';
 import type {
   RiffStorage,
@@ -1512,6 +1513,52 @@ function AiSection({
           value={displayEffort}
         />
       ) : null}
+
+      <div className="flex flex-col gap-1.5">
+        <p className="text-[11px] font-black tracking-[0.08em] uppercase">
+          Trình độ giải thích câu
+        </p>
+        <Select
+          items={[
+            { value: 'none', label: 'Không chọn' },
+            ...EXPLAIN_LEVELS.map((level) => ({
+              value: level,
+              label: level,
+            })),
+          ]}
+          onValueChange={(value) => {
+            if (typeof value === 'string') {
+              onPatch({ aiExplainLevel: value === 'none' ? '' : value });
+            }
+          }}
+          value={
+            EXPLAIN_LEVELS.includes(
+              settings.aiExplainLevel as (typeof EXPLAIN_LEVELS)[number],
+            )
+              ? settings.aiExplainLevel
+              : 'none'
+          }
+        >
+          <SelectTrigger
+            aria-label="Trình độ giải thích câu"
+            className="min-h-11 w-full border-2 border-foreground font-bold"
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="none">Không chọn</SelectItem>
+            {EXPLAIN_LEVELS.map((level) => (
+              <SelectItem key={level} value={level}>
+                {level}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <p className="text-[11px] leading-snug font-bold text-muted-foreground">
+          Chỉ là mức bạn tự khai để AI giải thích vừa sức, không phải bài kiểm
+          tra hay điểm đánh giá.
+        </p>
+      </div>
 
       {view.showUsage ? (
         <AiUsageCard

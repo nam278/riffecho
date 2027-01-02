@@ -32,6 +32,7 @@ import {
   buildSentenceExplanationMessages,
   clearSentenceExplanationCache,
   isSentenceLikeSelection,
+  normalizeExplainLevel,
   normalizeSentenceSelection,
   readCachedSentenceExplanation,
   resolveSentenceExplainRoute,
@@ -53,6 +54,7 @@ export {
   buildSentenceExplanationMessages,
   clearSentenceExplanationCache,
   isSentenceLikeSelection,
+  normalizeExplainLevel,
   normalizeSentenceSelection,
   SENTENCE_EXPLAIN_FAILED_COPY,
   SENTENCE_EXPLANATION_SYSTEM_PROMPT,
@@ -120,6 +122,10 @@ export async function explainArticleSentence(input: {
   sessionId: string;
   /** Larger cap for a captured reader paragraph (default 500). */
   maxChars?: number;
+  /** Self-declared CEFR level; omitted reads the settings snapshot. */
+  level?: string;
+  /** Skip the cached answer and ask for another explanation. */
+  again?: boolean;
   completeFn?: AiCompleteFn;
   fetchImpl?: AiFetch;
   timeoutMs?: number;
@@ -167,36 +173,43 @@ export async function explainArticleSentence(input: {
     };
   }
   const config = resolution.config;
+  const level = normalizeExplainLevel(
+    input.level ?? input.settings.aiExplainLevel,
+  );
+  const again = input.again === true;
 
   // In-session reuse: the same resolved model identity + exact text
   // does not call the provider twice. The key includes the model/base
-  // URL/effort so a settings change cannot serve a stale answer.
+  // URL/effort and level so a settings change cannot serve a stale answer.
   const cacheKey = sentenceExplanationCacheKey({
     provider: config.provider.id,
     model: config.model.id,
     effort: config.effort,
     baseUrl: config.model.baseUrl,
     text: sentence,
+    level,
   });
-  const cached = readCachedSentenceExplanation(cacheKey);
-  if (cached !== null) {
-    return { status: 'done', text: cached };
-  }
-
-  // Persistent reuse (owner ask 2026-12-14): answers live in the same
-  // bounded AI answer cache as the extension, keyed by the same model
-  // identity — 90 days on mobile (30-day extension default).
-  // Best-effort — a storage failure still calls AI.
   const persistentCache = persistentCacheFor(input.storage);
-  if (persistentCache !== null) {
-    try {
-      const stored = await persistentCache.read(cacheKey);
-      if (stored !== null && stored.length > 0) {
-        writeCachedSentenceExplanation(cacheKey, stored);
-        return { status: 'done', text: stored };
+  if (!again) {
+    const cached = readCachedSentenceExplanation(cacheKey);
+    if (cached !== null) {
+      return { status: 'done', text: cached };
+    }
+
+    // Persistent reuse (owner ask 2026-12-14): answers live in the same
+    // bounded AI answer cache as the extension, keyed by the same model
+    // identity — 90 days on mobile (30-day extension default).
+    // Best-effort — a storage failure still calls AI.
+    if (persistentCache !== null) {
+      try {
+        const stored = await persistentCache.read(cacheKey);
+        if (stored !== null && stored.length > 0) {
+          writeCachedSentenceExplanation(cacheKey, stored);
+          return { status: 'done', text: stored };
+        }
+      } catch {
+        // The live request decides the outcome.
       }
-    } catch {
-      // The live request decides the outcome.
     }
   }
 
@@ -232,7 +245,10 @@ export async function explainArticleSentence(input: {
         apiKey: config.apiKey,
         model: config.model,
         effort: config.effort,
-        messages: buildSentenceExplanationMessages(sentence, input.maxChars),
+        messages: buildSentenceExplanationMessages(sentence, input.maxChars, {
+          level,
+          again,
+        }),
         sessionId: config.sessionId,
         signal: controller.signal,
       }),
@@ -245,12 +261,16 @@ export async function explainArticleSentence(input: {
         reason: aiTranslationFailureCopy('empty', resolution.providerLabel),
       };
     }
-    writeCachedSentenceExplanation(cacheKey, answer);
-    if (persistentCache !== null) {
-      try {
-        await persistentCache.write(cacheKey, answer);
-      } catch {
-        // The answer still serves from memory this session.
+    // "Giải thích khác" is an alternate view; keep the first cached answer
+    // so reopening the sheet still shows it and repeated taps do not churn.
+    if (!again) {
+      writeCachedSentenceExplanation(cacheKey, answer);
+      if (persistentCache !== null) {
+        try {
+          await persistentCache.write(cacheKey, answer);
+        } catch {
+          // The answer still serves from memory this session.
+        }
       }
     }
     return { status: 'done', text: answer };

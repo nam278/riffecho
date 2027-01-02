@@ -56,7 +56,7 @@ Những thứ này không tồn tại trên mobile. Vì vậy app mobile phải 
 - Không account, cloud sync, PvP, leaderboard, backend RiffEcho.
 - Không chấm điểm phát âm. **Kiểm tra** vẫn là text-match của những gì engine nghe được.
 - Không port Chrome Web Speech, Chrome Translator, `chrome.*`, side panel, popup, page-subtitle content script/strip ngoài trang, page-wide lookup. (Phụ đề Xem của app do Player tự vẽ: thanh dưới video hoặc overlay trên iframe — xem §6.3.)
-- Không hỗ trợ keyboard shortcut desktop.
+- Không có shell desktop/bàn phím ảo; Luyện vẫn nhận phím cứng Space/S/A/D/Q/R khi thiết bị có bàn phím (P2-6, cùng hành vi extension) và từ chối khi đang ghi hoặc điều khiển đang focus.
 - Không hứa gapless loop; chấp nhận sai số của IFrame.
 - Không hỗ trợ video không có caption trong Nghe chép; Luyện chỉ có manual A/B. Xem vẫn phát bình thường (owner 2026-12-24, §6.3).
 
@@ -247,6 +247,7 @@ type Route =
   - **Học tiếp** mở đúng video ở câu đang dở, kèm nguồn playlist; dùng danh sách đang hiện khi nó có video đó (hoặc đã hết trang), không thì đọc lại danh sách (đọc tiếp trang khi chưa thấy video). Video đã bị gỡ → mở video đang đứng ở vị trí cũ (quá cuối thì video cuối). Cả danh sách có chung hạn 6 s; không tải được hoặc quá hạn → vẫn mở video đã lưu, trên video có một dòng “Chưa tải được playlist.” + **Thử lại** (kết quả đợi tới khi không còn gõ hay ghi âm mới đổi bố cục; nút biến mất thì focus sang tên video hoặc dòng báo); playlist riêng tư/không còn hoặc trống thì chỉ có dòng báo. Video đã xoá mà không có gì để mở thì báo lỗi ngay dưới nút. Đang mở mà bấm quay lại thì bỏ.
   - Xoá dòng playlist hỏi “Xoá playlist này? Tiến độ video vẫn giữ.”, không đụng video nào; video chỉ mở qua playlist không tự hiện thành dòng riêng. Xoá dòng video không xoá dòng playlist (mở lại thì tải phụ đề lại).
   - Lưu trên máy (§7.6), tối đa 10 playlist; không lưu danh sách video.
+- **Ghim dòng đã học (mobile-only, 2027-01-02):** mỗi dòng video và playlist trong Gần đây (kể cả thẻ Tiếp tục học) có nút ghim ≥44pt; dòng đã ghim đứng trước trong nhóm của nó, phần còn lại giữ thứ tự cũ. Lưu `mobile:pins` (`{ videos: id[] tối đa 300, playlists: id[] tối đa 10 }`), xoá dòng hoặc **Xoá toàn bộ dữ liệu** thì pin mất; không gửi mạng. Đây là khác biệt mobile-only được chủ app yêu cầu.
 - **Video không có câu (owner 2026-12-24):** video không có phụ đề, hoặc phụ đề chưa tải được (§6.3), cũng ở Tiếp tục học và Gần đây, sắp chung theo `lastOpenedAt`. Loại này giữ nhiều nhất 20 video mới nhất, ngoài các video đã lưu, nên không bao giờ đẩy một video có tiến độ ra khỏi danh sách. Vị trí là thời gian: thẻ Tiếp tục học ghi “3:05 / 10:00 · Xem” kèm thanh tiến độ theo thời gian, hàng Gần đây ghi “3:05 / 10:00 · kênh”. Bấm vào mở ở Xem, bất kể mode dùng lần trước (mode đó không bị ghi đè). Xoá hỏi “Xoá video này cùng chỗ đang xem?”.
 - Cài đặt mở từ tab ở bottom bar.
 - Không feed cá nhân hoá, không account (tìm kiếm chủ động do người dùng gõ (#209) không phải feed/suggestion bị động; xem bullet tìm kiếm ở trên).
@@ -582,6 +583,14 @@ Hành vi như design spec §23; component chung `components/lesson/` (nút ≥44
 - Bản dịch, phụ đề ở Xem, **Tự chuyển video**, **Hẹn giờ tắt** và **Phát nền ở Xem** vẫn chỉ thuộc Xem. Không cộng game, không ghi tiến độ câu.
 - Bài học lưu tối đa 100 video; xoá video hoặc **Xoá toàn bộ dữ liệu** thì xoá theo. Key AI ở Keychain/Keystore như các đường AI khác.
 
+
+### 6.12. Học aids P2 (2027-01-02, extension + mobile)
+
+- **Giải thích câu:** dùng chung `lib/sentence-explain.ts` mới (4 mục, mức tự khai `Settings.aiExplainLevel`, cache `v2|<level>|<text>`, **Giải thích khác** không ghi đè cache); mobile có picker mức ở Cài đặt → AI (≥44pt), nút **Giải thích khác** trong sheet Giải thích câu của Player/Trình duyệt dịch (và card nếu có).
+- **Quiz hiểu bài:** thẻ cố định dưới vùng cuộn transcript của Xem (`mobile/src/screens/Player.tsx` + shared `components/quiz/QuizPanel.tsx`, `size="touch"` ≥44pt), tối đa 5 câu vừa xem, 3 câu × 4 đáp án, chấm local, reset theo `videoId`; không lưu.
+- **RiffExtras + phím tắt:** card Luyện mobile dùng shared `components/RiffExtras.tsx` với touch 44pt, bị disable khi đang ghi/đang phát take; handler từ chối phát khi ghi/đang nghe take; bàn phím cứng Luyện Space/S/A/D/Q/R có guard repeat/recorder và nhường input/button/link/dialog; Esc chưa gắn trên mobile (chỉ extension đóng card tra từ/giải thích).
+- **Mẫu câu/Catalog:** mặc định provider Gemini cho Mẫu câu là `gemini-3.5-flash-lite`; Máy nghe Gemini mặc định `gemini-transcribe-live-1` (vẫn chọn được `gemini-3.5-transcribe-live`); giá/ghi chú tăng giá dùng chung `lib/ai` + hint TTS; không thêm quyền hay outbound path ngoài quiz đã khai privacy.
+
 ## 7. Kiến trúc
 
 ### 7.1. Stack
@@ -797,11 +806,12 @@ mobile:meta                  # { version: 1, installedAt, lastVersion }
 mobile:watch-only            # video không có câu (§6.3): mảng { videoId, title, channel, durationMs, thumbnailUrl, playableInEmbed?, captionGap, positionMs, lastOpenedAt, checkedAt }, tối đa 20
 mobile:playlists             # dòng playlist (§6.2): { playlists: [{ playlistId, title, channel, videoCount|null, videoId, videoTitle, thumbnailUrl, position|null, lastOpenedAt }] tối đa 10, videos: [{ videoId, aloneAt|null }] tối đa 100 — video đã mở qua playlist; aloneAt = lần mở riêng cuối, null = không có dòng riêng }
 mobile:reader-history        # Trình duyệt dịch (§6.10): { version: 1, entries: [{ title, url, source, openedAt }] }, tối đa 30 mục, validate nghiêm toàn bộ-khi-đọc
+mobile:pins                  # ghim dòng Học (§6.2, 2027-01-02): { videos: id[] tối đa 300, playlists: id[] tối đa 10 }, validate nghiêm từng mục
 ```
 
 `video:<id>` vẫn đòi ít nhất một câu (schema dùng chung, không đổi), nên video không có câu nằm ở `mobile:watch-only` (2026-12-24). Bản app cũ bỏ qua key này: dữ liệu cũ đọc nguyên vẹn, còn video không có câu thì không hiện cho tới khi lên bản mới; **Xoá toàn bộ dữ liệu** của bản cũ vẫn xoá nó. Mục hỏng bị bỏ riêng từng mục. `mobile:playlists` cũng vậy: bản cũ bỏ qua và hiện mọi video đã lưu thành dòng video.
 
-Không lưu: audio, take, chat history, kết quả lookup, toàn văn bài báo hay bản dịch đoạn của Trình duyệt dịch (chỉ metadata lịch sử đọc ở key trên). Xoá toàn bộ dữ liệu trong Cài đặt xoá mọi key trong storage area dùng chung (gồm `mobile:reader-history`) và đưa trò chơi đang giữ trong bộ nhớ (hành trình, trạng thái, câu đã tính) về đầu; lịch sử đọc còn xoá được từng mục và toàn bộ ngay trên trang chủ Trình duyệt dịch (§6.10).
+Không lưu: audio, take, chat history, kết quả lookup, kết quả quiz, toàn văn bài báo hay bản dịch đoạn của Trình duyệt dịch (chỉ metadata lịch sử đọc ở key trên). Xoá toàn bộ dữ liệu trong Cài đặt xoá mọi key trong storage area dùng chung (gồm `mobile:reader-history`) và đưa trò chơi đang giữ trong bộ nhớ (hành trình, trạng thái, câu đã tính) về đầu; lịch sử đọc còn xoá được từng mục và toàn bộ ngay trên trang chủ Trình duyệt dịch (§6.10).
 
 API key:
 
@@ -1452,6 +1462,7 @@ Một bản mobile được coi là “xong v1” khi:
 | `mobile:vi:<id>` | VI transcript | 7 ngày |
 | `mobile:watch-only` | Video không có câu và chỗ đang xem | 20 video |
 | `mobile:playlists` | Playlist đang học (không lưu danh sách video) | 10 playlist |
+| `mobile:pins` | Ghim dòng Học (video/playlist id) | 300 video / 10 playlist |
 | `mobile:dictation:<id>` | `DictationSession` | LRU 20 |
 | `mobile:practice:<id>` | `{ index, updatedAt }` | LRU 20 |
 | `mobile:meta` | `{ version, installedAt }` | — |

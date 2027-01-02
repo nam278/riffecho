@@ -40,14 +40,32 @@ export const SENTENCE_NOT_EXPLAINABLE_COPY =
 const EXPLANATION_CACHE_MAX = 50;
 const explanationCache = new Map<string, string>();
 
+/** Self-declared learner level for the explanation prompt ('' = none). */
+export const EXPLAIN_LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'] as const;
+export type ExplainLevel = (typeof EXPLAIN_LEVELS)[number];
+
+export function normalizeExplainLevel(value: string | null | undefined): string {
+  const level = typeof value === 'string' ? value.trim().toUpperCase() : '';
+  return (EXPLAIN_LEVELS as readonly string[]).includes(level) ? level : '';
+}
+
 export function sentenceExplanationCacheKey(input: {
   provider: string;
   model: string;
   effort: string;
   baseUrl: string;
   text: string;
+  level?: string;
 }): string {
-  return aiAnswerCacheKey({ kind: 'explain', ...input });
+  // `v2` bumps the prompt version; the level is part of the identity.
+  return aiAnswerCacheKey({
+    kind: 'explain',
+    provider: input.provider,
+    model: input.model,
+    effort: input.effort,
+    baseUrl: input.baseUrl,
+    text: `v2|${normalizeExplainLevel(input.level)}|${input.text}`,
+  });
 }
 
 export function readCachedSentenceExplanation(key: string): string | null {
@@ -107,9 +125,30 @@ export const SENTENCE_EXPLAIN_FAILED_COPY = 'Không gọi được AI. Thử l�
 export const SENTENCE_EXPLANATION_SYSTEM_PROMPT = [
   'Bạn là trợ lý học tiếng Anh trong RiffEcho.',
   'Giải thích đúng một câu tiếng Anh người học gửi, bằng tiếng Việt, ngắn gọn.',
-  'Nêu nghĩa của cả câu, rồi điểm cấu trúc/ngữ pháp đáng chú ý nếu có (thì, dạng câu bị động, mệnh đề, cụm cố định); nếu không có điểm nào nổi bật thì nói ngắn gọn như vậy.',
-  'Không thêm ví dụ dài, không dịch từng từ lan man, không lặp lại nguyên câu, không dùng markdown; trình bày văn bản thuần, xuống dòng đơn giản nếu cần.',
+  'Trình bày văn bản thuần thành bốn mục ngắn: (1) Nghĩa và sắc thái của cả câu; (2) Cấu trúc/ngữ pháp đáng chú ý (thì, bị động, mệnh đề, trật tự từ); (3) Cụm cố định, thành ngữ hoặc tiếng lóng nếu có; (4) Một hoặc hai ví dụ ngắn dễ hiểu.',
+  'Mục nào không có điểm nổi bật thì ghi ngắn gọn như vậy.',
+  'Không dịch từng từ lan man, không lặp lại nguyên câu, không dùng markdown; trình bày văn bản thuần, xuống dòng đơn giản nếu cần.',
 ].join(' ');
+
+/** The prompt with the learner's self-declared CEFR level, and a re-explain nudge. */
+export function sentenceExplanationSystemPrompt(
+  level?: string | null,
+  again = false,
+): string {
+  const normalized = normalizeExplainLevel(level);
+  const parts = [SENTENCE_EXPLANATION_SYSTEM_PROMPT];
+  if (normalized !== '') {
+    parts.push(
+      `Người học tự khai trình độ ${normalized}: dùng từ vựng và cách diễn đạt phù hợp, giải thích ngắn gọn hơn nếu trình độ còn thấp.`,
+    );
+  }
+  if (again) {
+    parts.push(
+      'Đây là lần giải thích khác: trình bày theo cách khác câu trả lời trước, ưu tiên góc nhìn hoặc ví dụ chưa nhắc tới, vẫn ngắn gọn.',
+    );
+  }
+  return parts.join(' ');
+}
 
 /**
  * Collapse whitespace runs and trim, capped at the selection limit
@@ -143,9 +182,13 @@ export function isSentenceLikeSelection(text: string): boolean {
 export function buildSentenceExplanationMessages(
   sentence: string,
   maxChars: number = SENTENCE_SELECTION_MAX_CHARS,
+  options: { level?: string | null; again?: boolean } = {},
 ): AiMessage[] {
   return [
-    { role: 'system', content: SENTENCE_EXPLANATION_SYSTEM_PROMPT },
+    {
+      role: 'system',
+      content: sentenceExplanationSystemPrompt(options.level, options.again),
+    },
     { role: 'user', content: normalizeSentenceSelection(sentence, maxChars) },
   ];
 }
@@ -173,7 +216,12 @@ export function resolveSentenceExplainRoute(input: {
  * selected sentence; the response carries only the answer or the
  * failure copy — nothing is persisted on either side.
  */
-export type SentenceExplainRequest = { type: 'SENTENCE_EXPLAIN'; text: string };
+export type SentenceExplainRequest = {
+  type: 'SENTENCE_EXPLAIN';
+  text: string;
+  /** Skip the cached answer and ask for another explanation. */
+  again?: boolean;
+};
 
 export type SentenceExplainResponse =
   | { ok: true; text: string }
@@ -185,7 +233,8 @@ export function isSentenceExplainRequest(
   return (
     isRecord(value) &&
     value.type === 'SENTENCE_EXPLAIN' &&
-    typeof value.text === 'string'
+    typeof value.text === 'string' &&
+    (value.again === undefined || typeof value.again === 'boolean')
   );
 }
 

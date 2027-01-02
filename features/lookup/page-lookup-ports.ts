@@ -114,8 +114,13 @@ export async function lookupForPage(
  */
 export async function explainForPage(
   text: string,
+  again = false,
 ): Promise<SentenceExplanationOutcome> {
-  const request: SentenceExplainRequest = { type: 'SENTENCE_EXPLAIN', text };
+  const request: SentenceExplainRequest = {
+    type: 'SENTENCE_EXPLAIN',
+    text,
+    ...(again ? { again: true } : {}),
+  };
   let response: unknown;
   try {
     response = await chrome.runtime.sendMessage(request);

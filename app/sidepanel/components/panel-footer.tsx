@@ -191,6 +191,16 @@ export function PanelFooter({ panel }: PanelFooterProps) {
         onOpenMicSettings={recorder.openSettings}
         onRecordInSidePanel={onRecordInSidePanel}
         onPlay={handlePlay}
+        onPlayRange={(startMs, endMs) => {
+          if (
+            controlsDisabled ||
+            isRecorderActive(recorder.stage) ||
+            takePlayback.running
+          ) {
+            return;
+          }
+          void session.playRangeOnce(startMs, endMs);
+        }}
         onPlayTake={handlePlayTake}
         onPrevious={handlePrevious}
         onRateChange={session.setRate}

@@ -2,7 +2,7 @@
 
 Use these answers in **Developer Dashboard → Privacy practices**. Paste the text
 inside each block as **plain text**; do not paste Markdown tables into the
-1,000-character fields. They match `store/privacy-policy.md` and the 1.48.0
+1,000-character fields. They match `store/privacy-policy.md` and the 1.49.0
 manifest/code.
 
 ## Single purpose
@@ -117,9 +117,11 @@ Data reaches third parties only to provide the feature the learner requested:
 YouTube (captions/player), `dictionaryapi.dev` (definitions), the configured
 AI provider (OpenCode Go, Google Gemini, or the custom OpenAI-compatible endpoint
 the learner saved) for optional AI translation, lookup gloss, sentence
-explanation, `/btw` (panel or popup), Mẫu câu lessons (their provider is chosen
-separately and may differ from the translation one), Google TTS, and Gemini live
-Luyện and `/btw` voice transcription when Ưu tiên AI is on; `raw.githubusercontent.com`
+explanation, the three-question comprehension quiz (up to five viewed caption
+sentences per tap; graded on device), `/btw` (panel or popup), Mẫu câu lessons
+(their provider is chosen separately and may differ from the translation one),
+Google TTS, and Gemini live Luyện and `/btw` voice transcription when Ưu tiên AI
+is on; `raw.githubusercontent.com`
 (static TinyASR model files, no learner content) when the learner enables or
 downloads the optional TinyASR engine; and `huggingface.co` (static Kitten TTS
 model files, no learner content) when the learner presses **Tải model Kitten**.
@@ -178,8 +180,8 @@ Homepage: https://github.com/nam278/riffecho
    pick one of its ten voices, press the speaker (synthesis stays local, inside
    the extension's offscreen document, with no network request), and remove it
    with **Xoá model Kitten**.
-4. AI translation, sentence explanation, `/btw` chat, Mẫu câu lessons, Google TTS
-   and Gemini live transcription require a configured provider: a reviewer
+4. AI translation, sentence explanation, the comprehension quiz, `/btw` chat,
+   Mẫu câu lessons, Google TTS and Gemini live transcription require a configured provider: a reviewer
    OpenCode Go or Google Gemini API key, or any
    OpenAI-compatible endpoint (Base URL + Model ID, key optional); they are not
    needed to verify the core learning features. On-device **Máy nghe** works
@@ -222,7 +224,9 @@ the queue below.
 Mobile Home also searches YouTube (InnerTube over the native HTTP bridge): the
 keywords the learner submits, and the channel (channel id or `@handle`) or
 playlist (playlist id) they open, from a result, a pasted link or a saved
-playlist row, with its next pages, are sent to YouTube on their tap. With the
+playlist row, with its next pages, are sent to YouTube on their tap. The
+Học-page pins (video/playlist ids in `mobile:pins`) stay on the device and are
+cleared by unpinning, deleting the row or Xoá toàn bộ dữ liệu. With the
 opt-in **Tự chuyển video** setting (default off) the app also asks by itself, at
 the end of a video in Xem, for that playlist's or channel's list, the next
 video's captions and, if it does not know the current video's channel, that

@@ -21,6 +21,7 @@ import {
   ChevronUp,
   ListVideo,
   Loader2,
+  Pin,
   Play,
   Search,
   Sparkles,
@@ -42,6 +43,7 @@ import {
   removeRecentPlaylist,
   removeVideo,
   resolveResume,
+  toggleRecentPin,
   type RecentItem,
 } from '@/state/library';
 import { classifyHomeInput, type ChannelLink } from '@/state/home-input';
@@ -720,6 +722,19 @@ export function HomeScreen({
     await reload();
   };
 
+  const togglePin = async (item: RecentItem) => {
+    try {
+      await toggleRecentPin(
+        item.playlist ? 'playlist' : 'video',
+        rowId(item),
+      );
+    } catch {
+      setError('Không ghim được mục này. Thử lại sau ít phút.');
+      return;
+    }
+    await reload();
+  };
+
   const [first, ...rest] = recents;
   const recentsInert = pending !== null && pending.kind !== 'search';
   const rowProps = (item: RecentItem) => ({
@@ -730,6 +745,7 @@ export function HomeScreen({
     onDeleteAsk: () => setConfirmDeleteId(rowId(item)),
     onDeleteCancel: () => setConfirmDeleteId(null),
     onOpen: () => void openRecent(item),
+    onTogglePin: () => void togglePin(item),
   });
   // The queue (§6.3): lining up only changes memory; nothing is sent.
   const [ownQueue] = useState(createPlayQueue);
@@ -1249,6 +1265,7 @@ function RecentCard({
   onDeleteAsk,
   onDeleteCancel,
   onConfirmDelete,
+  onTogglePin,
 }: {
   item: RecentItem;
   mode?: PracticeMode;
@@ -1260,6 +1277,7 @@ function RecentCard({
   onDeleteAsk: () => void;
   onDeleteCancel: () => void;
   onConfirmDelete: () => void;
+  onTogglePin: () => void;
 }) {
   const { playlist } = item;
   // Without sentences the place is a time, not a sentence number.
@@ -1283,6 +1301,9 @@ function RecentCard({
   const openLabel = playlist
     ? `Mở playlist ${playlist.title || 'YouTube'}${place ? `, ${place}` : ''}: ${item.title}`
     : `Mở video ${item.title}`;
+  const pinLabel = `${item.pinned ? 'Bỏ ghim' : 'Ghim'} ${
+    playlist ? `playlist ${listName}` : `video ${item.title}`
+  }`;
   return (
     <div className={ROW_CARD}>
       <div className="flex items-center">
@@ -1330,6 +1351,21 @@ function RecentCard({
             ) : null}
           </span>
         </button>
+        <Button
+          aria-label={pinLabel}
+          aria-pressed={item.pinned === true}
+          className={ROW_DELETE}
+          disabled={inert}
+          onClick={onTogglePin}
+          size="icon"
+          type="button"
+          variant="ghost"
+        >
+          <Pin
+            aria-hidden="true"
+            className={`size-5 ${item.pinned ? 'fill-current' : ''}`}
+          />
+        </Button>
         <Button
           aria-label={
             playlist ? `Xoá playlist ${listName}` : `Xoá ${item.title}`

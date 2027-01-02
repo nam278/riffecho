@@ -45,12 +45,12 @@ export const GEMINI_TTS_MODELS = [
   {
     id: 'gemini-3.8-flash-lite-tts',
     label: 'Gemini 3.8 Flash-Lite TTS',
-    hint: 'Mặc định · nhanh, rẻ',
+    hint: 'Mặc định · nhanh, rẻ · giá tăng từ 01/01/2027',
   },
   {
     id: 'gemini-3.8-flash-tts',
     label: 'Gemini 3.8 Flash TTS',
-    hint: 'Chất lượng cao hơn',
+    hint: 'Chất lượng cao hơn · giá tăng từ 01/01/2027',
   },
 ] as const satisfies readonly GeminiTtsModel[];
 

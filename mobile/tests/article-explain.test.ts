@@ -144,7 +144,7 @@ describe('buildSentenceExplanationMessages', () => {
     const messages = buildSentenceExplanationMessages(SENTENCE);
     expect(messages).toHaveLength(2);
     expect(messages[0]?.role).toBe('system');
-    expect(messages[0]?.content).toContain('nghĩa');
+    expect(messages[0]?.content).toContain('Nghĩa');
     expect(messages[0]?.content).toContain('ngữ pháp');
     expect(messages[1]?.role).toBe('user');
   });

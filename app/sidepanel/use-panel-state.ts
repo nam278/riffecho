@@ -23,6 +23,7 @@ import { useLookupPreference } from '@/features/lookup/hooks/useLookupPreference
 import { useTextLookup } from '@/features/lookup/hooks/useTextLookup';
 import { createPanelLookup } from '@/features/lookup/panel-lookup';
 import { requestSentenceExplanation } from '@/features/lookup/sentence-explain';
+import { requestQuiz } from '@/features/quiz/quiz';
 import { usePageSubtitlePreference } from '@/features/page-subtitle/hooks/usePageSubtitlePreference';
 import { usePageSubtitleStylePreference } from '@/features/page-subtitle/hooks/usePageSubtitleStylePreference';
 import { useTranscriptStylePreference } from '@/features/transcript/hooks/useTranscriptStylePreference';
@@ -456,13 +457,18 @@ export function usePanelState() {
     }
   }, [lookup, sentenceExplain]);
   const explainSentence = useCallback(
-    (signal?: AbortSignal) =>
+    (signal?: AbortSignal, again = false) =>
       requestSentenceExplanation({
         ai: aiConfig,
         text: sentenceExplain?.sentence ?? '',
         signal,
+        again,
       }),
     [aiConfig, sentenceExplain],
+  );
+  const askQuiz = useCallback(
+    (sentences: string[]) => requestQuiz({ ai: aiConfig, sentences }),
+    [aiConfig],
   );
   useEffect(() => {
     setSentenceExplain(null);
@@ -675,6 +681,7 @@ export function usePanelState() {
     closeSentenceExplain,
     lookupFromSentenceExplain,
     explainSentence,
+    askQuiz,
     translation,
     segmentTranslations,
     riffDurationMs,

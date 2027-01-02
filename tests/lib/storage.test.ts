@@ -1630,7 +1630,7 @@ describe('index migration', () => {
     const index = await createRiffStorage(area).getIndex();
 
     expect(index.settings.aiLiveProvider).toBe('selected');
-    expect(index.settings.aiLiveModel).toBe('gemini-3.5-transcribe-live');
+    expect(index.settings.aiLiveModel).toBe('gemini-transcribe-live-1');
     expect(index.settings).toEqual({ ...DEFAULT_SETTINGS, uiLang: 'en' });
   });
 
