@@ -4,8 +4,8 @@
  * Pure, Chrome-free helpers: decoding (UTF-8/UTF-16 BOM, Windows-1258/1252
  * fallback), SRT/VTT parsing into timed cues that keep the original line
  * breaks, ZIP inspection with junk filtering and size limits, active-cue
- * selection, page keys and title prefill. The content script and UI only wire
- * these functions to the page and the video clock.
+ * selection and page keys. The content script and UI only wire these
+ * functions to the page and the video clock.
  */
 
 import { unzipSync } from 'fflate';
@@ -570,7 +570,7 @@ export function selectExternalSubtitleCueAt(
 }
 
 // ---------------------------------------------------------------------------
-// Page key and title prefill
+// Page key
 // ---------------------------------------------------------------------------
 
 /** Stable local key for a page/frame: URL without hash, normalized. */
@@ -586,92 +586,4 @@ export function externalSubtitlePageKey(url: string): string | null {
   }
   parsed.hash = '';
   return parsed.href;
-}
-
-const TITLE_SEPARATORS = [' | ', ' - ', ' — ', ' – ', ' · '] as const;
-
-function titleSiteNames(input: {
-  siteName?: string | null;
-  hostname?: string | null;
-}): string[] {
-  const names = new Set<string>();
-  const add = (value: string) => {
-    const normalized = value.trim().toLowerCase();
-    if (normalized.length >= 2) {
-      names.add(normalized);
-    }
-  };
-  if (input.siteName) {
-    add(input.siteName);
-    add(input.siteName.replace(/\s+/g, ''));
-  }
-  if (input.hostname) {
-    const host = input.hostname.trim().toLowerCase().replace(/^www\./, '');
-    add(host);
-    const first = host.split('.')[0];
-    if (first) {
-      add(first);
-    }
-  }
-  return [...names];
-}
-
-function stripSiteSuffix(title: string, siteNames: readonly string[]): string {
-  let current = title.trim();
-  for (let pass = 0; pass < 3; pass += 1) {
-    let changed = false;
-    for (const separator of TITLE_SEPARATORS) {
-      const at = current.lastIndexOf(separator);
-      if (at <= 0) {
-        continue;
-      }
-      const prefix = current.slice(0, at).trim();
-      const suffix = current.slice(at + separator.length).trim();
-      if (prefix.length === 0 || suffix.length === 0) {
-        continue;
-      }
-      const lowerSuffix = suffix.toLowerCase();
-      const matchesSite =
-        siteNames.includes(lowerSuffix) ||
-        siteNames.includes(lowerSuffix.replace(/\s+/g, '')) ||
-        /^(?:[a-z0-9-]+\.)+[a-z]{2,}$/i.test(suffix);
-      if (matchesSite) {
-        current = prefix;
-        changed = true;
-        break;
-      }
-    }
-    if (!changed) {
-      break;
-    }
-  }
-  return current;
-}
-
-export type ExternalSubtitleTitlePrefillInput = {
-  ogTitle?: string | null;
-  documentTitle?: string | null;
-  siteName?: string | null;
-  hostname?: string | null;
-};
-
-/**
- * Search-box prefill for future provider search: prefer `og:title`, else the
- * document title, trimming a trailing site-name suffix when it is recognisable
- * from `og:site_name`, the hostname, or a domain-like suffix.
- */
-export function externalSubtitleTitlePrefill(
-  input: ExternalSubtitleTitlePrefillInput,
-): string {
-  const og = input.ogTitle?.trim() ?? '';
-  const documentTitle = input.documentTitle?.trim() ?? '';
-  const base = og.length > 0 ? og : documentTitle;
-  if (base.length === 0) {
-    return '';
-  }
-  const stripped = stripSiteSuffix(
-    base,
-    titleSiteNames({ siteName: input.siteName, hostname: input.hostname }),
-  );
-  return stripped.length > 0 ? stripped : base;
 }

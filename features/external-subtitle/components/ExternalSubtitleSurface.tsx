@@ -173,7 +173,6 @@ export function ExternalSubtitleSurface({
   video,
   settings,
   shadowRoot,
-  titlePrefill,
   track,
   secondaryTrack,
   offsetSeconds,
@@ -189,7 +188,6 @@ export function ExternalSubtitleSurface({
   video: HTMLVideoElement;
   settings: ExternalSubtitleSettings;
   shadowRoot: ShadowRoot | null;
-  titlePrefill: string;
   track: ExternalSubtitleTrack | null;
   secondaryTrack: ExternalSubtitleTrack | null;
   offsetSeconds: number;
@@ -270,7 +268,8 @@ export function ExternalSubtitleSurface({
     formatOffsetInput(offsetSeconds),
   );
   const [aiStates, setAiStates] = useState<Record<string, AiCueState>>({});
-  const [query, setQuery] = useState(titlePrefill);
+  // Never prefilled from the page title; only the learner types here.
+  const [query, setQuery] = useState('');
   const [languageFilter, setLanguageFilter] = useState(
     EXTERNAL_SUBTITLE_DEFAULT_LANGUAGE_FILTER,
   );
@@ -314,8 +313,6 @@ export function ExternalSubtitleSurface({
   const aiKeepKeysRef = useRef<Set<string>>(new Set());
   const aiGenerationRef = useRef(0);
   const searchTokenRef = useRef(0);
-  const queryEditedRef = useRef(false);
-  const previousPrefillRef = useRef(titlePrefill);
 
   const activeAi =
     active === null ? undefined : aiStates[externalSubtitleCueKey(active)];
@@ -420,19 +417,6 @@ export function ExternalSubtitleSurface({
     offsetInputFocusedRef.current = false;
     setOffsetInput(formatOffsetInput(offsetSeconds));
   }, [track]);
-
-  // Page title metadata (og:title/document title) may change on an SPA
-  // navigation while the same video element stays mounted. Never overwrite a
-  // query the learner has edited.
-  useEffect(() => {
-    if (previousPrefillRef.current === titlePrefill) {
-      return;
-    }
-    previousPrefillRef.current = titlePrefill;
-    if (!queryEditedRef.current) {
-      setQuery(titlePrefill);
-    }
-  }, [titlePrefill]);
 
   // Track last input modality for the video itself: keyboard navigation shows
   // the tile while the video is focused; a pointer click clears it so focus
@@ -1641,7 +1625,6 @@ export function ExternalSubtitleSurface({
               className="h-7 w-full border-2 border-foreground text-[11px] font-bold"
               maxLength={EXTERNAL_SUBTITLE_MAX_QUERY_LENGTH}
               onChange={(event) => {
-                queryEditedRef.current = true;
                 setQuery(event.currentTarget.value);
               }}
               onKeyDown={(event) => {

@@ -13,7 +13,6 @@ import {
   externalSubtitleErrorCopy,
   externalSubtitleOffsetDirection,
   externalSubtitlePageKey,
-  externalSubtitleTitlePrefill,
   formatExternalSubtitleOffset,
   inspectExternalSubtitleFile,
   parseExternalSubtitle,
@@ -394,41 +393,5 @@ describe('externalSubtitlePageKey', () => {
   it('returns null for invalid or non-web URLs', () => {
     expect(externalSubtitlePageKey('not a url')).toBeNull();
     expect(externalSubtitlePageKey('chrome://extensions')).toBeNull();
-  });
-});
-
-describe('externalSubtitleTitlePrefill', () => {
-  it('prefers og:title and trims whitespace', () => {
-    expect(
-      externalSubtitleTitlePrefill({
-        ogTitle: '  The Movie  ',
-        documentTitle: 'The Movie - Site',
-      }),
-    ).toBe('The Movie');
-  });
-
-  it('strips a known site suffix from the document title', () => {
-    expect(
-      externalSubtitleTitlePrefill({
-        documentTitle: 'The Movie | PhimHay',
-        siteName: 'PhimHay',
-      }),
-    ).toBe('The Movie');
-    expect(
-      externalSubtitleTitlePrefill({
-        documentTitle: 'The Movie - phim.example.com',
-        hostname: 'www.phim.example.com',
-      }),
-    ).toBe('The Movie');
-  });
-
-  it('leaves a plain title with a hyphen intact', () => {
-    expect(
-      externalSubtitleTitlePrefill({
-        documentTitle: 'Spider-Man: Homecoming',
-        hostname: 'example.com',
-      }),
-    ).toBe('Spider-Man: Homecoming');
-    expect(externalSubtitleTitlePrefill({})).toBe('');
   });
 });

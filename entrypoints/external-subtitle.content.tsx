@@ -30,7 +30,6 @@ import {
 import {
   clampExternalSubtitleOffset,
   externalSubtitlePageKey,
-  externalSubtitleTitlePrefill,
   type ExternalSubtitleSlot,
   type ExternalSubtitleTrack,
 } from '@/lib/external-subtitle';
@@ -101,19 +100,6 @@ export default defineContentScript({
     const defaultHome = (): HTMLElement =>
       document.body ?? document.documentElement;
 
-    const titlePrefill = (): string => {
-      const meta = (property: string): string | null =>
-        document
-          .querySelector(`meta[property="${property}"]`)
-          ?.getAttribute('content') ?? null;
-      return externalSubtitleTitlePrefill({
-        ogTitle: meta('og:title'),
-        documentTitle: document.title,
-        siteName: meta('og:site_name'),
-        hostname: location.hostname,
-      });
-    };
-
     const render = (): void => {
       if (
         root === null ||
@@ -137,7 +123,6 @@ export default defineContentScript({
           secondaryTrack={secondaryTrack}
           settings={settings}
           shadowRoot={shadowRoot}
-          titlePrefill={titlePrefill()}
           track={primaryTrack}
           video={targetVideo}
         />,
