@@ -10,6 +10,7 @@ import {
   useCallback,
   useLayoutEffect,
   useState,
+  type CSSProperties,
   type RefObject,
 } from 'react';
 import {
@@ -42,10 +43,12 @@ function mergePinnedRange(
   return [...indexes].sort((a, b) => a - b);
 }
 
+const OVERSCAN = 4;
+/** Matches the `gap-1.5` / `space-y-1.5` (6px) row spacing of the plain lists. */
+const ROW_GAP = 6;
+
 type UseSegmentVirtualizerOptions = {
   count: number;
-  /** False skips the virtualizer entirely (short lists, tests without rows). */
-  enabled: boolean;
   /** The scroll container; null until the component has mounted and found it. */
   scrollElement: HTMLElement | null;
   /** The list element, used to measure its offset from the scroll content. */
@@ -58,22 +61,17 @@ type UseSegmentVirtualizerOptions = {
    * memoized so the range extractor is stable between renders.
    */
   pinnedIndexes?: readonly number[];
-  gap?: number;
-  overscan?: number;
 };
 
 export function useSegmentVirtualizer({
   count,
-  enabled,
   scrollElement,
   listRef,
   getItemKey,
   estimateSize,
   pinnedIndexes = NO_PINNED,
-  gap = 6,
-  overscan = 4,
 }: UseSegmentVirtualizerOptions) {
-  const virtualize = enabled && shouldVirtualizeRows(count);
+  const virtualize = shouldVirtualizeRows(count);
   const [scrollMargin, setScrollMargin] = useState(0);
 
   // The list usually sits below a heading inside the scroll content; the
@@ -118,8 +116,8 @@ export function useSegmentVirtualizer({
     getScrollElement: () => scrollElement,
     getItemKey,
     estimateSize,
-    overscan,
-    gap,
+    overscan: OVERSCAN,
+    gap: ROW_GAP,
     scrollMargin,
     rangeExtractor,
   });
@@ -153,6 +151,41 @@ export function renderedVirtualItems(
   }
   if (extra.length === 0) return items;
   return [...items, ...extra].sort((a, b) => a.index - b.index);
+}
+
+export type VirtualRowEntry<T> = {
+  segment: T;
+  index: number;
+  /** Present only while the row is in the virtual window (or pinned). */
+  item?: VirtualItem;
+};
+
+/** Maps the played window (or the whole list when short) back to segments. */
+export function virtualRowEntries<T>(
+  segments: readonly T[],
+  virtualItems: readonly VirtualItem[] | null,
+): Array<VirtualRowEntry<T>> {
+  if (virtualItems === null) {
+    return segments.map((segment, index) => ({ segment, index }));
+  }
+  return virtualItems.flatMap<VirtualRowEntry<T>>((item) => {
+    const segment = segments[item.index];
+    return segment ? [{ segment, index: item.index, item }] : [];
+  });
+}
+
+/** Absolute placement for a windowed row inside the measured list. */
+export function virtualRowStyle(
+  item: VirtualItem,
+  scrollMargin: number,
+): CSSProperties {
+  return {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    width: '100%',
+    transform: `translateY(${item.start - scrollMargin}px)`,
+  };
 }
 
 /** Stable dependency key for effects that react to the rendered row window. */

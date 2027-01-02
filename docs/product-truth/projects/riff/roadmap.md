@@ -1,7 +1,7 @@
 ---
 title: RiffEcho Roadmap
 status: current
-last_updated: 2027-01-01
+last_updated: 2027-01-02
 document_type: roadmap
 ---
 

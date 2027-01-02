@@ -29,6 +29,8 @@ import { Check, Play } from 'lucide-react';
 import {
   renderedVirtualItems,
   useSegmentVirtualizer,
+  virtualRowEntries,
+  virtualRowStyle,
 } from '@riff/components/transcript/use-segment-virtualizer';
 import { dictationRowLabel } from '@riff/lib/dictation';
 import { formatTime } from '@riff/lib/format';
@@ -176,13 +178,11 @@ export const SentenceList = memo(function SentenceList({
   );
   const { virtualize, virtualizer, scrollMargin } = useSegmentVirtualizer({
     count: segments.length,
-    enabled: true,
     scrollElement,
     listRef,
     getItemKey,
     estimateSize,
     pinnedIndexes,
-    gap: 6,
   });
   const virtualItems = virtualize
     ? renderedVirtualItems(virtualizer, pinnedIndexes)
@@ -193,14 +193,7 @@ export const SentenceList = memo(function SentenceList({
     rowRefs.current[currentIndex]?.scrollIntoView({ block: 'nearest' });
   }, [currentIndex, scrollElement]);
 
-  type RowItem = ReturnType<typeof renderedVirtualItems>[number];
-  const rows: Array<{ segment: Segment; index: number; item?: RowItem }> =
-    virtualItems !== null
-      ? virtualItems.flatMap((item) => {
-          const segment = segments[item.index];
-          return segment ? [{ segment, index: item.index, item }] : [];
-        })
-      : segments.map((segment, index) => ({ segment, index }));
+  const rows = virtualRowEntries(segments, virtualItems);
 
   return (
     <section
@@ -352,17 +345,7 @@ export const SentenceList = memo(function SentenceList({
               data-segment-id={segment.id}
               key={segment.id}
               ref={item ? virtualizer.measureElement : undefined}
-              style={
-                item
-                  ? {
-                      position: 'absolute',
-                      top: 0,
-                      left: 0,
-                      width: '100%',
-                      transform: `translateY(${item.start - scrollMargin}px)`,
-                    }
-                  : undefined
-              }
+              style={item ? virtualRowStyle(item, scrollMargin) : undefined}
             >
               <div
                 className={`flex min-h-11 w-full ${concealed ? 'items-center gap-2 py-1.5!' : 'items-start gap-2.5'} ${transcriptRowClass(active)}`}

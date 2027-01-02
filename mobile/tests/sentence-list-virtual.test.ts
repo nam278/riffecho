@@ -158,6 +158,26 @@ describe('SentenceList virtual window', () => {
     expect(container.textContent).not.toContain('row 1');
   });
 
+  it('scrolls the pinned current row into view', async () => {
+    const segments = makeSegments(200);
+    const scrolled: Element[] = [];
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this);
+    };
+    try {
+      await renderList({ segments, currentIndex: 120 });
+      expect(
+        scrolled.some(
+          (node) =>
+            node.closest('li')?.dataset.segmentId === 'seg_120',
+        ),
+      ).toBe(true);
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+  });
+
   it('plays the right row through its Phát button', async () => {
     const segments = makeSegments(200);
     const onPlay = vi.fn();

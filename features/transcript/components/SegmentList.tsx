@@ -1,4 +1,3 @@
-import type { VirtualItem } from '@tanstack/react-virtual';
 import { Check, Play } from 'lucide-react';
 import {
   memo,
@@ -15,6 +14,8 @@ import {
   renderedVirtualItems,
   useSegmentVirtualizer,
   virtualItemsKey,
+  virtualRowEntries,
+  virtualRowStyle,
 } from '@/components/transcript/use-segment-virtualizer';
 import { Button } from '@/components/ui/button';
 import { dictationRowLabel } from '@/lib/dictation';
@@ -141,13 +142,11 @@ export const SegmentList = memo(function SegmentList({
   );
   const { virtualize, virtualizer, scrollMargin } = useSegmentVirtualizer({
     count: segments.length,
-    enabled: true,
     scrollElement,
     listRef,
     getItemKey,
     estimateSize,
     pinnedIndexes,
-    gap: 6,
   });
   const virtualItems = virtualize
     ? renderedVirtualItems(virtualizer, pinnedIndexes)
@@ -292,17 +291,7 @@ export const SegmentList = memo(function SegmentList({
     }
   }, [segments, virtualKey, hasVisibleHandler]);
 
-  const entries: Array<{
-    segment: Segment;
-    index: number;
-    item: VirtualItem | undefined;
-  }> =
-    virtualize && virtualItems
-      ? virtualItems.flatMap((item) => {
-          const segment = segments[item.index];
-          return segment ? [{ segment, index: item.index, item }] : [];
-        })
-      : segments.map((segment, index) => ({ segment, index, item: undefined }));
+  const entries = virtualRowEntries(segments, virtualItems);
 
   return (
     <section
@@ -368,17 +357,7 @@ export const SegmentList = memo(function SegmentList({
               data-segment-id={segment.id}
               key={segment.id}
               ref={item ? virtualizer.measureElement : undefined}
-              style={
-                item
-                  ? {
-                      position: 'absolute',
-                      top: 0,
-                      left: 0,
-                      width: '100%',
-                      transform: `translateY(${item.start - scrollMargin}px)`,
-                    }
-                  : undefined
-              }
+              style={item ? virtualRowStyle(item, scrollMargin) : undefined}
             >
               <div
                 className={cn(

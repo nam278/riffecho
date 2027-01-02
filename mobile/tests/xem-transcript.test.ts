@@ -182,6 +182,52 @@ describe('XemTranscript virtual window', () => {
     ).toBe('true');
   });
 
+  it('scrolls the pinned active row into view when the video moves far ahead', async () => {
+    const segments = makeSegments(200);
+    const scrolled: Element[] = [];
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this);
+    };
+    try {
+      const container = await renderTranscript({
+        segments,
+        activeIndex: 0,
+        autoScroll: true,
+        playing: true,
+        videoSeen: true,
+        watching: true,
+      });
+      scrolled.length = 0;
+      const root = roots.at(-1) as Root;
+      await act(async () => {
+        root.render(
+          createElement(XemTranscript, {
+            activeIndex: 120,
+            activeViText: null,
+            autoScroll: true,
+            onPlay: () => undefined,
+            playDisabled: false,
+            playing: true,
+            playerStatus: 'ready',
+            segments,
+            transcriptStyle,
+            translations: new Map(),
+            videoSeen: true,
+            watching: true,
+          }),
+        );
+      });
+      const row = container.querySelector('li[data-segment-id="seg_120"]');
+      expect(row).not.toBeNull();
+      expect(scrolled.some((node) => node === row || row?.contains(node))).toBe(
+        true,
+      );
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+  });
+
   it('plays the right row through its Phát button', async () => {
     const segments = makeSegments(200);
     const onPlay = vi.fn();

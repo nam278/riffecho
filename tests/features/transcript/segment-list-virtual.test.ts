@@ -91,12 +91,14 @@ async function renderList(
   props: Partial<React.ComponentProps<typeof SegmentList>> & {
     segments: Segment[];
   },
+  setupViewport?: (viewport: HTMLElement) => void,
 ) {
   const viewport = document.createElement('div');
   viewport.setAttribute('data-slot', 'scroll-area-viewport');
   const container = document.createElement('div');
   viewport.appendChild(container);
   document.body.appendChild(viewport);
+  setupViewport?.(viewport);
   const root = createRoot(container);
   roots.push(root);
   await act(async () => {
@@ -264,6 +266,23 @@ describe('SegmentList virtual window', () => {
       await Promise.resolve();
     });
     expect(onVisibleChange).toHaveBeenLastCalledWith([]);
+  });
+
+  it('scrolls the pinned playing row into the center of the viewport', async () => {
+    const segments = makeSegments(200);
+    const scrollBy = vi.fn();
+    await renderList(
+      {
+        segments,
+        activeId: 'seg_0',
+        playingId: 'seg_150',
+        autoScroll: true,
+      },
+      (viewport) => {
+        viewport.scrollBy = scrollBy;
+      },
+    );
+    expect(scrollBy).toHaveBeenCalledWith({ top: 841, behavior: 'smooth' });
   });
 
   it('plays the right row through its Phát button', async () => {

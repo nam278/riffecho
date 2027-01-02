@@ -20,6 +20,9 @@ import {
   renderedVirtualItems,
   shouldVirtualizeRows,
   useSegmentVirtualizer,
+  virtualRowEntries,
+  virtualRowStyle,
+  type VirtualRowEntry,
 } from '@riff/components/transcript/use-segment-virtualizer';
 import { formatTimeMs } from '@riff/lib/format';
 import type { Segment } from '@riff/lib/messages';
@@ -92,13 +95,11 @@ export function XemTranscript({
   const estimateSize = useCallback(() => 92, []);
   const { virtualizer, scrollMargin } = useSegmentVirtualizer({
     count: segments.length,
-    enabled: true,
     scrollElement,
     listRef,
     getItemKey,
     estimateSize,
     pinnedIndexes,
-    gap: 6,
   });
   const virtualItems = virtualize
     ? renderedVirtualItems(virtualizer, pinnedIndexes)
@@ -115,19 +116,12 @@ export function XemTranscript({
     rowRefs,
   });
 
-  type RowItem = ReturnType<typeof renderedVirtualItems>[number];
-  const rows: Array<{ segment: Segment; index: number; item?: RowItem }> =
-    virtualItems !== null
-      ? virtualItems.flatMap((item) => {
-          const segment = segments[item.index];
-          return segment ? [{ segment, index: item.index, item }] : [];
-        })
-      : segments.map((segment, index) => ({ segment, index }));
+  const rows = virtualRowEntries(segments, virtualItems);
 
   const renderRow = (
     segment: Segment,
     index: number,
-    item?: RowItem,
+    item?: VirtualRowEntry<Segment>['item'],
   ): ReactNode => {
     const active = index === activeIndex;
     const rowVi = translations.get(segment.id) ?? null;
@@ -147,17 +141,7 @@ export function XemTranscript({
         data-segment-id={segment.id}
         key={segment.id}
         ref={item ? virtualizer.measureElement : undefined}
-        style={
-          item
-            ? {
-                position: 'absolute',
-                top: 0,
-                left: 0,
-                width: '100%',
-                transform: `translateY(${item.start - scrollMargin}px)`,
-              }
-            : undefined
-        }
+        style={item ? virtualRowStyle(item, scrollMargin) : undefined}
       >
         <div
           className={`flex w-full min-h-[44px] items-center gap-3 ${transcriptRowClass(active)}`}
@@ -233,7 +217,6 @@ export function XemTranscript({
       <ol
         aria-label="Transcript"
         className="relative"
-        onScroll={xemScroll.onScroll}
         ref={listRef}
         style={{ height: virtualizer.getTotalSize() }}
       >
