@@ -46,6 +46,7 @@ type SentenceExplainCardProps = {
    */
   onExplain: (
     signal?: AbortSignal,
+    again?: boolean,
   ) => Promise<SentenceExplanationOutcome>;
 };
 
@@ -95,7 +96,7 @@ export function SentenceExplainCard({
     };
   }, [onClose]);
 
-  const runExplain = () => {
+  const runExplain = (again = false) => {
     if (state.status === 'loading') return;
     const generation = ++generationRef.current;
     controllerRef.current?.abort();
@@ -105,7 +106,7 @@ export function SentenceExplainCard({
     void (async () => {
       let outcome: SentenceExplanationOutcome;
       try {
-        outcome = await onExplain(controller.signal);
+        outcome = await onExplain(controller.signal, again);
       } catch {
         if (generation !== generationRef.current) return;
         setState({ status: 'error', reason: SENTENCE_EXPLAIN_FAILED_COPY });
@@ -169,7 +170,7 @@ export function SentenceExplainCard({
             <div className="grid w-full grid-cols-2 gap-2">
               <Button
                 className="min-h-9 w-full min-w-0 gap-1 px-1.5 text-xs"
-                onClick={runExplain}
+                onClick={() => runExplain()}
                 type="button"
               >
                 <Sparkles aria-hidden="true" className="size-3.5" />
@@ -205,14 +206,25 @@ export function SentenceExplainCard({
             >
               {state.text}
             </p>
-            <Button
-              className="min-h-9 px-3 text-sm"
-              onClick={onClose}
-              type="button"
-              variant="outline"
-            >
-              Đóng
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                className="min-h-9 gap-1 px-3 text-sm"
+                onClick={() => runExplain(true)}
+                type="button"
+                variant="outline"
+              >
+                <Sparkles aria-hidden="true" className="size-3.5" />
+                Giải thích khác
+              </Button>
+              <Button
+                className="min-h-9 px-3 text-sm"
+                onClick={onClose}
+                type="button"
+                variant="outline"
+              >
+                Đóng
+              </Button>
+            </div>
           </div>
         ) : (
           <div className="mt-2.5 flex flex-col items-start gap-3 pb-1">

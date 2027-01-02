@@ -27,6 +27,7 @@ import {
   buildSentenceExplanationMessages,
   createSentenceExplanationCacheStore,
   isSentenceLikeSelection,
+  normalizeExplainLevel,
   normalizeSentenceSelection,
   readCachedSentenceExplanation,
   sentenceExplanationCacheKey,
@@ -68,11 +69,24 @@ export type SentenceExplanationCompleteFn = (
 const defaultComplete: SentenceExplanationCompleteFn = (provider, input) =>
   complete(provider, input);
 
+async function storedExplainLevel(): Promise<string> {
+  try {
+    const index = await getRiffStorage().getIndex();
+    return normalizeExplainLevel(index.settings.aiExplainLevel);
+  } catch {
+    return '';
+  }
+}
+
 export async function requestSentenceExplanation(input: {
   ai: Pick<AiConfig, 'getRequestConfig' | 'providerLabel' | 'sessionId'>;
   text: string;
   /** Optional larger cap for a captured reader paragraph (default 500). */
   maxChars?: number;
+  /** Self-declared CEFR level; omitted reads the saved setting. */
+  level?: string;
+  /** Skip the cached answer and ask for another explanation. */
+  again?: boolean;
   completeFn?: SentenceExplanationCompleteFn;
   timeoutMs?: number;
   signal?: AbortSignal;
@@ -97,38 +111,49 @@ export async function requestSentenceExplanation(input: {
     };
   }
 
+  const level =
+    input.level !== undefined
+      ? normalizeExplainLevel(input.level)
+      : await storedExplainLevel();
+  const again = input.again === true;
+
   // In-session reuse: same resolved model identity + exact text does
   // not call the provider twice. The key includes the model/base
-  // URL/effort so a settings change cannot serve a stale answer.
+  // URL/effort and level so a settings change cannot serve a stale answer.
   const cacheKey = sentenceExplanationCacheKey({
     provider: config.provider.id,
     model: config.model.id,
     effort: config.effort,
     baseUrl: config.model.baseUrl,
     text: sentence,
+    level,
   });
-  const cached = readCachedSentenceExplanation(cacheKey);
-  if (cached !== null) {
-    return { status: 'done', text: cached };
-  }
+  if (!again) {
+    const cached = readCachedSentenceExplanation(cacheKey);
+    if (cached !== null) {
+      return { status: 'done', text: cached };
+    }
 
-  // Persistent reuse across sessions (owner ask 2026-12-14): the stored
-  // answer is bounded by the 30-day AI answer cache and keyed by the
-  // same model identity, so a change misses instead of showing an old
-  // model's answer. Best-effort: a storage failure still calls AI.
-  const persistentCache =
-    input.cache !== undefined ? input.cache : defaultPersistentCache();
-  if (persistentCache !== null) {
-    try {
-      const stored = await persistentCache.read(cacheKey);
-      if (stored !== null && stored.length > 0) {
-        writeCachedSentenceExplanation(cacheKey, stored);
-        return { status: 'done', text: stored };
+    // Persistent reuse across sessions (owner ask 2026-12-14): the stored
+    // answer is bounded by the 30-day AI answer cache and keyed by the
+    // same model identity, so a change misses instead of showing an old
+    // model's answer. Best-effort: a storage failure still calls AI.
+    const persistentCache =
+      input.cache !== undefined ? input.cache : defaultPersistentCache();
+    if (persistentCache !== null) {
+      try {
+        const stored = await persistentCache.read(cacheKey);
+        if (stored !== null && stored.length > 0) {
+          writeCachedSentenceExplanation(cacheKey, stored);
+          return { status: 'done', text: stored };
+        }
+      } catch {
+        // The live request decides the outcome.
       }
-    } catch {
-      // The live request decides the outcome.
     }
   }
+  const persistentCache =
+    input.cache !== undefined ? input.cache : defaultPersistentCache();
 
   // Timeout leg: abort the transport at the budget AND race it, so a
   // transport that ignores the signal cannot hang the card. The
@@ -161,7 +186,10 @@ export async function requestSentenceExplanation(input: {
         apiKey: config.apiKey,
         model: config.model,
         effort: config.effort,
-        messages: buildSentenceExplanationMessages(sentence, input.maxChars),
+        messages: buildSentenceExplanationMessages(sentence, input.maxChars, {
+          level,
+          again,
+        }),
         sessionId: input.ai.sessionId,
         signal: controller.signal,
       }),

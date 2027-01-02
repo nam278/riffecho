@@ -9,6 +9,7 @@ import { Toaster } from '@/components/ui/sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 
+import { usePanelShortcuts } from './hooks/usePanelShortcuts';
 import { LiveManualAbPanel } from './components/live-manual-ab-panel';
 import { PanelContent } from './components/panel-content';
 import { PanelDialogs } from './components/panel-dialogs';
@@ -21,6 +22,7 @@ type PanelViewProps = {
 };
 
 export function PanelView({ panel }: PanelViewProps) {
+  usePanelShortcuts(panel);
   const {
     failureCopy,
     handleNudgePoint,

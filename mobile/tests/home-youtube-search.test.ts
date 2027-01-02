@@ -671,6 +671,37 @@ describe('Home `/btw` before settings load', () => {
 });
 
 describe('Home recents', () => {
+  it('pins a recent video to the top and unpins it', async () => {
+    const first = 'aaaaaaaaaaa';
+    const second = 'bbbbbbbbbbb';
+    const container = await renderHome(undefined, [first, second]);
+    const rowLabels = () =>
+      [...container.querySelectorAll('button[aria-label^="Mở "]')].map(
+        (node) => node.getAttribute('aria-label'),
+      );
+    expect(rowLabels()).toEqual([
+      `Mở video Video ${first}`,
+      `Mở video Video ${second}`,
+    ]);
+
+    await click(button(container, `Ghim video Video ${second}`));
+    expect(rowLabels()).toEqual([
+      `Mở video Video ${second}`,
+      `Mở video Video ${first}`,
+    ]);
+    expect(
+      button(container, `Bỏ ghim video Video ${second}`)?.getAttribute(
+        'aria-pressed',
+      ),
+    ).toBe('true');
+
+    await click(button(container, `Bỏ ghim video Video ${second}`));
+    expect(rowLabels()).toEqual([
+      `Mở video Video ${first}`,
+      `Mở video Video ${second}`,
+    ]);
+  });
+
   it('puts the position before the channel', async () => {
     const container = await renderHome(undefined, ['v1', 'v2']);
     expect(button(container, 'Mở video Video v2')?.textContent).toContain(

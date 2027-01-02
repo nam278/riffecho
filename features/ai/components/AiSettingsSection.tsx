@@ -4,7 +4,15 @@ import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { AI_PROVIDERS, type AiUsageMeter } from '@/lib/ai';
+import { EXPLAIN_LEVELS } from '@/lib/sentence-explain';
 import { cn } from '@/lib/utils';
 
 import {
@@ -28,6 +36,11 @@ const PROVIDER_ITEMS = AI_PROVIDERS.map((provider) => ({
 }));
 
 const METERS = ['rolling', 'weekly', 'monthly'] as const;
+
+const EXPLAIN_LEVEL_ITEMS = [
+  { value: 'none', label: 'Không chọn' },
+  ...EXPLAIN_LEVELS.map((level) => ({ value: level, label: level })),
+];
 
 function UsageMeterRow({
   meterKey,
@@ -133,6 +146,40 @@ export function AiSettingsSection() {
           value={ai.effort}
         />
       ) : null}
+
+      <div className="flex flex-col gap-1.5">
+        <p className="text-[11px] font-black tracking-[0.08em] uppercase">
+          Trình độ giải thích câu
+        </p>
+        <Select
+          items={EXPLAIN_LEVEL_ITEMS}
+          onValueChange={(value) => {
+            if (typeof value === 'string') {
+              ai.chooseExplainLevel(value === 'none' ? '' : value);
+            }
+          }}
+          value={ai.explainLevel === '' ? 'none' : ai.explainLevel}
+        >
+          <SelectTrigger
+            aria-label="Trình độ giải thích câu"
+            className="w-full border-2 border-foreground font-bold"
+            size="sm"
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {EXPLAIN_LEVEL_ITEMS.map((item) => (
+              <SelectItem key={item.value} value={item.value}>
+                {item.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <p className="text-[11px] leading-snug font-bold text-muted-foreground">
+          Chỉ là mức bạn tự khai để AI giải thích vừa sức, không phải bài kiểm
+          tra hay điểm đánh giá.
+        </p>
+      </div>
 
       {view.showUsage ? (
         <div className="flex flex-col gap-1.5 rounded-lg border-2 border-foreground/20 bg-muted/40 p-2">

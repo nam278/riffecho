@@ -14,6 +14,7 @@ import { useId, useState } from 'react';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { RiffExtras } from '@/components/RiffExtras';
 import { Progress } from '@/components/ui/progress';
 import { DictationResultView } from '@/components/DictationResultView';
 import { idleCheck } from '@/components/idle-check';
@@ -132,6 +133,8 @@ export type GuidedDrillCardProps = {
    */
   onRecordInSidePanel: (() => void) | null;
   onRateChange: (rate: number) => void;
+  /** Play a phrase chip or the slow tail over the current riff. */
+  onPlayRange?: (startMs: number, endMs: number, rate?: number) => void;
 };
 
 /** The stop button's word in ink: red on its own red tint misses 4.5:1. */
@@ -183,6 +186,7 @@ export function GuidedDrillCard({
   onOpenMicSettings,
   onRecordInSidePanel,
   onRateChange,
+  onPlayRange,
 }: GuidedDrillCardProps) {
   const [optionsOpen, setOptionsOpen] = useState(false);
   const statusId = useId();
@@ -579,6 +583,17 @@ export function GuidedDrillCard({
               {sentenceTranslation}
             </p>
           ) : null}
+          {sentenceText && range && onPlayRange ? (
+            <RiffExtras
+              disabled={controlsDisabled}
+              onPlayRange={onPlayRange}
+              segment={{
+                startMs: range.startMs,
+                endMs: range.endMs,
+                text: sentenceText,
+              }}
+            />
+          ) : null}
 
           {showLive ? (
             <LiveTranscriptPanel
@@ -698,6 +713,10 @@ export function GuidedDrillCard({
               {disclosure}
             </p>
           ) : null}
+          <p className="text-[11px] leading-snug font-bold text-muted-foreground">
+            Phím tắt: Space phát/dừng · S dừng · A/D câu trước/sau · Q/R tốc
+            độ · Esc đóng card.
+          </p>
           <p className="text-[11px] leading-snug font-bold text-muted-foreground">
             Bản ghi đã lưu chỉ nằm trên máy và mất khi đóng panel.
           </p>

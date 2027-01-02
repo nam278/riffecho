@@ -392,7 +392,9 @@ export function PageLookupOverlay({
           anchor={sentenceExplain.anchor}
           depth={lookup.cards.length}
           onClose={closeSentenceExplain}
-          onExplain={() => explainForPage(sentenceExplain.sentence)}
+          onExplain={(_signal, again) =>
+            explainForPage(sentenceExplain.sentence, again)
+          }
           onLookup={lookupFromSentenceExplain}
           sentence={sentenceExplain.sentence}
           scrollRoot={shadowRoot}

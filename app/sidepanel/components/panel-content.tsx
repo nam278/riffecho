@@ -8,6 +8,8 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { DictationEmptyState } from '@/features/dictation/components/DictationEmptyState';
 import { DictationSummary } from '@/features/dictation/components/DictationSummary';
 import { PanelLookupInput } from '@/features/lookup/components/PanelLookupInput';
+import { QuizPanel } from '@/components/quiz/QuizPanel';
+import { quizContextSentences } from '@/lib/quiz';
 import { SegmentList } from '@/features/transcript/components/SegmentList';
 
 import { useSquashed } from '../hooks/useSquashed';
@@ -207,6 +209,18 @@ export function PanelContent({
         ) : (
           <LoadingRiffs />
         )}
+        {modeCapabilities.continuousPlayback &&
+        view.segments &&
+        view.segments.length > 0 ? (
+          <QuizPanel
+            disabled={controlsDisabled}
+            onAsk={panel.askQuiz}
+            sentences={quizContextSentences(
+              view.segments,
+              watchSegmentId ?? view.activeSegmentId,
+            )}
+          />
+        ) : null}
       </>
     );
   })();

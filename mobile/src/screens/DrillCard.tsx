@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 
 import { DictationResultView } from '@riff/components/DictationResultView';
+import { RiffExtras } from '@riff/components/RiffExtras';
 import { RateToggle } from '@riff/components/RateToggle';
 import { SentenceNavRow } from '@riff/components/SentenceNavRow';
 import { Badge } from '@riff/components/ui/badge';
@@ -118,6 +119,8 @@ export type DrillCardProps = {
   rate: number;
   onRateChange: (rate: number) => void;
   onPlaySample: () => void;
+  /** Play a phrase chip or slow tail over the current Luyện segment. */
+  onPlayRange?: (startMs: number, endMs: number, rate?: number) => void;
   onStopPlayback: () => void;
   onRecord: () => void;
   onStopRecord: () => void;
@@ -203,7 +206,8 @@ export function DrillCard(props: DrillCardProps) {
     checkResult,
     rate,
     onRateChange,
-    onPlaySample,
+      onPlaySample,
+  onPlayRange,
     onStopPlayback,
     onRecord,
     onStopRecord,
@@ -559,6 +563,13 @@ export function DrillCard(props: DrillCardProps) {
             >
               {sentenceTranslation}
             </p>
+          ) : null}
+          {onPlayRange && segment.text.trim().length > 0 ? (
+            <RiffExtras
+              disabled={disabled || soundDisabled === true}
+              onPlayRange={onPlayRange}
+              segment={segment}
+            />
           ) : null}
 
           {showSheet ? (

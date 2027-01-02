@@ -23,6 +23,7 @@ import {
 
 export async function explainSentenceWithAi(
   text: string,
+  again = false,
 ): Promise<SentenceExplanationOutcome> {
   let providerLabel = 'AI';
   try {
@@ -40,6 +41,7 @@ export async function explainSentenceWithAi(
         sessionId: backgroundAiSessionId,
       },
       text,
+      ...(again ? { again: true } : {}),
     });
   } catch {
     return {

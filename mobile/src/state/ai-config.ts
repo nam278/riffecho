@@ -34,7 +34,10 @@ import type { AiTranslateConfig } from '@/state/ai-translate-run';
 export type AiSettingsSnapshot = Pick<
   Settings,
   'aiProvider' | 'aiModel' | 'aiEffort' | 'aiManualBaseUrl'
->;
+> & {
+  /** Self-declared CEFR level for explanations; omitted means none. */
+  aiExplainLevel?: string;
+};
 
 export type AiConfigResolution = {
   provider: AiProvider;

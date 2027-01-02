@@ -50,6 +50,7 @@ export type AiSettingsController = {
   providerNote: string | null;
   modelId: string;
   effort: string;
+  explainLevel: string;
   keyConfigured: boolean;
   keyReadFailed: boolean;
   models: AiModel[];
@@ -63,6 +64,7 @@ export type AiSettingsController = {
   selectProvider: (providerId: string) => void;
   chooseModel: (modelId: string) => void;
   chooseEffort: (effort: string) => void;
+  chooseExplainLevel: (level: string) => void;
   refreshModels: () => void;
   saveKey: (key: string) => Promise<void>;
   deleteKey: () => Promise<void>;
@@ -97,6 +99,7 @@ export function useAiSettings(): AiSettingsController {
   const [providerId, setProviderId] = useState(DEFAULT_AI_PROVIDER_ID);
   const [modelId, setModelId] = useState(DEFAULT_AI_MODEL_ID);
   const [effort, setEffort] = useState(DEFAULT_AI_EFFORT);
+  const [explainLevel, setExplainLevel] = useState('');
   const [manualBaseUrl, setManualBaseUrl] = useState('');
   const [settingsLoaded, setSettingsLoaded] = useState(false);
   const [usage, setUsage] = useState<AiUsageSnapshot | null>(null);
@@ -137,6 +140,7 @@ export function useAiSettings(): AiSettingsController {
           );
           setModelId(index.settings.aiModel);
           setEffort(index.settings.aiEffort);
+          setExplainLevel(index.settings.aiExplainLevel);
           setManualBaseUrl(index.settings.aiManualBaseUrl);
         }
       } catch {
@@ -312,6 +316,11 @@ export function useAiSettings(): AiSettingsController {
     persist({ aiEffort: nextEffort });
   }, []);
 
+  const chooseExplainLevel = useCallback((nextLevel: string) => {
+    setExplainLevel(nextLevel);
+    persist({ aiExplainLevel: nextLevel });
+  }, []);
+
   const saveManualBaseUrl = useCallback(
     async (raw: string): Promise<ManualEndpointSaveResult> => {
       const result = await saveManualEndpoint(raw);
@@ -376,6 +385,7 @@ export function useAiSettings(): AiSettingsController {
     providerNote: provider.note ?? null,
     modelId,
     effort,
+    explainLevel,
     keyConfigured: keyPresence.configured,
     keyReadFailed: keyPresence.readFailed,
     models,
@@ -389,6 +399,7 @@ export function useAiSettings(): AiSettingsController {
     selectProvider,
     chooseModel,
     chooseEffort,
+    chooseExplainLevel,
     refreshModels: catalog.refresh,
     saveKey,
     deleteKey,

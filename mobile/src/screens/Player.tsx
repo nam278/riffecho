@@ -103,6 +103,7 @@ import { DictationGamePortrait } from '@/game/DictationGamePortrait';
 import { dictationGamePortraitKeyForEntityId } from '@/game/art';
 import { useHeldUntilTapEnds } from '@/state/use-held-until-tap-ends';
 import { DEFAULT_TRANSCRIPT_STYLE } from '@riff/lib/transcript-style';
+import { nearestPlaybackRate, PLAYBACK_RATES } from '@riff/lib/playback-rate';
 import { InVideoSubtitle } from '@/screens/InVideoSubtitle';
 import { BelowVideoSubtitle } from '@/screens/BelowVideoSubtitle';
 import { BtwLockedHintBanner } from '@/screens/BtwLockedHintBanner';
@@ -115,6 +116,9 @@ import { SentenceList } from '@/screens/SentenceList';
 import { SleepButton, SleepSheet } from '@/screens/SleepSheet';
 import { TranslationSheet } from '@/screens/TranslationSheet';
 import { XemTranscript } from '@/screens/XemTranscript';
+import { QuizPanel } from '@riff/components/quiz/QuizPanel';
+import { quizContextSentences } from '@riff/lib/quiz';
+import { askQuiz } from '@/state/quiz';
 import { shouldKeepVideoPlayingInBackground } from '@/state/background-audio';
 import {
   buildDrillCheckResult,
@@ -715,6 +719,7 @@ export function PlayerScreen({
     [adapter, mode],
   );
   const lookupSessionId = useMemo(() => createAiSessionId(), []);
+  const quizSessionId = useMemo(() => createAiSessionId(), []);
   const lookupSettings = useMemo<LookupSettingsSnapshot>(() => {
     const ready = readyPlayer;
     return ready !== null
@@ -726,6 +731,9 @@ export function PlayerScreen({
           aiModel: ready.aiModel,
           aiEffort: ready.aiEffort,
           aiManualBaseUrl: ready.aiManualBaseUrl,
+          ...(ready.aiExplainLevel !== undefined
+            ? { aiExplainLevel: ready.aiExplainLevel }
+            : {}),
         }
       : {
           translationEnabled: false,
@@ -742,10 +750,21 @@ export function PlayerScreen({
     readyPlayer?.aiManualBaseUrl,
     readyPlayer?.aiModel,
     readyPlayer?.aiProvider,
+    readyPlayer?.aiExplainLevel,
     readyPlayer?.preferAiOverOnDevice,
     readyPlayer?.translationEnabled,
     readyPlayer?.translationSource,
   ]);
+  const askQuizFor = useCallback(
+    (sentences: string[]) =>
+      askQuiz({
+        sentences,
+        settings: lookupSettings,
+        storage,
+        sessionId: quizSessionId,
+      }),
+    [lookupSettings, quizSessionId, storage],
+  );
   const lookupFn = useCallback(
     (text: string, onDictionaryReady?: (partial: LookupResult) => void) =>
       createMobileLookup({
@@ -761,12 +780,13 @@ export function PlayerScreen({
   // unconfigured provider makes zero network calls (the button and
   // the selection route only appear when configured anyway).
   const requestSentenceExplanation = useCallback(
-    (signal?: AbortSignal) =>
+    (signal?: AbortSignal, again = false) =>
       explainArticleSentence({
         text: explainSentenceText,
         settings: lookupSettings,
         storage,
         sessionId: explainSessionId,
+        again,
         signal,
       }),
     [explainSentenceText, explainSessionId, lookupSettings, storage],
@@ -1956,6 +1976,19 @@ export function PlayerScreen({
     prevTakeRef.current = recorderTake;
   }, [effectiveSegment, manualTraining, recorderTake, storage, videoId]);
 
+  const handleLuyenPlayRange = (
+    startMs: number,
+    endMs: number,
+    rate?: number,
+  ) => {
+    if (!luyenMode || effectiveSegment === null) return;
+    if (player.status !== 'ready' || soundBlocked) return;
+    segmentPlayer.playSegment(
+      { ...effectiveSegment, startMs, endMs },
+      rate ?? luyen.rate,
+    );
+  };
+
   const handleLuyenPlaySample = () => {
     const segment = effectiveSegment;
     if (segment === null) return;
@@ -2123,6 +2156,57 @@ export function PlayerScreen({
     adapterRef.current?.setRate(rate);
   };
 
+  // Hardware-keyboard shortcuts in Luyện (P2-6): same keys as the extension
+  // (Space/S/A/D/Q/R) while no sheet or field has focus.
+  useEffect(() => {
+    if (!luyenMode) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (
+        event.defaultPrevented ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.altKey ||
+        event.isComposing
+      ) {
+        return;
+      }
+      const target = event.target;
+      if (
+        target instanceof HTMLElement &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (document.querySelector('[role="dialog"]') !== null) return;
+      const key = event.key.toLowerCase();
+      if (key === ' ') {
+        event.preventDefault();
+        if (segmentPlayer.playing) handleStopPlayback();
+        else handleLuyenPlaySample();
+      } else if (key === 's') {
+        event.preventDefault();
+        handleStopPlayback();
+      } else if (key === 'a') {
+        event.preventDefault();
+        luyen.previous();
+      } else if (key === 'd') {
+        event.preventDefault();
+        luyen.next();
+      } else if (key === 'q' || key === 'r') {
+        event.preventDefault();
+        const current = nearestPlaybackRate(luyen.rate);
+        const index = PLAYBACK_RATES.indexOf(current);
+        const next = PLAYBACK_RATES[index + (key === 'q' ? -1 : 1)];
+        if (next !== undefined) handleLuyenRateChange(next);
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  });
+
   // Per-row Phát (#210): select the queue sentence and play it once,
   // still concealed; the segment-change effect above yields via ref.
   const handleDictationPlayRow = (index: number) => {
@@ -2280,6 +2364,7 @@ export function PlayerScreen({
         }
         onNext={luyen.next}
         onPlaySample={handleLuyenPlaySample}
+        onPlayRange={handleLuyenPlayRange}
         onPrevious={luyen.previous}
         onRateChange={handleLuyenRateChange}
         onRecord={() => void recorder.start()}
@@ -3023,20 +3108,34 @@ export function PlayerScreen({
           </p>
         )
       ) : (
-        <XemTranscript
-          activeIndex={activeIndex}
-          activeViText={activeViText}
-          autoScroll={player.status === 'ready' ? player.autoScroll : false}
-          onPlay={seekToSegment}
-          playDisabled={player.status !== 'ready' || soundBlocked}
-          playing={playing}
-          playerStatus={player.status}
-          segments={segments}
-          transcriptStyle={transcriptStyle}
-          translations={vi.bySegmentId}
-          videoSeen={videoSeen}
-          watching={watching}
-        />
+        <>
+          <XemTranscript
+            activeIndex={activeIndex}
+            activeViText={activeViText}
+            autoScroll={player.status === 'ready' ? player.autoScroll : false}
+            onPlay={seekToSegment}
+            playDisabled={player.status !== 'ready' || soundBlocked}
+            playing={playing}
+            playerStatus={player.status}
+            segments={segments}
+            transcriptStyle={transcriptStyle}
+            translations={vi.bySegmentId}
+            videoSeen={videoSeen}
+            watching={watching}
+          />
+          {watching ? (
+            <div className="shrink-0 px-4 pb-2">
+              <QuizPanel
+                disabled={player.status !== 'ready' || soundBlocked}
+                onAsk={askQuizFor}
+                sentences={quizContextSentences(
+                  segments,
+                  segments[activeIndex]?.id ?? null,
+                )}
+              />
+            </div>
+          ) : null}
+        </>
       )}
 
       {videoSheetOpen ? (

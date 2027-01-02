@@ -153,10 +153,10 @@ describe('Mẫu câu settings', () => {
     );
     expect(host.textContent).toContain('Đang dùng Google Gemini');
     expect(byLabel('Model cho Mẫu câu')!.textContent).toContain(
-      'Gemini 3.8 Flash',
+      'Gemini 3.5 Flash-Lite',
     );
     // The price line of the model, as on the AI tab.
-    expect(host.textContent).toContain('Chưa rõ giá');
+    expect(host.textContent).toContain('vào $0.3 · ra $2.5 / 1M token');
     expect(host.textContent).toContain('Mức suy nghĩ');
     expect(
       byLabel('Mức suy nghĩ cho Mẫu câu')!.querySelector('[aria-pressed="true"]')!

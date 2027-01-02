@@ -57,7 +57,10 @@ type ArticleExplainSheetProps = {
    * outcome (never throws for provider failures). The host wires
    * this to `explainArticleSentence` with the live settings.
    */
-  onExplain: (signal?: AbortSignal) => Promise<ArticleSentenceExplanationOutcome>;
+  onExplain: (
+    signal?: AbortSignal,
+    again?: boolean,
+  ) => Promise<ArticleSentenceExplanationOutcome>;
   triggerRef: RefObject<HTMLElement | null>;
 };
 
@@ -98,7 +101,7 @@ export function ArticleExplainSheet({
     [],
   );
 
-  const runExplain = () => {
+  const runExplain = (again = false) => {
     if (state.status === 'loading') return;
     const generation = ++generationRef.current;
     controllerRef.current?.abort();
@@ -108,7 +111,7 @@ export function ArticleExplainSheet({
     void (async () => {
       let outcome: ArticleSentenceExplanationOutcome;
       try {
-        outcome = await onExplain(controller.signal);
+        outcome = await onExplain(controller.signal, again);
       } catch {
         // The wired explainer maps provider failures to outcomes; a
         // throw here is outside that contract — still surface the
@@ -197,7 +200,7 @@ export function ArticleExplainSheet({
               >
                 <Button
                   className="min-h-11 w-full min-w-0 gap-1 px-1.5 text-xs"
-                  onClick={runExplain}
+                  onClick={() => runExplain()}
                   type="button"
                 >
                   <Sparkles aria-hidden="true" className="size-3.5" />
@@ -235,14 +238,25 @@ export function ArticleExplainSheet({
               >
                 {state.text}
               </p>
-              <Button
-                className="min-h-11 px-4 text-sm"
-                onClick={close}
-                type="button"
-                variant="outline"
-              >
-                Đóng
-              </Button>
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <Button
+                  className="min-h-11 gap-1 px-4 text-sm"
+                  onClick={() => runExplain(true)}
+                  type="button"
+                  variant="outline"
+                >
+                  <Sparkles aria-hidden="true" className="size-4" />
+                  Giải thích khác
+                </Button>
+                <Button
+                  className="min-h-11 px-4 text-sm"
+                  onClick={close}
+                  type="button"
+                  variant="outline"
+                >
+                  Đóng
+                </Button>
+              </div>
             </div>
           ) : (
             <div className="mt-3 flex flex-col items-start gap-3">
