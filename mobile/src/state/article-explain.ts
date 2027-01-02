@@ -261,12 +261,16 @@ export async function explainArticleSentence(input: {
         reason: aiTranslationFailureCopy('empty', resolution.providerLabel),
       };
     }
-    writeCachedSentenceExplanation(cacheKey, answer);
-    if (persistentCache !== null) {
-      try {
-        await persistentCache.write(cacheKey, answer);
-      } catch {
-        // The answer still serves from memory this session.
+    // "Giải thích khác" is an alternate view; keep the first cached answer
+    // so reopening the sheet still shows it and repeated taps do not churn.
+    if (!again) {
+      writeCachedSentenceExplanation(cacheKey, answer);
+      if (persistentCache !== null) {
+        try {
+          await persistentCache.write(cacheKey, answer);
+        } catch {
+          // The answer still serves from memory this session.
+        }
       }
     }
     return { status: 'done', text: answer };

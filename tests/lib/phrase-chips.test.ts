@@ -70,4 +70,10 @@ describe('pronunciationTips', () => {
     expect(tips[0]).toContain('th');
     expect(tips[1]).toContain('Nối âm');
   });
+
+  it('does not mistake need/feed/this for -ed or -s endings', () => {
+    const text = pronunciationTips('We need this feed').join(' ');
+    expect(text).not.toContain('Đuôi -ed');
+    expect(text).not.toContain('Đuôi -s/-es');
+  });
 });

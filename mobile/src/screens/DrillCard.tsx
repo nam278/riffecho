@@ -206,8 +206,8 @@ export function DrillCard(props: DrillCardProps) {
     checkResult,
     rate,
     onRateChange,
-      onPlaySample,
-  onPlayRange,
+    onPlaySample,
+    onPlayRange,
     onStopPlayback,
     onRecord,
     onStopRecord,
@@ -566,9 +566,14 @@ export function DrillCard(props: DrillCardProps) {
           ) : null}
           {onPlayRange && segment.text.trim().length > 0 ? (
             <RiffExtras
-              disabled={disabled || soundDisabled === true}
+              disabled={
+                busy ||
+                disabled ||
+                soundDisabled === true
+              }
               onPlayRange={onPlayRange}
               segment={segment}
+              size="touch"
             />
           ) : null}
 

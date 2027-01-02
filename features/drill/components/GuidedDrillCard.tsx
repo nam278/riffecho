@@ -585,7 +585,9 @@ export function GuidedDrillCard({
           ) : null}
           {sentenceText && range && onPlayRange ? (
             <RiffExtras
-              disabled={controlsDisabled}
+              disabled={
+                controlsDisabled || busy || saving || playback.running
+              }
               onPlayRange={onPlayRange}
               segment={{
                 startMs: range.startMs,
@@ -715,7 +717,7 @@ export function GuidedDrillCard({
           ) : null}
           <p className="text-[11px] leading-snug font-bold text-muted-foreground">
             Phím tắt: Space phát/dừng · S dừng · A/D câu trước/sau · Q/R tốc
-            độ · Esc đóng card.
+            độ · Esc đóng card tra từ / giải thích.
           </p>
           <p className="text-[11px] leading-snug font-bold text-muted-foreground">
             Bản ghi đã lưu chỉ nằm trên máy và mất khi đóng panel.

@@ -220,6 +220,65 @@ describe('requestSentenceExplanation call', () => {
     }
   });
 
+  it('passes the self-declared level into the system prompt', async () => {
+    const completeFn: SentenceExplanationCompleteFn = vi.fn(async () => ({
+      text: 'Nghĩa: đàm phán tiếp tục.',
+    }));
+    await requestSentenceExplanation({
+      ai: aiConfig(),
+      text: SENTENCE,
+      level: 'b1',
+      completeFn,
+    });
+    const input = (
+      completeFn as unknown as { mock: { calls: unknown[][] } }
+    ).mock.calls[0]?.[1] as {
+      messages: { role: string; content: string }[];
+    };
+    expect(input.messages[0]?.content).toContain('B1');
+  });
+
+  it('"Giải thích khác" bypasses the cache and keeps the first cached answer', async () => {
+    const completeFn: SentenceExplanationCompleteFn = vi
+      .fn(async () => ({ text: 'Nghĩa: câu trả lời đầu.' }))
+      .mockResolvedValueOnce({ text: 'Nghĩa: câu trả lời đầu.' })
+      .mockResolvedValueOnce({ text: 'Nghĩa: câu trả lời khác.' });
+    const read = vi.fn(async () => null as string | null);
+    const write = vi.fn(async () => undefined);
+    const ai = aiConfig();
+
+    const first = await requestSentenceExplanation({
+      ai,
+      text: SENTENCE,
+      completeFn,
+      cache: { read, write },
+    });
+    expect(first).toEqual({ status: 'done', text: 'Nghĩa: câu trả lời đầu.' });
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(write).toHaveBeenCalledTimes(1);
+
+    const again = await requestSentenceExplanation({
+      ai,
+      text: SENTENCE,
+      again: true,
+      completeFn,
+      cache: { read, write },
+    });
+    expect(again).toEqual({ status: 'done', text: 'Nghĩa: câu trả lời khác.' });
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(completeFn).toHaveBeenCalledTimes(2);
+
+    const reopened = await requestSentenceExplanation({
+      ai,
+      text: SENTENCE,
+      completeFn,
+      cache: { read, write },
+    });
+    expect(reopened).toEqual({ status: 'done', text: 'Nghĩa: câu trả lời đầu.' });
+    expect(completeFn).toHaveBeenCalledTimes(2);
+  });
+
   it('cuts off a hung provider at the timeout budget instead of hanging', async () => {
     const completeFn: SentenceExplanationCompleteFn = vi.fn(
       () => new Promise<{ text: string }>(() => undefined),

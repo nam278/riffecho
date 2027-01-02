@@ -209,18 +209,6 @@ export function PanelContent({
         ) : (
           <LoadingRiffs />
         )}
-        {modeCapabilities.continuousPlayback &&
-        view.segments &&
-        view.segments.length > 0 ? (
-          <QuizPanel
-            disabled={controlsDisabled}
-            onAsk={panel.askQuiz}
-            sentences={quizContextSentences(
-              view.segments,
-              watchSegmentId ?? view.activeSegmentId,
-            )}
-          />
-        ) : null}
       </>
     );
   })();
@@ -266,6 +254,23 @@ export function PanelContent({
       <ScrollArea className="min-h-0 flex-1">
         <div className="flex min-h-full flex-col gap-3 px-3 py-3">{content}</div>
       </ScrollArea>
+
+      {modeCapabilities.continuousPlayback &&
+      view.segments &&
+      view.segments.length > 0 ? (
+        <div className="shrink-0 border-t-2 border-foreground bg-card px-3 py-1.5">
+          <QuizPanel
+            className="max-h-[45dvh] overflow-y-auto"
+            disabled={controlsDisabled}
+            key={panel.presentVideoId ?? view.videoId ?? ''}
+            onAsk={panel.askQuiz}
+            sentences={quizContextSentences(
+              view.segments,
+              watchSegmentId ?? view.activeSegmentId,
+            )}
+          />
+        </div>
+      ) : null}
     </main>
   );
 }

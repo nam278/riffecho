@@ -72,11 +72,22 @@ export function pronunciationTips(text: string): string[] {
   const words = cleaned.match(/[a-z']+/g) ?? [];
   const last = words.at(-1) ?? '';
   const tips: string[] = [];
-  if (words.some((word) => /ed$/.test(word) && word.length > 3)) {
+  const edVerb = words.find(
+    (word) =>
+      word.length > 4 &&
+      /(ied|[^aeiou]ed)$/.test(word) &&
+      !['need', 'feed', 'seed', 'shed', 'bled', 'fled'].includes(word),
+  );
+  const sEnding =
+    last.length > 3 &&
+    last.endsWith('s') &&
+    !last.endsWith('ss') &&
+    !['this', 'that', 'was', 'has', 'yes', 'does', 'his', 'hers', 'ours', 'theirs'].includes(last);
+  if (edVerb !== undefined) {
     tips.push(
       'Đuôi -ed: /ɪd/ sau t/d (wanted), /t/ sau âm vô thanh (worked), /d/ sau âm hữu thanh (played).',
     );
-  } else if (/(s|es)$/.test(last) && last.length > 1) {
+  } else if (sEnding) {
     tips.push(
       'Đuôi -s/-es: /ɪz/ sau s/z/sh/ch/j (watches), /s/ sau âm vô thanh (works), /z/ sau âm hữu thanh (plays).',
     );

@@ -19,6 +19,8 @@ export type QuizPanelProps = {
   onAsk: (sentences: string[]) => Promise<QuizOutcome>;
   disabled?: boolean;
   className?: string;
+  /** Touch surface (mobile) uses 44pt targets; compact stays in the panel. */
+  size?: 'compact' | 'touch';
 };
 
 type QuizState =
@@ -32,9 +34,13 @@ export function QuizPanel({
   onAsk,
   disabled = false,
   className,
+  size = 'compact',
 }: QuizPanelProps) {
   const [state, setState] = useState<QuizState>({ status: 'idle' });
   const [answers, setAnswers] = useState<(number | null)[]>([]);
+  const touch = size === 'touch';
+  const actionClass = touch ? 'min-h-11 px-3 text-sm' : 'min-h-9 px-3 text-xs';
+  const optionClass = touch ? 'min-h-11 text-sm' : 'min-h-9 text-xs';
 
   if (sentences.length === 0) return null;
 
@@ -73,7 +79,7 @@ export function QuizPanel({
             AI soạn 3 câu trắc nghiệm từ tối đa 5 câu bạn vừa xem.
           </p>
           <Button
-            className="min-h-9 shrink-0 gap-1 px-3 text-xs"
+            className={`shrink-0 gap-1 ${actionClass}`}
             disabled={disabled}
             onClick={() => void ask()}
             type="button"
@@ -105,7 +111,7 @@ export function QuizPanel({
             {state.reason}
           </p>
           <Button
-            className="min-h-9 shrink-0 px-3 text-xs"
+            className={`shrink-0 ${actionClass}`}
             disabled={disabled}
             onClick={() => void ask()}
             type="button"
@@ -137,7 +143,8 @@ export function QuizPanel({
                       <button
                         aria-pressed={chosen}
                         className={cn(
-                          'flex min-h-9 w-full items-start gap-2 rounded-md border-2 px-2 py-1.5 text-left text-xs leading-snug font-bold transition-colors',
+                          'flex w-full items-start gap-2 rounded-md border-2 px-2 py-1.5 text-left leading-snug font-bold transition-colors',
+                          optionClass,
                           'focus-visible:outline-3 focus-visible:-outline-offset-2 focus-visible:outline-ring',
                           answered
                             ? correct
@@ -187,7 +194,7 @@ export function QuizPanel({
           ) : null}
           <div className="flex flex-wrap gap-2">
             <Button
-              className="min-h-9 gap-1 px-3 text-xs"
+              className={`gap-1 ${actionClass}`}
               disabled={disabled}
               onClick={() => void ask()}
               type="button"
@@ -197,7 +204,7 @@ export function QuizPanel({
               Hỏi bộ khác
             </Button>
             <Button
-              className="min-h-9 px-3 text-xs"
+              className={actionClass}
               onClick={() => setState({ status: 'idle' })}
               type="button"
               variant="outline"

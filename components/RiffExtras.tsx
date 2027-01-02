@@ -18,13 +18,17 @@ export type RiffExtrasProps = {
   segment: Pick<Segment, 'startMs' | 'endMs' | 'text'>;
   onPlayRange: (startMs: number, endMs: number, rate?: number) => void;
   disabled?: boolean;
+  /** Touch surface (mobile) uses 44pt targets; compact stays in the panel. */
+  size?: 'compact' | 'touch';
 };
 
 export function RiffExtras({
   segment,
   onPlayRange,
   disabled = false,
+  size = 'compact',
 }: RiffExtrasProps) {
+  const touch = size === 'touch';
   const tips = pronunciationTips(segment.text);
   const chips = phraseChips(segment);
   const tail = slowTailRange(segment);
@@ -32,7 +36,11 @@ export function RiffExtras({
   return (
     <div className="mt-1.5 flex flex-col gap-1" data-riff-extras="">
       {tips.length > 0 ? (
-        <p className="text-[10px] leading-snug font-bold text-muted-foreground">
+        <p
+          className={`leading-snug font-bold text-muted-foreground ${
+            touch ? 'text-xs' : 'text-[10px]'
+          }`}
+        >
           Mẹo phát âm: {tips.join(' ')}
         </p>
       ) : null}
@@ -41,7 +49,11 @@ export function RiffExtras({
           {chips.map((chip, index) => (
             <Button
               aria-label={`Nghe cụm ${index + 1}: ${chip.text}`}
-              className="h-7 max-w-full min-w-0 gap-1 px-1.5 text-[10px] font-black"
+              className={`max-w-full min-w-0 gap-1 font-black ${
+                touch
+                  ? 'min-h-11 px-3 text-xs'
+                  : 'h-7 px-1.5 text-[10px]'
+              }`}
               disabled={disabled}
               key={`${chip.startMs}-${chip.endMs}`}
               onClick={() => onPlayRange(chip.startMs, chip.endMs)}
@@ -55,7 +67,11 @@ export function RiffExtras({
           {tail !== null ? (
             <Button
               aria-label="Nghe chậm đuôi câu 0,75 lần"
-              className="h-7 gap-1 px-1.5 text-[10px] font-black"
+              className={`gap-1 font-black ${
+                touch
+                  ? 'min-h-11 px-3 text-xs'
+                  : 'h-7 px-1.5 text-[10px]'
+              }`}
               disabled={disabled}
               onClick={() => onPlayRange(tail.startMs, tail.endMs, tail.rate)}
               type="button"

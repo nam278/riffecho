@@ -18,11 +18,12 @@ Không tài khoản, không backend, không lưu bản ghi âm. Mọi thứ ch�
 
 ### Bốn chế độ luyện
 
-- **Xem** (mặc định) — Phát video liên tục như YouTube, transcript được highlight theo câu đang phát. Bấm vào câu để tua tới đó; tự cuộn theo câu (tắt được trong Cài đặt).
+- **Xem** (mặc định) — Phát video liên tục như YouTube, transcript được highlight theo câu đang phát. Bấm vào câu để tua tới đó; tự cuộn theo câu (tắt được trong Cài đặt). Cuối panel có thẻ **Hỏi tôi 3 câu** (AI soạn 3 câu trắc nghiệm từ tối đa 5 câu bạn vừa xem, chấm Local, không lưu điểm).
 - **Luyện** — Nghe một câu một lượt, video tự dừng, bấm **Ghi âm** để nhắc lại.
   - **Máy nghe** hiện transcript *đúng những gì engine nghe được* theo thời gian thực: mặc định bằng nhận dạng giọng nói ngay trên máy (audio không rời máy); có thể bật thêm **TinyASR** — engine nhận dạng trên máy tuỳ chọn, tải model tiếng Anh (~35 MB) một lần từ GitHub rồi xử lý hoàn toàn trên máy; hoặc bật **Ưu tiên AI** trong Cài đặt → Luyện tập để dùng Google Gemini.
   - Sau khi ghi xong, **Kiểm tra** so transcript với câu gốc bằng word diff — đây là khớp chữ của bản ghi âm, **không phải điểm phát âm**.
   - Video không có phụ đề vẫn luyện được bằng cách tự đặt đoạn A/B thủ công (khi đó không có Kiểm tra vì thiếu câu đích).
+  - Câu dài có mẹo phát âm, nút chia cụm và **Đuôi chậm 0,75×**; phím tắt Space/S/A/D/Q/R khi panel có focus (Esc đóng card tra từ/giải thích).
 - **Nghe chép** — Nghe một câu rồi gõ lại cả câu; đáp án hiện sau khi **Kiểm tra** hoặc **Xem đáp án**, kèm diff từng từ (`Đúng X/Y từ`, từ thừa, gần đúng). Chú thích không lời như `[music]` được bỏ qua khi chấm. Cuối video có tổng kết.
 - **Mẫu câu** — Rút câu giao tiếp hay dùng và ngữ pháp có thật trong phụ đề, rồi nghe lại và nói theo. Cần cấu hình AI; chỉ tạo khi bạn bấm.
   - **Tạo bài học** cho tối đa 12 câu và 3 điểm ngữ pháp; **Thêm câu** lấy tiếp câu mới (mỗi video tối đa 60 câu, 15 ngữ pháp). Câu nào AI đưa ra mà phụ đề không có thì bị bỏ.
@@ -73,7 +74,8 @@ Mặc định **không có gì rời máy**. Các đường ra ngoài sau đây 
 | Tra từ | Từ/cụm bạn chọn → `dictionaryapi.dev` (nghĩa VI qua AI khi nguồn dịch là AI) | Bạn bôi chọn để tra |
 | Dịch AI | Câu đang xem + câu trước và câu sau (ngữ cảnh) + tối đa 3 câu kế tiếp → provider AI bạn chọn | Nguồn AI được bật / bật Ưu tiên AI |
 | `/btw` | Câu hỏi + ngữ cảnh bạn chọn (hoặc lịch sử chat trong popup) → provider AI; nút **Tạo context luyện nói** gửi tiêu đề, kênh, link video và trích transcript (không có video thì một tình huống ngẫu nhiên) | Bạn bật `/btw` rồi gửi hoặc bấm nút |
-| Giải thích câu (extension) | Đúng cụm từ hai từ trở lên bạn bôi chọn trong panel Học, thanh phụ đề dưới player hoặc trên trang đang bật tra từ toàn trang (kể cả cụm nằm trong thẻ tra từ đang mở) → provider AI bạn đã cấu hình | Chỉ khi bạn bấm **Giải thích câu này** và AI đã cấu hình (chưa cấu hình thì bôi chọn vẫn tra từ như cũ) |
+| Giải thích câu (extension) | Đúng cụm từ hai từ trở lên bạn bôi chọn trong panel Học, thanh phụ đề dưới player hoặc trên trang đang bật tra từ toàn trang (kể cả cụm nằm trong thẻ tra từ đang mở) → provider AI bạn đã cấu hình; mức tự khai A1–C2 (nếu có) chỉ là chỉ dẫn trong prompt | Chỉ khi bạn bấm **Giải thích câu này** / **Giải thích khác** và AI đã cấu hình (chưa cấu hình thì bôi chọn vẫn tra từ như cũ) |
+| Quiz hiểu bài (extension + mobile) | Tối đa 5 câu tiếng Anh bạn vừa xem trong **Xem** → provider AI bạn đã cấu hình | Chỉ khi bạn bấm **Hỏi tôi 3 câu** hoặc **Hỏi bộ khác**; kết quả và số đúng chấm trên máy, không lưu |
 | Mẫu câu (bài học) | Tên video, kênh và tối đa 12.000 ký tự phụ đề; với **Thêm câu** kèm câu và mẫu ngữ pháp bài đã có ở phần đó → provider AI chọn cho Mẫu câu (có thể khác provider dịch) | Chỉ khi bạn bấm **Tạo bài học**, **Thêm câu**, **Tạo lại** hoặc **Thử lại**. **Chép prompt cho AI khác** không gửi gì |
 | Google TTS | Chữ cần phát âm → Google Gemini | Bật Google TTS rồi bấm loa; tắt thì không gọi mạng, dùng Kitten TTS đã tải hoặc giọng hệ thống |
 | Kiểm tra hạn mức OpenCode Go (extension + mobile) | API key OpenCode Go đã lưu → `opencode.ai/inference/go/v1/usage` (không gửi văn bản/audio) | Mở Cài đặt → AI khi đang chọn OpenCode Go và đã lưu key, hoặc bấm **Kiểm tra key** |
@@ -85,7 +87,7 @@ Mặc định **không có gì rời máy**. Các đường ra ngoài sau đây 
 | Hàng chờ (mobile) | Mã video đầu hàng chờ (để lấy phụ đề) → YouTube | Bạn tự xếp video bằng **Thêm vào hàng chờ** (lúc xếp không gửi gì): hết video ở Xem thì app **tự tải** video kế trong hàng, cả khi **Tự chuyển video** đang tắt |
 | Trình duyệt dịch — tìm kiếm (mobile) | Từ khoá bạn gõ → trang kết quả Google tải trong WebView của app (không gọi API tìm kiếm nào, không có key) | Gõ từ khoá vào ô thông minh ở tab **Trình duyệt** rồi bấm **Mở** |
 | Trình duyệt dịch — tải bài (mobile) | Trang bài (+ tài nguyên nhúng của trang) tải từ nhà xuất bản trong WebView của app | Chạm kết quả/preset, dán địa chỉ, hoặc mở lại từ lịch sử đọc |
-| Trình duyệt dịch — Dịch đoạn / Giải thích câu (mobile) | Đúng đoạn vừa chạm / đúng cụm từ hai từ trở lên bạn bôi chọn / câu đang học ở phần Học / đúng đoạn đã chụp khi bấm chip Giải thích → provider AI bạn đã cấu hình | Dịch: chỉ khi nguồn hiệu lực là AI theo rule 11 (chọn AI, hoặc Tự động + **Ưu tiên AI**). Giải thích: chỉ khi bạn bấm **Giải thích câu này** (nút trên câu đang học, chip Giải thích ở từng đoạn đọc, hoặc bôi chọn cụm từ hai từ trở lên) và AI đã cấu hình |
+| Trình duyệt dịch — Dịch đoạn / Giải thích câu (mobile) | Đúng đoạn vừa chạm / đúng cụm từ hai từ trở lên bạn bôi chọn / câu đang học ở phần Học / đúng đoạn đã chụp khi bấm chip Giải thích → provider AI bạn đã cấu hình; mức tự khai A1–C2 (nếu có) chỉ là chỉ dẫn trong prompt | Dịch: chỉ khi nguồn hiệu lực là AI theo rule 11 (chọn AI, hoặc Tự động + **Ưu tiên AI**). Giải thích: chỉ khi bạn bấm **Giải thích câu này** (nút trên câu đang học, chip Giải thích ở từng đoạn đọc, hoặc bôi chọn cụm từ hai từ trở lên) và AI đã cấu hình |
 | Trình duyệt dịch — loa từng đoạn (mobile) | Văn bản đoạn bạn chạm → Google Gemini TTS | Chỉ khi bật **Google TTS** trong Cài đặt → Luyện tập rồi bấm chip loa (tắt thì không gọi mạng, đọc bằng Kitten TTS nếu đã tải model hoặc giọng trên máy) |
 | Trình duyệt dịch — Hỏi AI nhanh (`/btw`) (mobile) | Câu hỏi bạn gửi trong quick chat + lịch sử chat trong phiên (không kèm video/bài) → provider AI bạn đã cấu hình | Chỉ khi bật `/btw`, đã cấu hình và bạn bấm gửi; chưa bật/chưa cấu hình chỉ hiện hint, không gửi gì |
 
@@ -97,7 +99,7 @@ Những điều còn lại luôn ở trên máy:
 - Không lưu audio/transcript/bản ghi; không chấm phát âm bằng AI; không có tài khoản RiffEcho hay máy chủ nào.
 - Model TinyASR (nếu bật) và model Kitten TTS (nếu tải) lưu trên máy trong IndexedDB của trình duyệt/WebView; xoá bằng **Xoá model TinyASR** / **Xoá model Kitten** trong Cài đặt → Luyện tập. Không lưu audio/transcript/output TTS khi dùng các engine này.
 - Panel dock trong trang là iframe cross-origin: trang YouTube không đọc được nội dung panel hay dữ liệu của extension.
-- App mobile: mỗi playlist đang học được nhớ trên máy (mã và tên playlist, kênh, số video, video đang học cùng vị trí, lần mở cuối; tối đa 10, không lưu danh sách video), xoá ở dòng của nó hoặc bằng **Xoá toàn bộ dữ liệu**.
+- App mobile: mỗi playlist đang học được nhớ trên máy (mã và tên playlist, kênh, số video, video đang học cùng vị trí, lần mở cuối; tối đa 10, không lưu danh sách video), xoá ở dòng của nó hoặc bằng **Xoá toàn bộ dữ liệu**. App mobile cũng nhớ dòng đã ghim trên trang Học (`mobile:pins`: mã video tối đa 300, mã playlist tối đa 10); bỏ ghim hoặc xoá dòng thì pin mất, **Xoá toàn bộ dữ liệu** xoá sạch.
 - App mobile: lịch sử đọc của **Trình duyệt dịch** (tiêu đề, URL, nguồn, thời điểm mở; tối đa 30 mục) lưu ngay trên máy và xoá được từng mục/toàn bộ (xoá toàn bộ dữ liệu trong Cài đặt cũng xoá key này); toàn văn bài và audio không được lưu. Bản dịch đoạn và câu trả lời giải thích đã xong nằm trong **cache AI** có giới hạn trên máy (90 ngày, tối đa 2.000 câu trả lời), xoá bằng **Xoá cache AI** trong Cài đặt. Ẩn quảng cáo trên trang bài chỉ là `display:none` sau khi tải — không chặn request. **Phát nền ở Xem** là tùy chọn opt-in mặc định tắt, chỉ giữ audio local (audio session iOS / foreground service + thông báo Android, xin quyền thông báo khi bật) — không gửi dữ liệu đi.
 
 ## Giao diện
@@ -135,6 +137,8 @@ Mẫu câu có trên mobile như extension; video không có phụ đề vẫn m
 Trên mobile còn có tab **Trình duyệt** (trang đầy đủ: **Trình duyệt dịch**) để đọc báo tiếng Anh trong app: một ô nhập thông minh (gõ từ khoá thì mở trang kết quả Google ngay trong app, dán địa chỉ thì mở thẳng trang gốc trong WebView), 6 nguồn đọc sẵn (VOA Learning English, BBC Learning English, Guardian, Tuổi Trẻ News, Vietnam News, VnExpress International), chạm/bôi đen để tra từ như các màn khác, nút **Dịch**, chip loa và chip **Giải thích** theo từng đoạn (khi AI đã cấu hình), cùng **Giải thích câu này** khi bạn bôi chọn cụm từ hai từ trở lên và đã cấu hình AI, quick chat **Hỏi AI** (`/btw`, không kèm video/bài) ở header, cùng lịch sử đọc tối đa 30 bài lưu trên máy. Trang gốc là bề mặt đọc duy nhất; bài tải lỗi trong app thì có nút mở bằng trình duyệt hệ thống. Các đường mạng liên quan nằm trong bảng Riêng tư ở trên.
 
 Mobile còn có tùy chọn **Phát nền ở Xem** (Cài đặt → Chung, mặc định tắt): bật để video đang phát ở Xem tiếp tục ra tiếng khi ẩn app/khoá máy; trên Android có thông báo **Mở ứng dụng**/**Dừng** và xin quyền thông báo khi bật. Luyện, Nghe chép và Mẫu câu vẫn dừng khi xuống nền. Khi đang bật, app cũng cố chuyển sang video tiếp và giữ hẹn giờ tắt lúc khoá máy; phần này chưa kiểm trên máy thật, điện thoại chặn phát video tiếp thì app dừng và báo khi bạn mở lại.
+
+Trên trang Học, mỗi dòng video và playlist có nút **ghim** (chỉ mobile): dòng đã ghim được đẩy lên đầu, lưu trên máy (`mobile:pins`), bỏ ghim hoặc xoá dòng thì mất.
 
 Mobile còn có **Tự chuyển video** (Cài đặt → Chung, mặc định tắt): hết video ở Xem thì sau 5 giây phát video kế tiếp của playlist, hoặc của cùng kênh; bấm **Huỷ** để ở lại. Hết playlist thì dừng. Video bạn đã **Thêm vào hàng chờ** (chỉ giữ trong phiên mở app, tối đa 50) được phát trước, cả khi công tắc đang tắt.
 
@@ -186,7 +190,7 @@ Bộ package để submit nằm trong [`store/`](store/) — thứ tự upload x
 - **Privacy practices:** [`store/privacy-practices.md`](store/privacy-practices.md)
 - **Checklist submit:** [`store/submission-checklist.md`](store/submission-checklist.md)
 
-Package hiện tại là **1.48.0** (`pnpm zip`). Trước khi upload bản mới, kiểm tra trạng thái duyệt trong Chrome Web Store Developer Dashboard.
+Package hiện tại là **1.49.0** (`pnpm zip`). Trước khi upload bản mới, kiểm tra trạng thái duyệt trong Chrome Web Store Developer Dashboard.
 
 ## License
 

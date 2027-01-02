@@ -192,6 +192,13 @@ export function PanelFooter({ panel }: PanelFooterProps) {
         onRecordInSidePanel={onRecordInSidePanel}
         onPlay={handlePlay}
         onPlayRange={(startMs, endMs, rate) => {
+          if (
+            controlsDisabled ||
+            isRecorderActive(recorder.stage) ||
+            takePlayback.running
+          ) {
+            return;
+          }
           void session.playRangeOnce(startMs, endMs, rate);
         }}
         onPlayTake={handlePlayTake}

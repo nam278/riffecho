@@ -128,6 +128,8 @@ export async function requestSentenceExplanation(input: {
     text: sentence,
     level,
   });
+  const persistentCache =
+    input.cache !== undefined ? input.cache : defaultPersistentCache();
   if (!again) {
     const cached = readCachedSentenceExplanation(cacheKey);
     if (cached !== null) {
@@ -138,8 +140,6 @@ export async function requestSentenceExplanation(input: {
     // answer is bounded by the 30-day AI answer cache and keyed by the
     // same model identity, so a change misses instead of showing an old
     // model's answer. Best-effort: a storage failure still calls AI.
-    const persistentCache =
-      input.cache !== undefined ? input.cache : defaultPersistentCache();
     if (persistentCache !== null) {
       try {
         const stored = await persistentCache.read(cacheKey);
@@ -152,8 +152,6 @@ export async function requestSentenceExplanation(input: {
       }
     }
   }
-  const persistentCache =
-    input.cache !== undefined ? input.cache : defaultPersistentCache();
 
   // Timeout leg: abort the transport at the budget AND race it, so a
   // transport that ignores the signal cannot hang the card. The
@@ -202,12 +200,16 @@ export async function requestSentenceExplanation(input: {
         reason: aiTranslationFailureCopy('empty', input.ai.providerLabel),
       };
     }
-    writeCachedSentenceExplanation(cacheKey, answer);
-    if (persistentCache !== null) {
-      try {
-        await persistentCache.write(cacheKey, answer);
-      } catch {
-        // The answer is still served from memory this session.
+    // "Giải thích khác" is an alternate view; keep the first cached answer
+    // so reopening the card still shows it and repeated taps do not churn.
+    if (!again) {
+      writeCachedSentenceExplanation(cacheKey, answer);
+      if (persistentCache !== null) {
+        try {
+          await persistentCache.write(cacheKey, answer);
+        } catch {
+          // The answer is still served from memory this session.
+        }
       }
     }
     return { status: 'done', text: answer };

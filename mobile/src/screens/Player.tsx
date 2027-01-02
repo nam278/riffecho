@@ -1983,6 +1983,13 @@ export function PlayerScreen({
   ) => {
     if (!luyenMode || effectiveSegment === null) return;
     if (player.status !== 'ready' || soundBlocked) return;
+    if (
+      recorder.stage === 'recording' ||
+      recorder.stage === 'requesting' ||
+      recorder.isPlayingTake
+    ) {
+      return;
+    }
     segmentPlayer.playSegment(
       { ...effectiveSegment, startMs, endMs },
       rate ?? luyen.rate,
@@ -1992,6 +1999,12 @@ export function PlayerScreen({
   const handleLuyenPlaySample = () => {
     const segment = effectiveSegment;
     if (segment === null) return;
+    if (
+      recorderRef.current.stage === 'recording' ||
+      recorderRef.current.stage === 'requesting'
+    ) {
+      return;
+    }
     segmentPlayer.playSegment(segment, luyen.rate);
   };
 
@@ -2157,7 +2170,23 @@ export function PlayerScreen({
   };
 
   // Hardware-keyboard shortcuts in Luyện (P2-6): same keys as the extension
-  // (Space/S/A/D/Q/R) while no sheet or field has focus.
+  // (Space/S/A/D/Q/R) while no sheet, field or interactive control has focus.
+  const luyenShortcutsRef = useRef({
+    handleStopPlayback,
+    handleLuyenPlaySample,
+    handleLuyenRateChange,
+    luyen,
+    segmentPlayer,
+  });
+  useLayoutEffect(() => {
+    luyenShortcutsRef.current = {
+      handleStopPlayback,
+      handleLuyenPlaySample,
+      handleLuyenRateChange,
+      luyen,
+      segmentPlayer,
+    };
+  });
   useEffect(() => {
     if (!luyenMode) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -2176,25 +2205,46 @@ export function PlayerScreen({
         (target.tagName === 'INPUT' ||
           target.tagName === 'TEXTAREA' ||
           target.tagName === 'SELECT' ||
-          target.isContentEditable)
+          target.tagName === 'BUTTON' ||
+          target.tagName === 'A' ||
+          target.tagName === 'SUMMARY' ||
+          target.isContentEditable ||
+          target.getAttribute('role') === 'button')
       ) {
         return;
       }
       if (document.querySelector('[role="dialog"]') !== null) return;
       const key = event.key.toLowerCase();
+      if (
+        event.repeat &&
+        key !== 'q' &&
+        key !== 'r'
+      ) {
+        return;
+      }
+      const {
+        handleStopPlayback,
+        handleLuyenPlaySample,
+        handleLuyenRateChange,
+        luyen,
+        segmentPlayer,
+      } = luyenShortcutsRef.current;
+      const takeRecording =
+        recorderRef.current.stage === 'recording' ||
+        recorderRef.current.stage === 'requesting';
       if (key === ' ') {
         event.preventDefault();
         if (segmentPlayer.playing) handleStopPlayback();
-        else handleLuyenPlaySample();
+        else if (!takeRecording) handleLuyenPlaySample();
       } else if (key === 's') {
         event.preventDefault();
         handleStopPlayback();
       } else if (key === 'a') {
         event.preventDefault();
-        luyen.previous();
+        if (!takeRecording) luyen.previous();
       } else if (key === 'd') {
         event.preventDefault();
-        luyen.next();
+        if (!takeRecording) luyen.next();
       } else if (key === 'q' || key === 'r') {
         event.preventDefault();
         const current = nearestPlaybackRate(luyen.rate);
@@ -2205,7 +2255,7 @@ export function PlayerScreen({
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  });
+  }, [luyenMode]);
 
   // Per-row Phát (#210): select the queue sentence and play it once,
   // still concealed; the segment-change effect above yields via ref.
@@ -3127,11 +3177,13 @@ export function PlayerScreen({
             <div className="shrink-0 px-4 pb-2">
               <QuizPanel
                 disabled={player.status !== 'ready' || soundBlocked}
+                key={videoId}
                 onAsk={askQuizFor}
                 sentences={quizContextSentences(
                   segments,
                   segments[activeIndex]?.id ?? null,
                 )}
+                size="touch"
               />
             </div>
           ) : null}
