@@ -567,34 +567,39 @@ export function ExternalSubtitleSettingsPanel({
         ) : null}
       </div>
 
-      <div className="flex flex-col gap-1.5 rounded-md border-2 border-foreground/15 bg-card/60 p-1.5">
-        <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-col gap-1">
+        <div className="flex items-center justify-between gap-2 rounded-lg border-2 border-foreground/20 bg-muted/40 p-2">
+          <div className="min-w-0">
+            <p className="text-[11px] font-black tracking-[0.08em] uppercase">
+              Phụ đề đã lưu
+            </p>
+            <p className="text-[11px] leading-snug font-bold text-muted-foreground">
+              Xoá phụ đề và lệch thời gian đã lưu trên máy này.
+            </p>
+          </div>
           <Button
+            aria-label="Xoá phụ đề đã lưu"
+            className="shrink-0 text-foreground [&_svg]:text-destructive"
             disabled={clearStatus === 'clearing'}
             onClick={() => void clearSaved()}
-            size="sm"
+            size="xs"
             type="button"
-            variant="outline"
+            variant="destructive"
           >
             <Trash2 aria-hidden="true" />
-            {clearStatus === 'clearing'
-              ? 'Đang xoá…'
-              : 'Xoá phụ đề đã lưu'}
+            {clearStatus === 'clearing' ? 'Đang xoá…' : 'Xoá phụ đề'}
           </Button>
-          {clearStatus === 'done' ? (
-            <p className="text-[11px] font-bold text-primary" role="status">
-              Đã xoá phụ đề đã lưu.
-            </p>
-          ) : null}
-          {clearStatus === 'error' ? (
-            <p className="text-[11px] font-bold text-destructive" role="alert">
-              Không xoá được. Thử lại.
-            </p>
-          ) : null}
         </div>
-        <p className="text-[10px] leading-snug font-bold text-muted-foreground">
-          Xoá mọi phụ đề và lệch thời gian đã lưu trên máy.
-        </p>
+        {clearStatus === 'done' ? (
+          <p className="text-[11px] font-bold text-primary" role="status">
+            Đã xoá phụ đề đã lưu.
+          </p>
+        ) : null}
+        {clearStatus === 'error' ? (
+          <p className="text-[11px] font-bold text-destructive" role="alert">
+            Không xoá được. Thử lại.
+          </p>
+        ) : null}
       </div>
     </div>
   );

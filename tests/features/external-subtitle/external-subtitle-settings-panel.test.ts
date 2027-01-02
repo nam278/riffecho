@@ -195,7 +195,12 @@ describe('ExternalSubtitleSettingsPanel (#287)', () => {
     expect(byLabel(host, 'Khôi phục mặc định Dòng chính')).not.toBeNull();
     expect(byLabel(host, 'Khôi phục mặc định Dòng phụ')).not.toBeNull();
     expect(button(host, 'Khôi phục tất cả')).toBeTruthy();
-    expect(button(host, 'Xoá phụ đề đã lưu')).toBeTruthy();
+    expect(byLabel(host, 'Xoá phụ đề đã lưu')).not.toBeNull();
+    expect(host.textContent).toContain('Phụ đề đã lưu');
+    expect(host.textContent).toContain(
+      'Xoá phụ đề và lệch thời gian đã lưu trên máy này.',
+    );
+    expect(button(host, 'Xoá phụ đề')).toBeTruthy();
     expect(host.textContent).toContain('Nguồn phụ đề online');
     expect(byLabel(host, 'API key SubDL')).toBeNull();
     expect(byLabel(host, 'API key OpenSubtitles')).toBeNull();
