@@ -55,7 +55,7 @@ Những thứ này không tồn tại trên mobile. Vì vậy app mobile phải 
 - Không tải video/audio khỏi YouTube, không chặn quảng cáo, không PiP. Phát nền chỉ là tùy chọn opt-in mặc định tắt ở Xem (§8.8).
 - Không account, cloud sync, PvP, leaderboard, backend RiffEcho.
 - Không chấm điểm phát âm. **Kiểm tra** vẫn là text-match của những gì engine nghe được.
-- Không port Chrome Web Speech, Chrome Translator, `chrome.*`, side panel, popup, page-subtitle content script/strip ngoài trang, page-wide lookup. (Phụ đề Xem của app do Player tự vẽ: thanh dưới video hoặc overlay trên iframe — xem §6.3.)
+- Không port Chrome Web Speech, Chrome Translator, `chrome.*`, side panel, popup, page-subtitle content script/strip ngoài trang, page-wide lookup. (Phụ đề Xem của app do Player tự vẽ: thanh dưới video hoặc overlay trên iframe — xem §6.3.) Phụ đề ngoài của extension (nút **Phụ đề**, nạp file, tìm online đa nguồn, song sub, offset, Dịch AI trên trang HTML5 ngoài YouTube — #281–#285) là extension-only, không có trên mobile.
 - Không có shell desktop/bàn phím ảo; Luyện vẫn nhận phím cứng Space/S/A/D/Q/R khi thiết bị có bàn phím (P2-6, cùng hành vi extension) và từ chối khi đang ghi hoặc điều khiển đang focus.
 - Không hứa gapless loop; chấp nhận sai số của IFrame.
 - Không hỗ trợ video không có caption trong Nghe chép; Luyện chỉ có manual A/B. Xem vẫn phát bình thường (owner 2026-12-24, §6.3).

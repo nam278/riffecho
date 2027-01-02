@@ -61,3 +61,60 @@ export function pickExternalSubtitleVideo<T>(
   const playing = usable.filter((candidate) => candidate.playing);
   return pickLargest(playing.length > 0 ? playing : usable);
 }
+
+export type ExternalSubtitleRect = {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+};
+
+/** Whether a viewport pointer point is inside the video's rect (inclusive). */
+export function isPointInExternalSubtitleRect(
+  point: { x: number; y: number },
+  rect: ExternalSubtitleRect,
+): boolean {
+  return (
+    point.x >= rect.left &&
+    point.x <= rect.right &&
+    point.y >= rect.top &&
+    point.y <= rect.bottom
+  );
+}
+
+export type ExternalSubtitleButtonVisibilityInput = {
+  /** Pointer is over the video rectangle (button sits inside it). */
+  pointerOverVideo: boolean;
+  buttonHovered: boolean;
+  popoverHovered: boolean;
+  popoverOpen: boolean;
+  /** Keyboard focus is inside the button or the popover. */
+  focusWithin: boolean;
+  /** The video element itself has focus (when the site makes it focusable). */
+  videoFocused: boolean;
+};
+
+/**
+ * The floating "Phụ đề" tile hides while the pointer is away from the video.
+ * It stays visible while hovered, while the popover is open or holds focus,
+ * and when keyboard focus is on the button/video. A hidden tile keeps
+ * `pointer-events: none` so it never intercepts clicks on the page; the
+ * subtitle overlay itself is independent of this visibility.
+ */
+export type ExternalSubtitleButtonVisibility = {
+  visible: boolean;
+  interactive: boolean;
+};
+
+export function resolveExternalSubtitleButtonVisibility(
+  input: ExternalSubtitleButtonVisibilityInput,
+): ExternalSubtitleButtonVisibility {
+  const visible =
+    input.pointerOverVideo ||
+    input.buttonHovered ||
+    input.popoverHovered ||
+    input.popoverOpen ||
+    input.focusWithin ||
+    input.videoFocused;
+  return { visible, interactive: visible };
+}

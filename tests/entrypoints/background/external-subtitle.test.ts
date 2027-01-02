@@ -202,4 +202,69 @@ describe('external subtitle background slice', () => {
     expect(updated.at(-1)?.lookup.aiConfigured).toBe(true);
     expect(updated.at(-1)?.lookup.aiSignature).toContain('key');
   });
+
+  it('reports provider key presence without leaking keys and broadcasts key changes', async () => {
+    changedListener({ [INDEX_KEY]: { newValue: {} } }, 'local');
+    await flush();
+    const before = externalMessages().length;
+    expect(externalMessages().at(-1)?.providers).toEqual({
+      subdl: false,
+      opensubtitles: false,
+    });
+
+    store.set('subdl:key', 'secret-subdl-value');
+    store.set('opensubtitles:key', 'secret-os-value');
+    changedListener(
+      {
+        'subdl:key': { newValue: 'secret-subdl-value' },
+        'opensubtitles:key': { newValue: 'secret-os-value' },
+      },
+      'local',
+    );
+    await flush();
+
+    const updated = externalMessages().slice(before);
+    expect(updated.length).toBeGreaterThanOrEqual(2);
+    expect(updated.at(-1)?.providers).toEqual({
+      subdl: true,
+      opensubtitles: true,
+    });
+    expect(JSON.stringify(updated.at(-1))).not.toContain('secret-');
+
+    const response = (await request({
+      type: 'GET_EXTERNAL_SUBTITLE_SETTINGS',
+    })) as { ok: boolean; settings: ExternalSubtitleSettings };
+    expect(response.ok).toBe(true);
+    expect(response.settings.providers).toEqual({
+      subdl: true,
+      opensubtitles: true,
+    });
+    expect(JSON.stringify(response)).not.toContain('secret-');
+  });
+
+  it('routes online search and download requests to the provider handlers', async () => {
+    await expect(
+      request({
+        type: 'EXTERNAL_SUBTITLE_SEARCH',
+        query: '   ',
+        languageFilter: 'en-vi',
+      }),
+    ).resolves.toEqual({ ok: false, error: 'invalid-query' });
+
+    await expect(
+      request({
+        type: 'EXTERNAL_SUBTITLE_DOWNLOAD',
+        result: {
+          provider: 'mysubs',
+          id: 'mysubs:1',
+          name: 'Evil',
+          language: 'en',
+          downloads: 1,
+          url: 'https://evil.example/sub.srt',
+          fileName: 'evil.srt',
+          format: 'srt',
+        },
+      }),
+    ).resolves.toEqual({ ok: false, error: 'blocked-host' });
+  });
 });

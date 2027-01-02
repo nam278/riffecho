@@ -798,6 +798,29 @@ describe('index migration', () => {
     expect(area.data.has(aiKey('opencode-go'))).toBe(false);
   });
 
+  it('stores external subtitle provider keys locally, outside the index', async () => {
+    const area = createMemoryArea();
+    const storage = createRiffStorage(area);
+
+    await storage.setExternalSubtitleKey('subdl', '  subdl-test  ');
+    await storage.setExternalSubtitleKey('opensubtitles', 'os-test');
+    await expect(storage.getExternalSubtitleKey('subdl')).resolves.toBe(
+      'subdl-test',
+    );
+    await expect(
+      storage.getExternalSubtitleKey('opensubtitles'),
+    ).resolves.toBe('os-test');
+    expect(area.data.get('subdl:key')).toBe('subdl-test');
+    expect(area.data.get('opensubtitles:key')).toBe('os-test');
+    expect((await storage.getIndex()).settings).not.toHaveProperty(
+      'opensubtitlesKey',
+    );
+
+    await storage.setExternalSubtitleKey('subdl', null);
+    await expect(storage.getExternalSubtitleKey('subdl')).resolves.toBeNull();
+    expect(area.data.has('subdl:key')).toBe(false);
+  });
+
   it('reports a failed AI key read instead of pretending the key is missing', async () => {
     const area = createMemoryArea();
     const storage = createRiffStorage(area);

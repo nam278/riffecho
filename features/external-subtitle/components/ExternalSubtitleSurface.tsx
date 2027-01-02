@@ -13,8 +13,10 @@
 import {
   Captions,
   CircleAlert,
+  Download,
   FileText,
   Loader2,
+  Search,
   Trash2,
   Upload,
   X,
@@ -32,6 +34,13 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Slider } from '@/components/ui/slider';
 import { Switch } from '@/components/ui/switch';
 import { PageLookupOverlay } from '@/features/lookup/components/PageLookupOverlay';
@@ -46,12 +55,31 @@ import {
   formatExternalSubtitleOffset,
   inspectExternalSubtitleFile,
   parseExternalSubtitle,
+  parseExternalSubtitleText,
   selectExternalSubtitleCueAt,
   type ExternalSubtitleCue,
   type ExternalSubtitleSlot,
   type ExternalSubtitleTrack,
   type ExternalSubtitleZipEntry,
 } from '@/lib/external-subtitle';
+import {
+  EXTERNAL_SUBTITLE_DEFAULT_LANGUAGE_FILTER,
+  EXTERNAL_SUBTITLE_FILTER_OPTIONS,
+  EXTERNAL_SUBTITLE_MAX_QUERY_LENGTH,
+  EXTERNAL_SUBTITLE_PROVIDER_LABELS,
+  externalSubtitleLanguageLabel,
+  externalSubtitleProviderErrorCopy,
+  externalSubtitleProviderStatusCopy,
+  formatExternalSubtitleDownloads,
+  isExternalSubtitleDownloadResponse,
+  isExternalSubtitleSearchResponse,
+  type ExternalSubtitleProviderStatus,
+  type ExternalSubtitleSearchResult,
+} from '@/lib/external-subtitle-providers';
+import {
+  isPointInExternalSubtitleRect,
+  resolveExternalSubtitleButtonVisibility,
+} from '@/lib/external-subtitle-video';
 import {
   EXTERNAL_SUBTITLE_AI_BATCH_MAX,
   EXTERNAL_SUBTITLE_AI_ERROR_SHORT_COPY,
@@ -131,6 +159,7 @@ export function ExternalSubtitleSurface({
   video,
   settings,
   shadowRoot,
+  titlePrefill,
   track,
   secondaryTrack,
   offsetSeconds,
@@ -145,6 +174,7 @@ export function ExternalSubtitleSurface({
   video: HTMLVideoElement;
   settings: ExternalSubtitleSettings;
   shadowRoot: ShadowRoot | null;
+  titlePrefill: string;
   track: ExternalSubtitleTrack | null;
   secondaryTrack: ExternalSubtitleTrack | null;
   offsetSeconds: number;
@@ -179,6 +209,31 @@ export function ExternalSubtitleSurface({
     formatOffsetInput(offsetSeconds),
   );
   const [aiStates, setAiStates] = useState<Record<string, AiCueState>>({});
+  const [query, setQuery] = useState(titlePrefill);
+  const [languageFilter, setLanguageFilter] = useState(
+    EXTERNAL_SUBTITLE_DEFAULT_LANGUAGE_FILTER,
+  );
+  const [searching, setSearching] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
+  const [searchResults, setSearchResults] = useState<
+    ExternalSubtitleSearchResult[]
+  >([]);
+  const [providerStatuses, setProviderStatuses] = useState<
+    ExternalSubtitleProviderStatus[]
+  >([]);
+  const [downloading, setDownloading] = useState<{
+    id: string;
+    slot: ExternalSubtitleSlot;
+  } | null>(null);
+  const [remoteEntries, setRemoteEntries] = useState<
+    Array<{ name: string; text: string }> | null
+  >(null);
+  const [remoteZipName, setRemoteZipName] = useState<string | null>(null);
+  const [pointerOverVideo, setPointerOverVideo] = useState(false);
+  const [buttonHovered, setButtonHovered] = useState(false);
+  const [popoverHovered, setPopoverHovered] = useState(false);
+  const [focusWithin, setFocusWithin] = useState(false);
+  const [videoFocused, setVideoFocused] = useState(false);
 
   const videoRef = useRef(video);
   videoRef.current = video;
@@ -194,6 +249,9 @@ export function ExternalSubtitleSurface({
   const prefetchedRef = useRef<Set<string>>(new Set());
   const aiKeepKeysRef = useRef<Set<string>>(new Set());
   const aiGenerationRef = useRef(0);
+  const searchTokenRef = useRef(0);
+  const queryEditedRef = useRef(false);
+  const previousPrefillRef = useRef(titlePrefill);
 
   const activeAi =
     active === null ? undefined : aiStates[externalSubtitleCueKey(active)];
@@ -298,6 +356,122 @@ export function ExternalSubtitleSurface({
     offsetInputFocusedRef.current = false;
     setOffsetInput(formatOffsetInput(offsetSeconds));
   }, [track]);
+
+  // Page title metadata (og:title/document title) may change on an SPA
+  // navigation while the same video element stays mounted. Never overwrite a
+  // query the learner has edited.
+  useEffect(() => {
+    if (previousPrefillRef.current === titlePrefill) {
+      return;
+    }
+    previousPrefillRef.current = titlePrefill;
+    if (!queryEditedRef.current) {
+      setQuery(titlePrefill);
+    }
+  }, [titlePrefill]);
+
+  // Show the floating tile only while the pointer is over the video frame
+  // (it sits inside the video rect, so moving onto the tile/popover does not
+  // flicker). A short grace delay bridges the edge between the video and the
+  // tile; the popover being open keeps the tile visible regardless.
+  useEffect(() => {
+    let hideTimer: number | null = null;
+    let inside = false;
+    let lastPoint: { x: number; y: number } | null = null;
+    const cancelHide = () => {
+      if (hideTimer !== null) {
+        window.clearTimeout(hideTimer);
+        hideTimer = null;
+      }
+    };
+    const evaluate = (point: { x: number; y: number } | null) => {
+      if (point === null) {
+        cancelHide();
+        if (inside) {
+          inside = false;
+          setPointerOverVideo(false);
+        }
+        return;
+      }
+      const current = videoRef.current;
+      if (!(current instanceof HTMLVideoElement)) {
+        return;
+      }
+      const rect = current.getBoundingClientRect();
+      const nextInside =
+        rect.width > 0 &&
+        rect.height > 0 &&
+        isPointInExternalSubtitleRect(point, rect);
+      if (nextInside) {
+        cancelHide();
+        if (!inside) {
+          inside = true;
+          setPointerOverVideo(true);
+        }
+        return;
+      }
+      if (!inside) {
+        return;
+      }
+      cancelHide();
+      hideTimer = window.setTimeout(() => {
+        hideTimer = null;
+        inside = false;
+        setPointerOverVideo(false);
+      }, 140);
+    };
+    const onPointerMove = (event: PointerEvent) => {
+      const point = { x: event.clientX, y: event.clientY };
+      lastPoint = point;
+      evaluate(point);
+    };
+    const onPointerGone = () => {
+      lastPoint = null;
+      evaluate(null);
+    };
+    const onViewportChange = () => {
+      if (lastPoint !== null) {
+        evaluate(lastPoint);
+      }
+    };
+    const onPointerOut = (event: PointerEvent) => {
+      if (event.relatedTarget === null) {
+        onPointerGone();
+      }
+    };
+    document.addEventListener('pointermove', onPointerMove, true);
+    document.addEventListener('pointerout', onPointerOut, true);
+    document.documentElement.addEventListener('pointerleave', onPointerGone, true);
+    window.addEventListener('scroll', onViewportChange, true);
+    window.addEventListener('resize', onViewportChange, true);
+    window.addEventListener('blur', onPointerGone);
+    return () => {
+      cancelHide();
+      document.removeEventListener('pointermove', onPointerMove, true);
+      document.removeEventListener('pointerout', onPointerOut, true);
+      document.documentElement.removeEventListener(
+        'pointerleave',
+        onPointerGone,
+        true,
+      );
+      window.removeEventListener('scroll', onViewportChange, true);
+      window.removeEventListener('resize', onViewportChange, true);
+      window.removeEventListener('blur', onPointerGone);
+    };
+  }, [video]);
+
+  // A site may make the video focusable; keyboard focus keeps the tile shown.
+  useEffect(() => {
+    const onFocus = () => setVideoFocused(true);
+    const onBlur = () => setVideoFocused(false);
+    setVideoFocused(document.activeElement === video);
+    video.addEventListener('focus', onFocus);
+    video.addEventListener('blur', onBlur);
+    return () => {
+      video.removeEventListener('focus', onFocus);
+      video.removeEventListener('blur', onBlur);
+    };
+  }, [video]);
 
   // Follow the video clock: rAF while playing, video events while paused.
   useEffect(() => {
@@ -578,6 +752,14 @@ export function ExternalSubtitleSurface({
   // Move focus into the dialog when opened so Escape/close paths land there.
   useEffect(() => {
     if (!open) {
+      setPopoverHovered(false);
+      const active = document.activeElement;
+      if (
+        !(active instanceof Node) ||
+        !(buttonRef.current?.contains(active) ?? false)
+      ) {
+        setFocusWithin(false);
+      }
       return;
     }
     const frame = requestAnimationFrame(() => {
@@ -620,6 +802,8 @@ export function ExternalSubtitleSurface({
       setError(null);
       setZipEntries(null);
       setZipName(null);
+      setRemoteEntries(null);
+      setRemoteZipName(null);
       setLoadingSlot(slot);
       try {
         if (file.size > EXTERNAL_SUBTITLE_MAX_FILE_BYTES) {
@@ -724,6 +908,112 @@ export function ExternalSubtitleSurface({
     [onTrackChange, zipSlot],
   );
 
+  const chooseRemoteEntry = useCallback(
+    (entry: { name: string; text: string }) => {
+      setError(null);
+      try {
+        const parsed: ExternalSubtitleTrack = {
+          name: entry.name,
+          cues: parseExternalSubtitleText(entry.text),
+        };
+        setRemoteEntries(null);
+        setRemoteZipName(null);
+        onTrackChange(zipSlot, parsed);
+      } catch (caught) {
+        setError(externalSubtitleErrorCopy(caught));
+      }
+    },
+    [onTrackChange, zipSlot],
+  );
+
+  // Network happens only when the learner presses Tìm or chooses a result.
+  const runSearch = useCallback(async () => {
+    const trimmed = query.trim();
+    if (trimmed.length === 0) {
+      setSearchError('Nhập tên phim để tìm.');
+      return;
+    }
+    const token = ++searchTokenRef.current;
+    setSearching(true);
+    setSearchError(null);
+    setError(null);
+    setSearchResults([]);
+    setProviderStatuses([]);
+    try {
+      const response: unknown = await chrome.runtime.sendMessage({
+        type: 'EXTERNAL_SUBTITLE_SEARCH',
+        query: trimmed,
+        languageFilter,
+      });
+      if (token !== searchTokenRef.current) {
+        return;
+      }
+      if (!isExternalSubtitleSearchResponse(response)) {
+        setSearchError('Không tìm được phụ đề. Thử lại.');
+        return;
+      }
+      if (!response.ok) {
+        setSearchError('Nhập tên phim để tìm.');
+        return;
+      }
+      setSearchResults(response.results);
+      setProviderStatuses(response.providers);
+    } catch {
+      if (token === searchTokenRef.current) {
+        setSearchError('Không tìm được phụ đề. Thử lại.');
+      }
+    } finally {
+      if (token === searchTokenRef.current) {
+        setSearching(false);
+      }
+    }
+  }, [languageFilter, query]);
+
+  const downloadResult = useCallback(
+    async (result: ExternalSubtitleSearchResult, slot: ExternalSubtitleSlot) => {
+      if (downloading !== null) {
+        return;
+      }
+      setDownloading({ id: result.id, slot });
+      setLoadingSlot(slot);
+      setError(null);
+      setRemoteEntries(null);
+      setRemoteZipName(null);
+      try {
+        const response: unknown = await chrome.runtime.sendMessage({
+          type: 'EXTERNAL_SUBTITLE_DOWNLOAD',
+          result,
+        });
+        if (!isExternalSubtitleDownloadResponse(response)) {
+          setError('Không tải được phụ đề. Thử lại.');
+          return;
+        }
+        if (!response.ok) {
+          setError(externalSubtitleProviderErrorCopy(response.error));
+          return;
+        }
+        if (response.kind === 'track') {
+          setZipEntries(null);
+          setZipName(null);
+          onTrackChange(slot, response.track);
+          return;
+        }
+        setZipEntries(null);
+        setZipName(null);
+        setRemoteEntries(response.entries);
+        setRemoteZipName(result.name);
+        setZipSlot(slot);
+        setOpen(true);
+      } catch {
+        setError('Không tải được phụ đề. Thử lại.');
+      } finally {
+        setDownloading(null);
+        setLoadingSlot(null);
+      }
+    },
+    [downloading, onTrackChange],
+  );
+
   const extensionTheme: ResolvedTheme = resolveTheme(
     settings.theme,
     prefersDark,
@@ -755,6 +1045,18 @@ export function ExternalSubtitleSurface({
     OFFSET_SLIDER_LIMIT_SECONDS,
     Math.max(-OFFSET_SLIDER_LIMIT_SECONDS, clampedOffset),
   );
+  const buttonVisibility = resolveExternalSubtitleButtonVisibility({
+    pointerOverVideo,
+    buttonHovered,
+    popoverHovered,
+    popoverOpen: open,
+    focusWithin,
+    videoFocused,
+  });
+  const isInsideButtonOrPopover = (node: EventTarget | null): boolean =>
+    node instanceof Node &&
+    ((buttonRef.current?.contains(node) ?? false) ||
+      (popoverRef.current?.contains(node) ?? false));
 
   return (
     <div
@@ -763,6 +1065,16 @@ export function ExternalSubtitleSurface({
         extensionTheme === 'dark' && 'dark',
       )}
       data-theme-style={settings.themeStyle}
+      onBlur={(event) => {
+        if (!isInsideButtonOrPopover(event.relatedTarget)) {
+          setFocusWithin(false);
+        }
+      }}
+      onFocus={(event) => {
+        if (isInsideButtonOrPopover(event.target)) {
+          setFocusWithin(true);
+        }
+      }}
       style={styleVariables}
     >
       {hasOverlay ? (
@@ -796,7 +1108,12 @@ export function ExternalSubtitleSurface({
         aria-expanded={open}
         aria-haspopup="dialog"
         aria-label="Phụ đề"
-        className="pointer-events-auto absolute z-[2] flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full border-2 border-foreground bg-card/95 p-0 text-card-foreground shadow-[2px_2px_0_0_var(--foreground)] backdrop-blur-sm transition-colors hover:bg-muted active:translate-y-px active:shadow-none focus-visible:border-ring focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+        className={cn(
+          'absolute z-[2] flex size-14 shrink-0 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl border-2 border-foreground/25 bg-card/90 p-0 text-card-foreground shadow-[2px_2px_0_0_var(--foreground)] backdrop-blur-md transition-opacity duration-150 hover:border-foreground hover:bg-card active:translate-y-px active:shadow-none focus-visible:border-ring focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
+          buttonVisibility.interactive
+            ? 'pointer-events-auto opacity-100'
+            : 'pointer-events-none opacity-0',
+        )}
         onClick={(event) => {
           event.stopPropagation();
           setOpen((previous) => {
@@ -804,6 +1121,8 @@ export function ExternalSubtitleSurface({
               setError(null);
               setZipEntries(null);
               setZipName(null);
+              setRemoteEntries(null);
+              setRemoteZipName(null);
               pickLoadSlot('primary');
             }
             return !previous;
@@ -836,16 +1155,24 @@ export function ExternalSubtitleSurface({
         }}
         onKeyDown={(event) => event.stopPropagation()}
         onPointerDown={(event) => event.stopPropagation()}
+        onPointerEnter={() => setButtonHovered(true)}
+        onPointerLeave={() => setButtonHovered(false)}
         ref={buttonRef}
         style={{
           top: 'calc(var(--riff-es-top, 0px) + 8px)',
-          left: 'calc(var(--riff-es-left, 0px) + var(--riff-es-width, 0px) - 8px)',
-          transform: 'translateX(-100%)',
+          left: 'var(--riff-es-center-x, calc(var(--riff-es-left, 0px) + var(--riff-es-width, 0px) - 8px))',
+          transform: 'translateX(-50%)',
         }}
         title="Phụ đề"
         type="button"
       >
-        <Captions aria-hidden="true" className="size-4" />
+        <Captions
+          aria-hidden="true"
+          className="size-5 shrink-0 text-primary"
+        />
+        <span className="whitespace-nowrap text-[10px] leading-none font-black">
+          Phụ đề
+        </span>
       </button>
 
       {open ? (
@@ -882,11 +1209,13 @@ export function ExternalSubtitleSurface({
           }}
           onKeyDown={(event) => event.stopPropagation()}
           onPointerDown={(event) => event.stopPropagation()}
+          onPointerEnter={() => setPopoverHovered(true)}
+          onPointerLeave={() => setPopoverHovered(false)}
           ref={popoverRef}
           role="dialog"
           style={{
-            top: 'max(8px, min(calc(var(--riff-es-top, 0px) + 44px), calc(100vh - 300px)))',
-            left: 'max(8px, min(calc(var(--riff-es-left, 0px) + var(--riff-es-width, 0px) - 300px), calc(100vw - 308px)))',
+            top: 'max(8px, min(calc(var(--riff-es-top, 0px) + 72px), calc(100vh - 300px)))',
+            left: 'max(8px, min(calc(var(--riff-es-center-x, 150px) - 150px), calc(100vw - 308px)))',
           }}
         >
           <div className="flex items-center justify-between gap-2">
@@ -1084,6 +1413,229 @@ export function ExternalSubtitleSurface({
             ) : null}
           </div>
 
+          <div className="flex flex-col gap-1.5 rounded-md border-2 border-foreground/15 bg-muted/40 px-2 py-1.5">
+            <div className="flex min-w-0 items-center gap-1">
+              <Input
+                aria-label="Tên phim để tìm phụ đề"
+                className="h-7 min-w-0 flex-1 border-2 border-foreground text-[11px] font-bold"
+                maxLength={EXTERNAL_SUBTITLE_MAX_QUERY_LENGTH}
+                onChange={(event) => {
+                  queryEditedRef.current = true;
+                  setQuery(event.currentTarget.value);
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') {
+                    event.preventDefault();
+                    void runSearch();
+                  }
+                }}
+                placeholder="Tên phim"
+                value={query}
+              />
+              <Select
+                items={EXTERNAL_SUBTITLE_FILTER_OPTIONS}
+                onValueChange={(next) => {
+                  if (typeof next === 'string') {
+                    setLanguageFilter(next);
+                  }
+                }}
+                value={languageFilter}
+              >
+                <SelectTrigger
+                  aria-label="Lọc ngôn ngữ phụ đề"
+                  className="h-7 w-[78px] shrink-0 border-2 border-foreground px-1.5 text-[10px] font-black"
+                  size="sm"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {EXTERNAL_SUBTITLE_FILTER_OPTIONS.map((option) => (
+                    <SelectItem
+                      className="text-[11px] font-bold"
+                      key={option.value}
+                      value={option.value}
+                    >
+                      {option.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Button
+                aria-label="Tìm phụ đề"
+                className="h-7 shrink-0 gap-1 px-2 text-[11px] font-black"
+                disabled={searching}
+                onClick={() => void runSearch()}
+                size="sm"
+                type="button"
+              >
+                {searching ? (
+                  <Loader2
+                    aria-hidden="true"
+                    className="size-3.5 animate-spin"
+                  />
+                ) : (
+                  <Search aria-hidden="true" className="size-3.5" />
+                )}
+                Tìm
+              </Button>
+            </div>
+
+            {!settings.providers.subdl && !settings.providers.opensubtitles ? (
+              <p className="text-[10px] leading-tight font-bold text-muted-foreground">
+                Chưa có key: vẫn tìm bằng MySubs và OpenSubtitles v3.
+              </p>
+            ) : null}
+
+            {searching ? (
+              <p
+                className="text-[10px] leading-tight font-bold text-muted-foreground"
+                role="status"
+              >
+                Đang tìm trên các nguồn…
+              </p>
+            ) : null}
+
+            {searchError !== null ? (
+              <p
+                className="text-[10px] leading-tight font-bold text-destructive"
+                role="alert"
+              >
+                {searchError}
+              </p>
+            ) : null}
+
+            {providerStatuses.length > 0 ? (
+              <ul
+                aria-label="Trạng thái từng nguồn"
+                className="flex flex-col gap-0.5"
+              >
+                {providerStatuses.map((status) => {
+                  const copy = externalSubtitleProviderStatusCopy(status);
+                  return (
+                    <li
+                      className={cn(
+                        'flex min-w-0 items-baseline gap-1 text-[10px] leading-tight font-bold',
+                        status.state === 'error'
+                          ? 'text-destructive'
+                          : 'text-muted-foreground',
+                      )}
+                      key={status.provider}
+                    >
+                      <span className="shrink-0 font-black text-foreground">
+                        {EXTERNAL_SUBTITLE_PROVIDER_LABELS[status.provider]}
+                      </span>
+                      <span className="min-w-0 truncate" title={copy}>
+                        {copy}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : null}
+
+            {searchResults.length > 0 ? (
+              <div className="flex flex-col gap-1">
+                <span className="text-[10px] font-black tracking-[0.08em] text-muted-foreground uppercase">
+                  Kết quả ({searchResults.length})
+                </span>
+                <ul
+                  aria-label="Kết quả phụ đề"
+                  className="flex max-h-44 flex-col gap-1 overflow-y-auto pr-0.5"
+                >
+                  {searchResults.map((result) => {
+                    const downloads = formatExternalSubtitleDownloads(
+                      result.downloads,
+                    );
+                    const busy = downloading?.id === result.id;
+                    const providerLabel =
+                      EXTERNAL_SUBTITLE_PROVIDER_LABELS[result.provider];
+                    const languageLabel = externalSubtitleLanguageLabel(
+                      result.language,
+                    );
+                    return (
+                      <li
+                        className="flex flex-col gap-0.5 rounded-md border-2 border-foreground/15 bg-card px-1.5 py-1"
+                        key={`${result.provider}:${result.id}`}
+                      >
+                        <div className="flex min-w-0 items-center gap-1">
+                          <Badge
+                            className="h-4 max-w-[104px] shrink-0 truncate px-1.5 text-[10px] font-black"
+                            title={providerLabel}
+                            variant="secondary"
+                          >
+                            {providerLabel}
+                          </Badge>
+                          <Badge
+                            className="h-4 max-w-[88px] shrink-0 truncate px-1.5 text-[10px] font-black"
+                            title={languageLabel}
+                            variant="outline"
+                          >
+                            {languageLabel}
+                          </Badge>
+                          {downloads !== null ? (
+                            <span className="ml-auto flex shrink-0 items-center gap-0.5 text-[10px] font-bold text-muted-foreground">
+                              <Download
+                                aria-hidden="true"
+                                className="size-3"
+                              />
+                              {downloads}
+                            </span>
+                          ) : null}
+                        </div>
+                        <div className="flex min-w-0 items-center gap-1">
+                          <span
+                            className="min-w-0 flex-1 truncate text-[11px] font-bold"
+                            title={result.name}
+                          >
+                            {result.name}
+                          </span>
+                          <Button
+                            aria-label={`Chọn làm phụ đề chính: ${result.name}`}
+                            className="h-6 shrink-0 px-1.5 text-[10px] font-black"
+                            disabled={downloading !== null}
+                            onClick={() =>
+                              void downloadResult(result, 'primary')
+                            }
+                            size="xs"
+                            type="button"
+                            variant="default"
+                          >
+                            {busy && downloading?.slot === 'primary' ? (
+                              <Loader2
+                                aria-hidden="true"
+                                className="size-3 animate-spin"
+                              />
+                            ) : null}
+                            Chính
+                          </Button>
+                          <Button
+                            aria-label={`Chọn làm phụ đề phụ: ${result.name}`}
+                            className="h-6 shrink-0 px-1.5 text-[10px] font-black"
+                            disabled={downloading !== null}
+                            onClick={() =>
+                              void downloadResult(result, 'secondary')
+                            }
+                            size="xs"
+                            type="button"
+                            variant="outline"
+                          >
+                            {busy && downloading?.slot === 'secondary' ? (
+                              <Loader2
+                                aria-hidden="true"
+                                className="size-3 animate-spin"
+                              />
+                            ) : null}
+                            Phụ
+                          </Button>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            ) : null}
+          </div>
+
           {track !== null || secondaryTrack !== null ? (
             <div className="flex flex-col gap-1.5 rounded-md border-2 border-foreground/15 bg-muted/40 px-2 py-1.5">
               <div className="flex min-w-0 items-center justify-between gap-2">
@@ -1267,6 +1819,46 @@ export function ExternalSubtitleSurface({
               />
               <span className="min-w-0 flex-1">{saveError}</span>
             </p>
+          ) : null}
+
+          {remoteEntries !== null ? (
+            <div className="flex flex-col gap-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[11px] font-black tracking-[0.08em] text-muted-foreground uppercase">
+                  Chọn file trong ZIP cho dòng{' '}
+                  {zipSlot === 'primary' ? 'chính' : 'phụ'}
+                </p>
+                <span className="shrink-0 text-[10px] font-bold text-muted-foreground">
+                  {remoteEntries.length} file
+                </span>
+              </div>
+              {remoteZipName !== null ? (
+                <p className="truncate text-[10px] font-bold text-muted-foreground">
+                  {remoteZipName}
+                </p>
+              ) : null}
+              <ul className="flex max-h-40 flex-col gap-1 overflow-y-auto">
+                {remoteEntries.map((entry) => (
+                  <li key={entry.name}>
+                    <Button
+                      className="h-7 w-full justify-start gap-1.5 px-2 text-left"
+                      onClick={() => chooseRemoteEntry(entry)}
+                      size="xs"
+                      type="button"
+                      variant="outline"
+                    >
+                      <FileText
+                        aria-hidden="true"
+                        className="size-3.5 shrink-0"
+                      />
+                      <span className="min-w-0 flex-1 truncate text-[11px] font-bold">
+                        {entry.name}
+                      </span>
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            </div>
           ) : null}
 
           {zipEntries !== null ? (

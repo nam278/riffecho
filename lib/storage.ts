@@ -29,6 +29,10 @@
 
 import { z } from 'zod';
 
+import {
+  externalSubtitleKey as externalSubtitleKeyName,
+  type ExternalSubtitleKeyProvider,
+} from './external-subtitle-providers';
 import { fnv1a } from './hash';
 import { KITTEN_TTS_DEFAULT_VOICE } from './kitten-tts/core';
 import {
@@ -396,6 +400,13 @@ export function progressKey(videoId: string): string {
 /** Per-provider API key; kept out of the index and never synced. */
 export function aiKey(providerId: string): string {
   return `${AI_KEY_PREFIX}${providerId}`;
+}
+
+/** Local, unsynced key for an online external-subtitle source (`subdl:key`). */
+export function externalSubtitleKey(
+  provider: ExternalSubtitleKeyProvider,
+): string {
+  return externalSubtitleKeyName(provider);
 }
 
 /** Whether a storage key belongs to the per-provider API key namespace. */
@@ -1070,6 +1081,15 @@ export type RiffStorage = {
   getAiKey(providerId: string): Promise<string | null>;
   /** Save a provider API key; null/empty removes it. */
   setAiKey(providerId: string, key: string | null): Promise<void>;
+  /** Read an online external-subtitle provider key; null when missing/empty. */
+  getExternalSubtitleKey(
+    provider: ExternalSubtitleKeyProvider,
+  ): Promise<string | null>;
+  /** Save/remove an online external-subtitle provider key (local only). */
+  setExternalSubtitleKey(
+    provider: ExternalSubtitleKeyProvider,
+    key: string | null,
+  ): Promise<void>;
   /** Read a video's AI translation cache; expired/invalid data is dropped. */
   getAiTranslations(videoId: string): Promise<AiTranslationCache | null>;
   /**
@@ -1730,6 +1750,49 @@ export function createRiffStorage(
     await ensureConfigured();
     await serialize(async () => {
       const storageKey = aiKey(providerId);
+      const value = key?.trim() ?? '';
+      if (value.length === 0) {
+        await area.remove(storageKey);
+        return;
+      }
+      await area.set({ [storageKey]: value });
+    });
+  }
+
+  async function getExternalSubtitleKey(
+    provider: ExternalSubtitleKeyProvider,
+  ): Promise<string | null> {
+    await ensureConfigured();
+    const storageKey = externalSubtitleKey(provider);
+    return serialize(async () => {
+      let raw: unknown;
+      try {
+        raw = await readValue(storageKey);
+      } catch (error) {
+        throw new StorageReadError(storageKey, error);
+      }
+      if (typeof raw !== 'string') {
+        if (raw !== undefined) {
+          try {
+            await area.remove(storageKey);
+          } catch {
+            // Best effort; the next read retries the cleanup.
+          }
+        }
+        return null;
+      }
+      const value = raw.trim();
+      return value.length > 0 ? value : null;
+    });
+  }
+
+  async function setExternalSubtitleKey(
+    provider: ExternalSubtitleKeyProvider,
+    key: string | null,
+  ): Promise<void> {
+    await ensureConfigured();
+    await serialize(async () => {
+      const storageKey = externalSubtitleKey(provider);
       const value = key?.trim() ?? '';
       if (value.length === 0) {
         await area.remove(storageKey);
@@ -2430,6 +2493,8 @@ export function createRiffStorage(
     watchSettings,
     getAiKey,
     setAiKey,
+    getExternalSubtitleKey,
+    setExternalSubtitleKey,
     getAiTranslations,
     putAiTranslations,
     clearAiTranslations,

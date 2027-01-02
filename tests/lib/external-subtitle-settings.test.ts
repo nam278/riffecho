@@ -89,6 +89,32 @@ describe('external subtitle settings slice', () => {
     ).toBe(false);
   });
 
+  it('carries per-provider key presence without ever exposing the keys', () => {
+    const settings = pickExternalSubtitleSettings(
+      { ...DEFAULT_SETTINGS, externalSubtitle: false },
+      'sig',
+      true,
+      { subdl: true, opensubtitles: false },
+    );
+    expect(settings.providers).toEqual({
+      subdl: true,
+      opensubtitles: false,
+    });
+    expect(settings).not.toHaveProperty('subdlKey');
+    expect(settings).not.toHaveProperty('opensubtitlesKey');
+    expect(JSON.stringify(settings)).not.toContain('keyValue');
+    expect(isExternalSubtitleSettings(settings)).toBe(true);
+    expect(
+      isExternalSubtitleSettings({ ...settings, providers: { subdl: 'yes' } }),
+    ).toBe(false);
+    expect(
+      sameExternalSubtitleSettings(settings, {
+        ...settings,
+        providers: { subdl: false, opensubtitles: false },
+      }),
+    ).toBe(false);
+  });
+
   it('compares every slice field, including the nested style and lookup', () => {
     const settings = sample();
     expect(sameExternalSubtitleSettings(settings, sample())).toBe(true);

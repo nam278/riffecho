@@ -13,6 +13,11 @@ RiffEcho handles, where it goes, and the choices you have.
 ## In short
 
 - Learning data stays on your device.
+- Online external-subtitle search runs only when you press **Tìm** in the
+  **Phụ đề** popover on a non-YouTube page: the movie/page title and language
+  filter go to SubDL, OpenSubtitles, MySubs and OpenSubtitles v3 (plus Cinemeta
+  to look up an IMDb id); choosing a result downloads it from that source's
+  host. Local subtitle files are never uploaded.
 - RiffEcho sends text off your device only for the features you choose: word
   lookup, AI translation, sentence explanation, the comprehension quiz,
   `/btw` chat (in the panel or the popup), **Mẫu câu** lessons, and optional
@@ -63,7 +68,9 @@ RiffEcho uses `chrome.storage.local` (and `localStorage` for the theme mirror) t
   the open panel;
 - your own AI credentials, if you add them, in the extension's trusted local
   storage: the OpenCode Go or Google Gemini API key and, for a custom
-  OpenAI-compatible endpoint, its Base URL and optional API key;
+  OpenAI-compatible endpoint, its Base URL and optional API key; if you add
+  them for online external-subtitle search, your SubDL and OpenSubtitles API
+  keys (`subdl:key`, `opensubtitles:key`, local only, never synced or logged);
 - AI caches, cleared by **Xoá cache AI** in Settings: subtitle translations
   (up to 30 days, capped at 50 videos and 2,000 entries per video; on mobile
   up to 90 days, 100 videos and 10,000 entries per video) and answers for
@@ -88,7 +95,11 @@ RiffEcho uses `chrome.storage.local` (and `localStorage` for the theme mirror) t
 - the optional Kitten TTS 2 Nano model (seven static files, about 29 MB total)
   in the browser's local IndexedDB store (`riffecho-kitten-tts`), only after you
   press **Tải model Kitten**. It is not learner data; **Xoá model Kitten**
-  removes it.
+  removes it;
+- external subtitles you choose to load or download for a non-YouTube page and
+  its timing offset, in the extension's own local IndexedDB store
+  (`riffecho-external-subtitle`), keyed by the page URL; cleared per page from
+  the subtitle popover or with **Xoá phụ đề đã lưu** in Settings.
 
 Dictation sessions stay in the panel's memory. Practice takes, live transcripts,
 Check diffs and attempts also stay in panel memory; they are not written to
@@ -197,6 +208,22 @@ services needed for the features you use:
   device only. **Chép prompt cho AI khác** builds a prompt on the device (title,
   channel, video link and caption excerpts) and copies it to your clipboard; it
   sends nothing.
+- **External subtitles (extension only, on a tap).** On a non-YouTube page with
+  an HTML5 `<video>`, opening the **Phụ đề** popover sends nothing. When you
+  press **Tìm**, the movie/page title in the search box and the selected
+  language filter are sent to the online sources: SubDL (`api.subdl.com`, with
+  your saved SubDL key when you added one), OpenSubtitles official
+  (`api.opensubtitles.com`, with your saved OpenSubtitles key when you added
+  one), MySubs (`mysubs.org`) and OpenSubtitles v3
+  (`opensubtitles-v3.strem.io`); the last one first asks Cinemeta
+  (`v3-cinemeta.strem.io`) to find the IMDb id for that title. When you choose
+  a search result, RiffEcho downloads the subtitle file from the source's
+  download host (`dl.subdl.com`, `*.opensubtitles.com`, `mysubs.org`,
+  `*.strem.io`); OpenSubtitles official also exchanges the chosen file id at
+  `api.opensubtitles.com/api/v1/download` for a temporary link using your key.
+  No page content, local subtitle file, video or audio is sent by this feature.
+  The chosen subtitle and offset are stored locally (see above) and are never
+  uploaded.
 - **TinyASR model download (optional).** When you turn on **Dùng TinyASR** or
   press **Tải model TinyASR** in Settings → Luyện tập (extension or mobile),
   RiffEcho requests two static files from
@@ -410,7 +437,8 @@ modes and the default setting still stop audio in the background.
 
 ## Permissions
 
-- **`storage`** — save settings, saved videos, progress, and local caches.
+- **`storage`** — save settings, saved videos, progress, and local caches; the
+  optional SubDL/OpenSubtitles external-subtitle keys stay local and unsynced.
 - **`sidePanel`** — show RiffEcho's main UI in Chrome's side panel. On a YouTube
   watch page you can instead dock the same panel beside the video from the
   toolbar popup (**Hiện trên trang**); only one panel runs at a time. The popup
@@ -435,26 +463,43 @@ modes and the default setting still stop audio in the background.
   voice transcription with your own Google Gemini (AI Studio) key. Live audio
   and TTS output are not stored. Practice Check runs its word-level diff
   locally and sends nothing.
+- **`api.subdl.com` / `dl.subdl.com`** — online external-subtitle search (with
+  your optional SubDL key) and subtitle file downloads when you choose a SubDL
+  result.
+- **`*.opensubtitles.com`** — online external-subtitle search/download with
+  your optional OpenSubtitles API key when you choose that source.
+- **`mysubs.org`** — keyless MySubs subtitle search and file download when you
+  choose a MySubs result.
+- **`*.strem.io`** (`opensubtitles-v3.strem.io`, `v3-cinemeta.strem.io` and
+  subtitle download shards such as `subs5.strem.io`) — keyless OpenSubtitles v3
+  subtitle search, Cinemeta IMDb lookup and file download when you choose a
+  result.
 - **Custom OpenAI-compatible endpoint (optional)** — declared through
   `optional_host_permissions` for HTTPS hosts and local HTTP (`localhost`,
   `127.0.0.1`). RiffEcho asks for one origin when you press **Lưu endpoint**; the
   permission is not granted until you approve it, and requests go only to that
   saved origin.
-- **Content script on all sites** — optional page-wide lookup. It reacts only to
-  your text selection when the feature is enabled and does not read or modify page
-  content otherwise. Turn it off in **Settings → Chung**.
+- **Content script on all sites** — optional page-wide lookup and the
+  extension-only external subtitle button/overlay on non-YouTube pages. On a
+  page with an HTML5 video it reads the video's position/clock and page title
+  metadata to offer subtitles, and page-wide lookup reacts only to your text
+  selection when enabled; otherwise it does not read or modify page content.
+  Turn page-wide lookup off in **Settings → Chung** or external subtitles off in
+  **Settings → Hiển thị → Phụ đề**.
 - **No remote code.** All JavaScript is bundled in the extension package. AI
   responses are data, not code.
 
 ## Third parties
 
 YouTube (Google), `dictionaryapi.dev`, Google Gemini, Hugging Face (Kitten TTS
-model download), your configured AI provider and — in the mobile app only —
+model download), SubDL, OpenSubtitles, MySubs, Stremio (OpenSubtitles v3 and
+Cinemeta), your configured AI provider and — in the mobile app only —
 Google Search and the news publishers whose pages you open have their own
 privacy policies. RiffEcho does not control them. If you use AI features,
 your text and credentials are processed by that provider (OpenCode Go or Google
 Gemini under your account, or the endpoint you chose) to return the result you
-requested.
+requested; online subtitle providers receive only the search/download requests
+you trigger.
 
 ## Children
 

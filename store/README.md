@@ -58,8 +58,12 @@ Everything needed to submit **RiffEcho 1.49.1** to the Chrome Web Store.
   model download from `raw.githubusercontent.com` and the optional Kitten TTS
   model download from `huggingface.co`, the local IndexedDB model caches in both
   apps, the `offscreen` permission for local Kitten synthesis, sentence
-  explanation, the 3-question quiz and `/btw` voice input using the same Máy
-  nghe engine (Gemini Live only when **Ưu tiên AI** is on). It also covers the
+  explanation, the 3-question quiz, `/btw` voice input using the same Máy
+  nghe engine (Gemini Live only when **Ưu tiên AI** is on), and the
+  extension-only external subtitles on non-YouTube HTML5 video pages (local file
+  load, online search via SubDL/OpenSubtitles/MySubs/OpenSubtitles v3 +
+  Cinemeta, optional SubDL/OpenSubtitles keys stored locally, downloaded files
+  in the local `riffecho-external-subtitle` IndexedDB store). It also covers the
   mobile app;
   its **Trình duyệt dịch** reading paths are declared in the "Mobile app —
   reading" section of `privacy-policy.md`/`privacy-policy.html` (mirrored for

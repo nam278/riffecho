@@ -67,24 +67,33 @@ Markdown tables into the 1,000-character dashboard fields.
   live text — Chrome/OS on-device by default, optional TinyASR on-device engine
   and optional Gemini; watch and the 3-question quiz, dictation, optional AI
   lessons of phrases and grammar, bilingual subtitles, lookup and sentence
-  explanation, optional Google pronunciation and quick AI chat).
+  explanation, optional Google pronunciation and quick AI chat); extension-only
+  external subtitles on other HTML5 video pages (local file, online search,
+  song sub, AI translation) are part of the same experience.
 - **Permission justifications:** `storage`, `sidePanel`, `offscreen` (local
   Kitten TTS synthesis only when the speaker is pressed and its model is already
   downloaded), YouTube, `dictionaryapi.dev`, `opencode.ai`,
-  `generativelanguage.googleapis.com`, the `<all_urls>` content script, and the
-  existing `optional_host_permissions` origin `https://raw.githubusercontent.com/*`
-  requested only on the TinyASR download click. Explain that page-wide lookup is
-  opt-out and only reads selected text.
+  `generativelanguage.googleapis.com`, the external-subtitle hosts
+  (`api.subdl.com`, `dl.subdl.com`, `*.opensubtitles.com`, `mysubs.org`,
+  `*.strem.io` for OpenSubtitles v3/Cinemeta/download shards), the `<all_urls>`
+  content script (page-wide lookup + external subtitle button/overlay on
+  non-YouTube pages), and the existing `optional_host_permissions` origin
+  `https://raw.githubusercontent.com/*` requested only on the TinyASR download
+  click. Explain that page-wide lookup is opt-out and only reads selected text.
 - **Data usage:** check **Authentication information**, **Personal
   communications**, **User activity**, and **Website content**. Personal
   communications also covers live Luyện and `/btw` voice microphone audio and the
   spoken /btw question; Website content also
   covers lookup text sent to Google TTS when enabled, the selected phrase -
   and optional self-declared CEFR level - sent for sentence explanation, up to
-  5 viewed sentences sent for the quiz, and the title, channel, caption part
-  and, for **Thêm câu**, lesson lines that **Mẫu câu** sends on a tap. TinyASR's and Kitten TTS's model downloads send no learner content
-  (standard connection metadata to GitHub / Hugging Face only). Do not check PII,
-  health, financial, location, or web history.
+  5 viewed sentences sent for the quiz, the title, channel, caption part
+  and, for **Thêm câu**, lesson lines that **Mẫu câu** sends on a tap, and the
+  movie/page title + language filter an external-subtitle search sends to
+  SubDL/OpenSubtitles/MySubs/OpenSubtitles v3/Cinemeta on **Tìm** or a result
+  download (local files are never uploaded). TinyASR's and Kitten TTS's model
+  downloads send no learner content (standard connection metadata to GitHub /
+  Hugging Face only). Do not check PII, health, financial, location, or web
+  history.
 - **Remote code:** No.
 - Certify: no sale, no ads, no creditworthiness/lending, no human reading
   outside support/security/legal, Limited Use compliance.
@@ -99,10 +108,10 @@ Markdown tables into the 1,000-character dashboard fields.
 ## 5. Submit for review
 
 1. Click **Submit for review**.
-2. Watch the developer email for questions. The `<all_urls>` content script,
-   the five outbound text paths and the opt-in live audio path are the most
-   likely review questions; the justifications in `store/privacy-practices.md`
-   answer them.
+2. Watch the developer email for questions. The `<all_urls>` content script
+   (page-wide lookup + external subtitles), the outbound text paths and the
+   opt-in live audio path are the most likely review questions; the
+   justifications in `store/privacy-practices.md` answer them.
 3. If rejected, fix the flagged issue, bump the version if the package changes,
    rebuild, re-zip, and resubmit.
 
@@ -141,6 +150,13 @@ Markdown tables into the 1,000-character dashboard fields.
    TinyASR works once its model is downloaded. Plan the AI
    features as optional, not required for the core test.
 6. No account, login, payment or invite code.
+7. External subtitles (extension only): open any non-YouTube page with an
+   HTML5 video, click the **Phụ đề** tile over the video, load a local
+   `.srt`/`.vtt`/`.zip` file or press **Tìm** in the popover. Opening the
+   popover sends no request; MySubs and OpenSubtitles v3 work without a key,
+   and optional SubDL/OpenSubtitles keys live in Settings → Hiển thị → Phụ đề.
+   The chosen subtitle and offset stay in the extension's local IndexedDB and
+   clear in the popover or with **Xoá phụ đề đã lưu**.
 
 ## 5.1. Manual QA — v1.49 (required before upload)
 

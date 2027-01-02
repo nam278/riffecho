@@ -30,12 +30,20 @@ export type ExternalSubtitleSettings = {
   style: PageSubtitleStyle;
   /** Same lookup slice the page-wide overlay and page subtitle use. */
   lookup: PageLookupSettings;
+  /** Key presence only; the keys themselves never leave the background. */
+  providers: ExternalSubtitleProviderKeys;
+};
+
+export type ExternalSubtitleProviderKeys = {
+  subdl: boolean;
+  opensubtitles: boolean;
 };
 
 export function pickExternalSubtitleSettings(
   settings: Settings,
   aiSignature = '',
   aiConfigured = false,
+  providers: Partial<ExternalSubtitleProviderKeys> = {},
 ): ExternalSubtitleSettings {
   return {
     enabled: settings.externalSubtitle,
@@ -47,6 +55,10 @@ export function pickExternalSubtitleSettings(
       background: { ...settings.pageSubtitleStyle.background },
     },
     lookup: pickPageLookupSettings(settings, aiSignature, aiConfigured),
+    providers: {
+      subdl: providers.subdl === true,
+      opensubtitles: providers.opensubtitles === true,
+    },
   };
 }
 
@@ -63,7 +75,10 @@ export function isExternalSubtitleSettings(
       value.theme === 'system') &&
     isThemeStyle(value.themeStyle) &&
     isPageSubtitleStyle(value.style) &&
-    isPageLookupSettings(value.lookup)
+    isPageLookupSettings(value.lookup) &&
+    isRecord(value.providers) &&
+    typeof value.providers.subdl === 'boolean' &&
+    typeof value.providers.opensubtitles === 'boolean'
   );
 }
 
@@ -76,7 +91,9 @@ export function sameExternalSubtitleSettings(
     left.theme === right.theme &&
     left.themeStyle === right.themeStyle &&
     samePageSubtitleStyle(left.style, right.style) &&
-    samePageLookupSettings(left.lookup, right.lookup)
+    samePageLookupSettings(left.lookup, right.lookup) &&
+    left.providers.subdl === right.providers.subdl &&
+    left.providers.opensubtitles === right.providers.opensubtitles
   );
 }
 

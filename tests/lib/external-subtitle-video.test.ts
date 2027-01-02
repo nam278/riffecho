@@ -3,7 +3,10 @@ import { describe, expect, it } from 'vitest';
 import {
   EXTERNAL_SUBTITLE_MIN_VIDEO_HEIGHT,
   EXTERNAL_SUBTITLE_MIN_VIDEO_WIDTH,
+  isPointInExternalSubtitleRect,
   pickExternalSubtitleVideo,
+  resolveExternalSubtitleButtonVisibility,
+  type ExternalSubtitleButtonVisibilityInput,
   type ExternalSubtitleVideoCandidate,
 } from '@/lib/external-subtitle-video';
 
@@ -82,5 +85,59 @@ describe('pickExternalSubtitleVideo', () => {
         candidate('second'),
       ]),
     ).toBe('first');
+  });
+});
+
+function visibilityInput(
+  overrides: Partial<ExternalSubtitleButtonVisibilityInput> = {},
+): ExternalSubtitleButtonVisibilityInput {
+  return {
+    pointerOverVideo: false,
+    buttonHovered: false,
+    popoverHovered: false,
+    popoverOpen: false,
+    focusWithin: false,
+    videoFocused: false,
+    ...overrides,
+  };
+}
+
+describe('external subtitle button hover visibility', () => {
+  it('hides the button (and its pointer events) when nothing is hovered or focused', () => {
+    expect(resolveExternalSubtitleButtonVisibility(visibilityInput())).toEqual({
+      visible: false,
+      interactive: false,
+    });
+  });
+
+  it('shows on video hover, button/popover hover and keyboard focus', () => {
+    for (const input of [
+      visibilityInput({ pointerOverVideo: true }),
+      visibilityInput({ buttonHovered: true }),
+      visibilityInput({ popoverHovered: true }),
+      visibilityInput({ focusWithin: true }),
+      visibilityInput({ videoFocused: true }),
+    ]) {
+      expect(resolveExternalSubtitleButtonVisibility(input)).toEqual({
+        visible: true,
+        interactive: true,
+      });
+    }
+  });
+
+  it('stays visible while the popover is open even after the pointer leaves the video', () => {
+    expect(
+      resolveExternalSubtitleButtonVisibility(
+        visibilityInput({ popoverOpen: true }),
+      ),
+    ).toEqual({ visible: true, interactive: true });
+  });
+
+  it('checks pointer coordinates against the video rect edges', () => {
+    const rect = { left: 100, top: 50, right: 740, bottom: 410 };
+    expect(isPointInExternalSubtitleRect({ x: 100, y: 50 }, rect)).toBe(true);
+    expect(isPointInExternalSubtitleRect({ x: 740, y: 410 }, rect)).toBe(true);
+    expect(isPointInExternalSubtitleRect({ x: 99, y: 200 }, rect)).toBe(false);
+    expect(isPointInExternalSubtitleRect({ x: 500, y: 411 }, rect)).toBe(false);
   });
 });

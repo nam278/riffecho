@@ -81,6 +81,11 @@ import {
   isExternalSubtitleAiRequest,
 } from '../lib/external-subtitle-ai';
 import {
+  isExternalSubtitleDownloadRequest,
+  isExternalSubtitleKeyStorageKey,
+  isExternalSubtitleSearchRequest,
+} from '../lib/external-subtitle-providers';
+import {
   getRiffStorage,
   isAiKeyStorageKey,
 } from '../lib/storage';
@@ -109,6 +114,10 @@ import {
   createBackgroundExternalSubtitleAiHandlers,
   type ExternalSubtitleAiHandlers,
 } from './background/external-subtitle-ai';
+import {
+  createBackgroundExternalSubtitleProviderHandlers,
+  type ExternalSubtitleProviderHandlers,
+} from './background/external-subtitle-providers';
 
 let lastLookupSettings: PageLookupSettings | null = null;
 let lastPageSubtitleSettings: PageSubtitleSettings | null = null;
@@ -117,6 +126,8 @@ let lastInPagePanelSettings: InPagePanelSettings | null = null;
 let settingsBroadcastChain: Promise<void> = Promise.resolve();
 let externalSubtitleSavedHandlers: ExternalSubtitleSavedHandlers | null = null;
 let externalSubtitleAiHandlers: ExternalSubtitleAiHandlers | null = null;
+let externalSubtitleProviderHandlers: ExternalSubtitleProviderHandlers | null =
+  null;
 
 // Created lazily so importing the worker never touches IndexedDB until an
 // external-subtitle message actually arrives.
@@ -131,6 +142,12 @@ function externalSubtitleSaved(): ExternalSubtitleSavedHandlers {
 function externalSubtitleAi(): ExternalSubtitleAiHandlers {
   externalSubtitleAiHandlers ??= createBackgroundExternalSubtitleAiHandlers();
   return externalSubtitleAiHandlers;
+}
+
+function externalSubtitleProviders(): ExternalSubtitleProviderHandlers {
+  externalSubtitleProviderHandlers ??=
+    createBackgroundExternalSubtitleProviderHandlers();
+  return externalSubtitleProviderHandlers;
 }
 
 export default defineBackground(() => {
@@ -169,7 +186,12 @@ export default defineBackground(() => {
     const changedAiKey = Object.keys(changes).some((key) =>
       isAiKeyStorageKey(key),
     );
-    if (!changes.index && !changedAiKey) {
+    // An online-subtitle provider key changes the content script's
+    // `providers` flags (never the key value), so it relays the slice too.
+    const changedSubtitleKey = Object.keys(changes).some((key) =>
+      isExternalSubtitleKeyStorageKey(key),
+    );
+    if (!changes.index && !changedAiKey && !changedSubtitleKey) {
       return;
     }
     settingsBroadcastChain = settingsBroadcastChain.then(
@@ -387,6 +409,24 @@ function handleMessage(
     return true;
   }
 
+  // Online subtitle search/download (SubDL, OpenSubtitles, MySubs keyless,
+  // OpenSubtitles v3 keyless). Keys and host fetches stay in the background;
+  // the content script only sends the query text and the chosen result.
+  if (isExternalSubtitleSearchRequest(message)) {
+    void externalSubtitleProviders().search(message).then(
+      (response) => sendResponse(response),
+      () => sendResponse({ ok: false, error: 'invalid-query' }),
+    );
+    return true;
+  }
+  if (isExternalSubtitleDownloadRequest(message)) {
+    void externalSubtitleProviders().download(message).then(
+      (response) => sendResponse(response),
+      () => sendResponse({ ok: false, error: 'download-failed' }),
+    );
+    return true;
+  }
+
   // AI translation for the external subtitle second line. The content script
   // never sees the AI key; the background reuses the shared AI config and the
   // ai-answer cache (cleared with the rest of the AI cache).
@@ -533,11 +573,20 @@ async function readPageSubtitleSettings(): Promise<PageSubtitleSettings> {
 }
 
 async function readExternalSubtitleSettings(): Promise<ExternalSubtitleSettings> {
-  const index = await getRiffStorage().getIndex();
+  const storage = getRiffStorage();
+  const index = await storage.getIndex();
+  const [subdlKey, opensubtitlesKey] = await Promise.all([
+    storage.getExternalSubtitleKey('subdl').catch(() => null),
+    storage.getExternalSubtitleKey('opensubtitles').catch(() => null),
+  ]);
   return pickExternalSubtitleSettings(
     index.settings,
     await readAiSignature(index.settings),
     await probeBackgroundAiConfigured(),
+    {
+      subdl: subdlKey !== null,
+      opensubtitles: opensubtitlesKey !== null,
+    },
   );
 }
 
