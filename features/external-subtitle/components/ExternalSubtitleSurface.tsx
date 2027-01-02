@@ -498,7 +498,7 @@ export function ExternalSubtitleSurface({
         aria-expanded={open}
         aria-haspopup="dialog"
         aria-label="Phụ đề"
-        className="pointer-events-auto absolute z-[2] flex h-7 cursor-pointer items-center gap-1 rounded-full border-2 border-foreground bg-card/95 px-2 text-[11px] font-black text-card-foreground shadow-[2px_2px_0_0_var(--foreground)] backdrop-blur-sm transition-colors focus-visible:border-ring focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+        className="pointer-events-auto absolute z-[2] flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full border-2 border-foreground bg-card/95 p-0 text-card-foreground shadow-[2px_2px_0_0_var(--foreground)] backdrop-blur-sm transition-colors hover:bg-muted active:translate-y-px active:shadow-none focus-visible:border-ring focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
         onClick={(event) => {
           event.stopPropagation();
           setOpen((previous) => {
@@ -543,10 +543,10 @@ export function ExternalSubtitleSurface({
           left: 'calc(var(--riff-es-left, 0px) + var(--riff-es-width, 0px) - 8px)',
           transform: 'translateX(-100%)',
         }}
+        title="Phụ đề"
         type="button"
       >
-        <Captions aria-hidden="true" className="size-3" />
-        Phụ đề
+        <Captions aria-hidden="true" className="size-4" />
       </button>
 
       {open ? (
