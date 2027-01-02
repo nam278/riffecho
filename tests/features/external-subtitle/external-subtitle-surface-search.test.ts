@@ -76,6 +76,7 @@ describe('ExternalSubtitleSurface search input', () => {
           aiMode: false,
           aiSignature: '',
           offsetSeconds: 0,
+          secondaryOffsetSeconds: 0,
           onAiModeChange: () => {},
           onOffsetChange: () => {},
           onRemoveTrack: () => {},

@@ -50,6 +50,7 @@ function recordFixture(
     pageKey: 'https://films.example/watch/1',
     primary: track(),
     offsetSeconds: 1.2,
+    secondaryOffsetSeconds: 0,
     updatedAt: 1_000,
     ...overrides,
   };
@@ -72,6 +73,7 @@ describe('createExternalSubtitleSavedRecord', () => {
         pageKey: 'https://films.example/watch/1?ep=2',
         primary: { name: 'movie.srt', cues: track().cues },
         offsetSeconds: 1.3,
+        secondaryOffsetSeconds: 0,
         updatedAt: 5_000,
       },
     });
@@ -85,6 +87,53 @@ describe('createExternalSubtitleSavedRecord', () => {
       5_000,
     );
     expect(clamped.ok && clamped.record.offsetSeconds).toBe(3600);
+  });
+
+  it('stores the secondary offset clamped to 0.1 s steps and defaults it to 0', () => {
+    const both = createExternalSubtitleSavedRecord(
+      {
+        pageKey: 'https://films.example/watch/1',
+        primary: track(),
+        offsetSeconds: -1.2,
+        secondaryOffsetSeconds: 2.36,
+      },
+      5_000,
+    );
+    expect(both).toEqual({
+      ok: true,
+      record: {
+        version: 1,
+        pageKey: 'https://films.example/watch/1',
+        primary: track(),
+        offsetSeconds: -1.2,
+        secondaryOffsetSeconds: 2.4,
+        updatedAt: 5_000,
+      },
+    });
+    const clamped = createExternalSubtitleSavedRecord(
+      {
+        pageKey: 'https://films.example/watch/1',
+        primary: track(),
+        offsetSeconds: 0,
+        secondaryOffsetSeconds: -99_999,
+      },
+      5_000,
+    );
+    expect(clamped.ok && clamped.record.secondaryOffsetSeconds).toBe(-3600);
+
+    for (const bad of [Number.NaN, Number.POSITIVE_INFINITY, '1', null]) {
+      expect(
+        createExternalSubtitleSavedRecord(
+          {
+            pageKey: 'https://films.example/watch/1',
+            primary: track(),
+            offsetSeconds: 0,
+            secondaryOffsetSeconds: bad,
+          },
+          5_000,
+        ),
+      ).toEqual({ ok: false, error: 'invalid' });
+    }
   });
 
   it('rejects bad input and oversized tracks distinctly', () => {
@@ -170,18 +219,32 @@ describe('createExternalSubtitleSavedRecord', () => {
 });
 
 describe('parseExternalSubtitleSavedRecord', () => {
-  it('round-trips a valid record and normalizes page key and offset', () => {
+  it('round-trips a valid record and normalizes page key and both offsets', () => {
     const record = parseExternalSubtitleSavedRecord(
       recordFixture({
         pageKey: 'https://Films.Example/watch/1#frag',
         offsetSeconds: -12.34,
+        secondaryOffsetSeconds: 3.47,
       }),
     );
     expect(record).toEqual(
       recordFixture({
         pageKey: 'https://films.example/watch/1',
         offsetSeconds: -12.3,
+        secondaryOffsetSeconds: 3.5,
       }),
+    );
+    const clamped = parseExternalSubtitleSavedRecord(
+      recordFixture({ secondaryOffsetSeconds: 99_999 }),
+    );
+    expect(clamped?.secondaryOffsetSeconds).toBe(3600);
+  });
+
+  it('treats legacy records without a secondary offset as primary offset + 0', () => {
+    const legacy: Record<string, unknown> = { ...recordFixture() };
+    delete legacy.secondaryOffsetSeconds;
+    expect(parseExternalSubtitleSavedRecord(legacy)).toEqual(
+      recordFixture({ secondaryOffsetSeconds: 0 }),
     );
   });
 
@@ -193,6 +256,15 @@ describe('parseExternalSubtitleSavedRecord', () => {
       recordFixture({ version: 2 as 1 }),
       recordFixture({ pageKey: 'javascript:alert(1)' }),
       recordFixture({ offsetSeconds: Number.NaN }),
+      recordFixture({
+        secondaryOffsetSeconds: Number.NaN,
+      }),
+      recordFixture({
+        secondaryOffsetSeconds: '1' as unknown as number,
+      }),
+      recordFixture({
+        secondaryOffsetSeconds: null as unknown as number,
+      }),
       recordFixture({ updatedAt: -1 }),
       recordFixture({
         primary: { name: '', cues: track().cues },
@@ -310,8 +382,35 @@ describe('external subtitle saved message contracts', () => {
         pageKey: 'https://a/1',
         primary: track(),
         offsetSeconds: 1,
+        secondaryOffsetSeconds: -0.5,
       }),
     ).toBe(true);
+    expect(
+      isExternalSubtitleSavedSaveRequest({
+        type: 'SAVE_EXTERNAL_SUBTITLE_SAVED',
+        pageKey: 'https://a/1',
+        primary: track(),
+        offsetSeconds: 1,
+        secondaryOffsetSeconds: '1',
+      }),
+    ).toBe(false);
+    expect(
+      isExternalSubtitleSavedSaveRequest({
+        type: 'SAVE_EXTERNAL_SUBTITLE_SAVED',
+        pageKey: 'https://a/1',
+        primary: track(),
+        offsetSeconds: 1,
+        secondaryOffsetSeconds: Number.POSITIVE_INFINITY,
+      }),
+    ).toBe(false);
+    expect(
+      isExternalSubtitleSavedSaveRequest({
+        type: 'SAVE_EXTERNAL_SUBTITLE_SAVED',
+        pageKey: 'https://a/1',
+        primary: track(),
+        offsetSeconds: Number.NaN,
+      }),
+    ).toBe(false);
     expect(
       isExternalSubtitleSavedSaveRequest({
         type: 'SAVE_EXTERNAL_SUBTITLE_SAVED',
@@ -421,6 +520,7 @@ describe('external subtitle secondary track persistence', () => {
         primary: track(),
         secondary,
         offsetSeconds: 1.2,
+        secondaryOffsetSeconds: 0,
         updatedAt: 9_000,
       },
     });
@@ -494,6 +594,7 @@ describe('external subtitle secondary track persistence', () => {
         pageKey: 'https://films.example/watch/1',
         primary: track(),
         offsetSeconds: 0,
+        secondaryOffsetSeconds: 0,
         updatedAt: 1,
       },
     });

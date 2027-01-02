@@ -2,7 +2,7 @@
  * Extension-owned IndexedDB store for saved external subtitles (v1.50, #283).
  *
  * Two object stores keyed by the normalized page URL: `records` holds the
- * validated saved record (tracks + offset) and `meta` holds the small
+ * validated saved record (tracks + primary/secondary offsets) and `meta` holds the small
  * `{ updatedAt, bytes }` index used to plan LRU eviction without reading every
  * subtitle. All writes (put + evictions) happen in one transaction. No cue
  * bytes ever touch `chrome.storage.local` or leave the device.

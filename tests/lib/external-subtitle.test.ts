@@ -15,10 +15,12 @@ import {
   externalSubtitlePageKey,
   formatExternalSubtitleOffset,
   inspectExternalSubtitleFile,
+  externalSubtitleOffsetRowVisibility,
   parseExternalSubtitle,
   parseExternalSubtitleText,
   selectExternalSubtitleCue,
   selectExternalSubtitleCueAt,
+  selectExternalSubtitleCuesAt,
   unzipExternalSubtitleEntries,
   type ExternalSubtitleCue,
 } from '@/lib/external-subtitle';
@@ -264,6 +266,103 @@ describe('external subtitle offset', () => {
     expect(selectExternalSubtitleCueAt(cues, 0, -1)?.text).toBe('hello');
     expect(selectExternalSubtitleCueAt(cues, 999, -1)?.text).toBe('hello');
     expect(selectExternalSubtitleCueAt(cues, 1_000, -1)).toBeNull();
+  });
+});
+
+describe('external subtitle two-line offset selection', () => {
+  const primaryCues: ExternalSubtitleCue[] = [
+    { startMs: 1_000, endMs: 2_000, text: 'primary one' },
+    { startMs: 4_000, endMs: 5_000, text: 'primary two' },
+  ];
+  const secondaryCues: ExternalSubtitleCue[] = [
+    { startMs: 1_000, endMs: 2_000, text: 'secondary one' },
+    { startMs: 4_000, endMs: 5_000, text: 'secondary two' },
+  ];
+
+  it('uses the primary offset for the primary line and the secondary offset for the secondary line', () => {
+    // At 1.2 s:
+    // - primary +1 s shows nothing yet (starts at 2 s)
+    // - secondary -0.5 s has already started at 0.5 s and ends at 1.5 s
+    const lines = selectExternalSubtitleCuesAt({
+      primaryCues,
+      secondaryCues,
+      timeMs: 1_200,
+      primaryOffsetSeconds: 1,
+      secondaryOffsetSeconds: -0.5,
+    });
+    expect(lines.primary).toBeNull();
+    expect(lines.secondary?.text).toBe('secondary one');
+
+    // At 2.5 s primary +1 s is showing; secondary -0.5 s ended at 1.5 s.
+    const later = selectExternalSubtitleCuesAt({
+      primaryCues,
+      secondaryCues,
+      timeMs: 2_500,
+      primaryOffsetSeconds: 1,
+      secondaryOffsetSeconds: -0.5,
+    });
+    expect(later.primary?.text).toBe('primary one');
+    expect(later.secondary).toBeNull();
+  });
+
+  it('keeps lines independent when offsets are equal, opposite or absent', () => {
+    const same = selectExternalSubtitleCuesAt({
+      primaryCues,
+      secondaryCues: null,
+      timeMs: 1_500,
+      primaryOffsetSeconds: 0,
+      secondaryOffsetSeconds: 9,
+    });
+    expect(same.primary?.text).toBe('primary one');
+    expect(same.secondary).toBeNull();
+
+    const onlySecondary = selectExternalSubtitleCuesAt({
+      primaryCues: null,
+      secondaryCues,
+      timeMs: 1_500,
+      primaryOffsetSeconds: 9,
+      secondaryOffsetSeconds: 0,
+    });
+    expect(onlySecondary.primary).toBeNull();
+    expect(onlySecondary.secondary?.text).toBe('secondary one');
+  });
+
+  it('shows the secondary offset row only for a real secondary track that is not replaced by AI', () => {
+    expect(
+      externalSubtitleOffsetRowVisibility({
+        hasPrimaryTrack: true,
+        hasSecondaryTrack: false,
+        aiActive: false,
+      }),
+    ).toEqual({ primary: true, secondary: false });
+    expect(
+      externalSubtitleOffsetRowVisibility({
+        hasPrimaryTrack: true,
+        hasSecondaryTrack: true,
+        aiActive: false,
+      }),
+    ).toEqual({ primary: true, secondary: true });
+    expect(
+      externalSubtitleOffsetRowVisibility({
+        hasPrimaryTrack: true,
+        hasSecondaryTrack: true,
+        aiActive: true,
+      }),
+    ).toEqual({ primary: true, secondary: false });
+    expect(
+      externalSubtitleOffsetRowVisibility({
+        hasPrimaryTrack: false,
+        hasSecondaryTrack: true,
+        aiActive: false,
+      }),
+    ).toEqual({ primary: false, secondary: true });
+    expect(
+      externalSubtitleOffsetRowVisibility({
+        hasPrimaryTrack: false,
+        hasSecondaryTrack: true,
+        aiActive: true,
+      }),
+    ).toEqual({ primary: false, secondary: false });
   });
 });
 

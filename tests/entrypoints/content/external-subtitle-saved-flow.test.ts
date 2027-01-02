@@ -18,12 +18,14 @@ type SurfaceProps = {
   track: ExternalSubtitleTrack | null;
   secondaryTrack: ExternalSubtitleTrack | null;
   offsetSeconds: number;
+  secondaryOffsetSeconds: number;
   restoredFromSaved?: boolean;
   onTrackChange: (
     slot: 'primary' | 'secondary',
     track: ExternalSubtitleTrack,
   ) => void;
-  onOffsetChange: (offsetSeconds: number) => void;
+  onOffsetChange: (slot: 'primary' | 'secondary', offsetSeconds: number) => void;
+  onRemoveTrack: (slot: 'primary' | 'secondary') => void;
 };
 
 const rootMock = vi.hoisted(() => ({
@@ -84,22 +86,38 @@ const track: ExternalSubtitleTrack = {
   cues: [{ startMs: 1_000, endMs: 2_000, text: 'Hello there' }],
 };
 
+const secondaryTrack: ExternalSubtitleTrack = {
+  name: 'movie.vi.srt',
+  cues: [{ startMs: 1_000, endMs: 2_000, text: 'Xin chào' }],
+};
+
 function savedRecord(
   offsetSeconds = 1.5,
   pageKey = 'https://films.example/watch?ep=2',
+  secondaryOffsetSeconds = 0,
+  secondary?: ExternalSubtitleTrack,
 ): ExternalSubtitleSavedRecord {
   return {
     version: 1,
     pageKey,
     primary: track,
+    ...(secondary === undefined ? {} : { secondary }),
     offsetSeconds,
+    secondaryOffsetSeconds,
     updatedAt: 10,
   };
 }
 
 let invalidate: (() => void) | null = null;
 let sendMessage: ReturnType<typeof vi.fn>;
-let calls: Array<{ type?: string; pageKey?: string; offsetSeconds?: number }>;
+let calls: Array<{
+  type?: string;
+  pageKey?: string;
+  offsetSeconds?: number;
+  secondaryOffsetSeconds?: number;
+  primary?: ExternalSubtitleTrack;
+  secondary?: ExternalSubtitleTrack;
+}>;
 let loadResponder: (call: number) => Promise<unknown>;
 
 async function startContent(): Promise<void> {
@@ -127,6 +145,7 @@ beforeEach(() => {
       type?: string;
       pageKey?: string;
       offsetSeconds?: number;
+      secondaryOffsetSeconds?: number;
     };
     calls.push(request);
     if (request.type === 'GET_EXTERNAL_SUBTITLE_SETTINGS') {
@@ -224,7 +243,102 @@ describe('external-subtitle content saved flow', () => {
 
     expect(rootMock.props?.track?.name).toBe('movie.en.srt');
     expect(rootMock.props?.offsetSeconds).toBe(1.5);
+    expect(rootMock.props?.secondaryOffsetSeconds).toBe(0);
     expect(rootMock.props?.restoredFromSaved).toBe(true);
+  });
+
+  it('restores both offsets from a saved record', async () => {
+    loadResponder = async () => ({
+      ok: true,
+      record: {
+        version: 1,
+        pageKey: 'https://films.example/watch?ep=2',
+        primary: track,
+        secondary: secondaryTrack,
+        offsetSeconds: -1.2,
+        secondaryOffsetSeconds: 2.4,
+        updatedAt: 10,
+      },
+    });
+    await startContent();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(rootMock.props?.offsetSeconds).toBe(-1.2);
+    expect(rootMock.props?.secondaryOffsetSeconds).toBe(2.4);
+  });
+
+  it('treats a legacy saved record without a secondary offset as 0', async () => {
+    loadResponder = async () => ({
+      ok: true,
+      record: {
+        version: 1,
+        pageKey: 'https://films.example/watch?ep=2',
+        primary: track,
+        offsetSeconds: 3,
+        updatedAt: 10,
+      },
+    });
+    await startContent();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(rootMock.props?.offsetSeconds).toBe(3);
+    expect(rootMock.props?.secondaryOffsetSeconds).toBe(0);
+  });
+
+  it('saves both offsets and clamps the secondary one', async () => {
+    loadResponder = async () => ({
+      ok: true,
+      record: savedRecord(0, 'https://films.example/watch?ep=2', 0, secondaryTrack),
+    });
+    await startContent();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(rootMock.props?.secondaryTrack?.name).toBe('movie.vi.srt');
+
+    rootMock.props!.onOffsetChange('secondary', 9999);
+    expect(rootMock.props?.offsetSeconds).toBe(0);
+    expect(rootMock.props?.secondaryOffsetSeconds).toBe(3600);
+    await vi.advanceTimersByTimeAsync(400);
+    const savesAfterSecondary = calls.filter(
+      (call) => call.type === 'SAVE_EXTERNAL_SUBTITLE_SAVED',
+    );
+    expect(savesAfterSecondary[savesAfterSecondary.length - 1]).toMatchObject({
+      type: 'SAVE_EXTERNAL_SUBTITLE_SAVED',
+      pageKey: 'https://films.example/watch?ep=2',
+      offsetSeconds: 0,
+      secondaryOffsetSeconds: 3600,
+    });
+    expect(
+      savesAfterSecondary[savesAfterSecondary.length - 1]?.secondary?.name,
+    ).toBe('movie.vi.srt');
+
+    rootMock.props!.onOffsetChange('primary', -0.4);
+    await vi.advanceTimersByTimeAsync(400);
+    const savesAfterPrimary = calls.filter(
+      (call) => call.type === 'SAVE_EXTERNAL_SUBTITLE_SAVED',
+    );
+    expect(savesAfterPrimary[savesAfterPrimary.length - 1]).toMatchObject({
+      pageKey: 'https://films.example/watch?ep=2',
+      offsetSeconds: -0.4,
+      secondaryOffsetSeconds: 3600,
+    });
+  });
+
+  it('resets both offsets when the current subtitle is removed and the secondary offset when that track is removed', async () => {
+    loadResponder = async () => ({
+      ok: true,
+      record: savedRecord(1, 'https://films.example/watch?ep=2', -2, secondaryTrack),
+    });
+    await startContent();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(rootMock.props?.secondaryOffsetSeconds).toBe(-2);
+
+    rootMock.props!.onRemoveTrack('secondary');
+    expect(rootMock.props?.secondaryTrack).toBeNull();
+    expect(rootMock.props?.secondaryOffsetSeconds).toBe(0);
+    expect(rootMock.props?.offsetSeconds).toBe(1);
+
+    rootMock.props!.onRemoveTrack('primary');
+    expect(rootMock.props?.track).toBeNull();
+    expect(rootMock.props?.offsetSeconds).toBe(0);
+    expect(rootMock.props?.secondaryOffsetSeconds).toBe(0);
   });
 
   it('flushes a pending debounced offset save before a SPA page change', async () => {
@@ -236,7 +350,7 @@ describe('external-subtitle content saved flow', () => {
       (call) => call.type === 'SAVE_EXTERNAL_SUBTITLE_SAVED',
     ).length;
 
-    rootMock.props!.onOffsetChange(1.2);
+    rootMock.props!.onOffsetChange('primary', 1.2);
     // SPA navigates before the 400ms debounce fires (next tick at 300ms).
     (
       window as unknown as { happyDOM: { setURL: (url: string) => void } }
@@ -252,10 +366,37 @@ describe('external-subtitle content saved flow', () => {
     expect(saves[saves.length - 1]).toMatchObject({
       pageKey: 'https://films.example/watch?ep=2',
       offsetSeconds: 1.2,
+      secondaryOffsetSeconds: 0,
     });
     // The new page starts clean and the old page's hint is gone.
     expect(rootMock.props?.track).toBeNull();
+    expect(rootMock.props?.offsetSeconds).toBe(0);
+    expect(rootMock.props?.secondaryOffsetSeconds).toBe(0);
     expect(rootMock.props?.restoredFromSaved).toBe(false);
+  });
+
+  it('flushes both pending offsets on pagehide before the debounce fires', async () => {
+    loadResponder = async () => ({
+      ok: true,
+      record: savedRecord(0, 'https://films.example/watch?ep=2', 0, secondaryTrack),
+    });
+    await startContent();
+    await vi.advanceTimersByTimeAsync(0);
+
+    rootMock.props!.onOffsetChange('primary', 0.5);
+    rootMock.props!.onOffsetChange('secondary', -1.5);
+    window.dispatchEvent(new Event('pagehide'));
+    await vi.advanceTimersByTimeAsync(0);
+
+    const saves = calls.filter(
+      (call) => call.type === 'SAVE_EXTERNAL_SUBTITLE_SAVED',
+    );
+    expect(saves).toHaveLength(1);
+    expect(saves[0]).toMatchObject({
+      pageKey: 'https://films.example/watch?ep=2',
+      offsetSeconds: 0.5,
+      secondaryOffsetSeconds: -1.5,
+    });
   });
 
   it('ignores a late saved-load response after the learner picks a track', async () => {
@@ -282,6 +423,7 @@ describe('external-subtitle content saved flow', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(rootMock.props?.track?.name).toBe('mine.srt');
     expect(rootMock.props?.offsetSeconds).toBe(0);
+    expect(rootMock.props?.secondaryOffsetSeconds).toBe(0);
     expect(rootMock.props?.restoredFromSaved).toBe(false);
   });
 });

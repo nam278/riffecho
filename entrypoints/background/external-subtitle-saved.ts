@@ -53,6 +53,16 @@ function normalizePageKey(pageKey: string): string | null {
   return externalSubtitlePageKey(pageKey);
 }
 
+/** Pre-#289 records carry one offset only; the secondary offset defaults to 0. */
+function lacksSecondaryOffsetField(raw: unknown): boolean {
+  return (
+    raw !== null &&
+    typeof raw === 'object' &&
+    !Array.isArray(raw) &&
+    !('secondaryOffsetSeconds' in raw)
+  );
+}
+
 export function createExternalSubtitleSavedHandlers(
   store: ExternalSubtitleSavedStore,
   options: { now?: () => number } = {},
@@ -152,6 +162,23 @@ export function createExternalSubtitleSavedHandlers(
         }
         return { ok: true, record: null };
       }
+      if (lacksSecondaryOffsetField(raw)) {
+        // Best-effort migration of pre-#289 records to the two-offset shape;
+        // the loaded record is usable even if the write fails.
+        try {
+          await store.put(
+            record,
+            {
+              pageKey: normalized,
+              updatedAt: record.updatedAt,
+              bytes: externalSubtitleSavedRecordBytes(record),
+            },
+            [],
+          );
+        } catch {
+          // Ignore: the parsed record still returns with secondary offset 0.
+        }
+      }
       return { ok: true, record };
     }
     const legacy = await resolveLegacyRecord(normalized);
@@ -204,6 +231,7 @@ export function createExternalSubtitleSavedHandlers(
             primary: request.primary,
             secondary: request.secondary ?? null,
             offsetSeconds: request.offsetSeconds,
+            secondaryOffsetSeconds: request.secondaryOffsetSeconds,
           },
           now(),
         );

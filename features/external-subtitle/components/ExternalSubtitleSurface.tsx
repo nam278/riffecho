@@ -9,7 +9,8 @@
  * line), and wires selection lookup to the same `PageLookupOverlay` as the
  * YouTube page subtitle (including the #210 pause/resume rule). #287 moves all
  * external-subtitle settings (toggle, independent style, online-source keys,
- * clear saved) into a second view of this popover.
+ * clear saved) into a second view of this popover. #289 gives the primary and
+ * secondary tracks independent offsets while Dịch AI stays on the primary cue.
  */
 
 import {
@@ -44,22 +45,17 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Slider } from '@/components/ui/slider';
 import { Switch } from '@/components/ui/switch';
 import { PageLookupOverlay } from '@/features/lookup/components/PageLookupOverlay';
 import {
   EXTERNAL_SUBTITLE_MAX_FILE_BYTES,
-  EXTERNAL_SUBTITLE_OFFSET_MAX_SECONDS,
-  EXTERNAL_SUBTITLE_OFFSET_MIN_SECONDS,
   ExternalSubtitleError,
-  clampExternalSubtitleOffset,
   externalSubtitleErrorCopy,
-  externalSubtitleOffsetDirection,
-  formatExternalSubtitleOffset,
+  externalSubtitleOffsetRowVisibility,
   inspectExternalSubtitleFile,
   parseExternalSubtitle,
   parseExternalSubtitleText,
-  selectExternalSubtitleCueAt,
+  selectExternalSubtitleCuesAt,
   type ExternalSubtitleCue,
   type ExternalSubtitleSlot,
   type ExternalSubtitleTrack,
@@ -116,33 +112,11 @@ import { resolveTheme, type ResolvedTheme } from '@/lib/theme';
 import { cn } from '@/lib/utils';
 
 import { useExternalSubtitleStyleDraft } from '../hooks/useExternalSubtitleStyleDraft';
+import { ExternalSubtitleOffsetRow } from './ExternalSubtitleOffsetRow';
 import { ExternalSubtitleSearchResults } from './ExternalSubtitleSearchResults';
 import { ExternalSubtitleSettingsPanel } from './ExternalSubtitleSettingsPanel';
 
 const DARK_QUERY = '(prefers-color-scheme: dark)';
-const OFFSET_SLIDER_LIMIT_SECONDS = 30;
-const OFFSET_STEP_SECONDS = 0.1;
-
-const OFFSET_DIRECTION_COPY: Record<
-  ReturnType<typeof externalSubtitleOffsetDirection>,
-  string
-> = {
-  later: 'trễ hơn',
-  earlier: 'sớm hơn',
-  exact: 'khớp',
-};
-
-function formatOffsetInput(offsetSeconds: number): string {
-  return String(clampExternalSubtitleOffset(offsetSeconds));
-}
-
-function firstSliderValue(value: number | readonly number[]): number | null {
-  if (typeof value === 'number') {
-    return value;
-  }
-  const first = value[0];
-  return typeof first === 'number' ? first : null;
-}
 
 function lineVariables(
   line: 'en' | 'vi',
@@ -177,6 +151,7 @@ export function ExternalSubtitleSurface({
   track,
   secondaryTrack,
   offsetSeconds,
+  secondaryOffsetSeconds,
   saveError,
   restoredFromSaved = false,
   aiMode,
@@ -192,7 +167,10 @@ export function ExternalSubtitleSurface({
   shadowRoot: ShadowRoot | null;
   track: ExternalSubtitleTrack | null;
   secondaryTrack: ExternalSubtitleTrack | null;
+  /** Primary-line offset; positive = shown later. */
   offsetSeconds: number;
+  /** Secondary-track offset; ignored when Dịch AI is the second line. */
+  secondaryOffsetSeconds: number;
   saveError: string | null;
   /** True while the current track came from the saved page record (#291). */
   restoredFromSaved?: boolean;
@@ -201,7 +179,10 @@ export function ExternalSubtitleSurface({
   /** Fingerprint of the dedicated external Dịch AI config (#288). */
   aiSignature: string;
   onTrackChange: (slot: ExternalSubtitleSlot, track: ExternalSubtitleTrack) => void;
-  onOffsetChange: (offsetSeconds: number) => void;
+  onOffsetChange: (
+    slot: ExternalSubtitleSlot,
+    offsetSeconds: number,
+  ) => void;
   onRemoveTrack: (slot: ExternalSubtitleSlot) => void;
   onAiModeChange: (enabled: boolean) => void;
 }) {
@@ -268,9 +249,6 @@ export function ExternalSubtitleSurface({
   const [zipSlot, setZipSlot] = useState<ExternalSubtitleSlot>('primary');
   const [dragging, setDragging] = useState(false);
   const [loadSlot, setLoadSlot] = useState<ExternalSubtitleSlot>('primary');
-  const [offsetInput, setOffsetInput] = useState(() =>
-    formatOffsetInput(offsetSeconds),
-  );
   const [aiStates, setAiStates] = useState<Record<string, AiCueState>>({});
   // Never prefilled from the page title; only the learner types here.
   const [query, setQuery] = useState('');
@@ -302,7 +280,6 @@ export function ExternalSubtitleSurface({
 
   const videoRef = useRef(video);
   videoRef.current = video;
-  const offsetInputFocusedRef = useRef(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const loadSlotRef = useRef<ExternalSubtitleSlot>('primary');
   const buttonRef = useRef<HTMLButtonElement | null>(null);
@@ -357,6 +334,11 @@ export function ExternalSubtitleSurface({
             ? 'Đã dịch câu đang hiện.'
             : EXTERNAL_SUBTITLE_AI_PENDING_COPY;
   const aiHintIsError = aiMode && activeAi?.status === 'error';
+  const offsetRows = externalSubtitleOffsetRowVisibility({
+    hasPrimaryTrack: track !== null,
+    hasSecondaryTrack: secondaryTrack !== null,
+    aiActive: aiLineActive,
+  });
 
   const updateAiState = useCallback(
     (key: string, state: AiCueState | null): void => {
@@ -406,21 +388,6 @@ export function ExternalSubtitleSurface({
     media.addEventListener('change', sync);
     return () => media.removeEventListener('change', sync);
   }, []);
-
-  // Keep the number input in sync with the applied offset unless the learner
-  // is typing in it (avoids rewriting "1." to "1" mid-edit).
-  useEffect(() => {
-    if (!offsetInputFocusedRef.current) {
-      setOffsetInput(formatOffsetInput(offsetSeconds));
-    }
-  }, [offsetSeconds]);
-
-  // Reset the field whenever the active track changes or is removed; offset
-  // changes alone keep the learner's in-progress text.
-  useEffect(() => {
-    offsetInputFocusedRef.current = false;
-    setOffsetInput(formatOffsetInput(offsetSeconds));
-  }, [track]);
 
   // Track last input modality for the video itself: keyboard navigation shows
   // the tile while the video is focused; a pointer click clears it so focus
@@ -607,23 +574,20 @@ export function ExternalSubtitleSurface({
 
     const sync = () => {
       const timeMs = video.currentTime * 1000;
-      const current =
-        track === null
-          ? null
-          : selectExternalSubtitleCueAt(track.cues, timeMs, offsetSeconds);
+      const lines = selectExternalSubtitleCuesAt({
+        primaryCues: track?.cues ?? null,
+        secondaryCues: secondaryTrack?.cues ?? null,
+        timeMs,
+        primaryOffsetSeconds: offsetSeconds,
+        secondaryOffsetSeconds,
+      });
+      const current = lines.primary;
       const nextKey = cueKey(current);
       if (nextKey !== lastKey) {
         lastKey = nextKey;
         setActive(current);
       }
-      const nextSecondary =
-        secondaryTrack === null
-          ? null
-          : selectExternalSubtitleCueAt(
-              secondaryTrack.cues,
-              timeMs,
-              offsetSeconds,
-            );
+      const nextSecondary = lines.secondary;
       const nextSecondaryKey = cueKey(nextSecondary);
       if (nextSecondaryKey !== lastSecondaryKey) {
         lastSecondaryKey = nextSecondaryKey;
@@ -684,7 +648,7 @@ export function ExternalSubtitleSurface({
         video.removeEventListener(name, onTimeEvent);
       }
     };
-  }, [video, track, secondaryTrack, offsetSeconds]);
+  }, [video, track, secondaryTrack, offsetSeconds, secondaryOffsetSeconds]);
 
   // A new track, toggling Dịch AI or changing its provider/model/effort drops
   // cached translations/requests so a stale response can never paint another
@@ -1208,11 +1172,6 @@ export function ExternalSubtitleSurface({
   const lookupEnabled =
     settings.lookup.lookupEnabled &&
     (settings.lookup.lookupSelection || settings.lookup.lookupDoubleClick);
-  const clampedOffset = clampExternalSubtitleOffset(offsetSeconds);
-  const sliderOffset = Math.min(
-    OFFSET_SLIDER_LIMIT_SECONDS,
-    Math.max(-OFFSET_SLIDER_LIMIT_SECONDS, clampedOffset),
-  );
   const buttonVisible = resolveExternalSubtitleButtonVisibility({
     pointerOverVideo,
     buttonHovered,
@@ -1741,82 +1700,29 @@ export function ExternalSubtitleSurface({
             ) : null}
           </div>
 
-          {track !== null || secondaryTrack !== null ? (
+          {offsetRows.primary || offsetRows.secondary ? (
             <div className="flex flex-col gap-1.5 rounded-md border-2 border-foreground/15 bg-muted/40 px-2 py-1.5">
-              <div className="flex min-w-0 items-center justify-between gap-2">
-                <span className="text-[11px] font-black tracking-[0.08em] text-muted-foreground uppercase">
-                  Lệch thời gian
-                </span>
-                <span className="flex shrink-0 items-baseline gap-1">
-                  <span className="font-mono text-xs font-bold text-foreground">
-                    {formatExternalSubtitleOffset(clampedOffset)}
-                  </span>
-                  <span className="text-[10px] font-bold text-muted-foreground">
-                    {OFFSET_DIRECTION_COPY[
-                      externalSubtitleOffsetDirection(clampedOffset)
-                    ]}
-                  </span>
-                </span>
-              </div>
-              <Slider
-                aria-label="Tinh chỉnh lệch thời gian"
-                max={OFFSET_SLIDER_LIMIT_SECONDS}
-                min={-OFFSET_SLIDER_LIMIT_SECONDS}
-                onValueChange={(next) => {
-                  const parsed = firstSliderValue(next);
-                  if (parsed !== null) {
-                    onOffsetChange(parsed);
-                  }
-                }}
-                step={OFFSET_STEP_SECONDS}
-                value={[sliderOffset]}
-              />
-              <div className="flex items-center gap-1.5">
-                <Input
-                  aria-label="Lệch thời gian (giây)"
-                  className="h-7 w-20 font-mono text-[11px] font-bold"
-                  inputMode="decimal"
-                  max={EXTERNAL_SUBTITLE_OFFSET_MAX_SECONDS}
-                  min={EXTERNAL_SUBTITLE_OFFSET_MIN_SECONDS}
-                  onBlur={() => {
-                    offsetInputFocusedRef.current = false;
-                    setOffsetInput(formatOffsetInput(clampedOffset));
-                  }}
-                  onChange={(event) => {
-                    const raw = event.currentTarget.value;
-                    setOffsetInput(raw);
-                    if (raw.trim() === '') {
-                      return;
-                    }
-                    const parsed = Number(raw);
-                    if (Number.isFinite(parsed)) {
-                      onOffsetChange(parsed);
-                    }
-                  }}
-                  onFocus={() => {
-                    offsetInputFocusedRef.current = true;
-                  }}
-                  step={OFFSET_STEP_SECONDS}
-                  type="number"
-                  value={offsetInput}
+              <span className="text-[11px] font-black tracking-[0.08em] text-muted-foreground uppercase">
+                Lệch thời gian
+              </span>
+              {offsetRows.primary ? (
+                <ExternalSubtitleOffsetRow
+                  label="Chính"
+                  offsetSeconds={offsetSeconds}
+                  onOffsetChange={(next) => onOffsetChange('primary', next)}
+                  resetToken={track}
+                  slot="primary"
                 />
-                <span className="text-[10px] font-bold text-muted-foreground">
-                  giây
-                </span>
-                <Button
-                  className="ml-auto h-7 px-2 text-[11px] font-black"
-                  disabled={clampedOffset === 0}
-                  onClick={() => {
-                    setOffsetInput('0');
-                    onOffsetChange(0);
-                  }}
-                  size="sm"
-                  type="button"
-                  variant="ghost"
-                >
-                  Đặt lại 0
-                </Button>
-              </div>
+              ) : null}
+              {offsetRows.secondary ? (
+                <ExternalSubtitleOffsetRow
+                  label="Phụ"
+                  offsetSeconds={secondaryOffsetSeconds}
+                  onOffsetChange={(next) => onOffsetChange('secondary', next)}
+                  resetToken={secondaryTrack}
+                  slot="secondary"
+                />
+              ) : null}
             </div>
           ) : null}
 

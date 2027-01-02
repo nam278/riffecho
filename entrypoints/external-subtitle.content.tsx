@@ -80,6 +80,7 @@ export default defineContentScript({
     // Ephemeral: Dịch AI is off on every page load/reload and never saved.
     let aiMode = false;
     let offsetSeconds = 0;
+    let secondaryOffsetSeconds = 0;
     let storageError: string | null = null;
     let restoredFromSaved = false;
     let lastPageKey: string | null = null;
@@ -121,6 +122,7 @@ export default defineContentScript({
           aiMode={aiMode && settings.ai.configured && primaryTrack !== null}
           aiSignature={settings.ai.signature}
           offsetSeconds={offsetSeconds}
+          secondaryOffsetSeconds={secondaryOffsetSeconds}
           onAiModeChange={handleAiModeChange}
           onOffsetChange={handleOffsetChange}
           onRemoveTrack={handleRemoveTrack}
@@ -168,6 +170,7 @@ export default defineContentScript({
         return;
       }
       const offset = offsetSeconds;
+      const secondaryOffset = secondaryOffsetSeconds;
       const seq = ++saveSeq;
       queueStorageTask(async () => {
         let response: unknown;
@@ -178,6 +181,7 @@ export default defineContentScript({
             primary: track,
             ...(secondary === null ? {} : { secondary }),
             offsetSeconds: offset,
+            secondaryOffsetSeconds: secondaryOffset,
           });
         } catch {
           if (seq === saveSeq && lastPageKey === pageKey) {
@@ -320,6 +324,7 @@ export default defineContentScript({
           primaryTrack = record.primary;
           secondaryTrack = record.secondary ?? null;
           offsetSeconds = record.offsetSeconds;
+          secondaryOffsetSeconds = record.secondaryOffsetSeconds;
           aiMode = false;
           restoredFromSaved = true;
           saveSeq += 1;
@@ -398,8 +403,10 @@ export default defineContentScript({
       restoredFromSaved = false;
       markSavedLoadSettled();
       // Deleting the secondary track leaves Dịch AI untouched; its own action
-      // turns AI off without touching the saved track.
+      // turns AI off without touching the saved track. Its offset resets so a
+      // newly loaded secondary track starts aligned.
       secondaryTrack = null;
+      secondaryOffsetSeconds = 0;
       setStorageError(null);
       if (primaryTrack !== null && lastPageKey !== null) {
         saveSeq += 1;
@@ -410,10 +417,17 @@ export default defineContentScript({
       }
     };
 
-    const handleOffsetChange = (next: number): void => {
+    const handleOffsetChange = (
+      slot: ExternalSubtitleSlot,
+      next: number,
+    ): void => {
       const clamped = clampExternalSubtitleOffset(next);
       pageEditToken += 1;
-      offsetSeconds = clamped;
+      if (slot === 'primary') {
+        offsetSeconds = clamped;
+      } else {
+        secondaryOffsetSeconds = clamped;
+      }
       if (primaryTrack !== null && lastPageKey !== null) {
         // Invalidate an in-flight save so its outcome cannot overwrite the
         // newer offset's error/success state.
@@ -436,6 +450,7 @@ export default defineContentScript({
       secondaryTrack = null;
       aiMode = false;
       offsetSeconds = 0;
+      secondaryOffsetSeconds = 0;
       storageError = null;
       const pageKey = lastPageKey;
       if (pageKey !== null) {
@@ -480,6 +495,7 @@ export default defineContentScript({
       secondaryTrack = null;
       aiMode = false;
       offsetSeconds = 0;
+      secondaryOffsetSeconds = 0;
       storageError = null;
       restoredFromSaved = false;
       savedLoadDonePageKey = null;

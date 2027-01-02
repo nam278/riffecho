@@ -75,6 +75,7 @@ async function renderSurface(restoredFromSaved: boolean): Promise<void> {
         aiMode: false,
         aiSignature: '',
         offsetSeconds: 0,
+        secondaryOffsetSeconds: 0,
         onAiModeChange: () => {},
         onOffsetChange: () => {},
         onRemoveTrack: () => {},

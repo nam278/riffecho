@@ -569,6 +569,58 @@ export function selectExternalSubtitleCueAt(
   return selectExternalSubtitleCue(cues, timeMs - offsetMs);
 }
 
+export type ExternalSubtitleCueLines = {
+  primary: ExternalSubtitleCue | null;
+  secondary: ExternalSubtitleCue | null;
+};
+
+/**
+ * Active cue for both overlay lines at the video time: the primary track uses
+ * the primary offset, the secondary track uses its own secondary offset.
+ */
+export function selectExternalSubtitleCuesAt(input: {
+  primaryCues: readonly ExternalSubtitleCue[] | null;
+  secondaryCues: readonly ExternalSubtitleCue[] | null;
+  timeMs: number;
+  primaryOffsetSeconds: number;
+  secondaryOffsetSeconds: number;
+}): ExternalSubtitleCueLines {
+  return {
+    primary:
+      input.primaryCues === null
+        ? null
+        : selectExternalSubtitleCueAt(
+            input.primaryCues,
+            input.timeMs,
+            input.primaryOffsetSeconds,
+          ),
+    secondary:
+      input.secondaryCues === null
+        ? null
+        : selectExternalSubtitleCueAt(
+            input.secondaryCues,
+            input.timeMs,
+            input.secondaryOffsetSeconds,
+          ),
+  };
+}
+
+/**
+ * Which offset rows the popover shows. The primary row follows the primary
+ * track; the secondary row exists only for a real secondary track, never while
+ * Dịch AI replaces that line (AI always follows the primary cue/offset).
+ */
+export function externalSubtitleOffsetRowVisibility(input: {
+  hasPrimaryTrack: boolean;
+  hasSecondaryTrack: boolean;
+  aiActive: boolean;
+}): { primary: boolean; secondary: boolean } {
+  return {
+    primary: input.hasPrimaryTrack,
+    secondary: input.hasSecondaryTrack && !input.aiActive,
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Page key
 // ---------------------------------------------------------------------------

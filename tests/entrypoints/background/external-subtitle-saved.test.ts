@@ -32,6 +32,7 @@ function fixtureRecord(
     pageKey,
     primary: track(),
     offsetSeconds: 0,
+    secondaryOffsetSeconds: 0,
     updatedAt: 10,
   };
 }
@@ -153,6 +154,7 @@ describe('external subtitle saved background handlers', () => {
       pageKey: 'https://Films.Example/watch/2#x',
       primary: track(),
       offsetSeconds: -99_999,
+      secondaryOffsetSeconds: 99_999,
     });
     expect(response).toEqual({ ok: true });
     expect(fake.records.get('https://films.example/watch/2')).toEqual({
@@ -160,6 +162,7 @@ describe('external subtitle saved background handlers', () => {
       pageKey: 'https://films.example/watch/2',
       primary: track(),
       offsetSeconds: -3600,
+      secondaryOffsetSeconds: 3600,
       updatedAt: 7_777,
     });
     expect(fake.meta.get('https://films.example/watch/2')?.updatedAt).toBe(
@@ -279,6 +282,7 @@ describe('external subtitle saved background handlers', () => {
       primary: track(),
       secondary,
       offsetSeconds: 0.5,
+      secondaryOffsetSeconds: -1.7,
     });
     expect(response).toEqual({ ok: true });
     expect(fake.records.get('https://films.example/watch/pair')).toEqual({
@@ -287,6 +291,7 @@ describe('external subtitle saved background handlers', () => {
       primary: track(),
       secondary,
       offsetSeconds: 0.5,
+      secondaryOffsetSeconds: -1.7,
       updatedAt: 4_444,
     });
 
@@ -299,6 +304,7 @@ describe('external subtitle saved background handlers', () => {
         primary: track(),
         secondary,
         offsetSeconds: 0.5,
+        secondaryOffsetSeconds: -1.7,
         updatedAt: 4_444,
       },
     });
@@ -309,9 +315,55 @@ describe('external subtitle saved background handlers', () => {
       pageKey: 'https://films.example/watch/pair',
       primary: track(),
       offsetSeconds: 0.5,
+      secondaryOffsetSeconds: 0,
     });
     const replaced = await handlers.load('https://films.example/watch/pair');
     expect(replaced.ok && replaced.record?.secondary).toBeUndefined();
+    expect(replaced.ok && replaced.record?.secondaryOffsetSeconds).toBe(0);
+  });
+
+  it('loads legacy records without a secondary offset as 0 and migrates them on load', async () => {
+    const legacy = {
+      version: 1,
+      pageKey: 'https://films.example/watch/legacy',
+      primary: track(),
+      offsetSeconds: 1.4,
+      updatedAt: 12,
+    };
+    const fake = createFakeStore({ meta: [] });
+    fake.records.set('https://films.example/watch/legacy', legacy);
+    fake.meta.set('https://films.example/watch/legacy', {
+      pageKey: 'https://films.example/watch/legacy',
+      updatedAt: 12,
+      bytes: 100,
+    });
+    const handlers = createExternalSubtitleSavedHandlers(fake.store, {
+      now: () => 100,
+    });
+
+    const loaded = await handlers.load('https://films.example/watch/legacy');
+    expect(loaded).toEqual({
+      ok: true,
+      record: {
+        version: 1,
+        pageKey: 'https://films.example/watch/legacy',
+        primary: track(),
+        offsetSeconds: 1.4,
+        secondaryOffsetSeconds: 0,
+        updatedAt: 12,
+      },
+    });
+    expect(fake.records.get('https://films.example/watch/legacy')).toEqual({
+      version: 1,
+      pageKey: 'https://films.example/watch/legacy',
+      primary: track(),
+      offsetSeconds: 1.4,
+      secondaryOffsetSeconds: 0,
+      updatedAt: 12,
+    });
+    expect(
+      fake.meta.get('https://films.example/watch/legacy')?.updatedAt,
+    ).toBe(12);
   });
 
   it('restores a legacy record saved under the old page key by re-keying the newest match', async () => {
