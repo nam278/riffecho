@@ -1,11 +1,13 @@
 /**
  * Floating "Phụ đề" button, file-loader popover and in-video subtitle overlay
- * for non-YouTube HTML5 video pages (v1.50, #282).
+ * for non-YouTube HTML5 video pages (v1.50, #282; song sub + Dịch AI #284).
  *
- * The content script owns the target `<video>` and the parsed track; this
- * component only renders in the shadow root, follows the video clock for the
- * active cue, and wires selection lookup to the same `PageLookupOverlay` as
- * the YouTube page subtitle (including the #210 pause/resume rule).
+ * The content script owns the target `<video>` and the parsed tracks; this
+ * component renders the shadow-root UI, follows the video clock for the
+ * primary and secondary cues, translates the primary cue to Vietnamese through
+ * the background when Dịch AI is on (placeholder/error hints, never a third
+ * line), and wires selection lookup to the same `PageLookupOverlay` as the
+ * YouTube page subtitle (including the #210 pause/resume rule).
  */
 
 import {
@@ -31,6 +33,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Slider } from '@/components/ui/slider';
+import { Switch } from '@/components/ui/switch';
 import { PageLookupOverlay } from '@/features/lookup/components/PageLookupOverlay';
 import {
   EXTERNAL_SUBTITLE_MAX_FILE_BYTES,
@@ -45,11 +48,25 @@ import {
   parseExternalSubtitle,
   selectExternalSubtitleCueAt,
   type ExternalSubtitleCue,
+  type ExternalSubtitleSlot,
   type ExternalSubtitleTrack,
   type ExternalSubtitleZipEntry,
 } from '@/lib/external-subtitle';
+import {
+  EXTERNAL_SUBTITLE_AI_BATCH_MAX,
+  EXTERNAL_SUBTITLE_AI_ERROR_SHORT_COPY,
+  EXTERNAL_SUBTITLE_AI_PENDING_COPY,
+  externalSubtitleAiErrorCopy,
+  externalSubtitleAiPrefetchTargets,
+  externalSubtitleAiTargetForCue,
+  externalSubtitleCueKey,
+  isExternalSubtitleAiBatchResponse,
+  isExternalSubtitleAiResponse,
+  type ExternalSubtitleAiTarget,
+} from '@/lib/external-subtitle-ai';
 import type { ExternalSubtitleSettings } from '@/lib/external-subtitle-settings';
 import {
+  PAGE_SUBTITLE_OVERLAY_VI_OPACITY,
   resolvePageSubtitleStyle,
   type ResolvedPageSubtitleLine,
 } from '@/lib/page-subtitle-style';
@@ -96,58 +113,157 @@ function lineVariables(
 }
 
 function cueKey(cue: ExternalSubtitleCue | null): string | null {
-  return cue === null
-    ? null
-    : `${cue.startMs}:${cue.endMs}:${cue.text}`;
+  return cue === null ? null : externalSubtitleCueKey(cue);
 }
+
+type AiCueState = {
+  status: 'pending' | 'ready' | 'error';
+  text: string | null;
+  error?: string | null;
+};
+
+type AiOverlayStatus = 'pending' | 'ready' | 'error';
 
 export function ExternalSubtitleSurface({
   video,
   settings,
   shadowRoot,
   track,
+  secondaryTrack,
   offsetSeconds,
   saveError,
+  aiMode,
+  aiConfigured,
   onTrackChange,
   onOffsetChange,
   onRemoveTrack,
+  onAiModeChange,
 }: {
   video: HTMLVideoElement;
   settings: ExternalSubtitleSettings;
   shadowRoot: ShadowRoot | null;
   track: ExternalSubtitleTrack | null;
+  secondaryTrack: ExternalSubtitleTrack | null;
   offsetSeconds: number;
   saveError: string | null;
-  onTrackChange: (track: ExternalSubtitleTrack | null) => void;
+  aiMode: boolean;
+  aiConfigured: boolean;
+  onTrackChange: (slot: ExternalSubtitleSlot, track: ExternalSubtitleTrack) => void;
   onOffsetChange: (offsetSeconds: number) => void;
-  onRemoveTrack: () => void;
+  onRemoveTrack: (slot: ExternalSubtitleSlot) => void;
+  onAiModeChange: (enabled: boolean) => void;
 }) {
   const [prefersDark, setPrefersDark] = useState(
     () => window.matchMedia(DARK_QUERY).matches,
   );
   const [active, setActive] = useState<ExternalSubtitleCue | null>(null);
+  const [secondaryActive, setSecondaryActive] =
+    useState<ExternalSubtitleCue | null>(null);
   const [open, setOpen] = useState(false);
-  const [loading, setLoading] = useState(false);
+  const [loadingSlot, setLoadingSlot] = useState<ExternalSubtitleSlot | null>(
+    null,
+  );
+  const loading = loadingSlot !== null;
   const [error, setError] = useState<string | null>(null);
   const [zipEntries, setZipEntries] = useState<
     ExternalSubtitleZipEntry[] | null
   >(null);
   const [zipName, setZipName] = useState<string | null>(null);
+  const [zipSlot, setZipSlot] = useState<ExternalSubtitleSlot>('primary');
   const [dragging, setDragging] = useState(false);
+  const [loadSlot, setLoadSlot] = useState<ExternalSubtitleSlot>('primary');
   const [offsetInput, setOffsetInput] = useState(() =>
     formatOffsetInput(offsetSeconds),
   );
-  const hasOverlay = active !== null;
+  const [aiStates, setAiStates] = useState<Record<string, AiCueState>>({});
 
   const videoRef = useRef(video);
   videoRef.current = video;
   const offsetInputFocusedRef = useRef(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const loadSlotRef = useRef<ExternalSubtitleSlot>('primary');
   const buttonRef = useRef<HTMLButtonElement | null>(null);
   const popoverRef = useRef<HTMLDivElement | null>(null);
   const barRef = useRef<HTMLDivElement | null>(null);
   const loadTokenRef = useRef(0);
   const pausedByLookupRef = useRef(false);
+  const aiStatesRef = useRef<Record<string, AiCueState>>({});
+  const prefetchedRef = useRef<Set<string>>(new Set());
+  const aiGenerationRef = useRef(0);
+
+  const activeAi =
+    active === null ? undefined : aiStates[externalSubtitleCueKey(active)];
+  const primaryLine = active?.text ?? null;
+  let secondaryLine: string | null = null;
+  let secondaryAiStatus: AiOverlayStatus | null = null;
+  if (aiMode) {
+    if (active !== null) {
+      if (activeAi?.status === 'ready' && activeAi.text !== null) {
+        secondaryLine = activeAi.text;
+        secondaryAiStatus = 'ready';
+      } else if (activeAi?.status === 'error') {
+        secondaryLine = EXTERNAL_SUBTITLE_AI_ERROR_SHORT_COPY;
+        secondaryAiStatus = 'error';
+      } else {
+        secondaryLine = EXTERNAL_SUBTITLE_AI_PENDING_COPY;
+        secondaryAiStatus = 'pending';
+      }
+    }
+  } else {
+    secondaryLine = secondaryActive?.text ?? null;
+  }
+  const hasOverlay = primaryLine !== null || secondaryLine !== null;
+  const showAiControl = aiConfigured && track !== null;
+  const aiHint =
+    !aiMode
+      ? 'Bật để dịch dòng phụ sang tiếng Việt.'
+      : active === null
+        ? 'Chưa có câu phụ đề để dịch.'
+        : activeAi?.status === 'error'
+          ? externalSubtitleAiErrorCopy(activeAi.error ?? null)
+          : activeAi?.status === 'ready'
+            ? 'Đã dịch câu đang hiện.'
+            : EXTERNAL_SUBTITLE_AI_PENDING_COPY;
+  const aiHintIsError = aiMode && activeAi?.status === 'error';
+
+  const updateAiState = useCallback(
+    (key: string, state: AiCueState | null): void => {
+      const next = { ...aiStatesRef.current };
+      if (state === null) {
+        delete next[key];
+      } else {
+        next[key] = state;
+      }
+      aiStatesRef.current = next;
+      setAiStates(next);
+    },
+    [],
+  );
+
+  const resetAiState = useCallback((): void => {
+    aiGenerationRef.current += 1;
+    aiStatesRef.current = {};
+    prefetchedRef.current = new Set();
+    setAiStates({});
+  }, []);
+
+  const pickLoadSlot = useCallback((slot: ExternalSubtitleSlot): void => {
+    loadSlotRef.current = slot;
+    setLoadSlot(slot);
+  }, []);
+
+  const openFilePicker = useCallback(
+    (slot: ExternalSubtitleSlot): void => {
+      pickLoadSlot(slot);
+      const input = fileInputRef.current;
+      if (input === null) {
+        return;
+      }
+      input.value = '';
+      input.click();
+    },
+    [pickLoadSlot],
+  );
 
   useEffect(() => {
     const media = window.matchMedia(DARK_QUERY);
@@ -177,20 +293,31 @@ export function ExternalSubtitleSurface({
     let raf: number | null = null;
     // `undefined` is a sentinel so clearing the track still resets the overlay.
     let lastKey: string | null | undefined;
+    let lastSecondaryKey: string | null | undefined;
 
     const sync = () => {
+      const timeMs = video.currentTime * 1000;
       const current =
         track === null
           ? null
-          : selectExternalSubtitleCueAt(
-              track.cues,
-              video.currentTime * 1000,
-              offsetSeconds,
-            );
+          : selectExternalSubtitleCueAt(track.cues, timeMs, offsetSeconds);
       const nextKey = cueKey(current);
       if (nextKey !== lastKey) {
         lastKey = nextKey;
         setActive(current);
+      }
+      const nextSecondary =
+        secondaryTrack === null
+          ? null
+          : selectExternalSubtitleCueAt(
+              secondaryTrack.cues,
+              timeMs,
+              offsetSeconds,
+            );
+      const nextSecondaryKey = cueKey(nextSecondary);
+      if (nextSecondaryKey !== lastSecondaryKey) {
+        lastSecondaryKey = nextSecondaryKey;
+        setSecondaryActive(nextSecondary);
       }
     };
     const stopLoop = () => {
@@ -247,7 +374,131 @@ export function ExternalSubtitleSurface({
         video.removeEventListener(name, onTimeEvent);
       }
     };
-  }, [video, track, offsetSeconds]);
+  }, [video, track, secondaryTrack, offsetSeconds]);
+
+  // A new track or toggling Dịch AI drops cached translations/requests so a
+  // stale response can never paint another track's line.
+  useEffect(() => {
+    resetAiState();
+  }, [track, aiMode, resetAiState]);
+
+  // Translate the active cue and prefetch up to three following cues in one
+  // bounded batch. Nothing is sent while Dịch AI is off, AI is unconfigured or
+  // there is no active cue.
+  useEffect(() => {
+    if (!aiMode || !aiConfigured || track === null || active === null) {
+      return;
+    }
+    const generation = aiGenerationRef.current;
+    const activeKey = externalSubtitleCueKey(active);
+    const activeTarget = externalSubtitleAiTargetForCue(track.cues, active);
+    // A track switch leaves the previous active cue in state for one commit;
+    // never translate a cue that is not part of the current track.
+    if (activeTarget === null) {
+      return;
+    }
+    if (aiStatesRef.current[activeKey] === undefined) {
+      updateAiState(activeKey, { status: 'pending', text: null });
+      void chrome.runtime
+        .sendMessage({
+          type: 'EXTERNAL_SUBTITLE_AI_TRANSLATE',
+          text: active.text,
+          context: activeTarget.context,
+          contextAfter: activeTarget.contextAfter,
+        })
+        .then(
+          (response: unknown) => {
+            if (
+              generation !== aiGenerationRef.current ||
+              !isExternalSubtitleAiResponse(response)
+            ) {
+              return;
+            }
+            updateAiState(
+              activeKey,
+              response.ok
+                ? { status: 'ready', text: response.translation }
+                : { status: 'error', text: null, error: response.error },
+            );
+          },
+          () => {
+            if (generation === aiGenerationRef.current) {
+              updateAiState(activeKey, { status: 'error', text: null, error: null });
+            }
+          },
+        );
+    }
+
+    const nextTargets = externalSubtitleAiPrefetchTargets(
+      track.cues,
+      active,
+      EXTERNAL_SUBTITLE_AI_BATCH_MAX,
+    );
+    if (nextTargets.length === 0) {
+      return;
+    }
+    const activeIndex = track.cues.findIndex(
+      (cue) => externalSubtitleCueKey(cue) === activeKey,
+    );
+    if (activeIndex < 0) {
+      return;
+    }
+    const pending: Array<{ key: string; target: ExternalSubtitleAiTarget }> =
+      [];
+    for (let offset = 0; offset < nextTargets.length; offset += 1) {
+      const cue = track.cues[activeIndex + 1 + offset];
+      if (cue === undefined) {
+        break;
+      }
+      const key = externalSubtitleCueKey(cue);
+      if (
+        aiStatesRef.current[key] !== undefined ||
+        prefetchedRef.current.has(key)
+      ) {
+        continue;
+      }
+      prefetchedRef.current.add(key);
+      pending.push({ key, target: nextTargets[offset]! });
+    }
+    if (pending.length === 0) {
+      return;
+    }
+    void chrome.runtime
+      .sendMessage({
+        type: 'EXTERNAL_SUBTITLE_AI_TRANSLATE_BATCH',
+        targets: pending.map((entry) => entry.target),
+      })
+      .then(
+        (response: unknown) => {
+          if (generation !== aiGenerationRef.current) {
+            return;
+          }
+          if (
+            !isExternalSubtitleAiBatchResponse(response) ||
+            !response.ok ||
+            response.translations.length !== pending.length
+          ) {
+            for (const entry of pending) {
+              prefetchedRef.current.delete(entry.key);
+            }
+            return;
+          }
+          pending.forEach((entry, index) => {
+            updateAiState(entry.key, {
+              status: 'ready',
+              text: response.translations[index]!,
+            });
+          });
+        },
+        () => {
+          if (generation === aiGenerationRef.current) {
+            for (const entry of pending) {
+              prefetchedRef.current.delete(entry.key);
+            }
+          }
+        },
+      );
+  }, [active, aiConfigured, aiMode, track, updateAiState]);
 
   // The learner playing the video again takes ownership from lookup.
   useEffect(() => {
@@ -331,12 +582,12 @@ export function ExternalSubtitleSurface({
   }, [closePopover, open]);
 
   const loadFile = useCallback(
-    async (file: File) => {
+    async (file: File, slot: ExternalSubtitleSlot) => {
       const token = ++loadTokenRef.current;
       setError(null);
       setZipEntries(null);
       setZipName(null);
-      setLoading(true);
+      setLoadingSlot(slot);
       try {
         if (file.size > EXTERNAL_SUBTITLE_MAX_FILE_BYTES) {
           throw new ExternalSubtitleError('too-large');
@@ -350,10 +601,11 @@ export function ExternalSubtitleSurface({
         }
         const result = inspectExternalSubtitleFile(file.name, bytes);
         if (result.kind === 'track') {
-          onTrackChange(result.track);
+          onTrackChange(slot, result.track);
         } else {
           setZipEntries(result.entries);
           setZipName(file.name);
+          setZipSlot(slot);
           setOpen(true);
         }
       } catch (caught) {
@@ -363,7 +615,7 @@ export function ExternalSubtitleSurface({
         }
       } finally {
         if (token === loadTokenRef.current) {
-          setLoading(false);
+          setLoadingSlot(null);
         }
       }
     },
@@ -374,7 +626,7 @@ export function ExternalSubtitleSurface({
   // The bar passes pointer events through, so the document captures drops
   // that land inside its live rect and stops the page from navigating.
   useEffect(() => {
-    if (!hasOverlay) {
+    if (primaryLine === null && secondaryLine === null) {
       return;
     }
     const hasFiles = (event: DragEvent): boolean =>
@@ -413,7 +665,7 @@ export function ExternalSubtitleSurface({
       event.stopPropagation();
       const file = event.dataTransfer?.files?.[0];
       if (file) {
-        void loadFile(file);
+        void loadFile(file, loadSlotRef.current);
       }
     };
     document.addEventListener('dragover', onDragOver, true);
@@ -422,7 +674,7 @@ export function ExternalSubtitleSurface({
       document.removeEventListener('dragover', onDragOver, true);
       document.removeEventListener('drop', onDrop, true);
     };
-  }, [hasOverlay, loadFile]);
+  }, [primaryLine, secondaryLine, loadFile]);
 
   const chooseZipEntry = useCallback(
     (entry: ExternalSubtitleZipEntry) => {
@@ -431,12 +683,12 @@ export function ExternalSubtitleSurface({
         const parsed = parseExternalSubtitle(entry.name, entry.bytes);
         setZipEntries(null);
         setZipName(null);
-        onTrackChange(parsed);
+        onTrackChange(zipSlot, parsed);
       } catch (caught) {
         setError(externalSubtitleErrorCopy(caught));
       }
     },
-    [onTrackChange],
+    [onTrackChange, zipSlot],
   );
 
   const extensionTheme: ResolvedTheme = resolveTheme(
@@ -452,7 +704,9 @@ export function ExternalSubtitleSurface({
     () =>
       ({
         '--riff-ps-bg': resolvedStyle.background.background,
+        '--riff-ps-vi-opacity': String(PAGE_SUBTITLE_OVERLAY_VI_OPACITY),
         ...lineVariables('en', resolvedStyle.en),
+        ...lineVariables('vi', resolvedStyle.vi),
         ...(resolvedStyle.background.borderColor === null
           ? {}
           : { '--riff-ps-border': resolvedStyle.background.borderColor }),
@@ -478,17 +732,28 @@ export function ExternalSubtitleSurface({
       data-theme-style={settings.themeStyle}
       style={styleVariables}
     >
-      {hasOverlay && active !== null ? (
+      {hasOverlay ? (
         <div className="riff-external-subtitle__overlay">
           <div className="riff-external-subtitle__bar" ref={barRef}>
-            <p
-              className="riff-external-subtitle__en"
-              data-lookup-scope=""
-              data-lookup-text=""
-              lang="en"
-            >
-              {active.text}
-            </p>
+            {primaryLine !== null ? (
+              <p
+                className="riff-external-subtitle__en"
+                data-lookup-scope=""
+                data-lookup-text=""
+                lang="en"
+              >
+                {primaryLine}
+              </p>
+            ) : null}
+            {secondaryLine !== null ? (
+              <p
+                className="riff-external-subtitle__vi"
+                data-ai-status={secondaryAiStatus ?? undefined}
+                lang="vi"
+              >
+                {secondaryLine}
+              </p>
+            ) : null}
           </div>
         </div>
       ) : null}
@@ -506,6 +771,7 @@ export function ExternalSubtitleSurface({
               setError(null);
               setZipEntries(null);
               setZipName(null);
+              pickLoadSlot('primary');
             }
             return !previous;
           });
@@ -532,7 +798,7 @@ export function ExternalSubtitleSurface({
           event.stopPropagation();
           const file = event.dataTransfer?.files?.[0];
           if (file) {
-            void loadFile(file);
+            void loadFile(file, loadSlotRef.current);
           }
         }}
         onKeyDown={(event) => event.stopPropagation()}
@@ -578,7 +844,7 @@ export function ExternalSubtitleSurface({
             setDragging(false);
             const file = event.dataTransfer.files?.[0];
             if (file) {
-              void loadFile(file);
+              void loadFile(file, loadSlotRef.current);
             }
           }}
           onKeyDown={(event) => event.stopPropagation()}
@@ -611,65 +877,189 @@ export function ExternalSubtitleSurface({
             </Button>
           </div>
 
-          <div
-            className="flex min-w-0 items-center gap-1.5 rounded-md border-2 border-foreground/15 bg-muted/40 px-2 py-1.5"
-            role={loading ? 'status' : undefined}
-          >
-            {loading ? (
-              <Loader2
-                aria-hidden="true"
-                className="size-3.5 shrink-0 animate-spin text-primary"
-              />
-            ) : (
-              <FileText
-                aria-hidden="true"
-                className="size-3.5 shrink-0 text-muted-foreground"
-              />
-            )}
-            <span
-              className={cn(
-                'min-w-0 flex-1 truncate text-[11px] font-bold',
-                track === null && !loading
-                  ? 'text-muted-foreground'
-                  : 'text-foreground',
-              )}
-            >
-              {loading
-                ? 'Đang đọc file…'
-                : track === null
-                  ? 'Chưa nạp phụ đề'
-                  : track.name}
-            </span>
-            {!loading && track !== null ? (
-              <>
-                <Badge
-                  className="h-4 shrink-0 px-1.5 text-[10px] font-black"
-                  variant="secondary"
+          <div className="flex flex-col gap-1.5 rounded-md border-2 border-foreground/15 bg-muted/40 px-2 py-1.5">
+            <div className="flex min-w-0 items-center gap-1.5">
+              <span className="w-9 shrink-0 text-[10px] font-black tracking-[0.08em] text-muted-foreground uppercase">
+                Chính
+              </span>
+              <span className="flex min-w-0 flex-1 items-center gap-1">
+                {loadingSlot === 'primary' ? (
+                  <Loader2
+                    aria-hidden="true"
+                    className="size-3.5 shrink-0 animate-spin text-primary"
+                  />
+                ) : null}
+                <span
+                  className={cn(
+                    'min-w-0 truncate text-[11px] font-bold',
+                    track === null && loadingSlot !== 'primary'
+                      ? 'text-muted-foreground'
+                      : 'text-foreground',
+                  )}
+                  title={track?.name}
                 >
-                  Đang dùng
-                </Badge>
+                  {loadingSlot === 'primary'
+                    ? 'Đang đọc file…'
+                    : (track?.name ?? 'Chưa có')}
+                </span>
+                {track !== null && loadingSlot !== 'primary' ? (
+                  <Badge
+                    className="h-4 shrink-0 px-1.5 text-[10px] font-black"
+                    variant="secondary"
+                  >
+                    File
+                  </Badge>
+                ) : null}
+              </span>
+              <Button
+                aria-label="Chọn file cho dòng chính"
+                disabled={loading}
+                onClick={() => openFilePicker('primary')}
+                size="icon-xs"
+                title="Chọn file cho dòng chính"
+                type="button"
+                variant="ghost"
+              >
+                <Upload aria-hidden="true" />
+              </Button>
+              {track !== null ? (
                 <Button
                   aria-label="Xoá phụ đề hiện tại"
-                  className="h-7 shrink-0 gap-1 px-1.5 text-[11px] font-black text-destructive hover:bg-destructive/10 hover:text-destructive"
+                  className="text-destructive hover:bg-destructive/10 hover:text-destructive"
                   onClick={() => {
                     setError(null);
                     setZipEntries(null);
                     setZipName(null);
-                    onRemoveTrack();
+                    onRemoveTrack('primary');
                   }}
-                  size="sm"
+                  size="icon-xs"
                   title="Xoá phụ đề hiện tại"
                   type="button"
                   variant="ghost"
                 >
-                  <Trash2 aria-hidden="true" className="size-3.5" />
-                  Xoá
+                  <Trash2 aria-hidden="true" />
                 </Button>
+              ) : null}
+            </div>
+
+            <div className="flex min-w-0 items-center gap-1.5">
+              <span className="w-9 shrink-0 text-[10px] font-black tracking-[0.08em] text-muted-foreground uppercase">
+                Phụ
+              </span>
+              <span className="flex min-w-0 flex-1 items-center gap-1">
+                {loadingSlot === 'secondary' ? (
+                  <Loader2
+                    aria-hidden="true"
+                    className="size-3.5 shrink-0 animate-spin text-primary"
+                  />
+                ) : null}
+                <span
+                  className={cn(
+                    'min-w-0 truncate text-[11px] font-bold',
+                    (aiMode && showAiControl) || secondaryTrack !== null
+                      ? 'text-foreground'
+                      : 'text-muted-foreground',
+                  )}
+                  title={
+                    aiMode && showAiControl
+                      ? 'Dịch AI'
+                      : (secondaryTrack?.name ?? undefined)
+                  }
+                >
+                  {loadingSlot === 'secondary'
+                    ? 'Đang đọc file…'
+                    : aiMode && showAiControl
+                      ? 'Dịch AI'
+                      : (secondaryTrack?.name ?? 'Chưa có')}
+                </span>
+                {aiMode && showAiControl ? (
+                  <Badge
+                    className="h-4 shrink-0 px-1.5 text-[10px] font-black"
+                    variant="secondary"
+                  >
+                    AI
+                  </Badge>
+                ) : secondaryTrack !== null && loadingSlot !== 'secondary' ? (
+                  <Badge
+                    className="h-4 shrink-0 px-1.5 text-[10px] font-black"
+                    variant="secondary"
+                  >
+                    File
+                  </Badge>
+                ) : null}
+              </span>
+              {!(aiMode && showAiControl) ? (
+                <Button
+                  aria-label="Chọn file cho dòng phụ"
+                  disabled={loading}
+                  onClick={() => openFilePicker('secondary')}
+                  size="icon-xs"
+                  title="Chọn file cho dòng phụ"
+                  type="button"
+                  variant="ghost"
+                >
+                  <Upload aria-hidden="true" />
+                </Button>
+              ) : null}
+              {secondaryTrack !== null || (aiMode && showAiControl) ? (
+                <Button
+                  aria-label="Xoá dòng phụ"
+                  className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                  onClick={() => {
+                    setError(null);
+                    setZipEntries(null);
+                    setZipName(null);
+                    onRemoveTrack('secondary');
+                  }}
+                  size="icon-xs"
+                  title="Xoá dòng phụ"
+                  type="button"
+                  variant="ghost"
+                >
+                  <Trash2 aria-hidden="true" />
+                </Button>
+              ) : null}
+            </div>
+
+            {showAiControl ? (
+              <>
+                <div className="flex min-w-0 items-center justify-between gap-2 border-t border-foreground/10 pt-1.5">
+                  <label
+                    className="flex min-w-0 flex-1 cursor-pointer flex-col"
+                    htmlFor="riff-external-subtitle-ai-mode"
+                  >
+                    <span className="text-[11px] leading-tight font-black">
+                      Dịch AI
+                    </span>
+                    <span className="truncate text-[10px] leading-tight font-bold text-muted-foreground">
+                      Dòng phụ tiếng Việt
+                    </span>
+                  </label>
+                  <Switch
+                    aria-label="Dịch AI"
+                    checked={aiMode}
+                    id="riff-external-subtitle-ai-mode"
+                    onCheckedChange={(next) => onAiModeChange(next)}
+                    size="sm"
+                  />
+                </div>
+                <p
+                  className={cn(
+                    'min-h-4 truncate text-[10px] leading-tight font-bold',
+                    aiHintIsError
+                      ? 'text-destructive'
+                      : 'text-muted-foreground',
+                  )}
+                  role={aiHintIsError ? 'alert' : 'status'}
+                  title={aiHint}
+                >
+                  {aiHint}
+                </p>
               </>
             ) : null}
           </div>
 
-          {track !== null ? (
+          {track !== null || secondaryTrack !== null ? (
             <div className="flex flex-col gap-1.5 rounded-md border-2 border-foreground/15 bg-muted/40 px-2 py-1.5">
               <div className="flex min-w-0 items-center justify-between gap-2">
                 <span className="text-[11px] font-black tracking-[0.08em] text-muted-foreground uppercase">
@@ -750,32 +1140,59 @@ export function ExternalSubtitleSurface({
 
           <div
             className={cn(
-              'flex items-center gap-2 rounded-lg border-2 border-dashed p-2 transition-colors',
+              'flex flex-col gap-2 rounded-lg border-2 border-dashed p-2 transition-colors',
               dragging
                 ? 'border-primary bg-primary/10'
                 : 'border-foreground/25 bg-muted/30',
             )}
           >
-            <span className="flex size-7 shrink-0 items-center justify-center rounded-md border-2 border-foreground bg-card text-primary">
-              <Upload aria-hidden="true" className="size-3.5" />
-            </span>
-            <div className="min-w-0 flex-1">
-              <p className="text-xs leading-tight font-black">
-                Kéo thả file vào đây
-              </p>
-              <p className="mt-0.5 text-[10px] leading-tight font-bold text-muted-foreground">
-                SRT · VTT · ZIP
-              </p>
+            <div className="flex items-center gap-2">
+              <span className="flex size-7 shrink-0 items-center justify-center rounded-md border-2 border-foreground bg-card text-primary">
+                {loading ? (
+                  <Loader2
+                    aria-hidden="true"
+                    className="size-3.5 animate-spin"
+                  />
+                ) : (
+                  <Upload aria-hidden="true" className="size-3.5" />
+                )}
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-xs leading-tight font-black">
+                  Kéo thả file vào đây
+                </p>
+                <p className="mt-0.5 text-[10px] leading-tight font-bold text-muted-foreground">
+                  SRT · VTT · ZIP
+                </p>
+              </div>
+              <Button
+                disabled={loading}
+                onClick={() => openFilePicker(loadSlot)}
+                size="xs"
+                type="button"
+                variant="default"
+              >
+                Chọn file
+              </Button>
             </div>
-            <Button
-              disabled={loading}
-              onClick={() => fileInputRef.current?.click()}
-              size="xs"
-              type="button"
-              variant="default"
-            >
-              Chọn file
-            </Button>
+            <div className="flex items-center gap-1.5">
+              <span className="text-[10px] font-bold text-muted-foreground">
+                Nạp vào
+              </span>
+              {(['primary', 'secondary'] as const).map((slot) => (
+                <Button
+                  aria-pressed={loadSlot === slot}
+                  className="h-6 px-2 text-[10px] font-black"
+                  key={slot}
+                  onClick={() => pickLoadSlot(slot)}
+                  size="xs"
+                  type="button"
+                  variant={loadSlot === slot ? 'default' : 'outline'}
+                >
+                  {slot === 'primary' ? 'Chính' : 'Phụ'}
+                </Button>
+              ))}
+            </div>
             <input
               accept=".srt,.vtt,.zip"
               className="hidden"
@@ -783,7 +1200,7 @@ export function ExternalSubtitleSurface({
                 const file = event.currentTarget.files?.[0];
                 event.currentTarget.value = '';
                 if (file) {
-                  void loadFile(file);
+                  void loadFile(file, loadSlotRef.current);
                 }
               }}
               ref={fileInputRef}
@@ -821,7 +1238,8 @@ export function ExternalSubtitleSurface({
             <div className="flex flex-col gap-1.5">
               <div className="flex items-center justify-between gap-2">
                 <p className="text-[11px] font-black tracking-[0.08em] text-muted-foreground uppercase">
-                  Chọn file trong ZIP
+                  Chọn file trong ZIP cho dòng{' '}
+                  {zipSlot === 'primary' ? 'chính' : 'phụ'}
                 </p>
                 <span className="shrink-0 text-[10px] font-bold text-muted-foreground">
                   {zipEntries.length} file

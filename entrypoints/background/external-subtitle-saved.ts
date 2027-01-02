@@ -86,6 +86,7 @@ export function createExternalSubtitleSavedHandlers(
         {
           pageKey: request.pageKey,
           primary: request.primary,
+          secondary: request.secondary ?? null,
           offsetSeconds: request.offsetSeconds,
         },
         now(),

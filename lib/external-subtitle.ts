@@ -30,6 +30,9 @@ export type ExternalSubtitleTrack = {
   cues: ExternalSubtitleCue[];
 };
 
+/** The two song-sub slots: primary line on top, secondary line below. */
+export type ExternalSubtitleSlot = 'primary' | 'secondary';
+
 export type ExternalSubtitleZipEntry = {
   name: string;
   bytes: Uint8Array;

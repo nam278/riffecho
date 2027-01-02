@@ -5,9 +5,12 @@
  * in its own document, mounts one fixed Shadow DOM surface over the frame
  * viewport and follows the video's rect/fullscreen state. The surface renders
  * the floating "Phụ đề" button, the local-file loader popover and the
- * in-video subtitle overlay; the parsed track stays in frame memory until the
- * page URL changes. Settings arrive as a background slice (content scripts
- * cannot read storage) and updates are broadcast live.
+ * in-video subtitle overlay (primary on top, secondary track or Dịch AI line
+ * below, never a third line); the parsed tracks stay in frame memory until the
+ * page URL changes. Dịch AI is off on every page load and never saved, and
+ * talks only to the background so the AI key stays out of the page. Settings
+ * arrive as a background slice (content scripts cannot read storage) and
+ * updates are broadcast live.
  */
 
 import { createRoot, type Root } from 'react-dom/client';
@@ -27,6 +30,7 @@ import {
 import {
   clampExternalSubtitleOffset,
   externalSubtitlePageKey,
+  type ExternalSubtitleSlot,
   type ExternalSubtitleTrack,
 } from '@/lib/external-subtitle';
 import {
@@ -69,7 +73,10 @@ export default defineContentScript({
     let settingsLoaded = false;
     let settingsReceived = false;
 
-    let loadedTrack: ExternalSubtitleTrack | null = null;
+    let primaryTrack: ExternalSubtitleTrack | null = null;
+    let secondaryTrack: ExternalSubtitleTrack | null = null;
+    // Ephemeral: Dịch AI is off on every page load/reload and never saved.
+    let aiMode = false;
     let offsetSeconds = 0;
     let storageError: string | null = null;
     let lastPageKey: string | null = null;
@@ -103,14 +110,18 @@ export default defineContentScript({
       }
       root.render(
         <ExternalSubtitleSurface
+          aiConfigured={settings.lookup.aiConfigured}
+          aiMode={aiMode && settings.lookup.aiConfigured && primaryTrack !== null}
           offsetSeconds={offsetSeconds}
+          onAiModeChange={handleAiModeChange}
           onOffsetChange={handleOffsetChange}
-          onRemoveTrack={removeCurrentSubtitle}
+          onRemoveTrack={handleRemoveTrack}
           onTrackChange={handleTrackChange}
           saveError={storageError}
+          secondaryTrack={secondaryTrack}
           settings={settings}
           shadowRoot={shadowRoot}
-          track={loadedTrack}
+          track={primaryTrack}
           video={targetVideo}
         />,
       );
@@ -142,7 +153,8 @@ export default defineContentScript({
     const persistSavedSubtitle = (): void => {
       cancelSaveTimer();
       const pageKey = lastPageKey;
-      const track = loadedTrack;
+      const track = primaryTrack;
+      const secondary = secondaryTrack;
       if (pageKey === null || track === null) {
         return;
       }
@@ -155,6 +167,7 @@ export default defineContentScript({
             type: 'SAVE_EXTERNAL_SUBTITLE_SAVED',
             pageKey,
             primary: track,
+            ...(secondary === null ? {} : { secondary }),
             offsetSeconds: offset,
           });
         } catch {
@@ -221,8 +234,10 @@ export default defineContentScript({
         if (record === null || record.pageKey !== pageKey) {
           return;
         }
-        loadedTrack = record.primary;
+        primaryTrack = record.primary;
+        secondaryTrack = record.secondary ?? null;
         offsetSeconds = record.offsetSeconds;
+        aiMode = false;
         savedLoadRetries = 0;
         saveSeq += 1;
         setStorageError(null);
@@ -232,12 +247,53 @@ export default defineContentScript({
       });
     };
 
-    const handleTrackChange = (next: ExternalSubtitleTrack | null): void => {
+    const handleTrackChange = (
+      slot: ExternalSubtitleSlot,
+      next: ExternalSubtitleTrack,
+    ): void => {
       pageEditToken += 1;
       cancelSaveTimer();
-      loadedTrack = next;
+      if (slot === 'primary') {
+        primaryTrack = next;
+      } else {
+        secondaryTrack = next;
+      }
       setStorageError(null);
-      if (next !== null) {
+      if (primaryTrack !== null) {
+        saveSeq += 1;
+        persistSavedSubtitle();
+      }
+      if (active) {
+        render();
+      }
+    };
+
+    const handleAiModeChange = (next: boolean): void => {
+      const enabled =
+        next &&
+        settings !== null &&
+        settings.lookup.aiConfigured &&
+        primaryTrack !== null;
+      if (enabled === aiMode) {
+        return;
+      }
+      aiMode = enabled;
+      if (active) {
+        render();
+      }
+    };
+
+    const handleRemoveTrack = (slot: ExternalSubtitleSlot): void => {
+      if (slot === 'primary') {
+        removeCurrentSubtitle();
+        return;
+      }
+      pageEditToken += 1;
+      cancelSaveTimer();
+      secondaryTrack = null;
+      aiMode = false;
+      setStorageError(null);
+      if (primaryTrack !== null && lastPageKey !== null) {
         saveSeq += 1;
         persistSavedSubtitle();
       }
@@ -250,7 +306,7 @@ export default defineContentScript({
       const clamped = clampExternalSubtitleOffset(next);
       pageEditToken += 1;
       offsetSeconds = clamped;
-      if (loadedTrack !== null && lastPageKey !== null) {
+      if (primaryTrack !== null && lastPageKey !== null) {
         // Invalidate an in-flight save so its outcome cannot overwrite the
         // newer offset's error/success state.
         saveSeq += 1;
@@ -266,7 +322,9 @@ export default defineContentScript({
       const token = pageEditToken;
       saveSeq += 1;
       cancelSaveTimer();
-      loadedTrack = null;
+      primaryTrack = null;
+      secondaryTrack = null;
+      aiMode = false;
       offsetSeconds = 0;
       storageError = null;
       const pageKey = lastPageKey;
@@ -303,7 +361,9 @@ export default defineContentScript({
       pageEditToken += 1;
       saveSeq += 1;
       cancelSaveTimer();
-      loadedTrack = null;
+      primaryTrack = null;
+      secondaryTrack = null;
+      aiMode = false;
       offsetSeconds = 0;
       storageError = null;
       savedLoadPageKey = null;
@@ -565,6 +625,9 @@ export default defineContentScript({
 
     const applySettings = (next: ExternalSubtitleSettings): void => {
       settings = next;
+      if (!next.lookup.aiConfigured) {
+        aiMode = false;
+      }
       if (!next.enabled) {
         if (active || ui !== null) {
           stop();

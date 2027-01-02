@@ -77,6 +77,10 @@ import {
   type ExternalSubtitleSettingsMessage,
 } from '../lib/external-subtitle-settings';
 import {
+  isExternalSubtitleAiBatchRequest,
+  isExternalSubtitleAiRequest,
+} from '../lib/external-subtitle-ai';
+import {
   getRiffStorage,
   isAiKeyStorageKey,
 } from '../lib/storage';
@@ -101,6 +105,10 @@ import {
   type ExternalSubtitleSavedHandlers,
 } from './background/external-subtitle-saved';
 import { createIndexedDbExternalSubtitleSavedStore } from './background/external-subtitle-saved-store';
+import {
+  createBackgroundExternalSubtitleAiHandlers,
+  type ExternalSubtitleAiHandlers,
+} from './background/external-subtitle-ai';
 
 let lastLookupSettings: PageLookupSettings | null = null;
 let lastPageSubtitleSettings: PageSubtitleSettings | null = null;
@@ -108,6 +116,7 @@ let lastExternalSubtitleSettings: ExternalSubtitleSettings | null = null;
 let lastInPagePanelSettings: InPagePanelSettings | null = null;
 let settingsBroadcastChain: Promise<void> = Promise.resolve();
 let externalSubtitleSavedHandlers: ExternalSubtitleSavedHandlers | null = null;
+let externalSubtitleAiHandlers: ExternalSubtitleAiHandlers | null = null;
 
 // Created lazily so importing the worker never touches IndexedDB until an
 // external-subtitle message actually arrives.
@@ -116,6 +125,12 @@ function externalSubtitleSaved(): ExternalSubtitleSavedHandlers {
     createIndexedDbExternalSubtitleSavedStore(),
   );
   return externalSubtitleSavedHandlers;
+}
+
+// One worker-lifetime handler keeps the in-flight dedup map across messages.
+function externalSubtitleAi(): ExternalSubtitleAiHandlers {
+  externalSubtitleAiHandlers ??= createBackgroundExternalSubtitleAiHandlers();
+  return externalSubtitleAiHandlers;
 }
 
 export default defineBackground(() => {
@@ -369,6 +384,24 @@ function handleMessage(
     void externalSubtitleSaved()
       .clear()
       .then(sendResponse, () => sendResponse({ ok: false, error: 'unavailable' }));
+    return true;
+  }
+
+  // AI translation for the external subtitle second line. The content script
+  // never sees the AI key; the background reuses the shared AI config and the
+  // ai-answer cache (cleared with the rest of the AI cache).
+  if (isExternalSubtitleAiBatchRequest(message)) {
+    void externalSubtitleAi().translateBatch(message).then(
+      (response) => sendResponse(response),
+      () => sendResponse({ ok: false, error: 'failed' }),
+    );
+    return true;
+  }
+  if (isExternalSubtitleAiRequest(message)) {
+    void externalSubtitleAi().translate(message).then(
+      (response) => sendResponse(response),
+      () => sendResponse({ ok: false, error: 'failed' }),
+    );
     return true;
   }
 

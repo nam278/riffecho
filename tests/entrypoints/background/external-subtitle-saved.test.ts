@@ -258,6 +258,54 @@ describe('external subtitle saved background handlers', () => {
     expect(fake.meta.size).toBe(0);
   });
 
+  it('saves and loads both the primary and secondary tracks together', async () => {
+    const fake = createFakeStore();
+    const handlers = createExternalSubtitleSavedHandlers(fake.store, {
+      now: () => 4_444,
+    });
+    const secondary = track('Xin chào');
+
+    const response = await handlers.save({
+      type: 'SAVE_EXTERNAL_SUBTITLE_SAVED',
+      pageKey: 'https://films.example/watch/pair#frag',
+      primary: track(),
+      secondary,
+      offsetSeconds: 0.5,
+    });
+    expect(response).toEqual({ ok: true });
+    expect(fake.records.get('https://films.example/watch/pair')).toEqual({
+      version: 1,
+      pageKey: 'https://films.example/watch/pair',
+      primary: track(),
+      secondary,
+      offsetSeconds: 0.5,
+      updatedAt: 4_444,
+    });
+
+    const loaded = await handlers.load('https://films.example/watch/pair');
+    expect(loaded).toEqual({
+      ok: true,
+      record: {
+        version: 1,
+        pageKey: 'https://films.example/watch/pair',
+        primary: track(),
+        secondary,
+        offsetSeconds: 0.5,
+        updatedAt: 4_444,
+      },
+    });
+
+    // Saving again without a secondary slot drops the old one.
+    await handlers.save({
+      type: 'SAVE_EXTERNAL_SUBTITLE_SAVED',
+      pageKey: 'https://films.example/watch/pair',
+      primary: track(),
+      offsetSeconds: 0.5,
+    });
+    const replaced = await handlers.load('https://films.example/watch/pair');
+    expect(replaced.ok && replaced.record?.secondary).toBeUndefined();
+  });
+
   it('maps store failures to unavailable without losing the caller state', async () => {
     const fake = createFakeStore();
     const handlers = createExternalSubtitleSavedHandlers(fake.store, {

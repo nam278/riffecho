@@ -85,6 +85,9 @@
   padding: 0 7% 6px;
   background: var(--riff-ps-bg, transparent);
   color: var(--riff-ps-en-color, #fff);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   font-family: var(
     --riff-ps-en-font-family,
     "Nunito Variable",
@@ -126,6 +129,36 @@
   pointer-events: auto;
   user-select: text;
   -webkit-user-select: text;
+}
+
+/*
+ * Second line (secondary track or Dịch AI): vi style, below the primary line,
+ * mirroring the YouTube in-video page subtitle. At most two lines ever show.
+ */
+.riff-external-subtitle__vi {
+  display: block;
+  max-width: 100%;
+  margin: 3px 0 0;
+  white-space: pre-line;
+  overflow-wrap: break-word;
+  text-wrap: balance;
+  font-synthesis: weight style;
+  color: var(--riff-ps-vi-color, #fff);
+  font-family: var(
+    --riff-ps-vi-font-family,
+    "Nunito Variable",
+    "Nunito",
+    ui-rounded,
+    system-ui,
+    sans-serif
+  );
+  font-size: calc(clamp(13px, 1.1vw, 18px) * var(--riff-ps-vi-size-scale, 1));
+  font-weight: var(--riff-ps-vi-font-weight, 500);
+  font-style: var(--riff-ps-vi-font-style, italic);
+  line-height: 1.35;
+  opacity: var(--riff-ps-vi-opacity, 0.85);
+  text-shadow: var(--riff-ps-vi-text-shadow, none);
+  pointer-events: none;
 }
 
 /*

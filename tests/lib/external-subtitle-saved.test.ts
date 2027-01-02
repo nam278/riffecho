@@ -312,4 +312,176 @@ describe('external subtitle saved message contracts', () => {
     expect(externalSubtitleSaveErrorCopy('unavailable')).toContain('Không lưu');
     expect(externalSubtitleDeleteErrorCopy()).toContain('Không xoá');
   });
+
+  it('accepts an optional secondary track on the save request only when well-formed', () => {
+    expect(
+      isExternalSubtitleSavedSaveRequest({
+        type: 'SAVE_EXTERNAL_SUBTITLE_SAVED',
+        pageKey: 'https://a/1',
+        primary: track(),
+        secondary: track('Xin chào'),
+        offsetSeconds: 1,
+      }),
+    ).toBe(true);
+    expect(
+      isExternalSubtitleSavedSaveRequest({
+        type: 'SAVE_EXTERNAL_SUBTITLE_SAVED',
+        pageKey: 'https://a/1',
+        primary: track(),
+        secondary: null,
+        offsetSeconds: 1,
+      }),
+    ).toBe(true);
+    expect(
+      isExternalSubtitleSavedSaveRequest({
+        type: 'SAVE_EXTERNAL_SUBTITLE_SAVED',
+        pageKey: 'https://a/1',
+        primary: track(),
+        secondary: { name: 'bad.srt' },
+        offsetSeconds: 1,
+      }),
+    ).toBe(false);
+    expect(
+      isExternalSubtitleSavedSaveRequest({
+        type: 'SAVE_EXTERNAL_SUBTITLE_SAVED',
+        pageKey: 'https://a/1',
+        primary: track(),
+        secondary: 'bad',
+        offsetSeconds: 1,
+      }),
+    ).toBe(false);
+  });
+});
+
+describe('external subtitle secondary track persistence', () => {
+  it('creates and parses a record carrying both slots', () => {
+    const secondary = track('Xin chào');
+    const created = createExternalSubtitleSavedRecord(
+      {
+        pageKey: 'https://films.example/watch/1#x',
+        primary: track(),
+        secondary,
+        offsetSeconds: 1.2,
+      },
+      9_000,
+    );
+    expect(created).toEqual({
+      ok: true,
+      record: {
+        version: 1,
+        pageKey: 'https://films.example/watch/1',
+        primary: track(),
+        secondary,
+        offsetSeconds: 1.2,
+        updatedAt: 9_000,
+      },
+    });
+    if (!created.ok) throw new Error('expected valid record');
+    expect(parseExternalSubtitleSavedRecord(created.record)).toEqual(
+      created.record,
+    );
+    const primaryOnly = createExternalSubtitleSavedRecord(
+      {
+        pageKey: 'https://films.example/watch/1',
+        primary: track(),
+        offsetSeconds: 1.2,
+      },
+      9_000,
+    );
+    if (!primaryOnly.ok) throw new Error('expected valid record');
+    expect(externalSubtitleSavedRecordBytes(created.record)).toBeGreaterThan(
+      externalSubtitleSavedRecordBytes(primaryOnly.record),
+    );
+  });
+
+  it('keeps old records without a secondary slot readable and drops bad secondary tracks', () => {
+    expect(parseExternalSubtitleSavedRecord(recordFixture())).toEqual(
+      recordFixture(),
+    );
+
+    const badSecondaries: unknown[] = [
+      { name: '', cues: track().cues },
+      { name: 'vi.srt', cues: [] },
+      { name: 'vi.srt' },
+      {
+        name: 'vi.srt',
+        cues: [{ startMs: 5, endMs: 5, text: 'zero' }],
+      },
+      {
+        name: 'vi.srt',
+        cues: [{ startMs: 0, endMs: 10, text: '' }],
+      },
+    ];
+    for (const secondary of badSecondaries) {
+      expect(
+        parseExternalSubtitleSavedRecord({ ...recordFixture(), secondary }),
+      ).toBeNull();
+    }
+
+    expect(
+      createExternalSubtitleSavedRecord(
+        {
+          pageKey: 'https://films.example/watch/1',
+          primary: track(),
+          secondary: { name: 'vi.srt', cues: [] },
+          offsetSeconds: 0,
+        },
+        1,
+      ),
+    ).toEqual({ ok: false, error: 'invalid' });
+    expect(
+      createExternalSubtitleSavedRecord(
+        {
+          pageKey: 'https://films.example/watch/1',
+          primary: track(),
+          secondary: null,
+          offsetSeconds: 0,
+        },
+        1,
+      ),
+    ).toEqual({
+      ok: true,
+      record: {
+        version: 1,
+        pageKey: 'https://films.example/watch/1',
+        primary: track(),
+        offsetSeconds: 0,
+        updatedAt: 1,
+      },
+    });
+
+    const manyCues = Array.from(
+      { length: EXTERNAL_SUBTITLE_SAVED_MAX_CUES + 1 },
+      (_, index) => ({
+        startMs: index * 1_000,
+        endMs: index * 1_000 + 500,
+        text: 'x',
+      }),
+    );
+    expect(
+      createExternalSubtitleSavedRecord(
+        {
+          pageKey: 'https://films.example/watch/1',
+          primary: track(),
+          secondary: { name: 'big.srt', cues: manyCues },
+          offsetSeconds: 0,
+        },
+        1,
+      ),
+    ).toEqual({ ok: false, error: 'too-large' });
+  });
+
+  it('counts the secondary track toward the record byte cap', () => {
+    const big = track('x'.repeat(800_000));
+    const created = createExternalSubtitleSavedRecord(
+      {
+        pageKey: 'https://films.example/watch/1',
+        primary: big,
+        secondary: big,
+        offsetSeconds: 0,
+      },
+      1,
+    );
+    expect(created).toEqual({ ok: false, error: 'too-large' });
+  });
 });

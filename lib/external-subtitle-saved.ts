@@ -31,6 +31,8 @@ export type ExternalSubtitleSavedRecord = {
   version: typeof EXTERNAL_SUBTITLE_SAVED_VERSION;
   pageKey: string;
   primary: ExternalSubtitleTrack;
+  /** Optional second line (song sub); absent on pre-#284 records. */
+  secondary?: ExternalSubtitleTrack;
   offsetSeconds: number;
   updatedAt: number;
 };
@@ -73,6 +75,7 @@ const recordSchema = z.object({
   version: z.literal(EXTERNAL_SUBTITLE_SAVED_VERSION),
   pageKey: z.string().min(1),
   primary: trackSchema,
+  secondary: trackSchema.nullable().optional(),
   offsetSeconds: z.number().finite(),
   updatedAt: z.number().finite().nonnegative(),
 });
@@ -104,10 +107,12 @@ export function parseExternalSubtitleSavedRecord(
   if (pageKey === null) {
     return null;
   }
+  const secondary = parsed.data.secondary ?? null;
   const record: ExternalSubtitleSavedRecord = {
     version: EXTERNAL_SUBTITLE_SAVED_VERSION,
     pageKey,
     primary: parsed.data.primary,
+    ...(secondary === null ? {} : { secondary }),
     offsetSeconds: clampExternalSubtitleOffset(parsed.data.offsetSeconds),
     updatedAt: parsed.data.updatedAt,
   };
@@ -124,6 +129,15 @@ export type CreateExternalSubtitleSavedRecordResult =
   | { ok: true; record: ExternalSubtitleSavedRecord }
   | { ok: false; error: ExternalSubtitleSaveErrorCode };
 
+function trackCuesOverflow(value: unknown): boolean {
+  return (
+    value !== null &&
+    typeof value === 'object' &&
+    Array.isArray((value as { cues?: unknown }).cues) &&
+    (value as { cues: unknown[] }).cues.length > EXTERNAL_SUBTITLE_SAVED_MAX_CUES
+  );
+}
+
 /**
  * Build a validated record from the save request fields. The page key is
  * normalized, the offset clamped/rounded and `updatedAt` stamped by the caller
@@ -133,6 +147,7 @@ export function createExternalSubtitleSavedRecord(
   input: {
     pageKey: unknown;
     primary: unknown;
+    secondary?: unknown;
     offsetSeconds: unknown;
   },
   updatedAt: number,
@@ -150,23 +165,26 @@ export function createExternalSubtitleSavedRecord(
   ) {
     return { ok: false, error: 'invalid' };
   }
-  if (
-    input.primary !== null &&
-    typeof input.primary === 'object' &&
-    Array.isArray((input.primary as { cues?: unknown }).cues) &&
-    (input.primary as { cues: unknown[] }).cues.length >
-      EXTERNAL_SUBTITLE_SAVED_MAX_CUES
-  ) {
+  if (trackCuesOverflow(input.primary) || trackCuesOverflow(input.secondary)) {
     return { ok: false, error: 'too-large' };
   }
   const primary = trackSchema.safeParse(input.primary);
   if (!primary.success) {
     return { ok: false, error: 'invalid' };
   }
+  let secondary: ExternalSubtitleTrack | null = null;
+  if (input.secondary !== undefined && input.secondary !== null) {
+    const parsedSecondary = trackSchema.safeParse(input.secondary);
+    if (!parsedSecondary.success) {
+      return { ok: false, error: 'invalid' };
+    }
+    secondary = parsedSecondary.data;
+  }
   const record: ExternalSubtitleSavedRecord = {
     version: EXTERNAL_SUBTITLE_SAVED_VERSION,
     pageKey,
     primary: primary.data,
+    ...(secondary === null ? {} : { secondary }),
     offsetSeconds: clampExternalSubtitleOffset(input.offsetSeconds),
     updatedAt,
   };
@@ -249,6 +267,7 @@ export type ExternalSubtitleSavedSaveRequest = {
   type: 'SAVE_EXTERNAL_SUBTITLE_SAVED';
   pageKey: string;
   primary: ExternalSubtitleTrack;
+  secondary?: ExternalSubtitleTrack | null;
   offsetSeconds: number;
 };
 
@@ -303,10 +322,21 @@ export function isExternalSubtitleSavedSaveRequest(
     return false;
   }
   const primary = value.primary;
+  if (
+    !isRecord(primary) ||
+    typeof primary.name !== 'string' ||
+    !Array.isArray(primary.cues)
+  ) {
+    return false;
+  }
+  const secondary = value.secondary;
+  if (secondary === undefined || secondary === null) {
+    return true;
+  }
   return (
-    isRecord(primary) &&
-    typeof primary.name === 'string' &&
-    Array.isArray(primary.cues)
+    isRecord(secondary) &&
+    typeof secondary.name === 'string' &&
+    Array.isArray(secondary.cues)
   );
 }
 

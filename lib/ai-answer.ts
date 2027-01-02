@@ -8,7 +8,7 @@
  * Pure and shared by the extension transports and mobile; the storage
  * layer hashes the returned key for its `ai-answer:<hash>` document.
  */
-export type AiAnswerKind = 'explain' | 'reader-paragraph';
+export type AiAnswerKind = 'explain' | 'reader-paragraph' | 'external-subtitle';
 
 export function aiAnswerCacheKey(input: {
   kind: AiAnswerKind;
