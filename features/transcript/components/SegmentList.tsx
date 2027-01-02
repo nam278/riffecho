@@ -1,6 +1,21 @@
+import type { VirtualItem } from '@tanstack/react-virtual';
 import { Check, Play } from 'lucide-react';
-import { memo, useEffect, useRef, type MouseEvent } from 'react';
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent,
+} from 'react';
 
+import {
+  renderedVirtualItems,
+  useSegmentVirtualizer,
+  virtualItemsKey,
+} from '@/components/transcript/use-segment-virtualizer';
 import { Button } from '@/components/ui/button';
 import { dictationRowLabel } from '@/lib/dictation';
 import { formatTime } from '@/lib/format';
@@ -42,6 +57,12 @@ type SegmentListProps = {
   revealedIds?: ReadonlySet<string>;
   /** Global transcript typography; defaults to the shipped look. */
   transcriptStyle?: TranscriptStyle;
+  /**
+   * Segment ids that hold an open lookup / sentence-explanation anchor. Long
+   * lists keep these rows mounted even outside the viewport window so the
+   * live card anchor stays attached to real text (Hard rule 13).
+   */
+  pinnedIds?: readonly string[];
 };
 
 const STATUS_LABEL = {
@@ -76,8 +97,62 @@ export const SegmentList = memo(function SegmentList({
   checkedIds,
   revealedIds,
   transcriptStyle = DEFAULT_TRANSCRIPT_STYLE,
+  pinnedIds,
 }: SegmentListProps) {
+  const sectionRef = useRef<HTMLElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
+  const [scrollElement, setScrollElement] = useState<HTMLElement | null>(
+    null,
+  );
+
+  useLayoutEffect(() => {
+    setScrollElement(
+      sectionRef.current?.closest<HTMLElement>(
+        '[data-slot="scroll-area-viewport"]',
+      ) ?? null,
+    );
+  }, []);
+
+  const activeSegmentId = playingId ?? activeId;
+  const activeIndex = useMemo(
+    () => segments.findIndex((segment) => segment.id === activeSegmentId),
+    [activeSegmentId, segments],
+  );
+  const pinnedKey = pinnedIds?.join('|') ?? '';
+  const pinnedIndexes = useMemo(() => {
+    const indexes = new Set<number>();
+    if (activeIndex >= 0) indexes.add(activeIndex);
+    if (pinnedKey !== '') {
+      for (const id of pinnedKey.split('|')) {
+        const index = segments.findIndex((segment) => segment.id === id);
+        if (index >= 0) indexes.add(index);
+      }
+    }
+    return [...indexes].sort((a, b) => a - b);
+  }, [activeIndex, pinnedKey, segments]);
+
+  const getItemKey = useCallback(
+    (index: number) => segments[index]?.id ?? String(index),
+    [segments],
+  );
+  const estimateSize = useCallback(
+    () => (concealed ? 56 : 82),
+    [concealed],
+  );
+  const { virtualize, virtualizer, scrollMargin } = useSegmentVirtualizer({
+    count: segments.length,
+    enabled: true,
+    scrollElement,
+    listRef,
+    getItemKey,
+    estimateSize,
+    pinnedIndexes,
+    gap: 6,
+  });
+  const virtualItems = virtualize
+    ? renderedVirtualItems(virtualizer, pinnedIndexes)
+    : null;
+  const virtualKey = virtualItems ? virtualItemsKey(virtualItems) : '';
 
   // The per-row Phát button is the only seek/play activator (#210); the
   // surrounding row is inert text for selection/lookup gestures.
@@ -130,22 +205,17 @@ export const SegmentList = memo(function SegmentList({
     viewport.scrollBy({ top: delta, behavior: 'smooth' });
   }, [autoScroll, playingId, segments]);
 
-  useEffect(() => {
-    if (!onVisibleChange) {
-      return;
-    }
-    const list = listRef.current;
-    if (!list) {
-      return;
-    }
-    const nodes = Array.from(
-      list.querySelectorAll<HTMLElement>('[data-segment-id]'),
-    );
-    if (nodes.length === 0) {
-      return;
-    }
+  const visibleRef = useRef<Set<string>>(new Set());
+  const observerRef = useRef<IntersectionObserver | null>(null);
+  const observedRef = useRef<Set<Element>>(new Set());
+  const onVisibleRef = useRef(onVisibleChange);
+  onVisibleRef.current = onVisibleChange;
+  const hasVisibleHandler = onVisibleChange !== undefined;
 
-    const visible = new Set<string>();
+  useEffect(() => {
+    if (!hasVisibleHandler) {
+      return;
+    }
     const observer = new IntersectionObserver(
       (entries) => {
         let changed = false;
@@ -155,33 +225,91 @@ export const SegmentList = memo(function SegmentList({
             continue;
           }
           if (entry.isIntersecting) {
-            if (!visible.has(id)) {
-              visible.add(id);
+            if (!visibleRef.current.has(id)) {
+              visibleRef.current.add(id);
               changed = true;
             }
-          } else if (visible.delete(id)) {
+          } else if (visibleRef.current.delete(id)) {
             changed = true;
           }
         }
         if (changed) {
-          onVisibleChange([...visible]);
+          onVisibleRef.current?.([...visibleRef.current]);
         }
       },
       // Start a little below the fold so scrolling stays ahead of the queue.
       { rootMargin: '0px 0px 160px 0px' },
     );
+    observerRef.current = observer;
+    observedRef.current = new Set();
+    return () => {
+      observer.disconnect();
+      observerRef.current = null;
+      observedRef.current.clear();
+      visibleRef.current.clear();
+    };
+  }, [hasVisibleHandler]);
 
-    for (const node of nodes) {
-      observer.observe(node);
+  // Reconcile observed rows whenever the mounted window changes (scroll in
+  // the virtualized list, or a segments swap): observe new rows, unobserve
+  // rows that unmounted, and drop their ids from the visible set.
+  useEffect(() => {
+    const observer = observerRef.current;
+    const list = listRef.current;
+    if (!observer || !list) {
+      return;
     }
-    return () => observer.disconnect();
-  }, [segments, onVisibleChange]);
+    const nodes = Array.from(
+      list.querySelectorAll<HTMLElement>('[data-segment-id]'),
+    );
+    const mounted = new Set<Element>(nodes);
+    for (const node of [...observedRef.current]) {
+      if (!mounted.has(node)) {
+        observer.unobserve(node);
+        observedRef.current.delete(node);
+      }
+    }
+    for (const node of nodes) {
+      if (!observedRef.current.has(node)) {
+        observer.observe(node);
+        observedRef.current.add(node);
+      }
+    }
+    const mountedIds = new Set<string>();
+    for (const node of nodes) {
+      const id = node.dataset.segmentId;
+      if (id) mountedIds.add(id);
+    }
+    let changed = false;
+    for (const id of [...visibleRef.current]) {
+      if (!mountedIds.has(id)) {
+        visibleRef.current.delete(id);
+        changed = true;
+      }
+    }
+    if (changed) {
+      onVisibleRef.current?.([...visibleRef.current]);
+    }
+  }, [segments, virtualKey, hasVisibleHandler]);
+
+  const entries: Array<{
+    segment: Segment;
+    index: number;
+    item: VirtualItem | undefined;
+  }> =
+    virtualize && virtualItems
+      ? virtualItems.flatMap((item) => {
+          const segment = segments[item.index];
+          return segment ? [{ segment, index: item.index, item }] : [];
+        })
+      : segments.map((segment, index) => ({ segment, index, item: undefined }));
 
   return (
     <section
       aria-labelledby="riff-list-title"
       className="flex flex-col gap-2"
       data-lookup-scope={concealed ? undefined : ''}
+      ref={sectionRef}
     >
       <div className="flex items-end justify-between px-0.5">
         <h2 className="comic-title text-2xl leading-none" id="riff-list-title">
@@ -194,8 +322,14 @@ export const SegmentList = memo(function SegmentList({
         </p>
       </div>
 
-      <ul className="flex flex-col gap-1.5" ref={listRef}>
-        {segments.map((segment, index) => {
+      <ul
+        className={virtualize ? 'relative' : 'flex flex-col gap-1.5'}
+        ref={listRef}
+        style={
+          virtualize ? { height: virtualizer.getTotalSize() } : undefined
+        }
+      >
+        {entries.map(({ segment, index, item }) => {
           const active = segment.id === (playingId ?? activeId);
           const status = concealed ? null : riffStatus(progress, segment.id);
           const attempts = concealed
@@ -228,8 +362,23 @@ export const SegmentList = memo(function SegmentList({
                       segment.endMs / 1000,
                     )}: ${segment.text}${translation ? ` — ${translation}` : ''}`
               }
+              aria-posinset={item ? index + 1 : undefined}
+              aria-setsize={item ? segments.length : undefined}
+              data-index={item ? item.index : undefined}
               data-segment-id={segment.id}
               key={segment.id}
+              ref={item ? virtualizer.measureElement : undefined}
+              style={
+                item
+                  ? {
+                      position: 'absolute',
+                      top: 0,
+                      left: 0,
+                      width: '100%',
+                      transform: `translateY(${item.start - scrollMargin}px)`,
+                    }
+                  : undefined
+              }
             >
               <div
                 className={cn(

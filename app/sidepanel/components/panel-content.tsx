@@ -1,5 +1,5 @@
 import { Clapperboard, Eye, Radio } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 
 import { EmptyState } from '@/components/EmptyState';
 import { LessonView } from '@/components/lesson/LessonView';
@@ -46,6 +46,18 @@ export function PanelContent({
 
   // The pinned practice card can take the whole panel height.
   const [mainRef, squashed] = useSquashed();
+
+  // Transcript rows holding an open lookup / explanation anchor stay mounted
+  // while the list is windowed so the card keeps following the selected text
+  // (Hard rule 13).
+  const pinnedRowIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const card of lookup.cards) {
+      if (card.anchor.rowId) ids.add(card.anchor.rowId);
+    }
+    if (sentenceExplain?.anchor.rowId) ids.add(sentenceExplain.anchor.rowId);
+    return [...ids];
+  }, [lookup.cards, sentenceExplain]);
 
   // Nghe chép hides the persistent lookup/`/btw` input for the whole mode.
   const showLookupInput =
@@ -184,6 +196,7 @@ export function PanelContent({
             onSelect={handleSegmentSelect}
             onVisibleChange={handleVisibleChange}
             pending={segmentTranslations.pending}
+            pinnedIds={pinnedRowIds}
             playingId={
               modeCapabilities.continuousPlayback ? watchSegmentId : null
             }

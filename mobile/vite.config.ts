@@ -33,6 +33,8 @@ export default defineConfig({
       'cn',
       'lucide-react',
       'zod',
+      '@tanstack/react-virtual',
+      '@tanstack/virtual-core',
     ],
   },
 });

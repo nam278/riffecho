@@ -183,7 +183,7 @@ Từ đây extension và mobile phát hành riêng, số phiên bản không đi
 - **Tip tiếng Việt theo riff:** đuôi / trọng âm / nối; onboarding 3 thẻ.
 - **Keyboard shortcuts:** Space/S/A/D/Q/R/Esc khi panel focused.
 - **Slow tail replay:** 0,6s cuối ở 0.75×.
-- **Virtual list** (`@tanstack/react-virtual`) nếu transcript > 200–300 dòng.
+- **Virtual list** (`@tanstack/react-virtual`) — đã xong #276 (2027-01-02): bật khi transcript > 80 câu cho `SegmentList` (extension) và `SentenceList` + `XemTranscript` (mobile), hàng active/lookup luôn mounted; ≤ 80 câu giữ DOM cũ.
 - **Offscreen recording** nếu cần sống sót khi đóng panel.
 
 ## 14. Sau nền tảng

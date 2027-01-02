@@ -61,7 +61,6 @@ import {
   type DictationRate,
   type DictationResult,
 } from '@riff/lib/dictation';
-import { formatTimeMs } from '@riff/lib/format';
 import { lessonPlaceNow, type LessonSaid } from '@riff/lib/lesson';
 import type { PracticeMode } from '@riff/lib/modes';
 import {
@@ -103,10 +102,7 @@ import { VideoSheet } from '@/screens/VideoSheet';
 import { DictationGamePortrait } from '@/game/DictationGamePortrait';
 import { dictationGamePortraitKeyForEntityId } from '@/game/art';
 import { useHeldUntilTapEnds } from '@/state/use-held-until-tap-ends';
-import {
-  DEFAULT_TRANSCRIPT_STYLE,
-  transcriptLineCss,
-} from '@riff/lib/transcript-style';
+import { DEFAULT_TRANSCRIPT_STYLE } from '@riff/lib/transcript-style';
 import { InVideoSubtitle } from '@/screens/InVideoSubtitle';
 import { BelowVideoSubtitle } from '@/screens/BelowVideoSubtitle';
 import { BtwLockedHintBanner } from '@/screens/BtwLockedHintBanner';
@@ -115,15 +111,10 @@ import { UpNextCard } from '@/screens/UpNextCard';
 import { LookupSheet } from '@/screens/LookupSheet';
 import { LessonPanel } from '@/screens/LessonPanel';
 import { ManualAbPanel } from '@/screens/ManualAbPanel';
-import {
-  RowPlayButton,
-  SentenceList,
-  SKIP_OFFSCREEN_ROW,
-  transcriptRowClass,
-} from '@/screens/SentenceList';
+import { SentenceList } from '@/screens/SentenceList';
 import { SleepButton, SleepSheet } from '@/screens/SleepSheet';
-import { TranslationLine } from '@/screens/TranslationLine';
 import { TranslationSheet } from '@/screens/TranslationSheet';
+import { XemTranscript } from '@/screens/XemTranscript';
 import { shouldKeepVideoPlayingInBackground } from '@/state/background-audio';
 import {
   buildDrillCheckResult,
@@ -189,7 +180,6 @@ import {
   watchMainView,
   playerErrorNotice,
 } from '@/state/watch';
-import { useXemScroll } from '@/state/use-xem-scroll';
 import { createAutoNextSession, type AutoNextSession } from '@/state/next-video';
 import type { VideoSource } from '@/state/video-source';
 
@@ -336,7 +326,6 @@ export function PlayerScreen({
       setFullscreenToggleVisible(false);
     }, 1500);
   }, []);
-  const rowRefs = useRef<Array<HTMLElement | null>>([]);
 
   // Shared progress for the Luyện sentence-list status chips and the
   // "Đã luyện" strip (attempts written by past practice; read-only here).
@@ -2177,16 +2166,6 @@ export function PlayerScreen({
     };
   }, [dictationEntries]);
 
-  const xemScroll = useXemScroll({
-    watching,
-    player,
-    playing,
-    videoSeen,
-    activeIndex,
-    activeViText,
-    rowRefs,
-  });
-
   const title =
     opened !== undefined
       ? opened.video.title
@@ -2914,6 +2893,7 @@ export function PlayerScreen({
             <div
               className={LIST_UNDER_CARD}
               data-lookup-scope=""
+              data-sentence-scroll=""
             >
               <SentenceList
                 currentIndex={luyen.currentIndex}
@@ -3023,7 +3003,7 @@ export function PlayerScreen({
               />
             ) : null}
             </div>
-            <div className={LIST_UNDER_CARD}>
+            <div className={LIST_UNDER_CARD} data-sentence-scroll="">
               <SentenceList
                 concealed
                 checkedIds={queueIds.checked}
@@ -3043,68 +3023,20 @@ export function PlayerScreen({
           </p>
         )
       ) : (
-        <ol
-          aria-label="Transcript"
-          className="min-h-0 flex-1 scroll-pb-[var(--tab-bar-clearance)] space-y-1.5 overflow-y-auto px-4 pt-1 pb-[calc(0.25rem+var(--tab-bar-clearance))]"
-          data-lookup-scope=""
-          {...xemScroll}
-        >
-          {segments.map((segment, index) => {
-            const active = index === activeIndex;
-            const rowVi = vi.bySegmentId.get(segment.id) ?? null;
-            return (
-              <li
-                aria-current={active ? 'true' : undefined}
-                className={active ? undefined : SKIP_OFFSCREEN_ROW}
-                key={segment.id}
-              >
-                <div
-                  className={`flex w-full min-h-[44px] items-center gap-3 ${transcriptRowClass(active)}`}
-                  ref={(node) => {
-                    rowRefs.current[index] = node;
-                  }}
-                >
-                  <span className="flex shrink-0 flex-col items-center gap-2">
-                    <span
-                      className={`font-mono text-xs font-extrabold tabular-nums ${
-                        active
-                          ? 'text-secondary-foreground dark:text-foreground'
-                          : ''
-                      }`}
-                    >
-                      {formatTimeMs(segment.startMs)}
-                    </span>
-                    <RowPlayButton
-                      disabled={player.status !== 'ready' || soundBlocked}
-                      index={index}
-                      onPlay={() => seekToSegment(index)}
-                    />
-                  </span>
-                  <span className="flex min-w-0 flex-1 flex-col">
-                    <span
-                      // The same foreground ink on active and inactive rows;
-                      // the active tint and border carry the state.
-                      className="leading-snug font-bold text-foreground"
-                      data-lookup-text=""
-                      style={transcriptLineCss(transcriptStyle.en, 16)}
-                    >
-                      {segment.text}
-                    </span>
-                    <TranslationLine
-                      basePx={14}
-                      className="text-sm"
-                      transcriptStyle={transcriptStyle.vi}
-                      translation={rowVi}
-                    />
-                  </span>
-                </div>
-              </li>
-            );
-          })}
-          {segments.length === 0 ? (
-            <li className="py-3 text-sm text-muted-foreground">Đang tải phụ đề…</li>
-          ) : null}
-        </ol>
+        <XemTranscript
+          activeIndex={activeIndex}
+          activeViText={activeViText}
+          autoScroll={player.status === 'ready' ? player.autoScroll : false}
+          onPlay={seekToSegment}
+          playDisabled={player.status !== 'ready' || soundBlocked}
+          playing={playing}
+          playerStatus={player.status}
+          segments={segments}
+          transcriptStyle={transcriptStyle}
+          translations={vi.bySegmentId}
+          videoSeen={videoSeen}
+          watching={watching}
+        />
       )}
 
       {videoSheetOpen ? (

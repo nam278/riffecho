@@ -43,6 +43,12 @@ export type LookupAnchor = {
    * it was opened from.
    */
   getRect?: () => LookupAnchor | null;
+  /**
+   * Transcript row (`[data-segment-id]`) the selection started in, when it
+   * did. Long transcript lists keep that row mounted while a card is open so
+   * its live Range stays attached to live text (Hard rule 13).
+   */
+  rowId?: string;
 };
 
 /** UI state shared by the panel hook and the lookup card. */

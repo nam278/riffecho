@@ -852,7 +852,7 @@ riff/
 - **Vitest** cho unit test `lib/`.
 - **pnpm**.
 - Không state library nặng, không TanStack Query/Router/Table, không axios, không react-hook-form, không i18next, không date-fns, không dnd-kit, không recharts, không firebase, không react-player/hls.js, không SDK AI/provider.
-- `@tanstack/react-virtual` chỉ thêm ở v1.1 nếu transcript > 200–300 dòng; chưa thêm v1.
+- **`@tanstack/react-virtual`** (issue #276, 2027-01-02): transcript hơn **80 câu** virtualize hàng ở cả extension (`SegmentList`, cuộn trong `ScrollArea` của panel) lẫn mobile (`SentenceList` cho Luyện/Nghe chép và `XemTranscript` tách khỏi `Player` cho Xem); danh sách ≤ 80 câu giữ DOM cũ. Hàng đang hoạt động và hàng đang giữ neo lookup/giải thích luôn mounted (Hard rule 13); `onVisibleChange` báo đúng hàng đang thấy + 160px; tự cuộn vẫn qua `scrollIntoView` trên hàng active đã ghim.
 - Không thêm dependency parser XML; parse srv3 bằng `DOMParser` ở content script/side panel hoặc parser `<p>` nhỏ trong `lib/`.
 
 **Component shadcn dùng trong v1:** `button`, `slider` (đã có), `card`, `badge`, `separator`, `progress`, `skeleton`, `scroll-area`, `tooltip`, `toggle`, `toggle-group`, `textarea`, `select`, `alert`, `alert-dialog`, `dialog`, `sonner`. Không tự viết primitive mới nếu shadcn có.
