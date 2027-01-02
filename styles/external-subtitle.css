@@ -1,0 +1,181 @@
+/*
+ * External subtitles on non-YouTube HTML5 video pages (v1.50, #282).
+ *
+ * The host covers the frame viewport (pointer-events pass through) and the
+ * content script feeds the target video rect as `--riff-es-*` variables. The
+ * overlay reuses the YouTube in-video subtitle appearance variables
+ * (`--riff-ps-*`) so the shared `pageSubtitleStyle` renders the same way here
+ * as on YouTube's player. Lookup cards reuse the panel tokens/skins/fonts.
+ */
+
+@import "../app/sidepanel/style.css";
+@import "@fontsource/inter/latin.css";
+@import "@fontsource/inter/vietnamese.css";
+@import "@fontsource-variable/nunito";
+@import "@fontsource/bangers/400.css";
+
+:host {
+  display: block !important;
+  position: fixed !important;
+  top: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  left: 0 !important;
+  width: auto !important;
+  height: auto !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  overflow: visible !important;
+  pointer-events: none !important;
+  z-index: 2147483620 !important;
+}
+
+.riff-external-subtitle {
+  --spacing: 4px;
+  --radius: 8px;
+  --text-xs: 12px;
+  --text-sm: 14px;
+  --text-base: 16px;
+  --text-lg: 18px;
+  --text-xl: 20px;
+
+  position: fixed;
+  inset: 0;
+  display: block;
+  pointer-events: none;
+  color-scheme: light;
+}
+
+.riff-external-subtitle.dark {
+  color-scheme: dark;
+}
+
+/* Skin radii at the panel's 16px baseline, not the pinned 8px Comic base. */
+.riff-external-subtitle[data-theme-style="studio"] {
+  --radius: 6px;
+}
+
+.riff-external-subtitle[data-theme-style="notebook"] {
+  --radius: 4px;
+}
+
+.riff-external-subtitle[data-theme-style="editorial"] {
+  --radius: 0px;
+}
+
+.riff-external-subtitle__overlay {
+  position: absolute;
+  left: var(--riff-es-left, 0px);
+  top: var(--riff-es-top, 0px);
+  width: var(--riff-es-width, 0px);
+  height: var(--riff-es-height, 0px);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  box-sizing: border-box;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.riff-external-subtitle__bar {
+  width: 100%;
+  margin: 0;
+  padding: 0 7% 6px;
+  background: var(--riff-ps-bg, transparent);
+  color: var(--riff-ps-en-color, #fff);
+  font-family: var(
+    --riff-ps-en-font-family,
+    "Nunito Variable",
+    "Nunito",
+    ui-rounded,
+    system-ui,
+    sans-serif
+  );
+  font-synthesis: none;
+  text-align: center;
+  text-rendering: optimizeLegibility;
+  box-sizing: border-box;
+  pointer-events: none;
+}
+
+.riff-external-subtitle__en,
+.riff-external-subtitle__vi {
+  margin: 0;
+  white-space: pre-line;
+  overflow-wrap: break-word;
+  text-wrap: balance;
+  font-synthesis: weight style;
+}
+
+.riff-external-subtitle__en {
+  color: var(--riff-ps-en-color, #fff);
+  font-family: var(
+    --riff-ps-en-font-family,
+    "Nunito Variable",
+    "Nunito",
+    ui-rounded,
+    system-ui,
+    sans-serif
+  );
+  font-size: calc(clamp(16px, 1.5vw, 26px) * var(--riff-ps-en-size-scale, 1));
+  font-weight: var(--riff-ps-en-font-weight, 700);
+  font-style: var(--riff-ps-en-font-style, normal);
+  line-height: 1.35;
+  text-shadow: var(--riff-ps-en-text-shadow, none);
+  cursor: text;
+  pointer-events: auto;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.riff-external-subtitle__vi {
+  margin-top: 3px;
+  color: var(--riff-ps-vi-color, #fff);
+  font-family: var(
+    --riff-ps-vi-font-family,
+    "Nunito Variable",
+    "Nunito",
+    ui-rounded,
+    system-ui,
+    sans-serif
+  );
+  font-size: calc(clamp(13px, 1.1vw, 18px) * var(--riff-ps-vi-size-scale, 1));
+  font-weight: var(--riff-ps-vi-font-weight, 500);
+  font-style: var(--riff-ps-vi-font-style, italic);
+  line-height: 1.35;
+  /* Mirrors PAGE_SUBTITLE_OVERLAY_VI_OPACITY; the main line stays opaque. */
+  opacity: var(--riff-ps-vi-opacity, 0.85);
+  text-shadow: var(--riff-ps-vi-text-shadow, none);
+  pointer-events: none;
+}
+
+/*
+ * Lookup cards are promoted to the top layer while open, escaping page
+ * stacking contexts (and staying visible inside fullscreen). The rules below
+ * mirror page-subtitle.css; the max z-index is the fallback.
+ */
+.riff-external-subtitle [popover].riff-page-lookup {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.riff-external-subtitle [popover].riff-page-lookup:not(:popover-open) {
+  display: none;
+}
+
+.riff-external-subtitle [data-lookup-card-id] {
+  z-index: 2147483647 !important;
+}

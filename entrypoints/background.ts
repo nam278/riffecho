@@ -64,6 +64,13 @@ import {
   type PageSubtitleSettingsMessage,
 } from '../lib/page-subtitle';
 import {
+  isExternalSubtitleSettingsRequest,
+  pickExternalSubtitleSettings,
+  sameExternalSubtitleSettings,
+  type ExternalSubtitleSettings,
+  type ExternalSubtitleSettingsMessage,
+} from '../lib/external-subtitle-settings';
+import {
   getRiffStorage,
   isAiKeyStorageKey,
 } from '../lib/storage';
@@ -86,6 +93,7 @@ import { explainSentenceWithAi } from './background/sentence-explain';
 
 let lastLookupSettings: PageLookupSettings | null = null;
 let lastPageSubtitleSettings: PageSubtitleSettings | null = null;
+let lastExternalSubtitleSettings: ExternalSubtitleSettings | null = null;
 let lastInPagePanelSettings: InPagePanelSettings | null = null;
 let settingsBroadcastChain: Promise<void> = Promise.resolve();
 
@@ -139,6 +147,7 @@ async function broadcastSettings(): Promise<void> {
   await Promise.all([
     broadcastLookupSettings(),
     broadcastPageSubtitleSettings(),
+    broadcastExternalSubtitleSettings(),
     broadcastInPagePanelSettings(),
   ]);
 }
@@ -304,6 +313,16 @@ function handleMessage(
     return true;
   }
 
+  // The external-subtitle content script runs in every non-YouTube frame and
+  // reads only this slice, relayed from the trusted storage area.
+  if (isExternalSubtitleSettingsRequest(message)) {
+    void readExternalSubtitleSettings().then(
+      (settings) => sendResponse({ ok: true, settings }),
+      () => sendResponse({ ok: false, error: 'unavailable' }),
+    );
+    return true;
+  }
+
   if (isPageSubtitleTranscriptRequest(message)) {
     const tabId = sender.tab?.id;
     if (tabId === undefined) {
@@ -431,6 +450,15 @@ async function readPageSubtitleSettings(): Promise<PageSubtitleSettings> {
   );
 }
 
+async function readExternalSubtitleSettings(): Promise<ExternalSubtitleSettings> {
+  const index = await getRiffStorage().getIndex();
+  return pickExternalSubtitleSettings(
+    index.settings,
+    await readAiSignature(index.settings),
+    await probeBackgroundAiConfigured(),
+  );
+}
+
 async function readInPagePanelSettings(): Promise<InPagePanelSettings> {
   const index = await getRiffStorage().getIndex();
   return pickInPagePanelSettings(index.settings);
@@ -504,6 +532,39 @@ async function broadcastPageSubtitleSettings(): Promise<void> {
 
 function isYouTubeUrl(url: string | undefined): boolean {
   return typeof url === 'string' && /^https?:\/\/(?:[^/]+\.)?youtube\.com\//.test(url);
+}
+
+async function broadcastExternalSubtitleSettings(): Promise<void> {
+  try {
+    const settings = await readExternalSubtitleSettings();
+    if (
+      lastExternalSubtitleSettings !== null &&
+      sameExternalSubtitleSettings(lastExternalSubtitleSettings, settings)
+    ) {
+      return;
+    }
+    lastExternalSubtitleSettings = settings;
+
+    const message: ExternalSubtitleSettingsMessage = {
+      type: 'EXTERNAL_SUBTITLE_SETTINGS_CHANGED',
+      settings,
+    };
+    const tabs = await chrome.tabs.query({});
+    await Promise.all(
+      tabs.map(async (tab) => {
+        if (typeof tab.id !== 'number') {
+          return;
+        }
+        try {
+          await chrome.tabs.sendMessage(tab.id, message);
+        } catch {
+          // The tab has no external-subtitle content script or is gone.
+        }
+      }),
+    );
+  } catch {
+    // A transient storage/tab error must not break the next index change.
+  }
 }
 
 async function broadcastLookupSettings(): Promise<void> {

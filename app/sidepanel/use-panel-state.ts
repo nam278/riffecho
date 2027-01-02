@@ -24,6 +24,7 @@ import { useTextLookup } from '@/features/lookup/hooks/useTextLookup';
 import { createPanelLookup } from '@/features/lookup/panel-lookup';
 import { requestSentenceExplanation } from '@/features/lookup/sentence-explain';
 import { requestQuiz } from '@/features/quiz/quiz';
+import { useExternalSubtitlePreference } from '@/features/external-subtitle/hooks/useExternalSubtitlePreference';
 import { usePageSubtitlePreference } from '@/features/page-subtitle/hooks/usePageSubtitlePreference';
 import { usePageSubtitleStylePreference } from '@/features/page-subtitle/hooks/usePageSubtitleStylePreference';
 import { useTranscriptStylePreference } from '@/features/transcript/hooks/useTranscriptStylePreference';
@@ -86,6 +87,7 @@ export function usePanelState() {
   const pageSubtitlePreference = usePageSubtitlePreference();
   const pageSubtitleStylePreference =
     usePageSubtitleStylePreference(settingsOpen);
+  const externalSubtitlePreference = useExternalSubtitlePreference();
   const transcriptStylePreference =
     useTranscriptStylePreference(settingsOpen);
   const lookupPreference = useLookupPreference();
@@ -634,6 +636,7 @@ export function usePanelState() {
     autoScrollPreference,
     pageSubtitlePreference,
     pageSubtitleStylePreference,
+    externalSubtitlePreference,
     transcriptStylePreference,
     lookupPreference,
     btw: {

@@ -1129,6 +1129,37 @@ describe('index migration', () => {
     expect((await storage.getIndex()).settings.pageSubtitle).toBe(false);
   });
 
+  it('defaults the external subtitle switch on for older indexes', async () => {
+    const area = createMemoryArea();
+    const legacySettings: Record<string, unknown> = {
+      ...DEFAULT_SETTINGS,
+      uiLang: 'en',
+    };
+    delete legacySettings.externalSubtitle;
+    area.data.set(INDEX_KEY, {
+      version: 1,
+      videoIds: [],
+      settings: legacySettings,
+    });
+
+    const storage = createRiffStorage(area);
+    expect((await storage.getIndex()).settings.externalSubtitle).toBe(true);
+    expect(DEFAULT_SETTINGS.externalSubtitle).toBe(true);
+  });
+
+  it('keeps an explicit external subtitle off and rejects a non-boolean', async () => {
+    const area = createMemoryArea();
+    const storage = createRiffStorage(area);
+
+    await storage.updateSettings({ externalSubtitle: false });
+    expect((await storage.getIndex()).settings.externalSubtitle).toBe(false);
+
+    await expect(
+      storage.updateSettings({ externalSubtitle: 'yes' as never }),
+    ).rejects.toBeInstanceOf(StorageValidationError);
+    expect((await storage.getIndex()).settings.externalSubtitle).toBe(false);
+  });
+
   it('defaults the transcript style for older indexes', async () => {
     const area = createMemoryArea();
     const legacySettings: Record<string, unknown> = {

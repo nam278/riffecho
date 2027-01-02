@@ -46,7 +46,7 @@ export default defineContentScript({
     const render = () => {
       root?.render(
         <PageLookupOverlay
-          ignoreSelector="[data-riff-page-subtitle]"
+          ignoreSelector="[data-riff-page-subtitle], [data-riff-external-subtitle]"
           settings={settings}
           shadowRoot={shadowRoot}
         />,

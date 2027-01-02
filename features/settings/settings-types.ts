@@ -96,6 +96,9 @@ export type SettingsSectionsProps = {
   onPageSubtitleInVideoChange: (inVideo: boolean) => void;
   pageSubtitleStyle: PageSubtitleStyle;
   onPageSubtitleStyleChange: (style: PageSubtitleStyle) => void;
+  /** Extension-only switch for the external subtitle button/overlay. */
+  externalSubtitle: boolean;
+  onExternalSubtitleChange: (enabled: boolean) => void;
   transcriptStyle: TranscriptStyle;
   onTranscriptStyleChange: (style: TranscriptStyle) => void;
   translation: TranslationSettings;
