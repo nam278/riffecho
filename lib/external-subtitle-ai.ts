@@ -22,6 +22,21 @@ import type { ExternalSubtitleCue } from './external-subtitle';
 export const EXTERNAL_SUBTITLE_AI_PROMPT_VERSION = 1;
 /** Prefetch at most three following cues in one batch request. */
 export const EXTERNAL_SUBTITLE_AI_BATCH_MAX = 3;
+/**
+ * Max characters sent per cue or neighbour-context string (#288). Giant or
+ * malformed cues are truncated before leaving the browser so one request can
+ * never carry a near-whole subtitle file; the overlay and lookup still show
+ * the full parsed cue text.
+ */
+export const EXTERNAL_SUBTITLE_AI_CUE_MAX_CHARS = 2_000;
+
+/** Trim and cap one cue/context string for the AI payload and its cache key. */
+export function capExternalSubtitleAiText(text: string): string {
+  const trimmed = text.trim();
+  return trimmed.length > EXTERNAL_SUBTITLE_AI_CUE_MAX_CHARS
+    ? trimmed.slice(0, EXTERNAL_SUBTITLE_AI_CUE_MAX_CHARS)
+    : trimmed;
+}
 
 export const EXTERNAL_SUBTITLE_AI_SYSTEM_PROMPT = [
   'Bạn là người dịch phụ đề cho người học trong RiffEcho.',
@@ -57,9 +72,9 @@ export function buildExternalSubtitleAiMessages(
   context = '',
   contextAfter = '',
 ): AiMessage[] {
-  const target = text.trim();
-  const previous = context.trim();
-  const next = contextAfter.trim();
+  const target = capExternalSubtitleAiText(text);
+  const previous = capExternalSubtitleAiText(context);
+  const next = capExternalSubtitleAiText(contextAfter);
   let content = target;
   if (previous.length > 0 || next.length > 0) {
     const lines: string[] = [];
@@ -90,13 +105,13 @@ export function buildExternalSubtitleAiBatchMessages(
     'Câu trước và câu sau chỉ là ngữ cảnh; chỉ dịch các câu được đánh số.',
   ];
   targets.forEach((target, index) => {
-    const context = target.context.trim();
-    const contextAfter = target.contextAfter.trim();
+    const context = capExternalSubtitleAiText(target.context);
+    const contextAfter = capExternalSubtitleAiText(target.contextAfter);
     lines.push('', `${index + 1}.`);
     if (context.length > 0) {
       lines.push(`Ngữ cảnh: ${context}`);
     }
-    lines.push(`Câu cần dịch: ${target.text.trim()}`);
+    lines.push(`Câu cần dịch: ${capExternalSubtitleAiText(target.text)}`);
     if (contextAfter.length > 0) {
       lines.push(`Ngữ cảnh sau: ${contextAfter}`);
     }
@@ -182,9 +197,9 @@ export function externalSubtitleAiCacheKey(input: {
     baseUrl: input.baseUrl,
     text: [
       `v${EXTERNAL_SUBTITLE_AI_PROMPT_VERSION}`,
-      normalizeCachePart(input.context),
-      normalizeCachePart(input.text),
-      normalizeCachePart(input.contextAfter),
+      normalizeCachePart(capExternalSubtitleAiText(input.context)),
+      normalizeCachePart(capExternalSubtitleAiText(input.text)),
+      normalizeCachePart(capExternalSubtitleAiText(input.contextAfter)),
     ].join('\u0000'),
   });
 }
@@ -210,9 +225,9 @@ function targetAt(
   index: number,
 ): ExternalSubtitleAiTarget {
   return {
-    text: cues[index]!.text,
-    context: cues[index - 1]?.text ?? '',
-    contextAfter: cues[index + 1]?.text ?? '',
+    text: capExternalSubtitleAiText(cues[index]!.text),
+    context: capExternalSubtitleAiText(cues[index - 1]?.text ?? ''),
+    contextAfter: capExternalSubtitleAiText(cues[index + 1]?.text ?? ''),
   };
 }
 
@@ -354,13 +369,21 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
+function isCappedText(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    value.trim().length <= EXTERNAL_SUBTITLE_AI_CUE_MAX_CHARS
+  );
+}
+
 function isTarget(value: unknown): value is ExternalSubtitleAiTarget {
   return (
     isRecord(value) &&
     typeof value.text === 'string' &&
     value.text.trim().length > 0 &&
-    typeof value.context === 'string' &&
-    typeof value.contextAfter === 'string'
+    isCappedText(value.text) &&
+    isCappedText(value.context) &&
+    isCappedText(value.contextAfter)
   );
 }
 

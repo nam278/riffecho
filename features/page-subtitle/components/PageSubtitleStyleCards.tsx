@@ -31,6 +31,7 @@ import {
   type PageSubtitleStyle,
   type PageSubtitleSurface,
 } from '@/lib/page-subtitle-style';
+import { firstSliderValue } from '@/lib/utils';
 
 import {
   PAGE_SUBTITLE_AUTO_BACKGROUND_HINT,
@@ -63,14 +64,6 @@ import {
 const LINE_FONT_LABELS = new Map(
   PAGE_SUBTITLE_FONT_OPTIONS.map((option) => [option.value, option.label]),
 );
-
-function firstSliderValue(value: number | readonly number[]): number | null {
-  if (typeof value === 'number') {
-    return value;
-  }
-  const first = value[0];
-  return typeof first === 'number' ? first : null;
-}
 
 function SliderField({
   label,

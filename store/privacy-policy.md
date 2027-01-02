@@ -21,7 +21,8 @@ RiffEcho handles, where it goes, and the choices you have.
   files are never uploaded. Its optional **Dịch AI** is off every time a page
   loads: while you turn it on, only the active cue and up to 3 following cues
   (with the immediate neighbouring cues as context) go to the dedicated AI
-  provider you chose — no page metadata and never the whole file. The model
+  provider you chose — each cue and context text is capped at 2,000
+  characters, no page metadata and never the whole file. The model
   list for a dynamic provider is requested only when you press **Tải danh sách
   model**.
 - RiffEcho sends text off your device only for the features you choose: word

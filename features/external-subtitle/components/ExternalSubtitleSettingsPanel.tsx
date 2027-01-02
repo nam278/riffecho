@@ -52,7 +52,7 @@ import {
   type PageSubtitleResolvedTheme,
   type PageSubtitleStyle,
 } from '@/lib/page-subtitle-style';
-import { cn } from '@/lib/utils';
+import { cn, firstSliderValue } from '@/lib/utils';
 import type { SelectPortalContainer } from '@/components/ui/select';
 import { ExternalSubtitleAiSettingsGroup } from './ExternalSubtitleAiSettingsGroup';
 
@@ -203,14 +203,6 @@ function SourceKeyField({
       ) : null}
     </div>
   );
-}
-
-function firstSliderValue(value: number | readonly number[]): number | null {
-  if (typeof value === 'number') {
-    return value;
-  }
-  const first = value[0];
-  return typeof first === 'number' ? first : null;
 }
 
 async function sendUpdate(message: unknown): Promise<void> {

@@ -9,12 +9,14 @@ import { aiTranslationCacheKey } from '@/features/translation/ai-translation';
 import { aiAnswerCacheKey } from '@/lib/ai-answer';
 import {
   EXTERNAL_SUBTITLE_AI_BATCH_MAX,
+  EXTERNAL_SUBTITLE_AI_CUE_MAX_CHARS,
   EXTERNAL_SUBTITLE_AI_ERROR_COPY,
   EXTERNAL_SUBTITLE_AI_PENDING_COPY,
   EXTERNAL_SUBTITLE_AI_PROMPT_VERSION,
   EXTERNAL_SUBTITLE_AI_SYSTEM_PROMPT,
   buildExternalSubtitleAiBatchMessages,
   buildExternalSubtitleAiMessages,
+  capExternalSubtitleAiText,
   externalSubtitleAiCacheKey,
   externalSubtitleAiErrorCopy,
   externalSubtitleAiPrefetchTargets,
@@ -174,6 +176,26 @@ describe('external subtitle AI cache key', () => {
       }),
     ).toBe(key);
   });
+
+  it('uses the same capped request strings for oversized text', () => {
+    const giant = 'A'.repeat(EXTERNAL_SUBTITLE_AI_CUE_MAX_CHARS + 500);
+    const capped = giant.slice(0, EXTERNAL_SUBTITLE_AI_CUE_MAX_CHARS);
+    expect(
+      externalSubtitleAiCacheKey({
+        ...config,
+        text: giant,
+        context: giant,
+        contextAfter: giant,
+      }),
+    ).toBe(
+      externalSubtitleAiCacheKey({
+        ...config,
+        text: capped,
+        context: capped,
+        contextAfter: capped,
+      }),
+    );
+  });
 });
 
 describe('external subtitle AI targets', () => {
@@ -221,6 +243,58 @@ describe('external subtitle AI targets', () => {
     expect(externalSubtitleAiPrefetchTargets(cues, cues[4]!)).toHaveLength(1);
     expect(externalSubtitleAiPrefetchTargets(cues, cues[5]!)).toEqual([]);
     expect(externalSubtitleAiPrefetchTargets(cues, null)).toEqual([]);
+  });
+
+  it('caps giant cue and neighbour text in targets and batches', () => {
+    const giant = 'A'.repeat(EXTERNAL_SUBTITLE_AI_CUE_MAX_CHARS + 500);
+    const giantCues: ExternalSubtitleCue[] = [
+      { startMs: 0, endMs: 1_000, text: ` ${giant} ` },
+      { startMs: 1_000, endMs: 2_000, text: giant },
+      { startMs: 2_000, endMs: 3_000, text: giant },
+    ];
+    const capped = giant.slice(0, EXTERNAL_SUBTITLE_AI_CUE_MAX_CHARS);
+
+    const target = externalSubtitleAiTargetForCue(giantCues, giantCues[1]!);
+    expect(target).toEqual({
+      text: capped,
+      context: capped,
+      contextAfter: capped,
+    });
+    expect(capExternalSubtitleAiText(` ${giant} `)).toBe(capped);
+
+    const batch = externalSubtitleAiPrefetchTargets(giantCues, giantCues[0]!);
+    expect(batch).toEqual([
+      { text: capped, context: capped, contextAfter: capped },
+      { text: capped, context: capped, contextAfter: '' },
+    ]);
+    // The in-memory window key still uses the full cue text.
+    expect(externalSubtitleAiWindowKeys(giantCues, giantCues[0]!)).toEqual([
+      `0:1000: ${giant} `,
+      `1000:2000:${giant}`,
+      `2000:3000:${giant}`,
+    ]);
+
+    // Both prompt builders cap a giant target even when called directly.
+    const singleMessages = buildExternalSubtitleAiMessages(
+      giant,
+      giant,
+      giant,
+    );
+    expect(singleMessages[1]?.content).not.toContain('A'.repeat(2001));
+    expect(singleMessages[1]?.content.match(/A+/g)).toEqual([
+      capped,
+      capped,
+      capped,
+    ]);
+    const batchMessages = buildExternalSubtitleAiBatchMessages([
+      { text: giant, context: giant, contextAfter: giant },
+    ]);
+    expect(batchMessages[1]?.content).not.toContain('A'.repeat(2001));
+    expect(batchMessages[1]?.content.match(/A+/g)).toEqual([
+      capped,
+      capped,
+      capped,
+    ]);
   });
 });
 
@@ -302,7 +376,48 @@ describe('external subtitle AI message contracts', () => {
       }),
     ).toBe(false);
 
+    const overCap = 'A'.repeat(EXTERNAL_SUBTITLE_AI_CUE_MAX_CHARS + 1);
+    const atCap = 'A'.repeat(EXTERNAL_SUBTITLE_AI_CUE_MAX_CHARS);
+    expect(
+      isExternalSubtitleAiRequest({
+        type: 'EXTERNAL_SUBTITLE_AI_TRANSLATE',
+        text: overCap,
+        context: '',
+        contextAfter: '',
+      }),
+    ).toBe(false);
+    expect(
+      isExternalSubtitleAiRequest({
+        type: 'EXTERNAL_SUBTITLE_AI_TRANSLATE',
+        text: 'Bonjour.',
+        context: overCap,
+        contextAfter: '',
+      }),
+    ).toBe(false);
+    expect(
+      isExternalSubtitleAiRequest({
+        type: 'EXTERNAL_SUBTITLE_AI_TRANSLATE',
+        text: 'Bonjour.',
+        context: '',
+        contextAfter: overCap,
+      }),
+    ).toBe(false);
+    expect(
+      isExternalSubtitleAiRequest({
+        type: 'EXTERNAL_SUBTITLE_AI_TRANSLATE',
+        text: atCap,
+        context: atCap,
+        contextAfter: '',
+      }),
+    ).toBe(true);
+
     const target = { text: 'Bonjour.', context: '', contextAfter: '' };
+    expect(
+      isExternalSubtitleAiBatchRequest({
+        type: 'EXTERNAL_SUBTITLE_AI_TRANSLATE_BATCH',
+        targets: [{ text: overCap, context: '', contextAfter: '' }],
+      }),
+    ).toBe(false);
     expect(
       isExternalSubtitleAiBatchRequest({
         type: 'EXTERNAL_SUBTITLE_AI_TRANSLATE_BATCH',

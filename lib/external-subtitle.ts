@@ -95,11 +95,20 @@ function decodeBytes(
   return new TextDecoder(label, { fatal }).decode(bytes);
 }
 
+/** Decode one encoding and compose the result to NFC on every success path. */
+function decodeBytesNfc(
+  label: string,
+  bytes: Uint8Array,
+  fatal: boolean,
+): string {
+  return decodeBytes(label, bytes, fatal).normalize('NFC');
+}
+
 /**
  * Decode subtitle bytes. UTF-8/UTF-16 BOMs are honoured first; otherwise
  * strict UTF-8 runs first, then Windows-1258 (Vietnamese) and Windows-1252.
- * Legacy Vietnamese bytes often carry combining marks, so results are
- * composed to NFC for display and lookup.
+ * Legacy Vietnamese bytes often carry combining marks, so every successful
+ * path is composed to NFC for display and lookup.
  */
 export function decodeExternalSubtitleBytes(bytes: Uint8Array): string {
   if (
@@ -108,25 +117,25 @@ export function decodeExternalSubtitleBytes(bytes: Uint8Array): string {
     bytes[1] === 0xbb &&
     bytes[2] === 0xbf
   ) {
-    return decodeBytes('utf-8', bytes.subarray(3), false);
+    return decodeBytesNfc('utf-8', bytes.subarray(3), false);
   }
   if (bytes.byteLength >= 2 && bytes[0] === 0xff && bytes[1] === 0xfe) {
-    return decodeBytes('utf-16le', bytes.subarray(2), false);
+    return decodeBytesNfc('utf-16le', bytes.subarray(2), false);
   }
   if (bytes.byteLength >= 2 && bytes[0] === 0xfe && bytes[1] === 0xff) {
-    return decodeBytes('utf-16be', bytes.subarray(2), false);
+    return decodeBytesNfc('utf-16be', bytes.subarray(2), false);
   }
   try {
-    return decodeBytes('utf-8', bytes, true);
+    return decodeBytesNfc('utf-8', bytes, true);
   } catch {
     for (const encoding of ['windows-1258', 'windows-1252'] as const) {
       try {
-        return decodeBytes(encoding, bytes, false).normalize('NFC');
+        return decodeBytesNfc(encoding, bytes, false);
       } catch {
         // Fall through to the next legacy encoding.
       }
     }
-    return decodeBytes('utf-8', bytes, false);
+    return decodeBytesNfc('utf-8', bytes, false);
   }
 }
 

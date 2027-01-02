@@ -9,6 +9,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ExternalSubtitleSurface } from '@/features/external-subtitle/components/ExternalSubtitleSurface';
+import { EXTERNAL_SUBTITLE_AI_CUE_MAX_CHARS } from '@/lib/external-subtitle-ai';
 import { pickExternalSubtitleSettings } from '@/lib/external-subtitle-settings';
 import { DEFAULT_SETTINGS } from '@/lib/storage';
 import type { ExternalSubtitleTrack } from '@/lib/external-subtitle';
@@ -375,5 +376,32 @@ describe('ExternalSubtitleSurface Dịch AI and offsets', () => {
     expect(
       container!.querySelector('.riff-external-subtitle__vi')?.textContent,
     ).toBe('Dịch Five');
+  });
+
+  it('sends capped AI text for a giant cue while the overlay shows the full cue', async () => {
+    const giant = ` ${'A'.repeat(EXTERNAL_SUBTITLE_AI_CUE_MAX_CHARS + 400)} `;
+    const giantTrack: ExternalSubtitleTrack = {
+      name: 'giant.srt',
+      cues: [{ startMs: 1_000, endMs: 2_000, text: giant }],
+    };
+    await renderSurface({
+      track: giantTrack,
+      aiMode: true,
+      aiConfigured: true,
+      offsetSeconds: 0,
+      secondaryOffsetSeconds: 0,
+    });
+    await settle();
+
+    const translate = sendMessage.mock.calls
+      .map((call) => call[0] as { type?: string; text?: string })
+      .find((message) => message.type === 'EXTERNAL_SUBTITLE_AI_TRANSLATE');
+    expect(translate?.text).toBe(
+      giant.trim().slice(0, EXTERNAL_SUBTITLE_AI_CUE_MAX_CHARS),
+    );
+    expect(translate?.text).toHaveLength(EXTERNAL_SUBTITLE_AI_CUE_MAX_CHARS);
+    expect(
+      container!.querySelector('.riff-external-subtitle__en')?.textContent,
+    ).toBe(giant);
   });
 });

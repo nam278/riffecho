@@ -76,7 +76,6 @@ import {
   isPointInExternalSubtitleRect,
   nextExternalSubtitleInputModality,
   resolveExternalSubtitleButtonVisibility,
-  shouldCloseExternalSubtitleOnEscape,
   shouldShowOnVideoFocus,
   type ExternalSubtitleInputModality,
 } from '@/lib/external-subtitle-video';
@@ -705,7 +704,7 @@ export function ExternalSubtitleSurface({
       void chrome.runtime
         .sendMessage({
           type: 'EXTERNAL_SUBTITLE_AI_TRANSLATE',
-          text: active.text,
+          text: activeTarget.text,
           context: activeTarget.context,
           contextAfter: activeTarget.contextAfter,
         })
@@ -885,9 +884,8 @@ export function ExternalSubtitleSurface({
       if (event.key !== 'Escape') {
         return;
       }
-      if (
-        !shouldCloseExternalSubtitleOnEscape(selectOpenCountRef.current > 0)
-      ) {
+      // An open select menu handles Escape first; only then the popover.
+      if (selectOpenCountRef.current > 0) {
         return;
       }
       closePopover(true);

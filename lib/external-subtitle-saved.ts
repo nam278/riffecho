@@ -456,10 +456,9 @@ export function isExternalSubtitleSavedLoadResponse(
     return false;
   }
   if (value.ok === true) {
-    return (
-      value.record === null ||
-      parseExternalSubtitleSavedRecord(value.record) !== null
-    );
+    // Shape-only check here: the content script parses/validates the record
+    // once with `parseExternalSubtitleSavedRecord` on receipt.
+    return value.record === null || isRecord(value.record);
   }
   return (
     value.ok === false &&

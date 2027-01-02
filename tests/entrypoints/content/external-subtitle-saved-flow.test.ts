@@ -283,6 +283,44 @@ describe('external-subtitle content saved flow', () => {
     expect(rootMock.props?.secondaryOffsetSeconds).toBe(0);
   });
 
+  it('clears the restored hint when the primary offset is changed', async () => {
+    loadResponder = async () => ({
+      ok: true,
+      record: savedRecord(1, 'https://films.example/watch?ep=2', -1, secondaryTrack),
+    });
+    await startContent();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(rootMock.props?.restoredFromSaved).toBe(true);
+
+    rootMock.props!.onOffsetChange('primary', 0.5);
+    expect(rootMock.props?.offsetSeconds).toBe(0.5);
+    expect(rootMock.props?.restoredFromSaved).toBe(false);
+  });
+
+  it('clears the restored hint when the secondary offset is changed', async () => {
+    loadResponder = async () => ({
+      ok: true,
+      record: savedRecord(1, 'https://films.example/watch?ep=2', -1, secondaryTrack),
+    });
+    await startContent();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(rootMock.props?.restoredFromSaved).toBe(true);
+
+    rootMock.props!.onOffsetChange('secondary', 2.5);
+    expect(rootMock.props?.secondaryOffsetSeconds).toBe(2.5);
+    expect(rootMock.props?.restoredFromSaved).toBe(false);
+  });
+
+  it('treats an unreadable saved record as absent without retrying', async () => {
+    loadResponder = async () => ({ ok: true, record: { version: 9 } });
+    await startContent();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(rootMock.props?.track).toBeNull();
+    expect(rootMock.props?.restoredFromSaved).toBe(false);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(loadCalls()).toHaveLength(1);
+  });
+
   it('saves both offsets and clamps the secondary one', async () => {
     loadResponder = async () => ({
       ok: true,
@@ -291,8 +329,10 @@ describe('external-subtitle content saved flow', () => {
     await startContent();
     await vi.advanceTimersByTimeAsync(0);
     expect(rootMock.props?.secondaryTrack?.name).toBe('movie.vi.srt');
+    expect(rootMock.props?.restoredFromSaved).toBe(true);
 
     rootMock.props!.onOffsetChange('secondary', 9999);
+    expect(rootMock.props?.restoredFromSaved).toBe(false);
     expect(rootMock.props?.offsetSeconds).toBe(0);
     expect(rootMock.props?.secondaryOffsetSeconds).toBe(3600);
     await vi.advanceTimersByTimeAsync(400);

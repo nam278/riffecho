@@ -168,13 +168,6 @@ export function isExternalSubtitlePopoverEventInside(input: {
   );
 }
 
-/** Escape closes an open select menu first; only then the popover. */
-export function shouldCloseExternalSubtitleOnEscape(
-  selectMenuOpen: boolean,
-): boolean {
-  return !selectMenuOpen;
-}
-
 /**
  * Popover geometry (#287, #288 owner tweaks): a 480px popover anchored below
  * the top-center floating button, clamped inside the viewport on all sides.

@@ -11,6 +11,7 @@ import {
   formatExternalSubtitleOffset,
   type ExternalSubtitleSlot,
 } from '@/lib/external-subtitle';
+import { firstSliderValue } from '@/lib/utils';
 
 const OFFSET_SLIDER_LIMIT_SECONDS = 30;
 const OFFSET_STEP_SECONDS = 0.1;
@@ -26,14 +27,6 @@ const OFFSET_DIRECTION_COPY: Record<
 
 function formatOffsetInput(offsetSeconds: number): string {
   return String(clampExternalSubtitleOffset(offsetSeconds));
-}
-
-function firstSliderValue(value: number | readonly number[]): number | null {
-  if (typeof value === 'number') {
-    return value;
-  }
-  const first = value[0];
-  return typeof first === 'number' ? first : null;
 }
 
 /**

@@ -441,8 +441,12 @@ describe('external subtitle saved message contracts', () => {
     expect(
       isExternalSubtitleSavedLoadResponse({ ok: true, record: null }),
     ).toBe(true);
+    // Shape-only guard: record contents are parsed by the content script.
     expect(
       isExternalSubtitleSavedLoadResponse({ ok: true, record: { version: 9 } }),
+    ).toBe(true);
+    expect(
+      isExternalSubtitleSavedLoadResponse({ ok: true, record: 'bad' }),
     ).toBe(false);
     expect(
       isExternalSubtitleSavedLoadResponse({ ok: false, error: 'unavailable' }),

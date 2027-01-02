@@ -423,6 +423,8 @@ export default defineContentScript({
     ): void => {
       const clamped = clampExternalSubtitleOffset(next);
       pageEditToken += 1;
+      // Editing either offset is a user change, so the restore hint clears.
+      restoredFromSaved = false;
       if (slot === 'primary') {
         offsetSeconds = clamped;
       } else {

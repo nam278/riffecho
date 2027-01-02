@@ -11,7 +11,6 @@ import {
   nextExternalSubtitleInputModality,
   pickExternalSubtitleVideo,
   resolveExternalSubtitleButtonVisibility,
-  shouldCloseExternalSubtitleOnEscape,
   shouldShowOnVideoFocus,
   type ExternalSubtitleButtonVisibilityInput,
   type ExternalSubtitleVideoCandidate,
@@ -263,10 +262,6 @@ describe('external subtitle popover containment and escape (#288)', () => {
     ).toBe(false);
   });
 
-  it('lets an open select menu handle Escape before the popover', () => {
-    expect(shouldCloseExternalSubtitleOnEscape(true)).toBe(false);
-    expect(shouldCloseExternalSubtitleOnEscape(false)).toBe(true);
-  });
 });
 
 describe('externalSubtitlePopoverLayout', () => {

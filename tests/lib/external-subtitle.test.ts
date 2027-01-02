@@ -75,6 +75,24 @@ describe('decodeExternalSubtitleBytes', () => {
       'café',
     );
   });
+
+  it('composes NFC on every successful encoding path', () => {
+    const decomposed = 'Vie\u0302\u0323t';
+    expect(decomposed.normalize('NFC')).toBe('Việt');
+    // Plain UTF-8, UTF-8 with BOM, and UTF-16 LE/BE with BOM.
+    expect(decodeExternalSubtitleBytes(bytes(decomposed))).toBe('Việt');
+    const utf8Bom = new Uint8Array([0xef, 0xbb, 0xbf, ...bytes(decomposed)]);
+    expect(decodeExternalSubtitleBytes(utf8Bom)).toBe('Việt');
+    const le = [0xff, 0xfe];
+    const be = [0xfe, 0xff];
+    for (let i = 0; i < decomposed.length; i += 1) {
+      const code = decomposed.charCodeAt(i);
+      le.push(code & 0xff, code >> 8);
+      be.push(code >> 8, code & 0xff);
+    }
+    expect(decodeExternalSubtitleBytes(Uint8Array.from(le))).toBe('Việt');
+    expect(decodeExternalSubtitleBytes(Uint8Array.from(be))).toBe('Việt');
+  });
 });
 
 describe('parseExternalSubtitleText', () => {
