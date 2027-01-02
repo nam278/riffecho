@@ -1,17 +1,23 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  EXTERNAL_SUBTITLE_AI_EFFORT_MAX_LENGTH,
+  EXTERNAL_SUBTITLE_AI_MODEL_MAX_LENGTH,
   EXTERNAL_SUBTITLE_KEY_MAX_LENGTH,
   EXTERNAL_SUBTITLE_SETTINGS_REQUEST,
   isClearExternalSubtitleKeyRequest,
+  isExternalSubtitleAiCatalogRequest,
+  isExternalSubtitleAiCatalogResponse,
   isExternalSubtitleSettings,
   isExternalSubtitleSettingsMessage,
   isExternalSubtitleSettingsRequest,
   isExternalSubtitleSettingsResponse,
   isExternalSubtitleUpdateResponse,
+  isSetExternalSubtitleAiRequest,
   isSetExternalSubtitleEnabledRequest,
   isSetExternalSubtitleKeyRequest,
   isSetExternalSubtitleStyleRequest,
+  pickExternalSubtitleAiSettings,
   pickExternalSubtitleSettings,
   sameExternalSubtitleSettings,
   type ExternalSubtitleSettings,
@@ -276,6 +282,203 @@ describe('external subtitle settings slice', () => {
       sameExternalSubtitleSettings(settings, {
         ...settings,
         lookup: { ...settings.lookup, aiConfigured: false },
+      }),
+    ).toBe(false);
+    expect(
+      sameExternalSubtitleSettings(settings, {
+        ...settings,
+        ai: { ...settings.ai, signature: 'other' },
+      }),
+    ).toBe(false);
+  });
+
+  it('picks the dedicated Dịch AI slice for the external provider', () => {
+    const base = {
+      ...DEFAULT_SETTINGS,
+      aiProvider: 'gemini',
+      aiModel: 'gemini-3.5-flash-lite',
+      aiManualBaseUrl: 'https://api.example.com/v1',
+    };
+    const follow = pickExternalSubtitleAiSettings(base, true);
+    expect(follow).toMatchObject({
+      configured: true,
+      provider: 'gemini',
+      providerLabel: 'Google Gemini',
+      providerChoice: '',
+      keyConfigured: true,
+      needsKey: false,
+      manualConfigured: true,
+    });
+    expect(follow.signature).toContain('gemini');
+    expect(
+      pickExternalSubtitleAiSettings(base, false),
+    ).toMatchObject({ configured: false, keyConfigured: false, needsKey: true });
+
+    const pinned = pickExternalSubtitleAiSettings(
+      {
+        ...base,
+        aiExternalSubtitleProvider: 'opencode-go',
+        aiExternalSubtitleModel: 'glm-5.3',
+        aiExternalSubtitleEffort: 'high',
+      },
+      true,
+    );
+    expect(pinned).toMatchObject({
+      configured: true,
+      provider: 'opencode-go',
+      providerLabel: 'OpenCode Go',
+      providerChoice: 'opencode-go',
+      modelChoice: 'glm-5.3',
+      effortChoice: 'high',
+      needsKey: false,
+    });
+
+    const manual = pickExternalSubtitleAiSettings(
+      {
+        ...base,
+        aiExternalSubtitleProvider: 'manual',
+        aiExternalSubtitleModel: 'local-model',
+      },
+      false,
+    );
+    expect(manual).toMatchObject({
+      configured: true,
+      provider: 'manual',
+      keyConfigured: false,
+      needsKey: false,
+    });
+    expect(
+      pickExternalSubtitleAiSettings(
+        {
+          ...base,
+          aiExternalSubtitleProvider: 'manual',
+          aiExternalSubtitleModel: '',
+        },
+        false,
+      ).configured,
+    ).toBe(false);
+    expect(
+      pickExternalSubtitleAiSettings(
+        { ...base, aiManualBaseUrl: '' },
+        false,
+      ).manualConfigured,
+    ).toBe(false);
+  });
+
+  it('guards the dedicated Dịch AI update and catalog messages', () => {
+    expect(
+      isSetExternalSubtitleAiRequest({
+        type: 'SET_EXTERNAL_SUBTITLE_AI',
+        provider: '',
+        model: '',
+        effort: '',
+      }),
+    ).toBe(true);
+    expect(
+      isSetExternalSubtitleAiRequest({
+        type: 'SET_EXTERNAL_SUBTITLE_AI',
+        provider: 'opencode-go',
+        model: 'glm-5.3',
+        effort: 'high',
+      }),
+    ).toBe(true);
+    expect(
+      isSetExternalSubtitleAiRequest({
+        type: 'SET_EXTERNAL_SUBTITLE_AI',
+        provider: 'manual',
+        model: 'local-model',
+        effort: '',
+      }),
+    ).toBe(true);
+    for (const bad of [
+      { provider: 'retired', model: '', effort: '' },
+      { provider: ' gemini', model: '', effort: '' },
+      { provider: '', model: 'x'.repeat(EXTERNAL_SUBTITLE_AI_MODEL_MAX_LENGTH + 1), effort: '' },
+      { provider: '', model: 'bad\nmodel', effort: '' },
+      { provider: '', model: '', effort: 'high ' },
+      { provider: '', model: '', effort: 'x'.repeat(EXTERNAL_SUBTITLE_AI_EFFORT_MAX_LENGTH + 1) },
+      { provider: '', model: 7, effort: '' },
+    ]) {
+      expect(
+        isSetExternalSubtitleAiRequest({
+          type: 'SET_EXTERNAL_SUBTITLE_AI',
+          ...bad,
+        }),
+      ).toBe(false);
+    }
+    expect(
+      isSetExternalSubtitleAiRequest({
+        type: 'SET_EXTERNAL_SUBTITLE_STYLE',
+        provider: '',
+        model: '',
+        effort: '',
+      }),
+    ).toBe(false);
+
+    expect(
+      isExternalSubtitleAiCatalogRequest({
+        type: 'EXTERNAL_SUBTITLE_AI_CATALOG',
+        provider: 'gemini',
+      }),
+    ).toBe(true);
+    expect(
+      isExternalSubtitleAiCatalogRequest({
+        type: 'EXTERNAL_SUBTITLE_AI_CATALOG',
+        provider: 'manual',
+      }),
+    ).toBe(true);
+    expect(
+      isExternalSubtitleAiCatalogRequest({
+        type: 'EXTERNAL_SUBTITLE_AI_CATALOG',
+        provider: 'retired',
+      }),
+    ).toBe(false);
+    expect(
+      isExternalSubtitleAiCatalogRequest({ type: 'EXTERNAL_SUBTITLE_AI_CATALOG' }),
+    ).toBe(false);
+
+    const models = [
+      {
+        id: 'gemini-3.5-flash-lite',
+        name: 'Gemini 3.5 Flash-Lite',
+        providerId: 'gemini',
+        efforts: ['low', 'medium', 'high'],
+        baseUrl: 'https://example.com/v1',
+        inputPrice: 0.3,
+        outputPrice: 2.5,
+      },
+    ];
+    expect(isExternalSubtitleAiCatalogResponse({ ok: true, models })).toBe(
+      true,
+    );
+    expect(isExternalSubtitleAiCatalogResponse({ ok: true, models: [] })).toBe(
+      true,
+    );
+    expect(
+      isExternalSubtitleAiCatalogResponse({
+        ok: true,
+        models: [{ ...models[0], efforts: [1] }],
+      }),
+    ).toBe(false);
+    expect(
+      isExternalSubtitleAiCatalogResponse({ ok: false, error: 'network' }),
+    ).toBe(true);
+    expect(isExternalSubtitleAiCatalogResponse({ ok: false, error: '' })).toBe(
+      false,
+    );
+  });
+
+  it('requires a valid Dịch AI slice inside the settings slice', () => {
+    const settings = sample();
+    expect(settings.ai.provider).toBe('gemini');
+    expect(isExternalSubtitleSettings(settings)).toBe(true);
+    expect(
+      isExternalSubtitleSettings({ ...settings, ai: undefined }),
+    ).toBe(false);
+    expect(
+      isExternalSubtitleSettings({
+        ...settings,
+        ai: { ...settings.ai, needsKey: 'yes' },
       }),
     ).toBe(false);
   });

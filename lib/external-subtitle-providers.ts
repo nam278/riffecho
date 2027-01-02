@@ -38,6 +38,17 @@ export const EXTERNAL_SUBTITLE_PROVIDER_LABELS: Record<
   'opensubtitles-v3': 'OpenSubtitles v3',
 };
 
+/** Compact tab labels that fit four tabs inside the popover width. */
+export const EXTERNAL_SUBTITLE_PROVIDER_SHORT_LABELS: Record<
+  ExternalSubtitleProviderId,
+  string
+> = {
+  subdl: 'SubDL',
+  opensubtitles: 'OpenSub',
+  mysubs: 'MySubs',
+  'opensubtitles-v3': 'OS v3',
+};
+
 export const EXTERNAL_SUBTITLE_MAX_QUERY_LENGTH = 200;
 export const EXTERNAL_SUBTITLE_MAX_RESULTS_PER_PROVIDER = 30;
 export const EXTERNAL_SUBTITLE_DEFAULT_LANGUAGE_FILTER = 'en-vi';
@@ -465,6 +476,71 @@ export function externalSubtitleProviderStatusCopy(
       return 'Chưa có key';
     case 'error':
       return externalSubtitleProviderErrorCopy(status.code);
+  }
+}
+
+export type ExternalSubtitleSearchGroup = {
+  provider: ExternalSubtitleProviderId;
+  label: string;
+  shortLabel: string;
+  /** Only this provider's results, in the order returned. */
+  results: ExternalSubtitleSearchResult[];
+  status: ExternalSubtitleProviderStatus;
+};
+
+/**
+ * Group one parallel search answer into one tab per provider, always all four
+ * in fixed order (#288 owner tweak replacing the merged list). A provider with
+ * results but a missing status still shows its count; otherwise it is empty.
+ */
+export function externalSubtitleSearchGroups(
+  results: readonly ExternalSubtitleSearchResult[],
+  statuses: readonly ExternalSubtitleProviderStatus[],
+): ExternalSubtitleSearchGroup[] {
+  return EXTERNAL_SUBTITLE_PROVIDERS.map((provider) => {
+    const providerResults = results.filter(
+      (result) => result.provider === provider,
+    );
+    const status: ExternalSubtitleProviderStatus =
+      statuses.find((entry) => entry.provider === provider) ??
+      (providerResults.length > 0
+        ? { provider, state: 'ok', count: providerResults.length }
+        : { provider, state: 'empty' });
+    return {
+      provider,
+      label: EXTERNAL_SUBTITLE_PROVIDER_LABELS[provider],
+      shortLabel: EXTERNAL_SUBTITLE_PROVIDER_SHORT_LABELS[provider],
+      results: providerResults,
+      status,
+    };
+  });
+}
+
+/** First tab with results, else the first provider tab (SubDL). */
+export function initialExternalSubtitleSearchTab(
+  groups: readonly ExternalSubtitleSearchGroup[],
+): ExternalSubtitleProviderId {
+  const withResults = groups.find(
+    (group) => group.results.length > 0 && group.status.state === 'ok',
+  );
+  return (
+    withResults?.provider ?? groups[0]?.provider ?? EXTERNAL_SUBTITLE_PROVIDERS[0]
+  );
+}
+
+/** Compact second line of a provider tab: count or subtle problem word. */
+export function externalSubtitleProviderTabIndicator(
+  group: ExternalSubtitleSearchGroup,
+): string {
+  switch (group.status.state) {
+    case 'ok':
+      return String(group.results.length);
+    case 'empty':
+      return '0';
+    case 'missing-key':
+      return 'Thiếu key';
+    case 'error':
+      return 'Lỗi';
   }
 }
 

@@ -381,4 +381,139 @@ describe('external subtitle background slice', () => {
       }),
     ).resolves.toEqual({ ok: false, error: 'blocked-host' });
   });
+
+  it('reflects the dedicated external Dịch AI provider without leaking its key', async () => {
+    const current = structuredClone(store.get(INDEX_KEY)) as {
+      settings: typeof DEFAULT_SETTINGS;
+    };
+    current.settings.aiProvider = 'gemini';
+    current.settings.aiExternalSubtitleProvider = 'opencode-go';
+    store.set(INDEX_KEY, current);
+    store.set(aiKey('gemini'), 'gemini-key-only');
+    changedListener(
+      { [INDEX_KEY]: { newValue: {} }, [aiKey('gemini')]: {} },
+      'local',
+    );
+    await flush();
+
+    const beforeKey = externalMessages().at(-1);
+    expect(beforeKey?.lookup.aiConfigured).toBe(true);
+    expect(beforeKey?.ai).toMatchObject({
+      provider: 'opencode-go',
+      providerChoice: 'opencode-go',
+      configured: false,
+      needsKey: true,
+      keyConfigured: false,
+    });
+    const beforeSignature = beforeKey!.ai.signature;
+
+    store.set(aiKey('opencode-go'), 'opencode-secret-only');
+    changedListener(
+      { [aiKey('opencode-go')]: { newValue: 'opencode-secret-only' } },
+      'local',
+    );
+    await flush();
+
+    const afterKey = externalMessages().at(-1);
+    expect(afterKey?.ai).toMatchObject({
+      provider: 'opencode-go',
+      configured: true,
+      needsKey: false,
+      keyConfigured: true,
+    });
+    expect(afterKey?.ai.signature).not.toBe(beforeSignature);
+    expect(JSON.stringify(afterKey)).not.toContain('opencode-secret-only');
+  });
+
+  it('saves the popover Dịch AI provider/model/effort and broadcasts the slice', async () => {
+    store.set(aiKey('gemini'), 'gemini-key');
+    const response = await request({
+      type: 'SET_EXTERNAL_SUBTITLE_AI',
+      provider: 'gemini',
+      model: 'gemini-4-hydrogen',
+      effort: 'medium',
+    });
+    expect(response).toEqual({ ok: true });
+    const saved = (store.get(INDEX_KEY) as { settings: typeof DEFAULT_SETTINGS })
+      .settings;
+    expect(saved).toMatchObject({
+      aiExternalSubtitleProvider: 'gemini',
+      aiExternalSubtitleModel: 'gemini-4-hydrogen',
+      aiExternalSubtitleEffort: 'medium',
+      // Independent from the AI tab and Mẫu câu.
+      aiProvider: DEFAULT_SETTINGS.aiProvider,
+      aiModel: DEFAULT_SETTINGS.aiModel,
+      aiLessonProvider: '',
+    });
+    await flush();
+    expect(externalMessages().at(-1)?.ai).toMatchObject({
+      providerChoice: 'gemini',
+      modelChoice: 'gemini-4-hydrogen',
+      effortChoice: 'medium',
+      configured: true,
+    });
+
+    const trimmed = await request({
+      type: 'SET_EXTERNAL_SUBTITLE_AI',
+      provider: '',
+      model: '  opencode-model  ',
+      effort: 'low',
+    });
+    expect(trimmed).toEqual({ ok: true });
+    expect(
+      (store.get(INDEX_KEY) as { settings: typeof DEFAULT_SETTINGS }).settings
+        .aiExternalSubtitleModel,
+    ).toBe('opencode-model');
+  });
+
+  it('loads the Dịch AI model catalog lazily through the background', async () => {
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            data: [
+              {
+                id: 'deepseek-v4.1-flash',
+                type: 'chat',
+                name: 'DeepSeek V4.1 Flash',
+                capabilities: {
+                  reasoning: { supported: true, effort: ['low', 'high', 'max'] },
+                },
+              },
+            ],
+          }),
+        ),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const gemini = (await request({
+      type: 'EXTERNAL_SUBTITLE_AI_CATALOG',
+      provider: 'gemini',
+    })) as { ok: true; models: Array<{ id: string }> };
+    expect(gemini.ok).toBe(true);
+    expect(gemini.models.map((model) => model.id)).toEqual([
+      'gemini-3.5-flash-lite',
+      'gemini-3.8-flash',
+      'gemini-4-hydrogen',
+    ]);
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    await expect(
+      request({
+        type: 'EXTERNAL_SUBTITLE_AI_CATALOG',
+        provider: 'manual',
+      }),
+    ).resolves.toEqual({ ok: true, models: [] });
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    const opencode = (await request({
+      type: 'EXTERNAL_SUBTITLE_AI_CATALOG',
+      provider: 'opencode-go',
+    })) as { ok: true; models: Array<{ id: string }> };
+    expect(opencode.ok).toBe(true);
+    expect(opencode.models.map((model) => model.id)).toEqual([
+      'deepseek-v4.1-flash',
+    ]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
 });

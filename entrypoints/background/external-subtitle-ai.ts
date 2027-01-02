@@ -3,8 +3,9 @@
  *
  * The content script can never see the API key and the host page CSP may
  * block the provider, so both the single active cue and the bounded prefetch
- * batch of up to three following cues run here with the learner's shared AI
- * provider/model/effort config. Translations cache in the existing
+ * batch of up to three following cues run here with the dedicated external
+ * subtitle provider/model/effort config (#288; independent of the AI tab's
+ * translation model and Mẫu câu). Translations cache in the existing
  * `ai-answer:*` store (kind `external-subtitle`, prompt version in the key,
  * shared TTL/cap and cleared by "Xoá cache AI"); the YouTube per-video
  * translation cache is never read or written. Requests are deduped in-flight
@@ -34,7 +35,7 @@ import { getRiffStorage } from '@/lib/storage';
 
 import {
   backgroundAiSessionId,
-  resolveBackgroundAiConfig,
+  resolveBackgroundExternalSubtitleAiConfig,
   type BackgroundAiConfig,
 } from './ai-request-config';
 
@@ -345,13 +346,14 @@ export function createExternalSubtitleAiHandlers(
 }
 
 /**
- * Real background wiring: shared AI config from storage (the key never
- * leaves the worker), readable/writable `ai-answer:*` entries, one session
- * routing id per service-worker lifetime.
+ * Real background wiring: the external subtitle Dịch AI provider/model/
+ * effort/key from storage (#288; the key never leaves the worker),
+ * readable/writable `ai-answer:*` entries, one session routing id per
+ * service-worker lifetime.
  */
 export function createBackgroundExternalSubtitleAiHandlers(): ExternalSubtitleAiHandlers {
   return createExternalSubtitleAiHandlers({
-    resolveConfig: resolveBackgroundAiConfig,
+    resolveConfig: resolveBackgroundExternalSubtitleAiConfig,
     complete: (provider, input) => complete(provider, input),
     readAnswer: (cacheKey) => getRiffStorage().getAiAnswer(cacheKey),
     writeAnswer: (cacheKey, text) =>

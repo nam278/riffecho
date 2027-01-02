@@ -15,7 +15,6 @@
 import {
   Captions,
   CircleAlert,
-  Download,
   FileText,
   Loader2,
   Search,
@@ -69,19 +68,17 @@ import {
   EXTERNAL_SUBTITLE_DEFAULT_LANGUAGE_FILTER,
   EXTERNAL_SUBTITLE_FILTER_OPTIONS,
   EXTERNAL_SUBTITLE_MAX_QUERY_LENGTH,
-  EXTERNAL_SUBTITLE_PROVIDER_LABELS,
-  externalSubtitleLanguageLabel,
   externalSubtitleProviderErrorCopy,
-  externalSubtitleProviderStatusCopy,
-  formatExternalSubtitleDownloads,
   isExternalSubtitleDownloadResponse,
   isExternalSubtitleSearchResponse,
   type ExternalSubtitleProviderStatus,
   type ExternalSubtitleSearchResult,
 } from '@/lib/external-subtitle-providers';
 import {
+  isExternalSubtitlePopoverEventInside,
   isPointInExternalSubtitleRect,
   resolveExternalSubtitleButtonVisibility,
+  shouldCloseExternalSubtitleOnEscape,
 } from '@/lib/external-subtitle-video';
 import {
   EXTERNAL_SUBTITLE_AI_BATCH_MAX,
@@ -111,6 +108,7 @@ import { resolveTheme, type ResolvedTheme } from '@/lib/theme';
 import { cn } from '@/lib/utils';
 
 import { useExternalSubtitleStyleDraft } from '../hooks/useExternalSubtitleStyleDraft';
+import { ExternalSubtitleSearchResults } from './ExternalSubtitleSearchResults';
 import { ExternalSubtitleSettingsPanel } from './ExternalSubtitleSettingsPanel';
 
 const DARK_QUERY = '(prefers-color-scheme: dark)';
@@ -175,6 +173,7 @@ export function ExternalSubtitleSurface({
   saveError,
   aiMode,
   aiConfigured,
+  aiSignature,
   onTrackChange,
   onOffsetChange,
   onRemoveTrack,
@@ -190,6 +189,8 @@ export function ExternalSubtitleSurface({
   saveError: string | null;
   aiMode: boolean;
   aiConfigured: boolean;
+  /** Fingerprint of the dedicated external Dịch AI config (#288). */
+  aiSignature: string;
   onTrackChange: (slot: ExternalSubtitleSlot, track: ExternalSubtitleTrack) => void;
   onOffsetChange: (offsetSeconds: number) => void;
   onRemoveTrack: (slot: ExternalSubtitleSlot) => void;
@@ -268,6 +269,8 @@ export function ExternalSubtitleSurface({
   const loadSlotRef = useRef<ExternalSubtitleSlot>('primary');
   const buttonRef = useRef<HTMLButtonElement | null>(null);
   const popoverRef = useRef<HTMLDivElement | null>(null);
+  const selectPortalRef = useRef<HTMLDivElement | null>(null);
+  const selectOpenCountRef = useRef(0);
   const barRef = useRef<HTMLDivElement | null>(null);
   const loadTokenRef = useRef(0);
   const pausedByLookupRef = useRef(false);
@@ -617,11 +620,12 @@ export function ExternalSubtitleSurface({
     };
   }, [video, track, secondaryTrack, offsetSeconds]);
 
-  // A new track or toggling Dịch AI drops cached translations/requests so a
-  // stale response can never paint another track's line.
+  // A new track, toggling Dịch AI or changing its provider/model/effort drops
+  // cached translations/requests so a stale response can never paint another
+  // track's line or mix configs.
   useEffect(() => {
     resetAiState();
-  }, [track, aiMode, resetAiState]);
+  }, [track, aiMode, aiSignature, resetAiState]);
 
   // Translate the active cue and prefetch up to three following cues in one
   // bounded batch. Nothing is sent while Dịch AI is off, AI is unconfigured or
@@ -761,7 +765,7 @@ export function ExternalSubtitleSurface({
           }
         },
       );
-  }, [active, aiConfigured, aiMode, track, updateAiState]);
+  }, [active, aiConfigured, aiMode, aiSignature, track, updateAiState]);
 
   // The learner playing the video again takes ownership from lookup.
   useEffect(() => {
@@ -806,6 +810,13 @@ export function ExternalSubtitleSurface({
     }
   }, []);
 
+  const handleSelectOpenChange = useCallback((open: boolean) => {
+    selectOpenCountRef.current = Math.max(
+      0,
+      selectOpenCountRef.current + (open ? 1 : -1),
+    );
+  }, []);
+
   useEffect(() => {
     if (!open) {
       setView('main');
@@ -817,6 +828,7 @@ export function ExternalSubtitleSurface({
   useEffect(() => {
     if (!open) {
       setPopoverHovered(false);
+      selectOpenCountRef.current = 0;
       const active = document.activeElement;
       const insideButton =
         active instanceof Element &&
@@ -832,21 +844,32 @@ export function ExternalSubtitleSurface({
     return () => cancelAnimationFrame(frame);
   }, [open, view]);
 
-  // Escape and an outside pointer-down close the popover, like the cards.
+  // Escape and an outside pointer-down close the popover, like the cards. An
+  // open select menu inside the shadow-root portal is treated as inside: its
+  // own Escape closes the menu first and clicks on options keep the popover.
   useEffect(() => {
     if (!open) {
       return;
     }
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        closePopover(true);
+      if (event.key !== 'Escape') {
+        return;
       }
+      if (
+        !shouldCloseExternalSubtitleOnEscape(selectOpenCountRef.current > 0)
+      ) {
+        return;
+      }
+      closePopover(true);
     };
     const onPointerDown = (event: PointerEvent) => {
-      const path = event.composedPath();
       if (
-        (popoverRef.current !== null && path.includes(popoverRef.current)) ||
-        (buttonRef.current !== null && path.includes(buttonRef.current))
+        isExternalSubtitlePopoverEventInside({
+          path: event.composedPath(),
+          button: buttonRef.current,
+          popover: popoverRef.current,
+          selectPortal: selectPortalRef.current,
+        })
       ) {
         return;
       }
@@ -1133,7 +1156,8 @@ export function ExternalSubtitleSurface({
   const isInsideButtonOrPopover = (node: EventTarget | null): boolean =>
     node instanceof Node &&
     ((buttonRef.current?.contains(node) ?? false) ||
-      (popoverRef.current?.contains(node) ?? false));
+      (popoverRef.current?.contains(node) ?? false) ||
+      (selectPortalRef.current?.contains(node) ?? false));
   const isKeyboardFocusVisible = (node: EventTarget | null): boolean =>
     node instanceof Element &&
     isInsideButtonOrPopover(node) &&
@@ -1300,17 +1324,20 @@ export function ExternalSubtitleSurface({
             top: 'var(--riff-es-popover-top, 8px)',
             left: 'var(--riff-es-popover-left, 8px)',
             width:
-              'var(--riff-es-popover-width, min(380px, calc(100vw - 16px)))',
+              'var(--riff-es-popover-width, min(480px, calc(100vw - 16px)))',
             maxHeight:
-              'var(--riff-es-popover-max-height, min(60vh, 380px))',
+              'var(--riff-es-popover-max-height, min(85vh, calc(100vh - 56px)))',
           }}
         >
           {view === 'settings' ? (
             <ExternalSubtitleSettingsPanel
+              ai={settings.ai}
               enabled={settings.enabled}
               onBack={() => setView('main')}
               onClose={() => closePopover(true)}
+              onSelectOpenChange={handleSelectOpenChange}
               onStyleChange={handleStyleChange}
+              portalContainer={selectPortalRef}
               providers={settings.providers}
               style={styleDraft}
               styleError={styleError}
@@ -1526,26 +1553,27 @@ export function ExternalSubtitleSurface({
           </div>
 
           <div className="flex flex-col gap-1.5 rounded-md border-2 border-foreground/15 bg-muted/40 px-2 py-1.5">
+            <Input
+              aria-label="Tên phim để tìm phụ đề"
+              className="h-7 w-full border-2 border-foreground text-[11px] font-bold"
+              maxLength={EXTERNAL_SUBTITLE_MAX_QUERY_LENGTH}
+              onChange={(event) => {
+                queryEditedRef.current = true;
+                setQuery(event.currentTarget.value);
+              }}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') {
+                  event.preventDefault();
+                  void runSearch();
+                }
+              }}
+              placeholder="Nhập tên phim…"
+              value={query}
+            />
             <div className="flex min-w-0 items-center gap-1">
-              <Input
-                aria-label="Tên phim để tìm phụ đề"
-                className="h-7 min-w-0 flex-1 border-2 border-foreground text-[11px] font-bold"
-                maxLength={EXTERNAL_SUBTITLE_MAX_QUERY_LENGTH}
-                onChange={(event) => {
-                  queryEditedRef.current = true;
-                  setQuery(event.currentTarget.value);
-                }}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter') {
-                    event.preventDefault();
-                    void runSearch();
-                  }
-                }}
-                placeholder="Tên phim"
-                value={query}
-              />
               <Select
                 items={EXTERNAL_SUBTITLE_FILTER_OPTIONS}
+                onOpenChange={handleSelectOpenChange}
                 onValueChange={(next) => {
                   if (typeof next === 'string') {
                     setLanguageFilter(next);
@@ -1555,12 +1583,15 @@ export function ExternalSubtitleSurface({
               >
                 <SelectTrigger
                   aria-label="Lọc ngôn ngữ phụ đề"
-                  className="h-7 w-[78px] shrink-0 border-2 border-foreground px-1.5 text-[10px] font-black"
+                  className="h-7 min-w-0 flex-1 border-2 border-foreground px-1.5 text-[10px] font-black"
                   size="sm"
                 >
                   <SelectValue />
                 </SelectTrigger>
-                <SelectContent>
+                <SelectContent
+                  className="pointer-events-auto"
+                  portalContainer={selectPortalRef}
+                >
                   {EXTERNAL_SUBTITLE_FILTER_OPTIONS.map((option) => (
                     <SelectItem
                       className="text-[11px] font-bold"
@@ -1574,7 +1605,7 @@ export function ExternalSubtitleSurface({
               </Select>
               <Button
                 aria-label="Tìm phụ đề"
-                className="h-7 shrink-0 gap-1 px-2 text-[11px] font-black"
+                className="h-7 shrink-0 gap-1 px-2.5 text-[11px] font-black"
                 disabled={searching}
                 onClick={() => void runSearch()}
                 size="sm"
@@ -1616,135 +1647,13 @@ export function ExternalSubtitleSurface({
               </p>
             ) : null}
 
-            {providerStatuses.length > 0 ? (
-              <ul
-                aria-label="Trạng thái từng nguồn"
-                className="flex flex-col gap-0.5"
-              >
-                {providerStatuses.map((status) => {
-                  const copy = externalSubtitleProviderStatusCopy(status);
-                  return (
-                    <li
-                      className={cn(
-                        'flex min-w-0 items-baseline gap-1 text-[10px] leading-tight font-bold',
-                        status.state === 'error'
-                          ? 'text-destructive'
-                          : 'text-muted-foreground',
-                      )}
-                      key={status.provider}
-                    >
-                      <span className="shrink-0 font-black text-foreground">
-                        {EXTERNAL_SUBTITLE_PROVIDER_LABELS[status.provider]}
-                      </span>
-                      <span className="min-w-0 truncate" title={copy}>
-                        {copy}
-                      </span>
-                    </li>
-                  );
-                })}
-              </ul>
-            ) : null}
-
-            {searchResults.length > 0 ? (
-              <div className="flex flex-col gap-1">
-                <span className="text-[10px] font-black tracking-[0.08em] text-muted-foreground uppercase">
-                  Kết quả ({searchResults.length})
-                </span>
-                <ul
-                  aria-label="Kết quả phụ đề"
-                  className="flex max-h-44 flex-col gap-1 overflow-y-auto pr-0.5"
-                >
-                  {searchResults.map((result) => {
-                    const downloads = formatExternalSubtitleDownloads(
-                      result.downloads,
-                    );
-                    const busy = downloading?.id === result.id;
-                    const providerLabel =
-                      EXTERNAL_SUBTITLE_PROVIDER_LABELS[result.provider];
-                    const languageLabel = externalSubtitleLanguageLabel(
-                      result.language,
-                    );
-                    return (
-                      <li
-                        className="flex flex-col gap-0.5 rounded-md border-2 border-foreground/15 bg-card px-1.5 py-1"
-                        key={`${result.provider}:${result.id}`}
-                      >
-                        <div className="flex min-w-0 items-center gap-1">
-                          <Badge
-                            className="h-4 max-w-[104px] shrink-0 truncate px-1.5 text-[10px] font-black"
-                            title={providerLabel}
-                            variant="secondary"
-                          >
-                            {providerLabel}
-                          </Badge>
-                          <Badge
-                            className="h-4 max-w-[88px] shrink-0 truncate px-1.5 text-[10px] font-black"
-                            title={languageLabel}
-                            variant="outline"
-                          >
-                            {languageLabel}
-                          </Badge>
-                          {downloads !== null ? (
-                            <span className="ml-auto flex shrink-0 items-center gap-0.5 text-[10px] font-bold text-muted-foreground">
-                              <Download
-                                aria-hidden="true"
-                                className="size-3"
-                              />
-                              {downloads}
-                            </span>
-                          ) : null}
-                        </div>
-                        <div className="flex min-w-0 items-center gap-1">
-                          <span
-                            className="min-w-0 flex-1 truncate text-[11px] font-bold"
-                            title={result.name}
-                          >
-                            {result.name}
-                          </span>
-                          <Button
-                            aria-label={`Chọn làm phụ đề chính: ${result.name}`}
-                            className="h-6 shrink-0 px-1.5 text-[10px] font-black"
-                            disabled={downloading !== null}
-                            onClick={() =>
-                              void downloadResult(result, 'primary')
-                            }
-                            size="xs"
-                            type="button"
-                            variant="default"
-                          >
-                            {busy && downloading?.slot === 'primary' ? (
-                              <Loader2
-                                aria-hidden="true"
-                                className="size-3 animate-spin"
-                              />
-                            ) : null}
-                            Chính
-                          </Button>
-                          <Button
-                            aria-label={`Chọn làm phụ đề phụ: ${result.name}`}
-                            className="h-6 shrink-0 px-1.5 text-[10px] font-black"
-                            disabled={downloading !== null}
-                            onClick={() =>
-                              void downloadResult(result, 'secondary')
-                            }
-                            size="xs"
-                            type="button"
-                            variant="outline"
-                          >
-                            {busy && downloading?.slot === 'secondary' ? (
-                              <Loader2
-                                aria-hidden="true"
-                                className="size-3 animate-spin"
-                              />
-                            ) : null}
-                            Phụ
-                          </Button>
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </div>
+            {providerStatuses.length > 0 || searchResults.length > 0 ? (
+              <ExternalSubtitleSearchResults
+                downloading={downloading}
+                onChoose={(result, slot) => void downloadResult(result, slot)}
+                results={searchResults}
+                statuses={providerStatuses}
+              />
             ) : null}
           </div>
 
@@ -2016,6 +1925,12 @@ export function ExternalSubtitleSurface({
           )}
         </div>
       ) : null}
+
+      <div
+        className="pointer-events-none absolute inset-0 z-[6]"
+        data-riff-external-subtitle-select-portal=""
+        ref={selectPortalRef}
+      />
 
       <PageLookupOverlay
         enabled={lookupEnabled}

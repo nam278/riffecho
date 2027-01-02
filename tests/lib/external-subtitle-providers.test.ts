@@ -4,6 +4,7 @@ import {
   EXTERNAL_SUBTITLE_FILTER_OPTIONS,
   EXTERNAL_SUBTITLE_LANGUAGES,
   EXTERNAL_SUBTITLE_PROVIDER_LABELS,
+  EXTERNAL_SUBTITLE_PROVIDER_SHORT_LABELS,
   EXTERNAL_SUBTITLE_PROVIDERS,
   buildCinemetaSearchUrl,
   buildMySubsSearchUrl,
@@ -20,6 +21,9 @@ import {
   externalSubtitleNormalizeLanguage,
   externalSubtitleProviderErrorCopy,
   externalSubtitleProviderStatusCopy,
+  externalSubtitleProviderTabIndicator,
+  externalSubtitleSearchGroups,
+  initialExternalSubtitleSearchTab,
   isDeclaredExternalSubtitleHost,
   isExternalSubtitleDownloadRequest,
   isExternalSubtitleDownloadResponse,
@@ -670,5 +674,75 @@ describe('errors, hosts and message guards', () => {
         sampleResult({ fileName: '', format: 'zip', id: 'subdl:x' }),
       ),
     ).toMatch(/\.zip$/);
+  });
+});
+
+describe('external subtitle search result groups', () => {
+  const results = [
+    sampleResult({ provider: 'subdl', id: 'subdl:1' }),
+    sampleResult({ provider: 'subdl', id: 'subdl:2' }),
+    sampleResult({ provider: 'mysubs', id: 'mysubs:1' }),
+  ];
+  const statuses = [
+    { provider: 'subdl' as const, state: 'ok' as const, count: 2 },
+    { provider: 'opensubtitles' as const, state: 'missing-key' as const },
+    { provider: 'mysubs' as const, state: 'ok' as const, count: 1 },
+    {
+      provider: 'opensubtitles-v3' as const,
+      state: 'error' as const,
+      code: 'timeout' as const,
+    },
+  ];
+
+  it('always includes all four providers in fixed order with only their own results', () => {
+    const groups = externalSubtitleSearchGroups(results, statuses);
+    expect(groups.map((group) => group.provider)).toEqual(
+      EXTERNAL_SUBTITLE_PROVIDERS,
+    );
+    expect(groups.map((group) => group.results.map((result) => result.id))).toEqual(
+      [['subdl:1', 'subdl:2'], [], ['mysubs:1'], []],
+    );
+    expect(groups.map((group) => group.shortLabel)).toEqual([
+      EXTERNAL_SUBTITLE_PROVIDER_SHORT_LABELS.subdl,
+      EXTERNAL_SUBTITLE_PROVIDER_SHORT_LABELS.opensubtitles,
+      EXTERNAL_SUBTITLE_PROVIDER_SHORT_LABELS.mysubs,
+      EXTERNAL_SUBTITLE_PROVIDER_SHORT_LABELS['opensubtitles-v3'],
+    ]);
+    expect(groups.map(externalSubtitleProviderTabIndicator)).toEqual([
+      '2',
+      'Thiếu key',
+      '1',
+      'Lỗi',
+    ]);
+  });
+
+  it('defaults to the first tab with results, else the first provider', () => {
+    const groups = externalSubtitleSearchGroups(results, statuses);
+    expect(initialExternalSubtitleSearchTab(groups)).toBe('subdl');
+
+    const onlyMySubs = externalSubtitleSearchGroups(
+      results.filter((result) => result.provider === 'mysubs'),
+      statuses,
+    );
+    expect(initialExternalSubtitleSearchTab(onlyMySubs)).toBe('mysubs');
+
+    const none = externalSubtitleSearchGroups([], statuses);
+    expect(initialExternalSubtitleSearchTab(none)).toBe('subdl');
+  });
+
+  it('falls back to a count or empty status when a status is missing', () => {
+    const groups = externalSubtitleSearchGroups(results, []);
+    expect(groups.find((group) => group.provider === 'subdl')).toMatchObject({
+      status: { state: 'ok', count: 2 },
+    });
+    expect(
+      groups.find((group) => group.provider === 'opensubtitles'),
+    ).toMatchObject({ status: { state: 'empty' } });
+    expect(groups.map(externalSubtitleProviderTabIndicator)).toEqual([
+      '2',
+      '0',
+      '1',
+      '0',
+    ]);
   });
 });

@@ -37,6 +37,7 @@ import {
 import {
   EXTERNAL_SUBTITLE_KEY_MAX_LENGTH,
   isExternalSubtitleUpdateResponse,
+  type ExternalSubtitleAiSettings,
   type ExternalSubtitleProviderKeys,
 } from '@/lib/external-subtitle-settings';
 import type { ExternalSubtitleKeyProvider } from '@/lib/external-subtitle-providers';
@@ -46,6 +47,8 @@ import type {
   PageSubtitleStyle,
 } from '@/lib/page-subtitle-style';
 import { cn } from '@/lib/utils';
+import type { SelectPortalContainer } from '@/components/ui/select';
+import { ExternalSubtitleAiSettingsGroup } from './ExternalSubtitleAiSettingsGroup';
 
 type ClearStatus = 'idle' | 'clearing' | 'done' | 'error';
 
@@ -213,19 +216,26 @@ export function ExternalSubtitleSettingsPanel({
   style,
   theme,
   providers,
+  ai,
   styleError,
   onBack,
   onClose,
   onStyleChange,
+  portalContainer,
+  onSelectOpenChange,
 }: {
   enabled: boolean;
   style: PageSubtitleStyle;
   theme: PageSubtitleResolvedTheme;
   providers: ExternalSubtitleProviderKeys;
+  ai: ExternalSubtitleAiSettings;
   styleError: string | null;
   onBack: () => void;
   onClose: () => void;
   onStyleChange: (style: PageSubtitleStyle) => void;
+  /** Shadow-root portal target for the selects in this view. */
+  portalContainer?: SelectPortalContainer;
+  onSelectOpenChange?: (open: boolean) => void;
 }) {
   const [enabledBusy, setEnabledBusy] = useState(false);
   const [enabledError, setEnabledError] = useState<string | null>(null);
@@ -345,6 +355,12 @@ export function ExternalSubtitleSettingsPanel({
         ) : null}
       </div>
 
+      <ExternalSubtitleAiSettingsGroup
+        ai={ai}
+        onSelectOpenChange={onSelectOpenChange}
+        portalContainer={portalContainer}
+      />
+
       <section
         aria-label="Style phụ đề ngoài"
         className="flex flex-col gap-2 rounded-md border-2 border-foreground/15 bg-muted/40 px-2 py-2"
@@ -365,7 +381,9 @@ export function ExternalSubtitleSettingsPanel({
         <PageSubtitleLineCard
           label="Dòng chính"
           line="en"
+          onSelectOpenChange={onSelectOpenChange}
           onStyleChange={onStyleChange}
+          portalContainer={portalContainer}
           style={style}
           surface="in-video"
           theme={theme}
@@ -373,7 +391,9 @@ export function ExternalSubtitleSettingsPanel({
         <PageSubtitleLineCard
           label="Dòng phụ"
           line="vi"
+          onSelectOpenChange={onSelectOpenChange}
           onStyleChange={onStyleChange}
+          portalContainer={portalContainer}
           style={style}
           surface="in-video"
           theme={theme}

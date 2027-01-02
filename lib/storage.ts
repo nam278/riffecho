@@ -228,6 +228,12 @@ export type Settings = {
   aiLessonModel: string;
   /** Lesson reasoning effort; empty = the default for the model. */
   aiLessonEffort: string;
+  /** External-subtitle Dịch AI: a provider of its own, empty = the AI tab's. */
+  aiExternalSubtitleProvider: string;
+  /** External-subtitle model of that provider; empty = its suggestion. */
+  aiExternalSubtitleModel: string;
+  /** External-subtitle reasoning effort; empty = the default for the model. */
+  aiExternalSubtitleEffort: string;
   /** v1.8 `/btw` chat from the lookup input; off by default. */
   aiBtwEnabled: boolean;
   /** v1.9 custom `/btw` system prompt; empty uses the built-in default. */
@@ -327,6 +333,9 @@ export const DEFAULT_SETTINGS: Settings = {
   aiLessonProvider: '',
   aiLessonModel: '',
   aiLessonEffort: '',
+  aiExternalSubtitleProvider: '',
+  aiExternalSubtitleModel: '',
+  aiExternalSubtitleEffort: '',
   aiBtwEnabled: false,
   aiBtwSystemPrompt: '',
   aiTtsEnabled: false,
@@ -915,6 +924,10 @@ const settingsShape = z
     aiLessonProvider: z.string().default(''),
     aiLessonModel: z.string().default(''),
     aiLessonEffort: z.string().default(''),
+    // Optional so older indexes follow the AI tab's provider for external subtitles.
+    aiExternalSubtitleProvider: z.string().default(''),
+    aiExternalSubtitleModel: z.string().default(''),
+    aiExternalSubtitleEffort: z.string().default(''),
     // Optional so indexes written before v1.8 default `/btw` off.
     aiBtwEnabled: z.boolean().default(false),
     // Optional so indexes written before v1.9 use the built-in prompt.

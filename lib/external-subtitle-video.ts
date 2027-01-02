@@ -116,12 +116,37 @@ export function resolveExternalSubtitleButtonVisibility(
 }
 
 /**
- * Popover geometry (#287, owner tweak): wider popover (~380px) anchored below
- * the top-center floating button, clamped inside the viewport on all sides.
+ * Outside-click containment for the shadow-root popover (#288): events inside
+ * the popover, the button or the select portal container (a sibling inside the
+ * shadow root because portaled menus leave the popover DOM) stay inside.
  */
-export const EXTERNAL_SUBTITLE_POPOVER_WIDTH = 380;
-export const EXTERNAL_SUBTITLE_POPOVER_MAX_HEIGHT = 380;
-export const EXTERNAL_SUBTITLE_POPOVER_MAX_VIEWPORT_FRACTION = 0.6;
+export function isExternalSubtitlePopoverEventInside(input: {
+  path: readonly EventTarget[];
+  button: Node | null;
+  popover: Node | null;
+  selectPortal: Node | null;
+}): boolean {
+  return [input.button, input.popover, input.selectPortal].some(
+    (node) => node !== null && input.path.includes(node),
+  );
+}
+
+/** Escape closes an open select menu first; only then the popover. */
+export function shouldCloseExternalSubtitleOnEscape(
+  selectMenuOpen: boolean,
+): boolean {
+  return !selectMenuOpen;
+}
+
+/**
+ * Popover geometry (#287, #288 owner tweaks): a 480px popover anchored below
+ * the top-center floating button, clamped inside the viewport on all sides.
+ * Max height takes most of the viewport below the anchor (≤85vh) while always
+ * leaving the viewport padding at the bottom; the content itself scrolls.
+ */
+export const EXTERNAL_SUBTITLE_POPOVER_WIDTH = 480;
+export const EXTERNAL_SUBTITLE_POPOVER_MIN_HEIGHT = 240;
+export const EXTERNAL_SUBTITLE_POPOVER_MAX_VIEWPORT_FRACTION = 0.85;
 export const EXTERNAL_SUBTITLE_POPOVER_VIEWPORT_PADDING = 8;
 /** Button top inset + 32px button height + 8px gap below the button. */
 export const EXTERNAL_SUBTITLE_POPOVER_ANCHOR_OFFSET = 8 + 32 + 8;
@@ -152,23 +177,26 @@ export function externalSubtitlePopoverLayout(
     0,
     Math.min(EXTERNAL_SUBTITLE_POPOVER_WIDTH, viewportWidth - padding * 2),
   );
-  const maxHeight = Math.max(
-    0,
-    Math.min(
-      EXTERNAL_SUBTITLE_POPOVER_MAX_HEIGHT,
-      viewportHeight * EXTERNAL_SUBTITLE_POPOVER_MAX_VIEWPORT_FRACTION,
-      viewportHeight - padding * 2,
-    ),
-  );
   const maxLeft = Math.max(padding, viewportWidth - padding - width);
   const left = Math.min(
     Math.max(padding, input.centerX - width / 2),
     maxLeft,
   );
-  const maxTop = Math.max(padding, viewportHeight - padding - maxHeight);
+  // Keep a minimum usable height below the anchor by shifting a low popover
+  // up only when the viewport ends before that minimum.
+  const maxTop = Math.max(
+    padding,
+    viewportHeight - padding - EXTERNAL_SUBTITLE_POPOVER_MIN_HEIGHT,
+  );
   const top = Math.min(
     Math.max(padding, input.videoTop + EXTERNAL_SUBTITLE_POPOVER_ANCHOR_OFFSET),
     maxTop,
   );
+  const availableBelow = Math.max(0, viewportHeight - top - padding);
+  const preferred = Math.min(
+    viewportHeight * EXTERNAL_SUBTITLE_POPOVER_MAX_VIEWPORT_FRACTION,
+    availableBelow,
+  );
+  const maxHeight = Math.max(0, Math.min(preferred, availableBelow));
   return { width, maxHeight, left, top };
 }

@@ -13,6 +13,11 @@ import {
   createDefaultPageSubtitleStyle,
   type PageSubtitleStyle,
 } from '@/lib/page-subtitle-style';
+import {
+  pickExternalSubtitleAiSettings,
+  type ExternalSubtitleAiSettings,
+} from '@/lib/external-subtitle-settings';
+import { DEFAULT_SETTINGS } from '@/lib/storage';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT =
   true;
@@ -56,11 +61,50 @@ type RenderPanelOptions = {
   enabled?: boolean;
   style?: PageSubtitleStyle;
   providers?: { subdl: boolean; opensubtitles: boolean };
+  ai?: ExternalSubtitleAiSettings;
   styleError?: string | null;
+  portalContainer?: HTMLElement | null;
   onBack?: () => void;
   onClose?: () => void;
   onStyleChange?: (style: PageSubtitleStyle) => void;
 };
+
+const GEMINI_MODEL = {
+  id: 'gemini-3.5-flash-lite',
+  name: 'Gemini 3.5 Flash-Lite',
+  providerId: 'gemini',
+  efforts: ['low', 'medium', 'high'],
+  baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
+  inputPrice: 0.3,
+  outputPrice: 2.5,
+};
+
+const DEEPSEEK_MODEL = {
+  id: 'deepseek-v4.1-flash',
+  name: 'DeepSeek V4.1 Flash',
+  providerId: 'opencode-go',
+  efforts: ['none', 'low', 'high', 'max'],
+  baseUrl: 'https://opencode.ai/inference/go/openai/v1',
+  inputPrice: null,
+  outputPrice: null,
+};
+
+function defaultAi(
+  overrides: Partial<ExternalSubtitleAiSettings> = {},
+): ExternalSubtitleAiSettings {
+  return {
+    ...pickExternalSubtitleAiSettings(
+      {
+        ...DEFAULT_SETTINGS,
+        aiProvider: 'gemini',
+        aiModel: 'gemini-3.5-flash-lite',
+        aiManualBaseUrl: '',
+      },
+      true,
+    ),
+    ...overrides,
+  };
+}
 
 async function renderPanel(options: RenderPanelOptions = {}): Promise<HTMLElement> {
   container = document.createElement('div');
@@ -71,7 +115,9 @@ async function renderPanel(options: RenderPanelOptions = {}): Promise<HTMLElemen
     style: options.style ?? createDefaultPageSubtitleStyle(),
     theme: 'dark' as const,
     providers: options.providers ?? { subdl: false, opensubtitles: false },
+    ai: options.ai ?? defaultAi(),
     styleError: options.styleError ?? null,
+    portalContainer: options.portalContainer ?? undefined,
     onBack: options.onBack ?? (() => {}),
     onClose: options.onClose ?? (() => {}),
     onStyleChange: options.onStyleChange ?? (() => {}),
@@ -215,6 +261,7 @@ describe('ExternalSubtitleSettingsPanel (#287)', () => {
           style: createDefaultPageSubtitleStyle(),
           theme: 'dark',
           providers: { subdl: true, opensubtitles: false },
+          ai: defaultAi(),
           styleError: null,
           onBack: () => {},
           onClose: () => {},
@@ -244,6 +291,7 @@ describe('ExternalSubtitleSettingsPanel (#287)', () => {
           style: createDefaultPageSubtitleStyle(),
           theme: 'dark',
           providers: { subdl: true, opensubtitles: false },
+          ai: defaultAi(),
           styleError: null,
           onBack: () => {},
           onClose: () => {},
@@ -282,5 +330,172 @@ describe('ExternalSubtitleSettingsPanel (#287)', () => {
       enabled: false,
     });
     expect(host.textContent).toContain('Không lưu được cài đặt. Thử lại.');
+  });
+});
+
+describe('ExternalSubtitleSettingsPanel Dịch AI group (#288)', () => {
+  it('shows a dedicated static provider/model/effort without any catalog request', async () => {
+    const host = await renderPanel();
+
+    expect(host.textContent).toContain('Dịch AI');
+    expect(host.textContent).toContain('Cấu hình riêng cho phụ đề ngoài');
+    expect(byLabel(host, 'Provider Dịch AI cho phụ đề ngoài')!.textContent).toContain(
+      'Theo tab AI',
+    );
+    expect(host.textContent).toContain('Đang dùng Google Gemini');
+    expect(byLabel(host, 'Model Dịch AI cho phụ đề ngoài')!.textContent).toContain(
+      'Gemini 3.5 Flash-Lite',
+    );
+    expect(
+      byLabel(host, 'Mức suy nghĩ Dịch AI cho phụ đề ngoài')!.textContent,
+    ).toContain('Cao');
+    expect(host.textContent).toContain('Dùng key Google Gemini.');
+    expect(
+      sendMessage.mock.calls.some(
+        (call) =>
+          (call[0] as { type?: string }).type === 'EXTERNAL_SUBTITLE_AI_CATALOG',
+      ),
+    ).toBe(false);
+  });
+
+  it('points to Cài đặt → AI when the dedicated provider has no key', async () => {
+    const host = await renderPanel({
+      ai: defaultAi({
+        configured: false,
+        keyConfigured: false,
+        needsKey: true,
+      }),
+    });
+
+    expect(host.textContent).toContain(
+      'Chưa có key Google Gemini. Thêm key ở Cài đặt → AI.',
+    );
+  });
+
+  it('uses the manual endpoint’s own Model ID field and saves it via the background', async () => {
+    const host = await renderPanel({
+      ai: {
+        ...defaultAi({
+          provider: 'manual',
+          providerLabel: 'Tự cấu hình (OpenAI-compatible)',
+          providerChoice: 'manual',
+          aiProvider: 'gemini',
+          aiModel: 'gemini-3.5-flash-lite',
+          aiManualBaseUrl: 'https://api.example.com/v1',
+          manualConfigured: true,
+          keyConfigured: false,
+          needsKey: false,
+          configured: true,
+        }),
+        providerChoice: 'manual',
+        aiProvider: 'gemini',
+        aiModel: 'gemini-3.5-flash-lite',
+        aiManualBaseUrl: 'https://api.example.com/v1',
+        manualConfigured: true,
+        configured: false,
+      },
+    });
+
+    expect(byLabel(host, 'Provider Dịch AI cho phụ đề ngoài')!.textContent).toContain(
+      'Tự cấu hình',
+    );
+    expect(
+      byLabel(host, 'Mức suy nghĩ Dịch AI cho phụ đề ngoài'),
+    ).toBeNull();
+    expect(host.textContent).toContain('Nhập Model ID để dùng.');
+    const input = byLabel(
+      host,
+      'Model ID Dịch AI cho phụ đề ngoài',
+    ) as HTMLInputElement;
+    await type(input, 'local-model');
+    await click(byLabel(host, 'Dùng Model ID cho Dịch AI'));
+    expect(sendMessage).toHaveBeenCalledWith({
+      type: 'SET_EXTERNAL_SUBTITLE_AI',
+      provider: 'manual',
+      model: 'local-model',
+      effort: '',
+    });
+  });
+
+  it('loads a dynamic provider catalog lazily when the settings view opens', async () => {
+    responseQueue.push({ ok: true, models: [DEEPSEEK_MODEL] });
+    const host = await renderPanel({
+      ai: defaultAi({
+        provider: 'opencode-go',
+        providerLabel: 'OpenCode Go',
+        providerChoice: 'opencode-go',
+        keyConfigured: true,
+        needsKey: false,
+        configured: true,
+      }),
+    });
+    await settle();
+
+    expect(sendMessage).toHaveBeenCalledWith({
+      type: 'EXTERNAL_SUBTITLE_AI_CATALOG',
+      provider: 'opencode-go',
+    });
+    expect(byLabel(host, 'Model Dịch AI cho phụ đề ngoài')!.textContent).toContain(
+      'DeepSeek V4.1 Flash',
+    );
+    expect(
+      byLabel(host, 'Mức suy nghĩ Dịch AI cho phụ đề ngoài')!.textContent,
+    ).toContain('Cao');
+    expect(host.textContent).toContain('Dùng key OpenCode Go.');
+  });
+
+  it('shows an error and retries a failed catalog request', async () => {
+    responseQueue.push({ ok: false, error: 'network' });
+    const host = await renderPanel({
+      ai: defaultAi({
+        provider: 'opencode-go',
+        providerLabel: 'OpenCode Go',
+        providerChoice: 'opencode-go',
+        keyConfigured: true,
+        needsKey: false,
+        configured: true,
+      }),
+    });
+    await settle();
+    expect(host.textContent).toContain('Không tải được danh sách model.');
+
+    responseQueue.push({ ok: true, models: [DEEPSEEK_MODEL] });
+    await click(byLabel(host, 'Tải lại danh sách model Dịch AI'));
+    await settle();
+    expect(byLabel(host, 'Model Dịch AI cho phụ đề ngoài')!.textContent).toContain(
+      'DeepSeek V4.1 Flash',
+    );
+  });
+
+  it('saves a provider choice through a background message', async () => {
+    const host = await renderPanel();
+    await click(byLabel(host, 'Provider Dịch AI cho phụ đề ngoài'));
+    const option = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
+      (node) => node.textContent!.includes('OpenCode Go'),
+    );
+    expect(option).toBeTruthy();
+    await click(option);
+    expect(sendMessage).toHaveBeenCalledWith({
+      type: 'SET_EXTERNAL_SUBTITLE_AI',
+      provider: 'opencode-go',
+      model: '',
+      effort: '',
+    });
+  });
+
+  it('portals select options into the popover shadow container', async () => {
+    const portalTarget = document.createElement('div');
+    document.body.appendChild(portalTarget);
+    try {
+      const host = await renderPanel({ portalContainer: portalTarget });
+      await click(byLabel(host, 'Provider Dịch AI cho phụ đề ngoài'));
+      const option = [...portalTarget.querySelectorAll<HTMLElement>('[role="option"]')].find(
+        (node) => node.textContent!.includes('OpenCode Go'),
+      );
+      expect(option).toBeTruthy();
+      expect(host.querySelector('[role="option"]')).toBeNull();
+    } finally {
+      portalTarget.remove();
+    }
   });
 });

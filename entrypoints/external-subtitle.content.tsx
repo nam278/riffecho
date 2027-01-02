@@ -125,8 +125,9 @@ export default defineContentScript({
       }
       root.render(
         <ExternalSubtitleSurface
-          aiConfigured={settings.lookup.aiConfigured}
-          aiMode={aiMode && settings.lookup.aiConfigured && primaryTrack !== null}
+          aiConfigured={settings.ai.configured}
+          aiMode={aiMode && settings.ai.configured && primaryTrack !== null}
+          aiSignature={settings.ai.signature}
           offsetSeconds={offsetSeconds}
           onAiModeChange={handleAiModeChange}
           onOffsetChange={handleOffsetChange}
@@ -288,7 +289,7 @@ export default defineContentScript({
       const enabled =
         next &&
         settings !== null &&
-        settings.lookup.aiConfigured &&
+        settings.ai.configured &&
         primaryTrack !== null;
       if (enabled === aiMode) {
         return;
@@ -657,7 +658,7 @@ export default defineContentScript({
 
     const applySettings = (next: ExternalSubtitleSettings): void => {
       settings = next;
-      if (!next.lookup.aiConfigured) {
+      if (!next.ai.configured) {
         aiMode = false;
       }
       if (!next.enabled) {

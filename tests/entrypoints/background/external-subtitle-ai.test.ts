@@ -343,4 +343,68 @@ describe('external subtitle AI background translation', () => {
     await expect(batched).resolves.toEqual({ ok: true, translations: ['A', 'B'] });
     await expect(single).resolves.toEqual({ ok: true, translation: 'B' });
   });
+
+  it('never reuses cache entries across dedicated provider/model/effort configs', async () => {
+    const otherProvider: AiProvider = {
+      ...provider,
+      id: 'gemini',
+      label: 'Google Gemini',
+      chatBaseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
+    };
+    const otherModel: AiModel = {
+      ...model,
+      id: 'gemini-3.5-flash-lite',
+      name: 'Gemini 3.5 Flash-Lite',
+      providerId: otherProvider.id,
+      efforts: ['low', 'medium', 'high'],
+      baseUrl: otherProvider.chatBaseUrl,
+    };
+    const otherConfig = {
+      provider: otherProvider,
+      model: otherModel,
+      effort: 'high',
+      apiKey: 'other-key',
+    };
+    const cached = new Map<string, string>();
+    deps.readAnswer.mockImplementation(async (key: string) => cached.get(key) ?? null);
+    deps.writeAnswer.mockImplementation(async (key: string, text: string) => {
+      cached.set(key, text);
+    });
+    deps.resolveConfig
+      .mockResolvedValueOnce(config)
+      .mockResolvedValueOnce(otherConfig)
+      .mockResolvedValueOnce(config);
+    deps.complete
+      .mockResolvedValueOnce({ text: 'Bản A' })
+      .mockResolvedValueOnce({ text: 'Bản B' });
+
+    await expect(handlers.translate(singleRequest)).resolves.toEqual({
+      ok: true,
+      translation: 'Bản A',
+    });
+    await expect(handlers.translate(singleRequest)).resolves.toEqual({
+      ok: true,
+      translation: 'Bản B',
+    });
+    expect(deps.complete).toHaveBeenCalledTimes(2);
+    expect(deps.complete).toHaveBeenNthCalledWith(
+      2,
+      otherProvider,
+      expect.objectContaining({
+        apiKey: 'other-key',
+        model: otherModel,
+        effort: 'high',
+      }),
+    );
+    const keys = deps.readAnswer.mock.calls.map((call) => call[0] as string);
+    expect(keys[0]).not.toBe(keys[1]);
+    expect(deps.writeAnswer.mock.calls.map((call) => call[0])).toEqual(keys);
+
+    // Switching back to the first config hits its own cache, not the second.
+    await expect(handlers.translate(singleRequest)).resolves.toEqual({
+      ok: true,
+      translation: 'Bản A',
+    });
+    expect(deps.complete).toHaveBeenCalledTimes(2);
+  });
 });

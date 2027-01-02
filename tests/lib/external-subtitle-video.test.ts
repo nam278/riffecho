@@ -6,9 +6,11 @@ import {
   EXTERNAL_SUBTITLE_POPOVER_ANCHOR_OFFSET,
   EXTERNAL_SUBTITLE_POPOVER_WIDTH,
   externalSubtitlePopoverLayout,
+  isExternalSubtitlePopoverEventInside,
   isPointInExternalSubtitleRect,
   pickExternalSubtitleVideo,
   resolveExternalSubtitleButtonVisibility,
+  shouldCloseExternalSubtitleOnEscape,
   type ExternalSubtitleButtonVisibilityInput,
   type ExternalSubtitleVideoCandidate,
 } from '@/lib/external-subtitle-video';
@@ -169,6 +171,41 @@ describe('external subtitle button hover visibility', () => {
   });
 });
 
+describe('external subtitle popover containment and escape (#288)', () => {
+  it('treats the button, popover and select portal container as inside', () => {
+    const button = { id: 'button' } as unknown as Node;
+    const popover = { id: 'popover' } as unknown as Node;
+    const selectPortal = { id: 'select-portal' } as unknown as Node;
+    const outside = { id: 'outside' } as unknown as Node;
+    const base = { button, popover, selectPortal };
+    expect(
+      isExternalSubtitlePopoverEventInside({ ...base, path: [outside, popover] }),
+    ).toBe(true);
+    expect(
+      isExternalSubtitlePopoverEventInside({ ...base, path: [selectPortal] }),
+    ).toBe(true);
+    expect(isExternalSubtitlePopoverEventInside({ ...base, path: [button] })).toBe(
+      true,
+    );
+    expect(isExternalSubtitlePopoverEventInside({ ...base, path: [outside] })).toBe(
+      false,
+    );
+    expect(
+      isExternalSubtitlePopoverEventInside({
+        path: [outside],
+        button: null,
+        popover: null,
+        selectPortal: null,
+      }),
+    ).toBe(false);
+  });
+
+  it('lets an open select menu handle Escape before the popover', () => {
+    expect(shouldCloseExternalSubtitleOnEscape(true)).toBe(false);
+    expect(shouldCloseExternalSubtitleOnEscape(false)).toBe(true);
+  });
+});
+
 describe('externalSubtitlePopoverLayout', () => {
   const wide = {
     viewportWidth: 1280,
@@ -177,13 +214,30 @@ describe('externalSubtitlePopoverLayout', () => {
     videoTop: 100,
   };
 
-  it('uses the wider 380px popover centred under the top-center button', () => {
-    expect(EXTERNAL_SUBTITLE_POPOVER_WIDTH).toBe(380);
+  it('uses the wider 480px popover centred under the top-center button', () => {
+    expect(EXTERNAL_SUBTITLE_POPOVER_WIDTH).toBe(480);
     const layout = externalSubtitlePopoverLayout(wide);
-    expect(layout.width).toBe(380);
-    expect(layout.left).toBe(450);
+    expect(layout.width).toBe(480);
+    expect(layout.left).toBe(400);
     expect(layout.top).toBe(100 + EXTERNAL_SUBTITLE_POPOVER_ANCHOR_OFFSET);
-    expect(layout.maxHeight).toBe(380);
+    // 800 - (100 + 48) - 8 = 644, below the 85vh cap (680).
+    expect(layout.maxHeight).toBe(644);
+    expect(layout.top + layout.maxHeight).toBeLessThanOrEqual(800 - 8);
+  });
+
+  it('takes most of a tall viewport but caps at 85vh and never overflows', () => {
+    const tall = externalSubtitlePopoverLayout({ ...wide, videoTop: 0 });
+    expect(tall.top).toBe(EXTERNAL_SUBTITLE_POPOVER_ANCHOR_OFFSET);
+    expect(tall.maxHeight).toBe(800 * 0.85);
+    expect(tall.top + tall.maxHeight).toBeLessThanOrEqual(800 - 8);
+
+    const short = externalSubtitlePopoverLayout({
+      ...wide,
+      viewportHeight: 400,
+      videoTop: 0,
+    });
+    expect(short.maxHeight).toBe(400 * 0.85);
+    expect(short.top + short.maxHeight).toBeLessThanOrEqual(400 - 8);
   });
 
   it('clamps left inside the viewport on narrow or off-centre videos', () => {
@@ -197,7 +251,7 @@ describe('externalSubtitlePopoverLayout', () => {
       ...wide,
       centerX: 1200,
     });
-    expect(rightEdge.left).toBe(1280 - 8 - 380);
+    expect(rightEdge.left).toBe(1280 - 8 - 480);
 
     const narrow = externalSubtitlePopoverLayout({
       ...wide,
@@ -209,24 +263,45 @@ describe('externalSubtitlePopoverLayout', () => {
     expect(narrow.left + narrow.width).toBeLessThanOrEqual(360 - 8);
   });
 
-  it('clamps the top so the popover never overflows the bottom edge', () => {
+  it('clamps the top and height so a low video never overflows the bottom edge', () => {
     const lowVideo = externalSubtitlePopoverLayout({
       ...wide,
       viewportHeight: 500,
       videoTop: 400,
     });
-    expect(lowVideo.maxHeight).toBe(300);
-    expect(lowVideo.top).toBe(500 - 8 - 300);
+    expect(lowVideo.top).toBe(500 - 8 - 240);
+    expect(lowVideo.maxHeight).toBe(240);
     expect(lowVideo.top + lowVideo.maxHeight).toBeLessThanOrEqual(500 - 8);
 
-    const tall = externalSubtitlePopoverLayout({
+    const midLow = externalSubtitlePopoverLayout({
       ...wide,
-      viewportHeight: 400,
-      videoTop: 0,
+      viewportHeight: 800,
+      videoTop: 400,
     });
-    expect(tall.maxHeight).toBe(240);
-    expect(tall.top).toBe(
-      Math.min(EXTERNAL_SUBTITLE_POPOVER_ANCHOR_OFFSET, 400 - 8 - 240),
-    );
+    expect(midLow.top).toBe(400 + EXTERNAL_SUBTITLE_POPOVER_ANCHOR_OFFSET);
+    expect(midLow.maxHeight).toBe(800 - midLow.top - 8);
+
+    const veryLow = externalSubtitlePopoverLayout({
+      ...wide,
+      viewportHeight: 800,
+      videoTop: 700,
+    });
+    expect(veryLow.top).toBe(800 - 8 - 240);
+    expect(veryLow.maxHeight).toBe(240);
+    expect(veryLow.top + veryLow.maxHeight).toBe(800 - 8);
+  });
+
+  it('handles a tiny viewport without negative sizes', () => {
+    const tiny = externalSubtitlePopoverLayout({
+      viewportWidth: 100,
+      viewportHeight: 120,
+      centerX: 50,
+      videoTop: 40,
+    });
+    expect(tiny.width).toBe(84);
+    expect(tiny.top).toBe(8);
+    expect(tiny.maxHeight).toBe(120 * 0.85);
+    expect(tiny.left).toBe(8);
+    expect(tiny.top + tiny.maxHeight).toBeLessThanOrEqual(120 - 8);
   });
 });

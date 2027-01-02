@@ -911,6 +911,49 @@ describe('index migration', () => {
     });
   });
 
+  it('leaves the external subtitle AI provider, model and level unset for older indexes', async () => {
+    const area = createMemoryArea();
+    const legacySettings: Record<string, unknown> = { ...DEFAULT_SETTINGS };
+    delete legacySettings.aiExternalSubtitleProvider;
+    delete legacySettings.aiExternalSubtitleModel;
+    delete legacySettings.aiExternalSubtitleEffort;
+    area.data.set(INDEX_KEY, {
+      version: 1,
+      videoIds: [],
+      settings: legacySettings,
+    });
+    const storage = createRiffStorage(area);
+
+    expect((await storage.getIndex()).settings).toMatchObject({
+      aiExternalSubtitleProvider: '',
+      aiExternalSubtitleModel: '',
+      aiExternalSubtitleEffort: '',
+    });
+
+    await storage.updateSettings({
+      aiExternalSubtitleProvider: 'opencode-go',
+      aiExternalSubtitleModel: 'glm-5.3',
+      aiExternalSubtitleEffort: 'high',
+    });
+    expect((await storage.getIndex()).settings).toMatchObject({
+      aiExternalSubtitleProvider: 'opencode-go',
+      aiExternalSubtitleModel: 'glm-5.3',
+      aiExternalSubtitleEffort: 'high',
+      // Never touches the AI tab or lesson config.
+      aiProvider: DEFAULT_SETTINGS.aiProvider,
+      aiModel: DEFAULT_SETTINGS.aiModel,
+      aiLessonProvider: '',
+      aiLessonModel: '',
+      aiLessonEffort: '',
+    });
+
+    await expect(
+      storage.updateSettings({
+        aiExternalSubtitleProvider: 3 as never,
+      }),
+    ).rejects.toBeInstanceOf(StorageValidationError);
+  });
+
   it('defaults the dictation game on for older indexes', async () => {
     const area = createMemoryArea();
     const legacySettings: Record<string, unknown> = {

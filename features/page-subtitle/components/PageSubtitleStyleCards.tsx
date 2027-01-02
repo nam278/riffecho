@@ -10,6 +10,7 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
+  type SelectPortalContainer,
 } from '@/components/ui/select';
 import { Slider } from '@/components/ui/slider';
 import { Toggle } from '@/components/ui/toggle';
@@ -165,6 +166,8 @@ export function PageSubtitleLineCard({
   theme,
   onStyleChange,
   label = PAGE_SUBTITLE_LINE_LABELS[line],
+  portalContainer,
+  onSelectOpenChange,
 }: {
   line: PageSubtitleLineId;
   style: PageSubtitleStyle;
@@ -172,6 +175,9 @@ export function PageSubtitleLineCard({
   theme: PageSubtitleResolvedTheme;
   onStyleChange: (style: PageSubtitleStyle) => void;
   label?: string;
+  /** Shadow-root hosts pass their own portal target so menus stay styled. */
+  portalContainer?: SelectPortalContainer;
+  onSelectOpenChange?: (open: boolean) => void;
 }) {
   const value = style[line];
   const colorMode = lineColorMode(value);
@@ -241,6 +247,7 @@ export function PageSubtitleLineCard({
                 value: option.value,
                 label: option.label,
               }))}
+              onOpenChange={(open) => onSelectOpenChange?.(open)}
               onValueChange={(next) => {
                 if (isPageSubtitleFontFamily(next)) {
                   onStyleChange(patchLineStyle(style, line, { fontFamily: next }));
@@ -255,7 +262,10 @@ export function PageSubtitleLineCard({
               >
                 <SelectValue />
               </SelectTrigger>
-              <SelectContent>
+              <SelectContent
+                className="pointer-events-auto"
+                portalContainer={portalContainer}
+              >
                 {PAGE_SUBTITLE_FONT_OPTIONS.map((option) => (
                   <SelectItem key={option.value} value={option.value}>
                     {option.label}
@@ -358,6 +368,7 @@ export function PageSubtitleLineCard({
                 value: option.value,
                 label: option.label,
               }))}
+              onOpenChange={(open) => onSelectOpenChange?.(open)}
               onValueChange={(next) => {
                 if (isPageSubtitleEdgeStyle(next)) {
                   onStyleChange(setLineEdge(style, line, next));
@@ -372,7 +383,10 @@ export function PageSubtitleLineCard({
               >
                 <SelectValue />
               </SelectTrigger>
-              <SelectContent>
+              <SelectContent
+                className="pointer-events-auto"
+                portalContainer={portalContainer}
+              >
                 {PAGE_SUBTITLE_EDGE_OPTIONS.map((option) => (
                   <SelectItem key={option.value} value={option.value}>
                     {option.label}

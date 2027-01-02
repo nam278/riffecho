@@ -71,12 +71,16 @@ import {
 } from '../lib/external-subtitle-saved';
 import {
   isClearExternalSubtitleKeyRequest,
+  isExternalSubtitleAiCatalogRequest,
   isExternalSubtitleSettingsRequest,
+  isSetExternalSubtitleAiRequest,
   isSetExternalSubtitleEnabledRequest,
   isSetExternalSubtitleKeyRequest,
   isSetExternalSubtitleStyleRequest,
+  pickExternalSubtitleAiSettings,
   pickExternalSubtitleSettings,
   sameExternalSubtitleSettings,
+  type ExternalSubtitleAiCatalogResponse,
   type ExternalSubtitleSettings,
   type ExternalSubtitleSettingsMessage,
   type ExternalSubtitleUpdateResponse,
@@ -109,7 +113,11 @@ import {
 import { aiCacheInvalidation } from './background/cache-invalidation';
 import { mintLiveTranscribeToken } from './background/live-transcribe';
 import { synthesizeLookupTts } from './background/lookup-tts';
-import { probeBackgroundAiConfigured } from './background/ai-request-config';
+import {
+  loadBackgroundExternalSubtitleAiCatalog,
+  probeBackgroundAiConfigured,
+} from './background/ai-request-config';
+import { resolveAiExternalSubtitleProvider } from '../lib/ai';
 import { explainSentenceWithAi } from './background/sentence-explain';
 import {
   createExternalSubtitleSavedHandlers,
@@ -458,6 +466,45 @@ function handleMessage(
       );
     return true;
   }
+  if (isSetExternalSubtitleAiRequest(message)) {
+    void getRiffStorage()
+      .updateSettings({
+        aiExternalSubtitleProvider: message.provider,
+        aiExternalSubtitleModel: message.model.trim(),
+        aiExternalSubtitleEffort: message.effort,
+      })
+      .then(
+        async () => {
+          await broadcastExternalSubtitleSettings();
+          sendResponse({ ok: true } satisfies ExternalSubtitleUpdateResponse);
+        },
+        (error: unknown) =>
+          sendResponse({
+            ok: false,
+            error:
+              error instanceof StorageValidationError
+                ? 'invalid'
+                : 'unavailable',
+          } satisfies ExternalSubtitleUpdateResponse),
+      );
+    return true;
+  }
+  if (isExternalSubtitleAiCatalogRequest(message)) {
+    void loadBackgroundExternalSubtitleAiCatalog(message.provider).then(
+      (result) =>
+        sendResponse(
+          result.error === null
+            ? ({ ok: true, models: result.models } satisfies ExternalSubtitleAiCatalogResponse)
+            : ({ ok: false, error: result.error } satisfies ExternalSubtitleAiCatalogResponse),
+        ),
+      () =>
+        sendResponse({
+          ok: false,
+          error: 'unavailable',
+        } satisfies ExternalSubtitleAiCatalogResponse),
+    );
+    return true;
+  }
 
   // Saved external subtitles live in the extension-owned IndexedDB. Content
   // scripts and the popover settings reach it only through these background
@@ -506,8 +553,9 @@ function handleMessage(
   }
 
   // AI translation for the external subtitle second line. The content script
-  // never sees the AI key; the background reuses the shared AI config and the
-  // ai-answer cache (cleared with the rest of the AI cache).
+  // never sees the AI key; the background resolves the dedicated external
+  // provider/model/effort config (#288) and reuses the ai-answer cache (cleared
+  // with the rest of the AI cache).
   if (isExternalSubtitleAiBatchRequest(message)) {
     void externalSubtitleAi().translateBatch(message).then(
       (response) => sendResponse(response),
@@ -653,9 +701,11 @@ async function readPageSubtitleSettings(): Promise<PageSubtitleSettings> {
 async function readExternalSubtitleSettings(): Promise<ExternalSubtitleSettings> {
   const storage = getRiffStorage();
   const index = await storage.getIndex();
-  const [subdlKey, opensubtitlesKey] = await Promise.all([
+  const externalProvider = resolveAiExternalSubtitleProvider(index.settings);
+  const [subdlKey, opensubtitlesKey, externalAiKey] = await Promise.all([
     storage.getExternalSubtitleKey('subdl').catch(() => null),
     storage.getExternalSubtitleKey('opensubtitles').catch(() => null),
+    storage.getAiKey(externalProvider.id).catch(() => null),
   ]);
   return pickExternalSubtitleSettings(
     index.settings,
@@ -665,6 +715,7 @@ async function readExternalSubtitleSettings(): Promise<ExternalSubtitleSettings>
       subdl: subdlKey !== null,
       opensubtitles: opensubtitlesKey !== null,
     },
+    pickExternalSubtitleAiSettings(index.settings, externalAiKey !== null),
   );
 }
 
