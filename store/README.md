@@ -62,10 +62,19 @@ Everything needed to submit **RiffEcho 1.49.1** to the Chrome Web Store.
   nghe engine (Gemini Live only when **Ưu tiên AI** is on), and the
   extension-only external subtitles on non-YouTube HTML5 video pages (local file
   load, online search via SubDL/OpenSubtitles/MySubs/OpenSubtitles v3 +
-  Cinemeta, optional SubDL/OpenSubtitles keys stored locally, downloaded files
-  in the local `riffecho-external-subtitle` IndexedDB store). It also covers the
+  Cinemeta with a typed movie title and empty search box, optional
+  SubDL/OpenSubtitles keys stored locally, independent style/bottom position,
+  per-line offsets, optional **Dịch AI** with a dedicated provider/model/effort
+  and explicit **Tải danh sách model** catalog request, and chosen **Chính**/**Phụ**
+  tracks + both offsets in the local `riffecho-external-subtitle` IndexedDB
+  store, cleared from the popover's **Cài đặt phụ đề ngoài**). It also covers the
   mobile app;
   its **Trình duyệt dịch** reading paths are declared in the "Mobile app —
   reading" section of `privacy-policy.md`/`privacy-policy.html` (mirrored for
   the mobile stores at the end of `privacy-practices.md`, kept separate from
   the Chrome dashboard answers there).
+- **Merge danger (1.49.1):** `Settings` is a strict schema. A stored profile
+  from this version contains the new external-subtitle fields
+  (`externalSubtitle`, `externalSubtitleStyle`, `externalSubtitleBottomPercent`,
+  `aiExternalSubtitleProvider/Model/Effort`); an older build that reads it falls
+  back to default Settings for that profile. Keep this in PRs and release notes.

@@ -69,7 +69,8 @@ Markdown tables into the 1,000-character dashboard fields.
   lessons of phrases and grammar, bilingual subtitles, lookup and sentence
   explanation, optional Google pronunciation and quick AI chat); extension-only
   external subtitles on other HTML5 video pages (local file, online search,
-  song sub, AI translation) are part of the same experience.
+  saved per-page tracks and offsets, popover settings, AI translation) are part
+  of the same experience.
 - **Permission justifications:** `storage`, `sidePanel`, `offscreen` (local
   Kitten TTS synthesis only when the speaker is pressed and its model is already
   downloaded), YouTube, `dictionaryapi.dev`, `opencode.ai`,
@@ -88,12 +89,16 @@ Markdown tables into the 1,000-character dashboard fields.
   and optional self-declared CEFR level - sent for sentence explanation, up to
   5 viewed sentences sent for the quiz, the title, channel, caption part
   and, for **Thêm câu**, lesson lines that **Mẫu câu** sends on a tap, and the
-  movie/page title + language filter an external-subtitle search sends to
+  movie title the learner types (the box starts empty; the page title is not
+  read) + language filter an external-subtitle search sends to
   SubDL/OpenSubtitles/MySubs/OpenSubtitles v3/Cinemeta on **Tìm** or a result
-  download (local files are never uploaded). TinyASR's and Kitten TTS's model
-  downloads send no learner content (standard connection metadata to GitHub /
-  Hugging Face only). Do not check PII, health, financial, location, or web
-  history.
+  download (local files are never uploaded), and, with external-subtitle
+  **Dịch AI** turned on, the active cue + up to 3 next cues (immediate neighbour
+  context, no page metadata or whole file) sent to its dedicated provider; the
+  explicit **Tải danh sách model** request carries no learner text. TinyASR's
+  and Kitten TTS's model downloads send no learner content (standard connection
+  metadata to GitHub / Hugging Face only). Do not check PII, health, financial,
+  location, or web history.
 - **Remote code:** No.
 - Certify: no sale, no ads, no creditworthiness/lending, no human reading
   outside support/security/legal, Limited Use compliance.
@@ -151,12 +156,19 @@ Markdown tables into the 1,000-character dashboard fields.
    features as optional, not required for the core test.
 6. No account, login, payment or invite code.
 7. External subtitles (extension only): open any non-YouTube page with an
-   HTML5 video, click the **Phụ đề** tile over the video, load a local
-   `.srt`/`.vtt`/`.zip` file or press **Tìm** in the popover. Opening the
-   popover sends no request; MySubs and OpenSubtitles v3 work without a key,
-   and optional SubDL/OpenSubtitles keys live in Settings → Hiển thị → Phụ đề.
-   The chosen subtitle and offset stay in the extension's local IndexedDB and
-   clear in the popover or with **Xoá phụ đề đã lưu**.
+   HTML5 video, hover the video to show the **Phụ đề** button, click it, and
+   load a local `.srt`/`.vtt`/`.zip` file or type a movie title and press
+   **Tìm** in the popover. Opening the popover sends no request and the page
+   title is not read; MySubs and OpenSubtitles v3 work without a key, and
+   optional SubDL/OpenSubtitles keys, the independent style, **Cách đáy video**
+   and **Xoá phụ đề đã lưu** live in the popover's gear **Cài đặt phụ đề
+   ngoài** (main Settings → Hiển thị → Phụ đề has only the **Phụ đề ngoài**
+   switch). **Dịch AI** is off on every page load; while on it sends only the
+   active cue and up to 3 next cues with neighbour context to the provider
+   chosen in the popover. The chosen **Chính**/**Phụ** tracks and both offsets
+   stay in the extension's local IndexedDB (`riffecho-external-subtitle`) per
+   normalized page URL and clear per page in the popover or all pages with
+   **Xoá phụ đề đã lưu**.
 
 ## 5.1. Manual QA — v1.49 (required before upload)
 
@@ -267,12 +279,76 @@ to each item. The automated lane cannot call Gemini Live or Gemini TTS.
   the explicit click; Kitten TTS requests only the seven pinned model files from
   `huggingface.co` on the **Tải model Kitten** click and none during synthesis;
   no audio/transcript/diff appears in `chrome.storage.local` or IndexedDB (only
-  TinyASR model bytes in `riffecho-tinyasr` and Kitten model bytes in
-  `riffecho-kitten-tts` when downloaded); only the local `game:dictation` and
-  `game:play` game records are written.
+  TinyASR model bytes in `riffecho-tinyasr`, Kitten model bytes in
+  `riffecho-kitten-tts`, and chosen external subtitle tracks/offsets in
+  `riffecho-external-subtitle`); the local `game:dictation` and `game:play`
+  game records and external-subtitle settings are the only other local writes.
 
 Result: **not run yet** — needs the maintainer's Gemini key and manual pass. Do
 not claim v1.46 is QA-complete until every box is checked.
+
+## 5.2. Manual QA — external subtitles (#281–#291, required before upload)
+
+Run on a fresh Chrome profile on non-YouTube HTML5 pages (plus a YouTube page to
+verify the surface is absent). The automated suite covers the pure logic; the
+items below need a real browser.
+
+- [ ] **Placement and show/hide:** on a page with a playing `<video>`, the
+  horizontal **Phụ đề** button (Captions icon + label) sits centered 8 px below
+  the video top; it appears on video hover/keyboard focus or while the popover
+  is open and is click-through when hidden; it tracks the video on scroll,
+  resize, fullscreen and inside a cross-origin iframe; it is absent on YouTube.
+- [ ] **Popover shell:** ~480 px wide, opens below the button, clamps to the
+  viewport and shifts up when there is no room; one scroll container; Escape
+  closes an open select first, then the popover; focus returns on close; clicking
+  outside (including a select portal) closes it.
+- [ ] **Local files:** drag-drop `.srt`/`.vtt`/`.zip` onto the drop area or use
+  **Chọn file**; UTF-8/UTF-16 BOM and Windows-1258/1252 fallback decode; cue
+  line breaks and max 2 overlay lines render; invalid/empty/oversized files and
+  bad ZIPs show the parser error; local files never trigger network requests.
+- [ ] **Online search:** the search box starts empty (`Nhập tên phim…`) and
+  does not auto-fill from the page title; no network request on opening the
+  popover or **Cài đặt phụ đề ngoài**; **Tìm** / Enter queries SubDL and
+  OpenSubtitles with optional keys and keyless MySubs/OpenSubtitles v3 in
+  parallel; provider tabs show per-source results; a result tap makes it
+  **Chính**/**Phụ**; clearing a key shows the keyless hint; 401/429/network
+  errors show friendly copy.
+- [ ] **Saved restore:** chosen **Chính**/**Phụ** tracks and both offsets
+  restore after reload on the same normalized URL (hash/tracking/volatile
+  params dropped, meaningful ids kept) with the “Đã khôi phục phụ đề đã lưu”
+  hint; corrupt records are dropped; **Xoá phụ đề hiện tại**/**Xoá dòng phụ**
+  and **Xoá phụ đề đã lưu** clear the expected records.
+- [ ] **Offsets and style:** offset sliders (0.1 s steps) and numeric inputs
+  (−3600..3600) shift primary/secondary cues independently and sync into
+  `offsetSeconds`/`secondaryOffsetSeconds`; the secondary offset row is hidden
+  in AI mode; the overlay style preview matches the on-video overlay (default
+  EN/VI 125%, independent of YouTube subtitles); **Cách đáy video** moves the
+  overlay 0–50% of video height; per-line and all resets affect only external
+  subtitle style.
+- [ ] **Dịch AI:** off on every page load; with AI configured the switch
+  appears only when a primary track exists; turning it on requests only the
+  active cue and up to 3 next cues with immediate neighbour context to the
+  dedicated provider/model/effort (default follows AI tab; empty effort =
+  `low`); `Đang dịch…` placeholder appears, cache hits reuse `ai-answer:*`, and
+  **Xoá cache AI** clears them; turning it off or changing the AI config
+  restores the original track; failures keep the original text with the error
+  hint and are not cached; no page metadata or whole file leaves the browser.
+- [ ] **Model catalog:** **Tải danh sách model** is the only model-list request
+  (dynamic providers only; static/manual send nothing); the list loads per
+  provider in memory; changing provider or reopening settings sends nothing.
+- [ ] **Lookup:** selecting overlay text opens the lookup card in the shadow
+  root; sentence-like selection offers **Giải thích câu này** only when AI is
+  configured; with **Dừng video khi tra từ** on the video pauses while the card
+  is open and resumes only if lookup paused it; page-wide lookup ignores
+  gestures inside the external-subtitle overlay.
+- [ ] **Keys and privacy:** SubDL/OpenSubtitles keys remain in
+  `chrome.storage.local` background-only (not in content script messages or
+  logs); the network panel shows the exact allowed hosts only; nothing is sent
+  outside the explicit **Tìm**, result tap, enabled Dịch AI, or **Tải danh
+  sách model** actions.
+- [ ] **Main Settings:** Hiển thị → Phụ đề shows only the **Phụ đề ngoài**
+  recovery switch; toggling it off hides the button; no style/keys/clear
+  controls are present there.
 
 ## 6. Privacy policy URL (live)
 
