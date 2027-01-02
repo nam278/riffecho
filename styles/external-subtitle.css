@@ -2,10 +2,11 @@
  * External subtitles on non-YouTube HTML5 video pages (v1.50, #282).
  *
  * The host covers the frame viewport (pointer-events pass through) and the
- * content script feeds the target video rect as `--riff-es-*` variables. The
- * overlay reuses the YouTube in-video subtitle appearance variables
- * (`--riff-ps-*`) so the shared `pageSubtitleStyle` renders the same way here
- * as on YouTube's player. Lookup cards reuse the panel tokens/skins/fonts.
+ * content script feeds the target video rect and the wider popover geometry
+ * as `--riff-es-*` variables. The overlay resolves the independent
+ * `externalSubtitleStyle` into the same in-video `--riff-ps-*` variables the
+ * YouTube overlay uses, so only the style source differs. Lookup cards reuse
+ * the panel tokens/skins/fonts.
  */
 
 @import "../app/sidepanel/style.css";

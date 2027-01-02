@@ -113,3 +113,61 @@ export function resolveExternalSubtitleButtonVisibility(
     input.videoFocused
   );
 }
+
+/**
+ * Popover geometry (#287, owner tweak): wider popover (~380px) anchored below
+ * the top-center floating button, clamped inside the viewport on all sides.
+ */
+export const EXTERNAL_SUBTITLE_POPOVER_WIDTH = 380;
+export const EXTERNAL_SUBTITLE_POPOVER_MAX_HEIGHT = 380;
+export const EXTERNAL_SUBTITLE_POPOVER_MAX_VIEWPORT_FRACTION = 0.6;
+export const EXTERNAL_SUBTITLE_POPOVER_VIEWPORT_PADDING = 8;
+/** Button top inset + 32px button height + 8px gap below the button. */
+export const EXTERNAL_SUBTITLE_POPOVER_ANCHOR_OFFSET = 8 + 32 + 8;
+
+export type ExternalSubtitlePopoverLayoutInput = {
+  viewportWidth: number;
+  viewportHeight: number;
+  /** Centre of the top-center floating button in viewport px. */
+  centerX: number;
+  /** Video top edge in viewport px; the button sits 8px below it. */
+  videoTop: number;
+};
+
+export type ExternalSubtitlePopoverLayout = {
+  width: number;
+  maxHeight: number;
+  left: number;
+  top: number;
+};
+
+export function externalSubtitlePopoverLayout(
+  input: ExternalSubtitlePopoverLayoutInput,
+): ExternalSubtitlePopoverLayout {
+  const padding = EXTERNAL_SUBTITLE_POPOVER_VIEWPORT_PADDING;
+  const viewportWidth = Math.max(0, input.viewportWidth);
+  const viewportHeight = Math.max(0, input.viewportHeight);
+  const width = Math.max(
+    0,
+    Math.min(EXTERNAL_SUBTITLE_POPOVER_WIDTH, viewportWidth - padding * 2),
+  );
+  const maxHeight = Math.max(
+    0,
+    Math.min(
+      EXTERNAL_SUBTITLE_POPOVER_MAX_HEIGHT,
+      viewportHeight * EXTERNAL_SUBTITLE_POPOVER_MAX_VIEWPORT_FRACTION,
+      viewportHeight - padding * 2,
+    ),
+  );
+  const maxLeft = Math.max(padding, viewportWidth - padding - width);
+  const left = Math.min(
+    Math.max(padding, input.centerX - width / 2),
+    maxLeft,
+  );
+  const maxTop = Math.max(padding, viewportHeight - padding - maxHeight);
+  const top = Math.min(
+    Math.max(padding, input.videoTop + EXTERNAL_SUBTITLE_POPOVER_ANCHOR_OFFSET),
+    maxTop,
+  );
+  return { width, maxHeight, left, top };
+}

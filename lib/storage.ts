@@ -268,6 +268,8 @@ export type Settings = {
   pageSubtitleStyle: PageSubtitleStyle;
   /** v1.50 floating Phụ đề button and overlay on non-YouTube HTML5 videos. */
   externalSubtitle: boolean;
+  /** v1.50 independent appearance for external subtitles (in-video overlay). */
+  externalSubtitleStyle: PageSubtitleStyle;
   /** 2027-01-02 global font style for transcript sentence EN/VI lines. */
   transcriptStyle: TranscriptStyle;
   /** v1.24 panel surface; old profiles stay on the Chrome side panel. */
@@ -345,6 +347,7 @@ export const DEFAULT_SETTINGS: Settings = {
   pageSubtitleInVideo: false,
   pageSubtitleStyle: createDefaultPageSubtitleStyle(),
   externalSubtitle: true,
+  externalSubtitleStyle: createDefaultPageSubtitleStyle(),
   transcriptStyle: createDefaultTranscriptStyle(),
   panelSurface: DEFAULT_PANEL_SURFACE,
   inPagePanelWidth: DEFAULT_IN_PAGE_PANEL_WIDTH,
@@ -460,6 +463,7 @@ export function createDefaultIndex(): Index {
     settings: {
       ...DEFAULT_SETTINGS,
       pageSubtitleStyle: createDefaultPageSubtitleStyle(),
+      externalSubtitleStyle: createDefaultPageSubtitleStyle(),
       transcriptStyle: createDefaultTranscriptStyle(),
     },
   };
@@ -952,6 +956,8 @@ const settingsShape = z
     pageSubtitleStyle: pageSubtitleStyleSchema,
     // Optional so older indexes default the external subtitle button on.
     externalSubtitle: z.boolean().default(true),
+    // Optional so older indexes get an independent copy of the page style defaults.
+    externalSubtitleStyle: pageSubtitleStyleSchema,
     // Optional so pre-2027-01-02 indexes keep the existing transcript look.
     transcriptStyle: transcriptStyleSchema,
     // Optional so indexes written before v1.24 keep the Chrome side panel.
@@ -1207,6 +1213,7 @@ function salvageSettings(raw: unknown): Settings {
   return {
     ...DEFAULT_SETTINGS,
     pageSubtitleStyle: createDefaultPageSubtitleStyle(),
+    externalSubtitleStyle: createDefaultPageSubtitleStyle(),
     transcriptStyle: createDefaultTranscriptStyle(),
   };
 }

@@ -49,10 +49,12 @@ export function PageSubtitlePreview({
   style,
   surface,
   theme,
+  ariaLabel,
 }: {
   style: PageSubtitleStyle;
   surface: PageSubtitleSurface;
   theme: PageSubtitleResolvedTheme;
+  ariaLabel?: string;
 }) {
   const resolved = resolvePageSubtitleStyle(style, surface, theme);
   const enStyle = lineStyle(style, surface, theme, 'en');
@@ -61,7 +63,7 @@ export function PageSubtitlePreview({
   if (surface === 'in-video') {
     return (
       <div
-        aria-label="Xem trước phụ đề trong video"
+        aria-label={ariaLabel ?? 'Xem trước phụ đề trong video'}
         className="overflow-hidden rounded-lg border-2 border-foreground"
         role="img"
       >

@@ -14,6 +14,10 @@ import {
   type PageLookupSettings,
 } from './lookup-settings';
 import {
+  EXTERNAL_SUBTITLE_KEY_PROVIDERS,
+  type ExternalSubtitleKeyProvider,
+} from './external-subtitle-providers';
+import {
   isPageSubtitleStyle,
   samePageSubtitleStyle,
   type PageSubtitleStyle,
@@ -26,7 +30,7 @@ export type ExternalSubtitleSettings = {
   enabled: boolean;
   theme: ThemeMode;
   themeStyle: ThemeStyle;
-  /** Shared YouTube page-subtitle style; overlay always resolves in-video. */
+  /** Independent external-subtitle style; overlay always resolves in-video. */
   style: PageSubtitleStyle;
   /** Same lookup slice the page-wide overlay and page subtitle use. */
   lookup: PageLookupSettings;
@@ -50,9 +54,9 @@ export function pickExternalSubtitleSettings(
     theme: settings.theme,
     themeStyle: settings.themeStyle,
     style: {
-      en: { ...settings.pageSubtitleStyle.en },
-      vi: { ...settings.pageSubtitleStyle.vi },
-      background: { ...settings.pageSubtitleStyle.background },
+      en: { ...settings.externalSubtitleStyle.en },
+      vi: { ...settings.externalSubtitleStyle.vi },
+      background: { ...settings.externalSubtitleStyle.background },
     },
     lookup: pickPageLookupSettings(settings, aiSignature, aiConfigured),
     providers: {
@@ -147,4 +151,108 @@ export function isExternalSubtitleSettingsResponse(
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+// ---------------------------------------------------------------------------
+// Popover settings updates (v1.50, #287)
+// ---------------------------------------------------------------------------
+
+/** Longest provider key accepted from the popover; keys are stored trimmed. */
+export const EXTERNAL_SUBTITLE_KEY_MAX_LENGTH = 2048;
+
+export type SetExternalSubtitleEnabledRequest = {
+  type: 'SET_EXTERNAL_SUBTITLE_ENABLED';
+  enabled: boolean;
+};
+
+export type SetExternalSubtitleStyleRequest = {
+  type: 'SET_EXTERNAL_SUBTITLE_STYLE';
+  /** Full style; never a partial patch. */
+  style: PageSubtitleStyle;
+};
+
+export type SetExternalSubtitleKeyRequest = {
+  type: 'SET_EXTERNAL_SUBTITLE_KEY';
+  provider: ExternalSubtitleKeyProvider;
+  /** Travels content → background only; never returned or logged. */
+  key: string;
+};
+
+export type ClearExternalSubtitleKeyRequest = {
+  type: 'CLEAR_EXTERNAL_SUBTITLE_KEY';
+  provider: ExternalSubtitleKeyProvider;
+};
+
+export type ExternalSubtitleUpdateResponse =
+  | { ok: true }
+  | { ok: false; error: 'invalid' | 'unavailable' };
+
+function isExternalSubtitleKeyProvider(
+  value: unknown,
+): value is ExternalSubtitleKeyProvider {
+  return EXTERNAL_SUBTITLE_KEY_PROVIDERS.includes(
+    value as ExternalSubtitleKeyProvider,
+  );
+}
+
+export function isSetExternalSubtitleEnabledRequest(
+  value: unknown,
+): value is SetExternalSubtitleEnabledRequest {
+  return (
+    isRecord(value) &&
+    value.type === 'SET_EXTERNAL_SUBTITLE_ENABLED' &&
+    typeof value.enabled === 'boolean'
+  );
+}
+
+export function isSetExternalSubtitleStyleRequest(
+  value: unknown,
+): value is SetExternalSubtitleStyleRequest {
+  return (
+    isRecord(value) &&
+    value.type === 'SET_EXTERNAL_SUBTITLE_STYLE' &&
+    isPageSubtitleStyle(value.style)
+  );
+}
+
+export function isSetExternalSubtitleKeyRequest(
+  value: unknown,
+): value is SetExternalSubtitleKeyRequest {
+  if (
+    !isRecord(value) ||
+    value.type !== 'SET_EXTERNAL_SUBTITLE_KEY' ||
+    !isExternalSubtitleKeyProvider(value.provider) ||
+    typeof value.key !== 'string'
+  ) {
+    return false;
+  }
+  const trimmed = value.key.trim();
+  return (
+    trimmed.length > 0 && trimmed.length <= EXTERNAL_SUBTITLE_KEY_MAX_LENGTH
+  );
+}
+
+export function isClearExternalSubtitleKeyRequest(
+  value: unknown,
+): value is ClearExternalSubtitleKeyRequest {
+  return (
+    isRecord(value) &&
+    value.type === 'CLEAR_EXTERNAL_SUBTITLE_KEY' &&
+    isExternalSubtitleKeyProvider(value.provider)
+  );
+}
+
+export function isExternalSubtitleUpdateResponse(
+  value: unknown,
+): value is ExternalSubtitleUpdateResponse {
+  if (!isRecord(value)) {
+    return false;
+  }
+  if (value.ok === true) {
+    return true;
+  }
+  return (
+    value.ok === false &&
+    (value.error === 'invalid' || value.error === 'unavailable')
+  );
 }

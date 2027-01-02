@@ -1183,6 +1183,121 @@ describe('index migration', () => {
     expect((await storage.getIndex()).settings.externalSubtitle).toBe(false);
   });
 
+  it('defaults the external subtitle style to an independent copy of the page defaults for older indexes', async () => {
+    const area = createMemoryArea();
+    const legacySettings: Record<string, unknown> = {
+      ...DEFAULT_SETTINGS,
+      uiLang: 'en',
+    };
+    delete legacySettings.externalSubtitleStyle;
+    area.data.set(INDEX_KEY, {
+      version: 1,
+      videoIds: [],
+      settings: legacySettings,
+    });
+
+    const storage = createRiffStorage(area);
+    const first = await storage.getIndex();
+    const second = await storage.getIndex();
+
+    expect(first.settings.externalSubtitleStyle).toEqual(
+      DEFAULT_PAGE_SUBTITLE_STYLE,
+    );
+    expect(first.settings.externalSubtitleStyle).not.toBe(
+      DEFAULT_SETTINGS.externalSubtitleStyle,
+    );
+    expect(first.settings.externalSubtitleStyle).not.toBe(
+      second.settings.externalSubtitleStyle,
+    );
+    expect(first.settings.externalSubtitleStyle.en).not.toBe(
+      second.settings.externalSubtitleStyle.en,
+    );
+    expect(first.settings.externalSubtitleStyle).not.toBe(
+      first.settings.pageSubtitleStyle,
+    );
+
+    first.settings.externalSubtitleStyle.en.fontWeight = 900;
+    expect(first.settings.pageSubtitleStyle.en.fontWeight).toBe(700);
+    expect(DEFAULT_PAGE_SUBTITLE_STYLE.en.fontWeight).toBe(700);
+    expect((await storage.getIndex()).settings.externalSubtitleStyle).toEqual(
+      DEFAULT_PAGE_SUBTITLE_STYLE,
+    );
+  });
+
+  it('persists the external subtitle style independently from the page subtitle style', async () => {
+    const area = createMemoryArea();
+    const storage = createRiffStorage(area);
+    const custom: PageSubtitleStyle = {
+      en: {
+        fontFamily: 'bangers',
+        fontWeight: 400,
+        italic: true,
+        color: '#ffcc00',
+        sizePercent: 140,
+        shadow: 20,
+        edge: 'outline',
+      },
+      vi: {
+        fontFamily: 'serif',
+        fontWeight: 600,
+        italic: false,
+        color: 'auto',
+        sizePercent: 90,
+        shadow: 'auto',
+        edge: 'auto',
+      },
+      background: { mode: 'custom', color: '#112233', opacity: 75 },
+    };
+
+    await storage.updateSettings({ externalSubtitleStyle: custom });
+    let index = await storage.getIndex();
+    expect(index.settings.externalSubtitleStyle).toEqual(custom);
+    expect(index.settings.pageSubtitleStyle).toEqual(
+      DEFAULT_PAGE_SUBTITLE_STYLE,
+    );
+
+    await storage.updateSettings({
+      pageSubtitleStyle: {
+        ...DEFAULT_PAGE_SUBTITLE_STYLE,
+        en: { ...DEFAULT_PAGE_SUBTITLE_STYLE.en, fontWeight: 800 },
+      },
+    });
+    index = await storage.getIndex();
+    expect(index.settings.externalSubtitleStyle).toEqual(custom);
+    expect(index.settings.pageSubtitleStyle.en.fontWeight).toBe(800);
+
+    const reloaded = createRiffStorage(area);
+    expect((await reloaded.getIndex()).settings.externalSubtitleStyle).toEqual(
+      custom,
+    );
+  });
+
+  it('rejects an invalid external subtitle style and keeps the stored one', async () => {
+    const area = createMemoryArea();
+    const storage = createRiffStorage(area);
+
+    await expect(
+      storage.updateSettings({
+        externalSubtitleStyle: {
+          ...DEFAULT_PAGE_SUBTITLE_STYLE,
+          en: { ...DEFAULT_PAGE_SUBTITLE_STYLE.en, fontWeight: 250 },
+        } as never,
+      }),
+    ).rejects.toBeInstanceOf(StorageValidationError);
+    await expect(
+      storage.updateSettings({
+        externalSubtitleStyle: {
+          ...DEFAULT_PAGE_SUBTITLE_STYLE,
+          background: { mode: 'off' },
+        } as never,
+      }),
+    ).rejects.toBeInstanceOf(StorageValidationError);
+
+    expect(
+      (await storage.getIndex()).settings.externalSubtitleStyle,
+    ).toEqual(DEFAULT_PAGE_SUBTITLE_STYLE);
+  });
+
   it('defaults the transcript style for older indexes', async () => {
     const area = createMemoryArea();
     const legacySettings: Record<string, unknown> = {

@@ -70,11 +70,16 @@ import {
   isExternalSubtitleSavedSaveRequest,
 } from '../lib/external-subtitle-saved';
 import {
+  isClearExternalSubtitleKeyRequest,
   isExternalSubtitleSettingsRequest,
+  isSetExternalSubtitleEnabledRequest,
+  isSetExternalSubtitleKeyRequest,
+  isSetExternalSubtitleStyleRequest,
   pickExternalSubtitleSettings,
   sameExternalSubtitleSettings,
   type ExternalSubtitleSettings,
   type ExternalSubtitleSettingsMessage,
+  type ExternalSubtitleUpdateResponse,
 } from '../lib/external-subtitle-settings';
 import {
   isExternalSubtitleAiBatchRequest,
@@ -86,6 +91,7 @@ import {
   isExternalSubtitleSearchRequest,
 } from '../lib/external-subtitle-providers';
 import {
+  StorageValidationError,
   getRiffStorage,
   isAiKeyStorageKey,
 } from '../lib/storage';
@@ -381,9 +387,81 @@ function handleMessage(
     return true;
   }
 
+  // External-subtitle settings live in the main index but are edited from the
+  // content-script popover (content scripts cannot write chrome.storage.local).
+  // Each write is validated, persisted and broadcast back as a fresh slice.
+  if (isSetExternalSubtitleEnabledRequest(message)) {
+    void getRiffStorage()
+      .updateSettings({ externalSubtitle: message.enabled })
+      .then(
+        async () => {
+          await broadcastExternalSubtitleSettings();
+          sendResponse({ ok: true } satisfies ExternalSubtitleUpdateResponse);
+        },
+        () =>
+          sendResponse({
+            ok: false,
+            error: 'unavailable',
+          } satisfies ExternalSubtitleUpdateResponse),
+      );
+    return true;
+  }
+  if (isSetExternalSubtitleStyleRequest(message)) {
+    void getRiffStorage()
+      .updateSettings({ externalSubtitleStyle: message.style })
+      .then(
+        async () => {
+          await broadcastExternalSubtitleSettings();
+          sendResponse({ ok: true } satisfies ExternalSubtitleUpdateResponse);
+        },
+        (error: unknown) =>
+          sendResponse({
+            ok: false,
+            error:
+              error instanceof StorageValidationError
+                ? 'invalid'
+                : 'unavailable',
+          } satisfies ExternalSubtitleUpdateResponse),
+      );
+    return true;
+  }
+  if (isSetExternalSubtitleKeyRequest(message)) {
+    const provider = message.provider;
+    void getRiffStorage()
+      .setExternalSubtitleKey(provider, message.key.trim())
+      .then(
+        async () => {
+          await broadcastExternalSubtitleSettings();
+          sendResponse({ ok: true } satisfies ExternalSubtitleUpdateResponse);
+        },
+        () =>
+          sendResponse({
+            ok: false,
+            error: 'unavailable',
+          } satisfies ExternalSubtitleUpdateResponse),
+      );
+    return true;
+  }
+  if (isClearExternalSubtitleKeyRequest(message)) {
+    void getRiffStorage()
+      .setExternalSubtitleKey(message.provider, null)
+      .then(
+        async () => {
+          await broadcastExternalSubtitleSettings();
+          sendResponse({ ok: true } satisfies ExternalSubtitleUpdateResponse);
+        },
+        () =>
+          sendResponse({
+            ok: false,
+            error: 'unavailable',
+          } satisfies ExternalSubtitleUpdateResponse),
+      );
+    return true;
+  }
+
   // Saved external subtitles live in the extension-owned IndexedDB. Content
-  // scripts and the Settings clear button reach it only through these
-  // background handlers, which validate and LRU-evict the store.
+  // scripts and the popover settings reach it only through these background
+  // handlers, which validate and LRU-evict the store.
   if (isExternalSubtitleSavedLoadRequest(message)) {
     void externalSubtitleSaved()
       .load(message.pageKey)

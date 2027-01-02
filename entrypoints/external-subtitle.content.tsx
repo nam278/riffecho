@@ -46,6 +46,7 @@ import {
 import {
   EXTERNAL_SUBTITLE_MIN_VIDEO_HEIGHT,
   EXTERNAL_SUBTITLE_MIN_VIDEO_WIDTH,
+  externalSubtitlePopoverLayout,
   pickExternalSubtitleVideo,
   type ExternalSubtitleVideoCandidate,
 } from '@/lib/external-subtitle-video';
@@ -400,9 +401,20 @@ export default defineContentScript({
       host.style.setProperty('--riff-es-top', `${rect.top}px`);
       host.style.setProperty('--riff-es-width', `${rect.width}px`);
       host.style.setProperty('--riff-es-height', `${rect.height}px`);
+      const centerX = rect.left + rect.width / 2;
+      host.style.setProperty('--riff-es-center-x', `${centerX}px`);
+      const popover = externalSubtitlePopoverLayout({
+        viewportWidth: window.innerWidth,
+        viewportHeight: window.innerHeight,
+        centerX,
+        videoTop: rect.top,
+      });
+      host.style.setProperty('--riff-es-popover-left', `${popover.left}px`);
+      host.style.setProperty('--riff-es-popover-top', `${popover.top}px`);
+      host.style.setProperty('--riff-es-popover-width', `${popover.width}px`);
       host.style.setProperty(
-        '--riff-es-center-x',
-        `${rect.left + rect.width / 2}px`,
+        '--riff-es-popover-max-height',
+        `${popover.maxHeight}px`,
       );
     };
 

@@ -132,7 +132,7 @@ describe('external subtitle background slice', () => {
       enabled: false,
       theme: 'dark',
       themeStyle: 'studio',
-      style: DEFAULT_SETTINGS.pageSubtitleStyle,
+      style: DEFAULT_SETTINGS.externalSubtitleStyle,
     });
     expect(response.settings.lookup.lookupEnabled).toBe(false);
     expect(response.settings.lookup.lookupPage).toBe(true);
@@ -185,6 +185,38 @@ describe('external subtitle background slice', () => {
     expect(updated).toHaveLength(2);
     expect(updated[0]?.enabled).toBe(true);
     expect(updated[0]?.theme).toBe('light');
+  });
+
+  it('broadcasts its own style changes and ignores YouTube page style changes', async () => {
+    changedListener({ [INDEX_KEY]: { newValue: {} } }, 'local');
+    await flush();
+    const before = externalMessages().length;
+
+    const current = structuredClone(store.get(INDEX_KEY)) as {
+      settings: typeof DEFAULT_SETTINGS;
+    };
+    current.settings.pageSubtitleStyle = {
+      ...current.settings.pageSubtitleStyle,
+      en: { ...current.settings.pageSubtitleStyle.en, fontWeight: 900 },
+    };
+    store.set(INDEX_KEY, current);
+    changedListener({ [INDEX_KEY]: { newValue: {} } }, 'local');
+    await flush();
+    expect(externalMessages().length).toBe(before);
+
+    const next = structuredClone(current);
+    next.settings.externalSubtitleStyle = {
+      ...next.settings.externalSubtitleStyle,
+      en: { ...next.settings.externalSubtitleStyle.en, fontFamily: 'serif' },
+    };
+    store.set(INDEX_KEY, next);
+    changedListener({ [INDEX_KEY]: { newValue: {} } }, 'local');
+    await flush();
+
+    const updated = externalMessages().slice(before);
+    expect(updated.length).toBeGreaterThanOrEqual(2);
+    expect(updated.at(-1)?.style.en.fontFamily).toBe('serif');
+    expect(updated.at(-1)?.style.en.fontWeight).toBe(700);
   });
 
   it('broadcasts again when an AI key change alters the lookup slice', async () => {
@@ -240,6 +272,88 @@ describe('external subtitle background slice', () => {
       opensubtitles: true,
     });
     expect(JSON.stringify(response)).not.toContain('secret-');
+  });
+
+  it('updates the external subtitle toggle and style from the popover and broadcasts the slice', async () => {
+    const style = {
+      ...structuredClone(DEFAULT_SETTINGS.externalSubtitleStyle),
+      en: {
+        ...DEFAULT_SETTINGS.externalSubtitleStyle.en,
+        fontFamily: 'serif',
+        fontWeight: 800,
+      },
+    };
+    const styleResponse = await request({
+      type: 'SET_EXTERNAL_SUBTITLE_STYLE',
+      style,
+    });
+    expect(styleResponse).toEqual({ ok: true });
+    const afterStyle = store.get(INDEX_KEY) as {
+      settings: typeof DEFAULT_SETTINGS;
+    };
+    expect(afterStyle.settings.externalSubtitleStyle).toEqual(style);
+    expect(afterStyle.settings.pageSubtitleStyle).toEqual(
+      DEFAULT_SETTINGS.pageSubtitleStyle,
+    );
+    await flush();
+    expect(externalMessages().at(-1)?.style.en.fontFamily).toBe('serif');
+    expect(externalMessages().at(-1)?.style.en.fontWeight).toBe(800);
+
+    const enabledResponse = await request({
+      type: 'SET_EXTERNAL_SUBTITLE_ENABLED',
+      enabled: true,
+    });
+    expect(enabledResponse).toEqual({ ok: true });
+    const afterEnabled = store.get(INDEX_KEY) as {
+      settings: typeof DEFAULT_SETTINGS;
+    };
+    expect(afterEnabled.settings.externalSubtitle).toBe(true);
+    await flush();
+    expect(externalMessages().at(-1)?.enabled).toBe(true);
+    expect(externalMessages().at(-1)?.style.en.fontFamily).toBe('serif');
+  });
+
+  it('rejects an unsafe external subtitle style write without touching storage', async () => {
+    const before = structuredClone(store.get(INDEX_KEY));
+    const response = await request({
+      type: 'SET_EXTERNAL_SUBTITLE_STYLE',
+      style: {
+        ...structuredClone(DEFAULT_SETTINGS.externalSubtitleStyle),
+        extra: true,
+      },
+    });
+    expect(response).toEqual({ ok: false, error: 'invalid' });
+    expect(store.get(INDEX_KEY)).toEqual(before);
+  });
+
+  it('saves and clears provider keys from the popover without echoing them', async () => {
+    const response = await request({
+      type: 'SET_EXTERNAL_SUBTITLE_KEY',
+      provider: 'subdl',
+      key: '  secret-subdl-value  ',
+    });
+    expect(response).toEqual({ ok: true });
+    expect(store.get('subdl:key')).toBe('secret-subdl-value');
+    await flush();
+    const afterSave = externalMessages().at(-1);
+    expect(afterSave?.providers).toEqual({
+      subdl: true,
+      opensubtitles: false,
+    });
+    expect(JSON.stringify(response)).not.toContain('secret-subdl-value');
+    expect(JSON.stringify(afterSave)).not.toContain('secret-subdl-value');
+
+    const clearResponse = await request({
+      type: 'CLEAR_EXTERNAL_SUBTITLE_KEY',
+      provider: 'subdl',
+    });
+    expect(clearResponse).toEqual({ ok: true });
+    expect(store.has('subdl:key')).toBe(false);
+    await flush();
+    expect(externalMessages().at(-1)?.providers).toEqual({
+      subdl: false,
+      opensubtitles: false,
+    });
   });
 
   it('routes online search and download requests to the provider handlers', async () => {

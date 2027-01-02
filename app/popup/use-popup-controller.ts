@@ -10,7 +10,6 @@ import { useDictationIgnoreEdgeExtrasPreference } from '@/features/dictation/hoo
 import { createPanelLookup } from '@/features/lookup/panel-lookup';
 import { useLookupPreference } from '@/features/lookup/hooks/useLookupPreference';
 import { useTextLookup } from '@/features/lookup/hooks/useTextLookup';
-import { useExternalSubtitlePreference } from '@/features/external-subtitle/hooks/useExternalSubtitlePreference';
 import { usePageSubtitlePreference } from '@/features/page-subtitle/hooks/usePageSubtitlePreference';
 
 import { usePageSubtitleStylePreference } from '@/features/page-subtitle/hooks/usePageSubtitleStylePreference';
@@ -58,7 +57,6 @@ export function usePopupController() {
   const autoScroll = useAutoScrollPreference();
   const pageSubtitle = usePageSubtitlePreference();
   const pageSubtitleStyle = usePageSubtitleStylePreference(true);
-  const externalSubtitle = useExternalSubtitlePreference();
   const transcriptStyle = useTranscriptStylePreference(true);
   const translation = useTranslationPreference();
   const dictationGame = useDictationGamePreference();
@@ -274,8 +272,6 @@ export function usePopupController() {
     onPageSubtitleInVideoChange: pageSubtitle.setInVideo,
     pageSubtitleStyle: pageSubtitleStyle.style,
     onPageSubtitleStyleChange: pageSubtitleStyle.setStyle,
-    externalSubtitle: externalSubtitle.enabled,
-    onExternalSubtitleChange: externalSubtitle.setEnabled,
     transcriptStyle: transcriptStyle.style,
     onTranscriptStyleChange: transcriptStyle.setStyle,
     translation: popupTranslationSettings(translation, translationReadiness),

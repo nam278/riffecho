@@ -16,7 +16,6 @@ import {
   DICTATION_GAME_SETTINGS_HINT,
   DICTATION_GAME_SETTINGS_LABEL,
 } from '@/features/dictation-game/copy';
-import { ExternalSubtitleSettings } from '@/features/external-subtitle/components/ExternalSubtitleSettings';
 import { PageSubtitleSettings } from '@/features/page-subtitle/components/PageSubtitleSettings';
 import { TranscriptSettings } from '@/features/transcript/components/TranscriptSettings';
 import { SpeakingSettingsSection } from '@/features/settings/components/SpeakingSettingsSection';
@@ -56,13 +55,11 @@ export function SettingsContent({
   dictationGame,
   dictationGameLibrary,
   dictationIgnoreEdgeExtras,
-  externalSubtitle,
   lookup,
   onAutoScrollChange,
   onClearAiCache,
   onDictationGameChange,
   onDictationIgnoreEdgeExtrasChange,
-  onExternalSubtitleChange,
   onPageSubtitleChange,
   onPageSubtitleInVideoChange,
   onPageSubtitleStyleChange,
@@ -336,10 +333,6 @@ export function SettingsContent({
               pageSubtitleInVideo={pageSubtitleInVideo}
               style={pageSubtitleStyle}
               theme={resolvedTheme}
-            />
-            <ExternalSubtitleSettings
-              enabled={externalSubtitle}
-              onChange={onExternalSubtitleChange}
             />
           </SettingsGroup>
 

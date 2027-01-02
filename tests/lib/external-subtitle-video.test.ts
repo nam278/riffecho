@@ -3,6 +3,9 @@ import { describe, expect, it } from 'vitest';
 import {
   EXTERNAL_SUBTITLE_MIN_VIDEO_HEIGHT,
   EXTERNAL_SUBTITLE_MIN_VIDEO_WIDTH,
+  EXTERNAL_SUBTITLE_POPOVER_ANCHOR_OFFSET,
+  EXTERNAL_SUBTITLE_POPOVER_WIDTH,
+  externalSubtitlePopoverLayout,
   isPointInExternalSubtitleRect,
   pickExternalSubtitleVideo,
   resolveExternalSubtitleButtonVisibility,
@@ -135,5 +138,67 @@ describe('external subtitle button hover visibility', () => {
     expect(isPointInExternalSubtitleRect({ x: 740, y: 410 }, rect)).toBe(true);
     expect(isPointInExternalSubtitleRect({ x: 99, y: 200 }, rect)).toBe(false);
     expect(isPointInExternalSubtitleRect({ x: 500, y: 411 }, rect)).toBe(false);
+  });
+});
+
+describe('externalSubtitlePopoverLayout', () => {
+  const wide = {
+    viewportWidth: 1280,
+    viewportHeight: 800,
+    centerX: 640,
+    videoTop: 100,
+  };
+
+  it('uses the wider 380px popover centred under the top-center button', () => {
+    expect(EXTERNAL_SUBTITLE_POPOVER_WIDTH).toBe(380);
+    const layout = externalSubtitlePopoverLayout(wide);
+    expect(layout.width).toBe(380);
+    expect(layout.left).toBe(450);
+    expect(layout.top).toBe(100 + EXTERNAL_SUBTITLE_POPOVER_ANCHOR_OFFSET);
+    expect(layout.maxHeight).toBe(380);
+  });
+
+  it('clamps left inside the viewport on narrow or off-centre videos', () => {
+    const leftEdge = externalSubtitlePopoverLayout({
+      ...wide,
+      centerX: 100,
+    });
+    expect(leftEdge.left).toBe(8);
+
+    const rightEdge = externalSubtitlePopoverLayout({
+      ...wide,
+      centerX: 1200,
+    });
+    expect(rightEdge.left).toBe(1280 - 8 - 380);
+
+    const narrow = externalSubtitlePopoverLayout({
+      ...wide,
+      viewportWidth: 360,
+      centerX: 180,
+    });
+    expect(narrow.width).toBe(360 - 16);
+    expect(narrow.left).toBe(8);
+    expect(narrow.left + narrow.width).toBeLessThanOrEqual(360 - 8);
+  });
+
+  it('clamps the top so the popover never overflows the bottom edge', () => {
+    const lowVideo = externalSubtitlePopoverLayout({
+      ...wide,
+      viewportHeight: 500,
+      videoTop: 400,
+    });
+    expect(lowVideo.maxHeight).toBe(300);
+    expect(lowVideo.top).toBe(500 - 8 - 300);
+    expect(lowVideo.top + lowVideo.maxHeight).toBeLessThanOrEqual(500 - 8);
+
+    const tall = externalSubtitlePopoverLayout({
+      ...wide,
+      viewportHeight: 400,
+      videoTop: 0,
+    });
+    expect(tall.maxHeight).toBe(240);
+    expect(tall.top).toBe(
+      Math.min(EXTERNAL_SUBTITLE_POPOVER_ANCHOR_OFFSET, 400 - 8 - 240),
+    );
   });
 });

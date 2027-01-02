@@ -7,7 +7,9 @@
  * primary and secondary cues, translates the primary cue to Vietnamese through
  * the background when Dịch AI is on (placeholder/error hints, never a third
  * line), and wires selection lookup to the same `PageLookupOverlay` as the
- * YouTube page subtitle (including the #210 pause/resume rule).
+ * YouTube page subtitle (including the #210 pause/resume rule). #287 moves all
+ * external-subtitle settings (toggle, independent style, online-source keys,
+ * clear saved) into a second view of this popover.
  */
 
 import {
@@ -17,6 +19,7 @@ import {
   FileText,
   Loader2,
   Search,
+  Settings,
   Trash2,
   Upload,
   X,
@@ -95,7 +98,10 @@ import {
   pruneExternalSubtitleAiEntries,
   type ExternalSubtitleAiTarget,
 } from '@/lib/external-subtitle-ai';
-import type { ExternalSubtitleSettings } from '@/lib/external-subtitle-settings';
+import {
+  isExternalSubtitleUpdateResponse,
+  type ExternalSubtitleSettings,
+} from '@/lib/external-subtitle-settings';
 import {
   PAGE_SUBTITLE_OVERLAY_VI_OPACITY,
   resolvePageSubtitleStyle,
@@ -103,6 +109,9 @@ import {
 } from '@/lib/page-subtitle-style';
 import { resolveTheme, type ResolvedTheme } from '@/lib/theme';
 import { cn } from '@/lib/utils';
+
+import { useExternalSubtitleStyleDraft } from '../hooks/useExternalSubtitleStyleDraft';
+import { ExternalSubtitleSettingsPanel } from './ExternalSubtitleSettingsPanel';
 
 const DARK_QUERY = '(prefers-color-scheme: dark)';
 const OFFSET_SLIDER_LIMIT_SECONDS = 30;
@@ -193,9 +202,27 @@ export function ExternalSubtitleSurface({
   const [secondaryActive, setSecondaryActive] =
     useState<ExternalSubtitleCue | null>(null);
   const [open, setOpen] = useState(false);
+  const [view, setView] = useState<'main' | 'settings'>('main');
   const [loadingSlot, setLoadingSlot] = useState<ExternalSubtitleSlot | null>(
     null,
   );
+  const { style: styleDraft, changeStyle: handleStyleChange, error: styleError } =
+    useExternalSubtitleStyleDraft({
+      remoteStyle: settings.style,
+      saveStyle: async (next) => {
+        try {
+          const response = await chrome.runtime.sendMessage({
+            type: 'SET_EXTERNAL_SUBTITLE_STYLE',
+            style: next,
+          });
+          return (
+            isExternalSubtitleUpdateResponse(response) && response.ok
+          );
+        } catch {
+          return false;
+        }
+      },
+    });
   const loading = loadingSlot !== null;
   const [error, setError] = useState<string | null>(null);
   const [zipEntries, setZipEntries] = useState<
@@ -742,6 +769,7 @@ export function ExternalSubtitleSurface({
 
   const closePopover = useCallback((returnFocus = false) => {
     setOpen(false);
+    setView('main');
     if (returnFocus) {
       requestAnimationFrame(() => {
         buttonRef.current?.focus({ preventScroll: true });
@@ -749,7 +777,14 @@ export function ExternalSubtitleSurface({
     }
   }, []);
 
-  // Move focus into the dialog when opened so Escape/close paths land there.
+  useEffect(() => {
+    if (!open) {
+      setView('main');
+    }
+  }, [open]);
+
+  // Move focus into the dialog when opened or its view switches so
+  // Escape/close paths and keyboard users land inside the right view.
   useEffect(() => {
     if (!open) {
       setPopoverHovered(false);
@@ -766,7 +801,7 @@ export function ExternalSubtitleSurface({
       popoverRef.current?.focus({ preventScroll: true });
     });
     return () => cancelAnimationFrame(frame);
-  }, [open]);
+  }, [open, view]);
 
   // Escape and an outside pointer-down close the popover, like the cards.
   useEffect(() => {
@@ -1034,8 +1069,8 @@ export function ExternalSubtitleSurface({
   );
   const resolvedStyle = useMemo(
     () =>
-      resolvePageSubtitleStyle(settings.style, 'in-video', extensionTheme),
-    [settings.style, extensionTheme],
+      resolvePageSubtitleStyle(styleDraft, 'in-video', extensionTheme),
+    [styleDraft, extensionTheme],
   );
   const styleVariables = useMemo(
     () =>
@@ -1123,7 +1158,7 @@ export function ExternalSubtitleSurface({
         aria-haspopup="dialog"
         aria-label="Phụ đề"
         className={cn(
-          'absolute z-[2] flex size-14 shrink-0 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl border-2 border-foreground/25 bg-card/90 p-0 text-card-foreground shadow-[2px_2px_0_0_var(--foreground)] backdrop-blur-md transition-opacity duration-150 hover:border-foreground hover:bg-card active:translate-y-px active:shadow-none focus-visible:border-ring focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
+          'absolute z-[2] flex h-8 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border-2 border-foreground/25 bg-card/90 px-2.5 text-card-foreground whitespace-nowrap shadow-[2px_2px_0_0_var(--foreground)] backdrop-blur-md transition-opacity duration-150 hover:border-foreground hover:bg-card active:translate-y-px active:shadow-none focus-visible:border-ring focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
           buttonVisible
             ? 'pointer-events-auto opacity-100'
             : 'pointer-events-none opacity-0',
@@ -1182,9 +1217,9 @@ export function ExternalSubtitleSurface({
       >
         <Captions
           aria-hidden="true"
-          className="size-5 shrink-0 text-primary"
+          className="size-4 shrink-0 text-primary"
         />
-        <span className="whitespace-nowrap text-[10px] leading-none font-black">
+        <span className="text-[11px] leading-none font-black whitespace-nowrap">
           Phụ đề
         </span>
       </button>
@@ -1192,7 +1227,7 @@ export function ExternalSubtitleSurface({
       {open ? (
         <div
           aria-label="Phụ đề ngoài"
-          className="pointer-events-auto absolute z-[3] flex max-h-[min(60vh,380px)] w-[min(300px,calc(100vw-16px))] flex-col gap-2 overflow-y-auto rounded-lg border-2 border-foreground bg-card p-2.5 text-card-foreground shadow-[4px_4px_0_0_var(--foreground)] outline-none"
+          className="pointer-events-auto absolute z-[3] flex flex-col gap-2 overflow-y-auto rounded-lg border-2 border-foreground bg-card p-2.5 text-card-foreground shadow-[4px_4px_0_0_var(--foreground)] outline-none"
           id="riff-external-subtitle-popover"
           tabIndex={-1}
           onDragLeave={(event: ReactDragEvent<HTMLDivElement>) => {
@@ -1205,6 +1240,9 @@ export function ExternalSubtitleSurface({
             setDragging(false);
           }}
           onDragOver={(event: ReactDragEvent<HTMLDivElement>) => {
+            if (view !== 'main') {
+              return;
+            }
             event.preventDefault();
             event.stopPropagation();
             if (event.dataTransfer !== null) {
@@ -1213,6 +1251,9 @@ export function ExternalSubtitleSurface({
             setDragging(true);
           }}
           onDrop={(event: ReactDragEvent<HTMLDivElement>) => {
+            if (view !== 'main') {
+              return;
+            }
             event.preventDefault();
             event.stopPropagation();
             setDragging(false);
@@ -1228,30 +1269,59 @@ export function ExternalSubtitleSurface({
           ref={popoverRef}
           role="dialog"
           style={{
-            top: 'max(8px, min(calc(var(--riff-es-top, 0px) + 72px), calc(100vh - 300px)))',
-            left: 'max(8px, min(calc(var(--riff-es-center-x, 150px) - 150px), calc(100vw - 308px)))',
+            top: 'var(--riff-es-popover-top, 8px)',
+            left: 'var(--riff-es-popover-left, 8px)',
+            width:
+              'var(--riff-es-popover-width, min(380px, calc(100vw - 16px)))',
+            maxHeight:
+              'var(--riff-es-popover-max-height, min(60vh, 380px))',
           }}
         >
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex min-w-0 items-center gap-1.5">
-              <Captions
-                aria-hidden="true"
-                className="size-3.5 shrink-0 text-primary"
-              />
-              <p className="truncate text-sm leading-none font-black">
-                Phụ đề
-              </p>
-            </div>
-            <Button
-              aria-label="Đóng"
-              onClick={() => closePopover(true)}
-              size="icon-xs"
-              type="button"
-              variant="ghost"
-            >
-              <X aria-hidden="true" />
-            </Button>
-          </div>
+          {view === 'settings' ? (
+            <ExternalSubtitleSettingsPanel
+              enabled={settings.enabled}
+              onBack={() => setView('main')}
+              onClose={() => closePopover(true)}
+              onStyleChange={handleStyleChange}
+              providers={settings.providers}
+              style={styleDraft}
+              styleError={styleError}
+              theme={extensionTheme}
+            />
+          ) : (
+            <>
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-1.5">
+                  <Captions
+                    aria-hidden="true"
+                    className="size-3.5 shrink-0 text-primary"
+                  />
+                  <p className="truncate text-sm leading-none font-black">
+                    Phụ đề
+                  </p>
+                </div>
+                <div className="flex shrink-0 items-center gap-0.5">
+                  <Button
+                    aria-label="Cài đặt phụ đề ngoài"
+                    onClick={() => setView('settings')}
+                    size="icon-xs"
+                    title="Cài đặt phụ đề ngoài"
+                    type="button"
+                    variant="ghost"
+                  >
+                    <Settings aria-hidden="true" />
+                  </Button>
+                  <Button
+                    aria-label="Đóng"
+                    onClick={() => closePopover(true)}
+                    size="icon-xs"
+                    type="button"
+                    variant="ghost"
+                  >
+                    <X aria-hidden="true" />
+                  </Button>
+                </div>
+              </div>
 
           <div className="flex flex-col gap-1.5 rounded-md border-2 border-foreground/15 bg-muted/40 px-2 py-1.5">
             <div className="flex min-w-0 items-center gap-1.5">
@@ -1914,6 +1984,8 @@ export function ExternalSubtitleSurface({
               </ul>
             </div>
           ) : null}
+            </>
+          )}
         </div>
       ) : null}
 
